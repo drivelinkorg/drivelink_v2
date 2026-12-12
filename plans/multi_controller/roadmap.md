@@ -386,7 +386,8 @@ and `docs/protocol/` change together in each one. Each protocol bumps once
     M7a.
   - M7c: Core and mock layout, USB-loss DISARM, agent discovery, host tools
     and the full bench gate. It reports M7b's stored `KvInitResult` through
-    Core diagnostics and runs M7a's deferred bench checks. Depends on M7b.
+    Core diagnostics and runs the deferred M7a and M7b bench checks.
+    Depends on M7b.
 - **Gate:** `fw-h723`, `native`, `host-win`, `agent`. On the bench: the
   device enumerates, the CLI reads `info`, layouts and params apply,
   SAVE/REVERT survive a reboot, the conformance suite on mock types passes

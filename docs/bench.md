@@ -487,3 +487,45 @@ boot, then startup on USB power without a host and the CDC smoke after
 reconnecting. Record stack marks from the debug build's `runtime_stats`
 using SWD if available, or defer the measurement to M7c's structured reads.
 Record actual results in the hardware log.
+
+### M7b NOR, timers and watchdog
+
+Keep the H723 unloaded with the drive supply off. Install the matching
+M7b loader from ROM DFU with
+`python tools/bench_fw.py h723 --loader-only --erase --no-start`.
+Leaving the board in DFU lets the self-test observe the initial format
+on a board with blank NOR. Use ROM DFU and the bench lock procedure
+above for subsequent flashes.
+
+1. Flash `python tools/bench_fw.py h723 --app-only --erase --startup-test selftest`.
+   The onboard LED shows a heartbeat during the run. Expect 11 blinks for
+   pass, 12 for storage failure, or 13 for timing failure. The storage test
+   probes JEDEC and QE, erases and programs the first scratch sector and
+   verifies the same pattern through single and quad reads. The timing
+   test requires 10,000 1 kHz loop calls and 1,000 100 Hz timer callbacks,
+   with no missed periods and lateness below one period on each path.
+   On storage failure, the 12-blink group is followed by the stage
+   (1 for init, 2–6 for scratch, 7–10 for KV) and decimal error digits.
+   Init codes 100 and above identify a NOR probe error.
+2. After an 11- or 13-blink result, the next group is one blink for a
+   mounted filesystem or two for a format. One group per decimal digit
+   then gives the persisted boot counter. Ten blinks represent zero.
+   Groups are separated by about a second of darkness, with a longer
+   pause between reports. Record the counter on first boot, after NRST
+   and after cycling USB power. Require an increment of one on each
+   boot and a format report only when first mounting genuinely blank
+   media. A short K1 press toggles two additional readings in microseconds.
+   The 14-blink marker introduces loop lateness, and the 15-blink marker
+   introduces timer callback lateness. A long press still enters DFU.
+3. From ROM DFU, flash
+   `python tools/bench_fw.py h723 --app-only --erase --startup-test starve`.
+   This image withholds one Link RX participant's heartbeat. Expect one
+   IWDG reset and a repeated eight-blink code. That code requires a valid
+   current-boot Watchdog record naming `link_rx` and consumed reset
+   intent. Observe two watchdog windows after the reboot and confirm
+   there is no second reset. A 12-blink code indicates failed attribution.
+4. Restore the normal app, which clears the injection marker. Leave
+   the board running on USB power without a host for at least two IWDG
+   windows. Reconnect to Windows and run the CDC ping and reconnect smoke.
+   Log actual results and record the restored board state in the hardware
+   checklist.

@@ -1,6 +1,6 @@
 # M7b — H723 NOR, KV, timer adapters and watchdog supervision
 
-Next is step 4, the H723 OCTOSPI transport and region-scoped access.
+Next: done. All steps complete and M7b is in review.
 
 M7b gives M7c's Core what it needs underneath it on the H723: persistent
 storage (littlefs KV on the board's external NOR), the STM32 timer adapters
@@ -27,6 +27,8 @@ D-113 in [decisions.md](decisions.md).
   only if needed (see "Facts checked"). Verify QE before reading with
   1-1-4 (6Bh) or using quad page program (32h). Start at HCLK3 240 MHz / 8
   = 30 MHz and raise the clock only after a bench read-back.
+  The supported IDs include the JV-DTR in SDR mode and the Puya
+  PY25Q64HA listed in WeAct's flash documentation.
 - **NOR map (D-108).** `memory_map.json` holds the map for the app, the
   loader and the bench tools:
 
@@ -46,7 +48,7 @@ D-113 in [decisions.md](decisions.md).
   callbacks run on a high-priority timer-service task with a stop fence,
   like the esp_timer task on the S3. TIM6 is freed.
 - **Reserved units (D-110).** Board YAML gains `reserved_units`. The WeAct
-  reserves `{peripheral: tim, unit: 5, label: system_timer}`. The hwcaps
+  reserves `{peripheral: timer, unit: 5, label: system_timer}`. The hwcaps
   checker refuses a reserved unit as `InvalidUnit`, so there is no new wire
   detail. The board hash changes and the board's pin page lists the unit.
 - **Watchdog supervision (D-111).** The participants are every
@@ -164,7 +166,7 @@ Changed:
   `fw-s3` passed.
 - [x] **Step 3: vendor littlefs** with its `vendor/MANIFEST` and notices
   entries. Windows `gen` passed, and upstream files match byte for byte.
-- [ ] **Step 4: NOR.**
+- [x] **Step 4: NOR.**
   - The pure W25Q layer and `NorFlash` are implemented and tested against
     a fake transport. The NOR map configures and builds on Windows.
   - Bound every controller wait and BUSY poll, including after MCU reset
@@ -181,7 +183,7 @@ Changed:
     and overflowing offsets and lengths before issuing any write.
 
   Tests: `test_stm32_nor`. Iterate with `fw-h723`.
-- [ ] **Step 5: littlefs KV.**
+- [x] **Step 5: littlefs KV.**
   - `LfsKv` with a RAM NOR fake that follows W25Q rules: a program only
     clears bits, and an erase covers 4 KiB.
   - Mount first. Only on `LFS_ERR_CORRUPT` with no underlying error,
@@ -209,11 +211,11 @@ Changed:
   - The STM32 `KvStore` and `kvInit` over the NOR, with a NOR mutex.
 
   Tests: `test_lfs_kv`. Iterate with `fw-h723`.
-- [ ] **Step 6: reserved units.** `reserved_units` in hwcaps, TIM5 on the
+- [x] **Step 6: reserved units.** `reserved_units` in hwcaps, TIM5 on the
   WeAct, the checker refusing it as `InvalidUnit`, and the docs. Tests:
   `hwcaps/test/` and `tools/hwcaps/tests/`. Iterate with `gen`, `native`,
   `host-win`, `aux-native`, `fw-s3` and `fw-h723`.
-- [ ] **Step 7: timers.**
+- [x] **Step 7: timers.**
   - Set TIM5 to logical NVIC priority 5. Assert it is numerically at
     least `configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY` and within range.
     Use FromISR notifications and request a yield when needed. Start the
@@ -245,7 +247,7 @@ Changed:
 
   Tests: `test_stm32_timer_queue` and `test_stm32_boot`. Iterate with
   `fw-h723`.
-- [ ] **Step 8: watchdog.**
+- [x] **Step 8: watchdog.**
   - The pure supervisor: it feeds only while every participant beats,
     reports the starved index and name, registers and unregisters, starts
     each deadline at registration, and survives counter wrap.
@@ -294,7 +296,7 @@ Changed:
 
   Tests: `test_stm32_watchdog`, `test_stm32_boot` and the Link tests.
   Iterate with `fw-h723`, `fw-s3` and `fw-s3-hil-app`.
-- [ ] **Step 9: bench images and tooling.** Extend
+- [x] **Step 9: bench images and tooling.** Extend
   `DRIVELINK_H723_BENCH_STARTUP` and `bench_fw.py --startup-test`. Add the
   LED codes and the `selftest` and `starve`
   images, and the M7b steps in `docs/bench.md`. Tests: `test_bench_fw` and
@@ -304,13 +306,14 @@ Changed:
     default location and keep the existing explicit `off` configure flag.
     Extend the cache mismatch check and exercise it with the new modes.
     Test switching from every bench mode back to `off`. Install the
-    matching M7b loader and normal app before flashing app-only test
-    images so `starve` exercises the v4 boot policy.
+    matching M7b loader before the app-only test images so `starve`
+    exercises the v4 boot policy. Leave it in ROM DFU after flashing
+    the loader to observe first format on verified blank NOR.
   - Include `firmware/components/{core_os,link,rtos_util}` and `protocol/`
     in the H723 affected inputs. Update selection and build-plan tests,
     including the existing protocol exclusion expectation. Run the changed
     checks once locally on Windows.
-- [ ] **Step 10: close.** Docs and READMEs, and the M7b section of the
+- [x] **Step 10: close.** Docs and READMEs, and the M7b section of the
   hardware checklist with its pass criteria. Then validation, the bench run
   or its deferral, the status handoff and the PR.
 
@@ -397,5 +400,13 @@ Changed:
   400 ms for sector erase. Use these limits to size timeout margins.
   [Winbond FV](https://media.digikey.com/pdf/Data%20Sheets/Winbond%20PDFs/W25Q64FV_Rev_S.pdf)
   [Winbond JV](https://media.digikey.com/pdf/Data%20Sheets/Winbond%20PDFs/W25Q64JV_RevK_3-10-21.pdf)
+- The first physical run returned `UnsupportedDevice` with the
+  original `EF 40 17` allowlist. WeAct also publishes the Winbond
+  JV-DTR and Puya PY25Q64HA datasheets for the board. They specify
+  `EF 70 17` and `85 20 17` respectively and document the same SDR
+  read, program, erase and volatile status commands.
+  [WeAct flash datasheets](https://github.com/WeActStudio/MiniSTM32H7xx/tree/master/Datasheet/Spi%20Flash)
+  [Winbond JV-DTR](https://www.mouser.com/datasheet/2/949/Winbond_Electronics_09072023_W25Q64JV_DTR_RevJ_032-3313372.pdf)
+  [Puya PY25Q64HA](https://www.puyasemi.com/download_path/%E6%95%B0%E6%8D%AE%E6%89%8B%E5%86%8C/Flash/PY25Q64HA_Datasheet_V1.7.pdf)
 - [littlefs v2.11.3](https://github.com/littlefs-project/littlefs/blob/6cb4e86540eca0d9ba62500a298385c9d863c8be/lfs.c#L2880-L2908)
   commits an empty entry on first creation, hence the rename in step 5.

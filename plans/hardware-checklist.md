@@ -597,3 +597,25 @@ M7a validation. No board was flashed. Follow the
 - Repeat the S3 bare-board checks for the shared Link, including the
   firmware protocol smoke, and verify restoration. Revisit these before
   M7c qualification if the S3 bench remains unavailable.
+
+## M7b H723 NOR, timers and watchdog
+
+The unloaded WeAct MiniSTM32H723 V1.2 (DFU SN `357334493035`, UID
+`13003B000251353036343835`) completed the M7b bare-board checks except the
+SWD-dependent task stack measurements, and was restored to the normal M7b
+image running steady 1 Hz `HealthyHeartbeat`. Passed on hardware: OCTOSPI1
+JEDEC/QE/scratch read-back (1-1-1 vs 1-1-4), blank-NOR first format and
+persistent KV remount across USB power cycling and NRST without reformat,
+10,000 × 1 kHz (`10 µs` max lateness) and 1,000 × 100 Hz (`4 µs` max
+lateness) zero-missed dispatch timing, `starve` single IWDG reset to
+8-blink `link_rx` attribution with no repeat reset across two IWDG windows,
+and normal-image unconnected USB power startup plus CDC 100-ping and
+partial-frame reconnect smoke on `COM10`. See the
+[M7b bench steps](../docs/bench.md#m7b-nor-timers-and-watchdog) and the
+[hardware log](hardware-log.md).
+
+Remaining check deferred to M7c (no SWD probe):
+
+- Measure task stack high-water marks for `watchdog`, `timer_service`, and
+  the KV setup / Core config task via M7c structured `GetTaskStats` (or SWD).
+  Each must retain over 1 KiB free.
