@@ -11,7 +11,14 @@
 namespace drivelink::link {
 
 enum class Result { Ok, InvalidArgument, InvalidState, NoMemory, Timeout, Io };
+enum class WriteStatus : uint8_t { Accepted, WouldBlock, Invalidated, Failed };
 using Connection = uint32_t;
+
+struct TxReceipt {
+    uint32_t seq = 0;
+    Connection connection = 0;
+    bool isValid() const { return seq != 0; }
+};
 
 enum class ReceiveEvent { Wake, Overflow, LineError };
 
@@ -19,6 +26,8 @@ enum class ReceiveEvent { Wake, Overflow, LineError };
 /// report an error. The driver retains buffered input after an error.
 class ByteTransport {
 public:
+    using TxReadyCallback = void (*)(void* ctx);
+
     virtual ~ByteTransport() = default;
     virtual ReceiveEvent waitForReceive(uint32_t timeout_ms) = 0;
     virtual size_t read(std::span<uint8_t> bytes) = 0;
@@ -29,7 +38,14 @@ public:
     // with a stale token, including when a reset races the actual handoff.
     virtual Connection connection() const { return 0; }
     virtual size_t readFor(Connection, std::span<uint8_t> bytes) { return read(bytes); }
-    virtual bool writeFor(Connection, std::span<const uint8_t> bytes) { return write(bytes); }
+    virtual WriteStatus writeFor(Connection token, std::span<const uint8_t> bytes)
+    {
+        if (token != connection()) {
+            return WriteStatus::Invalidated;
+        }
+        return write(bytes) ? WriteStatus::Accepted : WriteStatus::Failed;
+    }
+    virtual void setTxReadyCallback(TxReadyCallback /*cb*/, void* /*ctx*/) {}
 };
 
 struct FrameHeader {
@@ -60,14 +76,18 @@ struct FrameBuffer {
 using RxCallback = std::function<void(const RxFrame&)>;
 
 struct ErrorCounters {
-    uint32_t crc_errors;
-    uint32_t header_crc_errors;
-    uint32_t timeouts;
-    uint32_t uart_errors;
-    uint32_t overflows;
-    uint32_t length_errors;
-    uint32_t discarded_bytes;
-    uint32_t stream_skipped;
+    uint32_t crc_errors = 0;
+    uint32_t header_crc_errors = 0;
+    uint32_t timeouts = 0;
+    uint32_t uart_errors = 0;
+    uint32_t overflows = 0;
+    uint32_t length_errors = 0;
+    uint32_t discarded_bytes = 0;
+    uint32_t stream_skipped = 0;
+    uint32_t tx_backpressure = 0;
+    uint32_t tx_timeouts = 0;
+    uint32_t tx_cancelled = 0;
+    uint32_t tx_io_errors = 0;
 };
 
 struct StackHighWater {
@@ -87,6 +107,7 @@ struct Config {
     size_t receive_depth;
     WorkerConfig rx;
     WorkerConfig tx;
+    uint32_t tx_retry_timeout_ms = 200;
 };
 
 class CallbackRegistration;
@@ -101,7 +122,21 @@ public:
     bool isValid() const;
     size_t maxPayload() const;
     Result sendCommand(uint8_t msg_type, const uint8_t* payload, size_t len, bool stamp_time = false,
-                       std::optional<Connection> connection = std::nullopt);
+                       std::optional<Connection> connection = std::nullopt, TxReceipt* receipt = nullptr);
+    Result sendResponse(Connection connection, uint8_t msg_type, const uint8_t* payload, size_t len,
+                        bool stamp_time = false, TxReceipt* receipt = nullptr);
+    Result sendResponse(const RxFrame& request, uint8_t msg_type, const uint8_t* payload, size_t len,
+                        bool stamp_time = false, TxReceipt* receipt = nullptr);
+    Result sendResponse(const FrameHeader& request, uint8_t msg_type, const uint8_t* payload, size_t len,
+                        bool stamp_time = false, TxReceipt* receipt = nullptr);
+    template<size_t Capacity>
+    Result sendResponse(const FrameBuffer<Capacity>& request, uint8_t msg_type, const uint8_t* payload, size_t len,
+                        bool stamp_time = false, TxReceipt* receipt = nullptr)
+    {
+        return sendResponse(request.header, msg_type, payload, len, stamp_time, receipt);
+    }
+    Result sendEvent(uint8_t msg_type, const uint8_t* payload, size_t len, TxReceipt* receipt = nullptr);
+    Result waitForDelivery(TxReceipt receipt, uint32_t timeout_ms);
     Result waitTxIdle(uint32_t timeout_ms);
     Result openStream(uint8_t channel, size_t max_len);
     static size_t streamSlotBytes(size_t max_len);

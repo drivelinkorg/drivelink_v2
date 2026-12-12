@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core_os/clock.hpp"
+#include "core_os/realtime.hpp"
 #include "drivelink/link.hpp"
 #include "drivelink/protocol/framing.hpp"
 #include "drivelink/protocol/scanner.hpp"
@@ -72,11 +73,20 @@ public:
 
     void reconnect()
     {
-        std::lock_guard lock(m_mutex);
-        ++m_connection;
-        m_input.clear();
-        m_events.push_back(link::ReceiveEvent::Wake);
-        m_changed.notify_all();
+        TxReadyCallback cb = nullptr;
+        void* ctx = nullptr;
+        {
+            std::lock_guard lock(m_mutex);
+            ++m_connection;
+            m_input.clear();
+            m_events.push_back(link::ReceiveEvent::Wake);
+            m_changed.notify_all();
+            cb = m_tx_ready_cb;
+            ctx = m_tx_ready_ctx;
+        }
+        if (cb != nullptr) {
+            cb(ctx);
+        }
     }
 
     bool waitForInputDrain()
@@ -102,21 +112,63 @@ public:
         return count;
     }
 
-    bool write(std::span<const uint8_t> bytes) override { return writeFor(connection(), bytes); }
+    bool write(std::span<const uint8_t> bytes) override
+    {
+        return writeFor(connection(), bytes) == link::WriteStatus::Accepted;
+    }
 
-    bool writeFor(link::Connection token, std::span<const uint8_t> bytes) override
+    link::WriteStatus writeFor(link::Connection token, std::span<const uint8_t> bytes) override
     {
         const auto handoff = static_cast<uint64_t>(core_os::nowUs());
         std::unique_lock lock(m_mutex);
         ++m_started;
         m_changed.notify_all();
-        if (!m_changed.wait_for(lock, 2s, [this] { return !m_hold_writes; })) {
-            return false;
+        if (token != connection()) {
+            return link::WriteStatus::Invalidated;
         }
-        if (token != connection()) { return false; }
+        if (m_fail_writes) {
+            return link::WriteStatus::Failed;
+        }
+        if (m_would_block) {
+            return link::WriteStatus::WouldBlock;
+        }
+        if (!m_changed.wait_for(lock, 2s, [this] { return !m_hold_writes; })) {
+            return link::WriteStatus::Failed;
+        }
+        if (token != connection()) {
+            return link::WriteStatus::Invalidated;
+        }
         m_writes.push_back({{bytes.begin(), bytes.end()}, handoff});
         m_changed.notify_all();
-        return true;
+        return link::WriteStatus::Accepted;
+    }
+
+    void setTxReadyCallback(TxReadyCallback cb, void* ctx) override
+    {
+        std::lock_guard lock(m_mutex);
+        m_tx_ready_cb = cb;
+        m_tx_ready_ctx = ctx;
+    }
+
+    void setWouldBlock(bool block)
+    {
+        TxReadyCallback cb = nullptr;
+        void* ctx = nullptr;
+        {
+            std::lock_guard lock(m_mutex);
+            m_would_block = block;
+            cb = m_tx_ready_cb;
+            ctx = m_tx_ready_ctx;
+        }
+        if (!block && cb != nullptr) {
+            cb(ctx);
+        }
+    }
+
+    void setFailWrites(bool fail)
+    {
+        std::lock_guard lock(m_mutex);
+        m_fail_writes = fail;
     }
 
     link::Result drain(uint32_t) override
@@ -158,6 +210,10 @@ private:
     std::vector<Write> m_writes;
     size_t m_started = 0;
     bool m_hold_writes = false;
+    bool m_would_block = false;
+    bool m_fail_writes = false;
+    TxReadyCallback m_tx_ready_cb = nullptr;
+    void* m_tx_ready_ctx = nullptr;
 };
 
 constexpr link::Config kConfig{kPayloadLimit, 2, 2, {"test_rx", 4096, 5}, {"test_tx", 4096, 5}};
@@ -353,4 +409,175 @@ TEST_CASE("Firmware time responder keeps the production codec and malformed-requ
     REQUIRE(protocol::time_wire::decodeResponse(frame.payload, frame.len, reply));
     CHECK(reply.id == 0x7132);
     CHECK(reply.rx_us <= reply.tx_us);
+}
+
+TEST_CASE("Firmware link recovers from bounded backpressure, preserves FIFO order, and refreshes TX timestamp")
+{
+    Rig rig;
+    REQUIRE(rig.comm.isValid());
+    rig.io.setWouldBlock(true);
+
+    const std::array<uint8_t, 2> first_payload{0x10, 0x20};
+    std::array<uint8_t, protocol::time_wire::kResponseBytes> time_reply{};
+    REQUIRE(protocol::time_wire::response(time_reply.data(), time_reply.size(), {99, 456, 0}) == time_reply.size());
+
+    link::TxReceipt r1{};
+    link::TxReceipt r2{};
+    REQUIRE(rig.comm.sendResponse(rig.io.connection(), kResponse, first_payload.data(), first_payload.size(),
+                                  false, &r1) == link::Result::Ok);
+    REQUIRE(rig.comm.sendResponse(rig.io.connection(), protocol::defs::msg::kTimeResponse, time_reply.data(),
+                                  time_reply.size(), true, &r2) == link::Result::Ok);
+
+    // Wait briefly so TX worker hits WouldBlock at least once before host reads resume.
+    std::this_thread::sleep_for(30ms);
+    const auto blocked_at = static_cast<uint64_t>(core_os::nowUs());
+    rig.io.setWouldBlock(false);
+
+    REQUIRE(rig.comm.waitForDelivery(r1, 1000) == link::Result::Ok);
+    REQUIRE(rig.comm.waitForDelivery(r2, 1000) == link::Result::Ok);
+    REQUIRE(rig.comm.waitTxIdle(1000) == link::Result::Ok);
+
+    const auto writes = rig.io.writes(2);
+    REQUIRE(writes.size() == 2);
+    CHECK(writes[0].bytes == encode(kResponse, first_payload));
+
+    protocol::Scanner scanner(kPayloadLimit);
+    size_t space = 0;
+    auto* dest = scanner.writable(space);
+    REQUIRE(space >= writes[1].bytes.size());
+    std::copy(writes[1].bytes.begin(), writes[1].bytes.end(), dest);
+    scanner.commit(writes[1].bytes.size());
+    protocol::Scanner::Frame frame;
+    REQUIRE(scanner.next(frame));
+    protocol::time_wire::Response decoded{};
+    REQUIRE(protocol::time_wire::decodeResponse(frame.payload, frame.len, decoded));
+    CHECK(decoded.id == 99);
+    CHECK(decoded.rx_us == 456);
+    CHECK(decoded.tx_us >= blocked_at);
+
+    const auto ec = rig.comm.getErrorCounters();
+    CHECK(ec.tx_backpressure >= 1);
+    CHECK(ec.tx_timeouts == 0);
+    CHECK(ec.tx_cancelled == 0);
+    CHECK(ec.tx_io_errors == 0);
+}
+
+TEST_CASE("Firmware link counts backpressure timeout, returns buffer to pool, and fails drain barriers")
+{
+    auto transport = std::make_unique<FakeTransport>();
+    auto& io = *transport;
+    constexpr link::Config short_retry{kPayloadLimit, 2, 2, {"rx", 4096, 5}, {"tx", 4096, 5}, 40};
+    link::Link comm(std::move(transport), short_retry);
+    REQUIRE(comm.isValid());
+
+    io.setWouldBlock(true);
+    const std::array<uint8_t, 1> payload{0x44};
+    link::TxReceipt receipt{};
+    REQUIRE(comm.sendResponse(io.connection(), kResponse, payload.data(), payload.size(), false, &receipt) == link::Result::Ok);
+    CHECK(comm.waitForDelivery(receipt, 1000) == link::Result::Timeout);
+    CHECK(comm.waitTxIdle(1000) == link::Result::Timeout);
+
+    const auto ec = comm.getErrorCounters();
+    CHECK(ec.tx_backpressure >= 1);
+    CHECK(ec.tx_timeouts == 1);
+    CHECK(ec.tx_cancelled == 0);
+    CHECK(ec.tx_io_errors == 0);
+
+    // Command buffer must be returned to the pool so new commands succeed once backpressure clears.
+    io.setWouldBlock(false);
+    REQUIRE(comm.sendResponse(io.connection(), kResponse, payload.data(), payload.size()) == link::Result::Ok);
+    REQUIRE(comm.waitTxIdle(1000) == link::Result::Ok);
+}
+
+TEST_CASE("Firmware link propagates transport failure into waitForDelivery and waitTxIdle")
+{
+    Rig rig;
+    REQUIRE(rig.comm.isValid());
+    rig.io.setFailWrites(true);
+    const std::array<uint8_t, 1> payload{0x55};
+    link::TxReceipt receipt{};
+    REQUIRE(rig.comm.sendResponse(rig.io.connection(), kResponse, payload.data(), payload.size(), false, &receipt) == link::Result::Ok);
+    CHECK(rig.comm.waitForDelivery(receipt, 1000) == link::Result::Io);
+    CHECK(rig.comm.waitTxIdle(1000) == link::Result::Io);
+    CHECK(rig.comm.getErrorCounters().tx_io_errors == 1);
+}
+
+TEST_CASE("Firmware link reclaims full RX FIFO and full TX command pool on reconnect")
+{
+    Rig rig;
+    REQUIRE(rig.comm.isValid());
+    const std::array<uint8_t, 1> old_payload{0x01};
+    const auto old_cmd = encode(kCommand, old_payload);
+
+    // Fill receive_queue (receive_depth == 2) without consuming it, and fill command pool (command_depth == 2) under WouldBlock.
+    rig.io.feed(old_cmd);
+    rig.io.feed(old_cmd);
+    REQUIRE(rig.io.waitForInputDrain());
+    std::this_thread::sleep_for(20ms);
+
+    rig.io.setWouldBlock(true);
+    const auto old_conn = rig.io.connection();
+    link::TxReceipt r1{}, r2{};
+    REQUIRE(rig.comm.sendResponse(old_conn, kResponse, old_payload.data(), 1, false, &r1) == link::Result::Ok);
+    REQUIRE(rig.comm.sendResponse(old_conn, kResponse, old_payload.data(), 1, false, &r2) == link::Result::Ok);
+    CHECK(rig.comm.sendResponse(old_conn, kResponse, old_payload.data(), 1) == link::Result::NoMemory);
+
+    rig.io.reconnect();
+    rig.io.setWouldBlock(false);
+    CHECK(rig.comm.waitForDelivery(r1, 1000) == link::Result::Io);
+    CHECK(rig.comm.waitForDelivery(r2, 1000) == link::Result::Io);
+    REQUIRE(rig.comm.waitTxIdle(1000) == link::Result::Ok);
+    CHECK(rig.comm.getErrorCounters().tx_cancelled == 2);
+
+    // Both RX slots and both TX pool slots must be available on the new connection.
+    const std::array<uint8_t, 1> new_payload{0x77};
+    rig.io.feed(encode(kCommand, new_payload));
+    link::FrameBuffer<kPayloadLimit> rx{};
+    REQUIRE(rig.comm.receive(rx, 1000) == link::Result::Ok);
+    CHECK(rx.header.connection != old_conn);
+    CHECK(rx.payload[0] == new_payload[0]);
+
+    link::TxReceipt r3{}, r4{};
+    REQUIRE(rig.comm.sendResponse(rx, kResponse, new_payload.data(), 1, false, &r3) == link::Result::Ok);
+    REQUIRE(rig.comm.sendEvent(0xC0, new_payload.data(), 1, &r4) == link::Result::Ok);
+    REQUIRE(rig.comm.waitForDelivery(r3, 1000) == link::Result::Ok);
+    REQUIRE(rig.comm.waitForDelivery(r4, 1000) == link::Result::Ok);
+}
+
+TEST_CASE("Firmware link enforces sendResponse/sendEvent message classes and steady-state zero-alloc path")
+{
+    Rig rig;
+    REQUIRE(rig.comm.isValid());
+    const std::array<uint8_t, 1> payload{0x12};
+    CHECK(rig.comm.sendResponse(rig.io.connection(), kCommand, payload.data(), 1) == link::Result::InvalidArgument);
+    CHECK(rig.comm.sendResponse(rig.io.connection(), 0xC0, payload.data(), 1) == link::Result::InvalidArgument);
+    CHECK(rig.comm.sendEvent(kResponse, payload.data(), 1) == link::Result::InvalidArgument);
+    CHECK(rig.comm.sendEvent(kCommand, payload.data(), 1) == link::Result::InvalidArgument);
+
+    // Steady-state RX callback -> sendResponse must not allocate on the RX worker or caller paths.
+    link::CallbackRegistration reg;
+    REQUIRE(rig.comm.registerCallback(protocol::defs::msg::kTimeRequest, [&](const link::RxFrame& frame) {
+        const core_os::RealtimeScope guard(true);
+        const auto rx = static_cast<uint64_t>(core_os::nowUs());
+        uint16_t id = 0;
+        if (protocol::time_wire::decodeRequest(frame.payload, frame.len, id)) {
+            std::array<uint8_t, protocol::time_wire::kResponseBytes> reply{};
+            const auto n = protocol::time_wire::response(reply.data(), reply.size(), {id, rx, 0});
+            (void)rig.comm.sendResponse(frame, protocol::defs::msg::kTimeResponse, reply.data(), n, true);
+        }
+    }, reg) == link::Result::Ok);
+
+    const uint64_t violations_before = core_os::realtimeViolations();
+    const std::array<uint8_t, 3> req{1, 0x01, 0x00};
+    const auto req_frame = encode(protocol::defs::msg::kTimeRequest, req);
+    for (int i = 0; i < 5; ++i) {
+        rig.io.feed(req_frame);
+        const auto writes = rig.io.writes(static_cast<size_t>(i + 1));
+        REQUIRE(writes.size() >= static_cast<size_t>(i + 1));
+    }
+    {
+        const core_os::RealtimeScope guard(true);
+        CHECK(rig.comm.waitTxIdle(1000) == link::Result::Ok);
+    }
+    CHECK(core_os::realtimeViolations() == violations_before);
 }

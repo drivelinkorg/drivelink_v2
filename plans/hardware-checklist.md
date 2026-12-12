@@ -580,14 +580,20 @@ H723 in CDC or ROM DFU or expose the expected S3 bench COM ports during
 M7a validation. No board was flashed. Follow the
 [M7a bench steps](../docs/bench.md#m7a-cdc-and-startup-recovery).
 
-- H723 loader holds on the third early fault and on the third early hang.
-  Confirm the corresponding LED patterns, NRST retries and K1 or BOOT0 DFU.
-- The normal image starts without a USB host. On Windows, verify UID and
-  descriptors and complete 100 valid idle pings with DTR clear and no losses.
-  Record RTT and prove that an old partial frame or reply cannot cross a
-  reset or suspend/reconnect. Restore the normal image and verify it boots.
-- Confirm over 1 KiB of free stack on each H723 task. If no SWD probe is
-  available, measure the high-water marks through M7c structured diagnostics.
+- H723 loader holds on the third early fault (7 blinks) and on the third early hang (8 blinks).
+  Confirm the corresponding LED patterns, NRST retries, K1 DFU, and BOOT0 DFU
+  followed by programmer Go (`-s 0x08000000`) launching a replacement normal app.
+- The normal image starts without a USB host and remains running past multiple
+  watchdog periods. On Windows, verify UID and descriptors and complete 100 valid
+  idle pings (`smoke_h723_cdc.py`) with DTR clear and no losses. Run
+  `smoke_h723_cdc.py --reconnect --leave-partial` across reset, suspend/resume,
+  and host device disable/enable to verify recovery time, zero stale pre-suspend
+  OUT/IN traffic, and fresh replies after every recovery. Restore the normal
+  image and verify it boots.
+- Confirm over 1 KiB of free stack on each H723 task and verify heap stability
+  (no progressive decrease in free/minimum-ever-free heap across repeated USB
+  restart cycles). If no SWD probe is available, measure the high-water marks
+  through M7c structured diagnostics.
 - Repeat the S3 bare-board checks for the shared Link, including the
   firmware protocol smoke, and verify restoration. Revisit these before
   M7c qualification if the S3 bench remains unavailable.

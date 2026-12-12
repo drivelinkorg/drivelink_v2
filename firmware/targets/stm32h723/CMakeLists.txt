@@ -131,6 +131,7 @@ set_target_properties(drivelink_hwcaps PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/boot" "${CMAKE_CURRENT_BINARY_DIR}/stm32_boot")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/cortex_m7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_cm7")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usb" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usb")
 
 # Vendored ST LL source (no -Werror; headers included as SYSTEM).
 add_library(stm32h723_ll STATIC
@@ -173,6 +174,12 @@ set(DRIVELINK_H723_BENCH_STARTUP "off" CACHE STRING "Inject an early fault or ha
 set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang)
 if(NOT DRIVELINK_H723_BENCH_STARTUP MATCHES "^(off|fault|hang)$")
     message(FATAL_ERROR "DRIVELINK_H723_BENCH_STARTUP must be off, fault or hang")
+endif()
+get_filename_component(_h723_bin_real "${CMAKE_BINARY_DIR}" REALPATH)
+get_filename_component(_h723_normal_real "${CMAKE_CURRENT_SOURCE_DIR}/build" REALPATH)
+if(_h723_bin_real STREQUAL _h723_normal_real AND NOT DRIVELINK_H723_BENCH_STARTUP STREQUAL "off")
+    message(FATAL_ERROR
+        "Normal build directory cannot be configured with DRIVELINK_H723_BENCH_STARTUP=${DRIVELINK_H723_BENCH_STARTUP}; use a separate build directory")
 endif()
 option(DRIVELINK_H723_RELEASE_ARTIFACT "Build for distribution" OFF)
 if(DRIVELINK_H723_RELEASE_ARTIFACT)
@@ -263,6 +270,7 @@ target_include_directories(drivelink_h723_loader PRIVATE
 target_link_libraries(drivelink_h723_loader PRIVATE
     drivelink_stm32_cm7
     drivelink_stm32_boot
+    drivelink_stm32_usb
     drivelink_stm32_cmsis
     drivelink::hwcaps
     stm32h723_sys_loader
@@ -289,6 +297,7 @@ target_include_directories(drivelink_h723_app PRIVATE
 target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_stm32_cm7
     drivelink_stm32_boot
+    drivelink_stm32_usb
     drivelink_stm32_cmsis
     drivelink::hwcaps
     stm32h723_sys_app
@@ -307,5 +316,5 @@ if(DRIVELINK_H723_BENCH_STARTUP STREQUAL "fault")
 elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "hang")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_HANG)
 endif()
-target_link_options(drivelink_h723_app PRIVATE -Wl,--wrap=malloc,--wrap=free)
+target_link_options(drivelink_h723_app PRIVATE -Wl,--wrap=malloc,--wrap=free,--wrap=dcd_event_handler)
 drivelink_h723_finalize_elf(drivelink_h723_app "${CMAKE_CURRENT_SOURCE_DIR}/linker/app.ld")

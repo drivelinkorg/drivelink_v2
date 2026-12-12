@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bench_fw
-from validation import config, runner, toolchains
+from validation import config, plans, runner, toolchains
 
 
 class BenchTest(unittest.TestCase):
@@ -357,6 +357,27 @@ class H723BenchTest(unittest.TestCase):
         rc, message = self.run_h723('--app-only', '--dry-run')
         self.assertEqual(rc, 0)
         self.assertIn('-DDRIVELINK_H723_BENCH_STARTUP=off', message)
+
+    def test_h723_no_build_rejects_mismatched_cmake_cache(self):
+        bdir = self.h723 / 'build'
+        bdir.mkdir(parents=True, exist_ok=True)
+        (bdir / 'drivelink_h723_loader.bin').write_bytes(b'\x00' * 512)
+        (bdir / 'drivelink_h723_app.bin').write_bytes(b'\x00' * 512)
+        (bdir / 'CMakeCache.txt').write_text('DRIVELINK_H723_BENCH_STARTUP:STRING=fault\n', encoding='utf-8')
+        rc, _ = self.run_h723('--no-build')
+        self.assertEqual(rc, 1)
+        log_text = (self.root / 'logs' / 'h723.log').read_text(encoding='utf-8')
+        self.assertIn("expected 'off'", log_text)
+
+        (bdir / 'CMakeCache.txt').write_text('DRIVELINK_H723_BENCH_STARTUP:STRING=off\n', encoding='utf-8')
+        rc, _ = self.run_h723('--no-build')
+        self.assertEqual(rc, 0)
+
+    def test_plan_fw_h723_explicitly_disables_startup_injection(self):
+        with mock.patch.object(toolchains, 'arm_toolchain_env', return_value={'PATH': ''}):
+            steps = plans.plan_fw_h723('4')
+        self.assertEqual(steps[0].title, 'configure')
+        self.assertIn('-DDRIVELINK_H723_BENCH_STARTUP=off', steps[0].argv)
 
     def test_find_stm32_programmer_has_no_developer_local_fallback(self):
         with mock.patch.dict('os.environ', {}, clear=True), \
