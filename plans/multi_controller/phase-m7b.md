@@ -1,6 +1,6 @@
 # M7b — H723 NOR, KV, timer adapters and watchdog supervision
 
-Next is step 2, the shared KV initialization rename and validation.
+Next is step 3, pin littlefs and verify its vendor and notices entries.
 
 M7b gives M7c's Core what it needs underneath it on the H723: persistent
 storage (littlefs KV on the board's external NOR), the STM32 timer adapters
@@ -160,8 +160,8 @@ Changed:
     volatile status-register write enable, QE as SR2 bit 1, the 6Bh dummy
     cycles, 32h, the 20h maximum erase time, the maximum page program time
     and the 05h BUSY bit.
-- [ ] **Step 2: rename** `nvsInit` to `kvInit`. Tests: `test_core_os`.
-  Iterate with `native` and `fw-s3`.
+- [x] **Step 2: rename** `nvsInit` to `kvInit`. Windows `native` and
+  `fw-s3` passed.
 - [ ] **Step 3: vendor littlefs** with its `vendor/MANIFEST` and notices
   entries. Check: `gen` (the vendor check).
 - [ ] **Step 4: NOR.**

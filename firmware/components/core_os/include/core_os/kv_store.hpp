@@ -57,17 +57,16 @@ private:
     detail::KvStoreState m_state;
 };
 
-/// What `nvsInit()` did.
-struct NvsInitResult {
+/// Result of initializing the persistence backend.
+struct KvInitResult {
     Err err;        ///< kOk when the store is usable
     Err first_err;  ///< what the first init returned (the reason for an erase)
     bool erased;    ///< the partition was erased and re-initialised: the stored data is gone
 };
 
-/// Initialise the store once at boot, before any `KvStore` call. On the
-/// device: `nvs_flash_init()`; if the partition has no free pages or was
-/// written by a newer NVS version, it is erased and initialised again (and
-/// `erased` says so). Natively: nothing to do.
-NvsInitResult nvsInit();
+/// Initialise the store once at boot, before any `KvStore` call. ESP-IDF
+/// erases and retries on exhausted NVS pages or an incompatible NVS version.
+/// Native initialization is a no-op.
+KvInitResult kvInit();
 
 } // namespace core_os

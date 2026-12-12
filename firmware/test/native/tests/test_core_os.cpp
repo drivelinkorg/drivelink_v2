@@ -267,7 +267,7 @@ TEST_CASE("KvStore: get, set, size, erase and list")
     REQUIRE(store.listNamespaces(&collect, &names) == core_os::kOk);
     CHECK(names == std::set<std::string>{"other"});
     CHECK(core_os::native::writeCount(store) == 5); // 3 sets, 2 erases
-    CHECK(core_os::nvsInit().err == core_os::kOk);
+    CHECK(core_os::kvInit().err == core_os::kOk);
 }
 
 TEST_CASE("KvStore: power loss, a failing write and torn writes")
