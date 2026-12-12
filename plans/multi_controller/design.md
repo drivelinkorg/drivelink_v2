@@ -55,8 +55,8 @@ on more MCUs, starting with the **STM32H723** on a WeAct MiniSTM32H723 board
 | Host link | USB CDC first (TinyUSB), UART later. A USB detach DISARMs at once. | D-2, D-35, D-36 |
 | Console | None on either MCU; automation data moves onto the link | D-38 |
 | Build config | Per-target and per-board headers on the STM32; Kconfig stays on the S3 | D-13 |
-| Updates | H723: a minimal loader from M6, grown in M9 into our own install-and-rollback bootloader; the app in internal flash, staging and littlefs KV on external SPI NOR; ROM DFU as recovery through STM32CubeProgrammer; a reboot-to-loader command | D-14, D-37, D-42, D-43, D-71, D-72 |
-| RTOS | 10 ms tick, IWDG with a supervisor, caches on with non-cacheable DMA RAM | D-44–D-46 |
+| Updates | H723: a minimal loader from M6, grown in M9 into our own install-and-rollback bootloader; the app in internal flash, staging and littlefs KV on the external OCTOSPI NOR; ROM DFU as recovery through STM32CubeProgrammer; a reboot-to-loader command | D-14, D-37, D-42, D-43, D-71, D-72, D-107, D-108 |
+| RTOS | 10 ms tick, a TIM5 clock and alarm, IWDG with a supervisor, caches on with non-cacheable DMA RAM | D-44–D-46, D-109–D-111 |
 | Backends | Core bring-up, then TIM types, then buses | D-47 |
 | Vendor | Committed untouched with a manifest | D-50 |
 | Host tools | Own USB strings, the UID as serial, a pid.codes test PID until our own; vdev `--board` | D-52, D-54, D-75 |
@@ -140,8 +140,10 @@ aux_controller/         unchanged layout; its board data moves to hwcaps/boards/
 | Build config | Kconfig into `CoreConfig` (`core_config_idf.cpp`) | The STM32 fills `CoreConfig` from constexpr target and board headers plus CMake options for build features (D-13) |
 
 `rtos_util` (`StoppableTask`, `TaskTimer`) stays the only way to make tasks
-and fixed-rate loops. On the STM32, `TaskTimer` and the 64-bit µs clock run
-from a hardware timer that owns no pins (D-44).
+and fixed-rate loops. On the H723, `TaskTimer` and the 64-bit µs clock run
+from TIM5: it runs free at 1 MHz, and its CC1 is the alarm for a deadline
+queue. The board reserves TIM5 (`reserved_units`), so no module can claim it
+(D-44, D-109, D-110).
 
 ## 5. Capabilities: `hwcaps`
 
@@ -332,7 +334,7 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
 |---|---|
 | Internal flash, sector 0 (128 KB) | Our loader (minimal from M6), the bootloader from M9 |
 | Internal flash, sectors 1–7 (896 KB) | The running app |
-| External SPI NOR (8 MB) | Staging slot, previous-image slot (rollback), bootloader state records, littlefs KV region |
+| External NOR (8 MB, the OCTOSPI1 W25Q64, D-107) | Staging slot, previous-image slot (rollback), bootloader state records, littlefs KV region (map below, D-108) |
 
 - **A minimal loader from M6** (D-71). It checks a magic word in no-init
   RAM and, if set, clears it and enters ROM DFU before it starts anything
@@ -352,7 +354,13 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
 - **The app receives OTA** over the link and writes the staging slot, off
   real-time paths, refused while armed, as today.
 - **The KV store is littlefs** on the NOR, behind `core_os::KvStore`, off
-  real-time paths like NVS today.
+  real-time paths like NVS today. `kvInit()` formats the region when it
+  fails to mount and reports the erase (D-112).
+- **The NOR map** (D-108), in `memory_map.json` for the app, the loader and
+  the bench tools: staging 1 MiB at `0x000000`, previous image 1 MiB at
+  `0x100000`, boot state 64 KiB at `0x200000`, bench self-test scratch
+  64 KiB at `0x6F0000`, littlefs KV 1 MiB at `0x700000`, the rest reserved.
+  The SPI1 W25Q64 stays reserved and unused.
 - **Recovery is the ROM USB DFU.** The reboot-to-loader command (§6.7)
   enters it without the BOOT0 key, and the key is needed only when nothing
   else runs. `bench_fw.py` flashes through DFU with the STM32CubeProgrammer
@@ -374,8 +382,12 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
   MPU-marked non-cacheable region (never DTCM), placed by the linker script
   and a buffer attribute; drivers make no cache-maintenance calls (D-46).
 - **Watchdog:** the IWDG, fed by a supervisor task only while every loop and
-  the link task show heartbeats. A reset leaves a crash record naming the
-  starved task (D-45).
+  the link task show heartbeats (D-45). The participants are every
+  `PeriodicTask`, the Link RX and TX workers, the USB service task and the
+  app main task; the config task is excluded because it erases NOR. On a
+  missed deadline the supervisor records the starved task in the handoff
+  block and stops feeding, and the loader keeps that record after the reset
+  (D-111).
 - **Crash record:** kept in RAM across reset (no-init section; the region is
   chosen in M6), written by the fault handlers and the watchdog path, and
   reported over the link after boot (§6.8). Before USB works, an LED blink
@@ -535,7 +547,8 @@ gate and dependencies, and the workflow; progress in
 - The exact v13 encodings (GET_INFO fields, the error category values, the
   crash record and task-stats bodies, unit param ranges and numbering).
 - Which pid.codes test PID, and the pid.codes application (D-75).
-- The NOR partition sizes, and the bootloader state record format.
+- ~~The NOR partition sizes~~ (M7b, D-108), and the bootloader state record
+  format (M9).
 - The H723 RAM plan and the capture ring size.
 - ~~Whether the `hwcaps` tests join `native` or get their own check.~~
   (M3a: they join `native`.)
@@ -575,4 +588,6 @@ gate and dependencies, and the workflow; progress in
     off on advanced timers (D-67, M10); ~~a system reset stops a
     software-started IWDG (D-71, RM0468 §50, confirmed on hardware in M6);~~
   - whether disabling the board's USB device with `pnputil` makes the board
-    see a suspend or bus reset (D-73, M7).
+    see a suspend or bus reset (D-73, M7);
+  - the WeAct's W25Q64 variant (JV or FV), its volatile QE path and its
+    timings, and RM0468's OCTOSPI, OCTOSPIM and TIM5 details (M7b, step 1).

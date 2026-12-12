@@ -36,8 +36,8 @@ phase. The phase's planning stage re-rates it.
 | M5 | Retire the S3 console | 4 | 5 | merged | [#243](https://github.com/drivelinkorg/drivelink_v2/pull/243) |
 | M6 | Arm toolchain, `vendor/`, H723 skeleton, `fw-h723` | 8 | 9 | merged | [#235](https://github.com/drivelinkorg/drivelink_v2/pull/235) |
 | M7 | H723 core bring-up (USB CDC, KV, watchdog, crash record) | 9 | 10 | in progress | |
-| M7a | STM32 runtime, loader recovery, CDC and shared Link | 9 | 10 | in review | [#244](https://github.com/drivelinkorg/drivelink_v2/pull/244) |
-| M7b | NOR, KV, timer adapters and watchdog supervision | 8 | 10 | planned | |
+| M7a | STM32 runtime, loader recovery, CDC and shared Link | 9 | 10 | merged | [#244](https://github.com/drivelinkorg/drivelink_v2/pull/244) |
+| M7b | NOR, KV, timer adapters and watchdog supervision ([plan](phase-m7b.md)) | 8 | 10 | in progress | |
 | M7c | Core, mock layout, USB-loss DISARM, host tools and qualification | 9 | 10 | planned | |
 | M8 | Bench and HIL with two main boards | 5 | 7 | planned | |
 | M9 | H723 bootloader and OTA | 8 | 8 | planned | |
@@ -65,7 +65,7 @@ Why the highest ratings:
 ## Decisions
 
 Every decision is logged with its id in [decisions.md](decisions.md) (D-0a
-to D-106, 2026-12-12). D-65 to D-77 settle an independent review's open
+to D-113, 2026-12-12). D-65 to D-77 settle an independent review's open
 points. The most consequential:
 
 - **No release from `main` until this line is done; correctness and
@@ -390,7 +390,12 @@ tracks bench cases deferred for unavailable ports. See the
   them. The `aux_*` pin types still lack `function` keys.
 - **M6, M7 (resolved in M6).** Arm GNU Toolchain `14.3.rel1`, `vendor/`, and `STMicroelectronics` LL/CMSIS/FreeRTOS sources are now in place (`tools/setup_windows.py arm`, `tools/bench_fw.py h723` reading `DRIVELINK_STM32_PROGRAMMER_CLI` with separate `bench-h723.lock`), and M6 verified LDO `PWR_CR3` handling (app-only single-write) and `0x1FF09800` ROM DFU entry on hardware. ST's `LL_RCC_GetSystemClocksFreq()` leaves `CPUCLK_Frequency` unset (`0`), so `queryClockRates()` computes CPU clock from `SYSCLK_Frequency` via `D1CorePrescTable`.
 - **M7, M9.** `UID_BASE` (`0x1FF1E800`) is blocked by MPU Region 0 (4 GB background deny); add a Read-Only MPU region before reading device identity. `PWR_CR3.USB33DEN` is a valid second `PWR_CR3` write (only the supply-configuration bits are write-once). Reset the USB OTG core via `AHB1RSTR` before starting TinyUSB, and add a boot counter / crash-loop guard in the reserved handoff words so an early crash shows its LED code before rebooting. M9 adds an RW MPU flash window with cache maintenance when programming flash, a flash image CRC + fault handler for flash ECC errors during app validation, and support for hardware-IWDG boards (`IWDG1_SW = 0`). M11 must zero/initialize SRAM4 BDMA and unused D2/AXI SRAM buffers before DMA/BDMA reads them.
-- **M7, M9, M11.** `PLL1Q` (`48 MHz` for USB) is also the default kernel clock for `SPI1/2/3` and `SDMMC1`, capping the WeAct board's `SPI1` NOR at `24 MHz`; move USB or SPI1 to `PLL3` inside `kClockPlan` (`target_config.hpp`) when higher NOR clock is needed.
+- **M7, M9, M11.** `PLL1Q` (`48 MHz` for USB) is also the default kernel clock for `SPI1/2/3` and `SDMMC1`. Since M7b's planning the NOR is the OCTOSPI1 W25Q64 on the `HCLK3` kernel clock (D-107), so this caps only the unused `SPI1` W25Q64 and M11's SPI buses; move USB or SPI to `PLL3` inside `kClockPlan` (`target_config.hpp`) when they need more.
+- **M7c, M9, M10.** M7b's plan (D-107 to D-113) changes later scopes:
+  M7c wires `kvInit()` and `NvsInitFailed` into the H723 main and runs
+  M7a's deferred bench checks; M9's loader reuses M7b's `nor/` and
+  `octospi/` drivers and the NOR map in `memory_map.json`; on the H723
+  TIM5 is the board-reserved system clock and TIM6 is free for M10.
 - **M7.** VBUS reaches no MCU pin on the WeAct board (schematic V1.2,
   checked in M3b), so the board can't sense a cable detach. The detach
   rule relies on the suspend or bus reset it sees (D-73).
