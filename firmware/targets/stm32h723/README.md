@@ -23,6 +23,14 @@ reads the same JSON.
 | `SRAM4_RET` | `0x38000000` | 4 KB | `.sram4_handoff` (versioned `HandoffBlock` + ECC flush word) followed by `.sram4_retained` |
 | `SRAM4_BDMA` | `0x38001000` | 12 KB | Reserved for D3 BDMA buffers (M11) |
 
+## External NOR layout
+
+The 8 MiB OCTOSPI1 device is separate from internal flash. The
+`nor.regions` section in `memory_map.json` assigns the image slots and
+boot state to M9, the scratch sectors to bench images and the last
+1 MiB to littlefs KV. CMake checks sector alignment, region boundaries
+and image capacity before generating `target/memory_map.hpp`.
+
 ## MPU Map (Cortex-M7)
 
 Configured from `target_stm32h723::initMpuAndCaches()` in [mpu_config.cpp](src/mpu_config.cpp)

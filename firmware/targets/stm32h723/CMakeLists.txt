@@ -28,6 +28,35 @@ string(JSON MM_FLASH_LOADER_SIZE   GET "${_mm_json}" "flash" "loader" "size_byte
 string(JSON MM_FLASH_APP_ORIGIN    GET "${_mm_json}" "flash" "app" "origin")
 string(JSON MM_FLASH_APP_SIZE      GET "${_mm_json}" "flash" "app" "size_bytes")
 
+string(JSON MM_NOR_CAPACITY GET "${_mm_json}" "nor" "capacity_bytes")
+string(JSON MM_NOR_SECTOR_SIZE GET "${_mm_json}" "nor" "sector_bytes")
+if(NOT MM_NOR_CAPACITY EQUAL 8388608 OR NOT MM_NOR_SECTOR_SIZE EQUAL 4096)
+    message(FATAL_ERROR "Expected an 8 MiB W25Q64 with 4 KiB NOR sectors")
+endif()
+set(_nor_end 0)
+foreach(_region IN ITEMS staging previous boot_state reserved bench_scratch kv)
+    string(TOUPPER "${_region}" _name)
+    string(JSON _offset GET "${_mm_json}" "nor" "regions" "${_region}" "offset")
+    string(JSON _size GET "${_mm_json}" "nor" "regions" "${_region}" "size_bytes")
+    math(EXPR _offset_dec "${_offset} + 0")
+    math(EXPR _offset_mod "${_offset} % ${MM_NOR_SECTOR_SIZE}")
+    math(EXPR _size_mod "${_size} % ${MM_NOR_SECTOR_SIZE}")
+    if(NOT _offset_dec EQUAL _nor_end OR NOT _offset_mod EQUAL 0 OR
+       NOT _size_mod EQUAL 0 OR _size LESS_EQUAL 0)
+        message(FATAL_ERROR "Invalid NOR ${_region} region: expected an aligned, contiguous region at ${_nor_end}")
+    endif()
+    math(EXPR _nor_end "${_offset} + ${_size}")
+    if(_nor_end GREATER MM_NOR_CAPACITY)
+        message(FATAL_ERROR "NOR ${_region} region exceeds the flash capacity")
+    endif()
+    set(MM_NOR_${_name}_OFFSET "${_offset}")
+    set(MM_NOR_${_name}_SIZE "${_size}")
+endforeach()
+if(NOT _nor_end EQUAL MM_NOR_CAPACITY OR
+   MM_NOR_STAGING_SIZE LESS MM_FLASH_APP_SIZE OR MM_NOR_PREVIOUS_SIZE LESS MM_FLASH_APP_SIZE)
+    message(FATAL_ERROR "NOR regions must cover the flash and both image slots must fit FLASH_APP")
+endif()
+
 string(JSON MM_RAM_ITCM_ORIGIN       GET "${_mm_json}" "ram" "itcm" "origin")
 string(JSON MM_RAM_ITCM_SIZE         GET "${_mm_json}" "ram" "itcm" "size_bytes")
 string(JSON MM_RAM_DTCM_ORIGIN       GET "${_mm_json}" "ram" "dtcm" "origin")
@@ -130,6 +159,7 @@ add_subdirectory("${DRIVELINK_ROOT}/hwcaps" "${CMAKE_CURRENT_BINARY_DIR}/hwcaps"
 set_target_properties(drivelink_hwcaps PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/boot" "${CMAKE_CURRENT_BINARY_DIR}/stm32_boot")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/nor" "${CMAKE_CURRENT_BINARY_DIR}/stm32_nor")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/cortex_m7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_cm7")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usb" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usb")
 
@@ -297,6 +327,7 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_stm32_cm7
     drivelink_stm32_boot
     drivelink_stm32_usb
+    drivelink_stm32_nor
     drivelink_stm32_cmsis
     drivelink::hwcaps
     stm32h723_sys_app
