@@ -36,7 +36,7 @@ phase. The phase's planning stage re-rates it.
 | M5 | Retire the S3 console | 4 | 5 | merged | [#243](https://github.com/drivelinkorg/drivelink_v2/pull/243) |
 | M6 | Arm toolchain, `vendor/`, H723 skeleton, `fw-h723` | 8 | 9 | merged | [#235](https://github.com/drivelinkorg/drivelink_v2/pull/235) |
 | M7 | H723 core bring-up (USB CDC, KV, watchdog, crash record) | 9 | 10 | in progress | |
-| M7a | STM32 runtime, loader recovery, CDC and shared Link | 9 | 10 | merged | [#244](https://github.com/drivelinkorg/drivelink_v2/pull/244) |
+| M7a | STM32 runtime, loader recovery, CDC and shared Link | 9 | 10 | merged | [#244](https://github.com/drivelinkorg/drivelink_v2/pull/244), [#245](https://github.com/drivelinkorg/drivelink_v2/pull/245), [#246](https://github.com/drivelinkorg/drivelink_v2/pull/246) |
 | M7b | NOR, KV, timer adapters and watchdog supervision ([plan](phase-m7b.md)) | 8 | 10 | in progress | |
 | M7c | Core, mock layout, USB-loss DISARM, host tools and qualification | 9 | 10 | planned | |
 | M8 | Bench and HIL with two main boards | 5 | 7 | planned | |
@@ -276,8 +276,12 @@ without USB enumeration, uses TIM6 for monotonic time, and answers the
 production time ping over full-speed TinyUSB CDC. The UID serial and
 development VID/PID are in the [H723 README](../../firmware/targets/stm32h723/README.md).
 The [shared Link](../../firmware/components/link/README.md) carries USB
-connection tokens through its queues. M7b adds storage, the remaining
-timer adapters and watchdog supervision. M7c must consume the USB loss
+connection tokens through its queues and handles bounded TX backpressure.
+The follow-ups moved app ownership into static `AppRuntime`, added the
+USB restart lifecycle and diagnostics, and introduced handoff v3 with
+boot sequence and reset intent. M7b adds storage, the remaining timer
+adapters and watchdog supervision, including named crash records in
+handoff v4. M7c must consume the USB loss
 signal for D-36, run structured diagnostics and qualify timing with the
 full core. The [hardware checklist](../hardware-checklist.md#m7a-h723-usb-cdc-and-recovery)
 tracks bench cases deferred for unavailable ports. See the
@@ -392,7 +396,7 @@ tracks bench cases deferred for unavailable ports. See the
 - **M7, M9.** `UID_BASE` (`0x1FF1E800`) is blocked by MPU Region 0 (4 GB background deny); add a Read-Only MPU region before reading device identity. `PWR_CR3.USB33DEN` is a valid second `PWR_CR3` write (only the supply-configuration bits are write-once). Reset the USB OTG core via `AHB1RSTR` before starting TinyUSB, and add a boot counter / crash-loop guard in the reserved handoff words so an early crash shows its LED code before rebooting. M9 adds an RW MPU flash window with cache maintenance when programming flash, a flash image CRC + fault handler for flash ECC errors during app validation, and support for hardware-IWDG boards (`IWDG1_SW = 0`). M11 must zero/initialize SRAM4 BDMA and unused D2/AXI SRAM buffers before DMA/BDMA reads them.
 - **M7, M9, M11.** `PLL1Q` (`48 MHz` for USB) is also the default kernel clock for `SPI1/2/3` and `SDMMC1`. Since M7b's planning the NOR is the OCTOSPI1 W25Q64 on the `HCLK3` kernel clock (D-107), so this caps only the unused `SPI1` W25Q64 and M11's SPI buses; move USB or SPI to `PLL3` inside `kClockPlan` (`target_config.hpp`) when they need more.
 - **M7c, M9, M10.** M7b's plan (D-107 to D-113) changes later scopes:
-  M7c wires `kvInit()` and `NvsInitFailed` into the H723 main and runs
+  M7b calls `kvInit()` once. M7c reports its result via `NvsInitFailed` and runs
   M7a's deferred bench checks; M9's loader reuses M7b's `nor/` and
   `octospi/` drivers and the NOR map in `memory_map.json`; on the H723
   TIM5 is the board-reserved system clock and TIM6 is free for M10.

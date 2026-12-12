@@ -368,8 +368,8 @@ and `docs/protocol/` change together in each one. Each protocol bumps once
   - The USB CDC transport on TinyUSB with the detach-DISARM rule (D-35,
     D-36) and the USB identity: a pid.codes test PID and the UID as serial
     (D-52, D-75).
-  - Core and the mock types, the littlefs KV on the NOR (D-43, plus ST HAL
-    OSPI/SPI files as needed), the IWDG
+  - Core and the mock types, the littlefs KV on the NOR (D-43, D-107,
+    first-party OCTOSPI driver), the IWDG
     supervisor (D-45), the device identity (UID), and the WeAct's modules
     in the default layout of its board YAML (D-83): M4b1 gave it the two
     loops on core 0 and the boot already builds the factory layout from it
@@ -381,12 +381,12 @@ and `docs/protocol/` change together in each one. Each protocol bumps once
   - Measure time sync over CDC (design §7).
   - [M7a](phase-m7a.md): RTOS, platform clock and memory, loader recovery,
     crash record, USB CDC and shared Link. Depends on M4 promoted and M6.
-  - [M7b](phase-m7b.md): the OCTOSPI1 NOR and its map, littlefs KV, the
-    TIM5 clock and timer adapters, and watchdog supervision. Depends on
+  - [M7b](phase-m7b.md): the OCTOSPI1 NOR and its map, littlefs KV and boot-time
+    `kvInit()`, the TIM5 clock and timer adapters, and watchdog supervision. Depends on
     M7a.
   - M7c: Core and mock layout, USB-loss DISARM, agent discovery, host tools
-    and the full bench gate. It also wires `kvInit` and its diagnostic into
-    the H723 main, and runs M7a's deferred bench checks. Depends on M7b.
+    and the full bench gate. It reports M7b's stored `KvInitResult` through
+    Core diagnostics and runs M7a's deferred bench checks. Depends on M7b.
 - **Gate:** `fw-h723`, `native`, `host-win`, `agent`. On the bench: the
   device enumerates, the CLI reads `info`, layouts and params apply,
   SAVE/REVERT survive a reboot, the conformance suite on mock types passes

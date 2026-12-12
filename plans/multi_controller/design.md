@@ -354,8 +354,9 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
 - **The app receives OTA** over the link and writes the staging slot, off
   real-time paths, refused while armed, as today.
 - **The KV store is littlefs** on the NOR, behind `core_os::KvStore`, off
-  real-time paths like NVS today. `kvInit()` formats the region when it
-  fails to mount and reports the erase (D-112).
+  real-time paths like NVS today. `kvInit()` formats only a verified blank region after
+  mount fails. Preserve nonblank data and return errors on corruption or
+  transport failure (D-112).
 - **The NOR map** (D-108), in `memory_map.json` for the app, the loader and
   the bench tools: staging 1 MiB at `0x000000`, previous image 1 MiB at
   `0x100000`, boot state 64 KiB at `0x200000`, bench self-test scratch
@@ -383,10 +384,12 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
   and a buffer attribute; drivers make no cache-maintenance calls (D-46).
 - **Watchdog:** the IWDG, fed by a supervisor task only while every loop and
   the link task show heartbeats (D-45). The participants are every
-  `PeriodicTask`, the Link RX and TX workers, the USB service task and the
-  app main task; the config task is excluded because it erases NOR. On a
-  missed deadline the supervisor records the starved task in the handoff
-  block and stops feeding, and the loader keeps that record after the reset
+  `PeriodicTask`, the Link RX and TX workers, the USB service task, the
+  timer-service task and app main task; the config task is excluded because it erases NOR. On a
+  missed deadline the supervisor records the starved task in handoff v4
+  and stops feeding. The loader consumes the existing supervisor reset
+  intent and attributes the name when the IWDG reset cause and crash boot
+  sequence match
   (D-111).
 - **Crash record:** kept in RAM across reset (no-init section; the region is
   chosen in M6), written by the fault handlers and the watchdog path, and
