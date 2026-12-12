@@ -75,6 +75,30 @@ TEST_CASE("hwcaps checker: WeAct reserves TIM5 without excluding another AF on P
     CHECK(checkInstance(kBoardWeactMiniStm32h723, {0U, claims}).ok());
 }
 
+TEST_CASE("hwcaps checker: automatic and grouped allocation respects reserved units")
+{
+    std::array timer_claims{
+        PinClaimRequest{stm32Pin('A', 0), PinFunction::EncoderA, 1, PeripheralKind::Timer, 5},
+        PinClaimRequest{stm32Pin('A', 1), PinFunction::EncoderB, 1, PeripheralKind::Timer, 5},
+    };
+    std::array<ResolvedPin, 2> resolved{};
+    CHECK(checkInstance(kBoardWeactMiniStm32h723, {0U, timer_claims}).conflict == ConflictKind::InvalidUnit);
+    timer_claims[0].unit = kNoUnit;
+    timer_claims[1].unit = kNoUnit;
+    REQUIRE(checkInstance(kBoardWeactMiniStm32h723, {0U, timer_claims}, {}, resolved).ok());
+    CHECK(resolved[0].unit == 2);
+    CHECK(resolved[1].unit == 2);
+
+    auto pooled_board = kTestS3Board;
+    const std::array reserved{ReservedUnit{PeripheralKind::Mcpwm, 0, "reserved"}};
+    pooled_board.reserved_units = reserved;
+    std::array claim{PinClaimRequest{1, PinFunction::MotorPwm, kNoGroup, PeripheralKind::Mcpwm, 0}};
+    CHECK(checkInstance(pooled_board, {0U, claim}).conflict == ConflictKind::InvalidUnit);
+    claim[0].unit = kNoUnit;
+    REQUIRE(checkInstance(pooled_board, {0U, claim}, {}, resolved).ok());
+    CHECK(resolved[0].unit != 0);
+}
+
 TEST_CASE("hwcaps checker: pin flags, existence, extra reserved, and link pins")
 {
     CHECK_FALSE(isModulePinAllowed(kTestS3Board, 19U));

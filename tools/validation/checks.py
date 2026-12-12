@@ -36,7 +36,7 @@ CHECKS = [
     config.Check('native', 'native unit tests (firmware/test/native)', plans.plan_native,
                  inputs=('firmware/test/native', 'firmware/components', 'firmware/platforms/stm32',
                          'protocol', 'hwcaps', 'aux_controller/common', 'aux_controller/test/support',
-                         'tools/gen', 'tools/hwcaps', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
+                         'tools/gen', 'tools/hwcaps', 'vendor/littlefs', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
     config.Check('aux-native', 'aux firmware native tests (aux_controller/test/native)', plans.plan_aux_native,
                  inputs=('aux_controller', 'protocol', 'firmware/test/native/third_party/doctest',
                          *AUX_MOTOR_INPUTS,

@@ -516,7 +516,11 @@ above for subsequent flashes.
    boot and a format report only when first mounting genuinely blank
    media. A short K1 press toggles two additional readings in microseconds.
    The 14-blink marker introduces loop lateness, and the 15-blink marker
-   introduces timer callback lateness. A long press still enters DFU.
+   introduces timer callback lateness. The 16-blink marker introduces the
+   three JEDEC bytes, each preceded by a 17-blink marker and shown in
+   decimal. Record all three bytes. A long press still enters DFU.
+   If a prior crash is retained for the current boot, record its crash code
+   before clearing it with NRST and restarting the test.
 3. From ROM DFU, flash
    `python tools/bench_fw.py h723 --app-only --erase --startup-test starve`.
    This image withholds one Link RX participant's heartbeat. Expect one
@@ -524,7 +528,13 @@ above for subsequent flashes.
    current-boot Watchdog record naming `link_rx` and consumed reset
    intent. Observe two watchdog windows after the reboot and confirm
    there is no second reset. A 12-blink code indicates failed attribution.
-4. Restore the normal app, which clears the injection marker. Leave
+4. Flash the separate **late-start** and **tim5-stall** images using the same
+   app-only procedure. Late-start delays setup by six seconds after its KV
+   checkpoint. Expect the loader to hold after the third watchdog reset.
+   TIM5-stall pauses the clock once while SysTick continues. Expect the
+   eight-blink watchdog attribution to tim5_clock and no second reset over
+   two watchdog windows. A 12-blink code indicates failed attribution.
+5. Restore the normal app, which clears the injection marker. Leave
    the board running on USB power without a host for at least two IWDG
    windows. Reconnect to Windows and run the CDC ping and reconnect smoke.
    Log actual results and record the restored board state in the hardware

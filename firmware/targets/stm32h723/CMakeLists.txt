@@ -113,7 +113,11 @@ if(NOT _handoff_mod EQUAL 0 OR NOT _flush_mod EQUAL 0 OR
    _handoff_end GREATER MM_ECC_FLUSH_OFFSET OR _flush_end GREATER MM_RAM_SRAM4_RET_SIZE)
     message(FATAL_ERROR "Invalid handoff_offset / ecc_flush_offset within SRAM4_RET")
 endif()
-math(EXPR MM_SRAM4_HANDOFF_RESERVED_BYTES "((${MM_ECC_FLUSH_OFFSET} + 4 + 7) / 8) * 8")
+# Keep in sync with kHandoffBackupOffset and HandoffBlock (checked in the generated header).
+math(EXPR MM_SRAM4_HANDOFF_RESERVED_BYTES "${MM_ECC_FLUSH_OFFSET} + 32 + 256")
+if(MM_SRAM4_HANDOFF_RESERVED_BYTES GREATER MM_RAM_SRAM4_RET_SIZE)
+    message(FATAL_ERROR "Retained handoff backup exceeds SRAM4")
+endif()
 
 math(EXPR _loader_stack_mod "${MM_LOADER_STACK_BYTES} % 8")
 math(EXPR _app_stack_mod "${MM_APP_STACK_BYTES} % 8")
@@ -202,9 +206,9 @@ target_include_directories(stm32h723_freertos SYSTEM PUBLIC
 target_link_libraries(stm32h723_freertos PUBLIC drivelink_stm32_cmsis)
 
 set(DRIVELINK_H723_BENCH_STARTUP "off" CACHE STRING "Select a bare-board test image")
-set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang selftest starve)
-if(NOT DRIVELINK_H723_BENCH_STARTUP MATCHES "^(off|fault|hang|selftest|starve)$")
-    message(FATAL_ERROR "DRIVELINK_H723_BENCH_STARTUP must be off, fault, hang, selftest or starve")
+set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang selftest starve late-start tim5-stall)
+if(NOT DRIVELINK_H723_BENCH_STARTUP MATCHES "^(off|fault|hang|selftest|starve|late-start|tim5-stall)$")
+    message(FATAL_ERROR "DRIVELINK_H723_BENCH_STARTUP has an unsupported mode")
 endif()
 get_filename_component(_h723_bin_real "${CMAKE_BINARY_DIR}" REALPATH)
 get_filename_component(_h723_normal_real "${CMAKE_CURRENT_SOURCE_DIR}/build" REALPATH)
@@ -361,6 +365,20 @@ elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "selftest")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_SELFTEST)
 elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "starve")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_STARVE)
+elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "late-start")
+    target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_LATE_START)
+elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "tim5-stall")
+    target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_TIM5_STALL)
 endif()
 target_link_options(drivelink_h723_app PRIVATE -Wl,--wrap=malloc,--wrap=free,--wrap=dcd_event_handler)
 drivelink_h723_finalize_elf(drivelink_h723_app "${CMAKE_CURRENT_SOURCE_DIR}/linker/app.ld")
+set(_app_stamp_script "${CMAKE_CURRENT_SOURCE_DIR}/config/stamp_bench_image.cmake")
+set_property(TARGET drivelink_h723_app APPEND PROPERTY LINK_DEPENDS "${_app_stamp_script}")
+add_custom_command(TARGET drivelink_h723_app POST_BUILD
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/drivelink_h723_app.bin.mode"
+    COMMAND "${CMAKE_COMMAND}"
+        "-DIMAGE=$<TARGET_FILE_DIR:drivelink_h723_app>/drivelink_h723_app.bin"
+        "-DMODE=${DRIVELINK_H723_BENCH_STARTUP}"
+        -P "${_app_stamp_script}"
+    VERBATIM
+)

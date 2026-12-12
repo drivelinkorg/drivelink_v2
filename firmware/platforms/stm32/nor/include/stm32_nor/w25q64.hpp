@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <span>
 
@@ -55,6 +56,9 @@ public:
     W25q64& operator=(const W25q64&) = delete;
 
     Result probe();
+    Result verifyIdentity();
+    bool ready() const { return m_ready; }
+    std::array<uint8_t, 3> jedecId() const { return m_id; }
     Result read(uint32_t offset, std::span<uint8_t> data) override;
     Result readSingle(uint32_t offset, std::span<uint8_t> data) override;
     Result program(uint32_t offset, std::span<const uint8_t> data) override;
@@ -69,6 +73,7 @@ private:
     Result modify(const Command& command, std::span<const uint8_t> data, uint32_t timeout_us);
 
     Transport& m_transport;
+    std::array<uint8_t, 3> m_id{};
     bool m_ready = false;
 };
 

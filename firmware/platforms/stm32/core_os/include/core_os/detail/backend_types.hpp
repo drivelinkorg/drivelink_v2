@@ -20,7 +20,7 @@ struct PeriodicTaskState {
     int8_t requested = kNoAffinity;
 };
 
-struct PeriodicTimerState { uint8_t slot = UINT8_MAX; };
-struct OneShotState { uint8_t slot = UINT8_MAX; };
+struct PeriodicTimerState { stm32_core_os::CallbackTimerId id; };
+struct OneShotState { stm32_core_os::CallbackTimerId id; };
 
 }  // namespace core_os::detail

@@ -37,10 +37,9 @@ extern "C" {
     __disable_irq();
     if (stm32_cm7::g_fault_magic == stm32_cm7::kFaultHandlersArmedMagic &&
         stm32_cm7::g_fault_handoff != nullptr) {
-        stm32_boot::HandoffBlock raw{};
-        stm32_boot::copyHandoffFromVolatile(*stm32_cm7::g_fault_handoff, raw);
         stm32_boot::HandoffBlock block{};
-        if (!stm32_boot::decodeHandoff(raw, block)) {
+        if (!stm32_cm7::readHandoffBlock(*stm32_cm7::g_fault_handoff, block,
+                                         stm32_cm7::g_fault_flush_word)) {
             stm32_boot::initEmptyHandoff(block, 0u);
         }
 

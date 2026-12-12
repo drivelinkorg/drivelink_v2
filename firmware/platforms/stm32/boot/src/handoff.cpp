@@ -288,4 +288,19 @@ void copyHandoffFromVolatile(const volatile HandoffBlock& src, HandoffBlock& dst
     }
 }
 
+bool recoverHandoff(const volatile HandoffBlock& primary, const volatile HandoffBlock& backup,
+                    const volatile uint32_t& marker, HandoffBlock& out)
+{
+    copyHandoffFromVolatile(primary, out);
+    if (validateHandoff(out)) {
+        return true;
+    }
+    // Legacy loaders wrote a different value. Never read the unseeded backup.
+    if (marker == kHandoffBackupMarker) {
+        copyHandoffFromVolatile(backup, out);
+        return validateHandoff(out);
+    }
+    return false;
+}
+
 }  // namespace stm32_boot

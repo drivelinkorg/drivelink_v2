@@ -57,9 +57,8 @@ extern "C" void loaderEarlyCheck(void) {
     bool handoff_valid = false;
     if (!is_por_or_bor) {
         // SRAM4 holds uninitialized ECC after POR/BOR; never read before writing 32-bit words.
-        stm32_boot::HandoffBlock raw{};
-        stm32_boot::copyHandoffFromVolatile(*target_stm32h723::mem::handoffBlock(), raw);
-        handoff_valid = stm32_boot::decodeHandoff(raw, block);
+        handoff_valid = stm32_cm7::readHandoffBlock(*target_stm32h723::mem::handoffBlock(),
+                                                   block, target_stm32h723::mem::eccFlushWord());
     }
 
     const auto action = stm32_boot::evaluateEarlyBoot(
@@ -67,9 +66,13 @@ extern "C" void loaderEarlyCheck(void) {
 
     // Write the handoff block first, then clear RCC->RSR so a reset mid-POR cannot
     // clear PORRSTF before SRAM4 ECC is initialized.
-    stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
-                                 block,
-                                 target_stm32h723::mem::eccFlushWord());
+    if (is_por_or_bor) {
+        stm32_cm7::initializeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
+                                          block, target_stm32h723::mem::eccFlushWord());
+    } else {
+        stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
+                                     block, target_stm32h723::mem::eccFlushWord());
+    }
     RCC->RSR |= RCC_RSR_RMVF;
     __DSB();
 
@@ -96,10 +99,9 @@ int main() {
     const uint32_t app_sp = app_vec[0];
     const uint32_t app_pc = app_vec[1];
 
-    stm32_boot::HandoffBlock raw{};
     stm32_boot::HandoffBlock block{};
-    stm32_boot::copyHandoffFromVolatile(*target_stm32h723::mem::handoffBlock(), raw);
-    if (!stm32_boot::decodeHandoff(raw, block)) {
+    if (!stm32_cm7::readHandoffBlock(*target_stm32h723::mem::handoffBlock(),
+                                    block, target_stm32h723::mem::eccFlushWord())) {
         stm32_boot::initEmptyHandoff(block, 0u);
     }
     const bool app_valid = stm32_boot::isValidAppVectorTable(

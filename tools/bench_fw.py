@@ -339,7 +339,7 @@ def h723_build_steps(firmware_dir=None, startup_test='off'):
 def validate_h723_args(args):
     erase_all = getattr(args, 'erase_all', False)
     if args.startup_test != 'off' and (args.read_option_bytes or not args.app_only):
-        raise ValueError('--startup-test requires --app-only with the M7a loader already installed')
+        raise ValueError('--startup-test requires --app-only with the matching H723 loader already installed')
     if (args.erase or erase_all) and args.read_option_bytes:
         raise ValueError('--erase / --erase-all cannot be combined with --read-option-bytes')
     if erase_all and args.app_only:
@@ -390,8 +390,8 @@ def h723_programmer_args(cli, args, mmap, build_dir):
 
 def check_h723_build_cache(build_dir, startup_test):
     cache = build_dir / 'CMakeCache.txt'
-    if not cache.exists():
-        return
+    if not cache.is_file():
+        raise ValueError(f'missing H723 build cache: {cache}; rebuild the image')
     prefix = 'DRIVELINK_H723_BENCH_STARTUP:STRING='
     for line in cache.read_text(encoding='utf-8', errors='replace').splitlines():
         if line.startswith(prefix):
@@ -401,6 +401,7 @@ def check_h723_build_cache(build_dir, startup_test):
                     f'H723 build cache {cache} has DRIVELINK_H723_BENCH_STARTUP={actual!r}, '
                     f'expected {startup_test!r}')
             return
+    raise ValueError(f'H723 build cache {cache} has no startup mode; rebuild the image')
 
 
 def check_h723_binaries(args, mmap, build_dir):
@@ -419,6 +420,11 @@ def check_h723_binaries(args, mmap, build_dir):
             raise ValueError(f'H723 {role} binary {path} is empty (0 bytes)')
         if size > max_bytes:
             raise ValueError(f'H723 {role} binary {path} size {size} exceeds slot limit {max_bytes}')
+        if role == 'app':
+            stamp = path.with_suffix('.bin.mode')
+            expected = [args.startup_test, hashlib.sha256(path.read_bytes()).hexdigest()]
+            if not stamp.is_file() or stamp.read_text(encoding='utf-8').splitlines() != expected:
+                raise ValueError(f'H723 app {path} does not match its startup mode stamp; rebuild the image')
 
 
 def run_h723(args):
@@ -507,7 +513,7 @@ def main(argv=None):
     start_group.add_argument('--no-start', dest='start', action='store_false',
                              help='skip -s after flashing and prompt for physical NRST')
     h723_cmd.set_defaults(start=True)
-    h723_cmd.add_argument('--startup-test', choices=('off', 'fault', 'hang', 'selftest', 'starve'), default='off',
+    h723_cmd.add_argument('--startup-test', choices=('off', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall'), default='off',
                           help='choose a separate test app for the unloaded bench')
     h723_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
     h723_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')

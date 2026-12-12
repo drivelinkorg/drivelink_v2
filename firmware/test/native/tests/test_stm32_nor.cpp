@@ -75,6 +75,9 @@ public:
                 }
             }
             sr1 &= 0xfdu;
+            if (operation_failed) {
+                sr2 |= 4;
+            }
             busy_until = time_us + 3'000;
             break;
         case 0x20:
@@ -87,6 +90,9 @@ public:
                 std::fill_n(flash.begin() + cmd.address, W25q64::kSectorSize, 0xffu);
             }
             sr1 &= 0xfdu;
+            if (operation_failed) {
+                sr2 |= 4;
+            }
             busy_until = time_us + 400'000;
             break;
         default:
@@ -116,6 +122,7 @@ public:
     bool reject_status_write = false;
     bool fail_status = false;
     bool protected_sector = false;
+    bool operation_failed = false;
 };
 
 }  // namespace
@@ -199,6 +206,8 @@ TEST_CASE("W25Q64 splits page programs and verifies data on both read paths")
     CHECK(actual == data);
 
     CHECK(nor.program(254, std::array<uint8_t, 1>{0xff}) == Result::WriteRejected);
+    CHECK(nor.program(254, std::array<uint8_t, 1>{0x00}) == Result::WriteRejected);
+    CHECK(nor.program(254, std::array<uint8_t, 1>{0x5a}) == Result::Ok);
     CHECK(transport.count(0x32) == 2);
     REQUIRE(nor.eraseSector(0) == Result::Ok);
     REQUIRE(nor.read(254, actual) == Result::Ok);
@@ -232,6 +241,7 @@ TEST_CASE("W25Q64 verifies write enable and detects ignored program and erase")
     REQUIRE(nor.probe() == Result::Ok);
     transport.protected_sector = true;
     CHECK(nor.program(1, std::array<uint8_t, 1>{0x00}) == Result::VerifyFailed);
+    REQUIRE(nor.probe() == Result::Ok);
     transport.flash[0] = 0x00;
     CHECK(nor.eraseSector(0) == Result::VerifyFailed);
 }
@@ -249,4 +259,31 @@ TEST_CASE("NOR partition translates offsets and prevents writes across its bound
     REQUIRE(part.program(W25q64::kSectorSize - 2, data) == Result::Ok);
     CHECK(transport.flash.back() == 0);
     CHECK(transport.flash[W25q64::kSectorSize - 1] == 0xff);
+}
+
+TEST_CASE("Puya completion distinguishes EP_FAIL from successful read-back")
+{
+    FakeTransport transport;
+    transport.id = {0x85, 0x20, 0x17};
+    transport.sr2 = 4; // Previous command failure is historical at probe time.
+    W25q64 nor(transport);
+    REQUIRE(nor.probe() == Result::Ok);
+    REQUIRE(nor.verifyIdentity() == Result::Ok);
+    transport.operation_failed = true;
+    CHECK(nor.eraseSector(0) == Result::VerifyFailed); // Already reads as erased.
+    CHECK_FALSE(nor.ready());
+    REQUIRE(nor.probe() == Result::Ok);
+    const std::array<uint8_t, 1> bytes{0x0f};
+    CHECK(nor.program(0, bytes) == Result::VerifyFailed);
+    CHECK(transport.flash[0] == 0x0f);
+}
+
+TEST_CASE("An identity change prevents treating an all-ones scan as blank")
+{
+    FakeTransport transport;
+    W25q64 nor(transport);
+    REQUIRE(nor.probe() == Result::Ok);
+    transport.id.fill(0xff);
+    CHECK(nor.verifyIdentity() == Result::VerifyFailed);
+    CHECK_FALSE(nor.ready());
 }

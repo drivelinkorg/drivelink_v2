@@ -9,11 +9,18 @@ yield in the hook during busy polling. The loader can use a polled clock.
 Call `probe()` before the first access. It waits out a previous sector
 erase, checks the JEDEC ID and verifies the volatile quad-enable setting.
 Program operations split at page boundaries, verify write enable and
-read back each page. Program input supplies the desired bytes and may
-only clear bits. A multi-page write can modify earlier pages before a
-later page fails. Erase verifies the entire 4 KiB sector. A failed
-command or completion poll requires another successful probe before
-access.
+read back each page. A page chunk that already matches is a no-op. A changed
+chunk requires erased locations, as specified for Winbond quad programming.
+A multi-page write can modify earlier pages before a later page fails.
+Erase verifies the entire 4 KiB sector. On Puya, completion also checks
+EP_FAIL in the upper status byte. Historical EP_FAIL does not prevent probe.
+Transport and verification failures require another successful probe.
+
+The board must establish valid supply before initialization. The command
+layer allows 5 ms before the first flash access to cover cold-start timing.
+It uses sub-tick polling for page programming and allows the application
+delay hook to yield during sector erase polling. The application can gate
+formatting with an identity, WIP, WEL and QE recheck after its blank scan.
 
 Callers serialize access and restrict operations to their assigned region.
 The command layer checks physical flash bounds. The H723 region layout

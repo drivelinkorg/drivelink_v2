@@ -66,13 +66,18 @@ bool Indirect::start(const std::array<Pin, 6>& pins, uint8_t prescaler)
 
 Result Indirect::recover(Result error)
 {
+    // Complete outstanding register/FIFO transactions before ABORT (RM0468).
+    __DSB();
     OCTOSPI1->CR = OCTOSPI1->CR | OCTOSPI_CR_ABORT;
     const auto started = nowUs();
     while ((OCTOSPI1->SR & OCTOSPI_SR_BUSY) != 0 || (OCTOSPI1->CR & OCTOSPI_CR_ABORT) != 0) {
         if (nowUs() - started >= kSetupTimeoutUs) {
-            OCTOSPI1->CR = 0;
+            RCC->AHB3RSTR = RCC->AHB3RSTR | RCC_AHB3RSTR_OSPI1RST;
+            (void)RCC->AHB3RSTR;
+            RCC->AHB3RSTR = RCC->AHB3RSTR & ~RCC_AHB3RSTR_OSPI1RST;
+            (void)RCC->AHB3RSTR;
             m_running = false;
-            break;
+            return error;
         }
     }
     OCTOSPI1->FCR = kClearFlags;

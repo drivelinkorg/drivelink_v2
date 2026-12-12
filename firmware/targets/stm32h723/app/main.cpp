@@ -64,10 +64,9 @@ volatile uint32_t g_clock_fail_ticks_ms = 0u;
 
 [[noreturn]] void requestDfuAndReset() noexcept {
     __disable_irq();
-    stm32_boot::HandoffBlock raw{};
-    stm32_boot::copyHandoffFromVolatile(*target_stm32h723::mem::handoffBlock(), raw);
     stm32_boot::HandoffBlock block{};
-    if (!stm32_boot::decodeHandoff(raw, block)) {
+    if (!stm32_cm7::readHandoffBlock(*target_stm32h723::mem::handoffBlock(),
+                                   block, target_stm32h723::mem::eccFlushWord())) {
         stm32_boot::initEmptyHandoff(block, 0u);
     }
     stm32_boot::prepareDfuRequest(block);
@@ -80,10 +79,9 @@ volatile uint32_t g_clock_fail_ticks_ms = 0u;
 }
 
 stm32_boot::LedCode bootLedCode() noexcept {
-    stm32_boot::HandoffBlock raw{};
-    stm32_boot::copyHandoffFromVolatile(*target_stm32h723::mem::handoffBlock(), raw);
     stm32_boot::HandoffBlock block{};
-    if (!stm32_boot::decodeHandoff(raw, block)) {
+    if (!stm32_cm7::readHandoffBlock(*target_stm32h723::mem::handoffBlock(),
+                                   block, target_stm32h723::mem::eccFlushWord())) {
         stm32_boot::initEmptyHandoff(block, 0u);
         stm32_boot::upgradeHandoffToBootPolicy(block);
         stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
@@ -147,13 +145,11 @@ bool isPeripheralResetClean() noexcept {
     }
 }
 
-void markHealthy() {
-    taskENTER_CRITICAL();
-    stm32_boot::HandoffBlock raw{};
+[[gnu::noinline]] void markHealthy() {
     stm32_boot::HandoffBlock block{};
-    stm32_boot::copyHandoffFromVolatile(*target_stm32h723::mem::handoffBlock(), raw);
-    if (stm32_boot::decodeHandoff(raw, block)) {
-#if !defined(DRIVELINK_H723_BENCH_STARVE)
+    if (stm32_cm7::readHandoffBlock(*target_stm32h723::mem::handoffBlock(),
+                                   block, target_stm32h723::mem::eccFlushWord())) {
+#if !defined(DRIVELINK_H723_BENCH_STARVE) && !defined(DRIVELINK_H723_BENCH_TIM5_STALL)
         if (block.version >= stm32_boot::kHandoffNamedWatchdogVersion &&
             block.size >= stm32_boot::kHandoffNamedWatchdogSize) {
             block.bench_starve = 0;
@@ -163,29 +159,26 @@ void markHealthy() {
         stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
                                       block, target_stm32h723::mem::eccFlushWord());
     }
-    taskEXIT_CRITICAL();
 }
 
-#if defined(DRIVELINK_H723_BENCH_STARVE)
-bool armStarve(stm32_boot::LedCode& led)
+#if defined(DRIVELINK_H723_BENCH_STARVE) || defined(DRIVELINK_H723_BENCH_TIM5_STALL)
+bool armWatchdogTest(stm32_boot::LedCode& led, uint32_t marker, const stm32_boot::WatchdogName& expected)
 {
-    constexpr uint32_t kMarker = 0x53545256u;
-    constexpr stm32_boot::WatchdogName kExpectedName{'l','i','n','k','_','r','x'};
     namespace mem = target_stm32h723::mem;
     taskENTER_CRITICAL();
     stm32_boot::HandoffBlock block{};
-    stm32_boot::copyHandoffFromVolatile(*mem::handoffBlock(), block);
+    (void)stm32_cm7::readHandoffBlock(*mem::handoffBlock(), block, mem::eccFlushWord());
     stm32_boot::upgradeHandoffToNamedWatchdog(block);
-    const bool inject = block.bench_starve != kMarker;
+    const bool inject = block.bench_starve != marker;
     if (inject) {
-        block.bench_starve = kMarker;
+        block.bench_starve = marker;
         stm32_boot::refreshHandoffCrc(block);
         stm32_cm7::writeHandoffBlock(*mem::handoffBlock(), block, mem::eccFlushWord());
     } else {
         const bool named_watchdog = (block.reset_flags & RCC_RSR_IWDG1RSTF) != 0u &&
             (block.boot_flags & stm32_boot::kBootFlagNamedWatchdog) != 0u &&
             block.reset_intent == static_cast<uint32_t>(stm32_boot::ResetIntent::None) &&
-            stm32_boot::readWatchdogName(block) == kExpectedName;
+            stm32_boot::readWatchdogName(block) == expected;
         led = named_watchdog ? stm32_boot::LedCode::CrashWatchdog : stm32_boot::LedCode::SelfTestFail;
     }
     taskEXIT_CRITICAL();
@@ -200,6 +193,8 @@ struct RuntimeStats {
     uint32_t usb_stack;
     uint32_t rx_stack;
     uint32_t tx_stack;
+    uint32_t watchdog_stack;
+    uint32_t timer_service_stack;
     size_t free_heap;
     size_t min_free_heap;
     uint32_t tim5_max_overflow_latency_us;
@@ -229,7 +224,7 @@ public:
     AppRuntime& operator=(const AppRuntime&) = delete;
 
     bool start() noexcept {
-        return m_main_task.start("h723_main", 3072, tskIDLE_PRIORITY + 1, [this] { run(); }) == 0;
+        return m_main_task.start("h723_main", 4608, tskIDLE_PRIORITY + 1, [this] { run(); }) == 0;
     }
 
 private:
@@ -271,11 +266,26 @@ void AppRuntime::run() {
     // Blank initialization scans 2 MiB and formats two littlefs metadata
     // sectors. Allow their worst-case erase times and scheduler delays.
     const auto main_watch = os::watch("h723_main", 5'000'000);
-    if (!main_watch || !os::startWatchdog() || !os::startTimerService()) {
+    if (!main_watch || !os::startWatchdog()) {
         __asm volatile("udf #0");
     }
     m_storage_init = core_os::kvInit();
     os::beat(main_watch);
+#if defined(DRIVELINK_H723_BENCH_LATE_START)
+    // Complete setup after the supervisor's software deadline and while
+    // IWDG is still counting. The loader should hold on the third attempt.
+    vTaskDelay(pdMS_TO_TICKS(6000));
+#endif
+    const auto rx_watch = os::watch("link_rx", kWorkerLimitUs);
+    const auto tx_watch = os::watch("link_tx", kWorkerLimitUs);
+    const auto usb_watch = os::watch("usb_service", kWorkerLimitUs);
+    const auto timer_watch = os::watch("timer_service", kWorkerLimitUs);
+    if (!rx_watch || !tx_watch || !usb_watch || !timer_watch) {
+        __asm volatile("udf #0");
+    }
+    if (!os::startTimerService()) {
+        __asm volatile("udf #0");
+    }
     auto usb = target_stm32h723::startUsbCdc();
     constexpr link::Config config{
         drivelink::protocol::kMaxPayload, 8, 2,
@@ -292,15 +302,29 @@ void AppRuntime::run() {
         link::Result::Ok) {
         __asm volatile("udf #0");
     }
-    const auto rx_watch = os::watch("link_rx", kWorkerLimitUs);
-    const auto tx_watch = os::watch("link_tx", kWorkerLimitUs);
-    const auto usb_watch = os::watch("usb_service", kWorkerLimitUs);
-    const auto timer_watch = os::watch("timer_service", kWorkerLimitUs);
-    if (!rx_watch || !tx_watch || !usb_watch || !timer_watch) {
-        __asm volatile("udf #0");
+    // An allocated task handle does not establish that its body is working.
+    // Each required worker must complete a unit of work or an idle pass.
+    const auto workers_started = xTaskGetTickCount();
+    for (;;) {
+        const auto link_progress = m_link->workerProgress();
+        if (link_progress.rx != 0 && link_progress.tx != 0 &&
+            target_stm32h723::usbCdcStats().progress != 0 && os::timerServiceProgress() != 0) {
+            break;
+        }
+        if (xTaskGetTickCount() - workers_started >= pdMS_TO_TICKS(1000)) {
+            return;  // The missed participant deadline will expire with startup pending.
+        }
+        vTaskDelay(1);
     }
+    os::beat(rx_watch);
+    os::beat(tx_watch);
+    os::beat(usb_watch);
+    os::beat(timer_watch);
+    if (!os::commitStartupHealth(&markHealthy)) {
+        return;  // Keep the startup guard pending until IWDG resets the app.
+    }
+    os::beat(main_watch);
     os::retimeWatchdog(main_watch, kWorkerLimitUs);
-    markHealthy();
 
 #if defined(DRIVELINK_H723_BENCH_SELFTEST)
     const bool show_selftest = m_selftest.start(m_storage_init);
@@ -311,9 +335,14 @@ void AppRuntime::run() {
     }
 #endif
 #if defined(DRIVELINK_H723_BENCH_STARVE)
-    const bool inject_starve = armStarve(m_boot_led_code);
+    const bool inject_starve = armWatchdogTest(m_boot_led_code, 0x53545256u, {'l','i','n','k','_','r','x'});
 #else
     constexpr bool inject_starve = false;
+#endif
+#if defined(DRIVELINK_H723_BENCH_TIM5_STALL)
+    if (armWatchdogTest(m_boot_led_code, 0x54494D35u, {'t','i','m','5','_','c','l','o','c','k'})) {
+        TIM5->CR1 = TIM5->CR1 & ~TIM_CR1_CEN;
+    }
 #endif
     // A failed KV probe or mount keeps CDC and K1 recovery available.
     auto link_progress = m_link->workerProgress();
@@ -351,6 +380,8 @@ void AppRuntime::run() {
             m_stats.usb_stack = target_stm32h723::usbStackFreeBytes();
             m_stats.rx_stack = link_stack.rx_free;
             m_stats.tx_stack = link_stack.tx_free;
+            m_stats.watchdog_stack = os::watchdogStackFreeBytes();
+            m_stats.timer_service_stack = os::timerServiceStackFreeBytes();
             m_stats.free_heap = core_os::freeInternalBytes();
             m_stats.min_free_heap = xPortGetMinimumEverFreeHeapSize();
             m_stats.tim5_max_overflow_latency_us = clock_diag.max_isr_latency_us;
@@ -390,7 +421,7 @@ void AppRuntime::run() {
         prev_pressed = pressed;
 
 #if defined(DRIVELINK_H723_BENCH_SELFTEST)
-        if (show_selftest && display_code != stm32_boot::LedCode::DfuArming) {
+        if (show_selftest && display_code == stm32_boot::LedCode::HealthyHeartbeat) {
             target_stm32h723::ledSet(m_selftest.led(elapsed_ms - display_start_ms, show_timing));
         } else
 #endif

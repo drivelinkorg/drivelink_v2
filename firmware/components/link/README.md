@@ -36,6 +36,8 @@ frame goes stale. The link joins both workers before releasing the transport.
 
 `workerProgress()` snapshots independent wrapping RX and TX counters for
 supervisors. Workers advance them during bounded idle waits, sustained
-traffic and TX backpressure retries. A counter change indicates worker
-progress. Delivery still uses the existing result and receipt APIs.
+traffic and bounded TX backpressure retries. RX counts completed processing
+and bounded idle passes. TX counts completed commands, bounded retry waits
+and completed stream sweeps. Repeated failed stream-lock attempts alone do
+not advance the counter. Delivery uses the existing result and receipt APIs.
 The native suite uses a fake transport to exercise those contracts.

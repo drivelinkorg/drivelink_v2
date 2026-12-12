@@ -26,12 +26,16 @@ core_os::Err TaskTimer::start(uint32_t period_us)
 
 core_os::Err TaskTimer::startOnce(uint32_t delay_us)
 {
-    return armTimer(m_slot, delay_us, 0) ? core_os::kOk : -1;
+    if (!armTimer(m_slot, delay_us, 0)) {
+        return -1;
+    }
+    m_period = 0;
+    return core_os::kOk;
 }
 
 core_os::Err TaskTimer::setPeriod(uint32_t period_us)
 {
-    if (!isCreated() || !period_us) {
+    if (!isCreated() || period_us < kMinPeriodicUs) {
         return -1;
     }
     if (isRunning()) {

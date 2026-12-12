@@ -11,12 +11,13 @@
 namespace target_stm32h723 {
 namespace {
 
+constexpr size_t kMaxLedGroups = 48;
 constexpr uint32_t kLoopUs = 1000;
 constexpr uint32_t kTimerUs = 10'000;
 constexpr uint32_t kLoopSamples = 10'000;
 constexpr uint32_t kTimerSamples = 1000;
 
-void appendNumber(uint32_t value, std::array<uint8_t, 40>& groups, size_t& count)
+void appendNumber(uint32_t value, std::array<uint8_t, kMaxLedGroups>& groups, size_t& count)
 {
     uint32_t divisor = 1;
     while (value / divisor >= 10) {
@@ -57,18 +58,27 @@ void StorageTimingBench::Sample::record(uint32_t periods, uint32_t period_us, ui
 
 bool StorageTimingBench::storageTest()
 {
-    auto& scratch = stm32_core_os::benchScratch();
     std::array<uint8_t, 256> expected{};
     for (size_t i = 0; i < expected.size(); ++i) {
         expected[i] = static_cast<uint8_t>(i ^ 0x5a);
     }
     std::array<uint8_t, 256> quad{};
     std::array<uint8_t, 256> single{};
-    if (!check(2, static_cast<int>(scratch.eraseSector(0))) ||
-        !check(3, static_cast<int>(scratch.program(0, expected))) ||
-        !check(4, static_cast<int>(scratch.read(0, quad))) ||
-        !check(5, static_cast<int>(scratch.readSingle(0, single))) ||
-        !check(6, expected == quad && expected == single ? 0 : 1)) {
+    struct ScratchCheck {
+        StorageTimingBench& bench;
+        std::array<uint8_t, 256>& expected;
+        std::array<uint8_t, 256>& quad;
+        std::array<uint8_t, 256>& single;
+    } scratch_check{*this, expected, quad, single};
+    if (!stm32_core_os::withBenchScratch(
+            [](stm32_nor::NorFlash& scratch, void* context) {
+                auto& c = *static_cast<ScratchCheck*>(context);
+                return c.bench.check(2, static_cast<int>(scratch.eraseSector(0))) &&
+                       c.bench.check(3, static_cast<int>(scratch.program(0, c.expected))) &&
+                       c.bench.check(4, static_cast<int>(scratch.read(0, c.quad))) &&
+                       c.bench.check(5, static_cast<int>(scratch.readSingle(0, c.single))) &&
+                       c.bench.check(6, c.expected == c.quad && c.expected == c.single ? 0 : 1);
+            }, &scratch_check)) {
         return false;
     }
 
@@ -105,6 +115,7 @@ void StorageTimingBench::run(core_os::KvInitResult init)
     using stm32_boot::LedCode;
     const auto watch = os::watch("selftest", 2'000'000);
     m_formatted = init.erased;
+    m_jedec_id = os::benchJedecId();
     if (!check(1, watch ? init.err : 1) || !storageTest()) {
         m_status.store(LedCode::SelfTestFail, std::memory_order_release);
         os::unwatch(watch);
@@ -143,7 +154,7 @@ bool StorageTimingBench::led(uint32_t elapsed_ms, bool show_timing) const
     if (status == LedCode::HealthyHeartbeat) {
         return stm32_boot::ledStateAt(status, elapsed_ms);
     }
-    std::array<uint8_t, 40> groups{};
+    std::array<uint8_t, kMaxLedGroups> groups{};
     size_t count = 0;
     groups[count++] = stm32_boot::blinkCountForCode(status);
     if (status == LedCode::SelfTestFail) {
@@ -158,6 +169,11 @@ bool StorageTimingBench::led(uint32_t elapsed_ms, bool show_timing) const
         appendNumber(m_loop_sample.max_late, groups, count);
         groups[count++] = 15;
         appendNumber(m_timer_sample.max_late, groups, count);
+        groups[count++] = 16;
+        for (const auto byte : m_jedec_id) {
+            groups[count++] = 17;
+            appendNumber(byte, groups, count);
+        }
     }
     return stm32_boot::ledGroupStateAt(std::span{groups}.first(count), elapsed_ms);
 }

@@ -10,6 +10,7 @@ constexpr char kTemporary[] = "/pending";
 constexpr char kHex[] = "0123456789abcdef";
 using Encoded = std::array<char, 2 * kNameMax + 1>;
 using Path = std::array<char, 4 * kNameMax + 3>;
+static_assert(LFS_NAME_MAX == 2 * kNameMax);
 
 bool encode(const char* name, Encoded& out)
 {
@@ -67,6 +68,46 @@ int closeDir(lfs_t& fs, lfs_dir_t& dir, int result)
     return result < 0 ? result : closed;
 }
 
+bool isDotEntry(const lfs_info& info)
+{
+    return std::strcmp(info.name, ".") == 0 || std::strcmp(info.name, "..") == 0;
+}
+
+int statEntry(lfs_t& fs, const char* path, lfs_info& info, uint8_t type)
+{
+    const auto result = lfs_stat(&fs, path, &info);
+    return result == 0 && info.type != type ? LFS_ERR_CORRUPT : result;
+}
+
+bool isKey(const lfs_info& info)
+{
+    Name key{};
+    return info.type == LFS_TYPE_REG && decode(info.name, key);
+}
+
+// Returns 1 for a nonempty namespace, 0 for an empty one, or an error.
+int scanNamespace(lfs_t& fs, const char* path)
+{
+    lfs_dir_t dir{};
+    auto result = lfs_dir_open(&fs, &dir, path);
+    if (result < 0) {
+        return result;
+    }
+    lfs_info info{};
+    bool has_keys = false;
+    while ((result = lfs_dir_read(&fs, &dir, &info)) > 0) {
+        if (!isDotEntry(info)) {
+            if (!isKey(info)) {
+                result = LFS_ERR_CORRUPT;
+                break;
+            }
+            has_keys = true;
+        }
+    }
+    const int closed = closeDir(fs, dir, result);
+    return closed < 0 ? closed : static_cast<int>(has_keys);
+}
+
 }  // namespace
 
 LfsKv::LfsKv(BlockDevice device) : m_device(device)
@@ -99,22 +140,36 @@ LfsKv::~LfsKv()
 int LfsKv::read(const lfs_config* c, lfs_block_t block, lfs_off_t off, void* data, lfs_size_t len)
 {
     auto& self = *static_cast<LfsKv*>(c->context);
+    if (self.m_io_failed) {
+        return LFS_ERR_IO;
+    }
     const int result = self.m_device.read(self.m_device.context, block * kBlockSize + off,
                                           {static_cast<uint8_t*>(data), len}, false);
-    self.m_read_failed |= result < 0;
+    self.m_io_failed |= result < 0;
     return result;
 }
 
 int LfsKv::program(const lfs_config* c, lfs_block_t block, lfs_off_t off, const void* data, lfs_size_t len)
 {
-    auto& dev = static_cast<LfsKv*>(c->context)->m_device;
-    return dev.program(dev.context, block * kBlockSize + off, {static_cast<const uint8_t*>(data), len});
+    auto& self = *static_cast<LfsKv*>(c->context);
+    if (self.m_io_failed) {
+        return LFS_ERR_IO;
+    }
+    auto& dev = self.m_device;
+    const auto result = dev.program(dev.context, block * kBlockSize + off, {static_cast<const uint8_t*>(data), len});
+    self.m_io_failed |= result < 0;
+    return result;
 }
 
 int LfsKv::erase(const lfs_config* c, lfs_block_t block)
 {
-    auto& dev = static_cast<LfsKv*>(c->context)->m_device;
-    return dev.erase(dev.context, block * kBlockSize);
+    auto& self = *static_cast<LfsKv*>(c->context);
+    if (self.m_io_failed) {
+        return LFS_ERR_IO;
+    }
+    const auto result = self.m_device.erase(self.m_device.context, block * kBlockSize);
+    self.m_io_failed |= result < 0;
+    return result;
 }
 
 int LfsKv::checkBlank()
@@ -129,66 +184,129 @@ int LfsKv::checkBlank()
             return LFS_ERR_CORRUPT;
         }
     }
-    return 0;
+    return m_device.verify_blank_device ? m_device.verify_blank_device(m_device.context) : 0;
 }
 
-int LfsKv::finishMount()
+int LfsKv::findEmptyNamespace(Name& empty)
 {
-    m_mounted = true;
-    const auto cleanup = lfs_remove(&m_fs, kTemporary);
-    if (cleanup < 0 && cleanup != LFS_ERR_NOENT) {
-        (void)lfs_unmount(&m_fs);
-        m_mounted = false;
-        return cleanup;
+    lfs_dir_t root{};
+    auto result = lfs_dir_open(&m_fs, &root, "/");
+    if (result < 0) {
+        return result;
     }
-    return 0;
+    lfs_info info{};
+    while ((result = lfs_dir_read(&m_fs, &root, &info)) > 0) {
+        Name decoded{};
+        if (info.type != LFS_TYPE_DIR || !decode(info.name, decoded)) {
+            continue;
+        }
+        lfs_dir_t dir{};
+        result = lfs_dir_open(&m_fs, &dir, info.name);
+        if (result < 0) {
+            break;
+        }
+        // The names "." and ".." are synthetic. Any other entry keeps it alive.
+        lfs_info member{};
+        do {
+            result = lfs_dir_read(&m_fs, &dir, &member);
+        } while (result > 0 && isDotEntry(member));
+        const auto close = closeDir(m_fs, dir, result);
+        if (close < 0) {
+            result = close;
+            break;
+        }
+        if (result == 0) {
+            empty = decoded;
+            const auto closed = lfs_dir_close(&m_fs, &root);
+            return closed < 0 ? closed : 1;
+        }
+    }
+    return closeDir(m_fs, root, result);
 }
 
-InitResult LfsKv::init()
+int LfsKv::prepareMutation()
 {
-    if (m_mounted) {
+    if (!m_cleanup_pending) {
+        return 0;
+    }
+    // Run littlefs recovery and remove staging data only on an explicit
+    // mutation. A read-only mount of existing media must not change it.
+    lfs_info staging{};
+    const auto found_staging = statEntry(m_fs, kTemporary, staging, LFS_TYPE_REG);
+    if (found_staging < 0 && found_staging != LFS_ERR_NOENT) {
+        return found_staging;
+    }
+    const auto removed = lfs_remove(&m_fs, kTemporary);
+    if (removed < 0 && removed != LFS_ERR_NOENT) {
+        return removed;
+    }
+    for (size_t i = 0; i < kBlockCount; ++i) {
+        Name empty{};
+        const auto found = findEmptyNamespace(empty);
+        if (found <= 0) {
+            m_cleanup_pending = found < 0;
+            return found;
+        }
+        Encoded path{};
+        if (!encode(empty.data(), path)) {
+            return LFS_ERR_CORRUPT;
+        }
+        const auto result = lfs_remove(&m_fs, path.data());
+        if (result < 0) {
+            return result;
+        }
+    }
+    return LFS_ERR_CORRUPT;
+}
+
+InitResult LfsKv::init(bool allow_format)
+{
+    if (usable()) {
         return {};
     }
-    m_read_failed = false;
-    // Separate mount and cleanup so a cleanup error cannot trigger format.
-    const int first = lfs_mount(&m_fs, &m_config);
-    if (first == 0) {
-        const int error = finishMount();
-        return {error, error, false};
+    if (m_mounted) {
+        const auto result = remount();
+        return {result, result, false};
     }
-    if (first != LFS_ERR_CORRUPT || m_read_failed) {
-        return {m_read_failed ? LFS_ERR_IO : first, first, false};
+    m_io_failed = false;
+    m_cleanup_pending = true;
+    const int first = lfs_mount(&m_fs, &m_config);
+    m_mounted = first == 0;
+    if (m_io_failed) {
+        return {LFS_ERR_IO, first, false};
+    }
+    if (first != LFS_ERR_CORRUPT || !allow_format) {
+        return {first, first, false};
     }
     const int blank = checkBlank();
     if (blank < 0) {
         return {blank, first, false};
     }
     const int formatted = lfs_format(&m_fs, &m_config);
-    if (formatted < 0) {
-        return {formatted, first, false};
+    if (formatted < 0 || m_io_failed) {
+        return {m_io_failed ? LFS_ERR_IO : formatted, first, false};
     }
     const int mounted = lfs_mount(&m_fs, &m_config);
-    const int error = mounted == 0 ? finishMount() : mounted;
+    m_mounted = mounted == 0;
+    const int error = m_io_failed ? LFS_ERR_IO : mounted;
     return {error, first, error == 0};
 }
 
 int LfsKv::remount()
 {
-    if (!m_mounted) {
-        return LFS_ERR_IO;
+    if (m_mounted) {
+        const auto unmounted = lfs_unmount(&m_fs);
+        m_mounted = false;
+        if (unmounted < 0) {
+            return unmounted;
+        }
     }
-    const auto unmounted = lfs_unmount(&m_fs);
-    m_mounted = false;
-    if (unmounted < 0) {
-        return unmounted;
-    }
-    const auto mounted = lfs_mount(&m_fs, &m_config);
-    return mounted == 0 ? finishMount() : mounted;
+    return init(false).error;
 }
 
 int LfsKv::get(const char* ns, const char* key, void* buf, size_t& len)
 {
-    if (!m_mounted) {
+    if (!usable()) {
         return LFS_ERR_IO;
     }
     Encoded dir{};
@@ -197,7 +315,7 @@ int LfsKv::get(const char* ns, const char* key, void* buf, size_t& len)
         return LFS_ERR_INVAL;
     }
     lfs_info info{};
-    const auto found = lfs_stat(&m_fs, path.data(), &info);
+    const auto found = statEntry(m_fs, path.data(), info, LFS_TYPE_REG);
     if (found < 0) {
         return found;
     }
@@ -226,7 +344,7 @@ int LfsKv::get(const char* ns, const char* key, void* buf, size_t& len)
 
 int LfsKv::set(const char* ns, const char* key, const void* data, size_t len)
 {
-    if (!m_mounted) {
+    if (!usable()) {
         return LFS_ERR_IO;
     }
     Encoded dir{};
@@ -234,6 +352,17 @@ int LfsKv::set(const char* ns, const char* key, const void* data, size_t len)
     if (!pathFor(ns, key, dir, path) || (len > 0 && !data) || len > LFS_FILE_MAX) {
         return LFS_ERR_INVAL;
     }
+    lfs_info info{};
+    const auto existing = statEntry(m_fs, path.data(), info, LFS_TYPE_REG);
+    if (existing < 0 && existing != LFS_ERR_NOENT) {
+        return existing;
+    }
+    if (const auto prepared = prepareMutation(); prepared < 0) {
+        return prepared;
+    }
+    // If this transaction fails, the next mutation reclaims its staging
+    // file and any empty namespace directory.
+    m_cleanup_pending = true;
     const auto created = lfs_mkdir(&m_fs, dir.data());
     if (created < 0 && created != LFS_ERR_EXIST) {
         return created;
@@ -250,22 +379,38 @@ int LfsKv::set(const char* ns, const char* key, const void* data, size_t len)
     if (written < 0 || closed < 0 || static_cast<size_t>(written) != len) {
         return written < 0 ? written : (closed < 0 ? closed : LFS_ERR_IO);
     }
-    return lfs_rename(&m_fs, kTemporary, path.data());
+    const auto renamed = lfs_rename(&m_fs, kTemporary, path.data());
+    m_cleanup_pending = renamed < 0;
+    return renamed;
 }
 
 int LfsKv::eraseNamespace(const char* ns)
 {
-    if (!m_mounted) {
+    if (!usable()) {
         return LFS_ERR_IO;
     }
     Encoded dir{};
     if (!encode(ns, dir)) {
         return LFS_ERR_INVAL;
     }
+    // Validate the whole namespace before changing anything. A foreign entry
+    // late in the directory must not leave earlier keys deleted.
+    auto status = scanNamespace(m_fs, dir.data());
+    if (status == LFS_ERR_NOENT) {
+        return 0;
+    }
+    if (status < 0) {
+        return status;
+    }
+    if (const auto prepared = prepareMutation(); prepared < 0) {
+        return prepared;
+    }
+    m_cleanup_pending = true;
     for (;;) {
         lfs_dir_t handle{};
-        auto status = lfs_dir_open(&m_fs, &handle, dir.data());
+        status = lfs_dir_open(&m_fs, &handle, dir.data());
         if (status == LFS_ERR_NOENT) {
+            m_cleanup_pending = false;
             return 0;
         }
         if (status < 0) {
@@ -274,19 +419,21 @@ int LfsKv::eraseNamespace(const char* ns)
         lfs_info info{};
         do {
             status = lfs_dir_read(&m_fs, &handle, &info);
-        } while (status > 0 && info.type != LFS_TYPE_REG);
+        } while (status > 0 && isDotEntry(info));
+        if (status > 0 && !isKey(info)) {
+            status = LFS_ERR_CORRUPT;
+        }
         const auto closed = closeDir(m_fs, handle, status);
         if (closed < 0) {
             return closed;
         }
         if (status == 0) {
-            return lfs_remove(&m_fs, dir.data());
+            const auto removed = lfs_remove(&m_fs, dir.data());
+            m_cleanup_pending = removed < 0;
+            return removed;
         }
         Path path{};
         const auto length = std::strlen(info.name);
-        if (length > 2 * kNameMax) {
-            return LFS_ERR_CORRUPT;
-        }
         auto* end = std::copy_n(dir.data(), std::strlen(dir.data()), path.data());
         *end++ = '/';
         std::copy_n(info.name, length + 1, end);
@@ -300,7 +447,7 @@ int LfsKv::eraseNamespace(const char* ns)
 int LfsKv::snapshot(Names& names)
 {
     names.count = 0;
-    if (!m_mounted) {
+    if (!usable()) {
         return LFS_ERR_IO;
     }
     lfs_dir_t root{};
@@ -311,20 +458,15 @@ int LfsKv::snapshot(Names& names)
     lfs_info info{};
     while ((result = lfs_dir_read(&m_fs, &root, &info)) > 0) {
         Name name{};
-        if (info.type != LFS_TYPE_DIR || !decode(info.name, name)) {
+        if (!decode(info.name, name)) {
             continue;
         }
-        lfs_dir_t dir{};
-        result = lfs_dir_open(&m_fs, &dir, info.name);
-        if (result < 0) {
+        if (info.type != LFS_TYPE_DIR) {
+            result = LFS_ERR_CORRUPT;
             break;
         }
-        do {
-            result = lfs_dir_read(&m_fs, &dir, &info);
-        } while (result > 0 && info.type != LFS_TYPE_REG);
-        const auto closed = closeDir(m_fs, dir, result);
-        if (closed < 0) {
-            result = closed;
+        result = scanNamespace(m_fs, info.name);
+        if (result < 0) {
             break;
         }
         if (result > 0) {

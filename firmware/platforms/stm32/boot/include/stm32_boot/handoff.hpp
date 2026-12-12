@@ -11,6 +11,10 @@ inline constexpr uint32_t kHandoffCurrentVersion = 1u;
 inline constexpr uint32_t kHandoffStartupVersion = 2u;
 inline constexpr uint32_t kHandoffBootPolicyVersion = 3u;
 inline constexpr uint32_t kHandoffNamedWatchdogVersion = 4u;
+// The legacy ECC flush word immediately follows the primary record. A
+// different value there indicates a flushed backup at a fixed offset.
+inline constexpr uint32_t kHandoffBackupMarker = 0x424B4837u;
+inline constexpr uint32_t kHandoffBackupOffset = 32u;  // relative to ECC flush word
 inline constexpr uint32_t kDfuRequestMagic = 0x524F4D44u;  // "ROMD"
 
 enum class ResetIntent : uint32_t {
@@ -141,5 +145,30 @@ void clearCrash(HandoffBlock& block);
 
 // Whole-word copy helper to/from volatile SRAM4 handoff storage.
 void copyHandoffFromVolatile(const volatile HandoffBlock& src, HandoffBlock& dst);
+
+// The caller supplies ordered, durable whole-word writes. A valid primary
+// always wins. Only publish a backup marker after its payload is durable.
+template <typename WriteWords>
+void publishHandoff(volatile HandoffBlock& primary, volatile HandoffBlock& backup,
+                    volatile uint32_t* marker, const HandoffBlock& next, WriteWords write)
+{
+    HandoffBlock previous{};
+    copyHandoffFromVolatile(primary, previous);
+    constexpr size_t words = sizeof(HandoffBlock) / sizeof(uint32_t);
+    if (validateHandoff(previous)) {
+        write(reinterpret_cast<volatile uint32_t*>(&backup),
+              reinterpret_cast<const uint32_t*>(&previous), words);
+        write(marker, &kHandoffBackupMarker, 1);
+    }
+    auto* dest = reinterpret_cast<volatile uint32_t*>(&primary);
+    const auto* source = reinterpret_cast<const uint32_t*>(&next);
+    constexpr uint32_t invalid = 0;
+    write(dest, &invalid, 1);
+    write(dest + 1, source + 1, words - 1);
+    write(dest, source, 1);
+}
+
+bool recoverHandoff(const volatile HandoffBlock& primary, const volatile HandoffBlock& backup,
+                    const volatile uint32_t& marker, HandoffBlock& out);
 
 }  // namespace stm32_boot

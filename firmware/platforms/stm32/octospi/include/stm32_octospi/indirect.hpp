@@ -23,6 +23,7 @@ public:
 
     // CLK, NCS, IO0, IO1, IO2, IO3 on OCTOSPIM port 1.
     bool start(const std::array<Pin, 6>& pins, uint8_t prescaler);
+    bool running() const { return m_running; }
     stm32_nor::Result transfer(const stm32_nor::Command& cmd, std::span<const uint8_t> tx,
                                std::span<uint8_t> rx) override;
     uint64_t nowUs() const override { return m_clock(); }

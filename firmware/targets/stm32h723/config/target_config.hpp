@@ -23,8 +23,6 @@ constexpr BoardTargetConfig boardConfigFor(drivelink::hwcaps::BoardId id) {
 
 inline constexpr auto kSelectedBoard = boardConfigFor(drivelink::hwcaps::BoardId::WeactMiniStm32h723);
 
-inline constexpr uint8_t kNorPrescaler = 7u;  // 240 MHz HCLK3 / 8
-
 // The board reserves TIM5 for the 1 MHz timebase and alarm.
 inline constexpr const char* kMonotonicTimerName = "TIM5";
 

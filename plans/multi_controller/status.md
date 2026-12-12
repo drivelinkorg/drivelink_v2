@@ -317,6 +317,12 @@ alongside M7a's deferred bench checks. Deviation from initial plan: expanded
 the W25Q64 JEDEC allowlist with the WeAct-documented Winbond JV-DTR and Puya
 PY25Q64HA IDs after the first physical probe returned `UnsupportedDevice`.
 
+The PR review follow-up adds a retained backup, terminal watchdog expiry
+with a TIM5 liveness check, callback cancellation fences, and read-only KV
+mount and recovery. Original bench observations apply to the prior images.
+See the updated hardware checklist for review-fix image qualification and
+consecutive counter and JEDEC observations.
+
 ## Notes for later phases
 
 - **All phases.** Nothing in the repo may be named `aux`, with or without

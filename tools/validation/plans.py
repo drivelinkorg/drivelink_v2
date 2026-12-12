@@ -442,7 +442,7 @@ def plan_fw_h723(jobs):
     cmake = (config.QT_DIRS[1] / 'cmake.exe').as_posix() if config.WINDOWS else 'cmake'
     toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
     steps = []
-    for mode in ('off', 'fault', 'hang', 'selftest', 'starve'):
+    for mode in ('off', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall'):
         build = f'{config.FW_H723}/build'
         suffix = ''
         if mode != 'off':

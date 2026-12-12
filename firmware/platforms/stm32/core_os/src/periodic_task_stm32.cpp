@@ -20,7 +20,7 @@ PeriodicTask::~PeriodicTask() { stop(); }
 Err PeriodicTask::start(const char* name, uint32_t stack_bytes, uint8_t priority, int8_t core,
                         uint32_t period_us, TickFn fn, void* ctx, bool)
 {
-    if (isRunning() || !period_us || !fn || (core != 0 && core != kNoAffinity) ||
+    if (isRunning() || period_us < stm32_core_os::kMinPeriodicUs || !fn || (core != 0 && core != kNoAffinity) ||
         priority >= configMAX_PRIORITIES - 1) {
         return -1;
     }
@@ -50,7 +50,7 @@ Err PeriodicTask::start(const char* name, uint32_t stack_bytes, uint8_t priority
 
 Err PeriodicTask::setPeriod(uint32_t period_us)
 {
-    if (!period_us || (isRunning() && m_state.timer.start(period_us) != kOk)) {
+    if (period_us < stm32_core_os::kMinPeriodicUs || (isRunning() && m_state.timer.start(period_us) != kOk)) {
         return -1;
     }
     m_state.period_us.store(period_us, std::memory_order_relaxed);
@@ -61,6 +61,7 @@ Err PeriodicTask::setPeriod(uint32_t period_us)
 void PeriodicTask::stop()
 {
     m_state.timer.destroy();
+    m_state.task.requestStop();
     m_state.task.stop();
     stm32_core_os::unwatch(m_state.watchdog);
     m_state.watchdog = {};

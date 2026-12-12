@@ -53,6 +53,12 @@ LoaderDecision evaluateLoaderBoot(
     upgradeHandoffToBootPolicy(block);
 
     const auto intent = static_cast<ResetIntent>(block.reset_intent);
+    if (!cause.watchdog_reset && intent == ResetIntent::SupervisorWatchdog &&
+        block.crash_boot_seq == block.boot_seq &&
+        block.crash_reason == static_cast<uint32_t>(CrashReason::Watchdog)) {
+        // The published record is provisional until the loader sees IWDG1.
+        clearCrash(block);
+    }
     block.reset_intent = static_cast<uint32_t>(ResetIntent::None);
     block.boot_flags &= ~kBootFlagNamedWatchdog;
 
@@ -181,6 +187,7 @@ void prepareIntentionalReboot(HandoffBlock& block, bool clear_startup_guard) {
 void recordFaultCrash(HandoffBlock& block, const CrashInfo& info) {
     upgradeHandoffToBootPolicy(block);
     recordCrash(block, info);
+    block.dfu_request = 0u;
     block.reset_intent = static_cast<uint32_t>(ResetIntent::FaultReset);
     refreshHandoffCrc(block);
 }

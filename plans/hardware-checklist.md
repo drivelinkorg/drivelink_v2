@@ -619,3 +619,28 @@ Remaining check deferred to M7c (no SWD probe):
 - Measure task stack high-water marks for `watchdog`, `timer_service`, and
   the KV setup / Core config task via M7c structured `GetTaskStats` (or SWD).
   Each must retain over 1 KiB free.
+
+M7b review-fix images still require unloaded-bench qualification. The
+earlier log describes the original implementation. It confirms persistent
+counter increases, with intervening resets, and did not record the JEDEC
+bytes.
+
+- Repeat the storage test and record exact JEDEC bytes and consecutive
+  counter increments of one after NRST and USB power cycling. Use a spare
+  blank device for first-format tests. Exercise reset during a scratch erase
+  and qualify the status and QE sequence on each supported flash variant.
+  Verify NCS, WP# and HOLD# levels through reset and first transaction.
+  Compare single and quad reads of distinct patterns at multiple addresses
+  across the device before qualifying first format. JEDEC and status checks
+  can pass even when both data-read modes share the same addressing error.
+- Run late-start and require recovery hold after three watchdog resets.
+  Run tim5-stall and starve and require one correctly attributed watchdog
+  reboot each. Recheck fault, hang, physical reset and DFU recovery with the
+  matching loader, including interruption of a retained publication.
+- Exercise 32 equal timer deadlines with USB traffic, TIM5 rollover,
+  callbacks cancelled during dispatch, and the 500 us period. Record worst
+  latency and require no missed 1 kHz work under the supported workload.
+- Measure more than 1 KiB remaining on each task, including main, USB,
+  Link RX/TX, timer service, watchdog and selftest. Exercise populated KV
+  media, compaction, recovery cleanup, and USB reconnect. Carry the same
+  stack and persistence checks forward to the M7c config task.

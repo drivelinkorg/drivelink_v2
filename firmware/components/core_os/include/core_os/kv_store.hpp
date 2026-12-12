@@ -66,7 +66,9 @@ struct KvInitResult {
 
 /// Initialise the store once at boot, before any `KvStore` call. ESP-IDF
 /// erases and retries on exhausted NVS pages or an incompatible NVS version.
-/// STM32H723 formats only verified blank media. Native initialization is a no-op.
+/// STM32H723 formats only verified blank media on the first call per boot.
+/// After an I/O error, a setup or configuration caller can retry kvInit() to
+/// reprobe and mount existing media. Native initialization is a no-op.
 KvInitResult kvInit();
 
 } // namespace core_os

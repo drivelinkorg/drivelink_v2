@@ -4,52 +4,27 @@
 #include "stm32_core_os/timer_service.hpp"
 
 namespace core_os {
-namespace {
-
-Err startCallback(uint8_t& slot, uint32_t delay, uint32_t period, OneShotFn fn, void* ctx)
-{
-    if (!fn) {
-        return -1;
-    }
-    slot = stm32_core_os::reserveCallbackTimer(fn, ctx);
-    if (!stm32_core_os::armTimer(slot, delay, period)) {
-        stm32_core_os::releaseTimer(slot);
-        slot = stm32_core_os::kNoTimer;
-        return -1;
-    }
-    return kOk;
-}
-
-void cancelCallback(uint8_t& slot)
-{
-    const auto active = slot;
-    slot = stm32_core_os::kNoTimer;
-    stm32_core_os::releaseTimer(active);
-}
-
-}  // namespace
 
 PeriodicTimer::~PeriodicTimer() { stop(); }
 
 Err PeriodicTimer::start(const char*, uint32_t period, OneShotFn fn, void* ctx)
 {
-    if (!period || m_state.slot != stm32_core_os::kNoTimer) {
+    if (period < stm32_core_os::kMinPeriodicUs) {
         return -1;
     }
-    return startCallback(m_state.slot, period, period, fn, ctx);
+    return stm32_core_os::startCallbackTimer(m_state.id, period, period, fn, ctx, false) ? kOk : -1;
 }
 
-void PeriodicTimer::stop() { cancelCallback(m_state.slot); }
+void PeriodicTimer::stop() { stm32_core_os::cancelCallbackTimer(m_state.id); }
 
 OneShotTimer::OneShotTimer() = default;
 OneShotTimer::~OneShotTimer() { cancel(); }
 
 Err OneShotTimer::start(const char*, uint32_t delay, OneShotFn fn, void* ctx)
 {
-    cancel();
-    return startCallback(m_state.slot, delay, 0, fn, ctx);
+    return stm32_core_os::startCallbackTimer(m_state.id, delay, 0, fn, ctx, true) ? kOk : -1;
 }
 
-void OneShotTimer::cancel() { cancelCallback(m_state.slot); }
+void OneShotTimer::cancel() { stm32_core_os::cancelCallbackTimer(m_state.id); }
 
 }  // namespace core_os

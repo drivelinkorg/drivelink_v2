@@ -15,20 +15,27 @@ struct Delivery {
     void* ctx = nullptr;
     bool pending = false;
     bool running = false;
-    bool released = false;
+    bool retiring = false;
+    bool latest_dispatch = false;
+    uint32_t generation = 0;
     uint64_t pending_deadline = 0;
     uint64_t dispatch_deadline = 0;
 };
 
 class IrqLock {
 public:
-    IrqLock() : m_mask(__get_PRIMASK()) { __disable_irq(); }
-    ~IrqLock() { __set_PRIMASK(m_mask); }
+    IrqLock() : m_mask(__get_BASEPRI()) {
+        __set_BASEPRI_MAX(configMAX_SYSCALL_INTERRUPT_PRIORITY);
+        __DSB();
+        __ISB();
+    }
+    ~IrqLock() { portCLEAR_INTERRUPT_MASK_FROM_ISR(m_mask); }
 private:
     uint32_t m_mask;
 };
 
 TimerQueue<kCapacity> queue;
+uint32_t next_generation = 0;
 std::array<Delivery, kCapacity> delivery{};
 rtos_util::StoppableTask service;
 TaskHandle_t service_handle = nullptr;
@@ -36,18 +43,21 @@ std::atomic<uint32_t> service_progress{0};
 std::atomic<uint32_t> alarm_latency_us{0};
 
 /// Called with interrupts masked. Compare only within the next counter turn.
-void rearm()
+void rearm(bool in_timer_irq = false)
 {
     TIM5->DIER = TIM5->DIER & ~TIM_DIER_CC1IE;
     TIM5->SR = ~TIM_SR_CC1IF;
     const uint64_t next = queue.next();
     const auto now = static_cast<uint64_t>(core_os::nowUs());
-    if (next <= now) {
+    if (next <= now && !in_timer_irq) {
         NVIC_SetPendingIRQ(TIM5_IRQn);
-    } else if (next - now <= UINT32_MAX) {
-        TIM5->CCR1 = static_cast<uint32_t>(next);
+    } else if (next <= now || next - now <= UINT32_MAX) {
+        // Put a floor on successive IRQs when a batch runs past its next
+        // deadline. Absolute deadlines and elapsed counts stay in the queue.
+        const auto compare = in_timer_irq && next <= now + 50 ? now + 50 : next;
+        TIM5->CCR1 = static_cast<uint32_t>(compare);
         TIM5->DIER = TIM5->DIER | TIM_DIER_CC1IE;
-        if (static_cast<uint64_t>(core_os::nowUs()) >= next) {
+        if (static_cast<uint64_t>(core_os::nowUs()) >= compare) {
             NVIC_SetPendingIRQ(TIM5_IRQn);
         }
     }
@@ -80,7 +90,7 @@ void serviceBody()
                 IrqLock lock;
                 auto& entry = delivery[i];
                 entry.running = false;
-                if (entry.released) {
+                if (entry.retiring) {
                     entry = {};
                     queue.release(i);
                 }
@@ -116,20 +126,87 @@ uint8_t reserveTaskTimer(TaskHandle_t task, std::atomic<uint32_t>& due)
     return slot;
 }
 
-uint8_t reserveCallbackTimer(core_os::OneShotFn fn, void* ctx)
+bool startCallbackTimer(CallbackTimerId& id, uint32_t delay, uint32_t period,
+                        core_os::OneShotFn fn, void* ctx, bool replace)
 {
-    IrqLock lock;
-    const auto slot = queue.reserve();
-    if (slot != kNoTimer) {
-        delivery[slot] = {.fn = fn, .ctx = ctx};
+    if (!fn || (period && period < kMinPeriodicUs)) {
+        return false;
     }
-    return slot;
+    for (;;) {
+        {
+            IrqLock lock;
+            if (id.slot < kCapacity && id.matches(delivery[id.slot].generation)) {
+                auto& entry = delivery[id.slot];
+                if (!replace || entry.retiring) {
+                    return false;
+                }
+                const bool self = xTaskGetCurrentTaskHandle() == service_handle;
+                if (!entry.running || self) {
+                    entry.fn = fn;
+                    entry.ctx = ctx;
+                    entry.pending = false;
+                    queue.arm(id.slot, static_cast<uint64_t>(core_os::nowUs()) + delay, period);
+                    rearm();
+                    return true;
+                }
+            } else {
+                const auto slot = queue.reserve();
+                if (slot == kNoTimer) {
+                    return false;
+                }
+                if (++next_generation == 0) {
+                    ++next_generation;
+                }
+                id = {slot, next_generation};
+                delivery[slot] = {.fn = fn, .ctx = ctx, .generation = id.generation};
+                queue.arm(slot, static_cast<uint64_t>(core_os::nowUs()) + delay, period);
+                rearm();
+                return true;
+            }
+        }
+        // External replacement fences the previous dispatch, including any
+        // rearm it requested. Cancellation retains the token until it exits.
+        cancelCallbackTimer(id);
+    }
+}
+
+void cancelCallbackTimer(const CallbackTimerId& id)
+{
+    CallbackTimerId target;
+    {
+        IrqLock lock;
+        target = id;
+        if (target.slot >= kCapacity || !target.matches(delivery[target.slot].generation)) {
+            return;
+        }
+        auto& entry = delivery[target.slot];
+        queue.disarm(target.slot);
+        clearPending(target.slot);
+        entry.retiring = true;
+        if (!entry.running) {
+            entry = {};
+            queue.release(target.slot);
+        }
+        rearm();
+        if (!entry.running || xTaskGetCurrentTaskHandle() == service_handle) {
+            return;
+        }
+    }
+    for (;;) {
+        {
+            IrqLock lock;
+            if (!target.matches(delivery[target.slot].generation)) {
+                return;
+            }
+        }
+        vTaskDelay(1);
+    }
 }
 
 bool armTimer(uint8_t slot, uint32_t delay, uint32_t period)
 {
     IrqLock lock;
-    if (!queue.arm(slot, static_cast<uint64_t>(core_os::nowUs()) + delay, period)) {
+    if ((period && period < kMinPeriodicUs) || !queue.arm(slot, static_cast<uint64_t>(core_os::nowUs()) + delay, period)) {
         return false;
     }
     clearPending(slot);
@@ -159,34 +236,11 @@ void releaseTimer(uint8_t slot)
     if (slot == kNoTimer) {
         return;
     }
-    {
-        IrqLock lock;
-        queue.disarm(slot);
-        clearPending(slot);
-        auto& entry = delivery[slot];
-        if (!entry.running) {
-            entry = {};
-            queue.release(slot);
-            rearm();
-            return;
-        }
-        rearm();
-        if (xTaskGetCurrentTaskHandle() == service_handle) {
-            entry.released = true;
-            return;
-        }
-    }
-    for (;;) {
-        {
-            IrqLock lock;
-            if (!delivery[slot].running) {
-                delivery[slot] = {};
-                queue.release(slot);
-                return;
-            }
-        }
-        vTaskDelay(1);
-    }
+    IrqLock lock;
+    clearPending(slot);
+    delivery[slot] = {};
+    queue.release(slot);
+    rearm();
 }
 
 void timerInterrupt(uint64_t now, BaseType_t& woken)
@@ -200,6 +254,7 @@ void timerInterrupt(uint64_t now, BaseType_t& woken)
                                    std::memory_order_relaxed);
         }
     }
+    bool wake_service = false;
     for (uint8_t i = 0; i < kCapacity; ++i) {
         const auto deadline = queue.deadline(i);
         const uint32_t elapsed = queue.expire(i, now);
@@ -220,17 +275,19 @@ void timerInterrupt(uint64_t now, BaseType_t& woken)
                 dst.pending_deadline = deadline;
             }
             dst.pending = true;
-            if (service_handle) {
-                vTaskNotifyGiveFromISR(service_handle, &woken);
-            }
+            wake_service = true;
         }
     }
-    rearm();
+    if (wake_service && service_handle) {
+        vTaskNotifyGiveFromISR(service_handle, &woken);
+    }
+    rearm(true);
 }
 
-uint32_t takeTaskTimerElapsed(uint8_t slot)
+uint32_t takeTaskTimerElapsed(const std::atomic<uint8_t>& slot_id)
 {
     IrqLock lock;
+    const uint8_t slot = slot_id.load(std::memory_order_relaxed);
     if (slot == kNoTimer || !delivery[slot].due) {
         return 0;
     }
@@ -238,8 +295,17 @@ uint32_t takeTaskTimerElapsed(uint8_t slot)
     if (entry.task != xTaskGetCurrentTaskHandle()) {
         return 0;
     }
-    entry.dispatch_deadline = entry.pending_deadline;
-    return entry.due->exchange(0, std::memory_order_relaxed);
+    const auto elapsed = entry.due->exchange(0, std::memory_order_relaxed);
+    if (elapsed) {
+        for (auto& other : delivery) {
+            if (other.task == entry.task) {
+                other.latest_dispatch = false;
+            }
+        }
+        entry.dispatch_deadline = entry.pending_deadline;
+        entry.latest_dispatch = true;
+    }
+    return elapsed;
 }
 
 uint64_t currentTimerDeadlineUs()
@@ -247,7 +313,7 @@ uint64_t currentTimerDeadlineUs()
     const auto task = xTaskGetCurrentTaskHandle();
     IrqLock lock;
     for (const auto& entry : delivery) {
-        if (entry.task == task || (task == service_handle && entry.running)) {
+        if ((entry.task == task && entry.latest_dispatch) || (task == service_handle && entry.running)) {
             return entry.dispatch_deadline;
         }
     }
@@ -256,5 +322,6 @@ uint64_t currentTimerDeadlineUs()
 
 uint32_t alarmLatencyUs() { return alarm_latency_us.load(std::memory_order_relaxed); }
 uint32_t timerServiceProgress() { return service_progress.load(std::memory_order_relaxed); }
+uint32_t timerServiceStackFreeBytes() { return service.stackHighWaterMark(); }
 
 }  // namespace stm32_core_os

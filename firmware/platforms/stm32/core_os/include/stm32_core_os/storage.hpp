@@ -4,8 +4,10 @@
 
 namespace stm32_core_os {
 
-/// Scratch access for the bench image after kvInit() has probed the device.
-stm32_nor::NorFlash& benchScratch();
+/// Bench-only scratch access after kvInit(). The callback holds the storage
+/// lock and must neither retain the partition reference nor call KvStore.
+bool withBenchScratch(bool (*fn)(stm32_nor::NorFlash&, void*), void* context);
 int benchRemountKv();
+std::array<uint8_t, 3> benchJedecId();
 
 }  // namespace stm32_core_os

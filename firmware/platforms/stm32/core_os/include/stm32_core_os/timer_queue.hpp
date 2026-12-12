@@ -7,6 +7,14 @@
 namespace stm32_core_os {
 
 inline constexpr uint8_t kNoTimer = UINT8_MAX;
+// H723 supports the full Core rate range (up to 2 kHz) per slot.
+inline constexpr uint32_t kMinPeriodicUs = 500;
+
+struct CallbackTimerId {
+    uint8_t slot = kNoTimer;
+    uint32_t generation = 0;
+    bool matches(uint32_t current) const { return generation == current; }
+};
 
 /// Fixed slots with absolute deadlines. The owner serializes access.
 template <size_t Capacity>

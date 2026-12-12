@@ -1,5 +1,6 @@
 """Hardware-free checks of bench flashing isolation and fail-closed guards."""
 import contextlib
+import hashlib
 import io
 from pathlib import Path
 import sys
@@ -228,6 +229,14 @@ class H723BenchTest(unittest.TestCase):
         self.addCleanup(environ.stop)
         self.lock = bench_fw.bench_lock_module()
 
+    def stamp_app(self, bdir, mode='off'):
+        (bdir / 'CMakeCache.txt').write_text(
+            f'DRIVELINK_H723_BENCH_STARTUP:STRING={mode}\n', encoding='utf-8')
+        app = bdir / 'drivelink_h723_app.bin'
+        if app.exists():
+            app.with_suffix('.bin.mode').write_text(
+                f'{mode}\n{hashlib.sha256(app.read_bytes()).hexdigest()}\n', encoding='utf-8')
+
     def fake_run_step(self, name, step, log, verbose):
         self.calls.append(step)
         if step.title == 'build':
@@ -235,6 +244,7 @@ class H723BenchTest(unittest.TestCase):
             bdir.mkdir(parents=True, exist_ok=True)
             (bdir / 'drivelink_h723_loader.bin').write_bytes(b'\x00' * 256)
             (bdir / 'drivelink_h723_app.bin').write_bytes(b'\x00' * 512)
+            self.stamp_app(bdir)
 
     def run_h723(self, *args):
         buf = io.StringIO()
@@ -333,6 +343,7 @@ class H723BenchTest(unittest.TestCase):
         bdir.mkdir(parents=True, exist_ok=True)
         (bdir / 'drivelink_h723_loader.bin').write_bytes(b'')
         (bdir / 'drivelink_h723_app.bin').write_bytes(b'\x00' * 512)
+        self.stamp_app(bdir)
         rc, _ = self.run_h723('--no-build')
         self.assertEqual(rc, 1)
         log_text = (self.root / 'logs' / 'h723.log').read_text(encoding='utf-8')
@@ -348,7 +359,7 @@ class H723BenchTest(unittest.TestCase):
         rc, message = self.run_h723('--startup-test', 'fault', '--dry-run')
         self.assertEqual(rc, 1)
         self.assertIn('--app-only', message)
-        for mode in ('fault', 'hang', 'selftest', 'starve'):
+        for mode in ('fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall'):
             with self.subTest(mode=mode):
                 rc, message = self.run_h723('--app-only', '--startup-test', mode, '--dry-run')
                 self.assertEqual(rc, 0)
@@ -358,28 +369,31 @@ class H723BenchTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn('-DDRIVELINK_H723_BENCH_STARTUP=off', message)
 
-    def test_h723_no_build_rejects_mismatched_cmake_cache(self):
-        bdir = self.h723 / 'build'
-        bdir.mkdir(parents=True, exist_ok=True)
-        (bdir / 'drivelink_h723_loader.bin').write_bytes(b'\x00' * 512)
-        (bdir / 'drivelink_h723_app.bin').write_bytes(b'\x00' * 512)
-        (bdir / 'CMakeCache.txt').write_text('DRIVELINK_H723_BENCH_STARTUP:STRING=fault\n', encoding='utf-8')
-        rc, _ = self.run_h723('--no-build')
-        self.assertEqual(rc, 1)
-        log_text = (self.root / 'logs' / 'h723.log').read_text(encoding='utf-8')
-        self.assertIn("expected 'off'", log_text)
-
-        (bdir / 'CMakeCache.txt').write_text('DRIVELINK_H723_BENCH_STARTUP:STRING=off\n', encoding='utf-8')
-        rc, _ = self.run_h723('--no-build')
-        self.assertEqual(rc, 0)
+    def test_h723_no_build_checks_cache_and_image_stamp_for_all_modes(self):
+        for mode in ('off', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall'):
+            with self.subTest(mode=mode):
+                bdir = bench_fw.h723_build_dir(self.h723, mode)
+                bdir.mkdir(parents=True, exist_ok=True)
+                app = bdir / 'drivelink_h723_app.bin'
+                app.write_bytes(b'\x00' * 512)
+                args = ('--app-only', '--no-build', '--startup-test', mode)
+                self.assertEqual(self.run_h723(*args)[0], 1)  # No cache.
+                (bdir / 'CMakeCache.txt').write_text('other:STRING=value\n', encoding='utf-8')
+                self.assertEqual(self.run_h723(*args)[0], 1)
+                self.stamp_app(bdir, 'off' if mode != 'off' else 'fault')
+                self.assertEqual(self.run_h723(*args)[0], 1)
+                self.stamp_app(bdir, mode)
+                self.assertEqual(self.run_h723(*args)[0], 0)
+                app.write_bytes(b'\x01' * 512)
+                self.assertEqual(self.run_h723(*args)[0], 1)  # A copied binary.
 
     def test_plan_fw_h723_explicitly_disables_startup_injection(self):
         with mock.patch.object(toolchains, 'arm_toolchain_env', return_value={'PATH': ''}):
             steps = plans.plan_fw_h723('4')
         self.assertEqual(steps[0].title, 'configure')
         self.assertIn('-DDRIVELINK_H723_BENCH_STARTUP=off', steps[0].argv)
-        self.assertEqual(len(steps), 10)
-        for i, mode in enumerate(('fault', 'hang', 'selftest', 'starve'), start=1):
+        self.assertEqual(len(steps), 14)
+        for i, mode in enumerate(('fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall'), start=1):
             with self.subTest(mode=mode):
                 path = f'{config.FW_H723}/build/startup-{mode}'
                 self.assertIn(f'-DDRIVELINK_H723_BENCH_STARTUP={mode}', steps[2*i].argv)

@@ -50,7 +50,10 @@ inline constexpr uint32_t kHandoffAddress    = kSram4RetOrigin + @MM_HANDOFF_OFF
 inline constexpr uint32_t kEccFlushAddress   = kSram4RetOrigin + @MM_ECC_FLUSH_OFFSET@u;
 
 static_assert((@MM_HANDOFF_OFFSET@u + sizeof(stm32_boot::HandoffBlock)) <= @MM_ECC_FLUSH_OFFSET@u);
-static_assert((@MM_ECC_FLUSH_OFFSET@u + sizeof(uint32_t)) <= kSram4RetSize);
+inline constexpr uint32_t kHandoffReservedBytes =
+    @MM_ECC_FLUSH_OFFSET@u + stm32_boot::kHandoffBackupOffset + sizeof(stm32_boot::HandoffBlock);
+static_assert(kHandoffReservedBytes == @MM_SRAM4_HANDOFF_RESERVED_BYTES@u);
+static_assert(kHandoffReservedBytes <= kSram4RetSize);
 
 inline constexpr stm32_boot::MemoryRange kAppRamRanges[] = {
     {kDtcmOrigin, kDtcmOrigin + kDtcmSize},

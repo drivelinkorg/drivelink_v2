@@ -8,11 +8,10 @@
 #include "core_os/clock.hpp"
 #include "core_os/mutex.hpp"
 #include "lfs_kv.hpp"
+#include "nor_bus.hpp"
 #include "stm32_core_os/storage.hpp"
 #include "stm32_nor/partition.hpp"
-#include "stm32_octospi/indirect.hpp"
 #include "target/memory_map.hpp"
-#include "target_config.hpp"
 
 namespace {
 
@@ -25,11 +24,6 @@ using core_os::littlefs::LfsKv;
 static_assert(mem::kSectorSize == core_os::littlefs::kBlockSize);
 static_assert(mem::kKv.size == core_os::littlefs::kBlockSize * core_os::littlefs::kBlockCount);
 
-// WeAct port 1 pins, with AFs from the vendored STM32H72 GPIO modes table.
-constexpr std::array<stm32_octospi::Pin, 6> kNorPins{{
-    {1, 2, 9}, {1, 6, 10}, {3, 11, 9}, {3, 12, 9}, {4, 2, 9}, {3, 13, 9},
-}};
-
 uint64_t clockUs()
 {
     return static_cast<uint64_t>(core_os::nowUs());
@@ -38,7 +32,7 @@ uint64_t clockUs()
 void delayUs(uint32_t minimum)
 {
     const auto start = clockUs();
-    if (minimum > 1) {
+    if (minimum >= 1'000) {
         vTaskDelay(1);
     }
     while (clockUs() - start < minimum) {}
@@ -57,21 +51,44 @@ struct Storage {
     stm32_octospi::Indirect bus{clockUs, delayUs};
     stm32_nor::W25q64 flash{bus};
     Partition kv{flash, mem::kKv.offset, mem::kKv.size};
+#if defined(DRIVELINK_H723_BENCH_SELFTEST)
     Partition scratch{flash, mem::kBenchScratch.offset, mem::kBenchScratch.size};
+#endif
     LfsKv fs{{
-        &kv,
+        this,
         [](void* ctx, uint32_t off, std::span<uint8_t> buf, bool single) {
-            auto& dev = *static_cast<Partition*>(ctx);
-            return lfsResult(single ? dev.readSingle(off, buf) : dev.read(off, buf));
+            auto& dev = *static_cast<Storage*>(ctx);
+            if (!dev.withinInitBudget()) {
+                return int{LFS_ERR_IO};
+            }
+            return lfsResult(single ? dev.kv.readSingle(off, buf) : dev.kv.read(off, buf));
         },
         [](void* ctx, uint32_t off, std::span<const uint8_t> buf) {
-            return lfsResult(static_cast<Partition*>(ctx)->program(off, buf));
+            auto& dev = *static_cast<Storage*>(ctx);
+            return dev.withinInitBudget() ? lfsResult(dev.kv.program(off, buf)) : int{LFS_ERR_IO};
         },
         [](void* ctx, uint32_t off) {
-            return lfsResult(static_cast<Partition*>(ctx)->eraseSector(off));
+            auto& dev = *static_cast<Storage*>(ctx);
+            return dev.withinInitBudget() ? lfsResult(dev.kv.eraseSector(off)) : int{LFS_ERR_IO};
+        },
+        [](void* ctx) {
+            auto& dev = *static_cast<Storage*>(ctx);
+            return dev.withinInitBudget() ? lfsResult(dev.flash.verifyIdentity()) : int{LFS_ERR_IO};
         },
     }};
-    bool started = false;
+    bool init_attempted = false;
+    uint64_t init_deadline = 0;
+
+    bool withinInitBudget() const {
+        return init_deadline == 0 || clockUs() < init_deadline;
+    }
+
+    Result probe() {
+        if (!bus.running() && !bus.start(target_stm32h723::kNorPins, target_stm32h723::kNorPrescaler)) {
+            return Result::Io;
+        }
+        return flash.probe();
+    }
 };
 
 Storage& storage()
@@ -82,9 +99,19 @@ Storage& storage()
 
 }  // namespace
 
-NorFlash& stm32_core_os::benchScratch()
+#if defined(DRIVELINK_H723_BENCH_SELFTEST)
+bool stm32_core_os::withBenchScratch(bool (*fn)(NorFlash&, void*), void* context)
 {
-    return storage().scratch;
+    auto& dev = storage();
+    core_os::LockGuard lock(dev.lock);
+    return fn(dev.scratch, context);
+}
+
+std::array<uint8_t, 3> stm32_core_os::benchJedecId()
+{
+    auto& dev = storage();
+    core_os::LockGuard lock(dev.lock);
+    return dev.flash.jedecId();
 }
 
 int stm32_core_os::benchRemountKv()
@@ -93,6 +120,7 @@ int stm32_core_os::benchRemountKv()
     core_os::LockGuard lock(dev.lock);
     return dev.fs.remount();
 }
+#endif
 
 namespace core_os {
 
@@ -100,18 +128,25 @@ KvInitResult kvInit()
 {
     auto& dev = storage();
     LockGuard lock(dev.lock);
-    if (!dev.started) {
-        dev.started = dev.bus.start(kNorPins, target_stm32h723::kNorPrescaler);
+    if (dev.fs.usable() && dev.flash.ready()) {
+        return {};
     }
-    if (!dev.started) {
-        return {LFS_ERR_IO, LFS_ERR_IO, false};
-    }
-    const auto probe = dev.flash.probe();
+    const bool allow_format = !dev.init_attempted;
+    dev.init_attempted = true;
+    const auto probe = dev.probe();
     if (probe != Result::Ok) {
         const auto error = -100 - static_cast<Err>(probe);
         return {error, error, false};
     }
+    if (!allow_format) {
+        const auto error = dev.fs.remount();
+        return {error, error, false};
+    }
+    // Account for the probe separately (a sector erase still in progress can
+    // take half a second). Give mount, blank scan and format a shared budget.
+    dev.init_deadline = clockUs() + 3'500'000;
     const auto result = dev.fs.init();
+    dev.init_deadline = 0;
     return {result.error, result.first_error, result.erased};
 }
 

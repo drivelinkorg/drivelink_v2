@@ -243,7 +243,6 @@ void Link::Impl::runRx()
         }
 
         while (!rx_task.stopRequested()) {
-            rx_progress.fetch_add(1, std::memory_order_relaxed);
             const auto current = transport->connection();
             if (current != connection) {
                 connection = current;
@@ -260,6 +259,7 @@ void Link::Impl::runRx()
             protocol::Scanner::Frame frame;
             if (!scanner.next(frame)) {
                 if (fill() != 0) {
+                    rx_progress.fetch_add(1, std::memory_order_relaxed);
                     continue;
                 }
                 if (scanner.buffered() != 0 && rtos_util::ticksNow() - last_byte >= stale_timeout) {
@@ -267,6 +267,7 @@ void Link::Impl::runRx()
                     continue;
                 }
                 publishCounters();
+                rx_progress.fetch_add(1, std::memory_order_relaxed);
                 break;
             }
 
@@ -287,10 +288,12 @@ void Link::Impl::runRx()
                 const auto callback = callbacks[header.msg_type];
                 if (callback) {
                     (*callback)({header.msg_type, header.len, payload, rx_frame.get(), connection});
+                    rx_progress.fetch_add(1, std::memory_order_relaxed);
                     continue;
                 }
             }
             (void)receive_queue.send(rx_frame.get());
+            rx_progress.fetch_add(1, std::memory_order_relaxed);
         }
     }
 }
@@ -302,7 +305,6 @@ void Link::Impl::runTx()
     const auto backpressure_poll = std::max<rtos_util::Tick>(1, rtos_util::ticksForMs(10));
     while (!tx_task.stopRequested()) {
         tx_task.waitForNotification(worker_wait);
-        tx_progress.fetch_add(1, std::memory_order_relaxed);
         uint8_t index = 0;
         while (ready_commands.receive(&index)) {
             auto& command = commands[index];
@@ -311,7 +313,6 @@ void Link::Impl::runTx()
             Result outcome = Result::Ok;
 
             for (;;) {
-                tx_progress.fetch_add(1, std::memory_order_relaxed);
                 if (transport->connection() != command.connection) {
                     counters.tx_cancelled.fetch_add(1, std::memory_order_relaxed);
                     outcome = Result::Io;
@@ -348,20 +349,23 @@ void Link::Impl::runTx()
                 const auto remaining = retry_timeout - elapsed;
                 const auto wait_ticks = std::min(remaining, backpressure_poll);
                 tx_task.waitForNotification(wait_ticks == 0 ? 1 : wait_ticks);
+                tx_progress.fetch_add(1, std::memory_order_relaxed);
             }
 
             recordOutcome(command.seq, command.connection, outcome);
             command.stamp_time = false;
             (void)free_commands.send(&index);
+            tx_progress.fetch_add(1, std::memory_order_relaxed);
         }
 
+        bool swept = true;
         for (size_t i = 0; i < stream_slots.size(); ++i) {
             auto* slot = stream_slots[i].load(std::memory_order_acquire);
             if (slot == nullptr) {
                 continue;
             }
-            tx_progress.fetch_add(1, std::memory_order_relaxed);
             if (!slot->mutex.tryLock(worker_wait)) {
+                swept = false;
                 continue;
             }
             const auto connection = slot->connection;
@@ -388,6 +392,9 @@ void Link::Impl::runTx()
                 }
             }
             slot->sending.store(-1);
+        }
+        if (swept) {
+            tx_progress.fetch_add(1, std::memory_order_relaxed);
         }
     }
 }

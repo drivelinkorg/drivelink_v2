@@ -545,6 +545,7 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
     if not isinstance(raw_reserved, list):
         fail(f"{where}: reserved_units", "must be a list")
     reserved = {}
+    fixed_units = {(af["peripheral"], af["unit"]) for pin in mcu["pins"] for af in pin["alt_funcs"]}
     for idx, entry in enumerate(raw_reserved):
         rw = f"{where}: reserved_units[{idx}]"
         if not isinstance(entry, dict) or set(entry) != {"peripheral", "unit", "label"}:
@@ -555,6 +556,11 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
         if not is_int(unit) or not 0 <= unit <= 254:
             fail(rw, "'unit' must be 0..254")
         key = (peripheral, unit)
+        in_pool = any(pool["peripheral"] == peripheral and
+                      pool["first_unit"] <= unit < pool["first_unit"] + pool["unit_count"]
+                      for pool in mcu["pools"])
+        if key not in fixed_units and not in_pool:
+            fail(rw, "unit is absent from the MCU's hardware capabilities")
         if key in reserved:
             fail(rw, "duplicate reserved unit")
         reserved[key] = {"peripheral": peripheral, "unit": unit, "label": _label(rw, entry["label"])}

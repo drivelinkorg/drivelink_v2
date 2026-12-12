@@ -195,3 +195,20 @@ target_link_options(native_tests PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=
 
 enable_testing()
 add_test(NAME native_tests COMMAND native_tests)
+
+# Exercise the H723 delivery code with a model of TIM5 and FreeRTOS calls.
+# Keep the shim include paths private to this test executable.
+add_executable(stm32_timer_service_tests
+    tests/test_stm32_timer_service.cpp
+    ${STM32_PLATFORM_DIR}/core_os/src/timer_service.cpp
+)
+target_include_directories(stm32_timer_service_tests PRIVATE
+    tests/stm32_timer_shim
+    ${STM32_PLATFORM_DIR}/core_os/include
+    ${COMPONENTS_DIR}/core_os/include
+)
+target_include_directories(stm32_timer_service_tests SYSTEM PRIVATE third_party/doctest)
+target_link_libraries(stm32_timer_service_tests PRIVATE Threads::Threads)
+target_compile_options(stm32_timer_service_tests PRIVATE -Wall -Wextra -Werror)
+add_test(NAME stm32_timer_service_tests COMMAND stm32_timer_service_tests)
+set_tests_properties(stm32_timer_service_tests PROPERTIES TIMEOUT 20)

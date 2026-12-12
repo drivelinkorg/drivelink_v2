@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 
 #include "core_os/kv_store.hpp"
@@ -35,6 +36,7 @@ private:
     Sample m_timer_sample;
     std::atomic<stm32_boot::LedCode> m_status{stm32_boot::LedCode::HealthyHeartbeat};
     uint32_t m_counter = 0;
+    std::array<uint8_t, 3> m_jedec_id{};
     bool m_formatted = false;
     uint8_t m_failure_stage = 0;
     uint32_t m_failure_code = 0;

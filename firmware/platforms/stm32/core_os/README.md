@@ -14,13 +14,33 @@ latency in microseconds. DWT remains enabled for fine measurements.
 
 The 32 timer slots serve periodic tasks and callback timers. Task timers
 notify from TIM5's interrupt and count coalesced periods. Callback timers run
-on one service task. Keep callbacks short. Cancellation fences an in-flight
-callback for a caller outside the service task.
+on one service task. Keep callbacks short. The minimum periodic interval is
+500 us. An overdue burst cannot continually repend TIM5 from within its IRQ.
+The handler allows at least 50 us before the next compare in that case and
+preserves the queued absolute deadlines and elapsed counts. Timer state uses
+the syscall-priority mask. The clock's brief wrap and register snapshots use
+PRIMASK.
+
+Cancellation fences an in-flight callback for a caller outside the service
+task, even after the callback has cancelled itself. A self-cancelled timer
+can start again once its retiring callback exits. The deadline query reports
+the latest nonzero elapsed count consumed by the calling task or the deadline
+of the currently executing service callback.
 
 KV mounts littlefs over the board's OCTOSPI1 NOR partition. Flash calls
 belong on setup or configuration paths. The loader starts IWDG1, and the
 app's watchdog task feeds it every 100 ms while supervised tasks make
-progress. The supervisor records the first expired participant and lets
-IWDG reset the board. KV initialization allows a five-second startup
-deadline covering a full blank scan and initial metadata erases. Storage
-errors keep USB and DFU recovery available.
+progress. It validates TIM5 advancement against the independent FreeRTOS tick.
+Expiration is terminal until reset, including when a participant unregisters
+after its deadline but before the next supervision pass. Startup can publish
+health only through the supervisor. Period changes permit one watchdog transition
+interval per completed callback. Repeated USB restarts receive progress credit
+for at most 500 ms until service has stayed stable for 100 ms.
+
+Main gives KV 3.5 s for mount, the full blank scan and format after the flash
+probe. At 30 MHz the scan takes roughly 350 ms on the wire before command
+overhead, and initial metadata erases have up to 400 ms each on Winbond.
+The budget checks gate starting further operations. Main has a five-second
+supervision interval during initialization. Storage errors keep USB and DFU
+recovery available. Runtime statistics record stack high-water marks for
+main, watchdog, timer service, Link, USB and idle.

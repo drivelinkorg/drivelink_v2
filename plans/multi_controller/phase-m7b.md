@@ -404,7 +404,10 @@ Changed:
   original `EF 40 17` allowlist. WeAct also publishes the Winbond
   JV-DTR and Puya PY25Q64HA datasheets for the board. They specify
   `EF 70 17` and `85 20 17` respectively and document the same SDR
-  read, program, erase and volatile status commands.
+  read, program, erase and volatile status commands. Puya reports EP_FAIL
+  in S10 and requires a distinct program/erase completion check. Its volatile
+  status refresh does not have the same documented bound as Winbond.
+  The EF 70 17 ID is also listed for JV IM/JM ordering options.
   [WeAct flash datasheets](https://github.com/WeActStudio/MiniSTM32H7xx/tree/master/Datasheet/Spi%20Flash)
   [Winbond JV-DTR](https://www.mouser.com/datasheet/2/949/Winbond_Electronics_09072023_W25Q64JV_DTR_RevJ_032-3313372.pdf)
   [Puya PY25Q64HA](https://www.puyasemi.com/download_path/%E6%95%B0%E6%8D%AE%E6%89%8B%E5%86%8C/Flash/PY25Q64HA_Datasheet_V1.7.pdf)
