@@ -45,8 +45,9 @@ public:
 
     void onControlActivity(bool in_isr) noexcept;
     bool onBusReset(bool in_isr, LossReason reason = LossReason::BusReset) noexcept;
-    SuspendAction onSuspend(bool hardware_addressed_or_configured, bool in_isr) noexcept;
-    SuspendAction onEventQueueOverflow(bool in_isr) noexcept;
+    SuspendAction onSuspend(bool hardware_addressed_or_configured, bool in_isr,
+                            bool* newly_requested = nullptr) noexcept;
+    SuspendAction onEventQueueOverflow(bool in_isr, bool* newly_requested = nullptr) noexcept;
     void onMounted(bool has_hw_addr) noexcept;
     void onUnmounted() noexcept;
     void onResume(bool in_isr) noexcept;

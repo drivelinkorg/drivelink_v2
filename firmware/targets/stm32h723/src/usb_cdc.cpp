@@ -196,8 +196,12 @@ void UsbCdc::onBusResetIrq(stm32_usb::LossReason reason, bool in_isr)
 
 void UsbCdc::onSuspendIrq(bool hardware_addressed, bool in_isr)
 {
-    if (m_lifecycle.onSuspend(hardware_addressed, in_isr) == stm32_usb::SuspendAction::DisconnectAndRestart) {
-        m_suspends.fetch_add(1u, std::memory_order_relaxed);
+    bool newly_requested = false;
+    if (m_lifecycle.onSuspend(hardware_addressed, in_isr, &newly_requested) ==
+        stm32_usb::SuspendAction::DisconnectAndRestart) {
+        if (newly_requested) {
+            m_suspends.fetch_add(1u, std::memory_order_relaxed);
+        }
         // Remove the pull-up immediately before the host can resume a suspended
         // endpoint owning a packet from the old session.
         usb_device->DCTL = usb_device->DCTL | USB_OTG_DCTL_SDIS;
@@ -239,7 +243,10 @@ void UsbCdc::onDcdEventBefore(uint8_t event_id, bool in_isr)
 
 void UsbCdc::onDcdEventAfter(uint8_t event_id, bool queued, bool in_isr)
 {
-    if (!queued && (event_id == DCD_EVENT_BUS_RESET || event_id == DCD_EVENT_UNPLUGGED)) {
+    if (!queued && (event_id == DCD_EVENT_BUS_RESET ||
+                    event_id == DCD_EVENT_UNPLUGGED ||
+                    event_id == DCD_EVENT_SETUP_RECEIVED ||
+                    event_id == DCD_EVENT_XFER_COMPLETE)) {
         onQueueOverflowIrq(in_isr);
     }
 }
@@ -290,6 +297,9 @@ void UsbCdc::performRestart()
     while (!m_task.stopRequested()) {
         if (m_io.tryLock(kIoWait)) {
             init_ok = reset_ok && tusb_init(kPort, &kUsbInit);
+            if (init_ok && !m_task.stopRequested()) {
+                m_lifecycle.completeRestart(true);
+            }
             m_io.unlock();
             break;
         }
@@ -315,7 +325,9 @@ void UsbCdc::performRestart()
         return;
     }
 
-    m_lifecycle.completeRestart(true);
+    if (m_lifecycle.restartPending()) {
+        wakeFromEvent(false);
+    }
     notifyTxReady();
 }
 
@@ -405,7 +417,8 @@ Result UsbCdc::drain(uint32_t timeout_ms)
     const auto start = xTaskGetTickCount();
     while (open(token)) {
         if (m_io.tryLock()) {
-            const bool idle = tud_cdc_write_available() == CFG_TUD_CDC_TX_BUFSIZE &&
+            const bool idle = open(token) &&
+                              tud_cdc_write_available() == CFG_TUD_CDC_TX_BUFSIZE &&
                               !usbd_edpt_busy(kPort, kCdcIn);
             m_io.unlock();
             if (idle && open(token)) {

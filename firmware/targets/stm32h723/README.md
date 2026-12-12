@@ -66,9 +66,9 @@ placed in static DTCM `.bss` outside the MSP region.
 | Budget Region | Capacity | Current Allocation |
 |---|---|---|
 | Internal flash (`FLASH_LOADER` + `FLASH_APP`) | `128 KB` + `896 KB` | Sector-0 loader (`~3.5 KB`) + app (`~47 KB`, ~5.2% of app slot) |
-| DTCM (`128 KB`) | `8 KB` MSP + `.data`/`.bss` | `8 KB` main/ISR stack at bottom + static runtime control (`AppRuntime`), `.data`, `.bss` |
+| DTCM (`128 KB`) | `8 KB` MSP + `.data`/`.bss` | `8 KB` main/ISR stack at bottom + static runtime control (`AppRuntime`), `4 KB` TinyUSB CDC FIFOs (`.bss`, PIO mode), `.data`, `.bss` |
 | AXI SRAM (`ucHeap`) | `64 KB` | Four task stacks (`12 KB`), Link RX/TX workspaces & pools (`~14.5 KB`), `Link` synchronization objects |
-| D2 SRAM (`32 KB`) | `32 KB` Non-Cacheable | TinyUSB `CFG_TUD_MEM_SECTION` buffers and CDC FIFOs |
+| D2 SRAM (`32 KB`) | `32 KB` Non-Cacheable | `96 B` TinyUSB `CFG_TUD_MEM_SECTION` control/endpoint buffers (`.dma_bss`; DWC2 DMA disabled) |
 | SRAM4 (`16 KB`) | `4 KB` retained + `12 KB` BDMA | `264 B` versioned `HandoffBlock` + ECC flush word |
 
 ## LED (`PE3`) & Key (`PC13`)

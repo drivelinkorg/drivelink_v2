@@ -28,6 +28,9 @@ bool stm32_core_os::startClock(uint32_t timer_hz, uint32_t cpu_hz)
     has_wrap_sample = false;
 
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    __DSB();
+    DWT->LAR = 0xC5ACCE55u;
+    __DSB();
     DWT->CYCCNT = 0;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 
@@ -67,6 +70,7 @@ extern "C" void TIM6_DAC_IRQHandler()
         const uint32_t latency_us = static_cast<uint16_t>(TIM6->CNT);
         const uint32_t now_cyccnt = DWT->CYCCNT;
         TIM6->SR = 0;
+        (void)TIM6->SR;
         wraps = wraps + 1u;
         if (latency_us > max_isr_latency_us) {
             max_isr_latency_us = latency_us;
