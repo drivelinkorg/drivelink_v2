@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 add_library(drivelink_stm32_boot STATIC
     src/app_vector.cpp
+    src/boot_policy.cpp
     src/handoff.cpp
     src/led_code.cpp
 )

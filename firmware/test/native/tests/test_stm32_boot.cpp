@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "stm32_boot/app_vector.hpp"
+#include "stm32_boot/boot_policy.hpp"
 #include "stm32_boot/clock_plan.hpp"
 #include "stm32_boot/handoff.hpp"
 #include "stm32_boot/timer_sample.hpp"
@@ -344,4 +345,178 @@ TEST_CASE("stm32_boot: clock samples extend across an unhandled TIM6 wrap") {
     CHECK(extendedTimerUs(0, 0, true) == 65536);
     CHECK(extendedTimerUs(1, 1, false) == 65537);
     CHECK(extendedTimerUs(65536, 0, false) == (int64_t{1} << 32));
+    CHECK_FALSE(overflowDeltaMissedWrap(480u * 65536u, 480u * 65536u));
+    CHECK_FALSE(overflowDeltaMissedWrap(480u * 65536u + 5000u, 480u * 65536u));
+    CHECK(overflowDeltaMissedWrap(2u * 480u * 65536u, 480u * 65536u));
+    CHECK_FALSE(overflowDeltaMissedWrap(1000u, 0u));
+}
+
+TEST_CASE("stm32_boot: pure boot policy handles consecutive faults, hangs, mixed failures, and idempotence") {
+    HandoffBlock block{};
+    constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
+    constexpr ResetCause kFaultReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01000001u};
+    constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04000001u};
+    constexpr ResetCause kPinReset{.pin_reset = true, .raw_rsr = 0x00400000u};
+
+    // Cold boot launches app with healthy heartbeat.
+    CHECK(evaluateEarlyBoot(block, false, kPor, false) == EarlyBootAction::Continue);
+    auto dec = evaluateLoaderBoot(block, kPor, true);
+    CHECK(dec.launch_app);
+    CHECK_FALSE(dec.hold_recovery);
+    CHECK(block.early_pending == 1u);
+    CHECK(block.early_failures == 0u);
+    CHECK(block.boot_seq == 1u);
+    CHECK(appBootLedCode(block) == LedCode::HealthyHeartbeat);
+
+    // Three consecutive early faults hold on the third with UsageFault LED.
+    for (uint32_t attempt = 1u; attempt <= 3u; ++attempt) {
+        recordFaultCrash(block, {.reason = CrashReason::UsageFault, .pc = 0x08021000u + attempt});
+        CHECK(evaluateEarlyBoot(block, true, kFaultReset, false) == EarlyBootAction::Continue);
+        dec = evaluateLoaderBoot(block, kFaultReset, true);
+        CHECK(block.early_failures == attempt);
+        if (attempt < 3u) {
+            CHECK(dec.launch_app);
+            CHECK_FALSE(dec.hold_recovery);
+            CHECK(appBootLedCode(block) == LedCode::CrashUsageFault);
+        } else {
+            CHECK_FALSE(dec.launch_app);
+            CHECK(dec.hold_recovery);
+            CHECK(dec.recovery_led == LedCode::CrashUsageFault);
+        }
+    }
+
+    // Reprocessing the already-consumed failure (early_pending == 0) does not double-increment.
+    const uint32_t seq_before = block.boot_seq;
+    dec = evaluateLoaderBoot(block, kFaultReset, true);
+    CHECK_FALSE(dec.launch_app);
+    CHECK(dec.hold_recovery);
+    CHECK(block.early_failures == 3u);
+    CHECK(block.boot_seq == seq_before);
+
+    // Physical NRST from recovery clears the guard, preserves crash history, and launches app cleanly.
+    CHECK(evaluateEarlyBoot(block, true, kPinReset, false) == EarlyBootAction::Continue);
+    dec = evaluateLoaderBoot(block, kPinReset, true);
+    CHECK(dec.launch_app);
+    CHECK_FALSE(dec.hold_recovery);
+    CHECK(block.early_failures == 0u);
+    CHECK(appBootLedCode(block) == LedCode::HealthyHeartbeat);
+    CrashInfo retained{};
+    CHECK(readCrash(block, retained));
+    CHECK(retained.reason == CrashReason::UsageFault);
+    CHECK(retained.pc == 0x08021003u);
+
+    // Three consecutive hangs/watchdog resets hold on the third with Watchdog LED.
+    for (uint32_t attempt = 1u; attempt <= 3u; ++attempt) {
+        CHECK(evaluateEarlyBoot(block, true, kWatchdogReset, false) == EarlyBootAction::Continue);
+        dec = evaluateLoaderBoot(block, kWatchdogReset, true);
+        CHECK(block.early_failures == attempt);
+        if (attempt < 3u) {
+            CHECK(dec.launch_app);
+            CHECK(appBootLedCode(block) == LedCode::CrashWatchdog);
+        } else {
+            CHECK(dec.hold_recovery);
+            CHECK(dec.recovery_led == LedCode::CrashWatchdog);
+        }
+    }
+
+    // Mixed fault + watchdog failures hold on the third failure.
+    CHECK(evaluateEarlyBoot(block, true, kPinReset, false) == EarlyBootAction::Continue);
+    dec = evaluateLoaderBoot(block, kPinReset, true);
+    REQUIRE(dec.launch_app);
+
+    recordFaultCrash(block, {.reason = CrashReason::BusFault, .pc = 0x08022222u});
+    CHECK(evaluateEarlyBoot(block, true, kFaultReset, false) == EarlyBootAction::Continue);
+    dec = evaluateLoaderBoot(block, kFaultReset, true);
+    CHECK(dec.launch_app);
+    CHECK(block.early_failures == 1u);
+
+    CHECK(evaluateEarlyBoot(block, true, kWatchdogReset, false) == EarlyBootAction::Continue);
+    dec = evaluateLoaderBoot(block, kWatchdogReset, true);
+    CHECK(dec.launch_app);
+    CHECK(block.early_failures == 2u);
+
+    recordFaultCrash(block, {.reason = CrashReason::MemManage, .pc = 0x08023333u});
+    CHECK(evaluateEarlyBoot(block, true, kFaultReset, false) == EarlyBootAction::Continue);
+    dec = evaluateLoaderBoot(block, kFaultReset, true);
+    CHECK_FALSE(dec.launch_app);
+    CHECK(dec.hold_recovery);
+    CHECK(dec.recovery_led == LedCode::CrashMemManage);
+}
+
+TEST_CASE("stm32_boot: pure boot policy handles K1 DFU, BOOT0 ROM-Go, intentional reboot, and supervisor watchdog") {
+    HandoffBlock block{};
+    constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
+    constexpr ResetCause kSoftReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01000001u};
+    constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04000001u};
+
+    // Put loader into recovery hold with a retained HardFault.
+    CHECK(evaluateEarlyBoot(block, false, kPor, false) == EarlyBootAction::Continue);
+    REQUIRE(evaluateLoaderBoot(block, kPor, true).launch_app);
+    for (int i = 0; i < 3; ++i) {
+        recordFaultCrash(block, {.reason = CrashReason::HardFault, .pc = 0x08024444u});
+        REQUIRE(evaluateEarlyBoot(block, true, kSoftReset, false) == EarlyBootAction::Continue);
+        (void)evaluateLoaderBoot(block, kSoftReset, true);
+    }
+    REQUIRE(block.early_failures == 3u);
+
+    // K1 DFU from recovery clears the guard, enters ROM DFU, and preserves crash history.
+    HandoffBlock dfu_block = block;
+    prepareDfuRequest(dfu_block);
+    CHECK(evaluateEarlyBoot(dfu_block, true, kSoftReset, false) == EarlyBootAction::EnterRomDfu);
+    CHECK(dfu_block.early_failures == 0u);
+    CrashInfo crash{};
+    CHECK(readCrash(dfu_block, crash));
+    CHECK(crash.reason == CrashReason::HardFault);
+
+    // BOOT0 DFU followed by programmer Go (-s 0x08000000): entered_without_reset == true
+    // requests NormalizeReset and next SFTRSTF launches replacement app cleanly.
+    CHECK(evaluateEarlyBoot(block, true, kPor, true) == EarlyBootAction::NormalizeReset);
+    CHECK(block.reset_intent == static_cast<uint32_t>(ResetIntent::RomGoNormalize));
+    HandoffBlock held_block{};
+    CHECK(evaluateEarlyBoot(held_block, false, kPor, false) == EarlyBootAction::Continue);
+    REQUIRE(evaluateLoaderBoot(held_block, kPor, true).launch_app);
+    for (int i = 0; i < 3; ++i) {
+        recordFaultCrash(held_block, {.reason = CrashReason::UsageFault, .pc = 0x08025555u});
+        REQUIRE(evaluateEarlyBoot(held_block, true, kSoftReset, false) == EarlyBootAction::Continue);
+        (void)evaluateLoaderBoot(held_block, kSoftReset, true);
+    }
+    REQUIRE(held_block.early_failures == 3u);
+    CHECK(evaluateEarlyBoot(held_block, true, kSoftReset, true) == EarlyBootAction::NormalizeReset);
+    CHECK(evaluateEarlyBoot(held_block, true, kSoftReset, false) == EarlyBootAction::Continue);
+    auto dec = evaluateLoaderBoot(held_block, kSoftReset, true);
+    CHECK(dec.launch_app);
+    CHECK_FALSE(dec.hold_recovery);
+    CHECK(held_block.early_failures == 0u);
+    CHECK(appBootLedCode(held_block) == LedCode::HealthyHeartbeat);
+    CHECK(readCrash(held_block, crash));
+    CHECK(crash.reason == CrashReason::UsageFault);
+
+    // Healthy startup followed by intentional reboot preserves historical crash without showing fault LED.
+    markStartupHealthy(held_block);
+    prepareIntentionalReboot(held_block, true);
+    CHECK(evaluateEarlyBoot(held_block, true, kSoftReset, false) == EarlyBootAction::Continue);
+    dec = evaluateLoaderBoot(held_block, kSoftReset, true);
+    CHECK(dec.launch_app);
+    CHECK(held_block.early_failures == 0u);
+    CHECK(appBootLedCode(held_block) == LedCode::HealthyHeartbeat);
+    CHECK(readCrash(held_block, crash));
+    CHECK(crash.reason == CrashReason::UsageFault);
+
+    // Watchdog reset without a current-boot record synthesizes CrashReason::Watchdog.
+    markStartupHealthy(held_block);
+    CHECK(evaluateEarlyBoot(held_block, true, kWatchdogReset, false) == EarlyBootAction::Continue);
+    dec = evaluateLoaderBoot(held_block, kWatchdogReset, true);
+    CHECK(dec.launch_app);
+    CHECK(readCrash(held_block, crash));
+    CHECK(crash.reason == CrashReason::Watchdog);
+
+    // Watchdog reset with matching current-boot supervisor record preserves it.
+    recordCrash(held_block, {.reason = CrashReason::Assert, .pc = 0x08029999u, .extra = 0x4C494E4Bu});
+    CHECK(evaluateEarlyBoot(held_block, true, kWatchdogReset, false) == EarlyBootAction::Continue);
+    dec = evaluateLoaderBoot(held_block, kWatchdogReset, true);
+    CHECK(dec.launch_app);
+    CHECK(readCrash(held_block, crash));
+    CHECK(crash.reason == CrashReason::Assert);
+    CHECK(crash.pc == 0x08029999u);
+    CHECK(crash.extra == 0x4C494E4Bu);
 }

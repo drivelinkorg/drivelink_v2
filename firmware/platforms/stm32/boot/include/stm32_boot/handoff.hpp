@@ -7,7 +7,21 @@ namespace stm32_boot {
 
 inline constexpr uint32_t kHandoffMagic = 0x444C4837u;  // "DLH7"
 inline constexpr uint32_t kHandoffCurrentVersion = 1u;
+inline constexpr uint32_t kHandoffStartupVersion = 2u;
+inline constexpr uint32_t kHandoffBootPolicyVersion = 3u;
 inline constexpr uint32_t kDfuRequestMagic = 0x524F4D44u;  // "ROMD"
+
+enum class ResetIntent : uint32_t {
+    None = 0u,
+    RomGoNormalize = 1u,
+    IntentionalRebootClearGuard = 2u,
+    IntentionalRebootPreserveGuard = 3u,
+    DfuRequest = 4u,
+    FaultReset = 5u,
+    SupervisorWatchdog = 6u,
+};
+
+inline constexpr uint32_t kBootFlagCurrentBootCrashed = 1u << 0;
 
 enum class CrashReason : uint32_t {
     None = 0u,
@@ -61,7 +75,11 @@ struct alignas(4) HandoffBlock {
     // Reserved for M7/M9 additions (boot count, starved-task name, etc.).
     uint32_t early_pending;
     uint32_t early_failures;
-    uint32_t reserved[44];
+    uint32_t boot_seq;
+    uint32_t crash_boot_seq;
+    uint32_t reset_intent;
+    uint32_t boot_flags;
+    uint32_t reserved[40];
 };
 
 static_assert(sizeof(HandoffBlock) == 256u);
@@ -70,15 +88,18 @@ static_assert(offsetof(HandoffBlock, dfu_request) == 16u);
 static_assert(offsetof(HandoffBlock, reset_flags) == 20u);
 static_assert(offsetof(HandoffBlock, crash_valid) == 24u);
 static_assert(offsetof(HandoffBlock, early_pending) == 72u);
+static_assert(offsetof(HandoffBlock, boot_seq) == 80u);
 
 inline constexpr uint32_t kHandoffV1Size = static_cast<uint32_t>(offsetof(HandoffBlock, early_pending));
-inline constexpr uint32_t kHandoffStartupSize = static_cast<uint32_t>(offsetof(HandoffBlock, reserved));
+inline constexpr uint32_t kHandoffStartupSize = static_cast<uint32_t>(offsetof(HandoffBlock, boot_seq));
+inline constexpr uint32_t kHandoffBootPolicySize = static_cast<uint32_t>(offsetof(HandoffBlock, reserved));
 inline constexpr uint32_t kHandoffMaxSize = static_cast<uint32_t>(sizeof(HandoffBlock));
 
 uint32_t computeHandoffCrc32(const HandoffBlock& block, uint32_t size_bytes);
 void refreshHandoffCrc(HandoffBlock& block);
 
 void initEmptyHandoff(HandoffBlock& block, uint32_t reset_flags);
+void upgradeHandoffToBootPolicy(HandoffBlock& block);
 bool validateHandoff(const HandoffBlock& block);
 
 // Compute the pre-exception stack pointer from the stacked frame address, EXC_RETURN

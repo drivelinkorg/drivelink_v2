@@ -443,7 +443,8 @@ def plan_fw_h723(jobs):
     build = f'{config.FW_H723}/build'
     toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
     configure = [cmake, '-S', config.FW_H723, '-B', build, '-G', 'Ninja',
-                 f'-DCMAKE_TOOLCHAIN_FILE={toolchain}']
+                 f'-DCMAKE_TOOLCHAIN_FILE={toolchain}',
+                 '-DDRIVELINK_H723_BENCH_STARTUP=off']
     if config.WINDOWS:
         configure.append(f'-DCMAKE_MAKE_PROGRAM={(config.QT_DIRS[2] / "ninja.exe").as_posix()}')
     return [

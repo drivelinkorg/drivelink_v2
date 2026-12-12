@@ -5,6 +5,7 @@
 
 #include "board_io.hpp"
 #include "stm32_boot/app_vector.hpp"
+#include "stm32_boot/boot_policy.hpp"
 #include "stm32_boot/handoff.hpp"
 #include "stm32_boot/led_code.hpp"
 #include "stm32_cm7/fault_handlers.hpp"
@@ -31,6 +32,16 @@ bool startSoftwareIwdg() noexcept {
     return false;
 }
 
+stm32_boot::ResetCause makeResetCause(uint32_t rsr) noexcept {
+    return {
+        .por_or_bor = (rsr & (RCC_RSR_PORRSTF | RCC_RSR_BORRSTF)) != 0u,
+        .pin_reset = (rsr & RCC_RSR_PINRSTF) != 0u,
+        .software_reset = (rsr & RCC_RSR_SFTRSTF) != 0u,
+        .watchdog_reset = (rsr & RCC_RSR_IWDG1RSTF) != 0u,
+        .raw_rsr = rsr,
+    };
+}
+
 } // namespace
 
 extern "C" void loaderEarlyCheck(void) {
@@ -43,26 +54,16 @@ extern "C" void loaderEarlyCheck(void) {
         ((RCC->CR & (RCC_CR_PLL1ON | RCC_CR_HSI48ON)) != 0u);
 
     stm32_boot::HandoffBlock block{};
-    bool enter_dfu = false;
-
-    if (is_por_or_bor) {
+    bool handoff_valid = false;
+    if (!is_por_or_bor) {
         // SRAM4 holds uninitialized ECC after POR/BOR; never read before writing 32-bit words.
-        stm32_boot::initEmptyHandoff(block, rsr);
-    } else {
         stm32_boot::HandoffBlock raw{};
         stm32_boot::copyHandoffFromVolatile(*target_stm32h723::mem::handoffBlock(), raw);
-        const bool valid = stm32_boot::decodeHandoff(raw, block);
-        if (!valid) {
-            stm32_boot::initEmptyHandoff(block, rsr);
-        } else {
-            stm32_boot::setResetFlags(block, rsr);
-            enter_dfu = !entered_without_reset && stm32_boot::isDfuRequested(block);
-            if (stm32_boot::isDfuRequested(block)) {
-                stm32_boot::clearDfuRequest(block);
-                stm32_boot::markStartupHealthy(block);
-            }
-        }
+        handoff_valid = stm32_boot::decodeHandoff(raw, block);
     }
+
+    const auto action = stm32_boot::evaluateEarlyBoot(
+        block, handoff_valid, makeResetCause(rsr), entered_without_reset);
 
     // Write the handoff block first, then clear RCC->RSR so a reset mid-POR cannot
     // clear PORRSTF before SRAM4 ECC is initialized.
@@ -72,7 +73,7 @@ extern "C" void loaderEarlyCheck(void) {
     RCC->RSR |= RCC_RSR_RMVF;
     __DSB();
 
-    if (entered_without_reset) {
+    if (action == stm32_boot::EarlyBootAction::NormalizeReset) {
         // Entered without a hardware reset (e.g. ROM DFU Go -s 0x08000000): reset MCU so
         // GPIOs (PA11/PA12), USB OTG core, clocks, VTOR, and NVIC return to reset defaults.
         NVIC_SystemReset();
@@ -80,7 +81,7 @@ extern "C" void loaderEarlyCheck(void) {
         }
     }
 
-    if (enter_dfu) {
+    if (action == stm32_boot::EarlyBootAction::EnterRomDfu) {
         stm32_cm7::jumpToVectorTable(target_stm32h723::kRomDfuBase);
     }
 }
@@ -99,27 +100,23 @@ int main() {
     stm32_boot::HandoffBlock block{};
     stm32_boot::copyHandoffFromVolatile(*target_stm32h723::mem::handoffBlock(), raw);
     if (!stm32_boot::decodeHandoff(raw, block)) {
-        stm32_boot::initEmptyHandoff(block, 0);
+        stm32_boot::initEmptyHandoff(block, 0u);
     }
-    const bool crash_reset = (block.reset_flags & (RCC_RSR_IWDG1RSTF | RCC_RSR_SFTRSTF)) != 0;
-    const bool hold = stm32_boot::countStartupFailure(block, crash_reset);
-    if ((block.reset_flags & RCC_RSR_IWDG1RSTF) != 0) {
-        stm32_boot::recordCrash(block, {.reason = stm32_boot::CrashReason::Watchdog});
-    }
-    stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
-                                  block, target_stm32h723::mem::eccFlushWord());
+    const bool app_valid = stm32_boot::isValidAppVectorTable(
+        app_sp,
+        app_pc,
+        target_stm32h723::mem::kAppRamRanges,
+        sizeof(target_stm32h723::mem::kAppRamRanges) /
+            sizeof(target_stm32h723::mem::kAppRamRanges[0]),
+        target_stm32h723::mem::kAppFlashOrigin,
+        target_stm32h723::mem::kAppFlashEnd);
 
-    if (!hold && stm32_boot::isValidAppVectorTable(
-            app_sp,
-            app_pc,
-            target_stm32h723::mem::kAppRamRanges,
-            sizeof(target_stm32h723::mem::kAppRamRanges) /
-                sizeof(target_stm32h723::mem::kAppRamRanges[0]),
-            target_stm32h723::mem::kAppFlashOrigin,
-            target_stm32h723::mem::kAppFlashEnd)) {
-        stm32_boot::markStartupPending(block);
-        stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
-                                      block, target_stm32h723::mem::eccFlushWord());
+    const auto decision = stm32_boot::evaluateLoaderBoot(
+        block, makeResetCause(block.reset_flags), app_valid);
+    stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
+                                 block, target_stm32h723::mem::eccFlushWord());
+
+    if (decision.launch_app) {
         if (startSoftwareIwdg()) {
             stm32_cm7::jumpToVectorTable(target_stm32h723::mem::kAppFlashOrigin);
         }
@@ -147,15 +144,7 @@ int main() {
     SysTick->VAL = 0u;
     SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
 
-    auto code = stm32_boot::LedCode::LoaderNoValidApp;
-    if (hold) {
-        stm32_boot::CrashInfo fault{};
-        code = (block.reset_flags & RCC_RSR_IWDG1RSTF) != 0
-            ? stm32_boot::LedCode::CrashWatchdog
-            : stm32_boot::readCrash(block, fault)
-                ? stm32_boot::ledCodeForCrash(fault.reason)
-                : stm32_boot::LedCode::CrashOther;
-    }
+    const auto code = decision.recovery_led;
     uint32_t elapsed_ms = 0u;
     uint32_t pressed_ms = 0u;
     for (;;) {
@@ -163,8 +152,7 @@ int main() {
             ++elapsed_ms;
             pressed_ms = target_stm32h723::keyPressed() ? pressed_ms + 1 : 0;
             if (pressed_ms >= 2000) {
-                stm32_boot::markStartupHealthy(block);
-                stm32_boot::setDfuRequest(block);
+                stm32_boot::prepareDfuRequest(block);
                 stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
                                               block, target_stm32h723::mem::eccFlushWord());
                 NVIC_SystemReset();

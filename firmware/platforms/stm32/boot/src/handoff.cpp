@@ -19,7 +19,13 @@ uint32_t minSizeForVersion(uint32_t version) {
     if (version == 0u) {
         return 0u;
     }
-    return kHandoffV1Size;
+    if (version == 1u) {
+        return kHandoffV1Size;
+    }
+    if (version == 2u) {
+        return kHandoffStartupSize;
+    }
+    return kHandoffBootPolicySize;
 }
 
 }  // namespace
@@ -52,6 +58,25 @@ void initEmptyHandoff(HandoffBlock& block, uint32_t reset_flags) {
     block.version = kHandoffCurrentVersion;
     block.size = kHandoffV1Size;
     block.reset_flags = reset_flags;
+    refreshHandoffCrc(block);
+}
+
+void upgradeHandoffToBootPolicy(HandoffBlock& block) {
+    if (!validateHandoff(block)) {
+        initEmptyHandoff(block, 0u);
+    }
+    if (block.size < kHandoffBootPolicySize) {
+        auto* words = reinterpret_cast<uint32_t*>(&block);
+        const uint32_t start_word = block.size / 4u;
+        const uint32_t end_word = kHandoffBootPolicySize / 4u;
+        for (uint32_t i = start_word; i < end_word; ++i) {
+            words[i] = 0u;
+        }
+        block.size = kHandoffBootPolicySize;
+    }
+    if (block.version < kHandoffBootPolicyVersion) {
+        block.version = kHandoffBootPolicyVersion;
+    }
     refreshHandoffCrc(block);
 }
 
@@ -125,7 +150,7 @@ bool countStartupFailure(HandoffBlock& block, bool crash_reset) {
 void markStartupPending(HandoffBlock& block) {
     if (block.version == kHandoffCurrentVersion) {
         // Keep the v1 prefix readable by the M6 loader. Extend CRC coverage.
-        block.version = 2;
+        block.version = kHandoffStartupVersion;
         block.size = kHandoffStartupSize;
     }
     block.early_pending = 1;
@@ -164,6 +189,9 @@ void recordCrash(HandoffBlock& block, const CrashInfo& info) {
     block.crash_bfar = info.bfar;
     block.crash_sp = info.sp;
     block.crash_extra = info.extra;
+    if (block.size >= kHandoffBootPolicySize) {
+        block.crash_boot_seq = block.boot_seq;
+    }
     refreshHandoffCrc(block);
 }
 
@@ -201,6 +229,9 @@ void clearCrash(HandoffBlock& block) {
     block.crash_bfar = 0u;
     block.crash_sp = 0u;
     block.crash_extra = 0u;
+    if (block.size >= kHandoffBootPolicySize) {
+        block.crash_boot_seq = 0u;
+    }
     refreshHandoffCrc(block);
 }
 

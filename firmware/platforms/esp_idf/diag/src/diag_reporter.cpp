@@ -200,7 +200,7 @@ bool Reporter::Impl::sendEvent(const uint8_t *payload, size_t len)
     if (len == 0U || len > kMaxPayload) {
         return false;
     }
-    if (uart.sendCommand(config.event_msg_type, payload, len) != link::Result::Ok) {
+    if (uart.sendEvent(config.event_msg_type, payload, len) != link::Result::Ok) {
         tx_backoff_until_us = esp_timer_get_time() + kTxBackoffUs;
         return false;
     }
@@ -345,7 +345,7 @@ void Reporter::Impl::handleQuery(const QueryFrame &frame)
 
     const size_t len = protocol::encodeQueryResponse(header, result, resp_body.data(), resp_body_len, tx_buf.data(),
                                                      tx_buf.size());
-    if (len == 0U || uart.sendCommand(config.query_response_msg_type, tx_buf.data(), len) != link::Result::Ok) {
+    if (len == 0U || uart.sendResponse(frame.header, config.query_response_msg_type, tx_buf.data(), len) != link::Result::Ok) {
         DIAG_COUNT(codes::diag::kEventTxDropped);
     }
 }

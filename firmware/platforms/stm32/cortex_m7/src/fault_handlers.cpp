@@ -1,5 +1,6 @@
 #include "stm32_cm7/fault_handlers.hpp"
 
+#include "stm32_boot/boot_policy.hpp"
 #include "stm32_cm7/sram_retention.hpp"
 #include "stm32h7xx.h"
 
@@ -64,7 +65,7 @@ extern "C" {
         info.bfar = SCB->BFAR;
         info.extra = SCB->ICSR & SCB_ICSR_VECTACTIVE_Msk;
 
-        stm32_boot::recordCrash(block, info);
+        stm32_boot::recordFaultCrash(block, info);
         stm32_cm7::writeHandoffBlock(
             *stm32_cm7::g_fault_handoff, block, stm32_cm7::g_fault_flush_word);
     }
