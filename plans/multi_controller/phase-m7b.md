@@ -1,6 +1,6 @@
 # M7b — H723 NOR, KV, timer adapters and watchdog supervision
 
-Next is step 3, pin littlefs and verify its vendor and notices entries.
+Next is step 4, the H723 OCTOSPI transport and region-scoped access.
 
 M7b gives M7c's Core what it needs underneath it on the H723: persistent
 storage (littlefs KV on the board's external NOR), the STM32 timer adapters
@@ -162,10 +162,11 @@ Changed:
     and the 05h BUSY bit.
 - [x] **Step 2: rename** `nvsInit` to `kvInit`. Windows `native` and
   `fw-s3` passed.
-- [ ] **Step 3: vendor littlefs** with its `vendor/MANIFEST` and notices
-  entries. Check: `gen` (the vendor check).
+- [x] **Step 3: vendor littlefs** with its `vendor/MANIFEST` and notices
+  entries. Windows `gen` passed, and upstream files match byte for byte.
 - [ ] **Step 4: NOR.**
-  - The pure W25Q layer and `NorFlash`, tested against a fake transport.
+  - The pure W25Q layer and `NorFlash` are implemented and tested against
+    a fake transport. The NOR map configures and builds on Windows.
   - Bound every controller wait and BUSY poll, including after MCU reset
     during a flash operation. Require WEL before each program or erase,
     detect protection and verify writes. Test both variants, QE already set,

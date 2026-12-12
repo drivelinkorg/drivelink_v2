@@ -19,6 +19,7 @@ STM32H7 CMSIS Device Headers                  v1.10.8                           
 STM32H7xx LL Drivers (stm32h7xx-hal-driver)   v1.11.7                               BSD-3-Clause
 FreeRTOS Kernel                               V11.3.3                               MIT
 TinyUSB                                       0.21.0                                MIT
+littlefs                                      v2.11.3                               BSD-3-Clause
 STM32_open_pin_data                           STM32CubeMX-DB.6.0.190                BSD-3-Clause
 Newlib / newlib-nano C library (libc, libm)   Arm GNU Toolchain 14.3.rel1           BSD and similar permissive licenses (see the newlib text)
 GCC runtime (libgcc, libstdc++)               14.3.1 (Arm GNU Toolchain 14.3.rel1)  GPL-3.0-or-later WITH GCC-exception-3.1
@@ -73,7 +74,16 @@ Components
 
    Full-speed USB CDC device stack and Synopsys DWC2 driver.
 
-6. STM32_open_pin_data STM32CubeMX-DB.6.0.190
+6. littlefs v2.11.3
+   License: BSD-3-Clause
+   Copyright: Copyright (c) 2022, The littlefs authors.
+     Copyright (c) 2017, Arm Limited. All rights reserved.
+   Source: https://github.com/littlefs-project/littlefs/tree/6cb4e86540eca0d9ba62500a298385c9d863c8be
+   License text: [LICENSE-littlefs] in the appendix
+
+   Filesystem for the external NOR KV region.
+
+7. STM32_open_pin_data STM32CubeMX-DB.6.0.190
    License: BSD-3-Clause
    Copyright: Copyright (c) 2020, STMicroelectronics
    Source: https://github.com/STMicroelectronics/STM32_open_pin_data/tree/45c04599e2e0a788c5ed9b6218dc5a28a36041f7
@@ -83,13 +93,13 @@ Components
    into this firmware, are generated from its XML files
    (vendor/stm32_open_pin_data).
 
-7. Newlib / newlib-nano C library (libc, libm) Arm GNU Toolchain 14.3.rel1
+8. Newlib / newlib-nano C library (libc, libm) Arm GNU Toolchain 14.3.rel1
    License: BSD and similar permissive licenses (see the newlib text)
    Copyright: Copyright of various parties, as described in COPYING.NEWLIB
    Source: https://sourceware.org/newlib/
    License text: [newlib] in the appendix
 
-8. GCC runtime (libgcc, libstdc++) 14.3.1 (Arm GNU Toolchain 14.3.rel1)
+9. GCC runtime (libgcc, libstdc++) 14.3.1 (Arm GNU Toolchain 14.3.rel1)
    License: GPL-3.0-or-later WITH GCC-exception-3.1
    Copyright: Copyright (C) Free Software Foundation, Inc.
    Source: https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads
@@ -245,6 +255,36 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+
+[LICENSE-littlefs]
+==================
+
+Copyright (c) 2022, The littlefs authors.
+Copyright (c) 2017, Arm Limited. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+-  Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+-  Redistributions in binary form must reproduce the above copyright notice, this
+   list of conditions and the following disclaimer in the documentation and/or
+   other materials provided with the distribution.
+-  Neither the name of ARM nor the names of its contributors may be used to
+   endorse or promote products derived from this software without specific prior
+   written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 [newlib]
