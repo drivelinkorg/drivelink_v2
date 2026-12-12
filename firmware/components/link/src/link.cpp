@@ -126,27 +126,36 @@ struct Link::Impl {
 
     void recordOutcome(uint32_t seq, Connection connection, Result result)
     {
-        {
-            std::lock_guard lock(outcome_mutex);
-            outcome_ring[seq % kOutcomeRingSize] = {seq, connection, result};
-        }
+        std::lock_guard lock(outcome_mutex);
+        outcome_ring[seq % kOutcomeRingSize] = {seq, connection, result};
         if (result != Result::Ok) {
-            tx_last_failed_conn.store(connection, std::memory_order_relaxed);
-            tx_last_failed_result.store(static_cast<int>(result), std::memory_order_relaxed);
-            tx_last_failed_seq.store(seq, std::memory_order_release);
+            tx_last_failed_seq = seq;
+            tx_last_failed_conn = connection;
+            tx_last_failed_result = result;
         }
-        uint32_t done = tx_completed_seq.load(std::memory_order_relaxed);
-        while ((done == 0u || seqAfter(seq, done)) &&
-               !tx_completed_seq.compare_exchange_weak(done, seq, std::memory_order_release)) {
+        if (tx_completed_seq == 0u || seqAfter(seq, tx_completed_seq)) {
+            tx_completed_seq = seq;
         }
     }
 
-    bool lookupOutcome(uint32_t seq, Result& out)
+    bool checkDeliveryOutcome(uint32_t seq, Result& out)
     {
         std::lock_guard lock(outcome_mutex);
         const auto& entry = outcome_ring[seq % kOutcomeRingSize];
         if (entry.seq == seq) {
             out = entry.result;
+            return true;
+        }
+        if (tx_completed_seq != 0u && seqAtLeast(tx_completed_seq, seq)) {
+            if (tx_last_failed_seq == 0u || seqAfter(seq, tx_last_failed_seq)) {
+                out = Result::Ok;
+            } else if (tx_last_failed_seq == seq) {
+                out = tx_last_failed_result;
+            } else {
+                // Evicted from outcome_ring while an equal or later failure exists;
+                // cannot safely prove this frame succeeded.
+                out = Result::Io;
+            }
             return true;
         }
         return false;
@@ -182,13 +191,14 @@ struct Link::Impl {
     rtos_util::StoppableTask tx_task;
     std::atomic<bool> valid{false};
     const uint32_t retry_timeout_ms;
-    std::atomic<uint32_t> tx_next_seq{0};
-    std::atomic<uint32_t> tx_completed_seq{0};
-    std::atomic<uint32_t> tx_last_failed_seq{0};
-    std::atomic<Connection> tx_last_failed_conn{0};
-    std::atomic<int> tx_last_failed_result{static_cast<int>(Result::Ok)};
-    std::atomic<uint32_t> tx_idle_ack_seq{0};
+    rtos_util::RecursiveMutex enqueue_mutex;
+    uint32_t tx_next_seq = 0;
     rtos_util::RecursiveMutex outcome_mutex;
+    uint32_t tx_completed_seq = 0;
+    uint32_t tx_last_failed_seq = 0;
+    Connection tx_last_failed_conn = 0;
+    Result tx_last_failed_result = Result::Ok;
+    uint32_t tx_idle_ack_seq = 0;
     std::array<TxOutcome, kOutcomeRingSize> outcome_ring{};
 };
 
@@ -443,16 +453,21 @@ Result Link::sendCommand(uint8_t msg_type, const uint8_t* payload, size_t len, b
         (void)m_impl->free_commands.send(&index);
         return Result::InvalidArgument;
     }
-    uint32_t seq = m_impl->tx_next_seq.fetch_add(1, std::memory_order_relaxed) + 1u;
-    if (seq == 0u) {
-        seq = m_impl->tx_next_seq.fetch_add(1, std::memory_order_relaxed) + 1u;
+    uint32_t seq = 0;
+    {
+        std::lock_guard lock(m_impl->enqueue_mutex);
+        seq = ++m_impl->tx_next_seq;
+        if (seq == 0u) {
+            seq = ++m_impl->tx_next_seq;
+        }
+        m_impl->commands[index] = {size, stamp_time, current, seq};
+        // The ready queue can hold every command buffer; keeping seq allocation
+        // and queue insertion under enqueue_mutex preserves strict FIFO seq order.
+        (void)m_impl->ready_commands.send(&index);
     }
-    m_impl->commands[index] = {size, stamp_time, current, seq};
     if (receipt != nullptr) {
         *receipt = {seq, current};
     }
-    // The ready queue can hold every command buffer.
-    (void)m_impl->ready_commands.send(&index);
     m_impl->tx_task.notify();
     return Result::Ok;
 }
@@ -502,16 +517,9 @@ Result Link::waitForDelivery(TxReceipt receipt, uint32_t timeout_ms)
 
     for (;;) {
         Result outcome = Result::Ok;
-        if (m_impl->lookupOutcome(receipt.seq, outcome)) {
+        if (m_impl->checkDeliveryOutcome(receipt.seq, outcome)) {
             if (outcome != Result::Ok) {
                 return outcome;
-            }
-            break;
-        }
-        const uint32_t completed = m_impl->tx_completed_seq.load(std::memory_order_acquire);
-        if (completed != 0u && seqAtLeast(completed, receipt.seq)) {
-            if (m_impl->tx_last_failed_seq.load(std::memory_order_acquire) == receipt.seq) {
-                return static_cast<Result>(m_impl->tx_last_failed_result.load(std::memory_order_relaxed));
             }
             break;
         }
@@ -550,21 +558,26 @@ Result Link::waitTxIdle(uint32_t timeout_ms)
     if (m_impl->transport->connection() != connection) {
         return Result::Io;
     }
-    const auto ack_seq = m_impl->tx_idle_ack_seq.load(std::memory_order_acquire);
-    const auto failed_seq = m_impl->tx_last_failed_seq.load(std::memory_order_acquire);
-    if (failed_seq != 0u && (ack_seq == 0u || seqAfter(failed_seq, ack_seq)) &&
-        m_impl->tx_last_failed_conn.load(std::memory_order_relaxed) == connection) {
-        m_impl->tx_idle_ack_seq.store(failed_seq, std::memory_order_release);
-        return static_cast<Result>(m_impl->tx_last_failed_result.load(std::memory_order_relaxed));
+    uint32_t snapshot_completed = 0;
+    {
+        std::lock_guard lock(m_impl->outcome_mutex);
+        const auto ack_seq = m_impl->tx_idle_ack_seq;
+        const auto failed_seq = m_impl->tx_last_failed_seq;
+        if (failed_seq != 0u && (ack_seq == 0u || seqAfter(failed_seq, ack_seq)) &&
+            m_impl->tx_last_failed_conn == connection) {
+            m_impl->tx_idle_ack_seq = failed_seq;
+            return m_impl->tx_last_failed_result;
+        }
+        snapshot_completed = m_impl->tx_completed_seq;
     }
     const auto result = m_impl->transport->drain(elapsed < timeout ? rtos_util::msForTicks(timeout - elapsed) : 0);
     if (m_impl->transport->connection() != connection) {
         return Result::Io;
     }
-    if (result == Result::Ok) {
-        const auto completed = m_impl->tx_completed_seq.load(std::memory_order_acquire);
-        if (completed != 0u && (ack_seq == 0u || seqAfter(completed, ack_seq))) {
-            m_impl->tx_idle_ack_seq.store(completed, std::memory_order_release);
+    if (result == Result::Ok && snapshot_completed != 0u) {
+        std::lock_guard lock(m_impl->outcome_mutex);
+        if (m_impl->tx_idle_ack_seq == 0u || seqAfter(snapshot_completed, m_impl->tx_idle_ack_seq)) {
+            m_impl->tx_idle_ack_seq = snapshot_completed;
         }
     }
     return result;

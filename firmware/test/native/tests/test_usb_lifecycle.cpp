@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "drivelink/link.hpp"
@@ -327,6 +328,12 @@ public:
     uint32_t restartCount() const { std::lock_guard lock(m_mutex); return m_restarts; }
     bool dtr() const { std::lock_guard lock(m_mutex); return m_dtr; }
 
+    void setDuringRestartHook(std::function<void()> hook)
+    {
+        std::lock_guard lock(m_mutex);
+        m_during_restart_hook = std::move(hook);
+    }
+
     UsbLifecycle& lifecycle() { return m_lifecycle; }
 
 private:
@@ -364,7 +371,8 @@ private:
         const bool queued = m_event_q.size() < m_queue_cap;
         if (queued) {
             m_event_q.push_back(ev);
-        } else if (ev.id == kEvBusReset || ev.id == kEvUnplugged) {
+        } else if (ev.id == kEvBusReset || ev.id == kEvUnplugged ||
+                   ev.id == kEvSetup || ev.id == kEvXfer) {
             if (m_lifecycle.onEventQueueOverflow(in_isr) == SuspendAction::DisconnectAndRestart) {
                 m_dctl_sdis = true;
             }
@@ -413,6 +421,11 @@ private:
         m_pending_ep_in_pkt = false;
         m_event_q.clear();
         m_dctl_sdis = false;
+        if (auto hook = std::exchange(m_during_restart_hook, nullptr)) {
+            m_mutex.unlock();
+            hook();
+            m_mutex.lock();
+        }
         m_lifecycle.completeRestart(true);
     }
 
@@ -435,6 +448,7 @@ private:
     std::vector<LossRecord> m_losses;
     TxReadyCallback m_tx_cb = nullptr;
     void* m_tx_ctx = nullptr;
+    std::function<void()> m_during_restart_hook;
 };
 
 std::vector<uint8_t> encodeFrame(uint8_t type, std::span<const uint8_t> payload)
@@ -642,4 +656,103 @@ TEST_CASE("UsbLifecycle + Link: reset and suspend across all orderings isolate t
     const auto packets = usb->takeInPackets();
     REQUIRE(packets.size() == 1);
     CHECK(packets[0] == encodeFrame(0x41, fresh_rsp));
+}
+
+TEST_CASE("UsbLifecycle: suspend during Restarting marks restartPending and clears SDIS on follow-up restart") {
+    FakeUsbController usb;
+    usb.enumerateFresh(12);
+
+    // Initiate first restart via suspend.
+    usb.injectIrqBits(kIrqUsbSusp);
+    usb.runIsr();
+    REQUIRE(usb.state() == LifecycleState::Invalidated);
+    REQUIRE(usb.sdis());
+
+    // Inject another suspend in the window after controller reconnect (m_dctl_sdis = false)
+    // and before completeRestart(true) finishes.
+    bool injected = false;
+    usb.setDuringRestartHook([&] {
+        injected = true;
+        usb.injectIrqBits(kIrqUsbSusp);
+        usb.runIsr();
+    });
+
+    CHECK_FALSE(usb.runUsbTaskStep());
+    REQUIRE(injected);
+    CHECK(usb.restartCount() == 1);
+    CHECK(usb.sdis());
+    CHECK(usb.state() == LifecycleState::Invalidated);
+    CHECK(usb.lifecycle().restartPending());
+
+    // Follow-up restart executes cleanly, clears SDIS, and permits fresh enumeration.
+    CHECK_FALSE(usb.runUsbTaskStep());
+    CHECK(usb.restartCount() == 2);
+    CHECK_FALSE(usb.sdis());
+    CHECK(usb.state() == LifecycleState::Unconfigured);
+    CHECK_FALSE(usb.lifecycle().restartPending());
+
+    usb.enumerateFresh(13);
+    CHECK(usb.state() == LifecycleState::Active);
+    CHECK(usb.write(std::array<uint8_t, 2>{0xCA, 0xFE}));
+    CHECK(usb.takeInPackets().size() == 1);
+}
+
+TEST_CASE("UsbLifecycle: event queue overflow during Restarting marks restartPending and recovers") {
+    FakeUsbController usb(/*event_queue_cap=*/2);
+    usb.enumerateFresh(14);
+
+    usb.injectIrqBits(kIrqUsbSusp);
+    usb.runIsr();
+    REQUIRE(usb.state() == LifecycleState::Invalidated);
+
+    bool overflow_injected = false;
+    usb.setDuringRestartHook([&] {
+        overflow_injected = true;
+        usb.fillEventQueue();
+        usb.queueDcdEvent({kEvSetup, false}, true);
+    });
+
+    CHECK_FALSE(usb.runUsbTaskStep());
+    REQUIRE(overflow_injected);
+    CHECK(usb.restartCount() == 1);
+    CHECK(usb.sdis());
+    CHECK(usb.state() == LifecycleState::Invalidated);
+    CHECK(usb.lifecycle().restartPending());
+
+    CHECK_FALSE(usb.runUsbTaskStep());
+    CHECK(usb.restartCount() == 2);
+    CHECK_FALSE(usb.sdis());
+    CHECK(usb.state() == LifecycleState::Unconfigured);
+    CHECK_FALSE(usb.lifecycle().restartPending());
+
+    usb.enumerateFresh(15);
+    CHECK(usb.state() == LifecycleState::Active);
+}
+
+TEST_CASE("UsbLifecycle: duplicate onSuspend reports newly_requested once and SETUP/XFER overflow triggers restart") {
+    UsbLifecycle lifecycle;
+    lifecycle.onControlActivity(true);
+    bool newly1 = false;
+    bool newly2 = false;
+    CHECK(lifecycle.onSuspend(true, true, &newly1) == SuspendAction::DisconnectAndRestart);
+    CHECK(newly1);
+    CHECK(lifecycle.onSuspend(true, false, &newly2) == SuspendAction::DisconnectAndRestart);
+    CHECK_FALSE(newly2);
+
+    // Event queue overflow on SETUP_RECEIVED and XFER_COMPLETE forces restart instead of wedging TinyUSB.
+    for (const auto ev_id : {kEvSetup, kEvXfer}) {
+        FakeUsbController usb(/*event_queue_cap=*/2);
+        usb.enumerateFresh(16);
+        usb.fillEventQueue();
+        usb.queueDcdEvent({ev_id, false}, true);
+        CHECK(usb.state() == LifecycleState::Invalidated);
+        CHECK(usb.sdis());
+        CHECK(usb.lifecycle().restartPending());
+
+        CHECK_FALSE(usb.runUsbTaskStep());
+        CHECK(usb.restartCount() == 1);
+        CHECK_FALSE(usb.sdis());
+        usb.enumerateFresh(17);
+        CHECK(usb.state() == LifecycleState::Active);
+    }
 }

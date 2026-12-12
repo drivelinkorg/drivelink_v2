@@ -270,7 +270,6 @@ target_include_directories(drivelink_h723_loader PRIVATE
 target_link_libraries(drivelink_h723_loader PRIVATE
     drivelink_stm32_cm7
     drivelink_stm32_boot
-    drivelink_stm32_usb
     drivelink_stm32_cmsis
     drivelink::hwcaps
     stm32h723_sys_loader

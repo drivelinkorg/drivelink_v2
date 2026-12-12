@@ -129,33 +129,66 @@ bool UsbLifecycle::onBusReset(bool in_isr, LossReason reason) noexcept {
     }
 }
 
-SuspendAction UsbLifecycle::onSuspend(bool hardware_addressed_or_configured, bool in_isr) noexcept {
+SuspendAction UsbLifecycle::onSuspend(bool hardware_addressed_or_configured, bool in_isr,
+                                      bool* newly_requested) noexcept {
+    if (newly_requested != nullptr) {
+        *newly_requested = false;
+    }
     uint32_t old = m_word.load(std::memory_order_acquire);
     for (;;) {
         const auto st = getState(old);
-        if (st == LifecycleState::Restarting || getRestart(old)) {
+        if (getRestart(old)) {
             return SuspendAction::DisconnectAndRestart;
+        }
+        if (st == LifecycleState::Restarting) {
+            const uint32_t next = packWord(nextGen(getGen(old)), LifecycleState::Restarting, true, false);
+            if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+                if (newly_requested != nullptr) {
+                    *newly_requested = true;
+                }
+                return SuspendAction::DisconnectAndRestart;
+            }
+            continue;
         }
         if (st == LifecycleState::Unconfigured && !hardware_addressed_or_configured && !getEpActive(old)) {
             return SuspendAction::Ignore;
         }
         const uint32_t next = packWord(nextGen(getGen(old)), LifecycleState::Invalidated, true, false);
         if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+            if (newly_requested != nullptr) {
+                *newly_requested = true;
+            }
             notifyLoss(old, LossReason::Suspend, in_isr);
             return SuspendAction::DisconnectAndRestart;
         }
     }
 }
 
-SuspendAction UsbLifecycle::onEventQueueOverflow(bool in_isr) noexcept {
+SuspendAction UsbLifecycle::onEventQueueOverflow(bool in_isr, bool* newly_requested) noexcept {
+    if (newly_requested != nullptr) {
+        *newly_requested = false;
+    }
     uint32_t old = m_word.load(std::memory_order_acquire);
     for (;;) {
         const auto st = getState(old);
-        if (st == LifecycleState::Restarting || getRestart(old)) {
+        if (getRestart(old)) {
             return SuspendAction::DisconnectAndRestart;
+        }
+        if (st == LifecycleState::Restarting) {
+            const uint32_t next = packWord(nextGen(getGen(old)), LifecycleState::Restarting, true, false);
+            if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+                if (newly_requested != nullptr) {
+                    *newly_requested = true;
+                }
+                return SuspendAction::DisconnectAndRestart;
+            }
+            continue;
         }
         const uint32_t next = packWord(nextGen(getGen(old)), LifecycleState::Invalidated, true, false);
         if (m_word.compare_exchange_weak(old, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+            if (newly_requested != nullptr) {
+                *newly_requested = true;
+            }
             notifyLoss(old, LossReason::EventQueueOverflow, in_isr);
             return SuspendAction::DisconnectAndRestart;
         }

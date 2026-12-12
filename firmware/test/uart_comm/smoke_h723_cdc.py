@@ -4,6 +4,7 @@ import argparse
 import json
 import statistics
 import struct
+import sys
 import time
 
 import serial
@@ -16,8 +17,7 @@ VID_PID = (0x1209, 0x0010)  # Shared private test identity. Never select by VID/
 PRODUCT = 'DriveLink WeAct MiniSTM32H723'
 
 
-def match_port(port_name, uid):
-    port = next((p for p in list_ports.comports() if p.device.casefold() == port_name.casefold()), None)
+def validate_port(port, uid):
     if port is None or (port.vid, port.pid) != VID_PID or (port.serial_number or '').casefold() != uid:
         return None
     # Some Windows drivers omit the manufacturer/product fields in list_ports.
@@ -27,6 +27,19 @@ def match_port(port_name, uid):
     if port.product and port.product != PRODUCT:
         raise ValueError(f'unexpected product {port.product!r}')
     return port
+
+
+def match_port(port_name, uid):
+    port = next((p for p in list_ports.comports() if p.device.casefold() == port_name.casefold()), None)
+    return validate_port(port, uid)
+
+
+def match_uid(uid):
+    for port in list_ports.comports():
+        matched = validate_port(port, uid)
+        if matched is not None:
+            return matched
+    return None
 
 
 def open_cdc(port_name):
@@ -93,7 +106,7 @@ def wait_for_reconnect(port_name, uid, timeout_s):
     deadline = time.monotonic() + timeout_s
     saw_drop = False
     while time.monotonic() < deadline:
-        port = match_port(port_name, uid)
+        port = match_port(port_name, uid) or match_uid(uid)
         if port is None:
             saw_drop = True
         elif saw_drop:
@@ -115,7 +128,8 @@ def run_reconnect(port_name, uid, count, wait_reconnect_s, leave_partial=False, 
     finally:
         device.close()
 
-    print('Trigger USB reset/suspend/detach now; waiting for port disappearance and re-enumeration...')
+    print('Trigger USB reset/suspend/detach now; waiting for port disappearance and re-enumeration...',
+          file=sys.stderr, flush=True)
     t0 = time.monotonic()
     port = wait_for_reconnect(port_name, uid, wait_reconnect_s)
     recovery_s = time.monotonic() - t0
@@ -132,7 +146,8 @@ def run_reconnect(port_name, uid, count, wait_reconnect_s, leave_partial=False, 
         post = send_pings(proto, 0x9000, count, record_samples=record_samples)
     finally:
         device.close()
-    return dict(pre_reconnect=pre, recovery_s=round(recovery_s, 3), post_reconnect=post)
+    return dict(pre_reconnect=pre, recovery_s=round(recovery_s, 3), reconnected_port=port.device,
+                post_reconnect=post)
 
 
 def main():

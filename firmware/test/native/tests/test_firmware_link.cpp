@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <thread>
 #include <vector>
 
 #include "core_os/clock.hpp"
@@ -195,6 +196,24 @@ public:
         std::unique_lock lock(m_mutex);
         (void)m_changed.wait_for(lock, 1s, [this, count] { return m_writes.size() >= count; });
         return m_writes;
+    }
+
+    bool hasWritten(std::span<const uint8_t> expected)
+    {
+        std::lock_guard lock(m_mutex);
+        for (const auto& w : m_writes) {
+            if (w.bytes.size() == expected.size() &&
+                std::equal(w.bytes.begin(), w.bytes.end(), expected.begin())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    size_t writeStartCount()
+    {
+        std::lock_guard lock(m_mutex);
+        return m_started;
     }
 
     unsigned drain_calls = 0;
@@ -580,4 +599,125 @@ TEST_CASE("Firmware link enforces sendResponse/sendEvent message classes and ste
         CHECK(rig.comm.waitTxIdle(1000) == link::Result::Ok);
     }
     CHECK(core_os::realtimeViolations() == violations_before);
+}
+
+TEST_CASE("Firmware link concurrent multi-producer waitForDelivery never returns Ok before frame is written")
+{
+    auto transport = std::make_unique<FakeTransport>();
+    auto& io = *transport;
+    constexpr link::Config cfg{kPayloadLimit, 8, 4, {"conc_rx", 4096, 5}, {"conc_tx", 4096, 5}, 1000};
+    link::Link comm(std::move(transport), cfg);
+    REQUIRE(comm.isValid());
+    const auto conn = io.connection();
+
+    constexpr int kProducers = 4;
+    constexpr int kPerProducer = 30;
+    std::atomic<int> ready{0};
+    std::atomic<bool> go{false};
+    std::atomic<int> ordering_violations{0};
+    std::atomic<int> send_failures{0};
+
+    std::vector<std::thread> threads;
+    threads.reserve(kProducers);
+    for (int tid = 0; tid < kProducers; ++tid) {
+        threads.emplace_back([&, tid] {
+            ready.fetch_add(1);
+            while (!go.load()) {
+                std::this_thread::yield();
+            }
+            for (int iter = 0; iter < kPerProducer; ++iter) {
+                const std::array<uint8_t, 2> payload{static_cast<uint8_t>(tid), static_cast<uint8_t>(iter)};
+                const auto expected = encode(kResponse, payload);
+                link::TxReceipt receipt{};
+                link::Result rc = link::Result::NoMemory;
+                for (int tries = 0; tries < 200; ++tries) {
+                    rc = comm.sendResponse(conn, kResponse, payload.data(), payload.size(), false, &receipt);
+                    if (rc != link::Result::NoMemory) {
+                        break;
+                    }
+                    std::this_thread::sleep_for(1ms);
+                }
+                if (rc != link::Result::Ok) {
+                    send_failures.fetch_add(1);
+                    continue;
+                }
+                if (comm.waitForDelivery(receipt, 2000) != link::Result::Ok) {
+                    send_failures.fetch_add(1);
+                    continue;
+                }
+                if (!io.hasWritten(expected)) {
+                    ordering_violations.fetch_add(1);
+                }
+            }
+        });
+    }
+
+    while (ready.load() < kProducers) {
+        std::this_thread::yield();
+    }
+    go.store(true);
+    for (int i = 0; i < 6; ++i) {
+        std::this_thread::sleep_for(2ms);
+        io.setWouldBlock(true);
+        std::this_thread::sleep_for(2ms);
+        io.setWouldBlock(false);
+    }
+    for (auto& t : threads) {
+        t.join();
+    }
+
+    CHECK(send_failures.load() == 0);
+    CHECK(ordering_violations.load() == 0);
+    REQUIRE(comm.waitTxIdle(1000) == link::Result::Ok);
+}
+
+TEST_CASE("Firmware link does not return Ok for an evicted failed frame when a newer failure also occurred")
+{
+    auto transport = std::make_unique<FakeTransport>();
+    auto& io = *transport;
+    constexpr link::Config cfg{kPayloadLimit, 8, 2, {"evict_rx", 4096, 5}, {"evict_tx", 4096, 5}, 200};
+    link::Link comm(std::move(transport), cfg);
+    REQUIRE(comm.isValid());
+    const auto conn = io.connection();
+
+    const std::array<uint8_t, 1> p1{0x01};
+    const std::array<uint8_t, 1> p2{0x02};
+    const std::array<uint8_t, 1> p3{0x03};
+
+    // Fail frame 1, without immediately calling waitForDelivery on it.
+    io.setFailWrites(true);
+    link::TxReceipt r_fail_1{};
+    REQUIRE(comm.sendResponse(conn, kResponse, p1.data(), p1.size(), false, &r_fail_1) == link::Result::Ok);
+    const auto deadline1 = std::chrono::steady_clock::now() + 1s;
+    while (comm.getErrorCounters().tx_io_errors < 1 && std::chrono::steady_clock::now() < deadline1) {
+        std::this_thread::sleep_for(1ms);
+    }
+    REQUIRE(comm.getErrorCounters().tx_io_errors == 1);
+
+    // Succeed one frame, then fail r_fail_2 so tx_last_failed_seq advances past r_fail_1.seq.
+    io.setFailWrites(false);
+    link::TxReceipt r_mid{};
+    REQUIRE(comm.sendResponse(conn, kResponse, p2.data(), p2.size(), false, &r_mid) == link::Result::Ok);
+    REQUIRE(comm.waitForDelivery(r_mid, 1000) == link::Result::Ok);
+
+    io.setFailWrites(true);
+    link::TxReceipt r_fail_2{};
+    REQUIRE(comm.sendResponse(conn, kResponse, p2.data(), p2.size(), false, &r_fail_2) == link::Result::Ok);
+    REQUIRE(comm.waitForDelivery(r_fail_2, 1000) == link::Result::Io);
+
+    // Record one clean delivery right after r_fail_2, then send >64 frames to evict both
+    // r_fail_1 and r_after from the 64-entry outcome ring.
+    io.setFailWrites(false);
+    link::TxReceipt r_after{};
+    REQUIRE(comm.sendResponse(conn, kResponse, p3.data(), p3.size(), false, &r_after) == link::Result::Ok);
+    REQUIRE(comm.waitForDelivery(r_after, 1000) == link::Result::Ok);
+
+    for (int i = 0; i < 68; ++i) {
+        link::TxReceipt r_ok{};
+        REQUIRE(comm.sendResponse(conn, kResponse, p3.data(), p3.size(), false, &r_ok) == link::Result::Ok);
+        REQUIRE(comm.waitForDelivery(r_ok, 1000) == link::Result::Ok);
+    }
+
+    CHECK(comm.waitForDelivery(r_fail_1, 500) != link::Result::Ok);
+    CHECK(comm.waitForDelivery(r_after, 500) == link::Result::Ok);
 }
