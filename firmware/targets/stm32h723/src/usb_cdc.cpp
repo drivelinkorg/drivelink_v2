@@ -117,6 +117,7 @@ private:
     rtos_util::StoppableTask m_task;
 
     std::atomic<uint32_t> m_event_hook_count{0};
+    std::atomic<uint32_t> m_progress{0};
     std::atomic<uint32_t> m_restarts_attempted{0};
     std::atomic<uint32_t> m_restarts_failed{0};
     std::atomic<uint32_t> m_last_restart_us{0};
@@ -287,6 +288,7 @@ void UsbCdc::performRestart()
     m_io.unlock();
 
     // Enforce a minimum 30 ms disconnect interval independent of 10 ms tick phase.
+    m_progress.fetch_add(1, std::memory_order_relaxed);
     const int64_t disc_start = core_os::nowUs();
     vTaskDelay(pdMS_TO_TICKS(30) + 1);
     while (!m_task.stopRequested() && (core_os::nowUs() - disc_start) < kDisconnectMinUs) {
@@ -316,6 +318,7 @@ void UsbCdc::performRestart()
         m_lifecycle.completeRestart(false);
         return;
     }
+    m_progress.fetch_add(1, std::memory_order_relaxed);
 
     if (!init_ok) {
         m_restarts_failed.fetch_add(1u, std::memory_order_relaxed);
@@ -355,6 +358,7 @@ void UsbCdc::run()
         const bool has_hw_addr = (usb_device->DCFG & USB_OTG_DCFG_DAD) != 0;
         (void)m_lifecycle.tryPublish(tud_cdc_ready(), has_hw_addr);
         m_io.unlock();
+        m_progress.fetch_add(1, std::memory_order_relaxed);
 
         const uint32_t current_gen = m_lifecycle.generation();
         if (current_gen != last_seen_gen) {
@@ -436,6 +440,7 @@ Result UsbCdc::drain(uint32_t timeout_ms)
 target_stm32h723::UsbCdcStats UsbCdc::stats() const
 {
     return {
+        .progress = m_progress.load(std::memory_order_relaxed),
         .restarts_attempted = m_restarts_attempted.load(std::memory_order_relaxed),
         .restarts_failed = m_restarts_failed.load(std::memory_order_relaxed),
         .last_restart_us = m_last_restart_us.load(std::memory_order_relaxed),

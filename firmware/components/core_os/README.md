@@ -35,6 +35,12 @@ Use the [atomic capability check](include/core_os/atomics.hpp) for shared words.
 | [OTA](include/core_os/ota.hpp) | The app-update API writes sequentially to the inactive slot. Finish validates the upload. Select commits boot metadata. Confirm marks the pending running image valid. `otaImageUnconfirmed()` reads that state before the core exists. Adapter errors preserve the IDF cause. | Isolated in-memory slots by default. Vdev can persist selection, pending verification and rollback in atomically replaced metadata. Prepared uploads expire on reset. Corrupt metadata fails closed. The simulation exercises boot state and identity without executing the image. |
 | [System diagnostics](include/core_os/system_diagnostics.hpp) | Samples the fixed task list on the config owner. Publishes a boot snapshot of the last reset and the small retained fault record when available. | Exposes configured loop rows without physical stack measurements. |
 
+On STM32H723, TIM5 wakes periodic tasks and the callback service.
+Cancelling either callback timer fences the callback from other tasks.
+`kvInit()` mounts littlefs in the H723 NOR KV region and formats only
+verified blank media. The watchdog and timer ownership rules are in the
+[STM32 backend README](../../platforms/stm32/core_os/README.md).
+
 ## Native test controls
 
 - [Scheduling and allocation](backend/native/include/core_os/native_task.hpp) supports manual loop and monitor advancement, requested-affinity observation, and injected task-start, timer-restart and capture-allocation failures. Change scheduling mode or the start observer only while owners are stopped.

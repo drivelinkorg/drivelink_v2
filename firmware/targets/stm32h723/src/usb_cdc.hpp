@@ -14,6 +14,7 @@ struct UsbCdcConfig {
 };
 
 struct UsbCdcStats {
+    uint32_t progress = 0u;
     uint32_t restarts_attempted = 0u;
     uint32_t restarts_failed = 0u;
     uint32_t last_restart_us = 0u;

@@ -66,6 +66,15 @@ const Board kTestH7Board{
 
 } // namespace
 
+TEST_CASE("hwcaps checker: WeAct reserves TIM5 without excluding another AF on PA0")
+{
+    std::array claims{PinClaimRequest{stm32Pin('A', 0), PinFunction::ServoPwm, kNoGroup,
+                                      PeripheralKind::Timer, 5U}};
+    CHECK(checkInstance(kBoardWeactMiniStm32h723, {0U, claims}).conflict == ConflictKind::InvalidUnit);
+    claims[0].unit = 2;
+    CHECK(checkInstance(kBoardWeactMiniStm32h723, {0U, claims}).ok());
+}
+
 TEST_CASE("hwcaps checker: pin flags, existence, extra reserved, and link pins")
 {
     CHECK_FALSE(isModulePinAllowed(kTestS3Board, 19U));

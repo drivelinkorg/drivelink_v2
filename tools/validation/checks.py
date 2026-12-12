@@ -132,6 +132,8 @@ CHECKS = [
                  plans.plan_fw_h723,
                  build_dir=config.ROOT / config.FW_H723 / 'build',
                  inputs=(config.FW_H723, f':(exclude){config.FW_H723}/notices', 'firmware/platforms/stm32',
+                         'firmware/components/core_os', 'firmware/components/link',
+                         'firmware/components/rtos_util', 'protocol',
                          'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
 ]
 

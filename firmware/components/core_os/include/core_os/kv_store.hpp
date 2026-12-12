@@ -14,9 +14,9 @@ inline constexpr size_t kKvNameMax = 15;
 /// Called once per namespace by `KvStore::listNamespaces`.
 using NamespaceFn = void (*)(void *ctx, const char *ns);
 
-/// A blob store of namespaces and keys: NVS on the device (the default
-/// partition, through the `nvs` handle API), an in-memory map natively (with
-/// fault injection, `core_os/native_kv.hpp`).
+/// A blob store of namespaces and keys. ESP-IDF uses the default NVS
+/// partition, STM32H723 uses littlefs, and native uses an in-memory map
+/// with fault injection (`core_os/native_kv.hpp`).
 ///
 /// Names are at most `kKvNameMax` characters. Every call is a configure-time
 /// operation: it may block on flash and must never run on a real-time path
@@ -66,7 +66,7 @@ struct KvInitResult {
 
 /// Initialise the store once at boot, before any `KvStore` call. ESP-IDF
 /// erases and retries on exhausted NVS pages or an incompatible NVS version.
-/// Native initialization is a no-op.
+/// STM32H723 formats only verified blank media. Native initialization is a no-op.
 KvInitResult kvInit();
 
 } // namespace core_os

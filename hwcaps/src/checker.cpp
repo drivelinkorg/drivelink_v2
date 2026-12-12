@@ -148,12 +148,26 @@ size_t newUnitsInDelta(const LayoutState &state, const LocalDelta &delta, Periph
     return added;
 }
 
+bool boardReservesUnit(const Board &board, PeripheralKind pkind, uint8_t unit) noexcept
+{
+    for (const auto &reserved : board.reserved_units) {
+        if (reserved.peripheral == pkind && reserved.unit == unit) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// Check if claiming `(pkind, unit, channel, freq, exclusive)` for `(caller, group)`
-/// conflicts with existing `state` or earlier `delta` ops in the same instance.
-CheckResult checkUnitAvailable(const LayoutState &state, const LocalDelta &delta, uint8_t caller, uint8_t group,
-                               size_t claim_idx, uint8_t pin, PeripheralKind pkind, uint8_t unit, uint8_t channel,
+/// conflicts with reservations, existing state or earlier ops in the same instance.
+CheckResult checkUnitAvailable(const Board &board, const LayoutState &state, const LocalDelta &delta,
+                               uint8_t caller, uint8_t group, size_t claim_idx, uint8_t pin,
+                               PeripheralKind pkind, uint8_t unit, uint8_t channel,
                                uint32_t freq_hz, bool exclusive) noexcept
 {
+    if (boardReservesUnit(board, pkind, unit)) {
+        return fail(ConflictKind::InvalidUnit, claim_idx, pin, pkind, unit);
+    }
     // 1. Check committed layout state.
     if (const UnitClaim *existing = findUnit(state, pkind, unit)) {
         if (exclusive || existing->exclusive) {
@@ -368,7 +382,7 @@ CheckResult resolvePooledClaim(const Board &board, const LayoutState &state, Loc
     const bool is_cs = (claim.fn == PinFunction::SpiCs);
     if (unit == kNoUnit) {
         for (uint8_t u = pool->first_unit; u < static_cast<uint8_t>(pool->first_unit + pool->unit_count); ++u) {
-            const CheckResult probe = checkUnitAvailable(state, delta, req.caller_index, claim.group, idx, claim.pin,
+            const CheckResult probe = checkUnitAvailable(board, state, delta, req.caller_index, claim.group, idx, claim.pin,
                                                          pkind, u, kNoChannel, claim.frequency_hz, excl);
             if (probe.ok() && (!is_cs || csLimitFits(*board.mcu, state, delta, pkind, u))) {
                 unit = u;
@@ -379,7 +393,7 @@ CheckResult resolvePooledClaim(const Board &board, const LayoutState &state, Loc
             return fail(ConflictKind::PoolExhausted, idx, claim.pin, pkind);
         }
     } else {
-        const CheckResult avail = checkUnitAvailable(state, delta, req.caller_index, claim.group, idx, claim.pin,
+        const CheckResult avail = checkUnitAvailable(board, state, delta, req.caller_index, claim.group, idx, claim.pin,
                                                      pkind, unit, kNoChannel, claim.frequency_hz, excl);
         if (!avail.ok()) {
             return avail;
@@ -450,6 +464,9 @@ CheckResult resolveFixedAfGroup(const Board &board, const LayoutState &state, Lo
             return fail(ConflictKind::GroupMismatch, idx, c.pin, pkind);
         }
         if (c.unit != kNoUnit) {
+            if (boardReservesUnit(board, pkind, c.unit)) {
+                return fail(ConflictKind::InvalidUnit, idx, c.pin, pkind, c.unit);
+            }
             if (c.fn != PinFunction::SpiCs && findAltFunc(*pin, c.fn, c.unit, pkind) == nullptr) {
                 return fail(ConflictKind::UnitPinMismatch, idx, c.pin, pkind, c.unit);
             }
@@ -541,7 +558,7 @@ CheckResult resolveFixedAfGroup(const Board &board, const LayoutState &state, Lo
             const uint8_t ch = af != nullptr ? af->channel : kNoChannel;
             const bool excl = isUnitExclusive(common_pkind, claim.fn);
             const bool is_cs = (claim.fn == PinFunction::SpiCs);
-            avail_err = checkUnitAvailable(state, delta, req.caller_index, group, idx, claim.pin, common_pkind, unit,
+            avail_err = checkUnitAvailable(board, state, delta, req.caller_index, group, idx, claim.pin, common_pkind, unit,
                                            ch, claim.frequency_hz, excl);
             if (!avail_err.ok()) {
                 break;

@@ -8,7 +8,8 @@ Shared bare-metal and FreeRTOS platform layer for DriveLink STM32 targets
 | Path | Purpose | Build |
 |---|---|---|
 | `cmake/arm-none-eabi.cmake` | Cross-compilation toolchain file (Arm GCC, `--specs=nano.specs`) | Arm targets |
-| [`core_os/`](core_os/README.md) | FreeRTOS task hook, internal heap and TIM6 monotonic clock | H723 application |
+| [`core_os/`](core_os/README.md) | FreeRTOS task hook, internal heap, TIM5 timers, KV and IWDG supervision | H723 application |
+| [`nor/`](nor/README.md) and [`octospi/`](octospi/README.md) | W25Q64 commands, partition bounds and the H7 indirect transport | H723 application |
 | `boot/` | Pure C++20 boot contract: versioned SRAM4 `HandoffBlock`, centralized `boot_policy`, app vector checks, `LedCode` patterns, checked `H723ClockPlan` | `native` & Arm targets |
 | `cortex_m7/` | Cortex-M7 bare-metal helpers: table-driven 16-region MPU & I/D-cache setup, D2/AXI/SRAM4 section macros & ECC flush, fault trampolines, vector-table jump | Arm Cortex-M7 targets |
 | [`usb/`](usb/README.md) | Pure C++20 USB connection lifecycle state machine (`UsbLifecycle`) | `native` & Arm targets |

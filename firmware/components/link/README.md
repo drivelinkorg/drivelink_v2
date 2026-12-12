@@ -33,4 +33,9 @@ handler and reports errors through an optional caller-supplied function.
 
 RX retains buffered bytes after frame rejection and rescans after a partial
 frame goes stale. The link joins both workers before releasing the transport.
+
+`workerProgress()` snapshots independent wrapping RX and TX counters for
+supervisors. Workers advance them during bounded idle waits, sustained
+traffic and TX backpressure retries. A counter change indicates worker
+progress. Delivery still uses the existing result and receipt APIs.
 The native suite uses a fake transport to exercise those contracts.

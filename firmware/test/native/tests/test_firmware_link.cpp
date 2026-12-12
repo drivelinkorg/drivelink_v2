@@ -434,6 +434,7 @@ TEST_CASE("Firmware link recovers from bounded backpressure, preserves FIFO orde
 {
     Rig rig;
     REQUIRE(rig.comm.isValid());
+    const auto before = rig.comm.workerProgress();
     rig.io.setWouldBlock(true);
 
     const std::array<uint8_t, 2> first_payload{0x10, 0x20};
@@ -479,6 +480,23 @@ TEST_CASE("Firmware link recovers from bounded backpressure, preserves FIFO orde
     CHECK(ec.tx_timeouts == 0);
     CHECK(ec.tx_cancelled == 0);
     CHECK(ec.tx_io_errors == 0);
+    CHECK(rig.comm.workerProgress().tx != before.tx);
+}
+
+TEST_CASE("Firmware link publishes progress from both idle workers")
+{
+    Rig rig;
+    REQUIRE(rig.comm.isValid());
+    const auto before = rig.comm.workerProgress();
+    const auto deadline = std::chrono::steady_clock::now() + 600ms;
+    while (std::chrono::steady_clock::now() < deadline) {
+        const auto current = rig.comm.workerProgress();
+        if (current.rx != before.rx && current.tx != before.tx) {
+            return;
+        }
+        std::this_thread::sleep_for(10ms);
+    }
+    FAIL("Both workers must advance progress while idle");
 }
 
 TEST_CASE("Firmware link counts backpressure timeout, returns buffer to pool, and fails drain barriers")

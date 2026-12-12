@@ -25,6 +25,12 @@ struct ExternalFlash {
     uint32_t size_kb = 0;
 };
 
+struct ReservedUnit {
+    PeripheralKind peripheral;
+    uint8_t unit;
+    const char* label;
+};
+
 inline constexpr uint8_t kNoLoop = 0xFFU; ///< a default-layout loop, which runs in no loop
 
 /// One param of a default-layout instance: a descriptor item id and its slot bits.
@@ -59,6 +65,7 @@ struct Board {
     bool led_active_high = true;
     std::span<const ExternalFlash> external_flash{};
     std::span<const DefaultInstance> default_layout{}; ///< main boards only; loops first
+    std::span<const ReservedUnit> reserved_units{};
 };
 
 /// Find the board overlay for `code`, or nullptr.

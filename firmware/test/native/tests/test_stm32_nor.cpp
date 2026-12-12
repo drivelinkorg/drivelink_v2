@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "stm32_nor/w25q64.hpp"
+#include "stm32_nor/partition.hpp"
 
 #include <algorithm>
 #include <array>
@@ -219,4 +220,19 @@ TEST_CASE("W25Q64 verifies write enable and detects ignored program and erase")
     CHECK(nor.program(1, std::array<uint8_t, 1>{0x00}) == Result::VerifyFailed);
     transport.flash[0] = 0x00;
     CHECK(nor.eraseSector(0) == Result::VerifyFailed);
+}
+
+TEST_CASE("NOR partition translates offsets and prevents writes across its boundaries")
+{
+    FakeTransport transport;
+    W25q64 nor(transport);
+    REQUIRE(nor.probe() == Result::Ok);
+    Partition part(nor, W25q64::kSectorSize, W25q64::kSectorSize);
+    std::array<uint8_t, 2> data{};
+    CHECK(part.program(W25q64::kSectorSize - 1, data) == Result::InvalidRange);
+    CHECK(part.eraseSector(W25q64::kSectorSize) == Result::InvalidRange);
+    CHECK(part.readSingle(UINT32_MAX, data) == Result::InvalidRange);
+    REQUIRE(part.program(W25q64::kSectorSize - 2, data) == Result::Ok);
+    CHECK(transport.flash.back() == 0);
+    CHECK(transport.flash[W25q64::kSectorSize - 1] == 0xff);
 }

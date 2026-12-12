@@ -150,6 +150,7 @@ class AffectedTest(unittest.TestCase):
         self.assertEqual(
             by_name['fw-h723'].inputs,
             (config.FW_H723, f':(exclude){config.FW_H723}/notices', 'firmware/platforms/stm32',
+             'firmware/components/core_os', 'firmware/components/link', 'firmware/components/rtos_util', 'protocol',
              'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/setup_linux.sh', *checks.VALIDATE_INPUTS),
         )
 
@@ -207,13 +208,12 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('aux-s3', self.running(jobs))
 
     def test_protocol_selects_everything_but_the_guide(self):
-        # M6 does not link protocol into fw-h723 yet (M7 adds protocol to fw-h723 inputs).
         selected_checks, _, _ = self.change('protocol/frame.h')
-        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name not in ('guide', 'fw-h723')])
+        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name != 'guide'])
 
     def test_protocol_definitions_also_select_the_guide(self):
         selected_checks, _, _ = self.change('protocol/defs/core.yaml')
-        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name != 'fw-h723'])
+        self.assertEqual(selected_checks, self.EVERYTHING)
 
     def test_gui_selects_the_host_builds_and_packages_only(self):
         selected_checks, jobs, _ = self.change('host/gui/main.cpp')

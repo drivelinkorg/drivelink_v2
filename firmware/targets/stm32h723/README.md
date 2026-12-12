@@ -61,7 +61,8 @@ Defined in [target_config.hpp](config/target_config.hpp) as `constexpr` `kClockP
 - **Bus dividers:** `D1CPRE=/1` (480 MHz CPU), `HPRE=/2` (240 MHz AXI/AHB & timers), `D1PPRE/D2PPRE1/D2PPRE2/D3PPRE=/2` (120 MHz APB1–4).
 - **Flash:** `3` wait states (`FLASH_LATENCY_3`) and `WRHIGHFREQ = 3`.
 - **Kernel note (M7/M9/M11):** `PLL1Q` (`48 MHz`) is also the default kernel clock for `SPI1/2/3` and `SDMMC1`, capping the board's `SPI1` NOR at `24 MHz`. Later phases may move USB or SPI1 to `PLL3` by changing `kClockPlan` alone.
-- **Monotonic clock (`TIM6`):** Reserved as the 1 MHz monotonic timebase (`kMonotonicTimerName`); M10 must not allocate `TIM6`. Interrupts must not remain masked for >= 65.536 ms.
+- **Monotonic clock and timer alarm:** TIM5 runs at 1 MHz with a 32-bit
+  counter. The board reserves TIM5, and TIM6 is available for a later backend.
 
 ## Runtime Ownership & Memory Budget
 
@@ -128,7 +129,8 @@ Controller restart disables `OTG_HS_IRQn`, tears down TinyUSB, un-gates
 `PCGCCTL` and resets `USB1OTGHS` via `RCC->AHB1RSTR`, enforces a minimum 30 ms
 disconnect interval, and reinitializes cleanly. The board has no VBUS sense
 input. The link observes bus events and ignores DTR. M7a serves the time
-protocol on the shared Link. Core diagnostics, watchdog supervision and
+protocol on the shared Link. The app mounts littlefs KV and supervises the
+main, USB, Link, timer service and periodic workers with IWDG. Core diagnostics and
 actuator arming enter in later phases.
 
 ## Build & Bench Flash

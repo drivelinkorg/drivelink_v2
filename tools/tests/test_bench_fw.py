@@ -348,7 +348,7 @@ class H723BenchTest(unittest.TestCase):
         rc, message = self.run_h723('--startup-test', 'fault', '--dry-run')
         self.assertEqual(rc, 1)
         self.assertIn('--app-only', message)
-        for mode in ('fault', 'hang'):
+        for mode in ('fault', 'hang', 'selftest', 'starve'):
             with self.subTest(mode=mode):
                 rc, message = self.run_h723('--app-only', '--startup-test', mode, '--dry-run')
                 self.assertEqual(rc, 0)
@@ -378,6 +378,13 @@ class H723BenchTest(unittest.TestCase):
             steps = plans.plan_fw_h723('4')
         self.assertEqual(steps[0].title, 'configure')
         self.assertIn('-DDRIVELINK_H723_BENCH_STARTUP=off', steps[0].argv)
+        self.assertEqual(len(steps), 10)
+        for i, mode in enumerate(('fault', 'hang', 'selftest', 'starve'), start=1):
+            with self.subTest(mode=mode):
+                path = f'{config.FW_H723}/build/startup-{mode}'
+                self.assertIn(f'-DDRIVELINK_H723_BENCH_STARTUP={mode}', steps[2*i].argv)
+                self.assertIn(path, steps[2*i].argv)
+                self.assertIn(path, steps[2*i+1].argv)
 
     def test_find_stm32_programmer_has_no_developer_local_fallback(self):
         with mock.patch.dict('os.environ', {}, clear=True), \

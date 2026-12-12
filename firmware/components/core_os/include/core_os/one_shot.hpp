@@ -26,9 +26,9 @@ public:
     /// error (a null `fn`, or the timer could not be created or started).
     Err start(const char *name, uint32_t delay_us, OneShotFn fn, void *ctx);
 
-    /// Cancel a pending call. Idempotent. Natively it also waits for a call
-    /// that is running; on the device it does not, so the callback must stay
-    /// valid to run (the core's never touches anything that is freed).
+    /// Cancel a pending call. Idempotent. Native and STM32 fence a running
+    /// callback when called from another task. ESP-IDF callers keep callback
+    /// context valid until an already-running callback returns.
     void cancel();
 
 private:

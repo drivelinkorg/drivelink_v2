@@ -199,6 +199,8 @@ class BoardsTest(unittest.TestCase):
         weact = self.boards["weact_mini_stm32h723"]
         self.assertEqual(len(_module_pins(weact, self.mcus["stm32h723vgtx"])), 62)
         self.assertEqual(weact["led_pin"], 0x43)
+        self.assertEqual(weact["reserved_units"], [{"peripheral": "timer", "unit": 5, "label": "system_timer"}])
+        self.assertEqual(s3["reserved_units"], [])
         self.assertEqual(len({b["hash"] for b in self.boards.values()}), 4)
 
     def test_board_hash_follows_the_mcu(self):

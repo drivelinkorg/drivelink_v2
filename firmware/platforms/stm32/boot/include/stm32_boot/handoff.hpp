@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <array>
 
 namespace stm32_boot {
 
@@ -9,6 +10,7 @@ inline constexpr uint32_t kHandoffMagic = 0x444C4837u;  // "DLH7"
 inline constexpr uint32_t kHandoffCurrentVersion = 1u;
 inline constexpr uint32_t kHandoffStartupVersion = 2u;
 inline constexpr uint32_t kHandoffBootPolicyVersion = 3u;
+inline constexpr uint32_t kHandoffNamedWatchdogVersion = 4u;
 inline constexpr uint32_t kDfuRequestMagic = 0x524F4D44u;  // "ROMD"
 
 enum class ResetIntent : uint32_t {
@@ -22,6 +24,8 @@ enum class ResetIntent : uint32_t {
 };
 
 inline constexpr uint32_t kBootFlagCurrentBootCrashed = 1u << 0;
+inline constexpr uint32_t kBootFlagNamedWatchdog = 1u << 1;
+using WatchdogName = std::array<char, 16>;
 
 enum class CrashReason : uint32_t {
     None = 0u,
@@ -79,7 +83,9 @@ struct alignas(4) HandoffBlock {
     uint32_t crash_boot_seq;
     uint32_t reset_intent;
     uint32_t boot_flags;
-    uint32_t reserved[40];
+    uint32_t crash_task[4];
+    uint32_t bench_starve;
+    uint32_t reserved[35];
 };
 
 static_assert(sizeof(HandoffBlock) == 256u);
@@ -92,7 +98,8 @@ static_assert(offsetof(HandoffBlock, boot_seq) == 80u);
 
 inline constexpr uint32_t kHandoffV1Size = static_cast<uint32_t>(offsetof(HandoffBlock, early_pending));
 inline constexpr uint32_t kHandoffStartupSize = static_cast<uint32_t>(offsetof(HandoffBlock, boot_seq));
-inline constexpr uint32_t kHandoffBootPolicySize = static_cast<uint32_t>(offsetof(HandoffBlock, reserved));
+inline constexpr uint32_t kHandoffBootPolicySize = static_cast<uint32_t>(offsetof(HandoffBlock, crash_task));
+inline constexpr uint32_t kHandoffNamedWatchdogSize = static_cast<uint32_t>(offsetof(HandoffBlock, reserved));
 inline constexpr uint32_t kHandoffMaxSize = static_cast<uint32_t>(sizeof(HandoffBlock));
 
 uint32_t computeHandoffCrc32(const HandoffBlock& block, uint32_t size_bytes);
@@ -100,6 +107,7 @@ void refreshHandoffCrc(HandoffBlock& block);
 
 void initEmptyHandoff(HandoffBlock& block, uint32_t reset_flags);
 void upgradeHandoffToBootPolicy(HandoffBlock& block);
+void upgradeHandoffToNamedWatchdog(HandoffBlock& block);
 bool validateHandoff(const HandoffBlock& block);
 
 // Compute the pre-exception stack pointer from the stacked frame address, EXC_RETURN
@@ -128,6 +136,7 @@ void setResetFlags(HandoffBlock& block, uint32_t reset_flags);
 
 void recordCrash(HandoffBlock& block, const CrashInfo& info);
 bool readCrash(const HandoffBlock& block, CrashInfo& out);
+WatchdogName readWatchdogName(const HandoffBlock& block);
 void clearCrash(HandoffBlock& block);
 
 // Whole-word copy helper to/from volatile SRAM4 handoff storage.

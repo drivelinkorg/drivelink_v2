@@ -146,6 +146,8 @@ set(TEST_SOURCES
     tests/test_aux_types_module.cpp
     tests/test_stm32_boot.cpp
     tests/test_stm32_nor.cpp
+    tests/test_stm32_timing.cpp
+    tests/test_lfs_kv.cpp
     tests/test_usb_lifecycle.cpp
 )
 
@@ -155,6 +157,7 @@ add_subdirectory(${STM32_PLATFORM_DIR}/nor ${CMAKE_CURRENT_BINARY_DIR}/stm32_nor
 add_subdirectory(${STM32_PLATFORM_DIR}/usb ${CMAKE_CURRENT_BINARY_DIR}/stm32_usb)
 
 add_subdirectory(${COMPONENTS_DIR}/rtos_util ${CMAKE_CURRENT_BINARY_DIR}/rtos_util)
+add_subdirectory(${COMPONENTS_DIR}/core_os/backend/littlefs ${CMAKE_CURRENT_BINARY_DIR}/lfs_kv)
 target_compile_options(drivelink_rtos_util PRIVATE -Wall -Wextra -Werror)
 add_subdirectory(${COMPONENTS_DIR}/link ${CMAKE_CURRENT_BINARY_DIR}/link)
 target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
@@ -165,7 +168,7 @@ target_link_libraries(native_tests PRIVATE
     drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_bno055 drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_link drivelink_rtos_util
-    drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb)
+    drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_lfs_kv)
 
 target_include_directories(native_tests PRIVATE
     shim
@@ -179,6 +182,7 @@ target_include_directories(native_tests PRIVATE
 target_include_directories(native_tests PRIVATE ${GEN_FIXTURE_INCLUDE})
 # Third-party headers: no warnings from them.
 target_include_directories(native_tests SYSTEM PRIVATE
+    ${STM32_PLATFORM_DIR}/core_os/include
     third_party/doctest
 )
 

@@ -52,5 +52,6 @@ void prepareIntentionalReboot(HandoffBlock& block, bool clear_startup_guard = tr
 
 /// Records a current-boot fault crash and marks FaultReset intent before resetting.
 void recordFaultCrash(HandoffBlock& block, const CrashInfo& info);
+void recordSupervisorWatchdog(HandoffBlock& block, const WatchdogName& name);
 
 }  // namespace stm32_boot

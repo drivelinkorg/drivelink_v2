@@ -507,8 +507,8 @@ def main(argv=None):
     start_group.add_argument('--no-start', dest='start', action='store_false',
                              help='skip -s after flashing and prompt for physical NRST')
     h723_cmd.set_defaults(start=True)
-    h723_cmd.add_argument('--startup-test', choices=('off', 'fault', 'hang'), default='off',
-                          help='build a separate early-fault or early-hang app for the unloaded bench')
+    h723_cmd.add_argument('--startup-test', choices=('off', 'fault', 'hang', 'selftest', 'starve'), default='off',
+                          help='choose a separate test app for the unloaded bench')
     h723_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
     h723_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
     args = parser.parse_args(argv)

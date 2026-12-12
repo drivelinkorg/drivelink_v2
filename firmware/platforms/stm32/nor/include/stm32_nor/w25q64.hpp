@@ -20,6 +20,7 @@ class NorFlash {
 public:
     virtual ~NorFlash() = default;
     virtual Result read(uint32_t offset, std::span<uint8_t> data) = 0;
+    virtual Result readSingle(uint32_t offset, std::span<uint8_t> data) = 0;
     virtual Result program(uint32_t offset, std::span<const uint8_t> data) = 0;
     virtual Result eraseSector(uint32_t offset) = 0;
 };
@@ -55,7 +56,7 @@ public:
 
     Result probe();
     Result read(uint32_t offset, std::span<uint8_t> data) override;
-    Result readSingle(uint32_t offset, std::span<uint8_t> data);
+    Result readSingle(uint32_t offset, std::span<uint8_t> data) override;
     Result program(uint32_t offset, std::span<const uint8_t> data) override;
     Result eraseSector(uint32_t offset) override;
 

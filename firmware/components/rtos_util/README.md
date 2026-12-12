@@ -29,6 +29,11 @@ An `esp_timer` with task dispatch and `skip_unhandled_events` whose callback onl
 
 Calls may come in any order between `create()` and `destroy()`. The owner serializes them; the callback is safe alongside any of them.
 
+The [H723 TaskTimer](../../platforms/stm32/core_os/include/task_timer.hpp)
+uses the same lifecycle with TIM5 interrupts and `core_os::Err` results.
+Its `takeElapsed()` returns the coalesced period count after a notification.
+Destroy it before stopping the task whose handle it uses.
+
 ## Ticks ([`tick_util.hpp`](../core_os/backend/freertos/include/tick_util.hpp))
 
 `msToTicksCeil(ms)` rounds up, so any `ms > 0` waits at least one tick. `pdMS_TO_TICKS` rounds down, and with the 10 ms tick any value below 10 ms becomes no wait at all.

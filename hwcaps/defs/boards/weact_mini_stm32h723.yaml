@@ -19,6 +19,9 @@ link:
 
 led: {pin: PE3, active: high}
 
+reserved_units:
+  - {peripheral: timer, unit: 5, label: system_timer}
+
 external_flash:
   - {part: W25Q64, bus: octospi, unit: 1, size_kb: 8192, pins: [PB2, PB6, PD11, PD12, PE2, PD13]}
   - {part: W25Q64, bus: spi, unit: 1, size_kb: 8192, pins: [PB3, PB4, PD7, PD6]}

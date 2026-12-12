@@ -187,6 +187,8 @@ struct Link::Impl {
     protocol::Scanner scanner;
     ReceiveCounters counters;
     std::atomic<uint32_t> stream_skipped{0};
+    std::atomic<uint32_t> rx_progress{0};
+    std::atomic<uint32_t> tx_progress{0};
     rtos_util::StoppableTask rx_task;
     rtos_util::StoppableTask tx_task;
     std::atomic<bool> valid{false};
@@ -241,6 +243,7 @@ void Link::Impl::runRx()
         }
 
         while (!rx_task.stopRequested()) {
+            rx_progress.fetch_add(1, std::memory_order_relaxed);
             const auto current = transport->connection();
             if (current != connection) {
                 connection = current;
@@ -299,6 +302,7 @@ void Link::Impl::runTx()
     const auto backpressure_poll = std::max<rtos_util::Tick>(1, rtos_util::ticksForMs(10));
     while (!tx_task.stopRequested()) {
         tx_task.waitForNotification(worker_wait);
+        tx_progress.fetch_add(1, std::memory_order_relaxed);
         uint8_t index = 0;
         while (ready_commands.receive(&index)) {
             auto& command = commands[index];
@@ -307,6 +311,7 @@ void Link::Impl::runTx()
             Result outcome = Result::Ok;
 
             for (;;) {
+                tx_progress.fetch_add(1, std::memory_order_relaxed);
                 if (transport->connection() != command.connection) {
                     counters.tx_cancelled.fetch_add(1, std::memory_order_relaxed);
                     outcome = Result::Io;
@@ -352,7 +357,11 @@ void Link::Impl::runTx()
 
         for (size_t i = 0; i < stream_slots.size(); ++i) {
             auto* slot = stream_slots[i].load(std::memory_order_acquire);
-            if (slot == nullptr || !slot->mutex.tryLock(worker_wait)) {
+            if (slot == nullptr) {
+                continue;
+            }
+            tx_progress.fetch_add(1, std::memory_order_relaxed);
+            if (!slot->mutex.tryLock(worker_wait)) {
                 continue;
             }
             const auto connection = slot->connection;
@@ -701,6 +710,15 @@ ErrorCounters Link::getErrorCounters() const
             c.tx_timeouts.load(std::memory_order_relaxed),
             c.tx_cancelled.load(std::memory_order_relaxed),
             c.tx_io_errors.load(std::memory_order_relaxed)};
+}
+
+WorkerProgress Link::workerProgress() const
+{
+    if (!m_impl) {
+        return {};
+    }
+    return {m_impl->rx_progress.load(std::memory_order_relaxed),
+            m_impl->tx_progress.load(std::memory_order_relaxed)};
 }
 
 StackHighWater Link::stackHighWater() const

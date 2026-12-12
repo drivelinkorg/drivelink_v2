@@ -160,6 +160,7 @@ set_target_properties(drivelink_hwcaps PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/boot" "${CMAKE_CURRENT_BINARY_DIR}/stm32_boot")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/nor" "${CMAKE_CURRENT_BINARY_DIR}/stm32_nor")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/octospi" "${CMAKE_CURRENT_BINARY_DIR}/stm32_octospi")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/cortex_m7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_cm7")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usb" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usb")
 
@@ -200,10 +201,10 @@ target_include_directories(stm32h723_freertos SYSTEM PUBLIC
 )
 target_link_libraries(stm32h723_freertos PUBLIC drivelink_stm32_cmsis)
 
-set(DRIVELINK_H723_BENCH_STARTUP "off" CACHE STRING "Inject an early fault or hang in the bare-board app")
-set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang)
-if(NOT DRIVELINK_H723_BENCH_STARTUP MATCHES "^(off|fault|hang)$")
-    message(FATAL_ERROR "DRIVELINK_H723_BENCH_STARTUP must be off, fault or hang")
+set(DRIVELINK_H723_BENCH_STARTUP "off" CACHE STRING "Select a bare-board test image")
+set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang selftest starve)
+if(NOT DRIVELINK_H723_BENCH_STARTUP MATCHES "^(off|fault|hang|selftest|starve)$")
+    message(FATAL_ERROR "DRIVELINK_H723_BENCH_STARTUP must be off, fault, hang, selftest or starve")
 endif()
 get_filename_component(_h723_bin_real "${CMAKE_BINARY_DIR}" REALPATH)
 get_filename_component(_h723_normal_real "${CMAKE_CURRENT_SOURCE_DIR}/build" REALPATH)
@@ -230,12 +231,16 @@ endif()
 set(_components "${DRIVELINK_ROOT}/firmware/components")
 set(_stm32_core_os "${DRIVELINK_ROOT}/firmware/platforms/stm32/core_os")
 set(_freertos_os "${_components}/core_os/backend/freertos")
+add_subdirectory("${_components}/core_os/backend/littlefs" "${CMAKE_CURRENT_BINARY_DIR}/lfs_kv")
 add_subdirectory("${DRIVELINK_ROOT}/protocol" "${CMAKE_CURRENT_BINARY_DIR}/protocol" EXCLUDE_FROM_ALL)
 set_target_properties(drivelink_protocol PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 add_library(drivelink_rtos_util STATIC
     "${_freertos_os}/src/rtos_sync.cpp"
     "${_freertos_os}/src/stoppable_task.cpp"
+    "${_freertos_os}/src/sync.cpp"
     "${_stm32_core_os}/src/clock.cpp"
+    "${_stm32_core_os}/src/timer_service.cpp"
+    "${_stm32_core_os}/src/task_timer.cpp"
     "${_stm32_core_os}/src/task_platform.cpp"
 )
 target_compile_features(drivelink_rtos_util PUBLIC cxx_std_20)
@@ -314,6 +319,10 @@ add_executable(drivelink_h723_app
     src/usb_cdc.cpp
     src/usb_descriptors.cpp
     "${_stm32_core_os}/src/memory.cpp"
+    "${_stm32_core_os}/src/kv_store_stm32.cpp"
+    "${_stm32_core_os}/src/periodic_task_stm32.cpp"
+    "${_stm32_core_os}/src/callback_timers.cpp"
+    "${_stm32_core_os}/src/watchdog.cpp"
     src/startup_init.cpp
     src/mpu_config.cpp
     src/clocks.cpp
@@ -328,6 +337,8 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_stm32_boot
     drivelink_stm32_usb
     drivelink_stm32_nor
+    drivelink_stm32_octospi
+    drivelink_lfs_kv
     drivelink_stm32_cmsis
     drivelink::hwcaps
     stm32h723_sys_app
@@ -345,6 +356,11 @@ if(DRIVELINK_H723_BENCH_STARTUP STREQUAL "fault")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_FAULT)
 elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "hang")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_HANG)
+elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "selftest")
+    target_sources(drivelink_h723_app PRIVATE src/m7b_bench.cpp)
+    target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_SELFTEST)
+elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "starve")
+    target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_STARVE)
 endif()
 target_link_options(drivelink_h723_app PRIVATE -Wl,--wrap=malloc,--wrap=free,--wrap=dcd_event_handler)
 drivelink_h723_finalize_elf(drivelink_h723_app "${CMAKE_CURRENT_SOURCE_DIR}/linker/app.ld")

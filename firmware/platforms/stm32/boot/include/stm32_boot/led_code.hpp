@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 #include "stm32_boot/handoff.hpp"
 
@@ -17,10 +18,14 @@ enum class LedCode : uint8_t {
     CrashWatchdog = 7,
     CrashOther = 8,
     DfuArming = 9,
+    SelfTestPass = 10,
+    SelfTestFail = 11,
+    SelfTestTimingFail = 12,
 };
 
 uint8_t blinkCountForCode(LedCode code);
 LedCode ledCodeForCrash(CrashReason reason);
 bool ledStateAt(LedCode code, uint32_t elapsed_ms);
+bool ledGroupStateAt(std::span<const uint8_t> groups, uint32_t elapsed_ms);
 
 }  // namespace stm32_boot

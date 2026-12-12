@@ -75,6 +75,10 @@ constexpr std::array<ExternalFlash, 2> kExternalFlash{ {
     {"W25Q64", PeripheralKind::Spi, 1U, 8192U},
 } };
 
+constexpr std::array<ReservedUnit, 1> kReservedUnits{ {
+    {PeripheralKind::Timer, 5U, "system_timer"},
+} };
+
 constexpr std::array<DefaultParam, 4> kDefaultParams0{ {
     {0x0001U, 1000U}, // rate_hz
     {0x0002U, 1U}, // realtime
@@ -109,6 +113,7 @@ const Board kBoardWeactMiniStm32h723{
     true,
     kExternalFlash,
     kDefaultLayout,
+    kReservedUnits,
 };
 
 } // namespace drivelink::hwcaps

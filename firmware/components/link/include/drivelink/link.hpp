@@ -95,6 +95,11 @@ struct StackHighWater {
     uint32_t tx_free;
 };
 
+struct WorkerProgress {
+    uint32_t rx = 0;
+    uint32_t tx = 0;
+};
+
 struct WorkerConfig {
     const char* name;
     uint32_t stack_bytes;
@@ -154,6 +159,7 @@ public:
 
     ErrorCounters getErrorCounters() const;
     StackHighWater stackHighWater() const;
+    WorkerProgress workerProgress() const;
 
 private:
     friend class CallbackRegistration;
