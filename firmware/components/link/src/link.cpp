@@ -1,5 +1,6 @@
 #include "drivelink/link.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -41,7 +42,26 @@ struct Command {
     size_t size = 0;
     bool stamp_time = false;
     Connection connection = 0;
+    uint32_t seq = 0;
 };
+
+constexpr size_t kOutcomeRingSize = 64;
+
+struct TxOutcome {
+    uint32_t seq = 0;
+    Connection connection = 0;
+    Result result = Result::Ok;
+};
+
+constexpr bool seqAfter(uint32_t a, uint32_t b)
+{
+    return a != b && static_cast<int32_t>(a - b) > 0;
+}
+
+constexpr bool seqAtLeast(uint32_t a, uint32_t b)
+{
+    return a == b || static_cast<int32_t>(a - b) > 0;
+}
 
 struct ReceiveCounters {
     std::atomic<uint32_t> crc_errors{0};
@@ -51,6 +71,10 @@ struct ReceiveCounters {
     std::atomic<uint32_t> overflows{0};
     std::atomic<uint32_t> length_errors{0};
     std::atomic<uint32_t> discarded_bytes{0};
+    std::atomic<uint32_t> tx_backpressure{0};
+    std::atomic<uint32_t> tx_timeouts{0};
+    std::atomic<uint32_t> tx_cancelled{0};
+    std::atomic<uint32_t> tx_io_errors{0};
 };
 
 } // namespace
@@ -72,7 +96,8 @@ struct Link::Impl {
           receive_queue({receive_storage.get(), config.receive_depth * receive_bytes}, receive_bytes),
           rx_frame(std::make_unique<uint8_t[]>(receive_bytes)),
           tx_frame(std::make_unique<uint8_t[]>(max_frame)),
-          scanner(max_payload)
+          scanner(max_payload),
+          retry_timeout_ms(config.tx_retry_timeout_ms)
     {
         for (size_t i = 0; i < command_depth; ++i) {
             const auto index = static_cast<uint8_t>(i);
@@ -82,11 +107,49 @@ struct Link::Impl {
 
     ~Impl()
     {
+        if (transport) {
+            transport->setTxReadyCallback(nullptr, nullptr);
+        }
         rx_task.stop();
         tx_task.stop();
         for (auto& slot : stream_slots) {
             delete slot.load(std::memory_order_relaxed);
         }
+    }
+
+    static void onTxReady(void* ctx)
+    {
+        if (ctx != nullptr) {
+            static_cast<Impl*>(ctx)->tx_task.notify();
+        }
+    }
+
+    void recordOutcome(uint32_t seq, Connection connection, Result result)
+    {
+        {
+            std::lock_guard lock(outcome_mutex);
+            outcome_ring[seq % kOutcomeRingSize] = {seq, connection, result};
+        }
+        if (result != Result::Ok) {
+            tx_last_failed_conn.store(connection, std::memory_order_relaxed);
+            tx_last_failed_result.store(static_cast<int>(result), std::memory_order_relaxed);
+            tx_last_failed_seq.store(seq, std::memory_order_release);
+        }
+        uint32_t done = tx_completed_seq.load(std::memory_order_relaxed);
+        while ((done == 0u || seqAfter(seq, done)) &&
+               !tx_completed_seq.compare_exchange_weak(done, seq, std::memory_order_release)) {
+        }
+    }
+
+    bool lookupOutcome(uint32_t seq, Result& out)
+    {
+        std::lock_guard lock(outcome_mutex);
+        const auto& entry = outcome_ring[seq % kOutcomeRingSize];
+        if (entry.seq == seq) {
+            out = entry.result;
+            return true;
+        }
+        return false;
     }
 
     void runRx();
@@ -118,6 +181,15 @@ struct Link::Impl {
     rtos_util::StoppableTask rx_task;
     rtos_util::StoppableTask tx_task;
     std::atomic<bool> valid{false};
+    const uint32_t retry_timeout_ms;
+    std::atomic<uint32_t> tx_next_seq{0};
+    std::atomic<uint32_t> tx_completed_seq{0};
+    std::atomic<uint32_t> tx_last_failed_seq{0};
+    std::atomic<Connection> tx_last_failed_conn{0};
+    std::atomic<int> tx_last_failed_result{static_cast<int>(Result::Ok)};
+    std::atomic<uint32_t> tx_idle_ack_seq{0};
+    rtos_util::RecursiveMutex outcome_mutex;
+    std::array<TxOutcome, kOutcomeRingSize> outcome_ring{};
 };
 
 void Link::Impl::publishCounters()
@@ -213,16 +285,57 @@ void Link::Impl::runRx()
 void Link::Impl::runTx()
 {
     const auto worker_wait = rtos_util::ticksForMs(kWorkerWaitMs);
+    const auto retry_timeout = rtos_util::ticksForMs(retry_timeout_ms);
+    const auto backpressure_poll = std::max<rtos_util::Tick>(1, rtos_util::ticksForMs(10));
     while (!tx_task.stopRequested()) {
         tx_task.waitForNotification(worker_wait);
         uint8_t index = 0;
         while (ready_commands.receive(&index)) {
             auto& command = commands[index];
             auto* bytes = command_bytes.get() + static_cast<size_t>(index) * max_frame;
-            if (!command.stamp_time || protocol::time_wire::stampFrame(
-                    bytes, command.size, static_cast<uint64_t>(core_os::nowUs()))) {
-                (void)transport->writeFor(command.connection, {bytes, command.size});
+            const auto retry_start = rtos_util::ticksNow();
+            Result outcome = Result::Ok;
+
+            for (;;) {
+                if (transport->connection() != command.connection) {
+                    counters.tx_cancelled.fetch_add(1, std::memory_order_relaxed);
+                    outcome = Result::Io;
+                    break;
+                }
+                if (command.stamp_time && !protocol::time_wire::stampFrame(
+                        bytes, command.size, static_cast<uint64_t>(core_os::nowUs()))) {
+                    counters.tx_io_errors.fetch_add(1, std::memory_order_relaxed);
+                    outcome = Result::Io;
+                    break;
+                }
+                const auto status = transport->writeFor(command.connection, {bytes, command.size});
+                if (status == WriteStatus::Accepted) {
+                    outcome = Result::Ok;
+                    break;
+                }
+                if (status == WriteStatus::Invalidated) {
+                    counters.tx_cancelled.fetch_add(1, std::memory_order_relaxed);
+                    outcome = Result::Io;
+                    break;
+                }
+                if (status == WriteStatus::Failed) {
+                    counters.tx_io_errors.fetch_add(1, std::memory_order_relaxed);
+                    outcome = Result::Io;
+                    break;
+                }
+                counters.tx_backpressure.fetch_add(1, std::memory_order_relaxed);
+                const auto elapsed = rtos_util::ticksNow() - retry_start;
+                if (tx_task.stopRequested() || elapsed >= retry_timeout) {
+                    counters.tx_timeouts.fetch_add(1, std::memory_order_relaxed);
+                    outcome = Result::Timeout;
+                    break;
+                }
+                const auto remaining = retry_timeout - elapsed;
+                const auto wait_ticks = std::min(remaining, backpressure_poll);
+                tx_task.waitForNotification(wait_ticks == 0 ? 1 : wait_ticks);
             }
+
+            recordOutcome(command.seq, command.connection, outcome);
             command.stamp_time = false;
             (void)free_commands.send(&index);
         }
@@ -246,7 +359,14 @@ void Link::Impl::runTx()
             const size_t size = protocol::encodeFrame(tx_frame.get(), max_frame, channel,
                                                        slot->buffers[taken].get(), slot->lengths[taken]);
             if (size != 0) {
-                (void)transport->writeFor(connection, {tx_frame.get(), size});
+                const auto status = transport->writeFor(connection, {tx_frame.get(), size});
+                if (status == WriteStatus::WouldBlock) {
+                    stream_skipped.fetch_add(1, std::memory_order_relaxed);
+                } else if (status == WriteStatus::Invalidated) {
+                    counters.tx_cancelled.fetch_add(1, std::memory_order_relaxed);
+                } else if (status == WriteStatus::Failed) {
+                    counters.tx_io_errors.fetch_add(1, std::memory_order_relaxed);
+                }
             }
             slot->sending.store(-1);
         }
@@ -263,6 +383,7 @@ Link::Link(std::unique_ptr<ByteTransport> transport, const Config& config)
     }
     auto impl = std::make_unique<Impl>(std::move(transport), config);
     auto* state = impl.get();
+    state->transport->setTxReadyCallback(&Impl::onTxReady, state);
     if (state->rx_task.start(config.rx.name, config.rx.stack_bytes, config.rx.priority,
                             [state] { state->runRx(); }) != 0) {
         return;
@@ -291,7 +412,7 @@ bool Link::isValid() const { return m_impl && m_impl->valid; }
 size_t Link::maxPayload() const { return m_impl ? m_impl->max_payload : 0; }
 
 Result Link::sendCommand(uint8_t msg_type, const uint8_t* payload, size_t len, bool stamp_time,
-                         std::optional<Connection> connection)
+                         std::optional<Connection> connection, TxReceipt* receipt)
 {
     if (!isValid()) {
         return Result::InvalidState;
@@ -322,11 +443,93 @@ Result Link::sendCommand(uint8_t msg_type, const uint8_t* payload, size_t len, b
         (void)m_impl->free_commands.send(&index);
         return Result::InvalidArgument;
     }
-    m_impl->commands[index] = {size, stamp_time, current};
+    uint32_t seq = m_impl->tx_next_seq.fetch_add(1, std::memory_order_relaxed) + 1u;
+    if (seq == 0u) {
+        seq = m_impl->tx_next_seq.fetch_add(1, std::memory_order_relaxed) + 1u;
+    }
+    m_impl->commands[index] = {size, stamp_time, current, seq};
+    if (receipt != nullptr) {
+        *receipt = {seq, current};
+    }
     // The ready queue can hold every command buffer.
     (void)m_impl->ready_commands.send(&index);
     m_impl->tx_task.notify();
     return Result::Ok;
+}
+
+Result Link::sendResponse(Connection connection, uint8_t msg_type, const uint8_t* payload, size_t len,
+                          bool stamp_time, TxReceipt* receipt)
+{
+    if (!protocol::isResponse(msg_type)) {
+        return Result::InvalidArgument;
+    }
+    return sendCommand(msg_type, payload, len, stamp_time, connection, receipt);
+}
+
+Result Link::sendResponse(const RxFrame& request, uint8_t msg_type, const uint8_t* payload, size_t len,
+                          bool stamp_time, TxReceipt* receipt)
+{
+    return sendResponse(request.connection, msg_type, payload, len, stamp_time, receipt);
+}
+
+Result Link::sendResponse(const FrameHeader& request, uint8_t msg_type, const uint8_t* payload, size_t len,
+                          bool stamp_time, TxReceipt* receipt)
+{
+    return sendResponse(request.connection, msg_type, payload, len, stamp_time, receipt);
+}
+
+Result Link::sendEvent(uint8_t msg_type, const uint8_t* payload, size_t len, TxReceipt* receipt)
+{
+    if (!protocol::isEvent(msg_type)) {
+        return Result::InvalidArgument;
+    }
+    return sendCommand(msg_type, payload, len, false, std::nullopt, receipt);
+}
+
+Result Link::waitForDelivery(TxReceipt receipt, uint32_t timeout_ms)
+{
+    if (!isValid()) {
+        return Result::InvalidState;
+    }
+    if (!receipt.isValid()) {
+        return Result::InvalidArgument;
+    }
+    if (m_impl->transport->connection() != receipt.connection) {
+        return Result::Io;
+    }
+    const auto start = rtos_util::ticksNow();
+    const auto timeout = rtos_util::ticksForMs(timeout_ms);
+
+    for (;;) {
+        Result outcome = Result::Ok;
+        if (m_impl->lookupOutcome(receipt.seq, outcome)) {
+            if (outcome != Result::Ok) {
+                return outcome;
+            }
+            break;
+        }
+        const uint32_t completed = m_impl->tx_completed_seq.load(std::memory_order_acquire);
+        if (completed != 0u && seqAtLeast(completed, receipt.seq)) {
+            if (m_impl->tx_last_failed_seq.load(std::memory_order_acquire) == receipt.seq) {
+                return static_cast<Result>(m_impl->tx_last_failed_result.load(std::memory_order_relaxed));
+            }
+            break;
+        }
+        if (m_impl->transport->connection() != receipt.connection) {
+            return Result::Io;
+        }
+        if (rtos_util::ticksNow() - start >= timeout) {
+            return Result::Timeout;
+        }
+        rtos_util::delayTicks(1);
+    }
+
+    const auto elapsed = rtos_util::ticksNow() - start;
+    if (m_impl->transport->connection() != receipt.connection) {
+        return Result::Io;
+    }
+    const auto result = m_impl->transport->drain(elapsed < timeout ? rtos_util::msForTicks(timeout - elapsed) : 0);
+    return m_impl->transport->connection() == receipt.connection ? result : Result::Io;
 }
 
 Result Link::waitTxIdle(uint32_t timeout_ms)
@@ -347,8 +550,24 @@ Result Link::waitTxIdle(uint32_t timeout_ms)
     if (m_impl->transport->connection() != connection) {
         return Result::Io;
     }
+    const auto ack_seq = m_impl->tx_idle_ack_seq.load(std::memory_order_acquire);
+    const auto failed_seq = m_impl->tx_last_failed_seq.load(std::memory_order_acquire);
+    if (failed_seq != 0u && (ack_seq == 0u || seqAfter(failed_seq, ack_seq)) &&
+        m_impl->tx_last_failed_conn.load(std::memory_order_relaxed) == connection) {
+        m_impl->tx_idle_ack_seq.store(failed_seq, std::memory_order_release);
+        return static_cast<Result>(m_impl->tx_last_failed_result.load(std::memory_order_relaxed));
+    }
     const auto result = m_impl->transport->drain(elapsed < timeout ? rtos_util::msForTicks(timeout - elapsed) : 0);
-    return m_impl->transport->connection() == connection ? result : Result::Io;
+    if (m_impl->transport->connection() != connection) {
+        return Result::Io;
+    }
+    if (result == Result::Ok) {
+        const auto completed = m_impl->tx_completed_seq.load(std::memory_order_acquire);
+        if (completed != 0u && (ack_seq == 0u || seqAfter(completed, ack_seq))) {
+            m_impl->tx_idle_ack_seq.store(completed, std::memory_order_release);
+        }
+    }
+    return result;
 }
 
 size_t Link::streamSlotBytes(size_t max_len) { return sizeof(StreamSlot) + 2U * max_len; }
@@ -464,7 +683,11 @@ ErrorCounters Link::getErrorCounters() const
             c.overflows.load(std::memory_order_relaxed),
             c.length_errors.load(std::memory_order_relaxed),
             c.discarded_bytes.load(std::memory_order_relaxed),
-            m_impl->stream_skipped.load(std::memory_order_relaxed)};
+            m_impl->stream_skipped.load(std::memory_order_relaxed),
+            c.tx_backpressure.load(std::memory_order_relaxed),
+            c.tx_timeouts.load(std::memory_order_relaxed),
+            c.tx_cancelled.load(std::memory_order_relaxed),
+            c.tx_io_errors.load(std::memory_order_relaxed)};
 }
 
 StackHighWater Link::stackHighWater() const
@@ -513,7 +736,7 @@ Result registerTimeResponder(Link& link, CallbackRegistration& registration,
         }
         std::array<uint8_t, protocol::time_wire::kResponseBytes> reply{};
         const auto length = protocol::time_wire::response(reply.data(), reply.size(), {id, rx, 0});
-        if (link.sendCommand(msg::kTimeResponse, reply.data(), length, true, frame.connection) != Result::Ok) {
+        if (link.sendResponse(frame, msg::kTimeResponse, reply.data(), length, true) != Result::Ok) {
             if (report) { report(TimeReplyError::ResponseDropped); }
         }
     }, registration);

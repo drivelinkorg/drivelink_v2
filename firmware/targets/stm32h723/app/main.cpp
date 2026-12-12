@@ -1,5 +1,8 @@
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <new>
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -18,6 +21,7 @@
 #include "clocks.hpp"
 #include "drivelink/hwcaps/registry.hpp"
 #include "mpu_config.hpp"
+#include "stm32_boot/boot_policy.hpp"
 #include "stm32_boot/handoff.hpp"
 #include "stm32_boot/led_code.hpp"
 #include "stm32_cm7/fault_handlers.hpp"
@@ -51,7 +55,6 @@ constexpr uint32_t kShortPressMinMs = 50u;
 constexpr uint32_t kShortPressMaxMs = 1500u;
 constexpr uint32_t kDfuHoldMs = 2000u;
 
-stm32_boot::LedCode g_boot_led_code = stm32_boot::LedCode::HealthyHeartbeat;
 volatile uint32_t g_clock_fail_ticks_ms = 0u;
 
 [[noreturn]] void requestDfuAndReset() noexcept {
@@ -61,7 +64,7 @@ volatile uint32_t g_clock_fail_ticks_ms = 0u;
     if (!stm32_boot::decodeHandoff(raw, block)) {
         stm32_boot::initEmptyHandoff(block, 0u);
     }
-    stm32_boot::setDfuRequest(block);
+    stm32_boot::prepareDfuRequest(block);
     stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
                                  block,
                                  target_stm32h723::mem::eccFlushWord());
@@ -76,24 +79,13 @@ stm32_boot::LedCode bootLedCode() noexcept {
     stm32_boot::HandoffBlock block{};
     if (!stm32_boot::decodeHandoff(raw, block)) {
         stm32_boot::initEmptyHandoff(block, 0u);
+        stm32_boot::upgradeHandoffToBootPolicy(block);
         stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
                                      block,
                                      target_stm32h723::mem::eccFlushWord());
         return stm32_boot::LedCode::HealthyHeartbeat;
     }
-
-    stm32_boot::LedCode code = stm32_boot::LedCode::HealthyHeartbeat;
-    stm32_boot::CrashInfo crash{};
-    if (stm32_boot::readCrash(block, crash)) {
-        code = stm32_boot::ledCodeForCrash(crash.reason);
-        // Retain the fault for diagnostics. A manual reset returns to the heartbeat.
-        if ((block.reset_flags & (RCC_RSR_SFTRSTF | RCC_RSR_IWDG1RSTF)) == 0u) {
-            return stm32_boot::LedCode::HealthyHeartbeat;
-        }
-    } else if ((block.reset_flags & RCC_RSR_IWDG1RSTF) != 0u) {
-        code = stm32_boot::LedCode::CrashWatchdog;
-    }
-    return code;
+    return stm32_boot::appBootLedCode(block);
 }
 
 bool isPeripheralResetClean() noexcept {
@@ -168,14 +160,66 @@ struct RuntimeStats {
     uint32_t rx_stack;
     uint32_t tx_stack;
     size_t free_heap;
+    size_t min_free_heap;
+    uint32_t tim6_max_latency_us;
+    uint32_t tim6_missed_overflows;
+    uint32_t usb_restarts_attempted;
+    uint32_t usb_restarts_failed;
+    uint32_t usb_last_restart_us;
+    uint32_t usb_max_restart_us;
+    uint32_t usb_bus_resets;
+    uint32_t usb_suspends;
+    uint32_t usb_queue_overflows;
+    uint8_t usb_lifecycle_state;
 };
-volatile RuntimeStats runtime_stats{};
-std::atomic<uint32_t> bad_time_requests{0};
-std::atomic<uint32_t> dropped_time_replies{0};
 
-rtos_util::StoppableTask* main_task = nullptr;
+// Application-lifetime runtime owner placed in static DTCM .bss outside the MSP
+// region. FreeRTOS resets MSP to _estack on vTaskStartScheduler(), reclaiming
+// main()'s startup stack for interrupts; objects referenced after scheduler start
+// must never reside on main()'s stack.
+class AppRuntime {
+public:
+    explicit AppRuntime(stm32_boot::LedCode boot_led_code) noexcept
+        : m_boot_led_code(boot_led_code) {
+        s_instance = this;
+    }
 
-void appTask() {
+    AppRuntime(const AppRuntime&) = delete;
+    AppRuntime& operator=(const AppRuntime&) = delete;
+
+    bool start() noexcept {
+        return m_main_task.start("h723_main", 3072, tskIDLE_PRIORITY + 1, [this] { run(); }) == 0;
+    }
+
+private:
+    static void onTimeReplyError(drivelink::link::TimeReplyError error) {
+        if (s_instance == nullptr) {
+            return;
+        }
+        auto& counter = error == drivelink::link::TimeReplyError::BadRequest
+            ? s_instance->m_bad_time_requests
+            : s_instance->m_dropped_time_replies;
+        counter.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    void run();
+
+    static inline AppRuntime* s_instance = nullptr;
+    stm32_boot::LedCode m_boot_led_code;
+    rtos_util::StoppableTask m_main_task;
+    std::unique_ptr<drivelink::link::Link> m_link;
+    drivelink::link::CallbackRegistration m_time_registration;
+    volatile RuntimeStats m_stats{};
+    std::atomic<uint32_t> m_bad_time_requests{0};
+    std::atomic<uint32_t> m_dropped_time_replies{0};
+};
+
+AppRuntime& createAppRuntime(stm32_boot::LedCode boot_led_code) noexcept {
+    alignas(AppRuntime) static std::byte storage[sizeof(AppRuntime)];
+    return *new (storage) AppRuntime(boot_led_code);
+}
+
+void AppRuntime::run() {
     namespace link = drivelink::link;
     auto usb = target_stm32h723::startUsbCdc();
     constexpr link::Config config{
@@ -183,14 +227,14 @@ void appTask() {
         {"link_rx", 3072, tskIDLE_PRIORITY + 2},
         {"link_tx", 3072, tskIDLE_PRIORITY + 2},
     };
-    // The setup task owns these for the lifetime of the firmware. Allocate
-    // once so the RX/TX workspaces and registrations survive in AXI SRAM.
-    link::Link cdc(std::move(usb), config);
-    link::CallbackRegistration time;
-    if (link::registerTimeResponder(cdc, time, [](link::TimeReplyError error) {
-            auto& counter = error == link::TimeReplyError::BadRequest ? bad_time_requests : dropped_time_replies;
-            counter.fetch_add(1, std::memory_order_relaxed);
-        }) != link::Result::Ok) {
+    // Constructed once on the setup task so RX/TX workspaces live in AXI SRAM
+    // for the lifetime of the firmware, owned by AppRuntime outside MSP.
+    m_link = std::make_unique<link::Link>(std::move(usb), config);
+    if (!m_link || !m_link->isValid()) {
+        __asm volatile("udf #0");
+    }
+    if (link::registerTimeResponder(*m_link, m_time_registration, &AppRuntime::onTimeReplyError) !=
+        link::Result::Ok) {
         __asm volatile("udf #0");
     }
     markHealthy();
@@ -200,20 +244,33 @@ void appTask() {
     bool prev_pressed = false;
     uint32_t press_start_ms = 0u;
 
-    while (!main_task->stopRequested()) {
+    while (!m_main_task.stopRequested()) {
         if (elapsed_ms % 1000 == 0) {
-            const auto link_stack = cdc.stackHighWater();
-            runtime_stats.main_stack = uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t);
-            runtime_stats.idle_stack = uxTaskGetStackHighWaterMark(xTaskGetIdleTaskHandle()) * sizeof(StackType_t);
-            runtime_stats.usb_stack = target_stm32h723::usbStackFreeBytes();
-            runtime_stats.rx_stack = link_stack.rx_free;
-            runtime_stats.tx_stack = link_stack.tx_free;
-            runtime_stats.free_heap = core_os::freeInternalBytes();
+            const auto link_stack = m_link->stackHighWater();
+            const auto clock_diag = stm32_core_os::clockDiagnostics();
+            const auto usb_diag = target_stm32h723::usbCdcStats();
+            m_stats.main_stack = uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t);
+            m_stats.idle_stack = uxTaskGetStackHighWaterMark(xTaskGetIdleTaskHandle()) * sizeof(StackType_t);
+            m_stats.usb_stack = target_stm32h723::usbStackFreeBytes();
+            m_stats.rx_stack = link_stack.rx_free;
+            m_stats.tx_stack = link_stack.tx_free;
+            m_stats.free_heap = core_os::freeInternalBytes();
+            m_stats.min_free_heap = xPortGetMinimumEverFreeHeapSize();
+            m_stats.tim6_max_latency_us = clock_diag.max_isr_latency_us;
+            m_stats.tim6_missed_overflows = clock_diag.missed_overflows;
+            m_stats.usb_restarts_attempted = usb_diag.restarts_attempted;
+            m_stats.usb_restarts_failed = usb_diag.restarts_failed;
+            m_stats.usb_last_restart_us = usb_diag.last_restart_us;
+            m_stats.usb_max_restart_us = usb_diag.max_restart_us;
+            m_stats.usb_bus_resets = usb_diag.bus_resets;
+            m_stats.usb_suspends = usb_diag.suspends;
+            m_stats.usb_queue_overflows = usb_diag.queue_overflows;
+            m_stats.usb_lifecycle_state = static_cast<uint8_t>(usb_diag.lifecycle_state);
         }
         LL_IWDG_ReloadCounter(IWDG1);
 
         const bool pressed = target_stm32h723::keyPressed();
-        stm32_boot::LedCode display_code = g_boot_led_code;
+        stm32_boot::LedCode display_code = m_boot_led_code;
 
         if (pressed) {
             if (!prev_pressed) {
@@ -233,6 +290,9 @@ void appTask() {
         elapsed_ms += kTickPeriodMs;
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(kTickPeriodMs));
     }
+
+    m_time_registration.reset();
+    m_link.reset();
 }
 
 }  // namespace
@@ -262,14 +322,14 @@ int main() {
         clockFailureLoop();
     }
 
-    g_boot_led_code = bootLedCode();
-    if (!stm32_core_os::startClock(target_stm32h723::queryClockRates().pclk1_hz * 2)) {
+    const auto boot_led = bootLedCode();
+    const auto rates = target_stm32h723::queryClockRates();
+    if (!stm32_core_os::startClock(rates.pclk1_hz * 2, rates.cpu_hz)) {
         __asm volatile("udf #0");
     }
 
-    rtos_util::StoppableTask task;
-    main_task = &task;
-    if (task.start("h723_main", 3072, tskIDLE_PRIORITY + 1, appTask) != 0) {
+    auto& runtime = createAppRuntime(boot_led);
+    if (!runtime.start()) {
         __asm volatile("udf #0");
     }
 

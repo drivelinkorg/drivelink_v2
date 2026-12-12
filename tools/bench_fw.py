@@ -388,7 +388,23 @@ def h723_programmer_args(cli, args, mmap, build_dir):
     return cmd
 
 
+def check_h723_build_cache(build_dir, startup_test):
+    cache = build_dir / 'CMakeCache.txt'
+    if not cache.exists():
+        return
+    prefix = 'DRIVELINK_H723_BENCH_STARTUP:STRING='
+    for line in cache.read_text(encoding='utf-8', errors='replace').splitlines():
+        if line.startswith(prefix):
+            actual = line[len(prefix):].strip()
+            if actual != startup_test:
+                raise ValueError(
+                    f'H723 build cache {cache} has DRIVELINK_H723_BENCH_STARTUP={actual!r}, '
+                    f'expected {startup_test!r}')
+            return
+
+
 def check_h723_binaries(args, mmap, build_dir):
+    check_h723_build_cache(build_dir, args.startup_test)
     flash_cfg = mmap['flash']
     checks = []
     if not args.app_only:

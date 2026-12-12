@@ -53,6 +53,23 @@ Defined in [target_config.hpp](config/target_config.hpp) as `constexpr` `kClockP
 - **Bus dividers:** `D1CPRE=/1` (480 MHz CPU), `HPRE=/2` (240 MHz AXI/AHB & timers), `D1PPRE/D2PPRE1/D2PPRE2/D3PPRE=/2` (120 MHz APB1–4).
 - **Flash:** `3` wait states (`FLASH_LATENCY_3`) and `WRHIGHFREQ = 3`.
 - **Kernel note (M7/M9/M11):** `PLL1Q` (`48 MHz`) is also the default kernel clock for `SPI1/2/3` and `SDMMC1`, capping the board's `SPI1` NOR at `24 MHz`. Later phases may move USB or SPI1 to `PLL3` by changing `kClockPlan` alone.
+- **Monotonic clock (`TIM6`):** Reserved as the 1 MHz monotonic timebase (`kMonotonicTimerName`); M10 must not allocate `TIM6`. Interrupts must not remain masked for >= 65.536 ms.
+
+## Runtime Ownership & Memory Budget
+
+`vTaskStartScheduler()` resets MSP to `_estack` (`0x20002000`), reclaiming
+`main()`'s startup stack (`[0x20000000, 0x20002000)`) for interrupt handlers.
+Objects referenced after scheduler start (such as `AppRuntime` and its
+`StoppableTask` control object) must never reside on `main()`'s stack; they are
+placed in static DTCM `.bss` outside the MSP region.
+
+| Budget Region | Capacity | Current Allocation |
+|---|---|---|
+| Internal flash (`FLASH_LOADER` + `FLASH_APP`) | `128 KB` + `896 KB` | Sector-0 loader (`~3.5 KB`) + app (`~47 KB`, ~5.2% of app slot) |
+| DTCM (`128 KB`) | `8 KB` MSP + `.data`/`.bss` | `8 KB` main/ISR stack at bottom + static runtime control (`AppRuntime`), `.data`, `.bss` |
+| AXI SRAM (`ucHeap`) | `64 KB` | Four task stacks (`12 KB`), Link RX/TX workspaces & pools (`~14.5 KB`), `Link` synchronization objects |
+| D2 SRAM (`32 KB`) | `32 KB` Non-Cacheable | TinyUSB `CFG_TUD_MEM_SECTION` buffers and CDC FIFOs |
+| SRAM4 (`16 KB`) | `4 KB` retained + `12 KB` BDMA | `264 B` versioned `HandoffBlock` + ECC flush word |
 
 ## LED (`PE3`) & Key (`PC13`)
 
@@ -78,9 +95,11 @@ to a valid app. If the app faults or the watchdog resets it before the
 clock, USB stack and Link are initialized, the loader retries. At the third
 consecutive failure the loader holds at the retained fault's LED code. K1
 held for two seconds requests ROM DFU. NRST clears the startup attempt count
-and retries. The SRAM4 record remains available after the app uses it for
-the LED. A power loss clears retained SRAM. The loader's startup guard is
-separate from Core safe mode and M9 update rollback.
+and retries without erasing retained crash history. Entering ROM DFU via BOOT0
+and returning via programmer Go (`-s 0x08000000`) normalizes through a clean
+hardware reset, clears the startup failure guard, and launches the newly
+flashed app while retaining historical crash records. Intentional application
+reboots preserve crash history without displaying an old fault LED.
 
 The board runs TinyUSB CDC ACM at full speed on USB1 OTG HS with the internal
 PHY and a 48 MHz PLL1Q clock. The VID/PID `1209:0010` is shared and reserved
@@ -90,10 +109,16 @@ as the serial. Package builds must opt into `DRIVELINK_H723_RELEASE_ARTIFACT`,
 which currently rejects distribution. See [the pid.codes terms](https://pid.codes/1209/0010/).
 
 The USB service task owns enumeration and serializes access to TinyUSB.
-The USB interrupt invalidates the Link token on a bus reset or suspend
-before normal task processing. A configured device disconnects on suspend before the host can
-resume any old transfer. The service task reconnects after clearing the USB
-stack and endpoints. The board has no VBUS sense
+The USB lifecycle state machine (`stm32_usb::UsbLifecycle`) tracks
+`Unconfigured`, `Configuring`, `Active`, `Invalidated`, and `Restarting` states
+and observes events in both `OTG_HS_IRQHandler` and TinyUSB's
+`dcd_event_handler` (via `-Wl,--wrap=dcd_event_handler`), including TinyUSB
+event-queue overflow detection. Any bus reset, unplug, unmount, or suspend
+outside an idle unconfigured bus advances the connection generation and
+invalidates stale traffic immediately before endpoint/controller teardown.
+Controller restart disables `OTG_HS_IRQn`, tears down TinyUSB, un-gates
+`PCGCCTL` and resets `USB1OTGHS` via `RCC->AHB1RSTR`, enforces a minimum 30 ms
+disconnect interval, and reinitializes cleanly. The board has no VBUS sense
 input. The link observes bus events and ignores DTR. M7a serves the time
 protocol on the shared Link. Core diagnostics, watchdog supervision and
 actuator arming enter in later phases.

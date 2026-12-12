@@ -1,0 +1,68 @@
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+
+namespace stm32_usb {
+
+enum class LifecycleState : uint8_t {
+    Unconfigured = 0,
+    Configuring = 1,
+    Active = 2,
+    Invalidated = 3,
+    Restarting = 4,
+};
+
+enum class LossReason : uint8_t {
+    BusReset = 1,
+    Unplugged = 2,
+    Suspend = 3,
+    Unmount = 4,
+    EventQueueOverflow = 5,
+};
+
+enum class SuspendAction : uint8_t {
+    Ignore = 0,
+    DisconnectAndRestart = 1,
+};
+
+using LossCallback = void (*)(void* ctx, uint32_t lost_connection, LossReason reason, bool in_isr);
+
+class UsbLifecycle {
+public:
+    UsbLifecycle() = default;
+    UsbLifecycle(const UsbLifecycle&) = delete;
+    UsbLifecycle& operator=(const UsbLifecycle&) = delete;
+
+    void setLossCallback(LossCallback cb, void* ctx) noexcept;
+
+    uint32_t connection() const noexcept;
+    bool isOpen(uint32_t token) const noexcept;
+    LifecycleState state() const noexcept;
+    uint32_t generation() const noexcept;
+    bool restartPending() const noexcept;
+    bool endpointsPotentiallyActive() const noexcept;
+
+    void onControlActivity(bool in_isr) noexcept;
+    bool onBusReset(bool in_isr, LossReason reason = LossReason::BusReset) noexcept;
+    SuspendAction onSuspend(bool hardware_addressed_or_configured, bool in_isr) noexcept;
+    SuspendAction onEventQueueOverflow(bool in_isr) noexcept;
+    void onMounted(bool has_hw_addr) noexcept;
+    void onUnmounted() noexcept;
+    void onResume(bool in_isr) noexcept;
+    bool tryPublish(bool cdc_ready, bool has_hw_addr) noexcept;
+    bool beginRestart() noexcept;
+    void completeRestart(bool success) noexcept;
+
+private:
+    static_assert(std::atomic<uint32_t>::is_always_lock_free);
+
+    void notifyLoss(uint32_t old_word, LossReason reason, bool in_isr) const noexcept;
+
+    std::atomic<uint32_t> m_word{(1u << 5)};
+    std::atomic<uint32_t> m_mount_gen{0u};
+    LossCallback m_loss_cb = nullptr;
+    void* m_loss_ctx = nullptr;
+};
+
+}  // namespace stm32_usb
