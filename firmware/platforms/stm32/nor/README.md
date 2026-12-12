@@ -1,7 +1,8 @@
 # STM32 external NOR
 
-`W25q64` provides the W25Q64JV/FV SPI command layer for the H723 app and
-loader. `Transport` supplies complete, timeout-bounded transactions, a
+`W25q64` provides the W25Q64 SPI command layer for the H723 app and
+loader. It supports Winbond FV, JV and JV-DTR in SDR mode, plus the
+Puya PY25Q64HA replacement documented by WeAct. `Transport` supplies complete, timeout-bounded transactions, a
 monotonic microsecond clock and a minimum delay hook. A running app can
 yield in the hook during busy polling. The loader can use a polled clock.
 

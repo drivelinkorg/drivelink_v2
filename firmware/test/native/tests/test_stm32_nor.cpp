@@ -156,6 +156,20 @@ TEST_CASE("W25Q64 probe refuses unexpected ID, transport errors and failed QE re
     CHECK(transport.count(0x20) == 0);
 }
 
+TEST_CASE("W25Q64 probe accepts the documented WeAct flash variants")
+{
+    for (const auto id : {std::array<uint8_t, 3>{0xef, 0x70, 0x17},
+                          std::array<uint8_t, 3>{0x85, 0x20, 0x17}}) {
+        FakeTransport transport;
+        transport.id = id;
+        W25q64 nor(transport);
+        CHECK(nor.probe() == Result::Ok);
+        CHECK(transport.count(0x06) == 0);
+        CHECK(transport.count(0x50) == 1);
+        CHECK(transport.count(0x01) == 1);
+    }
+}
+
 TEST_CASE("W25Q64 probe waits for an interrupted erase with a finite timeout")
 {
     FakeTransport transport;

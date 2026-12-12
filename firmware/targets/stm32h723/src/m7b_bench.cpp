@@ -57,7 +57,6 @@ void StorageTimingBench::Sample::record(uint32_t periods, uint32_t period_us, ui
 
 bool StorageTimingBench::storageTest()
 {
-    using stm32_nor::Result;
     auto& scratch = stm32_core_os::benchScratch();
     std::array<uint8_t, 256> expected{};
     for (size_t i = 0; i < expected.size(); ++i) {
@@ -65,9 +64,11 @@ bool StorageTimingBench::storageTest()
     }
     std::array<uint8_t, 256> quad{};
     std::array<uint8_t, 256> single{};
-    if (scratch.eraseSector(0) != Result::Ok || scratch.program(0, expected) != Result::Ok ||
-        scratch.read(0, quad) != Result::Ok || scratch.readSingle(0, single) != Result::Ok ||
-        expected != quad || expected != single) {
+    if (!check(2, static_cast<int>(scratch.eraseSector(0))) ||
+        !check(3, static_cast<int>(scratch.program(0, expected))) ||
+        !check(4, static_cast<int>(scratch.read(0, quad))) ||
+        !check(5, static_cast<int>(scratch.readSingle(0, single))) ||
+        !check(6, expected == quad && expected == single ? 0 : 1)) {
         return false;
     }
 
@@ -76,17 +77,26 @@ bool StorageTimingBench::storageTest()
     const auto read = store.get("m7b_bench", "boots", &m_counter, len);
     if ((read != core_os::kOk && read != LFS_ERR_NOENT) ||
         (read == core_os::kOk && len != sizeof(m_counter))) {
-        return false;
+        return check(7, read == core_os::kOk ? 1 : read);
     }
     ++m_counter;
-    if (store.set("m7b_bench", "boots", &m_counter, sizeof(m_counter)) != core_os::kOk ||
-        stm32_core_os::benchRemountKv() != core_os::kOk) {
+    if (!check(8, store.set("m7b_bench", "boots", &m_counter, sizeof(m_counter))) ||
+        !check(9, stm32_core_os::benchRemountKv())) {
         return false;
     }
     uint32_t persisted = 0;
     len = sizeof(persisted);
-    return store.get("m7b_bench", "boots", &persisted, len) == core_os::kOk &&
-           len == sizeof(persisted) && m_counter == persisted;
+    return check(10, store.get("m7b_bench", "boots", &persisted, len)) &&
+           check(10, len == sizeof(persisted) && m_counter == persisted ? 0 : 1);
+}
+
+bool StorageTimingBench::check(uint8_t stage, int error)
+{
+    if (error != 0) {
+        m_failure_stage = stage;
+        m_failure_code = static_cast<uint32_t>(error < 0 ? -error : error);
+    }
+    return error == 0;
 }
 
 void StorageTimingBench::run(core_os::KvInitResult init)
@@ -95,7 +105,7 @@ void StorageTimingBench::run(core_os::KvInitResult init)
     using stm32_boot::LedCode;
     const auto watch = os::watch("selftest", 2'000'000);
     m_formatted = init.erased;
-    if (!watch || init.err != core_os::kOk || !storageTest()) {
+    if (!check(1, watch ? init.err : 1) || !storageTest()) {
         m_status.store(LedCode::SelfTestFail, std::memory_order_release);
         os::unwatch(watch);
         return;
@@ -130,12 +140,17 @@ bool StorageTimingBench::led(uint32_t elapsed_ms, bool show_timing) const
 {
     using stm32_boot::LedCode;
     const auto status = m_status.load(std::memory_order_acquire);
-    if (status == LedCode::HealthyHeartbeat || status == LedCode::SelfTestFail) {
+    if (status == LedCode::HealthyHeartbeat) {
         return stm32_boot::ledStateAt(status, elapsed_ms);
     }
     std::array<uint8_t, 40> groups{};
     size_t count = 0;
     groups[count++] = stm32_boot::blinkCountForCode(status);
+    if (status == LedCode::SelfTestFail) {
+        groups[count++] = m_failure_stage;
+        appendNumber(m_failure_code, groups, count);
+        return stm32_boot::ledGroupStateAt(std::span{groups}.first(count), elapsed_ms);
+    }
     groups[count++] = m_formatted ? 2 : 1;
     appendNumber(m_counter, groups, count);
     if (show_timing) {

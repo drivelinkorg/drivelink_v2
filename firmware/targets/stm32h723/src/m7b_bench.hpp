@@ -27,6 +27,7 @@ private:
 
     void run(core_os::KvInitResult init);
     bool storageTest();
+    bool check(uint8_t stage, int error);
     rtos_util::StoppableTask m_worker;
     core_os::PeriodicTask m_loop;
     core_os::PeriodicTimer m_timer;
@@ -35,6 +36,8 @@ private:
     std::atomic<stm32_boot::LedCode> m_status{stm32_boot::LedCode::HealthyHeartbeat};
     uint32_t m_counter = 0;
     bool m_formatted = false;
+    uint8_t m_failure_stage = 0;
+    uint32_t m_failure_code = 0;
 };
 
 }  // namespace target_stm32h723

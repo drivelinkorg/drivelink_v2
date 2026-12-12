@@ -16,7 +16,13 @@ constexpr uint8_t kSr1ConfigBits = 0xfcu;
 constexpr uint8_t kSr2ConfigBits = 0x7bu;
 constexpr uint32_t kProgramTimeoutUs = 5'000;
 constexpr uint32_t kEraseTimeoutUs = 500'000;
+constexpr uint32_t kStatusTimeoutUs = 50'000;
 constexpr uint32_t kStatusPollUs = 50;
+constexpr std::array kSupportedIds{
+    std::array<uint8_t, 3>{0xefu, 0x40u, 0x17u},  // Winbond FV/JV
+    std::array<uint8_t, 3>{0xefu, 0x70u, 0x17u},  // Winbond JV-DTR in SDR mode
+    std::array<uint8_t, 3>{0x85u, 0x20u, 0x17u},  // Puya PY25Q64HA
+};
 
 bool inRange(uint32_t offset, size_t length)
 {
@@ -60,7 +66,7 @@ Result W25q64::probe()
     if (result != Result::Ok) {
         return result;
     }
-    if (id != std::array<uint8_t, 3>{0xefu, 0x40u, 0x17u}) {
+    if (std::find(kSupportedIds.begin(), kSupportedIds.end(), id) == kSupportedIds.end()) {
         return Result::UnsupportedDevice;
     }
 
@@ -95,7 +101,7 @@ Result W25q64::probe()
         m_transport.waitUs(1);  // Exceeds tSHSL2; BUSY stays clear during refresh.
         uint8_t actual_sr1 = 0;
         uint8_t actual_sr2 = 0;
-        result = readStatus(kReadSr1, actual_sr1);
+        result = waitReady(kStatusTimeoutUs, actual_sr1);
         if (result == Result::Ok) {
             result = readStatus(kReadSr2, actual_sr2);
         }
