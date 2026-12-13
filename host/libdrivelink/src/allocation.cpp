@@ -1,0 +1,440 @@
+#include "allocation_solver.hpp"
+#include "config_internal.hpp"
+#include "drivelink/protocol/gen/registry.hpp"
+#include "drivelink/protocol/gen/type_system.hpp"
+
+#include <algorithm>
+#include <set>
+
+namespace drivelink
+{
+namespace
+{
+namespace hw = hwcaps;
+namespace defs = protocol::defs;
+using namespace detail;
+
+template<class Map, class Key>
+const typename Map::mapped_type *lookup(const Map &map, const Key &key)
+{
+    const auto it = map.find(key);
+    return it == map.end() ? nullptr : &it->second;
+}
+
+bool automatic(const ConfigValue *value)
+{
+    const auto *text = value ? std::get_if<std::string>(&value->value) : nullptr;
+    return text && *text == "auto";
+}
+
+std::string paramPath(std::string_view label, std::string_view param)
+{
+    return "instances." + std::string(label) + ".params." + std::string(param);
+}
+
+const PlanningType *planningType(const PlanningCatalogue &catalogue, std::string_view name)
+{
+    const auto it = std::ranges::find_if(catalogue.types, [name](const auto &entry) {
+        return entry.second.config.descriptor.name == name;
+    });
+    return it == catalogue.types.end() ? nullptr : &it->second;
+}
+
+std::expected<DeviceConfig, ConfigIssues> factoryBaseline(const hw::Board &board, DeviceSnapshot metadata)
+{
+    for (const auto &entry : board.default_layout)
+    {
+        const auto *type = lookup(metadata.types, entry.type_id);
+        if (!type)
+        {
+            return std::unexpected(ConfigIssues{{"planning.board", "catalogue is missing a factory layout type"}});
+        }
+        ModelInstance instance;
+        instance.instance = {entry.type_id, entry.instance, entry.loop, 0, entry.label};
+        for (const auto &[id, item] : type->items)
+        {
+            if (item.descriptor.kind != ItemKind::Param) { continue; }
+            const auto param = std::ranges::find(entry.params, id, &hw::DefaultParam::id);
+            const auto bits = param == entry.params.end() ? item.descriptor.default_bits : param->value;
+            instance.params.emplace(id, decodeValue(item.descriptor.value_type, bits));
+        }
+        metadata.pending.try_emplace(InstanceKey{entry.type_id, entry.instance}, std::move(instance));
+    }
+    if (const auto *system = lookup(metadata.types, defs::kSystemTypeId))
+    {
+        for (const auto &[id, item] : system->items)
+        {
+            if (item.descriptor.kind != ItemKind::Param) { continue; }
+            const auto value = decodeValue(item.descriptor.value_type, item.descriptor.default_bits);
+            metadata.system_params.emplace(id, value);
+            metadata.pending_system_params.emplace(id, value);
+        }
+    }
+    return exportConfig(metadata, {.pending = true});
+}
+
+DeviceConfig effectiveLayout(const DeviceConfig &desired, const DeviceConfig &base, bool patch)
+{
+    DeviceConfig effective = desired;
+    if (!effective.name) { effective.name = base.name; }
+    if (!effective.id) { effective.id = base.id; }
+    if (!effective.system) { effective.system.emplace(); }
+    if (!effective.loops) { effective.loops.emplace(); }
+    if (!effective.instances) { effective.instances.emplace(); }
+    if (base.system) { effective.system->insert(base.system->begin(), base.system->end()); }
+    if (base.loops)
+    {
+        for (const auto &[label, loop] : *base.loops)
+        {
+            auto it = effective.loops->find(label);
+            if (it != effective.loops->end()) { it->second.params.insert(loop.params.begin(), loop.params.end()); }
+            else if (patch) { effective.loops->emplace(label, loop); }
+        }
+    }
+    if (base.instances)
+    {
+        for (const auto &[label, instance] : *base.instances)
+        {
+            auto it = effective.instances->find(label);
+            if (it == effective.instances->end())
+            {
+                if (patch) { effective.instances->emplace(label, instance); }
+                continue;
+            }
+            if (it->second.type == instance.type)
+            {
+                it->second.params.insert(instance.params.begin(), instance.params.end());
+            }
+        }
+    }
+    return effective;
+}
+
+// Ordinary configuration validation can check the other fields, including
+// literal enum names and refs called "auto", after removing allocation tokens.
+DeviceConfig withoutAllocationTokens(const PlanningCatalogue &catalogue, DeviceConfig config)
+{
+    if (config.instances)
+    {
+        for (auto &[_, instance] : *config.instances)
+        {
+            const auto *type = planningType(catalogue, instance.type);
+            if (!type) { continue; }
+            for (const auto &need : type->pins)
+            {
+                for (const auto id : {need.param_id, need.unit_param_id, need.sub_unit_param_id})
+                {
+                    const auto *item = lookup(type->config.items, id);
+                    if (item && automatic(lookup(instance.params, item->descriptor.name)))
+                    {
+                        instance.params.erase(item->descriptor.name);
+                    }
+                }
+            }
+        }
+    }
+    return config;
+}
+
+const std::string *reference(const InstanceConfig &instance, const ModelType &type, uint16_t id)
+{
+    const auto *item = lookup(type.items, id);
+    const auto *value = item ? lookup(instance.params, item->descriptor.name) : nullptr;
+    return value ? std::get_if<std::string>(&value->value) : nullptr;
+}
+
+uint32_t bits(const ModelItem &item, const ConfigValue *value, const std::string &path, ConfigIssues &issues)
+{
+    if (!value) { return item.descriptor.default_bits; }
+    const auto encoded = encodeConfigScalar(item, value->value);
+    if (encoded) { return *encoded; }
+    issues.push_back({path, encoded.error()});
+    return 0;
+}
+
+using SlotsByBus = std::map<std::string, std::set<uint8_t>>;
+
+SlotsByBus spiSlots(const PlanningCatalogue &catalogue, const DeviceConfig &config,
+                    const AllocationOptions &options, ConfigIssues &issues)
+{
+    SlotsByBus used;
+    for (const auto &[label, node] : *config.instances)
+    {
+        const auto *type = planningType(catalogue, node.type);
+        if (!type || !type->spi_attachment) { continue; }
+        const auto &attachment = *type->spi_attachment;
+        const auto &bus_item = type->config.items.at(attachment.bus_param_id).descriptor;
+        const auto *bus = reference(node, type->config, attachment.bus_param_id);
+        const auto *target = bus ? lookup(*config.instances, *bus) : nullptr;
+        if (!target || !target->type.starts_with("bus."))
+        {
+            issues.push_back({paramPath(label, bus_item.name), "expected a bus instance in the effective layout"});
+            continue;
+        }
+        const auto *bus_type = planningType(catalogue, target->type);
+        if (!bus_type) { continue; }
+        if (const auto *aux = lookup(options.aux_boards, label); aux && aux->board)
+        {
+            const bool spi = std::ranges::find(bus_type->pins, hw::PinFunction::SpiSclk, &PlanningPinNeed::function)
+                             != bus_type->pins.end();
+            const bool i2c = std::ranges::find(bus_type->pins, hw::PinFunction::I2cSda, &PlanningPinNeed::function)
+                             != bus_type->pins.end();
+            const auto expected = spi ? hw::LinkTransport::SpiSlave : hw::LinkTransport::I2cSlave;
+            if (spi != i2c && aux->board->link_transport != expected)
+            {
+                issues.push_back({"planning.aux_boards." + label, "auxiliary board transport differs from its bus"});
+            }
+        }
+        if (std::ranges::none_of(bus_type->pins, [](const auto &pin) { return pin.spi_slot.has_value(); }))
+        {
+            continue;
+        }
+        const auto &slot = type->config.items.at(attachment.slot_param_id);
+        const auto path = paramPath(label, slot.descriptor.name);
+        const auto number = static_cast<uint8_t>(bits(slot, lookup(node.params, slot.descriptor.name), path, issues));
+        if (std::ranges::none_of(bus_type->pins, [number](const auto &pin) { return pin.spi_slot == number; }))
+        {
+            issues.push_back({path, "SPI bus has no chip select for this slot"});
+        }
+        else if (!used[*bus].insert(number).second)
+        {
+            issues.push_back({path, "SPI slot is already used by another node on " + *bus});
+        }
+    }
+    return used;
+}
+
+AllocationInstance makeInstance(const PlanningType &type, const std::string &label,
+                                const InstanceConfig &config, const InstanceConfig *prior,
+                                const hw::Board &board, const std::set<uint8_t> *slots, ConfigIssues &issues)
+{
+    AllocationInstance result;
+    result.label = label;
+    result.pins = type.pins;
+    result.frequency_param = type.frequency_param_id;
+    if (const auto *frequency = lookup(type.config.items, type.frequency_param_id))
+    {
+        const auto &name = frequency->descriptor.name;
+        result.frequency_hz = bits(*frequency, lookup(config.params, name), paramPath(label, name), issues);
+    }
+    const auto field = [&](uint16_t id) -> AllocationField & {
+        const auto [it, inserted] = result.fields.try_emplace(id);
+        auto &out = it->second;
+        if (!inserted) { return out; }
+        const auto &item = type.config.items.at(id);
+        const auto &desc = item.descriptor;
+        const auto *value = lookup(config.params, desc.name);
+        out.path = value && !value->path.empty() ? value->path : paramPath(label, desc.name);
+        out.min = desc.has_min ? static_cast<uint8_t>(desc.min_bits) : 0;
+        out.max = desc.has_max ? static_cast<uint8_t>(desc.max_bits) : hw::kNoPin;
+        out.automatic = automatic(value);
+        if (!out.automatic) { out.value = static_cast<uint8_t>(bits(item, value, out.path, issues)); }
+        if (out.automatic && prior)
+        {
+            const auto *before = lookup(prior->params, desc.name);
+            const auto previous = bits(item, before, out.path, issues);
+            if (previous < hw::kNoPin) { out.preferred = static_cast<uint8_t>(previous); }
+        }
+        return out;
+    };
+
+    std::set<uint16_t> used_units;
+    for (const auto &need : type.pins)
+    {
+        const auto &pin = field(need.param_id);
+        const bool required = need.required || (slots && need.spi_slot && slots->contains(*need.spi_slot));
+        const bool active = pin.automatic || pin.value != hw::kNoPin;
+        if (!active && required) { issues.push_back({pin.path, "required pin needs a value or auto"}); }
+        if (!active || need.unit_param_id == hw::kNoParamId) { continue; }
+        auto &unit = field(need.unit_param_id);
+        if (used_units.insert(need.unit_param_id).second && !unit.automatic && unit.value == hw::kNoUnit)
+        {
+            issues.push_back({unit.path, "required hardware unit needs a value or auto"});
+        }
+        if (need.sub_unit_param_id == hw::kNoParamId) { continue; }
+        auto &timer = field(need.sub_unit_param_id);
+        used_units.insert(need.sub_unit_param_id);
+        const auto *pool = hw::findPool(*board.mcu, hw::defaultPeripheralFor(*board.mcu, need.function));
+        if (!pool || !pool->freq_unit_count)
+        {
+            // An explicit auto for a board with no such sub-unit resolves to none.
+            timer.automatic = false;
+        }
+        else if (!timer.automatic && timer.value == hw::kNoUnit)
+        {
+            issues.push_back({timer.path, "required frequency unit needs a value or auto"});
+        }
+    }
+    for (const auto &need : type.pins)
+    {
+        for (const auto id : {need.unit_param_id, need.sub_unit_param_id})
+        {
+            if (id == hw::kNoParamId || used_units.contains(id)) { continue; }
+            const auto &unit = field(id);
+            if (unit.automatic)
+            {
+                issues.push_back({unit.path, "cannot allocate a unit without a pin using it"});
+                used_units.insert(id);
+            }
+        }
+    }
+    return result;
+}
+
+void writeAssignments(const PlanningCatalogue &catalogue, const AllocationDomain &domain, AllocationLayouts &layout)
+{
+    for (const auto &instance : domain.instances)
+    {
+        auto &effective = layout.effective.instances->at(instance.label);
+        const auto &type = *planningType(catalogue, effective.type);
+        for (const auto &[id, field] : instance.fields)
+        {
+            const auto &name = type.config.items.at(id).descriptor.name;
+            auto param = effective.params.find(name);
+            if (param == effective.params.end() || !automatic(&param->second)) { continue; }
+            param->second.value = field.value == hw::kNoUnit ? ConfigScalar{} : ConfigScalar{uint64_t{field.value}};
+            layout.resolved.instances->at(instance.label).params.at(name).value = param->second.value;
+        }
+    }
+}
+} // namespace
+
+std::expected<AllocationResult, ConfigIssues> allocateConfig(
+    const PlanningCatalogue &catalogue, const DeviceConfig &desired, const AllocationOptions &options)
+{
+    if (!catalogue.has_pin_requirements)
+    {
+        return std::unexpected(ConfigIssues{{"planning.catalogue", "generate a version 2 catalogue for allocation"}});
+    }
+    if ((options.snapshot && options.baseline) || (options.patch && !options.snapshot && !options.baseline))
+    {
+        return std::unexpected(ConfigIssues{{"planning.baseline", "use the pending snapshot online or a resolved baseline for offline patches"}});
+    }
+    const auto *board = options.board;
+    DeviceSnapshot offline;
+    if (options.snapshot)
+    {
+        const auto verified = verifyPlanningDevice(catalogue, *options.snapshot, board ? std::optional{board->id} : std::nullopt);
+        if (!verified) { return std::unexpected(ConfigIssues{verified.error()}); }
+        board = *verified;
+    }
+    else
+    {
+        for (const auto &[id, type] : catalogue.types) { offline.types.emplace(id, type.config); }
+    }
+    if (!board || !board->mcu || board->link_transport == hw::LinkTransport::SpiSlave ||
+        board->link_transport == hw::LinkTransport::I2cSlave)
+    {
+        return std::unexpected(ConfigIssues{{"planning.board", "expected a main controller board"}});
+    }
+    const auto &metadata = options.snapshot ? *options.snapshot : offline;
+    const auto validation = ConfigOptions{.patch = options.patch, .force_device = true};
+    auto issues = validateConfigInput(metadata, withoutAllocationTokens(catalogue, desired), validation);
+    if (!issues.empty()) { return std::unexpected(std::move(issues)); }
+
+    DeviceConfig base;
+    if (options.baseline)
+    {
+        issues = validateConfigInput(metadata, *options.baseline, {.force_device = true});
+        if (!issues.empty()) { return std::unexpected(std::move(issues)); }
+        base = *options.baseline;
+    }
+    else
+    {
+        auto baseline = options.snapshot ? exportConfig(metadata, {.pending = true, .all_params = true})
+                                         : factoryBaseline(*board, offline);
+        if (!baseline) { return std::unexpected(std::move(baseline.error())); }
+        base = std::move(*baseline);
+    }
+
+    AllocationLayouts layout{desired, effectiveLayout(desired, base, options.patch)};
+    issues = validateConfigInput(metadata, withoutAllocationTokens(catalogue, layout.effective), {.force_device = true});
+    if (!issues.empty()) { return std::unexpected(std::move(issues)); }
+    const auto slots = spiSlots(catalogue, layout.effective, options, issues);
+    std::map<std::string, AllocationDomain> domains;
+    auto &main = domains.emplace("", AllocationDomain{*board, {}, {}, {}}).first->second;
+    if (hw::usesUartLink(*board))
+    {
+        if (options.snapshot && !metadata.info.usbLink())
+        {
+            for (const auto *params : {&metadata.system_params, &metadata.pending_system_params})
+            {
+                for (const auto id : {defs::system::kLinkTxPin, defs::system::kLinkRxPin})
+                {
+                    if (const auto *pin = lookup(*params, id)) { main.reserved.insert(static_cast<uint8_t>(valueBits(*pin))); }
+                }
+            }
+        }
+        else if (!options.snapshot)
+        {
+            main.reserved.insert(board->link_tx_pin);
+            main.reserved.insert(board->link_rx_pin);
+        }
+    }
+    AllocationResult result{AllocationStatus::Optimal, {}, {}, 0};
+    if (options.snapshot)
+    {
+        for (const auto &[node, aux] : options.aux_boards)
+        {
+            if (aux.board && !aux.verified && layout.effective.instances->contains(node))
+            {
+                result.diagnostics.push_back({node, "planning.aux_boards." + node,
+                                              "auxiliary board declaration has no matching live identity", {}, {}});
+            }
+        }
+    }
+    for (const auto &[label, instance] : *layout.effective.instances)
+    {
+        const auto &type = *planningType(catalogue, instance.type);
+        if (type.pins.empty()) { continue; }
+        const auto *prior = base.instances ? lookup(*base.instances, label) : nullptr;
+        if (prior && prior->type != instance.type) { prior = nullptr; }
+        auto *domain = &main;
+        if (type.remote_node_param_id != hw::kNoParamId)
+        {
+            const auto *node = reference(instance, type.config, type.remote_node_param_id);
+            const auto *target = node ? lookup(*layout.effective.instances, *node) : nullptr;
+            const auto *aux = node ? lookup(options.aux_boards, *node) : nullptr;
+            if (!target || !target->type.starts_with("link."))
+            {
+                const auto &item = type.config.items.at(type.remote_node_param_id).descriptor;
+                issues.push_back({paramPath(label, item.name), "expected an auxiliary node in the effective layout"});
+                continue;
+            }
+            if (!aux || !aux->board || !aux->board->mcu ||
+                (aux->board->link_transport != hw::LinkTransport::SpiSlave &&
+                 aux->board->link_transport != hw::LinkTransport::I2cSlave))
+            {
+                issues.push_back({"planning.aux_boards." + *node, "expected an auxiliary board for " + label});
+                continue;
+            }
+            domain = &domains.try_emplace(*node, AllocationDomain{*aux->board, *node, {}, {}}).first->second;
+            const auto *previous_node = prior ? reference(*prior, type.config, type.remote_node_param_id) : nullptr;
+            if (!previous_node || *previous_node != *node) { prior = nullptr; }
+        }
+        domain->instances.push_back(makeInstance(type, label, instance, prior, domain->board, lookup(slots, label), issues));
+    }
+    if (!issues.empty()) { return std::unexpected(std::move(issues)); }
+
+    const auto limit = options.work_limit.value_or(kDefaultAllocationWorkLimit);
+    AllocationBudget budget{limit};
+    for (auto &[_, domain] : domains)
+    {
+        auto outcome = solveAllocationDomain(domain, budget);
+        if (outcome.diagnostic) { result.diagnostics.push_back(std::move(*outcome.diagnostic)); }
+        if (outcome.status == AllocationStatus::Infeasible)
+        {
+            result.status = outcome.status;
+            break;
+        }
+        result.status = std::max(result.status, outcome.status);
+    }
+    result.work_used = limit - budget.remaining;
+    if (result.status == AllocationStatus::Optimal || result.status == AllocationStatus::Feasible)
+    {
+        for (const auto &[_, domain] : domains) { writeAssignments(catalogue, domain, layout); }
+        result.layouts = std::move(layout);
+    }
+    return result;
+}
+} // namespace drivelink

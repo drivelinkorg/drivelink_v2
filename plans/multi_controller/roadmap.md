@@ -482,8 +482,9 @@ three PRs (D-124–D-132). M12 can run alongside M6–M11.
 
 See the [M12b checklist](phase-m12b.md).
 
-- **Scope.** Solve main and aux assignments in `libdrivelink` using
-  `hwcaps::claimsFor` and `LayoutChecker`. Combine matching and bounded
+- **Scope.** Prepare baselines and patches and solve main and aux assignments
+  in `libdrivelink` using catalogue v2, `hwcaps::claimsFor` and
+  `LayoutChecker`. Combine matching and bounded
   search. Preserve wiring first and explain conflicts and search limits.
 - **Gate.** `native`, `host-win` and `host-linux` as available. Check S3,
   WeAct and both aux boards, including exhaustive comparisons on small cases.
@@ -493,7 +494,8 @@ See the [M12b checklist](phase-m12b.md).
 
 - **Scope.** Add read-only `config plan` for connected and offline use,
   with board selections, baselines, patches, expansion and text and JSON
-  reports. Only this command resolves explicit `auto` fields.
+  reports. Use the M12b SDK to prepare and solve the layout. Only this
+  command resolves explicit `auto` fields.
 - **Gate.** `native`, `host-win`, `host-linux` as available, `guide` and
   package smoke tests. Verify resolved files with the existing commands.
 - **Depends on** M12b.

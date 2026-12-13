@@ -218,8 +218,10 @@ may be a subset of the catalogue. Check the board ID and capability hash
 separately. A missing aux identity can use a declared board with a warning.
 A known mismatch blocks planning. Other commands keep normal discovery.
 
-**The host solver** (D-20, D-129, D-130). In `libdrivelink`, solve the
-main board and each aux node separately. Use minimum-cost matching for
+**The host solver** (D-20, D-129, D-130, D-133, D-134). In `libdrivelink`, prepare
+the effective layout from the desired configuration and baseline, then solve
+the main board and each aux node separately. Catalogue v2 describes required
+and optional pins, including chip selects used by SPI nodes. Use minimum-cost matching for
 independent GPIO choices and deterministic backtracking with propagation
 and branch and bound for coupled choices, most constrained first. Minimize
 changes to wiring, then units and timers. Prefer equal-frequency sharing

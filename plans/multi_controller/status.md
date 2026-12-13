@@ -422,6 +422,15 @@ M12c supplies the connected snapshot and each desired aux node's identity.
 A declared aux board with no HELLO identity comes back unverified and
 needs a warning in the planning report. See the [checklist](phase-m12a.md).
 
+**M12b (allocation solver).** The [allocation SDK](../../host/libdrivelink/README.md#allocate-a-configuration)
+takes the desired configuration and resolved baseline or live snapshot,
+preserves unlisted patch entries, and solves the main board and each aux
+node independently. M12c passes declared or verified aux boards, uses the
+resolved input shape for patches and the effective layout for expansion,
+and formats the allocation status and diagnostics. Allocation needs
+catalogue v2. A dense WeAct layout can reach the work limit with a feasible
+layout before proving optimality. See the [M12b checklist](phase-m12b.md).
+
 ## Notes for later phases
 
 - **All phases.** Nothing in the repo may be named `aux`, with or without

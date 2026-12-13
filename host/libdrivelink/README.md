@@ -117,3 +117,38 @@ distinguishes verified boards from declared boards whose HELLO data is
 unavailable. The caller must report the latter as unverified. Use
 `planningBoard` to look up a shipped board by its identifier for offline
 planning.
+
+### Allocate a configuration
+
+`allocateConfig(catalogue, desired, options)` in `drivelink/allocation.hpp`
+plans hardware assignments without device I/O. Pass a main board for offline
+planning or a complete snapshot for
+online planning. Online allocation checks the registry, uses the pending
+layout and reserves UART pins from both the running and pending settings.
+Pass the results of `resolvePlanningAuxBoard` keyed by node label. The SDK
+returns a warning when online allocation uses an unverified declaration.
+
+Use `patch = true` to reserve unlisted entries. An offline patch needs a
+resolved full baseline. An offline full request uses an explicit baseline if
+supplied, otherwise the board's factory layout. Compatible entries inherit
+omitted parameters. Only `auto` on a catalogue pin, unit or frequency unit
+requests an assignment. Required pins and units need explicit values or
+`auto`. An optional pin may retain its unset value. An automatic LEDC timer
+resolves to `null` on a board with no such frequency unit.
+
+On success, `layouts.resolved` keeps the input shape with its assignments
+filled in. `layouts.effective` includes inherited entries for full output.
+Use the existing configuration validation before applying either form.
+
+| Status | Meaning |
+| --- | --- |
+| `Optimal` | A validated layout with proven minimum cost. |
+| `Feasible` | A validated layout that may improve with a larger work budget. |
+| `Infeasible` | No layout satisfies the constraints. Inspect the diagnostics. |
+| `Exhausted` | The work budget ran out before finding a complete layout or disproving feasibility. |
+
+Input errors use `ConfigIssues`. Allocation diagnostics carry the domain,
+configuration path and hardware conflict when available. The work budget
+counts deterministic operations across all domains. The same input and
+limit produce the same result. A lower `work_limit` can stop planning
+earlier. Only complete validated layouts accompany results.
