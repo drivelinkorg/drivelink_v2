@@ -54,4 +54,11 @@ still return `Feasible` when a lower `work_limit` is supplied.
 
 ## Validation results
 
-Pending final post-review-fix `quick` and `host-linux` runs after committing.
+On Windows at `fa38a24a`, `python tools/validate.py quick` passed (`gen`
+264 s, `hil-unit` 15 s, `native` 296 s, `aux-native` reused from `065cee1b`,
+`host-win` 857 s, zero warnings). `python tools/validate.py --only host-linux`
+passed in WSL (`279 s`, `host-unit` `9.67 s`, zero warnings). Both `host-win`
+and `host-linux` run `test_allocation_solver.cpp` inside `host-unit`. The
+remaining checks run in selected CI on `amd64` (all CI jobs are selected
+because `tools/validation/checks.py` updated `native` inputs; no `ci:full`
+label). No physical bench run is required.
