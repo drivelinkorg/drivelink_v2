@@ -1,7 +1,6 @@
 # M7c — Core on the H723, USB-loss DISARM, host tools and qualification
 
-Next: step 8, the bench run, then the PR. Code is complete; see
-[m7c-handoff.md](m7c-handoff.md) for the remaining checks and bench steps.
+Next: done (in review).
 
 M7c finishes M7. The H723 runs the real Core, CoreLink and diag with
 pinless types only (no outputs). A USB loss disarms at once (D-36). The host
@@ -97,20 +96,19 @@ Design changes are logged as D-114 to D-122 in [decisions.md](decisions.md).
   native report zeros; the SDK returns it with the rows and the CLI prints it
   with `heap-stats`.
 
-## RAM budget (draft, replaced by measurements in step 6)
+## RAM budget (measured on WeAct H723)
 
 | Region | Size | Use |
 |---|---|---|
-| AXI SRAM | 320 KiB | FreeRTOS heap about 224 KiB, capture ring 64 KiB, `.axisram_bss` (USB and Link buffers) the rest |
+| AXI SRAM | 320 KiB | FreeRTOS heap 224 KiB, capture ring 64 KiB, `.axisram_bss` (USB and Link buffers) the rest |
 | DTCM | 128 KiB | `.data`/`.bss`, `AppRuntime`, MSP and interrupt stack |
 | SRAM4 | 4 KiB retained | handoff block and backup, crash count words |
 
-Heap draft: Core group slots (16 × about 3.8 KiB) 60 KiB; two default loops
-about 9 KiB; Core, instance table, params and staging about 20 KiB; CoreLink
-(8-frame queue, reply, frame, 6 KiB stack) about 18 KiB; Reporter about
-9 KiB; Link workers and queues about 20 KiB; USB, timer service, watchdog and
-main stacks about 14 KiB. That makes about 150 KiB, before fragmentation and
-the SAVE/REVERT peak.
+Measured FreeRTOS heap (`cli heap-stats`) and stacks (`cli task-stats`):
+- Factory loops-only (`control` 1000 Hz, `sensor` 100 Hz): `58,112 B` free/min/largest.
+- 3-module saved mock layout (`actuator.mock`, `feedback.mock`, `controller.cascade_pid`): `55,688 B` free/min (`55,656 B` largest) after `SAVE`/reboot; `53,592 B` min across `REVERT`; `57,424 B` steady across USB restart with 1 mock.
+- `selftest` peak (with `selftest`, `bench_1khz`, `bench_100hz`, `bench_2khz` + Core): `50,688 B` min free.
+- Minimum free stack across factory + 3-mock (all > 1 KiB): `main` 2600, `link_rx` 2744, `link_tx` 2600, `diag` 2276, `timer` 2780, `core_cfg` 4792, `usb_service` 2624, `watchdog` 2704, `core_loop_0` 3776, `core_loop_1` 3828 B.
 
 ## Facts checked
 
@@ -199,10 +197,31 @@ the SAVE/REVERT peak.
   - Conformance: the H723 expectation map. `smoke_h723_cdc.py`: decode
     status and diag frames. The timer self-test adds 32 equal deadlines,
     rollover, a cancel during dispatch and a 500 µs period.
-- [ ] **Step 8: docs, bench and close.** READMEs (H723 target, STM32
+- [x] **Step 8: docs, bench and close.** READMEs (H723 target, STM32
   core_os, core, diag, link), the M7c steps in `docs/bench.md`, the M7c
   section of the hardware checklist, validation, the bench, the status
   handoff and the PR.
+
+## Deviations & bench notes
+
+- **Timer self-test scope:** native `test_stm32_timer_service` already covers
+  32 equal deadlines, 32-bit TIM5 rollover, and cancel-during-dispatch, so the
+  on-device `--startup-test selftest` arms every free TIM5 slot left by Core,
+  exercises mutual cancellation during dispatch, and adds `10,000 × 500 µs`.
+  On the bench, `selftest` blinked `11 / 1 / 2 / 2` (pass, mounted KV counter
+  `22`); the short-K1 timing/JEDEC digit readout was skipped since `11`
+  already gates all bounds.
+- **Starve target:** `--startup-test starve` keeps targeting `link_rx`, which
+  stays a single deterministic watchdog participant now that Core's loops are
+  also supervised.
+- **Windows CDC reopen race (`smoke_h723_cdc.py`):** `wait_for_reconnect()`
+  saw `COM10` in `list_ports` slightly before `usbser.sys` finished exposing
+  `\\.\COM10` (`FileNotFoundError(2)`). Added a bounded 5 s `open_cdc` retry
+  on reconnect in `firmware/test/uart_comm/smoke_h723_cdc.py` with unit tests
+  in `tools/tests/test_smoke_h723_cdc.py`.
+- **Windows `pnputil` detach:** `pnputil /disable-device` vetoes with a
+  pending-reboot flag if any process holds `COM10` open, so `arm` and
+  `pnputil` run back-to-back with no open handle inside `watchdog_ms = 1000`.
 
 ## Gate
 

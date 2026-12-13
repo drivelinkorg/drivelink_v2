@@ -18,7 +18,7 @@ reads the same JSON.
 | `FLASH_APP` | `0x08020000` | 896 KB | Sectors 1–7 application (`SCB->VTOR = 0x08020000`) |
 | `ITCM` | `0x00000000` | 64 KB | Unused in M6; 32 B null guard at `0x00000000` |
 | `DTCM` | `0x20000000` | 128 KB | Main stack at bottom growing toward `0x20000000` (overflow faults rather than corrupting `.data`/`.bss`), then `.data`/`.bss` |
-| `AXISRAM` | `0x24000000` | 320 KB | `.axisram_bss` including FreeRTOS `ucHeap` (64 KB), shared by the RTOS and C++ allocations, zeroed before `__libc_init_array` |
+| `AXISRAM` | `0x24000000` | 320 KB | `.axisram_bss` including FreeRTOS `ucHeap` (224 KB) and capture ring (64 KB), shared by the RTOS and C++ allocations, zeroed before `__libc_init_array` |
 | `D2_DMA` | `0x30000000` | 32 KB | D2 SRAM1+2 (`DRIVELINK_DMA_DATA` / `DRIVELINK_DMA_BUFFER`, Non-Cacheable, initialized before `__libc_init_array`) |
 | `SRAM4_RET` | `0x38000000` | 4 KB | `.sram4_handoff` (primary and backup handoff records plus ECC flush words) followed by `.sram4_retained` |
 | `SRAM4_BDMA` | `0x38001000` | 12 KB | Reserved for D3 BDMA buffers (M11) |
@@ -79,7 +79,7 @@ placed in static DTCM `.bss` outside the MSP region.
 |---|---|---|
 | Internal flash (`FLASH_LOADER` + `FLASH_APP`) | `128 KB` + `896 KB` | Sector-0 loader (`~4.4 KB`) + app with Core (`~228 KB`, ~25% of app slot) |
 | DTCM (`128 KB`) | `8 KB` MSP + `.data`/`.bss` | `8 KB` main/ISR stack at bottom + static runtime control (`AppRuntime`), `4 KB` TinyUSB CDC FIFOs (`.bss`, PIO mode), `.data`, `.bss` |
-| AXI SRAM (`320 KB`) | `224 KB` heap + `64 KB` capture ring | FreeRTOS heap (`ucHeap`, D-120): task stacks, Link workspaces and pools, Core and its group slots, CoreLink and diag; the capture ring has its own region. Measured figures: `cli heap-stats` |
+| AXI SRAM (`320 KB`) | `224 KB` heap + `64 KB` capture ring | FreeRTOS heap (`ucHeap`, D-120): task stacks, Link workspaces and pools, Core and its group slots, CoreLink and diag; the capture ring has its own region. Measured `cli heap-stats`: `58,112 B` free/min/largest (factory loops-only), `55,688 B` free/min (`55,656 B` largest) with 3 saved mock modules (`53,592 B` min across REVERT), `57,424 B` steady across USB restarts, `50,688 B` min during `selftest` |
 | D2 SRAM (`32 KB`) | `32 KB` Non-Cacheable | `96 B` TinyUSB `CFG_TUD_MEM_SECTION` control/endpoint buffers (`.dma_bss`; DWC2 DMA disabled) |
 | SRAM4 (`16 KB`) | `4 KB` retained + `12 KB` BDMA | `256 B` versioned `HandoffBlock`, ECC flush word, backup block, then the `16 B` safe-mode crash counter at offset 544 |
 
@@ -178,7 +178,12 @@ python tools/bench_fw.py h723 --app-only --erase --startup-test crash
 
 Task priorities (D-119, `stm32_core_os/priorities.hpp`): supervisor 31,
 timer service 30, USB 26, Link RX/TX 25, loops 1..20 as their `priority`
-param, `core_cfg` 4, diag 3, `h723_main` 2. `cli task-stats` names the fixed
-tasks `h723_main`, `link_rx`, `link_tx`, `diag`, `timer_service`,
-`core_cfg`, `usb_cdc` and `watchdog`; `cli heap-stats` gives the FreeRTOS
-heap's free, minimum and largest block.
+param, `core_cfg` 4, diag 3, `h723_main` 2. `cli task-stats` prints the
+platform-neutral fixed names `main` (`h723_main`), `link_rx`, `link_tx`,
+`diag`, `timer` (`timer_service`), `core_cfg`, `usb_service` (`usb_cdc`),
+and `watchdog`, plus `core_loop_N`; `cli heap-stats` gives the FreeRTOS
+heap's free, minimum and largest block. Measured minimum free stack across
+factory loops-only and the 3-mock saved layout (bytes): `main` 2,600,
+`link_rx` 2,744, `link_tx` 2,600, `diag` 2,276, `timer` 2,780, `core_cfg`
+4,792, `usb_service` 2,624, `watchdog` 2,704, `core_loop_0` 3,776,
+`core_loop_1` 3,828.

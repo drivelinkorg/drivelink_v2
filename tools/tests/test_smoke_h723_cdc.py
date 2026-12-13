@@ -15,6 +15,7 @@ if 'serial' not in sys.modules:
     except ImportError:  # The smoke only needs pyserial at run time.
         stub = types.ModuleType('serial')
         stub.Serial = object
+        stub.SerialException = OSError
         stub.tools = types.ModuleType('serial.tools')
         stub.tools.list_ports = types.ModuleType('serial.tools.list_ports')
         sys.modules.update({'serial': stub, 'serial.tools': stub.tools,
@@ -74,6 +75,44 @@ class SmokeFramesTest(unittest.TestCase):
     def test_short_status_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'short status'):
             smoke.Unsolicited().take(smoke.STATUS_STREAM, b'\x01' * 5)
+
+
+class OpenCdcRetryTest(unittest.TestCase):
+    def _patch_serial(self, fail_attempts):
+        attempts = []
+        sleeps = []
+        orig_serial = smoke.serial.Serial
+        orig_sleep = smoke.time.sleep
+
+        class FakePort:
+            def __init__(self, **_kwargs):
+                self.port = None
+                self.dtr = True
+
+            def open(self):
+                attempts.append(self.port)
+                if len(attempts) <= fail_attempts:
+                    raise smoke.serial.SerialException('FileNotFoundError(2)')
+
+        smoke.serial.Serial = FakePort
+        smoke.time.sleep = lambda dt: sleeps.append(dt)
+        self.addCleanup(lambda: setattr(smoke.serial, 'Serial', orig_serial))
+        self.addCleanup(lambda: setattr(smoke.time, 'sleep', orig_sleep))
+        return attempts, sleeps
+
+    def test_open_cdc_retries_transient_reopen_error(self):
+        attempts, sleeps = self._patch_serial(fail_attempts=2)
+        dev = smoke.open_cdc('COM10', retry_s=1.0, retry_delay_s=0.05)
+        self.assertEqual(attempts, ['COM10', 'COM10', 'COM10'])
+        self.assertEqual(sleeps, [0.05, 0.05])
+        self.assertFalse(dev.dtr)
+
+    def test_open_cdc_fails_immediately_when_retry_disabled(self):
+        attempts, sleeps = self._patch_serial(fail_attempts=1)
+        with self.assertRaises(smoke.serial.SerialException):
+            smoke.open_cdc('COM10', retry_s=0.0)
+        self.assertEqual(attempts, ['COM10'])
+        self.assertEqual(sleeps, [])
 
 
 if __name__ == '__main__':

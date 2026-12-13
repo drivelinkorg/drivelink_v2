@@ -51,13 +51,21 @@ def match_uid(uid):
     return None
 
 
-def open_cdc(port_name):
-    device = serial.Serial(baudrate=115200, timeout=0.02, write_timeout=1)
-    # The H723 uses CDC readiness independently of DTR and line coding.
-    device.port = port_name
-    device.dtr = False
-    device.open()
-    return device
+def open_cdc(port_name, retry_s=0.0, retry_delay_s=0.05):
+    """Open the CDC port with DTR clear; retry briefly on Windows reopen races."""
+    deadline = time.monotonic() + retry_s
+    while True:
+        device = serial.Serial(baudrate=115200, timeout=0.02, write_timeout=1)
+        # The H723 uses CDC readiness independently of DTR and line coding.
+        device.port = port_name
+        device.dtr = False
+        try:
+            device.open()
+            return device
+        except (serial.SerialException, OSError):
+            if retry_s <= 0 or time.monotonic() >= deadline:
+                raise
+            time.sleep(retry_delay_s)
 
 
 class Unsolicited:
@@ -230,7 +238,7 @@ def run_reconnect(port_name, uid, count, wait_reconnect_s, leave_partial=False, 
     port = wait_for_reconnect(port_name, uid, wait_reconnect_s)
     recovery_s = time.monotonic() - t0
 
-    device = open_cdc(port.device)
+    device = open_cdc(port.device, retry_s=5.0)
     try:
         proto = UartCommProto(device)
         unsolicited = Unsolicited()

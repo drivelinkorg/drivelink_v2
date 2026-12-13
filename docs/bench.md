@@ -561,22 +561,27 @@ params and build mode first, and restore them at the end.
    programs that device only. It refuses if no DFU device, or more than
    one, carries that serial. Then run `drivelink-cli --endpoint COMn info` and check the
    board, MCU, build id and capability hash.
-2. Run `drivelink-cli task-stats` and `heap-stats`. The fixed rows are
-   `h723_main`, `link_rx`, `link_tx`, `diag`, `timer_service`, `core_cfg`,
-   `usb_cdc` and `watchdog`, then one `core_loop_N` row per running loop.
-   Every task keeps more than 1 KiB free. Record the heap's free, minimum
-   and largest block, and check them again after a USB restart and after
-   SAVE and REVERT.
+2. Run `drivelink-cli task-stats` and `heap-stats`. The fixed rows use the
+   platform-neutral names `main`, `link_rx`, `link_tx`, `diag`, `timer`,
+   `core_cfg`, `usb_service` and `watchdog` (mapped from `h723_main`,
+   `timer_service`, `usb_cdc`, etc.), then one `core_loop_N` row per running
+   loop. Every task keeps more than 1 KiB free. Record the heap's free,
+   minimum and largest block, and check them again after a USB restart and
+   after SAVE and REVERT.
 3. Mock layouts: add a mock pipeline, set params, then SAVE, reboot, REVERT
    and FACTORY_RESET, checking each across a reboot. Then run pinless
    conformance:
    `python host/test/hil/h723_conformance.py --port COMn --out <file>`.
-4. USB-loss DISARM (D-114): ARM the mock pipeline, then detach the device
-   on the host side with `pnputil` (ask first, D-73). After re-enumeration,
-   STATUS shows disarmed, `last_disarm_reason` Watchdog, one
-   `core.UsbLinkLost` record and higher USB loss counters, with no reset.
-   A watchdog expiry would show a reset instead. If Windows sends neither a
-   suspend nor a bus reset, stop and ask.
+4. USB-loss DISARM (D-114): stage a mock actuator with `watchdog_ms` set to
+   `1000` and a command group, close any process holding `COMn` open (so
+   Windows PnP does not veto `pnputil /disable-device` with a pending
+   reboot), then run `arm` and `pnputil` disable/enable back-to-back (asking
+   first, D-73) so the detach completes inside the command watchdog window.
+   After re-enumeration, STATUS shows disarmed, `last_disarm_reason` Watchdog,
+   one `core.UsbLinkLost` record (code 264) and zero `WatchdogTimeout`
+   (code 261), with no reset. A watchdog expiry would show `WatchdogTimeout`
+   or a reset instead. If Windows sends neither a suspend nor a bus reset,
+   stop and ask.
 5. Time: run `host/test/time_smoke.py` idle and under traffic, and keep the
    raw reports. If it misses its criteria, stop and ask (D-77). Then run
    the CDC smoke (100 pings) and its `--reconnect` variant. Status
