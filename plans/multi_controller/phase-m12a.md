@@ -1,6 +1,6 @@
 # M12a — Planning metadata and SDK model
 
-Next: complete validation and open the M12a PR in step 6.
+Next: done. M12b can start after the M12a PR merges.
 
 M12 lets a user ask DriveLink to choose pins and peripheral units, review
 the resolved configuration, then use the existing validation, diff and
@@ -65,7 +65,7 @@ Keep the typed SDK independent of Qt, firmware and JSON libraries.
   consumer smoke test in `host/test/install_smoke.py` and package smoke
   tests. Document generation in [definitions.md](../../docs/protocol/definitions.md)
   and the model, lookup and verification in the affected host READMEs.
-- [ ] **6. Verify and hand off.** Run the checks below. Update this checklist
+- [x] **6. Verify and hand off.** Run the checks below. Update this checklist
   and `Next:` with each implementation commit. Record the M12b handoff,
   checks and limits in `status.md`. Open the M12a PR into `main`, link it
   from the status row and stop.
@@ -111,6 +111,18 @@ M12a is complete when the installed host can load the shipped or custom
 catalogue, interpret main and aux requirements offline, and distinguish
 compatible and incompatible connected registries. The installed SDK
 consumer must still build without a JSON dependency.
+
+### Validation results
+
+On Windows, the final `quick` run passed using the successful results for
+`gen`, `hil-unit`, `native`, `aux-native` and `host-win`. The first run
+hit local Git fixture initialization errors and a native thread scheduling
+failure. `gen` passed after selecting Git for Windows explicitly and
+clearing inherited Git config overrides for the process. `native` passed
+on a serial retry. `fw-s3`, the Windows installer, `host-linux` in WSL and
+the Ubuntu 26.04 Debian package check passed separately. Both host checks
+exercised the installed SDK and catalogue lookup. The remaining selected
+checks run in CI.
 
 ## M12b — Solver handoff
 
