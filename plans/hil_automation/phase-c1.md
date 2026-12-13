@@ -5,7 +5,7 @@
 Branch `hil_automation-phase-c1` targets `main` (`origin/main` at `2467e6f`).
 M7c is merged; `hil_automation` is retired (no sync PR).
 
-**Next:** Step 5 — Generalized lock & inventory (M8-ready), `host/test/bench/fixture.py`, `bench_fw.py fixture`, and docs.
+**Next:** Step 6 — Bench verification (6a unwired Pico 2, 6b wired self-qual loop, 6c open-drain S3 reset lines).
 
 ## Goal
 
@@ -76,7 +76,7 @@ Every signal and reset line uses a `330 Ω` series resistor and a common GND bet
   - Install pinned SDK & `picotool` on Windows (`setup_windows.py pico` & `picotool`).
   - Add `fixture/CMakeLists.txt` (linked in `tools/version.py`), `fixture/pio/self_qual.pio`, and `fixture/src/` (`board_pins.hpp`, `tusb_config.h`, `usb_descriptors.cpp`, `reset_lines.*`, `self_qual_hw.*`, `main.cpp`).
   - *Tests:* `python tools/validate.py --only fixture` and `python tools/validate.py --only gen` at zero warnings.
-- [ ] **5. Generalized lock & inventory (M8-ready), `host/test/bench/fixture.py`, `bench_fw.py fixture`, and docs.**
+- [x] **5. Generalized lock & inventory (M8-ready), `host/test/bench/fixture.py`, `bench_fw.py fixture`, and docs.**
   - Generalize `host/test/bench/lock.py` (`resource_lock_path`, `fixture_lock_path`, `require_fixture_access`) + `test_lock.py`.
   - Extend `FixtureSpec` in `host/test/bench/inventory.py` + `docs/bench.example.toml` + `test_inventory.py`.
   - Add `host/test/bench/fixture.py` + `test_fixture.py` (sharing golden byte vectors with `test_codec.cpp`).

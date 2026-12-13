@@ -465,6 +465,40 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
     [plans/hardware-checklist.md](../plans/hardware-checklist.md).
 
 
+## RP2350 HIL fixture and harness v1
+
+The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
+[fixture/README.md](../fixture/README.md)), speaking
+[Fixture Protocol v1](../fixture/docs/protocol.md) over USB CDC
+(`1209:0011`, unique 16-hex serial). It is never used as an SWD `debugprobe`
+(D-39).
+
+- **Flashing & lock:** `python tools/bench_fw.py fixture` builds and flashes
+  `fixture/build/drivelink_fixture.uf2` via `picotool` over PICOBOOT USB
+  (`2E8A:000F`, bound automatically to `WINUSB` on Windows). It holds its own
+  `build/hil/fixture.lock` (`DRIVELINK_FIXTURE_LOCK`), independent of the main
+  S3 `bench.lock` and H723 `bench-h723.lock` (D-53). Pass `--via-port COMx` to
+  reboot a running fixture cleanly into BOOTSEL via `REBOOT_TO_BOOTSEL`.
+- **Open-drain reset & boot invariant:** `GP18`/`GP19` (S3 main `EN`/`GPIO0`)
+  and `GP20`/`GP21` (aux `EN`/`GPIO0`) initialize Hi-Z with pulls disabled and
+  only toggle low (`0`) ↔ Hi-Z; they never drive 3.3 V. Always ask before
+  toggling `EN`/`GPIO0` on a board.
+- **Harness v1 pinout:** every signal and reset line carries a `330 Ω` series
+  resistor and a common GND. In Phase C1 only the self-qualification loop
+  (`GP0 → GP2`, `GP1 → GP3`) and S3 main `EN`/`GPIO0` (`GP18`/`GP19`) are wired;
+  S3 signal lines (`39/40/16/17/18/8/9/47/21`) stay bare until Phase C2/D.
+
+| Role | DriveLink S3 GPIO | Pico 2 GPIO | Wired in |
+|---|---|---|---|
+| Self-qual (`loop_tx0/1` → `loop_rx0/1`) | — | `GP0/1 → GP2/3` (`330 Ω`) | C1 |
+| `en`, `boot` (main S3) | `EN`, `GPIO0` | `GP18`, `GP19` (open-drain, `330 Ω`) | C1 |
+| `en`, `boot` (aux S3) | Aux `EN`, `GPIO0` | `GP20`, `GP21` (open-drain, `330 Ω`) | E (opt. C2) |
+| `pwm`, `dir`, `servo` | `39`, `40`, `16` *(was 41)* | `GP6`, `GP7`, `GP8` (capture 0–2) | C2 |
+| `enc_a`, `enc_b` | `17`, `18` | `GP9`, `GP10` (quadrature out) | C2 |
+| `imu_sda`, `imu_scl` | `8`, `9` | `GP12`, `GP13` (I2C target) | D2 |
+| `uart_tx`, `uart_rx` | `47`, `21` | `GP17`, `GP16` (`UART0`) | D3 |
+
+
 ### M7a CDC and startup recovery
 
 Use the unloaded H723 bench and its existing approval and lock procedure.

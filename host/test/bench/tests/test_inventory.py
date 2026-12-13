@@ -28,6 +28,11 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(inv.aux.images, ('aux-spi', 'aux-i2c'))
         self.assertEqual(inv.harness.revision, 'v1')
         self.assertEqual(inv.pin_for('pwm'), 39)
+        self.assertEqual(inv.pin_for('servo'), 16)
+        self.assertIsNotNone(inv.fixture)
+        self.assertEqual(inv.fixture.board_id, '4bda4c051b115dbb')
+        self.assertEqual(inv.fixture.picoboot_serial, '4BDA4C051B115DBB')
+        self.assertEqual(inv.fixture.reset_targets, {'main': 0})
         self.assertEqual(inv.missing_tags(('bare', 'aux-pair', 'fixture')), ['fixture'])
         self.assertEqual(inv.missing_drive_roles(('pwm', 'dir', 'enc_a')), ['enc_a'])
         self.assertFalse(inv.is_powered())
@@ -52,11 +57,14 @@ class InventoryTest(unittest.TestCase):
             ('bad device_id', base.replace('device_id = "02444c010203"', 'device_id = "bad"')),
             ('non-bool driver_supply', base.replace('driver_supply = false', 'driver_supply = "false"')),
             ('unknown tag', base.replace('tags = ["bare", "aux-pair"]', 'tags = ["bare", "laser"]')),
-            ('duplicate role pin', base.replace('servo = 41', 'servo = 39')),
+            ('duplicate role pin', base.replace('servo = 16', 'servo = 39')),
             ('missing protocol source', base.replace('{ usb_serial = "5A7B000001", role = "main" }', '{ role = "main" }')),
             ('invalid gpio', base.replace('pwm = 39', 'pwm = 99')),
             ('reserved role gpio', base.replace('pwm = 39', 'pwm = 43')),
             ('reserved unconnected gpio', base.replace('unconnected = [1, 2,', 'unconnected = [19, 2,')),
+            ('bad fixture board_id', base.replace('board_id = "4bda4c051b115dbb"', 'board_id = "bad"')),
+            ('duplicate reset target id', base + 'aux = 0\n'),
+            ('out of range reset target id', base.replace('main = 0', 'main = 256')),
         )
         for label, text in cases:
             with self.subTest(label):

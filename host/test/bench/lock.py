@@ -19,22 +19,50 @@ from .evidence import write_json
 DEFAULT_LOCK_PATH = Path('build/hil/bench.lock')
 LOCK_ENV = 'DRIVELINK_BENCH_LOCK'
 OWNER_ENV = 'DRIVELINK_HIL_OWNER'
+FIXTURE_LOCK_ENV = 'DRIVELINK_FIXTURE_LOCK'
+FIXTURE_OWNER_ENV = 'DRIVELINK_FIXTURE_OWNER'
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def bench_lock_path(override=None):
-    configured = override or os.environ.get(LOCK_ENV)
-    if configured:
-        path = Path(configured)
-        if not path.is_absolute():
-            raise ValueError(f'{LOCK_ENV} / --lock-path requires an absolute path')
-        return path.resolve()
+def _primary_worktree_root() -> Path:
     tree = subprocess.run(['git', '-C', str(ROOT), 'worktree', 'list', '--porcelain', '-z'],
                           capture_output=True, check=True, timeout=10).stdout
     first = tree.split(b'\0', 1)[0].decode('utf-8')
     if not first.startswith('worktree '):
         raise ValueError('cannot resolve the primary Git worktree')
-    return Path(first.removeprefix('worktree ')) / DEFAULT_LOCK_PATH
+    return Path(first.removeprefix('worktree '))
+
+
+def resource_lock_path(resource: str = 'bench', override=None) -> Path:
+    """Resolve the shared lock path for `bench`, `fixture`, or a named board (`bench-<name>.lock`)."""
+    name = resource.strip().lower()
+    if not name or name == 'aux':
+        raise ValueError(f'invalid lock resource name: {resource!r}')
+    if name == 'bench':
+        env_var = LOCK_ENV
+        rel = DEFAULT_LOCK_PATH
+    elif name == 'fixture':
+        env_var = FIXTURE_LOCK_ENV
+        rel = Path('build/hil/fixture.lock')
+    else:
+        env_var = f'DRIVELINK_{name.upper().replace("-", "_")}_BENCH_LOCK'
+        rel = Path(f'build/hil/bench-{name}.lock')
+
+    configured = override or os.environ.get(env_var)
+    if configured:
+        path = Path(configured)
+        if not path.is_absolute():
+            raise ValueError(f'{env_var} / --lock-path requires an absolute path')
+        return path.resolve()
+    return _primary_worktree_root() / rel
+
+
+def bench_lock_path(override=None):
+    return resource_lock_path('bench', override)
+
+
+def fixture_lock_path(override=None):
+    return resource_lock_path('fixture', override)
 
 
 def recovery_path(path):
@@ -185,17 +213,10 @@ def delegated_owner(path):
     return owner
 
 
-def require_bench_access(path=None):
-    """Refuse bench I/O while another process owns the bench or a recovery is pending.
-
-    Allowed: no owner, a stale owner without a pending recovery, this process
-    (direct pytest), or a holder of the owner's token (runner children and
-    `wsl_serial.py run`). Nothing is acquired.
-    """
-    path = bench_lock_path(path)
+def _require_resource_access(path: Path, owner_env: str, *, check_recovery: bool):
     owner = read_lock(path)
     if owner is not None:
-        if owner.token and owner.token == os.environ.get(OWNER_ENV):
+        if owner.token and owner.token == os.environ.get(owner_env):
             return owner
         mine = (owner.pid == os.getpid() and owner.host == socket.gethostname()
                 and owner.platform in ('', sys.platform))
@@ -203,8 +224,24 @@ def require_bench_access(path=None):
             return owner
         if not BenchLock(path)._stale(owner):
             raise BenchLock(path)._busy(owner)
-    require_recovered(path)
+    if check_recovery:
+        require_recovered(path)
     return None
+
+
+def require_bench_access(path=None):
+    """Refuse bench I/O while another process owns the bench or a recovery is pending.
+
+    Allowed: no owner, a stale owner without a pending recovery, this process
+    (direct pytest), or a holder of the owner's token (runner children and
+    `wsl_serial.py run`). Nothing is acquired.
+    """
+    return _require_resource_access(bench_lock_path(path), OWNER_ENV, check_recovery=True)
+
+
+def require_fixture_access(path=None):
+    """Refuse fixture I/O while another process owns the fixture lock."""
+    return _require_resource_access(fixture_lock_path(path), FIXTURE_OWNER_ENV, check_recovery=False)
 
 
 class BenchLock:
