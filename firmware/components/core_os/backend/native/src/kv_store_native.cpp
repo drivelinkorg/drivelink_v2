@@ -170,9 +170,9 @@ Err KvStore::listNamespaces(NamespaceFn fn, void *ctx)
     return kOk;
 }
 
-NvsInitResult nvsInit()
+KvInitResult kvInit()
 {
-    return NvsInitResult{kOk, kOk, false};
+    return KvInitResult{kOk, kOk, false};
 }
 
 namespace native {

@@ -51,6 +51,16 @@
       "dll_patterns": []
     },
     {
+      "name": "littlefs",
+      "version": "v2.11.3",
+      "license": "BSD-3-Clause",
+      "copyright": "Copyright (c) 2022, The littlefs authors.\nCopyright (c) 2017, Arm Limited. All rights reserved.",
+      "url": "https://github.com/littlefs-project/littlefs/tree/6cb4e86540eca0d9ba62500a298385c9d863c8be",
+      "license_files": ["../../../../vendor/littlefs/LICENSE-littlefs.md"],
+      "note": "Filesystem for the external NOR KV region.",
+      "dll_patterns": []
+    },
+    {
       "name": "STM32_open_pin_data",
       "version": "STM32CubeMX-DB.6.0.190",
       "license": "BSD-3-Clause",

@@ -28,7 +28,16 @@ void writeRetainedWords(
     __ISB();
 }
 
-void writeHandoffBlock(
+namespace {
+
+volatile stm32_boot::HandoffBlock& backupAt(volatile uint32_t* marker) {
+    return *reinterpret_cast<volatile stm32_boot::HandoffBlock*>(
+        reinterpret_cast<uintptr_t>(marker) + stm32_boot::kHandoffBackupOffset);
+}
+
+}  // namespace
+
+void initializeHandoffBlock(
     volatile stm32_boot::HandoffBlock& dst,
     const stm32_boot::HandoffBlock& src,
     volatile uint32_t* ecc_flush_word) {
@@ -36,6 +45,24 @@ void writeHandoffBlock(
     auto* dst_words = reinterpret_cast<volatile uint32_t*>(&dst);
     constexpr size_t total_words = sizeof(stm32_boot::HandoffBlock) / sizeof(uint32_t);
     writeRetainedWords(dst_words, src_words, total_words, ecc_flush_word);
+}
+
+bool readHandoffBlock(
+    const volatile stm32_boot::HandoffBlock& src,
+    stm32_boot::HandoffBlock& out,
+    volatile uint32_t* ecc_flush_word) {
+    return stm32_boot::recoverHandoff(src, backupAt(ecc_flush_word), *ecc_flush_word, out);
+}
+
+void writeHandoffBlock(
+    volatile stm32_boot::HandoffBlock& dst,
+    const stm32_boot::HandoffBlock& src,
+    volatile uint32_t* ecc_flush_word) {
+    stm32_boot::publishHandoff(dst, backupAt(ecc_flush_word), ecc_flush_word, src,
+        [ecc_flush_word](volatile uint32_t* dest, const uint32_t* source, size_t words) {
+            // Use a distinct flush word to preserve the backup marker.
+            writeRetainedWords(dest, source, words, ecc_flush_word + 1);
+        });
 }
 
 }  // namespace stm32_cm7

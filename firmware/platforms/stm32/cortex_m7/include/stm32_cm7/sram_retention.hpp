@@ -21,6 +21,20 @@ void writeRetainedWords(
     size_t word_count,
     volatile uint32_t* ecc_flush_word);
 
+// On POR/BOR, initialize the primary and legacy marker without reading SRAM4.
+void initializeHandoffBlock(
+    volatile stm32_boot::HandoffBlock& dst,
+    const stm32_boot::HandoffBlock& src,
+    volatile uint32_t* ecc_flush_word);
+
+// On a warm entry, prefer the committed primary, then the committed backup.
+bool readHandoffBlock(
+    const volatile stm32_boot::HandoffBlock& src,
+    stm32_boot::HandoffBlock& out,
+    volatile uint32_t* ecc_flush_word);
+
+// Caller serializes ordinary writers. A terminal fault handler can interrupt
+// publication and publish from the last committed record without taking a lock.
 void writeHandoffBlock(
     volatile stm32_boot::HandoffBlock& dst,
     const stm32_boot::HandoffBlock& src,

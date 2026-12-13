@@ -10,6 +10,18 @@
       "size_bytes": 917504
     }
   },
+  "nor": {
+    "capacity_bytes": 8388608,
+    "sector_bytes": 4096,
+    "regions": {
+      "staging": { "offset": "0x000000", "size_bytes": 1048576 },
+      "previous": { "offset": "0x100000", "size_bytes": 1048576 },
+      "boot_state": { "offset": "0x200000", "size_bytes": 65536 },
+      "reserved": { "offset": "0x210000", "size_bytes": 5111808 },
+      "bench_scratch": { "offset": "0x6F0000", "size_bytes": 65536 },
+      "kv": { "offset": "0x700000", "size_bytes": 1048576 }
+    }
+  },
   "ram": {
     "itcm": {
       "origin": "0x00000000",

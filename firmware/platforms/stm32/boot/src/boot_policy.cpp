@@ -19,6 +19,7 @@ EarlyBootAction evaluateEarlyBoot(
     }
 
     upgradeHandoffToBootPolicy(block);
+    const bool dfu_requested = isDfuRequested(block);
     block.reset_flags = cause.raw_rsr;
 
     if (entered_without_reset) {
@@ -31,7 +32,7 @@ EarlyBootAction evaluateEarlyBoot(
         return EarlyBootAction::NormalizeReset;
     }
 
-    if (isDfuRequested(block)) {
+    if (dfu_requested) {
         block.dfu_request = 0u;
         block.early_pending = 0u;
         block.early_failures = 0u;
@@ -52,7 +53,14 @@ LoaderDecision evaluateLoaderBoot(
     upgradeHandoffToBootPolicy(block);
 
     const auto intent = static_cast<ResetIntent>(block.reset_intent);
+    if (!cause.watchdog_reset && intent == ResetIntent::SupervisorWatchdog &&
+        block.crash_boot_seq == block.boot_seq &&
+        block.crash_reason == static_cast<uint32_t>(CrashReason::Watchdog)) {
+        // The published record is provisional until the loader sees IWDG1.
+        clearCrash(block);
+    }
     block.reset_intent = static_cast<uint32_t>(ResetIntent::None);
+    block.boot_flags &= ~kBootFlagNamedWatchdog;
 
     if (cause.por_or_bor) {
         block.early_failures = 0u;
@@ -67,7 +75,12 @@ LoaderDecision evaluateLoaderBoot(
         const bool has_current_boot_record =
             (block.crash_valid == 1u) && (block.boot_seq != 0u) && (block.crash_boot_seq == block.boot_seq);
         refreshHandoffCrc(block);
-        if (!has_current_boot_record) {
+        const bool named = has_current_boot_record && intent == ResetIntent::SupervisorWatchdog &&
+                           readWatchdogName(block)[0] != '\0';
+        if (named) {
+            block.boot_flags |= kBootFlagNamedWatchdog;
+        } else if (!has_current_boot_record ||
+                   block.crash_reason == static_cast<uint32_t>(CrashReason::Watchdog)) {
             recordCrash(block, {.reason = CrashReason::Watchdog});
         }
     } else if (cause.software_reset && intent == ResetIntent::RomGoNormalize) {
@@ -110,6 +123,9 @@ LoaderDecision evaluateLoaderBoot(
     const bool hold = (block.early_failures >= kEarlyFailureLimit);
     if (!hold && app_valid) {
         block.boot_seq = (block.boot_seq == 0xFFFFFFFFu) ? 1u : (block.boot_seq + 1u);
+        if (block.crash_boot_seq == block.boot_seq) {
+            block.crash_boot_seq = 0u;
+        }
         block.early_pending = 1u;
         refreshHandoffCrc(block);
         return {.launch_app = true, .hold_recovery = false, .recovery_led = LedCode::HealthyHeartbeat};
@@ -171,8 +187,21 @@ void prepareIntentionalReboot(HandoffBlock& block, bool clear_startup_guard) {
 void recordFaultCrash(HandoffBlock& block, const CrashInfo& info) {
     upgradeHandoffToBootPolicy(block);
     recordCrash(block, info);
+    block.dfu_request = 0u;
     block.reset_intent = static_cast<uint32_t>(ResetIntent::FaultReset);
     refreshHandoffCrc(block);
+}
+
+void recordSupervisorWatchdog(HandoffBlock& block, const WatchdogName& name) {
+    upgradeHandoffToNamedWatchdog(block);
+    recordCrash(block, {.reason = CrashReason::Watchdog});
+    if (block.version >= kHandoffNamedWatchdogVersion && block.size >= kHandoffNamedWatchdogSize) {
+        for (size_t i = 0; i < name.size(); ++i) {
+            block.crash_task[i / 4] |= static_cast<uint32_t>(static_cast<uint8_t>(name[i])) << (8 * (i % 4));
+        }
+        block.reset_intent = static_cast<uint32_t>(ResetIntent::SupervisorWatchdog);
+        refreshHandoffCrc(block);
+    }
 }
 
 }  // namespace stm32_boot

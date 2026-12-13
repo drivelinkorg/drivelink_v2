@@ -28,6 +28,35 @@ string(JSON MM_FLASH_LOADER_SIZE   GET "${_mm_json}" "flash" "loader" "size_byte
 string(JSON MM_FLASH_APP_ORIGIN    GET "${_mm_json}" "flash" "app" "origin")
 string(JSON MM_FLASH_APP_SIZE      GET "${_mm_json}" "flash" "app" "size_bytes")
 
+string(JSON MM_NOR_CAPACITY GET "${_mm_json}" "nor" "capacity_bytes")
+string(JSON MM_NOR_SECTOR_SIZE GET "${_mm_json}" "nor" "sector_bytes")
+if(NOT MM_NOR_CAPACITY EQUAL 8388608 OR NOT MM_NOR_SECTOR_SIZE EQUAL 4096)
+    message(FATAL_ERROR "Expected an 8 MiB W25Q64 with 4 KiB NOR sectors")
+endif()
+set(_nor_end 0)
+foreach(_region IN ITEMS staging previous boot_state reserved bench_scratch kv)
+    string(TOUPPER "${_region}" _name)
+    string(JSON _offset GET "${_mm_json}" "nor" "regions" "${_region}" "offset")
+    string(JSON _size GET "${_mm_json}" "nor" "regions" "${_region}" "size_bytes")
+    math(EXPR _offset_dec "${_offset} + 0")
+    math(EXPR _offset_mod "${_offset} % ${MM_NOR_SECTOR_SIZE}")
+    math(EXPR _size_mod "${_size} % ${MM_NOR_SECTOR_SIZE}")
+    if(NOT _offset_dec EQUAL _nor_end OR NOT _offset_mod EQUAL 0 OR
+       NOT _size_mod EQUAL 0 OR _size LESS_EQUAL 0)
+        message(FATAL_ERROR "Invalid NOR ${_region} region: expected an aligned, contiguous region at ${_nor_end}")
+    endif()
+    math(EXPR _nor_end "${_offset} + ${_size}")
+    if(_nor_end GREATER MM_NOR_CAPACITY)
+        message(FATAL_ERROR "NOR ${_region} region exceeds the flash capacity")
+    endif()
+    set(MM_NOR_${_name}_OFFSET "${_offset}")
+    set(MM_NOR_${_name}_SIZE "${_size}")
+endforeach()
+if(NOT _nor_end EQUAL MM_NOR_CAPACITY OR
+   MM_NOR_STAGING_SIZE LESS MM_FLASH_APP_SIZE OR MM_NOR_PREVIOUS_SIZE LESS MM_FLASH_APP_SIZE)
+    message(FATAL_ERROR "NOR regions must cover the flash and both image slots must fit FLASH_APP")
+endif()
+
 string(JSON MM_RAM_ITCM_ORIGIN       GET "${_mm_json}" "ram" "itcm" "origin")
 string(JSON MM_RAM_ITCM_SIZE         GET "${_mm_json}" "ram" "itcm" "size_bytes")
 string(JSON MM_RAM_DTCM_ORIGIN       GET "${_mm_json}" "ram" "dtcm" "origin")
@@ -84,7 +113,11 @@ if(NOT _handoff_mod EQUAL 0 OR NOT _flush_mod EQUAL 0 OR
    _handoff_end GREATER MM_ECC_FLUSH_OFFSET OR _flush_end GREATER MM_RAM_SRAM4_RET_SIZE)
     message(FATAL_ERROR "Invalid handoff_offset / ecc_flush_offset within SRAM4_RET")
 endif()
-math(EXPR MM_SRAM4_HANDOFF_RESERVED_BYTES "((${MM_ECC_FLUSH_OFFSET} + 4 + 7) / 8) * 8")
+# Keep in sync with kHandoffBackupOffset and HandoffBlock (checked in the generated header).
+math(EXPR MM_SRAM4_HANDOFF_RESERVED_BYTES "${MM_ECC_FLUSH_OFFSET} + 32 + 256")
+if(MM_SRAM4_HANDOFF_RESERVED_BYTES GREATER MM_RAM_SRAM4_RET_SIZE)
+    message(FATAL_ERROR "Retained handoff backup exceeds SRAM4")
+endif()
 
 math(EXPR _loader_stack_mod "${MM_LOADER_STACK_BYTES} % 8")
 math(EXPR _app_stack_mod "${MM_APP_STACK_BYTES} % 8")
@@ -130,6 +163,8 @@ add_subdirectory("${DRIVELINK_ROOT}/hwcaps" "${CMAKE_CURRENT_BINARY_DIR}/hwcaps"
 set_target_properties(drivelink_hwcaps PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/boot" "${CMAKE_CURRENT_BINARY_DIR}/stm32_boot")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/nor" "${CMAKE_CURRENT_BINARY_DIR}/stm32_nor")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/octospi" "${CMAKE_CURRENT_BINARY_DIR}/stm32_octospi")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/cortex_m7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_cm7")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usb" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usb")
 
@@ -170,10 +205,10 @@ target_include_directories(stm32h723_freertos SYSTEM PUBLIC
 )
 target_link_libraries(stm32h723_freertos PUBLIC drivelink_stm32_cmsis)
 
-set(DRIVELINK_H723_BENCH_STARTUP "off" CACHE STRING "Inject an early fault or hang in the bare-board app")
-set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang)
-if(NOT DRIVELINK_H723_BENCH_STARTUP MATCHES "^(off|fault|hang)$")
-    message(FATAL_ERROR "DRIVELINK_H723_BENCH_STARTUP must be off, fault or hang")
+set(DRIVELINK_H723_BENCH_STARTUP "off" CACHE STRING "Select a bare-board test image")
+set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang selftest starve late-start tim5-stall)
+if(NOT DRIVELINK_H723_BENCH_STARTUP MATCHES "^(off|fault|hang|selftest|starve|late-start|tim5-stall)$")
+    message(FATAL_ERROR "DRIVELINK_H723_BENCH_STARTUP has an unsupported mode")
 endif()
 get_filename_component(_h723_bin_real "${CMAKE_BINARY_DIR}" REALPATH)
 get_filename_component(_h723_normal_real "${CMAKE_CURRENT_SOURCE_DIR}/build" REALPATH)
@@ -200,12 +235,16 @@ endif()
 set(_components "${DRIVELINK_ROOT}/firmware/components")
 set(_stm32_core_os "${DRIVELINK_ROOT}/firmware/platforms/stm32/core_os")
 set(_freertos_os "${_components}/core_os/backend/freertos")
+add_subdirectory("${_components}/core_os/backend/littlefs" "${CMAKE_CURRENT_BINARY_DIR}/lfs_kv")
 add_subdirectory("${DRIVELINK_ROOT}/protocol" "${CMAKE_CURRENT_BINARY_DIR}/protocol" EXCLUDE_FROM_ALL)
 set_target_properties(drivelink_protocol PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 add_library(drivelink_rtos_util STATIC
     "${_freertos_os}/src/rtos_sync.cpp"
     "${_freertos_os}/src/stoppable_task.cpp"
+    "${_freertos_os}/src/sync.cpp"
     "${_stm32_core_os}/src/clock.cpp"
+    "${_stm32_core_os}/src/timer_service.cpp"
+    "${_stm32_core_os}/src/task_timer.cpp"
     "${_stm32_core_os}/src/task_platform.cpp"
 )
 target_compile_features(drivelink_rtos_util PUBLIC cxx_std_20)
@@ -284,6 +323,10 @@ add_executable(drivelink_h723_app
     src/usb_cdc.cpp
     src/usb_descriptors.cpp
     "${_stm32_core_os}/src/memory.cpp"
+    "${_stm32_core_os}/src/kv_store_stm32.cpp"
+    "${_stm32_core_os}/src/periodic_task_stm32.cpp"
+    "${_stm32_core_os}/src/callback_timers.cpp"
+    "${_stm32_core_os}/src/watchdog.cpp"
     src/startup_init.cpp
     src/mpu_config.cpp
     src/clocks.cpp
@@ -297,6 +340,9 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_stm32_cm7
     drivelink_stm32_boot
     drivelink_stm32_usb
+    drivelink_stm32_nor
+    drivelink_stm32_octospi
+    drivelink_lfs_kv
     drivelink_stm32_cmsis
     drivelink::hwcaps
     stm32h723_sys_app
@@ -314,6 +360,25 @@ if(DRIVELINK_H723_BENCH_STARTUP STREQUAL "fault")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_FAULT)
 elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "hang")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_HANG)
+elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "selftest")
+    target_sources(drivelink_h723_app PRIVATE src/m7b_bench.cpp)
+    target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_SELFTEST)
+elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "starve")
+    target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_STARVE)
+elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "late-start")
+    target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_LATE_START)
+elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "tim5-stall")
+    target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_TIM5_STALL)
 endif()
 target_link_options(drivelink_h723_app PRIVATE -Wl,--wrap=malloc,--wrap=free,--wrap=dcd_event_handler)
 drivelink_h723_finalize_elf(drivelink_h723_app "${CMAKE_CURRENT_SOURCE_DIR}/linker/app.ld")
+set(_app_stamp_script "${CMAKE_CURRENT_SOURCE_DIR}/config/stamp_bench_image.cmake")
+set_property(TARGET drivelink_h723_app APPEND PROPERTY LINK_DEPENDS "${_app_stamp_script}")
+add_custom_command(TARGET drivelink_h723_app POST_BUILD
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/drivelink_h723_app.bin.mode"
+    COMMAND "${CMAKE_COMMAND}"
+        "-DIMAGE=$<TARGET_FILE_DIR:drivelink_h723_app>/drivelink_h723_app.bin"
+        "-DMODE=${DRIVELINK_H723_BENCH_STARTUP}"
+        -P "${_app_stamp_script}"
+    VERBATIM
+)

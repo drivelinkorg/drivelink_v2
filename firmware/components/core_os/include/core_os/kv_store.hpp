@@ -14,9 +14,9 @@ inline constexpr size_t kKvNameMax = 15;
 /// Called once per namespace by `KvStore::listNamespaces`.
 using NamespaceFn = void (*)(void *ctx, const char *ns);
 
-/// A blob store of namespaces and keys: NVS on the device (the default
-/// partition, through the `nvs` handle API), an in-memory map natively (with
-/// fault injection, `core_os/native_kv.hpp`).
+/// A blob store of namespaces and keys. ESP-IDF uses the default NVS
+/// partition, STM32H723 uses littlefs, and native uses an in-memory map
+/// with fault injection (`core_os/native_kv.hpp`).
 ///
 /// Names are at most `kKvNameMax` characters. Every call is a configure-time
 /// operation: it may block on flash and must never run on a real-time path
@@ -57,17 +57,18 @@ private:
     detail::KvStoreState m_state;
 };
 
-/// What `nvsInit()` did.
-struct NvsInitResult {
+/// Result of initializing the persistence backend.
+struct KvInitResult {
     Err err;        ///< kOk when the store is usable
     Err first_err;  ///< what the first init returned (the reason for an erase)
     bool erased;    ///< the partition was erased and re-initialised: the stored data is gone
 };
 
-/// Initialise the store once at boot, before any `KvStore` call. On the
-/// device: `nvs_flash_init()`; if the partition has no free pages or was
-/// written by a newer NVS version, it is erased and initialised again (and
-/// `erased` says so). Natively: nothing to do.
-NvsInitResult nvsInit();
+/// Initialise the store once at boot, before any `KvStore` call. ESP-IDF
+/// erases and retries on exhausted NVS pages or an incompatible NVS version.
+/// STM32H723 formats only verified blank media on the first call per boot.
+/// After an I/O error, a setup or configuration caller can retry kvInit() to
+/// reprobe and mount existing media. Native initialization is a no-op.
+KvInitResult kvInit();
 
 } // namespace core_os

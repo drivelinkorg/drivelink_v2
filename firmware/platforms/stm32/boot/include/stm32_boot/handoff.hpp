@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <array>
 
 namespace stm32_boot {
 
@@ -9,6 +10,11 @@ inline constexpr uint32_t kHandoffMagic = 0x444C4837u;  // "DLH7"
 inline constexpr uint32_t kHandoffCurrentVersion = 1u;
 inline constexpr uint32_t kHandoffStartupVersion = 2u;
 inline constexpr uint32_t kHandoffBootPolicyVersion = 3u;
+inline constexpr uint32_t kHandoffNamedWatchdogVersion = 4u;
+// The legacy ECC flush word immediately follows the primary record. A
+// different value there indicates a flushed backup at a fixed offset.
+inline constexpr uint32_t kHandoffBackupMarker = 0x424B4837u;
+inline constexpr uint32_t kHandoffBackupOffset = 32u;  // relative to ECC flush word
 inline constexpr uint32_t kDfuRequestMagic = 0x524F4D44u;  // "ROMD"
 
 enum class ResetIntent : uint32_t {
@@ -22,6 +28,8 @@ enum class ResetIntent : uint32_t {
 };
 
 inline constexpr uint32_t kBootFlagCurrentBootCrashed = 1u << 0;
+inline constexpr uint32_t kBootFlagNamedWatchdog = 1u << 1;
+using WatchdogName = std::array<char, 16>;
 
 enum class CrashReason : uint32_t {
     None = 0u,
@@ -79,7 +87,9 @@ struct alignas(4) HandoffBlock {
     uint32_t crash_boot_seq;
     uint32_t reset_intent;
     uint32_t boot_flags;
-    uint32_t reserved[40];
+    uint32_t crash_task[4];
+    uint32_t bench_starve;
+    uint32_t reserved[35];
 };
 
 static_assert(sizeof(HandoffBlock) == 256u);
@@ -92,7 +102,8 @@ static_assert(offsetof(HandoffBlock, boot_seq) == 80u);
 
 inline constexpr uint32_t kHandoffV1Size = static_cast<uint32_t>(offsetof(HandoffBlock, early_pending));
 inline constexpr uint32_t kHandoffStartupSize = static_cast<uint32_t>(offsetof(HandoffBlock, boot_seq));
-inline constexpr uint32_t kHandoffBootPolicySize = static_cast<uint32_t>(offsetof(HandoffBlock, reserved));
+inline constexpr uint32_t kHandoffBootPolicySize = static_cast<uint32_t>(offsetof(HandoffBlock, crash_task));
+inline constexpr uint32_t kHandoffNamedWatchdogSize = static_cast<uint32_t>(offsetof(HandoffBlock, reserved));
 inline constexpr uint32_t kHandoffMaxSize = static_cast<uint32_t>(sizeof(HandoffBlock));
 
 uint32_t computeHandoffCrc32(const HandoffBlock& block, uint32_t size_bytes);
@@ -100,6 +111,7 @@ void refreshHandoffCrc(HandoffBlock& block);
 
 void initEmptyHandoff(HandoffBlock& block, uint32_t reset_flags);
 void upgradeHandoffToBootPolicy(HandoffBlock& block);
+void upgradeHandoffToNamedWatchdog(HandoffBlock& block);
 bool validateHandoff(const HandoffBlock& block);
 
 // Compute the pre-exception stack pointer from the stacked frame address, EXC_RETURN
@@ -128,9 +140,35 @@ void setResetFlags(HandoffBlock& block, uint32_t reset_flags);
 
 void recordCrash(HandoffBlock& block, const CrashInfo& info);
 bool readCrash(const HandoffBlock& block, CrashInfo& out);
+WatchdogName readWatchdogName(const HandoffBlock& block);
 void clearCrash(HandoffBlock& block);
 
 // Whole-word copy helper to/from volatile SRAM4 handoff storage.
 void copyHandoffFromVolatile(const volatile HandoffBlock& src, HandoffBlock& dst);
+
+// The caller supplies ordered, durable whole-word writes. A valid primary
+// always wins. Only publish a backup marker after its payload is durable.
+template <typename WriteWords>
+void publishHandoff(volatile HandoffBlock& primary, volatile HandoffBlock& backup,
+                    volatile uint32_t* marker, const HandoffBlock& next, WriteWords write)
+{
+    HandoffBlock previous{};
+    copyHandoffFromVolatile(primary, previous);
+    constexpr size_t words = sizeof(HandoffBlock) / sizeof(uint32_t);
+    if (validateHandoff(previous)) {
+        write(reinterpret_cast<volatile uint32_t*>(&backup),
+              reinterpret_cast<const uint32_t*>(&previous), words);
+        write(marker, &kHandoffBackupMarker, 1);
+    }
+    auto* dest = reinterpret_cast<volatile uint32_t*>(&primary);
+    const auto* source = reinterpret_cast<const uint32_t*>(&next);
+    constexpr uint32_t invalid = 0;
+    write(dest, &invalid, 1);
+    write(dest + 1, source + 1, words - 1);
+    write(dest, source, 1);
+}
+
+bool recoverHandoff(const volatile HandoffBlock& primary, const volatile HandoffBlock& backup,
+                    const volatile uint32_t& marker, HandoffBlock& out);
 
 }  // namespace stm32_boot

@@ -25,7 +25,12 @@ uint32_t minSizeForVersion(uint32_t version) {
     if (version == 2u) {
         return kHandoffStartupSize;
     }
-    return kHandoffBootPolicySize;
+    if (version == kHandoffBootPolicyVersion) {
+        return kHandoffBootPolicySize;
+    }
+    // Future records may extend either legacy prefix. Only v4 interpretation
+    // requires the watchdog fields to actually fall within the covered size.
+    return version == kHandoffNamedWatchdogVersion ? kHandoffNamedWatchdogSize : kHandoffBootPolicySize;
 }
 
 }  // namespace
@@ -78,6 +83,21 @@ void upgradeHandoffToBootPolicy(HandoffBlock& block) {
         block.version = kHandoffBootPolicyVersion;
     }
     refreshHandoffCrc(block);
+}
+
+void upgradeHandoffToNamedWatchdog(HandoffBlock& block) {
+    upgradeHandoffToBootPolicy(block);
+    if (block.version < kHandoffNamedWatchdogVersion) {
+        for (auto& word : block.crash_task) {
+            word = 0;
+        }
+        block.bench_starve = 0;
+        block.version = kHandoffNamedWatchdogVersion;
+        if (block.size < kHandoffNamedWatchdogSize) {
+            block.size = kHandoffNamedWatchdogSize;
+        }
+        refreshHandoffCrc(block);
+    }
 }
 
 bool validateHandoff(const HandoffBlock& block) {
@@ -192,6 +212,12 @@ void recordCrash(HandoffBlock& block, const CrashInfo& info) {
     if (block.size >= kHandoffBootPolicySize) {
         block.crash_boot_seq = block.boot_seq;
     }
+    if (block.version >= kHandoffNamedWatchdogVersion && block.size >= kHandoffNamedWatchdogSize) {
+        for (auto& word : block.crash_task) {
+            word = 0;
+        }
+        block.boot_flags &= ~kBootFlagNamedWatchdog;
+    }
     refreshHandoffCrc(block);
 }
 
@@ -213,6 +239,18 @@ bool readCrash(const HandoffBlock& block, CrashInfo& out) {
     return true;
 }
 
+WatchdogName readWatchdogName(const HandoffBlock& block) {
+    WatchdogName out{};
+    if (validateHandoff(block) && block.version >= kHandoffNamedWatchdogVersion &&
+        block.size >= kHandoffNamedWatchdogSize && block.crash_valid == 1u &&
+        block.crash_reason == static_cast<uint32_t>(CrashReason::Watchdog)) {
+        for (size_t i = 0; i < out.size(); ++i) {
+            out[i] = static_cast<char>((block.crash_task[i / 4] >> (8 * (i % 4))) & 0xffu);
+        }
+    }
+    return out;
+}
+
 void clearCrash(HandoffBlock& block) {
     if (!validateHandoff(block)) {
         initEmptyHandoff(block, 0u);
@@ -232,6 +270,12 @@ void clearCrash(HandoffBlock& block) {
     if (block.size >= kHandoffBootPolicySize) {
         block.crash_boot_seq = 0u;
     }
+    if (block.version >= kHandoffNamedWatchdogVersion && block.size >= kHandoffNamedWatchdogSize) {
+        for (auto& word : block.crash_task) {
+            word = 0;
+        }
+        block.boot_flags &= ~kBootFlagNamedWatchdog;
+    }
     refreshHandoffCrc(block);
 }
 
@@ -242,6 +286,21 @@ void copyHandoffFromVolatile(const volatile HandoffBlock& src, HandoffBlock& dst
     for (size_t i = 0; i < total_words; ++i) {
         dst_words[i] = src_words[i];
     }
+}
+
+bool recoverHandoff(const volatile HandoffBlock& primary, const volatile HandoffBlock& backup,
+                    const volatile uint32_t& marker, HandoffBlock& out)
+{
+    copyHandoffFromVolatile(primary, out);
+    if (validateHandoff(out)) {
+        return true;
+    }
+    // Legacy loaders wrote a different value. Never read the unseeded backup.
+    if (marker == kHandoffBackupMarker) {
+        copyHandoffFromVolatile(backup, out);
+        return validateHandoff(out);
+    }
+    return false;
 }
 
 }  // namespace stm32_boot

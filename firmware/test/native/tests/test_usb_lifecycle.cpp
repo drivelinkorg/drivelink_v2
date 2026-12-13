@@ -756,3 +756,19 @@ TEST_CASE("UsbLifecycle: duplicate onSuspend reports newly_requested once and SE
         CHECK(usb.state() == LifecycleState::Active);
     }
 }
+
+TEST_CASE("Repeated USB recovery attempts cannot indefinitely report progress")
+{
+    stm32_usb::RecoveryProgress progress;
+    CHECK(progress.servicePass(10));
+    for (int64_t now = 0; now < 900'000; now += 50'000) {
+        progress.beginAttempt(20 + now);
+        CHECK(progress.creditAttempt(20 + now) == (now < 500'000));
+        CHECK(progress.servicePass(20 + now + 1) == (now < 500'000));
+    }
+    CHECK_FALSE(progress.servicePass(900'000));
+    CHECK(progress.servicePass(1'000'000));
+    // Healthy idle passes restored a new recovery allowance.
+    progress.beginAttempt(1'000'001);
+    CHECK(progress.creditAttempt(1'000'002));
+}

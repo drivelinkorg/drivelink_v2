@@ -65,7 +65,7 @@ core_os::KvStore &kvStore()
 /// core boots either way (with the defaults when nothing could be read).
 void initNvs()
 {
-    const core_os::NvsInitResult r = core_os::nvsInit();
+    const core_os::KvInitResult r = core_os::kvInit();
     if (r.erased) {
         DIAG_ERROR(diag::codes::core::kNvsInitFailed, r.first_err, kNvsInitErased, 0);
     }

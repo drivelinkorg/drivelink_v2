@@ -20,8 +20,19 @@ reads the same JSON.
 | `DTCM` | `0x20000000` | 128 KB | Main stack at bottom growing toward `0x20000000` (overflow faults rather than corrupting `.data`/`.bss`), then `.data`/`.bss` |
 | `AXISRAM` | `0x24000000` | 320 KB | `.axisram_bss` including FreeRTOS `ucHeap` (64 KB), shared by the RTOS and C++ allocations, zeroed before `__libc_init_array` |
 | `D2_DMA` | `0x30000000` | 32 KB | D2 SRAM1+2 (`DRIVELINK_DMA_DATA` / `DRIVELINK_DMA_BUFFER`, Non-Cacheable, initialized before `__libc_init_array`) |
-| `SRAM4_RET` | `0x38000000` | 4 KB | `.sram4_handoff` (versioned `HandoffBlock` + ECC flush word) followed by `.sram4_retained` |
+| `SRAM4_RET` | `0x38000000` | 4 KB | `.sram4_handoff` (primary and backup handoff records plus ECC flush words) followed by `.sram4_retained` |
 | `SRAM4_BDMA` | `0x38001000` | 12 KB | Reserved for D3 BDMA buffers (M11) |
+
+## External NOR layout
+
+The 8 MiB OCTOSPI1 device is separate from internal flash. The
+`nor.regions` section in `memory_map.json` assigns the image slots and
+boot state to M9, the scratch sectors to bench images and the last
+1 MiB to littlefs KV. CMake checks sector alignment, region boundaries
+and image capacity before generating `target/memory_map.hpp`.
+The [board NOR configuration](config/nor_bus.hpp) supplies the six port-1
+pin functions and derives the prescaler from the H723 clock plan. The app
+and a future loader can share it with their own clock and wait functions.
 
 ## MPU Map (Cortex-M7)
 
@@ -53,7 +64,8 @@ Defined in [target_config.hpp](config/target_config.hpp) as `constexpr` `kClockP
 - **Bus dividers:** `D1CPRE=/1` (480 MHz CPU), `HPRE=/2` (240 MHz AXI/AHB & timers), `D1PPRE/D2PPRE1/D2PPRE2/D3PPRE=/2` (120 MHz APB1–4).
 - **Flash:** `3` wait states (`FLASH_LATENCY_3`) and `WRHIGHFREQ = 3`.
 - **Kernel note (M7/M9/M11):** `PLL1Q` (`48 MHz`) is also the default kernel clock for `SPI1/2/3` and `SDMMC1`, capping the board's `SPI1` NOR at `24 MHz`. Later phases may move USB or SPI1 to `PLL3` by changing `kClockPlan` alone.
-- **Monotonic clock (`TIM6`):** Reserved as the 1 MHz monotonic timebase (`kMonotonicTimerName`); M10 must not allocate `TIM6`. Interrupts must not remain masked for >= 65.536 ms.
+- **Monotonic clock and timer alarm:** TIM5 runs at 1 MHz with a 32-bit
+  counter. The board reserves TIM5, and TIM6 is available for a later backend.
 
 ## Runtime Ownership & Memory Budget
 
@@ -99,7 +111,9 @@ and retries without erasing retained crash history. Entering ROM DFU via BOOT0
 and returning via programmer Go (`-s 0x08000000`) normalizes through a clean
 hardware reset, clears the startup failure guard, and launches the newly
 flashed app while retaining historical crash records. Intentional application
-reboots preserve crash history without displaying an old fault LED.
+reboots preserve crash history. The loader prefers the committed primary
+record and falls back to a flushed backup during a torn update. Match the loader and app when running bench images so both use
+the same retained-record publication protocol.
 
 The board runs TinyUSB CDC ACM at full speed on USB1 OTG HS with the internal
 PHY and a 48 MHz PLL1Q clock. The VID/PID `1209:0010` is shared and reserved
@@ -120,7 +134,8 @@ Controller restart disables `OTG_HS_IRQn`, tears down TinyUSB, un-gates
 `PCGCCTL` and resets `USB1OTGHS` via `RCC->AHB1RSTR`, enforces a minimum 30 ms
 disconnect interval, and reinitializes cleanly. The board has no VBUS sense
 input. The link observes bus events and ignores DTR. M7a serves the time
-protocol on the shared Link. Core diagnostics, watchdog supervision and
+protocol on the shared Link. The app mounts littlefs KV and supervises the
+main, USB, Link, timer service and periodic workers with IWDG. Core diagnostics and
 actuator arming enter in later phases.
 
 ## Build & Bench Flash

@@ -431,7 +431,7 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
     if not isinstance(doc, dict):
         fail(where, "must be a mapping")
     required = {"name", "title", "mcu", "link", "pins"}
-    allowed = required | {"led", "external_flash", "default_layout"}
+    allowed = required | {"led", "external_flash", "default_layout", "reserved_units"}
     extra = set(doc) - allowed
     if extra:
         fail(where, f"unknown keys: {sorted(extra)}")
@@ -541,6 +541,30 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
                 fail(fw, f"flash pin {pn} must be 'reserved'")
         flashes.append({"part": fl["part"], "bus": fl["bus"], "unit": fl["unit"], "size_kb": fl["size_kb"]})
 
+    raw_reserved = doc.get("reserved_units", [])
+    if not isinstance(raw_reserved, list):
+        fail(f"{where}: reserved_units", "must be a list")
+    reserved = {}
+    fixed_units = {(af["peripheral"], af["unit"]) for pin in mcu["pins"] for af in pin["alt_funcs"]}
+    for idx, entry in enumerate(raw_reserved):
+        rw = f"{where}: reserved_units[{idx}]"
+        if not isinstance(entry, dict) or set(entry) != {"peripheral", "unit", "label"}:
+            fail(rw, "must have exactly peripheral, unit and label")
+        peripheral, unit = entry["peripheral"], entry["unit"]
+        if not isinstance(peripheral, str) or peripheral not in PERIPHERALS or peripheral == "gpio":
+            fail(rw, "invalid peripheral")
+        if not is_int(unit) or not 0 <= unit <= 254:
+            fail(rw, "'unit' must be 0..254")
+        key = (peripheral, unit)
+        in_pool = any(pool["peripheral"] == peripheral and
+                      pool["first_unit"] <= unit < pool["first_unit"] + pool["unit_count"]
+                      for pool in mcu["pools"])
+        if key not in fixed_units and not in_pool:
+            fail(rw, "unit is absent from the MCU's hardware capabilities")
+        if key in reserved:
+            fail(rw, "duplicate reserved unit")
+        reserved[key] = {"peripheral": peripheral, "unit": unit, "label": _label(rw, entry["label"])}
+
     is_main = transport in MAIN_TRANSPORTS
     if is_main and "default_layout" not in doc:
         fail(where, f"a {transport} board is a main controller and needs a 'default_layout'")
@@ -570,7 +594,10 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
     }
     if default_layout:  # in the hash only where there is one, so aux board hashes stay
         board["default_layout"] = default_layout
+    if reserved:
+        board["reserved_units"] = [reserved[key] for key in sorted(reserved)]
     board["hash"] = canonical_crc32({"registry": registry["hash"], "mcu": mcu["hash"], "board": board})
+    board.setdefault("reserved_units", [])
     board.setdefault("default_layout", [])
     return board
 

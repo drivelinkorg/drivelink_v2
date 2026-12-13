@@ -82,6 +82,7 @@ public:
     bool sleepUntil(Tick& last_wake, Tick period);
 
 private:
+    friend class TaskTimer;
     static void entry(void* arg);
 
     Body m_body;

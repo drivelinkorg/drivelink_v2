@@ -36,8 +36,8 @@ phase. The phase's planning stage re-rates it.
 | M5 | Retire the S3 console | 4 | 5 | merged | [#243](https://github.com/drivelinkorg/drivelink_v2/pull/243) |
 | M6 | Arm toolchain, `vendor/`, H723 skeleton, `fw-h723` | 8 | 9 | merged | [#235](https://github.com/drivelinkorg/drivelink_v2/pull/235) |
 | M7 | H723 core bring-up (USB CDC, KV, watchdog, crash record) | 9 | 10 | in progress | |
-| M7a | STM32 runtime, loader recovery, CDC and shared Link | 9 | 10 | in review | [#244](https://github.com/drivelinkorg/drivelink_v2/pull/244) |
-| M7b | NOR, KV, timer adapters and watchdog supervision | 8 | 10 | planned | |
+| M7a | STM32 runtime, loader recovery, CDC and shared Link | 9 | 10 | merged | [#244](https://github.com/drivelinkorg/drivelink_v2/pull/244), [#245](https://github.com/drivelinkorg/drivelink_v2/pull/245), [#246](https://github.com/drivelinkorg/drivelink_v2/pull/246) |
+| M7b | NOR, KV, timer adapters and watchdog supervision ([plan](phase-m7b.md)) | 8 | 10 | in review | [#247](https://github.com/drivelinkorg/drivelink_v2/pull/247) |
 | M7c | Core, mock layout, USB-loss DISARM, host tools and qualification | 9 | 10 | planned | |
 | M8 | Bench and HIL with two main boards | 5 | 7 | planned | |
 | M9 | H723 bootloader and OTA | 8 | 8 | planned | |
@@ -65,7 +65,7 @@ Why the highest ratings:
 ## Decisions
 
 Every decision is logged with its id in [decisions.md](decisions.md) (D-0a
-to D-106, 2026-12-12). D-65 to D-77 settle an independent review's open
+to D-113, 2026-12-12). D-65 to D-77 settle an independent review's open
 points. The most consequential:
 
 - **No release from `main` until this line is done; correctness and
@@ -276,12 +276,52 @@ without USB enumeration, uses TIM6 for monotonic time, and answers the
 production time ping over full-speed TinyUSB CDC. The UID serial and
 development VID/PID are in the [H723 README](../../firmware/targets/stm32h723/README.md).
 The [shared Link](../../firmware/components/link/README.md) carries USB
-connection tokens through its queues. M7b adds storage, the remaining
-timer adapters and watchdog supervision. M7c must consume the USB loss
+connection tokens through its queues and handles bounded TX backpressure.
+The follow-ups moved app ownership into static `AppRuntime`, added the
+USB restart lifecycle and diagnostics, and introduced handoff v3 with
+boot sequence and reset intent. M7b adds storage, the remaining timer
+adapters and watchdog supervision, including named crash records in
+handoff v4. M7c must consume the USB loss
 signal for D-36, run structured diagnostics and qualify timing with the
 full core. The [hardware checklist](../hardware-checklist.md#m7a-h723-usb-cdc-and-recovery)
 tracks bench cases deferred for unavailable ports. See the
 [M7a checklist](phase-m7a.md).
+
+**M7b (NOR, KV, timer adapters and watchdog supervision).** Adds the
+OCTOSPI1 indirect-mode driver (`30 MHz` on `HCLK3 / 8`) and W25Q64 command
+layer supporting Winbond FV/JV (`EF 40 17`), JV-DTR SDR (`EF 70 17`), and
+Puya PY25Q64HA (`85 20 17`), the NOR partition map in `memory_map.json`,
+vendored `littlefs v2.11.3` with the `LfsKv` atomic-rename KV backend
+(auto-formatting only verified blank media), `core_os::kvInit()` / `KvStore`,
+the 1 MHz TIM5 monotonic clock and alarm queue (`TaskTimer`, `PeriodicTask`,
+`PeriodicTimer`, `OneShotTimer`, `timer_service`), `Link::workerProgress()`,
+the top-priority IWDG `WatchdogSupervisor`, handoff v4 named watchdog crash
+records, and `Board::reserved_units` in `hwcaps` (WeAct reserves TIM5,
+freeing TIM6). See [STM32 NOR](../../firmware/platforms/stm32/nor/README.md),
+[STM32 OCTOSPI](../../firmware/platforms/stm32/octospi/README.md),
+[littlefs KV](../../firmware/components/core_os/backend/littlefs/README.md),
+[STM32 core_os](../../firmware/platforms/stm32/core_os/README.md),
+[shared Link](../../firmware/components/link/README.md),
+[H723 target README](../../firmware/targets/stm32h723/README.md), and the
+[M7b checklist](phase-m7b.md). Bench verification on the unloaded WeAct
+MiniSTM32H723 passed NOR/KV persistence across NRST and USB power cycles,
+10,000 × 1 kHz (`10 µs` max lateness) and 1,000 × 100 Hz (`4 µs` max
+lateness) zero-missed timing, `starve` single IWDG reset to 8-blink
+`link_rx` attribution, and restored normal-app unconnected USB startup plus
+CDC 100-ping (`median 137.0 µs`, `p95 213 µs`, `max 312 µs`) and
+partial-frame reconnect smoke (`recovery_s 17.332` on `COM10`); see
+[hardware-log.md](../hardware-log.md). Known limits: task stack high-water
+marks without SWD stay deferred to M7c in the
+[M7b hardware checklist](../hardware-checklist.md#m7b-h723-nor-timers-and-watchdog),
+alongside M7a's deferred bench checks. Deviation from initial plan: expanded
+the W25Q64 JEDEC allowlist with the WeAct-documented Winbond JV-DTR and Puya
+PY25Q64HA IDs after the first physical probe returned `UnsupportedDevice`.
+
+The PR review follow-up adds a retained backup, terminal watchdog expiry
+with a TIM5 liveness check, callback cancellation fences, and read-only KV
+mount and recovery. Original bench observations apply to the prior images.
+See the updated hardware checklist for review-fix image qualification and
+consecutive counter and JEDEC observations.
 
 ## Notes for later phases
 
@@ -390,7 +430,18 @@ tracks bench cases deferred for unavailable ports. See the
   them. The `aux_*` pin types still lack `function` keys.
 - **M6, M7 (resolved in M6).** Arm GNU Toolchain `14.3.rel1`, `vendor/`, and `STMicroelectronics` LL/CMSIS/FreeRTOS sources are now in place (`tools/setup_windows.py arm`, `tools/bench_fw.py h723` reading `DRIVELINK_STM32_PROGRAMMER_CLI` with separate `bench-h723.lock`), and M6 verified LDO `PWR_CR3` handling (app-only single-write) and `0x1FF09800` ROM DFU entry on hardware. ST's `LL_RCC_GetSystemClocksFreq()` leaves `CPUCLK_Frequency` unset (`0`), so `queryClockRates()` computes CPU clock from `SYSCLK_Frequency` via `D1CorePrescTable`.
 - **M7, M9.** `UID_BASE` (`0x1FF1E800`) is blocked by MPU Region 0 (4 GB background deny); add a Read-Only MPU region before reading device identity. `PWR_CR3.USB33DEN` is a valid second `PWR_CR3` write (only the supply-configuration bits are write-once). Reset the USB OTG core via `AHB1RSTR` before starting TinyUSB, and add a boot counter / crash-loop guard in the reserved handoff words so an early crash shows its LED code before rebooting. M9 adds an RW MPU flash window with cache maintenance when programming flash, a flash image CRC + fault handler for flash ECC errors during app validation, and support for hardware-IWDG boards (`IWDG1_SW = 0`). M11 must zero/initialize SRAM4 BDMA and unused D2/AXI SRAM buffers before DMA/BDMA reads them.
-- **M7, M9, M11.** `PLL1Q` (`48 MHz` for USB) is also the default kernel clock for `SPI1/2/3` and `SDMMC1`, capping the WeAct board's `SPI1` NOR at `24 MHz`; move USB or SPI1 to `PLL3` inside `kClockPlan` (`target_config.hpp`) when higher NOR clock is needed.
+- **M7, M9, M11.** `PLL1Q` (`48 MHz` for USB) is also the default kernel clock for `SPI1/2/3` and `SDMMC1`. Since M7b's planning the NOR is the OCTOSPI1 W25Q64 on the `HCLK3` kernel clock (D-107), so this caps only the unused `SPI1` W25Q64 and M11's SPI buses; move USB or SPI to `PLL3` inside `kClockPlan` (`target_config.hpp`) when they need more.
+- **M7c, M9, M10, M11.** M7b's implementation (D-107 to D-113) sets the
+  following contracts for later phases:
+  - **M7c:** report initialization errors from M7b's saved `KvInitResult`
+    via `NvsInitFailed` without calling `kvInit()` again; review output
+    handling before watchdog reset separately; measure stack high-water
+    marks for `watchdog`, `timer_service`, and the littlefs/config task via
+    structured `GetTaskStats`; run M7a's deferred bench checks.
+  - **M9:** reuse `firmware/platforms/stm32/nor/` and `octospi/` in the
+    loader, with slots from `memory_map.json`.
+  - **M10:** TIM5 is board-reserved (`reserved_units`) and TIM6 is free.
+  - **M11:** the SPI1 W25Q64 stays reserved and unused.
 - **M7.** VBUS reaches no MCU pin on the WeAct board (schematic V1.2,
   checked in M3b), so the board can't sense a cable detach. The detach
   rule relies on the suspend or bus reset it sees (D-73).

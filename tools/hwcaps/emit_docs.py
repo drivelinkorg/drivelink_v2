@@ -100,6 +100,12 @@ def gen_board_doc(board: dict[str, Any], mcu: dict[str, Any], board_value: int) 
         f"| Module pins | {_module_pin_count(board, mcu)} of {len(mcu['pins'])} |",
         f"| Table hash | `0x{board['hash']:08X}` |",
         "",
+        *(
+            ["## Reserved peripheral units", ""]
+            + [f"- {entry['peripheral']} {entry['unit']} (`{entry['label']}`)" for entry in board["reserved_units"]]
+            + [""]
+            if board["reserved_units"] else []
+        ),
         "## Pins",
         "",
         "| Pin | Code | Module use | Flags | Label |",

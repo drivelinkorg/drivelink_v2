@@ -32,6 +32,12 @@ uint8_t blinkCountForCode(LedCode code) {
             return 9u;
         case LedCode::DfuArming:
             return 0u;
+        case LedCode::SelfTestPass:
+            return 11u;
+        case LedCode::SelfTestFail:
+            return 12u;
+        case LedCode::SelfTestTimingFail:
+            return 13u;
     }
     return 9u;
 }
@@ -74,6 +80,22 @@ bool ledStateAt(LedCode code, uint32_t elapsed_ms) {
         return false;
     }
     return (phase % kBlinkPeriodMs) < kBlinkOnMs;
+}
+
+bool ledGroupStateAt(std::span<const uint8_t> groups, uint32_t elapsed_ms) {
+    uint32_t cycle = 2u * kPauseMs;
+    for (const auto count : groups) {
+        cycle += count * kBlinkPeriodMs + kPauseMs;
+    }
+    uint32_t phase = elapsed_ms % cycle;
+    for (const auto count : groups) {
+        const uint32_t burst = count * kBlinkPeriodMs;
+        if (phase < burst + kPauseMs) {
+            return phase < burst && (phase % kBlinkPeriodMs) < kBlinkOnMs;
+        }
+        phase -= burst + kPauseMs;
+    }
+    return false;
 }
 
 }  // namespace stm32_boot

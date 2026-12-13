@@ -199,7 +199,27 @@ class BoardsTest(unittest.TestCase):
         weact = self.boards["weact_mini_stm32h723"]
         self.assertEqual(len(_module_pins(weact, self.mcus["stm32h723vgtx"])), 62)
         self.assertEqual(weact["led_pin"], 0x43)
+        self.assertEqual(weact["reserved_units"], [{"peripheral": "timer", "unit": 5, "label": "system_timer"}])
+        self.assertEqual(s3["reserved_units"], [])
         self.assertEqual(len({b["hash"] for b in self.boards.values()}), 4)
+
+    def test_reserved_units_are_canonical_and_must_exist(self):
+        source = (gen.DEFAULT_DEFS / "boards/weact_mini_stm32h723.yaml").read_text(encoding="utf-8")
+        original = "  - {peripheral: timer, unit: 5, label: system_timer}"
+        second = "  - {peripheral: timer, unit: 2, label: other}"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "weact_mini_stm32h723.yaml"
+
+            def load(lines):
+                path.write_text(source.replace(original, lines), encoding="utf-8")
+                return model.load_board(path, self.defs["registry"], self.mcus, self.types)
+
+            self.assertEqual(load(original + "\n" + second)["hash"],
+                             load(second + "\n" + original)["hash"])
+            with self.assertRaisesRegex(model.SpecError, "absent"):
+                load(original.replace("unit: 5", "unit: 254"))
+            with self.assertRaisesRegex(model.SpecError, "duplicate"):
+                load(original + "\n" + original)
 
     def test_board_hash_follows_the_mcu(self):
         s3 = self.boards["esp32s3_devkit"]

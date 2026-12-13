@@ -346,6 +346,12 @@ def gen_board_source(board: dict[str, Any]) -> str:
         flash_span = "kExternalFlash"
     else:
         flash_span = "std::span<const ExternalFlash>{}"
+    reserved = board["reserved_units"]
+    if reserved:
+        lines.append(f"constexpr std::array<ReservedUnit, {len(reserved)}> kReservedUnits{{ {{")
+        for entry in reserved:
+            lines.append(f'    {{{PERIPH_CPP[entry["peripheral"]]}, {entry["unit"]}U, "{entry["label"]}"}},')
+        lines.extend(["} };", ""])
     layout = board["default_layout"]
     if layout:
         for i, e in enumerate(layout):
@@ -383,6 +389,7 @@ def gen_board_source(board: dict[str, Any]) -> str:
             f"    {led_high},",
             f"    {flash_span},",
             f"    {layout_span},",
+            *(["    kReservedUnits,"] if reserved else []),
             "};",
             "",
             "} // namespace drivelink::hwcaps",

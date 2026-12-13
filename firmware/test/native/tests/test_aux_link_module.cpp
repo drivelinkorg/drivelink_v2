@@ -20,6 +20,8 @@
 #include "core_os/native_diag.hpp"
 #include "core_os/native_task.hpp"
 #include "diag_table.hpp"
+#include "drivelink/aux_common/configure_check.hpp"
+#include "drivelink/hwcaps/registry.hpp"
 #include "drivelink/protocol/gen/type_actuator_mock.hpp"
 #include "drivelink/protocol/gen/type_bus_sim.hpp"
 #include "drivelink/protocol/gen/type_imu_mock.hpp"
@@ -541,4 +543,31 @@ TEST_CASE("Paused actions: a non-real-time loop without link.aux still allows th
     config.join();
     CHECK(status.ok());
     c.params().setArmed(false);
+}
+
+TEST_CASE("Aux CONFIGURE rejects a board-reserved timer without consuming the alternate timer")
+{
+    namespace aux = drivelink::aux_common;
+    namespace wire = drivelink::protocol::aux_link;
+    namespace hw = drivelink::hwcaps;
+    aux::Board board{};
+    board.hardware = &hw::kBoardWeactMiniStm32h723;
+    board.max_channels = 2;
+    board.limits.servo_freq_min_hz = 50;
+    board.limits.servo_freq_max_hz = 50;
+    wire::ConfigureRequest request{};
+    request.count = 2;
+    for (uint8_t i = 0; i < request.count; ++i) {
+        request.channels[i].cls = wire::ChannelClass::Servo;
+        request.channels[i].servo = {
+            .pwm_pin = hw::stm32Pin('A', 0), .pwm_freq_hz = 50,
+            .unit = static_cast<uint8_t>(i == 0 ? 5 : 2),
+        };
+    }
+    aux::Plan plan{};
+    hw::LayoutChecker checker;
+    const auto result = aux::checkConfigure(board, request, plan, checker);
+    CHECK(result.results[0] == wire::ConfigResult::OutOfRange);
+    CHECK(result.results[1] == wire::ConfigResult::Ok);
+    CHECK(plan.channels[1].pins[0].unit == 2);
 }

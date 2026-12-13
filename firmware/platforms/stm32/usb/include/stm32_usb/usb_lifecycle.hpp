@@ -66,4 +66,38 @@ private:
     void* m_loss_ctx = nullptr;
 };
 
+// Service-task owned. Teardown/reinit retries have a single grace window
+// until the service has made sustained progress, including while disconnected.
+class RecoveryProgress {
+public:
+    void beginAttempt(int64_t now_us) {
+        if (m_recovery_started < 0) {
+            m_recovery_started = now_us;
+        }
+        m_stable_since = -1;
+    }
+
+    bool creditAttempt(int64_t now_us) const {
+        return m_recovery_started >= 0 && now_us - m_recovery_started < 500'000;
+    }
+
+    bool servicePass(int64_t now_us) {
+        if (m_recovery_started < 0) {
+            return true;
+        }
+        if (m_stable_since < 0) {
+            m_stable_since = now_us;
+        }
+        if (now_us - m_stable_since >= 100'000) {
+            m_recovery_started = -1;
+            return true;
+        }
+        return creditAttempt(now_us);
+    }
+
+private:
+    int64_t m_recovery_started = -1;
+    int64_t m_stable_since = -1;
+};
+
 }  // namespace stm32_usb

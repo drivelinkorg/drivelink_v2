@@ -23,9 +23,8 @@ constexpr BoardTargetConfig boardConfigFor(drivelink::hwcaps::BoardId id) {
 
 inline constexpr auto kSelectedBoard = boardConfigFor(drivelink::hwcaps::BoardId::WeactMiniStm32h723);
 
-// Monotonic 1 MHz timebase peripheral reservation (M10 must not allocate TIM6).
-inline constexpr const char* kMonotonicTimerName = "TIM6";
-inline constexpr uint32_t kMonotonicMaxIrqMaskUs = 65'536u;
+// The board reserves TIM5 for the 1 MHz timebase and alarm.
+inline constexpr const char* kMonotonicTimerName = "TIM5";
 
 // AN2606 Pattern 10 STM32H72xxx/73xxx system-memory ROM bootloader entry address
 // (verified against AN2606 and WeAct MiniSTM32H723 hardware).

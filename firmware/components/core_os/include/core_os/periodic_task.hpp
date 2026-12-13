@@ -11,8 +11,8 @@ namespace core_os {
 /// A task that calls `fn(ctx, elapsed_periods)` once per period.
 ///
 /// On the device it is an `rtos_util::StoppableTask` woken by an
-/// `rtos_util::TaskTimer` (a periodic esp_timer), so the rate does not depend
-/// on `CONFIG_FREERTOS_HZ`; natively it is a `std::thread` that sleeps until
+/// `rtos_util::TaskTimer`, so the rate does not depend on the FreeRTOS tick.
+/// Natively a `std::thread` sleeps until
 /// each deadline. A late wake-up is not made up with extra calls: the next
 /// call gets the number of periods that went by (the catch-up count), so
 /// `dt = elapsed × period`.

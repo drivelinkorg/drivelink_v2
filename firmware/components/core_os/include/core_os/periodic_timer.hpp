@@ -6,7 +6,10 @@ namespace core_os {
 // the config caller. stop() fences callbacks before releasing their context.
 class PeriodicTimer {
 public:
+    PeriodicTimer() = default;
     ~PeriodicTimer();
+    PeriodicTimer(const PeriodicTimer&) = delete;
+    PeriodicTimer& operator=(const PeriodicTimer&) = delete;
     Err start(const char *name, uint32_t period_us, OneShotFn fn, void *ctx);
     void stop();
 private:

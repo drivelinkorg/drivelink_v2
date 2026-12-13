@@ -1,5 +1,5 @@
 // core_os, ESP-IDF backend: the KvStore on NVS (default partition, handle
-// API), nvsInit(), the boot info (reset reason, RTC no-init crash counter,
+// API), kvInit(), the boot info (reset reason, RTC no-init crash counter,
 // reboot) and the one-shot timer (esp_timer).
 
 #include <array>
@@ -114,9 +114,9 @@ Err KvStore::listNamespaces(NamespaceFn fn, void *ctx)
     return ESP_OK;
 }
 
-NvsInitResult nvsInit()
+KvInitResult kvInit()
 {
-    NvsInitResult r{ESP_OK, ESP_OK, false};
+    KvInitResult r{ESP_OK, ESP_OK, false};
     esp_err_t err = nvs_flash_init();
     r.first_err = err;
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {

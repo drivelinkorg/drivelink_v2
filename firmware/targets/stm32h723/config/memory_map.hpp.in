@@ -15,6 +15,24 @@ inline constexpr uint32_t kAppFlashOrigin    = @MM_FLASH_APP_ORIGIN@u;
 inline constexpr uint32_t kAppFlashSize      = @MM_FLASH_APP_SIZE@u;
 inline constexpr uint32_t kAppFlashEnd       = kAppFlashOrigin + kAppFlashSize;
 
+namespace nor {
+
+struct Region {
+    uint32_t offset;
+    uint32_t size;
+};
+
+inline constexpr uint32_t kCapacity = @MM_NOR_CAPACITY@u;
+inline constexpr uint32_t kSectorSize = @MM_NOR_SECTOR_SIZE@u;
+inline constexpr Region kStaging{@MM_NOR_STAGING_OFFSET@u, @MM_NOR_STAGING_SIZE@u};
+inline constexpr Region kPrevious{@MM_NOR_PREVIOUS_OFFSET@u, @MM_NOR_PREVIOUS_SIZE@u};
+inline constexpr Region kBootState{@MM_NOR_BOOT_STATE_OFFSET@u, @MM_NOR_BOOT_STATE_SIZE@u};
+inline constexpr Region kReserved{@MM_NOR_RESERVED_OFFSET@u, @MM_NOR_RESERVED_SIZE@u};
+inline constexpr Region kBenchScratch{@MM_NOR_BENCH_SCRATCH_OFFSET@u, @MM_NOR_BENCH_SCRATCH_SIZE@u};
+inline constexpr Region kKv{@MM_NOR_KV_OFFSET@u, @MM_NOR_KV_SIZE@u};
+
+}  // namespace nor
+
 inline constexpr uint32_t kItcmOrigin        = @MM_RAM_ITCM_ORIGIN@u;
 inline constexpr uint32_t kItcmSize          = @MM_RAM_ITCM_SIZE@u;
 inline constexpr uint32_t kDtcmOrigin        = @MM_RAM_DTCM_ORIGIN@u;
@@ -32,7 +50,10 @@ inline constexpr uint32_t kHandoffAddress    = kSram4RetOrigin + @MM_HANDOFF_OFF
 inline constexpr uint32_t kEccFlushAddress   = kSram4RetOrigin + @MM_ECC_FLUSH_OFFSET@u;
 
 static_assert((@MM_HANDOFF_OFFSET@u + sizeof(stm32_boot::HandoffBlock)) <= @MM_ECC_FLUSH_OFFSET@u);
-static_assert((@MM_ECC_FLUSH_OFFSET@u + sizeof(uint32_t)) <= kSram4RetSize);
+inline constexpr uint32_t kHandoffReservedBytes =
+    @MM_ECC_FLUSH_OFFSET@u + stm32_boot::kHandoffBackupOffset + sizeof(stm32_boot::HandoffBlock);
+static_assert(kHandoffReservedBytes == @MM_SRAM4_HANDOFF_RESERVED_BYTES@u);
+static_assert(kHandoffReservedBytes <= kSram4RetSize);
 
 inline constexpr stm32_boot::MemoryRange kAppRamRanges[] = {
     {kDtcmOrigin, kDtcmOrigin + kDtcmSize},
