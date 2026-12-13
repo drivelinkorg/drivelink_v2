@@ -121,9 +121,9 @@ if(MM_SRAM4_HANDOFF_RESERVED_BYTES GREATER MM_RAM_SRAM4_RET_SIZE)
 endif()
 # The safe-mode crash counter: magic, count, check and its own ECC flush word.
 math(EXPR _crash_counter_mod "${MM_CRASH_COUNTER_OFFSET} % 4")
-math(EXPR _crash_counter_end "${MM_CRASH_COUNTER_OFFSET} + 16")
+math(EXPR MM_SRAM4_RESERVED_BYTES "${MM_CRASH_COUNTER_OFFSET} + 16")
 if(NOT _crash_counter_mod EQUAL 0 OR MM_CRASH_COUNTER_OFFSET LESS MM_SRAM4_HANDOFF_RESERVED_BYTES OR
-   _crash_counter_end GREATER MM_RAM_SRAM4_RET_SIZE)
+   MM_SRAM4_RESERVED_BYTES GREATER MM_RAM_SRAM4_RET_SIZE)
     message(FATAL_ERROR "crash_counter_offset must be word aligned, after the handoff backup and within SRAM4_RET")
 endif()
 

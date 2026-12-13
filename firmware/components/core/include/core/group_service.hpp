@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/connection_guard.hpp"
+
 #include <memory>
 #include <span>
 #include "core/param_service.hpp"
@@ -59,7 +61,7 @@ public:
     Status configure(GroupKind kind, uint8_t id, uint8_t loop, uint16_t divider,
                      std::span<const Ref> refs, bool armed = false);
     Status enable(uint8_t id, bool enabled);
-    Status clear(GroupKind kind, uint8_t id, bool armed = false);
+    Status clear(GroupKind kind, uint8_t id, bool armed = false, const ConnectionGuard &origin = {});
 
     // Split staging API for deterministic tests; complete must follow success.
     Status stageConfig(GroupKind kind, uint8_t id, uint8_t loop, uint16_t divider,

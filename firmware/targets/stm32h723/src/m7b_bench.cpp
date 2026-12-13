@@ -21,6 +21,14 @@ constexpr uint32_t kTimerSamples = 1000;
 constexpr uint32_t kFastSamples = 10'000;
 constexpr uint32_t kEqualDelayUs = 20'000;
 
+constexpr int equalDeadlineError(uint32_t armed, bool refused_when_full, uint32_t fired, uint32_t max_late_us)
+{
+    if (armed && refused_when_full && fired == armed && max_late_us < kFastUs) { return 0; }
+    return static_cast<int>(1 + armed * 100 + fired);
+}
+static_assert(equalDeadlineError(0, true, 0, 0) != 0);
+static_assert(equalDeadlineError(29, true, 29, 1) == 0);
+
 // Every free TIM5 slot armed for one absolute deadline: one interrupt, every
 // callback once, and the slot after the last refused.
 struct EqualDeadlines {
@@ -169,8 +177,7 @@ bool StorageTimingBench::timerServiceTest()
     for (auto& id : equal.ids) {
         os::cancelCallbackTimer(id);
     }
-    if (!check(11, armed && refused_when_full && fired == armed && equal.max_late_us.load() < kFastUs
-                       ? 0 : static_cast<int>(armed * 100 + fired))) {
+    if (!check(11, equalDeadlineError(armed, refused_when_full, fired, equal.max_late_us.load()))) {
         return false;
     }
 

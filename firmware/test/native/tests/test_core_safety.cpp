@@ -11,6 +11,7 @@
 #include "diag_table.hpp"
 #include "mod_mock/modules.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
+#include "drivelink/protocol/gen/type_actuator_mock.hpp"
 #include "type_fixture_estop.hpp"
 #include "type_fixture_sensor.hpp"
 #include <atomic>
@@ -193,6 +194,76 @@ TEST_CASE("Commands from a closed connection execute nothing and get no reply (D
     CHECK(response[5] == static_cast<uint8_t>(core::Detail::DisarmRaced));
     CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
 }
+TEST_CASE("ACK_FAULT, system SET and group CLEAR refuse loss after dispatch") {
+    Safety s;
+    LossModel link;
+    link.core = &s.c;
+    core::CommandService service(s.c, {});
+    std::array<uint8_t, 64> response{};
+    const auto after_dispatch_loss = [&](std::span<const uint8_t> request, core::Detail expected) {
+        link.lose_after_check = true;
+        REQUIRE(service.handle(request, response, link.guard(link.current.load())) >= 6);
+        CHECK(response[5] == static_cast<uint8_t>(expected));
+    };
+
+    { core_os::RealtimeScope rt(true); core_os::raiseDiag(codes::actuator_mock::kFaultInjected, 0); }
+    { core_os::RealtimeScope rt(true); core_os::clearDiag(codes::actuator_mock::kFaultInjected, 0); }
+    after_dispatch_loss(systemRequest(defs::SystemOp::AckFault), core::Detail::DisarmRaced);
+    CHECK(s.c.armStatus() == core::ArmStatus::Fault);
+    link.lose_after_check = true;
+    CHECK(s.c.acknowledgeFault(link.guard(link.current.load())).detail == core::Detail::DisarmRaced);
+    CHECK(s.c.armStatus() == core::ArmStatus::Fault);
+    REQUIRE(s.c.acknowledgeFault(link.guard(link.current.load())).ok());
+
+    const core::Ref watchdog{defs::kSystemTypeId, 0, defs::system::kWatchdogMs};
+    std::array<uint8_t, 13> set{};
+    drivelink::protocol::wire::Writer writer(set.data(), set.size());
+    writer.appendU8(cw::kVersion);
+    writer.appendU8(7);
+    writer.appendU8(static_cast<uint8_t>(defs::Family::Param));
+    writer.appendU8(static_cast<uint8_t>(defs::ParamOp::Set));
+    writer.appendU8(1);
+    writer.appendU8(watchdog.type);
+    writer.appendU8(watchdog.instance);
+    writer.appendU16Le(watchdog.id);
+    writer.appendU32Le(1000);
+    uint32_t before = 0, after = 0;
+    REQUIRE(s.c.params().get({&watchdog, 1}, {&before, 1}).ok());
+    after_dispatch_loss(set, core::Detail::Withdrawn);
+    REQUIRE(s.c.params().get({&watchdog, 1}, {&after, 1}).ok());
+    CHECK(after == before);
+
+    const auto *group = s.c.groups().info(core::GroupKind::Command, 1);
+    REQUIRE(group);
+    const uint8_t epoch = group->epoch;
+    const std::array<uint8_t, 5> clear{cw::kVersion, 7, static_cast<uint8_t>(defs::Family::Group),
+                                       static_cast<uint8_t>(defs::GroupOp::CmdClear), 1};
+    after_dispatch_loss(clear, core::Detail::Withdrawn);
+    CHECK(group->epoch == epoch);
+}
+
+TEST_CASE("A staged loop SET retains its connection until the loop accepts it") {
+    Safety s;
+    LossModel link;
+    link.core = &s.c;
+    const core::SetEntry entry{{defs::actuator_mock::kTypeId, 0, defs::actuator_mock::kGain}, defs::f32Bits(2.0F)};
+    uint32_t before = 0, applied = 0;
+    REQUIRE(s.c.params().get({&entry.ref, 1}, {&before, 1}).ok());
+    core::PendingSet pending;
+    REQUIRE(s.c.params().stage({&entry, 1}, {&applied, 1}, pending, link.guard(link.current.load())).ok());
+    REQUIRE(pending.active());
+    link.lose();
+    s.ticks();
+    CHECK(s.c.params().complete(pending, 0).detail == core::Detail::Withdrawn);
+    REQUIRE(s.c.params().get({&entry.ref, 1}, {&applied, 1}).ok());
+    CHECK(applied == before);
+    REQUIRE(s.c.params().stage({&entry, 1}, {&applied, 1}, pending, link.guard(link.current.load())).ok());
+    s.ticks();
+    REQUIRE(s.c.params().complete(pending, 0).ok());
+    REQUIRE(s.c.params().get({&entry.ref, 1}, {&applied, 1}).ok());
+    CHECK(applied == entry.bits);
+}
+
 TEST_CASE("An expired monitor observation cannot stop a freshly re-armed epoch") {
     core::ArmState arm; REQUIRE(arm.commit(arm.ticket(),100));
     const auto evaluated = arm.ticket(); // monitor observed this epoch at its deadline

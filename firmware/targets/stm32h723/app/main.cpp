@@ -260,12 +260,12 @@ private:
         auto* self = static_cast<AppRuntime*>(ctx);
         core::Core* core = self->m_core.load(std::memory_order_acquire);
         if (core != nullptr && core->disarm(core::DisarmReason::Watchdog)) {
-            self->m_usb_disarmed.store(true, std::memory_order_release);
+            self->m_pending_usb_losses.fetch_add(1, std::memory_order_relaxed);
         }
     }
 
     void run();
-    void startCore(core::BootPlan plan);
+    bool startCore(core::BootPlan plan);
 
     stm32_boot::LedCode m_boot_led_code;
     rtos_util::StoppableTask m_main_task;
@@ -274,7 +274,8 @@ private:
     std::unique_ptr<core::CoreLink> m_core_link;
     std::unique_ptr<diag::Reporter> m_reporter;
     std::atomic<core::Core*> m_core{nullptr};
-    std::atomic<bool> m_usb_disarmed{false};
+    std::atomic<uint32_t> m_pending_usb_losses{0};
+    static_assert(core_os::lockFreeAtomic<core::Core*>() && core_os::lockFreeAtomic<uint32_t>());
     volatile RuntimeStats m_stats{};
     core_os::KvInitResult m_storage_init{};
 #if defined(DRIVELINK_H723_BENCH_SELFTEST)
@@ -291,14 +292,13 @@ core_os::KvStore& kvStore() {
 
 /// Build, boot and start the core, then its CoreLink. The loss hook is
 /// already registered, so the core is published to it before CoreLink can
-/// accept an ARM (D-114). On failure it reports core.InitFailed and leaves the
-/// core out.
-void AppRuntime::startCore(core::BootPlan plan) {
+/// accept an ARM (D-114). Failure keeps the startup guard pending.
+bool AppRuntime::startCore(core::BootPlan plan) {
     const auto types = target_stm32h723::moduleTypes();
     for (size_t i = 0; i < types.size(); ++i) {
         if (!core::descIsInTable(*types[i], drivelink::protocol::defs::kTypeTable)) {
             DIAG_ERROR(diag::codes::core::kInitFailed, kErrInvalidArgument, core::kInitStageRegistry, i);
-            return;
+            return false;
         }
     }
     core::BringUp up = core::bringUp(std::move(plan), target_stm32h723::coreConfig(), types);
@@ -307,15 +307,20 @@ void AppRuntime::startCore(core::BootPlan plan) {
         DIAG_ERROR(diag::codes::core::kInitFailed, registry ? kErrInvalidArgument : kErrInvalidState,
                    registry ? core::kInitStageRegistry : core::kInitStageBoot,
                    registry ? up.status.index : 0u);
-        return;
+        return false;
     }
     if (!up.core->start().ok()) {
         DIAG_ERROR(diag::codes::core::kInitFailed, kErrInvalidState, core::kInitStageBoot, 0);
-        return;
+        return false;
     }
     m_core_obj = std::move(up.core);
     m_core.store(m_core_obj.get(), std::memory_order_release);
     m_core_link = std::make_unique<core::CoreLink>(*m_core_obj, *m_link);
+    if (!m_core_link->isValid()) {
+        m_core_link.reset();
+        return false;
+    }
+    return true;
 }
 
 AppRuntime& createAppRuntime(stm32_boot::LedCode boot_led_code) noexcept {
@@ -378,7 +383,7 @@ void AppRuntime::run() {
     }
     os::beat(main_watch);
     // CoreLink answers time pings; without a core there is no time service.
-    startCore(std::move(plan));
+    const bool core_started = startCore(std::move(plan));
     os::beat(main_watch);
     // Last, so Boot carries the final instance counts. Records from above wait
     // in the diag queue and go out right after Boot.
@@ -391,23 +396,35 @@ void AppRuntime::run() {
     // An allocated task handle does not establish that its body is working.
     // Each required worker must complete a unit of work or an idle pass.
     const auto workers_started = xTaskGetTickCount();
-    for (;;) {
+    bool startup_healthy = false;
+    link::WorkerProgress last_link{};
+    uint32_t last_usb = 0;
+    uint32_t last_timer = 0;
+    while (core_started && m_reporter->isValid()) {
         const auto link_progress = m_link->workerProgress();
-        if (link_progress.rx != 0 && link_progress.tx != 0 &&
-            target_stm32h723::usbCdcStats().progress != 0 && os::timerServiceProgress() != 0) {
+        const auto usb_progress = target_stm32h723::usbCdcStats().progress;
+        const auto timer_progress = os::timerServiceProgress();
+        if (link_progress.rx != last_link.rx) { os::beat(rx_watch); }
+        if (link_progress.tx != last_link.tx) { os::beat(tx_watch); }
+        if (usb_progress != last_usb) { os::beat(usb_watch); }
+        if (timer_progress != last_timer) { os::beat(timer_watch); }
+        last_link = link_progress;
+        last_usb = usb_progress;
+        last_timer = timer_progress;
+        if (link_progress.rx != 0 && link_progress.tx != 0 && usb_progress != 0 && timer_progress != 0 &&
+            m_core_obj->workersHaveProgressed() && m_core_link->hasProgressed() && m_reporter->hasProgressed()) {
+            startup_healthy = os::commitStartupHealth(&markHealthy);
             break;
         }
-        if (xTaskGetTickCount() - workers_started >= pdMS_TO_TICKS(1000)) {
-            return;  // The missed participant deadline will expire with startup pending.
-        }
+        // The slowest supported loop runs at 1 Hz.
+        if (xTaskGetTickCount() - workers_started >= pdMS_TO_TICKS(2000)) { break; }
         vTaskDelay(1);
     }
-    os::beat(rx_watch);
-    os::beat(tx_watch);
-    os::beat(usb_watch);
-    os::beat(timer_watch);
-    if (!os::commitStartupHealth(&markHealthy)) {
-        return;  // Keep the startup guard pending until IWDG resets the app.
+    if (!startup_healthy) {
+        // Preserve the loader's pending guard. Healthy infrastructure still
+        // serves diagnostics and the recovery key in the main loop.
+        DIAG_ERROR(diag::codes::core::kInitFailed, kErrInvalidState, core::kInitStageBoot, 0);
+        m_boot_led_code = stm32_boot::LedCode::CrashOther;
     }
     os::beat(main_watch);
     os::retimeWatchdog(main_watch, kWorkerLimitUs);
@@ -459,8 +476,9 @@ void AppRuntime::run() {
         usb_progress = usb_diag.progress;
         timer_progress = current_timer;
         // One record per loss that disarmed an armed core (D-114).
-        if (m_usb_disarmed.exchange(false, std::memory_order_acq_rel)) {
-            DIAG_WARN(diag::codes::core::kUsbLinkLost, 0, 0, 0);
+        if (m_pending_usb_losses.load(std::memory_order_relaxed) != 0 &&
+            diag::tryReport(diag::codes::core::kUsbLinkLost, 0, 0, 0)) {
+            m_pending_usb_losses.fetch_sub(1, std::memory_order_relaxed);
         }
         if (elapsed_ms % 1000 == 0) {
             const auto clock_diag = stm32_core_os::clockDiagnostics();

@@ -71,6 +71,8 @@ public:
     }
 
     link::Connection connection() const override { return m_connection.load(); }
+    bool isOpen(link::Connection token) const override { return m_open.load() && token == connection(); }
+    void setOpen(bool open) { m_open.store(open); }
 
     void reconnect()
     {
@@ -222,6 +224,7 @@ public:
 private:
     bool* m_destroyed;
     std::atomic<link::Connection> m_connection{0};
+    std::atomic<bool> m_open{true};
     std::mutex m_mutex;
     std::condition_variable m_changed;
     std::deque<uint8_t> m_input;
@@ -738,4 +741,18 @@ TEST_CASE("Firmware link does not return Ok for an evicted failed frame when a n
 
     CHECK(comm.waitForDelivery(r_fail_1, 500) != link::Result::Ok);
     CHECK(comm.waitForDelivery(r_after, 500) == link::Result::Ok);
+}
+
+TEST_CASE("A closed transport refuses events so the reporter can retry after reconnect")
+{
+    Rig rig;
+    constexpr std::array<uint8_t, 1> payload{1};
+    const auto old = rig.io.connection();
+    rig.io.setOpen(false);
+    CHECK_FALSE(rig.comm.connectionOpen(old));
+    CHECK(rig.comm.sendEvent(0xC0, payload.data(), payload.size()) == link::Result::Io);
+    rig.io.reconnect();
+    rig.io.setOpen(true);
+    CHECK_FALSE(rig.comm.connectionOpen(old));
+    CHECK(rig.comm.sendEvent(0xC0, payload.data(), payload.size()) == link::Result::Ok);
 }

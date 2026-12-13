@@ -444,7 +444,7 @@ Result Link::sendCommand(uint8_t msg_type, const uint8_t* payload, size_t len, b
         return Result::InvalidState;
     }
     const auto current = m_impl->transport->connection();
-    if (connection && *connection != current) {
+    if ((connection && *connection != current) || !m_impl->transport->isOpen(current)) {
         return Result::Io;
     }
     if ((!protocol::isCommand(msg_type) && !protocol::isResponse(msg_type) && !protocol::isEvent(msg_type)) ||

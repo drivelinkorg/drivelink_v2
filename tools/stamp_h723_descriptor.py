@@ -23,7 +23,7 @@ def stamp(image, elf):
     """Return `image` with its descriptor filled from `elf`'s bytes."""
     prefix = image[:SCAN]
     offset = prefix.find(MAGIC)
-    if offset < 0 or prefix.find(MAGIC, offset + 1) >= 0 or len(image) < offset + SIZE:
+    if offset < 0 or prefix.find(MAGIC, offset + 1) >= 0 or len(prefix) < offset + SIZE:
         raise ValueError('expected one DriveLink app descriptor in the first 4 KB')
     desc = image[offset:offset + SIZE]
     if desc[8] != FORMAT or desc[9] != STM32H723 or not any(desc[10:12]):

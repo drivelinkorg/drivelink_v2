@@ -22,11 +22,11 @@ if 'serial' not in sys.modules:
                             'serial.tools.list_ports': stub.tools.list_ports})
 
 import smoke_h723_cdc as smoke  # noqa: E402
-from protocol import UartCommProto, _FakeSerial, encode_frame  # noqa: E402
+from protocol import CORE_PROTOCOL_VERSION, UartCommProto, _FakeSerial, decode_task_stats, encode_frame  # noqa: E402
 
 
 def status(arm_state=0):
-    return encode_frame(smoke.STATUS_STREAM, struct.pack('<BBHQBBBBBB', 1, 0, 7, 123, arm_state, 0, 0, 3, 255, 0)
+    return encode_frame(smoke.STATUS_STREAM, struct.pack('<BBHQBBBBBB', CORE_PROTOCOL_VERSION, 0, 7, 123, arm_state, 0, 0, 3, 255, 0)
                         + b'\x00')
 
 
@@ -75,6 +75,47 @@ class SmokeFramesTest(unittest.TestCase):
     def test_short_status_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'short status'):
             smoke.Unsolicited().take(smoke.STATUS_STREAM, b'\x01' * 5)
+
+
+    def test_malformed_unsolicited_frames_fail(self):
+        for msg_type, payload in (
+            (smoke.STATUS_STREAM, bytes([CORE_PROTOCOL_VERSION]) + bytes(16) + bytes([8, 0])),
+            (smoke.STATUS_STREAM, bytes(19)),
+            (smoke.DIAG_EVENT, bytes([4, 0, 0, 1, 0])),
+            (smoke.DIAG_EVENT, bytes([3, 0, 0, 4]) + bytes(13)),
+            (smoke.CORE_EVENT, bytes([CORE_PROTOCOL_VERSION, 2])),
+        ):
+            with self.subTest(msg_type=msg_type, payload=payload), self.assertRaises(ValueError):
+                smoke.Unsolicited().take(msg_type, payload)
+
+
+class TaskStatsReferenceTest(unittest.TestCase):
+    @staticmethod
+    def body(rows):
+        encoded = b''.join(struct.pack('<BBIbbbbb', kind, loop, 2048, -1, 0, 0, 0, 0)
+                           for kind, loop in rows)
+        return bytes([len(rows)]) + encoded + struct.pack('<III', 58112, 50688, 58000)
+
+    def test_full_reply_with_sparse_loop_ids(self):
+        rows = [(kind, 255) for kind in range(9) if kind != 6]
+        rows += [(6, i * 3) for i in range(8)]
+        decoded = decode_task_stats(self.body(rows))
+        self.assertEqual(decoded['tasks'][-1]['loop'], 21)
+        self.assertEqual(decoded['heap'], dict(free=58112, min_free=50688, largest_free=58000))
+
+    def test_malformed_replies(self):
+        cases = [
+            self.body([(6, i) for i in range(9)]),
+            self.body([(6, i) for i in range(17)]),
+            self.body([(0, 255), (0, 255)]),
+            self.body([(6, 10), (6, 10)]),
+            self.body([(9, 255)]),
+            self.body([(6, 255)]),
+            self.body([])[:-1],
+        ]
+        for payload in cases:
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                decode_task_stats(payload)
 
 
 class OpenCdcRetryTest(unittest.TestCase):

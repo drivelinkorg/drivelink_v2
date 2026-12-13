@@ -45,7 +45,7 @@ void describeUsb(const fs::path &sys, const std::string &tty, PortInfo &port)
         if (fs::exists(dir / "idVendor", ec) && fs::exists(dir / "idProduct", ec))
         {
             const UsbIdentity usb{readLine(dir / "idVendor"), readLine(dir / "idProduct"), readLine(dir / "manufacturer"),
-                                  readLine(dir / "product"), interface_class};
+                                  readLine(dir / "product"), interface_class, readLine(dir / "serial")};
             if (isDriveLinkH723(usb))
             {
                 port.kind = "DriveLink WeAct MiniSTM32H723 (USB CDC)";
@@ -78,7 +78,7 @@ bool isDriveLinkH723(const UsbIdentity &usb)
 {
     // 02: Communications (CDC ACM's control interface, which owns the tty).
     return usb.vendor == "1209" && usb.product == "0010" && usb.manufacturer == "DriveLink" &&
-           usb.product_name == "DriveLink WeAct MiniSTM32H723" && usb.interface_class == "02";
+           usb.product_name == "DriveLink WeAct MiniSTM32H723" && usb.interface_class == "02" && !usb.serial.empty();
 }
 
 std::string usbKind(std::string_view vendor, std::string_view product)

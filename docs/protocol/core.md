@@ -730,8 +730,10 @@ connection, then disarm with reason Watchdog, from the USB interrupt if need
 be. No fault is latched and re-arm is allowed on the next connection. Every
 command frame carries its connection: a frame from a closed connection runs
 nothing and gets no reply, ARM, CLEAR, ACK_FAULT and every mutation included.
-ARM checks that its connection is still open between taking its ticket and
-committing, so a loss at any point leaves the core disarmed. One
+ARM and ACK_FAULT check that their connection is open between taking the
+safety ticket and committing. SET and group CLEAR recheck their connection
+when the config task or the owning loop accepts the update. A mutation
+accepted before loss may finish. One
 `core.UsbLinkLost` record follows each loss that disarmed an armed core;
 other losses report nothing.
 

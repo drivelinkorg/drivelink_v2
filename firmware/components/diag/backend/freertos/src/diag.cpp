@@ -32,10 +32,28 @@ std::atomic<uint32_t> s_counter_period_ms{defaultOf(sys::kDiagCounterPeriodMs)};
 std::atomic<uint32_t> s_poll_ms{defaultOf(sys::kDiagPollMs)};
 
 
-void enqueue(const detail::QueuedEvent &ev)
+detail::QueuedEvent recordEvent(size_t slot, int32_t err, uint32_t arg0, uint32_t arg1)
+{
+    detail::QueuedEvent ev{};
+    ev.timestamp_us = detail::wallClockUs();
+    ev.raw_error = err;
+    ev.arg0 = arg0;
+    ev.arg1 = arg1;
+    ev.slot = static_cast<uint8_t>(slot);
+    ev.kind = detail::QueuedKind::Record;
+    ev.flags = detail::currentFlags();
+    return ev;
+}
+
+bool tryEnqueue(const detail::QueuedEvent &ev)
 {
     QueueHandle_t q = s_queue.load(std::memory_order_acquire);
-    if (q == nullptr || xQueueSend(q, &ev, 0) != pdTRUE) {
+    return q != nullptr && xQueueSend(q, &ev, 0) == pdTRUE;
+}
+
+void enqueue(const detail::QueuedEvent &ev)
+{
+    if (!tryEnqueue(ev)) {
         s_table.add(codes::diag::kRecordDropped.slot, 1U);
     }
 }
@@ -63,15 +81,19 @@ void report(Code code, int32_t err, uint32_t arg0, uint32_t arg1, uint8_t instan
     s_table.raise(slot, code.clears);
     s_observer.notify(code);
 
-    detail::QueuedEvent ev{};
-    ev.timestamp_us = detail::wallClockUs();
-    ev.raw_error = err;
-    ev.arg0 = arg0;
-    ev.arg1 = arg1;
-    ev.slot = static_cast<uint8_t>(slot);
-    ev.kind = detail::QueuedKind::Record;
-    ev.flags = detail::currentFlags();
-    enqueue(ev);
+    enqueue(recordEvent(slot, err, arg0, arg1));
+}
+
+bool tryReport(Code code, int32_t err, uint32_t arg0, uint32_t arg1)
+{
+    const auto slot = s_table.resolve(code.slot, 255);
+    if (slot >= detail::kRuntimeSlots || code.kind != CodeKind::Record ||
+        code.clears || code.disarms || code.blocks_arm) {
+        return false;
+    }
+    if (!tryEnqueue(recordEvent(slot, err, arg0, arg1))) { return false; }
+    s_table.raise(slot, false);
+    return true;
 }
 
 void count(Code code, uint32_t n, uint8_t instance)

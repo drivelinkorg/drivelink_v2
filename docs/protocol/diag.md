@@ -46,7 +46,8 @@ Results: Ok 0, InvalidArgument 1, NotSupported 2. An unparsed op is 0xFF.
 - GetEntries (2), start slot u8: total u8, next u8, count u8, entries:
   source u8, instance u8, code u16, state u8, count u32. Next 0xFF means done.
   State bits: occurred 1, active 2. Empty slots are skipped.
-- Clear (3), what u8: bit 1 clears occurred, bit 2 zeros counts. Active
+- Clear (3), what u8: bit 1 clears occurred, bit 2 zeros counts. A query
+  whose connection closed before CLEAR takes effect is discarded. Active
   conditions remain active and instance slot identities remain stable.
 
 There are 254 fixed slots. Non-instance slots retain their generated indexes;

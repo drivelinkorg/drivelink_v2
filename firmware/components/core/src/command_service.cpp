@@ -336,7 +336,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
         case defs::SystemOp::Save:return m_core.save();
         case defs::SystemOp::Arm:return m_core.arm(m_origin);
         case defs::SystemOp::Disarm:m_core.disarm();return {};
-        case defs::SystemOp::AckFault:return m_core.acknowledgeFault();
+        case defs::SystemOp::AckFault:return m_core.acknowledgeFault(m_origin);
         case defs::SystemOp::Revert:return m_core.revert();
         case defs::SystemOp::FactoryReset: {
             auto st=m_core.factoryReset();if(st.ok()) { m_after=AfterReply::Reboot; } return st;
@@ -415,7 +415,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             m_refs[i]=ref(r);if(set) { m_sets[i]={m_refs[i],r.readU32Le()}; }
         }
         const auto refs=std::span(m_refs.data(),n);auto values=std::span(m_values.data(),n);
-        Status st=set?m_core.params().set({m_sets.data(),n},values):
+        Status st=set?m_core.params().set({m_sets.data(),n},values,m_origin):
             (h.op==3?m_core.getPending(refs,values):m_core.params().get(refs,values));
         if(st.accepted()) { w.appendU8(n);for(auto v:values) { w.appendU32Le(v); } }return st;
     }
@@ -475,7 +475,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
         case defs::GroupOp::SubClear:
         case defs::GroupOp::CmdClear:
             if (!r.done()) { return bad(); }
-            st = groups.clear(kind, id, m_core.params().armed()); break;
+            st = groups.clear(kind, id, m_core.params().armed(), m_origin); break;
         default: return bad(Detail::Unsupported);
         }
         if (st.ok()) {

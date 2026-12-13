@@ -289,7 +289,7 @@ class H723BenchTest(unittest.TestCase):
             seen.append(argv)
             held.append(self.h723_lock.exists())
             if argv[0] == str(cli) and argv[-1] == 'info':
-                return '{"ok":true,"data":{"device_id":"' + self.UID.hex() + '"}}'
+                return '{"ok":true,"data":{"mcu_kind":3,"board_id":4,"device_id":"' + self.UID.hex() + '"}}'
             if argv[0] == str(cli):
                 return '{"ok":true}'
             return listings.pop(0) if len(listings) > 1 else listings[0]
@@ -331,6 +331,23 @@ class H723BenchTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn('found 0', out)
         self.assertNotIn('flash', [s.title for s in self.calls])
+
+    def test_h723_via_port_rejects_empty_values(self):
+        for port in ('', '   '):
+            with self.subTest(port=port):
+                with mock.patch.object(bench_fw, 'run_h723') as run:
+                    rc, out = self.run_h723('--via-port', port)
+                self.assertEqual(rc, 1)
+                self.assertIn('nonempty CDC port', out)
+                run.assert_not_called()
+
+    def test_h723_via_port_requires_h723_board_and_mcu(self):
+        for data in ('{"board_id":4}', '{"mcu_kind":3,"board_id":9}', '{"mcu_kind":2,"board_id":4}'):
+            with self.subTest(data=data), mock.patch.object(bench_fw, 'capture') as capture:
+                capture.return_value = '{"ok":true,"data":' + data + '}'
+                with self.assertRaisesRegex(ValueError, 'WeAct MiniSTM32H723'):
+                    bench_fw.h723_enter_dfu('cli', 'COM9', 'programmer', None)
+                capture.assert_called_once()
 
     def test_h723_via_port_rejects_an_explicit_port(self):
         rc, out = self.run_h723('--via-port', 'COM9', '--port', 'USB1')

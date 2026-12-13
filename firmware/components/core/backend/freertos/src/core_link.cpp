@@ -1,6 +1,7 @@
 #include "core/core_link.hpp"
 #include <algorithm>
 #include <optional>
+#include <atomic>
 #include "core/command_service.hpp"
 #include "core_link_platform.hpp"
 #include "core_link_platform_config.hpp"
@@ -47,6 +48,7 @@ struct CoreLink::Impl {
     uint16_t counter=0;
     int64_t next_status=0;
     bool valid=false;
+    std::atomic<bool> progressed{false};
     Impl(Core &c, Link &u, const core_os::DeviceIdentity& identity) : core(c), uart(u),
         service(c,{identity.firmware_version, identity.build_id.data(), platform::kMaxPayload, platform::kBenchCrash,
         static_cast<uint8_t>(std::min<size_t>(platform::kCommandQueueDepth,drivelink::protocol::kOtaWindow)),wireDeviceId(identity),true}) {}
@@ -186,7 +188,11 @@ CoreLink::CoreLink(Core &core, Link &uart)
     if(err!=LinkResult::Ok) { return; }
     d.task.setSupervised(platform::kCommandTaskSupervised);
     const auto task_error=d.task.start("core_cfg",platform::kCommandTaskStack,platform::kCommandTaskPriority,0,1000,
-        [](void *ctx,uint32_t) { static_cast<Impl *>(ctx)->run(); },impl);
+        [](void *ctx,uint32_t) {
+            auto &worker = *static_cast<Impl *>(ctx);
+            worker.run();
+            worker.progressed.store(true, std::memory_order_release);
+        },impl);
     if (task_error != core_os::kOk) { return; }
     d.valid=true;
 }
@@ -195,5 +201,6 @@ size_t CoreLink::ramBytes() {
     return sizeof(Impl)+platform::kCommandTaskStack+Link::streamSlotBytes(sizeof(Impl::status));
 }
 bool CoreLink::isValid() const { return m_impl->valid; }
+bool CoreLink::hasProgressed() const { return m_impl->progressed.load(std::memory_order_acquire); }
 uint32_t CoreLink::stackHighWater() const { return m_impl->task.stackHighWaterMark(); }
 }

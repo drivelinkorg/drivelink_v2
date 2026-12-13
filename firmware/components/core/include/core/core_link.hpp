@@ -10,6 +10,7 @@ public:
     CoreLink(Core &core, drivelink::link::Link &uart);
     ~CoreLink();
     bool isValid() const;
+    bool hasProgressed() const;
     uint32_t stackHighWater() const;
     // The heap a link takes besides the groups' streams (RAM estimate).
     static size_t ramBytes();

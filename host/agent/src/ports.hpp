@@ -27,11 +27,12 @@ struct UsbIdentity
     std::string manufacturer;
     std::string product_name;
     std::string interface_class;
+    std::string serial;
 };
 
 // The DriveLink H723's protocol port. Its VID:PID 1209:0010 is pid.codes'
 // shared test PID, so the manufacturer, the product string and the CDC
-// interface must all match too (70-drivelink.rules matches the same).
+// interface must all match too, and the USB serial must be nonempty.
 bool isDriveLinkH723(const UsbIdentity &usb);
 
 // The ports, in this order: /dev/drivelink/* (the udev rule's names for USB

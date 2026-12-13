@@ -20,7 +20,7 @@ reads the same JSON.
 | `DTCM` | `0x20000000` | 128 KB | Main stack at bottom growing toward `0x20000000` (overflow faults rather than corrupting `.data`/`.bss`), then `.data`/`.bss` |
 | `AXISRAM` | `0x24000000` | 320 KB | `.axisram_bss` including FreeRTOS `ucHeap` (224 KB) and capture ring (64 KB), shared by the RTOS and C++ allocations, zeroed before `__libc_init_array` |
 | `D2_DMA` | `0x30000000` | 32 KB | D2 SRAM1+2 (`DRIVELINK_DMA_DATA` / `DRIVELINK_DMA_BUFFER`, Non-Cacheable, initialized before `__libc_init_array`) |
-| `SRAM4_RET` | `0x38000000` | 4 KB | `.sram4_handoff` (primary and backup handoff records plus ECC flush words) followed by `.sram4_retained` |
+| `SRAM4_RET` | `0x38000000` | 4 KB | `.sram4_handoff` (primary and backup handoff records, ECC flush words and safe-mode crash counter) followed by `.sram4_retained` |
 | `SRAM4_BDMA` | `0x38001000` | 12 KB | Reserved for D3 BDMA buffers (M11) |
 
 ## External NOR layout
@@ -103,10 +103,13 @@ placed in static DTCM `.bss` outside the MSP region.
 ## Startup and USB CDC
 
 The loader starts the software IWDG immediately before it transfers control
-to a valid app. If the app faults or the watchdog resets it before the
-clock, USB stack and Link are initialized, the loader retries. At the third
-consecutive failure the loader holds at the retained fault's LED code. K1
-held for two seconds requests ROM DFU. NRST clears the startup attempt count
+to a valid app. If the app faults or the watchdog resets it before startup
+health is committed, the loader retries. At the third consecutive failure the
+loader holds at the retained fault's LED code. The
+app commits startup health after Core, CoreLink and Reporter start, and after
+Link RX/TX, USB, the timer service and applicable Core workers complete a
+pass. A service startup failure keeps the loader guard pending and leaves
+healthy recovery services available. Holding K1 for two seconds requests ROM DFU. NRST clears the startup attempt count
 and retries without erasing retained crash history. Entering ROM DFU via BOOT0
 and returning via programmer Go (`-s 0x08000000`) normalizes through a clean
 hardware reset, clears the startup failure guard, and launches the newly

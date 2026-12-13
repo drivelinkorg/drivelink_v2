@@ -33,7 +33,7 @@ struct Tree
     // interface directory, whose parent has idVendor and idProduct.
     void usbTty(const std::string &tty, const std::string &vendor, const std::string &product,
                 const std::string &manufacturer = "", const std::string &product_name = "",
-                const std::string &interface_class = "") const
+                const std::string &interface_class = "", const std::string &serial = "") const
     {
         const auto usb = sys() / "devices/usb1" / tty;
         file(usb / "idVendor", vendor + "\n");
@@ -43,6 +43,8 @@ struct Tree
         if (!product_name.empty())
             file(usb / "product", product_name + "\n");
         fs::create_directories(usb / "1-1:1.0");
+        if (!serial.empty())
+            file(usb / "serial", serial + "\n");
         if (!interface_class.empty())
             file(usb / "1-1:1.0/bInterfaceClass", interface_class + "\n");
         link(sys() / "class/tty" / tty / "device", usb / "1-1:1.0");
@@ -146,8 +148,11 @@ TEST_CASE("ports: a tty without USB parents is a plain serial port")
 
 TEST_CASE("ports: the H723's CDC port needs its manufacturer, product and CDC interface")
 {
-    const UsbIdentity h723{"1209", "0010", "DriveLink", "DriveLink WeAct MiniSTM32H723", "02"};
+    const UsbIdentity h723{"1209", "0010", "DriveLink", "DriveLink WeAct MiniSTM32H723", "02", "ABC"};
     CHECK(isDriveLinkH723(h723));
+    auto no_serial = h723;
+    no_serial.serial.clear();
+    CHECK_FALSE(isDriveLinkH723(no_serial));
     auto other = h723;
     other.manufacturer = "Someone";
     CHECK_FALSE(isDriveLinkH723(other)); // an unrelated device on the shared test PID
@@ -165,8 +170,8 @@ TEST_CASE("ports: the H723's CDC port needs its manufacturer, product and CDC in
 TEST_CASE("ports: H723 boards get h723 aliases; others on the test PID stay generic")
 {
     Tree t;
-    t.usbTty("ttyACM0", "1209", "0010", "DriveLink", "DriveLink WeAct MiniSTM32H723", "02");
-    t.usbTty("ttyACM1", "1209", "0010", "DriveLink", "DriveLink WeAct MiniSTM32H723", "02");
+    t.usbTty("ttyACM0", "1209", "0010", "DriveLink", "DriveLink WeAct MiniSTM32H723", "02", "1F0041000851333037363634");
+    t.usbTty("ttyACM1", "1209", "0010", "DriveLink", "DriveLink WeAct MiniSTM32H723", "02", "2A0041000851333037363634");
     t.usbTty("ttyACM2", "1209", "0010", "Hobbyist", "Gadget", "02");
     t.usbTty("ttyACM3", "1209", "0010", "DriveLink", "DriveLink WeAct MiniSTM32H723", "0a");
     // Two boards whose UIDs end alike, one unrelated test-PID device, and a

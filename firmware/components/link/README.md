@@ -32,8 +32,9 @@ write cannot send data to the new connection. `connectionOpen(token)` (through
 tells a consumer whether a queued frame's connection still exists: CoreLink
 runs no command, and Core commits no ARM, for a closed one (D-114). A transport
 whose loss is detected before the next connection opens, such as the H723's USB
-CDC, overrides `isOpen` so a lost connection reads closed at once. Permanent transports such as
-UART use token zero. `registerTimeResponder` installs the shared time protocol
+CDC, overrides `isOpen` so a lost connection reads closed at once. Command,
+response and event sends refuse closed connections before queuing TX work.
+Permanent transports such as UART use token zero. `registerTimeResponder` installs the shared time protocol
 handler and reports errors through an optional caller-supplied function.
 
 RX retains buffered bytes after frame rejection and rescans after a partial

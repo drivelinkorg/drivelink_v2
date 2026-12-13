@@ -156,7 +156,8 @@ void Loop::applyStaged()
                                          std::memory_order_relaxed)) {
         return;
     }
-    const size_t count = m_staged_count;
+    m_staging_accepted = m_staging_origin.isOpen();
+    const size_t count = m_staging_accepted ? m_staged_count : 0;
     for (size_t i = 0; i < count; ++i) {
         const StagedEntry &e = m_staging[i];
         storeValue(e.type, e.ptr, e.bits);
@@ -189,8 +190,9 @@ bool Loop::beginStaging()
                                            std::memory_order_relaxed);
 }
 
-void Loop::publishStaging(size_t count)
+void Loop::publishStaging(size_t count, const ConnectionGuard &origin)
 {
+    m_staging_origin = origin;
     m_staged_count = (count <= kMaxBatchEntries) ? count : kMaxBatchEntries;
     m_applied.clear(); // drop a stale signal from an earlier batch
     m_state.store(StagingState::Ready, std::memory_order_release);

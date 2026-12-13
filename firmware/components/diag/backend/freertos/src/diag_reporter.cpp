@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 
 #include "diag.hpp"
@@ -57,6 +58,7 @@ struct Reporter::Impl {
     link::CallbackRegistration query_registration;
     rtos_util::StoppableTask task;
     bool valid = false;
+    std::atomic<bool> progressed{false};
 
     // Reporter-task state only.
     uint16_t seq = 0;
@@ -132,6 +134,11 @@ Reporter::~Reporter()
     m_impl->task.stop();
 }
 
+bool Reporter::hasProgressed() const
+{
+    return m_impl && m_impl->progressed.load(std::memory_order_acquire);
+}
+
 size_t Reporter::ramBytes()
 {
     return sizeof(Impl) + platform::kTaskStack;
@@ -187,6 +194,7 @@ void Reporter::Impl::taskLoop()
             }
         }
 
+        progressed.store(true, std::memory_order_release);
         // Woken early by a query (notify) or by stop().
         (void)ulTaskNotifyTake(pdTRUE, rtos_util::msToTicksCeil(pollMs()));
     }
@@ -298,7 +306,7 @@ void Reporter::Impl::handleQueries()
         if (!query_queue.receive(&query_frame)) {
             return;
         }
-        handleQuery(query_frame);
+        if (uart.connectionOpen(query_frame.header.connection)) { handleQuery(query_frame); }
     }
 }
 
@@ -329,6 +337,7 @@ void Reporter::Impl::handleQuery(const QueryFrame &frame)
             case protocol::QuerySubcommand::Clear: {
                 uint8_t what = 0;
                 if (protocol::decodeClear(body, body_len, what)) {
+                    if (!uart.connectionOpen(frame.header.connection)) { return; }
                     applyClear(what);
                     result = protocol::ResultCode::Ok;
                 }

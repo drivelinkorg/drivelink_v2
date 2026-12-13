@@ -609,7 +609,7 @@ reset / NCS/WP#/HOLD# / compaction checks move to M9; `late-start` /
 
 ## M7c H723 Core, USB-loss DISARM and qualification
 
-**Passed on 2026-12-13** on the unloaded WeAct MiniSTM32H723 V1.2 (`COM10`,
+**M7c bench evidence from 2026-12-13** on the unloaded WeAct MiniSTM32H723 V1.2 (`COM10`,
 UID `13003B000251353036343835`) with pinless types only and on the main ESP32-S3
 (`COM3`, `bare-bench`, `27` pass, `0` reruns). See [hardware-log.md](hardware-log.md)
 and [M7c bench steps](../docs/bench.md#m7c-core-usb-loss-disarm-and-qualification):
@@ -633,8 +633,8 @@ and [M7c bench steps](../docs/bench.md#m7c-core-usb-loss-disarm-and-qualificatio
   continuous `uptime_us`, re-arm OK.
 - `--startup-test crash` (`BenchCrash`): `crash-record` gave `kind 1`,
   `pc 0x080219ac`, `elf_sha256 7ecf444a42f8c134...`; `jtag.py decode` printed
-  `core::platform::benchCrash()` at `platform_hooks.cpp:87`; mismatched ELF
-  was refused (exit `2`).
+  `core::platform::benchCrash()` at `platform_hooks.cpp:87`; with no matching
+  ELF available, decode was refused (exit `2`).
 - `time_smoke.py` passed idle (`220` samples, `0` timeouts, `rtt_p95_us 309.0`,
   `residual_p95_us 55.15`, `prediction_change_p95_us 11.20`) and `--traffic`
   (`220` samples, `0` timeouts, `rtt_p95_us 279.0`, `residual_p95_us 47.31`,
@@ -648,6 +648,14 @@ and [M7c bench steps](../docs/bench.md#m7c-core-usb-loss-disarm-and-qualificatio
   with continuous uptime afterwards.
 - Restored normal `8fb6ccd8db75528f` on `COM10` (factory `1000/100 Hz`
   loops-only, `watchdog_ms 200`, disarmed, `bench-crash` refused `1, 9`).
+
+Deferred after review:
+- Isolated Core-loop starvation. In the H723 crash image, stall a priority-1
+  pinless loop on the unloaded, disarmed board. Require exactly one IWDG reset,
+  that loop's task name in `crash-record`, and stable uptime after recovery.
+- Rerun H723 startup and USB-loss qualification and the affected S3 bare-board
+  cases on the review-fix image. Keep the existing bench evidence tied to the
+  builds recorded in the hardware log.
 
 Moved out of M7c, since they need equipment the bench does not have: the
 second flash variant and blank-device first format go to M9; the wired

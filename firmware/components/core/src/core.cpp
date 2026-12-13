@@ -493,6 +493,21 @@ void Core::createLoop(detail::InstanceRecord &record)
     }
 }
 
+bool Core::workersHaveProgressed() const
+{
+    if (!m_running) { return false; }
+    if (m_safe_mode) { return true; } // safe mode intentionally starts no loop or monitor
+    if (!m_monitor_progressed.load(std::memory_order_acquire)) { return false; }
+    for (size_t i = 1; i < m_table.size(); ++i) {
+        const auto &record = m_table.at(i);
+        if (record.type_id == defs::kLoopTypeId && record.state == InstanceState::Failed) { return false; }
+    }
+    for (size_t i = 0; i < m_config.max_loops; ++i) {
+        if (m_loops[i] && m_loops[i]->stats().ticks == 0) { return false; }
+    }
+    return true;
+}
+
 Status Core::start()
 {
     if (!m_booted) { return Status::fail(Result::Busy, Detail::NotAtBoot); }
@@ -515,7 +530,9 @@ Status Core::start()
     m_observing = true;
     if (core_os::diagDisarmsActive()) { m_arm.disarm(DisarmReason::Fault, true); }
     if (!m_safe_mode && m_monitor.start("core_monitor", 10000, [](void *ctx) {
-        static_cast<Core *>(ctx)->monitor(core_os::nowUs());
+        auto &core = *static_cast<Core *>(ctx);
+        core.monitor(core_os::nowUs());
+        core.m_monitor_progressed.store(true, std::memory_order_release);
     }, this) != core_os::kOk) {
         core_os::setDiagDisarmHandler(nullptr, nullptr); m_observing = false;
         return Status::fail(Result::Fault, Detail::MonitorUnavailable);

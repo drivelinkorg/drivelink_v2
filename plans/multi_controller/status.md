@@ -375,7 +375,8 @@ min free stack `1552 B` on `diag`):
 - `--startup-test crash` (`BenchCrash`) decoded with `jtag.py decode` to
   `core::platform::benchCrash()` (`platform_hooks.cpp:87`) and refused a
   missing ELF (exit `2`); `--startup-test starve` logged one IWDG reset to
-  `link_rx`; `--startup-test selftest` blinked `11 / 1 / 2 / 2` (pass, mounted
+  `link_rx`. Isolated Core-loop attribution remains deferred. The
+  `--startup-test selftest` image blinked `11 / 1 / 2 / 2` (pass, mounted
   KV counter `22`). See [hardware-log.md](../hardware-log.md) and
   [hardware-checklist.md](../hardware-checklist.md#m7c-h723-core-usb-loss-disarm-and-qualification).
 

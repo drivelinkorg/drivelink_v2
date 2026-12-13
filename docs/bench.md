@@ -558,8 +558,9 @@ params and build mode first, and restore them at the end.
 1. Flash through the running app:
    `python tools/bench_fw.py h723 --via-port COMn` sends REBOOT_TO_LOADER,
    waits for the ROM DFU device whose serial matches the CDC UID, and
-   programs that device only. It refuses if no DFU device, or more than
-   one, carries that serial. Then run `drivelink-cli --endpoint COMn info` and check the
+   programs that device only. It requires a nonempty port, verifies the MCU
+   and WeAct board identity before reboot and requires exactly one matching
+   DFU serial. Then run `drivelink-cli --endpoint COMn info` and check the
    board, MCU, build id and capability hash.
 2. Run `drivelink-cli task-stats` and `heap-stats`. The fixed rows use the
    platform-neutral names `main`, `link_rx`, `link_tx`, `diag`, `timer`,
@@ -594,7 +595,11 @@ params and build mode first, and restore them at the end.
    prints the source line. It refuses a record whose ELF is not there.
 7. Repeat the M7b self-test (`--startup-test selftest`), now with the M7c
    timer-service stages, and the starve image. With Core's loops
-   registered as participants, starve must still name `link_rx`.
+   registered as participants, starve must still name `link_rx`. Separately,
+   qualify loop attribution on an unloaded, disarmed board with a priority-1
+   pinless loop and the `crash` image. Use `bench-stall` on that loop for longer
+   than its supervision deadline. Verify one IWDG reset naming that loop in
+   `crash-record`, followed by stable uptime. Restore the original layout.
 8. Restore the normal image, the original layout and params, and the
    disarmed state. Confirm `info` reports the normal build. Log the runs and
    the board state.

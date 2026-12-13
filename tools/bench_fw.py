@@ -457,8 +457,12 @@ def h723_enter_dfu(cli, via_port, programmer, log, sleep=time.sleep, clock=time.
     device with that serial must not exist before the reboot."""
     info = json.loads(capture([cli, '--endpoint', f'serial://{via_port}', '--json', 'info'], log))
     data = info.get('data', {}) if isinstance(info, dict) else {}
-    uid = bytes.fromhex(data.get('device_id', ''))
-    serial = h723_dfu_serial(uid)
+    if not isinstance(data, dict) or data.get('mcu_kind') != 3 or data.get('board_id') != 4:
+        raise ValueError(f'{via_port} must report a DriveLink WeAct MiniSTM32H723 before entering DFU')
+    device_id = data.get('device_id')
+    if not isinstance(device_id, str):
+        raise ValueError(f'{via_port} did not report a device ID')
+    serial = h723_dfu_serial(bytes.fromhex(device_id))
     before = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
     if any(found.upper() == serial.upper() for _, found in before):
         raise ValueError(f'a ROM DFU device with serial {serial} is already present; '
@@ -525,7 +529,7 @@ def run_h723(args):
                       f'-DDRIVELINK_H723_BENCH_STARTUP={args.startup_test}')
                 print(f'cmake --build {build_dir}')
             print(f'lock: {h723_lock_path()}')
-            if args.via_port:
+            if args.via_port is not None:
                 print(f'drivelink-cli --endpoint serial://{args.via_port} info, then reboot-to-loader; '
                       'the DFU device whose serial matches the UID is selected with sn=')
             print(subprocess.list2cmdline(cmd))
@@ -550,7 +554,7 @@ def run_h723(args):
             # verification: nothing else may take the board between them.
             with lock.BenchLock(h723_lock_path(), command='bench_fw.py h723'):
                 serial = None
-                if args.via_port:
+                if args.via_port is not None:
                     args.port, serial = h723_enter_dfu(h723_cli(args.cli), args.via_port, cli, log)
                 cmd = h723_programmer_args(cli, args, mmap, build_dir, serial)
                 step = config.Step('read-ob' if args.read_option_bytes else 'flash',
@@ -615,14 +619,19 @@ def main(argv=None):
     h723_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
     args = parser.parse_args(argv)
     if args.mode == 'h723':
-        if args.via_port and args.port is not None:
+        if args.via_port is not None:
+            args.via_port = args.via_port.strip()
+            if not args.via_port:
+                print('FAIL h723: --via-port requires a nonempty CDC port')
+                return 1
+        if args.via_port is not None and args.port is not None:
             print('FAIL h723: --via-port finds the DFU device itself; do not also pass --port')
             return 1
-        if args.via_port and args.read_option_bytes:
+        if args.via_port is not None and args.read_option_bytes:
             print('FAIL h723: --via-port is for flashing; read option bytes with --port')
             return 1
         if args.port is None:
-            args.port = f'<ROM DFU of {args.via_port}>' if args.via_port else 'USB1'
+            args.port = f'<ROM DFU of {args.via_port}>' if args.via_port is not None else 'USB1'
         return run_h723(args)
     if args.mode == 'hil-app':
         if args.dry_run:

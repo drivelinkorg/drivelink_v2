@@ -16,7 +16,8 @@ import time
 import serial
 from serial.tools import list_ports
 
-from protocol import OVERHEAD, UartCommProto, encode_frame, time_ping_payload
+from protocol import (CORE_PROTOCOL_VERSION, DIAG_PROTOCOL_VERSION, OVERHEAD,
+                      UartCommProto, encode_frame, time_ping_payload)
 from smoke_protocol_firmware import TIME_REQUEST, TIME_RESPONSE, TIME_VERSION
 
 STATUS_STREAM, DIAG_EVENT, CORE_EVENT = 0x80, 0xC0, 0xC1
@@ -82,19 +83,31 @@ class Unsolicited:
             # version u8 | epoch u8 | counter u16 | timestamp u64 | arm_state u8 | ...
             if len(payload) < 19:
                 raise ValueError(f'short status frame ({len(payload)} B): {payload.hex()}')
+            loops = payload[17]
+            if (payload[0] != CORE_PROTOCOL_VERSION or payload[12] > 2
+                    or loops > 8 or len(payload) != 19 + 5 * loops):
+                raise ValueError(f'invalid status frame: {payload.hex()}')
             self.status += 1
             self.arm_states.add(payload[12])
         elif msg_type == DIAG_EVENT:
             # version u8 | sequence u16 | kind u8 | flags u8 | body
             if len(payload) < 5:
                 raise ValueError(f'short diag event ({len(payload)} B): {payload.hex()}')
-            event = dict(sequence=struct.unpack_from('<H', payload, 1)[0],
-                         kind=DIAG_KINDS.get(payload[3], payload[3]))
-            if payload[3] == 1 and len(payload) >= 31:
+            kind = payload[3]
+            size = {1: 31, 3: 17, 4: 17}.get(kind)
+            if kind == 2 and len(payload) >= 14:
+                size = 14 + 12 * payload[13]
+            if payload[0] != DIAG_PROTOCOL_VERSION or len(payload) != size:
+                raise ValueError(f'invalid diag event: {payload.hex()}')
+            event = dict(sequence=struct.unpack_from('<H', payload, 1)[0], kind=DIAG_KINDS[kind])
+            if kind == 1:
                 _, severity, source, instance, code = struct.unpack_from('<QBBBH', payload, 5)
                 event.update(severity=severity, source=source, instance=instance, code=code)
             self.diag.append(event)
         elif msg_type == CORE_EVENT:
+            if (len(payload) < 2 or payload[0] != CORE_PROTOCOL_VERSION
+                    or len(payload) != {1: 11, 2: 8}.get(payload[1])):
+                raise ValueError(f'invalid core event: {payload.hex()}')
             self.core_events += 1
         else:
             return False

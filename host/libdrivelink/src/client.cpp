@@ -187,10 +187,13 @@ TaskStatsReport Client::taskStats() try
     std::array<bool, 256> loops{};
     std::array<bool, protocol::kTaskKindCount> fixed{};
     std::vector<protocol::TaskStats> rows(count);
+    size_t loop_count = 0;
     for (auto &row : rows) {
         // readTaskStats refuses unknown kinds, so the fixed index is in range.
         if (!protocol::readTaskStats(reader, row)) { malformed(); }
-        auto &seen = row.kind == protocol::TaskKind::Loop ? loops[row.loop] : fixed.at(static_cast<uint8_t>(row.kind));
+        const bool is_loop = row.kind == protocol::TaskKind::Loop;
+        if (is_loop && ++loop_count > protocol::kMaxLoopTaskStats) { malformed(); }
+        auto &seen = is_loop ? loops[row.loop] : fixed.at(static_cast<uint8_t>(row.kind));
         if (seen) { malformed(); }
         seen = true;
     }

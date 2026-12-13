@@ -43,6 +43,12 @@ class StampTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'different ELF'):
             stamper.stamp(once, ELF + b'x')
 
+    def test_descriptor_must_fit_in_the_scan_window(self):
+        last_offset = stamper.SCAN - stamper.SIZE
+        stamper.stamp(bytes(last_offset) + placeholder(), ELF)
+        with self.assertRaisesRegex(ValueError, 'first 4 KB'):
+            stamper.stamp(bytes(last_offset + 1) + placeholder(), ELF)
+
     def test_refuses_bad_images(self):
         cases = {
             'missing': image(desc=b''),

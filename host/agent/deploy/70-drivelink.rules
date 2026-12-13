@@ -12,7 +12,7 @@ SUBSYSTEM!="tty", GOTO="drivelink_end"
 SUBSYSTEMS=="usb", IMPORT{builtin}="usb_id"
 ENV{ID_VENDOR_ID}=="1a86", ENV{ID_MODEL_ID}=="55d3", GOTO="drivelink_port"
 ENV{ID_VENDOR_ID}=="303a", ENV{ID_MODEL_ID}=="1001", GOTO="drivelink_port"
-ENV{ID_VENDOR_ID}=="1209", ENV{ID_MODEL_ID}=="0010", ENV{ID_VENDOR}=="DriveLink", ENV{ID_MODEL}=="DriveLink_WeAct_MiniSTM32H723", ENV{ID_USB_DRIVER}=="cdc_acm", GOTO="drivelink_port"
+ENV{ID_VENDOR_ID}=="1209", ENV{ID_MODEL_ID}=="0010", ENV{ID_VENDOR}=="DriveLink", ENV{ID_MODEL}=="DriveLink_WeAct_MiniSTM32H723", ENV{ID_USB_DRIVER}=="cdc_acm", ENV{ID_SERIAL_SHORT}=="?*", GOTO="drivelink_port"
 GOTO="drivelink_end"
 
 LABEL="drivelink_port"

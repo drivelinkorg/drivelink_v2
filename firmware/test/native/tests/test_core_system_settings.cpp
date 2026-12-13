@@ -21,6 +21,8 @@
 #include "core_test_modules.hpp"
 #include "drivelink/protocol/gen/type_fusion_mock.hpp"
 #include "mod_mock/modules.hpp"
+#include "drivelink/link.hpp"
+#include "drivelink/protocol/gen/type_loop.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 
 using namespace testmod;
@@ -523,11 +525,13 @@ TEST_CASE("System settings: the wire describes, stages and reads them")
 namespace {
 
 /// A boot with the real system type and `heap` bytes free before Core is built.
-std::unique_ptr<core::Core> limitsBoot(core_os::KvStore &store, size_t heap = SIZE_MAX)
+std::unique_ptr<core::Core> limitsBoot(core_os::KvStore &store, size_t heap = SIZE_MAX,
+                                       core::RamBudget budget = {})
 {
     core_os::native::setFreeInternalBytes(heap);
     core::CoreConfig cfg;
     cfg.board = &test_board::kBoard;
+    cfg.ram = budget;
     core::BringUp up = core::bringUp(store, cfg, kTypes);
     core_os::native::setFreeInternalBytes(SIZE_MAX);
     REQUIRE(up.status.ok());
@@ -547,9 +551,10 @@ core::Status setLimit(core::Core &c, uint16_t id, uint32_t value)
 }
 
 /// The estimate for the pending settings and layout, as the check sees it.
-size_t pendingNeed(const core::Core &c)
+size_t pendingNeed(const core::Core &c, core::RamBudget budget = {})
 {
     core::CoreConfig cfg;
+    cfg.ram = budget;
     std::vector<uint32_t> values;
     for (size_t i = 0; i < sys::kDesc.items.size(); ++i) {
         values.push_back(c.pendingLayout().systemValue(i));
@@ -720,6 +725,53 @@ TEST_CASE("RAM check: limits, loops, stacks and modules that do not fit are refu
         CHECK((add.ok() || refused));
     }
     CHECK(refused);
+}
+
+TEST_CASE("RAM check: H723 heap model includes streams, post-Core services, stacks and modules")
+{
+    reset();
+    // Native object sizes differ from Arm. Use the 224 KiB AXI heap as a
+    // ceiling and model the service overhead separately from the reserve.
+    // The dedicated 64 KiB capture ring lives outside the heap.
+    constexpr size_t heap = 224U * 1024U;
+    core::RamBudget budget;
+    budget.after_core_bytes = 40U * 1024U;
+    budget.stream_slot_bytes = drivelink::link::Link::streamSlotBytes(0);
+    REQUIRE(budget.reserve_bytes == 24U * 1024U);
+    core_os::KvStore store;
+    // Smaller group counts offset the native fixture's wider pointers while
+    // still exercising growth in both group kinds.
+    writeLayout(store, modules(3), 1, {{sys::kLimitsCmdGroups, 6}, {sys::kLimitsSubGroups, 6}});
+
+    const auto grow = [&](core::Core &c) {
+        uint8_t id = 0;
+        REQUIRE(c.addInstance(fx::kTypeId, 1, "extra", id).ok());
+        REQUIRE(setLimit(c, sys::kLimitsCmdGroups, 7).accepted());
+        REQUIRE(setLimit(c, sys::kLimitsSubGroups, 7).accepted());
+        return ref(defs::kLoopTypeId, 1, defs::loop::kStackBytes);
+    };
+    size_t required = 0;
+    {
+        auto roomy = limitsBoot(store, SIZE_MAX, budget);
+        const auto stack = grow(*roomy);
+        REQUIRE(setOne(*roomy, stack, 16384).accepted());
+        required = pendingNeed(*roomy, budget) + budget.reserve_bytes;
+    }
+    REQUIRE(required <= heap);
+    {
+        auto exact = limitsBoot(store, required, budget);
+        const auto stack = grow(*exact);
+        CHECK(setOne(*exact, stack, 16384).accepted());
+    }
+    {
+        auto short_heap = limitsBoot(store, required - 1, budget);
+        const auto stack = grow(*short_heap);
+        CHECK(setOne(*short_heap, stack, 16384).detail == Detail::NotEnoughMemory);
+        uint32_t pending_stack = 0;
+        REQUIRE(short_heap->getPending({&stack, 1}, {&pending_stack, 1}).ok());
+        CHECK(pending_stack == 4096);
+        CHECK(setLimit(*short_heap, sys::kLimitsSubGroups, 32).detail == Detail::NotEnoughMemory);
+    }
 }
 
 TEST_CASE("RAM check: a saved layout that no longer fits boots, and can be made smaller")

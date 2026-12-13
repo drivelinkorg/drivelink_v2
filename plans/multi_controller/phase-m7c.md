@@ -211,9 +211,9 @@ Measured FreeRTOS heap (`cli heap-stats`) and stacks (`cli task-stats`):
   On the bench, `selftest` blinked `11 / 1 / 2 / 2` (pass, mounted KV counter
   `22`); the short-K1 timing/JEDEC digit readout was skipped since `11`
   already gates all bounds.
-- **Starve target:** `--startup-test starve` keeps targeting `link_rx`, which
-  stays a single deterministic watchdog participant now that Core's loops are
-  also supervised.
+- **Starve target:** `--startup-test starve` passed with `link_rx`. The
+  separate isolated loop attribution gate is deferred. See the
+  [hardware checklist](../hardware-checklist.md#m7c-h723-core-usb-loss-disarm-and-qualification).
 - **Windows CDC reopen race (`smoke_h723_cdc.py`):** `wait_for_reconnect()`
   saw `COM10` in `list_ports` slightly before `usbser.sys` finished exposing
   `\\.\COM10` (`FileNotFoundError(2)`). Added a bounded 5 s `open_cdc` retry
@@ -237,8 +237,8 @@ Measured FreeRTOS heap (`cli heap-stats`) and stacks (`cli task-stats`):
   | Mock layouts and params | apply; SAVE, REVERT and FACTORY_RESET persist across reboots |
   | H723 conformance | pinless types pass by hand |
   | Armed host-side detach (`pnputil`, asking first, D-73) | Disarmed with `UsbLinkLost` and the USB loss counters, unlike a watchdog expiry; no suspend or reset seen: stop and ask |
-  | Isolated loop starve | one IWDG reset naming the loop |
-  | BenchCrash | fault PC, crash ELF SHA and source line decode with `jtag.py`; a mismatched ELF is refused |
+  | Isolated loop starve (deferred) | one IWDG reset naming the loop, then stable uptime |
+  | BenchCrash | fault PC, crash ELF SHA and source line decode with `jtag.py`; decode refuses when there is no matching ELF |
   | Reboot to loader | DFU, reflash through `--via-port` |
   | `time_smoke.py` idle and under traffic | its production criteria pass; a miss stops for the user (D-77) |
   | `GetTaskStats` | more than 1 KiB free on every task |
