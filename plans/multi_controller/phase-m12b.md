@@ -1,6 +1,6 @@
 # M12b — Allocation solver and diagnostics
 
-Next: generate and load planning-only pin requirements.
+Next: finish SDK layout preparation and test the allocation solver.
 
 Approved on 2026-12-13 against `origin/main` at `2e803d0b`. M12a
 [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) has merged.
@@ -8,7 +8,7 @@ One PR into `main`, estimated at 3,000–3,900 changed lines excluding generated
 outputs. See the [roadmap](roadmap.md#m12b--allocation-solver-and-diagnostics)
 and [decisions D-129–D-134](decisions.md#m12-planning-2026-12-13).
 
-- [ ] Generate catalogue v2 with required, optional and conditional pin rules.
+- [x] Generate catalogue v2 with required, optional and conditional pin rules.
   Keep v1 readable for metadata. Validate rules against the definitions and
   verify that generated wire headers and descriptor hashes stay stable.
 - [ ] Prepare baselines and patches in the SDK. Return assignments for explicit

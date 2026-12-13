@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "common_hash": 1923120154,
   "types": [
     {
@@ -275,7 +275,8 @@
       ],
       "pins": [],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 5,
@@ -399,7 +400,8 @@
       ],
       "pins": [],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 32,
@@ -734,7 +736,8 @@
       ],
       "pins": [],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 33,
@@ -854,7 +857,9 @@
           "group": 0,
           "unit": 6,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 2,
@@ -862,11 +867,14 @@
           "group": 0,
           "unit": null,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         }
       ],
       "frequency": 5,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 34,
@@ -1038,7 +1046,9 @@
           "group": 1,
           "unit": 9,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 2,
@@ -1046,11 +1056,14 @@
           "group": 1,
           "unit": 9,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         }
       ],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 35,
@@ -1345,11 +1358,14 @@
           "group": 0,
           "unit": 14,
           "sub_unit": 15,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         }
       ],
       "frequency": 2,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 36,
@@ -1481,7 +1497,9 @@
           "group": 0,
           "unit": 7,
           "sub_unit": null,
-          "remote": true
+          "remote": true,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 2,
@@ -1489,11 +1507,14 @@
           "group": 0,
           "unit": null,
           "sub_unit": null,
-          "remote": true
+          "remote": true,
+          "required": true,
+          "spi_slot": null
         }
       ],
       "frequency": 5,
-      "remote_node": 6
+      "remote_node": 6,
+      "spi_attachment": null
     },
     {
       "id": 37,
@@ -1677,7 +1698,9 @@
           "group": 1,
           "unit": 10,
           "sub_unit": null,
-          "remote": true
+          "remote": true,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 2,
@@ -1685,11 +1708,14 @@
           "group": 1,
           "unit": 10,
           "sub_unit": null,
-          "remote": true
+          "remote": true,
+          "required": true,
+          "spi_slot": null
         }
       ],
       "frequency": null,
-      "remote_node": 9
+      "remote_node": 9,
+      "spi_attachment": null
     },
     {
       "id": 38,
@@ -1997,11 +2023,14 @@
           "group": 0,
           "unit": 15,
           "sub_unit": 16,
-          "remote": true
+          "remote": true,
+          "required": true,
+          "spi_slot": null
         }
       ],
       "frequency": 2,
-      "remote_node": 14
+      "remote_node": 14,
+      "spi_attachment": null
     },
     {
       "id": 39,
@@ -2600,7 +2629,9 @@
           "group": 0,
           "unit": 11,
           "sub_unit": null,
-          "remote": true
+          "remote": true,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 3,
@@ -2608,7 +2639,9 @@
           "group": 0,
           "unit": null,
           "sub_unit": null,
-          "remote": true
+          "remote": true,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 4,
@@ -2616,7 +2649,9 @@
           "group": 1,
           "unit": 12,
           "sub_unit": null,
-          "remote": true
+          "remote": true,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 5,
@@ -2624,11 +2659,14 @@
           "group": 1,
           "unit": 12,
           "sub_unit": null,
-          "remote": true
+          "remote": true,
+          "required": true,
+          "spi_slot": null
         }
       ],
       "frequency": 6,
-      "remote_node": 1
+      "remote_node": 1,
+      "spi_attachment": null
     },
     {
       "id": 48,
@@ -3513,7 +3551,9 @@
           "group": 1,
           "unit": 7,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 2,
@@ -3521,11 +3561,14 @@
           "group": 1,
           "unit": 7,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         }
       ],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 64,
@@ -3710,7 +3753,9 @@
           "group": 1,
           "unit": 11,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 2,
@@ -3718,7 +3763,9 @@
           "group": 1,
           "unit": 11,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 3,
@@ -3726,7 +3773,9 @@
           "group": 1,
           "unit": 11,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 4,
@@ -3734,7 +3783,9 @@
           "group": 1,
           "unit": 11,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": false,
+          "spi_slot": 0
         },
         {
           "param": 5,
@@ -3742,7 +3793,9 @@
           "group": 1,
           "unit": 11,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": false,
+          "spi_slot": 1
         },
         {
           "param": 6,
@@ -3750,7 +3803,9 @@
           "group": 1,
           "unit": 11,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": false,
+          "spi_slot": 2
         },
         {
           "param": 7,
@@ -3758,7 +3813,9 @@
           "group": 1,
           "unit": 11,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": false,
+          "spi_slot": 3
         },
         {
           "param": 8,
@@ -3766,11 +3823,14 @@
           "group": 0,
           "unit": null,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": false,
+          "spi_slot": null
         }
       ],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 65,
@@ -3879,7 +3939,9 @@
           "group": 1,
           "unit": 1,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 3,
@@ -3887,7 +3949,9 @@
           "group": 1,
           "unit": 1,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": true,
+          "spi_slot": null
         },
         {
           "param": 4,
@@ -3895,11 +3959,14 @@
           "group": 0,
           "unit": null,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": false,
+          "spi_slot": null
         }
       ],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 66,
@@ -3978,7 +4045,8 @@
       ],
       "pins": [],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 72,
@@ -4148,11 +4216,17 @@
           "group": 0,
           "unit": null,
           "sub_unit": null,
-          "remote": false
+          "remote": false,
+          "required": false,
+          "spi_slot": null
         }
       ],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": {
+        "bus": 1,
+        "slot": 2
+      }
     },
     {
       "id": 112,
@@ -4262,7 +4336,8 @@
       ],
       "pins": [],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 113,
@@ -4385,7 +4460,8 @@
       ],
       "pins": [],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 114,
@@ -4947,7 +5023,8 @@
       ],
       "pins": [],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     },
     {
       "id": 115,
@@ -5021,7 +5098,8 @@
       ],
       "pins": [],
       "frequency": null,
-      "remote_node": null
+      "remote_node": null,
+      "spi_attachment": null
     }
   ]
 }
