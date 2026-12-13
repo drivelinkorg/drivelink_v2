@@ -167,4 +167,18 @@ python tools/validate.py --only fw-h723
 
 # Build and flash over USB ROM DFU (WeAct BOOT0 held while resetting or after K1 >= 2 s hold)
 python tools/bench_fw.py h723 --start
+
+# Flash a running app: REBOOT_TO_LOADER, then the ROM DFU device whose serial matches its UID
+python tools/bench_fw.py h723 --via-port COM10
+
+# A bench image (each in its own build directory): fault, hang, selftest,
+# starve, late-start, tim5-stall or crash
+python tools/bench_fw.py h723 --app-only --erase --startup-test crash
 ```
+
+Task priorities (D-119, `stm32_core_os/priorities.hpp`): supervisor 31,
+timer service 30, USB 26, Link RX/TX 25, loops 1..20 as their `priority`
+param, `core_cfg` 4, diag 3, `h723_main` 2. `cli task-stats` names the fixed
+tasks `h723_main`, `link_rx`, `link_tx`, `diag`, `timer_service`,
+`core_cfg`, `usb_cdc` and `watchdog`; `cli heap-stats` gives the FreeRTOS
+heap's free, minimum and largest block.

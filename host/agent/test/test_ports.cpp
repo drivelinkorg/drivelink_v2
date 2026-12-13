@@ -31,14 +31,27 @@ struct Tree
     }
     // A USB tty as the kernel shows it: /sys/class/tty/<tty>/device -> the
     // interface directory, whose parent has idVendor and idProduct.
-    void usbTty(const std::string &tty, const std::string &vendor, const std::string &product) const
+    void usbTty(const std::string &tty, const std::string &vendor, const std::string &product,
+                const std::string &manufacturer = "", const std::string &product_name = "",
+                const std::string &interface_class = "") const
     {
         const auto usb = sys() / "devices/usb1" / tty;
         file(usb / "idVendor", vendor + "\n");
         file(usb / "idProduct", product + "\n");
+        if (!manufacturer.empty())
+            file(usb / "manufacturer", manufacturer + "\n");
+        if (!product_name.empty())
+            file(usb / "product", product_name + "\n");
         fs::create_directories(usb / "1-1:1.0");
+        if (!interface_class.empty())
+            file(usb / "1-1:1.0/bInterfaceClass", interface_class + "\n");
         link(sys() / "class/tty" / tty / "device", usb / "1-1:1.0");
         file(dev() / tty);
+    }
+    void named(const std::string &tty, const std::string &serial) const
+    {
+        fs::create_directories(dev() / "drivelink");
+        fs::create_symlink("../" + tty, dev() / "drivelink" / serial);
     }
 };
 
@@ -129,4 +142,57 @@ TEST_CASE("ports: a tty without USB parents is a plain serial port")
     const auto ports = findPorts(t.dev(), t.sys());
     REQUIRE(ports.size() == 1);
     CHECK(ports[0].kind == "serial port");
+}
+
+TEST_CASE("ports: the H723's CDC port needs its manufacturer, product and CDC interface")
+{
+    const UsbIdentity h723{"1209", "0010", "DriveLink", "DriveLink WeAct MiniSTM32H723", "02"};
+    CHECK(isDriveLinkH723(h723));
+    auto other = h723;
+    other.manufacturer = "Someone";
+    CHECK_FALSE(isDriveLinkH723(other)); // an unrelated device on the shared test PID
+    other = h723;
+    other.product_name = "DriveLink Something Else";
+    CHECK_FALSE(isDriveLinkH723(other));
+    other = h723;
+    other.interface_class = "0a"; // CDC data, not the tty's control interface
+    CHECK_FALSE(isDriveLinkH723(other));
+    other = h723;
+    other.product = "0011";
+    CHECK_FALSE(isDriveLinkH723(other));
+}
+
+TEST_CASE("ports: H723 boards get h723 aliases; others on the test PID stay generic")
+{
+    Tree t;
+    t.usbTty("ttyACM0", "1209", "0010", "DriveLink", "DriveLink WeAct MiniSTM32H723", "02");
+    t.usbTty("ttyACM1", "1209", "0010", "DriveLink", "DriveLink WeAct MiniSTM32H723", "02");
+    t.usbTty("ttyACM2", "1209", "0010", "Hobbyist", "Gadget", "02");
+    t.usbTty("ttyACM3", "1209", "0010", "DriveLink", "DriveLink WeAct MiniSTM32H723", "0a");
+    // Two boards whose UIDs end alike, one unrelated test-PID device, and a
+    // match on the wrong interface (udev would not name it; listed generically).
+    t.named("ttyACM0", "1F0041000851333037363634");
+    t.named("ttyACM1", "2A0041000851333037363634");
+    t.named("ttyACM2", "ABCDEF01");
+    t.named("ttyACM3", "3B0041000851333037363699");
+    const auto ports = findPorts(t.dev(), t.sys());
+    REQUIRE(ports.size() == 4);
+    CHECK(ports[0].alias_base == "h723");
+    CHECK(ports[0].kind == "DriveLink WeAct MiniSTM32H723 (USB CDC)");
+    CHECK(ports[1].alias_base == "h723");
+    CHECK(ports[2].path == "/dev/drivelink/3B0041000851333037363699");
+    CHECK(ports[2].alias_base == "esp");
+    CHECK(ports[2].kind == "USB serial (1209:0010)");
+    CHECK(ports[3].path == "/dev/drivelink/ABCDEF01");
+    CHECK(ports[3].alias_base == "esp");
+    const auto text = portListing(ports);
+    CHECK(text.find(R"({"alias":"h723-37363634","endpoint":"serial:///dev/drivelink/1F0041000851333037363634")") !=
+          std::string::npos);
+    CHECK(text.find(R"({"alias":"h723-37363634-2","endpoint":"serial:///dev/drivelink/2A0041000851333037363634")") !=
+          std::string::npos);
+    CHECK(text.find(R"({"alias":"esp-abcdef01","endpoint":"serial:///dev/drivelink/ABCDEF01")") != std::string::npos);
+    CHECK(ports[3].kind == "USB serial (1209:0010)");
+    // A board without a serial (udev names nothing) would still get a valid alias.
+    CHECK(aliasFor("/dev/drivelink/", {}, "h723") == "h723");
+    CHECK_NOTHROW(validate(parseConfig(configWith(deviceLine(aliasFor("/dev/drivelink/x", {}, "h723"), "/dev/drivelink/x")))));
 }

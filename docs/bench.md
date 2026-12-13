@@ -502,10 +502,17 @@ above for subsequent flashes.
    pass, 12 for storage failure, or 13 for timing failure. The storage test
    probes JEDEC and QE, erases and programs the first scratch sector and
    verifies the same pattern through single and quad reads. The timing
-   test requires 10,000 1 kHz loop calls and 1,000 100 Hz timer callbacks,
-   with no missed periods and lateness below one period on each path.
-   On storage failure, the 12-blink group is followed by the stage
-   (1 for init, 2–6 for scratch, 7–10 for KV) and decimal error digits.
+   test requires 10,000 1 kHz loop calls, 1,000 100 Hz timer callbacks and
+   (since M7c) 10,000 callbacks of a 500 µs timer, with no missed periods
+   and lateness below one period on each path. Before the timing run, M7c
+   arms every TIM5 slot that Core left free for one deadline (each must
+   fire once, and one more must be refused: stage 11, error digits armed
+   × 100 + fired) and has two callbacks at one deadline cancel each other
+   (exactly one runs: stage 12, error digits 10 + calls). TIM5 rollover is
+   covered by the native `test_stm32_timer_service`, since a wrap takes 71
+   minutes. On storage failure, the 12-blink group is followed by the stage
+   (1 for init, 2–6 for scratch, 7–10 for KV, 11–12 for the timer service)
+   and decimal error digits.
    Init codes 100 and above identify a NOR probe error.
 2. After an 11- or 13-blink result, the next group is one blink for a
    mounted filesystem or two for a format. One group per decimal digit
@@ -515,8 +522,9 @@ above for subsequent flashes.
    and after cycling USB power. Require an increment of one on each
    boot and a format report only when first mounting genuinely blank
    media. A short K1 press toggles two additional readings in microseconds.
-   The 14-blink marker introduces loop lateness, and the 15-blink marker
-   introduces timer callback lateness. The 16-blink marker introduces the
+   The 14-blink marker introduces loop lateness, the 15-blink marker
+   timer callback lateness and the 18-blink marker the 500 µs timer's
+   lateness. The 16-blink marker introduces the
    three JEDEC bytes, each preceded by a 17-blink marker and shown in
    decimal. Record all three bytes. A long press still enters DFU.
    If a prior crash is retained for the current boot, record its crash code
@@ -539,3 +547,49 @@ above for subsequent flashes.
    windows. Reconnect to Windows and run the CDC ping and reconnect smoke.
    Log actual results and record the restored board state in the hardware
    checklist.
+
+### M7c Core, USB-loss DISARM and qualification
+
+The H723 now runs the real Core with pinless types only (the four mocks and
+`controller.cascade_pid`), so nothing here drives a pin. Keep the board
+unloaded. Every step holds `bench-h723.lock`. Record the original layout,
+params and build mode first, and restore them at the end.
+
+1. Flash through the running app:
+   `python tools/bench_fw.py h723 --via-port COMn` sends REBOOT_TO_LOADER,
+   waits for the ROM DFU device whose serial matches the CDC UID, and
+   programs that device only. It refuses if no DFU device, or more than
+   one, carries that serial. Then run `drivelink-cli --endpoint COMn info` and check the
+   board, MCU, build id and capability hash.
+2. Run `drivelink-cli task-stats` and `heap-stats`. The fixed rows are
+   `h723_main`, `link_rx`, `link_tx`, `diag`, `timer_service`, `core_cfg`,
+   `usb_cdc` and `watchdog`, then one `core_loop_N` row per running loop.
+   Every task keeps more than 1 KiB free. Record the heap's free, minimum
+   and largest block, and check them again after a USB restart and after
+   SAVE and REVERT.
+3. Mock layouts: add a mock pipeline, set params, then SAVE, reboot, REVERT
+   and FACTORY_RESET, checking each across a reboot. Then run pinless
+   conformance:
+   `python host/test/hil/h723_conformance.py --port COMn --out <file>`.
+4. USB-loss DISARM (D-114): ARM the mock pipeline, then detach the device
+   on the host side with `pnputil` (ask first, D-73). After re-enumeration,
+   STATUS shows disarmed, `last_disarm_reason` Watchdog, one
+   `core.UsbLinkLost` record and higher USB loss counters, with no reset.
+   A watchdog expiry would show a reset instead. If Windows sends neither a
+   suspend nor a bus reset, stop and ask.
+5. Time: run `host/test/time_smoke.py` idle and under traffic, and keep the
+   raw reports. If it misses its criteria, stop and ask (D-77). Then run
+   the CDC smoke (100 pings) and its `--reconnect` variant. Status
+   heartbeats and diag events between replies are expected and counted;
+   any other unrequested frame fails the run.
+6. Crash identity: flash `--startup-test crash` and trigger BenchCrash.
+   On the next boot `drivelink-cli --json crash-record` gives the fault PC
+   and the crashed image's ELF SHA. `python tools/jtag.py decode <file>`
+   finds the matching ELF under `firmware/targets/stm32h723/build*` and
+   prints the source line. It refuses a record whose ELF is not there.
+7. Repeat the M7b self-test (`--startup-test selftest`), now with the M7c
+   timer-service stages, and the starve image. With Core's loops
+   registered as participants, starve must still name `link_rx`.
+8. Restore the normal image, the original layout and params, and the
+   disarmed state. Confirm `info` reports the normal build. Log the runs and
+   the board state.

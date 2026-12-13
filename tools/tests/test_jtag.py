@@ -91,6 +91,55 @@ class ElfTest(unittest.TestCase):
         self.assertFalse([line for line in lines if line.startswith('file ')])
         self.assertEqual(lines[-1], 'set confirm off')
 
+    def h723_elf(self, folder='build', machine=0x28):
+        elf = self.root / config.FW_H723 / folder / 'drivelink_h723_app.elf'
+        elf.parent.mkdir(parents=True, exist_ok=True)
+        elf.write_bytes(b'\x7fELF' + bytes(14) + machine.to_bytes(2, 'little') + b'h723 ' + folder.encode())
+        return elf, hashlib.sha256(elf.read_bytes()).hexdigest()
+
+    def crash_record(self, sha, pc=0x0802ABCD, kind=1):
+        path = self.root / 'crash.json'
+        path.write_text(json.dumps({'ok': True, 'data': {'kind': kind, 'pc': pc, 'elf_sha256': sha}}))
+        return str(path)
+
+    def test_decode_finds_the_h723_elf_by_sha_and_uses_the_arm_addr2line(self):
+        self.h723_elf('build')
+        elf, sha = self.h723_elf('build/startup-crash')
+        calls = []
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            return mock.Mock(returncode=0, stdout='0x0802abcd: benchCrash at platform_hooks.cpp:94\n', stderr='')
+
+        with mock.patch.object(jtag.subprocess, 'run', side_effect=run), \
+                mock.patch.object(jtag, 'tool', side_effect=lambda env, name: name), \
+                mock.patch.object(jtag.toolchains, 'arm_toolchain_env', return_value={}) as arm_env, \
+                mock.patch.object(jtag.toolchains, 'idf_env') as idf_env, \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(jtag.decode(jtag.arguments(['decode', self.crash_record(sha)]), None), jtag.OK)
+        arm_env.assert_called_once()
+        idf_env.assert_not_called()
+        self.assertEqual(calls, [['arm-none-eabi-addr2line', '-pfiaC', '-e', str(elf), '0x802abcd']])
+        self.assertIn('platform_hooks.cpp', out.getvalue())
+
+    def test_decode_rejects_an_h723_record_whose_elf_is_not_here(self):
+        self.h723_elf('build')
+        with mock.patch.object(jtag.subprocess, 'run') as run, self.assertRaises(jtag.ToolError) as caught:
+            jtag.decode(jtag.arguments(['decode', self.crash_record('ab' * 32)]), None)
+        self.assertEqual(caught.exception.code, jtag.REFUSED)
+        run.assert_not_called()
+
+    def test_addr2line_follows_the_elf_machine(self):
+        arm, _ = self.h723_elf('build', 0x28)
+        xtensa, _ = self.h723_elf('build_x', 0x5E)
+        other, _ = self.h723_elf('build_y', 0x03)
+        self.assertEqual(jtag.addr2line_for(arm), 'arm-none-eabi-addr2line')
+        self.assertEqual(jtag.addr2line_for(xtensa), 'xtensa-esp32s3-elf-addr2line')
+        with self.assertRaises(jtag.ToolError):
+            jtag.addr2line_for(other)
+        with self.assertRaises(jtag.ToolError):
+            jtag.addr2line_for(self.elf)  # not an ELF header
+
 
 class ScriptTest(unittest.TestCase):
     def test_break_dumps_each_stop(self):

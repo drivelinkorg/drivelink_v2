@@ -644,3 +644,41 @@ bytes.
   Link RX/TX, timer service, watchdog and selftest. Exercise populated KV
   media, compaction, recovery cleanup, and USB reconnect. Carry the same
   stack and persistence checks forward to the M7c config task.
+
+## M7c H723 Core, USB-loss DISARM and qualification
+
+Pending: the [M7c bench steps](../docs/bench.md#m7c-core-usb-loss-disarm-and-qualification)
+on the unloaded WeAct board with pinless types only (no pins driven). Pass
+criteria:
+
+- `bench_fw.py h723 --via-port` reflashes through REBOOT_TO_LOADER and
+  selects the DFU device by the serial derived from the CDC UID (the
+  derivation reproduces the M7b log's DFU SN for this board), and refuses an
+  ambiguous or missing device. `info` reports the WeAct board, the STM32H723 MCU, the
+  stamped build id and the capability hash.
+- `task-stats` lists the eight fixed tasks and each `core_loop_N`, each
+  with more than 1 KiB free, `watchdog`, `timer_service` and `core_cfg`
+  included (the M7b SWD deferral). `heap-stats` free, minimum and largest
+  block stay stable across USB restarts and SAVE/REVERT.
+- Mock layouts and params persist through SAVE, reboot, REVERT and
+  FACTORY_RESET; `h723_conformance.py` passes with only the expected
+  catalog types absent.
+- Armed host-side `pnputil` detach (approval per run, D-73): disarmed with
+  reason Watchdog, one `core.UsbLinkLost`, higher USB loss counters, no
+  reset. Re-arm works after reconnect.
+- BenchCrash: the crash record gives the fault PC and ELF SHA, `jtag.py
+  decode` prints the source line, and a record without its ELF is refused.
+- `time_smoke.py` meets its criteria idle and under traffic (raw reports
+  kept); CDC 100-ping and `--reconnect --leave-partial` pass with status
+  and diag frames counted.
+- Self-test with the M7c timer stages (all free slots at one deadline, the
+  mutual cancel, 10,000 × 500 µs with no miss) and the starve image still
+  naming `link_rx`.
+- Restoration: normal image, original layout and params, disarmed, normal
+  build mode.
+
+Moved out of M7c, since they need equipment the bench does not have: the
+second flash variant and blank-device first format go to M9; the wired
+fixture items go to M8. The S3 bare-bench run on the shared CoreLink and
+diag build is required before the M7c PR merges, or deferred here with
+the reason.

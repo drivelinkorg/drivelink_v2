@@ -14,7 +14,9 @@ runs it, only its tests (tools/tests/test_jtag.py).
   server             keep OpenOCD running for GDB or VS Code until Ctrl+C or stop
   gdb                interactive GDB, on a running server or its own
   stop               let the board run and end a running server
-  decode [FILE]      source lines for a crash-record JSON or panic log; no board
+  decode [FILE]      source lines for a crash-record JSON or panic log; no board.
+                     An H723 crash record decodes too: its ELF is found under
+                     firmware/targets/stm32h723/build* and the Arm addr2line is used.
 
 Every command that attaches halts both CPUs and lets them run again before it
 ends, also after an error, a timeout or Ctrl+C. Halting is not harmless: see
@@ -99,7 +101,24 @@ def candidates(extra=None):
     for tree in worktrees():
         for project in (config.FW_S3, 'firmware'):
             paths += sorted((tree / project).glob(f'build*/{PROJECT}.elf'))
+        # The H723 app: the normal build and each bench image (decode only).
+        paths += sorted((tree / config.FW_H723).glob('build*/drivelink_h723_app.elf'))
+        paths += sorted((tree / config.FW_H723).glob('build*/startup-*/drivelink_h723_app.elf'))
     return paths
+
+
+ELF_MACHINES = {0x28: 'arm-none-eabi-addr2line', 0x5E: 'xtensa-esp32s3-elf-addr2line'}
+
+
+def addr2line_for(elf):
+    """The addr2line for the ELF's machine (Arm for the H723, Xtensa for the S3)."""
+    header = Path(elf).read_bytes()[:20]
+    if len(header) < 20 or header[:4] != b'\x7fELF':
+        raise ToolError(f'{elf} is not an ELF file')
+    machine = int.from_bytes(header[18:20], 'little')
+    if machine not in ELF_MACHINES:
+        raise ToolError(f'{elf}: unsupported ELF machine {machine:#x}')
+    return ELF_MACHINES[machine]
 
 
 def find_elf(sha_prefix, paths):
@@ -436,8 +455,11 @@ def decode(args, env):
         elf = Path(args.elf)
         print(f'WARNING: {elf} is not known to match the panic', file=sys.stderr)
     print(f'ELF {elf}')
+    addr2line = addr2line_for(elf)
+    if env is None:
+        env = toolchains.arm_toolchain_env() if addr2line.startswith('arm') else toolchains.idf_env()
     for trace in traces:
-        done = subprocess.run([tool(env, 'xtensa-esp32s3-elf-addr2line'), '-pfiaC', '-e', str(elf), *trace],
+        done = subprocess.run([tool(env, addr2line), '-pfiaC', '-e', str(elf), *trace],
                               env=env, capture_output=True, text=True, errors='replace')
         if done.returncode:
             raise ToolError(f'addr2line failed: {done.stderr.strip()}')
@@ -504,7 +526,8 @@ def main(argv=None):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), interrupted)
     try:
-        env = None if args.command == 'stop' else toolchains.idf_env()
+        # decode picks its toolchain from the ELF it matches.
+        env = None if args.command in ('stop', 'decode') else toolchains.idf_env()
         return COMMANDS.get(args.command, one_shot)(args, env)
     except ToolError as error:
         print(f'ERROR: {error}', file=sys.stderr)

@@ -254,6 +254,90 @@ class H723BenchTest(unittest.TestCase):
             rc = bench_fw.main(['h723', *args])
         return rc, buf.getvalue()
 
+    UID = bytes.fromhex('1f0041000851333037363634')
+
+    def dfu_listing(self, *devices):
+        lines = ['=====  DFU Interface   =====']
+        for index, serial in devices:
+            lines += [f'  Device Index           : {index}', '  Product ID             : DFU in FS Mode',
+                      f'  Serial number          : {serial}', '  Device ID              : 0x0483']
+        return '\n'.join(lines) + '\n'
+
+    def test_h723_dfu_serial_and_listing(self):
+        word0, word1, word2 = 0x0041001F, 0x30335108, 0x34363637
+        self.assertEqual(bench_fw.h723_dfu_serial(self.UID), f'{(word0 + word2) & 0xFFFFFFFF:08X}{word1 >> 16:04X}')
+        # The bench WeAct: CDC UID 13003B00...35 and the DFU SN the M7b run logged.
+        self.assertEqual(bench_fw.h723_dfu_serial(bytes.fromhex('13003B000251353036343835')), '357334493035')
+        with self.assertRaises(ValueError):
+            bench_fw.h723_dfu_serial(b'\x00' * 11)
+        devices = bench_fw.parse_dfu_devices(self.dfu_listing(('USB1', 'AAAA'), ('USB2', 'bbbb')))
+        self.assertEqual(devices, [('USB1', 'AAAA'), ('USB2', 'bbbb')])
+        self.assertEqual(bench_fw.select_dfu_device(devices, 'BBBB'), 'USB2')
+        with self.assertRaisesRegex(ValueError, 'found 0'):
+            bench_fw.select_dfu_device(devices, 'CCCC')
+        with self.assertRaisesRegex(ValueError, 'found 2'):
+            bench_fw.select_dfu_device([('USB1', 'AAAA'), ('USB3', 'aaaa')], 'AAAA')
+
+    def via_port(self, listings, *args):
+        """Run --via-port with a fake CLI and programmer listing."""
+        cli = self.root / 'drivelink-cli.exe'
+        cli.write_text('stub', encoding='utf-8')
+        seen = []
+        held = []
+
+        def fake_capture(argv, log, timeout=30):
+            seen.append(argv)
+            held.append(self.h723_lock.exists())
+            if argv[0] == str(cli) and argv[-1] == 'info':
+                return '{"ok":true,"data":{"device_id":"' + self.UID.hex() + '"}}'
+            if argv[0] == str(cli):
+                return '{"ok":true}'
+            return listings.pop(0) if len(listings) > 1 else listings[0]
+
+        with mock.patch.object(bench_fw, 'capture', side_effect=fake_capture), \
+                mock.patch.object(bench_fw.time, 'sleep'):
+            rc, out = self.run_h723('--via-port', 'COM9', '--cli', str(cli), *args)
+        return rc, out, seen, held
+
+    def test_h723_via_port_flashes_only_the_matching_dfu_device_under_one_lock(self):
+        serial = bench_fw.h723_dfu_serial(self.UID)
+        before = self.dfu_listing(('USB1', 'OTHER0000000'))
+        after = self.dfu_listing(('USB1', 'OTHER0000000'), ('USB2', serial))
+        rc, out, seen, held = self.via_port([before, after], '--app-only')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(seen[0][-1], 'info')
+        self.assertEqual(seen[2][-1], 'reboot-to-loader')
+        argv = self.calls[-1].argv
+        self.assertEqual(argv[:4], [str(self.prog), '-c', 'port=USB2', f'sn={serial}'])
+        self.assertTrue(all(held))  # every step ran with the H723 lock held
+
+    def test_h723_via_port_refuses_ambiguity_and_a_missing_device(self):
+        serial = bench_fw.h723_dfu_serial(self.UID)
+        # Already in DFU before the reboot: which board is which is unknowable.
+        rc, out, seen, _ = self.via_port([self.dfu_listing(('USB1', serial))], '--app-only')
+        self.assertEqual(rc, 1)
+        self.assertNotIn('reboot-to-loader', [argv[-1] for argv in seen])
+        self.calls.clear()
+        # Two DFU devices claim the serial after the reboot.
+        rc, out, _, _ = self.via_port([self.dfu_listing(), self.dfu_listing(('USB1', serial), ('USB2', serial))],
+                                      '--app-only')
+        self.assertEqual(rc, 1)
+        self.assertIn('found 2', out)
+        self.assertNotIn('flash', [s.title for s in self.calls])
+        self.calls.clear()
+        # It never appears.
+        with mock.patch.object(bench_fw, 'H723_DFU_TIMEOUT_S', 0):
+            rc, out, _, _ = self.via_port([self.dfu_listing()], '--app-only')
+        self.assertEqual(rc, 1)
+        self.assertIn('found 0', out)
+        self.assertNotIn('flash', [s.title for s in self.calls])
+
+    def test_h723_via_port_rejects_an_explicit_port(self):
+        rc, out = self.run_h723('--via-port', 'COM9', '--port', 'USB1')
+        self.assertEqual(rc, 1)
+        self.assertIn('--via-port', out)
+        self.assertEqual(self.calls, [])
+
     def test_h723_lock_is_separate_from_s3_and_allows_concurrent_s3_lock(self):
         with mock.patch.dict('os.environ', {}, clear=False) as env:
             env.pop('DRIVELINK_H723_BENCH_LOCK', None)
@@ -392,8 +476,8 @@ class H723BenchTest(unittest.TestCase):
             steps = plans.plan_fw_h723('4')
         self.assertEqual(steps[0].title, 'configure')
         self.assertIn('-DDRIVELINK_H723_BENCH_STARTUP=off', steps[0].argv)
-        self.assertEqual(len(steps), 14)
-        for i, mode in enumerate(('fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall'), start=1):
+        self.assertEqual(len(steps), 16)
+        for i, mode in enumerate(('fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall', 'crash'), start=1):
             with self.subTest(mode=mode):
                 path = f'{config.FW_H723}/build/startup-{mode}'
                 self.assertIn(f'-DDRIVELINK_H723_BENCH_STARTUP={mode}', steps[2*i].argv)

@@ -1,7 +1,7 @@
 # M7c — Core on the H723, USB-loss DISARM, host tools and qualification
 
-Next: step 7, host tooling (agent discovery, `bench_fw.py --via-port`,
-`jtag.py`, conformance and the CDC smoke).
+Next: step 8, the bench run, then the PR. Code is complete; see
+[m7c-handoff.md](m7c-handoff.md) for the remaining checks and bench steps.
 
 M7c finishes M7. The H723 runs the real Core, CoreLink and diag with
 pinless types only (no outputs). A USB loss disarms at once (D-36). The host
@@ -185,7 +185,7 @@ the SAVE/REVERT peak.
   - Loops tested across priorities 1..20, saved layouts included.
 
   Iterate with `fw-h723`.
-- [ ] **Step 7: host tooling and qualification scripts.**
+- [x] **Step 7: host tooling and qualification scripts.**
   - Agent and udev: match `1209:0010` with the "DriveLink" manufacturer,
     the board's product string and the CDC interface, and alias the device
     `h723-<serial tail>`. Tests cover a wrong manufacturer or product, a

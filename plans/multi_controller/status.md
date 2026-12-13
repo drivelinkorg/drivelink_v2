@@ -323,6 +323,42 @@ mount and recovery. Original bench observations apply to the prior images.
 See the updated hardware checklist for review-fix image qualification and
 consecutive counter and JEDEC observations.
 
+**M7c (Core, mock layout, USB-loss DISARM, host tools and qualification).**
+The H723 runs the real Core, CoreLink and diag with the pinless types (the
+four mocks and `controller.cascade_pid`, D-117); the factory layout stays
+loops-only. Later phases can use:
+- shared FreeRTOS CoreLink and diag behind platform hooks (D-118):
+  [core README](../../firmware/components/core/README.md),
+  [diag README](../../firmware/components/diag/README.md);
+- connection-bound commands and the USB loss DISARM (D-114):
+  `ConnectionGuard`, `Link::connectionOpen`, `ByteTransport::isOpen`, and
+  the lock-free `Core::disarm` that reports whether it disarmed
+  ([link README](../../firmware/components/link/README.md),
+  [core.md](../../docs/protocol/core.md));
+- explicit task kinds with 8 fixed and 8 loop rows, and the heap block on
+  GET_TASK_STATS (D-115, D-123; CLI `task-stats`, `heap-stats`);
+- the OTA-unsupported mode, capacity 0 with BEGIN refused and ARM kept
+  (D-121, [ota.md](../../docs/protocol/ota.md)), until M9 gives the H723 slots;
+- handoff v5 with the crashed image's ELF SHA, the stamped app descriptor
+  and crash decoding through `jtag.py decode` with the Arm addr2line (D-116);
+- 32 FreeRTOS priorities with loops 1..20 one to one (D-119,
+  `stm32_core_os/priorities.hpp`), a 224 KiB heap and a 64 KiB capture ring
+  (D-120): [STM32 core_os README](../../firmware/platforms/stm32/core_os/README.md),
+  [H723 README](../../firmware/targets/stm32h723/README.md);
+- host tooling: agent discovery of the H723 (`h723-` aliases, udev rule),
+  `bench_fw.py h723 --via-port`, `host/test/hil/h723_conformance.py`, and a
+  CDC smoke that accepts status and diag frames.
+
+Known limits: the H723 registers no pin types until M10; the OTA slots come
+in M9; the ROM DFU serial derivation `bench_fw.py` uses matches the DFU SN M7b
+logged for the bench board, and is confirmed live by the first `--via-port`
+run. Deviations from the plan: the native timer-service tests
+already covered 32 equal deadlines, TIM5 rollover and cancel during dispatch,
+so the on-device self-test arms every slot Core leaves free, cancels mutually
+during dispatch and adds the 500 µs timer; the starve image still targets
+`link_rx`, which stays a single deterministic participant now that Core's
+loops are supervised too. See the [M7c checklist](phase-m7c.md).
+
 ## Notes for later phases
 
 - **All phases.** Nothing in the repo may be named `aux`, with or without

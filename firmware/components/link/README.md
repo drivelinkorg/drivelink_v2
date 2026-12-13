@@ -27,7 +27,12 @@ connection. RX discards its scanner window on a change, and queued frames and
 TX slots carry the token captured when they were received or queued. A handler
 that replies to a request uses `sendResponse` with the request frame/token.
 The transport checks the token at I/O handoff so a reconnect between enqueue and
-write cannot send data to the new connection. Permanent transports such as
+write cannot send data to the new connection. `connectionOpen(token)` (through
+`ByteTransport::isOpen`, by default "the token is the current connection")
+tells a consumer whether a queued frame's connection still exists: CoreLink
+runs no command, and Core commits no ARM, for a closed one (D-114). A transport
+whose loss is detected before the next connection opens, such as the H723's USB
+CDC, overrides `isOpen` so a lost connection reads closed at once. Permanent transports such as
 UART use token zero. `registerTimeResponder` installs the shared time protocol
 handler and reports errors through an optional caller-supplied function.
 
