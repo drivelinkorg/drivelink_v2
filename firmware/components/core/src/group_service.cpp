@@ -21,6 +21,8 @@ struct Slot {
     std::atomic<Swap> swap{Swap::Idle};
     core_os::Event applied;
     Config active, staged;
+    ConnectionGuard staged_origin;
+    bool accepted = false;
     GroupInfo shadow; // config caller only, never read by loops/RX
     std::array<uint32_t, kMaxGroupEntries> values{};
     bool command_ready = false, stream_ready = false;
@@ -96,14 +98,16 @@ struct GroupService::Impl {
         const auto *l = loop(s.route.load(std::memory_order_acquire));
         return l ? ParamService::stagingTimeoutUs(l->periodUs()) : 0;
     }
-    Status publish(Slot &s) {
+    Status publish(Slot &s, const ConnectionGuard &origin = {}) {
         if (!s.claim()) { return busy(); }
         if (s.swap.load(std::memory_order_acquire) != Swap::Idle) { s.release(); return busy(); }
         candidate.info.epoch = static_cast<uint8_t>(s.shadow.epoch + 1U);
         s.staged = candidate;
+        s.staged_origin = origin;
         s.applied.clear();
         if (!s.active.info.configured && !candidate.info.configured) {
-            s.active = s.staged;
+            s.accepted = origin.isOpen();
+            if (s.accepted) { s.active = s.staged; }
             s.swap.store(Swap::Applied, std::memory_order_release);
         } else {
             if (!s.active.info.configured) { s.route.store(candidate.info.loop, std::memory_order_release); }
@@ -180,9 +184,10 @@ Status GroupService::complete(GroupKind kind, uint8_t id, uint32_t timeout_us)
     }
     // Applied releases the staged configuration; only this caller can write it
     // again, after resetting Idle. Loop/RX never access shadow.
-    s->shadow = s->staged.info;
+    const bool accepted = s->accepted;
+    if (accepted) { s->shadow = s->staged.info; }
     s->swap.store(Swap::Idle, std::memory_order_release);
-    return {};
+    return accepted ? Status{} : Status::fail(Result::Busy, Detail::Withdrawn);
 }
 
 Status GroupService::configure(GroupKind kind, uint8_t id, uint8_t loop, uint16_t divider,
@@ -204,14 +209,14 @@ Status GroupService::enable(uint8_t id, bool enabled)
     auto st = d.publish(*s);
     return st.ok() ? complete(GroupKind::Subscription, id, d.timeout(*s)) : st;
 }
-Status GroupService::clear(GroupKind kind, uint8_t id, bool armed)
+Status GroupService::clear(GroupKind kind, uint8_t id, bool armed, const ConnectionGuard &origin)
 {
     auto &d = *m_impl;
     auto *s = d.slot(kind, id);
     if (!s) { return bad(Detail::Capacity); }
     if (kind == GroupKind::Command && armed) { return Status::fail(Result::Armed, Detail::LockedWhileArmed); }
     d.candidate = {};
-    auto st = d.publish(*s);
+    auto st = d.publish(*s, origin);
     return st.ok() ? complete(kind, id, d.timeout(*s)) : st;
 }
 
@@ -262,11 +267,14 @@ void GroupService::beginTick(uint8_t loop, bool armed, int64_t armed_at_us)
             if (s.route.load(std::memory_order_acquire) != loop) { s.release(); continue; }
             auto expected = Swap::Ready;
             if (s.swap.compare_exchange_strong(expected, Swap::Applying, std::memory_order_acq_rel)) {
-                s.active = s.staged;
-                s.command_ready = false;
-                s.stream_ready = false;
-                s.last_command_us = 0;
-                s.phase = 0;
+                s.accepted = s.staged_origin.isOpen();
+                if (s.accepted) {
+                    s.active = s.staged;
+                    s.command_ready = false;
+                    s.stream_ready = false;
+                    s.last_command_us = 0;
+                    s.phase = 0;
+                }
                 // Keep the stream loss counter continuous across reconfiguration.
                 s.route.store(s.active.info.configured ? s.active.info.loop : kNoLoop, std::memory_order_release);
                 s.swap.store(Swap::Applied, std::memory_order_release);

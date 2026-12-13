@@ -520,3 +520,73 @@ TEST_CASE("stm32_boot: pure boot policy handles K1 DFU, BOOT0 ROM-Go, intentiona
     CHECK(crash.pc == 0x08029999u);
     CHECK(crash.extra == 0x4C494E4Bu);
 }
+
+TEST_CASE("stm32_boot: handoff v5 keeps the crashed image's ELF SHA and migrates v4 records") {
+    constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00A00000u};
+    constexpr ResetCause kFaultReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01400000u};
+    constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04400000u};
+    ElfDigest elf{};
+    for (size_t i = 0; i < elf.size(); ++i) {
+        elf[i] = static_cast<uint8_t>(0xA0u + i);
+    }
+
+    // A v4 record with a crash migrates with its fields intact and a zero ELF SHA.
+    HandoffBlock block{};
+    initEmptyHandoff(block, 0u);
+    upgradeHandoffToNamedWatchdog(block);
+    block.boot_seq = 7u;
+    refreshHandoffCrc(block);
+    recordSupervisorWatchdog(block, WatchdogName{'l', 'o', 'o', 'p', '1'});
+    block.bench_starve = 0x5354u;
+    refreshHandoffCrc(block);
+    REQUIRE(block.version == kHandoffNamedWatchdogVersion);
+    CHECK(readCrashElf(block) == ElfDigest{});
+    upgradeHandoffToCrashIdentity(block);
+    REQUIRE(validateHandoff(block));
+    CHECK(block.version == kHandoffCrashIdentityVersion);
+    CHECK(block.size == kHandoffCrashIdentitySize);
+    CHECK(block.bench_starve == 0x5354u);
+    CHECK(block.crash_boot_seq == 7u);
+    CHECK(readWatchdogName(block)[0] == 'l');
+    CHECK(readCrashElf(block) == ElfDigest{});
+
+    // A v5 block survives decode with the size it declares.
+    HandoffBlock decoded{};
+    REQUIRE(decodeHandoff(block, decoded));
+    CHECK(decoded.version == kHandoffCrashIdentityVersion);
+    HandoffBlock truncated = block;
+    truncated.size = kHandoffNamedWatchdogSize;
+    refreshHandoffCrc(truncated);
+    CHECK_FALSE(validateHandoff(truncated));
+
+    // Each launch clears the published SHA; a fault records the published one.
+    HandoffBlock fresh{};
+    CHECK(evaluateEarlyBoot(fresh, false, kPor, false) == EarlyBootAction::Continue);
+    REQUIRE(evaluateLoaderBoot(fresh, kPor, true).launch_app);
+    CHECK(fresh.version == kHandoffBootPolicyVersion); // the loader never upgrades it
+    setAppElf(fresh, elf);
+    CHECK(fresh.version == kHandoffCrashIdentityVersion);
+    recordFaultCrash(fresh, {.reason = CrashReason::BusFault, .pc = 0x08031000u});
+    CHECK(readCrashElf(fresh) == elf);
+    REQUIRE(evaluateEarlyBoot(fresh, true, kFaultReset, false) == EarlyBootAction::Continue);
+    REQUIRE(evaluateLoaderBoot(fresh, kFaultReset, true).launch_app);
+    CHECK(readCrashElf(fresh) == elf); // the crash keeps its image across the next launch
+    for (auto word : fresh.app_elf) {
+        CHECK(word == 0u);
+    }
+
+    // A watchdog before the new image publishes its SHA records zero, never the old one.
+    REQUIRE(evaluateEarlyBoot(fresh, true, kWatchdogReset, false) == EarlyBootAction::Continue);
+    REQUIRE(evaluateLoaderBoot(fresh, kWatchdogReset, true).launch_app);
+    CrashInfo crash{};
+    REQUIRE(readCrash(fresh, crash));
+    CHECK(crash.reason == CrashReason::Watchdog);
+    CHECK(readCrashElf(fresh) == ElfDigest{});
+
+    // The supervisor's named watchdog keeps the publishing image's SHA.
+    setAppElf(fresh, elf);
+    recordSupervisorWatchdog(fresh, WatchdogName{'d', 'i', 'a', 'g'});
+    CHECK(readCrashElf(fresh) == elf);
+    clearCrash(fresh);
+    CHECK(readCrashElf(fresh) == ElfDigest{});
+}

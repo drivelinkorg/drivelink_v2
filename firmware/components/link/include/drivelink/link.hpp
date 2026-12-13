@@ -37,6 +37,9 @@ public:
     // Permanent links use token zero. Session-aware transports must reject I/O
     // with a stale token, including when a reset races the actual handoff.
     virtual Connection connection() const { return 0; }
+    // Whether `token` is the open connection. A session-aware transport closes
+    // a connection when it is lost, before it reports the loss.
+    virtual bool isOpen(Connection token) const { return token == connection(); }
     virtual size_t readFor(Connection, std::span<uint8_t> bytes) { return read(bytes); }
     virtual WriteStatus writeFor(Connection token, std::span<const uint8_t> bytes)
     {
@@ -156,6 +159,10 @@ public:
         static_assert(offsetof(FrameBuffer<Capacity>, payload) == sizeof(FrameHeader));
         return receiveStorage(&frame, Capacity, timeout_ms);
     }
+
+    /// Whether a frame's connection is still the transport's open one (D-114).
+    /// Any task; permanent links are always open on token zero.
+    bool connectionOpen(Connection connection) const;
 
     ErrorCounters getErrorCounters() const;
     StackHighWater stackHighWater() const;

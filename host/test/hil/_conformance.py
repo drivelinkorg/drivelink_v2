@@ -91,9 +91,14 @@ MODULE_CATALOG = frozenset({
     'fusion.mock', 'imu.bno055', 'imu.mock', 'link.aux',
 })
 
+# The H723 registers the pinless types only until M10 (D-117): the four mocks
+# and controller.cascade_pid.
+H723_TYPES = frozenset({'actuator.mock', 'feedback.mock', 'imu.mock', 'fusion.mock', 'controller.cascade_pid'})
+
 EXPECTED_UNREGISTERED: dict[str, frozenset[str]] = {
     'vdev': frozenset({'actuator.pwm_dir', 'feedback.quadrature', 'bus.spi', 'bus.i2c', 'imu.bno055'}),
     'bench': frozenset({'bus.sim'}),
+    'h723': MODULE_CATALOG - H723_TYPES,
 }
 
 CONFORMANCE_ELIGIBLE_GPIOS = tuple(pin for pin in range(49) if pin not in RESERVED_GPIOS)
@@ -828,6 +833,8 @@ def run_conformance_suite(
     """Discover registered module types and run descriptor conformance on `target`."""
     if mode not in ('all', 'pinless', 'gpio'):
         raise ValueError(f'invalid conformance mode: {mode!r}')
+    if target == 'h723' and mode != 'pinless':
+        raise ValueError('the H723 runs pinless conformance only: no output pins until M10')
     policy = ACTION_POLICY if action_policy is None else action_policy
 
     info, snapshot = preflight(cli)

@@ -5,12 +5,33 @@
 
 namespace drivelink::protocol {
 
-enum class TaskKind : uint8_t { Main, LinkRx, LinkTx, Diag, Timer, Config, Loop };
-inline constexpr uint8_t kFixedTaskCount = static_cast<uint8_t>(TaskKind::Loop);
-inline constexpr uint8_t kMaxTaskStats = kFixedTaskCount + 8;
+// Task kinds on the wire. Loop rows carry their loop id; every other kind is
+// a fixed task, reported at most once (D-115). Kinds are appended, never
+// renumbered.
+enum class TaskKind : uint8_t { Main, LinkRx, LinkTx, Diag, Timer, Config, Loop, UsbService, Watchdog };
+inline constexpr uint8_t kTaskKindCount = static_cast<uint8_t>(TaskKind::Watchdog) + 1;
+inline constexpr uint8_t kMaxFixedTaskStats = kTaskKindCount - 1;
+inline constexpr uint8_t kMaxLoopTaskStats = 8;
+inline constexpr uint8_t kMaxTaskStats = kMaxFixedTaskStats + kMaxLoopTaskStats;
 inline constexpr int8_t kUnknownPlacement = -2;
-inline constexpr std::array<const char *, kFixedTaskCount> kFixedTaskNames{
-    "main", "uart_rx", "uart_tx", "diag", "esp_timer", "core_cfg"};
+
+constexpr bool isKnownTask(TaskKind kind) { return static_cast<uint8_t>(kind) < kTaskKindCount; }
+constexpr bool isFixedTask(TaskKind kind) { return isKnownTask(kind) && kind != TaskKind::Loop; }
+
+/// The host's platform-neutral name for a kind; each firmware platform maps
+/// its own task names onto the kinds.
+constexpr const char *taskKindName(TaskKind kind)
+{
+    constexpr std::array<const char *, kTaskKindCount> names{
+        "main", "link_rx", "link_tx", "diag", "timer", "core_cfg", "loop", "usb_service", "watchdog"};
+    return isKnownTask(kind) ? names[static_cast<uint8_t>(kind)] : "unknown";
+}
+
+/// One fixed task a firmware platform reports: its kind and its RTOS name.
+struct FixedTaskName {
+    TaskKind kind;
+    const char *name;
+};
 
 struct TaskPlacement {
     int8_t requested = kUnknownPlacement;
@@ -46,7 +67,32 @@ inline bool readTaskStats(wire::Reader &r, TaskStats &row)
     row.free_stack = r.readU32Le();
     row.placement = {static_cast<int8_t>(r.readU8()), static_cast<int8_t>(r.readU8()),
                      static_cast<int8_t>(r.readU8()), static_cast<int8_t>(r.readU8()), static_cast<int8_t>(r.readU8())};
-    return r.ok() && row.kind <= TaskKind::Loop && ((row.kind == TaskKind::Loop) == (row.loop != 255));
+    return r.ok() && isKnownTask(row.kind) && ((row.kind == TaskKind::Loop) == (row.loop != 255));
+}
+
+/// The heap block after GET_TASK_STATS's rows (D-123), in bytes. All zero
+/// where the platform does not report them (S3, native).
+struct HeapStats {
+    uint32_t free = 0;
+    uint32_t min_free = 0;
+    uint32_t largest_free = 0;
+    friend bool operator==(const HeapStats &, const HeapStats &) = default;
+};
+inline constexpr size_t kHeapStatsBytes = 12;
+
+inline void writeHeapStats(wire::Writer &w, const HeapStats &heap)
+{
+    w.appendU32Le(heap.free);
+    w.appendU32Le(heap.min_free);
+    w.appendU32Le(heap.largest_free);
+}
+
+inline bool readHeapStats(wire::Reader &r, HeapStats &heap)
+{
+    heap.free = r.readU32Le();
+    heap.min_free = r.readU32Le();
+    heap.largest_free = r.readU32Le();
+    return r.ok();
 }
 
 enum class CrashKind : uint8_t { Reset, Panic, Watchdog };

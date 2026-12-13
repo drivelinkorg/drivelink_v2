@@ -110,17 +110,17 @@ Status ParamService::validate(const SetEntry &entry, uint16_t i, uint32_t &appli
     return Status::success();
 }
 
-Status ParamService::set(std::span<const SetEntry> entries, std::span<uint32_t> applied)
+Status ParamService::set(std::span<const SetEntry> entries, std::span<uint32_t> applied, const ConnectionGuard &origin)
 {
     PendingSet pending;
-    const Status st = stage(entries, applied, pending);
+    const Status st = stage(entries, applied, pending, origin);
     if (!st.ok() || !pending.active()) {
         return st;
     }
     return complete(pending, stagingTimeoutUs(pending.loop->periodUs()));
 }
 
-Status ParamService::stage(std::span<const SetEntry> entries, std::span<uint32_t> applied, PendingSet &pending)
+Status ParamService::stage(std::span<const SetEntry> entries, std::span<uint32_t> applied, PendingSet &pending, const ConnectionGuard &origin)
 {
     pending.loop = nullptr;
     pending.persist = false;
@@ -161,7 +161,7 @@ Status ParamService::stage(std::span<const SetEntry> entries, std::span<uint32_t
 
     switch (domain) {
     case ParamDomain::Pending: {
-        const Status st = m_pending->setValues(entries, applied);
+        const Status st = m_pending->setValues(entries, applied, origin);
         if (!st.ok()) {
             return st;
         }
@@ -169,14 +169,14 @@ Status ParamService::stage(std::span<const SetEntry> entries, std::span<uint32_t
         return Status::fail(Result::PendingReboot, Detail::None);
     }
     case ParamDomain::Offline: {
-        const Status st = applyOffline(entries, applied);
+        const Status st = applyOffline(entries, applied, origin);
         if (st.ok() && persist) {
             setNvsDirty(true);
         }
         return st;
     }
     case ParamDomain::System: {
-        const Status st = applySystem(entries, applied);
+        const Status st = applySystem(entries, applied, origin);
         if (st.ok() && persist) {
             setNvsDirty(true);
         }
@@ -208,7 +208,7 @@ Status ParamService::stage(std::span<const SetEntry> entries, std::span<uint32_t
             .id = t.item->id,
         };
     }
-    loop.publishStaging(entries.size());
+    loop.publishStaging(entries.size(), origin);
     pending.loop = &loop;
     pending.persist = persist;
     return Status::success();
@@ -243,6 +243,10 @@ Status ParamService::complete(PendingSet &pending, uint32_t timeout_us)
         }
     }
 
+    if (!loop->stagingAccepted()) {
+        loop->releaseStaging();
+        return Status::fail(Result::Busy, Detail::Withdrawn);
+    }
     {
         core_os::LockGuard lock(m_mutex);
         for (const StagedEntry &e : loop->appliedEntries()) {
@@ -256,9 +260,10 @@ Status ParamService::complete(PendingSet &pending, uint32_t timeout_us)
     return Status::success();
 }
 
-Status ParamService::applySystem(std::span<const SetEntry> entries, std::span<const uint32_t> applied)
+Status ParamService::applySystem(std::span<const SetEntry> entries, std::span<const uint32_t> applied, const ConnectionGuard &origin)
 {
     core_os::LockGuard lock(m_mutex);
+    if (!origin.isOpen()) { return Status::fail(Result::Busy, Detail::Withdrawn); }
 
     for (size_t i = 0; i < entries.size(); ++i) {
         if (m_system_apply != nullptr && !m_system_apply(m_system_ctx, entries[i].ref, applied[i])) {
@@ -287,9 +292,10 @@ Status ParamService::applySystem(std::span<const SetEntry> entries, std::span<co
     return Status::success();
 }
 
-Status ParamService::applyOffline(std::span<const SetEntry> entries, std::span<const uint32_t> applied)
+Status ParamService::applyOffline(std::span<const SetEntry> entries, std::span<const uint32_t> applied, const ConnectionGuard &origin)
 {
     core_os::LockGuard lock(m_mutex);
+    if (!origin.isOpen()) { return Status::fail(Result::Busy, Detail::Withdrawn); }
     for (size_t i = 0; i < entries.size(); ++i) {
         const Target t = lookup(entries[i].ref);
         t.record->shadow[t.index] = applied[i];

@@ -15,8 +15,16 @@ Event prefix: `version u8 | sequence u16 | kind u8 | flags u8`.
 | Cleared 3 | timestamp u64, source u8, instance u8, code u16 |
 | Boot 4 | timestamp u64, reset_reason u8, instances_ok u8, instances_failed u8, safe_mode u8 |
 
-`reset_reason` is ESP-IDF's `esp_reset_reason_t` (vdev reports 0, or 1 after a
-simulated crash reset). Instance 0xFF means no instance. Source/code definitions are in diag-codes.md;
+`reset_reason` is a portable list in ESP-IDF's `esp_reset_reason_t` numbering:
+unknown 0, power-on 1, external pin 2, software 3, panic 4, interrupt
+watchdog 5, task watchdog 6, other watchdog 7, deep sleep 8, brownout 9,
+SDIO 10. The S3 reports `esp_reset_reason()`. The H723 maps its `RCC_RSR`
+flags: power-on 1 (`PORRSTF` without a later cause), NRST 2 (`PINRSTF` alone),
+software 3 (`SFTRSTF` without a crash record), panic 4 (a fault record from
+this reset), task watchdog 6 (`IWDG1RSTF` with the supervisor's named record),
+other watchdog 7 (`IWDG1RSTF` or `WWDG1RSTF` otherwise) and brownout 9
+(`BORRSTF` without `PORRSTF`) (D-115). vdev reports 0, or 1 after a
+simulated crash reset. Instance 0xFF means no instance. Source/code definitions are in diag-codes.md;
 module source IDs match module type IDs. The two args retain their documented
 per-code meanings. Module InitFailed uses arg0 stage, arg1 unused, with the
 instance in its own field. A removed manager's source id stays reserved and its
@@ -38,7 +46,8 @@ Results: Ok 0, InvalidArgument 1, NotSupported 2. An unparsed op is 0xFF.
 - GetEntries (2), start slot u8: total u8, next u8, count u8, entries:
   source u8, instance u8, code u16, state u8, count u32. Next 0xFF means done.
   State bits: occurred 1, active 2. Empty slots are skipped.
-- Clear (3), what u8: bit 1 clears occurred, bit 2 zeros counts. Active
+- Clear (3), what u8: bit 1 clears occurred, bit 2 zeros counts. A query
+  whose connection closed before CLEAR takes effect is discarded. Active
   conditions remain active and instance slot identities remain stable.
 
 There are 254 fixed slots. Non-instance slots retain their generated indexes;

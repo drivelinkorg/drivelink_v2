@@ -28,7 +28,10 @@ public:
     CommandService(Core &core, DeviceInfo info) : m_core(core), m_info(info) {}
     CommandService(const CommandService &) = delete;
     CommandService &operator=(const CommandService &) = delete;
-    size_t handle(std::span<const uint8_t> request, std::span<uint8_t> response);
+    /// `origin` is the request's link connection (D-114). From a closed one the
+    /// request executes nothing and the result is 0 bytes (no reply); ARM
+    /// commits only while it is still open.
+    size_t handle(std::span<const uint8_t> request, std::span<uint8_t> response, const ConnectionGuard &origin = {});
     AfterReply takeAfterReply() { auto a=m_after; m_after=AfterReply::None; return a; }
 private:
     void prepareDescriptors();
@@ -46,6 +49,7 @@ private:
     std::span<const defs::TypeDesc *const> m_types;
     uint32_t m_descriptor_hash = 0;
     AfterReply m_after = AfterReply::None;
+    ConnectionGuard m_origin{};
     std::array<SetEntry,kMaxBatchEntries> m_sets{};
     std::array<Ref,kMaxBatchEntries> m_refs{};
     std::array<uint32_t,kMaxBatchEntries> m_values{};

@@ -238,9 +238,14 @@ Status CommandService::capture(cw::Header h,wire::Reader &r,wire::Writer &w)
     default: return bad(Detail::Unsupported);
     }
 }
-size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t> response)
+size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t> response,const ConnectionGuard &origin)
 {
     m_after=AfterReply::None;
+    // A command from a closed connection executes nothing and gets no reply:
+    // none could reach anyone, and a lost link must not ARM, clear or mutate
+    // anything (D-114).
+    if (!origin.isOpen()) { return 0; }
+    m_origin=origin;
     const size_t cap=std::min<size_t>(response.size(),m_info.max_payload);
     if (cap<cw::kResponseHeader) { return 0; }
     wire::Reader r(request.data(),request.size()); cw::Header h;
@@ -286,7 +291,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             namespace p = drivelink::protocol;
             std::array<p::TaskStats, p::kMaxTaskStats> rows{};
             size_t count = core_os::fixedTaskStats(rows);
-            for (size_t i = 0; i < m_core.loopCapacity(); ++i) {
+            for (size_t i = 0; i < m_core.loopCapacity() && count < rows.size(); ++i) {
                 const auto *loop = m_core.loopAt(i);
                 if (!loop) { continue; }
                 const auto id = loop->id();
@@ -294,6 +299,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             }
             w.appendU8(static_cast<uint8_t>(count));
             for (size_t i = 0; i < count; ++i) { p::writeTaskStats(w, rows[i]); }
+            p::writeHeapStats(w, core_os::heapStats());
             return {};
         }
         case defs::SystemOp::GetCrashRecord:
@@ -328,9 +334,9 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             if(m_core.params().armed()) { return Status::fail(Result::Armed,Detail::LockedWhileArmed); }
             m_after=AfterReply::Crash;return {};
         case defs::SystemOp::Save:return m_core.save();
-        case defs::SystemOp::Arm:return m_core.arm();
+        case defs::SystemOp::Arm:return m_core.arm(m_origin);
         case defs::SystemOp::Disarm:m_core.disarm();return {};
-        case defs::SystemOp::AckFault:return m_core.acknowledgeFault();
+        case defs::SystemOp::AckFault:return m_core.acknowledgeFault(m_origin);
         case defs::SystemOp::Revert:return m_core.revert();
         case defs::SystemOp::FactoryReset: {
             auto st=m_core.factoryReset();if(st.ok()) { m_after=AfterReply::Reboot; } return st;
@@ -409,7 +415,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             m_refs[i]=ref(r);if(set) { m_sets[i]={m_refs[i],r.readU32Le()}; }
         }
         const auto refs=std::span(m_refs.data(),n);auto values=std::span(m_values.data(),n);
-        Status st=set?m_core.params().set({m_sets.data(),n},values):
+        Status st=set?m_core.params().set({m_sets.data(),n},values,m_origin):
             (h.op==3?m_core.getPending(refs,values):m_core.params().get(refs,values));
         if(st.accepted()) { w.appendU8(n);for(auto v:values) { w.appendU32Le(v); } }return st;
     }
@@ -469,7 +475,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
         case defs::GroupOp::SubClear:
         case defs::GroupOp::CmdClear:
             if (!r.done()) { return bad(); }
-            st = groups.clear(kind, id, m_core.params().armed()); break;
+            st = groups.clear(kind, id, m_core.params().armed(), m_origin); break;
         default: return bad(Detail::Unsupported);
         }
         if (st.ok()) {

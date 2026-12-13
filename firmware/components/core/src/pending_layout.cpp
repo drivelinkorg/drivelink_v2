@@ -260,7 +260,7 @@ Status PendingLayout::checkLink(const std::vector<uint32_t> &before_system) cons
     return Status::success();
 }
 
-template <typename Op> Status PendingLayout::run(Op op)
+template <typename Op> Status PendingLayout::run(Op op, const ConnectionGuard &origin)
 {
     const bool created = ensureCopy();
     std::vector<PendingEntry> before = m_entries;
@@ -270,6 +270,7 @@ template <typename Op> Status PendingLayout::run(Op op)
     if (st.ok()) {
         st = check(before, before_system, touched);
     }
+    if (st.ok() && !origin.isOpen()) { st = Status::fail(Result::Busy, Detail::Withdrawn); }
     if (!st.ok()) {
         m_entries = std::move(before);
         m_system = std::move(before_system);
@@ -400,7 +401,7 @@ void PendingLayout::discard()
     m_system.clear();
 }
 
-Status PendingLayout::setValues(std::span<const SetEntry> entries, std::span<const uint32_t> applied)
+Status PendingLayout::setValues(std::span<const SetEntry> entries, std::span<const uint32_t> applied, const ConnectionGuard &origin)
 {
     for (size_t k = 0; k < entries.size() && m_link_gate != nullptr; ++k) {
         if (entries[k].ref.type == drivelink::protocol::defs::kSystemTypeId && isLinkItem(entries[k].ref.id)) {
@@ -432,7 +433,7 @@ Status PendingLayout::setValues(std::span<const SetEntry> entries, std::span<con
             touched.push_back(key(r.type, r.instance));
         }
         return Status::success();
-    });
+    }, origin);
     if (!st.ok() && st.detail != Detail::UnknownRef) {
         // check() put the failing entry's (type, inst) in index: name the
         // first batch entry that wrote to it (0 if none did).

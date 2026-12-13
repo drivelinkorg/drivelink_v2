@@ -482,6 +482,16 @@ timing evidence.
 
 ## Board state
 
+On 2026-12-13, M7c (`010ad001`) left the main S3 (`1cdbd446ff38`) on COM3 with
+normal core v13 firmware `0.3.2+g010ad00` (ELF `753fbc3bb3374e101a2e87f4cd2be9cd434413a59dd8c90d37fd0d0b31381225`)
+and the original saved `1000/100 Hz` loops-only layout, disarmed, `bench-crash`
+refused (`C:/hil/state/20261213-052838-010ad00/report.json`, `27` pass, `0`
+reruns, `1` deferred `test_ota_bench`, min free stack `1552 B` on `diag`).
+It also left the unloaded WeAct MiniSTM32H723 V1.2 (`13003B000251353036343835`,
+DFU SN `357334493035`) on COM10 with the v5 sector-0 loader and normal core v13
+firmware `0.3.2+g010ad00` (`build_id` `8fb6ccd8db75528f`), factory `1000/100 Hz`
+loops-only layout (`watchdog_ms 200`), disarmed, `bench-crash` refused (`1, 9`).
+
 On 2026-12-12, M5 left the main S3 (`1cdbd446ff38`) on COM3 with normal core v13
 firmware `0.3.2+g24f42cb` (ELF `25a0302788389f516531b39262bdb1ac6d7a7b239613227e3a6561aed4f7ac00`,
 `CONFIG_ESP_CONSOLE_NONE=y`, `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`,
@@ -575,72 +585,78 @@ A WeAct MiniSTM32H723 V1.2 (STM32H723VGT6, Device ID `0x483`, SN `357334493035`)
 
 ## M7a H723 USB CDC and recovery
 
-Deferred to the next H723 bench session. Windows did not enumerate the
-H723 in CDC or ROM DFU or expose the expected S3 bench COM ports during
-M7a validation. No board was flashed. Follow the
-[M7a bench steps](../docs/bench.md#m7a-cdc-and-startup-recovery).
-
-- H723 loader holds on the third early fault (7 blinks) and on the third early hang (8 blinks).
-  Confirm the corresponding LED patterns, NRST retries, K1 DFU, and BOOT0 DFU
-  followed by programmer Go (`-s 0x08000000`) launching a replacement normal app.
-- The normal image starts without a USB host and remains running past multiple
-  watchdog periods. On Windows, verify UID and descriptors and complete 100 valid
-  idle pings (`smoke_h723_cdc.py`) with DTR clear and no losses. Run
-  `smoke_h723_cdc.py --reconnect --leave-partial` across reset, suspend/resume,
-  and host device disable/enable to verify recovery time, zero stale pre-suspend
-  OUT/IN traffic, and fresh replies after every recovery. Restore the normal
-  image and verify it boots.
-- Confirm over 1 KiB of free stack on each H723 task and verify heap stability
-  (no progressive decrease in free/minimum-ever-free heap across repeated USB
-  restart cycles). If no SWD probe is available, measure the high-water marks
-  through M7c structured diagnostics.
-- Repeat the S3 bare-board checks for the shared Link, including the
-  firmware protocol smoke, and verify restoration. Revisit these before
-  M7c qualification if the S3 bench remains unavailable.
+Cleared in M7b and M7c except the loader 3-fault/3-hang hold and standalone
+BOOT0 recovery checks (moved to M9 alongside the bootloader work) and
+unconnected USB-power checks (covered in M7b). M7c verified Windows UID/CDC
+descriptors, 100-ping (`median 190.0 µs`, `p95 332 µs`, `max 869 µs`),
+`--reconnect --leave-partial` across host `pnputil` disable/enable
+(`recovery_s 37.402`, zero stale pre-reconnect traffic), task stack marks
+via `GetTaskStats` (min `2276 B` free), steady heap across USB restarts
+(`57424 B`), and S3 `bare-bench` on the shared Link/CoreLink/diag build (`27`
+pass, `0` reruns). See [hardware-log.md](hardware-log.md).
 
 ## M7b H723 NOR, timers and watchdog
 
-The unloaded WeAct MiniSTM32H723 V1.2 (DFU SN `357334493035`, UID
-`13003B000251353036343835`) completed the M7b bare-board checks except the
-SWD-dependent task stack measurements, and was restored to the normal M7b
-image running steady 1 Hz `HealthyHeartbeat`. Passed on hardware: OCTOSPI1
-JEDEC/QE/scratch read-back (1-1-1 vs 1-1-4), blank-NOR first format and
-persistent KV remount across USB power cycling and NRST without reformat,
-10,000 × 1 kHz (`10 µs` max lateness) and 1,000 × 100 Hz (`4 µs` max
-lateness) zero-missed dispatch timing, `starve` single IWDG reset to
-8-blink `link_rx` attribution with no repeat reset across two IWDG windows,
-and normal-image unconnected USB power startup plus CDC 100-ping and
-partial-frame reconnect smoke on `COM10`. See the
-[M7b bench steps](../docs/bench.md#m7b-nor-timers-and-watchdog) and the
-[hardware log](hardware-log.md).
+Cleared on hardware across M7b and M7c (except the equipment-dependent items
+assigned below). M7c cleared the deferred `watchdog`, `timer`, and `core_cfg`
+stack high-water marks via `GetTaskStats` (`2704`, `2780`, `4792 B` free;
+min `2276 B` on `diag`) and ran the M7c timer-service stages (all free slots at
+one deadline, mutual cancel during dispatch, `10,000 × 500 µs`, `10,000 × 1 kHz`,
+`1,000 × 100 Hz`) and `starve` (`link_rx` single IWDG reset). Remaining
+unrun items: blank-device first-format / second flash variant / scratch erase
+reset / NCS/WP#/HOLD# / compaction checks move to M9; `late-start` /
+`tim5-stall` / loader hold retests move to M9; fixture-timed checks move to M8.
 
-Remaining check deferred to M7c (no SWD probe):
+## M7c H723 Core, USB-loss DISARM and qualification
 
-- Measure task stack high-water marks for `watchdog`, `timer_service`, and
-  the KV setup / Core config task via M7c structured `GetTaskStats` (or SWD).
-  Each must retain over 1 KiB free.
+**M7c bench evidence from 2026-12-13** on the unloaded WeAct MiniSTM32H723 V1.2 (`COM10`,
+UID `13003B000251353036343835`) with pinless types only and on the main ESP32-S3
+(`COM3`, `bare-bench`, `27` pass, `0` reruns). See [hardware-log.md](hardware-log.md)
+and [M7c bench steps](../docs/bench.md#m7c-core-usb-loss-disarm-and-qualification):
 
-M7b review-fix images still require unloaded-bench qualification. The
-earlier log describes the original implementation. It confirms persistent
-counter increases, with intervening resets, and did not record the JEDEC
-bytes.
+- `bench_fw.py h723 --via-port COM10`: flashed via `REBOOT_TO_LOADER` matching
+  derived DFU SN `357334493035`; `info` reported WeAct (`board_id 4`),
+  STM32H723 (`mcu_kind 3`), `build_id 8fb6ccd8db75528f`, and `hwcaps_hash 478402055`;
+  `ota-status` reported `Idle`, `capacity 0` (D-121).
+- `task-stats`: all 8 fixed tasks and `core_loop_0`/`core_loop_1` exceeded
+  `1 KiB` free (min `2276 B` on `diag`; `watchdog 2704 B`, `timer 2780 B`,
+  `core_cfg 4792 B`). `heap-stats`: `58112 B` baseline/restored, `55688 B`
+  with 3 saved mocks (`53592 B` min across REVERT), `57424 B` steady across
+  USB restart, `50688 B` min during `selftest`.
+- Mock layout (`actuator.mock`, `feedback.mock`, `controller.cascade_pid`) and
+  params persisted across `SAVE` + `reboot`, `REVERT` restored staged param,
+  `FACTORY_RESET` + `reboot` restored factory loops-only; `h723_conformance.py`
+  passed (`5` pinless types, `12` catalog types absent).
+- Armed host-side `pnputil` detach (`watchdog_ms 1000`, `arm 245 ms`,
+  `disable 315 ms`): disarmed to `arm_state 0`, `last_disarm_reason 2`
+  (`Watchdog`), one `core.UsbLinkLost` (`code 264`), `0` `WatchdogTimeout`,
+  continuous `uptime_us`, re-arm OK.
+- `--startup-test crash` (`BenchCrash`): `crash-record` gave `kind 1`,
+  `pc 0x080219ac`, `elf_sha256 7ecf444a42f8c134...`; `jtag.py decode` printed
+  `core::platform::benchCrash()` at `platform_hooks.cpp:87`; with no matching
+  ELF available, decode was refused (exit `2`).
+- `time_smoke.py` passed idle (`220` samples, `0` timeouts, `rtt_p95_us 309.0`,
+  `residual_p95_us 55.15`, `prediction_change_p95_us 11.20`) and `--traffic`
+  (`220` samples, `0` timeouts, `rtt_p95_us 279.0`, `residual_p95_us 47.31`,
+  `prediction_change_p95_us 3.38`, `0` overruns, `longest_tick_us 53`);
+  CDC 100-ping (`median 190.0 µs`, `p95 332 µs`, `max 869 µs`) and
+  `--reconnect --leave-partial` (`recovery_s 37.402`, `post` median `172.0 µs`,
+  `p95 254 µs`, `max 864 µs`, status frames counted) passed.
+- `--startup-test selftest` blinked `11 / 1 / 2 / 2` (pass, mounted KV counter
+  `22`, M7c timer-service stages + `500 µs` timer; short-K1 digit readout
+  skipped); `--startup-test starve` produced one IWDG reset naming `link_rx`
+  with continuous uptime afterwards.
+- Restored normal `8fb6ccd8db75528f` on `COM10` (factory `1000/100 Hz`
+  loops-only, `watchdog_ms 200`, disarmed, `bench-crash` refused `1, 9`).
 
-- Repeat the storage test and record exact JEDEC bytes and consecutive
-  counter increments of one after NRST and USB power cycling. Use a spare
-  blank device for first-format tests. Exercise reset during a scratch erase
-  and qualify the status and QE sequence on each supported flash variant.
-  Verify NCS, WP# and HOLD# levels through reset and first transaction.
-  Compare single and quad reads of distinct patterns at multiple addresses
-  across the device before qualifying first format. JEDEC and status checks
-  can pass even when both data-read modes share the same addressing error.
-- Run late-start and require recovery hold after three watchdog resets.
-  Run tim5-stall and starve and require one correctly attributed watchdog
-  reboot each. Recheck fault, hang, physical reset and DFU recovery with the
-  matching loader, including interruption of a retained publication.
-- Exercise 32 equal timer deadlines with USB traffic, TIM5 rollover,
-  callbacks cancelled during dispatch, and the 500 us period. Record worst
-  latency and require no missed 1 kHz work under the supported workload.
-- Measure more than 1 KiB remaining on each task, including main, USB,
-  Link RX/TX, timer service, watchdog and selftest. Exercise populated KV
-  media, compaction, recovery cleanup, and USB reconnect. Carry the same
-  stack and persistence checks forward to the M7c config task.
+Deferred after review:
+- Isolated Core-loop starvation. In the H723 crash image, stall a priority-1
+  pinless loop on the unloaded, disarmed board. Require exactly one IWDG reset,
+  that loop's task name in `crash-record`, and stable uptime after recovery.
+- Rerun H723 startup and USB-loss qualification and the affected S3 bare-board
+  cases on the review-fix image. Keep the existing bench evidence tied to the
+  builds recorded in the hardware log.
+
+Moved out of M7c, since they need equipment the bench does not have: the
+second flash variant and blank-device first format go to M9; the wired
+fixture items and Linux agent USB device check go to M8.

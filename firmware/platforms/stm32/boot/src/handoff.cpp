@@ -28,9 +28,16 @@ uint32_t minSizeForVersion(uint32_t version) {
     if (version == kHandoffBootPolicyVersion) {
         return kHandoffBootPolicySize;
     }
-    // Future records may extend either legacy prefix. Only v4 interpretation
-    // requires the watchdog fields to actually fall within the covered size.
-    return version == kHandoffNamedWatchdogVersion ? kHandoffNamedWatchdogSize : kHandoffBootPolicySize;
+    // Future records may extend either legacy prefix. Only v4 and v5
+    // interpretation require their fields to fall within the covered size.
+    if (version == kHandoffNamedWatchdogVersion) {
+        return kHandoffNamedWatchdogSize;
+    }
+    return version == kHandoffCrashIdentityVersion ? kHandoffCrashIdentitySize : kHandoffBootPolicySize;
+}
+
+bool hasCrashIdentity(const HandoffBlock& block) {
+    return block.version >= kHandoffCrashIdentityVersion && block.size >= kHandoffCrashIdentitySize;
 }
 
 }  // namespace
@@ -95,6 +102,23 @@ void upgradeHandoffToNamedWatchdog(HandoffBlock& block) {
         block.version = kHandoffNamedWatchdogVersion;
         if (block.size < kHandoffNamedWatchdogSize) {
             block.size = kHandoffNamedWatchdogSize;
+        }
+        refreshHandoffCrc(block);
+    }
+}
+
+void upgradeHandoffToCrashIdentity(HandoffBlock& block) {
+    upgradeHandoffToNamedWatchdog(block);
+    if (block.version < kHandoffCrashIdentityVersion) {
+        for (auto& word : block.app_elf) {
+            word = 0;
+        }
+        for (auto& word : block.crash_elf) {
+            word = 0;
+        }
+        block.version = kHandoffCrashIdentityVersion;
+        if (block.size < kHandoffCrashIdentitySize) {
+            block.size = kHandoffCrashIdentitySize;
         }
         refreshHandoffCrc(block);
     }
@@ -218,6 +242,11 @@ void recordCrash(HandoffBlock& block, const CrashInfo& info) {
         }
         block.boot_flags &= ~kBootFlagNamedWatchdog;
     }
+    if (hasCrashIdentity(block)) {
+        for (size_t i = 0; i < 8; ++i) {
+            block.crash_elf[i] = block.app_elf[i];
+        }
+    }
     refreshHandoffCrc(block);
 }
 
@@ -276,7 +305,41 @@ void clearCrash(HandoffBlock& block) {
         }
         block.boot_flags &= ~kBootFlagNamedWatchdog;
     }
+    if (hasCrashIdentity(block)) {
+        for (auto& word : block.crash_elf) {
+            word = 0;
+        }
+    }
     refreshHandoffCrc(block);
+}
+
+void setAppElf(HandoffBlock& block, const ElfDigest& elf) {
+    upgradeHandoffToCrashIdentity(block);
+    for (size_t i = 0; i < 8; ++i) {
+        block.app_elf[i] = static_cast<uint32_t>(elf[4 * i]) | (static_cast<uint32_t>(elf[4 * i + 1]) << 8) |
+                           (static_cast<uint32_t>(elf[4 * i + 2]) << 16) | (static_cast<uint32_t>(elf[4 * i + 3]) << 24);
+    }
+    refreshHandoffCrc(block);
+}
+
+void clearAppElf(HandoffBlock& block) {
+    if (!hasCrashIdentity(block)) {
+        return;
+    }
+    for (auto& word : block.app_elf) {
+        word = 0;
+    }
+    refreshHandoffCrc(block);
+}
+
+ElfDigest readCrashElf(const HandoffBlock& block) {
+    ElfDigest out{};
+    if (hasCrashIdentity(block) && validateHandoff(block) && block.crash_valid == 1u) {
+        for (size_t i = 0; i < out.size(); ++i) {
+            out[i] = static_cast<uint8_t>((block.crash_elf[i / 4] >> (8 * (i % 4))) & 0xffu);
+        }
+    }
+    return out;
 }
 
 void copyHandoffFromVolatile(const volatile HandoffBlock& src, HandoffBlock& dst) {

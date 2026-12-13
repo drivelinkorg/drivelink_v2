@@ -24,6 +24,28 @@ DIAG_PROTOCOL_VERSION = 4
 TIME_PROTOCOL_VERSION = 1
 
 
+def decode_task_stats(payload: bytes) -> dict:
+    """Decode the SYSTEM GetTaskStats body (without the response header)."""
+    row = struct.Struct('<BBIbbbbb')
+    if not payload or payload[0] > 16 or len(payload) != 1 + payload[0] * row.size + 12:
+        raise ValueError('invalid task stats length or count')
+    tasks = []
+    fixed, loops = set(), set()
+    for index in range(payload[0]):
+        kind, loop, free_stack, requested, initial, initial_cpu, effective, cpu = row.unpack_from(
+            payload, 1 + index * row.size)
+        if kind > 8 or (kind == 6) != (loop != 255):
+            raise ValueError('invalid task kind or loop ID')
+        seen, identity = (loops, loop) if kind == 6 else (fixed, kind)
+        if identity in seen or len(seen) == 8:
+            raise ValueError('duplicate task or too many rows of one class')
+        seen.add(identity)
+        tasks.append(dict(kind=kind, loop=loop, free_stack=free_stack, requested=requested,
+                          initial=initial, initial_cpu=initial_cpu, effective=effective, cpu=cpu))
+    free, min_free, largest_free = struct.unpack_from('<III', payload, 1 + payload[0] * row.size)
+    return dict(tasks=tasks, heap=dict(free=free, min_free=min_free, largest_free=largest_free))
+
+
 def decode_crash_record(payload: bytes) -> dict:
     """Decode SYSTEM GetCrashRecord, including reset-only replies."""
     if len(payload) == 2 and payload[1] == 0:

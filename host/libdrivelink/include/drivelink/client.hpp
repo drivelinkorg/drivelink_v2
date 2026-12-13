@@ -6,6 +6,12 @@
 
 namespace drivelink {
 namespace detail { struct ConfigClientAccess; }
+// GET_TASK_STATS: fixed and loop tasks' free stack, then the task heap
+// (D-123; all zero where the device does not report it).
+struct TaskStatsReport {
+    std::vector<protocol::TaskStats> tasks;
+    protocol::HeapStats heap;
+};
 // Synchronous typed services, without a cached device model. Descriptors come
 // from the connected device. The caller owns the Session and serializes Client.
 class Client
@@ -25,7 +31,7 @@ class Client
     Session &session() const { return m_session; }
     SystemResult setName(std::string_view name);
     DeviceInfo info(); // validates the core protocol version, learns payload cap
-    std::vector<protocol::TaskStats> taskStats();
+    TaskStatsReport taskStats();
     protocol::CrashRecord crashRecord();
     // Wait for a status frame received after this call starts, on the current
     // boot. Independent of the event queue and application dispatcher.

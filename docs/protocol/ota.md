@@ -22,6 +22,13 @@ before any side effect. All mutations require disarmed, even ABORT/CONFIRM.
 STATUS is read-only and works armed and in safe mode. OTA needs no loop or
 working module and can repair firmware while the core is in safe mode.
 
+A device without an update slot reports STATUS Idle with slot capacity 0, no
+pending confirmation and equal running and boot slots: OTA is unsupported
+(the H723 until M9, D-121). BEGIN then returns InvalidArgument/Unsupported (1/9)
+after the disarmed check and never enters Error, so ARM stays available;
+ABORT and CONFIRM succeed without effect. The SDK refuses an upload to such a
+device before BEGIN, and rejects capacity 0 in any other state as malformed.
+
 BEGIN starts the inactive slot with IDF sequential erasure. The SHA is over
 every byte of the application .bin, including its appended checksum/hash.
 Repeating BEGIN with the identical size/hash in Receiving returns the existing

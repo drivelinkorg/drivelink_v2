@@ -537,6 +537,31 @@ def test_accounting_rejects_unexpected_and_stale_unregistered_types() -> None:
         conf.check_accounting(tampered, {'bench': frozenset({'actuator.mock'})})
 
 
+def test_h723_map_expects_only_the_pinless_types_registered() -> None:
+    assert conf.H723_TYPES <= conf.MODULE_CATALOG
+    assert conf.EXPECTED_UNREGISTERED['h723'] == conf.MODULE_CATALOG - conf.H723_TYPES
+    assert 'controller.cascade_pid' not in conf.EXPECTED_UNREGISTERED['h723']
+    # The S3 maps are unchanged by the H723 entry.
+    assert conf.EXPECTED_UNREGISTERED['bench'] == frozenset({'bus.sim'})
+
+
+def test_h723_runs_pinless_conformance_only() -> None:
+    dev = FakeDevice(*_catalog_subset((0x42,)), is_vdev=False)
+    for mode in ('all', 'gpio'):
+        with pytest.raises(ValueError, match='pinless conformance only'):
+            conf.run_conformance_suite(dev, target='h723', mode=mode, action_policy=TEST_POLICY)
+
+
+def test_h723_accounting_flags_a_type_that_should_be_absent() -> None:
+    dev = FakeDevice(*_catalog_subset((0x70,)), is_vdev=False)
+    summary = conf.run_conformance_suite(dev, target='h723', mode='pinless', action_policy=TEST_POLICY,
+                                         catalog={'actuator.mock', 'bus.sim'})
+    # bus.sim is expected absent on the H723 and is absent: accounted for.
+    conf.check_accounting(summary)
+    with pytest.raises(AssertionError, match='drop from EXPECTED_UNREGISTERED.*actuator.mock'):
+        conf.check_accounting(summary, {'h723': frozenset({'actuator.mock', 'bus.sim'})})
+
+
 def test_recovery_record_lists_every_planned_instance_before_the_first_add(_isolated_bench_paths) -> None:
     dev = FakeDevice(*_catalog_subset((0x70, 0x71, 0x20, 0x42)), is_vdev=False)
     record_path = _isolated_bench_paths / 'layout-recovery.json'

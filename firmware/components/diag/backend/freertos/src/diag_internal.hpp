@@ -18,7 +18,7 @@ enum class QueuedKind : uint8_t {
 /// timestamp is that of the report instant.
 struct QueuedEvent {
     uint64_t timestamp_us = 0;
-    int32_t esp_err = 0;
+    int32_t raw_error = 0;
     uint32_t arg0 = 0;
     uint32_t arg1 = 0;
     uint8_t slot = 0;

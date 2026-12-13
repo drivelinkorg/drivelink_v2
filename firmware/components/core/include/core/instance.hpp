@@ -76,7 +76,7 @@ public:
     /// rules apply.
     virtual void tick(const TickContext &t) = 0;
 
-    virtual Status runAction(uint16_t id, const ActionArgs &in, ActionOut &out)
+    virtual Status runAction(uint16_t /*id*/, const ActionArgs &/*in*/, ActionOut &/*out*/)
     { return Status::fail(Result::InvalidArgument, Detail::Unsupported); }
     // On the owning loop, after inputs are reset. Both hooks are bounded,
     // nonblocking and allocation-free. emergencyStop may run concurrently

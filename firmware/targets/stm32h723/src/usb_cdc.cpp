@@ -9,6 +9,7 @@
 #include "task.h"
 #include "core_os/clock.hpp"
 #include "core_os/device_identity.hpp"
+#include "stm32_core_os/priorities.hpp"
 #include "device/dcd.h"
 #include "device/usbd_pvt.h"
 #include "rtos_sync.hpp"
@@ -71,6 +72,7 @@ public:
     ~UsbCdc() override;
 
     Connection connection() const override { return m_lifecycle.connection(); }
+    bool isOpen(Connection token) const override { return m_lifecycle.isOpen(token); }
     ReceiveEvent waitForReceive(uint32_t timeout_ms) override;
     size_t read(std::span<uint8_t> bytes) override { return readFor(connection(), bytes); }
     bool write(std::span<const uint8_t> bytes) override
@@ -139,7 +141,7 @@ bool UsbCdc::start(const target_stm32h723::UsbCdcConfig& config)
     m_lifecycle.setLossCallback(config.loss_callback, config.loss_ctx);
     owner = this;
     if (!tusb_init(kPort, &kUsbInit) ||
-        m_task.start("usb_cdc", 3072, tskIDLE_PRIORITY + 3, [this] { run(); }) != 0) {
+        m_task.start("usb_cdc", 3072, stm32_core_os::priority::kUsb, [this] { run(); }) != 0) {
         return false;
     }
     return true;

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/connection_guard.hpp"
 #include "drivelink/protocol/identity_codec.hpp"
 
 #include "core/source_service.hpp"
@@ -161,9 +162,13 @@ public:
     const LinkService &link() const { return m_link; }
 
     Status runAction(Ref ref, const ActionArgs &args, ActionOut &out);
-    Status arm();
-    void disarm(DisarmReason reason = DisarmReason::Explicit) { m_arm.disarm(reason); }
-    Status acknowledgeFault();
+    /// ARM, if `origin` (the command's link connection) is still open at the
+    /// commit (D-114).
+    Status arm(const ConnectionGuard &origin = {});
+    /// True when it disarmed an armed core. Lock-free: any context, a
+    /// transport's loss interrupt included (D-114).
+    bool disarm(DisarmReason reason = DisarmReason::Explicit) { return m_arm.disarm(reason); }
+    Status acknowledgeFault(const ConnectionGuard &origin = {});
     ArmStatus armStatus() const { return m_arm.status(); }
     DisarmReason lastDisarmReason() const { return m_arm.reason(); }
     bool blocksArm() const { return core_os::diagBlocksArm() || m_ota.blocksArm(); }
@@ -174,6 +179,8 @@ public:
     // -- state ------------------------------------------------------------------
 
     bool isRunning() const { return m_running; }
+    /// Each running loop and the safety monitor have completed a pass.
+    bool workersHaveProgressed() const;
 
     bool safeMode() const { return m_safe_mode; }
     bool layoutInvalid() const { return m_layout_invalid; }
@@ -258,6 +265,7 @@ private:
     LinkService m_link;
     core_os::OneShotTimer m_crash_clear;
     core_os::PeriodicTimer m_monitor;
+    std::atomic<bool> m_monitor_progressed{false};
     std::atomic<uint32_t> m_watchdog_us{200000};
     struct Heartbeat { uint32_t value = 0; int64_t advanced_us = 0; bool stalled = false; };
     std::array<Heartbeat, kMaxLoops> m_heartbeats{};

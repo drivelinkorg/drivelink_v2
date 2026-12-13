@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/connection_guard.hpp"
+
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -94,13 +96,13 @@ public:
     /// Apply a batch: `stage()`, then `complete()` with the loop's timeout.
     /// `applied` (at least as long as `entries`) receives the applied values;
     /// on failure its contents are unspecified.
-    Status set(std::span<const SetEntry> entries, std::span<uint32_t> applied);
+    Status set(std::span<const SetEntry> entries, std::span<uint32_t> applied, const ConnectionGuard &origin = {});
 
     /// Validate and stage a batch. A system, offline or pending batch is
     /// applied here and leaves `pending` inactive. A loop batch is published
     /// to the loop's slot and `pending` names the loop: call `complete()`
     /// next. The applied values are in `applied` already.
-    Status stage(std::span<const SetEntry> entries, std::span<uint32_t> applied, PendingSet &pending);
+    Status stage(std::span<const SetEntry> entries, std::span<uint32_t> applied, PendingSet &pending, const ConnectionGuard &origin = {});
 
     /// Wait up to `timeout_us` for the loop to take a staged batch, or
     /// withdraw it. Ok when `pending` is inactive. Leaves `pending` inactive.
@@ -143,8 +145,8 @@ private:
 
     Target lookup(const Ref &ref) const;
     Status validate(const SetEntry &entry, uint16_t i, uint32_t &applied, Target &t) const;
-    Status applySystem(std::span<const SetEntry> entries, std::span<const uint32_t> applied);
-    Status applyOffline(std::span<const SetEntry> entries, std::span<const uint32_t> applied);
+    Status applySystem(std::span<const SetEntry> entries, std::span<const uint32_t> applied, const ConnectionGuard &origin);
+    Status applyOffline(std::span<const SetEntry> entries, std::span<const uint32_t> applied, const ConnectionGuard &origin);
 
     detail::InstanceTable &m_table;
     std::span<Loop *> m_loops;

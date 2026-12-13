@@ -18,6 +18,7 @@ std::filesystem::path directory;
 drivelink::protocol::Sha256Digest baseline_elf{};
 std::string baseline_version;
 bool unconfirmed_for_test=false;
+bool unsupported_for_test=false;
 constexpr size_t kMetaBytes=4+4+2*(32+33)+32;
 }
 struct Ota::Impl {
@@ -89,7 +90,7 @@ bool otaImageUnconfirmed() {
 Ota::~Ota() = default;
 Err Ota::info(OtaBootInfo &out) {
     auto &d=*m_impl;if (!d.valid || d.failed("info")) { return -1; }
-    out={d.running,d.selected,d.pending,p::kOtaSlotBytes,d.slots[d.running].elf,d.slots[d.running].version};return kOk;
+    out={d.running,d.selected,d.pending,unsupported_for_test ? 0U : p::kOtaSlotBytes,d.slots[d.running].elf,d.slots[d.running].version};return kOk;
 }
 Err Ota::begin(uint32_t size) {
     auto &d=*m_impl;if (!d.valid || d.open || d.pending || !size || size>p::kOtaSlotBytes || d.failed("begin")) { return -1; }
@@ -131,5 +132,6 @@ void setOtaBaseline(const drivelink::protocol::Sha256Digest &elf,const char *ver
 void failOtaOperation(Ota &ota,const char *operation) { ota.m_impl->fail=operation; }
 void rebootOta(Ota &ota) { ota.m_impl->boot(); }
 void setOtaImageUnconfirmed(bool unconfirmed) { unconfirmed_for_test=unconfirmed; }
+void setOtaUnsupported(bool unsupported) { unsupported_for_test=unsupported; }
 }
 }

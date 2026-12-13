@@ -53,6 +53,7 @@ public:
 
     /// True when the query callback is registered and the task is running.
     bool isValid() const;
+    bool hasProgressed() const;
 
     /// The heap a reporter with the default config takes: its state, task
     /// stack and query queue. For the core's RAM check.

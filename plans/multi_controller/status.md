@@ -37,8 +37,8 @@ phase. The phase's planning stage re-rates it.
 | M6 | Arm toolchain, `vendor/`, H723 skeleton, `fw-h723` | 8 | 9 | merged | [#235](https://github.com/drivelinkorg/drivelink_v2/pull/235) |
 | M7 | H723 core bring-up (USB CDC, KV, watchdog, crash record) | 9 | 10 | in progress | |
 | M7a | STM32 runtime, loader recovery, CDC and shared Link | 9 | 10 | merged | [#244](https://github.com/drivelinkorg/drivelink_v2/pull/244), [#245](https://github.com/drivelinkorg/drivelink_v2/pull/245), [#246](https://github.com/drivelinkorg/drivelink_v2/pull/246) |
-| M7b | NOR, KV, timer adapters and watchdog supervision ([plan](phase-m7b.md)) | 8 | 10 | in review | [#247](https://github.com/drivelinkorg/drivelink_v2/pull/247) |
-| M7c | Core, mock layout, USB-loss DISARM, host tools and qualification | 9 | 10 | planned | |
+| M7b | NOR, KV, timer adapters and watchdog supervision ([plan](phase-m7b.md)) | 8 | 10 | merged | [#247](https://github.com/drivelinkorg/drivelink_v2/pull/247) |
+| M7c | Core, mock layout, USB-loss DISARM, host tools and qualification ([plan](phase-m7c.md)) | 9 | 10 | in review | [#248](https://github.com/drivelinkorg/drivelink_v2/pull/248) |
 | M8 | Bench and HIL with two main boards | 5 | 7 | planned | |
 | M9 | H723 bootloader and OTA | 8 | 8 | planned | |
 | M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | planned | |
@@ -65,7 +65,7 @@ Why the highest ratings:
 ## Decisions
 
 Every decision is logged with its id in [decisions.md](decisions.md) (D-0a
-to D-113, 2026-12-12). D-65 to D-77 settle an independent review's open
+to D-123, 2026-12-13). D-65 to D-77 settle an independent review's open
 points. The most consequential:
 
 - **No release from `main` until this line is done; correctness and
@@ -322,6 +322,87 @@ with a TIM5 liveness check, callback cancellation fences, and read-only KV
 mount and recovery. Original bench observations apply to the prior images.
 See the updated hardware checklist for review-fix image qualification and
 consecutive counter and JEDEC observations.
+
+**M7c (Core, mock layout, USB-loss DISARM, host tools and qualification).**
+The H723 runs the real Core, CoreLink and diag with the pinless types (the
+four mocks and `controller.cascade_pid`, D-117); the factory layout stays
+loops-only. Later phases can use:
+- shared FreeRTOS CoreLink and diag behind platform hooks (D-118):
+  [core README](../../firmware/components/core/README.md),
+  [diag README](../../firmware/components/diag/README.md);
+- connection-bound commands and the USB loss DISARM (D-114):
+  `ConnectionGuard`, `Link::connectionOpen`, `ByteTransport::isOpen`, and
+  the lock-free `Core::disarm` that reports whether it disarmed
+  ([link README](../../firmware/components/link/README.md),
+  [core.md](../../docs/protocol/core.md));
+- explicit task kinds with 8 fixed and 8 loop rows, and the heap block on
+  GET_TASK_STATS (D-115, D-123; CLI `task-stats`, `heap-stats`);
+- the OTA-unsupported mode, capacity 0 with BEGIN refused and ARM kept
+  (D-121, [ota.md](../../docs/protocol/ota.md)), until M9 gives the H723 slots;
+- handoff v5 with the crashed image's ELF SHA, the stamped app descriptor
+  and crash decoding through `jtag.py decode` with the Arm addr2line (D-116);
+- 32 FreeRTOS priorities with loops 1..20 one to one (D-119,
+  `stm32_core_os/priorities.hpp`), a 224 KiB heap and a 64 KiB capture ring
+  (D-120): [STM32 core_os README](../../firmware/platforms/stm32/core_os/README.md),
+  [H723 README](../../firmware/targets/stm32h723/README.md);
+- host tooling: agent discovery of the H723 (`h723-` aliases, udev rule),
+  `bench_fw.py h723 --via-port`, `host/test/hil/h723_conformance.py`, and a
+  CDC smoke that accepts status and diag frames.
+
+Bench verification passed on 2026-12-13 on both the unloaded WeAct
+MiniSTM32H723 (`COM10`, UID `13003B000251353036343835`) and the main ESP32-S3
+(`COM3`, `bare-bench`: `27` pass, `0` reruns, `1` deferred explicit-image OTA,
+min free stack `1552 B` on `diag`):
+- `--via-port COM10` reflash confirmed live UID -> DFU SN (`357334493035`)
+  mapping; `ota-status` reported `Idle` / `capacity 0` (D-121);
+- `task-stats` min free stack `2276 B` (`diag`; `watchdog 2704 B`, `timer
+  2780 B`, `core_cfg 4792 B`, `core_loop_0/1` `3776/3828 B`); `heap-stats`
+  `58,112 B` baseline/restored, `55,688 B` with 3 saved mocks (`53,592 B`
+  min across REVERT), `57,424 B` steady across USB restart, `50,688 B` min
+  during `selftest`;
+- 3-mock pipeline `SAVE`/reboot/`REVERT`/`FACTORY_RESET` and
+  `h723_conformance.py` (`5` pinless types, `12` absent) passed;
+- armed `pnputil` USB detach (`watchdog_ms 1000`, `arm 245 ms`, `disable
+  315 ms`) disarmed with `last_disarm_reason 2` (`Watchdog`), one
+  `core.UsbLinkLost` (`code 264`), `0` `WatchdogTimeout`, continuous
+  `uptime_us`, re-arm OK;
+- `time_smoke.py` idle (`rtt_p95_us 309.0`, `residual_p95_us 55.15`,
+  `prediction_change_p95_us 11.20`) and `--traffic` (`rtt_p95_us 279.0`,
+  `residual_p95_us 47.31`, `0` overruns, `longest_tick_us 53`), CDC
+  100-ping (`median 190.0 µs`, `p95 332 µs`, `max 869 µs`) and
+  `--reconnect --leave-partial` (`recovery_s 37.402`, `post` median `172.0 µs`,
+  `p95 254 µs`, `max 864 µs`) passed;
+- `--startup-test crash` (`BenchCrash`) decoded with `jtag.py decode` to
+  `core::platform::benchCrash()` (`platform_hooks.cpp:87`) and refused a
+  missing ELF (exit `2`); `--startup-test starve` logged one IWDG reset to
+  `link_rx`. Isolated Core-loop attribution remains deferred. The
+  `--startup-test selftest` image blinked `11 / 1 / 2 / 2` (pass, mounted
+  KV counter `22`). See [hardware-log.md](../hardware-log.md) and
+  [hardware-checklist.md](../hardware-checklist.md#m7c-h723-core-usb-loss-disarm-and-qualification).
+
+For later phases:
+- **M8:** `h723_conformance.py`, `bench_fw.py h723 --via-port`, and the agent
+  `h723-*` discovery / udev rule (Linux USB device test deferred to M8) are
+  ready for two-board inventory and nightly HIL integration.
+- **M9:** reuse `src/app_descriptor.cpp`, `tools/stamp_h723_descriptor.py`,
+  handoff v5 crash SHA tracking, and replace `ota_stm32.cpp`'s capacity-0
+  stub with NOR slots; second flash variant and blank-NOR first format checks
+  remain in M9.
+- **M10:** 32 FreeRTOS priorities (`loops 1..20` one-to-one) and ~58 KiB
+  factory / ~55 KiB 3-mock heap headroom and >= 2,276 B free task stacks are
+  in place for STM32 TIM drivers and pin-bearing types.
+
+Known limits: the H723 registers no pin types until M10; the OTA slots come
+in M9; the ROM DFU serial derivation `bench_fw.py` uses is confirmed live
+on `COM10` (`357334493035`). Deviations from the plan: the native
+timer-service tests already covered 32 equal deadlines, TIM5 rollover and
+cancel during dispatch, so the on-device self-test arms every slot Core leaves
+free, cancels mutually during dispatch and adds the 500 µs timer; the starve
+image still targets `link_rx`, which stays a single deterministic participant
+now that Core's loops are supervised too; `smoke_h723_cdc.py` gained a 5 s
+reopen retry after `wait_for_reconnect()` to avoid a Windows `usbser.sys`
+`FileNotFoundError(2)` race (`test_smoke_h723_cdc.py`). See the
+[M7c checklist](phase-m7c.md).
 
 ## Notes for later phases
 

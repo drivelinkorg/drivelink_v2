@@ -1,17 +1,15 @@
-#include "diag_error_category.hpp"
 #include "diag_reporter.hpp"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 
 #include "diag.hpp"
 #include "diag_internal.hpp"
+#include "diag_platform.hpp"
+#include "diag_platform_config.hpp"
 #include "diag_protocol.hpp"
-#include "esp_app_desc.h"
-#include "esp_system.h"
-#include "esp_timer.h"
-#include "sdkconfig.h"
 #include "stoppable_task.hpp"
 #include "tick_util.hpp"
 #include "drivelink/link.hpp"
@@ -20,17 +18,17 @@
 namespace diag {
 namespace link = drivelink::link;
 
-uint32_t ReporterConfig::defaultStackSize() { return CONFIG_DIAG_TASK_STACK; }
-uint32_t ReporterConfig::defaultPriority() { return CONFIG_DIAG_TASK_PRIO; }
+uint32_t ReporterConfig::defaultStackSize() { return platform::kTaskStack; }
+uint32_t ReporterConfig::defaultPriority() { return platform::kTaskPriority; }
 
 namespace {
 
-constexpr size_t kMaxPayload = CONFIG_UART_COMM_MAX_PAYLOAD;
+constexpr size_t kMaxPayload = platform::kMaxPayload;
 using QueryFrame = link::FrameBuffer<kMaxPayload>;
 static_assert(kMaxPayload >= protocol::kMaxFixedEventSize,
-              "CONFIG_UART_COMM_MAX_PAYLOAD is too small for a diag Record event");
+              "the link payload is too small for a diag Record event");
 static_assert(kMaxPayload >= protocol::kMaxInfoResponseSize,
-              "CONFIG_UART_COMM_MAX_PAYLOAD is too small for the diag GetInfo response");
+              "the link payload is too small for the diag GetInfo response");
 static_assert(detail::kRuntimeSlots < protocol::kNoNextPage, "slot indices must stay below the GetEntries end marker");
 
 // Never more entries than slots: with 1024-byte frames a page could list 127
@@ -55,11 +53,12 @@ struct Reporter::Impl {
 
     link::Link &uart;
     const ReporterConfig config;
-    std::array<uint8_t, CONFIG_DIAG_QUERY_QUEUE_DEPTH * QueryFrame::storage_bytes> query_storage{};
+    std::array<uint8_t, platform::kQueryQueueDepth * QueryFrame::storage_bytes> query_storage{};
     rtos_util::Queue query_queue{query_storage, QueryFrame::storage_bytes};
     link::CallbackRegistration query_registration;
     rtos_util::StoppableTask task;
     bool valid = false;
+    std::atomic<bool> progressed{false};
 
     // Reporter-task state only.
     uint16_t seq = 0;
@@ -118,7 +117,7 @@ Reporter::Reporter(link::Link &uart, const ReporterConfig &config)
     }
 
     const auto ret = d.task.start("diag", config.task_stack_size, config.task_priority, [impl]() { impl->taskLoop(); });
-    if (ret != ESP_OK) {
+    if (ret != 0) {
         d.query_registration.reset();
         return;
     }
@@ -135,9 +134,14 @@ Reporter::~Reporter()
     m_impl->task.stop();
 }
 
+bool Reporter::hasProgressed() const
+{
+    return m_impl && m_impl->progressed.load(std::memory_order_acquire);
+}
+
 size_t Reporter::ramBytes()
 {
-    return sizeof(Impl) + CONFIG_DIAG_TASK_STACK;
+    return sizeof(Impl) + platform::kTaskStack;
 }
 
 bool Reporter::isValid() const
@@ -161,10 +165,10 @@ void Reporter::Impl::onQueryFrame(const link::RxFrame &frame)
 
 void Reporter::Impl::taskLoop()
 {
-    int64_t last_scan_us = esp_timer_get_time();
+    int64_t last_scan_us = static_cast<int64_t>(platform::nowUs());
 
     while (!task.stopRequested()) {
-        const int64_t now_us = esp_timer_get_time();
+        const int64_t now_us = static_cast<int64_t>(platform::nowUs());
         if (now_us >= tx_backoff_until_us) {
             if (boot_pending) {
                 sendBoot();
@@ -190,6 +194,7 @@ void Reporter::Impl::taskLoop()
             }
         }
 
+        progressed.store(true, std::memory_order_release);
         // Woken early by a query (notify) or by stop().
         (void)ulTaskNotifyTake(pdTRUE, rtos_util::msToTicksCeil(pollMs()));
     }
@@ -201,7 +206,7 @@ bool Reporter::Impl::sendEvent(const uint8_t *payload, size_t len)
         return false;
     }
     if (uart.sendEvent(config.event_msg_type, payload, len) != link::Result::Ok) {
-        tx_backoff_until_us = esp_timer_get_time() + kTxBackoffUs;
+        tx_backoff_until_us = static_cast<int64_t>(platform::nowUs()) + kTxBackoffUs;
         return false;
     }
     ++seq; // only frames that left are numbered, so a gap means loss on the link
@@ -212,7 +217,7 @@ void Reporter::Impl::sendBoot()
 {
     protocol::BootEvent ev{};
     ev.timestamp_us = detail::wallClockUs();
-    ev.reset_reason = static_cast<uint8_t>(esp_reset_reason());
+    ev.reset_reason = platform::resetReason();
     ev.instances_ok=config.instances_ok;ev.instances_failed=config.instances_failed;ev.safe_mode=config.safe_mode;
 
     const size_t len = protocol::encodeBootEvent(seq, detail::currentFlags(), ev, tx_buf.data(), tx_buf.size());
@@ -224,7 +229,7 @@ void Reporter::Impl::sendBoot()
 void Reporter::Impl::drainEvents()
 {
     // Bounded: at most one queue's worth per pass.
-    for (int i = 0; i < CONFIG_DIAG_RECORD_QUEUE_DEPTH; ++i) {
+    for (size_t i = 0; i < platform::kRecordQueueDepth; ++i) {
         detail::QueuedEvent ev{};
         if (!detail::peekEvent(ev)) {
             return;
@@ -245,8 +250,8 @@ void Reporter::Impl::drainEvents()
             rec.source = static_cast<uint8_t>(code.source);
             rec.instance = detail::table().instance(ev.slot);
             rec.code = code.code;
-            rec.raw_error = ev.esp_err;
-            rec.error_category = errorCategory(ev.esp_err);
+            rec.raw_error = ev.raw_error;
+            rec.error_category = platform::errorCategory(ev.raw_error);
             rec.arg0 = ev.arg0;
             rec.arg1 = ev.arg1;
             len = protocol::encodeRecordEvent(seq, ev.flags, rec, buf, cap);
@@ -297,11 +302,11 @@ void Reporter::Impl::drainLatched() {
 
 void Reporter::Impl::handleQueries()
 {
-    for (int i = 0; i < CONFIG_DIAG_QUERY_QUEUE_DEPTH; ++i) {
+    for (size_t i = 0; i < platform::kQueryQueueDepth; ++i) {
         if (!query_queue.receive(&query_frame)) {
             return;
         }
-        handleQuery(query_frame);
+        if (uart.connectionOpen(query_frame.header.connection)) { handleQuery(query_frame); }
     }
 }
 
@@ -332,6 +337,7 @@ void Reporter::Impl::handleQuery(const QueryFrame &frame)
             case protocol::QuerySubcommand::Clear: {
                 uint8_t what = 0;
                 if (protocol::decodeClear(body, body_len, what)) {
+                    if (!uart.connectionOpen(frame.header.connection)) { return; }
                     applyClear(what);
                     result = protocol::ResultCode::Ok;
                 }
@@ -352,18 +358,18 @@ void Reporter::Impl::handleQuery(const QueryFrame &frame)
 
 size_t Reporter::Impl::encodeInfo(uint8_t *out, size_t cap) const
 {
-    const esp_app_desc_t *app = esp_app_get_description();
+    const std::string_view version = platform::firmwareVersion();
     detail::SlotTable &table = detail::table();
 
     protocol::InfoBody info{};
     info.flags = detail::currentFlags();
-    info.uptime_us = static_cast<uint64_t>(esp_timer_get_time());
-    info.reset_reason = static_cast<uint8_t>(esp_reset_reason());
+    info.uptime_us = static_cast<uint64_t>(static_cast<int64_t>(platform::nowUs()));
+    info.reset_reason = platform::resetReason();
     info.instances_ok=config.instances_ok;info.instances_failed=config.instances_failed;info.safe_mode=config.safe_mode;
     info.records_dropped = table.read(codes::diag::kRecordDropped.slot).count;
     info.events_tx_dropped = table.read(codes::diag::kEventTxDropped.slot).count;
-    info.version = app->version;
-    info.version_len = strnlen(app->version, sizeof(app->version));
+    info.version = version.data();
+    info.version_len = version.size();
     return protocol::encodeInfoBody(info, out, cap);
 }
 

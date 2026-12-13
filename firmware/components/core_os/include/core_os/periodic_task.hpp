@@ -43,6 +43,12 @@ public:
     /// Stop the timer, then wait for the body to return. Idempotent.
     void stop();
 
+    /// Whether the next `start()` registers the task with the platform's
+    /// watchdog supervisor (default true). Only the STM32 backend supervises
+    /// periodic tasks; the others ignore it. A task that may block for longer
+    /// than its deadline on purpose (NOR erase on the config task) opts out.
+    void setSupervised(bool supervised);
+
     bool isRunning() const;
     uint32_t periodUs() const;
 

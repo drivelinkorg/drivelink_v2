@@ -18,9 +18,9 @@ reads the same JSON.
 | `FLASH_APP` | `0x08020000` | 896 KB | Sectors 1–7 application (`SCB->VTOR = 0x08020000`) |
 | `ITCM` | `0x00000000` | 64 KB | Unused in M6; 32 B null guard at `0x00000000` |
 | `DTCM` | `0x20000000` | 128 KB | Main stack at bottom growing toward `0x20000000` (overflow faults rather than corrupting `.data`/`.bss`), then `.data`/`.bss` |
-| `AXISRAM` | `0x24000000` | 320 KB | `.axisram_bss` including FreeRTOS `ucHeap` (64 KB), shared by the RTOS and C++ allocations, zeroed before `__libc_init_array` |
+| `AXISRAM` | `0x24000000` | 320 KB | `.axisram_bss` including FreeRTOS `ucHeap` (224 KB) and capture ring (64 KB), shared by the RTOS and C++ allocations, zeroed before `__libc_init_array` |
 | `D2_DMA` | `0x30000000` | 32 KB | D2 SRAM1+2 (`DRIVELINK_DMA_DATA` / `DRIVELINK_DMA_BUFFER`, Non-Cacheable, initialized before `__libc_init_array`) |
-| `SRAM4_RET` | `0x38000000` | 4 KB | `.sram4_handoff` (primary and backup handoff records plus ECC flush words) followed by `.sram4_retained` |
+| `SRAM4_RET` | `0x38000000` | 4 KB | `.sram4_handoff` (primary and backup handoff records, ECC flush words and safe-mode crash counter) followed by `.sram4_retained` |
 | `SRAM4_BDMA` | `0x38001000` | 12 KB | Reserved for D3 BDMA buffers (M11) |
 
 ## External NOR layout
@@ -77,11 +77,11 @@ placed in static DTCM `.bss` outside the MSP region.
 
 | Budget Region | Capacity | Current Allocation |
 |---|---|---|
-| Internal flash (`FLASH_LOADER` + `FLASH_APP`) | `128 KB` + `896 KB` | Sector-0 loader (`~3.5 KB`) + app (`~47 KB`, ~5.2% of app slot) |
+| Internal flash (`FLASH_LOADER` + `FLASH_APP`) | `128 KB` + `896 KB` | Sector-0 loader (`~4.4 KB`) + app with Core (`~228 KB`, ~25% of app slot) |
 | DTCM (`128 KB`) | `8 KB` MSP + `.data`/`.bss` | `8 KB` main/ISR stack at bottom + static runtime control (`AppRuntime`), `4 KB` TinyUSB CDC FIFOs (`.bss`, PIO mode), `.data`, `.bss` |
-| AXI SRAM (`ucHeap`) | `64 KB` | Four task stacks (`12 KB`), Link RX/TX workspaces & pools (`~14.5 KB`), `Link` synchronization objects |
+| AXI SRAM (`320 KB`) | `224 KB` heap + `64 KB` capture ring | FreeRTOS heap (`ucHeap`, D-120): task stacks, Link workspaces and pools, Core and its group slots, CoreLink and diag; the capture ring has its own region. Measured `cli heap-stats`: `58,112 B` free/min/largest (factory loops-only), `55,688 B` free/min (`55,656 B` largest) with 3 saved mock modules (`53,592 B` min across REVERT), `57,424 B` steady across USB restarts, `50,688 B` min during `selftest` |
 | D2 SRAM (`32 KB`) | `32 KB` Non-Cacheable | `96 B` TinyUSB `CFG_TUD_MEM_SECTION` control/endpoint buffers (`.dma_bss`; DWC2 DMA disabled) |
-| SRAM4 (`16 KB`) | `4 KB` retained + `12 KB` BDMA | `264 B` versioned `HandoffBlock` + ECC flush word |
+| SRAM4 (`16 KB`) | `4 KB` retained + `12 KB` BDMA | `256 B` versioned `HandoffBlock`, ECC flush word, backup block, then the `16 B` safe-mode crash counter at offset 544 |
 
 ## LED (`PE3`) & Key (`PC13`)
 
@@ -103,10 +103,13 @@ placed in static DTCM `.bss` outside the MSP region.
 ## Startup and USB CDC
 
 The loader starts the software IWDG immediately before it transfers control
-to a valid app. If the app faults or the watchdog resets it before the
-clock, USB stack and Link are initialized, the loader retries. At the third
-consecutive failure the loader holds at the retained fault's LED code. K1
-held for two seconds requests ROM DFU. NRST clears the startup attempt count
+to a valid app. If the app faults or the watchdog resets it before startup
+health is committed, the loader retries. At the third consecutive failure the
+loader holds at the retained fault's LED code. The
+app commits startup health after Core, CoreLink and Reporter start, and after
+Link RX/TX, USB, the timer service and applicable Core workers complete a
+pass. A service startup failure keeps the loader guard pending and leaves
+healthy recovery services available. Holding K1 for two seconds requests ROM DFU. NRST clears the startup attempt count
 and retries without erasing retained crash history. Entering ROM DFU via BOOT0
 and returning via programmer Go (`-s 0x08000000`) normalizes through a clean
 hardware reset, clears the startup failure guard, and launches the newly
@@ -135,8 +138,29 @@ Controller restart disables `OTG_HS_IRQn`, tears down TinyUSB, un-gates
 disconnect interval, and reinitializes cleanly. The board has no VBUS sense
 input. The link observes bus events and ignores DTR. M7a serves the time
 protocol on the shared Link. The app mounts littlefs KV and supervises the
-main, USB, Link, timer service and periodic workers with IWDG. Core diagnostics and
-actuator arming enter in later phases.
+main, USB, Link, timer service and periodic workers with IWDG.
+
+M7c runs the real Core, CoreLink and diag (D-117, D-118). Startup order in
+`app/main.cpp`: diag, the crash counter, littlefs, the boot plan, the USB
+link with its loss hook, Core (`bringUp()`, `start()`), CoreLink (which owns
+the time responder), the diag Reporter, then the startup health commit. A
+core that fails to start is reported and left out; USB, diag and the K1 DFU
+hold keep working. The H723 registers pinless types only: the four mocks and
+`controller.cascade_pid` (`src/core_config.cpp`).
+
+A USB loss (bus reset, suspend, unplug, unmount, event-queue overflow)
+closes the connection first and then disarms from the loss hook (D-114).
+Each loss that disarmed an armed core reports one `core.UsbLinkLost`.
+REBOOT_TO_LOADER reboots through the handoff's DFU request into ROM DFU;
+`tools/bench_fw.py h723 --via-port COMx` uses it. The `crash` bench image
+(`DRIVELINK_H723_BENCH_STARTUP=crash`) adds BenchCrash and BenchStall.
+
+The app descriptor in the first 4 KB of the app (`src/app_descriptor.cpp`)
+is stamped after the link with the ELF's SHA-256 and build id
+(`tools/stamp_h723_descriptor.py`), before the build-mode record hashes the
+image. The app publishes that SHA to the handoff at boot, so a crash record
+names the image that crashed (D-116), and `tools/jtag.py decode` finds its
+ELF.
 
 ## Build & Bench Flash
 
@@ -146,4 +170,23 @@ python tools/validate.py --only fw-h723
 
 # Build and flash over USB ROM DFU (WeAct BOOT0 held while resetting or after K1 >= 2 s hold)
 python tools/bench_fw.py h723 --start
+
+# Flash a running app: REBOOT_TO_LOADER, then the ROM DFU device whose serial matches its UID
+python tools/bench_fw.py h723 --via-port COM10
+
+# A bench image (each in its own build directory): fault, hang, selftest,
+# starve, late-start, tim5-stall or crash
+python tools/bench_fw.py h723 --app-only --erase --startup-test crash
 ```
+
+Task priorities (D-119, `stm32_core_os/priorities.hpp`): supervisor 31,
+timer service 30, USB 26, Link RX/TX 25, loops 1..20 as their `priority`
+param, `core_cfg` 4, diag 3, `h723_main` 2. `cli task-stats` prints the
+platform-neutral fixed names `main` (`h723_main`), `link_rx`, `link_tx`,
+`diag`, `timer` (`timer_service`), `core_cfg`, `usb_service` (`usb_cdc`),
+and `watchdog`, plus `core_loop_N`; `cli heap-stats` gives the FreeRTOS
+heap's free, minimum and largest block. Measured minimum free stack across
+factory loops-only and the 3-mock saved layout (bytes): `main` 2,600,
+`link_rx` 2,744, `link_tx` 2,600, `diag` 2,276, `timer` 2,780, `core_cfg`
+4,792, `usb_service` 2,624, `watchdog` 2,704, `core_loop_0` 3,776,
+`core_loop_1` 3,828.

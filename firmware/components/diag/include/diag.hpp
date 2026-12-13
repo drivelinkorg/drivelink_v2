@@ -4,7 +4,7 @@
 /// link.
 ///
 /// Codes are defined in diag_codes.yaml and generated into diag_codes.hpp
-/// (`diag::codes::<source>::k<Name>`). Use them only through the macros:
+/// (`diag::codes::<source>::k<Name>`). Use these macros for ordinary reporting:
 ///
 ///   DIAG_ERROR(code, err, arg0, arg1)             task context only
 ///   DIAG_WARN (code, err, arg0, arg1)             task context only
@@ -33,6 +33,8 @@ void init();
 /// Task context only: it reads the wall clock and posts to a queue (no
 /// waiting). Not for ISRs, critical sections, or while holding m_mutex.
 void report(Code code, int32_t err, uint32_t arg0, uint32_t arg1, uint8_t instance = 255);
+/// Queue a record-only event from a task. False leaves it with the caller for retry.
+bool tryReport(Code code, int32_t err, uint32_t arg0, uint32_t arg1);
 
 /// Add `n` to a counter code. Use DIAG_COUNT / DIAG_COUNT_N.
 /// Real-time safe: two relaxed atomic operations, from any context.

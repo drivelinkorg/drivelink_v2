@@ -11,6 +11,16 @@ SECTIONS
     . = ALIGN(4);
   } >FLASH_APP
 
+  /* The DriveLink app descriptor (D-116), inside the first 4 KB. */
+  .app_descriptor :
+  {
+    . = ALIGN(4);
+    KEEP(*(.app_descriptor))
+    . = ALIGN(4);
+  } >FLASH_APP
+  ASSERT(ADDR(.app_descriptor) + SIZEOF(.app_descriptor) - ORIGIN(FLASH_APP) <= 4096,
+         "the app descriptor must sit in the image's first 4 KB")
+
   .text :
   {
     . = ALIGN(4);
@@ -137,7 +147,7 @@ SECTIONS
   .sram4_handoff (NOLOAD) :
   {
     _s_sram4_handoff = .;
-    . = . + __SRAM4_HANDOFF_RESERVED;
+    . = . + __SRAM4_RESERVED;
     _e_sram4_handoff = .;
   } >SRAM4_RET
 
@@ -149,8 +159,8 @@ SECTIONS
     . = ALIGN(8);
     _e_sram4_retained = .;
   } >SRAM4_RET
-  ASSERT(ADDR(.sram4_retained) >= ORIGIN(SRAM4_RET) + __SRAM4_HANDOFF_RESERVED,
-         ".sram4_retained overlaps HandoffBlock / ECC flush word")
+  ASSERT(ADDR(.sram4_retained) >= ORIGIN(SRAM4_RET) + __SRAM4_RESERVED,
+         ".sram4_retained overlaps the handoff or crash counter")
 
   .sram4_bdma (NOLOAD) :
   {

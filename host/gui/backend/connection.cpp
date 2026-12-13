@@ -52,16 +52,16 @@ void LocalConnection::readSystemDiagnostics()
     if (!session) { return; }
     const auto generation=m_snapshot->generation;
     const QPointer<LocalConnection> self(this);
-    using Diagnostics=std::pair<std::vector<protocol::TaskStats>,protocol::CrashRecord>;
+    using Diagnostics=std::pair<TaskStatsReport,protocol::CrashRecord>;
     try {
         Client(*session).async([](Client &client) { return Diagnostics{client.taskStats(),client.crashRecord()}; },
             [self,context,generation](std::expected<Diagnostics,Error> result) {
                 if (!self || !self->current(context) || !self->ready() || self->m_snapshot->generation!=generation) { return; }
                 if (!result) { self->report(result.error());return; }
                 QVariantList tasks;
-                for (const auto &row : result->first) {
+                for (const auto &row : result->first.tasks) {
                     const auto name=row.kind==protocol::TaskKind::Loop ? tr("Loop %1").arg(row.loop)
-                        : QString::fromLatin1(protocol::kFixedTaskNames[static_cast<uint8_t>(row.kind)]);
+                        : QString::fromLatin1(protocol::taskKindName(row.kind));
                     auto detail=tr("%1 bytes free").arg(row.free_stack);
                     if (row.placement.effective>=0) { detail+=tr(" · CPU %1").arg(row.placement.effective); }
                     tasks.push_back(QVariantMap{{QStringLiteral("name"),name},{QStringLiteral("detail"),detail}});

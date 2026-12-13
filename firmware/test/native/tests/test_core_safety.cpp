@@ -11,6 +11,7 @@
 #include "diag_table.hpp"
 #include "mod_mock/modules.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
+#include "drivelink/protocol/gen/type_actuator_mock.hpp"
 #include "type_fixture_estop.hpp"
 #include "type_fixture_sensor.hpp"
 #include <atomic>
@@ -92,6 +93,15 @@ struct Safety {
 };
 }
 
+TEST_CASE("DISARM reports whether it cleared the armed bit (D-114)") {
+    core::ArmState arm;
+    CHECK_FALSE(arm.disarm(core::DisarmReason::Watchdog));
+    REQUIRE(arm.commit(arm.ticket(), 1));
+    CHECK(arm.disarm(core::DisarmReason::Watchdog));
+    CHECK(arm.reason() == core::DisarmReason::Watchdog);
+    CHECK_FALSE(arm.disarm(core::DisarmReason::Watchdog));
+}
+
 TEST_CASE("ARM tickets lose to every intervening disarm, even while disarmed") {
     core::ArmState arm;
     const auto ticket = arm.ticket(); arm.disarm();
@@ -107,6 +117,153 @@ TEST_CASE("ARM tickets lose to every intervening disarm, even while disarmed") {
         CHECK(racing.status()==core::ArmStatus::Fault);
     }
 }
+namespace {
+// A session-aware link as the USB lifecycle runs it (D-114): a loss closes
+// the connection (a new token), and only then disarms.
+struct LossModel {
+    core::Core *core = nullptr;
+    std::atomic<uint32_t> current{1};
+    bool lose_after_check = false; // the loss lands between the guard check and the commit
+    static bool open(const void *ctx, uint32_t connection) {
+        auto *self = const_cast<LossModel *>(static_cast<const LossModel *>(ctx));
+        const bool was_open = self->current.load() == connection;
+        if (self->lose_after_check) { self->lose(); }
+        return was_open;
+    }
+    void lose() { current.fetch_add(2); core->disarm(core::DisarmReason::Watchdog); lose_after_check = false; }
+    core::ConnectionGuard guard(uint32_t connection) const { return {&LossModel::open, this, connection}; }
+};
+std::array<uint8_t, 4> systemRequest(defs::SystemOp op) {
+    return {cw::kVersion, 7, static_cast<uint8_t>(defs::Family::System), static_cast<uint8_t>(op)};
+}
+}
+TEST_CASE("ARM commits only while its command's connection is open, whenever the loss lands (D-114)") {
+    Safety s; LossModel link; link.core = &s.c;
+    // Loss before the command is handled: the stale connection cannot ARM.
+    const uint32_t first = link.current.load();
+    link.lose();
+    auto st = s.c.arm(link.guard(first));
+    CHECK(st.detail == core::Detail::DisarmRaced); CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    // Rapid reconnect: the new connection arms, the old one still cannot.
+    const uint32_t second = link.current.load();
+    REQUIRE(s.c.arm(link.guard(second)).ok()); s.c.disarm();
+    CHECK(s.c.arm(link.guard(first)).detail == core::Detail::DisarmRaced);
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    // Loss between the check and the commit: the disarm invalidates the ticket.
+    link.lose_after_check = true;
+    CHECK(s.c.arm(link.guard(second)).detail == core::Detail::DisarmRaced);
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    // Loss after the commit disarms with the watchdog reason, latching nothing.
+    const uint32_t third = link.current.load();
+    REQUIRE(s.c.arm(link.guard(third)).ok()); CHECK(s.c.armStatus() == core::ArmStatus::Armed);
+    link.lose();
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    CHECK(s.c.lastDisarmReason() == core::DisarmReason::Watchdog);
+    REQUIRE(s.c.arm(link.guard(link.current.load())).ok()); s.c.disarm();
+    // A default guard is a permanent link: always open.
+    REQUIRE(s.c.arm().ok()); s.c.disarm();
+}
+TEST_CASE("Commands from a closed connection execute nothing and get no reply (D-114)") {
+    Safety s; LossModel link; link.core = &s.c;
+    core::CommandService service(s.c, {});
+    std::array<uint8_t, 64> response{};
+    const uint32_t stale = link.current.load();
+    link.lose();
+    for (const auto op : {defs::SystemOp::Arm, defs::SystemOp::AckFault, defs::SystemOp::Save, defs::SystemOp::Reboot,
+                          defs::SystemOp::FactoryReset}) {
+        CAPTURE(static_cast<int>(op));
+        const auto request = systemRequest(op);
+        CHECK(service.handle(request, response, link.guard(stale)) == 0);
+        CHECK(service.takeAfterReply() == core::AfterReply::None);
+    }
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    // A fault stays latched: a stale ACK_FAULT cannot clear it.
+    { core_os::RealtimeScope rt(true); core_os::raiseDiag(codes::actuator_mock::kFaultInjected,0); }
+    { core_os::RealtimeScope rt(true); core_os::clearDiag(codes::actuator_mock::kFaultInjected,0); }
+    CHECK(service.handle(systemRequest(defs::SystemOp::AckFault), response, link.guard(stale)) == 0);
+    CHECK(s.c.armStatus() == core::ArmStatus::Fault);
+    // The open connection's commands run and reply.
+    const auto open = link.guard(link.current.load());
+    REQUIRE(service.handle(systemRequest(defs::SystemOp::AckFault), response, open) >= 6);
+    CHECK(response[4] == 0); CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    REQUIRE(service.handle(systemRequest(defs::SystemOp::Arm), response, open) >= 6);
+    CHECK(response[4] == 0); CHECK(s.c.armStatus() == core::ArmStatus::Armed);
+    // ARM through the service also checks right before its commit.
+    s.c.disarm(); link.lose_after_check = true;
+    REQUIRE(service.handle(systemRequest(defs::SystemOp::Arm), response, link.guard(link.current.load())) >= 6);
+    CHECK(response[5] == static_cast<uint8_t>(core::Detail::DisarmRaced));
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+}
+TEST_CASE("ACK_FAULT, system SET and group CLEAR refuse loss after dispatch") {
+    Safety s;
+    LossModel link;
+    link.core = &s.c;
+    core::CommandService service(s.c, {});
+    std::array<uint8_t, 64> response{};
+    const auto after_dispatch_loss = [&](std::span<const uint8_t> request, core::Detail expected) {
+        link.lose_after_check = true;
+        REQUIRE(service.handle(request, response, link.guard(link.current.load())) >= 6);
+        CHECK(response[5] == static_cast<uint8_t>(expected));
+    };
+
+    { core_os::RealtimeScope rt(true); core_os::raiseDiag(codes::actuator_mock::kFaultInjected, 0); }
+    { core_os::RealtimeScope rt(true); core_os::clearDiag(codes::actuator_mock::kFaultInjected, 0); }
+    after_dispatch_loss(systemRequest(defs::SystemOp::AckFault), core::Detail::DisarmRaced);
+    CHECK(s.c.armStatus() == core::ArmStatus::Fault);
+    link.lose_after_check = true;
+    CHECK(s.c.acknowledgeFault(link.guard(link.current.load())).detail == core::Detail::DisarmRaced);
+    CHECK(s.c.armStatus() == core::ArmStatus::Fault);
+    REQUIRE(s.c.acknowledgeFault(link.guard(link.current.load())).ok());
+
+    const core::Ref watchdog{defs::kSystemTypeId, 0, defs::system::kWatchdogMs};
+    std::array<uint8_t, 13> set{};
+    drivelink::protocol::wire::Writer writer(set.data(), set.size());
+    writer.appendU8(cw::kVersion);
+    writer.appendU8(7);
+    writer.appendU8(static_cast<uint8_t>(defs::Family::Param));
+    writer.appendU8(static_cast<uint8_t>(defs::ParamOp::Set));
+    writer.appendU8(1);
+    writer.appendU8(watchdog.type);
+    writer.appendU8(watchdog.instance);
+    writer.appendU16Le(watchdog.id);
+    writer.appendU32Le(1000);
+    uint32_t before = 0, after = 0;
+    REQUIRE(s.c.params().get({&watchdog, 1}, {&before, 1}).ok());
+    after_dispatch_loss(set, core::Detail::Withdrawn);
+    REQUIRE(s.c.params().get({&watchdog, 1}, {&after, 1}).ok());
+    CHECK(after == before);
+
+    const auto *group = s.c.groups().info(core::GroupKind::Command, 1);
+    REQUIRE(group);
+    const uint8_t epoch = group->epoch;
+    const std::array<uint8_t, 5> clear{cw::kVersion, 7, static_cast<uint8_t>(defs::Family::Group),
+                                       static_cast<uint8_t>(defs::GroupOp::CmdClear), 1};
+    after_dispatch_loss(clear, core::Detail::Withdrawn);
+    CHECK(group->epoch == epoch);
+}
+
+TEST_CASE("A staged loop SET retains its connection until the loop accepts it") {
+    Safety s;
+    LossModel link;
+    link.core = &s.c;
+    const core::SetEntry entry{{defs::actuator_mock::kTypeId, 0, defs::actuator_mock::kGain}, defs::f32Bits(2.0F)};
+    uint32_t before = 0, applied = 0;
+    REQUIRE(s.c.params().get({&entry.ref, 1}, {&before, 1}).ok());
+    core::PendingSet pending;
+    REQUIRE(s.c.params().stage({&entry, 1}, {&applied, 1}, pending, link.guard(link.current.load())).ok());
+    REQUIRE(pending.active());
+    link.lose();
+    s.ticks();
+    CHECK(s.c.params().complete(pending, 0).detail == core::Detail::Withdrawn);
+    REQUIRE(s.c.params().get({&entry.ref, 1}, {&applied, 1}).ok());
+    CHECK(applied == before);
+    REQUIRE(s.c.params().stage({&entry, 1}, {&applied, 1}, pending, link.guard(link.current.load())).ok());
+    s.ticks();
+    REQUIRE(s.c.params().complete(pending, 0).ok());
+    REQUIRE(s.c.params().get({&entry.ref, 1}, {&applied, 1}).ok());
+    CHECK(applied == entry.bits);
+}
+
 TEST_CASE("An expired monitor observation cannot stop a freshly re-armed epoch") {
     core::ArmState arm; REQUIRE(arm.commit(arm.ticket(),100));
     const auto evaluated = arm.ticket(); // monitor observed this epoch at its deadline

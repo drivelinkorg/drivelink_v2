@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/connection_guard.hpp"
+
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -30,8 +32,9 @@ inline constexpr size_t kMaxBatchEntries = 64;
 
 /// The staging slot's state. The config task moves it Empty → Filling →
 /// Ready (or back Ready → Empty to withdraw) and Applied → Empty; the loop
-/// moves it Ready → Applying → Applied. Every move is an atomic store or
-/// compare-and-swap, so neither side ever waits for the other.
+/// moves it Ready → Applying → Applied. Applied signals completion, including
+/// when the originating connection closed before the loop accepted the batch.
+/// Each transition is atomic, so the loop never waits for the config task.
 enum class StagingState : uint8_t {
     Empty,
     Filling,
@@ -128,7 +131,9 @@ public:
     std::span<StagedEntry, kMaxBatchEntries> stagingEntries() { return m_staging; }
     /// Publish `count` filled entries (Filling → Ready). Clears the applied
     /// event first.
-    void publishStaging(size_t count);
+    void publishStaging(size_t count, const ConnectionGuard &origin = {});
+    /// Read by the config caller after observing Applied.
+    bool stagingAccepted() const { return m_staging_accepted; }
     /// Take a Ready batch back before the loop sees it (Ready → Empty).
     /// @return false if the loop already took it.
     bool withdrawStaging();
@@ -169,6 +174,8 @@ private:
 
     std::array<StagedEntry, kMaxBatchEntries> m_staging{};
     size_t m_staged_count = 0;
+    ConnectionGuard m_staging_origin;
+    bool m_staging_accepted = false;
     std::atomic<StagingState> m_state{StagingState::Empty};
     core_os::Event m_applied;
     ActionSlot m_action;

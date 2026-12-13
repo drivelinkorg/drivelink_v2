@@ -5,7 +5,7 @@
 
 namespace core {
 namespace codes = drivelink::protocol::defs::diag::codes::core;
-Status Core::arm() {
+Status Core::arm(const ConnectionGuard &origin) {
     const auto ticket = m_arm.ticket();
     if (ticket & ArmState::kFault) { return Status::fail(Result::Fault, Detail::FaultLatched); }
     if (ticket & ArmState::kStopping) { return Status::fail(Result::Busy, Detail::DisarmRaced); }
@@ -22,16 +22,19 @@ Status Core::arm() {
         configured |= m_groups.info(GroupKind::Command, static_cast<uint8_t>(i))->configured;
     }
     if (!configured) { return Status::fail(Result::InvalidArgument, Detail::NoCommandGroup); }
+    // Last before the commit: a lost link disarms after closing (D-114).
+    if (!origin.isOpen()) { return Status::fail(Result::Busy, Detail::DisarmRaced); }
     if (ticket & ArmState::kArmed) {
         return ticket == m_arm.ticket() ? Status::success() : Status::fail(Result::Busy, Detail::DisarmRaced);
     }
     return m_arm.commit(ticket, core_os::nowUs()) ? Status::success() : Status::fail(Result::Busy, Detail::DisarmRaced);
 }
 
-Status Core::acknowledgeFault() {
+Status Core::acknowledgeFault(const ConnectionGuard &origin) {
     const auto ticket = m_arm.ticket();
     if (ticket & ArmState::kArmed) { return Status::fail(Result::Armed, Detail::LockedWhileArmed); }
     if (core_os::diagDisarmsActive()) { return Status::fail(Result::Fault, Detail::FaultActive); }
+    if (!origin.isOpen()) { return Status::fail(Result::Busy, Detail::DisarmRaced); }
     return m_arm.acknowledge(ticket) ? Status::success() : Status::fail(Result::Busy, Detail::DisarmRaced);
 }
 

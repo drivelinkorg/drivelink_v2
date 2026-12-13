@@ -27,7 +27,12 @@ RTC_NOINIT_ATTR RetainedFault retained;
 RTC_NOINIT_ATTR volatile uint32_t retained_checksum;
 DRAM_ATTR uint8_t running_elf[32];
 p::CrashRecord last;
-std::array<std::atomic<TaskHandle_t>, p::kFixedTaskCount> cached_handles{};
+// The S3's fixed tasks by kind (D-115). The names are the FreeRTOS task names.
+constexpr std::array<p::FixedTaskName, 6> kFixedTasks{{
+    {p::TaskKind::Main, "main"}, {p::TaskKind::LinkRx, "uart_rx"}, {p::TaskKind::LinkTx, "uart_tx"},
+    {p::TaskKind::Diag, "diag"}, {p::TaskKind::Timer, "esp_timer"}, {p::TaskKind::Config, "core_cfg"}}};
+static_assert(kFixedTasks.size() <= p::kMaxFixedTaskStats);
+std::array<std::atomic<TaskHandle_t>, kFixedTasks.size()> cached_handles{};
 std::atomic<bool> handles_cached{false};
 
 uint32_t IRAM_ATTR faultChecksum(const RetainedFault &fault)
@@ -85,10 +90,12 @@ void initializeCrashCapture()
 
 p::CrashRecord lastCrashRecord() { return last; }
 
+p::HeapStats heapStats() { return {}; } // the S3 does not report its heap (D-123)
+
 void cacheFixedTaskHandles()
 {
-    for (size_t i=0;i<p::kFixedTaskNames.size();++i) {
-        cached_handles[i].store(xTaskGetHandle(p::kFixedTaskNames[i]), std::memory_order_relaxed);
+    for (size_t i=0;i<kFixedTasks.size();++i) {
+        cached_handles[i].store(xTaskGetHandle(kFixedTasks[i].name), std::memory_order_relaxed);
     }
     handles_cached.store(true, std::memory_order_release);
 }
@@ -97,13 +104,13 @@ size_t fixedTaskStats(std::span<p::TaskStats> rows)
 {
     const bool cached = handles_cached.load(std::memory_order_acquire);
     size_t count = 0;
-    for (size_t i=0;i<p::kFixedTaskNames.size() && count<rows.size();++i) {
+    for (size_t i=0;i<kFixedTasks.size() && count<rows.size();++i) {
         const auto task = cached ? cached_handles[i].load(std::memory_order_relaxed)
-                                 : xTaskGetHandle(p::kFixedTaskNames[i]);
+                                 : xTaskGetHandle(kFixedTasks[i].name);
         if (task) {
             auto &row = rows[count++];
             row = {};
-            row.kind = static_cast<p::TaskKind>(i);
+            row.kind = kFixedTasks[i].kind;
             row.free_stack = static_cast<uint32_t>(uxTaskGetStackHighWaterMark(task));
         }
     }

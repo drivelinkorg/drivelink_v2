@@ -1,0 +1,84 @@
+"""Hardware-free checks of the H723 app descriptor stamper (D-116)."""
+import hashlib
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import stamp_h723_descriptor as stamper
+
+ROOT = Path(__file__).resolve().parents[2]
+ELF = b'\x7fELF' + bytes(range(60))
+
+
+def placeholder(version=b'0.5.0+gabc1234', mcu=3, board=4):
+    desc = stamper.MAGIC + bytes([1, mcu]) + struct.pack('<HI', board, 0x12345678)
+    return desc + version.ljust(32, b'\0') + bytes(40)
+
+
+def image(desc=None, at=0x2CC):
+    vectors = bytes(range(256)) * 3
+    return vectors[:at] + (desc if desc is not None else placeholder()) + b'\xAA' * 64
+
+
+class StampTest(unittest.TestCase):
+    def test_fills_build_id_and_elf_sha(self):
+        stamped = stamper.stamp(image(), ELF)
+        digest = hashlib.sha256(ELF).digest()
+        desc = stamped[0x2CC:0x2CC + 88]
+        self.assertEqual(desc[48:56], digest[:8])
+        self.assertEqual(desc[56:88], digest)
+        self.assertEqual(stamped[:0x2CC + 48], image()[:0x2CC + 48])
+        self.assertEqual(stamped[0x2CC + 88:], image()[0x2CC + 88:])
+
+    def test_restamping_the_same_elf_is_idempotent(self):
+        once = stamper.stamp(image(), ELF)
+        self.assertEqual(stamper.stamp(once, ELF), once)
+
+    def test_a_different_elf_is_refused(self):
+        once = stamper.stamp(image(), ELF)
+        with self.assertRaisesRegex(ValueError, 'different ELF'):
+            stamper.stamp(once, ELF + b'x')
+
+    def test_descriptor_must_fit_in_the_scan_window(self):
+        last_offset = stamper.SCAN - stamper.SIZE
+        stamper.stamp(bytes(last_offset) + placeholder(), ELF)
+        with self.assertRaisesRegex(ValueError, 'first 4 KB'):
+            stamper.stamp(bytes(last_offset + 1) + placeholder(), ELF)
+
+    def test_refuses_bad_images(self):
+        cases = {
+            'missing': image(desc=b''),
+            'duplicate': image() + placeholder(),
+            'past 4 KB': bytes(4096) + placeholder(),
+            'wrong MCU': image(placeholder(mcu=2)),
+            'no board': image(placeholder(board=0)),
+            'no version': image(placeholder(version=b'')),
+            'unterminated version': image(placeholder(version=b'x' * 32)),
+            'truncated': image()[:0x2CC + 60],
+        }
+        for name, data in cases.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                stamper.stamp(data, ELF)
+        with self.assertRaisesRegex(ValueError, 'ELF'):
+            stamper.stamp(image(), b'not an elf')
+
+    def test_command_line_rewrites_the_binary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_path, elf_path = Path(tmp, 'app.bin'), Path(tmp, 'app.elf')
+            bin_path.write_bytes(image())
+            elf_path.write_bytes(ELF)
+            subprocess.run([sys.executable, str(ROOT / 'tools/stamp_h723_descriptor.py'), str(bin_path),
+                            str(elf_path)], check=True)
+            self.assertEqual(bin_path.read_bytes(), stamper.stamp(image(), ELF))
+            result = subprocess.run([sys.executable, str(ROOT / 'tools/stamp_h723_descriptor.py'), str(bin_path)],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('stamp_h723_descriptor', result.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()

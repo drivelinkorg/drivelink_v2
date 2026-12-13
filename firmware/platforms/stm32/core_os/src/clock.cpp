@@ -71,6 +71,10 @@ extern "C" void TIM5_IRQHandler()
     portYIELD_FROM_ISR(woken);
 }
 
+// FreeRTOS run-time stats (CPU load): TIM5's raw 32-bit microseconds. Called
+// from every context switch, so it reads the count alone.
+extern "C" uint32_t drivelinkRunTimeCounter(void) { return TIM5->CNT; }
+
 int64_t core_os::nowUs()
 {
     const uint32_t mask = __get_PRIMASK();

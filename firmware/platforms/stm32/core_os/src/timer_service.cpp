@@ -1,4 +1,5 @@
 #include "stm32_core_os/timer_service.hpp"
+#include "stm32_core_os/priorities.hpp"
 
 #include "core_os/clock.hpp"
 #include "stm32h7xx.h"
@@ -113,7 +114,7 @@ void clearPending(uint8_t slot)
 
 bool startTimerService()
 {
-    return service.start("timer_service", 3072, tskIDLE_PRIORITY + 5, serviceBody) == 0;
+    return service.start("timer_service", 3072, priority::kTimerService, serviceBody) == 0;
 }
 
 uint8_t reserveTaskTimer(TaskHandle_t task, std::atomic<uint32_t>& due)

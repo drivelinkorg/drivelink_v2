@@ -90,15 +90,30 @@ safe_mode 8. Capture capacity is the largest capture ring in bytes (see Capture)
 rounded up: 0 only when none runs.
 
 GET_TASK_STATS (13) and GET_CRASH_RECORD (14) are empty, read-only requests.
-GET_TASK_STATS returns `count u8` followed by at most 14 records:
+GET_TASK_STATS returns `count u8`, at most 16 records, then the task heap:
 
 ```text
 kind u8 | loop_id u8 | free_stack_bytes u32
 requested i8 | initial i8 | initial_cpu i8 | effective i8 | current_cpu i8
+...
+heap_free u32 | heap_min_free u32 | heap_largest_free u32
 ```
 
-Kinds 0–6 are main, link RX, link TX, diagnostics, timer, configuration, and
-loop. Only loop records carry an instance ID. Other rows use 255. A free-stack
+The heap block (D-123) holds the RTOS task heap's free bytes, the least free
+since boot and the largest free block. The H723 reports its FreeRTOS heap; the
+S3 and the native build report zeros (unavailable). The SDK returns it with the
+rows, and the CLI prints it with `heap-stats`. It was added to v13 in place
+(D-123), so older v13 hosts refuse the reply.
+
+Kinds 0–8 are main, link RX, link TX, diagnostics, timer, configuration,
+loop, USB service and watchdog. Every kind but loop is a fixed task, reported
+at most once; a reply holds at most 8 fixed and 8 loop records. Unknown kinds
+are malformed. Each platform maps its own task names onto the kinds (the S3's
+`uart_rx` and `esp_timer`, the H723's `link_rx` and `timer_service`); only the
+H723 reports USB service and watchdog. The host names them `main`, `link_rx`,
+`link_tx`, `diag`, `timer`, `core_cfg`, `usb_service` and `watchdog`. Kinds 7
+and 8 were added to v13 in place before its first release (D-115), so older
+v13 hosts refuse an H723 reply. Only loop records carry an instance ID. Other rows use 255. A free-stack
 value of zero is unavailable on the native backend. Placement uses -2 for
 unavailable and -1 for unrestricted affinity. The S3 guarded build also reports
 the initial and first effective pinned placement for the affinity smoke.
@@ -618,7 +633,8 @@ has loop_count zero. Loop IDs may have gaps. Flags: fault_latched 1, blocks_arm_
 testgen_running 16 (any loop effectively generating), safe_mode 32. Bits 6..7 are the
 capture state (Idle 0, Armed 1, Triggered 2, Done 3). CPU utilization is measured from per-core idle runtime deltas (0..100 percent).
 It is 0xFF until the first interval, or when measurement is disabled or the
-runtime clock is not ESP timer. CORE_STATUS_CPU_LOAD defaults on and selects
+runtime clock is not ESP timer. The single-core H723 measures core 0 from the
+idle task's run-time counter on TIM5 microseconds and reports core 1 as 0xFF. CORE_STATUS_CPU_LOAD defaults on and selects
 runtime statistics; reads take constant work without stack scans. Active errors come from instance-aware diag state.
 `system.status.rate_hz` defaults to 10 (1..100). UART streams use latest-wins
 slots; skips are reported by uart_comm.StreamSkipped.
@@ -707,6 +723,19 @@ An unavailable nonblocking receipt snapshot defers the check. Expiry raises
 and clears `core.WatchdogTimeout`, disarms without Fault and permits re-arm.
 Rejected frames never feed it. Status `last_disarm_reason` is Boot 0,
 Explicit 1, Watchdog 2, Fault 3, LoopStalled 4, Shutdown 5.
+
+On USB CDC (the H723) a lost connection disarms at once (D-36, D-114). Bus
+reset, suspend, unplug, unmount and a USB event-queue overflow first close the
+connection, then disarm with reason Watchdog, from the USB interrupt if need
+be. No fault is latched and re-arm is allowed on the next connection. Every
+command frame carries its connection: a frame from a closed connection runs
+nothing and gets no reply, ARM, CLEAR, ACK_FAULT and every mutation included.
+ARM and ACK_FAULT check that their connection is open between taking the
+safety ticket and committing. SET and group CLEAR recheck their connection
+when the config task or the owning loop accepts the update. A mutation
+accepted before loss may finish. One
+`core.UsbLinkLost` record follows each loss that disarmed an armed core;
+other losses report nothing.
 
 On a detected stall or timeout the monitor calls `emergencyStop()` on every
 actuator. It repeats the force while disarmed, without depending on a loop

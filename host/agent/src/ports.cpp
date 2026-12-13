@@ -30,19 +30,32 @@ std::string ttyName(const fs::path &entry)
     return (ec ? entry : real).filename().string();
 }
 
-// The USB device above /sys/class/tty/<name>: its idVendor/idProduct.
-std::string usbKindOf(const fs::path &sys, const std::string &tty)
+// The USB device above /sys/class/tty/<name>, and the interface the tty
+// belongs to: what it is and its alias base.
+void describeUsb(const fs::path &sys, const std::string &tty, PortInfo &port)
 {
+    port.kind = "serial port";
     std::error_code ec;
     auto dir = fs::canonical(sys / "class/tty" / tty / "device", ec);
     if (ec)
-        return "serial port";
+        return;
+    const auto interface_class = readLine(dir / "bInterfaceClass");
     for (int up = 0; up < 4 && !dir.empty() && dir != dir.root_path(); ++up, dir = dir.parent_path())
     {
         if (fs::exists(dir / "idVendor", ec) && fs::exists(dir / "idProduct", ec))
-            return usbKind(readLine(dir / "idVendor"), readLine(dir / "idProduct"));
+        {
+            const UsbIdentity usb{readLine(dir / "idVendor"), readLine(dir / "idProduct"), readLine(dir / "manufacturer"),
+                                  readLine(dir / "product"), interface_class, readLine(dir / "serial")};
+            if (isDriveLinkH723(usb))
+            {
+                port.kind = "DriveLink WeAct MiniSTM32H723 (USB CDC)";
+                port.alias_base = "h723";
+            }
+            else
+                port.kind = usbKind(usb.vendor, usb.product);
+            return;
+        }
     }
-    return "serial port";
 }
 
 std::vector<fs::path> sortedEntries(const fs::path &dir, std::string_view prefix)
@@ -61,6 +74,13 @@ std::vector<fs::path> sortedEntries(const fs::path &dir, std::string_view prefix
 bool aliasChar(char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); }
 } // namespace
 
+bool isDriveLinkH723(const UsbIdentity &usb)
+{
+    // 02: Communications (CDC ACM's control interface, which owns the tty).
+    return usb.vendor == "1209" && usb.product == "0010" && usb.manufacturer == "DriveLink" &&
+           usb.product_name == "DriveLink WeAct MiniSTM32H723" && usb.interface_class == "02" && !usb.serial.empty();
+}
+
 std::string usbKind(std::string_view vendor, std::string_view product)
 {
     if (vendor == "1a86" && product == "55d3")
@@ -74,7 +94,11 @@ std::vector<PortInfo> findPorts(const fs::path &dev, const fs::path &sys)
 {
     std::vector<PortInfo> ports;
     for (const auto &entry : sortedEntries(dev / "drivelink", ""))
-        ports.push_back({"/dev/drivelink/" + entry.filename().string(), usbKindOf(sys, ttyName(entry))});
+    {
+        PortInfo port{"/dev/drivelink/" + entry.filename().string(), ""};
+        describeUsb(sys, ttyName(entry), port);
+        ports.push_back(std::move(port));
+    }
     std::error_code ec;
     std::string serial0;
     if (fs::exists(dev / "serial0", ec))
@@ -91,7 +115,7 @@ std::vector<PortInfo> findPorts(const fs::path &dev, const fs::path &sys)
     return ports;
 }
 
-std::string aliasFor(std::string_view path, const std::set<std::string> &taken)
+std::string aliasFor(std::string_view path, const std::set<std::string> &taken, std::string_view prefix)
 {
     std::string base;
     if (path == "/dev/serial0")
@@ -108,7 +132,7 @@ std::string aliasFor(std::string_view path, const std::set<std::string> &taken)
         }
         if (tail.size() > 8)
             tail.erase(0, tail.size() - 8); // the end of a serial number differs between boards
-        base = tail.empty() ? "esp" : "esp-" + tail;
+        base = tail.empty() ? std::string(prefix) : std::string(prefix) + "-" + tail;
     }
     std::string alias = base;
     for (int n = 2; taken.contains(alias); ++n)
@@ -135,7 +159,7 @@ std::string portListing(const std::vector<PortInfo> &ports)
     std::set<std::string> taken;
     for (const auto &port : ports)
     {
-        const auto alias = aliasFor(port.path, taken);
+        const auto alias = aliasFor(port.path, taken, port.alias_base);
         taken.insert(alias);
         text += "# " + port.path + ": " + port.kind + "\n" + deviceLine(alias, port.path) + "\n";
     }

@@ -122,6 +122,10 @@ LoaderDecision evaluateLoaderBoot(
 
     const bool hold = (block.early_failures >= kEarlyFailureLimit);
     if (!hold && app_valid) {
+        // The launched image publishes its own ELF SHA (setAppElf() upgrades
+        // the block to v5); until then a crash records zero rather than the
+        // previous image's (D-116).
+        clearAppElf(block);
         block.boot_seq = (block.boot_seq == 0xFFFFFFFFu) ? 1u : (block.boot_seq + 1u);
         if (block.crash_boot_seq == block.boot_seq) {
             block.crash_boot_seq = 0u;

@@ -33,6 +33,11 @@ The tables in `_conformance.py`:
 Every instance a run may add is planned before the recovery record is
 written, so a killed run can be restored from that record.
 
+The H723 is not a runner target. `h723_conformance.py --port COMn` runs the
+same suite on its USB CDC port under `bench-h723.lock`, pinless only, with
+the `h723` row of `EXPECTED_UNREGISTERED`: every catalog type but the four
+mocks and `controller.cascade_pid` (D-117, D-122).
+
 ## Options
 
 | Option | Purpose |

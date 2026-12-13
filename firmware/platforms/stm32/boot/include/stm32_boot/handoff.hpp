@@ -11,6 +11,9 @@ inline constexpr uint32_t kHandoffCurrentVersion = 1u;
 inline constexpr uint32_t kHandoffStartupVersion = 2u;
 inline constexpr uint32_t kHandoffBootPolicyVersion = 3u;
 inline constexpr uint32_t kHandoffNamedWatchdogVersion = 4u;
+// v5 (D-116) adds the running image's ELF SHA-256, which the app publishes at
+// startup, and the crashed image's, which recordCrash() copies from it.
+inline constexpr uint32_t kHandoffCrashIdentityVersion = 5u;
 // The legacy ECC flush word immediately follows the primary record. A
 // different value there indicates a flushed backup at a fixed offset.
 inline constexpr uint32_t kHandoffBackupMarker = 0x424B4837u;
@@ -30,6 +33,7 @@ enum class ResetIntent : uint32_t {
 inline constexpr uint32_t kBootFlagCurrentBootCrashed = 1u << 0;
 inline constexpr uint32_t kBootFlagNamedWatchdog = 1u << 1;
 using WatchdogName = std::array<char, 16>;
+using ElfDigest = std::array<uint8_t, 32>;
 
 enum class CrashReason : uint32_t {
     None = 0u,
@@ -89,7 +93,9 @@ struct alignas(4) HandoffBlock {
     uint32_t boot_flags;
     uint32_t crash_task[4];
     uint32_t bench_starve;
-    uint32_t reserved[35];
+    uint32_t app_elf[8];   // v5: the launched image's ELF SHA-256, 0 until it publishes it
+    uint32_t crash_elf[8]; // v5: app_elf when the crash was recorded
+    uint32_t reserved[19];
 };
 
 static_assert(sizeof(HandoffBlock) == 256u);
@@ -103,7 +109,8 @@ static_assert(offsetof(HandoffBlock, boot_seq) == 80u);
 inline constexpr uint32_t kHandoffV1Size = static_cast<uint32_t>(offsetof(HandoffBlock, early_pending));
 inline constexpr uint32_t kHandoffStartupSize = static_cast<uint32_t>(offsetof(HandoffBlock, boot_seq));
 inline constexpr uint32_t kHandoffBootPolicySize = static_cast<uint32_t>(offsetof(HandoffBlock, crash_task));
-inline constexpr uint32_t kHandoffNamedWatchdogSize = static_cast<uint32_t>(offsetof(HandoffBlock, reserved));
+inline constexpr uint32_t kHandoffNamedWatchdogSize = static_cast<uint32_t>(offsetof(HandoffBlock, app_elf));
+inline constexpr uint32_t kHandoffCrashIdentitySize = static_cast<uint32_t>(offsetof(HandoffBlock, reserved));
 inline constexpr uint32_t kHandoffMaxSize = static_cast<uint32_t>(sizeof(HandoffBlock));
 
 uint32_t computeHandoffCrc32(const HandoffBlock& block, uint32_t size_bytes);
@@ -112,6 +119,7 @@ void refreshHandoffCrc(HandoffBlock& block);
 void initEmptyHandoff(HandoffBlock& block, uint32_t reset_flags);
 void upgradeHandoffToBootPolicy(HandoffBlock& block);
 void upgradeHandoffToNamedWatchdog(HandoffBlock& block);
+void upgradeHandoffToCrashIdentity(HandoffBlock& block);
 bool validateHandoff(const HandoffBlock& block);
 
 // Compute the pre-exception stack pointer from the stacked frame address, EXC_RETURN
@@ -141,6 +149,12 @@ void setResetFlags(HandoffBlock& block, uint32_t reset_flags);
 void recordCrash(HandoffBlock& block, const CrashInfo& info);
 bool readCrash(const HandoffBlock& block, CrashInfo& out);
 WatchdogName readWatchdogName(const HandoffBlock& block);
+// The running image publishes its ELF SHA-256 (v5); the loader clears it at
+// each launch, so a crash before publication records zero (unknown).
+void setAppElf(HandoffBlock& block, const ElfDigest& elf);
+void clearAppElf(HandoffBlock& block);
+// The crashed image's ELF SHA-256; zero for a v4 record or an unknown image.
+ElfDigest readCrashElf(const HandoffBlock& block);
 void clearCrash(HandoffBlock& block);
 
 // Whole-word copy helper to/from volatile SRAM4 handoff storage.

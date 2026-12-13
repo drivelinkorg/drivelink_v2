@@ -444,7 +444,7 @@ Result Link::sendCommand(uint8_t msg_type, const uint8_t* payload, size_t len, b
         return Result::InvalidState;
     }
     const auto current = m_impl->transport->connection();
-    if (connection && *connection != current) {
+    if ((connection && *connection != current) || !m_impl->transport->isOpen(current)) {
         return Result::Io;
     }
     if ((!protocol::isCommand(msg_type) && !protocol::isResponse(msg_type) && !protocol::isEvent(msg_type)) ||
@@ -697,6 +697,11 @@ Result Link::receiveStorage(void* frame, size_t capacity, uint32_t timeout_ms)
         }
     }
     return Result::Timeout;
+}
+
+bool Link::connectionOpen(Connection connection) const
+{
+    return m_impl && m_impl->transport && m_impl->transport->isOpen(connection);
 }
 
 ErrorCounters Link::getErrorCounters() const

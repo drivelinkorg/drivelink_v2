@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/connection_guard.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -106,7 +108,7 @@ public:
     /// pending layout (`UnknownRef`), writes the values and validates. A
     /// refusal names batch entry 0 when the batch wrote nothing to the layout
     /// entry that failed (a system setting lowered its limit).
-    Status setValues(std::span<const SetEntry> entries, std::span<const uint32_t> applied);
+    Status setValues(std::span<const SetEntry> entries, std::span<const uint32_t> applied, const ConnectionGuard &origin = {});
 
     /// The entry of an instance that exists only in the pending layout (an
     /// added one), or nullptr.
@@ -142,7 +144,7 @@ private:
     Status check(const std::vector<PendingEntry> &before, const std::vector<uint32_t> &before_system,
                  std::span<const uint16_t> touched) const;
     /// Run `op` with the snapshot / validate / undo rule.
-    template <typename Op> Status run(Op op);
+    template <typename Op> Status run(Op op, const ConnectionGuard &origin = {});
 
     const Registry &m_registry;
     detail::InstanceTable &m_table;
