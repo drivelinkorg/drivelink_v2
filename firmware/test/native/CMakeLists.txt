@@ -25,6 +25,7 @@ set(CMAKE_CXX_EXTENSIONS ON) # gnu++23, matching IDF's gnu++2b
 set(COMPONENTS_DIR ${CMAKE_CURRENT_LIST_DIR}/../../components)
 set(PROTOCOL_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../protocol)
 set(HWCAPS_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../hwcaps)
+set(FIXTURE_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../fixture)
 
 include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkVersion.cmake)
 
@@ -151,6 +152,9 @@ set(TEST_SOURCES
     tests/test_stm32_timing.cpp
     tests/test_lfs_kv.cpp
     tests/test_usb_lifecycle.cpp
+    ${FIXTURE_DIR}/test/native/test_cobs.cpp
+    ${FIXTURE_DIR}/test/native/test_codec.cpp
+    ${FIXTURE_DIR}/test/native/test_self_qual.cpp
 )
 
 set(STM32_PLATFORM_DIR ${CMAKE_CURRENT_LIST_DIR}/../../platforms/stm32)
@@ -163,6 +167,7 @@ add_subdirectory(${COMPONENTS_DIR}/core_os/backend/littlefs ${CMAKE_CURRENT_BINA
 target_compile_options(drivelink_rtos_util PRIVATE -Wall -Wextra -Werror)
 add_subdirectory(${COMPONENTS_DIR}/link ${CMAKE_CURRENT_BINARY_DIR}/link)
 target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
+add_subdirectory(${FIXTURE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR}/fixture_common)
 
 add_executable(native_tests ${TEST_SOURCES} ${GEN_FIXTURE_HEADERS}
     ${COMPONENTS_DIR}/mod_aux_link/src/native/reset_line_native.cpp)
@@ -170,7 +175,8 @@ target_link_libraries(native_tests PRIVATE
     drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_bno055 drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_link drivelink_rtos_util
-    drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_lfs_kv)
+    drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_lfs_kv
+    drivelink::fixture_common)
 
 target_include_directories(native_tests PRIVATE
     shim

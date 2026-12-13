@@ -5,7 +5,7 @@
 Branch `hil_automation-phase-c1` targets `main` (`origin/main` at `2467e6f`).
 M7c is merged; `hil_automation` is retired (no sync PR).
 
-**Next:** Step 3 — Fixture protocol v1 spec, pure C++20 codec (`fixture/common/`), and native tests.
+**Next:** Step 4 — RP2350 Pico 2 fixture firmware (`fixture/`) and `validate.py --only fixture`.
 
 ## Goal
 
@@ -67,7 +67,7 @@ Every signal and reset line uses a `330 Ω` series resistor and a common GND bet
   - Add `fixture/notices/notices.json` + `THIRD_PARTY_NOTICES.txt` (checked in `plan_gen`).
   - Add `fixture` check (`plans.py`, `checks.py`), `CI_JOBS['fixture']`, `image-arm` job entry (`ci_images.py`), `.github/workflows/ci.yml` `fixture` job, and `validate_tests/` updates.
   - *Tests:* `python tools/validate.py --only gen`.
-- [ ] **3. Fixture protocol v1 spec, pure C++20 codec (`fixture/common/`), and native tests.**
+- [x] **3. Fixture protocol v1 spec, pure C++20 codec (`fixture/common/`), and native tests.**
   - Write `fixture/docs/protocol.md`, `fixture/CLAUDE.md`, `fixture/README.md`.
   - Implement `fixture/common/` (`cobs`, `crc16`, `protocol`, `codec`, `self_qual`) with zero Pico SDK dependencies and `-Wall -Wextra -Werror`.
   - Add `fixture/test/native/{test_cobs.cpp,test_codec.cpp,test_self_qual.cpp}` into `firmware/test/native/CMakeLists.txt`.
