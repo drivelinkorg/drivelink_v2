@@ -71,7 +71,7 @@ Why the highest ratings:
 ## Decisions
 
 Every decision is logged with its id in [decisions.md](decisions.md) (D-0a
-to D-132, 2026-12-13). D-65 to D-77 settle an independent review's open
+to D-138, 2026-12-14). D-65 to D-77 settle an independent review's open
 points. The most consequential:
 
 - **No release from `main` until this line is done; correctness and

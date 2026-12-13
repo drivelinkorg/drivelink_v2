@@ -240,6 +240,14 @@ def agent_flow(cli_new, agent_new, work):
         code = agent.stop()
     expect(code == 0, 'the agent exits 0 on SIGTERM', code=code)
     print('PASS upgrade: no service restart, notice printed, running agent kept serving, token kept', flush=True)
+    with tempfile.TemporaryDirectory(prefix='drivelink-installed-plan-') as scratch:
+        source = Path(scratch) / 'plan.json'
+        source.write_text('{"version":1,"loops":{},"instances":{}}', encoding='utf-8')
+        done = subprocess.run(['drivelink-cli', '--json', 'config', 'plan', source, '--board', 'esp32s3_devkit'],
+                              cwd=scratch, env=ENV, capture_output=True, text=True, timeout=20)
+        expect(done.returncode == 0, 'installed CLI plans from another working directory',
+               stdout=done.stdout, stderr=done.stderr)
+        expect(json.loads(done.stdout)['data']['status'] == 'optimal', 'the installed catalogue is usable')
 
     # Remove keeps the config, token and user; a reinstall starts the service again.
     ACTIVE.unlink(missing_ok=True)

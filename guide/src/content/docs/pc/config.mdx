@@ -54,6 +54,18 @@ drivelink-cli --endpoint serial://COM3 config export drive.yaml --schema ./drive
 
 The schema covers the flat keys that export writes, such as `vel.kp`. The CLI accepts nested mappings too. Regenerate the schema after a firmware update. Use `config schema --patch` for files that change only a few settings.
 
+## Preview automatic pin assignments
+
+Set a pin, unit or timer to `auto` in the YAML or JSON configuration you want to plan. For example, an ESP32-S3 servo can use `auto` for `pwm_pin`, `unit` and `ledc_timer`. To plan offline, give the board name with `--board` or in `planning.board` in the file.
+
+```sh
+drivelink-cli config plan drive.yaml --board esp32s3_devkit
+```
+
+Read the report to see which values the planner chose. To write a YAML file you can validate and review, add `--output resolved.yaml`. With an endpoint, planning reads the pending layout from the device. If you use aux controllers, declare each board with `--aux-board LABEL=BOARD` or in `planning.aux_boards`. Check the aux hardware before using a plan that reports an unverified board.
+
+For a patch, pass `--patch`. Add `--baseline previous.yaml` when planning a patch offline. The output is a patch for `config apply --patch`. Add `--expand` to produce a full configuration. See the [CLI reference](/drivelink_v2/reference/cli/#declarative-configuration) for exit codes and options.
+
 ## Reuse a config on another board
 
 Review pin assignments and sensor calibration against the destination board. Set its wiring explicitly and omit calibration values that belong to the original sensor. Omitted parameters keep their current values on existing entries. `--reset-defaults` resets omitted writable parameters in the supplied system section and declared entries.

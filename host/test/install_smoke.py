@@ -1,5 +1,6 @@
 """Install exports, then build a consumer using only find_package."""
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -16,8 +17,12 @@ def main():
         build = Path(args.build).resolve()
         subprocess.run(['cmake', '--install', str(build), '--prefix', str(prefix)], check=True, stdout=subprocess.DEVNULL)
         suffix = '.exe' if os.name == 'nt' else ''
-        subprocess.run([str(build / 'test' / f'planning_probe{suffix}'),
-                        str(prefix / 'bin' / f'drivelink-cli{suffix}')], cwd=root, check=True)
+        cli = f'drivelink-cli{suffix}'
+        plan = root / 'plan.json'
+        plan.write_text('{"version":1,"loops":{},"instances":{}}', encoding='utf-8')
+        report = subprocess.run([cli, '--json', 'config', 'plan', plan, '--board', 'esp32s3_devkit'],
+                                executable=prefix / 'bin' / cli, cwd=root, check=True, capture_output=True, text=True)
+        assert json.loads(report.stdout)['data']['status'] == 'optimal', report.stdout
         source = root / 'consumer'
         source.mkdir()
         (source / 'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.24)

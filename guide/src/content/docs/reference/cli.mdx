@@ -71,6 +71,7 @@ See [Configure from a file](/drivelink_v2/pc/config/) for the workflow and edito
 | --- | --- | --- |
 | `config export` | `[FILE] [--pending] [--all-params] [--include-device-id] [--schema URI]` | Export YAML. With `--json`, the envelope includes `data.yaml` and `data.config`. |
 | `config schema` | `[FILE] [--patch]` | Generate JSON Schema from the connected device. With `--json`, find it in `data.schema`. |
+| `config plan` | `FILE [--output FILE] [--patch [--expand]] [--board BOARD] [--aux-board LABEL=BOARD] [--baseline FILE] [--planning-data FILE] [--uart-link-pins TX,RX]` | Resolve explicit `auto` fields. Omit the endpoint to plan offline. Exit 0 for a complete layout, 2 for infeasibility and 4 if the search runs out of work without a complete layout. |
 | `config validate` | `FILE [--patch]` | Check YAML or JSON against the device's descriptors. Invalid input exits 2. |
 | `config diff` | `FILE [--patch] [--reset-defaults] [--force-device]` | Show changes and apply guards. A valid diff exits 0 even with changes. |
 | `config apply` | `FILE [--patch] [--reset-defaults] [--force-device] [--discard-pending] [--allow-safe-mode] [--no-save \| --reboot [--wait [--wait-timeout-ms N]]]` | Apply and save. `--reboot` only reboots when this apply saves reboot-required changes. `--wait` verifies the rebooted device. The default reconnect window is 15 seconds. |
