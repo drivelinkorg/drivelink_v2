@@ -53,9 +53,11 @@ struct AllocationBudget
 
 struct DomainResult
 {
-    AllocationStatus status;
+    AllocationStatus status = AllocationStatus::Exhausted;
     std::optional<AllocationDiagnostic> diagnostic;
 };
+
+size_t countAutomaticFields(const AllocationDomain &domain);
 
 // Commits the best validated assignments to domain only when one was found.
 DomainResult solveAllocationDomain(AllocationDomain &domain, AllocationBudget &budget);

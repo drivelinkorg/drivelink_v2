@@ -69,3 +69,56 @@ class PlanningCatalogue(TempCase):
         path.write_text("pins: {fixture.wired: {missing: optional}}\n", encoding="utf-8")
         with self.assertRaisesRegex(model.SpecError, "expected a pin need"):
             gen.generate(self.defs, self.out)
+
+    def test_planning_rules_reject_invalid_slots_bindings_and_missing_file(self):
+        (self.defs / "bus.fixture.yaml").write_text(
+            "type: bus.fixture\n"
+            "type_id: 0x18\n"
+            "description: Bus fixture.\n"
+            "realtime: required\n"
+            "items:\n"
+            "  - {id: 1, kind: param, name: sclk, type: u8, flags: [reboot_required], gpio: true, function: spi_sclk, group: bus}\n"
+            "  - {id: 2, kind: param, name: cs0, type: u8, flags: [reboot_required], gpio: true, function: spi_cs, group: bus}\n"
+            "  - {id: 3, kind: param, name: cs1, type: u8, flags: [reboot_required], gpio: true, function: spi_cs, group: bus}\n"
+            "  - {id: 4, kind: param, name: unit, type: u8, flags: [reboot_required], unit_of: bus}\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        (self.defs / "link.fixture.yaml").write_text(
+            "type: link.fixture\n"
+            "type_id: 0x19\n"
+            "description: Link fixture.\n"
+            "realtime: any\n"
+            "items:\n"
+            "  - {id: 1, kind: param, name: bus, type: u32, flags: [reboot_required], ref: bus}\n"
+            "  - {id: 2, kind: param, name: node_id, type: u8, flags: [reboot_required], min: 0, max: 127}\n"
+            "  - {id: 3, kind: param, name: wrong_slot, type: u16, flags: [reboot_required], min: 0, max: 10}\n"
+            "  - {id: 4, kind: param, name: wrong_ref, type: u32, flags: [reboot_required], ref: fixture}\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        path = self.defs / model.PLANNING_FILE
+        with self.assertRaisesRegex(model.SpecError, "planning.yaml is required"):
+            gen.generate(self.defs, self.out)
+
+        cases = [
+            ("pins: {bus.fixture: {cs0: 0, cs1: 0}}\n", "unique SPI chip-select slot"),
+            ("pins: {bus.fixture: {sclk: 0}}\n", "unique SPI chip-select slot"),
+            ("pins: {bus.fixture: {cs0: 0}}\n", "chip-select slots require an SPI node binding"),
+            ("spi_nodes: {unknown.type: {bus: bus, slot: node_id}}\n", "unknown type"),
+            ("spi_nodes: {link.fixture: {bus: bus}}\n", "missing 'slot'"),
+            ("spi_nodes: {link.fixture: {bus: wrong_ref, slot: node_id}}\n", "bus reference"),
+            ("spi_nodes: {link.fixture: {bus: bus, slot: wrong_slot}}\n", "u8 node slot"),
+            ("spi_nodes: {link.fixture: {bus: bus, slot: wrong_ref}}\n", "u8 node slot"),
+        ]
+        for content, error_pattern in cases:
+            path.write_text(content, encoding="utf-8", newline="\n")
+            with self.assertRaisesRegex(model.SpecError, error_pattern):
+                gen.generate(self.defs, self.out)
+
+        path.write_text(
+            "pins:\n  bus.fixture:\n    cs0: 0\n    cs1: 1\nspi_nodes:\n  link.fixture: {bus: bus, slot: node_id}\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        self.assertEqual(self.run_gen()[0], 0)

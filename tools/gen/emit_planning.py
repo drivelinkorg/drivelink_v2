@@ -4,14 +4,20 @@ import json
 
 from descriptor_hash import common_hash, type_hash
 from emit_cpp import type_pin_needs
-from model import check_keys, fail, is_int, load_yaml
+from model import PLANNING_FILE, check_keys, fail, is_int, load_yaml
 
 PATH = "host/data/planning.json"
+
+
+def _requires_planning_rules(defs):
+    return any(t["type"].startswith(("bus.", "link.")) for t in defs["types"])
 
 
 def requirements(defs, path):
     """Validate the host-only rules against normalized types without hashing them."""
     if path is None or not path.exists():
+        if _requires_planning_rules(defs):
+            fail(PLANNING_FILE, "planning.yaml is required when definitions include bus, link, or SPI chip-select types")
         return {}, {}
     rules = load_yaml(path)
 

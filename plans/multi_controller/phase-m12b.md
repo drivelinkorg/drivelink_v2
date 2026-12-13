@@ -26,29 +26,32 @@ and [decisions D-129–D-134](decisions.md#m12-planning-2026-12-13).
 
 ## Work budget
 
-The SDK defaults to two million work units across the requested domains.
-The Windows UCRT64 GCC optimized build measured the following layouts with
-all eligible assignments automatic. The limit depends on the operation
+The SDK defaults to two million work units across the requested domains,
+allocated by fair-share rollover after solving fixed domains at zero work and
+simpler/aux domains ahead of harder fixed-AF domains.
+The Windows UCRT64 GCC optimized build (`-O2`) measured the following layouts
+with all eligible assignments automatic. The limit depends on the operation
 count. Wall times give context for the measurements.
 
 | Fixture | Result | Work units | Wall time |
 | --- | --- | ---: | ---: |
-| S3 main, four servos, two motors, encoder, SPI and I2C | Optimal | 5,815 | 0.8 ms |
-| S3 aux SPI, two servos, motor and encoder | Optimal | 866 | 0.2 ms |
-| S3 aux I2C, two servos, motor and encoder | Optimal | 866 | 0.2 ms |
-| WeAct, two servos, motor and encoder | Optimal | 439,550 | 62 ms |
-| WeAct, four servos, two motors, encoder, SPI and I2C | Feasible | 2,000,000 | 423 ms |
+| S3 main, four servos, two motors, encoder, SPI and I2C | Optimal | 6,761 | 0.34 ms |
+| S3 aux SPI, two servos, motor and encoder | Optimal | 987 | 0.09 ms |
+| S3 aux I2C, two servos, motor and encoder | Optimal | 987 | 0.06 ms |
+| WeAct, two servos, motor and encoder | Optimal | 14,819 | 0.88 ms |
+| WeAct, four servos, two motors, encoder, SPI and I2C | Optimal | 1,235,127 | 81.22 ms |
 
-The native suite exercises these representative board layouts in
-`test_allocation_solver.cpp`, with the smaller WeAct case as the regression
-check. The dense WeAct case illustrates why the SDK can return a valid
-layout before proving optimality.
+The native and host suites both build and execute `test_allocation_solver.cpp`
+(`native` runs `host_allocation_tests`; `host-win` and `host-linux` run
+`host-unit` covering `test_allocation_solver.cpp` and `test_planning.cpp`),
+checking exhaustive oracles on a matrix LEDC slice, a WeAct fixed-AF timer/encoder
+slice and S3 SPI CS limits alongside all five representative board layouts above
+(validating full `hwcaps::checkLayout` results, strap/TIM5 avoidance and
+clock sharing). Fixed-AF tightening, forward checking, tighter clock bounds,
+pool/frequency counting bounds and symmetry breaking now prove the dense WeAct
+layout `Optimal` well inside the default budget; larger multi-timer layouts can
+still return `Feasible` when a lower `work_limit` is supplied.
 
 ## Validation results
 
-On Windows at `065cee1b`, `python tools/validate.py quick` passed (`gen`
-254 s, `hil-unit` 21 s, `native` 271 s, `aux-native` 255 s, `host-win` 929 s,
-zero warnings). `python tools/validate.py --only host-linux` passed in WSL
-(`359 s`, zero warnings). The remaining checks run in selected CI on `amd64`
-(all CI jobs are selected because `tools/validation/checks.py` updated `native`
-inputs; no `ci:full` label). No physical bench run is required.
+Pending final post-review-fix `quick` and `host-linux` runs after committing.

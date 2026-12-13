@@ -122,17 +122,21 @@ planning.
 
 `allocateConfig(catalogue, desired, options)` in `drivelink/allocation.hpp`
 plans hardware assignments without device I/O. Pass a main board for offline
-planning or a complete snapshot for
-online planning. Online allocation checks the registry, uses the pending
-layout and reserves UART pins from both the running and pending settings.
-Pass the results of `resolvePlanningAuxBoard` keyed by node label. The SDK
-returns a warning when online allocation uses an unverified declaration.
+planning or a complete snapshot for online planning. Online allocation checks the
+registry, uses the pending layout and reserves UART pins from both the running
+and pending settings only when the connected link uses UART (USB CDC links
+reserve no UART pins). Offline planning reserves the board's default UART link
+pins unless `options.offline_link_pins` supplies another valid pair for that
+board. Pass the results of `resolvePlanningAuxBoard` keyed by node label. The
+SDK attaches an `AllocationDiagnosticSeverity::Warning` diagnostic when online
+allocation uses an unverified declaration.
 
 Use `patch = true` to reserve unlisted entries. An offline patch needs a
 resolved full baseline. An offline full request uses an explicit baseline if
 supplied, otherwise the board's factory layout. Compatible entries inherit
-omitted parameters. Only `auto` on a catalogue pin, unit or frequency unit
-requests an assignment. Required pins and units need explicit values or
+omitted parameters unless `reset_defaults = true` resets declared entries to
+their descriptor defaults. Only `auto` on a catalogue pin, unit or frequency
+unit requests an assignment. Required pins and units need explicit values or
 `auto`. An optional pin may retain its unset value. An automatic LEDC timer
 resolves to `null` on a board with no such frequency unit.
 
@@ -143,12 +147,17 @@ Use the existing configuration validation before applying either form.
 | Status | Meaning |
 | --- | --- |
 | `Optimal` | A validated layout with proven minimum cost. |
-| `Feasible` | A validated layout that may improve with a larger work budget. |
-| `Infeasible` | No layout satisfies the constraints. Inspect the diagnostics. |
+| `Feasible` | A validated layout that may improve with a larger work budget (`Warning` diagnostic). |
+| `Infeasible` | No layout satisfies the constraints. Inspect the `Error` diagnostics. |
 | `Exhausted` | The work budget ran out before finding a complete layout or disproving feasibility. |
 
-Input errors use `ConfigIssues`. Allocation diagnostics carry the domain,
-configuration path and hardware conflict when available. The work budget
-counts deterministic operations across all domains. The same input and
-limit produce the same result. A lower `work_limit` can stop planning
-earlier. Only complete validated layouts accompany results.
+Input errors use `ConfigIssues`. Allocation diagnostics carry `severity`
+(`Error` entries precede `Warning` entries), the domain, configuration path,
+competing path when known, and hardware conflict when available. The work
+budget counts deterministic operations across all domains: fixed domains with
+no `auto` fields run without spending budget (`work_limit = 0` validates fixed
+layouts), and automatic domains receive fair-share slices ordered from simpler
+domains (such as GPIO-matrix aux nodes) to harder ones, rolling unused budget
+forward into remaining domains. The same input and limit produce the same
+result, and failed or exhausted domains leave `domain` fields unassigned. Only
+complete validated layouts accompany results.

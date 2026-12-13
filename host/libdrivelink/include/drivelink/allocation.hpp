@@ -5,6 +5,7 @@
 namespace drivelink
 {
 enum class AllocationStatus { Optimal, Feasible, Infeasible, Exhausted };
+enum class AllocationDiagnosticSeverity { Warning, Error };
 
 struct AllocationDiagnostic
 {
@@ -13,6 +14,7 @@ struct AllocationDiagnostic
     std::string message;
     std::string competing_path;
     hwcaps::CheckResult resource{};
+    AllocationDiagnosticSeverity severity = AllocationDiagnosticSeverity::Error;
 };
 
 struct AllocationLayouts
@@ -23,21 +25,29 @@ struct AllocationLayouts
 
 struct AllocationResult
 {
-    AllocationStatus status;
+    AllocationStatus status = AllocationStatus::Exhausted;
     std::optional<AllocationLayouts> layouts;
     std::vector<AllocationDiagnostic> diagnostics;
-    size_t work_used;
+    size_t work_used = 0;
+};
+
+struct UartLinkPins
+{
+    uint8_t tx = hwcaps::kNoPin;
+    uint8_t rx = hwcaps::kNoPin;
 };
 
 struct AllocationOptions
 {
     const hwcaps::Board *board = nullptr; // Required offline, optional declaration online.
-    std::map<std::string, PlanningAuxBoard> aux_boards; // Already checked with resolvePlanningAuxBoard.
+    std::map<std::string, PlanningAuxBoard> aux_boards{}; // Already checked with resolvePlanningAuxBoard.
     const DeviceSnapshot *snapshot = nullptr; // Online baseline is the complete pending snapshot.
     const DeviceConfig *baseline = nullptr;   // Optional full resolved config, offline only.
     bool patch = false;
+    bool reset_defaults = false;
+    std::optional<UartLinkPins> offline_link_pins{};
     // The caller may lower the deterministic work limit, including to zero.
-    std::optional<size_t> work_limit;
+    std::optional<size_t> work_limit{};
 };
 
 // Read-only planning. Input errors carry config paths. Layouts accompany

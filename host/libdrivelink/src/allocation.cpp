@@ -73,7 +73,7 @@ std::expected<DeviceConfig, ConfigIssues> factoryBaseline(const hw::Board &board
     return exportConfig(metadata, {.pending = true});
 }
 
-DeviceConfig effectiveLayout(const DeviceConfig &desired, const DeviceConfig &base, bool patch)
+DeviceConfig effectiveLayout(const DeviceConfig &desired, const DeviceConfig &base, bool patch, bool reset_defaults)
 {
     DeviceConfig effective = desired;
     if (!effective.name) { effective.name = base.name; }
@@ -81,13 +81,19 @@ DeviceConfig effectiveLayout(const DeviceConfig &desired, const DeviceConfig &ba
     if (!effective.system) { effective.system.emplace(); }
     if (!effective.loops) { effective.loops.emplace(); }
     if (!effective.instances) { effective.instances.emplace(); }
-    if (base.system) { effective.system->insert(base.system->begin(), base.system->end()); }
+    if (base.system && !(reset_defaults && desired.system))
+    {
+        effective.system->insert(base.system->begin(), base.system->end());
+    }
     if (base.loops)
     {
         for (const auto &[label, loop] : *base.loops)
         {
             auto it = effective.loops->find(label);
-            if (it != effective.loops->end()) { it->second.params.insert(loop.params.begin(), loop.params.end()); }
+            if (it != effective.loops->end())
+            {
+                if (!reset_defaults) { it->second.params.insert(loop.params.begin(), loop.params.end()); }
+            }
             else if (patch) { effective.loops->emplace(label, loop); }
         }
     }
@@ -101,7 +107,7 @@ DeviceConfig effectiveLayout(const DeviceConfig &desired, const DeviceConfig &ba
                 if (patch) { effective.instances->emplace(label, instance); }
                 continue;
             }
-            if (it->second.type == instance.type)
+            if (!reset_defaults && it->second.type == instance.type)
             {
                 it->second.params.insert(instance.params.begin(), instance.params.end());
             }
@@ -327,6 +333,21 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
     {
         return std::unexpected(ConfigIssues{{"planning.board", "expected a main controller board"}});
     }
+    if (options.offline_link_pins)
+    {
+        if (options.snapshot)
+        {
+            return std::unexpected(ConfigIssues{{"planning.offline_link_pins", "offline link pins apply only without a live snapshot"}});
+        }
+        if (!hw::usesUartLink(*board))
+        {
+            return std::unexpected(ConfigIssues{{"planning.offline_link_pins", "board does not use a UART host link"}});
+        }
+        if (!hw::isValidUartLink(*board, options.offline_link_pins->tx, options.offline_link_pins->rx))
+        {
+            return std::unexpected(ConfigIssues{{"planning.offline_link_pins", "invalid UART link pins for this board"}});
+        }
+    }
     const auto &metadata = options.snapshot ? *options.snapshot : offline;
     const auto validation = ConfigOptions{.patch = options.patch, .force_device = true};
     auto issues = validateConfigInput(metadata, withoutAllocationTokens(catalogue, desired), validation);
@@ -347,7 +368,7 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
         base = std::move(*baseline);
     }
 
-    AllocationLayouts layout{desired, effectiveLayout(desired, base, options.patch)};
+    AllocationLayouts layout{desired, effectiveLayout(desired, base, options.patch, options.reset_defaults)};
     issues = validateConfigInput(metadata, withoutAllocationTokens(catalogue, layout.effective), {.force_device = true});
     if (!issues.empty()) { return std::unexpected(std::move(issues)); }
     const auto slots = spiSlots(catalogue, layout.effective, options, issues);
@@ -367,19 +388,23 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
         }
         else if (!options.snapshot)
         {
-            main.reserved.insert(board->link_tx_pin);
-            main.reserved.insert(board->link_rx_pin);
+            const auto tx = options.offline_link_pins ? options.offline_link_pins->tx : board->link_tx_pin;
+            const auto rx = options.offline_link_pins ? options.offline_link_pins->rx : board->link_rx_pin;
+            main.reserved.insert(tx);
+            main.reserved.insert(rx);
         }
     }
     AllocationResult result{AllocationStatus::Optimal, {}, {}, 0};
+    std::vector<AllocationDiagnostic> warnings;
     if (options.snapshot)
     {
         for (const auto &[node, aux] : options.aux_boards)
         {
             if (aux.board && !aux.verified && layout.effective.instances->contains(node))
             {
-                result.diagnostics.push_back({node, "planning.aux_boards." + node,
-                                              "auxiliary board declaration has no matching live identity", {}, {}});
+                warnings.push_back({node, "planning.aux_boards." + node,
+                                    "auxiliary board declaration has no matching live identity", {}, {},
+                                    AllocationDiagnosticSeverity::Warning});
             }
         }
     }
@@ -417,10 +442,17 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
     if (!issues.empty()) { return std::unexpected(std::move(issues)); }
 
     const auto limit = options.work_limit.value_or(kDefaultAllocationWorkLimit);
-    AllocationBudget budget{limit};
+    std::vector<AllocationDomain *> fixed_domains;
+    std::vector<AllocationDomain *> auto_domains;
     for (auto &[_, domain] : domains)
     {
-        auto outcome = solveAllocationDomain(domain, budget);
+        if (countAutomaticFields(domain) == 0) { fixed_domains.push_back(&domain); }
+        else { auto_domains.push_back(&domain); }
+    }
+    for (auto *domain : fixed_domains)
+    {
+        AllocationBudget fixed_budget{0};
+        auto outcome = solveAllocationDomain(*domain, fixed_budget);
         if (outcome.diagnostic) { result.diagnostics.push_back(std::move(*outcome.diagnostic)); }
         if (outcome.status == AllocationStatus::Infeasible)
         {
@@ -429,7 +461,36 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
         }
         result.status = std::max(result.status, outcome.status);
     }
-    result.work_used = limit - budget.remaining;
+    if (result.status != AllocationStatus::Infeasible && !auto_domains.empty())
+    {
+        std::ranges::sort(auto_domains, [](const AllocationDomain *lhs, const AllocationDomain *rhs) {
+            return std::tuple{!lhs->board.mcu->gpio_matrix, countAutomaticFields(*lhs), lhs->node.empty(), lhs->node} <
+                   std::tuple{!rhs->board.mcu->gpio_matrix, countAutomaticFields(*rhs), rhs->node.empty(), rhs->node};
+        });
+        size_t remaining_budget = limit;
+        size_t remaining_auto = auto_domains.size();
+        for (auto *domain : auto_domains)
+        {
+            const size_t share = remaining_budget / remaining_auto;
+            AllocationBudget budget{share};
+            auto outcome = solveAllocationDomain(*domain, budget);
+            const size_t spent = share - budget.remaining;
+            remaining_budget -= spent;
+            result.work_used += spent;
+            --remaining_auto;
+            if (outcome.diagnostic) { result.diagnostics.push_back(std::move(*outcome.diagnostic)); }
+            if (outcome.status == AllocationStatus::Infeasible)
+            {
+                result.status = outcome.status;
+                break;
+            }
+            result.status = std::max(result.status, outcome.status);
+        }
+    }
+    for (auto &warning : warnings) { result.diagnostics.push_back(std::move(warning)); }
+    std::ranges::stable_sort(result.diagnostics, {}, [](const AllocationDiagnostic &diag) {
+        return diag.severity == AllocationDiagnosticSeverity::Warning;
+    });
     if (result.status == AllocationStatus::Optimal || result.status == AllocationStatus::Feasible)
     {
         for (const auto &[_, domain] : domains) { writeAssignments(catalogue, domain, layout); }

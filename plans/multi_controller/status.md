@@ -424,12 +424,17 @@ needs a warning in the planning report. See the [checklist](phase-m12a.md).
 
 **M12b (allocation solver).** The [allocation SDK](../../host/libdrivelink/README.md#allocate-a-configuration)
 takes the desired configuration and resolved baseline or live snapshot,
-preserves unlisted patch entries, and solves the main board and each aux
-node independently. M12c passes declared or verified aux boards, uses the
-resolved input shape for patches and the effective layout for expansion,
-and formats the allocation status and diagnostics. Allocation needs
-catalogue v2. A dense WeAct layout can reach the work limit with a feasible
-layout before proving optimality. See the [M12b checklist](phase-m12b.md).
+preserves unlisted patch entries (and supports `reset_defaults` and offline
+`offline_link_pins`), solves fixed domains without charging work budget, and
+distributes budget across remaining domains by fair-share rollover (simpler/aux
+domains before fixed-AF domains). Diagnostics carry `AllocationDiagnosticSeverity`
+(`Error` before `Warning`) and `Error` conflicts attribute proven pool bounds or
+exact colliding pin/unit/channel fields while avoiding strap/reset-unsafe pins
+for automatic assignments. M12c passes declared or verified aux boards, uses the
+resolved input shape for patches and the effective layout for expansion, and
+formats the allocation status, severities and diagnostics. Allocation needs
+catalogue v2; `test_allocation_solver.cpp` runs in `native`, `host-win` and
+`host-linux`. See the [M12b checklist](phase-m12b.md).
 
 ## Notes for later phases
 
