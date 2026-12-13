@@ -1,6 +1,6 @@
 # M12c — Configuration and CLI
 
-Next: implement planning input and CLI options.
+Next: complete guide and package coverage, then run the phase checks.
 
 M12c gives CLI users a read-only way to preview hardware assignments. It builds on the M12b SDK from [PR #250](https://github.com/drivelinkorg/drivelink_v2/pull/250). The estimate is 2,000–3,000 changed lines across code, tests and docs. Difficulty 7, importance 8.
 
@@ -14,8 +14,8 @@ M12c gives CLI users a read-only way to preview hardware assignments. It builds 
 
 ## Checklist
 
-- [ ] Add planning input and CLI options in `host/config_yaml` and `host/cli`. Test board precedence, invalid metadata, baselines, catalogue lookup and UART overrides.
-- [ ] Connect the SDK to the CLI and emit reports and output. Test all statuses, output shapes and file handling. Prove read-only operation on vdev. Validate, diff and apply full and patch outputs on compatible vdevs.
+- [x] Add planning input and CLI options in `host/config_yaml` and `host/cli`. Test board precedence, invalid metadata, baselines, catalogue lookup and UART overrides.
+- [x] Connect the SDK to the CLI and emit reports and output. Test all statuses, output shapes and file handling. Prove read-only operation on vdev. Validate, diff and apply full and patch outputs on compatible vdevs.
 - [ ] Update CLI help, READMEs and the guide. Exercise Windows and Linux packaged CLI and catalogue lookup from another working directory.
 - [ ] Run the phase checks and record evidence and the M13 handoff.
 

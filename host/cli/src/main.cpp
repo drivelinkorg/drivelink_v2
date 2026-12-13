@@ -51,6 +51,9 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
   get REF... | get-pending REF... | set REF=VALUE...
   config export [FILE] [--pending] [--all-params] [--include-device-id] [--schema URI]
   config schema [FILE] [--patch]
+  config plan FILE [--output FILE] [--patch [--expand]] [--planning-data FILE]
+                   [--board BOARD] [--aux-board LABEL=BOARD] [--baseline FILE]
+                   [--uart-link-pins TX,RX]  (offline without --endpoint)
   config validate FILE [--patch]
   config diff FILE [--patch] [--reset-defaults] [--force-device]
   config apply FILE [--patch] [--reset-defaults] [--force-device] [--discard-pending]
@@ -1058,7 +1061,8 @@ int main(int argc, char **argv)
             }
             return 0;
         }
-        if (args.empty() || endpoint.empty())
+        const bool config_plan = args.size() >= 2 && args[0] == "config" && args[1] == "plan";
+        if (args.empty() || (endpoint.empty() && !config_plan))
         {
             usage("--endpoint and COMMAND required; use --help");
         }
