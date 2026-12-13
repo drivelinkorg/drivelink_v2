@@ -1,6 +1,6 @@
 # M12a — Planning metadata and SDK model
 
-Next: add the typed planning catalogue and loader in step 3.
+Next: package the catalogue and verify installed lookup in step 5.
 
 M12 lets a user ask DriveLink to choose pins and peripheral units, review
 the resolved configuration, then use the existing validation, diff and
@@ -43,7 +43,7 @@ Keep the typed SDK independent of Qt, firmware and JSON libraries.
   deterministic output, stale or missing files, retired items, main and
   remote needs, and agreement with the generated type data in
   `tools/gen/tests/`. Verify that wire definitions and hashes stay unchanged.
-- [ ] **3. Load typed planning data.** Add `planning.hpp` under
+- [x] **3. Load typed planning data.** Add `planning.hpp` under
   `host/libdrivelink/include/drivelink/` and `src/planning.cpp` under
   `host/libdrivelink/`. Keep JSON decoding in `host/config_yaml/` using
   the existing host dependencies. Provide default catalogue lookup and an
@@ -51,7 +51,7 @@ Keep the typed SDK independent of Qt, firmware and JSON libraries.
   malformed data, unsupported versions, duplicate IDs, broken references,
   invalid groups, missing files and a valid custom catalogue. Register
   the C++ tests in `host/test/CMakeLists.txt`.
-- [ ] **4. Verify compatibility.** Implement the rules below against a
+- [x] **4. Verify compatibility.** Implement the rules below against a
   discovered snapshot and per-node identities. Test the normal vdev
   registry, smaller valid registries, shuffled discovery order, a matching
   custom build, unknown types, stale hashes and vdev's `--test-setting`

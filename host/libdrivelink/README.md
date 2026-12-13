@@ -101,3 +101,19 @@ By default the Session sends prefix-only keepalives at one third of the watchdog
 - **Firmware updates.** `Client::otaUpload` uploads and prepares. Use `otaUpdate` for the complete workflow, or classify the running candidate explicitly before confirmation. A reboot reply acknowledges acceptance. Verify the running ELF identity, boot slot and negotiated core version, confirm only the matching candidate (holding back automatic confirmation if `layout_invalid` became set after the reboot), then recheck. After cancellation or uncertain cleanup, inspect STATUS before deciding whether to abort. [OTA API](include/drivelink/ota.hpp) · [Recovery contract](../../docs/protocol/ota.md)
 - **Link settings.** A saved link change runs once after a reboot and reverts unless it is confirmed ([contract](../../docs/protocol/core.md#link-settings-and-trial)). `stageLink()` and SAVE prepare it, `expectLinkTrial(linkState(client))` records what the reboot should lead to, and after REBOOT `followLinkTrial()` reconnects, confirms and returns the outcome (`Confirmed`, `Reverted`, `NotReachable` and others), the rate it found and the last state. A caller with its own connection calls `settleLinkTrial()` on it, or `confirmLinkTrial()` when it only knows the device id. LINK_CONFIRM goes out once, to the right device in its trial; a lost reply is settled by reading, and another one follows only after a read showed that the trial still runs. Opening a serial port can reset a board and so end its trial: do not open it more often than needed. [Link API](include/drivelink/link.hpp)
 - **Offline tuning.** Use `stepMetrics` for step-response measurements, `fitFopdt` for open-loop identification and `simcPi` for suggested gains. Check the optional metrics, fit quality, settling and problem fields before consuming results. [Tuning API](include/drivelink/tuning.hpp)
+
+## Planning metadata
+
+`drivelink/planning.hpp` holds typed configuration descriptors and resource
+requirements for host planning. Load them with the
+[host configuration file library](../config_yaml/README.md#planning-catalogue).
+An installed SDK consumer can use the typed data without a JSON library.
+
+`verifyPlanningDevice` takes a complete connected snapshot and checks its
+registered types against the catalogue, then returns the matching shipped
+board on success. Discovery remains the source of registered types.
+`resolvePlanningAuxBoard` uses a separate identity for each node and
+distinguishes verified boards from declared boards whose HELLO data is
+unavailable. The caller must report the latter as unverified. Use
+`planningBoard` to look up a shipped board by its identifier for offline
+planning.
