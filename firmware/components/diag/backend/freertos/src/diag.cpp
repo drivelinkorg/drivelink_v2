@@ -1,10 +1,10 @@
 #include "diag.hpp"
 
 #include <atomic>
-#include "esp_timer.h"
-#include "sdkconfig.h"
 
 #include "diag_internal.hpp"
+#include "diag_platform.hpp"
+#include "diag_platform_config.hpp"
 #include "diag_observer.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 #include "freertos/queue.h"
@@ -18,7 +18,7 @@ detail::SlotTable s_table;
 detail::DisarmObserver s_observer;
 
 StaticQueue_t s_queue_storage;
-uint8_t s_queue_buffer[CONFIG_DIAG_RECORD_QUEUE_DEPTH * sizeof(detail::QueuedEvent)];
+uint8_t s_queue_buffer[platform::kRecordQueueDepth * sizeof(detail::QueuedEvent)];
 std::atomic<QueueHandle_t> s_queue{nullptr};
 
 namespace sys = drivelink::protocol::defs::system;
@@ -45,7 +45,7 @@ void enqueue(const detail::QueuedEvent &ev)
 void init()
 {
     // Function-local static: created exactly once, even with concurrent callers.
-    static QueueHandle_t queue = xQueueCreateStatic(CONFIG_DIAG_RECORD_QUEUE_DEPTH,
+    static QueueHandle_t queue = xQueueCreateStatic(platform::kRecordQueueDepth,
                                                     sizeof(detail::QueuedEvent), s_queue_buffer,
                                                     &s_queue_storage);
     s_queue.store(queue, std::memory_order_release);
@@ -65,7 +65,7 @@ void report(Code code, int32_t err, uint32_t arg0, uint32_t arg1, uint8_t instan
 
     detail::QueuedEvent ev{};
     ev.timestamp_us = detail::wallClockUs();
-    ev.esp_err = err;
+    ev.raw_error = err;
     ev.arg0 = arg0;
     ev.arg1 = arg1;
     ev.slot = static_cast<uint8_t>(slot);
@@ -146,7 +146,7 @@ void popEvent()
 
 uint64_t wallClockUs()
 {
-    return static_cast<uint64_t>(esp_timer_get_time());
+    return platform::nowUs();
 }
 
 uint8_t currentFlags()

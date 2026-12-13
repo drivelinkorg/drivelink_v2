@@ -64,3 +64,24 @@ TEST_CASE("task stats rows round-trip every kind and refuse unknown or mismatche
     TaskStats out;
     CHECK_FALSE(readTaskStats(r, out));
 }
+
+TEST_CASE("The task heap block round-trips at its exact length and refuses truncation (D-123)")
+{
+    const HeapStats heap{229376, 180224, 0xFFFFFFF0U};
+    std::array<uint8_t, kHeapStatsBytes> bytes{};
+    wire::Writer w(bytes.data(), bytes.size());
+    writeHeapStats(w, heap);
+    REQUIRE(w.ok());
+    CHECK(w.size() == kHeapStatsBytes);
+    CHECK(bytes[0] == 0x00);
+    CHECK(bytes[1] == 0x80);
+    CHECK(bytes[2] == 0x03);
+    wire::Reader r(bytes.data(), bytes.size());
+    HeapStats out;
+    REQUIRE(readHeapStats(r, out));
+    CHECK(r.done());
+    CHECK(out == heap);
+    wire::Reader truncated(bytes.data(), bytes.size() - 1);
+    CHECK_FALSE(readHeapStats(truncated, out));
+    CHECK(HeapStats{} == HeapStats{0, 0, 0}); // all zero: unavailable
+}

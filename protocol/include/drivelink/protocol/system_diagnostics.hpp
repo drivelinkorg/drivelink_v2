@@ -70,6 +70,31 @@ inline bool readTaskStats(wire::Reader &r, TaskStats &row)
     return r.ok() && isKnownTask(row.kind) && ((row.kind == TaskKind::Loop) == (row.loop != 255));
 }
 
+/// The heap block after GET_TASK_STATS's rows (D-123), in bytes. All zero
+/// where the platform does not report them (S3, native).
+struct HeapStats {
+    uint32_t free = 0;
+    uint32_t min_free = 0;
+    uint32_t largest_free = 0;
+    friend bool operator==(const HeapStats &, const HeapStats &) = default;
+};
+inline constexpr size_t kHeapStatsBytes = 12;
+
+inline void writeHeapStats(wire::Writer &w, const HeapStats &heap)
+{
+    w.appendU32Le(heap.free);
+    w.appendU32Le(heap.min_free);
+    w.appendU32Le(heap.largest_free);
+}
+
+inline bool readHeapStats(wire::Reader &r, HeapStats &heap)
+{
+    heap.free = r.readU32Le();
+    heap.min_free = r.readU32Le();
+    heap.largest_free = r.readU32Le();
+    return r.ok();
+}
+
 enum class CrashKind : uint8_t { Reset, Panic, Watchdog };
 struct CrashRecord {
     uint8_t reset_reason = 0;

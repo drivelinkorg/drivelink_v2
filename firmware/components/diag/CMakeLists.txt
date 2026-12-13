@@ -1,11 +1,16 @@
 set(diag_sources "src/diag_protocol.cpp" "src/diag_table.cpp")
 
+# The FreeRTOS backend (diag.cpp, diag_reporter.cpp) is shared by the
+# FreeRTOS targets; each platform supplies diag_platform.hpp's hooks and its
+# diag_platform_config.hpp (D-118).
+set(diag_freertos_sources "backend/freertos/src/diag.cpp" "backend/freertos/src/diag_reporter.cpp")
+
 if(ESP_PLATFORM)
     set(idf_backend "../../platforms/esp_idf/diag")
     idf_component_register(
-        SRCS ${diag_sources} "${idf_backend}/src/diag.cpp" "${idf_backend}/src/diag_reporter.cpp"
+        SRCS ${diag_sources} ${diag_freertos_sources} "${idf_backend}/src/diag_platform_idf.cpp"
         INCLUDE_DIRS "include" "${idf_backend}/include"
-        PRIV_INCLUDE_DIRS "priv_include"
+        PRIV_INCLUDE_DIRS "priv_include" "backend/freertos/include" "backend/freertos/src"
         REQUIRES protocol
         PRIV_REQUIRES freertos link rtos_util esp_timer esp_system esp_app_format)
 else()
@@ -13,4 +18,11 @@ else()
     target_include_directories(drivelink_diag PUBLIC "include" PRIVATE "priv_include")
     target_link_libraries(drivelink_diag PUBLIC drivelink::protocol)
     target_compile_features(drivelink_diag PUBLIC cxx_std_23)
+    # A FreeRTOS target outside IDF (the H723) adds the shared backend. It
+    # links FreeRTOS, link and rtos_util, and supplies the hooks and
+    # diag_platform_config.hpp (D-118).
+    if(DRIVELINK_DIAG_FREERTOS)
+        target_sources(drivelink_diag PRIVATE ${diag_freertos_sources})
+        target_include_directories(drivelink_diag PRIVATE "backend/freertos/include" "backend/freertos/src")
+    endif()
 endif()

@@ -144,6 +144,15 @@
   },
   {
     "command": [
+      "heap-stats"
+    ],
+    "json": false,
+    "code": 0,
+    "stdout": "free_bytes: 0\nlargest_free_bytes: 0\nmin_free_bytes: 0\n",
+    "stderr": ""
+  },
+  {
+    "command": [
       "crash-record"
     ],
     "json": false,
@@ -2352,6 +2361,22 @@
           "requested": -2
         }
       ],
+      "ok": true
+    },
+    "stderr": ""
+  },
+  {
+    "command": [
+      "heap-stats"
+    ],
+    "json": true,
+    "code": 0,
+    "stdout": {
+      "data": {
+        "free_bytes": 0,
+        "largest_free_bytes": 0,
+        "min_free_bytes": 0
+      },
       "ok": true
     },
     "stderr": ""

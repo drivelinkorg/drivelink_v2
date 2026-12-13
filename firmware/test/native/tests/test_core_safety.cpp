@@ -92,6 +92,15 @@ struct Safety {
 };
 }
 
+TEST_CASE("DISARM reports whether it cleared the armed bit (D-114)") {
+    core::ArmState arm;
+    CHECK_FALSE(arm.disarm(core::DisarmReason::Watchdog));
+    REQUIRE(arm.commit(arm.ticket(), 1));
+    CHECK(arm.disarm(core::DisarmReason::Watchdog));
+    CHECK(arm.reason() == core::DisarmReason::Watchdog);
+    CHECK_FALSE(arm.disarm(core::DisarmReason::Watchdog));
+}
+
 TEST_CASE("ARM tickets lose to every intervening disarm, even while disarmed") {
     core::ArmState arm;
     const auto ticket = arm.ticket(); arm.disarm();
@@ -106,6 +115,83 @@ TEST_CASE("ARM tickets lose to every intervening disarm, even while disarmed") {
         go.store(true); (void)racing.commit(before,100); fault.join();
         CHECK(racing.status()==core::ArmStatus::Fault);
     }
+}
+namespace {
+// A session-aware link as the USB lifecycle runs it (D-114): a loss closes
+// the connection (a new token), and only then disarms.
+struct LossModel {
+    core::Core *core = nullptr;
+    std::atomic<uint32_t> current{1};
+    bool lose_after_check = false; // the loss lands between the guard check and the commit
+    static bool open(const void *ctx, uint32_t connection) {
+        auto *self = const_cast<LossModel *>(static_cast<const LossModel *>(ctx));
+        const bool was_open = self->current.load() == connection;
+        if (self->lose_after_check) { self->lose(); }
+        return was_open;
+    }
+    void lose() { current.fetch_add(2); core->disarm(core::DisarmReason::Watchdog); lose_after_check = false; }
+    core::ConnectionGuard guard(uint32_t connection) const { return {&LossModel::open, this, connection}; }
+};
+std::array<uint8_t, 4> systemRequest(defs::SystemOp op) {
+    return {cw::kVersion, 7, static_cast<uint8_t>(defs::Family::System), static_cast<uint8_t>(op)};
+}
+}
+TEST_CASE("ARM commits only while its command's connection is open, whenever the loss lands (D-114)") {
+    Safety s; LossModel link; link.core = &s.c;
+    // Loss before the command is handled: the stale connection cannot ARM.
+    const uint32_t first = link.current.load();
+    link.lose();
+    auto st = s.c.arm(link.guard(first));
+    CHECK(st.detail == core::Detail::DisarmRaced); CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    // Rapid reconnect: the new connection arms, the old one still cannot.
+    const uint32_t second = link.current.load();
+    REQUIRE(s.c.arm(link.guard(second)).ok()); s.c.disarm();
+    CHECK(s.c.arm(link.guard(first)).detail == core::Detail::DisarmRaced);
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    // Loss between the check and the commit: the disarm invalidates the ticket.
+    link.lose_after_check = true;
+    CHECK(s.c.arm(link.guard(second)).detail == core::Detail::DisarmRaced);
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    // Loss after the commit disarms with the watchdog reason, latching nothing.
+    const uint32_t third = link.current.load();
+    REQUIRE(s.c.arm(link.guard(third)).ok()); CHECK(s.c.armStatus() == core::ArmStatus::Armed);
+    link.lose();
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    CHECK(s.c.lastDisarmReason() == core::DisarmReason::Watchdog);
+    REQUIRE(s.c.arm(link.guard(link.current.load())).ok()); s.c.disarm();
+    // A default guard is a permanent link: always open.
+    REQUIRE(s.c.arm().ok()); s.c.disarm();
+}
+TEST_CASE("Commands from a closed connection execute nothing and get no reply (D-114)") {
+    Safety s; LossModel link; link.core = &s.c;
+    core::CommandService service(s.c, {});
+    std::array<uint8_t, 64> response{};
+    const uint32_t stale = link.current.load();
+    link.lose();
+    for (const auto op : {defs::SystemOp::Arm, defs::SystemOp::AckFault, defs::SystemOp::Save, defs::SystemOp::Reboot,
+                          defs::SystemOp::FactoryReset}) {
+        CAPTURE(static_cast<int>(op));
+        const auto request = systemRequest(op);
+        CHECK(service.handle(request, response, link.guard(stale)) == 0);
+        CHECK(service.takeAfterReply() == core::AfterReply::None);
+    }
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    // A fault stays latched: a stale ACK_FAULT cannot clear it.
+    { core_os::RealtimeScope rt(true); core_os::raiseDiag(codes::actuator_mock::kFaultInjected,0); }
+    { core_os::RealtimeScope rt(true); core_os::clearDiag(codes::actuator_mock::kFaultInjected,0); }
+    CHECK(service.handle(systemRequest(defs::SystemOp::AckFault), response, link.guard(stale)) == 0);
+    CHECK(s.c.armStatus() == core::ArmStatus::Fault);
+    // The open connection's commands run and reply.
+    const auto open = link.guard(link.current.load());
+    REQUIRE(service.handle(systemRequest(defs::SystemOp::AckFault), response, open) >= 6);
+    CHECK(response[4] == 0); CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    REQUIRE(service.handle(systemRequest(defs::SystemOp::Arm), response, open) >= 6);
+    CHECK(response[4] == 0); CHECK(s.c.armStatus() == core::ArmStatus::Armed);
+    // ARM through the service also checks right before its commit.
+    s.c.disarm(); link.lose_after_check = true;
+    REQUIRE(service.handle(systemRequest(defs::SystemOp::Arm), response, link.guard(link.current.load())) >= 6);
+    CHECK(response[5] == static_cast<uint8_t>(core::Detail::DisarmRaced));
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
 }
 TEST_CASE("An expired monitor observation cannot stop a freshly re-armed epoch") {
     core::ArmState arm; REQUIRE(arm.commit(arm.ticket(),100));

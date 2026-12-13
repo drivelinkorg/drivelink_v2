@@ -177,7 +177,7 @@ try
     return j;
 } catch(Error &e) { contextualize(e,1,1,false);throw; }
 
-std::vector<protocol::TaskStats> Client::taskStats() try
+TaskStatsReport Client::taskStats() try
 {
     constexpr auto operation = static_cast<uint8_t>(protocol::defs::SystemOp::GetTaskStats);
     const auto reply = accepted(1, operation);
@@ -194,8 +194,10 @@ std::vector<protocol::TaskStats> Client::taskStats() try
         if (seen) { malformed(); }
         seen = true;
     }
+    protocol::HeapStats heap;
+    if (!protocol::readHeapStats(reader, heap)) { malformed(); }
     exact(reader);
-    return rows;
+    return {std::move(rows), heap};
 } catch (Error &e) { contextualize(e, 1, static_cast<uint8_t>(protocol::defs::SystemOp::GetTaskStats), false); throw; }
 
 protocol::CrashRecord Client::crashRecord() try

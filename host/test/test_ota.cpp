@@ -98,6 +98,23 @@ TEST_CASE("OTA status parser rejects invalid states limits and truncated payload
     Session session(device.endpoint(),testOptions());Client client(session);CHECK(client.otaStatus().state==0);
     for (unsigned i=0;i<4;++i) { CHECK_THROWS_AS(client.otaStatus(),Error); }
 }
+TEST_CASE("OTA status accepts an idle device without an update slot and upload refuses it") {
+    // D-121: Idle with capacity 0 means unsupported; capacity 0 while busy is malformed.
+    Device device([](Socket &s) {
+        for (unsigned mode=0;mode<4;++mode) {
+            const auto req=readFrame(s);Bytes out{p::core_wire::kVersion,req[1],9,6,0,0};Bytes b(89);
+            p::wire::Writer w(b.data(),b.size());
+            w.appendU8(mode==1?1:0);w.appendU8(0);w.appendU8(0);w.appendU8(mode==2?1:0);
+            w.appendU32Le(mode==1?4:0);w.appendU32Le(0);w.appendU32Le(0);w.appendU16Le(512);w.appendU8(4);
+            out.insert(out.end(),b.begin(),b.end());send(s,out);
+        }
+    });
+    Session session(device.endpoint(),testOptions());Client client(session);
+    const auto status=client.otaStatus();CHECK(status.state==0);CHECK(status.capacity==0);
+    CHECK_THROWS_AS(client.otaStatus(),Error); // Receiving
+    CHECK_THROWS_AS(client.otaStatus(),Error); // pending confirmation
+    CHECK(client.otaStatus().capacity==0);
+}
 TEST_CASE("SDK reconciles applied BEGIN WRITE and FINISH after lost replies") {
     Device device([](Socket &s) {
         core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());REQUIRE(core.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());

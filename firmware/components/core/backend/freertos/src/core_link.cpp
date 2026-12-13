@@ -1,19 +1,16 @@
 #include "core/core_link.hpp"
 #include <algorithm>
+#include <optional>
 #include "core/command_service.hpp"
-#include "core/cpu_load.hpp"
-#include "freertos/idf_additions.h"
+#include "core_link_platform.hpp"
+#include "core_link_platform_config.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/clock.hpp"
 #include "core_os/device_identity.hpp"
 #include "core_os/periodic_task.hpp"
 #include "drivelink/link.hpp"
 #include "rtos_sync.hpp"
-#include "esp_system.h"
 #include "diag.hpp"
-#include "sdkconfig.h"
-#include "soc/rtc_cntl_reg.h"
-#include "soc/soc.h"
 
 namespace core {
 namespace msg=drivelink::protocol::defs::msg;
@@ -21,7 +18,7 @@ namespace {
 using drivelink::link::Link;
 using LinkResult = drivelink::link::Result;
 using RxFrame = drivelink::link::RxFrame;
-using CommandFrame = drivelink::link::FrameBuffer<CONFIG_UART_COMM_MAX_PAYLOAD>;
+using CommandFrame = drivelink::link::FrameBuffer<platform::kMaxPayload>;
 
 drivelink::protocol::DeviceId wireDeviceId(const core_os::DeviceIdentity& identity)
 {
@@ -32,10 +29,10 @@ drivelink::protocol::DeviceId wireDeviceId(const core_os::DeviceIdentity& identi
     return result;
 }
 }
-static_assert(CONFIG_UART_COMM_MAX_PAYLOAD>=defs::kDescriptorMinPayload,"receive limit cannot hold a complete descriptor");
+static_assert(platform::kMaxPayload>=defs::kDescriptorMinPayload,"receive limit cannot hold a complete descriptor");
 struct CoreLink::Impl {
     Core &core; Link &uart; CommandService service;
-    std::array<uint8_t, CONFIG_CORE_COMMAND_QUEUE_DEPTH * CommandFrame::storage_bytes> queue_bytes{};
+    std::array<uint8_t, platform::kCommandQueueDepth * CommandFrame::storage_bytes> queue_bytes{};
     rtos_util::Queue queue{queue_bytes, CommandFrame::storage_bytes};
     drivelink::link::CallbackRegistration registration;
     drivelink::link::CallbackRegistration disarm_registration;
@@ -45,38 +42,42 @@ struct CoreLink::Impl {
     std::array<uint8_t, kCaptureDoneEventBytes> event{};
     core_os::PeriodicTask task;
     CommandFrame frame{};
-    std::array<uint8_t,CONFIG_UART_COMM_MAX_PAYLOAD> reply{};
+    std::array<uint8_t,platform::kMaxPayload> reply{};
     std::array<uint8_t,19 + 5*kMaxLoops> status{};
-    CpuLoadSampler cpu;
     uint16_t counter=0;
     int64_t next_status=0;
     bool valid=false;
     Impl(Core &c, Link &u, const core_os::DeviceIdentity& identity) : core(c), uart(u),
-        service(c,{identity.firmware_version, identity.build_id.data(), CONFIG_UART_COMM_MAX_PAYLOAD,
-#ifdef CONFIG_CORE_BENCH_CRASH
-        true
-#else
-        false
-#endif
-        ,static_cast<uint8_t>(std::min<int>(CONFIG_CORE_COMMAND_QUEUE_DEPTH,drivelink::protocol::kOtaWindow)),wireDeviceId(identity),true}) {}
+        service(c,{identity.firmware_version, identity.build_id.data(), platform::kMaxPayload, platform::kBenchCrash,
+        static_cast<uint8_t>(std::min<size_t>(platform::kCommandQueueDepth,drivelink::protocol::kOtaWindow)),wireDeviceId(identity),true}) {}
+    static bool connectionOpen(const void *ctx, uint32_t connection) {
+        return static_cast<const Link *>(ctx)->connectionOpen(connection);
+    }
     void run() {
-        if (queue.receive(&frame)) {
-            const auto n=service.handle({frame.payload.data(), frame.header.len},reply);
+        // A command from a closed connection executes nothing and has no reply
+        // (D-114): handle() returns 0 for it.
+        const auto n=queue.receive(&frame)
+            ? service.handle({frame.payload.data(), frame.header.len},reply,
+                             ConnectionGuard{&Impl::connectionOpen, &uart, frame.header.connection})
+            : std::optional<size_t>{};
+        if (n && *n==0) {
+            DIAG_COUNT(diag::codes::core::kResponseDropped);
+        } else if (n) {
             drivelink::link::TxReceipt receipt{};
-            auto err=uart.sendResponse(frame.header,msg::kCoreResponse,reply.data(),n,false,&receipt);
+            auto err=uart.sendResponse(frame.header,msg::kCoreResponse,reply.data(),*n,false,&receipt);
             for(unsigned i=0;err==LinkResult::NoMemory && i<100;++i) {
-                rtos_util::delayTicks(1);err=uart.sendResponse(frame.header,msg::kCoreResponse,reply.data(),n,false,&receipt);
+                rtos_util::delayTicks(1);err=uart.sendResponse(frame.header,msg::kCoreResponse,reply.data(),*n,false,&receipt);
             }
             if(err!=LinkResult::Ok) { DIAG_COUNT(diag::codes::core::kResponseDropped); }
             const auto after=service.takeAfterReply();
             if(after!=AfterReply::None && err==LinkResult::Ok) {
                 if(uart.waitForDelivery(receipt,1000)!=LinkResult::Ok) { return; }
-                if(after==AfterReply::Crash) { esp_system_abort("bench crash command"); }
+                if(after==AfterReply::Crash) { platform::benchCrash(); }
                 if(after==AfterReply::CommitAndReboot && !core.ota().commit().ok()) {
                     return;
                 }
                 if (after == AfterReply::RebootToLoader) {
-                    REG_SET_BIT(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
+                    platform::prepareRebootToLoader();
                 }
                 core_os::reboot();
             }
@@ -115,12 +116,7 @@ struct CoreLink::Impl {
         w.appendU8((core.armStatus()==ArmStatus::Fault?1:0)|(core.blocksArm()?2:0)|
             (core.pendingReboot()?4:0)|(core.nvsDirty()?8:0)|(core.safeMode()?32:0)|captureStatusBits(core)|testgenStatusBits(core));
         w.appendU8(diag::activeErrorCount());
-        std::array<uint8_t,2> load{255,255};
-#if CONFIG_CORE_STATUS_CPU_LOAD && CONFIG_FREERTOS_RUN_TIME_STATS_USING_ESP_TIMER && !CONFIG_FREERTOS_SMP && !CONFIG_FREERTOS_UNICORE
-        load=cpu.sample(static_cast<uint32_t>(now),{
-            static_cast<uint32_t>(ulTaskGetIdleRunTimeCounterForCore(0)),
-            static_cast<uint32_t>(ulTaskGetIdleRunTimeCounterForCore(1))});
-#endif
+        const std::array<uint8_t,2> load=platform::sampleCpuLoad(now);
         w.appendU8(load[0]);w.appendU8(load[1]);
         w.appendU8(static_cast<uint8_t>(core.loopCount()));
         for(size_t i=0;i<core.loopCapacity();++i) {
@@ -138,7 +134,7 @@ CoreLink::CoreLink(Core &core, Link &uart)
     if (identity.error != core_os::kOk || identity.id_size == 0 || identity.id_size > identity.id.size()) {
         return;
     }
-    if (uart.maxPayload() != CONFIG_UART_COMM_MAX_PAYLOAD) {
+    if (uart.maxPayload() != platform::kMaxPayload) {
         return;
     }
     auto &d = *m_impl;
@@ -188,14 +184,15 @@ CoreLink::CoreLink(Core &core, Link &uart)
         if(impl->uart.sendResponse(f,msg::kCoreResponse,out,w.size())!=LinkResult::Ok) { DIAG_COUNT(diag::codes::core::kResponseDropped); }
     },d.registration);
     if(err!=LinkResult::Ok) { return; }
-    const auto task_error=d.task.start("core_cfg",CONFIG_CORE_COMMAND_TASK_STACK,CONFIG_CORE_COMMAND_TASK_PRIO,0,1000,
+    d.task.setSupervised(platform::kCommandTaskSupervised);
+    const auto task_error=d.task.start("core_cfg",platform::kCommandTaskStack,platform::kCommandTaskPriority,0,1000,
         [](void *ctx,uint32_t) { static_cast<Impl *>(ctx)->run(); },impl);
     if (task_error != core_os::kOk) { return; }
     d.valid=true;
 }
 CoreLink::~CoreLink() { m_impl->time_registration.reset(); m_impl->disarm_registration.reset();for(auto &r:m_impl->command_registrations) { r.reset(); } m_impl->registration.reset();m_impl->task.stop();}
 size_t CoreLink::ramBytes() {
-    return sizeof(Impl)+CONFIG_CORE_COMMAND_TASK_STACK+Link::streamSlotBytes(sizeof(Impl::status));
+    return sizeof(Impl)+platform::kCommandTaskStack+Link::streamSlotBytes(sizeof(Impl::status));
 }
 bool CoreLink::isValid() const { return m_impl->valid; }
 uint32_t CoreLink::stackHighWater() const { return m_impl->task.stackHighWaterMark(); }

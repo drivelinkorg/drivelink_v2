@@ -642,11 +642,13 @@ TEST_CASE("diagnostic event decoding preserves instance identity and exact lengt
 TEST_CASE("GET_TASK_STATS accepts every fixed kind and full replies, and rejects duplicates and unknown kinds")
 {
     using protocol::TaskKind;
-    auto body=[](std::vector<protocol::TaskStats> rows, int count=-1) {
+    const protocol::HeapStats heap{180000,150000,120000};
+    auto body=[&](std::vector<protocol::TaskStats> rows, int count=-1, int heap_bytes=protocol::kHeapStatsBytes) {
         Bytes bytes(512);protocol::wire::Writer w(bytes.data(),bytes.size());
         w.appendU8(static_cast<uint8_t>(count<0 ? rows.size() : static_cast<size_t>(count)));
         for (const auto &row : rows) { protocol::writeTaskStats(w,row); }
-        bytes.resize(w.size());return bytes;
+        protocol::writeHeapStats(w,heap);
+        bytes.resize(w.size()-protocol::kHeapStatsBytes+heap_bytes);return bytes;
     };
     std::vector<protocol::TaskStats> full;
     for (uint8_t k=0;k<protocol::kTaskKindCount;++k) {
@@ -663,16 +665,17 @@ TEST_CASE("GET_TASK_STATS accepts every fixed kind and full replies, and rejects
         answer(socket,readFrame(socket),body(unknown));
         answer(socket,readFrame(socket),body(too_many));
         answer(socket,readFrame(socket),body(full,static_cast<int>(full.size())-1));
+        answer(socket,readFrame(socket),body(full,-1,0));   // no heap block (D-123)
+        answer(socket,readFrame(socket),body(full,-1,11));  // a short heap block
     });
     Session session(device.endpoint(),testOptions());Client client(session);
-    const auto rows=client.taskStats();
+    const auto report=client.taskStats();
+    const auto &rows=report.tasks;
     REQUIRE(rows.size()==protocol::kMaxTaskStats);
+    CHECK(report.heap==heap);
     CHECK(rows[6].kind==TaskKind::UsbService);CHECK(rows[7].kind==TaskKind::Watchdog);
     CHECK(rows.back().loop==21);
-    CHECK_THROWS_AS(client.taskStats(),Error);
-    CHECK_THROWS_AS(client.taskStats(),Error);
-    CHECK_THROWS_AS(client.taskStats(),Error);
-    CHECK_THROWS_AS(client.taskStats(),Error);
+    for (int i=0;i<6;++i) { CAPTURE(i);CHECK_THROWS_AS(client.taskStats(),Error); }
 }
 
 TEST_CASE("status v5 carries sparse loop ids and rejects duplicate ids and bad counts")

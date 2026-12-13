@@ -238,9 +238,14 @@ Status CommandService::capture(cw::Header h,wire::Reader &r,wire::Writer &w)
     default: return bad(Detail::Unsupported);
     }
 }
-size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t> response)
+size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t> response,const ConnectionGuard &origin)
 {
     m_after=AfterReply::None;
+    // A command from a closed connection executes nothing and gets no reply:
+    // none could reach anyone, and a lost link must not ARM, clear or mutate
+    // anything (D-114).
+    if (!origin.isOpen()) { return 0; }
+    m_origin=origin;
     const size_t cap=std::min<size_t>(response.size(),m_info.max_payload);
     if (cap<cw::kResponseHeader) { return 0; }
     wire::Reader r(request.data(),request.size()); cw::Header h;
@@ -294,6 +299,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             }
             w.appendU8(static_cast<uint8_t>(count));
             for (size_t i = 0; i < count; ++i) { p::writeTaskStats(w, rows[i]); }
+            p::writeHeapStats(w, core_os::heapStats());
             return {};
         }
         case defs::SystemOp::GetCrashRecord:
@@ -328,7 +334,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             if(m_core.params().armed()) { return Status::fail(Result::Armed,Detail::LockedWhileArmed); }
             m_after=AfterReply::Crash;return {};
         case defs::SystemOp::Save:return m_core.save();
-        case defs::SystemOp::Arm:return m_core.arm();
+        case defs::SystemOp::Arm:return m_core.arm(m_origin);
         case defs::SystemOp::Disarm:m_core.disarm();return {};
         case defs::SystemOp::AckFault:return m_core.acknowledgeFault();
         case defs::SystemOp::Revert:return m_core.revert();

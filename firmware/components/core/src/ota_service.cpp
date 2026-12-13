@@ -24,6 +24,9 @@ Status OtaService::refresh() {
 Status OtaService::begin(uint32_t size,const p::Sha256Digest &digest) {
     if (auto st=disarmed();!st.ok()) { return st; }
     if (auto st=refresh();!st.ok()) { return st; }
+    // A backend without an update slot (capacity 0, D-121) refuses BEGIN
+    // without entering Error, so ARM stays available.
+    if (!m_boot.capacity) { return Status::fail(Result::InvalidArgument,Detail::Unsupported); }
     if (m_boot.pending) { return Status::fail(Result::Busy,Detail::OtaPendingConfirm); }
     // A trial's timeout reboot would roll an unconfirmed image back.
     if (m_core.linkTrialActive()) { return Status::fail(Result::Busy,Detail::LinkTrialActive); }

@@ -17,7 +17,7 @@ namespace p=drivelink::protocol;
 namespace {
 struct Manual {
     Manual() { core_os::native::setManualScheduling(true);core_os::native::resetBootInfo();core_os::native::resetRecordedDiag(); }
-    ~Manual() { core_os::native::setManualScheduling(false);core_os::native::setOtaDirectory({});core_os::native::resetRecordedDiag(); }
+    ~Manual() { core_os::native::setManualScheduling(false);core_os::native::setOtaDirectory({});core_os::native::setOtaUnsupported(false);core_os::native::resetRecordedDiag(); }
 };
 struct Fixture {
     Manual manual;core_os::KvStore store;core::Core core{{}};core::CommandService service{core,{}};
@@ -66,6 +66,17 @@ TEST_CASE("OTA malformed wire and short response buffers never mutate storage") 
     CHECK(f.service.handle({request.data(),w.size()},response)==10);CHECK(response[5]==static_cast<uint8_t>(core::Detail::OtaOffset));
     p::wire::Reader r(response.data()+6,4);CHECK(r.readU32Le()==0);CHECK(f.core.ota().offset()==0);
     request[8]=0;request[9]=0;CHECK(f.service.handle({request.data(),w.size()},response)==6);CHECK(f.core.ota().offset()==0);
+}
+TEST_CASE("A backend without an OTA slot refuses BEGIN and keeps ARM available") {
+    // D-121: capacity 0 is "unsupported", never an Error that gates ARM.
+    core_os::native::setOtaUnsupported(true);Fixture f;auto &ota=f.core.ota();
+    CHECK(ota.state()==p::defs::OtaState::Idle);CHECK(ota.bootInfo().capacity==0);CHECK_FALSE(ota.blocksArm());
+    const auto st=ota.begin(static_cast<uint32_t>(f.image.size()),p::sha256(f.image));
+    CHECK(st.result==core::Result::InvalidArgument);CHECK(st.detail==core::Detail::Unsupported);
+    CHECK(ota.state()==p::defs::OtaState::Idle);CHECK_FALSE(ota.blocksArm());CHECK_FALSE(f.core.blocksArm());
+    REQUIRE(ota.abort().ok());REQUIRE(ota.confirm().ok());REQUIRE(ota.commit().ok());
+    CHECK(ota.state()==p::defs::OtaState::Idle);CHECK_FALSE(ota.blocksArm());
+    CHECK(f.core.arm().detail==core::Detail::NoCommandGroup);
 }
 TEST_CASE("OTA backend errors retain ARM gate until verified cleanup") {
     for (const auto *operation:{"begin","write","read","finish","select","abort","info"}) {

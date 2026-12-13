@@ -66,7 +66,7 @@ OtaStatus Client::otaStatus() try
     const auto error=r.readI32Le();const auto stage=r.readU8();
     p::Sha256Digest digest{},elf{};for (auto &b:digest) { b=r.readU8(); }for (auto &b:elf) { b=r.readU8(); }
     if (!r.done() || state>3 || running>1 || selected>1 || pending>1 ||
-        offset>size || (!capacity && state!=3) || !chunk || chunk>p::kOtaChunkBytes ||
+        offset>size || (!capacity && state!=0 && state!=3) || (!capacity && state==0 && (size || selected!=running || pending)) || !chunk || chunk>p::kOtaChunkBytes ||
         chunk+10U>m_session.maxPayload() ||
         !window || window>p::kOtaWindow || category>9 || stage>8 || (state==3 && (!stage || !category || !error)) ||
         (state!=3 && (stage || category || error))) { malformed(); }
@@ -104,6 +104,7 @@ OtaStatus Client::otaUpload(std::span<const uint8_t> image,uint8_t window,const 
     if (status.pending_confirm==true || (status.state!=0 && status.state!=1)) {
         throw Error(ErrorKind::Rejected,"OTA is not ready; inspect ota-status and confirm or abort explicitly");
     }
+    if (!status.capacity) { throw Error(ErrorKind::Rejected,"device does not support OTA updates"); }
     if (status.capacity<size) { throw Error(ErrorKind::Usage,"image exceeds device OTA capacity"); }
     window=std::min(window,status.window);
     const auto chunk_bytes=status.chunk_bytes;

@@ -150,6 +150,8 @@ void PeriodicTask::stop()
     m_state.handle.store(nullptr, std::memory_order_release);
 }
 
+void PeriodicTask::setSupervised(bool) {}
+
 bool PeriodicTask::isRunning() const
 {
     return m_state.task.isRunning();

@@ -90,12 +90,20 @@ safe_mode 8. Capture capacity is the largest capture ring in bytes (see Capture)
 rounded up: 0 only when none runs.
 
 GET_TASK_STATS (13) and GET_CRASH_RECORD (14) are empty, read-only requests.
-GET_TASK_STATS returns `count u8` followed by at most 14 records:
+GET_TASK_STATS returns `count u8`, at most 16 records, then the task heap:
 
 ```text
 kind u8 | loop_id u8 | free_stack_bytes u32
 requested i8 | initial i8 | initial_cpu i8 | effective i8 | current_cpu i8
+...
+heap_free u32 | heap_min_free u32 | heap_largest_free u32
 ```
+
+The heap block (D-123) holds the RTOS task heap's free bytes, the least free
+since boot and the largest free block. The H723 reports its FreeRTOS heap; the
+S3 and the native build report zeros (unavailable). The SDK returns it with the
+rows, and the CLI prints it with `heap-stats`. It was added to v13 in place
+(D-123), so older v13 hosts refuse the reply.
 
 Kinds 0–8 are main, link RX, link TX, diagnostics, timer, configuration,
 loop, USB service and watchdog. Every kind but loop is a fixed task, reported
@@ -714,6 +722,17 @@ An unavailable nonblocking receipt snapshot defers the check. Expiry raises
 and clears `core.WatchdogTimeout`, disarms without Fault and permits re-arm.
 Rejected frames never feed it. Status `last_disarm_reason` is Boot 0,
 Explicit 1, Watchdog 2, Fault 3, LoopStalled 4, Shutdown 5.
+
+On USB CDC (the H723) a lost connection disarms at once (D-36, D-114). Bus
+reset, suspend, unplug, unmount and a USB event-queue overflow first close the
+connection, then disarm with reason Watchdog, from the USB interrupt if need
+be. No fault is latched and re-arm is allowed on the next connection. Every
+command frame carries its connection: a frame from a closed connection runs
+nothing and gets no reply, ARM, CLEAR, ACK_FAULT and every mutation included.
+ARM checks that its connection is still open between taking its ticket and
+committing, so a loss at any point leaves the core disarmed. One
+`core.UsbLinkLost` record follows each loss that disarmed an armed core;
+other losses report nothing.
 
 On a detected stall or timeout the monitor calls `emergencyStop()` on every
 actuator. It repeats the force while disarmed, without depending on a loop

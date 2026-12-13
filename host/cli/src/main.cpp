@@ -65,7 +65,7 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
   sub-csv GROUP COUNT | cmd-run GROUP PERIOD_MS COUNT [VALUE...]
   keepalive GROUP PERIOD_MS COUNT
   bench-stall LOOP DURATION_MS (bench-enabled firmware only)
-  task-stats | crash-record
+  task-stats | heap-stats | crash-record
   capture-config LOOP DIVIDER SAMPLES PRE_TRIGGER TRIGGER REF...
     TRIGGER: manual | value_change REF | threshold REF rising|falling VALUE
   capture-arm | capture-trigger | capture-abort | capture-status
@@ -223,7 +223,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
     if (cmd=="task-stats") {
         count(0);
         Json rows = Json::array();
-        for (const auto &row : client.taskStats()) {
+        for (const auto &row : client.taskStats().tasks) {
             const auto name = row.kind==protocol::TaskKind::Loop ? "core_loop_"+std::to_string(row.loop)
                 : std::string(protocol::taskKindName(row.kind));
             const auto &p=row.placement;
@@ -231,6 +231,11 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
                             {"initial",p.initial},{"initial_cpu",p.initial_cpu},{"effective",p.effective},{"cpu",p.cpu}});
         }
         return rows;
+    }
+    if (cmd=="heap-stats") {
+        count(0);
+        const auto heap=client.taskStats().heap;
+        return Json{{"free_bytes",heap.free},{"min_free_bytes",heap.min_free},{"largest_free_bytes",heap.largest_free}};
     }
     if (cmd=="crash-record") {
         count(0);

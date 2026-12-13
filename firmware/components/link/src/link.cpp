@@ -699,6 +699,11 @@ Result Link::receiveStorage(void* frame, size_t capacity, uint32_t timeout_ms)
     return Result::Timeout;
 }
 
+bool Link::connectionOpen(Connection connection) const
+{
+    return m_impl && m_impl->transport && m_impl->transport->isOpen(connection);
+}
+
 ErrorCounters Link::getErrorCounters() const
 {
     if (!m_impl) {

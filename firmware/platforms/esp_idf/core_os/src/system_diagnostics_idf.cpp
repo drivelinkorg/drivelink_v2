@@ -90,6 +90,8 @@ void initializeCrashCapture()
 
 p::CrashRecord lastCrashRecord() { return last; }
 
+p::HeapStats heapStats() { return {}; } // the S3 does not report its heap (D-123)
+
 void cacheFixedTaskHandles()
 {
     for (size_t i=0;i<kFixedTasks.size();++i) {

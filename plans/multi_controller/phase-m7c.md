@@ -1,6 +1,7 @@
 # M7c — Core on the H723, USB-loss DISARM, host tools and qualification
 
-Next: step 3, shared CoreLink and diag (D-118).
+Next: step 4, the STM32 backends (the shared OTA mode, handoff v5 and
+heap block landed with step 3).
 
 M7c finishes M7. The H723 runs the real Core, CoreLink and diag with
 pinless types only (no outputs). A USB loss disarms at once (D-36). The host
@@ -89,6 +90,12 @@ Design changes are logged as D-114 to D-122 in [decisions.md](decisions.md).
   single unloaded WeAct allows. Checks that need missing equipment move to
   named phases: other flash variants and blank-device format to M9, fixture
   work to M8.
+- **Heap figures on the wire (D-123, asked during step 4, 2026-12-13).** No
+  v13 reply carried heap figures, so the user chose to append a 12-byte block
+  (free, minimum free, largest free block) to GET_TASK_STATS, in v13 in place
+  like D-115, over a new op or dropping the link-read figures. The S3 and
+  native report zeros; the SDK returns it with the rows and the CLI prints it
+  with `heap-stats`.
 
 ## RAM budget (draft, replaced by measurements in step 6)
 
@@ -128,7 +135,7 @@ the SAVE/REVERT peak.
   `cli-golden.json`, and `docs/protocol/{core,diag}.md` (portable reset
   reasons). Tests: duplicate, malformed and unknown kinds, sparse loop ids,
   a reply at full size. Iterate with `gen`, `native`, `host-win`.
-- [ ] **Step 3: shared CoreLink and diag (D-118).** Move the three sources to
+- [x] **Step 3: shared CoreLink and diag (D-118).** Move the three sources to
   `firmware/components/{core,diag}/backend/freertos/`, behind per-platform
   hooks. The S3 keeps its behaviour. Iterate with `native`, `fw-s3`,
   `fw-s3-hil-app`. Run the S3 bare-bench suite if the S3 is attached.

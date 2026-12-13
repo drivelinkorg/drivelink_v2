@@ -31,7 +31,9 @@ public:
         armed_at = static_cast<int64_t>((high << 32U) | low);
         return w == ticket();
     }
-    void disarm(DisarmReason reason = DisarmReason::Explicit, bool latch = false) {
+    /// True when this call cleared the armed bit. Lock-free: any context,
+    /// interrupts included.
+    bool disarm(DisarmReason reason = DisarmReason::Explicit, bool latch = false) {
         // Invalidate a concurrent ACK/ARM before publishing the fault bit.
         // An ACK that wins after this increment but before fetch_or is
         // followed by the new fault latch, rather than erasing that fault.
@@ -39,7 +41,7 @@ public:
         if (latch) { word.fetch_or(kFault, std::memory_order_acq_rel); }
         // The reason is advisory; the safety state and epoch are authoritative.
         m_reason.store(static_cast<uint32_t>(reason), std::memory_order_relaxed);
-        word.fetch_and(~kArmed, std::memory_order_acq_rel);
+        return (word.fetch_and(~kArmed, std::memory_order_acq_rel) & kArmed) != 0;
     }
     bool acknowledge(uint32_t expected) {
         return !(expected & (kArmed | kStopping)) &&

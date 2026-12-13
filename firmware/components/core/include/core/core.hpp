@@ -1,4 +1,5 @@
 #pragma once
+#include "core/connection_guard.hpp"
 #include "drivelink/protocol/identity_codec.hpp"
 
 #include "core/source_service.hpp"
@@ -161,8 +162,12 @@ public:
     const LinkService &link() const { return m_link; }
 
     Status runAction(Ref ref, const ActionArgs &args, ActionOut &out);
-    Status arm();
-    void disarm(DisarmReason reason = DisarmReason::Explicit) { m_arm.disarm(reason); }
+    /// ARM, if `origin` (the command's link connection) is still open at the
+    /// commit (D-114).
+    Status arm(const ConnectionGuard &origin = {});
+    /// True when it disarmed an armed core. Lock-free: any context, a
+    /// transport's loss interrupt included (D-114).
+    bool disarm(DisarmReason reason = DisarmReason::Explicit) { return m_arm.disarm(reason); }
     Status acknowledgeFault();
     ArmStatus armStatus() const { return m_arm.status(); }
     DisarmReason lastDisarmReason() const { return m_arm.reason(); }

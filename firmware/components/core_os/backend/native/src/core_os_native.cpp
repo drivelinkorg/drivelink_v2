@@ -238,6 +238,8 @@ void PeriodicTask::stop()
     m_state.running.store(false);
 }
 
+void PeriodicTask::setSupervised(bool) {}
+
 bool PeriodicTask::isRunning() const
 {
     return m_state.running.load();
@@ -258,6 +260,7 @@ drivelink::protocol::TaskPlacement PeriodicTask::placement() const { return {}; 
 size_t fixedTaskStats(std::span<drivelink::protocol::TaskStats>) { return 0; }
 
 drivelink::protocol::CrashRecord lastCrashRecord() { return {}; }
+drivelink::protocol::HeapStats heapStats() { return {}; }
 
 // -- diag sink -----------------------------------------------------------------
 
