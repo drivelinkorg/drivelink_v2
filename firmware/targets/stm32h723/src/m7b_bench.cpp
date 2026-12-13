@@ -5,17 +5,63 @@
 #include "core_os/clock.hpp"
 #include "lfs.h"
 #include "stm32_core_os/storage.hpp"
+#include "stm32_core_os/timer_queue.hpp"
 #include "stm32_core_os/timer_service.hpp"
 #include "stm32_core_os/watchdog.hpp"
 
 namespace target_stm32h723 {
 namespace {
 
-constexpr size_t kMaxLedGroups = 48;
+constexpr size_t kMaxLedGroups = 64;  // the longest timing readout is 59 groups
 constexpr uint32_t kLoopUs = 1000;
 constexpr uint32_t kTimerUs = 10'000;
+constexpr uint32_t kFastUs = stm32_core_os::kMinPeriodicUs;  // the shortest period, 500 us
 constexpr uint32_t kLoopSamples = 10'000;
 constexpr uint32_t kTimerSamples = 1000;
+constexpr uint32_t kFastSamples = 10'000;
+constexpr uint32_t kEqualDelayUs = 20'000;
+
+// Every free TIM5 slot armed for one absolute deadline: one interrupt, every
+// callback once, and the slot after the last refused.
+struct EqualDeadlines {
+    std::array<stm32_core_os::CallbackTimerId, 32> ids{};
+    std::atomic<uint32_t> fired{0};
+    uint64_t deadline_us = 0;
+    std::atomic<uint32_t> max_late_us{0};
+};
+
+void equalDeadlineFired(void* ctx)
+{
+    auto& test = *static_cast<EqualDeadlines*>(ctx);
+    const auto now = static_cast<uint64_t>(core_os::nowUs());
+    const auto late = now > test.deadline_us ? static_cast<uint32_t>(now - test.deadline_us) : 0u;
+    if (late > test.max_late_us.load(std::memory_order_relaxed)) {
+        test.max_late_us.store(late, std::memory_order_relaxed);
+    }
+    test.fired.fetch_add(1, std::memory_order_release);
+}
+
+// Two callbacks at one deadline, each cancelling the other from the dispatch:
+// whichever runs first must discard the other's pending call.
+struct MutualCancel {
+    stm32_core_os::CallbackTimerId a{};
+    stm32_core_os::CallbackTimerId b{};
+    std::atomic<uint32_t> calls{0};
+};
+
+void cancelB(void* ctx)
+{
+    auto& test = *static_cast<MutualCancel*>(ctx);
+    stm32_core_os::cancelCallbackTimer(test.b);
+    test.calls.fetch_add(1, std::memory_order_release);
+}
+
+void cancelA(void* ctx)
+{
+    auto& test = *static_cast<MutualCancel*>(ctx);
+    stm32_core_os::cancelCallbackTimer(test.a);
+    test.calls.fetch_add(1, std::memory_order_release);
+}
 
 void appendNumber(uint32_t value, std::array<uint8_t, kMaxLedGroups>& groups, size_t& count)
 {
@@ -100,6 +146,49 @@ bool StorageTimingBench::storageTest()
            check(10, len == sizeof(persisted) && m_counter == persisted ? 0 : 1);
 }
 
+bool StorageTimingBench::timerServiceTest()
+{
+    namespace os = stm32_core_os;
+    // Stage 11: equal deadlines. Core's loops and timers hold some slots;
+    // every one still free is armed, and one more must be refused.
+    EqualDeadlines equal;
+    equal.deadline_us = static_cast<uint64_t>(core_os::nowUs()) + kEqualDelayUs;
+    uint32_t armed = 0;
+    for (auto& id : equal.ids) {
+        const auto now = static_cast<uint64_t>(core_os::nowUs());
+        if (now >= equal.deadline_us ||
+            !os::startCallbackTimer(id, static_cast<uint32_t>(equal.deadline_us - now), 0,
+                                    &equalDeadlineFired, &equal, false)) {
+            break;
+        }
+        ++armed;
+    }
+    const bool refused_when_full = armed < equal.ids.size();
+    m_worker.sleepFor(rtos_util::ticksForMs(kEqualDelayUs / 1000 + 30));
+    const auto fired = equal.fired.load(std::memory_order_acquire);
+    for (auto& id : equal.ids) {
+        os::cancelCallbackTimer(id);
+    }
+    if (!check(11, armed && refused_when_full && fired == armed && equal.max_late_us.load() < kFastUs
+                       ? 0 : static_cast<int>(armed * 100 + fired))) {
+        return false;
+    }
+
+    // Stage 12: a cancel during dispatch discards the other pending call.
+    MutualCancel mutual;
+    const auto at = static_cast<uint64_t>(core_os::nowUs()) + kEqualDelayUs;
+    const bool started =
+        os::startCallbackTimer(mutual.a, static_cast<uint32_t>(at - static_cast<uint64_t>(core_os::nowUs())), 0,
+                               &cancelB, &mutual, false) &&
+        os::startCallbackTimer(mutual.b, static_cast<uint32_t>(at - static_cast<uint64_t>(core_os::nowUs())), 0,
+                               &cancelA, &mutual, false);
+    m_worker.sleepFor(rtos_util::ticksForMs(kEqualDelayUs / 1000 + 30));
+    const auto calls = mutual.calls.load(std::memory_order_acquire);
+    os::cancelCallbackTimer(mutual.a);
+    os::cancelCallbackTimer(mutual.b);
+    return check(12, started && calls == 1 ? 0 : static_cast<int>(10 + calls));
+}
+
 bool StorageTimingBench::check(uint8_t stage, int error)
 {
     if (error != 0) {
@@ -116,7 +205,7 @@ void StorageTimingBench::run(core_os::KvInitResult init)
     const auto watch = os::watch("selftest", 2'000'000);
     m_formatted = init.erased;
     m_jedec_id = os::benchJedecId();
-    if (!check(1, watch ? init.err : 1) || !storageTest()) {
+    if (!check(1, watch ? init.err : 1) || !storageTest() || !timerServiceTest()) {
         m_status.store(LedCode::SelfTestFail, std::memory_order_release);
         os::unwatch(watch);
         return;
@@ -126,23 +215,28 @@ void StorageTimingBench::run(core_os::KvInitResult init)
         static_cast<Sample*>(ctx)->record(periods, kLoopUs, kLoopSamples);
     };
     const auto timer = [](void* ctx) { static_cast<Sample*>(ctx)->record(1, kTimerUs, kTimerSamples); };
+    const auto fast = [](void* ctx) { static_cast<Sample*>(ctx)->record(1, kFastUs, kFastSamples); };
     const bool started = m_loop.start("bench_1khz", 3072, tskIDLE_PRIORITY + 4, 0,
                                       kLoopUs, loop, &m_loop_sample) == core_os::kOk &&
-                         m_timer.start("bench_100hz", kTimerUs, timer, &m_timer_sample) == core_os::kOk;
+                         m_timer.start("bench_100hz", kTimerUs, timer, &m_timer_sample) == core_os::kOk &&
+                         m_fast_timer.start("bench_2khz", kFastUs, fast, &m_fast_sample) == core_os::kOk;
     const auto start = core_os::nowUs();
     if (started) {
         while (core_os::nowUs() - start < 10'200'000 &&
                (m_loop_sample.count.load(std::memory_order_acquire) < kLoopSamples ||
-                m_timer_sample.count.load(std::memory_order_acquire) < kTimerSamples)) {
+                m_timer_sample.count.load(std::memory_order_acquire) < kTimerSamples ||
+                m_fast_sample.count.load(std::memory_order_acquire) < kFastSamples)) {
             os::beat(watch);
             m_worker.sleepFor(rtos_util::ticksForMs(20));
         }
     }
+    m_fast_timer.stop();
     m_timer.stop();
     m_loop.stop();
     const bool pass = started && m_loop_sample.count.load() == kLoopSamples &&
-                      m_timer_sample.count.load() == kTimerSamples && m_loop_sample.missed == 0 &&
-                      m_timer_sample.missed == 0;
+                      m_timer_sample.count.load() == kTimerSamples &&
+                      m_fast_sample.count.load() == kFastSamples && m_loop_sample.missed == 0 &&
+                      m_timer_sample.missed == 0 && m_fast_sample.missed == 0;
     m_status.store(pass ? LedCode::SelfTestPass : LedCode::SelfTestTimingFail, std::memory_order_release);
     os::unwatch(watch);
 }
@@ -169,6 +263,8 @@ bool StorageTimingBench::led(uint32_t elapsed_ms, bool show_timing) const
         appendNumber(m_loop_sample.max_late, groups, count);
         groups[count++] = 15;
         appendNumber(m_timer_sample.max_late, groups, count);
+        groups[count++] = 18;
+        appendNumber(m_fast_sample.max_late, groups, count);
         groups[count++] = 16;
         for (const auto byte : m_jedec_id) {
             groups[count++] = 17;

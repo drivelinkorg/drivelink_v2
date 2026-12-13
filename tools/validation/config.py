@@ -9,6 +9,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 FW_S3 = 'firmware/targets/esp32s3'
 FW_H723 = 'firmware/targets/stm32h723'
+# The H723 app's build modes: the normal image, then the bare-board test images.
+H723_STARTUP_TESTS = ('off', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall', 'crash')
 OUT = ROOT / 'build' / 'validate'  # ignored by .gitignore (build/)
 WINDOWS = os.name == 'nt'
 CI = bool(os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS'))

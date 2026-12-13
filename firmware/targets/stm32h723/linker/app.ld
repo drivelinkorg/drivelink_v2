@@ -11,6 +11,16 @@ SECTIONS
     . = ALIGN(4);
   } >FLASH_APP
 
+  /* The DriveLink app descriptor (D-116), inside the first 4 KB. */
+  .app_descriptor :
+  {
+    . = ALIGN(4);
+    KEEP(*(.app_descriptor))
+    . = ALIGN(4);
+  } >FLASH_APP
+  ASSERT(ADDR(.app_descriptor) + SIZEOF(.app_descriptor) - ORIGIN(FLASH_APP) <= 4096,
+         "the app descriptor must sit in the image's first 4 KB")
+
   .text :
   {
     . = ALIGN(4);

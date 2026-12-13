@@ -53,17 +53,24 @@ core::Status set(core::Core &c, uint8_t type, uint8_t instance, uint16_t id, uin
 }
 
 std::array<int8_t, 8> requested_affinities{};
-void observeStart(const char *name, int8_t affinity)
+std::array<uint8_t, 8> requested_priorities{};
+void observeStart(const char *name, int8_t affinity, uint8_t priority)
 {
     unsigned id = 0;
     if (std::sscanf(name, "core_loop_%u", &id) == 1 && id < requested_affinities.size()) {
         requested_affinities[id] = affinity;
+        requested_priorities[id] = priority;
     }
 }
 struct PlacementObservation {
     bool previous_manual = core_os::native::manualScheduling();
     core_os::native::PeriodicStartObserver previous_observer = core_os::native::setPeriodicStartObserver(observeStart);
-    PlacementObservation() { core_os::native::setManualScheduling(true); requested_affinities.fill(99); }
+    PlacementObservation()
+    {
+        core_os::native::setManualScheduling(true);
+        requested_affinities.fill(99);
+        requested_priorities.fill(0);
+    }
     ~PlacementObservation() {
         core_os::native::setPeriodicStartObserver(previous_observer);
         core_os::native::setManualScheduling(previous_manual);
@@ -107,6 +114,47 @@ TEST_CASE("Configurable loops: the factory layout is the board's (D-89)")
     CHECK(c.loop(0).realtime()); CHECK(c.loop(0).periodUs()==1000);
     CHECK(placement(c, 0) == 0); CHECK(placement(c, 1) == 0);
     CHECK(std::strcmp(c.findRecord(defs::kLoopTypeId,0)->label, "control")==0);
+}
+
+TEST_CASE("Loop priority: the whole 1..20 range reaches the task from a saved layout (D-119)")
+{
+    // The H723 maps loop priority 1..20 one to one onto FreeRTOS priorities
+    // and refuses anything else; the param must never hand it more. The two
+    // added loops take the ends of the range, the factory loops 20 and 10.
+    PlacementObservation observation;
+    core_os::KvStore store; core::CoreConfig cfg; cfg.board=&drivelink::hwcaps::kBoardWeactMiniStm32h723;
+    const auto bootH723 = [&](core::Core &c) {
+        core_os::native::resetBootInfo();
+        REQUIRE(c.init(mod_mock::kTypes).ok());
+        REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardWeactMiniStm32h723)).ok());
+    };
+    uint8_t lowest = 255, highest = 255;
+    {
+        core::Core c(cfg); bootH723(c); REQUIRE(c.save().ok());
+        REQUIRE(c.addInstance(defs::kLoopTypeId, core::kNoLoop, "lowest", lowest).ok());
+        REQUIRE(c.addInstance(defs::kLoopTypeId, core::kNoLoop, "highest", highest).ok());
+        // SET clamps to the param's range: nothing outside 1..20 is ever staged.
+        for (const auto &[requested, staged] : {std::pair{0U, 1U}, std::pair{21U, 20U}, std::pair{255U, 20U}}) {
+            REQUIRE(set(c, defs::kLoopTypeId, lowest, lp::kPriority, requested).accepted());
+            const core::Ref ref{defs::kLoopTypeId, lowest, lp::kPriority}; uint32_t value = 0;
+            REQUIRE(c.getPending({&ref, 1}, {&value, 1}).ok());
+            CHECK(value == staged);
+        }
+        REQUIRE(set(c, defs::kLoopTypeId, lowest, lp::kPriority, 1).accepted());
+        REQUIRE(set(c, defs::kLoopTypeId, highest, lp::kPriority, 20).accepted());
+        REQUIRE(c.save().ok());
+    }
+    for (int generation = 0; generation < 2; ++generation) {
+        requested_priorities.fill(0);
+        core::Core c(cfg); bootH723(c);
+        CHECK_FALSE(c.layoutInvalid());
+        REQUIRE(c.start().ok());
+        CHECK(requested_priorities[lowest] == 1);
+        CHECK(requested_priorities[highest] == 20);
+        CHECK(requested_priorities[0] == 20);  // the factory control loop
+        CHECK(requested_priorities[1] == 10);  // the factory sensor loop
+        c.stop();
+    }
 }
 
 TEST_CASE("Loop placement: only declared choices map to an OS affinity")

@@ -1,7 +1,7 @@
 # M7c — Core on the H723, USB-loss DISARM, host tools and qualification
 
-Next: step 4, the STM32 backends (the shared OTA mode, handoff v5 and
-heap block landed with step 3).
+Next: step 7, host tooling (agent discovery, `bench_fw.py --via-port`,
+`jtag.py`, conformance and the CDC smoke).
 
 M7c finishes M7. The H723 runs the real Core, CoreLink and diag with
 pinless types only (no outputs). A USB loss disarms at once (D-36). The host
@@ -139,7 +139,7 @@ the SAVE/REVERT peak.
   `firmware/components/{core,diag}/backend/freertos/`, behind per-platform
   hooks. The S3 keeps its behaviour. Iterate with `native`, `fw-s3`,
   `fw-s3-hil-app`. Run the S3 bare-bench suite if the S3 is attached.
-- [ ] **Step 4: STM32 backends, OTA and crash identity.**
+- [x] **Step 4: STM32 backends, OTA and crash identity.**
   - STM32 `core_os`: boot info (crash count in retained SRAM4 words with
     magic and complement, `resetWasCrash`, reboot, version), memory and
     capture, the diag sink, `ota_stm32.cpp` (D-121), system diagnostics
@@ -155,7 +155,7 @@ the SAVE/REVERT peak.
   Tests: `test_stm32_boot` (v4 to v5, identity kept), a new
   `test_stm32_diagnostics`, a native OTA test that ARM still works after a
   refused BEGIN, and the stamping tests in `tools/tests/`.
-- [ ] **Step 5: connection-aware DISARM (D-114).** Link frames keep their
+- [x] **Step 5: connection-aware DISARM (D-114).** Link frames keep their
   token and expose whether a connection is open. CoreLink drops stale frames
   before dispatch. `Core::arm` checks the connection between ticket and
   commit. The USB loss hook closes the connection, disarms and sets the
@@ -163,7 +163,7 @@ the SAVE/REVERT peak.
   just before commit, after commit, and a fast reconnect; a stale CLEAR and
   ACK_FAULT; event-queue overflow. The D-36 rule goes into
   `docs/protocol/core.md` and the core README.
-- [ ] **Step 6: H723 integration (D-117, D-119, D-120).**
+- [x] **Step 6: H723 integration (D-117, D-119, D-120).**
   - FreeRTOS: 32 priorities, the heap and the fixed priorities.
   - `core_config_stm32.cpp` (constexpr base, measured RAM terms) and the
     registered types.

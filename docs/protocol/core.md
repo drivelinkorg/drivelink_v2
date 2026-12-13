@@ -633,7 +633,8 @@ has loop_count zero. Loop IDs may have gaps. Flags: fault_latched 1, blocks_arm_
 testgen_running 16 (any loop effectively generating), safe_mode 32. Bits 6..7 are the
 capture state (Idle 0, Armed 1, Triggered 2, Done 3). CPU utilization is measured from per-core idle runtime deltas (0..100 percent).
 It is 0xFF until the first interval, or when measurement is disabled or the
-runtime clock is not ESP timer. CORE_STATUS_CPU_LOAD defaults on and selects
+runtime clock is not ESP timer. The single-core H723 measures core 0 from the
+idle task's run-time counter on TIM5 microseconds and reports core 1 as 0xFF. CORE_STATUS_CPU_LOAD defaults on and selects
 runtime statistics; reads take constant work without stack scans. Active errors come from instance-aware diag state.
 `system.status.rate_hz` defaults to 10 (1..100). UART streams use latest-wins
 slots; skips are reported by uart_comm.StreamSkipped.

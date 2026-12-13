@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "stm32_core_os/priorities.hpp"
 #include "stm32_core_os/watchdog.hpp"
 
 namespace core_os {
@@ -21,12 +22,14 @@ Err PeriodicTask::start(const char* name, uint32_t stack_bytes, uint8_t priority
                         uint32_t period_us, TickFn fn, void* ctx, bool)
 {
     if (isRunning() || period_us < stm32_core_os::kMinPeriodicUs || !fn || (core != 0 && core != kNoAffinity) ||
-        priority >= configMAX_PRIORITIES - 1) {
+        priority == 0 || priority > stm32_core_os::priority::kMaxPeriodic) {
         return -1;
     }
-    m_state.watchdog = stm32_core_os::watch(name, deadlineFor(period_us));
-    if (!m_state.watchdog) {
-        return -1;
+    if (m_state.supervised) {
+        m_state.watchdog = stm32_core_os::watch(name, deadlineFor(period_us));
+        if (!m_state.watchdog) {
+            return -1;
+        }
     }
     m_state.requested = core;
     const auto err = m_state.task.start(name, stack_bytes, priority, [this, fn, ctx] {
@@ -35,7 +38,9 @@ Err PeriodicTask::start(const char* name, uint32_t stack_bytes, uint8_t priority
             const auto periods = m_state.timer.takeElapsed();
             if (periods && !m_state.task.stopRequested()) {
                 fn(ctx, periods);
-                stm32_core_os::beat(m_state.watchdog);
+                if (m_state.watchdog) {
+                    stm32_core_os::beat(m_state.watchdog);
+                }
             }
         }
     }, core);
@@ -54,7 +59,9 @@ Err PeriodicTask::setPeriod(uint32_t period_us)
         return -1;
     }
     m_state.period_us.store(period_us, std::memory_order_relaxed);
-    stm32_core_os::retimeWatchdog(m_state.watchdog, deadlineFor(period_us));
+    if (m_state.watchdog) {
+        stm32_core_os::retimeWatchdog(m_state.watchdog, deadlineFor(period_us));
+    }
     return kOk;
 }
 
@@ -63,9 +70,13 @@ void PeriodicTask::stop()
     m_state.timer.destroy();
     m_state.task.requestStop();
     m_state.task.stop();
-    stm32_core_os::unwatch(m_state.watchdog);
+    if (m_state.watchdog) {
+        stm32_core_os::unwatch(m_state.watchdog);
+    }
     m_state.watchdog = {};
 }
+
+void PeriodicTask::setSupervised(bool supervised) { m_state.supervised = supervised; }
 
 bool PeriodicTask::isRunning() const { return m_state.task.isRunning(); }
 uint32_t PeriodicTask::periodUs() const { return m_state.period_us.load(std::memory_order_relaxed); }

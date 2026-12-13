@@ -28,12 +28,15 @@ private:
 
     void run(core_os::KvInitResult init);
     bool storageTest();
+    bool timerServiceTest();
     bool check(uint8_t stage, int error);
     rtos_util::StoppableTask m_worker;
     core_os::PeriodicTask m_loop;
     core_os::PeriodicTimer m_timer;
+    core_os::PeriodicTimer m_fast_timer;
     Sample m_loop_sample;
     Sample m_timer_sample;
+    Sample m_fast_sample;
     std::atomic<stm32_boot::LedCode> m_status{stm32_boot::LedCode::HealthyHeartbeat};
     uint32_t m_counter = 0;
     std::array<uint8_t, 3> m_jedec_id{};

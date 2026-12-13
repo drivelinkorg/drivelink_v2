@@ -6,6 +6,8 @@
 extern "C" {
 #endif
 extern uint32_t SystemCoreClock;
+/* TIM5's 1 MHz count (stm32_core_os clock.cpp): the run-time stats clock. */
+uint32_t drivelinkRunTimeCounter(void);
 #ifdef __cplusplus
 }
 #endif
@@ -17,7 +19,7 @@ extern uint32_t SystemCoreClock;
 #define configCPU_CLOCK_HZ                      (SystemCoreClock)
 #define configTICK_RATE_HZ                      ((TickType_t)100)
 #define configTICK_TYPE_WIDTH_IN_BITS           TICK_TYPE_WIDTH_32_BITS
-#define configMAX_PRIORITIES                    8
+#define configMAX_PRIORITIES                    32 /* D-119: loops take 1..20 */
 #define configMINIMAL_STACK_SIZE                ((configSTACK_DEPTH_TYPE)512)
 #define configMAX_TASK_NAME_LEN                 16
 #define configIDLE_SHOULD_YIELD                 1
@@ -33,7 +35,7 @@ extern uint32_t SystemCoreClock;
 #define configKERNEL_PROVIDED_STATIC_MEMORY     1
 #define configSUPPORT_DYNAMIC_ALLOCATION        1
 #define configAPPLICATION_ALLOCATED_HEAP        1
-#define configTOTAL_HEAP_SIZE                   ((size_t)(64 * 1024))
+#define configTOTAL_HEAP_SIZE                   ((size_t)(224 * 1024)) /* D-120 */
 
 #define configUSE_IDLE_HOOK                     0
 #define configUSE_TICK_HOOK                     0
@@ -55,6 +57,15 @@ extern uint32_t SystemCoreClock;
 #define INCLUDE_xTaskGetSchedulerState          1
 #define INCLUDE_xTaskGetIdleTaskHandle          1
 #define INCLUDE_uxTaskGetStackHighWaterMark     1
+#define INCLUDE_xTaskGetHandle                  1
+
+/* CPU load (STATUS) from the idle task's run time on TIM5's microseconds,
+ * which start before the scheduler. 32-bit counts wrap after 71 minutes;
+ * the sampler subtracts them unsigned. */
+#define configGENERATE_RUN_TIME_STATS           1
+#define configRUN_TIME_COUNTER_TYPE             uint32_t
+#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS()
+#define portGET_RUN_TIME_COUNTER_VALUE()        drivelinkRunTimeCounter()
 
 #ifdef __NVIC_PRIO_BITS
 #define configPRIO_BITS                         __NVIC_PRIO_BITS

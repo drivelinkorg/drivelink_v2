@@ -77,11 +77,11 @@ placed in static DTCM `.bss` outside the MSP region.
 
 | Budget Region | Capacity | Current Allocation |
 |---|---|---|
-| Internal flash (`FLASH_LOADER` + `FLASH_APP`) | `128 KB` + `896 KB` | Sector-0 loader (`~3.5 KB`) + app (`~47 KB`, ~5.2% of app slot) |
+| Internal flash (`FLASH_LOADER` + `FLASH_APP`) | `128 KB` + `896 KB` | Sector-0 loader (`~4.4 KB`) + app with Core (`~228 KB`, ~25% of app slot) |
 | DTCM (`128 KB`) | `8 KB` MSP + `.data`/`.bss` | `8 KB` main/ISR stack at bottom + static runtime control (`AppRuntime`), `4 KB` TinyUSB CDC FIFOs (`.bss`, PIO mode), `.data`, `.bss` |
-| AXI SRAM (`ucHeap`) | `64 KB` | Four task stacks (`12 KB`), Link RX/TX workspaces & pools (`~14.5 KB`), `Link` synchronization objects |
+| AXI SRAM (`320 KB`) | `224 KB` heap + `64 KB` capture ring | FreeRTOS heap (`ucHeap`, D-120): task stacks, Link workspaces and pools, Core and its group slots, CoreLink and diag; the capture ring has its own region. Measured figures: `cli heap-stats` |
 | D2 SRAM (`32 KB`) | `32 KB` Non-Cacheable | `96 B` TinyUSB `CFG_TUD_MEM_SECTION` control/endpoint buffers (`.dma_bss`; DWC2 DMA disabled) |
-| SRAM4 (`16 KB`) | `4 KB` retained + `12 KB` BDMA | `264 B` versioned `HandoffBlock` + ECC flush word |
+| SRAM4 (`16 KB`) | `4 KB` retained + `12 KB` BDMA | `256 B` versioned `HandoffBlock`, ECC flush word, backup block, then the `16 B` safe-mode crash counter at offset 544 |
 
 ## LED (`PE3`) & Key (`PC13`)
 
@@ -135,8 +135,29 @@ Controller restart disables `OTG_HS_IRQn`, tears down TinyUSB, un-gates
 disconnect interval, and reinitializes cleanly. The board has no VBUS sense
 input. The link observes bus events and ignores DTR. M7a serves the time
 protocol on the shared Link. The app mounts littlefs KV and supervises the
-main, USB, Link, timer service and periodic workers with IWDG. Core diagnostics and
-actuator arming enter in later phases.
+main, USB, Link, timer service and periodic workers with IWDG.
+
+M7c runs the real Core, CoreLink and diag (D-117, D-118). Startup order in
+`app/main.cpp`: diag, the crash counter, littlefs, the boot plan, the USB
+link with its loss hook, Core (`bringUp()`, `start()`), CoreLink (which owns
+the time responder), the diag Reporter, then the startup health commit. A
+core that fails to start is reported and left out; USB, diag and the K1 DFU
+hold keep working. The H723 registers pinless types only: the four mocks and
+`controller.cascade_pid` (`src/core_config.cpp`).
+
+A USB loss (bus reset, suspend, unplug, unmount, event-queue overflow)
+closes the connection first and then disarms from the loss hook (D-114).
+Each loss that disarmed an armed core reports one `core.UsbLinkLost`.
+REBOOT_TO_LOADER reboots through the handoff's DFU request into ROM DFU;
+`tools/bench_fw.py h723 --via-port COMx` uses it. The `crash` bench image
+(`DRIVELINK_H723_BENCH_STARTUP=crash`) adds BenchCrash and BenchStall.
+
+The app descriptor in the first 4 KB of the app (`src/app_descriptor.cpp`)
+is stamped after the link with the ELF's SHA-256 and build id
+(`tools/stamp_h723_descriptor.py`), before the build-mode record hashes the
+image. The app publishes that SHA to the handoff at boot, so a crash record
+names the image that crashed (D-116), and `tools/jtag.py decode` finds its
+ELF.
 
 ## Build & Bench Flash
 

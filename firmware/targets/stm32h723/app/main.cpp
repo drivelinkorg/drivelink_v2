@@ -1,8 +1,17 @@
+// The H723 app's entry point. Startup order (D-114, D-117): diag, the crash
+// counter (safe mode), littlefs and what it holds, the USB link with its loss
+// hook, the core (CoreConfig, construct, boot, start) and its CoreLink, then
+// the diag Reporter. Startup health is committed only after all of them. A
+// core that fails to start is reported (core.InitFailed) and left out; USB,
+// diag and the K1 DFU hold keep working.
+
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <new>
+#include <span>
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -10,12 +19,25 @@
 #include "stm32h7xx.h"
 #include "stm32h7xx_ll_bus.h"
 
+#include "app_descriptor.hpp"
 #include "board_io.hpp"
-#include "core_os/memory.hpp"
+#include "core/boot.hpp"
+#include "core/core.hpp"
+#include "core/core_link.hpp"
+#include "core/registry.hpp"
+#include "core_config.hpp"
 #include "core_os/kv_store.hpp"
+#include "diag.hpp"
+#include "diag_reporter.hpp"
+#include "drivelink/protocol/gen/registry.hpp"
+#include "drivelink/protocol/gen/types.hpp"
+#include "platform_hooks.hpp"
 #include "drivelink/link.hpp"
 #include "drivelink/protocol/framing.hpp"
 #include "stm32_core_os/clock.hpp"
+#include "stm32_core_os/core_os_stm32.hpp"
+#include "stm32_core_os/crash_report.hpp"
+#include "stm32_core_os/priorities.hpp"
 #include "stm32_core_os/timer_service.hpp"
 #include "stm32_core_os/watchdog.hpp"
 #include "stoppable_task.hpp"
@@ -55,6 +77,18 @@ void vApplicationMallocFailedHook(void) {
 
 namespace {
 
+// The capture ring: its own AXI SRAM region beside the heap (D-120).
+constexpr size_t kCaptureRingBytes = 64u * 1024u;
+alignas(8) uint8_t g_capture_ring[kCaptureRingBytes] DRIVELINK_AXISRAM_BSS;
+
+/// `core.InitFailed` and `core.NvsInitFailed` errors, in the littlefs
+/// numbering the H723's errors use (diag::platform::errorCategory).
+constexpr core_os::Err kErrInvalidArgument = -22;
+constexpr core_os::Err kErrInvalidState = -1;
+/// `core.NvsInitFailed` arg0, as on the S3. Never renumber.
+constexpr uint32_t kNvsInitErased = 1;
+constexpr uint32_t kNvsInitFailed = 2;
+
 constexpr uint32_t kTickPeriodMs = 1000u / configTICK_RATE_HZ;  // 10 ms at 100 Hz.
 constexpr uint32_t kShortPressMinMs = 50u;
 constexpr uint32_t kShortPressMaxMs = 1500u;
@@ -62,34 +96,33 @@ constexpr uint32_t kDfuHoldMs = 2000u;
 
 volatile uint32_t g_clock_fail_ticks_ms = 0u;
 
-[[noreturn]] void requestDfuAndReset() noexcept {
-    __disable_irq();
+/// Read this boot's handoff: the LED code, the reset reason and crash record
+/// (D-115), and publish this image's ELF SHA so a crash names it (D-116).
+/// Configures core_os before anything uses it.
+stm32_boot::LedCode prepareBoot() noexcept {
+    namespace mem = target_stm32h723::mem;
     stm32_boot::HandoffBlock block{};
-    if (!stm32_cm7::readHandoffBlock(*target_stm32h723::mem::handoffBlock(),
-                                   block, target_stm32h723::mem::eccFlushWord())) {
-        stm32_boot::initEmptyHandoff(block, 0u);
-    }
-    stm32_boot::prepareDfuRequest(block);
-    stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
-                                 block,
-                                 target_stm32h723::mem::eccFlushWord());
-    NVIC_SystemReset();
-    for (;;) {
-    }
-}
-
-stm32_boot::LedCode bootLedCode() noexcept {
-    stm32_boot::HandoffBlock block{};
-    if (!stm32_cm7::readHandoffBlock(*target_stm32h723::mem::handoffBlock(),
-                                   block, target_stm32h723::mem::eccFlushWord())) {
+    const bool valid = stm32_cm7::readHandoffBlock(*mem::handoffBlock(), block, mem::eccFlushWord());
+    if (!valid) {
         stm32_boot::initEmptyHandoff(block, 0u);
         stm32_boot::upgradeHandoffToBootPolicy(block);
-        stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
-                                     block,
-                                     target_stm32h723::mem::eccFlushWord());
-        return stm32_boot::LedCode::HealthyHeartbeat;
     }
-    return stm32_boot::appBootLedCode(block);
+    const auto led = valid ? stm32_boot::appBootLedCode(block) : stm32_boot::LedCode::HealthyHeartbeat;
+    const auto report = stm32_core_os::bootReportFrom(block, valid);
+    drivelink::protocol::AppDescriptor descriptor;
+    if (target_stm32h723::readAppDescriptor(descriptor)) {
+        stm32_boot::setAppElf(block, descriptor.elf_sha256);
+        stm32_core_os::setRunningImage(descriptor.elf_sha256, descriptor.version.data());
+    }
+    stm32_cm7::writeHandoffBlock(*mem::handoffBlock(), block, mem::eccFlushWord());
+    stm32_core_os::configure({
+        .crash_counter = reinterpret_cast<volatile stm32_core_os::RetainedCrashCounter*>(mem::kCrashCounterAddress),
+        .boot = report,
+        .version = target_stm32h723::parseFirmwareVersion(DRIVELINK_H723_VERSION),
+        .capture_ring = std::span<uint8_t>(g_capture_ring),
+        .reboot = &target_stm32h723::rebootThroughLoader,
+    });
+    return led;
 }
 
 bool isPeripheralResetClean() noexcept {
@@ -134,7 +167,7 @@ bool isPeripheralResetClean() noexcept {
             }
             const uint32_t held_ms = now_ms - press_start_ms;
             if (held_ms >= kDfuHoldMs) {
-                requestDfuAndReset();
+                target_stm32h723::requestDfuAndReset();
             }
             if (held_ms >= kShortPressMaxMs) {
                 active_code = stm32_boot::LedCode::DfuArming;
@@ -186,17 +219,10 @@ bool armWatchdogTest(stm32_boot::LedCode& led, uint32_t marker, const stm32_boot
 }
 #endif
 
-// M7c will expose these through the structured diagnostics service.
+// Read over JTAG. Task stacks and the heap are on the link: GET_TASK_STATS
+// (D-115, D-123).
 struct RuntimeStats {
-    uint32_t main_stack;
     uint32_t idle_stack;
-    uint32_t usb_stack;
-    uint32_t rx_stack;
-    uint32_t tx_stack;
-    uint32_t watchdog_stack;
-    uint32_t timer_service_stack;
-    size_t free_heap;
-    size_t min_free_heap;
     uint32_t tim5_max_overflow_latency_us;
     uint32_t tim5_max_alarm_latency_us;
     uint32_t usb_restarts_attempted;
@@ -216,43 +242,81 @@ struct RuntimeStats {
 class AppRuntime {
 public:
     explicit AppRuntime(stm32_boot::LedCode boot_led_code) noexcept
-        : m_boot_led_code(boot_led_code) {
-        s_instance = this;
-    }
+        : m_boot_led_code(boot_led_code) {}
 
     AppRuntime(const AppRuntime&) = delete;
     AppRuntime& operator=(const AppRuntime&) = delete;
 
     bool start() noexcept {
-        return m_main_task.start("h723_main", 4608, tskIDLE_PRIORITY + 1, [this] { run(); }) == 0;
+        return m_main_task.start("h723_main", 4608, stm32_core_os::priority::kMain, [this] { run(); }) == 0;
     }
 
 private:
-    static void onTimeReplyError(drivelink::link::TimeReplyError error) {
-        if (s_instance == nullptr) {
-            return;
+    /// The USB loss hook (D-114), from the USB interrupt or service task. The
+    /// lifecycle has already closed the lost connection, so no queued command
+    /// of it runs; this disarms whatever armed through it. Lock-free.
+    static void onUsbLoss(void* ctx, uint32_t /*lost_connection*/, stm32_usb::LossReason /*reason*/,
+                          bool /*in_isr*/) {
+        auto* self = static_cast<AppRuntime*>(ctx);
+        core::Core* core = self->m_core.load(std::memory_order_acquire);
+        if (core != nullptr && core->disarm(core::DisarmReason::Watchdog)) {
+            self->m_usb_disarmed.store(true, std::memory_order_release);
         }
-        auto& counter = error == drivelink::link::TimeReplyError::BadRequest
-            ? s_instance->m_bad_time_requests
-            : s_instance->m_dropped_time_replies;
-        counter.fetch_add(1, std::memory_order_relaxed);
     }
 
     void run();
+    void startCore(core::BootPlan plan);
 
-    static inline AppRuntime* s_instance = nullptr;
     stm32_boot::LedCode m_boot_led_code;
     rtos_util::StoppableTask m_main_task;
     std::unique_ptr<drivelink::link::Link> m_link;
-    drivelink::link::CallbackRegistration m_time_registration;
+    std::unique_ptr<core::Core> m_core_obj;
+    std::unique_ptr<core::CoreLink> m_core_link;
+    std::unique_ptr<diag::Reporter> m_reporter;
+    std::atomic<core::Core*> m_core{nullptr};
+    std::atomic<bool> m_usb_disarmed{false};
     volatile RuntimeStats m_stats{};
     core_os::KvInitResult m_storage_init{};
 #if defined(DRIVELINK_H723_BENCH_SELFTEST)
     target_stm32h723::StorageTimingBench m_selftest;
 #endif
-    std::atomic<uint32_t> m_bad_time_requests{0};
-    std::atomic<uint32_t> m_dropped_time_replies{0};
 };
+
+/// The core's littlefs store. Static: it lives as long as the core, which is
+/// never destroyed.
+core_os::KvStore& kvStore() {
+    static core_os::KvStore store;
+    return store;
+}
+
+/// Build, boot and start the core, then its CoreLink. The loss hook is
+/// already registered, so the core is published to it before CoreLink can
+/// accept an ARM (D-114). On failure it reports core.InitFailed and leaves the
+/// core out.
+void AppRuntime::startCore(core::BootPlan plan) {
+    const auto types = target_stm32h723::moduleTypes();
+    for (size_t i = 0; i < types.size(); ++i) {
+        if (!core::descIsInTable(*types[i], drivelink::protocol::defs::kTypeTable)) {
+            DIAG_ERROR(diag::codes::core::kInitFailed, kErrInvalidArgument, core::kInitStageRegistry, i);
+            return;
+        }
+    }
+    core::BringUp up = core::bringUp(std::move(plan), target_stm32h723::coreConfig(), types);
+    if (!up.status.ok()) {
+        const bool registry = up.stage == core::kInitStageRegistry;
+        DIAG_ERROR(diag::codes::core::kInitFailed, registry ? kErrInvalidArgument : kErrInvalidState,
+                   registry ? core::kInitStageRegistry : core::kInitStageBoot,
+                   registry ? up.status.index : 0u);
+        return;
+    }
+    if (!up.core->start().ok()) {
+        DIAG_ERROR(diag::codes::core::kInitFailed, kErrInvalidState, core::kInitStageBoot, 0);
+        return;
+    }
+    m_core_obj = std::move(up.core);
+    m_core.store(m_core_obj.get(), std::memory_order_release);
+    m_core_link = std::make_unique<core::CoreLink>(*m_core_obj, *m_link);
+}
 
 AppRuntime& createAppRuntime(stm32_boot::LedCode boot_led_code) noexcept {
     alignas(AppRuntime) static std::byte storage[sizeof(AppRuntime)];
@@ -269,7 +333,20 @@ void AppRuntime::run() {
     if (!main_watch || !os::startWatchdog()) {
         __asm volatile("udf #0");
     }
+    // First, so that anything below can report.
+    diag::init();
+    // Before anything a saved setting decides.
+    const core::SafeModeDecision safe = core::countBoot();
     m_storage_init = core_os::kvInit();
+    if (m_storage_init.erased) {
+        DIAG_ERROR(diag::codes::core::kNvsInitFailed, m_storage_init.first_err, kNvsInitErased, 0);
+    }
+    if (m_storage_init.err != core_os::kOk) {
+        DIAG_ERROR(diag::codes::core::kNvsInitFailed, m_storage_init.err, kNvsInitFailed, 0);
+    }
+    os::beat(main_watch);
+    // A failed store loads the defaults; the USB board has no link trial.
+    core::BootPlan plan = core::loadBoot(kvStore(), safe, drivelink::hwcaps::kBoardWeactMiniStm32h723);
     os::beat(main_watch);
 #if defined(DRIVELINK_H723_BENCH_LATE_START)
     // Complete setup after the supervisor's software deadline and while
@@ -286,11 +363,12 @@ void AppRuntime::run() {
     if (!os::startTimerService()) {
         __asm volatile("udf #0");
     }
-    auto usb = target_stm32h723::startUsbCdc();
+    // The loss hook is registered before the core exists (D-114).
+    auto usb = target_stm32h723::startUsbCdc({&AppRuntime::onUsbLoss, this});
     constexpr link::Config config{
         drivelink::protocol::kMaxPayload, 8, 2,
-        {"link_rx", 3072, tskIDLE_PRIORITY + 2},
-        {"link_tx", 3072, tskIDLE_PRIORITY + 2},
+        {"link_rx", 3072, stm32_core_os::priority::kLink},
+        {"link_tx", 3072, stm32_core_os::priority::kLink},
     };
     // Constructed once on the setup task so RX/TX workspaces live in AXI SRAM
     // for the lifetime of the firmware, owned by AppRuntime outside MSP.
@@ -298,10 +376,18 @@ void AppRuntime::run() {
     if (!m_link || !m_link->isValid()) {
         __asm volatile("udf #0");
     }
-    if (link::registerTimeResponder(*m_link, m_time_registration, &AppRuntime::onTimeReplyError) !=
-        link::Result::Ok) {
-        __asm volatile("udf #0");
-    }
+    os::beat(main_watch);
+    // CoreLink answers time pings; without a core there is no time service.
+    startCore(std::move(plan));
+    os::beat(main_watch);
+    // Last, so Boot carries the final instance counts. Records from above wait
+    // in the diag queue and go out right after Boot.
+    diag::ReporterConfig diag_cfg{};
+    diag_cfg.instances_ok = m_core_obj ? static_cast<uint8_t>(m_core_obj->instanceCount()) : 0;
+    diag_cfg.instances_failed = m_core_obj ? static_cast<uint8_t>(m_core_obj->instancesFailed()) : 0;
+    diag_cfg.safe_mode = m_core_obj && m_core_obj->safeMode();
+    m_reporter = std::make_unique<diag::Reporter>(*m_link, diag_cfg);
+    stm32_core_os::cacheFixedTaskHandles();
     // An allocated task handle does not establish that its body is working.
     // Each required worker must complete a unit of work or an idle pass.
     const auto workers_started = xTaskGetTickCount();
@@ -372,18 +458,13 @@ void AppRuntime::run() {
         link_progress = current_link;
         usb_progress = usb_diag.progress;
         timer_progress = current_timer;
+        // One record per loss that disarmed an armed core (D-114).
+        if (m_usb_disarmed.exchange(false, std::memory_order_acq_rel)) {
+            DIAG_WARN(diag::codes::core::kUsbLinkLost, 0, 0, 0);
+        }
         if (elapsed_ms % 1000 == 0) {
-            const auto link_stack = m_link->stackHighWater();
             const auto clock_diag = stm32_core_os::clockDiagnostics();
-            m_stats.main_stack = uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t);
             m_stats.idle_stack = uxTaskGetStackHighWaterMark(xTaskGetIdleTaskHandle()) * sizeof(StackType_t);
-            m_stats.usb_stack = target_stm32h723::usbStackFreeBytes();
-            m_stats.rx_stack = link_stack.rx_free;
-            m_stats.tx_stack = link_stack.tx_free;
-            m_stats.watchdog_stack = os::watchdogStackFreeBytes();
-            m_stats.timer_service_stack = os::timerServiceStackFreeBytes();
-            m_stats.free_heap = core_os::freeInternalBytes();
-            m_stats.min_free_heap = xPortGetMinimumEverFreeHeapSize();
             m_stats.tim5_max_overflow_latency_us = clock_diag.max_isr_latency_us;
             m_stats.tim5_max_alarm_latency_us = clock_diag.max_alarm_latency_us;
             m_stats.usb_restarts_attempted = usb_diag.restarts_attempted;
@@ -405,7 +486,7 @@ void AppRuntime::run() {
             }
             const uint32_t held_ms = elapsed_ms - press_start_ms;
             if (held_ms >= kDfuHoldMs) {
-                requestDfuAndReset();
+                target_stm32h723::requestDfuAndReset();
             }
             if (held_ms >= kShortPressMaxMs) {
                 display_code = stm32_boot::LedCode::DfuArming;
@@ -433,7 +514,11 @@ void AppRuntime::run() {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(kTickPeriodMs));
     }
 
-    m_time_registration.reset();
+    // The core and its link are never torn down; the task stops only in tests.
+    m_reporter.reset();
+    m_core.store(nullptr, std::memory_order_release);
+    m_core_link.reset();
+    m_core_obj.reset();
     m_link.reset();
     for (const auto watch : {main_watch, rx_watch, tx_watch, usb_watch, timer_watch}) {
         os::unwatch(watch);
@@ -467,7 +552,7 @@ int main() {
         clockFailureLoop();
     }
 
-    const auto boot_led = bootLedCode();
+    const auto boot_led = prepareBoot();
     const auto rates = target_stm32h723::queryClockRates();
     if (!stm32_core_os::startClock(rates.pclk1_hz * 2)) {
         __asm volatile("udf #0");

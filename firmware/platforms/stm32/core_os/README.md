@@ -37,6 +37,34 @@ health only through the supervisor. Period changes permit one watchdog transitio
 interval per completed callback. Repeated USB restarts receive progress credit
 for at most 500 ms until service has stayed stable for 100 ms.
 
+Task priorities come from `stm32_core_os/priorities.hpp` (D-119): the
+supervisor 31, the timer service 30, USB 26, Link RX and TX 25, loops 1..20
+(their `priority` param, one to one), `core_cfg` 4, diag 3 and main 2.
+`PeriodicTask` refuses anything outside 1..20. A periodic task is a watchdog
+participant unless `setSupervised(false)` came first: `core_cfg` is not
+one, because SAVE and FACTORY_RESET erase NOR sectors for longer than a
+loop deadline. When several participants expire together the first in
+registration order is named.
+
+`core_os_stm32.cpp` is the rest of the core_os contract. The target calls
+`configure()` from `main()` before the scheduler, with:
+- the safe-mode crash counter: three words and an ECC flush word in SRAM4
+  after the handoff backup, valid only with their magic and complement, so
+  a power-on reads 0;
+- this boot's report from the loader's handoff (`crash_report.hpp`): the
+  reset reason in the portable list (RCC_RSR, the named-watchdog flag and
+  the fault record, in that order) and the crash record, served only on
+  the boot after the crash;
+- the version, the capture ring (its own AXI SRAM region, outside the
+  heap) and the reboot path through the loader.
+
+The diag sink forwards to the shared diag backend. `GET_TASK_STATS` reports
+the eight fixed tasks by name (main, Link RX and TX, diag, timer service,
+`core_cfg`, USB and the supervisor) and the FreeRTOS heap's free, minimum
+and largest block (D-123). `ota_stm32.cpp` reports no update slot until M9
+(D-121). The idle task's run-time counter on TIM5's microseconds gives the
+CPU load in STATUS.
+
 Main gives KV 3.5 s for mount, the full blank scan and format after the flash
 probe. At 30 MHz the scan takes roughly 350 ms on the wire before command
 overhead, and initial metadata erases have up to 400 ms each on Winbond.

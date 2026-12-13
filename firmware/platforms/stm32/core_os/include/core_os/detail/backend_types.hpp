@@ -18,6 +18,7 @@ struct PeriodicTaskState {
     std::atomic<uint32_t> period_us{0};
     stm32_core_os::Participant watchdog{};
     int8_t requested = kNoAffinity;
+    bool supervised = true;
 };
 
 struct PeriodicTimerState { stm32_core_os::CallbackTimerId id; };

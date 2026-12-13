@@ -55,6 +55,10 @@ inline constexpr uint32_t kHandoffReservedBytes =
 static_assert(kHandoffReservedBytes == @MM_SRAM4_HANDOFF_RESERVED_BYTES@u);
 static_assert(kHandoffReservedBytes <= kSram4RetSize);
 
+/// The safe-mode crash counter (16 bytes), after the handoff backup.
+inline constexpr uint32_t kCrashCounterAddress = kSram4RetOrigin + @MM_CRASH_COUNTER_OFFSET@u;
+static_assert(@MM_CRASH_COUNTER_OFFSET@u >= kHandoffReservedBytes && @MM_CRASH_COUNTER_OFFSET@u + 16u <= kSram4RetSize);
+
 inline constexpr stm32_boot::MemoryRange kAppRamRanges[] = {
     {kDtcmOrigin, kDtcmOrigin + kDtcmSize},
     {kAxisramOrigin, kAxisramOrigin + kAxisramSize},

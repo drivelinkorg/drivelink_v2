@@ -53,5 +53,6 @@
     "app_bytes": 8192
   },
   "handoff_offset": 0,
-  "ecc_flush_offset": 256
+  "ecc_flush_offset": 256,
+  "crash_counter_offset": 544
 }

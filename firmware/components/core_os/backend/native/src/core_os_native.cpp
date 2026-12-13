@@ -156,12 +156,11 @@ Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority
     if (s_start_after.load() > 0) { --s_start_after; }
     (void)name;
     (void)stack_bytes;
-    (void)priority;
     (void)core;
     if (m_state.running.load() || fn == nullptr || period_us == 0U) {
         return kNativeError;
     }
-    if (s_periodic_start_observer) { s_periodic_start_observer(name, core); }
+    if (s_periodic_start_observer) { s_periodic_start_observer(name, core, priority); }
     m_state.fn = fn;
     m_state.ctx = ctx;
     m_state.period_us.store(period_us);

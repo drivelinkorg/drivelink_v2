@@ -74,6 +74,7 @@ string(JSON MM_LOADER_STACK_BYTES GET "${_mm_json}" "main_stack" "loader_bytes")
 string(JSON MM_APP_STACK_BYTES    GET "${_mm_json}" "main_stack" "app_bytes")
 string(JSON MM_HANDOFF_OFFSET     GET "${_mm_json}" "handoff_offset")
 string(JSON MM_ECC_FLUSH_OFFSET   GET "${_mm_json}" "ecc_flush_offset")
+string(JSON MM_CRASH_COUNTER_OFFSET GET "${_mm_json}" "crash_counter_offset")
 
 # Validate memory_map.json layout invariants at configure time (D-85).
 if(NOT MM_FLASH_SECTOR_BYTES EQUAL 131072)
@@ -117,6 +118,13 @@ endif()
 math(EXPR MM_SRAM4_HANDOFF_RESERVED_BYTES "${MM_ECC_FLUSH_OFFSET} + 32 + 256")
 if(MM_SRAM4_HANDOFF_RESERVED_BYTES GREATER MM_RAM_SRAM4_RET_SIZE)
     message(FATAL_ERROR "Retained handoff backup exceeds SRAM4")
+endif()
+# The safe-mode crash counter: magic, count, check and its own ECC flush word.
+math(EXPR _crash_counter_mod "${MM_CRASH_COUNTER_OFFSET} % 4")
+math(EXPR _crash_counter_end "${MM_CRASH_COUNTER_OFFSET} + 16")
+if(NOT _crash_counter_mod EQUAL 0 OR MM_CRASH_COUNTER_OFFSET LESS MM_SRAM4_HANDOFF_RESERVED_BYTES OR
+   _crash_counter_end GREATER MM_RAM_SRAM4_RET_SIZE)
+    message(FATAL_ERROR "crash_counter_offset must be word aligned, after the handoff backup and within SRAM4_RET")
 endif()
 
 math(EXPR _loader_stack_mod "${MM_LOADER_STACK_BYTES} % 8")
@@ -206,8 +214,8 @@ target_include_directories(stm32h723_freertos SYSTEM PUBLIC
 target_link_libraries(stm32h723_freertos PUBLIC drivelink_stm32_cmsis)
 
 set(DRIVELINK_H723_BENCH_STARTUP "off" CACHE STRING "Select a bare-board test image")
-set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang selftest starve late-start tim5-stall)
-if(NOT DRIVELINK_H723_BENCH_STARTUP MATCHES "^(off|fault|hang|selftest|starve|late-start|tim5-stall)$")
+set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang selftest starve late-start tim5-stall crash)
+if(NOT DRIVELINK_H723_BENCH_STARTUP MATCHES "^(off|fault|hang|selftest|starve|late-start|tim5-stall|crash)$")
     message(FATAL_ERROR "DRIVELINK_H723_BENCH_STARTUP has an unsupported mode")
 endif()
 get_filename_component(_h723_bin_real "${CMAKE_BINARY_DIR}" REALPATH)
@@ -258,6 +266,45 @@ target_include_directories(drivelink_rtos_util PUBLIC
 target_link_libraries(drivelink_rtos_util PUBLIC stm32h723_freertos PRIVATE drivelink_stm32_boot)
 add_subdirectory("${_components}/link" "${CMAKE_CURRENT_BINARY_DIR}/link")
 target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
+
+# Core, diag and the pinless module types (D-117, D-118). The STM32 core_os
+# backend builds into the app, so drivelink_core_os carries its headers only.
+add_library(drivelink_core_os INTERFACE)
+target_include_directories(drivelink_core_os INTERFACE
+    "${_components}/core_os/include"
+    "${_stm32_core_os}/include"
+    "${_freertos_os}/include"
+)
+target_link_libraries(drivelink_core_os INTERFACE drivelink::protocol drivelink_rtos_util drivelink_stm32_boot)
+set(DRIVELINK_DIAG_FREERTOS ON)
+set(DRIVELINK_CORE_FREERTOS ON)
+add_subdirectory("${_components}/diag" "${CMAKE_CURRENT_BINARY_DIR}/diag")
+target_include_directories(drivelink_diag PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/config")
+target_link_libraries(drivelink_diag PRIVATE drivelink_link drivelink_rtos_util)
+add_subdirectory("${_components}/core" "${CMAKE_CURRENT_BINARY_DIR}/core")
+target_include_directories(drivelink_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/config")
+target_link_libraries(drivelink_core PRIVATE drivelink_link drivelink_diag drivelink_rtos_util)
+add_library(drivelink_h723_modules STATIC
+    "${_components}/mod_mock/src/modules.cpp"
+    "${_components}/mod_motor/src/controller.cpp"
+    "${_components}/mod_imu_bno055/src/state.cpp"
+    "${_components}/cascade/src/cascade.cpp"
+    "${_components}/velocity_estimator/src/velocity_estimator.cpp"
+)
+target_include_directories(drivelink_h723_modules PUBLIC
+    "${_components}/mod_mock/include"
+    "${_components}/mod_motor/include"
+    "${_components}/mod_imu_bno055/include"
+    "${_components}/cascade/include"
+    "${_components}/pid/include"
+    "${_components}/velocity_estimator/include"
+)
+target_link_libraries(drivelink_h723_modules PUBLIC drivelink_core)
+# The shared component sources build with the native tests' warning set.
+foreach(_lib IN ITEMS drivelink_diag drivelink_core drivelink_h723_modules)
+    set_target_properties(${_lib} PROPERTIES CXX_EXTENSIONS OFF)
+    target_compile_options(${_lib} PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare)
+endforeach()
 
 set(_tinyusb "${DRIVELINK_ROOT}/vendor/tinyusb/src")
 add_library(stm32h723_tinyusb STATIC
@@ -319,9 +366,15 @@ drivelink_h723_finalize_elf(drivelink_h723_loader "${CMAKE_CURRENT_SOURCE_DIR}/l
 add_executable(drivelink_h723_app
     app/app_startup.s
     app/main.cpp
+    src/app_descriptor.cpp
+    src/core_config.cpp
     src/device_identity.cpp
+    src/platform_hooks.cpp
     src/usb_cdc.cpp
     src/usb_descriptors.cpp
+    "${_stm32_core_os}/src/core_os_stm32.cpp"
+    "${_stm32_core_os}/src/crash_report_check.cpp"
+    "${_stm32_core_os}/src/ota_stm32.cpp"
     "${_stm32_core_os}/src/memory.cpp"
     "${_stm32_core_os}/src/kv_store_stm32.cpp"
     "${_stm32_core_os}/src/periodic_task_stm32.cpp"
@@ -335,8 +388,12 @@ add_executable(drivelink_h723_app
 )
 target_include_directories(drivelink_h723_app PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${_components}/diag/backend/freertos/include"
 )
 target_link_libraries(drivelink_h723_app PRIVATE
+    drivelink_h723_modules
+    drivelink_core
+    drivelink_diag
     drivelink_stm32_cm7
     drivelink_stm32_boot
     drivelink_stm32_usb
@@ -369,13 +426,23 @@ elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "late-start")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_LATE_START)
 elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "tim5-stall")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_TIM5_STALL)
+elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "crash")
+    # BenchCrash and BenchStall: a fault from a known PC, and one loop
+    # participant starved until the supervisor names it (D-116, D-119).
+    target_compile_definitions(drivelink_core PRIVATE DRIVELINK_H723_BENCH_CRASH)
 endif()
 target_link_options(drivelink_h723_app PRIVATE -Wl,--wrap=malloc,--wrap=free,--wrap=dcd_event_handler)
 drivelink_h723_finalize_elf(drivelink_h723_app "${CMAKE_CURRENT_SOURCE_DIR}/linker/app.ld")
 set(_app_stamp_script "${CMAKE_CURRENT_SOURCE_DIR}/config/stamp_bench_image.cmake")
 set_property(TARGET drivelink_h723_app APPEND PROPERTY LINK_DEPENDS "${_app_stamp_script}")
+# Stamp the descriptor (D-116) before the build-mode record hashes the image.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(_descriptor_stamper "${DRIVELINK_ROOT}/tools/stamp_h723_descriptor.py")
+set_property(TARGET drivelink_h723_app APPEND PROPERTY LINK_DEPENDS "${_descriptor_stamper}")
 add_custom_command(TARGET drivelink_h723_app POST_BUILD
     BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/drivelink_h723_app.bin.mode"
+    COMMAND "${Python3_EXECUTABLE}" "${_descriptor_stamper}"
+        "$<TARGET_FILE_DIR:drivelink_h723_app>/drivelink_h723_app.bin" "$<TARGET_FILE:drivelink_h723_app>"
     COMMAND "${CMAKE_COMMAND}"
         "-DIMAGE=$<TARGET_FILE_DIR:drivelink_h723_app>/drivelink_h723_app.bin"
         "-DMODE=${DRIVELINK_H723_BENCH_STARTUP}"

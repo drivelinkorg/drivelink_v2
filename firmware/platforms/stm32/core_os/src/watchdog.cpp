@@ -1,4 +1,5 @@
 #include "stm32_core_os/watchdog.hpp"
+#include "stm32_core_os/priorities.hpp"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -66,7 +67,7 @@ bool startWatchdog()
 {
     last_tick = xTaskGetTickCount();
     last_timer_us = core_os::nowUs();
-    return task.start("watchdog", 3072, configMAX_PRIORITIES - 1, supervise) == 0;
+    return task.start("watchdog", 3072, priority::kWatchdog, supervise) == 0;
 }
 
 bool commitStartupHealth(void (*publish)())
