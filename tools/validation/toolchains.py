@@ -98,6 +98,27 @@ def windows_arm_dir(env=None):
     return Path(local_app_data) / 'drivelink' / 'tools' / f'arm-gnu-toolchain-{config.ARM_TOOLCHAIN_VERSION}'
 
 
+def windows_pico_sdk_dir(env=None):
+    src = os.environ if env is None else env
+    local_app_data = src.get('LOCALAPPDATA', '')
+    if not local_app_data:
+        return None
+    return Path(local_app_data) / 'drivelink' / 'tools' / f'pico-sdk-{config.PICO_SDK_VERSION}'
+
+
+def windows_picotool_dir(env=None):
+    src = os.environ if env is None else env
+    local_app_data = src.get('LOCALAPPDATA', '')
+    if not local_app_data:
+        return None
+    return Path(local_app_data) / 'drivelink' / 'tools' / f'picotool-{config.PICOTOOL_WIN_VERSION}'
+
+
+def windows_picotool_exe(env=None):
+    directory = windows_picotool_dir(env)
+    return directory / 'picotool' / 'picotool.exe' if directory is not None else None
+
+
 def arm_toolchain_env():
     """Return environment with the pinned Arm GNU Toolchain (14.3.rel1 / GCC 14.3.1)."""
     env = dict(os.environ)
@@ -140,6 +161,34 @@ def arm_toolchain_env():
             f'found {version!r} at {gcc}; {fix}'
         )
     return ccache_env(env)
+
+
+def pico_sdk_env():
+    """Return environment with pinned Arm GNU Toolchain and Pico SDK."""
+    env = arm_toolchain_env()
+    if config.WINDOWS:
+        explicit = env.get('PICO_SDK_PATH', '').strip()
+        sdk_dir = Path(explicit) if explicit else windows_pico_sdk_dir(env)
+        fix = 'run: python tools/setup_windows.py pico'
+        if config.UCRT_BIN.is_dir():
+            env['PATH'] = f"{env['PATH']};{config.UCRT_BIN}"
+    else:
+        explicit = env.get('PICO_SDK_PATH', '').strip()
+        sdk_dir = Path(explicit) if explicit else Path(config.PICO_SDK_LINUX_PREFIX)
+        fix = 'run: sudo sh tools/setup_linux.sh arm'
+    version_cmake = sdk_dir / 'pico_sdk_version.cmake' if sdk_dir is not None else None
+    if version_cmake is None or not version_cmake.is_file():
+        raise config.Unavailable(f'Pico SDK {config.PICO_SDK_VERSION} not found at {sdk_dir}; {fix}')
+    text = version_cmake.read_text(encoding='utf-8', errors='replace')
+    major, minor, patch = config.PICO_SDK_VERSION.split('.')
+    if (f'PICO_SDK_VERSION_MAJOR {major}' not in text
+            or f'PICO_SDK_VERSION_MINOR {minor}' not in text
+            or f'PICO_SDK_VERSION_PATCH {patch}' not in text):
+        raise config.Unavailable(
+            f'fixture requires Pico SDK {config.PICO_SDK_VERSION} at {sdk_dir}; {fix}'
+        )
+    env['PICO_SDK_PATH'] = sdk_dir.as_posix()
+    return env
 
 
 def find_ccache(env=None, *, windows=None):

@@ -5,7 +5,7 @@
 Branch `hil_automation-phase-c1` targets `main` (`origin/main` at `2467e6f`).
 M7c is merged; `hil_automation` is retired (no sync PR).
 
-**Next:** Step 2 — Pin Pico SDK & picotool, update `vendor/MANIFEST`, notices, `bin2uf2.py`, validation check, and CI.
+**Next:** Step 3 — Fixture protocol v1 spec, pure C++20 codec (`fixture/common/`), and native tests.
 
 ## Goal
 
@@ -60,7 +60,7 @@ Every signal and reset line uses a `330 Ω` series resistor and a common GND bet
 - [x] **1. Branch, plan, roadmap/design fixes, and `/hil-phase` skill.**
   - Branch `hil_automation-phase-c1` from `origin/main` (`2467e6f2`).
   - Record `phase-c1.md`, fix stale Workflow step 1 in `roadmap.md`, update `design.md` §12.4–12.5, set C1 `in progress` in `status.md`, add `.claude/skills/hil-phase/SKILL.md` and `.agents/skills/hil-phase/SKILL.md`.
-- [ ] **2. Pico SDK pinning, `vendor/MANIFEST`, notices, `bin2uf2.py`, validation check, and CI.**
+- [x] **2. Pico SDK pinning, `vendor/MANIFEST`, notices, `bin2uf2.py`, validation check, and CI.**
   - Add untouched RP2040/RP2350 TinyUSB DCD files under `tinyusb` in `vendor/MANIFEST` (`vendor.py fetch tinyusb` + `--check`).
   - Pin `pico-sdk` `2.2.0` and prebuilt `picotool` in `tools/validation/{config.py,toolchains.py}`, `tools/setup_windows.py`, and `tools/setup_linux.sh`.
   - Add `tools/bin2uf2.py` + `tools/tests/test_bin2uf2.py`.

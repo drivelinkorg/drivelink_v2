@@ -35,6 +35,7 @@ CHECKS = [
                          'VERSION', 'LICENSE', 'NOTICE')),
     config.Check('native', 'native unit tests (firmware/test/native)', plans.plan_native,
                  inputs=('firmware/test/native', 'firmware/components', 'firmware/platforms/stm32',
+                         'fixture/common', 'fixture/test/native',
                          'protocol', 'hwcaps', 'aux_controller/common', 'aux_controller/test/support',
                          'tools/gen', 'tools/hwcaps', 'vendor/littlefs', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
     config.Check('aux-native', 'aux firmware native tests (aux_controller/test/native)', plans.plan_aux_native,
@@ -135,6 +136,12 @@ CHECKS = [
                          'firmware/components/core_os', 'firmware/components/link',
                          'firmware/components/rtos_util', 'protocol',
                          'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
+    config.Check('fixture', 'RP2350 HIL fixture firmware build, zero warnings',
+                 plans.plan_fixture,
+                 build_dir=config.ROOT / config.FIXTURE_DIR / 'build',
+                 inputs=(config.FIXTURE_DIR, f':(exclude){config.FIXTURE_DIR}/notices',
+                         'vendor/tinyusb', 'cmake/DriveLinkVersion.cmake',
+                         'tools/bin2uf2.py', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
 ]
 
 

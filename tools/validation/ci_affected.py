@@ -25,6 +25,7 @@ CI_JOBS = {
     'aux-s3': config.CiJob(('aux-s3',)),
     'firmware-package': config.CiJob(('fw-s3-package',)),
     'fw-h723': config.CiJob(('fw-h723',)),
+    'fixture': config.CiJob(('fixture',)),
     'guide-preview': config.CiJob(('guide',), needs=('host-linux-tests', 'firmware-package', 'apt-repo'),
                                    inputs=('tools/apt_repo.py', 'tools/package_fw.py')),
     'hil-unit': config.CiJob(('hil-unit',)),

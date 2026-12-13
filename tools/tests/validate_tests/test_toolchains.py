@@ -193,6 +193,37 @@ class ArmToolchainTest(unittest.TestCase):
             need.assert_called_once_with('cmake', 'ninja')
 
 
+class PicoSdkToolchainTest(unittest.TestCase):
+    def test_windows_requires_pinned_pico_sdk_and_plans_fixture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            local = Path(folder)
+            sdk_dir = local / 'drivelink' / 'tools' / f'pico-sdk-{config.PICO_SDK_VERSION}'
+            sdk_dir.mkdir(parents=True)
+            major, minor, patch = config.PICO_SDK_VERSION.split('.')
+            (sdk_dir / 'pico_sdk_version.cmake').write_text(
+                f'set(PICO_SDK_VERSION_MAJOR {major})\n'
+                f'set(PICO_SDK_VERSION_MINOR {minor})\n'
+                f'set(PICO_SDK_VERSION_PATCH {patch})\n',
+                encoding='utf-8',
+            )
+            with mock.patch.object(config, 'WINDOWS', True), \
+                    mock.patch.object(toolchains, 'arm_toolchain_env',
+                                      return_value={'PATH': 'arm', 'LOCALAPPDATA': str(local)}), \
+                    mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local)}, clear=True):
+                steps = plans.plan_fixture('4')
+            self.assertEqual(steps[0].env['PICO_SDK_PATH'], sdk_dir.as_posix())
+            self.assertEqual(steps[0].argv[:4], [(config.QT_DIRS[1] / 'cmake.exe').as_posix(), '-S', 'fixture', '-B'])
+            self.assertTrue(steps[0].warning_free)
+            self.assertTrue(steps[1].warning_free)
+
+            (sdk_dir / 'pico_sdk_version.cmake').write_text('set(PICO_SDK_VERSION_MAJOR 1)\n', encoding='utf-8')
+            with mock.patch.object(config, 'WINDOWS', True), \
+                    mock.patch.object(toolchains, 'arm_toolchain_env', return_value={'PATH': 'arm'}), \
+                    mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local)}, clear=True):
+                with self.assertRaisesRegex(config.Unavailable, 'setup_windows.py pico'):
+                    toolchains.pico_sdk_env()
+
+
 class GuideToolchainTest(unittest.TestCase):
     def test_guide_requires_node_npm_and_installed_modules(self):
         with mock.patch.object(toolchains, 'need_yaml'), \

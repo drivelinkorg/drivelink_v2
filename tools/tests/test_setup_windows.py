@@ -156,6 +156,52 @@ class SetupWindowsTest(unittest.TestCase):
             self.assertEqual(setup_windows.main(['arm', '--check', '--dir', str(arm_dest)]), 1)
         self.assertIn(config.ARM_GCC_VERSION, err.getvalue())
 
+    def test_pico_and_picotool_install_and_check_verify_sha256_and_versions(self):
+        pico_dest = self.root / 'tools' / f'pico-sdk-{config.PICO_SDK_VERSION}'
+        with mock.patch.object(sys, 'stderr', io.StringIO()):
+            self.assertEqual(setup_windows.main(['pico', '--check', '--dir', str(pico_dest)]), 1)
+
+        major, minor, patch = config.PICO_SDK_VERSION.split('.')
+        cmake_ver = (
+            f'set(PICO_SDK_VERSION_MAJOR {major})\n'
+            f'set(PICO_SDK_VERSION_MINOR {minor})\n'
+            f'set(PICO_SDK_VERSION_PATCH {patch})\n'
+        ).encode('utf-8')
+        pico_zip = make_zip_bytes({f'pico-sdk-{config.PICO_SDK_VERSION}/pico_sdk_version.cmake': cmake_ver})
+        pico_sha = hashlib.sha256(pico_zip).hexdigest()
+        with mock.patch.object(sys, 'stdout', io.StringIO()):
+            marker = setup_windows.install_pico(
+                pico_dest, expected_sha256=pico_sha,
+                urlopen=mock.Mock(return_value=FakeResponse(pico_zip)),
+            )
+        self.assertEqual(marker, pico_dest / 'pico_sdk_version.cmake')
+        with mock.patch.object(sys, 'stdout', io.StringIO()) as out:
+            self.assertEqual(setup_windows.main(['pico', '--check', '--dir', str(pico_dest)]), 0)
+        self.assertIn('ok at', out.getvalue())
+
+        marker.write_text('set(PICO_SDK_VERSION_MAJOR 1)\n', encoding='utf-8')
+        with mock.patch.object(sys, 'stderr', io.StringIO()):
+            self.assertEqual(setup_windows.main(['pico', '--check', '--dir', str(pico_dest)]), 1)
+
+        tool_dest = self.root / 'tools' / f'picotool-{config.PICOTOOL_WIN_VERSION}'
+        with mock.patch.object(sys, 'stderr', io.StringIO()):
+            self.assertEqual(setup_windows.main(['picotool', '--check', '--dir', str(tool_dest)]), 1)
+
+        tool_zip = make_zip_bytes({'.keep': b'', 'picotool/picotool.exe': b'MZ'})
+        tool_sha = hashlib.sha256(tool_zip).hexdigest()
+        good_tool = mock.Mock(stdout=f'picotool v{config.PICOTOOL_WIN_VERSION}\n')
+        with mock.patch.object(setup_windows.subprocess, 'run', return_value=good_tool), \
+                mock.patch.object(sys, 'stdout', io.StringIO()):
+            exe = setup_windows.install_picotool(
+                tool_dest, expected_sha256=tool_sha,
+                urlopen=mock.Mock(return_value=FakeResponse(tool_zip)),
+            )
+        self.assertEqual(exe, tool_dest / 'picotool' / 'picotool.exe')
+        with mock.patch.object(setup_windows.subprocess, 'run', return_value=good_tool), \
+                mock.patch.object(sys, 'stdout', io.StringIO()) as out:
+            self.assertEqual(setup_windows.main(['picotool', '--check', '--dir', str(tool_dest)]), 0)
+        self.assertIn('ok at', out.getvalue())
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -267,6 +267,9 @@ sources:
   - src: src/device/usbd_pvt.h
     dst: src/device/usbd_pvt.h
     sha256: 3d3bae6a54ac6d677a2fdae156665c760a7f22f7651b34cfaa4460a585964db9
+  - src: src/host/hcd.h
+    dst: src/host/hcd.h
+    sha256: 0d04a8d75131b4dbdf792dec47e2d28cab089a39b42501b74a79cbfb70c84f51
   - src: src/class/cdc/cdc.h
     dst: src/class/cdc/cdc.h
     sha256: 40bfcfda287a7556d31e0a6ea607b9b4340be32436c3af0099b08ece6e853312
@@ -282,6 +285,18 @@ sources:
   - src: src/osal/osal_freertos.h
     dst: src/osal/osal_freertos.h
     sha256: 60849e614071197ca4111f8fadee72baa86cc10dd73f31beda8064e0d4588fad
+  - src: src/osal/osal_none.h
+    dst: src/osal/osal_none.h
+    sha256: d6eed8e3a3c7a25fc7d57bdded71ce2f56aa82564d7a1dd07cba525239bc1b8f
+  - src: src/portable/raspberrypi/rp2040/dcd_rp2040.c
+    dst: src/portable/raspberrypi/rp2040/dcd_rp2040.c
+    sha256: fea6fb3137072e7fe2ed192b8610cd6c4706d1b3ea6759e20bcc227439c98cb5
+  - src: src/portable/raspberrypi/rp2040/rp2040_usb.c
+    dst: src/portable/raspberrypi/rp2040/rp2040_usb.c
+    sha256: ec7230e1d4b3c2cba1f0ad5986cae1e63647b456de3e02dd5df7b0a2e5b593af
+  - src: src/portable/raspberrypi/rp2040/rp2040_usb.h
+    dst: src/portable/raspberrypi/rp2040/rp2040_usb.h
+    sha256: 9b3b57a565d2be8552e02ea29b423baa6d61637d82a729a5a7e1f53b133eb880
   - src: src/portable/synopsys/dwc2/dcd_dwc2.c
     dst: src/portable/synopsys/dwc2/dcd_dwc2.c
     sha256: 96e6a20e599f97fc9fa057e672612977f5732465911988df7cbeccdd9028dcb7

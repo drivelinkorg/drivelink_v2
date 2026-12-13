@@ -1,0 +1,44 @@
+{
+  "components": [
+    {
+      "name": "Raspberry Pi Pico SDK",
+      "version": "2.2.0",
+      "license": "BSD-3-Clause",
+      "copyright": "Copyright (c) 2020-2025 Raspberry Pi (Trading) Ltd.",
+      "url": "https://github.com/raspberrypi/pico-sdk/tree/2.2.0",
+      "license_files": ["../../host/gui/notices/licenses/BSD-3-Clause.txt"],
+      "note": "RP2350 hardware headers, runtime startup, bootrom, PIO, PWM, and GPIO libraries.",
+      "dll_patterns": []
+    },
+    {
+      "name": "TinyUSB",
+      "version": "0.21.0",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2012-2026, hathach (tinyusb.org)",
+      "url": "https://github.com/hathach/tinyusb/tree/dae3f9a366bfcddbf9dcf1b48d7500286a849539",
+      "license_files": ["../../vendor/tinyusb/LICENSE"],
+      "note": "USB CDC device stack and RP2040/RP2350 DCD driver (vendor/tinyusb).",
+      "dll_patterns": []
+    },
+    {
+      "name": "Newlib / newlib-nano C library (libc, libm)",
+      "version": "Arm GNU Toolchain 14.3.rel1",
+      "license": "BSD and similar permissive licenses (see the newlib text)",
+      "copyright": "Copyright of various parties, as described in COPYING.NEWLIB",
+      "url": "https://sourceware.org/newlib/",
+      "license_files": ["../../firmware/targets/stm32h723/notices/licenses/newlib.txt"],
+      "dll_patterns": []
+    },
+    {
+      "name": "GCC runtime (libgcc, libstdc++)",
+      "version": "14.3.1 (Arm GNU Toolchain 14.3.rel1)",
+      "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+      "copyright": "Copyright (C) Free Software Foundation, Inc.",
+      "url": "https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads",
+      "license_files": ["../../host/gui/notices/licenses/GPL-3.0-only.txt",
+                        "../../host/gui/notices/licenses/GCC-exception-3.1.txt"],
+      "note": "Compiler runtime of the Arm GNU Toolchain, linked into the firmware. The GCC Runtime Library Exception permits distribution with software under other licenses.",
+      "dll_patterns": []
+    }
+  ]
+}
