@@ -505,36 +505,42 @@ The RP2350 also replaces the STM32H723 planned for aux Phase 12 (§12.5).
 
 ### 12.4 Self-qualification
 
-A run starts with these steps:
+Two shared loop pairs on the Pico 2 (`GP0 → GP2` and `GP1 → GP3`, each
+through a `330 Ω` series resistor) verify the fixture before a run:
 
-1. Generate PWM at three frequencies and quadrature at two rates on the
-   loop pairs.
-2. Measure them.
+1. Generate PWM on `GP0` at three frequencies (`1 kHz`, `20 kHz`, `100 kHz`)
+   and measure period/duty on `GP2`.
+2. Generate quadrature A/B on `GP0`/`GP1` at two rates (`1 kHz` forward,
+   `50 kHz` reverse) and verify edge rate, 90° phase, and direction on
+   `GP2`/`GP3`.
 3. Compare against the fixture's stated resolution.
 4. Record the result in the report.
 
 The run refuses to start if the error is out of range.
 
-### 12.5 Harness v1 — DriveLink pin plan (tentative; final in Phase C)
+### 12.5 Harness v1 — DriveLink pin plan (finalized in C1)
 
 The bench pins collide. Actuator PWM and DIR are on 4/5, which are also the
 aux I2C pins. 10–13 are aux SPI, and 14/15 are the buses' `boot0` lines in
-`aux_bus_bench`. Harness v1 therefore uses other pins:
+`aux_bus_bench`. Pin 41 was moved to 16 in C1 so both BNO055 bench pins
+(41/42) stay free:
 
-| Role | DriveLink GPIO | Fixture side |
+| Role | DriveLink GPIO | Fixture side (Pico 2) |
 |---|---|---|
-| `pwm`, `dir` | 39, 40 | capture 0, 1 |
-| `servo` | 41 | capture 2 |
-| `enc_a`, `enc_b` | 17, 18 | quadrature out |
-| `imu_sda`, `imu_scl` | 8, 9 (the example IMU's) | I2C target |
-| `uart_tx`, `uart_rx` | 47, 21 | UART |
-| `en`, `boot` | EN, GPIO0 | open-drain |
+| `pwm`, `dir` | 39, 40 | `GP6`, `GP7` (capture 0, 1) |
+| `servo` | 16 *(moved from 41)* | `GP8` (capture 2) |
+| `enc_a`, `enc_b` | 17, 18 | `GP9`, `GP10` (quadrature out) |
+| `imu_sda`, `imu_scl` | 8, 9 (the example IMU's) | `GP12`, `GP13` (I2C target) |
+| `uart_tx`, `uart_rx` | 47, 21 | `GP17`, `GP16` (UART0) |
+| `en`, `boot` (main) | EN, GPIO0 | `GP18`, `GP19` (open-drain) |
+| `en`, `boot` (aux) | Aux EN, GPIO0 | `GP20`, `GP21` (open-drain) |
 
-- Every signal line gets a 330 Ω series resistor, and the grounds are
+- Self-qualification loop: `GP0 → GP2` and `GP1 → GP3` via `330 Ω`.
+- Onboard LED: `GP25`; free Pico 2 GPIOs for C2/E/M10: `GP4, 5, 11, 14, 15, 22, 26–28`.
+- Every signal and reset line gets a 330 Ω series resistor, and the grounds are
   common.
-- The strapping pins (0 except as BOOT, 3, 45, 46) and 38/48 stay free.
-- Pin 42 stays free for the BNO055 bench wiring (41/42) used in the latest
-  run.
+- The strapping pins (0 except as BOOT, 3, 45, 46), 38/48, and BNO055 41/42 stay free.
+- C1 wires only the self-qualification loop and main `en`/`boot` reset lines; signal lines stay bare for A3/A4 until C2 qualifies wired roles.
 - The final pinout and photos go in `docs/bench.md`.
 
 Decided on 2026-12-10: the RP2350 is the only fixture. Its PIO captures
