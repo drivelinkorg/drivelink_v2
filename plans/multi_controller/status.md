@@ -436,7 +436,20 @@ formats the allocation status, severities and diagnostics. Allocation needs
 catalogue v2; `test_allocation_solver.cpp` runs in `native`, `host-win` and
 `host-linux`. See the [M12b checklist](phase-m12b.md).
 
+**M12c (`config plan`).** The [CLI](../../host/cli/README.md#plan-pin-and-unit-assignments)
+plans full files and patches offline or against the connected pending layout.
+Reports show solved fields and diagnostics. An optional output path writes an
+ordinary YAML file for validation, diff and apply. The planner uses the shared
+M12b allocation SDK and the shipped catalogue, and it can reserve a custom
+offline UART pair. Connected aux plans use board declarations and report them
+as unverified. The command reads device state without taking a lease or
+creating a telemetry group. See the [checklist](phase-m12c.md).
+
 ## Notes for later phases
+
+- **M13.** Revisit live aux identity verification when planning GUI auto-assign.
+  The CLI fallback is a declared board with an unverified warning. A read-only
+  identity source is needed before a live identity can replace the declaration.
 
 - **All phases.** Nothing in the repo may be named `aux`, with or without
   an extension: Windows reserves the name. Never use a bare `git stash` in
