@@ -1,6 +1,6 @@
 # M12c — Configuration and CLI
 
-Next: finish local validation and record the M13 handoff.
+Next: done. M13 can start after the M12c PR merges.
 
 M12c gives CLI users a read-only way to preview hardware assignments. It builds on the M12b SDK from [PR #250](https://github.com/drivelinkorg/drivelink_v2/pull/250). The estimate is 2,000–3,000 changed lines across code, tests and docs. Difficulty 7, importance 8.
 
@@ -17,8 +17,14 @@ M12c gives CLI users a read-only way to preview hardware assignments. It builds 
 - [x] Add planning input and CLI options in `host/config_yaml` and `host/cli`. Test board precedence, invalid metadata, baselines, catalogue lookup and UART overrides.
 - [x] Connect the SDK to the CLI and emit reports and output. Test all statuses, output shapes and file handling. Prove read-only operation on vdev. Validate, diff and apply full and patch outputs on compatible vdevs.
 - [x] Update CLI help, READMEs and the guide. Add package smoke coverage for the CLI and catalogue lookup from another working directory.
-- [ ] Run the phase checks and record evidence and the M13 handoff.
+- [x] Run the phase checks and record evidence and the M13 handoff.
 
 ## Gate
 
 Run `native`, `host-win`, `host-linux` as available, `guide` and the package smoke tests. Run changed checks on Windows where supported and `quick` before pushing. Affected CI is the PR gate. This phase changes host software only and uses vdev for connected checks. Exit when the installed CLI reports in every mode and emits files that the ordinary configuration commands can consume.
+
+## Local evidence
+
+- Windows `quick` passed `host-win`, `native` and `hil-unit` at `ebb43474` and reused unchanged `aux-native` evidence. `gen` passed at `88e3d3a6` with the inherited Git configuration isolated from the test process. The Windows host run verified the restored SDK install smoke.
+- `host-linux` passed at `88e3d3a6`. The guide build and checks passed with the final guide edits. The Windows `installer` and Linux `deb` checks passed at `ebb43474`, including offline planning with the packaged catalogue from a scratch directory.
+- The affected amd64 CI jobs are the PR gate. The Linux installed-package job checks the CLI invoked by name after package installation.
