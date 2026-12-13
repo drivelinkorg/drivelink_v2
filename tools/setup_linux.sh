@@ -95,7 +95,7 @@ pico_sdk_ok() {
     [ -f "$pico_dir/pico_sdk_version.cmake" ] || return 1
     grep -q "PICO_SDK_VERSION_MAJOR 2" "$pico_dir/pico_sdk_version.cmake" &&
     grep -q "PICO_SDK_VERSION_MINOR 2" "$pico_dir/pico_sdk_version.cmake" &&
-    grep -q "PICO_SDK_VERSION_PATCH 0" "$pico_dir/pico_sdk_version.cmake"
+    grep -q "PICO_SDK_VERSION_REVISION 0" "$pico_dir/pico_sdk_version.cmake"
 }
 
 missing=""

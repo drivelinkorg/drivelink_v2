@@ -1,0 +1,47 @@
+; DriveLink RP2350 fixture self-qualification PIO programs.
+; - pwm_measure: cycle-accurate high/low period counter on 1 input pin (2 sys_clk ticks/count).
+; - quad_gen_fwd / quad_gen_rev: 4-state quadrature output on 2 pins (10 PIO cycles/state).
+; - quad_sample: 2-pin synchronous sampler pushing 16x 2-bit (A,B) samples per 32-bit word.
+
+.program pwm_measure
+    wait 0 pin 0
+    wait 1 pin 0
+.wrap_target
+    mov x, ~null
+high_loop:
+    jmp pin still_high
+    jmp high_done
+still_high:
+    jmp x-- high_loop
+high_done:
+    mov isr, x
+    push noblock
+    mov y, ~null
+low_loop:
+    jmp pin low_done
+    jmp y-- low_loop
+low_done:
+    mov isr, y
+    push noblock
+.wrap
+
+.program quad_gen_fwd
+.wrap_target
+    set pins, 0b00 [9]
+    set pins, 0b01 [9]
+    set pins, 0b11 [9]
+    set pins, 0b10 [9]
+.wrap
+
+.program quad_gen_rev
+.wrap_target
+    set pins, 0b00 [9]
+    set pins, 0b10 [9]
+    set pins, 0b11 [9]
+    set pins, 0b01 [9]
+.wrap
+
+.program quad_sample
+.wrap_target
+    in pins, 2
+.wrap

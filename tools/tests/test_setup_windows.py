@@ -165,7 +165,7 @@ class SetupWindowsTest(unittest.TestCase):
         cmake_ver = (
             f'set(PICO_SDK_VERSION_MAJOR {major})\n'
             f'set(PICO_SDK_VERSION_MINOR {minor})\n'
-            f'set(PICO_SDK_VERSION_PATCH {patch})\n'
+            f'set(PICO_SDK_VERSION_REVISION {patch})\n'
         ).encode('utf-8')
         pico_zip = make_zip_bytes({f'pico-sdk-{config.PICO_SDK_VERSION}/pico_sdk_version.cmake': cmake_ver})
         pico_sha = hashlib.sha256(pico_zip).hexdigest()

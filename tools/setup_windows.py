@@ -219,7 +219,7 @@ def _verify_pico_sdk(marker):
     major, minor, patch = config.PICO_SDK_VERSION.split('.')
     if (f'PICO_SDK_VERSION_MAJOR {major}' not in text
             or f'PICO_SDK_VERSION_MINOR {minor}' not in text
-            or f'PICO_SDK_VERSION_PATCH {patch}' not in text):
+            or f'PICO_SDK_VERSION_REVISION {patch}' not in text):
         raise SetupError(f'expected Pico SDK {config.PICO_SDK_VERSION} at {sdk_dir}')
 
 

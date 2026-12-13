@@ -5,7 +5,7 @@
 Branch `hil_automation-phase-c1` targets `main` (`origin/main` at `2467e6f`).
 M7c is merged; `hil_automation` is retired (no sync PR).
 
-**Next:** Step 4 — RP2350 Pico 2 fixture firmware (`fixture/`) and `validate.py --only fixture`.
+**Next:** Step 5 — Generalized lock & inventory (M8-ready), `host/test/bench/fixture.py`, `bench_fw.py fixture`, and docs.
 
 ## Goal
 
@@ -72,7 +72,7 @@ Every signal and reset line uses a `330 Ω` series resistor and a common GND bet
   - Implement `fixture/common/` (`cobs`, `crc16`, `protocol`, `codec`, `self_qual`) with zero Pico SDK dependencies and `-Wall -Wextra -Werror`.
   - Add `fixture/test/native/{test_cobs.cpp,test_codec.cpp,test_self_qual.cpp}` into `firmware/test/native/CMakeLists.txt`.
   - *Tests:* `python tools/validate.py --only native`.
-- [ ] **4. RP2350 Pico 2 fixture firmware (`fixture/`).**
+- [x] **4. RP2350 Pico 2 fixture firmware (`fixture/`).**
   - Install pinned SDK & `picotool` on Windows (`setup_windows.py pico` & `picotool`).
   - Add `fixture/CMakeLists.txt` (linked in `tools/version.py`), `fixture/pio/self_qual.pio`, and `fixture/src/` (`board_pins.hpp`, `tusb_config.h`, `usb_descriptors.cpp`, `reset_lines.*`, `self_qual_hw.*`, `main.cpp`).
   - *Tests:* `python tools/validate.py --only fixture` and `python tools/validate.py --only gen` at zero warnings.

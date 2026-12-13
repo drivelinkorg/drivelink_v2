@@ -203,7 +203,7 @@ class PicoSdkToolchainTest(unittest.TestCase):
             (sdk_dir / 'pico_sdk_version.cmake').write_text(
                 f'set(PICO_SDK_VERSION_MAJOR {major})\n'
                 f'set(PICO_SDK_VERSION_MINOR {minor})\n'
-                f'set(PICO_SDK_VERSION_PATCH {patch})\n',
+                f'set(PICO_SDK_VERSION_REVISION {patch})\n',
                 encoding='utf-8',
             )
             with mock.patch.object(config, 'WINDOWS', True), \

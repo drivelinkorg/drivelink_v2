@@ -171,7 +171,9 @@ def pico_sdk_env():
         sdk_dir = Path(explicit) if explicit else windows_pico_sdk_dir(env)
         fix = 'run: python tools/setup_windows.py pico'
         if config.UCRT_BIN.is_dir():
-            env['PATH'] = f"{env['PATH']};{config.UCRT_BIN}"
+            # Place UCRT64 ahead of Strawberry Perl so pioasm's host build uses UCRT GCC.
+            parts = env['PATH'].split(';')
+            env['PATH'] = ';'.join([*parts[:3], str(config.UCRT_BIN), *parts[3:]])
     else:
         explicit = env.get('PICO_SDK_PATH', '').strip()
         sdk_dir = Path(explicit) if explicit else Path(config.PICO_SDK_LINUX_PREFIX)
@@ -183,7 +185,7 @@ def pico_sdk_env():
     major, minor, patch = config.PICO_SDK_VERSION.split('.')
     if (f'PICO_SDK_VERSION_MAJOR {major}' not in text
             or f'PICO_SDK_VERSION_MINOR {minor}' not in text
-            or f'PICO_SDK_VERSION_PATCH {patch}' not in text):
+            or f'PICO_SDK_VERSION_REVISION {patch}' not in text):
         raise config.Unavailable(
             f'fixture requires Pico SDK {config.PICO_SDK_VERSION} at {sdk_dir}; {fix}'
         )
