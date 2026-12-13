@@ -1,6 +1,6 @@
 # M7c — Core on the H723, USB-loss DISARM, host tools and qualification
 
-Next: step 2, the task stats representation (D-115).
+Next: step 3, shared CoreLink and diag (D-118).
 
 M7c finishes M7. The H723 runs the real Core, CoreLink and diag with
 pinless types only (no outputs). A USB loss disarms at once (D-36). The host
@@ -76,7 +76,7 @@ Design changes are logged as D-114 to D-122 in [decisions.md](decisions.md).
 - **OTA before M9 (D-121).** The STM32 backend's `info()` succeeds with
   capacity 0 and nothing pending. STATUS reports Idle with capacity 0, which
   the host decoder and `ota.md` accept as "unsupported". BEGIN is refused
-  (`NotSupported`) without entering Error. ABORT and CONFIRM change nothing.
+  (`InvalidArgument/Unsupported`) without entering Error. ABORT and CONFIRM change nothing.
   ARM stays available.
 - **Qualification (D-122).** Conformance gets an H723 expectation map with
   pinless types only, and the S3's stays as it is. The CDC smoke decodes and
@@ -121,7 +121,7 @@ the SAVE/REVERT peak.
 
 - [x] **Step 1: plan and budgets.** This file, D-114 to D-122, the roadmap
   link and status, the facts, the RAM draft and the priority table.
-- [ ] **Step 2: task stats representation (D-115).** Protocol
+- [x] **Step 2: task stats representation (D-115).** Protocol
   `system_diagnostics.hpp` (explicit fixed-task classification, appended
   kinds, 8 + 8 capacity, platform name tables), the SDK decoder, CLI
   `task-stats`, GUI names, vdev, `firmware/test/uart_comm/protocol.py`,

@@ -286,7 +286,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             namespace p = drivelink::protocol;
             std::array<p::TaskStats, p::kMaxTaskStats> rows{};
             size_t count = core_os::fixedTaskStats(rows);
-            for (size_t i = 0; i < m_core.loopCapacity(); ++i) {
+            for (size_t i = 0; i < m_core.loopCapacity() && count < rows.size(); ++i) {
                 const auto *loop = m_core.loopAt(i);
                 if (!loop) { continue; }
                 const auto id = loop->id();

@@ -97,8 +97,15 @@ kind u8 | loop_id u8 | free_stack_bytes u32
 requested i8 | initial i8 | initial_cpu i8 | effective i8 | current_cpu i8
 ```
 
-Kinds 0–6 are main, link RX, link TX, diagnostics, timer, configuration, and
-loop. Only loop records carry an instance ID. Other rows use 255. A free-stack
+Kinds 0–8 are main, link RX, link TX, diagnostics, timer, configuration,
+loop, USB service and watchdog. Every kind but loop is a fixed task, reported
+at most once; a reply holds at most 8 fixed and 8 loop records. Unknown kinds
+are malformed. Each platform maps its own task names onto the kinds (the S3's
+`uart_rx` and `esp_timer`, the H723's `link_rx` and `timer_service`); only the
+H723 reports USB service and watchdog. The host names them `main`, `link_rx`,
+`link_tx`, `diag`, `timer`, `core_cfg`, `usb_service` and `watchdog`. Kinds 7
+and 8 were added to v13 in place before its first release (D-115), so older
+v13 hosts refuse an H723 reply. Only loop records carry an instance ID. Other rows use 255. A free-stack
 value of zero is unavailable on the native backend. Placement uses -2 for
 unavailable and -1 for unrestricted affinity. The S3 guarded build also reports
 the initial and first effective pinned placement for the affinity smoke.

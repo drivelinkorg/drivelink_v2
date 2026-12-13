@@ -61,7 +61,7 @@ void LocalConnection::readSystemDiagnostics()
                 QVariantList tasks;
                 for (const auto &row : result->first) {
                     const auto name=row.kind==protocol::TaskKind::Loop ? tr("Loop %1").arg(row.loop)
-                        : QString::fromLatin1(protocol::kFixedTaskNames[static_cast<uint8_t>(row.kind)]);
+                        : QString::fromLatin1(protocol::taskKindName(row.kind));
                     auto detail=tr("%1 bytes free").arg(row.free_stack);
                     if (row.placement.effective>=0) { detail+=tr(" · CPU %1").arg(row.placement.effective); }
                     tasks.push_back(QVariantMap{{QStringLiteral("name"),name},{QStringLiteral("detail"),detail}});

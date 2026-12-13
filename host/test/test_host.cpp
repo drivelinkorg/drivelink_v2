@@ -639,6 +639,42 @@ TEST_CASE("diagnostic event decoding preserves instance identity and exact lengt
     CHECK(std::get<DiagCleared>(client.event({192, Bytes(buffer.begin(), buffer.begin() + n)})).instance == 7);
 }
 
+TEST_CASE("GET_TASK_STATS accepts every fixed kind and full replies, and rejects duplicates and unknown kinds")
+{
+    using protocol::TaskKind;
+    auto body=[](std::vector<protocol::TaskStats> rows, int count=-1) {
+        Bytes bytes(512);protocol::wire::Writer w(bytes.data(),bytes.size());
+        w.appendU8(static_cast<uint8_t>(count<0 ? rows.size() : static_cast<size_t>(count)));
+        for (const auto &row : rows) { protocol::writeTaskStats(w,row); }
+        bytes.resize(w.size());return bytes;
+    };
+    std::vector<protocol::TaskStats> full;
+    for (uint8_t k=0;k<protocol::kTaskKindCount;++k) {
+        if (static_cast<TaskKind>(k)!=TaskKind::Loop) { full.push_back({static_cast<TaskKind>(k),255,2048,{}}); }
+    }
+    for (uint8_t loop=0;loop<protocol::kMaxLoopTaskStats;++loop) { full.push_back({TaskKind::Loop,static_cast<uint8_t>(loop*3),1500,{}}); }
+    REQUIRE(full.size()==protocol::kMaxTaskStats);
+    auto duplicate=full;duplicate[1].kind=duplicate[0].kind;
+    auto unknown=full;unknown[0].kind=static_cast<TaskKind>(9);
+    auto too_many=full;too_many.push_back({TaskKind::Loop,200,1,{}});
+    FakeDevice device([&](Socket &socket) {
+        answer(socket,readFrame(socket),body(full));
+        answer(socket,readFrame(socket),body(duplicate));
+        answer(socket,readFrame(socket),body(unknown));
+        answer(socket,readFrame(socket),body(too_many));
+        answer(socket,readFrame(socket),body(full,static_cast<int>(full.size())-1));
+    });
+    Session session(device.endpoint(),testOptions());Client client(session);
+    const auto rows=client.taskStats();
+    REQUIRE(rows.size()==protocol::kMaxTaskStats);
+    CHECK(rows[6].kind==TaskKind::UsbService);CHECK(rows[7].kind==TaskKind::Watchdog);
+    CHECK(rows.back().loop==21);
+    CHECK_THROWS_AS(client.taskStats(),Error);
+    CHECK_THROWS_AS(client.taskStats(),Error);
+    CHECK_THROWS_AS(client.taskStats(),Error);
+    CHECK_THROWS_AS(client.taskStats(),Error);
+}
+
 TEST_CASE("status v5 carries sparse loop ids and rejects duplicate ids and bad counts")
 {
     FakeDevice device([](Socket &socket) {

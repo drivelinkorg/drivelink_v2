@@ -89,6 +89,7 @@ set(TEST_SOURCES
     ${PROTOCOL_DIR}/test/test_scanner.cpp
     ${PROTOCOL_DIR}/test/test_wire_codec.cpp
     ${PROTOCOL_DIR}/test/test_time_codec.cpp
+    ${PROTOCOL_DIR}/test/test_system_diagnostics.cpp
     ${PROTOCOL_DIR}/test/test_sha256.cpp
     ${PROTOCOL_DIR}/test/test_defs.cpp
     ${PROTOCOL_DIR}/test/test_pin_needs.cpp

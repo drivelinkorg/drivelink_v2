@@ -185,11 +185,12 @@ std::vector<protocol::TaskStats> Client::taskStats() try
     const auto count = reader.readU8();
     if (count > protocol::kMaxTaskStats) { malformed(); }
     std::array<bool, 256> loops{};
-    std::array<bool, protocol::kFixedTaskCount> fixed{};
+    std::array<bool, protocol::kTaskKindCount> fixed{};
     std::vector<protocol::TaskStats> rows(count);
     for (auto &row : rows) {
+        // readTaskStats refuses unknown kinds, so the fixed index is in range.
         if (!protocol::readTaskStats(reader, row)) { malformed(); }
-        auto &seen = row.kind == protocol::TaskKind::Loop ? loops[row.loop] : fixed[static_cast<uint8_t>(row.kind)];
+        auto &seen = row.kind == protocol::TaskKind::Loop ? loops[row.loop] : fixed.at(static_cast<uint8_t>(row.kind));
         if (seen) { malformed(); }
         seen = true;
     }

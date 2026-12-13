@@ -225,7 +225,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
         Json rows = Json::array();
         for (const auto &row : client.taskStats()) {
             const auto name = row.kind==protocol::TaskKind::Loop ? "core_loop_"+std::to_string(row.loop)
-                : protocol::kFixedTaskNames[static_cast<uint8_t>(row.kind)];
+                : std::string(protocol::taskKindName(row.kind));
             const auto &p=row.placement;
             rows.push_back({{"name",name},{"free_bytes",row.free_stack},{"requested",p.requested},
                             {"initial",p.initial},{"initial_cpu",p.initial_cpu},{"effective",p.effective},{"cpu",p.cpu}});

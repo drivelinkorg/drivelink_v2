@@ -26,7 +26,7 @@ def observe_tasks(cli, seconds, expected, bench):
         if remaining <= 0:
             break
         time.sleep(min(1, remaining))
-    names = {'main', 'uart_rx', 'uart_tx', 'diag', 'esp_timer', 'core_cfg'} | set(expected)
+    names = {'main', 'link_rx', 'link_tx', 'diag', 'timer', 'core_cfg'} | set(expected)
     stacks.require_free(free, names)
     if bench:
         assert expected.keys() <= observations.keys(), ('missing affinity observations', observations)
