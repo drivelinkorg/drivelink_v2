@@ -43,11 +43,20 @@ phase. The phase's planning stage re-rates it.
 | M9 | H723 bootloader and OTA | 8 | 8 | planned | |
 | M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | planned | |
 | M11 | H723 buses | 7 | 7 | planned | |
-| M12 | Host allocation solver and `config plan` | 7 | 7 | planned | |
+| M12 | Host allocation solver and `config plan` ([plan](phase-m12a.md)) | 9 | 9 | in progress | |
+| M12a | Planning metadata and SDK model ([checklist](phase-m12a.md)) | 7 | 9 | in progress | |
+| M12b | Hybrid allocation solver and diagnostics | 9 | 9 | planned | |
+| M12c | `config plan`, configuration integration and guide | 7 | 8 | planned | |
 | M13 | GUI pin pickers and auto-assign | 5 | 5 | planned | |
 | M14 | H723 UART host link | 4 | 4 | planned | |
 
+M12a has a recorded plan. Coding awaits explicit approval. See the
+[next step](phase-m12a.md) before resuming.
+
 Why the highest ratings:
+- **M12a and M12b (I 9).** The CLI and M13 share the verified allocation
+  metadata and solver. M12b (D 9) must handle coupled timers and pins,
+  preserve existing wiring and distinguish proven conflicts from search limits.
 - **M7 (9, 10):** the first real firmware on the H723 with no debugger:
   TinyUSB, the RTOS, littlefs, the watchdog and the detach-DISARM rule at
   once. Every later H723 phase builds on it.
@@ -65,7 +74,7 @@ Why the highest ratings:
 ## Decisions
 
 Every decision is logged with its id in [decisions.md](decisions.md) (D-0a
-to D-123, 2026-12-13). D-65 to D-77 settle an independent review's open
+to D-132, 2026-12-13). D-65 to D-77 settle an independent review's open
 points. The most consequential:
 
 - **No release from `main` until this line is done; correctness and
