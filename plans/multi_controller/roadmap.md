@@ -370,10 +370,9 @@ and `docs/protocol/` change together in each one. Each protocol bumps once
     (D-52, D-75).
   - Core and the mock types, the littlefs KV on the NOR (D-43, D-107,
     first-party OCTOSPI driver), the IWDG
-    supervisor (D-45), the device identity (UID), and the WeAct's modules
-    in the default layout of its board YAML (D-83): M4b1 gave it the two
-    loops on core 0 and the boot already builds the factory layout from it
-    (D-89).
+    supervisor (D-45), the device identity (UID), and the pinless types
+    (the four mocks and `controller.cascade_pid`). The WeAct's default
+    layout stays loops-only like the S3's (D-117, amending D-89).
   - Reboot-to-loader to ROM DFU.
   - Agent discovery, and `bench_fw.py` DFU flashing. The deploy udev rules
     (`host/agent/deploy/70-drivelink.rules`, shipped in the `.deb`) match
@@ -384,7 +383,7 @@ and `docs/protocol/` change together in each one. Each protocol bumps once
   - [M7b](phase-m7b.md): the OCTOSPI1 NOR and its map, littlefs KV and boot-time
     `kvInit()`, the TIM5 clock and timer adapters, and watchdog supervision. Depends on
     M7a.
-  - M7c: Core and mock layout, USB-loss DISARM, agent discovery, host tools
+  - [M7c](phase-m7c.md): Core and mock layout, USB-loss DISARM, agent discovery, host tools
     and the full bench gate. It reports M7b's stored `KvInitResult` through
     Core diagnostics and runs the deferred M7a and M7b bench checks.
     Depends on M7b.
