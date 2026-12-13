@@ -1,6 +1,6 @@
 # M12b — Allocation solver and diagnostics
 
-Next: run the final checks and record the PR handoff.
+Next: done. M12c can start after the M12b PR merges.
 
 Approved on 2026-12-13 against `origin/main` at `2e803d0b`. M12a
 [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) has merged.
@@ -20,7 +20,7 @@ and [decisions D-129–D-134](decisions.md#m12-planning-2026-12-13).
   WeAct, both aux devkits, and timer and SPI coupling.
 - [x] Measure representative layouts and set the default work budget. Document
   the SDK and catalogue contracts and update the M12c handoff.
-- [ ] Run the local checks and record results. Gate on selected CI with
+- [x] Run the local checks and record results. Gate on selected CI with
   `gen`, `native`, `host-win` and `host-linux` as available for local iteration.
   Run `quick` before pushing. The phase requires no bench run.
 
@@ -43,3 +43,12 @@ The native suite exercises these representative board layouts in
 `test_allocation_solver.cpp`, with the smaller WeAct case as the regression
 check. The dense WeAct case illustrates why the SDK can return a valid
 layout before proving optimality.
+
+## Validation results
+
+On Windows at `065cee1b`, `python tools/validate.py quick` passed (`gen`
+254 s, `hil-unit` 21 s, `native` 271 s, `aux-native` 255 s, `host-win` 929 s,
+zero warnings). `python tools/validate.py --only host-linux` passed in WSL
+(`359 s`, zero warnings). The remaining checks run in selected CI on `amd64`
+(all CI jobs are selected because `tools/validation/checks.py` updated `native`
+inputs; no `ci:full` label). No physical bench run is required.
