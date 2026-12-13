@@ -465,17 +465,36 @@ Before closing M8, revisit the [deferred M4b2 devkit-pair smoke](../hardware-che
 
 ## M12 — Host allocation solver and `config plan`
 
-- **Scope:** the solver in `libdrivelink` on the `hwcaps` checker (D-20):
-  deterministic, minimal change, preferences, explanations. `pin: auto` and
-  `unit: auto` in the declarative config file and `config plan` (D-24),
-  offline against any shipped board (D-27). M4b1 left the pieces ready:
-  `hwcaps::claimsFor` builds claims from params, and `LayoutChecker` checks
-  incrementally in a caller's workspace. The host still has no pin needs
-  (they stay off the wire and the host compiles no module table), so M12
-  decides how the solver gets them for a device's types.
-- **Gate:** `host-win`, `host-linux` as the PC allows, `native`. The solver
-  tests cover the S3 and WeAct boards.
-- **Depends on:** M4 promoted. Parallel with M6–M11.
+The [M12 plan and M12a checklist](phase-m12a.md) split the work into
+three PRs (D-124–D-132). M12 can run alongside M6–M11.
+
+### M12a — Planning metadata and SDK model
+
+- **Scope.** Generate and ship `planning.json`, load typed configuration
+  and allocation requirements, support an override and verify the discovered
+  registry and board identities. Keep pin needs off the wire (D-96).
+- **Gate.** `gen`, `native`, `host-win`, `fw-s3` and, as available,
+  `host-linux`, `installer` and `deb`. Check installed catalogue lookup and
+  SDK consumption without a JSON dependency.
+- **Depends on** M4 promotion.
+
+### M12b — Allocation solver and diagnostics
+
+- **Scope.** Solve main and aux assignments in `libdrivelink` using
+  `hwcaps::claimsFor` and `LayoutChecker`. Combine matching and bounded
+  search. Preserve wiring first and explain conflicts and search limits.
+- **Gate.** `native`, `host-win` and `host-linux` as available. Check S3,
+  WeAct and both aux boards, including exhaustive comparisons on small cases.
+- **Depends on** M12a.
+
+### M12c — Configuration and CLI
+
+- **Scope.** Add read-only `config plan` for connected and offline use,
+  with board selections, baselines, patches, expansion and text and JSON
+  reports. Only this command resolves explicit `auto` fields.
+- **Gate.** `native`, `host-win`, `host-linux` as available, `guide` and
+  package smoke tests. Verify resolved files with the existing commands.
+- **Depends on** M12b.
 
 ## M13 — GUI pin pickers and auto-assign
 
@@ -485,7 +504,7 @@ Before closing M8, revisit the [deferred M4b2 devkit-pair smoke](../hardware-che
   brings; since M4b1 the editor shows the unit number, or "No unit".
 - **Gate:** `host-win` (GUI tests and screenshots), `guide` if the guide
   shows them.
-- **Depends on:** M12.
+- **Depends on:** M12c.
 
 ## M14 — H723 UART host link
 

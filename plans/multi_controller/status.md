@@ -43,11 +43,17 @@ phase. The phase's planning stage re-rates it.
 | M9 | H723 bootloader and OTA | 8 | 8 | planned | |
 | M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | planned | |
 | M11 | H723 buses | 7 | 7 | planned | |
-| M12 | Host allocation solver and `config plan` | 7 | 7 | planned | |
+| M12 | Host allocation solver and `config plan` ([plan](phase-m12a.md)) | 9 | 9 | in progress | |
+| M12a | Planning metadata and SDK model ([checklist](phase-m12a.md)) | 7 | 9 | in review | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) |
+| M12b | Hybrid allocation solver and diagnostics | 9 | 9 | planned | |
+| M12c | `config plan`, configuration integration and guide | 7 | 8 | planned | |
 | M13 | GUI pin pickers and auto-assign | 5 | 5 | planned | |
 | M14 | H723 UART host link | 4 | 4 | planned | |
 
 Why the highest ratings:
+- **M12a and M12b (I 9).** The CLI and M13 share the verified allocation
+  metadata and solver. M12b (D 9) must handle coupled timers and pins,
+  preserve existing wiring and distinguish proven conflicts from search limits.
 - **M7 (9, 10):** the first real firmware on the H723 with no debugger:
   TinyUSB, the RTOS, littlefs, the watchdog and the detach-DISARM rule at
   once. Every later H723 phase builds on it.
@@ -65,7 +71,7 @@ Why the highest ratings:
 ## Decisions
 
 Every decision is logged with its id in [decisions.md](decisions.md) (D-0a
-to D-123, 2026-12-13). D-65 to D-77 settle an independent review's open
+to D-132, 2026-12-13). D-65 to D-77 settle an independent review's open
 points. The most consequential:
 
 - **No release from `main` until this line is done; correctness and
@@ -403,6 +409,18 @@ now that Core's loops are supervised too; `smoke_h723_cdc.py` gained a 5 s
 reopen retry after `wait_for_reconnect()` to avoid a Windows `usbser.sys`
 `FileNotFoundError(2)` race (`test_smoke_h723_cdc.py`). See the
 [M7c checklist](phase-m7c.md).
+
+**M12a (planning metadata and SDK model).** The generator produces
+`host/data/planning.json` from the normalized protocol definitions.
+The host build and packages ship it, and the
+[configuration file library](../../host/config_yaml/README.md#planning-catalogue)
+can load a custom file. [The SDK](../../host/libdrivelink/README.md#planning-metadata)
+exposes configuration descriptors, pin and unit needs, and separate
+board and registry checks. The installed SDK consumer builds without JSON.
+M12b can pass the catalogue's pin needs to `hwcaps::claimsFor`.
+M12c supplies the connected snapshot and each desired aux node's identity.
+A declared aux board with no HELLO identity comes back unverified and
+needs a warning in the planning report. See the [checklist](phase-m12a.md).
 
 ## Notes for later phases
 

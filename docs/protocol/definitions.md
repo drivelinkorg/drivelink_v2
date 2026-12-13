@@ -1,6 +1,12 @@
 # Definitions
 
-`protocol/defs/` is the single source of the wire's names and numbers. One generator, `tools/gen/gen.py`, turns it into pure C++ headers for `protocol/` and into the generated docs. The generated files are checked in, and CI fails if they are stale.
+`protocol/defs/` is the single source of the wire's names and numbers. One generator, `tools/gen/gen.py`, turns it into pure C++ headers for `protocol/`, the generated docs and the host's `host/data/planning.json`. The generated files are checked in, and CI fails if they are stale.
+
+The planning catalogue holds the configuration fields, pin and peripheral
+needs, and common and per-type descriptor hashes used for offline planning.
+A custom firmware build can generate a matching catalogue from its own
+definitions with `python tools/gen/gen.py --defs DIR --out DIR`. The catalogue
+is a host file and the wire descriptors keep their existing format.
 
 | Source file | Defines | Generated |
 |---|---|---|

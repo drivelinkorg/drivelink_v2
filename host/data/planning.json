@@ -1,0 +1,5027 @@
+{
+  "version": 1,
+  "common_hash": 1923120154,
+  "types": [
+    {
+      "id": 0,
+      "name": "system",
+      "loops": [],
+      "hash": 4265506162,
+      "items": [
+        {
+          "id": 3,
+          "name": "status.rate_hz",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 10,
+          "min_bits": 1,
+          "max_bits": 100
+        },
+        {
+          "id": 4,
+          "name": "watchdog_ms",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "ms",
+          "ref": null,
+          "values": [],
+          "default_bits": 200,
+          "min_bits": 20,
+          "max_bits": 1000
+        },
+        {
+          "id": 16,
+          "name": "limits.loops",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 4,
+          "min_bits": 1,
+          "max_bits": 8
+        },
+        {
+          "id": 17,
+          "name": "limits.instances",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 16,
+          "min_bits": 1,
+          "max_bits": 64
+        },
+        {
+          "id": 18,
+          "name": "limits.sub_groups",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 8,
+          "min_bits": 1,
+          "max_bits": 31
+        },
+        {
+          "id": 19,
+          "name": "limits.cmd_groups",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 8,
+          "min_bits": 1,
+          "max_bits": 32
+        },
+        {
+          "id": 20,
+          "name": "limits.group_entries",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 64,
+          "min_bits": 1,
+          "max_bits": 64
+        },
+        {
+          "id": 21,
+          "name": "limits.link_values",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 32,
+          "min_bits": 1,
+          "max_bits": 64
+        },
+        {
+          "id": 22,
+          "name": "limits.capture_refs",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 16,
+          "min_bits": 1,
+          "max_bits": 64
+        },
+        {
+          "id": 23,
+          "name": "limits.capture_kb",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "KB",
+          "ref": null,
+          "values": [],
+          "default_bits": 4096,
+          "min_bits": 32,
+          "max_bits": 16384
+        },
+        {
+          "id": 32,
+          "name": "diag.counter_period_ms",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist"
+          ],
+          "unit": "ms",
+          "ref": null,
+          "values": [],
+          "default_bits": 1000,
+          "min_bits": 100,
+          "max_bits": 60000
+        },
+        {
+          "id": 33,
+          "name": "diag.poll_ms",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist"
+          ],
+          "unit": "ms",
+          "ref": null,
+          "values": [],
+          "default_bits": 20,
+          "min_bits": 10,
+          "max_bits": 1000
+        },
+        {
+          "id": 48,
+          "name": "link.baud",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "baud_115200",
+              "value": 0
+            },
+            {
+              "name": "baud_230400",
+              "value": 1
+            },
+            {
+              "name": "baud_460800",
+              "value": 2
+            },
+            {
+              "name": "baud_921600",
+              "value": 3
+            },
+            {
+              "name": "baud_1000000",
+              "value": 4
+            },
+            {
+              "name": "baud_1500000",
+              "value": 5
+            },
+            {
+              "name": "baud_2000000",
+              "value": 6
+            },
+            {
+              "name": "baud_3000000",
+              "value": 7
+            }
+          ],
+          "default_bits": 3
+        },
+        {
+          "id": 49,
+          "name": "link.tx_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 43
+        },
+        {
+          "id": 50,
+          "name": "link.rx_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 44
+        }
+      ],
+      "pins": [],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 5,
+      "name": "loop",
+      "loops": [],
+      "hash": 3704695024,
+      "items": [
+        {
+          "id": 1,
+          "name": "rate_hz",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 100,
+          "min_bits": 1,
+          "max_bits": 2000
+        },
+        {
+          "id": 2,
+          "name": "realtime",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 3,
+          "name": "core",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "core_0",
+              "value": 0
+            },
+            {
+              "name": "core_1",
+              "value": 1
+            },
+            {
+              "name": "any",
+              "value": 2
+            }
+          ],
+          "default_bits": 2
+        },
+        {
+          "id": 4,
+          "name": "priority",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 10,
+          "min_bits": 1,
+          "max_bits": 20
+        },
+        {
+          "id": 5,
+          "name": "stack_bytes",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "bytes",
+          "ref": null,
+          "values": [],
+          "default_bits": 4096,
+          "min_bits": 3072,
+          "max_bits": 16384
+        },
+        {
+          "id": 256,
+          "name": "ticks",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 257,
+          "name": "overruns",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 258,
+          "name": "last_run_us",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 259,
+          "name": "max_run_us",
+          "kind": "signal",
+          "type": "u32"
+        }
+      ],
+      "pins": [],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 32,
+      "name": "controller.cascade_pid",
+      "loops": [
+        "realtime"
+      ],
+      "hash": 3127458847,
+      "items": [
+        {
+          "id": 1,
+          "name": "actuator",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "ref_ticks_after"
+          ],
+          "unit": "",
+          "ref": "actuator",
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 2,
+          "name": "feedback",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": "feedback",
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 16,
+          "name": "mode",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "open_loop",
+              "value": 0
+            },
+            {
+              "name": "velocity",
+              "value": 1
+            },
+            {
+              "name": "position",
+              "value": 2
+            }
+          ],
+          "default_bits": 0
+        },
+        {
+          "id": 17,
+          "name": "duty_limit",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 0,
+          "max_bits": 1065353216
+        },
+        {
+          "id": 18,
+          "name": "velocity_limit",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "rad/s",
+          "ref": null,
+          "values": [],
+          "default_bits": 1120403456,
+          "min_bits": 981668463,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 32,
+          "name": "vel.kp",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 33,
+          "name": "vel.ki",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 34,
+          "name": "vel.kd",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 35,
+          "name": "vel.d_cutoff",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1167867904
+        },
+        {
+          "id": 48,
+          "name": "pos.kp",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 49,
+          "name": "pos.ki",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 50,
+          "name": "pos.kd",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 51,
+          "name": "pos.d_cutoff",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1167867904
+        },
+        {
+          "id": 256,
+          "name": "position",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "velocity",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 258,
+          "name": "duty",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 259,
+          "name": "velocity_target",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 260,
+          "name": "waiting_for_command",
+          "kind": "signal",
+          "type": "bool"
+        },
+        {
+          "id": 272,
+          "name": "vel.error",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 273,
+          "name": "vel.p_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 274,
+          "name": "vel.i_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 275,
+          "name": "vel.d_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 276,
+          "name": "vel.integrator",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 288,
+          "name": "pos.error",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 289,
+          "name": "pos.p_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 290,
+          "name": "pos.i_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 291,
+          "name": "pos.d_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 292,
+          "name": "pos.integrator",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 512,
+          "name": "velocity_sp",
+          "kind": "input",
+          "type": "f32"
+        },
+        {
+          "id": 513,
+          "name": "position_sp",
+          "kind": "input",
+          "type": "f32"
+        },
+        {
+          "id": 514,
+          "name": "duty_sp",
+          "kind": "input",
+          "type": "f32"
+        }
+      ],
+      "pins": [],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 33,
+      "name": "actuator.pwm_dir",
+      "loops": [
+        "realtime"
+      ],
+      "hash": 2061493841,
+      "items": [
+        {
+          "id": 1,
+          "name": "pwm_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 2,
+          "name": "dir_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 3,
+          "name": "invert",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 4,
+          "name": "duty_limit",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 0,
+          "max_bits": 1065353216
+        },
+        {
+          "id": 5,
+          "name": "pwm_freq_hz",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 25000,
+          "min_bits": 5000,
+          "max_bits": 100000
+        },
+        {
+          "id": 6,
+          "name": "unit",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 256,
+          "name": "applied_duty",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "forced",
+          "kind": "signal",
+          "type": "bool"
+        }
+      ],
+      "pins": [
+        {
+          "param": 1,
+          "function": "motor_pwm",
+          "group": 0,
+          "unit": 6,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 2,
+          "function": "gpio_out",
+          "group": 0,
+          "unit": null,
+          "sub_unit": null,
+          "remote": false
+        }
+      ],
+      "frequency": 5,
+      "remote_node": null
+    },
+    {
+      "id": 34,
+      "name": "feedback.quadrature",
+      "loops": [
+        "realtime"
+      ],
+      "hash": 959037060,
+      "items": [
+        {
+          "id": 1,
+          "name": "pin_a",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 2,
+          "name": "pin_b",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 3,
+          "name": "pullup",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1
+        },
+        {
+          "id": 4,
+          "name": "counts_per_rev",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1152647168,
+          "min_bits": 1065353216,
+          "max_bits": 1232348160
+        },
+        {
+          "id": 5,
+          "name": "gear_ratio",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 981668463,
+          "max_bits": 1176256512
+        },
+        {
+          "id": 6,
+          "name": "velocity_cutoff",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 1106247680,
+          "min_bits": 0,
+          "max_bits": 1167867904
+        },
+        {
+          "id": 7,
+          "name": "invert",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 8,
+          "name": "glitch_ns",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "ns",
+          "ref": null,
+          "values": [],
+          "default_bits": 1000,
+          "min_bits": 0,
+          "max_bits": 10000
+        },
+        {
+          "id": 9,
+          "name": "unit",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 258,
+          "name": "count",
+          "kind": "signal",
+          "type": "i32"
+        },
+        {
+          "id": 256,
+          "name": "velocity",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "position",
+          "kind": "signal",
+          "type": "f32"
+        }
+      ],
+      "pins": [
+        {
+          "param": 1,
+          "function": "encoder_a",
+          "group": 1,
+          "unit": 9,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 2,
+          "function": "encoder_b",
+          "group": 1,
+          "unit": 9,
+          "sub_unit": null,
+          "remote": false
+        }
+      ],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 35,
+      "name": "actuator.servo_pwm",
+      "loops": [
+        "realtime",
+        "non_realtime"
+      ],
+      "hash": 419384585,
+      "items": [
+        {
+          "id": 1,
+          "name": "pwm_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 2,
+          "name": "pwm_freq_hz",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 50,
+          "min_bits": 50,
+          "max_bits": 333
+        },
+        {
+          "id": 3,
+          "name": "min_pulse_us",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "us",
+          "ref": null,
+          "values": [],
+          "default_bits": 1000,
+          "min_bits": 300,
+          "max_bits": 2700
+        },
+        {
+          "id": 4,
+          "name": "max_pulse_us",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "us",
+          "ref": null,
+          "values": [],
+          "default_bits": 2000,
+          "min_bits": 300,
+          "max_bits": 2700
+        },
+        {
+          "id": 5,
+          "name": "min_angle",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 3217625051,
+          "min_bits": 3234402267,
+          "max_bits": 1086918619
+        },
+        {
+          "id": 6,
+          "name": "max_angle",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 1070141403,
+          "min_bits": 3234402267,
+          "max_bits": 1086918619
+        },
+        {
+          "id": 7,
+          "name": "limit_min",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 3217625051,
+          "min_bits": 3234402267,
+          "max_bits": 1086918619
+        },
+        {
+          "id": 8,
+          "name": "limit_max",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 1070141403,
+          "min_bits": 3234402267,
+          "max_bits": 1086918619
+        },
+        {
+          "id": 9,
+          "name": "invert",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 10,
+          "name": "disarm_mode",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "stop_pwm",
+              "value": 0
+            },
+            {
+              "name": "hold_park",
+              "value": 1
+            }
+          ],
+          "default_bits": 0
+        },
+        {
+          "id": 11,
+          "name": "park_position",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 3234402267,
+          "max_bits": 1086918619
+        },
+        {
+          "id": 12,
+          "name": "trim",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 3204448256,
+          "max_bits": 1056964608
+        },
+        {
+          "id": 13,
+          "name": "max_speed",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "rad/s",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1120403456
+        },
+        {
+          "id": 14,
+          "name": "unit",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 15,
+          "name": "ledc_timer",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 256,
+          "name": "target_position",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "applied_position",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 258,
+          "name": "applied_pulse_us",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 259,
+          "name": "output_active",
+          "kind": "signal",
+          "type": "bool"
+        },
+        {
+          "id": 260,
+          "name": "waiting_for_command",
+          "kind": "signal",
+          "type": "bool"
+        },
+        {
+          "id": 512,
+          "name": "position_sp",
+          "kind": "input",
+          "type": "f32"
+        }
+      ],
+      "pins": [
+        {
+          "param": 1,
+          "function": "servo_pwm",
+          "group": 0,
+          "unit": 14,
+          "sub_unit": 15,
+          "remote": false
+        }
+      ],
+      "frequency": 2,
+      "remote_node": null
+    },
+    {
+      "id": 36,
+      "name": "actuator.aux_pwm_dir",
+      "loops": [
+        "realtime"
+      ],
+      "hash": 3998107177,
+      "items": [
+        {
+          "id": 1,
+          "name": "pwm_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 2,
+          "name": "dir_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 3,
+          "name": "invert",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 4,
+          "name": "duty_limit",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 0,
+          "max_bits": 1065353216
+        },
+        {
+          "id": 5,
+          "name": "pwm_freq_hz",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 25000,
+          "min_bits": 5000,
+          "max_bits": 100000
+        },
+        {
+          "id": 6,
+          "name": "node",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": "link",
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 7,
+          "name": "unit",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 256,
+          "name": "applied_duty",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "forced",
+          "kind": "signal",
+          "type": "bool"
+        }
+      ],
+      "pins": [
+        {
+          "param": 1,
+          "function": "motor_pwm",
+          "group": 0,
+          "unit": 7,
+          "sub_unit": null,
+          "remote": true
+        },
+        {
+          "param": 2,
+          "function": "gpio_out",
+          "group": 0,
+          "unit": null,
+          "sub_unit": null,
+          "remote": true
+        }
+      ],
+      "frequency": 5,
+      "remote_node": 6
+    },
+    {
+      "id": 37,
+      "name": "feedback.aux_quadrature",
+      "loops": [
+        "realtime"
+      ],
+      "hash": 425968244,
+      "items": [
+        {
+          "id": 1,
+          "name": "pin_a",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 2,
+          "name": "pin_b",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 3,
+          "name": "pullup",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1
+        },
+        {
+          "id": 4,
+          "name": "counts_per_rev",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1152647168,
+          "min_bits": 1065353216,
+          "max_bits": 1232348160
+        },
+        {
+          "id": 5,
+          "name": "gear_ratio",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 981668463,
+          "max_bits": 1176256512
+        },
+        {
+          "id": 6,
+          "name": "velocity_cutoff",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 1106247680,
+          "min_bits": 0,
+          "max_bits": 1167867904
+        },
+        {
+          "id": 7,
+          "name": "invert",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 8,
+          "name": "glitch_ns",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "ns",
+          "ref": null,
+          "values": [],
+          "default_bits": 1000,
+          "min_bits": 0,
+          "max_bits": 10000
+        },
+        {
+          "id": 9,
+          "name": "node",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": "link",
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 10,
+          "name": "unit",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 258,
+          "name": "count",
+          "kind": "signal",
+          "type": "i32"
+        },
+        {
+          "id": 256,
+          "name": "velocity",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "position",
+          "kind": "signal",
+          "type": "f32"
+        }
+      ],
+      "pins": [
+        {
+          "param": 1,
+          "function": "encoder_a",
+          "group": 1,
+          "unit": 10,
+          "sub_unit": null,
+          "remote": true
+        },
+        {
+          "param": 2,
+          "function": "encoder_b",
+          "group": 1,
+          "unit": 10,
+          "sub_unit": null,
+          "remote": true
+        }
+      ],
+      "frequency": null,
+      "remote_node": 9
+    },
+    {
+      "id": 38,
+      "name": "actuator.aux_servo_pwm",
+      "loops": [
+        "realtime",
+        "non_realtime"
+      ],
+      "hash": 1828896228,
+      "items": [
+        {
+          "id": 1,
+          "name": "pwm_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 2,
+          "name": "pwm_freq_hz",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 50,
+          "min_bits": 50,
+          "max_bits": 333
+        },
+        {
+          "id": 3,
+          "name": "min_pulse_us",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "us",
+          "ref": null,
+          "values": [],
+          "default_bits": 1000,
+          "min_bits": 300,
+          "max_bits": 2700
+        },
+        {
+          "id": 4,
+          "name": "max_pulse_us",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "us",
+          "ref": null,
+          "values": [],
+          "default_bits": 2000,
+          "min_bits": 300,
+          "max_bits": 2700
+        },
+        {
+          "id": 5,
+          "name": "min_angle",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 3217625051,
+          "min_bits": 3234402267,
+          "max_bits": 1086918619
+        },
+        {
+          "id": 6,
+          "name": "max_angle",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 1070141403,
+          "min_bits": 3234402267,
+          "max_bits": 1086918619
+        },
+        {
+          "id": 7,
+          "name": "limit_min",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 3217625051,
+          "min_bits": 3234402267,
+          "max_bits": 1086918619
+        },
+        {
+          "id": 8,
+          "name": "limit_max",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 1070141403,
+          "min_bits": 3234402267,
+          "max_bits": 1086918619
+        },
+        {
+          "id": 9,
+          "name": "invert",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 10,
+          "name": "disarm_mode",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "stop_pwm",
+              "value": 0
+            },
+            {
+              "name": "hold_park",
+              "value": 1
+            }
+          ],
+          "default_bits": 0
+        },
+        {
+          "id": 11,
+          "name": "park_position",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 3234402267,
+          "max_bits": 1086918619
+        },
+        {
+          "id": 12,
+          "name": "trim",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "rad",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 3204448256,
+          "max_bits": 1056964608
+        },
+        {
+          "id": 13,
+          "name": "max_speed",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "rad/s",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1120403456
+        },
+        {
+          "id": 14,
+          "name": "node",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": "link",
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 15,
+          "name": "unit",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 16,
+          "name": "ledc_timer",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 256,
+          "name": "target_position",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "applied_position",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 258,
+          "name": "applied_pulse_us",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 259,
+          "name": "output_active",
+          "kind": "signal",
+          "type": "bool"
+        },
+        {
+          "id": 260,
+          "name": "waiting_for_command",
+          "kind": "signal",
+          "type": "bool"
+        },
+        {
+          "id": 512,
+          "name": "position_sp",
+          "kind": "input",
+          "type": "f32"
+        }
+      ],
+      "pins": [
+        {
+          "param": 1,
+          "function": "servo_pwm",
+          "group": 0,
+          "unit": 15,
+          "sub_unit": 16,
+          "remote": true
+        }
+      ],
+      "frequency": 2,
+      "remote_node": 14
+    },
+    {
+      "id": 39,
+      "name": "controller.aux_cascade_pid",
+      "loops": [
+        "realtime",
+        "non_realtime"
+      ],
+      "hash": 3498221498,
+      "items": [
+        {
+          "id": 1,
+          "name": "node",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": "link",
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 2,
+          "name": "pwm_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 3,
+          "name": "dir_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 4,
+          "name": "pin_a",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 5,
+          "name": "pin_b",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 6,
+          "name": "pwm_freq_hz",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 25000,
+          "min_bits": 5000,
+          "max_bits": 100000
+        },
+        {
+          "id": 7,
+          "name": "pullup",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1
+        },
+        {
+          "id": 8,
+          "name": "glitch_ns",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "ns",
+          "ref": null,
+          "values": [],
+          "default_bits": 1000,
+          "min_bits": 0,
+          "max_bits": 10000
+        },
+        {
+          "id": 9,
+          "name": "control_hz",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 1000,
+          "min_bits": 1,
+          "max_bits": 1000
+        },
+        {
+          "id": 10,
+          "name": "telemetry",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "basic",
+              "value": 0
+            },
+            {
+              "name": "full",
+              "value": 1
+            }
+          ],
+          "default_bits": 0
+        },
+        {
+          "id": 16,
+          "name": "mode",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "open_loop",
+              "value": 0
+            },
+            {
+              "name": "velocity",
+              "value": 1
+            },
+            {
+              "name": "position",
+              "value": 2
+            }
+          ],
+          "default_bits": 0
+        },
+        {
+          "id": 17,
+          "name": "duty_limit",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 0,
+          "max_bits": 1065353216
+        },
+        {
+          "id": 18,
+          "name": "velocity_limit",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "rad/s",
+          "ref": null,
+          "values": [],
+          "default_bits": 1120403456,
+          "min_bits": 981668463,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 32,
+          "name": "vel.kp",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 33,
+          "name": "vel.ki",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 34,
+          "name": "vel.kd",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 35,
+          "name": "vel.d_cutoff",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1167867904
+        },
+        {
+          "id": 48,
+          "name": "pos.kp",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 49,
+          "name": "pos.ki",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 50,
+          "name": "pos.kd",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 51,
+          "name": "pos.d_cutoff",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist",
+            "tune"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1167867904
+        },
+        {
+          "id": 64,
+          "name": "motor_invert",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 65,
+          "name": "motor_duty_cap",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 0,
+          "max_bits": 1065353216
+        },
+        {
+          "id": 66,
+          "name": "counts_per_rev",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1152647168,
+          "min_bits": 1065353216,
+          "max_bits": 1232348160
+        },
+        {
+          "id": 67,
+          "name": "gear_ratio",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 981668463,
+          "max_bits": 1176256512
+        },
+        {
+          "id": 68,
+          "name": "velocity_cutoff",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 1106247680,
+          "min_bits": 0,
+          "max_bits": 1167867904
+        },
+        {
+          "id": 69,
+          "name": "encoder_invert",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 11,
+          "name": "motor_unit",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 12,
+          "name": "encoder_unit",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 256,
+          "name": "position",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "velocity",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 258,
+          "name": "duty",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 259,
+          "name": "velocity_target",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 260,
+          "name": "waiting_for_command",
+          "kind": "signal",
+          "type": "bool"
+        },
+        {
+          "id": 261,
+          "name": "params_pending",
+          "kind": "signal",
+          "type": "bool"
+        },
+        {
+          "id": 262,
+          "name": "state_age_us",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 272,
+          "name": "vel.error",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 273,
+          "name": "vel.p_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 274,
+          "name": "vel.i_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 275,
+          "name": "vel.d_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 276,
+          "name": "vel.integrator",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 288,
+          "name": "pos.error",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 289,
+          "name": "pos.p_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 290,
+          "name": "pos.i_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 291,
+          "name": "pos.d_term",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 292,
+          "name": "pos.integrator",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 512,
+          "name": "velocity_sp",
+          "kind": "input",
+          "type": "f32"
+        },
+        {
+          "id": 513,
+          "name": "position_sp",
+          "kind": "input",
+          "type": "f32"
+        },
+        {
+          "id": 514,
+          "name": "duty_sp",
+          "kind": "input",
+          "type": "f32"
+        }
+      ],
+      "pins": [
+        {
+          "param": 2,
+          "function": "motor_pwm",
+          "group": 0,
+          "unit": 11,
+          "sub_unit": null,
+          "remote": true
+        },
+        {
+          "param": 3,
+          "function": "gpio_out",
+          "group": 0,
+          "unit": null,
+          "sub_unit": null,
+          "remote": true
+        },
+        {
+          "param": 4,
+          "function": "encoder_a",
+          "group": 1,
+          "unit": 12,
+          "sub_unit": null,
+          "remote": true
+        },
+        {
+          "param": 5,
+          "function": "encoder_b",
+          "group": 1,
+          "unit": 12,
+          "sub_unit": null,
+          "remote": true
+        }
+      ],
+      "frequency": 6,
+      "remote_node": 1
+    },
+    {
+      "id": 48,
+      "name": "imu.bno055",
+      "loops": [
+        "non_realtime"
+      ],
+      "hash": 1984091515,
+      "items": [
+        {
+          "id": 1,
+          "name": "sda_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 2,
+          "name": "scl_pin",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 3,
+          "name": "address",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 40,
+          "min_bits": 40,
+          "max_bits": 41
+        },
+        {
+          "id": 4,
+          "name": "bus_hz",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 400000,
+          "min_bits": 100000,
+          "max_bits": 400000
+        },
+        {
+          "id": 5,
+          "name": "timeout_ms",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 10,
+          "min_bits": 10,
+          "max_bits": 20
+        },
+        {
+          "id": 6,
+          "name": "startup_mode",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 12,
+          "min_bits": 0,
+          "max_bits": 12
+        },
+        {
+          "id": 7,
+          "name": "unit",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 64,
+          "name": "calibration.valid",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 65,
+          "name": "calibration.has_sic",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 66,
+          "name": "calibration.accel_x",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 67,
+          "name": "calibration.accel_y",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 68,
+          "name": "calibration.accel_z",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 69,
+          "name": "calibration.accel_radius",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 32767
+        },
+        {
+          "id": 70,
+          "name": "calibration.gyro_x",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 71,
+          "name": "calibration.gyro_y",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 72,
+          "name": "calibration.gyro_z",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 73,
+          "name": "calibration.mag_x",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 74,
+          "name": "calibration.mag_y",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 75,
+          "name": "calibration.mag_z",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 76,
+          "name": "calibration.mag_radius",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 32767
+        },
+        {
+          "id": 77,
+          "name": "calibration.sic_0",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 78,
+          "name": "calibration.sic_1",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 79,
+          "name": "calibration.sic_2",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 80,
+          "name": "calibration.sic_3",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 81,
+          "name": "calibration.sic_4",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 82,
+          "name": "calibration.sic_5",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 83,
+          "name": "calibration.sic_6",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 84,
+          "name": "calibration.sic_7",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 85,
+          "name": "calibration.sic_8",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 86,
+          "name": "calibration.gyro_scale_x",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 87,
+          "name": "calibration.gyro_scale_y",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 88,
+          "name": "calibration.gyro_scale_z",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 89,
+          "name": "calibration.accel_scale_x",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 90,
+          "name": "calibration.accel_scale_y",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 91,
+          "name": "calibration.accel_scale_z",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 92,
+          "name": "calibration.linear_accel_scale_x",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 93,
+          "name": "calibration.linear_accel_scale_y",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 94,
+          "name": "calibration.linear_accel_scale_z",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 95,
+          "name": "calibration.gravity_scale_x",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 96,
+          "name": "calibration.gravity_scale_y",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 97,
+          "name": "calibration.gravity_scale_z",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 98,
+          "name": "calibration.mag_scale_x",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 99,
+          "name": "calibration.mag_scale_y",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 100,
+          "name": "calibration.mag_scale_z",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 101,
+          "name": "calibration.temperature_scale",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 1036831949,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 256,
+          "name": "yaw",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "roll",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 258,
+          "name": "pitch",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 259,
+          "name": "quaternion.w",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 260,
+          "name": "quaternion.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 261,
+          "name": "quaternion.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 262,
+          "name": "quaternion.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 263,
+          "name": "linear_accel.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 264,
+          "name": "linear_accel.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 265,
+          "name": "linear_accel.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 266,
+          "name": "gravity.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 267,
+          "name": "gravity.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 268,
+          "name": "gravity.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 269,
+          "name": "accel.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 270,
+          "name": "accel.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 271,
+          "name": "accel.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 272,
+          "name": "gyro.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 273,
+          "name": "gyro.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 274,
+          "name": "gyro.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 275,
+          "name": "mag.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 276,
+          "name": "mag.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 277,
+          "name": "mag.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 278,
+          "name": "temperature",
+          "kind": "signal",
+          "type": "i32"
+        },
+        {
+          "id": 279,
+          "name": "calibration_status.sys",
+          "kind": "signal",
+          "type": "u8"
+        },
+        {
+          "id": 280,
+          "name": "calibration_status.gyro",
+          "kind": "signal",
+          "type": "u8"
+        },
+        {
+          "id": 281,
+          "name": "calibration_status.accel",
+          "kind": "signal",
+          "type": "u8"
+        },
+        {
+          "id": 282,
+          "name": "calibration_status.mag",
+          "kind": "signal",
+          "type": "u8"
+        },
+        {
+          "id": 283,
+          "name": "valid",
+          "kind": "signal",
+          "type": "bool"
+        },
+        {
+          "id": 284,
+          "name": "sample_age_us",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 285,
+          "name": "sample_count",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 286,
+          "name": "available",
+          "kind": "signal",
+          "type": "u16"
+        },
+        {
+          "id": 287,
+          "name": "actual_mode",
+          "kind": "signal",
+          "type": "u8"
+        }
+      ],
+      "pins": [
+        {
+          "param": 1,
+          "function": "i2c_sda",
+          "group": 1,
+          "unit": 7,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 2,
+          "function": "i2c_scl",
+          "group": 1,
+          "unit": 7,
+          "sub_unit": null,
+          "remote": false
+        }
+      ],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 64,
+      "name": "bus.spi",
+      "loops": [
+        "realtime"
+      ],
+      "hash": 683633203,
+      "items": [
+        {
+          "id": 1,
+          "name": "sclk",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 2,
+          "name": "mosi",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 3,
+          "name": "miso",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 4,
+          "name": "cs0",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 5,
+          "name": "cs1",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 6,
+          "name": "cs2",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 7,
+          "name": "cs3",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 8,
+          "name": "boot0",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 9,
+          "name": "spi_mode",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 3
+        },
+        {
+          "id": 10,
+          "name": "clock_hz",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 10000000,
+          "min_bits": 1000000,
+          "max_bits": 60000000
+        },
+        {
+          "id": 11,
+          "name": "unit",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        }
+      ],
+      "pins": [
+        {
+          "param": 1,
+          "function": "spi_sclk",
+          "group": 1,
+          "unit": 11,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 2,
+          "function": "spi_mosi",
+          "group": 1,
+          "unit": 11,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 3,
+          "function": "spi_miso",
+          "group": 1,
+          "unit": 11,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 4,
+          "function": "spi_cs",
+          "group": 1,
+          "unit": 11,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 5,
+          "function": "spi_cs",
+          "group": 1,
+          "unit": 11,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 6,
+          "function": "spi_cs",
+          "group": 1,
+          "unit": 11,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 7,
+          "function": "spi_cs",
+          "group": 1,
+          "unit": 11,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 8,
+          "function": "gpio_out",
+          "group": 0,
+          "unit": null,
+          "sub_unit": null,
+          "remote": false
+        }
+      ],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 65,
+      "name": "bus.i2c",
+      "loops": [
+        "non_realtime"
+      ],
+      "hash": 3160294357,
+      "items": [
+        {
+          "id": 1,
+          "name": "unit",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "hw_unit"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 2,
+          "name": "sda",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 3,
+          "name": "scl",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 4,
+          "name": "boot0",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 5,
+          "name": "clock_hz",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 400000,
+          "min_bits": 100000,
+          "max_bits": 400000
+        },
+        {
+          "id": 6,
+          "name": "timeout_ms",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist"
+          ],
+          "unit": "ms",
+          "ref": null,
+          "values": [],
+          "default_bits": 10,
+          "min_bits": 10,
+          "max_bits": 20
+        }
+      ],
+      "pins": [
+        {
+          "param": 2,
+          "function": "i2c_sda",
+          "group": 1,
+          "unit": 1,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 3,
+          "function": "i2c_scl",
+          "group": 1,
+          "unit": 1,
+          "sub_unit": null,
+          "remote": false
+        },
+        {
+          "param": 4,
+          "function": "gpio_out",
+          "group": 0,
+          "unit": null,
+          "sub_unit": null,
+          "remote": false
+        }
+      ],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 66,
+      "name": "bus.sim",
+      "loops": [
+        "realtime",
+        "non_realtime"
+      ],
+      "hash": 795131812,
+      "items": [
+        {
+          "id": 1,
+          "name": "transport",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "spi",
+              "value": 1
+            },
+            {
+              "name": "i2c",
+              "value": 2
+            }
+          ],
+          "default_bits": 1
+        },
+        {
+          "id": 2,
+          "name": "present_mask",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 65535,
+          "min_bits": 0,
+          "max_bits": 65535
+        },
+        {
+          "id": 3,
+          "name": "loss_permille",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist"
+          ],
+          "unit": "permille",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1000
+        },
+        {
+          "id": 256,
+          "name": "exchanges",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 257,
+          "name": "dropped",
+          "kind": "signal",
+          "type": "u32"
+        }
+      ],
+      "pins": [],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 72,
+      "name": "link.aux",
+      "loops": [
+        "realtime",
+        "non_realtime"
+      ],
+      "hash": 4218742537,
+      "items": [
+        {
+          "id": 1,
+          "name": "bus",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": "bus",
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 2,
+          "name": "node_id",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 127
+        },
+        {
+          "id": 3,
+          "name": "nrst",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "gpio"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 255
+        },
+        {
+          "id": 4,
+          "name": "timeout_ms",
+          "kind": "param",
+          "type": "u16",
+          "flags": [
+            "persist",
+            "locked_while_armed"
+          ],
+          "unit": "ms",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1000
+        },
+        {
+          "id": 256,
+          "name": "state",
+          "kind": "signal",
+          "type": "enum"
+        },
+        {
+          "id": 257,
+          "name": "good_cycles",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 258,
+          "name": "lost_cycles",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 259,
+          "name": "reply_age_us",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 260,
+          "name": "effective_timeout_ms",
+          "kind": "signal",
+          "type": "u16"
+        },
+        {
+          "id": 261,
+          "name": "link_version",
+          "kind": "signal",
+          "type": "u8"
+        },
+        {
+          "id": 262,
+          "name": "fw_version",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 263,
+          "name": "build_id",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 264,
+          "name": "mcu",
+          "kind": "signal",
+          "type": "enum"
+        },
+        {
+          "id": 265,
+          "name": "transport",
+          "kind": "signal",
+          "type": "enum"
+        },
+        {
+          "id": 266,
+          "name": "program",
+          "kind": "signal",
+          "type": "enum"
+        },
+        {
+          "id": 267,
+          "name": "reset_count",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 268,
+          "name": "last_refusal",
+          "kind": "signal",
+          "type": "u16"
+        },
+        {
+          "id": 269,
+          "name": "board_id",
+          "kind": "signal",
+          "type": "u16"
+        },
+        {
+          "id": 270,
+          "name": "hwcaps_hash",
+          "kind": "signal",
+          "type": "u32"
+        }
+      ],
+      "pins": [
+        {
+          "param": 3,
+          "function": "gpio_open_drain",
+          "group": 0,
+          "unit": null,
+          "sub_unit": null,
+          "remote": false
+        }
+      ],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 112,
+      "name": "actuator.mock",
+      "loops": [
+        "realtime"
+      ],
+      "hash": 4212229697,
+      "items": [
+        {
+          "id": 1,
+          "name": "tau_s",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "s",
+          "ref": null,
+          "values": [],
+          "default_bits": 1036831949,
+          "min_bits": 981668463,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 2,
+          "name": "gain",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1092616192,
+          "min_bits": 0,
+          "max_bits": 1148846080
+        },
+        {
+          "id": 3,
+          "name": "deadband",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1017370378,
+          "min_bits": 0,
+          "max_bits": 1065353216
+        },
+        {
+          "id": 4,
+          "name": "duty_limit",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 0,
+          "max_bits": 1065353216
+        },
+        {
+          "id": 5,
+          "name": "one_tick_delay",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1
+        },
+        {
+          "id": 258,
+          "name": "applied_duty",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 256,
+          "name": "velocity",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "position",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 512,
+          "name": "duty",
+          "kind": "input",
+          "type": "f32"
+        }
+      ],
+      "pins": [],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 113,
+      "name": "feedback.mock",
+      "loops": [
+        "realtime"
+      ],
+      "hash": 3031816838,
+      "items": [
+        {
+          "id": 1,
+          "name": "actuator",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "ref_ticks_after"
+          ],
+          "unit": "",
+          "ref": "actuator",
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 2,
+          "name": "counts_per_rev",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1152647168,
+          "min_bits": 1065353216,
+          "max_bits": 1232348160
+        },
+        {
+          "id": 3,
+          "name": "gear_ratio",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1065353216,
+          "min_bits": 981668463,
+          "max_bits": 1176256512
+        },
+        {
+          "id": 4,
+          "name": "velocity_cutoff",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "Hz",
+          "ref": null,
+          "values": [],
+          "default_bits": 1106247680,
+          "min_bits": 0,
+          "max_bits": 1167867904
+        },
+        {
+          "id": 5,
+          "name": "noise_counts",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 1120403456
+        },
+        {
+          "id": 6,
+          "name": "noise_seed",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 1,
+          "min_bits": 1,
+          "max_bits": 4294967295
+        },
+        {
+          "id": 258,
+          "name": "count",
+          "kind": "signal",
+          "type": "i32"
+        },
+        {
+          "id": 256,
+          "name": "velocity",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "position",
+          "kind": "signal",
+          "type": "f32"
+        }
+      ],
+      "pins": [],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 114,
+      "name": "imu.mock",
+      "loops": [
+        "non_realtime"
+      ],
+      "hash": 3340609231,
+      "items": [
+        {
+          "id": 1,
+          "name": "rate",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "rad/s",
+          "ref": null,
+          "values": [],
+          "default_bits": 1036831949,
+          "min_bits": 3267887104,
+          "max_bits": 1120403456
+        },
+        {
+          "id": 6,
+          "name": "startup_mode",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 12,
+          "min_bits": 0,
+          "max_bits": 12
+        },
+        {
+          "id": 64,
+          "name": "calibration.valid",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 65,
+          "name": "calibration.has_sic",
+          "kind": "param",
+          "type": "bool",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 66,
+          "name": "calibration.accel_x",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 67,
+          "name": "calibration.accel_y",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 68,
+          "name": "calibration.accel_z",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 69,
+          "name": "calibration.accel_radius",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 32767
+        },
+        {
+          "id": 70,
+          "name": "calibration.gyro_x",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 71,
+          "name": "calibration.gyro_y",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 72,
+          "name": "calibration.gyro_z",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 73,
+          "name": "calibration.mag_x",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 74,
+          "name": "calibration.mag_y",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 75,
+          "name": "calibration.mag_z",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 76,
+          "name": "calibration.mag_radius",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 32767
+        },
+        {
+          "id": 77,
+          "name": "calibration.sic_0",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 78,
+          "name": "calibration.sic_1",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 79,
+          "name": "calibration.sic_2",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 80,
+          "name": "calibration.sic_3",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 81,
+          "name": "calibration.sic_4",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 82,
+          "name": "calibration.sic_5",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 83,
+          "name": "calibration.sic_6",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 84,
+          "name": "calibration.sic_7",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 85,
+          "name": "calibration.sic_8",
+          "kind": "param",
+          "type": "i32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 4294934528,
+          "max_bits": 32767
+        },
+        {
+          "id": 256,
+          "name": "yaw",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "roll",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 258,
+          "name": "pitch",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 259,
+          "name": "quaternion.w",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 260,
+          "name": "quaternion.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 261,
+          "name": "quaternion.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 262,
+          "name": "quaternion.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 263,
+          "name": "linear_accel.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 264,
+          "name": "linear_accel.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 265,
+          "name": "linear_accel.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 266,
+          "name": "gravity.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 267,
+          "name": "gravity.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 268,
+          "name": "gravity.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 269,
+          "name": "accel.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 270,
+          "name": "accel.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 271,
+          "name": "accel.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 272,
+          "name": "gyro.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 273,
+          "name": "gyro.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 274,
+          "name": "gyro.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 275,
+          "name": "mag.x",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 276,
+          "name": "mag.y",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 277,
+          "name": "mag.z",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 278,
+          "name": "temperature",
+          "kind": "signal",
+          "type": "i32"
+        },
+        {
+          "id": 279,
+          "name": "calibration_status.sys",
+          "kind": "signal",
+          "type": "u8"
+        },
+        {
+          "id": 280,
+          "name": "calibration_status.gyro",
+          "kind": "signal",
+          "type": "u8"
+        },
+        {
+          "id": 281,
+          "name": "calibration_status.accel",
+          "kind": "signal",
+          "type": "u8"
+        },
+        {
+          "id": 282,
+          "name": "calibration_status.mag",
+          "kind": "signal",
+          "type": "u8"
+        },
+        {
+          "id": 283,
+          "name": "valid",
+          "kind": "signal",
+          "type": "bool"
+        },
+        {
+          "id": 284,
+          "name": "sample_age_us",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 285,
+          "name": "sample_count",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 286,
+          "name": "available",
+          "kind": "signal",
+          "type": "u16"
+        },
+        {
+          "id": 287,
+          "name": "actual_mode",
+          "kind": "signal",
+          "type": "u8"
+        }
+      ],
+      "pins": [],
+      "frequency": null,
+      "remote_node": null
+    },
+    {
+      "id": 115,
+      "name": "fusion.mock",
+      "loops": [
+        "realtime",
+        "non_realtime"
+      ],
+      "hash": 1217275526,
+      "items": [
+        {
+          "id": 1,
+          "name": "feedback",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "source"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 256,
+          "name": "feedback.value",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 257,
+          "name": "feedback.age_us",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 2,
+          "name": "imu",
+          "kind": "param",
+          "type": "u32",
+          "flags": [
+            "reboot_required",
+            "persist",
+            "source"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0
+        },
+        {
+          "id": 258,
+          "name": "imu.value",
+          "kind": "signal",
+          "type": "f32"
+        },
+        {
+          "id": 259,
+          "name": "imu.age_us",
+          "kind": "signal",
+          "type": "u32"
+        },
+        {
+          "id": 260,
+          "name": "combined",
+          "kind": "signal",
+          "type": "f32"
+        }
+      ],
+      "pins": [],
+      "frequency": null,
+      "remote_node": null
+    }
+  ]
+}

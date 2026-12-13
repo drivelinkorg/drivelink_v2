@@ -30,3 +30,18 @@ wiring across entries.
 
 The host superbuild fetches a SHA256-pinned static rapidyaml bundle. Colcon
 continues to build `libdrivelink` independently of this target.
+
+## Planning catalogue
+
+`drivelink/planning_data.hpp` reads the versioned JSON catalogue into
+`PlanningCatalogue`. Use `parsePlanningCatalogue` with text or
+`loadPlanningCatalogue` with the application's absolute executable path.
+The loader uses `planning.json` next to the executable in development and
+on Windows. A Linux installation can also use `share/drivelink-cli/planning.json`
+under its prefix. An explicit file path takes precedence and errors identify
+the selected file and the invalid field when available.
+
+Use catalogue files generated from trusted definitions. Compatibility hashes
+identify the definitions used by a firmware build. The hashes do not
+authenticate the file itself. See [protocol definitions](../../docs/protocol/definitions.md)
+for generation instructions.
