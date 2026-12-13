@@ -1,6 +1,6 @@
 # M12a — Planning metadata and SDK model
 
-Next: package the catalogue and verify installed lookup in step 5.
+Next: complete validation and open the M12a PR in step 6.
 
 M12 lets a user ask DriveLink to choose pins and peripheral units, review
 the resolved configuration, then use the existing validation, diff and
@@ -58,7 +58,7 @@ Keep the typed SDK independent of Qt, firmware and JSON libraries.
   descriptor override. Cover separate aux boards, missing identities and
   mismatches. Verify discovery and explicit configuration still work when
   planning fails.
-- [ ] **5. Ship and document the data.** Make the catalogue available in
+- [x] **5. Ship and document the data.** Make the catalogue available in
   the host build tree, CMake install, Windows staging in `tools/package_win.py`
   and the Linux CLI package in `tools/package_linux.py`. Test lookup from
   outside the source tree and with an override. Extend the installed

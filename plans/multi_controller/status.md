@@ -50,8 +50,8 @@ phase. The phase's planning stage re-rates it.
 | M13 | GUI pin pickers and auto-assign | 5 | 5 | planned | |
 | M14 | H723 UART host link | 4 | 4 | planned | |
 
-M12a has a recorded plan. Coding awaits explicit approval. See the
-[next step](phase-m12a.md) before resuming.
+M12a has implemented the catalogue, SDK model and package integration.
+See the [checklist](phase-m12a.md) for the remaining validation.
 
 Why the highest ratings:
 - **M12a and M12b (I 9).** The CLI and M13 share the verified allocation
