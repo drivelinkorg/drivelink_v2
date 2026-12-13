@@ -220,7 +220,7 @@ def agent_flow(cli_new, agent_new, work):
     catalogue = Path('/usr/share/drivelink-cli/planning.json')
     expect(owner(str(catalogue)) == 'drivelink-cli', 'the CLI package owns the planning catalogue')
     planning_data = json.loads(catalogue.read_text(encoding='utf-8'))
-    expect(planning_data['version'] == 1 and planning_data['types'], 'the planning catalogue contains versioned types')
+    expect(planning_data['version'] == 2 and planning_data['types'], 'the planning catalogue contains versioned types')
     print('PASS first install: service enabled and started, user, token (0640 root:drivelink), config', flush=True)
 
     # The agent as the service runs it, then an upgrade under it.

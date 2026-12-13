@@ -13,6 +13,14 @@ struct PlanningPinNeed
     uint8_t group = hwcaps::kNoGroup;
     uint16_t unit_param_id = hwcaps::kNoParamId;
     uint16_t sub_unit_param_id = hwcaps::kNoParamId;
+    bool required = true;
+    std::optional<uint8_t> spi_slot = {};
+};
+
+struct PlanningSpiAttachment
+{
+    uint16_t bus_param_id;
+    uint16_t slot_param_id;
 };
 
 struct PlanningType
@@ -23,12 +31,14 @@ struct PlanningType
     uint16_t frequency_param_id = hwcaps::kNoParamId;
     // A type's needs are all local or all on the node named by this ref.
     uint16_t remote_node_param_id = hwcaps::kNoParamId;
+    std::optional<PlanningSpiAttachment> spi_attachment = {};
 };
 
 struct PlanningCatalogue
 {
     uint32_t common_hash = 0;
     std::map<uint8_t, PlanningType> types;
+    bool has_pin_requirements = false;
 };
 
 const hwcaps::Board *planningBoard(std::string_view name) noexcept;

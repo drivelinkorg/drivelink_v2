@@ -7,14 +7,14 @@ find_package(Threads REQUIRED)
 if(NOT TARGET drivelink::protocol)
   find_package(drivelink_protocol REQUIRED)
 endif()
-# The board and MCU tables (hwcaps/), for the host's layout checks (M12); no
-# host source uses them yet.
+# The board and MCU tables for host allocation.
 if(NOT TARGET drivelink::hwcaps)
   find_package(drivelink_hwcaps REQUIRED)
 endif()
 include(../cmake/Dependencies.cmake)
 add_library(drivelink STATIC src/session.cpp src/client.cpp src/values.cpp src/model.cpp src/groups.cpp src/buffers.cpp src/command.cpp src/capture.cpp src/testgen.cpp src/time.cpp src/tuning.cpp src/ota.cpp src/ota_update.cpp src/link.cpp src/ports.cpp src/agent_wire.cpp src/discovery.cpp src/discovery_net.cpp)
-target_sources(drivelink PRIVATE src/config.cpp src/config_apply.cpp src/planning.cpp)
+target_sources(drivelink PRIVATE src/config.cpp src/config_apply.cpp src/planning.cpp
+  src/allocation.cpp src/allocation_solver.cpp)
 add_library(drivelink::drivelink ALIAS drivelink)
 target_compile_features(drivelink PUBLIC cxx_std_23)
 # The ROS plugin (host/ros/drivelink_hardware) links this static library into a shared object.

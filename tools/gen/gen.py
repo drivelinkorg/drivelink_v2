@@ -64,7 +64,7 @@ def generate(defs_dir: Path, out_dir: Path) -> dict[str, str]:
         f"{gen}/registry.hpp": emit_cpp.gen_registry(defs, hash_value, descriptor_hash.common_hash(defs)),
         f"{gen}/diag_codes.hpp": emit_cpp.gen_diag(defs),
         f"{gen}/types.hpp": emit_cpp.gen_types(defs, {t["type_id"]: descriptor_hash.type_hash(t) for t in defs["types"]}),
-        emit_planning.PATH: emit_planning.emit(defs),
+        emit_planning.PATH: emit_planning.emit(defs, defs_dir / model.PLANNING_FILE),
     }
     for t in defs["types"]:
         outputs[f"{gen}/{emit_cpp.type_header_name(t)}"] = emit_cpp.gen_type(t)

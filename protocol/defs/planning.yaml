@@ -1,0 +1,14 @@
+# Host-only exceptions to the default that a pin need is required.
+pins:
+  bus.i2c:
+    boot0: optional
+  bus.spi:
+    boot0: optional
+    cs0: 0
+    cs1: 1
+    cs2: 2
+    cs3: 3
+  link.aux:
+    nrst: optional
+spi_nodes:
+  link.aux: {bus: bus, slot: node_id}

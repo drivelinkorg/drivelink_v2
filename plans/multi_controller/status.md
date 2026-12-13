@@ -35,17 +35,17 @@ phase. The phase's planning stage re-rates it.
 | M4 promote | `multi_controller-v13` → `main` | 3 | 8 | merged | [Sync #238](https://github.com/drivelinkorg/drivelink_v2/pull/238), [Promotion #239](https://github.com/drivelinkorg/drivelink_v2/pull/239) |
 | M5 | Retire the S3 console | 4 | 5 | merged | [#243](https://github.com/drivelinkorg/drivelink_v2/pull/243) |
 | M6 | Arm toolchain, `vendor/`, H723 skeleton, `fw-h723` | 8 | 9 | merged | [#235](https://github.com/drivelinkorg/drivelink_v2/pull/235) |
-| M7 | H723 core bring-up (USB CDC, KV, watchdog, crash record) | 9 | 10 | in progress | |
+| M7 | H723 core bring-up (USB CDC, KV, watchdog, crash record) | 9 | 10 | merged | |
 | M7a | STM32 runtime, loader recovery, CDC and shared Link | 9 | 10 | merged | [#244](https://github.com/drivelinkorg/drivelink_v2/pull/244), [#245](https://github.com/drivelinkorg/drivelink_v2/pull/245), [#246](https://github.com/drivelinkorg/drivelink_v2/pull/246) |
 | M7b | NOR, KV, timer adapters and watchdog supervision ([plan](phase-m7b.md)) | 8 | 10 | merged | [#247](https://github.com/drivelinkorg/drivelink_v2/pull/247) |
-| M7c | Core, mock layout, USB-loss DISARM, host tools and qualification ([plan](phase-m7c.md)) | 9 | 10 | in review | [#248](https://github.com/drivelinkorg/drivelink_v2/pull/248) |
+| M7c | Core, mock layout, USB-loss DISARM, host tools and qualification ([plan](phase-m7c.md)) | 9 | 10 | merged | [#248](https://github.com/drivelinkorg/drivelink_v2/pull/248) |
 | M8 | Bench and HIL with two main boards | 5 | 7 | planned | |
 | M9 | H723 bootloader and OTA | 8 | 8 | planned | |
 | M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | planned | |
 | M11 | H723 buses | 7 | 7 | planned | |
 | M12 | Host allocation solver and `config plan` ([plan](phase-m12a.md)) | 9 | 9 | in progress | |
-| M12a | Planning metadata and SDK model ([checklist](phase-m12a.md)) | 7 | 9 | in review | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) |
-| M12b | Hybrid allocation solver and diagnostics | 9 | 9 | planned | |
+| M12a | Planning metadata and SDK model ([checklist](phase-m12a.md)) | 7 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) |
+| M12b | Hybrid allocation solver and diagnostics ([checklist](phase-m12b.md)) | 9 | 9 | in review | [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250) |
 | M12c | `config plan`, configuration integration and guide | 7 | 8 | planned | |
 | M13 | GUI pin pickers and auto-assign | 5 | 5 | planned | |
 | M14 | H723 UART host link | 4 | 4 | planned | |
@@ -421,6 +421,20 @@ M12b can pass the catalogue's pin needs to `hwcaps::claimsFor`.
 M12c supplies the connected snapshot and each desired aux node's identity.
 A declared aux board with no HELLO identity comes back unverified and
 needs a warning in the planning report. See the [checklist](phase-m12a.md).
+
+**M12b (allocation solver).** The [allocation SDK](../../host/libdrivelink/README.md#allocate-a-configuration)
+takes the desired configuration and resolved baseline or live snapshot,
+preserves unlisted patch entries (and supports `reset_defaults` and offline
+`offline_link_pins`), solves fixed domains without charging work budget, and
+distributes budget across remaining domains by fair-share rollover (simpler/aux
+domains before fixed-AF domains). Diagnostics carry `AllocationDiagnosticSeverity`
+(`Error` before `Warning`) and `Error` conflicts attribute proven pool bounds or
+exact colliding pin/unit/channel fields while avoiding strap/reset-unsafe pins
+for automatic assignments. M12c passes declared or verified aux boards, uses the
+resolved input shape for patches and the effective layout for expansion, and
+formats the allocation status, severities and diagnostics. Allocation needs
+catalogue v2; `test_allocation_solver.cpp` runs in `native`, `host-win` and
+`host-linux`. See the [M12b checklist](phase-m12b.md).
 
 ## Notes for later phases
 

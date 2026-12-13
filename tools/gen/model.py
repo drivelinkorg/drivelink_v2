@@ -20,9 +20,10 @@ import yaml
 REGISTRY_FILE = "registry.yaml"
 DIAG_FILE = "diag_codes.yaml"
 SYSTEM_FILE = "system.yaml"
+PLANNING_FILE = "planning.yaml"
 # Files that are not module types. system.yaml is the system type (0x00),
 # loaded by load_system().
-RESERVED_FILES = {REGISTRY_FILE, DIAG_FILE, SYSTEM_FILE}
+RESERVED_FILES = {REGISTRY_FILE, DIAG_FILE, SYSTEM_FILE, PLANNING_FILE}
 
 
 class SpecError(Exception):

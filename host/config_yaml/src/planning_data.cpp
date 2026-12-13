@@ -213,12 +213,13 @@ Fn groupFamily(Fn fn)
     }
 }
 
-void readPins(const Field &pins, PlanningType &type)
+void readPins(const Field &pins, PlanningType &type, bool has_requirements)
 {
     std::map<uint8_t, std::vector<Fn>> groups;
     std::map<uint16_t, uint8_t> units;
     std::map<uint8_t, uint16_t> group_units;
     std::set<uint16_t> pin_ids, sub_units;
+    std::set<uint8_t> spi_slots;
     const auto count = pins.size(hw::kMaxPinsPerInstance);
     for (size_t i = 0; i < count; ++i)
     {
@@ -228,7 +229,21 @@ void readPins(const Field &pins, PlanningType &type)
         PlanningPinNeed need{
             pin.number<uint16_t>(hw::kNoParamId - 1), readName(entry.member("function"), kFunctions),
             entry.member("group").number<uint8_t>(), entry.member("unit").param(), entry.member("sub_unit").param(),
+            true, {},
         };
+        if (has_requirements)
+        {
+            need.required = entry.member("required").boolean();
+            const auto slot = entry.member("spi_slot");
+            if (!slot.value.is_null())
+            {
+                need.spi_slot = slot.number<uint8_t>(127);
+                if (need.required || remote || need.function != Fn::SpiCs || !spi_slots.insert(*need.spi_slot).second)
+                {
+                    slot.fail("expected a unique conditional slot on a local SPI chip select");
+                }
+            }
+        }
         const auto &item = param(pin, type.config, need.param_id);
         if (remote != (type.remote_node_param_id != hw::kNoParamId) || has(item, Flag::Gpio) == remote ||
             item.value_type != ValueType::U8 || !has(item, Flag::RebootRequired) || has(item, Flag::ReadOnly) ||
@@ -285,7 +300,7 @@ void readPins(const Field &pins, PlanningType &type)
     }
 }
 
-PlanningType readType(const Field &field)
+PlanningType readType(const Field &field, bool has_requirements)
 {
     PlanningType type;
     type.config.descriptor = {field.member("id").number<uint8_t>(), readMask<uint8_t>(field.member("loops"), kLoops),
@@ -313,7 +328,22 @@ PlanningType readType(const Field &field)
         const auto &ref = param(node, type.config, type.remote_node_param_id);
         if (ref.ref != "link" || !has(ref, Flag::RebootRequired)) { node.fail("expected an auxiliary node reference"); }
     }
-    readPins(field.member("pins"), type);
+    if (has_requirements)
+    {
+        const auto attachment = field.member("spi_attachment");
+        if (!attachment.value.is_null())
+        {
+            const auto bus = attachment.member("bus");
+            const auto slot = attachment.member("slot");
+            const uint16_t bus_id = bus.number<uint16_t>(hw::kNoParamId - 1);
+            const uint16_t slot_id = slot.number<uint16_t>(hw::kNoParamId - 1);
+            if (param(bus, type.config, bus_id).ref != "bus") { bus.fail("expected a bus reference"); }
+            const auto &item = param(slot, type.config, slot_id);
+            if (item.value_type != ValueType::U8 || !item.ref.empty()) { slot.fail("expected a u8 node slot"); }
+            type.spi_attachment = PlanningSpiAttachment{bus_id, slot_id};
+        }
+    }
+    readPins(field.member("pins"), type, has_requirements);
     if (type.frequency_param_id != hw::kNoParamId)
     {
         const auto &ref = param(frequency, type.config, type.frequency_param_id);
@@ -349,15 +379,17 @@ std::expected<PlanningCatalogue, ConfigValidationIssue> parsePlanningCatalogue(s
         const Json json = Json::parse(text, uniqueKeys);
         const Field root{json, "$"};
         const auto version = root.member("version");
-        if (version.number<uint32_t>() != 1) { version.fail("unsupported planning catalogue version"); }
+        const auto schema = version.number<uint32_t>();
+        if (schema != 1 && schema != 2) { version.fail("unsupported planning catalogue version"); }
         PlanningCatalogue catalogue;
+        catalogue.has_pin_requirements = schema == 2;
         catalogue.common_hash = root.member("common_hash").number<uint32_t>();
         const auto types = root.member("types");
         const auto count = types.size(256);
         std::set<std::string> names;
         for (size_t i = 0; i < count; ++i)
         {
-            auto type = readType(types.at(i));
+            auto type = readType(types.at(i), catalogue.has_pin_requirements);
             if (!names.insert(type.config.descriptor.name).second ||
                 !catalogue.types.try_emplace(type.config.descriptor.type, std::move(type)).second)
             {
@@ -367,6 +399,15 @@ std::expected<PlanningCatalogue, ConfigValidationIssue> parsePlanningCatalogue(s
         if (!catalogue.types.contains(defs::kSystemTypeId) || !catalogue.types.contains(defs::kLoopTypeId))
         {
             types.fail("catalogue needs system and loop definitions");
+        }
+        const bool conditional = std::ranges::any_of(catalogue.types, [](const auto &entry) {
+            return std::ranges::any_of(entry.second.pins, [](const auto &pin) { return pin.spi_slot.has_value(); });
+        });
+        if (conditional && std::ranges::none_of(catalogue.types, [](const auto &entry) {
+            return entry.second.spi_attachment.has_value();
+        }))
+        {
+            types.fail("conditional chip selects need an SPI node binding");
         }
         return catalogue;
     }

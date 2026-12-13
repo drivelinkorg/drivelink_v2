@@ -41,6 +41,11 @@ on Windows. A Linux installation can also use `share/drivelink-cli/planning.json
 under its prefix. An explicit file path takes precedence and errors identify
 the selected file and the invalid field when available.
 
+Catalogue v2 includes required and optional pin rules and conditional SPI
+chip-select slots. The loader can still read v1 for metadata. To use a v1
+override with the allocation SDK, regenerate it with the current definitions
+and generator.
+
 Use catalogue files generated from trusted definitions. Compatibility hashes
 identify the definitions used by a firmware build. The hashes do not
 authenticate the file itself. See [protocol definitions](../../docs/protocol/definitions.md)
