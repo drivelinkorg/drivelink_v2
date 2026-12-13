@@ -1,7 +1,6 @@
 # M12a — Planning metadata and SDK model
 
-Next: ask for explicit approval before coding. Once approved, start step 2
-with the generator and its tests. Only the plan is complete.
+Next: add the typed planning catalogue and loader in step 3.
 
 M12 lets a user ask DriveLink to choose pins and peripheral units, review
 the resolved configuration, then use the existing validation, diff and
@@ -37,7 +36,7 @@ Keep the typed SDK independent of Qt, firmware and JSON libraries.
 - [x] **1. Record the plan.** Link this checklist from the roadmap, add
   the three status rows and their ratings, and update the design and decision
   log. Check the links, decision IDs and staged diff. Stop for coding approval.
-- [ ] **2. Generate a versioned catalogue.** Add `tools/gen/emit_planning.py`
+- [x] **2. Generate a versioned catalogue.** Add `tools/gen/emit_planning.py`
   to [gen.py](../../tools/gen/gen.py). Use the same normalized definitions,
   pin grouping and hash helpers as the C++ generator. Run
   `python tools/gen/gen.py` and commit `host/data/planning.json`. Cover
