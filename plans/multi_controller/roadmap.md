@@ -480,6 +480,8 @@ three PRs (D-124–D-132). M12 can run alongside M6–M11.
 
 ### M12b — Allocation solver and diagnostics
 
+See the [M12b checklist](phase-m12b.md).
+
 - **Scope.** Solve main and aux assignments in `libdrivelink` using
   `hwcaps::claimsFor` and `LayoutChecker`. Combine matching and bounded
   search. Preserve wiring first and explain conflicts and search limits.
