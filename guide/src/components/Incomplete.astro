@@ -1,0 +1,9 @@
+---
+// Marks a feature that is only partly available on main. Put two short
+// bold-led paragraphs or lists inside: **Works today** and **Not yet**.
+import { Aside } from '@astrojs/starlight/components';
+---
+
+<Aside type="caution" title="Incomplete">
+  <slot />
+</Aside>
