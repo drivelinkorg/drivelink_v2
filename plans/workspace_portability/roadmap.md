@@ -142,7 +142,8 @@ Design §3 and §4. No dependencies. Plan: [phase-p1.md](phase-p1.md).
 
 ## P2 — Developer tools and the bench
 
-Design §4 (repository and bench checks) and §5. Depends on P1.
+Design §4 (repository and bench checks) and §5. Depends on P1. Plan:
+[phase-p2.md](phase-p2.md).
 
 - `bench_fw.py --port` and `dev.py --endpoint` accept `auto`, the new
   default, resolved from `bench.local.toml` by USB serial; no COM3 default
@@ -230,6 +231,9 @@ Checks deferred here by earlier phases (each PR adds its own lines):
   it); `doctor.py --write-presets` and the `windows-mingw-local` preset in
   VS Code; the first `validate.py` run after P1 reruns checks once (the
   pass cache now keys on toolchain folders).
-- P2: flash and GUI-on-board with `auto`; `doctor.py --for bench`.
+- P2: flash and GUI-on-board with `auto`; `doctor.py --for bench`. Also:
+  the "Host build" problem matcher on Linux (`build/linux`), and
+  `doctor.py --for all` with his `bench.local.toml` and the board plugged
+  in (it only informs when the board is unplugged).
 - P3: follow `docs/setup.md` against his PC and note anything it gets
   wrong.

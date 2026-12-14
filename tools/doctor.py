@@ -14,7 +14,11 @@ for the local file is docs/workspace.example.toml.
   --for fw      ESP-IDF v5.5.2 and its tools folder (the fw-s3 checks)
   --for host    the host toolchain: Qt's MinGW kit and the WSL distro on
                 Windows, the Linux packages elsewhere
+  --for bench   bench.local.toml parses, its ports are connected, and the
+                bench lock path is usable
   --for all     everything above (the default)
+
+Every goal also checks that the AGENTS.md files are symlinks on disk.
   --write-presets  write host/superbuild/CMakeUserPresets.json (gitignored)
                 with windows-mingw-local presets at the Qt this PC has, for
                 an IDE when Qt is not at C:/Qt
@@ -50,12 +54,13 @@ from pathlib import Path  # noqa: E402
 import platform  # noqa: E402
 import shutil  # noqa: E402
 import subprocess  # noqa: E402
+import types  # noqa: E402
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 from validation import config, toolchains, workspace  # noqa: E402
 
-GOALS = ('quick', 'fw', 'host', 'all')
+GOALS = ('quick', 'fw', 'host', 'bench', 'all')
 PACKAGES = (('pytest', 'pytest'), ('serial', 'pyserial'), ('yaml', 'PyYAML'))
 WSL_DISTRO = 'Ubuntu-26.04'
 USER_PRESETS = 'host/superbuild/CMakeUserPresets.json'
@@ -275,6 +280,99 @@ def optional_lines(settings):
     return lines
 
 
+# --- Repository and bench ------------------------------------------------------
+
+def tracked_symlinks(root=None):
+    """The AGENTS.md files git tracks as symlinks (mode 120000), or None without git."""
+    root = root or config.ROOT
+    done = run(['git', '-C', root, 'ls-files', '-s', '-z'])
+    if done is None or done.returncode != 0:
+        return None
+    entries = (entry.split('\t', 1) for entry in done.stdout.split('\0') if '\t' in entry)
+    return [path for meta, path in entries if meta.startswith('120000 ') and Path(path).name == 'AGENTS.md']
+
+
+def symlinks_line(root=None):
+    root = root or config.ROOT
+    what = 'AGENTS.md symlinks'
+    tracked = tracked_symlinks(root)
+    if tracked is None:
+        return Line(what, 'info', 'not a git checkout; not checked')
+    broken = [path for path in tracked if not (root / path).is_symlink()]
+    if not broken:
+        return Line(what, 'ok', f'{len(tracked)} symlinks')
+    turn_on = ('turn on Developer Mode (Settings > System > For developers), then ' if config.WINDOWS else '')
+    return Line(what, 'wrong', f'{len(broken)} of {len(tracked)} are plain files',
+                f'{turn_on}git config core.symlinks true, then git checkout -- ' + ' '.join(broken))
+
+
+def bench_module():
+    host_test = str(config.ROOT / 'host/test')
+    if host_test not in sys.path:
+        sys.path.insert(0, host_test)
+    import bench.inventory
+    import bench.lock
+    return bench
+
+
+def port_specs(inventory):
+    """(name, PortSpec-like with .resolve()) for every port the inventory names."""
+    specs = [(f'board {inventory.main.name} protocol', inventory.main.protocol)]
+    if inventory.aux is not None:
+        specs.append(('aux console', inventory.aux.console))
+    if inventory.fixture is not None:
+        specs.append(('fixture', types.SimpleNamespace(resolve=inventory.fixture.resolve_port)))
+    return specs
+
+
+def bench_lines(path=None, strict=True):
+    """strict (--for bench): no inventory or an unplugged board fails; for all, they only inform."""
+    bench = bench_module()
+    absent = 'missing' if strict else 'info'
+    path = Path(path) if path is not None else config.ROOT / bench.inventory.DEFAULT_INVENTORY_PATH
+    what = 'bench.local.toml'
+    if not path.is_file():
+        return [Line(what, absent, f'no {path.as_posix()}' + ('' if strict else ' (needed only at a bench)'),
+                     'copy docs/bench.example.toml to bench.local.toml at the repository root and fill in '
+                     "your board's USB serials and device_id (docs/bench.md)")]
+    try:
+        inventory = bench.inventory.load_inventory(path)
+    except (OSError, ValueError) as error:
+        return [Line(what, 'wrong', fix=f'{path.as_posix()}: {error}')]
+    lines = [Line(what, 'ok', f'bench {inventory.name!r}, board {inventory.main.name!r} ({inventory.main.kind})')]
+    if not importable('serial'):
+        lines.append(Line('Bench ports', 'info', 'not checked without pyserial'))
+    else:
+        for name, spec in port_specs(inventory):
+            try:
+                port = spec.resolve()
+            except (RuntimeError, AssertionError) as error:
+                lines.append(Line(f'Bench port: {name}', absent, str(error),
+                                  'connect it, or correct its usb_serial or port in bench.local.toml'))
+            else:
+                lines.append(Line(f'Bench port: {name}', 'ok', port))
+    lines.append(lock_line(bench))
+    return lines
+
+
+def lock_line(bench):
+    variable = bench.lock.LOCK_ENV
+    configured = os.environ.get(variable)
+    what = 'Bench lock path'
+    if not configured:
+        return Line(what, 'ok', f'default ({bench.lock.DEFAULT_LOCK_PATH.as_posix()} in the main worktree)')
+    path = Path(configured)
+    if not path.is_absolute():
+        return Line(what, 'wrong', f'{variable}={configured} is relative', f'set {variable} to an absolute path')
+    folder = path.parent
+    while not folder.exists() and folder != folder.parent:
+        folder = folder.parent  # the lock creates missing folders below the first that exists
+    if not os.access(folder, os.W_OK):
+        return Line(what, 'wrong', f'{folder.as_posix()} is not writable',
+                    f'point {variable} at a folder you can write to')
+    return Line(what, 'ok', f'{path.as_posix()} ({variable})')
+
+
 # --- Goals -------------------------------------------------------------------
 
 def goal_lines(goal, settings):
@@ -300,6 +398,8 @@ def goal_lines(goal, settings):
         lines.append(wsl_line())
     if goal in ('fw', 'all'):
         lines += [esp_idf_line(settings), idf_tools_line(settings), *optional_lines(settings)]
+    if goal in ('bench', 'all'):
+        lines += bench_lines(strict=goal == 'bench')
     return lines
 
 
@@ -308,7 +408,7 @@ def report(goal):
         settings = workspace.local_settings()
     except workspace.WorkspaceError as error:
         return [python_line(), Line(workspace.LOCAL_FILE, 'wrong', fix=str(error))]
-    lines = [python_line()]
+    lines = [python_line(), symlinks_line()]
     if settings:
         lines.append(Line(workspace.LOCAL_FILE, 'info', ', '.join(sorted(settings))))
     seen = set()

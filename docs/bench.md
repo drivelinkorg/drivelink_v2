@@ -12,6 +12,14 @@ Build, flash and bench-build commands are in the [development guide](development
 
 ## Ports on this PC
 
+The tools find the board's port themselves: `--port auto` (`tools/bench_fw.py`,
+the default) and `--endpoint auto` or `serial://auto` (`tools/dev.py`, the
+VS Code tasks' default) take the main board's protocol port from
+`bench.local.toml` by its USB serial, as the HIL runner does.
+`python tools/doctor.py --for bench` checks the inventory, that its ports are
+connected, and the bench lock path. The COM numbers below are this desk's
+example; another PC gets its own.
+
 - **COM3** is the CH343 adapter on UART0 (GPIO43/44). It carries the protocol and
   also flashes the board through DTR/RTS.
 - **COM4** is the ESP32-S3 native USB port; the firmware console is disabled,

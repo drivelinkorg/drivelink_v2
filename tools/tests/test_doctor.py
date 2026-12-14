@@ -1,14 +1,18 @@
 """Hardware-free checks of tools/doctor.py: lines, fixes, exit codes and presets."""
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import doctor
+from test_bench_port import fake_ports
 from validation import config, workspace
 
 
@@ -235,6 +239,115 @@ class PresetsTest(unittest.TestCase):
                 line = doctor.write_presets({})
             self.assertFalse((Path(root) / doctor.USER_PRESETS).exists())
         self.assertTrue(line.failed)
+
+
+BENCH = """
+[bench]
+name = "desk-test"
+
+[boards.main]
+kind = "esp32s3"
+device_id = "02444c010203"
+protocol = { usb_serial = "5A7B000001", role = "main" }
+
+[harness]
+revision = "none"
+
+[equipment]
+tags = ["bare"]
+driver_supply = false
+motor = false
+"""
+
+
+class SymlinkTest(unittest.TestCase):
+    """A clone made with core.symlinks=false has AGENTS.md files as plain text."""
+
+    def clone(self, symlinks):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        source = Path(temporary.name) / 'source'
+        source.mkdir()
+        git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'init.defaultBranch=main']
+        subprocess.run([*git, 'init', '-q', source], check=True)
+        (source / 'CLAUDE.md').write_text('rules\n')
+        (source / 'sub').mkdir()
+        (source / 'sub/CLAUDE.md').write_text('sub rules\n')
+        os.symlink('CLAUDE.md', source / 'AGENTS.md')
+        os.symlink('CLAUDE.md', source / 'sub/AGENTS.md')
+        subprocess.run([*git, '-C', source, 'add', '-A'], check=True)
+        subprocess.run([*git, '-C', source, 'commit', '-q', '-m', 'x'], check=True)
+        clone = Path(temporary.name) / 'clone'
+        subprocess.run(['git', '-c', f'core.symlinks={str(symlinks).lower()}', 'clone', '-q', source, clone],
+                       check=True)
+        return clone
+
+    @unittest.skipUnless(hasattr(os, 'symlink') and os.name != 'nt', 'needs symlinks')
+    def test_a_clone_without_symlinks_is_flagged_with_the_fix(self):
+        line = doctor.symlinks_line(self.clone(symlinks=False))
+        self.assertEqual(line.state, 'wrong')
+        self.assertEqual(line.detail, '2 of 2 are plain files')
+        self.assertIn('git config core.symlinks true', line.fix)
+        self.assertIn('git checkout -- AGENTS.md sub/AGENTS.md', line.fix)
+
+    @unittest.skipUnless(hasattr(os, 'symlink') and os.name != 'nt', 'needs symlinks')
+    def test_a_clone_with_symlinks_passes(self):
+        line = doctor.symlinks_line(self.clone(symlinks=True))
+        self.assertEqual((line.state, line.detail), ('ok', '2 symlinks'))
+
+    def test_windows_fix_starts_with_developer_mode(self):
+        with mock.patch.object(doctor, 'tracked_symlinks', return_value=['AGENTS.md']), \
+                mock.patch.object(config, 'WINDOWS', True), \
+                tempfile.TemporaryDirectory() as root:
+            (Path(root) / 'AGENTS.md').write_text('x')
+            line = doctor.symlinks_line(Path(root))
+        self.assertTrue(line.fix.startswith('turn on Developer Mode'))
+
+
+class BenchGoalTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.path = Path(temporary.name) / 'bench.local.toml'
+        environ = mock.patch.dict(os.environ)
+        environ.start()
+        self.addCleanup(environ.stop)
+        os.environ.pop('DRIVELINK_BENCH_LOCK', None)
+
+    def lines(self, ports=(), strict=True):
+        with fake_ports(*ports):
+            return {line.name: line for line in doctor.bench_lines(self.path, strict=strict)}
+
+    def test_no_inventory_fails_the_bench_goal_but_only_informs_all(self):
+        self.assertEqual(self.lines()['bench.local.toml'].state, 'missing')
+        self.assertEqual(self.lines(strict=False)['bench.local.toml'].state, 'info')
+
+    def test_connected_board_resolves(self):
+        self.path.write_text(BENCH)
+        lines = self.lines([('COM9', '5A7B000001')])
+        self.assertEqual(lines['bench.local.toml'].state, 'ok')
+        self.assertEqual((lines['Bench port: board main protocol'].state,
+                          lines['Bench port: board main protocol'].detail), ('ok', 'COM9'))
+        self.assertEqual(lines['Bench lock path'].state, 'ok')
+
+    def test_unplugged_board_is_missing(self):
+        self.path.write_text(BENCH)
+        self.assertEqual(self.lines([('COM4', 'OTHER')])['Bench port: board main protocol'].state, 'missing')
+        self.assertEqual(self.lines([('COM4', 'OTHER')], strict=False)['Bench port: board main protocol'].state,
+                         'info')
+
+    def test_broken_inventory_is_wrong_with_the_reason(self):
+        self.path.write_text(BENCH.replace('device_id = "02444c010203"', 'device_id = "nope"'))
+        line = self.lines()['bench.local.toml']
+        self.assertEqual(line.state, 'wrong')
+        self.assertIn('device_id', line.fix)
+
+    def test_lock_path_must_be_absolute_and_writable(self):
+        self.path.write_text(BENCH)
+        os.environ['DRIVELINK_BENCH_LOCK'] = 'relative/bench.lock'
+        self.assertEqual(self.lines([('COM9', '5A7B000001')])['Bench lock path'].state, 'wrong')
+        os.environ['DRIVELINK_BENCH_LOCK'] = str(self.path.parent / 'new' / 'bench.lock')
+        self.assertEqual(self.lines([('COM9', '5A7B000001')])['Bench lock path'].state, 'ok')
 
 
 if __name__ == '__main__':
