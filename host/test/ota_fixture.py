@@ -3,7 +3,7 @@ import hashlib
 import struct
 
 
-def ota_fixture(seed, version, data_bytes, *, board_id, hwcaps_hash):
+def ota_fixture(seed, version, data_bytes, *, board_id, hwcaps_hash, image='esp32s3'):
     segment_end = 32 + data_bytes
     digest_offset = (segment_end + 16) & ~15
     data = bytearray(digest_offset + 32)
@@ -19,12 +19,14 @@ def ota_fixture(seed, version, data_bytes, *, board_id, hwcaps_hash):
     data[176:208] = bytes((seed + i) & 255 for i in range(32))
 
     # DriveLink app descriptor immediately after the ESP-IDF descriptor.
-    data[288:298] = b'DLAPP\0\r\n\x01\x01'
+    # Format 2: 104 bytes, the last 16 the NUL-padded image name.
+    data[288:298] = b'DLAPP\0\r\n\x02\x01'
     struct.pack_into('<HI', data, 298, board_id, hwcaps_hash)
     data[304:336] = data[48:80]
     data[336:344] = data[176:184]
     data[344:376] = data[176:208]
-    for i in range(376, segment_end):
+    data[376:392] = image.encode('ascii').ljust(16, b'\0')
+    for i in range(392, segment_end):
         data[i] = (i + seed) & 255
 
     checksum = 0xef

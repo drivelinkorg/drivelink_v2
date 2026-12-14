@@ -38,8 +38,9 @@ namespace {
 using namespace drivelink::gui::test;
 // A structurally valid, non-executable app image for vdev with this version
 // string in its app descriptor (the fixture's checksum and SHA re-sealed).
-QString writeImage(const QTemporaryDir &dir,const QString &name,uint8_t seed,const char *version,size_t bytes=4096) {
-    auto image=otaFixture(bytes,seed);
+QString writeImage(const QTemporaryDir &dir,const QString &name,uint8_t seed,const char *version,size_t bytes=4096,
+                   std::string_view image_name="esp32s3") {
+    auto image=otaFixture(bytes,seed,1,0xBAD5DBE9,image_name);
     const size_t data=std::max<size_t>(256+protocol::kAppDescriptorBytes,(bytes+3)&~size_t(3)),end=image.size()-32;
     std::fill_n(image.begin()+48,32,uint8_t(0));std::copy_n(version,std::strlen(version),image.begin()+48);
     std::copy_n(image.begin()+48,32,image.begin()+304);
@@ -774,6 +775,9 @@ private slots:
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled();}));
         QCOMPARE(c.info()["hostProtocol"].toInt(),int(protocol::core_wire::kVersion));
         QVERIFY(!c.info()["firmware"].toString().isEmpty());QVERIFY(!c.limits().isEmpty());
+        // vdev boots with octal PSRAM: both pin groups closed.
+        QCOMPARE(c.info()["image"].toString(),QString("esp32s3"));
+        QVERIFY(c.info()["closedPins"].toString().startsWith("GPIO26, GPIO33"));
         QCOMPARE(c.recentDevices().size(),1);QCOMPARE(c.recentDevices()[0].toMap()["id"].toString(),c.deviceId());
         // Loop statistics use GUI-owned subscriptions on free slots.
         QVERIFY(c.loops()->rowCount()>=1);QVERIFY(waitFor([&]{return !c.ownedSubscriptions().empty();}));
@@ -1166,9 +1170,14 @@ private slots:
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled() && c.firmware()["known"].toBool();}));
         const auto start=*c.otaStatus();QCOMPARE(start.state,uint8_t(0));QVERIFY(!start.pending_confirm);
         QVERIFY(!c.inspectImage(dir.filePath("missing.bin"))["ok"].toBool());
+        // Another image's file is offered with a warning (vdev runs esp32s3).
+        const auto other=c.inspectImage(writeImage(dir,"r2.bin",20,"2.0.9",4096,"esp32s3-r2-xip"));
+        QVERIFY(other["ok"].toBool());QCOMPARE(other["image"].toString(),QString("esp32s3-r2-xip"));
+        QVERIFY(other["imageWarning"].toString().contains("esp32s3-r2-xip"));
         const auto a=writeImage(dir,"a.bin",21,"2.1.0");
         const auto info=c.inspectImage(QUrl::fromLocalFile(a).toString());
         QVERIFY2(info["ok"].toBool(),qPrintable(info["problem"].toString()));QCOMPARE(info["version"].toString(),QString("2.1.0"));
+        QCOMPARE(info["image"].toString(),QString("esp32s3"));QVERIFY(info["imageWarning"].toString().isEmpty());
         c.startUpdate(true);
         QVERIFY(c.ota()["active"].toBool());QVERIFY(!c.armEnabled());QVERIFY(c.armBlockedReason().contains("firmware update"));
         QVERIFY(c.actionBlocked()["save"].toString().contains("firmware update"));

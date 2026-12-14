@@ -1,6 +1,6 @@
 // The H723 app descriptor (D-116): right after the vector table, inside the
 // first 4 KB that findAppDescriptor() scans. The build compiles in the MCU,
-// board, capability hash and version; tools/stamp_h723_descriptor.py fills
+// board, capability hash, version and image name; tools/stamp_h723_descriptor.py fills
 // the build ID and the ELF SHA-256 in the .bin before it is flashed.
 
 #include "app_descriptor.hpp"
@@ -14,6 +14,10 @@
 namespace {
 namespace hw = drivelink::hwcaps;
 namespace protocol = drivelink::protocol;
+
+// The one STM32H723 image (design §6).
+constexpr std::string_view kImageName = "stm32h723";
+static_assert(protocol::validImageName(kImageName));
 
 constexpr auto descriptorPlaceholder()
 {
@@ -30,6 +34,10 @@ constexpr auto descriptorPlaceholder()
     constexpr std::string_view version = DRIVELINK_H723_VERSION;
     static_assert(!version.empty() && version.size() < 32, "the descriptor holds a 31-byte version");
     std::ranges::copy(version, bytes.begin() + 16);
+    (void)protocol::writeImageNameField(
+        std::span<uint8_t, protocol::kAppImageNameBytes>(bytes.data() + protocol::kAppImageNameOffset,
+                                                         protocol::kAppImageNameBytes),
+        kImageName);
     return bytes;
 }
 } // namespace

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <initializer_list>
 #include <span>
@@ -123,6 +124,52 @@ inline bool readDeviceName(wire::Reader &r, std::array<char, kDeviceNameBytes + 
     std::array<char, kDeviceNameBytes + 1> next{};
     for (size_t i = 0; i < n; ++i) { next[i] = static_cast<char>(r.readU8()); }
     if (!validDeviceName({next.data(), n})) { return false; }
+    out = next;
+    return true;
+}
+
+// The firmware image name (`esp32s3-r8-xip`, `stm32h723`) from the app
+// descriptor: 1 to 16 printable ASCII bytes without spaces.
+inline constexpr size_t kImageNameBytes = 16;
+
+constexpr bool validImageName(std::string_view name)
+{
+    return !name.empty() && name.size() <= kImageNameBytes &&
+           std::ranges::all_of(name, [](char c) { return c > ' ' && c < 0x7f; });
+}
+
+// The board's pin groups closed on this device, as hwcaps `pin_group` bits:
+// bit 0 octal, bit 1 psram. Other bits are refused.
+inline constexpr uint8_t kClosedGroupMask = 0x03;
+
+// The end of GET_INFO (core v14): image_len u8 | image | closed_groups u8. The
+// image is empty when the device has no valid app descriptor.
+struct ImageIdentity {
+    std::array<char, kImageNameBytes + 1> image{};
+    uint8_t closed_groups = 0;
+    std::string_view imageName() const { return image.data(); }
+};
+
+inline bool writeImageIdentity(wire::Writer &w, std::string_view image, uint8_t closed_groups)
+{
+    if ((!image.empty() && !validImageName(image)) || (closed_groups & ~kClosedGroupMask)) { return false; }
+    w.appendU8(static_cast<uint8_t>(image.size()));
+    w.appendBytes(reinterpret_cast<const uint8_t *>(image.data()), image.size());
+    w.appendU8(closed_groups);
+    return w.ok();
+}
+
+// Fixed output; publish only after the entire field validates. Caller checks done().
+inline bool readImageIdentity(wire::Reader &r, ImageIdentity &out)
+{
+    const size_t n = r.readU8();
+    if (!r.ok() || n > kImageNameBytes || n > r.remaining()) { return false; }
+    ImageIdentity next;
+    for (size_t i = 0; i < n; ++i) { next.image[i] = static_cast<char>(r.readU8()); }
+    next.closed_groups = r.readU8();
+    if (!r.ok() || (n && !validImageName({next.image.data(), n})) || (next.closed_groups & ~kClosedGroupMask)) {
+        return false;
+    }
     out = next;
     return true;
 }

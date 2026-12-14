@@ -31,6 +31,9 @@ struct AllocationDomain
     std::string node;
     hwcaps::PinSet reserved;
     std::vector<AllocationInstance> instances;
+    /// The board's pin groups closed on the device (GET_INFO); all of them
+    /// offline and on auxiliary boards.
+    uint8_t closed_groups = hwcaps::pin_group::kAll;
 };
 
 struct AllocationBudget

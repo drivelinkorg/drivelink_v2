@@ -169,13 +169,20 @@ TEST_CASE("SET_NAME validates the entire request before applying and GET_INFO ex
     f.core.params().setArmed(true);
     CHECK(f.call({v,1,1,10,0}) == 6); CHECK(f.out[4] == 0);
     CHECK(std::string(f.core.name()).empty());
-    core::DeviceInfo info; info.device_id = {2,4,6,8,10,12};
-    core::CommandService service(f.core, info);
+    core::DeviceInfo info; info.device_id = {2,4,6,8,10,12}; info.image = "esp32s3-r8-xip";
+    // As boot configures a device with quad PSRAM: only the psram group closed.
+    core::CoreConfig quad_config;
+    quad_config.closed_pin_groups = drivelink::hwcaps::pin_group::kPsram;
+    core::Core quad{quad_config};
+    REQUIRE(quad.init(mod_mock::kTypes).ok());
+    REQUIRE(quad.boot(core::prepareBoot(f.store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+    core::CommandService service(quad, info);
     const std::array<uint8_t,4> request{v,1,1,1};
     const auto n = service.handle(request, f.out);
-    REQUIRE(n >= 21); CHECK(f.out[4] == 0);
+    // device id (7) | name (1) | link trial (4) | platform (9) | image (1 + 14) | closed groups (1)
+    REQUIRE(n >= 37); CHECK(f.out[4] == 0);
     namespace p = drivelink::protocol;
-    p::wire::Reader tail(f.out.data() + n - 21, 21);
+    p::wire::Reader tail(f.out.data() + n - 37, 37);
     p::DeviceId id;
     REQUIRE(p::readDeviceId(tail, id));
     CHECK(id == info.device_id);
@@ -185,5 +192,15 @@ TEST_CASE("SET_NAME validates the entire request before applying and GET_INFO ex
     CHECK(platform.board_id == static_cast<uint16_t>(f.core.board().id));
     CHECK(platform.core_count == 2);
     CHECK(platform.hwcaps_hash == f.core.board().hash);
+    p::ImageIdentity image;
+    REQUIRE(p::readImageIdentity(tail, image));
+    CHECK(image.imageName() == "esp32s3-r8-xip");
+    CHECK(image.closed_groups == drivelink::hwcaps::pin_group::kPsram);
     CHECK(tail.done());
+    // Without a descriptor the image is empty; the default octal fixture closes both groups.
+    core::CommandService plain(f.core, core::DeviceInfo{});
+    const auto m = plain.handle(request, f.out);
+    REQUIRE(m >= 2);
+    CHECK(f.out[m - 2] == 0);
+    CHECK(f.out[m - 1] == drivelink::hwcaps::pin_group::kAll);
 }

@@ -7,7 +7,17 @@ import sys
 
 MAGIC = b'DLAPP\0\r\n'
 OFFSET = 288  # ESP image header + segment header + esp_app_desc_t
-SIZE = 88
+SIZE = 104  # format 2: format 1's 88 bytes, then the 16-byte image name
+FORMAT = 2
+IMAGE = slice(88, 104)
+
+
+def image_name(field):
+    """The NUL-padded image name in a descriptor's last 16 bytes, or None."""
+    name = field.rstrip(b'\0')
+    if not name or b'\0' in name or any(byte <= 0x20 or byte >= 0x7f for byte in name):
+        return None
+    return name.decode('ascii')
 
 
 def stamp(data):
@@ -15,8 +25,9 @@ def stamp(data):
             or data[12:14] != b'\x09\0' or data[23] not in (0, 1)
             or data[32:36] != b'\x32\x54\xcd\xab'):
         raise ValueError('expected an unsigned ESP32-S3 application image')
-    if (data[OFFSET:OFFSET + 10] != MAGIC + b'\x01\x01'
-            or data[:4096].count(MAGIC) != 1 or not any(data[OFFSET + 10:OFFSET + 12])):
+    if (data[OFFSET:OFFSET + 10] != MAGIC + bytes((FORMAT, 1))
+            or data[:4096].count(MAGIC) != 1 or not any(data[OFFSET + 10:OFFSET + 12])
+            or image_name(data[OFFSET + IMAGE.start:OFFSET + IMAGE.stop]) is None):
         raise ValueError('invalid DriveLink app descriptor placeholder')
 
     position = 24
@@ -43,14 +54,14 @@ def stamp(data):
         raise ValueError('missing ESP app version or ELF SHA-256')
     start = OFFSET + 16
     fields = version + elf[:8] + elf
-    previous = data[start:OFFSET + SIZE]
+    previous = data[start:OFFSET + IMAGE.start]
     if previous == fields:
         return data
     if any(previous):
         raise ValueError('DriveLink descriptor disagrees with the ESP app descriptor')
 
     stamped = bytearray(data)
-    stamped[start:OFFSET + SIZE] = fields
+    stamped[start:OFFSET + IMAGE.start] = fields
     for byte in fields:
         checksum ^= byte
     stamped[end - 1] = checksum

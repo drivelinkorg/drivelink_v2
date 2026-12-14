@@ -99,9 +99,15 @@ Flickable {
                 value: qsTr("%1 baud").arg(page.backend.baud)
             }
             InfoRow { label: qsTr("Firmware"); value: page.backend.info.firmware || "" }
+            InfoRow { label: qsTr("Image"); value: page.backend.info.image || qsTr("Unknown"); mono: true }
             InfoRow { label: qsTr("Board"); value: page.backend.info.board || qsTr("Unknown") }
             InfoRow { label: qsTr("MCU"); value: page.backend.info.mcu || qsTr("Unknown") }
             InfoRow { label: qsTr("Transport"); value: page.backend.info.transport || qsTr("Unknown") }
+            InfoRow {
+                // The board's PSRAM pins that this device keeps for its PSRAM (closed at boot).
+                visible: (page.backend.info.closedPins || "").length > 0
+                label: qsTr("PSRAM pins"); value: page.backend.info.closedPins || ""
+            }
             InfoRow { label: qsTr("Build id"); value: page.backend.info.buildId || ""; mono: true }
             InfoRow { label: qsTr("Core protocol"); value: "v" + (page.backend.info.protocol || "") }
             InfoRow { label: qsTr("Last reset"); value: page.backend.info.resetReason || qsTr("Unknown") }

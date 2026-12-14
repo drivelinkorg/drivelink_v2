@@ -816,7 +816,8 @@ TEST_CASE("Link: GET_INFO reports the trial, LINK_CONFIRM ends it, with an exact
         const size_t n = call({1, 1});
         REQUIRE(n > 10);
         REQUIRE(out[4] == 0);
-        drivelink::protocol::wire::Reader r(out.data() + n - 13U, 4);
+        // link trial (4) | platform (9) | image "" (1) | closed groups (1)
+        drivelink::protocol::wire::Reader r(out.data() + n - 15U, 4);
         return r.readU32Le();
     };
     CHECK(trialMs() == 0);

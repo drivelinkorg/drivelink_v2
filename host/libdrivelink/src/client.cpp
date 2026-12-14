@@ -172,6 +172,10 @@ try
     j.name = name.data();
     j.link_trial_ms = r.readU32Le();
     j.platform = protocol::readPlatformIdentity(r);
+    protocol::ImageIdentity image;
+    if (!r.ok() || !protocol::readImageIdentity(r, image)) { malformed(); }
+    j.image = std::string(image.imageName());
+    j.closed_groups = image.closed_groups;
     exact(r);
     m_session.setMaxPayload(cap);
     return j;

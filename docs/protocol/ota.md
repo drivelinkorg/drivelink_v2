@@ -110,19 +110,31 @@ portable error category, raw backend error and stage. Categories match
 
 ## App descriptor
 
-The first 4,096 bytes contain exactly one complete 88-byte DriveLink descriptor.
+The first 4,096 bytes contain exactly one complete 104-byte DriveLink descriptor.
 The decoder finds it by its eight-byte magic `44 4C 41 50 50 00 0D 0A`, followed by:
 
 ```text
-format u8 (1) | mcu_kind u8 | board_id u16 | hwcaps_hash u32
-firmware_version[32] (NUL-terminated) | build_id[8] | elf_sha256[32]
+format u8 (2) | mcu_kind u8 | board_id u16 | hwcaps_hash u32
+firmware_version[32] (NUL-terminated) | build_id[8] | elf_sha256[32] | image[16]
 ```
+
+`image` is the image name, NUL-padded: 1–16 printable ASCII bytes without
+spaces, then zeros (`esp32s3`, `esp32s3-r8-xip`, `esp32s3-r2-xip`, `stm32h723`).
+The ESP-IDF build takes it from `CONFIG_DRIVELINK_IMAGE_NAME`, which each S3
+image's sdkconfig fragment sets; the H723 build has one fixed name. Format 2
+replaced the 88-byte format 1 without a fallback. A device running format 1
+firmware refuses a format 2 file, and a format 2 host refuses a format 1 file,
+so each board moves to format 2 firmware by one USB flash; OTA works from then on.
 
 The MCU and board use values from the `hwcaps` registry. The build ID is the
 first eight bytes of the ELF SHA-256. GET_INFO renders it as 16 hex characters.
 The file SHA, ELF SHA and ESP image digest represent three different byte ranges.
 The SDK checks the descriptor and live device identity before upload. A change
-to the capability table is allowed when MCU and board ID match. The SDK uses
+to the capability table is allowed when MCU and board ID match. When the file's
+image name differs from the one GET_INFO reports, the SDK passes a warning to
+the caller and still uploads: an image that does not suit the board fails at
+boot and rolls back. The CLI prints it and adds `image_warning` to its JSON;
+the GUI shows it in the update dialog. The SDK uses
 the advertised slot capacity. On S3 the build stamps the descriptor immediately
 after `esp_app_desc_t`, and the ESP and DriveLink fields share the ELF SHA-256.
 ESP-IDF remains the authoritative S3 chip and revision validator.

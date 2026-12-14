@@ -756,6 +756,23 @@ the outputs unconnected, and the saved layout restored afterwards.
 |---|---|---|
 | Both pin groups close at boot on octal PSRAM | `drivelink-cli --endpoint serial://COM3 add` an `actuator.pwm_dir` instance, then `set` its PWM pin to 33, 37 and 26 in turn | Each `set` is refused with `GpioNotAllowed` (the pin is reserved), and the instance keeps its earlier pin. GPIO4 is still accepted. Remove the test instance and verify the original layout. From V6, `info` also reports both groups closed. |
 
+## ESP32-S3 images: image name and closed groups (V6)
+
+**Status.** Deferred to [V9](esp32s3_images/roadmap.md) of the ESP32-S3
+images line; V6 was verified in the cloud only. V6 changes the app
+descriptor to format 2 and the core protocol to v14, so **each board needs
+one USB flash** to move to V6 firmware: a board on older firmware refuses a
+format 2 OTA file, and a V6 host refuses the older format 1 file and the
+older GET_INFO. OTA works again from then on. Flash the bench S3 (N16R8) by
+USB with `normal` from `esp32s3_images` at or after V6, and the H723 by DFU.
+
+| Check | Command / equipment | Pass evidence |
+|---|---|---|
+| One USB flash moves each board to V6 | S3: `python tools/bench_fw.py` (USB) with a build at or after V6; H723: app-only DFU | Both boards boot, `drivelink-cli info` answers with `protocol_version: 14`, and the saved layout and settings are intact. Before the flash, an OTA of the V6 file is refused (the old firmware reads format 1 only). |
+| GET_INFO reports the image and both groups closed | `drivelink-cli --endpoint serial://COM3 info --json` on the S3; the same on the H723 | S3 `normal`: `"image": "esp32s3"`, `"closed_groups": 3`. S3 r8-xip: `"image": "esp32s3-r8-xip"`, `"closed_groups": 3`. H723: `"image": "stm32h723"`. |
+| The CLI warns on a mismatched OTA file | With r8-xip running on the S3, `drivelink-cli ota-upload` an r2-xip build, then let it roll back (or abort before reboot) | stderr shows `Warning: the file is the esp32s3-r2-xip image but the device runs esp32s3-r8-xip …` and the JSON has `image_warning`; if rebooted, the r2-xip image fails at boot and the board rolls back to r8-xip. Restore and verify the normal build, layout and settings. |
+| The GUI shows the image and PSRAM pins | DriveLink GUI connected to the S3 | The Device page shows Image `esp32s3` and PSRAM pins `GPIO26, GPIO33, GPIO34, GPIO35, GPIO36, GPIO37`; the OTA dialog shows the mismatch warning for an r2-xip file. |
+
 ## M8 two-board HIL qualification
 
 The WeAct returned on COM10 on 2026-12-14. The Windows protocol and USB CDC

@@ -51,7 +51,8 @@ struct CoreLink::Impl {
     std::atomic<bool> progressed{false};
     Impl(Core &c, Link &u, const core_os::DeviceIdentity& identity) : core(c), uart(u),
         service(c,{identity.firmware_version, identity.build_id.data(), platform::kMaxPayload, platform::kBenchCrash,
-        static_cast<uint8_t>(std::min<size_t>(platform::kCommandQueueDepth,drivelink::protocol::kOtaWindow)),wireDeviceId(identity),true}) {}
+        static_cast<uint8_t>(std::min<size_t>(platform::kCommandQueueDepth,drivelink::protocol::kOtaWindow)),wireDeviceId(identity),true,
+        identity.image.data()}) {}
     static bool connectionOpen(const void *ctx, uint32_t connection) {
         return static_cast<const Link *>(ctx)->connectionOpen(connection);
     }

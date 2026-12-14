@@ -43,9 +43,13 @@ class Client:
         name=p[offset:offset+n].decode("utf-8");offset+=n
         link_trial_ms,=struct.unpack_from("<I",p,offset);offset+=4
         mcu,cores,board,hwcaps_hash,transport=struct.unpack_from("<BBHIB",p,offset);offset+=9
-        assert id_len==6 and n<=16 and offset==len(p)
-        assert (mcu,cores,board,transport)==(1,2,1,1) and hwcaps_hash
-        return dict(hash=hash_,limit=limit,count=count,flags=flags,loops=loops,device_id=device_id,name=name,link_trial_ms=link_trial_ms)
+        image_len=p[offset];offset+=1
+        image=p[offset:offset+image_len].decode("ascii");offset+=image_len
+        closed_groups=p[offset];offset+=1
+        assert id_len==6 and n<=16 and image_len<=16 and closed_groups&~3==0 and offset==len(p)
+        assert (mcu,cores,board,transport)==(1,2,1,1) and hwcaps_hash and image.startswith("esp32s3")
+        return dict(hash=hash_,limit=limit,count=count,flags=flags,loops=loops,device_id=device_id,name=name,
+                    link_trial_ms=link_trial_ms,image=image,closed_groups=closed_groups)
     def connect(self):
         deadline=time.monotonic()+12
         while time.monotonic()<deadline:

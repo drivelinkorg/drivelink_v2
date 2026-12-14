@@ -17,6 +17,7 @@ const core_os::DeviceIdentity& core_os::deviceIdentity()
         // The stamped descriptor's build ID (D-116); empty for an unstamped image.
         drivelink::protocol::AppDescriptor descriptor;
         if (target_stm32h723::readAppDescriptor(descriptor)) {
+            out.image = descriptor.image;
             constexpr char hex[] = "0123456789abcdef";
             for (std::size_t i = 0; i < descriptor.build_id.size(); ++i) {
                 const auto byte = descriptor.build_id[i];

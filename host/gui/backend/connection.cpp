@@ -20,6 +20,22 @@
 namespace drivelink::gui {
 namespace {
 namespace defs=protocol::defs;
+// The board's PSRAM group pins that the device closed at boot (V6):
+// "GPIO26, GPIO33, ...", "None" when it closed none, empty when the board is
+// unknown or has no such pins.
+QString closedPinsText(const DeviceInfo &info) {
+    const auto *board=info.matchingBoard();
+    if(!board || !board->mcu) {return {};}
+    QStringList pins;
+    bool grouped=false;
+    for(const auto &pin:board->mcu->pins) {
+        const auto group=hwcaps::pinGroup(*board,pin.code);
+        grouped=grouped || group!=hwcaps::pin_group::kNone;
+        if(group&info.closed_groups) {pins<<QStringLiteral("GPIO%1").arg(pin.code);}
+    }
+    if(!grouped) {return {};}
+    return pins.isEmpty() ? QCoreApplication::translate("LocalConnection","None") : pins.join(QStringLiteral(", "));
+}
 QString formatLink(const LinkSettings &l) {
     return QStringLiteral("%1 baud · TX %2 / RX %3").arg(l.baud).arg(l.tx_pin).arg(l.rx_pin);
 }
@@ -1138,6 +1154,7 @@ QVariantMap LocalConnection::info() const {
         {"mcu",QString::fromUtf8(hwcaps::nameOf(static_cast<hwcaps::McuKind>(i.platform.mcu_kind)))},
         {"coreCount",i.platform.core_count},
         {"transport",QString::fromUtf8(hwcaps::nameOf(static_cast<hwcaps::LinkTransport>(i.platform.link_transport)))},
+        {"image",QString::fromStdString(i.image)},{"closedPins",closedPinsText(i)},
         {"descriptorHash",QStringLiteral("%1").arg(i.descriptor_hash,8,16,QLatin1Char('0'))},
         {"captureCapacity",i.capture_capacity},{"maxPayload",i.max_payload},{"runningInstances",i.running_instances},
         {"layoutInvalid",(i.flags&2)!=0},{"configLoaded",(i.flags&4)!=0}};

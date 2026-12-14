@@ -42,12 +42,68 @@ TEST_CASE("app descriptor is unique and wholly contained in the first 4 KiB") {
     REQUIRE(p::findAppDescriptor(image,desc));
     CHECK(desc.mcu_kind==1);
     CHECK(desc.board_id==1);
-    CHECK_FALSE(p::findAppDescriptor(std::span(image).first(375),desc));
+    CHECK(desc.imageName()=="esp32s3");
+    // The descriptor ends at 288 + 104: one byte short is not a descriptor.
+    CHECK(p::findAppDescriptor(std::span(image).first(392),desc));
+    CHECK_FALSE(p::findAppDescriptor(std::span(image).first(391),desc));
     std::ranges::copy(p::kAppMagic,image.begin()+1000);
     CHECK_FALSE(p::findAppDescriptor(image,desc));
-    std::array<uint8_t,4100> beyond{};
+    std::array<uint8_t,4120> beyond{};
     std::copy_n(image.begin()+288,p::kAppDescriptorBytes,beyond.begin()+4009);
     CHECK_FALSE(p::findAppDescriptor(beyond,desc));
+}
+
+TEST_CASE("app descriptor format 2 carries a NUL-padded image name") {
+    const auto image=otaFixture(4096,1,1,0xBAD5DBE9,"esp32s3-r8-xip");
+    const auto bytes=std::span(image).subspan(288,p::kAppDescriptorBytes);
+    p::AppDescriptor desc;
+    REQUIRE(p::readAppDescriptor(bytes,desc));
+    CHECK(desc.imageName()=="esp32s3-r8-xip");
+    const auto full=otaFixture(4096,1,1,0xBAD5DBE9,"0123456789abcdef");
+    CHECK(p::readAppDescriptor(std::span(full).subspan(288,104),desc));
+    CHECK(desc.imageName()=="0123456789abcdef");
+    auto change=[&](size_t offset,uint8_t value) {
+        std::vector<uint8_t> copy(bytes.begin(),bytes.end());copy[offset]=value;return copy;
+    };
+    CHECK_FALSE(p::readAppDescriptor(change(8,1),desc));          // format 1 (88 bytes) is gone
+    CHECK_FALSE(p::readAppDescriptor(change(88,0),desc));         // empty name
+    CHECK_FALSE(p::readAppDescriptor(change(89,0),desc));         // a byte set after the padding starts
+    CHECK_FALSE(p::readAppDescriptor(change(90,' '),desc));       // space
+    CHECK_FALSE(p::readAppDescriptor(change(90,0x7f),desc));      // control
+    CHECK_FALSE(p::readAppDescriptor(change(103,'x'),desc));      // past the 14-byte name, after padding
+    CHECK_FALSE(p::readAppDescriptor(bytes.first(88),desc));
+}
+
+TEST_CASE("image identity: the end of GET_INFO") {
+    std::array<uint8_t,32> buf{};
+    p::wire::Writer w(buf.data(),buf.size());
+    REQUIRE(p::writeImageIdentity(w,"esp32s3-r2-xip",0x02));
+    CHECK(w.size()==1+14+1);
+    p::wire::Reader r(buf.data(),w.size());
+    p::ImageIdentity got;
+    REQUIRE(p::readImageIdentity(r,got));
+    CHECK(r.done());
+    CHECK(got.imageName()=="esp32s3-r2-xip");
+    CHECK(got.closed_groups==0x02);
+    // An empty name (no descriptor) is allowed on the wire.
+    p::wire::Writer empty(buf.data(),buf.size());
+    REQUIRE(p::writeImageIdentity(empty,"",0));
+    p::wire::Reader er(buf.data(),empty.size());
+    REQUIRE(p::readImageIdentity(er,got));
+    CHECK(got.imageName().empty());
+    p::wire::Writer bad(buf.data(),buf.size());
+    CHECK_FALSE(p::writeImageIdentity(bad,"has space",0));
+    CHECK_FALSE(p::writeImageIdentity(bad,"esp32s3",0x04));
+    CHECK_FALSE(p::writeImageIdentity(bad,"0123456789abcdefg",0));
+    auto read=[&](std::initializer_list<uint8_t> bytes) {
+        std::vector<uint8_t> v(bytes);p::wire::Reader rr(v.data(),v.size());p::ImageIdentity out;
+        return p::readImageIdentity(rr,out) && rr.done();
+    };
+    CHECK(read({2,'a','b',3}));
+    CHECK_FALSE(read({2,'a','b',4}));        // unknown group bit
+    CHECK_FALSE(read({2,'a',' ',0}));        // not a valid name
+    CHECK_FALSE(read({17}));                 // too long
+    CHECK_FALSE(read({2,'a','b'}));          // missing groups byte
 }
 
 TEST_CASE("AppDescriptorScanner matches findAppDescriptor across arbitrary chunk splits") {
@@ -94,7 +150,7 @@ TEST_CASE("AppDescriptorScanner matches findAppDescriptor across arbitrary chunk
         CHECK(scanner.finish(desc));
     }
     {
-        std::array<uint8_t,4100> beyond{};
+        std::array<uint8_t,4120> beyond{};
         std::copy_n(image.begin()+288,p::kAppDescriptorBytes,beyond.begin()+4009);
         scanner.reset();
         scanner.update(std::span(beyond).first(4013));

@@ -37,7 +37,7 @@ def identity(image):
     data = Path(image).read_bytes()
     assert len(data) >= 288 and data[0] == 0xe9 and struct.unpack_from('<H', data, 12)[0] == 9
     assert struct.unpack_from('<I', data, 32)[0] == 0xabcd5432
-    assert data[288:298] == b'DLAPP\0\r\n\x01\x01'
+    assert data[288:298] == b'DLAPP\0\r\n\x02\x01'
     assert data[344:376] == data[176:208]
     return data, data[344:376].hex()
 

@@ -327,6 +327,10 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             drivelink::protocol::writePlatformIdentity(w, {
                 static_cast<uint8_t>(board.mcu->kind), board.mcu->cores,
                 static_cast<uint16_t>(board.id), board.hash, static_cast<uint8_t>(board.link_transport)});
+            static_assert(drivelink::protocol::kClosedGroupMask == drivelink::hwcaps::pin_group::kAll);
+            if (!drivelink::protocol::writeImageIdentity(w, m_info.image, m_core.closedGroups())) {
+                return bad(Detail::BufferTooSmall);
+            }
             return {};
         }
         case defs::SystemOp::BenchCrash:

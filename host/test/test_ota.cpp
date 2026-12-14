@@ -225,6 +225,16 @@ TEST_CASE("OTA image description reads the app descriptor and both digests") {
     CHECK(image.buildId()==hex(image.elf_sha256).substr(0,16));CHECK(image.bytes==bytes);
     bytes.push_back(0);CHECK_THROWS_AS(describeOtaImage(bytes),Error);
 }
+TEST_CASE("OTA image check warns when the file's image name differs from the device's") {
+    const auto image=describeOtaImage(otaFixture(4096,5,1,0xBAD5DBE9,"esp32s3-r2-xip"));
+    CHECK(image.image=="esp32s3-r2-xip");
+    DeviceInfo info;
+    CHECK(otaImageWarning(image,info).empty()); // an old device reports no image
+    info.image="esp32s3-r2-xip";CHECK(otaImageWarning(image,info).empty());
+    info.image="esp32s3-r8-xip";
+    const auto warning=otaImageWarning(image,info);
+    CHECK(warning.find("esp32s3-r2-xip")!=std::string::npos);CHECK(warning.find("esp32s3-r8-xip")!=std::string::npos);
+}
 TEST_CASE("OTA boot classification confirms only the uploaded build in the new slot") {
     const auto image=describeOtaImage(otaFixture(4096,5));
     const OtaCandidate candidate{image.elf_sha256,0,image.platform};
