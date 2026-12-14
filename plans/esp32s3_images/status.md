@@ -27,7 +27,7 @@ phase. The phase's planning stage re-rates it.
 | V3 | Packaging and image names | V1 | 3 | 7 | merged | [#275](https://github.com/drivelinkorg/drivelink_v2/pull/275) |
 | V4 | CI matrix and size check | V3 | 3 | 6 | merged | [#281](https://github.com/drivelinkorg/drivelink_v2/pull/281) |
 | V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | merged | [#271](https://github.com/drivelinkorg/drivelink_v2/pull/271) |
-| V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | planned | |
+| V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | merged | [#280](https://github.com/drivelinkorg/drivelink_v2/pull/280) |
 | V7 | HIL runner support | V2 | 4 | 6 | merged | [#279](https://github.com/drivelinkorg/drivelink_v2/pull/279) |
 | V8 | Guide | V3, V5 | 2 | 5 | merged | [#282](https://github.com/drivelinkorg/drivelink_v2/pull/282) |
 | V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | planned | |
@@ -173,6 +173,25 @@ package. For V6: the page's pin section carries an `<Incomplete>` marker
 free without octal PSRAM, once the host applies the closed groups. Nothing
 deferred to V9.
 
+**V6 (core v14, [phase-V6.md](phase-V6.md)).** The app descriptor is
+format 2 (104 bytes: format 1's fields plus a NUL-padded 16-byte image name,
+[ota.md](../../docs/protocol/ota.md#app-descriptor)); each S3 image's name
+comes from `CONFIG_DRIVELINK_IMAGE_NAME` in its sdkconfig file, which
+`tools/s3_images.py check` verifies and `package_fw.py` checks in the app,
+and the H723's is `stm32h723`. GET_INFO (core v14,
+[core.md](../../docs/protocol/core.md#system-family-1)) ends with
+`image_len u8 | image | closed_groups u8`. What later phases can use:
+`DeviceInfo::image` and `closed_groups` in libdrivelink (the CLI prints both
+in `info`); online allocation applies the board's closed groups (offline
+planning and aux boards keep all closed); `otaImageWarning()`, the CLI's
+`image_warning` and the GUI dialog's warning; vdev `--image NAME` and
+`--psram none|quad|octal|not-found` (default octal on the S3, none on the
+H723). The guide's pin section is complete and the update page says a 0.3.2
+board needs one USB flash. Known limits: format 1 and format 2 refuse each
+other (the user's choice), so each board moves to V6 by one USB flash; an
+image mismatch is a warning, since rollback covers it.
+`protocol::kOtaSlotBytes` is now the 4 MB table's 0x1F0000 slot.
+
 ## Notes for later phases
 
 - **All phases.** Record each hardware check you defer in the
@@ -185,5 +204,8 @@ deferred to V9.
 - **V9.** Deferred hardware checks, added by each phase as it closes:
   - V5: [both pin groups close at boot on the N16R8 bench board and a
     layout on GPIO33–37 or GPIO26 is refused](../hardware-checklist.md#esp32-s3-images-pin-groups-v5).
+  - V6: [one USB flash per board to move to V6; GET_INFO shows the image and
+    both groups closed on the bench; the CLI warns when an r2-xip file is
+    offered to the r8-xip board; the GUI's image and PSRAM pins](../hardware-checklist.md#esp32-s3-images-image-name-and-closed-groups-v6).
   - V7: [nightly on both images, a changed-path run on generic and the
     release check](../hardware-checklist.md#esp32-s3-images-v7-hil-runner-on-both-images).
