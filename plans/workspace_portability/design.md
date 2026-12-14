@@ -72,6 +72,7 @@ Agreed with Tarun on 2026-12-14.
 | W-5 | **Bench parts in this repo only**: ports come from `bench.local.toml`, and the doctor checks the inventory and lock path. The private `drivelink-hil-ops` runner setup is out of scope. |
 | W-6 | The plan lives on the pushed branch `workspace_portability` with no PR. Implementation PRs go into `main`. |
 | W-7 | The doctor is `tools/doctor.py`, standard library only, so it runs on a bare PC. (Detail settled in the plan, not asked.) |
+| W-8 | **Everything that needs Tarun's PC or the bench is in the last phase, P4.** P1 to P3 are done in the cloud and proven by CI. Their PRs defer the root `CLAUDE.md`'s "run a changed check once locally on Windows" to P4 and say so. Nothing in P1 to P3 may break Tarun's PC before P4 runs. |
 
 ## 3. Toolchain locations (W-2)
 
@@ -99,19 +100,22 @@ One resolver, `tools/validation/workspace.py`, replaces the fixed constants in
 - **Versions stay checked.** Qt 6.12.0 and MinGW GCC 13.1.0 as today; ESP-IDF
   v5.5.2 read from its `tools/cmake/version.cmake`; MSYS2 GCC gains a major
   version check (16) like the Qt compiler's.
-- **This PC's ESP-IDF workarounds leave the code.** `toolchains.py` no longer
-  forces `IDF_TOOLS_PATH` or the Python 3.11.2 folder. On Tarun's PC they move
-  into his `workspace.local.toml` (`esp_idf.tools_path`, `esp_idf.python`);
-  the doctor prints those lines when it sees the known failure.
-- **CMake presets.** `windows-mingw` and `windows-mingw-release` take the
-  compiler and prefix from `$env{DRIVELINK_QT_TOOLS}` and
-  `$env{DRIVELINK_QT_ROOT}`. `validate.py` and `dev.py` set both from the
-  resolver before calling CMake. For an IDE, `tools/doctor.py --write-presets`
+- **This PC's ESP-IDF workarounds leave the code, in P4.** `toolchains.py`
+  stops forcing `IDF_TOOLS_PATH` and the Python 3.11.2 folder, and on Tarun's
+  PC they move into his `workspace.local.toml` (`esp_idf.tools_path`,
+  `esp_idf.python`). Both halves need his PC, so they happen together in P4
+  (W-8). Until then the workarounds stay as they are; P1 adds the local file
+  keys and the doctor's fix lines for the known failure.
+- **CMake presets keep today's paths as their defaults**, so an IDE on a
+  standard install (and Tarun's PC) keeps working unchanged (W-8). When the
+  resolver finds Qt elsewhere, `validate.py` and `dev.py` pass
+  `-DCMAKE_CXX_COMPILER` and `-DCMAKE_PREFIX_PATH` and set `PATH` themselves.
+  For an IDE on a non-default install, `tools/doctor.py --write-presets`
   writes a gitignored `host/superbuild/CMakeUserPresets.json` with the
   resolved paths.
 - **CI keeps working unchanged.** The `windows-qt` action still installs to
-  `C:/Qt`, which detection finds; it also exports both variables so the logs
-  show what was used. Cache keys that hash the toolchain file stay as they are.
+  `C:/Qt`, which detection finds; it also exports `DRIVELINK_QT_ROOT` and
+  `DRIVELINK_QT_TOOLS` so the logs show what was used. Cache keys that hash the toolchain file stay as they are.
 - **Check:** `validate.py`'s pass cache must not reuse a pass made with
   another toolchain; include the resolved toolchain paths in the key if they
   aren't already.
@@ -148,8 +152,9 @@ One resolver, `tools/validation/workspace.py`, replaces the fixed constants in
 - **JTAG debugger.** `launch.json` stops pinning one GDB release. Preferred:
   `jtag.py` resolves the GDB from the ESP-IDF environment and the doctor
   writes it as a setting in a gitignored `.vscode/settings.json` that
-  `launch.json` reads (`${config:...}`). Confirm in phase P2 that the C/C++
-  extension accepts that; if not, keep the pinned path and have the doctor
+  `launch.json` reads (`${config:...}`). This needs VS Code, the C/C++
+  extension and a board on Tarun's PC, so it is done and confirmed in P4. If
+  the extension doesn't accept it, keep the pinned path and have the doctor
   check that it exists.
 - **docs/bench.md** keeps COM3, COM4 and COM5 as this desk's example and says
   the ports come from the inventory.
@@ -179,16 +184,17 @@ One resolver, `tools/validation/workspace.py`, replaces the fixed constants in
 
 ## 7. Phases
 
-Each phase is one PR into `main`, with this plan's rules: CI is the gate, and
-whatever ran locally on Windows is named in the PR.
+Each phase is one PR into `main`; CI is the gate. P1 to P3 are cloud-only and
+name in the PR that the local Windows run is deferred to P4 (W-8).
 
-| Phase | Scope | Main files | Size |
-|---|---|---|---|
-| P1 | Resolver, local file, presets from the environment, IDF workarounds out, MSYS2 version check, doctor core (the quick, fw and host goals) | `tools/validation/{workspace,config,toolchains,plans}.py`, `CMakePresets.json`, `package_win.py`, `install_smoke.py`, `.github/actions/windows-qt`, `tools/doctor.py`, `.gitignore`, `docs/workspace.example.toml` | 1 to 1.5 days |
-| P2 | `auto` ports, VS Code tasks and launch, doctor's symlink and bench checks, bench doc | `bench_fw.py`, `dev.py`, `jtag.py`, `.vscode/*.json`, `tools/doctor.py`, `docs/bench.md` | about 1 day |
-| P3 | Setup guide, requirements and Node files, development doc cleanup, fresh-setup CI job | `docs/setup.md`, `docs/development.md`, `tools/requirements-dev.txt`, `guide/.nvmrc`, `guide/package.json`, `.github/workflows/fresh-setup.yml` | 1 to 1.5 days |
+| Phase | Where | Scope | Main files | Size |
+|---|---|---|---|---|
+| P1 | Cloud | Resolver, local file keys, `-D` overrides with preset defaults kept, MSYS2 version check, `package_win.py` and `install_smoke.py` on the resolver, doctor core (quick, fw and host goals), pass-cache key | `tools/validation/{workspace,config,toolchains,plans}.py`, `package_win.py`, `install_smoke.py`, `.github/actions/windows-qt`, `tools/doctor.py`, `.gitignore`, `docs/workspace.example.toml` | 1 to 1.5 days |
+| P2 | Cloud | `auto` ports (code and unit tests), VS Code task defaults and Linux problem matchers, doctor's symlink and bench checks (tested with a fake inventory and a `core.symlinks=false` clone), bench doc | `bench_fw.py`, `dev.py`, `.vscode/tasks.json`, `tools/doctor.py`, `docs/bench.md` | about 1 day |
+| P3 | Cloud | Setup guide, requirements and Node files, development doc cleanup, fresh-setup CI job | `docs/setup.md`, `docs/development.md`, `tools/requirements-dev.txt`, `guide/.nvmrc`, `guide/package.json`, `.github/workflows/fresh-setup.yml` | 1 to 1.5 days |
+| P4 | Tarun's PC and bench | ESP-IDF workarounds out of `toolchains.py` and into his `workspace.local.toml`; JTAG GDB setting in `launch.json`; every deferred local Windows and WSL check; `auto` ports on the board; fixes found | `tools/validation/toolchains.py`, `.vscode/launch.json`, `jtag.py`, `tools/doctor.py`, `plans/hardware-log.md` | about 0.5 day |
 
-P2 and P3 both follow P1; P2 and P3 can run side by side.
+P2 and P3 follow P1 and can run side by side. P4 follows all three.
 
 ## 8. Out of scope
 
@@ -201,6 +207,6 @@ P2 and P3 both follow P1; P2 and P3 can run side by side.
 ## 9. Open points for the phases
 
 - P1: whether `validate.py`'s pass cache already keys on toolchain paths.
-- P2: whether the C/C++ extension reads `miDebuggerPath` from `${config:...}`.
+- P4: whether the C/C++ extension reads `miDebuggerPath` from `${config:...}`.
 - P3: CI minutes for a weekly Windows ESP-IDF install; if too slow, the Windows
   job may install ESP-IDF monthly and the rest weekly.

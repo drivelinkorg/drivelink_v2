@@ -1,7 +1,9 @@
 # Workspace portability — Roadmap
 
-How the [design](design.md) gets built: phases P1 to P3, each one PR into
-`main`. The phase table is in [status.md](status.md), the decisions in
+How the [design](design.md) gets built: phases P1 to P4, each one PR into
+`main`. P1 to P3 are done in the cloud and proven by CI. Everything that
+needs Tarun's PC or the bench waits for P4, the last phase
+([W-8](design.md#2-decisions)). The phase table is in [status.md](status.md), the decisions in
 [design §2](design.md#2-decisions), and each phase's progress, results and
 handoff in its PR description. Notes for a later phase go in that phase's
 section below.
@@ -40,10 +42,12 @@ that phase's own PR.
    `gen` check). Affected READMEs and docs are updated in the same PR.
    Progress is ticked in the PR description, not in the repo.
 4. **Check.** CI is the gate (the `ci:full` label when a full run is
-   needed); iterate locally with `--only` and `quick`, at zero warnings.
-   Each phase changes Windows tooling, so run its changed checks once
-   locally on Windows, as the root `CLAUDE.md` requires, and name in the PR
-   what ran locally and what is left to CI.
+   needed); iterate in the cloud with `--only` and `quick` on the checks
+   Linux can run, at zero warnings. The root `CLAUDE.md` asks for changed
+   Windows checks to run once locally on Windows; in P1 to P3 that run is
+   **deferred to P4** (W-8). Each of those PRs says so, and adds the checks
+   it changed to the P4 section below in the same PR. P4 itself runs on
+   Tarun's PC.
 5. **Close.** Write the validation results and the handoff into the PR
    description, set the status row to `in review` in the last commit, and
    mark the PR ready for review. Stop for the user before the next phase.
@@ -64,8 +68,9 @@ the same PR and named in the PR description.
   learned it.
 - **All phases.**
   - Today's paths stay the defaults: CI's `windows-qt` action installs to
-    `C:/Qt`, and Tarun's PC must keep building with at most a
-    `workspace.local.toml` added.
+    `C:/Qt`, and Tarun's PC must keep building after each of P1 to P3 with
+    nothing added on his side (W-8). His `workspace.local.toml` arrives in
+    P4.
   - The 13 `AGENTS.md` symlinks stay (W-3); don't replace them.
   - Nothing in the repo may be named `aux`, with or without an extension:
     Windows reserves the name.
@@ -85,10 +90,13 @@ Design §3 and §4. No dependencies.
 - `config.py` loses its fixed toolchain paths; `toolchains.py`, `plans.py`,
   `dev.py`, `package_win.py` and `host/test/install_smoke.py` use the
   resolver.
-- `toolchains.py` stops forcing `IDF_TOOLS_PATH` and the Python 3.11.2
-  folder; the doctor prints the local file lines for that known failure.
-- `CMakePresets.json`: the Windows presets read `$env{DRIVELINK_QT_ROOT}`
-  and `$env{DRIVELINK_QT_TOOLS}`; `validate.py` and `dev.py` set them.
+- The resolver reads `esp_idf.tools_path` and `esp_idf.python` from the
+  local file, and the doctor prints those lines for the known ESP-IDF
+  failure. `toolchains.py` **keeps** forcing `IDF_TOOLS_PATH` and the
+  Python 3.11.2 folder for now; that moves to P4.
+- `CMakePresets.json` keeps today's paths as defaults; `validate.py` and
+  `dev.py` pass `-DCMAKE_CXX_COMPILER`, `-DCMAKE_PREFIX_PATH` and `PATH`
+  when the resolver finds Qt elsewhere.
 - `.github/actions/windows-qt` exports both variables.
 - `tools/doctor.py` with `--for quick|fw|host|all`, `--json` and
   `--write-presets`; `.gitignore` gains `workspace.local.toml` and
@@ -101,10 +109,11 @@ Design §3 and §4. No dependencies.
 - **Gate:**
   - CI: `gen`, `native`, `host-win`, `installer` and `host-linux` (the
     `ci:full` label, since the change reaches every toolchain).
-  - Locally on Windows (Tarun's PC, with his `workspace.local.toml`):
-    `doctor.py --for all`, `validate.py quick` and `--only fw-s3` pass.
-  - A Qt variable pointing at a missing folder stops `host-win` with the
-    doctor's fix line.
+  - In the cloud: the resolver's unit tests (variable, local file and
+    detection order, version checks), and `doctor.py --for quick` on Linux.
+  - In CI: a step (or a unit test) where a Qt variable points at a missing
+    folder and `host-win` stops with the doctor's fix line.
+  - Deferred to P4: the run on Tarun's PC.
 
 ## P2 — Developer tools and the bench
 
@@ -115,22 +124,17 @@ Design §4 (repository and bench checks) and §5. Depends on P1.
   left in code.
 - `.vscode/tasks.json`: `flashPort` and `boardPort` default to `auto`; the
   six host problem matchers get a `linux` override for `build/linux`.
-- `.vscode/launch.json`: GDB from the ESP-IDF environment through a
-  setting (design §5); first confirm the C/C++ extension reads
-  `${config:...}` in `miDebuggerPath`, else keep the pinned path and have
-  the doctor check it.
 - `tools/doctor.py` gains the `AGENTS.md` symlink check and `--for bench`
   (inventory parses, ports resolve, lock path).
 - `docs/bench.md`: COM3, COM4 and COM5 become this desk's example; ports
   come from the inventory.
 - **Gate:**
   - CI: `gen` and `hil-unit`.
-  - Locally on Windows: "Firmware flash" and "GUI on board" tasks with
-    `auto` reach the board through `bench.local.toml`; `doctor.py --for
-    bench` passes. Flashing follows the bench rules (board disarmed, motor
-    and driver supply off) and gets a hardware log row.
-  - On a clone with `core.symlinks=false`, the doctor flags the
-    `AGENTS.md` files.
+  - In the cloud: unit tests for `auto` against a fake inventory (one
+    match, no match, two matches); `doctor.py --for bench` against that
+    fake inventory; on a clone with `core.symlinks=false`, the doctor
+    flags the `AGENTS.md` files.
+  - Deferred to P4: the board, the VS Code tasks and `launch.json`.
 
 ## P3 — Setup guide and the fresh-setup job
 
@@ -153,3 +157,44 @@ P2's `auto` ports once P2 merges.
   - CI: `guide` (if the guide's files change) and `gen`.
   - Two dispatched `fresh-setup` runs pass on both runners, linked in the
     PR.
+
+## P4 — On Tarun's PC and the bench
+
+Design §3 (ESP-IDF workarounds) and §5 (JTAG). Depends on P1, P2 and P3,
+all merged. The last phase, and the only one that needs Tarun's PC or the
+bench (W-8). It can be run from a Claude Code session on his PC, or by him
+with the commands below. Branch `workspace_portability-phase-p4` from
+`main`.
+
+- **His local file.** Write his gitignored `workspace.local.toml` from the
+  doctor's suggestions, with `esp_idf.tools_path` and `esp_idf.python` for
+  this PC's known ESP-IDF failure.
+- **Workarounds leave the code.** `toolchains.py` stops forcing
+  `IDF_TOOLS_PATH` and the Python 3.11.2 folder. Done in the same sitting
+  as the local file, so his PC never runs a day without them.
+- **JTAG.** `.vscode/launch.json` takes GDB through a setting (design §5).
+  First confirm the C/C++ extension reads `${config:...}` in
+  `miDebuggerPath`; if not, keep the pinned path and have the doctor check
+  it.
+- **Every deferred local run** on Windows: `doctor.py --for all`,
+  `validate.py quick`, and `--only fw-s3`, `host-win`, `installer` and
+  `native`; in WSL, `host-linux`. Plus the checks P1 to P3 added below.
+- **The bench.** "Firmware flash" and "GUI on board" VS Code tasks with
+  `auto` reach the board through `bench.local.toml`; `doctor.py --for
+  bench` passes on the real inventory. Flashing follows the bench rules
+  (board disarmed, motor and driver supply off) and gets a hardware log
+  row.
+- Fixes found here land in this PR; anything larger becomes a new issue.
+- **Gate:**
+  - On Tarun's PC: every run above passes, at zero warnings, after the
+    workarounds left the code.
+  - CI: `gen`, plus `fw-s3` if `toolchains.py` changed.
+  - Then issue #110 can be closed.
+
+Checks deferred here by earlier phases (each PR adds its own lines):
+
+- P1: `doctor.py --for all`, `validate.py quick`, `--only fw-s3`,
+  `host-win`, `installer`, `native`; WSL `host-linux`.
+- P2: flash and GUI-on-board with `auto`; `doctor.py --for bench`.
+- P3: follow `docs/setup.md` against his PC and note anything it gets
+  wrong.

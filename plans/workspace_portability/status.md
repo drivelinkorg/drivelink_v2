@@ -20,3 +20,4 @@ changes; put the PR link in the row when the draft PR opens.
 | P1 | Toolchain locations, local file and the doctor | planned | |
 | P2 | `auto` ports, VS Code tasks and launch, symlink and bench checks | planned | |
 | P3 | Setup guide, version files and the fresh-setup CI job | planned | |
+| P4 | On Tarun's PC: his local file, ESP-IDF workarounds out of the code, JTAG, every deferred local run and the bench | planned | |
