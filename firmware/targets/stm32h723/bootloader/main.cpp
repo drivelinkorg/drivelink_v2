@@ -102,14 +102,27 @@ int main() {
     }
 
     // Install, roll back or check the app before the startup guard (M9a).
-    const auto update = target_stm32h723::runLoaderUpdate();
+    // The mark written first lets the next boot see a fault inside the
+    // engine; after kLoaderEngineFaultLimit such boots the loader holds on
+    // the crash's LED code instead of resetting forever.
+    const auto cause = makeResetCause(block.reset_flags);
+    target_stm32h723::LoaderUpdate update{};
+    const bool engine_allowed = stm32_boot::beginLoaderEngine(block, cause);
+    stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
+                                 block, target_stm32h723::mem::eccFlushWord());
+    if (engine_allowed) {
+        update = target_stm32h723::runLoaderUpdate();
+        stm32_boot::endLoaderEngine(block);
+    }
+    // A skipped engine leaves app_valid false: the image may be half
+    // installed, so it is never launched blind.
     bool app_valid = false;
-    if (update.engine_ran) {
+    if (engine_allowed && update.engine_ran) {
         app_valid = update.decision.launch;
         if (update.decision.image_changed) {
             stm32_boot::clearStartupGuard(block);
         }
-    } else {
+    } else if (engine_allowed) {
         // No NOR: decide from the vector table alone, as before M9a.
         const auto* app_vec =
             reinterpret_cast<const volatile uint32_t*>(target_stm32h723::mem::kAppFlashOrigin);
@@ -123,8 +136,7 @@ int main() {
             target_stm32h723::mem::kAppFlashEnd);
     }
 
-    const auto decision = stm32_boot::evaluateLoaderBoot(
-        block, makeResetCause(block.reset_flags), app_valid);
+    const auto decision = stm32_boot::evaluateLoaderBoot(block, cause, app_valid);
     stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
                                  block, target_stm32h723::mem::eccFlushWord());
 
@@ -156,7 +168,11 @@ int main() {
     SysTick->VAL = 0u;
     SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
 
+    stm32_boot::CrashInfo crash{};
     const auto code = decision.hold_recovery ? decision.recovery_led
+                      : !engine_allowed      ? (stm32_boot::readCrash(block, crash)
+                                                    ? stm32_boot::ledCodeForCrash(crash.reason)
+                                                    : stm32_boot::LedCode::CrashOther)
                                              : target_stm32h723::holdLedCode(update);
     uint32_t elapsed_ms = 0u;
     uint32_t pressed_ms = 0u;

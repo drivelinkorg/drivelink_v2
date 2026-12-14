@@ -11,6 +11,7 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <vector>
 
 namespace {
@@ -110,6 +111,7 @@ public:
     explicit FakeStore(Power& power) : m_power(power), bytes(kStoreSize, 0xFF) {}
     bool read(uint32_t address, std::span<uint8_t> out) override {
         if (fail_reads || address > bytes.size() || out.size() > bytes.size() - address) { return false; }
+        if (address < bad_end && address + out.size() > bad_begin) { return false; }
         std::copy_n(bytes.begin() + address, out.size(), out.begin());
         return true;
     }
@@ -117,6 +119,14 @@ public:
         REQUIRE(address / kPageSize == (address + data.size() - 1) / kPageSize);
         if (address + data.size() > bytes.size()) { return false; }
         if (m_power.dead) { return false; }
+        if (address >= kLayout.journal) {
+            if (journal_writes_pass > 0) {
+                --journal_writes_pass;
+            } else if (journal_writes_fail > 0) {
+                --journal_writes_fail;
+                return false;
+            }
+        }
         size_t n = data.size();
         const bool cut = m_power.cutNow();
         if (cut) { n /= 2; }
@@ -137,6 +147,13 @@ public:
     Power& m_power;
     std::vector<uint8_t> bytes;
     bool fail_reads = false;
+    // Reads touching [bad_begin, bad_end) fail, as a NOR that stops answering.
+    uint32_t bad_begin = 0;
+    uint32_t bad_end = 0;
+    // After journal_writes_pass more journal programs, the next
+    // journal_writes_fail fail without writing anything.
+    int journal_writes_pass = 0;
+    int journal_writes_fail = 0;
 };
 
 class TestPlatform final : public Platform {
@@ -148,12 +165,16 @@ public:
     void kick() override { ++kicks; }
     // The step that was running when the power went.
     void progress(Phase phase, uint8_t sector) override {
+        if (on_progress) {
+            on_progress(phase, sector);
+        }
         if (power == nullptr || !power->dead) {
             last_phase = phase;
             last_sector = sector;
         }
     }
     const Power* power = nullptr;
+    std::function<void(Phase, uint8_t)> on_progress;
     int kicks = 0;
     Phase last_phase = Phase::Idle;
     uint8_t last_sector = 0;
@@ -737,4 +758,165 @@ TEST_CASE("fw_update: AppUpdate refuses out-of-order and bad uploads") {
         CHECK(s.running == 0);
         CHECK(s.selected == 0);
     }
+}
+
+TEST_CASE("fw_update: an image cut short by a power cut never launches without the journal") {
+    // Program and Rollback write the vector table after every other sector,
+    // so a loader that cannot read the NOR never launches a mix of images.
+    const Image old = makeImage(1, 20000);
+    const Image neu = makeImage(2, 30000);
+    int completed = 0;
+    for (int cut = 1; cut < 400; ++cut) {
+        CAPTURE(cut);
+        Bench b;
+        b.dfuFlash(old);
+        REQUIRE(b.boot().launch);
+        b.stage(neu);
+        b.power.countdown = cut;
+        b.boot();
+        if (!b.power.dead) {
+            completed = cut;
+            break;
+        }
+        b.power.reboot();
+        b.store.fail_reads = true;
+        const BootDecision blind = b.boot();
+        CHECK(blind.journal_unavailable);
+        if (blind.launch) {
+            CHECK((b.appHolds(old) || b.appHolds(neu)));
+        }
+        b.store.fail_reads = false;
+        const BootDecision d = settle(b);
+        CHECK(d.launch);
+        CHECK(b.appHolds(neu));
+    }
+    CHECK(completed > 20);
+}
+
+TEST_CASE("fw_update: a rollback that cannot read the backup leaves no bootable mix") {
+    const Image old = makeImage(1, 20000);
+    const Image neu = makeImage(2, 30000);
+    Bench b;
+    b.dfuFlash(old);
+    REQUIRE(b.boot().launch);
+    b.stage(neu);
+    REQUIRE(b.boot().state.phase == Phase::Trial);
+    // The NOR stops answering in the middle of the backup's second sector.
+    b.store.bad_begin = kLayout.previous + kSector + 100;
+    b.store.bad_end = b.store.bad_begin + 1;
+    const BootDecision failed = b.boot();
+    CHECK_FALSE(failed.launch);
+    CHECK(failed.hold == Hold::CorruptImage);
+    CHECK(failed.state.result == Result::RollbackFailed);
+    CHECK_FALSE(failed.state.installed.valid);
+    // The next boot finds no vector table, so it holds rather than adopting
+    // the old first sector with the new sectors after it.
+    const BootDecision next = b.boot();
+    CHECK_FALSE(next.launch);
+    CHECK(next.hold == Hold::NoApp);
+    // ROM DFU recovers: the reflashed image is adopted.
+    b.store.bad_begin = b.store.bad_end = 0;
+    b.dfuFlash(old);
+    const BootDecision recovered = b.boot();
+    CHECK(recovered.launch);
+    CHECK(recovered.state.result == Result::Adopted);
+}
+
+TEST_CASE("fw_update: a failed install without a backup leaves no bootable mix") {
+    const Image neu = makeImage(2, 30000);
+    Bench b;
+    b.stage(neu);  // An empty board: nothing to back up.
+    // Staging stops answering once the copy reaches its second sector.
+    b.platform.on_progress = [&](Phase phase, uint8_t sector) {
+        if (phase == Phase::Program && sector == 1u) {
+            b.store.bad_begin = kLayout.staging + kSector + 100;
+            b.store.bad_end = b.store.bad_begin + 1;
+        }
+    };
+    const BootDecision failed = b.boot();
+    b.platform.on_progress = nullptr;
+    CHECK_FALSE(failed.launch);
+    CHECK(failed.state.result == Result::ProgramFailed);
+    CHECK(b.boot().hold == Hold::NoApp);
+}
+
+TEST_CASE("fw_update: an installed image without a readable descriptor holds") {
+    const Image old = makeImage(1, 20000);
+    Bench b;
+    b.dfuFlash(old);
+    REQUIRE(b.boot().state.installed.valid);
+    SUBCASE("a flipped byte in the magic") { b.app.bytes[0x200] ^= 0x01; }
+    SUBCASE("an uncorrectable ECC error") { b.app.poisoned[0x200 / kUnit] = true; }
+    const BootDecision d = b.boot();
+    CHECK_FALSE(d.launch);
+    CHECK(d.hold == Hold::CorruptImage);
+}
+
+TEST_CASE("fw_update: a lost trial record is reported as unconfirmed and written next boot") {
+    const Image old = makeImage(1, 20000);
+    const Image neu = makeImage(2, 30000);
+    const uint8_t last = static_cast<uint8_t>((neu.bytes.size() + kSector - 1) / kSector - 1);
+    // One append tries two slots, then the freshly erased other sector: three
+    // failed programs fail it. 3 fails the first try, 6 fails both.
+    for (const int failures : {3, 6}) {
+        CAPTURE(failures);
+        Bench b;
+        b.dfuFlash(old);
+        REQUIRE(b.boot().launch);
+        b.stage(neu);
+        // After the last sector's progress record, fail the Trial record.
+        b.platform.on_progress = [&](Phase phase, uint8_t sector) {
+            if (phase == Phase::Program && sector == last) {
+                b.store.journal_writes_pass = 1;
+                b.store.journal_writes_fail = failures;
+            }
+        };
+        const BootDecision d = b.boot();
+        b.platform.on_progress = nullptr;
+        CHECK(d.launch);
+        CHECK(b.appHolds(neu));
+        AppUpdate update(b.store, kLayout, kSector * kSectors);
+        SlotInfo info{};
+        REQUIRE(update.info(info) == UpdateStatus::Ok);
+        CHECK(info.running == 1u);
+        CHECK(info.selected == 1u);
+        CHECK(info.pending);
+        bool unconfirmed = false;
+        REQUIRE(AppUpdate::unconfirmed(b.store, kLayout, unconfirmed) == UpdateStatus::Ok);
+        CHECK(unconfirmed);
+        if (failures == 3) {
+            CHECK(b.journalState().phase == Phase::Trial);  // the retry wrote it
+            continue;
+        }
+        CHECK(b.journalState().phase == Phase::Program);
+        CHECK(update.confirm() == UpdateStatus::InvalidState);
+        // The next boot copies nothing and records the trial.
+        const int erases = b.app.erases;
+        const BootDecision again = b.boot();
+        CHECK(again.launch);
+        CHECK(b.app.erases == erases);
+        CHECK(again.state.phase == Phase::Trial);
+        CHECK(again.state.generation == 1u);
+        CHECK(b.appHolds(neu));
+    }
+}
+
+TEST_CASE("fw_update: a journal write that fails its read-back never reuses its sequence") {
+    Power power;
+    FakeStore store(power);
+    Journal j(store, kLayout.journal);
+    REQUIRE(j.load() == Journal::Load::Empty);
+    BootState a{};
+    a.phase = Phase::Idle;
+    REQUIRE(j.append(a));
+    const uint32_t first = j.sequence();
+    // One program that reports failure: its record may still be on the NOR.
+    store.journal_writes_fail = 1;
+    BootState b2 = a;
+    b2.result = Result::Confirmed;
+    REQUIRE(j.append(b2));  // the retry in the next slot
+    CHECK(j.sequence() == first + 2u);
+    Journal again(store, kLayout.journal);
+    REQUIRE(again.load() == Journal::Load::Found);
+    CHECK(again.state().result == Result::Confirmed);
 }

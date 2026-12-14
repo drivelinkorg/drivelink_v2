@@ -61,6 +61,8 @@ private:
     }
     bool copyAppToStore(uint32_t sector, uint32_t image_size);
     bool copyStoreToApp(uint32_t base, uint32_t sector, uint32_t image_size);
+    bool programVector(uint32_t base, uint32_t image_size);
+    void makeUnbootable();
     bool imageMatches(const ImageInfo& image, uint32_t& crc);
 
     AppFlash& m_app;
@@ -210,10 +212,9 @@ bool Engine::copyStoreToApp(uint32_t base, uint32_t sector, uint32_t image_size)
     if (unit == 0u || unit > kMaxProgramUnit || chunk == 0u || !m_app.eraseSector(sector)) {
         return false;
     }
-    // In sector 0 the first program unit (the vector table's stack pointer and
-    // reset vector) goes last, so an interrupted copy never looks bootable.
-    std::array<uint8_t, kMaxProgramUnit> first{};
-    bool first_pending = false;
+    // The first program unit (the vector table's stack pointer and reset
+    // vector) is left erased; programVector() writes it once every sector is
+    // in place, so a part-copied image never looks bootable.
     for (uint32_t offset = start; offset < end; offset += chunk) {
         m_platform.kick();
         const uint32_t n = std::min(chunk, end - offset);
@@ -223,17 +224,46 @@ bool Engine::copyStoreToApp(uint32_t base, uint32_t sector, uint32_t image_size)
         if (!m_store.read(base + offset, buffer.first(n))) {
             return false;
         }
-        uint32_t skip = 0;
-        if (offset == 0u) {
-            std::copy_n(buffer.begin(), unit, first.begin());
-            first_pending = true;
-            skip = unit;
-        }
+        const uint32_t skip = offset == 0u ? unit : 0u;
         if (padded > skip && !m_app.program(offset + skip, buffer.subspan(skip))) {
             return false;
         }
     }
-    return !first_pending || m_app.program(0, std::span(first).first(unit));
+    return true;
+}
+
+bool Engine::programVector(uint32_t base, uint32_t image_size) {
+    // A resumed copy may find the unit already written (a cut after this
+    // step but before the next journal record), or torn by a cut during it.
+    // A flash word is written once, so a torn one costs a fresh copy of the
+    // first sector.
+    const uint32_t unit = m_app.programUnit();
+    if (unit == 0u || unit > kMaxProgramUnit) {
+        return false;
+    }
+    std::array<uint8_t, kMaxProgramUnit> want{};
+    std::array<uint8_t, kMaxProgramUnit> have{};
+    if (!m_store.read(base, std::span(want).first(unit))) {
+        return false;
+    }
+    const bool readable = m_app.read(0, std::span(have).first(unit));
+    if (readable && std::equal(want.begin(), want.begin() + unit, have.begin())) {
+        return true;
+    }
+    if (!readable || !std::all_of(have.begin(), have.begin() + unit, [](uint8_t b) { return b == 0xFFu; })) {
+        if (!copyStoreToApp(base, 0, image_size)) {
+            return false;
+        }
+    }
+    return m_app.program(0, std::span<const uint8_t>(want).first(unit));
+}
+
+void Engine::makeUnbootable() {
+    // A failed program or rollback leaves a mix of two images. Erasing the
+    // first sector removes its vector table, so neither the next boot's
+    // adoption nor a loader without the NOR can launch it; ROM DFU recovers.
+    m_platform.kick();
+    (void)m_app.eraseSector(0);
 }
 
 bool Engine::imageMatches(const ImageInfo& image, uint32_t& crc) {
@@ -247,7 +277,12 @@ BootDecision Engine::idle() {
     }
     AppDescriptor desc;
     const bool has_desc = appDescriptor(desc);
-    if (m_state.installed.valid && has_desc && desc.elf_sha256 == m_state.installed.elf_sha256) {
+    if (m_state.installed.valid && !has_desc) {
+        // The recorded image lost its descriptor (a flipped bit or an ECC
+        // error): it can no longer be identified or checked (D-143).
+        return hold(Hold::CorruptImage, false);
+    }
+    if (m_state.installed.valid && desc.elf_sha256 == m_state.installed.elf_sha256) {
         uint32_t crc = 0;
         if (!m_app.crc32(m_state.installed.size, crc) || crc != m_state.installed.crc32) {
             return hold(Hold::CorruptImage, false);
@@ -258,16 +293,19 @@ BootDecision Engine::idle() {
         // Flashed outside the loader (DFU) or never recorded: adopt it.
         uint32_t size = 0;
         uint32_t crc = 0;
-        if (usedAppSize(m_app, size) && m_app.crc32(size, crc)) {
-            BootState next = m_state;
-            next.installed = ImageInfo{.valid = true, .size = size, .crc32 = crc, .sha256 = {},
-                                       .elf_sha256 = desc.elf_sha256};
-            next.trial_boots = 0;
-            next.progress = 0;
-            next.result = Result::Adopted;
-            commit(next);
+        if (!usedAppSize(m_app, size) || size == 0u || !m_app.crc32(size, crc)) {
+            return hold(Hold::CorruptImage, false);
         }
+        BootState next = m_state;
+        next.installed = ImageInfo{.valid = true, .size = size, .crc32 = crc, .sha256 = {},
+                                   .elf_sha256 = desc.elf_sha256};
+        next.trial_boots = 0;
+        next.progress = 0;
+        next.result = Result::Adopted;
+        commit(next);
     }
+    // A valid vector table without a descriptor and with nothing recorded is
+    // an image from before the descriptor existed: launch it as before M9a.
     return launch(false);
 }
 
@@ -356,7 +394,7 @@ std::optional<BootDecision> Engine::program() {
         }
     }
     uint32_t crc = 0;
-    ok = ok && imageMatches(staged, crc);
+    ok = ok && programVector(m_config.layout.staging, staged.size) && imageMatches(staged, crc);
     BootState next = m_state;
     next.progress = 0;
     if (ok) {
@@ -367,7 +405,13 @@ std::optional<BootDecision> Engine::program() {
         next.phase = Phase::Trial;
         next.trial_boots = 1;
         next.result = Result::Installed;
-        commit(next);
+        // Try twice: without this record the app would not know it runs a
+        // trial. If both fail the journal still says Program with every
+        // sector done; the app reports that as unconfirmed and the next
+        // boot writes Trial again without copying anything.
+        if (!commit(next)) {
+            commit(next);
+        }
         return launch(true);
     }
     next.result = Result::ProgramFailed;
@@ -378,6 +422,7 @@ std::optional<BootDecision> Engine::program() {
     }
     next.phase = Phase::Idle;
     next.installed.valid = false;
+    makeUnbootable();
     commit(next);
     return hold(Hold::CorruptImage, true);
 }
@@ -422,7 +467,7 @@ BootDecision Engine::rollback() {
         }
     }
     uint32_t crc = 0;
-    ok = ok && imageMatches(prev, crc);
+    ok = ok && programVector(m_config.layout.previous, prev.size) && imageMatches(prev, crc);
     BootState next = m_state;
     next.progress = 0;
     next.trial_boots = 0;
@@ -430,6 +475,7 @@ BootDecision Engine::rollback() {
     if (!ok) {
         next.installed.valid = false;
         next.result = Result::RollbackFailed;
+        makeUnbootable();
         commit(next);
         return hold(Hold::CorruptImage, true);
     }
@@ -441,7 +487,9 @@ BootDecision Engine::rollback() {
     }
     next.installed = prev;
     next.installed.crc32 = crc;
-    commit(next);
+    if (!commit(next)) {
+        commit(next);  // Without it the next boot redoes the last checks and writes it then.
+    }
     return launch(true);
 }
 

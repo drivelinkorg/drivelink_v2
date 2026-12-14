@@ -32,6 +32,12 @@ enum class ResetIntent : uint32_t {
 
 inline constexpr uint32_t kBootFlagCurrentBootCrashed = 1u << 0;
 inline constexpr uint32_t kBootFlagNamedWatchdog = 1u << 1;
+// M9a: the loader's update engine was running when this record was written,
+// and how many boots in a row it was cut short by a fault or watchdog reset
+// (bits 8 to 11). The loader owns both; the app never writes them.
+inline constexpr uint32_t kBootFlagLoaderEngine = 1u << 2;
+inline constexpr uint32_t kBootFlagEngineFaultShift = 8u;
+inline constexpr uint32_t kBootFlagEngineFaultMask = 0xFu << kBootFlagEngineFaultShift;
 using WatchdogName = std::array<char, 16>;
 using ElfDigest = std::array<uint8_t, 32>;
 

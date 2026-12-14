@@ -153,6 +153,28 @@ LoaderDecision evaluateLoaderBoot(
     return {.launch_app = false, .hold_recovery = false, .recovery_led = LedCode::LoaderNoValidApp};
 }
 
+bool beginLoaderEngine(HandoffBlock& block, const ResetCause& cause) {
+    upgradeHandoffToBootPolicy(block);
+    uint32_t faults = (block.boot_flags & kBootFlagEngineFaultMask) >> kBootFlagEngineFaultShift;
+    const bool interrupted = (block.boot_flags & kBootFlagLoaderEngine) != 0u;
+    if (!interrupted || cause.por_or_bor || !(cause.software_reset || cause.watchdog_reset)) {
+        faults = 0u;
+    } else if (faults < kLoaderEngineFaultLimit) {
+        ++faults;
+    }
+    const bool run = faults < kLoaderEngineFaultLimit;
+    block.boot_flags = (block.boot_flags & ~(kBootFlagLoaderEngine | kBootFlagEngineFaultMask)) |
+                       (faults << kBootFlagEngineFaultShift) | (run ? kBootFlagLoaderEngine : 0u);
+    refreshHandoffCrc(block);
+    return run;
+}
+
+void endLoaderEngine(HandoffBlock& block) {
+    upgradeHandoffToBootPolicy(block);
+    block.boot_flags &= ~(kBootFlagLoaderEngine | kBootFlagEngineFaultMask);
+    refreshHandoffCrc(block);
+}
+
 LedCode appBootLedCode(const HandoffBlock& block) {
     if (!validateHandoff(block) || block.size < kHandoffBootPolicySize ||
         (block.boot_flags & kBootFlagCurrentBootCrashed) == 0u) {

@@ -80,6 +80,6 @@ While the board installs an update after the restart, the LED blinks long on and
 
 If the new firmware isn't confirmed, for example after `drivelink-cli ota-upload --no-confirm`, the next reset puts the previous firmware back. The LED then blinks short on and long off while the board restores it.
 
-If the board has no working firmware, its LED repeats 2 blinks. Hold **K1** for two seconds to enter DFU and flash it again.
+If the board has no working firmware, its LED repeats 2 blinks. It repeats 10 blinks when the installed firmware is damaged and couldn't be restored, and 14 blinks when it has no firmware and the external flash chip doesn't answer. In each case, hold **K1** for two seconds to enter DFU and flash it again.
 
 The board also reports its tasks and heap for diagnostics. See [Diagnostics and crash records](/drivelink_v2/reference/diagnostics/).

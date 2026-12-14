@@ -11,6 +11,12 @@ using drivelink::protocol::AppDescriptor;
 using drivelink::protocol::AppDescriptorScanner;
 using drivelink::protocol::Sha256;
 
+namespace {
+// The app only runs with the journal at Program when the loader installed
+// the staged image and then failed to append its Trial record twice.
+bool installedUnrecorded(const BootState& s) { return s.phase == Phase::Program; }
+}  // namespace
+
 uint32_t AppUpdate::capacity() const { return std::min(m_app_capacity, m_layout.slot_size); }
 
 UpdateStatus AppUpdate::load(Journal& journal) {
@@ -26,6 +32,14 @@ UpdateStatus AppUpdate::info(SlotInfo& out) {
     out.running = s.generation & 1u;
     out.selected = s.phase == Phase::InstallRequested ? out.running ^ 1u : out.running;
     out.pending = s.phase == Phase::Trial;
+    if (installedUnrecorded(s)) {
+        // The loader installed this image but could not journal the trial:
+        // it runs on the other slot, unconfirmed, until the next boot
+        // records it (see Engine::program()).
+        out.running ^= 1u;
+        out.selected = out.running;
+        out.pending = true;
+    }
     out.capacity = capacity();
     return UpdateStatus::Ok;
 }
@@ -165,6 +179,9 @@ UpdateStatus AppUpdate::confirm() {
     if (const auto st = load(journal); st != UpdateStatus::Ok) {
         return st;
     }
+    if (installedUnrecorded(journal.state())) {
+        return UpdateStatus::InvalidState;  // Reset first: the loader records the trial.
+    }
     if (journal.state().phase != Phase::Trial) {
         return UpdateStatus::Ok;
     }
@@ -180,7 +197,7 @@ UpdateStatus AppUpdate::unconfirmed(Store& store, const StoreLayout& layout, boo
     if (journal.load() == Journal::Load::IoError) {
         return UpdateStatus::Io;
     }
-    out = journal.state().phase == Phase::Trial;
+    out = journal.state().phase == Phase::Trial || installedUnrecorded(journal.state());
     return UpdateStatus::Ok;
 }
 

@@ -40,8 +40,10 @@ loader's linker script places them in ITCM and its startup copies them there
 in 64-bit words. They call nothing outside ITCM, so the core keeps running
 while a sector erases, and refreshes `IWDG1` in the wait loop when the
 constructor's `kick_iwdg` is set (boards whose option bytes start the
-watchdog in hardware). A target that links this library must provide the
-`.ramfunc` output section.
+watchdog in hardware). The wait loop gives up after 2^30 polls, far past
+the longest sector erase at any clock the loader or app runs at, and the
+erase or program then fails instead of hanging. A target that links this
+library must provide the `.ramfunc` output section.
 
 ## ECC on reads
 

@@ -48,6 +48,7 @@ Err toErr(UpdateStatus status)
 
 struct Ota::Impl {
     std::optional<AppUpdate> update;
+    bool nor_seen = false;  // The NOR has answered a probe since boot.
 
     // Runs `op` on the AppUpdate under the NOR lock.
     template <typename Op>
@@ -69,6 +70,7 @@ struct Ota::Impl {
                 return true;
             },
             &context);
+        nor_seen = nor_seen || answered;
         return answered ? toErr(context.status) : kErrNorUnavailable;
     }
 };
@@ -116,14 +118,19 @@ Err Ota::info(OtaBootInfo &out)
     fw_update::SlotInfo slots;
     const Err err = m_impl->run([&](AppUpdate& up) { return up.info(slots); });
     out = s_boot;
-    if (err != kOk) {
-        // No NOR or no readable journal: report no update slot (capacity 0),
-        // as before M9a (D-121), so OtaService refuses BEGIN without entering
-        // Error and ARM stays available.
+    if (err == kErrNorUnavailable && !m_impl->nor_seen) {
+        // A NOR that has never answered a probe since boot: report no update slot
+        // (capacity 0), as before M9a (D-121), so OtaService refuses BEGIN
+        // without entering Error and ARM stays available. Once the NOR has
+        // answered, a failure reports the error, because the update state is
+        // then unknown.
         out.running = out.selected = 0;
         out.pending = false;
         out.capacity = 0;
         return kOk;
+    }
+    if (err != kOk) {
+        return err;
     }
     out.running = slots.running;
     out.selected = slots.selected;

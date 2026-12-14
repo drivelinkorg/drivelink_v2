@@ -98,6 +98,9 @@ private:
     BootState m_state{};
     bool m_found = false;
     uint32_t m_sequence = 0;
+    /// The last sequence number programmed, even by a write that failed its
+    /// read-back (it may still be on the NOR), so no number is used twice.
+    uint32_t m_last_written = 0;
     uint32_t m_sector = 0;
     uint32_t m_slot = 0;
     uint32_t m_erased[2] = {0, 0};  ///< Bit per slot: reads as all 0xFF.

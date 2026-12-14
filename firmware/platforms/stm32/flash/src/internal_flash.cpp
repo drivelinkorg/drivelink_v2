@@ -20,13 +20,24 @@ constexpr uint32_t kWriteErrors =
     FLASH_SR_WRPERR | FLASH_SR_PGSERR | FLASH_SR_STRBERR | FLASH_SR_INCERR | FLASH_SR_OPERR;
 constexpr uint32_t kAllFlags = FLASH_SR_EOP | kWriteErrors | FLASH_SR_RDPERR | FLASH_SR_RDSERR |
                                FLASH_SR_SNECCERR | FLASH_SR_DBECCERR | FLASH_SR_CRCRDERR;
+// waitQueue() sets this reserved SR1 bit when the queue never drains. The
+// bound is far past the datasheet's longest sector erase at any clock this
+// code runs at (64 MHz in the loader, up to 550 MHz in the app); it turns a
+// wedged flash interface into an error instead of a hang that the IWDG kicks
+// below would hide.
+constexpr uint32_t kTimedOut = 1u << 31;
+constexpr uint32_t kWaitLimit = 1u << 30;
+constexpr uint32_t kFailed = kWriteErrors | kTimedOut;
 constexpr uint32_t kWordsPerFlashWord = kH723.flash_word / 4u;
 constexpr uint32_t kCrcChunk = 4096u;
 
 // Everything below that runs while the bank is busy lives in ITCM and calls
 // nothing outside it, so the core never fetches from the bank being erased.
 DL_RAMFUNC uint32_t waitQueue(uint32_t kick) {
-    while ((FLASH->SR1 & FLASH_SR_QW) != 0u) {
+    for (uint32_t spins = 0; (FLASH->SR1 & FLASH_SR_QW) != 0u; ++spins) {
+        if (spins == kWaitLimit) {
+            return FLASH->SR1 | kTimedOut;
+        }
         if (kick != 0u) {
             IWDG1->KR = kIwdgRefresh;
         }
@@ -35,7 +46,9 @@ DL_RAMFUNC uint32_t waitQueue(uint32_t kick) {
 }
 
 DL_RAMFUNC uint32_t eraseInRam(uint32_t sector, uint32_t kick) {
-    (void)waitQueue(kick);
+    if ((waitQueue(kick) & kTimedOut) != 0u) {
+        return kTimedOut;
+    }
     FLASH->CR1 = FLASH->CR1 & ~(FLASH_CR_PSIZE | FLASH_CR_SNB);
     // x32 parallelism is the HAL's FLASH_VOLTAGE_RANGE_3 (VOS0 to VOS3).
     FLASH->CR1 = FLASH->CR1 | FLASH_CR_SER | FLASH_CR_PSIZE_1 | (sector << FLASH_CR_SNB_Pos) |
@@ -47,7 +60,9 @@ DL_RAMFUNC uint32_t eraseInRam(uint32_t sector, uint32_t kick) {
 }
 
 DL_RAMFUNC uint32_t programInRam(volatile uint32_t* dst, const uint32_t* src, uint32_t kick) {
-    (void)waitQueue(kick);
+    if ((waitQueue(kick) & kTimedOut) != 0u) {
+        return kTimedOut;
+    }
     FLASH->CR1 = FLASH->CR1 | FLASH_CR_PG;
     __ISB();
     __DSB();
@@ -186,7 +201,7 @@ bool InternalFlash::eraseSector(uint32_t index) {
         lock();
     }
     invalidateCache(regionAddress(kH723, m_region, index * kH723.sector_size), kH723.sector_size);
-    return (sr & kWriteErrors) == 0u;
+    return (sr & kFailed) == 0u;
 }
 
 bool InternalFlash::program(uint32_t offset, std::span<const uint8_t> data) {
@@ -222,7 +237,7 @@ bool InternalFlash::program(uint32_t offset, std::span<const uint8_t> data) {
             lock();
         }
         invalidateCache(address, kH723.flash_word);
-        if ((sr & kWriteErrors) != 0u || !guardedRead(address, check.data(), kH723.flash_word) ||
+        if ((sr & kFailed) != 0u || !guardedRead(address, check.data(), kH723.flash_word) ||
             std::memcmp(check.data(), data.data() + done, kH723.flash_word) != 0) {
             return false;
         }

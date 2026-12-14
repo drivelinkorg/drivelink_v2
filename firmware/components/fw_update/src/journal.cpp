@@ -100,6 +100,7 @@ Journal::Load Journal::load() {
     m_found = false;
     m_state = BootState{};
     m_sequence = 0;
+    m_last_written = 0;
     std::array<uint8_t, kRecordBytes> record{};
     for (uint32_t sector = 0; sector < 2u; ++sector) {
         m_erased[sector] = 0;
@@ -124,12 +125,17 @@ Journal::Load Journal::load() {
             }
         }
     }
+    m_last_written = m_sequence;
     return m_found ? Load::Found : Load::Empty;
 }
 
 bool Journal::writeSlot(uint32_t sector, uint32_t slot, const BootState& next) {
     std::array<uint8_t, kRecordBytes> record{};
-    const uint32_t sequence = m_found ? m_sequence + 1u : 1u;
+    uint32_t sequence = (m_found || m_last_written != 0u) ? m_last_written + 1u : 1u;
+    if (sequence == 0u) {
+        sequence = 1u;  // 0 means "none"; the wrap comparison still orders 1 after 0xFFFFFFFF.
+    }
+    m_last_written = sequence;
     encodeRecord(next, sequence, record);
     m_erased[sector] &= ~(1u << slot);
     const uint32_t address = slotAddress(sector, slot);

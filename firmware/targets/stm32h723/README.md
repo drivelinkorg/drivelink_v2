@@ -135,7 +135,12 @@ the old app keeps running. Erase and program loops run from ITCM and refresh
 the IWDG. Before the launch the loader resets OCTOSPI1, its I/O manager and
 the GPIO ports it used, so the app starts from reset state. If the NOR does
 not answer, the loader launches a valid internal app as before and otherwise
-holds at 14 blinks. ROM DFU (K1 for two seconds, or BOOT0) recovers an erased
+holds at 14 blinks. The loader marks the handoff record before the engine
+runs; after two boots in a row that a fault or watchdog reset cut short
+inside the engine, it skips the engine and holds at the fault's LED code
+instead of resetting forever. A pin reset or power cycle tries again. Erase
+and program waits are bounded, so a wedged flash interface fails the step
+instead of hanging. ROM DFU (K1 for two seconds, or BOOT0) recovers an erased
 or damaged app.
 
 ## Startup and USB CDC

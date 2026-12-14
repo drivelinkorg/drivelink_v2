@@ -628,3 +628,55 @@ TEST_CASE("stm32_boot: an image the loader changed starts with a clear startup g
     CHECK(block.early_failures == 0u);
     CHECK(block.early_pending == 1u);
 }
+
+TEST_CASE("stm32_boot: the loader skips an update engine that faults two boots in a row") {
+    HandoffBlock block{};
+    constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
+    constexpr ResetCause kFaultReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01000001u};
+    constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04000001u};
+    constexpr ResetCause kPinReset{.pin_reset = true, .raw_rsr = 0x00400000u};
+
+    CHECK(evaluateEarlyBoot(block, false, kPor, false) == EarlyBootAction::Continue);
+    CHECK(beginLoaderEngine(block, kPor));
+    CHECK(validateHandoff(block));
+    CHECK((block.boot_flags & kBootFlagLoaderEngine) != 0u);
+
+    SUBCASE("an engine that returns clears its mark, and a later reset runs it") {
+        endLoaderEngine(block);
+        CHECK(validateHandoff(block));
+        CHECK((block.boot_flags & (kBootFlagLoaderEngine | kBootFlagEngineFaultMask)) == 0u);
+        CHECK(beginLoaderEngine(block, kFaultReset));
+        CHECK(beginLoaderEngine(block, kFaultReset) == true);  // The first cut-short boot counts one.
+        endLoaderEngine(block);
+        CHECK(beginLoaderEngine(block, kWatchdogReset));
+    }
+
+    SUBCASE("two cut-short boots hold, and the boot after the hold runs it again") {
+        // The fault handler reset the MCU with the mark still set.
+        CHECK(beginLoaderEngine(block, kFaultReset));
+        CHECK(beginLoaderEngine(block, kWatchdogReset) == false);
+        CHECK(validateHandoff(block));
+        CHECK((block.boot_flags & kBootFlagLoaderEngine) == 0u);
+        // The hold reset by a watchdog or a reflash: the mark is clear, so it runs.
+        CHECK(beginLoaderEngine(block, kWatchdogReset));
+        endLoaderEngine(block);
+        CHECK((block.boot_flags & kBootFlagEngineFaultMask) == 0u);
+    }
+
+    SUBCASE("a pin reset or power-on retries an engine that was cut short") {
+        CHECK(beginLoaderEngine(block, kFaultReset));
+        CHECK(beginLoaderEngine(block, kPinReset));
+        CHECK(beginLoaderEngine(block, kFaultReset));
+        CHECK(beginLoaderEngine(block, kPor));
+    }
+
+    SUBCASE("the startup guard and crash flags are untouched") {
+        block.boot_flags |= kBootFlagCurrentBootCrashed;
+        block.early_failures = 2u;
+        refreshHandoffCrc(block);
+        CHECK(beginLoaderEngine(block, kFaultReset));
+        endLoaderEngine(block);
+        CHECK((block.boot_flags & kBootFlagCurrentBootCrashed) != 0u);
+        CHECK(block.early_failures == 2u);
+    }
+}

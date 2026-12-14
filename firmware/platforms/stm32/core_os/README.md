@@ -74,7 +74,10 @@ that the loader carries out at the next reset; CONFIRM journals the running
 trial as confirmed. STATUS reports capacity 917,504, the logical running and
 boot slots from the journal's generation bit, and pending confirmation.
 `otaImageUnconfirmed()` reads the journal and answers true when it cannot.
-Without a NOR, `info()` reports capacity 0 (D-121) so ARM is not gated.
+When the NOR has never answered a probe since boot, `info()` reports
+capacity 0 (D-121) so ARM is not gated. Once it has answered, a NOR or
+journal failure is returned as an error (`Io`), because the update state is
+then unknown.
 
 Main gives KV 3.5 s for mount, the full blank scan and format after the flash
 probe. At 30 MHz the scan takes roughly 350 ms on the wire before command
