@@ -56,11 +56,20 @@ Decided with the user in chat on 2026-12-14; the full list is in
   and generic; a release needs both green.
 - **One integration branch**, promoted to `main` once; hardware tests last.
 
+Confirmed with the user on 2026-12-14 after the roadmap was written:
+
+- **App descriptor:** its format is bumped to carry the image name; the H723
+  writes its own name (V6).
+- **Aux boards:** the aux S3 board files keep GPIO26 and 33–37 reserved (V5).
+- **Bench default:** `bench_fw.py` builds r8-xip by default from V2, before
+  V9 tests it on hardware.
+- **Generic's nightly:** the normal-image cases only, without rebuilt
+  `bench` and `hil-app` images (V7, V9).
+- **Branch:** the plans branch `esp32s3_images` is the integration branch.
+- **V5** (pin groups) depends only on V0 and may run alongside V1.
+
 ## Open points
 
-- **Generic's nightly scope.** Proposed: generic's nightly pass runs only the
-  normal-image cases, not rebuilt `bench` and `hil-app` images. Pending the
-  user; settle before V7.
 - **OTA from 16 MB boards** (design §5): checked in V9.
 - **An R2 board** for the bench, to test r2-xip and the no-PSRAM fallback.
 

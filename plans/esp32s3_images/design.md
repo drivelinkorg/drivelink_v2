@@ -48,13 +48,14 @@ Goals:
 | Bar to ship | The XiP images pass the current HIL tests; no extra real-motor gate |
 | Armed rules | Unchanged in every image: SAVE, OTA and the other refused-while-armed commands stay refused |
 | Partition layout | A 4 MB table for every image (two app slots of 0x1F0000); larger flash stays unused; growth handled when it comes |
-| Image identity | The image name goes into the app descriptor and GET_INFO, so the CLI and GUI can warn on a mismatched OTA |
-| Pins | Runtime pin groups (option B): GPIO33–37 group `octal`, GPIO26 group `psram`; the firmware closes them at boot by what PSRAM it found and reports them in GET_INFO |
+| Image identity | The image name goes into the app descriptor (a descriptor format bump; the H723 writes its own name) and GET_INFO, so the CLI and GUI can warn on a mismatched OTA |
+| Pins | Runtime pin groups (option B): GPIO33–37 group `octal`, GPIO26 group `psram`; the firmware closes them at boot by what PSRAM it found and reports them in GET_INFO. The aux S3 board files keep these pins reserved (aux firmware is out of scope). |
 | Wire | One core protocol bump (v14) carries both GET_INFO additions |
-| bench_fw.py | `--image generic\|r8-xip\|r2-xip` replaces the `xip` mode, default `r8-xip`; CI and bench_fw use the same sdkconfig fragments |
+| bench_fw.py | `--image generic\|r8-xip\|r2-xip` replaces the `xip` mode, default `r8-xip` from the start (before the hardware runs test it); CI and bench_fw use the same sdkconfig fragments |
 | CI | Builds and packages all three images; a size check fails when an app passes about 75 % of its slot |
 | Guide | A "which image do I pick" page mapping module letters to images |
-| HIL | `r8-xip` becomes the bench's normal image; `generic` is a fourth image; nightly runs both; a release tag needs a green nightly on both |
+| HIL | `r8-xip` becomes the bench's normal image; `generic` is a fourth image; nightly runs the full suite on r8-xip and the normal-image cases on generic; a release tag needs a green nightly on both |
+| Delivery | One integration branch, `esp32s3_images`, promoted to `main` once; hardware tests come last ([roadmap](roadmap.md)) |
 
 ## 3. Background: what XiP buys
 
@@ -148,7 +149,9 @@ in an image header). An OTA bench run from a 16 MB board covers it.
 
 The image name (`esp32s3`, `esp32s3-r8-xip`, `esp32s3-r2-xip`) is written into
 the DriveLink app descriptor (`tools/stamp_app_descriptor.py`) and reported in
-GET_INFO (§7). The CLI and GUI read the descriptor of an OTA file and warn
+GET_INFO (§7). The descriptor is a fixed 88-byte format 1 today with no room
+for it, so its format is bumped; the H723 stamp
+(`tools/stamp_h723_descriptor.py`) writes its own image name. The CLI and GUI read the descriptor of an OTA file and warn
 when its image differs from the running one.
 
 A wrong XiP image (for example r8-xip on a board without PSRAM) fails at boot,
@@ -163,7 +166,8 @@ board without octal PSRAM, GPIO33–37 are free, and without any PSRAM GPIO26 is
 free too.
 
 - **hwcaps.** In the S3 board data, GPIO33–37 become group `octal` and GPIO26
-  group `psram`, instead of `reserved`. GPIO27–32 (flash) stay reserved. The
+  group `psram`, instead of `reserved`. GPIO27–32 (flash) stay reserved, and
+  the aux S3 board files keep all of these pins reserved. The
   generator (`tools/hwcaps/gen.py`) and the checker gain a closed-group set.
 - **Firmware.** At boot, the firmware closes `octal` if PSRAM came up in octal
   mode, and `psram` if any PSRAM came up. Layout validation uses the result. A
@@ -191,7 +195,8 @@ Notes:
 
 - The `xip` mode goes away.
 - `normal`, `bench`, `debug` and `ota-image` gain `--image generic|r8-xip|r2-xip`,
-  default `r8-xip` (the bench board is a DevKitC-1 N16R8).
+  default `r8-xip` (the bench board is a DevKitC-1 N16R8). The default takes
+  effect as soon as bench_fw changes, before the hardware runs test it.
 - Each image builds in its own directory from the shared fragments (§4).
 - `check_config()` verifies that XiP, instruction fetch and rodata relocation
   are on exactly for the XiP images, that the PSRAM mode matches the image,
@@ -215,8 +220,9 @@ The 2026-12-14 nightly passed 58 cases.
 
 - **r8-xip** becomes the `normal` image the bench flashes.
 - **generic** becomes a fourth image.
-- **Nightly** runs the full suite on both r8-xip and generic. That roughly
-  doubles nightly time and adds a reflash.
+- **Nightly** runs the full suite on r8-xip, then the normal-image cases on
+  generic. The `bench` and `hil-app` images are not rebuilt on the generic
+  base. That adds about half a nightly and a reflash.
 - **Changed-path runs** stay on r8-xip, except when a change touches what
   differs between images. These also run the `bare` suite on generic:
   - sdkconfig fragments and partitions;
@@ -254,10 +260,6 @@ module list comes from the ESP32-S3-WROOM-1 datasheet.
 
 ## 13. Open points
 
-- Whether generic's nightly pass also rebuilds the `bench` and `hil-app`
-  images on the generic base, or reruns only the normal-image cases.
-  Proposed: only the normal-image cases. Pending the user; settled before
-  roadmap phase V7.
 - The OTA check from 16 MB boards in §5.
 - An R2 board for the bench (for example an S3 Super Mini) to test r2-xip.
 - The octal-flash image, when someone asks.

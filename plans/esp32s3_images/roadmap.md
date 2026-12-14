@@ -139,7 +139,8 @@ agreed, and their exact encodings are confirmed with the user at V6's start.
 ## V2 — bench_fw.py `--image`
 
 - **Scope:** design §8. Drop the `xip` mode; `normal`, `bench`, `debug` and
-  `ota-image` take `--image generic|r8-xip|r2-xip`, default `r8-xip`; one
+  `ota-image` take `--image generic|r8-xip|r2-xip`, default `r8-xip` from
+  this phase on, before V9 tests it on hardware; one
   build directory per image; `check_config()` verifies XiP, instruction
   fetch, rodata relocation and PSRAM mode per image. `tools/hil.py` keeps
   calling it with the default until V7.
@@ -242,10 +243,9 @@ agreed, and their exact encodings are confirmed with the user at V6's start.
 - **Scope:** design §10, code only. `tools/hil.py` gains `generic` as an
   image; `normal` is built as r8-xip; the selection table adds the
   image-specific paths that also run `bare` on generic; nightly runs both
-  images; the release check needs a green nightly on both.
-  - Whether generic's nightly pass also rebuilds the `bench` and `hil-app`
-    images is open. **Proposed:** generic's nightly pass runs only the
-    normal-image cases. Pending the user.
+  images (the full suite on r8-xip, the normal-image cases on generic,
+  without rebuilt `bench` and `hil-app` images); the release check needs a
+  green nightly on both.
 - **Files:** `tools/hil.py`, `tools/tests/hil/`, `host/test/hil/`,
   `plans/hil_automation/` notes, `docs/bench.md`.
 - **Cloud checks:** `hil-unit` (selection for each new path rule, suite
@@ -279,7 +279,8 @@ Every check deferred by V1 to V8 runs here, on the bench, from the head of
    `bench_fw.py normal --image <image>`; r2-xip fails clearly at boot on
    octal PSRAM, as expected.
 2. **Bare suites** with the runner on r8-xip, then `bare` on generic.
-3. **Full nightly on both** r8-xip and generic, then `hil.py review`.
+3. **Nightly:** the full suite on r8-xip and the normal-image cases on
+   generic, then `hil.py review`.
 4. **Timings:** the F7b measurements (design §3) on r8-xip and generic,
    logged against the F7b numbers.
 5. **Pin groups and GET_INFO:** the image name and both groups closed; a
