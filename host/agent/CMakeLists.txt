@@ -27,4 +27,5 @@ if(BUILD_TESTING)
   add_test(NAME agent-integration COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/agent_integration.py
     --agent $<TARGET_FILE:drivelink-agent> --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
   set_tests_properties(agent-integration PROPERTIES TIMEOUT 240 LABELS agent)
+  drivelink_tests_skip_vdev_flushes()
 endif()
