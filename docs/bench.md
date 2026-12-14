@@ -187,7 +187,12 @@ Select the WeAct inventory entry with `hil.py run --board h723 --suite bare`.
 It uses `bench-h723.lock` and `bench-h723-recovery.json`. The default lock
 lives beside the S3 lock. Set `DRIVELINK_H723_BENCH_LOCK` to the same absolute
 path for manual tools and the service when overriding it. The H723 runner
-verifies the CDC identity and pre-OTA app slot, enters ROM DFU, and programs
+verifies the CDC identity and updates the app over OTA when the board answers
+with an idle engine, a confirmed app and enough capacity (D-146). It follows
+the slot the update lands in and records it in the recovery record. A board
+that refuses the preflight stops the run with nothing written; a board that
+does not answer, or a loader without the engine, falls back to ROM DFU, which
+keeps the logical slot. Over DFU it programs
 the app sectors for the matching serial. It writes the app's first 32-byte
 flash word, which holds the vector table, after the rest of the image. The
 loader launches any app whose vector table looks valid, so an interrupted
@@ -756,6 +761,38 @@ while it rolls back.
    `tim5-stall` images, a reset during the NOR scratch erase, the NCS,
    WP# and HOLD# checks and a littlefs compaction run.
 8. Restore image A, the original layout, params and the disarmed state.
+   Log the runs and the board state.
+
+### M9b package and bench tools over OTA
+
+Same setup as M9a: unloaded, pinless, drive supply off, `bench-h723.lock`
+held by each tool, and the layout, params and build recorded first.
+
+1. On Windows, `python tools/validate.py --only fw-h723-package`. The
+   package appears in `build/firmware-h723/drivelink-h723-firmware-<ver>/`
+   with the loader, the app, `memory_map.json`, `flash_args.json`,
+   `README.txt` and `SHA256SUMS`. It is a development package: it uses the
+   shared test VID/PID and is not a release artifact.
+2. `python tools/bench_fw.py h723 --app-only --via-port COMn`
+   with a build whose ELF differs from the running one. It prints
+   `PASS h723: updated over OTA, running confirmed in slot N`, no DFU device
+   appears and `ota-status` shows the other logical slot, confirmed. Note how
+   long the install takes against the CLI's 30 s reconnect window.
+3. `python tools/bench_fw.py h723 --app-only --via-port COMn --dfu` flashes
+   over `REBOOT_TO_LOADER` and ROM DFU. `ota-status` keeps the slot from
+   step 2 and shows no pending confirmation.
+4. With the board on a startup-test image, run
+   `python tools/hil.py run --board h723 --suite bare`. The report's image
+   entry for `normal` shows `via: ota` and its slot, the cases pass and
+   the runner restores and verifies the normal image, the saved layout and
+   settings, and disarm. The recovery record is cleared and names the
+   slot the board ended on.
+5. Recovery notes: after an upload with `--no-confirm`, the runner and
+   `hil.py recover` refuse while the board waits for confirmation. Reset it
+   with NRST so the loader rolls back, then recover. An upload that fails
+   partway keeps the recovery record's slot; recover restores over OTA in
+   whichever slot the board reports confirmed.
+6. Restore image A, the original layout, params and the disarmed state.
    Log the runs and the board state.
 
 Expected deferrals: the second flash variant (needs a board with the other
