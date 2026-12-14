@@ -185,6 +185,24 @@ select data before an app write. `bench_fw.py hil-app` builds the UART test
 app for this path. Its default standalone partition layout is unsuitable
 for a whole-image flash over DriveLink’s production layout.
 
+On the S3 the runner's `normal` and `bench` images are built on r8-xip, the
+image the bench board runs, and `generic` is a fourth runner image: the
+normal firmware on the generic S3 image. Nightly runs the full suite on
+r8-xip, then every normal-image case again on generic; `bench` and `hil-app`
+are not rebuilt on generic, and the OTA case runs only from the r8-xip
+baseline. Changed-path runs stay on r8-xip unless a change touches what
+differs between the images (the S3 sdkconfig fragments and partitions,
+`core_os_idf.cpp`, the PSRAM pin-group logic in `core` and hwcaps,
+`bench_fw.py` and `s3_images.py`). Then `hil.py affected` prints
+`generic: bare cases also run on generic` and `run --affected` also runs the
+bare normal-image cases on generic. `--generic` asks for the same on a
+`--suite bare` or `bare-bench` run. Every run restores the r8-xip normal
+image. Before a `v*` tag, `python tools/hil.py release-check [REV]` on the
+bench PC needs a clean, passing nightly of that commit (default `HEAD`) with
+passing cases on both r8-xip and generic in the run folders beside the lock;
+it exits 1 and names what is missing otherwise. r2-xip stays untested on
+hardware until an R2 board joins the bench.
+
 Select the WeAct inventory entry with `hil.py run --board h723 --suite bare`.
 It uses `bench-h723.lock` and `bench-h723-recovery.json`. The default lock
 lives beside the S3 lock. Set `DRIVELINK_H723_BENCH_LOCK` to the same absolute

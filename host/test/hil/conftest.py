@@ -48,6 +48,8 @@ from bench.safety import check_identity, checked_board, verify_snapshot
 
 VALID_IMAGES = ('normal', 'bench', 'hil-app', 'aux-spi', 'aux-i2c')
 VALID_TARGETS = ('vdev', 'bench')
+# The S3 images of tools/s3_images.py; the HIL runner passes the one it built.
+VALID_FIRMWARE = ('generic', 'r8-xip', 'r2-xip')
 _HIL_KWARGS = frozenset({'needs', 'image', 'drives', 'checklist', 'targets', 'pool', 'boards'})
 
 
@@ -175,6 +177,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption('--image-slot', type=int, default=None, help='Expected active slot for runner-managed tests')
     group.addoption('--run-snapshot', default=None, help='Runner recovery snapshot for between-case checks')
     group.addoption('--image', choices=VALID_IMAGES, default='normal', help='Active firmware image on the bench board')
+    group.addoption('--firmware', choices=VALID_FIRMWARE, default=None,
+                    help='ESP32-S3 image the active firmware was built on (recorded in the evidence)')
     group.addoption('--evidence', default=None, help='Directory to store test evidence and deferred.json')
     group.addoption(
         '--confirm-pins',
@@ -365,6 +369,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         {
             'target': session.config.getoption('--target'),
             'image': session.config.getoption('--image'),
+            'firmware': session.config.getoption('--firmware'),
             'deferred': deferred,
         },
     )
@@ -373,6 +378,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         {
             'target': session.config.getoption('--target'),
             'image': session.config.getoption('--image'),
+            'firmware': session.config.getoption('--firmware'),
             'exitstatus': int(exitstatus),
             'deferred_count': len(deferred),
             'stale_lock_takeover': getattr(session.config, '_hil_stale_takeover', None),

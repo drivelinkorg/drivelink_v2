@@ -355,7 +355,10 @@ board per invocation and defaults to the ESP32-S3. Stack headroom comes from
 
 `--suite bare` selects normal firmware. On the S3, `bare-bench` adds the crash,
 watchdog, stall and bench stack cases, and `nightly` also includes the UART HIL
-app and qualified Harness v1. The H723's `bare`, `bare-bench`, and `nightly`
+app and qualified Harness v1, then runs the normal-image cases again on the
+generic S3 image (the other images are r8-xip builds; see
+[bench.md](bench.md#hil-runner-and-recovery) for `--generic` and
+`hil.py release-check`). The H723's `bare`, `bare-bench`, and `nightly`
 suites all use the normal app and run pinless conformance, CDC ping, clock
 checks, and stack checks. Use `--suite nightly --only test_uart_comm` for the UART
 campaign alone, or `--suite bare --only test_conformance` for descriptor-driven
@@ -433,7 +436,9 @@ mismatch, and `python tools/version.py` prints the full version.
 
 To release, run `python tools/release.py <VERSION>` (or the VS Code task
 `Release version`), or edit `VERSION` and the five `package.xml` files, merge,
-then push tag `v<VERSION>` on that commit. CI runs every job on the tag; when all pass,
+then push tag `v<VERSION>` on that commit. Before the tag, `python tools/hil.py
+release-check <commit>` on the bench PC must pass: a nightly of that commit
+green on both the r8-xip and the generic S3 image. CI runs every job on the tag; when all pass,
 its `release` job checks the tag against `VERSION` and that every package
 carries the plain version, and publishes a GitHub Release with
 `drivelink-firmware-<version>.zip`, `DriveLink-<version>-setup.exe`, 26
