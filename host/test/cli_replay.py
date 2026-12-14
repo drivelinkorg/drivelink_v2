@@ -298,11 +298,12 @@ def check_parsing(cli):
     assert with_token.returncode == 3, ('token from the environment', with_token.returncode, with_token.stderr)
     checks += 1
     # --help: exit 0, the command list on stdout, and a JSON form. Commands are
-    # matched as whole words, not by today's layout.
+    # matched as whole names, not by today's layout; a hyphen joins a name, so
+    # 'config' must not match 'capture-config'.
     help_text = run_offline(cli, '--help')
     assert help_text.returncode == 0 and help_text.stderr == '', help_text
     for command in ('info', 'get', 'config', 'ota-upload', 'capture-config', 'testgen-run'):
-        assert re.search(rf'\b{re.escape(command)}\b', help_text.stdout), command
+        assert re.search(rf'(?<![\w-]){re.escape(command)}(?![\w-])', help_text.stdout), command
     help_json = run_offline(cli, '--json', '--help')
     body = json.loads(help_json.stdout)
     assert help_json.returncode == 0 and body['ok'] is True and 'help' in body['data'], body

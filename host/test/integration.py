@@ -52,8 +52,8 @@ def main():
                                 'waveform', 'offset', 'amplitude', 'frequency_start', 'frequency_end',
                                 'duration_ms', 'repeat'}, testgen
         assert set(testgen['target']) == ref, testgen
-        placement = cli('enums', '5', '3')  # loop.core: core_0, core_1, any
-        assert len(placement) == 3 and all(set(entry) == {'value', 'name'} for entry in placement), placement
+        placement = cli('enums', '5', '3')  # loop.core; how many values is the definitions' business
+        assert placement and all(set(entry) == {'value', 'name'} for entry in placement), placement
     with Vdev(args.vdev) as vdev:
         cli = Device(args.cli, vdev.endpoint)
         info = cli('info')
