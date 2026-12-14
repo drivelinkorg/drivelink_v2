@@ -1,7 +1,11 @@
-"""Deterministic wire replay for CLI event, action, capture and CSV goldens.
+"""Deterministic wire replay for CLI output goldens and CLI parsing contracts.
 
-The fixtures were recorded with the unmodified 2793125 CLI. The synthetic
-descriptor is served by the peer; it is not a module definition in host code.
+The event, action, capture and CSV fixtures were recorded with the unmodified
+2793125 CLI. The info, types, items, get/set and error fixtures replace
+cli_golden.py. The synthetic descriptor is served by the peer; it is not a
+module definition in host code, so protocol/defs changes do not touch these
+goldens. The parsing contracts are asserted, not recorded, because their
+wording belongs to the argument parser.
 """
 import argparse
 import json
@@ -54,7 +58,17 @@ EVENTS = [
 ]
 
 
-def descriptor(action, readiness=False):
+TYPES = pack('HHB', 2, 65535, 2) + pack('BB', 5, 0) + string('loop') + pack('BB', 112, 1) + string('replay.mock')
+GAIN = 2  # a u16 parameter, 0..1000, default 100
+
+
+def param_item():
+    data = pack('HBBHBIII', GAIN, 0, 2, 0, 3, 0, 1000, 100)
+    data += b''.join(string(s) for s in ('gain', '', 'Replay parameter', ''))
+    return data + pack('BBBB', 0, 0, 0, 0)
+
+
+def descriptor(action, readiness=False, params=False):
     data = pack('HBBHBIII', 2 if readiness else 1, 3 if action else 1, 255 if action else 5, 0, 0, 0, 0, 0)
     data += b''.join(string(s) for s in ('params_ready' if readiness else 'sample', 'rad', 'Replay item', ''))
     data += pack('BBBB', int(action), 3 if action and not readiness else 0, int(action and not readiness), int(action))
@@ -63,10 +77,12 @@ def descriptor(action, readiness=False):
     elif action:
         data += pack('B', 1) + string('argument') + string('')
         data += pack('B', 4) + string('result') + string('')
+    if params:
+        return pack('HHB', 2, 65535, 2) + data + param_item()
     return pack('HHB', 1, 65535, 1) + data
 
 
-def run_case(cli, command, json_mode, interrupt_readiness=None):
+def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False, reject=None, expect=0):
     listener = socket.socket()
     listener.bind(('127.0.0.1', 0))
     listener.listen(1)
@@ -93,9 +109,18 @@ def run_case(cli, command, json_mode, interrupt_readiness=None):
                         body = CAPTURE
                     elif (family, op) == (6, 5):
                         body = pack('IHII', 0, 2, 0x3fc00000, 0xc0000000)
+                    elif (family, op) == (3, 1):
+                        body = TYPES
                     elif (family, op) == (3, 2):
                         body = descriptor(command[0] == 'action' or interrupt_readiness is not None,
-                                          readiness=interrupt_readiness is not None)
+                                          readiness=interrupt_readiness is not None, params=params)
+                    elif reject and (family, op) == reject[:2]:
+                        # A refused request: result and detail in the reply header.
+                        peer.sendall(encode_frame(65, bytes([V, data[1], family, op, reject[2], reject[3]])))
+                        continue
+                    elif (family, op) == (4, 2):
+                        count = data[4]
+                        body = pack('B', count) + b''.join(data[9 + 8 * i:13 + 8 * i] for i in range(count))
                     elif (family, op) == (8, 1):
                         if interrupt_readiness:
                             assert data[4:8] == pack('BBH', 112, 0, 2), data.hex()
@@ -164,9 +189,83 @@ def run_case(cli, command, json_mode, interrupt_readiness=None):
     assert not errors, errors
     if command[0] == 'testgen-run':
         assert disarmed.is_set(), 'interrupted START did not send DISARM'
-    assert result.returncode == (6 if interrupt_readiness else 0), (command, result.stdout, result.stderr)
+    assert result.returncode == (6 if interrupt_readiness else expect), (command, result.stdout, result.stderr)
     output = [json.loads(line) for line in result.stdout.splitlines()] if json_mode else result.stdout
     return dict(command=command, json=json_mode, stdout=output, stderr=result.stderr, code=result.returncode)
+
+
+# cli_golden cases moved here: (command, run_case options), each in both modes.
+FORMAT_CASES = [
+    (['info'], {}),
+    (['types'], {}),
+    (['items', '112'], dict(params=True)),
+    (['get', '112:0:2'], dict(params=True)),
+    (['set', '112:0:2=200'], dict(params=True)),
+    (['get', '112:0:9'], dict(params=True, expect=2)),            # unknown item
+    (['set', '112:0:2=oops'], dict(params=True, expect=2)),      # unparsable value
+    (['set', '112:0:1=1'], dict(params=True, expect=2)),         # a signal, not a parameter
+    (['arm'], dict(reject=(1, 2, 1, 41), expect=5)),             # device refusal
+    (['unknown-command'], dict(expect=2)),
+]
+
+
+def run_offline(cli, *args, env=None):
+    """Run the CLI with no device behind the endpoint: for argv errors only."""
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    run = subprocess.run([cli, *[a.replace('{port}', str(port)) for a in args]], capture_output=True, text=True,
+                         timeout=15, env={**os.environ, **(env or {})})
+    return run
+
+
+def check_parsing(cli):
+    """Parsing contracts that must survive a parser swap (CLI11): exit codes,
+    the JSON error envelope and which option an error names. Not byte goldens."""
+    endpoint = 'tcp://127.0.0.1:{port}'
+
+    def usage(run, *needles, json_mode=False):
+        assert run.returncode == 2, (run.args, run.returncode, run.stdout, run.stderr)
+        if json_mode:
+            body = json.loads(run.stdout)
+            assert body['ok'] is False and body['exit_code'] == 2, body
+            text = body['error']
+        else:
+            assert run.stdout == '', run.stdout
+            text = run.stderr
+        for needle in needles:
+            assert needle in text, (needle, text)
+
+    # Global options.
+    usage(run_offline(cli, '--endpoint'), '--endpoint')                           # missing value
+    usage(run_offline(cli, '--json', '--endpoint'), '--endpoint', json_mode=True)  # JSON envelope for usage
+    usage(run_offline(cli, 'info'), '--endpoint')                                  # endpoint required
+    usage(run_offline(cli, '--endpoint', endpoint, '--timeout-ms', 'x', 'info'))  # bad number
+    usage(run_offline(cli, '--endpoint', endpoint, '--lease', 'info'), '--lease')  # --lease needs --device
+    usage(run_offline(cli, '--endpoint', 'serial://COM9', '--device', 'bench', 'info'), '--device')
+    usage(run_offline(cli, '--endpoint', endpoint, '--device', 'bench', 'info'), 'DRIVELINK_AGENT_TOKEN')
+    with_token = run_offline(cli, '--endpoint', endpoint, '--device', 'bench', 'info',
+                             env={'DRIVELINK_AGENT_TOKEN': 'replay-token'})
+    assert with_token.returncode != 2, ('token from the environment', with_token.stderr)
+    # --help: exit 0, the command list on stdout, and a JSON form.
+    help_text = run_offline(cli, '--help')
+    assert help_text.returncode == 0 and help_text.stderr == '', help_text
+    for command in ('info', 'get REF', 'config plan', 'ota-upload', 'capture-config', 'testgen-run'):
+        assert command in help_text.stdout, command
+    help_json = run_offline(cli, '--json', '--help')
+    body = json.loads(help_json.stdout)
+    assert help_json.returncode == 0 and body['ok'] is True and 'help' in body['data'], body
+    # Command arguments: wrong counts are usage errors in both modes.
+    for mode in (False, True):
+        for command, needle in ((['items'], 'items'), (['enums', '112'], 'enums'),
+                                (['sub-enable', '0', 'maybe'], 'true or false'),
+                                (['info', '--timeout-ms', '5'], 'info')):  # global option after the command
+            result = run_case(cli, command, mode, params=True, expect=2)
+            text = result['stdout'][0]['error'] if mode else result['stderr']
+            assert needle in text, (command, text)
+            if mode:
+                assert result['stdout'][0]['exit_code'] == 2, result
+    return 18
 
 
 def main():
@@ -180,11 +279,15 @@ def main():
             actual.append(run_case(args.cli, command, mode))
     for command in (['capture-read', '--csv'], ['sub-csv', '0', '1']):
         actual.append(run_case(args.cli, command, False))
+    for mode in (False, True):
+        for command, options in FORMAT_CASES:
+            actual.append(run_case(args.cli, command, mode, **options))
     fixture = Path(__file__).with_name('fixtures') / 'cli-replay.json'
     if args.record:
         fixture.write_text(json.dumps(actual, indent=2) + '\n', encoding='utf-8')
     else:
         expected = json.loads(fixture.read_text(encoding='utf-8'))
+        assert len(expected) == len(actual), (len(expected), len(actual), 'run --record after adding a case')
         for before, after in zip(expected, actual, strict=True):
             assert before == after, (before, after)
     run = ['testgen-run', '0', '100', '1000', '0', '112:0:1', 'step', '0', '.1', '0', '0', '1000', '1']
@@ -197,7 +300,9 @@ def main():
         # established pre-refactor null-status contract and successful DISARM.
         interrupted = run_case(args.cli, run, True)
         assert interrupted['stdout'] == [{'ok': True, 'data': {'status': None, 'interrupted': True}}], interrupted
-    print(f'PASS {len(actual)} deterministic CLI replay outputs (events, action, capture, subscription and CSV)')
+    contracts = check_parsing(args.cli)
+    print(f'PASS {len(actual)} deterministic CLI replay outputs (events, action, capture, subscription, CSV, '
+          f'info, types, items, get/set and errors) and {contracts} parsing contracts')
 
 
 if __name__ == '__main__':
