@@ -6,17 +6,21 @@
     python3 tools/coverage.py --gui          # also build and test the Qt GUI
     python3 tools/coverage.py --diff         # also: changed lines against origin/main that no test runs
     python3 tools/coverage.py --only aux-native python --diff main
+    python3 tools/coverage.py show --depth 2          # folder totals, two levels down (no rebuild)
+    python3 tools/coverage.py show firmware/components  # its subfolders and files, weakest first
+    python3 tools/coverage.py show host/vdev/src/main.cpp --json
 
 Needs gcovr, coverage.py and diff-cover: python3 -m pip install gcovr pytest-cov diff-cover
 Builds into build/coverage/<suite> with --coverage -O0 and writes
 build/coverage/report/:
-  coverage.json       one summary for tools and agents: totals, then every
-                      measured file (C++ and Python) with line and branch
-                      percentages and its uncovered line ranges
+  coverage.json       one summary for tools and agents: totals, every folder's
+                      totals, then every measured file (C++ and Python) with
+                      line and branch percentages and its uncovered line ranges
   diff-coverage.json  with --diff: the changed lines no test runs, per file
   cpp/index.html, python/index.html, summary.txt, cobertura.xml, python.xml
-Code that only builds under ESP-IDF, for the STM32 or RP2350 targets, or runs
-on the HIL bench is not measured here.
+`show` only reads coverage.json, so run the measurement first. Code that only
+builds under ESP-IDF, for the STM32 or RP2350 targets, or runs on the HIL bench
+is not measured here.
 """
 import argparse
 import datetime
@@ -120,6 +124,32 @@ def totals(files):
             for kind in ('lines', 'branches')}
 
 
+def uncovered(entry):
+    return entry['lines']['total'] - entry['lines']['covered']
+
+
+def weakest_first(entries):
+    """Most uncovered lines first, then lowest line coverage, then path."""
+    return sorted(entries, key=lambda e: (-uncovered(e), e['lines']['percent'] or 0, e['path']))
+
+
+def folder_totals(files):
+    """Totals for every folder that holds measured files, keyed by path."""
+    sums = {}
+    for f in files:
+        parts = f['path'].split('/')[:-1]
+        for depth in range(1, len(parts) + 1):
+            folder = '/'.join(parts[:depth])
+            t = sums.setdefault(folder, [0, 0, 0, 0, 0])
+            t[0] += f['lines']['covered']
+            t[1] += f['lines']['total']
+            t[2] += f['branches']['covered']
+            t[3] += f['branches']['total']
+            t[4] += 1
+    return {folder: {'path': folder, 'files': t[4], 'lines': metric(t[0], t[1]), 'branches': metric(t[2], t[3])}
+            for folder, t in sorted(sums.items())}
+
+
 def write_summary(report, suites):
     files = []
     if (report / 'cpp.json').exists():
@@ -129,14 +159,16 @@ def write_summary(report, suites):
     files.sort(key=lambda f: (-(f['lines']['total'] - f['lines']['covered']), f['path']))
     commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     summary = {
-        'format': 'drivelink-coverage/1',
+        'format': 'drivelink-coverage/2',
         'commit': commit,
         'generated': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
         'suites': suites,
-        'note': 'Files sorted by uncovered lines, most first. Code built only for ESP-IDF, STM32, RP2350, '
-                'the Qt GUI (without --gui), ROS or the HIL bench is not measured.',
+        'note': 'Folders and files sorted by uncovered lines, most first. Code built only for ESP-IDF, '
+                'STM32, RP2350, the Qt GUI (without --gui), ROS or the HIL bench is not measured. '
+                'Query it with: tools/coverage.py show [PATH] [--depth N] [--json].',
         'totals': {lang: totals([f for f in files if f['language'] == lang])
                    for lang in ('cpp', 'python') if any(f['language'] == lang for f in files)},
+        'folders': weakest_first(folder_totals(files).values()),
         'files': files,
     }
     path = report / 'coverage.json'
@@ -215,8 +247,74 @@ def python_suites(report):
     run(sys.executable, '-m', 'coverage', 'report', f'--rcfile={rc}', '--sort=cover')
 
 
+def show(argv):
+    """Query a saved coverage.json: folder roll-ups, one folder's contents, or one file."""
+    parser = argparse.ArgumentParser(prog='coverage.py show',
+                                     description='Coverage by folder or file from a saved coverage.json '
+                                                 '(no rebuild). Weakest (most uncovered lines) first.')
+    parser.add_argument('path', nargs='?', default='', help='folder or file, relative to the repo root')
+    parser.add_argument('--depth', type=int, default=1, help='folder levels below PATH to list (default 1)')
+    parser.add_argument('--limit', type=int, default=0, help='show at most this many rows (default all)')
+    parser.add_argument('--json', action='store_true', help='print JSON instead of a table')
+    parser.add_argument('--report', type=Path, default=OUT / 'report/coverage.json')
+    args = parser.parse_args(argv)
+    if not args.report.is_file():
+        parser.error(f'{args.report} not found: run python3 tools/coverage.py first')
+    data = json.loads(args.report.read_text())
+    files = data['files']
+    path = args.path.strip('/').removeprefix('./')
+    match = next((f for f in files if f['path'] == path), None)
+    if match:
+        if args.json:
+            print(json.dumps(match, indent=1))
+        else:
+            print(f"{match['path']}: lines {pct(match['lines'])}, branches {pct(match['branches'])}")
+            print(f"uncovered lines: {match['uncovered_lines'] or 'none'}")
+        return 0
+    folders = folder_totals(files)
+    if path and path not in folders:
+        parser.error(f'{path!r} is not a measured folder or file (code built only for targets is not measured)')
+    base = len(path.split('/')) if path else 0
+    rows = {}
+    for f in files:
+        if path and not f['path'].startswith(path + '/'):
+            continue
+        parts = f['path'].split('/')
+        if len(parts) - base <= args.depth:  # a file at most --depth levels down
+            rows[f['path']] = dict(f, kind='file')
+        else:
+            key = '/'.join(parts[:base + args.depth])
+            rows[key] = dict(folders[key], kind='folder')
+    rows = weakest_first(rows.values())
+    if args.limit:
+        rows = rows[:args.limit]
+    scope = folders[path] if path else {'path': '.', 'files': len(files), **totals(files)}
+    if args.json:
+        keep = ('path', 'kind', 'files', 'lines', 'branches', 'uncovered_lines')
+        print(json.dumps({'path': scope['path'], 'lines': scope['lines'], 'branches': scope['branches'],
+                          'commit': data.get('commit'),
+                          'entries': [{k: r[k] for k in keep if k in r} for r in rows]}, indent=1))
+        return 0
+    print(f"{scope['path']}: lines {pct(scope['lines'])}, branches {pct(scope['branches'])} "
+          f"({scope['files']} files, commit {str(data.get('commit'))[:9]})")
+    width = max([len(r['path']) + (1 if r['kind'] == 'folder' else 0) for r in rows] + [4])
+    print(f"{'path':{width}}  {'lines':>22}  {'branches':>22}  {'uncovered':>9}")
+    for r in rows:
+        name = r['path'] + ('/' if r['kind'] == 'folder' else '')
+        print(f"{name:{width}}  {pct(r['lines'], True):>22}  {pct(r['branches'], True):>22}  {uncovered(r):>9}")
+    return 0
+
+
+def pct(m, counts=False):
+    text = '-' if m['percent'] is None else f"{m['percent']:.1f}%"
+    return f"{text} ({m['covered']}/{m['total']})" if counts else text
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    if sys.argv[1:2] == ['show']:
+        return show(sys.argv[2:])
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0],
+                                     epilog='Then: tools/coverage.py show [PATH] [--depth N] [--json]')
     parser.add_argument('--only', nargs='+', choices=[*CPP_SUITES, 'python'])
     parser.add_argument('--gui', action='store_true', help='build the host superbuild with the Qt GUI')
     parser.add_argument('--diff', nargs='?', const='origin/main', metavar='BASE',

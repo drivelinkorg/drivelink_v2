@@ -59,8 +59,10 @@ the repository root through the file's containing directory.
   `python3 tools/coverage.py --only <suites you touched> --diff origin/main`
   (suites: `native`, `aux-native`, `host`, `python`). Add tests for the lines
   `build/coverage/report/diff-coverage.json` lists as not run, or say in the PR
-  why they can't be tested on the host. `coverage.json` beside it has per-file
-  coverage and uncovered lines.
+  why they can't be tested on the host. To find weak areas, query the saved
+  report without rebuilding: `python3 tools/coverage.py show --depth 2`, then
+  `show <folder>` (weakest first) and `show <file>` for its untested lines;
+  add `--json` for machine-readable output.
 
 - Do not restore retired legacy managers/handlers (`motor_manager`, `imu_bmo_055`,
   `time_sync`) or reuse their diagnostic IDs; history is at `legacy-final`.
