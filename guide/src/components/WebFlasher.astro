@@ -10,7 +10,7 @@ const { flasher, version } = generated;
       <>
         <div class="dl-flasher__header">
           <p class="dl-flasher__title">Install DriveLink firmware (ESP32-S3)</p>
-          {flasher.version && <span class="dl-flasher__meta">v{flasher.version}</span>}
+          {flasher.version && <span class="dl-flasher__meta">v{flasher.version}{flasher.image && ` · ${flasher.image}`}</span>}
         </div>
         <script is:inline type="module" src={flasher.scriptUrl}></script>
         <div class="dl-flasher__actions">

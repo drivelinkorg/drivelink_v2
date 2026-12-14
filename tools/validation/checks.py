@@ -31,7 +31,8 @@ CHECKS = [
                          # the inventory test reads the S3 board's generated pin table
                          'hwcaps/defs/boards')),
     config.Check('guide', 'user guide build, search, links and unit tests', plans.plan_guide, reads_docs=True,
-                 inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/guide.py', 'tools/version.py',
+                 inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/guide.py', 'tools/s3_images.py',
+                         'tools/version.py',
                          'tools/setup_linux.sh', *VALIDATE_INPUTS, 'host/gui/theme', 'packaging/apt',
                          'VERSION', 'LICENSE', 'NOTICE')),
     config.Check('native', 'native unit tests (firmware/test/native)', plans.plan_native,

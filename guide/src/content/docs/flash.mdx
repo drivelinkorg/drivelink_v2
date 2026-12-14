@@ -4,13 +4,22 @@ description: Install DriveLink firmware on an ESP32-S3 board in Edge or Chrome u
 ---
 
 import { Aside, Code, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import FirmwareRelease from '../../components/FirmwareRelease.astro';
 import WebFlasher from '../../components/WebFlasher.astro';
 import generated from '../../data/generated.json';
 
 export const winFlashCmd = `.\\.flash-tools\\Scripts\\python.exe ${generated.esptool.command}`;
 export const ubuntuFlashCmd = `./.flash-tools/bin/python ${generated.esptool.command}`;
 
-Install DriveLink on a new ESP32-S3 with 16 MB of flash, or reset an existing board. You need a USB data connection to the port you normally use for programming. Use Edge or Chrome on your computer, or follow the command-line fallback on this page.
+Install DriveLink on a new ESP32-S3 with {generated.firmware.flashSize} of flash or more, or reset an existing board. You need a USB data connection to the port you normally use for programming. Use Edge or Chrome on your computer, or follow the command-line fallback on this page.
+
+{generated.firmware.images ? (
+  <p>
+    The browser installs the <code>esp32s3</code> image, which runs on any supported board. To install an XiP image for a board with PSRAM, <a href="/drivelink_v2/firmware-images/">choose the image</a> and use <a href="#flash-with-esptool">esptool</a> with its zip.
+  </p>
+) : (
+  <FirmwareRelease />
+)}
 
 <Aside type="caution" title="Warning">
   First flash erases the board’s saved layout and settings. Disconnect any motor drivers before you start. To update an existing DriveLink installation and keep its settings, use **Firmware update** on the desktop app’s **Device** page.
@@ -38,7 +47,11 @@ Use this fallback if your browser cannot access the serial port. Use the same US
 
 <Steps>
 
-1. <a href={generated.assets.firmware.url}>{generated.assets.firmware.label}</a> (<code>{generated.assets.firmware.filename}</code>). Extract it and open a terminal in the extracted folder. You should see `drivelink-merged.bin` and `flash_args.json` there.
+1. {generated.firmware.images ? (
+     <span>Download the zip of your <a href="/drivelink_v2/firmware-images/">firmware image</a> from <a href="/drivelink_v2/downloads/#esp32-s3-firmware">Downloads</a>.</span>
+   ) : (
+     <span><a href={generated.firmware.packages[0].url}>{generated.firmware.packages[0].label}</a> (<code>{generated.firmware.packages[0].filename}</code>).</span>
+   )} Extract it and open a terminal in the extracted folder. You should see `drivelink-merged.bin` and `flash_args.json` there.
 
 2. Choose your computer below. Create a Python environment in this folder and install Espressif’s `esptool`, then write the image. The terminal should report that the install succeeded, and after flashing it should report that it verified the data and reset the board.
 

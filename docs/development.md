@@ -208,8 +208,15 @@ The guide’s writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
 - `build --screenshots DIR --firmware DIR` takes the scenario output (see
   [Shell screenshots](../host/gui/README.md#shell-screenshots)) and an
   extracted firmware package containing `flash_args.json` and the merged
-  image. Use the scenarios listed in `guide/screenshots.json`. A local build
-  without those inputs shows screenshot placeholders and the esptool fallback.
+  image. The package must be the generic `esp32s3` image, which the web
+  flasher installs on any board. Use the scenarios listed in
+  `guide/screenshots.json`. A local build without those inputs shows
+  screenshot placeholders and the esptool fallback.
+- The firmware download links name the zips of the release in `VERSION`:
+  one per ESP32-S3 image (`tools/s3_images.py`) for releases after v0.3.2,
+  and the single 16 MB zip up to v0.3.2, when the guide also says the images
+  are not released yet (`firmware_entries` in `tools/guide.py`). The esptool
+  command uses that release's flags.
 - To review the PC bench guide, render the scenario list with the packaged
   desktop app and vdev. Give `scenarios.py` the packaged `--gui`, `--vdev`
   and `--cli` paths. Its figures use mock hardware. Check the wiring diagram
