@@ -172,14 +172,18 @@ One resolver, `tools/validation/workspace.py`, replaces the fixed constants in
   which becomes a troubleshooting note.
 - **Version files:** `tools/requirements-dev.txt` (pytest, pyserial, PyYAML)
   and `guide/.nvmrc` plus an `engines` entry for Node 22.
-- **`.github/workflows/fresh-setup.yml`:** weekly and `workflow_dispatch`, no
-  repository caches, so every run starts clean.
+- **`.github/workflows/fresh-setup.yml`:** weekly, `workflow_dispatch`, and
+  pull requests that change the guide or the workflow (added in P3, since
+  dispatch only works once the file is on `main`); no repository caches, so
+  every run starts clean.
   - `windows-2025`: follow `docs/setup.md`, installing Qt, MSYS2 and ESP-IDF
     into **non-default folders** with a `workspace.local.toml`, which proves
     the local file path; then `doctor.py --for all`,
     `validate.py quick` and `validate.py --only fw-s3`.
   - `ubuntu:26.04` container: follow the Linux steps, relying on detection
     only; then the same three commands.
+  - On Windows the doctor's WSL line may fail, because hosted runners can't
+    run WSL (§8); any other failing line fails the job.
   - The steps it runs are taken from `docs/setup.md`'s code blocks, so a change
     to the guide is what the job tests.
 
