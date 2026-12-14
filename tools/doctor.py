@@ -103,8 +103,15 @@ def python_line():
                 f'{platform.python_version()} at {Path(sys.executable).as_posix()}')
 
 
+def importable(module):
+    try:
+        return importlib.util.find_spec(module) is not None
+    except ValueError:  # already imported without a spec, so present
+        return True
+
+
 def packages_line():
-    missing = [package for module, package in PACKAGES if importlib.util.find_spec(module) is None]
+    missing = [package for module, package in PACKAGES if not importable(module)]
     names = ', '.join(package for _, package in PACKAGES)
     if not missing:
         return Line('Python packages', 'ok', names)
