@@ -181,8 +181,7 @@ def plan_host_win(jobs):
     if version != '13.1.0':
         raise config.Unavailable(f'host-win requires Qt MinGW GCC 13.1.0, found {version!r}')
     env = toolchains.ccache_env(env)
-    # Concurrent vdev suites can miss request deadlines on Windows runners.
-    return plan_host('windows-mingw', 'windows-mingw', jobs, env, ctest_cap=1)
+    return plan_host('windows-mingw', 'windows-mingw', jobs, env)
 
 
 def plan_installer(jobs):
