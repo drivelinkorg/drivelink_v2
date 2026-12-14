@@ -11,6 +11,8 @@ from pathlib import Path
 
 from bench import Device, preflight, run_json
 
+BENCH_DURATION_S = 180
+
 
 def percentile(values, fraction=.95):
     ordered = sorted(values)
@@ -87,7 +89,7 @@ if __name__ == '__main__':
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', required=True)
-    ap.add_argument('--duration', type=int, default=180)
+    ap.add_argument('--duration', type=int, default=BENCH_DURATION_S)
     ap.add_argument('--report', default='build/time-smoke.json')
     ap.add_argument('--traffic', action='store_true')
     ap.add_argument('--warmup-only', action='store_true')

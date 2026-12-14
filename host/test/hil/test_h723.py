@@ -23,7 +23,7 @@ def test_h723_cdc(bench, evidence):
 @pytest.mark.parametrize('traffic', (False, True), ids=('idle', 'traffic'))
 def test_h723_time(device, bench, evidence, traffic):
     summary = time_smoke.run(Namespace(cli=bench.cli_path, endpoint=device.endpoint,
-                                       duration=22, traffic=traffic, warmup_only=False,
+                                       duration=time_smoke.BENCH_DURATION_S, traffic=traffic, warmup_only=False,
                                        jitter_us=2000, change_us=2000,
                                        report=str(evidence.path('time.json'))), cli=device)
     if traffic:
