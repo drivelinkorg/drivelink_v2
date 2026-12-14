@@ -127,7 +127,9 @@ registry, uses the pending layout and reserves UART pins from both the running
 and pending settings only when the connected link uses UART (USB CDC links
 reserve no UART pins). Offline planning reserves the board's default UART link
 pins unless `options.offline_link_pins` supplies another valid pair for that
-board. Pass the results of `resolvePlanningAuxBoard` keyed by node label. The
+board. Online allocation treats the main board's pin groups the device
+reports closed in GET_INFO (`DeviceInfo::closed_groups`) as reserved and
+opens the others; offline planning and aux boards keep every group closed. Pass the results of `resolvePlanningAuxBoard` keyed by node label. The
 SDK attaches an `AllocationDiagnosticSeverity::Warning` diagnostic when online
 allocation uses an unverified declaration.
 

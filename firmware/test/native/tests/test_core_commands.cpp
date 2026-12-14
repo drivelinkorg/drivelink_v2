@@ -197,7 +197,7 @@ TEST_CASE("SET_NAME validates the entire request before applying and GET_INFO ex
     CHECK(image.imageName() == "esp32s3-r8-xip");
     CHECK(image.closed_groups == drivelink::hwcaps::pin_group::kPsram);
     CHECK(tail.done());
-    // Without a descriptor the image is empty; the default octal fixture closes both groups.
+    // Without a descriptor the image is empty; the fixture core keeps CoreConfig's default, every group closed.
     core::CommandService plain(f.core, core::DeviceInfo{});
     const auto m = plain.handle(request, f.out);
     REQUIRE(m >= 2);

@@ -328,6 +328,8 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
                 static_cast<uint8_t>(board.mcu->kind), board.mcu->cores,
                 static_cast<uint16_t>(board.id), board.hash, static_cast<uint8_t>(board.link_transport)});
             static_assert(drivelink::protocol::kClosedGroupMask == drivelink::hwcaps::pin_group::kAll);
+            // The name is validated at build time and closedGroups() is at most kAll,
+            // so only a full buffer can fail here.
             if (!drivelink::protocol::writeImageIdentity(w, m_info.image, m_core.closedGroups())) {
                 return bad(Detail::BufferTooSmall);
             }

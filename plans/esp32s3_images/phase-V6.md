@@ -42,8 +42,8 @@ descriptor format 2.
   a layout refusal on a closed-group pin says "GPIO N is used by this board's
   PSRAM".
 - **vdev.** `--image NAME` (default by MCU) and
-  `--psram none|quad|octal|not-found` (default octal, as in V5), so host
-  tests can see each closed-group set.
+  `--psram none|quad|octal|not-found` (default octal on the S3 as in V5, none
+  on the H723), so host tests can see each closed-group set.
 - **Left from V1.** `protocol::kOtaSlotBytes` becomes the 4 MB table's
   0x1F0000 slot (native OTA and the CLI's raw commands only).
 

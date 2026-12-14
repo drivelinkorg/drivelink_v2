@@ -34,7 +34,7 @@ inline constexpr uint8_t kLinkOnly = 0x20U;      ///< allowed for UART host link
 /// group at boot from what it found (the ESP32-S3 closes `kOctal` when octal PSRAM
 /// came up, `kPsram` when any PSRAM did); a caller that doesn't know the device's
 /// state treats every group as closed (`kAll`, the default everywhere). A pin is in
-/// at most one group. The bits are the ones GET_INFO will report.
+/// at most one group. The bits are the ones GET_INFO reports.
 namespace pin_group {
 inline constexpr uint8_t kNone = 0U;
 inline constexpr uint8_t kOctal = 0x01U; ///< octal PSRAM's extra data and strobe pins

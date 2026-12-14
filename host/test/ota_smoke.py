@@ -138,6 +138,14 @@ def simulated(cli_path, endpoint):
                                          board_id=info['board_id'], hwcaps_hash=info['hwcaps_hash']))
         OtaDevice(cli_path, endpoint)('ota-upload', baseline, timeout=OTA_WRITE_TIMEOUT)
         run(cli_path, endpoint, baseline, candidate)
+        # Another image's file still uploads, with a warning naming both images.
+        other = Path(folder) / 'native-r2.bin'
+        other.write_bytes(ota_fixture(12, 'native-candidate', 4096, board_id=info['board_id'],
+                                      hwcaps_hash=info['hwcaps_hash'], image='esp32s3-r2-xip'))
+        warned = OtaDevice(cli_path, endpoint)('ota-upload', other, '--upload-only', timeout=OTA_WRITE_TIMEOUT)
+        assert warned['state'] == 2 and 'esp32s3-r2-xip' in warned['image_warning'], warned
+        assert info['image'] in warned['image_warning'], warned
+        OtaDevice(cli_path, endpoint)('ota-abort')
         if endpoint.startswith('tcp://'):
             from ota_cli_failure import check, pipeline_reboot
             cli = OtaDevice(cli_path, endpoint)

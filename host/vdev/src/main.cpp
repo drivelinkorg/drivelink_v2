@@ -1180,7 +1180,7 @@ int main(int argc, char **argv)
             else if (arg == "--image")
             {
                 image = value();
-                if (!p::validImageName(*image)) { throw std::runtime_error("image name needs 1–16 printable ASCII bytes"); }
+                if (!p::validImageName(*image)) { throw std::runtime_error("image name needs 1 to 16 printable ASCII bytes"); }
             }
             else if (arg == "--psram")
             {
@@ -1225,7 +1225,9 @@ int main(int argc, char **argv)
         // The board's base image: the generic S3 image, the one H723 image.
         s.image = image ? *image : board->mcu->kind == hw::McuKind::Esp32s3 ? "esp32s3"
                                  : board->mcu->kind == hw::McuKind::Stm32h723 ? "stm32h723" : "";
-        if (psram) { s.psram = *psram; }
+        // The bench S3 has octal PSRAM; the H723 has none.
+        s.psram = psram ? *psram : board->mcu->kind == hw::McuKind::Esp32s3 ? core_os::PsramMode::Octal
+                                                                             : core_os::PsramMode::None;
         if (device_id.empty()) {
             const auto board_id = static_cast<uint8_t>(board->id);
             const std::array<uint8_t, 12> simulated_id{0x02, 0x44, 0x4C, 0, 0, board_id};

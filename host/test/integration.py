@@ -25,7 +25,7 @@ def main():
         cli = Device(args.cli, vdev.endpoint)
         info = cli('info')
         assert (info['mcu_kind'], info['board_id'], info['core_count'], info['link_transport']) == (3, 4, 1, 2)
-        assert info['image'] == 'stm32h723'
+        assert (info['image'], info['closed_groups']) == ('stm32h723', 0)
         assert info['hwcaps_hash'] and len(info['device_id']) == 24
         advertised = {item['name'] for item in cli('types')}
         assert {'system', 'loop', 'actuator.mock'} <= advertised and 'bus.i2c' not in advertised

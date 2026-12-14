@@ -1,4 +1,4 @@
-# OTA (core v13, family 0x09)
+# OTA (core v14, family 0x09)
 
 OTA uses ordinary core requests/replies, with the core version/sequence/family/
 op header and result/detail. Integers are little-endian. There is no separate
@@ -70,7 +70,7 @@ acceptance, not proof of commit or reboot. Query STATUS after an uncertain
 outcome; never automatically repeat REBOOT. Other reset paths, including
 EXIT_SAFE_MODE, do not commit a prepared image; a physical reset before commit
 keeps the confirmed baseline. The new app boots pending confirmation.
-The host reconnects, checks GET_INFO/core v13, the running slot, and the MCU,
+The host reconnects, checks GET_INFO/core v14, the running slot, and the MCU,
 board ID, `hwcaps` hash and full ELF hash against its uploaded app descriptor,
 then sends CONFIRM. If GET_INFO shows `layout_invalid` (flag bit 1) set after
 the reboot when it was clear before the upload, automatic confirmation holds

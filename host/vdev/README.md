@@ -20,7 +20,7 @@ drivelink-vdev [--state DIR] [--port PORT | --pty] [--allow-crash] [--device-id 
 | `--test-setting` | Adds one test-only `reboot_required` system param, `test.setting` (0:0:32512, u16, 1..100, default 10), for the pending-settings tests |
 | `--link-trial-ms N` | Length of every [link trial](../../docs/protocol/core.md#link-settings-and-trial) instead of 30 s and 120 s |
 | `--image NAME` | Image name GET_INFO reports (default `esp32s3` on the S3 board, `stm32h723` on the H723 board) |
-| `--psram none\|quad\|octal\|not-found` | PSRAM the simulated boot found (default `octal`); it sets the [pin groups](../../docs/protocol/core.md#system-family-1) the core keeps closed and GET_INFO reports |
+| `--psram none\|quad\|octal\|not-found` | PSRAM the simulated boot found (default `octal` on the S3 board, `none` on the H723 board); it sets the [pin groups](../../docs/protocol/core.md#system-family-1) the core keeps closed and GET_INFO reports |
 
 None of these options affect hardware firmware.
 

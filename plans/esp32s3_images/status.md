@@ -27,7 +27,7 @@ phase. The phase's planning stage re-rates it.
 | V3 | Packaging and image names | V1 | 3 | 7 | planned | |
 | V4 | CI matrix and size check | V3 | 3 | 6 | planned | |
 | V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | merged | [#271](https://github.com/drivelinkorg/drivelink_v2/pull/271) |
-| V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | in review | [#280](https://github.com/drivelinkorg/drivelink_v2/pull/280) |
+| V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | planned | |
 | V7 | HIL runner support | V2 | 4 | 6 | planned | |
 | V8 | Guide | V3, V5 | 2 | 5 | planned | |
 | V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | planned | |
@@ -150,23 +150,6 @@ order; the host applies it with the `closed_groups` arguments of `pinFlags`,
 found closes `psram` (stricter than design §7), and the phase plan was
 written without a planning round with the user ([phase-V5.md](phase-V5.md)).
 
-**V6 (core v14, [phase-V6.md](phase-V6.md)).** The app descriptor is
-format 2 (104 bytes: format 1's fields plus a NUL-padded 16-byte image name,
-[ota.md](../../docs/protocol/ota.md#app-descriptor)); each S3 image's name
-comes from `CONFIG_DRIVELINK_IMAGE_NAME` in its sdkconfig fragment, which
-`tools/s3_images.py check` verifies, and the H723's is `stm32h723`. GET_INFO
-(core v14, [core.md](../../docs/protocol/core.md#system-family-1)) ends with
-`image_len u8 | image | closed_groups u8`. What later phases can use:
-`DeviceInfo::image` and `DeviceInfo::closed_groups` in libdrivelink (the CLI
-prints both in `info`); the allocation planner applies the snapshot's closed
-groups to the main board; `otaImageWarning()` and the CLI's `image_warning`;
-vdev's `--image NAME` and `--psram none|quad|octal|not-found` (V7's runner
-and V8's guide can read the running image from `info`). Known limits: each
-board needs one USB flash to move to V6 (format 1 and format 2 refuse each
-other, by the user's choice); offline planning and aux boards keep both
-groups closed; an image mismatch is a warning, not a refusal, since rollback
-covers it. `protocol::kOtaSlotBytes` is now the 4 MB table's 0x1F0000 slot.
-
 ## Notes for later phases
 
 - **All phases.** Record each hardware check you defer in the
@@ -179,6 +162,3 @@ covers it. `protocol::kOtaSlotBytes` is now the 4 MB table's 0x1F0000 slot.
 - **V9.** Deferred hardware checks, added by each phase as it closes:
   - V5: [both pin groups close at boot on the N16R8 bench board and a
     layout on GPIO33–37 or GPIO26 is refused](../hardware-checklist.md#esp32-s3-images-pin-groups-v5).
-  - V6: [one USB flash per board to move to V6; GET_INFO shows the image and
-    both groups closed on the bench; the CLI warns when an r2-xip file is
-    offered to the r8-xip board; the GUI's image and PSRAM pins](../hardware-checklist.md#esp32-s3-images-image-name-and-closed-groups-v6).
