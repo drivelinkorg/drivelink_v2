@@ -1,6 +1,7 @@
 # Workspace portability — Design
 
-Issue [#110](https://github.com/drivelinkorg/drivelink_v2/issues/110). Branch
+[Roadmap](roadmap.md) · [Status](status.md). Issue
+[#110](https://github.com/drivelinkorg/drivelink_v2/issues/110). Branch
 `workspace_portability`, cut from `main` at `bf09b92` on 2026-12-14. This file
 is the agreed plan; no code has changed yet.
 
