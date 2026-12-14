@@ -132,6 +132,7 @@ class CiJob:
     checks: tuple
     needs: tuple = ()
     inputs: tuple = ()  # pathspecs of the job's own steps that are not validate.py checks
+    pr_checks: bool = True  # False: on a PR its checks don't select it (only its inputs or ci:full)
 
 
 @dataclasses.dataclass(frozen=True)

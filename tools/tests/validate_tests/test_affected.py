@@ -63,7 +63,7 @@ class AffectedTest(unittest.TestCase):
             (self.root / name).write_text('v2')
         self.git('commit', '-q', '-am', 'change')
         selected_checks, own, reason = ci_affected.affected('base')
-        return selected_checks, ci_affected.ci_jobs(selected_checks, own), reason
+        return selected_checks, ci_affected.ci_jobs(selected_checks, own, pr=True), reason
 
     def run_cli(self, *args):
         out, err = Output(), io.StringIO()
@@ -286,9 +286,10 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('fixture', selected_checks)
         for job in ('native-tests', 'host-linux-tests', 'agent', 'linux-package',
                     'linux-install', 'apt-repo', 'ros', 'ros-deb', 'apt-install',
-                    'guide-preview', 'firmware-package', 'fw-h723', 'fixture'):
+                    'fw-h723', 'fixture'):
             self.assertTrue(jobs[job], job)
-        for job in ('host-windows-tests', 'host-windows-package', 'firmware'):
+        for job in ('host-windows-tests', 'host-windows-package', 'firmware', 'guide-preview',
+                    'firmware-package'):
             self.assertFalse(jobs[job], job)
 
         self.git('reset', '-q', '--hard', 'base')
@@ -308,10 +309,23 @@ class AffectedTest(unittest.TestCase):
         self.assertTrue(jobs['linux-package'])
 
     def test_a_job_pulls_in_the_jobs_it_needs(self):
+        selected_checks, jobs, _ = self.change('tools/package_fw.py')
+        self.assertIn('guide-preview', self.running(jobs))
+        self.assertTrue({'host-linux-tests', 'firmware-package', 'apt-repo',
+                         'linux-package', 'ros-deb'} <= self.running(jobs))
+
+    def test_a_guide_change_on_a_pr_leaves_the_guide_preview_to_docs_yml(self):
         selected_checks, jobs, _ = self.change('guide/index.md')
         self.assertEqual(selected_checks, ['gen', 'guide'])
-        self.assertEqual(self.running(jobs), {'native-tests', 'guide-preview', 'host-linux-tests',
-                                              'firmware-package', 'apt-repo', 'linux-package', 'ros-deb'})
+        self.assertEqual(self.running(jobs), {'native-tests'})
+        # Pushes, tags and workflow_dispatch (no base) and ci:full still run it.
+        self.assertTrue(ci_affected.ci_jobs(selected_checks)['guide-preview'])
+        result, _ = self.run_cli('base')
+        self.assertFalse(result['jobs']['guide-preview'])
+        result, _ = self.run_cli('base', '--full')
+        self.assertTrue(all(result['jobs'].values()))
+        result, _ = self.run_cli()
+        self.assertTrue(all(result['jobs'].values()))
 
     def test_setup_windows_selects_windows_jobs(self):
         selected_checks, jobs, _ = self.change('tools/setup_windows.py')

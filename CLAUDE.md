@@ -36,7 +36,8 @@ the repository root through the file's containing directory.
 - **CI is the PR gate** ([checks before a PR](docs/development.md#checks-before-a-pr)):
   - On every pull request, CI runs only the jobs whose inputs its changes
     touch (`tools/validate.py --affected`), in their `amd64` cells, with
-    zero-warning builds. A skipped job counts as passing.
+    zero-warning builds. A skipped job counts as passing. A guide change
+    alone doesn't run `guide-preview` there; `docs.yml` checks the guide.
   - The `ci:full` label runs every job on both architectures. Add it only
     when a full run is needed.
   - Pushes to `main`, `v*` tags and `workflow_dispatch` run every job on both
