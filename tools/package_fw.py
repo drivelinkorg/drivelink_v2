@@ -194,6 +194,7 @@ def main(argv=None):
         say(f'firmware {full}, image {s3_images.name(image)} ({chip}, ESP-IDF {idf})')
         out = out_root / package_name(full, image)
         shutil.rmtree(out, ignore_errors=True)
+        out.with_name(out.name + '.zip').unlink(missing_ok=True)
         out.mkdir(parents=True)
         for path, name in PARTS.items():
             shutil.copyfile(build / path, out / name)

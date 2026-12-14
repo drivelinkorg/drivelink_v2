@@ -94,6 +94,10 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertEqual(builds[1][builds[1].index('-B') + 1], 'build_r8-xip')
             self.assertEqual(builds[2][builds[2].index('-B') + 1], 'build_r2-xip')
             self.assertIn('SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.r2-xip', builds[2])
+            # The version is read at configure time: every image reconfigures unless its build has it.
+            with mock.patch.object(plans, 'fw_version_matches', return_value=False):
+                self.assertEqual([s.argv[-2:] for s in plans.plan_fw_package('4') if s.title.endswith('idf.py build')],
+                                 [['reconfigure', 'build']] * 3)
             self.assertEqual([s.argv[-1] for s in package if 'check' in s.argv],
                              [f'firmware/targets/esp32s3/{b}/config/sdkconfig.h'
                               for b in ('build', 'build_r8-xip', 'build_r2-xip')])

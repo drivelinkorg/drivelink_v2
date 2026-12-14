@@ -1265,12 +1265,16 @@ jobs:
           mkdir dist/release
           cp "dist/drivelink-windows-installer/DriveLink-$version-setup.exe" dist/release/
           # One firmware zip per ESP32-S3 image, as tools/package_fw.py wrote it.
-          for name in $(python3 tools/s3_images.py names); do
+          # (An assignment, unlike a for list, fails the step when names fails.)
+          names=$(python3 tools/s3_images.py names)
+          for name in $names; do
             package="dist/drivelink-firmware/drivelink-firmware-$version-$name"
             test "$(jq -r .version "$package/flash_args.json")" = "$version"
             test "$(jq -r .image "$package/flash_args.json")" = "$name"
             cp "$package.zip" dist/release/
           done
+          count=$(find dist/release -name 'drivelink-firmware-*.zip' | wc -l)
+          if [ "$count" -ne 3 ]; then echo "expected 3 firmware zips, found $count" >&2; exit 1; fi
           # Ten Linux packages plus the five ROS packages in each matrix cell.
           find dist -path 'dist/drivelink-debs-*' -name '*.deb' -exec cp {} dist/release/ \;
           count=$(find dist/release -name '*.deb' | wc -l)

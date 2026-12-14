@@ -263,7 +263,8 @@ agreed, and their exact encodings are confirmed with the user at V6's start.
   The page says the images are not released yet until the first release
   that ships them.
 - **Files:** `guide/src/content/docs/` (new page, `flash.mdx`,
-  `downloads.mdx`), the sidebar config.
+  `downloads.mdx`), the sidebar config, and `tools/guide.py`, whose
+  firmware download link still names the single zip from before V3.
 - **Cloud checks:** `guide`; `docs.yml` on the PR.
 - **Done when:** the guide builds and the page maps every module marking in
   design §12.

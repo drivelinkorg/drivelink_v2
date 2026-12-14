@@ -70,6 +70,24 @@ CI job on the PR, `guide-preview` and its generic package included.
 
 Nothing new. Flashing each package on the bench is V9's first step.
 
+## Review
+
+An independent review found no blockers. Fixed in the PR:
+- The release job read the image names in a `for` list, where a failing
+  `s3_images.py names` would have published no firmware; it now assigns the
+  names first (which fails the step) and checks that three zips were copied.
+- A failed package run could leave the previous run's zip beside a partial
+  folder; the old zip is now deleted with the old folder.
+- The plan test pins `reconfigure build` for every image when the version
+  differs.
+- V8's files in the roadmap now name `tools/guide.py`, whose download link
+  still names the single zip.
+
+Left as they are: the 30-minute timeout (the v0.3.2 tag's uncached package
+build took 2.5 minutes); a warned local `fw-s3-package` run doesn't wipe its
+build directories (as before V3; CI starts clean); the 500 MB ccache now holds
+three configurations (V4 can watch the hit rate when it splits the job).
+
 ## Handoff
 
 - `tools/s3_images.py`: `NAMES`/`name()` (release names), `BOARDS`,

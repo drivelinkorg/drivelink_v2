@@ -134,9 +134,9 @@ def fake_merge(out, chip, settings, layout, build, log):
 class PackageRunTest(unittest.TestCase):
     """main() for every image on a fake build: names, flash settings, SHA256SUMS, the zip."""
 
-    def run_main(self, argv):
+    def run_main(self, argv, merge=fake_merge):
         with mock.patch.dict(sys.modules, {'esptool': mock.Mock()}), \
-                mock.patch.object(package_fw, 'merge', fake_merge), \
+                mock.patch.object(package_fw, 'merge', merge), \
                 mock.patch.object(package_fw.version, 'full', return_value='0.4.0'), \
                 mock.patch('stamp_app_descriptor.stamp', side_effect=lambda data: data), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
@@ -178,6 +178,17 @@ class PackageRunTest(unittest.TestCase):
                         self.assertEqual(set(archive.namelist()), expected_files)
                         for file in expected_files:
                             self.assertEqual(archive.read(file), (folder / file).read_bytes(), file)
+
+    def test_a_failed_run_leaves_no_zip_of_an_earlier_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            build, out = tmp / 'build', tmp / 'out'
+            fake_build(build, 'generic')
+            self.assertEqual(self.run_main(['--build', str(build), '--out', str(out)])[0], 0)
+            code, err = self.run_main(['--build', str(build), '--out', str(out)],
+                                      merge=mock.Mock(side_effect=Failure('merge failed')))
+            self.assertEqual(code, 1, err)
+            self.assertFalse((out / 'drivelink-firmware-0.4.0-esp32s3.zip').exists())
 
     def test_a_build_of_another_image_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
