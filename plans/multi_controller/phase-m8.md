@@ -1,6 +1,6 @@
 # M8 — Bench and HIL with two main boards
 
-Next: Review the local DriveLink branch before publishing. Complete the deferred H723 bench gates when the board is available.
+Next: Review the local DriveLink branch before publishing. The private two-board dispatch awaits the workflow merge and a published DriveLink revision.
 
 Approved on 2026-12-14. M8 brings the WeAct MiniSTM32H723 into the HIL runner alongside the ESP32-S3. Each invocation targets one board. The private workflow runs the two boards sequentially at the same DriveLink commit, builds the host tools once, and reports both outcomes. Independent local runs can overlap. This implements [D-53](decisions.md) and keeps the tested-commit and per-run reporting contracts from D-78.
 
@@ -24,3 +24,10 @@ Base: `origin/main` at `2ea08db8`. M7 is merged, and HIL C2b has qualified Harne
 - Windows `quick` passed `hil-unit` and `host-win` and reused passing `native` and `aux-native` results. The generator run initially stopped because Windows test environment restoration lost empty, session-scoped Git configuration values. A separate local `gen` run with that injected configuration disabled for the test process passed. `fw-h723` passed, and the normal app's startup-mode stamp and descriptor matched the built ELF.
 - The S3 nightly (`20261214-144351-cefb04a`) passed all 58 runnable cases, including nine fixture cases and 22 UART cases, with zero reruns. Only the explicit-image OTA case was deferred. `hil.py review` verified normal firmware, the original saved layout and settings, disarm, and normal-image refusal of `bench-crash`. See the [hardware log](../hardware-log.md).
 - Nine private workflow tests passed. The [private companion draft](https://github.com/drivelinkorg/drivelink-hil-ops/pull/2) was opened during implementation. Live dispatch, H723 bare and parallel runs, Linux discovery, and the M4b2 pair smoke are recorded in the [hardware checklist](../hardware-checklist.md#m8-two-board-hil-qualification). The DriveLink implementation is local pending review before publication.
+
+## Bench follow-up
+
+- With the WeAct back on COM10, saved its clean factory layout and verified it after reboot. Added UID `13003b000251353036343835` to the pinless local inventory. M10 retains physical pin review.
+- H723 app-only DFU, CDC reconnect and the full bare suite passed. The hardware exposed a 22-second HIL sampling window that was shorter than the clock model's 30-second minimum drift span. The corrected suite uses the standard three-minute window for both clock cases. Windows `hil-unit` passed at `cee521aa`.
+- Same-commit S3 and H723 bare runs overlapped for 466 seconds. The S3 passed 27 cases with an explicit-image OTA deferral. The H723 passed five. Both reports verified firmware, saved settings and disarm. WSL verified the H723's lowercase udev symlink and `h723-36343835` agent alias through an `info` and `status` request. The device returned to COM10 with its saved settings and disarm verified. See the [hardware log](../hardware-log.md).
+- The operator deferred the M4b2 aux smoke to HIL Phase E. The private two-board dispatch and the DriveLink PR remain pending. See the [hardware checklist](../hardware-checklist.md#m8-two-board-hil-qualification).

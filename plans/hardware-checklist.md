@@ -443,13 +443,13 @@ ESP-IDF backends and record the firmware revision and evidence in the
 
 ### M4b2 aux link v3 on the devkit pair
 
-**Status.** Deferred to M8. COM5 was absent during M4b2 validation on
+**Status.** Deferred to [HIL Phase E](hil_automation/roadmap.md#phase-e--aux-bus-tap-and-fault-injection-f8). COM5 was absent during M4b2 validation on
 2026-12-11 and the promotion port check on 2026-12-12. Use matching v3
 main and aux images, with the driver supply off and the outputs unloaded.
 
 | Check | When | Pass evidence |
 |---|---|---|
-| Two-devkit steady, reset and servo cases, disarmed | M8, when the aux devkit is available, with the [Phase 7 setup](../docs/bench.md#auxiliary-controller-phase-7) | SPI and I2C each report the matching board ID and table CRC-32 and start the requested explicit units. Verify 10,000 clean exchanges (SPI 10 MHz at 1 kHz and matched jumper I2C 100 kHz at 50 Hz), a disarmed reset that recovers cyclic, expected servo pulses on the unloaded pads and more than 1 KiB free on both aux task stacks. |
+| Two-devkit steady, reset and servo cases, disarmed | HIL Phase E, when the aux devkit and qualified [Phase 7 setup](../docs/bench.md#auxiliary-controller-phase-7) are available | SPI and I2C each report the matching board ID and table CRC-32 and start the requested explicit units. Verify 10,000 clean exchanges (SPI 10 MHz at 1 kHz and matched jumper I2C 100 kHz at 50 Hz), a disarmed reset that recovers cyclic, expected servo pulses on the unloaded pads and more than 1 KiB free on both aux task stacks. |
 
 ### M4 review fixes bare-board checks
 
@@ -715,23 +715,35 @@ fixture items and Linux agent USB device check go to M8.
 
 ## M8 two-board HIL qualification
 
-Windows enumerated the main S3 on COM3 and the Pico fixture on COM11 on
-2026-12-14. Neither the WeAct USB CDC device nor the COM5 aux devkit was
-present. The WeAct's last verified UID and normally running image remain in
-the [M7c record](#m7c-h723-core-usb-loss-disarm-and-qualification).
+The WeAct returned on COM10 on 2026-12-14. The Windows protocol and USB CDC
+identities matched UID `13003b000251353036343835`. The bench inventory now has
+its pinless `h723` entry, with GPIO declarations left for M10's physical
+inventory review. The S3 remained on COM3 and the Pico fixture on COM11.
 
 The S3 passed 58 cases in `20261214-144351-cefb04a`, including the nine
 qualified fixture cases and all 22 UART cases, with zero reruns. The
 explicit-image OTA case was deferred. `hil.py review` verified the report
 and restoration. See the [hardware log](hardware-log.md).
 
+The H723 bare run `20261214-153513-cee521a` passed all five cases. App-only
+DFU matched `357334493035`. CDC returned on COM10 with the expected normal
+image, the saved factory layout and settings, and disarm. The idle and traffic
+clock checks each accepted 220 samples with zero timeouts. Linux discovery
+verified `/dev/drivelink/13003b000251353036343835` and agent alias
+`h723-36343835`. Agent `info` and `status` matched the UID and disarmed state.
+The board returned to COM10 with the same verified normal build and settings.
+See the [hardware log](hardware-log.md).
+
+The same-commit parallel gate passed on `cee521aa`. S3 run
+`20261214-154629-cee521a` passed 27 cases and H723 run
+`20261214-154757-cee521a` passed five, with 466 seconds of overlap. Both
+reports verified independent restoration of normal firmware, saved layout
+and settings, and disarm.
+
 | Deferred check | When | Pass evidence |
 |---|---|---|
-| WeAct inventory and bare HIL | M8 bench follow-up when the H723 enumerates. Review the inventory before M10 output qualification. | Verify the live UID, USB port and physically unconnected pins before declaring them. Run `tools/hil.py run --board h723 --suite bare` on the unloaded board. The report accounts for the five supported pinless module types, the CDC ping and idle and loaded clock checks, and more than 1 KiB free on every required task. Confirm app-only DFU targets the expected UID, the normal ELF identity matches after CDC reconnect, and saved settings and disarm are restored. |
-| Parallel bare HIL | M8 bench follow-up when both boards are present. | Run S3 `bare-bench` and H723 `bare` together. The two reports show overlapping run intervals and distinct lock ownership, board identities and recovery state. Verify normal firmware, saved configuration and disarm on each. |
-| Linux H723 discovery | M8 bench follow-up when Linux can see the WeAct CDC device. | Match the `h723-*` agent alias and udev symlink to the board UID and verify `info` and `status` over the link. Return the board to the Windows bench after the check. |
 | Private two-board dispatch | After the companion workflow reaches private `main` and the H723 inventory is verified. | The private summary accounts for both boards and the staged reports name the same tested SHA. The normal app and saved configuration are verified restored on both boards. |
 | H723 fixture-timed checks from M7 | M10 for the first qualified H723 timer and output harness. Keep M7 startup and flash follow-ups in their existing M9 gates. | Compare device and fixture timestamps for the qualified timing signals, check the timing limits of the affected M7 timer cases, and record fixture calibration and setup. Harness v1 currently qualifies S3 wiring. |
 
-The [M4b2 devkit-pair smoke](#m4b2-aux-link-v3-on-the-devkit-pair) remains
-deferred until the matching S3 aux devkit and approved setup are available.
+The operator deferred the [M4b2 devkit-pair smoke](#m4b2-aux-link-v3-on-the-devkit-pair)
+to HIL Phase E. The matching S3 aux devkit and approved setup remain prerequisites.

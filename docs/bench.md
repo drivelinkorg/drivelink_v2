@@ -189,9 +189,12 @@ lives beside the S3 lock. Set `DRIVELINK_H723_BENCH_LOCK` to the same absolute
 path for manual tools and the service when overriding it. The H723 runner
 verifies the CDC identity and pre-OTA app slot, enters ROM DFU, and programs
 the app sectors for the matching serial. It verifies the running ELF digest
-after CDC reconnects. The H723 suite exercises pinless firmware. Qualification
-of drive pins and wiring remains in M10. Wired aux cases in `aux_hil_bench.py`
-use `bench-aux-peer.lock` for the shared peer.
+after CDC reconnects. When a clean H723 is running factory defaults for the
+first time, save its current layout and reboot so the runner can verify the
+loaded baseline. The pinless H723 suite includes a three-minute clock check
+at idle and another under traffic. Qualification of drive pins and wiring
+remains in M10. Wired aux cases in `aux_hil_bench.py` use `bench-aux-peer.lock`
+for the shared peer.
 
 Run folders sit beside the lock, in the primary checkout’s
 `build/hil/<run-id>/`, so removing a worktree does not remove them. Retain

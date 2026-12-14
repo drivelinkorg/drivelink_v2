@@ -414,11 +414,11 @@ reopen retry after `wait_for_reconnect()` to avoid a Windows `usbser.sys`
 or an explicit main-board inventory entry. The H723 uses its own lock and
 recovery record, UID-matched app-only DFU, and the pinless HIL suite. The
 [private nightly companion](https://github.com/drivelinkorg/drivelink-hil-ops/pull/2)
-reports both board outcomes at the same SHA. M10 can use the board selection
-and lock contract now. The physical H723 inventory and running bare suite
-still require the WeAct CDC connection. On the S3, nightly run
-`20261214-144351-cefb04a` passed 58 cases with one explicit-image OTA deferral
-and verified restoration. See the [bench procedure](../../docs/bench.md#hil-runner-and-recovery)
+reports both board outcomes at the same SHA. The H723 passed bare HIL and
+Linux discovery, and the S3 and H723 passed on `cee521aa` with 466 seconds of
+overlap and verified restoration. M10 can use the board selection and lock
+contract and review the physical pin declarations. The earlier S3 nightly
+passed 58 cases with one explicit-image OTA deferral. See the [bench procedure](../../docs/bench.md#hil-runner-and-recovery)
 and [bench follow-ups](../hardware-checklist.md#m8-two-board-hil-qualification).
 
 **M12a (planning metadata and SDK model).** The generator produces
@@ -588,8 +588,8 @@ creating a telemetry group. See the [checklist](phase-m12c.md).
 - **M7.** The detach test disables the board's USB device from the PC
   (D-73). Whether Windows then stops sending frames, so the board sees a
   suspend or reset, is unverified: if not, stop and ask.
-- **M10.** Review the WeAct's physical inventory and finish the deferred H723
-  bare and parallel runs before qualifying its outputs. Harness v1 remains
+- **M10.** Review the WeAct's physically unconnected pins before qualifying
+  its outputs. The H723 bare and parallel runs passed in M8. Harness v1 remains
   wired to the S3. See the [M8 bench follow-ups](../hardware-checklist.md#m8-two-board-hil-qualification).
 - **M9.** Aux Phase 10 also needs a bootloader. Its pure part (image
   checks, slot state machine) is shared (D-42). Whichever phase comes first
