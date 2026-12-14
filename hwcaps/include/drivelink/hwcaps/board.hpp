@@ -14,6 +14,7 @@ struct PinOverlay {
     uint8_t code = kNoPin;
     uint8_t flags = pin_flag::kNone;
     const char *label = "";
+    uint8_t group = pin_group::kNone; ///< one `pin_group` bit, or kNone
 };
 
 /// A flash chip soldered on the board, on a peripheral of the MCU. Its pins
@@ -71,18 +72,24 @@ struct Board {
 /// Find the board overlay for `code`, or nullptr.
 const PinOverlay *findOverlay(const Board &board, uint8_t code) noexcept;
 
-/// Combined MCU + board flags for `code` (0 if `code` is not on `board.mcu`).
-uint8_t pinFlags(const Board &board, uint8_t code) noexcept;
+/// The board's `pin_group` bit for `code`, or `pin_group::kNone`.
+uint8_t pinGroup(const Board &board, uint8_t code) noexcept;
+
+/// Combined MCU + board flags for `code` (0 if `code` is not on `board.mcu`),
+/// with `kReserved` added when its group is in `closed_groups`.
+uint8_t pinFlags(const Board &board, uint8_t code, uint8_t closed_groups = pin_group::kAll) noexcept;
 
 /// Board label for `code`, or "" if none.
 const char *pinLabel(const Board &board, uint8_t code) noexcept;
 
-/// True if `code` exists on `board.mcu` and neither `kReserved` nor `kLinkOnly` is set.
-bool isModulePinAllowed(const Board &board, uint8_t code) noexcept;
+/// True if `code` exists on `board.mcu` and neither `kReserved` nor `kLinkOnly` is set
+/// (a pin in one of `closed_groups` counts as reserved).
+bool isModulePinAllowed(const Board &board, uint8_t code, uint8_t closed_groups = pin_group::kAll) noexcept;
 
 inline bool usesUartLink(const Board &board) noexcept { return board.link_transport == LinkTransport::Uart; }
 
-/// On UART boards, true if `code` exists and is not reserved (`kLinkOnly` is permitted).
-bool isLinkPinAllowed(const Board &board, uint8_t code) noexcept;
+/// On UART boards, true if `code` exists and is not reserved (`kLinkOnly` is permitted;
+/// a pin in one of `closed_groups` counts as reserved).
+bool isLinkPinAllowed(const Board &board, uint8_t code, uint8_t closed_groups = pin_group::kAll) noexcept;
 
 } // namespace drivelink::hwcaps

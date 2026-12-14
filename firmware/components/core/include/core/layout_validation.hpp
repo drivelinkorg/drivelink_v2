@@ -35,6 +35,8 @@ struct ValidationConfig {
     /// The pin and unit checker (D-88), owned by the core and reset by each
     /// `validateLayout`; never null there.
     drivelink::hwcaps::LayoutChecker *checker = nullptr;
+    /// The board's pin groups closed on this device (`CoreConfig::closed_pin_groups`).
+    uint8_t closed_pin_groups = drivelink::hwcaps::pin_group::kAll;
 };
 
 /// The limits of a core built from `config` (normalized first), checked with `checker`.
@@ -71,7 +73,8 @@ uint8_t signalLoop(const LayoutEntry &entry);
 ///     by an earlier entry (`LabelInUse`)
 ///   - its pins and units pass the hwcaps checker (the type's `pin_needs`,
 ///     D-96, with explicit units and unsafe-at-reset outputs refused): a pin
-///     the board or the closed pins refuse (`GpioNotAllowed`), one claimed
+///     the board, its closed pin groups or the closed pins refuse
+///     (`GpioNotAllowed`), one claimed
 ///     by the entry itself or an earlier entry that passed pass 1
 ///     (`GpioConflict`), and `PinUnsafeAtReset`, `PinInputOnly`, `PinFunction`,
 ///     `UnitRequired`, `InvalidUnit`, `UnitPinMismatch`, `GroupMismatch`,

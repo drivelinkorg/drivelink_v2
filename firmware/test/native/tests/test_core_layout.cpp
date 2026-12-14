@@ -425,7 +425,8 @@ HwSpec servo(uint32_t pin, uint32_t unit, uint32_t timer, uint32_t hz)
 }
 
 /// The details of `specs` (instance i each, in a real-time loop 0) validated on `board`.
-std::vector<Detail> detailsOn(const hw::Board &board, const std::vector<HwSpec> &specs, const hw::PinSet &closed = {})
+std::vector<Detail> detailsOn(const hw::Board &board, const std::vector<HwSpec> &specs, const hw::PinSet &closed = {},
+                              uint8_t closed_groups = hw::pin_group::kAll)
 {
     std::vector<std::vector<uint32_t>> values(specs.size() + 1U);
     std::vector<std::string> labels(specs.size() + 1U);
@@ -444,6 +445,7 @@ std::vector<Detail> detailsOn(const hw::Board &board, const std::vector<HwSpec> 
     hw::LayoutChecker checker;
     core::ValidationConfig limits{&board, closed, 16};
     limits.checker = &checker;
+    limits.closed_pin_groups = closed_groups;
     std::vector<core::Status> st(entries.size());
     (void)core::validateLayout(entries, limits, st);
     std::vector<Detail> out;
@@ -494,6 +496,36 @@ TEST_CASE("Layout validation: the checker refuses pins and units on the S3 (D-87
                             hw::kNoPin, hw::kNoPin, 0U, kInputOnly};
     CHECK(detailsOn(in_only, {motor(4, 5, 0)}) == V{Detail::PinInputOnly});
     CHECK(detailsOn(in_only, {encoder(5, 6, 0)}) == V{Detail::None});
+}
+
+TEST_CASE("Layout validation: the S3's pin groups close GPIO33-37 and GPIO26 unless the PSRAM leaves them open")
+{
+    const hw::Board &s3 = hw::kBoardEsp32s3Devkit;
+    using V = std::vector<Detail>;
+    namespace grp = hw::pin_group;
+    // Octal PSRAM (or a mode we can't tell) closes both groups.
+    CHECK(detailsOn(s3, {motor(33, 34, 0)}) == V{Detail::GpioNotAllowed});
+    CHECK(detailsOn(s3, {encoder(35, 37, 0)}, {}, grp::kOctal | grp::kPsram) == V{Detail::GpioNotAllowed});
+    CHECK(detailsOn(s3, {motor(26, 5, 0)}, {}, grp::kOctal | grp::kPsram) == V{Detail::GpioNotAllowed});
+    // Quad PSRAM leaves the octal pins open and keeps its chip select.
+    CHECK(detailsOn(s3, {motor(33, 34, 0), encoder(35, 36, 0)}, {}, grp::kPsram) == V{Detail::None, Detail::None});
+    CHECK(detailsOn(s3, {motor(37, 26, 0)}, {}, grp::kPsram) == V{Detail::GpioNotAllowed});
+    // No PSRAM opens both.
+    CHECK(detailsOn(s3, {motor(37, 26, 0)}, {}, grp::kNone) == V{Detail::None});
+    // An open group changes nothing else: flash pins stay reserved, and claims still conflict.
+    CHECK(detailsOn(s3, {motor(30, 33, 0)}, {}, grp::kNone) == V{Detail::GpioNotAllowed});
+    CHECK(detailsOn(s3, {motor(33, 34, 0), encoder(33, 35, 0)}, {}, grp::kNone) == V{Detail::None, Detail::GpioConflict});
+}
+
+TEST_CASE("Core: the PSRAM mode decides which pin groups close")
+{
+    namespace grp = hw::pin_group;
+    CHECK(core::closedPinGroups(core_os::PsramMode::None) == grp::kNone);
+    CHECK(core::closedPinGroups(core_os::PsramMode::Quad) == grp::kPsram);
+    CHECK(core::closedPinGroups(core_os::PsramMode::Octal) == (grp::kOctal | grp::kPsram));
+    // Looked for and not found: a chip of the other mode may still hold GPIO26.
+    CHECK(core::closedPinGroups(core_os::PsramMode::NotFound) == grp::kPsram);
+    CHECK(core::closedPinGroups(static_cast<core_os::PsramMode>(7)) == grp::kAll);
 }
 
 TEST_CASE("Layout validation: aux pins and units do not claim the main board's resources")

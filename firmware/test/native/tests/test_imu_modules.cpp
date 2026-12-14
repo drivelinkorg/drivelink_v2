@@ -405,6 +405,14 @@ TEST_CASE("IMU bus pins and port come from the board") {
         c.scl = 9;
     }
     c.scl = 8; CHECK_FALSE(validBusConfig(c, s3));
+    c.scl = 9;
+
+    // Pin groups: closed unless the device opened them.
+    c.sda = 33; c.scl = 26;
+    CHECK_FALSE(validBusConfig(c, s3));
+    CHECK_FALSE(validBusConfig(c, s3, hw::pin_group::kPsram));
+    CHECK(validBusConfig(c, s3, hw::pin_group::kNone));
+    c.sda = 8; c.scl = 9;
 
     // A fixed-function MCU: the port must be an I2C unit both pins serve.
     const auto &h7 = hw::kBoardWeactMiniStm32h723;

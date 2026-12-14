@@ -12,6 +12,7 @@
 #include "drivelink/client.hpp"
 #include "drivelink/hwcaps/gen/boards.hpp"
 #include "core_os/native_ota.hpp"
+#include "core_os/native_task.hpp"
 #include "drivelink/protocol/framing.hpp"
 #include "drivelink/protocol/time_codec.hpp"
 #include "drivelink/protocol/scanner.hpp"
@@ -299,6 +300,9 @@ struct Server
             mod_motor::kTypes[0], &mod_servo::kServoPwmType, &mod_bus::sim::kBusSimType,
             &mod_aux_link::kAuxLinkType, mod_aux_link::kAuxTypes[0], mod_aux_link::kAuxTypes[1],
             mod_aux_link::kAuxTypes[2], &mod_aux_link::kAuxCascadePidType};
+        // The bench S3 (N16R8) has octal PSRAM, so both pin groups stay
+        // closed, as the host assumes until GET_INFO reports them (V6).
+        core_os::native::setPsramMode(core_os::PsramMode::Octal);
         core = core::bringUp(store, config, types).core;
         if (!core || !core->start().ok())
         {

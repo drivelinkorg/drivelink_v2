@@ -117,6 +117,18 @@ void configureLimits(CoreConfig &config, std::span<const uint32_t> values)
     }
 }
 
+uint8_t closedPinGroups(core_os::PsramMode mode)
+{
+    namespace group = drivelink::hwcaps::pin_group;
+    switch (mode) {
+        case core_os::PsramMode::None: return group::kNone;
+        case core_os::PsramMode::Quad: return group::kPsram;
+        case core_os::PsramMode::Octal: return group::kOctal | group::kPsram;
+        case core_os::PsramMode::NotFound: return group::kPsram;
+    }
+    return group::kAll; // not a mode: close everything
+}
+
 CoreConfig withSystemSettings(CoreConfig base, std::span<const uint32_t> values)
 {
     if (base.configure_system != nullptr) {

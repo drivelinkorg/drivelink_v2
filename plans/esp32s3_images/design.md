@@ -170,7 +170,9 @@ free too.
   the aux S3 board files keep all of these pins reserved. The
   generator (`tools/hwcaps/gen.py`) and the checker gain a closed-group set.
 - **Firmware.** At boot, the firmware closes `octal` if PSRAM came up in octal
-  mode, and `psram` if any PSRAM came up. Layout validation uses the result. A
+  mode, and `psram` if any PSRAM came up, or if the image looked for PSRAM
+  and found none (V5: the generic image's octal probe finds nothing on a
+  quad module, whose chip select is still GPIO26). Layout validation uses the result. A
   saved layout that uses a closed pin is refused with a clear error, like any
   other invalid layout.
 - **GET_INFO.** One trailing byte with those two bits: bit 0 `octal` closed,

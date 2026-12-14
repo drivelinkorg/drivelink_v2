@@ -30,6 +30,7 @@
 #include "core_os/native_boot.hpp"
 #include "core_os/native_diag.hpp"
 #include "core_os/native_kv.hpp"
+#include "core_os/native_task.hpp"
 #include "doctest.h"
 #include "drivelink/protocol/gen/registry.hpp"
 #include "type_actuator_fixture.hpp"
@@ -123,6 +124,7 @@ inline void reset()
     w.create_log.clear();
     core_os::native::resetRecordedDiag();
     core_os::native::resetBootInfo();
+    core_os::native::setPsramMode(core_os::PsramMode::None);
 }
 
 class FullModule final : public core::Instance {

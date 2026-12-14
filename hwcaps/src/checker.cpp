@@ -78,7 +78,7 @@ CheckResult checkPinBasics(const Board &board, const LayoutState &state, const L
     if (pin_desc == nullptr) {
         return fail(ConflictKind::NoSuchPin, idx, claim.pin);
     }
-    const uint8_t flags = pinFlags(board, claim.pin);
+    const uint8_t flags = pinFlags(board, claim.pin, opts.closed_groups);
     if ((flags & pin_flag::kReserved) != 0U || opts.extra_reserved_pins.contains(claim.pin) ||
         (!opts.check_link_pins && (flags & pin_flag::kLinkOnly) != 0U)) {
         return fail(ConflictKind::PinReserved, idx, claim.pin);
@@ -776,7 +776,7 @@ size_t checkLayout(const Board &board, std::span<const InstanceRequest> instance
     return failed;
 }
 
-bool isValidUartLink(const Board &board, uint8_t tx_pin, uint8_t rx_pin) noexcept
+bool isValidUartLink(const Board &board, uint8_t tx_pin, uint8_t rx_pin, uint8_t closed_groups) noexcept
 {
     if (tx_pin == kNoPin || rx_pin == kNoPin || tx_pin == rx_pin) {
         return false;
@@ -787,6 +787,7 @@ bool isValidUartLink(const Board &board, uint8_t tx_pin, uint8_t rx_pin) noexcep
     }};
     CheckOptions opts;
     opts.check_link_pins = true;
+    opts.closed_groups = closed_groups;
     // Allow GPIO-matrix MCUs and fixed-AF MCUs; on fixed-AF MCUs requires matching UART TX/RX pair.
     return checkInstance(board, InstanceRequest{0U, claims}, opts).ok();
 }

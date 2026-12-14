@@ -255,6 +255,12 @@ PIN_FLAG_CPP = {
 }
 
 
+PIN_GROUP_CPP = {
+    "octal": "pin_group::kOctal",
+    "psram": "pin_group::kPsram",
+}
+
+
 def _flags_cpp(flags: int) -> str:
     parts = [cpp for bit, cpp in PIN_FLAG_CPP.items() if flags & bit]
     return " | ".join(parts) if parts else "pin_flag::kNone"
@@ -322,7 +328,8 @@ def gen_board_source(board: dict[str, Any]) -> str:
     ovs = board["overlays"]
     lines.append(f"constexpr std::array<PinOverlay, {len(ovs)}> kOverlays{{ {{")
     for o in ovs:
-        lines.append(f"    {{0x{o['code']:02X}U, {_flags_cpp(o['flags'])}, \"{o['label']}\"}}, // {o['pin']}")
+        group = f", {PIN_GROUP_CPP[o['group']]}" if "group" in o else ""
+        lines.append(f"    {{0x{o['code']:02X}U, {_flags_cpp(o['flags'])}, \"{o['label']}\"{group}}}, // {o['pin']}")
     lines.append("} };")
     lines.append("")
     lines.append("constexpr bool overlaysStrictlySorted() noexcept")

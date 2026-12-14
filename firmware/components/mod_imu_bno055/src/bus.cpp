@@ -23,10 +23,11 @@ bool unitServes(const hw::Mcu &mcu, uint8_t unit, uint8_t sda, uint8_t scl)
 
 } // namespace
 
-bool validBusConfig(const BusConfig &c, const hw::Board &board)
+bool validBusConfig(const BusConfig &c, const hw::Board &board, uint8_t closed_groups)
 {
-    return validTiming(c) && board.mcu != nullptr && c.sda != c.scl && hw::isModulePinAllowed(board, c.sda) &&
-           hw::isModulePinAllowed(board, c.scl) && unitServes(*board.mcu, c.unit, c.sda, c.scl);
+    return validTiming(c) && board.mcu != nullptr && c.sda != c.scl &&
+           hw::isModulePinAllowed(board, c.sda, closed_groups) && hw::isModulePinAllowed(board, c.scl, closed_groups) &&
+           unitServes(*board.mcu, c.unit, c.sda, c.scl);
 }
 
 } // namespace mod_imu_bno055

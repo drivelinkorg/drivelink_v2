@@ -68,9 +68,11 @@ struct Device {
         core.reset();
         const uint32_t crashes = core_os::loadCrashCount();
         const bool crash = core_os::resetWasCrash();
-        reset(); // a power-on; put the reset cause back
+        const core_os::PsramMode psram = core_os::psramMode();
+        reset(); // a power-on; put the reset cause and the PSRAM back
         core_os::storeCrashCount(crashes);
         native::setResetWasCrash(crash);
+        native::setPsramMode(psram);
         core::BootPlan plan = core::prepareBoot(store, board);
         for (; fail_uart > 0; --fail_uart) {
             CHECK(core::fallBackLink(plan.link, -5));
@@ -595,6 +597,66 @@ TEST_CASE("Link: saved link pins are checked against the board load is given")
     const linkstore::Records other = linkstore::load(store, test_board::kBoard);
     CHECK(other.confirmed == kFactory);
     CHECK(other.state == linkstore::TrialState::None);
+}
+
+TEST_CASE("Link: a saved link on a pin of a closed group reads as missing")
+{
+    namespace grp = drivelink::hwcaps::pin_group;
+    const auto &s3 = drivelink::hwcaps::kBoardEsp32s3Devkit;
+    core_os::KvStore store;
+    putConfirmed(store, 1, {5, 33, 34});
+    CHECK(linkstore::load(store, s3).confirmed == kFactory); // every group closed by default
+    CHECK(linkstore::load(store, s3, grp::kOctal | grp::kPsram).confirmed == kFactory);
+    CHECK(linkstore::load(store, s3, grp::kPsram).confirmed == LinkSettings{5, 33, 34});
+    CHECK(linkstore::load(store, s3, grp::kNone).confirmed == LinkSettings{5, 33, 34});
+    putConfirmed(store, 1, {5, 33, 26});
+    CHECK(linkstore::load(store, s3, grp::kPsram).confirmed == kFactory);
+    CHECK(linkstore::load(store, s3, grp::kNone).confirmed == LinkSettings{5, 33, 26});
+
+    // At boot, the PSRAM that came up decides.
+    for (const auto &[mode, running] : {std::pair{core_os::PsramMode::Octal, kFactory},
+                                        std::pair{core_os::PsramMode::Quad, LinkSettings{5, 33, 34}},
+                                        std::pair{core_os::PsramMode::None, LinkSettings{5, 33, 34}}}) {
+        Device d;
+        putConfirmed(d.store, 1, {5, 33, 34});
+        native::setPsramMode(mode);
+        d.boot();
+        CHECK(d.running() == running);
+    }
+    reset();
+}
+
+TEST_CASE("Link: on octal PSRAM, GPIO26 and 33-37 are closed to the link and to modules; without PSRAM they open")
+{
+    Device d;
+    native::setPsramMode(core_os::PsramMode::Octal);
+    d.boot();
+    uint8_t inst = 0;
+    REQUIRE(d.core->addInstance(act::kTypeId, kCtl, "a", inst).accepted());
+    for (const uint32_t pin : {26U, 33U, 37U}) {
+        CHECK(is(d.setPin(inst, act::kPin, pin), Result::InvalidArgument, Detail::GpioNotAllowed));
+        CHECK(is(d.set({{sys::kLinkRxPin, pin}}), Result::InvalidArgument, Detail::GpioNotAllowed));
+    }
+    REQUIRE(d.setPin(inst, act::kPin, 4).result == Result::PendingReboot);
+    REQUIRE(d.core->save().ok());
+
+    // A saved layout on GPIO33 is left out on octal PSRAM and runs without PSRAM.
+    REQUIRE(d.setPin(inst, act::kPin, 33).result == Result::InvalidArgument);
+    native::setPsramMode(core_os::PsramMode::None);
+    d.boot();
+    REQUIRE(d.setPin(inst, act::kPin, 33).result == Result::PendingReboot);
+    CHECK(d.set({{sys::kLinkRxPin, 26}}).result == Result::PendingReboot);
+    REQUIRE(d.core->discardPending().ok());
+    REQUIRE(d.setPin(inst, act::kPin, 33).result == Result::PendingReboot);
+    REQUIRE(d.core->save().ok());
+    d.boot();
+    CHECK(stateOf(*d.core, act::kTypeId, inst) == core::InstanceState::Running);
+    CHECK_FALSE(d.core->layoutInvalid());
+    native::setPsramMode(core_os::PsramMode::Octal);
+    d.boot();
+    CHECK(stateOf(*d.core, act::kTypeId, inst) == core::InstanceState::Invalid);
+    CHECK(d.core->layoutInvalid());
+    reset();
 }
 
 TEST_CASE("Link: SAVE of the confirmed link drops a saved change; DISCARD alone does not")
