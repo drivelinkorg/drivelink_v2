@@ -97,6 +97,32 @@ bool QuadStepGenerator::configure(uint32_t sys_clk_hz, const QuadStartRequest &r
     m_glitch_chan_mask = req.glitch_chan_mask;
     m_edges_scheduled = 0U;
     m_glitches_scheduled = 0U;
+    m_burst_mode = false;
+    m_burst_remaining = 0U;
+    m_pending_idx = 0U;
+    m_pending_len = 0U;
+    return true;
+}
+
+bool QuadStepGenerator::configureGlitchBurst(uint32_t sys_clk_hz, const QuadGlitchRequest &req)
+{
+    const GlitchBurstTiming bt = computeGlitchBurstTiming(sys_clk_hz, req);
+    if (!bt.valid) {
+        return false;
+    }
+    m_timing = QuadTiming{true, bt.gap_cycles, 0U, bt.pulse_cycles, bt.actual_width_ns};
+    m_dir = 1;
+    m_state = 0U;
+    m_finite = true;
+    m_edges_remaining = 0U;
+    m_glitch_every_n = 0U;
+    m_glitch_chan_mask = req.chan_mask;
+    m_edges_scheduled = 0U;
+    m_glitches_scheduled = 0U;
+    m_burst_mode = true;
+    m_burst_remaining = req.count;
+    m_burst_pulse_word = encodeQuadWord(req.chan_mask & 0x03U, bt.pulse_cycles);
+    m_burst_gap_word = encodeQuadWord(0x00U, bt.gap_cycles);
     m_pending_idx = 0U;
     m_pending_len = 0U;
     return true;
@@ -128,6 +154,18 @@ size_t QuadStepGenerator::fill(uint32_t *out, size_t cap)
         }
         m_pending_idx = 0U;
         m_pending_len = 0U;
+
+        if (m_burst_mode) {
+            if (m_burst_remaining == 0U) {
+                break;
+            }
+            --m_burst_remaining;
+            ++m_glitches_scheduled;
+            out[written++] = m_burst_pulse_word;
+            m_pending[0] = m_burst_gap_word;
+            m_pending_len = 1U;
+            continue;
+        }
 
         if (m_finite && m_edges_remaining == 0U) {
             break;

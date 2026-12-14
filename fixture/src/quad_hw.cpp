@@ -158,11 +158,8 @@ void stopHardware(bool release_pins)
     g_finite_completed = false;
 }
 
-bool startQuadHardware(uint8_t pin_base, uint32_t sys_clk_hz, const QuadStartRequest &req, bool self_qual)
+bool startConfiguredQuadHardware(uint8_t pin_base, uint32_t finite_target_edges, bool self_qual)
 {
-    if (!g_gen.configure(sys_clk_hz, req)) {
-        return false;
-    }
     ensureProgramAndDma();
     ensureIrqInstalled();
 
@@ -171,7 +168,7 @@ bool startQuadHardware(uint8_t pin_base, uint32_t sys_clk_hz, const QuadStartReq
     g_continuous = g_gen.isContinuousSteady();
     g_park_queued = false;
     g_finite_completed = false;
-    g_finite_target_edges = req.edge_count;
+    g_finite_target_edges = finite_target_edges;
     g_tx_underruns = 0U;
 
     pio_sm_set_enabled(pio1, kQuadSm, false);
@@ -241,6 +238,14 @@ bool startQuadHardware(uint8_t pin_base, uint32_t sys_clk_hz, const QuadStartReq
     g_active = true;
     pio_sm_set_enabled(pio1, kQuadSm, true);
     return true;
+}
+
+bool startQuadHardware(uint8_t pin_base, uint32_t sys_clk_hz, const QuadStartRequest &req, bool self_qual)
+{
+    if (!g_gen.configure(sys_clk_hz, req)) {
+        return false;
+    }
+    return startConfiguredQuadHardware(pin_base, req.edge_count, self_qual);
 }
 
 uint64_t currentEdgesEmitted()
@@ -356,84 +361,30 @@ QuadGlitchResponse quadGlitchExecute(uint32_t sys_clk_hz, const QuadGlitchReques
         rsp.status = st;
         return rsp;
     }
-    const GlitchBurstTiming timing = computeGlitchBurstTiming(sys_clk_hz, req);
-    if (!timing.valid) {
+    if (!g_gen.configureGlitchBurst(sys_clk_hz, req)) {
+        rsp.status = Status::ErrBadArg;
+        return rsp;
+    }
+    if (!startConfiguredQuadHardware(pins::kQuadA, 0U, false)) {
         rsp.status = Status::ErrBadArg;
         return rsp;
     }
 
-    ensureProgramAndDma();
-    g_pin_base = pins::kQuadA;
-    g_self_qual_mode = false;
-    g_continuous = false;
-    g_park_queued = false;
-    g_finite_completed = false;
-    g_tx_underruns = 0U;
-
-    pio_sm_set_enabled(pio1, kQuadSm, false);
-    pio_sm_clear_fifos(pio1, kQuadSm);
-    pio_sm_restart(pio1, kQuadSm);
-
-    for (uint8_t p = pins::kQuadA; p < pins::kQuadA + 2U; ++p) {
-        pio_gpio_init(pio1, p);
-    }
-    pio_sm_set_pins_with_mask(pio1, kQuadSm, 0U, 0x03U << pins::kQuadA);
-    pio_sm_set_consecutive_pindirs(pio1, kQuadSm, pins::kQuadA, 2U, true);
-
-    pio_sm_config cfg = quad_out_program_get_default_config(g_prog_offset);
-    sm_config_set_out_pins(&cfg, pins::kQuadA, 2U);
-    sm_config_set_out_shift(&cfg, true, true, 32);
-    sm_config_set_fifo_join(&cfg, PIO_FIFO_JOIN_TX);
-    sm_config_set_clkdiv(&cfg, 1.0f);
-    pio_sm_init(pio1, kQuadSm, g_prog_offset, &cfg);
-
-    pio_sm_put_blocking(pio1, kQuadSm, encodeQuadWord(0U, 300U));
-    pio1->fdebug = (1U << (PIO_FDEBUG_TXSTALL_LSB + kQuadSm));
-    pio_sm_set_enabled(pio1, kQuadSm, true);
-
-    const uint32_t stall_bit = 1U << (PIO_FDEBUG_TXSTALL_LSB + kQuadSm);
-    const uint32_t pulse_word = encodeQuadWord(req.chan_mask & 0x03U, timing.pulse_cycles);
-    const uint32_t gap_word = encodeQuadWord(0x00U, timing.gap_cycles);
-    for (uint16_t i = 0; i < req.count; ++i) {
-        while (pio_sm_is_tx_fifo_full(pio1, kQuadSm)) {
-            if (poll_fn) {
-                poll_fn();
-            }
-        }
-        if ((pio1->fdebug & stall_bit) != 0U) {
-            pio1->fdebug = stall_bit;
-            ++g_tx_underruns;
-        }
-        pio_sm_put(pio1, kQuadSm, pulse_word);
-        while (pio_sm_is_tx_fifo_full(pio1, kQuadSm)) {
-            if (poll_fn) {
-                poll_fn();
-            }
-        }
-        pio_sm_put(pio1, kQuadSm, gap_word);
-    }
-    // Park cleanly in 00 before disabling.
-    while (pio_sm_is_tx_fifo_full(pio1, kQuadSm)) {
+    while (!g_finite_completed) {
+        quadPoll();
         if (poll_fn) {
             poll_fn();
         }
     }
-    pio_sm_put(pio1, kQuadSm, encodeQuadWord(0x00U, 0x3FFFFFFFU));
-    while (!pio_sm_is_tx_fifo_empty(pio1, kQuadSm)) {
-        if (poll_fn) {
-            poll_fn();
-        }
-    }
-    if ((pio1->fdebug & stall_bit) != 0U) {
-        pio1->fdebug = stall_bit;
-        ++g_tx_underruns;
-    }
+    quadPoll();
+    const uint32_t underruns = g_tx_underruns;
+    const uint32_t width_ns = g_gen.timing().actual_glitch_ns;
 
     stopHardware(true);
     rsp.status = Status::Ok;
-    rsp.actual_width_ns = timing.actual_width_ns;
+    rsp.actual_width_ns = width_ns;
     rsp.emitted = req.count;
-    rsp.tx_underrun_count = g_tx_underruns;
+    rsp.tx_underrun_count = underruns;
     return rsp;
 }
 

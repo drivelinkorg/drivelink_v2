@@ -90,5 +90,15 @@ TEST_CASE("fixture QuadStepGenerator continuous ring, finite burst, and glitches
         CHECK_FALSE(computeGlitchBurstTiming(kSysClk, QuadGlitchRequest{0x00U, 400U, 5000U, 10U}).valid);
         CHECK_FALSE(computeGlitchBurstTiming(kSysClk, QuadGlitchRequest{0x01U, 10U, 5000U, 10U}).valid);
         CHECK_FALSE(computeGlitchBurstTiming(kSysClk, QuadGlitchRequest{0x01U, 400U, 5000U, 0U}).valid);
+
+        QuadStepGenerator bgen;
+        REQUIRE(bgen.configureGlitchBurst(kSysClk, QuadGlitchRequest{0x03U, 400U, 5000U, 5U}));
+        std::array<uint32_t, 16> bwords{};
+        const size_t bn = bgen.fill(bwords.data(), bwords.size());
+        CHECK(bgen.isDone());
+        CHECK(bgen.glitchesScheduled() == 5U);
+        REQUIRE(bn == 10U);
+        CHECK((bwords[0] & 0x03U) == 0x03U);
+        CHECK((bwords[1] & 0x03U) == 0x00U);
     }
 }
