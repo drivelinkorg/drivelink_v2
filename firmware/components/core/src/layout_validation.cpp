@@ -153,7 +153,8 @@ bool reaches(const std::vector<std::vector<size_t>> &edges, size_t from, size_t 
 ValidationConfig validationConfig(const CoreConfig &config, drivelink::hwcaps::LayoutChecker &checker)
 {
     const CoreConfig c = normalizedConfig(config);
-    return ValidationConfig{c.board, c.closed_pins, c.max_instances, c.max_loops, c.link_values, &checker};
+    return ValidationConfig{c.board,      c.closed_pins, c.max_instances,      c.max_loops,
+                            c.link_values, &checker,     c.closed_pin_groups};
 }
 
 size_t findEntry(std::span<const LayoutEntry> entries, uint8_t type_id, uint8_t instance)
@@ -217,6 +218,7 @@ size_t validateLayout(std::span<const LayoutEntry> entries, const ValidationConf
     assert(config.checker != nullptr && n < drivelink::hwcaps::kNoInstance); // an entry index is its checker caller
     drivelink::hwcaps::CheckOptions opts;
     opts.extra_reserved_pins = config.closed_pins;
+    opts.closed_groups = config.closed_pin_groups;
     opts.enforce_unsafe_at_reset = true; // on every board (D-93)
     opts.require_explicit_units = true;  // the device never picks a unit (D-87)
     config.checker->reset(*config.board, opts);

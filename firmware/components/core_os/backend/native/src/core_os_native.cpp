@@ -41,6 +41,7 @@ native::PeriodicStartObserver s_periodic_start_observer = nullptr;
 std::atomic<size_t> s_capture_capacity{4U * 1024U * 1024U};
 std::atomic<bool> s_capture_fail_next{false};
 std::atomic<size_t> s_free_internal{SIZE_MAX};
+std::atomic<PsramMode> s_psram_mode{PsramMode::None};
 std::array<std::atomic<uint32_t>, 2> s_diag_timing{};
 
 } // namespace
@@ -53,6 +54,7 @@ size_t captureCapacity(size_t limit_bytes)
 }
 bool captureUsesInternalRam() { return false; }
 size_t freeInternalBytes() { return s_free_internal.load(); }
+PsramMode psramMode() { return s_psram_mode.load(); }
 void *captureAlloc(size_t bytes)
 {
     if (s_capture_fail_next.exchange(false)) { return nullptr; }
@@ -63,6 +65,7 @@ namespace native {
 void setCaptureCapacity(size_t bytes) { s_capture_capacity.store(bytes); }
 void failNextCaptureAlloc() { s_capture_fail_next.store(true); }
 void setFreeInternalBytes(size_t bytes) { s_free_internal.store(bytes); }
+void setPsramMode(PsramMode mode) { s_psram_mode.store(mode); }
 }
 
 int64_t nowUs()

@@ -125,9 +125,10 @@ class InventoryTest(unittest.TestCase):
 
     def test_reserved_gpios_match_the_board_table(self):
         # The generated pin table of the S3 devkit (tools/hwcaps/gen.py): every
-        # GPIO 0..48 that is absent or not a module pin.
+        # GPIO 0..48 that is absent or not a module pin with every pin group
+        # closed (the N16R8 bench board's octal PSRAM closes both).
         doc = (ROOT / 'docs/boards/esp32s3_devkit.md').read_text(encoding='utf-8')
-        rows = dict(re.findall(r'^\| GPIO(\d+) \| 0x[0-9A-F]{2} \| ([a-z ]+) \|', doc, re.MULTILINE))
+        rows = dict(re.findall(r'^\| GPIO(\d+) \| 0x[0-9A-F]{2} \| ([^|]+?) \|', doc, re.MULTILINE))
         self.assertEqual(len(rows), 45)
         pins = {pin for pin in range(49) if rows.get(str(pin), 'no') != 'yes'}
         self.assertEqual(RESERVED_GPIOS, pins)

@@ -236,3 +236,26 @@ TEST_CASE("Boot: a param set on an instance that isn't running goes to its shado
     CHECK(world().created[0]->gain == 1000.0f);
     CHECK(world().created[1]->level == 9);
 }
+
+TEST_CASE("Boot: the PSRAM that came up closes the S3's pin groups for the layout and the link")
+{
+    namespace grp = drivelink::hwcaps::pin_group;
+    const auto &s3 = drivelink::hwcaps::kBoardEsp32s3Devkit;
+    const std::array<std::pair<core_os::PsramMode, uint8_t>, 4> cases{{
+        {core_os::PsramMode::None, grp::kNone},
+        {core_os::PsramMode::NotFound, grp::kPsram},
+        {core_os::PsramMode::Quad, grp::kPsram},
+        {core_os::PsramMode::Octal, static_cast<uint8_t>(grp::kOctal | grp::kPsram)},
+    }};
+    for (const auto &[mode, closed] : cases) {
+        reset();
+        core_os::native::setPsramMode(mode);
+        core_os::KvStore store;
+        const core::BootPlan plan = core::prepareBoot(store, s3);
+        CHECK(plan.closed_pin_groups == closed);
+        CHECK(core::bootConfig(plan, testConfig()).closed_pin_groups == closed);
+    }
+    reset();
+    // A core that no boot configured keeps every group closed.
+    CHECK(testConfig().closed_pin_groups == grp::kAll);
+}

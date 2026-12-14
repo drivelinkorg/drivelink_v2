@@ -10,22 +10,22 @@ using namespace drivelink::hwcaps;
 
 namespace {
 
-std::set<uint8_t> modulePins(const Board &board)
+std::set<uint8_t> modulePins(const Board &board, uint8_t closed_groups = pin_group::kAll)
 {
     std::set<uint8_t> out;
     for (const PinDesc &p : board.mcu->pins) {
-        if (isModulePinAllowed(board, p.code)) {
+        if (isModulePinAllowed(board, p.code, closed_groups)) {
             out.insert(p.code);
         }
     }
     return out;
 }
 
-std::set<uint8_t> linkPins(const Board &board)
+std::set<uint8_t> linkPins(const Board &board, uint8_t closed_groups = pin_group::kAll)
 {
     std::set<uint8_t> out;
     for (const PinDesc &p : board.mcu->pins) {
-        if (isLinkPinAllowed(board, p.code)) {
+        if (isLinkPinAllowed(board, p.code, closed_groups)) {
             out.insert(p.code);
         }
     }
@@ -96,6 +96,63 @@ TEST_CASE("hwcaps boards: the S3 devkit keeps the gpio_policy pin sets")
     CHECK((pinFlags(b, 48U) & pin_flag::kBoardUsed) != 0U);
     CHECK(isModulePinAllowed(b, 48U));
     CHECK(std::strcmp(pinLabel(b, 19U), "USB_D-") == 0);
+}
+
+TEST_CASE("hwcaps boards: the S3 devkit opens GPIO33-37 with octal and GPIO26 with psram")
+{
+    const Board &b = kBoardEsp32s3Devkit;
+    for (uint8_t c = 33U; c <= 37U; ++c) {
+        CHECK(pinGroup(b, c) == pin_group::kOctal);
+    }
+    CHECK(pinGroup(b, 26U) == pin_group::kPsram);
+    for (uint8_t c = 27U; c <= 32U; ++c) {
+        CHECK(pinGroup(b, c) == pin_group::kNone); // flash: always reserved
+        CHECK_FALSE(isModulePinAllowed(b, c, pin_group::kNone));
+    }
+    CHECK(pinGroup(b, 1U) == pin_group::kNone);
+    CHECK(std::strcmp(pinLabel(b, 33U), "SPIIO4") == 0);
+
+    // A closed group reads as reserved; an open one leaves the pin's own flags.
+    CHECK((pinFlags(b, 33U) & pin_flag::kReserved) != 0U);
+    CHECK((pinFlags(b, 33U, pin_group::kPsram) & pin_flag::kReserved) == 0U);
+    CHECK((pinFlags(b, 26U, pin_group::kOctal) & pin_flag::kReserved) == 0U);
+
+    const std::set<uint8_t> closed = modulePins(b);
+    const std::set<uint8_t> octal = range(33U, 37U);
+    std::set<uint8_t> expect = closed;
+    expect.insert(octal.begin(), octal.end());
+    CHECK(modulePins(b, pin_group::kPsram) == expect); // a quad-PSRAM board
+    expect.insert(26U);
+    CHECK(modulePins(b, pin_group::kNone) == expect); // a board without PSRAM
+    CHECK(expect.size() == 35U);
+    CHECK(modulePins(b, pin_group::kAll) == closed); // octal PSRAM, or a caller that doesn't know
+
+    std::set<uint8_t> link = linkPins(b);
+    CHECK(link.count(33U) == 0U);
+    link.insert(octal.begin(), octal.end());
+    link.insert(26U);
+    CHECK(linkPins(b, pin_group::kNone) == link);
+    CHECK_FALSE(isValidUartLink(b, 33U, 44U));
+    CHECK(isValidUartLink(b, 33U, 44U, pin_group::kPsram));
+}
+
+TEST_CASE("hwcaps boards: only the main S3 devkit has pin groups")
+{
+    for (const Board *b : kAllBoards) {
+        if (b == &kBoardEsp32s3Devkit) {
+            continue;
+        }
+        for (const PinOverlay &ov : b->overlays) {
+            CHECK(ov.group == pin_group::kNone);
+        }
+        // Opening every group changes nothing on them.
+        CHECK(modulePins(*b, pin_group::kNone) == modulePins(*b));
+    }
+    // The aux S3 board files keep the PSRAM pins reserved.
+    for (uint8_t c : {26U, 33U, 34U, 35U, 36U, 37U}) {
+        CHECK_FALSE(isModulePinAllowed(kBoardEsp32s3AuxDevkitSpi, c, pin_group::kNone));
+        CHECK_FALSE(isModulePinAllowed(kBoardEsp32s3AuxDevkitI2c, c, pin_group::kNone));
+    }
 }
 
 TEST_CASE("hwcaps boards: the S3 aux devkits keep both buses, straps and enable out")

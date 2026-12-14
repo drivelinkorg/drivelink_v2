@@ -20,7 +20,10 @@ constexpr bool validTiming(const BusConfig &c) {
 // validTiming(), and the hardware on `board`: SDA and SCL are two module pins
 // of the board, and the unit is an I2C unit of its MCU that serves them (a
 // pool unit on a GPIO-matrix MCU, else a unit both pins have the function on).
-bool validBusConfig(const BusConfig &c, const drivelink::hwcaps::Board &board);
+// `closed_groups` are the board's pin groups closed on this device
+// (`core::CoreConfig::closed_pin_groups`); every group by default.
+bool validBusConfig(const BusConfig &c, const drivelink::hwcaps::Board &board,
+                    uint8_t closed_groups = drivelink::hwcaps::pin_group::kAll);
 // Blocking interface; only a non-real-time module's boot, tick and paused
 // action may use it. Driver waits use a bounded tick-rounded timeout; see
 // the backend (10..20 ms requested becomes 20..30 ms per wait at 100 Hz).

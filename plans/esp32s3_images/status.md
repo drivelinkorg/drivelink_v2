@@ -26,7 +26,7 @@ phase. The phase's planning stage re-rates it.
 | V2 | bench_fw.py `--image` | V1 | 3 | 6 | merged | [#274](https://github.com/drivelinkorg/drivelink_v2/pull/274) |
 | V3 | Packaging and image names | V1 | 3 | 7 | planned | |
 | V4 | CI matrix and size check | V3 | 3 | 6 | planned | |
-| V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | planned | |
+| V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | merged | [#271](https://github.com/drivelinkorg/drivelink_v2/pull/271) |
 | V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | planned | |
 | V7 | HIL runner support | V2 | 4 | 6 | planned | |
 | V8 | Guide | V3, V5 | 2 | 5 | planned | |
@@ -72,6 +72,10 @@ Confirmed with the user on 2026-12-14 after the roadmap was written:
 
 - **OTA from 16 MB boards** (design §5): checked in V9.
 - **An R2 board** for the bench, to test r2-xip and the no-PSRAM fallback.
+- **PSRAM that didn't come up** (V5): the generic image (octal,
+  ignore-not-found) closes `psram` when it finds none, because a quad chip's
+  select may still be on GPIO26; an R0 board loses GPIO26 under it. V9's R2
+  board checks the quad case ([phase-V5.md](phase-V5.md)).
 
 ## Handoffs
 
@@ -133,6 +137,19 @@ flash r8-xip; `--image generic` gives the old build. Deferred to V9, in the
 r8-xip bench, debug and OTA candidate builds on the bench, and the HIL runner
 on r8-xip.
 
+**V5 (pin groups).** The S3 devkit's GPIO33–37 are group `octal` and
+GPIO26 group `psram` ([hwcaps README](../../hwcaps/README.md), pin groups).
+`core_os::psramMode()` reports the PSRAM that came up; boot turns it into
+`CoreConfig::closed_pin_groups` (`core::closedPinGroups()`), which layout
+validation and the link checks use. Every other caller, the host included,
+keeps both groups closed (`pin_group::kAll`), and vdev reports octal PSRAM so its groups stay closed too. For V6: the byte GET_INFO
+carries is `CoreConfig::closed_pin_groups`, already in the GET_INFO bit
+order; the host applies it with the `closed_groups` arguments of `pinFlags`,
+`isModulePinAllowed` and `CheckOptions`. `hwcaps_hash` is unchanged
+(computed with every group closed). Deviations: PSRAM looked for and not
+found closes `psram` (stricter than design §7), and the phase plan was
+written without a planning round with the user ([phase-V5.md](phase-V5.md)).
+
 ## Notes for later phases
 
 - **All phases.** Record each hardware check you defer in the
@@ -143,4 +160,5 @@ on r8-xip.
   `tools/validate.py`, `docs/development.md`, `docs/bench.md` and
   `tools/hil.py`.
 - **V9.** Deferred hardware checks, added by each phase as it closes:
-  none yet.
+  - V5: [both pin groups close at boot on the N16R8 bench board and a
+    layout on GPIO33–37 or GPIO26 is refused](../hardware-checklist.md#esp32-s3-images-pin-groups-v5).

@@ -24,6 +24,12 @@ PIN_FLAGS = {
     "input_only": 0x10,
     "link_only": 0x20,
 }
+# Board pin groups, in hwcaps::pin_group bit order: pins a board gives up only
+# while the hardware behind them is in use (the device closes them at boot).
+PIN_GROUPS = {
+    "octal": 0x01,
+    "psram": 0x02,
+}
 LABEL_RE = re.compile(r"^[A-Za-z0-9_ ()./+-]{1,32}$")
 FLASH_BUSES = ("spi", "octospi")
 ROOT = Path(__file__).resolve().parents[2]
@@ -455,15 +461,16 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
 
     raw_pins = doc["pins"]
     if not isinstance(raw_pins, dict) or not raw_pins:
-        fail(where, "'pins' must be a non-empty mapping of pin name: {flags, label}")
+        fail(where, "'pins' must be a non-empty mapping of pin name: {flags, group, label}")
     overlays: dict[int, dict[str, Any]] = {}
     for pin_name, entry in raw_pins.items():
         pw = f"{where}: pins.{pin_name}"
         pin = _board_pin(pw, pins_by_name, pin_name)
-        if not isinstance(entry, dict) or set(entry) != {"flags", "label"}:
-            fail(pw, "must have exactly 'flags' and 'label'")
-        flags_raw = entry["flags"]
-        if not isinstance(flags_raw, list) or not flags_raw:
+        if (not isinstance(entry, dict) or "label" not in entry or not {"flags", "group"} & set(entry)
+                or set(entry) - {"flags", "group", "label"}):
+            fail(pw, "must have 'label' and 'flags', 'group' or both")
+        flags_raw = entry.get("flags", [])
+        if not isinstance(flags_raw, list) or ("flags" in entry and not flags_raw):
             fail(pw, "'flags' must be a non-empty list")
         if len(set(map(str, flags_raw))) != len(flags_raw):
             fail(pw, "duplicate flag")
@@ -474,10 +481,21 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
             flags |= PIN_FLAGS[f]
         if flags & PIN_FLAGS["reserved"] and flags != PIN_FLAGS["reserved"]:
             fail(pw, "'reserved' can't be combined with other flags")
-        overlays[pin["code"]] = {"code": pin["code"], "pin": pin_name, "flags": flags, "label": _label(pw, entry["label"])}
+        overlay = {"code": pin["code"], "pin": pin_name, "flags": flags, "label": _label(pw, entry["label"])}
+        if "group" in entry:
+            group = entry["group"]
+            if group not in PIN_GROUPS:
+                fail(pw, f"unknown group {group!r} (one of {sorted(PIN_GROUPS)})")
+            if flags & (PIN_FLAGS["reserved"] | PIN_FLAGS["link_only"]):
+                fail(pw, "a pin in a group can't be 'reserved' or 'link_only'")
+            overlay["group"] = group  # the hash sees a grouped pin as reserved (below)
+        overlays[pin["code"]] = overlay
 
     def overlay_flags(code: int) -> int:
-        return overlays[code]["flags"] if code in overlays else 0
+        """The pin's flags with every group closed: a grouped pin counts as reserved."""
+        if code not in overlays:
+            return 0
+        return overlays[code]["flags"] | (PIN_FLAGS["reserved"] if "group" in overlays[code] else 0)
 
     link = doc["link"]
     lw = f"{where}: link"
@@ -514,7 +532,7 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
             fail(f"{where}: led", "must be {pin, active: high|low}")
         led_pin = _board_pin(f"{where}: led", pins_by_name, led["pin"])["code"]
         led_active_high = led["active"] == "high"
-        if not overlay_flags(led_pin) & (PIN_FLAGS["reserved"] | PIN_FLAGS["board_used"]):
+        if not overlays.get(led_pin, {}).get("flags", 0) & (PIN_FLAGS["reserved"] | PIN_FLAGS["board_used"]):
             fail(f"{where}: led", "the LED pin must be 'reserved' or 'board_used'")
 
     flashes: list[dict[str, Any]] = []
@@ -537,7 +555,7 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
             fail(fw, "'pins' must be a non-empty list")
         for pn in fl["pins"]:
             code = _board_pin(fw, pins_by_name, pn)["code"]
-            if overlay_flags(code) != PIN_FLAGS["reserved"]:
+            if overlays.get(code, {}).get("flags", 0) != PIN_FLAGS["reserved"]:
                 fail(fw, f"flash pin {pn} must be 'reserved'")
         flashes.append({"part": fl["part"], "bus": fl["bus"], "unit": fl["unit"], "size_kb": fl["size_kb"]})
 
@@ -596,7 +614,14 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
         board["default_layout"] = default_layout
     if reserved:
         board["reserved_units"] = [reserved[key] for key in sorted(reserved)]
-    board["hash"] = canonical_crc32({"registry": registry["hash"], "mcu": mcu["hash"], "board": board})
+    # The hash is of the board with every group closed (design §7: the board
+    # id and hwcaps_hash stay; GET_INFO reports the closed groups apart), so a
+    # grouped pin hashes as the reserved pin it was before groups.
+    hashed = dict(board)
+    hashed["overlays"] = [
+        {k: v for k, v in o.items() if k != "group"} | {"flags": overlay_flags(o["code"])} for o in board["overlays"]
+    ]
+    board["hash"] = canonical_crc32({"registry": registry["hash"], "mcu": mcu["hash"], "board": hashed})
     board.setdefault("reserved_units", [])
     board.setdefault("default_layout", [])
     return board

@@ -28,11 +28,12 @@ BootPlan loadBoot(core_os::KvStore &store, SafeModeDecision safe, const drivelin
     BootPlan plan;
     plan.store = &store;
     plan.safe = safe;
+    plan.closed_pin_groups = closedPinGroups(core_os::psramMode());
     const size_t before = core_os::freeInternalBytes();
     plan.config = persist::loadConfig(store);
     const size_t after = core_os::freeInternalBytes();
     plan.loaded_bytes = (before > after) ? before - after : 0U;
-    plan.link = bootLink(store, safe.safe_mode || core_os::otaImageUnconfirmed(), board);
+    plan.link = bootLink(store, safe.safe_mode || core_os::otaImageUnconfirmed(), board, plan.closed_pin_groups);
     return plan;
 }
 
@@ -67,6 +68,7 @@ CoreConfig bootConfig(const BootPlan &plan, const CoreConfig &base)
 {
     CoreConfig config = withSystemSettings(base, runningSystemValues(plan, *base.system_type));
     config.saved_entries = plan.config.instances.size();
+    config.closed_pin_groups = plan.closed_pin_groups;
     // Besides the running link's pins, the ones a later boot may come up on.
     if (drivelink::hwcaps::usesUartLink(*base.board)) {
         config.closed_pins |= plan.link.records.confirmed.pins();
