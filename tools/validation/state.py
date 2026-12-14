@@ -9,7 +9,7 @@ import tempfile
 import threading
 import time
 
-from . import checks, config
+from . import checks, config, workspace
 
 _SHARED_PASSES_THREAD_LOCK = threading.Lock()
 _WORKTREE_STATE_LOCK = threading.RLock()
@@ -37,6 +37,8 @@ def fingerprint(check):
         file = config.ROOT / path
         digest.update(path.encode('utf-8', 'surrogateescape') + b'\0')
         digest.update(hashlib.sha256(file.read_bytes()).digest() if file.is_file() else b'gone')
+    # A pass made with another Qt, MSYS2 or ESP-IDF install is not this one's.
+    digest.update(workspace.fingerprint(getattr(check, 'toolchain', ())).encode())
     return digest.hexdigest()
 
 

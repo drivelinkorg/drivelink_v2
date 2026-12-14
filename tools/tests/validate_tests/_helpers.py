@@ -12,7 +12,25 @@ for _path in (str(TESTS_DIR), str(TOOLS_DIR)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from validation import checks, cli, config, runner, state  # noqa: E402
+from validation import checks, cli, config, runner, state, workspace  # noqa: E402
+
+# Where the fake Windows toolchains are (the paths the presets name).
+QT_ROOT = Path('C:/Qt/6.12.0/mingw_64')
+QT_TOOLS = Path('C:/Qt/Tools')
+QT_DIRS = [QT_TOOLS / name for name in workspace.QT_TOOL_DIRS]
+UCRT_BIN = Path('C:/msys64/ucrt64/bin')
+
+
+def windows_toolchains(**paths):
+    """Patch workspace.resolve: Qt and MSYS2 at the presets' paths, or `paths`
+    (keys with `_` for `.`, e.g. qt_root=...; None for not found)."""
+    found = {'qt.root': QT_ROOT, 'qt.tools': QT_TOOLS, 'msys2.ucrt_bin': UCRT_BIN}
+    found.update({key.replace('_', '.', 1): value for key, value in paths.items()})
+
+    def resolve(key, env=None, settings=None):
+        path = found.get(key)
+        return workspace.Found(workspace.ITEMS[key], path, 'detected' if path else '', (QT_ROOT,))
+    return mock.patch.object(workspace, 'resolve', side_effect=resolve)
 
 REAL_RUN_CHECK = runner.run_check
 REAL_RUN_STEP = runner.run_step

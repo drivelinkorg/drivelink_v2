@@ -26,13 +26,7 @@ STEP_KINDS = ('build', 'test')
 CONCURRENCY_LEVELS = ('serial', 'builds', 'full')
 DEFAULT_MAX_BUILDS = 2
 
-# This machine's toolchains, documented in docs/development.md and host/README.md.
-# The windows-mingw preset and install_smoke.py name the same Qt compiler.
-QT_TOOLS = Path('C:/Qt/Tools')
-QT_DIRS = [QT_TOOLS / 'mingw1310_64/bin', QT_TOOLS / 'CMake_64/bin', QT_TOOLS / 'Ninja']
-UCRT_BIN = Path('C:/msys64/ucrt64/bin')  # MSYS2 UCRT64 GCC 16.2; native tests only
-IDF_DEFAULT = Path.home() / 'esp/v5.5.2/esp-idf'
-IDF_PYTHON_311 = Path('C:/Espressif/tools/idf-python/3.11.2')
+# Qt, MSYS2 and ESP-IDF are found by workspace.py (variable, local file, detection).
 ISCC_DIRS = [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/Inno Setup 6',
     Path('C:/Program Files (x86)/Inno Setup 6'),
@@ -125,6 +119,7 @@ class Check:
     locks: tuple = ()            # shared directory/cache lock names held while running
     artifacts_dir: str = None    # repo-relative output directory consumed by downstream checks
     artifacts_glob: str = '**/*.deb'
+    toolchain: tuple = ()        # workspace.py items it builds with; their paths join the pass fingerprint
 
 
 @dataclasses.dataclass(frozen=True)

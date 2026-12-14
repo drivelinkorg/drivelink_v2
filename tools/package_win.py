@@ -24,10 +24,8 @@ ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 import version  # noqa: E402
 from package_common import Failure, Unavailable, run, say, smoke as smoke_programs  # noqa: E402
+from validation import workspace  # noqa: E402
 
-QT_ROOT = Path('C:/Qt/6.12.0/mingw_64')
-QT_TOOLS = Path('C:/Qt/Tools')
-TOOL_DIRS = [QT_TOOLS / 'mingw1310_64/bin', QT_TOOLS / 'CMake_64/bin', QT_TOOLS / 'Ninja']
 MINGW_RUNTIME = ['libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll']
 PRESET = 'windows-mingw-release'
 SUPERBUILD = ROOT / 'host/superbuild'
@@ -106,30 +104,40 @@ def output_name(full_version):
     return f'DriveLink-{full_version}-setup.exe'
 
 
+def qt():
+    """The Qt kit root and [MinGW bin, CMake bin, Ninja] (tools/validation/workspace.py)."""
+    try:
+        return workspace.qt_root(), workspace.qt_dirs()
+    except workspace.WorkspaceError as error:
+        raise Unavailable(str(error)) from None
+
+
 def tool_path(env_path=None):
     """PATH with the Qt tool directories first."""
-    return ';'.join([*map(str, TOOL_DIRS), env_path if env_path is not None else os.environ['PATH']])
+    return ';'.join([*map(str, qt()[1]), env_path if env_path is not None else os.environ['PATH']])
 
 
 # Steps
 
 def check_tools():
-    missing = [str(d) for d in TOOL_DIRS if not d.is_dir()]
-    windeploy = QT_ROOT / 'bin/windeployqt.exe'
+    root, tool_dirs = qt()
+    missing = [str(d) for d in tool_dirs if not d.is_dir()]
+    windeploy = root / 'bin/windeployqt.exe'
     if not windeploy.is_file():
         missing.append(str(windeploy))
     if missing:
-        raise Unavailable('Qt 6.12.0 MinGW kit not found: ' + ', '.join(missing))
+        raise Unavailable(f'Qt {workspace.QT_VERSION} MinGW kit not found: ' + ', '.join(missing))
 
 
 def build(out, jobs):
     env = dict(os.environ, PATH=tool_path())
-    gpp = TOOL_DIRS[0] / 'g++.exe'
+    gpp = qt()[1][0] / 'g++.exe'
     found = run([gpp, '-dumpfullversion'], env=env).stdout.strip()
-    if found != '13.1.0':
-        raise Unavailable(f'the release build needs Qt MinGW GCC 13.1.0, found {found!r}')
+    if found != workspace.QT_MINGW_GCC:
+        raise Unavailable(f'the release build needs Qt MinGW GCC {workspace.QT_MINGW_GCC}, found {found!r}')
     log = out / 'build.log'
-    configure = ['cmake', '--preset', PRESET]
+    # The preset names C:/Qt; a Qt installed elsewhere is passed explicitly.
+    configure = ['cmake', '--preset', PRESET, *workspace.qt_cmake_options()]
     deps_cache = os.environ.get('DRIVELINK_DEPS_CACHE')
     if deps_cache:
         deps_arg = deps_cache.replace('\\', '/')
@@ -153,7 +161,8 @@ def stage(out, build_dir=BUILD):
             raise Failure(f'missing build output {source}; build first (omit --skip-build)')
         shutil.copy2(source, target / exe)
     shutil.copy2(build_dir / 'cli/planning.json', target / 'planning.json')
-    command = [QT_ROOT / 'bin/windeployqt.exe', '--release', '--compiler-runtime',
+    qt_root, tool_dirs = qt()
+    command = [qt_root / 'bin/windeployqt.exe', '--release', '--compiler-runtime',
                '--no-translations', '--no-system-d3d-compiler', '--no-system-dxc-compiler',
                '--no-opengl-sw', '--skip-plugin-types', 'qmltooling,generic',
                '--include-plugins', 'qoffscreen', '--dir', target]  # qoffscreen: --out screenshots
@@ -167,14 +176,14 @@ def stage(out, build_dir=BUILD):
     offscreen = target / 'platforms/qoffscreen.dll'  # --out screenshots and the smoke need it
     if not offscreen.is_file():
         (target / 'platforms').mkdir(exist_ok=True)
-        shutil.copy2(QT_ROOT / 'plugins/platforms/qoffscreen.dll', offscreen)
+        shutil.copy2(qt_root / 'plugins/platforms/qoffscreen.dll', offscreen)
     for path in unused_style_files(target):
         shutil.rmtree(path) if path.is_dir() else path.unlink()
     for name in MINGW_RUNTIME:
         if not (target / name).is_file():
-            source = TOOL_DIRS[0] / name
+            source = tool_dirs[0] / name
             if not source.is_file():
-                raise Failure(f'MinGW runtime {name} not found in {TOOL_DIRS[0]}')
+                raise Failure(f'MinGW runtime {name} not found in {tool_dirs[0]}')
             shutil.copy2(source, target / name)
     shutil.copy2(ROOT / 'LICENSE', target / 'LICENSE.txt')
     shutil.copy2(ROOT / 'NOTICE', target / 'NOTICE.txt')
