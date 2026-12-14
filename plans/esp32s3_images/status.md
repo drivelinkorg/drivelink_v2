@@ -28,7 +28,7 @@ phase. The phase's planning stage re-rates it.
 | V4 | CI matrix and size check | V3 | 3 | 6 | planned | |
 | V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | merged | [#271](https://github.com/drivelinkorg/drivelink_v2/pull/271) |
 | V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | planned | |
-| V7 | HIL runner support | V2 | 4 | 6 | in review | [phase-V7.md](phase-V7.md) |
+| V7 | HIL runner support | V2 | 4 | 6 | in review | [#279](https://github.com/drivelinkorg/drivelink_v2/pull/279) |
 | V8 | Guide | V3, V5 | 2 | 5 | planned | |
 | V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | planned | |
 | V10 | Promote `esp32s3_images` → `main` | V9 | 3 | 8 | planned | |
