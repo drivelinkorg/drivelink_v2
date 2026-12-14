@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 from ._helpers import _path  # noqa: F401
-from validation import checks, config, plans, state, workspace
+from validation import checks, config, plans, state, toolchains, workspace
 
 
 class Folder(unittest.TestCase):
@@ -73,6 +73,43 @@ class OrderTest(Folder):
     def test_a_windows_drive_path_is_absolute(self):
         self.assertEqual(workspace.setting_path('D:/Qt/6.12.0/mingw_64'), Path('D:/Qt/6.12.0/mingw_64'))
         self.assertEqual(workspace.setting_path('D:\\Qt'), Path('D:\\Qt'))
+
+
+class IdfToolsEnvTest(Folder):
+    """toolchains.idf_tools_env: the local file's ESP-IDF keys, and today's workarounds without them."""
+
+    def test_without_settings_a_tools_path_lacking_python_env_becomes_home(self):
+        env = toolchains.idf_tools_env({'IDF_TOOLS_PATH': str(self.make('bare')), 'PATH': 'x'})
+        self.assertEqual(env['IDF_TOOLS_PATH'], str(self.root / '.espressif'))
+
+    def test_a_tools_path_with_python_env_is_kept(self):
+        tools = self.make('tools')
+        (tools / 'python_env').mkdir()
+        env = toolchains.idf_tools_env({'IDF_TOOLS_PATH': str(tools), 'PATH': 'x'})
+        self.assertEqual(env['IDF_TOOLS_PATH'], str(tools))
+
+    def test_local_file_keys_win_over_the_workarounds(self):
+        tools = self.make('Espressif')
+        python = self.make('Espressif', 'tools', 'idf-python', '3.11.2')
+        self.local(f'[esp_idf]\ntools_path = "{tools.as_posix()}"\npython = "{python.as_posix()}"\n')
+        env = toolchains.idf_tools_env({'PATH': 'x'})
+        self.assertEqual(env['IDF_TOOLS_PATH'], str(tools))
+        self.assertTrue(env['PATH'].startswith(f'{python};'))
+
+    def test_local_file_keys_naming_missing_folders_stop(self):
+        self.local('[esp_idf]\ntools_path = "nope"\n')
+        with self.assertRaisesRegex(config.Unavailable, 'esp_idf.tools_path'):
+            toolchains.idf_tools_env({'PATH': 'x'})
+        self.local('[esp_idf]\npython = "nope"\n')
+        with self.assertRaisesRegex(config.Unavailable, 'esp_idf.python'):
+            toolchains.idf_tools_env({'PATH': 'x'})
+        with self.assertRaisesRegex(config.Unavailable, 'DRIVELINK_IDF_PYTHON'):
+            toolchains.idf_tools_env({'PATH': 'x', 'DRIVELINK_IDF_PYTHON': str(self.root / 'gone')})
+
+    def test_an_ucrt_variable_naming_a_missing_folder_stops(self):
+        self.assertIsNone(workspace.ucrt_bin_or_none({}) if not config.WINDOWS else None)
+        with self.assertRaisesRegex(config.Unavailable, 'DRIVELINK_UCRT_BIN'):
+            workspace.ucrt_bin_or_none({'DRIVELINK_UCRT_BIN': str(self.root / 'gone')})
 
 
 class LocalFileTest(Folder):

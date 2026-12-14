@@ -52,12 +52,16 @@ def idf_tools_env(env):
     env = dict(env)
     settings = workspace.local_settings()
     tools = workspace.resolve('esp_idf.tools_path', env, settings)
+    if tools.source == 'local file' and tools.problem:
+        raise workspace.WorkspaceError(workspace.fix(tools))  # never falls through
     if tools.source == 'local file' and tools.ok:
         env['IDF_TOOLS_PATH'] = str(tools.path)
     elif not (Path(env.get('IDF_TOOLS_PATH', '')) / 'python_env').is_dir():
         # A tools path that has the Python env (docs/development.md).
         env['IDF_TOOLS_PATH'] = str(Path.home() / '.espressif')
     python = workspace.resolve('esp_idf.python', env, settings)
+    if python.problem:
+        raise workspace.WorkspaceError(workspace.fix(python))
     if python.ok:
         env['PATH'] = f"{python.path};{env.get('PATH', '')}"
     elif IDF_PYTHON_311.is_dir():

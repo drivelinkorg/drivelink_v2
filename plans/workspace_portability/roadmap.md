@@ -19,14 +19,16 @@ phase's own PR.
 
 - **The agent** (one session per phase, started fresh): reads, plans,
   writes the code, tests and docs, pushes, opens and updates the draft PR,
-  runs the checks, fixes failures, and writes the handoff. It asks Tarun
-  only for the choices listed below and never merges.
-- **Tarun:** answers the agent's questions, reviews and merges each PR, and
-  starts the next phase's session. In P4 he also does the physical bench
+  runs the checks, fixes failures, has a separate reviewer agent review the
+  PR and fixes what it finds, writes the handoff, and merges once CI
+  passes (Tarun handed review and merging over on 2026-12-14). It asks
+  Tarun only for the choices listed below.
+- **Tarun:** answers the agent's questions and starts the next phase's
+  session. In P4 he also does the physical bench
   steps (board disarmed, motor and driver supply off) when the agent asks.
 - **The agent asks Tarun before:** a choice that changes a decision in
   design §2 or a phase's scope; anything that installs or changes settings
-  on his PC; flashing or any other bench step; and merging, which is his.
+  on his PC; and flashing or any other bench step.
   Everything else it settles itself and records in the PR description.
 
 ---
@@ -68,9 +70,10 @@ phase's own PR.
    **deferred to P4** (W-8). Each of those PRs says so, and adds the checks
    it changed to the P4 section below in the same PR.
 5. **Close.** The agent writes the validation results and the handoff into
-   the PR description, sets the status row to `in review` in the last
-   commit, marks the PR ready for review and stops. Tarun reviews and
-   merges, then starts the next phase.
+   the PR description, sets the status row to `merged` in the last
+   commit, has a separate reviewer agent review the PR, fixes what it
+   finds, marks the PR ready, and merges it once CI passes. Then the next
+   phase starts.
 
 Design changes found along the way are made in [design.md](design.md) in
 the same PR and named in the PR description.
@@ -220,7 +223,13 @@ that change his PC, and does the physical bench steps. Branch
 Checks deferred here by earlier phases (each PR adds its own lines):
 
 - P1: `doctor.py --for all`, `validate.py quick`, `--only fw-s3`,
-  `host-win`, `installer`, `native`; WSL `host-linux`.
+  `host-win`, `installer`, `native`; WSL `host-linux`. Also: native and
+  aux-native now refuse an MSYS2 GCC other than major 16, so check his
+  version first; if his `IDF_TOOLS_PATH` variable is set globally it comes
+  before the local file's `esp_idf.tools_path` (the doctor says to clear
+  it); `doctor.py --write-presets` and the `windows-mingw-local` preset in
+  VS Code; the first `validate.py` run after P1 reruns checks once (the
+  pass cache now keys on toolchain folders).
 - P2: flash and GUI-on-board with `auto`; `doctor.py --for bench`.
 - P3: follow `docs/setup.md` against his PC and note anything it gets
   wrong.

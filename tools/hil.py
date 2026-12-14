@@ -338,6 +338,8 @@ def host_env():
     env = dict(os.environ)
     if os.name == 'nt':
         found = workspace.resolve('qt.tools')  # Qt's MinGW runtime for the host programs
+        if found.problem:
+            raise SystemExit(f'hil: {workspace.fix(found)}')
         if found.ok:
             env['PATH'] = os.pathsep.join([*(str(found.path / name) for name in workspace.QT_TOOL_DIRS), env['PATH']])
     return env

@@ -221,12 +221,25 @@ def python_envs(tools):
     return sorted(entry.name for entry in folder.iterdir() if entry.is_dir()) if folder.is_dir() else []
 
 
+def espressif_homes():
+    """Where ESP-IDF's Windows installers put their tools folder."""
+    return [Path.home() / '.espressif', Path('C:/Espressif')]
+
+
+def version_key(path):
+    """Sorts 3.9.0 before 3.11.2."""
+    return tuple(int(part) if part.isdigit() else -1 for part in path.name.split('.'))
+
+
 def idf_tools_line(settings):
     """The tools folder export will use has ESP-IDF's Python env (the known failure)."""
     what = 'ESP-IDF Python environment'
     if os.environ.get('IDF_PYTHON_ENV_PATH'):
         return Line(what, 'ok', f"exported: {Path(os.environ['IDF_PYTHON_ENV_PATH']).as_posix()}")
-    env = toolchains.idf_tools_env(os.environ) if config.WINDOWS else dict(os.environ)
+    try:
+        env = toolchains.idf_tools_env(os.environ) if config.WINDOWS else dict(os.environ)
+    except workspace.WorkspaceError as error:  # a local-file line naming a missing folder
+        return Line(what, 'wrong', fix=str(error))
     tools = Path(env.get('IDF_TOOLS_PATH') or Path.home() / '.espressif')
     envs = python_envs(tools)
     if envs:
@@ -236,15 +249,19 @@ def idf_tools_line(settings):
         install = f'{idf.path.as_posix()}/install.sh esp32s3' if idf.ok else 'ESP-IDF install.sh esp32s3'
         return Line(what, 'missing', f'no python_env in {tools.as_posix()}', f'run {install}')
     # Windows: name the folders this PC has, as the lines to add.
-    homes = [Path.home() / '.espressif', Path('C:/Espressif')]
+    homes = espressif_homes()
     with_env = next((home for home in homes if python_envs(home)), None)
-    pythons = sorted(p for home in homes for p in (home / 'tools/idf-python').glob('*') if p.is_dir())
+    pythons = sorted((p for home in homes for p in (home / 'tools/idf-python').glob('*') if p.is_dir()),
+                     key=version_key)
     lines = [f'[esp_idf] tools_path = "{(with_env or homes[0]).as_posix()}"']
     if pythons:
         lines.append(f'python = "{pythons[-1].as_posix()}"')
-    return Line(what, 'missing', f'no python_env in {tools.as_posix()}, so export.ps1 fails',
-                f'add to {workspace.LOCAL_FILE}: ' + '; '.join(lines)
-                + ('' if with_env else ' (after running ESP-IDF\'s install.ps1 esp32s3)'))
+    fix = (f'add to {workspace.LOCAL_FILE}: ' + '; '.join(lines)
+           + ('' if with_env else ' (after running ESP-IDF\'s install.ps1 esp32s3)'))
+    if os.environ.get('IDF_TOOLS_PATH'):  # the variable comes before the local file
+        named = Path(os.environ['IDF_TOOLS_PATH']).as_posix()
+        fix = f'clear the IDF_TOOLS_PATH variable (it names {named}), then {fix}'
+    return Line(what, 'missing', f'no python_env in {tools.as_posix()}, so export.ps1 fails', fix)
 
 
 def optional_lines(settings):
@@ -274,6 +291,8 @@ def goal_lines(goal, settings):
             lines += path_tools_lines(('gcc', 'g++'), 'Native compilers (GCC)', 'sudo sh tools/setup_linux.sh base')
     if goal in ('quick', 'host', 'all'):
         if windows:
+            if goal == 'host':  # host-win and the installer use Qt's CMake and Ninja too
+                lines += qt_tools_lines(settings)
             lines += [qt_kit_line(settings), mingw_line(settings)]
         else:
             lines.append(linux_packages_line('host'))

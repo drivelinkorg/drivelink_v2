@@ -73,7 +73,7 @@ Agreed with Tarun on 2026-12-14.
 | W-6 | The plan lives on the pushed branch `workspace_portability` with no PR. Implementation PRs go into `main`. |
 | W-7 | The doctor is `tools/doctor.py`, standard library only, so it runs on a bare PC. (Detail settled in the plan, not asked.) |
 | W-8 | **Everything that needs Tarun's PC or the bench is in the last phase, P4.** P1 to P3 are done in the cloud and proven by CI. Their PRs defer the root `CLAUDE.md`'s "run a changed check once locally on Windows" to P4 and say so. Nothing in P1 to P3 may break Tarun's PC before P4 runs. |
-| W-9 | **An AI agent does all the implementation**, every phase, in cloud agent sessions (P1 to P3) and then in an agent session on Tarun's PC (P4). Tarun answers the choices only he can make, reviews and merges each PR, and does the physical bench steps. His PC comes in only once every cloud phase is merged; P4 is its runs plus fixing whatever fails there. |
+| W-9 | **An AI agent does all the implementation**, every phase, in cloud agent sessions (P1 to P3) and then in an agent session on Tarun's PC (P4). Tarun answers the choices only he can make and does the physical bench steps. Each PR gets an independent review by a separate reviewer agent; the agent fixes what it finds, waits for CI to pass and merges the PR itself (changed 2026-12-14 at Tarun's word: "I won't be reviewing or merging, it's all yours."). His PC comes in only once every cloud phase is merged; P4 is its runs plus fixing whatever fails there. |
 
 ## 3. Toolchain locations (W-2)
 

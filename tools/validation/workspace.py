@@ -268,7 +268,10 @@ def ucrt_bin(env=None):
 
 
 def ucrt_bin_or_none(env=None):
+    """MSYS2 UCRT64's bin, or None when not found; a setting naming a missing folder raises."""
     found = resolve('msys2.ucrt_bin', env)
+    if found.problem:
+        raise WorkspaceError(fix(found))
     return found.path if found.ok else None
 
 

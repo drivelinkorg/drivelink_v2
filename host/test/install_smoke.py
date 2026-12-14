@@ -11,7 +11,10 @@ def qt_compiler():
     """Qt's MinGW g++, wherever tools/validation/workspace.py finds it."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
     from validation import workspace
-    return workspace.qt_compiler()
+    try:
+        return workspace.qt_compiler()
+    except workspace.WorkspaceError as error:
+        sys.exit(f'install_smoke: {error}')
 
 
 def main():

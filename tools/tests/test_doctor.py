@@ -115,21 +115,53 @@ class WindowsLinesTest(unittest.TestCase):
         self.assertEqual(line.state, 'wrong')
         self.assertIn('pacman -Syu', line.fix)
 
-    def test_known_esp_idf_failure_names_the_local_file_lines(self):
+    def esp_line(self, environ):
+        """idf_tools_line with ~/.espressif empty but for Pythons, and C:/Espressif holding python_env."""
         with tempfile.TemporaryDirectory() as home:
             espressif = Path(home) / '.espressif'
-            (espressif / 'tools/idf-python/3.11.2').mkdir(parents=True)
-            (Path(home) / 'Espressif/python_env/idf5.5_py3.11_env').mkdir(parents=True)
-            with mock.patch.object(doctor.Path, 'home', return_value=Path(home)), \
-                    mock.patch.dict(doctor.os.environ, {}, clear=True), \
+            for version in ('3.9.0', '3.11.2'):
+                (espressif / 'tools/idf-python' / version).mkdir(parents=True)
+            installer = Path(home) / 'Espressif'
+            (installer / 'python_env/idf5.5_py3.11_env').mkdir(parents=True)
+            with mock.patch.object(doctor, 'espressif_homes', return_value=[espressif, installer]), \
+                    mock.patch.dict(doctor.os.environ, environ, clear=True), \
                     mock.patch.object(doctor.toolchains, 'idf_tools_env',
                                       return_value={'IDF_TOOLS_PATH': str(espressif)}), \
                     mock.patch.object(workspace, 'resolve', side_effect=resolver()):
-                line = doctor.idf_tools_line({})
+                return doctor.idf_tools_line({}), espressif, installer
+
+    def test_known_esp_idf_failure_names_the_local_file_lines(self):
+        line, espressif, installer = self.esp_line({})
         self.assertEqual(line.state, 'missing')
         self.assertIn('export.ps1 fails', line.detail)
-        self.assertIn('[esp_idf] tools_path', line.fix)
+        self.assertIn(f'[esp_idf] tools_path = "{installer.as_posix()}"', line.fix)
         self.assertIn(f'python = "{(espressif / "tools/idf-python/3.11.2").as_posix()}"', line.fix)
+        self.assertNotIn('install.ps1', line.fix)
+        self.assertNotIn('clear the IDF_TOOLS_PATH', line.fix)
+
+    def test_idf_tools_path_variable_must_be_cleared_first(self):
+        line, _, _ = self.esp_line({'IDF_TOOLS_PATH': 'D:/x'})
+        self.assertIn('clear the IDF_TOOLS_PATH variable (it names D:/x)', line.fix)
+
+    def test_local_file_line_naming_a_missing_folder_is_wrong(self):
+        error = workspace.WorkspaceError('ESP-IDF Python: esp_idf.python names C:/nope')
+        with mock.patch.dict(doctor.os.environ, {}, clear=True), \
+                mock.patch.object(doctor.toolchains, 'idf_tools_env', side_effect=error):
+            line = doctor.idf_tools_line({})
+        self.assertEqual((line.state, line.fix), ('wrong', str(error)))
+
+    def test_python_versions_sort_by_number(self):
+        names = sorted((Path(name) for name in ('3.11.2', '3.9.0', '3.10.1')), key=doctor.version_key)
+        self.assertEqual([path.name for path in names], ['3.9.0', '3.10.1', '3.11.2'])
+
+    def test_host_goal_checks_qt_cmake_and_ninja(self):
+        with mock.patch.object(workspace, 'resolve',
+                               side_effect=resolver(qt__root='D:/Qt/6.12.0/mingw_64', qt__tools='D:/Qt/Tools')), \
+                mock.patch.object(workspace, 'qt_version', return_value=workspace.QT_VERSION), \
+                mock.patch.object(workspace, 'gcc_version', return_value=workspace.QT_MINGW_GCC), \
+                mock.patch.object(doctor, 'wsl_line', return_value=doctor.Line('WSL', 'ok')):
+            lines = {line.name: line for line in doctor.goal_lines('host', {})}
+        self.assertEqual(lines["Qt's CMake and Ninja"].state, 'missing')  # no D:/Qt/Tools here
 
 
 class OutputTest(unittest.TestCase):
