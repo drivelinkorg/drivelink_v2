@@ -482,12 +482,23 @@ timing evidence.
 
 ## Fixture review follow-up verification
 
-Pending on the unloaded Pico 2 with the specified series resistors. Capture RX and command queue teardown across DTR drop, USB bus reset and suspend, including a loss during ENTER_BOOTLOADER and a long glitch command. Exercise a streamed read through saturation, verify an immediate stop includes the last edge, and verify expiry and explicit bulk-loss reporting. Independently observe minimum-width glitch bursts through 10,000 pulses, 500 kHz finite and continuous runs across buffer handoffs, and restart after stopping on a high state. Record measured pin state at stop and the emitted counts. C2b still owns the wired S3 comparison, reversal, DISARM, watchdog and recovery qualification.
+Pending on the unloaded Pico 2 with the specified series resistors. Capture
+RX and command queue teardown across DTR drop, USB bus reset and suspend,
+including a loss during ENTER_BOOTLOADER and a long glitch command. Exercise
+a streamed read through saturation, verify an immediate stop includes the
+last edge, and verify expiry and explicit bulk-loss reporting.
 
-On 2026-12-14 the user confirmed only the boards were available. The
-`330 Ω` series resistors and independent observer for 20 ns pulses are
-pending. Keep the [C2b fixture coverage](hil_automation/phase-c2b.md) deferred
-until the updated Pico and wired S3 pass qualification.
+For the minimum-width generator check, require the Pico to report a 20 ns
+programmed width, 10,000 emitted pulses and zero TX underruns. Record the
+physical 20 ns waveform as unverified. Exercise finite and continuous
+500 kHz runs across buffer handoffs, and restart after stopping on a high
+state. Record the fixture's reports and verify wired quadrature against the
+S3 encoder counts. The existing S3 comparison, reversal, DISARM, watchdog
+and EN recovery remain part of wired qualification.
+
+The `330 Ω` series resistors are still pending. Keep the
+[C2b fixture coverage](hil_automation/phase-c2b.md) deferred until the updated
+Pico and wired S3 pass qualification.
 
 ## Board state
 

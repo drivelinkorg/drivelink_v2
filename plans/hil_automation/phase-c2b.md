@@ -1,14 +1,17 @@
 # Phase C2b — Harness v1 and fixture coverage in nightly
 
-Next: Obtain the 330 Ω series resistors and an independent observer that can
-resolve the fixture's 20 ns pulses. Then qualify the updated Pico 2 before
-wiring the five Harness v1 signal channels.
+Next: Obtain the 330 Ω series resistors. Then qualify the updated Pico 2
+before wiring the five Harness v1 signal channels.
 
 ## Decisions
 
 - Ship the nightly reporting changes with the fixture cases deferred while
   the bench has only the boards. Keep the scheduled bare and UART cases and
   report each fixture check separately.
+- Use the Pico's programmed width, emitted count and underrun report for
+  the 20 ns generator check. C2b accepts this as generator evidence.
+  Record the physical 20 ns waveform as unverified and use the S3
+  encoder counts for end-to-end quadrature checks.
 - Keep both bare GPIO smoke tests when the fixture suite starts running.
   Use verified unconnected GPIOs in `harness.roles` and the fixed Harness v1
   signal mapping in `harness.fixture_roles`. Verify GPIO 2, 6 and 7 before
@@ -31,10 +34,11 @@ wiring the five Harness v1 signal channels.
   stream against final edge counts and pin levels, including drained edges
   and reset summary intervals. Cover these changes in `hil-unit`.
 - [ ] Reflash the updated Pico and verify USB teardown, overflow and loss
-  reporting, acquisition expiry and final-edge capture. Independently
-  observe the 20 ns burst through 10,000 pulses, 500 kHz finite and
-  continuous output across DMA handoffs, and release and restart from a high
-  output. Record the instrument setup, measured counts and pin state.
+  reporting, acquisition expiry and final-edge capture. For the 20 ns
+  burst, require a programmed width of 20 ns, 10,000 reported pulses and
+  zero TX underruns. Check Pico-reported counts and underruns for 500 kHz
+  finite and continuous runs across DMA handoffs. Exercise release and
+  restart from a high output and record the board's reported state.
 - [ ] Obtain wiring and direct bench approval. Keep the bench unloaded and
   wire GP6–10 to S3 GPIO39, 40, 16, 17 and 18 with the specified resistors.
   Verify the matching boards and roles, self-qualification and at least
@@ -48,7 +52,9 @@ wiring the five Harness v1 signal channels.
   98–115 ms watchdog window at 100 ms, and at least 200 ms with zero
   subsequent edges. Treat uncertainty across a limit as inconclusive.
   Verify exact signed encoder counts, including ±70,000, without counting
-  fixture startup and release as generated transitions.
+  fixture startup and release as generated transitions. Check S3 counts
+  across the 500 kHz handoffs and exercise glitch rejection with widths the
+  boards can observe.
 - [ ] Qualify runner recovery with an intentional `bench-stall`. Prove the
   one EN pulse caused a reboot, verify the board and slot, and restore the
   normal image, saved layout and disarmed state. Keep the recovery record

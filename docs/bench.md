@@ -501,7 +501,9 @@ The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
   target's `bench.lock` before `fixture.lock` and use the inventory reset
   binding. The shipped bindings are for the S3 main and S3 aux only.
 - **Harness v1 pinout:** every signal and reset line carries a `330 Ω` series
-  resistor and a common GND. In Phase C1 only the self-qualification loop
+  resistor and a common GND. The resistors limit current if a GPIO is
+  accidentally configured as an output and drives against the other board.
+  In Phase C1 only the self-qualification loop
   (`GP0 → GP2`, `GP1 → GP3`) and S3 main `EN`/`GPIO0` (`GP18`/`GP19`) are wired;
   S3 signal lines (`39/40/16/17/18/8/9/47/21`) stay bare until Phase C2/D.
 
