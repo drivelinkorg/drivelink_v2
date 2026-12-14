@@ -5,8 +5,9 @@ description: Understand how the ESP32-S3 firmware, desktop app, Raspberry Pi age
 
 import { Aside } from '@astrojs/starlight/components';
 import SystemPathsDiagram from '../../components/diagrams/SystemPathsDiagram.astro';
+import generated from '../../data/generated.json';
 
-DriveLink runs motors and reads sensors on an ESP32-S3 board. You use the desktop app to configure the board, watch its measurements, and try changes on the bench. Start with a computer and a USB data cable to see how everything fits together and choose what to set up.
+DriveLink runs motors and reads sensors on a microcontroller board. The packages target the ESP32-S3. You use the desktop app to configure the board, watch its measurements, and try changes on the bench. Start with a computer and a USB data cable to see how everything fits together and choose what to set up.
 
 ## How the pieces fit
 
@@ -19,6 +20,12 @@ DriveLink runs motors and reads sensors on an ESP32-S3 board. You use the deskto
 ## Choose your starting point
 
 Start with the ESP and USB data cable. You can install the app, flash the board, and explore the **Device** screen with the ESP on its own. Add a motor and encoder once you can connect. The [reference build](/drivelink_v2/reference/bench/) lists the parts and explains which alternatives fit. The Pi and IMU are optional for a first motor test.
+
+{!generated.releaseMode && (
+  <p>
+    The packages you can download now are v{generated.version}, the older release named in the note at the top of the page.
+  </p>
+)}
 
 <Aside type="danger" title="Safety">
   Before a step that can move a motor, lift the wheels clear of the ground, use a current-limited supply, set a low duty cap, and keep one hand on the power switch. Disconnect power before changing wiring.

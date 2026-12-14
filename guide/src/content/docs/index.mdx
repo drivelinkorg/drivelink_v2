@@ -27,7 +27,7 @@ import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
 import GuiScreenshot from '../../components/GuiScreenshot.astro';
 
 <Aside type="tip" title="Quick start on a bare board">
-  All you need to begin is an ESP32-S3 with 16 MB of flash and a USB data cable. You can install the desktop app, flash the board in your browser, and inspect the **Device** screen before wiring a motor driver, IMU, or Raspberry Pi.
+  The DriveLink packages target the ESP32-S3, so all you need to begin is an ESP32-S3 with 16 MB of flash and a USB data cable. You can install the desktop app, flash the board in your browser, and inspect the **Device** screen before wiring a motor driver, IMU, or Raspberry Pi.
 </Aside>
 
 ## What do you have?
@@ -56,14 +56,14 @@ Pick the setup that fits the hardware in front of you.
 
 ## DriveLink stack overview
 
-Every setup runs the same self-describing ESP32-S3 firmware and binary wire protocol.
+Every setup runs the same self-describing firmware and binary wire protocol. The packages target the ESP32-S3 board, and other boards are in development.
 
 | Subsystem | Runs on | Role | Learn more |
 | --- | --- | --- | --- |
 | **Firmware** | ESP32-S3 (16 MB) | 1 kHz real-time control loops, 100 Hz sensor loops, safety monitor, and dual-slot OTA | [Firmware and serial](/drivelink_v2/concepts/firmware/) |
 | **Desktop app** (`drivelink-gui`) | Windows 11 / Ubuntu 26.04 | Visual layout editor, live Monitor plots, PID tuning, IMU calibration, and OTA updates | [Desktop app screens](/drivelink_v2/reference/gui/) |
 | **CLI** (`drivelink-cli`) | Windows 11 / Ubuntu | Scriptable inspection, config, live telemetry, control, and OTA with JSON output | [CLI reference](/drivelink_v2/reference/cli/) |
-| **Agent** (`drivelink-agent`) | Raspberry Pi / Ubuntu | Owns UART0, shares one board over TCP `:47620` with mDNS discovery, token auth, and exclusive leases | [Agent, leases, and tokens](/drivelink_v2/concepts/agent/) |
+| **Agent** (`drivelink-agent`) | Raspberry Pi / Ubuntu | Owns the board’s serial port, shares one board over TCP `:47620` with mDNS discovery, token auth, and exclusive leases | [Agent, leases, and tokens](/drivelink_v2/concepts/agent/) |
 | **ROS 2 packages** | Ubuntu 26.04 (Lyrical) / 24.04 (Jazzy) | `ros2_control` hardware plugin, diagnostics observer, and two-wheel bringup example | [ROS 2 in five minutes](/drivelink_v2/concepts/ros/) |
 | **Virtual device** (`drivelink-vdev`) | Windows / Ubuntu | Simulated DriveLink board over TCP or PTY for testing layouts, GUI, and ROS 2 without hardware | [Virtual device reference](/drivelink_v2/reference/vdev/) |
 

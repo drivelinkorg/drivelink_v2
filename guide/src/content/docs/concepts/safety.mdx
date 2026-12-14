@@ -5,6 +5,7 @@ description: Understand Disarmed, Armed, Watchdog, Fault, and Safe mode states b
 
 import { Aside } from '@astrojs/starlight/components';
 import SafetyStateDiagram from '../../../components/diagrams/SafetyStateDiagram.astro';
+import Incomplete from '../../../components/Incomplete.astro';
 
 Read this before sending any motor command. You’ll know when the board allows motion and what to do when it stops.
 
@@ -14,7 +15,7 @@ Read this before sending any motor command. You’ll know when the board allows 
 | Armed | The board can act on valid commands. Check that the area is clear before selecting **ARM**. |
 | Watchdog | If command updates stop arriving in time, the board forces the commands to safe values. |
 | Fault | The board reports a problem. Some faults disarm it or block arming. Open **Faults** and fix the reported cause before acknowledging it. |
-| Safe mode | The board starts with motion disabled after a boot problem. Use the Device screen to investigate the cause before exiting safe mode. |
+| Safe mode | The board starts with motion disabled after repeated crashes. Use the Device screen to investigate the cause before exiting safe mode. See [Safe mode](#safe-mode). |
 
 <SafetyStateDiagram />
 
@@ -24,4 +25,32 @@ Read this before sending any motor command. You’ll know when the board allows 
 
 For RC PWM servos (`actuator.servo_pwm`), `disarm_mode` chooses between stopping pulses while disarmed and on watchdog or stall stops (`stop_pwm`, the default) or holding `park_position` (`hold_park`). A `DriverFault` or `ConfigInvalid` diagnostic always forces PWM low regardless of `disarm_mode`. On **ARM**, a servo sets `waiting_for_command` and ignores stale pre-arm commands so the horn does not jump until you send a fresh command or run `park`. See [Add and calibrate an RC servo](/drivelink_v2/pc/servo/) for full details.
 
-If **ARM** is refused, read the failed checks before trying again. After a stop, confirm the app shows the board as disarmed. Resume with the [first-spin checks](/drivelink_v2/pc/first-spin/).
+## Link loss
+
+Two kinds of lost link stop motion at once, without waiting for the watchdog:
+
+- **USB link lost.** A board linked to your computer over USB, such as the STM32H723 board, disarms the moment the connection goes away: you unplug the cable, the USB bus resets, or the computer suspends the port. It reports the stop as **Watchdog**, latches no fault, and lets you arm again after you reconnect. If the board was armed, Faults shows one `core.UsbLinkLost` record. Commands sent on the old connection are ignored.
+- **Aux link lost.** If the link to an aux controller drops while the board is armed, `link_aux.LinkLost` disarms the board and latches a fault. The link counts as dropped when no good reply arrives in time, the aux resets, or the aux reports that its own watchdog tripped. While the link is not running, `link_aux.LinkDown` blocks **ARM**. Once the board has disarmed, acknowledge the fault. You can arm again after the link is back. The aux also has its own watchdog: if the main board’s commands stop, it puts every channel in its safe state.
+
+<Incomplete>
+**Works today:** the firmware applies both rules. A USB-linked STM32H723 board disarms on link loss, and a main board disarms when its aux link drops.
+
+**Not yet:** release packages for the STM32H723 board and for aux controller firmware.
+</Incomplete>
+
+## Safe mode
+
+The board counts crash resets: a panic, an interrupt watchdog, or a task watchdog. After three crash resets in a row it boots in safe mode. Any other reset, such as power-on or a normal reboot, sets the count back to zero. So does 30 seconds of normal running.
+
+In safe mode:
+
+- No loop runs, every instance is offline, and **ARM** is refused. The app shows **Device is in safe mode**.
+- You can still read the device, edit parameters and the layout, and save them.
+- Reboot-required system settings run at their defaults. Your saved values are kept and used after the next normal boot.
+- On a board with firmware updates, such as the ESP32-S3, you can install new firmware to repair the problem.
+
+Read the crash record (`drivelink-cli crash-record`) to see what crashed. When you have fixed the cause, select **Exit safe mode**. The board clears the crash count and reboots normally.
+
+## When ARM is refused
+
+If **ARM** is refused, read the failed checks before trying again. The board also refuses **ARM** while a serial link trial runs. A trial starts when the board restarts on a newly saved baud rate or link pins, and lasts until you confirm the new link or it reverts. The app shows **No serial link trial active** as a failed check: confirm the serial link on the Device page, or wait for it to revert. After a stop, confirm the app shows the board as disarmed. Resume with the [first-spin checks](/drivelink_v2/pc/first-spin/).

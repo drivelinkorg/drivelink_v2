@@ -12,7 +12,7 @@ Start with what you see in the app, agent, or ROS terminal. Keep motor power off
 
 - **No serial port.** Try a known data cable in the board’s USB-to-UART connector. The native USB connector is for JTAG and flashing, not the DriveLink protocol port. Close anything already using the port. In Ubuntu, check your serial permissions in [Connect and tour](/drivelink_v2/pc/connect/). On the Pi, see the [UART checks](#the-pi-uart-does-not-work).
 - **Protocol mismatch.** Compare the app, firmware, and agent releases. Use a matched set from [Downloads](/drivelink_v2/downloads/). When the GUI can still connect for an update, follow [Update firmware](/drivelink_v2/pc/update/). For a first flash or incompatible firmware, follow [Flash in the browser](/drivelink_v2/flash/) and read the erase warning.
-- **Unreachable after a serial link change.** Press **Reset** or power-cycle the board once so any unconfirmed baud or pin trial reverts to the previous link, then connect with **Baud** set to **Auto**. If a confirmed link is unreachable, erase the NVS partition over USB with `esptool` to return to **921600** on **GPIO 43/44** (warning: erasing NVS clears all saved settings, layout, and device name). Firmware older than core v12 ignores stored link settings and always starts at **921600** on **GPIO 43/44**.
+- **Unreachable after a serial link change.** These steps apply to a board linked by UART, such as the ESP32-S3 through its USB-to-UART connector. A board linked by its own USB port has no baud rate or link pins to change. Press **Reset** or power-cycle the board once so any unconfirmed baud or pin trial reverts to the previous link, then connect with **Baud** set to **Auto**. If a confirmed link is unreachable, erase the NVS partition over USB with `esptool` to return to **921600** on **GPIO 43/44** (warning: erasing NVS clears all saved settings, layout, and device name). Firmware older than core v12 ignores stored link settings and always starts at **921600** on **GPIO 43/44**.
 
 ## Arm is refused
 
@@ -42,11 +42,36 @@ Use the app’s status and diagnostics or the ROS log to identify the refusal. S
 | Agent denies control (`LeaseRequired`) | Check **Clients and lease**. Coordinate the handoff and use [Take lease](/drivelink_v2/pi/control/) when safe. |
 | Agent is clearing an earlier lease’s commands (`Busy` after a handoff) | Confirm the new holder and wait for cleanup to finish before retrying. |
 | The GUI says another owner armed the device | Coordinate with the owner, stop motion, and disarm before trying to arm from this window. |
+| The aux controller link is down (`link_aux.LinkDown`, `link_aux.VersionMismatch`, or `link_aux.TimeoutTooShort`) | ARM waits until the main board exchanges data with the aux controller every cycle. Check the aux’s power, its bus wiring and its node ID. `VersionMismatch` means the aux speaks another link version or runs another firmware version: flash it with firmware of the same version as the main board. `TimeoutTooShort` means the node’s `timeout_ms` is below what the loop and bus need: raise it, or set it to `0` for automatic. |
+| The aux refused a channel (`ConfigRejected` on an aux instance) | The aux controller lacks that pin or peripheral, or the pin is taken. The `link.aux` node’s `last_refusal` signal and its `ConfigRejectReason` record give the reason. Fix the instance’s pins, then save and reboot. |
+| A bus is overloaded or faulted (`bus_spi` or `bus_i2c`: `BusOverloaded` or `BusFault`) | `BusOverloaded` means the exchanges on that bus take more than half of the loop time left after the module ticks: lower the loop rate or move nodes to another bus. `BusFault` means the bus driver failed or the I²C lines stay stuck: switch power off and check the wiring and pull-ups. |
 | Command keepalives are still pending or blocked | Wait for the app to finish setting up its command groups. If the check stays blocked, read the detail on **Device** and close any unused client holding group slots. |
 
 ## A loop or instance limit is reached
 
 If **Add** on **Layout** is unavailable and says something like **4 of 4 loops: remove a loop first**, the layout has used up a capacity limit. Raise the matching limit in [Device settings](/drivelink_v2/pc/settings/), then save and reboot. A limit below what the layout already uses is refused.
+
+## A pin or unit is refused
+
+**Layout** refuses a pin, unit or timer that the board can’t use, and shows why beside the parameter. The board checks each pin and unit against its own hardware table. Nothing changes on the device until you enter a value it accepts. If an entry of the saved layout fails this check at boot, for example after a firmware update, the board leaves it out and marks it **invalid** in **Layout**. **Device → Configuration** then reads **Saved layout invalid; factory layout running**, and **ARM** is refused (`LayoutInvalid`) until you fix or remove the entry, save and reboot.
+
+| What the app says | What to do |
+| --- | --- |
+| **… is already used by …**, naming the pin and the instance, or **The pin is already used by another instance** (`GpioConflict`) | Choose a free pin, or first move the instance named in the message. |
+| **This pin cannot be used on this device** (`GpioNotAllowed`) | The board lacks this pin, reserves it, or uses it for the host link. Choose another pin. |
+| **This pin is a strapping or debug pin; it cannot be an output** (`PinUnsafeAtReset`) | On the ESP32-S3, GPIO 0, 3, 45 and 46 can only be inputs. Choose another pin for an output. |
+| **This pin is input-only; it cannot be an output** (`PinInputOnly`) | Choose an output-capable pin. |
+| **This pin cannot serve that function on this device** (`PinFunction`) | The pin can’t do this job, for example a PWM output or an encoder input. Choose another pin. |
+| **Name the hardware unit for these pins** (`UnitRequired`) | Set the instance’s `unit` (and `ledc_timer` for a servo) first, then its pins. |
+| **This device has no such hardware unit** (`InvalidUnit`) | Use a unit number that the board has. On the ESP32-S3, motor PWM uses units 0–5, encoders 0–3, servo channels 0–7 with timers 0–3, and I²C 0–1. |
+| **The pin is not wired to that hardware unit** (`UnitPinMismatch`) | The pin has a fixed function that this unit can’t reach. Choose a pin that the unit can reach, or another unit. |
+| **These pins must be on one hardware unit** (`GroupMismatch`) | Pins that work together, such as an encoder’s A and B or a bus’s lines, must share one unit. |
+| **Another pin already uses that channel of the unit** (`ChannelConflict`) | Choose a pin on a free channel of that unit. |
+| **Another instance already uses that hardware unit** (`UnitBusy`) | Choose a free unit. Each unit serves one instance. |
+| **That timer already runs at another frequency** (`FrequencyConflict`) | Servos on one `ledc_timer` share one `pwm_freq_hz`. Match the frequency, or use another timer. |
+| **The device has no capacity left for this** (`Capacity`) | The layout uses more pins, shared frequencies or SPI chip selects than the board has. Remove an instance or free a pin. |
+
+The app shows unit numbers and doesn’t pick units for you. To let DriveLink choose free pins and units, [preview automatic pin assignments](/drivelink_v2/pc/config/#preview-automatic-pin-assignments) with `drivelink-cli config plan`.
 
 ## A wheel or encoder runs backwards
 
@@ -58,17 +83,36 @@ Check the diagnostic entries on **Device** and the servo’s signals in **Layout
 
 | Symptom | What to check |
 | --- | --- |
-| `actuator_servo_pwm.InitFailed` with `arg0 = 1` | `pwm_pin` or `unit` is unset (`0xFF`). Set a free output-capable GPIO, an LEDC channel (`unit`, 0–7) and a timer (`ledc_timer`, 0–3) in **Layout → Params**, then **Save and reboot**. |
+| `actuator_servo_pwm.InitFailed` with `arg0 = 1` | `pwm_pin` or `unit` is unset (**No pin** or **No unit**). Set a free output-capable GPIO, a channel (`unit`) and a timer (`ledc_timer`) in **Layout → Params**, then **Save and reboot**. On the ESP32-S3, channels are 0–7 and timers 0–3. |
 | `actuator_servo_pwm.InitFailed` with `arg0 = 2` | The PWM setup failed. The device refuses a taken channel, a channel or timer it lacks, or a timer named at a second frequency when you set it (`UnitBusy`, `InvalidUnit`, `FrequencyConflict`), so this is rare: check the reported error, then **Save and reboot**. Servos on one `ledc_timer` share its `pwm_freq_hz`. |
 | `actuator_servo_pwm.ConfigInvalid` (blocks **ARM** and forces output low even in `hold_park`) | A cross-parameter check failed. While disarmed, verify `min_pulse_us < max_pulse_us`, `max_pulse_us` is strictly shorter than one PWM period (`1,000,000 / pwm_freq_hz` µs — for example `3,003` µs at `333` Hz), `min_angle < max_angle`, `min_angle <= limit_min <= limit_max <= max_angle`, and `park_position` is finite. The diagnostic clears automatically once the parameters are valid. |
-| Horn stays limp right after selecting **ARM** | Normal in the default `stop_pwm` mode. On **ARM**, the servo sets `waiting_for_command = true` and discards stale pre-arm values so the horn does not jump. Send a fresh `position_sp` command in **Monitor → Manual command** or run `park` in **Layout → Actions**. If it still does not move, verify the external 5 V supply is on, ESP and supply grounds are shared, and `output_active` turns `true` with a non-zero `applied_pulse_us`. |
+| Horn stays limp right after selecting **ARM** | Normal in the default `stop_pwm` mode. On **ARM**, the servo sets `waiting_for_command = true` and discards stale pre-arm values so the horn does not jump. Send a fresh `position_sp` command in **Monitor → Manual command** or run `park` in **Layout → Actions**. If it still does not move, verify the external 5 V supply is on, board and supply grounds are shared, and `output_active` turns `true` with a non-zero `applied_pulse_us`. |
 | `release` or `park` action refused with `NotArmed` (`WrongState`) | Both actions only run while the board is armed. Select **ARM** first, then run `park` or `release` from **Layout → Actions**. |
-| `actuator_servo_pwm.DriverFault` (disarms and forces output low even in `hold_park`) | An LEDC write or stop call failed. Inspect **Device** diagnostics and power/ground stability, wait for the active condition to clear (or reboot if it persists), and acknowledge the fault before arming again. |
-| `controller.cascade_pid` refuses to wire to `actuator.servo_pwm` | Expected. `actuator.servo_pwm` is a standalone directly-commanded actuator with its own internal position loop; command `position_sp` directly instead of wiring a controller to it. See [Add and calibrate an RC servo](/drivelink_v2/pc/servo/). |
+| `actuator_servo_pwm.DriverFault` (disarms and forces output low even in `hold_park`) | A PWM write or stop call failed. Inspect **Device** diagnostics and power/ground stability, wait for the active condition to clear (or reboot if it persists), and acknowledge the fault before arming again. |
+| `controller.cascade_pid` wired to `actuator.servo_pwm` fails to start (`core.InstanceStartFailed`) | Expected. `actuator.servo_pwm` is a standalone directly-commanded actuator with its own internal position loop. Set the controller’s `actuator` to a motor actuator, and command the servo’s `position_sp` directly. See [Add and calibrate an RC servo](/drivelink_v2/pc/servo/). |
 
 ## A fault or watchdog stop appears
 
 Open **Device** and note the diagnostic source and code. Look it up in [Diagnostic codes](/drivelink_v2/reference/codes/#diagnostic-codes). Investigate the cause before acknowledging the fault. A watchdog stop means fresh commands stopped arriving. Check the command publisher, the lease, and the serial or network connection before another run. In ROS 2, use the [recovery procedure](/drivelink_v2/ros/recover/).
+
+- **A USB-linked board disarmed when unplugged.** A board linked by its own USB port, rather than a USB-to-UART adapter, disarms at once when the USB connection drops: unplugged, reset or suspended by the computer. **Last disarm** on **Device** shows **Command watchdog**, no fault latches, and a `core.UsbLinkLost` record follows if it was armed. Reconnect, check the cable and the computer’s power saving, then arm again when safe.
+- **The aux controller link was lost while armed (`link_aux.LinkLost`).** The board disarmed and latched a fault. Check the aux’s power and bus wiring. Once the link runs again, acknowledge the fault.
+- **A bus or aux channel reported a fault.** `DriverFault` on an aux motor or servo, or `ReadFailed` on an aux encoder, disarms and needs an acknowledgement. Check that channel’s wiring and power before you acknowledge it.
+
+## The board resets or starts in safe mode
+
+The board starts in safe mode after three crash resets in a row: no loop runs, and **ARM** is unavailable. Read what happened before you exit safe mode.
+
+- In the app, open **Device → System diagnostics** and select **Read diagnostics**. **Last crash** shows a panic or watchdog, the code address, the CPU and the task. Each task row shows its free stack bytes. A task with few bytes free may be running out of stack.
+- With the [CLI](/drivelink_v2/reference/cli/), run `crash-record`, `task-stats` and `heap-stats`. `crash-record` also gives the crashed firmware’s ELF SHA-256: decode the address with the `drivelink.elf` from the firmware ZIP with that build. `heap-stats` prints zeros on the ESP32-S3, which doesn’t report its heap.
+
+```sh
+drivelink-cli --endpoint serial://COM3 crash-record
+drivelink-cli --endpoint serial://COM3 task-stats
+drivelink-cli --endpoint serial://COM3 heap-stats
+```
+
+Replace `serial://COM3` with your port, such as `serial:///dev/ttyACM0` on Ubuntu. For a board behind an agent, use the agent endpoint with `--device` and the token, as in the [CLI reference](/drivelink_v2/reference/cli/).
 
 ## The Pi UART does not work
 

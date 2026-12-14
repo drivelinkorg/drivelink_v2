@@ -4,9 +4,49 @@ description: Complete YAML-generated reference for every DriveLink module type, 
 ---
 
 import ProtocolModules from '../../../components/ProtocolModules.astro';
+import Incomplete from '../../../components/Incomplete.astro';
 
-Use these tables to look up a type shown in **Layout**. A type describes what an [instance](/drivelink_v2/concepts/modules/) can do. Parameters configure it. Signals report measurements and inputs accept commands. Compare the units and allowed range with your hardware before applying a setting. Types with `.mock` in their names are for virtual-device tests.
+Use these tables to look up a type shown in **Layout**. A type describes what an [instance](/drivelink_v2/concepts/modules/) can do. Parameters configure it. Signals report measurements and inputs accept commands. Compare the units and allowed range with your hardware before applying a setting. Types with `.mock` in their names simulate hardware for tests. The virtual device uses them, and the board firmware registers them too, so you can try a layout without wiring anything. `bus.sim` is test-only even though its name has no `.mock`: only the virtual device and native test builds offer it, and adding one on a board fails with `NoFactory`.
 
 For `locked_while_armed` settings, disarm before editing. For `reboot_required` settings, [save and reboot](/drivelink_v2/concepts/saving/) before using the new value. Standalone actuators such as `actuator.servo_pwm` take commands directly via their inputs and actions rather than wiring into `controller.cascade_pid`; see [Add and calibrate an RC servo](/drivelink_v2/pc/servo/) for a walkthrough.
+
+## Which board offers which type
+
+The tables list every type DriveLink defines. A board offers only some of them, and **Layout** shows only the types the connected board offers. `drivelink-cli types` lists them too.
+
+| Type | ESP32-S3 DevKitC-1 | WeAct MiniSTM32H723 | Virtual device |
+| --- | --- | --- | --- |
+| `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock` | Yes | Yes | Yes |
+| `controller.cascade_pid` | Yes | Yes | Yes |
+| `actuator.pwm_dir`, `feedback.quadrature`, `imu.bno055` | Yes | No | No |
+| `actuator.servo_pwm` | Yes | No | Yes |
+| `bus.spi`, `bus.i2c` | Yes | No | No |
+| `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | Yes | No | Yes |
+| `bus.sim` | No | No | Yes |
+
+The virtual device offers the same types whatever board its `--board` option names. The two ESP32-S3 aux board variants (aux on SPI, aux on I²C) run the aux controller's own firmware. They talk only to the main board, never to the app, so they have no column here.
+
+<Incomplete>
+**Works today:** the ESP32-S3 offers the bus, `link.aux` and aux types, and drives an ESP32-S3 aux controller over SPI or I²C on the bench. The virtual device simulates aux controllers.
+
+**Not yet:** aux controller firmware is not in the downloads, and the WeAct MiniSTM32H723 offers only the mock types and `controller.cascade_pid`.
+</Incomplete>
+
+## Flags
+
+The **Flags** column of each table uses these labels.
+
+| Flag | Meaning |
+| --- | --- |
+| `persist` | **Save** stores the value, and it comes back after a reboot. |
+| `reboot_required` | A change waits until you [save and reboot](/drivelink_v2/concepts/saving/). |
+| `locked_while_armed` | Disarm before you change it. |
+| `tune` | The **Tune** screen shows it, so you can change it live. |
+| `gpio` | A pin number. The default `0xFF` means no pin. The board checks it against its pin table. |
+| `hw_unit` | The peripheral unit (or timer) that serves a pin, such as a PWM unit or an encoder counter. The default `0xFF` means no unit. The board never picks one, so set it whenever you set the pin. |
+| `ref:CATEGORY` | Wiring to another instance in that category, the part of a type name before the dot. For example `ref:actuator` names an `actuator.*` instance, `ref:link` a `link.aux` node and `ref:bus` a bus. `0` means unwired. |
+| `ref_ticks_after` | The wired instance runs after this one in each loop tick. Without it, the wired instance runs first. |
+| `source` | Reads a signal or input of another instance, which can run in another loop, and adds `.value` and `.age_us` signals. You set it to a packed reference; see `set` in the [CLI reference](/drivelink_v2/reference/cli/#layout-and-parameters). |
+| `testgen` | The on-device test generator can drive this input. |
 
 <ProtocolModules />
