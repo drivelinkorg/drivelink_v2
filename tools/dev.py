@@ -28,8 +28,7 @@ import threading
 
 import jtag
 import package_common
-import package_win
-from validation import config, plans, toolchains
+from validation import config, plans, toolchains, workspace
 
 ROOT = config.ROOT
 WINDOWS = config.WINDOWS
@@ -101,7 +100,7 @@ class Host:
         self.build_dir = ROOT / 'host/superbuild/build' / self.preset
         self.env = dict(self.steps['build'].env or os.environ)
         if WINDOWS:  # the Qt DLLs, for running the programs
-            self.env['PATH'] = f"{package_win.QT_ROOT / 'bin'};{self.env['PATH']}"
+            self.env['PATH'] = f"{workspace.qt_root() / 'bin'};{self.env['PATH']}"
 
     def program(self, name):
         folder = name.removeprefix('drivelink-')

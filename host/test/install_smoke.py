@@ -3,7 +3,15 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+
+def qt_compiler():
+    """Qt's MinGW g++, wherever tools/validation/workspace.py finds it."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+    from validation import workspace
+    return workspace.qt_compiler()
 
 
 def main():
@@ -56,7 +64,7 @@ int main() {
 ''')
         command = ['cmake', '-S', str(source), '-B', str(root / 'build'), '-G', 'Ninja', f'-DCMAKE_PREFIX_PATH={prefix}']
         if os.name == 'nt':
-            command.append('-DCMAKE_CXX_COMPILER=C:/Qt/Tools/mingw1310_64/bin/g++.exe')
+            command.append(f'-DCMAKE_CXX_COMPILER={qt_compiler().as_posix()}')
         subprocess.run(command, check=True)
         subprocess.run(['cmake', '--build', str(root / 'build')], check=True)
         subprocess.run([str(root / 'build' / ('consumer.exe' if os.name == 'nt' else 'consumer'))], check=True)

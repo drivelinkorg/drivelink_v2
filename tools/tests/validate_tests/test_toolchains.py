@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from ._helpers import _path  # noqa: F401
-from validation import checks, config, plans, runner, toolchains
+from ._helpers import QT_DIRS, UCRT_BIN, _path, windows_toolchains  # noqa: F401
+from validation import checks, config, plans, runner, toolchains, workspace
 
 
 class SelectTest(unittest.TestCase):
@@ -54,17 +54,17 @@ class ParsingTest(unittest.TestCase):
 class HostWindowsToolchainTest(unittest.TestCase):
     def plan(self, version):
         result = subprocess.CompletedProcess([], 0, stdout=version + '\n', stderr='')
-        with mock.patch.object(Path, 'is_dir', return_value=True), \
+        with mock.patch.object(Path, 'is_dir', return_value=True), windows_toolchains(), \
                 mock.patch.object(plans.subprocess, 'run', return_value=result) as run, \
                 mock.patch.dict(os.environ, {'PATH': 'C:/Strawberry/c/bin'}):
             steps = plans.plan_host_win('2')
-            self.assertEqual(run.call_args.args[0][0], str(config.QT_DIRS[0] / 'g++.exe'))
+            self.assertEqual(run.call_args.args[0][0], str(QT_DIRS[0] / 'g++.exe'))
             return steps
 
     def test_selected_qt_compiler_and_runtime_precede_runner_tools(self):
         steps = self.plan('13.1.0')
         path = steps[0].env['PATH'].split(';')
-        self.assertEqual(path[:3], list(map(str, config.QT_DIRS)))
+        self.assertEqual(path[:3], list(map(str, QT_DIRS)))
         self.assertEqual(steps[0].argv, ['cmake', '--preset', 'windows-mingw'])
         self.assertEqual(steps[-1].title, 'installed packages')
 
@@ -76,7 +76,7 @@ class HostWindowsToolchainTest(unittest.TestCase):
 
     def test_windows_ctest_runs_serially_with_parallel_build_jobs(self):
         result = subprocess.CompletedProcess([], 0, stdout='13.1.0\n', stderr='')
-        with mock.patch.object(Path, 'is_dir', return_value=True), \
+        with mock.patch.object(Path, 'is_dir', return_value=True), windows_toolchains(), \
                 mock.patch.object(plans.subprocess, 'run', return_value=result):
             steps = plans.plan_host_win('16')
         self.assertEqual(steps[1].argv[-2:], ['--parallel', '16'])
@@ -90,7 +90,7 @@ class HostWindowsToolchainTest(unittest.TestCase):
     def test_a_missing_or_broken_compiler_reports_a_missing_prerequisite(self):
         for error in (FileNotFoundError('missing compiler'), subprocess.CalledProcessError(1, 'g++')):
             with self.subTest(error=error), \
-                    mock.patch.object(Path, 'is_dir', return_value=True), \
+                    mock.patch.object(Path, 'is_dir', return_value=True), windows_toolchains(), \
                     mock.patch.object(plans.subprocess, 'run', side_effect=error), \
                     self.assertRaises(config.Unavailable):
                 plans.plan_host_win('2')
@@ -101,7 +101,8 @@ class NativeToolchainTest(unittest.TestCase):
         def exists(path):
             return path.name != missing
 
-        with mock.patch.object(config, 'WINDOWS', True), \
+        with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(), \
+                mock.patch.object(workspace, 'gcc_version', return_value='16.2.0'), \
                 mock.patch.object(toolchains, 'need_yaml'), \
                 mock.patch.object(Path, 'is_file', exists), \
                 mock.patch.dict(os.environ, {'PATH': 'C:/Strawberry/c/bin'}):
@@ -110,19 +111,19 @@ class NativeToolchainTest(unittest.TestCase):
     def test_windows_ignores_strawberry_and_keeps_ucrt_runtime_first(self):
         steps = self.windows_plan()
         configure = steps[0]
-        self.assertEqual(configure.argv[0], (config.QT_DIRS[1] / 'cmake.exe').as_posix())
-        self.assertIn('-DCMAKE_C_COMPILER=' + (config.UCRT_BIN / 'gcc.exe').as_posix(),
+        self.assertEqual(configure.argv[0], (QT_DIRS[1] / 'cmake.exe').as_posix())
+        self.assertIn('-DCMAKE_C_COMPILER=' + (UCRT_BIN / 'gcc.exe').as_posix(),
                       configure.argv)
-        self.assertIn('-DCMAKE_CXX_COMPILER=' + (config.UCRT_BIN / 'g++.exe').as_posix(),
+        self.assertIn('-DCMAKE_CXX_COMPILER=' + (UCRT_BIN / 'g++.exe').as_posix(),
                       configure.argv)
-        self.assertIn('-DCMAKE_MAKE_PROGRAM=' + (config.QT_DIRS[2] / 'ninja.exe').as_posix(),
+        self.assertIn('-DCMAKE_MAKE_PROGRAM=' + (QT_DIRS[2] / 'ninja.exe').as_posix(),
                       configure.argv)
         build = configure.argv[configure.argv.index('-B') + 1]
         self.assertEqual(build, 'firmware/test/native/build/ucrt64')
         for step in steps:
             self.assertIn(build, step.argv)
-            self.assertEqual(step.env['PATH'].split(';')[0], str(config.UCRT_BIN))
-        self.assertEqual(steps[2].argv[0], (config.QT_DIRS[1] / 'ctest.exe').as_posix())
+            self.assertEqual(step.env['PATH'].split(';')[0], str(UCRT_BIN))
+        self.assertEqual(steps[2].argv[0], (QT_DIRS[1] / 'ctest.exe').as_posix())
 
     def test_missing_windows_tool_never_falls_back_to_path(self):
         for tool in ('gcc.exe', 'g++.exe', 'cmake.exe', 'ctest.exe', 'ninja.exe'):
@@ -161,7 +162,7 @@ class ArmToolchainTest(unittest.TestCase):
             arm_bin.mkdir(parents=True)
             (arm_bin / 'arm-none-eabi-gcc.exe').write_bytes(b'')
             good = subprocess.CompletedProcess([], 0, stdout=config.ARM_GCC_VERSION + '\n', stderr='')
-            with mock.patch.object(config, 'WINDOWS', True), \
+            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(), \
                     mock.patch.object(Path, 'is_file', return_value=True), \
                     mock.patch.object(toolchains.subprocess, 'run', return_value=good), \
                     mock.patch.object(toolchains, 'ccache_env', side_effect=lambda env: env), \
@@ -169,14 +170,14 @@ class ArmToolchainTest(unittest.TestCase):
                 steps = plans.plan_fw_h723('4')
             path = steps[0].env['PATH'].split(';')
             self.assertEqual(path[0], str(arm_bin))
-            self.assertEqual(path[1], str(config.QT_DIRS[1]))
+            self.assertEqual(path[1], str(QT_DIRS[1]))
             self.assertIn(f'-DCMAKE_TOOLCHAIN_FILE={(config.ROOT / "firmware/platforms/stm32/cmake/arm-none-eabi.cmake").as_posix()}',
                           steps[0].argv)
             self.assertTrue(steps[0].warning_free)
             self.assertTrue(steps[1].warning_free)
 
             bad = subprocess.CompletedProcess([], 0, stdout='13.2.1\n', stderr='')
-            with mock.patch.object(config, 'WINDOWS', True), \
+            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(), \
                     mock.patch.object(Path, 'is_file', return_value=True), \
                     mock.patch.object(toolchains.subprocess, 'run', return_value=bad), \
                     mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local), 'PATH': ''}):
@@ -206,13 +207,13 @@ class PicoSdkToolchainTest(unittest.TestCase):
                 f'set(PICO_SDK_VERSION_REVISION {patch})\n',
                 encoding='utf-8',
             )
-            with mock.patch.object(config, 'WINDOWS', True), \
+            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(), \
                     mock.patch.object(toolchains, 'arm_toolchain_env',
                                       return_value={'PATH': 'arm', 'LOCALAPPDATA': str(local)}), \
                     mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local)}, clear=True):
                 steps = plans.plan_fixture('4')
             self.assertEqual(steps[0].env['PICO_SDK_PATH'], sdk_dir.as_posix())
-            self.assertEqual(steps[0].argv[:4], [(config.QT_DIRS[1] / 'cmake.exe').as_posix(), '-S', 'fixture', '-B'])
+            self.assertEqual(steps[0].argv[:4], [(QT_DIRS[1] / 'cmake.exe').as_posix(), '-S', 'fixture', '-B'])
             self.assertTrue(steps[0].warning_free)
             self.assertTrue(steps[1].warning_free)
 

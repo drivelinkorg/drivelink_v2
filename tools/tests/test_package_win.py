@@ -115,7 +115,57 @@ class OutputNameTest(unittest.TestCase):
         self.assertIn('OutputBaseFilename=DriveLink-{#AppVersion}-setup', script)
 
 
+QT_ROOT = Path('C:/Qt/6.12.0/mingw_64')
+QT_DIRS = [Path('C:/Qt/Tools') / name for name in package_win.workspace.QT_TOOL_DIRS]
+
+
+def fake_qt(root=QT_ROOT, tools=Path('C:/Qt/Tools')):
+    """Patch the resolver: the Qt kit at `root`, its tools at `tools`."""
+    workspace = package_win.workspace
+    found = {'qt.root': root, 'qt.tools': tools}
+
+    def resolve(key, env=None, settings=None):
+        return workspace.Found(workspace.ITEMS[key], found.get(key), 'detected' if found.get(key) else '')
+    return mock.patch.object(workspace, 'resolve', side_effect=resolve)
+
+
+class QtLocationTest(unittest.TestCase):
+    def run_build(self, **qt):
+        calls = []
+
+        def fake_run(argv, **kwargs):
+            calls.append([str(arg) for arg in argv])
+            stdout = '13.1.0\n' if str(argv[0]).endswith('g++.exe') else ''
+            return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr='')
+
+        with tempfile.TemporaryDirectory() as folder, fake_qt(**qt), \
+                mock.patch.object(package_win, 'run', side_effect=fake_run), \
+                mock.patch.dict(os.environ, {'DRIVELINK_DEPS_CACHE': '', 'PATH': ''}, clear=False):
+            package_win.build(Path(folder), 4)
+        return calls
+
+    def test_qt_at_the_preset_path_keeps_the_preset(self):
+        calls = self.run_build()
+        self.assertEqual(calls[0][0], str(QT_DIRS[0] / 'g++.exe'))
+        self.assertEqual(calls[1], ['cmake', '--preset', package_win.PRESET])
+
+    def test_qt_elsewhere_is_passed_to_the_release_configure(self):
+        calls = self.run_build(root=Path('D:/Qt/6.12.0/mingw_64'), tools=Path('D:/Qt/Tools'))
+        self.assertEqual(calls[0][0], str(Path('D:/Qt/Tools/mingw1310_64/bin/g++.exe')))
+        self.assertIn('-DCMAKE_CXX_COMPILER=D:/Qt/Tools/mingw1310_64/bin/g++.exe', calls[1])
+        self.assertIn('-DCMAKE_PREFIX_PATH=D:/Qt/6.12.0/mingw_64', calls[1])
+
+    def test_a_missing_qt_is_a_missing_prerequisite_with_the_fix(self):
+        with fake_qt(root=None, tools=None), self.assertRaisesRegex(package_win.Unavailable, 'DRIVELINK_QT_ROOT'):
+            package_win.check_tools()
+
+
 class BuildDepsCacheTest(unittest.TestCase):
+    def setUp(self):
+        patcher = fake_qt()
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_build_passes_fetchcontent_base_dir_when_set(self):
         calls = []
 

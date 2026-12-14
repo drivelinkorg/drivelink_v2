@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 
-from . import config, toolchains
+from . import config, toolchains, workspace
 
 # The S3 aux target's two board files, each in its own build directory under
 # aux_controller/targets/esp32s3/build/.
@@ -118,16 +118,21 @@ def cmake_native_steps(source, jobs, extra):
     options = []
     if config.WINDOWS:
         # Name every tool so Strawberry (or Qt's MinGW) cannot win via PATH.
-        cmake = (config.QT_DIRS[1] / 'cmake.exe').as_posix()
-        ctest = (config.QT_DIRS[1] / 'ctest.exe').as_posix()
-        ninja = (config.QT_DIRS[2] / 'ninja.exe').as_posix()
-        cc, cxx = [(config.UCRT_BIN / name).as_posix() for name in ('gcc.exe', 'g++.exe')]
+        qt_dirs, ucrt = workspace.qt_dirs(), workspace.ucrt_bin()
+        cmake = (qt_dirs[1] / 'cmake.exe').as_posix()
+        ctest = (qt_dirs[1] / 'ctest.exe').as_posix()
+        ninja = (qt_dirs[2] / 'ninja.exe').as_posix()
+        cc, cxx = [(ucrt / name).as_posix() for name in ('gcc.exe', 'g++.exe')]
         missing = [tool for tool in (cmake, ctest, ninja, cc, cxx) if not Path(tool).is_file()]
         if missing:
-            raise config.Unavailable('native tests need MSYS2 UCRT64 GCC 16.2 and Qt CMake/Ninja; '
-                                     'missing: ' + ', '.join(missing))
+            raise config.Unavailable(f'native tests need MSYS2 UCRT64 GCC {workspace.UCRT_GCC_MAJOR} and '
+                                     'Qt CMake/Ninja; missing: ' + ', '.join(missing))
         env = dict(os.environ)
-        env['PATH'] = ';'.join([str(config.UCRT_BIN), *map(str, config.QT_DIRS[1:]), env['PATH']])
+        env['PATH'] = ';'.join([str(ucrt), *map(str, qt_dirs[1:]), env['PATH']])
+        version = workspace.gcc_version(cc, env)
+        if workspace.major(version) != workspace.UCRT_GCC_MAJOR:
+            raise config.Unavailable(f'native tests need MSYS2 UCRT64 GCC {workspace.UCRT_GCC_MAJOR}, '
+                                     f'found {version!r} at {cc}; update MSYS2 (pacman -Syu in its UCRT64 shell)')
         env = toolchains.ccache_env(env)
         build += '/ucrt64'  # never reuse a Strawberry CMake cache or object
         options = [f'-DCMAKE_C_COMPILER={cc}', f'-DCMAKE_CXX_COMPILER={cxx}',
@@ -143,9 +148,9 @@ def cmake_native_steps(source, jobs, extra):
     ]
 
 
-def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4):
+def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4, options=()):
     superbuild = config.ROOT / 'host/superbuild'
-    configure = ['cmake', '--preset', configure_preset]
+    configure = ['cmake', '--preset', configure_preset, *options]
     deps = (env if env is not None else os.environ).get('DRIVELINK_DEPS_CACHE')
     if deps:
         deps_arg = deps.replace('\\', '/') if config.WINDOWS else deps
@@ -163,36 +168,42 @@ def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4):
     ]
 
 
-def plan_host_win(jobs):
-    missing = [str(d) for d in config.QT_DIRS if not d.is_dir()]
+def qt_kit_env():
+    """os.environ with Qt's MinGW, CMake and Ninja first on PATH, MinGW checked."""
+    qt_dirs = workspace.qt_dirs()
+    missing = [str(d) for d in qt_dirs if not d.is_dir()]
     if missing:
-        raise config.Unavailable('Qt tools not found: ' + ', '.join(missing))
+        raise config.Unavailable('Qt tools not found: ' + ', '.join(missing) + '; '
+                                 + workspace.ITEMS['qt.tools'].install)
     env = dict(os.environ)
-    env['PATH'] = ';'.join([*map(str, config.QT_DIRS), env['PATH']])
+    env['PATH'] = ';'.join([*map(str, qt_dirs), env['PATH']])
     # Fail explicitly if the selected directory contains another compiler;
     # neither runner PATH defaults nor another MinGW kit enforce our floor.
-    compiler = config.QT_DIRS[0] / 'g++.exe'
-    try:
-        version = subprocess.run([str(compiler), '-dumpfullversion'], env=env,
-                                 capture_output=True, text=True, check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError) as error:
-        raise config.Unavailable(f'cannot query Qt MinGW compiler {compiler}: {error}') from error
-    if version != '13.1.0':
-        raise config.Unavailable(f'host-win requires Qt MinGW GCC 13.1.0, found {version!r}')
-    env = toolchains.ccache_env(env)
+    compiler = qt_dirs[0] / 'g++.exe'
+    version = workspace.gcc_version(compiler, env)
+    if version is None:
+        raise config.Unavailable(f'cannot query Qt MinGW compiler {compiler}')
+    if version != workspace.QT_MINGW_GCC:
+        raise config.Unavailable(f'host-win requires Qt MinGW GCC {workspace.QT_MINGW_GCC}, '
+                                 f'found {version!r} at {compiler}')
+    return env
+
+
+def plan_host_win(jobs):
+    env = toolchains.ccache_env(qt_kit_env())
+    # The preset names C:/Qt; a Qt installed elsewhere is passed explicitly.
+    options = workspace.qt_cmake_options()
     # Concurrent vdev suites can miss request deadlines on Windows runners.
-    return plan_host('windows-mingw', 'windows-mingw', jobs, env, ctest_cap=1)
+    return plan_host('windows-mingw', 'windows-mingw', jobs, env, ctest_cap=1, options=options)
 
 
 def plan_installer(jobs):
     """The Release staging directory, its self-contained smoke and the installer."""
-    plan_host_win(jobs)  # the same Qt MinGW 13.1 prerequisites
+    env = toolchains.ccache_env(qt_kit_env())  # the same Qt MinGW 13.1 prerequisites
+    workspace.qt_root()  # windeployqt and the kit's plugins
     iscc = shutil.which('ISCC') or next((str(d / 'ISCC.exe') for d in config.ISCC_DIRS if (d / 'ISCC.exe').is_file()), None)
     if not iscc:
         raise config.Unavailable('Inno Setup 6 not found; run: winget install --id JRSoftware.InnoSetup -e')
-    env = dict(os.environ)
-    env['PATH'] = ';'.join([*map(str, config.QT_DIRS), env['PATH']])
-    env = toolchains.ccache_env(env)
     py = config.python()
     return [
         config.Step('build and stage', [py, 'tools/package_win.py', '--jobs', jobs, '--no-smoke', '--no-installer'],
@@ -442,7 +453,7 @@ def plan_aux_s3(jobs):
 
 def plan_fw_h723(jobs):
     env = toolchains.arm_toolchain_env()
-    cmake = (config.QT_DIRS[1] / 'cmake.exe').as_posix() if config.WINDOWS else 'cmake'
+    cmake = workspace.qt_cmake().as_posix() if config.WINDOWS else 'cmake'
     toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
     steps = []
     for mode in config.H723_STARTUP_TESTS:
@@ -454,7 +465,7 @@ def plan_fw_h723(jobs):
         configure = [cmake, '-S', config.FW_H723, '-B', build, '-G', 'Ninja',
                      f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', f'-DDRIVELINK_H723_BENCH_STARTUP={mode}']
         if config.WINDOWS:
-            configure.append(f'-DCMAKE_MAKE_PROGRAM={(config.QT_DIRS[2] / "ninja.exe").as_posix()}')
+            configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
         steps.extend([
             config.Step('configure' + suffix, configure, env=env, warning_free=True, kind='build'),
             config.Step('build' + suffix, [cmake, '--build', build, '--parallel', jobs],
@@ -465,11 +476,11 @@ def plan_fw_h723(jobs):
 
 def plan_fixture(jobs):
     env = toolchains.pico_sdk_env()
-    cmake = (config.QT_DIRS[1] / 'cmake.exe').as_posix() if config.WINDOWS else 'cmake'
+    cmake = workspace.qt_cmake().as_posix() if config.WINDOWS else 'cmake'
     build = f'{config.FIXTURE_DIR}/build'
     configure = [cmake, '-S', config.FIXTURE_DIR, '-B', build, '-G', 'Ninja']
     if config.WINDOWS:
-        configure.append(f'-DCMAKE_MAKE_PROGRAM={(config.QT_DIRS[2] / "ninja.exe").as_posix()}')
+        configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
     return [
         config.Step('configure', configure, env=env, warning_free=True, kind='build'),
         config.Step('build', [cmake, '--build', build, '--parallel', jobs],

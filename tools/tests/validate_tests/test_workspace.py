@@ -1,0 +1,263 @@
+"""Tests for the toolchain resolver (tools/validation/workspace.py)."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+
+from ._helpers import _path  # noqa: F401
+from validation import checks, config, plans, state, workspace
+
+
+class Folder(unittest.TestCase):
+    """A temporary folder as the home and the repository root, with no local file."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        for patcher in (mock.patch.object(Path, 'home', return_value=self.root),
+                        mock.patch.object(config, 'ROOT', self.root)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def make(self, *parts):
+        folder = self.root.joinpath(*parts)
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    def local(self, text):
+        (self.root / workspace.LOCAL_FILE).write_text(text, encoding='utf-8')
+
+
+class OrderTest(Folder):
+    def test_variable_then_local_file_then_detection(self):
+        detected = self.make('esp', 'v5.5.2', 'esp-idf')
+        local = self.make('local-idf')
+        variable = self.make('variable-idf')
+        self.assertEqual(workspace.resolve('esp_idf.path', env={}).path, detected)
+        self.assertEqual(workspace.resolve('esp_idf.path', env={}).source, 'detected')
+        self.local(f'[esp_idf]\npath = "{local.as_posix()}"\n')
+        self.assertEqual(workspace.resolve('esp_idf.path', env={}).path, local)
+        self.assertEqual(workspace.resolve('esp_idf.path', env={}).source, 'local file')
+        found = workspace.resolve('esp_idf.path', env={'IDF_PATH': str(variable)})
+        self.assertEqual((found.path, found.source), (variable, 'variable'))
+
+    def test_an_empty_variable_is_unset(self):
+        local = self.make('local-idf')
+        self.local(f'[esp_idf]\npath = "{local.as_posix()}"\n')
+        self.assertEqual(workspace.resolve('esp_idf.path', env={'IDF_PATH': '  '}).path, local)
+
+    def test_a_setting_that_names_a_missing_folder_never_falls_through(self):
+        self.make('esp', 'v5.5.2', 'esp-idf')
+        found = workspace.resolve('esp_idf.path', env={'IDF_PATH': str(self.root / 'nope')})
+        self.assertFalse(found.ok)
+        self.assertIn('IDF_PATH names', found.problem)
+        self.local('[esp_idf]\npath = "nope"\n')
+        found = workspace.resolve('esp_idf.path', env={})
+        self.assertFalse(found.ok)
+        self.assertIn(f'esp_idf.path in {workspace.LOCAL_FILE}', found.problem)
+        with self.assertRaisesRegex(config.Unavailable, 'which is not a folder'):
+            workspace.require('esp_idf.path', env={})
+
+    def test_local_paths_expand_home_and_start_at_the_repository(self):
+        self.make('tools-folder')
+        self.make('.espressif')
+        self.local('[esp_idf]\ntools_path = "~/.espressif"\npython = "tools-folder"\n')
+        self.assertEqual(workspace.resolve('esp_idf.tools_path', env={}).path,
+                         Path(os.path.expanduser('~/.espressif')))
+        self.assertEqual(workspace.resolve('esp_idf.python', env={}).path, self.root / 'tools-folder')
+
+    def test_a_windows_drive_path_is_absolute(self):
+        self.assertEqual(workspace.setting_path('D:/Qt/6.12.0/mingw_64'), Path('D:/Qt/6.12.0/mingw_64'))
+        self.assertEqual(workspace.setting_path('D:\\Qt'), Path('D:\\Qt'))
+
+
+class LocalFileTest(Folder):
+    def test_no_file_is_no_settings(self):
+        self.assertEqual(workspace.local_settings(), {})
+
+    def test_tables_flatten_to_keys(self):
+        self.local('[qt]\nroot = "D:/Qt/6.12.0/mingw_64"\ntools = "D:/Qt/Tools"\n'
+                   '[msys2]\nucrt_bin = "D:/msys64/ucrt64/bin"\n')
+        self.assertEqual(workspace.local_settings(), {
+            'qt.root': 'D:/Qt/6.12.0/mingw_64', 'qt.tools': 'D:/Qt/Tools', 'msys2.ucrt_bin': 'D:/msys64/ucrt64/bin'})
+
+    def test_bad_files_name_the_problem(self):
+        for text, message in (('[qt\n', 'template'),
+                              ('[qt]\nroots = "x"\n', 'unknown key qt.roots'),
+                              ('[qt]\nroot = 3\n', 'folder path in quotes'),
+                              ('qt = "x"\n', 'qt is not a table')):
+            with self.subTest(text=text):
+                self.local(text)
+                with self.assertRaisesRegex(workspace.WorkspaceError, message):
+                    workspace.local_settings()
+
+    def test_the_template_parses_and_names_every_item(self):
+        template = Path(__file__).resolve().parents[3] / workspace.TEMPLATE
+        text = template.read_text(encoding='utf-8')
+        self.local('\n'.join(line[2:] for line in text.splitlines() if re.match(r'# (\[|\w+ = )', line)))
+        self.assertEqual(sorted(workspace.local_settings()), sorted(workspace.ITEMS))
+
+
+class DetectionTest(Folder):
+    def windows(self, path=''):
+        return mock.patch.object(config, 'WINDOWS', True), {'PATH': path}
+
+    def test_qt_kit_is_looked_for_at_c_qt_then_home_then_qmake(self):
+        patch, env = self.windows()
+        with patch:
+            tried = workspace.resolve('qt.root', env=env).tried
+            self.assertEqual(tried, (workspace.PRESET_QT_ROOT, self.root / 'Qt/6.12.0/mingw_64'))
+            home_kit = self.make('Qt', '6.12.0', 'mingw_64')
+            self.assertEqual(workspace.resolve('qt.root', env=env).path, home_kit)
+
+    def test_qt_kit_of_a_qmake_on_path(self):
+        kit = self.make('D', 'Qt', '6.12.0', 'mingw_64')
+        qmake = self.make('D', 'Qt', '6.12.0', 'mingw_64', 'bin') / 'qmake'
+        qmake.write_text('')
+        qmake.chmod(0o755)
+        patch, env = self.windows(str(qmake.parent))
+        with patch:
+            self.assertEqual(workspace.resolve('qt.root', env=env).path, kit.resolve())
+
+    def test_qt_tools_sit_beside_the_kit(self):
+        kit = self.make('Qt', '6.12.0', 'mingw_64')
+        tools = self.make('Qt', 'Tools')
+        patch, env = self.windows()
+        with patch:
+            self.assertEqual(workspace.resolve('qt.tools', env=env).path, tools)
+            env = {'DRIVELINK_QT_ROOT': str(kit)}
+            self.assertEqual(workspace.qt_dirs(env)[1], tools / 'CMake_64/bin')
+
+    def test_qt_and_msys2_are_not_detected_off_windows(self):
+        self.make('Qt', '6.12.0', 'mingw_64')
+        with mock.patch.object(config, 'WINDOWS', False):
+            self.assertIsNone(workspace.resolve('qt.root', env={}).path)
+            self.assertIsNone(workspace.resolve('msys2.ucrt_bin', env={}).path)
+
+    def test_msys2_from_a_ucrt64_gcc_on_path(self):
+        ucrt = self.make('m', 'ucrt64', 'bin')
+        gcc = ucrt / 'gcc'
+        gcc.write_text('')
+        gcc.chmod(0o755)
+        other = self.make('strawberry', 'bin')
+        (other / 'gcc').write_text('')
+        (other / 'gcc').chmod(0o755)
+        with mock.patch.object(config, 'WINDOWS', True):
+            self.assertEqual(workspace.resolve('msys2.ucrt_bin', env={'PATH': str(ucrt)}).path, ucrt)
+            self.assertIsNone(workspace.resolve('msys2.ucrt_bin', env={'PATH': str(other)}).path)
+
+    def test_esp_idf_order(self):
+        with mock.patch.object(config, 'WINDOWS', True):
+            tried = workspace.resolve('esp_idf.path', env={}).tried
+        self.assertEqual(tried, (self.root / 'esp/v5.5.2/esp-idf', Path('C:/esp/v5.5.2/esp-idf'),
+                                 Path('C:/Espressif/frameworks/esp-idf-v5.5.2'), self.root / 'esp/esp-idf'))
+        latest = self.make('esp', 'esp-idf')
+        self.assertEqual(workspace.resolve('esp_idf.path', env={}).path, latest)
+
+    def test_optional_items_are_left_to_esp_idf(self):
+        found = workspace.resolve('esp_idf.tools_path', env={})
+        self.assertEqual((found.path, found.source, found.tried), (None, '', ()))
+
+    def test_the_fix_line_names_where_it_looked_and_how_to_set_it(self):
+        with mock.patch.object(config, 'WINDOWS', True):
+            line = workspace.fix(workspace.resolve('qt.root', env={}))
+        self.assertIn('C:/Qt/6.12.0/mingw_64', line)
+        self.assertIn('qt.root in workspace.local.toml', line)
+        self.assertIn('DRIVELINK_QT_ROOT', line)
+
+
+class VersionTest(Folder):
+    def test_idf_version_reads_version_cmake(self):
+        idf = self.make('idf', 'tools', 'cmake').parents[1]
+        (idf / 'tools/cmake/version.cmake').write_text(
+            'set(IDF_VERSION_MAJOR 5)\nset(IDF_VERSION_MINOR 5)\nset(IDF_VERSION_PATCH 2)\n')
+        self.assertEqual(workspace.idf_version(idf), '5.5.2')
+        self.assertIsNone(workspace.idf_version(self.root / 'missing'))
+
+    def test_tool_versions(self):
+        done = subprocess.CompletedProcess([], 0, stdout='16.2.0\n', stderr='')
+        with mock.patch.object(workspace.subprocess, 'run', return_value=done) as run:
+            self.assertEqual(workspace.gcc_version('g++'), '16.2.0')
+            self.assertEqual(workspace.qt_version(Path('C:/Qt/6.12.0/mingw_64')), '16.2.0')
+        self.assertEqual(run.call_args.args[0], [str(Path('C:/Qt/6.12.0/mingw_64/bin/qmake.exe')),
+                                                 '-query', 'QT_VERSION'])
+        with mock.patch.object(workspace.subprocess, 'run', side_effect=FileNotFoundError):
+            self.assertIsNone(workspace.gcc_version('g++'))
+        self.assertEqual(workspace.major('16.2.0'), 16)
+        self.assertIsNone(workspace.major(None))
+
+
+class QtOptionsTest(Folder):
+    def test_preset_paths_need_no_options_and_others_do(self):
+        env = {'DRIVELINK_QT_ROOT': 'C:/Qt/6.12.0/mingw_64', 'DRIVELINK_QT_TOOLS': 'C:\\Qt\\Tools\\'}
+        with mock.patch.object(Path, 'is_dir', return_value=True):
+            self.assertEqual(workspace.qt_cmake_options(env), [])
+            env = {'DRIVELINK_QT_ROOT': 'D:/Qt/6.12.0/mingw_64', 'DRIVELINK_QT_TOOLS': 'D:/Qt/Tools'}
+            self.assertEqual(workspace.qt_cmake_options(env), [
+                '-DCMAKE_CXX_COMPILER=D:/Qt/Tools/mingw1310_64/bin/g++.exe',
+                '-DCMAKE_PREFIX_PATH=D:/Qt/6.12.0/mingw_64'])
+
+
+class HostWindowsLocationTest(Folder):
+    """host-win with Qt somewhere else, and with a variable that names a missing folder."""
+
+    def test_qt_elsewhere_reaches_the_configure_and_path(self):
+        kit = self.make('Qt', '6.12.0', 'mingw_64')
+        tools = self.make('Qt', 'Tools')
+        for name in workspace.QT_TOOL_DIRS:
+            self.make('Qt', 'Tools', name)
+        done = subprocess.CompletedProcess([], 0, stdout='13.1.0\n', stderr='')
+        env = {'PATH': 'C:/Windows', 'DRIVELINK_QT_ROOT': str(kit), 'DRIVELINK_QT_TOOLS': str(tools)}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(workspace.subprocess, 'run', return_value=done):
+            steps = plans.plan_host_win('2')
+        self.assertIn(f'-DCMAKE_CXX_COMPILER={(tools / "mingw1310_64/bin/g++.exe").as_posix()}', steps[0].argv)
+        self.assertIn(f'-DCMAKE_PREFIX_PATH={kit.as_posix()}', steps[0].argv)
+        self.assertEqual(steps[0].env['PATH'].split(';')[0], str(tools / 'mingw1310_64/bin'))
+
+    def test_a_qt_variable_at_a_missing_folder_stops_host_win_with_the_fix_line(self):
+        missing = self.root / 'no-qt'
+        with mock.patch.dict(os.environ, {'PATH': '', 'DRIVELINK_QT_ROOT': str(missing)}, clear=True):
+            line = workspace.fix(workspace.resolve('qt.tools'))
+            with self.assertRaises(config.Unavailable) as error:
+                plans.plan_host_win('2')
+        self.assertEqual(str(error.exception), line)
+        self.assertIn(f'DRIVELINK_QT_ROOT names {missing}', line)
+
+
+class PassCacheTest(Folder):
+    def test_moving_qt_changes_host_win_and_not_gen(self):
+        by_name = {check.name: check for check in checks.CHECKS}
+        listing = b'tools/validate.py\0'
+        (self.root / 'tools').mkdir()
+        (self.root / 'tools/validate.py').write_text('')
+        first, second = self.make('qt-a'), self.make('qt-b')
+
+        def prints(qt):
+            with mock.patch.dict(os.environ, {'DRIVELINK_QT_ROOT': str(qt), 'DRIVELINK_QT_TOOLS': str(qt)}), \
+                    mock.patch.object(config, 'CI', False), \
+                    mock.patch.object(state, 'git', return_value=listing):
+                return state.fingerprint(by_name['host-win']), state.fingerprint(by_name['gen'])
+
+        host_a, gen_a = prints(first)
+        host_b, gen_b = prints(second)
+        self.assertNotEqual(host_a, host_b)
+        self.assertEqual(gen_a, gen_b)
+
+    def test_every_toolchain_name_is_a_resolver_item(self):
+        for check in checks.CHECKS:
+            for key in check.toolchain:
+                self.assertIn(key, workspace.ITEMS, check.name)
+
+    def test_a_broken_local_file_still_gives_a_fingerprint(self):
+        self.local('[qt\n')
+        self.assertTrue(workspace.fingerprint(('qt.root',)))
+        self.assertEqual(workspace.fingerprint(()), '')
+
+
+if __name__ == '__main__':
+    unittest.main()
