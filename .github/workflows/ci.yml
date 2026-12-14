@@ -893,12 +893,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The three firmware images build in firmware-package.
           - name: firmware/test/uart_comm
             check: fw-s3-hil-app
-          - name: esp32s3 r8-xip image
-            check: fw-s3-r8-xip
-          - name: esp32s3 r2-xip image
-            check: fw-s3-r2-xip
     steps:
       - uses: actions/checkout@v4
       - name: Compiler cache

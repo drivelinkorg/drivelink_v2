@@ -210,8 +210,9 @@ Notes:
 
 ## 9. CI and packaging
 
-- The firmware and `firmware-package` jobs in `.github/workflows/ci.yml` build
-  and package all three images.
+- The `firmware-package` job in `.github/workflows/ci.yml` builds and
+  packages all three images (V4 took the XiP images out of the `firmware`
+  job, which builds them again for nothing).
 - A size check fails when an app passes about 75 % of the 0x1F0000 slot.
 - Release assets and the guide's downloads page list the three zips.
 

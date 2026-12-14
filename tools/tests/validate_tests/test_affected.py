@@ -89,8 +89,9 @@ class AffectedTest(unittest.TestCase):
     def test_firmware_app_selects_the_firmware_builds(self):
         selected_checks, jobs, _ = self.change('firmware/targets/esp32s3/main/app.cpp')
         self.assertEqual(selected_checks, ['gen', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
-        # firmware builds the XiP images; firmware-package builds and packages all three.
-        self.assertEqual(self.running(jobs), {'native-tests', 'firmware', 'firmware-package'})
+        # firmware-package builds and packages all three images; firmware (the
+        # HIL test app) does not build the firmware app.
+        self.assertEqual(self.running(jobs), {'native-tests', 'firmware-package'})
 
     def test_s3_partition_table_also_selects_hil_unit(self):
         selected_checks, _, _ = self.change('firmware/targets/esp32s3/partitions.csv')
@@ -385,7 +386,7 @@ class AffectedTest(unittest.TestCase):
         self.change('firmware/targets/esp32s3/main/app.cpp')
         result, err = self.run_cli('base')
         self.assertEqual(result['checks'], ['gen', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
-        self.assertTrue(result['jobs']['firmware'])
+        self.assertFalse(result['jobs']['firmware'])
         self.assertTrue(result['jobs']['firmware-package'])
         self.assertFalse(result['jobs']['agent'])
         self.assertEqual(result['arches'], ['amd64'])
@@ -589,11 +590,12 @@ class CiJobsTest(unittest.TestCase):
 
     def test_every_check_but_the_local_only_ones_runs_in_ci(self):
         in_ci = {name for spec in ci_affected.CI_JOBS.values() for name in spec.checks}
-        self.assertEqual(in_ci, {check.name for check in checks.CHECKS} - {'ros-jazzy', 'fw-s3'})
+        self.assertEqual(in_ci, {check.name for check in checks.CHECKS}
+                         - {'ros-jazzy', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip'})
 
     def test_firmware_matrix_drops_fw_and_release_keeps_firmware(self):
         include = self.jobs['firmware']['strategy']['matrix']['include']
-        self.assertEqual([entry['check'] for entry in include], ['fw-s3-hil-app', 'fw-s3-r8-xip', 'fw-s3-r2-xip'])
+        self.assertEqual([entry['check'] for entry in include], ['fw-s3-hil-app'])
         release_needs = self.needs(self.jobs['release'])
         self.assertIn('firmware', release_needs)
         self.assertIn('firmware-package', release_needs)
