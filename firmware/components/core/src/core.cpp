@@ -124,6 +124,7 @@ uint8_t closedPinGroups(core_os::PsramMode mode)
         case core_os::PsramMode::None: return group::kNone;
         case core_os::PsramMode::Quad: return group::kPsram;
         case core_os::PsramMode::Octal: return group::kOctal | group::kPsram;
+        case core_os::PsramMode::NotFound: return group::kPsram;
     }
     return group::kAll; // not a mode: close everything
 }

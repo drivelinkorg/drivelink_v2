@@ -44,14 +44,15 @@ size_t freeInternalBytes()
 }
 
 // The mode is a build setting (CONFIG_SPIRAM_MODE_*): PSRAM that came up runs in
-// it. A board whose PSRAM didn't come up (none, or the other mode) boots only
-// with CONFIG_SPIRAM_IGNORE_NOTFOUND, and reports None. Whether its pins are
+// it. A board whose PSRAM didn't come up (none, or the other mode, such as a
+// quad chip under the generic image's octal setting) boots only with
+// CONFIG_SPIRAM_IGNORE_NOTFOUND, and reports NotFound. Whether its pins are
 // driven follows esp_psram_is_initialized(), not whether a heap was added.
 PsramMode psramMode()
 {
 #if CONFIG_SPIRAM
     if (!esp_psram_is_initialized()) {
-        return PsramMode::None;
+        return PsramMode::NotFound;
     }
 #if CONFIG_SPIRAM_MODE_OCT
     return PsramMode::Octal;

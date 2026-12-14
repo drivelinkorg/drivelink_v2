@@ -1,0 +1,6 @@
+# The esp32s3-r2-xip image (quad PSRAM, XiP): add after sdkconfig.defaults,
+# on its own. It is the r8-xip image with PSRAM in quad mode, for R2 modules.
+# PSRAM is required: a board without quad PSRAM stops at boot.
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+# CONFIG_SPIRAM_IGNORE_NOTFOUND is not set

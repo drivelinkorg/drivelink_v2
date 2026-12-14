@@ -31,6 +31,43 @@ def idf_build(cwd, *options):
     return plan
 
 
+def fw_image_options(image):
+    """idf.py options that build one ESP32-S3 image in its own directory.
+
+    generic is the plain `build/` with the repo's `sdkconfig`, as before; the
+    XiP images build in `build_<image>/` with their fragment.
+    """
+    sys.path.insert(0, str(config.ROOT / 'tools'))
+    import s3_images
+    if image == 'generic':
+        return ()
+    build = f'build_{image}'
+    return ('-B', build, '-D', f'SDKCONFIG={build}/sdkconfig', '-D', f'SDKCONFIG_DEFAULTS={s3_images.defaults(image)}')
+
+
+def fw_image_check(image, env=None):
+    """Verify that the image's settings reached its generated sdkconfig.h."""
+    build = 'build' if image == 'generic' else f'build_{image}'
+    header = f'{config.FW_S3}/{build}/config/sdkconfig.h'
+    return config.Step(f'{image} image settings', [config.python(), 'tools/s3_images.py', 'check', image, header],
+                       env=env)
+
+
+def plan_fw_image(image):
+    """Build one ESP32-S3 image at zero warnings, then check its settings.
+
+    An XiP image's sdkconfig is rebuilt from its defaults every time, so a
+    changed fragment is never hidden by the settings of an earlier build.
+    """
+    def plan(jobs):
+        fresh = [] if image == 'generic' else [
+            config.Step(f'{image} fresh sdkconfig', [config.python(), 'tools/s3_images.py', 'fresh', image],
+                        kind='build')]
+        build = idf_build(config.FW_S3, *fw_image_options(image))(jobs)
+        return [*fresh, *build, fw_image_check(image)]
+    return plan
+
+
 def fw_version_matches():
     """True when the S3 build already configured this checkout's exact version."""
     if config.CI:
@@ -51,7 +88,8 @@ def plan_fw_package(jobs):
     """Reconfigure when the cached version differs (or in CI), build, package."""
     options = () if fw_version_matches() else ('reconfigure',)
     build = idf_build(config.FW_S3, *options)(jobs)
-    return [*build, config.Step('package', ['python', 'tools/package_fw.py'], env=build[0].env, kind='build')]
+    return [*build, fw_image_check('generic', build[0].env),
+            config.Step('package', ['python', 'tools/package_fw.py'], env=build[0].env, kind='build')]
 
 
 def plan_hil_unit(_jobs):

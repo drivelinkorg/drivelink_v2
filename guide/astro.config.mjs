@@ -30,6 +30,7 @@ export default defineConfig({
         './src/styles/custom.css',
       ],
       components: {
+        Banner: './src/components/Banner.astro',
         Footer: './src/components/Footer.astro',
       },
       sidebar: [

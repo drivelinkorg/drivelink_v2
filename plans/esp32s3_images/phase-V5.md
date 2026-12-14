@@ -22,8 +22,13 @@ the user.
   devkit keeps `0xBAD5DBE9`, as design §7 says. The hash therefore does not
   see which group a pin is in; `tools/hwcaps/tests/test_gen.py` pins the
   assignment.
-- **PSRAM mode to groups.** `core::closedPinGroups()`: no PSRAM opens both,
-  quad closes `psram`, octal closes both, an unknown mode closes both.
+- **PSRAM mode to groups.** `core::closedPinGroups()`: a build without
+  PSRAM opens both, quad closes `psram`, octal closes both, an unknown mode
+  closes both. PSRAM the build looked for and didn't find (`NotFound`)
+  closes `psram`: the generic image (octal, `CONFIG_SPIRAM_IGNORE_NOTFOUND`)
+  on a quad module finds nothing, yet GPIO26 is still that chip's select.
+  This is stricter than design §7 (which opens both when no PSRAM came up);
+  an R0 board loses GPIO26 under the generic image.
 - **The link too.** A saved link on a pin of a closed group reads as missing
   (`bootLink`, `linkValid`), like one on any other reserved pin. The S3's
   link pins (43/44) are in no group, so this changes nothing today.
@@ -37,11 +42,7 @@ the user.
 - **Kept as the design has it (for V8 and V9).** The opened pins carry no
   `unsafe_at_reset` flag: design §7 has the guide warn that the generic image
   drives GPIO33–37 at boot while it looks for octal PSRAM, rather than refuse
-  outputs there. A build with PSRAM enabled whose PSRAM did not come up
-  reports None and opens both groups, as an R0 board needs; on a module whose
-  PSRAM is of the other mode, GPIO26 would then open while it is still that
-  chip's select. V1's image configurations and V9's R2 board settle whether
-  that case can happen.
+  outputs there.
 
 ## Steps and tests
 

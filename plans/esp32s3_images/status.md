@@ -22,11 +22,11 @@ phase. The phase's planning stage re-rates it.
 | Phase | Scope | Depends on | D | I | State | PR |
 |---|---|---|---|---|---|---|
 | V0 | Plans: design, roadmap, status | | 2 | 6 | in review | on the branch |
-| V1 | Configuration fragments and the 4 MB layout | V0 | 4 | 8 | planned | |
+| V1 | Configuration fragments and the 4 MB layout | V0 | 4 | 8 | merged | [#270](https://github.com/drivelinkorg/drivelink_v2/pull/270) |
 | V2 | bench_fw.py `--image` | V1 | 3 | 6 | planned | |
 | V3 | Packaging and image names | V1 | 3 | 7 | planned | |
 | V4 | CI matrix and size check | V3 | 3 | 6 | planned | |
-| V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | in review | [plan](phase-V5.md) |
+| V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | merged | [#271](https://github.com/drivelinkorg/drivelink_v2/pull/271) |
 | V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | planned | |
 | V7 | HIL runner support | V2 | 4 | 6 | planned | |
 | V8 | Guide | V3, V5 | 2 | 5 | planned | |
@@ -72,11 +72,10 @@ Confirmed with the user on 2026-12-14 after the roadmap was written:
 
 - **OTA from 16 MB boards** (design §5): checked in V9.
 - **An R2 board** for the bench, to test r2-xip and the no-PSRAM fallback.
-- **PSRAM that didn't come up** (V5): it opens both pin groups, which is
-  right for a board without PSRAM, but on a module whose PSRAM is of the
-  other mode GPIO26 is still that chip's select. V1's image configurations
-  and V9's R2 board settle whether this can happen
-  ([phase-V5.md](phase-V5.md)).
+- **PSRAM that didn't come up** (V5): the generic image (octal,
+  ignore-not-found) closes `psram` when it finds none, because a quad chip's
+  select may still be on GPIO26; an R0 board loses GPIO26 under it. V9's R2
+  board checks the quad case ([phase-V5.md](phase-V5.md)).
 
 ## Handoffs
 
@@ -87,6 +86,39 @@ design.
 **V0 (plans).** The design, the roadmap and this status file, on
 `esp32s3_images`. Nothing to build on yet.
 
+**V1 (fragments and the 4 MB layout, [phase-V1.md](phase-V1.md)).** Every
+S3 image is `sdkconfig.defaults` plus at most one fragment:
+`sdkconfig.r8-xip` (was `sdkconfig.xip`) or `sdkconfig.r2-xip`
+(self-contained, quad mode). `partitions.csv` is the 4 MB table with two
+0x1F0000 slots, and every S3 build, the HIL app included, has the 4 MB
+setting. What later phases can use:
+- `tools/s3_images.py`: the image names, `defaults(image)` for
+  `SDKCONFIG_DEFAULTS`, and `check`, which verifies a build's `sdkconfig.h`
+  against its image. V2's `check_config()` and V3's packaging can read it
+  instead of repeating the table.
+- Checks `fw-s3-r8-xip` and `fw-s3-r2-xip` (CI `firmware` job) build the XiP
+  images in `build_<image>/`; `fw-s3` and `fw-s3-package` check the generic
+  image's settings. If V3 makes `fw-s3-package` build all three, these two
+  checks can go.
+- `bench_fw.py xip` builds r8-xip until V2 replaces it with `--image`.
+- `check` also pins `SPI_FLASH_SIZE_OVERRIDE` off (so a 4 MB app behind the
+  old 16 MB bootloader can still reach 0x420000) and `SPIRAM_USE_MALLOC` off.
+  The XiP checks delete `build_<image>/sdkconfig` before each build.
+- A local `sdkconfig` from before V1 keeps the 16 MB setting, and the checks
+  and `bench_fw.py` then refuse it: delete `firmware/targets/esp32s3/sdkconfig`,
+  `build_*/sdkconfig` and `firmware/test/uart_comm/sdkconfig` first.
+- The CI `firmware` job runs all three cells when any one is selected, so the
+  HIL app now builds on every S3 app change. V4 reshapes the matrix.
+
+Known limits: `protocol::kOtaSlotBytes` is still 0x400000 (native OTA and the
+CLI's raw limits only; left for V6). `tools/guide.py`'s fallback for the
+published release stays 16 MB (V8). The bench S3 stays on the F9 16 MB table
+until a USB flash of `normal` from this branch, so the HIL runner's
+partition check refuses it until then. Deferred to V9, in the
+[hardware checklist](../hardware-checklist.md#esp32-s3-images-v1-fragments-and-the-4-mb-layout):
+each image's boot, r2-xip failing clearly on octal PSRAM, and OTA from a
+16 MB-table board.
+
 **V5 (pin groups).** The S3 devkit's GPIO33–37 are group `octal` and
 GPIO26 group `psram` ([hwcaps README](../../hwcaps/README.md), pin groups).
 `core_os::psramMode()` reports the PSRAM that came up; boot turns it into
@@ -96,8 +128,9 @@ keeps both groups closed (`pin_group::kAll`), and vdev reports octal PSRAM so it
 carries is `CoreConfig::closed_pin_groups`, already in the GET_INFO bit
 order; the host applies it with the `closed_groups` arguments of `pinFlags`,
 `isModulePinAllowed` and `CheckOptions`. `hwcaps_hash` is unchanged
-(computed with every group closed). Deviation: the phase plan was written
-without a planning round with the user ([phase-V5.md](phase-V5.md)).
+(computed with every group closed). Deviations: PSRAM looked for and not
+found closes `psram` (stricter than design §7), and the phase plan was
+written without a planning round with the user ([phase-V5.md](phase-V5.md)).
 
 ## Notes for later phases
 

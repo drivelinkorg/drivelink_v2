@@ -241,8 +241,9 @@ TEST_CASE("Boot: the PSRAM that came up closes the S3's pin groups for the layou
 {
     namespace grp = drivelink::hwcaps::pin_group;
     const auto &s3 = drivelink::hwcaps::kBoardEsp32s3Devkit;
-    const std::array<std::pair<core_os::PsramMode, uint8_t>, 3> cases{{
+    const std::array<std::pair<core_os::PsramMode, uint8_t>, 4> cases{{
         {core_os::PsramMode::None, grp::kNone},
+        {core_os::PsramMode::NotFound, grp::kPsram},
         {core_os::PsramMode::Quad, grp::kPsram},
         {core_os::PsramMode::Octal, static_cast<uint8_t>(grp::kOctal | grp::kPsram)},
     }};

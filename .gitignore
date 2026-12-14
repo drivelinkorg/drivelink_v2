@@ -92,6 +92,9 @@ Desktop.ini
 
 # Extra idf.py build dirs (CI config variants, e.g. sdkconfig.ci.nolog)
 build_variant/
+# The XiP image builds (fw-s3-r8-xip, fw-s3-r2-xip)
+build_r8-xip/
+build_r2-xip/
 
 # Local bench hardware inventory (template in docs/bench.example.toml)
 /bench.local.toml

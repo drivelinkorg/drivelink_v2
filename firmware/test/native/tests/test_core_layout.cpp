@@ -523,6 +523,8 @@ TEST_CASE("Core: the PSRAM mode decides which pin groups close")
     CHECK(core::closedPinGroups(core_os::PsramMode::None) == grp::kNone);
     CHECK(core::closedPinGroups(core_os::PsramMode::Quad) == grp::kPsram);
     CHECK(core::closedPinGroups(core_os::PsramMode::Octal) == (grp::kOctal | grp::kPsram));
+    // Looked for and not found: a chip of the other mode may still hold GPIO26.
+    CHECK(core::closedPinGroups(core_os::PsramMode::NotFound) == grp::kPsram);
     CHECK(core::closedPinGroups(static_cast<core_os::PsramMode>(7)) == grp::kAll);
 }
 
