@@ -55,6 +55,12 @@ the repository root through the file's containing directory.
   - Name in the PR what ran locally and what is left to CI.
   Update affected API/Kconfig READMEs in the same PR;
   new components need a README. Pure-logic changes need native tests.
+- **Coverage of your change:** before finishing a code change, run
+  `python3 tools/coverage.py --only <suites you touched> --diff origin/main`
+  (suites: `native`, `aux-native`, `host`, `python`). Add tests for the lines
+  `build/coverage/report/diff-coverage.json` lists as not run, or say in the PR
+  why they can't be tested on the host. `coverage.json` beside it has per-file
+  coverage and uncovered lines.
 
 - Do not restore retired legacy managers/handlers (`motor_manager`, `imu_bmo_055`,
   `time_sync`) or reuse their diagnostic IDs; history is at `legacy-final`.
