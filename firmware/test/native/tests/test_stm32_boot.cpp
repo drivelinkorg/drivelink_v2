@@ -200,9 +200,20 @@ TEST_CASE("stm32_boot: LED codes give distinct patterns per fault handler") {
              LedCode::CrashUsageFault,
              LedCode::CrashWatchdog,
              LedCode::CrashOther,
+             LedCode::SelfTestPass,
+             LedCode::SelfTestFail,
+             LedCode::SelfTestTimingFail,
+             LedCode::LoaderImageCorrupt,
+             LedCode::LoaderNoAppNorFail,
          }) {
         CHECK(counts.insert(blinkCountForCode(code)).second);
     }
+    // The update patterns are steady, not counted bursts.
+    CHECK(blinkCountForCode(LedCode::UpdateInstalling) == 0u);
+    CHECK(ledStateAt(LedCode::UpdateInstalling, 350u));
+    CHECK_FALSE(ledStateAt(LedCode::UpdateInstalling, 450u));
+    CHECK(ledStateAt(LedCode::UpdateRollingBack, 50u));
+    CHECK_FALSE(ledStateAt(LedCode::UpdateRollingBack, 150u));
 
     CHECK(ledCodeForCrash(CrashReason::HardFault) == LedCode::CrashHardFault);
     CHECK(ledCodeForCrash(CrashReason::MemManage) == LedCode::CrashMemManage);
@@ -589,4 +600,31 @@ TEST_CASE("stm32_boot: handoff v5 keeps the crashed image's ELF SHA and migrates
     CHECK(readCrashElf(fresh) == elf);
     clearCrash(fresh);
     CHECK(readCrashElf(fresh) == ElfDigest{});
+}
+
+TEST_CASE("stm32_boot: an image the loader changed starts with a clear startup guard") {
+    HandoffBlock block{};
+    constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
+    constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04000001u};
+
+    CHECK(evaluateEarlyBoot(block, false, kPor, false) == EarlyBootAction::Continue);
+    CHECK(evaluateLoaderBoot(block, kPor, true).launch_app);
+    // Two early watchdog resets of the old image.
+    for (uint32_t attempt = 1u; attempt <= 2u; ++attempt) {
+        CHECK(evaluateEarlyBoot(block, true, kWatchdogReset, false) == EarlyBootAction::Continue);
+        CHECK(evaluateLoaderBoot(block, kWatchdogReset, true).launch_app);
+        CHECK(block.early_failures == attempt);
+    }
+
+    // The next watchdog reset would hold, but the loader installs a new image first.
+    CHECK(evaluateEarlyBoot(block, true, kWatchdogReset, false) == EarlyBootAction::Continue);
+    clearStartupGuard(block);
+    CHECK(validateHandoff(block));
+    CHECK(block.early_failures == 0u);
+    CHECK(block.early_pending == 0u);
+    const auto dec = evaluateLoaderBoot(block, kWatchdogReset, true);
+    CHECK(dec.launch_app);
+    CHECK_FALSE(dec.hold_recovery);
+    CHECK(block.early_failures == 0u);
+    CHECK(block.early_pending == 1u);
 }

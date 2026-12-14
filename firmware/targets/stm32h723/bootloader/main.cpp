@@ -4,6 +4,7 @@
 #include "stm32h7xx_ll_iwdg.h"
 
 #include "board_io.hpp"
+#include "loader_update.hpp"
 #include "stm32_boot/app_vector.hpp"
 #include "stm32_boot/boot_policy.hpp"
 #include "stm32_boot/handoff.hpp"
@@ -94,24 +95,33 @@ int main() {
         target_stm32h723::mem::handoffBlock(), target_stm32h723::mem::eccFlushWord());
     __enable_irq();
 
-    const auto* app_vec =
-        reinterpret_cast<const volatile uint32_t*>(target_stm32h723::mem::kAppFlashOrigin);
-    const uint32_t app_sp = app_vec[0];
-    const uint32_t app_pc = app_vec[1];
-
     stm32_boot::HandoffBlock block{};
     if (!stm32_cm7::readHandoffBlock(*target_stm32h723::mem::handoffBlock(),
                                     block, target_stm32h723::mem::eccFlushWord())) {
         stm32_boot::initEmptyHandoff(block, 0u);
     }
-    const bool app_valid = stm32_boot::isValidAppVectorTable(
-        app_sp,
-        app_pc,
-        target_stm32h723::mem::kAppRamRanges,
-        sizeof(target_stm32h723::mem::kAppRamRanges) /
-            sizeof(target_stm32h723::mem::kAppRamRanges[0]),
-        target_stm32h723::mem::kAppFlashOrigin,
-        target_stm32h723::mem::kAppFlashEnd);
+
+    // Install, roll back or check the app before the startup guard (M9a).
+    const auto update = target_stm32h723::runLoaderUpdate();
+    bool app_valid = false;
+    if (update.engine_ran) {
+        app_valid = update.decision.launch;
+        if (update.decision.image_changed) {
+            stm32_boot::clearStartupGuard(block);
+        }
+    } else {
+        // No NOR: decide from the vector table alone, as before M9a.
+        const auto* app_vec =
+            reinterpret_cast<const volatile uint32_t*>(target_stm32h723::mem::kAppFlashOrigin);
+        app_valid = stm32_boot::isValidAppVectorTable(
+            app_vec[0],
+            app_vec[1],
+            target_stm32h723::mem::kAppRamRanges,
+            sizeof(target_stm32h723::mem::kAppRamRanges) /
+                sizeof(target_stm32h723::mem::kAppRamRanges[0]),
+            target_stm32h723::mem::kAppFlashOrigin,
+            target_stm32h723::mem::kAppFlashEnd);
+    }
 
     const auto decision = stm32_boot::evaluateLoaderBoot(
         block, makeResetCause(block.reset_flags), app_valid);
@@ -125,7 +135,7 @@ int main() {
         NVIC_SystemReset();
     }
 
-    // No valid app in sector 1: quiesce ROM state, set VTOR, and poll SysTick at current SYSCLK.
+    // No app to launch: quiesce ROM state, set VTOR, and poll SysTick at current SYSCLK.
     __disable_irq();
     SysTick->CTRL = 0u;
     for (uint32_t i = 0u; i < (sizeof(NVIC->ICER) / sizeof(NVIC->ICER[0])); ++i) {
@@ -146,7 +156,8 @@ int main() {
     SysTick->VAL = 0u;
     SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
 
-    const auto code = decision.recovery_led;
+    const auto code = decision.hold_recovery ? decision.recovery_led
+                                             : target_stm32h723::holdLedCode(update);
     uint32_t elapsed_ms = 0u;
     uint32_t pressed_ms = 0u;
     for (;;) {

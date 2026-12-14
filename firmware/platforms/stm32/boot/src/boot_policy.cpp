@@ -175,6 +175,14 @@ void prepareDfuRequest(HandoffBlock& block) {
     refreshHandoffCrc(block);
 }
 
+void clearStartupGuard(HandoffBlock& block) {
+    upgradeHandoffToBootPolicy(block);
+    block.early_pending = 0u;
+    block.early_failures = 0u;
+    block.boot_flags &= ~kBootFlagCurrentBootCrashed;
+    refreshHandoffCrc(block);
+}
+
 void prepareIntentionalReboot(HandoffBlock& block, bool clear_startup_guard) {
     upgradeHandoffToBootPolicy(block);
     block.early_pending = 0u;

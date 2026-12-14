@@ -41,6 +41,11 @@ LoaderDecision evaluateLoaderBoot(
     const ResetCause& cause,
     bool app_valid);
 
+/// Clears the startup guard (attempt count, pending flag and current-boot
+/// crash flag) because the loader changed the image in internal flash. Call
+/// before evaluateLoaderBoot(); crash history is kept.
+void clearStartupGuard(HandoffBlock& block);
+
 /// Returns the LED code the running application should display for the current boot.
 LedCode appBootLedCode(const HandoffBlock& block);
 

@@ -78,6 +78,20 @@ SECTIONS
     _estack = .;
   } >DTCM
 
+  /* Flash erase and status polls run from ITCM (stm32_flash). Copied in
+     64-bit words by loader_startup.s; ITCM ECC covers 64-bit words. The
+     first 8 bytes stay unused so no function sits at address 0. */
+  _siramfunc = LOADADDR(.ramfunc);
+  .ramfunc ORIGIN(ITCM) + 8 :
+  {
+    . = ALIGN(8);
+    _sramfunc = .;
+    *(.ramfunc)
+    *(.ramfunc*)
+    . = ALIGN(8);
+    _eramfunc = .;
+  } >ITCM AT> FLASH_LOADER
+
   _sidata = LOADADDR(.data);
   .data :
   {
@@ -117,6 +131,10 @@ SECTIONS
     . = ALIGN(8);
     _e_sram4_retained = .;
   } >SRAM4_RET
+  /* Leave a quarter of sector 0 free for later loader growth (M9a). */
+  ASSERT(LOADADDR(.data) + SIZEOF(.data) <= ORIGIN(FLASH_LOADER) + 96K,
+         "the loader image must stay under 96 KB")
+  ASSERT(LOADADDR(.ramfunc) % 8 == 0, ".ramfunc must load from an 8-byte boundary")
   ASSERT(ADDR(.sram4_retained) >= ORIGIN(SRAM4_RET) + __SRAM4_RESERVED,
          ".sram4_retained overlaps the handoff or crash counter")
 }
