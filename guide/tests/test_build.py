@@ -10,6 +10,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import guide
+import release as dl_release
 
 
 def png_bytes(width, height):
@@ -38,11 +39,12 @@ class GuideTest(unittest.TestCase):
         guide.write(self.site / 'pagefind/pagefind-entry.json', '{}')
         guide.write(self.site / '.nojekyll', '')
 
-    def make_firmware(self, version_str='1.0.0', offset='0x0', flash_size='4MB'):
+    def make_firmware(self, version_str='1.0.0', offset='0x0', flash_size='4MB', image='esp32s3'):
         firmware = self.root / 'firmware'
         settings = {'flash_mode': 'dio', 'flash_freq': '80m', 'flash_size': flash_size}
         package = {
             'version': version_str,
+            'image': image,
             'chip': 'esp32s3',
             'flash_settings': settings,
             'merged': {'offset': offset, 'file': guide.MERGED},
@@ -76,8 +78,8 @@ class GuideTest(unittest.TestCase):
     def test_doc_slugs_include_home_and_all_new_pages(self):
         slugs = guide.doc_slugs()
         self.assertIn('', slugs)
-        self.assertEqual(len(slugs), 49)
-        for slug in ('start', 'apt', 'flash', 'pc/config', 'pc/settings', 'pc/servo',
+        self.assertEqual(len(slugs), 50)
+        for slug in ('start', 'apt', 'flash', 'firmware-images', 'pc/config', 'pc/settings', 'pc/servo',
                      'concepts/protocol', 'reference/cli', 'reference/vdev'):
             self.assertIn(slug, slugs)
 
@@ -116,6 +118,13 @@ class GuideTest(unittest.TestCase):
         self.assertFalse(data['releaseMode'])
         self.assertTrue(data['fingerprintIsOfficial'])
         self.assertFalse(data['flasher']['available'])
+        # The esptool flags are those of the zips the download links name.
+        release = guide.version.base()
+        expected = '4MB' if guide.has_image_zips(release) else '16MB'
+        self.assertEqual(data['esptool']['flashSize'], expected)
+        self.assertIn(f'--flash_size {expected}', data['esptool']['command'])
+        self.assertEqual(data['firmware'], guide.firmware_entries(release))
+        self.assertNotIn('firmware', data['assets'])
         self.assertEqual(len(data['screenshots']), 15)
         self.assertTrue(all(not s['available'] for s in data['screenshots'].values()))
         self.assertIn('protocol', data)
@@ -133,6 +142,42 @@ class GuideTest(unittest.TestCase):
         self.assertEqual(entries['gui_amd64']['filename'], 'drivelink_1.0.0~ubuntu26.04_amd64.deb')
         self.assertTrue(entries['gui_amd64']['url'].endswith('/drivelink_1.0.0.ubuntu26.04_amd64.deb'))
 
+    def test_firmware_links_name_a_zip_per_image_after_the_single_image_releases(self):
+        # Up to v0.3.2: one zip for the 16 MB table, and the pages say the images aren't out.
+        single = guide.firmware_entries('0.3.2')
+        self.assertFalse(single['images'])
+        self.assertEqual(single['flashSize'], '16 MB')
+        self.assertEqual([p['filename'] for p in single['packages']], ['drivelink-firmware-0.3.2.zip'])
+        self.assertIsNone(single['packages'][0]['image'])
+        self.assertEqual(single['packages'][0]['url'],
+                         guide.PROJECT + '/releases/download/v0.3.2/drivelink-firmware-0.3.2.zip')
+
+        # Every later release: one zip per image, generic first, as the release job publishes them.
+        for release in ('0.3.3', '0.4.0', '1.0.0'):
+            entries = guide.firmware_entries(release)
+            self.assertTrue(entries['images'])
+            self.assertEqual(entries['flashSize'], '4 MB')
+            self.assertEqual([p['image'] for p in entries['packages']],
+                             ['esp32s3', 'esp32s3-r8-xip', 'esp32s3-r2-xip'])
+            self.assertEqual([p['filename'] for p in entries['packages']],
+                             dl_release.firmware_assets(release))
+            for package in entries['packages']:
+                self.assertEqual(package['url'], guide.asset_url(package['filename'], release))
+
+    def test_esptool_flags_follow_the_linked_release(self):
+        package = {'flash_settings': {'flash_mode': 'dio', 'flash_size': '4MB', 'flash_freq': '40m'}}
+        # The single-image release keeps its 16 MB flags, even beside a newer local package.
+        self.assertEqual(guide.esptool_settings('0.3.2', None)['flash_size'], '16MB')
+        self.assertEqual(guide.esptool_settings('0.3.2', package)['flash_size'], '16MB')
+        # Later releases: the package's flags, or the images' 4 MB flags without one.
+        self.assertEqual(guide.esptool_settings('0.4.0', package), package['flash_settings'])
+        self.assertEqual(guide.esptool_settings('0.4.0', None), guide.IMAGE_SETTINGS)
+        self.assertEqual(guide.esptool_settings('0.4.0', {'flash_settings': None}), guide.IMAGE_SETTINGS)
+        self.assertEqual(
+            guide.esptool_command(guide.IMAGE_SETTINGS),
+            '-m esptool --chip esp32s3 -p PORT -b 921600 write_flash '
+            '--flash_mode dio --flash_size 4MB --flash_freq 80m 0x0 drivelink-merged.bin')
+
     def test_firmware_manifest_staging_and_esptool_share_input(self):
         firmware = self.make_firmware('1.0.0')
         info = guide.firmware_info(firmware, '1.0.0', strict=True)
@@ -140,6 +185,7 @@ class GuideTest(unittest.TestCase):
         flasher = guide.stage_public_firmware(public_dir, firmware, info)
         self.assertTrue(flasher['available'])
         self.assertEqual(flasher['version'], '1.0.0')
+        self.assertEqual(flasher['image'], 'esp32s3')
         self.assertEqual(flasher['manifestUrl'], '/drivelink_v2/flash/manifest.json')
         self.assertEqual(flasher['scriptUrl'], '/drivelink_v2/esp-web-tools/install-button.js')
 
@@ -149,7 +195,7 @@ class GuideTest(unittest.TestCase):
             {'chipFamily': 'ESP32-S3', 'parts': [{'path': guide.MERGED, 'offset': 0}]},
         ])
         self.assertEqual((public_dir / 'flash' / guide.MERGED).read_bytes(), b'firmware fixture')
-        self.assertIn('--flash_size 4MB', guide.esptool_command(info))
+        self.assertIn('--flash_size 4MB', guide.esptool_command(guide.esptool_settings('1.0.0', info)))
 
         # Clearing firmware removes previously staged flash/ directory.
         cleared = guide.stage_public_firmware(public_dir, None, None)
@@ -167,6 +213,12 @@ class GuideTest(unittest.TestCase):
         old_size = self.make_firmware('1.0.0', flash_size='16MB')
         with self.assertRaisesRegex(guide.GuideError, 'flash_size: 16MB'):
             guide.firmware_info(old_size, '1.0.0', strict=True)
+
+        # The web flasher installs the generic image, which runs on any board.
+        for image in ('esp32s3-r8-xip', 'esp32s3-r2-xip', None):
+            xip = self.make_firmware('1.0.0', image=image)
+            with self.assertRaisesRegex(guide.GuideError, 'needs the esp32s3 image'):
+                guide.firmware_info(xip, '1.0.0', strict=True)
 
     def test_strict_release_validation_and_screenshot_staging(self):
         public_dir = self.root / 'public'
@@ -318,6 +370,7 @@ class GuideTest(unittest.TestCase):
         data = json.loads(guide.read(out_json))
         self.assertTrue(data['flasher']['available'])
         self.assertEqual(data['flasher']['version'], '0.3.1')
+        self.assertIsNone(data['flasher']['image'])
         self.assertEqual((public_dir / 'flash' / guide.MERGED).read_bytes(), b'published merged bin')
         self.assertTrue(data['screenshots']['connect']['available'])
         self.assertTrue(data['screenshots']['device']['available'])
@@ -338,6 +391,16 @@ class GuideTest(unittest.TestCase):
         data_astro = json.loads(guide.read(out_astro))
         self.assertTrue(data_astro['screenshots']['device-settings']['available'])
         self.assertFalse(data_astro['screenshots']['connect']['available'])
+
+        # A published release with a zip per image put the generic image in the web flasher.
+        manifest['version'] = '0.4.0'
+        guide.write(published / 'flash/manifest.json', json.dumps(manifest))
+        guide.prepare_astro(
+            self.prepare_args(from_published=published),
+            public_dir=self.root / 'public-images', output=self.root / 'generated-images.json',
+        )
+        data_images = json.loads(guide.read(self.root / 'generated-images.json'))
+        self.assertEqual(data_images['flasher']['image'], 'esp32s3')
 
         # Release builds must not reuse published assets.
         with self.assertRaisesRegex(guide.GuideError, 'cannot reuse published assets'):
