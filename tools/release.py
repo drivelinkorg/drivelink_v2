@@ -8,8 +8,8 @@
 Updates VERSION and the five package.xml files, checks version consistency,
 runs the selected local validation (gen by default), commits, creates the
 annotated tag v<version>, and pushes main and the tag to origin. CI then runs
-every check on the tag and publishes the GitHub Release, apt repository, and
-user guide.
+every check on the tag and publishes the GitHub Release (one firmware zip per
+ESP32-S3 image, see firmware_assets), apt repository, and user guide.
 
 Exit codes: 0 ok, 1 failed or refused, 130 cancelled.
 """
@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 
+import s3_images
 import version as dl_version
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,6 +38,11 @@ def normalize_version(raw):
     if not dl_version.SEMVER.match(text):
         raise ReleaseError(f'version must be MAJOR.MINOR.PATCH (got {raw!r})')
     return text
+
+
+def firmware_assets(version):
+    """The firmware zips a release of `version` publishes, one per ESP32-S3 image."""
+    return [f'drivelink-firmware-{version}-{s3_images.name(image)}.zip' for image in s3_images.IMAGES]
 
 
 def semver_tuple(text):
@@ -136,6 +142,7 @@ def execute(args, root=ROOT, prompt_fn=confirm, validate_fn=run_validation):
     print(f'  files:      {", ".join(files)}')
     print(f'  validation: {args.validate}')
     print(f'  tag:        {tag} ("DriveLink {new_version}")')
+    print(f'  firmware:   {", ".join(firmware_assets(new_version))}')
     print(f'  push:       {"no (--no-push)" if args.no_push else f"{args.remote} (main and {tag})"}')
 
     if args.dry_run:
