@@ -1,12 +1,12 @@
 ---
 title: Connect and tour
-description: Connect a flashed ESP32-S3 to the DriveLink desktop app over USB-to-UART, verify the firmware version, and tour the main screens.
+description: Connect a flashed board to the DriveLink desktop app over USB, check its firmware and board, and tour the main screens.
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 import PhotoSlot from '../../../components/PhotoSlot.astro';
 
-You need the installed app, an ESP with [DriveLink firmware](/drivelink_v2/flash/), and a USB data cable. Keep the motor driver disconnected. At the end you’ll see the firmware version and know where to configure and monitor the board.
+You need the installed app, a board with [DriveLink firmware](/drivelink_v2/flash/), and a USB data cable. [Supported boards](/drivelink_v2/reference/boards/) lists the boards and how each connects. Keep the motor driver disconnected. At the end you’ll see the firmware version and know where to configure and monitor the board.
 
 <PhotoSlot
   title="Bare ESP32-S3-DevKitC-1 on USB"
@@ -16,12 +16,16 @@ You need the installed app, an ESP with [DriveLink firmware](/drivelink_v2/flash
 
 <Steps>
 
-1. Plug the cable into the board’s **USB-to-UART** port, the same port you used to flash it. Open **Connect** in the app and choose **Serial**. A new port should appear under **Serial ports**. If you see several ports, unplug and replug the cable and watch which entry disappears and returns.
-2. Select that port, leave **Baud** at **Auto** (the app detects the board’s rate automatically, or you can pick a fixed rate), and select **Connect**. The app loads the device, then opens **Device**. Check the firmware version and confirm the board is disarmed.
+1. Plug the cable into the board’s USB port. On the ESP32-S3 DevKitC-1 that is the **USB-to-UART** port, the same port you used to flash it. A board that connects over its own USB port, such as the [WeAct MiniSTM32H723](/drivelink_v2/reference/h723/), has only one. Open **Connect** in the app and choose the **Serial** tab. A new port should appear under **Serial ports**. If you see several ports, unplug and replug the cable and watch which entry disappears and returns. A port where DriveLink has seen a board before shows **Last seen:** and that device’s name or id.
+2. Select that port, leave **Baud** at **Auto** (the app detects the board’s rate automatically, or you can pick a fixed rate), and select **Connect**. The app loads the device, then opens **Device**. On the identity card, check **Firmware** for the firmware version, and check that **Board**, **MCU** and **Transport** match your board. On the ESP32-S3 DevKitC-1 they read `esp32s3_devkit`, `esp32s3` and `uart`. Confirm the board is disarmed.
 
 3. Open **Layout**, **Monitor**, and **Tune** in turn. You should see the loops on **Layout**. **Monitor** is where you can add plots and manual commands. **Tune** is where you can run tests after adding a controller.
 
 </Steps>
+
+The other two tabs on **Connect** open other kinds of device. **TCP (vdev)** opens a [virtual device](/drivelink_v2/reference/vdev/) at its `tcp://` address, so you can try the app without hardware. **Agent (remote)** [connects through `drivelink-agent`](/drivelink_v2/pi/connect/) on a Raspberry Pi.
+
+**Recent devices** lists the devices you connected to before, by device id or name. Select one to connect to it again. Select **Forget this device** (the **x** on its row) to remove it from the list.
 
 If the port is missing, check the data cable and close the browser flasher or any serial terminal. If Ubuntu shows the port but denies access and the port is owned by the `dialout` group, run the following command as your normal desktop user. Sign out and back in, reopen DriveLink, and try the port again.
 
@@ -29,6 +33,12 @@ If the port is missing, check the data cable and close the browser flasher or an
 sudo usermod -aG dialout "$USER"
 ```
 
+If another program holds the port, the app shows the port’s name followed by **is in use by another program. Close it there, then connect again.** Close the serial terminal, flasher or other app that has the port open, then select **Connect** again.
+
+If **Connect** shows **Protocol mismatch**, the board’s firmware speaks a different core protocol version from this app. The card reads **This device speaks core protocol vN; this DriveLink speaks vM**, with the two version numbers, and then **Nothing was changed on the device. Update its firmware with a matching build, or use a DriveLink release for protocol vN.** Flash firmware that matches this app, or use the app release that matches the firmware. A board that runs v0.3.2 firmware needs a full flash: see [Move a v0.3.2 board](/drivelink_v2/pc/update/#move-a-v032-board).
+
 The status bar shows whether you’re connected and armed. **Faults** opens the device’s fault list. Keep the device [disarmed](/drivelink_v2/concepts/safety/) while you wire or edit the layout.
+
+To end the session, select **Disconnect** at the bottom of the left rail, above **Settings**. If the app is controlling the device or the device has unsaved changes, it asks first. Disconnecting sends DISARM when this app has control. Unsaved changes stay on the device until it reboots. The app returns to **Connect**.
 
 [Wire the bench](/drivelink_v2/pc/wire/) when the firmware version and disarmed state are visible.
