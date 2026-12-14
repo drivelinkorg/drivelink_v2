@@ -8,6 +8,8 @@ ask for a wire change.
 
 ---
 
+[Roadmap](roadmap.md) · [Status](status.md)
+
 ## 1. Problem and goals
 
 DriveLink is firmware only: it ships no hardware, and users run it on
@@ -252,6 +254,8 @@ module list comes from the ESP32-S3-WROOM-1 datasheet.
 
 - Whether generic's nightly pass also rebuilds the `bench` and `hil-app`
   images on the generic base, or reruns only the normal-image cases.
+  Proposed: only the normal-image cases. Pending the user; settled before
+  roadmap phase V7.
 - The OTA check from 16 MB boards in §5.
 - An R2 board for the bench (for example an S3 Super Mini) to test r2-xip.
 - The octal-flash image, when someone asks.
