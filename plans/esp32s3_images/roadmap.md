@@ -1,8 +1,8 @@
 # ESP32-S3 firmware images — Roadmap
 
-How the [design](design.md) gets built: phases V0 to V9, each one PR into
-`main` from `esp32s3_images-phase-<id>`, branched from the latest `main`.
-Progress and handoffs live in [status.md](status.md).
+How the [design](design.md) gets built: phases V0 to V10 on the
+`esp32s3_images` integration branch, promoted into `main` once at the end
+(V10). Progress and handoffs live in [status.md](status.md).
 
 This file gives each phase its **scope**, **files**, **cloud checks**,
 **done when** and **depends on**. When a phase starts, its detailed plan is
@@ -13,14 +13,67 @@ and a cloud session can run: builds, native and Python unit tests, generator
 checks, the guide build and vdev. Every check that needs a board, the bench,
 the HIL runner or the RP2350 fixture is recorded as deferred in the
 [hardware checklist](../hardware-checklist.md), naming V9, and runs in V9.
-A missing board does not block a PR, as the root `CLAUDE.md` allows. No
-release is tagged from `main` until V9 is done.
+A missing board does not block a PR, as the root `CLAUDE.md` allows.
+Nothing reaches `main` until V10, so no release carries half of this work.
+
+---
+
+## Branches
+
+- **Integration branch: `esp32s3_images`**, cut from `main` at `e7f995e`.
+  It already holds the plans (V0). Every phase is a PR into it, never into
+  `main`.
+- **Phase branches:** `esp32s3_images-phase-<id>`, cut from the latest
+  `esp32s3_images`.
+- **Staying current with `main`:** before a phase starts, if `main` has
+  moved, merge `origin/main` into `esp32s3_images` in a sync PR
+  (`esp32s3_images-sync-<date>`), as `multi_controller-v13` did. A sync PR
+  only merges; conflicts are resolved there, not in a phase PR.
+- **CI on PRs into the branch:** `ci.yml` and `docs.yml` run on
+  `pull_request` with no branch filter, so a PR into `esp32s3_images` gets
+  the same path-filtered jobs (`--affected` against the PR's base) as a PR
+  into `main`. A push to `esp32s3_images` itself runs no CI (`ci.yml` runs
+  pushes only for `main` and tags); `workflow_dispatch` on the branch gives a
+  full run when one is wanted. No `ci.yml` change is needed for the branch.
+- **Promote (V10):** a last sync PR, then one PR from `esp32s3_images` into
+  `main` with the `ci:full` label.
+
+---
+
+## Dependencies
+
+| Phase | Depends on | Can run alongside |
+|---|---|---|
+| V0 Plans | nothing | |
+| V1 Fragments and 4 MB layout | V0 | V5 |
+| V2 bench_fw `--image` | V1 | V3, V4, V5, V6 |
+| V3 Packaging and image names | V1 | V2, V5 |
+| V4 CI matrix and size check | V3 | V2, V5, V6, V7 |
+| V5 Pin groups | V0 | V1 to V4 |
+| V6 Core v14 | V1, V5 | V2, V4, V7 |
+| V7 HIL runner support | V2 | V4, V6, V8 |
+| V8 Guide | V3, V5 | V4, V6, V7 |
+| V9 Hardware and HIL | V1 to V8 | |
+| V10 Promote | V9 | |
+
+Three tracks after V0:
+
+- **Build:** V1 → V2 → V7, and V1 → V3 → V4.
+- **Pins and wire:** V5 → V6 (V6 also needs V1 for the image name).
+- **Guide:** V8 once V3 and V5 are in.
+
+Phases that run alongside each other still merge one at a time. Expect small
+conflicts in `docs/development.md` (V1 to V4) and `docs/bench.md` (V1, V2,
+V7); the later PR rebases on the branch. V3 and V4 both change
+`tools/package_fw.py`, so they stay in order.
 
 ---
 
 ## Workflow
 
-1. **Start.** Branch `esp32s3_images-phase-<id>` from the latest `main`.
+1. **Start.** If `main` has moved, sync it into `esp32s3_images` first
+   (see Branches). Branch `esp32s3_images-phase-<id>` from the latest
+   `esp32s3_images`.
    Read [status.md](status.md) (this phase's notes and the handoffs it
    links), the design sections the phase implements, this phase's scope, and
    every `CLAUDE.md` on the paths it touches. A phase that needs an earlier
@@ -36,9 +89,9 @@ release is tagged from `main` until V9 is done.
    defers to the hardware checklist with its command, equipment and pass
    criteria, naming V9.
 5. **Close.** Update [status.md](status.md) with the phase state, a handoff
-   note and the deferred checks. Open the PR, naming what ran locally, what is
-   left to CI and what is deferred to V9. Stop for the user before the next
-   phase.
+   note and the deferred checks. Open the PR into `esp32s3_images`, naming
+   what ran locally, what is left to CI and what is deferred to V9. Stop for
+   the user before the next phase.
 
 Design changes found along the way go into [design.md](design.md) in the
 same PR and are noted in status. Ask before changing the wire or a safety
@@ -49,7 +102,8 @@ agreed, and their exact encodings are confirmed with the user at V6's start.
 
 ## V0 — Plans
 
-- **Scope:** design, roadmap and status.
+- **Scope:** design, roadmap and status, committed straight onto
+  `esp32s3_images` as its first commits; they reach `main` with V10.
 - **Files:** `plans/esp32s3_images/`.
 - **Cloud checks:** none (a `plans/` change reruns nothing).
 - **Done when:** the user has reviewed the plans.
@@ -151,7 +205,7 @@ agreed, and their exact encodings are confirmed with the user at V6's start.
 - **Deferred to V9:** on the bench board (N16R8), both groups close at boot
   and a layout on GPIO33–37 is refused with a clear error.
 - **Done when:** the native tests cover both states and every build passes.
-- **Depends on:** V1.
+- **Depends on:** V0 only; it touches no file V1 to V4 change.
 
 ## V6 — Core v14: image name and closed groups
 
@@ -180,7 +234,8 @@ agreed, and their exact encodings are confirmed with the user at V6's start.
   r8-xip board.
 - **Done when:** firmware, vdev and host agree on v14 in tests, and the GUI
   and `config plan` show the vdev board's real pins.
-- **Depends on:** V5 (and V3 for the image names).
+- **Depends on:** V5 (pin groups) and V1 (each image's configuration is
+  where its name comes from).
 
 ## V7 — HIL runner support
 
@@ -212,11 +267,13 @@ agreed, and their exact encodings are confirmed with the user at V6's start.
 - **Cloud checks:** `guide`; `docs.yml` on the PR.
 - **Done when:** the guide builds and the page maps every module marking in
   design §12.
-- **Depends on:** V3.
+- **Depends on:** V3 (zip names) and V5 (the GPIO33–37 behaviour it
+  describes).
 
 ## V9 — Hardware and HIL (last)
 
-Every check deferred by V1 to V8 runs here, on the bench, in this order:
+Every check deferred by V1 to V8 runs here, on the bench, from the head of
+`esp32s3_images`, in this order:
 
 1. **Each image boots** on the bench board (N16R8): flashed with
    `bench_fw.py normal --image <image>`; r2-xip fails clearly at boot on
@@ -246,5 +303,18 @@ Every check deferred by V1 to V8 runs here, on the bench, in this order:
   [status.md](status.md), and fixes for anything the runs find (each fix
   gets its own cloud checks first).
 - **Done when:** every step above passes or is a named deferral, and a
-  nightly on both images is green, which a release tag then needs.
+  nightly on both images is green.
 - **Depends on:** V1 to V8.
+
+## V10 — Promote to `main`
+
+- **Scope:** a last sync PR (`origin/main` into `esp32s3_images`), then one
+  PR from `esp32s3_images` into `main`.
+- **Cloud checks:** CI with the `ci:full` label, every job green, both
+  architectures.
+- **Hardware:** if the sync brought firmware, partition, `hwcaps` or HIL
+  changes from `main`, repeat the affected V9 runs on the promote head;
+  otherwise V9's runs stand. Unrun cases stay in the hardware checklist.
+- **Done when:** the promote PR is merged and status says so; the next
+  release tag then needs a green nightly on both images.
+- **Depends on:** V9.

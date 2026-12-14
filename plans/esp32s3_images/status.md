@@ -1,28 +1,60 @@
 # ESP32-S3 firmware images — Status
 
-[Design](design.md) · [Roadmap](roadmap.md). Each phase is a PR into `main`
-from `esp32s3_images-phase-<id>`, branched from `main`. The `esp32s3_images`
-branch carries only the plans.
+[Design](design.md) · [Roadmap](roadmap.md). Every phase is a PR into the
+`esp32s3_images` integration branch from `esp32s3_images-phase-<id>`,
+branched from `esp32s3_images`. The branch was cut from `main` at `e7f995e`
+on 2026-12-14, carries the plans (V0) as its first commits, takes `main`
+through sync PRs, and is promoted into `main` once (V10). Phases V1 to V8
+are verified in the cloud only; every hardware check waits for V9.
 
-States: planned, in progress, in review, merged.
+States: planned, in progress, in review, merged. A phase split into
+sub-phases gets one row per sub-phase, each with its own ratings.
 
-Ratings (1–10) are planning estimates, as in
-[multi_controller](../multi_controller/status.md): **difficulty (D)** is how
-hard it is to get right, **importance (I)** is what rides on it. The phase's
-planning stage re-rates it.
+Ratings (1–10) are planning estimates, to choose the agent and model for a
+phase. The phase's planning stage re-rates it.
+- **Difficulty (D):** how hard it is to get right: reasoning depth, how
+  subtle the failure modes are (boot, flash layout, the wire), and whether
+  bugs only show on hardware.
+- **Importance (I):** what rides on it: how many later phases build on it,
+  and the cost of a mistake that ships (a board that won't boot or update,
+  the wire, a wrong pin).
 
-| Phase | Scope | D | I | State | PR |
-|---|---|---|---|---|---|
-| V0 | Plans: design, roadmap, status | 2 | 6 | in review | |
-| V1 | Configuration fragments and the 4 MB layout | 4 | 8 | planned | |
-| V2 | bench_fw.py `--image` | 3 | 6 | planned | |
-| V3 | Packaging and image names | 3 | 7 | planned | |
-| V4 | CI matrix and size check | 3 | 6 | planned | |
-| V5 | Pin groups in hwcaps and at boot | 6 | 8 | planned | |
-| V6 | Core v14: image name and closed groups | 7 | 9 | planned | |
-| V7 | HIL runner support | 4 | 6 | planned | |
-| V8 | Guide | 2 | 5 | planned | |
-| V9 | Hardware and HIL (last) | 6 | 9 | planned | |
+| Phase | Scope | Depends on | D | I | State | PR |
+|---|---|---|---|---|---|---|
+| V0 | Plans: design, roadmap, status | | 2 | 6 | in review | on the branch |
+| V1 | Configuration fragments and the 4 MB layout | V0 | 4 | 8 | planned | |
+| V2 | bench_fw.py `--image` | V1 | 3 | 6 | planned | |
+| V3 | Packaging and image names | V1 | 3 | 7 | planned | |
+| V4 | CI matrix and size check | V3 | 3 | 6 | planned | |
+| V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | planned | |
+| V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | planned | |
+| V7 | HIL runner support | V2 | 4 | 6 | planned | |
+| V8 | Guide | V3, V5 | 2 | 5 | planned | |
+| V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | planned | |
+| V10 | Promote `esp32s3_images` → `main` | V9 | 3 | 8 | planned | |
+
+Why the highest ratings:
+- **V6 (7, 9):** a wire bump across firmware, host, GUI, vdev and the
+  agent, plus an app descriptor format change that OTA relies on.
+- **V9 (I 9):** the first time any of this runs on a board: boot of each
+  image, OTA from the old 16 MB table, and the nightly on two images.
+- **V1, V5 (I 8):** V1 changes the flash layout every later phase builds on;
+  V5 changes which pins a layout may use.
+
+## Decisions
+
+Decided with the user in chat on 2026-12-14; the full list is in
+[design §2](design.md#2-decisions-in-brief). The most consequential:
+
+- **Three images** (generic, r8-xip, r2-xip), XiP recommended for boards
+  with PSRAM, picked manually; octal flash deferred.
+- **A 4 MB partition table** for every image.
+- **Runtime pin groups** (option B) reported in GET_INFO, in one core v14
+  bump with the image name.
+- **Armed rules unchanged** in every image.
+- **The XiP images ship on the current HIL tests**; nightly covers r8-xip
+  and generic; a release needs both green.
+- **One integration branch**, promoted to `main` once; hardware tests last.
 
 ## Open points
 
@@ -32,11 +64,23 @@ planning stage re-rates it.
 - **OTA from 16 MB boards** (design §5): checked in V9.
 - **An R2 board** for the bench, to test r2-xip and the no-PSRAM fallback.
 
-## Deferred to V9
-
-Each phase adds its hardware checks here and in the
-[hardware checklist](../hardware-checklist.md) as it closes.
-
 ## Handoffs
 
-None yet.
+One short note per finished phase or sub-phase: what later phases can now
+use (with links to the READMEs), known limits, and deviations from the
+design.
+
+**V0 (plans).** The design, the roadmap and this status file, on
+`esp32s3_images`. Nothing to build on yet.
+
+## Notes for later phases
+
+- **All phases.** Record each hardware check you defer in the
+  [hardware checklist](../hardware-checklist.md), naming V9, and list it
+  under V9 below.
+- **All phases.** `main` keeps moving with other lines (multi-controller,
+  HIL, aux). Sync before each phase, and expect conflicts in
+  `tools/validate.py`, `docs/development.md`, `docs/bench.md` and
+  `tools/hil.py`.
+- **V9.** Deferred hardware checks, added by each phase as it closes:
+  none yet.
