@@ -1,8 +1,8 @@
 ---
-// Until the first release with one zip per ESP32-S3 image, the download links
-// name the single 16 MB zip of the current release (tools/guide.py,
-// firmware_entries). Pages that describe the images say so with this note; it
-// disappears once VERSION names a release that ships them.
+// Up to the last single-image release, the download links name that release's
+// one 16 MB zip (tools/guide.py, firmware_entries), so the images aren't
+// released yet. This note says so; it disappears once VERSION names a release
+// that ships the images.
 import { Aside } from '@astrojs/starlight/components';
 import generated from '../data/generated.json';
 
@@ -10,9 +10,9 @@ const { firmware } = generated;
 ---
 
 {!firmware.images && (
-  <Aside type="note" title="Not released yet">
-    The three <a href={`${generated.basePath}/firmware-images/`}>firmware images</a> come with the
-    first release after v{firmware.release}. Until then, the download links give you the single
-    firmware zip of v{firmware.release}, which needs {firmware.flashSize} of flash.
+  <Aside type="note" title={`Release v${firmware.release}`}>
+    Release v{firmware.release} has a single firmware zip instead of the three
+    <a href={`${generated.basePath}/firmware-images/`}>firmware images</a>. It needs
+    {firmware.flashSize} of flash, and the download links give you that zip.
   </Aside>
 )}

@@ -19,16 +19,19 @@ phase and are listed for the review.
   and reference-build pages link to it.
 - **Pins.** The page says GPIO26 to GPIO32 are kept in every image, GPIO33 to
   GPIO37 too on octal-PSRAM modules, and gives the design §7 warning that the
-  generic image drives GPIO33 to GPIO37 briefly at boot. It does not say the
-  pins are free on boards without octal PSRAM: until V6 the host keeps both
-  groups closed. V6 can add that sentence.
+  generic image drives GPIO33 to GPIO37 briefly at boot. Until V6 the host
+  keeps both groups closed, so an `<Incomplete>` marker says the app keeps
+  GPIO26 to GPIO37 on every board for now; V6 removes it when the host applies
+  the closed groups from GET_INFO.
 - **"Not released yet" follows `VERSION`.** The guide's download links name
   the release in `VERSION` (0.3.2 today, with one 16 MB zip). `tools/guide.py`
   `firmware_entries()` gives one zip per image for any release after 0.3.2
   (`LAST_SINGLE_IMAGE_RELEASE`) and the single zip up to it; the esptool
   command takes that release's flags (16 MB up to 0.3.2, the package's or
   the images' 4 MB after). Up to 0.3.2 the image, flash and downloads pages
-  show a "Not released yet" note (`FirmwareRelease.astro`); the first release
+  show a note that v0.3.2 has a single 16 MB zip instead of the images
+  (`FirmwareRelease.astro`, worded about the current release rather than a
+  future one, per `guide/CLAUDE.md`); the first release
   that ships the images drops it with no guide change. The minimum flash
   size on the home and flash pages comes from the same data.
 - **The web flasher stays the generic image.** `firmware_info()` refuses a
@@ -37,6 +40,16 @@ phase and are listed for the review.
   before the images). XiP images go through the esptool steps with their zip.
 - **Selection.** `tools/guide.py` imports `tools/s3_images.py`, so the
   `guide` check and `docs.yml` now also run for a change there.
+
+## Review
+
+An independent review found no blockers. Fixed: the release note no longer
+speaks of a future release; the pin section carries an `<Incomplete>` marker
+until V6; the esptool link names the esptool steps; the image page says a
+board from before the images runs code from flash like `esp32s3`; the web
+flasher shows its image; the non-generic package is refused without
+`--release` too; the marking list explains the trailing letter in N16R16VA.
+Left: the reference build no longer names 16 MB (the guide describes `main`).
 
 ## Tests
 

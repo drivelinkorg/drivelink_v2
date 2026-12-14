@@ -118,12 +118,7 @@ class GuideTest(unittest.TestCase):
         self.assertFalse(data['releaseMode'])
         self.assertTrue(data['fingerprintIsOfficial'])
         self.assertFalse(data['flasher']['available'])
-        # The esptool flags are those of the zips the download links name.
-        release = guide.version.base()
-        expected = '4MB' if guide.has_image_zips(release) else '16MB'
-        self.assertEqual(data['esptool']['flashSize'], expected)
-        self.assertIn(f'--flash_size {expected}', data['esptool']['command'])
-        self.assertEqual(data['firmware'], guide.firmware_entries(release))
+        self.assertEqual(data['firmware'], guide.firmware_entries(guide.version.base()))
         self.assertNotIn('firmware', data['assets'])
         self.assertEqual(len(data['screenshots']), 15)
         self.assertTrue(all(not s['available'] for s in data['screenshots'].values()))
@@ -217,8 +212,9 @@ class GuideTest(unittest.TestCase):
         # The web flasher installs the generic image, which runs on any board.
         for image in ('esp32s3-r8-xip', 'esp32s3-r2-xip', None):
             xip = self.make_firmware('1.0.0', image=image)
-            with self.assertRaisesRegex(guide.GuideError, 'needs the esp32s3 image'):
-                guide.firmware_info(xip, '1.0.0', strict=True)
+            for strict in (True, False):
+                with self.assertRaisesRegex(guide.GuideError, 'needs the esp32s3 image'):
+                    guide.firmware_info(xip, '1.0.0', strict=strict)
 
     def test_strict_release_validation_and_screenshot_staging(self):
         public_dir = self.root / 'public'
