@@ -368,6 +368,16 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
   the aux bootloader (aux Phase 10) also uses.
 - **The app receives OTA** over the link and writes the staging slot, off
   real-time paths, refused while armed, as today.
+- **Boot state and slots** (M9, D-140 to D-145). The loader keeps an
+  append-only journal of 256-byte records with a CRC each in two 4 KiB
+  sectors of `boot_state`; the newest valid record wins. Each install and
+  rollback step is journalled per 128 KB sector and is idempotent. The
+  H723 reports a logical slot, a generation bit that flips on a finished
+  install and back on a rollback. One unconfirmed boot is allowed. On every
+  boot the loader checks the installed image with the hardware CRC unit;
+  SHA-256 runs at install and rollback. A NOR copy is restored only when
+  the journal shows an install or rollback in progress. The app never
+  programs internal flash, so its flash MPU region stays read-only.
 - **The KV store is littlefs** on the NOR, behind `core_os::KvStore`, off
   real-time paths like NVS today. `kvInit()` formats only a verified blank region after
   mount fails. Preserve nonblank data and return errors on corruption or
@@ -565,8 +575,8 @@ gate and dependencies, and the workflow; progress in
 - The exact v13 encodings (GET_INFO fields, the error category values, the
   crash record and task-stats bodies, unit param ranges and numbering).
 - Which pid.codes test PID, and the pid.codes application (D-75).
-- ~~The NOR partition sizes~~ (M7b, D-108), and the bootloader state record
-  format (M9).
+- ~~The NOR partition sizes~~ (M7b, D-108), ~~and the bootloader state record
+  format~~ (M9a, D-145).
 - The H723 RAM plan and the capture ring size.
 - ~~Whether the `hwcaps` tests join `native` or get their own check.~~
   (M3a: they join `native`.)
