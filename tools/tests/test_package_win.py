@@ -212,7 +212,7 @@ class SplitModeCliTest(unittest.TestCase):
 
     def test_smoke_only_and_installer_only_require_existing_stage(self):
         with tempfile.TemporaryDirectory() as folder:
-            out = Path(folder)
+            out = Path(folder).resolve()  # main() resolves --out; Windows runners' TEMP is an 8.3 short name
             with mock.patch.object(package_win.sys, 'platform', 'win32'):
                 self.assertEqual(package_win.main(['--out', str(out), '--smoke-only']), 1)
                 self.assertEqual(package_win.main(['--out', str(out), '--installer-only']), 1)
