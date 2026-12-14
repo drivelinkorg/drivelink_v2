@@ -436,6 +436,11 @@ TEST_CASE("blobs written without flushing still replace and reopen")
         std::filesystem::temp_directory_path() /
         std::filesystem::path("drivelink-host-nosync-" +
                               std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    // Restores flushing even if a REQUIRE below fails, so later tests stay durable.
+    struct RestoreDurable
+    {
+        ~RestoreDurable() { core_os::native::setDurableWrites(true); }
+    } restore;
     core_os::native::setDurableWrites(false);
     core_os::KvStore a;
     REQUIRE(core_os::native::openFileStore(a, dir) == 0);

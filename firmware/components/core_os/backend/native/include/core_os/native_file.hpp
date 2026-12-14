@@ -8,6 +8,7 @@ namespace core_os::native
 // Default KvStore remains in-memory; each durable blob commits separately.
 Err openFileStore(KvStore &store, const std::filesystem::path &directory);
 // Durable by default: flush each file to disk and replace it write-through.
+// Covers every writeFile caller (KV blobs, boot state, OTA metadata).
 // false keeps the atomic replace but leaves flushing to the OS, which still
 // survives a killed process (not an OS crash or power loss). For test runs,
 // where a flush can take tens of milliseconds on a CI disk.

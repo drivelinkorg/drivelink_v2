@@ -9,5 +9,5 @@
     {"name":"windows-mingw-release", "inherits":"windows-mingw", "binaryDir":"${sourceDir}/build/windows-mingw-release", "cacheVariables":{"CMAKE_BUILD_TYPE":"Release", "BUILD_TESTING":"OFF", "DRIVELINK_GUI_WIN32":"ON"}}
   ],
   "buildPresets": [{"name":"linux","configurePreset":"linux"},{"name":"linux-release","configurePreset":"linux-release"},{"name":"linux-release-no-gui","configurePreset":"linux-release-no-gui"},{"name":"windows-mingw","configurePreset":"windows-mingw"},{"name":"windows-mingw-release","configurePreset":"windows-mingw-release"}],
-  "testPresets": [{"name":"linux","configurePreset":"linux","output":{"outputOnFailure":true},"environment":{"DRIVELINK_VDEV_NO_SYNC":"1"}},{"name":"windows-mingw","configurePreset":"windows-mingw","output":{"outputOnFailure":true},"environment":{"DRIVELINK_VDEV_NO_SYNC":"1"}}]
+  "testPresets": [{"name":"linux","configurePreset":"linux","output":{"outputOnFailure":true}},{"name":"windows-mingw","configurePreset":"windows-mingw","output":{"outputOnFailure":true}}]
 }
