@@ -27,9 +27,11 @@ CI_JOBS = {
     'fw-h723': config.CiJob(('fw-h723',)),
     'fixture': config.CiJob(('fixture',)),
     # docs.yml is the guide's PR check, so a guide change alone doesn't build the
-    # packages this job needs; it runs on PRs when its own inputs change.
+    # packages this job needs; it runs on PRs when its own inputs change (the
+    # screenshot list is rendered by host-linux-tests and checked here).
     'guide-preview': config.CiJob(('guide',), needs=('host-linux-tests', 'firmware-package', 'apt-repo'),
-                                   inputs=('tools/apt_repo.py', 'tools/package_fw.py'), pr_checks=False),
+                                   inputs=('tools/apt_repo.py', 'tools/package_fw.py', 'guide/screenshots.json'),
+                                   pr_checks=False),
     'hil-unit': config.CiJob(('hil-unit',)),
     'native-tests': config.CiJob(('gen', 'native', 'aux-native')),
 }

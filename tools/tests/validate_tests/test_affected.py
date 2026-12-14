@@ -495,9 +495,22 @@ class CiJobsTest(unittest.TestCase):
                              for name in ci_affected.CI_JOBS[need].checks}
                 self.assertEqual(found, expected)
 
+    def test_docs_yml_checks_every_guide_input_on_prs(self):
+        # On a PR the guide check doesn't select guide-preview, so docs.yml must run for its inputs.
+        import yaml
+        doc = yaml.safe_load((config.ROOT / '.github/workflows/docs.yml').read_text(encoding='utf-8'))
+        paths = set((doc.get(True) or doc.get('on'))['pull_request']['paths'])
+        guide = next(c for c in checks.CHECKS if c.name == 'guide')
+        for path in guide.inputs:
+            if path in checks.VALIDATE_INPUTS:  # selects every job, guide-preview included
+                continue
+            with self.subTest(path):
+                self.assertTrue(path in paths or f'{path}/**' in paths, path)
+
     def test_a_job_s_own_inputs_are_what_its_steps_run(self):
         # Artifact-only inputs come from an upstream job's artifact rather than a direct invocation here.
-        artifact_inputs = {('guide-preview', 'tools/package_fw.py')}
+        artifact_inputs = {('guide-preview', 'tools/package_fw.py'),
+                           ('guide-preview', 'guide/screenshots.json')}  # host-linux-tests renders it
         for job, spec in ci_affected.CI_JOBS.items():
             script = '\n'.join(str(step.get('run', '')) for step in self.jobs[job]['steps'])
             for path in spec.inputs:
@@ -508,6 +521,7 @@ class CiJobsTest(unittest.TestCase):
 
     def test_every_script_run_by_a_job_or_its_actions_selects_that_job(self):
         import yaml
+        guide_inputs = next(c for c in checks.CHECKS if c.name == 'guide').inputs
         script_re = re.compile(r'(?:tools|host|firmware)/[A-Za-z0-9_./-]+\.(?:py|sh)')
         action_steps = {}
         for action_yml in (config.ROOT / '.github/actions').glob('*/action.yml'):
@@ -556,6 +570,12 @@ class CiJobsTest(unittest.TestCase):
                             selected_checks, own, _ = ci_affected.affected('base')
                             jobs = ci_affected.ci_jobs(selected_checks, own)
                             self.assertTrue(jobs[job], f'changing {rel} did not select {job}')
+                            pr_jobs = ci_affected.ci_jobs(selected_checks, own, pr=True)
+                            if not pr_jobs[job]:
+                                # Only a job its checks don't select on PRs (guide-preview),
+                                # for a script docs.yml checks on the PR instead.
+                                self.assertFalse(ci_affected.CI_JOBS[job].pr_checks, rel)
+                                self.assertIn(rel, guide_inputs, rel)
                             subprocess.run(['git', 'reset', '-q', '--hard', 'base'],
                                            cwd=root, check=True, capture_output=True)
 

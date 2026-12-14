@@ -9,12 +9,21 @@ on:
       - 'tools/guide.py'
       - 'VERSION'
       - '.github/workflows/docs.yml'
+  # Every input of the guide check (tools/validation/checks.py): this is the
+  # guide's PR check, and ci.yml's guide-preview doesn't run for them on PRs.
   pull_request:
     paths:
       - 'guide/**'
       - 'protocol/defs/**'
+      - 'tools/gen/**'
       - 'tools/guide.py'
+      - 'tools/version.py'
+      - 'tools/setup_linux.sh'
+      - 'host/gui/theme/**'
+      - 'packaging/apt/**'
       - 'VERSION'
+      - 'LICENSE'
+      - 'NOTICE'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
@@ -23,8 +32,10 @@ permissions:
   pages: write
   id-token: write
 
+# Deploys from main queue one at a time; each PR gets its own group so a busy
+# main can't cancel a PR's pending check.
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('docs-{0}', github.ref) || 'pages' }}
   cancel-in-progress: false
 
 jobs:
