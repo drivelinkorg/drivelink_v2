@@ -8,6 +8,26 @@ Figma MCP) returns the variables, text styles and effect styles as JSON:
     python host/gui/theme/gen_theme.py                          # tokens.json -> QML and CSS
     python host/gui/theme/gen_theme.py --check                  # fail if either is stale
 
+Checking Figma for drift needs no full export. Set ``MODE = 'hash'`` on the
+first code line of export_tokens.js, run it through ``use_figma`` (read-only)
+and compare its few bytes with tokens.json:
+
+    python host/gui/theme/gen_theme.py --compare-hash '{"count":167,"hash":"..."}'
+
+It prints ``match`` (exit 0) or what differs (exit 1). On a difference, run
+the export again with ``MODE = 'hash:groups'`` and then ``'hash:<group>'``
+(for example ``'hash:Color'``) and compare each result the same way; the last
+names the variables or styles that changed. ``--hash [groups|<group>]``
+prints the value tokens.json gives for any of those modes.
+
+The hashes are SHA-256. Each entry (a variable, a collection's mode list as
+``@modes``, a text style or an effect style) is hashed as its exported JSON
+with sorted keys, no spaces and numbers written as JavaScript writes them. A
+group hashes its sorted ``key<TAB>hash<LF>`` lines and the file hashes its
+groups' lines the same way. Results shorten hashes to 16 hex digits for the
+file and 8 for a group or an entry. ``hash_report`` here and the end of
+export_tokens.js must stay in step.
+
 Theme.qml is committed and never edited by hand. Colour variables of the
 "Color" collection have a Dark and a Light value; ``Theme.dark`` selects one.
 Primitives stay private (aliases are resolved). Size and Type become numbers
@@ -17,9 +37,12 @@ styles become shadow parameters.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -265,6 +288,103 @@ def render_css(tokens):
     ])
 
 
+def js_number(value):
+    """A number as JavaScript's JSON.stringify writes it."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TokenError(f'expected a number, got {value!r}')
+    if isinstance(value, int):
+        return str(value)
+    if not math.isfinite(value):
+        return 'null'
+    if value.is_integer() and abs(value) < 1e21:
+        return str(int(value))
+    text = repr(value)
+    if 'e' not in text:
+        return text
+    if 1e-6 <= abs(value) < 1e21:
+        # Python switches to exponents below 1e-4, JavaScript below 1e-6.
+        return format(Decimal(text), 'f')
+    mantissa, exponent = text.split('e')
+    return f'{mantissa}e{"+" if int(exponent) > 0 else "-"}{abs(int(exponent))}'
+
+
+def stable_json(value):
+    """JSON with sorted keys and no spaces, matching stable() in export_tokens.js."""
+    if isinstance(value, list):
+        return '[' + ','.join(stable_json(item) for item in value) + ']'
+    if isinstance(value, dict):
+        return '{' + ','.join(f'{json.dumps(key, ensure_ascii=False)}:{stable_json(value[key])}'
+                              for key in sorted(value)) + '}'
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return js_number(value)
+    return json.dumps(value, ensure_ascii=False)
+
+
+def sha256(text):
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def digest(hashes):
+    return sha256(''.join(f'{key}\t{hashes[key]}\n' for key in sorted(hashes)))
+
+
+def token_hashes(tokens):
+    """{group: {entry: full SHA-256}} for the collections, textStyles and effectStyles."""
+    groups = {}
+    for collection in tokens['collections']:
+        entries = {'@modes': sha256(stable_json(collection['modes']))}
+        for variable in collection['variables']:
+            entries[variable['name']] = sha256(stable_json(variable))
+        groups[collection['name']] = entries
+    for key in ('textStyles', 'effectStyles'):
+        groups[key] = {style['name']: sha256(stable_json(style)) for style in tokens.get(key, [])}
+    return groups
+
+
+def hash_report(tokens, level='summary'):
+    """What export_tokens.js returns for MODE 'hash' (summary), 'hash:groups' or 'hash:<group>'."""
+    groups = token_hashes(tokens)
+    group_hashes = {key: digest(groups[key]) for key in sorted(groups)}
+    count = sum(len(entries) for entries in groups.values())
+    summary = {'count': count, 'hash': digest(group_hashes)[:16]}
+    if level == 'summary':
+        return summary
+    if level == 'groups':
+        return {**summary, 'groups': {key: value[:8] for key, value in group_hashes.items()}}
+    if level not in groups:
+        raise TokenError(f'unknown hash group {level!r}; groups: {", ".join(groups)}')
+    entries = {key: groups[level][key][:8] for key in sorted(groups[level])}
+    return {'group': level, 'count': len(entries), 'entries': entries}
+
+
+def compare_hash(tokens, figma):
+    """Lines naming what differs between a Figma hash result and tokens.json ([] if none)."""
+    if 'entries' in figma:
+        local = hash_report(tokens, figma.get('group'))['entries']
+        theirs = figma['entries']
+        return ([f'changed: {key}' for key in sorted(local) if key in theirs and local[key] != theirs[key]]
+                + [f'only in Figma: {key}' for key in sorted(theirs) if key not in local]
+                + [f'only in tokens.json: {key}' for key in sorted(local) if key not in theirs])
+    if 'groups' in figma:
+        local = hash_report(tokens, 'groups')['groups']
+        theirs = figma['groups']
+        lines = ([f'group changed: {key}' for key in sorted(local) if key in theirs and local[key] != theirs[key]]
+                 + [f'group only in Figma: {key}' for key in sorted(theirs) if key not in local]
+                 + [f'group only in tokens.json: {key}' for key in sorted(local) if key not in theirs])
+        if lines:
+            return lines + ["next: MODE = 'hash:<group>' for each group named"]
+        if figma.get('hash') != hash_report(tokens)['hash']:
+            return ['hash differs but every group matches']
+        return []
+    if 'hash' in figma:
+        local = hash_report(tokens)
+        if figma['hash'] == local['hash'] and figma.get('count') == local['count']:
+            return []
+        return [f'hash differs (Figma {figma.get("count")} entries, tokens.json {local["count"]})',
+                "next: MODE = 'hash:groups'"]
+    raise TokenError('not an export_tokens.js hash result')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--import', dest='source', type=Path,
@@ -273,7 +393,25 @@ def main(argv=None):
     parser.add_argument('--tokens', type=Path, default=TOKENS)
     parser.add_argument('--output', type=Path, default=OUTPUT)
     parser.add_argument('--css-output', type=Path)
+    parser.add_argument('--hash', nargs='?', const='summary', metavar='groups|GROUP',
+                        help="print tokens.json's drift hashes (export_tokens.js MODE 'hash...')")
+    parser.add_argument('--compare-hash', metavar='RESULT',
+                        help="compare an export_tokens.js hash result ('-' reads stdin)")
     args = parser.parse_args(argv)
+    if args.hash or args.compare_hash:
+        try:
+            tokens = json.loads(args.tokens.read_text(encoding='utf-8'))
+            if args.hash:
+                print(json.dumps(hash_report(tokens, args.hash), separators=(',', ':'),
+                                 ensure_ascii=False))
+                return 0
+            text = sys.stdin.read() if args.compare_hash == '-' else args.compare_hash
+            differences = compare_hash(tokens, json.loads(text))
+        except (OSError, KeyError, TokenError, json.JSONDecodeError) as error:
+            print(f'gen_theme: {error}', file=sys.stderr)
+            return 1
+        print('\n'.join(differences) if differences else 'match')
+        return 1 if differences else 0
     try:
         if args.source:
             tokens = json.loads(args.source.read_text(encoding='utf-8'))
