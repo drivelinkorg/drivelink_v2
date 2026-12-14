@@ -369,7 +369,7 @@
       "info"
     ],
     "json": false,
-    "stdout": "board_id: 1\nbuild_id: 0123456789abcdef\ncapture_capacity: 4096\ncore_count: 2\ndescriptor_hash: 123\ndevice_id: 02444c000001\nfirmware_version: replay\nflags: 0\nhwcaps_hash: 123\nlink_transport: 1\nlink_trial_ms: 0\nloops:\n  (empty)\nmax_payload: 1024\nmcu_kind: 1\nname: \nprotocol_version: 13\nrunning_instances: 2\n",
+    "stdout": "board_id: 1\nbuild_id: 0123456789abcdef\ncapture_capacity: 4096\ncore_count: 2\ndescriptor_hash: 123\ndevice_id: 02444c000001\nfirmware_version: replay\nflags: 0\nhwcaps_hash: 123\nlink_transport: 1\nlink_trial_ms: 0\nloops:\n  (empty)\nmax_payload: 1024\nmcu_kind: 1\nname: \nprotocol_version: <protocol_version>\nrunning_instances: 2\n",
     "stderr": "",
     "code": 0
   },
@@ -398,7 +398,7 @@
       "112:0:2"
     ],
     "json": false,
-    "stdout": "pending_reboot: false\nresult: 0\ntyped_values:\n  [0]\n    1000\nvalues:\n  [0]\n    1000\n",
+    "stdout": "pending_reboot: false\nresult: 0\ntyped_values:\n  [0]\n    100\nvalues:\n  [0]\n    100\n",
     "stderr": "",
     "code": 0
   },
@@ -483,7 +483,7 @@
           "max_payload": 1024,
           "mcu_kind": 1,
           "name": "",
-          "protocol_version": 13,
+          "protocol_version": "<protocol_version>",
           "running_instances": 2
         },
         "ok": true
@@ -585,10 +585,10 @@
           "pending_reboot": false,
           "result": 0,
           "typed_values": [
-            1000
+            100
           ],
           "values": [
-            1000
+            100
           ]
         },
         "ok": true

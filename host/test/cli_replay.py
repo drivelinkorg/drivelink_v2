@@ -4,13 +4,16 @@ The event, action, capture and CSV fixtures were recorded with the unmodified
 2793125 CLI. The info, types, items, get/set and error fixtures replace
 cli_golden.py. The synthetic descriptor is served by the peer; it is not a
 module definition in host code, so protocol/defs changes do not touch these
-goldens. The parsing contracts are asserted, not recorded, because their
-wording belongs to the argument parser.
+goldens, and the recorded protocol_version is a placeholder, so a core version
+bump does not either. The parsing contracts are asserted, not recorded, because
+their wording belongs to the argument parser. Argument errors pass whether the
+CLI rejects them before connecting or after.
 """
 import argparse
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import signal
 import struct
@@ -86,16 +89,33 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False,
     listener = socket.socket()
     listener.bind(('127.0.0.1', 0))
     listener.listen(1)
-    listener.settimeout(10)
+    listener.settimeout(.2)  # poll, so the worker sees the CLI exit without a connection
     errors = []
     process = None
     child_ready = threading.Event()
+    cli_done = threading.Event()
     disarmed = threading.Event()
+    gain = [100]  # the parameter's default, then the last value set
+
+    def connect():
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                return listener.accept()[0]
+            except TimeoutError:
+                if cli_done.is_set() or time.monotonic() > deadline:
+                    return None
 
     def serve():
         readiness_calls = 0
         try:
-            with listener.accept()[0] as peer:
+            peer = connect()
+            if peer is None:
+                # A usage error may be found before connecting (CLI11 does).
+                if not (cli_done.is_set() and expect == 2):
+                    raise AssertionError(('the CLI never connected', command))
+                return
+            with peer:
                 peer.settimeout(10)
                 while True:
                     header = exact(peer, 7)
@@ -120,6 +140,9 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False,
                         continue
                     elif (family, op) == (4, 2):
                         count = data[4]
+                        if params:
+                            assert count == 1 and data[5:9] == pack('BBH', 112, 0, GAIN), data.hex()
+                            gain[0] = int.from_bytes(data[9:13], 'little')
                         body = pack('B', count) + b''.join(data[9 + 8 * i:13 + 8 * i] for i in range(count))
                     elif (family, op) == (8, 1):
                         if interrupt_readiness:
@@ -136,6 +159,9 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False,
                                 time.sleep(.05)
                         else:
                             body = pack('IIIIH', 0xffffffff, 0, 0, 0, 2) + b'\xab\xcd'
+                    elif (family, op) == (4, 1) and params:
+                        assert data[4] == 1 and data[5:9] == pack('BBH', 112, 0, GAIN), data.hex()
+                        body = pack('BI', 1, gain[0])
                     elif (family, op) == (4, 1):
                         body = pack('BI', 1, 1000) if data[4] == 1 else pack('BIII', 3, 0 if command[0] == 'testgen-run' else 1,
                                                                                       1 if command[0] == 'testgen-run' else 0, 64)
@@ -183,6 +209,7 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False,
         if process is not None and process.poll() is None:
             process.kill()
             process.communicate(timeout=5)
+        cli_done.set()
         worker.join(timeout=11)
         listener.close()
     assert not worker.is_alive(), 'replay worker did not stop'
@@ -191,7 +218,22 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False,
         assert disarmed.is_set(), 'interrupted START did not send DISARM'
     assert result.returncode == (6 if interrupt_readiness else expect), (command, result.stdout, result.stderr)
     output = [json.loads(line) for line in result.stdout.splitlines()] if json_mode else result.stdout
+    if command[0] == 'info' and expect == 0:
+        output = version_placeholder(output, json_mode)
     return dict(command=command, json=json_mode, stdout=output, stderr=result.stderr, code=result.returncode)
+
+
+def version_placeholder(output, json_mode):
+    """Check info's protocol_version, then record it as a placeholder so a
+    core version bump doesn't need a re-record."""
+    if json_mode:
+        data = output[0]['data']
+        assert data['protocol_version'] == V, data
+        data['protocol_version'] = '<protocol_version>'
+        return output
+    line = f'protocol_version: {V}\n'
+    assert output.count(line) == 1, output
+    return output.replace(line, 'protocol_version: <protocol_version>\n')
 
 
 # cli_golden cases moved here: (command, run_case options), each in both modes.
@@ -209,13 +251,14 @@ FORMAT_CASES = [
 ]
 
 
-def run_offline(cli, *args, env=None):
+def run_offline(cli, *args, env=None, unset=()):
     """Run the CLI with no device behind the endpoint: for argv errors only."""
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
+    environment = {key: value for key, value in os.environ.items() if key not in unset}
     run = subprocess.run([cli, *[a.replace('{port}', str(port)) for a in args]], capture_output=True, text=True,
-                         timeout=15, env={**os.environ, **(env or {})})
+                         timeout=15, env={**environment, **(env or {})})
     return run
 
 
@@ -223,8 +266,11 @@ def check_parsing(cli):
     """Parsing contracts that must survive a parser swap (CLI11): exit codes,
     the JSON error envelope and which option an error names. Not byte goldens."""
     endpoint = 'tcp://127.0.0.1:{port}'
+    checks = 0
 
     def usage(run, *needles, json_mode=False):
+        nonlocal checks
+        checks += 1
         assert run.returncode == 2, (run.args, run.returncode, run.stdout, run.stderr)
         if json_mode:
             body = json.loads(run.stdout)
@@ -243,18 +289,24 @@ def check_parsing(cli):
     usage(run_offline(cli, '--endpoint', endpoint, '--timeout-ms', 'x', 'info'))  # bad number
     usage(run_offline(cli, '--endpoint', endpoint, '--lease', 'info'), '--lease')  # --lease needs --device
     usage(run_offline(cli, '--endpoint', 'serial://COM9', '--device', 'bench', 'info'), '--device')
-    usage(run_offline(cli, '--endpoint', endpoint, '--device', 'bench', 'info'), 'DRIVELINK_AGENT_TOKEN')
+    usage(run_offline(cli, '--endpoint', endpoint, '--device', 'bench', 'info', unset=('DRIVELINK_AGENT_TOKEN',)),
+          'DRIVELINK_AGENT_TOKEN')
+    # With the token from the environment, parsing passes and the connection
+    # fails: exit 3 (ErrorKind::Connection), not a usage error or a crash.
     with_token = run_offline(cli, '--endpoint', endpoint, '--device', 'bench', 'info',
                              env={'DRIVELINK_AGENT_TOKEN': 'replay-token'})
-    assert with_token.returncode != 2, ('token from the environment', with_token.stderr)
-    # --help: exit 0, the command list on stdout, and a JSON form.
+    assert with_token.returncode == 3, ('token from the environment', with_token.returncode, with_token.stderr)
+    checks += 1
+    # --help: exit 0, the command list on stdout, and a JSON form. Commands are
+    # matched as whole words, not by today's layout.
     help_text = run_offline(cli, '--help')
     assert help_text.returncode == 0 and help_text.stderr == '', help_text
-    for command in ('info', 'get REF', 'config plan', 'ota-upload', 'capture-config', 'testgen-run'):
-        assert command in help_text.stdout, command
+    for command in ('info', 'get', 'config', 'ota-upload', 'capture-config', 'testgen-run'):
+        assert re.search(rf'\b{re.escape(command)}\b', help_text.stdout), command
     help_json = run_offline(cli, '--json', '--help')
     body = json.loads(help_json.stdout)
     assert help_json.returncode == 0 and body['ok'] is True and 'help' in body['data'], body
+    checks += 2
     # Command arguments: wrong counts are usage errors in both modes.
     for mode in (False, True):
         for command, needle in ((['items'], 'items'), (['enums', '112'], 'enums'),
@@ -265,7 +317,8 @@ def check_parsing(cli):
             assert needle in text, (command, text)
             if mode:
                 assert result['stdout'][0]['exit_code'] == 2, result
-    return 18
+            checks += 1
+    return checks
 
 
 def main():
