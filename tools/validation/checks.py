@@ -112,7 +112,8 @@ CHECKS = [
                  build_dir=config.ROOT / config.FW_S3 / 'build', inputs=FW_APP_INPUTS,
                  locks=(f'{config.FW_S3}/build',)),
     # The XiP images, each with its fragment in its own build directory
-    # (fw-s3-package builds them there too, hence the locks).
+    # (fw-s3-package builds them there too, hence the locks). Local only: CI
+    # builds every image in fw-s3-package.
     *(config.Check(f'fw-s3-{image}', f'ESP32-S3 firmware build ({image} image), zero warnings',
                    plans.plan_fw_image(image),
                    build_dir=config.ROOT / config.FW_S3 / f'build_{image}', inputs=FW_APP_INPUTS,
@@ -135,7 +136,7 @@ CHECKS = [
                          'firmware/platforms/esp_idf/core_os/src/clock.cpp',
                          'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS)),
     config.Check('fw-s3-package', 'ESP32-S3 release packages of the three images (merged image, parts, '
-                 'OTA app, notices, zip)',
+                 'OTA app, notices, zip; app at most 75 % of its slot)',
                  plans.plan_fw_package,
                  inputs=(*FW_PROJECT_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_fw.py',
                          'tools/package_common.py', 'tools/version.py'),
