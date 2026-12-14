@@ -1,6 +1,6 @@
 # M13 — GUI pin pickers and auto-assign
 
-Next: extend the allocation SDK for a selected instance.
+Next: verify the Layout pickers, proposal review and pending staging.
 
 Difficulty 7, importance 5. Estimate 2,500–3,700 changed lines including tests
 and docs. M12c merged in [PR #251](https://github.com/drivelinkorg/drivelink_v2/pull/251).
@@ -19,7 +19,7 @@ and docs. M12c merged in [PR #251](https://github.com/drivelinkorg/drivelink_v2/
 
 ## Checklist
 
-- [ ] Extend the shared SDK for one instance. Test fixed claims, incomplete
+- [x] Extend the shared SDK for one instance. Test fixed claims, incomplete
   independent instances, shared-bus dependencies and the strict CLI path.
 - [ ] Add pickers, aux declarations and a proposal review to Layout. Test
   board labels, compatibility, warnings, fixed choices and solver failures.
