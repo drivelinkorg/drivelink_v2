@@ -13,7 +13,7 @@ inline constexpr uint8_t kLoopTx1 = 1;
 inline constexpr uint8_t kLoopRx0 = 2;
 inline constexpr uint8_t kLoopRx1 = 3;
 
-// Harness v1 signal channels (wired in Phase C2 / D).
+// Harness v1 signal channels (wired in Phase C2b / D).
 inline constexpr uint8_t kPwmCap = 6;
 inline constexpr uint8_t kDirCap = 7;
 inline constexpr uint8_t kServoCap = 8;
@@ -33,7 +33,8 @@ inline constexpr uint8_t kAuxBoot = 21;
 inline constexpr uint8_t kLedPin = 25;
 
 inline constexpr uint32_t kCapabilities =
-    CapResetLines | CapSelfQual | CapRebootBootsel;
+    CapResetLines | CapSelfQual | CapRebootBootsel |
+    CapCapture | CapGpio | CapQuadrature | CapClock;
 
 inline constexpr std::array<ChannelEntry, 15> kChannelMap = {{
     {static_cast<uint8_t>(ChannelRole::LoopTx0), static_cast<uint8_t>(ChannelKind::SelfQualTx), kLoopTx0, 0xFF},

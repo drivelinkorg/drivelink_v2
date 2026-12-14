@@ -45,6 +45,7 @@ public:
 
     ChannelSummary snapshot(bool reset_summary);
     const ChannelSummary &summary() const { return m_summary; }
+    uint32_t highCount() const { return m_high_count; }
 
 private:
     ChannelSummary m_summary{};

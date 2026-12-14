@@ -64,13 +64,17 @@ if(TARGET pico_fix_rp2040_usb_device_enumeration)
 endif()
 
 add_executable(drivelink_fixture
+    src/capture_hw.cpp
+    src/gpio_hw.cpp
     src/main.cpp
+    src/quad_hw.cpp
     src/reset_lines.cpp
     src/self_qual_hw.cpp
     src/usb_descriptors.cpp
 )
 
-pico_generate_pio_header(drivelink_fixture ${CMAKE_CURRENT_LIST_DIR}/pio/self_qual.pio)
+pico_generate_pio_header(drivelink_fixture ${CMAKE_CURRENT_LIST_DIR}/pio/capture.pio)
+pico_generate_pio_header(drivelink_fixture ${CMAKE_CURRENT_LIST_DIR}/pio/quad_out.pio)
 
 target_include_directories(drivelink_fixture PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/src
@@ -87,7 +91,9 @@ target_link_libraries(drivelink_fixture PRIVATE
     fixture_tinyusb
     pico_stdlib
     hardware_clocks
+    hardware_dma
     hardware_gpio
+    hardware_irq
     hardware_pio
     hardware_pwm
     pico_bootrom

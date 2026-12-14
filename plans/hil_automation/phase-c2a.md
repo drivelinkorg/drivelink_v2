@@ -5,7 +5,7 @@
 [Phase C1](phase-c1.md).
 Branch `hil_automation-phase-c2a` targets `main` (`origin/main` at `08e48010`).
 
-**Next:** Step 3 — Implement RP2350 Pico 2 firmware (`capture.pio`, `quad_out.pio`, `capture_hw`, `gpio_hw`, `quad_hw`, `self_qual_hw`, `main`).
+**Next:** Step 4 — Update `FixtureClient` v2, host-side reductions, unit tests, and run `hil-unit` + `quick`.
 
 ## Goal
 
@@ -66,7 +66,7 @@ recovery into `tools/hil.py`, and join `fixture` to `nightly`.
   - Update `fixture/docs/protocol.md`, `fixture/README.md`, `protocol.hpp`, `codec.*`, `self_qual.*`.
   - Add `pin_policy.*`, `capture_reduce.*`, `quad_schedule.*` + native tests in `fixture/test/native/` and `firmware/test/native/CMakeLists.txt`.
   - *Tests:* `python tools/validate.py --only native`.
-- [ ] **3. RP2350 Pico 2 firmware (`fixture/pio/`, `fixture/src/`).**
+- [x] **3. RP2350 Pico 2 firmware (`fixture/pio/`, `fixture/src/`).**
   - Replace `self_qual.pio` with production `capture.pio` (`pio0`) and `quad_out.pio` (`pio1`).
   - Add `capture_hw.*`, `gpio_hw.*`, `quad_hw.*`; update `board_pins.hpp`, `self_qual_hw.cpp`, `main.cpp`, `fixture/CMakeLists.txt`.
   - *Tests:* `python tools/validate.py --only fixture` and `python tools/validate.py --only native` at zero warnings.

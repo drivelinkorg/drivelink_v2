@@ -1,0 +1,32 @@
+; DriveLink RP2350 fixture production edge-timestamp capture PIO program (`pio0`).
+; Runs at clkdiv = 1.0 (150 MHz sys_clk).
+; Both idle polling loops take 5 sys_clk cycles per X decrement -> 30.0 MHz (33.333 ns/tick).
+; Both rising and falling edge handlers take 10 sys_clk cycles and decrement X twice -> zero drift.
+; Pushed 32-bit word: bit 31 = new level (1=rise, 0=fall), bits 30..0 = X[30:0].
+
+.program capture_edge
+public wait_high:
+    jmp pin, rise
+    jmp x--, wait_high [3]
+    jmp wait_high
+rise:
+    set y, 1
+    in y, 1
+    in x, 31
+    push noblock
+    jmp x--, rise_dec
+rise_dec:
+    jmp x--, wait_low [3]
+public wait_low:
+    jmp pin, still_high
+    set y, 0
+    in y, 1
+    in x, 31
+    push noblock
+    jmp x--, fall_dec
+fall_dec:
+    jmp x--, wait_high [3]
+    jmp wait_high
+still_high:
+    jmp x--, wait_low [3]
+    jmp wait_low

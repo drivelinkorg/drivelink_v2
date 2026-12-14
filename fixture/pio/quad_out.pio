@@ -1,0 +1,13 @@
+; DriveLink RP2350 fixture production quadrature + glitch PIO program (`pio1`).
+; Runs at clkdiv = 1.0 (150 MHz sys_clk, 6.667 ns/cycle).
+; Shift config: out_shift_right = true, autopull = true (threshold 32), TX FIFO joined.
+; Word layout: bits [1:0] = AB pin state, bits [31:2] = hold_ticks.
+; Total state duration = (hold_ticks + 3) sys_clk cycles (minimum 3 cycles = 20 ns).
+
+.program quad_out
+.wrap_target
+    out pins, 2
+    out x, 30
+hold:
+    jmp x--, hold
+.wrap
