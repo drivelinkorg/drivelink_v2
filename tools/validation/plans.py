@@ -63,6 +63,7 @@ def plan_hil_unit(_jobs):
                     [py, '-m', 'pytest', '-c', 'host/test/hil/pytest.ini', 'host/test/hil/tests']),
         config.Step('HIL runner tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/hil']),
         config.Step('Bench firmware tool tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_bench_fw.py']),
+        config.Step('H723 OTA writer tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_h723_ota.py']),
         config.Step('WSL lending tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_wsl_serial.py']),
     ]
 
