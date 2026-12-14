@@ -81,6 +81,7 @@ target_include_directories(drivelink_fixture PRIVATE
 )
 target_compile_definitions(drivelink_fixture PRIVATE
     DRIVELINK_FIXTURE_VERSION_FULL="${DRIVELINK_VERSION_FULL}"
+    PICO_STACK_SIZE=0x1000
 )
 target_compile_options(drivelink_fixture PRIVATE
     $<$<OR:$<COMPILE_LANGUAGE:C>,$<COMPILE_LANGUAGE:CXX>>:-Wall;-Wextra;-Werror>
@@ -104,7 +105,10 @@ target_link_libraries(drivelink_fixture PRIVATE
 find_program(ARM_OBJCOPY arm-none-eabi-objcopy REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-add_custom_command(TARGET drivelink_fixture POST_BUILD
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/drivelink_fixture.bin
+           ${CMAKE_CURRENT_BINARY_DIR}/drivelink_fixture.uf2
+    DEPENDS drivelink_fixture ${DRIVELINK_ROOT}/tools/bin2uf2.py
     COMMAND ${ARM_OBJCOPY} -O binary $<TARGET_FILE:drivelink_fixture>
         ${CMAKE_CURRENT_BINARY_DIR}/drivelink_fixture.bin
     COMMAND ${Python3_EXECUTABLE} ${DRIVELINK_ROOT}/tools/bin2uf2.py
@@ -114,3 +118,4 @@ add_custom_command(TARGET drivelink_fixture POST_BUILD
     COMMENT "Generating drivelink_fixture.bin and RP2350 UF2 image"
     VERBATIM
 )
+add_custom_target(drivelink_fixture_uf2 ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/drivelink_fixture.uf2)

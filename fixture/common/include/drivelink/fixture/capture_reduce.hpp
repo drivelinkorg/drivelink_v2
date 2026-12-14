@@ -11,6 +11,19 @@ struct DecodedEdge {
     uint64_t tick64 = 0;
 };
 
+/// Number of writes since a previous sample of a periodically reloaded DMA count.
+constexpr uint32_t captureDmaAdvance(uint32_t previous, uint32_t remaining, uint32_t reload)
+{
+    const uint32_t position = remaining == 0U ? 0U : reload - remaining;
+    return position >= previous ? position - previous : reload - previous + position;
+}
+
+constexpr uint32_t captureRingLoss(uint32_t producer, uint32_t consumed, uint32_t capacity)
+{
+    const uint32_t unread = producer - consumed;
+    return unread > capacity ? unread - capacity : 0U;
+}
+
 /// Pure edge-timestamp reducer converting 32-bit PIO capture words into monotonic 64-bit ticks
 /// and single-channel `ChannelSummary` statistics.
 class CaptureReducer {
@@ -56,6 +69,17 @@ private:
     bool m_have_rise = false;
     bool m_high_open = false;
     uint32_t m_high_count = 0;
+};
+
+/// Bounded USB staging. The caller decides whether a full batch can be sent or must be dropped.
+class BulkEdgeBatch {
+public:
+    bool append(DecodedEdge edge);
+    void clear() { m_packet.count = 0U; m_packet.base_tick = 0U; }
+    const BulkEdgeStreamPacket &packet() const { return m_packet; }
+
+private:
+    BulkEdgeStreamPacket m_packet{};
 };
 
 } // namespace drivelink::fixture

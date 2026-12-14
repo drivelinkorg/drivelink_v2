@@ -847,7 +847,8 @@ bool decodeCaptureReadResponsePayload(const uint8_t *buf, size_t len, CaptureRea
 
 size_t encodeBulkEdgeStreamPayload(const BulkEdgeStreamPacket &pkt, uint8_t *buf, size_t cap)
 {
-    if (!buf || pkt.count > kMaxBulkEdgeWords) {
+    if (!buf || pkt.count > kMaxBulkEdgeWords || pkt.chan >= kMaxCaptureChannels ||
+        (pkt.flags & ~BulkEdgeFinalFlush) != 0U || (pkt.base_tick & 0x7FFFFFFFULL) != 0U) {
         return 0;
     }
     const size_t needed = 16U + static_cast<size_t>(pkt.count) * 4U;
@@ -878,7 +879,9 @@ bool decodeBulkEdgeStreamPayload(const uint8_t *buf, size_t len, BulkEdgeStreamP
     pkt.dropped = readU32(buf, off);
     pkt.count = readU16(buf, off);
     pkt.base_tick = readU64(buf, off);
-    if (pkt.count > kMaxBulkEdgeWords || off + static_cast<size_t>(pkt.count) * 4U != len) {
+    if (pkt.count > kMaxBulkEdgeWords || pkt.chan >= kMaxCaptureChannels ||
+        (pkt.flags & ~BulkEdgeFinalFlush) != 0U || (pkt.base_tick & 0x7FFFFFFFULL) != 0U ||
+        off + static_cast<size_t>(pkt.count) * 4U != len) {
         return false;
     }
     for (size_t i = 0; i < pkt.count; ++i) {

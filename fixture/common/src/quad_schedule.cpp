@@ -44,7 +44,7 @@ QuadTiming computeQuadTiming(uint32_t sys_clk_hz,
     const uint32_t state_cycles = static_cast<uint32_t>(cycles64);
     const uint32_t actual_hz = static_cast<uint32_t>((static_cast<uint64_t>(sys_clk_hz) + (state_cycles / 2U)) / state_cycles);
 
-    if (glitch_width_ns == 0U && glitch_every_n == 0U) {
+    if (glitch_width_ns == 0U && glitch_every_n == 0U && glitch_chan_mask == 0U) {
         out.valid = true;
         out.state_cycles = state_cycles;
         out.actual_edge_hz = actual_hz;

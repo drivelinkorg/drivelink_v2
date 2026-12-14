@@ -16,6 +16,10 @@
 namespace drivelink::fixture::hw {
 namespace {
 
+bool g_running = false;
+std::array<DecodedEdge, 128> g_edges_a{};
+std::array<DecodedEdge, 128> g_edges_b{};
+
 void releaseLoopPinsImpl()
 {
     for (uint8_t pin : {pins::kLoopTx0, pins::kLoopTx1, pins::kLoopRx0, pins::kLoopRx1}) {
@@ -82,7 +86,7 @@ constexpr std::array<PwmSpec, 4> kPwmSpecs = {{
     {50U, 75000U, 50.0f, 59999U, 4500U, 4U, 140U, 15U},
 }};
 
-PwmQualResult measureSinglePwm(uint32_t capture_tick_hz, const PwmSpec &spec)
+PwmQualResult measureSinglePwm(uint32_t capture_tick_hz, const PwmSpec &spec, bool (*poll_fn)())
 {
     releaseLoopPinsImpl();
     gpio_init(pins::kLoopTx0);
@@ -108,7 +112,7 @@ PwmQualResult measureSinglePwm(uint32_t capture_tick_hz, const PwmSpec &spec)
 
     size_t dummy = 0U;
     const absolute_time_t deadline = make_timeout_time_ms(spec.timeout_ms);
-    while (!time_reached(deadline)) {
+    while (!time_reached(deadline) && poll_fn()) {
         selfQualCaptureDrain(cap, 0U, nullptr, dummy, 0U);
         const auto sum = selfQualCaptureSummary(0U);
         if (sum.cycles >= spec.target_cycles && selfQualCaptureHighCount(0U) >= spec.target_cycles) {
@@ -123,7 +127,8 @@ PwmQualResult measureSinglePwm(uint32_t capture_tick_hz, const PwmSpec &spec)
     selfQualCaptureStop(cap);
     releaseLoopPinsImpl();
 
-    if (summary.cycles == 0U || high_cnt == 0U) {
+    if (!g_running || summary.overflow_count != 0U ||
+        summary.cycles < spec.target_cycles || high_cnt < spec.target_cycles) {
         return evaluatePwmCheck(
             capture_tick_hz, spec.target_hz, spec.target_duty_ppm, 0, 0, summary.edges, spec.max_high_err_ticks);
     }
@@ -141,7 +146,8 @@ PwmQualResult measureSinglePwm(uint32_t capture_tick_hz, const PwmSpec &spec)
 bool measureClkSysWindow(uint32_t capture_tick_hz,
                          uint32_t &window_us_out,
                          uint32_t &measured_ticks_out,
-                         uint32_t &expected_ticks_out)
+                         uint32_t &expected_ticks_out,
+                         bool (*poll_fn)())
 {
     releaseLoopPinsImpl();
     gpio_init(pins::kLoopTx0);
@@ -161,7 +167,7 @@ bool measureClkSysWindow(uint32_t capture_tick_hz,
 
     const uint64_t t0 = time_us_64();
     gpio_put(pins::kLoopTx0, true);
-    while ((time_us_64() - t0) < 10000ULL) {
+    while ((time_us_64() - t0) < 10000ULL && poll_fn()) {
         tight_loop_contents();
     }
     const uint64_t t1 = time_us_64();
@@ -176,7 +182,8 @@ bool measureClkSysWindow(uint32_t capture_tick_hz,
 
     window_us_out = static_cast<uint32_t>(t1 - t0);
     measured_ticks_out = static_cast<uint32_t>(sum.high_sum_ticks);
-    return evaluateClkSysCheck(capture_tick_hz, window_us_out, measured_ticks_out, expected_ticks_out);
+    const bool timing_ok = evaluateClkSysCheck(capture_tick_hz, window_us_out, measured_ticks_out, expected_ticks_out);
+    return g_running && sum.overflow_count == 0U && sum.edges == 2U && timing_ok;
 }
 
 struct QuadSpec {
@@ -207,7 +214,8 @@ int8_t classifyTransition(uint8_t prev, uint8_t cur)
 QuadQualResult measureSingleQuad(uint32_t sys_clk_hz,
                                  uint32_t capture_tick_hz,
                                  const QuadSpec &spec,
-                                 uint32_t &underruns_out)
+                                 uint32_t &underruns_out,
+                                 bool (*poll_fn)())
 {
     releaseLoopPinsImpl();
     for (uint8_t tx_pin : {pins::kLoopTx0, pins::kLoopTx1}) {
@@ -230,13 +238,13 @@ QuadQualResult measureSingleQuad(uint32_t sys_clk_hz,
         return evaluateQuadCheck(capture_tick_hz, spec.target_edge_hz, spec.expected_dir, 0, 0, 0, 0, 0);
     }
 
-    std::array<DecodedEdge, 128> edges_a{};
-    std::array<DecodedEdge, 128> edges_b{};
+    auto &edges_a = g_edges_a;
+    auto &edges_b = g_edges_b;
     size_t count_a = 0U;
     size_t count_b = 0U;
 
     const absolute_time_t deadline = make_timeout_time_ms(spec.timeout_ms);
-    while (!time_reached(deadline) && (count_a + count_b) < spec.target_edges) {
+    while (!time_reached(deadline) && (count_a + count_b) < spec.target_edges && poll_fn()) {
         selfQualCaptureDrain(cap, 0U, edges_a.data(), count_a, edges_a.size());
         selfQualCaptureDrain(cap, 1U, edges_b.data(), count_b, edges_b.size());
     }
@@ -245,9 +253,16 @@ QuadQualResult measureSingleQuad(uint32_t sys_clk_hz,
     selfQualCaptureDrain(cap, 0U, edges_a.data(), count_a, edges_a.size());
     selfQualCaptureDrain(cap, 1U, edges_b.data(), count_b, edges_b.size());
     const ChannelSummary sum_a = selfQualCaptureSummary(0U);
+    const ChannelSummary sum_b = selfQualCaptureSummary(1U);
     selfQualCaptureStop(cap);
     selfQualQuadStop();
     releaseLoopPinsImpl();
+
+    if (!g_running || sum_a.overflow_count != 0U || sum_b.overflow_count != 0U ||
+        sum_a.edges > edges_a.size() || sum_b.edges > edges_b.size() ||
+        count_a + count_b < spec.target_edges) {
+        return evaluateQuadCheck(capture_tick_hz, spec.target_edge_hz, spec.expected_dir, 0, 0, 0, 0, underruns_out);
+    }
 
     // Merge time-ordered A and B transitions from edge 0 onwards.
     uint8_t state = 0U;
@@ -334,8 +349,19 @@ QuadQualResult measureSingleQuad(uint32_t sys_clk_hz,
 
 } // namespace
 
-SelfQualResponse runSelfQualification(uint32_t sys_clk_hz)
+void selfQualificationForceStop()
 {
+    if (g_running) {
+        g_running = false;
+        HwLoopPinOps ops;
+        ops.disablePwm();
+        ops.releaseLoopPins();
+    }
+}
+
+SelfQualResponse runSelfQualification(uint32_t sys_clk_hz, bool (*poll_fn)())
+{
+    g_running = true;
     const uint32_t capture_tick_hz = sys_clk_hz / kCaptureCyclesPerTick;
     SelfQualResponse rsp{};
     rsp.pwm_count = static_cast<uint8_t>(kPwmSpecs.size());
@@ -343,21 +369,24 @@ SelfQualResponse runSelfQualification(uint32_t sys_clk_hz)
 
     bool all_ok = true;
     for (size_t i = 0; i < kPwmSpecs.size(); ++i) {
-        rsp.pwm[i] = measureSinglePwm(capture_tick_hz, kPwmSpecs[i]);
+        if (!poll_fn()) {
+            break;
+        }
+        rsp.pwm[i] = measureSinglePwm(capture_tick_hz, kPwmSpecs[i], poll_fn);
         if (rsp.pwm[i].pass == 0U) {
             all_ok = false;
         }
     }
 
-    const bool clk_ok = measureClkSysWindow(
-        capture_tick_hz, rsp.clk_window_us, rsp.clk_measured_ticks, rsp.clk_expected_ticks);
+    const bool clk_ok = poll_fn() && measureClkSysWindow(
+        capture_tick_hz, rsp.clk_window_us, rsp.clk_measured_ticks, rsp.clk_expected_ticks, poll_fn);
     rsp.clk_pass = clk_ok ? 1U : 0U;
     if (!clk_ok) {
         all_ok = false;
     }
 
     HwLoopPinOps ops;
-    const bool handoff_ok = runGp0Handoff(ops);
+    const bool handoff_ok = poll_fn() && runGp0Handoff(ops);
     rsp.handoff_ok = handoff_ok ? 1U : 0U;
     if (!handoff_ok) {
         all_ok = false;
@@ -368,7 +397,10 @@ SelfQualResponse runSelfQualification(uint32_t sys_clk_hz)
     } else {
         for (size_t i = 0; i < kQuadSpecs.size(); ++i) {
             uint32_t underruns = 0U;
-            rsp.quad[i] = measureSingleQuad(sys_clk_hz, capture_tick_hz, kQuadSpecs[i], underruns);
+            if (!poll_fn()) {
+                break;
+            }
+            rsp.quad[i] = measureSingleQuad(sys_clk_hz, capture_tick_hz, kQuadSpecs[i], underruns, poll_fn);
             rsp.quad_tx_underruns += underruns;
             if (rsp.quad[i].pass == 0U) {
                 all_ok = false;
@@ -376,7 +408,8 @@ SelfQualResponse runSelfQualification(uint32_t sys_clk_hz)
         }
     }
 
-    releaseLoopPinsImpl();
+    all_ok = all_ok && poll_fn();
+    selfQualificationForceStop();
     rsp.overall_pass = all_ok ? 1U : 0U;
     rsp.status = all_ok ? Status::Ok : Status::ErrQualFailed;
     return rsp;

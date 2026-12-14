@@ -9,9 +9,10 @@ import unittest
 from unittest import mock
 
 from bench.evidence import write_json
+from bench.fixture import Capability, FixtureError, open_fixture_for_reset
 from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError,
                         LockInfo, _pid_alive, fixture_lock_path, read_lock, recovery_path, require_bench_access,
-                        require_fixture_access, resource_lock_path)
+                        require_fixture_access, require_fixture_reset_locks, resource_lock_path)
 
 
 class BenchLockTest(unittest.TestCase):
@@ -110,6 +111,32 @@ class BenchLockTest(unittest.TestCase):
         self.assertFalse(_pid_alive(0))
         self.assertFalse(_pid_alive(-1))
 
+    def test_inventory_reset_context_holds_both_locks_and_checks_fixture_identity(self):
+        fixture_path = self.lock_path.with_name('fixture.lock')
+        fixture = mock.Mock(board_id='4bda4c051b115dbb')
+        fixture.reset_target_for.return_value = 0
+        fixture.resolve_port.return_value = 'COM11'
+        inv = mock.Mock(fixture=fixture)
+        with mock.patch.dict(os.environ, {LOCK_ENV: str(self.lock_path), FIXTURE_LOCK_ENV: str(fixture_path)}), \
+                mock.patch('bench.fixture.FixtureClient') as factory:
+            client = factory.return_value.__enter__.return_value
+            def hello(**kwargs):
+                require_fixture_reset_locks()
+                return mock.Mock(capabilities=Capability.RESET_LINES)
+
+            client.hello.side_effect = hello
+            with open_fixture_for_reset(inv) as bound:
+                self.assertIs(bound, client)
+                self.assertEqual(bound._reset_target_id, 0)
+                require_fixture_reset_locks()
+            client.hello.assert_called_once_with(expected_board_id=fixture.board_id)
+            self.assertFalse(self.lock_path.exists())
+            self.assertFalse(fixture_path.exists())
+            with BenchLock(fixture_path):
+                with self.assertRaisesRegex(FixtureError, 'target lock before'):
+                    with open_fixture_for_reset(inv):
+                        self.fail('accepted reverse lock order')
+
     def test_resource_and_fixture_locks_are_independent_of_bench_lock(self):
         fix_path = self.lock_path.with_name('fixture.lock')
         with mock.patch.dict(os.environ, {
@@ -120,16 +147,17 @@ class BenchLockTest(unittest.TestCase):
             os.environ.pop(FIXTURE_OWNER_ENV, None)
             os.environ.pop('DRIVELINK_H723_BENCH_LOCK', None)
             self.assertEqual(fixture_lock_path(), fix_path.resolve())
-            fake_root = self.lock_path.parents[1]
-            with mock.patch('bench.lock._primary_worktree_root', return_value=fake_root):
-                h723_path = resource_lock_path('h723')
-            self.assertEqual(h723_path, fake_root / 'build' / 'hil' / 'bench-h723.lock')
+            self.assertEqual(resource_lock_path('h723'), self.lock_path.with_name('bench-h723.lock'))
             with self.assertRaises(ValueError):
                 resource_lock_path('aux')
 
             # Holding main bench.lock never blocks fixture access, and vice versa.
             with BenchLock(self.lock_path, command='hil.py run'):
                 self.assertIsNone(require_fixture_access())
+                with self.assertRaisesRegex(BenchLockError, 'target and fixture'):
+                    require_fixture_reset_locks()
+                with BenchLock(fix_path, command='fixture reset'):
+                    require_fixture_reset_locks()
             with BenchLock(fix_path, command='bench_fw.py fixture'):
                 self.assertIsNone(require_bench_access())
 

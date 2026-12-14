@@ -175,6 +175,8 @@ Pico 2 `4BDA4C051B115DBB` (`COM11`, `0.3.2+g408d2fd`), `C:\hil\bench.local.toml`
 now carries `[fixture]`, and `COM3` (`1cdbd446ff38`) now runs `main` Core v13
 `normal` (`0.3.2+g408d2fd`, `flags=4` saved loops-only layout, disarmed).
 
+PR #254 includes the review follow-ups for both C1 and C2a. C2b must stop captures within 70 s, confirm complete stream evidence, and map target timing markers into the fixture timebase before applying the safety limits. Use the inventory-bound reset context with target-then-fixture ownership. The Pico evidence above predates these fixes. The updated build needs the [fixture verification checks](../hardware-checklist.md#fixture-review-follow-up-verification) before wired qualification.
+
 ## Notes for later phases
 
 - **Multi-controller support (planned 2026-12-10,

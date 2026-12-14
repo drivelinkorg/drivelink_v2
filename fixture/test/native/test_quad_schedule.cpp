@@ -25,6 +25,8 @@ TEST_CASE("fixture quad word encoding and timing math")
     CHECK_FALSE(computeQuadTiming(kSysClk, 0U, 0U, 0U, 0U).valid);
     CHECK_FALSE(computeQuadTiming(kSysClk, 500001U, 0U, 0U, 0U).valid);
     CHECK_FALSE(computeQuadTiming(kSysClk, 100000U, 500U, 0U, 1U).valid);
+    CHECK_FALSE(computeQuadTiming(kSysClk, 100000U, 0U, 0U, 1U).valid);
+    CHECK(encodeQuadWord(0b10U, 3U) == 0b10U);
     // 500 kHz = 300 cycles/state -> 2000 ns glitch = 300 cycles cannot fit with +/-3 cycle settle.
     CHECK_FALSE(computeQuadTiming(kSysClk, 500000U, 2000U, 10U, 1U).valid);
 
@@ -77,6 +79,30 @@ TEST_CASE("fixture QuadStepGenerator continuous ring, finite burst, and glitches
             total_cycles += (words[i] >> 2U) + 3U;
         }
         CHECK(total_cycles == 8ULL * 1500ULL);
+    }
+
+    SUBCASE("a glitch burst can finish at an exact refill boundary")
+    {
+        QuadStepGenerator gen;
+        REQUIRE(gen.configureGlitchBurst(kSysClk, QuadGlitchRequest{0x03U, 20U, 100U, 2047U}));
+        std::array<uint32_t, 2047> chunk{};
+        REQUIRE(gen.fill(chunk.data(), chunk.size()) == chunk.size());
+        CHECK_FALSE(gen.isDone());
+        REQUIRE(gen.fill(chunk.data(), chunk.size()) == chunk.size());
+        CHECK(gen.isDone());
+        CHECK(chunk[0] == encodeQuadWord(0U, 15U));
+        CHECK(chunk.back() == encodeQuadWord(0U, 15U));
+    }
+
+    SUBCASE("inline glitch finishes at an exact refill boundary")
+    {
+        QuadStepGenerator gen;
+        REQUIRE(gen.configure(kSysClk, QuadStartRequest{500000U, 1, 2046U, 20U, 2046U, 1U}));
+        std::array<uint32_t, 2048> chunk{};
+        REQUIRE(gen.fill(chunk.data(), chunk.size()) == chunk.size());
+        CHECK(gen.isDone());
+        CHECK(gen.edgesScheduled() == 2046U);
+        CHECK(gen.glitchesScheduled() == 1U);
     }
 
     SUBCASE("glitch burst timing validation")

@@ -15,7 +15,7 @@ bool captureIsActive();
 
 CaptureStartResponse captureStartExecute(const CaptureStartRequest &req);
 CaptureStopResponse captureStopExecute(BulkEdgeEmitFn emit_fn, void *emit_ctx);
-CaptureReadResponse captureReadExecute(const CaptureReadRequest &req);
+CaptureReadResponse captureReadExecute(const CaptureReadRequest &req, BulkEdgeEmitFn emit_fn, void *emit_ctx);
 
 /// Drain DMA rings, update ChannelSummary reducers, and optionally emit 0x81 bulk frames.
 void capturePoll(BulkEdgeEmitFn emit_fn, void *emit_ctx);

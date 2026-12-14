@@ -18,7 +18,7 @@ Firmware and host protocol specification for DriveLink's dedicated RP2350A (Rasp
 - **Cycle-locked edge capture (`pio0`, 30.0 MHz / 33.33 ns):** `capture.pio` captures `GP6` (`pwm`), `GP7` (`dir`), `GP8` (`servo`), and `GP2` (`loop_rx0`) in lockstep via DMA into 4,096-word ring buffers, reporting `RXSTALL` + ring overflows, computing `ChannelSummary` reductions on-device, and optionally streaming `0x81` `BULK_EDGE_STREAM` packets.
 - **Quadrature & glitch generator (`pio1`, 150 MHz / 6.67 ns):** `quad_out.pio` generates `1 Hz–500 kHz` quadrature on `GP9`/`GP10` (continuous circular DMA or exact finite counts) and programmable `20–50,000 ns` bounce glitches, monitoring `FDEBUG.TXSTALL` for underruns.
 - **Firmware-enforced pin policy & safe Hi-Z teardown:** `GP6–8` and `GP2–3` are `ReadOnly` (output writes refused with `ERR_BAD_ARG`), `GP18–21` are open-drain `ResetOnly`, and USB disconnect/suspend/`!dtr`/BOOTSEL stops PIO/DMA and returns `GP9`, `GP10`, and all driven GPIOs to `GPIO_IN` (Hi-Z, pulls disabled).
-- **Clock & self-qual guarantees:** Intra-Pico PWM-to-PIO and `10 ms` `clk_sys` checks share the 12 MHz crystal (proving the capture path and `PLL_SYS` ratio, not the crystal itself); `GET_CLOCK` allows the host to verify the crystal against `time.monotonic()` on every run.
+- **Clock & self-qual guarantees:** Intra-Pico PWM-to-PIO and `10 ms` `clk_sys` checks share the 12 MHz crystal (proving the capture path and `PLL_SYS` ratio, not the crystal itself); `GET_CLOCK` compares the fixture timer to `time.monotonic()` and checks the reported system clock. C2b compares the tested waveforms with the independent S3 clock.
 
 ## Toolchain & Building
 
@@ -37,12 +37,16 @@ python tools/validate.py --only fixture
 python tools/validate.py --only native
 ```
 
-Build and flash to the Pico 2 over PICOBOOT USB (`fixture.lock` is held separately from `bench.lock`):
+Build and flash to the Pico 2 over PICOBOOT USB. The flash tool holds `fixture.lock` and verifies that the selected CDC board matches the required PICOBOOT serial.
 
 ```powershell
 python tools/bench_fw.py fixture --serial <picoboot-serial>
 python tools/bench_fw.py fixture --via-port COM<n> --serial <picoboot-serial> --no-build
 ```
+
+For a Protocol v1 fixture, put that Pico in BOOTSEL and use the serial-scoped PICOBOOT command above. The CDC `--via-port` path requires a running v2 fixture.
+
+Target reset holds both locks. Use `bench.open_fixture_for_reset(inventory)` to bind the S3 reset line from inventory, acquire `bench.lock` before `fixture.lock`, and confirm the Pico identity. Check the target identity and approved wiring before relying on that binding for reset recovery.
 
 ## Harness v1 Pin Map (Pico 2)
 

@@ -6,8 +6,10 @@
 #include "hardware/dma.h"
 #include "hardware/gpio.h"
 #include "hardware/pio.h"
+#include "hardware/sync.h"
 #include "pico/time.h"
 
+#include <algorithm>
 #include <array>
 
 namespace drivelink::fixture::hw {
@@ -16,7 +18,12 @@ namespace {
 constexpr uint32_t kRingWords = 4096U;
 constexpr uint32_t kRingMask = kRingWords - 1U;
 constexpr uint32_t kRingBytesLog2 = 14U; // 4096 * 4 = 16384 bytes
-constexpr uint32_t kDmaTransferCount = 0x0FFFFFFFU;
+// Reload on an integral number of rings. TRANS_COUNT tracks committed writes.
+constexpr uint32_t kDmaTransferCount = 0x0FFFF000U;
+constexpr uint32_t kDmaCountMask = 0x0FFFFFFFU;
+constexpr uint64_t kMaxCaptureUs = 70'000'000ULL; // below a 31-bit epoch at 30 MHz
+constexpr uint32_t kCopyWords = 256U;
+static_assert(kDmaTransferCount % kRingWords == 0U);
 constexpr uint64_t kBulkFlushIntervalUs = 2000ULL;
 
 struct alignas(16384) CaptureRing {
@@ -30,10 +37,10 @@ struct ChannelState {
     uint8_t gpio = 0xFFU;
     int dma_ch = -1;
     uint32_t cpu_reads = 0;
+    uint32_t dma_writes = 0;
+    uint32_t dma_position = 0;
     CaptureReducer reducer{};
-    std::array<uint32_t, kMaxBulkEdgeWords> bulk_words{};
-    uint16_t bulk_count = 0;
-    uint64_t bulk_base_tick = 0;
+    BulkEdgeBatch bulk{};
     uint32_t bulk_dropped = 0;
     uint64_t last_flush_us = 0;
 };
@@ -44,6 +51,21 @@ uint g_prog_offset = 0;
 uint8_t g_active_mask = 0;
 bool g_stream_bulk = false;
 bool g_self_qual_mode = false;
+uint64_t g_started_us = 0U;
+std::array<uint32_t, kCopyWords> g_copy{};
+
+uint32_t committedWords(ChannelState &st)
+{
+    const uint32_t remaining = dma_hw->ch[st.dma_ch].transfer_count & kDmaCountMask;
+    st.dma_writes += captureDmaAdvance(st.dma_position, remaining, kDmaTransferCount);
+    st.dma_position = remaining == 0U ? 0U : kDmaTransferCount - remaining;
+    return st.dma_writes;
+}
+
+bool captureExpired()
+{
+    return g_active_mask != 0U && time_us_64() - g_started_us >= kMaxCaptureUs;
+}
 
 void ensureProgramLoaded()
 {
@@ -53,7 +75,7 @@ void ensureProgramLoaded()
     }
 }
 
-void startHardwareChannels(uint8_t chan_mask, const uint8_t *gpio_map, bool stream_bulk, uint8_t &initial_levels_out)
+bool startHardwareChannels(uint8_t chan_mask, const uint8_t *gpio_map, bool stream_bulk, uint8_t &initial_levels_out)
 {
     ensureProgramLoaded();
     initial_levels_out = 0U;
@@ -70,20 +92,15 @@ void startHardwareChannels(uint8_t chan_mask, const uint8_t *gpio_map, bool stre
         st.active = true;
         st.gpio = gpio;
         st.cpu_reads = 0U;
-        st.bulk_count = 0U;
-        st.bulk_base_tick = 0ULL;
+        st.dma_writes = 0U;
+        st.dma_position = 0U;
+        st.bulk.clear();
         st.bulk_dropped = 0U;
         st.last_flush_us = now_us;
 
         gpio_init(gpio);
         gpio_disable_pulls(gpio);
         gpio_set_dir(gpio, GPIO_IN);
-        const uint8_t init_lvl = gpio_get(gpio) ? 1U : 0U;
-        if (init_lvl != 0U) {
-            initial_levels_out |= static_cast<uint8_t>(1U << ch);
-        }
-        st.reducer.reset(ch, init_lvl);
-
         if (st.dma_ch < 0) {
             st.dma_ch = dma_claim_unused_channel(true);
         }
@@ -100,10 +117,7 @@ void startHardwareChannels(uint8_t chan_mask, const uint8_t *gpio_map, bool stre
         sm_config_set_clkdiv(&cfg, 1.0f);
         pio_sm_init(pio0, sm, g_prog_offset, &cfg);
 
-        // Preload X = 0xFFFFFFFF (~0) and start at wait_low if pin is already high.
         pio_sm_exec(pio0, sm, pio_encode_mov_not(pio_x, pio_null));
-        const uint start_pc = g_prog_offset + (init_lvl ? capture_edge_offset_wait_low : capture_edge_offset_wait_high);
-        pio_sm_exec(pio0, sm, pio_encode_jmp(start_pc));
 
         pio0->fdebug = (1U << (PIO_FDEBUG_RXSTALL_LSB + sm));
 
@@ -117,19 +131,58 @@ void startHardwareChannels(uint8_t chan_mask, const uint8_t *gpio_map, bool stre
                               &dcfg,
                               g_rings[ch].words,
                               &pio0->rxf[sm],
-                              kDmaTransferCount,
+                              dma_encode_transfer_count_with_self_trigger(kDmaTransferCount),
                               true);
 
         sm_mask |= (1U << sm);
     }
 
     g_active_mask = chan_mask;
-    if (sm_mask != 0U) {
-        pio_enable_sm_mask_in_sync(pio0, sm_mask);
+    const uint32_t irq_state = save_and_disable_interrupts();
+    g_started_us = time_us_64();
+    pio_enable_sm_mask_in_sync(pio0, sm_mask);
+    restore_interrupts(irq_state);
+
+    const absolute_time_t deadline = make_timeout_time_us(100U);
+    for (uint8_t ch = 0; ch < kMaxCaptureChannels; ++ch) {
+        if ((chan_mask & (1U << ch)) == 0U) {
+            continue;
+        }
+        auto &st = g_chans[ch];
+        while (committedWords(st) == 0U) {
+            if (time_reached(deadline)) {
+                return false;
+            }
+        }
+        __dmb();
+        const volatile uint32_t *ring = g_rings[ch].words;
+        const uint8_t level = CaptureReducer::rawWordLevel(ring[0]);
+        initial_levels_out |= static_cast<uint8_t>(level << ch);
+        st.reducer.reset(ch, level);
+        st.cpu_reads = 1U;
+    }
+    return true;
+}
+
+void finishPendingPush(uint sm)
+{
+    uint pc = pio_sm_get_pc(pio0, sm) - g_prog_offset;
+    uint push = 0U;
+    if (pc >= capture_edge_offset_rise && pc <= capture_edge_offset_rise_push) {
+        push = capture_edge_offset_rise_push;
+    } else if (pc >= capture_edge_offset_fall && pc <= capture_edge_offset_fall_push) {
+        push = capture_edge_offset_fall_push;
+    } else {
+        return;
+    }
+    // Complete only the already-detected edge. No more pin tests or X
+    // decrements execute after the stop boundary.
+    for (; pc <= push; ++pc) {
+        pio_sm_exec_wait_blocking(pio0, sm, capture_edge_program.instructions[pc]);
     }
 }
 
-void stopHardwareChannels()
+void stopHardwareChannels(bool drain_fifo = false)
 {
     if (g_active_mask != 0U) {
         pio_set_sm_mask_enabled(pio0, g_active_mask, false);
@@ -140,7 +193,27 @@ void stopHardwareChannels()
         }
         auto &st = g_chans[ch];
         if (st.dma_ch >= 0) {
-            dma_channel_abort(static_cast<uint>(st.dma_ch));
+            if (drain_fifo) {
+                const absolute_time_t deadline = make_timeout_time_us(50U);
+                while (pio_sm_is_rx_fifo_full(pio0, ch) && !time_reached(deadline)) {
+                    tight_loop_contents();
+                }
+                finishPendingPush(ch);
+                while (!pio_sm_is_rx_fifo_empty(pio0, ch) && !time_reached(deadline)) {
+                    tight_loop_contents();
+                }
+                if (!pio_sm_is_rx_fifo_empty(pio0, ch)) {
+                    st.reducer.addOverflow(1U);
+                    ++st.bulk_dropped;
+                }
+            }
+            const uint32_t dma_bit = 1U << st.dma_ch;
+            hw_clear_bits(&dma_hw->ch[st.dma_ch].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+            dma_hw->abort = dma_bit;
+            while ((dma_hw->abort & dma_bit) != 0U) {
+                tight_loop_contents();
+            }
+            dma_hw->intr = dma_bit;
         }
         if (st.gpio <= 28U) {
             gpio_init(st.gpio);
@@ -155,29 +228,27 @@ void stopHardwareChannels()
 
 bool flushBulkStaging(ChannelState &st, uint8_t ch, bool final_flush, BulkEdgeEmitFn emit_fn, void *emit_ctx)
 {
-    if (!emit_fn || (st.bulk_count == 0U && !final_flush)) {
+    if (st.bulk.packet().count == 0U && !final_flush) {
         return true;
     }
-    BulkEdgeStreamPacket pkt{};
+    if (!emit_fn) {
+        return false;
+    }
+    BulkEdgeStreamPacket pkt = st.bulk.packet();
     pkt.chan = ch;
     pkt.flags = final_flush ? static_cast<uint8_t>(BulkEdgeFinalFlush) : uint8_t{0};
     pkt.dropped = st.bulk_dropped;
-    pkt.count = st.bulk_count;
-    pkt.base_tick = st.bulk_base_tick;
-    for (uint16_t i = 0; i < st.bulk_count; ++i) {
-        pkt.raw_words[i] = st.bulk_words[i];
-    }
     if (!emit_fn(pkt, emit_ctx)) {
         return false;
     }
-    st.bulk_count = 0U;
+    st.bulk.clear();
     st.last_flush_us = time_us_64();
     return true;
 }
 
 void drainChannel(uint8_t ch,
                   uint32_t max_words,
-                  bool final_flush,
+                  bool stopped,
                   BulkEdgeEmitFn emit_fn,
                   void *emit_ctx,
                   DecodedEdge *edges_out,
@@ -185,7 +256,7 @@ void drainChannel(uint8_t ch,
                   size_t edges_cap)
 {
     auto &st = g_chans[ch];
-    if (!st.active || st.dma_ch < 0) {
+    if ((!st.active && !stopped) || st.dma_ch < 0) {
         return;
     }
     const uint32_t stall_bit = 1U << (PIO_FDEBUG_RXSTALL_LSB + ch);
@@ -195,58 +266,50 @@ void drainChannel(uint8_t ch,
         st.bulk_dropped += 1U;
     }
 
-    const uint32_t rem = dma_hw->ch[st.dma_ch].transfer_count;
-    const uint32_t dma_writes = (rem <= kDmaTransferCount) ? (kDmaTransferCount - rem) : 0U;
-    uint32_t unread = dma_writes - st.cpu_reads;
-    if (unread > kRingWords) {
-        const uint32_t lost = unread - kRingWords;
-        st.reducer.addOverflow(lost);
-        st.bulk_dropped += lost;
-        st.cpu_reads = dma_writes - kRingWords;
-        unread = kRingWords;
-    }
-
-    const uint32_t to_read = (unread < max_words) ? unread : max_words;
-    for (uint32_t i = 0; i < to_read; ++i) {
-        const uint32_t word = g_rings[ch].words[st.cpu_reads & kRingMask];
-        ++st.cpu_reads;
-        const DecodedEdge edge = st.reducer.feedPioWord(word);
-
-        if (edges_out && edges_count && *edges_count < edges_cap) {
-            edges_out[(*edges_count)++] = edge;
+    const auto dropOverrun = [&](uint32_t producer) {
+        const uint32_t lost = captureRingLoss(producer, st.cpu_reads, kRingWords);
+        if (lost != 0U) {
+            st.reducer.addOverflow(lost);
+            st.bulk_dropped += lost;
+            st.cpu_reads += lost;
         }
-        if (g_stream_bulk) {
-            if (st.bulk_count == 0U) {
-                st.bulk_base_tick = edge.tick64 & ~0x7FFFFFFFULL;
+    };
+
+    const uint32_t limit = committedWords(st);
+    const volatile uint32_t *ring = g_rings[ch].words;
+    while (max_words > 0U && st.cpu_reads < limit) {
+        dropOverrun(committedWords(st));
+        if (st.cpu_reads >= limit) {
+            break;
+        }
+        const uint32_t begin = st.cpu_reads;
+        const uint32_t count = std::min({limit - begin, max_words, kCopyWords});
+        __dmb();
+        for (uint32_t i = 0; i < count; ++i) {
+            g_copy[i] = ring[(begin + i) & kRingMask];
+        }
+        __dmb();
+        // The producer can lap us during the copy. Only consume words that
+        // were still in the ring after their loads completed.
+        dropOverrun(committedWords(st));
+        for (; st.cpu_reads < begin + count; ++st.cpu_reads) {
+            const DecodedEdge edge = st.reducer.feedPioWord(g_copy[st.cpu_reads - begin]);
+            if (edges_out && edges_count && *edges_count < edges_cap) {
+                edges_out[(*edges_count)++] = edge;
             }
-            st.bulk_words[st.bulk_count++] = CaptureReducer::packStreamWord(edge.level, edge.tick64);
-            if (st.bulk_count >= kMaxBulkEdgeWords) {
+            if (emit_fn && !st.bulk.append(edge)) {
                 if (!flushBulkStaging(st, ch, false, emit_fn, emit_ctx)) {
-                    // USB TX busy: drop staging batch if we would block real-time polling.
-                    st.bulk_dropped += st.bulk_count;
-                    st.bulk_count = 0U;
+                    st.bulk_dropped += st.bulk.packet().count;
+                    st.bulk.clear();
                 }
+                st.bulk.append(edge);
             }
         }
+        max_words -= count;
     }
 
-    if (g_stream_bulk && emit_fn) {
-        const uint64_t now_us = time_us_64();
-        if (final_flush) {
-            bool sent_final = false;
-            if (st.bulk_count > 0U) {
-                sent_final = flushBulkStaging(st, ch, true, emit_fn, emit_ctx);
-                if (!sent_final) {
-                    st.bulk_dropped += st.bulk_count;
-                    st.bulk_count = 0U;
-                }
-            }
-            if (!sent_final) {
-                flushBulkStaging(st, ch, true, emit_fn, emit_ctx);
-            }
-        } else if (st.bulk_count > 0U && unread == to_read && (now_us - st.last_flush_us) >= kBulkFlushIntervalUs) {
-            flushBulkStaging(st, ch, false, emit_fn, emit_ctx);
-        }
+    if (emit_fn && !stopped && (time_us_64() - st.last_flush_us) >= kBulkFlushIntervalUs) {
+        flushBulkStaging(st, ch, false, emit_fn, emit_ctx);
     }
 }
 
@@ -286,12 +349,17 @@ CaptureStartResponse captureStartExecute(const CaptureStartRequest &req)
     }
     uint8_t init_levels = 0U;
     g_self_qual_mode = false;
-    startHardwareChannels(req.chan_mask, gpio_map.data(), (req.flags & CaptureFlagStreamBulk) != 0U, init_levels);
+    if (!startHardwareChannels(req.chan_mask, gpio_map.data(),
+                               (req.flags & CaptureFlagStreamBulk) != 0U, init_levels)) {
+        captureForceStop();
+        rsp.status = Status::ErrBusy;
+        return rsp;
+    }
     pinGuard().setCaptureMask(req.chan_mask);
 
     rsp.status = Status::Ok;
     rsp.active_mask = g_active_mask;
-    rsp.start_uptime_us = time_us_64();
+    rsp.start_uptime_us = g_started_us;
     rsp.initial_levels = init_levels;
     return rsp;
 }
@@ -304,26 +372,42 @@ CaptureStopResponse captureStopExecute(BulkEdgeEmitFn emit_fn, void *emit_ctx)
         return rsp;
     }
 
+    if (captureExpired()) {
+        captureForceStop();
+        rsp.status = Status::ErrBusy;
+        return rsp;
+    }
     const uint8_t mask = g_active_mask;
+    const BulkEdgeEmitFn emit = g_stream_bulk ? emit_fn : nullptr;
+    const uint32_t irq_state = save_and_disable_interrupts();
     pio_set_sm_mask_enabled(pio0, mask, false);
+    rsp.stop_uptime_us = time_us_64();
+    restore_interrupts(irq_state);
+    stopHardwareChannels(true);
+    pinGuard().setCaptureMask(0U);
+    rsp.status = Status::Ok;
+
     for (uint8_t ch = 0; ch < kMaxCaptureChannels; ++ch) {
         if ((mask & (1U << ch)) == 0U) {
             continue;
         }
-        drainChannel(ch, kRingWords, true, emit_fn, emit_ctx, nullptr, nullptr, 0U);
+        drainChannel(ch, kRingWords, true, emit, emit_ctx, nullptr, nullptr, 0U);
+        if (emit && !flushBulkStaging(g_chans[ch], ch, true, emit, emit_ctx)) {
+            rsp.status = Status::ErrBusy;
+        }
         rsp.channels[rsp.count++] = g_chans[ch].reducer.snapshot(false);
     }
-
-    stopHardwareChannels();
-    pinGuard().setCaptureMask(0U);
-    rsp.status = Status::Ok;
-    rsp.stop_uptime_us = time_us_64();
     return rsp;
 }
 
-CaptureReadResponse captureReadExecute(const CaptureReadRequest &req)
+CaptureReadResponse captureReadExecute(const CaptureReadRequest &req, BulkEdgeEmitFn emit_fn, void *emit_ctx)
 {
     CaptureReadResponse rsp{};
+    if (captureExpired()) {
+        captureForceStop();
+        rsp.status = Status::ErrBusy;
+        return rsp;
+    }
     if (g_self_qual_mode || g_active_mask == 0U || req.chan_mask == 0U ||
         (req.chan_mask & ~g_active_mask) != 0U || req.reset_summary > 1U) {
         rsp.status = Status::ErrBadArg;
@@ -334,7 +418,8 @@ CaptureReadResponse captureReadExecute(const CaptureReadRequest &req)
         if ((req.chan_mask & (1U << ch)) == 0U) {
             continue;
         }
-        drainChannel(ch, kRingWords, false, nullptr, nullptr, nullptr, nullptr, 0U);
+        drainChannel(ch, kRingWords, false, g_stream_bulk ? emit_fn : nullptr,
+                     emit_ctx, nullptr, nullptr, 0U);
         rsp.channels[rsp.count++] = g_chans[ch].reducer.snapshot(req.reset_summary != 0U);
     }
     rsp.status = Status::Ok;
@@ -347,9 +432,14 @@ void capturePoll(BulkEdgeEmitFn emit_fn, void *emit_ctx)
     if (g_self_qual_mode || g_active_mask == 0U) {
         return;
     }
+    if (captureExpired()) {
+        captureForceStop();
+        return;
+    }
     for (uint8_t ch = 0; ch < kMaxCaptureChannels; ++ch) {
         if ((g_active_mask & (1U << ch)) != 0U) {
-            drainChannel(ch, 256U, false, emit_fn, emit_ctx, nullptr, nullptr, 0U);
+            drainChannel(ch, kCopyWords, false, g_stream_bulk ? emit_fn : nullptr,
+                         emit_ctx, nullptr, nullptr, 0U);
         }
     }
 }
@@ -374,7 +464,10 @@ bool selfQualCaptureStart(const uint8_t *pins, uint8_t count, SelfQualCaptureSes
     }
     uint8_t init_levels = 0U;
     g_self_qual_mode = true;
-    startHardwareChannels(mask, gpio_map.data(), false, init_levels);
+    if (!startHardwareChannels(mask, gpio_map.data(), false, init_levels)) {
+        captureForceStop();
+        return false;
+    }
     session.active_mask = mask;
     return true;
 }

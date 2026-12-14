@@ -20,6 +20,7 @@ import sys
 import time
 import zlib
 
+from bin2uf2 import validate_fixture_uf2
 from validation import config, runner, toolchains
 
 
@@ -28,7 +29,6 @@ H723_FIRMWARE = config.ROOT / config.FW_H723
 FIXTURE_DIR = config.ROOT / config.FIXTURE_DIR
 HIL_APP = config.ROOT / 'firmware/test/uart_comm'
 OUT = config.ROOT / 'build' / 'bench_fw'
-H723_LOCK_ENV = 'DRIVELINK_H723_BENCH_LOCK'
 BENCH = ['-B', 'build_bench', '-D', 'SDKCONFIG=build_bench/sdkconfig',
          '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.bench']
 NORMAL = ['-B', 'build', '-D', 'SDKCONFIG=sdkconfig',
@@ -275,10 +275,7 @@ def check_bench_access(mode):
 
 def h723_lock_path():
     """Return a lock file separate from the ESP32-S3 bench lock (D-53)."""
-    override = os.environ.get(H723_LOCK_ENV)
-    if override:
-        return Path(override)
-    return bench_lock_module().bench_lock_path().with_name('bench-h723.lock')
+    return bench_lock_module().resource_lock_path('h723')
 
 
 def fixture_module():
@@ -329,12 +326,8 @@ def fixture_build_steps(fixture_dir=None):
     ]
 
 
-def fixture_picotool_args(picotool, uf2_path, *, serial=None):
-    cmd = [picotool, 'load', '-u', '-v', '-x']
-    if serial:
-        cmd.extend(['--ser', serial])
-    cmd.append(str(uf2_path))
-    return cmd
+def fixture_picotool_args(picotool, uf2_path, *, serial):
+    return [picotool, 'load', '-u', '-v', '-x', '--ser', serial, str(uf2_path)]
 
 
 def fixture_enter_bootsel(
@@ -342,20 +335,21 @@ def fixture_enter_bootsel(
     picotool,
     log,
     *,
-    expected_board_id=None,
-    serial=None,
+    serial,
     sleep=time.sleep,
     clock=time.monotonic,
 ):
     """Send REBOOT_TO_BOOTSEL over fixture CDC and wait for PICOBOOT USB."""
     fix = fixture_module()
     with fix.FixtureClient(via_port) as client:
-        info = client.hello(expected_board_id=expected_board_id)
+        info = client.hello(expected_board_id=serial.lower())
+        if info.board_id.lower() != serial.lower():
+            raise ValueError('fixture CDC and PICOBOOT serial numbers name different boards')
         log.write(f'fixture HELLO ok: board_id={info.board_id} fw={info.fw_version}\n')
         client.reboot_to_bootsel()
         log.write('fixture REBOOT_TO_BOOTSEL sent\n')
 
-    probe_cmd = [picotool, 'info'] + (['--ser', serial] if serial else [])
+    probe_cmd = [picotool, 'info', '--ser', serial]
     deadline = clock() + 15.0
     while True:
         done = subprocess.run(probe_cmd, capture_output=True, text=True, timeout=10)
@@ -364,8 +358,7 @@ def fixture_enter_bootsel(
             return
         if clock() >= deadline:
             raise TimeoutError(
-                f'timed out waiting for RP2350 PICOBOOT device'
-                + (f' (serial {serial})' if serial else '')
+                f'timed out waiting for RP2350 PICOBOOT device (serial {serial})'
             )
         sleep(0.3)
 
@@ -392,8 +385,7 @@ def run_fixture(args):
             if not args.no_build:
                 for step in fixture_build_steps(FIXTURE_DIR):
                     runner.run_step('bench_fw', step, log, verbose=False)
-            if not uf2_path.is_file() or uf2_path.stat().st_size == 0:
-                raise ValueError(f'missing or empty fixture UF2: {uf2_path}')
+            validate_fixture_uf2(uf2_path)
             if args.build_only:
                 print(f'PASS fixture: built {uf2_path}\nLog: {path}')
                 return 0
@@ -405,7 +397,6 @@ def run_fixture(args):
                         args.via_port,
                         picotool,
                         log,
-                        expected_board_id=args.expected_board_id,
                         serial=args.serial,
                     )
                 cmd = fixture_picotool_args(picotool, uf2_path, serial=args.serial)
@@ -761,14 +752,22 @@ def main(argv=None):
     fix_cmd = sub.add_parser('fixture', help='build and flash the RP2350 Pico 2 HIL fixture via picotool')
     fix_cmd.add_argument('--via-port', metavar='COMx',
                          help='send HELLO + REBOOT_TO_BOOTSEL over fixture CDC before flashing')
-    fix_cmd.add_argument('--serial', help='PICOBOOT USB serial number passed to picotool --ser')
-    fix_cmd.add_argument('--expected-board-id', help='16-hex fixture board_id to verify during --via-port HELLO')
+    fix_cmd.add_argument('--serial', help='16-hex PICOBOOT serial, required for flashing')
+    fix_cmd.add_argument('--expected-board-id', help='optional 16-hex board identity, must agree with --serial')
     fix_cmd.add_argument('--picotool', help='path to picotool executable')
     fix_cmd.add_argument('--build-only', action='store_true', help='build fixture UF2 without flashing')
     fix_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
     fix_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
     args = parser.parse_args(argv)
     if args.mode == 'fixture':
+        if not args.build_only:
+            if not args.serial or not re.fullmatch(r'[0-9a-fA-F]{16}', args.serial):
+                print('FAIL fixture: flashing requires --serial with 16 hex characters')
+                return 1
+            if args.expected_board_id is not None and args.expected_board_id.lower() != args.serial.lower():
+                print('FAIL fixture: --expected-board-id must match --serial')
+                return 1
+            args.serial = args.serial.upper()
         if args.via_port is not None:
             args.via_port = args.via_port.strip()
             if not args.via_port:

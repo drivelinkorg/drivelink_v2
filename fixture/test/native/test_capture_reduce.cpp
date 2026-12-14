@@ -40,23 +40,62 @@ TEST_CASE("fixture CaptureReducer computes period, high time, wrap, and reset")
     CHECK(s1.max_high_ticks == 500U);
     CHECK(s1.high_sum_ticks == 800ULL);
 
-    // Reset summary preserves ongoing epoch & open high pulse, resets counters.
+    // Reset summary preserves timestamps and level but excludes partial intervals.
     const ChannelSummary s_reset = red.snapshot(true);
     CHECK(s_reset.edges == 5U);
 
-    // Cross 31-bit wrap boundary (0x7FFFFFFF -> 0x00000064).
+    // Cross the 31-bit wrap boundary after the reset.
     const auto wrapped_fall = red.feedTick31(0, 0x7FFFFFFFU);
     CHECK(wrapped_fall.tick64 == 0x7FFFFFFFULL);
     const auto wrapped_rise = red.feedTick31(1, 50U);
     CHECK(wrapped_rise.tick64 == (1ULL << 31U) + 50ULL);
-    red.addOverflow(2U);
 
     const ChannelSummary s2 = red.snapshot(false);
     CHECK(s2.initial_level == 1);
     CHECK(s2.final_level == 1);
-    CHECK(s2.overflow_count == 2U);
+    CHECK(s2.overflow_count == 0U);
     CHECK(s2.edges == 2U);
-    CHECK(s2.cycles == 1U);
-    CHECK(s2.min_period_ticks == static_cast<uint32_t>((1ULL << 31U) + 50ULL - 2100ULL));
-    CHECK(s2.min_high_ticks == static_cast<uint32_t>(0x7FFFFFFFULL - 2100ULL));
+    CHECK(s2.cycles == 0U);
+    CHECK(s2.min_high_ticks == 0U);
+    red.feedTick31(0, 80U);
+    red.feedTick31(1, 150U);
+    CHECK(red.summary().cycles == 1U);
+    CHECK(red.summary().min_period_ticks == 100U);
+    CHECK(red.summary().min_high_ticks == 30U);
+    red.addOverflow(2U);
+    red.feedTick31(0, 160U);
+    red.feedTick31(1, 170U);
+    CHECK(red.summary().overflow_count == 2U);
+    CHECK(red.summary().cycles == 1U);
+    CHECK(red.highCount() == 1U);
+}
+
+TEST_CASE("fixture capture DMA rollover and overwritten words at a batch boundary")
+{
+    constexpr uint32_t reload = 8192U;
+    CHECK(captureDmaAdvance(8189U, 1U, reload) == 2U);
+    CHECK(captureDmaAdvance(8189U, 0U, reload) == 3U);
+    CHECK(captureDmaAdvance(8189U, 8192U, reload) == 3U);
+    CHECK(captureDmaAdvance(8189U, 8188U, reload) == 7U);
+    CHECK(captureRingLoss(4196U, 100U, 4096U) == 0U);
+    CHECK(captureRingLoss(4199U, 100U, 4096U) == 3U);
+}
+
+TEST_CASE("fixture bulk staging rejects a 121st edge and anchors the next epoch")
+{
+    BulkEdgeBatch batch;
+    const uint64_t wrap = 1ULL << 31U;
+    for (uint64_t i = wrap - 1U; i < wrap - 1U + kMaxBulkEdgeWords; ++i) {
+        REQUIRE(batch.append({1U, i}));
+    }
+    CHECK(batch.packet().base_tick == 0U);
+    CHECK(batch.packet().raw_words[0] == 0xFFFFFFFFU);
+    CHECK(batch.packet().raw_words[1] == 0x80000000U);
+    CHECK_FALSE(batch.append({0U, wrap + 119U}));
+    CHECK(batch.packet().count == kMaxBulkEdgeWords);
+    batch.clear();
+    CHECK(batch.append({0U, wrap + 119U}));
+    CHECK(batch.packet().count == 1U);
+    CHECK(batch.packet().base_tick == wrap);
+    CHECK(batch.packet().raw_words[0] == 119U);
 }

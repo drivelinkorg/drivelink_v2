@@ -480,6 +480,10 @@ timing evidence.
 | Live gains, watchdog and link loss | Confirm a new run uses the acknowledged gains. Record PWM and driver enable going low after watchdog and link loss while moving, with outputs held off until explicit re-arm and a fresh command. |
 | Tune and ROS | Discover the controller by descriptor names, record a Tune run and commanded ROS tracking, then show disarmed teardown. |
 
+## Fixture review follow-up verification
+
+Pending on the unloaded Pico 2 with the specified series resistors. Capture RX and command queue teardown across DTR drop, USB bus reset and suspend, including a loss during ENTER_BOOTLOADER and a long glitch command. Exercise a streamed read through saturation, verify an immediate stop includes the last edge, and verify expiry and explicit bulk-loss reporting. Independently observe minimum-width glitch bursts through 10,000 pulses, 500 kHz finite and continuous runs across buffer handoffs, and restart after stopping on a high state. Record measured pin state at stop and the emitted counts. C2b still owns the wired S3 comparison, reversal, DISARM, watchdog and recovery qualification.
+
 ## Board state
 
 On 2026-12-14, HIL Phase C2a upgraded the RP2350 Raspberry Pi Pico 2 HIL

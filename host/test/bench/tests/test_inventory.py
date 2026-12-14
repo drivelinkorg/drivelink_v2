@@ -65,6 +65,9 @@ class InventoryTest(unittest.TestCase):
             ('bad fixture board_id', base.replace('board_id = "4bda4c051b115dbb"', 'board_id = "bad"')),
             ('duplicate reset target id', base + 'aux = 0\n'),
             ('out of range reset target id', base.replace('main = 0', 'main = 256')),
+            ('swapped reset target', base.replace('main = 0', 'main = 1')),
+            ('different flash board', base.replace('picoboot_serial = "4BDA4C051B115DBB"',
+                                                  'picoboot_serial = "0000000000000000"')),
         )
         for label, text in cases:
             with self.subTest(label):

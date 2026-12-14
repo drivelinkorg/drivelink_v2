@@ -34,9 +34,8 @@ void gpioInitSafe()
 
 void gpioReleaseAll()
 {
-    const uint32_t out_mask = g_pin_guard.gpioOutputMask();
     for (uint8_t gpio = 0; gpio <= 28U; ++gpio) {
-        if ((out_mask & (1U << gpio)) != 0U && pinPolicy(gpio) == PinPolicy::ReadWrite) {
+        if (pinPolicy(gpio) != PinPolicy::Reserved && pinPolicy(gpio) != PinPolicy::ResetOnly) {
             releasePinHiZ(gpio);
         }
     }
@@ -50,11 +49,17 @@ GpioConfigResponse gpioConfigExecute(const GpioConfigRequest &req)
     rsp.mode = req.mode;
 
     const Status st = g_pin_guard.checkGpioConfig(req.pin, req.mode);
-    if (st != Status::Ok) {
-        rsp.status = st;
+    if (st != Status::Ok || req.initial_level > 1U) {
+        rsp.status = st == Status::Ok ? Status::ErrBadArg : st;
         return rsp;
     }
 
+    if (req.mode == GpioMode::Output && (g_pin_guard.gpioOutputMask() & (1U << req.pin)) != 0U) {
+        gpio_put(req.pin, req.initial_level != 0U);
+        rsp.status = Status::Ok;
+        rsp.level = gpio_get(req.pin) ? 1U : 0U;
+        return rsp;
+    }
     gpio_init(req.pin);
     gpio_disable_pulls(req.pin);
     switch (req.mode) {
@@ -100,11 +105,11 @@ GpioWriteResponse gpioWriteExecute(const GpioWriteRequest &req)
     GpioWriteResponse rsp{};
     rsp.pin = req.pin;
     const Status st = g_pin_guard.checkGpioWrite(req.pin);
-    if (st != Status::Ok) {
-        rsp.status = st;
+    if (st != Status::Ok || req.level > 1U) {
+        rsp.status = st == Status::Ok ? Status::ErrBadArg : st;
         return rsp;
     }
-    const uint8_t lvl = (req.level != 0U) ? 1U : 0U;
+    const uint8_t lvl = req.level;
     gpio_put(req.pin, lvl != 0U);
     rsp.status = Status::Ok;
     rsp.level = lvl;

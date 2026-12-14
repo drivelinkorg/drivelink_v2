@@ -12,7 +12,7 @@ void quadPoll();
 QuadStartResponse quadStartExecute(uint32_t sys_clk_hz, const QuadStartRequest &req);
 QuadStopResponse quadStopExecute();
 QuadStatusResponse quadStatusExecute();
-QuadGlitchResponse quadGlitchExecute(uint32_t sys_clk_hz, const QuadGlitchRequest &req, void (*poll_fn)());
+QuadGlitchResponse quadGlitchExecute(uint32_t sys_clk_hz, const QuadGlitchRequest &req, bool (*poll_fn)());
 
 /// Immediately stop quadrature PIO/DMA and return GP9/GP10 to Hi-Z inputs.
 void quadForceStop();

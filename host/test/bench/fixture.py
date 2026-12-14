@@ -1,14 +1,19 @@
 """Host client, binary protocol v2 codec, and reduction helpers for the RP2350 HIL fixture."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager, ExitStack
 from dataclasses import asdict, dataclass
 from enum import IntEnum, IntFlag
+import math
 import struct
 import time
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 from .endpoints import find_port
+
+if TYPE_CHECKING:
+    from .inventory import Inventory
 
 PROTO_VERSION = 2
 CAPTURE_CYCLES_PER_TICK = 5
@@ -18,6 +23,7 @@ MAX_PAYLOAD = 512
 FRAME_HEADER_LEN = 4
 FRAME_CRC_LEN = 2
 MAX_FRAME_BYTES = FRAME_HEADER_LEN + MAX_PAYLOAD + FRAME_CRC_LEN
+MAX_ENCODED_BYTES = MAX_FRAME_BYTES + MAX_FRAME_BYTES // 254 + 1
 REBOOT_TO_BOOTSEL_MAGIC = 0xB0075E11
 
 FIXTURE_USB_VID = 0x1209
@@ -331,7 +337,12 @@ class ChannelSummary:
     def avg_duty(self) -> float | None:
         if self.cycles == 0 or self.period_sum_ticks == 0:
             return None
-        return self.high_sum_ticks / self.period_sum_ticks
+        # The wire sums include all complete high pulses, including one
+        # that may follow the last complete rise-to-rise period.
+        highs = (self.edges - self.initial_level - self.final_level) // 2
+        if highs <= 0 or self.overflow_count:
+            return None
+        return (self.high_sum_ticks / highs) / (self.period_sum_ticks / self.cycles)
 
 
 @dataclass(frozen=True)
@@ -440,6 +451,8 @@ def decode_frame(encoded: bytes) -> DecodedFrame:
     if got_crc != calc_crc:
         raise ValueError(f'CRC-16 mismatch: got 0x{got_crc:04X}, expected 0x{calc_crc:04X}')
     msg_type, seq, flags = struct.unpack_from('<BHB', body, 0)
+    if flags != 0:
+        raise ValueError('fixture frame has reserved flags set')
     return DecodedFrame(msg_type=msg_type, seq=seq, flags=flags, payload=body[FRAME_HEADER_LEN:])
 
 
@@ -472,13 +485,13 @@ def decode_hello_payload(payload: bytes) -> FixtureHello:
         st = _status_name(status_code)
         raise FixtureError(f'HELLO failed with status {st!r}', status=st if isinstance(st, Status) else None)
     off = 24
-    if fw_len == 0 or off + fw_len + 1 > len(payload):
+    if not 1 <= fw_len <= 64 or off + fw_len + 1 > len(payload):
         raise FixtureError('HELLO response invalid firmware version length')
     fw_version = payload[off:off + fw_len].decode('utf-8', errors='strict')
     off += fw_len
     channel_count = payload[off]
     off += 1
-    if off + channel_count * 4 != len(payload):
+    if channel_count > 32 or off + channel_count * 4 != len(payload):
         raise FixtureError('HELLO response channel list length mismatch')
     channels = tuple(
         FixtureChannel(*struct.unpack_from('<4B', payload, off + i * 4))
@@ -510,21 +523,25 @@ def decode_self_qual_payload(payload: bytes) -> SelfQualResult:
     (status_code, overall_pass, handoff_ok, clk_window_us, clk_measured_ticks,
      clk_expected_ticks, clk_pass, quad_tx_underruns, pwm_count) = struct.unpack_from('<3B3IBIB', payload, 0)
     off = 21
-    if off + pwm_count * 21 + 1 > len(payload):
+    if pwm_count != 4 or off + pwm_count * 21 + 1 > len(payload):
         raise FixtureError('SELF_QUAL PWM list length mismatch')
     pwm = []
     for _ in range(pwm_count):
         thz, tduty, mper, mhigh, edges, p = struct.unpack_from('<5IB', payload, off)
         off += 21
+        if p not in (0, 1):
+            raise FixtureError('SELF_QUAL invalid PWM pass flag')
         pwm.append(PwmQualMeasurement(thz, tduty, mper, mhigh, edges, bool(p)))
     quad_count = payload[off]
     off += 1
-    if off + quad_count * 18 != len(payload):
+    if quad_count != 2 or off + quad_count * 18 != len(payload):
         raise FixtureError('SELF_QUAL quadrature list length mismatch')
     quad = []
     for _ in range(quad_count):
         thz, edges, per, ph, direction, p = struct.unpack_from('<4IbB', payload, off)
         off += 18
+        if p not in (0, 1) or direction not in (-1, 0, 1):
+            raise FixtureError('SELF_QUAL invalid quad pass flag or direction')
         quad.append(QuadQualMeasurement(thz, edges, per, ph, direction, bool(p)))
     try:
         status = Status(status_code)
@@ -532,6 +549,12 @@ def decode_self_qual_payload(payload: bytes) -> SelfQualResult:
         raise FixtureError(f'SELF_QUAL unknown status {status_code}') from exc
     if status not in (Status.OK, Status.ERR_QUAL_FAILED):
         raise FixtureError(f'SELF_QUAL failed with status {status!r}', status=status)
+    if any(flag not in (0, 1) for flag in (overall_pass, handoff_ok, clk_pass)):
+        raise FixtureError('SELF_QUAL invalid qualification flags')
+    passed = bool(handoff_ok and clk_pass and quad_tx_underruns == 0 and
+                  all(point.passed for point in (*pwm, *quad)))
+    if passed != bool(overall_pass) or passed != (status == Status.OK):
+        raise FixtureError('SELF_QUAL inconsistent qualification result')
     return SelfQualResult(
         status=status,
         overall_pass=bool(overall_pass),
@@ -645,6 +668,8 @@ def decode_bulk_edge_stream_payload(payload: bytes) -> BulkEdgeChunk:
     if len(payload) < 16:
         raise FixtureError(f'BULK_EDGE_STREAM truncated ({len(payload)} bytes)')
     chan, flags, dropped, count, base_tick = struct.unpack_from('<2BIHQ', payload, 0)
+    if chan >= MAX_CAPTURE_CHANNELS or flags & ~int(BulkEdgeFlag.FINAL_FLUSH) or base_tick & 0x7FFFFFFF:
+        raise FixtureError('BULK_EDGE_STREAM invalid channel, flags or tick epoch')
     if count > MAX_BULK_EDGE_WORDS or 16 + count * 4 != len(payload):
         raise FixtureError('BULK_EDGE_STREAM word count length mismatch')
     words = struct.unpack_from(f'<{count}I', payload, 16) if count else ()
@@ -658,13 +683,13 @@ def verify_host_clock(
     min_window_s: float = 60.0,
     max_rel_err: float = 0.005,
 ) -> dict[str, float]:
-    """Compare fixture `time_us_64()` against host `time.monotonic()` over `[start, end]`.
-
-    Catches a wrong `clk_sys` or crystal assumption on every run.
-    For `dt_host >= 60 s`, enforces `max_rel_err` (default 0.5%).
-    For shorter dev windows (`min_window_s < 60 s`), dynamically adds USB CDC round-trip jitter
-    `(start.rtt_s + end.rtt_s + 0.020) / dt_host` while still catching >2% crystal errors.
-    """
+    """Compare the fixture timer against host monotonic time and check the reported system clock."""
+    if start.sys_clk_hz != 150_000_000 or end.sys_clk_hz != start.sys_clk_hz:
+        raise FixtureError('unexpected or inconsistent fixture system clock')
+    if (not all(math.isfinite(value) for value in
+                (start.host_mid_s, end.host_mid_s, start.rtt_s, end.rtt_s, min_window_s, max_rel_err))
+            or min(start.rtt_s, end.rtt_s) < 0.0 or min_window_s < 5.0 or not 0.0 < max_rel_err <= 0.02):
+        raise ValueError('invalid clock verification inputs')
     dt_host = end.host_mid_s - start.host_mid_s
     if dt_host < min_window_s or dt_host <= 0.0:
         raise FixtureError(f'clock verification window {dt_host:.3f}s shorter than minimum {min_window_s:.3f}s')
@@ -672,7 +697,10 @@ def verify_host_clock(
         raise FixtureError('fixture clock did not advance across verification window')
     dt_pico_s = (end.uptime_us - start.uptime_us) / 1_000_000.0
     rel_err = abs(dt_pico_s - dt_host) / dt_host
-    bound = max_rel_err if dt_host >= 60.0 else max(max_rel_err, (start.rtt_s + end.rtt_s + 0.020) / dt_host)
+    jitter = (start.rtt_s + end.rtt_s + 0.020) / dt_host
+    if jitter > (max_rel_err if dt_host >= 60.0 else 0.02):
+        raise FixtureError('fixture clock check inconclusive because of USB round-trip latency')
+    bound = max_rel_err if dt_host >= 60.0 else max(max_rel_err, jitter)
     if rel_err > bound:
         raise FixtureError(
             f'host-vs-fixture clock error {rel_err * 100:.3f}% exceeds bound {bound * 100:.3f}% '
@@ -687,16 +715,21 @@ def check_reversal_rule(
     *,
     capture_tick_hz: int,
     min_zero_period_s: float,
-    initial_pwm_level: int = 0,
+    initial_pwm_level: int,
+    capture_start_tick: int,
 ) -> dict[str, float | int]:
     """Verify DIR never flips while PWM is high and follows at least `min_zero_period_s` of low PWM."""
-    if capture_tick_hz <= 0:
-        raise ValueError('capture_tick_hz must be positive')
+    if capture_tick_hz <= 0 or not math.isfinite(min_zero_period_s) or min_zero_period_s <= 0:
+        raise ValueError('a positive capture rate and quiet period are required')
+    _check_trace(pwm_edges, capture_start_tick, initial_level=initial_pwm_level)
+    _check_trace(dir_edges, capture_start_tick)
+    if {e.tick64 for e in pwm_edges}.intersection(e.tick64 for e in dir_edges):
+        raise FixtureError('reversal rule has simultaneous PWM and DIR edges')
     events = [(e.tick64, 0, e.level) for e in pwm_edges] + [(e.tick64, 1, e.level) for e in dir_edges]
     events.sort(key=lambda item: (item[0], item[1]))
 
     pwm_level = 1 if initial_pwm_level else 0
-    last_pwm_fall_tick: int | None = None
+    last_pwm_fall_tick: int | None = None if pwm_level else capture_start_tick
     min_quiet_s: float | None = None
     dir_transitions = 0
 
@@ -709,62 +742,84 @@ def check_reversal_rule(
             dir_transitions += 1
             if pwm_level != 0:
                 raise FixtureError(f'reversal rule violation: DIR flipped while PWM high at tick {tick}')
-            if last_pwm_fall_tick is not None:
-                quiet_s = (tick - last_pwm_fall_tick) / capture_tick_hz
-                if min_quiet_s is None or quiet_s < min_quiet_s:
-                    min_quiet_s = quiet_s
-                if quiet_s < min_zero_period_s:
-                    raise FixtureError(
-                        f'reversal rule violation: quiet gap {quiet_s * 1e6:.2f} us < '
-                        f'{min_zero_period_s * 1e6:.2f} us before DIR flip at tick {tick}'
-                    )
-    if dir_transitions == 0:
+            if last_pwm_fall_tick is None:
+                raise FixtureError('reversal rule check lacks PWM quiet-period history')
+            quiet_s = (tick - last_pwm_fall_tick) / capture_tick_hz
+            if min_quiet_s is None or quiet_s < min_quiet_s:
+                min_quiet_s = quiet_s
+            if quiet_s < min_zero_period_s:
+                raise FixtureError(
+                    f'reversal rule violation: quiet gap {quiet_s * 1e6:.2f} us < '
+                    f'{min_zero_period_s * 1e6:.2f} us before DIR flip at tick {tick}'
+                )
+    if min_quiet_s is None:
         raise FixtureError('reversal rule check observed zero DIR transitions')
     return {
         'dir_transitions': dir_transitions,
-        'min_quiet_before_dir_s': min_quiet_s if min_quiet_s is not None else float('inf'),
+        'min_quiet_before_dir_s': min_quiet_s,
     }
+
+
+def _check_trace(
+    edges: Sequence[CapturedEdge], start: int, end: int | None = None, *, initial_level: int | None = None
+) -> None:
+    previous_tick = start - 1
+    level = initial_level
+    for edge in edges:
+        if (edge.tick64 <= previous_tick or (end is not None and edge.tick64 > end)
+                or edge.level not in (0, 1) or edge.level == level or edge.chan != edges[0].chan):
+            raise FixtureError('inconsistent edge trace or observation bounds')
+        previous_tick = edge.tick64
+        level = edge.level
 
 
 def measure_watchdog_active_window(
     pwm_edges: Sequence[CapturedEdge],
     *,
     capture_tick_hz: int,
+    capture_start_tick: int,
+    stimulus_tick: int,
+    shutdown_tick: int,
+    observation_end_tick: int,
 ) -> tuple[float, int]:
-    """Return `(active_window_s, stray_edges_after_fall)` purely from fixture edge timestamps."""
-    if capture_tick_hz <= 0:
-        raise ValueError('capture_tick_hz must be positive')
-    rises = [e.tick64 for e in pwm_edges if e.level == 1]
-    falls = [e.tick64 for e in pwm_edges if e.level == 0]
-    if not rises or not falls:
-        raise FixtureError('watchdog check observed missing PWM rises or falls')
-    first_rise = rises[0]
-    last_fall = falls[-1]
-    if last_fall <= first_rise:
-        raise FixtureError('watchdog check observed last fall before first rise')
-    stray = sum(1 for e in pwm_edges if e.tick64 > last_fall)
-    return ((last_fall - first_rise) / capture_tick_hz, stray)
+    """Return the active time and edges after an independently established shutdown boundary."""
+    if capture_tick_hz <= 0 or not capture_start_tick <= stimulus_tick < shutdown_tick < observation_end_tick:
+        raise ValueError('invalid watchdog observation bounds')
+    if (observation_end_tick - shutdown_tick) * 5 < capture_tick_hz:
+        raise FixtureError('watchdog check lacks 200 ms of post-shutdown evidence')
+    _check_trace(pwm_edges, capture_start_tick, observation_end_tick, initial_level=0)
+    active = [edge for edge in pwm_edges if stimulus_tick <= edge.tick64 <= shutdown_tick]
+    if not active or active[0].level != 1 or active[-1].level != 0:
+        raise FixtureError('watchdog check lacks a complete active PWM interval')
+    if any(edge.tick64 < stimulus_tick for edge in pwm_edges):
+        raise FixtureError('PWM was active before the watchdog stimulus')
+    stray = sum(edge.tick64 > shutdown_tick for edge in pwm_edges)
+    return ((active[-1].tick64 - active[0].tick64) / capture_tick_hz, stray)
 
 
 def check_disarm_to_safe(
     pwm_edges: Sequence[CapturedEdge],
     *,
-    disarm_reply_uptime_us: int,
-    capture_start_uptime_us: int,
+    disarm_reply_ticks: tuple[int, int],
+    capture_start_tick: int,
+    observation_end_tick: int,
     capture_tick_hz: int,
+    initial_level: int,
     max_latency_s: float = 0.010,
 ) -> float:
-    """Verify PWM drops and stays low within `max_latency_s` (10 ms core_monitor bound) of DISARM."""
-    if capture_tick_hz <= 0:
-        raise ValueError('capture_tick_hz must be positive')
-    if not pwm_edges:
-        raise FixtureError('DISARM-to-safe check observed no PWM edges')
-    last_edge = pwm_edges[-1]
-    if last_edge.level != 0:
-        raise FixtureError('DISARM-to-safe check ended with PWM still high')
-    disarm_offset_s = (disarm_reply_uptime_us - capture_start_uptime_us) / 1_000_000.0
-    last_fall_s = last_edge.tick64 / capture_tick_hz
-    latency_s = last_fall_s - disarm_offset_s
+    """Verify the latest possible PWM latency against reply bounds in fixture capture ticks."""
+    earliest, latest = disarm_reply_ticks
+    if (capture_tick_hz <= 0 or not math.isfinite(max_latency_s) or max_latency_s <= 0.0
+            or not capture_start_tick <= earliest <= latest <= observation_end_tick
+            or initial_level not in (0, 1)):
+        raise ValueError('invalid DISARM observation bounds')
+    _check_trace(pwm_edges, capture_start_tick, observation_end_tick, initial_level=initial_level)
+    if not pwm_edges or pwm_edges[-1].level != 0:
+        raise FixtureError('DISARM-to-safe check lacks a falling edge or ended high')
+    last_fall = pwm_edges[-1].tick64
+    if (observation_end_tick - max(last_fall, latest)) * 5 < capture_tick_hz:
+        raise FixtureError('DISARM-to-safe check lacks 200 ms of quiet evidence')
+    latency_s = max(0, last_fall - earliest) / capture_tick_hz
     if latency_s > max_latency_s:
         raise FixtureError(
             f'DISARM-to-safe latency {latency_s * 1000:.3f} ms exceeds {max_latency_s * 1000:.3f} ms bound'
@@ -783,6 +838,9 @@ def summarize_edges(
         raise ValueError('capture_tick_hz must be positive')
     last_rise: int | None = None
     high_open = False
+    previous_high: int | None = None
+    matched_high_sum = 0
+    _check_trace(edges, 0, initial_level=initial_level)
     periods: list[int] = []
     highs: list[int] = []
     final_lvl = 1 if initial_level else 0
@@ -792,20 +850,23 @@ def summarize_edges(
         if lvl == 1:
             if last_rise is not None:
                 periods.append(edge.tick64 - last_rise)
+                if previous_high is not None:
+                    matched_high_sum += previous_high
+            previous_high = None
             last_rise = edge.tick64
             high_open = True
         elif high_open and last_rise is not None:
-            highs.append(edge.tick64 - last_rise)
+            previous_high = edge.tick64 - last_rise
+            highs.append(previous_high)
             high_open = False
 
     period_sum = sum(periods)
-    high_sum = sum(highs)
     return {
         'edges': len(edges),
         'cycles': len(periods),
         'final_level': final_lvl,
         'avg_freq_hz': (capture_tick_hz * len(periods) / period_sum) if period_sum > 0 else None,
-        'avg_duty': (high_sum / period_sum) if period_sum > 0 else None,
+        'avg_duty': (matched_high_sum / period_sum) if period_sum > 0 else None,
         'min_period_s': (min(periods) / capture_tick_hz) if periods else None,
         'max_period_s': (max(periods) / capture_tick_hz) if periods else None,
         'min_high_s': (min(highs) / capture_tick_hz) if highs else None,
@@ -820,27 +881,32 @@ def find_fixture_port(usb_serial: str) -> str | None:
 
 class _BulkChannelReassembler:
     def __init__(self) -> None:
-        self.epoch: int = 0
-        self.prev_t31: int | None = None
+        self.last_tick: int | None = None
         self.dropped: int = 0
         self.final_flushed: bool = False
         self.edges: list[CapturedEdge] = []
 
     def push_chunk(self, chunk: BulkEdgeChunk) -> None:
-        self.dropped = max(self.dropped, chunk.dropped)
-        if chunk.flags & BulkEdgeFlag.FINAL_FLUSH:
-            self.final_flushed = True
-        if chunk.raw_words:
-            chunk_epoch = chunk.base_tick & ~0x7FFFFFFF
-            for idx, word in enumerate(chunk.raw_words):
-                level = (word >> 31) & 0x01
-                t31 = word & 0x7FFFFFFF
-                if idx == 0:
-                    self.epoch = chunk_epoch
-                elif self.prev_t31 is not None and t31 < self.prev_t31:
-                    self.epoch += 1 << 31
-                self.prev_t31 = t31
-                self.edges.append(CapturedEdge(chan=chunk.chan, level=level, tick64=self.epoch | t31))
+        if self.final_flushed or chunk.dropped < self.dropped:
+            raise FixtureError('BULK_EDGE_STREAM continued after final or reported a decreasing drop count')
+        epoch = chunk.base_tick
+        prev_low = None
+        prev_tick = self.last_tick
+        edges = []
+        for word in chunk.raw_words:
+            low = word & 0x7FFFFFFF
+            if prev_low is not None and low < prev_low:
+                epoch += 1 << 31
+            tick = epoch | low
+            if prev_tick is not None and tick <= prev_tick:
+                raise FixtureError('BULK_EDGE_STREAM nonmonotonic tick')
+            edges.append(CapturedEdge(chan=chunk.chan, level=word >> 31, tick64=tick))
+            prev_tick = tick
+            prev_low = low
+        self.last_tick = prev_tick
+        self.edges.extend(edges)
+        self.dropped = chunk.dropped
+        self.final_flushed = bool(chunk.flags & BulkEdgeFlag.FINAL_FLUSH)
 
 
 class FixtureClient:
@@ -868,8 +934,17 @@ class FixtureClient:
         self._bulk: dict[int, _BulkChannelReassembler] = {}
         self._capture_active = False
         self._quad_active = False
+        self._capture_mask = 0
+        self._streaming_mask = 0
+        self._bulk_error: Exception | None = None
+        self._discard_until_delimiter = False
+        self._reset_target_id: int | None = None
+        self._reset_may_be_asserted = False
+        self._opened = False
 
     def open(self) -> FixtureClient:
+        if self._opened:
+            return self
         if self._stream is None:
             import serial  # type: ignore
 
@@ -881,42 +956,75 @@ class FixtureClient:
             ser.dtr = True
             ser.rts = False
             ser.open()
-            ser.reset_input_buffer()
+            try:
+                ser.reset_input_buffer()
+            except BaseException:
+                ser.close()
+                raise
             self._stream = ser
         self._rx_buf.clear()
         self._bulk.clear()
+        self._capture_mask = 0
+        self._streaming_mask = 0
+        self._bulk_error = None
+        self._discard_until_delimiter = False
         self._capture_active = False
         self._quad_active = False
-        self._stream.write(b'\x00')
-        if hasattr(self._stream, 'flush'):
-            self._stream.flush()
+        try:
+            if self._stream.write(b'\x00') != 1:
+                raise OSError('could not send fixture frame delimiter')
+            if hasattr(self._stream, 'flush'):
+                self._stream.flush()
+        except BaseException:
+            if self._owns_stream:
+                stream, self._stream = self._stream, None
+                stream.close()
+            raise
+        self._opened = True
         return self
 
     def close(self) -> None:
-        if self._stream is not None:
-            if self._capture_active:
+        if self._stream is None:
+            return
+        failures = []
+        if self._reset_target_id is not None and self._reset_may_be_asserted:
+            try:
+                result = self.reset_target(self._reset_target_id, ResetAction.RELEASE)
+                if result.lines_state:
+                    raise FixtureError('fixture reset lines still asserted after release')
+            except Exception as exc:
+                failures.append(exc)
+        for active, stop in ((self._quad_active, self.quad_stop), (self._capture_active, self.capture_stop)):
+            if active:
                 try:
-                    self.capture_stop()
-                except (FixtureError, TimeoutError, OSError):
-                    pass
-                self._capture_active = False
-            if self._quad_active:
-                try:
-                    self.quad_stop()
-                except (FixtureError, TimeoutError, OSError):
-                    pass
-                self._quad_active = False
-            if self._owns_stream:
-                try:
-                    self._stream.close()
-                finally:
-                    self._stream = None
+                    stop()
+                except Exception as exc:
+                    failures.append(exc)
+        if self._owns_stream:
+            stream, self._stream = self._stream, None
+            try:
+                stream.dtr = False
+            except (AttributeError, OSError) as exc:
+                failures.append(exc)
+            try:
+                stream.close()
+            except OSError as exc:
+                failures.append(exc)
+        if not failures or self._owns_stream:
+            self._opened = False
+        if failures:
+            raise FixtureError('fixture cleanup failed: ' + '; '.join(map(str, failures))) from failures[0]
 
     def __enter__(self) -> FixtureClient:
         return self.open()
 
-    def __exit__(self, *_exc) -> None:
-        self.close()
+    def __exit__(self, _type, error, _traceback) -> None:
+        try:
+            self.close()
+        except FixtureError as cleanup:
+            if error is None:
+                raise
+            error.add_note(str(cleanup))
 
     def _next_seq(self) -> int:
         self._seq = (self._seq + 1) & 0xFFFF
@@ -927,42 +1035,69 @@ class FixtureClient:
         waiting = getattr(self._stream, 'in_waiting', 0)
         if callable(waiting):
             waiting = waiting()
-        chunk = self._stream.read(max(1, int(waiting)))
+        chunk = self._stream.read(max(1, min(int(waiting), 4096)))
         return chunk if chunk else b''
 
+    def _record_bulk_error(self, exc: Exception) -> None:
+        if self._bulk_error is None:
+            self._bulk_error = exc
+
     def _handle_bulk_frame(self, frame: DecodedFrame) -> None:
-        if frame.msg_type == MsgType.BULK_EDGE_STREAM and len(frame.payload) >= 16:
-            chunk = decode_bulk_edge_stream_payload(frame.payload)
-            self._bulk.setdefault(chunk.chan, _BulkChannelReassembler()).push_chunk(chunk)
-        if self.on_bulk is not None:
-            self.on_bulk(frame)
+        try:
+            if frame.msg_type == MsgType.BULK_EDGE_STREAM:
+                chunk = decode_bulk_edge_stream_payload(frame.payload)
+                if self._capture_active and not (self._streaming_mask & (1 << chunk.chan)):
+                    raise FixtureError('BULK_EDGE_STREAM for an unrequested channel')
+                self._bulk.setdefault(chunk.chan, _BulkChannelReassembler()).push_chunk(chunk)
+            if self.on_bulk is not None:
+                self.on_bulk(frame)
+        except Exception as exc:
+            self._record_bulk_error(exc)
+
+    def _buffered_frame(self) -> DecodedFrame | None:
+        while True:
+            delimiter = self._rx_buf.find(0x00)
+            if delimiter < 0:
+                if len(self._rx_buf) > MAX_ENCODED_BYTES:
+                    self._rx_buf.clear()
+                    self._discard_until_delimiter = True
+                    if self._streaming_mask:
+                        self._record_bulk_error(FixtureError('oversized fixture frame during bulk capture'))
+                return None
+            if self._discard_until_delimiter:
+                self._discard_until_delimiter = False
+                del self._rx_buf[:delimiter + 1]
+                continue
+            encoded = bytes(self._rx_buf[:delimiter])
+            del self._rx_buf[:delimiter + 1]
+            if encoded:
+                try:
+                    if len(encoded) > MAX_ENCODED_BYTES:
+                        raise ValueError('oversized fixture frame')
+                    return decode_frame(encoded)
+                except ValueError as exc:
+                    if self._streaming_mask:
+                        self._record_bulk_error(exc)
 
     def _next_frame(self, deadline: float) -> DecodedFrame:
-        while True:
-            zero_idx = self._rx_buf.find(0x00)
-            if zero_idx >= 0:
-                raw_enc = bytes(self._rx_buf[:zero_idx])
-                del self._rx_buf[:zero_idx + 1]
-                if not raw_enc:
-                    continue
-                try:
-                    return decode_frame(raw_enc)
-                except ValueError:
-                    continue
-            if time.monotonic() >= deadline:
-                raise TimeoutError('timed out waiting for fixture response frame')
+        while time.monotonic() < deadline:
+            frame = self._buffered_frame()
+            if frame is not None:
+                return frame
             chunk = self._read_some()
             if chunk:
                 self._rx_buf.extend(chunk)
             else:
                 time.sleep(0.002)
+        raise TimeoutError('timed out waiting for fixture response frame')
 
     def _request(self, msg_type: MsgType, payload: bytes = b'', *, timeout_s: float | None = None) -> bytes:
         if self._stream is None:
             raise RuntimeError('FixtureClient is not open')
         seq = self._next_seq()
         wire = encode_frame(int(msg_type), seq, payload)
-        self._stream.write(wire)
+        if self._stream.write(wire) != len(wire):
+            raise OSError('partial fixture command write')
         if hasattr(self._stream, 'flush'):
             self._stream.flush()
 
@@ -985,23 +1120,14 @@ class FixtureClient:
             chunk = self._read_some()
             if chunk:
                 self._rx_buf.extend(chunk)
-            while True:
-                zero_idx = self._rx_buf.find(0x00)
-                if zero_idx < 0:
-                    break
-                raw_enc = bytes(self._rx_buf[:zero_idx])
-                del self._rx_buf[:zero_idx + 1]
-                if not raw_enc:
-                    continue
-                try:
-                    frame = decode_frame(raw_enc)
-                except ValueError:
-                    continue
+            while (frame := self._buffered_frame()) is not None:
                 if 0x80 <= frame.msg_type <= 0xBF:
                     self._handle_bulk_frame(frame)
             if time.monotonic() >= deadline:
                 break
             time.sleep(0.002)
+        if self._bulk_error is not None:
+            raise FixtureError('fixture bulk stream failed') from self._bulk_error
 
     def drain_edges(self, chan: int) -> list[CapturedEdge]:
         state = self._bulk.get(chan)
@@ -1020,11 +1146,13 @@ class FixtureClient:
 
     def hello(self, *, expected_board_id: str | None = None) -> FixtureHello:
         payload = self._request(MsgType.HELLO_REQ)
+        if len(payload) >= 3 and payload[0] == Status.OK:
+            (version,) = struct.unpack_from('<H', payload, 1)
+            if version != PROTO_VERSION:
+                raise FixtureError(f'unsupported fixture protocol version {version}; expected {PROTO_VERSION}')
         info = decode_hello_payload(payload)
-        if info.proto_ver != PROTO_VERSION:
-            raise FixtureError(
-                f'unsupported fixture protocol version {info.proto_ver}; expected {PROTO_VERSION}'
-            )
+        if info.capture_tick_hz <= 0 or info.capture_tick_hz != info.sys_clk_hz // CAPTURE_CYCLES_PER_TICK:
+            raise FixtureError('fixture HELLO reports inconsistent capture and system clocks')
         if expected_board_id is not None and info.board_id != expected_board_id.lower():
             raise FixtureError(
                 f'fixture board_id {info.board_id} does not match expected {expected_board_id.lower()}'
@@ -1039,10 +1167,21 @@ class FixtureClient:
         pulse_ms: int = 50,
         boot_hold_ms: int = 100,
     ) -> ResetTargetResult:
+        if self._owns_stream:
+            from .lock import require_fixture_reset_locks
+
+            if target_id != self._reset_target_id:
+                raise FixtureError('physical reset requires the matching inventory binding')
+            require_fixture_reset_locks()
         req = struct.pack('<BBHH', target_id, int(action), pulse_ms, boot_hold_ms)
         timeout = max(self.timeout_s, (pulse_ms + boot_hold_ms) / 1000.0 + 2.0)
-        payload = self._request(MsgType.RESET_TARGET_REQ, req, timeout_s=timeout)
-        return decode_reset_target_payload(payload)
+        if action != ResetAction.RELEASE:
+            self._reset_may_be_asserted = True
+        result = decode_reset_target_payload(self._request(MsgType.RESET_TARGET_REQ, req, timeout_s=timeout))
+        if result.target_id != target_id or result.lines_state & ~0x03:
+            raise FixtureError('fixture reset response reported an invalid target or line state')
+        self._reset_may_be_asserted = bool(result.lines_state)
+        return result
 
     def self_qual(self) -> SelfQualResult:
         payload = self._request(MsgType.SELF_QUAL_REQ)
@@ -1056,6 +1195,7 @@ class FixtureClient:
             raise FixtureError(f'REBOOT_TO_BOOTSEL failed with status {code}')
         self._capture_active = False
         self._quad_active = False
+        self._reset_may_be_asserted = False
 
     def get_clock(self) -> ClockReading:
         t0 = time.monotonic()
@@ -1064,7 +1204,7 @@ class FixtureClient:
         return decode_get_clock_payload(payload, host_mid_s=(t0 + t1) / 2.0, rtt_s=t1 - t0)
 
     def gpio_config(self, pin: int, mode: GpioMode, *, initial_level: int = 0) -> GpioConfigResult:
-        req = struct.pack('<3B', pin, int(mode), 1 if initial_level else 0)
+        req = struct.pack('<3B', pin, int(mode), initial_level)
         payload = self._request(MsgType.GPIO_CONFIG_REQ, req)
         return decode_gpio_config_payload(payload)
 
@@ -1074,7 +1214,7 @@ class FixtureClient:
         return decode_gpio_read_payload(payload)
 
     def gpio_write(self, pin: int, level: int) -> GpioWriteResult:
-        req = struct.pack('<2B', pin, 1 if level else 0)
+        req = struct.pack('<2B', pin, level)
         payload = self._request(MsgType.GPIO_WRITE_REQ, req)
         return decode_gpio_write_payload(payload)
 
@@ -1097,10 +1237,15 @@ class FixtureClient:
             glitch_every_n,
             glitch_chan_mask,
         )
-        payload = self._request(MsgType.QUAD_START_REQ, req)
-        res = decode_quad_start_payload(payload)
+        if self._quad_active:
+            raise FixtureError('quad is active or its previous start is uncertain', status=Status.ERR_BUSY)
         self._quad_active = True
-        return res
+        try:
+            return decode_quad_start_payload(self._request(MsgType.QUAD_START_REQ, req))
+        except FixtureError as exc:
+            if exc.status in (Status.ERR_BAD_ARG, Status.ERR_BAD_LEN, Status.ERR_UNSUPPORTED):
+                self._quad_active = False
+            raise
 
     def quad_stop(self) -> QuadStopResult:
         payload = self._request(MsgType.QUAD_STOP_REQ)
@@ -1122,27 +1267,96 @@ class FixtureClient:
         req = struct.pack('<BIIH', chan_mask, width_ns, gap_ns, count)
         est_s = count * (width_ns + gap_ns) / 1e9
         timeout = max(self.timeout_s, est_s + 2.0)
-        payload = self._request(MsgType.QUAD_GLITCH_REQ, req, timeout_s=timeout)
-        return decode_quad_glitch_payload(payload)
+        if self._quad_active:
+            raise FixtureError('quad is active or its previous start is uncertain', status=Status.ERR_BUSY)
+        self._quad_active = True
+        try:
+            payload = self._request(MsgType.QUAD_GLITCH_REQ, req, timeout_s=timeout)
+            result = decode_quad_glitch_payload(payload)
+        except FixtureError as exc:
+            if exc.status in (Status.ERR_BAD_ARG, Status.ERR_BAD_LEN, Status.ERR_UNSUPPORTED):
+                self._quad_active = False
+            raise
+        self._quad_active = False
+        if result.emitted != count or result.tx_underrun_count:
+            raise FixtureError('fixture glitch burst was incomplete or had a TX underrun')
+        return result
 
     def capture_start(self, chan_mask: int, *, stream_bulk: bool = False) -> CaptureStartResult:
-        for ch in range(MAX_CAPTURE_CHANNELS):
-            if chan_mask & (1 << ch):
-                self._bulk[ch] = _BulkChannelReassembler()
         flags = int(CaptureFlag.STREAM_BULK) if stream_bulk else 0
         req = struct.pack('<2B', chan_mask, flags)
-        payload = self._request(MsgType.CAPTURE_START_REQ, req)
-        res = decode_capture_start_payload(payload)
+        if self._capture_active:
+            raise FixtureError('capture is active or its previous start is uncertain', status=Status.ERR_BUSY)
+        previous_bulk, previous_error = self._bulk, self._bulk_error
+        self._capture_mask = chan_mask
+        self._streaming_mask = chan_mask if stream_bulk else 0
+        self._bulk = {}
+        self._bulk_error = None
         self._capture_active = True
-        return res
+        try:
+            result = decode_capture_start_payload(self._request(MsgType.CAPTURE_START_REQ, req))
+        except FixtureError as exc:
+            if exc.status in (Status.ERR_BAD_ARG, Status.ERR_BAD_LEN, Status.ERR_UNSUPPORTED):
+                self._capture_active = False
+                self._capture_mask = 0
+                self._streaming_mask = 0
+                self._bulk, self._bulk_error = previous_bulk, previous_error
+            raise
+        if result.active_mask != chan_mask:
+            raise FixtureError('capture start returned the wrong channel mask')
+        return result
 
     def capture_stop(self) -> CaptureStopResult:
         payload = self._request(MsgType.CAPTURE_STOP_REQ)
         res = decode_capture_stop_payload(payload)
         self._capture_active = False
+        mask, self._capture_mask = self._capture_mask, 0
+        stream_mask, self._streaming_mask = self._streaming_mask, 0
+        if {channel.chan for channel in res.channels} != {ch for ch in range(MAX_CAPTURE_CHANNELS) if mask & (1 << ch)}:
+            raise FixtureError('capture stop returned the wrong summary channels')
+        if stream_mask:
+            if self._bulk_error is not None:
+                raise FixtureError('capture ended with an invalid bulk stream') from self._bulk_error
+            for ch in range(MAX_CAPTURE_CHANNELS):
+                if stream_mask & (1 << ch):
+                    state = self._bulk.get(ch)
+                    if state is None or not state.final_flushed:
+                        raise FixtureError(f'capture channel {ch} lacks a final bulk frame')
+                    if state.dropped:
+                        raise FixtureError(f'capture channel {ch} dropped bulk edges ({state.dropped})')
+        if any(channel.overflow_count for channel in res.channels):
+            raise FixtureError('capture ended with a DMA or PIO overflow')
         return res
 
     def capture_read(self, chan_mask: int, *, reset_summary: bool = False) -> CaptureReadResult:
         req = struct.pack('<2B', chan_mask, 1 if reset_summary else 0)
         payload = self._request(MsgType.CAPTURE_READ_REQ, req)
         return decode_capture_read_payload(payload)
+
+
+@contextmanager
+def open_fixture_for_reset(inventory: Inventory, board: str = 'main') -> Iterator[FixtureClient]:
+    """Bind a declared S3 reset target while holding target then fixture locks."""
+    from .lock import (BenchLock, bench_lock_path, fixture_lock_path, require_bench_access,
+                       require_fixture_access)
+
+    fixture = inventory.fixture
+    if fixture is None or fixture.board_id is None:
+        raise FixtureError('fixture reset requires inventory with a Pico board identity')
+    target_id = fixture.reset_target_for(board)
+    board_path, fixture_path = bench_lock_path(), fixture_lock_path()
+    if board_path == fixture_path:
+        raise FixtureError('board and fixture must have distinct lock paths')
+    with ExitStack() as stack:
+        if require_bench_access(board_path) is None:
+            if require_fixture_access(fixture_path) is not None:
+                raise FixtureError('acquire the target lock before the fixture lock')
+            stack.enter_context(BenchLock(board_path, command='fixture reset'))
+        if require_fixture_access(fixture_path) is None:
+            stack.enter_context(BenchLock(fixture_path, command='fixture reset'))
+        client = stack.enter_context(FixtureClient(fixture.resolve_port()))
+        hello = client.hello(expected_board_id=fixture.board_id)
+        if not hello.capabilities & Capability.RESET_LINES:
+            raise FixtureError('fixture does not advertise reset lines')
+        client._reset_target_id = target_id
+        yield client

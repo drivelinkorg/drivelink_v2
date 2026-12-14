@@ -73,6 +73,8 @@ DecodedEdge CaptureReducer::feedTick31(uint8_t level, uint32_t tick31)
 void CaptureReducer::addOverflow(uint32_t count)
 {
     m_summary.overflow_count += count;
+    m_have_rise = false;
+    m_high_open = false;
 }
 
 ChannelSummary CaptureReducer::snapshot(bool reset_summary)
@@ -85,9 +87,23 @@ ChannelSummary CaptureReducer::snapshot(bool reset_summary)
         m_summary.chan = chan;
         m_summary.initial_level = cur_lvl;
         m_summary.final_level = cur_lvl;
+        m_have_rise = false;
+        m_high_open = false;
         m_high_count = 0;
     }
     return out;
+}
+
+bool BulkEdgeBatch::append(DecodedEdge edge)
+{
+    if (m_packet.count == m_packet.raw_words.size()) {
+        return false;
+    }
+    if (m_packet.count == 0U) {
+        m_packet.base_tick = edge.tick64 & ~0x7FFFFFFFULL;
+    }
+    m_packet.raw_words[m_packet.count++] = CaptureReducer::packStreamWord(edge.level, edge.tick64);
+    return true;
 }
 
 } // namespace drivelink::fixture

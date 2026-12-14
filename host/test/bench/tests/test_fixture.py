@@ -25,6 +25,8 @@ from bench.fixture import (
     cobs_encode,
     crc16_ccitt,
     decode_frame,
+    decode_bulk_edge_stream_payload,
+    decode_capture_read_payload,
     encode_frame,
     measure_watchdog_active_window,
     summarize_edges,
@@ -303,13 +305,15 @@ class FixtureClientTest(unittest.TestCase):
                 b2 = encode_frame(
                     MsgType.BULK_EDGE_STREAM,
                     2,
-                    struct.pack('<2BIHQ2I', 0, int(BulkEdgeFlag.FINAL_FLUSH), 1, 2, 0x80000000, 0x80000010, 0x00000020),
+                    struct.pack('<2BIHQ2I', 0, 0, 0, 2, 0x80000000, 0x80000010, 0x00000020),
                 )
                 rsp = encode_frame(MsgType.CAPTURE_READ_RSP, frame.seq, struct.pack('<BQB', Status.OK, 6000, 1) + build_channel_summary())
                 return b1 + b2 + rsp
             if frame.msg_type == MsgType.CAPTURE_STOP_REQ:
                 rsp = encode_frame(MsgType.CAPTURE_STOP_RSP, frame.seq, struct.pack('<BQB', Status.OK, 7000, 1) + build_channel_summary())
-                return rsp
+                final = encode_frame(MsgType.BULK_EDGE_STREAM, 3,
+                                     struct.pack('<2BIHQ', 0, int(BulkEdgeFlag.FINAL_FLUSH), 0, 0, 0x80000000))
+                return final + rsp
             raise AssertionError(f'unexpected msg_type {frame.msg_type}')
 
         stream = FakeSerialStream(handler)
@@ -343,7 +347,7 @@ class FixtureClientTest(unittest.TestCase):
             self.assertAlmostEqual(cr.channels[0].avg_duty(), 0.5)
 
             edges = client.drain_edges(0)
-            self.assertEqual(client.bulk_dropped(0), 1)
+            self.assertEqual(client.bulk_dropped(0), 0)
             self.assertEqual(
                 [e.tick64 for e in edges],
                 [0x7FFFFFF0, 0x7FFFFFFF, (1 << 31) + 0x10, (1 << 31) + 0x20],
@@ -352,6 +356,62 @@ class FixtureClientTest(unittest.TestCase):
 
         self.assertIn(MsgType.CAPTURE_STOP_REQ, calls)
         self.assertIn(MsgType.QUAD_STOP_REQ, calls)
+
+    def test_uncertain_quad_start_attempts_stop_on_close(self):
+        requests = []
+
+        def handler(frame):
+            requests.append(frame.msg_type)
+            if frame.msg_type == MsgType.QUAD_STOP_REQ:
+                return encode_frame(MsgType.QUAD_STOP_RSP, frame.seq, struct.pack('<BQII', Status.OK, 1, 0, 0))
+            return b''
+
+        client = FixtureClient(stream=FakeSerialStream(handler), timeout_s=0.01).open()
+        with self.assertRaises(TimeoutError):
+            client.quad_start(1000)
+        client.close()
+        self.assertEqual(requests, [MsgType.QUAD_START_REQ, MsgType.QUAD_STOP_REQ])
+
+    def test_lost_final_and_malformed_bulk_fail_stop_without_losing_reply(self):
+        cases = (
+            (b'', 'lacks a final'),
+            (struct.pack('<2BIHQ', 0, 1, 2, 0, 0), 'dropped bulk'),
+            (struct.pack('<2BIHQ', 4, 1, 0, 0, 0), 'invalid bulk'),
+        )
+        for payload, error in cases:
+            with self.subTest(error=error):
+                def handler(frame):
+                    if frame.msg_type == MsgType.CAPTURE_START_REQ:
+                        return encode_frame(MsgType.CAPTURE_START_RSP, frame.seq, struct.pack('<2BQB', 0, 1, 23, 0))
+                    self.assertEqual(frame.msg_type, MsgType.CAPTURE_STOP_REQ)
+                    final = encode_frame(MsgType.BULK_EDGE_STREAM, 7, payload) if payload else b''
+                    return final + encode_frame(
+                        MsgType.CAPTURE_STOP_RSP, frame.seq, struct.pack('<BQB', 0, 42, 1) + build_channel_summary()
+                    )
+
+                with FixtureClient(stream=FakeSerialStream(handler)) as client:
+                    client.capture_start(1, stream_bulk=True)
+                    with self.assertRaisesRegex(FixtureError, 'active'):
+                        client.capture_start(1)
+                    with self.assertRaisesRegex(FixtureError, error):
+                        client.capture_stop()
+
+    def test_oversize_rx_resynchronizes_at_the_next_delimiter(self):
+        def handler(frame):
+            return b'x' * 5000 + b'\x00' + encode_frame(MsgType.HELLO_RSP, frame.seq, build_hello_payload())
+
+        with FixtureClient(stream=FakeSerialStream(handler)) as client:
+            self.assertEqual(client.hello().proto_ver, PROTO_VERSION)
+
+    def test_summary_and_bulk_wire_boundaries(self):
+        summary = build_channel_summary(period_sum=0x123456789, high_sum=0x1FEDCBA98)
+        self.assertEqual(len(summary), 47)
+        result = decode_capture_read_payload(struct.pack('<BQB', 0, 0xABCDEF0123, 1) + summary)
+        self.assertEqual(result.channels[0].period_sum_ticks, 0x123456789)
+        self.assertEqual(result.channels[0].high_sum_ticks, 0x1FEDCBA98)
+        for header in ((0, 2, 0, 0, 0), (4, 0, 0, 0, 0), (0, 0, 0, 0, 1)):
+            with self.assertRaises(FixtureError):
+                decode_bulk_edge_stream_payload(struct.pack('<2BIHQ', *header))
 
     def test_hello_refuses_unknown_version_and_board_mismatch(self):
         def bad_ver_handler(frame):
@@ -395,6 +455,10 @@ class FixtureReductionTest(unittest.TestCase):
         e_5s = ClockReading(uptime_us=6_025_000, sys_clk_hz=150_000_000, host_mid_s=105.0, rtt_s=0.015)
         res_5s = verify_host_clock(s, e_5s, min_window_s=5.0)
         self.assertGreater(res_5s['bound'], 0.005)
+        with self.assertRaisesRegex(FixtureError, 'system clock'):
+            verify_host_clock(s, ClockReading(61_000_000, 125_000_000, 160.0, 0.002))
+        with self.assertRaisesRegex(FixtureError, 'inconclusive'):
+            verify_host_clock(s, ClockReading(6_000_000, 150_000_000, 105.0, 0.2), min_window_s=5.0)
 
     def test_reversal_rule_and_safety_reducers(self):
         cap_hz = 30_000_000
@@ -406,26 +470,36 @@ class FixtureReductionTest(unittest.TestCase):
             CapturedEdge(0, 1, 11000),
             CapturedEdge(0, 0, 14000),
         ]
-        res = check_reversal_rule(pwm, [CapturedEdge(1, 1, 10000)], capture_tick_hz=cap_hz, min_zero_period_s=0.0002)
+        reversal = dict(capture_tick_hz=cap_hz, min_zero_period_s=0.0002, initial_pwm_level=0,
+                        capture_start_tick=0)
+        res = check_reversal_rule(pwm, [CapturedEdge(1, 1, 10000)], **reversal)
         self.assertEqual(res['dir_transitions'], 1)
 
         with self.assertRaisesRegex(FixtureError, 'while PWM high'):
-            check_reversal_rule(pwm, [CapturedEdge(1, 1, 1500)], capture_tick_hz=cap_hz, min_zero_period_s=0.0002)
+            check_reversal_rule(pwm, [CapturedEdge(1, 1, 1500)], **reversal)
 
         with self.assertRaisesRegex(FixtureError, 'quiet gap'):
-            check_reversal_rule(pwm, [CapturedEdge(1, 1, 5000)], capture_tick_hz=cap_hz, min_zero_period_s=0.0002)
+            check_reversal_rule(pwm, [CapturedEdge(1, 1, 5000)], **reversal)
+        with self.assertRaisesRegex(FixtureError, 'quiet gap'):
+            check_reversal_rule([], [CapturedEdge(1, 1, 1)], **reversal)
+        with self.assertRaisesRegex(FixtureError, 'simultaneous'):
+            check_reversal_rule(pwm, [CapturedEdge(1, 1, 3000)], **reversal)
 
         # Watchdog window: first rise @ 3000 (100 us), last fall @ 3_063_000 (102.1 ms) -> active 102.0 ms, 0 stray.
         wd_pwm = [CapturedEdge(0, 1, 3000), CapturedEdge(0, 0, 3_063_000)]
-        active_s, stray = measure_watchdog_active_window(wd_pwm, capture_tick_hz=cap_hz)
+        watchdog = dict(capture_tick_hz=cap_hz, capture_start_tick=0, stimulus_tick=1,
+                        shutdown_tick=3_100_000, observation_end_tick=9_100_000)
+        active_s, stray = measure_watchdog_active_window(wd_pwm, **watchdog)
         self.assertAlmostEqual(active_s, 0.102)
         self.assertEqual(stray, 0)
+        late = wd_pwm + [CapturedEdge(0, 1, 3_299_999), CapturedEdge(0, 0, 3_300_001)]
+        self.assertEqual(measure_watchdog_active_window(late, **watchdog), (active_s, 2))
 
         # DISARM-to-safe within 10 ms bound.
         lat = check_disarm_to_safe(
             [CapturedEdge(0, 1, 3000), CapturedEdge(0, 0, 300000)], # last fall at 10.0 ms after capture start
-            disarm_reply_uptime_us=1_009_000,
-            capture_start_uptime_us=1_000_000,
+            disarm_reply_ticks=(270_000, 270_010), capture_start_tick=0,
+            observation_end_tick=7_000_000, initial_level=0,
             capture_tick_hz=cap_hz,
             max_latency_s=0.010,
         )
@@ -433,11 +507,15 @@ class FixtureReductionTest(unittest.TestCase):
         with self.assertRaisesRegex(FixtureError, 'exceeds'):
             check_disarm_to_safe(
                 [CapturedEdge(0, 1, 3000), CapturedEdge(0, 0, 700000)],
-                disarm_reply_uptime_us=1_009_000,
-                capture_start_uptime_us=1_000_000,
+                disarm_reply_ticks=(270_000, 270_010), capture_start_tick=0,
+                observation_end_tick=7_000_000, initial_level=0,
                 capture_tick_hz=cap_hz,
                 max_latency_s=0.010,
             )
+
+        with self.assertRaisesRegex(FixtureError, '200 ms'):
+            check_disarm_to_safe(pwm, disarm_reply_ticks=(13_000, 13_500), capture_start_tick=0,
+                                 observation_end_tick=20_000, capture_tick_hz=cap_hz, initial_level=0)
 
         summary = summarize_edges(
             [CapturedEdge(0, 1, 0), CapturedEdge(0, 0, 1500), CapturedEdge(0, 1, 3000), CapturedEdge(0, 0, 4500), CapturedEdge(0, 1, 6000)],
@@ -447,6 +525,8 @@ class FixtureReductionTest(unittest.TestCase):
         self.assertEqual(summary['cycles'], 2)
         self.assertAlmostEqual(summary['avg_freq_hz'], 10000.0)
         self.assertAlmostEqual(summary['avg_duty'], 0.5)
+        full_high_at_end = [CapturedEdge(0, i % 2 == 0, i * 5) for i in range(4)]
+        self.assertAlmostEqual(summarize_edges(full_high_at_end, initial_level=0, capture_tick_hz=cap_hz)['avg_duty'], 0.5)
 
 
 if __name__ == '__main__':

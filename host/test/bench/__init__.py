@@ -11,7 +11,8 @@ from .fixture import (BulkEdgeChunk, BulkEdgeFlag, CAPTURE_CYCLES_PER_TICK, Capa
                       MAX_CAPTURE_CHANNELS, MsgType, PROTO_VERSION, PwmQualMeasurement, QuadGlitchResult,
                       QuadQualMeasurement, QuadStartResult, QuadStatusResult, QuadStopResult, ResetAction,
                       ResetTargetResult, SelfQualResult, Status, check_disarm_to_safe, check_reversal_rule,
-                      find_fixture_port, measure_watchdog_active_window, summarize_edges, verify_host_clock)
+                      find_fixture_port, measure_watchdog_active_window, open_fixture_for_reset,
+                      summarize_edges, verify_host_clock)
 from .inventory import (AuxBoard, DEFAULT_INVENTORY_PATH, Equipment, FixtureSpec, Harness,
                         Inventory, KNOWN_TAGS, MainBoard, PortSpec, load_inventory)
 from .layout import (Snapshot, layout_keys, preflight, preserve_layout, recovery_instruction,

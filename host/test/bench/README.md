@@ -18,6 +18,10 @@ Python. CTest runs the offline library tests as `host-bench-lib`, or run
 | `inventory` | `load_inventory` parses and validates `bench.local.toml` (template in [bench.example.toml](../../../docs/bench.example.toml)), computes its SHA-256, resolves USB serial ports via `endpoints.find_port`, and exposes tag, harness-role, power, and extended `[fixture]` (`board_id`, `picoboot_serial`, `reset_targets`) checks. |
 | `lock` | `resource_lock_path` resolves `<primary-worktree>/build/hil/<resource>.lock` (`bench.lock`, `fixture.lock`, or M8 per-board `bench-<board>.lock`). `BenchLock` serializes owner records and takes over only provably stale owners. `require_bench_access` and `require_fixture_access` enforce their own independent locks. |
 
+For physical fixture resets, use `open_fixture_for_reset(inventory, board)` and the declared S3 reset target. The context holds the target's `bench.lock` before `fixture.lock` and verifies the Pico identity. The board identity and harness wiring must be checked under the board lock before inducing a stall that requires reset.
+
+Use completed captures with intact final markers for metrology. A streamed stop fails if any channel has detectable loss or an incomplete trace. Pass explicit observation bounds to the safety reducers. DISARM reply bounds must be mapped into capture ticks with measured uncertainty. Watchdog shutdown needs an independent cutoff and at least 200 ms of later capture. Apply the checks to each output required by the bench case.
+
 Treat a timed-out mutation or malformed response as an uncertain outcome.
 Automatic retries are limited to explicit rejections that guarantee the request
 had no effect. A readiness poll repeats only a read. Use device timestamps and

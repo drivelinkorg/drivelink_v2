@@ -49,9 +49,9 @@ public:
     bool isDone() const
     {
         if (m_burst_mode) {
-            return m_burst_remaining == 0U && m_pending_len == 0U;
+            return m_burst_remaining == 0U && m_pending_idx == m_pending_len;
         }
-        return m_finite && m_edges_remaining == 0 && m_pending_len == 0;
+        return m_finite && m_edges_remaining == 0 && m_pending_idx == m_pending_len;
     }
     bool isContinuousSteady() const { return !m_burst_mode && !m_finite && m_glitch_every_n == 0; }
     uint64_t edgesScheduled() const { return m_edges_scheduled; }

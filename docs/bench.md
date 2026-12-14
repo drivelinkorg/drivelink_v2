@@ -469,7 +469,7 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
 
 The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
 [fixture/README.md](../fixture/README.md)), speaking
-[Fixture Protocol v1](../fixture/docs/protocol.md) over USB CDC
+[Fixture Protocol v2](../fixture/docs/protocol.md) over USB CDC
 (`1209:0011`, unique 16-hex serial). It is never used as an SWD `debugprobe`
 (D-39).
 
@@ -478,11 +478,15 @@ The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
   (`2E8A:000F`, bound automatically to `WINUSB` on Windows). It holds its own
   `build/hil/fixture.lock` (`DRIVELINK_FIXTURE_LOCK`), independent of the main
   S3 `bench.lock` and H723 `bench-h723.lock` (D-53). Pass `--via-port COMx` to
-  reboot a running fixture cleanly into BOOTSEL via `REBOOT_TO_BOOTSEL`.
+  reboot a running v2 fixture into BOOTSEL via `REBOOT_TO_BOOTSEL`. Supply
+  its 16-hex `--serial`; the command verifies that the CDC board matches it.
+  To migrate a v1 fixture, enter BOOTSEL on the Pico and flash with `--serial`.
 - **Open-drain reset & boot invariant:** `GP18`/`GP19` (S3 main `EN`/`GPIO0`)
   and `GP20`/`GP21` (aux `EN`/`GPIO0`) initialize Hi-Z with pulls disabled and
   only toggle low (`0`) ↔ Hi-Z; they never drive 3.3 V. Always ask before
-  toggling `EN`/`GPIO0` on a board.
+  toggling `EN`/`GPIO0` on a board. For fixture-driven reset, acquire the
+  target's `bench.lock` before `fixture.lock` and use the inventory reset
+  binding. The shipped bindings are for the S3 main and S3 aux only.
 - **Harness v1 pinout:** every signal and reset line carries a `330 Ω` series
   resistor and a common GND. In Phase C1 only the self-qualification loop
   (`GP0 → GP2`, `GP1 → GP3`) and S3 main `EN`/`GPIO0` (`GP18`/`GP19`) are wired;

@@ -15,6 +15,8 @@
 #include "pico/time.h"
 #include "pico/unique_id.h"
 #include "tusb.h"
+#include "device/dcd.h"
+#include "hardware/sync.h"
 
 #include <array>
 #include <cstring>
@@ -33,39 +35,90 @@ std::array<uint8_t, kMaxPayload> g_tx_payload{};
 std::array<uint8_t, kMaxWirePacketBytes> g_tx_wire{};
 uint16_t g_bulk_seq = 1U;
 
-void pollUsb()
+// TinyUSB's reset hook can run in IRQ context. Hardware teardown runs on core 0
+// after the USB task returns, with the old session invalidated first.
+volatile bool g_usb_loss_pending = false;
+bool g_connected = false;
+uint32_t g_session = 0;
+uint32_t g_command_session = 0;
+bool g_tx_needs_delimiter = false;
+
+void safeReleaseAllOutputs();
+
+void serviceUsb()
 {
     tud_task();
-}
-
-void writeCdcAll(const uint8_t *data, size_t len)
-{
-    size_t sent = 0;
-    const absolute_time_t deadline = make_timeout_time_ms(200);
-    while (sent < len && tud_cdc_connected() && !time_reached(deadline)) {
-        const uint32_t avail = tud_cdc_write_available();
-        if (avail > 0) {
-            const uint32_t chunk = (len - sent < avail) ? static_cast<uint32_t>(len - sent) : avail;
-            sent += tud_cdc_write(data + sent, chunk);
+    const uint32_t irq_state = save_and_disable_interrupts();
+    const bool lost = g_usb_loss_pending;
+    g_usb_loss_pending = false;
+    restore_interrupts(irq_state);
+    const bool connected = tud_cdc_connected();
+    if (lost || (g_connected && !connected)) {
+        ++g_session;
+        safeReleaseAllOutputs();
+        g_rx_collector.reset();
+        if (tud_mounted()) {
+            tud_cdc_read_flush();
+            tud_cdc_write_clear();
+        }
+        g_tx_needs_delimiter = true;
+    }
+    g_connected = connected;
+    if (g_connected && g_tx_needs_delimiter && tud_cdc_write_available() != 0U) {
+        const uint8_t delimiter = 0U;
+        if (tud_cdc_write(&delimiter, 1U) == 1U) {
+            g_tx_needs_delimiter = false;
             tud_cdc_write_flush();
         }
-        tud_task();
     }
+}
+
+bool trySendBulkFrame(const BulkEdgeStreamPacket &pkt, void *ctx);
+
+bool pollUsb()
+{
+    serviceUsb();
+    if (!g_connected || g_usb_loss_pending || g_command_session != g_session) {
+        return false;
+    }
+    hw::capturePoll(trySendBulkFrame, nullptr);
+    return true;
+}
+
+bool writeCdcFrame(const uint8_t *data, size_t len, bool wait)
+{
+    const uint32_t session = g_session;
+    const absolute_time_t deadline = make_timeout_time_ms(200);
+    while (g_connected && !g_usb_loss_pending && session == g_session) {
+        // Queue only a complete frame. A failed write cannot consume the next
+        // reply's delimiter or make an unqueued final bulk marker look sent.
+        if (!g_tx_needs_delimiter && tud_cdc_write_available() >= len) {
+            const uint32_t wrote = tud_cdc_write(data, static_cast<uint32_t>(len));
+            g_tx_needs_delimiter = wrote != len;
+            tud_cdc_write_flush();
+            return wrote == len;
+        }
+        if (!wait || time_reached(deadline)) {
+            return false;
+        }
+        serviceUsb();
+    }
+    return false;
 }
 
 void sendFrame(uint8_t msg_type, uint16_t seq, const uint8_t *payload, size_t payload_len)
 {
     const size_t wire_len = encodeFrame(
         msg_type, seq, 0, payload, payload_len, g_tx_wire.data(), g_tx_wire.size());
-    if (wire_len > 0) {
-        writeCdcAll(g_tx_wire.data(), wire_len);
+    if (wire_len > 0 && g_command_session == g_session) {
+        writeCdcFrame(g_tx_wire.data(), wire_len, true);
     }
 }
 
 bool trySendBulkFrame(const BulkEdgeStreamPacket &pkt, void *ctx)
 {
-    (void)ctx;
-    if (!tud_cdc_connected()) {
+    if (!g_connected || g_usb_loss_pending ||
+        (ctx && *static_cast<const uint32_t *>(ctx) != g_session)) {
         return false;
     }
     const size_t plen = encodeBulkEdgeStreamPayload(pkt, g_tx_payload.data(), g_tx_payload.size());
@@ -77,33 +130,25 @@ bool trySendBulkFrame(const BulkEdgeStreamPacket &pkt, void *ctx)
     if (wire_len == 0U) {
         return false;
     }
-    if ((pkt.flags & BulkEdgeFinalFlush) != 0U) {
-        writeCdcAll(g_tx_wire.data(), wire_len);
-        return true;
-    }
-    if (tud_cdc_write_available() < wire_len) {
-        return false;
-    }
-    const uint32_t wrote = tud_cdc_write(g_tx_wire.data(), static_cast<uint32_t>(wire_len));
-    tud_cdc_write_flush();
-    return wrote == wire_len;
+    return writeCdcFrame(g_tx_wire.data(), wire_len, (pkt.flags & BulkEdgeFinalFlush) != 0U);
 }
 
 void sendError(uint8_t req_type, uint16_t seq, Status status)
 {
     const uint8_t rsp_type = static_cast<uint8_t>(req_type | 0x40U);
     const size_t wire_len = encodeStatusResponse(rsp_type, seq, status, g_tx_wire.data(), g_tx_wire.size());
-    if (wire_len > 0) {
-        writeCdcAll(g_tx_wire.data(), wire_len);
+    if (wire_len > 0 && g_command_session == g_session) {
+        writeCdcFrame(g_tx_wire.data(), wire_len, true);
     }
 }
 
 void safeReleaseAllOutputs()
 {
+    hw::resetLinesReleaseAll();
+    hw::selfQualificationForceStop();
     hw::quadForceStop();
     hw::captureForceStop();
     hw::gpioReleaseAll();
-    hw::resetLinesReleaseAll();
 }
 
 void handleHello(uint16_t seq, const DecodedFrame &frame)
@@ -176,7 +221,7 @@ void handleSelfQual(uint16_t seq, const DecodedFrame &frame)
     }
     hw::pinGuard().setSelfQualActive(true);
     gpio_put(pins::kLedPin, true);
-    const SelfQualResponse rsp = hw::runSelfQualification(clock_get_hz(clk_sys));
+    const SelfQualResponse rsp = hw::runSelfQualification(clock_get_hz(clk_sys), pollUsb);
     gpio_put(pins::kLedPin, false);
     hw::pinGuard().setSelfQualActive(false);
 
@@ -199,15 +244,15 @@ void handleRebootToBootsel(uint16_t seq, const DecodedFrame &frame)
         sendError(frame.msg_type, seq, Status::ErrBadArg);
         return;
     }
+    safeReleaseAllOutputs();
     const uint8_t ok = static_cast<uint8_t>(Status::Ok);
     sendFrame(static_cast<uint8_t>(MsgType::RebootToBootselRsp), seq, &ok, 1);
 
     const absolute_time_t flush_wait = make_timeout_time_ms(50);
     while (!time_reached(flush_wait)) {
-        tud_task();
+        serviceUsb();
         sleep_us(200);
     }
-    safeReleaseAllOutputs();
     rom_reset_usb_boot(0, 0);
 }
 
@@ -325,7 +370,7 @@ void handleCaptureStop(uint16_t seq, const DecodedFrame &frame)
         sendError(frame.msg_type, seq, Status::ErrBadLen);
         return;
     }
-    const CaptureStopResponse rsp = hw::captureStopExecute(trySendBulkFrame, nullptr);
+    const CaptureStopResponse rsp = hw::captureStopExecute(trySendBulkFrame, &g_command_session);
     const size_t plen = encodeCaptureStopResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
     if (plen == 0U) {
         sendError(frame.msg_type, seq, Status::ErrBadArg);
@@ -341,7 +386,7 @@ void handleCaptureRead(uint16_t seq, const DecodedFrame &frame)
         sendError(frame.msg_type, seq, Status::ErrBadLen);
         return;
     }
-    const CaptureReadResponse rsp = hw::captureReadExecute(req);
+    const CaptureReadResponse rsp = hw::captureReadExecute(req, trySendBulkFrame, &g_command_session);
     const size_t plen = encodeCaptureReadResponsePayload(rsp, g_tx_payload.data(), g_tx_payload.size());
     if (plen == 0U) {
         sendError(frame.msg_type, seq, Status::ErrBadArg);
@@ -356,7 +401,13 @@ void dispatchEncodedFrame(const uint8_t *encoded, size_t encoded_len)
     if (!decodeFrame(encoded, encoded_len, g_rx_scratch.data(), g_rx_scratch.size(), frame)) {
         return;
     }
-    if (!isControlRequest(frame.msg_type)) {
+    if (!g_connected || g_usb_loss_pending || !isControlRequest(frame.msg_type)) {
+        return;
+    }
+
+    g_command_session = g_session;
+    if (frame.flags != 0U) {
+        sendError(frame.msg_type, frame.seq, Status::ErrBadArg);
         return;
     }
 
@@ -434,16 +485,22 @@ extern "C" uint32_t tusb_time_millis_api(void)
     return to_ms_since_boot(get_absolute_time());
 }
 
-extern "C" void tud_umount_cb(void)
+extern "C" void tud_event_hook_cb(uint8_t, uint32_t event_id, bool)
 {
-    safeReleaseAllOutputs();
-    g_rx_collector.reset();
+    if (event_id == DCD_EVENT_BUS_RESET || event_id == DCD_EVENT_UNPLUGGED ||
+        event_id == DCD_EVENT_SUSPEND) {
+        g_usb_loss_pending = true;
+    }
 }
 
-extern "C" void tud_suspend_cb(bool remote_wakeup_en)
+extern "C" void tud_umount_cb(void)
 {
-    (void)remote_wakeup_en;
-    safeReleaseAllOutputs();
+    g_usb_loss_pending = true;
+}
+
+extern "C" void tud_suspend_cb(bool)
+{
+    g_usb_loss_pending = true;
 }
 
 extern "C" void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
@@ -451,8 +508,7 @@ extern "C" void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
     (void)itf;
     (void)rts;
     if (!dtr) {
-        safeReleaseAllOutputs();
-        g_rx_collector.reset();
+        g_usb_loss_pending = true;
     }
 }
 
@@ -475,13 +531,19 @@ int main()
 
     std::array<uint8_t, 64> rx_chunk{};
     while (true) {
-        tud_task();
-        while (tud_cdc_available() > 0) {
+        serviceUsb();
+        if (!g_connected && tud_mounted() && tud_cdc_available() != 0U) {
+            tud_cdc_read_flush();
+        }
+        // Bound per-iteration RX work so capture and underrun handling get serviced.
+        if (g_connected && !g_usb_loss_pending && tud_cdc_available() > 0) {
+            const uint32_t session = g_session;
             const uint32_t n = tud_cdc_read(rx_chunk.data(), static_cast<uint32_t>(rx_chunk.size()));
-            for (uint32_t i = 0; i < n; ++i) {
+            for (uint32_t i = 0; i < n && session == g_session && !g_usb_loss_pending; ++i) {
                 const auto res = g_rx_collector.feed(rx_chunk[i]);
                 if (res == CobsStreamCollector<kMaxCobsFrameBytes>::FeedResult::FrameReady) {
                     dispatchEncodedFrame(g_rx_collector.frameData(), g_rx_collector.frameSize());
+                    serviceUsb();
                 }
             }
         }
