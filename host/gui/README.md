@@ -91,10 +91,9 @@ The app's `--out DIR` writes four PNGs (2560×1440 and 1920×1080, Dark and Ligh
 
 Remote screens (H3b-1) go through `drivelink-agent`: `--agent HOST:PORT --token T --device ALIAS` (`--client-name`, `--take-lease`) with `device`, `tune`, `monitor` or `drawer`, and `agent-connect` (the Agent tab's device listing; `--agent`/`--token` optional), `agent-failure` (the failed connect), `lease-take`, `lease-release`, `revoked` (these sit on Device, or on Tune with `--tune`) and `live-edit` (`--live-edit KEY=VALUE`, on Tune with `--tune`, else Layout). With `--take-lease` the app prints `GUI LEASE MINE` once the lease is this window's so a script can sequence another client. The Linux-only `host/gui/tests/remote_scenarios.py` (not a ctest) provisions one sample vdev, starts the agent and raw clients that play ROS or a second GUI (`agent_integration.RawClient`) and renders sixteen G6 states into `OUT/<scenario>/`; in WSL: `python3 host/gui/tests/remote_scenarios.py --gui $B/gui/app/drivelink-gui --vdev $B/vdev/drivelink-vdev --agent $B/agent/drivelink-agent --out DIR [--only NAME...]`.
 
-From the repo root, the isolated Windows vdev campaign is:
+From the repo root, the isolated Windows vdev campaign is below; put Qt's MinGW `bin` and Qt's `bin` first on `PATH` (`C:\Qt\Tools\mingw1310_64\bin` and `C:\Qt\6.12.0\mingw_64\bin` by default; `python tools/doctor.py --for host` prints where this PC has them):
 
 ```powershell
-$env:PATH = 'C:\Qt\Tools\mingw1310_64\bin;C:\Qt\6.12.0\mingw_64\bin;' + $env:PATH
 python host/gui/tests/scenarios.py --gui host/superbuild/build/windows-mingw/gui/drivelink-gui.exe --vdev host/superbuild/build/windows-mingw/vdev/drivelink-vdev.exe --backend host/superbuild/build/windows-mingw/gui/gui_backend_tests.exe --out build/gui-scenarios
 ```
 

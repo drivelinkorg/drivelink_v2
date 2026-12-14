@@ -65,8 +65,10 @@ Ninja and Python 3 with PyYAML). On Windows, run:
 python tools/validate.py --only native --force
 ```
 
-The validator explicitly uses `C:\msys64\ucrt64\bin\gcc.exe` and `g++.exe`
-(MSYS2 UCRT64 GCC 16.2), Qt's CMake/CTest and Ninja, and builds in
+The validator uses MSYS2 UCRT64's `gcc.exe` and `g++.exe` (GCC 16, version
+checked; `C:\msys64\ucrt64\bin` unless `DRIVELINK_UCRT_BIN` or
+`msys2.ucrt_bin` in `workspace.local.toml` says otherwise; see
+[Toolchain locations](#toolchain-locations)), Qt's CMake/CTest and Ninja, and builds in
 `firmware/test/native/build/ucrt64/`. It puts the UCRT64 runtime DLLs first
 on the check's PATH. It never falls back to Strawberry or Qt's MinGW compiler;
 keep their build directories separate. To run one test by hand:
@@ -237,6 +239,35 @@ The guide’s writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
   CI previews use a temporary signing key. Try their apt instructions in a
   disposable Ubuntu environment.
 
+## Toolchain locations
+
+`tools/validation/workspace.py` finds Qt, MSYS2 and ESP-IDF for
+`validate.py`, `dev.py`, `package_win.py` and `install_smoke.py`. For each item
+it takes, in order: the environment variable, then `workspace.local.toml` at
+the repository root (gitignored; copy `docs/workspace.example.toml`), then the
+usual install folders. A variable or a local-file line that names a missing
+folder stops the check with that name and the fix; it never falls back to
+detection.
+
+| Item | Variable | Local file key | Detected at |
+|---|---|---|---|
+| Qt 6.12.0 MinGW kit | `DRIVELINK_QT_ROOT` | `qt.root` | `C:/Qt/6.12.0/mingw_64`, `~/Qt/6.12.0/mingw_64`, `qmake` on `PATH` (Windows) |
+| Qt's Tools folder (MinGW 13.1.0, CMake, Ninja) | `DRIVELINK_QT_TOOLS` | `qt.tools` | `Tools` beside the Qt version folder |
+| MSYS2 UCRT64 `bin` | `DRIVELINK_UCRT_BIN` | `msys2.ucrt_bin` | `C:/msys64/ucrt64/bin`, a UCRT64 `gcc` on `PATH` (Windows) |
+| ESP-IDF v5.5.2 | `IDF_PATH` | `esp_idf.path` | `~/esp/v5.5.2/esp-idf`, `C:/esp/v5.5.2/esp-idf`, `C:/Espressif/frameworks/esp-idf-v5.5.2`, `~/esp/esp-idf` |
+| ESP-IDF tools folder (optional) | `IDF_TOOLS_PATH` | `esp_idf.tools_path` | ESP-IDF's own choice |
+| ESP-IDF Python (optional) | `DRIVELINK_IDF_PYTHON` | `esp_idf.python` | ESP-IDF's own choice |
+
+The `windows-mingw` presets keep `C:/Qt`; when Qt is elsewhere the validator
+passes the compiler and prefix path to CMake itself. The pass cache keys on
+the folders a check resolved, so moving a toolchain reruns the checks that use
+it.
+
+`python tools/doctor.py` checks this PC and prints one line per item with the
+fix (`--for quick|fw|host|all`, `--json`; exit 0 or 2). `--write-presets`
+writes the gitignored `host/superbuild/CMakeUserPresets.json` with
+`windows-mingw-local` presets at this PC's Qt, for an IDE.
+
 ## Validation (`tools/validate.py`)
 
 One script holds the list of checks and their commands. CI calls it with `--only`, so a check runs the same way locally and in CI. It needs only Python 3 (with PyYAML for `gen`, `guide` and `native`), and runs from the repository root in any shell.
@@ -248,7 +279,7 @@ One script holds the list of checks and their commands. CI calls it with `--only
 | `gen` | `gen.py --check`, `vendor.py --check`, `tools/hwcaps/gen.py --check`, `version.py --check` (every consumer names the root `VERSION`), the generator tests (`tools/gen/tests`, `tools/hwcaps/tests`), the script's own tests (`tools/tests`), `protocol.py`, the GUI `Theme` (`gen_theme.py --check` and its tests), the third-party notices (`gen_notices.py --check` for the GUI, the firmware and the CLI and agent packages' `host/notices/`, and its tests) | The Python that runs the script |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: explicitly named MSYS2 UCRT64 GCC 16.2 and Qt CMake/CTest/Ninja, isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake/CTest and Ninja from `PATH` |
 | `aux-native` | Configure, build and ctest of `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, and the S3 target's board files (against the generated aux boards) and pure helpers | The same tools as `native` |
-| `host-win` | The `windows-mingw` preset: build, ctest (including the offscreen GUI tests), `install_smoke.py`. Windows only | Qt's MinGW GCC 13.1.0 (version checked), CMake and Ninja, first on `PATH`; Qt 6.12.0 from `C:/Qt/6.12.0/mingw_64` |
+| `host-win` | The `windows-mingw` preset: build, ctest (including the offscreen GUI tests), `install_smoke.py`. Windows only | Qt's MinGW GCC 13.1.0 (version checked), CMake and Ninja, first on `PATH`; Qt 6.12.0 from `C:/Qt/6.12.0/mingw_64` or where [Toolchain locations](#toolchain-locations) points |
 | `installer` | `tools/package_win.py`: the `windows-mingw-release` preset, the `windeployqt` staging directory, its notices coverage and a self-contained smoke (Qt and MinGW off `PATH`), then the Inno Setup installer in `build/installer/`. Windows only | As `host-win`, plus Inno Setup 6 (`ISCC`): `winget install --id JRSoftware.InnoSetup -e` |
 | `host-linux` | The `linux` preset (with the GUI against Ubuntu's Qt 6.10): build, ctest (not label `agent`), `install_smoke.py` | On Windows it runs inside WSL (the default distro, or `DRIVELINK_WSL_DISTRO`). It first runs `tools/setup_linux.sh --check host` and names the fix when a package is missing |
 | `agent` | The `linux-no-gui` preset (GUI off): build `drivelink-agent`, then ctest with label `agent` (`agent-unit`, `agent-integration`: the agent against the vdev and the CLI). `host-linux` skips that label (`-LE agent`), so the tests run once | As `host-linux` (WSL on Windows, build in `~/.cache/drivelink/<worktree>/agent`), but it runs `tools/setup_linux.sh --check agent`: no Qt needed. Part of `quick` on Linux only |
