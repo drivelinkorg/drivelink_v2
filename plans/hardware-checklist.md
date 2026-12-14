@@ -749,3 +749,33 @@ and settings, and disarm.
 
 The operator deferred the [M4b2 devkit-pair smoke](#m4b2-aux-link-v3-on-the-devkit-pair)
 to HIL Phase E. The matching S3 aux devkit and approved setup remain prerequisites.
+
+## M9a H723 loader and OTA
+
+Pending on the WeAct, unloaded and pinless, with the
+[M9a bench steps](../docs/bench.md#m9a-loader-and-ota). Pass criteria:
+
+- **Adoption:** a DFU-flashed app runs with `ota-status` `Idle`, capacity
+  `917504`, `pending_confirm 0`, and no rollback pattern.
+- **Install and confirm:** an OTA upload with auto confirm runs the new ELF
+  on the other logical slot, `pending_confirm 0`, and survives NRST.
+- **Rollback:** after `--no-confirm` and NRST the previous ELF runs on its
+  earlier slot, confirmed, and the host reports a rollback.
+- **Interrupted upload:** Idle after a Ctrl+C cancel; with an uploaded
+  but uncommitted image, ARM refused until `ota-abort`; the retry succeeds.
+- **Power cuts:** during the backup, the internal programming and a
+  rollback, the next boot resumes and ends on a verified image that
+  matches the journal (new and pending after an install, old and confirmed
+  after a rollback), with no hold.
+- **Recovery:** an erased app holds at 2 blinks and ROM DFU restores it.
+- **Loader checks only the bench shows:** reads with the ECC guard on, the
+  hardware CRC (a software fallback would only cost time), erase timing
+  with the IWDG refreshed, the DWT cycle counter on the M7, and the NOR at
+  21.3 MHz on HSI.
+- **M7 leftovers:** loader 3-fault and 3-hang holds, standalone BOOT0
+  recovery, `late-start` and `tim5-stall`, NOR scratch-erase reset, NCS,
+  WP# and HOLD#, littlefs compaction.
+
+Deferred: the second flash variant (needs a board with the other part),
+blank-NOR first format (wipes the saved layout; ask first), a hardware-IWDG
+boot (needs an option-byte change; ask first).
