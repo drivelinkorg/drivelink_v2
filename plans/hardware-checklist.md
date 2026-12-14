@@ -509,6 +509,12 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-14 the M8 S3 nightly on COM3 finished on the verified normal
+image from clean commit `cefb04a8` (`5ad2533cc9d7b4b5` build ID), with the
+saved settings and layout restored and the board disarmed. Harness v1
+remained qualified. See the [hardware log](hardware-log.md) for run
+`20261214-144351-cefb04a`.
+
 On 2026-12-14, HIL Phase C2b qualified Harness v1 on `desk-1` with `330 Ω` series resistors (`GP0→GP2`, `GP1→GP3`, `GP6–10 → S3 GPIO39, 40, 16, 17, 18`, `GP18 → S3 EN`, `GP19 → S3 GPIO0`, common `GND`) and updated `C:\hil\bench.local.toml` to `harness.revision = "v1"`, bare `harness.roles` using verified unconnected `pwm = 6`, `dir = 7`, `imu_sda = 8`, `imu_scl = 9`, `harness.fixture_roles = {pwm = 39, dir = 40, servo = 16, enc_a = 17, enc_b = 18}`, `18` `harness.unconnected` pins (`14` eligible `motor_smoke.POOL_PINS`), and `equipment.tags = ["bare", "fixture"]`. Pico 2 (`4BDA4C051B115DBB`, `board_id` `4bda4c051b115dbb`, `COM11`) runs updated `0.3.2+gb948987.dirty` fixture firmware (including the DMA-abort `transfer_count` fix). Main S3 (`1cdbd446ff38`, `COM3`) was restored after `--suite nightly` (`20261214-121343-b948987`) to `normal` (`fea81b402e9b075013e7c98fe79ed6249dfc7d0c1e1488108df80472b1bc29a5`, `0.3.2+gb948987.dirty`), factory `1000/100 Hz` loops-only layout, disarmed, `bench-crash` refused. WeAct MiniSTM32H723 (`COM10`) was untouched.
 
 On 2026-12-14, HIL Phase C2a upgraded the RP2350 Raspberry Pi Pico 2 HIL
@@ -713,6 +719,11 @@ Windows enumerated the main S3 on COM3 and the Pico fixture on COM11 on
 2026-12-14. Neither the WeAct USB CDC device nor the COM5 aux devkit was
 present. The WeAct's last verified UID and normally running image remain in
 the [M7c record](#m7c-h723-core-usb-loss-disarm-and-qualification).
+
+The S3 passed 58 cases in `20261214-144351-cefb04a`, including the nine
+qualified fixture cases and all 22 UART cases, with zero reruns. The
+explicit-image OTA case was deferred. `hil.py review` verified the report
+and restoration. See the [hardware log](hardware-log.md).
 
 | Deferred check | When | Pass evidence |
 |---|---|---|

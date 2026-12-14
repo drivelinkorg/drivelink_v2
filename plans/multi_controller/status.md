@@ -416,7 +416,9 @@ recovery record, UID-matched app-only DFU, and the pinless HIL suite. The
 [private nightly companion](https://github.com/drivelinkorg/drivelink-hil-ops/pull/2)
 reports both board outcomes at the same SHA. M10 can use the board selection
 and lock contract now. The physical H723 inventory and running bare suite
-still require the WeAct CDC connection. See the [bench procedure](../../docs/bench.md#hil-runner-and-recovery)
+still require the WeAct CDC connection. On the S3, nightly run
+`20261214-144351-cefb04a` passed 58 cases with one explicit-image OTA deferral
+and verified restoration. See the [bench procedure](../../docs/bench.md#hil-runner-and-recovery)
 and [bench follow-ups](../hardware-checklist.md#m8-two-board-hil-qualification).
 
 **M12a (planning metadata and SDK model).** The generator produces
