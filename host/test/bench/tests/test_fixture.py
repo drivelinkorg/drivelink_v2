@@ -1,23 +1,34 @@
-"""Offline tests for bench.fixture (COBS, CRC-16, protocol v1 codec, and FixtureClient)."""
+"""Offline tests for bench.fixture (COBS, CRC-16, protocol v2 codec, FixtureClient, and reductions)."""
 import struct
 import unittest
+from unittest import mock
 
 from bench.fixture import (
+    BulkEdgeFlag,
     Capability,
+    CaptureFlag,
+    CapturedEdge,
     ChannelKind,
     ChannelRole,
+    ClockReading,
     FixtureClient,
     FixtureError,
+    GpioMode,
     MsgType,
     PROTO_VERSION,
     REBOOT_TO_BOOTSEL_MAGIC,
     ResetAction,
     Status,
+    check_disarm_to_safe,
+    check_reversal_rule,
     cobs_decode,
     cobs_encode,
     crc16_ccitt,
     decode_frame,
     encode_frame,
+    measure_watchdog_active_window,
+    summarize_edges,
+    verify_host_clock,
 )
 
 
@@ -70,7 +81,11 @@ def build_hello_payload(
     status: int = Status.OK,
     proto_ver: int = PROTO_VERSION,
     sys_clk_hz: int = 150000000,
-    capabilities: int = Capability.RESET_LINES | Capability.SELF_QUAL | Capability.REBOOT_BOOTSEL,
+    capture_tick_hz: int = 30000000,
+    capabilities: int = (
+        Capability.RESET_LINES | Capability.SELF_QUAL | Capability.REBOOT_BOOTSEL
+        | Capability.CAPTURE | Capability.GPIO | Capability.QUADRATURE | Capability.CLOCK
+    ),
     board_id: bytes = bytes.fromhex('4bda4c051b115dbb'),
     fw_version: str = '0.3.2+gtest',
     channels: tuple[tuple[int, int, int, int], ...] = (
@@ -80,7 +95,7 @@ def build_hello_payload(
 ) -> bytes:
     fw_bytes = fw_version.encode('utf-8')
     out = bytearray(
-        struct.pack('<BHII8sB', status, proto_ver, sys_clk_hz, capabilities, board_id, len(fw_bytes))
+        struct.pack('<BHIII8sB', status, proto_ver, sys_clk_hz, capture_tick_hz, capabilities, board_id, len(fw_bytes))
     )
     out.extend(fw_bytes)
     out.append(len(channels))
@@ -91,22 +106,67 @@ def build_hello_payload(
 
 def build_self_qual_payload(*, overall_pass: bool = True) -> bytes:
     status = Status.OK if overall_pass else Status.ERR_QUAL_FAILED
-    out = bytearray(struct.pack('<3B', status, int(overall_pass), 3))
+    out = bytearray(
+        struct.pack(
+            '<3B3IBIB',
+            status,
+            int(overall_pass),
+            1,
+            10000,
+            300005,
+            300000,
+            1,
+            0,
+            4,
+        )
+    )
     pwm_rows = (
-        (1000, 500000, 150000, 75000, 16, int(overall_pass)),
-        (20000, 250000, 7500, 1875, 48, 1),
-        (100000, 750000, 1500, 1125, 96, 1),
+        (1000, 500000, 30000, 15000, 16, int(overall_pass)),
+        (20000, 250000, 1500, 375, 48, 1),
+        (100000, 750000, 300, 225, 96, 1),
+        (50, 75000, 600000, 45000, 10, 1),
     )
     for row in pwm_rows:
         out.extend(struct.pack('<5IB', *row))
     out.append(2)
     quad_rows = (
-        (1000, 24, 600000, 150000, 1, int(overall_pass)),
-        (50000, 200, 12000, 3000, -1, 1),
+        (1000, 24, 120000, 30000, 1, int(overall_pass)),
+        (50000, 200, 2400, 600, -1, 1),
     )
     for row in quad_rows:
         out.extend(struct.pack('<4IbB', *row))
     return bytes(out)
+
+
+def build_channel_summary(
+    chan: int = 0,
+    initial_level: int = 0,
+    final_level: int = 0,
+    overflow_count: int = 0,
+    edges: int = 20,
+    cycles: int = 10,
+    min_period: int = 1500,
+    max_period: int = 1500,
+    period_sum: int = 15000,
+    min_high: int = 750,
+    max_high: int = 750,
+    high_sum: int = 7500,
+) -> bytes:
+    return struct.pack(
+        '<3B5IQ2IQ',
+        chan,
+        initial_level,
+        final_level,
+        overflow_count,
+        edges,
+        cycles,
+        min_period,
+        max_period,
+        period_sum,
+        min_high,
+        max_high,
+        high_sum,
+    )
 
 
 class FixtureCodecTest(unittest.TestCase):
@@ -140,6 +200,13 @@ class FixtureCodecTest(unittest.TestCase):
             bytes([0x03, 0x02, 0x05, 0x01, 0x01, 0x03, 0x01, 0x32, 0x02, 0x64, 0x03, 0x41, 0xE4, 0x00]),
         )
 
+        cap_payload = struct.pack('<2B', 0x07, int(CaptureFlag.STREAM_BULK))
+        cap_wire = encode_frame(MsgType.CAPTURE_START_REQ, 0x0009, cap_payload)
+        self.assertEqual(
+            cap_wire,
+            bytes([0x03, 0x0D, 0x09, 0x01, 0x05, 0x07, 0x01, 0x99, 0x61, 0x00]),
+        )
+
 
 class FixtureClientTest(unittest.TestCase):
     def test_hello_reset_self_qual_bootsel_and_bulk_demux(self):
@@ -149,7 +216,9 @@ class FixtureClientTest(unittest.TestCase):
         def handler(frame):
             if frame.msg_type == MsgType.HELLO_REQ:
                 # Prepend an unsolicited bulk stream frame before the control response.
-                bulk = encode_frame(MsgType.BULK_EDGE_STREAM, 77, b'\xAA\xBB')
+                words = (0x80000010, 0x00000100)
+                bulk_payload = struct.pack('<2BIHQ2I', 0, int(BulkEdgeFlag.FINAL_FLUSH), 0, 2, 0, *words)
+                bulk = encode_frame(MsgType.BULK_EDGE_STREAM, 77, bulk_payload)
                 rsp = encode_frame(MsgType.HELLO_RSP, frame.seq, build_hello_payload())
                 return bulk + rsp
             if frame.msg_type == MsgType.RESET_TARGET_REQ:
@@ -167,14 +236,15 @@ class FixtureClientTest(unittest.TestCase):
         stream = FakeSerialStream(handler)
         with FixtureClient(stream=stream, on_bulk=seen_bulk.append) as client:
             info = client.hello(expected_board_id='4BDA4C051B115DBB')
-            self.assertEqual(info.proto_ver, 1)
+            self.assertEqual(info.proto_ver, 2)
             self.assertEqual(info.sys_clk_hz, 150000000)
+            self.assertEqual(info.capture_tick_hz, 30000000)
             self.assertEqual(info.board_id, '4bda4c051b115dbb')
             self.assertEqual(info.fw_version, '0.3.2+gtest')
             self.assertEqual(len(info.channels), 2)
             self.assertEqual(len(seen_bulk), 1)
-            self.assertEqual(seen_bulk[0].msg_type, MsgType.BULK_EDGE_STREAM)
-            self.assertEqual(seen_bulk[0].payload, b'\xAA\xBB')
+            edges = client.drain_edges(0)
+            self.assertEqual(edges, [CapturedEdge(0, 1, 0x10), CapturedEdge(0, 0, 0x100)])
 
             rst = client.reset_target(0, ResetAction.HOLD_RESET)
             self.assertTrue(rst.en_low)
@@ -182,16 +252,110 @@ class FixtureClientTest(unittest.TestCase):
 
             qual = client.self_qual()
             self.assertTrue(qual.overall_pass)
-            self.assertEqual(len(qual.pwm), 3)
+            self.assertTrue(qual.handoff_ok)
+            self.assertTrue(qual.clk_pass)
+            self.assertEqual(qual.clk_expected_ticks, 300000)
+            self.assertEqual(len(qual.pwm), 4)
             self.assertEqual(len(qual.quad), 2)
-            self.assertEqual(qual.to_dict()['pwm'][2]['target_hz'], 100000)
+            self.assertEqual(qual.to_dict()['pwm'][3]['target_hz'], 50)
 
             client.reboot_to_bootsel()
             self.assertEqual(seen_bootsel_magic, [REBOOT_TO_BOOTSEL_MAGIC])
 
+    def test_v2_clock_gpio_quad_capture_and_auto_stop_on_close(self):
+        calls = []
+
+        def handler(frame):
+            calls.append(MsgType(frame.msg_type))
+            if frame.msg_type == MsgType.GET_CLOCK_REQ:
+                return encode_frame(MsgType.GET_CLOCK_RSP, frame.seq, struct.pack('<BQI', Status.OK, 1234567, 150000000))
+            if frame.msg_type == MsgType.GPIO_CONFIG_REQ:
+                pin, mode, lvl = struct.unpack('<3B', frame.payload)
+                if pin in (6, 7, 8, 18):
+                    return encode_frame(MsgType.GPIO_CONFIG_RSP, frame.seq, struct.pack('<4B', Status.ERR_BAD_ARG, pin, mode, 0))
+                return encode_frame(MsgType.GPIO_CONFIG_RSP, frame.seq, struct.pack('<4B', Status.OK, pin, mode, lvl))
+            if frame.msg_type == MsgType.GPIO_READ_REQ:
+                (mask,) = struct.unpack('<I', frame.payload)
+                return encode_frame(MsgType.GPIO_READ_RSP, frame.seq, struct.pack('<BIQ', Status.OK, mask & 0x40, 2000))
+            if frame.msg_type == MsgType.GPIO_WRITE_REQ:
+                pin, lvl = struct.unpack('<2B', frame.payload)
+                return encode_frame(MsgType.GPIO_WRITE_RSP, frame.seq, struct.pack('<3BQ', Status.OK, pin, lvl, 3000))
+            if frame.msg_type == MsgType.QUAD_START_REQ:
+                hz, *_ = struct.unpack('<Ib3IB', frame.payload)
+                return encode_frame(MsgType.QUAD_START_RSP, frame.seq, struct.pack('<BIIQ', Status.OK, hz, 400, 4000))
+            if frame.msg_type == MsgType.QUAD_STATUS_REQ:
+                return encode_frame(MsgType.QUAD_STATUS_RSP, frame.seq, struct.pack('<2BQII', Status.OK, 1, 500, 2, 0))
+            if frame.msg_type == MsgType.QUAD_STOP_REQ:
+                return encode_frame(MsgType.QUAD_STOP_RSP, frame.seq, struct.pack('<BQII', Status.OK, 70000, 10, 0))
+            if frame.msg_type == MsgType.QUAD_GLITCH_REQ:
+                _, w, _, cnt = struct.unpack('<BIIH', frame.payload)
+                return encode_frame(MsgType.QUAD_GLITCH_RSP, frame.seq, struct.pack('<BIHI', Status.OK, w, cnt, 0))
+            if frame.msg_type == MsgType.CAPTURE_START_REQ:
+                mask, _ = struct.unpack('<2B', frame.payload)
+                return encode_frame(MsgType.CAPTURE_START_RSP, frame.seq, struct.pack('<2BQB', Status.OK, mask, 5000, 0))
+            if frame.msg_type == MsgType.CAPTURE_READ_REQ:
+                # Emit 2 bulk chunks spanning a 31-bit wrap before returning CAPTURE_READ_RSP.
+                b1 = encode_frame(
+                    MsgType.BULK_EDGE_STREAM,
+                    1,
+                    struct.pack('<2BIHQ2I', 0, 0, 0, 2, 0, 0x80000000 | 0x7FFFFFF0, 0x00000000 | 0x7FFFFFFF),
+                )
+                b2 = encode_frame(
+                    MsgType.BULK_EDGE_STREAM,
+                    2,
+                    struct.pack('<2BIHQ2I', 0, int(BulkEdgeFlag.FINAL_FLUSH), 1, 2, 0x80000000, 0x80000010, 0x00000020),
+                )
+                rsp = encode_frame(MsgType.CAPTURE_READ_RSP, frame.seq, struct.pack('<BQB', Status.OK, 6000, 1) + build_channel_summary())
+                return b1 + b2 + rsp
+            if frame.msg_type == MsgType.CAPTURE_STOP_REQ:
+                rsp = encode_frame(MsgType.CAPTURE_STOP_RSP, frame.seq, struct.pack('<BQB', Status.OK, 7000, 1) + build_channel_summary())
+                return rsp
+            raise AssertionError(f'unexpected msg_type {frame.msg_type}')
+
+        stream = FakeSerialStream(handler)
+        with FixtureClient(stream=stream) as client:
+            clk = client.get_clock()
+            self.assertEqual(clk.uptime_us, 1234567)
+            self.assertEqual(clk.sys_clk_hz, 150000000)
+            self.assertGreater(clk.host_mid_s, 0.0)
+            self.assertGreaterEqual(clk.rtt_s, 0.0)
+            self.assertLess(clk.rtt_s, 1.0)
+
+            with self.assertRaises(FixtureError) as ctx:
+                client.gpio_config(6, GpioMode.OUTPUT)
+            self.assertEqual(ctx.exception.status, Status.ERR_BAD_ARG)
+
+            cfg = client.gpio_config(4, GpioMode.OUTPUT, initial_level=1)
+            self.assertEqual(cfg.level, 1)
+            self.assertEqual(client.gpio_read(0x40).levels_mask, 0x40)
+            self.assertEqual(client.gpio_write(4, 0).level, 0)
+
+            gl = client.quad_glitch(0x01, 400, 5000, 12)
+            self.assertEqual(gl.emitted, 12)
+            qs = client.quad_start(100000, -1, edge_count=70000, glitch_width_ns=400, glitch_every_n=1000, glitch_chan_mask=1)
+            self.assertEqual(qs.actual_edge_hz, 100000)
+            self.assertTrue(client.quad_status().active)
+
+            cs = client.capture_start(0x01, stream_bulk=True)
+            self.assertEqual(cs.active_mask, 0x01)
+            cr = client.capture_read(0x01, reset_summary=True)
+            self.assertAlmostEqual(cr.channels[0].avg_freq_hz(30000000), 20000.0)
+            self.assertAlmostEqual(cr.channels[0].avg_duty(), 0.5)
+
+            edges = client.drain_edges(0)
+            self.assertEqual(client.bulk_dropped(0), 1)
+            self.assertEqual(
+                [e.tick64 for e in edges],
+                [0x7FFFFFF0, 0x7FFFFFFF, (1 << 31) + 0x10, (1 << 31) + 0x20],
+            )
+            # Leave capture and quad active on exit; close() must stop both cleanly.
+
+        self.assertIn(MsgType.CAPTURE_STOP_REQ, calls)
+        self.assertIn(MsgType.QUAD_STOP_REQ, calls)
+
     def test_hello_refuses_unknown_version_and_board_mismatch(self):
         def bad_ver_handler(frame):
-            return encode_frame(MsgType.HELLO_RSP, frame.seq, build_hello_payload(proto_ver=2))
+            return encode_frame(MsgType.HELLO_RSP, frame.seq, build_hello_payload(proto_ver=1))
 
         with FixtureClient(stream=FakeSerialStream(bad_ver_handler)) as client:
             with self.assertRaisesRegex(FixtureError, 'unsupported fixture protocol version'):
@@ -213,6 +377,76 @@ class FixtureClientTest(unittest.TestCase):
         self.assertEqual(qual.status, Status.ERR_QUAL_FAILED)
         self.assertFalse(qual.overall_pass)
         self.assertFalse(qual.pwm[0].passed)
+
+
+class FixtureReductionTest(unittest.TestCase):
+    def test_verify_host_clock_60s_and_short_dev_window(self):
+        s = ClockReading(uptime_us=1_000_000, sys_clk_hz=150_000_000, host_mid_s=100.0, rtt_s=0.002)
+        e_ok = ClockReading(uptime_us=61_050_000, sys_clk_hz=150_000_000, host_mid_s=160.0, rtt_s=0.002)
+        res = verify_host_clock(s, e_ok, min_window_s=60.0)
+        self.assertLess(res['rel_err'], 0.005)
+
+        # Wrong 125 vs 150 MHz assumption (~16.7% off) fails decisively.
+        e_bad = ClockReading(uptime_us=51_000_000, sys_clk_hz=150_000_000, host_mid_s=160.0, rtt_s=0.002)
+        with self.assertRaisesRegex(FixtureError, 'clock error'):
+            verify_host_clock(s, e_bad, min_window_s=60.0)
+
+        # Short 5s window dynamically accounts for USB CDC jitter while rejecting >1% clock errors.
+        e_5s = ClockReading(uptime_us=6_025_000, sys_clk_hz=150_000_000, host_mid_s=105.0, rtt_s=0.015)
+        res_5s = verify_host_clock(s, e_5s, min_window_s=5.0)
+        self.assertGreater(res_5s['bound'], 0.005)
+
+    def test_reversal_rule_and_safety_reducers(self):
+        cap_hz = 30_000_000
+        # 5 kHz PWM -> period = 6000 ticks (200 us).
+        # Pulse 1: 0..3000, quiet low 3000..10000 (7000 ticks > 6000), DIR flips @ 10000, Pulse 2: 11000..14000.
+        pwm = [
+            CapturedEdge(0, 1, 0),
+            CapturedEdge(0, 0, 3000),
+            CapturedEdge(0, 1, 11000),
+            CapturedEdge(0, 0, 14000),
+        ]
+        res = check_reversal_rule(pwm, [CapturedEdge(1, 1, 10000)], capture_tick_hz=cap_hz, min_zero_period_s=0.0002)
+        self.assertEqual(res['dir_transitions'], 1)
+
+        with self.assertRaisesRegex(FixtureError, 'while PWM high'):
+            check_reversal_rule(pwm, [CapturedEdge(1, 1, 1500)], capture_tick_hz=cap_hz, min_zero_period_s=0.0002)
+
+        with self.assertRaisesRegex(FixtureError, 'quiet gap'):
+            check_reversal_rule(pwm, [CapturedEdge(1, 1, 5000)], capture_tick_hz=cap_hz, min_zero_period_s=0.0002)
+
+        # Watchdog window: first rise @ 3000 (100 us), last fall @ 3_063_000 (102.1 ms) -> active 102.0 ms, 0 stray.
+        wd_pwm = [CapturedEdge(0, 1, 3000), CapturedEdge(0, 0, 3_063_000)]
+        active_s, stray = measure_watchdog_active_window(wd_pwm, capture_tick_hz=cap_hz)
+        self.assertAlmostEqual(active_s, 0.102)
+        self.assertEqual(stray, 0)
+
+        # DISARM-to-safe within 10 ms bound.
+        lat = check_disarm_to_safe(
+            [CapturedEdge(0, 1, 3000), CapturedEdge(0, 0, 300000)], # last fall at 10.0 ms after capture start
+            disarm_reply_uptime_us=1_009_000,
+            capture_start_uptime_us=1_000_000,
+            capture_tick_hz=cap_hz,
+            max_latency_s=0.010,
+        )
+        self.assertAlmostEqual(lat, 0.001)
+        with self.assertRaisesRegex(FixtureError, 'exceeds'):
+            check_disarm_to_safe(
+                [CapturedEdge(0, 1, 3000), CapturedEdge(0, 0, 700000)],
+                disarm_reply_uptime_us=1_009_000,
+                capture_start_uptime_us=1_000_000,
+                capture_tick_hz=cap_hz,
+                max_latency_s=0.010,
+            )
+
+        summary = summarize_edges(
+            [CapturedEdge(0, 1, 0), CapturedEdge(0, 0, 1500), CapturedEdge(0, 1, 3000), CapturedEdge(0, 0, 4500), CapturedEdge(0, 1, 6000)],
+            initial_level=0,
+            capture_tick_hz=cap_hz,
+        )
+        self.assertEqual(summary['cycles'], 2)
+        self.assertAlmostEqual(summary['avg_freq_hz'], 10000.0)
+        self.assertAlmostEqual(summary['avg_duty'], 0.5)
 
 
 if __name__ == '__main__':

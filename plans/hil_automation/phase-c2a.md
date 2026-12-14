@@ -5,7 +5,7 @@
 [Phase C1](phase-c1.md).
 Branch `hil_automation-phase-c2a` targets `main` (`origin/main` at `08e48010`).
 
-**Next:** Step 4 — Update `FixtureClient` v2, host-side reductions, unit tests, and run `hil-unit` + `quick`.
+**Next:** Step 5 — Bench verification 5a–5d (awaiting per-step user approval).
 
 ## Goal
 
@@ -70,7 +70,7 @@ recovery into `tools/hil.py`, and join `fixture` to `nightly`.
   - Replace `self_qual.pio` with production `capture.pio` (`pio0`) and `quad_out.pio` (`pio1`).
   - Add `capture_hw.*`, `gpio_hw.*`, `quad_hw.*`; update `board_pins.hpp`, `self_qual_hw.cpp`, `main.cpp`, `fixture/CMakeLists.txt`.
   - *Tests:* `python tools/validate.py --only fixture` and `python tools/validate.py --only native` at zero warnings.
-- [ ] **4. Host `FixtureClient` v2, reductions, and unit tests (`host/test/bench/`).**
+- [x] **4. Host `FixtureClient` v2, reductions, and unit tests (`host/test/bench/`).**
   - Update `host/test/bench/fixture.py`, `host/test/bench/tests/test_fixture.py`, `host/test/bench/README.md`, and `tools/tests/test_bench_fw.py` (if needed).
   - *Tests:* `python tools/validate.py --only hil-unit` and `python tools/validate.py quick`.
 - [ ] **5. C2a bench verification (per-step user approval required).**
