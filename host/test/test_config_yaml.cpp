@@ -10,6 +10,31 @@
 
 using namespace drivelink;
 
+TEST_CASE("planning metadata is only read by the planning configuration parser")
+{
+    constexpr auto input = R"yaml(version: 1
+planning:
+  board: esp32s3_devkit
+  aux_boards:
+    axis: esp32s3_aux_devkit_spi
+instances: {}
+)yaml";
+    const auto plan = parsePlanningConfigYaml(input);
+    REQUIRE(plan);
+    CHECK(plan->config.version == 1);
+    REQUIRE(plan->config.instances);
+    CHECK(plan->config.instances->empty());
+    CHECK(plan->board == "esp32s3_devkit");
+    CHECK(plan->aux_boards.at("axis") == "esp32s3_aux_devkit_spi");
+    const auto ordinary = parseConfigYaml(input);
+    REQUIRE_FALSE(ordinary);
+    CHECK(ordinary.error().front().path == "planning");
+
+    const auto invalid = parsePlanningConfigYaml(R"({"version":1,"planning":{"aux_boards":{"axis":3}}})");
+    REQUIRE_FALSE(invalid);
+    CHECK(invalid.error().front().path == "planning.aux_boards.axis");
+}
+
 namespace
 {
 namespace defs = protocol::defs;

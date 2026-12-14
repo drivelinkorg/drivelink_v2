@@ -186,7 +186,7 @@ public:
         ryml::parse_in_arena(&parser_, {text.data(), text.size()}, &tree_);
     }
 
-    DeviceConfig read()
+    DeviceConfig read(PlanningConfigInput *planning)
     {
         Node root = std::as_const(tree_).rootref();
         if (root.is_stream())
@@ -201,6 +201,7 @@ public:
         forMap(root, "$", [&](const std::string &key, Node child, const std::string &path) {
             if (key == "version") { config.version = version(child, path); }
             else if (key == "device") { readDevice(config, child, path); }
+            else if (key == "planning" && planning) { readPlanning(*planning, child, path); }
             else if (key == "system") { flatten(child, path, "", config.system.emplace()); }
             else if (key == "loops")
             {
@@ -434,6 +435,28 @@ private:
         });
     }
 
+    void readPlanning(PlanningConfigInput &planning, Node node, const std::string &path) const
+    {
+        forMap(node, path, [&](const std::string &key, Node child, const std::string &child_path) {
+            if (key == "board") { planning.board = boardName(child, child_path); }
+            else if (key == "aux_boards")
+            {
+                forMap(child, child_path, [&](const std::string &label, Node board, const std::string &board_path) {
+                    if (label.empty()) { error(board, board_path, "expected an auxiliary node label"); }
+                    planning.aux_boards.emplace(label, boardName(board, board_path));
+                });
+            }
+            else { error(child, child_path, "unknown planning key"); }
+        });
+    }
+
+    std::string boardName(Node node, const std::string &path) const
+    {
+        auto name = string({node}, path);
+        if (name.empty()) { error(node, path, "expected a board name"); }
+        return name;
+    }
+
     InstanceConfig readInstance(Node node, const std::string &path) const
     {
         InstanceConfig instance;
@@ -449,17 +472,27 @@ private:
         return instance;
     }
 };
-} // namespace
-
-std::expected<DeviceConfig, ConfigIssues> parseConfigYaml(std::string_view text)
+std::expected<DeviceConfig, ConfigIssues> readConfig(std::string_view text, PlanningConfigInput *planning = nullptr)
 {
     try
     {
-        return ConfigReader(text).read();
+        return ConfigReader(text).read(planning);
     }
     catch (ConfigValidationIssue &error)
     {
         return std::unexpected(ConfigIssues{std::move(error)});
     }
+}
+} // namespace
+
+std::expected<DeviceConfig, ConfigIssues> parseConfigYaml(std::string_view text) { return readConfig(text); }
+
+std::expected<PlanningConfigInput, ConfigIssues> parsePlanningConfigYaml(std::string_view text)
+{
+    PlanningConfigInput planning;
+    auto config = readConfig(text, &planning);
+    if (!config) { return std::unexpected(std::move(config.error())); }
+    planning.config = std::move(*config);
+    return planning;
 }
 } // namespace drivelink

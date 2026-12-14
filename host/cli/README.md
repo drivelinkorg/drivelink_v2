@@ -59,6 +59,22 @@ drivelink-cli --endpoint serial://COM3 config apply drive.yaml --reboot --wait
 
 With `--json`, `export` returns `data.yaml` and `data.config`, and `schema` returns `data.schema`. Supplying `FILE` also writes the document to disk. `diff` returns `has_changes`, `reboot_required`, structured changes and `guards` in `data`. Apply reports SAVE and REBOOT status, rollback and verification, including failures after SAVE. On an uncertain write, check `config diff` before retrying.
 
+### Plan pin and unit assignments
+
+Mark a pin, unit or timer `auto` in a YAML or JSON input. `config plan` resolves those fields and prints a report. Add `--output FILE` to write ordinary YAML that `config validate`, `config diff` and `config apply` can read. The plan command reads device state when connected.
+
+```sh
+drivelink-cli config plan drive.yaml --board esp32s3_devkit
+drivelink-cli --endpoint serial://COM3 config plan drive.yaml --output resolved.yaml
+drivelink-cli config plan changes.yaml --board esp32s3_devkit --patch --baseline previous.yaml --expand --output resolved.yaml
+```
+
+- Offline, select the main board with `planning.board` or `--board`. Declare any aux boards by node label under `planning.aux_boards` or repeat `--aux-board LABEL=BOARD` for each node. The flags take precedence offline. Use `--uart-link-pins TX,RX` offline on a UART board with a custom host link. The solver reserves the selected UART pins and applies the board's normal pin restrictions.
+- Connected planning uses the pending layout and checks the main board and discovered registry. A supplied board must agree with the connected board. Declare each aux board and check the unverified warning before relying on the plan.
+- Use a full `--baseline FILE` to preserve prior assignments offline. Offline patches require one. `--patch` writes a patch for `config apply --patch`. Add `--expand` to write the full merged file for ordinary apply.
+- `--planning-data FILE` selects a custom version 2 planning catalogue. The default catalogue ships with the CLI.
+- The report shows allocation status, diagnostics and the resolved `auto` fields. In a JSON envelope these are `data.status`, `data.diagnostics` and `data.assignments`. `optimal` and `feasible` exit 0. A feasible layout passed the checks, but the search reached its limit before proving optimality. `infeasible` exits 2 when no layout fits. `exhausted` exits 4 when the search finds no complete layout before reaching its limit. Both failures leave the output untouched.
+
 ## Device settings
 
 The system params are the items of type 0, instance 0: `items 0` lists them with range, default and flags, and [the system type](../../docs/protocol/types/system.md) describes them. There is no separate settings command.

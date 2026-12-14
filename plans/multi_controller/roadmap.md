@@ -492,6 +492,8 @@ See the [M12b checklist](phase-m12b.md).
 
 ### M12c — Configuration and CLI
 
+See the [M12c checklist](phase-m12c.md).
+
 - **Scope.** Add read-only `config plan` for connected and offline use,
   with board selections, baselines, patches, expansion and text and JSON
   reports. Use the M12b SDK to prepare and solve the layout. Only this

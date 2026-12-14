@@ -3,6 +3,7 @@ set(Python3_FIND_REGISTRY LAST)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_executable(host_tests test_host.cpp test_time.cpp test_tuning.cpp test_ota.cpp test_model.cpp test_ports.cpp test_link.cpp test_agent_wire.cpp test_discovery.cpp)
 target_sources(host_tests PRIVATE test_config.cpp test_config_yaml.cpp test_planning.cpp test_allocation_solver.cpp)
+target_sources(host_tests PRIVATE test_config_plan_report.cpp ../cli/src/config_plan_report.cpp)
 target_include_directories(host_tests PRIVATE ../libdrivelink/src)
 target_include_directories(host_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
 target_link_libraries(host_tests PRIVATE drivelink drivelink_asio drivelink_native_core
@@ -42,6 +43,9 @@ set_tests_properties(host-config-apply PROPERTIES TIMEOUT 120)
 add_test(NAME host-config-cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/config_cli_integration.py
   --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
 set_tests_properties(host-config-cli PROPERTIES TIMEOUT 120)
+add_test(NAME host-config-plan COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/config_plan_integration.py
+  --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
+set_tests_properties(host-config-plan PROPERTIES TIMEOUT 120)
 add_executable(planning_probe planning_probe.cpp)
 target_link_libraries(planning_probe PRIVATE drivelink_config_yaml)
 add_test(NAME host-planning COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/planning_integration.py

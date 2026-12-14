@@ -196,3 +196,7 @@ An independent reviewer (a fresh agent that hadn't seen the discussion) checked 
 | D-132 | Patches | **Support connected and offline patches.** Offline patches require a baseline. Reserve unlisted instances and emit a resolved patch by default. `--expand` writes the full merged configuration. | yes |
 | D-133 | SDK | **Prepare baselines and patches in the shared SDK.** Both the CLI and GUI use the same reservations and omission rules. The SDK returns resolved fields and the effective layout. | yes |
 | D-134 | Allocation | **Check required pins in M12b.** Generate planning-only requirements, including SPI chip selects used by aux nodes. Catalogue v2 supports allocation and v1 remains readable for metadata. These rules keep descriptor hashes stable. | yes |
+| D-135 | CLI | **Make the output file optional.** Text and JSON reports include status, diagnostics and each resolved `auto` field. Write resolved YAML only when an output path is supplied. | yes |
+| D-136 | Aux | **Require declarations when connected aux identities are unavailable.** Report the declaration as unverified. Defer live identity verification until a read-only source is available. | yes |
+| D-137 | CLI | **Offer a plan-only UART override offline.** Reserve the requested pair using the M12b SDK. Ordinary config files continue to exclude link settings. | yes |
+| D-138 | CLI | **Use exit 2 for infeasible allocation and 4 for exhausted search.** Both preserve the destination. Optimal and feasible allocations exit 0. | yes |

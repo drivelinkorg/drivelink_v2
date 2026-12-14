@@ -45,8 +45,8 @@ phase. The phase's planning stage re-rates it.
 | M11 | H723 buses | 7 | 7 | planned | |
 | M12 | Host allocation solver and `config plan` ([plan](phase-m12a.md)) | 9 | 9 | in progress | |
 | M12a | Planning metadata and SDK model ([checklist](phase-m12a.md)) | 7 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) |
-| M12b | Hybrid allocation solver and diagnostics ([checklist](phase-m12b.md)) | 9 | 9 | in review | [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250) |
-| M12c | `config plan`, configuration integration and guide | 7 | 8 | planned | |
+| M12b | Hybrid allocation solver and diagnostics ([checklist](phase-m12b.md)) | 9 | 9 | merged | [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250) |
+| M12c | `config plan`, configuration integration and guide ([checklist](phase-m12c.md)) | 7 | 8 | in review | [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |
 | M13 | GUI pin pickers and auto-assign | 5 | 5 | planned | |
 | M14 | H723 UART host link | 4 | 4 | planned | |
 
@@ -71,7 +71,7 @@ Why the highest ratings:
 ## Decisions
 
 Every decision is logged with its id in [decisions.md](decisions.md) (D-0a
-to D-132, 2026-12-13). D-65 to D-77 settle an independent review's open
+to D-138, 2026-12-14). D-65 to D-77 settle an independent review's open
 points. The most consequential:
 
 - **No release from `main` until this line is done; correctness and
@@ -436,7 +436,20 @@ formats the allocation status, severities and diagnostics. Allocation needs
 catalogue v2; `test_allocation_solver.cpp` runs in `native`, `host-win` and
 `host-linux`. See the [M12b checklist](phase-m12b.md).
 
+**M12c (`config plan`).** The [CLI](../../host/cli/README.md#plan-pin-and-unit-assignments)
+plans full files and patches offline or against the connected pending layout.
+Reports show solved fields and diagnostics. An optional output path writes an
+ordinary YAML file for validation, diff and apply. The planner uses the shared
+M12b allocation SDK and the shipped catalogue, and it can reserve a custom
+offline UART pair. Connected aux plans use board declarations and report them
+as unverified. The command reads device state without taking a lease or
+creating a telemetry group. See the [checklist](phase-m12c.md).
+
 ## Notes for later phases
+
+- **M13.** Revisit live aux identity verification when planning GUI auto-assign.
+  The CLI fallback is a declared board with an unverified warning. A read-only
+  identity source is needed before a live identity can replace the declaration.
 
 - **All phases.** Nothing in the repo may be named `aux`, with or without
   an extension: Windows reserves the name. Never use a bare `git stash` in

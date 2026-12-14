@@ -9,6 +9,17 @@ namespace drivelink
 // validation and the full/patch distinction belong to validateConfig/planConfig.
 std::expected<DeviceConfig, ConfigIssues> parseConfigYaml(std::string_view text);
 
+struct PlanningConfigInput
+{
+    DeviceConfig config;
+    std::optional<std::string> board;
+    std::map<std::string, std::string> aux_boards;
+};
+
+// Read the ordinary layout and optional planner metadata. Ordinary config
+// parsing still refuses the planning section.
+std::expected<PlanningConfigInput, ConfigIssues> parsePlanningConfigYaml(std::string_view text);
+
 // Emit the canonical flat form. The optional schema URI must be one line.
 std::expected<std::string, ConfigIssues> emitConfigYaml(const DeviceConfig &config,
                                                        std::string_view schema_uri = {});

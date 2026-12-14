@@ -8,6 +8,7 @@ leaves file access and device communication to the caller.
 | Function | Result |
 |---|---|
 | `parseConfigYaml(text)` | A `DeviceConfig` from one YAML 1.2 mapping or a JSON object, or a configuration issue with a path and a source position when available. |
+| `parsePlanningConfigYaml(text)` | The same configuration and optional `planning.board` and `planning.aux_boards` declarations. Emitting its `DeviceConfig` writes ordinary configuration. |
 | `emitConfigYaml(config, schema_uri)` | Canonical YAML with flat parameter keys and an optional first-line `yaml-language-server` schema comment. |
 | `emitConfigJson(config)` | The structured configuration as JSON text. |
 | `emitConfigSchema(snapshot, patch)` | A JSON Schema draft 2020-12 document tied to the snapshot's descriptor hash. |
