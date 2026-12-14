@@ -193,8 +193,7 @@ def plan_host_win(jobs):
     env = toolchains.ccache_env(qt_kit_env())
     # The preset names C:/Qt; a Qt installed elsewhere is passed explicitly.
     options = workspace.qt_cmake_options()
-    # Concurrent vdev suites can miss request deadlines on Windows runners.
-    return plan_host('windows-mingw', 'windows-mingw', jobs, env, ctest_cap=1, options=options)
+    return plan_host('windows-mingw', 'windows-mingw', jobs, env, options=options)
 
 
 def plan_installer(jobs):

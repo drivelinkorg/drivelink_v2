@@ -618,7 +618,7 @@ Basic.ApplicationWindow {
             title: qsTr("Choose a firmware image")
             fileMode: FileDialog.OpenFile
             modality: Qt.NonModal
-            nameFilters: [qsTr("ESP32-S3 application (*.bin)"), qsTr("All files (*)")]
+            nameFilters: [qsTr("DriveLink application (*.bin)"), qsTr("All files (*)")]
             onAccepted: otaDialog.choice = connection.inspectImage(selectedFile.toString())
         }
         LayoutDialogs {

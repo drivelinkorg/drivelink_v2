@@ -23,6 +23,23 @@ Reset_Handler:
   /* DFU magic / POR-BOR SRAM4 check / non-reset normalization runs FIRST. */
   bl    loaderEarlyCheck
 
+  /* Copy .ramfunc from flash to ITCM in 64-bit words (ITCM ECC is 64-bit,
+     so narrower writes would read-modify-write uninitialized words). */
+  ldr   r0, =_sramfunc
+  ldr   r1, =_eramfunc
+  ldr   r2, =_siramfunc
+  b     LoopCopyRamfunc
+
+CopyRamfunc:
+  ldrd  r4, r5, [r2], #8
+  strd  r4, r5, [r0], #8
+
+LoopCopyRamfunc:
+  cmp   r0, r1
+  bcc   CopyRamfunc
+  dsb
+  isb
+
   /* Copy .data from flash to DTCM. */
   ldr   r0, =_sdata
   ldr   r1, =_edata

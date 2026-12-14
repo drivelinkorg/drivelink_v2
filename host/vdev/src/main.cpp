@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <array>
 #include <asio.hpp>
+#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -1180,6 +1181,12 @@ int main(int argc, char **argv)
             {
                 throw std::runtime_error("unknown option: " + arg);
             }
+        }
+        // Test runs set DRIVELINK_VDEV_NO_SYNC=1: a flush per blob made SAVE
+        // outlast the host's 1.5 s request deadline on Windows CI runners.
+        if (const char *no_sync = std::getenv("DRIVELINK_VDEV_NO_SYNC"); no_sync != nullptr && std::string(no_sync) == "1")
+        {
+            core_os::native::setDurableWrites(false);
         }
         std::filesystem::create_directories(state);
         DirectoryLock lock(state / "process.lock");

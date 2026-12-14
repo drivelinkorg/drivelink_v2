@@ -709,3 +709,55 @@ params and build mode first, and restore them at the end.
 8. Restore the normal image, the original layout and params, and the
    disarmed state. Confirm `info` reports the normal build. Log the runs and
    the board state.
+
+### M9a loader and OTA
+
+The board stays unloaded and pinless, with the drive supply off, and every
+step holds `bench-h723.lock`. Record the layout, params and build first and
+restore them at the end. Image A is the normal app in
+`firmware/targets/stm32h723/build/`, image B the `crash` startup-test app in
+`firmware/targets/stm32h723/build/startup-crash/`. Their ELF hashes differ,
+so either can be the OTA candidate. The loader LED shows `400 ms` on and
+`100 ms` off while it installs an update and `100 ms` on and `400 ms` off
+while it rolls back.
+
+1. From ROM DFU, `python tools/bench_fw.py h723 --erase --start` (M9a
+   loader and image A), then
+   `python tools/bench_fw.py h723 --app-only --erase --startup-test crash --start`
+   (image B). `info` shows B's build id and `ota-status` shows `Idle`,
+   capacity `917504` and no pending confirmation: the loader adopted the
+   DFU-flashed app without a rollback.
+2. `drivelink-cli --endpoint COMn ota-upload firmware/targets/stm32h723/build/drivelink_h723_app.bin`.
+   The install pattern shows, then A runs. The CLI confirms it.
+   `ota-status` shows A's ELF hash, the other running slot and
+   `pending_confirm 0`. Reset with NRST: A still runs.
+3. `ota-upload firmware/targets/stm32h723/build/startup-crash/drivelink_h723_app.bin --no-confirm`.
+   B runs pending confirmation and ARM is refused (OtaPendingConfirm).
+   Reset with NRST: the rollback pattern shows, A runs again on its
+   earlier slot, confirmed. The host sees a rollback.
+4. Start an upload of B and press Ctrl+C partway: the CLI aborts and
+   `ota-status` shows Idle. Then upload B with `--upload-only`: STATUS
+   shows Ready and `arm` is refused (OtaActive) until `ota-abort`; disarm
+   again after checking ARM works. A full upload of B with auto confirm
+   then succeeds and B survives NRST.
+5. Power cuts (unplug USB), one per run, each followed by reconnecting
+   and `ota-status`:
+   - shortly after the install pattern starts (the backup copy);
+   - late in the install pattern (internal programming);
+   - during the rollback pattern after a `--no-confirm` upload and NRST.
+   Each next boot resumes the same pattern and ends on a verified image:
+   the new image pending confirmation after an install, the old one
+   confirmed after a rollback. Record which image runs each time.
+6. DFU recovery: `python tools/bench_fw.py h723 --app-only --erase --no-start`,
+   then NRST. The loader holds at 2 blinks. Hold K1 for two seconds to
+   enter ROM DFU and flash A with `--app-only --erase --start`.
+7. M7 leftovers: the loader's 3-fault and 3-hang holds (`crash` and
+   `late-start`), standalone BOOT0 recovery, the `late-start` and
+   `tim5-stall` images, a reset during the NOR scratch erase, the NCS,
+   WP# and HOLD# checks and a littlefs compaction run.
+8. Restore image A, the original layout, params and the disarmed state.
+   Log the runs and the board state.
+
+Expected deferrals: the second flash variant (needs a board with the other
+part), the blank-NOR first format (wipes the saved layout; ask first) and a
+boot with the hardware IWDG (needs an option-byte change; ask first).
