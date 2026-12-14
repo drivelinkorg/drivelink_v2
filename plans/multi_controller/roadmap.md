@@ -398,6 +398,8 @@ and `docs/protocol/` change together in each one. Each protocol bumps once
 
 ## M8 — Bench and HIL with two main boards
 
+See the [approved phase plan](phase-m8.md).
+
 Before closing M8, revisit the [deferred M4b2 devkit-pair smoke](../hardware-checklist.md#m4b2-aux-link-v3-on-the-devkit-pair) if the S3 aux devkit is available.
 
 - **Scope:**
