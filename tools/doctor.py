@@ -58,6 +58,7 @@ import types  # noqa: E402
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
+import bench_port  # noqa: E402
 from validation import config, toolchains, workspace  # noqa: E402
 
 GOALS = ('quick', 'fw', 'host', 'bench', 'all')
@@ -315,14 +316,19 @@ def bench_module():
     return bench
 
 
-def port_specs(inventory):
-    """(name, PortSpec-like with .resolve()) for every port the inventory names."""
-    specs = [(f'board {inventory.main.name} protocol', inventory.main.protocol)]
+def port_specs(path):
+    """(name, spec with .resolve() and .usb_serial) for every port the inventory names, all boards."""
+    names = bench_port.board_names(path)
+    specs = []
+    for board in names:
+        inventory = bench_port.load(path, board)
+        specs.append((f'board {board} protocol', inventory.main.protocol))
     if inventory.aux is not None:
         specs.append(('aux console', inventory.aux.console))
     if inventory.fixture is not None:
-        specs.append(('fixture', types.SimpleNamespace(resolve=inventory.fixture.resolve_port)))
-    return specs
+        fixture = inventory.fixture
+        specs.append(('fixture', types.SimpleNamespace(resolve=fixture.resolve_port, usb_serial=fixture.usb_serial)))
+    return inventory, specs
 
 
 def bench_lines(path=None, strict=True):
@@ -331,27 +337,39 @@ def bench_lines(path=None, strict=True):
     absent = 'missing' if strict else 'info'
     path = Path(path) if path is not None else config.ROOT / bench.inventory.DEFAULT_INVENTORY_PATH
     what = 'bench.local.toml'
+    lock = lock_line(bench)
     if not path.is_file():
         return [Line(what, absent, f'no {path.as_posix()}' + ('' if strict else ' (needed only at a bench)'),
                      'copy docs/bench.example.toml to bench.local.toml at the repository root and fill in '
-                     "your board's USB serials and device_id (docs/bench.md)")]
+                     "your board's USB serials and device_id (docs/bench.md)"), lock]
     try:
-        inventory = bench.inventory.load_inventory(path)
-    except (OSError, ValueError) as error:
-        return [Line(what, 'wrong', fix=f'{path.as_posix()}: {error}')]
-    lines = [Line(what, 'ok', f'bench {inventory.name!r}, board {inventory.main.name!r} ({inventory.main.kind})')]
+        if not bench_port.board_names(path):
+            raise bench_port.PortError(f'{path.as_posix()}: no [boards.*] table')
+        inventory, specs = port_specs(path)
+    except bench_port.PortError as error:
+        return [Line(what, 'wrong', fix=str(error)), lock]
+    boards = ', '.join(bench_port.board_names(path))
+    lines = [Line(what, 'ok', f'bench {inventory.name!r}, boards {boards}')]
+    by_serial = [name for name, spec in specs if getattr(spec, 'usb_serial', None)]
     if not importable('serial'):
-        lines.append(Line('Bench ports', 'info', 'not checked without pyserial'))
+        lines.append(Line('Bench ports', 'missing' if strict and by_serial else 'info',
+                          'not checked without pyserial',
+                          f'{Path(sys.executable).as_posix()} -m pip install pyserial' if by_serial else ''))
     else:
-        for name, spec in port_specs(inventory):
+        for name, spec in specs:
             try:
                 port = spec.resolve()
-            except (RuntimeError, AssertionError) as error:
+            except AssertionError as error:  # find_port: one USB serial, several ports
+                ports = error.args[0][2] if error.args and len(error.args[0]) > 2 else '?'
+                lines.append(Line(f'Bench port: {name}', 'wrong', f'its USB serial matches several ports ({ports})',
+                                  'give each adapter a unique USB serial, or set port = "..." for it in '
+                                  'bench.local.toml'))
+            except RuntimeError as error:
                 lines.append(Line(f'Bench port: {name}', absent, str(error),
                                   'connect it, or correct its usb_serial or port in bench.local.toml'))
             else:
                 lines.append(Line(f'Bench port: {name}', 'ok', port))
-    lines.append(lock_line(bench))
+    lines.append(lock)
     return lines
 
 

@@ -28,10 +28,30 @@ driver_supply = false
 motor = false
 '''
 
+H723_ONLY = '''
+[bench]
+name = "desk-h723"
+
+[boards.h723]
+kind = "h723"
+device_id = "0123456789ABCDEF01234567"
+protocol = { usb_serial = "0123456789ABCDEF01234567" }
+
+[boards.h723.harness]
+unconnected = []
+
+[boards.h723.equipment]
+tags = ["bare"]
+driver_supply = false
+motor = false
+'''
+
 
 def fake_ports(*ports):
     """A serial.tools.list_ports stand-in listing (device, serial_number) pairs."""
-    listed = [types.SimpleNamespace(device=device, serial_number=serial, vid=0x303A, pid=0x1001)
+    listed = [types.SimpleNamespace(device=device, serial_number=serial,
+                                    vid=0x1209 if len(serial) == 24 else 0x303A,
+                                    pid=0x0010 if len(serial) == 24 else 0x1001)
               for device, serial in ports]
     list_ports = types.ModuleType('serial.tools.list_ports')
     list_ports.comports = lambda: listed
@@ -97,6 +117,19 @@ class AutoPortTest(unittest.TestCase):
         self.inventory('role = "main"')
         with self.assertRaisesRegex(config.Unavailable, 'supply usb_serial or port'):
             bench_port.resolve('auto', path=self.path)
+
+    def test_an_h723_only_inventory_is_the_only_board_except_for_esp32s3_flashing(self):
+        self.path.write_text(H723_ONLY, encoding='utf-8')
+        with fake_ports(('COM10', '0123456789ABCDEF01234567')):
+            self.assertEqual(bench_port.resolve('auto', path=self.path), 'COM10')
+        with self.assertRaisesRegex(config.Unavailable, "no bench board 'esp32s3'"):
+            bench_port.resolve('auto', path=self.path, esp32s3=True)
+
+    def test_a_loader_error_names_the_file_once(self):
+        self.inventory('role = "main"')
+        with self.assertRaises(config.Unavailable) as caught:
+            bench_port.resolve('auto', path=self.path)
+        self.assertLessEqual(str(caught.exception).count(self.path.as_posix()), 1)
 
     def test_default_inventory_is_at_the_repository_root(self):
         self.assertEqual(bench_port.inventory_path(), config.ROOT / 'bench.local.toml')

@@ -342,6 +342,29 @@ class BenchGoalTest(unittest.TestCase):
         self.assertEqual(line.state, 'wrong')
         self.assertIn('device_id', line.fix)
 
+    def test_without_pyserial_usb_serial_ports_fail_the_bench_goal(self):
+        self.path.write_text(BENCH)
+        with mock.patch.object(doctor, 'importable', return_value=False):
+            self.assertEqual(self.lines()['Bench ports'].state, 'missing')
+            self.assertIn('pip install pyserial', self.lines()['Bench ports'].fix)
+            self.assertEqual(self.lines(strict=False)['Bench ports'].state, 'info')
+
+    def test_one_usb_serial_on_two_ports_is_wrong_even_for_all(self):
+        self.path.write_text(BENCH)
+        line = self.lines([('COM9', '5A7B000001'), ('COM10', '5A7B000001')], strict=False)
+        self.assertEqual(line['Bench port: board main protocol'].state, 'wrong')
+
+    def test_every_board_is_checked_and_an_h723_only_bench_is_fine(self):
+        from test_bench_port import H723_ONLY
+        self.path.write_text(H723_ONLY)
+        lines = self.lines([('COM10', '0123456789ABCDEF01234567')], strict=False)
+        self.assertEqual(lines['bench.local.toml'].state, 'ok')
+        self.assertEqual(lines['Bench port: board h723 protocol'].detail, 'COM10')
+
+    def test_the_lock_path_is_checked_without_an_inventory(self):
+        os.environ['DRIVELINK_BENCH_LOCK'] = 'relative/bench.lock'
+        self.assertEqual(self.lines()['Bench lock path'].state, 'wrong')
+
     def test_lock_path_must_be_absolute_and_writable(self):
         self.path.write_text(BENCH)
         os.environ['DRIVELINK_BENCH_LOCK'] = 'relative/bench.lock'

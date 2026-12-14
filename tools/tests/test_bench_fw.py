@@ -39,7 +39,7 @@ class BenchTest(unittest.TestCase):
         self.lock = bench_fw.bench_lock_module()
         # --port auto as an inventory whose board is on COM3 resolves it
         patch = mock.patch.object(bench_fw.bench_port, 'resolve',
-                                  side_effect=lambda value: 'COM3' if value == 'auto' else value)
+                                  side_effect=lambda value, **_: 'COM3' if value == 'auto' else value)
         patch.start()
         self.addCleanup(patch.stop)
 

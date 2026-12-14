@@ -184,13 +184,13 @@ def start_vdev(tools):
 def gui(args):
     if args.vdev:
         need_vdev_port()
+    endpoint = bench_port.resolve_endpoint(args.endpoint)  # before the build, so a missing board costs nothing
     tools = Host()
     code = tools.build(['drivelink-gui', *(['drivelink-vdev'] if args.vdev else [])])
     if code:
         return code
     program = tools.program('drivelink-gui')
     if not args.vdev:
-        endpoint = bench_port.resolve_endpoint(args.endpoint)
         return run([program, *(['--endpoint', endpoint] if endpoint else [])], env=tools.env)
     OUT.mkdir(parents=True, exist_ok=True)
     device, endpoint = start_vdev(tools)
@@ -201,12 +201,10 @@ def gui(args):
 
 
 def cli_arguments(argv):
-    """drivelink-cli's arguments with an `--endpoint auto` resolved (tools/bench_port.py)."""
+    """drivelink-cli's arguments with `--endpoint auto` resolved (tools/bench_port.py)."""
     out = list(argv)
-    for index, value in enumerate(out):
-        if value.startswith('--endpoint='):
-            out[index] = '--endpoint=' + bench_port.resolve_endpoint(value.split('=', 1)[1])
-        elif value == '--endpoint' and index + 1 < len(out):
+    for index, value in enumerate(out[:-1]):
+        if value == '--endpoint':
             out[index + 1] = bench_port.resolve_endpoint(out[index + 1])
     return out
 

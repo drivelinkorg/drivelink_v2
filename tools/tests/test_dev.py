@@ -179,14 +179,15 @@ class VdevTest(unittest.TestCase):
             self.assertEqual(dev.run.call_args.args[0], ['drivelink-gui', '--endpoint', 'serial://COM9'])
             quiet(dev.main, ['cli', '--endpoint', 'serial://auto', 'info'])
             self.assertEqual(dev.run.call_args.args[0][1:], ['--endpoint', 'serial://COM9', 'info'])
-            quiet(dev.main, ['cli', '--endpoint=auto', 'status'])
-            self.assertEqual(dev.run.call_args.args[0][1:], ['--endpoint=serial://COM9', 'status'])
-        self.assertEqual(resolve.call_count, 3)
+        self.assertEqual(resolve.call_count, 2)
 
-    def test_an_auto_endpoint_without_a_board_is_a_missing_prerequisite(self):
-        error = dev.bench_port.PortError('--port auto needs bench.local.toml')
-        with mock.patch.object(dev.bench_port, 'resolve', side_effect=error):
+    def test_an_auto_endpoint_without_a_board_stops_before_building(self):
+        error = dev.bench_port.PortError('auto needs bench.local.toml')
+        with mock.patch.object(dev.bench_port, 'resolve', side_effect=error), \
+                mock.patch.object(dev, 'Host') as host:
             self.assertEqual(quiet(dev.main, ['cli', '--endpoint', 'serial://auto', 'info']), 2)
+            self.assertEqual(quiet(dev.main, ['gui', '--endpoint', 'auto']), 2)
+        host.assert_not_called()
 
     def test_start_vdev_needs_ready(self):
         for output, endpoint in (('x\nREADY tcp://127.0.0.1:8765\n', 'tcp://127.0.0.1:8765'), ('bind failed\n', None)):
@@ -244,7 +245,7 @@ class TasksTest(unittest.TestCase):
             argv = [arg.replace('${input:flashPort}', self.inputs['flashPort']['default']) for arg in task['args'][1:]]
             with mock.patch.object(bench_fw.bench_port, 'resolve', return_value='COM3') as resolve:
                 self.assertEqual(quiet(bench_fw.main, [*argv, '--dry-run']), 0)
-            resolve.assert_called_once_with('auto')
+            resolve.assert_called_once_with('auto', esp32s3=True)
 
     def test_ports_default_to_auto(self):
         self.assertEqual(self.inputs['flashPort']['default'], 'auto')

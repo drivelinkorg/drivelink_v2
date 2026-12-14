@@ -928,7 +928,7 @@ def main(argv=None):
     build = [*options, *actions]
     if args.mode != 'ota-image':  # the only mode here that never flashes
         try:
-            args.port = bench_port.resolve(args.port)
+            args.port = bench_port.resolve(args.port, esp32s3=True)
         except config.Unavailable as error:
             print(f'FAIL {args.mode}: {error}')
             return 2
