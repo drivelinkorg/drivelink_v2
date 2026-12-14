@@ -48,7 +48,8 @@ from bench.safety import check_identity, checked_board, verify_snapshot
 
 VALID_IMAGES = ('normal', 'bench', 'hil-app', 'aux-spi', 'aux-i2c')
 VALID_TARGETS = ('vdev', 'bench')
-# The S3 images of tools/s3_images.py; the HIL runner passes the one it built.
+# The S3 images of tools/s3_images.py (IMAGES; a hil-unit test keeps them equal);
+# the HIL runner passes the one it built.
 VALID_FIRMWARE = ('generic', 'r8-xip', 'r2-xip')
 _HIL_KWARGS = frozenset({'needs', 'image', 'drives', 'checklist', 'targets', 'pool', 'boards'})
 

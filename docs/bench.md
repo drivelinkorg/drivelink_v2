@@ -191,16 +191,18 @@ normal firmware on the generic S3 image. Nightly runs the full suite on
 r8-xip, then every normal-image case again on generic; `bench` and `hil-app`
 are not rebuilt on generic, and the OTA case runs only from the r8-xip
 baseline. Changed-path runs stay on r8-xip unless a change touches what
-differs between the images (the S3 sdkconfig fragments and partitions,
-`core_os_idf.cpp`, the PSRAM pin-group logic in `core` and hwcaps,
-`bench_fw.py` and `s3_images.py`). Then `hil.py affected` prints
+differs between the images (`AFFECTED_GENERIC` in `hil.py`: the image
+fragments and partitions, the PSRAM and capture memory code, the pin-group
+logic in `core` and the S3 hwcaps, `bench_fw.py` and `s3_images.py`). Then `hil.py affected` prints
 `generic: bare cases also run on generic` and `run --affected` also runs the
 bare normal-image cases on generic. `--generic` asks for the same on a
 `--suite bare` or `bare-bench` run. Every run restores the r8-xip normal
 image. Before a `v*` tag, `python tools/hil.py release-check [REV]` on the
-bench PC needs a clean, passing nightly of that commit (default `HEAD`) with
-passing cases on both r8-xip and generic in the run folders beside the lock;
-it exits 1 and names what is missing otherwise. r2-xip stays untested on
+bench PC needs a nightly of that commit (default `HEAD`) in the run folders
+beside the lock that `review` accepts, ran unfiltered from a clean checkout,
+passed, and passed every normal-image case on generic that passed on r8-xip
+(the OTA case aside). It exits 1 and names what is missing otherwise. This
+is a manual step: no workflow runs it. r2-xip stays untested on
 hardware until an R2 board joins the bench.
 
 Select the WeAct inventory entry with `hil.py run --board h723 --suite bare`.

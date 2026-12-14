@@ -35,21 +35,29 @@ review. Code only: every real run of the runner is in the
    arguments. Stack marks from generic are checked against the `normal` map
    and kept under `generic` in the report.
 4. **Changed-path selection.** `AFFECTED_GENERIC` lists what differs between
-   images (design §10): the S3 `sdkconfig*` files and `partitions.csv`,
-   `core_os_idf.cpp`, the pin-group logic (`core_os/memory.hpp`,
-   `core/boot.cpp`, `core/boot.hpp`, `core/core_config.hpp` and the S3
-   board, types, checker and MCU sources in hwcaps), `tools/bench_fw.py` and
-   `tools/s3_images.py`. A match sets `generic` in the selection, which
-   `run --affected` passes on and `hil.py affected` prints. The hwcaps files
-   were not HIL paths before; they now select the `bare` suite. The rest of
-   `core` stays on r8-xip only, since it is the same on every image.
-   `run --generic` asks for the same on `--suite bare` or `bare-bench`.
+   images (design §10): the image fragments (`sdkconfig.defaults`,
+   `sdkconfig.r8-xip`, `sdkconfig.r2-xip`; not the bench and debug overlays,
+   never built on generic) and `partitions.csv`; `core_os_idf.cpp` and
+   `core_os/capture_memory.hpp`; the pin-group logic, which is every file
+   V5 changed to take the closed groups (`core_os/memory.hpp`, `core`'s
+   `boot`, `core_config`, `core.cpp`, `link_settings`, `layout_validation`,
+   `pending_layout`, the BNO055 bus checks) and the S3 hwcaps inputs
+   (`S3_HWCAPS`: the S3 board and MCU definitions and sources, the pin and
+   checker code, and the generator `tools/hwcaps/model.py` and
+   `emit_cpp.py`); and `tools/bench_fw.py` and `tools/s3_images.py`. A match
+   sets `generic` in the selection, which `run --affected` passes on and
+   `hil.py affected` prints (S3 only). `S3_HWCAPS` were not HIL paths before;
+   they now select the `bare` suite. The rest of `core` stays on r8-xip only.
+   `run --generic` asks for the same on `--suite bare` or `bare-bench`; the
+   H723 refuses it before taking the lock.
 5. **Release check.** `hil.py release-check [REV]` looks in the run folders
    beside the lock for a nightly of that commit (default `HEAD`) that
-   `review` accepts, ran from a clean checkout, passed, and has a passing
-   case on both `normal` (r8-xip) and `generic`. It prints the run, or
-   exits 1 with the reason for each nightly of that commit it found. It
-   checks the S3 only; the H723 nightly is unchanged.
+   `review` accepts, ran unfiltered (reports now record `--only`) from a
+   clean checkout, passed, and passed on `generic` every normal-image case
+   that passed on `normal` (r8-xip), the OTA case aside. It prints the run,
+   or exits 1 with the reason for each nightly of that commit it found,
+   invalid reports included. It checks the S3 only; the H723 nightly is
+   unchanged. It is a manual step before a tag: no workflow runs it.
 6. **Docs.** `docs/bench.md` (runner and recovery), `docs/development.md`
    (suites and the step before a release tag),
    `plans/hil_automation/status.md` (a note).
@@ -60,8 +68,10 @@ review. Code only: every real run of the runner is in the
   images, r8-xip only, mixed, H723), `run_images` for every suite with and
   without `generic`, the OTA deferral and the H723 refusal, a mocked nightly
   (builds, group order, pytest `--image`/`--firmware`/OTA arguments, flashes,
-  rows and the restore image), the release check (each way a report fails,
-  then a passing one, and the CLI), and the `--generic` flag.
+  a generic failure and rerun, rows, the recovery record and the restore
+  image), the release check (each way a report fails, then a passing one, and
+  the CLI), the `--generic` flag, and `--firmware`'s choices against
+  `s3_images.IMAGES`.
 - The existing nightly test now expects the generic rows.
 - `host/test/hil/tests/test_harness_unit.py`: `--firmware` is recorded.
 

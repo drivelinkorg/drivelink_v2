@@ -51,6 +51,13 @@ SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'nightly': 3}
 # (hil-unit and CI cover them), and unit tests of the bench scripts.
 AFFECTED_IGNORED = ('*.md', 'firmware/test/native/', 'host/test/hil/tests/', 'host/test/bench/tests/',
                     'host/test/test_*.py')
+# The S3 board and MCU in hwcaps, the code that checks their pins, and the
+# generator that emits their pin groups: compiled into the S3 firmware.
+S3_HWCAPS = ('hwcaps/defs/boards/esp32s3_devkit.yaml', 'hwcaps/boards/board_esp32s3_devkit.cpp',
+             'hwcaps/defs/mcus/esp32s3.yaml', 'hwcaps/mcus/mcu_esp32s3.cpp',
+             'hwcaps/include/drivelink/hwcaps/board.hpp', 'hwcaps/include/drivelink/hwcaps/types.hpp',
+             'hwcaps/include/drivelink/hwcaps/checker.hpp', 'hwcaps/include/drivelink/hwcaps/pin_set.hpp',
+             'hwcaps/src/checker.cpp', 'hwcaps/src/mcu.cpp', 'tools/hwcaps/model.py', 'tools/hwcaps/emit_cpp.py')
 # (patterns, suite, pytest -k terms or None for the full suite); the first match wins.
 # A pattern ending in / is a prefix; * matches within one path segment.
 AFFECTED_RULES = (
@@ -80,10 +87,7 @@ AFFECTED_RULES = (
     (('host/test/ota_smoke.py',), 'bare', ('test_ota',)),
     (('host/test/aux_smoke.py', 'host/test/aux_hil_bench.py'), 'bare', ('test_aux',)),
     (('host/test/*.py',), 'bare', None),
-    (('hwcaps/defs/boards/esp32s3_devkit.yaml', 'hwcaps/boards/board_esp32s3_devkit.cpp',
-      'hwcaps/include/drivelink/hwcaps/board.hpp', 'hwcaps/include/drivelink/hwcaps/types.hpp',
-      'hwcaps/include/drivelink/hwcaps/checker.hpp', 'hwcaps/src/checker.cpp', 'hwcaps/src/mcu.cpp'),
-     'bare', None),
+    (S3_HWCAPS, 'bare', None),
     (('firmware/components/mod_motor/', 'firmware/platforms/esp_idf/motor_hal/',
       'firmware/platforms/esp_idf/rotary_encoder_hal/',
       'firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp', 'firmware/components/cascade/',
@@ -107,17 +111,23 @@ AFFECTED_RULES = (
 )
 # What differs between the S3 images: a change here also runs the `bare` cases
 # on generic. The sdkconfig fragments and partitions, the PSRAM and capture
-# memory code, the pin-group logic (PSRAM groups closed at boot, the S3 board's
-# groups in hwcaps) and the image builds. Each path is also in AFFECTED_RULES.
+# memory code, the pin-group logic (the PSRAM mode closing groups at boot, every
+# check that takes the closed groups, the S3 pin groups in hwcaps) and the image
+# builds. Each path is also in AFFECTED_RULES. Only the image fragments count:
+# the bench and debug overlays are never built on generic.
 AFFECTED_GENERIC = (
-    f'{config.FW_S3}/sdkconfig*', f'{config.FW_S3}/partitions.csv',
+    *(f'{config.FW_S3}/{name}' for name in ('sdkconfig.defaults', 'sdkconfig.r8-xip', 'sdkconfig.r2-xip',
+                                            'partitions.csv')),
     'firmware/platforms/esp_idf/core_os/src/core_os_idf.cpp',
     'firmware/components/core_os/include/core_os/memory.hpp',
-    'firmware/components/core/include/core/core_config.hpp', 'firmware/components/core/include/core/boot.hpp',
-    'firmware/components/core/src/boot.cpp',
-    'hwcaps/defs/boards/esp32s3_devkit.yaml', 'hwcaps/boards/board_esp32s3_devkit.cpp',
-    'hwcaps/include/drivelink/hwcaps/board.hpp', 'hwcaps/include/drivelink/hwcaps/types.hpp',
-    'hwcaps/include/drivelink/hwcaps/checker.hpp', 'hwcaps/src/checker.cpp', 'hwcaps/src/mcu.cpp',
+    'firmware/components/core_os/include/core_os/capture_memory.hpp',
+    *(f'firmware/components/core/{name}' for name in (
+        'include/core/core_config.hpp', 'include/core/boot.hpp', 'src/boot.cpp', 'src/core.cpp',
+        'include/core/link_settings.hpp', 'src/link_settings.cpp', 'include/core/layout_validation.hpp',
+        'src/layout_validation.cpp', 'src/pending_layout.cpp')),
+    'firmware/components/mod_imu_bno055/src/bus.cpp',
+    'firmware/platforms/esp_idf/module_adapters_idf/src/bus_idf.cpp',
+    *S3_HWCAPS,
     'tools/bench_fw.py', 'tools/s3_images.py',
 )
 AFFECTED_NOTES = (
@@ -872,6 +882,8 @@ def run(args):
     selection = None
     ci_result = getattr(args, 'ci_result', None)
     kind = selected_kind(args)
+    if getattr(args, 'generic', False) and kind != 'esp32s3':
+        raise ValueError(f'the {GENERIC} image is ESP32-S3 only')
     if affected_base is not None:
         selection = select_affected(affected_base, worktree=getattr(args, 'worktree', False), kind=kind)
         for note in selection['notes']:
@@ -903,6 +915,7 @@ def run(args):
 def run_with_report(args, selection, lock, *, kind='esp32s3', lock_error=None):
     directory, report = begin_report(args.suite, lock.path.parent)
     report['run']['board_kind'] = kind
+    report['run']['only'] = getattr(args, 'only', None)
     if selection is not None:
         report['run']['affected'] = selection
     runner = Run(args, directory, report)
@@ -1117,34 +1130,46 @@ def status(args):
 
 
 def release_check(sha, root):
-    """Find a passing nightly of `sha` on both S3 release images.
+    """Find a passing, unfiltered nightly of `sha` on both S3 release images.
 
     Returns (run id, None) for the newest one, or (None, reason). A report
-    counts only when `review` would accept it, its checkout was clean, and
-    each release image ran and passed at least one case."""
+    counts only when `review` accepts it, it ran every nightly case from a
+    clean checkout and passed, and every normal-image case that passed on
+    r8-xip also passed on generic (the OTA case runs on r8-xip only).
+    """
     reasons = []
     for path in sorted(root.glob('*/report.json'), reverse=True):
-        directory = path.parent.resolve()
         try:
-            report = read_report(directory)
-            run, board = report['run'], report['boards'].get('main', {})
+            run = read_json(path)['run']
             if (run['suite'] != 'nightly' or run.get('board_kind', 'esp32s3') != 'esp32s3'
                     or run['git']['sha'] != sha):
                 continue
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue
+        name = path.parent.name
+        try:
+            report = read_report(path.parent.resolve())
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            reasons.append(f'{name}: invalid report: {exc}')
+            continue
+        run = report['run']
+        only = run.get('only') or (run.get('affected') or {}).get('only')
+        passed = {image: {row['id'] for row in report['tests']
+                          if row['image'] == image and row['verdict'] in ('pass', 'pass-after-rerun')}
+                  for image in RELEASE_IMAGES}
+        missing = sorted(node for node in passed['normal'] - passed[GENERIC] if not node.startswith('test_ota.py::'))
         if run['git']['dirty']:
-            reasons.append(f"{run['id']}: run from a checkout with uncommitted changes")
+            reasons.append(f'{name}: run from a checkout with uncommitted changes')
+        elif only:
+            reasons.append(f'{name}: filtered nightly (-k {only!r})')
         elif report['verdict'] not in ('pass', 'pass-after-rerun'):
-            reasons.append(f"{run['id']}: {report['verdict']}")
+            reasons.append(f"{name}: {report['verdict']}")
+        elif not passed['normal'] or not passed[GENERIC]:
+            reasons.append(f'{name}: no passing case on ' + ', '.join(i for i in RELEASE_IMAGES if not passed[i]))
+        elif missing:
+            reasons.append(f'{name}: passed on r8-xip but not on {GENERIC}: ' + ', '.join(missing))
         else:
-            ran = {row['mode'] for row in board.get('images', [])}
-            missing = [image for image in RELEASE_IMAGES
-                       if image not in ran or not any(row['image'] == image and row['verdict'] in
-                                                      ('pass', 'pass-after-rerun') for row in report['tests'])]
-            if not missing:
-                return run['id'], None
-            reasons.append(f"{run['id']}: no passing case on " + ', '.join(missing))
+            return name, None
     return None, ('; '.join(reasons) if reasons else f'no nightly report for {sha[:12]}')
 
 
@@ -1160,13 +1185,15 @@ def release_check_cmd(args):
 
 
 def affected_cmd(args):
-    selection = select_affected(args.base, worktree=args.worktree, kind=selected_kind(args))
+    kind = selected_kind(args)
+    selection = select_affected(args.base, worktree=args.worktree, kind=kind)
     if args.json:
         print(json.dumps(selection, indent=2))
     else:
         print(f"suite: {selection['suite'] or 'none'}")
         print(f"only: {selection['only'] or '(none)'}")
-        print(f"generic: {'bare cases also run on ' + GENERIC if selection.get('generic') else 'no'}")
+        if kind != 'h723':
+            print(f"generic: {'bare cases also run on ' + GENERIC if selection.get('generic') else 'no'}")
         print(f"reason: {selection['reason']}")
         for note in selection['notes']:
             print(f'note: {note}')

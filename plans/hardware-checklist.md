@@ -548,9 +548,9 @@ runner image, reran the normal-image cases on generic in nightly, and added
 
 | Deferred check | Command / equipment | Pass evidence |
 |---|---|---|
-| Nightly on both images | `python tools/hil.py run --suite nightly` on the bench S3 (4 MB table, Harness v1) | `report.json` lists `normal`, `bench`, `hil-app` and `generic` under the board's images, every normal-image case passes on r8-xip and on generic, the OTA case is deferred on generic only, and the restore leaves the r8-xip normal image. |
+| Nightly on both images | `python tools/bench_fw.py ota-image`, then `python tools/hil.py run --suite nightly --ota-baseline firmware/targets/esp32s3/build_r8-xip/drivelink_v2.bin --ota-candidate firmware/targets/esp32s3/build_ota_r8-xip/drivelink_v2.bin` on the bench S3 (4 MB table, Harness v1) | `report.json` lists `normal`, `bench`, `hil-app` and `generic` under the board's images, every normal-image case passes on r8-xip and on generic, the OTA case is deferred on generic only, and the restore leaves the r8-xip normal image. |
 | Changed-path run on generic | `python tools/hil.py run --affected <base>` with a change to an S3 sdkconfig fragment (or `--suite bare --generic`) | `affected` prints `generic: bare cases also run on generic`; the bare normal-image cases pass on r8-xip and then on generic. |
-| Release check | `python tools/hil.py release-check` at the nightly's commit | It names the passing nightly; at a commit with no such run it exits 1 and says what is missing. |
+| Release check | `python tools/hil.py release-check` at the nightly's commit | It names the passing nightly; at a commit with no such run, or only a filtered one, it exits 1 and says what is missing. |
 | Stack baseline on generic | The nightly above | The generic run's stack marks clear the floor and the committed `normal` map (the runner checks them against `normal`). |
 
 ## Board state

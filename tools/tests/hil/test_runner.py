@@ -925,8 +925,12 @@ class HilTest(unittest.TestCase):
                      'firmware/targets/esp32s3/sdkconfig.r2-xip', 'firmware/targets/esp32s3/partitions.csv',
                      'firmware/platforms/esp_idf/core_os/src/core_os_idf.cpp',
                      'firmware/components/core_os/include/core_os/memory.hpp',
-                     'firmware/components/core/src/boot.cpp',
+                     'firmware/components/core_os/include/core_os/capture_memory.hpp',
+                     'firmware/components/core/src/boot.cpp', 'firmware/components/core/src/core.cpp',
                      'firmware/components/core/include/core/core_config.hpp',
+                     'firmware/components/core/src/link_settings.cpp',
+                     'firmware/components/core/src/layout_validation.cpp',
+                     'firmware/components/core/src/pending_layout.cpp',
                      'tools/bench_fw.py', 'tools/s3_images.py'):
             with self.subTest(path=path):
                 selected = hil.select_affected('origin/main', files=[path])
@@ -935,19 +939,30 @@ class HilTest(unittest.TestCase):
                 self.assertIn('bare cases on generic', selected['reason'])
         # The S3 board's pin groups in hwcaps select the bare suite, on both images.
         for path in ('hwcaps/defs/boards/esp32s3_devkit.yaml', 'hwcaps/boards/board_esp32s3_devkit.cpp',
-                     'hwcaps/src/mcu.cpp', 'hwcaps/src/checker.cpp'):
+                     'hwcaps/defs/mcus/esp32s3.yaml', 'hwcaps/mcus/mcu_esp32s3.cpp',
+                     'hwcaps/include/drivelink/hwcaps/pin_set.hpp', 'hwcaps/src/mcu.cpp', 'hwcaps/src/checker.cpp',
+                     'tools/hwcaps/model.py', 'tools/hwcaps/emit_cpp.py'):
             with self.subTest(path=path):
                 selected = hil.select_affected('origin/main', files=[path])
                 self.assertEqual((selected['suite'], selected['only'], selected['generic']), ('bare', None, True))
         # Changes that are the same on every image stay on r8-xip.
-        for path in ('firmware/components/core/src/core.cpp', 'firmware/components/mod_servo/src/servo_pwm.cpp',
+        for path in ('firmware/components/core/src/loop.cpp', 'firmware/components/mod_servo/src/servo_pwm.cpp',
                      'firmware/components/mod_motor/src/pwm_dir.cpp', 'tools/hil.py',
+                     'firmware/targets/esp32s3/sdkconfig.bench', 'firmware/targets/esp32s3/sdkconfig.debug',
                      'firmware/test/uart_comm/pytest_uart_comm.py', 'host/test/servo_smoke.py'):
             with self.subTest(path=path):
                 selected = hil.select_affected('origin/main', files=[path])
                 self.assertIsNotNone(selected['suite'])
                 self.assertFalse(selected['generic'])
         self.assertFalse(hil.select_affected('origin/main', files=['docs/bench.md'])['generic'])
+        # The IMU bus checks take the closed groups too; they keep their -k narrowing.
+        imu = hil.select_affected('origin/main', files=['firmware/components/mod_imu_bno055/src/bus.cpp'])
+        self.assertEqual((imu['suite'], imu['generic']), ('bare', True))
+        self.assertIn('test_imu', imu['only'])
+        # Every image-specific path also selects a suite, and none is ignored.
+        for pattern in hil.AFFECTED_GENERIC:
+            with self.subTest(pattern=pattern):
+                self.assertIsNotNone(hil.select_affected('origin/main', files=[pattern])['suite'])
         mixed = hil.select_affected('origin/main', files=['firmware/components/mod_servo/src/servo_pwm.cpp',
                                                          'firmware/targets/esp32s3/partitions.csv'])
         self.assertEqual((mixed['suite'], mixed['only'], mixed['generic']), ('bare-bench', None, True))
@@ -1030,6 +1045,15 @@ class HilTest(unittest.TestCase):
                 return 0
             dest = logfile.parent
             nodes = [arg.rsplit('/', 1)[-1] for arg in argv if arg.endswith(tuple(c['nodeid'] for c in cases))]
+            if dest.name == 'generic-initial':  # fails once on generic, then passes on the rerun
+                phases = [{'phase': p, 'outcome': 'failed' if p == 'call' else 'passed', 'duration_s': 0.1}
+                          for p in ('setup', 'call', 'teardown')]
+                groups.append((dest.name, argv[argv.index('--image') + 1], argv[argv.index('--firmware') + 1],
+                               argv[argv.index('--image-sha') + 1][0], '--ota-baseline' in argv, nodes))
+                (dest / 'junit.xml').touch()
+                write_json(dest / 'session.json', {'results': {n: phases for n in nodes}, 'guard_errors': {}})
+                write_json(dest / 'deferred.json', {'deferred': []})
+                return 1
             groups.append((dest.name, argv[argv.index('--image') + 1],
                            argv[argv.index('--firmware') + 1] if '--firmware' in argv else None,
                            argv[argv.index('--image-sha') + 1][0], '--ota-baseline' in argv, nodes))
@@ -1039,16 +1063,19 @@ class HilTest(unittest.TestCase):
             write_json(dest / 'deferred.json', {'deferred': []})
             return 0
 
-        def fake_verify(mode):
-            pass
-
+        board = {'elf_sha256': 'n' * 64, 'running_slot': 0}
         flash = Mock()
-        flash.write.side_effect = lambda slot, image: flashed.append(image.elf_sha[0])
+
+        def write(slot, image):
+            flashed.append(image.elf_sha[0])
+            board['elf_sha256'] = image.elf_sha
+        flash.write.side_effect = write
         with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
                 patch.object(hil, 'cli_defaults', return_value=(self.run / 'cli.exe', {})), \
                 patch.object(hil, 'Device'), \
-                patch.object(hil, 'checked_board', return_value=({'device_id': '02444c010203', 'loops': []}, [],
-                                                                  {'elf_sha256': 'n' * 64, 'running_slot': 0})), \
+                patch.object(hil, 'checked_board', side_effect=lambda *a: ({'device_id': '02444c010203', 'loops': []},
+                                                                           [], dict(board))), \
+                patch.object(hil, 'open_ready', return_value=(Mock(), None)), \
                 patch.object(hil, 'snapshot_board', return_value=Snapshot('02444c010203', [], [], [])), \
                 patch.object(hil, 'verify_snapshot'), \
                 patch.object(hil, 'stack_reference'), \
@@ -1058,10 +1085,12 @@ class HilTest(unittest.TestCase):
                 patch.object(hil.shutil, 'copyfile', side_effect=fake_copy), \
                 patch.object(hil, 'file_sha', return_value='0' * 64), \
                 patch.object(hil, 'invoke', side_effect=fake_pytest), \
-                patch.object(hil.Run, 'verify', side_effect=fake_verify, autospec=False), \
                 patch.object(hil, 'restore_board') as restore, \
                 BenchLock(self.args.lock_path) as lock:
-            hil.Run(self.args, self.run, report).execute(lock)
+            runner = hil.Run(self.args, self.run, report)
+            runner.execute(lock)
+        # The recovery record and the restore name the r8-xip normal build.
+        self.assertEqual(runner.recovery['normal_sha'], sha['normal'])
         # normal and bench are r8-xip builds, generic is the normal firmware on the generic image.
         self.assertEqual(builds, [('build-normal.log', 'normal', 'r8-xip'), ('build-bench.log', 'bench', 'r8-xip'),
                                   ('build-hil-app.log', 'hil-app', None),
@@ -1073,10 +1102,13 @@ class HilTest(unittest.TestCase):
             ('bench-initial', 'bench', 'r8-xip', 'b', True, ['test_stall.py::test_stall']),
             ('hil-app-initial', 'hil-app', None, 'h', True, ['test_uart_comm.py::test_uart_comm']),
             ('generic-initial', 'normal', 'generic', 'g', False, ['test_core.py::test_core']),
+            ('generic-rerun-1', 'normal', 'generic', 'g', False, ['test_core.py::test_core']),
         ])
+        self.assertNotIn('r2-xip', [group[2] for group in groups])
         self.assertEqual(flashed, ['b', 'h', 'g'])
         self.assertEqual([(row['id'], row['image'], row['verdict']) for row in report['tests']], [
-            ('test_core.py::test_core', 'normal', 'pass'), ('test_core.py::test_core', 'generic', 'pass'),
+            ('test_core.py::test_core', 'normal', 'pass'),
+            ('test_core.py::test_core', 'generic', 'pass-after-rerun'),
             ('test_stall.py::test_stall', 'bench', 'pass'), ('test_uart_comm.py::test_uart_comm', 'hil-app', 'pass'),
         ])
         self.assertEqual([image['mode'] for image in report['boards']['main']['images']],
@@ -1085,19 +1117,22 @@ class HilTest(unittest.TestCase):
         self.assertEqual(restore.call_args.args[3].elf_sha, sha['normal'])
 
     def write_report(self, run_id, *, sha='1' * 40, suite='nightly', verdict='pass', dirty=False,
-                     images=('normal', 'bench', 'hil-app', 'generic'), generic_verdict='pass', kind=None):
+                     images=('normal', 'bench', 'hil-app', 'generic'), generic_verdict='pass', kind=None,
+                     only=None, extra=(), restored=True):
         directory = self.run / run_id
         directory.mkdir()
         (directory / 'pytest.log').touch()
         tests = [dict(id='test_core.py::test_core', image='normal', verdict=verdict, evidence=['pytest.log']),
-                 dict(id='test_core.py::test_core', image='generic', verdict=generic_verdict, evidence=[])]
-        run = dict(id=run_id, suite=suite, started='2026-12-14', ended='2026-12-14', git={'sha': sha, 'dirty': dirty})
+                 dict(id='test_core.py::test_core', image='generic', verdict=generic_verdict, evidence=[]),
+                 *extra]
+        run = dict(id=run_id, suite=suite, started='2026-12-14', ended='2026-12-14', git={'sha': sha, 'dirty': dirty},
+                   only=only)
         if kind:
             run['board_kind'] = kind
         write_json(directory / 'report.json', {
             'schema': 1, 'verdict': verdict, 'errors': [], 'stacks': {}, 'run': run, 'tests': tests,
             'boards': {'main': {'images': [dict(mode=mode, elf_sha='a' * 64) for mode in images]}},
-            'restore': dict(attempted=True, image='normal', image_verified=True, layout_verified=True,
+            'restore': dict(attempted=True, image='normal', image_verified=restored, layout_verified=True,
                             disarmed=True, bench_refused=True),
             'artifacts': ['pytest.log']})
 
@@ -1112,10 +1147,22 @@ class HilTest(unittest.TestCase):
         self.write_report('20261214-060000-f', verdict='fail', generic_verdict='fail')
         (self.run / '20261214-070000-g').mkdir()
         (self.run / '20261214-070000-g' / 'report.json').write_text('{}', encoding='utf-8')  # unreadable
+        self.write_report('20261214-071000-i', only='test_core')
+        self.write_report('20261214-072000-j', restored=False)
+        ota = dict(id='test_ota.py::test_ota_round_trip', image='normal', verdict='pass', evidence=[])
+        self.write_report('20261214-073000-k', extra=(ota, dict(id='test_x.py::test_x', image='normal',
+                                                                verdict='pass', evidence=[])))
         run_id, reason = hil.release_check(sha, self.run)
         self.assertIsNone(run_id)
-        self.assertEqual(reason, '20261214-060000-f: fail; 20261214-050000-e: run from a checkout with '
-                                 'uncommitted changes; 20261214-040000-d: no passing case on generic')
+        self.assertEqual(reason.split('; '), [
+            '20261214-073000-k: passed on r8-xip but not on generic: test_x.py::test_x',
+            '20261214-072000-j: invalid report: passing report lacks verified normal restoration',
+            "20261214-071000-i: filtered nightly (-k 'test_core')",
+            '20261214-060000-f: fail', '20261214-050000-e: run from a checkout with uncommitted changes',
+            '20261214-040000-d: no passing case on generic'])
+        # The OTA case passes on r8-xip only.
+        self.write_report('20261214-074000-l', extra=(ota,))
+        self.assertEqual(hil.release_check(sha, self.run), ('20261214-074000-l', None))
         self.write_report('20261214-080000-h', verdict='pass-after-rerun')
         self.assertEqual(hil.release_check(sha, self.run), ('20261214-080000-h', None))
 
@@ -1146,6 +1193,26 @@ class HilTest(unittest.TestCase):
         with patch.object(hil, 'select_affected', return_value=selection), redirect_stdout(stdout):
             self.assertEqual(hil.main(['affected', 'origin/main']), 0)
         self.assertIn('generic: bare cases also run on generic', stdout.getvalue())
+        stdout = io.StringIO()
+        h723 = dict(selection, generic=False)
+        with patch.object(hil, 'select_affected', return_value=h723), redirect_stdout(stdout):
+            self.assertEqual(hil.main(['affected', 'origin/main', '--board', 'h723',
+                                       '--inventory', str(self.inventory.path)]), 0)
+        self.assertNotIn('generic', stdout.getvalue())
+        # --generic is refused for the H723 before the lock or a report folder.
+        with redirect_stderr(io.StringIO()), patch.object(hil, 'BenchLock') as lock:
+            self.assertEqual(hil.main(['run', '--board', 'h723', '--generic', '--inventory', str(self.inventory.path),
+                                       '--lock-path', str(self.args.lock_path)]), hil.EXIT['error'])
+        lock.assert_not_called()
+
+    def test_harness_firmware_choices_are_the_s3_images(self):
+        import ast
+        import s3_images
+        tree = ast.parse((hil.HIL / 'conftest.py').read_text(encoding='utf-8'))
+        value = next(node.value for node in tree.body if isinstance(node, ast.Assign)
+                     and any(getattr(t, 'id', None) == 'VALID_FIRMWARE' for t in node.targets))
+        self.assertEqual(set(ast.literal_eval(value)), set(s3_images.IMAGES))
+        self.assertEqual({image for _, image in hil.BUILDS.values() if image}, {'r8-xip', 'generic'})
 
 
 if __name__ == '__main__':
