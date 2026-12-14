@@ -406,6 +406,7 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_stm32_usb
     drivelink_stm32_nor
     drivelink_stm32_octospi
+    drivelink_fw_update
     drivelink_lfs_kv
     drivelink_stm32_cmsis
     drivelink::hwcaps

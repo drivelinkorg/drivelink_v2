@@ -6,6 +6,7 @@ set(DRIVELINK_FW_UPDATE_SOURCES
     src/flash.cpp
     src/journal.cpp
     src/engine.cpp
+    src/app_update.cpp
 )
 
 if(ESP_PLATFORM)

@@ -2,6 +2,7 @@
 
 #include "drivelink/protocol/app_descriptor.hpp"
 #include "drivelink/protocol/wire_codec.hpp"
+#include "fw_update/app_update.hpp"
 #include "fw_update/crc32.hpp"
 #include "fw_update/engine.hpp"
 #include "fw_update/journal.hpp"
@@ -592,4 +593,148 @@ TEST_CASE("fw_update: an interrupted first sector never looks bootable without t
         ++checked;
     }
     CHECK(checked > 3);
+}
+
+namespace {
+
+constexpr uint32_t kAppCapacity = kSector * kSectors;
+
+UpdateStatus upload(AppUpdate& up, const std::vector<uint8_t>& bytes, size_t chunk = 700) {
+    if (const auto st = up.begin(static_cast<uint32_t>(bytes.size())); st != UpdateStatus::Ok) { return st; }
+    for (size_t off = 0; off < bytes.size(); off += chunk) {
+        const size_t n = std::min(chunk, bytes.size() - off);
+        if (const auto st = up.write(std::span(bytes).subspan(off, n)); st != UpdateStatus::Ok) { return st; }
+    }
+    return up.finish();
+}
+
+SlotInfo slots(AppUpdate& up) {
+    SlotInfo s;
+    REQUIRE(up.info(s) == UpdateStatus::Ok);
+    return s;
+}
+
+}  // namespace
+
+TEST_CASE("fw_update: the app stages, selects and confirms through AppUpdate") {
+    Bench b;
+    const Image old = makeImage(1, 20000);
+    const Image neu = makeImage(2, 30001);  // Not a whole number of pages or words.
+    b.dfuFlash(old);
+    REQUIRE(b.boot().launch);
+    // Leftovers in staging must not survive into the new upload.
+    std::fill_n(b.store.bytes.begin() + kLayout.staging, kLayout.slot_size, 0x00);
+
+    AppUpdate up(b.store, kLayout, kAppCapacity);
+    auto s = slots(up);
+    CHECK(s.running == 0);
+    CHECK(s.selected == 0);
+    CHECK_FALSE(s.pending);
+    CHECK(s.capacity == kAppCapacity);
+
+    REQUIRE(upload(up, neu.bytes) == UpdateStatus::Ok);
+    std::array<uint8_t, 64> back{};
+    REQUIRE(up.read(0x200, back) == UpdateStatus::Ok);
+    CHECK(std::equal(back.begin(), back.end(), neu.bytes.begin() + 0x200));
+    CHECK(slots(up).selected == 0);
+    REQUIRE(up.select() == UpdateStatus::Ok);
+    CHECK(up.select() == UpdateStatus::Ok);  // A retried select is harmless.
+    s = slots(up);
+    CHECK(s.running == 0);
+    CHECK(s.selected == 1);
+    CHECK(up.abort() == UpdateStatus::InvalidState);
+    CHECK(up.begin(100) == UpdateStatus::InvalidState);
+
+    auto d = b.boot();
+    REQUIRE(d.launch);
+    CHECK(d.image_changed);
+    CHECK(b.appHolds(neu));
+    AppUpdate after(b.store, kLayout, kAppCapacity);
+    s = slots(after);
+    CHECK(s.running == 1);
+    CHECK(s.selected == 1);
+    CHECK(s.pending);
+    bool unconfirmed = false;
+    REQUIRE(AppUpdate::unconfirmed(b.store, kLayout, unconfirmed) == UpdateStatus::Ok);
+    CHECK(unconfirmed);
+    CHECK(after.begin(100) == UpdateStatus::InvalidState);  // No new upload during a trial.
+
+    SUBCASE("confirmed") {
+        REQUIRE(after.confirm() == UpdateStatus::Ok);
+        CHECK_FALSE(slots(after).pending);
+        CHECK(after.confirm() == UpdateStatus::Ok);
+        d = b.boot();
+        CHECK_FALSE(d.image_changed);
+        CHECK(b.appHolds(neu));
+        CHECK(slots(after).running == 1);
+        REQUIRE(AppUpdate::unconfirmed(b.store, kLayout, unconfirmed) == UpdateStatus::Ok);
+        CHECK_FALSE(unconfirmed);
+    }
+    SUBCASE("not confirmed: the next boot rolls back and the slot flips back") {
+        d = b.boot();
+        CHECK(d.image_changed);
+        CHECK(b.appHolds(old));
+        s = slots(after);
+        CHECK(s.running == 0);
+        CHECK(s.selected == 0);
+        CHECK_FALSE(s.pending);
+    }
+}
+
+TEST_CASE("fw_update: AppUpdate refuses out-of-order and bad uploads") {
+    Bench b;
+    const Image old = makeImage(1, 20000);
+    b.dfuFlash(old);
+    REQUIRE(b.boot().launch);
+    AppUpdate up(b.store, kLayout, kAppCapacity);
+    const std::array<uint8_t, 4> four{1, 2, 3, 4};
+
+    CHECK(up.begin(0) == UpdateStatus::InvalidSize);
+    CHECK(up.begin(kAppCapacity + 1) == UpdateStatus::InvalidSize);
+    CHECK(up.write(four) == UpdateStatus::InvalidState);
+    CHECK(up.finish() == UpdateStatus::InvalidState);
+    CHECK(up.select() == UpdateStatus::InvalidState);
+
+    REQUIRE(up.begin(6) == UpdateStatus::Ok);
+    CHECK(up.begin(6) == UpdateStatus::InvalidState);
+    REQUIRE(up.write(four) == UpdateStatus::Ok);
+    CHECK(up.write(four) == UpdateStatus::InvalidSize);  // Past the announced size.
+    CHECK(up.finish() == UpdateStatus::InvalidState);    // Not all written.
+    std::array<uint8_t, 8> big{};
+    CHECK(up.read(0, big) == UpdateStatus::InvalidSize); // Beyond what was written.
+    REQUIRE(up.abort() == UpdateStatus::Ok);
+
+    SUBCASE("no app descriptor") {
+        std::vector<uint8_t> blob(5000, 0x42);
+        CHECK(upload(up, blob) == UpdateStatus::BadImage);
+        CHECK(up.select() == UpdateStatus::InvalidState);
+    }
+    SUBCASE("the Store loses a bit after the write") {
+        const Image neu = makeImage(2, 9000);
+        REQUIRE(up.begin(static_cast<uint32_t>(neu.bytes.size())) == UpdateStatus::Ok);
+        REQUIRE(up.write(neu.bytes) == UpdateStatus::Ok);
+        b.store.bytes[kLayout.staging + 4000] ^= 0x10;
+        CHECK(up.finish() == UpdateStatus::BadImage);
+        CHECK(up.select() == UpdateStatus::InvalidState);
+    }
+    SUBCASE("an unreadable journal") {
+        b.store.fail_reads = true;
+        SlotInfo s;
+        CHECK(up.info(s) == UpdateStatus::Io);
+        bool unconfirmed = false;
+        CHECK(AppUpdate::unconfirmed(b.store, kLayout, unconfirmed) == UpdateStatus::Io);
+        CHECK(up.begin(100) == UpdateStatus::Io);
+    }
+    SUBCASE("a staged image the loader rejects leaves the slots as they were") {
+        const Image other_board = makeImage(4, 9000, static_cast<uint16_t>(kBoard + 1));
+        REQUIRE(upload(up, other_board.bytes) == UpdateStatus::Ok);  // The service checks the board.
+        REQUIRE(up.select() == UpdateStatus::Ok);
+        const auto d = b.boot();
+        CHECK(d.launch);
+        CHECK_FALSE(d.image_changed);
+        CHECK(d.state.result == Result::Rejected);
+        const auto s = slots(up);
+        CHECK(s.running == 0);
+        CHECK(s.selected == 0);
+    }
 }
