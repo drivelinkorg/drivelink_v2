@@ -69,6 +69,26 @@ class InventoryTest(unittest.TestCase):
                                  + template[template.index('[boards.aux]'):])
         self.assertEqual(load_inventory(legacy).main, s3.main)
 
+    def test_digest_covers_only_the_selected_board(self):
+        base = EXAMPLE_TOML.read_text(encoding='utf-8')
+        s3_edit = base.replace('pwm = 39\ndir = 40\nservo = 16\n', 'pwm = 39\ndir = 40\n')
+        h723_edit = base.replace('unconnected = []', 'unconnected = ["PA0"]')
+        self.assertNotEqual(s3_edit, base)
+        self.assertNotEqual(h723_edit, base)
+        original = {board: load_inventory(self.write_toml(base), board).sha256 for board in ('main', 'h723')}
+        # An S3 harness edit leaves a pending H723 recovery valid, and the reverse.
+        self.assertEqual(load_inventory(self.write_toml(s3_edit), 'h723').sha256, original['h723'])
+        self.assertNotEqual(load_inventory(self.write_toml(s3_edit), 'main').sha256, original['main'])
+        self.assertEqual(load_inventory(self.write_toml(h723_edit), 'main').sha256, original['main'])
+        self.assertNotEqual(load_inventory(self.write_toml(h723_edit), 'h723').sha256, original['h723'])
+        # Shared bench identity and formatting: identity changes both, whitespace changes neither.
+        renamed = base.replace('name = "desk-1"', 'name = "desk-2"')
+        self.assertTrue(all(load_inventory(self.write_toml(renamed), board).sha256 != original[board]
+                            for board in original))
+        reformatted = '# reviewed\n' + base.replace('kind = "h723"', 'kind  =  "h723"')
+        self.assertEqual({board: load_inventory(self.write_toml(reformatted), board).sha256
+                          for board in original}, original)
+
     def test_refuses_h723_mismatched_identity_flash_and_wiring(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')
         for bad in (base.replace('flash = "dfu"', 'flash = "esptool"'),

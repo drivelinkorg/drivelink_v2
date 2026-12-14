@@ -31,3 +31,10 @@ Base: `origin/main` at `2ea08db8`. M7 is merged, and HIL C2b has qualified Harne
 - H723 app-only DFU, CDC reconnect and the full bare suite passed. The hardware exposed a 22-second HIL sampling window that was shorter than the clock model's 30-second minimum drift span. The corrected suite uses the standard three-minute window for both clock cases. Windows `hil-unit` passed at `cee521aa`.
 - Same-commit S3 and H723 bare runs overlapped for 466 seconds. The S3 passed 27 cases with an explicit-image OTA deferral. The H723 passed five. Both reports verified firmware, saved settings and disarm. WSL verified the H723's lowercase udev symlink and `h723-36343835` agent alias through an `info` and `status` request. The device returned to COM10 with its saved settings and disarm verified. See the [hardware log](../hardware-log.md).
 - The operator deferred the M4b2 aux smoke to HIL Phase E. See the [hardware checklist](../hardware-checklist.md#m8-two-board-hil-qualification).
+
+## Review fixes
+
+- The runner retains its host CLI in the run folder and pins its SHA-256 in the recovery record. The private nightly reuses the S3 checkout's CLI for the H723, so a later S3 host build could otherwise replace the binary a pending H723 recovery needs.
+- The inventory digest covers only the selected board, so an S3 edit no longer invalidates an H723 run or recovery, or the reverse.
+- A lock override that names another board's lock or `fixture.lock` is refused. H723 affected selection now includes the uart_comm helpers that the CDC smoke imports, plus the HIL `_helpers.py` and `pytest.ini`.
+- New unit tests cover H723 recovery from existing ROM DFU, `recover` with the pinned CLI and per-board digest, refusal of the wrong MCU or OTA capacity during restore, the lock override and the affected paths. Windows `hil-unit` passed. The bench evidence above predates these host-side runner changes, which the next private nightly exercises on both boards.

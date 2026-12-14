@@ -225,7 +225,8 @@ usb_serial = "E661…"
 - **Lock.** One main-board lock and recovery record per kind, shared across
   worktrees. The S3 keeps `bench.lock`, and the WeAct uses `bench-h723.lock`.
   Separate clones use the same absolute `DRIVELINK_BENCH_LOCK` and optional
-  `DRIVELINK_H723_BENCH_LOCK`. Fixture and wired aux workflows hold their own
+  `DRIVELINK_H723_BENCH_LOCK`. An override that names another board's lock
+  or `fixture.lock` is refused. Fixture and wired aux workflows hold their own
   equipment locks alongside the applicable board lock. The lock records PID,
   host, command and start time. A3 records stale-owner takeover, guards WSL
   lending through detach, and reports contention before GUI tests open the port.

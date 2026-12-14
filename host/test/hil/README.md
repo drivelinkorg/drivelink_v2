@@ -55,7 +55,7 @@ remains available for direct pinless conformance.
 | `--evidence DIR` | Directory for test evidence, `deferred.json` and `session.json` |
 | `--confirm-pins` | Confirm bare-board pin driving on `--target bench` |
 | `--allow-powered` | Permit `driver_supply = true` or `motor = true` (interactive TTY only) |
-| `--lock-path PATH` | Absolute shared lock override, also read from `DRIVELINK_BENCH_LOCK` |
+| `--lock-path PATH` | Absolute override of the selected board's lock, also read from `DRIVELINK_BENCH_LOCK` (S3) or `DRIVELINK_H723_BENCH_LOCK` (H723). A path that names another board's lock or `fixture.lock` is refused |
 | `--ota-baseline PATH`, `--ota-candidate PATH` | Firmware images for bench OTA checks |
 
 ## Marker schema

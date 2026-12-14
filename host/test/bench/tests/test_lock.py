@@ -11,7 +11,7 @@ from unittest import mock
 from bench.evidence import write_json
 from bench.fixture import Capability, FixtureError, open_fixture_for_reset
 from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError,
-                        LockInfo, _pid_alive, fixture_lock_path, read_lock, recovery_path, require_bench_access,
+                        LockInfo, _pid_alive, board_lock_path, fixture_lock_path, read_lock, recovery_path, require_bench_access,
                         require_fixture_access, require_fixture_reset_locks, resource_lock_path)
 
 
@@ -136,6 +136,22 @@ class BenchLockTest(unittest.TestCase):
                 with self.assertRaisesRegex(FixtureError, 'target lock before'):
                     with open_fixture_for_reset(inv):
                         self.fail('accepted reverse lock order')
+
+    def test_board_lock_override_cannot_name_another_resource(self):
+        h723 = self.lock_path.with_name('bench-h723.lock')
+        with mock.patch.dict(os.environ, {LOCK_ENV: str(self.lock_path)}):
+            os.environ.pop('DRIVELINK_H723_BENCH_LOCK', None)
+            self.assertEqual(board_lock_path('esp32s3'), self.lock_path.resolve())
+            self.assertEqual(board_lock_path('h723'), h723.resolve())
+            self.assertEqual(board_lock_path('h723', h723), h723.resolve())
+            # A copied S3 command with --board h723, or the reverse, must not share or skip a lock.
+            for kind, wrong in (('h723', self.lock_path), ('esp32s3', h723),
+                                ('esp32s3', self.lock_path.with_name('fixture.lock'))):
+                with self.subTest(kind=kind, wrong=wrong.name), self.assertRaisesRegex(ValueError, 'another'):
+                    board_lock_path(kind, wrong)
+            with mock.patch.dict(os.environ, {'DRIVELINK_H723_BENCH_LOCK': str(self.lock_path)}):
+                with self.assertRaisesRegex(ValueError, 'another'):
+                    board_lock_path('h723')
 
     def test_resource_and_fixture_locks_are_independent_of_bench_lock(self):
         fix_path = self.lock_path.with_name('fixture.lock')

@@ -234,10 +234,17 @@ retrying recovery. When no write or test began and the board still runs its
 preflight app, slot and saved layout, the runner and `recover` clear the
 record without flashing and report that normal firmware was not restored.
 
+The runner copies its host CLI into the run folder's `host-cli/` and records
+its SHA-256, so a later host build cannot change the binary recovery uses.
+`recover` refuses a missing or changed copy. The record's inventory digest
+covers only the selected board: the S3 with the shared tables, or the H723
+with `[bench]` and its own entry. Editing one board's entry leaves the other
+board's run and recovery valid.
+
 For the H723, use the printed recovery command for its board entry and lock.
 If CDC is absent and the validated board has entered ROM DFU, recovery uses
 the DFU serial derived from its saved UID. When neither port identifies the
-board, keep the recovery record and follow the H723 ROM loader procedure
+board, or CDC enumerates but does not answer, keep the recovery record and follow the H723 ROM loader procedure
 below, then rerun the printed recovery command. It verifies the saved app,
 layout, settings, and disarm before clearing the record.
 

@@ -97,10 +97,13 @@ AFFECTED_NOTES = (
       'firmware/platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp', 'aux_controller/'),
      'aux cases need the aux-pair suite (Phase E); deferred on a bare bench'),
 )
+# The H723 suite and everything it imports: smoke_h723_cdc.py loads the uart_comm protocol helpers.
 H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/components/',
-                 'firmware/test/uart_comm/smoke_h723_cdc.py', 'protocol/', 'hwcaps/',
+                 'firmware/test/uart_comm/smoke_h723_cdc.py', 'firmware/test/uart_comm/protocol.py',
+                 'firmware/test/uart_comm/smoke_protocol_firmware.py', 'protocol/', 'hwcaps/',
                  'host/cli/', 'host/libdrivelink/', 'host/test/bench/', 'host/test/time_smoke.py',
-                 'host/test/hil/conftest.py', 'host/test/hil/*h723*', 'host/test/hil/*conformance*',
+                 'host/test/hil/conftest.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini',
+                 'host/test/hil/*h723*', 'host/test/hil/*conformance*',
                  'tools/hil.py', 'tools/bench_fw.py', 'tools/stamp_h723_descriptor.py')
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'error': 3}
 PYTEST = [sys.executable, '-m', 'pytest', '-c', str(HIL / 'pytest.ini'), '-p', 'no:cacheprovider']
@@ -517,7 +520,9 @@ class Run:
                 board_id=inventory.fixture.board_id,
                 port=ports['fixture'],
             )
-        self.cli, self.probes = cli_defaults(args)
+        cli, self.probes = cli_defaults(args)
+        # Recovery needs this exact CLI: the nightly may rebuild the checkout it came from.
+        self.cli = retain_cli(cli, self.directory)
         self.inventory = inventory
         self.device = device_for(board, self.cli, ports['main'], self.directory / 'runner-cli.jsonl')
         info, instances, ota = checked_board(self.device, board.device_id, self.kind)
@@ -544,8 +549,9 @@ class Run:
                    '--lock-path', str(lock.path), '--board', board.name, '--inventory', str(inventory.path)]
         self.recovery = dict(run=str(self.directory.resolve()), inventory=str(inventory.path),
                              inventory_sha=inventory.sha256, device_id=board.device_id, board=board.name,
-                             kind=self.kind, cli=str(self.cli), slot=self.slot, normal_sha=self.images['normal'].elf_sha,
-                             original_sha=self.active, mutated=False, **artifacts, command=subprocess.list2cmdline(command))
+                             kind=self.kind, cli=str(self.cli), cli_sha256=file_sha(self.cli), slot=self.slot,
+                             normal_sha=self.images['normal'].elf_sha, original_sha=self.active, mutated=False,
+                             **artifacts, command=subprocess.list2cmdline(command))
         write_json(self.guard, self.recovery)
         self.flash = GuardedFlash(flash, self.guard, self.recovery)
         with ExitStack() as fix_stack:
@@ -864,6 +870,23 @@ def file_sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def retain_cli(cli, directory):
+    """Copy the host CLI into the run folder so recovery uses the same binary."""
+    retained = directory / 'host-cli' / Path(cli).name
+    retained.parent.mkdir(exist_ok=True)
+    shutil.copyfile(cli, retained)
+    shutil.copymode(cli, retained)
+    return retained
+
+
+def recorded_cli(record):
+    """Return the CLI a recovery record names, refusing one that changed since the run."""
+    cli = Path(record['cli'])
+    if 'cli_sha256' in record and (not cli.is_file() or file_sha(cli) != record['cli_sha256']):
+        raise ValueError(f'recovery CLI {cli} is missing or differs from the run; restore the retained run folder')
+    return cli
+
+
 def run_directory(arg, lock_path=None):
     path = Path(arg)
     if not path.is_absolute() and len(path.parts) == 1:
@@ -884,7 +907,7 @@ def recover(args):
                 or inventory.main.kind != kind or record.get('kind', 'esp32s3') != kind):
             raise ValueError('recovery requires the unchanged, unloaded inventory')
         port = inventory.main.protocol.resolve() if kind == 'esp32s3' else None
-        cli = device_for(inventory.main, record['cli'], port, directory / 'recovery-cli.jsonl')
+        cli = device_for(inventory.main, recorded_cli(record), port, directory / 'recovery-cli.jsonl')
         snapshot = Snapshot.from_json(read_json(directory / 'snapshot.json'))
         normal_file = directory / 'normal.bin'
         flash_log = directory / 'recovery-flash.log'

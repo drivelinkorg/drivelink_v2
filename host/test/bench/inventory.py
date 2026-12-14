@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 import hashlib
+import json
 from pathlib import Path
 import re
 import tomllib
@@ -199,11 +200,25 @@ def _parse_port_spec(raw: object, default_role: str, ctx: str) -> PortSpec:
     return PortSpec(role=role, usb_serial=usb_serial, port=port)
 
 
+def _selected_digest(data: dict, main_board: MainBoard) -> str:
+    """SHA-256 of the selected board's effective inventory, so editing one board leaves the other's unchanged.
+
+    The S3 covers every table except other main boards. The H723 covers `[bench]` and its own entry.
+    """
+    boards = data['boards']
+    if main_board.kind == 'h723':
+        selected = {'bench': data['bench'], 'boards': {main_board.name: boards[main_board.name]}}
+    else:
+        selected = dict(data, boards={key: value for key, value in boards.items()
+                                      if key in (main_board.name, 'aux')})
+    canonical = json.dumps(selected, sort_keys=True, separators=(',', ':'), default=str)
+    return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+
+
 def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None = None) -> Inventory:
     """Load and validate a bench inventory TOML file."""
     inv_path = Path(path)
     raw_bytes = inv_path.read_bytes()
-    digest = hashlib.sha256(raw_bytes).hexdigest()
     try:
         data = tomllib.loads(raw_bytes.decode('utf-8'))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
@@ -365,7 +380,7 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
     return Inventory(
         name=name,
         path=inv_path.resolve(),
-        sha256=digest,
+        sha256=_selected_digest(data, main_board),
         main=main_board,
         aux=aux_board if main_board.kind == 'esp32s3' else None,
         harness=harness,

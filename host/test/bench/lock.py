@@ -64,8 +64,17 @@ def bench_lock_path(override=None):
     return resource_lock_path('bench', override)
 
 
+_BOARD_LOCK_NAMES = {'esp32s3': 'bench.lock', 'h723': 'bench-h723.lock'}
+
+
 def board_lock_path(kind, override=None):
-    return resource_lock_path({'esp32s3': 'bench', 'h723': 'h723'}[kind], override)
+    """Resolve a main board's lock, refusing an override that names another board's lock file."""
+    path = resource_lock_path({'esp32s3': 'bench', 'h723': 'h723'}[kind], override)
+    foreign = {name for other, name in _BOARD_LOCK_NAMES.items() if other != kind} | {'fixture.lock'}
+    if path.name.casefold() in foreign:
+        raise ValueError(f'{kind} lock path {path} names another bench resource; '
+                         f'use {_BOARD_LOCK_NAMES[kind]} or its configured override')
+    return path
 
 
 def fixture_lock_path(override=None):
