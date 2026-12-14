@@ -155,6 +155,9 @@ set(TEST_SOURCES
     tests/test_usb_lifecycle.cpp
     ${FIXTURE_DIR}/test/native/test_cobs.cpp
     ${FIXTURE_DIR}/test/native/test_codec.cpp
+    ${FIXTURE_DIR}/test/native/test_pin_policy.cpp
+    ${FIXTURE_DIR}/test/native/test_capture_reduce.cpp
+    ${FIXTURE_DIR}/test/native/test_quad_schedule.cpp
     ${FIXTURE_DIR}/test/native/test_self_qual.cpp
 )
 

@@ -18,8 +18,9 @@ sub-phases gets one row per sub-phase.
 | A3 | Runner, evidence, stack gate, safety rule text ([plan](phase-a3.md)) | merged | [#204](https://github.com/taruntom1/drivelink_v2/pull/204) |
 | A4 | Conformance suite, affected selection ([plan](phase-a4.md)) | merged | [#208](https://github.com/drivelinkorg/drivelink_v2/pull/208) |
 | B1 | Nightly and dispatched runs ([plan](phase-b1.md)) | merged | [#209](https://github.com/drivelinkorg/drivelink_v2/pull/209) |
-| C1 | Fixture firmware skeleton, protocol, reset lines, harness v1 ([plan](phase-c1.md)) | in review | [#252](https://github.com/drivelinkorg/drivelink_v2/pull/252) |
-| C2 | Capture, GPIO, quadrature, fixture tests | planned | |
+| C1 | Fixture firmware skeleton, protocol, reset lines, harness v1 ([plan](phase-c1.md)) | merged | [#252](https://github.com/drivelinkorg/drivelink_v2/pull/252) |
+| C2a | Capture, GPIO, quadrature, Protocol v2, FixtureClient v2 ([plan](phase-c2a.md)) | in review | [#254](https://github.com/drivelinkorg/drivelink_v2/pull/254) |
+| C2b | Harness v1 signal wiring, fixture HIL tests, reset recovery, nightly | planned | |
 | D | Plant, BNO055 and UART emulators | planned | |
 | E | Aux bus tap and fault injection | planned | |
 | Promote | `hil_automation` → `aux_controller` (#220), then `main` with the aux promote | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |
@@ -156,6 +157,26 @@ resistors ([hardware log](../hardware-log.md)). Deviations from design §12.5:
 free; C1 wires only self-qual and S3 `EN`/`GPIO0` reset lines so bare-board
 conformance stays valid until C2 qualifies wired `harness.roles`.
 
+**C2a.** The RP2350 fixture firmware ([fixture README](../../fixture/README.md),
+[Fixture Protocol v2](../../fixture/docs/protocol.md)) and host client
+([bench library README](../../host/test/bench/README.md)) now expose
+cycle-locked `pio0` 30.0 MHz (`33.33 ns`) edge capture with 4,096-word DMA rings,
+`RXSTALL`/ring overflow tracking, on-fixture `ChannelSummary` reductions, and
+`0x81` `BULK_EDGE_STREAM` reassembly; firmware-enforced `PinPolicy` (`ReadOnly`
+refusals on `GP6–8`/`GP2–3`, `ResetOnly` on `GP18–21`); `pio1` 150 MHz (`6.67 ns`)
+quadrature + glitch generator (`1 Hz–500 kHz`, `TXSTALL` detection, safe Hi-Z
+teardown on disconnect/reset); `LoopPinOps` `GP0` handoff guard with native
+fault-injection tests; `GET_CLOCK` + `verify_host_clock`; and host reversal,
+DISARM-to-safe (`≤ 10 ms`), and watchdog (`[98, 115] ms`) reduction helpers.
+Known limits: C2a keeps Harness v1 signal pins (`GP6–10` → S3 `39, 40, 16, 17, 18`)
+unwired until C2b; current self-qual and reset jumpers remain direct wires
+without `330 Ω` resistors (not on hand). Bench verification 5b–5d passed on
+Pico 2 `4BDA4C051B115DBB` (`COM11`, `0.3.2+g408d2fd`), `C:\hil\bench.local.toml`
+now carries `[fixture]`, and `COM3` (`1cdbd446ff38`) now runs `main` Core v13
+`normal` (`0.3.2+g408d2fd`, `flags=4` saved loops-only layout, disarmed).
+
+PR #254 includes the review follow-ups for both C1 and C2a. C2b must stop captures within 70 s, confirm complete stream evidence, and map target timing markers into the fixture timebase before applying the safety limits. Use the inventory-bound reset context with target-then-fixture ownership. The Pico evidence above predates these fixes. The updated build needs the [fixture verification checks](../hardware-checklist.md#fixture-review-follow-up-verification) before wired qualification.
+
 ## Notes for later phases
 
 - **Multi-controller support (planned 2026-12-10,
@@ -212,7 +233,7 @@ conformance stays valid until C2 qualifies wired `harness.roles`.
   transcripts, log retention) was scoped to A3 alongside `tools/hil.py` and
   `report.json`.
 - **C1.** Pinout settled in [phase-c1.md](phase-c1.md) (`servo` moved `GPIO41 -> GPIO16` so both BNO055 pins `41/42` stay free; 4/5 aux I2C, 10–13 aux SPI, 14/15 `boot0` avoided).
-- **C2.** Wire Harness v1 signal channels (`GP6–10` -> S3 `GPIO39, 40, 16, 17, 18` via `330 Ω` resistors; `servo` is `GPIO16`, leaving BNO055 `41/42` free), add `[fixture]` (`board_id = "4bda4c051b115dbb"`, `picoboot_serial = "4BDA4C051B115DBB"`) to `C:\hil\bench.local.toml`, qualify wired `harness.roles` before trimming `unconnected`, and reflash `COM3` to current `main` v13 (`bench_fw.py normal`) since C1 observed v12 (`12b7ca7fd54959fe`) on `COM3`.
+- **C2b.** `[fixture]` (`board_id = "4bda4c051b115dbb"`, `picoboot_serial = "4BDA4C051B115DBB"`, `reset_targets.main = 0`) is already in `C:\hil\bench.local.toml` and `COM3` is refreshed to `main` v13 `normal`. Remaining C2b items: wire Harness v1 signal channels (`GP6–10` → S3 `GPIO39, 40, 16, 17, 18`, `330 Ω` recommended; `servo` is `GPIO16`, leaving BNO055 `41/42` free), add bare S3 pins `2, 6, 7` + widen `motor_smoke.POOL_PINS` before trimming wired pins from `unconnected`, qualify wired `harness.roles`, enforce `bench.lock` → `fixture.lock` lock order, add the C2 fixture HIL tests + one-time S3 40 MHz cross-board scope-replacement check, wire fixture-driven EN reset recovery into `tools/hil.py`, and join `fixture` to `nightly`.
 - **M8.** Build multi-board inventory and per-board locks directly on `bench.lock.resource_lock_path("<board>")` (`build/hil/bench-<board>.lock`) and `fixture_lock_path()` (`build/hil/fixture.lock`) plus `[fixture]` (`FixtureSpec.reset_targets`, `board_id`, `picoboot_serial`). H723 stays unwired in Harness v1 (`target_id` reserves room for future H723 reset lines; D-39 prohibits using the fixture as a debug probe).
 - **E.** Decided early (2026-12-10): the RP2350 replaces the STM32H723 in
   aux Phase 12. Phase E's fixture covers the aux Phase 12 digital checks.

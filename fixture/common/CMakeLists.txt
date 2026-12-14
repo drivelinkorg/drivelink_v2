@@ -4,6 +4,9 @@ add_library(drivelink_fixture_common STATIC
     src/cobs.cpp
     src/crc16.cpp
     src/codec.cpp
+    src/pin_policy.cpp
+    src/capture_reduce.cpp
+    src/quad_schedule.cpp
     src/self_qual.cpp
 )
 add_library(drivelink::fixture_common ALIAS drivelink_fixture_common)

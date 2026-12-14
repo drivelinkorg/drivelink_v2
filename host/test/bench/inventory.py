@@ -74,6 +74,12 @@ class FixtureSpec:
     picoboot_serial: str | None = None
     reset_targets: dict[str, int] = field(default_factory=dict)
 
+    def reset_target_for(self, board: str) -> int:
+        target = self.reset_targets.get(board)
+        if target is None or {'main': 0, 'aux': 1}.get(board) != target:
+            raise ValueError(f'fixture has no supported S3 reset binding for {board!r}')
+        return target
+
     def resolve_port(self) -> str:
         """Resolve the fixture CDC port via USB serial number or explicit port."""
         return PortSpec(role='fixture', usb_serial=self.usb_serial, port=self.port).resolve()
@@ -252,26 +258,27 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH) -> Inventory:
         picoboot_serial = fix_tbl.get('picoboot_serial')
         if picoboot_serial is not None:
             picoboot_serial = _require_nonempty_str(picoboot_serial, 'fixture.picoboot_serial')
+        ids = [identity.lower() for identity in (usb_serial, board_id, picoboot_serial) if identity is not None]
+        if any(not _BOARD_ID_RE.fullmatch(identity) for identity in ids) or len(set(ids)) > 1:
+            raise ValueError('fixture serials and board_id must identify the same 16-hex Pico board')
         reset_raw = fix_tbl.get('reset_targets', {})
         if not isinstance(reset_raw, dict):
             raise ValueError('fixture.reset_targets: expected table of board = target_id')
         reset_targets: dict[str, int] = {}
-        seen_targets: dict[int, str] = {}
+        supported_targets = {'main': 0}
+        if aux_board is not None:
+            supported_targets['aux'] = 1
         for board_name, tid_raw in reset_raw.items():
-            board_key = _require_nonempty_str(board_name, 'fixture.reset_targets key')
-            if isinstance(tid_raw, bool) or not isinstance(tid_raw, int) or not 0 <= tid_raw <= 255:
-                raise ValueError(f'fixture.reset_targets.{board_key}: expected integer 0..255')
-            if tid_raw in seen_targets:
-                raise ValueError(
-                    f'fixture.reset_targets: target_id {tid_raw} assigned to both '
-                    f'{seen_targets[tid_raw]!r} and {board_key!r}'
-                )
-            seen_targets[tid_raw] = board_key
-            reset_targets[board_key] = tid_raw
+            if (board_name not in supported_targets or type(tid_raw) is not int
+                    or tid_raw != supported_targets[board_name]):
+                raise ValueError(f'fixture.reset_targets.{board_name}: unsupported S3 reset wiring')
+            reset_targets[board_name] = tid_raw
+        if reset_targets and not ids:
+            raise ValueError('fixture reset wiring requires a Pico board_id or USB serial')
         fixture_spec = FixtureSpec(
             usb_serial=usb_serial,
             port=port,
-            board_id=board_id,
+            board_id=ids[0] if ids else None,
             picoboot_serial=picoboot_serial,
             reset_targets=reset_targets,
         )

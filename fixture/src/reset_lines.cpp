@@ -37,15 +37,16 @@ void setOpenDrainPin(uint8_t pin, bool pull_low)
     gpio_set_dir(pin, pull_low ? GPIO_OUT : GPIO_IN);
 }
 
-void delayServingPoll(uint32_t ms, void (*poll_fn)())
+bool delayServingPoll(uint32_t ms, bool (*poll_fn)())
 {
     const absolute_time_t deadline = make_timeout_time_ms(ms);
     while (!time_reached(deadline)) {
-        if (poll_fn) {
-            poll_fn();
+        if (poll_fn && !poll_fn()) {
+            return false;
         }
         sleep_us(100);
     }
+    return !poll_fn || poll_fn();
 }
 
 uint8_t stateMask(const TargetPins &t)
@@ -68,8 +69,8 @@ void resetLinesInit()
 void resetLinesReleaseAll()
 {
     for (auto &t : g_targets) {
-        setOpenDrainPin(t.en_pin, false);
         setOpenDrainPin(t.boot_pin, false);
+        setOpenDrainPin(t.en_pin, false);
         t.en_low = false;
         t.boot_low = false;
     }
@@ -93,7 +94,7 @@ bool resetLinesAnyAsserted()
     return false;
 }
 
-ResetTargetResponse resetLinesExecute(const ResetTargetRequest &req, void (*poll_fn)())
+ResetTargetResponse resetLinesExecute(const ResetTargetRequest &req, bool (*poll_fn)())
 {
     ResetTargetResponse rsp{};
     rsp.target_id = req.target_id;
@@ -109,10 +110,20 @@ ResetTargetResponse resetLinesExecute(const ResetTargetRequest &req, void (*poll
         return rsp;
     }
 
+    const auto wait = [&](uint32_t ms) {
+        if (delayServingPoll(ms, poll_fn)) {
+            return true;
+        }
+        resetLinesReleaseAll();
+        rsp.status = Status::ErrBusy;
+        rsp.lines_state = stateMask(t);
+        return false;
+    };
+
     switch (req.action) {
     case ResetAction::Release:
-        setOpenDrainPin(t.en_pin, false);
         setOpenDrainPin(t.boot_pin, false);
+        setOpenDrainPin(t.en_pin, false);
         t.en_low = false;
         t.boot_low = false;
         break;
@@ -122,7 +133,9 @@ ResetTargetResponse resetLinesExecute(const ResetTargetRequest &req, void (*poll
         t.boot_low = false;
         setOpenDrainPin(t.en_pin, true);
         t.en_low = true;
-        delayServingPoll(req.pulse_ms, poll_fn);
+        if (!wait(req.pulse_ms)) {
+            return rsp;
+        }
         setOpenDrainPin(t.en_pin, false);
         t.en_low = false;
         break;
@@ -130,14 +143,19 @@ ResetTargetResponse resetLinesExecute(const ResetTargetRequest &req, void (*poll
     case ResetAction::EnterBootloader:
         setOpenDrainPin(t.boot_pin, true);
         t.boot_low = true;
-        delayServingPoll(5, poll_fn);
+        if (!wait(5) || !t.boot_low) {
+            rsp.status = Status::ErrBusy;
+            return rsp;
+        }
         setOpenDrainPin(t.en_pin, true);
         t.en_low = true;
-        delayServingPoll(req.pulse_ms, poll_fn);
+        if (!wait(req.pulse_ms)) {
+            return rsp;
+        }
         setOpenDrainPin(t.en_pin, false);
         t.en_low = false;
-        if (req.boot_hold_ms > 0) {
-            delayServingPoll(req.boot_hold_ms, poll_fn);
+        if (req.boot_hold_ms > 0 && !wait(req.boot_hold_ms)) {
+            return rsp;
         }
         setOpenDrainPin(t.boot_pin, false);
         t.boot_low = false;

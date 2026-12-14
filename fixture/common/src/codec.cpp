@@ -8,6 +8,8 @@
 namespace drivelink::fixture {
 namespace {
 
+constexpr size_t kChannelSummaryBytes = 47U;
+
 void writeU16(uint8_t *dst, size_t &off, uint16_t v)
 {
     dst[off++] = static_cast<uint8_t>(v & 0xFFU);
@@ -20,6 +22,12 @@ void writeU32(uint8_t *dst, size_t &off, uint32_t v)
     dst[off++] = static_cast<uint8_t>((v >> 8U) & 0xFFU);
     dst[off++] = static_cast<uint8_t>((v >> 16U) & 0xFFU);
     dst[off++] = static_cast<uint8_t>((v >> 24U) & 0xFFU);
+}
+
+void writeU64(uint8_t *dst, size_t &off, uint64_t v)
+{
+    writeU32(dst, off, static_cast<uint32_t>(v & 0xFFFFFFFFULL));
+    writeU32(dst, off, static_cast<uint32_t>((v >> 32U) & 0xFFFFFFFFULL));
 }
 
 uint16_t readU16(const uint8_t *src, size_t &off)
@@ -38,6 +46,45 @@ uint32_t readU32(const uint8_t *src, size_t &off)
                        (static_cast<uint32_t>(src[off + 3]) << 24U);
     off += 4;
     return v;
+}
+
+uint64_t readU64(const uint8_t *src, size_t &off)
+{
+    const uint64_t lo = readU32(src, off);
+    const uint64_t hi = readU32(src, off);
+    return lo | (hi << 32U);
+}
+
+void writeChannelSummary(const ChannelSummary &s, uint8_t *buf, size_t &off)
+{
+    buf[off++] = s.chan;
+    buf[off++] = s.initial_level;
+    buf[off++] = s.final_level;
+    writeU32(buf, off, s.overflow_count);
+    writeU32(buf, off, s.edges);
+    writeU32(buf, off, s.cycles);
+    writeU32(buf, off, s.min_period_ticks);
+    writeU32(buf, off, s.max_period_ticks);
+    writeU64(buf, off, s.period_sum_ticks);
+    writeU32(buf, off, s.min_high_ticks);
+    writeU32(buf, off, s.max_high_ticks);
+    writeU64(buf, off, s.high_sum_ticks);
+}
+
+void readChannelSummary(const uint8_t *buf, size_t &off, ChannelSummary &s)
+{
+    s.chan = buf[off++];
+    s.initial_level = buf[off++];
+    s.final_level = buf[off++];
+    s.overflow_count = readU32(buf, off);
+    s.edges = readU32(buf, off);
+    s.cycles = readU32(buf, off);
+    s.min_period_ticks = readU32(buf, off);
+    s.max_period_ticks = readU32(buf, off);
+    s.period_sum_ticks = readU64(buf, off);
+    s.min_high_ticks = readU32(buf, off);
+    s.max_high_ticks = readU32(buf, off);
+    s.high_sum_ticks = readU64(buf, off);
 }
 
 } // namespace
@@ -120,7 +167,7 @@ size_t encodeHelloPayload(const HelloResponse &rsp, uint8_t *buf, size_t cap)
         rsp.channel_count > kMaxChannels) {
         return 0;
     }
-    const size_t needed = 1U + 2U + 4U + 4U + kBoardIdLen + 1U + rsp.fw_ver_len + 1U +
+    const size_t needed = 1U + 2U + 4U + 4U + 4U + kBoardIdLen + 1U + rsp.fw_ver_len + 1U +
                           static_cast<size_t>(rsp.channel_count) * 4U;
     if (needed > cap || needed > kMaxPayload) {
         return 0;
@@ -129,6 +176,7 @@ size_t encodeHelloPayload(const HelloResponse &rsp, uint8_t *buf, size_t cap)
     buf[off++] = static_cast<uint8_t>(rsp.status);
     writeU16(buf, off, rsp.proto_ver);
     writeU32(buf, off, rsp.sys_clk_hz);
+    writeU32(buf, off, rsp.capture_tick_hz);
     writeU32(buf, off, rsp.capabilities);
     std::memcpy(buf + off, rsp.board_id.data(), kBoardIdLen);
     off += kBoardIdLen;
@@ -147,7 +195,7 @@ size_t encodeHelloPayload(const HelloResponse &rsp, uint8_t *buf, size_t cap)
 
 bool decodeHelloPayload(const uint8_t *buf, size_t len, HelloResponse &rsp)
 {
-    const size_t min_len = 1U + 2U + 4U + 4U + kBoardIdLen + 1U + 1U;
+    const size_t min_len = 1U + 2U + 4U + 4U + 4U + kBoardIdLen + 1U + 1U;
     if (!buf || len < min_len) {
         return false;
     }
@@ -156,6 +204,7 @@ bool decodeHelloPayload(const uint8_t *buf, size_t len, HelloResponse &rsp)
     rsp.status = static_cast<Status>(buf[off++]);
     rsp.proto_ver = readU16(buf, off);
     rsp.sys_clk_hz = readU32(buf, off);
+    rsp.capture_tick_hz = readU32(buf, off);
     rsp.capabilities = readU32(buf, off);
     std::memcpy(rsp.board_id.data(), buf + off, kBoardIdLen);
     off += kBoardIdLen;
@@ -231,7 +280,7 @@ size_t encodeSelfQualPayload(const SelfQualResponse &rsp, uint8_t *buf, size_t c
     if (!buf || rsp.pwm_count > kMaxPwmQualChecks || rsp.quad_count > kMaxQuadQualChecks) {
         return 0;
     }
-    const size_t needed = 1U + 1U + 1U + static_cast<size_t>(rsp.pwm_count) * 21U +
+    const size_t needed = 21U + static_cast<size_t>(rsp.pwm_count) * 21U +
                           1U + static_cast<size_t>(rsp.quad_count) * 18U;
     if (needed > cap || needed > kMaxPayload) {
         return 0;
@@ -239,6 +288,12 @@ size_t encodeSelfQualPayload(const SelfQualResponse &rsp, uint8_t *buf, size_t c
     size_t off = 0;
     buf[off++] = static_cast<uint8_t>(rsp.status);
     buf[off++] = rsp.overall_pass;
+    buf[off++] = rsp.handoff_ok;
+    writeU32(buf, off, rsp.clk_window_us);
+    writeU32(buf, off, rsp.clk_measured_ticks);
+    writeU32(buf, off, rsp.clk_expected_ticks);
+    buf[off++] = rsp.clk_pass;
+    writeU32(buf, off, rsp.quad_tx_underruns);
     buf[off++] = rsp.pwm_count;
     for (size_t i = 0; i < rsp.pwm_count; ++i) {
         const auto &p = rsp.pwm[i];
@@ -264,13 +319,19 @@ size_t encodeSelfQualPayload(const SelfQualResponse &rsp, uint8_t *buf, size_t c
 
 bool decodeSelfQualPayload(const uint8_t *buf, size_t len, SelfQualResponse &rsp)
 {
-    if (!buf || len < 4U) {
+    if (!buf || len < 22U) {
         return false;
     }
     rsp = SelfQualResponse{};
     size_t off = 0;
     rsp.status = static_cast<Status>(buf[off++]);
     rsp.overall_pass = buf[off++];
+    rsp.handoff_ok = buf[off++];
+    rsp.clk_window_us = readU32(buf, off);
+    rsp.clk_measured_ticks = readU32(buf, off);
+    rsp.clk_expected_ticks = readU32(buf, off);
+    rsp.clk_pass = buf[off++];
+    rsp.quad_tx_underruns = readU32(buf, off);
     rsp.pwm_count = buf[off++];
     if (rsp.pwm_count > kMaxPwmQualChecks || off + static_cast<size_t>(rsp.pwm_count) * 21U + 1U > len) {
         return false;
@@ -317,6 +378,515 @@ bool decodeRebootToBootselPayload(const uint8_t *buf, size_t len, uint32_t &magi
     }
     size_t off = 0;
     magic = readU32(buf, off);
+    return true;
+}
+
+size_t encodeGetClockResponsePayload(const GetClockResponse &rsp, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 13U) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = static_cast<uint8_t>(rsp.status);
+    writeU64(buf, off, rsp.uptime_us);
+    writeU32(buf, off, rsp.sys_clk_hz);
+    return off;
+}
+
+bool decodeGetClockResponsePayload(const uint8_t *buf, size_t len, GetClockResponse &rsp)
+{
+    if (!buf || len != 13U) {
+        return false;
+    }
+    size_t off = 0;
+    rsp.status = static_cast<Status>(buf[off++]);
+    rsp.uptime_us = readU64(buf, off);
+    rsp.sys_clk_hz = readU32(buf, off);
+    return true;
+}
+
+size_t encodeGpioConfigPayload(const GpioConfigRequest &req, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 3U) {
+        return 0;
+    }
+    buf[0] = req.pin;
+    buf[1] = static_cast<uint8_t>(req.mode);
+    buf[2] = req.initial_level;
+    return 3U;
+}
+
+bool decodeGpioConfigPayload(const uint8_t *buf, size_t len, GpioConfigRequest &req)
+{
+    if (!buf || len != 3U) {
+        return false;
+    }
+    req.pin = buf[0];
+    req.mode = static_cast<GpioMode>(buf[1]);
+    req.initial_level = buf[2];
+    return true;
+}
+
+size_t encodeGpioConfigResponsePayload(const GpioConfigResponse &rsp, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 4U) {
+        return 0;
+    }
+    buf[0] = static_cast<uint8_t>(rsp.status);
+    buf[1] = rsp.pin;
+    buf[2] = static_cast<uint8_t>(rsp.mode);
+    buf[3] = rsp.level;
+    return 4U;
+}
+
+bool decodeGpioConfigResponsePayload(const uint8_t *buf, size_t len, GpioConfigResponse &rsp)
+{
+    if (!buf || len != 4U) {
+        return false;
+    }
+    rsp.status = static_cast<Status>(buf[0]);
+    rsp.pin = buf[1];
+    rsp.mode = static_cast<GpioMode>(buf[2]);
+    rsp.level = buf[3];
+    return true;
+}
+
+size_t encodeGpioReadPayload(const GpioReadRequest &req, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 4U) {
+        return 0;
+    }
+    size_t off = 0;
+    writeU32(buf, off, req.pin_mask);
+    return off;
+}
+
+bool decodeGpioReadPayload(const uint8_t *buf, size_t len, GpioReadRequest &req)
+{
+    if (!buf || len != 4U) {
+        return false;
+    }
+    size_t off = 0;
+    req.pin_mask = readU32(buf, off);
+    return true;
+}
+
+size_t encodeGpioReadResponsePayload(const GpioReadResponse &rsp, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 13U) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = static_cast<uint8_t>(rsp.status);
+    writeU32(buf, off, rsp.levels_mask);
+    writeU64(buf, off, rsp.uptime_us);
+    return off;
+}
+
+bool decodeGpioReadResponsePayload(const uint8_t *buf, size_t len, GpioReadResponse &rsp)
+{
+    if (!buf || len != 13U) {
+        return false;
+    }
+    size_t off = 0;
+    rsp.status = static_cast<Status>(buf[off++]);
+    rsp.levels_mask = readU32(buf, off);
+    rsp.uptime_us = readU64(buf, off);
+    return true;
+}
+
+size_t encodeGpioWritePayload(const GpioWriteRequest &req, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 2U) {
+        return 0;
+    }
+    buf[0] = req.pin;
+    buf[1] = req.level;
+    return 2U;
+}
+
+bool decodeGpioWritePayload(const uint8_t *buf, size_t len, GpioWriteRequest &req)
+{
+    if (!buf || len != 2U) {
+        return false;
+    }
+    req.pin = buf[0];
+    req.level = buf[1];
+    return true;
+}
+
+size_t encodeGpioWriteResponsePayload(const GpioWriteResponse &rsp, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 11U) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = static_cast<uint8_t>(rsp.status);
+    buf[off++] = rsp.pin;
+    buf[off++] = rsp.level;
+    writeU64(buf, off, rsp.uptime_us);
+    return off;
+}
+
+bool decodeGpioWriteResponsePayload(const uint8_t *buf, size_t len, GpioWriteResponse &rsp)
+{
+    if (!buf || len != 11U) {
+        return false;
+    }
+    size_t off = 0;
+    rsp.status = static_cast<Status>(buf[off++]);
+    rsp.pin = buf[off++];
+    rsp.level = buf[off++];
+    rsp.uptime_us = readU64(buf, off);
+    return true;
+}
+
+size_t encodeQuadStartPayload(const QuadStartRequest &req, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 18U) {
+        return 0;
+    }
+    size_t off = 0;
+    writeU32(buf, off, req.edge_hz);
+    buf[off++] = static_cast<uint8_t>(req.dir);
+    writeU32(buf, off, req.edge_count);
+    writeU32(buf, off, req.glitch_width_ns);
+    writeU32(buf, off, req.glitch_every_n);
+    buf[off++] = req.glitch_chan_mask;
+    return off;
+}
+
+bool decodeQuadStartPayload(const uint8_t *buf, size_t len, QuadStartRequest &req)
+{
+    if (!buf || len != 18U) {
+        return false;
+    }
+    size_t off = 0;
+    req.edge_hz = readU32(buf, off);
+    req.dir = static_cast<int8_t>(buf[off++]);
+    req.edge_count = readU32(buf, off);
+    req.glitch_width_ns = readU32(buf, off);
+    req.glitch_every_n = readU32(buf, off);
+    req.glitch_chan_mask = buf[off++];
+    return true;
+}
+
+size_t encodeQuadStartResponsePayload(const QuadStartResponse &rsp, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 17U) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = static_cast<uint8_t>(rsp.status);
+    writeU32(buf, off, rsp.actual_edge_hz);
+    writeU32(buf, off, rsp.actual_glitch_ns);
+    writeU64(buf, off, rsp.start_uptime_us);
+    return off;
+}
+
+bool decodeQuadStartResponsePayload(const uint8_t *buf, size_t len, QuadStartResponse &rsp)
+{
+    if (!buf || len != 17U) {
+        return false;
+    }
+    size_t off = 0;
+    rsp.status = static_cast<Status>(buf[off++]);
+    rsp.actual_edge_hz = readU32(buf, off);
+    rsp.actual_glitch_ns = readU32(buf, off);
+    rsp.start_uptime_us = readU64(buf, off);
+    return true;
+}
+
+size_t encodeQuadStopResponsePayload(const QuadStopResponse &rsp, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 17U) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = static_cast<uint8_t>(rsp.status);
+    writeU64(buf, off, rsp.edges_emitted);
+    writeU32(buf, off, rsp.glitches_emitted);
+    writeU32(buf, off, rsp.tx_underrun_count);
+    return off;
+}
+
+bool decodeQuadStopResponsePayload(const uint8_t *buf, size_t len, QuadStopResponse &rsp)
+{
+    if (!buf || len != 17U) {
+        return false;
+    }
+    size_t off = 0;
+    rsp.status = static_cast<Status>(buf[off++]);
+    rsp.edges_emitted = readU64(buf, off);
+    rsp.glitches_emitted = readU32(buf, off);
+    rsp.tx_underrun_count = readU32(buf, off);
+    return true;
+}
+
+size_t encodeQuadStatusResponsePayload(const QuadStatusResponse &rsp, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 18U) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = static_cast<uint8_t>(rsp.status);
+    buf[off++] = rsp.active;
+    writeU64(buf, off, rsp.edges_emitted);
+    writeU32(buf, off, rsp.glitches_emitted);
+    writeU32(buf, off, rsp.tx_underrun_count);
+    return off;
+}
+
+bool decodeQuadStatusResponsePayload(const uint8_t *buf, size_t len, QuadStatusResponse &rsp)
+{
+    if (!buf || len != 18U) {
+        return false;
+    }
+    size_t off = 0;
+    rsp.status = static_cast<Status>(buf[off++]);
+    rsp.active = buf[off++];
+    rsp.edges_emitted = readU64(buf, off);
+    rsp.glitches_emitted = readU32(buf, off);
+    rsp.tx_underrun_count = readU32(buf, off);
+    return true;
+}
+
+size_t encodeQuadGlitchPayload(const QuadGlitchRequest &req, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 11U) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = req.chan_mask;
+    writeU32(buf, off, req.width_ns);
+    writeU32(buf, off, req.gap_ns);
+    writeU16(buf, off, req.count);
+    return off;
+}
+
+bool decodeQuadGlitchPayload(const uint8_t *buf, size_t len, QuadGlitchRequest &req)
+{
+    if (!buf || len != 11U) {
+        return false;
+    }
+    size_t off = 0;
+    req.chan_mask = buf[off++];
+    req.width_ns = readU32(buf, off);
+    req.gap_ns = readU32(buf, off);
+    req.count = readU16(buf, off);
+    return true;
+}
+
+size_t encodeQuadGlitchResponsePayload(const QuadGlitchResponse &rsp, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 11U) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = static_cast<uint8_t>(rsp.status);
+    writeU32(buf, off, rsp.actual_width_ns);
+    writeU16(buf, off, rsp.emitted);
+    writeU32(buf, off, rsp.tx_underrun_count);
+    return off;
+}
+
+bool decodeQuadGlitchResponsePayload(const uint8_t *buf, size_t len, QuadGlitchResponse &rsp)
+{
+    if (!buf || len != 11U) {
+        return false;
+    }
+    size_t off = 0;
+    rsp.status = static_cast<Status>(buf[off++]);
+    rsp.actual_width_ns = readU32(buf, off);
+    rsp.emitted = readU16(buf, off);
+    rsp.tx_underrun_count = readU32(buf, off);
+    return true;
+}
+
+size_t encodeCaptureStartPayload(const CaptureStartRequest &req, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 2U) {
+        return 0;
+    }
+    buf[0] = req.chan_mask;
+    buf[1] = req.flags;
+    return 2U;
+}
+
+bool decodeCaptureStartPayload(const uint8_t *buf, size_t len, CaptureStartRequest &req)
+{
+    if (!buf || len != 2U) {
+        return false;
+    }
+    req.chan_mask = buf[0];
+    req.flags = buf[1];
+    return true;
+}
+
+size_t encodeCaptureStartResponsePayload(const CaptureStartResponse &rsp, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 11U) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = static_cast<uint8_t>(rsp.status);
+    buf[off++] = rsp.active_mask;
+    writeU64(buf, off, rsp.start_uptime_us);
+    buf[off++] = rsp.initial_levels;
+    return off;
+}
+
+bool decodeCaptureStartResponsePayload(const uint8_t *buf, size_t len, CaptureStartResponse &rsp)
+{
+    if (!buf || len != 11U) {
+        return false;
+    }
+    size_t off = 0;
+    rsp.status = static_cast<Status>(buf[off++]);
+    rsp.active_mask = buf[off++];
+    rsp.start_uptime_us = readU64(buf, off);
+    rsp.initial_levels = buf[off++];
+    return true;
+}
+
+size_t encodeCaptureStopResponsePayload(const CaptureStopResponse &rsp, uint8_t *buf, size_t cap)
+{
+    if (!buf || rsp.count > kMaxCaptureChannels) {
+        return 0;
+    }
+    const size_t needed = 10U + static_cast<size_t>(rsp.count) * kChannelSummaryBytes;
+    if (needed > cap || needed > kMaxPayload) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = static_cast<uint8_t>(rsp.status);
+    writeU64(buf, off, rsp.stop_uptime_us);
+    buf[off++] = rsp.count;
+    for (size_t i = 0; i < rsp.count; ++i) {
+        writeChannelSummary(rsp.channels[i], buf, off);
+    }
+    return off;
+}
+
+bool decodeCaptureStopResponsePayload(const uint8_t *buf, size_t len, CaptureStopResponse &rsp)
+{
+    if (!buf || len < 10U) {
+        return false;
+    }
+    rsp = CaptureStopResponse{};
+    size_t off = 0;
+    rsp.status = static_cast<Status>(buf[off++]);
+    rsp.stop_uptime_us = readU64(buf, off);
+    rsp.count = buf[off++];
+    if (rsp.count > kMaxCaptureChannels || off + static_cast<size_t>(rsp.count) * kChannelSummaryBytes != len) {
+        return false;
+    }
+    for (size_t i = 0; i < rsp.count; ++i) {
+        readChannelSummary(buf, off, rsp.channels[i]);
+    }
+    return true;
+}
+
+size_t encodeCaptureReadPayload(const CaptureReadRequest &req, uint8_t *buf, size_t cap)
+{
+    if (!buf || cap < 2U) {
+        return 0;
+    }
+    buf[0] = req.chan_mask;
+    buf[1] = req.reset_summary;
+    return 2U;
+}
+
+bool decodeCaptureReadPayload(const uint8_t *buf, size_t len, CaptureReadRequest &req)
+{
+    if (!buf || len != 2U) {
+        return false;
+    }
+    req.chan_mask = buf[0];
+    req.reset_summary = buf[1];
+    return true;
+}
+
+size_t encodeCaptureReadResponsePayload(const CaptureReadResponse &rsp, uint8_t *buf, size_t cap)
+{
+    if (!buf || rsp.count > kMaxCaptureChannels) {
+        return 0;
+    }
+    const size_t needed = 10U + static_cast<size_t>(rsp.count) * kChannelSummaryBytes;
+    if (needed > cap || needed > kMaxPayload) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = static_cast<uint8_t>(rsp.status);
+    writeU64(buf, off, rsp.uptime_us);
+    buf[off++] = rsp.count;
+    for (size_t i = 0; i < rsp.count; ++i) {
+        writeChannelSummary(rsp.channels[i], buf, off);
+    }
+    return off;
+}
+
+bool decodeCaptureReadResponsePayload(const uint8_t *buf, size_t len, CaptureReadResponse &rsp)
+{
+    if (!buf || len < 10U) {
+        return false;
+    }
+    rsp = CaptureReadResponse{};
+    size_t off = 0;
+    rsp.status = static_cast<Status>(buf[off++]);
+    rsp.uptime_us = readU64(buf, off);
+    rsp.count = buf[off++];
+    if (rsp.count > kMaxCaptureChannels || off + static_cast<size_t>(rsp.count) * kChannelSummaryBytes != len) {
+        return false;
+    }
+    for (size_t i = 0; i < rsp.count; ++i) {
+        readChannelSummary(buf, off, rsp.channels[i]);
+    }
+    return true;
+}
+
+size_t encodeBulkEdgeStreamPayload(const BulkEdgeStreamPacket &pkt, uint8_t *buf, size_t cap)
+{
+    if (!buf || pkt.count > kMaxBulkEdgeWords || pkt.chan >= kMaxCaptureChannels ||
+        (pkt.flags & ~BulkEdgeFinalFlush) != 0U || (pkt.base_tick & 0x7FFFFFFFULL) != 0U) {
+        return 0;
+    }
+    const size_t needed = 16U + static_cast<size_t>(pkt.count) * 4U;
+    if (needed > cap || needed > kMaxPayload) {
+        return 0;
+    }
+    size_t off = 0;
+    buf[off++] = pkt.chan;
+    buf[off++] = pkt.flags;
+    writeU32(buf, off, pkt.dropped);
+    writeU16(buf, off, pkt.count);
+    writeU64(buf, off, pkt.base_tick);
+    for (size_t i = 0; i < pkt.count; ++i) {
+        writeU32(buf, off, pkt.raw_words[i]);
+    }
+    return off;
+}
+
+bool decodeBulkEdgeStreamPayload(const uint8_t *buf, size_t len, BulkEdgeStreamPacket &pkt)
+{
+    if (!buf || len < 16U) {
+        return false;
+    }
+    pkt = BulkEdgeStreamPacket{};
+    size_t off = 0;
+    pkt.chan = buf[off++];
+    pkt.flags = buf[off++];
+    pkt.dropped = readU32(buf, off);
+    pkt.count = readU16(buf, off);
+    pkt.base_tick = readU64(buf, off);
+    if (pkt.count > kMaxBulkEdgeWords || pkt.chan >= kMaxCaptureChannels ||
+        (pkt.flags & ~BulkEdgeFinalFlush) != 0U || (pkt.base_tick & 0x7FFFFFFFULL) != 0U ||
+        off + static_cast<size_t>(pkt.count) * 4U != len) {
+        return false;
+    }
+    for (size_t i = 0; i < pkt.count; ++i) {
+        pkt.raw_words[i] = readU32(buf, off);
+    }
     return true;
 }
 

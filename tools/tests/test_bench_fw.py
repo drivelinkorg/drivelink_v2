@@ -3,6 +3,7 @@ import contextlib
 import hashlib
 import io
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -10,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bench_fw
+from bin2uf2 import bin_to_uf2
 from validation import config, plans, runner, toolchains
 
 
@@ -539,6 +541,15 @@ class FixtureFlashTest(unittest.TestCase):
             rc = bench_fw.main(['fixture', *args])
         return rc, out.getvalue()
 
+    @staticmethod
+    def fixture_uf2():
+        return bin_to_uf2(struct.pack('<5I', 0xFFFFDED3, 0x10210142, 0x000001FF, 0, 0xAB123579))
+
+    def test_requires_one_flash_identity(self):
+        self.assertEqual(self.run_fixture('--dry-run')[0], 1)
+        self.assertEqual(self.run_fixture('--dry-run', '--serial', '4BDA4C051B115DBB',
+                                          '--expected-board-id', '0' * 16)[0], 1)
+
     def test_dry_run_and_build_only_emit_expected_commands(self):
         rc, msg = self.run_fixture('--serial', '4BDA4C051B115DBB', '--dry-run')
         self.assertEqual(rc, 0)
@@ -552,7 +563,7 @@ class FixtureFlashTest(unittest.TestCase):
             if step.title == 'build':
                 bdir = self.fix_dir / 'build'
                 bdir.mkdir(parents=True, exist_ok=True)
-                (bdir / 'drivelink_fixture.uf2').write_bytes(b'UF2' * 20)
+                (bdir / 'drivelink_fixture.uf2').write_bytes(self.fixture_uf2())
 
         with mock.patch.object(toolchains, 'pico_sdk_env', return_value={'PATH': '', 'PICO_SDK_PATH': '/sdk'}), \
                 mock.patch.object(runner, 'run_step', side_effect=fake_run_step):
@@ -565,7 +576,7 @@ class FixtureFlashTest(unittest.TestCase):
         bdir = self.fix_dir / 'build'
         bdir.mkdir(parents=True)
         uf2 = bdir / 'drivelink_fixture.uf2'
-        uf2.write_bytes(b'UF2' * 20)
+        uf2.write_bytes(self.fixture_uf2())
 
         fake_client = mock.MagicMock()
         fake_client.__enter__.return_value = fake_client

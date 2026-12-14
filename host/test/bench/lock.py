@@ -8,6 +8,7 @@ import datetime
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -36,7 +37,7 @@ def _primary_worktree_root() -> Path:
 def resource_lock_path(resource: str = 'bench', override=None) -> Path:
     """Resolve the shared lock path for `bench`, `fixture`, or a named board (`bench-<name>.lock`)."""
     name = resource.strip().lower()
-    if not name or name == 'aux':
+    if name == 'aux' or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', name):
         raise ValueError(f'invalid lock resource name: {resource!r}')
     if name == 'bench':
         env_var = LOCK_ENV
@@ -54,6 +55,8 @@ def resource_lock_path(resource: str = 'bench', override=None) -> Path:
         if not path.is_absolute():
             raise ValueError(f'{env_var} / --lock-path requires an absolute path')
         return path.resolve()
+    if name not in ('bench', 'fixture'):
+        return bench_lock_path().with_name(rel.name)
     return _primary_worktree_root() / rel
 
 
@@ -216,7 +219,8 @@ def delegated_owner(path):
 def _require_resource_access(path: Path, owner_env: str, *, check_recovery: bool):
     owner = read_lock(path)
     if owner is not None:
-        if owner.token and owner.token == os.environ.get(owner_env):
+        if (owner.token and owner.token == os.environ.get(owner_env) and
+                owner.host == socket.gethostname() and owner.platform == sys.platform and _pid_alive(owner.pid)):
             return owner
         mine = (owner.pid == os.getpid() and owner.host == socket.gethostname()
                 and owner.platform in ('', sys.platform))
@@ -242,6 +246,13 @@ def require_bench_access(path=None):
 def require_fixture_access(path=None):
     """Refuse fixture I/O while another process owns the fixture lock."""
     return _require_resource_access(fixture_lock_path(path), FIXTURE_OWNER_ENV, check_recovery=False)
+
+
+def require_fixture_reset_locks():
+    """Require both live S3 board and fixture ownership for a reset command."""
+    for path, access in ((bench_lock_path(), require_bench_access), (fixture_lock_path(), require_fixture_access)):
+        if access(path) is None:
+            raise BenchLockError(path, None, 'fixture reset requires the target and fixture locks')
 
 
 class BenchLock:

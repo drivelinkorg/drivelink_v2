@@ -178,23 +178,27 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
 - Harness v1 wiring (§12.5), approved before anything is wired, and
   documented in `docs/bench.md`.
 
-**C2.**
-- Edge-timestamp capture and its reductions.
-- GPIO read and drive.
-- The quadrature generator.
+**C2a.** Detailed plan: [phase-c2a.md](phase-c2a.md).
+- Fixture Protocol v2 (`fixture/docs/protocol.md`, `kProtocolVersion = 2`) and `FixtureClient` v2.
+- Edge-timestamp capture (`pio0` `30.0 MHz` = `33.33 ns/tick`, cycle-locked SMs, DMA ring, overflow tracking, on-fixture `ChannelSummary` + `0x81` bulk stream).
+- Firmware-enforced GPIO read/drive guards (`PinPolicy`).
+- Quadrature + glitch generator (`pio1` `150 MHz` = `6.67 ns/tick`, `TXSTALL` detection, safe Hi-Z teardown on disconnect/reset).
+- `LoopPinOps` `GP0` handoff guard + native test; expanded `SELF_QUAL` (4 PWM + 2 quad + `10 ms` `clk_sys` check) + per-run `GET_CLOCK` host sanity check.
+
+**C2b.**
+- Harness v1 signal wiring (`GP6–10` → S3 `39, 40, 16, 17, 18` via `330 Ω`), qualified wired `harness.roles`, and lock ordering (`bench.lock` → `fixture.lock`).
 - Fixture tests:
   - PWM frequency and duty sweep,
   - servo pulse and period (S5-2),
-  - time from DISARM to safe outputs,
+  - time from DISARM to safe outputs (`≤ 10 ms` explicit DISARM; `[98 ms, 115 ms]` active window for `watchdog_ms = 100 ms`),
   - the reversal rule,
   - encoder count, direction, rate, overflow and glitches.
 - Fixture-driven reset replaces manual reset prompts.
 - The `fixture` suite joins `nightly`.
 
 **Gate:**
-- Self-qualification passes.
-- PWM measured by the fixture agrees with a scope within the stated
-  resolution, once, logged.
+- Self-qualification passes (intra-Pico PWM-to-PIO + `10 ms` `clk_sys` checks prove the capture path and `PLL_SYS` ratio have no systematic error, not the crystal frequency itself) plus per-run `GET_CLOCK` host sanity check (`±0.5%` over `≥ 60 s`).
+- One-time cross-board comparison of S3's independent 40 MHz crystal PWM/servo outputs against the Pico 2's 12 MHz crystal capture agrees within `< 0.2%` frequency and `< 1 µs` pulse width, logged — replaces the external oscilloscope comparison until a scope or logic analyzer is on the bench.
 - Encoder counts match the generated quadrature.
 - An EN reset recovers a board stalled with `bench-stall`.
 - Checklist items closed by automation are marked.
