@@ -3,6 +3,7 @@ import contextlib
 import hashlib
 import io
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -10,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bench_fw
+from bin2uf2 import bin_to_uf2
 from validation import config, plans, runner, toolchains
 
 
@@ -255,6 +257,123 @@ class H723BenchTest(unittest.TestCase):
         return rc, buf.getvalue()
 
     UID = bytes.fromhex('1f0041000851333037363634')
+
+    def test_hil_h723_flash_rejects_changed_binary_and_targets_only_matching_app(self):
+        app = self.root / 'normal.bin'
+        identity = bytes.fromhex('ab' * 32)
+        description = bytearray(bench_fw.SIZE)
+        description[:8] = bench_fw.MAGIC
+        description[8:12] = bytes((bench_fw.FORMAT, bench_fw.STM32H723, 4, 0))
+        description[16:19] = b'0.3'
+        description[bench_fw.FIELDS] = identity[:8] + identity
+        blob = bytes(description) + b'app payload'
+        app.write_bytes(blob)
+        image = bench_fw.h723_app_image(app)
+        self.assertEqual(image.elf_sha, identity.hex())
+        uid = self.UID.hex()
+        board = mock.Mock(device_id=uid)
+        device = mock.Mock(cli_path='cli.exe', env={})
+        device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4)
+        device.return_value = {'arm_state': 0}
+        with self.lock.BenchLock(self.h723_lock) as lock:
+            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
+                                        bench_fw.h723_memory_map(self.h723), hashlib.sha256(blob).hexdigest())
+            with mock.patch.object(bench_fw, 'h723_enter_dfu', return_value=('USB2', 'matched')) as dfu, \
+                    mock.patch.object(runner, 'run_step') as run:
+                board.protocol.resolve.return_value = 'COM10'
+                flash.write(0, image)
+                self.assertEqual(dfu.call_args.kwargs['expected_uid'], uid)
+                command = run.call_args.args[1].argv
+                self.assertIn('sn=matched', command)
+                self.assertEqual(command[command.index('-e') + 1:command.index('-w')], ['[1', '7]'])
+                self.assert_head_last(command, blob)
+                app.write_bytes(blob + b'changed after preflight')
+                with self.assertRaises(bench_fw.FlashNotStarted):
+                    flash.write(0, image)
+                run.assert_called_once()
+
+    def assert_head_last(self, command, blob):
+        """The app is written after the erase, tail first, then the vector-table word, each verified."""
+        writes = [(Path(command[i + 1]), command[i + 2], command[i + 3]) for i, arg in enumerate(command) if arg == '-w']
+        self.assertEqual([(address, verify) for _, address, verify in writes],
+                         [('0x08020020', '-v'), ('0x08020000', '-v')])
+        self.assertEqual([path.read_bytes() for path, _, _ in writes], [blob[32:], blob[:32]])
+        self.assertLess(command.index('-e'), command.index('-w'))
+        self.assertGreater(command.index('-s'), len(command) - 3)
+
+    def h723_app(self):
+        identity = bytes.fromhex('cd' * 32)
+        description = bytearray(bench_fw.SIZE)
+        description[:8] = bench_fw.MAGIC
+        description[8:12] = bytes((bench_fw.FORMAT, bench_fw.STM32H723, 4, 0))
+        description[16:19] = b'0.3'
+        description[bench_fw.FIELDS] = identity[:8] + identity
+        app = self.root / 'normal.bin'
+        app.write_bytes(bytes(description) + b'app payload')
+        return bench_fw.h723_app_image(app)
+
+    def test_hil_h723_flash_uses_existing_rom_dfu_only_after_a_recorded_write(self):
+        image = self.h723_app()
+        uid = self.UID.hex()
+        serial = bench_fw.h723_dfu_serial(self.UID)
+        board = mock.Mock(device_id=uid)
+        # CDC is gone: an interrupted write left the board in ROM DFU.
+        from bench.inventory import PortUnavailable
+        board.protocol.resolve.side_effect = PortUnavailable('absent')
+        device = mock.Mock(cli_path='cli.exe', env={})
+        listing = self.dfu_listing(('USB1', 'FFFF00000000'), ('USB3', serial.lower()))
+        with self.lock.BenchLock(self.h723_lock) as lock:
+            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
+                                        bench_fw.h723_memory_map(self.h723),
+                                        hashlib.sha256(image.path.read_bytes()).hexdigest())
+            with mock.patch.object(bench_fw, 'capture', return_value=listing) as listed, \
+                    mock.patch.object(bench_fw, 'h723_enter_dfu') as dfu, \
+                    mock.patch.object(runner, 'run_step') as run:
+                # Nothing was written yet, so a missing CDC port must not lead to programming.
+                with self.assertRaisesRegex(bench_fw.FlashNotStarted, 'CDC disappeared'):
+                    flash.write(0, image)
+                listed.assert_not_called()
+                run.assert_not_called()
+
+                flash.allow_existing_dfu = True
+                flash.write(0, image)
+                dfu.assert_not_called()
+                device.connect.assert_not_called()
+                command = run.call_args.args[1].argv
+                self.assertIn('port=USB3', command)
+                self.assertIn(f'sn={serial}', command)
+                self.assertEqual(command[command.index('-e') + 1:command.index('-w')], ['[1', '7]'])
+                self.assert_head_last(command, image.path.read_bytes())
+
+                # Another board's DFU device alone is never programmed. With neither port, the loader
+                # is holding, and the error says how to reach ROM DFU.
+                listed.return_value = self.dfu_listing(('USB1', 'FFFF00000000'))
+                run.reset_mock()
+                with self.assertRaisesRegex(bench_fw.FlashNotStarted, 'loader is probably holding.*K1.*BOOT0'):
+                    flash.write(0, image)
+                run.assert_not_called()
+
+    def test_hil_h723_flash_stops_with_guidance_when_cdc_does_not_answer(self):
+        from bench.cli import CliError
+
+        image = self.h723_app()
+        board = mock.Mock(device_id=self.UID.hex())
+        board.protocol.resolve.return_value = 'COM10'
+        device = mock.Mock(cli_path='cli.exe', env={})
+        device.connect.side_effect = CliError(('info',), 4, None, '', 'no response')
+        with self.lock.BenchLock(self.h723_lock) as lock:
+            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
+                                        bench_fw.h723_memory_map(self.h723),
+                                        hashlib.sha256(image.path.read_bytes()).hexdigest())
+            flash.allow_existing_dfu = True
+            with mock.patch.object(bench_fw, 'capture') as listed, \
+                    mock.patch.object(bench_fw, 'h723_enter_dfu') as dfu, \
+                    mock.patch.object(runner, 'run_step') as run, \
+                    self.assertRaisesRegex(bench_fw.FlashNotStarted, 'COM10 enumerates but does not answer.*K1'):
+                flash.write(0, image)
+        device.assert_not_called()
+        for untouched in (listed, dfu, run):
+            untouched.assert_not_called()
 
     def dfu_listing(self, *devices):
         lines = ['=====  DFU Interface   =====']
@@ -539,6 +658,15 @@ class FixtureFlashTest(unittest.TestCase):
             rc = bench_fw.main(['fixture', *args])
         return rc, out.getvalue()
 
+    @staticmethod
+    def fixture_uf2():
+        return bin_to_uf2(struct.pack('<5I', 0xFFFFDED3, 0x10210142, 0x000001FF, 0, 0xAB123579))
+
+    def test_requires_one_flash_identity(self):
+        self.assertEqual(self.run_fixture('--dry-run')[0], 1)
+        self.assertEqual(self.run_fixture('--dry-run', '--serial', '4BDA4C051B115DBB',
+                                          '--expected-board-id', '0' * 16)[0], 1)
+
     def test_dry_run_and_build_only_emit_expected_commands(self):
         rc, msg = self.run_fixture('--serial', '4BDA4C051B115DBB', '--dry-run')
         self.assertEqual(rc, 0)
@@ -552,7 +680,7 @@ class FixtureFlashTest(unittest.TestCase):
             if step.title == 'build':
                 bdir = self.fix_dir / 'build'
                 bdir.mkdir(parents=True, exist_ok=True)
-                (bdir / 'drivelink_fixture.uf2').write_bytes(b'UF2' * 20)
+                (bdir / 'drivelink_fixture.uf2').write_bytes(self.fixture_uf2())
 
         with mock.patch.object(toolchains, 'pico_sdk_env', return_value={'PATH': '', 'PICO_SDK_PATH': '/sdk'}), \
                 mock.patch.object(runner, 'run_step', side_effect=fake_run_step):
@@ -565,7 +693,7 @@ class FixtureFlashTest(unittest.TestCase):
         bdir = self.fix_dir / 'build'
         bdir.mkdir(parents=True)
         uf2 = bdir / 'drivelink_fixture.uf2'
-        uf2.write_bytes(b'UF2' * 20)
+        uf2.write_bytes(self.fixture_uf2())
 
         fake_client = mock.MagicMock()
         fake_client.__enter__.return_value = fake_client

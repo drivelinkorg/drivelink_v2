@@ -11,6 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bin2uf2  # noqa: E402
 
 
+IMAGE_DEF = struct.pack('<5I', 0xFFFFDED3, 0x10210142, 0x000001FF, 0, 0xAB123579)
+
+
 class Bin2Uf2Test(unittest.TestCase):
     def test_encodes_blocks_with_rp2350_family_and_padding(self):
         payload = bytes(range(256)) + b'\xAA\xBB\xCC'
@@ -44,7 +47,11 @@ class Bin2Uf2Test(unittest.TestCase):
         with self.assertRaises(bin2uf2.Uf2Error):
             bin2uf2.bin_to_uf2(b'\x00' * 256, require_rp2350_image_def=True)
 
-        valid = b'\x00' * 64 + struct.pack('<I', bin2uf2.RP2350_IMAGE_DEF_START_MAGIC) + b'\x00' * 128
+        with self.assertRaises(bin2uf2.Uf2Error):
+            bin2uf2.bin_to_uf2(IMAGE_DEF[:4] + b'\x00' * 128, require_rp2350_image_def=True)
+        with self.assertRaisesRegex(bin2uf2.Uf2Error, 'flash region'):
+            bin2uf2.bin_to_uf2(IMAGE_DEF, base_addr=0x10400000, require_rp2350_image_def=True)
+        valid = b'\x00' * 64 + IMAGE_DEF + b'\x00' * 128
         uf2 = bin2uf2.bin_to_uf2(valid, require_rp2350_image_def=True)
         self.assertEqual(len(uf2), 512)
 
@@ -53,7 +60,7 @@ class Bin2Uf2Test(unittest.TestCase):
             root = Path(folder)
             src = root / 'app.bin'
             dst = root / 'out' / 'app.uf2'
-            src.write_bytes(struct.pack('<I', bin2uf2.RP2350_IMAGE_DEF_START_MAGIC) + b'\x11' * 60)
+            src.write_bytes(IMAGE_DEF + b'\x11' * 60)
             rc = bin2uf2.main([
                 '--input', str(src),
                 '--output', str(dst),
@@ -62,6 +69,12 @@ class Bin2Uf2Test(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertTrue(dst.is_file())
             self.assertEqual(dst.stat().st_size, 512)
+            bin2uf2.validate_fixture_uf2(dst)
+            bad_block = bytearray(dst.read_bytes())
+            struct.pack_into('<I', bad_block, 12, 0x10400000)
+            dst.write_bytes(bad_block)
+            with self.assertRaisesRegex(bin2uf2.Uf2Error, 'block 0'):
+                bin2uf2.validate_fixture_uf2(dst)
 
             src.write_bytes(b'')
             with mock.patch.object(sys, 'stderr', io.StringIO()) as err:

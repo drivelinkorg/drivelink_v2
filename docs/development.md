@@ -334,20 +334,25 @@ A change under `.github/`, `tools/validate.py`, `tools/validation/` or `tools/ci
 
 Install pytest and pyserial for the Windows host Python and build the host
 tools. Populate the untracked `bench.local.toml` using
-[the inventory template](bench.example.toml). Verify the ports and unloaded
-wiring before starting. For A3, task stack headroom is queried via `GetTaskStats`
-(`cli task-stats`) over the protocol link and the runner uses the main board only.
+[the inventory template](bench.example.toml). Verify the selected board's
+identity, ports, and unloaded wiring before starting. The runner selects one
+board per invocation and defaults to the ESP32-S3. Stack headroom comes from
+`GetTaskStats` (`cli task-stats`) over the protocol link.
 
     python tools/hil.py status
     python tools/hil.py affected origin/main --json
     python tools/hil.py run --suite bare-bench
+    python tools/hil.py status --board h723
+    python tools/hil.py run --board h723 --suite bare
     python tools/hil.py run --affected origin/main
     python tools/hil.py review RUN
     python tools/hil.py log RUN
 
-`--suite bare` selects normal firmware. `bare-bench` adds the crash, watchdog,
-stall and bench stack cases. `nightly` is a local selector that also includes
-the UART HIL app. Use `--suite nightly --only test_uart_comm` for the UART
+`--suite bare` selects normal firmware. On the S3, `bare-bench` adds the crash,
+watchdog, stall and bench stack cases, and `nightly` also includes the UART HIL
+app and qualified Harness v1. The H723's `bare`, `bare-bench`, and `nightly`
+suites all use the normal app and run pinless conformance, CDC ping, clock
+checks, and stack checks. Use `--suite nightly --only test_uart_comm` for the UART
 campaign alone, or `--suite bare --only test_conformance` for descriptor-driven
 module conformance. `hil.py affected BASE [--worktree] [--json]` inspects and
 `hil.py run --affected BASE [--worktree]` runs the suite and `-k` filter
@@ -357,12 +362,15 @@ and exits 0 without a run folder or log row; a git error exits 3, so pass
 `--suite` instead. Use `--cli PATH` for a host binary outside the default build.
 Writes to the hardware log require an explicit `log RUN --write`. Run folders
 are created beside the shared lock, in the primary checkout's `build/hil/`, from
-any worktree; `--lock-path` moves both. The guarded app-slot flash runs in the
-exported ESP-IDF Python, not the host Python.
+any worktree, or beside the selected board's lock override. The S3's guarded
+app-slot flash runs in the exported ESP-IDF Python. The H723 uses the Arm
+toolchain and STM32CubeProgrammer to flash the app sectors over UID-matched DFU.
 
-The private workflow runs `hil.py run --suite nightly --build-host --ci-result FILE`.
-`--build-host` runs `validate.py --only host-win --force` after taking the
-bench lock. `--ci-result` writes JSON with `status: busy` for a live lock owner,
+The private workflow invokes `hil.py run --suite nightly` once per board at
+the same DriveLink SHA and reports both outcomes. The first invocation that
+builds the host uses `--build-host`, which runs `validate.py --only host-win
+--force` under the board lock. After validation passes, the other invocation
+can reuse that `--cli` build. `--ci-result` writes JSON with `status: busy` for a live lock owner,
 `status: empty` when affected selection finds no work, or `status: reported`
 with the exact `report_dir` and `verdict`. A busy receipt has exit 0. Check
 the receipt status before interpreting the exit code or uploading evidence.
@@ -478,6 +486,7 @@ in `%LOCALAPPDATA%/drivelink/ccache`.
 CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, where `labeled` restarts CI only for `ci:full`), on pushes to `main`, on pushed release tags (`v*`), on a monthly UTC schedule (`0 3 1 * *`), and on `workflow_dispatch`. Each job provides a toolchain and calls `tools/validate.py --only <checks>`; the commands are in the script. Every job sets a job-level `timeout-minutes` of roughly 3× its measured runtime (10-minute floor; `host-windows-tests` and `host-windows-package` keep 45- and 30-minute step timeouts inside 55- and 35-minute job timeouts so diagnostic artifacts still upload on a step timeout), and appends per-step `validate.py` timings to the GitHub Actions step summary. Profiled Linux/ROS CI jobs run inside prebuilt public GHCR images (`ghcr.io/<owner>/drivelink-ci`) built from `tools/ci.Dockerfile` (`ubuntu:<release>`) and `tools/ros.Dockerfile` (`ros:<distro>`) using `tools/setup_linux.sh` ("Linux packages" below) and verify them with `sh tools/setup_linux.sh --check <profile>`, falling back to stock `ubuntu:`/`ros:` images plus `tools/setup_linux.sh <profile>` on PRs when a prebuilt tag is missing or on `v*` release tags, so `ci.yml` holds no package list.
 - **Path filter, architecture selection, and prebuilt image tags (`changes`, `images-build`, `images`).** The first job, `changes`, runs `tools/validate.py --affected` and `tools/validate.py --ci-images`, emitting the selected `jobs`, `arches`, dynamic `matrices` for `linux-package`, `linux-install`, `ros-deb`, and `apt-install`, and content-hashed GHCR image refs (`<profile>-<base>-<hash>`, where `<hash>` covers the monthly UTC `YYYY-MM` epoch, `tools/setup_linux.sh`, and the relevant Dockerfile):
   - On a pull request (`--affected <base sha>`), each job runs only when the PR's commits touch one of its checks' scoped inputs (the fingerprint pathspecs), its own `inputs` in `CI_JOBS` (such as the smoke scripts in `linux-install`), or a running job needs it. A plans-only PR runs only `changes`, and a docs-only PR adds `native-tests` (for `gen`). Skipped jobs count as passing.
+  - On a pull request the `guide` check doesn't select `guide-preview`, because that job needs `host-linux-tests`, `firmware-package` and `apt-repo` (so the Linux and ROS `.deb` builds too), and `docs.yml` already builds and checks the guide on the PR. A guide-only PR runs `native-tests` and `docs.yml`. `docs.yml` triggers on every input of the `guide` check, so it covers these PRs. `guide-preview` still runs on a PR when its own inputs (`tools/apt_repo.py`, `tools/package_fw.py`, `guide/screenshots.json`) or the CI itself change, with `ci:full`, and on every push to `main`, tag, monthly schedule and `workflow_dispatch`.
   - Pull requests run `amd64` matrix cells by default. Adding the `ci:full` label passes `--full`, which selects every job on both architectures, on demand (see [Checks before a PR](#checks-before-a-pr)).
   - Pushes to `main`, `v*` tags, `workflow_dispatch`, schedules, any change under `.github/`, `tools/validate.py`, or `tools/ci.Dockerfile`, or a git error (with a warning) select every job; pushes to `main`, tags, `workflow_dispatch`, schedules, and git errors also select both `amd64` and `arm64`.
   - When any needed image tag or architecture is missing on GHCR during a non-tag `push`, `workflow_dispatch`, or `schedule` run (e.g. a change to `tools/setup_linux.sh` or a new monthly UTC epoch; GHCR lookup errors fail `changes` instead of rebuilding), `images-build` builds the missing per-architecture images natively on `ubuntu-latest` (`amd64`) and `ubuntu-24.04-arm` (`arm64`) and refuses to overwrite any existing GHCR tag, and `images` publishes the final manifest tags before downstream profiled jobs run. Pull requests never push to GHCR (`images-build` and `images` are skipped): if a PR's selected architecture is missing on GHCR (including fork PRs or `setup_linux.sh` edits), `changes` emits the stock `ubuntu:`/`ros:` image and the job installs packages via `tools/setup_linux.sh <profile>`. `v*` tag builds always pass `--stock` and install directly on stock `ubuntu:`/`ros:` images so releases never depend on mutable GHCR tags. When all needed GHCR tags already exist, `images-build` and `images` are skipped.
@@ -493,16 +502,20 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
 - `gen`, `native` and `aux-native` in the prebuilt `base` container (`ubuntu:26.04` + `tools/setup_linux.sh base`, verified via `--check base`).
 - Host tests and host packages are separate jobs, so a test failure never hides
   the package's result and each job finishes sooner.
-- `host-linux-tests` runs `host-linux` in the prebuilt `host` container (`ubuntu:26.04` + `tools/setup_linux.sh host` with Ubuntu's Qt 6.10, the GUI's API floor, verified via `--check host`). It also covers the installed CMake packages and the Linux PTY serial path. Both host checks run CLI golden/replay and device-model CTest cases; Linux additionally checks SIGINT during testgen START. The installed consumer uses typed model headers with JSON package discovery disabled.
+- `host-linux-tests` runs `host-linux` in the prebuilt `host` container (`ubuntu:26.04` + `tools/setup_linux.sh host` with Ubuntu's Qt 6.10, the GUI's API floor, verified via `--check host`). It also covers the installed CMake packages and the Linux PTY serial path. Both host checks run the CLI replay and device-model CTest cases; Linux additionally checks SIGINT during testgen START. The installed consumer uses typed model headers with JSON package discovery disabled.
 - `host-linux-tests` renders the guide’s scenario list against vdev and
   uploads `guide-screenshots`. `guide-preview` runs on stock `ubuntu-24.04` (faster than pulling a container since `setup_linux.sh guide` takes <1 s), installs Node 22 + `npm ci`,
   runs `validate.py --only guide`, builds the Astro guide with CI-built
   firmware and screenshots, combines it with the test-signed apt tree, and
   uploads `guide-preview`. Tag builds sign and deploy the combined release via
   `apt-publish` and `guide-deploy`.
-- `.github/workflows/docs.yml` runs on pushes to `main`, pull requests touching
-  guide/protocol/version files, and `workflow_dispatch`. It installs Node 22
-  (cached on `guide/package-lock.json`), checks out `gh-pages` (when present),
+- `.github/workflows/docs.yml` runs on pushes to `main` touching
+  guide/protocol/version files, pull requests touching any input of the `guide`
+  check, and `workflow_dispatch`. Pull requests get their own concurrency group;
+  deploys from `main` share `pages`. It installs Node 22
+  (cached on `guide/package-lock.json`), runs the guide and GUI Theme generator
+  tests (the Theme tests with `DRIVELINK_REQUIRE_NODE=1`, so the
+  `export_tokens.js` hash parity test can't skip), checks out `gh-pages` (when present),
   runs `tools/guide.py prepare --from-published build/gh-pages` (reusing the
   published light/dark GUI screenshots and Web Flasher firmware), `npm ci`,
   `npm run build`, and `tools/guide.py check`. On non-PR events it combines the
@@ -605,7 +618,7 @@ through `async_probe`. Run the same workflow on the bare board with
 The script requires clean saved settings and idle groups and restores them.
 
 The host checks include `host-concurrency` and a separate real-vdev `host-async`
-consumer alongside unit, model, golden/replay, integration and install tests.
+consumer alongside unit, model, CLI replay, integration and install tests.
 Concurrency coverage includes single and batched typed admission racing close;
 transport cancellation runs outside operation-owner locks to avoid an I/O-join
 lock cycle. This is stress coverage, not a forced scheduling interleaving.
@@ -654,7 +667,7 @@ All modes verify rollback, the custom dual-slot partition layout and 16 MB
 flash. NVS stays at 0x9000/0x6000. Never erase flash as an update step.
 Always restore `normal` after bench/XiP/debug checks and verify the board refuses
 bench commands. XiP measurements are in
-[the F7b record](../plans/archive/f7b-implementation.md).
+[the F7b record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/f7b-implementation.md).
 OTA commands and recovery are in [host/README.md](../host/README.md#ota-f9)
 and [the OTA spec](protocol/ota.md).
 

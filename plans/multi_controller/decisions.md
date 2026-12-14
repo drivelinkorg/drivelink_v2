@@ -1,7 +1,7 @@
 # Multi-controller support — Decision log
 
 Every decision taken while planning multi-controller support, in the order
-it was taken. The facts they rest on were gathered in findings.md (commit `db17dff`, deleted after planning; its code-level facts are notes for later phases in status.md), and
+it was taken. The facts they rest on were gathered in findings.md (commit `db17dff`, deleted after planning; its code-level facts were notes for later phases in status.md, now in handoffs.md), and
 [planning.md](planning.md) holds the discussion areas. Once the design is written,
 [design.md](design.md) holds the result and status.md links here.
 
@@ -200,4 +200,22 @@ An independent reviewer (a fresh agent that hadn't seen the discussion) checked 
 | D-136 | Aux | **Require declarations when connected aux identities are unavailable.** Report the declaration as unverified. Defer live identity verification until a read-only source is available. | yes |
 | D-137 | CLI | **Offer a plan-only UART override offline.** Reserve the requested pair using the M12b SDK. Ordinary config files continue to exclude link settings. | yes |
 | D-138 | CLI | **Use exit 2 for infeasible allocation and 4 for exhausted search.** Both preserve the destination. Optimal and feasible allocations exit 0. | yes |
-| D-139 | GUI | **Review allocations for one selected instance before staging.** Reserve fixed claims and allow independent assignments in unfinished layouts. Aux declarations carry an unverified warning, and known mismatches block planning for the affected node. Stage confirmed assignments in the pending layout. | yes |
+
+## M9 planning, 2026-12-14
+
+| Id | Area | Decision | Recommended option? |
+|---|---|---|---|
+| D-139 | Workflow | **M9 splits into M9a and M9b.** M9a: the shared update library, internal flash driver, grown loader and STM32 OTA backend. M9b: `fw-h723-package`, `package_fw.py` per target, `bench_fw.py` and the runner over OTA, after M9a and the open #274 and #275 merge. | yes |
+| D-140 | Updates | **The H723 reports a logical slot.** A generation bit in the boot-state journal flips on each finished install and back on a rollback, so `running_slot` changes after an install as the host expects. No host or wire change. | yes |
+| D-141 | Updates | **One unconfirmed boot.** The next reset without CONFIRM rolls back, as `ota.md` and the S3 already behave. | yes |
+| D-142 | Repo layout | **The shared update library is `firmware/components/fw_update/`**, pure C++ with native tests, reachable by the aux firmware through `COMPONENTS_DIR`. | yes |
+| D-143 | Updates | **The loader checks the installed image with the hardware CRC unit on every boot**, against the CRC stored at install. Full SHA-256 runs only at install and rollback. | yes |
+| D-144 | Updates | **A NOR copy is restored only when the journal shows an install or rollback in progress.** Otherwise an invalid internal app holds at 2 blinks for DFU, as today, so a deliberate erase stays visible. | yes |
+| D-145 | Updates | **The boot-state journal is append-only.** Fixed-size records with a CRC each, in two 4 KiB sectors of `boot_state` used ping-pong; the newest valid record wins and a torn record is skipped. Settles design §19's state record format. | yes |
+| D-146 | Bench | **The runner and `bench_fw.py` update the H723 over OTA when the normal app answers**, and fall back to reboot-to-loader plus DFU when it doesn't (M9b). | yes |
+
+## M13 planning, 2026-12-14
+
+| Id | Area | Decision | Recommended option? |
+|---|---|---|---|
+| D-147 | GUI | **Review allocations for one selected instance before staging.** Reserve fixed claims and allow independent assignments in unfinished layouts. Aux declarations carry an unverified warning, and known mismatches block planning for the affected node. Stage confirmed assignments in the pending layout. | yes |

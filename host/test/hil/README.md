@@ -33,10 +33,12 @@ The tables in `_conformance.py`:
 Every instance a run may add is planned before the recovery record is
 written, so a killed run can be restored from that record.
 
-The H723 is not a runner target. `h723_conformance.py --port COMn` runs the
-same suite on its USB CDC port under `bench-h723.lock`, pinless only, with
-the `h723` row of `EXPECTED_UNREGISTERED`: every catalog type but the four
-mocks and `controller.cascade_pid` (D-117, D-122).
+`tools/hil.py run --board h723 --suite bare` uses the same conformance logic
+under `bench-h723.lock`. The H723's `EXPECTED_UNREGISTERED` row accounts for
+every catalog type except the four mocks and `controller.cascade_pid`
+(D-117, D-122). The suite also records USB CDC pings, time sync at idle and
+under traffic, and stack and heap data. `h723_conformance.py --port COMn`
+remains available for direct pinless conformance.
 
 ## Options
 
@@ -48,11 +50,12 @@ mocks and `controller.cascade_pid` (D-117, D-122).
 | `--probe-async PATH` | Optional path to `async_probe` |
 | `--probe-link PATH` | Optional path to `link_probe` |
 | `--inventory PATH` | Inventory TOML (default `bench.local.toml`; template at [bench.example.toml](../../../docs/bench.example.toml)) |
+| `--board NAME` | Main-board inventory entry (defaults to the S3) |
 | `--image normal\|bench\|hil-app\|aux-spi\|aux-i2c` | Active image on the main board (default `normal`) |
 | `--evidence DIR` | Directory for test evidence, `deferred.json` and `session.json` |
 | `--confirm-pins` | Confirm bare-board pin driving on `--target bench` |
 | `--allow-powered` | Permit `driver_supply = true` or `motor = true` (interactive TTY only) |
-| `--lock-path PATH` | Absolute shared lock override, also read from `DRIVELINK_BENCH_LOCK` |
+| `--lock-path PATH` | Absolute override of the selected board's lock, also read from `DRIVELINK_BENCH_LOCK` (S3) or `DRIVELINK_H723_BENCH_LOCK` (H723). A path that names another board's lock or `fixture.lock` is refused |
 | `--ota-baseline PATH`, `--ota-candidate PATH` | Firmware images for bench OTA checks |
 
 ## Marker schema
@@ -69,7 +72,9 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
 )
 ```
 
-Pool-only cases declare `pool=(required_count, eligible_gpio_tuple)`. They
+Tests with `boards=('h723',)` select the pinless H723 bench. Cases without
+`boards` default to the S3 on the bench. Pool-only cases declare
+`pool=(required_count, eligible_gpio_tuple)`. They
 take their pins from the intersection with `harness.unconnected`. The
 runner's private lock and image options require the runner's live lock and
 its private owner token.
@@ -78,6 +83,18 @@ On `--target bench`, a test whose equipment `needs`, active `--image`, harness
 `drives` roles or `--confirm-pins` approval is absent is recorded as **deferred**
 in the terminal `HIL deferred tests` summary and `deferred.json`, rather than
 silently skipped.
+
+When the inventory declares `fixture` in `equipment.tags` together with
+`[fixture]` and qualified `harness.fixture_roles`, `tools/hil.py` (or direct
+`pytest --target bench --confirm-pins`) runs the nine Harness v1 checks in
+`test_fixture.py` (`SELF_QUAL`, PWM sweep, servo sweep/`stop_pwm`/`hold_park`,
+reversal, DISARM `≤ 10 ms`, watchdog `[98, 115] ms`, quadrature counts/invert/glitch
+filters, `25 kHz + 50 Hz + ≥ 60 s` cross-clock sanity, and `bench-stall` single `EN`
+reset recovery). Fixture sessions acquire `bench.lock` before `fixture.lock`,
+verify `SELF_QUAL` at startup, and hard-fail missing ports, board mismatches, or
+missing `harness.fixture_roles` on `fixture`-tagged inventories. Direct pytest
+runs still require `--confirm-pins` for pin-driving fixture cases. Inventories
+without `fixture` defer fixture coverage explicitly.
 
 ## Running
 

@@ -9,6 +9,8 @@ You need the Pi and access to its terminal. Stop the robot before restarting or 
 
 ## Upgrade the service
 
+Upgrade the agent, `drivelink-cli`, the desktop app and the ROS 2 packages to the same release, on every computer that connects to the agent. The agent accepts a client only when its agent protocol version and core protocol version match the agent’s exactly. A client from another release is refused, and the desktop app marks such an agent **Incompatible** under **Found on the network**. Update the board’s firmware to the same release too, as the agent and its clients speak the firmware’s core protocol.
+
 <Steps>
 
 1. Refresh `apt` and upgrade. If the agent gets an update, `apt` prints a reminder to restart it. The running service continues with its current version until restart.

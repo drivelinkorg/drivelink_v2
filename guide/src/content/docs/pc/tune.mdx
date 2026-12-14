@@ -8,6 +8,8 @@ import GuiScreenshot from '../../../components/GuiScreenshot.astro';
 
 You need a saved [first-spin setup](/drivelink_v2/pc/first-spin/) with confirmed motor direction and encoder sign. Identify a starting set of velocity gains, then check them with a small speed step.
 
+The **Controller** list on **Tune** shows every running instance with test-signal inputs. That includes a `controller.aux_cascade_pid` on an [aux controller](/drivelink_v2/concepts/aux-controller/), which you tune the same way as a local controller. Before each run, Tune waits up to five seconds for an aux controller to acknowledge its latest gains. The status reads **Waiting for the controller to acknowledge its parameters**.
+
 <Aside type="danger" title="Safety">
   Lift the wheels clear of the ground, use a current-limited supply, set a low duty cap, and keep one hand on the power switch. For an unexpected response, use **Stop**, **DISARM**, or **Esc**. Cut motor power if the app cannot stop movement.
 </Aside>
@@ -18,7 +20,7 @@ You need a saved [first-spin setup](/drivelink_v2/pc/first-spin/) with confirmed
 
 <Steps>
 
-1. On **Tune**, select **left_drive** and open **Plant identification**. Confirm the actuator can move freely. In **Run the step**, select `duty_sp` and `open_loop` if needed. Set **From** to zero and **To** to a small positive duty already tested in **First spin**. Check that it stays within your duty cap.
+1. On **Tune**, select **left_drive** and open **Plant identification**. Confirm the actuator can move freely. In **Run the step**, select `duty_sp` and `open_loop` if needed. Set **duty_sp from** to zero and **duty_sp to** to a small positive duty already tested in **First spin**. Check that it stays within your duty cap.
 
 2. With the wheel clear, turn on the motor supply. Select **ARM**, then **Run step**. You should see a captured response once the test finishes and the command goes back to zero. Disarm before reviewing or editing settings.
 
@@ -38,12 +40,70 @@ You need a saved [first-spin setup](/drivelink_v2/pc/first-spin/) with confirmed
 
 1. While disarmed, set **left_drive**’s mode to `velocity` and open **Step runs**. In **Test signal**, choose `velocity_sp`, a step, zero offset, a small positive amplitude in radians per second, and a short duration. Check that the setup shows the speed you mean to test.
 
-2. Under **Capture**, include the measured `velocity`. Select **ARM**, then **Run**. When the run finishes, you should see the command and response on the plot. Select **DISARM**.
+2. Under **Capture**, include the measured `velocity`. Select **ARM**, then **Run  F5**, or press **F5**. **Run** stays disabled until this window has armed the board. When the run finishes, you should see the command and response on the plot. Select **DISARM**.
 
 3. Compare the measured speed with the target. A large overshoot or repeated oscillation means the response needs work. Change one gain at a time and repeat the same small test. When the response is stable, select **Save** while disarmed to keep the settings, or use **Revert** to return to your last saved configuration. Check that **Unsaved** clears after saving.
 
 </Steps>
 
 <GuiScreenshot scenario="tune" />
+
+## Keep, compare and export runs
+
+Tune keeps your runs and gain changes as a tuning session for each device. The **Session** card shows its name and an **unsaved** badge while it has changes you haven’t saved to a file. A session holds the runs, the gain history, the gain windows and the test setup. It lives in the app, not on the board, so **Save** in the status bar doesn’t include it.
+
+### Runs on the plot
+
+The plot shows the newest run in full, the two before it faded, and any pinned runs. Older runs stay in the **Runs** list, hidden. The menu button at the end of each run’s row (**Pin, export or remove**) has:
+
+| Item | What it does |
+| --- | --- |
+| **Pin: keep it on the plot** | Keeps the run on the plot as newer runs come in. **Unpin** reverses it. |
+| **Export CSV…** | Saves that run as a CSV file. |
+| **Remove** | Deletes the run from the session. |
+
+A session keeps up to 50 runs. Beyond that the oldest unpinned run is dropped.
+
+### Gain history
+
+**Gain history** lists every set of gains applied, newest first. Each row shows the time, what changed and the run that used those gains. The set in use now is marked **current**. A row that reads **loaded from device** holds the gains the app read from the board.
+
+- **Restore** applies that set again, live. You should see **Unsaved** until you save. It is unavailable during a run.
+- **A/B** marks a set for comparison. It works only for a set that has a run.
+
+### Compare two runs
+
+<Steps>
+
+1. In **Gain history**, select **A/B** on the first set. Its tooltip reads **Compare as A**.
+
+2. Select **A/B** on a second set (**Compare as B**). The plot overlays the two runs and hides the others. A card below lists **Gain differences** and the run metrics of **A** and **B** side by side, with the change.
+
+3. Use **Restore A** or **Restore B** to apply either set, or select **Exit A/B** to return to the normal plot.
+
+</Steps>
+
+### Save and open sessions
+
+<Steps>
+
+1. Select **Save session…** and choose a file. The app suggests a name from the controller, such as `left_drive tuning.tune.json`. The **unsaved** badge clears.
+
+2. To load a session, select **Open…** while no run is active. If the current session has unsaved runs, the app asks first: **Opening a session replaces the unsaved runs (N) and gain history here.** Select **Open anyway…** or **Cancel**.
+
+</Steps>
+
+Opening a session changes only what the app shows. It writes nothing to the board until you **Restore** a set. A session recorded on another device opens too. **Restore** then needs a controller of the same type and name.
+
+**Export CSV…** on the **Session** card saves the newest run. The file starts with `#` lines that give the run number, controller, test signal, gains and, for a cut run, how it ended. Then comes a `time_s` column and one column per captured signal, headed with the signal name and unit.
+
+### Autosave and recovery
+
+The app autosaves unsaved work for each device. If you close the app or lose the connection before saving, the next connection to that device shows **Unsaved tuning from** a date and time **was kept for this device** on the **Session** card.
+
+- **Restore it** loads that session. It stays unsaved until you select **Save session…**.
+- **Discard** deletes the kept copy.
+
+Until you choose, a new run replaces the kept copy. Other changes are not autosaved while the offer shows.
 
 Switch off the motor supply. You can now [add the IMU](/drivelink_v2/pc/imu/) or skip to [firmware updates](/drivelink_v2/pc/update/).

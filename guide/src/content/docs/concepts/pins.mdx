@@ -1,0 +1,149 @@
+---
+title: Pins, units, and planning
+description: Learn why each instance names its pins and hardware units, how the board checks them, and how to let drivelink-cli config plan choose them for you.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Incomplete from '../../../components/Incomplete.astro';
+
+Read this page before you choose pins for a new instance, or when the app or the CLI refuses a pin or unit.
+
+## Pins and units
+
+A **pin** is the board pin an instance uses, such as a motor's PWM output. A **unit** is the peripheral block inside the chip that serves that pin, such as the MCPWM operator that makes the PWM signal. Every instance that uses hardware names both. A servo also names its `ledc_timer`, the frequency timer that its channel shares with other servos.
+
+The board never picks a pin or unit for you. It only checks what you give it. So your layout always means the same wiring, and a clash is refused when you make the change, not later while a motor runs. A pin that only switches on and off, such as `dir_pin`, needs no unit.
+
+| Type | Pins | Unit on the ESP32-S3 |
+| --- | --- | --- |
+| `actuator.pwm_dir` | `pwm_pin`, `dir_pin` | `unit`: MCPWM operator `0`–`5` |
+| `feedback.quadrature` | `pin_a`, `pin_b` | `unit`: pulse counter (PCNT) `0`–`3` |
+| `actuator.servo_pwm` | `pwm_pin` | `unit`: LEDC channel `0`–`7`, and `ledc_timer` `0`–`3` |
+| `imu.bno055` | `sda_pin`, `scl_pin` | `unit`: I²C controller `0`–`1` |
+| `bus.i2c` | `sda`, `scl` | `unit`: I²C controller `0`–`1` |
+| `bus.spi` | `sclk`, `mosi`, `miso`, `cs0`–`cs3` | `unit`: SPI controller `2`–`3` |
+
+Each unit serves one instance. Two motors need two MCPWM units, and two encoders need two PCNT units. Servos on the same `ledc_timer` share one `pwm_freq_hz`.
+
+On the ESP32-S3, a pin is its GPIO number. Most module pins can reach any unit. On the STM32H723, a pin number packs the port and the pin: `(port − A) × 16 + pin`, so PA8 is `8` and PB0 is `16`. Each STM32 pin reaches only some timers and buses. See [STM32H723](/drivelink_v2/reference/h723/) for what that board runs today.
+
+## How the board checks them
+
+Each board carries a hardware table. The table lists the chip's pins and units, and marks the pins that the board reserves, uses for the host link, or that matter at reset. It is built from a board file and an MCU file in the repository's [hwcaps](https://github.com/drivelinkorg/drivelink_v2/blob/main/hwcaps/README.md) library. A hash over the board file, the MCU file and the shared board registry identifies the table. The generated [board pin tables](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/README.md) show every pin, its flags and its label, and [Supported boards](/drivelink_v2/reference/boards/) summarizes them.
+
+The board reports its board ID and table hash when the app or the CLI connects. **Device** shows the board and its chip as **Board** and **MCU**, for example `esp32s3_devkit` and `esp32s3`. The app and the CLI use their own copy of the table only when the hash matches. Without a match, the board still checks every pin itself, but the app shows no pin labels and the CLI can't plan against it.
+
+The board runs the check when you add an instance or change a pin, unit or timer. A refused change is not staged, so nothing changes on the board. If an entry of the saved layout fails the check at boot, for example after a firmware update, the board leaves that entry out, marks it **invalid**, and refuses to arm until you fix or remove it.
+
+## When a pin or unit is refused
+
+The app shows the reason beside the parameter. The CLI reports the request detail. These are the refusals you meet most often:
+
+| What the app says | Detail |
+| --- | --- |
+| **GPIO 4 is already used by left_pwm (pwm_pin)**, or the board's pin label in place of `GPIO 4` | `23` `GpioConflict` |
+| **This pin cannot be used on this device** | `24` `GpioNotAllowed` |
+| **This pin is a strapping or debug pin; it cannot be an output** | `64` `PinUnsafeAtReset` |
+| **Name the hardware unit for these pins** | `67` `UnitRequired` |
+| **This device has no such hardware unit** | `68` `InvalidUnit` |
+| **Another instance already uses that hardware unit** | `72` `UnitBusy` |
+| **That timer already runs at another frequency** | `73` `FrequencyConflict` |
+
+Details `30` and `65`–`71` cover capacity, input-only pins, pin functions, units a pin can't reach, pin groups and channels. See [Pin, unit and link details](/drivelink_v2/reference/codes/#pin-unit-and-link-details) for the full list, and [A pin or unit is refused](/drivelink_v2/troubleshooting/#a-pin-or-unit-is-refused) for what to do about each one.
+
+## Fill pins and units in the app
+
+On **Layout**, select an instance and open **Params**. Type each pin and unit as a number, then press Enter.
+
+- Set `unit`, and `ledc_timer` for a servo, before the pins. A pin without its unit is refused with **Name the hardware unit for these pins**.
+- An empty pin reads **No pin**, and an empty unit reads **No unit**. Type `-` or clear the field to unset one.
+- When the board's table gives a pin a label, the app shows it beside the GPIO field, for example **BOOT** beside GPIO 0 or **U0TXD** beside GPIO 43.
+
+[Build the layout](/drivelink_v2/pc/layout/) walks through the pins and units for one wheel.
+
+<Incomplete>
+**Works today:** typing pin and unit numbers in the app, board pin labels beside GPIO fields, and the refusal messages above. Automatic assignment works from the CLI with `config plan`.
+
+**Not yet:** the app has no pin picker and no automatic assignment. It shows units as numbers, not as peripheral names.
+</Incomplete>
+
+## Let the CLI choose: `config plan`
+
+`drivelink-cli config plan` reads a configuration file in which some pins, units or timers are set to `auto`. It fills each `auto` field with a free pin or unit that passes the same checks as the board, and writes an ordinary file you can apply. It never writes to the board. See [Configure from a file](/drivelink_v2/pc/config/) for export, diff and apply.
+
+The planner leaves every value you set alone. An `auto` field keeps the value it had before where it can. Connected, that is the board's pending layout. Offline, it is the file you pass with `--baseline`, or else the board's factory layout. For new fields it prefers pins the board doesn't use for anything else, and picks strapping pins last.
+
+| Option | What it does |
+| --- | --- |
+| `--board BOARD` | The main board, such as `esp32s3_devkit`. Required offline, here or as `planning.board` in the file. Connected, it must match the board. |
+| `--aux-board LABEL=BOARD` | The board behind each `link.aux` node, such as `esp32s3_aux_devkit_spi`. Repeat it for each node, or use `planning.aux_boards`. See [Aux controller](/drivelink_v2/concepts/aux-controller/). |
+| `--patch` | Treat the file as a patch and write a patch for `config apply --patch`. Offline, it needs `--baseline`. |
+| `--baseline FILE` | Offline only: a full earlier file whose assignments to keep. |
+| `--expand` | With `--patch`, write the full merged file instead of a patch. |
+| `--uart-link-pins TX,RX` | Offline only, on a board with a UART host link: keep these pins free for the link instead of the board's default. |
+| `--output FILE` | Write the resolved file. It must not be the input, baseline or catalogue file. |
+| `--planning-data FILE` | Use another planning catalogue instead of the `planning.json` installed beside the CLI. |
+
+`planning.json` describes the module types and their pin needs. It ships with the CLI, beside `drivelink-cli.exe` on Windows and in `/usr/share/drivelink-cli/` on Linux. Connected planning refuses a catalogue that doesn't match the board's firmware, so keep the CLI and the firmware from the same build.
+
+The report starts with `Allocation status:` and one of four values:
+
+| Status | Exit code | Meaning |
+| --- | --- | --- |
+| `optimal` | `0` | Every `auto` field has a value, and the search finished with its best choice. |
+| `feasible` | `0` | Every `auto` field has a value that passes the checks, but the search hit its work limit before it could prove that none is better. |
+| `infeasible` | `2` | No assignment fits. The `Error:` line names the field and, where there is one, what it `conflicts with`. Free a pin or unit, or set another value. |
+| `exhausted` | `4` | The search hit its work limit before it found any complete assignment. Set some fields yourself and try again. |
+
+After an `infeasible` or `exhausted` result, the CLI writes no output file. Add `--json` to read `data.status`, `data.diagnostics` and `data.assignments`. The [CLI reference](/drivelink_v2/reference/cli/#declarative-configuration) lists every option and exit code.
+
+### Example: add a servo
+
+This example adds a servo to the control loop of a connected ESP32-S3 and lets the planner choose its pin, channel and timer. Save it as `servo.yaml`:
+
+```yaml
+version: 1
+instances:
+  tilt:
+    type: actuator.servo_pwm
+    loop: control
+    params: {pwm_pin: auto, unit: auto, ledc_timer: auto}
+```
+
+<Steps>
+
+1. Plan the patch against the board. Replace `serial://COM3` with your own endpoint.
+
+   ```sh
+   drivelink-cli --endpoint serial://COM3 config plan servo.yaml --patch --output servo-resolved.yaml
+   ```
+
+   The report reads `Allocation status: optimal`, then one line for each field it chose, such as `instances.tilt.params.pwm_pin = ` and a pin number, then `Wrote servo-resolved.yaml`. The board's layout has not changed.
+
+2. Open `servo-resolved.yaml`. The three `auto` values are now numbers. Wire the servo's signal to the chosen pin. Then preview the change:
+
+   ```sh
+   drivelink-cli --endpoint serial://COM3 config diff servo-resolved.yaml --patch
+   ```
+
+3. Apply the file. A new pin needs a reboot, so let the CLI reboot and check the board.
+
+   <Aside type="danger" title="Safety">
+     Applying a layout restarts every instance on the board. A servo set to `hold_park` moves to its park position as soon as the board restarts. Keep the servo linkage clear, lift drive wheels off the ground, use a current-limited supply and a low duty cap, and keep a hand on the power switch.
+   </Aside>
+
+   ```sh
+   drivelink-cli --endpoint serial://COM3 config apply servo-resolved.yaml --patch --reboot --wait
+   ```
+
+   The report shows `Saved: yes` and `Reboot accepted: yes`, then `Configuration verified.` once `tilt` runs after the reboot.
+
+</Steps>
+
+`config validate`, `config diff` and `config apply` refuse a file that still holds `auto` or a `planning` section. Always apply the file that `config plan` wrote. To plan offline, leave out `--endpoint` and add `--board esp32s3_devkit`. An offline patch also needs `--baseline` with your last full file.
+
+<Incomplete>
+**Works today:** `config plan` fills `auto` pins, units and timers for the main board and for aux nodes, offline or against a connected board.
+
+**Not yet:** connected planning can't read an aux board's identity. It trusts the board you declare and warns `auxiliary board declaration has no matching live identity`, so check the aux hardware yourself before you rely on the plan. The STM32H723 runs no module types that use pins yet, so a plan for it can't run on a real board.
+</Incomplete>

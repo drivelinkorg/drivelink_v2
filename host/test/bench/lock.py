@@ -8,6 +8,7 @@ import datetime
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -36,7 +37,7 @@ def _primary_worktree_root() -> Path:
 def resource_lock_path(resource: str = 'bench', override=None) -> Path:
     """Resolve the shared lock path for `bench`, `fixture`, or a named board (`bench-<name>.lock`)."""
     name = resource.strip().lower()
-    if not name or name == 'aux':
+    if name == 'aux' or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', name):
         raise ValueError(f'invalid lock resource name: {resource!r}')
     if name == 'bench':
         env_var = LOCK_ENV
@@ -54,6 +55,8 @@ def resource_lock_path(resource: str = 'bench', override=None) -> Path:
         if not path.is_absolute():
             raise ValueError(f'{env_var} / --lock-path requires an absolute path')
         return path.resolve()
+    if name not in ('bench', 'fixture'):
+        return bench_lock_path().with_name(rel.name)
     return _primary_worktree_root() / rel
 
 
@@ -61,16 +64,29 @@ def bench_lock_path(override=None):
     return resource_lock_path('bench', override)
 
 
+_BOARD_LOCK_NAMES = {'esp32s3': 'bench.lock', 'h723': 'bench-h723.lock'}
+
+
+def board_lock_path(kind, override=None):
+    """Resolve a main board's lock, refusing an override that names another board's lock file."""
+    path = resource_lock_path({'esp32s3': 'bench', 'h723': 'h723'}[kind], override)
+    foreign = {name for other, name in _BOARD_LOCK_NAMES.items() if other != kind} | {'fixture.lock'}
+    if path.name.casefold() in foreign:
+        raise ValueError(f'{kind} lock path {path} names another bench resource; '
+                         f'use {_BOARD_LOCK_NAMES[kind]} or its configured override')
+    return path
+
+
 def fixture_lock_path(override=None):
     return resource_lock_path('fixture', override)
 
 
-def recovery_path(path):
-    return path.with_name('bench-recovery.json')
+def recovery_path(path, kind='esp32s3'):
+    return path.with_name({'esp32s3': 'bench-recovery.json', 'h723': 'bench-h723-recovery.json'}[kind])
 
 
-def require_recovered(path):
-    record = recovery_path(path)
+def require_recovered(path, kind='esp32s3'):
+    record = recovery_path(path, kind)
     if record.exists():
         raise RuntimeError(f'unresolved bench recovery: {record}; follow the recovery instructions in it')
 
@@ -198,6 +214,15 @@ def _guard(path):
         yield
 
 
+def _delegated_owner(path, owner_env: str, label: str = 'bench'):
+    owner = read_lock(path)
+    if (not owner or not owner.token or owner.token != os.environ.get(owner_env)
+            or owner.host != socket.gethostname() or owner.platform != sys.platform
+            or not _pid_alive(owner.pid)):
+        raise BenchLockError(path, owner, f'requires the live {label} lock owned by the parent runner')
+    return owner
+
+
 def delegated_owner(path):
     """Return the live runner that handed this process its private lock token.
 
@@ -205,18 +230,19 @@ def delegated_owner(path):
     compared with the parent PID: a Windows venv `python.exe` is a launcher
     that starts the real interpreter as its own child.
     """
-    owner = read_lock(path)
-    if (not owner or not owner.token or owner.token != os.environ.get(OWNER_ENV)
-            or owner.host != socket.gethostname() or owner.platform != sys.platform
-            or not _pid_alive(owner.pid)):
-        raise BenchLockError(path, owner, 'requires the live bench lock owned by the parent runner')
-    return owner
+    return _delegated_owner(path, OWNER_ENV, 'bench')
 
 
-def _require_resource_access(path: Path, owner_env: str, *, check_recovery: bool):
+def delegated_fixture_owner(path):
+    """Return the live runner that handed this process its private fixture lock token."""
+    return _delegated_owner(path, FIXTURE_OWNER_ENV, 'fixture')
+
+
+def _require_resource_access(path: Path, owner_env: str, *, recovery_kind=None):
     owner = read_lock(path)
     if owner is not None:
-        if owner.token and owner.token == os.environ.get(owner_env):
+        if (owner.token and owner.token == os.environ.get(owner_env) and
+                owner.host == socket.gethostname() and owner.platform == sys.platform and _pid_alive(owner.pid)):
             return owner
         mine = (owner.pid == os.getpid() and owner.host == socket.gethostname()
                 and owner.platform in ('', sys.platform))
@@ -224,8 +250,8 @@ def _require_resource_access(path: Path, owner_env: str, *, check_recovery: bool
             return owner
         if not BenchLock(path)._stale(owner):
             raise BenchLock(path)._busy(owner)
-    if check_recovery:
-        require_recovered(path)
+    if recovery_kind:
+        require_recovered(path, recovery_kind)
     return None
 
 
@@ -236,12 +262,23 @@ def require_bench_access(path=None):
     (direct pytest), or a holder of the owner's token (runner children and
     `wsl_serial.py run`). Nothing is acquired.
     """
-    return _require_resource_access(bench_lock_path(path), OWNER_ENV, check_recovery=True)
+    return require_board_access('esp32s3', path)
+
+
+def require_board_access(kind, path=None):
+    return _require_resource_access(board_lock_path(kind, path), OWNER_ENV, recovery_kind=kind)
 
 
 def require_fixture_access(path=None):
     """Refuse fixture I/O while another process owns the fixture lock."""
-    return _require_resource_access(fixture_lock_path(path), FIXTURE_OWNER_ENV, check_recovery=False)
+    return _require_resource_access(fixture_lock_path(path), FIXTURE_OWNER_ENV)
+
+
+def require_fixture_reset_locks():
+    """Require both live S3 board and fixture ownership for a reset command."""
+    for path, access in ((bench_lock_path(), require_bench_access), (fixture_lock_path(), require_fixture_access)):
+        if access(path) is None:
+            raise BenchLockError(path, None, 'fixture reset requires the target and fixture locks')
 
 
 class BenchLock:

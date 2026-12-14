@@ -1,19 +1,21 @@
 ---
 title: Wire protocol and self-description
-description: Deep dive into DriveLink's binary framing, CRC-8/CRC-16 checks, core v12 command families, descriptor self-description, time v1, diag v3, and agent v3.
+description: Deep dive into DriveLink's binary framing, CRC-8/CRC-16 checks, core v13 command families, platform identity and descriptor self-description, time v1, diag v4, and agent v4.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 import WireFrameDiagram from '../../../components/diagrams/WireFrameDiagram.astro';
 import generated from '../../../data/generated.json';
 
-DriveLink uses one binary framing layer across every transport: USB-to-UART on the bench, 3.3 V UART0 on a Raspberry Pi, TCP between clients and `drivelink-agent`, and TCP/PTY with `drivelink-vdev`. Because the firmware describes its own module types, parameters, signals, inputs, actions, and diagnostic codes at runtime, generic hosts (`drivelink-gui`, `drivelink-cli`, and `drivelink_hardware`) do not hard-code device layouts.
+DriveLink uses one binary framing layer across every transport: USB-to-UART on the bench, 3.3 V UART0 on a Raspberry Pi, USB CDC on a board linked over USB, TCP between clients and `drivelink-agent`, and TCP/PTY with `drivelink-vdev`. Because the firmware describes its own module types, parameters, signals, inputs, actions, and diagnostic codes at runtime, generic hosts (`drivelink-gui`, `drivelink-cli`, and `drivelink_hardware`) do not hard-code device layouts.
 
 <WireFrameDiagram />
 
 ## Physical link and binary framing
 
-On the ESP32-S3, DriveLink frames travel over **UART0** (default `GPIO 43` TX, `GPIO 44` RX, **921,600 baud**, 8N1, no flow control; configurable via [Device settings](/drivelink_v2/pc/settings/) with automatic baud detection and timed link trials). Console logs use USB-Serial-JTAG so log text never mixes with protocol frames.
+On the ESP32-S3, DriveLink frames travel over **UART0** (default `GPIO 43` TX, `GPIO 44` RX, **921,600 baud**, 8N1, no flow control; configurable via [Device settings](/drivelink_v2/pc/settings/) with automatic baud detection and timed link trials). The native USB port is for JTAG and flashing only. The firmware prints no console text on either USB port, so nothing mixes with protocol frames. Read diagnostics through the protocol instead.
+
+A board linked over USB, such as the STM32H723 board (in development), carries the same frames over **USB CDC**. USB CDC has no baud rate or pins to set, so the board refuses the serial link settings and `LINK_CONFIRM` with `InvalidArgument/UartSettingsUnavailable`.
 
 Every frame has 9 bytes of fixed overhead around a little-endian payload of `0` to `MAX_PAYLOAD` (**1,024 bytes** maximum):
 
@@ -92,35 +94,44 @@ When scanning a byte stream for `0xAA 0xAA 0xAA`, the receiver verifies `HCRC` a
   </tbody>
 </table>
 
-## Core protocol v12 families
+## Core protocol v13 families
 
-Core commands (`0x01`) and responses (`0x41`) carry version byte **`12`**, a sequence byte (`seq`), a `family` ID, an `op` ID, and a binary body. Responses add `result` and `detail` codes (listed in [Status, fault, and diagnostic codes](/drivelink_v2/reference/codes/)).
+Core commands (`0x01`) and responses (`0x41`) carry version byte **`13`**, a sequence byte (`seq`), a `family` ID, an `op` ID, and a binary body. Responses add `result` and `detail` codes (listed in [Status, fault, and diagnostic codes](/drivelink_v2/reference/codes/)).
 
 | Family | Name | Responsibilities |
 | --- | --- | --- |
-| `1` | **System** | `GET_INFO`, `ARM`, `DISARM`, `ACK_FAULT`, `SAVE`, `REVERT`, `FACTORY_RESET`, `REBOOT`, `EXIT_SAFE_MODE`, `SET_NAME`, `LINK_CONFIRM` |
-| `2` | **Layout** | `LIST_INSTANCES` (configured vs pending view), `ADD_INSTANCE`, `REMOVE_INSTANCE`, `SET_LABEL`, `DISCARD_PENDING` |
-| `3` | **Describe** | Paginated schema discovery: `GET_TYPES`, `GET_ITEMS`, `GET_ENUM`, `GET_CODES` |
+| `1` | **System** | `GET_INFO`, `ARM`, `DISARM`, `ACK_FAULT`, `SAVE`, `REVERT`, `FACTORY_RESET`, `REBOOT`, `EXIT_SAFE_MODE`, `SET_NAME`, `LINK_CONFIRM`, `REBOOT_TO_LOADER`, `GET_TASK_STATS`, `GET_CRASH_RECORD` |
+| `2` | **Layout** | `LIST_INSTANCES` (configured vs pending view), `ADD_INSTANCE`, `REMOVE_INSTANCE`, `SET_LABEL`, `DISCARD_PENDING`. Each edit checks pins and hardware units against the board's pin table (details 23, 24, 30 and 64–73) |
+| `3` | **Describe** | Paginated schema discovery of the types the running board registers: `GET_TYPES`, `GET_ITEMS`, `GET_ENUM`, `GET_CODES` |
 | `4` | **Param** | Batched `GET`, `SET` (atomic per loop/config domain), and `GET_PENDING` (up to 64 refs per request, including staged system capacity and link settings) |
 | `5` | **Group** | Configure, enable, clear, and list volatile subscription groups (`0x81–0x9F`) and command groups (`0xA0–0xBF`) |
 | `6` | **Capture** | High-rate ring-buffer recording (`CONFIG`, `ARM`, `ABORT`, `STATUS`, `READ`, `TRIGGER`) into PSRAM/RAM |
 | `7` | **Testgen** | On-device step, square, ramp, sine, and chirp excitation (`START`, `STOP`, `STATUS`) for identification and tuning |
 | `8` | **Action** | Module-specific `RUN` commands (e.g., BNO055 calibration read/apply, RC servo `park`/`release`, zeroing, or mock actions) with optional 512 B blobs |
-| `9` | **OTA** | Dual-slot firmware update (`STATUS`, `BEGIN`, `WRITE` ≤ 512 B chunks, `FINISH`, `ABORT`, `CONFIRM`) |
+| `9` | **OTA** | Dual-slot firmware update (`STATUS`, `BEGIN`, `WRITE` ≤ 512 B chunks, `FINISH`, `ABORT`, `CONFIRM`). A board without an update slot reports capacity 0 and refuses `BEGIN` |
+
+The three newest System ops help with recovery and debugging:
+
+- **`REBOOT_TO_LOADER` (12)** restarts the board into its ROM loader so you can flash it. On the ESP32-S3 that is ROM download mode. The board refuses it while armed, and a board without a loader action answers `InvalidArgument/Unsupported`.
+- **`GET_TASK_STATS` (13)** returns each firmware task's free stack and CPU placement, then the task heap's free, lowest-free and largest-block sizes. Boards that cannot measure the heap report zeros.
+- **`GET_CRASH_RECORD` (14)** returns the last reset reason. After a panic or watchdog reset it adds the CPU, program counter, fault cause and address, task name, and the SHA-256 of the crashed firmware's ELF file, which picks the ELF to decode the addresses with.
+
+`drivelink-cli` runs them as `reboot-to-loader`, `task-stats`, `heap-stats` and `crash-record`.
 
 <Aside type="note" title="Fast DISARM bypasses queues">
-  Both `MSG_TYPE 0x03` (`disarm`) and System `DISARM` (`0x01`, family `1`, op `3`) are handled directly inside the UART RX callback without waiting for the config task queue. Any client — including observers connected through `drivelink-agent` — can disarm the board immediately.
+  Both `MSG_TYPE 0x03` (`disarm`) and System `DISARM` (`0x01`, family `1`, op `3`) are handled directly in the link's receive callback without waiting for the config task queue. Any client — including observers connected through `drivelink-agent` — can disarm the board immediately.
 </Aside>
 
 ## Self-description and the descriptor hash
 
 When a host connects, it sends **System `GET_INFO`** first. The reply reports:
 
-- Firmware version, 16-hex ELF build ID, 6-byte factory device ID (MAC), and user-assigned device name (up to 16 UTF-8 bytes)
+- Firmware version, 16-hex ELF build ID, factory device ID, and user-assigned device name (up to 16 UTF-8 bytes). The device ID is 1 to 16 opaque bytes: the ESP32-S3 reports its 6-byte MAC address and the STM32H723 its 12-byte chip ID. Hosts show it as two lowercase hex digits per byte.
+- Platform identity: the MCU kind, its core count, the board ID, the hash of the board's pin table, and the link transport (UART or USB CDC). An unknown board still works normally, but planning pins needs a matching board table on the host.
 - Running loops (ID, name, rate in Hz, and whether each loop is `realtime`), `max_payload`, `capture_capacity`, active `link_trial_ms` (0 when idle), and status flags (`pending_reboot`, `layout_invalid`, `config_loaded_from_nvs`, `safe_mode`)
-- The 32-bit **descriptor hash** — currently **<code>{generated.protocol.descriptorHash}</code>** — computed as a CRC-32 over all non-retired type, item, enum, and diagnostic definitions in `protocol/defs/`.
+- The 32-bit **descriptor hash**, a CRC-32 over the shared registry and diagnostic code definitions and every module type the running board registers. Boards that register different types report different hashes.
 
-If the host already cached descriptors for <code>{generated.protocol.descriptorHash}</code>, it skips fetching them. Otherwise it pages through **Describe** (`GET_TYPES`, `GET_ITEMS`, `GET_ENUM`, `GET_CODES`) to learn every type ID (including built-in system <code>{generated.protocol.systemTypeId}</code> and loop <code>{generated.protocol.loopTypeId}</code>), parameter range, default, unit, flag (such as `reboot_required`, `locked_armed`, `Source`, and `Tune`), enum choices, and diagnostic code metadata.
+If the host already cached descriptors for that hash, it skips fetching them. Otherwise it pages through **Describe** (`GET_TYPES`, `GET_ITEMS`, `GET_ENUM`, `GET_CODES`) to learn every type ID (including built-in system <code>{generated.protocol.systemTypeId}</code> and loop <code>{generated.protocol.loopTypeId}</code>), parameter range, default, unit, flag (such as `reboot_required`, `locked_armed`, `Source`, `Tune`, and `HwUnit`), enum choices, and diagnostic code metadata.
 
 ## Companion wire protocols
 
@@ -129,19 +140,20 @@ Each companion protocol carries its own independent version byte in its payload:
 ### Time protocol (v1)
 
 - Uses `time_request` (`0x02`, 3 bytes: `version=1`, `id u16`) and `time_response` (`0x42`, 19 bytes: `version=1`, `id u16`, `esp_rx_us u64`, `esp_tx_us u64`).
-- Answered directly in the UART RX callback (even while disarmed or in safe mode); `esp_tx_us` is patched just before UART submission with a recomputed `CRC16`.
-- The ESP never sets a wall clock — all timestamps are monotonic microseconds since boot. Hosts fit a low-RTT linear clock model (`host_us` vs `device_us` + drift in ppm) over a sliding window, and `drivelink-agent` shares its fitted `ClockModel` with remote clients.
+- Answered directly in the link's receive callback (even while disarmed or in safe mode); `esp_tx_us` is patched just before the reply is sent, with a recomputed `CRC16`.
+- The device never sets a wall clock — all timestamps are monotonic microseconds since boot. Hosts fit a low-RTT linear clock model (`host_us` vs `device_us` + drift in ppm) over a sliding window, and `drivelink-agent` shares its fitted `ClockModel` with remote clients.
 
-### Diagnostic protocol (v3)
+### Diagnostic protocol (v4)
 
 - Uses `diag_query` (`0x23`), `diag_query_response` (`0x63`), and `diag_event` (`0xC0`: `Record`, `CounterDelta`, `Cleared`, `Boot`).
+- Each `Record` (26 bytes) carries an **error category** and the **raw error**. The category is a portable class shared by every board: `ok`, `fail`, `no_mem`, `invalid_arg`, `invalid_state`, `timeout`, `busy`, `not_found`, `not_supported`, or `io`. The raw error keeps the platform's own code, such as the ESP-IDF error on the ESP32-S3.
 - Tracks up to **254 fixed slots** per boot without dynamic allocation. Codes carry severity (`warning` or `error`), kind (`record`, `counter`, or `latched`), and safety flags (`blocks_arm`, `disarms`).
 - Any `disarms` diagnostic notifies the arm interlock synchronously — independent of TX queue pressure — and latches `Fault` (except `WatchdogTimeout`, which disarms cleanly without latching `Fault`).
 
-### Agent protocol (v3)
+### Agent protocol (v4)
 
 - Uses `agent_command` (`0x30`), `agent_response` (`0x70`), and `agent_event` (`0xF0`: `Closing`, `Lease`, `ClockModel`, `History`) over TCP (default `:47620`).
-- Every client opens with `Hello` (`core_version`, shared `token`, optional `device` alias or 12-hex ID, `client_name`, and `client_kind`: `Other`, `Gui`, `Cli`, or `Ros`).
+- Every client opens with `Hello` (`core_version`, shared `token`, optional `device` alias or device ID as 2 to 32 lowercase hex digits, `client_name`, and `client_kind`: `Other`, `Gui`, `Cli`, or `Ros`).
 - Enforces exclusive control via `LeaseTake` and `LeaseRelease`, multiplexes subscriptions across up to 16 connections per device (64 total per agent), and broadcasts `_drivelink._tcp.local.` over mDNS/DNS-SD.
 
 ## Next steps

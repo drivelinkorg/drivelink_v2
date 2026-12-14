@@ -1,0 +1,57 @@
+; RP2350 edge capture at clkdiv = 1.0. The first FIFO word is the
+; initial level sampled at the same instruction on every enabled SM.
+; Later words are (level << 31) | X[30:0].
+;
+; Each polling path takes 5 cycles and each transition path takes 10.
+; JMP X-- always decrements. Its destination is the next instruction
+; so X == 0 takes the same path as any other value.
+
+.program capture_edge
+    set y, 0
+    jmp pin, initially_high
+    jmp report_initial
+initially_high:
+    set y, 1
+report_initial:
+    in y, 1
+    in null, 31
+    push noblock
+    jmp !y, start_low
+    jmp wait_low
+start_low:
+    jmp wait_high
+
+wait_high:
+    jmp pin, rise
+    jmp x--, low_dec
+low_dec:
+    jmp wait_high [2]
+public rise:
+    set y, 1
+    in y, 1
+    in x, 31
+public rise_push:
+    push noblock
+    jmp x--, rise_dec1
+rise_dec1:
+    jmp x--, rise_dec2
+rise_dec2:
+    jmp wait_low [2]
+
+wait_low:
+    jmp pin, still_high
+public fall:
+    set y, 0
+    in y, 1
+    in x, 31
+public fall_push:
+    push noblock
+    jmp x--, fall_dec1
+fall_dec1:
+    jmp x--, fall_dec2
+fall_dec2:
+    jmp wait_high [2]
+still_high:
+    jmp x--, high_dec
+high_dec:
+    jmp wait_low [2]

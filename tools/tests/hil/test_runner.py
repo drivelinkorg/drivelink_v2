@@ -20,7 +20,8 @@ import hil
 import bench_fw
 import wsl_serial
 from bench import Snapshot, load_inventory, write_json
-from bench.lock import LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lock_path, recovery_path
+from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lock_path,
+                        board_lock_path, recovery_path)
 from bench.safety import checked_board
 from bench.stacks import require_baseline
 
@@ -40,7 +41,7 @@ class HilTest(unittest.TestCase):
         self.run.mkdir()
         self.inventory = load_inventory(hil.ROOT / 'docs/bench.example.toml')
         self.args = Namespace(suite='bare', inventory=self.inventory.path, only=None,
-                              lock_path=self.run / 'fixture.lock', ota_baseline=None,
+                              lock_path=self.run / 'bench.lock', ota_baseline=None,
                               ota_candidate=None, stack_baseline=hil.HIL / 'stack_baseline.json')
 
     def test_collected_cases_match_real_suite_and_only_expression(self):
@@ -48,6 +49,49 @@ class HilTest(unittest.TestCase):
         self.assertEqual(len(cases), 22)
         self.assertTrue(all(hil.selected(case, 'nightly') for case in cases))
         self.assertFalse(any(hil.selected(case, 'bare-bench') for case in cases))
+
+    def test_h723_reporting_is_independent_of_s3_lock_and_recovery(self):
+        self.args.board = 'h723'
+        self.args.ci_result = self.run / 'receipt.json'
+        self.args.lock_path = None
+        case = dict(nodeid='test_h723.py::test_h723_cdc', needs=('bare',), image='normal', drives=(),
+                    targets=('bench',), boards=('h723',), checklist=(), pool=None)
+        s3 = self.run / 'bench.lock'
+        with patch.dict(os.environ, {LOCK_ENV: str(s3), 'DRIVELINK_H723_BENCH_LOCK': ''}):
+            h723 = board_lock_path('h723')
+            recovery_path(s3).touch()
+            with BenchLock(s3), patch.object(hil, 'collect', return_value=[case]), \
+                    patch.object(hil, 'available_ports', return_value={'main': None}):
+                self.assertNotEqual(s3, h723)
+                with BenchLock(h723):
+                    self.assertEqual(hil.run(self.args), 0)
+                    self.assertEqual(hil.read_json(self.args.ci_result), {'status': 'busy'})
+                self.assertEqual(hil.run(self.args), 2)
+                report = hil.read_json(Path(hil.read_json(self.args.ci_result)['report_dir']) / 'report.json')
+                self.assertEqual(report['run']['board_kind'], 'h723')
+                self.assertEqual(report['tests'][0]['verdict'], 'deferred')
+                recovery_path(h723, 'h723').touch()
+                self.assertEqual(hil.run(self.args), 3)
+        self.assertTrue(recovery_path(s3).is_file())
+        self.assertTrue(recovery_path(h723, 'h723').is_file())
+
+    def test_h723_selects_pinless_only_and_uses_h723_affected_paths(self):
+        cases = hil.collect(self.run, None)
+        selected = {case['nodeid'] for case in cases if hil.selected(case, 'nightly', 'h723')}
+        self.assertEqual(selected, {'test_conformance.py::test_conformance_pinless', 'test_h723.py::test_h723_cdc',
+                                    'test_h723.py::test_h723_time[idle]', 'test_h723.py::test_h723_time[traffic]',
+                                    'test_h723.py::test_h723_stack'})
+        s3_change = 'firmware/targets/esp32s3/main/main.cpp'
+        h723_change = 'firmware/targets/stm32h723/app/main.cpp'
+        selection = hil.select_affected('origin/main', kind='h723', files=[s3_change, h723_change])
+        self.assertEqual((selection['suite'], selection['only']), ('bare', None))
+        self.assertEqual(selection['matched'], [h723_change])
+        # The CDC smoke imports these helpers; a change to them must still select the H723 suite.
+        for helper in ('firmware/test/uart_comm/protocol.py', 'firmware/test/uart_comm/smoke_protocol_firmware.py',
+                       'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini'):
+            with self.subTest(helper=helper):
+                selection = hil.select_affected('origin/main', kind='h723', files=[helper])
+                self.assertEqual((selection['suite'], selection['matched']), ('bare', [helper]))
 
     def test_defers_wired_missing_and_insufficient_pool_pins(self):
         case = dict(nodeid='test.py::test_real', image='normal', needs=['bare'],
@@ -68,6 +112,131 @@ class HilTest(unittest.TestCase):
         connect.assert_not_called()
         self.assertEqual(hil.overall(report), 'deferred')
         self.assertIn('aux-pair', report['run']['note'])
+
+    def test_fixture_suite_collects_9_cases_and_defers_on_bare_only_inventory(self):
+        cases = hil.collect(self.run, None)
+        fixture_cases = [case for case in cases if hil.selected(case, 'fixture')]
+        self.assertEqual(len(fixture_cases), 9)
+        self.assertEqual(sum(1 for c in fixture_cases if c['image'] == 'normal'), 8)
+        self.assertEqual(sum(1 for c in fixture_cases if c['image'] == 'bench'), 1)
+
+        self.args.suite = 'fixture'
+        self.args.only = 'encoder or stall_recovery'
+        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
+        with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
+                patch.object(hil, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
+            hil.Run(self.args, self.run, report).execute(lock)
+        connect.assert_not_called()
+        self.assertEqual([row['id'] for row in report['tests']],
+                         ['test_fixture.py::test_fixture_encoder', 'test_fixture.py::test_fixture_stall_recovery'])
+        self.assertEqual(hil.overall(report), 'deferred')
+        for row in report['tests']:
+            self.assertEqual(row['reasons'], ['missing equipment: fixture'])
+            self.assertEqual(row['attempts'], [])
+
+    def test_nightly_keeps_bare_cases_and_defers_fixture_without_tag(self):
+        self.args.suite = 'nightly'
+        cases = hil.collect(self.run, 'motor_real_no_motor or servo_real_no_servo or test_fixture_')
+        bare_cases = [c for c in cases if 'fixture' not in c['needs']]
+        fixture_cases = [c for c in cases if 'fixture' in c['needs']]
+        self.assertEqual(len(bare_cases), 2)
+        self.assertEqual(len(fixture_cases), 9)
+        self.inventory.harness.roles.update(enc_a=41, enc_b=42)
+        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
+        with patch.object(hil, 'collect', return_value=cases), \
+                patch.object(hil, 'load_inventory', return_value=self.inventory), \
+                patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
+                patch.object(hil, 'cli_defaults', side_effect=ValueError('leave board untouched')), \
+                patch.object(hil, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
+            with self.assertRaisesRegex(ValueError, 'leave board untouched'):
+                hil.Run(self.args, self.run, report).execute(lock)
+        connect.assert_not_called()
+        self.assertEqual([row['id'] for row in report['tests'] if row['verdict'] == 'pending'],
+                         [case['nodeid'] for case in bare_cases])
+        deferred = [row for row in report['tests'] if row['verdict'] == 'deferred']
+        self.assertEqual(len(deferred), 9)
+        self.assertTrue(all(row['reasons'] == ['missing equipment: fixture'] for row in deferred))
+
+    def test_qualified_fixture_fails_closed_when_roles_or_port_missing(self):
+        raw = (hil.ROOT / 'docs/bench.example.toml').read_text(encoding='utf-8')
+        raw = raw.replace('tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]')
+        inv_path = self.run / 'qualified.toml'
+        inv_path.write_text(raw, encoding='utf-8')
+        self.args.suite = 'fixture'
+        self.args.inventory = inv_path
+        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
+        with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
+                patch.object(hil, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
+            with self.assertRaisesRegex(RuntimeError, 'qualified fixture coverage failure'):
+                hil.Run(self.args, self.run, report).execute(lock)
+        connect.assert_not_called()
+
+    def test_qualified_fixture_delegates_fixture_lock_after_bench_lock(self):
+        raw = (hil.ROOT / 'docs/bench.example.toml').read_text(encoding='utf-8')
+        raw = raw.replace('unconnected = [1, 2, 16, 39, 40, 41, 42, 47]',
+                          'unconnected = [1, 2, 6, 7, 41, 42, 47]')
+        raw = raw.replace('pwm = 39\ndir = 40\nservo = 16', 'pwm = 6\ndir = 7\nservo = 47')
+        raw = raw.replace('tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]')
+        raw += '\n[harness.fixture_roles]\npwm = 39\ndir = 40\nservo = 16\nenc_a = 17\nenc_b = 18\n'
+        inv_path = self.run / 'qualified_ok.toml'
+        inv_path.write_text(raw, encoding='utf-8')
+        fix_lock = self.run / 'real-fixture.lock'
+        self.args.suite = 'fixture'
+        self.args.only = 'test_fixture_self_qualification'
+        self.args.inventory = inv_path
+        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': [], 'stacks': {}, 'restore': {}}
+        (self.run / 'cli.exe').touch()
+
+        def fake_build(mode, logfile):
+            return hil.bench_fw.AppImage(self.run / f'{mode}.bin', 'a' * 64, 'v', 'drivelink_v2')
+
+        def fake_copy(src, dst):
+            Path(dst).write_bytes(b'stub')
+
+        def fake_pytest(argv, logfile, **kwargs):
+            if '--collect-only' in argv:
+                col_path = Path(argv[argv.index('--hil-collect') + 1])
+                write_json(col_path, [dict(
+                    nodeid='test_fixture.py::test_fixture_self_qualification',
+                    needs=['bare', 'fixture'],
+                    image='normal',
+                    drives=[],
+                    checklist=['C2B-PICO'],
+                    targets=['bench'],
+                    pool=None,
+                )])
+                return 0
+            self.assertEqual(kwargs['env'][hil.FIXTURE_LOCK_ENV], str(fix_lock.resolve()))
+            self.assertTrue(kwargs['env'][hil.FIXTURE_OWNER_ENV])
+            self.assertTrue(fix_lock.exists())
+            dest = logfile.parent
+            (dest / 'junit.xml').touch()
+            node = 'test_fixture.py::test_fixture_self_qualification'
+            phases = [{'phase': p, 'outcome': 'passed', 'duration_s': 0.1} for p in ('setup', 'call', 'teardown')]
+            write_json(dest / 'session.json', {'results': {node: phases}, 'guard_errors': {}})
+            write_json(dest / 'deferred.json', {'deferred': []})
+            return 0
+
+        with patch.dict(os.environ, {hil.FIXTURE_LOCK_ENV: str(fix_lock)}), \
+                patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': 'COM88'}), \
+                patch.object(hil, 'cli_defaults', return_value=(self.run / 'cli.exe', {})), \
+                patch.object(hil, 'Device'), \
+                patch.object(hil, 'checked_board', return_value=({'device_id': '02444c010203', 'loops': []}, [], {'elf_sha256': 'a' * 64, 'running_slot': 0})), \
+                patch.object(hil, 'snapshot_board', return_value=Snapshot('02444c010203', [], [], [])), \
+                patch.object(hil, 'verify_snapshot'), \
+                patch.object(hil, 'stack_reference'), \
+                patch.object(hil.bench_fw, 'build_app', side_effect=fake_build), \
+                patch.object(hil.bench_fw, 'app_image', return_value=hil.bench_fw.AppImage(self.run / 'normal.bin', 'a' * 64, 'v', 'drivelink_v2')), \
+                patch.object(hil.shutil, 'copyfile', side_effect=fake_copy), \
+                patch.object(hil, 'file_sha', return_value='0' * 64), \
+                patch.object(hil, 'invoke', side_effect=fake_pytest), \
+                patch.object(hil, 'restore_board'), \
+                BenchLock(self.args.lock_path) as lock:
+            hil.Run(self.args, self.run, report).execute(lock)
+        self.assertEqual(report['boards']['fixture'], {'board_id': '4bda4c051b115dbb', 'port': 'COM88'})
+        self.assertFalse(fix_lock.exists())
+        # The run and its recovery use a CLI copy that a later host build cannot replace.
+        self.assertTrue((self.run / 'host-cli' / 'cli.exe').is_file())
 
     def run_for_ci(self):
         self.args.ci_result = self.run / 'ci-result.json'
@@ -233,11 +402,88 @@ class HilTest(unittest.TestCase):
         self.assertEqual(report['restore']['recovery'], 'recover demo')
         self.assertEqual(hil.overall({**report, 'tests': []}), 'error')
 
+    def test_h723_restore_refuses_wrong_mcu_and_ota_capacity_before_flashing(self):
+        uid = '0123456789abcdef01234567'
+        ota = dict(running_slot=0, boot_slot=0, state=0, pending_confirm=False, capacity=2, elf_sha256='a' * 64)
+        for info, message in ((dict(device_id=uid, firmware_version='0.3', mcu_kind=1, board_id=1), 'WeAct'),
+                              (dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4), 'OTA state')):
+            with self.subTest(message=message):
+                device, flash = Mock(), Mock()
+                device.connect.return_value = info
+                device.side_effect = lambda op, *args, **kwargs: ota if op == 'ota-status' else {'arm_state': 0}
+                with self.assertRaisesRegex(RuntimeError, message):
+                    hil.restore_board(device, flash, 0, Mock(elf_sha='b' * 64), Snapshot(uid, [], [], []), {},
+                                      kind='h723')
+                flash.write.assert_not_called()
+
+    def h723_recovery_run(self):
+        """A retained H723 run folder and its recovery record, as Run.execute leaves them."""
+        uid = '0123456789abcdef01234567'
+        inventory = self.run / 'inventory.toml'
+        inventory.write_text((hil.ROOT / 'docs/bench.example.toml').read_text(encoding='utf-8'), encoding='utf-8')
+        lock = self.run / 'bench-h723.lock'
+        directory = self.run / '20261214-000000-abcdef0'
+        directory.mkdir()
+        identity = bytes.fromhex('cd' * 32)
+        description = bytearray(bench_fw.SIZE)
+        description[:8] = bench_fw.MAGIC
+        description[8:12] = bytes((bench_fw.FORMAT, bench_fw.STM32H723, 4, 0))
+        description[16:19] = b'0.3'
+        description[bench_fw.FIELDS] = identity[:8] + identity
+        (directory / 'normal.bin').write_bytes(bytes(description) + b'app')
+        mmap = directory / 'memory_map.json'
+        mmap.write_bytes((bench_fw.H723_FIRMWARE / 'memory_map.json').read_bytes())
+        hil.save_recovery(directory / 'snapshot.json', Snapshot(uid, [], [], []))
+        built = self.run / 'drivelink-cli.exe'
+        built.write_bytes(b'cli at the tested commit')
+        cli = hil.retain_cli(built, directory)
+        record = dict(run=str(directory.resolve()), inventory=str(inventory), board='h723', kind='h723',
+                      inventory_sha=load_inventory(inventory, 'h723').sha256, device_id=uid, cli=str(cli),
+                      cli_sha256=hil.file_sha(cli), slot=0, normal_sha=identity.hex(), original_sha='b' * 64,
+                      mutated=True, memory_map_sha=hil.file_sha(mmap),
+                      normal_bin_sha=hil.file_sha(directory / 'normal.bin'), command='recover demo')
+        write_json(recovery_path(lock, 'h723'), record)
+        args = Namespace(run=str(directory), lock_path=lock, board='h723', inventory=inventory)
+        return args, directory, cli, recovery_path(lock, 'h723')
+
+    def test_h723_recover_uses_pinned_artifacts_and_clears_only_after_verified_restore(self):
+        args, directory, cli, guard = self.h723_recovery_run()
+        # The nightly rebuilt the checkout the run's CLI came from.
+        cli.write_bytes(b'cli from a later commit')
+        with patch.object(hil, 'restore_board') as restore, self.assertRaisesRegex(ValueError, 'recovery CLI'):
+            hil.recover(args)
+        restore.assert_not_called()
+        self.assertTrue(guard.is_file())
+        cli.write_bytes(b'cli at the tested commit')
+
+        # An S3 harness edit leaves the H723 inventory digest, and so its recovery, valid.
+        inventory = Path(args.inventory)
+        inventory.write_text(inventory.read_text(encoding='utf-8').replace('servo = 16\n', ''), encoding='utf-8')
+        seen = []
+
+        def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root, kind):
+            seen.append((device.cli_path, type(flash.flash), flash.flash.allow_existing_dfu, kind, slot,
+                         normal.elf_sha, recovery_root))
+            if len(seen) == 1:
+                raise RuntimeError('saved layout differs')
+            result.update(image_verified=True, layout_verified=True, disarmed=True)
+
+        with patch.object(hil, 'restore_board', side_effect=restore_board):
+            with self.assertRaisesRegex(RuntimeError, 'saved layout differs'):
+                hil.recover(args)
+            self.assertTrue(guard.is_file())
+            self.assertFalse((directory / 'recovery-result.json').exists())
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(hil.recover(args), 0)
+        self.assertEqual(seen[-1], (cli, bench_fw.H723Flash, True, 'h723', 0, 'cd' * 32, directory))
+        self.assertFalse(guard.exists())
+        self.assertTrue(hil.read_json(directory / 'recovery-result.json')['layout_verified'])
+
     def test_restore_fails_closed_on_wrong_board(self):
         device = Mock()
-        device.connect.return_value = {'device_id': 'wrong'}
+        device.connect.return_value = {'device_id': 'wrong', 'firmware_version': '0.3.2'}
         flash = Mock()
-        with self.assertRaisesRegex(RuntimeError, 'wrong board'):
+        with self.assertRaisesRegex(RuntimeError, 'expected physical board'):
             hil.restore_board(device, flash, 0, Mock(), Snapshot('expected', [], [], []), {})
         flash.write.assert_not_called()
 
@@ -390,7 +636,7 @@ class HilTest(unittest.TestCase):
         with patch.object(hil, 'restore_board', side_effect=bench_fw.FlashNotStarted('no esptool')), \
                 patch.object(hil, 'board_unchanged') as unchanged:
             run.restore()
-        unchanged.assert_called_once_with(run.device, run.snapshot, 0, 'b' * 64)
+        unchanged.assert_called_once_with(run.device, run.snapshot, 0, 'b' * 64, 'esp32s3')
         self.assertFalse(run.guard.exists())
         self.assertTrue(report['restore']['unchanged_verified'])
         self.assertEqual(hil.overall(report), 'error')  # the restore itself still failed
@@ -426,7 +672,7 @@ class HilTest(unittest.TestCase):
             calls = []
 
             def connect(self, timeout=20):
-                return {'device_id': '0123456789ab'}
+                return {'device_id': '0123456789ab', 'firmware_version': '0.3.2'}
 
             def __call__(self, op, *args, **kwargs):
                 self.calls.append(op)
@@ -446,7 +692,7 @@ class HilTest(unittest.TestCase):
 
     def test_restore_refuses_to_flash_a_board_that_stays_armed(self):
         board = Mock()
-        board.connect.return_value = {'device_id': '0123456789ab'}
+        board.connect.return_value = {'device_id': '0123456789ab', 'firmware_version': '0.3.2'}
 
         def call(op, *args, **kwargs):
             if op == 'ota-status':

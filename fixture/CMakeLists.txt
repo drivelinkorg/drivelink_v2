@@ -64,19 +64,24 @@ if(TARGET pico_fix_rp2040_usb_device_enumeration)
 endif()
 
 add_executable(drivelink_fixture
+    src/capture_hw.cpp
+    src/gpio_hw.cpp
     src/main.cpp
+    src/quad_hw.cpp
     src/reset_lines.cpp
     src/self_qual_hw.cpp
     src/usb_descriptors.cpp
 )
 
-pico_generate_pio_header(drivelink_fixture ${CMAKE_CURRENT_LIST_DIR}/pio/self_qual.pio)
+pico_generate_pio_header(drivelink_fixture ${CMAKE_CURRENT_LIST_DIR}/pio/capture.pio)
+pico_generate_pio_header(drivelink_fixture ${CMAKE_CURRENT_LIST_DIR}/pio/quad_out.pio)
 
 target_include_directories(drivelink_fixture PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/src
 )
 target_compile_definitions(drivelink_fixture PRIVATE
     DRIVELINK_FIXTURE_VERSION_FULL="${DRIVELINK_VERSION_FULL}"
+    PICO_STACK_SIZE=0x1000
 )
 target_compile_options(drivelink_fixture PRIVATE
     $<$<OR:$<COMPILE_LANGUAGE:C>,$<COMPILE_LANGUAGE:CXX>>:-Wall;-Wextra;-Werror>
@@ -87,7 +92,9 @@ target_link_libraries(drivelink_fixture PRIVATE
     fixture_tinyusb
     pico_stdlib
     hardware_clocks
+    hardware_dma
     hardware_gpio
+    hardware_irq
     hardware_pio
     hardware_pwm
     pico_bootrom
@@ -98,7 +105,10 @@ target_link_libraries(drivelink_fixture PRIVATE
 find_program(ARM_OBJCOPY arm-none-eabi-objcopy REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-add_custom_command(TARGET drivelink_fixture POST_BUILD
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/drivelink_fixture.bin
+           ${CMAKE_CURRENT_BINARY_DIR}/drivelink_fixture.uf2
+    DEPENDS drivelink_fixture ${DRIVELINK_ROOT}/tools/bin2uf2.py
     COMMAND ${ARM_OBJCOPY} -O binary $<TARGET_FILE:drivelink_fixture>
         ${CMAKE_CURRENT_BINARY_DIR}/drivelink_fixture.bin
     COMMAND ${Python3_EXECUTABLE} ${DRIVELINK_ROOT}/tools/bin2uf2.py
@@ -108,3 +118,4 @@ add_custom_command(TARGET drivelink_fixture POST_BUILD
     COMMENT "Generating drivelink_fixture.bin and RP2350 UF2 image"
     VERBATIM
 )
+add_custom_target(drivelink_fixture_uf2 ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/drivelink_fixture.uf2)

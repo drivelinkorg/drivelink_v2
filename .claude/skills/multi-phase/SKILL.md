@@ -7,104 +7,80 @@ description: Run the next phase of DriveLink's multi-controller support (plans/m
 
 This file lives in the repo at `.claude/skills/multi-phase/SKILL.md` (Claude Code). `.agents/skills/multi-phase/SKILL.md` is a stub that sends Codex and Antigravity here. Edit only this file, and the stub's frontmatter if the name or description changes.
 
-The work is planned in `plans/multi_controller/`:
-- `design.md`: what gets built.
-- `roadmap.md`: the phases, their scope, gate and dependencies, and the workflow.
-- `status.md`: progress, handoffs and notes for later phases.
-- `decisions.md`: every decision, with an id (D-n).
-
-One session runs one phase or sub-phase. Every phase is planned with the user before any code. It ends in a PR into `main`, or into `multi_controller-v13` for the M4 sub-phases, and then the session stops. Follow these stages in order and don't skip the approval points.
+The plans are in `plans/multi_controller/`: `design.md` (what gets built), `roadmap.md` (each phase's scope, gate, dependencies and notes from earlier phases), `decisions.md` (every decision, D-n) and `status.md` (the phase table). **The phase's PR is its record:** step progress, validation results and the handoff go in the PR description, not in repo files. One session runs one phase or sub-phase, planned with the user before any code, and stops when its PR is ready for review.
 
 ## Hard rules
 
-- PRs go into `main`. The exception is the M4 sub-phases (M4a, M4b1, M4b2, M4c), whose PRs go into `multi_controller-v13`, and the M4 promote PR into `main`. Never merge a PR, and never push to `main` directly: plan and status changes travel in the phase PR.
-- Decisions are the user's. Ask with options and a recommendation:
-  - Use the agent's question tool where it has one (AskUserQuestion in Claude Code), otherwise ask in chat.
-  - Put the recommended option first.
-  - Ask at most 4 questions per round, each standing on its own.
-  - Record every answer in the phase's `phase-<id>.md`. Log a decision that changes the design in `decisions.md` with the next free id.
-- Ask before changing the wire protocol or a safety rule, and before driving output pins on a board (root `CLAUDE.md`). The v13 changes in design §6 are agreed; their exact encodings are not.
+- PRs go into `main`. Never merge a PR and never push to `main`.
+- Decisions are the user's. Ask with options, the recommended one first, at most 4 questions per round, each standing on its own (AskUserQuestion in Claude Code, otherwise in chat). A decision that changes the design goes into `design.md` and `decisions.md` (next free id) in this PR.
+- Ask before changing the wire protocol or a safety rule, and before driving output pins on a board (root `CLAUDE.md`). If the design turns out wrong or incomplete, stop and ask.
 - Read each `CLAUDE.md` along the path of every file before editing it. Where the repo rules and this skill differ, follow the repo rules.
-- Nothing in the repo may be named `aux` (with or without an extension): Windows reserves it.
-- Git in worktrees: never use a bare `git stash`; set work aside with a WIP commit.
-- After the PR is open, stop. The next phase starts only when the user says so.
+- Nothing in the repo may be named `aux` (with or without an extension). Never use a bare `git stash` in worktrees; set work aside with a WIP commit.
+- Don't commit progress notes, ticks or `Next:` lines to the repo: they live in the PR description. A push that changes only `plans/` reruns CI for nothing.
+- Stop once the PR is ready for review. The next phase starts only when the user says so.
 
 ## 1. Orient
 
-1. Git:
-   - Run `git fetch origin`.
-   - If the session sits on a branch with unrelated uncommitted work, stop and tell the user.
-2. Read `plans/multi_controller/status.md` in full on `origin/main` (`git show origin/main:plans/multi_controller/status.md`). For an M4 sub-phase, read it on `origin/multi_controller-v13`. Then read the workflow in `roadmap.md`.
-3. Pick the work:
-   - the argument, if one was given (`M2`, `M4b1`);
-   - otherwise the first phase or sub-phase that is not `merged` and whose dependencies (roadmap "Depends on") are merged. Several may qualify, since M6 and M12 can run beside other phases; then ask the user which.
-   - If a dependency is `in review`, check its PR with `gh pr view <n> --json state,mergedAt`. If it merged, mark it `merged` in this phase's status update. If it is still open, stop and tell the user this phase must wait for that merge. Never stack on an open branch.
-   - If the picked one is `in progress` and its branch exists on origin, resume it: read its `phase-<id>.md` (its checklist and `Next:` line) and check them against the branch's commits. Then tell the user where it stands and continue from `Next:`.
-4. Branch:
-   - If `multi_controller-phase-<id>` exists on origin, switch to it and pull.
-   - Otherwise create it and say so: an M4 sub-phase from `origin/multi_controller-v13`, any other phase from `origin/main`.
-   - For an M4 sub-phase, if `main` has moved since `multi_controller-v13` last took it, first open a sync PR that merges `origin/main` into `multi_controller-v13`, and wait for it.
-   - For M4a, if `multi_controller-v13` doesn't exist yet, ask the user before cutting it from `main`. M2 and M3 must be merged first.
-5. Read for the phase:
-   - its section in `roadmap.md`, and the Continuity and Validation and CI sections;
-   - every status note addressed to it or to "all phases", and the handoff notes of the phases it builds on, with the READMEs they link;
+1. Run `git fetch origin`. If the session sits on a branch with unrelated uncommitted work, stop and tell the user.
+2. Read `status.md` on `origin/main` (`git show origin/main:plans/multi_controller/status.md`) and pick the work: the argument if one was given, otherwise the first row that is not `merged` and whose dependencies (roadmap "Depends on") are merged. If several qualify, ask the user which.
+3. For each dependency that is `in review`, check its PR (`gh pr view <n> --json state,mergedAt`). Merged: set its row to `merged` in this phase's first commit. Still open: stop and tell the user this phase waits for it. Never stack on an open branch.
+4. If the picked phase is `in progress`, find its draft PR (`gh pr list --head multi_controller-phase-<id> --state open`), read its description and the branch's commits, tell the user where it stands, and continue from the first unticked step.
+5. Branch: switch to `multi_controller-phase-<id>` if it exists on origin and pull; otherwise create it from `origin/main` and say so.
+6. Read only what the phase needs:
+   - its section in `roadmap.md`, with its "Notes from earlier phases", and the Validation and CI section;
    - the sections of `design.md` it implements, and the decisions they cite;
-   - the code, docs and `CLAUDE.md` files of the areas its scope names, enough to plan concretely: file paths, existing tests, the generator, and the validation checks in `docs/development.md`;
-   - `plans/hardware-checklist.md` and `docs/bench.md` for a bench phase;
-   - the unverified facts the phase relies on (design §19). Check them against primary sources (datasheet, reference manual, schematic, application notes) and record what was checked.
+   - the PR descriptions of the phases it builds on; for phases merged before 2026-12-14, their section in `handoffs.md`;
+   - the code, docs, READMEs and `CLAUDE.md` files of the areas in scope, enough to plan concretely (paths, tests, generator, the checks in `docs/development.md`);
+   - for a bench phase, `docs/bench.md`, the board state in `plans/hardware-checklist.md` and the deferred checks there that name this phase. Read `plans/hardware-log.md` only when the phase needs bench history, and only the rows it needs (search by step or board);
+   - the unverified facts the phase relies on (design §19): check them against primary sources (datasheet, reference manual, schematic) and say in the plan what was checked.
 
 ## 2. Plan with the user (approval point)
 
-1. Ask the open questions for this phase in rounds, each with 2 to 4 options and a recommendation first. Cover what the scope and design leave open:
-   - structure and file layout,
-   - interfaces and wire encodings,
-   - the test approach,
-   - the gate and the bench steps,
-   - anything earlier status notes flagged.
-
-   Show what the code tells you in the question itself.
-2. **Size it.** Estimate the changed lines: code, tests and docs, not generated outputs. If it is more than about 4000, propose a split into sub-phases (`M2a`, `M2b`, …) with a scope, gate and exit criteria each, and ask the user. Each sub-phase gets its own branch (`multi_controller-phase-<id>`), PR and status row; the first one's PR carries the phase plan. Re-rate the phase's difficulty and importance (the scale is in `status.md`) and give each sub-phase row its own ratings.
-3. Post a short plan summary: files, steps, tests, the gate, exit criteria and the size estimate. Start building only after the user agrees.
-4. Record the agreed plan in `plans/multi_controller/phase-<id>.md`, with a `Next:` line at the top naming the first step and the steps as a checklist (`- [ ]`) with their tests. Link it from the phase's section in `roadmap.md`. Add sub-phase rows to `status.md` if the phase is split, set the state to `in progress`, and commit that on the phase branch.
+1. Ask the open questions in rounds, each with 2 to 4 options and a recommendation first: structure and files, interfaces and wire encodings, the test approach, the gate and bench steps, and anything the roadmap notes flag. Show what the code tells you in the question.
+2. **Size it.** Estimate the changed lines (code, tests and docs; generated outputs not counted). Over about 4000, propose sub-phases (`M9a`, `M9b`, …), each with a scope, gate and exit criteria, its own branch, PR and status row, and its own difficulty and importance ratings (the scale is in `status.md`).
+3. Post a short plan summary (files, steps, tests, gate, bench runs, exit criteria, size) and build only after the user agrees.
+4. Record the agreed plan once in `plans/multi_controller/phase-<id>.md`: the steps with their tests, the gate, bench runs and exit criteria, with no checkboxes and no `Next:` line. Link it from the phase's roadmap section, set the status row to `in progress` (add sub-phase rows if split), commit, push, and open a **draft PR** into `main` with the description below. Put the PR link in the status row in your next code commit.
 
 ## 3. Build
 
-- Keep the task list current, and implement in the order the plan gives, committing in coherent steps.
-- The commit that finishes a plan step also ticks it (`- [x]`) and updates `Next:`. If the session has to stop mid-step, commit the work in progress (a WIP commit, never a stash), say in `Next:` what is half done, and push the branch.
-- Pure logic gets native tests, in the same step as the code.
-- New components get a README that states their interface and rules. Affected READMEs, Kconfig docs and `docs/` change in the same PR, and new pure sources join the native test build.
-- Definitions: edit `protocol/defs/` (or the `hwcaps` YAML) and run the generator. Never hand-edit generated files.
-- Third-party sources go into `vendor/` untouched, with a `vendor/MANIFEST` entry and a notices entry.
-- If this phase changes something a later phase's scope assumes, edit that later scope in `roadmap.md`, and in `design.md` if the design changed, in this PR. The same goes for the aux and HIL plans when their assumptions change. Deferred work moves into a named later phase, never only into a note.
-- If the design turns out wrong or incomplete, stop and ask. The agreed change goes into `design.md` and `decisions.md` in this PR and gets a status note.
+- Implement in plan order, committing in coherent steps. Pure logic gets native tests in the same step. New components get a README; affected READMEs, Kconfig docs and `docs/` change in the same PR. New pure sources join the native test build.
+- Definitions: edit `protocol/defs/` (or the `hwcaps` YAML) and run the generator; never hand-edit generated files. Third-party sources go into `vendor/` untouched, with a `vendor/MANIFEST` entry and a notices entry.
+- When a step is done, tick it in the PR description (`gh pr edit <n> --body-file <file>`; editing the description runs no CI).
+- Push at the end of a step or when stopping, not after every commit: each push to the draft runs CI. If the session stops mid-step, commit the work as WIP, push, and say in the description what is half done.
+- If this phase changes what a later phase's scope assumes, edit that scope in `roadmap.md` (and `design.md` if the design changed) in this PR; the same for the aux and HIL plans. Deferred work moves into a named later phase. A finding a later phase must know goes in that phase's roadmap section under "Notes from earlier phases", in this PR.
 
 ## 4. Check
 
-1. CI is the gate; local checks are for iterating (`roadmap.md`, Validation and CI, and the phase's Gate):
-   - While building, run the rows of the [checks before a PR](../../../docs/development.md#checks-before-a-pr) table for the areas the PR touches with `python tools/validate.py --only ...`, at zero warnings. Run `quick` before pushing.
-   - A PR that adds or changes a check or a toolchain runs that check once locally on Windows. No local `full`.
-   - Label the PR `ci:full` when the phase's gate says so, which runs every CI job on both architectures.
+1. CI is the gate; local checks are for iterating (roadmap Validation and CI, and the phase's gate):
+   - Run the [checks before a PR](../../../docs/development.md#checks-before-a-pr) rows for the areas touched with `python tools/validate.py --only ...`, at zero warnings, and `quick` before pushing. No local `full`.
+   - A PR that adds or changes a check or a toolchain runs that check once locally on Windows. Add the `ci:full` label when the gate says so.
+   - Read `build/validate/summary.json`; never claim a check passed without its result. Every CI job that runs must pass.
+2. Bench work follows `docs/bench.md`. Ask before driving outputs (on the H723 until M10's qualification is merged) and restore the configuration afterwards. The `debugprobe` escalation (D-39) needs the user's go-ahead. Report a blocked required check. A deferred check goes into `plans/hardware-checklist.md` with its pass criteria and a named later phase. Leave the board state current.
+3. Each actual run gets one short row at the top of `plans/hardware-log.md`: date, step, what ran (board, commit or image), the verdict and the evidence path. `python tools/hil.py log RUN --write` writes it for HIL runs. The numbers go in the PR description, not the log.
 
-   Read `build/validate/summary.json` for local results. Fix failures, and never claim a check passed without its result. On PRs, CI runs only the jobs `--affected` picks (every job with `ci:full`); every job that runs must pass. Name in the PR what ran locally, what is left to CI, and whether it carries `ci:full`.
-2. Bench work:
-   - Follow `docs/bench.md`, and ask before driving outputs (on the H723, until M10's qualification is merged). Restore the configuration afterwards.
-   - If a required check is blocked, report the blocker.
-   - Record deferred checks and their pass criteria in `plans/hardware-checklist.md`, with the named later phase.
-   - Log actual runs in `plans/hardware-log.md`, and keep the board state current.
-   - Without a SWD probe, H723 bring-up uses DFU recovery, the LED code and the crash record. The `debugprobe` escalation (D-39) needs the user's go-ahead.
+## 5. Finish
 
-## 5. Record and finish
+1. Complete the PR description: every step ticked, deviations from the plan, validation and bench results or deferred checks, and the handoff.
+2. In the last commit, set the status row to `in review` (and an earlier row to `merged` if found merged). Push, then mark the PR ready (`gh pr ready <n>`).
+3. Tell the user what was built, the PR link, what to review and what is open. Then stop.
 
-1. Update `plans/multi_controller/status.md`:
-   - this phase `in review`, and an earlier one `merged` if it was found merged in step 1;
-   - its **handoff note** under Handoffs: what later phases can now use (with links to the READMEs that define it), known limits, and deviations from the design;
-   - notes for later phases: measurements, findings, anything the next phase must know, and which later scopes this PR edited. Keep it short.
-2. Update `phase-<id>.md` with any deviation from the agreed plan. Every step is ticked, and `Next:` says the phase is done.
-3. Commit with messages that say what changed and why, and push the branch. Open the PR with `gh pr create --base main`, or `--base multi_controller-v13` for M4a–M4c. The body holds:
-   - a summary and the plan link;
-   - what ran locally (from `build/validate/summary.txt`) and what is left to CI;
-   - bench results or deferred checks;
-   - the attribution line the session asks for.
+## PR description
 
-   Put the PR link in the status row and push that too.
-4. Tell the user what was built, the PR link, what to review and what is open. Then stop: the next phase starts when the user runs `/multi-phase` again or says go.
+```
+<summary>. Plan: plans/multi_controller/phase-<id>.md.
+
+## Steps
+- [ ] 1. <step> (tests: <tests>)
+
+## Validation
+Local (at <sha>): <checks, from build/validate/summary.txt>. Left to CI: <jobs>. ci:full: <yes/no>.
+Bench: <runs, results, evidence paths>. Deferred: <checklist entries>.
+
+## Handoff
+- Later phases can use: <what, with README links>
+- Known limits: <...>
+- Deviations from the design or plan: <...>
+- Roadmap scopes or notes this PR edited: <...>
+
+<the attribution line the session asks for>
+```

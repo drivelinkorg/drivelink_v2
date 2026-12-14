@@ -3,7 +3,7 @@ title: CLI (drivelink-cli)
 description: Complete reference for drivelink-cli global options, subcommands, REF syntax, agent flags, JSON/NDJSON envelopes, and exit codes.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
 `drivelink-cli` is DriveLink’s generic command-line client built on `libdrivelink`. It talks directly to a board over serial (`serial://...`), to a [virtual device](/drivelink_v2/reference/vdev/) over TCP (`tcp://...`), or through [`drivelink-agent`](/drivelink_v2/concepts/agent/) using `--device` and `--token`. Because it discovers every module schema from the board at runtime, the same binary works with any firmware layout.
 
@@ -11,6 +11,29 @@ import { Aside } from '@astrojs/starlight/components';
 drivelink-cli --endpoint serial:///dev/ttyUSB0 info
 drivelink-cli --endpoint tcp://127.0.0.1:8765 --json types
 ```
+
+## Where to find it
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    The DriveLink setup installs `drivelink-cli.exe` and `drivelink-vdev.exe` next to the app, in the folder you installed to. Setup does not add that folder to `PATH`, so run the CLI by its full path or from that folder. A current-user install goes to `%LOCALAPPDATA%\Programs\DriveLink` by default, and an all-users install to `C:\Program Files\DriveLink`. In PowerShell, for a current-user install:
+
+    ```powershell
+    & "$env:LOCALAPPDATA\Programs\DriveLink\drivelink-cli.exe" --help
+    ```
+
+    You should see the command list. The `config plan` catalogue, `planning.json`, sits in the same folder.
+  </TabItem>
+  <TabItem label="Ubuntu">
+    The `drivelink-cli` package installs `drivelink-cli` and `drivelink-vdev` in `/usr/bin`, so they are on your `PATH`. The desktop app's package depends on it, so installing the app installs the CLI too.
+
+    ```sh
+    drivelink-cli --help
+    ```
+
+    You should see the command list.
+  </TabItem>
+</Tabs>
 
 ## Global options
 
@@ -22,14 +45,14 @@ All global options must appear **before** the command name (except `--timeout-ms
 | `--json` | Off | Emit machine-readable JSON envelopes (or one NDJSON envelope per line for streaming commands). |
 | `--baud RATE` | `auto` | Serial baud rate: `auto` detects the board’s rate automatically, or pass a fixed rate (`9600`–`4000000`). Ignored for TCP endpoints. |
 | `--timeout-ms MS` | `1500` | Request or browse timeout in milliseconds (up to `60000`). |
-| `--device ALIAS\|ID12` | None | Connect through `drivelink-agent` to a configured device alias or 12-hex device ID. Requires a `tcp://` endpoint and a token. |
+| `--device ALIAS\|ID` | None | Connect through `drivelink-agent` to a configured device alias or a device ID (2–32 lowercase hex digits, as `info` prints it). Requires a `tcp://` endpoint and a token. |
 | `--token TOKEN` | `DRIVELINK_AGENT_TOKEN` | Shared secret for `drivelink-agent`. If omitted, the CLI falls back to the `DRIVELINK_AGENT_TOKEN` environment variable. |
 | `--client-name NAME` | `drivelink-cli` | Client label shown in `agent-clients` and lease status. The CLI always advertises client kind `cli`. |
-| `--lease` | Off | Take the control lease on the agent before executing the command (preempting any existing holder). Requires `--device`. Not supported with `ota-upload`. |
+| `--lease` | Off | Take the control lease on the agent before executing the command (preempting any existing holder). Requires `--device`. Not supported with `ota-upload`; among the `config` commands, only `config apply` accepts it. |
 | `--help` | — | Print usage and command list without opening any port. |
 
 <Aside type="note" title="Writes are never retried">
-  `drivelink-cli` verifies core protocol v12 before any mutation and never retries a write command automatically. A timeout on a write command has an unknown outcome; inspect device state (`info`, `instances`, `get`) before retrying.
+  `drivelink-cli` reads `info` and checks for core protocol v13 before any mutation, and never retries a write command automatically. A board with other firmware fails with `incompatible core protocol; expected v13` and exit code `6`; update its firmware, or use tools from the same release as the firmware. A timeout on a write command has an unknown outcome; inspect device state (`info`, `instances`, `get`) before retrying.
 </Aside>
 
 ## Reference syntax (`REF`)
@@ -42,7 +65,7 @@ Parameters, signals, inputs, and actions are addressed as `TYPE:INSTANCE:ITEM`. 
 
 | Command | Arguments | Purpose |
 | --- | --- | --- |
-| `info` | — | Read protocol/firmware version, build ID, descriptor hash, device ID (12 lowercase hex digits), name, `link_trial_ms`, flags, and running loops. |
+| `info` | — | Read protocol/firmware version, build ID, descriptor hash, device ID, name, `link_trial_ms`, flags, running loops, and the board identity. The device ID is 1–16 bytes, printed as two lowercase hex digits per byte: 6 bytes (12 digits) on an ESP32-S3, 12 bytes (24 digits) on the STM32H723. The board identity fields are numbers: `mcu_kind` (`1` ESP32-S3, `3` STM32H723), `core_count`, `board_id` (`1` ESP32-S3 DevKitC-1, `4` WeAct MiniSTM32H723), `hwcaps_hash` (the board's pin table) and `link_transport` (`1` UART, `2` USB). |
 | `name` | `[TEXT]` | Read the device name, or set it live (0–16 UTF-8 bytes without C0/C1 control characters; `name ""` clears). `save` persists it; `revert` restores it. |
 | `types` | — | List all module types supported by the board (including built-in system `0` and loop `5`). |
 | `items` | `TYPE` | List every parameter, signal, input, and action descriptor for `TYPE`. |
@@ -76,6 +99,13 @@ See [Configure from a file](/drivelink_v2/pc/config/) for the workflow and edito
 | `config diff` | `FILE [--patch] [--reset-defaults] [--force-device]` | Show changes and apply guards. A valid diff exits 0 even with changes. |
 | `config apply` | `FILE [--patch] [--reset-defaults] [--force-device] [--discard-pending] [--allow-safe-mode] [--no-save \| --reboot [--wait [--wait-timeout-ms N]]]` | Apply and save. `--reboot` only reboots when this apply saves reboot-required changes. `--wait` verifies the rebooted device. The default reconnect window is 15 seconds. |
 
+`config plan` fills in pins, units and timers marked `auto` ([Pins, units, and planning](/drivelink_v2/concepts/pins/) has a worked example):
+
+- Offline, name the main board with `--board` or `planning.board`: `esp32s3_devkit` or `weact_mini_stm32h723`. Name each aux node's board with `--aux-board LABEL=BOARD` or `planning.aux_boards`: `esp32s3_aux_devkit_spi` or `esp32s3_aux_devkit_i2c`. Offline, the flags win over the file. Connected, a board you name must match the connected one.
+- Offline, `--patch` needs `--baseline FILE`, a full earlier file whose assignments to keep. `--baseline` and `--uart-link-pins` work only offline, and `--uart-link-pins` only on a UART-linked board. `--expand` needs `--patch` and writes the full merged file instead of a patch.
+- `--output` must differ from the input, baseline and catalogue files. Without `--planning-data`, the CLI uses the `planning.json` installed beside it.
+- The report gives a status (`optimal`, `feasible`, `infeasible` or `exhausted`), diagnostics and the resolved fields; with `--json` they are `data.status`, `data.diagnostics` and `data.assignments`. Connected planning cannot read an aux board's identity yet: it warns `auxiliary board declaration has no matching live identity`, so check the aux hardware yourself before relying on the plan.
+
 Full files replace the layout. Use `--patch` to keep unlisted loops and instances. `--discard-pending` discards unsaved layout edits and restores saved live values before planning. If planning fails after cleanup, those edits stay discarded and the file is unapplied. A live-only apply checks that instances that were running or received a parameter write are running afterward. `--reboot --wait` checks every configured instance after reboot. Through an agent, `config diff` shows the lease guard and `config apply` accepts `--lease`. Config files exclude `link.*`. Finish any pending serial link change before using `config apply --reboot`.
 
 ### System, arming, and safety
@@ -87,25 +117,29 @@ Full files replace the layout. Use `--patch` to keep unlisted loops and instance
 | Command | Arguments | Purpose |
 | --- | --- | --- |
 | `arm` | — | Request `ARM`. Refusals exit with code `5` and report the wire `result` and `detail`. |
-| `disarm` | — | Send fast `DISARM` (`MSG_TYPE 0x03`), handled directly in UART RX. |
+| `disarm` | — | Send fast `DISARM` (`MSG_TYPE 0x03`), handled directly as the board receives it. |
 | `ack-fault` | — | Acknowledge a latched fault after its active condition has cleared while disarmed. |
 | `save` | — | Commit live parameters, device name, and pending layout/system settings to flash. |
 | `revert` | — | Revert live parameters and device name to the last saved configuration. |
 | `factory-reset` | — | Erase saved configuration and reboot to the factory layout. |
 | `reboot` | — | Reboot the board cleanly. When a serial link change is pending, prints the trial window and `link-confirm` command. |
-| `link-confirm` | — | Confirm an active serial link trial (`LINK_CONFIRM`) after changing `link.baud`, `link.tx_pin`, or `link.rx_pin` (see [Device settings](/drivelink_v2/pc/settings/)). |
+| `reboot-to-loader` | — | Reboot into the chip's ROM loader for flashing: ROM download mode on the ESP32-S3, ROM DFU on the STM32H723. Refused while armed. The virtual device refuses it as unsupported. |
+| `link-confirm` | — | Confirm an active serial link trial (`LINK_CONFIRM`) after changing `link.baud`, `link.tx_pin`, or `link.rx_pin` (see [Device settings](/drivelink_v2/pc/settings/)). UART-linked boards only: a board linked over USB refuses it, and any `link.*` change, with `UartSettingsUnavailable` (detail `63`). |
 | `exit-safe-mode` | — | Clear the crash counter and reboot out of safe mode. |
-| `bench-crash` / `bench-stall` | *(none)* / `LOOP DURATION_MS` | Test hooks enabled only in `CONFIG_CORE_BENCH_CRASH` firmware or `drivelink-vdev --allow-crash`. Rejected by normal firmware. |
+| `bench-crash` / `bench-stall` | *(none)* / `LOOP DURATION_MS` | Test hooks enabled only in `CONFIG_CORE_BENCH_CRASH` firmware or `drivelink-vdev --allow-crash`. Rejected by normal firmware. `--help` lists only `bench-stall`, but the CLI still accepts `bench-crash`. |
 
 ### Status, diagnostics, and events
 
 | Command | Arguments | Purpose |
 | --- | --- | --- |
 | `status` | `[COUNT]` | Stream periodic status frames (`0x80`). Omit `COUNT` to watch until `Ctrl+C`. |
-| `events` | `[COUNT]` | Watch diagnostic (`0xC0`) and core (`0xC1`) events. |
+| `events` | `[COUNT]` | Watch diagnostic (`0xC0`) and core (`0xC1`) events. Each diagnostic record carries an `error_category` and the raw platform `error` (see [Diagnostic codes](/drivelink_v2/reference/codes/#diagnostic-codes)). |
 | `diag-info` | — | Read diagnostic uptime, reset reason, instance counts, safe-mode flag, and drop counters. |
 | `diag-entries` | — | List all allocated diagnostic slots with `occurred`/`active` state and counts. |
 | `diag-clear` | — | Clear `occurred` bits and zero diagnostic counts (does not clear active faults or acknowledge `Fault`). |
+| `task-stats` | — | List the board's tasks, one row each: `name`, `free_bytes` of stack, and core placement (`requested`, `initial`, `initial_cpu`, `effective`, `cpu`). Names are `main`, `link_rx`, `link_tx`, `diag`, `timer`, `core_cfg`, `usb_service`, `watchdog` and `core_loop_N`; only the STM32H723 reports `usb_service` and `watchdog`. A placement of `-1` is no core affinity and `-2` is unavailable. |
+| `heap-stats` | — | Read the task heap: `free_bytes`, `min_free_bytes` (lowest since boot) and `largest_free_bytes`. Only the STM32H723 reports values; the ESP32-S3 and the virtual device report zeros (unavailable). |
+| `crash-record` | — | Read the last reset: `reset_reason` and `kind` (`0` reset only, `1` panic, `2` watchdog). A panic or watchdog record adds `cpu`, `pc`, `cause`, `address`, `task` and `elf_sha256`, the build that crashed, so you can match addresses to the right firmware. |
 
 ### Groups, streams, and manual commands
 
@@ -150,8 +184,8 @@ Full files replace the layout. Use `--patch` to keep unlisted loops and instance
 | Command | Arguments | Purpose |
 | --- | --- | --- |
 | `agent-browse` | `[--timeout-ms N]` | Discover LAN agents over mDNS (`_drivelink._tcp`, default `1500` ms, range `100–10000` ms). Takes no `--endpoint`, `--device`, `--token`, or `--lease`. |
-| `agent-devices` | — | List all configured devices, online status, and lease holders on an agent (requires `--endpoint tcp://...` and token; omit `--device`). |
-| `agent-clients` | — | List all clients connected to `--device` and highlight the current lease holder. |
+| `agent-devices` | — | List all configured devices, online status, and lease holders on an agent (requires `--endpoint tcp://...` and token; omit `--device`). Each line reads `ALIAS online\|offline ID NAME ENDPOINT clients=N`, plus `holder=CLIENT_ID:NAME (KIND)` when a client holds the lease. |
+| `agent-clients` | — | List all clients connected to `--device` as `CLIENT_ID NAME (KIND)`, with `[holder]` on the current lease holder. |
 
 <Aside type="caution" title="Agent lease lifetime for CLI processes">
   Each `drivelink-cli` invocation is a separate agent client. When a CLI process exits, `drivelink-agent` ends its lease (disarming the board) and clears its group slots. Running `--lease arm` on its own disarms immediately when the command returns; use `cmd-run`, `testgen-run`, the desktop app, or ROS 2 for sustained armed sessions.

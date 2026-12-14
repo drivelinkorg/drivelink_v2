@@ -22,8 +22,6 @@ add_test(NAME host-integration COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOU
 set_tests_properties(host-integration PROPERTIES TIMEOUT 180
   ENVIRONMENT "DRIVELINK_EXPECTED_VDEV_VERSION=${DRIVELINK_VERSION}-vdev;DRIVELINK_EXPECTED_VDEV_BUILD_ID=${DRIVELINK_VDEV_RESOLVED_BUILD_ID}")
 
-add_test(NAME host-cli-golden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_golden.py --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
-set_tests_properties(host-cli-golden PROPERTIES TIMEOUT 90)
 add_test(NAME host-aux-bus-bench-script COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_aux_bus_bench.py)
 set_tests_properties(host-aux-bus-bench-script PROPERTIES TIMEOUT 30)
 add_test(NAME host-aux-hil-bench-script COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_aux_hil_bench.py)

@@ -17,19 +17,20 @@ encrypted: SHA-256 checks integrity, not authenticity.
 | STATUS 6 | empty | 89 bytes, below |
 
 Exact lengths are required. WRITE length is 1..512; size is 1..slot capacity
-(4 MiB on F9). An overrun is rejected, never clamped. Response space is checked
+(4 MiB on the S3, 917,504 bytes on the H723). An overrun is rejected, never clamped. Response space is checked
 before any side effect. All mutations require disarmed, even ABORT/CONFIRM.
 STATUS is read-only and works armed and in safe mode. OTA needs no loop or
 working module and can repair firmware while the core is in safe mode.
 
 A device without an update slot reports STATUS Idle with slot capacity 0, no
 pending confirmation and equal running and boot slots: OTA is unsupported
-(the H723 until M9, D-121). BEGIN then returns InvalidArgument/Unsupported (1/9)
+(D-121). The H723 reports this when its external NOR does not answer. BEGIN then returns InvalidArgument/Unsupported (1/9)
 after the disarmed check and never enters Error, so ARM stays available;
 ABORT and CONFIRM succeed without effect. The SDK refuses an upload to such a
 device before BEGIN, and rejects capacity 0 in any other state as malformed.
 
-BEGIN starts the inactive slot with IDF sequential erasure. The SHA is over
+BEGIN starts the inactive slot (IDF sequential erasure on the S3, the NOR
+staging slot on the H723). The SHA is over
 every byte of the application .bin, including its appended checksum/hash.
 Repeating BEGIN with the identical size/hash in Receiving returns the existing
 offset without erasing data; a different active transfer returns Busy/OtaActive.
@@ -50,7 +51,8 @@ retried requests use fresh ordinary correlation IDs and identical chunk data.
 FINISH needs all declared bytes, the expected complete-file SHA, and a valid app
 descriptor matching the running MCU and board ID. A missing, invalid or wrong-target
 descriptor returns OtaImage and remains Receiving until ABORT. The S3 also runs
-ESP-IDF image validation. FINISH prepares the candidate and leaves boot selection untouched.
+ESP-IDF image validation; the H723 reads the staged bytes back from NOR and
+checks their SHA-256 and descriptor again. FINISH prepares the candidate and leaves boot selection untouched.
 It does not reboot. Repeating FINISH in Ready succeeds without another write.
 Incomplete data returns WrongState; a hash mismatch returns OtaHash and remains
 Receiving until ABORT. Backend/IDF image failures enter Error with a diagnostic.
@@ -80,6 +82,24 @@ back; there is no confirmation timeout. CONFIRM is idempotent on an already
 confirmed image. Do not repeat REBOOT merely because its reply was lost: a
 second reset of an unconfirmed candidate is itself a rollback request.
 
+## H723 slots
+
+The H723 runs its app from internal flash (sectors 1–7, 917,504 bytes) and
+has no second internal slot. Its two logical slots are a generation bit in
+the boot-state journal on the external NOR (D-140). BEGIN and WRITE fill the
+NOR `staging` slot, erasing 4 KiB sectors as writes advance. The commit
+appends an install request to the journal; STATUS then reports the other
+logical slot as boot_slot. At the next reset the loader backs the running
+app up to the NOR `previous` slot, programs the staged image, flips the
+generation bit and starts it once, pending confirmation (D-141). CONFIRM
+journals it as confirmed. A reset without CONFIRM makes the loader restore
+the `previous` copy and flip the bit back, so the old slot number and ELF
+hash return and the host sees a rollback. Every step is journalled per
+128 KB flash sector, so a power cut during the backup, the programming or a
+rollback finishes at the next boot (D-144, D-145). A loader that cannot
+read the NOR launches a valid internal app as before; recovery from an
+erased or damaged app is ROM DFU.
+
 ## STATUS
 
 The successful body is exactly:
@@ -105,7 +125,9 @@ the last known values and must not be trusted to confirm an image.
 Stages: None 0, Info 1, Begin 2, Write 3, Read 4, Finish 5, Select 6,
 Abort 7, Confirm 8. Non-error state has error/stage zero. Error retains the
 portable error category, raw backend error and stage. Categories match
-[diagnostics](diag.md). The raw field is an ESP-IDF `esp_err_t` on S3 and -1 natively.
+[diagnostics](diag.md). The raw field is an ESP-IDF `esp_err_t` on S3, -1 natively, and on the H723
+-2001 NOR unavailable, -2002 NOR or journal I/O, -2003 wrong journal state,
+-2004 size and -2005 image.
 `core.OtaFailed` (0x0107) reports the same stage in arg0 and offset in arg1.
 
 ## App descriptor

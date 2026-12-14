@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bench.inventory import RESERVED_GPIOS, PortSpec, load_inventory
+from bench.inventory import HARNESS_V1_SIGNAL_PINS, RESERVED_GPIOS, PortSpec, load_inventory
 
 ROOT = Path(__file__).resolve().parents[4]
 EXAMPLE_TOML = ROOT / 'docs' / 'bench.example.toml'
@@ -51,6 +51,54 @@ class InventoryTest(unittest.TestCase):
         explicit = PortSpec(role='main', port='COM9')
         self.assertEqual(explicit.resolve(), 'COM9')
 
+    def test_select_two_boards_and_keep_legacy_s3_default(self):
+        template = EXAMPLE_TOML.read_text(encoding='utf-8')
+        renamed = template.replace('boards.h723', 'boards.weact').replace('unconnected = []', 'unconnected = ["PA0"]')
+        path = self.write_toml(renamed)
+        s3 = load_inventory(path)
+        h723 = load_inventory(path, 'weact')
+        self.assertEqual((s3.main.kind, s3.main.flash), ('esp32s3', 'esptool'))
+        self.assertEqual((h723.main.name, h723.main.kind, h723.main.flash), ('weact', 'h723', 'dfu'))
+        self.assertEqual(h723.harness.stm32_unconnected, ('PA0',))
+        self.assertIsNone(h723.fixture)
+        self.assertIsNone(h723.aux)
+        self.assertEqual(h723.equipment.tags, ('bare',))
+        with self.assertRaisesRegex(ValueError, 'choose from'):
+            load_inventory(path, 'missing')
+        legacy = self.write_toml(template[:template.index('[boards.h723]')]
+                                 + template[template.index('[boards.aux]'):])
+        self.assertEqual(load_inventory(legacy).main, s3.main)
+
+    def test_digest_covers_only_the_selected_board(self):
+        base = EXAMPLE_TOML.read_text(encoding='utf-8')
+        s3_edit = base.replace('pwm = 39\ndir = 40\nservo = 16\n', 'pwm = 39\ndir = 40\n')
+        h723_edit = base.replace('unconnected = []', 'unconnected = ["PA0"]')
+        self.assertNotEqual(s3_edit, base)
+        self.assertNotEqual(h723_edit, base)
+        original = {board: load_inventory(self.write_toml(base), board).sha256 for board in ('main', 'h723')}
+        # An S3 harness edit leaves a pending H723 recovery valid, and the reverse.
+        self.assertEqual(load_inventory(self.write_toml(s3_edit), 'h723').sha256, original['h723'])
+        self.assertNotEqual(load_inventory(self.write_toml(s3_edit), 'main').sha256, original['main'])
+        self.assertEqual(load_inventory(self.write_toml(h723_edit), 'main').sha256, original['main'])
+        self.assertNotEqual(load_inventory(self.write_toml(h723_edit), 'h723').sha256, original['h723'])
+        # Shared bench identity and formatting: identity changes both, whitespace changes neither.
+        renamed = base.replace('name = "desk-1"', 'name = "desk-2"')
+        self.assertTrue(all(load_inventory(self.write_toml(renamed), board).sha256 != original[board]
+                            for board in original))
+        reformatted = '# reviewed\n' + base.replace('kind = "h723"', 'kind  =  "h723"')
+        self.assertEqual({board: load_inventory(self.write_toml(reformatted), board).sha256
+                          for board in original}, original)
+
+    def test_refuses_h723_mismatched_identity_flash_and_wiring(self):
+        base = EXAMPLE_TOML.read_text(encoding='utf-8')
+        for bad in (base.replace('flash = "dfu"', 'flash = "esptool"'),
+                    base.replace('device_id = "0123456789ABCDEF01234567"', 'device_id = "ABCDEF"'),
+                    base.replace('usb_serial = "0123456789ABCDEF01234567"', 'usb_serial = "fake"'),
+                    base.replace('unconnected = []', 'unconnected = ["PA0", "PA0"]'),
+                    base.replace('tags = ["bare"]', 'tags = ["bare", "fixture"]')):
+            with self.subTest(inventory=bad), self.assertRaises(ValueError):
+                load_inventory(self.write_toml(bad), 'h723')
+
     def test_invalid_schemas_raise_value_error(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')
         cases = (
@@ -65,6 +113,9 @@ class InventoryTest(unittest.TestCase):
             ('bad fixture board_id', base.replace('board_id = "4bda4c051b115dbb"', 'board_id = "bad"')),
             ('duplicate reset target id', base + 'aux = 0\n'),
             ('out of range reset target id', base.replace('main = 0', 'main = 256')),
+            ('swapped reset target', base.replace('main = 0', 'main = 1')),
+            ('different flash board', base.replace('picoboot_serial = "4BDA4C051B115DBB"',
+                                                  'picoboot_serial = "0000000000000000"')),
         )
         for label, text in cases:
             with self.subTest(label):
@@ -80,6 +131,30 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(len(rows), 45)
         pins = {pin for pin in range(49) if rows.get(str(pin), 'no') != 'yes'}
         self.assertEqual(RESERVED_GPIOS, pins)
+
+    def test_harness_v1_keeps_fixture_pins_out_of_bare_roles_and_pools(self):
+        template = EXAMPLE_TOML.read_text(encoding='utf-8')
+        template = template.replace('unconnected = [1, 2, 16, 39, 40, 41, 42, 47]',
+                                    'unconnected = [1, 2, 6, 7, 41, 42, 47]')
+        template = template.replace('pwm = 39\ndir = 40\nservo = 16', 'pwm = 1\ndir = 6\nservo = 7')
+        roles = '\n[harness.fixture_roles]\npwm = 39\ndir = 40\nservo = 16\nenc_a = 17\nenc_b = 18\n'
+        valid = template + roles
+        inv = load_inventory(self.write_toml(valid))
+        self.assertEqual(inv.harness.fixture_roles, HARNESS_V1_SIGNAL_PINS)
+        self.assertEqual(inv.pin_for('pwm'), 1)
+        self.assertEqual(inv.fixture_pin_for('pwm'), 39)
+        self.assertEqual(inv.fixture_pin_for('enc_a'), 17)
+        self.assertEqual(inv.fixture_qualification_reasons(), [])
+        self.assertEqual(inv.unattended_pin_reasons(('pwm', 'dir', 'servo')), [])
+        self.assertEqual(inv.pool_pins((16, 39, 40, 17, 18)), ())
+        unqualified = load_inventory(EXAMPLE_TOML)
+        self.assertTrue(any('fixture_roles' in r for r in unqualified.fixture_qualification_reasons()))
+        for bad in (valid.replace('pwm = 1\n', 'pwm = 39\n'),
+                    valid.replace('7, 41', '7, 16, 41'),
+                    valid.replace('enc_b = 18', 'enc_b = 8'),
+                    valid.replace('revision = "v1"', 'revision = "none"')):
+            with self.subTest(inventory=bad), self.assertRaises(ValueError):
+                load_inventory(self.write_toml(bad))
 
 
 if __name__ == '__main__':

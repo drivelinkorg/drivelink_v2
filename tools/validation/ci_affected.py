@@ -26,8 +26,12 @@ CI_JOBS = {
     'firmware-package': config.CiJob(('fw-s3-package',)),
     'fw-h723': config.CiJob(('fw-h723',)),
     'fixture': config.CiJob(('fixture',)),
+    # docs.yml is the guide's PR check, so a guide change alone doesn't build the
+    # packages this job needs; it runs on PRs when its own inputs change (the
+    # screenshot list is rendered by host-linux-tests and checked here).
     'guide-preview': config.CiJob(('guide',), needs=('host-linux-tests', 'firmware-package', 'apt-repo'),
-                                   inputs=('tools/apt_repo.py', 'tools/package_fw.py')),
+                                   inputs=('tools/apt_repo.py', 'tools/package_fw.py', 'guide/screenshots.json'),
+                                   pr_checks=False),
     'hil-unit': config.CiJob(('hil-unit',)),
     'native-tests': config.CiJob(('gen', 'native', 'aux-native')),
 }
@@ -70,30 +74,33 @@ SELECTS_ALL = ['.github', 'tools/validate.py', 'tools/validation', 'tools/ci.Doc
 def affected(rev):
     """(check names, job names, reason): the checks the commits since the merge
     base with `rev` touch, and the CI jobs whose own `inputs` they touch. No
-    revision, a change in SELECTS_ALL, or a git error selects every check
-    (fail open)."""
+    revision, a change in SELECTS_ALL, or a git error selects every check and
+    job (fail open)."""
     everything = [c.name for c in checks.CHECKS]
+    all_jobs = list(CI_JOBS)
     if rev is None:
-        return everything, [], 'no base revision: every check'
+        return everything, all_jobs, 'no base revision: every check'
 
     def changed(*spec):
         return state.git('diff', '--name-only', f'{rev}...HEAD', '--', *spec).strip()
     try:
         if changed(*SELECTS_ALL):
-            return everything, [], f"{' or '.join(SELECTS_ALL)} changed: every check"
+            return everything, all_jobs, f"{' or '.join(SELECTS_ALL)} changed: every check"
         selected_checks = [c.name for c in checks.CHECKS if changed(*checks.check_pathspec(c))]
         jobs = [job for job, spec in CI_JOBS.items() if spec.inputs and changed(*spec.inputs)]
         return selected_checks, jobs, f'changes since {rev}'
     except (OSError, subprocess.CalledProcessError) as error:
         detail = getattr(error, 'stderr', b'') or b''
         detail = detail.decode('utf-8', 'replace').strip() or str(error)
-        return everything, [], f'git diff failed ({detail}): every check'
+        return everything, all_jobs, f'git diff failed ({detail}): every check'
 
 
-def ci_jobs(selected_checks, jobs=()):
-    """{job: run} for CI_JOBS: a job runs when one of its checks is selected,
-    it is in `jobs` (its own inputs changed), or a running job needs it."""
-    run = {job for job, spec in CI_JOBS.items() if set(spec.checks) & set(selected_checks)} | set(jobs)
+def ci_jobs(selected_checks, jobs=(), pr=False):
+    """{job: run} for CI_JOBS: a job runs when one of its checks is selected
+    (on a PR, only for jobs with pr_checks), it is in `jobs` (its own inputs
+    changed), or a running job needs it."""
+    run = {job for job, spec in CI_JOBS.items()
+           if (spec.pr_checks or not pr) and set(spec.checks) & set(selected_checks)} | set(jobs)
     pending = list(run)
     while pending:
         for need in CI_JOBS[pending.pop()].needs:
@@ -116,10 +123,10 @@ def print_affected(rev, full=False):
     """Print the selection for CI. `full` (the ci:full PR label) selects every
     check and job on every architecture, whatever the commits touch."""
     if full:
-        selected_checks, own, reason = [c.name for c in checks.CHECKS], [], 'ci:full: every check'
+        selected_checks, own, reason = [c.name for c in checks.CHECKS], list(CI_JOBS), 'ci:full: every check'
     else:
         selected_checks, own, reason = affected(rev)
-    jobs = ci_jobs(selected_checks, own)
+    jobs = ci_jobs(selected_checks, own, pr=rev is not None)
     arches = list(CI_ARCHES if (rev is None or full or reason.startswith('git diff failed')) else PR_ARCHES)
     matrices = ci_matrices(arches)
     if reason.startswith('git diff failed') and config.GROUPS:

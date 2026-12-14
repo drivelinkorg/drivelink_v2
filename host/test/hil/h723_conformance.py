@@ -20,7 +20,8 @@ sys.path.insert(0, str(HERE.parent))
 
 from hil._conformance import H723_TYPES, MODULE_CATALOG, check_accounting, run_conformance_suite  # noqa: E402
 from bench import Device, as_endpoint  # noqa: E402
-from bench.lock import BenchLock  # noqa: E402
+from bench.lock import BenchLock, require_recovered  # noqa: E402
+from bench.safety import checked_board  # noqa: E402
 
 # Only after `hil` is imported: tools/hil.py, a regular module, would win over
 # the hil namespace package.
@@ -40,7 +41,9 @@ def main(argv=None):
     except Unavailable as error:
         parser.error(str(error))
     cli = Device(cli_path, as_endpoint(args.port))
-    with BenchLock(h723_lock_path(), command='h723_conformance.py'):
+    with BenchLock(h723_lock_path(), command='h723_conformance.py') as lock:
+        require_recovered(lock.path, 'h723')
+        checked_board(cli, cli.connect()['device_id'], 'h723')
         summary = run_conformance_suite(cli, target='h723', mode='pinless', catalog=MODULE_CATALOG)
     if args.out:
         args.out.write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')

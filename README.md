@@ -17,7 +17,7 @@ To install a release and operate a device, start with the [user guide](https://d
 | [Wire specifications](docs/protocol/) | Message formats and device behavior. See [adding a module type](docs/adding-a-module.md) for the extension workflow. |
 | [Tools](tools/) | Definition generation, guide build/check/combine, validation, packaging, and bench builds. |
 | [Architecture](docs/architecture.md) | How the firmware, host and robot integrations fit together. |
-| [Plans](plans/) | Pending hardware checks, the bench log and archived plans. |
+| [Plans](plans/) | Pending hardware checks, the bench log and the plans for work in progress. |
 
 ## Validation
 

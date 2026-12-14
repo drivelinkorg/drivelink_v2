@@ -182,10 +182,25 @@ The smoke scripts keep their command lines and import shared helpers from
 [bench]
 name = "desk-1"
 
-[boards.main]            # DriveLink
+[boards.main]            # ESP32-S3 (legacy default when kind is omitted)
+kind = "esp32s3"
+flash = "esptool"
 device_id = "…"          # as `info` reports it; preflight refuses another board
 protocol = { usb_serial = "5A7B…", role = "main" }   # CH343 → COMx
-console  = { usb_serial = "…", role = "main-console" }   # native USB
+
+[boards.h723]
+kind = "h723"
+flash = "dfu"
+device_id = "0123456789ABCDEF01234567"
+protocol = { usb_serial = "0123456789ABCDEF01234567" }
+
+[boards.h723.harness]
+unconnected = []         # physically verified STM32 header pin names
+
+[boards.h723.equipment]
+tags = ["bare"]
+driver_supply = false
+motor = false
 
 [boards.aux]             # second S3 devkit
 console = { usb_serial = "…", role = "aux-console" }
@@ -199,7 +214,7 @@ pwm = 39
 dir = 40
 
 [equipment]
-tags = ["bare", "console", "aux-pair"]     # + "fixture", "imu", "motor" …
+tags = ["bare", "aux-pair"]     # + "fixture", "imu", "motor" …
 driver_supply = false    # must be false for any unattended run
 motor = false
 
@@ -207,19 +222,23 @@ motor = false
 usb_serial = "E661…"
 ```
 
-- **Lock.** The primary Git checkout’s `build/hil/bench.lock` is shared
-  across its worktrees. Separate clones can set the same absolute
-  `DRIVELINK_BENCH_LOCK`. The lock records PID, host, command and start
-  time. A3 records stale-owner takeover, guards WSL lending through detach,
-  and reports contention before GUI bench tests open the port.
+- **Lock.** One main-board lock and recovery record per kind, shared across
+  worktrees. The S3 keeps `bench.lock`, and the WeAct uses `bench-h723.lock`.
+  Separate clones use the same absolute `DRIVELINK_BENCH_LOCK` and optional
+  `DRIVELINK_H723_BENCH_LOCK`. An override that names another board's lock
+  or `fixture.lock` is refused. Fixture and wired aux workflows hold their own
+  equipment locks alongside the applicable board lock. The lock records PID,
+  host, command and start time. A3 records stale-owner takeover, guards WSL
+  lending through detach, and reports contention before GUI tests open the port.
 
 ## 7. Runner — `tools/hil.py`
 
 ```
-hil.py run [--suite bare|bare-bench|aux-pair|fixture|nightly] [--only EXPR]
-hil.py status            # inventory, ports present, boards answering, lock, last run
+hil.py run [--board NAME] [--suite bare|bare-bench|aux-pair|fixture|nightly] [--only EXPR]
+hil.py status [--board NAME]   # selected board, ports, lock and last run
 hil.py lock | unlock     # show the owner or clear a provably stale lock
-hil.py review RUN        # validate run evidence offline\nhil.py recover RUN       # verify and complete a recorded normal-image restore
+hil.py review RUN        # validate run evidence offline
+hil.py recover RUN       # verify and complete a recorded normal-image restore
 hil.py log RUN [--write] # draft the hardware-log row
 ```
 
@@ -494,29 +513,21 @@ The RP2350 also replaces the STM32H723 planned for aux Phase 12 (§12.5).
 
 ### 12.3 Channels
 
-- **Capture.** Up to 8 inputs. Each edge is timestamped by a PIO counter at
-  the system clock (6.7 ns at 150 MHz). The firmware reduces edges to
-  period, high time and edge counts, or streams raw edges.
-- **Outputs.** Static levels, quadrature (rate, direction, index,
-  glitches, A/B skew) and the plant emulator (D1).
+- **Capture.** Up to 4 simultaneous channels in Harness v1 (`GP6` `pwm`, `GP7` `dir`, `GP8` `servo`, `GP2` `loop_rx0`). Each edge is timestamped in lockstep by a shared `pio0` 5-cycle counter at `30.0 MHz` (`33.33 ns/tick`, exact `30 ticks/µs` at `150 MHz` `sys_clk`). Sample spacing during an edge handler can reach 10 clocks. The fixture expires captures at 70 s to keep each trace in a single timestamp epoch. DMA drains into per-channel 4,096-word RAM ring buffers (`FDEBUG.RXSTALL` and ring overwrites reported in `overflow_count`). Firmware reduces edges on-device into `ChannelSummary` and optionally emits `0x81` `BULK_EDGE_STREAM` chunks for host multi-channel correlation.
+- **Outputs.** Firmware-guarded GPIO read/drive (`PinPolicy` rejects driving read-only capture or reset pins inside the fixture), `150 MHz` (`6.67 ns`) `pio1` quadrature + glitch generator (`1 Hz–500 kHz`, `20–50,000 ns` glitches, `TXSTALL` underrun detection, and automatic Hi-Z teardown on disconnect/reset/stop), and the plant emulator (D1).
 - **Bus targets.** An I2C target (BNO055 register model, faults) and a UART.
-- **Reset lines.** Open-drain only: DriveLink EN and GPIO0, aux EN and
-  GPIO0.
+- **Reset lines.** Open-drain only: DriveLink EN and GPIO0, aux EN and GPIO0.
 
-### 12.4 Self-qualification
+### 12.4 Self-qualification & clock verification
 
-Two shared loop pairs on the Pico 2 (`GP0 → GP2` and `GP1 → GP3`, each
-through a `330 Ω` series resistor) verify the fixture before a run:
+Two shared loop pairs on the Pico 2 (`GP0 → GP2` and `GP1 → GP3`, each through a `330 Ω` series resistor) and a per-run host-clock sanity check verify the fixture:
 
-1. Generate PWM on `GP0` at three frequencies (`1 kHz`, `20 kHz`, `100 kHz`)
-   and measure period/duty on `GP2`.
-2. Generate quadrature A/B on `GP0`/`GP1` at two rates (`1 kHz` forward,
-   `50 kHz` reverse) and verify edge rate, 90° phase, and direction on
-   `GP2`/`GP3`.
-3. Compare against the fixture's stated resolution.
-4. Record the result in the report.
-
-The run refuses to start if the error is out of range.
+1. Generate PWM on `GP0` at four points (`1 kHz @ 50%`, `20 kHz @ 25%`, `100 kHz @ 75%`, `50 Hz / 1500 µs`) and measure period/duty/pulse on `GP2` through the production `pio0` capture engine.
+2. Run a `10 ms` `time_us_64()` vs `pio0` tick check (`expected = (capture_tick_hz * 10,000) / 1,000,000 = 300,000` ticks at `30 MHz`, `±0.5%`), proving `PLL_SYS` matches the 1 MHz XOSC timer.
+3. Explicitly release and verify `GP0` (`PWM` disabled, `GPIO_FUNC_SIO` input, `GP2` quiescent) before claiming `GP0`/`GP1` for quadrature.
+4. Generate quadrature A/B on `GP0`/`GP1` at two rates (`1 kHz` forward, `50 kHz` reverse) using `pio1` and verify edge rate, 90° phase, direction, and zero `TXSTALL` underruns on `GP2`/`GP3` (`pio0` SM0+SM1 cycle-locked).
+5. The intra-Pico checks cover the exercised PIO/DMA paths and capture-to-timer ratio with the shared 12 MHz reference. Every run also compares the Pico's `time_us_64()` (`GET_CLOCK`) against the host's monotonic clock (`±0.5%` over `≥ 60 s` in `hil.py`, or `max(0.5%, (rtt1 + rtt2 + 20 ms) / dt_host)` over `≥ 5 s` in short `-k` dev runs). A large round-trip bound makes the check inconclusive. C2b logs a one-time comparison against the S3's independent 40 MHz crystal at the tested waveform settings.
+6. Record the result in the report. The run refuses to start if any check is out of range.
 
 ### 12.5 Harness v1 — DriveLink pin plan (finalized in C1)
 

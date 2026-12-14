@@ -363,5 +363,350 @@
     "stdout": "timestamp_us,counter,112:0:1\n77,65535,1.5\n",
     "stderr": "",
     "code": 0
+  },
+  {
+    "command": [
+      "info"
+    ],
+    "json": false,
+    "stdout": "board_id: 1\nbuild_id: 0123456789abcdef\ncapture_capacity: 4096\ncore_count: 2\ndescriptor_hash: 123\ndevice_id: 02444c000001\nfirmware_version: replay\nflags: 0\nhwcaps_hash: 123\nlink_transport: 1\nlink_trial_ms: 0\nloops:\n  (empty)\nmax_payload: 1024\nmcu_kind: 1\nname: \nprotocol_version: <protocol_version>\nrunning_instances: 2\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "command": [
+      "types"
+    ],
+    "json": false,
+    "stdout": "[0]\n  loop_mask: 0\n  name: loop\n  type: 5\n[1]\n  loop_mask: 1\n  name: replay.mock\n  type: 112\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "command": [
+      "items",
+      "112"
+    ],
+    "json": false,
+    "stdout": "[0]\n  args:\n    (empty)\n  blob_direction: 0\n  default_bits: 0\n  description: Replay item\n  flags: 0\n  has_max: false\n  has_min: false\n  id: 1\n  is_source: false\n  kind: 1\n  max_bits: 0\n  min_bits: 0\n  name: sample\n  ref: \n  results:\n    (empty)\n  runs_in: 0\n  unit: rad\n  value_type: 5\n[1]\n  args:\n    (empty)\n  blob_direction: 0\n  default_bits: 100\n  description: Replay parameter\n  flags: 0\n  has_max: true\n  has_min: true\n  id: 2\n  is_source: false\n  kind: 0\n  max_bits: 1000\n  min_bits: 0\n  name: gain\n  ref: \n  results:\n    (empty)\n  runs_in: 0\n  unit: \n  value_type: 2\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "command": [
+      "get",
+      "112:0:2"
+    ],
+    "json": false,
+    "stdout": "pending_reboot: false\nresult: 0\ntyped_values:\n  [0]\n    100\nvalues:\n  [0]\n    100\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "command": [
+      "set",
+      "112:0:2=200"
+    ],
+    "json": false,
+    "stdout": "pending_reboot: false\nresult: 0\ntyped_values:\n  [0]\n    200\nvalues:\n  [0]\n    200\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "command": [
+      "get",
+      "112:0:9"
+    ],
+    "json": false,
+    "stdout": "",
+    "stderr": "error: item not found in device descriptors\n",
+    "code": 2
+  },
+  {
+    "command": [
+      "set",
+      "112:0:2=oops"
+    ],
+    "json": false,
+    "stdout": "",
+    "stderr": "error: invalid value: oops\n",
+    "code": 2
+  },
+  {
+    "command": [
+      "set",
+      "112:0:1=1"
+    ],
+    "json": false,
+    "stdout": "",
+    "stderr": "error: get/set accepts parameter items\n",
+    "code": 2
+  },
+  {
+    "command": [
+      "arm"
+    ],
+    "json": false,
+    "stdout": "",
+    "stderr": "error: device rejected request (result=1, detail=41)\n",
+    "code": 5
+  },
+  {
+    "command": [
+      "unknown-command"
+    ],
+    "json": false,
+    "stdout": "",
+    "stderr": "error: unknown command: unknown-command\n",
+    "code": 2
+  },
+  {
+    "command": [
+      "info"
+    ],
+    "json": true,
+    "stdout": [
+      {
+        "data": {
+          "board_id": 1,
+          "build_id": "0123456789abcdef",
+          "capture_capacity": 4096,
+          "core_count": 2,
+          "descriptor_hash": 123,
+          "device_id": "02444c000001",
+          "firmware_version": "replay",
+          "flags": 0,
+          "hwcaps_hash": 123,
+          "link_transport": 1,
+          "link_trial_ms": 0,
+          "loops": [],
+          "max_payload": 1024,
+          "mcu_kind": 1,
+          "name": "",
+          "protocol_version": "<protocol_version>",
+          "running_instances": 2
+        },
+        "ok": true
+      }
+    ],
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "command": [
+      "types"
+    ],
+    "json": true,
+    "stdout": [
+      {
+        "data": [
+          {
+            "loop_mask": 0,
+            "name": "loop",
+            "type": 5
+          },
+          {
+            "loop_mask": 1,
+            "name": "replay.mock",
+            "type": 112
+          }
+        ],
+        "ok": true
+      }
+    ],
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "command": [
+      "items",
+      "112"
+    ],
+    "json": true,
+    "stdout": [
+      {
+        "data": [
+          {
+            "args": [],
+            "blob_direction": 0,
+            "default_bits": 0,
+            "description": "Replay item",
+            "flags": 0,
+            "has_max": false,
+            "has_min": false,
+            "id": 1,
+            "is_source": false,
+            "kind": 1,
+            "max_bits": 0,
+            "min_bits": 0,
+            "name": "sample",
+            "ref": "",
+            "results": [],
+            "runs_in": 0,
+            "unit": "rad",
+            "value_type": 5
+          },
+          {
+            "args": [],
+            "blob_direction": 0,
+            "default_bits": 100,
+            "description": "Replay parameter",
+            "flags": 0,
+            "has_max": true,
+            "has_min": true,
+            "id": 2,
+            "is_source": false,
+            "kind": 0,
+            "max_bits": 1000,
+            "min_bits": 0,
+            "name": "gain",
+            "ref": "",
+            "results": [],
+            "runs_in": 0,
+            "unit": "",
+            "value_type": 2
+          }
+        ],
+        "ok": true
+      }
+    ],
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "command": [
+      "get",
+      "112:0:2"
+    ],
+    "json": true,
+    "stdout": [
+      {
+        "data": {
+          "pending_reboot": false,
+          "result": 0,
+          "typed_values": [
+            100
+          ],
+          "values": [
+            100
+          ]
+        },
+        "ok": true
+      }
+    ],
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "command": [
+      "set",
+      "112:0:2=200"
+    ],
+    "json": true,
+    "stdout": [
+      {
+        "data": {
+          "pending_reboot": false,
+          "result": 0,
+          "typed_values": [
+            200
+          ],
+          "values": [
+            200
+          ]
+        },
+        "ok": true
+      }
+    ],
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "command": [
+      "get",
+      "112:0:9"
+    ],
+    "json": true,
+    "stdout": [
+      {
+        "detail": 0,
+        "error": "item not found in device descriptors",
+        "exit_code": 2,
+        "ok": false,
+        "result": 0
+      }
+    ],
+    "stderr": "",
+    "code": 2
+  },
+  {
+    "command": [
+      "set",
+      "112:0:2=oops"
+    ],
+    "json": true,
+    "stdout": [
+      {
+        "detail": 0,
+        "error": "invalid value: oops",
+        "exit_code": 2,
+        "ok": false,
+        "result": 0
+      }
+    ],
+    "stderr": "",
+    "code": 2
+  },
+  {
+    "command": [
+      "set",
+      "112:0:1=1"
+    ],
+    "json": true,
+    "stdout": [
+      {
+        "detail": 0,
+        "error": "get/set accepts parameter items",
+        "exit_code": 2,
+        "ok": false,
+        "result": 0
+      }
+    ],
+    "stderr": "",
+    "code": 2
+  },
+  {
+    "command": [
+      "arm"
+    ],
+    "json": true,
+    "stdout": [
+      {
+        "detail": 41,
+        "error": "device rejected request (result=1, detail=41)",
+        "exit_code": 5,
+        "ok": false,
+        "result": 1
+      }
+    ],
+    "stderr": "",
+    "code": 5
+  },
+  {
+    "command": [
+      "unknown-command"
+    ],
+    "json": true,
+    "stdout": [
+      {
+        "detail": 0,
+        "error": "unknown command: unknown-command",
+        "exit_code": 2,
+        "ok": false,
+        "result": 0
+      }
+    ],
+    "stderr": "",
+    "code": 2
   }
 ]

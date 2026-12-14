@@ -13,7 +13,7 @@ void resetLinesInit();
 void resetLinesReleaseAll();
 
 /// Execute a RESET_TARGET request with strict open-drain signaling, serving USB CDC while delaying.
-ResetTargetResponse resetLinesExecute(const ResetTargetRequest &req, void (*poll_fn)());
+ResetTargetResponse resetLinesExecute(const ResetTargetRequest &req, bool (*poll_fn)());
 
 /// Query current asserted-low bitmask (bit 0 = EN low, bit 1 = BOOT low) for `target_id`.
 uint8_t resetLinesState(uint8_t target_id);

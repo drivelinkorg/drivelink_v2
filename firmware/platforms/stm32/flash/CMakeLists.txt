@@ -1,0 +1,7 @@
+# Arm only: the geometry header is header-only and also tested natively.
+add_library(drivelink_stm32_flash STATIC src/internal_flash.cpp)
+target_include_directories(drivelink_stm32_flash PUBLIC include)
+target_compile_features(drivelink_stm32_flash PUBLIC cxx_std_20)
+set_target_properties(drivelink_stm32_flash PROPERTIES CXX_EXTENSIONS OFF)
+target_compile_options(drivelink_stm32_flash PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(drivelink_stm32_flash PUBLIC drivelink_fw_update PRIVATE drivelink_stm32_cmsis)

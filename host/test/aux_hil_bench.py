@@ -1,7 +1,7 @@
 """Phase 7 two-devkit aux bench. See docs/bench.md before connecting outputs."""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 import json
 import math
@@ -17,6 +17,7 @@ from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LI
                        PID, SERVO, wiring)
 from bench import Device, capture, is_vdev, read_json, run_json, stacks, wait_until, write_json
 from bench.layout import RECOVERY_SCRIPT, Snapshot, preflight, preserve_layout, recovery_instruction, restore
+from bench.lock import BenchLock, require_recovered, resource_lock_path
 
 
 TRANSPORTS = {
@@ -882,8 +883,10 @@ def main(argv=None):
         return 0
     if args.restore:
         cli = Device(args.cli, args.endpoint)
-        restore(cli, Snapshot.from_json(read_json(args.restore)), allow_safe_mode=True)
-        args.restore.unlink()
+        with BenchLock() as main_lock, BenchLock(resource_lock_path('aux-peer')):
+            require_recovered(main_lock.path)
+            restore(cli, Snapshot.from_json(read_json(args.restore)), allow_safe_mode=True)
+            args.restore.unlink()
         return 0
     args.out.mkdir(parents=True, exist_ok=False)
     report = dict(date=datetime.now(timezone.utc).isoformat(), transport=args.transport,
@@ -891,7 +894,13 @@ def main(argv=None):
     path = args.out / 'report.json'
     write_json(path, report)
     try:
-        run(args, report)
+        with ExitStack() as locks:
+            if args.case not in ('agent', 'ros'):
+                main_lock = locks.enter_context(BenchLock())
+                require_recovered(main_lock.path)
+            if args.case != 'bare':
+                locks.enter_context(BenchLock(resource_lock_path('aux-peer')))
+            run(args, report)
     except (Pending, KeyboardInterrupt) as exc:
         report['detail'] = str(exc) or 'interrupted'
         if report.get('restored') is False:

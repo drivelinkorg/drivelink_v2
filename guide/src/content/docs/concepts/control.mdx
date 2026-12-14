@@ -9,7 +9,7 @@ If you’re setting up a wheel, this page will help you choose what to command a
 
 An **actuator** drives the motor through a motor driver. In the reference build, **PWM** makes the driver switch power rapidly. The **duty** is the fraction of time the pulse is on. A separate **direction** signal selects which way it runs.
 
-An **encoder** measures turning. A **quadrature encoder** uses two signals, A and B. Which signal changes first tells the board which way the shaft is turning. The controller can use the encoder counts and gear ratio to turn those changes into position and velocity.
+An **encoder** measures turning. A **quadrature encoder** uses two signals, A and B. Which signal changes first tells the board which way the shaft is turning. The encoder instance turns its counts into position and velocity of the output shaft, using its own `counts_per_rev` and `gear_ratio` settings. The controller reads that position and velocity from the encoder.
 
 | Mode | What you ask for | What the controller does |
 | --- | --- | --- |

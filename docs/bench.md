@@ -22,6 +22,9 @@ Build, flash and bench-build commands are in the [development guide](development
   read its console (boot log and stats lines, 115200) through COM5. Its board
   files use GPIO 10-13 (SPI) and 4/5 (I2C), DriveLink's bench pins for its
   aux buses.
+- **STM32H723 USB CDC** was last seen on COM10. Resolve this port by the
+  WeAct's 24-hex UID in the inventory because Windows can assign a different
+  port after DFU. The S3 and H723 can run independently.
 
 ## The board through the agent (WSL)
 
@@ -147,6 +150,19 @@ still require per-run approval. Wired harness approval starts with Phase C
 qualification. During A3 validation, obtain per-run pin approval before
 driving any outputs.
 
+On a wired Harness v1 bench, keep the bare motor and servo roles in
+`harness.roles` on separately verified unconnected pins (for example,
+`pwm = 6`, `dir = 7`, `imu_sda = 8`, `imu_scl = 9`), keep `14` eligible pins in
+the bare motor pool, and record the fixture signal mapping in
+`harness.fixture_roles` (`pwm = 39`, `dir = 40`, `servo = 16`, `enc_a = 17`,
+`enc_b = 18`). The inventory rejects any overlap with the bare roles or
+`harness.unconnected`. Direct reset checks and `GPIO0` (`ENTER_BOOTLOADER`)
+still require per-run approval. Once Harness v1 is qualified, an unloaded,
+disarmed S3 whose identity matches `inventory.boards.main` may use one
+unattended open-drain `EN` reset pulse (`GP18` via `open_fixture_for_reset`,
+holding `bench.lock` before `fixture.lock`) strictly after an intentional
+`bench-stall`; unexpected loss of communication never authorizes a pulse.
+
 ## HIL runner and recovery
 
 The runner, direct bench pytest and `wsl_serial.py run` share the primary Git
@@ -167,12 +183,39 @@ select data before an app write. `bench_fw.py hil-app` builds the UART test
 app for this path. Its default standalone partition layout is unsuitable
 for a whole-image flash over DriveLink’s production layout.
 
+Select the WeAct inventory entry with `hil.py run --board h723 --suite bare`.
+It uses `bench-h723.lock` and `bench-h723-recovery.json`. The default lock
+lives beside the S3 lock. Set `DRIVELINK_H723_BENCH_LOCK` to the same absolute
+path for manual tools and the service when overriding it. The H723 runner
+verifies the CDC identity and pre-OTA app slot, enters ROM DFU, and programs
+the app sectors for the matching serial. It writes the app's first 32-byte
+flash word, which holds the vector table, after the rest of the image. The
+loader launches any app whose vector table looks valid, so an interrupted
+write leaves that word erased and the loader holds at "no valid app" instead
+of running a partial image. It verifies the running ELF digest
+after CDC reconnects. When a clean H723 is running factory defaults for the
+first time, save its current layout and reboot so the runner can verify the
+loaded baseline. The pinless H723 suite includes a three-minute clock check
+at idle and another under traffic. Qualification of drive pins and wiring
+remains in M10. Wired aux cases in `aux_hil_bench.py` use `bench-aux-peer.lock`
+for the shared peer.
+
 Run folders sit beside the lock, in the primary checkout’s
 `build/hil/<run-id>/`, so removing a worktree does not remove them. Retain
 the run folders referenced by the hardware log. The report holds every attempt
 and points to pytest output, JUnit XML, stack captures, and bounded CLI
 transcripts. The run's summary line and drafted log row count the tests that
 passed only after a rerun; such a run still exits 0.
+Nightly includes the nine qualified Harness v1 fixture cases (`test_fixture.py`,
+covering `normal` and `bench` `bench-stall` `EN` recovery) when the inventory
+declares `fixture` and qualified `harness.fixture_roles`. `python tools/hil.py
+run --suite fixture` runs only those fixture cases (`normal` and `bench`). On
+a `fixture`-tagged inventory, missing fixture ports, identity mismatches, missing
+`harness.fixture_roles`, or failed `SELF_QUAL` are coverage failures; inventories
+without `fixture` report fixture cases as deferred. The runner holds `bench.lock`
+before `fixture.lock` and records both board identities in `report.json`.
+The existing bare and UART cases still follow their normal nightly workflow.
+
 The stack floor is more than 1,024 free bytes. The normal and guarded S3 builds
 report stack marks through `task-stats` on the DriveLink connection. Commit both maps in the HIL stack baseline
 with their run IDs in the hardware log. An empty map allows baseline
@@ -195,8 +238,31 @@ retrying recovery. When no write or test began and the board still runs its
 preflight app, slot and saved layout, the runner and `recover` clear the
 record without flashing and report that normal firmware was not restored.
 
-If `recover` cannot finish, for example because the flash tool is unavailable
-or a full `bench_fw.py normal` flash moved the boot slot, restore by hand:
+The runner copies its host CLI into the run folder's `host-cli/` and records
+its SHA-256, so a later host build cannot change the binary recovery uses.
+`recover` refuses a missing or changed copy. The record's inventory digest
+covers only the selected board: the S3 with the shared tables, or the H723
+with `[bench]` and its own entry. Editing one board's entry leaves the other
+board's run and recovery valid.
+
+For the H723, use the printed recovery command for its board entry and lock.
+If CDC is absent and the validated board has entered ROM DFU, recovery uses
+the DFU serial derived from its saved UID. Recovery stops and keeps the record
+in two other states, and its error names the state:
+
+- **Neither port is present.** The loader is holding, with a blink code other
+  than the 1 s heartbeat (2 blinks: no valid app). It has no USB.
+- **CDC enumerates but does not answer.** The app is running but not
+  responding.
+
+In either state, hold K1 for 2 s until the LED blinks fast and the board
+resets into ROM DFU. If that does not reach ROM DFU, hold BOOT0 while pressing
+NRST. Then rerun the printed recovery command. It verifies the saved app,
+layout, settings, and disarm before clearing the record. Unattended recovery
+from these states needs fixture wiring to the H723's NRST and BOOT0 (M10).
+
+If S3 recovery cannot finish, for example because a full `bench_fw.py normal`
+flash moved the boot slot, restore by hand:
 
 1. Flash normal firmware with `python tools/bench_fw.py normal`.
 2. Compare `drivelink-cli info`, `instances` and the settings with the run's
@@ -469,7 +535,7 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
 
 The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
 [fixture/README.md](../fixture/README.md)), speaking
-[Fixture Protocol v1](../fixture/docs/protocol.md) over USB CDC
+[Fixture Protocol v2](../fixture/docs/protocol.md) over USB CDC
 (`1209:0011`, unique 16-hex serial). It is never used as an SWD `debugprobe`
 (D-39).
 
@@ -478,13 +544,19 @@ The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
   (`2E8A:000F`, bound automatically to `WINUSB` on Windows). It holds its own
   `build/hil/fixture.lock` (`DRIVELINK_FIXTURE_LOCK`), independent of the main
   S3 `bench.lock` and H723 `bench-h723.lock` (D-53). Pass `--via-port COMx` to
-  reboot a running fixture cleanly into BOOTSEL via `REBOOT_TO_BOOTSEL`.
+  reboot a running v2 fixture into BOOTSEL via `REBOOT_TO_BOOTSEL`. Supply
+  its 16-hex `--serial`; the command verifies that the CDC board matches it.
+  To migrate a v1 fixture, enter BOOTSEL on the Pico and flash with `--serial`.
 - **Open-drain reset & boot invariant:** `GP18`/`GP19` (S3 main `EN`/`GPIO0`)
   and `GP20`/`GP21` (aux `EN`/`GPIO0`) initialize Hi-Z with pulls disabled and
   only toggle low (`0`) ↔ Hi-Z; they never drive 3.3 V. Always ask before
-  toggling `EN`/`GPIO0` on a board.
+  toggling `EN`/`GPIO0` on a board. For fixture-driven reset, acquire the
+  target's `bench.lock` before `fixture.lock` and use the inventory reset
+  binding. The shipped bindings are for the S3 main and S3 aux only.
 - **Harness v1 pinout:** every signal and reset line carries a `330 Ω` series
-  resistor and a common GND. In Phase C1 only the self-qualification loop
+  resistor and a common GND. The resistors limit current if a GPIO is
+  accidentally configured as an output and drives against the other board.
+  In Phase C1 only the self-qualification loop
   (`GP0 → GP2`, `GP1 → GP3`) and S3 main `EN`/`GPIO0` (`GP18`/`GP19`) are wired;
   S3 signal lines (`39/40/16/17/18/8/9/47/21`) stay bare until Phase C2/D.
 
@@ -637,3 +709,55 @@ params and build mode first, and restore them at the end.
 8. Restore the normal image, the original layout and params, and the
    disarmed state. Confirm `info` reports the normal build. Log the runs and
    the board state.
+
+### M9a loader and OTA
+
+The board stays unloaded and pinless, with the drive supply off, and every
+step holds `bench-h723.lock`. Record the layout, params and build first and
+restore them at the end. Image A is the normal app in
+`firmware/targets/stm32h723/build/`, image B the `crash` startup-test app in
+`firmware/targets/stm32h723/build/startup-crash/`. Their ELF hashes differ,
+so either can be the OTA candidate. The loader LED shows `400 ms` on and
+`100 ms` off while it installs an update and `100 ms` on and `400 ms` off
+while it rolls back.
+
+1. From ROM DFU, `python tools/bench_fw.py h723 --erase --start` (M9a
+   loader and image A), then
+   `python tools/bench_fw.py h723 --app-only --erase --startup-test crash --start`
+   (image B). `info` shows B's build id and `ota-status` shows `Idle`,
+   capacity `917504` and no pending confirmation: the loader adopted the
+   DFU-flashed app without a rollback.
+2. `drivelink-cli --endpoint COMn ota-upload firmware/targets/stm32h723/build/drivelink_h723_app.bin`.
+   The install pattern shows, then A runs. The CLI confirms it.
+   `ota-status` shows A's ELF hash, the other running slot and
+   `pending_confirm 0`. Reset with NRST: A still runs.
+3. `ota-upload firmware/targets/stm32h723/build/startup-crash/drivelink_h723_app.bin --no-confirm`.
+   B runs pending confirmation and ARM is refused (OtaPendingConfirm).
+   Reset with NRST: the rollback pattern shows, A runs again on its
+   earlier slot, confirmed. The host sees a rollback.
+4. Start an upload of B and press Ctrl+C partway: the CLI aborts and
+   `ota-status` shows Idle. Then upload B with `--upload-only`: STATUS
+   shows Ready and `arm` is refused (OtaActive) until `ota-abort`; disarm
+   again after checking ARM works. A full upload of B with auto confirm
+   then succeeds and B survives NRST.
+5. Power cuts (unplug USB), one per run, each followed by reconnecting
+   and `ota-status`:
+   - shortly after the install pattern starts (the backup copy);
+   - late in the install pattern (internal programming);
+   - during the rollback pattern after a `--no-confirm` upload and NRST.
+   Each next boot resumes the same pattern and ends on a verified image:
+   the new image pending confirmation after an install, the old one
+   confirmed after a rollback. Record which image runs each time.
+6. DFU recovery: `python tools/bench_fw.py h723 --app-only --erase --no-start`,
+   then NRST. The loader holds at 2 blinks. Hold K1 for two seconds to
+   enter ROM DFU and flash A with `--app-only --erase --start`.
+7. M7 leftovers: the loader's 3-fault and 3-hang holds (`crash` and
+   `late-start`), standalone BOOT0 recovery, the `late-start` and
+   `tim5-stall` images, a reset during the NOR scratch erase, the NCS,
+   WP# and HOLD# checks and a littlefs compaction run.
+8. Restore image A, the original layout, params and the disarmed state.
+   Log the runs and the board state.
+
+Expected deferrals: the second flash variant (needs a board with the other
+part), the blank-NOR first format (wipes the saved layout; ask first) and a
+boot with the hardware IWDG (needs an option-byte change; ask first).

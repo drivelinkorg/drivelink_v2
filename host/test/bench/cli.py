@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import time
 
+from .endpoints import as_endpoint
+from .inventory import PortUnavailable
 
 DEFAULT_TIMEOUT = 30
 TRANSCRIPT_LIMIT = 8 * 1024 * 1024
@@ -147,6 +149,21 @@ class Device:
             self('save')
         self('reboot')
         return self.connect(probe=probe)
+
+
+class CdcDevice(Device):
+    """Resolve the same USB identity anew when CDC re-enumerates after reboot."""
+
+    def __init__(self, cli_path, port_spec, **kwargs):
+        super().__init__(cli_path, None, **kwargs)
+        self.port_spec = port_spec
+
+    def _run(self, command, timeout):
+        try:
+            self.endpoint = as_endpoint(self.port_spec.resolve())
+        except PortUnavailable as error:
+            raise CliError(command, 3, None, '', str(error)) from error
+        return super()._run(command, timeout)
 
 
 def run_json(cli_path, endpoint, *command, timeout):

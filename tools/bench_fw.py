@@ -18,8 +18,11 @@ import struct
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 import zlib
 
+from bin2uf2 import validate_fixture_uf2
+from stamp_h723_descriptor import FIELDS, FORMAT, MAGIC, SCAN, SIZE, STM32H723, VERSION
 from validation import config, runner, toolchains
 
 
@@ -28,7 +31,6 @@ H723_FIRMWARE = config.ROOT / config.FW_H723
 FIXTURE_DIR = config.ROOT / config.FIXTURE_DIR
 HIL_APP = config.ROOT / 'firmware/test/uart_comm'
 OUT = config.ROOT / 'build' / 'bench_fw'
-H723_LOCK_ENV = 'DRIVELINK_H723_BENCH_LOCK'
 BENCH = ['-B', 'build_bench', '-D', 'SDKCONFIG=build_bench/sdkconfig',
          '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.bench']
 NORMAL = ['-B', 'build', '-D', 'SDKCONFIG=sdkconfig',
@@ -275,10 +277,7 @@ def check_bench_access(mode):
 
 def h723_lock_path():
     """Return a lock file separate from the ESP32-S3 bench lock (D-53)."""
-    override = os.environ.get(H723_LOCK_ENV)
-    if override:
-        return Path(override)
-    return bench_lock_module().bench_lock_path().with_name('bench-h723.lock')
+    return bench_lock_module().board_lock_path('h723')
 
 
 def fixture_module():
@@ -329,12 +328,8 @@ def fixture_build_steps(fixture_dir=None):
     ]
 
 
-def fixture_picotool_args(picotool, uf2_path, *, serial=None):
-    cmd = [picotool, 'load', '-u', '-v', '-x']
-    if serial:
-        cmd.extend(['--ser', serial])
-    cmd.append(str(uf2_path))
-    return cmd
+def fixture_picotool_args(picotool, uf2_path, *, serial):
+    return [picotool, 'load', '-u', '-v', '-x', '--ser', serial, str(uf2_path)]
 
 
 def fixture_enter_bootsel(
@@ -342,20 +337,21 @@ def fixture_enter_bootsel(
     picotool,
     log,
     *,
-    expected_board_id=None,
-    serial=None,
+    serial,
     sleep=time.sleep,
     clock=time.monotonic,
 ):
     """Send REBOOT_TO_BOOTSEL over fixture CDC and wait for PICOBOOT USB."""
     fix = fixture_module()
     with fix.FixtureClient(via_port) as client:
-        info = client.hello(expected_board_id=expected_board_id)
+        info = client.hello(expected_board_id=serial.lower())
+        if info.board_id.lower() != serial.lower():
+            raise ValueError('fixture CDC and PICOBOOT serial numbers name different boards')
         log.write(f'fixture HELLO ok: board_id={info.board_id} fw={info.fw_version}\n')
         client.reboot_to_bootsel()
         log.write('fixture REBOOT_TO_BOOTSEL sent\n')
 
-    probe_cmd = [picotool, 'info'] + (['--ser', serial] if serial else [])
+    probe_cmd = [picotool, 'info', '--ser', serial]
     deadline = clock() + 15.0
     while True:
         done = subprocess.run(probe_cmd, capture_output=True, text=True, timeout=10)
@@ -364,8 +360,7 @@ def fixture_enter_bootsel(
             return
         if clock() >= deadline:
             raise TimeoutError(
-                f'timed out waiting for RP2350 PICOBOOT device'
-                + (f' (serial {serial})' if serial else '')
+                f'timed out waiting for RP2350 PICOBOOT device (serial {serial})'
             )
         sleep(0.3)
 
@@ -392,8 +387,7 @@ def run_fixture(args):
             if not args.no_build:
                 for step in fixture_build_steps(FIXTURE_DIR):
                     runner.run_step('bench_fw', step, log, verbose=False)
-            if not uf2_path.is_file() or uf2_path.stat().st_size == 0:
-                raise ValueError(f'missing or empty fixture UF2: {uf2_path}')
+            validate_fixture_uf2(uf2_path)
             if args.build_only:
                 print(f'PASS fixture: built {uf2_path}\nLog: {path}')
                 return 0
@@ -405,7 +399,6 @@ def run_fixture(args):
                         args.via_port,
                         picotool,
                         log,
-                        expected_board_id=args.expected_board_id,
                         serial=args.serial,
                     )
                 cmd = fixture_picotool_args(picotool, uf2_path, serial=args.serial)
@@ -498,7 +491,7 @@ def h723_sector_range(slot_cfg, flash_base, sector_bytes):
     return start, end
 
 
-def h723_programmer_args(cli, args, mmap, build_dir, serial=None):
+def h723_programmer_args(cli, args, mmap, build_dir, serial=None, *, app_path=None, app_parts=None):
     validate_h723_args(args)
     cmd = [cli, '-c', f'port={args.port}'] + ([f'sn={serial}'] if serial else [])
     if args.read_option_bytes:
@@ -517,13 +510,14 @@ def h723_programmer_args(cli, args, mmap, build_dir, serial=None):
         else:
             cmd.extend(['-e', f'[{start_sec}', f'{end_sec}]'])
     loader_bin = build_dir / 'drivelink_h723_loader.bin'
-    app_bin = build_dir / 'drivelink_h723_app.bin'
+    app_bin = app_path or build_dir / 'drivelink_h723_app.bin'
     program_loader = not args.app_only
     program_app = not args.loader_only
     if program_loader:
         cmd.extend(['-w', str(loader_bin), flash_cfg['loader']['origin'], '-v'])
     if program_app:
-        cmd.extend(['-w', str(app_bin), flash_cfg['app']['origin'], '-v'])
+        for path, address in app_parts or ((app_bin, flash_cfg['app']['origin']),):
+            cmd.extend(['-w', str(path), address, '-v'])
     if args.start:
         cmd.extend(['-s', flash_cfg['loader']['origin']])
     return cmd
@@ -581,33 +575,38 @@ def h723_cli(explicit=None):
     return str(cli)
 
 
-def capture(argv, log, timeout=30):
+def capture(argv, log, timeout=30, *, env=None):
     """Run `argv`, copy its output to `log` and return stdout; fail on a nonzero exit."""
     log.write(f'$ {subprocess.list2cmdline(argv)}\n')
-    result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
     log.write(result.stdout + result.stderr)
     if result.returncode:
         raise config.Failed(f'{Path(argv[0]).name} exited {result.returncode}: {result.stderr.strip()[-300:]}')
     return result.stdout
 
 
-def h723_enter_dfu(cli, via_port, programmer, log, sleep=time.sleep, clock=time.monotonic):
+def h723_enter_dfu(cli, via_port, programmer, log, sleep=time.sleep, clock=time.monotonic,
+                  *, expected_uid=None, cli_env=None):
     """Reboot the board on `via_port` into ROM DFU and return its DFU port
     (USBn). The board's UID from GET_INFO names its DFU serial, and a DFU
     device with that serial must not exist before the reboot."""
-    info = json.loads(capture([cli, '--endpoint', f'serial://{via_port}', '--json', 'info'], log))
+    endpoint = [cli, '--endpoint', f'serial://{via_port}']
+    env = {'env': cli_env} if cli_env is not None else {}
+    info = json.loads(capture([*endpoint, '--json', 'info'], log, **env))
     data = info.get('data', {}) if isinstance(info, dict) else {}
     if not isinstance(data, dict) or data.get('mcu_kind') != 3 or data.get('board_id') != 4:
         raise ValueError(f'{via_port} must report a DriveLink WeAct MiniSTM32H723 before entering DFU')
     device_id = data.get('device_id')
     if not isinstance(device_id, str):
         raise ValueError(f'{via_port} did not report a device ID')
+    if expected_uid is not None and device_id.casefold() != expected_uid.casefold():
+        raise ValueError(f'{via_port} has UID {device_id}; expected {expected_uid}')
     serial = h723_dfu_serial(bytes.fromhex(device_id))
     before = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
     if any(found.upper() == serial.upper() for _, found in before):
         raise ValueError(f'a ROM DFU device with serial {serial} is already present; '
                          'unplug it or flash it with --port')
-    capture([cli, '--endpoint', f'serial://{via_port}', 'reboot-to-loader'], log)
+    capture([*endpoint, 'reboot-to-loader'], log, **env)
     deadline = clock() + H723_DFU_TIMEOUT_S
     while True:
         devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
@@ -655,6 +654,112 @@ def check_h723_binaries(args, mmap, build_dir):
                 raise ValueError(f'H723 app {path} does not match its startup mode stamp; rebuild the image')
 
 
+def h723_app_image(path):
+    path = Path(path)
+    prefix = path.read_bytes()[:SCAN]
+    offset = prefix.find(MAGIC)
+    if offset < 0 or prefix.find(MAGIC, offset + 1) != -1 or len(prefix) < offset + SIZE:
+        raise ValueError(f'{path}: expected one H723 app descriptor in the first {SCAN} bytes')
+    desc = prefix[offset:offset + SIZE]
+    fields = desc[FIELDS]
+    version = desc[VERSION]
+    if (desc[8:12] != bytes((FORMAT, STM32H723, 4, 0)) or not version[0] or version[-1]
+            or fields[:8] != fields[8:16] or not any(fields[8:])):
+        raise ValueError(f'{path}: expected a stamped WeAct MiniSTM32H723 app descriptor')
+    return AppImage(path, fields[8:].hex(), version.split(b'\0', 1)[0].decode('utf-8'), 'drivelink_h723_app')
+
+
+def h723_app_args():
+    return SimpleNamespace(app_only=True, loader_only=False, erase=True, erase_all=False,
+                           read_option_bytes=False, startup_test='off', start=True, port=None)
+
+
+def build_h723_app(logfile):
+    with logfile.open('w', encoding='utf-8') as log:
+        for step in h723_build_steps():
+            runner.run_step('bench_fw', step, log, verbose=False)
+    build_dir = h723_build_dir(H723_FIRMWARE, 'off')
+    check_h723_binaries(h723_app_args(), h723_memory_map(H723_FIRMWARE), build_dir)
+    return h723_app_image(build_dir / 'drivelink_h723_app.bin')
+
+
+# The STM32H7 programs flash in 256-bit words.
+H723_FLASH_WORD = 32
+H723_HOLD_HELP = ('A blink code other than the 1 s heartbeat means the loader is holding (2 blinks: no valid '
+                  'app). Hold K1 for 2 s until the LED blinks fast and the board resets into ROM DFU. If that '
+                  'does not reach ROM DFU, hold BOOT0 while pressing NRST. Then rerun the recovery command.')
+
+
+def h723_head_last_parts(data, image_path, mmap):
+    """Split a verified app so its first flash word, which holds the vector table, is written last.
+
+    The loader launches any app whose vector table looks valid. Writing that word last means an
+    interrupted write leaves it erased, so the loader holds at "no valid app" instead of running a
+    partial image.
+    """
+    if len(data) <= H723_FLASH_WORD:
+        raise FlashNotStarted(f'{image_path}: H723 app is too small to hold a vector table')
+    origin = mmap['flash']['app']['origin']
+    tail = image_path.with_name(image_path.stem + '.tail.bin')
+    head = image_path.with_name(image_path.stem + '.head.bin')
+    tail.write_bytes(data[H723_FLASH_WORD:])
+    head.write_bytes(data[:H723_FLASH_WORD])
+    return ((tail, f'0x{int(origin, 0) + H723_FLASH_WORD:08X}'), (head, origin))
+
+
+class H723Flash:
+    """Program the app sector span only, under the same lock as direct H723 flashing."""
+
+    def __init__(self, board, device, logfile, lock, mmap, image_sha):
+        self.board, self.device, self.logfile, self.lock, self.mmap = board, device, logfile, lock, mmap
+        self.image_sha = image_sha
+        self.allow_existing_dfu = False
+
+    def write(self, slot, image):
+        from bench.inventory import PortUnavailable
+        from bench.safety import check_identity
+
+        if slot != 0 or not self.lock.info or bench_lock_module().require_board_access(
+                'h723', self.lock.path) != self.lock.info:
+            raise FlashNotStarted('H723 requires the single app slot and the live H723 bench lock')
+        # Split the bytes that passed the check, so a later change to the file cannot be written.
+        data = image.path.read_bytes()
+        if (hashlib.sha256(data).hexdigest() != self.image_sha
+                or len(data) > self.mmap['flash']['app']['size_bytes']):
+            raise FlashNotStarted('H723 app differs from the validated app image')
+        parts = h723_head_last_parts(data, image.path, self.mmap)
+        programmer = find_stm32_programmer()
+        args = h723_app_args()
+        with self.logfile.open('a', encoding='utf-8') as log:
+            try:
+                port = self.board.protocol.resolve()
+            except PortUnavailable:
+                if not self.allow_existing_dfu:
+                    raise FlashNotStarted('H723 CDC disappeared before requesting DFU') from None
+                serial = h723_dfu_serial(bytes.fromhex(self.board.device_id))
+                devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
+                if not any(found.upper() == serial.upper() for _, found in devices):
+                    raise FlashNotStarted(f'H723 {self.board.device_id} has no CDC port and no ROM DFU device '
+                                          f'with serial {serial}, so the loader is probably holding. '
+                                          + H723_HOLD_HELP) from None
+                args.port = select_dfu_device(devices, serial)
+            else:
+                try:
+                    info = self.device.connect(timeout=6)
+                except AssertionError as error:
+                    raise FlashNotStarted(f'H723 CDC {port} enumerates but does not answer '
+                                          f'({str(error)[:200]}). ' + H723_HOLD_HELP) from error
+                check_identity(info, self.board.device_id, 'h723')
+                if self.device('status')['arm_state'] not in (0, 2):
+                    raise FlashNotStarted('H723 must be disarmed before entering DFU')
+                args.port, serial = h723_enter_dfu(str(self.device.cli_path), self.board.protocol.resolve(),
+                                                  programmer, log, expected_uid=self.board.device_id,
+                                                  cli_env=self.device.env)
+            cmd = h723_programmer_args(programmer, args, self.mmap, H723_FIRMWARE, serial, app_parts=parts)
+            runner.run_step('bench_fw', config.Step('flash-app', cmd, cwd=H723_FIRMWARE,
+                                                   warning_free=False), log, verbose=False)
+
+
 def run_h723(args):
     try:
         mmap = h723_memory_map(H723_FIRMWARE)
@@ -693,6 +798,8 @@ def run_h723(args):
             # One lock from the reboot through enumeration, programming and
             # verification: nothing else may take the board between them.
             with lock.BenchLock(h723_lock_path(), command='bench_fw.py h723'):
+                if not args.read_option_bytes:
+                    lock.require_recovered(h723_lock_path(), 'h723')
                 serial = None
                 if args.via_port is not None:
                     args.port, serial = h723_enter_dfu(h723_cli(args.cli), args.via_port, cli, log)
@@ -761,14 +868,22 @@ def main(argv=None):
     fix_cmd = sub.add_parser('fixture', help='build and flash the RP2350 Pico 2 HIL fixture via picotool')
     fix_cmd.add_argument('--via-port', metavar='COMx',
                          help='send HELLO + REBOOT_TO_BOOTSEL over fixture CDC before flashing')
-    fix_cmd.add_argument('--serial', help='PICOBOOT USB serial number passed to picotool --ser')
-    fix_cmd.add_argument('--expected-board-id', help='16-hex fixture board_id to verify during --via-port HELLO')
+    fix_cmd.add_argument('--serial', help='16-hex PICOBOOT serial, required for flashing')
+    fix_cmd.add_argument('--expected-board-id', help='optional 16-hex board identity, must agree with --serial')
     fix_cmd.add_argument('--picotool', help='path to picotool executable')
     fix_cmd.add_argument('--build-only', action='store_true', help='build fixture UF2 without flashing')
     fix_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
     fix_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
     args = parser.parse_args(argv)
     if args.mode == 'fixture':
+        if not args.build_only:
+            if not args.serial or not re.fullmatch(r'[0-9a-fA-F]{16}', args.serial):
+                print('FAIL fixture: flashing requires --serial with 16 hex characters')
+                return 1
+            if args.expected_board_id is not None and args.expected_board_id.lower() != args.serial.lower():
+                print('FAIL fixture: --expected-board-id must match --serial')
+                return 1
+            args.serial = args.serial.upper()
         if args.via_port is not None:
             args.via_port = args.via_port.strip()
             if not args.via_port:

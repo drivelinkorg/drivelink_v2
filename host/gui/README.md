@@ -20,7 +20,7 @@ Use the host superbuild for builds and the published guide for operator workflow
 - Before changing motion controls, read the authorization, lease-loss and hold rules. The Tune workflows below describe when a device-side run releases its hold. [GUI rules](CLAUDE.md)
 - For device requests and delivery semantics, see the library's caller contract. For message details and recovery, use the corresponding protocol specifications. [Library API](../libdrivelink/README.md) · [Protocol specifications](../../docs/protocol/)
 
-- Use the Figma handoff for the accepted screen designs, theme references and node IDs. Check the current source map and workflow rules when implementing changes. [Design record](../../plans/archive/gui-design.md) · [Figma handoff](../../plans/archive/gui-design-status.md)
+- Start Figma work from the Figma guide: file keys, component ids, how to find a screen and the editing traps. Check the current source map and workflow rules when implementing changes. [Design record](design.md) · [Figma guide](design-figma.md)
 
 ## Monitor link budget
 

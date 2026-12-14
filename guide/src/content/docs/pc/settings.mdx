@@ -62,7 +62,7 @@ If another client holds control, as when you [share the device](/drivelink_v2/pi
 
 ## Change the serial link (baud rate or pins)
 
-The **LINK** rows (`link.baud`, `link.tx_pin`, and `link.rx_pin`) set the speed and UART pins the board uses for DriveLink traffic. The defaults are **921600** baud on **TX 43 / RX 44**. Changing them starts a timed **trial** so a bad speed or wiring mistake does not lock you out:
+The **LINK** rows (`link.baud`, `link.tx_pin`, and `link.rx_pin`) set the speed and UART pins the board uses for DriveLink traffic. The defaults are **921600** baud on **TX 43 / RX 44**. These rows appear only when the board talks to DriveLink over a UART, as the ESP32-S3 DevKitC-1 does. A board that connects over its own USB port hides them, and the board refuses a change to them with **UART settings are unavailable on this link**. Changing them starts a timed **trial** so a bad speed or wiring mistake does not lock you out:
 
 - A **baud rate** change runs on a **30 s** trial.
 - A **pin** change runs on a **120 s** trial so you have time to move the UART wires.
@@ -91,7 +91,7 @@ While a trial is active—for example if you connect to a board that another too
 
 ## The same change from a terminal
 
-The command-line tool is installed with the app on Ubuntu and defaults to `--baud auto`. Replace the port with yours. Setting `0:0:16` is `limits.loops`, and `0:0:48` to `0:0:50` are `link.baud`, `link.tx_pin`, and `link.rx_pin`.
+The command-line tool is installed with the app on Ubuntu and defaults to `--baud auto`. On Windows it is in the DriveLink install folder and not on `PATH`: see [Command-line tools on Windows](/drivelink_v2/pc/install/#command-line-tools-on-windows). Replace the port with yours. Setting `0:0:16` is `limits.loops`, and `0:0:48` to `0:0:50` are `link.baud`, `link.tx_pin`, and `link.rx_pin`. `link.baud` takes a rate name such as `baud_2000000`, not a number.
 
 ```sh
 drivelink-cli --endpoint serial:///dev/ttyUSB0 set 0:0:16=6
@@ -103,7 +103,7 @@ drivelink-cli --endpoint serial:///dev/ttyUSB0 get 0:0:16
 The first command should report `pending_reboot: true`, and the last should report `6`. For a serial link change, `reboot` stays a plain reboot and prints the pending trial window and the `link-confirm` command to run after the board restarts:
 
 ```sh
-drivelink-cli --endpoint serial:///dev/ttyUSB0 set 0:0:48=2000000
+drivelink-cli --endpoint serial:///dev/ttyUSB0 set 0:0:48=baud_2000000
 drivelink-cli --endpoint serial:///dev/ttyUSB0 save
 drivelink-cli --endpoint serial:///dev/ttyUSB0 reboot
 drivelink-cli --endpoint serial:///dev/ttyUSB0 link-confirm
