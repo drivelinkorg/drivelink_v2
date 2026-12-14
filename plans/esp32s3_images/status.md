@@ -24,7 +24,7 @@ phase. The phase's planning stage re-rates it.
 | V0 | Plans: design, roadmap, status | | 2 | 6 | in review | on the branch |
 | V1 | Configuration fragments and the 4 MB layout | V0 | 4 | 8 | merged | [#270](https://github.com/drivelinkorg/drivelink_v2/pull/270) |
 | V2 | bench_fw.py `--image` | V1 | 3 | 6 | merged | [#274](https://github.com/drivelinkorg/drivelink_v2/pull/274) |
-| V3 | Packaging and image names | V1 | 3 | 7 | planned | |
+| V3 | Packaging and image names | V1 | 3 | 7 | in review | [#275](https://github.com/drivelinkorg/drivelink_v2/pull/275) |
 | V4 | CI matrix and size check | V3 | 3 | 6 | planned | |
 | V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | merged | [#271](https://github.com/drivelinkorg/drivelink_v2/pull/271) |
 | V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | planned | |
