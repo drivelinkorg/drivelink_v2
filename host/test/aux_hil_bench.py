@@ -883,8 +883,10 @@ def main(argv=None):
         return 0
     if args.restore:
         cli = Device(args.cli, args.endpoint)
-        restore(cli, Snapshot.from_json(read_json(args.restore)), allow_safe_mode=True)
-        args.restore.unlink()
+        with BenchLock() as main_lock, BenchLock(resource_lock_path('aux-peer')):
+            require_recovered(main_lock.path)
+            restore(cli, Snapshot.from_json(read_json(args.restore)), allow_safe_mode=True)
+            args.restore.unlink()
         return 0
     args.out.mkdir(parents=True, exist_ok=False)
     report = dict(date=datetime.now(timezone.utc).isoformat(), transport=args.transport,

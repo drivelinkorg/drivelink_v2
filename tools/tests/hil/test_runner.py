@@ -47,6 +47,8 @@ class HilTest(unittest.TestCase):
     def test_collected_cases_match_real_suite_and_only_expression(self):
         cases = hil.collect(self.run, 'test_uart_comm')
         self.assertEqual(len(cases), 22)
+        self.assertTrue(all(hil.selected(case, 'nightly') for case in cases))
+        self.assertFalse(any(hil.selected(case, 'bare-bench') for case in cases))
 
     def test_h723_reporting_is_independent_of_s3_lock_and_recovery(self):
         self.args.board = 'h723'
@@ -84,8 +86,6 @@ class HilTest(unittest.TestCase):
         selection = hil.select_affected('origin/main', kind='h723', files=[s3_change, h723_change])
         self.assertEqual((selection['suite'], selection['only']), ('bare', None))
         self.assertEqual(selection['matched'], [h723_change])
-        self.assertTrue(all(hil.selected(case, 'nightly') for case in cases))
-        self.assertFalse(any(hil.selected(case, 'bare-bench') for case in cases))
 
     def test_defers_wired_missing_and_insufficient_pool_pins(self):
         case = dict(nodeid='test.py::test_real', image='normal', needs=['bare'],

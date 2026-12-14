@@ -159,10 +159,10 @@ def select_affected(base, *, worktree=False, files=None, kind='esp32s3'):
     terms = []
     matched = []
     notes = []
+    rules = ((H723_AFFECTED, 'bare', None),) if kind == 'h723' else AFFECTED_RULES
     for path in paths:
         if any(_match_pattern(path, pat) for pat in AFFECTED_IGNORED):
             continue
-        rules = ((H723_AFFECTED, 'bare', None),) if kind == 'h723' else AFFECTED_RULES
         rule_hit = next(((rule_suite, rule_terms) for patterns, rule_suite, rule_terms in rules
                          if any(_match_pattern(path, pat) for pat in patterns)), None)
         if rule_hit is None:
