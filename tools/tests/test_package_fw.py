@@ -25,6 +25,19 @@ def image(version='0.1.0+gabc1234', project='drivelink_v2', idf='v5.5.2', magic=
     return header + desc + bytes(64)
 
 
+def table(*parts):
+    """A binary partition table: (type, subtype, offset, size, label) entries, the MD5 entry, blank flash."""
+    data = b''.join(struct.pack('<2sBBII16sI', b'\xaa\x50', kind, sub, offset, size, label.encode(), 0)
+                    for kind, sub, offset, size, label in parts)
+    data += b'\xeb\xeb' + b'\xff' * 14 + bytes(16)
+    return data + b'\xff' * (0xC00 - len(data))
+
+
+# The 4 MB table of firmware/targets/esp32s3/partitions.csv.
+TABLE_4MB = table((1, 2, 0x9000, 0x6000, 'nvs'), (1, 0, 0xF000, 0x2000, 'otadata'),
+                  (1, 1, 0x11000, 0x1000, 'phy_init'), (0, 0x10, 0x20000, 0x1F0000, 'ota_0'),
+                  (0, 0x11, 0x210000, 0x1F0000, 'ota_1'))
+
 FLASHER = {'flash_files': {'0x0': 'bootloader/bootloader.bin', '0x20000': 'drivelink_v2.bin',
                            '0x8000': 'partition_table/partition-table.bin', '0xf000': 'ota_data_initial.bin'}}
 
@@ -109,7 +122,7 @@ class CheckBuildTest(unittest.TestCase):
             package_fw.check_build('generic', HEADERS['generic'], dict(SETTINGS, flash_size='16MB'))
 
 
-def fake_build(build, which):
+def fake_build(build, which, partitions=TABLE_4MB):
     """The files package_fw reads from a build of the image `which`."""
     (build / 'bootloader').mkdir(parents=True)
     (build / 'partition_table').mkdir()
@@ -123,8 +136,39 @@ def fake_build(build, which):
     app[176:208] = hashlib.sha256(elf).digest()
     (build / 'drivelink_v2.elf').write_bytes(elf)
     (build / 'drivelink_v2.bin').write_bytes(bytes(app))
-    for path in ('bootloader/bootloader.bin', 'partition_table/partition-table.bin', 'ota_data_initial.bin'):
+    (build / 'partition_table/partition-table.bin').write_bytes(partitions)
+    for path in ('bootloader/bootloader.bin', 'ota_data_initial.bin'):
         (build / path).write_bytes(f'{path} of {which}'.encode())
+
+
+class SizeCheckTest(unittest.TestCase):
+    """design §9: an app past 75 % of its slot fails the package."""
+
+    def test_the_4mb_table_has_0x1f0000_app_slots(self):
+        self.assertEqual(package_fw.app_slot(TABLE_4MB), 0x1F0000)
+
+    def test_the_smallest_app_slot_counts(self):
+        self.assertEqual(package_fw.app_slot(table((0, 0, 0x10000, 0x300000, 'factory'),
+                                                   (0, 0x10, 0x310000, 0x80000, 'ota_0'))), 0x80000)
+
+    def test_a_table_without_an_app_or_without_entries_fails(self):
+        with self.assertRaisesRegex(Failure, 'no app partition'):
+            package_fw.app_slot(table((1, 2, 0x9000, 0x6000, 'nvs')))
+        with self.assertRaisesRegex(Failure, 'no entry magic'):
+            package_fw.app_slot(b'partition_table/partition-table.bin of generic' + bytes(32))
+
+    def test_up_to_75_percent_passes(self):
+        limit = 0x1F0000 * 3 // 4
+        self.assertEqual(package_fw.check_size(limit, 0x1F0000), 75)
+        self.assertAlmostEqual(package_fw.check_size(0x81350, 0x1F0000), 26.05, places=2)
+
+    def test_past_75_percent_fails(self):
+        limit = 0x1F0000 * 3 // 4
+        with self.assertRaisesRegex(Failure, r'is 1523713 bytes, 75\.0 % of its 0x1f0000 slot; '
+                                    r'the size check allows 75 % \(1523712 bytes\)'):
+            package_fw.check_size(limit + 1, 0x1F0000)
+        with self.assertRaisesRegex(Failure, '100.0 %'):
+            package_fw.check_size(0x1F0000, 0x1F0000)
 
 
 def fake_merge(out, chip, settings, layout, build, log):
@@ -198,6 +242,16 @@ class PackageRunTest(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn('not the r8-xip image', err)
             self.assertFalse((Path(tmp) / 'out').exists())
+
+    def test_an_app_past_75_percent_of_its_slot_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build, out = Path(tmp) / 'build', Path(tmp) / 'out'
+            # The fake app is 240 bytes; 75 % of a 0x100 slot is 192.
+            fake_build(build, 'generic', table((0, 0x10, 0x20000, 0x100, 'ota_0')))
+            code, err = self.run_main(['--build', str(build), '--out', str(out)])
+            self.assertEqual(code, 1)
+            self.assertIn('the size check allows 75 %', err)
+            self.assertFalse(out.exists())
 
     def test_the_default_build_is_the_image_s_directory(self):
         with mock.patch.dict(sys.modules, {'esptool': mock.Mock()}), \

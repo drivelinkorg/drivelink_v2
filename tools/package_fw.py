@@ -9,7 +9,8 @@ defaults to the image's own directory (`firmware/targets/esp32s3/build` for
 generic, `build_<image>` for the XiP images). It reads flasher_args.json,
 checks that the build's settings are the image's (tools/s3_images.py), that the
 app image's embedded version is this checkout's full version and its project
-name is the firmware's, then writes
+name is the firmware's, and that the app takes at most 75 % of the smallest app
+slot in the build's partition table (0x1F0000 in the 4 MB table), then writes
 build/firmware/drivelink-firmware-<version>-<name>/, where <name> is the
 image's release name (esp32s3, esp32s3-r8-xip, esp32s3-r2-xip):
 
@@ -57,6 +58,14 @@ APP_DESC_MAGIC = 0xABCD5432
 IMAGE_MAGIC = 0xE9
 # design §5: every image is built for the 4 MB table.
 FLASH_SIZE = '4MB'
+# design §9: an app past this share of its slot fails the package, leaving
+# room for the features to come before an OTA update no longer fits.
+SLOT_PERCENT = 75
+# esp_partition_info_t: magic, type, subtype, offset, size, label[16], flags.
+PARTITION_ENTRY = struct.Struct('<2sBBII16sI')
+PARTITION_MAGIC = b'\xaa\x50'
+PARTITION_MD5_MAGIC = b'\xeb\xeb'
+PARTITION_TYPE_APP = 0x00
 
 
 # Pure helpers
@@ -89,6 +98,30 @@ def flash_layout(args):
     if unknown or len(layout) != len(PARTS):
         raise Failure(f'unexpected flash files {sorted(files.values())}; expected {sorted(PARTS)}')
     return layout
+
+
+def app_slot(table):
+    """The size of the smallest app partition in a binary partition table."""
+    sizes = []
+    for start in range(0, len(table) - PARTITION_ENTRY.size + 1, PARTITION_ENTRY.size):
+        magic, kind, _subtype, _offset, size, _label, _flags = PARTITION_ENTRY.unpack_from(table, start)
+        if magic != PARTITION_MAGIC:
+            if magic in (PARTITION_MD5_MAGIC, b'\xff\xff'):
+                break
+            raise Failure(f'the partition table has no entry magic at {start:#x}')
+        if kind == PARTITION_TYPE_APP:
+            sizes.append(size)
+    if not sizes:
+        raise Failure('the partition table has no app partition')
+    return min(sizes)
+
+
+def check_size(app_size, slot):
+    """The app's share of its slot in percent; fail past SLOT_PERCENT."""
+    if app_size * 100 > slot * SLOT_PERCENT:
+        raise Failure(f'the app is {app_size} bytes, {app_size * 100 / slot:.1f} % of its {slot:#x} slot; '
+                      f'the size check allows {SLOT_PERCENT} % ({slot * SLOT_PERCENT // 100} bytes)')
+    return app_size * 100 / slot
 
 
 def package_name(full, image):
@@ -191,7 +224,10 @@ def main(argv=None):
         if app_version != full:
             raise Failure(f'the app image reports {app_version!r} but this checkout is {full!r}; '
                           'reconfigure and rebuild (idf.py reconfigure build)')
-        say(f'firmware {full}, image {s3_images.name(image)} ({chip}, ESP-IDF {idf})')
+        slot = app_slot((build / 'partition_table/partition-table.bin').read_bytes())
+        share = check_size(len(app), slot)
+        say(f'firmware {full}, image {s3_images.name(image)} ({chip}, ESP-IDF {idf}); '
+            f'app {len(app)} bytes, {share:.0f} % of the {slot:#x} slot (limit {SLOT_PERCENT} %)')
         out = out_root / package_name(full, image)
         shutil.rmtree(out, ignore_errors=True)
         out.with_name(out.name + '.zip').unlink(missing_ok=True)
