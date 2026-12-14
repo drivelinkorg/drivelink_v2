@@ -1,10 +1,10 @@
 # Multi-controller support — Design
 
 Status: planned with the user on 2026-12-10. The facts it rests on were
-gathered in findings.md (commit `db17dff`, deleted after planning; its code-level facts are notes for later phases in status.md). Every decision, with its id (D-n), is in
+gathered in findings.md (commit `db17dff`, deleted after planning; its code-level facts were notes for later phases in status.md, now in handoffs.md). Every decision, with its id (D-n), is in
 [decisions.md](decisions.md). This file holds the result, and the decision
 log holds the history. Phases are in [roadmap.md](roadmap.md) and progress
-in [status.md](status.md). [planning.md](planning.md) was the discussion's
+in [status.md](status.md) and the phase PRs. [planning.md](planning.md) was the discussion's
 agenda.
 
 ---

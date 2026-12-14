@@ -5,76 +5,94 @@ more PRs into the `hil_automation` feature branch, then one promote PR.
 A1–B1 reached `main` with the early `aux_controller` promote on 2026-12-10;
 from C1 on, read "`hil_automation`" below as `main` (branch from it, PR into
 it, no sync PR).
-Progress, handoffs and notes for later phases live in [status.md](status.md).
+The phase table is in [status.md](status.md), the decisions in
+[decisions.md](decisions.md), and each phase's progress, results and handoff
+in its PR description. Notes for a later phase go in that phase's section
+below. Handoffs written before 2026-12-14 are frozen in
+[handoffs.md](handoffs.md).
 
 This file gives each phase its **scope**, **gate** and **dependencies**.
 When a phase starts, its detailed plan is made with the user and recorded
-in its section here, in that phase's own PR.
+once in `phase-<id>.md` in this folder, linked from its section here, in
+that phase's own PR.
 
 ---
 
 ## Workflow
 
 1. **Start.** Branch `hil_automation-phase-<id>` from the latest `origin/main`
-   (the `hil_automation` feature branch is retired since the early promote on
-   2026-12-10; no sync PR is needed).
-
-   Read, in this order:
-   1. [status.md](status.md): the notes for this phase first, then the
-      handoffs it links.
-   2. The [design](design.md).
-   3. This phase's scope.
-   4. Every `CLAUDE.md` on the paths the phase touches.
+   (no sync PR). Then read only:
+   1. the phase's row in [status.md](status.md) and the rows it depends on;
+   2. this phase's section below, with its notes, and the Continuity
+      section;
+   3. the sections of the [design](design.md) it implements, and the
+      [decisions](decisions.md) that bear on it;
+   4. the PR descriptions of the phases it builds on (for phases merged
+      before 2026-12-14, their section in [handoffs.md](handoffs.md));
+   5. every `CLAUDE.md` on the paths the phase touches.
 
    A phase that needs an earlier phase's code starts only after that phase
    is merged.
 2. **Plan with the user.** Before any code, agree the phase's detailed plan,
    a few questions at a time, with options and a recommendation. Record it
-   in `phase-<id>.md` in this folder (for example [phase-a1.md](phase-a1.md)),
-   linked from the phase's section below:
-   - files,
-   - ordered steps as a checklist,
-   - tests for each step,
-   - the gate,
-   - bench runs,
-   - exit criteria.
+   once in `phase-<id>.md` in this folder (for example
+   [phase-c2b.md](phase-c2b.md)), linked from the phase's section below:
+   files, ordered steps with the tests for each, the gate, bench runs and
+   exit criteria. Then push the branch and open a **draft PR**: its
+   description is the phase's record from then on.
 
-   A phase over about 4000 changed lines splits into sub-phases (`A1`,
-   `A2`, …). Each sub-phase has its own branch, PR and status row.
+   A phase over about 4000 changed lines splits into sub-phases (`C2a`,
+   `C2b`, …). Each sub-phase has its own branch, draft PR and status row.
 3. **Build.** Implement step by step. Tests land with the code they test,
    and pure logic gets native or unit tests. New components get a README,
-   and affected READMEs and docs are updated in the same PR. The commit
-   that finishes a step ticks it and updates the section's `Next:` line.
+   and affected READMEs and docs are updated in the same PR. Progress is
+   ticked in the PR description's step list, not in the repo.
 4. **Check.** CI is the gate (the `ci:full` label for a full run when
    needed); iterate locally with `--only` and `quick`, at zero warnings, and
-   run the phase's bench runs.
-   Until Phase A3 merges, the present bench rule applies: ask before
-   driving output pins. Missing hardware makes a check deferred: record it
-   in the [hardware checklist](../hardware-checklist.md). Actual runs go in
-   the [hardware log](../hardware-log.md).
-5. **Close.** Update [status.md](status.md): the state, a **handoff note**
-   and notes for later phases. Open the PR into `main`, naming
-   what ran locally and what is left to CI. Stop for the user before the
-   next phase.
+   run the phase's bench runs. Missing hardware makes a check deferred:
+   record it in the [hardware checklist](../hardware-checklist.md). Each
+   actual run gets one short row in the [hardware log](../hardware-log.md);
+   the numbers go in the PR description.
+5. **Close.** Write the validation results and the handoff into the PR
+   description, set the status row to `in review` in the last commit, and
+   mark the PR ready for review, naming what ran locally and what is left
+   to CI. Stop for the user before the next phase.
 
 Design changes found along the way are made in [design.md](design.md) in the
-same PR and noted in status. Ask first before changing a safety rule, the
+same PR and named in the PR description. Ask first before changing a safety rule, the
 DriveLink wire or the fixture protocol, as the root `CLAUDE.md` requires.
 
 ## Continuity
 
-- **Inside a phase.** The phase's plan file has its checklist and a `Next:`
-  line at the top. A session that stops mid-step commits its work in
-  progress and says so in `Next:`.
-- **Across phases.** A handoff note in status tells later phases:
+- **Inside a phase.** The draft PR's description holds the step list,
+  ticked as steps finish, and says what is half done when a session stops.
+  A session that stops mid-step commits its work in progress (never a
+  stash) and pushes it. `phase-<id>.md` changes only if the user agrees a
+  change to the plan.
+- **Across phases.** The PR description's handoff tells later phases:
   - what they can use, with links to the READMEs,
   - known limits,
   - deviations from the design.
 
-  Notes aimed at a specific later phase go under "Notes for later phases"
-  and name that phase.
+  A note for a specific later phase goes in that phase's section below, in
+  the PR that learned it.
 - **Bench state.** Each phase that touches the bench leaves the
   [board state](../hardware-checklist.md#board-state) current.
+- **All phases.**
+  - Nothing in the repo may be named `aux`, with or without an extension:
+    Windows reserves the name.
+  - Aux Phases 9–12 and multi-controller phases also PR into `main`; expect
+    conflicts in `host/test/aux_*`, `tools/validate.py` and `docs/bench.md`.
+  - Neither main MCU keeps a text console (multi-controller D-38): stack
+    gates read `GetTaskStats` over the link, and only `aux_console`
+    remains. `hil.py --board` selects one main-board inventory entry per
+    run; the private nightly runs both boards at one SHA and resolves
+    `main` for scheduled runs.
+  - Keep `-p no:pytest_embedded` in `host/test/hil/pytest.ini` (or set
+    `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`). On Windows, Debug host binaries
+    need `C:\Qt\Tools\mingw1310_64\bin` on `PATH`.
+  - `wsl_serial.py run` takes a COM port away from Windows while it is
+    lent: the lock must cover it.
 
 ---
 
@@ -224,6 +242,17 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   nightly, and one bench run of each logged.
 
 **Depends on:** C2.
+
+**Notes from earlier phases:**
+- From C2b: Harness v1 is wired and qualified in `C:\hil\bench.local.toml`
+  (`revision = "v1"`, `tags = ["bare", "fixture"]`, bare `pwm=6`, `dir=7`,
+  `imu_sda=8`, `imu_scl=9`, `fixture_roles = {pwm=39, dir=40, servo=16,
+  enc_a=17, enc_b=18}`, 14 eligible `motor_smoke.POOL_PINS`).
+- From A2, Windows serial traps the harness must handle: the first open
+  after a flash resets the board and loses the first command; status frames
+  queue up on the CH343, so never time anything with host clocks; opening
+  native USB with DTR/RTS active can trigger `ESP_RST_USB`, so open any aux
+  console capture (`COM5`) with DTR/RTS inactive.
 
 ## Phase E — Aux bus tap and fault injection (F8)
 
