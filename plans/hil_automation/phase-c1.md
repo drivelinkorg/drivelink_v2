@@ -5,7 +5,7 @@
 Branch `hil_automation-phase-c1` targets `main` (`origin/main` at `2467e6f`).
 M7c is merged; `hil_automation` is retired (no sync PR).
 
-**Next:** Step 6 — Bench verification (6a unwired Pico 2, 6b wired self-qual loop, 6c open-drain S3 reset lines).
+**Next:** Step 7 — Final checks, hardware records, status update, and PR into main.
 
 ## Goal
 
@@ -82,7 +82,7 @@ Every signal and reset line uses a `330 Ω` series resistor and a common GND bet
   - Add `host/test/bench/fixture.py` + `test_fixture.py` (sharing golden byte vectors with `test_codec.cpp`).
   - Add `bench_fw.py fixture` + `tools/tests/test_bench_fw.py`, update `host/test/bench/README.md`, `docs/bench.md`, `docs/development.md`.
   - *Tests:* `python tools/validate.py --only hil-unit` and `python tools/validate.py quick`.
-- [ ] **6. Bench verification (per-step user approval required).**
+- [x] **6. Bench verification (per-step user approval required).**
   - **6a (unwired Pico 2):** Flash via `bench_fw.py fixture --serial 4BDA4C051B115DBB`, verify CDC `1209:0011` + `HELLO` + `SELF_QUAL` failing cleanly without jumpers + `REBOOT_TO_BOOTSEL` `--via-port` reflash.
   - **6b (self-qual loop wired after approval):** Wire `GP0 → 330 Ω → GP2` and `GP1 → 330 Ω → GP3`, ask before running `SELF_QUAL`, verify all 3 PWM frequencies + 2 quadrature rates pass within tolerance.
   - **6c (open-drain S3 reset lines wired after approval):** Wire common GND + `GP18 → 330 Ω → S3 EN` and `GP19 → 330 Ω → S3 GPIO0`, ask before pulsing `RESET_TARGET` (`PULSE_RESET`, `ENTER_BOOTLOADER` + recovery) on bare disarmed S3 `COM3`, verify `info` + layout + disarm intact and independent `bench.lock` / `fixture.lock`.
