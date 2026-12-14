@@ -23,7 +23,7 @@ The plugin exports one ros2_control hardware component per DriveLink device. Use
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `device` | required | The agent's alias of the device, or its 12-hex device id |
+| `device` | required | The agent's alias of the device, or its device id (2–32 lowercase hex digits, as `drivelink-cli info` prints it) |
 | `agent` | `tcp://127.0.0.1:47620` | The agent's address; a host name is resolved |
 | `token_file` | `/etc/drivelink/token` | First line of the agent token file. See the bringup installation procedure for service-user access. |
 | `token` | empty | The token inline, for tests and vdev; wins over `token_file` |
