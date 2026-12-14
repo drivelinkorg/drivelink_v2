@@ -12,14 +12,78 @@ Connect to a board with a saved layout. You can use **Monitor** while disarmed. 
 
 1. Open **Monitor**. In the signal list, find **left_drive** and select `velocity`. You should see a trace with a scale in radians per second. A stopped wheel should read close to zero.
 
-2. Select `duty` under the same instance to see the controller output. Look for its own scale, since duty and velocity have different units. With the board disarmed, motor duty should stay at zero.
+2. Select `duty` under the same instance to see the controller output. It opens in a second plot with its own scale, because duty and velocity have different units. With the board disarmed, motor duty should stay at zero.
 
-3. Use **Window** to choose how much time you can see. Use **Pause** or press **Space** while focused on the plot area to freeze the display. The control should change to **Resume**. Resume to return to live data.
+3. Use **Window** to choose how much time you can see, from 2 to 60 seconds. Select **Pause** or press **Space** to freeze the display. Space works anywhere on Monitor except while you type in a text field. The button should change to **Resume**. Resume to return to live data.
 
-4. If adding signals exceeds the link budget, lower a loop’s plot rate in **Plot rates** or deselect signals. The plot rate controls what the app receives. The device loop still runs at its configured rate.
+4. If adding signals exceeds the link budget, lower a loop’s plot rate under **PLOT RATES** or deselect signals. The plot rate controls what the app receives. The device loop still runs at its configured rate.
 
 </Steps>
 
 <GuiScreenshot scenario="monitor" />
+
+Monitor shows only what the device streams to the app. To record a fast response on the board itself, use a capture on [Tune](/drivelink_v2/pc/tune/).
+
+## Find and arrange signals
+
+Type in **Search signals** to filter the list by signal, instance or loop name. Press **Esc** in the box to clear it. Each row shows the signal’s latest value, and the badge at the top counts how many signals are plotted.
+
+Signals with the same unit share a plot. A signal with a new unit goes to the first empty plot, or to a new one. Select **Add plot** to add an empty plot. You can have up to 8 plots and up to 16 plotted signals at once. All plots share one time axis in device time, with **now** at the right edge.
+
+To remove a signal, select its row again, or the **x** on its chip in the plot legend. The trash button on a plot removes that plot and its signals.
+
+## Measure with cursors
+
+<Steps>
+
+1. Select **Pause**. **Cursors** works only while the display is paused. Until then its tooltip reads **Pause to place cursors**.
+
+2. Select **Cursors**. Lines **A** and **B** appear on every plot. A table under the toolbar lists each plotted signal’s value at **A** and at **B** and the change between them. The last column header shows the time between the cursors, such as `Δ  (Δt 120 ms)`.
+
+3. Drag **A** and **B** to the points you want to compare. Select **Cursors** again to hide them.
+
+</Steps>
+
+**Resume** hides the cursors and clears the paused data. The plots start again from now, so save a snapshot first if you want to keep what you see.
+
+## Save a snapshot
+
+**Snapshot CSV** saves the plotted signals over the time window shown, live or paused. It works once at least one signal is plotted. The app saves the file in `Documents/DriveLink/snapshots`, named with the device id, date and time, and confirms with **Snapshot saved to** and the path.
+
+| Column | Holds |
+| --- | --- |
+| `device_time_us` | The device time of the sample, in microseconds |
+| `time_s` | Seconds from the left edge of the window |
+| One column per plotted signal | The value, headed `instance.signal [unit]` |
+
+Each row is one sample time. A cell is empty where that signal has no sample at that time, for example when two loops run at different rates.
+
+## Watch the link budget
+
+The **LINK** block at the bottom of the signal list shows what plotting costs:
+
+| Line | Meaning |
+| --- | --- |
+| The bar and `N % of 921600 baud` | How much of the serial link the device’s streams use. The text is highlighted above 80 %. |
+| **Groups N of M in use** | Subscription groups on the device that are in use, out of all it has. While the app reads the device’s list, it shows **Groups: reading the device's list**. |
+| **Lost frames N** | Samples that didn’t reach the app: skipped on the device, lost on the link or dropped by a full buffer. It is highlighted above zero. |
+
+Under **PLOT RATES**, each plotted loop has a rate. A loop starts at 100 Hz or less. The fastest choice is the loop rate or 1 kHz, whichever is lower. If **Lost frames** keeps rising, lower the rate or plot fewer signals.
+
+If an added signal or a new rate would go over the budget, the app refuses it and says why, such as **Adding velocity needs 112 % of the link**. When a lower rate would fit, a button offers it, such as **Plot control at 50 Hz (64 %)**. Selecting it sets that rate and adds the signal. Nothing changes until you select it.
+
+### When groups run out
+
+Each loop you plot from uses one subscription group, and the signals of that loop share it. The app’s own live values and any other connected client, such as a second app window or the CLI, use groups too. When none is free, a signal from another loop is refused with **No free subscription slot for** and the loop name.
+
+To free a group:
+
+- Remove every plotted signal of a loop you no longer need.
+- Close other clients connected to the board.
+- Raise `limits.sub_groups` in [Device settings](/drivelink_v2/pc/settings/). The new limit takes effect after a restart.
+
+A loop can also reach the device’s limit of signals per group. The app then says the loop **already plots N signals, the device's group limit**. Remove a signal of that loop before you add another.
+
+If plotting fails on the device, a note under the block says why, such as **Plotting stopped:** and the reason. The app tries again a few times by itself. If the board also reports faults, see [Diagnostics and crash records](/drivelink_v2/reference/diagnostics/).
 
 [Tune and identify](/drivelink_v2/pc/tune/) once you’ve completed [First spin](/drivelink_v2/pc/first-spin/).

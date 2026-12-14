@@ -71,4 +71,28 @@ You need a 64-bit PC running Windows 11 or Ubuntu 26.04 and an internet connecti
   </TabItem>
 </Tabs>
 
+## Command-line tools on Windows
+
+The Windows installer also puts the command-line tools in the DriveLink install folder, next to `drivelink-gui.exe`:
+
+- `drivelink-cli.exe`, the [command-line tool](/drivelink_v2/reference/cli/).
+- `drivelink-vdev.exe`, the [virtual device](/drivelink_v2/reference/vdev/).
+- `planning.json`, the catalogue of module types and their pin needs that [`drivelink-cli config plan`](/drivelink_v2/concepts/pins/) reads. Keep it in the same folder as `drivelink-cli.exe`.
+
+The folder is `DriveLink` under your Programs folder, unless you chose another one during setup:
+
+| Install | Folder |
+| --- | --- |
+| Current user (the default) | `%LOCALAPPDATA%\Programs\DriveLink` |
+| All users | `C:\Program Files\DriveLink` |
+
+The installer doesn’t add this folder to `PATH`, so typing `drivelink-cli` in a new terminal won’t find it. Open PowerShell, change to the folder, and start the tool with `.\` in front of its name. For an all-users install, use `"$env:ProgramFiles\DriveLink"` in the first line. The second line should print the tool’s usage.
+
+```powershell
+cd "$env:LOCALAPPDATA\Programs\DriveLink"
+.\drivelink-cli.exe --help
+```
+
+Then use the commands from the rest of this guide the same way, for example `.\drivelink-cli.exe --endpoint serial://COM3 info` with your own COM port.
+
 For a new board, [flash DriveLink](/drivelink_v2/flash/). If DriveLink is already on the board, [connect and tour the app](/drivelink_v2/pc/connect/).
