@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 
-from . import config
+from . import config, workspace
 
 
 def need(*tools, path=None):
@@ -41,6 +41,34 @@ def parse_env(text, marker):
     return env
 
 
+# This PC's ESP-IDF workarounds (design §3); P4 moves them into its
+# workspace.local.toml and deletes them here. The local file's
+# esp_idf.tools_path and esp_idf.python take their place where set.
+IDF_PYTHON_311 = Path('C:/Espressif/tools/idf-python/3.11.2')
+
+
+def idf_tools_env(env):
+    """env with the ESP-IDF tools folder and Python that export.ps1 will use."""
+    env = dict(env)
+    settings = workspace.local_settings()
+    tools = workspace.resolve('esp_idf.tools_path', env, settings)
+    if tools.source == 'local file' and tools.problem:
+        raise workspace.WorkspaceError(workspace.fix(tools))  # never falls through
+    if tools.source == 'local file' and tools.ok:
+        env['IDF_TOOLS_PATH'] = str(tools.path)
+    elif not (Path(env.get('IDF_TOOLS_PATH', '')) / 'python_env').is_dir():
+        # A tools path that has the Python env (docs/development.md).
+        env['IDF_TOOLS_PATH'] = str(Path.home() / '.espressif')
+    python = workspace.resolve('esp_idf.python', env, settings)
+    if python.problem:
+        raise workspace.WorkspaceError(workspace.fix(python))
+    if python.ok:
+        env['PATH'] = f"{python.path};{env.get('PATH', '')}"
+    elif IDF_PYTHON_311.is_dir():
+        env['PATH'] = f"{IDF_PYTHON_311};{env.get('PATH', '')}"  # Python 3.11 first
+    return env
+
+
 @functools.cache
 def idf_env():
     """The exported ESP-IDF environment: the caller's, or export.ps1's on Windows."""
@@ -49,18 +77,15 @@ def idf_env():
         env.setdefault('CCACHE_BASEDIR', str(config.ROOT))
         env.setdefault('CCACHE_NOHASHDIR', '1')
         return env  # exported already: CI, or an IDF shell
+    idf = workspace.require('esp_idf.path', env)
     if not config.WINDOWS:
-        raise config.Unavailable('ESP-IDF is not exported (run `. $IDF_PATH/export.sh` first)')
-    export = Path(env.get('IDF_PATH') or config.IDF_DEFAULT) / 'export.ps1'
+        raise config.Unavailable(f'ESP-IDF is not exported (run `. {idf.as_posix()}/export.sh` first)')
+    export = idf / 'export.ps1'
     shell = shutil.which('pwsh') or shutil.which('powershell')
     if not export.is_file() or not shell:
-        raise config.Unavailable(f'{export} or PowerShell not found (set IDF_PATH)')
-    # The two fixes of firmware/CLAUDE.md ("Commands"): a tools path that has
-    # the Python env, and Python 3.11 first on PATH.
-    if not (Path(env.get('IDF_TOOLS_PATH', '')) / 'python_env').is_dir():
-        env['IDF_TOOLS_PATH'] = str(Path.home() / '.espressif')
-    if config.IDF_PYTHON_311.is_dir():
-        env['PATH'] = f"{config.IDF_PYTHON_311};{env['PATH']}"
+        raise config.Unavailable(f'{export} or PowerShell not found')
+    env = idf_tools_env(env)
+    env['IDF_PATH'] = str(idf)
     env.pop('MSYSTEM', None)  # set by Git Bash; ESP-IDF refuses to run under MSYS
     marker = '---validate-env---'
     script = (f". '{export}' *> $null; '{marker}'; "
@@ -71,7 +96,7 @@ def idf_env():
     if not exported.get('IDF_PYTHON_ENV_PATH'):
         errors = [line for line in (done.stdout + done.stderr).splitlines() if line.startswith('ERROR')]
         raise config.Unavailable('ESP-IDF export failed' + (f' ({errors[0]})' if errors else '')
-                                 + '; see firmware/CLAUDE.md ("Commands")')
+                                 + '; ' + workspace.IDF_EXPORT_FIX)
     exported.setdefault('CCACHE_BASEDIR', str(config.ROOT))
     exported.setdefault('CCACHE_NOHASHDIR', '1')
     return exported
@@ -126,8 +151,9 @@ def arm_toolchain_env():
         arm_dir = windows_arm_dir(env)
         arm_bin = arm_dir / 'bin' if arm_dir is not None else None
         gcc = arm_bin / 'arm-none-eabi-gcc.exe' if arm_bin is not None else None
-        cmake = config.QT_DIRS[1] / 'cmake.exe'
-        ninja = config.QT_DIRS[2] / 'ninja.exe'
+        qt_dirs = workspace.qt_dirs(env)
+        cmake = qt_dirs[1] / 'cmake.exe'
+        ninja = qt_dirs[2] / 'ninja.exe'
         if gcc is None or not gcc.is_file():
             raise config.Unavailable(
                 f'Arm GNU Toolchain {config.ARM_TOOLCHAIN_VERSION} not found at {arm_bin}; '
@@ -136,7 +162,7 @@ def arm_toolchain_env():
         missing = [str(tool) for tool in (cmake, ninja) if not tool.is_file()]
         if missing:
             raise config.Unavailable('fw-h723 needs Qt CMake and Ninja; missing: ' + ', '.join(missing))
-        prepend = [str(arm_bin), str(config.QT_DIRS[1]), str(config.QT_DIRS[2])]
+        prepend = [str(arm_bin), str(qt_dirs[1]), str(qt_dirs[2])]
         env['PATH'] = ';'.join([*prepend, env.get('PATH', '')])
         fix = 'run: python tools/setup_windows.py arm --force'
     else:
@@ -170,10 +196,11 @@ def pico_sdk_env():
         explicit = env.get('PICO_SDK_PATH', '').strip()
         sdk_dir = Path(explicit) if explicit else windows_pico_sdk_dir(env)
         fix = 'run: python tools/setup_windows.py pico'
-        if config.UCRT_BIN.is_dir():
+        ucrt = workspace.ucrt_bin_or_none(env)
+        if ucrt is not None:
             # Place UCRT64 ahead of Strawberry Perl so pioasm's host build uses UCRT GCC.
             parts = env['PATH'].split(';')
-            env['PATH'] = ';'.join([*parts[:3], str(config.UCRT_BIN), *parts[3:]])
+            env['PATH'] = ';'.join([*parts[:3], str(ucrt), *parts[3:]])
     else:
         explicit = env.get('PICO_SDK_PATH', '').strip()
         sdk_dir = Path(explicit) if explicit else Path(config.PICO_SDK_LINUX_PREFIX)

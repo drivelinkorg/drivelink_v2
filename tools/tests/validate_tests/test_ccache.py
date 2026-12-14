@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from ._helpers import Output
+from ._helpers import Output, windows_toolchains
 from validation import cli, config, plans, runner, toolchains
 
 
@@ -118,7 +118,7 @@ class CcacheEnvTest(unittest.TestCase):
             self.assertFalse((out_dir / 'summary.json').exists())
 
     def test_installer_and_deb_plans_propagate_ccache_env(self):
-        with mock.patch.object(plans, 'plan_host_win'), \
+        with mock.patch.object(plans, 'qt_kit_env', return_value={'PATH': ''}), windows_toolchains(), \
                 mock.patch.object(plans.shutil, 'which', return_value='C:/ISCC.exe'), \
                 mock.patch.object(toolchains, 'find_ccache', return_value='C:/tools/ccache.exe'), \
                 mock.patch.dict(os.environ, {'LOCALAPPDATA': 'C:/Users/u/AppData/Local', 'PATH': ''}, clear=True):

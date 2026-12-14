@@ -7,7 +7,7 @@ import threading
 import unittest
 from unittest import mock
 
-from ._helpers import Output, REAL_RUN_STEP, SchedulerHarnessMixin
+from ._helpers import Output, REAL_RUN_STEP, SchedulerHarnessMixin, windows_toolchains
 from validation import checks, cli, config, plans, runner, state, toolchains
 
 
@@ -81,7 +81,7 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertEqual([s.kind for s in plans.plan_guide('4')], ['test', 'build', 'test'])
 
         with mock.patch.object(config, 'WINDOWS', True), \
-                mock.patch.object(plans, 'plan_host_win'), \
+                mock.patch.object(plans, 'qt_kit_env', return_value={'PATH': ''}), windows_toolchains(), \
                 mock.patch.object(plans.shutil, 'which', return_value='C:/ISCC.exe'), \
                 mock.patch.object(toolchains, 'find_ccache', return_value=None), \
                 mock.patch.dict(os.environ, {'PATH': ''}, clear=True):

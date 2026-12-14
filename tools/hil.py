@@ -17,7 +17,7 @@ import sys
 from time import sleep
 
 import bench_fw
-from validation import config, state
+from validation import config, state, workspace
 
 ROOT = config.ROOT
 HOST_TEST = ROOT / 'host' / 'test'
@@ -337,7 +337,11 @@ def cli_defaults(args):
 def host_env():
     env = dict(os.environ)
     if os.name == 'nt':
-        env['PATH'] = os.pathsep.join([*map(str, config.QT_DIRS), env['PATH']])
+        found = workspace.resolve('qt.tools')  # Qt's MinGW runtime for the host programs
+        if found.problem:
+            raise SystemExit(f'hil: {workspace.fix(found)}')
+        if found.ok:
+            env['PATH'] = os.pathsep.join([*(str(found.path / name) for name in workspace.QT_TOOL_DIRS), env['PATH']])
     return env
 
 

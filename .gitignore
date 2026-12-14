@@ -96,6 +96,11 @@ build_variant/
 # Local bench hardware inventory (template in docs/bench.example.toml)
 /bench.local.toml
 
+# Local toolchain locations (template in docs/workspace.example.toml), and the
+# CMake presets tools/doctor.py --write-presets writes from them
+/workspace.local.toml
+host/superbuild/CMakeUserPresets.json
+
 # Bench-only safe-mode verification build
 build_bench/
 build_xip/

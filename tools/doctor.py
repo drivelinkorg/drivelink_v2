@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""Check this PC's tools for DriveLink work and say how to fix what is missing.
+
+    python tools/doctor.py [--for quick|fw|host|all] [--json] [--write-presets]
+
+One line per item: found (where, which version, and whether a variable,
+workspace.local.toml or detection found it), missing, or the wrong version,
+each with the exact fix. Toolchain locations come from
+tools/validation/workspace.py, as tools/validate.py finds them; the template
+for the local file is docs/workspace.example.toml.
+
+  --for quick   Python packages, CMake and Ninja, the native compilers and this
+                OS's host toolchain (what `validate.py quick` needs)
+  --for fw      ESP-IDF v5.5.2 and its tools folder (the fw-s3 checks)
+  --for host    the host toolchain: Qt's MinGW kit and the WSL distro on
+                Windows, the Linux packages elsewhere
+  --for all     everything above (the default)
+  --write-presets  write host/superbuild/CMakeUserPresets.json (gitignored)
+                with windows-mingw-local presets at the Qt this PC has, for
+                an IDE when Qt is not at C:/Qt
+
+Exit 0 when everything the goal needs is present, 2 otherwise.
+Standard library only; it needs Python 3.11 or newer and says so first.
+"""
+import sys
+
+MIN_PYTHON = (3, 11)
+
+
+def too_old(version_info):
+    """The message for a Python older than MIN_PYTHON, or ''. Kept to old syntax."""
+    if tuple(version_info[:2]) >= MIN_PYTHON:
+        return ''
+    found = '.'.join(str(part) for part in version_info[:3])
+    return ('doctor: DriveLink needs Python 3.11 or newer; this is Python ' + found + ' ('
+            + sys.executable + '). Install Python 3.11+ (https://www.python.org/downloads/, '
+            'or your package manager) and run it with that Python.\n')
+
+
+if __name__ == '__main__' and too_old(sys.version_info):
+    sys.stderr.write(too_old(sys.version_info))
+    sys.exit(2)
+
+import argparse  # noqa: E402
+import dataclasses  # noqa: E402
+import importlib.util  # noqa: E402
+import json  # noqa: E402
+import os  # noqa: E402
+from pathlib import Path  # noqa: E402
+import platform  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+TOOLS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS))
+from validation import config, toolchains, workspace  # noqa: E402
+
+GOALS = ('quick', 'fw', 'host', 'all')
+PACKAGES = (('pytest', 'pytest'), ('serial', 'pyserial'), ('yaml', 'PyYAML'))
+WSL_DISTRO = 'Ubuntu-26.04'
+USER_PRESETS = 'host/superbuild/CMakeUserPresets.json'
+SOURCES = {'variable': 'variable', 'local file': workspace.LOCAL_FILE, 'detected': 'detected'}
+
+
+@dataclasses.dataclass
+class Line:
+    name: str
+    state: str          # ok, missing, wrong or info
+    detail: str = ''
+    fix: str = ''
+
+    @property
+    def failed(self):
+        return self.state in ('missing', 'wrong')
+
+
+def run(argv, **kwargs):
+    """A finished process, or None when it cannot start."""
+    try:
+        return subprocess.run([str(arg) for arg in argv], capture_output=True, text=True,
+                              errors='replace', **kwargs)
+    except OSError:
+        return None
+
+
+def where(found):
+    return f'{found.path.as_posix()} ({SOURCES[found.source]})'
+
+
+def resolved(key, settings):
+    """(Found, Line or None): the Line says what is wrong when it is not found."""
+    found = workspace.resolve(key, settings=settings)
+    if found.ok:
+        return found, None
+    item = found.item
+    return found, Line(item.what, 'wrong' if found.problem else 'missing', fix=workspace.fix(found))
+
+
+# --- Items -------------------------------------------------------------------
+
+def python_line():
+    return Line(f'Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+', 'ok',
+                f'{platform.python_version()} at {Path(sys.executable).as_posix()}')
+
+
+def importable(module):
+    try:
+        return importlib.util.find_spec(module) is not None
+    except ValueError:  # already imported without a spec, so present
+        return True
+
+
+def packages_line():
+    missing = [package for module, package in PACKAGES if not importable(module)]
+    names = ', '.join(package for _, package in PACKAGES)
+    if not missing:
+        return Line('Python packages', 'ok', names)
+    return Line('Python packages', 'missing', 'missing ' + ', '.join(missing),
+                f'{Path(sys.executable).as_posix()} -m pip install ' + ' '.join(missing))
+
+
+def path_tools_lines(names, what, fix):
+    missing = [name for name in names if not shutil.which(name)]
+    if missing:
+        return [Line(what, 'missing', 'not on PATH: ' + ', '.join(missing), fix)]
+    return [Line(what, 'ok', ', '.join(Path(shutil.which(name)).as_posix() for name in names))]
+
+
+def qt_tools_lines(settings):
+    """Qt's CMake and Ninja, and its MinGW 13.1.0 (Windows)."""
+    found, problem = resolved('qt.tools', settings)
+    if problem:
+        return [problem]
+    mingw, cmake, ninja = (found.path / name for name in workspace.QT_TOOL_DIRS)
+    missing = [tool.as_posix() for tool in (cmake / 'cmake.exe', cmake / 'ctest.exe', ninja / 'ninja.exe')
+               if not tool.is_file()]
+    return [Line("Qt's CMake and Ninja", 'missing' if missing else 'ok',
+                 'missing ' + ', '.join(missing) if missing else where(found),
+                 workspace.ITEMS['qt.tools'].install if missing else '')]
+
+
+def mingw_line(settings):
+    found, problem = resolved('qt.tools', settings)
+    if problem:
+        return problem
+    compiler = found.path / workspace.QT_TOOL_DIRS[0] / 'g++.exe'
+    version = workspace.gcc_version(compiler)
+    what = f'Qt MinGW GCC {workspace.QT_MINGW_GCC}'
+    if version == workspace.QT_MINGW_GCC:
+        return Line(what, 'ok', f'{compiler.as_posix()} ({SOURCES[found.source]})')
+    return Line(what, 'missing' if version is None else 'wrong',
+                f'found {version} at {compiler.as_posix()}' if version else f'no compiler at {compiler.as_posix()}',
+                workspace.ITEMS['qt.tools'].install)
+
+
+def qt_kit_line(settings):
+    found, problem = resolved('qt.root', settings)
+    if problem:
+        return problem
+    version = workspace.qt_version(found.path)
+    what = workspace.ITEMS['qt.root'].what
+    if version == workspace.QT_VERSION:
+        return Line(what, 'ok', where(found))
+    return Line(what, 'wrong', f'qmake reports {version or "nothing"} at {where(found)}',
+                f'{workspace.ITEMS["qt.root"].install}, or point qt.root in {workspace.LOCAL_FILE} '
+                'or DRIVELINK_QT_ROOT at it')
+
+
+def ucrt_line(settings):
+    found, problem = resolved('msys2.ucrt_bin', settings)
+    if problem:
+        return problem
+    item = workspace.ITEMS['msys2.ucrt_bin']
+    compiler = found.path / 'gcc.exe'
+    version = workspace.gcc_version(compiler)
+    if workspace.major(version) == workspace.UCRT_GCC_MAJOR:
+        return Line(item.what, 'ok', f'GCC {version}, {where(found)}')
+    return Line(item.what, 'wrong' if version else 'missing',
+                f'found GCC {version} at {compiler.as_posix()}' if version else f'no gcc.exe in {where(found)}',
+                'update MSYS2 (pacman -Syu in its UCRT64 shell)' if version else item.install)
+
+
+def linux_packages_line(profile):
+    done = run(['sh', config.ROOT / 'tools/setup_linux.sh', '--check', profile])
+    what = f'Linux {profile} packages (tools/setup_linux.sh)'
+    if done is not None and done.returncode == 0:
+        return Line(what, 'ok', 'all installed')
+    return Line(what, 'missing', 'tools/setup_linux.sh --check ' + profile + ' failed',
+                f'sudo sh tools/setup_linux.sh {profile}')
+
+
+def wsl_line():
+    distro = os.environ.get('DRIVELINK_WSL_DISTRO')
+    what = f'WSL distro ({distro or "the default"}) with the host packages'
+    fix = (f'wsl --install -d {WSL_DISTRO}, then: wsl -d {WSL_DISTRO} -u root sh tools/setup_linux.sh host '
+           '(DRIVELINK_WSL_DISTRO picks another distro)')
+    if not shutil.which('wsl.exe'):
+        return Line(what, 'missing', 'wsl.exe is not on PATH', fix)
+    wsl = ['wsl.exe', *(['-d', distro] if distro else [])]
+    done = run([*wsl, '--cd', config.ROOT, '--exec', 'sh', 'tools/setup_linux.sh', '--check', 'host'],
+               env=dict(os.environ, WSL_UTF8='1'))
+    if done is not None and done.returncode == 0:
+        return Line(what, 'ok', 'tools/setup_linux.sh --check host passes')
+    return Line(what, 'missing', 'the distro or its packages are missing', fix)
+
+
+def esp_idf_line(settings):
+    found, problem = resolved('esp_idf.path', settings)
+    if problem:
+        return problem
+    item = found.item
+    version = workspace.idf_version(found.path)
+    if version == workspace.IDF_VERSION:
+        return Line(item.what, 'ok', where(found))
+    return Line(item.what, 'wrong', f'version {version or "unknown"} at {where(found)}',
+                f'{item.install}, or point esp_idf.path in {workspace.LOCAL_FILE} or IDF_PATH at it')
+
+
+def python_envs(tools):
+    folder = Path(tools) / 'python_env'
+    return sorted(entry.name for entry in folder.iterdir() if entry.is_dir()) if folder.is_dir() else []
+
+
+def espressif_homes():
+    """Where ESP-IDF's Windows installers put their tools folder."""
+    return [Path.home() / '.espressif', Path('C:/Espressif')]
+
+
+def version_key(path):
+    """Sorts 3.9.0 before 3.11.2."""
+    return tuple(int(part) if part.isdigit() else -1 for part in path.name.split('.'))
+
+
+def idf_tools_line(settings):
+    """The tools folder export will use has ESP-IDF's Python env (the known failure)."""
+    what = 'ESP-IDF Python environment'
+    if os.environ.get('IDF_PYTHON_ENV_PATH'):
+        return Line(what, 'ok', f"exported: {Path(os.environ['IDF_PYTHON_ENV_PATH']).as_posix()}")
+    try:
+        env = toolchains.idf_tools_env(os.environ) if config.WINDOWS else dict(os.environ)
+    except workspace.WorkspaceError as error:  # a local-file line naming a missing folder
+        return Line(what, 'wrong', fix=str(error))
+    tools = Path(env.get('IDF_TOOLS_PATH') or Path.home() / '.espressif')
+    envs = python_envs(tools)
+    if envs:
+        return Line(what, 'ok', f'{", ".join(envs)} in {tools.as_posix()}')
+    idf = workspace.resolve('esp_idf.path', settings=settings)
+    if not config.WINDOWS:
+        install = f'{idf.path.as_posix()}/install.sh esp32s3' if idf.ok else 'ESP-IDF install.sh esp32s3'
+        return Line(what, 'missing', f'no python_env in {tools.as_posix()}', f'run {install}')
+    # Windows: name the folders this PC has, as the lines to add.
+    homes = espressif_homes()
+    with_env = next((home for home in homes if python_envs(home)), None)
+    pythons = sorted((p for home in homes for p in (home / 'tools/idf-python').glob('*') if p.is_dir()),
+                     key=version_key)
+    lines = [f'[esp_idf] tools_path = "{(with_env or homes[0]).as_posix()}"']
+    if pythons:
+        lines.append(f'python = "{pythons[-1].as_posix()}"')
+    fix = (f'add to {workspace.LOCAL_FILE}: ' + '; '.join(lines)
+           + ('' if with_env else ' (after running ESP-IDF\'s install.ps1 esp32s3)'))
+    if os.environ.get('IDF_TOOLS_PATH'):  # the variable comes before the local file
+        named = Path(os.environ['IDF_TOOLS_PATH']).as_posix()
+        fix = f'clear the IDF_TOOLS_PATH variable (it names {named}), then {fix}'
+    return Line(what, 'missing', f'no python_env in {tools.as_posix()}, so export.ps1 fails', fix)
+
+
+def optional_lines(settings):
+    lines = []
+    for key in ('esp_idf.tools_path', 'esp_idf.python'):
+        found = workspace.resolve(key, settings=settings)
+        if found.problem:
+            lines.append(Line(found.item.what, 'wrong', fix=workspace.fix(found)))
+        elif found.ok:
+            lines.append(Line(found.item.what, 'info', where(found)))
+    return lines
+
+
+# --- Goals -------------------------------------------------------------------
+
+def goal_lines(goal, settings):
+    windows = config.WINDOWS
+    lines = []
+    if goal in ('quick', 'all'):
+        lines.append(packages_line())
+        if windows:
+            lines += qt_tools_lines(settings)
+            lines.append(ucrt_line(settings))
+        else:
+            lines += path_tools_lines(('cmake', 'ctest', 'ninja'), 'CMake and Ninja',
+                                      'sudo sh tools/setup_linux.sh base')
+            lines += path_tools_lines(('gcc', 'g++'), 'Native compilers (GCC)', 'sudo sh tools/setup_linux.sh base')
+    if goal in ('quick', 'host', 'all'):
+        if windows:
+            if goal == 'host':  # host-win and the installer use Qt's CMake and Ninja too
+                lines += qt_tools_lines(settings)
+            lines += [qt_kit_line(settings), mingw_line(settings)]
+        else:
+            lines.append(linux_packages_line('host'))
+    if goal in ('host', 'all') and windows:
+        lines.append(wsl_line())
+    if goal in ('fw', 'all'):
+        lines += [esp_idf_line(settings), idf_tools_line(settings), *optional_lines(settings)]
+    return lines
+
+
+def report(goal):
+    try:
+        settings = workspace.local_settings()
+    except workspace.WorkspaceError as error:
+        return [python_line(), Line(workspace.LOCAL_FILE, 'wrong', fix=str(error))]
+    lines = [python_line()]
+    if settings:
+        lines.append(Line(workspace.LOCAL_FILE, 'info', ', '.join(sorted(settings))))
+    seen = set()
+    for line in goal_lines(goal, settings):
+        if (line.name, line.state, line.detail) not in seen:  # quick and host share lines
+            seen.add((line.name, line.state, line.detail))
+            lines.append(line)
+    return lines
+
+
+def presets(root, tools):
+    """CMakeUserPresets.json: windows-mingw-local presets at this Qt."""
+    mingw = (tools / workspace.QT_TOOL_DIRS[0]).as_posix()
+    local = {'cacheVariables': {'CMAKE_CXX_COMPILER': f'{mingw}/g++.exe', 'CMAKE_PREFIX_PATH': root.as_posix()},
+             'environment': {'PATH': f'{mingw};$penv{{PATH}}'}}
+    names = (('windows-mingw-local', 'windows-mingw'), ('windows-mingw-release-local', 'windows-mingw-release'))
+    return {
+        'version': 6,  # CMakePresets.json's: an included file may not be newer
+        'configurePresets': [{'name': name, 'inherits': base, 'binaryDir': f'${{sourceDir}}/build/{name}', **local}
+                             for name, base in names],
+        'buildPresets': [{'name': name, 'configurePreset': name} for name, _ in names],
+        'testPresets': [{'name': 'windows-mingw-local', 'configurePreset': 'windows-mingw-local',
+                         'output': {'outputOnFailure': True}}],
+    }
+
+
+def write_presets(settings):
+    root = workspace.resolve('qt.root', settings=settings)
+    tools = workspace.resolve('qt.tools', settings=settings)
+    for found in (root, tools):
+        if not found.ok:
+            return Line('CMake user presets', 'missing', 'Qt is needed', workspace.fix(found))
+    path = config.ROOT / USER_PRESETS
+    path.write_text(json.dumps(presets(root.path, tools.path), indent=2) + '\n', encoding='utf-8')
+    return Line('CMake user presets', 'ok', f'wrote {USER_PRESETS}: windows-mingw-local, windows-mingw-release-local')
+
+
+def print_lines(goal, lines, out):
+    print(f'DriveLink doctor ({goal}) on {platform.system()}, from {config.ROOT.as_posix()}', file=out)
+    width = max(len(line.state) for line in lines)
+    for line in lines:
+        text = f'  {line.state:<{width}}  {line.name}' + (f': {line.detail}' if line.detail else '')
+        print(text, file=out)
+        if line.fix:
+            print(f'  {"":<{width}}  fix: {line.fix}', file=out)
+    failed = sum(line.failed for line in lines)
+    print(f'{failed} item{"s" if failed != 1 else ""} to fix.' if failed
+          else 'Everything this goal needs is here.', file=out)
+
+
+def main(argv=None, out=None):
+    out = out or sys.stdout
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('--for', dest='goal', choices=GOALS, default='all', help='what to check (default: all)')
+    parser.add_argument('--json', action='store_true', help='print the lines as JSON')
+    parser.add_argument('--write-presets', action='store_true',
+                        help=f'write {USER_PRESETS} with presets at this PC\'s Qt')
+    args = parser.parse_args(argv)
+    lines = report(args.goal)
+    if args.write_presets:
+        try:
+            lines.append(write_presets(workspace.local_settings()))
+        except workspace.WorkspaceError:
+            pass  # report() has the local file's line already
+    failed = any(line.failed for line in lines)
+    if args.json:
+        json.dump({'goal': args.goal, 'ok': not failed,
+                   'items': [dataclasses.asdict(line) for line in lines]}, out, indent=2)
+        out.write('\n')
+    else:
+        print_lines(args.goal, lines, out)
+    return 2 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

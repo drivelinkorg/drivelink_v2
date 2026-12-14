@@ -1,0 +1,32 @@
+# This PC's toolchain locations, for tools/validate.py, tools/dev.py,
+# tools/package_win.py and tools/doctor.py.
+#
+# Copy this file to workspace.local.toml at the repository root (gitignored)
+# and uncomment only what detection gets wrong: each tool first takes its
+# environment variable, then this file, then looks in the usual install
+# folders. `python tools/doctor.py` shows what it found and from where.
+# Paths may start with ~; a relative path starts at the repository root.
+
+# [qt]
+# The Qt 6.12.0 MinGW kit (DRIVELINK_QT_ROOT). Detected at C:/Qt/6.12.0/mingw_64,
+# ~/Qt/6.12.0/mingw_64, or the kit of a qmake on PATH.
+# root = "D:/Qt/6.12.0/mingw_64"
+# Qt's Tools folder with mingw1310_64, CMake_64 and Ninja (DRIVELINK_QT_TOOLS).
+# Detected as Tools beside the kit (D:/Qt/Tools for the kit above).
+# tools = "D:/Qt/Tools"
+
+# [msys2]
+# MSYS2 UCRT64 GCC 16 for the native tests (DRIVELINK_UCRT_BIN). Detected at
+# C:/msys64/ucrt64/bin, then a gcc on PATH under ucrt64.
+# ucrt_bin = "D:/msys64/ucrt64/bin"
+
+# [esp_idf]
+# ESP-IDF v5.5.2 (IDF_PATH). Detected at ~/esp/v5.5.2/esp-idf,
+# C:/esp/v5.5.2/esp-idf, C:/Espressif/frameworks/esp-idf-v5.5.2, ~/esp/esp-idf.
+# path = "~/esp/v5.5.2/esp-idf"
+# ESP-IDF's tools folder, the one that has python_env (IDF_TOOLS_PATH).
+# Unset: ESP-IDF's own default.
+# tools_path = "~/.espressif"
+# The Python that built ESP-IDF's virtual environment, put first on PATH
+# when ESP-IDF is exported on Windows (DRIVELINK_IDF_PYTHON).
+# python = "C:/Espressif/tools/idf-python/3.11.2"

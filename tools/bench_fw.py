@@ -23,7 +23,7 @@ import zlib
 
 from bin2uf2 import validate_fixture_uf2
 from stamp_h723_descriptor import FIELDS, FORMAT, MAGIC, SCAN, SIZE, STM32H723, VERSION
-from validation import config, runner, toolchains
+from validation import config, runner, toolchains, workspace
 
 
 FIRMWARE = config.ROOT / config.FW_S3
@@ -317,10 +317,10 @@ def fixture_build_steps(fixture_dir=None):
     base = Path(fixture_dir) if fixture_dir is not None else FIXTURE_DIR
     build = base / 'build'
     env = toolchains.pico_sdk_env()
-    cmake = (config.QT_DIRS[1] / 'cmake.exe').as_posix() if config.WINDOWS else 'cmake'
+    cmake = workspace.qt_cmake().as_posix() if config.WINDOWS else 'cmake'
     configure = [cmake, '-S', base.as_posix(), '-B', build.as_posix(), '-G', 'Ninja']
     if config.WINDOWS:
-        configure.append(f'-DCMAKE_MAKE_PROGRAM={(config.QT_DIRS[2] / "ninja.exe").as_posix()}')
+        configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
     return [
         config.Step('configure', configure, cwd=base, env=env, warning_free=True, kind='build'),
         config.Step('build', [cmake, '--build', build.as_posix()], cwd=base, env=env,
@@ -457,12 +457,12 @@ def h723_build_steps(firmware_dir=None, startup_test='off'):
     base = Path(firmware_dir) if firmware_dir is not None else H723_FIRMWARE
     build = h723_build_dir(base, startup_test)
     env = toolchains.arm_toolchain_env()
-    cmake = (config.QT_DIRS[1] / 'cmake.exe').as_posix() if config.WINDOWS else 'cmake'
+    cmake = workspace.qt_cmake().as_posix() if config.WINDOWS else 'cmake'
     toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
     configure = [cmake, '-S', base.as_posix(), '-B', build.as_posix(), '-G', 'Ninja',
                  f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', f'-DDRIVELINK_H723_BENCH_STARTUP={startup_test}']
     if config.WINDOWS:
-        configure.append(f'-DCMAKE_MAKE_PROGRAM={(config.QT_DIRS[2] / "ninja.exe").as_posix()}')
+        configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
     return [
         config.Step('configure', configure, cwd=base, env=env, warning_free=True, kind='build'),
         config.Step('build', [cmake, '--build', build.as_posix()], cwd=base, env=env,
