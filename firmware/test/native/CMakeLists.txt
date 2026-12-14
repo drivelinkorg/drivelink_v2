@@ -147,6 +147,7 @@ set(TEST_SOURCES
     tests/test_aux_conformance.cpp
     tests/test_aux_types.cpp
     tests/test_aux_types_module.cpp
+    tests/test_fw_update.cpp
     tests/test_stm32_boot.cpp
     tests/test_stm32_diagnostics.cpp
     tests/test_stm32_nor.cpp
@@ -162,6 +163,7 @@ set(TEST_SOURCES
 )
 
 set(STM32_PLATFORM_DIR ${CMAKE_CURRENT_LIST_DIR}/../../platforms/stm32)
+add_subdirectory(${COMPONENTS_DIR}/fw_update ${CMAKE_CURRENT_BINARY_DIR}/fw_update)
 add_subdirectory(${STM32_PLATFORM_DIR}/boot ${CMAKE_CURRENT_BINARY_DIR}/stm32_boot)
 add_subdirectory(${STM32_PLATFORM_DIR}/nor ${CMAKE_CURRENT_BINARY_DIR}/stm32_nor)
 add_subdirectory(${STM32_PLATFORM_DIR}/usb ${CMAKE_CURRENT_BINARY_DIR}/stm32_usb)
@@ -179,7 +181,7 @@ target_link_libraries(native_tests PRIVATE
     drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_bno055 drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_link drivelink_rtos_util
-    drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_lfs_kv
+    drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_lfs_kv
     drivelink::fixture_common)
 
 target_include_directories(native_tests PRIVATE

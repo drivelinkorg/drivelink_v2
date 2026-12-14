@@ -1,0 +1,22 @@
+# Pure C++20 update library (D-42, D-142): the boot-state journal, image checks
+# and the install and rollback engine. No platform, RTOS or HAL dependency.
+# The H723 loader and app use it; the aux F411 bootloader can too.
+set(DRIVELINK_FW_UPDATE_SOURCES
+    src/crc32.cpp
+    src/flash.cpp
+    src/journal.cpp
+    src/engine.cpp
+)
+
+if(ESP_PLATFORM)
+    idf_component_register(SRCS ${DRIVELINK_FW_UPDATE_SOURCES} INCLUDE_DIRS "include" REQUIRES protocol)
+    return()
+endif()
+
+add_library(drivelink_fw_update STATIC ${DRIVELINK_FW_UPDATE_SOURCES})
+add_library(drivelink::fw_update ALIAS drivelink_fw_update)
+target_include_directories(drivelink_fw_update PUBLIC include)
+target_compile_features(drivelink_fw_update PUBLIC cxx_std_20)
+set_target_properties(drivelink_fw_update PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(drivelink_fw_update PUBLIC drivelink::protocol)
+target_compile_options(drivelink_fw_update PRIVATE -Wall -Wextra -Werror)

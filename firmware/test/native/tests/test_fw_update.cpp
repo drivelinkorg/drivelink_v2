@@ -1,0 +1,595 @@
+#include "doctest.h"
+
+#include "drivelink/protocol/app_descriptor.hpp"
+#include "drivelink/protocol/wire_codec.hpp"
+#include "fw_update/crc32.hpp"
+#include "fw_update/engine.hpp"
+#include "fw_update/journal.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
+namespace {
+
+using namespace fw_update;
+namespace p = drivelink::protocol;
+
+constexpr uint32_t kSector = 8192;
+constexpr uint32_t kSectors = 7;
+constexpr uint32_t kUnit = 32;
+constexpr uint32_t kAppBase = 0x08020000u;
+constexpr uint8_t kMcu = 3;
+constexpr uint16_t kBoard = 5;
+constexpr StoreLayout kLayout{.staging = 0x0, .previous = 0x10000, .slot_size = 0x10000, .journal = 0x20000};
+constexpr uint32_t kStoreSize = 0x22000;
+
+// A power cut after `countdown` more mutating operations: that operation
+// leaves a partial effect and every later one fails until the next "boot".
+struct Power {
+    int countdown = -1;
+    bool dead = false;
+    int ops = 0;
+    bool cutNow() {
+        ++ops;
+        if (dead) {
+            return true;
+        }
+        if (countdown > 0 && --countdown == 0) {
+            dead = true;
+            return true;
+        }
+        return false;
+    }
+    void reboot() {
+        countdown = -1;
+        dead = false;
+    }
+};
+
+class FakeApp final : public AppFlash {
+public:
+    explicit FakeApp(Power& power) : m_power(power), bytes(kSector * kSectors, 0xFF), poisoned(kSector * kSectors / kUnit) {}
+    uint32_t capacity() const override { return kSector * kSectors; }
+    uint32_t sectorSize() const override { return kSector; }
+    uint32_t programUnit() const override { return kUnit; }
+    bool read(uint32_t offset, std::span<uint8_t> out) override {
+        if (offset > bytes.size() || out.size() > bytes.size() - offset) { return false; }
+        for (uint32_t u = offset / kUnit; out.size() && u <= (offset + out.size() - 1) / kUnit; ++u) {
+            if (poisoned[u]) { return false; }
+        }
+        std::copy_n(bytes.begin() + offset, out.size(), out.begin());
+        ++reads;
+        return true;
+    }
+    bool eraseSector(uint32_t index) override {
+        if (index >= kSectors) { return false; }
+        const uint32_t start = index * kSector;
+        if (m_power.dead) { return false; }
+        if (m_power.cutNow()) {
+            std::fill_n(bytes.begin() + start, kSector / 2, 0xFF);
+            std::fill_n(poisoned.begin() + start / kUnit + kSector / kUnit / 2, kSector / kUnit / 2, true);
+            return false;
+        }
+        std::fill_n(bytes.begin() + start, kSector, 0xFF);
+        std::fill_n(poisoned.begin() + start / kUnit, kSector / kUnit, false);
+        ++erases;
+        return true;
+    }
+    bool program(uint32_t offset, std::span<const uint8_t> data) override {
+        REQUIRE(offset % kUnit == 0);
+        REQUIRE(data.size() % kUnit == 0);
+        if (offset + data.size() > bytes.size()) { return false; }
+        for (size_t i = 0; i < data.size(); i += kUnit) {
+            // H7 flash words are written once per erase.
+            REQUIRE(std::all_of(bytes.begin() + offset + i, bytes.begin() + offset + i + kUnit,
+                                [](uint8_t b) { return b == 0xFF; }));
+        }
+        if (m_power.dead) { return false; }
+        if (m_power.cutNow()) {
+            const size_t half = data.size() / kUnit / 2 * kUnit;
+            std::copy_n(data.begin(), half, bytes.begin() + offset);
+            poisoned[(offset + half) / kUnit] = true;
+            return false;
+        }
+        std::copy(data.begin(), data.end(), bytes.begin() + offset);
+        return true;
+    }
+    Power& m_power;
+    std::vector<uint8_t> bytes;
+    std::vector<bool> poisoned;
+    int reads = 0;
+    int erases = 0;
+};
+
+class FakeStore final : public Store {
+public:
+    explicit FakeStore(Power& power) : m_power(power), bytes(kStoreSize, 0xFF) {}
+    bool read(uint32_t address, std::span<uint8_t> out) override {
+        if (fail_reads || address > bytes.size() || out.size() > bytes.size() - address) { return false; }
+        std::copy_n(bytes.begin() + address, out.size(), out.begin());
+        return true;
+    }
+    bool program(uint32_t address, std::span<const uint8_t> data) override {
+        REQUIRE(address / kPageSize == (address + data.size() - 1) / kPageSize);
+        if (address + data.size() > bytes.size()) { return false; }
+        if (m_power.dead) { return false; }
+        size_t n = data.size();
+        const bool cut = m_power.cutNow();
+        if (cut) { n /= 2; }
+        for (size_t i = 0; i < n; ++i) { bytes[address + i] &= data[i]; }
+        return !cut;
+    }
+    bool eraseSector(uint32_t address) override {
+        REQUIRE(address % kSectorSize == 0);
+        if (address >= bytes.size() || m_power.dead) { return false; }
+        if (m_power.cutNow()) {
+            std::fill_n(bytes.begin() + address, kSectorSize / 2, 0xFF);
+            std::fill_n(bytes.begin() + address + kSectorSize / 2, kSectorSize / 2, 0x5A);
+            return false;
+        }
+        std::fill_n(bytes.begin() + address, kSectorSize, 0xFF);
+        return true;
+    }
+    Power& m_power;
+    std::vector<uint8_t> bytes;
+    bool fail_reads = false;
+};
+
+class TestPlatform final : public Platform {
+public:
+    bool vectorValid(uint32_t sp, uint32_t pc) const override {
+        return sp >= 0x20000000u && sp <= 0x24100000u && (pc & 1u) != 0u && pc >= kAppBase &&
+               pc < kAppBase + kSector * kSectors;
+    }
+    void kick() override { ++kicks; }
+    // The step that was running when the power went.
+    void progress(Phase phase, uint8_t sector) override {
+        if (power == nullptr || !power->dead) {
+            last_phase = phase;
+            last_sector = sector;
+        }
+    }
+    const Power* power = nullptr;
+    int kicks = 0;
+    Phase last_phase = Phase::Idle;
+    uint8_t last_sector = 0;
+};
+
+struct Image {
+    std::vector<uint8_t> bytes;
+    Sha256Digest elf{};
+    ImageInfo staged() const {
+        return ImageInfo{.valid = true, .size = static_cast<uint32_t>(bytes.size()), .crc32 = 0,
+                         .sha256 = p::sha256(bytes), .elf_sha256 = elf};
+    }
+};
+
+Image makeImage(uint8_t seed, uint32_t size, uint16_t board = kBoard, uint8_t mcu = kMcu) {
+    Image img;
+    img.bytes.resize(size);
+    uint32_t x = 0x9E3779B9u * (seed + 1u);
+    for (auto& b : img.bytes) {
+        x = x * 1664525u + 1013904223u;
+        b = static_cast<uint8_t>(x >> 24);
+    }
+    p::wire::Writer vec(img.bytes.data(), 8);
+    vec.appendU32Le(0x24001000u);
+    vec.appendU32Le(kAppBase + 0x301u);
+    for (size_t i = 0; i < img.elf.size(); ++i) { img.elf[i] = static_cast<uint8_t>(seed * 7 + i + 1); }
+    p::wire::Writer d(img.bytes.data() + 0x200, p::kAppDescriptorBytes);
+    d.appendBytes(p::kAppMagic.data(), p::kAppMagic.size());
+    d.appendU8(p::kAppDescriptorVersion);
+    d.appendU8(mcu);
+    d.appendU16Le(board);
+    d.appendU32Le(0x1234u);
+    std::array<char, 32> version{};
+    std::snprintf(version.data(), version.size(), "0.%u.0", seed);
+    d.appendBytes(reinterpret_cast<const uint8_t*>(version.data()), 32);
+    d.appendBytes(img.elf.data(), 8);
+    d.appendBytes(img.elf.data(), 32);
+    return img;
+}
+
+struct Bench {
+    Power power;
+    FakeApp app{power};
+    FakeStore store{power};
+    TestPlatform platform;
+    EngineConfig config{.mcu_kind = kMcu, .board_id = kBoard, .layout = kLayout};
+    std::array<uint8_t, 1024> scratch{};
+
+    Bench() { platform.power = &power; }
+    BootDecision boot() { return runBoot(app, store, config, platform, scratch); }
+
+    void dfuFlash(const Image& img) {
+        std::fill(app.bytes.begin(), app.bytes.end(), 0xFF);
+        std::copy(img.bytes.begin(), img.bytes.end(), app.bytes.begin());
+    }
+
+    BootState journalState() {
+        Journal j(store, kLayout.journal);
+        REQUIRE(j.load() != Journal::Load::IoError);
+        return j.state();
+    }
+
+    // What the app's OTA backend does: fill staging, then request the install.
+    void stage(const Image& img, bool request = true) {
+        std::fill_n(store.bytes.begin() + kLayout.staging, kLayout.slot_size, 0xFF);
+        std::copy(img.bytes.begin(), img.bytes.end(), store.bytes.begin() + kLayout.staging);
+        if (!request) { return; }
+        Journal j(store, kLayout.journal);
+        REQUIRE(j.load() != Journal::Load::IoError);
+        BootState next = j.state();
+        next.phase = Phase::InstallRequested;
+        next.staged = img.staged();
+        next.result = Result::None;
+        REQUIRE(j.append(next));
+    }
+
+    void confirm() {
+        Journal j(store, kLayout.journal);
+        REQUIRE(j.load() == Journal::Load::Found);
+        BootState next = j.state();
+        REQUIRE(next.phase == Phase::Trial);
+        next.phase = Phase::Idle;
+        next.trial_boots = 0;
+        next.result = Result::Confirmed;
+        REQUIRE(j.append(next));
+    }
+
+    bool appHolds(const Image& img) const {
+        return std::equal(img.bytes.begin(), img.bytes.end(), app.bytes.begin());
+    }
+};
+
+// Boots until the engine launches or holds without a power cut.
+BootDecision settle(Bench& b) {
+    b.power.reboot();
+    BootDecision d = b.boot();
+    for (int i = 0; i < 3 && d.state.phase != Phase::Idle && d.state.phase != Phase::Trial; ++i) {
+        d = b.boot();
+    }
+    return d;
+}
+
+}  // namespace
+
+TEST_CASE("fw_update: CRC-32 matches zlib") {
+    const char* text = "123456789";
+    CHECK(crc32(std::span(reinterpret_cast<const uint8_t*>(text), 9)) == 0xCBF43926u);
+    CHECK(crc32({}) == 0u);
+}
+
+TEST_CASE("fw_update: records round-trip and reject damage") {
+    BootState s;
+    s.phase = Phase::Rollback;
+    s.progress = 3;
+    s.generation = 1;
+    s.trial_boots = 1;
+    s.result = Result::ProgramFailed;
+    s.installed = makeImage(1, 5000).staged();
+    s.installed.crc32 = 0xDEADBEEFu;
+    s.previous = makeImage(2, 7000).staged();
+    s.staged.size = 9;
+    std::array<uint8_t, kRecordBytes> rec{};
+    encodeRecord(s, 0x12345678u, rec);
+    BootState out;
+    uint32_t seq = 0;
+    REQUIRE(decodeRecord(rec, out, seq));
+    CHECK(out == s);
+    CHECK(seq == 0x12345678u);
+    for (size_t i : {size_t{0}, size_t{5}, size_t{100}, kRecordBytes - 1}) {
+        auto bad = rec;
+        bad[i] ^= 0x01u;
+        CHECK_FALSE(decodeRecord(bad, out, seq));
+    }
+}
+
+TEST_CASE("fw_update: the journal keeps the newest record across sector switches") {
+    Power power;
+    FakeStore store(power);
+    Journal j(store, kLayout.journal);
+    CHECK(j.load() == Journal::Load::Empty);
+    BootState s;
+    for (uint8_t i = 0; i < 40; ++i) {
+        s.progress = i;
+        REQUIRE(j.append(s));
+        Journal again(store, kLayout.journal);
+        REQUIRE(again.load() == Journal::Load::Found);
+        CHECK(again.state().progress == i);
+        CHECK(again.sequence() == i + 1u);
+    }
+    // A torn record in the next slot is skipped, and the next append lands after it.
+    Journal j2(store, kLayout.journal);
+    REQUIRE(j2.load() == Journal::Load::Found);
+    const uint32_t seq = j2.sequence();
+    power.countdown = 1;
+    s.progress = 99;
+    CHECK_FALSE(j2.append(s));
+    power.reboot();
+    Journal j3(store, kLayout.journal);
+    REQUIRE(j3.load() == Journal::Load::Found);
+    CHECK(j3.state().progress == 39);
+    CHECK(j3.sequence() == seq);
+    s.progress = 41;
+    REQUIRE(j3.append(s));
+    Journal j4(store, kLayout.journal);
+    REQUIRE(j4.load() == Journal::Load::Found);
+    CHECK(j4.state().progress == 41);
+}
+
+TEST_CASE("fw_update: a power cut during any journal append keeps a valid record") {
+    for (int cut = 1; cut < 80; ++cut) {
+        Power power;
+        FakeStore store(power);
+        BootState s;
+        {
+            Journal j(store, kLayout.journal);
+            j.load();
+            for (uint8_t i = 0; i < 20; ++i) {
+                s.progress = i;
+                REQUIRE(j.append(s));
+            }
+        }
+        power.countdown = cut;
+        Journal j(store, kLayout.journal);
+        j.load();
+        uint8_t last = 19;
+        for (uint8_t i = 20; i < 40 && !power.dead; ++i) {
+            s.progress = i;
+            if (j.append(s)) { last = i; }
+        }
+        power.reboot();
+        Journal after(store, kLayout.journal);
+        REQUIRE(after.load() == Journal::Load::Found);
+        CHECK(after.state().progress == last);
+    }
+}
+
+TEST_CASE("fw_update: a DFU-flashed app is adopted and then CRC-checked") {
+    Bench b;
+    const Image old = makeImage(1, 20000);
+    b.dfuFlash(old);
+    auto d = b.boot();
+    CHECK(d.launch);
+    CHECK(d.state.result == Result::Adopted);
+    CHECK(d.state.installed.valid);
+    CHECK(d.state.installed.elf_sha256 == old.elf);
+    CHECK(d.state.installed.size == 20000u);
+    d = b.boot();
+    CHECK(d.launch);
+    CHECK(b.journalState().result == Result::Adopted);
+
+    SUBCASE("a damaged byte holds as corrupt") {
+        b.app.bytes[15000] ^= 0x40u;
+        d = b.boot();
+        CHECK_FALSE(d.launch);
+        CHECK(d.hold == Hold::CorruptImage);
+    }
+    SUBCASE("an ECC error holds as corrupt") {
+        b.app.poisoned[12000 / kUnit] = true;
+        d = b.boot();
+        CHECK(d.hold == Hold::CorruptImage);
+    }
+    SUBCASE("an erased app holds for DFU") {
+        std::fill(b.app.bytes.begin(), b.app.bytes.end(), 0xFF);
+        d = b.boot();
+        CHECK(d.hold == Hold::NoApp);
+    }
+    SUBCASE("a NOR that does not answer still launches a valid app") {
+        b.store.fail_reads = true;
+        d = b.boot();
+        CHECK(d.launch);
+        CHECK(d.journal_unavailable);
+    }
+}
+
+TEST_CASE("fw_update: install, trial, confirm and rollback") {
+    Bench b;
+    const Image old = makeImage(1, 20000);
+    const Image neu = makeImage(2, 30000);
+    b.dfuFlash(old);
+    REQUIRE(b.boot().launch);
+    b.stage(neu);
+    auto d = b.boot();
+    CHECK(d.launch);
+    CHECK(d.image_changed);
+    CHECK(b.appHolds(neu));
+    CHECK(d.state.phase == Phase::Trial);
+    CHECK(d.state.generation == 1);
+    CHECK(d.state.result == Result::Installed);
+    CHECK(d.state.previous.valid);
+    CHECK(d.state.previous.elf_sha256 == old.elf);
+    CHECK(d.state.installed.elf_sha256 == neu.elf);
+    CHECK_FALSE(d.state.staged.valid);
+    CHECK(b.platform.kicks > 0);
+
+    SUBCASE("confirmed: it stays") {
+        b.confirm();
+        d = b.boot();
+        CHECK(d.launch);
+        CHECK_FALSE(d.image_changed);
+        CHECK(b.appHolds(neu));
+        CHECK(d.state.generation == 1);
+        CHECK(d.state.result == Result::Confirmed);
+    }
+    SUBCASE("a reset without CONFIRM rolls back once") {
+        d = b.boot();
+        CHECK(d.launch);
+        CHECK(d.image_changed);
+        CHECK(b.appHolds(old));
+        CHECK(d.state.phase == Phase::Idle);
+        CHECK(d.state.result == Result::RolledBack);
+        CHECK(d.state.generation == 0);
+        CHECK(d.state.installed.elf_sha256 == old.elf);
+        d = b.boot();
+        CHECK(d.launch);
+        CHECK_FALSE(d.image_changed);
+        CHECK(b.appHolds(old));
+    }
+    SUBCASE("a DFU reflash during the trial is adopted, not rolled back") {
+        const Image other = makeImage(3, 10000);
+        b.dfuFlash(other);
+        d = b.boot();
+        CHECK(d.launch);
+        CHECK(b.appHolds(other));
+        CHECK(d.state.result == Result::Adopted);
+        CHECK(d.state.phase == Phase::Idle);
+    }
+}
+
+TEST_CASE("fw_update: a bad staged image is rejected without touching the app") {
+    Bench b;
+    const Image old = makeImage(1, 20000);
+    b.dfuFlash(old);
+    REQUIRE(b.boot().launch);
+    const int erases = b.app.erases;
+    Image bad = makeImage(2, 30000);
+    SUBCASE("wrong hash") {
+        b.stage(bad);
+        b.store.bytes[kLayout.staging + 25000] ^= 1u;
+    }
+    SUBCASE("wrong board") {
+        bad = makeImage(2, 30000, kBoard + 1);
+        b.stage(bad);
+    }
+    SUBCASE("wrong MCU") {
+        bad = makeImage(2, 30000, kBoard, 1);
+        b.stage(bad);
+    }
+    SUBCASE("too big") {
+        bad = makeImage(2, kSector * kSectors + kUnit);
+        b.stage(bad);
+    }
+    auto d = b.boot();
+    CHECK(d.launch);
+    CHECK(d.state.result == Result::Rejected);
+    CHECK(d.state.generation == 0);
+    CHECK(b.app.erases == erases);
+    CHECK(b.appHolds(old));
+}
+
+TEST_CASE("fw_update: an install on an empty board keeps the new image when it cannot roll back") {
+    Bench b;
+    const Image neu = makeImage(2, 30000);
+    b.stage(neu);
+    auto d = b.boot();
+    CHECK(d.launch);
+    CHECK(b.appHolds(neu));
+    CHECK_FALSE(d.state.previous.valid);
+    d = b.boot();
+    CHECK(d.launch);
+    CHECK(d.state.result == Result::RollbackUnavailable);
+    CHECK(b.appHolds(neu));
+}
+
+TEST_CASE("fw_update: a power cut at every write and erase of an install ends on the new image") {
+    const Image old = makeImage(1, 20000);
+    const Image neu = makeImage(2, 30000);
+    int completed = 0;
+    for (int cut = 1; cut < 400; ++cut) {
+        CAPTURE(cut);
+        Bench b;
+        b.dfuFlash(old);
+        REQUIRE(b.boot().launch);
+        b.stage(neu);
+        b.power.ops = 0;
+        b.power.countdown = cut;
+        BootDecision first = b.boot();
+        if (!b.power.dead) {
+            // The whole install ran before the cut point: every point was covered.
+            completed = cut;
+            CHECK(first.launch);
+            break;
+        }
+        const BootDecision d = settle(b);
+        CHECK(d.launch);
+        CHECK(b.appHolds(neu));
+        CHECK(d.state.phase == Phase::Trial);
+        CHECK(d.state.generation == 1);
+        CHECK(d.state.previous.valid);
+        // Every later boot agrees: the unconfirmed image rolls back to the old one.
+        const BootDecision r = b.boot();
+        CHECK(r.launch);
+        CHECK(b.appHolds(old));
+        CHECK(r.state.generation == 0);
+    }
+    CHECK(completed > 20);
+}
+
+TEST_CASE("fw_update: a power cut at every write and erase of a rollback ends on the old image") {
+    const Image old = makeImage(1, 20000);
+    const Image neu = makeImage(2, 30000);
+    int completed = 0;
+    for (int cut = 1; cut < 400; ++cut) {
+        CAPTURE(cut);
+        Bench b;
+        b.dfuFlash(old);
+        REQUIRE(b.boot().launch);
+        b.stage(neu);
+        REQUIRE(b.boot().state.phase == Phase::Trial);
+        b.power.countdown = cut;
+        b.boot();
+        if (!b.power.dead) {
+            completed = cut;
+            break;
+        }
+        const BootDecision d = settle(b);
+        CHECK(d.launch);
+        CHECK(b.appHolds(old));
+        CHECK(d.state.phase == Phase::Idle);
+        CHECK(d.state.result == Result::RolledBack);
+        CHECK(d.state.generation == 0);
+        const BootDecision again = b.boot();
+        CHECK(again.launch);
+        CHECK_FALSE(again.image_changed);
+    }
+    CHECK(completed > 10);
+}
+
+TEST_CASE("fw_update: usedAppSize finds the last written program unit") {
+    Power power;
+    FakeApp app(power);
+    uint32_t size = 1;
+    REQUIRE(usedAppSize(app, size));
+    CHECK(size == 0u);
+    app.bytes[100] = 0;
+    REQUIRE(usedAppSize(app, size));
+    CHECK(size == 128u);
+    app.bytes[kSector * kSectors - 1] = 0;
+    REQUIRE(usedAppSize(app, size));
+    CHECK(size == kSector * kSectors);
+}
+
+TEST_CASE("fw_update: an interrupted first sector never looks bootable without the journal") {
+    const Image old = makeImage(1, 20000);
+    const Image neu = makeImage(2, 30000);
+    int checked = 0;
+    for (int cut = 1; cut < 400; ++cut) {
+        CAPTURE(cut);
+        Bench b;
+        b.dfuFlash(old);
+        REQUIRE(b.boot().launch);
+        b.stage(neu);
+        b.power.countdown = cut;
+        b.boot();
+        if (!b.power.dead) {
+            break;
+        }
+        // Only cuts that leave the first sector of the new image incomplete.
+        if (b.platform.last_phase != Phase::Program || b.platform.last_sector != 0 ||
+            std::equal(neu.bytes.begin(), neu.bytes.begin() + kSector, b.app.bytes.begin())) {
+            continue;
+        }
+        b.power.reboot();
+        b.store.fail_reads = true;
+        const BootDecision d = b.boot();
+        CHECK_FALSE(d.launch);
+        CHECK(d.hold == Hold::NoApp);
+        ++checked;
+    }
+    CHECK(checked > 3);
+}
