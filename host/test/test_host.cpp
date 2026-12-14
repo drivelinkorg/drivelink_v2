@@ -430,6 +430,29 @@ TEST_CASE("refs and blobs have explicit bounds")
     CHECK_THROWS_AS(parseHex("a"), Error);
     CHECK_THROWS_AS(parseHex("zz"), Error);
 }
+TEST_CASE("blobs written without flushing still replace and reopen")
+{
+    const auto dir =
+        std::filesystem::temp_directory_path() /
+        std::filesystem::path("drivelink-host-nosync-" +
+                              std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    core_os::native::setDurableWrites(false);
+    core_os::KvStore a;
+    REQUIRE(core_os::native::openFileStore(a, dir) == 0);
+    for (uint8_t value : {uint8_t(1), uint8_t(2)})
+    {
+        CHECK(a.set("test", "p_a", &value, 1) == 0);
+    }
+    core_os::native::setDurableWrites(true);
+    core_os::KvStore b;
+    REQUIRE(core_os::native::openFileStore(b, dir) == 0);
+    uint8_t result = 0;
+    size_t size = 1;
+    REQUIRE(b.get("test", "p_a", &result, size) == 0);
+    CHECK(result == 2);
+    CHECK_FALSE(std::filesystem::exists(dir / "test.p_a.blob.tmp"));
+    std::filesystem::remove_all(dir);
+}
 TEST_CASE("durable blobs survive reopening and an interrupted write")
 {
     const auto dir =

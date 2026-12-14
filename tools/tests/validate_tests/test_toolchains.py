@@ -74,13 +74,13 @@ class HostWindowsToolchainTest(unittest.TestCase):
         self.assertEqual(toolchains.ctest_jobs('16'), '4')
         self.assertEqual(toolchains.ctest_jobs('16', cap=2), '2')
 
-    def test_windows_ctest_runs_serially_with_parallel_build_jobs(self):
+    def test_windows_ctest_uses_four_workers_with_parallel_build_jobs(self):
         result = subprocess.CompletedProcess([], 0, stdout='13.1.0\n', stderr='')
         with mock.patch.object(Path, 'is_dir', return_value=True), \
                 mock.patch.object(plans.subprocess, 'run', return_value=result):
             steps = plans.plan_host_win('16')
         self.assertEqual(steps[1].argv[-2:], ['--parallel', '16'])
-        self.assertEqual(steps[2].argv[steps[2].argv.index('--parallel') + 1], '1')
+        self.assertEqual(steps[2].argv[steps[2].argv.index('--parallel') + 1], '4')
 
     def test_other_mingw_versions_are_refused(self):
         for version in ('12.2.0', '15.1.0', ''):
