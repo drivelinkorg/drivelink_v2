@@ -142,7 +142,15 @@
       "label": "Host build",
       "type": "process",
       "command": "python",
-      "linux": { "command": "python3" },
+      "linux": {
+        "command": "python3",
+        "problemMatcher": {
+          "owner": "host",
+          "fileLocation": ["autodetect", "${workspaceFolder}/host/superbuild/build/linux"],
+          "pattern": { "regexp": "^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
+                       "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 }
+        }
+      },
       "args": ["${workspaceFolder}/tools/dev.py", "host", "build"],
       "group": "build",
       "problemMatcher": {
@@ -156,7 +164,15 @@
       "label": "Host tests",
       "type": "process",
       "command": "python",
-      "linux": { "command": "python3" },
+      "linux": {
+        "command": "python3",
+        "problemMatcher": {
+          "owner": "host",
+          "fileLocation": ["autodetect", "${workspaceFolder}/host/superbuild/build/linux"],
+          "pattern": { "regexp": "^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
+                       "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 }
+        }
+      },
       "args": ["${workspaceFolder}/tools/dev.py", "host", "test"],
       "group": "test",
       "problemMatcher": {
@@ -170,7 +186,15 @@
       "label": "Host tests (filter)",
       "type": "process",
       "command": "python",
-      "linux": { "command": "python3" },
+      "linux": {
+        "command": "python3",
+        "problemMatcher": {
+          "owner": "host",
+          "fileLocation": ["autodetect", "${workspaceFolder}/host/superbuild/build/linux"],
+          "pattern": { "regexp": "^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
+                       "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 }
+        }
+      },
       "args": ["${workspaceFolder}/tools/dev.py", "host", "test", "${input:testFilter}"],
       "group": "test",
       "problemMatcher": {
@@ -185,7 +209,15 @@
       "detail": "No board; state and settings are kept in build/dev/",
       "type": "process",
       "command": "python",
-      "linux": { "command": "python3" },
+      "linux": {
+        "command": "python3",
+        "problemMatcher": {
+          "owner": "host",
+          "fileLocation": ["autodetect", "${workspaceFolder}/host/superbuild/build/linux"],
+          "pattern": { "regexp": "^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
+                       "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 }
+        }
+      },
       "args": ["${workspaceFolder}/tools/dev.py", "gui", "--vdev"],
       "presentation": { "panel": "dedicated" },
       "problemMatcher": {
@@ -199,7 +231,15 @@
       "label": "GUI on board",
       "type": "process",
       "command": "python",
-      "linux": { "command": "python3" },
+      "linux": {
+        "command": "python3",
+        "problemMatcher": {
+          "owner": "host",
+          "fileLocation": ["autodetect", "${workspaceFolder}/host/superbuild/build/linux"],
+          "pattern": { "regexp": "^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
+                       "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 }
+        }
+      },
       "args": ["${workspaceFolder}/tools/dev.py", "gui", "--endpoint", "serial://${input:boardPort}"],
       "presentation": { "panel": "dedicated" },
       "problemMatcher": {
@@ -214,7 +254,15 @@
       "detail": "Connect from its Connect page",
       "type": "process",
       "command": "python",
-      "linux": { "command": "python3" },
+      "linux": {
+        "command": "python3",
+        "problemMatcher": {
+          "owner": "host",
+          "fileLocation": ["autodetect", "${workspaceFolder}/host/superbuild/build/linux"],
+          "pattern": { "regexp": "^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
+                       "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 }
+        }
+      },
       "args": ["${workspaceFolder}/tools/dev.py", "gui"],
       "presentation": { "panel": "dedicated" },
       "problemMatcher": {
@@ -415,14 +463,14 @@
     {
       "id": "flashPort",
       "type": "promptString",
-      "description": "Flash port. Cut motor power or DISARM first; Escape cancels",
-      "default": "COM3"
+      "description": "Flash port (auto: the board in bench.local.toml). Cut motor power or DISARM first; Escape cancels",
+      "default": "auto"
     },
     {
       "id": "boardPort",
       "type": "promptString",
-      "description": "Protocol port",
-      "default": "COM3"
+      "description": "Protocol port (auto: the board in bench.local.toml)",
+      "default": "auto"
     },
     {
       "id": "testFilter",

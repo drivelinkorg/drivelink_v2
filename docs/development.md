@@ -151,7 +151,7 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
 | Packages | `Package firmware`, `Package Windows installer` (Windows only), `Package deb` |
 | Release | `Release version` |
 
-- **Ports are asked**, with this bench's as the default (COM3 protocol and flash). For the flash tasks the prompt is also the confirmation: Escape
+- **Ports are asked**, with `auto` as the default: the board's protocol port from `bench.local.toml`, found by USB serial ([bench ports](bench.md#ports-on-this-pc)); type a port such as `COM3` instead to name one. For the flash tasks the prompt is also the confirmation: Escape
   cancels. They run `tools/bench_fw.py`; `Firmware flash debug` needs `Firmware
   flash` afterwards ([guarded bench builds](#guarded-bench-builds)).
 - **`tools/dev.py`** runs what has no tool of its own, from any shell:
@@ -264,7 +264,9 @@ the folders a check resolved, so moving a toolchain reruns the checks that use
 it.
 
 `python tools/doctor.py` checks this PC and prints one line per item with the
-fix (`--for quick|fw|host|all`, `--json`; exit 0 or 2). `--write-presets`
+fix (`--for quick|fw|host|bench|all`, `--json`; exit 0 or 2); every goal
+also checks that the `AGENTS.md` files are symlinks, and `bench` checks
+`bench.local.toml`, its ports and the bench lock path. `--write-presets`
 writes the gitignored `host/superbuild/CMakeUserPresets.json` with
 `windows-mingw-local` presets at this PC's Qt, for an IDE.
 
