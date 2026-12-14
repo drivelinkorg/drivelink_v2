@@ -15,7 +15,15 @@ Python. CTest runs the offline library tests as `host-bench-lib`, or run
 | `stacks` | `parse` keeps each task's minimum free bytes across all stack marks. `require_free` requires more than 1,024 bytes by default and identifies missing or low tasks. |
 | `evidence` | `write_json` writes UTF-8 to a temporary file beside the destination and replaces the destination on success. `read_json` reads the complete report. |
 | `fixture` | `FixtureClient` speaks Fixture Protocol v2 (`fixture/docs/protocol.md`, COBS + CRC-16/CCITT-FALSE over USB CDC), demuxes and reassembles `0x81` `BULK_EDGE_STREAM` into 64-bit ticks, refuses any `proto_ver != 2` or mismatched `board_id`, and exposes `hello`, `reset_target`, `self_qual`, `reboot_to_bootsel`, `get_clock`, `gpio_config/read/write`, `quad_start/stop/status/glitch`, `capture_start/stop/read`, plus `verify_host_clock` and host-side reversal/DISARM/watchdog reduction helpers. |
-| `inventory` | `load_inventory` parses and validates `bench.local.toml` (template in [bench.example.toml](../../../docs/bench.example.toml)), computes its SHA-256, resolves USB serial ports via `endpoints.find_port`, and exposes tag, harness-role, power, and extended `[fixture]` (`board_id`, `picoboot_serial`, `reset_targets`) checks. |
+
+For a streamed capture, `capture_stop()` requires final frames, matching
+edge counts and final pin levels, and zero overflow or bulk losses. The
+counts include edges already drained by the host and summary intervals
+returned by `capture_read(reset_summary=True)`. Calling `capture_stop()` or
+`capture_read()` after the 70 s acquisition expiry clears active capture state
+before raising `FixtureError(ERR_BAD_ARG|ERR_BUSY)` so session teardown and
+subsequent captures stay clean.
+| `inventory` | `load_inventory` parses and validates `bench.local.toml` (template in [bench.example.toml](../../../docs/bench.example.toml)), computes its SHA-256, resolves USB serial ports via `endpoints.find_port`, and exposes tag, harness-role (`fixture_pin_for`, `fixture_qualification_reasons`), power, and extended `[fixture]` (`board_id`, `picoboot_serial`, `reset_targets`) checks. |
 | `lock` | `resource_lock_path` resolves `<primary-worktree>/build/hil/<resource>.lock` (`bench.lock`, `fixture.lock`, or M8 per-board `bench-<board>.lock`). `BenchLock` serializes owner records and takes over only provably stale owners. `require_bench_access` and `require_fixture_access` enforce their own independent locks. |
 
 For physical fixture resets, use `open_fixture_for_reset(inventory, board)` and the declared S3 reset target. The context holds the target's `bench.lock` before `fixture.lock` and verifies the Pico identity. The board identity and harness wiring must be checked under the board lock before inducing a stall that requires reset.

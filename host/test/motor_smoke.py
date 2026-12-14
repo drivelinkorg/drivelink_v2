@@ -55,7 +55,7 @@ MOTOR_RESTORED = 'PASS motor smoke restored original layout and settings'
 # Bench pins for the extra pool-check instances. They avoid the strapping pins
 # (0, 3, 45, 46), the example IMU's I2C (8, 9), possible RGB LEDs (38, 48),
 # USB (19, 20), PSRAM (26-37) and the protocol UART (43, 44).
-POOL_PINS = [1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42, 47]
+POOL_PINS = [1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42, 47, 6, 7]
 # One per MCPWM operator: the ends of the range, frequencies the default timer
 # divides exactly and one it rounds (33 kHz).
 PWM_FREQS = [5000, 10000, 20000, 33000, 50000, 100000]

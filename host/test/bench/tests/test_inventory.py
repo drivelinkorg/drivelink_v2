@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bench.inventory import RESERVED_GPIOS, PortSpec, load_inventory
+from bench.inventory import HARNESS_V1_SIGNAL_PINS, RESERVED_GPIOS, PortSpec, load_inventory
 
 ROOT = Path(__file__).resolve().parents[4]
 EXAMPLE_TOML = ROOT / 'docs' / 'bench.example.toml'
@@ -83,6 +83,30 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(len(rows), 45)
         pins = {pin for pin in range(49) if rows.get(str(pin), 'no') != 'yes'}
         self.assertEqual(RESERVED_GPIOS, pins)
+
+    def test_harness_v1_keeps_fixture_pins_out_of_bare_roles_and_pools(self):
+        template = EXAMPLE_TOML.read_text(encoding='utf-8')
+        template = template.replace('unconnected = [1, 2, 16, 39, 40, 41, 42, 47]',
+                                    'unconnected = [1, 2, 6, 7, 41, 42, 47]')
+        template = template.replace('pwm = 39\ndir = 40\nservo = 16', 'pwm = 1\ndir = 6\nservo = 7')
+        roles = '\n[harness.fixture_roles]\npwm = 39\ndir = 40\nservo = 16\nenc_a = 17\nenc_b = 18\n'
+        valid = template + roles
+        inv = load_inventory(self.write_toml(valid))
+        self.assertEqual(inv.harness.fixture_roles, HARNESS_V1_SIGNAL_PINS)
+        self.assertEqual(inv.pin_for('pwm'), 1)
+        self.assertEqual(inv.fixture_pin_for('pwm'), 39)
+        self.assertEqual(inv.fixture_pin_for('enc_a'), 17)
+        self.assertEqual(inv.fixture_qualification_reasons(), [])
+        self.assertEqual(inv.unattended_pin_reasons(('pwm', 'dir', 'servo')), [])
+        self.assertEqual(inv.pool_pins((16, 39, 40, 17, 18)), ())
+        unqualified = load_inventory(EXAMPLE_TOML)
+        self.assertTrue(any('fixture_roles' in r for r in unqualified.fixture_qualification_reasons()))
+        for bad in (valid.replace('pwm = 1\n', 'pwm = 39\n'),
+                    valid.replace('7, 41', '7, 16, 41'),
+                    valid.replace('enc_b = 18', 'enc_b = 8'),
+                    valid.replace('revision = "v1"', 'revision = "none"')):
+            with self.subTest(inventory=bad), self.assertRaises(ValueError):
+                load_inventory(self.write_toml(bad))
 
 
 if __name__ == '__main__':

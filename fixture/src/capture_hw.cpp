@@ -209,6 +209,12 @@ void stopHardwareChannels(bool drain_fifo = false)
             }
             const uint32_t dma_bit = 1U << st.dma_ch;
             hw_clear_bits(&dma_hw->ch[st.dma_ch].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+            if (drain_fifo) {
+                // Allow the last DMA beat to retire and sample transfer_count before abort resets it.
+                sleep_us(2);
+                __dmb();
+                committedWords(st);
+            }
             dma_hw->abort = dma_bit;
             while ((dma_hw->abort & dma_bit) != 0U) {
                 tight_loop_contents();
@@ -275,10 +281,13 @@ void drainChannel(uint8_t ch,
         }
     };
 
-    const uint32_t limit = committedWords(st);
+    const auto producerCount = [&]() {
+        return stopped ? st.dma_writes : committedWords(st);
+    };
+    const uint32_t limit = producerCount();
     const volatile uint32_t *ring = g_rings[ch].words;
     while (max_words > 0U && st.cpu_reads < limit) {
-        dropOverrun(committedWords(st));
+        dropOverrun(producerCount());
         if (st.cpu_reads >= limit) {
             break;
         }
@@ -291,7 +300,7 @@ void drainChannel(uint8_t ch,
         __dmb();
         // The producer can lap us during the copy. Only consume words that
         // were still in the ring after their loads completed.
-        dropOverrun(committedWords(st));
+        dropOverrun(producerCount());
         for (; st.cpu_reads < begin + count; ++st.cpu_reads) {
             const DecodedEdge edge = st.reducer.feedPioWord(g_copy[st.cpu_reads - begin]);
             if (edges_out && edges_count && *edges_count < edges_cap) {

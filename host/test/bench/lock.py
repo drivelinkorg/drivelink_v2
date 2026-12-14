@@ -201,6 +201,15 @@ def _guard(path):
         yield
 
 
+def _delegated_owner(path, owner_env: str, label: str = 'bench'):
+    owner = read_lock(path)
+    if (not owner or not owner.token or owner.token != os.environ.get(owner_env)
+            or owner.host != socket.gethostname() or owner.platform != sys.platform
+            or not _pid_alive(owner.pid)):
+        raise BenchLockError(path, owner, f'requires the live {label} lock owned by the parent runner')
+    return owner
+
+
 def delegated_owner(path):
     """Return the live runner that handed this process its private lock token.
 
@@ -208,12 +217,12 @@ def delegated_owner(path):
     compared with the parent PID: a Windows venv `python.exe` is a launcher
     that starts the real interpreter as its own child.
     """
-    owner = read_lock(path)
-    if (not owner or not owner.token or owner.token != os.environ.get(OWNER_ENV)
-            or owner.host != socket.gethostname() or owner.platform != sys.platform
-            or not _pid_alive(owner.pid)):
-        raise BenchLockError(path, owner, 'requires the live bench lock owned by the parent runner')
-    return owner
+    return _delegated_owner(path, OWNER_ENV, 'bench')
+
+
+def delegated_fixture_owner(path):
+    """Return the live runner that handed this process its private fixture lock token."""
+    return _delegated_owner(path, FIXTURE_OWNER_ENV, 'fixture')
 
 
 def _require_resource_access(path: Path, owner_env: str, *, check_recovery: bool):

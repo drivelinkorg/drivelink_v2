@@ -27,14 +27,14 @@ sys.path.insert(0, str(HOST_TEST))
 
 from bench import (Device, Snapshot, as_endpoint, load_inventory, read_json, restore, save_recovery,
                    wait_until, write_json)
-from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lock_path, read_lock,
-                        recovery_path, require_recovered)
+from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError,
+                        bench_lock_path, fixture_lock_path, read_lock, recovery_path, require_recovered)
 from bench.safety import checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
 
 IMAGES = ('normal', 'bench', 'hil-app')
 SUITES = {'bare': IMAGES[:1], 'bare-bench': IMAGES[:2], 'nightly': IMAGES,
-          'aux-pair': (), 'fixture': ()}
+          'aux-pair': (), 'fixture': IMAGES[:2]}
 SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'nightly': 3}
 # Changed paths that never select a suite: docs, native and harness unit tests
 # (hil-unit and CI cover them), and unit tests of the bench scripts.
@@ -245,8 +245,10 @@ def selected(case, suite):
     if 'bench' not in case['targets']:
         return False
     needs = set(case['needs'])
-    if suite in ('aux-pair', 'fixture'):
-        return suite in needs
+    if suite == 'aux-pair':
+        return 'aux-pair' in needs
+    if suite == 'fixture':
+        return 'fixture' in needs and case['image'] in SUITES[suite]
     return (case['image'] in SUITES[suite]
             and (suite == 'nightly' or needs <= {'bare'}))
 
@@ -254,7 +256,7 @@ def selected(case, suite):
 def case_deferrals(case, inventory, ports, args):
     needs, drives, pool = case['needs'], case['drives'], case['pool']
     reasons = []
-    if set(needs) & {'aux-pair', 'fixture', 'motor', 'servo', 'imu'} or case['image'] not in IMAGES:
+    if set(needs) & {'aux-pair', 'motor', 'servo', 'imu'} or case['image'] not in IMAGES:
         reasons.append('equipment workflow outside the A3 main-board suite')
     missing = inventory.missing_tags(needs)
     if missing:
@@ -268,6 +270,12 @@ def case_deferrals(case, inventory, ports, args):
     if case['nodeid'].startswith('test_ota.py::') and not args.ota_baseline:
         reasons.append('requires explicit IDF-built OTA baseline and candidate binaries')
     return reasons
+
+
+def test_row(case, reasons):
+    return dict(id=case['nodeid'], image=case['image'], checklist=case['checklist'],
+                verdict='deferred' if reasons else 'pending', reasons=reasons,
+                attempts=[], metrics={}, evidence=[], duration_s=0, rerun=False)
 
 
 def available_ports(inventory):
@@ -284,8 +292,18 @@ def available_ports(inventory):
             return None
         return port if port.casefold() in present else None
 
+    def resolve_fixture(spec):
+        if not spec:
+            return None
+        try:
+            port = spec.resolve_port()
+        except RuntimeError:
+            return None
+        return port if port.casefold() in present else None
+
     return {'main': resolve(inventory.main.protocol),
-            'aux_console': resolve(inventory.aux.console) if inventory.aux else None}
+            'aux_console': resolve(inventory.aux.console) if inventory.aux else None,
+            'fixture': resolve_fixture(inventory.fixture) if inventory.fixture else None}
 
 
 def cli_defaults(args):
@@ -396,7 +414,7 @@ def board_unchanged(device, snapshot, slot, original_sha):
 class Run:
     def __init__(self, args, directory, report):
         self.args, self.directory, self.report = args, directory, report
-        self.device = self.lock = self.snapshot = self.flash = None
+        self.device = self.lock = self.fixture_lock = self.snapshot = self.flash = None
         self.images = {}
         self.active = None
         self.slot = None
@@ -429,6 +447,7 @@ class Run:
         reasons = inventory.unattended_pin_reasons(())
         if reasons:
             raise RuntimeError('; '.join(reasons))
+        rows = self.report['tests']
         if getattr(args, 'build_host', False):
             self.note('Validating Windows host tools')
             result = invoke([sys.executable, str(ROOT / 'tools' / 'validate.py'),
@@ -439,17 +458,30 @@ class Run:
         cases = [case for case in collect(self.directory, args.only) if selected(case, args.suite)]
         ports = available_ports(inventory)
         self.report['boards']['main'] = dict(device_id=inventory.main.device_id, port=ports['main'], images=[])
-        rows = self.report['tests']
+        fixture_selected = [case for case in cases if 'fixture' in case['needs']]
         for case in cases:
             missing = case_deferrals(case, inventory, ports, args)
-            rows.append(dict(id=case['nodeid'], image=case['image'], checklist=case['checklist'],
-                             verdict='deferred' if missing else 'pending', reasons=missing,
-                             attempts=[], metrics={}, evidence=[], duration_s=0, rerun=False))
+            rows.append(test_row(case, missing))
         if not rows:
             self.report['run']['note'] = (f'{args.suite}: automation deferred until qualified cases exist'
                                           if not SUITES[args.suite] else f'no collected cases for suite {args.suite}')
         if not any(row['verdict'] == 'pending' for row in rows):
             return
+        fixture_pending = any(
+            'fixture' in case['needs'] and row['verdict'] == 'pending'
+            for case, row in zip(cases, rows, strict=True)
+        )
+        if fixture_pending and fixture_selected:
+            fix_reasons = inventory.fixture_qualification_reasons()
+            if not ports.get('fixture'):
+                fix_reasons.append('fixture CDC port unavailable')
+            if fix_reasons:
+                raise RuntimeError('qualified fixture coverage failure: ' + '; '.join(fix_reasons))
+            assert inventory.fixture is not None
+            self.report['boards']['fixture'] = dict(
+                board_id=inventory.fixture.board_id,
+                port=ports['fixture'],
+            )
         self.cli, self.probes = cli_defaults(args)
         self.inventory = inventory
         self.device = Device(self.cli, as_endpoint(ports['main']),
@@ -489,18 +521,25 @@ class Run:
                                        'recover', self.directory.name, '--lock-path', str(lock.path)]))
         write_json(self.guard, self.recovery)
         self.flash = GuardedFlash(flash, self.guard, self.recovery)
-        try:
-            for mode in IMAGES:
-                group = [row for row in rows if row['image'] == mode and row['verdict'] == 'pending']
-                if group:
-                    self.switch(mode)
-                    self.run_group(mode, group, f'{mode}-initial')
-                    for index, row in enumerate(group, 1):
-                        if row['verdict'] == 'fail':
-                            self.verify(mode)
-                            self.run_group(mode, [row], f'{mode}-rerun-{index}')
-        finally:
-            self.restore()
+        with ExitStack() as fix_stack:
+            if fixture_pending:
+                # Acquire fixture.lock strictly after bench.lock and release it before bench.lock.
+                self.fixture_lock = fix_stack.enter_context(
+                    BenchLock(fixture_lock_path(), command=f'hil.py {args.suite}')
+                )
+            try:
+                for mode in IMAGES:
+                    group = [row for row in rows if row['image'] == mode and row['verdict'] == 'pending']
+                    if group:
+                        self.switch(mode)
+                        self.run_group(mode, group, f'{mode}-initial')
+                        for index, row in enumerate(group, 1):
+                            if row['verdict'] == 'fail':
+                                self.verify(mode)
+                                self.run_group(mode, [row], f'{mode}-rerun-{index}')
+            finally:
+                self.restore()
+                self.fixture_lock = None
 
     def check_ota_images(self):
         a, b = (bench_fw.app_image(path) for path in (self.args.ota_baseline, self.args.ota_candidate))
@@ -552,6 +591,9 @@ class Run:
                'DRIVELINK_HIL_CLI_LOG': str(batch / 'cli.jsonl'),
                'DRIVELINK_HIL_LAYOUT_RECOVERY': str(batch / 'layout-recovery.json'),
                'DRIVELINK_HIL_STACK_BASELINE': str(self.stack_file)}
+        if self.fixture_lock is not None:
+            env[FIXTURE_LOCK_ENV] = str(self.fixture_lock.path)
+            env[FIXTURE_OWNER_ENV] = self.fixture_lock.info.token
         code = invoke(argv, batch / 'pytest.log', timeout=1800, env=env)
         if not (batch / 'session.json').is_file() or not (batch / 'junit.xml').is_file():
             raise RuntimeError(f'{name}: pytest infrastructure failed (exit {code}); see {batch}')

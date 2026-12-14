@@ -68,6 +68,22 @@ settings after each run and log the script's PASS output.
 | HIL-CONFORMANCE | Pinless descriptor-driven conformance across non-GPIO hostable module types | `test_conformance.py::test_conformance_pinless` |
 | HIL-CONFORMANCE-GPIO | Unconnected-pin descriptor-driven conformance across local GPIO module types | `test_conformance.py::test_conformance_gpio` |
 
+## Phase C2b automated criteria
+
+Verified on qualified Harness v1 (`test_fixture.py`, `fixture` and `nightly` suites; see the [hardware log](hardware-log.md)).
+
+| ID | Criterion | Automated by |
+|---|---|---|
+| C2B-PICO | RP2350 `SELF_QUAL` v2 (1 kHz/20 kHz/100 kHz/50 Hz PWM and 1 kHz/50 kHz quad handoffs, `clk_sys`, `0` underruns) | `test_fixture.py::test_fixture_self_qualification` |
+| C2B-PWM | S3-to-Pico `actuator.pwm_dir` `5/20/100 kHz` × `±0.25/0.5/0.75` duty (`±0.2%` freq, `±0.5%` duty, `DIR` level) | `test_fixture.py::test_fixture_pwm` |
+| S5-2 | S3-to-Pico `actuator.servo_pwm` `50/100/333 Hz` × `1000/1500/2000 µs` (`±0.2%` freq, `±1.0 µs` width), `stop_pwm` idle low, and `hold_park` | `test_fixture.py::test_fixture_servo` |
+| C2B-REVERSAL | S3 `5 kHz` PWM/DIR signed reversal rule (nonzero PWM stopped cleanly before `DIR` toggles) | `test_fixture.py::test_fixture_reversal` |
+| C2B-DISARM | Explicit `DISARM` stops active S3 PWM low within `≤ 10 ms` (observed past `≥ 200 ms`) | `test_fixture.py::test_fixture_disarm` |
+| C2B-WATCHDOG | `100 ms` command watchdog drops S3 PWM low within `98–115 ms` (observed past `≥ 200 ms`, `Watchdog` disarm reason) | `test_fixture.py::test_fixture_watchdog` |
+| C2B-ENCODER | Pico-to-S3 `feedback.quadrature` exact counts (`±70,000` at `100 kHz`, `100,000` at `500 kHz` across DMA handoffs, `invert`, `1000/10000 ns` glitch filters) | `test_fixture.py::test_fixture_encoder` |
+| C2B-CROSS-CLOCK | Independent S3-to-Pico `25 kHz` PWM + `50 Hz` servo comparison and `≥ 60 s` host `GET_CLOCK` sanity (`±0.5%`) | `test_fixture.py::test_fixture_cross_clock` |
+| C2B-RESET | Single open-drain `EN` reset pulse (`GP18`) recovers intentional `bench-stall` with normal/bench layout intact | `test_fixture.py::test_fixture_stall_recovery` |
+
 **A3 gate passed during B1.** On 8–9 December 2026 IST, COM3 and COM4
 enumerated on the verified unloaded board, and the user approved the GPIO
 campaign. Runs `20261208-181011-81c041f` and `20261208-182853-81c041f`
@@ -140,6 +156,7 @@ Use one wiring setup for the base motor tests, sweep, capture and GUI checks. Th
 ### PWM and encoder filter sweep (Runtime settings 3)
 
 - **Run.** Use the default motor smoke command above with `--pwm-freq F --glitch-ns N` on normal firmware. Cover F 5000, 20000 and 100000 Hz within the driver's rating, and N 0, 1000 and 10000 ns. Each sweep run covers the F5 motor-path criteria at those settings. Then, with the motor supply off and a scope on PWM and DIR, use the same real pin arguments with `--loop-rate 2000 --pwm-freq 5000 --no-motor` for reversal, and separately with `--no-motor --freq-check`. These workflows passed on the bare board using the chip's own frequency counter.
+- **Automated by.** Digital unloaded pin checks (PWM frequencies/duties, `DIR` reversal rule, `DISARM`/watchdog cutoff, and `0/1000/10000 ns` encoder filter checks without motor supply/driver) are covered by `test_fixture.py::test_fixture_pwm`, `test_fixture_reversal`, `test_fixture_disarm`, `test_fixture_watchdog`, and `test_fixture_encoder` (`C2B-PWM`, `C2B-REVERSAL`, `C2B-DISARM`, `C2B-WATCHDOG`, `C2B-ENCODER`). Powered motor/driver/encoder tracking stays open here.
 - **Needs.** Motor driver, motor, encoder and scope.
 - **Verify.** Follow the first-run procedure and use each sweep run for F5 motor-path coverage at those settings. Measure PWM frequency and duty at the pin, and observe DIR against the PWM pulses on a reversal.
 - **Pass.** Tracking and stop meet the default motor smoke criteria at every tested frequency and at filter settings 0 and 1000 ns. At 10000 ns the encoder loses no counts while edges stay over 10 µs apart. Measured frequency is within 1% of the requested value and DIR never changes during a PWM pulse on a reversal.
@@ -337,6 +354,7 @@ Use a bare ESP32-S3 board for `S5-1` and `S5-2` (ask before driving output pins;
 
 ### Servo PWM frequency & pulse-width scope check (S5-2)
 
+- **Automated by.** `test_fixture.py::test_fixture_servo` (`50/100/333 Hz`, `1000/1500/2000 µs` within `±0.2%` / `±1 µs`, `stop_pwm` idle low, and `hold_park`; runs `20261214-121031-b948987` and `20261214-121343-b948987`). Analog slew/ringing waveform inspection under `S5-3` load stays with a scope/LA when needed.
 - **Run.** `python host/test/servo_smoke.py --cli <cli> --endpoint serial://COM3 --modules real --no-servo --pwm-pin P --pwm-freq F` at `F = 50, 100, 333` Hz with an oscilloscope or logic analyzer on pin `P` (normal firmware).
 - **Needs.** Bare ESP32-S3 board + oscilloscope or logic analyzer
 - **Verify.** Measure frequency accuracy, pulse width at `min_angle`, `0`, `max_angle`, `trim`, `invert`, clean low idle level in `stop_pwm` / after `release` / on `DriverFault` / on `ConfigInvalid`, and clean resumption of pulses on the next command after `ledc_stop`.
@@ -482,9 +500,16 @@ timing evidence.
 
 ## Fixture review follow-up verification
 
-Pending on the unloaded Pico 2 with the specified series resistors. Capture RX and command queue teardown across DTR drop, USB bus reset and suspend, including a loss during ENTER_BOOTLOADER and a long glitch command. Exercise a streamed read through saturation, verify an immediate stop includes the last edge, and verify expiry and explicit bulk-loss reporting. Independently observe minimum-width glitch bursts through 10,000 pulses, 500 kHz finite and continuous runs across buffer handoffs, and restart after stopping on a high state. Record measured pin state at stop and the emitted counts. C2b still owns the wired S3 comparison, reversal, DISARM, watchdog and recovery qualification.
+Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948987`, `nightly` `20261214-121343-b948987`) on the unloaded RP2350 Pico 2 (`4BDA4C051B115DBB`, `COM11`, `0.3.2+gb948987.dirty` including the RP2350 DMA-abort `transfer_count` ordering fix in `capture_hw.cpp`/`quad_hw.cpp`) and ESP32-S3 (`1cdbd446ff38`, `COM3`) with `330 Ω` series resistors installed on self-qual (`GP0→GP2`, `GP1→GP3`) and Harness v1 (`GP6–10 → S3 GPIO39, 40, 16, 17, 18`, `GP18 → S3 EN`, `GP19 → S3 GPIO0`, common `GND`; [hardware log](hardware-log.md), `C:/hil/state/c2b-step3-evidence.json`, `C:/hil/state/c2b-step4-evidence.json`):
+
+- Passed: `!dtr` RX/queue/GPIO teardown across `quad_start`, long `QUAD_GLITCH_REQ`, and raw `RESET_TARGET` `ENTER_BOOTLOADER` (unwired target 1); physical USB unplug/replug teardown during `10 kHz` `quad_start` (`COM11` re-enumerated with `quad_status().active=false` and passing `SELF_QUAL`); `100 kHz` streamed bulk-loss saturation (`115920` dropped bulk edges + clean restart); immediate `capture_stop()` final-edge capture (`11/11` high, `10/10` low, `0` dropped); `70 s` acquisition expiry (`ERR_BAD_ARG` + clean restart); `20 ns × 10,000` generator burst (`actual_width_ns=20`, `emitted=10000`, `tx_underrun_count=0`); finite (`100,000`) and continuous (`250,635`) `500 kHz` runs across DMA handoffs with `0` underruns; high-state release/restart (`0x600`, `2 → 100` edges); `60.5 s` `GET_CLOCK` (`24.7 ppm`); `5/20/25/100 kHz` PWM (`25.2 ppm`); `50 Hz` servo (`999.724 / 1500.200 / 1999.463 µs`); and all 9 automated Harness v1 fixture cases in `fixture` and `nightly`.
+- Open / unverified without extra equipment or elevation:
+  - Physical `20 ns` pulse waveform on `GP9`/`GP10` (requires oscilloscope or high-speed logic analyzer; C2b accepts Pico generator telemetry + S3 encoder counts).
+  - Host-initiated USB bus reset and suspend teardown without removing VBUS power (`pnputil /disable-device` returned `Access is denied.` under the non-admin shell; physical USB unplug/replug and `!dtr` teardowns passed).
 
 ## Board state
+
+On 2026-12-14, HIL Phase C2b qualified Harness v1 on `desk-1` with `330 Ω` series resistors (`GP0→GP2`, `GP1→GP3`, `GP6–10 → S3 GPIO39, 40, 16, 17, 18`, `GP18 → S3 EN`, `GP19 → S3 GPIO0`, common `GND`) and updated `C:\hil\bench.local.toml` to `harness.revision = "v1"`, bare `harness.roles` using verified unconnected `pwm = 6`, `dir = 7`, `imu_sda = 8`, `imu_scl = 9`, `harness.fixture_roles = {pwm = 39, dir = 40, servo = 16, enc_a = 17, enc_b = 18}`, `18` `harness.unconnected` pins (`14` eligible `motor_smoke.POOL_PINS`), and `equipment.tags = ["bare", "fixture"]`. Pico 2 (`4BDA4C051B115DBB`, `board_id` `4bda4c051b115dbb`, `COM11`) runs updated `0.3.2+gb948987.dirty` fixture firmware (including the DMA-abort `transfer_count` fix). Main S3 (`1cdbd446ff38`, `COM3`) was restored after `--suite nightly` (`20261214-121343-b948987`) to `normal` (`fea81b402e9b075013e7c98fe79ed6249dfc7d0c1e1488108df80472b1bc29a5`, `0.3.2+gb948987.dirty`), factory `1000/100 Hz` loops-only layout, disarmed, `bench-crash` refused. WeAct MiniSTM32H723 (`COM10`) was untouched.
 
 On 2026-12-14, HIL Phase C2a upgraded the RP2350 Raspberry Pi Pico 2 HIL
 fixture (`4BDA4C051B115DBB`, `board_id` `4bda4c051b115dbb`, `COM11`, `1209:0011`)
