@@ -697,6 +697,45 @@ private slots:
         constexpr auto code=defs::diag::codes::link_aux::kBoardMismatch;
         mismatch.diagnostics.push_back({uint8_t(code.source),0,code.code,1,1});
         QVERIFY(hardwareEditor(*catalogue,mismatch,{0x26,0},{{"node",hwcaps::BoardId::Esp32s3AuxDevkitSpi}}).known_mismatch);
+
+        // An aux node's own pin is on the main board: moved UART link pins stay reserved.
+        QVERIFY(!hardwareEditor(*catalogue,*c.snapshot(),{0x48,0},{}).remote);
+        QVERIFY(hardwareEditor(*catalogue,*c.snapshot(),{0x26,0},{}).remote);
+        auto uart=*c.snapshot();
+        const auto &system=uart.types.at(defs::kSystemTypeId).items;
+        for(const auto &[id,bits]:{std::pair{defs::system::kLinkTxPin,17u},std::pair{defs::system::kLinkRxPin,18u}}) {
+            uart.system_params[id]=decodeValue(system.at(id).descriptor.value_type,bits);
+        }
+        const auto &link_type=catalogue->types.at(0x48);
+        HardwareEditor link;
+        link.type=&link_type;link.entry=&uart.pending.at({0x48,0});link.aux=link.entry;link.board=&hwcaps::kBoardEsp32s3Devkit;
+        const auto link_fields=hardwareFields(link_type);
+        const auto ready_pin=std::ranges::find(link_fields,uint16_t(3),&HardwareField::id);
+        QVERIFY(ready_pin!=link_fields.end());
+        const auto offered=[](const QVariantList &choices,int value) {
+            return std::ranges::any_of(choices,[&](const auto &choice) {return choice.toMap().value("value").toInt()==value;});
+        };
+        uart.info.platform.link_transport=uint8_t(hwcaps::LinkTransport::UsbCdc);
+        const auto usb_choices=hardwareChoices(uart,link,*ready_pin);
+        QVERIFY(offered(usb_choices,17) && offered(usb_choices,18));
+        uart.info.platform.link_transport=uint8_t(hwcaps::LinkTransport::Uart);
+        const auto uart_choices=hardwareChoices(uart,link,*ready_pin);
+        QVERIFY(!offered(uart_choices,17) && !offered(uart_choices,18) && offered(uart_choices,16));
+
+        // A declaration ends with its node or when the node's bus no longer accepts the board.
+        auto rewired=*c.snapshot();
+        const auto i2c=std::ranges::find_if(catalogue->types,[](const auto &type) {return type.second.config.descriptor.name=="bus.i2c";});
+        QVERIFY(i2c!=catalogue->types.end());
+        rewired.pending.emplace(InstanceKey{i2c->first,0},ModelInstance{{i2c->first,0,0,0,"i2c"},{}});
+        auto &bus_ref=rewired.pending.at({0x48,0}).params.at(1);
+        bus_ref=decodeValue(rewired.types.at(0x48).items.at(1).descriptor.value_type,defs::wiringRef(i2c->first,0));
+        AuxDeclarations kept{{"node",hwcaps::BoardId::Esp32s3AuxDevkitSpi}};
+        QCOMPARE(pruneAuxDeclarations(*catalogue,*c.snapshot(),kept),size_t(0));
+        AuxDeclarations spi{{"node",hwcaps::BoardId::Esp32s3AuxDevkitSpi},{"gone",hwcaps::BoardId::Esp32s3AuxDevkitSpi}};
+        QCOMPARE(pruneAuxDeclarations(*catalogue,rewired,spi),size_t(2));
+        AuxDeclarations i2c_board{{"node",hwcaps::BoardId::Esp32s3AuxDevkitI2c}};
+        QCOMPARE(pruneAuxDeclarations(*catalogue,rewired,i2c_board),size_t(0));
+
         const auto rows=hardware()["rows"].toMap();
         const auto units=rows["38:0:15"].toMap()["choices"].toList();
         const auto pins=rows["38:0:1"].toMap()["choices"].toList();
@@ -730,8 +769,15 @@ private slots:
         QVERIFY2(results.last().at(2).toString().contains("pending layout changed"),qPrintable(results.last().at(2).toString()));
         QCOMPARE(pin(),255u);
 
+        // A lost reply is read back, never sent again.
+        const auto sets=[&] {
+            const auto stats=fixture.stats();const auto at=stats.indexOf("sets ");
+            return at<0?-1:stats.mid(at+5,stats.indexOf('\n',at)-at-5).toInt();
+        };
         QVERIFY(preview(all));
         QVERIFY2(proposal()["problem"].toString().isEmpty(),qPrintable(proposal()["problem"].toString()));
+        const auto before_lost=sets();
+        QVERIFY(before_lost>=0);
         fixture.command("drop-set-reply 1");
         c.stageHardwareAllocation();
         QVERIFY(waitFor([&]{return results.size()==2;}));
@@ -740,6 +786,40 @@ private slots:
         QVERIFY(waitFor([&]{return pin()!=255u;}));
         QVERIFY(!c.snapshot()->configured.contains({0x26,0}));
         QCOMPARE(valueBits(c.snapshot()->pending.at({0x48,0}).params.at(3)),4u);
+        c.stageHardwareAllocation();
+        QTest::qWait(200);
+        QCOMPARE(results.size(),2);
+        QCOMPARE(sets(),before_lost+1);
+
+        // A confirmed stage sends one batch and leaves Save and reboot to the operator.
+        c.setParamValue("38:0:1",255);
+        QVERIFY(waitFor([&]{return pin()==255u && !c.configBusy();}));
+        QVERIFY(preview({"38:0:1"}));
+        QVERIFY2(proposal()["problem"].toString().isEmpty(),qPrintable(proposal()["problem"].toString()));
+        QCOMPARE(proposal()["changes"].toList().size(),1);
+        const auto before_staged=sets();
+        c.stageHardwareAllocation();
+        QVERIFY(waitFor([&]{return results.size()==3;}));
+        QVERIFY2(results.last().at(1).toBool(),qPrintable(results.last().at(2).toString()));
+        QVERIFY(waitFor([&]{return pin()!=255u;}));
+        QCOMPARE(sets(),before_staged+1);
+        QVERIFY(!c.snapshot()->configured.contains({0x26,0}));
+        QVERIFY(c.pendingReboot());
+
+        // A reboot between review and staging drops the proposal unsent.
+        c.setParamValue("38:0:1",255);
+        QVERIFY(waitFor([&]{return pin()==255u && !c.configBusy();}));
+        QVERIFY(preview({"38:0:1"}));
+        QVERIFY2(proposal()["problem"].toString().isEmpty(),qPrintable(proposal()["problem"].toString()));
+        const auto before_reboot=sets();
+        c.reboot();
+        QVERIFY(waitFor([&]{return c.reconnecting();},5000));
+        QVERIFY(waitFor([&]{return c.ready() && !c.reconnecting();},15000));
+        QVERIFY(!c.layout().contains("hardwareProposal"));
+        c.stageHardwareAllocation();
+        QTest::qWait(200);
+        QCOMPARE(results.size(),3);
+        QCOMPARE(sets(),before_reboot);
     }
 
     void layoutOperations() {

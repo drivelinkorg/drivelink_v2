@@ -6,15 +6,17 @@ namespace drivelink::gui {
 
 void LocalConnection::updateHardware() {
     m_hardware.clear();
-    const auto key = parseNodeKey(m_selected);
-    if (!ready() || !key || !m_snapshot) { return; }
-    std::erase_if(m_auxDeclarations, [&](const auto &declaration) {
-        return std::ranges::none_of(m_snapshot->pending, [&](const auto &entry) {
-            return entry.second.instance.label == declaration.first;
-        });
-    });
     const auto &catalogue = hardwareCatalogue();
-    if (!catalogue) { return; }
+    if (!ready() || !m_snapshot || !catalogue) { return; }
+    // A proposal planned with a dropped declaration is stale. The caller
+    // emits changed().
+    if (pruneAuxDeclarations(*catalogue, *m_snapshot, m_auxDeclarations) && (m_hardwareProposal || m_hardwarePlanning)) {
+        ++m_hardwareRequest;
+        m_hardwarePlanning = false;
+        m_hardwareProposal.reset();
+    }
+    const auto key = parseNodeKey(m_selected);
+    if (!key) { return; }
     const auto editor = hardwareEditor(*catalogue, *m_snapshot, *key, m_auxDeclarations);
     if (!editor.type || !editor.entry) { return; }
     QVariantMap rows;

@@ -43,3 +43,17 @@ CI is the PR gate. The connected workflow uses virtual devices.
   sizes from the development build and from the staged package.
 - The connected tests used vdev. Affected amd64 CI covers Linux builds and
   distribution checks as well as the PR's Windows jobs.
+
+## Review fixes
+
+- An unfinished peer's fixed pin or unit keeps its resources. The solver
+  reserves an unwritten placeholder for the missing pin, unit or LEDC timer,
+  so a unit chosen first is no longer reused. A pin without its unit no longer
+  blocks unrelated instances.
+- An aux node's own pin picker reserves moved UART link pins. A declaration
+  ends when its node is rewired to a bus that does not accept the board.
+- Tests cover these cases and a successful stage, one SET after a lost reply
+  (vdev now counts SETs) and a reboot between review and staging. An ARM
+  between review and staging can only come from another client, because the
+  GUI disables ARM while a reboot is pending. The SDK's fresh status check
+  covers it, without a dedicated test.

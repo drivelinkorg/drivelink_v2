@@ -256,7 +256,7 @@ struct Server
     unsigned drop_config_reply=0,drop_set_reply=0;
     unsigned drop_disarm=0,drop_arm_reply=0,drop_reboot=0,drop_action_reply=0;
     unsigned drop_confirm=0,drop_confirm_reply=0;
-    uint64_t disarm_requests=0,reboot_requests=0,action_requests=0,confirm_requests=0;
+    uint64_t disarm_requests=0,reboot_requests=0,action_requests=0,confirm_requests=0,set_requests=0;
     // --link-trial-ms: one length for every trial.
     uint32_t link_trial_ms=0;
     // The pins the simulated wires are on (the scenario "wires" moves them).
@@ -384,9 +384,11 @@ struct Server
                 // A lost LINK_CONFIRM: neither applied nor answered.
                 if(drop_confirm) {--drop_confirm;return;}
             }
+            const bool set=frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::Param) &&
+                frame.payload[3]==static_cast<uint8_t>(p::defs::ParamOp::Set);
+            if(set && !scenario_file.empty()) {++set_requests;}
             const auto n = commands->handle({frame.payload, frame.len}, reply);
-            if(drop_set_reply && frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::Param) &&
-               frame.payload[3]==static_cast<uint8_t>(p::defs::ParamOp::Set) && --drop_set_reply==0) {
+            if(set && drop_set_reply && --drop_set_reply==0) {
                 (void)commands->takeAfterReply();return;
             }
             // A trial that was confirmed, with its reply lost.
@@ -533,6 +535,7 @@ struct Server
             output<<"reboots "<<reboot_requests<<'\n';
             output<<"actions "<<action_requests<<'\n';
             output<<"confirms "<<confirm_requests<<'\n';
+            output<<"sets "<<set_requests<<'\n';
             for(size_t i=0;i<core->groups().capacity(core::GroupKind::Command);++i) {
                 const auto &g=*core->groups().info(core::GroupKind::Command,uint8_t(i));
                 if(g.configured) {output<<"group "<<i<<' '<<unsigned(g.loop)<<' '<<unsigned(g.count)<<'\n';}

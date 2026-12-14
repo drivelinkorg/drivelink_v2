@@ -247,31 +247,48 @@ AllocationInstance makeInstance(const PlanningType &type, const std::string &lab
         return out;
     };
 
+    // A peer of the selected instance may be unfinished. Its fixed pins and
+    // units still claim resources, so the solver places the missing half of
+    // each claim. Assignments are written only for auto values in the patch.
+    const auto fixed_unit = [&](uint16_t id) {
+        if (id == hw::kNoParamId) { return false; }
+        const auto &unit = field(id);
+        return !unit.automatic && unit.value != hw::kNoUnit;
+    };
     std::set<uint16_t> used_units;
     for (const auto &need : type.pins)
     {
-        const auto &pin = field(need.param_id);
+        auto &pin = field(need.param_id);
         const bool required = need.required || (slots && need.spi_slot && slots->contains(*need.spi_slot));
-        const bool active = pin.automatic || pin.value != hw::kNoPin;
+        bool active = pin.automatic || pin.value != hw::kNoPin;
+        const auto *pool = hw::findPool(*board.mcu, hw::defaultPeripheralFor(*board.mcu, need.function));
+        const bool frequency_units = pool && pool->freq_unit_count;
+        if (!active && required && !require_complete && need.unit_param_id != hw::kNoParamId &&
+            (fixed_unit(need.unit_param_id) || (frequency_units && fixed_unit(need.sub_unit_param_id))))
+        {
+            pin.automatic = true;
+            active = true;
+        }
         if (!active && required && require_complete) { issues.push_back({pin.path, "required pin needs a value or auto"}); }
         if (!active || need.unit_param_id == hw::kNoParamId) { continue; }
         auto &unit = field(need.unit_param_id);
         if (used_units.insert(need.unit_param_id).second && !unit.automatic && unit.value == hw::kNoUnit)
         {
-            issues.push_back({unit.path, "required hardware unit needs a value or auto"});
+            if (require_complete) { issues.push_back({unit.path, "required hardware unit needs a value or auto"}); }
+            else { unit.automatic = true; }
         }
         if (need.sub_unit_param_id == hw::kNoParamId) { continue; }
         auto &timer = field(need.sub_unit_param_id);
         used_units.insert(need.sub_unit_param_id);
-        const auto *pool = hw::findPool(*board.mcu, hw::defaultPeripheralFor(*board.mcu, need.function));
-        if (!pool || !pool->freq_unit_count)
+        if (!frequency_units)
         {
             // An explicit auto for a board with no such sub-unit resolves to none.
             timer.automatic = false;
         }
         else if (!timer.automatic && timer.value == hw::kNoUnit)
         {
-            issues.push_back({timer.path, "required frequency unit needs a value or auto"});
+            if (require_complete) { issues.push_back({timer.path, "required frequency unit needs a value or auto"}); }
+            else { timer.automatic = true; }
         }
     }
     for (const auto &need : type.pins)

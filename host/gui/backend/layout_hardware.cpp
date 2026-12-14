@@ -87,6 +87,7 @@ HardwareEditor hardwareEditor(const PlanningCatalogue &catalogue, const DeviceSn
     const auto node = auxKey(*out.type, *out.entry, key);
     if (node) { out.aux = pendingEntry(snapshot, *node); }
     const bool remote = out.type->remote_node_param_id != hw::kNoParamId;
+    out.remote = remote;
     if (remote && !out.aux) { out.blocked = tr("Choose an auxiliary node in Wiring first."); return out; }
     if (out.aux) { out.affected_aux.push_back(out.aux->instance.label); }
     for (const auto &[peer_key, peer] : snapshot.pending) {
@@ -144,7 +145,7 @@ QVariantList hardwareChoices(const DeviceSnapshot &snapshot, const HardwareEdito
     const auto &d = editor.type->config.items.at(field.id).descriptor;
     const auto kind = hw::defaultPeripheralFor(mcu, field.need->function);
     hw::CheckOptions options;
-    if (!editor.aux && hw::usesUartLink(board) && !snapshot.info.usbLink()) {
+    if (!editor.remote && hw::usesUartLink(board) && !snapshot.info.usbLink()) {
         for (const auto *params : {&snapshot.system_params, &snapshot.pending_system_params}) {
             for (const auto id : {defs::system::kLinkTxPin, defs::system::kLinkRxPin}) {
                 if (const auto it = params->find(id); it != params->end()) { options.extra_reserved_pins.insert(uint8_t(valueBits(it->second))); }
@@ -215,6 +216,19 @@ QVariantList auxBoardChoices(const PlanningCatalogue &catalogue, const DeviceSna
         }
     }
     return options;
+}
+
+size_t pruneAuxDeclarations(const PlanningCatalogue &catalogue, const DeviceSnapshot &snapshot,
+                            AuxDeclarations &declarations) {
+    return std::erase_if(declarations, [&](const auto &declaration) {
+        const auto node = std::ranges::find_if(snapshot.pending, [&](const auto &entry) {
+            return entry.second.instance.label == declaration.first;
+        });
+        if (node == snapshot.pending.end()) { return true; }
+        return std::ranges::none_of(auxBoardChoices(catalogue, snapshot, node->first), [&](const QVariant &choice) {
+            return choice.toMap().value("value").toInt() == int(declaration.second);
+        });
+    });
 }
 
 HardwareProposal proposeHardware(const PlanningCatalogue &catalogue, std::shared_ptr<const DeviceSnapshot> snapshot,

@@ -17,6 +17,8 @@ struct HardwareEditor {
     const ModelInstance *entry = nullptr;
     const hwcaps::Board *board = nullptr;
     const ModelInstance *aux = nullptr;
+    // The fields are on an aux board. An aux node's own pins are on the main board.
+    bool remote = false;
     std::vector<std::string> affected_aux;
     QString blocked;
     bool known_mismatch = false;
@@ -28,6 +30,9 @@ std::vector<HardwareField> hardwareFields(const PlanningType &);
 QString hardwareValue(const HardwareEditor &, HardwareField, uint32_t bits);
 QVariantList hardwareChoices(const DeviceSnapshot &, const HardwareEditor &, HardwareField);
 QVariantList auxBoardChoices(const PlanningCatalogue &, const DeviceSnapshot &, InstanceKey);
+// Drop declarations whose node is gone or whose bus no longer accepts the
+// board (rewired). Returns how many were dropped.
+size_t pruneAuxDeclarations(const PlanningCatalogue &, const DeviceSnapshot &, AuxDeclarations &);
 
 struct HardwareProposal {
     std::shared_ptr<const DeviceSnapshot> snapshot;

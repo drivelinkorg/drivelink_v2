@@ -143,8 +143,10 @@ resolves to `null` on a board with no such frequency unit.
 Set `target_instance` for a patch to one existing instance. This mode keeps
 fixed claims in the relevant resource domain and checks the selected
 instance's bus dependencies. Unset required pins on independent instances
-can remain unset. A fixed claim with missing unit data still blocks planning
-when the solver cannot rule out a conflict. The CLI plans the full layout.
+can remain unset. When such an instance has a fixed pin without its unit, or
+a fixed unit or LEDC timer without its pins, the solver reserves a fitting
+placeholder for the missing part. It does not write the placeholder. Planning
+fails if no placeholder fits. The CLI plans the full layout.
 
 `knownPlanningAuxMismatches` identifies reported incompatibilities for nodes
 whose bus and address still match the running connection. `stageAllocation`

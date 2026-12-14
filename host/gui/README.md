@@ -89,8 +89,10 @@ Use the installer validation check for Windows staging and Inno Setup. Use the D
 
 Select an instance in Layout. The pin and unit pickers use the connected board's
 capabilities, including alternate functions and reserved pins. Select a board for
-an auxiliary node to see its choices. The declaration lasts for the connection
-and carries an unverified warning. A known mismatch blocks planning for that node.
+an auxiliary node to see its choices. The declaration carries an unverified
+warning. It ends when the device reboots or the connection closes, and when the
+node is removed or rewired to a bus that does not accept that board. A known
+mismatch blocks planning for that node.
 
 Choose **Auto-assign…**, select the fields to assign, and choose **Review
 assignment**. The planner uses the pending layout and keeps fixed assignments.
