@@ -13,6 +13,9 @@ on:
       - docs/setup.md
       - tools/setup_steps.py
       - tools/requirements-dev.txt
+      - tools/doctor.py
+      - tools/setup_linux.sh
+      - tools/validation/workspace.py
       - .github/workflows/fresh-setup.yml
 
 permissions:
@@ -58,7 +61,10 @@ jobs:
       - name: Doctor (setup.md step 10)
         run: |
           python tools/doctor.py --for all
-          $report = python tools/doctor.py --for all --json | ConvertFrom-Json
+          $json = python tools/doctor.py --for all --json
+          if ($LASTEXITCODE -notin 0, 2) { throw "doctor exited $LASTEXITCODE" }
+          $report = $json | ConvertFrom-Json
+          if (-not $report.items) { throw 'doctor printed no lines' }
           # Hosted runners can't run WSL (design §8), so its line is the one
           # allowed to fail here.
           $failed = @($report.items | Where-Object { ($_.state -in 'missing', 'wrong') -and ($_.name -notlike 'WSL distro*') })

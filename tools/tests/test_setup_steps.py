@@ -60,6 +60,13 @@ class BlocksTest(unittest.TestCase):
         with self.assertRaisesRegex(setup_steps.StepsError, 'not closed'):
             setup_steps.blocks('```bash setup-linux open\necho\n')
 
+    def test_near_miss_fences_are_errors(self):
+        for text in ('```powershell setup-window one\necho\n```\n',
+                     '  ```powershell setup-windows one\necho\n  ```\n',
+                     '```setup-windows one\necho\n```\n'):
+            with self.subTest(text=text), self.assertRaises(setup_steps.StepsError):
+                setup_steps.blocks(text)
+
     def test_main_prints_the_script(self):
         with tempfile.TemporaryDirectory() as folder:
             guide = Path(folder) / 'setup.md'

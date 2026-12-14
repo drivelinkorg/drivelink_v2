@@ -27,11 +27,13 @@ you have cloned it, so the folder names set in step 2 carry through.
 
 1. Turn on Developer Mode (Settings > System > For developers), so Git can
    check out the repository's `AGENTS.md` symlinks.
-2. Install [Git for Windows](https://git-scm.com/download/win) and
+2. Install [Git for Windows](https://git-scm.com/download/win),
    [Python 3.12](https://www.python.org/downloads/) (tick "Add python.exe
-   to PATH"), or with winget: `winget install Git.Git`, then
-   `winget install Python.Python.3.12`.
-   Open a new PowerShell window afterwards.
+   to PATH") and [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows),
+   or with winget: `winget install Git.Git`, `winget install Python.Python.3.12`
+   and `winget install Microsoft.PowerShell`. Open a new PowerShell 7 window
+   (`pwsh`) afterwards and use it for the rest; Windows PowerShell 5.1 refuses
+   ESP-IDF's install script by default.
 3. Clone with symlinks on. Not run by the workflow, which checks out the
    repository itself:
 
@@ -45,7 +47,8 @@ cd drivelink_v2
 
 These are the usual folders, which the tools find without being told. To
 put a tool somewhere else, change its line here; step 7 then writes the
-folders into `workspace.local.toml`. The MSYS2 folder must end in `msys64`.
+folders into `workspace.local.toml`. The MSYS2 folder must end in `msys64`,
+and no folder may contain a space.
 
 ```powershell setup-windows folders
 $QtDir = 'C:\Qt'
@@ -77,16 +80,19 @@ python -m aqt install-tool windows desktop tools_ninja qt.tools.ninja -O $QtDir
 
 ### 5. MSYS2 UCRT64 GCC 16, for the native tests
 
-This unpacks MSYS2 into `$Msys2Dir`. If MSYS2 is already there, skip the
-first three lines; the `pacman` lines bring it up to date.
+This unpacks MSYS2 into `$Msys2Dir`. If MSYS2 is already there, start at
+the `$bash` line; the `pacman` lines bring it up to date.
 
 ```powershell setup-windows msys2
 $sfx = Join-Path $env:TEMP 'msys2-base.sfx.exe'
 Invoke-WebRequest https://github.com/msys2/msys2-installer/releases/download/nightly-x86_64/msys2-base-x86_64-latest.sfx.exe -OutFile $sfx
-Start-Process -Wait -FilePath $sfx -ArgumentList '-y', "-o$(Split-Path $Msys2Dir)"
+$unpack = Start-Process -Wait -PassThru -FilePath $sfx -ArgumentList '-y', "-o$(Split-Path $Msys2Dir)"
+if ($unpack.ExitCode) { throw "unpacking MSYS2 failed ($($unpack.ExitCode))" }
 $bash = Join-Path $Msys2Dir 'usr\bin\bash.exe'
-& $bash -lc 'pacman -Syuu --noconfirm'   # the first update replaces pacman itself,
-& $bash -lc 'pacman -Syuu --noconfirm'   # so run it twice
+# The first update may replace MSYS2's core and end its own shell, which
+# reads as a failure, so its exit code is ignored; the second one finishes.
+& { $PSNativeCommandUseErrorActionPreference = $false; & $bash -lc 'pacman -Syuu --noconfirm' }
+& $bash -lc 'pacman -Syuu --noconfirm'
 & $bash -lc 'pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcc'
 ```
 
@@ -96,12 +102,13 @@ $bash = Join-Path $Msys2Dir 'usr\bin\bash.exe'
 git clone -b v5.5.2 --recursive --depth 1 --shallow-submodules https://github.com/espressif/esp-idf.git $IdfDir
 $env:IDF_TOOLS_PATH = $IdfToolsDir
 & (Join-Path $IdfDir 'install.ps1') esp32s3
+if ($LASTEXITCODE) { throw "ESP-IDF's install.ps1 failed ($LASTEXITCODE)" }
 ```
 
 ### 7. Write `workspace.local.toml`
 
-Only needed if you changed a folder in step 2; it does no harm otherwise.
-The file is gitignored, and
+Only needed if you changed a folder in step 2. It replaces any
+`workspace.local.toml` you already have. The file is gitignored, and
 [workspace.example.toml](workspace.example.toml) explains each line.
 
 ```powershell setup-windows local-file
@@ -128,6 +135,12 @@ by the workflow, because hosted runners can't run WSL.
 
 ```powershell
 wsl --install -d Ubuntu-26.04
+```
+
+Restart if it asks, open Ubuntu 26.04 once from the Start menu to create
+its user, then, back in this folder:
+
+```powershell
 wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh host
 ```
 
@@ -186,7 +199,7 @@ Ubuntu's Python doesn't take `pip install` outside a virtual environment.
 
 ```bash setup-linux packages
 sudo sh tools/setup_linux.sh host
-sudo apt-get install -y python3-serial
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y python3-serial
 ```
 
 ### 3. ESP-IDF v5.5.2
@@ -195,7 +208,7 @@ ESP-IDF's own prerequisites, then ESP-IDF in the folder the tools look in
 first.
 
 ```bash setup-linux esp-idf
-sudo apt-get install -y git wget flex bison gperf python3-pip python3-venv cmake ninja-build ccache \
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y git wget flex bison gperf python3-pip python3-venv cmake ninja-build ccache \
   libffi-dev libssl-dev dfu-util libusb-1.0-0
 mkdir -p ~/esp/v5.5.2
 git clone -b v5.5.2 --recursive --depth 1 --shallow-submodules https://github.com/espressif/esp-idf.git ~/esp/v5.5.2/esp-idf

@@ -35,11 +35,17 @@ def blocks(text):
     lines = text.splitlines()
     index = 0
     while index < len(lines):
-        match = FENCE.match(lines[index])
+        line = lines[index]
+        match = FENCE.match(line)
         index += 1
         if not match:
+            if '`' in line and 'setup-' in line and line.lstrip().startswith('```'):
+                raise StepsError(f'line {index}: a setup fence must be "```<language> setup-<os> <name>" '
+                                 f'at the start of the line: {line.strip()}')
             continue
         fence, _language, os_name, name = match.groups()
+        if os_name not in OSES:
+            raise StepsError(f'line {index}: setup-{os_name} names no OS (have: {", ".join(OSES)})')
         body = []
         while index < len(lines) and not lines[index].startswith(fence):
             body.append(lines[index])
