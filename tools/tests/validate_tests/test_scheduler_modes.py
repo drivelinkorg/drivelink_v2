@@ -80,7 +80,10 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertEqual([s.kind for s in plans.plan_fw_package('4')], ['build', 'test', 'build'])
             for image in ('generic', 'r8-xip', 'r2-xip'):
                 steps = plans.plan_fw_image(image)('4')
-                self.assertEqual([s.kind for s in steps], ['build', 'test'])
+                self.assertEqual([s.kind for s in steps], ['build', 'test'] if image == 'generic'
+                                 else ['build', 'build', 'test'])
+                if image != 'generic':
+                    self.assertEqual(steps[0].argv[-2:], ['fresh', image])
                 self.assertEqual(steps[-1].argv[-2:],
                                  [image, f"firmware/targets/esp32s3/{'build' if image == 'generic' else 'build_' + image}"
                                          '/config/sdkconfig.h'])

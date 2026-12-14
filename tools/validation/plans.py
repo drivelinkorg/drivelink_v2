@@ -54,10 +54,17 @@ def fw_image_check(image, env=None):
 
 
 def plan_fw_image(image):
-    """Build one ESP32-S3 image at zero warnings, then check its settings."""
+    """Build one ESP32-S3 image at zero warnings, then check its settings.
+
+    An XiP image's sdkconfig is rebuilt from its defaults every time, so a
+    changed fragment is never hidden by the settings of an earlier build.
+    """
     def plan(jobs):
+        fresh = [] if image == 'generic' else [
+            config.Step(f'{image} fresh sdkconfig', [config.python(), 'tools/s3_images.py', 'fresh', image],
+                        kind='build')]
         build = idf_build(config.FW_S3, *fw_image_options(image))(jobs)
-        return [*build, fw_image_check(image)]
+        return [*fresh, *build, fw_image_check(image)]
     return plan
 
 

@@ -513,6 +513,9 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 V1 changed the flash layout and added the r8-xip and r2-xip fragments; cloud
 CI builds all three images. The bench S3 (N16R8) is still on the F9 16 MB
 table until a USB flash of `normal` from this branch writes the new one.
+Before the first build on the bench PC, delete `firmware/targets/esp32s3/sdkconfig`,
+`firmware/targets/esp32s3/build_*/sdkconfig` and `firmware/test/uart_comm/sdkconfig`:
+an old one keeps the 16 MB setting, and `bench_fw.py` refuses it.
 
 | Deferred check | Command / equipment | Pass evidence |
 |---|---|---|

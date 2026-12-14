@@ -97,6 +97,14 @@ setting. What later phases can use:
   image's settings. If V3 makes `fw-s3-package` build all three, these two
   checks can go.
 - `bench_fw.py xip` builds r8-xip until V2 replaces it with `--image`.
+- `check` also pins `SPI_FLASH_SIZE_OVERRIDE` off (so a 4 MB app behind the
+  old 16 MB bootloader can still reach 0x420000) and `SPIRAM_USE_MALLOC` off.
+  The XiP checks delete `build_<image>/sdkconfig` before each build.
+- A local `sdkconfig` from before V1 keeps the 16 MB setting, and the checks
+  and `bench_fw.py` then refuse it: delete `firmware/targets/esp32s3/sdkconfig`,
+  `build_*/sdkconfig` and `firmware/test/uart_comm/sdkconfig` first.
+- The CI `firmware` job runs all three cells when any one is selected, so the
+  HIL app now builds on every S3 app change. V4 reshapes the matrix.
 
 Known limits: `protocol::kOtaSlotBytes` is still 0x400000 (native OTA and the
 CLI's raw limits only; left for V6). `tools/guide.py`'s fallback for the

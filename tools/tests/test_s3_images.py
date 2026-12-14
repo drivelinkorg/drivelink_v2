@@ -83,6 +83,27 @@ class CheckTest(unittest.TestCase):
                          ['CONFIG_ESPTOOLPY_FLASHSIZE_4MB must be on for generic',
                           'CONFIG_ESPTOOLPY_FLASHSIZE_16MB must be off for generic'])
 
+    def test_the_flash_size_override_and_psram_malloc_stay_off(self):
+        for image in s3_images.IMAGES:
+            for option in ('SPI_FLASH_SIZE_OVERRIDE', 'SPIRAM_USE_MALLOC'):
+                with self.subTest(image=image, option=option):
+                    self.assertEqual(s3_images.problems(image, GOOD[image] + header(option)),
+                                     [f'CONFIG_{option} must be off for {image}'])
+
+    def test_fresh_deletes_only_an_xip_image_s_sdkconfig(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)
+            for build in ('build', 'build_r8-xip', 'build_r2-xip'):
+                (target / build).mkdir()
+                (target / build / 'sdkconfig').write_text('old', encoding='utf-8')
+            s3_images.fresh('generic', target)
+            s3_images.fresh('r8-xip', target)
+            self.assertTrue((target / 'build/sdkconfig').exists())
+            self.assertFalse((target / 'build_r8-xip/sdkconfig').exists())
+            self.assertTrue((target / 'build_r2-xip/sdkconfig').exists())
+            s3_images.fresh('r8-xip', target)  # already gone: no error
+            s3_images.fresh('r2-xip', target / 'missing')
+
     def test_the_cli_exits_nonzero_on_a_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'sdkconfig.h'
@@ -92,6 +113,7 @@ class CheckTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as caught:
                 s3_images.main(['check', 'r8-xip', str(path)])
             self.assertIn('CONFIG_SPIRAM_XIP_FROM_PSRAM must be on for r8-xip', str(caught.exception.code))
+            self.assertIn('delete firmware/targets/esp32s3/sdkconfig', str(caught.exception.code))
 
 
 if __name__ == '__main__':

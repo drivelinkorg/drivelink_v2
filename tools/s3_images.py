@@ -8,6 +8,11 @@ Each image is `sdkconfig.defaults` plus at most one fragment in
 for the XiP images, the PSRAM mode, and PSRAM optional only for generic.
 
     python tools/s3_images.py check <image> <build>/config/sdkconfig.h
+    python tools/s3_images.py fresh <image>
+
+`fresh` deletes an XiP image's `build_<image>/sdkconfig` so its next build
+starts again from the defaults and its fragment; ESP-IDF otherwise keeps the
+settings already in that file.
 """
 import argparse
 import re
@@ -23,6 +28,11 @@ IMAGES = {
 
 _XIP = ('SPIRAM_XIP_FROM_PSRAM', 'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA')
 
+TARGET = Path(__file__).resolve().parents[1] / 'firmware' / 'targets' / 'esp32s3'
+
+STALE_HINT = ('a build configured before these settings changed keeps its old sdkconfig: delete '
+              'firmware/targets/esp32s3/sdkconfig (generic) or build_<image>/sdkconfig and build again')
+
 
 def defaults(image):
     """The SDKCONFIG_DEFAULTS value (relative to the S3 target) for an image."""
@@ -35,7 +45,12 @@ def expected(image):
     xip = image != 'generic'
     want = {'SPIRAM': True, 'ESPTOOLPY_FLASHSIZE_4MB': True, 'ESPTOOLPY_FLASHSIZE_16MB': False,
             'SPIRAM_IGNORE_NOTFOUND': not xip,
-            'SPIRAM_MODE_OCT': image != 'r2-xip', 'SPIRAM_MODE_QUAD': image == 'r2-xip'}
+            'SPIRAM_MODE_OCT': image != 'r2-xip', 'SPIRAM_MODE_QUAD': image == 'r2-xip',
+            # Off so the app keeps the flash size the bootloader set, which lets
+            # a board on the old 16 MB table still reach ota_1 at 0x420000.
+            'SPI_FLASH_SIZE_OVERRIDE': False,
+            # firmware/CLAUDE.md: PSRAM is never part of the general heap.
+            'SPIRAM_USE_MALLOC': False}
     want.update({option: xip for option in _XIP})
     return want
 
@@ -54,8 +69,15 @@ def check(image, header):
     header = Path(header)
     found = problems(image, header.read_text(encoding='utf-8'))
     if found:
-        raise SystemExit(f'{header}: ' + '; '.join(found))
+        raise SystemExit(f'{header}: ' + '; '.join(found) + f' ({STALE_HINT})')
     print(f'{header}: the {image} image settings are on')
+
+
+def fresh(image, target=TARGET):
+    """Delete an XiP image's build_<image>/sdkconfig; generic keeps the repo's sdkconfig."""
+    if IMAGES[image] is None:
+        return
+    (Path(target) / f'build_{image}' / 'sdkconfig').unlink(missing_ok=True)
 
 
 def main(argv=None):
@@ -64,8 +86,13 @@ def main(argv=None):
     cmd = sub.add_parser('check', help="verify a build's generated sdkconfig.h against its image")
     cmd.add_argument('image', choices=IMAGES)
     cmd.add_argument('header', help='<build>/config/sdkconfig.h')
+    cmd = sub.add_parser('fresh', help="delete an XiP image's build_<image>/sdkconfig before a build")
+    cmd.add_argument('image', choices=IMAGES)
     args = parser.parse_args(argv)
-    check(args.image, args.header)
+    if args.command == 'fresh':
+        fresh(args.image)
+    else:
+        check(args.image, args.header)
     return 0
 
 

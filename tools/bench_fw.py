@@ -58,7 +58,7 @@ def check_config(mode):
         if not re.search(r'^\s*#\s*define\s+CONFIG_' + option + r'\s+1\b', content, re.MULTILINE):
             raise config.Failed(f'{header}: CONFIG_{option} must be enabled')
     if not re.search(r'^\s*#\s*define\s+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME\s+"partitions.csv"\s*$', content, re.MULTILINE):
-        raise config.Failed(f'{header}: expected the F9 partitions.csv')
+        raise config.Failed(f'{header}: expected partitions.csv')
     for option in ('SPIRAM_XIP_FROM_PSRAM', 'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA'):
         present = bool(re.search(r'^\s*#\s*define\s+CONFIG_' + option + r'\s+1\b', content, re.MULTILINE))
         if present != (mode == 'xip'):
