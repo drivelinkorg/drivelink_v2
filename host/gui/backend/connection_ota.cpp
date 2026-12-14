@@ -69,6 +69,13 @@ QVariantMap LocalConnection::inspectImage(const QString &fileOrUrl) {
         const auto running=m_snapshot?QString::fromStdString(m_snapshot->info.firmware_version):QString();
         const auto build=QString::fromStdString(image->buildId());
         const bool same=m_snapshot && m_snapshot->info.build_id==image->buildId();
+        // A different image (r2-xip offered to an r8-xip board) is allowed, with
+        // a warning: an image that does not suit the board fails at boot.
+        QString imageWarning;
+        if(m_snapshot && !otaImageWarning(*image,m_snapshot->info).empty()) {
+            imageWarning=tr("This is the %1 image, but the device runs %2. An image that does not suit the board fails at boot and the device rolls back.")
+                .arg(QString::fromStdString(image->image),QString::fromStdString(m_snapshot->info.image));
+        }
         QString capacity;
         if(m_otaStatus && m_otaStatus->capacity && image->bytes.size()>m_otaStatus->capacity) {
             capacity=tr("The image (%1) exceeds the device's %2 slot").arg(byteSize(image->bytes.size()),byteSize(m_otaStatus->capacity));
@@ -79,6 +86,8 @@ QVariantMap LocalConnection::inspectImage(const QString &fileOrUrl) {
             {"built",QString::fromStdString(image->date+" "+image->time).trimmed()},
             {"buildId",build},{"sha",shortDigest(image->sha256)},{"elf",shortDigest(image->elf_sha256)},
             {"versions",tr("running %1 → image %2").arg(running,QString::fromStdString(image->version))},
+            {"image",QString::fromStdString(image->image)},
+            {"imageWarning",imageWarning},
             {"sameBuild",same}};
     } catch(const Error &e) {
         return {{"ok",false},{"problem",errorText(e)},{"fileName",QFileInfo(path).fileName()},{"path",path}};

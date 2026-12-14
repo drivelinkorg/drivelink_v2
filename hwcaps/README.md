@@ -46,10 +46,10 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
   is GPIO26 (PSRAM's chip select). A pin of a closed group is treated as
   `kReserved` (`pinFlags(board, pin, closed_groups)`,
   `CheckOptions::closed_groups`). Every default is `pin_group::kAll`, all
-  closed, so a caller that can't know the device's PSRAM (the host, the aux
-  boards) refuses those pins as before; the firmware core opens them from the
-  PSRAM that came up at boot. The group bits are GET_INFO's (bit 0 octal,
-  bit 1 psram).
+  closed, so a caller that can't know the device's PSRAM (offline host
+  planning, the aux boards) refuses those pins as before; the firmware core
+  opens them from the PSRAM that came up at boot and reports the closed set in
+  GET_INFO (bit 0 octal, bit 1 psram), which online host planning applies.
 - Checks pin existence, `kReserved` / `extra_reserved_pins` (a `PinSet`) / `kLinkOnly` (blocked for modules, allowed when `check_link_pins` is true), `kInputOnly` on outputs, `kUnsafeAtReset` on outputs, and pin uniqueness within and across valid instances.
 - **Pooled MCUs (`gpio_matrix == true`, ESP32-S3):** validates unit bounds against `PeripheralPool`, tracks exclusive units, per-unit SPI chip-select limits (`unit_cs_limits`, `CsLimit` for `PinFunction::SpiCs`), and pool capacity, and enforces shared `sub_unit` frequencies (e.g. LEDC timers sharing a frequency across channels).
 - **Fixed-AF MCUs (`gpio_matrix == false`, STM32):** resolves `(peripheral, unit, channel, alt_func)` from `PinDesc::alt_funcs`, enforces group coherence (e.g. encoder A/B on distinct CH1/CH2 of one encoder-capable timer, I2C SDA/SCL on one I2C peripheral; `PinFunction::SpiCs` uses any output GPIO in the SPI group), exclusive ownership for encoders/buses, and shared `Timer` PWM channels at a single frequency (`FrequencyConflict` on mismatch, `ChannelConflict` on duplicate channel).

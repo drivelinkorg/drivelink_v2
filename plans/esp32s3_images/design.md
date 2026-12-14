@@ -149,9 +149,10 @@ in an image header). An OTA bench run from a 16 MB board covers it.
 
 The image name (`esp32s3`, `esp32s3-r8-xip`, `esp32s3-r2-xip`) is written into
 the DriveLink app descriptor (`tools/stamp_app_descriptor.py`) and reported in
-GET_INFO (§7). The descriptor is a fixed 88-byte format 1 today with no room
-for it, so its format is bumped; the H723 stamp
-(`tools/stamp_h723_descriptor.py`) writes its own image name. The CLI and GUI read the descriptor of an OTA file and warn
+GET_INFO (§7). The 88-byte format 1 had no room for it, so V6 bumped it to
+format 2 (104 bytes, the name NUL-padded in the last 16 bytes; the user's
+choice on 2026-12-14, accepting one USB flash per board to move to it); the
+H723 stamp (`tools/stamp_h723_descriptor.py`) writes its own image name. The CLI and GUI read the descriptor of an OTA file and warn
 when its image differs from the running one.
 
 A wrong XiP image (for example r8-xip on a board without PSRAM) fails at boot,

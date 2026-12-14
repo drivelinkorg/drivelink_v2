@@ -7,4 +7,13 @@ menu "DriveLink main"
             Enables BenchCrash (abort after reply) and BenchStall (deliberate loop
             busy work for safety monitor and Task WDT tests).
             Never enable in a deployed build.
+
+    config DRIVELINK_IMAGE_NAME
+        string "Firmware image name"
+        default "esp32s3"
+        help
+            The image this configuration builds, written into the DriveLink app
+            descriptor and reported in GET_INFO: esp32s3 (the generic image,
+            sdkconfig.defaults alone), esp32s3-r8-xip or esp32s3-r2-xip (set by
+            their fragments). tools/s3_images.py checks it per image.
 endmenu

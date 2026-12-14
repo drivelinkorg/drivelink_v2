@@ -10,6 +10,8 @@ struct DeviceInfo {
     uint8_t ota_window = 1; // <= config queue depth and protocol's four-chunk bound
     drivelink::protocol::DeviceId device_id{0, 0, 0, 0, 0, 0}; // native fixture default
     bool rom_loader = false;
+    /// The image name from the app descriptor; empty without one (GET_INFO).
+    const char *image = "";
 };
 enum class AfterReply : uint8_t { None, Reboot, Crash, CommitAndReboot, RebootToLoader };
 inline constexpr size_t kCaptureDoneEventBytes = 11;

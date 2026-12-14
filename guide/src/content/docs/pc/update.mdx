@@ -9,6 +9,8 @@ import GuiScreenshot from '../../../components/GuiScreenshot.astro';
 
 Use this page if DriveLink is already installed on your ESP. You need the desktop app, a reliable USB connection, and the [firmware zip](/drivelink_v2/downloads/#esp32-s3-firmware) for the release you want. Where a release has a zip per [firmware image](/drivelink_v2/firmware-images/), use the zip of the image already on the board. You’ll install the application image, confirm the version, and check that the saved layout is present.
 
+A board on release 0.3.2 or earlier can’t install a release that has a zip per firmware image through the app, because the image files changed format. Flash that release over USB once with [the esptool steps](/drivelink_v2/flash/#flash-with-esptool), then update through the app from then on. If you choose a file built for another image than the one on the board, the update dialog warns you. An image that doesn’t suit the board stops at boot, and the board then rolls back to the one it had.
+
 <OtaLifecycleDiagram />
 
 <Steps>

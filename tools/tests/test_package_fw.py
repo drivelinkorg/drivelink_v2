@@ -72,6 +72,7 @@ SETTINGS = {'flash_mode': 'dio', 'flash_size': '4MB', 'flash_freq': '80m'}
 
 # A generated sdkconfig.h with exactly the image's settings on.
 HEADERS = {image: ''.join(f'#define CONFIG_{option} 1\n' for option, on in s3_images.expected(image).items() if on)
+           + f'#define CONFIG_DRIVELINK_IMAGE_NAME "{s3_images.NAMES[image]}"\n'
            for image in s3_images.IMAGES}
 
 
@@ -122,7 +123,7 @@ class CheckBuildTest(unittest.TestCase):
             package_fw.check_build('generic', HEADERS['generic'], dict(SETTINGS, flash_size='16MB'))
 
 
-def fake_build(build, which, partitions=TABLE_4MB):
+def fake_build(build, which, partitions=TABLE_4MB, name=None):
     """The files package_fw reads from a build of the image `which`."""
     (build / 'bootloader').mkdir(parents=True)
     (build / 'partition_table').mkdir()
@@ -134,6 +135,8 @@ def fake_build(build, which, partitions=TABLE_4MB):
     elf = f'elf of {which}'.encode()
     app = bytearray(image(version='0.4.0'))
     app[176:208] = hashlib.sha256(elf).digest()
+    app.extend(bytes(max(0, 392 - len(app))))
+    app[376:392] = (name or s3_images.name(which)).encode().ljust(16, b'\0')  # the DriveLink descriptor's image
     (build / 'drivelink_v2.elf').write_bytes(elf)
     (build / 'drivelink_v2.bin').write_bytes(bytes(app))
     (build / 'partition_table/partition-table.bin').write_bytes(partitions)
@@ -259,14 +262,23 @@ class PackageRunTest(unittest.TestCase):
             self.assertIn('not the r8-xip image', err)
             self.assertFalse((Path(tmp) / 'out').exists())
 
+    def test_an_app_naming_another_image_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / 'build'
+            fake_build(build, 'generic', name='esp32s3-r8-xip')
+            code, err = self.run_main(['--build', str(build), '--out', str(Path(tmp) / 'out')])
+            self.assertEqual(code, 1)
+            self.assertIn("names the 'esp32s3-r8-xip' image", err)
+            self.assertFalse((Path(tmp) / 'out').exists())
+
     def test_an_app_past_75_percent_of_its_slot_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             build, out = Path(tmp) / 'build', Path(tmp) / 'out'
-            # The fake app is 240 bytes; 75 % of a 0x100 slot is 192.
+            # The fake app is 392 bytes; 75 % of a 0x100 slot is 192.
             fake_build(build, 'generic', table((0, 0x10, 0x20000, 0x100, 'ota_0')))
             code, err = self.run_main(['--build', str(build), '--out', str(out)])
             self.assertEqual(code, 1)
-            self.assertIn("48 bytes over the size check's 75 %", err)
+            self.assertIn("200 bytes over the size check's 75 %", err)
             self.assertFalse(out.exists())
 
     def test_the_default_build_is_the_image_s_directory(self):

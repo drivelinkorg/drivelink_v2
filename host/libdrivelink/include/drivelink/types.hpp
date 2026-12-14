@@ -139,6 +139,12 @@ struct DeviceInfo
     // What is left of a link trial; 0 without one (drivelink/link.hpp).
     uint32_t link_trial_ms = 0;
     protocol::PlatformIdentity platform;
+    // The firmware image name from the app descriptor (`esp32s3-r8-xip`);
+    // empty when the device has none.
+    std::string image;
+    // The board's pin groups closed on the device (hwcaps `pin_group` bits):
+    // their pins are refused like reserved ones. All of them until GET_INFO.
+    uint8_t closed_groups = hwcaps::pin_group::kAll;
     bool usbLink() const { return platform.link_transport == static_cast<uint8_t>(hwcaps::LinkTransport::UsbCdc); }
     bool layoutInvalid() const { return (flags & 0x02U) != 0U; }
     const hwcaps::Board *matchingBoard() const

@@ -5,7 +5,7 @@ A virtual device that runs the firmware [core](../../firmware/components/core/RE
 ## Run
 
 ```sh
-drivelink-vdev [--state DIR] [--port PORT | --pty] [--allow-crash] [--device-id HEX12] [--fail-writes-after N] [--scenario-file PATH] [--safe-mode] [--test-setting] [--link-trial-ms N]
+drivelink-vdev [--state DIR] [--port PORT | --pty] [--allow-crash] [--device-id HEX12] [--fail-writes-after N] [--scenario-file PATH] [--safe-mode] [--test-setting] [--link-trial-ms N] [--image NAME] [--psram none|quad|octal|not-found]
 ```
 
 | Option | Effect |
@@ -19,6 +19,8 @@ drivelink-vdev [--state DIR] [--port PORT | --pty] [--allow-crash] [--device-id 
 | `--scenario-file PATH`, `--safe-mode` | GUI test controls; see [Scenario controls](#scenario-controls) |
 | `--test-setting` | Adds one test-only `reboot_required` system param, `test.setting` (0:0:32512, u16, 1..100, default 10), for the pending-settings tests |
 | `--link-trial-ms N` | Length of every [link trial](../../docs/protocol/core.md#link-settings-and-trial) instead of 30 s and 120 s |
+| `--image NAME` | Image name GET_INFO reports (default `esp32s3` on the S3 board, `stm32h723` on the H723 board) |
+| `--psram none\|quad\|octal\|not-found` | PSRAM the simulated boot found (default `octal` on the S3 board, `none` on the H723 board); it sets the [pin groups](../../docs/protocol/core.md#system-family-1) the core keeps closed and GET_INFO reports |
 
 None of these options affect hardware firmware.
 
@@ -28,7 +30,7 @@ None of these options affect hardware firmware.
 - `mod_mock` modules: `actuator.mock` and `feedback.mock` with plant parameters (deadband, saturation, optional one-tick delay, seeded encoder noise), `imu.mock` on the shared IMU state and calibration codec, `fusion.mock`, the real `controller.cascade_pid`, and `actuator.servo_pwm` over a simulated 8-channel / 4-timer LEDC backend. vdev does not register `imu.bno055`, `actuator.pwm_dir` or `feedback.quadrature`.
 - Aux controllers (see [Aux controllers](#aux-controllers)): `bus.sim`, `link.aux` and the aux raw-I/O types `actuator.aux_pwm_dir`, `feedback.aux_quadrature` and `actuator.aux_servo_pwm`.
 - The link settings, the trial, its timeout and LINK_CONFIRM, stored in the state directory like on a device.
-- Core v13, time v1 and diagnostics v4. CPU load reports 255 (unavailable). Diagnostics use fixed 254-slot identities and a bounded record queue; control loops never allocate them.
+- Core v14, time v1 and diagnostics v4. CPU load reports 255 (unavailable). Diagnostics use fixed 254-slot identities and a bounded record queue; control loops never allocate them.
 - Time requests use the shared codecs, take RX time at dispatch, and patch TX time and CRC when their queued write begins. Malformed time requests are dropped and counted. See the [time contract](../../docs/protocol/time.md).
 - Native real-time guard violations in loop, controller and mock ticks are counted and reported on stderr. Safe mode starts no loop threads.
 

@@ -5,7 +5,8 @@ Each image is `sdkconfig.defaults` plus at most one fragment in
 `firmware/targets/esp32s3/`. `check` reads a build's generated
 `config/sdkconfig.h` and fails unless the image's settings came through: the
 4 MB flash setting, XiP (with instruction fetch and rodata in PSRAM) exactly
-for the XiP images, the PSRAM mode, and PSRAM optional only for generic.
+for the XiP images, the PSRAM mode, PSRAM optional only for generic, and the
+image name that the app descriptor and GET_INFO carry.
 
     python tools/s3_images.py check <image> <build>/config/sdkconfig.h
     python tools/s3_images.py fresh <image>
@@ -31,7 +32,8 @@ IMAGES = {
     'r2-xip': 'sdkconfig.r2-xip',
 }
 
-# image -> its release name, in the package folder, zip and README
+# image -> its release name (package folder, zip and README), which is also its
+# name in the app descriptor and GET_INFO (CONFIG_DRIVELINK_IMAGE_NAME)
 NAMES = {
     'generic': 'esp32s3',
     'r8-xip': 'esp32s3-r8-xip',
@@ -94,10 +96,19 @@ def enabled(content, option):
     return bool(re.search(r'^\s*#\s*define\s+CONFIG_' + option + r'\s+1\b', content, re.MULTILINE))
 
 
+def image_name(content):
+    """CONFIG_DRIVELINK_IMAGE_NAME in a generated sdkconfig.h, or None."""
+    found = re.search(r'^\s*#\s*define\s+CONFIG_DRIVELINK_IMAGE_NAME\s+"([^"]*)"', content, re.MULTILINE)
+    return found.group(1) if found else None
+
+
 def problems(image, content):
     """The settings in a generated sdkconfig.h that differ from the image's."""
-    return [f'CONFIG_{option} must be {"on" if on else "off"} for {image}'
-            for option, on in expected(image).items() if enabled(content, option) != on]
+    found = [f'CONFIG_{option} must be {"on" if on else "off"} for {image}'
+             for option, on in expected(image).items() if enabled(content, option) != on]
+    if image_name(content) != NAMES[image]:
+        found.append(f'CONFIG_DRIVELINK_IMAGE_NAME must be "{NAMES[image]}" for {image}')
+    return found
 
 
 def check(image, header):

@@ -2,7 +2,10 @@
 #include "drivelink/protocol/app_descriptor.hpp"
 
 namespace drivelink::protocol {
-inline constexpr uint32_t kOtaSlotBytes = 0x400000;
+// One app slot of the 4 MB table every S3 image uses (firmware/targets/esp32s3/
+// partitions.csv). Native OTA and the CLI's raw OTA commands only; a device
+// reports its own slot capacity in OTA_STATUS.
+inline constexpr uint32_t kOtaSlotBytes = 0x1F0000;
 inline constexpr uint16_t kOtaChunkBytes = 512;
 inline constexpr uint8_t kOtaWindow = 4;
 // Preflight of an unsigned ESP32-S3 app binary. IDF remains the authoritative

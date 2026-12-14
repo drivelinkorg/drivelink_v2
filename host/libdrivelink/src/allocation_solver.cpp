@@ -129,11 +129,12 @@ int pinPenalty(const hw::Board &board, uint8_t pin)
 }
 
 bool pinAllowedForNeed(const hw::Board &board, const hw::Mcu &mcu, const AllocationField &field,
-                       const PlanningPinNeed &need, const hw::PinDesc &pin, const hw::PinSet &reserved)
+                       const PlanningPinNeed &need, const hw::PinDesc &pin, const hw::PinSet &reserved,
+                       uint8_t closed_groups)
 {
-    const auto flags = hw::pinFlags(board, pin.code);
+    const auto flags = hw::pinFlags(board, pin.code, closed_groups);
     return pin.code >= field.min && pin.code <= field.max && !reserved.contains(pin.code) &&
-           hw::isModulePinAllowed(board, pin.code) &&
+           hw::isModulePinAllowed(board, pin.code, closed_groups) &&
            (!hw::isOutputFunction(need.function) ||
             !(flags & (hw::pin_flag::kUnsafeAtReset | hw::pin_flag::kInputOnly))) &&
            hw::pinSupportsFunction(mcu, pin, need.function);
@@ -290,7 +291,8 @@ class Search
 public:
     Search(AllocationDomain &domain, AllocationBudget &budget)
         : domain(domain), budget(budget), mcu(*domain.board.mcu),
-          options{.extra_reserved_pins = domain.reserved, .require_explicit_units = true} {}
+          options{.extra_reserved_pins = domain.reserved, .closed_groups = domain.closed_groups,
+                  .require_explicit_units = true} {}
 
     DomainResult solve();
 
@@ -420,11 +422,12 @@ bool Search::validateFixedFields()
             };
             const auto *desc = hw::findPin(mcu, pin.value);
             if (!desc) { return failPin(hw::ConflictKind::NoSuchPin); }
-            if (domain.reserved.contains(pin.value) || !hw::isModulePinAllowed(domain.board, pin.value))
+            if (domain.reserved.contains(pin.value) ||
+                !hw::isModulePinAllowed(domain.board, pin.value, domain.closed_groups))
             {
                 return failPin(hw::ConflictKind::PinReserved);
             }
-            const auto flags = hw::pinFlags(domain.board, pin.value);
+            const auto flags = hw::pinFlags(domain.board, pin.value, domain.closed_groups);
             if (hw::isOutputFunction(need.function))
             {
                 if ((flags & hw::pin_flag::kInputOnly) != 0) { return failPin(hw::ConflictKind::InputOnly); }
@@ -570,7 +573,7 @@ std::vector<uint8_t> Search::candidates(const AllocationInstance &instance, uint
         for (const auto &pin : mcu.pins)
         {
             if (!budget.spend()) { break; }
-            if (!pinAllowedForNeed(domain.board, mcu, field, *need, pin, domain.reserved)) { continue; }
+            if (!pinAllowedForNeed(domain.board, mcu, field, *need, pin, domain.reserved, domain.closed_groups)) { continue; }
             if (fixed_unit && !hw::findAltFunc(pin, need->function, *fixed_unit, kind_out)) { continue; }
             out.push_back(pin.code);
         }
@@ -624,7 +627,8 @@ std::vector<uint8_t> Search::candidates(const AllocationInstance &instance, uint
                     else
                     {
                         const bool has_pin = std::ranges::any_of(mcu.pins, [&](const hw::PinDesc &p) {
-                            return pinAllowedForNeed(domain.board, mcu, pin_field, group_need, p, domain.reserved) &&
+                            return pinAllowedForNeed(domain.board, mcu, pin_field, group_need, p, domain.reserved,
+                                                     domain.closed_groups) &&
                                    hw::findAltFunc(p, group_need.function, unit_val, kind) != nullptr;
                         });
                         if (!has_pin)

@@ -120,6 +120,8 @@ Json toJson(const DeviceInfo &v)
             {"board_id", v.platform.board_id},
             {"hwcaps_hash", v.platform.hwcaps_hash},
             {"link_transport", v.platform.link_transport},
+            {"image", v.image},
+            {"closed_groups", v.closed_groups},
             {"loops", toJson(v.loops)}};
 }
 Json toJson(const OperationResult &v)

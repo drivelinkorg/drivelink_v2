@@ -8,9 +8,10 @@ Run it in the exported ESP-IDF environment after `idf.py build` of that image
 defaults to the image's own directory (`firmware/targets/esp32s3/build` for
 generic, `build_<image>` for the XiP images). It reads flasher_args.json,
 checks that the build's settings are the image's (tools/s3_images.py), that the
-app image's embedded version is this checkout's full version and its project
-name is the firmware's, and that the app takes at most 75 % of the smallest app
-slot in the build's partition table (0x1F0000 in the 4 MB table), then writes
+app image's embedded version is this checkout's full version, its DriveLink
+descriptor names the image and its project name is the firmware's, and that the
+app takes at most 75 % of the smallest app slot in the build's partition table
+(0x1F0000 in the 4 MB table), then writes
 build/firmware/drivelink-firmware-<version>-<name>/, where <name> is the
 image's release name (esp32s3, esp32s3-r8-xip, esp32s3-r2-xip):
 
@@ -216,9 +217,12 @@ def main(argv=None):
         check_build(image, (build / 'config/sdkconfig.h').read_text(encoding='utf-8'), settings)
         full = version.full()
         app = (build / f'{PROJECT}.bin').read_bytes()
-        from stamp_app_descriptor import stamp
+        from stamp_app_descriptor import IMAGE, OFFSET, image_name, stamp
         if stamp(app) != app:
             raise Failure('the firmware image is missing its stamped DriveLink app descriptor')
+        named = image_name(app[OFFSET + IMAGE.start:OFFSET + IMAGE.stop])
+        if named != s3_images.name(image):
+            raise Failure(f'the app descriptor names the {named!r} image, expected {s3_images.name(image)!r}')
         if hashlib.sha256((build / f'{PROJECT}.elf').read_bytes()).digest() != app[176:208]:
             raise Failure('the firmware image descriptor and ELF SHA-256 disagree')
         app_version, project, idf = app_desc(app)

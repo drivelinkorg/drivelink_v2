@@ -373,7 +373,9 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
     if (!issues.empty()) { return std::unexpected(std::move(issues)); }
     const auto slots = spiSlots(catalogue, layout.effective, options, issues);
     std::map<std::string, AllocationDomain> domains;
-    auto &main = domains.emplace("", AllocationDomain{*board, {}, {}, {}}).first->second;
+    auto &main = domains.emplace("", AllocationDomain{*board, {}, {}, {}, hw::pin_group::kAll}).first->second;
+    // Online, the device says which of the board's pin groups it closed at boot.
+    if (options.snapshot) { main.closed_groups = metadata.info.closed_groups; }
     if (hw::usesUartLink(*board))
     {
         if (options.snapshot && !metadata.info.usbLink())
@@ -433,7 +435,7 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
                 issues.push_back({"planning.aux_boards." + *node, "expected an auxiliary board for " + label});
                 continue;
             }
-            domain = &domains.try_emplace(*node, AllocationDomain{*aux->board, *node, {}, {}}).first->second;
+            domain = &domains.try_emplace(*node, AllocationDomain{*aux->board, *node, {}, {}, hw::pin_group::kAll}).first->second;
             const auto *previous_node = prior ? reference(*prior, type.config, type.remote_node_param_id) : nullptr;
             if (!previous_node || *previous_node != *node) { prior = nullptr; }
         }

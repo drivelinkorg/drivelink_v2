@@ -13,8 +13,9 @@ import s3_images  # noqa: E402
 TARGET = ROOT / 'firmware/targets/esp32s3'
 
 
-def header(*options):
-    return ''.join(f'#define CONFIG_{option} 1\n' for option in options)
+def header(*options, name=None):
+    text = ''.join(f'#define CONFIG_{option} 1\n' for option in options)
+    return text + (f'#define CONFIG_DRIVELINK_IMAGE_NAME "{name}"\n' if name else '')
 
 
 def settings(path):
@@ -30,11 +31,12 @@ def settings(path):
 
 
 GOOD = {
-    'generic': header('SPIRAM', 'ESPTOOLPY_FLASHSIZE_4MB', 'SPIRAM_MODE_OCT', 'SPIRAM_IGNORE_NOTFOUND'),
+    'generic': header('SPIRAM', 'ESPTOOLPY_FLASHSIZE_4MB', 'SPIRAM_MODE_OCT', 'SPIRAM_IGNORE_NOTFOUND',
+                      name='esp32s3'),
     'r8-xip': header('SPIRAM', 'ESPTOOLPY_FLASHSIZE_4MB', 'SPIRAM_MODE_OCT', 'SPIRAM_XIP_FROM_PSRAM',
-                     'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA'),
+                     'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA', name='esp32s3-r8-xip'),
     'r2-xip': header('SPIRAM', 'ESPTOOLPY_FLASHSIZE_4MB', 'SPIRAM_MODE_QUAD', 'SPIRAM_XIP_FROM_PSRAM',
-                     'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA'),
+                     'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA', name='esp32s3-r2-xip'),
 }
 
 
@@ -53,13 +55,15 @@ class FragmentTest(unittest.TestCase):
         self.assertFalse([key for key in base if key.startswith('ESPTOOLPY_FLASHSIZE_') and key.endswith('MB')
                           and key != 'ESPTOOLPY_FLASHSIZE_4MB'])
         self.assertEqual((base['SPIRAM'], base['SPIRAM_MODE_OCT'], base['SPIRAM_IGNORE_NOTFOUND']), ('y', 'y', 'y'))
+        self.assertEqual(base['DRIVELINK_IMAGE_NAME'], '"esp32s3"')
         self.assertNotIn('SPIRAM_XIP_FROM_PSRAM', base)
 
     def test_the_xip_fragments_require_psram_and_only_r2_changes_the_mode(self):
         for image, mode in (('r8-xip', None), ('r2-xip', 'SPIRAM_MODE_QUAD')):
             with self.subTest(image=image):
                 found = settings(TARGET / s3_images.IMAGES[image])
-                want = {'SPIRAM_XIP_FROM_PSRAM': 'y', 'SPIRAM_IGNORE_NOTFOUND': 'n'}
+                want = {'SPIRAM_XIP_FROM_PSRAM': 'y', 'SPIRAM_IGNORE_NOTFOUND': 'n',
+                        'DRIVELINK_IMAGE_NAME': f'"{s3_images.NAMES[image]}"'}
                 if mode:
                     want[mode] = 'y'
                 self.assertEqual(found, want)
@@ -75,6 +79,13 @@ class CheckTest(unittest.TestCase):
             for built, content in GOOD.items():
                 with self.subTest(image=image, built=built):
                     self.assertEqual(not s3_images.problems(image, content), image == built)
+
+    def test_the_image_name_must_match(self):
+        content = GOOD['r8-xip'].replace('esp32s3-r8-xip', 'esp32s3-r2-xip')
+        self.assertEqual(s3_images.problems('r8-xip', content),
+                         ['CONFIG_DRIVELINK_IMAGE_NAME must be "esp32s3-r8-xip" for r8-xip'])
+        self.assertTrue(s3_images.problems('generic', header('SPIRAM', 'ESPTOOLPY_FLASHSIZE_4MB',
+                                                             'SPIRAM_MODE_OCT', 'SPIRAM_IGNORE_NOTFOUND')))
 
     def test_a_missing_setting_is_named(self):
         content = GOOD['r2-xip'].replace('#define CONFIG_SPIRAM_MODE_QUAD 1\n', '')

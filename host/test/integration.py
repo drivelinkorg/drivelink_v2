@@ -25,6 +25,7 @@ def main():
         cli = Device(args.cli, vdev.endpoint)
         info = cli('info')
         assert (info['mcu_kind'], info['board_id'], info['core_count'], info['link_transport']) == (3, 4, 1, 2)
+        assert (info['image'], info['closed_groups']) == ('stm32h723', 0)
         assert info['hwcaps_hash'] and len(info['device_id']) == 24
         advertised = {item['name'] for item in cli('types')}
         assert {'system', 'loop', 'actuator.mock'} <= advertised and 'bus.i2c' not in advertised
@@ -59,6 +60,7 @@ def main():
         info = cli('info')
         assert info['max_payload'] == 1024
         assert (info['mcu_kind'], info['board_id'], info['core_count'], info['link_transport']) == (1, 1, 2, 1)
+        assert (info['image'], info['closed_groups']) == ('esp32s3', 3)  # octal PSRAM: both groups closed
         assert len(info['device_id']) == 12
         expected_version = os.environ.get('DRIVELINK_EXPECTED_VDEV_VERSION')
         if expected_version:
@@ -342,6 +344,12 @@ def main():
         assert 'Traceback' not in refused.stderr and 'PASS' not in refused.stdout, refused
         assert cli('types') and len(cli('instances')) == 2
         print('PASS CLI discovery, typed params, actions, status, diag, persistence, failed SAVE, crash recovery, locking and transports')
+    # GET_INFO reports the image name and the pin groups PSRAM keeps closed.
+    for psram, image, closed in (('quad', 'esp32s3-r8-xip', 2), ('none', 'esp32s3-r2-xip', 0)):
+        with Vdev(args.vdev, '--psram', psram, '--image', image) as vdev:
+            info = Device(args.cli, vdev.endpoint)('info')
+            assert (info['image'], info['closed_groups']) == (image, closed), info
+    print('PASS GET_INFO image name and closed pin groups')
 
 
 if __name__ == '__main__':

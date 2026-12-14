@@ -378,6 +378,14 @@ QString layoutRefusal(const DeviceSnapshot &s,const Error &e,std::optional<Ref> 
                                      : tr("%1 is already used by %2").arg(pin,owner);
             }
         }
+        // A pin of a PSRAM group that this device closed at boot (V6).
+        if(D(e.detail)==D::GpioNotAllowed && value && *value<defs::kNoGpio) {
+            const auto *board=s.info.matchingBoard();
+            const auto pin=static_cast<uint8_t>(*value);
+            if(board && (hwcaps::pinGroup(*board,pin)&s.info.closed_groups)) {
+                return tr("GPIO %1 is used by this board's PSRAM").arg(*value);
+            }
+        }
         // A limit SET below what the pending layout uses.
         if(D(e.detail)==D::Capacity && item && item->type==defs::kSystemTypeId) {
             return tr("The pending layout uses more than this");

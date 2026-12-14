@@ -1,7 +1,8 @@
 """Complete the DriveLink descriptor in an STM32H723 application binary (D-116).
 
-The app carries an 88-byte placeholder right after its vector table, with the
-magic, format, MCU, board, capability hash and version already compiled in.
+The app carries a 104-byte format 2 placeholder right after its vector table,
+with the magic, format, MCU, board, capability hash, version and image name
+already compiled in.
 This fills the build ID and the ELF SHA-256: the SHA-256 of the linked ELF
 file, which `jtag.py` matches when it decodes a crash.
 """
@@ -12,11 +13,13 @@ import sys
 
 MAGIC = b'DLAPP\0\r\n'
 SCAN = 4096
-SIZE = 88
-FORMAT = 1
+SIZE = 104
+FORMAT = 2
 STM32H723 = 3  # hwcaps mcu_kinds.stm32h723
 VERSION = slice(16, 48)
 FIELDS = slice(48, 88)  # build_id[8] | elf_sha256[32]
+IMAGE = slice(88, 104)  # NUL-padded image name
+IMAGE_NAME = b'stm32h723'
 
 
 def stamp(image, elf):
@@ -28,6 +31,8 @@ def stamp(image, elf):
     desc = image[offset:offset + SIZE]
     if desc[8] != FORMAT or desc[9] != STM32H723 or not any(desc[10:12]):
         raise ValueError('not an STM32H723 DriveLink app descriptor')
+    if desc[IMAGE] != IMAGE_NAME.ljust(IMAGE.stop - IMAGE.start, b'\0'):
+        raise ValueError('expected the stm32h723 image name in the app descriptor')
     version = desc[VERSION]
     if not version[0] or version[-1]:
         raise ValueError('missing or unterminated app version')

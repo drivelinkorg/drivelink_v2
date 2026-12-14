@@ -907,6 +907,7 @@ Json upload(const std::vector<std::string> &args,const std::string &endpoint,Ses
     const auto image=loadOtaImage(args[1]);
     InterruptScope interrupt;unsigned last_percent=101;
     OtaUpdateOptions update;update.upload_only=upload_only;update.confirm=!no_confirm;update.window=window;
+    update.warning=[](const std::string &warning) { std::cerr<<"Warning: "<<warning<<'\n'; };
     const auto result=otaUpdate(endpoint,options,image,update,[&](const OtaProgress &p) {
         const auto percent=100U*p.offset/p.size;
         if (percent/5!=last_percent/5) { std::cerr<<"OTA "<<percent<<"%\n";last_percent=percent; }
@@ -917,6 +918,7 @@ Json upload(const std::vector<std::string> &args,const std::string &endpoint,Ses
     }
     auto output=toJson(result.status);output["rebooted"]=result.rebooted;output["confirmed"]=result.confirmed;
     if (result.layout_invalid) { output["layout_invalid"]=true; }
+    if (!result.image_warning.empty()) { output["image_warning"]=result.image_warning; }
     return output;
 }
 } // namespace

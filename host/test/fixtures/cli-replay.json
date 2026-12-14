@@ -369,7 +369,7 @@
       "info"
     ],
     "json": false,
-    "stdout": "board_id: 1\nbuild_id: 0123456789abcdef\ncapture_capacity: 4096\ncore_count: 2\ndescriptor_hash: 123\ndevice_id: 02444c000001\nfirmware_version: replay\nflags: 0\nhwcaps_hash: 123\nlink_transport: 1\nlink_trial_ms: 0\nloops:\n  (empty)\nmax_payload: 1024\nmcu_kind: 1\nname: \nprotocol_version: <protocol_version>\nrunning_instances: 2\n",
+    "stdout": "board_id: 1\nbuild_id: 0123456789abcdef\ncapture_capacity: 4096\nclosed_groups: 3\ncore_count: 2\ndescriptor_hash: 123\ndevice_id: 02444c000001\nfirmware_version: replay\nflags: 0\nhwcaps_hash: 123\nimage: esp32s3\nlink_transport: 1\nlink_trial_ms: 0\nloops:\n  (empty)\nmax_payload: 1024\nmcu_kind: 1\nname: \nprotocol_version: <protocol_version>\nrunning_instances: 2\n",
     "stderr": "",
     "code": 0
   },
@@ -471,12 +471,14 @@
           "board_id": 1,
           "build_id": "0123456789abcdef",
           "capture_capacity": 4096,
+          "closed_groups": 3,
           "core_count": 2,
           "descriptor_hash": 123,
           "device_id": "02444c000001",
           "firmware_version": "replay",
           "flags": 0,
           "hwcaps_hash": 123,
+          "image": "esp32s3",
           "link_transport": 1,
           "link_trial_ms": 0,
           "loops": [],

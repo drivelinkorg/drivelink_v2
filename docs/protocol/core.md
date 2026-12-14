@@ -1,4 +1,4 @@
-# Core protocol v13
+# Core protocol v14
 
 F4b adds arming, faults, the independent safety monitor and runtime limits.
 F4c adds source params and their generated value/age signals. F7a (v6) adds
@@ -11,13 +11,14 @@ Issue 105 (v11) adds pending system settings and reserves LINK_CONFIRM and
 three details; v12 adds the link settings, LINK_CONFIRM and the trial time in
 GET_INFO. M4a (v13) adds platform identity, Describe for registered types,
 USB link policy and REBOOT_TO_LOADER; M4b1 adds the `HwUnit` flag, explicit
-peripheral units and the layout validation details 64..73. Firmware and host
-tools use v13 together. Diagnostic records use v4, and time remains v1. NVS layout
+peripheral units and the layout validation details 64..73. ESP32-S3 images V6
+(v14) ends GET_INFO with the image name and the closed pin groups. Firmware and host
+tools use v14 together. Diagnostic records use v4, and time remains v1. NVS layout
 format 3 includes the name; LP format 2 loads with an empty name.
 F8 adds the independent [time protocol v1](time.md) on 0x02/0x42; core stays v7.
 
 Commands use registry MSG_TYPE `core_command` (0x01); responses use
-`core_response` (0x41). All integers are little-endian. Version is 13.
+`core_response` (0x41). All integers are little-endian. Version is 14.
 Request: `version u8 | seq u8 | family u8 | op u8 | body`.
 Response: `version u8 | seq u8 | family u8 | op u8 | result u8 | detail u8 | body`.
 A malformed header uses family/op 0xFF; seq is echoed if parsed with a valid
@@ -72,7 +73,8 @@ descriptor_hash u32 | capture_capacity u32 | max_payload u16 |
 running_instances u8 | flags u8 | loop_count u8`, followed by
 `loop_id u8 | name string | rate_hz u32 | loop_flags u8` per running loop,
 then `id_len u8 | device_id bytes | name_len u8 | name bytes | link_trial_ms u32 |
-mcu_kind u8 | core_count u8 | board_id u16 | hwcaps_hash u32 | link_transport u8`.
+mcu_kind u8 | core_count u8 | board_id u16 | hwcaps_hash u32 | link_transport u8 |
+image_len u8 | image bytes | closed_groups u8`.
 The ID contains 1–16 opaque bytes. The S3 reports its six factory MAC bytes
 in native order. CLI JSON prints two lowercase hex digits per byte. The name
 is 0–16 UTF-8 bytes without a terminator, empty by default. Display the ID
@@ -80,6 +82,14 @@ when unnamed. Names need not be unique.
 The platform values use the `hwcaps` registry. The hash identifies the board
 table. An unknown board ID or hash still permits normal operations. Pin planning
 requires a matching table on the host.
+The image name is the running build's, copied from its
+[app descriptor](ota.md#app-descriptor): 1–16 printable ASCII bytes without
+spaces, such as `esp32s3`, `esp32s3-r8-xip`, `esp32s3-r2-xip` or `stm32h723`.
+It is empty only when the build carries no descriptor. `closed_groups` holds
+the board's `hwcaps` pin groups the firmware keeps closed this boot: bit 0
+`octal` (the octal PSRAM data pins), bit 1 `psram` (the PSRAM chip select).
+The other bits are reserved and zero. Layout validation refuses a pin in a
+closed group with GpioNotAllowed, and the host planner treats it as reserved.
 Loop flags: bit 0 `realtime`; the other bits are reserved and zero. A loop id
 can have gaps and is not its position in this list. Safe mode has zero running loops.
 `running_instances` includes running loop instances, excluding the system.
