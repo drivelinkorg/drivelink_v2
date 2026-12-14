@@ -79,7 +79,7 @@ class GuideTest(unittest.TestCase):
         self.assertEqual(len(slugs), 54)
         for slug in ('start', 'apt', 'flash', 'pc/config', 'pc/settings', 'pc/servo',
                      'concepts/protocol', 'reference/cli', 'reference/vdev',
-                     'concepts/pins', 'concepts/aux', 'reference/boards',
+                     'concepts/pins', 'concepts/aux-controller', 'reference/boards',
                      'reference/h723', 'reference/diagnostics'):
             self.assertIn(slug, slugs)
 

@@ -76,7 +76,7 @@ The planner leaves every value you set alone. An `auto` field keeps the value it
 | Option | What it does |
 | --- | --- |
 | `--board BOARD` | The main board, such as `esp32s3_devkit`. Required offline, here or as `planning.board` in the file. Connected, it must match the board. |
-| `--aux-board LABEL=BOARD` | The board behind each `link.aux` node, such as `esp32s3_aux_devkit_spi`. Repeat it for each node, or use `planning.aux_boards`. See [Aux controller](/drivelink_v2/concepts/aux/). |
+| `--aux-board LABEL=BOARD` | The board behind each `link.aux` node, such as `esp32s3_aux_devkit_spi`. Repeat it for each node, or use `planning.aux_boards`. See [Aux controller](/drivelink_v2/concepts/aux-controller/). |
 | `--patch` | Treat the file as a patch and write a patch for `config apply --patch`. Offline, it needs `--baseline`. |
 | `--baseline FILE` | Offline only: a full earlier file whose assignments to keep. |
 | `--expand` | With `--patch`, write the full merged file instead of a patch. |

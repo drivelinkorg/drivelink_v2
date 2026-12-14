@@ -9,7 +9,7 @@ Read this page to check whether DriveLink runs on your board, or to find the nam
 
 ## Boards
 
-DriveLink knows four boards. A **main board** runs the DriveLink firmware and talks to your computer or Raspberry Pi. An **aux board** is an [aux controller](/drivelink_v2/concepts/aux/): it drives motors and encoders for a main board over SPI or I²C and never talks to the app.
+DriveLink knows four boards. A **main board** runs the DriveLink firmware and talks to your computer or Raspberry Pi. An **aux board** is an [aux controller](/drivelink_v2/concepts/aux-controller/): it drives motors and encoders for a main board over SPI or I²C and never talks to the app.
 
 | Board | Board id | MCU | Host link | Role | Status | Pin table |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ The two aux entries are the same devkit with different aux firmware. Each keeps 
 The pin tables are generated from the board definitions. Each lists the board's pins with their pin code, whether a module may use the pin, its flags and its label. A main board's table also shows its factory layout. [Pins, units and planning](/drivelink_v2/concepts/pins/) explains how to read them.
 
 <Incomplete>
-**Works today:** the ESP32-S3 DevKitC-1 has downloadable firmware and all the hardware module types. The ESP32-S3 aux controller runs motors, encoders and servos for an ESP32-S3 main board over SPI or I²C on the bench. The WeAct MiniSTM32H723 runs the firmware and connects over USB. See [STM32H723](/drivelink_v2/reference/h723/) and [Aux controller](/drivelink_v2/concepts/aux/).
+**Works today:** the ESP32-S3 DevKitC-1 has downloadable firmware and all the hardware module types. The ESP32-S3 aux controller runs motors, encoders and servos for an ESP32-S3 main board over SPI or I²C on the bench. The WeAct MiniSTM32H723 runs the firmware and connects over USB. See [STM32H723](/drivelink_v2/reference/h723/) and [Aux controller](/drivelink_v2/concepts/aux-controller/).
 
 **Not yet:** downloadable firmware for the aux controller and the WeAct MiniSTM32H723, and motor, encoder, IMU and servo module types on the WeAct MiniSTM32H723.
 </Incomplete>
