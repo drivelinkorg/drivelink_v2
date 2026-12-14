@@ -38,9 +38,9 @@ class GuideTest(unittest.TestCase):
         guide.write(self.site / 'pagefind/pagefind-entry.json', '{}')
         guide.write(self.site / '.nojekyll', '')
 
-    def make_firmware(self, version_str='1.0.0', offset='0x0'):
+    def make_firmware(self, version_str='1.0.0', offset='0x0', flash_size='4MB'):
         firmware = self.root / 'firmware'
-        settings = {'flash_mode': 'dio', 'flash_freq': '80m', 'flash_size': '16MB'}
+        settings = {'flash_mode': 'dio', 'flash_freq': '80m', 'flash_size': flash_size}
         package = {
             'version': version_str,
             'chip': 'esp32s3',
@@ -149,7 +149,7 @@ class GuideTest(unittest.TestCase):
             {'chipFamily': 'ESP32-S3', 'parts': [{'path': guide.MERGED, 'offset': 0}]},
         ])
         self.assertEqual((public_dir / 'flash' / guide.MERGED).read_bytes(), b'firmware fixture')
-        self.assertIn('--flash_size 16MB', guide.esptool_command(info))
+        self.assertIn('--flash_size 4MB', guide.esptool_command(info))
 
         # Clearing firmware removes previously staged flash/ directory.
         cleared = guide.stage_public_firmware(public_dir, None, None)
@@ -162,6 +162,11 @@ class GuideTest(unittest.TestCase):
         bad_fw = self.make_firmware('1.0.0', offset='0x20000')
         with self.assertRaisesRegex(guide.GuideError, 'offset 0'):
             guide.firmware_info(bad_fw, '1.0.0', strict=True)
+
+        # Every image is built for the 4 MB table; a 16 MB package is not one of ours.
+        old_size = self.make_firmware('1.0.0', flash_size='16MB')
+        with self.assertRaisesRegex(guide.GuideError, 'flash_size: 16MB'):
+            guide.firmware_info(old_size, '1.0.0', strict=True)
 
     def test_strict_release_validation_and_screenshot_staging(self):
         public_dir = self.root / 'public'

@@ -7,7 +7,9 @@ Build, flash and bench-build commands are in the [development guide](development
 ## The board
 
 - ESP32-S3 (QFN56 rev 0.2, 8 MB PSRAM, 16 MB flash) with the dual-slot OTA
-  partition table. The latest BNO055 run used SDA 41 and SCL 42. Check the
+  partition table. The firmware uses the 4 MB table (two 0x1F0000 slots) on
+  every image; a board still on the older 16 MB table keeps it through OTA
+  until a USB flash of `bench_fw.py normal` writes the new one. The latest BNO055 run used SDA 41 and SCL 42. Check the
   [board state](../plans/hardware-checklist.md#board-state) before using the bench.
 
 ## Ports on this PC
@@ -456,7 +458,8 @@ reset it once: a trial never survives a reset.
 
 ## Bench builds
 
-Use `python tools/bench_fw.py bench|normal|xip|debug|ota-image` (see
+Use `python tools/bench_fw.py bench|normal|xip|debug|ota-image` (`xip` builds the
+r8-xip image; see
 [development.md](development.md#guarded-bench-builds)), never an edited normal
 sdkconfig. Always restore `normal` afterwards and check that the board refuses
 bench commands.

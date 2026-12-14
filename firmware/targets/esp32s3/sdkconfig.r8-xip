@@ -1,0 +1,6 @@
+# The esp32s3-r8-xip image (octal PSRAM, XiP): add after sdkconfig.defaults.
+# Code and rodata run from PSRAM, so flash erases and writes (SAVE, OTA) no
+# longer stall them. PSRAM is required: a board without octal PSRAM stops at
+# boot instead of running without XiP.
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+# CONFIG_SPIRAM_IGNORE_NOTFOUND is not set

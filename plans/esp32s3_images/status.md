@@ -22,7 +22,7 @@ phase. The phase's planning stage re-rates it.
 | Phase | Scope | Depends on | D | I | State | PR |
 |---|---|---|---|---|---|---|
 | V0 | Plans: design, roadmap, status | | 2 | 6 | in review | on the branch |
-| V1 | Configuration fragments and the 4 MB layout | V0 | 4 | 8 | planned | |
+| V1 | Configuration fragments and the 4 MB layout | V0 | 4 | 8 | merged | #PRNUM |
 | V2 | bench_fw.py `--image` | V1 | 3 | 6 | planned | |
 | V3 | Packaging and image names | V1 | 3 | 7 | planned | |
 | V4 | CI matrix and size check | V3 | 3 | 6 | planned | |
@@ -81,6 +81,31 @@ design.
 
 **V0 (plans).** The design, the roadmap and this status file, on
 `esp32s3_images`. Nothing to build on yet.
+
+**V1 (fragments and the 4 MB layout, [phase-V1.md](phase-V1.md)).** Every
+S3 image is `sdkconfig.defaults` plus at most one fragment:
+`sdkconfig.r8-xip` (was `sdkconfig.xip`) or `sdkconfig.r2-xip`
+(self-contained, quad mode). `partitions.csv` is the 4 MB table with two
+0x1F0000 slots, and every S3 build, the HIL app included, has the 4 MB
+setting. What later phases can use:
+- `tools/s3_images.py`: the image names, `defaults(image)` for
+  `SDKCONFIG_DEFAULTS`, and `check`, which verifies a build's `sdkconfig.h`
+  against its image. V2's `check_config()` and V3's packaging can read it
+  instead of repeating the table.
+- Checks `fw-s3-r8-xip` and `fw-s3-r2-xip` (CI `firmware` job) build the XiP
+  images in `build_<image>/`; `fw-s3` and `fw-s3-package` check the generic
+  image's settings. If V3 makes `fw-s3-package` build all three, these two
+  checks can go.
+- `bench_fw.py xip` builds r8-xip until V2 replaces it with `--image`.
+
+Known limits: `protocol::kOtaSlotBytes` is still 0x400000 (native OTA and the
+CLI's raw limits only; left for V6). `tools/guide.py`'s fallback for the
+published release stays 16 MB (V8). The bench S3 stays on the F9 16 MB table
+until a USB flash of `normal` from this branch, so the HIL runner's
+partition check refuses it until then. Deferred to V9, in the
+[hardware checklist](../hardware-checklist.md#esp32-s3-images-v1-fragments-and-the-4-mb-layout):
+each image's boot, r2-xip failing clearly on octal PSRAM, and OTA from a
+16 MB-table board.
 
 ## Notes for later phases
 

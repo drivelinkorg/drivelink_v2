@@ -1,6 +1,8 @@
+# The 4 MB table shared by every ESP32-S3 image: two 0x1F0000 app slots.
+# NVS, otadata and phy_init keep their F9 offsets.
 # Name,   Type, SubType, Offset,   Size, Flags
 nvs,      data, nvs,     0x9000,   0x6000,
 otadata,  data, ota,     0xF000,   0x2000,
 phy_init, data, phy,     0x11000,  0x1000,
-ota_0,    app,  ota_0,   0x20000,  0x400000,
-ota_1,    app,  ota_1,   0x420000, 0x400000,
+ota_0,    app,  ota_0,   0x20000,  0x1F0000,
+ota_1,    app,  ota_1,   0x210000, 0x1F0000,

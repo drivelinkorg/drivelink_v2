@@ -77,7 +77,13 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertEqual([s.kind for s in plans.plan_ros_deb_install('4')],
                              ['build', 'test', 'build', 'build', 'test', 'test'])
             self.assertEqual([s.kind for s in plans.idf_build('firmware/targets/esp32s3')('4')], ['build'])
-            self.assertEqual([s.kind for s in plans.plan_fw_package('4')], ['build', 'build'])
+            self.assertEqual([s.kind for s in plans.plan_fw_package('4')], ['build', 'test', 'build'])
+            for image in ('generic', 'r8-xip', 'r2-xip'):
+                steps = plans.plan_fw_image(image)('4')
+                self.assertEqual([s.kind for s in steps], ['build', 'test'])
+                self.assertEqual(steps[-1].argv[-2:],
+                                 [image, f"firmware/targets/esp32s3/{'build' if image == 'generic' else 'build_' + image}"
+                                         '/config/sdkconfig.h'])
             self.assertEqual([s.kind for s in plans.plan_guide('4')], ['test', 'build', 'test'])
 
         with mock.patch.object(config, 'WINDOWS', True), \

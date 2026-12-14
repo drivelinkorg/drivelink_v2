@@ -17,7 +17,7 @@ encrypted: SHA-256 checks integrity, not authenticity.
 | STATUS 6 | empty | 89 bytes, below |
 
 Exact lengths are required. WRITE length is 1..512; size is 1..slot capacity
-(4 MiB on F9). An overrun is rejected, never clamped. Response space is checked
+(0x1F0000 on the 4 MB table; a board still on the F9 16 MB table reports 4 MiB). An overrun is rejected, never clamped. Response space is checked
 before any side effect. All mutations require disarmed, even ABORT/CONFIRM.
 STATUS is read-only and works armed and in safe mode. OTA needs no loop or
 working module and can repair firmware while the core is in safe mode.
@@ -163,9 +163,17 @@ install is confirmed only by the user, and a roll back is one explicit REBOOT.
 
 ## Partition table and simulator
 
-`firmware/targets/esp32s3/partitions.csv` retains NVS at 0x9000/0x6000. Otadata is at
-0xF000/0x2000, phy_init at 0x11000/0x1000, ota_0 at 0x20000/4 MiB and ota_1 at
-0x420000/4 MiB. Flash is 16 MiB; rollback is enabled; there is no factory slot.
+`firmware/targets/esp32s3/partitions.csv` is the 4 MB table every ESP32-S3 image
+uses. It retains NVS at 0x9000/0x6000. Otadata is at 0xF000/0x2000, phy_init at
+0x11000/0x1000, ota_0 at 0x20000/0x1F0000 and ota_1 at 0x210000/0x1F0000. The
+flash setting is 4 MB; flash beyond it stays unused. Rollback is enabled; there
+is no factory slot.
+
+OTA never rewrites the partition table. A board flashed with the earlier F9
+table (two 4 MiB slots at 0x20000 and 0x420000 on 16 MB) keeps it through OTA
+and reports its own slot capacity; a USB flash of the merged image moves it to
+the 4 MB table. That a 4 MB-configured app can still write ota_1 at 0x420000
+behind the old table is a hardware check (ESP32-S3 images V9).
 Initial migration requires UART flashing of bootloader/table/app/initial
 otadata without erasing NVS. The first baseline must be verified VALID before
 testing OTA. Existing A/B configuration formats are unchanged.

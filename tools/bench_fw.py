@@ -36,7 +36,7 @@ BENCH = ['-B', 'build_bench', '-D', 'SDKCONFIG=build_bench/sdkconfig',
 NORMAL = ['-B', 'build', '-D', 'SDKCONFIG=sdkconfig',
           '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults']
 XIP = ['-B', 'build_xip', '-D', 'SDKCONFIG=build_xip/sdkconfig',
-       '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.xip']
+       '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.r8-xip']
 DEBUG = ['-B', 'build_debug', '-D', 'SDKCONFIG=build_debug/sdkconfig',
          '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.debug']
 OTA_IMAGE = ['-B', 'build_ota', '-D', 'SDKCONFIG=build_ota/sdkconfig',
@@ -53,7 +53,7 @@ def check_config(mode):
         raise config.Failed(f'{header}: CONFIG_CORE_BENCH_CRASH must be '
                             + ('enabled for bench' if mode == 'bench' else 'off for normal'))
     content = header.read_text(encoding='utf-8')
-    for option in ('PARTITION_TABLE_CUSTOM', 'BOOTLOADER_APP_ROLLBACK_ENABLE', 'ESPTOOLPY_FLASHSIZE_16MB',
+    for option in ('PARTITION_TABLE_CUSTOM', 'BOOTLOADER_APP_ROLLBACK_ENABLE', 'ESPTOOLPY_FLASHSIZE_4MB',
                    'USJ_ENABLE_USB_SERIAL_JTAG'):
         if not re.search(r'^\s*#\s*define\s+CONFIG_' + option + r'\s+1\b', content, re.MULTILINE):
             raise config.Failed(f'{header}: CONFIG_{option} must be enabled')
@@ -828,7 +828,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='mode', required=True)
     for mode, help_text in [('bench', 'build isolated bench firmware and flash'),
                             ('normal', 'reconfigure, build, verify bench/XiP are off, and flash'),
-                            ('xip', 'build isolated PSRAM XiP evaluation firmware and flash; restore normal afterward'),
+                            ('xip', 'build the r8-xip image (sdkconfig.r8-xip) in isolation and flash; restore normal afterward'),
                             ('debug', 'build isolated JTAG debug firmware and flash; restore normal afterward'),
                             ('ota-image', 'build and verify an isolated distinct OTA candidate; never flash'),
                             ('hil-app', 'build the isolated UART test app for the HIL runner')]:

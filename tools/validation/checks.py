@@ -14,7 +14,8 @@ HOST_COMMON_INPUTS = (
 )
 FW_PROJECT_INPUTS = (
     config.FW_S3, 'firmware/components', 'firmware/platforms/esp_idf', 'protocol', 'hwcaps',
-    'cmake/DriveLinkVersion.cmake', 'tools/stamp_app_descriptor.py', 'VERSION', *VALIDATE_INPUTS,
+    'cmake/DriveLinkVersion.cmake', 'tools/stamp_app_descriptor.py', 'tools/s3_images.py', 'VERSION',
+    *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
 
@@ -107,9 +108,14 @@ CHECKS = [
                  locks=('docker-ros-jazzy',)),
     # Each IDF app is built from inside its directory, so every relative path
     # (build dir, sdkconfig, defaults files) resolves against the app.
-    config.Check('fw-s3', 'ESP32-S3 firmware build, zero warnings', plans.idf_build(config.FW_S3),
+    config.Check('fw-s3', 'ESP32-S3 firmware build (generic image), zero warnings', plans.plan_fw_image('generic'),
                  build_dir=config.ROOT / config.FW_S3 / 'build', inputs=FW_APP_INPUTS,
                  locks=(f'{config.FW_S3}/build',)),
+    # The XiP images, each with its fragment in its own build directory.
+    *(config.Check(f'fw-s3-{image}', f'ESP32-S3 firmware build ({image} image), zero warnings',
+                   plans.plan_fw_image(image),
+                   build_dir=config.ROOT / config.FW_S3 / f'build_{image}', inputs=FW_APP_INPUTS)
+      for image in ('r8-xip', 'r2-xip')),
     config.Check('fw-s3-hil-app', 'ESP32-S3 HIL test app build, zero warnings',
                  plans.idf_build('firmware/test/uart_comm'),
                  build_dir=config.ROOT / 'firmware/test/uart_comm/build',
