@@ -190,9 +190,11 @@ path for manual tools and the service when overriding it. The H723 runner
 verifies the CDC identity and updates the app over OTA when the board answers
 with an idle engine, a confirmed app and enough capacity (D-146). It follows
 the slot the update lands in and records it in the recovery record. A board
-that refuses the preflight stops the run with nothing written; a board that
-does not answer, or a loader without the engine, falls back to ROM DFU, which
-keeps the logical slot. Over DFU it programs
+that refuses the preflight stops the run with nothing written. A board whose
+CDC port does not answer, or whose app reports capacity 0 (an app from before
+M9a, or one whose NOR does not answer), falls back to ROM DFU, which keeps the
+logical slot. The runner still checks for `STM32_Programmer_CLI` before it
+starts, because DFU is the fallback and recovery path. Over DFU it programs
 the app sectors for the matching serial. It writes the app's first 32-byte
 flash word, which holds the vector table, after the rest of the image. The
 loader launches any app whose vector table looks valid, so an interrupted
@@ -781,12 +783,12 @@ held by each tool, and the layout, params and build recorded first.
 3. `python tools/bench_fw.py h723 --app-only --via-port COMn --dfu` flashes
    over `REBOOT_TO_LOADER` and ROM DFU. `ota-status` keeps the slot from
    step 2 and shows no pending confirmation.
-4. With the board on a startup-test image, run
+4. With the board on a normal build from another commit, run
    `python tools/hil.py run --board h723 --suite bare`. The report's image
    entry for `normal` shows `via: ota` and its slot, the cases pass and
    the runner restores and verifies the normal image, the saved layout and
-   settings, and disarm. The recovery record is cleared and names the
-   slot the board ended on.
+   settings, and disarm. The recovery record is cleared and the report's
+   `restore.slot` names the slot the board ended on.
 5. Recovery notes: after an upload with `--no-confirm`, the runner and
    `hil.py recover` refuse while the board waits for confirmation. Reset it
    with NRST so the loader rolls back, then recover. An upload that fails

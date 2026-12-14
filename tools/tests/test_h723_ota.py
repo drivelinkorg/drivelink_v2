@@ -56,7 +56,7 @@ class ReadyTest(unittest.TestCase):
         cases = [
             (dict(status={'arm_state': 2}), h723_ota.OtaUnavailable, 'latched'),
             (dict(status={'arm_state': 1}), h723_ota.OtaRefused, 'disarmed'),
-            (dict(**{'ota-status': ota_status(capacity=0)}), h723_ota.OtaUnavailable, 'before M9a'),
+            (dict(**{'ota-status': ota_status(capacity=0)}), h723_ota.OtaUnavailable, 'NOR'),
             (dict(**{'ota-status': ota_status(capacity=100)}), h723_ota.OtaRefused, 'at most 100'),
             (dict(**{'ota-status': ota_status(pending_confirm=1)}), h723_ota.OtaRefused, 'unconfirmed'),
             (dict(**{'ota-status': ota_status(boot_slot=1)}), h723_ota.OtaRefused, 'unconfirmed'),
@@ -64,6 +64,18 @@ class ReadyTest(unittest.TestCase):
         for answers, error, message in cases:
             with self.subTest(message), self.assertRaisesRegex(error, message):
                 h723_ota.ota_ready(FakeDevice(**answers), 1000)
+
+    def test_a_latched_fault_does_not_send_a_pending_install_to_dfu(self):
+        cases = [
+            (ota_status(pending_confirm=1), 'unconfirmed or committed'),
+            (ota_status(boot_slot=1), 'unconfirmed or committed'),
+            (ota_status(state=2), 'latched fault and an upload'),
+        ]
+        for ota, message in cases:
+            device = FakeDevice(status={'arm_state': 2}, **{'ota-status': ota})
+            with self.subTest(message), self.assertRaisesRegex(h723_ota.OtaRefused, message):
+                h723_ota.ota_ready(device, 1000)
+            self.assertNotIn(('ota-abort',), device.commands)
 
     def test_a_leftover_upload_is_aborted(self):
         device = FakeDevice(**{'ota-status': [ota_status(state=1), ota_status()]})
@@ -98,8 +110,23 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(len(checked), 1)
 
     def test_the_running_image_is_not_uploaded_again(self):
-        with self.assertRaisesRegex(h723_ota.OtaRefused, 'already runs'):
-            h723_ota.ota_update(FakeDevice(), self.image, OLD)
+        with self.assertRaisesRegex(h723_ota.OtaAlreadyRunning, 'already runs') as caught:
+            h723_ota.ota_update(FakeDevice(**{'ota-status': ota_status(running_slot=1, boot_slot=1)}),
+                                self.image, OLD)
+        self.assertEqual(caught.exception.slot, 1)
+
+    def test_a_board_that_cannot_be_verified_after_the_upload_fails(self):
+        cases = {
+            'no reconnect': dict(connect=AssertionError('gone')),
+            'status unreadable': {'ota-status': [ota_status(), AssertionError('no answer')]},
+        }
+        for name, answers in cases.items():
+            device = FakeDevice(**answers)
+            with self.subTest(name), self.assertRaisesRegex(h723_ota.OtaFailed, 'could not be verified'):
+                h723_ota.ota_update(device, self.image, NEW)
+        with self.assertRaisesRegex(h723_ota.OtaFailed, 'could not be verified'):
+            h723_ota.ota_update(FakeDevice(**{'ota-status': [ota_status(), ota_status()]}), self.image, NEW,
+                                check=mock.Mock(side_effect=RuntimeError('expected physical board')))
 
     def test_a_failed_upload_reports_the_ota_state_and_tries_nothing_else(self):
         device = FakeDevice(**{'ota-upload': AssertionError('timed out'),
@@ -180,6 +207,27 @@ class FlashTest(unittest.TestCase):
             self.flash(FakeDevice()).write(0, self.image)
         with self.assertRaisesRegex(bench_fw.FlashNotStarted, 'logical slot'):
             self.flash(FakeDevice()).write(2, self.image)
+
+    def test_failures_before_the_upload_are_flash_not_started(self):
+        cases = [
+            (FakeDevice(**{'ota-status': AssertionError('no answer')}), 'preflight failed'),
+            (FakeDevice(status=AssertionError('refused')), 'preflight failed'),
+            (FakeDevice(connect={'device_id': UID, 'firmware_version': '0.3', 'mcu_kind': 2, 'board_id': 4}),
+             'preflight failed'),
+        ]
+        for device, message in cases:
+            with self.subTest(message), self.assertRaisesRegex(bench_fw.FlashNotStarted, message):
+                self.flash(device).write(0, self.image)
+            self.assertNotIn('ota-upload', [c[0] for c in device.commands])
+        self.dfu.write.assert_not_called()
+
+    def test_a_failed_upload_is_not_retried_over_dfu(self):
+        device = FakeDevice(**{'ota-upload': AssertionError('timed out')})
+        flash = self.flash(device)
+        with self.assertRaises(h723_ota.OtaFailed):
+            flash.write(0, self.image)
+        self.dfu.write.assert_not_called()
+        self.assertIsNone(flash.used)
 
     def test_allow_existing_dfu_reaches_the_dfu_writer(self):
         flash = self.flash(FakeDevice())

@@ -763,13 +763,21 @@ class H723Flash:
 
 
 def h723_uses_ota(args):
-    """OTA replaces DFU only for a normal app written to a running board without an erase."""
+    """OTA replaces DFU only for a normal app written to a running board without an erase.
+
+    OTA always reboots into the new app, so --no-start keeps DFU.
+    """
     return (args.via_port is not None and args.app_only and args.startup_test == 'off'
-            and not args.erase and not getattr(args, 'erase_all', False) and not getattr(args, 'dfu', False))
+            and not args.erase and not getattr(args, 'erase_all', False) and not getattr(args, 'dfu', False)
+            and getattr(args, 'start', True))
 
 
 def h723_ota_flash(args, build_dir, log):
-    """Update the board on --via-port over OTA; return its new slot, or None when DFU must do it."""
+    """Update the board on --via-port over OTA.
+
+    Returns (slot, updated): the slot it runs confirmed and whether this call
+    changed it, or None when DFU must do it.
+    """
     import h723_ota
     bench_lock_module()  # puts host/test on the path
     from bench.cli import Device
@@ -783,14 +791,17 @@ def h723_ota_flash(args, build_dir, log):
 
     try:
         check(device.connect(timeout=6))
-        return h723_ota.ota_update(device, image.path, image.elf_sha, log=log, check=check)
+        return h723_ota.ota_update(device, image.path, image.elf_sha, log=log, check=check), True
+    except h723_ota.OtaAlreadyRunning as error:
+        log.write(f'already running {image.elf_sha} in slot {error.slot}\n')
+        return error.slot, False
     except h723_ota.OtaUnavailable as error:
         log.write(f'OTA unavailable: {error}; using DFU\n')
         print(f'NOTE h723: {error}; flashing over DFU instead')
         return None
     except h723_ota.OtaRefused as error:
         raise ValueError(f'OTA refused: {error}') from error
-    except AssertionError as error:  # the CLI's own errors (no answer, a refused command)
+    except AssertionError as error:  # the CLI's own errors before the upload (no answer, a refused command)
         raise ValueError(f'{args.via_port} did not answer the OTA preflight: {str(error)[:300]}') from error
 
 
@@ -840,9 +851,11 @@ def run_h723(args):
                 if not args.read_option_bytes:
                     lock.require_recovered(h723_lock_path(), 'h723')
                 if ota:
-                    slot = h723_ota_flash(args, build_dir, log)
-                    if slot is not None:
-                        print(f'PASS h723: updated over OTA, running confirmed in slot {slot}\nLog: {path}')
+                    done = h723_ota_flash(args, build_dir, log)
+                    if done is not None:
+                        slot, updated = done
+                        what = 'updated over OTA, running' if updated else 'already running this image'
+                        print(f'PASS h723: {what} confirmed in slot {slot}\nLog: {path}')
                         return 0
                     cli = find_stm32_programmer(args.programmer)
                 serial = None
@@ -889,7 +902,8 @@ def main(argv=None):
                                "app takes it, otherwise reboot it into ROM DFU and flash the DFU device whose "
                                "serial matches the board's UID")
     h723_cmd.add_argument('--dfu', action='store_true',
-                          help='with --via-port --app-only, always use reboot-to-loader and DFU, never OTA')
+                          help='with --via-port --app-only, always use reboot-to-loader and DFU, never OTA '
+                               '(--no-start also keeps DFU, because OTA always reboots)')
     h723_cmd.add_argument('--cli', help='drivelink-cli for --via-port (default: the host superbuild)')
     h723_cmd.add_argument('--programmer', help='path to STM32_Programmer_CLI executable')
     mode_group = h723_cmd.add_mutually_exclusive_group()
@@ -953,8 +967,9 @@ def main(argv=None):
         if args.via_port is not None and args.read_option_bytes:
             print('FAIL h723: --via-port is for flashing; read option bytes with --port')
             return 1
-        if args.dfu and args.via_port is None:
-            print('FAIL h723: --dfu chooses DFU over OTA for --via-port; plain --port is always DFU')
+        if args.dfu and (args.via_port is None or not args.app_only):
+            print('FAIL h723: --dfu chooses DFU over OTA for --via-port --app-only; '
+                  'plain --port and full flashes are always DFU')
             return 1
         if args.port is None:
             args.port = f'<ROM DFU of {args.via_port}>' if args.via_port is not None else 'USB1'

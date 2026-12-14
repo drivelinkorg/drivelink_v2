@@ -7,11 +7,14 @@ the generation bit on every finished install, D-140).
 
 It refuses to start when the board cannot take an update:
 
-- `OtaUnavailable`: nothing was written and DFU can do the job instead (an app
-  from before M9a reports capacity 0, or a latched fault the reboot clears).
-  The callers fall back to reboot-to-loader plus DFU.
+- `OtaUnavailable`: nothing was written and DFU can do the job instead (the
+  app reports capacity 0, as an app from before M9a does and an M9a app does
+  when its NOR does not answer, or a latched fault the reboot clears). The
+  callers fall back to reboot-to-loader plus DFU.
 - `OtaRefused`: nothing was written and DFU would not be safer (armed, or an
-  unconfirmed image running). The caller stops.
+  unconfirmed or committed image that the loader would act on at the next
+  boot). The caller stops. `OtaAlreadyRunning` is the refusal for an image the
+  board already runs confirmed.
 - `OtaFailed`: the upload started and did not finish as expected. The OTA
   state is reported and nothing else is tried, because the board may be
   mid-install; the loader finishes or rolls back an install on its next boot.
@@ -35,6 +38,14 @@ class OtaRefused(RuntimeError):
     """OTA would be unsafe now; nothing was written."""
 
 
+class OtaAlreadyRunning(OtaRefused):
+    """The board already runs the image, confirmed; `slot` is its logical slot."""
+
+    def __init__(self, slot):
+        super().__init__('the board already runs this image; an update would not change it')
+        self.slot = slot
+
+
 class OtaFailed(RuntimeError):
     """The upload started and did not end on the confirmed new image."""
 
@@ -48,21 +59,27 @@ def ota_ready(device, size, log=None):
     """Check that the board can take a `size`-byte image now; return its OTA status.
 
     An upload left behind by an interrupted run (receiving, ready or error,
-    never committed) is aborted first, which writes no boot metadata.
+    never committed) is aborted first, which writes no boot metadata. The OTA
+    state is read before the fault latch decides on DFU: a DFU write under an
+    unconfirmed or committed image would race the loader's next-boot action.
     """
     status = device('status')
+    ota = device('ota-status')
+    if ota['capacity'] == 0:
+        raise OtaUnavailable('the running app has no OTA backend (an app from before M9a, or its NOR '
+                             'does not answer)')
+    if ota['pending_confirm'] or ota['running_slot'] != ota['boot_slot']:
+        raise OtaRefused('an unconfirmed or committed image is pending; confirm it or reset the board so '
+                         f'the loader finishes or rolls back first ({describe(ota)})')
     if status['arm_state'] == 2:
+        if ota['state'] != 0:
+            raise OtaRefused(f'the board has a latched fault and an upload in progress ({describe(ota)}); '
+                             'run `drivelink-cli ota-abort` or reset the board first')
         raise OtaUnavailable('the board has a latched fault; DFU and the reboot after it clear the latch')
     if status['arm_state'] != 0:
         raise OtaRefused('the board must be disarmed before an update')
-    ota = device('ota-status')
-    if ota['capacity'] == 0:
-        raise OtaUnavailable('the running app has no OTA backend (an app from before M9a)')
     if ota['capacity'] < size:
         raise OtaRefused(f'the image is {size} bytes; the board takes at most {ota["capacity"]}')
-    if ota['pending_confirm'] or ota['running_slot'] != ota['boot_slot']:
-        raise OtaRefused('an unconfirmed image is running; confirm it or reset the board to roll back first '
-                         f'({describe(ota)})')
     if ota['state'] != 0:
         if log:
             log.write(f'aborting a leftover upload ({describe(ota)})\n')
@@ -85,7 +102,7 @@ def ota_update(device, image_path, elf_sha, *, log=None, check=None):
     data = image_path.read_bytes()
     before = ota_ready(device, len(data), log)
     if before['elf_sha256'].lower() == elf_sha.lower():
-        raise OtaRefused('the board already runs this image; an update would not change it')
+        raise OtaAlreadyRunning(before['running_slot'])
     if log:
         log.write(f'OTA upload {image_path.name} ({len(data)} bytes) from slot {before["running_slot"]}\n')
     try:
@@ -101,10 +118,15 @@ def ota_update(device, image_path, elf_sha, *, log=None, check=None):
                         '`drivelink-cli ota-status` before flashing again') from error
     if log:
         log.write(f'ota-upload: {result}\n')
-    info = device.connect(timeout=RECONNECT_TIMEOUT_S)
-    if check:
-        check(info)
-    after = device('ota-status')
+    try:
+        info = device.connect(timeout=RECONNECT_TIMEOUT_S)
+        if check:
+            check(info)
+        after = device('ota-status')
+    except (AssertionError, RuntimeError, ValueError) as error:
+        raise OtaFailed(f'the upload finished but the board could not be verified afterwards: '
+                        f'{str(error)[:300]}. It may run the new image in the other slot; check '
+                        '`drivelink-cli ota-status` before flashing again') from error
     expected_slot = 1 - before['running_slot']
     if (after['elf_sha256'].lower() != elf_sha.lower() or after['pending_confirm'] or after['state'] != 0
             or after['running_slot'] != after['boot_slot'] or after['running_slot'] != expected_slot):
@@ -166,8 +188,12 @@ class H723OtaFlash:
         except (PortUnavailable, AssertionError) as error:
             log.write(f'OTA not possible ({str(error)[:200]}); using DFU\n')
             return None
-        check_identity(info, self.board.device_id, 'h723')
-        if self.device('ota-status')['running_slot'] != slot:
+        try:
+            check_identity(info, self.board.device_id, 'h723')
+            running = self.device('ota-status')['running_slot']
+        except (AssertionError, RuntimeError) as error:
+            raise bench_fw.FlashNotStarted(f'H723 OTA preflight failed: {str(error)[:300]}') from error
+        if running != slot:
             raise bench_fw.FlashNotStarted('H723 runs another slot than the recorded one; inspect it first')
         # Upload the bytes that passed the check, so a later change to the file cannot be written.
         upload = image.path.with_name(image.path.stem + '.ota.bin')
@@ -175,8 +201,12 @@ class H723OtaFlash:
         try:
             return ota_update(self.device, upload, image.elf_sha, log=log,
                               check=lambda found: check_identity(found, self.board.device_id, 'h723'))
+        except OtaFailed:
+            raise
         except OtaUnavailable as error:
             log.write(f'OTA unavailable: {error}; using DFU\n')
             return None
         except OtaRefused as error:
             raise bench_fw.FlashNotStarted(f'H723 OTA refused: {error}') from error
+        except (AssertionError, RuntimeError) as error:  # the preflight reads, before any write
+            raise bench_fw.FlashNotStarted(f'H723 OTA preflight failed: {str(error)[:300]}') from error

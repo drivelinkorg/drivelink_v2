@@ -793,7 +793,7 @@ Pass criteria:
   30 s reconnect window, or the time is recorded for a follow-up.
 - **bench_fw over DFU:** `--dfu` keeps the logical slot and leaves no
   pending confirmation.
-- **HIL run over OTA:** one bare run that starts from a startup-test image
+- **HIL run over OTA:** one bare run that starts from a different normal build
   updates to `normal` over OTA (`via: ota` on its report image entry), passes, restores
   and verifies the normal image, layout, settings and disarm, and clears the
   recovery record.

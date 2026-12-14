@@ -459,7 +459,7 @@ class H723BenchTest(unittest.TestCase):
         def ota(args, build_dir, log):
             held.append(self.h723_lock.exists())
             self.assertEqual(build_dir, self.h723 / 'build')
-            return 1
+            return 1, True
 
         with mock.patch.object(bench_fw, 'h723_ota_flash', side_effect=ota) as flash, \
                 mock.patch.object(bench_fw, 'find_stm32_programmer', side_effect=AssertionError('no DFU')):
@@ -469,6 +469,15 @@ class H723BenchTest(unittest.TestCase):
         flash.assert_called_once()
         self.assertEqual(held, [True])
         self.assertNotIn('flash', [s.title for s in self.calls])
+
+    def test_h723_via_port_passes_when_the_board_already_runs_the_image(self):
+        cli = self.root / 'drivelink-cli.exe'
+        cli.write_text('stub', encoding='utf-8')
+        with mock.patch.object(bench_fw, 'h723_ota_flash', return_value=(0, False)), \
+                mock.patch.object(bench_fw, 'find_stm32_programmer', side_effect=AssertionError('no DFU')):
+            rc, out = self.run_h723('--via-port', 'COM9', '--cli', str(cli), '--app-only')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('already running this image confirmed in slot 0', out)
 
     def test_h723_via_port_falls_back_to_dfu_when_ota_is_unavailable(self):
         serial = bench_fw.h723_dfu_serial(self.UID)
@@ -482,18 +491,21 @@ class H723BenchTest(unittest.TestCase):
         self.assertIn(f'sn={serial}', self.calls[-1].argv)
 
     def test_h723_ota_is_used_only_for_a_normal_app_without_an_erase(self):
-        base = dict(via_port='COM9', app_only=True, startup_test='off', erase=False, erase_all=False, dfu=False)
+        base = dict(via_port='COM9', app_only=True, startup_test='off', erase=False, erase_all=False, dfu=False,
+                    start=True)
         self.assertTrue(bench_fw.h723_uses_ota(mock.Mock(**base)))
         for change in (dict(via_port=None), dict(app_only=False), dict(startup_test='crash'), dict(erase=True),
-                       dict(erase_all=True), dict(dfu=True)):
+                       dict(erase_all=True), dict(dfu=True), dict(start=False)):
             with self.subTest(change):
                 self.assertFalse(bench_fw.h723_uses_ota(mock.Mock(**{**base, **change})))
 
-    def test_h723_dfu_flag_needs_via_port(self):
-        rc, out = self.run_h723('--dfu', '--app-only')
-        self.assertEqual(rc, 1)
-        self.assertIn('--dfu', out)
-        self.assertEqual(self.calls, [])
+    def test_h723_dfu_flag_needs_via_port_and_app_only(self):
+        for extra in (('--app-only',), ('--via-port', 'COM9')):
+            with self.subTest(extra):
+                rc, out = self.run_h723('--dfu', *extra)
+                self.assertEqual(rc, 1)
+                self.assertIn('--dfu', out)
+                self.assertEqual(self.calls, [])
 
     def test_h723_ota_flash_maps_outcomes(self):
         import h723_ota
@@ -510,11 +522,16 @@ class H723BenchTest(unittest.TestCase):
             device.connect.return_value = {'mcu_kind': 3, 'board_id': 4}
             update.return_value = 0
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(bench_fw.h723_ota_flash(args, build, log), 0)
+                self.assertEqual(bench_fw.h723_ota_flash(args, build, log), (0, True))
                 self.assertEqual(device_class.call_args.args[1], 'serial://COM9')
                 self.assertEqual(update.call_args.args[2], app.elf_sha)
                 update.side_effect = h723_ota.OtaUnavailable('capacity 0')
                 self.assertIsNone(bench_fw.h723_ota_flash(args, build, log))
+                update.side_effect = h723_ota.OtaAlreadyRunning(1)
+                self.assertEqual(bench_fw.h723_ota_flash(args, build, log), (1, False))
+                update.side_effect = h723_ota.OtaFailed('not verified')
+                with self.assertRaisesRegex(h723_ota.OtaFailed, 'not verified'):
+                    bench_fw.h723_ota_flash(args, build, log)
                 update.side_effect = h723_ota.OtaRefused('armed')
                 with self.assertRaisesRegex(ValueError, 'OTA refused: armed'):
                     bench_fw.h723_ota_flash(args, build, log)

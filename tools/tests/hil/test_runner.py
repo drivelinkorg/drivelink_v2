@@ -708,6 +708,17 @@ class HilTest(unittest.TestCase):
         self.assertEqual(flash.write(1, Mock()), 1)
         self.assertEqual(hil.read_json(guard)['slot'], 1)
 
+    def test_guarded_flash_keeps_the_record_after_a_failed_ota_upload(self):
+        guard, record = self.guarded(False)
+        record['slot'] = 0
+        flash = hil.GuardedFlash(Mock(used=None), guard, record)
+        flash.flash.write.side_effect = h723_ota.OtaFailed('upload did not finish')
+        with self.assertRaises(h723_ota.OtaFailed):
+            flash.write(0, Mock())
+        saved = hil.read_json(guard)
+        self.assertTrue(saved['mutated'])  # the board may be mid-install: recover must run
+        self.assertEqual(saved['slot'], 0)  # the restore adopts whatever slot the board reports
+
     def test_switch_carries_the_new_slot_to_the_checks_and_the_report(self):
         report = {'boards': {'main': {'images': []}}}
         run = hil.Run(self.args, self.run, report)
