@@ -4,7 +4,8 @@
     python3 tools/coverage.py                # native, aux native, host (no GUI), Python
     python3 tools/coverage.py --only native aux-native
     python3 tools/coverage.py --gui          # also build and test the Qt GUI
-    python3 tools/coverage.py --diff         # also: changed lines against origin/main that no test runs
+    python3 tools/coverage.py --diff         # only the suites the change touches, then the changed
+                                             # lines since origin/main that no test runs
     python3 tools/coverage.py --only aux-native python --diff main
     python3 tools/coverage.py show --depth 2          # folder totals, two levels down (no rebuild)
     python3 tools/coverage.py show firmware/components  # its subfolders and files, weakest first
@@ -37,7 +38,7 @@ FLAGS = '--coverage -O0'
 CPP_SUITES = {
     'native': ('firmware/test/native', [f'-DPython3_EXECUTABLE={sys.executable}']),
     'aux-native': ('aux_controller/test/native', []),
-    'host': ('host/superbuild', ['-DDRIVELINK_BUILD_GUI=OFF']),
+    'host': ('host/superbuild', ['-DDRIVELINK_BUILD_GUI=OFF', '-DDRIVELINK_COVERAGE_FLUSH=ON']),
 }
 # The same Python suites tools/validate.py runs (gen, hil-unit, guide).
 PY_SUITES = [
@@ -51,6 +52,11 @@ PY_SUITES = [
     ['-m', 'unittest', 'discover', '-s', 'guide/tests'],
     ['firmware/test/uart_comm/protocol.py'],
 ]
+# The validate.py checks whose input paths decide, under --diff, which suites a
+# change needs (tools/validation/checks.py). Python also takes any changed .py.
+SUITE_CHECKS = {'native': ('native',), 'aux-native': ('aux-native',), 'host': ('host-linux', 'agent'),
+                'python': ('hil-unit', 'guide')}
+PY_PATHS = ('*.py', 'tools/gen', 'tools/hwcaps', 'host/gui/theme')
 COVERAGERC = """[run]
 branch = True
 parallel = True
@@ -91,19 +97,31 @@ def metric(covered, total):
 def cpp_files(report):
     """Per-file C++ entries from gcovr's summary (for counts) and full JSON (for missed lines)."""
     summary = {f['filename']: f for f in json.loads((report / 'cpp-summary.json').read_text())['files']}
-    missed = {}
+    missed, functions = {}, {}
     for entry in json.loads((report / 'cpp.json').read_text())['files']:
         hits = {}
         for line in entry['lines']:
             number = line['line_number']
             hits[number] = hits.get(number, 0) + line['count']  # one entry per function or template instance
         missed[entry['file']] = [number for number, count in hits.items() if count == 0]
+        calls = {}
+        for function in entry.get('functions', []):
+            if function.get('gcovr/excluded') or 'execution_count' not in function:
+                continue
+            key = (function.get('demangled_name') or function.get('name'), function['lineno'])
+            calls[key] = calls.get(key, 0) + function['execution_count']
+        functions[entry['file']] = calls
     files = []
     for name, f in summary.items():
+        calls = functions.get(name, {})
         files.append({'path': name, 'language': 'cpp',
                       'lines': metric(f['line_covered'], f['line_total']),
                       'branches': metric(f['branch_covered'], f['branch_total']),
-                      'uncovered_lines': ranges(missed.get(name, []))})
+                      'functions': metric(sum(1 for count in calls.values() if count), len(calls)),
+                      'uncovered_lines': ranges(missed.get(name, [])),
+                      'uncovered_functions': [{'name': fn, 'line': line}
+                                              for (fn, line), count in sorted(calls.items(), key=lambda c: c[0][1])
+                                              if count == 0]})
     return files
 
 
@@ -112,10 +130,15 @@ def python_files(report):
     files = []
     for name, f in data['files'].items():
         s = f['summary']
+        defs = [(fn, d) for fn, d in f.get('functions', {}).items() if fn and d['summary']['num_statements']]
         files.append({'path': name, 'language': 'python',
                       'lines': metric(s['covered_lines'], s['num_statements']),
                       'branches': metric(s['covered_branches'], s['num_branches']),
-                      'uncovered_lines': ranges(f['missing_lines'])})
+                      'functions': metric(sum(1 for _, d in defs if d['summary']['covered_lines']), len(defs)),
+                      'uncovered_lines': ranges(f['missing_lines']),
+                      'uncovered_functions': sorted(({'name': fn, 'line': d.get('start_line')}
+                                                     for fn, d in defs if not d['summary']['covered_lines']),
+                                                    key=lambda u: u['line'] or 0)})
     return files
 
 
@@ -159,7 +182,7 @@ def write_summary(report, suites):
     files.sort(key=lambda f: (-(f['lines']['total'] - f['lines']['covered']), f['path']))
     commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     summary = {
-        'format': 'drivelink-coverage/2',
+        'format': 'drivelink-coverage/3',
         'commit': commit,
         'generated': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
         'suites': suites,
@@ -176,6 +199,42 @@ def write_summary(report, suites):
     for lang, t in summary['totals'].items():
         print(f"{lang}: lines {t['lines']['percent']}%, branches {t['branches']['percent']}%")
     print(f'summary: {path}')
+
+
+def git_lines(*args):
+    done = subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True)
+    if done.returncode != 0:
+        raise RuntimeError(done.stderr.strip() or f'git {args[0]} failed')
+    return [line for line in done.stdout.splitlines() if line]
+
+
+def changed_files(base, pathspecs=()):
+    """Files changed since the merge base with `base`: commits, staged, unstaged and untracked."""
+    merge_base = git_lines('merge-base', base, 'HEAD')[0]
+    spec = ['--', *pathspecs] if pathspecs else []
+    return sorted({*git_lines('diff', '--name-only', merge_base, *spec),
+                   *git_lines('ls-files', '--others', '--exclude-standard', *spec)})
+
+
+def suites_for_diff(base):
+    """The suites whose inputs the change touches; every suite if git cannot tell."""
+    try:
+        changed = changed_files(base)
+        sys.path.insert(0, str(ROOT / 'tools'))
+        from validation import checks  # the repo's own map of which paths each check reads
+        inputs = {check.name: check.inputs for check in checks.CHECKS}
+        chosen = []
+        for suite, names in SUITE_CHECKS.items():
+            specs = [spec for name in names for spec in (inputs.get(name) or ())]
+            if suite == 'python':
+                specs += PY_PATHS
+            if changed and changed_files(base, specs):
+                chosen.append(suite)
+    except (RuntimeError, ImportError, IndexError) as error:
+        print(f'cannot tell which suites {base} changes need ({error}); running all', flush=True)
+        return list(CPP_SUITES) + ['python']
+    print(f"changed since {base}: {len(changed)} files; suites: {', '.join(chosen) or 'none'}", flush=True)
+    return chosen
 
 
 def diff_coverage(report, base):
@@ -213,7 +272,7 @@ def cpp_suite(name, gui):
     build = OUT / name
     if name == 'host':
         if gui:
-            extra = []
+            extra = ['-DDRIVELINK_COVERAGE_FLUSH=ON']
         deps = os.environ.get('DRIVELINK_DEPS_CACHE')
         if deps:
             extra = [*extra, f'-DFETCHCONTENT_BASE_DIR={deps}']
@@ -227,7 +286,7 @@ def cpp_suite(name, gui):
     tracefile = OUT / f'{name}.json'
     run(sys.executable, '-m', 'gcovr', '--root', '.', build,
         '--filter', '^(firmware|aux_controller|protocol|hwcaps|fixture|host)/',
-        '--exclude', '.*/(test|tests|third_party)/', '--exclude', '^host/test/',
+        '--exclude', '.*/(test|tests|third_party)/', '--exclude', '^host/test/', '--exclude', '^host/cmake/',
         '--exclude-throw-branches', '--exclude-unreachable-branches',
         '--gcov-ignore-parse-errors=negative_hits.warn_once_per_file',
         '--merge-mode-functions=separate', '--json', tracefile)
@@ -268,7 +327,12 @@ def show(argv):
         if args.json:
             print(json.dumps(match, indent=1))
         else:
-            print(f"{match['path']}: lines {pct(match['lines'])}, branches {pct(match['branches'])}")
+            functions = f", functions {pct(match['functions'])}" if 'functions' in match else ''
+            print(f"{match['path']}: lines {pct(match['lines'])}, branches {pct(match['branches'])}{functions}")
+            untested = match.get('uncovered_functions', [])
+            print(f'functions no test calls: {len(untested) or "none"}')
+            for function in untested:
+                print(f"  {function['line']}: {function['name']}")
             print(f"uncovered lines: {match['uncovered_lines'] or 'none'}")
         return 0
     folders = folder_totals(files)
@@ -315,15 +379,28 @@ def main():
         return show(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0],
                                      epilog='Then: tools/coverage.py show [PATH] [--depth N] [--json]')
-    parser.add_argument('--only', nargs='+', choices=[*CPP_SUITES, 'python'])
+    parser.add_argument('--only', nargs='+', choices=[*CPP_SUITES, 'python'],
+                        help='suites to run (default: all, or with --diff the ones the change touches)')
     parser.add_argument('--gui', action='store_true', help='build the host superbuild with the Qt GUI')
     parser.add_argument('--diff', nargs='?', const='origin/main', metavar='BASE',
                         help='also report changed lines since BASE (default origin/main) that no test runs')
     args = parser.parse_args()
-    selected = args.only or [*CPP_SUITES, 'python']
+    if args.only:
+        selected = args.only
+    elif args.diff:
+        selected = suites_for_diff(args.diff)
+    else:
+        selected = [*CPP_SUITES, 'python']
     report = OUT / 'report'
     shutil.rmtree(report, ignore_errors=True)
     (report / 'cpp').mkdir(parents=True)
+    if not selected:
+        (report / 'diff-coverage.json').write_text(json.dumps(
+            {'format': 'drivelink-diff-coverage/1', 'base': args.diff, 'total_changed_measured_lines': 0,
+             'total_uncovered_lines': 0, 'percent_covered': None,
+             'note': 'No change since the base touches code these suites measure.', 'files': []}, indent=1) + '\n')
+        print('no measured code changed; nothing to run')
+        return 0
     tracefiles = [cpp_suite(name, args.gui) for name in CPP_SUITES if name in selected]
     if tracefiles:
         adds = [arg for path in tracefiles for arg in ('--add-tracefile', path)]

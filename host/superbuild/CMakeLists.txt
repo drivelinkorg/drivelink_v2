@@ -45,3 +45,13 @@ endif()
 if(BUILD_TESTING)
   add_subdirectory(../test test)
 endif()
+# Coverage builds (tools/coverage.py): write gcov counts while the processes the
+# tests kill are still running. Needs --coverage in the compile and link flags.
+option(DRIVELINK_COVERAGE_FLUSH "Write gcov counts periodically from vdev, cli and agent" OFF)
+if(DRIVELINK_COVERAGE_FLUSH)
+  foreach(_drivelink_exe drivelink-vdev drivelink-cli drivelink-agent)
+    if(TARGET ${_drivelink_exe})
+      target_sources(${_drivelink_exe} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../cmake/coverage_flush.cpp)
+    endif()
+  endforeach()
+endif()
