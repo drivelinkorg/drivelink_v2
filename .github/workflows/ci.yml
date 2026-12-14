@@ -1117,6 +1117,67 @@ jobs:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
 
+  fixture:
+    name: RP2350 HIL fixture firmware (Arm GCC 14.3.1 + Pico SDK 2.2.0)
+    needs: [changes, images]
+    if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['fixture']
+    runs-on: ubuntu-latest
+    container: ${{ needs.changes.outputs.image-arm }}
+    timeout-minutes: 15
+    steps:
+      - name: Bootstrap git for the checkout
+        if: ${{ !startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}
+        run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@v4
+      - name: Verify or install Arm GNU Toolchain and Pico SDK
+        run: |
+          if [ "${{ startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}" = true ]; then
+            sh tools/setup_linux.sh --check arm
+          else
+            sh tools/setup_linux.sh arm
+          fi
+      - name: Compiler cache
+        id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          job: fixture
+          os: ubuntu-26.04
+          arch: amd64
+          toolchain: arm-14.3.rel1-pico-2.2.0
+          toolchain-file: tools/setup_linux.sh
+          max-size: 300M
+      - name: Configure and build (zero warnings)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 tools/validate.py --only fixture
+      - name: Compiler cache stats
+        if: ${{ always() && !startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          if [ -n "${DRIVELINK_CCACHE_BIN:-}" ] && [ -x "$DRIVELINK_CCACHE_BIN" ]; then
+            "$DRIVELINK_CCACHE_BIN" -c
+            stats=$("$DRIVELINK_CCACHE_BIN" -s)
+            printf '%s\n' "$stats"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo '### Compiler cache (`ccache -s`)'
+                echo
+                echo '```'
+                printf '%s\n' "$stats"
+                echo '```'
+                echo
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+      - name: Save compiler cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.ccache.outputs.dir }}
+          key: ${{ steps.ccache.outputs.key }}
+
   guide-preview:
     name: User guide preview and apt repository
     needs: [changes, host-linux-tests, firmware-package, apt-repo]

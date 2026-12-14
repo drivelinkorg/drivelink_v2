@@ -9,6 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 FW_S3 = 'firmware/targets/esp32s3'
 FW_H723 = 'firmware/targets/stm32h723'
+FIXTURE_DIR = 'fixture'
 # The H723 app's build modes: the normal image, then the bare-board test images.
 H723_STARTUP_TESTS = ('off', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall', 'crash')
 OUT = ROOT / 'build' / 'validate'  # ignored by .gitignore (build/)
@@ -60,6 +61,22 @@ ARM_WIN_SHA256 = '864c0c8815857d68a1bbba2e5e2782255bb922845c71c97636004a3d74f609
 ARM_LINUX_X86_64_SHA256 = '8f6903f8ceb084d9227b9ef991490413014d991874a1e34074443c2a72b14dbd'
 ARM_LINUX_AARCH64_SHA256 = '2d465847eb1d05f876270494f51034de9ace9abe87a4222d079f3360240184d3'
 ARM_LINUX_PREFIX = f'/opt/arm-gnu-toolchain-{ARM_TOOLCHAIN_VERSION}'
+
+# Pinned Raspberry Pi Pico SDK and picotool releases (RP2350 fixture).
+PICO_SDK_VERSION = '2.2.0'
+PICO_SDK_WIN_URL = f'https://github.com/raspberrypi/pico-sdk/archive/refs/tags/{PICO_SDK_VERSION}.zip'
+PICO_SDK_WIN_SHA256 = '848afc05f3af55e475a083f2d0533ac3c845341eb4ea6a35acf77a0897be3f3c'
+PICO_SDK_LINUX_URL = f'https://github.com/raspberrypi/pico-sdk/archive/refs/tags/{PICO_SDK_VERSION}.tar.gz'
+PICO_SDK_LINUX_SHA256 = 'dbd8db79015aced4ef35cbaa88051b0d451775010d20202e1c7d2bee69c25b35'
+PICO_SDK_LINUX_PREFIX = f'/opt/pico-sdk-{PICO_SDK_VERSION}'
+
+PICOTOOL_WIN_TAG = 'v2.3.1-0'
+PICOTOOL_WIN_VERSION = '2.3.1'
+PICOTOOL_WIN_URL = (
+    f'https://github.com/raspberrypi/pico-sdk-tools/releases/download/'
+    f'{PICOTOOL_WIN_TAG}/picotool-{PICOTOOL_WIN_VERSION}-x64-win.zip'
+)
+PICOTOOL_WIN_SHA256 = '68730be0813f8f35be2cca147cf7f1572662d5dcf0f5ba468e02a6dd9e85db2b'
 
 # Paths that no check reads, and paths that only `gen` reads.
 NOT_CODE = ['plans', '.claude', '.agents', '.github']

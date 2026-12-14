@@ -512,5 +512,93 @@ class H723BenchTest(unittest.TestCase):
         exists_mock.assert_not_called()
 
 
+class FixtureFlashTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.fix_dir = self.root / 'fixture'
+        self.fix_dir.mkdir()
+        for name, value in [('FIXTURE_DIR', self.fix_dir), ('OUT', self.root / 'logs')]:
+            patch = mock.patch.object(bench_fw, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.fix_lock = self.root / 'hil' / 'fixture.lock'
+        self.bench_lock = self.root / 'hil' / 'bench.lock'
+        environ = mock.patch.dict('os.environ', {
+            'DRIVELINK_FIXTURE_LOCK': str(self.fix_lock),
+            'DRIVELINK_BENCH_LOCK': str(self.bench_lock),
+        })
+        environ.start()
+        self.addCleanup(environ.stop)
+        self.lock = bench_fw.bench_lock_module()
+
+    def run_fixture(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = bench_fw.main(['fixture', *args])
+        return rc, out.getvalue()
+
+    def test_dry_run_and_build_only_emit_expected_commands(self):
+        rc, msg = self.run_fixture('--serial', '4BDA4C051B115DBB', '--dry-run')
+        self.assertEqual(rc, 0)
+        self.assertIn('fixture.lock', msg)
+        self.assertIn('--ser 4BDA4C051B115DBB', msg)
+
+        calls = []
+
+        def fake_run_step(_name, step, _log, verbose=False):
+            calls.append(step)
+            if step.title == 'build':
+                bdir = self.fix_dir / 'build'
+                bdir.mkdir(parents=True, exist_ok=True)
+                (bdir / 'drivelink_fixture.uf2').write_bytes(b'UF2' * 20)
+
+        with mock.patch.object(toolchains, 'pico_sdk_env', return_value={'PATH': '', 'PICO_SDK_PATH': '/sdk'}), \
+                mock.patch.object(runner, 'run_step', side_effect=fake_run_step):
+            rc, msg = self.run_fixture('--build-only')
+        self.assertEqual(rc, 0)
+        self.assertEqual([s.title for s in calls], ['configure', 'build'])
+        self.assertIn('PASS fixture: built', msg)
+
+    def test_via_port_flashes_under_fixture_lock_independent_of_bench_lock(self):
+        bdir = self.fix_dir / 'build'
+        bdir.mkdir(parents=True)
+        uf2 = bdir / 'drivelink_fixture.uf2'
+        uf2.write_bytes(b'UF2' * 20)
+
+        fake_client = mock.MagicMock()
+        fake_client.__enter__.return_value = fake_client
+        fake_client.hello.return_value = mock.MagicMock(board_id='4bda4c051b115dbb', fw_version='0.3.2')
+
+        fake_fix_mod = mock.MagicMock()
+        fake_fix_mod.FixtureClient.return_value = fake_client
+
+        seen_locks = []
+        calls = []
+
+        def fake_run_step(_name, step, _log, verbose=False):
+            calls.append(step)
+            seen_locks.append(self.lock.read_lock(self.fix_lock))
+
+        probe_ok = mock.Mock(returncode=0, stdout='Program Information\n')
+        # Main bench lock held concurrently must not block fixture flashing.
+        with self.lock.BenchLock(self.bench_lock, command='hil.py run'), \
+                mock.patch.object(bench_fw, 'find_picotool', return_value='picotool.exe'), \
+                mock.patch.object(bench_fw, 'fixture_module', return_value=fake_fix_mod), \
+                mock.patch.object(bench_fw.subprocess, 'run', return_value=probe_ok), \
+                mock.patch.object(runner, 'run_step', side_effect=fake_run_step):
+            rc, msg = self.run_fixture('--no-build', '--via-port', 'COM9',
+                                       '--serial', '4BDA4C051B115DBB',
+                                       '--expected-board-id', '4bda4c051b115dbb')
+        self.assertEqual(rc, 0)
+        self.assertIn('PASS fixture: flashed', msg)
+        fake_client.hello.assert_called_once_with(expected_board_id='4bda4c051b115dbb')
+        fake_client.reboot_to_bootsel.assert_called_once_with()
+        self.assertEqual(calls[0].argv, ['picotool.exe', 'load', '-u', '-v', '-x', '--ser', '4BDA4C051B115DBB', str(uf2)])
+        self.assertEqual(seen_locks[0].command, 'bench_fw.py fixture')
+        self.assertFalse(self.fix_lock.exists())
+
+
 if __name__ == '__main__':
     unittest.main()

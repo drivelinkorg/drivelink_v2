@@ -15,10 +15,9 @@ in its section here, in that phase's own PR.
 
 ## Workflow
 
-1. **Start.** If `aux_controller` has moved since `hil_automation` last took
-   it, open a **sync PR** that merges `origin/aux_controller` into
-   `hil_automation`. Then branch `hil_automation-phase-<id>` from the latest
-   `hil_automation`.
+1. **Start.** Branch `hil_automation-phase-<id>` from the latest `origin/main`
+   (the `hil_automation` feature branch is retired since the early promote on
+   2026-12-10; no sync PR is needed).
 
    Read, in this order:
    1. [status.md](status.md): the notes for this phase first, then the
@@ -54,7 +53,7 @@ in its section here, in that phase's own PR.
    in the [hardware checklist](../hardware-checklist.md). Actual runs go in
    the [hardware log](../hardware-log.md).
 5. **Close.** Update [status.md](status.md): the state, a **handoff note**
-   and notes for later phases. Open the PR into `hil_automation`, naming
+   and notes for later phases. Open the PR into `main`, naming
    what ran locally and what is left to CI. Stop for the user before the
    next phase.
 
@@ -168,7 +167,7 @@ Detailed plan: [phase-b1.md](phase-b1.md).
 
 Expected to split into C1 (firmware skeleton) and C2 (capabilities).
 
-**C1.**
+**C1.** Detailed plan: [phase-c1.md](phase-c1.md).
 - `fixture/`, a Pico SDK project, with its `CLAUDE.md` and README.
 - The host protocol and `fixture/docs/protocol.md` (§12.2).
 - HELLO.

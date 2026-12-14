@@ -13,6 +13,7 @@ from .endpoints import find_port
 KNOWN_TAGS = frozenset({'bare', 'aux-pair', 'fixture', 'imu', 'motor', 'servo'})
 DEFAULT_INVENTORY_PATH = Path('bench.local.toml')
 _DEVICE_ID_RE = re.compile(r'^[0-9a-fA-F]{12}$')
+_BOARD_ID_RE = re.compile(r'^[0-9a-fA-F]{16}$')
 _MAX_GPIO = 48
 # Mirrors the S3 devkit's board table (hwcaps/defs/boards/esp32s3_devkit.yaml,
 # docs/boards/esp32s3_devkit.md): pins no module may claim (nonexistent 22-25,
@@ -69,6 +70,13 @@ class Equipment:
 class FixtureSpec:
     usb_serial: str | None = None
     port: str | None = None
+    board_id: str | None = None
+    picoboot_serial: str | None = None
+    reset_targets: dict[str, int] = field(default_factory=dict)
+
+    def resolve_port(self) -> str:
+        """Resolve the fixture CDC port via USB serial number or explicit port."""
+        return PortSpec(role='fixture', usb_serial=self.usb_serial, port=self.port).resolve()
 
 
 @dataclass(frozen=True)
@@ -235,7 +243,38 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH) -> Inventory:
             port = _require_nonempty_str(port, 'fixture.port')
         if usb_serial is None and port is None:
             raise ValueError('fixture: supply usb_serial or port')
-        fixture_spec = FixtureSpec(usb_serial=usb_serial, port=port)
+        board_id = fix_tbl.get('board_id')
+        if board_id is not None:
+            board_id = _require_nonempty_str(board_id, 'fixture.board_id')
+            if not _BOARD_ID_RE.match(board_id):
+                raise ValueError('fixture.board_id: expected 16 hex characters')
+            board_id = board_id.lower()
+        picoboot_serial = fix_tbl.get('picoboot_serial')
+        if picoboot_serial is not None:
+            picoboot_serial = _require_nonempty_str(picoboot_serial, 'fixture.picoboot_serial')
+        reset_raw = fix_tbl.get('reset_targets', {})
+        if not isinstance(reset_raw, dict):
+            raise ValueError('fixture.reset_targets: expected table of board = target_id')
+        reset_targets: dict[str, int] = {}
+        seen_targets: dict[int, str] = {}
+        for board_name, tid_raw in reset_raw.items():
+            board_key = _require_nonempty_str(board_name, 'fixture.reset_targets key')
+            if isinstance(tid_raw, bool) or not isinstance(tid_raw, int) or not 0 <= tid_raw <= 255:
+                raise ValueError(f'fixture.reset_targets.{board_key}: expected integer 0..255')
+            if tid_raw in seen_targets:
+                raise ValueError(
+                    f'fixture.reset_targets: target_id {tid_raw} assigned to both '
+                    f'{seen_targets[tid_raw]!r} and {board_key!r}'
+                )
+            seen_targets[tid_raw] = board_key
+            reset_targets[board_key] = tid_raw
+        fixture_spec = FixtureSpec(
+            usb_serial=usb_serial,
+            port=port,
+            board_id=board_id,
+            picoboot_serial=picoboot_serial,
+            reset_targets=reset_targets,
+        )
 
     return Inventory(
         name=name,

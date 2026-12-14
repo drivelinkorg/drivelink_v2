@@ -25,6 +25,7 @@ from validation import config, runner, toolchains
 
 FIRMWARE = config.ROOT / config.FW_S3
 H723_FIRMWARE = config.ROOT / config.FW_H723
+FIXTURE_DIR = config.ROOT / config.FIXTURE_DIR
 HIL_APP = config.ROOT / 'firmware/test/uart_comm'
 OUT = config.ROOT / 'build' / 'bench_fw'
 H723_LOCK_ENV = 'DRIVELINK_H723_BENCH_LOCK'
@@ -278,6 +279,145 @@ def h723_lock_path():
     if override:
         return Path(override)
     return bench_lock_module().bench_lock_path().with_name('bench-h723.lock')
+
+
+def fixture_module():
+    path = str(config.ROOT / 'host' / 'test')
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    from bench import fixture
+    return fixture
+
+
+def find_picotool(explicit=None):
+    """Locate picotool via --picotool, DRIVELINK_PICOTOOL, pinned Windows install, or PATH."""
+    if explicit:
+        path = Path(explicit)
+        if path.exists():
+            return str(path)
+        raise config.Unavailable(f'picotool not found at {path}')
+    env_tool = os.environ.get('DRIVELINK_PICOTOOL')
+    if env_tool:
+        path = Path(env_tool)
+        if path.exists():
+            return str(path)
+        raise config.Unavailable(f'DRIVELINK_PICOTOOL does not exist: {path}')
+    if os.name == 'nt':
+        pinned = toolchains.windows_picotool_exe()
+        if pinned is not None and pinned.is_file():
+            return str(pinned)
+    found = shutil.which('picotool')
+    if found:
+        return found
+    raise config.Unavailable(
+        'picotool not found; run `python tools/setup_windows.py picotool`, pass --picotool, or set DRIVELINK_PICOTOOL'
+    )
+
+
+def fixture_build_steps(fixture_dir=None):
+    base = Path(fixture_dir) if fixture_dir is not None else FIXTURE_DIR
+    build = base / 'build'
+    env = toolchains.pico_sdk_env()
+    cmake = (config.QT_DIRS[1] / 'cmake.exe').as_posix() if config.WINDOWS else 'cmake'
+    configure = [cmake, '-S', base.as_posix(), '-B', build.as_posix(), '-G', 'Ninja']
+    if config.WINDOWS:
+        configure.append(f'-DCMAKE_MAKE_PROGRAM={(config.QT_DIRS[2] / "ninja.exe").as_posix()}')
+    return [
+        config.Step('configure', configure, cwd=base, env=env, warning_free=True, kind='build'),
+        config.Step('build', [cmake, '--build', build.as_posix()], cwd=base, env=env,
+                    warning_free=True, kind='build'),
+    ]
+
+
+def fixture_picotool_args(picotool, uf2_path, *, serial=None):
+    cmd = [picotool, 'load', '-u', '-v', '-x']
+    if serial:
+        cmd.extend(['--ser', serial])
+    cmd.append(str(uf2_path))
+    return cmd
+
+
+def fixture_enter_bootsel(
+    via_port,
+    picotool,
+    log,
+    *,
+    expected_board_id=None,
+    serial=None,
+    sleep=time.sleep,
+    clock=time.monotonic,
+):
+    """Send REBOOT_TO_BOOTSEL over fixture CDC and wait for PICOBOOT USB."""
+    fix = fixture_module()
+    with fix.FixtureClient(via_port) as client:
+        info = client.hello(expected_board_id=expected_board_id)
+        log.write(f'fixture HELLO ok: board_id={info.board_id} fw={info.fw_version}\n')
+        client.reboot_to_bootsel()
+        log.write('fixture REBOOT_TO_BOOTSEL sent\n')
+
+    probe_cmd = [picotool, 'info'] + (['--ser', serial] if serial else [])
+    deadline = clock() + 15.0
+    while True:
+        done = subprocess.run(probe_cmd, capture_output=True, text=True, timeout=10)
+        if done.returncode == 0:
+            log.write(done.stdout)
+            return
+        if clock() >= deadline:
+            raise TimeoutError(
+                f'timed out waiting for RP2350 PICOBOOT device'
+                + (f' (serial {serial})' if serial else '')
+            )
+        sleep(0.3)
+
+
+def run_fixture(args):
+    uf2_path = FIXTURE_DIR / 'build' / 'drivelink_fixture.uf2'
+    if args.dry_run:
+        tool_preview = args.picotool or os.environ.get('DRIVELINK_PICOTOOL') or 'picotool'
+        print(f'DRY RUN in {FIXTURE_DIR}')
+        if not args.no_build:
+            print(f'cmake -S {FIXTURE_DIR} -B {FIXTURE_DIR / "build"} -G Ninja')
+            print(f'cmake --build {FIXTURE_DIR / "build"}')
+        if not args.build_only:
+            print(f'lock: {bench_lock_module().fixture_lock_path()}')
+            if args.via_port is not None:
+                print(f'fixture CDC {args.via_port}: HELLO -> REBOOT_TO_BOOTSEL')
+            print(subprocess.list2cmdline(fixture_picotool_args(tool_preview, uf2_path, serial=args.serial)))
+        return 0
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / 'fixture.log'
+    with path.open('w', encoding='utf-8') as log:
+        try:
+            if not args.no_build:
+                for step in fixture_build_steps(FIXTURE_DIR):
+                    runner.run_step('bench_fw', step, log, verbose=False)
+            if not uf2_path.is_file() or uf2_path.stat().st_size == 0:
+                raise ValueError(f'missing or empty fixture UF2: {uf2_path}')
+            if args.build_only:
+                print(f'PASS fixture: built {uf2_path}\nLog: {path}')
+                return 0
+            picotool = find_picotool(args.picotool)
+            lock = bench_lock_module()
+            with lock.BenchLock(lock.fixture_lock_path(), command='bench_fw.py fixture'):
+                if args.via_port is not None:
+                    fixture_enter_bootsel(
+                        args.via_port,
+                        picotool,
+                        log,
+                        expected_board_id=args.expected_board_id,
+                        serial=args.serial,
+                    )
+                cmd = fixture_picotool_args(picotool, uf2_path, serial=args.serial)
+                step = config.Step('flash', cmd, cwd=FIXTURE_DIR, warning_free=False)
+                runner.run_step('bench_fw', step, log, verbose=False)
+        except (config.Unavailable, config.Failed, OSError, RuntimeError, ValueError,
+                TimeoutError, subprocess.SubprocessError) as error:
+            log.write(f'FAIL: {error}\n')
+            print(f'FAIL fixture: {error}\nLog: {path}')
+            return 1
+    print(f'PASS fixture: flashed {uf2_path}\nLog: {path}')
+    return 0
 
 
 def h723_memory_map(firmware_dir=None):
@@ -617,7 +757,27 @@ def main(argv=None):
                           help='choose a separate test app for the unloaded bench')
     h723_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
     h723_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
+
+    fix_cmd = sub.add_parser('fixture', help='build and flash the RP2350 Pico 2 HIL fixture via picotool')
+    fix_cmd.add_argument('--via-port', metavar='COMx',
+                         help='send HELLO + REBOOT_TO_BOOTSEL over fixture CDC before flashing')
+    fix_cmd.add_argument('--serial', help='PICOBOOT USB serial number passed to picotool --ser')
+    fix_cmd.add_argument('--expected-board-id', help='16-hex fixture board_id to verify during --via-port HELLO')
+    fix_cmd.add_argument('--picotool', help='path to picotool executable')
+    fix_cmd.add_argument('--build-only', action='store_true', help='build fixture UF2 without flashing')
+    fix_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
+    fix_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
     args = parser.parse_args(argv)
+    if args.mode == 'fixture':
+        if args.via_port is not None:
+            args.via_port = args.via_port.strip()
+            if not args.via_port:
+                print('FAIL fixture: --via-port requires a nonempty CDC port')
+                return 1
+        if args.build_only and args.via_port is not None:
+            print('FAIL fixture: --build-only cannot be combined with --via-port')
+            return 1
+        return run_fixture(args)
     if args.mode == 'h723':
         if args.via_port is not None:
             args.via_port = args.via_port.strip()

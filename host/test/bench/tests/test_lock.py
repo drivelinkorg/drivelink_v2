@@ -9,8 +9,9 @@ import unittest
 from unittest import mock
 
 from bench.evidence import write_json
-from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, LockInfo, _pid_alive, read_lock,
-                        recovery_path, require_bench_access)
+from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError,
+                        LockInfo, _pid_alive, fixture_lock_path, read_lock, recovery_path, require_bench_access,
+                        require_fixture_access, resource_lock_path)
 
 
 class BenchLockTest(unittest.TestCase):
@@ -108,6 +109,37 @@ class BenchLockTest(unittest.TestCase):
         self.assertTrue(_pid_alive(os.getpid()))
         self.assertFalse(_pid_alive(0))
         self.assertFalse(_pid_alive(-1))
+
+    def test_resource_and_fixture_locks_are_independent_of_bench_lock(self):
+        fix_path = self.lock_path.with_name('fixture.lock')
+        with mock.patch.dict(os.environ, {
+            LOCK_ENV: str(self.lock_path),
+            FIXTURE_LOCK_ENV: str(fix_path),
+        }):
+            os.environ.pop(OWNER_ENV, None)
+            os.environ.pop(FIXTURE_OWNER_ENV, None)
+            os.environ.pop('DRIVELINK_H723_BENCH_LOCK', None)
+            self.assertEqual(fixture_lock_path(), fix_path.resolve())
+            fake_root = self.lock_path.parents[1]
+            with mock.patch('bench.lock._primary_worktree_root', return_value=fake_root):
+                h723_path = resource_lock_path('h723')
+            self.assertEqual(h723_path, fake_root / 'build' / 'hil' / 'bench-h723.lock')
+            with self.assertRaises(ValueError):
+                resource_lock_path('aux')
+
+            # Holding main bench.lock never blocks fixture access, and vice versa.
+            with BenchLock(self.lock_path, command='hil.py run'):
+                self.assertIsNone(require_fixture_access())
+            with BenchLock(fix_path, command='bench_fw.py fixture'):
+                self.assertIsNone(require_bench_access())
+
+            other = LockInfo(pid=os.getppid(), host=socket.gethostname(), command='fixture flash',
+                             started='2026-12-13T00:00:00Z', token='fix-tok', platform=sys.platform)
+            write_json(fix_path, other.to_dict())
+            with self.assertRaisesRegex(BenchLockError, 'held by pid'):
+                require_fixture_access()
+            os.environ[FIXTURE_OWNER_ENV] = 'fix-tok'
+            self.assertEqual(require_fixture_access(), other)
 
 
 if __name__ == '__main__':

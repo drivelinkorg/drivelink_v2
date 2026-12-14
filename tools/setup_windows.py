@@ -3,6 +3,8 @@
 
     python tools/setup_windows.py ccache [--check] [--force] [--dir DIR]
     python tools/setup_windows.py arm [--check] [--force] [--dir DIR]
+    python tools/setup_windows.py pico [--check] [--force] [--dir DIR]
+    python tools/setup_windows.py picotool [--check] [--force] [--dir DIR]
 
 Standard library only. Constants for the pinned releases live in
 tools/validation/config.py.
@@ -211,6 +213,74 @@ def install_arm(dest=None, *, check=False, force=False,
     )
 
 
+def _verify_pico_sdk(marker):
+    sdk_dir = marker.parent
+    text = marker.read_text(encoding='utf-8', errors='replace')
+    major, minor, patch = config.PICO_SDK_VERSION.split('.')
+    if (f'PICO_SDK_VERSION_MAJOR {major}' not in text
+            or f'PICO_SDK_VERSION_MINOR {minor}' not in text
+            or f'PICO_SDK_VERSION_REVISION {patch}' not in text):
+        raise SetupError(f'expected Pico SDK {config.PICO_SDK_VERSION} at {sdk_dir}')
+
+
+def _verify_picotool(exe):
+    try:
+        found = subprocess.run(
+            [str(exe), 'version'],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise SetupError(f'cannot query picotool at {exe}: {error}') from error
+    if config.PICOTOOL_WIN_VERSION not in found:
+        raise SetupError(
+            f'expected picotool {config.PICOTOOL_WIN_VERSION} at {exe}, found {found!r}'
+        )
+
+
+def install_pico(dest=None, *, check=False, force=False,
+                 url=config.PICO_SDK_WIN_URL,
+                 expected_sha256=config.PICO_SDK_WIN_SHA256,
+                 urlopen=urllib.request.urlopen,
+                 verify_exe=_verify_pico_sdk):
+    """Verify or install the pinned Raspberry Pi Pico SDK into dest."""
+    return _install_pinned_zip(
+        dest,
+        tool_name='pico',
+        version=config.PICO_SDK_VERSION,
+        exe_rel='pico_sdk_version.cmake',
+        default_dir_fn=toolchains.windows_pico_sdk_dir,
+        url=url,
+        expected_sha256=expected_sha256,
+        check=check,
+        force=force,
+        urlopen=urlopen,
+        timeout=300,
+        verify_exe=verify_exe,
+    )
+
+
+def install_picotool(dest=None, *, check=False, force=False,
+                     url=config.PICOTOOL_WIN_URL,
+                     expected_sha256=config.PICOTOOL_WIN_SHA256,
+                     urlopen=urllib.request.urlopen,
+                     verify_exe=_verify_picotool):
+    """Verify or install the pinned Windows picotool binary into dest."""
+    return _install_pinned_zip(
+        dest,
+        tool_name='picotool',
+        version=config.PICOTOOL_WIN_VERSION,
+        exe_rel='picotool/picotool.exe',
+        default_dir_fn=toolchains.windows_picotool_dir,
+        url=url,
+        expected_sha256=expected_sha256,
+        check=check,
+        force=force,
+        urlopen=urlopen,
+        timeout=180,
+        verify_exe=verify_exe,
+    )
+
+
 def _add_tool_subparser(sub, name, help_text):
     cmd = sub.add_parser(name, help=help_text)
     cmd.add_argument('--check', action='store_true', help='verify installation without downloading')
@@ -224,6 +294,8 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='tool', required=True)
     _add_tool_subparser(sub, 'ccache', 'install or verify the pinned Windows ccache')
     _add_tool_subparser(sub, 'arm', 'install or verify the pinned Windows Arm GNU Toolchain')
+    _add_tool_subparser(sub, 'pico', 'install or verify the pinned Raspberry Pi Pico SDK')
+    _add_tool_subparser(sub, 'picotool', 'install or verify the pinned Windows picotool binary')
     args = parser.parse_args(argv)
     try:
         if args.tool == 'ccache':
@@ -234,6 +306,14 @@ def main(argv=None):
             exe = install_arm(args.dir, check=args.check, force=args.force)
             if args.check:
                 print(f'setup_windows: arm {config.ARM_TOOLCHAIN_VERSION} ok at {exe}')
+        elif args.tool == 'pico':
+            marker = install_pico(args.dir, check=args.check, force=args.force)
+            if args.check:
+                print(f'setup_windows: pico {config.PICO_SDK_VERSION} ok at {marker.parent}')
+        elif args.tool == 'picotool':
+            exe = install_picotool(args.dir, check=args.check, force=args.force)
+            if args.check:
+                print(f'setup_windows: picotool {config.PICOTOOL_WIN_VERSION} ok at {exe}')
     except SetupError as error:
         print(f'setup_windows: {error}', file=sys.stderr)
         return 1

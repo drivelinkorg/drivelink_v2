@@ -22,8 +22,9 @@
 #   ros-deb  base plus Bloom and Debian tools, in a disposable ROS build container.
 #   guide Python 3 and PyYAML for tools/guide.py (install Node 22 separately,
 #         then run: npm --prefix guide ci).
-#   arm   base plus curl/xz-utils and the pinned Arm GNU Toolchain 14.3.rel1
-#         (GCC 14.3.1, arm-none-eabi) in /opt/arm-gnu-toolchain-14.3.rel1.
+#   arm   base plus curl/xz-utils, the pinned Arm GNU Toolchain 14.3.rel1
+#         (GCC 14.3.1, arm-none-eabi) in /opt/arm-gnu-toolchain-14.3.rel1, and
+#         the pinned Raspberry Pi Pico SDK 2.2.0 in /opt/pico-sdk-2.2.0.
 #
 # Packages already installed are skipped; nothing is removed or upgraded.
 # ci.yml holds no package list; tools/ci.Dockerfile and tools/ros.Dockerfile
@@ -80,9 +81,21 @@ arm_version="14.3.rel1"
 arm_gcc_version="14.3.1"
 arm_dir="/opt/arm-gnu-toolchain-$arm_version"
 
+pico_version="2.2.0"
+pico_dir="/opt/pico-sdk-$pico_version"
+pico_sha256="dbd8db79015aced4ef35cbaa88051b0d451775010d20202e1c7d2bee69c25b35"
+pico_url="https://github.com/raspberrypi/pico-sdk/archive/refs/tags/$pico_version.tar.gz"
+
 arm_toolchain_ok() {
     [ -x "$arm_dir/bin/arm-none-eabi-gcc" ] || return 1
     [ "$("$arm_dir/bin/arm-none-eabi-gcc" -dumpfullversion 2>/dev/null)" = "$arm_gcc_version" ]
+}
+
+pico_sdk_ok() {
+    [ -f "$pico_dir/pico_sdk_version.cmake" ] || return 1
+    grep -q "PICO_SDK_VERSION_MAJOR 2" "$pico_dir/pico_sdk_version.cmake" &&
+    grep -q "PICO_SDK_VERSION_MINOR 2" "$pico_dir/pico_sdk_version.cmake" &&
+    grep -q "PICO_SDK_VERSION_REVISION 0" "$pico_dir/pico_sdk_version.cmake"
 }
 
 missing=""
@@ -93,9 +106,9 @@ for package in $wanted; do
 done
 
 if [ -z "$missing" ]; then
-    if [ "$profile" = arm ] && ! arm_toolchain_ok; then
+    if [ "$profile" = arm ] && { ! arm_toolchain_ok || ! pico_sdk_ok; }; then
         if [ "$check" -eq 1 ] || [ "$(id -u)" -ne 0 ]; then
-            echo "setup_linux.sh: missing Arm GNU Toolchain $arm_version ($arm_gcc_version) at $arm_dir" >&2
+            echo "setup_linux.sh: missing Arm GNU Toolchain $arm_version or Pico SDK $pico_version" >&2
             echo "setup_linux.sh: run as root: sudo sh tools/setup_linux.sh arm" >&2
             exit 1
         fi
@@ -182,6 +195,24 @@ if [ "$profile" = arm ] && ! arm_toolchain_ok; then
         exit 1
     fi
     echo "setup_linux.sh: installed Arm GNU Toolchain $arm_version at $arm_dir"
+fi
+
+if [ "$profile" = arm ] && ! pico_sdk_ok; then
+    pico_tmp=$(mktemp)
+    pico_stage=$(mktemp -d /opt/pico-sdk-stage.XXXXXX)
+    trap 'rm -rf "$pico_tmp" "$pico_stage"' EXIT
+    curl -fsSL "$pico_url" -o "$pico_tmp"
+    printf '%s  %s\n' "$pico_sha256" "$pico_tmp" | sha256sum -c -
+    tar -xzf "$pico_tmp" -C "$pico_stage" --strip-components=1
+    rm -f "$pico_tmp"
+    rm -rf "$pico_dir"
+    mv "$pico_stage" "$pico_dir"
+    trap - EXIT
+    if ! pico_sdk_ok; then
+        echo "setup_linux.sh: installed Pico SDK at $pico_dir is not $pico_version" >&2
+        exit 1
+    fi
+    echo "setup_linux.sh: installed Pico SDK $pico_version at $pico_dir"
 fi
 
 if [ "$profile" = guide ] && { ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; }; then

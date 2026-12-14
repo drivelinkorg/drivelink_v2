@@ -55,7 +55,7 @@ class WorkflowCacheTest(unittest.TestCase):
     EXPECTED_CCACHE_JOBS = {
         'host-windows-tests', 'host-windows-package', 'host-linux-tests', 'agent',
         'ros', 'linux-package', 'ros-deb', 'firmware', 'aux-s3', 'firmware-package',
-        'fw-h723', 'native-tests',
+        'fw-h723', 'fixture', 'native-tests',
     }
     EXPECTED_DEPS_JOBS = {
         'host-windows-tests', 'host-windows-package', 'host-linux-tests', 'agent',

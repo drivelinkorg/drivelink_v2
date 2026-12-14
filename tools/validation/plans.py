@@ -89,6 +89,9 @@ def plan_gen(jobs):
         config.Step('H723 firmware notices are current', [py, 'host/gui/notices/gen_notices.py', '--check',
                                                           '--manifest', f'{config.FW_H723}/notices/notices.json',
                                                           '--output', f'{config.FW_H723}/notices/THIRD_PARTY_NOTICES.txt']),
+        config.Step('Fixture firmware notices are current', [py, 'host/gui/notices/gen_notices.py', '--check',
+                                                             '--manifest', f'{config.FIXTURE_DIR}/notices/notices.json',
+                                                             '--output', f'{config.FIXTURE_DIR}/notices/THIRD_PARTY_NOTICES.txt']),
         config.Step('CLI and agent package notices are current', [py, 'host/gui/notices/gen_notices.py', '--check',
                                                                   '--manifest', 'host/notices/notices.json',
                                                                   '--output', 'host/notices/THIRD_PARTY_NOTICES.txt']),
@@ -458,3 +461,17 @@ def plan_fw_h723(jobs):
                         env=env, warning_free=True, kind='build'),
         ])
     return steps
+
+
+def plan_fixture(jobs):
+    env = toolchains.pico_sdk_env()
+    cmake = (config.QT_DIRS[1] / 'cmake.exe').as_posix() if config.WINDOWS else 'cmake'
+    build = f'{config.FIXTURE_DIR}/build'
+    configure = [cmake, '-S', config.FIXTURE_DIR, '-B', build, '-G', 'Ninja']
+    if config.WINDOWS:
+        configure.append(f'-DCMAKE_MAKE_PROGRAM={(config.QT_DIRS[2] / "ninja.exe").as_posix()}')
+    return [
+        config.Step('configure', configure, env=env, warning_free=True, kind='build'),
+        config.Step('build', [cmake, '--build', build, '--parallel', jobs],
+                    env=env, warning_free=True, kind='build'),
+    ]

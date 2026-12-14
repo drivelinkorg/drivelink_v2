@@ -482,6 +482,19 @@ timing evidence.
 
 ## Board state
 
+On 2026-12-14, HIL Phase C1 added the RP2350 Raspberry Pi Pico 2 HIL fixture
+(`PICOBOOT` and USB CDC serial `4BDA4C051B115DBB`, `board_id`
+`4bda4c051b115dbb`, `COM11`, `1209:0011`, firmware `0.3.2+gd4e212f`), verified
+through steps 6a–6c ([hardware log](hardware-log.md)). Current C1 wiring uses
+direct jumper wires (no `330 Ω` resistors on hand) on the self-qualification
+loop (`GP0↔GP2`, `GP1↔GP3`) and open-drain S3 reset lines (common `GND`,
+`GP18→S3 EN`, `GP19→S3 GPIO0`); `330 Ω` series resistors remain recommended
+before wiring Harness v1 signal channels in C2. All S3 signal pins
+(`39/40/41/42/47/16/17/18/8/9/21`) remain unwired. The main S3
+(`1cdbd446ff38`, `COM3`) was left untouched (observed running Core v12 `0.3.2`,
+build `12b7ca7fd54959fe`, `1000/100 Hz` loops-only, disarmed, `0` errors); the
+WeAct MiniSTM32H723 (`COM10`) was untouched and unwired during C1.
+
 On 2026-12-13, M7c (`010ad001`) left the main S3 (`1cdbd446ff38`) on COM3 with
 normal core v13 firmware `0.3.2+g010ad00` (ELF `753fbc3bb3374e101a2e87f4cd2be9cd434413a59dd8c90d37fd0d0b31381225`)
 and the original saved `1000/100 Hz` loops-only layout, disarmed, `bench-crash`

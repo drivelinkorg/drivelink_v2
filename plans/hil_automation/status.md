@@ -4,7 +4,7 @@
 `hil_automation` feature branch (cut from `aux_controller` at `d4b85be` on
 2026-12-07), which merged into `aux_controller` (#220) and reached `main`
 with the early aux promote on 2026-12-10; the branch is retired. Phases C1–E
-wait for the RP2350; each is now a PR into `main` from
+use the RP2350 Pico 2 fixture; each is now a PR into `main` from
 `hil_automation-phase-<id>`, branched from `main`.
 
 States: planned, in progress, in review, merged. A phase split into
@@ -18,10 +18,10 @@ sub-phases gets one row per sub-phase.
 | A3 | Runner, evidence, stack gate, safety rule text ([plan](phase-a3.md)) | merged | [#204](https://github.com/taruntom1/drivelink_v2/pull/204) |
 | A4 | Conformance suite, affected selection ([plan](phase-a4.md)) | merged | [#208](https://github.com/drivelinkorg/drivelink_v2/pull/208) |
 | B1 | Nightly and dispatched runs ([plan](phase-b1.md)) | merged | [#209](https://github.com/drivelinkorg/drivelink_v2/pull/209) |
-| C1 | Fixture firmware skeleton, protocol, reset lines, harness v1 | paused (no RP2350 yet) | |
-| C2 | Capture, GPIO, quadrature, fixture tests | paused (no RP2350 yet) | |
-| D | Plant, BNO055 and UART emulators | paused (no RP2350 yet) | |
-| E | Aux bus tap and fault injection | paused (no RP2350 yet) | |
+| C1 | Fixture firmware skeleton, protocol, reset lines, harness v1 ([plan](phase-c1.md)) | in review | [#252](https://github.com/drivelinkorg/drivelink_v2/pull/252) |
+| C2 | Capture, GPIO, quadrature, fixture tests | planned | |
+| D | Plant, BNO055 and UART emulators | planned | |
+| E | Aux bus tap and fault injection | planned | |
 | Promote | `hil_automation` → `aux_controller` (#220), then `main` with the aux promote | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |
 
 ## Decisions
@@ -136,6 +136,26 @@ recovery record before any change, tighten `--affected`, and guard the flash's
 esptool 4.x dependency ([plan step 7](phase-a4.md#steps)). Bench conformance
 passed again from a clean tree: run `20261208-112614-04187c9` (`dirty: false`).
 
+**C1.** The RP2350 Pico 2 HIL fixture skeleton ([fixture README](../../fixture/README.md),
+[Fixture Protocol v1](../../fixture/docs/protocol.md)) and host integration
+([bench library README](../../host/test/bench/README.md)) are ready for C2 and
+M8: `FixtureClient` (COBS + CRC-16/CCITT-FALSE, bulk-stream demuxing, strict
+`proto_ver == 1`), generalized `bench.lock` (`resource_lock_path`,
+`fixture_lock_path`, `require_fixture_access`), extended `[fixture]` inventory
+(`FixtureSpec.board_id`, `picoboot_serial`, `reset_targets`),
+`tools/bench_fw.py fixture` (`picotool`), `tools/bin2uf2.py`, pinned
+`pico-sdk` `2.2.0` + `picotool` `2.3.1` (`setup_windows.py`,
+`setup_linux.sh`), the `fixture` validation check & CI job, and `/hil-phase`.
+Known limits: C1 firmware implements `HELLO`, open-drain `RESET_TARGET`
+(`GP18–21`), `SELF_QUAL`, and `REBOOT_TO_BOOTSEL`; bulk streams (`0x80–0xBF`),
+signal capture, quadrature output, I2C target, and UART channels belong to
+C2/D/E. Bench checks 6a–6c passed on Pico 2 `4BDA4C051B115DBB` (`COM11`) and S3
+`1cdbd446ff38` (`COM3`) using direct wire jumpers without `330 Ω` series
+resistors ([hardware log](../hardware-log.md)). Deviations from design §12.5:
+`servo` moved from S3 `GPIO41` to `GPIO16` so both BNO055 pins (`41/42`) stay
+free; C1 wires only self-qual and S3 `EN`/`GPIO0` reset lines so bare-board
+conformance stays valid until C2 qualifies wired `harness.roles`.
+
 ## Notes for later phases
 
 - **Multi-controller support (planned 2026-12-10,
@@ -191,14 +211,10 @@ passed again from a clean tree: run `20261208-112614-04187c9` (`dirty: false`).
 - **A3.** Detailed HIL run execution logging (runner step logs, CLI command
   transcripts, log retention) was scoped to A3 alongside `tools/hil.py` and
   `report.json`.
-- **C1.** The pins collide. DriveLink's actuator PWM and DIR bench pins
-  (4/5) are also the aux I2C pins, and 10–13 are aux SPI. `aux_bus_bench`
-  uses 14 and 15 as `boot0`. Design §12.5 has the tentative harness v1
-  plan. Check it against the [board state](../hardware-checklist.md#board-state)
-  before wiring, and ask before driving anything new.
+- **C1.** Pinout settled in [phase-c1.md](phase-c1.md) (`servo` moved `GPIO41 -> GPIO16` so both BNO055 pins `41/42` stay free; 4/5 aux I2C, 10–13 aux SPI, 14/15 `boot0` avoided).
+- **C2.** Wire Harness v1 signal channels (`GP6–10` -> S3 `GPIO39, 40, 16, 17, 18` via `330 Ω` resistors; `servo` is `GPIO16`, leaving BNO055 `41/42` free), add `[fixture]` (`board_id = "4bda4c051b115dbb"`, `picoboot_serial = "4BDA4C051B115DBB"`) to `C:\hil\bench.local.toml`, qualify wired `harness.roles` before trimming `unconnected`, and reflash `COM3` to current `main` v13 (`bench_fw.py normal`) since C1 observed v12 (`12b7ca7fd54959fe`) on `COM3`.
+- **M8.** Build multi-board inventory and per-board locks directly on `bench.lock.resource_lock_path("<board>")` (`build/hil/bench-<board>.lock`) and `fixture_lock_path()` (`build/hil/fixture.lock`) plus `[fixture]` (`FixtureSpec.reset_targets`, `board_id`, `picoboot_serial`). H723 stays unwired in Harness v1 (`target_id` reserves room for future H723 reset lines; D-39 prohibits using the fixture as a debug probe).
 - **E.** Decided early (2026-12-10): the RP2350 replaces the STM32H723 in
   aux Phase 12. Phase E's fixture covers the aux Phase 12 digital checks.
-- A `hil-phase` skill like `.claude/skills/aux-phase/` would run the
-  roadmap's workflow. Add it when a phase starts if the user wants it.
 - Nothing in the repo may be named `aux`, with or without an extension:
   Windows reserves the name.

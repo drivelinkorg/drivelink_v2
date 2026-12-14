@@ -34,6 +34,8 @@ class AffectedTest(unittest.TestCase):
              'firmware/targets/stm32h723/app/main.cpp',
              'firmware/targets/stm32h723/notices/notices.json',
              'vendor/cmsis_core/Include/core_cm7.h', 'vendor/littlefs/lfs.c',
+             'vendor/tinyusb/src/tusb.c', 'fixture/common/src/cobs.cpp',
+             'fixture/src/main.cpp', 'fixture/notices/notices.json', 'tools/bin2uf2.py',
              *AUX_MOTOR_FILES)
     EVERYTHING = [check.name for check in checks.CHECKS]
 
@@ -212,13 +214,40 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('native', selected)
         self.assertIn('fw-h723', selected)
 
+    def test_fixture_and_vendor_tinyusb_select_expected_checks(self):
+        selected_checks, jobs, _ = self.change('fixture/src/main.cpp')
+        self.assertEqual(selected_checks, ['gen', 'fixture'])
+        self.assertTrue(jobs['fixture'])
+
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, jobs, _ = self.change('fixture/common/src/cobs.cpp')
+        self.assertEqual(selected_checks, ['gen', 'native', 'fixture'])
+        self.assertTrue(jobs['native-tests'])
+        self.assertTrue(jobs['fixture'])
+
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, jobs, _ = self.change('fixture/notices/notices.json')
+        self.assertEqual(selected_checks, ['gen'])
+        self.assertFalse(jobs['fixture'])
+
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, jobs, _ = self.change('vendor/tinyusb/src/tusb.c')
+        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fixture'])
+        self.assertTrue(jobs['fw-h723'])
+        self.assertTrue(jobs['fixture'])
+
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, jobs, _ = self.change('tools/bin2uf2.py')
+        self.assertEqual(selected_checks, ['gen', 'fixture'])
+        self.assertTrue(jobs['fixture'])
+
     def test_protocol_selects_everything_but_the_guide(self):
         selected_checks, _, _ = self.change('protocol/frame.h')
-        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name != 'guide'])
+        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name not in ('guide', 'fixture')])
 
     def test_protocol_definitions_also_select_the_guide(self):
         selected_checks, _, _ = self.change('protocol/defs/core.yaml')
-        self.assertEqual(selected_checks, self.EVERYTHING)
+        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name != 'fixture'])
 
     def test_gui_selects_the_host_builds_and_packages_only(self):
         selected_checks, jobs, _ = self.change('host/gui/main.cpp')
@@ -254,9 +283,10 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('host-linux', selected_checks)
         self.assertIn('ros', selected_checks)
         self.assertIn('fw-h723', selected_checks)
+        self.assertIn('fixture', selected_checks)
         for job in ('native-tests', 'host-linux-tests', 'agent', 'linux-package',
                     'linux-install', 'apt-repo', 'ros', 'ros-deb', 'apt-install',
-                    'guide-preview', 'firmware-package', 'fw-h723'):
+                    'guide-preview', 'firmware-package', 'fw-h723', 'fixture'):
             self.assertTrue(jobs[job], job)
         for job in ('host-windows-tests', 'host-windows-package', 'firmware'):
             self.assertFalse(jobs[job], job)
@@ -370,7 +400,7 @@ class CiJobsTest(unittest.TestCase):
     TAG_ONLY = "startsWith(github.ref, 'refs/tags/v')"
     PROFILED_IMAGE_JOBS = {
         'native-tests', 'apt-repo', 'host-linux-tests', 'agent',
-        'linux-package', 'ros', 'ros-deb', 'fw-h723',
+        'linux-package', 'ros', 'ros-deb', 'fw-h723', 'fixture',
     }
 
     @classmethod
