@@ -118,9 +118,12 @@ class BenchLockTest(unittest.TestCase):
         }):
             os.environ.pop(OWNER_ENV, None)
             os.environ.pop(FIXTURE_OWNER_ENV, None)
+            os.environ.pop('DRIVELINK_H723_BENCH_LOCK', None)
             self.assertEqual(fixture_lock_path(), fix_path.resolve())
-            h723_path = resource_lock_path('h723')
-            self.assertEqual(h723_path.name, 'bench-h723.lock')
+            fake_root = self.lock_path.parents[1]
+            with mock.patch('bench.lock._primary_worktree_root', return_value=fake_root):
+                h723_path = resource_lock_path('h723')
+            self.assertEqual(h723_path, fake_root / 'build' / 'hil' / 'bench-h723.lock')
             with self.assertRaises(ValueError):
                 resource_lock_path('aux')
 
