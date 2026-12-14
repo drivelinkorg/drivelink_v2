@@ -63,7 +63,7 @@ class AffectedTest(unittest.TestCase):
             (self.root / name).write_text('v2')
         self.git('commit', '-q', '-am', 'change')
         selected_checks, own, reason = ci_affected.affected('base')
-        return selected_checks, ci_affected.ci_jobs(selected_checks, own), reason
+        return selected_checks, ci_affected.ci_jobs(selected_checks, own, pr=True), reason
 
     def run_cli(self, *args):
         out, err = Output(), io.StringIO()
@@ -286,9 +286,10 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('fixture', selected_checks)
         for job in ('native-tests', 'host-linux-tests', 'agent', 'linux-package',
                     'linux-install', 'apt-repo', 'ros', 'ros-deb', 'apt-install',
-                    'guide-preview', 'firmware-package', 'fw-h723', 'fixture'):
+                    'fw-h723', 'fixture'):
             self.assertTrue(jobs[job], job)
-        for job in ('host-windows-tests', 'host-windows-package', 'firmware'):
+        for job in ('host-windows-tests', 'host-windows-package', 'firmware', 'guide-preview',
+                    'firmware-package'):
             self.assertFalse(jobs[job], job)
 
         self.git('reset', '-q', '--hard', 'base')
@@ -308,10 +309,23 @@ class AffectedTest(unittest.TestCase):
         self.assertTrue(jobs['linux-package'])
 
     def test_a_job_pulls_in_the_jobs_it_needs(self):
+        selected_checks, jobs, _ = self.change('tools/package_fw.py')
+        self.assertIn('guide-preview', self.running(jobs))
+        self.assertTrue({'host-linux-tests', 'firmware-package', 'apt-repo',
+                         'linux-package', 'ros-deb'} <= self.running(jobs))
+
+    def test_a_guide_change_on_a_pr_leaves_the_guide_preview_to_docs_yml(self):
         selected_checks, jobs, _ = self.change('guide/index.md')
         self.assertEqual(selected_checks, ['gen', 'guide'])
-        self.assertEqual(self.running(jobs), {'native-tests', 'guide-preview', 'host-linux-tests',
-                                              'firmware-package', 'apt-repo', 'linux-package', 'ros-deb'})
+        self.assertEqual(self.running(jobs), {'native-tests'})
+        # Pushes, tags and workflow_dispatch (no base) and ci:full still run it.
+        self.assertTrue(ci_affected.ci_jobs(selected_checks)['guide-preview'])
+        result, _ = self.run_cli('base')
+        self.assertFalse(result['jobs']['guide-preview'])
+        result, _ = self.run_cli('base', '--full')
+        self.assertTrue(all(result['jobs'].values()))
+        result, _ = self.run_cli()
+        self.assertTrue(all(result['jobs'].values()))
 
     def test_setup_windows_selects_windows_jobs(self):
         selected_checks, jobs, _ = self.change('tools/setup_windows.py')
@@ -481,9 +495,22 @@ class CiJobsTest(unittest.TestCase):
                              for name in ci_affected.CI_JOBS[need].checks}
                 self.assertEqual(found, expected)
 
+    def test_docs_yml_checks_every_guide_input_on_prs(self):
+        # On a PR the guide check doesn't select guide-preview, so docs.yml must run for its inputs.
+        import yaml
+        doc = yaml.safe_load((config.ROOT / '.github/workflows/docs.yml').read_text(encoding='utf-8'))
+        paths = set((doc.get(True) or doc.get('on'))['pull_request']['paths'])
+        guide = next(c for c in checks.CHECKS if c.name == 'guide')
+        for path in guide.inputs:
+            if path in checks.VALIDATE_INPUTS:  # selects every job, guide-preview included
+                continue
+            with self.subTest(path):
+                self.assertTrue(path in paths or f'{path}/**' in paths, path)
+
     def test_a_job_s_own_inputs_are_what_its_steps_run(self):
         # Artifact-only inputs come from an upstream job's artifact rather than a direct invocation here.
-        artifact_inputs = {('guide-preview', 'tools/package_fw.py')}
+        artifact_inputs = {('guide-preview', 'tools/package_fw.py'),
+                           ('guide-preview', 'guide/screenshots.json')}  # host-linux-tests renders it
         for job, spec in ci_affected.CI_JOBS.items():
             script = '\n'.join(str(step.get('run', '')) for step in self.jobs[job]['steps'])
             for path in spec.inputs:
@@ -494,6 +521,7 @@ class CiJobsTest(unittest.TestCase):
 
     def test_every_script_run_by_a_job_or_its_actions_selects_that_job(self):
         import yaml
+        guide_inputs = next(c for c in checks.CHECKS if c.name == 'guide').inputs
         script_re = re.compile(r'(?:tools|host|firmware)/[A-Za-z0-9_./-]+\.(?:py|sh)')
         action_steps = {}
         for action_yml in (config.ROOT / '.github/actions').glob('*/action.yml'):
@@ -542,6 +570,12 @@ class CiJobsTest(unittest.TestCase):
                             selected_checks, own, _ = ci_affected.affected('base')
                             jobs = ci_affected.ci_jobs(selected_checks, own)
                             self.assertTrue(jobs[job], f'changing {rel} did not select {job}')
+                            pr_jobs = ci_affected.ci_jobs(selected_checks, own, pr=True)
+                            if not pr_jobs[job]:
+                                # Only a job its checks don't select on PRs (guide-preview),
+                                # for a script docs.yml checks on the PR instead.
+                                self.assertFalse(ci_affected.CI_JOBS[job].pr_checks, rel)
+                                self.assertIn(rel, guide_inputs, rel)
                             subprocess.run(['git', 'reset', '-q', '--hard', 'base'],
                                            cwd=root, check=True, capture_output=True)
 

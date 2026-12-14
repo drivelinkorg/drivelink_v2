@@ -27,6 +27,8 @@ jobs:
   # --affected) and only its amd64 matrix cells. Labelling a PR `ci:full` runs
   # every job on every architecture, on demand (--affected --full). Pushes to
   # main, tags, and workflow_dispatch run every job on every architecture.
+  # A guide change alone doesn't select guide-preview on a PR; docs.yml is the
+  # guide's PR check.
   changes:
     name: Select the jobs to run
     if: github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ci:full'
