@@ -28,7 +28,7 @@ phase. The phase's planning stage re-rates it.
 | V4 | CI matrix and size check | V3 | 3 | 6 | merged | [#281](https://github.com/drivelinkorg/drivelink_v2/pull/281) |
 | V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | merged | [#271](https://github.com/drivelinkorg/drivelink_v2/pull/271) |
 | V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | planned | |
-| V7 | HIL runner support | V2 | 4 | 6 | planned | |
+| V7 | HIL runner support | V2 | 4 | 6 | merged | [#279](https://github.com/drivelinkorg/drivelink_v2/pull/279) |
 | V8 | Guide | V3, V5 | 2 | 5 | planned | |
 | V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | planned | |
 | V10 | Promote `esp32s3_images` → `main` | V9 | 3 | 8 | planned | |
@@ -150,6 +150,16 @@ order; the host applies it with the `closed_groups` arguments of `pinFlags`,
 found closes `psram` (stricter than design §7), and the phase plan was
 written without a planning round with the user ([phase-V5.md](phase-V5.md)).
 
+**V7 (HIL runner on both images, [phase-V7.md](phase-V7.md)).**
+`tools/hil.py` builds `normal` and `bench` on r8-xip and adds the `generic`
+runner image (normal firmware on generic). Nightly reruns the normal-image
+cases on generic; the paths in `AFFECTED_GENERIC` also run the bare cases
+there (`run --generic` by hand). `hil.py release-check [REV]` needs a
+passing nightly of the commit on both images. Known limits: the OTA case
+runs only from r8-xip; r2-xip has no runner image. Deferred to V9, in the
+[hardware checklist](../hardware-checklist.md#esp32-s3-images-v7-hil-runner-on-both-images):
+every real run.
+
 ## Notes for later phases
 
 - **All phases.** Record each hardware check you defer in the
@@ -162,3 +172,5 @@ written without a planning round with the user ([phase-V5.md](phase-V5.md)).
 - **V9.** Deferred hardware checks, added by each phase as it closes:
   - V5: [both pin groups close at boot on the N16R8 bench board and a
     layout on GPIO33–37 or GPIO26 is refused](../hardware-checklist.md#esp32-s3-images-pin-groups-v5).
+  - V7: [nightly on both images, a changed-path run on generic and the
+    release check](../hardware-checklist.md#esp32-s3-images-v7-hil-runner-on-both-images).
