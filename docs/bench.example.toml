@@ -29,9 +29,11 @@ pwm = 39
 dir = 40
 servo = 16
 
-# Keep the roles above on physically unconnected GPIOs. If Harness v1 is
-# wired after approval, move these five pins out of both unconnected and
-# harness.roles. Give the bare smoke tests separate unconnected pins.
+# Keep bare roles on physically unconnected GPIOs. When Harness v1 is wired and
+# qualified, keep those five pins out of both unconnected and harness.roles,
+# declare them under [harness.fixture_roles], add "fixture" to equipment.tags,
+# and give the bare smoke tests separate unconnected pins (for example pwm=6,
+# dir=7, leaving >= 14 eligible pins in motor_smoke.POOL_PINS).
 # [harness.fixture_roles]
 # pwm = 39
 # dir = 40

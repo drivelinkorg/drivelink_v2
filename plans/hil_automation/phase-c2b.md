@@ -1,7 +1,8 @@
 # Phase C2b — Harness v1 and fixture coverage in nightly
 
-Next: Obtain the 330 Ω series resistors. Then qualify the updated Pico 2
-before wiring the five Harness v1 signal channels.
+Next: Phase C2b complete on qualified Harness v1 (`20261214-121031-b948987`
+`fixture` `9/9`, `20261214-121343-b948987` `nightly` `58/58` + `1` deferred
+`test_ota_bench`); next is [Phase D](phase-d.md) (plant, BNO055 and UART emulators).
 
 ## Decisions
 
@@ -33,19 +34,19 @@ before wiring the five Harness v1 signal channels.
   overlaps and widen the motor pool's candidate list. Cross-check the bulk
   stream against final edge counts and pin levels, including drained edges
   and reset summary intervals. Cover these changes in `hil-unit`.
-- [ ] Reflash the updated Pico and verify USB teardown, overflow and loss
+- [x] Reflash the updated Pico and verify USB teardown, overflow and loss
   reporting, acquisition expiry and final-edge capture. For the 20 ns
   burst, require a programmed width of 20 ns, 10,000 reported pulses and
   zero TX underruns. Check Pico-reported counts and underruns for 500 kHz
   finite and continuous runs across DMA handoffs. Exercise release and
   restart from a high output and record the board's reported state.
-- [ ] Obtain wiring and direct bench approval. Keep the bench unloaded and
+- [x] Obtain wiring and direct bench approval. Keep the bench unloaded and
   wire GP6–10 to S3 GPIO39, 40, 16, 17 and 18 with the specified resistors.
   Verify the matching boards and roles, self-qualification and at least
   60 seconds of host clock comparison within 0.5%. Measure the independent
   S3-to-Pico PWM and servo comparison within 0.2% frequency and 1 µs pulse
   width. Record the evidence before qualifying the map.
-- [ ] Implement and qualify the live PWM, servo, reversal, DISARM, watchdog
+- [x] Implement and qualify the live PWM, servo, reversal, DISARM, watchdog
   and encoder cases. Hold capture runs below 70 seconds. Use ordered S3
   time pings and Pico clock samples to bound DISARM replies and final
   watchdog commands in capture ticks. Check 10 ms explicit DISARM, the
@@ -55,11 +56,11 @@ before wiring the five Harness v1 signal channels.
   fixture startup and release as generated transitions. Check S3 counts
   across the 500 kHz handoffs and exercise glitch rejection with widths the
   boards can observe.
-- [ ] Qualify runner recovery with an intentional `bench-stall`. Prove the
+- [x] Qualify runner recovery with an intentional `bench-stall`. Prove the
   one EN pulse caused a reboot, verify the board and slot, and restore the
   normal image, saved layout and disarmed state. Keep the recovery record
   if restoration cannot be verified.
-- [ ] Replace the deferred report entries with the verified cases. Require
+- [x] Replace the deferred report entries with the verified cases. Require
   the qualified nightly inventory to produce actual fixture results
   alongside the bare smoke tests. Missing or mismatched hardware or failed
   self-qualification on that inventory is a coverage failure. Log the
@@ -67,8 +68,10 @@ before wiring the five Harness v1 signal channels.
 
 ## Validation
 
-Run `python tools/validate.py --only hil-unit` on Windows and `quick` before
-pushing. The affected CI jobs gate the reporting PR. This work does not
-claim physical qualification. See the
-[fixture verification checklist](../hardware-checklist.md#fixture-review-follow-up-verification)
-for the pending hardware checks.
+Ran `python tools/validate.py --only fixture`, `python tools/validate.py --only hil-unit`,
+and `python tools/validate.py quick` on Windows, plus live bench suites `--suite fixture`
+(`20261214-121031-b948987`: `9/9` pass) and `--suite nightly` (`20261214-121343-b948987`:
+`58/58` pass, `1` deferred `test_ota_bench`) with `hil.py review` exit `0`. Physical
+`20 ns` waveform verification and elevated host-only `pnputil` USB bus-reset/suspend
+without VBUS removal remain recorded as open items in the
+[fixture verification checklist](../hardware-checklist.md#fixture-review-follow-up-verification).

@@ -456,6 +456,43 @@ class FixtureClientTest(unittest.TestCase):
         self.assertFalse(qual.overall_pass)
         self.assertFalse(qual.pwm[0].passed)
 
+    def test_capture_expiry_clears_active_state_for_clean_close_and_restart(self):
+        calls = []
+
+        def handler(frame):
+            calls.append(MsgType(frame.msg_type))
+            if frame.msg_type == MsgType.CAPTURE_START_REQ:
+                mask, _ = struct.unpack('<2B', frame.payload)
+                return encode_frame(MsgType.CAPTURE_START_RSP, frame.seq, struct.pack('<2BQB', Status.OK, mask, 5000, 0))
+            if frame.msg_type == MsgType.CAPTURE_READ_REQ:
+                return encode_frame(MsgType.CAPTURE_READ_RSP, frame.seq, struct.pack('<B', Status.ERR_BUSY))
+            if frame.msg_type == MsgType.CAPTURE_STOP_REQ:
+                if calls.count(MsgType.CAPTURE_START_REQ) == 1:
+                    return encode_frame(MsgType.CAPTURE_STOP_RSP, frame.seq, struct.pack('<B', Status.ERR_BUSY))
+                summary = build_channel_summary(edges=0, cycles=0, period_sum=0, high_sum=0)
+                return encode_frame(MsgType.CAPTURE_STOP_RSP, frame.seq, struct.pack('<BQB', Status.OK, 6000, 1) + summary)
+            raise AssertionError(f'unexpected msg_type {frame.msg_type}')
+
+        with FixtureClient(stream=FakeSerialStream(handler)) as client:
+            client.capture_start(0x01, stream_bulk=True)
+            with self.assertRaises(FixtureError) as ctx:
+                client.capture_stop()
+            self.assertEqual(ctx.exception.status, Status.ERR_BUSY)
+            self.assertFalse(client._capture_active)
+
+            # Restart works without ERR_BUSY on client state, and capture_read expiry also clears active state.
+            client.capture_start(0x01)
+            with self.assertRaises(FixtureError) as ctx2:
+                client.capture_read(0x01)
+            self.assertEqual(ctx2.exception.status, Status.ERR_BUSY)
+            self.assertFalse(client._capture_active)
+
+            client.capture_start(0x01)
+            res = client.capture_stop()
+            self.assertEqual(res.stop_uptime_us, 6000)
+
+        self.assertEqual(calls.count(MsgType.CAPTURE_STOP_REQ), 2)
+
 
 class FixtureReductionTest(unittest.TestCase):
     def test_verify_host_clock_60s_and_short_dev_window(self):

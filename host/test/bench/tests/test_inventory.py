@@ -94,8 +94,13 @@ class InventoryTest(unittest.TestCase):
         inv = load_inventory(self.write_toml(valid))
         self.assertEqual(inv.harness.fixture_roles, HARNESS_V1_SIGNAL_PINS)
         self.assertEqual(inv.pin_for('pwm'), 1)
+        self.assertEqual(inv.fixture_pin_for('pwm'), 39)
+        self.assertEqual(inv.fixture_pin_for('enc_a'), 17)
+        self.assertEqual(inv.fixture_qualification_reasons(), [])
         self.assertEqual(inv.unattended_pin_reasons(('pwm', 'dir', 'servo')), [])
         self.assertEqual(inv.pool_pins((16, 39, 40, 17, 18)), ())
+        unqualified = load_inventory(EXAMPLE_TOML)
+        self.assertTrue(any('fixture_roles' in r for r in unqualified.fixture_qualification_reasons()))
         for bad in (valid.replace('pwm = 1\n', 'pwm = 39\n'),
                     valid.replace('7, 41', '7, 16, 41'),
                     valid.replace('enc_b = 18', 'enc_b = 8'),

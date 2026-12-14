@@ -148,11 +148,17 @@ qualification. During A3 validation, obtain per-run pin approval before
 driving any outputs.
 
 On a wired Harness v1 bench, keep the bare motor and servo roles in
-`harness.roles` on separately verified unconnected pins. Record the fixture
-signal mapping in `harness.fixture_roles`. The inventory rejects any overlap
-with the bare roles or `harness.unconnected`. Check GPIOs 2, 6 and 7 before
-adding them to the bare pool. Declaring fixture roles does not qualify the
-harness.
+`harness.roles` on separately verified unconnected pins (for example,
+`pwm = 6`, `dir = 7`, `imu_sda = 8`, `imu_scl = 9`), keep `14` eligible pins in
+the bare motor pool, and record the fixture signal mapping in
+`harness.fixture_roles` (`pwm = 39`, `dir = 40`, `servo = 16`, `enc_a = 17`,
+`enc_b = 18`). The inventory rejects any overlap with the bare roles or
+`harness.unconnected`. Direct reset checks and `GPIO0` (`ENTER_BOOTLOADER`)
+still require per-run approval. Once Harness v1 is qualified, an unloaded,
+disarmed S3 whose identity matches `inventory.boards.main` may use one
+unattended open-drain `EN` reset pulse (`GP18` via `open_fixture_for_reset`,
+holding `bench.lock` before `fixture.lock`) strictly after an intentional
+`bench-stall`; unexpected loss of communication never authorizes a pulse.
 
 ## HIL runner and recovery
 
@@ -180,10 +186,14 @@ the run folders referenced by the hardware log. The report holds every attempt
 and points to pytest output, JUnit XML, stack captures, and bounded CLI
 transcripts. The run's summary line and drafted log row count the tests that
 passed only after a rerun; such a run still exits 0.
-Nightly also reports the planned C2b fixture coverage as deferred. These
-rows contain the pending qualification reason and no test attempts.
-`python tools/hil.py run --suite fixture` reports those rows without
-connecting to either board and exits 2 while qualification is pending.
+Nightly includes the nine qualified Harness v1 fixture cases (`test_fixture.py`,
+covering `normal` and `bench` `bench-stall` `EN` recovery) when the inventory
+declares `fixture` and qualified `harness.fixture_roles`. `python tools/hil.py
+run --suite fixture` runs only those fixture cases (`normal` and `bench`). On
+a `fixture`-tagged inventory, missing fixture ports, identity mismatches, missing
+`harness.fixture_roles`, or failed `SELF_QUAL` are coverage failures; inventories
+without `fixture` report fixture cases as deferred. The runner holds `bench.lock`
+before `fixture.lock` and records both board identities in `report.json`.
 The existing bare and UART cases still follow their normal nightly workflow.
 
 The stack floor is more than 1,024 free bytes. The normal and guarded S3 builds

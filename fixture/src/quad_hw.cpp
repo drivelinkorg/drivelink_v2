@@ -251,13 +251,14 @@ void stopHardware()
             hw_clear_bits(&dma_hw->ch[ch].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
             mask |= 1U << ch;
         }
+        // Sample TX stall and DMA transfer_count before abort resets it.
+        checkTxStall();
+        updateCounts(true);
         dma_hw->abort = mask;
         while ((dma_hw->abort & mask) != 0U) {
             tight_loop_contents();
         }
         dma_hw->intr = mask;
-        checkTxStall();
-        updateCounts(true);
         g_active = false;
         pio_sm_clear_fifos(pio1, kQuadSm);
         pio_sm_set_consecutive_pindirs(pio1, kQuadSm, g_pin_base, 2U, false);

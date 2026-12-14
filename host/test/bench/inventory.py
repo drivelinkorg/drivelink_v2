@@ -20,7 +20,6 @@ _MAX_GPIO = 48
 # USB 19-20, flash/PSRAM 26-37, UART0 43-44). A unit test keeps the two in step.
 RESERVED_GPIOS = frozenset({19, 20, *range(22, 38), 43, 44})
 HARNESS_V1_SIGNAL_PINS = {'pwm': 39, 'dir': 40, 'servo': 16, 'enc_a': 17, 'enc_b': 18}
-FIXTURE_SIGNAL_DEFERRAL = 'Harness v1 physical qualification pending (C2b)'
 
 
 @dataclass(frozen=True)
@@ -112,6 +111,19 @@ class Inventory:
         if role not in self.harness.roles:
             raise KeyError(f'harness role {role!r} is not declared in {self.path}')
         return self.harness.roles[role]
+
+    def fixture_pin_for(self, role: str) -> int:
+        if role not in self.harness.fixture_roles:
+            raise KeyError(f'harness fixture role {role!r} is not declared in {self.path}')
+        return self.harness.fixture_roles[role]
+
+    def fixture_qualification_reasons(self) -> list[str]:
+        reasons = self.unattended_pin_reasons(())
+        if self.fixture is None or self.fixture.board_id is None:
+            reasons.append('missing [fixture] board identity in inventory')
+        if self.harness.revision != 'v1' or self.harness.fixture_roles != HARNESS_V1_SIGNAL_PINS:
+            reasons.append('missing Harness v1 fixture_roles signal map in inventory')
+        return reasons
 
     def pool_pins(self, eligible):
         return tuple(pin for pin in eligible if pin in self.harness.unconnected)

@@ -111,25 +111,37 @@ def test_needs_pins():
     assert 'pin-approval-required: pass --confirm-pins after verifying bare board' in by_name['test_needs_pins']
 
 
-def test_fixture_tag_and_direct_pin_confirmation_cannot_bypass_qualification(tmp_path: Path) -> None:
+def test_fixture_tag_requires_confirm_pins_or_runner_lock_and_never_defers_missing_roles(tmp_path: Path) -> None:
     code = """
 import pytest
 
 @pytest.mark.hil(needs=('bare', 'fixture'), targets=('bench',))
-def test_fixture_signal():
-    pytest.fail('the fixture case must remain deferred')
+def test_fixture_signal(fixture):
+    pass
 """
-    inventory = EXAMPLE_TOML.read_text(encoding='utf-8').replace(
-        'tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]')
+    inventory = (EXAMPLE_TOML.read_text(encoding='utf-8')
+                 .replace('usb_serial = "5A7B000001"', 'port = "COM99"')
+                 .replace('tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]'))
     suite, inv_path = _write_temp_suite(tmp_path, code, inventory)
-    evidence = tmp_path / 'evidence'
-    result = _run_pytest(suite, '--target', 'bench', '--inventory', str(inv_path),
-                         '--confirm-pins', '--evidence', str(evidence))
-    assert result.returncode == 0, (result.stdout, result.stderr)
-    by_case = json.loads((evidence / 'deferred.json').read_text(encoding='utf-8'))['deferred']
+
+    # Without --confirm-pins, direct pytest defers for pin approval.
+    ev1 = tmp_path / 'ev1'
+    res1 = _run_pytest(suite, '--target', 'bench', '--inventory', str(inv_path), '--evidence', str(ev1))
+    assert res1.returncode in (0, 5), (res1.stdout, res1.stderr)
+    by_case = json.loads((ev1 / 'deferred.json').read_text(encoding='utf-8'))['deferred']
     assert [(row['nodeid'], row['reasons']) for row in by_case] == [
-        ('test_sample.py::test_fixture_signal', ['Harness v1 physical qualification pending (C2b)'])
+        ('test_sample.py::test_fixture_signal', ['pin-approval-required: pass --confirm-pins after verifying wired fixture'])
     ]
+
+    # With --confirm-pins, missing fixture_roles fails as a setup error rather than deferring.
+    ev2 = tmp_path / 'ev2'
+    res2 = _run_pytest(suite, '--target', 'bench', '--inventory', str(inv_path),
+                       '--confirm-pins', '--cli', 'fake-cli',
+                       '--lock-path', str(tmp_path / 'bench.lock'),
+                       '--evidence', str(ev2))
+    assert res2.returncode != 0
+    assert 'missing Harness v1 fixture_roles' in (res2.stdout + res2.stderr)
+    assert json.loads((ev2 / 'deferred.json').read_text(encoding='utf-8'))['deferred'] == []
 
 
 def test_allow_powered_refused_without_tty(tmp_path: Path) -> None:

@@ -1317,7 +1317,14 @@ class FixtureClient:
 
     def capture_stop(self) -> CaptureStopResult:
         payload = self._request(MsgType.CAPTURE_STOP_REQ)
-        res = decode_capture_stop_payload(payload)
+        try:
+            res = decode_capture_stop_payload(payload)
+        except FixtureError as exc:
+            if exc.status in (Status.ERR_BUSY, Status.ERR_BAD_ARG):
+                self._capture_active = False
+                self._capture_mask = 0
+                self._streaming_mask = 0
+            raise
         self._capture_active = False
         mask, self._capture_mask = self._capture_mask, 0
         stream_mask, self._streaming_mask = self._streaming_mask, 0
@@ -1345,7 +1352,14 @@ class FixtureClient:
     def capture_read(self, chan_mask: int, *, reset_summary: bool = False) -> CaptureReadResult:
         req = struct.pack('<2B', chan_mask, 1 if reset_summary else 0)
         payload = self._request(MsgType.CAPTURE_READ_REQ, req)
-        result = decode_capture_read_payload(payload)
+        try:
+            result = decode_capture_read_payload(payload)
+        except FixtureError as exc:
+            if exc.status in (Status.ERR_BUSY, Status.ERR_BAD_ARG):
+                self._capture_active = False
+                self._capture_mask = 0
+                self._streaming_mask = 0
+            raise
         if reset_summary:
             expected = {ch for ch in range(MAX_CAPTURE_CHANNELS) if chan_mask & (1 << ch)}
             if {channel.chan for channel in result.channels} != expected:

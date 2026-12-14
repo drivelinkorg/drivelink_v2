@@ -32,8 +32,16 @@ from bench import (  # noqa: E402
     write_json,
 )
 
-from bench.lock import bench_lock_path, delegated_owner, recovery_path, require_recovered
-from bench.inventory import FIXTURE_SIGNAL_DEFERRAL
+from bench.fixture import Capability, ClockReading, FixtureClient, FixtureHello
+from bench.lock import (
+    BenchLockError as _FixtureLockError,
+    bench_lock_path,
+    delegated_fixture_owner,
+    delegated_owner,
+    fixture_lock_path,
+    recovery_path,
+    require_recovered,
+)
 from bench.safety import checked_board, verify_snapshot
 
 VALID_IMAGES = ('normal', 'bench', 'hil-app', 'aux-spi', 'aux-i2c')
@@ -51,12 +59,20 @@ class BenchContext:
     inventory: Inventory | None
     protocol_port: str | None
     aux_console_port: str | None
+    fixture_port: str | None
     image: str
     evidence_root: Path
     ota_baseline: str | None
     ota_candidate: str | None
     confirm_pins: bool
     allow_powered: bool
+
+
+@dataclass
+class FixtureSession:
+    client: FixtureClient
+    hello: FixtureHello
+    session_clock_start: ClockReading
 
 
 class EvidenceRecorder:
@@ -268,10 +284,10 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             missing_tags = inventory.missing_tags(needs)
             if missing_tags:
                 reasons.append('missing-tag: ' + ', '.join(missing_tags))
-            elif 'fixture' in needs:
-                reasons.append(FIXTURE_SIGNAL_DEFERRAL)
             if image != active_image:
                 reasons.append(f'image: requires {image}, active {active_image}')
+            if 'fixture' in needs and not missing_tags and not config._hil_owner and not confirm_pins:
+                reasons.append('pin-approval-required: pass --confirm-pins after verifying wired fixture')
             if drives or pool:
                 if config._hil_owner:
                     reasons.extend(inventory.unattended_pin_reasons(drives))
@@ -377,6 +393,7 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
             inventory=None,
             protocol_port=None,
             aux_console_port=None,
+            fixture_port=None,
             image=config.getoption('--image'),
             evidence_root=evidence_root,
             ota_baseline=config.getoption('--ota-baseline'),
@@ -407,7 +424,14 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
             except RuntimeError:
                 return None
 
+        def optional_fixture_port(spec):
+            try:
+                return spec.resolve_port() if spec else None
+            except RuntimeError:
+                return None
+
         aux_console_port = optional_port(inventory.aux.console) if inventory.aux and inventory.has_tag('aux-pair') else None
+        fixture_port = optional_fixture_port(inventory.fixture) if inventory.has_tag('fixture') else None
         yield BenchContext(
             target='bench',
             cli_path=cli_path,
@@ -417,6 +441,7 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
             inventory=inventory,
             protocol_port=protocol_port,
             aux_console_port=aux_console_port,
+            fixture_port=fixture_port,
             image=config.getoption('--image'),
             evidence_root=evidence_root,
             ota_baseline=config.getoption('--ota-baseline'),
@@ -524,3 +549,49 @@ def aux_console(bench: BenchContext, evidence: EvidenceRecorder) -> ConsoleHelpe
         evidence.defer('missing aux console port in inventory')
     assert bench.aux_console_port is not None
     return ConsoleHelper(bench.aux_console_port, evidence, 'aux_console.log')
+
+
+@pytest.fixture(scope='session')
+def fixture(request: pytest.FixtureRequest, bench: BenchContext) -> FixtureSession:
+    if bench.target != 'bench' or bench.inventory is None:
+        pytest.skip('fixture is only available for --target bench')
+    reasons = bench.inventory.fixture_qualification_reasons()
+    if not bench.inventory.has_tag('fixture'):
+        reasons.insert(0, 'missing equipment tag: fixture')
+    if reasons:
+        pytest.fail('; '.join(reasons))
+    if not bench.fixture_port:
+        pytest.fail('qualified fixture port unavailable')
+    assert bench.inventory.fixture is not None and bench.inventory.fixture.board_id is not None
+
+    fix_lock_path = fixture_lock_path()
+    lock = None
+    if request.config._hil_owner:
+        try:
+            delegated_fixture_owner(fix_lock_path)
+        except _FixtureLockError as exc:
+            pytest.fail(str(exc))
+    else:
+        lock = BenchLock(fix_lock_path, command='pytest fixture')
+        try:
+            lock.acquire()
+        except _FixtureLockError as exc:
+            pytest.fail(str(exc))
+
+    client = None
+    try:
+        client = FixtureClient(bench.fixture_port).open()
+        hello = client.hello(expected_board_id=bench.inventory.fixture.board_id)
+        required_caps = (
+            Capability.RESET_LINES | Capability.SELF_QUAL | Capability.CAPTURE
+            | Capability.GPIO | Capability.QUADRATURE | Capability.CLOCK
+        )
+        if (hello.capabilities & required_caps) != required_caps:
+            pytest.fail(f'fixture capabilities {hello.capabilities:#x} missing required bits {required_caps:#x}')
+        session_clock_start = client.get_clock()
+        yield FixtureSession(client=client, hello=hello, session_clock_start=session_clock_start)
+    finally:
+        if client is not None:
+            client.close()
+        if lock is not None:
+            lock.release()
