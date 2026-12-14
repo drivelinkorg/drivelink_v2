@@ -7,7 +7,7 @@
     viewBox="0 0 780 340"
     fill="none"
     role="img"
-    aria-label="DriveLink safety and arming state machine: Disarmed transitions to Armed only when all ARM preconditions pass (valid layout, at least one command group, no fault, pending reboot, OTA gate, or safe mode); Armed returns to Disarmed via fast DISARM 0x03 or unlatched WatchdogTimeout (200 ms default); LoopStalled (>3 periods + 5 ms), DriverFault, or ReadFailed latch Fault with outputs forced low until cleared via ACK_FAULT when disarmed and condition clear; 3 consecutive crash resets within 30 s enter Safe Mode with zero loops running until EXIT_SAFE_MODE reboots"
+    aria-label="DriveLink safety and arming state machine: Disarmed transitions to Armed only when all ARM preconditions pass (valid layout, at least one command group, no fault, pending reboot, OTA gate, link trial, or safe mode); Armed returns to Disarmed via fast DISARM 0x03, unlatched WatchdogTimeout (200 ms default), or a lost USB link; LoopStalled (>3 periods + 5 ms), DriverFault, ReadFailed, or a lost aux link (link_aux.LinkLost) latch Fault with outputs forced low until cleared via ACK_FAULT when disarmed and condition clear; 3 consecutive crash resets within 30 s enter Safe Mode with zero loops running while params and the layout stay editable, until EXIT_SAFE_MODE reboots"
   >
     <defs>
       <pattern id="safe-dots" width="16" height="16" patternUnits="userSpaceOnUse">
@@ -54,7 +54,7 @@
     <rect x="238" y="34" width="304" height="62" rx="9" fill="var(--dg-pill-bg)" stroke="var(--dg-emerald-stroke)" stroke-width="1.2" stroke-dasharray="4 3" />
     <text x="390" y="51" text-anchor="middle" fill="var(--dg-emerald-text)" font-size="9.8" font-weight="700">ARM — all preconditions required</text>
     <text x="390" y="67" text-anchor="middle" fill="var(--dg-text)" font-size="9">Valid layout · ≥1 cmd group · no active fault</text>
-    <text x="390" y="83" text-anchor="middle" fill="var(--dg-muted)" font-size="8.8">No pending reboot · no OTA gate · not safe mode</text>
+    <text x="390" y="83" text-anchor="middle" fill="var(--dg-muted)" font-size="8.8">No reboot pending · no OTA · no link trial · not safe mode</text>
     <path d="M 542 66 L 576 66" stroke="var(--dg-emerald-stroke)" stroke-width="1.8" marker-end="url(#safe-arr-emerald)" />
 
     <!-- ================================================================ -->
@@ -62,7 +62,7 @@
     <!-- ================================================================ -->
     <path d="M 580 112 L 204 112" stroke="var(--dg-amber-stroke)" stroke-width="1.8" marker-end="url(#safe-arr-amber)" />
     <rect x="224" y="101" width="332" height="22" rx="6" fill="var(--dg-amber-bg)" stroke="var(--dg-amber-stroke)" stroke-width="1" />
-    <text x="390" y="115.5" text-anchor="middle" class="dg-mono" fill="var(--dg-amber-text)" font-size="8.8" font-weight="600">DISARM (0x03 RX fast path) or WatchdogTimeout (unlatched)</text>
+    <text x="390" y="115.5" text-anchor="middle" class="dg-mono" fill="var(--dg-amber-text)" font-size="8.8" font-weight="600">DISARM 0x03 · WatchdogTimeout · USB link lost (unlatched)</text>
 
     <!-- ================================================================ -->
     <!-- Fault Transitions (y=122..192, non-crossing)                     -->
@@ -92,8 +92,8 @@
 
     <text x="38" y="241" fill="var(--dg-text)" font-size="9.5" font-weight="600">Disarming fault sources (synchronous interlock):</text>
     <text x="38" y="259" class="dg-mono" fill="var(--dg-text)" font-size="8.8">• core.LoopStalled       (&gt;3 loop periods + 5 ms)</text>
-    <text x="38" y="276" class="dg-mono" fill="var(--dg-text)" font-size="8.8">• actuator.DriverFault   (MCPWM or DIR GPIO failure)</text>
-    <text x="38" y="293" class="dg-mono" fill="var(--dg-text)" font-size="8.8">• feedback.ReadFailed    (PCNT encoder read failure)</text>
+    <text x="38" y="276" class="dg-mono" fill="var(--dg-text)" font-size="8.8">• *.DriverFault / *.ReadFailed (driver or encoder)</text>
+    <text x="38" y="293" class="dg-mono" fill="var(--dg-text)" font-size="8.8">• link_aux.LinkLost       (aux link lost while armed)</text>
     <text x="38" y="311" fill="var(--dg-muted)" font-size="9">Stays latched after condition clears until explicit ACK_FAULT.</text>
 
     <!-- ================================================================ -->
@@ -106,7 +106,7 @@
 
     <text x="502" y="241" fill="var(--dg-text)" font-size="9.5" font-weight="600">Trigger: 3× crash resets (&lt;30 s)</text>
     <text x="502" y="257" fill="var(--dg-muted)" font-size="8.8">Panic / WDT reset counter clears after 30 s</text>
-    <text x="502" y="276" class="dg-mono" fill="var(--dg-text)" font-size="8.7">Open: GET_INFO · NVS config · OTA</text>
+    <text x="502" y="276" class="dg-mono" fill="var(--dg-text)" font-size="8.7">Open: GET_INFO · params · layout · OTA</text>
     <text x="502" y="293" fill="var(--dg-rose-text)" font-size="9">Blocked: ARM &amp; periodic loops</text>
     <text x="502" y="311" class="dg-mono" fill="var(--dg-emerald-text)" font-size="8.8" font-weight="600">Exit: EXIT_SAFE_MODE → reboot</text>
   </svg>

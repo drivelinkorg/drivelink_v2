@@ -1,6 +1,6 @@
 ---
 title: Modules, instances, and loops
-description: Learn how module types, configured instances, parameters, signals, and dual-core loops work on the ESP32-S3.
+description: Learn how module types, configured instances, parameters, signals, and loops work, and how loops use the board's cores.
 ---
 
 import LoopArchitectureDiagram from '../../../components/diagrams/LoopArchitectureDiagram.astro';
@@ -11,8 +11,14 @@ A **module type** describes a function the board knows how to run, such as a qua
 
 A **loop** runs its instances on a schedule. A loop set to 1,000 Hz runs 1,000 times per second. A real-time control loop serves timing-sensitive motor work. A slower sensor loop can read the [IMU](/drivelink_v2/concepts/imu/) without delaying the motor loop. Some module types, such as `actuator.servo_pwm`, work in either a real-time loop or a non-real-time loop.
 
+Each loop’s `core` setting chooses the processor core it runs on. The ESP32-S3 has two cores, and its factory layout runs the control loop on `core_1` and the sensor loop on `core_0`. A board with a single core refuses `core_1` with **This board does not have a second core**. The diagram below shows the ESP32-S3.
+
 <LoopArchitectureDiagram />
 
 The board tells the app what types and settings it supports. A **parameter** is a setting you can change, such as a pin. A **signal** is a value you can read, such as measured speed. On **Layout**, a controller’s wiring choices connect it to other instances. The motor, encoder, and controller for one wheel belong in the same control loop. Standalone directly-commanded actuators such as `actuator.servo_pwm` take commands directly and do not wire into a controller.
+
+A type that uses hardware also needs a **unit**, the peripheral block that serves its pins, such as the MCPWM operator behind a motor’s PWM pin. You choose the pin and the unit yourself, and the board checks both against its own pin table and refuses a pin or unit it can’t use.
+
+The aux types, such as `link.aux` and `actuator.aux_pwm_dir`, reach an **aux controller**, a second board that the main board drives over a `bus.spi` or `bus.i2c` instance.
 
 [Build your layout](/drivelink_v2/pc/layout/) to see how those pieces fit.

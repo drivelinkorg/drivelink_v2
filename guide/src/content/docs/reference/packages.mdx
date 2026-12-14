@@ -10,17 +10,30 @@ Use this page to choose packages for your computer and check whether a device or
 | Component | Where to get it |
 | --- | --- |
 | Firmware | The ESP32-S3 release ZIP. Use the merged image to [flash a new board](/drivelink_v2/flash/) and the app image to [update](/drivelink_v2/pc/update/). |
-| Desktop app | The Windows x64 installer or the `drivelink` package for Ubuntu 26.04 on `amd64` or `arm64`. |
-| Agent and companion CLI | `drivelink-agent` and `drivelink-cli` for Ubuntu 24.04 or 26.04 on `amd64` or `arm64`. |
+| Desktop app | The Windows x64 installer, which also installs `drivelink-cli` and `drivelink-vdev`, or the `drivelink` package for Ubuntu 26.04 on `amd64` or `arm64`. |
+| Agent and companion CLI | `drivelink-agent` and `drivelink-cli` for Ubuntu 24.04 or 26.04 on `amd64` or `arm64`. The `drivelink-cli` package also holds `drivelink-vdev`. The agent runs on Linux only. |
 | ROS 2 | `drivelink-protocol`, `drivelink-hwcaps`, `drivelink`, `drivelink-hardware`, and `drivelink-bringup`, prefixed in `apt` with `ros-lyrical-` or `ros-jazzy-`. The bringup package installs the others. |
 
-Get files for the same release from [Downloads](/drivelink_v2/downloads/) or the [signed apt repository](/drivelink_v2/apt/). A firmware and app mismatch can prevent connecting. The remote connection also checks the agent protocol version.
+Get files for the same release from [Downloads](/drivelink_v2/downloads/) or the [signed apt repository](/drivelink_v2/apt/). The app, the CLI, the agent and ROS 2 each check the firmware’s core protocol version, and connect only when it matches exactly. The remote connection also checks the agent protocol version.
+
+## Device limits
+
+These limits apply to every board. Change a capacity limit in [Device settings](/drivelink_v2/pc/settings/), then save and reboot.
 
 | Limit | Reference |
 | --- | --- |
-| 4 device loops by default, including the two factory loops. You can raise the limit to 8. | Change it in [Device settings](/drivelink_v2/pc/settings/) and check the count in [Layout](/drivelink_v2/pc/layout/). |
+| 4 device loops by default, including the two factory loops. You can raise the limit to 8. | Check the count in [Layout](/drivelink_v2/pc/layout/). |
+| 16 module instances by default, across all loops (`limits.instances`). You can raise the limit to 64. | Check the count in [Layout](/drivelink_v2/pc/layout/). |
+| 8 subscription groups (`limits.sub_groups`, up to 31) and 8 command groups (`limits.cmd_groups`, up to 32) by default | Each connected client uses groups for live values and commands. Raise these if several clients share a device. |
+| Watchdog 20–1,000 ms, 200 ms by default | See [Arming and faults](/drivelink_v2/concepts/safety/). |
+| Agent up to 8 devices, 64 clients, and 16 connections per device. One client at a time holds the control lease of a device. | See [agent settings](/drivelink_v2/reference/agent/) and [sharing control](/drivelink_v2/pi/control/). |
+
+## ESP32-S3 hardware limits
+
+These values are for the ESP32-S3 board. Other boards have different hardware.
+
+| Limit | Reference |
+| --- | --- |
 | Up to 6 PWM + DIR instances and 4 quadrature feedback instances | Check the [reference build](/drivelink_v2/reference/bench/) for usable pins and electrical limits. |
 | Up to 8 RC PWM servo instances (`actuator.servo_pwm`) sharing up to 4 LEDC frequency timers | Uses LEDC, separate from the 6 MCPWM DC motor channels. See [Add and calibrate an RC servo](/drivelink_v2/pc/servo/). |
-| Agent up to 8 devices and one controller client per device | See [agent settings](/drivelink_v2/reference/agent/) and [sharing control](/drivelink_v2/pi/control/). |
-| Firmware UART at 921,600 baud by default (configurable in Device settings) | See [Device settings](/drivelink_v2/pc/settings/) and [Pi UART wiring](/drivelink_v2/pi/wire/). |
-| Watchdog 20–1,000 ms, 200 ms by default | See [Arming and faults](/drivelink_v2/concepts/safety/). |
+| UART link at 921,600 baud by default (configurable in Device settings) | Applies to a board linked by UART. See [Device settings](/drivelink_v2/pc/settings/) and [Pi UART wiring](/drivelink_v2/pi/wire/). |

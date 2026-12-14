@@ -1,14 +1,37 @@
 ---
 title: Firmware and serial
-description: Understand what DriveLink firmware does on the ESP32-S3 and how the serial link works over USB-to-UART.
+description: Understand what DriveLink firmware does on the ESP32-S3, how the serial link works over USB-to-UART, and how an update checks that an image fits the board.
 ---
+
+import { Aside } from '@astrojs/starlight/components';
+import Incomplete from '../../../components/Incomplete.astro';
 
 If you’re about to flash or connect an ESP32-S3, this page explains what goes on the board and what travels over the cable.
 
-**Firmware** is the program stored in the ESP’s flash memory. It starts when the board powers up. It handles the motor and sensor timing even when your computer is busy. The DriveLink desktop app runs on your computer and lets you see and configure the running board.
+**Firmware** is the program stored in the board’s flash memory. It starts when the board powers up. It handles the motor and sensor timing even when your computer is busy. The DriveLink desktop app runs on your computer and lets you see and configure the running board.
 
-**Serial** is a stream of bytes. The ESP and app have to agree on the speed, called the **baud rate**, and on the message format. The reference board uses a USB-to-UART bridge, a chip that converts your computer’s USB connection to the ESP’s serial connection. Windows gives the bridge a name like `COM3`. Ubuntu can show a path like `/dev/ttyUSB0`.
+**Serial** is a stream of bytes. The board and app have to agree on the speed, called the **baud rate**, and on the message format. The reference board uses a USB-to-UART bridge, a chip that converts your computer’s USB connection to the ESP’s serial connection. Windows gives the bridge a name like `COM3`. Ubuntu can show a path like `/dev/ttyACM0` or `/dev/ttyUSB0`.
+
+The firmware has no text console. It prints nothing on either USB port, so a serial monitor shows nothing. The board reports problems through DriveLink itself. In the app, open **Device** and select **Open faults** on the **Faults** card. From a terminal, run `drivelink-cli diag-entries`.
+
+## Flashing and updating
 
 **First flash** writes a complete image to the board and clears its saved settings. Later, **Firmware update** in the app installs the application image and keeps the saved layout.
+
+Each application image carries a DriveLink **app descriptor**, a short record that names the MCU and board the image was built for, its version and its build. Before an update, the app checks the descriptor against the connected board. The board checks it again before it accepts the image. A file without a descriptor, or one built for another MCU or board, is refused, and the board keeps running its current firmware. Images from the v0.3.2 release have no descriptor, so you can’t install them with **Firmware update**.
+
+<Aside type="caution" title="Warning">
+  The first update from v0.3.2 firmware to this firmware resets the board’s saved layout to its factory layout, which holds only the control and sensor loops. Before you update, write down your loops, instances and their settings so you can build the layout again. `drivelink-cli config export` from this release can’t read a v0.3.2 board. After this update, keep a copy with `drivelink-cli config export` before each update. [Update firmware](/drivelink_v2/pc/update/) explains how to move a v0.3.2 board.
+</Aside>
+
+## Other boards
+
+The packages target the ESP32-S3 board. DriveLink also supports other boards that are still in development.
+
+<Incomplete>
+**Works today:** a WeAct MiniSTM32H723 board runs the firmware and connects over the MCU’s own USB port, with no USB-to-UART bridge. An **aux controller**, a second ESP32-S3 that the main board drives over SPI or I²C, runs motors, encoders and servos wired to it.
+
+**Not yet:** downloadable firmware for either board, firmware updates on the STM32H723, and motor, encoder and IMU module types on the STM32H723.
+</Incomplete>
 
 [Espressif’s board guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/) shows the physical ports. Continue to [flash your board](/drivelink_v2/flash/) or [connect the app](/drivelink_v2/pc/connect/).

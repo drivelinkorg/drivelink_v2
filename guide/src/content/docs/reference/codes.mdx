@@ -21,7 +21,7 @@ The status stream also identifies why the device last disarmed. An explicit disa
 | --- | --- |
 | `0` | The device booted. |
 | `1` | A client or operator requested disarm. |
-| `2` | The command watchdog expired. |
+| `2` | The command watchdog expired, or a USB-linked board lost its connection to the host. |
 | `3` | A fault disarmed the device. |
 | `4` | A device loop stalled. |
 | `5` | The device shut down. |
@@ -34,8 +34,33 @@ The status stream also identifies why the device last disarmed. An explicit disa
 
 <ProtocolCodes section="detail" />
 
+### Pin, unit and link details
+
+The board checks every pin and peripheral unit in a layout when you add a module or change a pin setting. It never picks a unit for you, so each pin that needs one must name its unit. If a check fails, the request is refused with result `InvalidArgument` and the detail of the first problem. If a saved layout fails the same checks at boot, the module shows as invalid and the `core.LayoutInvalid` diagnostic names the detail. Details `62` and `63` come from other board checks and are listed here because they also depend on the board.
+
+| Detail | Name | What it means |
+| --- | --- | --- |
+| `62` | `LoopCoreUnavailable` | A loop asks for `core_1` on a board with one core. Use `core_0` or `any`. |
+| `63` | `UartSettingsUnavailable` | The board talks to the host over USB, so it has no serial link settings to change or confirm. |
+| `64` | `PinUnsafeAtReset` | An output is on a pin that matters at reset, such as ESP32-S3 GPIO 0, 3, 45 or 46. Inputs are allowed there. |
+| `65` | `PinInputOnly` | An output is on a pin that can only be an input. |
+| `66` | `PinFunction` | The pin cannot do this job on this chip. |
+| `67` | `UnitRequired` | A pin is set but its unit (or a servo's LEDC timer) is not. |
+| `68` | `InvalidUnit` | The chip has no such unit or timer. |
+| `69` | `UnitPinMismatch` | The named unit cannot reach this pin. |
+| `70` | `GroupMismatch` | Pins that must share one unit, such as an encoder's A and B, are on different units. |
+| `71` | `ChannelConflict` | Two pins use the same channel of one unit. |
+| `72` | `UnitBusy` | Another module already uses this unit. |
+| `73` | `FrequencyConflict` | A shared timer is asked to run at a second frequency. |
+
+Details `23` (`GpioConflict`, a pin used twice), `24` (`GpioNotAllowed`, a pin the board reserves or lacks) and `30` (`Capacity`) come from the same check.
+
 ## Diagnostic codes
 
 Find both the source and the code. Different sources can use the same number. A record describes an event. A counter reports how often something occurred. The **Clears** column tells you whether the diagnostic can report that its condition has cleared.
+
+Each diagnostic record also carries an error category and a raw error. The category is the same on every board: `0` ok, `1` fail, `2` no memory, `3` invalid argument, `4` invalid state, `5` timeout, `6` busy, `7` not found, `8` not supported and `9` I/O. The raw error is the chip's own error value, such as an ESP-IDF error code on the ESP32-S3. Quote both when you report a problem.
+
+Reset reasons in the diagnostics and in crash records use one numbering on every board: `0` unknown, `1` power-on, `2` reset pin, `3` software, `4` panic, `5` interrupt watchdog, `6` task watchdog, `7` other watchdog, `8` deep sleep, `9` brownout and `10` SDIO.
 
 <ProtocolCodes section="diag" />
