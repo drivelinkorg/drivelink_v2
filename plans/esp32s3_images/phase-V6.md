@@ -69,6 +69,10 @@ descriptor format 2.
    GET_INFO parser; `docs/protocol/core.md`, `ota.md`, `agent.md`, the vdev
    README, design §6, the hardware checklist and status.
 
+6. **Guide.** V8's "Choose a firmware image" page loses its `<Incomplete>`
+   pin marker: the host now applies the board's closed groups, so GPIO33–37
+   are offered on a module without octal PSRAM.
+
 ## Cloud checks
 
 `gen`, `native`, `aux-native`, `hil-unit`, `fw-s3`, `fw-s3-r8-xip`,

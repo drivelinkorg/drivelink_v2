@@ -4,7 +4,14 @@ description: Download the DriveLink desktop app for Windows or Ubuntu, ESP32-S3 
 ---
 
 import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import FirmwareRelease from '../../components/FirmwareRelease.astro';
 import generated from '../../data/generated.json';
+
+export const imageUse = {
+  'esp32s3': 'Any ESP32-S3 module with quad flash, with or without PSRAM',
+  'esp32s3-r8-xip': 'Modules with octal PSRAM (R8, R16V)',
+  'esp32s3-r2-xip': 'Modules with quad PSRAM (R2). Less tested',
+};
 
 Find the app for your computer and the firmware that runs on the ESP32-S3. Check your operating system and architecture before you choose a download.
 
@@ -32,7 +39,32 @@ On Windows, run the installer. You should see **DriveLink** in the Start menu wh
 
 ## ESP32-S3 firmware
 
-<a href={generated.assets.firmware.url}>{generated.assets.firmware.label}</a> (<code>{generated.assets.firmware.filename}</code>) contains the firmware and instructions for first flash. Use [Flash in the browser](/drivelink_v2/flash/) to install it on a new board or reset an existing one.
+{generated.firmware.images ? (
+  <>
+    <p>Each zip contains one firmware image and instructions for first flash. <a href="/drivelink_v2/firmware-images/">Choose a firmware image</a> from your module’s marking, such as N16R8.</p>
+    <table>
+      <thead>
+        <tr><th>Image</th><th>For</th><th>Download</th></tr>
+      </thead>
+      <tbody>
+        {generated.firmware.packages.map((pkg) => (
+          <tr>
+            <td><code>{pkg.image}</code></td>
+            <td>{imageUse[pkg.image]}</td>
+            <td><a href={pkg.url}>{pkg.label}</a> (<code>{pkg.filename}</code>)</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </>
+) : (
+  <>
+    <p><a href={generated.firmware.packages[0].url}>{generated.firmware.packages[0].label}</a> (<code>{generated.firmware.packages[0].filename}</code>) contains the firmware and instructions for first flash.</p>
+    <FirmwareRelease />
+  </>
+)}
+
+Use [Flash in the browser](/drivelink_v2/flash/) to install the firmware on a new board or reset an existing one.
 
 ## Linux and ROS 2 packages
 

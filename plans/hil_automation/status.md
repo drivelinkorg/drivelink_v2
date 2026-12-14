@@ -244,6 +244,12 @@ verified host build. See the [M8 plan](../multi_controller/phase-m8.md) and
 - **C1.** Pinout settled in [phase-c1.md](phase-c1.md) (`servo` moved `GPIO41 -> GPIO16` so both BNO055 pins `41/42` stay free; 4/5 aux I2C, 10–13 aux SPI, 14/15 `boot0` avoided).
 - **C2b.** Harness v1 is wired and qualified in `C:\hil\bench.local.toml` (`revision = "v1"`, `tags = ["bare", "fixture"]`, bare `pwm=6`, `dir=7`, `imu_sda=8`, `imu_scl=9`, `fixture_roles = {pwm=39, dir=40, servo=16, enc_a=17, enc_b=18}`, `14` eligible `motor_smoke.POOL_PINS`). Next phase: [Phase D](phase-d.md) (plant, BNO055 and UART emulators).
 - **M8.** Build multi-board inventory and per-board locks directly on `bench.lock.resource_lock_path("<board>")` (`build/hil/bench-<board>.lock`) and `fixture_lock_path()` (`build/hil/fixture.lock`) plus `[fixture]` (`FixtureSpec.reset_targets`, `board_id`, `picoboot_serial`). H723 stays unwired in Harness v1 (`target_id` reserves room for future H723 reset lines; D-39 prohibits using the fixture as a debug probe).
+- **ESP32-S3 images V7** ([phase plan](../esp32s3_images/phase-V7.md)). The S3
+  runner builds `normal` and `bench` on r8-xip and adds a `generic` runner
+  image (normal firmware on the generic S3 image). Nightly reruns the
+  normal-image cases on generic; image-specific paths (`AFFECTED_GENERIC`)
+  also run the bare cases there; `hil.py release-check` needs a passing nightly
+  on both. pytest gets `--firmware` with the S3 image for the evidence.
 - **E.** Decided early (2026-12-10): the RP2350 replaces the STM32H723 in
   aux Phase 12. Phase E's fixture covers the aux Phase 12 digital checks.
 - Nothing in the repo may be named `aux`, with or without an extension:

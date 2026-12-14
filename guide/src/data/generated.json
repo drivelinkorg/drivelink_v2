@@ -34,16 +34,24 @@
       "label": "Download the arm64 dependency",
       "url": "https://github.com/drivelinkorg/drivelink_v2/releases/download/v0.3.2/drivelink-cli_0.3.2.ubuntu26.04_arm64.deb"
     },
-    "firmware": {
-      "filename": "drivelink-firmware-0.3.2.zip",
-      "label": "Download the firmware zip",
-      "url": "https://github.com/drivelinkorg/drivelink_v2/releases/download/v0.3.2/drivelink-firmware-0.3.2.zip"
-    },
     "checksums": {
       "filename": "SHA256SUMS",
       "label": "Download SHA256SUMS",
       "url": "https://github.com/drivelinkorg/drivelink_v2/releases/download/v0.3.2/SHA256SUMS"
     }
+  },
+  "firmware": {
+    "images": false,
+    "release": "0.3.2",
+    "flashSize": "16 MB",
+    "packages": [
+      {
+        "image": null,
+        "filename": "drivelink-firmware-0.3.2.zip",
+        "label": "Download the firmware zip",
+        "url": "https://github.com/drivelinkorg/drivelink_v2/releases/download/v0.3.2/drivelink-firmware-0.3.2.zip"
+      }
+    ]
   },
   "esptool": {
     "command": "-m esptool --chip esp32s3 -p PORT -b 921600 write_flash --flash_mode dio --flash_size 16MB --flash_freq 80m 0x0 drivelink-merged.bin",

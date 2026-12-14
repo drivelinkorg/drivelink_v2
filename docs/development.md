@@ -208,8 +208,15 @@ The guide’s writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
 - `build --screenshots DIR --firmware DIR` takes the scenario output (see
   [Shell screenshots](../host/gui/README.md#shell-screenshots)) and an
   extracted firmware package containing `flash_args.json` and the merged
-  image. Use the scenarios listed in `guide/screenshots.json`. A local build
-  without those inputs shows screenshot placeholders and the esptool fallback.
+  image. The package must be the generic `esp32s3` image, which the web
+  flasher installs on any board. Use the scenarios listed in
+  `guide/screenshots.json`. A local build without those inputs shows
+  screenshot placeholders and the esptool fallback.
+- The firmware download links name the zips of the release in `VERSION`:
+  one per ESP32-S3 image (`tools/s3_images.py`) for releases after v0.3.2,
+  and the single 16 MB zip up to v0.3.2, when the guide also says the images
+  are not released yet (`firmware_entries` in `tools/guide.py`). The esptool
+  command uses that release's flags.
 - To review the PC bench guide, render the scenario list with the packaged
   desktop app and vdev. Give `scenarios.py` the packaged `--gui`, `--vdev`
   and `--cli` paths. Its figures use mock hardware. Check the wiring diagram
@@ -355,7 +362,10 @@ board per invocation and defaults to the ESP32-S3. Stack headroom comes from
 
 `--suite bare` selects normal firmware. On the S3, `bare-bench` adds the crash,
 watchdog, stall and bench stack cases, and `nightly` also includes the UART HIL
-app and qualified Harness v1. The H723's `bare`, `bare-bench`, and `nightly`
+app and qualified Harness v1, then runs the normal-image cases again on the
+generic S3 image (`normal` and `bench` are r8-xip builds; see
+[bench.md](bench.md#hil-runner-and-recovery) for `--generic` and
+`hil.py release-check`). The H723's `bare`, `bare-bench`, and `nightly`
 suites all use the normal app and run pinless conformance, CDC ping, clock
 checks, and stack checks. Use `--suite nightly --only test_uart_comm` for the UART
 campaign alone, or `--suite bare --only test_conformance` for descriptor-driven
@@ -433,7 +443,9 @@ mismatch, and `python tools/version.py` prints the full version.
 
 To release, run `python tools/release.py <VERSION>` (or the VS Code task
 `Release version`), or edit `VERSION` and the five `package.xml` files, merge,
-then push tag `v<VERSION>` on that commit. CI runs every job on the tag; when all pass,
+then push tag `v<VERSION>` on that commit. Before the tag, `python tools/hil.py
+release-check <commit>` on the bench PC must pass: a nightly of that commit
+green on both the r8-xip and the generic S3 image. No workflow checks this. CI runs every job on the tag; when all pass,
 its `release` job checks the tag against `VERSION` and that every package
 carries the plain version, and publishes a GitHub Release with
 one firmware zip per ESP32-S3 image (`drivelink-firmware-<version>-esp32s3.zip`,

@@ -15,7 +15,7 @@ Use this list when choosing parts for the PC bench or a later Pi robot. Start wi
 
 | Part | What to check |
 | --- | --- |
-| ESP32-S3-DevKitC-1 | Choose a variant with 16 MB flash, such as N16R8. Confirm your board has the pins in the [wiring tables](/drivelink_v2/pc/wire/). The bench uses its USB-to-UART port and a USB data cable. [Espressif board guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/) |
+| ESP32-S3-DevKitC-1 | Choose a variant with octal PSRAM, such as N16R8, for the `esp32s3-r8-xip` [firmware image](/drivelink_v2/firmware-images/). Any variant with quad flash runs the `esp32s3` image. Confirm your board has the pins in the [wiring tables](/drivelink_v2/pc/wire/). The bench uses its USB-to-UART port and a USB data cable. [Espressif board guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/) |
 | Pololu G2 High-Power Motor Driver 18v17 | Use one current-revision board (marked `md31c`) per brushed DC motor. Check the driver and connector ratings against the motor’s running and stall current. Include a supply capacitor as specified by Pololu. [Pololu specifications and pinout](https://www.pololu.com/product/2991) |
 | 12 V JGB37-520-class gear motor with encoder | Check the exact model’s rated and stall current, pinout, encoder supply and output levels, counts per motor turn, and gear ratio. Check the output shaft and mounting before choosing wheels. |
 | Fused 12 V motor supply | Use a current-limited supply. Choose the fuse and wire size for your actual parts. Follow the driver vendor’s guidance for supply voltage spikes and motor braking. |
