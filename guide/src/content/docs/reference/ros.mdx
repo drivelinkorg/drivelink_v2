@@ -9,7 +9,7 @@ Use this reference with [your own robot description](/drivelink_v2/ros/robot/) o
 
 | Parameter | Default | What it controls |
 | --- | --- | --- |
-| `device` | Required | Agent alias or 12-digit hexadecimal device ID. |
+| `device` | Required | Agent alias, or the device ID in hexadecimal as the agent lists it. |
 | `agent` | `tcp://127.0.0.1:47620` | Agent address. |
 | `token_file` | `/etc/drivelink/token` | File containing the token on its first line. |
 | `token` | Empty | Inline token for tests. Takes precedence over the token file. A robot description can expose inline parameters. |

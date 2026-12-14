@@ -60,7 +60,7 @@
   },
   "screenshots": {
     "connect": {
-      "alt": "The Connect page has separate Serial and Agent tabs.",
+      "alt": "The Connect page has separate Serial, TCP (vdev) and Agent (remote) tabs.",
       "caption": "Connect to your controller with the DriveLink desktop app.",
       "available": false,
       "lightUrl": "/drivelink_v2/images/screenshots/connect-light.png",
