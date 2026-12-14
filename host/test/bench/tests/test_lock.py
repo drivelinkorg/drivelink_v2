@@ -147,7 +147,7 @@ class BenchLockTest(unittest.TestCase):
             os.environ.pop(FIXTURE_OWNER_ENV, None)
             os.environ.pop('DRIVELINK_H723_BENCH_LOCK', None)
             self.assertEqual(fixture_lock_path(), fix_path.resolve())
-            self.assertEqual(resource_lock_path('h723'), self.lock_path.with_name('bench-h723.lock'))
+            self.assertEqual(resource_lock_path('h723'), self.lock_path.with_name('bench-h723.lock').resolve())
             with self.assertRaises(ValueError):
                 resource_lock_path('aux')
 
