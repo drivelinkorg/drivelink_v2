@@ -32,6 +32,28 @@ def main():
         assert cli('set', '5:0:3=1', code=5)['detail'] == 62
         assert cli('set', '0:0:49=42', code=5)['detail'] == 63
         assert not cli('info')['flags'] & 1
+        # JSON field names of diagnostic commands no other CI test reads. The
+        # keys belong to the CLI's formatting, so only a CLI change moves them.
+        ref = {'type', 'instance', 'item'}
+        assert set(cli('heap-stats')) == {'free_bytes', 'min_free_bytes', 'largest_free_bytes'}
+        tasks = cli('task-stats')
+        assert tasks and all(set(row) == {'name', 'free_bytes', 'requested', 'initial', 'initial_cpu',
+                                          'effective', 'cpu'} for row in tasks), tasks
+        crash = cli('crash-record')  # nothing has crashed: a Reset record
+        assert crash['kind'] == 0 and set(crash) == {'reset_reason', 'kind'}, crash
+        capture = cli('capture-status')
+        assert set(capture) == {'state', 'configured', 'irregular', 'loop', 'divider', 'samples', 'pre_trigger',
+                                'trigger', 'recorded', 'trigger_index', 'period_us', 'sample_period_us',
+                                'trigger_timestamp_us', 'refs', 'state_code'}, capture
+        assert set(capture['trigger']) == {'kind', 'ref', 'edge', 'value', 'kind_code'}, capture
+        assert set(capture['trigger']['ref']) == ref, capture
+        testgen = cli('testgen-status', '0')
+        assert set(testgen) == {'loop', 'state', 'reason', 'run', 'elapsed_ms', 'repetitions', 'value', 'target',
+                                'waveform', 'offset', 'amplitude', 'frequency_start', 'frequency_end',
+                                'duration_ms', 'repeat'}, testgen
+        assert set(testgen['target']) == ref, testgen
+        placement = cli('enums', '5', '3')  # loop.core; how many values is the definitions' business
+        assert placement and all(set(entry) == {'value', 'name'} for entry in placement), placement
     with Vdev(args.vdev) as vdev:
         cli = Device(args.cli, vdev.endpoint)
         info = cli('info')

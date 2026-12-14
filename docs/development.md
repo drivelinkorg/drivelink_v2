@@ -501,7 +501,7 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
 - `gen`, `native` and `aux-native` in the prebuilt `base` container (`ubuntu:26.04` + `tools/setup_linux.sh base`, verified via `--check base`).
 - Host tests and host packages are separate jobs, so a test failure never hides
   the package's result and each job finishes sooner.
-- `host-linux-tests` runs `host-linux` in the prebuilt `host` container (`ubuntu:26.04` + `tools/setup_linux.sh host` with Ubuntu's Qt 6.10, the GUI's API floor, verified via `--check host`). It also covers the installed CMake packages and the Linux PTY serial path. Both host checks run CLI golden/replay and device-model CTest cases; Linux additionally checks SIGINT during testgen START. The installed consumer uses typed model headers with JSON package discovery disabled.
+- `host-linux-tests` runs `host-linux` in the prebuilt `host` container (`ubuntu:26.04` + `tools/setup_linux.sh host` with Ubuntu's Qt 6.10, the GUI's API floor, verified via `--check host`). It also covers the installed CMake packages and the Linux PTY serial path. Both host checks run the CLI replay and device-model CTest cases; Linux additionally checks SIGINT during testgen START. The installed consumer uses typed model headers with JSON package discovery disabled.
 - `host-linux-tests` renders the guide’s scenario list against vdev and
   uploads `guide-screenshots`. `guide-preview` runs on stock `ubuntu-24.04` (faster than pulling a container since `setup_linux.sh guide` takes <1 s), installs Node 22 + `npm ci`,
   runs `validate.py --only guide`, builds the Astro guide with CI-built
@@ -613,7 +613,7 @@ through `async_probe`. Run the same workflow on the bare board with
 The script requires clean saved settings and idle groups and restores them.
 
 The host checks include `host-concurrency` and a separate real-vdev `host-async`
-consumer alongside unit, model, golden/replay, integration and install tests.
+consumer alongside unit, model, CLI replay, integration and install tests.
 Concurrency coverage includes single and batched typed admission racing close;
 transport cancellation runs outside operation-owner locks to avoid an I/O-join
 lock cycle. This is stress coverage, not a forced scheduling interleaving.
@@ -662,7 +662,7 @@ All modes verify rollback, the custom dual-slot partition layout and 16 MB
 flash. NVS stays at 0x9000/0x6000. Never erase flash as an update step.
 Always restore `normal` after bench/XiP/debug checks and verify the board refuses
 bench commands. XiP measurements are in
-[the F7b record](../plans/archive/f7b-implementation.md).
+[the F7b record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/f7b-implementation.md).
 OTA commands and recovery are in [host/README.md](../host/README.md#ota-f9)
 and [the OTA spec](protocol/ota.md).
 
