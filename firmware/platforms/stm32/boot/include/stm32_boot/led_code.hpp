@@ -21,6 +21,12 @@ enum class LedCode : uint8_t {
     SelfTestPass = 10,
     SelfTestFail = 11,
     SelfTestTimingFail = 12,
+    // Loader update engine (M9a): two steady patterns while it rewrites
+    // internal flash, two holds.
+    UpdateInstalling = 13,    ///< 400 ms on, 100 ms off: copying an image in.
+    UpdateRollingBack = 14,   ///< 100 ms on, 400 ms off: restoring the previous image.
+    LoaderImageCorrupt = 15,  ///< The installed image fails its check and could not be restored.
+    LoaderNoAppNorFail = 16,  ///< No valid app and the external NOR did not answer.
 };
 
 uint8_t blinkCountForCode(LedCode code);

@@ -61,9 +61,23 @@ registration order is named.
 The diag sink forwards to the shared diag backend. `GET_TASK_STATS` reports
 the eight fixed tasks by name (main, Link RX and TX, diag, timer service,
 `core_cfg`, USB and the supervisor) and the FreeRTOS heap's free, minimum
-and largest block (D-123). `ota_stm32.cpp` reports no update slot until M9
-(D-121). The idle task's run-time counter on TIM5's microseconds gives the
+and largest block (D-123). The idle task's run-time counter on TIM5's microseconds gives the
 CPU load in STATUS.
+
+`ota_stm32.cpp` is the app's OTA backend over `fw_update::AppUpdate`
+(M9a). `kv_store_stm32.cpp` owns the NOR and lends it, under the KV mutex,
+as a `fw_update::Store` limited to the `staging` and `boot_state`
+partitions (`withUpdateStore()`). BEGIN and WRITE fill the staging slot,
+erasing 4 KiB sectors as writes advance; FINISH reads the bytes back and
+checks their SHA-256 and app descriptor; select journals an install request
+that the loader carries out at the next reset; CONFIRM journals the running
+trial as confirmed. STATUS reports capacity 917,504, the logical running and
+boot slots from the journal's generation bit, and pending confirmation.
+`otaImageUnconfirmed()` reads the journal and answers true when it cannot.
+When the NOR has never answered a probe since boot, `info()` reports
+capacity 0 (D-121) so ARM is not gated. Once it has answered, a NOR or
+journal failure is returned as an error (`Io`), because the update state is
+then unknown.
 
 Main gives KV 3.5 s for mount, the full blank scan and format after the flash
 probe. At 30 MHz the scan takes roughly 350 ms on the wire before command

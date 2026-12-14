@@ -173,6 +173,8 @@ set_target_properties(drivelink_hwcaps PROPERTIES POSITION_INDEPENDENT_CODE OFF)
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/boot" "${CMAKE_CURRENT_BINARY_DIR}/stm32_boot")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/nor" "${CMAKE_CURRENT_BINARY_DIR}/stm32_nor")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/octospi" "${CMAKE_CURRENT_BINARY_DIR}/stm32_octospi")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/flash" "${CMAKE_CURRENT_BINARY_DIR}/stm32_flash")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/components/fw_update" "${CMAKE_CURRENT_BINARY_DIR}/fw_update")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/cortex_m7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_cm7")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usb" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usb")
 
@@ -347,6 +349,8 @@ endfunction()
 add_executable(drivelink_h723_loader
     bootloader/loader_startup.s
     bootloader/main.cpp
+    bootloader/loader_update.cpp
+    bootloader/loader_runtime.cpp
     src/board_io.cpp
     src/syscalls.cpp
 )
@@ -356,6 +360,9 @@ target_include_directories(drivelink_h723_loader PRIVATE
 target_link_libraries(drivelink_h723_loader PRIVATE
     drivelink_stm32_cm7
     drivelink_stm32_boot
+    drivelink_stm32_flash
+    drivelink_stm32_octospi
+    drivelink_fw_update
     drivelink_stm32_cmsis
     drivelink::hwcaps
     stm32h723_sys_loader
@@ -399,6 +406,7 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_stm32_usb
     drivelink_stm32_nor
     drivelink_stm32_octospi
+    drivelink_fw_update
     drivelink_lfs_kv
     drivelink_stm32_cmsis
     drivelink::hwcaps

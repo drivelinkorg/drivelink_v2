@@ -46,11 +46,40 @@ int lfsResult(Result result)
     return result == Result::InvalidRange ? LFS_ERR_INVAL : LFS_ERR_IO;
 }
 
+// The update regions as a fw_update::Store: absolute NOR addresses, limited
+// to the staging slot and the boot-state journal.
+class UpdateStore final : public fw_update::Store {
+public:
+    explicit UpdateStore(stm32_nor::W25q64& flash) : m_flash(flash) {}
+
+    bool read(uint32_t address, std::span<uint8_t> out) override {
+        return allowed(address, out.size()) && m_flash.read(address, out) == Result::Ok;
+    }
+    bool program(uint32_t address, std::span<const uint8_t> data) override {
+        return allowed(address, data.size()) && m_flash.program(address, data) == Result::Ok;
+    }
+    bool eraseSector(uint32_t address) override {
+        return allowed(address, mem::kSectorSize) && m_flash.eraseSector(address) == Result::Ok;
+    }
+
+private:
+    static bool within(const target_stm32h723::mem::nor::Region& region, uint32_t address, std::size_t size) {
+        return address >= region.offset && address - region.offset <= region.size &&
+               size <= region.size - (address - region.offset);
+    }
+    static bool allowed(uint32_t address, std::size_t size) {
+        return within(mem::kStaging, address, size) || within(mem::kBootState, address, size);
+    }
+
+    stm32_nor::W25q64& m_flash;
+};
+
 struct Storage {
     core_os::Mutex lock;
     stm32_octospi::Indirect bus{clockUs, delayUs};
     stm32_nor::W25q64 flash{bus};
     Partition kv{flash, mem::kKv.offset, mem::kKv.size};
+    UpdateStore update{flash};
 #if defined(DRIVELINK_H723_BENCH_SELFTEST)
     Partition scratch{flash, mem::kBenchScratch.offset, mem::kBenchScratch.size};
 #endif
@@ -98,6 +127,26 @@ Storage& storage()
 }
 
 }  // namespace
+
+fw_update::StoreLayout stm32_core_os::updateLayout()
+{
+    static_assert(mem::kStaging.size == mem::kPrevious.size);
+    static_assert(mem::kBootState.size >= 2 * fw_update::Store::kSectorSize);
+    return {.staging = mem::kStaging.offset,
+            .previous = mem::kPrevious.offset,
+            .slot_size = mem::kStaging.size,
+            .journal = mem::kBootState.offset};
+}
+
+bool stm32_core_os::withUpdateStore(bool (*fn)(fw_update::Store&, void*), void* context)
+{
+    auto& dev = storage();
+    core_os::LockGuard lock(dev.lock);
+    if (!dev.flash.ready() && dev.probe() != Result::Ok) {
+        return false;
+    }
+    return fn(dev.update, context);
+}
 
 #if defined(DRIVELINK_H723_BENCH_SELFTEST)
 bool stm32_core_os::withBenchScratch(bool (*fn)(NorFlash&, void*), void* context)
