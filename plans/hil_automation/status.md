@@ -20,7 +20,7 @@ sub-phases gets one row per sub-phase.
 | B1 | Nightly and dispatched runs ([plan](phase-b1.md)) | merged | [#209](https://github.com/drivelinkorg/drivelink_v2/pull/209) |
 | C1 | Fixture firmware skeleton, protocol, reset lines, harness v1 ([plan](phase-c1.md)) | merged | [#252](https://github.com/drivelinkorg/drivelink_v2/pull/252) |
 | C2a | Capture, GPIO, quadrature, Protocol v2, FixtureClient v2 ([plan](phase-c2a.md)) | merged | [#254](https://github.com/drivelinkorg/drivelink_v2/pull/254) |
-| C2b | [Deferred fixture coverage in nightly](phase-c2b.md), Harness v1 qualification and activation pending | in review | |
+| C2b | [Deferred fixture coverage in nightly](phase-c2b.md), Harness v1 qualification and activation pending | in review | [#255](https://github.com/drivelinkorg/drivelink_v2/pull/255) |
 | D | Plant, BNO055 and UART emulators | planned | |
 | E | Aux bus tap and fault injection | planned | |
 | Promote | `hil_automation` → `aux_controller` (#220), then `main` with the aux promote | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |
