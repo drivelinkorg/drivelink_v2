@@ -12,7 +12,7 @@ Checking Figma for drift needs no full export. Set ``MODE = 'hash'`` on the
 first code line of export_tokens.js, run it through ``use_figma`` (read-only)
 and compare its few bytes with tokens.json:
 
-    python host/gui/theme/gen_theme.py --compare-hash '{"count":167,"hash":"..."}'
+    python host/gui/theme/gen_theme.py --compare-hash '{"count":171,"hash":"..."}'
 
 It prints ``match`` (exit 0) or what differs (exit 1). On a difference, run
 the export again with ``MODE = 'hash:groups'`` and then ``'hash:<group>'``
