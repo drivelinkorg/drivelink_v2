@@ -519,10 +519,25 @@ an old one keeps the 16 MB setting, and `bench_fw.py` refuses it.
 
 | Deferred check | Command / equipment | Pass evidence |
 |---|---|---|
-| Generic image boots on the 4 MB table | `python tools/bench_fw.py normal` on the unloaded bench S3 (USB flash writes the bootloader, the 4 MB table and the app) | The board boots, GET_INFO answers, OTA STATUS reports slot capacity `0x1F0000`, and the saved layout and settings in NVS survive. |
-| r8-xip image boots | `python tools/bench_fw.py xip` (V1), or `normal --image r8-xip` (from V2), on the bench S3 | The board boots with XiP from PSRAM and capture gets the PSRAM ring. Restore `normal` afterwards. |
-| r2-xip image on octal PSRAM | The r2-xip build on the N16R8 bench S3 | Boot stops clearly at PSRAM init (quad mode on octal PSRAM), and a USB flash of `normal` restores the board. Running r2-xip itself needs an R2 board (see V9). |
+| Generic image boots on the 4 MB table | `python tools/bench_fw.py normal --image generic` on the unloaded bench S3 (USB flash writes the bootloader, the 4 MB table and the app) | The board boots, GET_INFO answers, OTA STATUS reports slot capacity `0x1F0000`, and the saved layout and settings in NVS survive. |
+| r8-xip image boots | `python tools/bench_fw.py normal` (r8-xip is the default from V2) on the bench S3 | The board boots with XiP from PSRAM and capture gets the PSRAM ring. |
+| r2-xip image on octal PSRAM | `python tools/bench_fw.py normal --image r2-xip` on the N16R8 bench S3 | Boot stops clearly at PSRAM init (quad mode on octal PSRAM), and a USB flash of `normal` restores the board. Running r2-xip itself needs an R2 board (see V9). |
 | OTA from a board on the F9 16 MB table | Bench S3 still on the 16 MB table, `ota_smoke --baseline <16 MB-table build> --candidate <4 MB-configured build>` | The 4 MB-configured app writes, boots and confirms from `ota_1` at 0x420000 behind the old bootloader and table (design §5), and rolls back cleanly. |
+
+## ESP32-S3 images V2: bench_fw.py `--image`
+
+**Status.** Deferred to [ESP32-S3 images V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last).
+V2 replaced `bench_fw.py xip` with `--image generic|r8-xip|r2-xip` on `bench`,
+`normal`, `debug` and `ota-image`, default `r8-xip`, so a plain `normal` now
+flashes r8-xip, and the HIL runner builds r8-xip normal and bench firmware.
+The boot of each image is in the V1 rows above.
+
+| Deferred check | Command / equipment | Pass evidence |
+|---|---|---|
+| r8-xip bench firmware | `python tools/bench_fw.py bench`, then `normal`, on the bench S3 | Bench commands work on the bench build (`bench-crash` safe mode), and the restored normal build refuses them (1/9). |
+| r8-xip debug firmware | `python tools/bench_fw.py debug`, then `tools/jtag.py` on the bench S3 | GDB attaches with the `build_debug_r8-xip/` ELF found by its SHA, both hardware watchpoints are free, and `normal` restores the board. |
+| r8-xip OTA candidate | `python tools/bench_fw.py ota-image` and `ota_smoke` with `build_r8-xip/` as baseline and `build_ota_r8-xip/` as candidate | The candidate writes, boots, confirms and rolls back as on the generic image. |
+| HIL runner on r8-xip | `python tools/hil.py run` on the bench (S3 on the 4 MB table) | The runner builds and slot-flashes r8-xip normal and bench firmware, its partition check accepts the board, and the suite passes as on generic. |
 
 ## Board state
 

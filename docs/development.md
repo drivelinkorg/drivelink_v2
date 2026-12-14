@@ -651,20 +651,30 @@ Use `python tools/bench_fw.py <mode>` rather than editing the normal sdkconfig.
 The helper exports IDF; flashing modes default to COM3 (`--port` overrides it).
 Read the [bench ports and traps](bench.md) and check the [board state](../plans/hardware-checklist.md#board-state) before a run.
 `--dry-run` after a subcommand prints its commands without exporting IDF,
-building or flashing. Logs are in `build/bench_fw/<mode>.log`.
+building or flashing. Logs are in `build/bench_fw/<mode>-<image>.log`
+(`<mode>.log` for `hil-app`, `h723` and `fixture`).
+
+`bench`, `normal`, `debug` and `ota-image` take `--image generic|r8-xip|r2-xip`
+(default `r8-xip`, the bench board's N16R8). Each builds `sdkconfig.defaults`,
+the image's fragment and the mode's overlay in its own directory inside
+`firmware/targets/esp32s3/`: the generic image keeps the mode's directory below,
+an XiP image adds its name (`build_r8-xip/` for normal, `build_bench_r8-xip/`,
+`build_debug_r8-xip/`, `build_ota_r8-xip/`). Before flashing, each checks the
+image's settings with `tools/s3_images.py`: the 4 MB flash setting, XiP with
+instruction fetch and rodata relocation on exactly for the XiP images, and the
+PSRAM mode.
 
 | Mode | Purpose |
 |---|---|
-| `bench` | Builds and flashes `sdkconfig.bench` in isolated `firmware/targets/esp32s3/build_bench/`; enables BenchCrash and BenchStall. |
-| `normal` | Reconfigures/builds normal (generic image) firmware and refuses to flash if bench or any XiP/code/rodata relocation option is enabled. |
-| `xip` | Builds/flashes the r8-xip image (`sdkconfig.defaults` plus `sdkconfig.r8-xip`) in `firmware/targets/esp32s3/build_xip/`; verifies bench off and XiP, instruction fetch and rodata relocation on. Until the ESP32-S3 images phase V2 replaces it with `--image`. |
-| `debug` | Builds and flashes `sdkconfig.debug` in isolated `firmware/targets/esp32s3/build_debug/` for [JTAG debugging](#jtag-debugging-toolsjtagpy): both hardware watchpoints free, heap poisoning and a compiler stack guard on. |
-| `ota-image` | Builds a distinct candidate in `firmware/targets/esp32s3/build_ota/`, verifies normal bench/XiP settings, and never flashes. Upload `firmware/targets/esp32s3/build_ota/drivelink_v2.bin` through the CLI OTA workflow. |
+| `bench` | Builds and flashes the image plus `sdkconfig.bench` in isolated `build_bench/` (generic) or `build_bench_<image>/`; enables BenchCrash and BenchStall. |
+| `normal` | Reconfigures, builds and flashes the image in `build/` (generic, with the repo's `sdkconfig`) or `build_<image>/`, and refuses to flash if bench is on or the image's settings are off. |
+| `debug` | Builds and flashes the image plus `sdkconfig.debug` in isolated `build_debug/` or `build_debug_<image>/` for [JTAG debugging](#jtag-debugging-toolsjtagpy): both hardware watchpoints free, heap poisoning and a compiler stack guard on. |
+| `ota-image` | Builds a distinct candidate of the image in `build_ota/` or `build_ota_<image>/`, verifies bench off and the image's settings, and never flashes. Upload its `drivelink_v2.bin` (the path is printed) through the CLI OTA workflow. |
 | `h723` | Builds `firmware/targets/stm32h723/` (`--no-build` skips) and flashes `drivelink_h723_loader.bin` / `drivelink_h723_app.bin` over ROM USB DFU (`USB1` default) using addresses from `memory_map.json` under a separate `bench-h723.lock` (`--loader-only`, `--app-only`, `--erase` target sectors, `--erase-all`, `--start`/`--no-start`, `--read-option-bytes`). |
 
 All modes verify rollback, the custom dual-slot partition layout and the 4 MB
 flash setting. NVS stays at 0x9000/0x6000. Never erase flash as an update step.
-Always restore `normal` after bench/XiP/debug checks and verify the board refuses
+Always restore `normal` after bench/debug checks and verify the board refuses
 bench commands. XiP measurements are in
 [the F7b record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/f7b-implementation.md).
 OTA commands and recovery are in [host/README.md](../host/README.md#ota-f9)

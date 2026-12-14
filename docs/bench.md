@@ -458,10 +458,10 @@ reset it once: a trial never survives a reset.
 
 ## Bench builds
 
-Use `python tools/bench_fw.py bench|normal|xip|debug|ota-image` (`xip` builds the
-r8-xip image; see
+Use `python tools/bench_fw.py bench|normal|debug|ota-image [--image generic|r8-xip|r2-xip]`
+(default `r8-xip`, which suits the N16R8 bench board; see
 [development.md](development.md#guarded-bench-builds)), never an edited normal
-sdkconfig. Always restore `normal` afterwards and check that the board refuses
+sdkconfig. r2-xip needs a board with quad PSRAM: on the N16R8 it stops at boot. Always restore `normal` afterwards and check that the board refuses
 bench commands.
 
 ## Pins for real modules

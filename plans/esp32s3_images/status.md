@@ -23,7 +23,7 @@ phase. The phase's planning stage re-rates it.
 |---|---|---|---|---|---|---|
 | V0 | Plans: design, roadmap, status | | 2 | 6 | in review | on the branch |
 | V1 | Configuration fragments and the 4 MB layout | V0 | 4 | 8 | merged | [#270](https://github.com/drivelinkorg/drivelink_v2/pull/270) |
-| V2 | bench_fw.py `--image` | V1 | 3 | 6 | planned | |
+| V2 | bench_fw.py `--image` | V1 | 3 | 6 | in review | |
 | V3 | Packaging and image names | V1 | 3 | 7 | planned | |
 | V4 | CI matrix and size check | V3 | 3 | 6 | planned | |
 | V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | planned | |
@@ -114,6 +114,23 @@ partition check refuses it until then. Deferred to V9, in the
 [hardware checklist](../hardware-checklist.md#esp32-s3-images-v1-fragments-and-the-4-mb-layout):
 each image's boot, r2-xip failing clearly on octal PSRAM, and OTA from a
 16 MB-table board.
+
+**V2 (bench_fw.py `--image`, [phase-V2.md](phase-V2.md)).** `bench`,
+`normal`, `debug` and `ota-image` take `--image generic|r8-xip|r2-xip`,
+default `r8-xip`; the `xip` mode is gone. What later phases can use:
+- `bench_fw.build_dir(mode, image)`, `idf_options(mode, image)`,
+  `partition_table(image)` and `check_config(mode, image)`; the generic image
+  keeps each mode's old directory, an XiP image adds its name
+  (`build_r8-xip`, `build_bench_r8-xip`, ...).
+- `build_app(mode, logfile, image=DEFAULT_IMAGE)`: V7 passes the runner's
+  image. Until then the HIL runner builds r8-xip and takes its partition
+  table from `partition_table()`.
+
+Known limits: a plain `bench_fw.py normal` and the VS Code flash tasks now
+flash r8-xip; `--image generic` gives the old build. Deferred to V9, in the
+[hardware checklist](../hardware-checklist.md#esp32-s3-images-v2-bench_fwpy---image):
+r8-xip bench, debug and OTA candidate builds on the bench, and the HIL runner
+on r8-xip.
 
 ## Notes for later phases
 

@@ -599,7 +599,7 @@ class Run:
         if self.args.ota_baseline:
             self.check_ota_images()
         table = self.directory / 'partition-table.bin'
-        shutil.copyfile(bench_fw.FIRMWARE / 'build' / 'partition_table' / 'partition-table.bin', table)
+        shutil.copyfile(bench_fw.partition_table(), table)  # built with the normal image above
         flash = bench_fw.SlotFlash(port, board.device_id, table, logfile, lock=self.lock)
         return flash, dict(partition_sha=file_sha(table))
 
