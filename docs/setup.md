@@ -1,0 +1,247 @@
+# Set up a new PC
+
+These steps take a new PC to one where `python tools/validate.py quick` and
+the ESP32-S3 firmware build pass. There are two ways: [Windows with
+WSL](#windows-with-wsl), which is how the whole project is built and
+flashed, and [native Linux](#native-linux). macOS is not supported.
+
+Each way ends with `tools/doctor.py --for all`, which lists anything still
+missing and the command that fixes it. The daily commands are in
+[development.md](development.md); the bench and its ports are in
+[bench.md](bench.md).
+
+The pinned versions are Qt 6.12.0 with MinGW 13.1.0, MSYS2 UCRT64 GCC 16,
+ESP-IDF v5.5.2, Python 3.11 or newer and Node 22 (only for the guide).
+
+The [fresh-setup workflow](../.github/workflows/fresh-setup.yml) runs the
+code blocks marked below every week on a clean Windows runner and a clean
+Ubuntu 26.04 container, so a change here is what it tests. Blocks it can't
+run (cloning, WSL, optional tools) say so.
+
+## Windows with WSL
+
+Run every block in one PowerShell window, from the repository root once
+you have cloned it, so the folder names set in step 2 carry through.
+
+### 1. Git, Python and the clone
+
+1. Turn on Developer Mode (Settings > System > For developers), so Git can
+   check out the repository's `AGENTS.md` symlinks.
+2. Install [Git for Windows](https://git-scm.com/download/win) and
+   [Python 3.12](https://www.python.org/downloads/) (tick "Add python.exe
+   to PATH"), or with winget: `winget install Git.Git`, then
+   `winget install Python.Python.3.12`.
+   Open a new PowerShell window afterwards.
+3. Clone with symlinks on. Not run by the workflow, which checks out the
+   repository itself:
+
+```powershell
+git config --global core.symlinks true
+git clone https://github.com/drivelinkorg/drivelink_v2.git
+cd drivelink_v2
+```
+
+### 2. Choose the folders
+
+These are the usual folders, which the tools find without being told. To
+put a tool somewhere else, change its line here; step 7 then writes the
+folders into `workspace.local.toml`. The MSYS2 folder must end in `msys64`.
+
+```powershell setup-windows folders
+$QtDir = 'C:\Qt'
+$Msys2Dir = 'C:\msys64'
+$IdfDir = "$HOME\esp\v5.5.2\esp-idf"
+$IdfToolsDir = "$HOME\.espressif"
+```
+
+### 3. Python packages
+
+```powershell setup-windows python
+python -m pip install -r tools/requirements-dev.txt
+```
+
+### 4. Qt 6.12.0, its MinGW 13.1.0, CMake and Ninja
+
+With [aqtinstall](https://github.com/miurahr/aqtinstall), at the revision CI
+uses. The Qt online installer works too: pick Qt 6.12.0 "MinGW 13.1.0
+64-bit", and under Developer and Designer Tools "MinGW 13.1.0 64-bit",
+CMake and Ninja.
+
+```powershell setup-windows qt
+python -m pip install 'aqtinstall @ https://github.com/miurahr/aqtinstall/archive/5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7.zip'
+python -m aqt install-qt windows desktop 6.12.0 win64_mingw -O $QtDir
+python -m aqt install-tool windows desktop tools_mingw1310 qt.tools.win64_mingw1310 -O $QtDir
+python -m aqt install-tool windows desktop tools_cmake qt.tools.cmake -O $QtDir
+python -m aqt install-tool windows desktop tools_ninja qt.tools.ninja -O $QtDir
+```
+
+### 5. MSYS2 UCRT64 GCC 16, for the native tests
+
+This unpacks MSYS2 into `$Msys2Dir`. If MSYS2 is already there, skip the
+first three lines; the `pacman` lines bring it up to date.
+
+```powershell setup-windows msys2
+$sfx = Join-Path $env:TEMP 'msys2-base.sfx.exe'
+Invoke-WebRequest https://github.com/msys2/msys2-installer/releases/download/nightly-x86_64/msys2-base-x86_64-latest.sfx.exe -OutFile $sfx
+Start-Process -Wait -FilePath $sfx -ArgumentList '-y', "-o$(Split-Path $Msys2Dir)"
+$bash = Join-Path $Msys2Dir 'usr\bin\bash.exe'
+& $bash -lc 'pacman -Syuu --noconfirm'   # the first update replaces pacman itself,
+& $bash -lc 'pacman -Syuu --noconfirm'   # so run it twice
+& $bash -lc 'pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcc'
+```
+
+### 6. ESP-IDF v5.5.2
+
+```powershell setup-windows esp-idf
+git clone -b v5.5.2 --recursive --depth 1 --shallow-submodules https://github.com/espressif/esp-idf.git $IdfDir
+$env:IDF_TOOLS_PATH = $IdfToolsDir
+& (Join-Path $IdfDir 'install.ps1') esp32s3
+```
+
+### 7. Write `workspace.local.toml`
+
+Only needed if you changed a folder in step 2; it does no harm otherwise.
+The file is gitignored, and
+[workspace.example.toml](workspace.example.toml) explains each line.
+
+```powershell setup-windows local-file
+function Slashes($path) { $path -replace '\\', '/' }
+$text = @"
+[qt]
+root = "$(Slashes "$QtDir\6.12.0\mingw_64")"
+tools = "$(Slashes "$QtDir\Tools")"
+
+[msys2]
+ucrt_bin = "$(Slashes "$Msys2Dir\ucrt64\bin")"
+
+[esp_idf]
+path = "$(Slashes $IdfDir)"
+tools_path = "$(Slashes $IdfToolsDir)"
+"@
+[IO.File]::WriteAllText((Join-Path $PWD 'workspace.local.toml'), $text)
+```
+
+### 8. WSL with Ubuntu 26.04
+
+The Linux host build, the agent and the `.deb` checks run in WSL. Not run
+by the workflow, because hosted runners can't run WSL.
+
+```powershell
+wsl --install -d Ubuntu-26.04
+wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh host
+```
+
+Another distro works if you set `DRIVELINK_WSL_DISTRO` to its name.
+
+### 9. Optional tools
+
+Only for the checks and jobs that need them:
+
+- **Installer** (`validate.py --only installer`): [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+- **STM32H723 firmware and the RP2350 fixture:** `python tools/setup_windows.py arm`,
+  then `pico` and `picotool` for the fixture; to flash the H723,
+  [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html).
+- **Compiler cache:** `python tools/setup_windows.py ccache`.
+- **The guide** (`guide/`): Node 22, as in `guide/.nvmrc`, from
+  [nodejs.org](https://nodejs.org/en/download).
+- **Bench:** copy `docs/bench.example.toml` to `bench.local.toml` as
+  [bench.md](bench.md) says.
+
+### 10. Check
+
+```powershell setup-windows check
+python tools/doctor.py --for all
+```
+
+Every line should be `ok` or `info`. Then run the checks:
+
+```powershell setup-windows validate
+python tools/validate.py quick
+python tools/validate.py --only fw-s3
+```
+
+`validate.py` exports ESP-IDF itself on Windows. For `idf.py` by hand, run
+`. "$IdfDir\export.ps1"` first, with `$env:IDF_TOOLS_PATH` set as in step 6.
+
+## Native Linux
+
+Ubuntu 26.04, as CI uses. Run the blocks in
+one terminal, from the repository root once you have cloned it.
+
+### 1. Git and the clone
+
+Not run by the workflow, which checks out the repository itself:
+
+```bash
+sudo apt-get update && sudo apt-get install -y git ca-certificates
+git clone https://github.com/drivelinkorg/drivelink_v2.git
+cd drivelink_v2
+```
+
+### 2. Packages
+
+`setup_linux.sh host` installs the compilers, CMake, Ninja, Qt 6 from Ubuntu
+and Python with pytest and PyYAML; pyserial comes from Ubuntu too, because
+Ubuntu's Python doesn't take `pip install` outside a virtual environment.
+
+```bash setup-linux packages
+sudo sh tools/setup_linux.sh host
+sudo apt-get install -y python3-serial
+```
+
+### 3. ESP-IDF v5.5.2
+
+ESP-IDF's own prerequisites, then ESP-IDF in the folder the tools look in
+first.
+
+```bash setup-linux esp-idf
+sudo apt-get install -y git wget flex bison gperf python3-pip python3-venv cmake ninja-build ccache \
+  libffi-dev libssl-dev dfu-util libusb-1.0-0
+mkdir -p ~/esp/v5.5.2
+git clone -b v5.5.2 --recursive --depth 1 --shallow-submodules https://github.com/espressif/esp-idf.git ~/esp/v5.5.2/esp-idf
+~/esp/v5.5.2/esp-idf/install.sh esp32s3
+```
+
+To put it elsewhere, set `esp_idf.path` in `workspace.local.toml` (see
+[workspace.example.toml](workspace.example.toml)) or `IDF_PATH`.
+
+### 4. Optional tools
+
+- **STM32H723 firmware and the RP2350 fixture:** `sudo sh tools/setup_linux.sh arm`.
+- **ROS 2:** `sudo sh tools/setup_linux.sh ros`.
+- **The guide:** Node 22, as in `guide/.nvmrc` (for example with
+  [nvm](https://github.com/nvm-sh/nvm): `nvm install` in `guide/`).
+- **Bench:** copy `docs/bench.example.toml` to `bench.local.toml` as
+  [bench.md](bench.md) says.
+
+### 5. Check
+
+```bash setup-linux check
+python3 tools/doctor.py --for all
+```
+
+Every line should be `ok` or `info`. Then run the checks; on Linux, export
+ESP-IDF before a firmware build:
+
+```bash setup-linux validate
+python3 tools/validate.py quick
+. ~/esp/v5.5.2/esp-idf/export.sh
+python3 tools/validate.py --only fw-s3
+```
+
+## When the doctor or a check fails
+
+The doctor's `fix:` line names the command. Known cases:
+
+- **`export.ps1` reports a missing `py3.14` env, or "ESP-IDF Python virtual
+  environment ... not found".** ESP-IDF's Python env was built with another
+  Python, or under another tools folder than the one export uses. Point
+  `esp_idf.tools_path` at the folder that has `python_env`, and
+  `esp_idf.python` at the Python that built it (for example
+  `C:/Espressif/tools/idf-python/3.11.2`), in `workspace.local.toml`. An
+  `IDF_TOOLS_PATH` variable comes before the file, so clear it if it names
+  another folder.
+- **`AGENTS.md` files are plain text, not links.** Git checked them out
+  without symlinks: turn on Developer Mode, run `git config core.symlinks true`,
+  then `git checkout -- .` for the files the doctor names.
+- **MSYS2's GCC is older than 16.** Update MSYS2 (step 5's `pacman -Syuu` lines).
