@@ -1,0 +1,77 @@
+---
+title: STM32H723 (WeAct MiniSTM32H723)
+description: What the DriveLink firmware does today on the WeAct MiniSTM32H723 board, how it connects over USB, and what is still missing.
+---
+
+import Incomplete from '../../../components/Incomplete.astro';
+
+Read this page if you have a WeAct MiniSTM32H723 board and want to know what DriveLink can do on it today.
+
+The WeAct MiniSTM32H723 is a main board built around the STM32H723VGT6 MCU. In the tools its board id is `weact_mini_stm32h723`. Its [pin table](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_mini_stm32h723.md) lists the pins DriveLink can use and the parts the board keeps for itself. [Supported boards](/drivelink_v2/reference/boards/) compares it with the other boards.
+
+<Incomplete>
+**Works today:** the USB link, connecting with the app, the CLI and the agent, the mock module types and `controller.cascade_pid`, disarming on USB loss, and rebooting into the ROM loader for flashing.
+
+**Not yet:**
+
+- Motor, encoder, servo and IMU module types. The first three need timer drivers for this MCU, and the IMU needs an I²C bus driver.
+- Buses (`bus.spi`, `bus.i2c`), so no aux controller.
+- Firmware updates in the app. The board has no update slot.
+- A UART host link. The board connects only over USB.
+- Downloadable firmware. You build it from source.
+</Incomplete>
+
+## Get the firmware
+
+There is no firmware download for this board. Build the firmware from source and flash it with STM32CubeProgrammer over the MCU's USB DFU loader. [Development](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md) has the build and flash commands.
+
+To put a running board into its ROM DFU loader, use one of these:
+
+- Run `drivelink-cli reboot-to-loader`. The board refuses it while armed.
+- Hold the **K1** key for two seconds. The LED blinks fast while you hold it, and the board resets into DFU when you reach two seconds.
+- Hold **BOOT0** while you reset the board.
+
+## Connect
+
+The board carries DriveLink frames over its own USB port, the USB-C socket, as a USB CDC serial port. No USB-to-UART bridge is involved, and there is no baud rate or pin to set.
+
+| Where | The port shows as |
+| --- | --- |
+| Windows | A `COM` port |
+| Ubuntu or Raspberry Pi OS | `/dev/ttyACM0` or similar |
+| Linux with the `drivelink-agent` package | Also `/dev/drivelink/<serial number>` |
+
+The USB serial number is the board's device ID: 24 lowercase hex digits, the MCU's 12-byte unique ID. The agent package's udev rule creates the `/dev/drivelink/` name and tells ModemManager to leave the port alone. See [Agent reference](/drivelink_v2/reference/agent/).
+
+**App:** open **Connect**, choose **Serial**, and pick the port. Its second line reads **USB 1209:0010** until the app has seen the board once. Leave **Baud** at **Auto** and select **Connect**. On **Device**, **Board** reads `weact_mini_stm32h723`, **MCU** reads `stm32h723` and **Transport** reads `usb_cdc`. [Connect and tour](/drivelink_v2/pc/connect/) covers the rest, including Ubuntu's `dialout` group.
+
+**CLI:** give the port as the endpoint, for example:
+
+```sh
+drivelink-cli --endpoint serial:///dev/ttyACM0 info
+```
+
+`info` prints `board_id` `4`, `mcu_kind` `3`, `core_count` `1` and `link_transport` `2`.
+
+**Agent:** `drivelink-agent --list-ports` names the port **DriveLink WeAct MiniSTM32H723 (USB CDC)** and suggests an alias of `h723-` and the last eight digits of the serial number. Paste its device line into the agent configuration as in [Install the agent and add the device](/drivelink_v2/pi/agent/).
+
+## What runs
+
+The board offers these module types:
+
+| Type | Use |
+| --- | --- |
+| `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock` | Simulated hardware, to try a layout with nothing wired |
+| `controller.cascade_pid` | The motor controller, wired to mock instances |
+
+**Layout** lists only these. [Module types](/drivelink_v2/reference/modules/) describes them.
+
+The MCU has one core. Its factory layout runs both the control loop and the sensor loop on `core_0`. Setting a loop's `core` to `core_1` is refused with **This board does not have a second core**.
+
+## USB link rules
+
+- **Unplugging disarms.** The board disarms the moment the USB connection goes away: the cable comes out, the bus resets or the computer suspends the port. It latches no fault, and you can arm again after you reconnect. [Arming and faults](/drivelink_v2/concepts/safety/) explains the details.
+- **No serial link settings.** **Device settings** hides the link rows. The board refuses any `link.*` change and `drivelink-cli link-confirm` with `UartSettingsUnavailable`, which the app shows as **UART settings are unavailable on this link**.
+- **No firmware updates.** The **Firmware update** card still appears on **Device**. An image built for this board stops with **Update failed** and **The device refused (result 0, detail 0)**, because the board has no update slot. `drivelink-cli ota-upload` stops with `device does not support OTA updates`. Flash new firmware over DFU instead.
+
+The board also reports its tasks and heap for diagnostics. See [Diagnostics and crash records](/drivelink_v2/reference/diagnostics/).
