@@ -13,10 +13,14 @@ def is_vdev(info):
     return info['firmware_version'].endswith('-vdev')
 
 
-def find_port(usb_serial):
+def find_port(usb_serial, usb_id=None):
     from serial.tools.list_ports import comports
 
-    matches = [port.device for port in comports() if port.serial_number == usb_serial]
+    if usb_id is None:
+        matches = [port.device for port in comports() if port.serial_number == usb_serial]
+    else:
+        matches = [port.device for port in comports() if (port.vid, port.pid) == usb_id
+                   and (port.serial_number or '').casefold() == usb_serial.casefold()]
     if len(matches) > 1:
         raise AssertionError(('USB serial number matches multiple ports', usb_serial, matches))
     return matches[0] if matches else None

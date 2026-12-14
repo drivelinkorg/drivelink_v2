@@ -17,13 +17,18 @@ from hil._helpers import endpoint_for
     needs=('bare',),
     image='normal',
     targets=('vdev', 'bench'),
+    boards=('esp32s3', 'h723'),
     checklist=('HIL-CONFORMANCE',),
 )
 def test_conformance_pinless(request, bench, evidence):
-    endpoint = endpoint_for(request, bench)
-    cli = Device(bench.cli_path, endpoint)
-    mode = 'all' if bench.target == 'vdev' else 'pinless'
-    summary = run_conformance_suite(cli, target=bench.target, mode=mode, catalog=MODULE_CATALOG)
+    target = bench.target
+    if bench.inventory is not None and bench.inventory.main.kind == 'h723':
+        cli = request.getfixturevalue('device')
+        target = 'h723'
+    else:
+        cli = Device(bench.cli_path, endpoint_for(request, bench))
+    mode = 'all' if target == 'vdev' else 'pinless'
+    summary = run_conformance_suite(cli, target=target, mode=mode, catalog=MODULE_CATALOG)
     write_json(evidence.path('conformance_pinless.json'), summary)
     evidence.metric('tested_count', len(summary['tested']))
     evidence.metric('excluded_count', len(summary['excluded']))

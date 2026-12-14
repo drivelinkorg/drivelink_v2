@@ -39,7 +39,7 @@ phase. The phase's planning stage re-rates it.
 | M7a | STM32 runtime, loader recovery, CDC and shared Link | 9 | 10 | merged | [#244](https://github.com/drivelinkorg/drivelink_v2/pull/244), [#245](https://github.com/drivelinkorg/drivelink_v2/pull/245), [#246](https://github.com/drivelinkorg/drivelink_v2/pull/246) |
 | M7b | NOR, KV, timer adapters and watchdog supervision ([plan](phase-m7b.md)) | 8 | 10 | merged | [#247](https://github.com/drivelinkorg/drivelink_v2/pull/247) |
 | M7c | Core, mock layout, USB-loss DISARM, host tools and qualification ([plan](phase-m7c.md)) | 9 | 10 | merged | [#248](https://github.com/drivelinkorg/drivelink_v2/pull/248) |
-| M8 | Bench and HIL with two main boards ([plan](phase-m8.md)) | 7 | 8 | in progress | |
+| M8 | Bench and HIL with two main boards ([plan](phase-m8.md)) | 7 | 8 | in review | [#260](https://github.com/drivelinkorg/drivelink_v2/pull/260) |
 | M9 | H723 bootloader and OTA | 8 | 8 | planned | |
 | M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | planned | |
 | M11 | H723 buses | 7 | 7 | planned | |
@@ -410,6 +410,17 @@ reopen retry after `wait_for_reconnect()` to avoid a Windows `usbser.sys`
 `FileNotFoundError(2)` race (`test_smoke_h723_cdc.py`). See the
 [M7c checklist](phase-m7c.md).
 
+**M8 (two-board bench and HIL).** `tools/hil.py` selects the S3 by default
+or an explicit main-board inventory entry. The H723 uses its own lock and
+recovery record, UID-matched app-only DFU, and the pinless HIL suite. The
+[private nightly companion](https://github.com/drivelinkorg/drivelink-hil-ops/pull/2)
+reports both board outcomes at the same SHA. The H723 passed bare HIL and
+Linux discovery, and the S3 and H723 passed on `cee521aa` with 466 seconds of
+overlap and verified restoration. M10 can use the board selection and lock
+contract and review the physical pin declarations. The earlier S3 nightly
+passed 58 cases with one explicit-image OTA deferral. See the [bench procedure](../../docs/bench.md#hil-runner-and-recovery)
+and [bench follow-ups](../hardware-checklist.md#m8-two-board-hil-qualification).
+
 **M12a (planning metadata and SDK model).** The generator produces
 `host/data/planning.json` from the normalized protocol definitions.
 The host build and packages ship it, and the
@@ -577,9 +588,9 @@ creating a telemetry group. See the [checklist](phase-m12c.md).
 - **M7.** The detach test disables the board's USB device from the PC
   (D-73). Whether Windows then stops sending frames, so the board sees a
   suspend or reset, is unverified: if not, stop and ask.
-- **M8.** HIL design §6 has one main board and one lock today
-  ([HIL design](../hil_automation/design.md)). The inventory change touches
-  `host/test/bench/inventory.py` and its tests.
+- **M10.** Review the WeAct's physically unconnected pins before qualifying
+  its outputs. The H723 bare and parallel runs passed in M8. Harness v1 remains
+  wired to the S3. See the [M8 bench follow-ups](../hardware-checklist.md#m8-two-board-hil-qualification).
 - **M9.** Aux Phase 10 also needs a bootloader. Its pure part (image
   checks, slot state machine) is shared (D-42). Whichever phase comes first
   writes it.

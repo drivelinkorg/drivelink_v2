@@ -22,6 +22,9 @@ Build, flash and bench-build commands are in the [development guide](development
   read its console (boot log and stats lines, 115200) through COM5. Its board
   files use GPIO 10-13 (SPI) and 4/5 (I2C), DriveLink's bench pins for its
   aux buses.
+- **STM32H723 USB CDC** was last seen on COM10. Resolve this port by the
+  WeAct's 24-hex UID in the inventory because Windows can assign a different
+  port after DFU. The S3 and H723 can run independently.
 
 ## The board through the agent (WSL)
 
@@ -180,6 +183,23 @@ select data before an app write. `bench_fw.py hil-app` builds the UART test
 app for this path. Its default standalone partition layout is unsuitable
 for a whole-image flash over DriveLink’s production layout.
 
+Select the WeAct inventory entry with `hil.py run --board h723 --suite bare`.
+It uses `bench-h723.lock` and `bench-h723-recovery.json`. The default lock
+lives beside the S3 lock. Set `DRIVELINK_H723_BENCH_LOCK` to the same absolute
+path for manual tools and the service when overriding it. The H723 runner
+verifies the CDC identity and pre-OTA app slot, enters ROM DFU, and programs
+the app sectors for the matching serial. It writes the app's first 32-byte
+flash word, which holds the vector table, after the rest of the image. The
+loader launches any app whose vector table looks valid, so an interrupted
+write leaves that word erased and the loader holds at "no valid app" instead
+of running a partial image. It verifies the running ELF digest
+after CDC reconnects. When a clean H723 is running factory defaults for the
+first time, save its current layout and reboot so the runner can verify the
+loaded baseline. The pinless H723 suite includes a three-minute clock check
+at idle and another under traffic. Qualification of drive pins and wiring
+remains in M10. Wired aux cases in `aux_hil_bench.py` use `bench-aux-peer.lock`
+for the shared peer.
+
 Run folders sit beside the lock, in the primary checkout’s
 `build/hil/<run-id>/`, so removing a worktree does not remove them. Retain
 the run folders referenced by the hardware log. The report holds every attempt
@@ -218,8 +238,31 @@ retrying recovery. When no write or test began and the board still runs its
 preflight app, slot and saved layout, the runner and `recover` clear the
 record without flashing and report that normal firmware was not restored.
 
-If `recover` cannot finish, for example because the flash tool is unavailable
-or a full `bench_fw.py normal` flash moved the boot slot, restore by hand:
+The runner copies its host CLI into the run folder's `host-cli/` and records
+its SHA-256, so a later host build cannot change the binary recovery uses.
+`recover` refuses a missing or changed copy. The record's inventory digest
+covers only the selected board: the S3 with the shared tables, or the H723
+with `[bench]` and its own entry. Editing one board's entry leaves the other
+board's run and recovery valid.
+
+For the H723, use the printed recovery command for its board entry and lock.
+If CDC is absent and the validated board has entered ROM DFU, recovery uses
+the DFU serial derived from its saved UID. Recovery stops and keeps the record
+in two other states, and its error names the state:
+
+- **Neither port is present.** The loader is holding, with a blink code other
+  than the 1 s heartbeat (2 blinks: no valid app). It has no USB.
+- **CDC enumerates but does not answer.** The app is running but not
+  responding.
+
+In either state, hold K1 for 2 s until the LED blinks fast and the board
+resets into ROM DFU. If that does not reach ROM DFU, hold BOOT0 while pressing
+NRST. Then rerun the printed recovery command. It verifies the saved app,
+layout, settings, and disarm before clearing the record. Unattended recovery
+from these states needs fixture wiring to the H723's NRST and BOOT0 (M10).
+
+If S3 recovery cannot finish, for example because a full `bench_fw.py normal`
+flash moved the boot slot, restore by hand:
 
 1. Flash normal firmware with `python tools/bench_fw.py normal`.
 2. Compare `drivelink-cli info`, `instances` and the settings with the run's

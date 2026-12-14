@@ -11,6 +11,8 @@ from pathlib import Path
 
 from bench import Device, preflight, run_json
 
+BENCH_DURATION_S = 180
+
 
 def percentile(values, fraction=.95):
     ordered = sorted(values)
@@ -18,8 +20,8 @@ def percentile(values, fraction=.95):
     return ordered[min(len(ordered)-1, int((len(ordered)-1)*fraction))]
 
 
-def run(args):
-    cli = Device(args.cli, args.endpoint)
+def run(args, cli=None):
+    cli = cli if cli is not None else Device(args.cli, args.endpoint)
     preflight(cli)  # fail before mutation on dirty/configured/armed devices
     assert cli('status')['arm_state']==0, 'requires disarmed device'
     capture=cli('capture-status')
@@ -30,7 +32,7 @@ def run(args):
             cli('sub-enable', 0, 'true')
             cli('capture-config', 0, 1, 1024, 512, 'manual', '5:0:256', '5:0:257', '5:0:259')
             cli('capture-arm')
-        envelope, = run_json(args.cli, args.endpoint, 'time-sync', args.duration, timeout=args.duration + 30)
+        envelope, = run_json(args.cli, cli.endpoint, 'time-sync', args.duration, timeout=args.duration + 30)
         data = envelope['data']
         Path(args.report).parent.mkdir(parents=True, exist_ok=True)
         Path(args.report).write_text(json.dumps(data, indent=2)+'\n')
@@ -87,7 +89,7 @@ if __name__ == '__main__':
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', required=True)
-    ap.add_argument('--duration', type=int, default=180)
+    ap.add_argument('--duration', type=int, default=BENCH_DURATION_S)
     ap.add_argument('--report', default='build/time-smoke.json')
     ap.add_argument('--traffic', action='store_true')
     ap.add_argument('--warmup-only', action='store_true')

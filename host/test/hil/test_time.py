@@ -17,7 +17,7 @@ def test_time_sync(request, bench, evidence):
     args = argparse.Namespace(
         cli=bench.cli_path,
         endpoint=endpoint,
-        duration=1 if vdev_mode else 180,
+        duration=1 if vdev_mode else time_smoke.BENCH_DURATION_S,
         report=str(evidence.path('time_smoke.json')),
         traffic=vdev_mode,
         warmup_only=vdev_mode,

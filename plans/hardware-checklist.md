@@ -443,13 +443,13 @@ ESP-IDF backends and record the firmware revision and evidence in the
 
 ### M4b2 aux link v3 on the devkit pair
 
-**Status.** Deferred to M8. COM5 was absent during M4b2 validation on
+**Status.** Deferred to [HIL Phase E](hil_automation/roadmap.md#phase-e--aux-bus-tap-and-fault-injection-f8). COM5 was absent during M4b2 validation on
 2026-12-11 and the promotion port check on 2026-12-12. Use matching v3
 main and aux images, with the driver supply off and the outputs unloaded.
 
 | Check | When | Pass evidence |
 |---|---|---|
-| Two-devkit steady, reset and servo cases, disarmed | M8, when the aux devkit is available, with the [Phase 7 setup](../docs/bench.md#auxiliary-controller-phase-7) | SPI and I2C each report the matching board ID and table CRC-32 and start the requested explicit units. Verify 10,000 clean exchanges (SPI 10 MHz at 1 kHz and matched jumper I2C 100 kHz at 50 Hz), a disarmed reset that recovers cyclic, expected servo pulses on the unloaded pads and more than 1 KiB free on both aux task stacks. |
+| Two-devkit steady, reset and servo cases, disarmed | HIL Phase E, when the aux devkit and qualified [Phase 7 setup](../docs/bench.md#auxiliary-controller-phase-7) are available | SPI and I2C each report the matching board ID and table CRC-32 and start the requested explicit units. Verify 10,000 clean exchanges (SPI 10 MHz at 1 kHz and matched jumper I2C 100 kHz at 50 Hz), a disarmed reset that recovers cyclic, expected servo pulses on the unloaded pads and more than 1 KiB free on both aux task stacks. |
 
 ### M4 review fixes bare-board checks
 
@@ -508,6 +508,12 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
   - Host-initiated USB bus reset and suspend teardown without removing VBUS power (`pnputil /disable-device` returned `Access is denied.` under the non-admin shell; physical USB unplug/replug and `!dtr` teardowns passed).
 
 ## Board state
+
+On 2026-12-14 the M8 S3 nightly on COM3 finished on the verified normal
+image from clean commit `cefb04a8` (`5ad2533cc9d7b4b5` build ID), with the
+saved settings and layout restored and the board disarmed. Harness v1
+remained qualified. See the [hardware log](hardware-log.md) for run
+`20261214-144351-cefb04a`.
 
 On 2026-12-14, HIL Phase C2b qualified Harness v1 on `desk-1` with `330 Ω` series resistors (`GP0→GP2`, `GP1→GP3`, `GP6–10 → S3 GPIO39, 40, 16, 17, 18`, `GP18 → S3 EN`, `GP19 → S3 GPIO0`, common `GND`) and updated `C:\hil\bench.local.toml` to `harness.revision = "v1"`, bare `harness.roles` using verified unconnected `pwm = 6`, `dir = 7`, `imu_sda = 8`, `imu_scl = 9`, `harness.fixture_roles = {pwm = 39, dir = 40, servo = 16, enc_a = 17, enc_b = 18}`, `18` `harness.unconnected` pins (`14` eligible `motor_smoke.POOL_PINS`), and `equipment.tags = ["bare", "fixture"]`. Pico 2 (`4BDA4C051B115DBB`, `board_id` `4bda4c051b115dbb`, `COM11`) runs updated `0.3.2+gb948987.dirty` fixture firmware (including the DMA-abort `transfer_count` fix). Main S3 (`1cdbd446ff38`, `COM3`) was restored after `--suite nightly` (`20261214-121343-b948987`) to `normal` (`fea81b402e9b075013e7c98fe79ed6249dfc7d0c1e1488108df80472b1bc29a5`, `0.3.2+gb948987.dirty`), factory `1000/100 Hz` loops-only layout, disarmed, `bench-crash` refused. WeAct MiniSTM32H723 (`COM10`) was untouched.
 
@@ -706,3 +712,40 @@ Deferred after review:
 Moved out of M7c, since they need equipment the bench does not have: the
 second flash variant and blank-device first format go to M9; the wired
 fixture items and Linux agent USB device check go to M8.
+
+## M8 two-board HIL qualification
+
+The WeAct returned on COM10 on 2026-12-14. The Windows protocol and USB CDC
+identities matched UID `13003b000251353036343835`. The bench inventory now has
+its pinless `h723` entry, with GPIO declarations left for M10's physical
+inventory review. The S3 remained on COM3 and the Pico fixture on COM11.
+
+The S3 passed 58 cases in `20261214-144351-cefb04a`, including the nine
+qualified fixture cases and all 22 UART cases, with zero reruns. The
+explicit-image OTA case was deferred. `hil.py review` verified the report
+and restoration. See the [hardware log](hardware-log.md).
+
+The H723 bare run `20261214-153513-cee521a` passed all five cases. App-only
+DFU matched `357334493035`. CDC returned on COM10 with the expected normal
+image, the saved factory layout and settings, and disarm. The idle and traffic
+clock checks each accepted 220 samples with zero timeouts. Linux discovery
+verified `/dev/drivelink/13003b000251353036343835` and agent alias
+`h723-36343835`. Agent `info` and `status` matched the UID and disarmed state.
+The board returned to COM10 with the same verified normal build and settings.
+See the [hardware log](hardware-log.md).
+
+The same-commit parallel gate passed on `cee521aa`. S3 run
+`20261214-154629-cee521a` passed 27 cases and H723 run
+`20261214-154757-cee521a` passed five, with 466 seconds of overlap. Both
+reports verified independent restoration of normal firmware, saved layout
+and settings, and disarm.
+
+| Deferred check | When | Pass evidence |
+|---|---|---|
+| Private two-board dispatch | After the companion workflow reaches private `main` and the H723 inventory is verified. | The private summary accounts for both boards and the staged reports name the same tested SHA. The normal app and saved configuration are verified restored on both boards. |
+| H723 interrupted app write | Next H723 bench session, with per-run approval, the board unloaded and pinless, and the H723 lock held. | Flash a startup-test image so a runner run must reflash `normal`, stop the runner during `flash-app`, and power-cycle the board. The loader holds at 2 blinks with no USB and never starts a partial image. `hil.py recover` stops with the K1 guidance and keeps the record. After K1, it flashes over the UID's DFU serial, verifies the normal image, saved layout and settings, and disarm, and clears the record. |
+| H723 CDC that does not answer | Same session. First confirm which startup-test image (`hang`, `starve` or `tim5-stall`) keeps USB enumerated without answering. | Under a recovery record that names a write, `hil.py recover` stops with the "enumerates but does not answer" guidance and keeps the record. K1, or BOOT0 with NRST, then lets it restore and verify as above. If every image ends in a loader hold instead, record that and close the check. |
+| H723 fixture-timed checks from M7 | M10 for the first qualified H723 timer and output harness. Keep M7 startup and flash follow-ups in their existing M9 gates. | Compare device and fixture timestamps for the qualified timing signals, check the timing limits of the affected M7 timer cases, and record fixture calibration and setup. Harness v1 currently qualifies S3 wiring. |
+
+The operator deferred the [M4b2 devkit-pair smoke](#m4b2-aux-link-v3-on-the-devkit-pair)
+to HIL Phase E. The matching S3 aux devkit and approved setup remain prerequisites.

@@ -20,7 +20,7 @@ sub-phases gets one row per sub-phase.
 | B1 | Nightly and dispatched runs ([plan](phase-b1.md)) | merged | [#209](https://github.com/drivelinkorg/drivelink_v2/pull/209) |
 | C1 | Fixture firmware skeleton, protocol, reset lines, harness v1 ([plan](phase-c1.md)) | merged | [#252](https://github.com/drivelinkorg/drivelink_v2/pull/252) |
 | C2a | Capture, GPIO, quadrature, Protocol v2, FixtureClient v2 ([plan](phase-c2a.md)) | merged | [#254](https://github.com/drivelinkorg/drivelink_v2/pull/254) |
-| C2b | [Harness v1 qualification and live fixture coverage in nightly](phase-c2b.md) | in review | [#255](https://github.com/drivelinkorg/drivelink_v2/pull/255) |
+| C2b | [Harness v1 qualification and live fixture coverage in nightly](phase-c2b.md) | merged | [#255](https://github.com/drivelinkorg/drivelink_v2/pull/255) |
 | D | Plant, BNO055 and UART emulators | planned | |
 | E | Aux bus tap and fault injection | planned | |
 | Promote | `hil_automation` → `aux_controller` (#220), then `main` with the aux promote | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |
@@ -179,6 +179,14 @@ PR #254 includes the review follow-ups for both C1 and C2a. C2b must stop captur
 
 **C2b.** RP2350 Harness v1 (`GP6–10 → S3 GPIO39, 40, 16, 17, 18`, `GP18 → S3 EN`, `GP19 → S3 GPIO0`, `GP0→GP2`, `GP1→GP3`, `330 Ω` series resistors, common `GND`) is qualified and active in both `fixture` and `nightly` suites (`test_fixture.py`, 9 cases covering `SELF_QUAL` v2, PWM sweep, servo sweep/`stop_pwm`/`hold_park`, reversal, DISARM `≤ 10 ms`, watchdog `[98, 115] ms`, signed quadrature `±70k` / `500 kHz` / invert / `1000 & 10000 ns` glitch filters, `25 kHz + 50 Hz + ≥ 60 s` cross-clock sanity, and intentional `bench-stall` single `EN` pulse recovery). `tools/hil.py` holds `bench.lock` strictly before `fixture.lock`, records both board identities in `report.json`, and hard-fails missing fixture hardware/roles or failed `SELF_QUAL` when `fixture` is in `equipment.tags` (non-`fixture` inventories still report fixture cases deferred). `fixture/src/capture_hw.cpp` and `quad_hw.cpp` fix RP2350 DMA `transfer_count` sampling before `dma_hw->abort`, and `FixtureClient.capture_stop()`/`capture_read()` clear active state on `70 s` expiry. Live bench runs passed with 0 reruns on `2026-12-14`: `--suite fixture` (`20261214-121031-b948987`: `9/9` pass) and `--suite nightly` (`20261214-121343-b948987`: `58/58` pass, `1` deferred `test_ota_bench`, normal min stack `1552 B`, bench `1560 B`), both verified via `hil.py review` with normal firmware, saved `1000/100 Hz` layout, disarmed state, and `bench-crash` refusal restored ([hardware log](../hardware-log.md)). Open hardware notes: physical `20 ns` waveform (no scope/LA) and host-only USB bus-reset/suspend without VBUS removal (non-admin `pnputil` returned `Access is denied.`; `!dtr` and physical USB unplug/replug teardowns passed).
 
+**Multi-controller M8.** `hil.py --board` selects one installed main-board
+entry per run. The ESP32-S3, WeAct, and Pico retain their own locks. S3 runs
+keep Harness v1 and the UART HIL suite. H723 runs use app-only DFU, pinless
+conformance, CDC and clock checks, and H723 stack evidence. The private
+workflow companion reports both boards from the same SHA and shares a
+verified host build. See the [M8 plan](../multi_controller/phase-m8.md) and
+[deferred bench gates](../hardware-checklist.md#m8-two-board-hil-qualification).
+
 ## Notes for later phases
 
 - **Multi-controller support (planned 2026-12-10,
@@ -188,9 +196,8 @@ PR #254 includes the review follow-ups for both C1 and C2a. C2b must stop captur
     over the link (`GetTaskStats`), and M5 retired the S3 console and removed
     `MainBoard.console` / the main `console` fixture (only `aux_console`
     remains).
-  - M8 changes the inventory to several main boards (the S3 and a WeAct
-    STM32H723) with one lock per board, flashing per board kind, and the
-    nightly covering both.
+  - M8 selects one main-board inventory entry for each run. Board kind
+    determines the lock and flash method. The private nightly invokes both.
   - M1 moves the S3 IDF project to `firmware/targets/esp32s3/` and renames
     the firmware checks (`fw-s3`, …), which touches `tools/hil.py`,
     `bench_fw.py` and validation. The private nightly uses the existing
