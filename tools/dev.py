@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Everyday development commands, with each toolchain set up as validate.py does.
 
-  fw build|menuconfig|size|fullclean   idf.py on firmware/targets/esp32s3/ (normal build)
+  fw build|menuconfig|size|fullclean   idf.py on firmware/targets/esp32s3/ (generic image, build/)
   host configure|build [TARGET...]     this OS's debug preset of host/superbuild
   host test [REGEX]                    build, then every test or those matching
   vdev [--reset]                       the virtual device on tcp://127.0.0.1:8765
@@ -12,7 +12,8 @@
   notices                              rewrite the third-party notices
 
 The VS Code tasks (.vscode/tasks.json) call these. vdev state and the --vdev
-GUI's settings are kept in build/dev/. Flash with tools/bench_fw.py: nothing
+GUI's settings are kept in build/dev/. Flash with tools/bench_fw.py (its default
+image is r8-xip; --image generic flashes the build here): nothing
 here writes to a board, except what you do in the GUI or ask the CLI for.
 
 Exit codes: 0 ok, 1 failed or a tool's own code, 2 a prerequisite is missing,

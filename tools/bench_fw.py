@@ -94,7 +94,10 @@ def check_config(mode, image=DEFAULT_IMAGE):
     # fetch and rodata in PSRAM exactly for the XiP images, the PSRAM mode.
     found = s3_images.problems(image, content)
     if found:
-        raise config.Failed(f'{header}: ' + '; '.join(found) + f' ({s3_images.STALE_HINT})')
+        folder = build_dir(mode, image)
+        sdkconfig = FIRMWARE / ('sdkconfig' if folder == 'build' else f'{folder}/sdkconfig')
+        raise config.Failed(f'{header}: ' + '; '.join(found) + f' (a build configured before these settings '
+                            f'changed keeps its old sdkconfig: delete {sdkconfig} and run again)')
     for option, on in (('HEAP_POISONING_COMPREHENSIVE', mode == 'debug'),
                        ('FREERTOS_WATCHPOINT_END_OF_STACK', mode != 'debug')):
         if _on(content, option) != on:
@@ -290,11 +293,17 @@ def bench_lock_module():
     return lock
 
 
-def check_bench_access(mode):
+# The images a manual restore may flash while a runner recovery is pending:
+# the runner's own image and the generic one.
+RESTORE_IMAGES = (DEFAULT_IMAGE, 'generic')
+
+
+def check_bench_access(mode, image=DEFAULT_IMAGE):
     """Refuse a manual flash while another process owns the bench.
 
-    A pending runner recovery blocks every image but normal, which is the
-    manual restore path; the record stays until the board is verified.
+    A pending runner recovery blocks every mode but normal, which is the
+    manual restore path, and every image but RESTORE_IMAGES; the record stays
+    until the board is verified.
     """
     lock = bench_lock_module()
     try:
@@ -302,9 +311,9 @@ def check_bench_access(mode):
     except lock.BenchLockError:
         raise
     except RuntimeError as error:
-        if mode != 'normal':
+        if mode != 'normal' or image not in RESTORE_IMAGES:
             raise
-        print(f'NOTE {error}. Flashing normal firmware as part of the recovery; '
+        print(f'NOTE {error}. Flashing normal firmware ({image}) as part of the recovery; '
               'clear the record only after docs/bench.md "HIL runner and recovery" verifies the board.')
 
 
@@ -977,7 +986,7 @@ def main(argv=None):
     with path.open('w', encoding='utf-8') as log:
         try:
             if args.mode != 'ota-image':
-                check_bench_access(args.mode)  # before the build, so a refusal costs nothing
+                check_bench_access(args.mode, image)  # before the build, so a refusal costs nothing
             env = toolchains.idf_env()
             idf = str(Path(env['IDF_PATH']) / 'tools' / 'idf.py')
             commands = [('build', build)] if args.mode == 'ota-image' else [('build', build), ('flash', flash)]

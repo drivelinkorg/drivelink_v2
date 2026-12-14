@@ -126,7 +126,7 @@ python smoke_protocol_firmware.py --port COM3                      # needs the m
 **Build traps:**
 - **Only what `main` requires is built.** `firmware/targets/esp32s3/CMakeLists.txt` sets `COMPONENTS main esp_driver_usb_serial_jtag`, so an IDF component is compiled only when `main`'s `REQUIRES` / `PRIV_REQUIRES` chain reaches it. `esp_driver_usb_serial_jtag` stays in `COMPONENTS` so `CONFIG_USJ_ENABLE_USB_SERIAL_JTAG=y` keeps built-in USB-JTAG powered at boot while `esp_vfs_console` stays excluded. A missing requirement fails the build with a header that is not found; a component that is only linked in drops out without an error. After changing a requirement, compare `idf.py -C firmware/targets/esp32s3 size-components` with the output from before.
 - **A changed Kconfig default doesn't reach an existing `sdkconfig`.** After a pull that changes one, delete `firmware/targets/esp32s3/sdkconfig` and `firmware/test/uart_comm/sdkconfig` before building, or the old values stay.
-- **Restoring an older sdkconfig.** A copied backup may retain its old timestamp, so Ninja can leave the bench settings in generated headers. Run `idf.py -C firmware/targets/esp32s3 reconfigure build flash` when restoring normal firmware; check `firmware/targets/esp32s3/build/config/sdkconfig.h` and verify bench commands are refused on the board.
+- **Restoring an older sdkconfig.** A copied backup may retain its old timestamp, so Ninja can leave the bench settings in generated headers. Restore normal firmware with `python tools/bench_fw.py normal` (it reconfigures before building); check the generated `sdkconfig.h` in its build directory (`build_r8-xip/config/` by default, `build/config/` with `--image generic`) and verify bench commands are refused on the board.
 - **Zero warnings.** The builds have none today, and CI fails on any.
 - **Concurrency levels (`--concurrency`).** In F4a three IDF builds ran together, and a timing-sensitive native test failed under the load. `tools/validate.py` therefore provides three levels: `serial` (one check at a time; the CI default), `builds` (the local default: independent `build` steps overlap up to `--max-builds`, while `test` steps take a global lock and never overlap), and `full` (opt-in: `test` steps overlap too). Checks that share a build directory (`fw-s3` and `fw-s3-package` on `firmware/targets/esp32s3/build`) or shared cache (`linux-deps`, `docker-ros-jazzy`) lock against each other. When running commands by hand, keep builds and timing-sensitive tests separated the same way.
 - **A compiler crash in an IDF file.** Cold builds on this machine used to stop with `internal compiler error: Segmentation fault` (`during RTL pass: ira`) in IDF's `esp_lcd_panel_rgb.c`. The firmware no longer compiles that file. If another IDF file crashes the compiler, run the build again and Ninja resumes. `tools/validate.py` retries once and says so in the result.
@@ -151,7 +151,11 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
 
 - **Ports are asked**, with this bench's as the default (COM3 protocol and flash). For the flash tasks the prompt is also the confirmation: Escape
   cancels. They run `tools/bench_fw.py`; `Firmware flash debug` needs `Firmware
-  flash` afterwards ([guarded bench builds](#guarded-bench-builds)).
+  flash` afterwards ([guarded bench builds](#guarded-bench-builds)). The flash
+  tasks build bench_fw's default image (r8-xip, in `build_r8-xip/` and
+  `build_debug_r8-xip/`), while `Firmware build`, `menuconfig` and `size` work on
+  the generic image in `build/` with the repo's `sdkconfig`. A menuconfig change
+  therefore reaches the board only through `bench_fw.py normal --image generic`.
 - **`tools/dev.py`** runs what has no tool of its own, from any shell:
   `python tools/dev.py --help`. It sets up ESP-IDF, Qt and the guide dependencies with
   `validate.py`'s code. On Linux, export ESP-IDF first and start VS Code from that shell.

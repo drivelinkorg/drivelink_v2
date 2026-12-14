@@ -160,6 +160,37 @@ class BenchTest(unittest.TestCase):
         self.assertEqual([s.title for s in self.calls], ['build', 'flash'])
         self.assertTrue(record.exists())
 
+    def test_a_pending_recovery_restores_only_the_runner_s_image_or_generic(self):
+        self.lock_path.parent.mkdir(parents=True)
+        self.lock.recovery_path(self.lock_path).write_text('{}', encoding='utf-8')
+        for image, allowed in (('r8-xip', True), ('generic', True), ('r2-xip', False)):
+            with self.subTest(image=image):
+                self.calls.clear()
+                self.assertEqual(self.run_main('normal', '--image', image), 0 if allowed else 1)
+                self.assertEqual([s.title for s in self.calls], ['build', 'flash'] if allowed else [])
+
+    def test_a_stale_settings_failure_names_the_build_s_own_sdkconfig(self):
+        self.enabled = True
+        self.built_as = 'generic'
+        for image, sdkconfig in (('r8-xip', 'build_bench_r8-xip/sdkconfig'), ('generic', None)):
+            with self.subTest(image=image):
+                out = io.StringIO()
+                with mock.patch.object(toolchains, 'idf_env', return_value={'IDF_PATH': 'idf'}), \
+                        mock.patch.object(runner, 'run_step', side_effect=self.run_step), \
+                        contextlib.redirect_stdout(out):
+                    code = bench_fw.main(['bench', '--image', image])
+                if sdkconfig:
+                    self.assertEqual(code, 1)
+                    self.assertIn(f'delete {self.firmware / sdkconfig}', out.getvalue())
+                else:
+                    self.assertEqual(code, 0)
+        self.enabled = False
+        self.built_as = 'r8-xip'
+        self.assertEqual(self.run_main('normal', '--image', 'generic'), 1)
+        with self.assertRaises(config.Failed) as caught:
+            bench_fw.check_config('normal', 'generic')
+        self.assertIn(f'delete {self.firmware / "sdkconfig"} ', str(caught.exception))
+
     def test_normal_reconfigures_before_check_and_flash(self):
         for image, sdkconfig in (('generic', 'SDKCONFIG=sdkconfig'), ('r8-xip', 'SDKCONFIG=build_r8-xip/sdkconfig')):
             with self.subTest(image=image):

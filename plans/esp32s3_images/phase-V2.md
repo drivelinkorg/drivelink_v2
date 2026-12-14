@@ -39,6 +39,10 @@ planning stop; the choices below are listed for the independent review.
    r8-xip), `.gitignore` (`build_bench_*/`, `build_debug_*/`,
    `build_ota_*/`; `build_xip/` dropped).
 
+6. **Recovery.** While a runner recovery record is pending, `normal` may
+   flash only the runner's image (the default) or generic
+   (`RESTORE_IMAGES`), so a manual restore never flashes r2-xip on the N16R8.
+
 ## Tests
 
 - `tools/tests/test_bench_fw.py`: every mode and image's directory and
@@ -70,8 +74,13 @@ runner on r8-xip. The V1 rows cover each image's boot.
 
 ## Not changed
 
-- `tools/hil.py` image selection (V7). `.vscode/tasks.json` flash tasks
-  call `normal`/`debug` and so get the default r8-xip.
+- `tools/hil.py` image selection (V7). Its affected-path rule now names
+  `tools/s3_images.py` for the bare-bench suite.
+- `.vscode/tasks.json`: the flash tasks call `normal`/`debug` and so get the
+  default r8-xip, while `Firmware build`, `menuconfig` and `size`
+  (`tools/dev.py`) stay on the generic `build/`. Documented in
+  `docs/development.md` (VS Code tasks) and `dev.py`'s help; V4 or V8 can
+  give the tasks an image input.
 - An XiP image's bench_fw directory keeps its `sdkconfig` between runs, as
   every bench_fw directory does; `check_config` refuses a stale one with the
   fix in its message.

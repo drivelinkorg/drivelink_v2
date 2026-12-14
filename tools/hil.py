@@ -55,7 +55,7 @@ AFFECTED_RULES = (
       'firmware/platforms/esp_idf/core/', 'firmware/platforms/esp_idf/diag/',
       f'{config.FW_S3}/main/', f'{config.FW_S3}/CMakeLists.txt',
       f'{config.FW_S3}/partitions.csv', f'{config.FW_S3}/sdkconfig*', 'protocol/', 'host/test/hil/', 'host/test/bench/',
-      'tools/hil.py', 'tools/bench_fw.py', 'host/test/aux_bus_bench.py'), 'bare-bench', None),
+      'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py', 'host/test/aux_bus_bench.py'), 'bare-bench', None),
     # Smoke modules the HIL tests wrap; motor_smoke is also imported by four other smokes.
     (('host/test/motor_smoke.py',), 'bare-bench',
      ('test_motor', 'test_aux', 'test_capture', 'test_servo', 'test_testgen')),

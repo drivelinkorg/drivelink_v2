@@ -106,6 +106,8 @@ build_ota/
 build_bench_*/
 build_debug_*/
 build_ota_*/
+# The old bench_fw.py xip build (before ESP32-S3 images V2)
+build_xip/
 
 # Astro Starlight guide (generated / local staging)
 guide/node_modules/

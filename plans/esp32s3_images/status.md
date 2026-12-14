@@ -124,7 +124,8 @@ default `r8-xip`; the `xip` mode is gone. What later phases can use:
   (`build_r8-xip`, `build_bench_r8-xip`, ...).
 - `build_app(mode, logfile, image=DEFAULT_IMAGE)`: V7 passes the runner's
   image. Until then the HIL runner builds r8-xip and takes its partition
-  table from `partition_table()`.
+  table from `partition_table()`. During a pending recovery `normal` may
+  flash only `RESTORE_IMAGES` (the default and generic).
 
 Known limits: a plain `bench_fw.py normal` and the VS Code flash tasks now
 flash r8-xip; `--image generic` gives the old build. Deferred to V9, in the

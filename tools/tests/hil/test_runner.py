@@ -190,7 +190,10 @@ class HilTest(unittest.TestCase):
         def fake_build(mode, logfile):
             return hil.bench_fw.AppImage(self.run / f'{mode}.bin', 'a' * 64, 'v', 'drivelink_v2')
 
+        copies = []
+
         def fake_copy(src, dst):
+            copies.append((Path(src), Path(dst).name))
             Path(dst).write_bytes(b'stub')
 
         def fake_pytest(argv, logfile, **kwargs):
@@ -234,6 +237,8 @@ class HilTest(unittest.TestCase):
                 BenchLock(self.args.lock_path) as lock:
             hil.Run(self.args, self.run, report).execute(lock)
         self.assertEqual(report['boards']['fixture'], {'board_id': '4bda4c051b115dbb', 'port': 'COM88'})
+        # The partition table comes from the normal build of the image the runner built.
+        self.assertIn((hil.bench_fw.partition_table(hil.bench_fw.DEFAULT_IMAGE), 'partition-table.bin'), copies)
         self.assertFalse(fix_lock.exists())
         # The run and its recovery use a CLI copy that a later host build cannot replace.
         self.assertTrue((self.run / 'host-cli' / 'cli.exe').is_file())
@@ -809,7 +814,8 @@ class HilTest(unittest.TestCase):
 
         # The wire library, harness and runner run under every case: full bare-bench.
         for path in ('protocol/defs/actuator.servo_pwm.yaml', 'host/test/hil/_conformance.py',
-                     'host/test/bench/layout.py', 'tools/hil.py', 'tools/bench_fw.py', 'host/test/aux_bus_bench.py',
+                     'host/test/bench/layout.py', 'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py',
+                     'host/test/aux_bus_bench.py',
                      'firmware/targets/esp32s3/main/main.cpp', 'firmware/targets/esp32s3/CMakeLists.txt',
                      'firmware/targets/esp32s3/partitions.csv', 'firmware/targets/esp32s3/sdkconfig.defaults'):
             selection = hil.select_affected('origin/main', files=[path])
