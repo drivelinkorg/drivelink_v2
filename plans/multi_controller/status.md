@@ -39,7 +39,7 @@ phase. The phase's planning stage re-rates it.
 | M7a | STM32 runtime, loader recovery, CDC and shared Link | 9 | 10 | merged | [#244](https://github.com/drivelinkorg/drivelink_v2/pull/244), [#245](https://github.com/drivelinkorg/drivelink_v2/pull/245), [#246](https://github.com/drivelinkorg/drivelink_v2/pull/246) |
 | M7b | NOR, KV, timer adapters and watchdog supervision ([plan](phase-m7b.md)) | 8 | 10 | merged | [#247](https://github.com/drivelinkorg/drivelink_v2/pull/247) |
 | M7c | Core, mock layout, USB-loss DISARM, host tools and qualification ([plan](phase-m7c.md)) | 9 | 10 | merged | [#248](https://github.com/drivelinkorg/drivelink_v2/pull/248) |
-| M8 | Bench and HIL with two main boards ([plan](phase-m8.md)) | 7 | 8 | in progress | |
+| M8 | Bench and HIL with two main boards ([plan](phase-m8.md)) | 7 | 8 | in review | |
 | M9 | H723 bootloader and OTA | 8 | 8 | planned | |
 | M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | planned | |
 | M11 | H723 buses | 7 | 7 | planned | |
