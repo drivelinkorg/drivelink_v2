@@ -29,7 +29,7 @@ phase. The phase's planning stage re-rates it.
 | V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | merged | [#271](https://github.com/drivelinkorg/drivelink_v2/pull/271) |
 | V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | planned | |
 | V7 | HIL runner support | V2 | 4 | 6 | merged | [#279](https://github.com/drivelinkorg/drivelink_v2/pull/279) |
-| V8 | Guide | V3, V5 | 2 | 5 | planned | |
+| V8 | Guide | V3, V5 | 2 | 5 | merged | [#282](https://github.com/drivelinkorg/drivelink_v2/pull/282) |
 | V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | planned | |
 | V10 | Promote `esp32s3_images` → `main` | V9 | 3 | 8 | planned | |
 
@@ -111,8 +111,8 @@ setting. What later phases can use:
   HIL app now builds on every S3 app change. V4 reshapes the matrix.
 
 Known limits: `protocol::kOtaSlotBytes` is still 0x400000 (native OTA and the
-CLI's raw limits only; left for V6). `tools/guide.py`'s fallback for the
-published release stays 16 MB (V8). The bench S3 stays on the F9 16 MB table
+CLI's raw limits only; left for V6). `tools/guide.py`'s 16 MB fallback was
+resolved in V8. The bench S3 stays on the F9 16 MB table
 until a USB flash of `normal` from this branch, so the HIL runner's
 partition check refuses it until then. Deferred to V9, in the
 [hardware checklist](../hardware-checklist.md#esp32-s3-images-v1-fragments-and-the-4-mb-layout):
@@ -159,6 +159,19 @@ passing nightly of the commit on both images. Known limits: the OTA case
 runs only from r8-xip; r2-xip has no runner image. Deferred to V9, in the
 [hardware checklist](../hardware-checklist.md#esp32-s3-images-v7-hil-runner-on-both-images):
 every real run.
+
+**V8 (guide, [phase-V8.md](phase-V8.md)).** A "Choose a firmware image"
+page (`guide/src/content/docs/firmware-images.mdx`) maps module markings to
+the three images; downloads lists a zip per image and the flash, update and
+reference-build pages link to it. `tools/guide.py` `firmware_entries()` names
+the zips of the release in `VERSION`: one per image after 0.3.2
+(`LAST_SINGLE_IMAGE_RELEASE`), the single 16 MB zip up to it with a note on
+the pages and that release's esptool flags, so the first release with the
+images needs no guide change. The web flasher must be given the generic
+package. For V6: the page's pin section carries an `<Incomplete>` marker
+(the app keeps GPIO26–37 on every board); remove it, and say GPIO33–37 are
+free without octal PSRAM, once the host applies the closed groups. Nothing
+deferred to V9.
 
 ## Notes for later phases
 
