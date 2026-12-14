@@ -188,7 +188,11 @@ It uses `bench-h723.lock` and `bench-h723-recovery.json`. The default lock
 lives beside the S3 lock. Set `DRIVELINK_H723_BENCH_LOCK` to the same absolute
 path for manual tools and the service when overriding it. The H723 runner
 verifies the CDC identity and pre-OTA app slot, enters ROM DFU, and programs
-the app sectors for the matching serial. It verifies the running ELF digest
+the app sectors for the matching serial. It writes the app's first 32-byte
+flash word, which holds the vector table, after the rest of the image. The
+loader launches any app whose vector table looks valid, so an interrupted
+write leaves that word erased and the loader holds at "no valid app" instead
+of running a partial image. It verifies the running ELF digest
 after CDC reconnects. When a clean H723 is running factory defaults for the
 first time, save its current layout and reboot so the runner can verify the
 loaded baseline. The pinless H723 suite includes a three-minute clock check
@@ -243,10 +247,19 @@ board's run and recovery valid.
 
 For the H723, use the printed recovery command for its board entry and lock.
 If CDC is absent and the validated board has entered ROM DFU, recovery uses
-the DFU serial derived from its saved UID. When neither port identifies the
-board, or CDC enumerates but does not answer, keep the recovery record and follow the H723 ROM loader procedure
-below, then rerun the printed recovery command. It verifies the saved app,
-layout, settings, and disarm before clearing the record.
+the DFU serial derived from its saved UID. Recovery stops and keeps the record
+in two other states, and its error names the state:
+
+- **Neither port is present.** The loader is holding, with a blink code other
+  than the 1 s heartbeat (2 blinks: no valid app). It has no USB.
+- **CDC enumerates but does not answer.** The app is running but not
+  responding.
+
+In either state, hold K1 for 2 s until the LED blinks fast and the board
+resets into ROM DFU. If that does not reach ROM DFU, hold BOOT0 while pressing
+NRST. Then rerun the printed recovery command. It verifies the saved app,
+layout, settings, and disarm before clearing the record. Unattended recovery
+from these states needs fixture wiring to the H723's NRST and BOOT0 (M10).
 
 If S3 recovery cannot finish, for example because a full `bench_fw.py normal`
 flash moved the boot slot, restore by hand:

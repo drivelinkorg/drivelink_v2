@@ -491,7 +491,7 @@ def h723_sector_range(slot_cfg, flash_base, sector_bytes):
     return start, end
 
 
-def h723_programmer_args(cli, args, mmap, build_dir, serial=None, *, app_path=None):
+def h723_programmer_args(cli, args, mmap, build_dir, serial=None, *, app_path=None, app_parts=None):
     validate_h723_args(args)
     cmd = [cli, '-c', f'port={args.port}'] + ([f'sn={serial}'] if serial else [])
     if args.read_option_bytes:
@@ -516,7 +516,8 @@ def h723_programmer_args(cli, args, mmap, build_dir, serial=None, *, app_path=No
     if program_loader:
         cmd.extend(['-w', str(loader_bin), flash_cfg['loader']['origin'], '-v'])
     if program_app:
-        cmd.extend(['-w', str(app_bin), flash_cfg['app']['origin'], '-v'])
+        for path, address in app_parts or ((app_bin, flash_cfg['app']['origin']),):
+            cmd.extend(['-w', str(path), address, '-v'])
     if args.start:
         cmd.extend(['-s', flash_cfg['loader']['origin']])
     return cmd
@@ -682,6 +683,30 @@ def build_h723_app(logfile):
     return h723_app_image(build_dir / 'drivelink_h723_app.bin')
 
 
+# The STM32H7 programs flash in 256-bit words.
+H723_FLASH_WORD = 32
+H723_HOLD_HELP = ('A blink code other than the 1 s heartbeat means the loader is holding (2 blinks: no valid '
+                  'app). Hold K1 for 2 s until the LED blinks fast and the board resets into ROM DFU. If that '
+                  'does not reach ROM DFU, hold BOOT0 while pressing NRST. Then rerun the recovery command.')
+
+
+def h723_head_last_parts(data, image_path, mmap):
+    """Split a verified app so its first flash word, which holds the vector table, is written last.
+
+    The loader launches any app whose vector table looks valid. Writing that word last means an
+    interrupted write leaves it erased, so the loader holds at "no valid app" instead of running a
+    partial image.
+    """
+    if len(data) <= H723_FLASH_WORD:
+        raise FlashNotStarted(f'{image_path}: H723 app is too small to hold a vector table')
+    origin = mmap['flash']['app']['origin']
+    tail = image_path.with_name(image_path.stem + '.tail.bin')
+    head = image_path.with_name(image_path.stem + '.head.bin')
+    tail.write_bytes(data[H723_FLASH_WORD:])
+    head.write_bytes(data[:H723_FLASH_WORD])
+    return ((tail, f'0x{int(origin, 0) + H723_FLASH_WORD:08X}'), (head, origin))
+
+
 class H723Flash:
     """Program the app sector span only, under the same lock as direct H723 flashing."""
 
@@ -697,9 +722,12 @@ class H723Flash:
         if slot != 0 or not self.lock.info or bench_lock_module().require_board_access(
                 'h723', self.lock.path) != self.lock.info:
             raise FlashNotStarted('H723 requires the single app slot and the live H723 bench lock')
-        if (hashlib.sha256(image.path.read_bytes()).hexdigest() != self.image_sha
-                or image.path.stat().st_size > self.mmap['flash']['app']['size_bytes']):
+        # Split the bytes that passed the check, so a later change to the file cannot be written.
+        data = image.path.read_bytes()
+        if (hashlib.sha256(data).hexdigest() != self.image_sha
+                or len(data) > self.mmap['flash']['app']['size_bytes']):
             raise FlashNotStarted('H723 app differs from the validated app image')
+        parts = h723_head_last_parts(data, image.path, self.mmap)
         programmer = find_stm32_programmer()
         args = h723_app_args()
         with self.logfile.open('a', encoding='utf-8') as log:
@@ -710,15 +738,24 @@ class H723Flash:
                     raise FlashNotStarted('H723 CDC disappeared before requesting DFU') from None
                 serial = h723_dfu_serial(bytes.fromhex(self.board.device_id))
                 devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
+                if not any(found.upper() == serial.upper() for _, found in devices):
+                    raise FlashNotStarted(f'H723 {self.board.device_id} has no CDC port and no ROM DFU device '
+                                          f'with serial {serial}, so the loader is probably holding. '
+                                          + H723_HOLD_HELP) from None
                 args.port = select_dfu_device(devices, serial)
             else:
-                check_identity(self.device.connect(timeout=6), self.board.device_id, 'h723')
+                try:
+                    info = self.device.connect(timeout=6)
+                except AssertionError as error:
+                    raise FlashNotStarted(f'H723 CDC {port} enumerates but does not answer '
+                                          f'({str(error)[:200]}). ' + H723_HOLD_HELP) from error
+                check_identity(info, self.board.device_id, 'h723')
                 if self.device('status')['arm_state'] not in (0, 2):
                     raise FlashNotStarted('H723 must be disarmed before entering DFU')
                 args.port, serial = h723_enter_dfu(str(self.device.cli_path), self.board.protocol.resolve(),
                                                   programmer, log, expected_uid=self.board.device_id,
                                                   cli_env=self.device.env)
-            cmd = h723_programmer_args(programmer, args, self.mmap, H723_FIRMWARE, serial, app_path=image.path)
+            cmd = h723_programmer_args(programmer, args, self.mmap, H723_FIRMWARE, serial, app_parts=parts)
             runner.run_step('bench_fw', config.Step('flash-app', cmd, cwd=H723_FIRMWARE,
                                                    warning_free=False), log, verbose=False)
 

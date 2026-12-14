@@ -286,12 +286,20 @@ class H723BenchTest(unittest.TestCase):
                 command = run.call_args.args[1].argv
                 self.assertIn('sn=matched', command)
                 self.assertEqual(command[command.index('-e') + 1:command.index('-w')], ['[1', '7]'])
-                self.assertEqual(command[command.index('-w') + 1:command.index('-w') + 3], [str(app), '0x08020000'])
-                self.assertEqual(command.count('-w'), 1)
+                self.assert_head_last(command, blob)
                 app.write_bytes(blob + b'changed after preflight')
                 with self.assertRaises(bench_fw.FlashNotStarted):
                     flash.write(0, image)
                 run.assert_called_once()
+
+    def assert_head_last(self, command, blob):
+        """The app is written after the erase, tail first, then the vector-table word, each verified."""
+        writes = [(Path(command[i + 1]), command[i + 2], command[i + 3]) for i, arg in enumerate(command) if arg == '-w']
+        self.assertEqual([(address, verify) for _, address, verify in writes],
+                         [('0x08020020', '-v'), ('0x08020000', '-v')])
+        self.assertEqual([path.read_bytes() for path, _, _ in writes], [blob[32:], blob[:32]])
+        self.assertLess(command.index('-e'), command.index('-w'))
+        self.assertGreater(command.index('-s'), len(command) - 3)
 
     def h723_app(self):
         identity = bytes.fromhex('cd' * 32)
@@ -335,14 +343,37 @@ class H723BenchTest(unittest.TestCase):
                 self.assertIn('port=USB3', command)
                 self.assertIn(f'sn={serial}', command)
                 self.assertEqual(command[command.index('-e') + 1:command.index('-w')], ['[1', '7]'])
-                self.assertEqual(command.count('-w'), 1)
+                self.assert_head_last(command, image.path.read_bytes())
 
-                # Another board's DFU device alone is never programmed.
+                # Another board's DFU device alone is never programmed. With neither port, the loader
+                # is holding, and the error says how to reach ROM DFU.
                 listed.return_value = self.dfu_listing(('USB1', 'FFFF00000000'))
                 run.reset_mock()
-                with self.assertRaisesRegex(ValueError, 'exactly one ROM DFU device'):
+                with self.assertRaisesRegex(bench_fw.FlashNotStarted, 'loader is probably holding.*K1.*BOOT0'):
                     flash.write(0, image)
                 run.assert_not_called()
+
+    def test_hil_h723_flash_stops_with_guidance_when_cdc_does_not_answer(self):
+        from bench.cli import CliError
+
+        image = self.h723_app()
+        board = mock.Mock(device_id=self.UID.hex())
+        board.protocol.resolve.return_value = 'COM10'
+        device = mock.Mock(cli_path='cli.exe', env={})
+        device.connect.side_effect = CliError(('info',), 4, None, '', 'no response')
+        with self.lock.BenchLock(self.h723_lock) as lock:
+            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
+                                        bench_fw.h723_memory_map(self.h723),
+                                        hashlib.sha256(image.path.read_bytes()).hexdigest())
+            flash.allow_existing_dfu = True
+            with mock.patch.object(bench_fw, 'capture') as listed, \
+                    mock.patch.object(bench_fw, 'h723_enter_dfu') as dfu, \
+                    mock.patch.object(runner, 'run_step') as run, \
+                    self.assertRaisesRegex(bench_fw.FlashNotStarted, 'COM10 enumerates but does not answer.*K1'):
+                flash.write(0, image)
+        device.assert_not_called()
+        for untouched in (listed, dfu, run):
+            untouched.assert_not_called()
 
     def dfu_listing(self, *devices):
         lines = ['=====  DFU Interface   =====']
