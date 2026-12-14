@@ -11,7 +11,7 @@ Source: [`hwcaps/defs/boards/esp32s3_devkit.yaml`](../../hwcaps/defs/boards/esp3
 | Host link | UART, TX GPIO43, RX GPIO44 |
 | LED | none |
 | External flash | none |
-| Module pins | 29 of 45 |
+| Module pins | 29 of 45 (35 with every group open) |
 | Table hash | `0xBAD5DBE9` |
 
 ## Pins
@@ -40,18 +40,18 @@ Source: [`hwcaps/defs/boards/esp32s3_devkit.yaml`](../../hwcaps/defs/boards/esp3
 | GPIO19 | 0x13 | no | `reserved` | USB_D- |
 | GPIO20 | 0x14 | no | `reserved` | USB_D+ |
 | GPIO21 | 0x15 | yes |  |  |
-| GPIO26 | 0x1A | no | `reserved` | SPICS1 |
+| GPIO26 | 0x1A | while `psram` is open |  | SPICS1 |
 | GPIO27 | 0x1B | no | `reserved` | SPIHD |
 | GPIO28 | 0x1C | no | `reserved` | SPIWP |
 | GPIO29 | 0x1D | no | `reserved` | SPICS0 |
 | GPIO30 | 0x1E | no | `reserved` | SPICLK |
 | GPIO31 | 0x1F | no | `reserved` | SPIQ |
 | GPIO32 | 0x20 | no | `reserved` | SPID |
-| GPIO33 | 0x21 | no | `reserved` | SPIIO4 |
-| GPIO34 | 0x22 | no | `reserved` | SPIIO5 |
-| GPIO35 | 0x23 | no | `reserved` | SPIIO6 |
-| GPIO36 | 0x24 | no | `reserved` | SPIIO7 |
-| GPIO37 | 0x25 | no | `reserved` | SPIDQS |
+| GPIO33 | 0x21 | while `octal` is open |  | SPIIO4 |
+| GPIO34 | 0x22 | while `octal` is open |  | SPIIO5 |
+| GPIO35 | 0x23 | while `octal` is open |  | SPIIO6 |
+| GPIO36 | 0x24 | while `octal` is open |  | SPIIO7 |
+| GPIO37 | 0x25 | while `octal` is open |  | SPIDQS |
 | GPIO38 | 0x26 | yes | `board_used` | RGB_LED (v1.1) |
 | GPIO39 | 0x27 | yes |  |  |
 | GPIO40 | 0x28 | yes |  |  |
@@ -77,6 +77,16 @@ Flags:
 `reserved` and `link_only` refuse a pin for a module. `unsafe_at_reset` and
 `input_only` refuse it as an output (D-93); `board_used` and `strap` are for
 information.
+
+Groups:
+
+- `octal`: octal PSRAM's extra data and strobe pins.
+- `psram`: any PSRAM's chip select.
+
+A pin in a group is usable only while the device has the group open. The
+firmware closes a group at boot when the hardware behind it came up
+(`octal` when octal PSRAM did, `psram` when any PSRAM did); until the host
+learns which groups the device closed, it treats every group as closed.
 
 ## Default layout
 

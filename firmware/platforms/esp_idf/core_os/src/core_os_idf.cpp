@@ -43,6 +43,26 @@ size_t freeInternalBytes()
     return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 }
 
+// The mode is a build setting (CONFIG_SPIRAM_MODE_*): PSRAM that came up runs in
+// it. A board whose PSRAM didn't come up (none, or the other mode) boots only
+// with CONFIG_SPIRAM_IGNORE_NOTFOUND, and reports None. Whether its pins are
+// driven follows esp_psram_is_initialized(), not whether a heap was added.
+PsramMode psramMode()
+{
+#if CONFIG_SPIRAM
+    if (!esp_psram_is_initialized()) {
+        return PsramMode::None;
+    }
+#if CONFIG_SPIRAM_MODE_OCT
+    return PsramMode::Octal;
+#else
+    return PsramMode::Quad;
+#endif
+#else
+    return PsramMode::None; // esp_psram has no driver without CONFIG_SPIRAM
+#endif
+}
+
 void *captureAlloc(size_t bytes)
 {
     const uint32_t caps = hasPsram() ? (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);

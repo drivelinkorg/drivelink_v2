@@ -24,9 +24,9 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
   a key repeated in one mapping (a pin listed twice), and a `spi_slave` or
   `i2c_slave` link needs exactly its 4 or 2 pins marked `link_only`.
 - `include/drivelink/hwcaps/`:
-  - `types.hpp`: `stm32Pin()`, `pin_flag`, `PinFunction`, `PeripheralKind`, `PinAltFunc`, `PinDesc`, `PeripheralPool`.
+  - `types.hpp`: `stm32Pin()`, `pin_flag`, `pin_group`, `PinFunction`, `PeripheralKind`, `PinAltFunc`, `PinDesc`, `PeripheralPool`.
   - `mcu.hpp`: `Mcu` descriptor and lookup helpers (`findPin`, `findPool`, `findAltFunc`, `pinSupportsFunction`).
-  - `board.hpp`: `Board`, `PinOverlay`, `ExternalFlash`, overlay helpers (`pinFlags`, `pinLabel`, `isModulePinAllowed`, `isLinkPinAllowed`).
+  - `board.hpp`: `Board`, `PinOverlay`, `ExternalFlash`, overlay helpers (`pinFlags`, `pinGroup`, `pinLabel`, `isModulePinAllowed`, `isLinkPinAllowed`).
   - `checker.hpp`: the incremental `LayoutChecker` (D-88), and the bounded stack-only `checkInstance()`, `checkLayout()` and `isValidUartLink()`.
   - `claims.hpp`: `claimsFor()`, which turns a type's pin needs and its param values into `PinClaimRequest`s.
   - `pin_set.hpp`: `PinSet`, a fixed 256-bit set of pin codes.
@@ -40,6 +40,16 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
 
 ## Checker rules
 
+- **Pin groups:** a board pin may belong to a group (`group:` in its board
+  YAML, `PinOverlay::group`) instead of being reserved: on the S3 devkit
+  `octal` is GPIO33–37 (octal PSRAM's extra data and strobe pins) and `psram`
+  is GPIO26 (PSRAM's chip select). A pin of a closed group is treated as
+  `kReserved` (`pinFlags(board, pin, closed_groups)`,
+  `CheckOptions::closed_groups`). Every default is `pin_group::kAll`, all
+  closed, so a caller that can't know the device's PSRAM (the host, the aux
+  boards) refuses those pins as before; the firmware core opens them from the
+  PSRAM that came up at boot. The group bits are GET_INFO's (bit 0 octal,
+  bit 1 psram).
 - Checks pin existence, `kReserved` / `extra_reserved_pins` (a `PinSet`) / `kLinkOnly` (blocked for modules, allowed when `check_link_pins` is true), `kInputOnly` on outputs, `kUnsafeAtReset` on outputs, and pin uniqueness within and across valid instances.
 - **Pooled MCUs (`gpio_matrix == true`, ESP32-S3):** validates unit bounds against `PeripheralPool`, tracks exclusive units, per-unit SPI chip-select limits (`unit_cs_limits`, `CsLimit` for `PinFunction::SpiCs`), and pool capacity, and enforces shared `sub_unit` frequencies (e.g. LEDC timers sharing a frequency across channels).
 - **Fixed-AF MCUs (`gpio_matrix == false`, STM32):** resolves `(peripheral, unit, channel, alt_func)` from `PinDesc::alt_funcs`, enforces group coherence (e.g. encoder A/B on distinct CH1/CH2 of one encoder-capable timer, I2C SDA/SCL on one I2C peripheral; `PinFunction::SpiCs` uses any output GPIO in the SPI group), exclusive ownership for encoders/buses, and shared `Timer` PWM channels at a single frequency (`FrequencyConflict` on mismatch, `ChannelConflict` on duplicate channel).

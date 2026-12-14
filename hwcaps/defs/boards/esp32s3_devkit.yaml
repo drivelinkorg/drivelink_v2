@@ -1,6 +1,10 @@
 # ESP32-S3-DevKitC-1 (N16R8 module): DriveLink's main S3 board.
 # The module pins are every GPIO the MCU has (0-21, 26-48) except the
 # reserved ones below; GPIO 43/44 carry only the UART host link.
+# GPIO33-37 (group octal) and GPIO26 (group psram) are free on modules
+# without octal PSRAM or without any PSRAM; the firmware closes each group
+# at boot when that PSRAM came up, and the host treats both as closed until
+# the device says otherwise.
 # Regenerate after editing:
 #   python tools/hwcaps/gen.py
 
@@ -18,18 +22,18 @@ pins:
   GPIO3: {flags: [strap, unsafe_at_reset], label: JTAG_STRAP}
   GPIO19: {flags: [reserved], label: USB_D-}
   GPIO20: {flags: [reserved], label: USB_D+}
-  GPIO26: {flags: [reserved], label: SPICS1}
+  GPIO26: {group: psram, label: SPICS1}
   GPIO27: {flags: [reserved], label: SPIHD}
   GPIO28: {flags: [reserved], label: SPIWP}
   GPIO29: {flags: [reserved], label: SPICS0}
   GPIO30: {flags: [reserved], label: SPICLK}
   GPIO31: {flags: [reserved], label: SPIQ}
   GPIO32: {flags: [reserved], label: SPID}
-  GPIO33: {flags: [reserved], label: SPIIO4}
-  GPIO34: {flags: [reserved], label: SPIIO5}
-  GPIO35: {flags: [reserved], label: SPIIO6}
-  GPIO36: {flags: [reserved], label: SPIIO7}
-  GPIO37: {flags: [reserved], label: SPIDQS}
+  GPIO33: {group: octal, label: SPIIO4}
+  GPIO34: {group: octal, label: SPIIO5}
+  GPIO35: {group: octal, label: SPIIO6}
+  GPIO36: {group: octal, label: SPIIO7}
+  GPIO37: {group: octal, label: SPIDQS}
   GPIO38: {flags: [board_used], label: RGB_LED (v1.1)}
   GPIO43: {flags: [link_only], label: U0TXD}
   GPIO44: {flags: [link_only], label: U0RXD}

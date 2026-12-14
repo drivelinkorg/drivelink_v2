@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include "core_os/memory.hpp"
 namespace core_os::native {
 using PeriodicStartObserver = void (*)(const char *name, int8_t core, uint8_t priority);
 /// Setup-only test observation; change only while all periodic tasks are stopped.
@@ -17,4 +18,6 @@ void setCaptureCapacity(size_t bytes);
 void failNextCaptureAlloc();
 // The free internal heap a later boot records (SIZE_MAX: unlimited, the default).
 void setFreeInternalBytes(size_t bytes);
+// The PSRAM a later boot reports (`psramMode()`; None, the default: no PSRAM).
+void setPsramMode(PsramMode mode);
 }

@@ -31,8 +31,10 @@ struct LinkSettings {
 /// The defaults of the settings (protocol/defs/system.yaml).
 LinkSettings factoryLink();
 
-/// True for a rate the enum has and two different link pins of `board`.
-bool linkValid(const LinkSettings &link, const drivelink::hwcaps::Board &board);
+/// True for a rate the enum has and two different link pins of `board` (a pin
+/// in one of `closed_groups` is not one).
+bool linkValid(const LinkSettings &link, const drivelink::hwcaps::Board &board,
+               uint8_t closed_groups = drivelink::hwcaps::pin_group::kAll);
 
 /// True for a system item that belongs to the link.
 bool isLinkItem(uint16_t id);
@@ -68,8 +70,9 @@ struct Records {
     LinkSettings trial; ///< meaningful unless `state` is None
 };
 
-/// A record whose link is not valid on `board` reads as missing.
-Records load(core_os::KvStore &store, const drivelink::hwcaps::Board &board);
+/// A record whose link is not valid on `board` (with `closed_groups`) reads as missing.
+Records load(core_os::KvStore &store, const drivelink::hwcaps::Board &board,
+             uint8_t closed_groups = drivelink::hwcaps::pin_group::kAll);
 
 /// Write the trial record, and note it in `records` on success.
 core_os::Err writeTrial(core_os::KvStore &store, Records &records, TrialState state, const LinkSettings &trial);
@@ -101,7 +104,8 @@ struct LinkBoot {
 /// returns, so before the UART opens on it: whatever ends it, the boot after it
 /// uses the confirmed link. `hold` defers a saved trial. Reports
 /// `core.LinkReverted` for a trial that an earlier boot did not confirm.
-LinkBoot bootLink(core_os::KvStore &store, bool hold, const drivelink::hwcaps::Board &board);
+LinkBoot bootLink(core_os::KvStore &store, bool hold, const drivelink::hwcaps::Board &board,
+                  uint8_t closed_groups = drivelink::hwcaps::pin_group::kAll);
 
 /// The UART failed to open on `link.running`: go to the link to try next
 /// (a trial's confirmed link, then the factory one) and report it.

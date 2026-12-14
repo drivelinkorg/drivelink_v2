@@ -713,6 +713,17 @@ Moved out of M7c, since they need equipment the bench does not have: the
 second flash variant and blank-device first format go to M9; the wired
 fixture items and Linux agent USB device check go to M8.
 
+## ESP32-S3 images: pin groups (V5)
+
+**Status.** Deferred to [V9](esp32s3_images/roadmap.md) of the ESP32-S3
+images line; V5 was verified in the cloud only. Run on the bench S3 (N16R8:
+octal PSRAM) with firmware from `esp32s3_images` at or after V5, unloaded,
+the outputs unconnected, and the saved layout restored afterwards.
+
+| Check | Command / equipment | Pass evidence |
+|---|---|---|
+| Both pin groups close at boot on octal PSRAM | `drivelink-cli --endpoint serial://COM3 add` an `actuator.pwm_dir` instance, then `set` its PWM pin to 33, 37 and 26 in turn | Each `set` is refused with `GpioNotAllowed` (the pin is reserved), and the instance keeps its earlier pin. GPIO4 is still accepted. Remove the test instance and verify the original layout. From V6, `info` also reports both groups closed. |
+
 ## M8 two-board HIL qualification
 
 The WeAct returned on COM10 on 2026-12-14. The Windows protocol and USB CDC

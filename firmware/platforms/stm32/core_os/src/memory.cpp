@@ -18,3 +18,8 @@ size_t core_os::freeInternalBytes()
 {
     return xPortGetFreeHeapSize();
 }
+
+core_os::PsramMode core_os::psramMode()
+{
+    return PsramMode::None; // the H723 targets have no PSRAM
+}

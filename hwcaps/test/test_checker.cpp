@@ -151,6 +151,41 @@ TEST_CASE("hwcaps checker: pin flags, existence, extra reserved, and link pins")
     CHECK(checkInstance(kTestS3Board, {0U, c_dup}).conflict == ConflictKind::PinConflict);
 }
 
+TEST_CASE("hwcaps checker: closed pin groups refuse their pins like reserved ones")
+{
+    const Board &b = kBoardEsp32s3Devkit;
+    const std::array out{PinClaimRequest{33U, PinFunction::GpioOut}};
+    const std::array cs{PinClaimRequest{26U, PinFunction::GpioIn}};
+
+    // Every group closed: the default, for callers that don't know the device.
+    CHECK(checkInstance(b, {0U, out}).conflict == ConflictKind::PinReserved);
+    CHECK(checkInstance(b, {0U, cs}).conflict == ConflictKind::PinReserved);
+
+    CheckOptions opts;
+    opts.closed_groups = pin_group::kPsram; // quad PSRAM: octal open
+    CHECK(checkInstance(b, {0U, out}, opts).ok());
+    CHECK(checkInstance(b, {0U, cs}, opts).conflict == ConflictKind::PinReserved);
+    opts.closed_groups = pin_group::kNone; // no PSRAM: both open
+    CHECK(checkInstance(b, {0U, cs}, opts).ok());
+    opts.closed_groups = pin_group::kOctal;
+    CHECK(checkInstance(b, {0U, out}, opts).conflict == ConflictKind::PinReserved);
+
+    // Flash pins stay reserved with every group open.
+    const std::array flash{PinClaimRequest{30U, PinFunction::GpioIn}};
+    opts.closed_groups = pin_group::kNone;
+    CHECK(checkInstance(b, {0U, flash}, opts).conflict == ConflictKind::PinReserved);
+
+    // A LayoutChecker keeps the groups from reset() and still sees conflicts on them.
+    LayoutChecker checker;
+    checker.reset(b, opts);
+    REQUIRE(checker.check({0U, out}).ok());
+    checker.commit();
+    CHECK(checker.check({1U, out}).conflict == ConflictKind::PinConflict);
+    opts.closed_groups = pin_group::kAll;
+    checker.reset(b, opts);
+    CHECK(checker.check({0U, out}).conflict == ConflictKind::PinReserved);
+}
+
 TEST_CASE("hwcaps checker: ESP32-S3 pooled limits, explicit units, and LEDC freq timers")
 {
     // 6 MCPWM motors fit; 7th hits PoolExhausted when unit is auto.

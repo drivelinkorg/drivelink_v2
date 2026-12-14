@@ -5,6 +5,7 @@
 #include <span>
 
 #include "core/link_service.hpp"
+#include "core_os/memory.hpp"
 #include "drivelink/hwcaps/pin_set.hpp"
 #include "drivelink/hwcaps/gen/boards.hpp"
 #include "drivelink/protocol/defs.hpp"
@@ -59,6 +60,11 @@ struct CoreConfig {
     /// Module pins closed on top of the board's: the link's, running,
     /// confirmed and saved (`withSystemSettings()` and the boot add them).
     drivelink::hwcaps::PinSet closed_pins;
+    /// The board's pin groups (`hwcaps::pin_group`) closed on this device: a
+    /// pin in one is refused to modules and the link like a reserved one. The
+    /// boot sets it from the PSRAM that came up (`closedPinGroups()`); every
+    /// group stays closed when nothing says otherwise.
+    uint8_t closed_pin_groups = drivelink::hwcaps::pin_group::kAll;
     LinkTrialTimes link_trial;
     /// How long after a normal boot the crash counter is cleared (safe mode).
     uint32_t crash_clear_delay_us = 30000000;
@@ -69,6 +75,10 @@ struct CoreConfig {
     /// the limits above fixed (tests).
     ConfigureSystemFn configure_system = &configureLimits;
 };
+
+/// The pin groups to close for the PSRAM that came up: `octal` when octal PSRAM
+/// did, `psram` when any PSRAM did (ESP32-S3 images design §7). Pure.
+uint8_t closedPinGroups(core_os::PsramMode mode);
 
 /// `config` with every field clamped to what the core supports.
 CoreConfig normalizedConfig(CoreConfig config);

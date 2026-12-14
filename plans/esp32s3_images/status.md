@@ -26,7 +26,7 @@ phase. The phase's planning stage re-rates it.
 | V2 | bench_fw.py `--image` | V1 | 3 | 6 | planned | |
 | V3 | Packaging and image names | V1 | 3 | 7 | planned | |
 | V4 | CI matrix and size check | V3 | 3 | 6 | planned | |
-| V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | planned | |
+| V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | in review | [plan](phase-V5.md) |
 | V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | planned | |
 | V7 | HIL runner support | V2 | 4 | 6 | planned | |
 | V8 | Guide | V3, V5 | 2 | 5 | planned | |
@@ -82,6 +82,18 @@ design.
 **V0 (plans).** The design, the roadmap and this status file, on
 `esp32s3_images`. Nothing to build on yet.
 
+**V5 (pin groups).** The S3 devkit's GPIO33–37 are group `octal` and
+GPIO26 group `psram` ([hwcaps README](../../hwcaps/README.md), pin groups).
+`core_os::psramMode()` reports the PSRAM that came up; boot turns it into
+`CoreConfig::closed_pin_groups` (`core::closedPinGroups()`), which layout
+validation and the link checks use. Every other caller, the host included,
+keeps both groups closed (`pin_group::kAll`). For V6: the byte GET_INFO
+carries is `CoreConfig::closed_pin_groups`, already in the GET_INFO bit
+order; the host applies it with the `closed_groups` arguments of `pinFlags`,
+`isModulePinAllowed` and `CheckOptions`. `hwcaps_hash` is unchanged
+(computed with every group closed). Deviation: the phase plan was written
+without a planning round with the user ([phase-V5.md](phase-V5.md)).
+
 ## Notes for later phases
 
 - **All phases.** Record each hardware check you defer in the
@@ -92,4 +104,5 @@ design.
   `tools/validate.py`, `docs/development.md`, `docs/bench.md` and
   `tools/hil.py`.
 - **V9.** Deferred hardware checks, added by each phase as it closes:
-  none yet.
+  - V5: [both pin groups close at boot on the N16R8 bench board and a
+    layout on GPIO33–37 or GPIO26 is refused](../hardware-checklist.md#esp32-s3-images-pin-groups-v5).

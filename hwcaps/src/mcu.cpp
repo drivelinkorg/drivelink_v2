@@ -107,7 +107,13 @@ const PinOverlay *findOverlay(const Board &board, uint8_t code) noexcept
     return nullptr;
 }
 
-uint8_t pinFlags(const Board &board, uint8_t code) noexcept
+uint8_t pinGroup(const Board &board, uint8_t code) noexcept
+{
+    const PinOverlay *ov = findOverlay(board, code);
+    return ov != nullptr ? ov->group : pin_group::kNone;
+}
+
+uint8_t pinFlags(const Board &board, uint8_t code, uint8_t closed_groups) noexcept
 {
     if (board.mcu == nullptr) {
         return pin_flag::kNone;
@@ -119,6 +125,9 @@ uint8_t pinFlags(const Board &board, uint8_t code) noexcept
     uint8_t flags = pin->flags;
     if (const PinOverlay *ov = findOverlay(board, code)) {
         flags |= ov->flags;
+        if ((ov->group & closed_groups) != 0U) {
+            flags |= pin_flag::kReserved;
+        }
     }
     return flags;
 }
@@ -131,21 +140,21 @@ const char *pinLabel(const Board &board, uint8_t code) noexcept
     return "";
 }
 
-bool isModulePinAllowed(const Board &board, uint8_t code) noexcept
+bool isModulePinAllowed(const Board &board, uint8_t code, uint8_t closed_groups) noexcept
 {
     if (board.mcu == nullptr || findPin(*board.mcu, code) == nullptr) {
         return false;
     }
-    const uint8_t flags = pinFlags(board, code);
+    const uint8_t flags = pinFlags(board, code, closed_groups);
     return (flags & (pin_flag::kReserved | pin_flag::kLinkOnly)) == 0U;
 }
 
-bool isLinkPinAllowed(const Board &board, uint8_t code) noexcept
+bool isLinkPinAllowed(const Board &board, uint8_t code, uint8_t closed_groups) noexcept
 {
     if (!usesUartLink(board) || board.mcu == nullptr || findPin(*board.mcu, code) == nullptr) {
         return false;
     }
-    return (pinFlags(board, code) & pin_flag::kReserved) == 0U;
+    return (pinFlags(board, code, closed_groups) & pin_flag::kReserved) == 0U;
 }
 
 } // namespace drivelink::hwcaps
