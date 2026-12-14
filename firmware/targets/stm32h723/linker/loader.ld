@@ -66,6 +66,7 @@ SECTIONS
     KEEP(*(SORT(.fini_array.*)))
     KEEP(*(.fini_array*))
     PROVIDE_HIDDEN(__fini_array_end = .);
+    . = ALIGN(8); /* .ramfunc loads next and is copied in 64-bit words */
   } >FLASH_LOADER
 
   /* Main stack at the bottom of DTCM growing down toward 0x20000000. */
