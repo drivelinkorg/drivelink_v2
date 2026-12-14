@@ -8,6 +8,7 @@ leaves file access and device communication to the caller.
 | Function | Result |
 |---|---|
 | `parseConfigYaml(text)` | A `DeviceConfig` from one YAML 1.2 mapping or a JSON object, or a configuration issue with a path and a source position when available. |
+| `parsePlanningConfigYaml(text)` | The same configuration and optional `planning.board` and `planning.aux_boards` declarations. Emitting its `DeviceConfig` writes ordinary configuration. |
 | `emitConfigYaml(config, schema_uri)` | Canonical YAML with flat parameter keys and an optional first-line `yaml-language-server` schema comment. |
 | `emitConfigJson(config)` | The structured configuration as JSON text. |
 | `emitConfigSchema(snapshot, patch)` | A JSON Schema draft 2020-12 document tied to the snapshot's descriptor hash. |
@@ -30,3 +31,23 @@ wiring across entries.
 
 The host superbuild fetches a SHA256-pinned static rapidyaml bundle. Colcon
 continues to build `libdrivelink` independently of this target.
+
+## Planning catalogue
+
+`drivelink/planning_data.hpp` reads the versioned JSON catalogue into
+`PlanningCatalogue`. Use `parsePlanningCatalogue` with text or
+`loadPlanningCatalogue` with the application's absolute executable path.
+The loader uses `planning.json` next to the executable in development and
+on Windows. A Linux installation can also use `share/drivelink-cli/planning.json`
+under its prefix. An explicit file path takes precedence and errors identify
+the selected file and the invalid field when available.
+
+Catalogue v2 includes required and optional pin rules and conditional SPI
+chip-select slots. The loader can still read v1 for metadata. To use a v1
+override with the allocation SDK, regenerate it with the current definitions
+and generator.
+
+Use catalogue files generated from trusted definitions. Compatibility hashes
+identify the definitions used by a firmware build. The hashes do not
+authenticate the file itself. See [protocol definitions](../../docs/protocol/definitions.md)
+for generation instructions.

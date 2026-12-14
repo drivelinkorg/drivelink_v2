@@ -35,19 +35,25 @@ phase. The phase's planning stage re-rates it.
 | M4 promote | `multi_controller-v13` → `main` | 3 | 8 | merged | [Sync #238](https://github.com/drivelinkorg/drivelink_v2/pull/238), [Promotion #239](https://github.com/drivelinkorg/drivelink_v2/pull/239) |
 | M5 | Retire the S3 console | 4 | 5 | merged | [#243](https://github.com/drivelinkorg/drivelink_v2/pull/243) |
 | M6 | Arm toolchain, `vendor/`, H723 skeleton, `fw-h723` | 8 | 9 | merged | [#235](https://github.com/drivelinkorg/drivelink_v2/pull/235) |
-| M7 | H723 core bring-up (USB CDC, KV, watchdog, crash record) | 9 | 10 | in progress | |
+| M7 | H723 core bring-up (USB CDC, KV, watchdog, crash record) | 9 | 10 | merged | |
 | M7a | STM32 runtime, loader recovery, CDC and shared Link | 9 | 10 | merged | [#244](https://github.com/drivelinkorg/drivelink_v2/pull/244), [#245](https://github.com/drivelinkorg/drivelink_v2/pull/245), [#246](https://github.com/drivelinkorg/drivelink_v2/pull/246) |
 | M7b | NOR, KV, timer adapters and watchdog supervision ([plan](phase-m7b.md)) | 8 | 10 | merged | [#247](https://github.com/drivelinkorg/drivelink_v2/pull/247) |
-| M7c | Core, mock layout, USB-loss DISARM, host tools and qualification ([plan](phase-m7c.md)) | 9 | 10 | in review | [#248](https://github.com/drivelinkorg/drivelink_v2/pull/248) |
+| M7c | Core, mock layout, USB-loss DISARM, host tools and qualification ([plan](phase-m7c.md)) | 9 | 10 | merged | [#248](https://github.com/drivelinkorg/drivelink_v2/pull/248) |
 | M8 | Bench and HIL with two main boards | 5 | 7 | planned | |
 | M9 | H723 bootloader and OTA | 8 | 8 | planned | |
 | M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | planned | |
 | M11 | H723 buses | 7 | 7 | planned | |
-| M12 | Host allocation solver and `config plan` | 7 | 7 | planned | |
+| M12 | Host allocation solver and `config plan` ([plan](phase-m12a.md)) | 9 | 9 | in progress | |
+| M12a | Planning metadata and SDK model ([checklist](phase-m12a.md)) | 7 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) |
+| M12b | Hybrid allocation solver and diagnostics ([checklist](phase-m12b.md)) | 9 | 9 | merged | [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250) |
+| M12c | `config plan`, configuration integration and guide ([checklist](phase-m12c.md)) | 7 | 8 | in review | [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |
 | M13 | GUI pin pickers and auto-assign | 5 | 5 | planned | |
 | M14 | H723 UART host link | 4 | 4 | planned | |
 
 Why the highest ratings:
+- **M12a and M12b (I 9).** The CLI and M13 share the verified allocation
+  metadata and solver. M12b (D 9) must handle coupled timers and pins,
+  preserve existing wiring and distinguish proven conflicts from search limits.
 - **M7 (9, 10):** the first real firmware on the H723 with no debugger:
   TinyUSB, the RTOS, littlefs, the watchdog and the detach-DISARM rule at
   once. Every later H723 phase builds on it.
@@ -65,7 +71,7 @@ Why the highest ratings:
 ## Decisions
 
 Every decision is logged with its id in [decisions.md](decisions.md) (D-0a
-to D-123, 2026-12-13). D-65 to D-77 settle an independent review's open
+to D-138, 2026-12-14). D-65 to D-77 settle an independent review's open
 points. The most consequential:
 
 - **No release from `main` until this line is done; correctness and
@@ -404,7 +410,46 @@ reopen retry after `wait_for_reconnect()` to avoid a Windows `usbser.sys`
 `FileNotFoundError(2)` race (`test_smoke_h723_cdc.py`). See the
 [M7c checklist](phase-m7c.md).
 
+**M12a (planning metadata and SDK model).** The generator produces
+`host/data/planning.json` from the normalized protocol definitions.
+The host build and packages ship it, and the
+[configuration file library](../../host/config_yaml/README.md#planning-catalogue)
+can load a custom file. [The SDK](../../host/libdrivelink/README.md#planning-metadata)
+exposes configuration descriptors, pin and unit needs, and separate
+board and registry checks. The installed SDK consumer builds without JSON.
+M12b can pass the catalogue's pin needs to `hwcaps::claimsFor`.
+M12c supplies the connected snapshot and each desired aux node's identity.
+A declared aux board with no HELLO identity comes back unverified and
+needs a warning in the planning report. See the [checklist](phase-m12a.md).
+
+**M12b (allocation solver).** The [allocation SDK](../../host/libdrivelink/README.md#allocate-a-configuration)
+takes the desired configuration and resolved baseline or live snapshot,
+preserves unlisted patch entries (and supports `reset_defaults` and offline
+`offline_link_pins`), solves fixed domains without charging work budget, and
+distributes budget across remaining domains by fair-share rollover (simpler/aux
+domains before fixed-AF domains). Diagnostics carry `AllocationDiagnosticSeverity`
+(`Error` before `Warning`) and `Error` conflicts attribute proven pool bounds or
+exact colliding pin/unit/channel fields while avoiding strap/reset-unsafe pins
+for automatic assignments. M12c passes declared or verified aux boards, uses the
+resolved input shape for patches and the effective layout for expansion, and
+formats the allocation status, severities and diagnostics. Allocation needs
+catalogue v2; `test_allocation_solver.cpp` runs in `native`, `host-win` and
+`host-linux`. See the [M12b checklist](phase-m12b.md).
+
+**M12c (`config plan`).** The [CLI](../../host/cli/README.md#plan-pin-and-unit-assignments)
+plans full files and patches offline or against the connected pending layout.
+Reports show solved fields and diagnostics. An optional output path writes an
+ordinary YAML file for validation, diff and apply. The planner uses the shared
+M12b allocation SDK and the shipped catalogue, and it can reserve a custom
+offline UART pair. Connected aux plans use board declarations and report them
+as unverified. The command reads device state without taking a lease or
+creating a telemetry group. See the [checklist](phase-m12c.md).
+
 ## Notes for later phases
+
+- **M13.** Revisit live aux identity verification when planning GUI auto-assign.
+  The CLI fallback is a declared board with an unverified warning. A read-only
+  identity source is needed before a live identity can replace the declaration.
 
 - **All phases.** Nothing in the repo may be named `aux`, with or without
   an extension: Windows reserves the name. Never use a bare `git stash` in

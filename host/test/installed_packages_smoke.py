@@ -217,6 +217,10 @@ def agent_flow(cli_new, agent_new, work):
                  '/usr/share/doc/drivelink-agent/copyright',
                  '/usr/share/drivelink-cli/THIRD_PARTY_NOTICES.txt', '/usr/bin/drivelink-vdev'):
         expect(Path(path).is_file(), f'{path} installed')
+    catalogue = Path('/usr/share/drivelink-cli/planning.json')
+    expect(owner(str(catalogue)) == 'drivelink-cli', 'the CLI package owns the planning catalogue')
+    planning_data = json.loads(catalogue.read_text(encoding='utf-8'))
+    expect(planning_data['version'] == 2 and planning_data['types'], 'the planning catalogue contains versioned types')
     print('PASS first install: service enabled and started, user, token (0640 root:drivelink), config', flush=True)
 
     # The agent as the service runs it, then an upgrade under it.
@@ -236,6 +240,14 @@ def agent_flow(cli_new, agent_new, work):
         code = agent.stop()
     expect(code == 0, 'the agent exits 0 on SIGTERM', code=code)
     print('PASS upgrade: no service restart, notice printed, running agent kept serving, token kept', flush=True)
+    with tempfile.TemporaryDirectory(prefix='drivelink-installed-plan-') as scratch:
+        source = Path(scratch) / 'plan.json'
+        source.write_text('{"version":1,"loops":{},"instances":{}}', encoding='utf-8')
+        done = subprocess.run(['drivelink-cli', '--json', 'config', 'plan', source, '--board', 'esp32s3_devkit'],
+                              cwd=scratch, env=ENV, capture_output=True, text=True, timeout=20)
+        expect(done.returncode == 0, 'installed CLI plans from another working directory',
+               stdout=done.stdout, stderr=done.stderr)
+        expect(json.loads(done.stdout)['data']['status'] == 'optimal', 'the installed catalogue is usable')
 
     # Remove keeps the config, token and user; a reinstall starts the service again.
     ACTIVE.unlink(missing_ok=True)

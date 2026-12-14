@@ -26,6 +26,7 @@ set(COMPONENTS_DIR ${CMAKE_CURRENT_LIST_DIR}/../../components)
 set(PROTOCOL_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../protocol)
 set(HWCAPS_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../hwcaps)
 set(FIXTURE_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../fixture)
+set(HOST_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../host)
 
 include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkVersion.cmake)
 
@@ -203,6 +204,19 @@ target_link_options(native_tests PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=
 
 enable_testing()
 add_test(NAME native_tests COMMAND native_tests)
+
+# Compile the pure host solver without importing host headers into firmware
+# tests, where some headers have the same names and different interfaces.
+add_executable(host_allocation_tests
+    ${HOST_DIR}/libdrivelink/src/allocation_solver.cpp
+    ${HOST_DIR}/test/test_allocation_solver.cpp)
+target_link_libraries(host_allocation_tests PRIVATE drivelink::hwcaps drivelink::protocol)
+target_include_directories(host_allocation_tests PRIVATE
+    ${HOST_DIR}/libdrivelink/include ${HOST_DIR}/libdrivelink/src)
+target_include_directories(host_allocation_tests SYSTEM PRIVATE third_party/doctest)
+target_compile_definitions(host_allocation_tests PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
+target_compile_options(host_allocation_tests PRIVATE -Wall -Wextra -Werror)
+add_test(NAME host_allocation_tests COMMAND host_allocation_tests)
 
 # Exercise the H723 delivery code with a model of TIM5 and FreeRTOS calls.
 # Keep the shim include paths private to this test executable.

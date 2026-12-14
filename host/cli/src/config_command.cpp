@@ -1,14 +1,25 @@
 #include "config_command.hpp"
+#include "config_plan_report.hpp"
 
 #include "drivelink/config_yaml.hpp"
 #include "drivelink/link.hpp"
+#include "drivelink/planning_data.hpp"
+#include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 #include <algorithm>
 #include <array>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <thread>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace cli
 {
@@ -20,7 +31,7 @@ using Clock = std::chrono::steady_clock;
 using std::chrono::milliseconds;
 constexpr uint8_t kPendingReboot = 1, kSafeMode = 8, kDirty = 8, kDisarmed = 0;
 
-enum class Command { Export, Schema, Validate, Diff, Apply };
+enum class Command { Export, Schema, Validate, Diff, Apply, Plan };
 
 struct Arguments
 {
@@ -30,6 +41,13 @@ struct Arguments
     ConfigOptions config;
     ConfigExportOptions export_options;
     ConfigApplyOptions apply;
+    std::string baseline_file;
+    std::string planning_data;
+    std::string output;
+    std::optional<std::string> board;
+    std::map<std::string, std::string> aux_boards;
+    std::optional<UartLinkPins> offline_link_pins;
+    bool expand = false;
     bool reboot = false;
     bool wait = false;
     milliseconds wait_timeout{15000};
@@ -44,8 +62,8 @@ Arguments parseArguments(const std::vector<std::string> &args)
 {
     constexpr std::array commands{std::pair{"export", Command::Export}, std::pair{"schema", Command::Schema},
                                   std::pair{"validate", Command::Validate}, std::pair{"diff", Command::Diff},
-                                  std::pair{"apply", Command::Apply}};
-    if (args.size() < 2) { usage("config needs export, schema, validate, diff or apply"); }
+                                  std::pair{"apply", Command::Apply}, std::pair{"plan", Command::Plan}};
+    if (args.size() < 2) { usage("config needs export, schema, validate, diff, apply or plan"); }
     const auto entry = std::ranges::find_if(commands, [&](const auto &command) { return command.first == args[1]; });
     if (entry == commands.end()) { usage("unknown config command: " + args[1]); }
     Arguments parsed{};
@@ -63,13 +81,54 @@ Arguments parseArguments(const std::vector<std::string> &args)
             parsed.file = arg;
             continue;
         }
-        if (std::ranges::find(seen, arg) != seen.end()) { usage("duplicate config option: " + arg); }
+        if (arg != "--aux-board" && std::ranges::find(seen, arg) != seen.end())
+        {
+            usage("duplicate config option: " + arg);
+        }
         seen.push_back(arg);
         auto value = [&]() -> const std::string & {
-            if (++i == args.size() || args[i].starts_with("--")) { usage("missing value for " + arg); }
+            if (++i == args.size() || args[i].starts_with("--") ||
+                (parsed.command == Command::Plan && args[i].empty()))
+            {
+                usage("missing value for " + arg);
+            }
             return args[i];
         };
         if (arg == "--patch" && parsed.command != Command::Export) { parsed.config.patch = true; }
+        else if (parsed.command == Command::Plan && arg == "--board") { parsed.board = value(); }
+        else if (parsed.command == Command::Plan && arg == "--baseline") { parsed.baseline_file = value(); }
+        else if (parsed.command == Command::Plan && arg == "--planning-data") { parsed.planning_data = value(); }
+        else if (parsed.command == Command::Plan && arg == "--output") { parsed.output = value(); }
+        else if (parsed.command == Command::Plan && arg == "--expand") { parsed.expand = true; }
+        else if (parsed.command == Command::Plan && arg == "--aux-board")
+        {
+            const auto &spec = value();
+            const auto split = spec.find('=');
+            if (split == 0 || split == std::string::npos || split + 1 == spec.size() ||
+                spec.find('=', split + 1) != std::string::npos)
+            {
+                usage("--aux-board needs LABEL=BOARD");
+            }
+            const auto label = spec.substr(0, split);
+            if (!parsed.aux_boards.emplace(label, spec.substr(split + 1)).second)
+            {
+                usage("duplicate --aux-board for " + label);
+            }
+        }
+        else if (parsed.command == Command::Plan && arg == "--uart-link-pins")
+        {
+            const auto &pins = value();
+            const auto comma = pins.find(',');
+            if (comma == 0 || comma == std::string::npos || comma + 1 == pins.size() ||
+                pins.find(',', comma + 1) != std::string::npos)
+            {
+                usage("--uart-link-pins needs TX,RX");
+            }
+            parsed.offline_link_pins = UartLinkPins{
+                static_cast<uint8_t>(parseUnsigned(pins.substr(0, comma), 254)),
+                static_cast<uint8_t>(parseUnsigned(pins.substr(comma + 1), 254)),
+            };
+        }
         else if (arg == "--reset-defaults" && reconcile) { parsed.config.reset_defaults = true; }
         else if (arg == "--force-device" && reconcile) { parsed.config.force_device = true; }
         else if (parsed.command == Command::Export && arg == "--pending") { parsed.export_options.pending = true; }
@@ -97,6 +156,7 @@ Arguments parseArguments(const std::vector<std::string> &args)
         else { usage("unknown option for config " + args[1] + ": " + arg); }
     }
     if (!writes_file && parsed.file.empty()) { usage("config " + args[1] + " needs a file path"); }
+    if (parsed.expand && !parsed.config.patch) { usage("--expand needs --patch"); }
     if (parsed.reboot && parsed.apply.no_save) { usage("--no-save and --reboot cannot be combined"); }
     if (parsed.wait && !parsed.reboot) { usage("--wait needs --reboot"); }
     if (has_wait_timeout && !parsed.wait) { usage("--wait-timeout-ms needs --wait"); }
@@ -128,9 +188,236 @@ void writeFile(const std::string &path, const std::string &text)
     if (!output) { usage("cannot write output file: " + path); }
 }
 
+void writePlannedFile(const std::string &path, const std::string &text)
+{
+    const auto output = localPath(path);
+    std::random_device random;
+    const auto directory = output.parent_path() /
+        (".drivelink-plan-" + std::to_string(random()) + '-' + std::to_string(random()));
+    std::error_code error;
+    if (!std::filesystem::create_directory(directory, error)) { usage("cannot stage output file: " + path); }
+    const auto temporary = directory / "resolved.yaml";
+    struct Cleanup
+    {
+        const std::filesystem::path &file;
+        const std::filesystem::path &directory;
+        ~Cleanup()
+        {
+            std::error_code ignored;
+            std::filesystem::remove(file, ignored);
+            std::filesystem::remove(directory, ignored);
+        }
+    } cleanup{temporary, directory};
+
+    // Publish only a complete document, on the same volume as the destination.
+    std::ofstream stream(temporary, std::ios::binary);
+    stream << text;
+    stream.close();
+    if (!stream) { usage("cannot write output file: " + path); }
+    std::filesystem::rename(temporary, output, error);
+    if (error) { usage("cannot replace output file: " + path); }
+}
+
 ConfigCommandResult invalid(const ConfigIssues &issues, const char *message = "invalid configuration")
 {
     return {{{"issues", toJson(issues)}}, configIssuesText(issues), Error(ErrorKind::Usage, message)};
+}
+
+std::filesystem::path executablePath()
+{
+#ifdef _WIN32
+    std::wstring path(32768, L'\0');
+    const auto size = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (size == 0 || size >= path.size()) { return {}; }
+    path.resize(size);
+    return path;
+#else
+    std::error_code error;
+    return std::filesystem::read_symlink("/proc/self/exe", error);
+#endif
+}
+
+ConfigIssues checkAuxDeclarations(const PlanningConfigInput &input, const DeviceConfig &effective)
+{
+    ConfigIssues issues;
+    for (const auto &[label, instance] : *effective.instances)
+    {
+        if (instance.type == "link.aux" && !input.aux_boards.contains(label))
+        {
+            issues.push_back({"planning.aux_boards." + label, "declare the board of this auxiliary node"});
+        }
+    }
+    for (const auto &[label, _] : input.aux_boards)
+    {
+        const auto instance = effective.instances->find(label);
+        if (instance == effective.instances->end() || instance->second.type != "link.aux")
+        {
+            issues.push_back({"planning.aux_boards." + label, "expected an auxiliary node in the effective layout"});
+        }
+    }
+    return issues;
+}
+
+ConfigIssues knownAuxMismatches(const DeviceSnapshot &snapshot, const DeviceConfig &effective)
+{
+    // A latched diagnostic can disprove compatibility without subscribing to
+    // HELLO telemetry. Only use it when the same node and bus stay configured.
+    constexpr auto mismatch = defs::diag::codes::link_aux::kBoardMismatch;
+    constexpr uint8_t active = 1;
+    const auto isMismatch = [&](const DiagEntry &diag) {
+        return diag.source == static_cast<uint8_t>(mismatch.source) && diag.code == mismatch.code && (diag.state & active);
+    };
+    if (std::ranges::none_of(snapshot.diagnostics, isMismatch)) { return {}; }
+    const auto live = exportConfig(snapshot, {.all_params = true});
+    if (!live) { return live.error(); }
+
+    const auto sameValue = [](const ConfigParams &params, const std::string &key, const ConfigValue &old) {
+        const auto current = params.find(key);
+        return current != params.end() && current->second.value == old.value;
+    };
+    const auto aux_type = std::ranges::find_if(snapshot.types, [](const auto &entry) {
+        return entry.second.descriptor.name == "link.aux";
+    });
+    if (aux_type == snapshot.types.end()) { return {}; }
+
+    ConfigIssues issues;
+    for (const auto &diag : snapshot.diagnostics)
+    {
+        if (!isMismatch(diag)) { continue; }
+        const auto running = snapshot.configured.find({aux_type->first, diag.instance});
+        if (running == snapshot.configured.end()) { continue; }
+        const auto &label = running->second.instance.label;
+        const auto old_node = live->instances->find(label);
+        const auto new_node = effective.instances->find(label);
+        if (old_node == live->instances->end() || new_node == effective.instances->end() ||
+            new_node->second.type != old_node->second.type) { continue; }
+
+        const auto bus = old_node->second.params.find("bus");
+        const auto address = old_node->second.params.find("node_id");
+        if (bus == old_node->second.params.end() || address == old_node->second.params.end() ||
+            !sameValue(new_node->second.params, bus->first, bus->second) ||
+            !sameValue(new_node->second.params, address->first, address->second)) { continue; }
+        const auto *bus_label = std::get_if<std::string>(&bus->second.value);
+        if (!bus_label) { continue; }
+        const auto old_bus = live->instances->find(*bus_label);
+        const auto new_bus = effective.instances->find(*bus_label);
+        if (old_bus == live->instances->end() || new_bus == effective.instances->end() ||
+            old_bus->second.type != new_bus->second.type ||
+            !std::ranges::all_of(old_bus->second.params, [&](const auto &param) {
+                return sameValue(new_bus->second.params, param.first, param.second);
+            })) { continue; }
+        issues.push_back({"planning.aux_boards." + label, "the connected controller reports an auxiliary board mismatch"});
+    }
+    return issues;
+}
+
+ConfigCommandResult planAllocation(const Arguments &args, const std::string &endpoint, const SessionOptions &session_options)
+{
+    const bool connected = !endpoint.empty();
+    if (connected && (!args.baseline_file.empty() || args.offline_link_pins))
+    {
+        usage("--baseline and --uart-link-pins apply only to offline planning");
+    }
+    if (!connected && args.config.patch && args.baseline_file.empty()) { usage("offline --patch needs --baseline FILE"); }
+
+    auto input = parsePlanningConfigYaml(readFile(args.file));
+    if (!input) { return invalid(input.error()); }
+    std::optional<DeviceConfig> baseline;
+    if (!args.baseline_file.empty())
+    {
+        auto parsed = parseConfigYaml(readFile(args.baseline_file));
+        if (!parsed) { return invalid(parsed.error(), "invalid baseline configuration"); }
+        baseline = std::move(*parsed);
+    }
+
+    AllocationOptions options;
+    options.patch = args.config.patch;
+    options.baseline = baseline ? &*baseline : nullptr;
+    options.offline_link_pins = args.offline_link_pins;
+    if (connected && args.board && input->board && *args.board != *input->board)
+    {
+        return invalid({{"planning.board", "--board differs from the input declaration"}});
+    }
+    const auto &board = args.board ? args.board : input->board;
+    if (board)
+    {
+        options.board = planningBoard(*board);
+        if (!options.board) { return invalid({{"planning.board", "unknown board " + *board}}); }
+    }
+    else if (!connected) { return invalid({{"planning.board", "supply a board offline using --board or planning.board"}}); }
+
+    for (const auto &[label, name] : args.aux_boards)
+    {
+        const auto declared = input->aux_boards.find(label);
+        if (connected && declared != input->aux_boards.end() && declared->second != name)
+        {
+            return invalid({{"planning.aux_boards." + label, "--aux-board differs from the input declaration"}});
+        }
+        input->aux_boards.insert_or_assign(label, name);
+    }
+    for (const auto &[label, name] : input->aux_boards)
+    {
+        const auto *aux = planningBoard(name);
+        if (!aux) { return invalid({{"planning.aux_boards." + label, "unknown board " + name}}); }
+        const auto resolved = resolvePlanningAuxBoard(label, std::nullopt, aux->id);
+        if (!resolved) { return invalid({resolved.error()}); }
+        options.aux_boards.emplace(label, *resolved);
+    }
+
+    const auto catalogue_path = localPath(args.planning_data);
+    const auto catalogue = loadPlanningCatalogue(catalogue_path.empty() ? executablePath() : std::filesystem::path{},
+                                                  catalogue_path);
+    if (!catalogue) { return invalid({catalogue.error()}, "cannot load planning catalogue"); }
+
+    const auto solve = [&]() -> std::expected<AllocationResult, ConfigIssues> {
+        if (!connected) { return allocateConfig(*catalogue, input->config, options); }
+        Session session(endpoint, session_options);
+        Client client(session);
+        const auto snapshot = DeviceModel(client).snapshotShared();
+        if (input->config.id && *input->config.id != hex(snapshot->info.device_id))
+        {
+            return std::unexpected(ConfigIssues{{"device.id", "device ID differs from the connected controller"}});
+        }
+        auto connected_options = options;
+        connected_options.snapshot = snapshot.get();
+        auto allocation = allocateConfig(*catalogue, input->config, connected_options);
+        if (allocation && allocation->layouts)
+        {
+            auto issues = knownAuxMismatches(*snapshot, allocation->layouts->effective);
+            if (!issues.empty()) { return std::unexpected(std::move(issues)); }
+        }
+        if (session.generation() != snapshot->generation)
+        {
+            throw Error(ErrorKind::Protocol, "device rebooted while planning the configuration");
+        }
+        return allocation;
+    };
+    const auto allocation = solve();
+    if (!allocation) { return invalid(allocation.error()); }
+    if (allocation->layouts)
+    {
+        const auto issues = checkAuxDeclarations(*input, allocation->layouts->effective);
+        if (!issues.empty()) { return invalid(issues); }
+    }
+    auto report = configPlanReport(input->config, *allocation);
+    if (allocation->layouts && !args.output.empty())
+    {
+        for (const auto &source : {args.file, args.baseline_file, args.planning_data})
+        {
+            std::error_code error;
+            if (!source.empty() && std::filesystem::equivalent(localPath(source), localPath(args.output), error))
+            {
+                usage("--output must differ from the input, baseline and planning catalogue files");
+            }
+        }
+        const auto &config = args.expand ? allocation->layouts->effective : allocation->layouts->resolved;
+        const auto yaml = emitConfigYaml(config);
+        if (!yaml) { return invalid(yaml.error(), "cannot emit resolved configuration"); }
+        writePlannedFile(args.output, *yaml);
+        report.data["output"] = args.output;
+        report.text += "Wrote " + args.output + '\n';
+    }
+    return report;
 }
 
 std::string fileMessage(const std::string &path, std::string text)
@@ -393,6 +680,7 @@ ConfigCommandResult runConfig(const std::vector<std::string> &command, const std
 {
     const auto args = parseArguments(command);
     if (take_lease && args.command != Command::Apply) { usage("--lease only applies to config apply"); }
+    if (args.command == Command::Plan) { return planAllocation(args, endpoint, options); }
     DeviceConfig config;
     if (args.command != Command::Export && args.command != Command::Schema)
     {

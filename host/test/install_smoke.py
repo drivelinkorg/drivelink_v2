@@ -13,7 +13,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix='drivelink-install-') as temporary:
         root = Path(temporary)
         prefix = root / 'prefix'
-        subprocess.run(['cmake', '--install', str(Path(args.build).resolve()), '--prefix', str(prefix)], check=True, stdout=subprocess.DEVNULL)
+        build = Path(args.build).resolve()
+        subprocess.run(['cmake', '--install', str(build), '--prefix', str(prefix)], check=True, stdout=subprocess.DEVNULL)
+        suffix = '.exe' if os.name == 'nt' else ''
+        subprocess.run([str(build / 'test' / f'planning_probe{suffix}'),
+                        str(prefix / 'bin' / f'drivelink-cli{suffix}')], cwd=root, check=True)
         source = root / 'consumer'
         source.mkdir()
         (source / 'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.24)
@@ -23,12 +27,13 @@ find_package(drivelink REQUIRED)
 add_executable(consumer main.cpp)
 target_link_libraries(consumer PRIVATE drivelink::drivelink)
 ''')
-        (source / 'main.cpp').write_text('''#include <drivelink/config.hpp>
+        (source / 'main.cpp').write_text('''#include <drivelink/planning.hpp>
 #include <expected>
 #if __cplusplus <= 202002L
 #error drivelink must propagate its C++23 requirement to consumers
 #endif
 int main() {
+    if (!drivelink::planningBoard("esp32s3_devkit")) { return 9; }
     std::expected<int, int> value = 42;
     if (value.value() != 42) { return 4; }
     const auto config = drivelink::exportConfig({});

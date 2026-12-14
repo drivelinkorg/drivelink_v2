@@ -152,6 +152,7 @@ def stage(out, build_dir=BUILD):
         if not source.is_file():
             raise Failure(f'missing build output {source}; build first (omit --skip-build)')
         shutil.copy2(source, target / exe)
+    shutil.copy2(build_dir / 'cli/planning.json', target / 'planning.json')
     command = [QT_ROOT / 'bin/windeployqt.exe', '--release', '--compiler-runtime',
                '--no-translations', '--no-system-d3d-compiler', '--no-system-dxc-compiler',
                '--no-opengl-sw', '--skip-plugin-types', 'qmltooling,generic',
@@ -199,6 +200,9 @@ def smoke(target):
     # fatal Qt error is a modal message box nobody would close.
     if not (target / 'platforms/qoffscreen.dll').is_file():
         raise Failure('platforms/qoffscreen.dll is not staged; the GUI smoke would open a message box')
+    catalogue = target / 'planning.json'
+    if not catalogue.is_file() or catalogue.read_bytes() != (ROOT / 'host/data/planning.json').read_bytes():
+        raise Failure('The staged planning catalogue is missing or stale')
     smoke_programs(target, dict(clean_env(os.environ), QT_QPA_PLATFORM='offscreen'), suffix='.exe')
 
 

@@ -101,3 +101,63 @@ By default the Session sends prefix-only keepalives at one third of the watchdog
 - **Firmware updates.** `Client::otaUpload` uploads and prepares. Use `otaUpdate` for the complete workflow, or classify the running candidate explicitly before confirmation. A reboot reply acknowledges acceptance. Verify the running ELF identity, boot slot and negotiated core version, confirm only the matching candidate (holding back automatic confirmation if `layout_invalid` became set after the reboot), then recheck. After cancellation or uncertain cleanup, inspect STATUS before deciding whether to abort. [OTA API](include/drivelink/ota.hpp) · [Recovery contract](../../docs/protocol/ota.md)
 - **Link settings.** A saved link change runs once after a reboot and reverts unless it is confirmed ([contract](../../docs/protocol/core.md#link-settings-and-trial)). `stageLink()` and SAVE prepare it, `expectLinkTrial(linkState(client))` records what the reboot should lead to, and after REBOOT `followLinkTrial()` reconnects, confirms and returns the outcome (`Confirmed`, `Reverted`, `NotReachable` and others), the rate it found and the last state. A caller with its own connection calls `settleLinkTrial()` on it, or `confirmLinkTrial()` when it only knows the device id. LINK_CONFIRM goes out once, to the right device in its trial; a lost reply is settled by reading, and another one follows only after a read showed that the trial still runs. Opening a serial port can reset a board and so end its trial: do not open it more often than needed. [Link API](include/drivelink/link.hpp)
 - **Offline tuning.** Use `stepMetrics` for step-response measurements, `fitFopdt` for open-loop identification and `simcPi` for suggested gains. Check the optional metrics, fit quality, settling and problem fields before consuming results. [Tuning API](include/drivelink/tuning.hpp)
+
+## Planning metadata
+
+`drivelink/planning.hpp` holds typed configuration descriptors and resource
+requirements for host planning. Load them with the
+[host configuration file library](../config_yaml/README.md#planning-catalogue).
+An installed SDK consumer can use the typed data without a JSON library.
+
+`verifyPlanningDevice` takes a complete connected snapshot and checks its
+registered types against the catalogue, then returns the matching shipped
+board on success. Discovery remains the source of registered types.
+`resolvePlanningAuxBoard` uses a separate identity for each node and
+distinguishes verified boards from declared boards whose HELLO data is
+unavailable. The caller must report the latter as unverified. Use
+`planningBoard` to look up a shipped board by its identifier for offline
+planning.
+
+### Allocate a configuration
+
+`allocateConfig(catalogue, desired, options)` in `drivelink/allocation.hpp`
+plans hardware assignments without device I/O. Pass a main board for offline
+planning or a complete snapshot for online planning. Online allocation checks the
+registry, uses the pending layout and reserves UART pins from both the running
+and pending settings only when the connected link uses UART (USB CDC links
+reserve no UART pins). Offline planning reserves the board's default UART link
+pins unless `options.offline_link_pins` supplies another valid pair for that
+board. Pass the results of `resolvePlanningAuxBoard` keyed by node label. The
+SDK attaches an `AllocationDiagnosticSeverity::Warning` diagnostic when online
+allocation uses an unverified declaration.
+
+Use `patch = true` to reserve unlisted entries. An offline patch needs a
+resolved full baseline. An offline full request uses an explicit baseline if
+supplied, otherwise the board's factory layout. Compatible entries inherit
+omitted parameters unless `reset_defaults = true` resets declared entries to
+their descriptor defaults. Only `auto` on a catalogue pin, unit or frequency
+unit requests an assignment. Required pins and units need explicit values or
+`auto`. An optional pin may retain its unset value. An automatic LEDC timer
+resolves to `null` on a board with no such frequency unit.
+
+On success, `layouts.resolved` keeps the input shape with its assignments
+filled in. `layouts.effective` includes inherited entries for full output.
+Use the existing configuration validation before applying either form.
+
+| Status | Meaning |
+| --- | --- |
+| `Optimal` | A validated layout with proven minimum cost. |
+| `Feasible` | A validated layout that may improve with a larger work budget (`Warning` diagnostic). |
+| `Infeasible` | No layout satisfies the constraints. Inspect the `Error` diagnostics. |
+| `Exhausted` | The work budget ran out before finding a complete layout or disproving feasibility. |
+
+Input errors use `ConfigIssues`. Allocation diagnostics carry `severity`
+(`Error` entries precede `Warning` entries), the domain, configuration path,
+competing path when known, and hardware conflict when available. The work
+budget counts deterministic operations across all domains: fixed domains with
+no `auto` fields run without spending budget (`work_limit = 0` validates fixed
+layouts), and automatic domains receive fair-share slices ordered from simpler
+domains (such as GPIO-matrix aux nodes) to harder ones, rolling unused budget
+forward into remaining domains. The same input and limit produce the same
+result, and failed or exhausted domains leave `domain` fields unassigned. Only
+complete validated layouts accompany results.

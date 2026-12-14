@@ -209,20 +209,35 @@ its factory layout gain unit values in v13. A saved v12 layout falls to the
 factory layout at v13, like every earlier bump; there is no migration
 (D-69).
 
-**The host solver** (D-20, D-24) lives in `libdrivelink` on top of the
-checker. It is a backtracking search, most-constrained instance first, and:
-- deterministic: the same input always gives the same result;
-- minimal-change: the current assignment is kept when it can be;
-- guided by preferences: group channels of equal frequency on one timer and
-  leave scarce pins free;
-- explanatory: a failure names the conflict, for example "no timer left
-  with two encoder channels; TIM3 is used by servo 2 at 50 Hz".
+**Host planning data** (D-27, D-29, D-96, D-124–D-127). The host ships a
+generated `planning.json` with the configuration and allocation metadata
+needed offline. It accepts a matching custom file. Board tables stay in
+`hwcaps`. Offline planning checks hardware feasibility. Connected planning
+uses discovered types and requires the exact hash of that registry, which
+may be a subset of the catalogue. Check the board ID and capability hash
+separately. A missing aux identity can use a declared board with a warning.
+A known mismatch blocks planning. Other commands keep normal discovery.
 
-`pin: auto` and `unit: auto` exist only in the host's declarative config
-file. `config plan` fills them in against the connected board's tables, or
-a board named offline, since the host ships every board (D-27), and writes
-the result. The GUI's capability-filtered pin pickers and auto-assign come
-later (M13).
+**The host solver** (D-20, D-129, D-130, D-133, D-134). In `libdrivelink`, prepare
+the effective layout from the desired configuration and baseline, then solve
+the main board and each aux node separately. Catalogue v2 describes required
+and optional pins, including chip selects used by SPI nodes. Use minimum-cost matching for
+independent GPIO choices and deterministic backtracking with propagation
+and branch and bound for coupled choices, most constrained first. Minimize
+changes to wiring, then units and timers. Prefer equal-frequency sharing
+and leave scarce pins free. Check each returned layout with `hwcaps`.
+When the work budget expires, warn and return the best validated layout
+if there is one. Otherwise report exhaustion. Only a proven conflict is
+infeasible. Explain which claims compete for the resource.
+
+**Configuration workflow** (D-24, D-128, D-131, D-132). Only `config plan`
+fills pin, unit and timer fields explicitly marked `auto`. It writes a
+reviewable file without changing the device. Use the pending layout when
+connected. Offline, CLI board selections override planning metadata and
+`--baseline` supplies an optional previous configuration. Offline patches
+require that baseline. Preserve the patch unless `--expand` requests the
+full result. See the [M12 plan](phase-m12a.md) for the CLI contract.
+GUI pin pickers and auto-assign follow in M13.
 
 **The aux** moves onto `hwcaps` too (D-25). `aux_common::Board` becomes
 `hwcaps` data, and the aux HELLO names its board id and table hash instead

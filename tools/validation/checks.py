@@ -36,6 +36,8 @@ CHECKS = [
     config.Check('native', 'native unit tests (firmware/test/native)', plans.plan_native,
                  inputs=('firmware/test/native', 'firmware/components', 'firmware/platforms/stm32',
                          'fixture/common', 'fixture/test/native',
+                         'host/libdrivelink/include', 'host/libdrivelink/src/allocation_solver.cpp',
+                         'host/libdrivelink/src/allocation_solver.hpp', 'host/test/test_allocation_solver.cpp',
                          'protocol', 'hwcaps', 'aux_controller/common', 'aux_controller/test/support',
                          'tools/gen', 'tools/hwcaps', 'vendor/littlefs', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
     config.Check('aux-native', 'aux firmware native tests (aux_controller/test/native)', plans.plan_aux_native,

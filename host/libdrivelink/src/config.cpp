@@ -1048,6 +1048,11 @@ void Planner::makeOperations()
 }
 } // namespace
 
+std::expected<uint32_t, std::string> detail::encodeConfigScalar(const ModelItem &item, const ConfigScalar &value)
+{
+    return encodeScalar(item, value);
+}
+
 ConfigIssues detail::validateConfigInput(const DeviceSnapshot &snapshot, const DeviceConfig &config,
                                          const ConfigOptions &options)
 {

@@ -11,6 +11,7 @@ items, type 0x00) and one YAML file per module type. Writes:
   docs/protocol/registry.md                               the tables between marker comments
   docs/protocol/diag-codes.md                             the code table between marker comments
   docs/protocol/types/<type>.md                           one page per type (system.md for 0x00)
+  host/data/planning.json                                offline configuration and allocation catalogue
 
 Usage:
   python tools/gen/gen.py           regenerate
@@ -31,6 +32,7 @@ from pathlib import Path
 import descriptor_hash
 import emit_cpp
 import emit_docs
+import emit_planning
 import model
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -62,6 +64,7 @@ def generate(defs_dir: Path, out_dir: Path) -> dict[str, str]:
         f"{gen}/registry.hpp": emit_cpp.gen_registry(defs, hash_value, descriptor_hash.common_hash(defs)),
         f"{gen}/diag_codes.hpp": emit_cpp.gen_diag(defs),
         f"{gen}/types.hpp": emit_cpp.gen_types(defs, {t["type_id"]: descriptor_hash.type_hash(t) for t in defs["types"]}),
+        emit_planning.PATH: emit_planning.emit(defs, defs_dir / model.PLANNING_FILE),
     }
     for t in defs["types"]:
         outputs[f"{gen}/{emit_cpp.type_header_name(t)}"] = emit_cpp.gen_type(t)

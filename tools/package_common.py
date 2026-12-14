@@ -97,6 +97,20 @@ def smoke(bin_dir, env, suffix='', gui=True):
         if done.returncode != 0:
             raise Failure(f'drivelink-cli --help exited {done.returncode}')
         say('smoke: cli --help ok')
+        source = Path(scratch) / 'plan.json'
+        source.write_text('{"version":1,"loops":{},"instances":{}}', encoding='utf-8')
+        output = Path(scratch) / 'resolved.yaml'
+        done = run([program['cli'], '--json', 'config', 'plan', source, '--board', 'esp32s3_devkit',
+                    '--output', output], env=env, cwd=scratch, timeout=30)
+        if done.returncode or not output.is_file():
+            raise Failure(f'drivelink-cli offline planning failed: {done.stdout.strip()} {done.stderr.strip()}')
+        try:
+            status = json.loads(done.stdout)['data']['status']
+        except (ValueError, KeyError, TypeError) as error:
+            raise Failure(f'drivelink-cli offline planning gave no data.status: {error}') from error
+        if status != 'optimal':
+            raise Failure(f'drivelink-cli offline planning reported {status!r}, expected optimal')
+        say('smoke: cli planned offline using the packaged catalogue')
         process, endpoint = start_vdev(program['vdev'], env)
         try:
             done = run([program['cli'], '--endpoint', endpoint, '--json', 'info'], env=env,

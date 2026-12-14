@@ -149,6 +149,12 @@ class ControlTest(unittest.TestCase):
                 self.assertNotIn(path, owned, f'{package.name} and {owned.get(path)}')
                 owned[path] = package.name
 
+    def test_cli_ships_the_planning_catalogue(self):
+        source, mode = CLI.files['usr/share/drivelink-cli/planning.json']
+        self.assertEqual(source, package_linux.ROOT / 'host/data/planning.json')
+        self.assertTrue(source.is_file())
+        self.assertEqual(mode, 0o644)
+
 
 class AgentPackageTest(unittest.TestCase):
     def test_conffile_is_shipped_and_lists_no_devices(self):

@@ -95,7 +95,8 @@ PACKAGES = [
         # H2g's `drivelink` package held these programs. Its builds and the
         # split ones share VERSION (0.1.0+g<sha>), so no version bound can
         # tell them apart; the new `drivelink` ships none of these files.
-        replaces=['drivelink']),
+        replaces=['drivelink'],
+        files={'usr/share/drivelink-cli/planning.json': (ROOT / 'host/data/planning.json', 0o644)}),
     Package(
         name='drivelink-agent',
         programs={'drivelink-agent': 'agent'},
