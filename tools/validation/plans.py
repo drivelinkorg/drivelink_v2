@@ -440,12 +440,12 @@ def plan_aux_s3(jobs):
     return idf_build(app, *AUX_S3_SPI)(jobs) + idf_build(app, *AUX_S3_I2C)(jobs)
 
 
-def plan_fw_h723(jobs):
+def plan_fw_h723(jobs, modes=config.H723_STARTUP_TESTS):
     env = toolchains.arm_toolchain_env()
     cmake = (config.QT_DIRS[1] / 'cmake.exe').as_posix() if config.WINDOWS else 'cmake'
     toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
     steps = []
-    for mode in config.H723_STARTUP_TESTS:
+    for mode in modes:
         build = f'{config.FW_H723}/build'
         suffix = ''
         if mode != 'off':
@@ -461,6 +461,12 @@ def plan_fw_h723(jobs):
                         env=env, warning_free=True, kind='build'),
         ])
     return steps
+
+
+def plan_fw_h723_package(jobs):
+    """Configure (which refreshes the version) and build the normal app, then package it."""
+    build = plan_fw_h723(jobs, ('off',))
+    return [*build, config.Step('package', [config.python(), 'tools/package_h723.py'], kind='build')]
 
 
 def plan_fixture(jobs):

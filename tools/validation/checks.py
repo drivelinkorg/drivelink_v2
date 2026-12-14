@@ -17,6 +17,13 @@ FW_PROJECT_INPUTS = (
     'cmake/DriveLinkVersion.cmake', 'tools/stamp_app_descriptor.py', 'VERSION', *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
+# What the H723 loader and app builds read. fw_update is the loader's update engine and the
+# app's OTA backend; the stamper runs as a post-build step.
+H723_INPUTS = (
+    config.FW_H723, 'firmware/platforms/stm32', 'firmware/components/core_os', 'firmware/components/fw_update',
+    'firmware/components/link', 'firmware/components/rtos_util', 'protocol', 'vendor', 'hwcaps', 'cmake',
+    'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
+)
 
 CHECKS = [
     config.Check('gen', 'generated files and Theme, generator tests, Python frame reference',
@@ -134,10 +141,13 @@ CHECKS = [
     config.Check('fw-h723', 'STM32H723 loader and firmware builds, zero warnings',
                  plans.plan_fw_h723,
                  build_dir=config.ROOT / config.FW_H723 / 'build',
-                 inputs=(config.FW_H723, f':(exclude){config.FW_H723}/notices', 'firmware/platforms/stm32',
-                         'firmware/components/core_os', 'firmware/components/link',
-                         'firmware/components/rtos_util', 'protocol',
-                         'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
+                 inputs=(*H723_INPUTS, f':(exclude){config.FW_H723}/notices'),
+                 locks=(f'{config.FW_H723}/build',)),
+    config.Check('fw-h723-package', 'STM32H723 development package (loader, app, ELFs, notices)',
+                 plans.plan_fw_h723_package,
+                 inputs=(*H723_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_h723.py',
+                         'tools/package_common.py', 'tools/version.py'),
+                 locks=(f'{config.FW_H723}/build',)),
     config.Check('fixture', 'RP2350 HIL fixture firmware build, zero warnings',
                  plans.plan_fixture,
                  build_dir=config.ROOT / config.FIXTURE_DIR / 'build',
