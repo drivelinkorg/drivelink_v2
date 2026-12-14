@@ -882,6 +882,8 @@ def find_fixture_port(usb_serial: str) -> str | None:
 class _BulkChannelReassembler:
     def __init__(self) -> None:
         self.last_tick: int | None = None
+        self.last_level: int | None = None
+        self.edge_count = 0
         self.dropped: int = 0
         self.final_flushed: bool = False
         self.edges: list[CapturedEdge] = []
@@ -904,6 +906,9 @@ class _BulkChannelReassembler:
             prev_tick = tick
             prev_low = low
         self.last_tick = prev_tick
+        if edges:
+            self.last_level = edges[-1].level
+            self.edge_count += len(edges)
         self.edges.extend(edges)
         self.dropped = chunk.dropped
         self.final_flushed = bool(chunk.flags & BulkEdgeFlag.FINAL_FLUSH)
@@ -936,6 +941,8 @@ class FixtureClient:
         self._quad_active = False
         self._capture_mask = 0
         self._streaming_mask = 0
+        self._reset_edge_counts: dict[int, int] = {}
+        self._reset_overflow = False
         self._bulk_error: Exception | None = None
         self._discard_until_delimiter = False
         self._reset_target_id: int | None = None
@@ -1292,6 +1299,8 @@ class FixtureClient:
         self._streaming_mask = chan_mask if stream_bulk else 0
         self._bulk = {}
         self._bulk_error = None
+        self._reset_edge_counts.clear()
+        self._reset_overflow = False
         self._capture_active = True
         try:
             result = decode_capture_start_payload(self._request(MsgType.CAPTURE_START_REQ, req))
@@ -1317,21 +1326,35 @@ class FixtureClient:
         if stream_mask:
             if self._bulk_error is not None:
                 raise FixtureError('capture ended with an invalid bulk stream') from self._bulk_error
-            for ch in range(MAX_CAPTURE_CHANNELS):
-                if stream_mask & (1 << ch):
-                    state = self._bulk.get(ch)
-                    if state is None or not state.final_flushed:
-                        raise FixtureError(f'capture channel {ch} lacks a final bulk frame')
-                    if state.dropped:
-                        raise FixtureError(f'capture channel {ch} dropped bulk edges ({state.dropped})')
-        if any(channel.overflow_count for channel in res.channels):
+            for channel in res.channels:
+                ch = channel.chan
+                state = self._bulk.get(ch)
+                if state is None or not state.final_flushed:
+                    raise FixtureError(f'capture channel {ch} lacks a final bulk frame')
+                if state.dropped:
+                    raise FixtureError(f'capture channel {ch} dropped bulk edges ({state.dropped})')
+                expected = channel.edges + self._reset_edge_counts.get(ch, 0)
+                if state.edge_count != expected:
+                    raise FixtureError(f'capture channel {ch} received {state.edge_count} bulk edges, expected {expected}')
+                if state.last_level is not None and state.last_level != channel.final_level:
+                    raise FixtureError(f'capture channel {ch} bulk and summary disagree on the final level')
+        if self._reset_overflow or any(channel.overflow_count for channel in res.channels):
             raise FixtureError('capture ended with a DMA or PIO overflow')
         return res
 
     def capture_read(self, chan_mask: int, *, reset_summary: bool = False) -> CaptureReadResult:
         req = struct.pack('<2B', chan_mask, 1 if reset_summary else 0)
         payload = self._request(MsgType.CAPTURE_READ_REQ, req)
-        return decode_capture_read_payload(payload)
+        result = decode_capture_read_payload(payload)
+        if reset_summary:
+            expected = {ch for ch in range(MAX_CAPTURE_CHANNELS) if chan_mask & (1 << ch)}
+            if {channel.chan for channel in result.channels} != expected:
+                raise FixtureError('capture read returned the wrong summary channels')
+            for channel in result.channels:
+                ch = channel.chan
+                self._reset_edge_counts[ch] = self._reset_edge_counts.get(ch, 0) + channel.edges
+                self._reset_overflow |= bool(channel.overflow_count)
+        return result
 
 
 @contextmanager

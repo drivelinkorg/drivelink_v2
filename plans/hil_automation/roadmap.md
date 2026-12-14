@@ -185,7 +185,7 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
 - Quadrature + glitch generator (`pio1` `150 MHz` = `6.67 ns/tick`, `TXSTALL` detection, safe Hi-Z teardown on disconnect/reset).
 - `LoopPinOps` `GP0` handoff guard + native test; expanded `SELF_QUAL` (4 PWM + 2 quad + `10 ms` `clk_sys` check) + per-run `GET_CLOCK` host sanity check.
 
-**C2b.**
+**C2b.** Detailed plan: [phase-c2b.md](phase-c2b.md).
 - Harness v1 signal wiring (`GP6–10` → S3 `39, 40, 16, 17, 18` via `330 Ω`), qualified wired `harness.roles`, and lock ordering (`bench.lock` → `fixture.lock`).
 - Fixture tests:
   - PWM frequency and duty sweep,

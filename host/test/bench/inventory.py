@@ -19,6 +19,8 @@ _MAX_GPIO = 48
 # docs/boards/esp32s3_devkit.md): pins no module may claim (nonexistent 22-25,
 # USB 19-20, flash/PSRAM 26-37, UART0 43-44). A unit test keeps the two in step.
 RESERVED_GPIOS = frozenset({19, 20, *range(22, 38), 43, 44})
+HARNESS_V1_SIGNAL_PINS = {'pwm': 39, 'dir': 40, 'servo': 16, 'enc_a': 17, 'enc_b': 18}
+FIXTURE_SIGNAL_DEFERRAL = 'Harness v1 physical qualification pending (C2b)'
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,7 @@ class Harness:
     revision: str
     unconnected: tuple[int, ...] = ()
     roles: dict[str, int] = field(default_factory=dict)
+    fixture_roles: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -224,7 +227,20 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH) -> Inventory:
             raise ValueError(f'harness.roles: GPIO {pin} assigned to both {seen_pins[pin]!r} and {role!r}')
         seen_pins[pin] = role
         roles[role] = pin
-    harness = Harness(revision=revision, unconnected=unconnected, roles=roles)
+    fixture_roles_raw = harness_tbl.get('fixture_roles', {})
+    if not isinstance(fixture_roles_raw, dict):
+        raise ValueError('harness.fixture_roles: expected table of role = gpio')
+    fixture_roles = {
+        role: _require_gpio(pin, f'harness.fixture_roles.{role}')
+        for role, pin in fixture_roles_raw.items()
+    }
+    if fixture_roles:
+        if revision != 'v1' or fixture_roles != HARNESS_V1_SIGNAL_PINS:
+            raise ValueError('harness.fixture_roles must match the Harness v1 signal map')
+        shared = sorted(set(fixture_roles.values()).intersection((*unconnected, *roles.values())))
+        if shared:
+            raise ValueError(f'Harness v1 signal GPIOs cannot be used by bare roles or pools: {shared}')
+    harness = Harness(revision=revision, unconnected=unconnected, roles=roles, fixture_roles=fixture_roles)
 
     equip_tbl = _require_table(data, 'equipment', str(inv_path))
     tags_raw = equip_tbl.get('tags')

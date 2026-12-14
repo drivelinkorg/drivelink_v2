@@ -27,6 +27,7 @@ sys.path.insert(0, str(HOST_TEST))
 
 from bench import (Device, Snapshot, as_endpoint, load_inventory, read_json, restore, save_recovery,
                    wait_until, write_json)
+from bench.inventory import FIXTURE_SIGNAL_DEFERRAL
 from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lock_path, read_lock,
                         recovery_path, require_recovered)
 from bench.safety import checked_board, snapshot_board, verify_snapshot
@@ -36,6 +37,19 @@ IMAGES = ('normal', 'bench', 'hil-app')
 SUITES = {'bare': IMAGES[:1], 'bare-bench': IMAGES[:2], 'nightly': IMAGES,
           'aux-pair': (), 'fixture': ()}
 SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'nightly': 3}
+# Coverage scheduled for the qualification follow-up. These rows are planning
+# evidence and have no executable pytest node until the hardware is qualified.
+FIXTURE_COVERAGE = (
+    ('test_fixture_self_qualification', 'normal', 'C2B-PICO'),
+    ('test_fixture_cross_clock', 'normal', 'C2B-CROSS-CLOCK'),
+    ('test_fixture_pwm', 'normal', 'C2B-PWM'),
+    ('test_fixture_servo', 'normal', 'S5-2'),
+    ('test_fixture_reversal', 'normal', 'C2B-REVERSAL'),
+    ('test_fixture_disarm', 'normal', 'C2B-DISARM'),
+    ('test_fixture_watchdog', 'normal', 'C2B-WATCHDOG'),
+    ('test_fixture_encoder', 'normal', 'C2B-ENCODER'),
+    ('test_fixture_stall_recovery', 'bench', 'C2B-RESET'),
+)
 # Changed paths that never select a suite: docs, native and harness unit tests
 # (hil-unit and CI cover them), and unit tests of the bench scripts.
 AFFECTED_IGNORED = ('*.md', 'firmware/test/native/', 'host/test/hil/tests/', 'host/test/bench/tests/',
@@ -254,7 +268,9 @@ def selected(case, suite):
 def case_deferrals(case, inventory, ports, args):
     needs, drives, pool = case['needs'], case['drives'], case['pool']
     reasons = []
-    if set(needs) & {'aux-pair', 'fixture', 'motor', 'servo', 'imu'} or case['image'] not in IMAGES:
+    if 'fixture' in needs:
+        return [FIXTURE_SIGNAL_DEFERRAL]
+    if set(needs) & {'aux-pair', 'motor', 'servo', 'imu'} or case['image'] not in IMAGES:
         reasons.append('equipment workflow outside the A3 main-board suite')
     missing = inventory.missing_tags(needs)
     if missing:
@@ -268,6 +284,25 @@ def case_deferrals(case, inventory, ports, args):
     if case['nodeid'].startswith('test_ota.py::') and not args.ota_baseline:
         reasons.append('requires explicit IDF-built OTA baseline and candidate binaries')
     return reasons
+
+
+def fixture_coverage(expression):
+    # Apply the same -k grammar the runner uses for collected pytest cases.
+    if expression:
+        from _pytest.mark.expression import Expression
+
+        match = Expression.compile(expression)
+    else:
+        match = None
+    for name, image, checklist in FIXTURE_COVERAGE:
+        if match is None or match.evaluate(lambda term: term.casefold() in f'fixture::{name}'):
+            yield dict(nodeid=f'fixture::{name}', image=image, checklist=[checklist])
+
+
+def test_row(case, reasons):
+    return dict(id=case['nodeid'], image=case['image'], checklist=case['checklist'],
+                verdict='deferred' if reasons else 'pending', reasons=reasons,
+                attempts=[], metrics={}, evidence=[], duration_s=0, rerun=False)
 
 
 def available_ports(inventory):
@@ -429,6 +464,12 @@ class Run:
         reasons = inventory.unattended_pin_reasons(())
         if reasons:
             raise RuntimeError('; '.join(reasons))
+        rows = self.report['tests']
+        if args.suite in ('fixture', 'nightly'):
+            rows.extend(test_row(case, [FIXTURE_SIGNAL_DEFERRAL]) for case in fixture_coverage(args.only))
+        if args.suite == 'fixture':
+            self.report['run']['note'] = FIXTURE_SIGNAL_DEFERRAL
+            return
         if getattr(args, 'build_host', False):
             self.note('Validating Windows host tools')
             result = invoke([sys.executable, str(ROOT / 'tools' / 'validate.py'),
@@ -439,12 +480,9 @@ class Run:
         cases = [case for case in collect(self.directory, args.only) if selected(case, args.suite)]
         ports = available_ports(inventory)
         self.report['boards']['main'] = dict(device_id=inventory.main.device_id, port=ports['main'], images=[])
-        rows = self.report['tests']
         for case in cases:
             missing = case_deferrals(case, inventory, ports, args)
-            rows.append(dict(id=case['nodeid'], image=case['image'], checklist=case['checklist'],
-                             verdict='deferred' if missing else 'pending', reasons=missing,
-                             attempts=[], metrics={}, evidence=[], duration_s=0, rerun=False))
+            rows.append(test_row(case, missing))
         if not rows:
             self.report['run']['note'] = (f'{args.suite}: automation deferred until qualified cases exist'
                                           if not SUITES[args.suite] else f'no collected cases for suite {args.suite}')

@@ -19,8 +19,8 @@ sub-phases gets one row per sub-phase.
 | A4 | Conformance suite, affected selection ([plan](phase-a4.md)) | merged | [#208](https://github.com/drivelinkorg/drivelink_v2/pull/208) |
 | B1 | Nightly and dispatched runs ([plan](phase-b1.md)) | merged | [#209](https://github.com/drivelinkorg/drivelink_v2/pull/209) |
 | C1 | Fixture firmware skeleton, protocol, reset lines, harness v1 ([plan](phase-c1.md)) | merged | [#252](https://github.com/drivelinkorg/drivelink_v2/pull/252) |
-| C2a | Capture, GPIO, quadrature, Protocol v2, FixtureClient v2 ([plan](phase-c2a.md)) | in review | [#254](https://github.com/drivelinkorg/drivelink_v2/pull/254) |
-| C2b | Harness v1 signal wiring, fixture HIL tests, reset recovery, nightly | planned | |
+| C2a | Capture, GPIO, quadrature, Protocol v2, FixtureClient v2 ([plan](phase-c2a.md)) | merged | [#254](https://github.com/drivelinkorg/drivelink_v2/pull/254) |
+| C2b | [Deferred fixture coverage in nightly](phase-c2b.md), Harness v1 qualification and activation pending | in review | |
 | D | Plant, BNO055 and UART emulators | planned | |
 | E | Aux bus tap and fault injection | planned | |
 | Promote | `hil_automation` → `aux_controller` (#220), then `main` with the aux promote | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |
@@ -176,6 +176,13 @@ now carries `[fixture]`, and `COM3` (`1cdbd446ff38`) now runs `main` Core v13
 `normal` (`0.3.2+g408d2fd`, `flags=4` saved loops-only layout, disarmed).
 
 PR #254 includes the review follow-ups for both C1 and C2a. C2b must stop captures within 70 s, confirm complete stream evidence, and map target timing markers into the fixture timebase before applying the safety limits. Use the inventory-bound reset context with target-then-fixture ownership. The Pico evidence above predates these fixes. The updated build needs the [fixture verification checks](../hardware-checklist.md#fixture-review-follow-up-verification) before wired qualification.
+
+**C2b.** Nightly reports the nine planned fixture checks as deferred while
+continuing to select the existing bare and UART tests. Fixture-only reporting
+does not connect to either board. The host now reconciles drained bulk edges
+with capture summaries and keeps declared wired pins separate from the bare
+roles and pools. The bench has only the boards available. Finish the
+[qualification checklist](phase-c2b.md) before activating any wired case.
 
 ## Notes for later phases
 

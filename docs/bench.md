@@ -147,6 +147,13 @@ still require per-run approval. Wired harness approval starts with Phase C
 qualification. During A3 validation, obtain per-run pin approval before
 driving any outputs.
 
+On a wired Harness v1 bench, keep the bare motor and servo roles in
+`harness.roles` on separately verified unconnected pins. Record the fixture
+signal mapping in `harness.fixture_roles`. The inventory rejects any overlap
+with the bare roles or `harness.unconnected`. Check GPIOs 2, 6 and 7 before
+adding them to the bare pool. Declaring fixture roles does not qualify the
+harness.
+
 ## HIL runner and recovery
 
 The runner, direct bench pytest and `wsl_serial.py run` share the primary Git
@@ -173,6 +180,12 @@ the run folders referenced by the hardware log. The report holds every attempt
 and points to pytest output, JUnit XML, stack captures, and bounded CLI
 transcripts. The run's summary line and drafted log row count the tests that
 passed only after a rerun; such a run still exits 0.
+Nightly also reports the planned C2b fixture coverage as deferred. These
+rows contain the pending qualification reason and no test attempts.
+`python tools/hil.py run --suite fixture` reports those rows without
+connecting to either board and exits 2 while qualification is pending.
+The existing bare and UART cases still follow their normal nightly workflow.
+
 The stack floor is more than 1,024 free bytes. The normal and guarded S3 builds
 report stack marks through `task-stats` on the DriveLink connection. Commit both maps in the HIL stack baseline
 with their run IDs in the hardware log. An empty map allows baseline

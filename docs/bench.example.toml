@@ -29,6 +29,16 @@ pwm = 39
 dir = 40
 servo = 16
 
+# Keep the roles above on physically unconnected GPIOs. If Harness v1 is
+# wired after approval, move these five pins out of both unconnected and
+# harness.roles. Give the bare smoke tests separate unconnected pins.
+# [harness.fixture_roles]
+# pwm = 39
+# dir = 40
+# servo = 16
+# enc_a = 17
+# enc_b = 18
+
 [equipment]
 # Known tags: bare, aux-pair, fixture, imu, motor, servo
 tags = ["bare", "aux-pair"]

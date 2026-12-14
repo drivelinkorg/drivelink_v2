@@ -79,6 +79,11 @@ On `--target bench`, a test whose equipment `needs`, active `--image`, harness
 in the terminal `HIL deferred tests` summary and `deferred.json`, rather than
 silently skipped.
 
+While C2b awaits physical qualification, a `fixture` marker cannot authorize
+wired tests even if the inventory declares the equipment. The runner lists
+the planned checks separately with a deferred verdict in the `nightly` and
+`fixture` reports. They do not count as executed hardware coverage.
+
 ## Running
 
 ```powershell

@@ -69,6 +69,48 @@ class HilTest(unittest.TestCase):
         self.assertEqual(hil.overall(report), 'deferred')
         self.assertIn('aux-pair', report['run']['note'])
 
+    def test_fixture_only_reports_selected_checks_without_hardware_discovery(self):
+        self.args.suite = 'fixture'
+        self.args.only = 'encoder or stall_recovery'
+        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
+        with patch.object(hil, 'collect') as collect, patch.object(hil, 'available_ports') as ports, \
+                patch.object(hil, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
+            hil.Run(self.args, self.run, report).execute(lock)
+        collect.assert_not_called()
+        ports.assert_not_called()
+        connect.assert_not_called()
+        self.assertEqual([row['id'] for row in report['tests']],
+                         ['fixture::test_fixture_encoder', 'fixture::test_fixture_stall_recovery'])
+        self.assertEqual(hil.overall(report), 'deferred')
+        for row in report['tests']:
+            self.assertEqual(row['reasons'], [hil.FIXTURE_SIGNAL_DEFERRAL])
+            self.assertEqual(row['attempts'], [])
+
+    def test_nightly_keeps_real_bare_cases_and_defers_fixture_coverage(self):
+        self.args.suite = 'nightly'
+        cases = hil.collect(self.run, 'motor_real_no_motor or servo_real_no_servo')
+        self.assertEqual(len(cases), 2)
+        self.assertTrue(all(hil.selected(case, 'nightly') for case in cases))
+        self.assertTrue(all('fixture' not in case['needs'] for case in cases))
+        self.inventory.harness.roles.update(enc_a=41, enc_b=42)
+        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
+        with patch.object(hil, 'collect', return_value=cases), \
+                patch.object(hil, 'load_inventory', return_value=self.inventory), \
+                patch.object(hil, 'available_ports', return_value={'main': 'COM99'}), \
+                patch.object(hil, 'cli_defaults', side_effect=ValueError('leave board untouched')), \
+                patch.object(hil, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
+            with self.assertRaisesRegex(ValueError, 'leave board untouched'):
+                hil.Run(self.args, self.run, report).execute(lock)
+        connect.assert_not_called()
+        self.assertEqual([row['id'] for row in report['tests'] if row['verdict'] == 'pending'],
+                         [case['nodeid'] for case in cases])
+        deferred = [row for row in report['tests'] if row['verdict'] == 'deferred']
+        self.assertEqual(len(deferred), len(hil.FIXTURE_COVERAGE))
+        self.assertTrue(all(row['reasons'] == [hil.FIXTURE_SIGNAL_DEFERRAL] for row in deferred))
+        item = dict(image='normal', needs=['bare', 'fixture'], drives=[], pool=None, nodeid='test_fixture.py::test_pwm')
+        self.assertEqual(hil.case_deferrals(item, self.inventory, {'main': 'COM99'}, self.args),
+                         [hil.FIXTURE_SIGNAL_DEFERRAL])
+
     def run_for_ci(self):
         self.args.ci_result = self.run / 'ci-result.json'
         self.args.build_host = True

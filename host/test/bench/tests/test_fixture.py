@@ -307,10 +307,12 @@ class FixtureClientTest(unittest.TestCase):
                     2,
                     struct.pack('<2BIHQ2I', 0, 0, 0, 2, 0x80000000, 0x80000010, 0x00000020),
                 )
-                rsp = encode_frame(MsgType.CAPTURE_READ_RSP, frame.seq, struct.pack('<BQB', Status.OK, 6000, 1) + build_channel_summary())
+                summary = build_channel_summary(edges=4, cycles=2, period_sum=3000, high_sum=1500)
+                rsp = encode_frame(MsgType.CAPTURE_READ_RSP, frame.seq, struct.pack('<BQB', Status.OK, 6000, 1) + summary)
                 return b1 + b2 + rsp
             if frame.msg_type == MsgType.CAPTURE_STOP_REQ:
-                rsp = encode_frame(MsgType.CAPTURE_STOP_RSP, frame.seq, struct.pack('<BQB', Status.OK, 7000, 1) + build_channel_summary())
+                summary = build_channel_summary(edges=0, cycles=0, period_sum=0, high_sum=0)
+                rsp = encode_frame(MsgType.CAPTURE_STOP_RSP, frame.seq, struct.pack('<BQB', Status.OK, 7000, 1) + summary)
                 final = encode_frame(MsgType.BULK_EDGE_STREAM, 3,
                                      struct.pack('<2BIHQ', 0, int(BulkEdgeFlag.FINAL_FLUSH), 0, 0, 0x80000000))
                 return final + rsp
@@ -377,6 +379,7 @@ class FixtureClientTest(unittest.TestCase):
             (b'', 'lacks a final'),
             (struct.pack('<2BIHQ', 0, 1, 2, 0, 0), 'dropped bulk'),
             (struct.pack('<2BIHQ', 4, 1, 0, 0, 0), 'invalid bulk'),
+            (struct.pack('<2BIHQ', 0, 1, 0, 0, 0), 'received 0 bulk edges, expected 20'),
         )
         for payload, error in cases:
             with self.subTest(error=error):
@@ -395,6 +398,21 @@ class FixtureClientTest(unittest.TestCase):
                         client.capture_start(1)
                     with self.assertRaisesRegex(FixtureError, error):
                         client.capture_stop()
+
+    def test_matching_bulk_count_does_not_hide_a_wrong_final_level(self):
+        def handler(frame):
+            if frame.msg_type == MsgType.CAPTURE_START_REQ:
+                return encode_frame(MsgType.CAPTURE_START_RSP, frame.seq, struct.pack('<2BQB', 0, 1, 23, 0))
+            self.assertEqual(frame.msg_type, MsgType.CAPTURE_STOP_REQ)
+            final = struct.pack('<2BIHQI', 0, 1, 0, 1, 0, 0x80000001)
+            summary = build_channel_summary(edges=1, final_level=0)
+            return (encode_frame(MsgType.BULK_EDGE_STREAM, 7, final)
+                    + encode_frame(MsgType.CAPTURE_STOP_RSP, frame.seq, struct.pack('<BQB', 0, 42, 1) + summary))
+
+        with FixtureClient(stream=FakeSerialStream(handler)) as client:
+            client.capture_start(1, stream_bulk=True)
+            with self.assertRaisesRegex(FixtureError, 'disagree on the final level'):
+                client.capture_stop()
 
     def test_oversize_rx_resynchronizes_at_the_next_delimiter(self):
         def handler(frame):

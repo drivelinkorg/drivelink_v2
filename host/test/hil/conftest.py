@@ -33,6 +33,7 @@ from bench import (  # noqa: E402
 )
 
 from bench.lock import bench_lock_path, delegated_owner, recovery_path, require_recovered
+from bench.inventory import FIXTURE_SIGNAL_DEFERRAL
 from bench.safety import checked_board, verify_snapshot
 
 VALID_IMAGES = ('normal', 'bench', 'hil-app', 'aux-spi', 'aux-i2c')
@@ -267,6 +268,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             missing_tags = inventory.missing_tags(needs)
             if missing_tags:
                 reasons.append('missing-tag: ' + ', '.join(missing_tags))
+            elif 'fixture' in needs:
+                reasons.append(FIXTURE_SIGNAL_DEFERRAL)
             if image != active_image:
                 reasons.append(f'image: requires {image}, active {active_image}')
             if drives or pool:

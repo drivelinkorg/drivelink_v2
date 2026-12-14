@@ -111,6 +111,27 @@ def test_needs_pins():
     assert 'pin-approval-required: pass --confirm-pins after verifying bare board' in by_name['test_needs_pins']
 
 
+def test_fixture_tag_and_direct_pin_confirmation_cannot_bypass_qualification(tmp_path: Path) -> None:
+    code = """
+import pytest
+
+@pytest.mark.hil(needs=('bare', 'fixture'), targets=('bench',))
+def test_fixture_signal():
+    pytest.fail('the fixture case must remain deferred')
+"""
+    inventory = EXAMPLE_TOML.read_text(encoding='utf-8').replace(
+        'tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]')
+    suite, inv_path = _write_temp_suite(tmp_path, code, inventory)
+    evidence = tmp_path / 'evidence'
+    result = _run_pytest(suite, '--target', 'bench', '--inventory', str(inv_path),
+                         '--confirm-pins', '--evidence', str(evidence))
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    by_case = json.loads((evidence / 'deferred.json').read_text(encoding='utf-8'))['deferred']
+    assert [(row['nodeid'], row['reasons']) for row in by_case] == [
+        ('test_sample.py::test_fixture_signal', ['Harness v1 physical qualification pending (C2b)'])
+    ]
+
+
 def test_allow_powered_refused_without_tty(tmp_path: Path) -> None:
     suite, inv_path = _write_temp_suite(
         tmp_path,
