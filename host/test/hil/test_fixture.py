@@ -4,10 +4,9 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 import time
+from typing import TYPE_CHECKING
 
 import pytest
-
-import serial
 
 from bench import preflight, preserve_layout
 from bench.fixture import (
@@ -26,8 +25,9 @@ if str(UART_COMM_DIR) not in sys.path:
     sys.path.insert(0, str(UART_COMM_DIR))
 
 from protocol import CORE_PROTOCOL_VERSION, UartCommProto, command_group_payload, decode_time_reply, time_ping_payload  # noqa: E402
-from smoke_core_firmware import Client  # noqa: E402
-from smoke_protocol_firmware import TIME_REQUEST, TIME_RESPONSE  # noqa: E402
+
+if TYPE_CHECKING:
+    from smoke_core_firmware import Client
 
 PID, MOCK_FB, PWM_DIR, QUAD, SERVO = 0x20, 113, 0x21, 0x22, 0x23
 
@@ -55,6 +55,8 @@ def _poll_bulk_for(fix, duration_s: float) -> None:
 
 
 def _ordered_s3_time_and_pico_clock(client: Client, fix, ident: int):
+    from smoke_protocol_firmware import TIME_REQUEST, TIME_RESPONSE
+
     client.proto.send_command(TIME_REQUEST, time_ping_payload(ident))
     deadline = time.monotonic() + 2.0
     while time.monotonic() < deadline:
@@ -67,6 +69,9 @@ def _ordered_s3_time_and_pico_clock(client: Client, fix, ident: int):
 
 
 def _open_uart_client(port: str, timeout_s: float = 3.0) -> Client:
+    import serial
+    from smoke_core_firmware import Client
+
     deadline = time.monotonic() + timeout_s
     while True:
         ser = serial.Serial(baudrate=921600, timeout=0.1)

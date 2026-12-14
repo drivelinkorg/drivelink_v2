@@ -27,6 +27,7 @@ def _write_temp_suite(tmp_path: Path, test_code: str, inventory_text: str | None
     if inventory_text is None:
         raw = EXAMPLE_TOML.read_text(encoding='utf-8')
         raw = raw.replace('usb_serial = "5A7B000001"', 'port = "COM99"')
+        raw = raw.replace('usb_serial = "4BDA4C051B115DBB"', 'port = "COM98"')
         inv_path.write_text(raw, encoding='utf-8')
     else:
         inv_path.write_text(inventory_text, encoding='utf-8')
@@ -121,6 +122,7 @@ def test_fixture_signal(fixture):
 """
     inventory = (EXAMPLE_TOML.read_text(encoding='utf-8')
                  .replace('usb_serial = "5A7B000001"', 'port = "COM99"')
+                 .replace('usb_serial = "4BDA4C051B115DBB"', 'port = "COM98"')
                  .replace('tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]'))
     suite, inv_path = _write_temp_suite(tmp_path, code, inventory)
 
