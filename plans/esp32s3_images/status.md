@@ -72,6 +72,11 @@ Confirmed with the user on 2026-12-14 after the roadmap was written:
 
 - **OTA from 16 MB boards** (design §5): checked in V9.
 - **An R2 board** for the bench, to test r2-xip and the no-PSRAM fallback.
+- **PSRAM that didn't come up** (V5): it opens both pin groups, which is
+  right for a board without PSRAM, but on a module whose PSRAM is of the
+  other mode GPIO26 is still that chip's select. V1's image configurations
+  and V9's R2 board settle whether this can happen
+  ([phase-V5.md](phase-V5.md)).
 
 ## Handoffs
 
@@ -87,7 +92,7 @@ GPIO26 group `psram` ([hwcaps README](../../hwcaps/README.md), pin groups).
 `core_os::psramMode()` reports the PSRAM that came up; boot turns it into
 `CoreConfig::closed_pin_groups` (`core::closedPinGroups()`), which layout
 validation and the link checks use. Every other caller, the host included,
-keeps both groups closed (`pin_group::kAll`). For V6: the byte GET_INFO
+keeps both groups closed (`pin_group::kAll`), and vdev reports octal PSRAM so its groups stay closed too. For V6: the byte GET_INFO
 carries is `CoreConfig::closed_pin_groups`, already in the GET_INFO bit
 order; the host applies it with the `closed_groups` arguments of `pinFlags`,
 `isModulePinAllowed` and `CheckOptions`. `hwcaps_hash` is unchanged

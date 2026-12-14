@@ -28,9 +28,20 @@ the user.
   (`bootLink`, `linkValid`), like one on any other reserved pin. The S3's
   link pins (43/44) are in no group, so this changes nothing today.
 - **Native and vdev.** `core_os::psramMode()` reports None on native unless
-  a test calls `native::setPsramMode()`. vdev gets no option for it: until V6
-  the host can't see the device's groups, so an open group in vdev would
-  only make the host and the device disagree.
+  a test calls `native::setPsramMode()`. vdev sets Octal, like the N16R8
+  bench board, and has no option for it: until V6 the host can't see the
+  device's groups, so an open group in vdev would only make the host and the
+  device disagree.
+- **The BNO055 bus** re-checks its pins at open with the groups this boot
+  closed, the same set core validated the layout with.
+- **Kept as the design has it (for V8 and V9).** The opened pins carry no
+  `unsafe_at_reset` flag: design §7 has the guide warn that the generic image
+  drives GPIO33–37 at boot while it looks for octal PSRAM, rather than refuse
+  outputs there. A build with PSRAM enabled whose PSRAM did not come up
+  reports None and opens both groups, as an R0 board needs; on a module whose
+  PSRAM is of the other mode, GPIO26 would then open while it is still that
+  chip's select. V1's image configurations and V9's R2 board settle whether
+  that case can happen.
 
 ## Steps and tests
 
@@ -55,12 +66,15 @@ the user.
    `bootConfig()`; `ValidationConfig` and the pending layout use it. Tests:
    `test_core_layout.cpp` (a layout on GPIO33–37 is accepted with `octal`
    open and refused with it closed; GPIO26 with `psram`; the mapping),
-   `test_core_boot.cpp` (each PSRAM mode reaches the plan and the config).
+   `test_core_boot.cpp` (each PSRAM mode reaches the plan and the config),
+   `test_core_link.cpp` (a saved link and a saved layout on the group pins,
+   booted on octal PSRAM and without), `test_imu_modules.cpp` (the BNO055
+   bus pins).
 5. **Docs.** `hwcaps/README.md`, the core and core_os READMEs, the
    generated board page.
 
 ## Checks
 
-- Local: `gen`, `native`, `aux-native`. `host-linux` needs Qt (left to CI);
+- Local: `gen`, `native`, `aux-native`, `hil-unit` (the bench inventory reads the board page). `host-linux` needs Qt (left to CI);
   `fw-s3` and `fw-h723` need their toolchains (left to CI).
 - Deferred to V9: [ESP32-S3 images: pin groups (V5)](../hardware-checklist.md#esp32-s3-images-pin-groups-v5).
