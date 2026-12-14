@@ -31,7 +31,7 @@ FINGERPRINT = ROOT / 'packaging/apt/FINGERPRINT'
 APT_PATHS = {'dists', 'pool', KEY}
 MERGED = 'drivelink-merged.bin'
 FIGURES = {
-    'connect': ('The Connect page has separate Serial and Agent tabs.',
+    'connect': ('The Connect page has separate Serial, TCP (vdev) and Agent (remote) tabs.',
                 'Connect to your controller with the DriveLink desktop app.'),
     'device': ('The Device page lists the controller status and firmware version.',
                'See the controller’s status and firmware version in the app.'),
