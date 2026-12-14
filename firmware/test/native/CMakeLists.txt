@@ -150,6 +150,7 @@ set(TEST_SOURCES
     tests/test_fw_update.cpp
     tests/test_stm32_boot.cpp
     tests/test_stm32_diagnostics.cpp
+    tests/test_stm32_flash.cpp
     tests/test_stm32_nor.cpp
     tests/test_stm32_timing.cpp
     tests/test_lfs_kv.cpp
@@ -190,6 +191,7 @@ target_include_directories(native_tests PRIVATE
     ${COMPONENTS_DIR}/mod_aux_link/src/native
     ${COMPONENTS_DIR}/diag/include
     ${COMPONENTS_DIR}/diag/priv_include
+    ${STM32_PLATFORM_DIR}/flash/include
     tests)
 
 # The generated fixture headers, written at build time.
