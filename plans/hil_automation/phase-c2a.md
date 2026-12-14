@@ -5,7 +5,7 @@
 [Phase C1](phase-c1.md).
 Branch `hil_automation-phase-c2a` targets `main` (`origin/main` at `08e48010`).
 
-**Next:** Step 2 — Implement Fixture Protocol v2, pure `fixture/common/` modules, and native tests.
+**Next:** Step 3 — Implement RP2350 Pico 2 firmware (`capture.pio`, `quad_out.pio`, `capture_hw`, `gpio_hw`, `quad_hw`, `self_qual_hw`, `main`).
 
 ## Goal
 
@@ -62,7 +62,7 @@ recovery into `tools/hil.py`, and join `fixture` to `nightly`.
 - [x] **1. Branch from `origin/main` (`08e48010`) and update HIL planning docs.**
   - Mark C1 merged (`#252`) in `status.md`, split C2 into `C2a` and `C2b`.
   - Update `design.md` §12.3–12.4 and `roadmap.md` Phase C; write `phase-c2a.md`.
-- [ ] **2. Fixture Protocol v2, pure `fixture/common/` library, and native tests.**
+- [x] **2. Fixture Protocol v2, pure `fixture/common/` library, and native tests.**
   - Update `fixture/docs/protocol.md`, `fixture/README.md`, `protocol.hpp`, `codec.*`, `self_qual.*`.
   - Add `pin_policy.*`, `capture_reduce.*`, `quad_schedule.*` + native tests in `fixture/test/native/` and `firmware/test/native/CMakeLists.txt`.
   - *Tests:* `python tools/validate.py --only native`.

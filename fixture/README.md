@@ -6,12 +6,19 @@ Firmware and host protocol specification for DriveLink's dedicated RP2350A (Rasp
 
 | Path | Purpose |
 |---|---|
-| `docs/protocol.md` | Fixture Protocol v1 wire specification (COBS + CRC-16/CCITT-FALSE over USB CDC) |
-| `common/` | Pure C++20 framing, COBS, CRC-16, message codec, and self-qual evaluator (zero SDK deps) |
+| `docs/protocol.md` | Fixture Protocol v2 wire specification (COBS + CRC-16/CCITT-FALSE over USB CDC) |
+| `common/` | Pure C++20 framing, COBS, CRC-16, message codec, pin safety policy, capture reducer, quadrature scheduler, and self-qual evaluator (zero SDK deps) |
 | `test/native/` | Native doctest unit tests run by `python tools/validate.py --only native` |
-| `pio/` | RP2350 PIO state-machine programs (`self_qual.pio`) |
-| `src/` | Pico 2 hardware implementation (TinyUSB CDC, open-drain reset lines, self-qual hardware) |
+| `pio/` | RP2350 PIO state-machine programs (`capture.pio` on `pio0`, `quad_out.pio` on `pio1`) |
+| `src/` | Pico 2 hardware implementation (TinyUSB CDC, open-drain reset lines, capture engine, GPIO guard, quadrature/glitch generator, self-qual hardware) |
 | `notices/` | Third-party license notices manifest checked by `gen` |
+
+## Capabilities & Safety Invariants
+
+- **Cycle-locked edge capture (`pio0`, 30.0 MHz / 33.33 ns):** `capture.pio` captures `GP6` (`pwm`), `GP7` (`dir`), `GP8` (`servo`), and `GP2` (`loop_rx0`) in lockstep via DMA into 4,096-word ring buffers, reporting `RXSTALL` + ring overflows, computing `ChannelSummary` reductions on-device, and optionally streaming `0x81` `BULK_EDGE_STREAM` packets.
+- **Quadrature & glitch generator (`pio1`, 150 MHz / 6.67 ns):** `quad_out.pio` generates `1 Hz–500 kHz` quadrature on `GP9`/`GP10` (continuous circular DMA or exact finite counts) and programmable `20–50,000 ns` bounce glitches, monitoring `FDEBUG.TXSTALL` for underruns.
+- **Firmware-enforced pin policy & safe Hi-Z teardown:** `GP6–8` and `GP2–3` are `ReadOnly` (output writes refused with `ERR_BAD_ARG`), `GP18–21` are open-drain `ResetOnly`, and USB disconnect/suspend/`!dtr`/BOOTSEL stops PIO/DMA and returns `GP9`, `GP10`, and all driven GPIOs to `GPIO_IN` (Hi-Z, pulls disabled).
+- **Clock & self-qual guarantees:** Intra-Pico PWM-to-PIO and `10 ms` `clk_sys` checks share the 12 MHz crystal (proving the capture path and `PLL_SYS` ratio, not the crystal itself); `GET_CLOCK` allows the host to verify the crystal against `time.monotonic()` on every run.
 
 ## Toolchain & Building
 
@@ -43,12 +50,12 @@ All signal and reset lines carry a `330 Ω` series resistor and a common GND.
 
 | Role | Pico 2 GPIO | Target Side | Wired in |
 |---|---|---|---|
-| `loop_tx0`, `loop_tx1` | `GP0`, `GP1` | → `GP2`, `GP3` via `330 Ω` (self-qual) | C1 |
-| `loop_rx0`, `loop_rx1` | `GP2`, `GP3` | ← `GP0`, `GP1` via `330 Ω` (self-qual) | C1 |
+| `loop_tx0`, `loop_tx1` | `GP0`, `GP1` | → `GP2`, `GP3` via `330 Ω` (self-qual) | C1 (`330 Ω` in C2a) |
+| `loop_rx0`, `loop_rx1` | `GP2`, `GP3` | ← `GP0`, `GP1` via `330 Ω` (self-qual) | C1 (`330 Ω` in C2a) |
 | `main_en`, `main_boot` | `GP18`, `GP19` | S3 `EN`, `GPIO0` (open-drain, `330 Ω`) | C1 |
 | `aux_en`, `aux_boot` | `GP20`, `GP21` | Aux S3 `EN`, `GPIO0` (open-drain, `330 Ω`) | E (opt. C2) |
-| `pwm`, `dir`, `servo` | `GP6`, `GP7`, `GP8` | S3 `GPIO39`, `40`, `16` (capture) | C2 |
-| `enc_a`, `enc_b` | `GP9`, `GP10` | S3 `GPIO17`, `18` (quadrature out) | C2 |
+| `pwm`, `dir`, `servo` | `GP6`, `GP7`, `GP8` | S3 `GPIO39`, `40`, `16` (capture) | C2b |
+| `enc_a`, `enc_b` | `GP9`, `GP10` | S3 `GPIO17`, `18` (quadrature out) | C2b |
 | `imu_sda`, `imu_scl` | `GP12`, `GP13` | S3 `GPIO8`, `9` (I2C target) | D2 |
 | `uart_tx`, `uart_rx` | `GP16`, `GP17` | S3 `GPIO21` (RX), `47` (TX) | D3 |
 | `led` | `GP25` | Onboard green LED | C1 |
@@ -60,5 +67,5 @@ All signal and reset lines carry a `330 Ω` series resistor and a common GND.
 |---|---|
 | Slow heartbeat (1 Hz, 100 ms pulse) | Ready, USB CDC unmounted or idle |
 | Double-blink (1 Hz period) | USB CDC mounted and host port open (DTR or active traffic) |
-| Rapid blink (10 Hz) | Self-qualification in progress |
+| Solid on during operation | Self-qualification or active capture/quadrature in progress |
 | Brief solid flash | Active reset/boot line pulled low |

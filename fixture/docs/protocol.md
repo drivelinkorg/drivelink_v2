@@ -1,6 +1,6 @@
-# Fixture Protocol v1
+# Fixture Protocol v2
 
-Binary control and bulk-stream protocol between the host PC (`host/test/bench/fixture.py`) and the RP2350 (Raspberry Pi Pico 2) HIL fixture over USB CDC. This protocol is versioned independently of the DriveLink wire protocol and carries **no backward compatibility**: the host refuses any fixture whose reported `proto_ver != 1`.
+Binary control and bulk-stream protocol between the host PC (`host/test/bench/fixture.py`) and the RP2350 (Raspberry Pi Pico 2) HIL fixture over USB CDC. This protocol is versioned independently of the DriveLink wire protocol and carries **no backward compatibility**: the host refuses any fixture whose reported `proto_ver != 2`.
 
 ## 1. USB Identity
 
@@ -29,7 +29,7 @@ Every packet on the USB CDC byte stream is **COBS-encoded** and terminated by a 
 - **Maximum decoded frame size:** `4 (header) + 512 (payload) + 2 (CRC) = 518` bytes (`521` bytes max COBS-encoded + `1` byte delimiter = `522` bytes).
 - **CRC-16/CCITT-FALSE:** polynomial `0x1021`, initial value `0xFFFF`, no input/output reflection, no final XOR (check value for `"123456789"` is `0x29B1`, matching `protocol/crc.hpp`). Computed over `msg_type | seq | flags | payload`.
 - **Sequence number (`seq`):** host-chosen `u16` echoed verbatim in the matching control response (`req | 0x40`). Bulk frames use a monotonic fixture sequence counter.
-- **Flags (`flags`):** `0x00` in v1; reserved bits must be `0`.
+- **Flags (`flags`):** `0x00` in v2; reserved bits must be `0`.
 
 ## 3. Message Type Ranges
 
@@ -37,7 +37,7 @@ Every packet on the USB CDC byte stream is **COBS-encoded** and terminated by a 
 |---|---|---|---|
 | `0x01–0x3F` | Control Request | Host → Fixture | One request produces one response (`msg_type \| 0x40`) with matching `seq` |
 | `0x40–0x7F` | Control Response | Fixture → Host | First payload byte is always `status u8` |
-| `0x80–0xBF` | Bulk Stream | Fixture → Host | Unsolicited data streams (C2 edge timestamps `0x81`, E bus tap `0x82`); host demuxes by `msg_type` without blocking control replies |
+| `0x80–0xBF` | Bulk Stream | Fixture → Host | Unsolicited data streams (`0x81` edge timestamps, `0x82` Phase E bus tap); host demuxes by `msg_type` without blocking control replies |
 | `0xC0–0xFE` | Async Event | Fixture → Host | Reserved |
 
 ## 4. Status Codes
@@ -47,84 +47,188 @@ Every packet on the USB CDC byte stream is **COBS-encoded** and terminated by a 
 | `0` | `OK` | Request succeeded |
 | `1` | `ERR_UNKNOWN_OP` | Unrecognized control request `msg_type` |
 | `2` | `ERR_BAD_LEN` | Decoded payload length does not match opcode schema |
-| `3` | `ERR_BAD_ARG` | Invalid target, action, magic value, or out-of-range parameter |
-| `4` | `ERR_BUSY` | Fixture cannot perform operation while another action is active |
+| `3` | `ERR_BAD_ARG` | Invalid target, action, magic value, pin policy violation, or out-of-range parameter |
+| `4` | `ERR_BUSY` | Fixture cannot perform operation while another action owns the resource |
 | `5` | `ERR_UNSUPPORTED` | Operation requires a capability bit not supported by this build |
 | `6` | `ERR_QUAL_FAILED` | Self-qualification completed and one or more checks failed tolerance |
 
-## 5. Control Messages (v1)
+## 5. Firmware-Enforced Pin Safety Policy & Teardown
+
+The fixture enforces pin safety inside RP2350 firmware (`fixture/common/pin_policy.hpp`) so no host bug can contend with DriveLink outputs or drive reset pins high:
+
+| Pico 2 GPIOs | Policy | Allowed Operations |
+|---|---|---|
+| `GP6, GP7, GP8` (`pwm`, `dir`, `servo`), `GP2, GP3` (`loop_rx0/1`) | `ReadOnly` | `CAPTURE_*`, `GPIO_READ`, `GPIO_CONFIG(INPUT_*)`. `GPIO_CONFIG(OUTPUT)` / `GPIO_WRITE` always returns `ERR_BAD_ARG`. |
+| `GP18, GP19, GP20, GP21` (`main_en/boot`, `aux_en/boot`) | `ResetOnly` | Open-drain `RESET_TARGET` only. All `GPIO_*`, `CAPTURE_*`, `QUAD_*` ops return `ERR_BAD_ARG`. |
+| `GP9, GP10` (`enc_a`, `enc_b`), `GP0, GP1` (`loop_tx0/1`), `GP4, 5, 11, 14, 15, 22, 26–28` | `ReadWrite` | `GPIO_*` when idle; `GP9/10` also serve `QUAD_*`. Conflicting active ownership returns `ERR_BUSY`. |
+| `GP12, 13, 16, 17, 25` & unmapped GPIOs | `Reserved` | Output operations return `ERR_BAD_ARG`. |
+
+On USB unmount, USB suspend, CDC DTR drop (`!dtr`), or before `REBOOT_TO_BOOTSEL`, firmware runs `safeReleaseAllOutputs()`: stops quadrature and capture PIO/DMA, returns `GP9`, `GP10`, and all driven GPIOs to Hi-Z `GPIO_IN` (pulls disabled), and releases all open-drain reset lines.
+
+## 6. Control Messages (v2)
 
 All multi-byte integers are **little-endian**.
 
-### 5.1 `HELLO` (`0x01` / `0x41`)
+### 6.1 `HELLO` (`0x01` / `0x41`)
 
 - **Request (`0x01`):** empty payload (`0` bytes).
 - **Response (`0x41`):**
   - `status u8` (`0` = `OK`)
-  - `proto_ver u16` (`1`)
+  - `proto_ver u16` (`2`)
   - `sys_clk_hz u32` (nominal `150000000`)
+  - `capture_tick_hz u32` (`sys_clk_hz / 5`, nominal `30000000` = `33.33 ns/tick`, exact `30 ticks/µs`)
   - `capabilities u32`:
     - bit `0` (`0x0001`): `CAP_RESET_LINES`
     - bit `1` (`0x0002`): `CAP_SELF_QUAL`
     - bit `2` (`0x0004`): `CAP_REBOOT_BOOTSEL`
-    - bits `3..9`: reserved for C2/D/E (`CAPTURE`, `GPIO`, `QUADRATURE`, `PLANT`, `I2C_TARGET`, `UART`, `BUS_TAP`)
+    - bit `3` (`0x0008`): `CAP_CAPTURE`
+    - bit `4` (`0x0010`): `CAP_GPIO`
+    - bit `5` (`0x0020`): `CAP_QUADRATURE`
+    - bit `6` (`0x0040`): `CAP_CLOCK`
+    - bits `7..9`: reserved for D/E (`PLANT`, `I2C_TARGET`, `UART`, `BUS_TAP`)
   - `board_id u8[8]` (8-byte Pico unique board ID, matching USB serial in big-endian byte order)
   - `fw_ver_len u8` (`1..64`)
   - `fw_ver u8[fw_ver_len]` (UTF-8 string from root `VERSION`, e.g. `0.3.2+g1234567`)
   - `channel_count u8`
   - `channels[channel_count]`, each 4 bytes:
-    - `role_id u8` (`1=LOOP_TX0`, `2=LOOP_TX1`, `3=LOOP_RX0`, `4=LOOP_RX1`, `5=MAIN_EN`, `6=MAIN_BOOT`, `7=AUX_EN`, `8=AUX_BOOT`, `9=PWM_CAP`, `10=DIR_CAP`, `11=SERVO_CAP`, `12=QUAD_A`, `13=QUAD_B`, `14=IMU_SDA`, `15=IMU_SCL`, `16=UART_TX`, `17=UART_RX`)
-    - `kind u8` (`1=SELF_QUAL_TX`, `2=SELF_QUAL_RX`, `3=RESET_OD`, `4=CAPTURE_IN`, `5=QUAD_OUT`, `6=I2C_TARGET`, `7=UART`)
+    - `role_id u8` (`1=LOOP_TX0` .. `17=UART_RX`)
+    - `kind u8` (`1=SELF_QUAL_TX` .. `7=UART`)
     - `pin_a u8` (RP2350 GPIO number, `0xFF` if unused)
     - `pin_b u8` (companion RP2350 GPIO number, `0xFF` if unused)
 
-### 5.2 `RESET_TARGET` (`0x02` / `0x42`)
+### 6.2 `RESET_TARGET` (`0x02` / `0x42`)
 
 Drives target `EN` and `BOOT` (`GPIO0`) strictly **open-drain** (low or Hi-Z input).
 
 - **Request (`0x02`, 6 bytes):**
   - `target_id u8`: `0` = S3 main (`GP18` EN, `GP19` BOOT), `1` = S3 aux (`GP20` EN, `GP21` BOOT); `2+` reserved (`ERR_BAD_ARG`).
-  - `action u8`:
-    - `0` = `RELEASE`: release both `EN` and `BOOT` to Hi-Z.
-    - `1` = `PULSE_RESET`: release `BOOT` to Hi-Z, pull `EN` low for `pulse_ms`, release `EN`.
-    - `2` = `ENTER_BOOTLOADER`: pull `BOOT` low, wait 5 ms, pull `EN` low for `pulse_ms`, release `EN`, hold `BOOT` low for `boot_hold_ms`, release `BOOT`.
-    - `3` = `HOLD_RESET`: pull `EN` low and hold (released on `RELEASE`, USB detach, or `REBOOT_TO_BOOTSEL`).
+  - `action u8`: `0=RELEASE`, `1=PULSE_RESET`, `2=ENTER_BOOTLOADER`, `3=HOLD_RESET`.
   - `pulse_ms u16` (`1..5000`; `0` rejected as `ERR_BAD_ARG`)
   - `boot_hold_ms u16` (`0..5000`; used by `ENTER_BOOTLOADER`)
-- **Response (`0x42`, 3 bytes):**
-  - `status u8`
-  - `target_id u8`
-  - `lines_state u8`: bit `0` = `EN` pulled low (`1`) / Hi-Z (`0`), bit `1` = `BOOT` pulled low (`1`) / Hi-Z (`0`).
+- **Response (`0x42`, 3 bytes):** `status u8 | target_id u8 | lines_state u8` (bit `0` = EN low, bit `1` = BOOT low).
 
-### 5.3 `SELF_QUAL` (`0x03` / `0x43`)
+### 6.3 `SELF_QUAL` (`0x03` / `0x43`)
 
-Runs the fixture's internal self-qualification loop across `GP0 → GP2` and `GP1 → GP3` (`330 Ω` resistors):
-- **PWM checks (3 frequencies):** `1 kHz` @ 50% duty, `20 kHz` @ 25% duty, `100 kHz` @ 75% duty on `GP0 → GP2`.
-- **Quadrature checks (2 rates):** `1 kHz` edge rate forward (`+1`) and `50 kHz` edge rate reverse (`-1`) on `GP0`/`GP1` → `GP2`/`GP3`.
-- **Stated resolution & pass tolerances:**
-  - PIO timestamp resolution: `1 / 150 MHz ≈ 6.67 ns` (1 tick).
-  - PWM frequency/period: `±0.5%` (or `±2` ticks, whichever is larger).
-  - PWM duty: `±1.5%` (`15,000 ppm`).
-  - Quadrature edge rate: `±1.0%` (`±2` ticks/edge), minimum `>= 4` edges, direction must match (`+1` or `-1`), A/B phase `90° ± 15°` (measured phase ratio `0.25 ± 0.042` of full quadrature cycle).
+Runs the fixture's internal self-qualification loop across `GP0 → GP2` and `GP1 → GP3` (`330 Ω` resistors) using the **production `pio0` capture engine and `pio1` quadrature generator**:
+- **PWM checks (4 points on `GP0 → GP2`):** `1 kHz @ 50%`, `20 kHz @ 25%`, `100 kHz @ 75%`, and `50 Hz / 1500 µs` (`7.5%` duty, servo point).
+- **`10 ms` `clk_sys` check:** drives a `10,000 µs` (`time_us_64()`) pulse on `GP0` and measures `pio0` capture ticks on `GP2`. Because `kCaptureCyclesPerTick = 5`, `capture_tick_hz = 150 MHz / 5 = 30.0 MHz`, yielding `expected = (capture_tick_hz * 10,000) / 1,000,000 = 300,000` ticks (`±0.5%`).
+- **`GP0` handoff guard:** explicitly disables PWM slice 0, releases `GP0` to `GPIO_FUNC_SIO` input, verifies slice disabled + `GP0` SIO input + `GP2` quiescent for `200 µs`, and records `handoff_ok` before quadrature begins.
+- **Quadrature checks (2 rates on `GP0/1 → GP2/3`):** `1 kHz` forward (`+1`) and `50 kHz` reverse (`-1`).
+- **Stated resolution & tolerances:**
+  - Capture tick resolution: `1 / 30 MHz = 33.33 ns` (`5` `sys_clk` cycles/tick, `66.7 ns` min pulse).
+  - PWM period: `±0.5%` (or `±2` ticks, whichever is larger); duty: `±1.0%` (`10,000 ppm`); servo `50 Hz / 1500 µs` high pulse additionally bounded to `±0.5 µs` (`±15` ticks).
+  - Quadrature out resolution: `1 / 150 MHz = 6.67 ns`; rate `±1.0%` (`±4` cycle ticks), exact direction, A/B phase `90° ± 15°`, `quad_tx_underruns == 0`.
+  - **Note:** Because intra-Pico checks share the Pico 2's 12 MHz crystal, they prove the capture path (PIO program, DMA, reductions) and `PLL_SYS` ratio have no systematic error; **they do not prove the crystal frequency itself**. Every host run additionally checks `GET_CLOCK` against host `time.monotonic()`.
 - **Response (`0x43`):**
-  - `status u8` (`0 = OK` when `overall_pass == 1`, `6 = ERR_QUAL_FAILED` when `overall_pass == 0`; the full measurement body is always included so failures are diagnosable)
+  - `status u8` (`0 = OK` if `overall_pass == 1`, `6 = ERR_QUAL_FAILED` otherwise; body is always populated)
   - `overall_pass u8` (`1` or `0`)
-  - `pwm_count u8` (`3`), followed by `pwm_count` records of `21` bytes each:
-    - `target_hz u32`
-    - `target_duty_ppm u32`
-    - `measured_period_ticks u32`
-    - `measured_high_ticks u32`
-    - `edges u32`
-    - `pass u8`
-  - `quad_count u8` (`2`), followed by `quad_count` records of `18` bytes each:
-    - `target_edge_hz u32`
-    - `measured_edges u32`
-    - `period_ticks u32` (average full 4-state cycle ticks)
-    - `phase_ticks u32` (ticks from A rising to B edge in direction of motion)
-    - `direction i8` (`+1` forward, `-1` reverse, `0` unknown/stalled)
-    - `pass u8`
+  - `handoff_ok u8` (`1` or `0`)
+  - `clk_window_us u32`, `clk_measured_ticks u32`, `clk_expected_ticks u32`, `clk_pass u8`
+  - `quad_tx_underruns u32`
+  - `pwm_count u8` (`4`), followed by `pwm_count` × 21-byte records:
+    `target_hz u32 | target_duty_ppm u32 | measured_period_ticks u32 | measured_high_ticks u32 | edges u32 | pass u8`
+  - `quad_count u8` (`2`), followed by `quad_count` × 18-byte records:
+    `target_edge_hz u32 | measured_edges u32 | period_ticks u32 | phase_ticks u32 | direction i8 | pass u8`
 
-### 5.4 `REBOOT_TO_BOOTSEL` (`0x04` / `0x44`)
+### 6.4 `REBOOT_TO_BOOTSEL` (`0x04` / `0x44`)
 
-- **Request (`0x04`, 4 bytes):** `magic u32` (`0xB0075E11`). Wrong magic returns `ERR_BAD_ARG`.
-- **Response (`0x44`, 1 byte):** `status u8` (`0` = `OK`). After transmitting and flushing the reply, the fixture releases all open-drain reset lines and reboots into the RP2350 ROM PICOBOOT interface (`rom_reset_usb_boot(0, 0)`).
+- **Request (`0x04`, 4 bytes):** `magic u32` (`0xB0075E11`).
+- **Response (`0x44`, 1 byte):** `status u8`. Releases all outputs and reset lines (`safeReleaseAllOutputs()`) before rebooting into PICOBOOT.
+
+### 6.5 `GET_CLOCK` (`0x05` / `0x45`)
+
+- **Request (`0x05`):** empty (`0` bytes).
+- **Response (`0x45`, 13 bytes):** `status u8 | uptime_us u64 | sys_clk_hz u32`.
+
+### 6.6 `GPIO_CONFIG` (`0x06` / `0x46`)
+
+- **Request (`0x06`, 3 bytes):** `pin u8 | mode u8` (`0=INPUT_HIZ`, `1=INPUT_PU`, `2=INPUT_PD`, `3=OUTPUT`) `| initial_level u8` (`0` or `1`).
+- **Response (`0x46`, 4 bytes):** `status u8 | pin u8 | mode u8 | level u8`.
+
+### 6.7 `GPIO_READ` (`0x07` / `0x47`)
+
+- **Request (`0x07`, 4 bytes):** `pin_mask u32` (bit `i` = `GP i`, `i in 0..28`; mask must have no invalid/reset bits).
+- **Response (`0x47`, 13 bytes):** `status u8 | levels_mask u32 | uptime_us u64`.
+
+### 6.8 `GPIO_WRITE` (`0x08` / `0x48`)
+
+- **Request (`0x08`, 2 bytes):** `pin u8 | level u8` (`0` or `1`). Pin must be `ReadWrite` and configured `OUTPUT`.
+- **Response (`0x48`, 11 bytes):** `status u8 | pin u8 | level u8 | uptime_us u64`.
+
+### 6.9 `QUAD_START` (`0x09` / `0x49`)
+
+- **Request (`0x09`, 18 bytes):**
+  - `edge_hz u32` (`1..500000`)
+  - `dir i8` (`+1` forward `00→01→11→10`, `-1` reverse `00→10→11→01`)
+  - `edge_count u32` (`0` = continuous, `>= 1` = finite exact edges)
+  - `glitch_width_ns u32` (`0` = disabled, or `20..50000`)
+  - `glitch_every_n u32` (`0` = disabled, or `>= 1` when `glitch_width_ns > 0`)
+  - `glitch_chan_mask u8` (`0` when disabled, `1=A`, `2=B`, `3=both` when enabled)
+- **Response (`0x49`, 17 bytes):** `status u8 | actual_edge_hz u32 | actual_glitch_ns u32 | start_uptime_us u64`.
+
+### 6.10 `QUAD_STOP` (`0x0A` / `0x4A`)
+
+- **Request (`0x0A`):** empty (`0` bytes). Stops PIO/DMA and returns `GP9`/`GP10` to Hi-Z `GPIO_IN`.
+- **Response (`0x4A`, 17 bytes):** `status u8 | edges_emitted u64 | glitches_emitted u32 | tx_underrun_count u32`.
+
+### 6.11 `QUAD_STATUS` (`0x0B` / `0x4B`)
+
+- **Request (`0x0B`):** empty (`0` bytes).
+- **Response (`0x4B`, 18 bytes):** `status u8 | active u8 | edges_emitted u64 | glitches_emitted u32 | tx_underrun_count u32`.
+
+### 6.12 `QUAD_GLITCH` (`0x0C` / `0x4C`)
+
+Injects stationary bounce pulses on `GP9`/`GP10` while quadrature streaming is idle (`ERR_BUSY` if streaming). Returns `GP9`/`GP10` to Hi-Z `GPIO_IN` when finished (`QUAD_STOP` not required).
+
+- **Request (`0x0C`, 11 bytes):** `chan_mask u8` (`1..3`) `| width_ns u32` (`20..50000`) `| gap_ns u32` (`100..10000000`) `| count u16` (`1..10000`).
+- **Response (`0x4C`, 11 bytes):** `status u8 | actual_width_ns u32 | emitted u16 | tx_underrun_count u32`.
+
+### 6.13 `CAPTURE_START` (`0x0D` / `0x4D`)
+
+Starts selected `pio0` capture SMs simultaneously (`pio_enable_sm_mask_in_sync()`).
+
+- **Request (`0x0D`, 2 bytes):** `chan_mask u8` (bit `0`=`GP6 pwm`, bit `1`=`GP7 dir`, bit `2`=`GP8 servo`, bit `3`=`GP2 loop_rx0`; nonzero `1..15`) `| flags u8` (bit `0`=`stream_bulk_edges`).
+- **Response (`0x4D`, 11 bytes):** `status u8 | active_mask u8 | start_uptime_us u64 | initial_levels u8` (bit `c` = initial GPIO level of channel `c`).
+
+### 6.14 `CAPTURE_STOP` (`0x0E` / `0x4E`)
+
+Stops `pio0` capture SMs and DMA, flushes pending `0x81` bulk frames (final packet marked `flags |= 1`), returns capture pins to `GPIO_IN`, and returns `ChannelSummary` records.
+
+- **Request (`0x0E`):** empty (`0` bytes).
+- **Response (`0x4E`):** `status u8 | stop_uptime_us u64 | count u8 | ChannelSummary[count]` (`47` bytes each).
+
+### 6.15 `CAPTURE_READ` (`0x0F` / `0x4F`)
+
+Snapshots active capture summaries without stopping capture.
+
+- **Request (`0x0F`, 2 bytes):** `chan_mask u8 | reset_summary u8` (`0` or `1`).
+- **Response (`0x4F`):** `status u8 | uptime_us u64 | count u8 | ChannelSummary[count]` (`47` bytes each).
+
+#### `ChannelSummary` Layout (47 bytes)
+
+| Field | Type | Notes |
+|---|---|---|
+| `chan` | `u8` | Capture channel index (`0..3`) |
+| `initial_level` | `u8` | Level at capture start (or last `reset_summary`) |
+| `final_level` | `u8` | Level after last observed edge |
+| `overflow_count` | `u32` | `FDEBUG.RXSTALL` events + ring-buffer drops |
+| `edges` | `u32` | Total rising + falling edges observed |
+| `cycles` | `u32` | Complete rising-to-rising periods observed |
+| `min_period_ticks` | `u32` | Minimum period in `capture_tick_hz` ticks (`0` if `cycles == 0`) |
+| `max_period_ticks` | `u32` | Maximum period in `capture_tick_hz` ticks (`0` if `cycles == 0`) |
+| `period_sum_ticks` | `u64` | Sum of `cycles` period durations |
+| `min_high_ticks` | `u32` | Minimum complete high-pulse width (`0` if none) |
+| `max_high_ticks` | `u32` | Maximum complete high-pulse width (`0` if none) |
+| `high_sum_ticks` | `u64` | Sum of complete high-pulse widths |
+
+## 7. Bulk Stream Messages (v2)
+
+### 7.1 `BULK_EDGE_STREAM` (`0x81`, Fixture → Host)
+
+- **Payload (`16 + 4 * count` bytes, max `count = 120` → `496 B ≤ 512 B`):**
+  - `chan u8` (`0..3`)
+  - `flags u8` (`bit 0 = final_flush`)
+  - `dropped u32` (cumulative dropped edge count on `chan` up to this chunk)
+  - `count u16` (`0..120`)
+  - `base_tick u64` (upper 64-bit tick epoch `tick64 & ~0x7FFFFFFFULL` of the first word in `raw_words`)
+  - `raw_words u32[count]`: `bit 31 = new_level` (`0`/`1`), `bits 30..0 = monotonic 31-bit capture tick` (`capture_tick_hz`, `30.0 MHz`).
