@@ -73,6 +73,7 @@ Agreed with Tarun on 2026-12-14.
 | W-6 | The plan lives on the pushed branch `workspace_portability` with no PR. Implementation PRs go into `main`. |
 | W-7 | The doctor is `tools/doctor.py`, standard library only, so it runs on a bare PC. (Detail settled in the plan, not asked.) |
 | W-8 | **Everything that needs Tarun's PC or the bench is in the last phase, P4.** P1 to P3 are done in the cloud and proven by CI. Their PRs defer the root `CLAUDE.md`'s "run a changed check once locally on Windows" to P4 and say so. Nothing in P1 to P3 may break Tarun's PC before P4 runs. |
+| W-9 | **An AI agent does all the implementation**, every phase, in cloud agent sessions (P1 to P3) and then in an agent session on Tarun's PC (P4). Tarun answers the choices only he can make, reviews and merges each PR, and does the physical bench steps. His PC comes in only once every cloud phase is merged; P4 is its runs plus fixing whatever fails there. |
 
 ## 3. Toolchain locations (W-2)
 
@@ -184,17 +185,19 @@ One resolver, `tools/validation/workspace.py`, replaces the fixed constants in
 
 ## 7. Phases
 
-Each phase is one PR into `main`; CI is the gate. P1 to P3 are cloud-only and
-name in the PR that the local Windows run is deferred to P4 (W-8).
+Each phase is one PR into `main`, built by an AI agent (W-9); CI is the gate.
+P1 to P3 run in cloud agent sessions and name in the PR that the local Windows
+run is deferred to P4 (W-8). P4 runs in an agent session on Tarun's PC.
 
-| Phase | Where | Scope | Main files | Size |
-|---|---|---|---|---|
-| P1 | Cloud | Resolver, local file keys, `-D` overrides with preset defaults kept, MSYS2 version check, `package_win.py` and `install_smoke.py` on the resolver, doctor core (quick, fw and host goals), pass-cache key | `tools/validation/{workspace,config,toolchains,plans}.py`, `package_win.py`, `install_smoke.py`, `.github/actions/windows-qt`, `tools/doctor.py`, `.gitignore`, `docs/workspace.example.toml` | 1 to 1.5 days |
-| P2 | Cloud | `auto` ports (code and unit tests), VS Code task defaults and Linux problem matchers, doctor's symlink and bench checks (tested with a fake inventory and a `core.symlinks=false` clone), bench doc | `bench_fw.py`, `dev.py`, `.vscode/tasks.json`, `tools/doctor.py`, `docs/bench.md` | about 1 day |
-| P3 | Cloud | Setup guide, requirements and Node files, development doc cleanup, fresh-setup CI job | `docs/setup.md`, `docs/development.md`, `tools/requirements-dev.txt`, `guide/.nvmrc`, `guide/package.json`, `.github/workflows/fresh-setup.yml` | 1 to 1.5 days |
-| P4 | Tarun's PC and bench | ESP-IDF workarounds out of `toolchains.py` and into his `workspace.local.toml`; JTAG GDB setting in `launch.json`; every deferred local Windows and WSL check; `auto` ports on the board; fixes found | `tools/validation/toolchains.py`, `.vscode/launch.json`, `jtag.py`, `tools/doctor.py`, `plans/hardware-log.md` | about 0.5 day |
+| Phase | Where | Scope | Main files |
+|---|---|---|---|
+| P1 | Cloud agent session | Resolver, local file keys, `-D` overrides with preset defaults kept, MSYS2 version check, `package_win.py` and `install_smoke.py` on the resolver, doctor core (quick, fw and host goals), pass-cache key | `tools/validation/{workspace,config,toolchains,plans}.py`, `package_win.py`, `install_smoke.py`, `.github/actions/windows-qt`, `tools/doctor.py`, `.gitignore`, `docs/workspace.example.toml` |
+| P2 | Cloud agent session | `auto` ports (code and unit tests), VS Code task defaults and Linux problem matchers, doctor's symlink and bench checks (tested with a fake inventory and a `core.symlinks=false` clone), bench doc | `bench_fw.py`, `dev.py`, `.vscode/tasks.json`, `tools/doctor.py`, `docs/bench.md` |
+| P3 | Cloud agent session | Setup guide, requirements and Node files, development doc cleanup, fresh-setup CI job | `docs/setup.md`, `docs/development.md`, `tools/requirements-dev.txt`, `guide/.nvmrc`, `guide/package.json`, `.github/workflows/fresh-setup.yml` |
+| P4 | Agent session on Tarun's PC, with the bench | ESP-IDF workarounds out of `toolchains.py` and into his `workspace.local.toml`; JTAG GDB setting in `launch.json`; every deferred local Windows and WSL check; `auto` ports on the board; fixes found | `tools/validation/toolchains.py`, `.vscode/launch.json`, `jtag.py`, `tools/doctor.py`, `plans/hardware-log.md` |
 
-P2 and P3 follow P1 and can run side by side. P4 follows all three.
+P2 and P3 follow P1 and can run side by side in separate cloud sessions. P4
+starts only when P1 to P3 are all merged.
 
 ## 8. Out of scope
 

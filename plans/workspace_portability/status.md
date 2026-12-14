@@ -4,7 +4,9 @@
 [#110](https://github.com/drivelinkorg/drivelink_v2/issues/110). Each phase
 is a PR into `main` from `workspace_portability-phase-<id>`, branched from
 `main`. P1 branches from `workspace_portability`, so this plan reaches
-`main` with P1's PR.
+`main` with P1's PR. An AI agent implements every phase: P1 to P3 in cloud
+sessions, P4 on Tarun's PC once they are all merged. Tarun reviews and
+merges each PR.
 
 This file is the phase table only. A phase's plan, validation results and
 handoff live in its PR description. Notes for a later phase go in that
@@ -20,4 +22,4 @@ changes; put the PR link in the row when the draft PR opens.
 | P1 | Toolchain locations, local file and the doctor | planned | |
 | P2 | `auto` ports, VS Code tasks and launch, symlink and bench checks | planned | |
 | P3 | Setup guide, version files and the fresh-setup CI job | planned | |
-| P4 | On Tarun's PC: his local file, ESP-IDF workarounds out of the code, JTAG, every deferred local run and the bench | planned | |
+| P4 | Last, on Tarun's PC after P1 to P3 merge: his local file, ESP-IDF workarounds out of the code, JTAG, every deferred local run and the bench | planned | |

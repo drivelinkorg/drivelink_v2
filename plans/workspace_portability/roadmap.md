@@ -1,27 +1,45 @@
 # Workspace portability — Roadmap
 
 How the [design](design.md) gets built: phases P1 to P4, each one PR into
-`main`. P1 to P3 are done in the cloud and proven by CI. Everything that
-needs Tarun's PC or the bench waits for P4, the last phase
-([W-8](design.md#2-decisions)). The phase table is in [status.md](status.md), the decisions in
-[design §2](design.md#2-decisions), and each phase's progress, results and
-handoff in its PR description. Notes for a later phase go in that phase's
-section below.
+`main`, **all implemented by an AI agent** ([W-9](design.md#2-decisions)).
+P1 to P3 run in cloud agent sessions and are proven by CI. Tarun's PC comes
+in only at P4, the last phase, once every cloud phase is merged: P4 is the
+runs that need his PC or the bench, plus fixing whatever fails there
+([W-8](design.md#2-decisions)). The phase table is in
+[status.md](status.md), the decisions in [design §2](design.md#2-decisions),
+and each phase's progress, results and handoff in its PR description. Notes
+for a later phase go in that phase's section below.
 
 This file gives each phase its **scope**, **gate** and **dependencies**.
-When a phase starts, its detailed plan is made with the user and recorded
-once in `phase-<id>.md` in this folder, linked from its section here, in
-that phase's own PR.
+When a phase starts, the agent writes its detailed plan once in
+`phase-<id>.md` in this folder, linked from its section here, in that
+phase's own PR.
+
+## Who does what
+
+- **The agent** (one session per phase, started fresh): reads, plans,
+  writes the code, tests and docs, pushes, opens and updates the draft PR,
+  runs the checks, fixes failures, and writes the handoff. It asks Tarun
+  only for the choices listed below and never merges.
+- **Tarun:** answers the agent's questions, reviews and merges each PR, and
+  starts the next phase's session. In P4 he also does the physical bench
+  steps (board disarmed, motor and driver supply off) when the agent asks.
+- **The agent asks Tarun before:** a choice that changes a decision in
+  design §2 or a phase's scope; anything that installs or changes settings
+  on his PC; flashing or any other bench step; and merging, which is his.
+  Everything else it settles itself and records in the PR description.
 
 ---
 
 ## Workflow
 
-1. **Start.** Branch `workspace_portability-phase-<id>` from the latest
-   `origin/main`. **P1 alone** branches from `workspace_portability`
-   instead, so this plan (design, roadmap, status) reaches `main` with P1's
-   PR; the `workspace_portability` branch is deleted once P1 merges. Then
-   read only:
+1. **Start.** Tarun starts a cloud agent session for the phase (P4: an
+   agent session on his PC). The agent branches
+   `workspace_portability-phase-<id>` from the latest `origin/main`.
+   **P1 alone** branches from `workspace_portability` instead, so this plan
+   (design, roadmap, status) reaches `main` with P1's PR; the
+   `workspace_portability` branch is deleted once P1 merges. Then it reads
+   only:
    1. the phase's row in [status.md](status.md) and the rows it depends on;
    2. this phase's section below, with its notes, and the Continuity
       section;
@@ -32,25 +50,27 @@ that phase's own PR.
 
    A phase that needs an earlier phase's code starts only after that phase
    is merged.
-2. **Plan with the user.** Before any code, agree the phase's detailed plan,
-   a few questions at a time, with options and a recommendation. Record it
-   once in `phase-<id>.md`: files, ordered steps with the tests for each,
-   the gate and exit criteria. Then push the branch and open a **draft
-   PR**: its description is the phase's record from then on.
-3. **Build.** Implement step by step. Tests land with the code they test;
-   the resolver and the doctor get unit tests in `tools/tests/` (run by the
-   `gen` check). Affected READMEs and docs are updated in the same PR.
-   Progress is ticked in the PR description, not in the repo.
-4. **Check.** CI is the gate (the `ci:full` label when a full run is
-   needed); iterate in the cloud with `--only` and `quick` on the checks
-   Linux can run, at zero warnings. The root `CLAUDE.md` asks for changed
-   Windows checks to run once locally on Windows; in P1 to P3 that run is
+2. **Plan.** Before any code, the agent writes `phase-<id>.md`: files,
+   ordered steps with the tests for each, the gate and exit criteria, and
+   any open choice with its recommendation. It pushes the branch, opens a
+   **draft PR** (its description is the phase's record from then on) and
+   asks Tarun only the open choices that need him (see Who does what). If
+   there are none, it goes straight on.
+3. **Build.** The agent implements step by step. Tests land with the code
+   they test; the resolver and the doctor get unit tests in `tools/tests/`
+   (run by the `gen` check). Affected READMEs and docs are updated in the
+   same PR. Progress is ticked in the PR description, not in the repo.
+4. **Check.** CI is the gate: the draft PR runs it, with the `ci:full`
+   label when a full run is needed. The agent iterates in the cloud with
+   `--only` and `quick` on the checks Linux can run, at zero warnings, and
+   fixes CI failures itself. The root `CLAUDE.md` asks for changed Windows
+   checks to run once locally on Windows; in P1 to P3 that run is
    **deferred to P4** (W-8). Each of those PRs says so, and adds the checks
-   it changed to the P4 section below in the same PR. P4 itself runs on
-   Tarun's PC.
-5. **Close.** Write the validation results and the handoff into the PR
-   description, set the status row to `in review` in the last commit, and
-   mark the PR ready for review. Stop for the user before the next phase.
+   it changed to the P4 section below in the same PR.
+5. **Close.** The agent writes the validation results and the handoff into
+   the PR description, sets the status row to `in review` in the last
+   commit, marks the PR ready for review and stops. Tarun reviews and
+   merges, then starts the next phase.
 
 Design changes found along the way are made in [design.md](design.md) in
 the same PR and named in the PR description.
@@ -59,8 +79,10 @@ the same PR and named in the PR description.
 
 - **Inside a phase.** The draft PR's description holds the step list,
   ticked as steps finish, and says what is half done when a session stops.
-  A session that stops mid-step commits its work in progress (never a
-  stash) and pushes it. `phase-<id>.md` changes only if the user agrees a
+  Cloud sessions can end at any time, so the agent commits and pushes after
+  every step, and a session that stops mid-step commits its work in
+  progress (never a stash) and pushes it. A new session picks up from the
+  PR description and the branch alone. `phase-<id>.md` changes only if the user agrees a
   change to the plan.
 - **Across phases.** The PR description's handoff tells later phases what
   they can use, known limits and deviations from the design. A note for a
@@ -161,10 +183,11 @@ P2's `auto` ports once P2 merges.
 ## P4 — On Tarun's PC and the bench
 
 Design §3 (ESP-IDF workarounds) and §5 (JTAG). Depends on P1, P2 and P3,
-all merged. The last phase, and the only one that needs Tarun's PC or the
-bench (W-8). It can be run from a Claude Code session on his PC, or by him
-with the commands below. Branch `workspace_portability-phase-p4` from
-`main`.
+all merged: P4 starts only when every cloud phase is finished. The last
+phase, and the only one that needs Tarun's PC or the bench (W-8). An agent
+session on his PC does the work (W-9); Tarun starts it, okays the steps
+that change his PC, and does the physical bench steps. Branch
+`workspace_portability-phase-p4` from `main`.
 
 - **His local file.** Write his gitignored `workspace.local.toml` from the
   doctor's suggestions, with `esp_idf.tools_path` and `esp_idf.python` for
@@ -184,7 +207,10 @@ with the commands below. Branch `workspace_portability-phase-p4` from
   bench` passes on the real inventory. Flashing follows the bench rules
   (board disarmed, motor and driver supply off) and gets a hardware log
   row.
-- Fixes found here land in this PR; anything larger becomes a new issue.
+- **Fixes.** When a run fails, the agent finds the cause, fixes it in this
+  PR and reruns until the gate passes. A fix that changes a decision or
+  goes well past this plan gets Tarun's okay first, or becomes a new issue
+  if he prefers.
 - **Gate:**
   - On Tarun's PC: every run above passes, at zero warnings, after the
     workarounds left the code.
