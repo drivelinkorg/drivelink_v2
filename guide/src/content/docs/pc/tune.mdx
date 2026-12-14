@@ -8,7 +8,7 @@ import GuiScreenshot from '../../../components/GuiScreenshot.astro';
 
 You need a saved [first-spin setup](/drivelink_v2/pc/first-spin/) with confirmed motor direction and encoder sign. Identify a starting set of velocity gains, then check them with a small speed step.
 
-The **Controller** list on **Tune** shows every running instance with test-signal inputs. That includes a `controller.aux_cascade_pid` on an [aux controller](/drivelink_v2/concepts/aux/), which you tune the same way as a local controller. Before each run, Tune waits up to five seconds for an aux controller to acknowledge its latest gains. The status reads **Waiting for the controller to acknowledge its parameters**.
+The **Controller** list on **Tune** shows every running instance with test-signal inputs. That includes a `controller.aux_cascade_pid` on an [aux controller](/drivelink_v2/concepts/aux-controller/), which you tune the same way as a local controller. Before each run, Tune waits up to five seconds for an aux controller to acknowledge its latest gains. The status reads **Waiting for the controller to acknowledge its parameters**.
 
 <Aside type="danger" title="Safety">
   Lift the wheels clear of the ground, use a current-limited supply, set a low duty cap, and keep one hand on the power switch. For an unexpected response, use **Stop**, **DISARM**, or **Esc**. Cut motor power if the app cannot stop movement.

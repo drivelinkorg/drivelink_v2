@@ -27,7 +27,7 @@ The tables list every type DriveLink defines. A board offers only some of them, 
 The virtual device offers the same types whatever board its `--board` option names. The two ESP32-S3 aux board variants (aux on SPI, aux on I²C) run the aux controller's own firmware. They talk only to the main board, never to the app, so they have no column here.
 
 <Incomplete>
-**Works today:** the ESP32-S3 offers the bus, `link.aux` and aux types, and drives an ESP32-S3 aux controller over SPI or I²C on the bench. The virtual device simulates aux controllers. See [Aux controller](/drivelink_v2/concepts/aux/).
+**Works today:** the ESP32-S3 offers the bus, `link.aux` and aux types, and drives an ESP32-S3 aux controller over SPI or I²C on the bench. The virtual device simulates aux controllers. See [Aux controller](/drivelink_v2/concepts/aux-controller/).
 
 **Not yet:** aux controller firmware is not in the downloads, and the WeAct MiniSTM32H723 offers only the mock types and `controller.cascade_pid`.
 </Incomplete>

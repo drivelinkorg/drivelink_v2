@@ -51,7 +51,7 @@ export default defineConfig({
             { label: 'Pins, units, and planning', slug: 'concepts/pins' },
             { label: 'Actuators, encoders, and controllers', slug: 'concepts/control' },
             { label: 'IMU', slug: 'concepts/imu' },
-            { label: 'Aux controller', slug: 'concepts/aux', badge: { text: 'Incomplete', variant: 'caution' } },
+            { label: 'Aux controller', slug: 'concepts/aux-controller', badge: { text: 'Incomplete', variant: 'caution' } },
             { label: 'Arming and faults', slug: 'concepts/safety' },
             { label: 'Saving and reverting', slug: 'concepts/saving' },
             { label: 'Agent, leases, and tokens', slug: 'concepts/agent' },
