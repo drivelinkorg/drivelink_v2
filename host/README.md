@@ -113,11 +113,11 @@ With a motor/encoder attached, use `--modules real --confirm-first-run --pwm-pin
 
 ## OTA (F9)
 
-The device must be disarmed and already use the F9 dual-slot table. A board on F8 needs one UART migration through `python tools/bench_fw.py normal`, retaining NVS. Build a distinct normal-config candidate without flashing it:
+The device must be disarmed and already use the F9 dual-slot table. A board on F8 needs one UART migration through `python tools/bench_fw.py normal`, retaining NVS. Build a distinct normal-config candidate without flashing it (the default r8-xip image; `--image generic` builds in `build_ota/`, and the baseline is then `build/drivelink_v2.bin`):
 
 ```sh
 python tools/bench_fw.py ota-image
-drivelink-cli --endpoint serial://COM3 ota-upload firmware/targets/esp32s3/build_ota/drivelink_v2.bin
+drivelink-cli --endpoint serial://COM3 ota-upload firmware/targets/esp32s3/build_ota_r8-xip/drivelink_v2.bin
 drivelink-cli --endpoint serial://COM3 ota-status
 ```
 
@@ -128,7 +128,7 @@ After upload and reboot, verify the running image identity before confirmation. 
 Bare-board regression (normal firmware; no motors/IMU):
 
 ```sh
-python host/test/ota_smoke.py --cli <cli> --endpoint serial://COM3 --baseline firmware/targets/esp32s3/build/drivelink_v2.bin --candidate firmware/targets/esp32s3/build_ota/drivelink_v2.bin --stack-wait 45
+python host/test/ota_smoke.py --cli <cli> --endpoint serial://COM3 --baseline firmware/targets/esp32s3/build_r8-xip/drivelink_v2.bin --candidate firmware/targets/esp32s3/build_ota_r8-xip/drivelink_v2.bin --stack-wait 45
 ```
 
 It checks retried/conflicting/gapped chunks, incomplete/hash-invalid FINISH, partial reset, prepared cancellation, confirmed boot, unconfirmed rollback, NVS settings and baseline restoration. `--stack-wait` pauses before reset while the candidate layout is active. Host integration runs the same campaign on vdev with non-executable fixtures; those fixtures are never for hardware. TCP proxies cover lost replies, identity mismatch, an accepted but uncommitted reboot, and pipelined commands crossing the commit fence.

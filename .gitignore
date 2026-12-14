@@ -99,11 +99,15 @@ build_r2-xip/
 # Local bench hardware inventory (template in docs/bench.example.toml)
 /bench.local.toml
 
-# Bench-only safe-mode verification build
+# tools/bench_fw.py builds: bench, debug and OTA candidate, per image
 build_bench/
-build_xip/
 build_debug/
 build_ota/
+build_bench_*/
+build_debug_*/
+build_ota_*/
+# The old bench_fw.py xip build (before ESP32-S3 images V2)
+build_xip/
 
 # Astro Starlight guide (generated / local staging)
 guide/node_modules/

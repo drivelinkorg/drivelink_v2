@@ -55,7 +55,7 @@ AFFECTED_RULES = (
       'firmware/platforms/esp_idf/core/', 'firmware/platforms/esp_idf/diag/',
       f'{config.FW_S3}/main/', f'{config.FW_S3}/CMakeLists.txt',
       f'{config.FW_S3}/partitions.csv', f'{config.FW_S3}/sdkconfig*', 'protocol/', 'host/test/hil/', 'host/test/bench/',
-      'tools/hil.py', 'tools/bench_fw.py', 'host/test/aux_bus_bench.py'), 'bare-bench', None),
+      'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py', 'host/test/aux_bus_bench.py'), 'bare-bench', None),
     # Smoke modules the HIL tests wrap; motor_smoke is also imported by four other smokes.
     (('host/test/motor_smoke.py',), 'bare-bench',
      ('test_motor', 'test_aux', 'test_capture', 'test_servo', 'test_testgen')),
@@ -599,7 +599,7 @@ class Run:
         if self.args.ota_baseline:
             self.check_ota_images()
         table = self.directory / 'partition-table.bin'
-        shutil.copyfile(bench_fw.FIRMWARE / 'build' / 'partition_table' / 'partition-table.bin', table)
+        shutil.copyfile(bench_fw.partition_table(), table)  # built with the normal image above
         flash = bench_fw.SlotFlash(port, board.device_id, table, logfile, lock=self.lock)
         return flash, dict(partition_sha=file_sha(table))
 

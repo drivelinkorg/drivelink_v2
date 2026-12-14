@@ -99,7 +99,8 @@ class AffectedTest(unittest.TestCase):
 
     def test_the_image_table_selects_every_s3_image_build(self):
         selected_checks, _, _ = self.change('tools/s3_images.py')
-        self.assertEqual(selected_checks, ['gen', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
+        # hil-unit too: bench_fw.py checks each image's settings with it.
+        self.assertEqual(selected_checks, ['gen', 'hil-unit', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
 
     def test_s3_notices_select_the_package_but_not_the_app(self):
         selected_checks, _, _ = self.change('firmware/targets/esp32s3/notices/notices.json')

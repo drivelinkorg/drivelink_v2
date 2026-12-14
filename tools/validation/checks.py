@@ -24,7 +24,7 @@ CHECKS = [
                  plans.plan_gen, reads_docs=True),
     config.Check('hil-unit', 'hardware-free bench library, pytest harness and runner tests',
                  plans.plan_hil_unit,
-                 inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/wsl_serial.py',
+                 inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py', 'tools/wsl_serial.py',
                          'tools/tests/hil', 'tools/tests/test_bench_fw.py', 'tools/tests/test_wsl_serial.py',
                          *VALIDATE_INPUTS, 'docs/bench.example.toml',
                          'firmware/test/uart_comm', f'{config.FW_S3}/partitions.csv', 'protocol',

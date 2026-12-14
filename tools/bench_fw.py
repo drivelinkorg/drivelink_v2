@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Build and flash bench, debug or normal firmware on the bare board (never validation).
 
-Run from any directory. Full command output goes to build/bench_fw/<mode>.log.
+Run from any directory. Full command output goes to build/bench_fw/<mode>-<image>.log
+(build/bench_fw/<mode>.log for hil-app, h723 and fixture). The ESP32-S3 modes build
+the image named by --image (generic, r8-xip or r2-xip; default r8-xip).
 After bench or debug checks, always run `python tools/bench_fw.py normal` from the repo
 root to restore normal firmware. Both commands default to protocol UART COM3.
 """
@@ -23,6 +25,7 @@ import zlib
 
 from bin2uf2 import validate_fixture_uf2
 from stamp_h723_descriptor import FIELDS, FORMAT, MAGIC, SCAN, SIZE, STM32H723, VERSION
+import s3_images
 from validation import config, runner, toolchains
 
 
@@ -31,41 +34,73 @@ H723_FIRMWARE = config.ROOT / config.FW_H723
 FIXTURE_DIR = config.ROOT / config.FIXTURE_DIR
 HIL_APP = config.ROOT / 'firmware/test/uart_comm'
 OUT = config.ROOT / 'build' / 'bench_fw'
-BENCH = ['-B', 'build_bench', '-D', 'SDKCONFIG=build_bench/sdkconfig',
-         '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.bench']
-NORMAL = ['-B', 'build', '-D', 'SDKCONFIG=sdkconfig',
-          '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults']
-XIP = ['-B', 'build_xip', '-D', 'SDKCONFIG=build_xip/sdkconfig',
-       '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.r8-xip']
-DEBUG = ['-B', 'build_debug', '-D', 'SDKCONFIG=build_debug/sdkconfig',
-         '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.debug']
-OTA_IMAGE = ['-B', 'build_ota', '-D', 'SDKCONFIG=build_ota/sdkconfig',
-             '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults', '-D', 'PROJECT_VER=f9-candidate']
+# The image every S3 mode builds unless --image says otherwise: the bench
+# board is a DevKitC-1 N16R8 (octal PSRAM).
+DEFAULT_IMAGE = 'r8-xip'
+# mode -> (generic image's build directory, overlay added after the image's fragments)
+S3_MODES = {
+    'normal': ('build', None),
+    'bench': ('build_bench', 'sdkconfig.bench'),
+    'debug': ('build_debug', 'sdkconfig.debug'),
+    'ota-image': ('build_ota', None),
+}
 
 
-def check_config(mode):
-    folder = {'bench': 'build_bench', 'normal': 'build', 'xip': 'build_xip', 'debug': 'build_debug',
-              'ota-image': 'build_ota'}[mode]
-    header = FIRMWARE / folder / 'config' / 'sdkconfig.h'
-    enabled = bool(re.search(r'^\s*#\s*define\s+CONFIG_CORE_BENCH_CRASH\s+1\b',
-                             header.read_text(encoding='utf-8'), re.MULTILINE))
-    if enabled != (mode == 'bench'):
-        raise config.Failed(f'{header}: CONFIG_CORE_BENCH_CRASH must be '
-                            + ('enabled for bench' if mode == 'bench' else 'off for normal'))
+def build_dir(mode, image=DEFAULT_IMAGE):
+    """The idf.py build directory of a mode and image, inside the S3 target.
+
+    The generic image keeps each mode's directory; an XiP image adds its name
+    (normal: build_r8-xip, the directory validate.py's fw-s3-r8-xip uses).
+    """
+    folder = S3_MODES[mode][0]
+    if s3_images.IMAGES[image] is None:
+        return folder
+    return f'build_{image}' if mode == 'normal' else f'{folder}_{image}'
+
+
+def idf_options(mode, image=DEFAULT_IMAGE):
+    """idf.py options that build one mode of one image in its own directory."""
+    folder = build_dir(mode, image)
+    overlay = S3_MODES[mode][1]
+    defaults = s3_images.defaults(image) + (f';{overlay}' if overlay else '')
+    options = ['-B', folder, '-D', 'SDKCONFIG=' + ('sdkconfig' if folder == 'build' else f'{folder}/sdkconfig'),
+               '-D', f'SDKCONFIG_DEFAULTS={defaults}']
+    if mode == 'ota-image':
+        options += ['-D', 'PROJECT_VER=f9-candidate']
+    return options
+
+
+def partition_table(image=DEFAULT_IMAGE):
+    """The partition table built with an image's normal firmware."""
+    return FIRMWARE / build_dir('normal', image) / 'partition_table' / 'partition-table.bin'
+
+
+def _on(content, option):
+    return bool(re.search(r'^\s*#\s*define\s+CONFIG_' + option + r'\s+1\b', content, re.MULTILINE))
+
+
+def check_config(mode, image=DEFAULT_IMAGE):
+    header = FIRMWARE / build_dir(mode, image) / 'config' / 'sdkconfig.h'
     content = header.read_text(encoding='utf-8')
-    for option in ('PARTITION_TABLE_CUSTOM', 'BOOTLOADER_APP_ROLLBACK_ENABLE', 'ESPTOOLPY_FLASHSIZE_4MB',
-                   'USJ_ENABLE_USB_SERIAL_JTAG'):
-        if not re.search(r'^\s*#\s*define\s+CONFIG_' + option + r'\s+1\b', content, re.MULTILINE):
+    if _on(content, 'CORE_BENCH_CRASH') != (mode == 'bench'):
+        raise config.Failed(f'{header}: CONFIG_CORE_BENCH_CRASH must be '
+                            + ('enabled for bench' if mode == 'bench' else f'off for {mode}'))
+    for option in ('PARTITION_TABLE_CUSTOM', 'BOOTLOADER_APP_ROLLBACK_ENABLE', 'USJ_ENABLE_USB_SERIAL_JTAG'):
+        if not _on(content, option):
             raise config.Failed(f'{header}: CONFIG_{option} must be enabled')
     if not re.search(r'^\s*#\s*define\s+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME\s+"partitions.csv"\s*$', content, re.MULTILINE):
         raise config.Failed(f'{header}: expected partitions.csv')
-    for option in ('SPIRAM_XIP_FROM_PSRAM', 'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA'):
-        present = bool(re.search(r'^\s*#\s*define\s+CONFIG_' + option + r'\s+1\b', content, re.MULTILINE))
-        if present != (mode == 'xip'):
-            raise config.Failed(f'{header}: CONFIG_{option} must be ' + ('on for xip' if mode == 'xip' else 'off'))
+    # The image's own settings: the 4 MB flash setting, XiP with instruction
+    # fetch and rodata in PSRAM exactly for the XiP images, the PSRAM mode.
+    found = s3_images.problems(image, content)
+    if found:
+        folder = build_dir(mode, image)
+        sdkconfig = FIRMWARE / ('sdkconfig' if folder == 'build' else f'{folder}/sdkconfig')
+        raise config.Failed(f'{header}: ' + '; '.join(found) + f' (a build configured before these settings '
+                            f'changed keeps its old sdkconfig: delete {sdkconfig} and run again)')
     for option, on in (('HEAP_POISONING_COMPREHENSIVE', mode == 'debug'),
                        ('FREERTOS_WATCHPOINT_END_OF_STACK', mode != 'debug')):
-        if bool(re.search(r'^\s*#\s*define\s+CONFIG_' + option + r'\s+1\b', content, re.MULTILINE)) != on:
+        if _on(content, option) != on:
             raise config.Failed(f'{header}: CONFIG_{option} must be ' + ('on' if on else 'off') + f' for {mode}')
 
 
@@ -94,24 +129,25 @@ def app_image(path):
     return AppImage(path, elf_sha, version, project)
 
 
-def build_app(mode, logfile):
-    options = {'normal': NORMAL, 'bench': BENCH,
-               'hil-app': ['-B', 'build', '-D', 'SDKCONFIG=build/sdkconfig']}[mode]
-    cwd = HIL_APP if mode == 'hil-app' else FIRMWARE
+def build_app(mode, logfile, image=DEFAULT_IMAGE):
+    """Build normal or bench firmware of an image, or the HIL test app, for the HIL runner."""
+    hil_app = mode == 'hil-app'
+    options = ['-B', 'build', '-D', 'SDKCONFIG=build/sdkconfig'] if hil_app else idf_options(mode, image)
+    cwd = HIL_APP if hil_app else FIRMWARE
     env = toolchains.idf_env()
     idf = str(Path(env['IDF_PATH']) / 'tools' / 'idf.py')
     with logfile.open('w', encoding='utf-8') as log:
         runner.run_step('bench_fw', config.Step(
             'build', ['python', idf, *options, 'reconfigure', 'build'],
             cwd=cwd, env=env, warning_free=True), log, verbose=False)
-    if mode != 'hil-app':
-        check_config(mode)
+    if not hil_app:
+        check_config(mode, image)
     build = cwd / options[1]
-    filename = 'uart_comm_test.bin' if mode == 'hil-app' else 'drivelink_v2.bin'
-    image = app_image(build / filename)
-    if image.project != ('uart_comm_test' if mode == 'hil-app' else 'drivelink_v2'):
-        raise ValueError(f'unexpected project {image.project} for {mode}')
-    return image
+    filename = 'uart_comm_test.bin' if hil_app else 'drivelink_v2.bin'
+    built = app_image(build / filename)
+    if built.project != ('uart_comm_test' if hil_app else 'drivelink_v2'):
+        raise ValueError(f'unexpected project {built.project} for {mode}')
+    return built
 
 
 def active_slot(data):
@@ -257,11 +293,17 @@ def bench_lock_module():
     return lock
 
 
-def check_bench_access(mode):
+# The images a manual restore may flash while a runner recovery is pending:
+# the runner's own image and the generic one.
+RESTORE_IMAGES = (DEFAULT_IMAGE, 'generic')
+
+
+def check_bench_access(mode, image=DEFAULT_IMAGE):
     """Refuse a manual flash while another process owns the bench.
 
-    A pending runner recovery blocks every image but normal, which is the
-    manual restore path; the record stays until the board is verified.
+    A pending runner recovery blocks every mode but normal, which is the
+    manual restore path, and every image but RESTORE_IMAGES; the record stays
+    until the board is verified.
     """
     lock = bench_lock_module()
     try:
@@ -269,9 +311,9 @@ def check_bench_access(mode):
     except lock.BenchLockError:
         raise
     except RuntimeError as error:
-        if mode != 'normal':
+        if mode != 'normal' or image not in RESTORE_IMAGES:
             raise
-        print(f'NOTE {error}. Flashing normal firmware as part of the recovery; '
+        print(f'NOTE {error}. Flashing normal firmware ({image}) as part of the recovery; '
               'clear the record only after docs/bench.md "HIL runner and recovery" verifies the board.')
 
 
@@ -827,8 +869,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='mode', required=True)
     for mode, help_text in [('bench', 'build isolated bench firmware and flash'),
-                            ('normal', 'reconfigure, build, verify bench/XiP are off, and flash'),
-                            ('xip', 'build the r8-xip image (sdkconfig.r8-xip) in isolation and flash; restore normal afterward'),
+                            ('normal', "reconfigure, build, verify bench is off and the image's settings, and flash"),
                             ('debug', 'build isolated JTAG debug firmware and flash; restore normal afterward'),
                             ('ota-image', 'build and verify an isolated distinct OTA candidate; never flash'),
                             ('hil-app', 'build the isolated UART test app for the HIL runner')]:
@@ -836,6 +877,10 @@ def main(argv=None):
         command.add_argument('--port', default='COM3', help='flash port (default: COM3)')
         command.add_argument('--dry-run', action='store_true',
                              help='show commands and config guard without exporting IDF or flashing')
+        if mode in S3_MODES:
+            command.add_argument('--image', choices=s3_images.IMAGES, default=DEFAULT_IMAGE,
+                                 help=f'ESP32-S3 image to build (default: {DEFAULT_IMAGE}); '
+                                      'each image builds in its own directory')
 
     h723_cmd = sub.add_parser('h723', help='build and flash STM32H723 loader/app over ROM USB DFU')
     h723_cmd.add_argument('--port', help='STM32_Programmer_CLI port (default: USB1)')
@@ -920,24 +965,28 @@ def main(argv=None):
             return 1
         print(f'PASS hil-app: {image.path} ({image.elf_sha})')
         return 0
-    options = {'bench': BENCH, 'normal': NORMAL, 'xip': XIP, 'debug': DEBUG, 'ota-image': OTA_IMAGE}[args.mode]
+    image = args.image
+    options = idf_options(args.mode, image)
+    folder = FIRMWARE / build_dir(args.mode, image)
     actions = ['build'] if args.mode == 'bench' else ['reconfigure', 'build']
     build = [*options, *actions]
     flash = [*options, '-p', args.port, 'flash']
+    name = f'{args.mode} --image {image}'
     if args.dry_run:
         print(f'DRY RUN in {FIRMWARE}')
         print('idf.py ' + ' '.join(f'"{a}"' if ';' in a else a for a in build))
-        print(f'Check generated sdkconfig.h: bench {args.mode == "bench"}, XiP {args.mode == "xip"}')
+        print(f'Check generated sdkconfig.h: image {image}, bench {args.mode == "bench"}, '
+              f'XiP {s3_images.IMAGES[image] is not None}, debug {args.mode == "debug"}')
         if args.mode != 'ota-image':
             print('idf.py ' + ' '.join(f'"{a}"' if ';' in a else a for a in flash))
         return 0
 
     OUT.mkdir(parents=True, exist_ok=True)
-    path = OUT / f'{args.mode}.log'
+    path = OUT / f'{args.mode}-{image}.log'
     with path.open('w', encoding='utf-8') as log:
         try:
             if args.mode != 'ota-image':
-                check_bench_access(args.mode)  # before the build, so a refusal costs nothing
+                check_bench_access(args.mode, image)  # before the build, so a refusal costs nothing
             env = toolchains.idf_env()
             idf = str(Path(env['IDF_PATH']) / 'tools' / 'idf.py')
             commands = [('build', build)] if args.mode == 'ota-image' else [('build', build), ('flash', flash)]
@@ -945,22 +994,22 @@ def main(argv=None):
                 step = config.Step(title, ['python', idf, *command], cwd=FIRMWARE,
                                    env=env, warning_free=(title == 'build'))
                 if title == 'flash':
-                    check_config(args.mode)  # fail closed, before opening the port
-                    log.write(f'CONFIG_CORE_BENCH_CRASH verified for {args.mode}\n')
+                    check_config(args.mode, image)  # fail closed, before opening the port
+                    log.write(f'CONFIG_CORE_BENCH_CRASH and the {image} image settings verified for {args.mode}\n')
                     lock = bench_lock_module()
-                    with lock.BenchLock(lock.bench_lock_path(), command=f'bench_fw.py {args.mode}'):
+                    with lock.BenchLock(lock.bench_lock_path(), command=f'bench_fw.py {name}'):
                         runner.run_step('bench_fw', step, log, verbose=False)
                 else:
                     runner.run_step('bench_fw', step, log, verbose=False)
             if args.mode == 'ota-image':
-                check_config(args.mode)
+                check_config(args.mode, image)
         except (config.Unavailable, config.Failed, OSError, RuntimeError, ValueError,
                 subprocess.SubprocessError) as error:
             log.write(f'FAIL: {error}\n')
-            print(f'FAIL {args.mode}: {error}\nLog: {path}')
+            print(f'FAIL {name}: {error}\nLog: {path}')
             return 1
-    result = f'image: {FIRMWARE / "build_ota" / "drivelink_v2.bin"}' if args.mode == 'ota-image' else f'flashed {args.port}'
-    print(f'PASS {args.mode}: built, config checked, {result}\nLog: {path}')
+    result = f'image: {folder / "drivelink_v2.bin"}' if args.mode == 'ota-image' else f'flashed {args.port}'
+    print(f'PASS {name}: built, config checked, {result}\nLog: {path}')
     return 0
 
 

@@ -266,7 +266,9 @@ from these states needs fixture wiring to the H723's NRST and BOOT0 (M10).
 If S3 recovery cannot finish, for example because a full `bench_fw.py normal`
 flash moved the boot slot, restore by hand:
 
-1. Flash normal firmware with `python tools/bench_fw.py normal`.
+1. Flash normal firmware with `python tools/bench_fw.py normal` (the r8-xip
+   image the runner uses; `--image generic` is the fallback). While the
+   recovery record is pending, only these two images may be flashed.
 2. Compare `drivelink-cli info`, `instances` and the settings with the run's
    `snapshot.json`. To restore them, copy the file and run
    `python host/test/aux_bus_bench.py --cli <cli> --endpoint serial://COM3 --restore <copy>`
@@ -458,10 +460,10 @@ reset it once: a trial never survives a reset.
 
 ## Bench builds
 
-Use `python tools/bench_fw.py bench|normal|xip|debug|ota-image` (`xip` builds the
-r8-xip image; see
+Use `python tools/bench_fw.py bench|normal|debug|ota-image [--image generic|r8-xip|r2-xip]`
+(default `r8-xip`, which suits the N16R8 bench board; see
 [development.md](development.md#guarded-bench-builds)), never an edited normal
-sdkconfig. Always restore `normal` afterwards and check that the board refuses
+sdkconfig. r2-xip needs a board with quad PSRAM: on the N16R8 it stops at boot. Always restore `normal` afterwards and check that the board refuses
 bench commands.
 
 ## Pins for real modules
