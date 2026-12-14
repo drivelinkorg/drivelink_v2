@@ -2,12 +2,12 @@
 
 > Historical design and Figma reference. For current behavior and code ownership, see the [GUI README](README.md).
 
-The Figma design (phases G0–G8, 2026-11-11 to 2026-11-15) is complete and built in H2a–H3b. This file keeps what a later GUI change must respect: the decisions, the ground rules, the state inventory and the screen map. The phases, frame lists, sample device and the open issues (all closed by the build) are in [gui-design-history.md](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/gui-design-history.md); the Figma node ids, file rules and traps are in [design-figma.md](design-figma.md). What was built, and how, is in [host/gui/README.md](README.md).
+The Figma design (phases G0–G8, 2026-11-11 to 2026-11-15) is complete and built in H2a–H3b. This file keeps what a later GUI change must respect: the decisions, the ground rules, the state inventory and the screen map. The phases, frame lists, sample device and the open issues (all closed by the build) are in [gui-design-history.md](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/gui-design-history.md); the [Figma guide](design-figma.md) has the file keys, how to find a screen and the editing traps, and [design-figma-history.md](design-figma-history.md) the old per-phase node ids. What was built, and how, is in [host/gui/README.md](README.md).
 
 Read with [host-architecture.md](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/host-architecture.md), section "`drivelink-gui` (Qt/QML)", and [firmware-architecture.md](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/firmware-architecture.md) for what the device exposes (arming, faults, params, groups, capture, test signals, layout, safe mode, OTA).
 
 **Figma files** (team `drivelink`):
-- Design: [DriveLink GUI](https://www.figma.com/design/49NRHfKe8rOoVlloLLCqLh). Pages: Cover, G0 Foundations, G1 Wireframes, G2 Design system, Screens – Local, Screens – Remote, Custom panels, Prototype, Handoff.
+- Design: [DriveLink GUI](https://www.figma.com/design/49NRHfKe8rOoVlloLLCqLh). Pages: Cover, G0 Foundations, G1 Wireframes, G2 Design system, Screens – Local, Screens – Remote, Custom panels, Prototype. How an agent finds a screen or component is in the [Figma guide](design-figma.md).
 - Flows: [DriveLink GUI – Flows](https://www.figma.com/board/bB3a7SnibAjHCvw6wuLPlO) (FigJam). The screen map and the key flows, one section each.
 
 ## Decisions
@@ -107,6 +107,13 @@ Read with [host-architecture.md](https://github.com/drivelinkorg/drivelink_v2/bl
 | Link trial countdown and outcomes (issue 105 step 5b) | During a link-change reboot wait (local or via agent), the non-modal Reconnect overlay shows the countdown badge/bar, old → new link, and move-wires callout when pins changed. Once connected, outcomes (Confirmed, Reverted) appear as dismissible banners in the Device settings card; Not reachable shows a non-modal fault overlay with Reset and esptool recovery hints and Retry (Auto baud). Connecting to a device already in an active trial shows a live countdown banner in the Device settings card with a Confirm link button (disabled with lease tooltip for remote observers without the lease, because `LINK_CONFIRM` is exclusive). User decision 2026-11-25. |
 | Link settings S5 accepted | The 14 frames (`Screens – Local`: 11 including 2 1080p Light checks; `Screens – Remote`: 3 including 1 1080p Light check) were accepted by the user on 2026-11-25, before any GUI code. |
 | Figma account | The files live in the `drivelink` team (Education plan: unlimited pages). The MCP seat is still a View seat, so reads (screenshots of the canvas) are kept for final checks; diagrams are checked from the thumbnails `generate_diagram` returns. |
+| Handoff rules (G3 to G7b) | Kept from the design-phase handoff note when it moved to [design-figma-history.md](design-figma-history.md), 2026-12-14. Rules already stated above are not repeated. |
+| Arm blocked by the layout | Shown as ArmButton "Arm disabled" with the reason in the status bar, not as Fault. A refused layout op is not staged; its row says why and names the clashing instance. G4. |
+| Plot series 2 | Its orange is close to Armed amber, so it never sits next to the arm state. G2, checked in G5. |
+| Loops come from the device | Loop names and the loop count come from the device; nothing may assume `control` and `sensor`. The mock actuator and feedback need a real-time loop, so the wiring-refusal frame uses a second real-time loop `test`. G7b. |
+| Source values | Validity comes from the age sentinel and the discovered instance state; `fresh` is not a wire signal. Invalid values are hidden, telemetry unavailable is told apart from no valid sample, a paused producer is never inferred from age alone, and a pending target never relabels the current live value. A source takes only signals and inputs of its value type (`left_enc.count` is i32 and cannot feed an f32 source). G7b. |
+| Remote command group and lease | A remote GUI observes first and creates its command group only after a lease grant. Lease ownership is separate from the arm state: a grant leaves the board disarmed, and a revocation stops auto re-run and test starts. G6. |
+| Calibration and the lease | A calibration level of 3 is not an ARM permission. Remote calibration actions need the lease (decided 2026-11-14), not inferred from live-param permission. G7. |
 
 ## Ground rules for every design
 

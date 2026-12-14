@@ -17,7 +17,7 @@ Use this page if DriveLink is already installed on your ESP. You need the deskto
 
 2. Open **Device → Firmware update → Choose image…**. Select `drivelink-app.bin`. Check the reported version and file details before continuing.
 
-3. Select **Install** with **Install without confirming** left unchecked. The app should write and verify the image, wait for the board to restart, then reconnect and confirm it. Wait for **Confirmed** before closing the dialog.
+3. Select **Install** with **Install without confirming (a reset rolls back)** left unchecked. The app should write and verify the image, wait for the board to restart, then reconnect and confirm it. Wait for **Firmware updated** and the message that the new version is confirmed before closing the dialog.
 
 4. Check the firmware version on **Device** and confirm the board is disarmed. Return to **Layout** and check the saved loops and labels.
 
@@ -25,4 +25,4 @@ Use this page if DriveLink is already installed on your ESP. You need the deskto
 
 <GuiScreenshot scenario="update-confirmed" />
 
-If the dialog shows **Unconfirmed** or **Rolled back**, read the update message and check the running version before making another change. To set up an empty board, use [Flash in the browser](/drivelink_v2/flash/).
+If the dialog shows **Firmware not confirmed** or **Update rolled back**, read the update message and check the running version before making another change. To set up an empty board, use [Flash in the browser](/drivelink_v2/flash/).

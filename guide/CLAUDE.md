@@ -23,6 +23,16 @@ Write for someone with the released packages and no prior embedded or ROS experi
   theme colors) and give every `<defs>` ID (`<marker>`, `<pattern>`,
   `<linearGradient>`) a component-unique prefix so multiple diagrams on one
   page never collide.
+- The guide describes `main`, the next release. A build that is not a
+  release build shows a site-wide banner saying so
+  (`src/components/Banner.astro`); release builds drop it. Don't write
+  "next release" notes on single pages.
+- Write up a feature that is only partly done with what works today, and
+  mark it with `<Incomplete>` (`src/components/Incomplete.astro`): a
+  **Works today** list, then a **Not yet** list naming what is missing. Name
+  no dates and no phase IDs. Give a whole page that covers such a feature
+  `badge: { text: 'Incomplete', variant: 'caution' }` in its sidebar entry.
+  Remove the marker in the change that finishes the feature.
 - Add `.mdx` pages under `guide/src/content/docs/`, register non-index pages in
   `guide/astro.config.mjs` (`sidebar`), and keep page paths and headings
   stable. Use `/drivelink_v2/.../` trailing-slash paths for internal links.
