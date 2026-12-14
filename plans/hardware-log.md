@@ -1,6 +1,6 @@
 # Hardware log
 
-One short row per hardware run, newest first: the date, the step, what was run (board, firmware, scripts) and the result. Steps append here; sessions read only the rows they need. The bench is described in [docs/bench.md](../docs/bench.md), open deferred checks are in [the hardware checklist](hardware-checklist.md), and the firmware overhaul's results (F1b to LP) are in [the archived firmware status](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/firmware-status.md#hardware-test-results).
+One row per hardware run, newest first, kept short: the date, the step, what ran (board, commit or image) and the result as the verdict plus the evidence path, about 300 characters at most. Measurements and details go in the phase's PR description or the evidence file, not here; `python tools/hil.py log RUN --write` writes the row for HIL runs. Rows before 2026-12-15 are longer and stay as they are. Agents read this file only when a phase needs bench history, and then only the rows they need (search by step or board). The bench is described in [docs/bench.md](../docs/bench.md), open deferred checks are in [the hardware checklist](hardware-checklist.md), and the firmware overhaul's results (F1b to LP) are in [the archived firmware status](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/firmware-status.md#hardware-test-results).
 
 | Date | Step | What was run | Result |
 |---|---|---|---|

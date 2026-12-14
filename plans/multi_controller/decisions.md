@@ -1,7 +1,7 @@
 # Multi-controller support — Decision log
 
 Every decision taken while planning multi-controller support, in the order
-it was taken. The facts they rest on were gathered in findings.md (commit `db17dff`, deleted after planning; its code-level facts are notes for later phases in status.md), and
+it was taken. The facts they rest on were gathered in findings.md (commit `db17dff`, deleted after planning; its code-level facts were notes for later phases in status.md, now in handoffs.md), and
 [planning.md](planning.md) holds the discussion areas. Once the design is written,
 [design.md](design.md) holds the result and status.md links here.
 
