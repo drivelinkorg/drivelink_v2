@@ -37,6 +37,11 @@ class BenchTest(unittest.TestCase):
         environ.start()
         self.addCleanup(environ.stop)
         self.lock = bench_fw.bench_lock_module()
+        # --port auto as an inventory whose board is on COM3 resolves it
+        patch = mock.patch.object(bench_fw.bench_port, 'resolve',
+                                  side_effect=lambda value: 'COM3' if value == 'auto' else value)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def run_step(self, name, step, log, verbose):
         self.calls.append(step)
@@ -73,6 +78,19 @@ class BenchTest(unittest.TestCase):
             self.assertIn('SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.bench', step.argv)
         self.assertEqual(self.normal_config.read_bytes(), before)
         self.assertIn('COM3', self.calls[-1].argv)
+
+    def test_auto_port_without_an_inventory_stops_before_building(self):
+        error = bench_fw.bench_port.PortError('--port auto needs bench.local.toml; ... or pass the port itself')
+        with mock.patch.object(bench_fw.bench_port, 'resolve', side_effect=error), \
+                mock.patch.object(toolchains, 'idf_env') as idf_env, contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(bench_fw.main(['normal']), 2)
+        idf_env.assert_not_called()
+        self.assertIn('FAIL normal: --port auto needs bench.local.toml', out.getvalue())
+        self.assertEqual(self.calls, [])
+
+    def test_an_explicit_port_is_used_as_given(self):
+        self.assertEqual(self.run_main('normal', '--port', '/dev/ttyACM0'), 0)
+        self.assertIn('/dev/ttyACM0', self.calls[-1].argv)
 
     def test_manual_flash_holds_the_bench_lock_and_respects_owners(self):
         seen = []

@@ -3,7 +3,8 @@
 
 Run from any directory. Full command output goes to build/bench_fw/<mode>.log.
 After bench or debug checks, always run `python tools/bench_fw.py normal` from the repo
-root to restore normal firmware. Both commands default to protocol UART COM3.
+root to restore normal firmware. --port defaults to auto: the board's protocol UART
+from bench.local.toml (tools/bench_port.py).
 """
 import argparse
 import csv
@@ -22,6 +23,7 @@ from types import SimpleNamespace
 import zlib
 
 from bin2uf2 import validate_fixture_uf2
+import bench_port
 from stamp_h723_descriptor import FIELDS, FORMAT, MAGIC, SCAN, SIZE, STM32H723, VERSION
 from validation import config, runner, toolchains, workspace
 
@@ -833,7 +835,8 @@ def main(argv=None):
                             ('ota-image', 'build and verify an isolated distinct OTA candidate; never flash'),
                             ('hil-app', 'build the isolated UART test app for the HIL runner')]:
         command = sub.add_parser(mode, help=help_text)
-        command.add_argument('--port', default='COM3', help='flash port (default: COM3)')
+        command.add_argument('--port', default=bench_port.AUTO,
+                             help="flash port (default: auto, the board's protocol port from bench.local.toml)")
         command.add_argument('--dry-run', action='store_true',
                              help='show commands and config guard without exporting IDF or flashing')
 
@@ -923,6 +926,12 @@ def main(argv=None):
     options = {'bench': BENCH, 'normal': NORMAL, 'xip': XIP, 'debug': DEBUG, 'ota-image': OTA_IMAGE}[args.mode]
     actions = ['build'] if args.mode == 'bench' else ['reconfigure', 'build']
     build = [*options, *actions]
+    if args.mode != 'ota-image':  # the only mode here that never flashes
+        try:
+            args.port = bench_port.resolve(args.port)
+        except config.Unavailable as error:
+            print(f'FAIL {args.mode}: {error}')
+            return 2
     flash = [*options, '-p', args.port, 'flash']
     if args.dry_run:
         print(f'DRY RUN in {FIRMWARE}')

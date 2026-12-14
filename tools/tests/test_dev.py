@@ -173,6 +173,21 @@ class VdevTest(unittest.TestCase):
             start.assert_not_called()
         self.assertEqual(dev.run.call_args.args[0], ['drivelink-gui', '--endpoint', 'serial://COM3'])
 
+    def test_gui_and_cli_resolve_an_auto_endpoint(self):
+        with mock.patch.object(dev.bench_port, 'resolve', return_value='COM9') as resolve:
+            quiet(dev.main, ['gui', '--endpoint', 'serial://auto'])
+            self.assertEqual(dev.run.call_args.args[0], ['drivelink-gui', '--endpoint', 'serial://COM9'])
+            quiet(dev.main, ['cli', '--endpoint', 'serial://auto', 'info'])
+            self.assertEqual(dev.run.call_args.args[0][1:], ['--endpoint', 'serial://COM9', 'info'])
+            quiet(dev.main, ['cli', '--endpoint=auto', 'status'])
+            self.assertEqual(dev.run.call_args.args[0][1:], ['--endpoint=serial://COM9', 'status'])
+        self.assertEqual(resolve.call_count, 3)
+
+    def test_an_auto_endpoint_without_a_board_is_a_missing_prerequisite(self):
+        error = dev.bench_port.PortError('--port auto needs bench.local.toml')
+        with mock.patch.object(dev.bench_port, 'resolve', side_effect=error):
+            self.assertEqual(quiet(dev.main, ['cli', '--endpoint', 'serial://auto', 'info']), 2)
+
     def test_start_vdev_needs_ready(self):
         for output, endpoint in (('x\nREADY tcp://127.0.0.1:8765\n', 'tcp://127.0.0.1:8765'), ('bind failed\n', None)):
             process = types.SimpleNamespace(stdout=io.StringIO(output))
@@ -202,8 +217,8 @@ class TasksTest(unittest.TestCase):
 
     def test_every_task_runs_a_script_on_both_systems(self):
         for task in self.tasks.values():
-            self.assertEqual((task['type'], task['command'], task['linux']),
-                             ('process', 'python', {'command': 'python3'}))
+            linux = {key: value for key, value in task['linux'].items() if key != 'problemMatcher'}
+            self.assertEqual((task['type'], task['command'], linux), ('process', 'python', {'command': 'python3'}))
             self.assertTrue((config.ROOT / self.script(task)).is_file(), task['label'])
             self.assertIn('problemMatcher', task)  # without one VS Code asks at each run
             if 'dependsOn' in task:
@@ -226,7 +241,29 @@ class TasksTest(unittest.TestCase):
         self.assertEqual(len(flashing), 2)
         for task in flashing:
             self.assertEqual(task['args'][2:], ['--port', '${input:flashPort}'])
-            self.assertEqual(quiet(bench_fw.main, [*task['args'][1:], '--dry-run']), 0)
+            argv = [arg.replace('${input:flashPort}', self.inputs['flashPort']['default']) for arg in task['args'][1:]]
+            with mock.patch.object(bench_fw.bench_port, 'resolve', return_value='COM3') as resolve:
+                self.assertEqual(quiet(bench_fw.main, [*argv, '--dry-run']), 0)
+            resolve.assert_called_once_with('auto')
+
+    def test_ports_default_to_auto(self):
+        self.assertEqual(self.inputs['flashPort']['default'], 'auto')
+        self.assertEqual(self.inputs['boardPort']['default'], 'auto')
+        on_board = [task for task in self.tasks.values() if '${input:boardPort}' in json.dumps(task['args'])]
+        self.assertEqual(len(on_board), 3)
+        for task in on_board:  # serial://auto, which dev.py resolves
+            self.assertIn('serial://${input:boardPort}', task['args'])
+
+    def test_host_problem_matchers_follow_the_build_folder_on_each_system(self):
+        host = {label: task for label, task in self.tasks.items()
+                if task['problemMatcher'] and task['problemMatcher'].get('owner') == 'host'}
+        self.assertEqual(len(host), 6)
+        for label, task in host.items():
+            with self.subTest(task=label):
+                self.assertTrue(task['problemMatcher']['fileLocation'][1].endswith('/build/windows-mingw'))
+                linux = task['linux']['problemMatcher']
+                self.assertTrue(linux['fileLocation'][1].endswith('/build/linux'))
+                self.assertEqual({**linux, 'fileLocation': None}, {**task['problemMatcher'], 'fileLocation': None})
 
     def test_check_names_match_validate(self):
         names = [check.name for check in checks.CHECKS]
