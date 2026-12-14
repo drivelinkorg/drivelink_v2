@@ -47,7 +47,7 @@ phase. The phase's planning stage re-rates it.
 | M12a | Planning metadata and SDK model ([checklist](phase-m12a.md)) | 7 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) |
 | M12b | Hybrid allocation solver and diagnostics ([checklist](phase-m12b.md)) | 9 | 9 | merged | [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250) |
 | M12c | `config plan`, configuration integration and guide ([checklist](phase-m12c.md)) | 7 | 8 | merged | [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |
-| M13 | GUI pin pickers and auto-assign ([checklist](phase-m13.md)) | 7 | 5 | in progress | |
+| M13 | GUI pin pickers and auto-assign ([checklist](phase-m13.md)) | 7 | 5 | in review | |
 | M14 | H723 UART host link | 4 | 4 | planned | |
 
 Why the highest ratings:
@@ -71,7 +71,7 @@ Why the highest ratings:
 ## Decisions
 
 Every decision is logged with its id in [decisions.md](decisions.md) (D-0a
-to D-138, 2026-12-14). D-65 to D-77 settle an independent review's open
+to D-139, 2026-12-14). D-65 to D-77 settle an independent review's open
 points. The most consequential:
 
 - **No release from `main` until this line is done; correctness and
@@ -445,11 +445,20 @@ offline UART pair. Connected aux plans use board declarations and report them
 as unverified. The command reads device state without taking a lease or
 creating a telemetry group. See the [checklist](phase-m12c.md).
 
+**M13 (GUI pin pickers and auto-assign).** Layout uses the bundled planning
+catalogue for board-filtered choices and peripheral names. Auto-assign
+plans marked fields on the selected instance against fixed pending claims.
+The operator reviews assignments and warnings before staging one pending
+batch. Aux declarations carry a warning, and a known mismatch blocks the
+affected node. Windows `quick`, installer and virtual device screenshots
+passed. See the [Layout workflow](../../host/gui/README.md#plan-pins-and-peripheral-units-in-layout)
+and the [checklist](phase-m13.md).
+
 ## Notes for later phases
 
-- **M13.** Revisit live aux identity verification when planning GUI auto-assign.
-  The CLI fallback is a declared board with an unverified warning. A read-only
-  identity source is needed before a live identity can replace the declaration.
+- **Live aux identity follow-up.** Planning uses an aux board declaration and
+  shows that it is unverified. A read-only identity source is needed before
+  live identity can replace the declaration (D-136, D-139).
 
 - **All phases.** Nothing in the repo may be named `aux`, with or without
   an extension: Windows reserves the name. Never use a bare `git stash` in
