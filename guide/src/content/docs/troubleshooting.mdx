@@ -71,7 +71,7 @@ If **Add** on **Layout** is unavailable and says something like **4 of 4 loops: 
 | **That timer already runs at another frequency** (`FrequencyConflict`) | Servos on one `ledc_timer` share one `pwm_freq_hz`. Match the frequency, or use another timer. |
 | **The device has no capacity left for this** (`Capacity`) | The layout uses more pins, shared frequencies or SPI chip selects than the board has. Remove an instance or free a pin. |
 
-The app shows unit numbers and doesn’t pick units for you. To let DriveLink choose free pins and units, [preview automatic pin assignments](/drivelink_v2/pc/config/#preview-automatic-pin-assignments) with `drivelink-cli config plan`.
+The app shows unit numbers and doesn’t pick units for you. To let DriveLink choose free pins and units, [preview automatic pin assignments](/drivelink_v2/pc/config/#preview-automatic-pin-assignments) with `drivelink-cli config plan`. [Pins, units, and planning](/drivelink_v2/concepts/pins/) explains how the board checks them.
 
 ## A wheel or encoder runs backwards
 
@@ -101,7 +101,7 @@ Open **Device** and note the diagnostic source and code. Look it up in [Diagnost
 
 ## The board resets or starts in safe mode
 
-The board starts in safe mode after three crash resets in a row: no loop runs, and **ARM** is unavailable. Read what happened before you exit safe mode.
+The board starts in safe mode after three crash resets in a row: no loop runs, and **ARM** is unavailable. Read what happened before you exit safe mode; [Diagnostics and crash records](/drivelink_v2/reference/diagnostics/) shows how to read the crash record.
 
 - In the app, open **Device → System diagnostics** and select **Read diagnostics**. **Last crash** shows a panic or watchdog, the code address, the CPU and the task. Each task row shows its free stack bytes. A task with few bytes free may be running out of stack.
 - With the [CLI](/drivelink_v2/reference/cli/), run `crash-record`, `task-stats` and `heap-stats`. `crash-record` also gives the crashed firmware’s ELF SHA-256: decode the address with the `drivelink.elf` from the firmware ZIP with that build. `heap-stats` prints zeros on the ESP32-S3, which doesn’t report its heap.
