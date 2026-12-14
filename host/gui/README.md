@@ -20,7 +20,7 @@ Use the host superbuild for builds and the published guide for operator workflow
 - Before changing motion controls, read the authorization, lease-loss and hold rules. The Tune workflows below describe when a device-side run releases its hold. [GUI rules](CLAUDE.md)
 - For device requests and delivery semantics, see the library's caller contract. For message details and recovery, use the corresponding protocol specifications. [Library API](../libdrivelink/README.md) · [Protocol specifications](../../docs/protocol/)
 
-- Use the Figma handoff for the accepted screen designs, theme references and node IDs. Check the current source map and workflow rules when implementing changes. [Design record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/gui-design.md) · [Figma handoff](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/gui-design-status.md)
+- Use the Figma handoff for the accepted screen designs, theme references and node IDs. Check the current source map and workflow rules when implementing changes. [Design record](design.md) · [Figma handoff](design-figma.md)
 
 ## Monitor link budget
 
