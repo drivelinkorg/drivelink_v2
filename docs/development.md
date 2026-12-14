@@ -654,7 +654,7 @@ All modes verify rollback, the custom dual-slot partition layout and 16 MB
 flash. NVS stays at 0x9000/0x6000. Never erase flash as an update step.
 Always restore `normal` after bench/XiP/debug checks and verify the board refuses
 bench commands. XiP measurements are in
-[the F7b record](../plans/archive/f7b-implementation.md).
+[the F7b record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/f7b-implementation.md).
 OTA commands and recovery are in [host/README.md](../host/README.md#ota-f9)
 and [the OTA spec](protocol/ota.md).
 
