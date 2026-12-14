@@ -42,7 +42,7 @@ Adding a target is documented in [docs/adding-a-target.md](../docs/adding-a-targ
 
 Use the [development commands](../docs/development.md#commands) for source builds, the [validation matrix](../docs/development.md#validation-toolsvalidatepy) for automated checks, and the [firmware test rules](test/CLAUDE.md) and [bench procedure](../docs/bench.md) for physical checks.
 
-For a release image, use the flashing instructions in the package’s `README.txt`. The [firmware packager](../tools/package_fw.py) generates the commands for the image layout and identifies which flashing methods preserve NVS. See the [version convention](../docs/development.md#version-version) for the embedded app version.
+A release has one firmware package per ESP32-S3 image (`esp32s3`, `esp32s3-r8-xip`, `esp32s3-r2-xip`); each package’s `README.txt` names the boards its image is for and gives its flashing instructions. The [firmware packager](../tools/package_fw.py) generates the commands for the image layout and identifies which flashing methods preserve NVS. See the [version convention](../docs/development.md#version-version) for the embedded app version.
 
 Regenerate firmware notices from the repository root:
 

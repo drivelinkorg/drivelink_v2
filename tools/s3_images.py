@@ -9,6 +9,11 @@ for the XiP images, the PSRAM mode, and PSRAM optional only for generic.
 
     python tools/s3_images.py check <image> <build>/config/sdkconfig.h
     python tools/s3_images.py fresh <image>
+    python tools/s3_images.py names
+
+Each image has a short name (`generic`, `r8-xip`, `r2-xip`) for the tools and
+a release name (`esp32s3`, `esp32s3-r8-xip`, `esp32s3-r2-xip`) for its
+package, zip and README. `names` prints the release names, one per line.
 
 `fresh` deletes an XiP image's `build_<image>/sdkconfig` so its next build
 starts again from the defaults and its fragment; ESP-IDF otherwise keeps the
@@ -26,6 +31,26 @@ IMAGES = {
     'r2-xip': 'sdkconfig.r2-xip',
 }
 
+# image -> its release name, in the package folder, zip and README
+NAMES = {
+    'generic': 'esp32s3',
+    'r8-xip': 'esp32s3-r8-xip',
+    'r2-xip': 'esp32s3-r2-xip',
+}
+
+# image -> the boards it is for, as the package README says it
+BOARDS = {
+    'generic': ('Runs on any ESP32-S3 module with quad (QIO) flash, with or without PSRAM\n'
+                '(N4, N8, N16, N4R2, N8R8, N16R8 and similar). Code runs from flash (no XiP).'),
+    'r8-xip': ('For modules with octal PSRAM (R8 and R16V markings, such as N8R8, N16R8 and\n'
+               'N16R16VA). Code and read-only data run from PSRAM (XiP). It stops at boot on\n'
+               'a board without octal PSRAM; use the esp32s3 image there.'),
+    'r2-xip': ('For modules with 2 MB quad PSRAM (R2 markings, such as N4R2, N8R2 and N16R2).\n'
+               'Code and read-only data run from PSRAM (XiP). It stops at boot on a board\n'
+               'without quad PSRAM; use the esp32s3 image there. Less tested: this image has\n'
+               'not run on hardware yet.'),
+}
+
 _XIP = ('SPIRAM_XIP_FROM_PSRAM', 'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA')
 
 TARGET = Path(__file__).resolve().parents[1] / 'firmware' / 'targets' / 'esp32s3'
@@ -38,6 +63,16 @@ def defaults(image):
     """The SDKCONFIG_DEFAULTS value (relative to the S3 target) for an image."""
     fragment = IMAGES[image]
     return 'sdkconfig.defaults' + (f';{fragment}' if fragment else '')
+
+
+def name(image):
+    """The release name of an image (`esp32s3-r8-xip` for `r8-xip`)."""
+    return NAMES[image]
+
+
+def build_dir(image, target=TARGET):
+    """The image's build directory: `build/` for generic, `build_<image>/` otherwise."""
+    return Path(target) / ('build' if IMAGES[image] is None else f'build_{image}')
 
 
 def expected(image):
@@ -77,7 +112,7 @@ def fresh(image, target=TARGET):
     """Delete an XiP image's build_<image>/sdkconfig; generic keeps the repo's sdkconfig."""
     if IMAGES[image] is None:
         return
-    (Path(target) / f'build_{image}' / 'sdkconfig').unlink(missing_ok=True)
+    (build_dir(image, target) / 'sdkconfig').unlink(missing_ok=True)
 
 
 def main(argv=None):
@@ -88,8 +123,11 @@ def main(argv=None):
     cmd.add_argument('header', help='<build>/config/sdkconfig.h')
     cmd = sub.add_parser('fresh', help="delete an XiP image's build_<image>/sdkconfig before a build")
     cmd.add_argument('image', choices=IMAGES)
+    sub.add_parser('names', help='print the release names of the images, one per line')
     args = parser.parse_args(argv)
-    if args.command == 'fresh':
+    if args.command == 'names':
+        print('\n'.join(NAMES[image] for image in IMAGES))
+    elif args.command == 'fresh':
         fresh(args.image)
     else:
         check(args.image, args.header)

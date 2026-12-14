@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Package built ESP32-S3 firmware from firmware/targets/esp32s3/build.
+"""Package one built ESP32-S3 firmware image.
 
-    python tools/package_fw.py [--build DIR] [--out DIR]
+    python tools/package_fw.py [--image generic|r8-xip|r2-xip] [--build DIR] [--out DIR]
 
-Run it in the exported ESP-IDF environment after `idf.py build` (validate.py's
-fw-s3-package check does both). It reads flasher_args.json, checks that the app
-image's embedded version is this checkout's full version and its project name
-is the firmware's, then writes build/firmware/drivelink-firmware-<version>/:
+Run it in the exported ESP-IDF environment after `idf.py build` of that image
+(validate.py's fw-s3-package check builds and packages all three). The build
+defaults to the image's own directory (`firmware/targets/esp32s3/build` for
+generic, `build_<image>` for the XiP images). It reads flasher_args.json,
+checks that the build's settings are the image's (tools/s3_images.py), that the
+app image's embedded version is this checkout's full version and its project
+name is the firmware's, then writes
+build/firmware/drivelink-firmware-<version>-<name>/, where <name> is the
+image's release name (esp32s3, esp32s3-r8-xip, esp32s3-r2-xip):
 
   drivelink-merged.bin    one image for an erased or new board, flashed at 0x0
   bootloader.bin, partition-table.bin, ota_data_initial.bin, drivelink-app.bin
@@ -15,6 +20,9 @@ is the firmware's, then writes build/firmware/drivelink-firmware-<version>/:
   drivelink.elf           the app's symbols, for decoding a crash backtrace
   flash_args.json, README.txt, LICENSE.txt, NOTICE.txt,
   THIRD_PARTY_NOTICES.txt, SHA256SUMS
+
+and the same files, without a folder, in drivelink-firmware-<version>-<name>.zip
+beside it: the release asset.
 
 Exit 0 ok, 1 failure, 2 missing prerequisite. Standard library and esptool
 (part of the ESP-IDF environment).
@@ -27,15 +35,16 @@ import shutil
 import struct
 import subprocess
 import sys
+import zipfile
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
+import s3_images  # noqa: E402
 import version  # noqa: E402
 from package_common import Failure, Unavailable, run_logged, say  # noqa: E402
 
 TARGET = ROOT / 'firmware/targets/esp32s3'
-BUILD = TARGET / 'build'
 PROJECT = 'drivelink_v2'
 NOTICES = TARGET / 'notices/THIRD_PARTY_NOTICES.txt'
 # Build-relative file -> name in the package.
@@ -46,6 +55,8 @@ PARTS = {'bootloader/bootloader.bin': 'bootloader.bin',
 MERGED = 'drivelink-merged.bin'
 APP_DESC_MAGIC = 0xABCD5432
 IMAGE_MAGIC = 0xE9
+# design §5: every image is built for the 4 MB table.
+FLASH_SIZE = '4MB'
 
 
 # Pure helpers
@@ -80,17 +91,30 @@ def flash_layout(args):
     return layout
 
 
-def package_name(full):
-    return f'drivelink-firmware-{full}'
+def package_name(full, image):
+    """drivelink-firmware-<full version>-<the image's release name>."""
+    return f'drivelink-firmware-{full}-{s3_images.name(image)}'
 
 
-def readme(full, idf, chip, settings, layout):
+def check_build(image, header, settings):
+    """Fail unless the build is the image's: its sdkconfig.h and the flash size."""
+    found = s3_images.problems(image, header)
+    if found:
+        raise Failure(f'the build is not the {image} image: ' + '; '.join(found) +
+                      f' ({s3_images.STALE_HINT})')
+    if settings.get('flash_size') != FLASH_SIZE:
+        raise Failure(f'flasher_args.json has flash size {settings.get("flash_size")!r}, expected {FLASH_SIZE!r}')
+
+
+def readme(full, idf, chip, settings, layout, image):
     parts = ' '.join(f'{offset:#x} {PARTS[path]}' for offset, path in layout)
     flash = (f'--flash_mode {settings["flash_mode"]} --flash_size {settings["flash_size"]} '
              f'--flash_freq {settings["flash_freq"]}')
     name = {'esp32s3': 'ESP32-S3'}.get(chip, chip.upper())
-    return f"""DriveLink firmware {full} for the {name} ({settings['flash_size']} flash)
+    return f"""DriveLink firmware {full}, image {s3_images.name(image)}, for the {name} ({settings['flash_size']} flash)
 Built with ESP-IDF {idf}.
+
+{s3_images.BOARDS[image]}
 
 New board, or a board to reset: the merged image also overwrites NVS (its
 gaps are blank), so the saved layout and parameters are lost:
@@ -102,13 +126,25 @@ The separate parts keep NVS (the saved layout and parameters):
 Update a running board with OTA instead; it keeps NVS and rolls back on a
 failed boot (the board must already run the dual-slot partition table):
   drivelink-cli --endpoint serial://PORT ota-upload drivelink-app.bin
-or the GUI's Device page. drivelink.elf decodes a crash backtrace
+or the GUI's Device page. Update with the same image the board runs: an
+image for other PSRAM may not boot, and the board then rolls back.
+
+drivelink.elf decodes a crash backtrace
 (xtensa-esp32s3-elf-addr2line -e drivelink.elf ADDRESSES). SHA256SUMS lists
 every file's SHA-256.
 """
 
 
 # Steps
+
+def write_zip(folder, path):
+    """The folder's files, without the folder, in a zip (the release asset)."""
+    path.unlink(missing_ok=True)
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for file in sorted(folder.iterdir()):
+            if file.is_file():
+                archive.write(file, file.name)
+
 
 def merge(out, chip, settings, layout, build, log):
     argv = [sys.executable, '-m', 'esptool', '--chip', chip, 'merge_bin', '-o', out / MERGED,
@@ -121,10 +157,14 @@ def merge(out, chip, settings, layout, build, log):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('--build', type=Path, default=BUILD)
+    parser.add_argument('--image', choices=s3_images.IMAGES, default='generic',
+                        help='the image the build is (default generic)')
+    parser.add_argument('--build', type=Path, help="the build directory (default: the image's)")
     parser.add_argument('--out', type=Path, default=ROOT / 'build/firmware')
     args = parser.parse_args(argv)
-    build, out_root = args.build.resolve(), args.out.resolve()
+    image = args.image
+    build = (args.build or s3_images.build_dir(image, TARGET)).resolve()
+    out_root = args.out.resolve()
     try:
         try:
             import esptool  # noqa: F401
@@ -137,32 +177,35 @@ def main(argv=None):
         layout = flash_layout(meta)
         settings = meta['flash_settings']
         chip = meta['extra_esptool_args']['chip']
+        check_build(image, (build / 'config/sdkconfig.h').read_text(encoding='utf-8'), settings)
         full = version.full()
-        image = (build / f'{PROJECT}.bin').read_bytes()
+        app = (build / f'{PROJECT}.bin').read_bytes()
         from stamp_app_descriptor import stamp
-        if stamp(image) != image:
+        if stamp(app) != app:
             raise Failure('the firmware image is missing its stamped DriveLink app descriptor')
-        if hashlib.sha256((build / f'{PROJECT}.elf').read_bytes()).digest() != image[176:208]:
+        if hashlib.sha256((build / f'{PROJECT}.elf').read_bytes()).digest() != app[176:208]:
             raise Failure('the firmware image descriptor and ELF SHA-256 disagree')
-        app_version, project, idf = app_desc(image)
+        app_version, project, idf = app_desc(app)
         if project != PROJECT:
             raise Failure(f'the app image is {project!r}, expected {PROJECT!r}')
         if app_version != full:
             raise Failure(f'the app image reports {app_version!r} but this checkout is {full!r}; '
                           'reconfigure and rebuild (idf.py reconfigure build)')
-        say(f'firmware {full} ({chip}, ESP-IDF {idf})')
-        out = out_root / package_name(full)
+        say(f'firmware {full}, image {s3_images.name(image)} ({chip}, ESP-IDF {idf})')
+        out = out_root / package_name(full, image)
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
         for path, name in PARTS.items():
             shutil.copyfile(build / path, out / name)
         shutil.copyfile(build / f'{PROJECT}.elf', out / 'drivelink.elf')
-        merge(out, chip, settings, layout, build, out_root / 'merge_bin.log')
+        merge(out, chip, settings, layout, build, out_root / f'merge_bin-{s3_images.name(image)}.log')
         (out / 'flash_args.json').write_text(json.dumps({
-            'version': full, 'chip': chip, 'idf': idf, 'flash_settings': settings,
+            'version': full, 'image': s3_images.name(image), 'chip': chip, 'idf': idf,
+            'flash_settings': settings,
             'flash_files': {f'{offset:#x}': PARTS[path] for offset, path in layout},
             'merged': {'offset': '0x0', 'file': MERGED}}, indent=2) + '\n', encoding='utf-8')
-        (out / 'README.txt').write_text(readme(full, idf, chip, settings, layout), encoding='utf-8')
+        (out / 'README.txt').write_text(readme(full, idf, chip, settings, layout, image),
+                                        encoding='utf-8')
         (out / 'LICENSE.txt').write_text((ROOT / 'LICENSE').read_text(encoding='utf-8')
                                          .replace('\r\n', '\n'), encoding='utf-8')
         (out / 'NOTICE.txt').write_text((ROOT / 'NOTICE').read_text(encoding='utf-8')
@@ -172,8 +215,9 @@ def main(argv=None):
         sums = ''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n'
                        for p in sorted(out.iterdir()) if p.is_file())
         (out / 'SHA256SUMS').write_text(sums, encoding='utf-8')
+        write_zip(out, out.with_name(out.name + '.zip'))
         merged = (out / MERGED).stat().st_size
-        say(f'package: {out} ({len(list(out.iterdir()))} files, merged image {merged / 1048576:.2f} MiB)')
+        say(f'package: {out} and .zip ({len(list(out.iterdir()))} files, merged image {merged / 1048576:.2f} MiB)')
     except Unavailable as error:
         print(f'package_fw: unavailable: {error}', file=sys.stderr)
         return 2

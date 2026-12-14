@@ -111,10 +111,12 @@ CHECKS = [
     config.Check('fw-s3', 'ESP32-S3 firmware build (generic image), zero warnings', plans.plan_fw_image('generic'),
                  build_dir=config.ROOT / config.FW_S3 / 'build', inputs=FW_APP_INPUTS,
                  locks=(f'{config.FW_S3}/build',)),
-    # The XiP images, each with its fragment in its own build directory.
+    # The XiP images, each with its fragment in its own build directory
+    # (fw-s3-package builds them there too, hence the locks).
     *(config.Check(f'fw-s3-{image}', f'ESP32-S3 firmware build ({image} image), zero warnings',
                    plans.plan_fw_image(image),
-                   build_dir=config.ROOT / config.FW_S3 / f'build_{image}', inputs=FW_APP_INPUTS)
+                   build_dir=config.ROOT / config.FW_S3 / f'build_{image}', inputs=FW_APP_INPUTS,
+                   locks=(f'{config.FW_S3}/build_{image}',))
       for image in ('r8-xip', 'r2-xip')),
     config.Check('fw-s3-hil-app', 'ESP32-S3 HIL test app build, zero warnings',
                  plans.idf_build('firmware/test/uart_comm'),
@@ -132,11 +134,12 @@ CHECKS = [
                          'firmware/components/core_os/include/core_os/clock.hpp',
                          'firmware/platforms/esp_idf/core_os/src/clock.cpp',
                          'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS)),
-    config.Check('fw-s3-package', 'ESP32-S3 release package (merged image, parts, OTA app, notices)',
+    config.Check('fw-s3-package', 'ESP32-S3 release packages of the three images (merged image, parts, '
+                 'OTA app, notices, zip)',
                  plans.plan_fw_package,
                  inputs=(*FW_PROJECT_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_fw.py',
                          'tools/package_common.py', 'tools/version.py'),
-                 locks=(f'{config.FW_S3}/build',)),
+                 locks=(f'{config.FW_S3}/build', f'{config.FW_S3}/build_r8-xip', f'{config.FW_S3}/build_r2-xip')),
     config.Check('fw-h723', 'STM32H723 loader and firmware builds, zero warnings',
                  plans.plan_fw_h723,
                  build_dir=config.ROOT / config.FW_H723 / 'build',

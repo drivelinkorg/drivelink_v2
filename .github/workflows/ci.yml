@@ -1008,7 +1008,8 @@ jobs:
     if: fromJSON(needs.changes.outputs.run).jobs['firmware-package']
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.2
-    timeout-minutes: 15
+    # Three builds one after another (generic, r8-xip, r2-xip).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Compiler cache
@@ -1021,7 +1022,7 @@ jobs:
           toolchain: idf-v5.5.2-fw-package
           max-size: 500M
           idf: 'true'
-      - name: Reconfigure, build (zero warnings), package
+      - name: Reconfigure, build (zero warnings) and package each image
         shell: bash
         run: |
           set -eo pipefail
@@ -1030,11 +1031,11 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           . "$IDF_PATH/export.sh"
           python3 tools/validate.py --only fw-s3-package
-      - name: Upload the firmware package
+      - name: Upload the firmware packages (a folder and a zip per image)
         uses: actions/upload-artifact@v4
         with:
           name: drivelink-firmware
-          path: build/firmware/drivelink-firmware-*/
+          path: build/firmware/drivelink-firmware-*
           if-no-files-found: error
       - name: Compiler cache stats
         if: ${{ always() && !startsWith(github.ref, 'refs/tags/v') }}
@@ -1217,7 +1218,8 @@ jobs:
       - name: Build the preview with packaged firmware and the test signing key
         run: |
           set -eu
-          args=$(find firmware-artifact -name flash_args.json)
+          # The web flasher takes the generic image, which runs on any board.
+          args=$(find firmware-artifact -path '*-esp32s3/flash_args.json')
           test -f "$args"
           fingerprint=$(gpg --show-keys --with-colons apt-artifact/apt-key.asc | awk -F: '$1 == "fpr" { print $10; exit }')
           test -n "$fingerprint"
@@ -1261,11 +1263,14 @@ jobs:
           # A tag build carries the plain version; a +g suffix means it was not.
           # Every asset goes flat into dist/release, which SHA256SUMS describes.
           mkdir dist/release
-          firmware="drivelink-firmware-$version"
           cp "dist/drivelink-windows-installer/DriveLink-$version-setup.exe" dist/release/
-          args=$(find dist/drivelink-firmware -name flash_args.json)
-          test "$(jq -r .version "$args")" = "$version"
-          (cd "$(dirname "$args")" && zip -r "$GITHUB_WORKSPACE/dist/release/$firmware.zip" .)
+          # One firmware zip per ESP32-S3 image, as tools/package_fw.py wrote it.
+          for name in $(python3 tools/s3_images.py names); do
+            package="dist/drivelink-firmware/drivelink-firmware-$version-$name"
+            test "$(jq -r .version "$package/flash_args.json")" = "$version"
+            test "$(jq -r .image "$package/flash_args.json")" = "$name"
+            cp "$package.zip" dist/release/
+          done
           # Ten Linux packages plus the five ROS packages in each matrix cell.
           find dist -path 'dist/drivelink-debs-*' -name '*.deb' -exec cp {} dist/release/ \;
           count=$(find dist/release -name '*.deb' | wc -l)
@@ -1326,7 +1331,8 @@ jobs:
       - name: Build and verify the combined Pages tree
         run: |
           set -eu
-          args=$(find firmware-artifact -name flash_args.json)
+          # The web flasher takes the generic image, which runs on any board.
+          args=$(find firmware-artifact -path '*-esp32s3/flash_args.json')
           test -f "$args"
           python3 tools/guide.py build --release --screenshots screenshots --firmware "$(dirname "$args")"
           python3 tools/guide.py combine --apt build/apt-publish --out build/guide-publish
