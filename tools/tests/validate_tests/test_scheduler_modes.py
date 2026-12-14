@@ -25,7 +25,10 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
         self.assertEqual(by_name['apt-repo'].after, ('deb',))
         self.assertEqual(by_name['ros-deb-install'].after, ('deb', 'ros-deb'))
         self.assertIn('firmware/targets/esp32s3/build', by_name['fw-s3'].locks)
-        self.assertIn('firmware/targets/esp32s3/build', by_name['fw-s3-package'].locks)
+        for build in ('build', 'build_r8-xip', 'build_r2-xip'):
+            self.assertIn(f'firmware/targets/esp32s3/{build}', by_name['fw-s3-package'].locks)
+        for image in ('r8-xip', 'r2-xip'):
+            self.assertIn(f'firmware/targets/esp32s3/build_{image}', by_name[f'fw-s3-{image}'].locks)
         for linux_check in ('host-linux', 'agent', 'deb', 'ros'):
             self.assertIn('linux-deps', by_name[linux_check].locks)
         self.assertIn('docker-ros-jazzy', by_name['ros-jazzy'].locks)
@@ -77,7 +80,27 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertEqual([s.kind for s in plans.plan_ros_deb_install('4')],
                              ['build', 'test', 'build', 'build', 'test', 'test'])
             self.assertEqual([s.kind for s in plans.idf_build('firmware/targets/esp32s3')('4')], ['build'])
-            self.assertEqual([s.kind for s in plans.plan_fw_package('4')], ['build', 'test', 'build'])
+            package = plans.plan_fw_package('4')
+            self.assertEqual([s.kind for s in package],
+                             ['build', 'test', 'build', *(['build', 'build', 'test', 'build'] * 2)])
+            # Each image: (fresh sdkconfig,) its own build directory, its settings check, its package.
+            self.assertEqual([s.argv[-2:] for s in package if s.argv[-2:][0] == '--image'],
+                             [['--image', 'generic'], ['--image', 'r8-xip'], ['--image', 'r2-xip']])
+            self.assertEqual([s.argv[-2:] for s in package if 'fresh' in s.argv], [['fresh', 'r8-xip'],
+                                                                                 ['fresh', 'r2-xip']])
+            builds = [s.argv for s in package if s.title.endswith('idf.py build')]
+            self.assertEqual(len(builds), 3)
+            self.assertNotIn('-B', builds[0])
+            self.assertEqual(builds[1][builds[1].index('-B') + 1], 'build_r8-xip')
+            self.assertEqual(builds[2][builds[2].index('-B') + 1], 'build_r2-xip')
+            self.assertIn('SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.r2-xip', builds[2])
+            # The version is read at configure time: every image reconfigures unless its build has it.
+            with mock.patch.object(plans, 'fw_version_matches', return_value=False):
+                self.assertEqual([s.argv[-2:] for s in plans.plan_fw_package('4') if s.title.endswith('idf.py build')],
+                                 [['reconfigure', 'build']] * 3)
+            self.assertEqual([s.argv[-1] for s in package if 'check' in s.argv],
+                             [f'firmware/targets/esp32s3/{b}/config/sdkconfig.h'
+                              for b in ('build', 'build_r8-xip', 'build_r2-xip')])
             for image in ('generic', 'r8-xip', 'r2-xip'):
                 steps = plans.plan_fw_image(image)('4')
                 self.assertEqual([s.kind for s in steps], ['build', 'test'] if image == 'generic'

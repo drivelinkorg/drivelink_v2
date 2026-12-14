@@ -89,7 +89,7 @@ class AffectedTest(unittest.TestCase):
     def test_firmware_app_selects_the_firmware_builds(self):
         selected_checks, jobs, _ = self.change('firmware/targets/esp32s3/main/app.cpp')
         self.assertEqual(selected_checks, ['gen', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
-        # firmware builds the XiP images; firmware-package builds and packages generic.
+        # firmware builds the XiP images; firmware-package builds and packages all three.
         self.assertEqual(self.running(jobs), {'native-tests', 'firmware', 'firmware-package'})
 
     def test_s3_partition_table_also_selects_hil_unit(self):

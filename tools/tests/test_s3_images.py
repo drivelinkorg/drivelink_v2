@@ -1,4 +1,5 @@
-"""The ESP32-S3 images: fragments on disk and the generated-config check."""
+"""The ESP32-S3 images: fragments on disk, the generated-config check and the names."""
+import io
 from pathlib import Path
 import sys
 import tempfile
@@ -125,6 +126,26 @@ class CheckTest(unittest.TestCase):
                 s3_images.main(['check', 'r8-xip', str(path)])
             self.assertIn('CONFIG_SPIRAM_XIP_FROM_PSRAM must be on for r8-xip', str(caught.exception.code))
             self.assertIn('delete firmware/targets/esp32s3/sdkconfig', str(caught.exception.code))
+
+
+
+class NamesTest(unittest.TestCase):
+    def test_every_image_has_a_release_name_and_a_boards_line(self):
+        self.assertEqual(list(s3_images.NAMES), list(s3_images.IMAGES))
+        self.assertEqual(list(s3_images.BOARDS), list(s3_images.IMAGES))
+        self.assertEqual([s3_images.name(image) for image in s3_images.IMAGES],
+                         ['esp32s3', 'esp32s3-r8-xip', 'esp32s3-r2-xip'])
+
+    def test_build_dir_is_build_for_generic_and_build_image_otherwise(self):
+        target = Path('/t')
+        self.assertEqual(s3_images.build_dir('generic', target), target / 'build')
+        self.assertEqual(s3_images.build_dir('r8-xip', target), target / 'build_r8-xip')
+        self.assertEqual(s3_images.build_dir('r2-xip', target), target / 'build_r2-xip')
+
+    def test_names_prints_the_release_names_in_order(self):
+        with unittest.mock.patch('sys.stdout', new_callable=io.StringIO) as out:
+            self.assertEqual(s3_images.main(['names']), 0)
+        self.assertEqual(out.getvalue().split(), ['esp32s3', 'esp32s3-r8-xip', 'esp32s3-r2-xip'])
 
 
 if __name__ == '__main__':
