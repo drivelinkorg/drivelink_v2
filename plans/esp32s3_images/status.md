@@ -22,7 +22,7 @@ phase. The phase's planning stage re-rates it.
 | Phase | Scope | Depends on | D | I | State | PR |
 |---|---|---|---|---|---|---|
 | V0 | Plans: design, roadmap, status | | 2 | 6 | in review | on the branch |
-| V1 | Configuration fragments and the 4 MB layout | V0 | 4 | 8 | merged | #PRNUM |
+| V1 | Configuration fragments and the 4 MB layout | V0 | 4 | 8 | merged | [#270](https://github.com/drivelinkorg/drivelink_v2/pull/270) |
 | V2 | bench_fw.py `--image` | V1 | 3 | 6 | planned | |
 | V3 | Packaging and image names | V1 | 3 | 7 | planned | |
 | V4 | CI matrix and size check | V3 | 3 | 6 | planned | |
