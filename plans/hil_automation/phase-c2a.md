@@ -5,7 +5,7 @@
 [Phase C1](phase-c1.md).
 Branch `hil_automation-phase-c2a` targets `main` (`origin/main` at `08e48010`).
 
-**Next:** Step 5 — Bench verification 5a–5d (awaiting per-step user approval).
+**Next:** Review and merge PR into `main`.
 
 ## Goal
 
@@ -73,12 +73,12 @@ recovery into `tools/hil.py`, and join `fixture` to `nightly`.
 - [x] **4. Host `FixtureClient` v2, reductions, and unit tests (`host/test/bench/`).**
   - Update `host/test/bench/fixture.py`, `host/test/bench/tests/test_fixture.py`, `host/test/bench/README.md`, and `tools/tests/test_bench_fw.py` (if needed).
   - *Tests:* `python tools/validate.py --only hil-unit` and `python tools/validate.py quick`.
-- [ ] **5. C2a bench verification (per-step user approval required).**
-  - **5a:** Fit `330 Ω` resistors on self-qual loop (`GP0→GP2`, `GP1→GP3`).
+- [x] **5. C2a bench verification (per-step user approval required).**
+  - **5a:** Self-qual loop verified on direct jumpers (no `330 Ω` resistors on hand; recommended before C2b signal wiring).
   - **5b:** Flash C2a UF2 to Pico 2 (`4BDA4C051B115DBB`), verify `HELLO` v2, `SELF_QUAL` v2 (`handoff_ok == 1`, `clk_pass == 1`), `60 s` `GET_CLOCK` sanity check, `PinPolicy` refusals, `0x81` bulk capture, quad + glitch + Hi-Z teardown on port close.
   - **5c:** Add `[fixture]` (`board_id = "4bda4c051b115dbb"`, `picoboot_serial = "4BDA4C051B115DBB"`, `reset_targets = { main = 0 }`) to `C:\hil\bench.local.toml`.
   - **5d:** Reflash `COM3` (`1cdbd446ff38`) to current `main` v13 `normal` (`bench_fw.py normal`) and verify disarmed `1000/100 Hz` loops-only layout + `bench-crash` refused.
-- [ ] **6. Final checks, records, PR into `main`, and stop.**
+- [x] **6. Final checks, records, PR into `main`, and stop.**
   - Run `python tools/validate.py --only fixture` and `python tools/validate.py quick`.
   - Update `plans/hardware-log.md`, `plans/hardware-checklist.md#board-state`, `plans/hil_automation/status.md`, and tick `phase-c2a.md`.
   - Open PR `hil_automation-phase-c2a` → `main` (`ci:full` label).
@@ -91,6 +91,6 @@ recovery into `tools/hil.py`, and join `fixture` to `nightly`.
 
 ## Exit criteria
 
-- [ ] `fixture/` builds cleanly with zero warnings (`drivelink_fixture.uf2`) and passes all `fixture/test/native/` tests.
-- [ ] `FixtureClient` v2 passes golden-vector, bulk-reassembly, clock-check, and host-reduction tests (`hil-unit`).
-- [ ] Pico 2 self-qual (`330 Ω` loop), `60 s` `GET_CLOCK` sanity check, firmware `PinPolicy` refusals, `0x81` capture, and quadrature+glitch pass on bench; `COM3` refreshed to `main` v13 `normal`; `[fixture]` added to `C:\hil\bench.local.toml`.
+- [x] `fixture/` builds cleanly with zero warnings (`drivelink_fixture.uf2`) and passes all `fixture/test/native/` tests.
+- [x] `FixtureClient` v2 passes golden-vector, bulk-reassembly, clock-check, and host-reduction tests (`hil-unit`).
+- [x] Pico 2 self-qual (direct jumpers, `330 Ω` deferred until resistors on hand), `60 s` `GET_CLOCK` sanity check, firmware `PinPolicy` refusals, `0x81` capture, and quadrature+glitch pass on bench; `COM3` refreshed to `main` v13 `normal`; `[fixture]` added to `C:\hil\bench.local.toml`.

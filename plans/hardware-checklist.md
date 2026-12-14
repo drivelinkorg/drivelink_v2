@@ -482,18 +482,22 @@ timing evidence.
 
 ## Board state
 
-On 2026-12-14, HIL Phase C1 added the RP2350 Raspberry Pi Pico 2 HIL fixture
-(`PICOBOOT` and USB CDC serial `4BDA4C051B115DBB`, `board_id`
-`4bda4c051b115dbb`, `COM11`, `1209:0011`, firmware `0.3.2+gd4e212f`), verified
-through steps 6a–6c ([hardware log](hardware-log.md)). Current C1 wiring uses
-direct jumper wires (no `330 Ω` resistors on hand) on the self-qualification
+On 2026-12-14, HIL Phase C2a upgraded the RP2350 Raspberry Pi Pico 2 HIL
+fixture (`4BDA4C051B115DBB`, `board_id` `4bda4c051b115dbb`, `COM11`, `1209:0011`)
+to Protocol v2 firmware `0.3.2+g408d2fd`, added `[fixture]` (`reset_targets.main = 0`)
+to `C:\hil\bench.local.toml` (keeping `harness.revision = "none"` and
+`equipment.tags = ["bare"]`), and verified capture, `PinPolicy` refusals,
+quadrature/glitch (`500 kHz` / `0` underruns), `60 s` host clock sanity (`24.5 ppm`),
+and `!dtr` Hi-Z teardown ([hardware log](hardware-log.md)). Current wiring still
+uses direct jumper wires (no `330 Ω` resistors on hand) on the self-qualification
 loop (`GP0↔GP2`, `GP1↔GP3`) and open-drain S3 reset lines (common `GND`,
 `GP18→S3 EN`, `GP19→S3 GPIO0`); `330 Ω` series resistors remain recommended
-before wiring Harness v1 signal channels in C2. All S3 signal pins
-(`39/40/41/42/47/16/17/18/8/9/21`) remain unwired. The main S3
-(`1cdbd446ff38`, `COM3`) was left untouched (observed running Core v12 `0.3.2`,
-build `12b7ca7fd54959fe`, `1000/100 Hz` loops-only, disarmed, `0` errors); the
-WeAct MiniSTM32H723 (`COM10`) was untouched and unwired during C1.
+before wiring Harness v1 signal channels in C2b. All S3 signal pins
+(`39/40/41/42/47/16/17/18/8/9/21`) remain unwired. The main S3 (`1cdbd446ff38`,
+`COM3`) was reflashed to current `main` Core v13 `normal` (`0.3.2+g408d2fd`,
+`build_id` `4c86ce5fd4b6f7a6`, `flags=4`, `1000/100 Hz` loops-only layout saved,
+disarmed, `bench-crash` refused `1, 9`); the WeAct MiniSTM32H723 (`COM10`) was
+untouched and unwired during C2a.
 
 On 2026-12-13, M7c (`010ad001`) left the main S3 (`1cdbd446ff38`) on COM3 with
 normal core v13 firmware `0.3.2+g010ad00` (ELF `753fbc3bb3374e101a2e87f4cd2be9cd434413a59dd8c90d37fd0d0b31381225`)
