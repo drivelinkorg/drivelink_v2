@@ -71,6 +71,7 @@ void LocalConnection::rebuildLayout(bool metadata) {
     }
 }
 void LocalConnection::updateParams() {
+    updateHardware();
     m_params.reset(ready()?m_snapshot:nullptr,parseNodeKey(m_selected),m_paramsArmed,m_edits,
                    m_changedParams.value(deviceId()),m_paramFilter,m_paramFilterText);
     m_systemParams.resetSystem(ready()?m_snapshot:nullptr,m_paramsArmed,m_edits,m_changedParams.value(deviceId()),
@@ -79,6 +80,7 @@ void LocalConnection::updateParams() {
 void LocalConnection::selectNode(const QString &key) {
     if(key==m_selected || !m_layoutTree.keys().contains(key)) {return;}
     m_selected=key;
+    cancelHardwareAllocation();
     // Kept refusals belong to the rows they were typed in; the settings card
     // (system params, instance 0 of type 0) keeps its own.
     const auto system=QString::number(defs::kSystemTypeId)+":0:";
@@ -129,6 +131,12 @@ QVariantMap LocalConnection::layout() const {
                                       {"pending",m_params.pendingCount()}};
     result["paramFilter"]=m_paramFilter;
     result["paramFilterText"]=m_paramFilterText;
+    result["hardware"]=m_hardware;
+    if(m_hardwarePlanning) {result["hardwarePlanning"]=true;}
+    if(m_hardwareProposal) {
+        result["hardwareProposal"]=QVariantMap{{"changes",m_hardwareProposal->changes},
+            {"warnings",m_hardwareProposal->warnings},{"problem",m_hardwareProposal->problem}};
+    }
     const auto node=parseNodeKey(m_selected);
     if(!node) {return result;}
     const auto *entry=anyEntry(s,*node);
@@ -425,9 +433,10 @@ void LocalConnection::runLayoutOp(const QString &op,std::function<int(Client &)>
             }
             if(!result) {
                 const auto &e=result.error();
+                const bool localHardwareRefusal=op=="hardware" && !e.has_request_context;
                 const auto message=e.outcome_unknown?tr("No reply in time; the device may have applied it. The layout is read back.")
-                                                    :layoutRefusal(*snapshot,e,{},{},removed);
-                if(e.outcome_unknown) {self->refreshConfig();}
+                    :localHardwareRefusal?QString::fromUtf8(e.what()):layoutRefusal(*snapshot,e,{},{},removed);
+                if(e.outcome_unknown || op=="hardware") {self->refreshConfig();}
                 emit self->layoutResult(op,false,message);
                 if(op=="remove" || op=="discard") {emit self->notification(message,2);}
             } else {

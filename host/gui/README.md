@@ -85,9 +85,27 @@ The style gallery runs interactively or writes both themes with `drivelink-style
 
 Use the installer validation check for Windows staging and Inno Setup. Use the Debian and installed-package checks for Ubuntu packaging. Packaging commands and toolchain prerequisites are in the validation matrix. Distribution and licence rules live in the host rules. [Validation matrix](../../docs/development.md#validation-toolsvalidatepy) · [Host rules](../CLAUDE.md)
 
+## Plan pins and peripheral units in Layout
+
+Select an instance in Layout. The pin and unit pickers use the connected board's
+capabilities, including alternate functions and reserved pins. Select a board for
+an auxiliary node to see its choices. The declaration lasts for the connection
+and carries an unverified warning. A known mismatch blocks planning for that node.
+
+Choose **Auto-assign…**, select the fields to assign, and choose **Review
+assignment**. The planner uses the pending layout and keeps fixed assignments.
+An unfinished instance elsewhere can stay as it is when its claims can be
+accounted for. Inspect the proposed changes and warnings, then choose **Stage
+changes**. If the pending values change during review, run the planner again.
+The existing Save and reboot action writes and activates the pending layout.
+
+The GUI bundles the generated allocation catalogue as a Qt resource. Use
+`scenarios.py --only layout-auto-assign` to render the review with a simulated
+aux board in both themes.
+
 ## Shell screenshots
 
-The app's `--out DIR` writes four PNGs (2560×1440 and 1920×1080, Dark and Light), waits for live state with a timeout, then disconnects. `--screen` accepts `connect`, `device`, `device-settings` (Device scrolled to the Device settings card), `layout`, `tune`, `monitor`, `drawer`, `dialog`, `rename`, `reset`, `unsaved`, `notice`, `layout-review`, `layout-add-instance`, `layout-add-loop` (with `--select TYPE:INSTANCE` for the Layout screens), `monitor-paused`, `monitor-budget` (with `--plot KEY,...`, `--rate LOOP:DIVIDER,...` and `--window S` for the Monitor screens) and, with `--image FILE`, `update` (the image choice), `update-writing`, `update-confirmed`, `update-rolledback`; `--expect-state` accepts `ready`, `fault`, `safe`, `lost`. Except for Connect, pass an endpoint. `--settle MS` waits before capturing (loop run time needs about a second); `--settings FILE` isolates recent devices. It does not inject faults or provision a supplied device; `unsaved` and `notice` rename (and reboot) the device, so they accept only a `tcp://` vdev endpoint, as do the `update-*` screens (they install firmware).
+The app's `--out DIR` writes four PNGs (2560×1440 and 1920×1080, Dark and Light), waits for live state with a timeout, then disconnects. `--screen` accepts `connect`, `device`, `device-settings` (Device scrolled to the Device settings card), `layout`, `tune`, `monitor`, `drawer`, `dialog`, `rename`, `reset`, `unsaved`, `notice`, `layout-review`, `layout-add-instance`, `layout-add-loop`, `layout-auto-assign` (with `--select TYPE:INSTANCE` for the Layout screens), `monitor-paused`, `monitor-budget` (with `--plot KEY,...`, `--rate LOOP:DIVIDER,...` and `--window S` for the Monitor screens) and, with `--image FILE`, `update` (the image choice), `update-writing`, `update-confirmed`, `update-rolledback`; `--expect-state` accepts `ready`, `fault`, `safe`, `lost`. Except for Connect, pass an endpoint. `--settle MS` waits before capturing (loop run time needs about a second); `--settings FILE` isolates recent devices. It does not inject faults or provision a supplied device; `unsaved` and `notice` rename (and reboot) the device, so they accept only a `tcp://` vdev endpoint, as do the `update-*` screens (they install firmware).
 
 Remote screens (H3b-1) go through `drivelink-agent`: `--agent HOST:PORT --token T --device ALIAS` (`--client-name`, `--take-lease`) with `device`, `tune`, `monitor` or `drawer`, and `agent-connect` (the Agent tab's device listing; `--agent`/`--token` optional), `agent-failure` (the failed connect), `lease-take`, `lease-release`, `revoked` (these sit on Device, or on Tune with `--tune`) and `live-edit` (`--live-edit KEY=VALUE`, on Tune with `--tune`, else Layout). With `--take-lease` the app prints `GUI LEASE MINE` once the lease is this window's so a script can sequence another client. The Linux-only `host/gui/tests/remote_scenarios.py` (not a ctest) provisions one sample vdev, starts the agent and raw clients that play ROS or a second GUI (`agent_integration.RawClient`) and renders sixteen G6 states into `OUT/<scenario>/`; in WSL: `python3 host/gui/tests/remote_scenarios.py --gui $B/gui/app/drivelink-gui --vdev $B/vdev/drivelink-vdev --agent $B/agent/drivelink-agent --out DIR [--only NAME...]`.
 
@@ -98,4 +116,4 @@ $env:PATH = 'C:\Qt\Tools\mingw1310_64\bin;C:\Qt\6.12.0\mingw_64\bin;' + $env:PAT
 python host/gui/tests/scenarios.py --gui host/superbuild/build/windows-mingw/gui/drivelink-gui.exe --vdev host/superbuild/build/windows-mingw/vdev/drivelink-vdev.exe --backend host/superbuild/build/windows-mingw/gui/gui_backend_tests.exe --out build/gui-scenarios
 ```
 
-The script defaults to offscreen/software rendering, runs the backend checks when `--backend` is supplied, and renders thirty-nine scenarios, the last four the firmware update screens (it writes a non-executable vdev image for them), into separate folders (156 PNGs, dimensions checked). The Layout and Monitor scenarios first build the G7b three-loop sample on vdev with `drivelink-cli` (next to vdev, or `--cli`), save and reboot it, and stage changes for the pending ones; `--only NAME...` picks some. `--smoke` renders only Connect and Device; CTest uses that subset on both OSes. Use the CTest-resolved executable paths on Linux (`ctest --preset linux -N -V -R '^gui-'` from `host/superbuild`).
+The script defaults to offscreen/software rendering, runs the backend checks when `--backend` is supplied, and renders four dimension-checked PNGs per scenario into separate folders. It writes a non-executable vdev image for the firmware update scenarios. The Layout and Monitor scenarios first build the G7b three-loop sample on vdev with `drivelink-cli` (next to vdev, or `--cli`), save and reboot it, and stage changes for the pending ones; `--only NAME...` picks some. `--smoke` renders only Connect and Device; CTest uses that subset on both OSes. Use the CTest-resolved executable paths on Linux (`ctest --preset linux -N -V -R '^gui-'` from `host/superbuild`).

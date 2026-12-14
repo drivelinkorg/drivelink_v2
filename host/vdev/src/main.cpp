@@ -253,7 +253,7 @@ struct Server
     uint64_t scenario_sequence=0;
     int64_t scenario_poll=0;
     unsigned slow_ms=0;
-    unsigned drop_config_reply=0;
+    unsigned drop_config_reply=0,drop_set_reply=0;
     unsigned drop_disarm=0,drop_arm_reply=0,drop_reboot=0,drop_action_reply=0;
     unsigned drop_confirm=0,drop_confirm_reply=0;
     uint64_t disarm_requests=0,reboot_requests=0,action_requests=0,confirm_requests=0;
@@ -385,6 +385,10 @@ struct Server
                 if(drop_confirm) {--drop_confirm;return;}
             }
             const auto n = commands->handle({frame.payload, frame.len}, reply);
+            if(drop_set_reply && frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::Param) &&
+               frame.payload[3]==static_cast<uint8_t>(p::defs::ParamOp::Set) && --drop_set_reply==0) {
+                (void)commands->takeAfterReply();return;
+            }
             // A trial that was confirmed, with its reply lost.
             if(confirm && drop_confirm_reply && --drop_confirm_reply==0) {(void)commands->takeAfterReply();return;}
             // An action that ran, with its reply lost.
@@ -496,6 +500,7 @@ struct Server
         else if(action=="resume") {link_stalled=false;}
         else if(action=="slow") {unsigned ms=0;if(command>>ms && ms<=1000) {slow_ms=ms;}}
         else if(action=="drop-config-reply") {unsigned n=0;if(command>>n && n<=32) {drop_config_reply=n;}}
+        else if(action=="drop-set-reply") {unsigned n=0;if(command>>n && n<=32) {drop_set_reply=n;}}
         else if(action=="drop-disarm") {unsigned n=0;if(command>>n && n<=32) {drop_disarm=n;}}
         else if(action=="drop-arm-reply") {unsigned n=0;if(command>>n && n<=32) {drop_arm_reply=n;}}
         else if(action=="loop-stall") {

@@ -7,6 +7,7 @@
 #include "test_support.hpp"
 #include <drivelink/protocol/core_codec.hpp>
 #include <drivelink/protocol/framing.hpp>
+#include <drivelink/protocol/gen/diag_codes.hpp>
 #include <drivelink/protocol/gen/registry.hpp>
 #include <drivelink/protocol/gen/type_loop.hpp>
 #include <drivelink/protocol/gen/type_system.hpp>
@@ -648,6 +649,99 @@ private slots:
         catch(const Error &e) {QFAIL(e.what());}
         for(const auto &g:after.groups) {QVERIFY2(!(g.kind==GroupKind::Subscription && g.configured),qPrintable(QString::number(g.id)));}
     }
+    void hardwareAllocation() {
+        Fixture fixture;
+        const auto &catalogue=hardwareCatalogue();
+        QVERIFY(catalogue);
+        const auto &encoder=catalogue->types.at(0x22);
+        ModelInstance encoder_entry{{0x22,0,0,0,"encoder"},{}};
+        HardwareEditor weact;
+        weact.type=&encoder;weact.entry=&encoder_entry;weact.board=&hwcaps::kBoardWeactMiniStm32h723;
+        const auto encoder_fields=hardwareFields(encoder);
+        const auto unit=std::ranges::find(encoder_fields, uint16_t(9), &HardwareField::id);
+        QVERIFY(unit!=encoder_fields.end());
+        const auto timers=hardwareChoices({},weact,*unit);
+        const auto names=[&](const auto &choice) {return choice.toMap().value("name").toString();};
+        QVERIFY(std::ranges::any_of(timers,[&](const auto &choice) {return names(choice)=="TIM2";}));
+        QVERIFY(std::ranges::none_of(timers,[&](const auto &choice) {return names(choice)=="TIM5";}));
+
+        {
+            Session session(fixture.endpoint.toStdString());Client client(session);client.info();
+            client.add(0x42,"sim",0);client.add(0x48,"node",0);client.add(0x26,"servo",0);
+            const std::array refs{Ref{0x48,0,1},Ref{0x26,0,14}};
+            const std::array values{defs::wiringRef(0x42,0),defs::wiringRef(0x48,0)};
+            client.set(refs,values);
+            const auto snapshot=DeviceModel(client).snapshot();
+            const std::array reset_pin{Ref{0x48,0,3}};
+            const std::array reset_value{4u};
+            bool checked=false;
+            try {
+                stageAllocation(client,snapshot,reset_pin,reset_value,{},[&] {checked=true;return false;});
+                QFAIL("Allocation staged after the lease guard refused it");
+            } catch(const Error &e) {
+                QVERIFY(checked);
+                QCOMPARE(e.kind,ErrorKind::Rejected);
+            }
+            QCOMPARE(client.get(reset_pin,true).values.front(),255u);
+        }
+        LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
+        QSignalSpy results(&c,&Connection::layoutResult);
+        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && c.snapshot()->status.has_value();}));
+        c.selectNode("38:0");
+        const auto hardware=[&]{return c.layout()["hardware"].toMap();};
+        QVERIFY(hardware()["blocked"].toString().contains("Declare"));
+        QCOMPARE(hardware()["auxLabel"].toString(),QString("node"));
+        c.declareAuxBoard(int(hwcaps::BoardId::Esp32s3AuxDevkitSpi));
+        QVERIFY2(hardware()["blocked"].toString().isEmpty(),qPrintable(hardware()["blocked"].toString()));
+        auto mismatch=*c.snapshot();mismatch.configured=mismatch.pending;
+        constexpr auto code=defs::diag::codes::link_aux::kBoardMismatch;
+        mismatch.diagnostics.push_back({uint8_t(code.source),0,code.code,1,1});
+        QVERIFY(hardwareEditor(*catalogue,mismatch,{0x26,0},{{"node",hwcaps::BoardId::Esp32s3AuxDevkitSpi}}).known_mismatch);
+        const auto rows=hardware()["rows"].toMap();
+        const auto units=rows["38:0:15"].toMap()["choices"].toList();
+        const auto pins=rows["38:0:1"].toMap()["choices"].toList();
+        QVERIFY(std::ranges::any_of(units,[&](const auto &choice) {return names(choice)=="LEDC 0";}));
+        QVERIFY(pins.size()>1);
+        const auto pin=[&]{return valueBits(c.snapshot()->pending.at({0x26,0}).params.at(1));};
+        const auto proposal=[&]{return c.layout()["hardwareProposal"].toMap();};
+        const auto preview=[&](const QStringList &fields) {
+            c.previewHardwareAllocation(fields);
+            return waitFor([&]{return !proposal().isEmpty();});
+        };
+        const QStringList all{"38:0:1","38:0:15","38:0:16"};
+        QVERIFY(preview({"38:0:1"}));
+        QVERIFY(!proposal()["problem"].toString().isEmpty());
+        QVERIFY(proposal()["changes"].toList().isEmpty());
+        QVERIFY(preview(all));
+        QVERIFY2(proposal()["problem"].toString().isEmpty(),qPrintable(proposal()["problem"].toString()));
+        QCOMPARE(proposal()["changes"].toList().size(),3);
+        QVERIFY(!proposal()["warnings"].toStringList().isEmpty());
+        QCOMPARE(pin(),255u);
+        c.cancelHardwareAllocation();
+        c.stageHardwareAllocation();
+        QVERIFY(results.isEmpty());QCOMPARE(pin(),255u);
+
+        QVERIFY(preview(all));
+        c.setParamValue("72:0:3",4);
+        QVERIFY(waitFor([&]{return valueBits(c.snapshot()->pending.at({0x48,0}).params.at(3))==4;}));
+        c.stageHardwareAllocation();
+        QVERIFY(waitFor([&]{return results.size()==1;}));
+        QVERIFY(!results.last().at(1).toBool());
+        QVERIFY2(results.last().at(2).toString().contains("pending layout changed"),qPrintable(results.last().at(2).toString()));
+        QCOMPARE(pin(),255u);
+
+        QVERIFY(preview(all));
+        QVERIFY2(proposal()["problem"].toString().isEmpty(),qPrintable(proposal()["problem"].toString()));
+        fixture.command("drop-set-reply 1");
+        c.stageHardwareAllocation();
+        QVERIFY(waitFor([&]{return results.size()==2;}));
+        QVERIFY(!results.last().at(1).toBool());
+        QVERIFY(results.last().at(2).toString().contains("read back"));
+        QVERIFY(waitFor([&]{return pin()!=255u;}));
+        QVERIFY(!c.snapshot()->configured.contains({0x26,0}));
+        QCOMPARE(valueBits(c.snapshot()->pending.at({0x48,0}).params.at(3)),4u);
+    }
+
     void layoutOperations() {
         Fixture fixture;LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         QSignalSpy results(&c,&Connection::layoutResult);
