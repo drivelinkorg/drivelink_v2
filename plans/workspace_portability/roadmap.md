@@ -104,7 +104,7 @@ the same PR and named in the PR description.
 
 ## P1 — Toolchain locations and the doctor
 
-Design §3 and §4. No dependencies.
+Design §3 and §4. No dependencies. Plan: [phase-p1.md](phase-p1.md).
 
 - `tools/validation/workspace.py`: the resolver (variable, then
   `workspace.local.toml`, then detection), with version checks for Qt
