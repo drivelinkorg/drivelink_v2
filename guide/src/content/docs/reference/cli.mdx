@@ -99,7 +99,7 @@ See [Configure from a file](/drivelink_v2/pc/config/) for the workflow and edito
 | `config diff` | `FILE [--patch] [--reset-defaults] [--force-device]` | Show changes and apply guards. A valid diff exits 0 even with changes. |
 | `config apply` | `FILE [--patch] [--reset-defaults] [--force-device] [--discard-pending] [--allow-safe-mode] [--no-save \| --reboot [--wait [--wait-timeout-ms N]]]` | Apply and save. `--reboot` only reboots when this apply saves reboot-required changes. `--wait` verifies the rebooted device. The default reconnect window is 15 seconds. |
 
-`config plan` fills in pins, units and timers marked `auto`:
+`config plan` fills in pins, units and timers marked `auto` ([Pins, units, and planning](/drivelink_v2/concepts/pins/) has a worked example):
 
 - Offline, name the main board with `--board` or `planning.board`: `esp32s3_devkit` or `weact_mini_stm32h723`. Name each aux node's board with `--aux-board LABEL=BOARD` or `planning.aux_boards`: `esp32s3_aux_devkit_spi` or `esp32s3_aux_devkit_i2c`. Offline, the flags win over the file. Connected, a board you name must match the connected one.
 - Offline, `--patch` needs `--baseline FILE`, a full earlier file whose assignments to keep. `--baseline` and `--uart-link-pins` work only offline, and `--uart-link-pins` only on a UART-linked board. `--expand` needs `--patch` and writes the full merged file instead of a patch.

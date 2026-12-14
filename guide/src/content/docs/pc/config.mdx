@@ -62,7 +62,7 @@ Set a pin, unit or timer to `auto` in the YAML or JSON configuration you want to
 drivelink-cli config plan drive.yaml --board esp32s3_devkit
 ```
 
-Read the report to see which values the planner chose. To write a YAML file you can validate and review, add `--output resolved.yaml`. With an endpoint, planning reads the pending layout from the device. If you use aux controllers, declare each board with `--aux-board LABEL=BOARD` or in `planning.aux_boards`. Check the aux hardware before using a plan that reports an unverified board.
+Read the report to see which values the planner chose. To write a YAML file you can validate and review, add `--output resolved.yaml`. With an endpoint, planning reads the pending layout from the device. If you use aux controllers, declare each board with `--aux-board LABEL=BOARD` or in `planning.aux_boards`. Check the aux hardware before using a plan that reports an unverified board. [Pins, units, and planning](/drivelink_v2/concepts/pins/#let-the-cli-choose-config-plan) covers the options and statuses.
 
 For a patch, pass `--patch`. Add `--baseline previous.yaml` when planning a patch offline. The output is a patch for `config apply --patch`. Add `--expand` to produce a full configuration. See the [CLI reference](/drivelink_v2/reference/cli/#declarative-configuration) for exit codes and options.
 

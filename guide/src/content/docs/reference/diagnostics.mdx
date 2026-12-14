@@ -1,0 +1,160 @@
+---
+title: Diagnostics and crash records
+description: Read the board's diagnostic table, task stacks, heap and last crash in the app and the CLI, decode a crash address, and gather what a problem report needs.
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Use this page when the board reports a fault, resets by itself or starts in safe mode, and you want to find out why. To look up what a single code means, use [Status, fault, and diagnostic codes](/drivelink_v2/reference/codes/#diagnostic-codes).
+
+## The diagnostic table
+
+The board keeps a table of 254 diagnostic slots until it reboots. Each slot holds one code, for one instance where the code belongs to a module, with its state and a count:
+
+- **Occurred:** the code has happened since boot or since the last clear.
+- **Active:** the condition is still present. Only codes that can clear have this state.
+- **Count:** how many times it happened.
+
+Each code has a source and a number, a name, a severity (`1` error or `2` warning), a kind and safety flags. The kind says how the board reports it:
+
+| Kind | What the board sends |
+| --- | --- |
+| Record (`0`) | One record each time it happens. |
+| Counter (`1`) | A running total, sent as a change once a second. It carries no record. |
+| Latched (`2`) | A record when the condition starts and a clear when it ends. Its arguments are zero. |
+
+A record carries the time since boot in microseconds, the severity, the source, the instance (`255` for none), the code, an error category, a raw error and two arguments, `arg0` and `arg1`. The arguments mean something different for each code: the [code tables](/drivelink_v2/reference/codes/#diagnostic-codes) list them.
+
+The error category is the same on every board: `0` ok, `1` fail, `2` no memory, `3` invalid argument, `4` invalid state, `5` timeout, `6` busy, `7` not found, `8` not supported and `9` I/O. The raw error is the chip's own error value, such as the ESP-IDF error code on the ESP32-S3. An error the board can't classify has category `1` and keeps its raw value.
+
+The table keeps only the state and the count. A record's category, raw error and arguments reach you only if you are watching events when it happens.
+
+Clearing the table resets the occurred state and the counts. It never clears an active condition and never acknowledges a fault.
+
+## Read them in the app
+
+On **Device**:
+
+- The identity card shows **Last reset**, such as **Power on**, **Panic** or **Task watchdog**, and the **Build id** of the running firmware.
+- The **Faults** card counts entries that are **active** and those that happened **since boot**. Select **Open faults** to see the entries. Each shows its name, source, instance, code in hex, severity and the number of occurrences, with **Active**, **Disarms** and **Blocks arm** tags. With no entries the panel reads **No diagnostic entries since boot**. Connected through an agent, the panel lists the board's entries under **This connection** and the device events that the agent recorded under **Agent history**.
+- The **System diagnostics** card stays empty until you select **Read diagnostics**. It then lists each task with its free stack, such as `1832 bytes free`. Loops show as **Loop 0**, **Loop 1** and so on, with the CPU they run on, such as `· CPU 1`. If the board last reset after a crash, **Last crash** shows `Panic at 0x… · CPU n · task` or the same with **Watchdog**.
+
+The app doesn't show error categories, raw errors, record arguments or the heap. Use the CLI for those.
+
+## Read them with the CLI
+
+| Command | What it prints |
+| --- | --- |
+| `diag-info` | `uptime_us`, `reset_reason`, `instances_ok`, `instances_failed`, `safe_mode`, `records_dropped`, `events_tx_dropped` and `firmware_version`. |
+| `diag-entries` | One row per used slot: `source`, `instance`, `code`, `state` (`1` occurred, `2` active, `3` both) and `count`. |
+| `events [COUNT]` | Diagnostic events as they happen. A record has `kind` `1` and the fields `timestamp_us`, `severity`, `source`, `instance`, `code`, `error_category`, `error` (the raw error), `arg0` and `arg1`. `kind` `2` is a counter change, `3` a cleared condition and `4` a boot. |
+| `codes` | Every code the board knows: `source`, `code`, `name`, `severity`, `kind` and `flags` (`1` clears, `2` blocks arm, `4` disarms). |
+| `diag-clear` | Clears occurred states and counts, as described above. |
+| `task-stats` | One row per task: `name`, `free_bytes` of stack, and the core placement fields `requested`, `initial`, `initial_cpu`, `effective` and `cpu`. A placement of `-1` means any core and `-2` unavailable; only loops report one. |
+| `heap-stats` | `free_bytes`, `min_free_bytes` (the lowest since boot) and `largest_free_bytes`. |
+| `crash-record` | The last reset and, after a crash, where it happened. See [Crash records](#crash-records). |
+
+```sh
+drivelink-cli --endpoint serial://COM3 diag-entries
+drivelink-cli --endpoint serial://COM3 --json events
+```
+
+Replace `serial://COM3` with your port, such as `serial:///dev/ttyACM0` on Ubuntu. Start `events` before you repeat the problem, and stop it with `Ctrl+C`. Only one program can open a serial port, so close the app first. Through an agent, the app and the CLI can both connect: add `--device` and the token as in the [CLI reference](/drivelink_v2/reference/cli/).
+
+## Crash records
+
+When the board resets after a panic or a watchdog, it keeps a crash record for the next boot. `crash-record` prints:
+
+| Field | Meaning |
+| --- | --- |
+| `reset_reason` | Why the board last reset, numbered as on the [codes page](/drivelink_v2/reference/codes/#diagnostic-codes): `4` panic, `5` interrupt watchdog, `6` task watchdog, `7` other watchdog. |
+| `kind` | `0` reset reason only, `1` panic, `2` watchdog. The fields below appear only for `1` and `2`. |
+| `cpu` | The core that crashed. |
+| `pc` | The code address where it crashed, as a decimal number. |
+| `cause`, `address` | The processor's fault cause and the memory address it tried to use. |
+| `task` | The firmware task that was running, by its own task name. |
+| `elf_sha256` | The SHA-256 of the firmware build that crashed. |
+
+The record lasts only for the boot right after the crash. Any later reset, including **Exit safe mode** or switching the power off, leaves the reset reason alone. Read the record before you restart the board.
+
+<Aside type="tip">
+  The first 16 hex digits of `elf_sha256` are that build's **Build id**. If they match the **Build id** on **Device**, the crash happened in the firmware that is running now.
+</Aside>
+
+## Decode a crash address
+
+The address tells you which function crashed. To turn it into a source line, you need the ELF file of the exact build that crashed. On the ESP32-S3 it is `drivelink.elf` in the firmware ZIP.
+
+<Steps>
+
+1. Find the firmware ZIP of the build that crashed, on [Downloads](/drivelink_v2/downloads/) or that release's own page. Open its `SHA256SUMS` and check that the line for `drivelink.elf` matches `elf_sha256` from the crash record. Any other ELF gives wrong answers.
+
+2. Get the address in hex. The app's **Last crash** row already shows it, such as `0x42012345`. The CLI prints `pc` in decimal, so convert it:
+
+   <Tabs syncKey="os">
+     <TabItem label="Windows">
+       ```powershell
+       '0x{0:x}' -f 1107370821
+       ```
+     </TabItem>
+     <TabItem label="Ubuntu">
+       ```sh
+       printf '0x%x\n' 1107370821
+       ```
+     </TabItem>
+   </Tabs>
+
+   You should see `0x42012345`. The decoder reads every address as hex, so a decimal number gives a wrong line without an error.
+
+3. In a terminal with the ESP-IDF tools, run the Xtensa `addr2line` on the ELF:
+
+   ```sh
+   xtensa-esp32s3-elf-addr2line -pfiaC -e drivelink.elf 0x42012345
+   ```
+
+   It prints the function name and the source file and line.
+
+</Steps>
+
+If you build the firmware from source, `tools/jtag.py decode` does the matching for you. It reads a crash record from the CLI, finds the ELF whose SHA-256 matches, and refuses when none does. It also finds STM32H723 builds and uses the Arm `addr2line` for them. Run it from the repository root:
+
+```sh
+drivelink-cli --endpoint serial://COM3 --json crash-record | python tools/jtag.py decode --elf drivelink.elf
+```
+
+Leave out `--elf` to search only your own build folders. See [Development](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md) for the toolchain setup.
+
+## Safe mode
+
+After three crash resets in a row, the board starts in [safe mode](/drivelink_v2/concepts/safety/#safe-mode): no loop runs and **ARM** is refused. The safe-mode boot still holds the record of the last crash. Read it and the task stacks before you select **Exit safe mode**, because the reboot clears the record. [The board resets or starts in safe mode](/drivelink_v2/troubleshooting/#the-board-resets-or-starts-in-safe-mode) lists what to check next.
+
+## Board differences
+
+| | ESP32-S3 | STM32H723 | Virtual device |
+| --- | --- | --- | --- |
+| Tasks | `main`, `link_rx`, `link_tx`, `diag`, `timer`, `core_cfg` and `core_loop_N`. Loops run on CPU 0 or 1 | The same plus `usb_service` and `watchdog`. Loops run on CPU 0 | Loops only, with `0` bytes free and placement `-2` (unavailable) |
+| `heap-stats` | Zeros: the board doesn't report its heap | The RTOS heap | Zeros |
+| Crash record | Panic and watchdog. `cause` and `address` are zero for a watchdog or an abort | Panic and watchdog. `cause` is the fault status register and `address` the faulting address when known | Never: always reset reason `0`, kind `0` |
+| Reset reason | As ESP-IDF reports it | Mapped from the chip's reset flags | `0`, or `1` after a simulated crash reset |
+| ELF for decoding | `drivelink.elf` in the firmware ZIP | Your own build: there is no released image. See [STM32H723](/drivelink_v2/reference/h723/) | None |
+
+The task name in a crash record is the firmware's own name for the task. On the ESP32-S3, the serial receive task shows as `uart_rx` there and as `link_rx` in `task-stats`. A stack overflow on the STM32H723 can lock the core until its watchdog resets it, and then no crash record is written. The [virtual device](/drivelink_v2/reference/vdev/) lists its other differences.
+
+## Report a problem
+
+When you [report a problem](/drivelink_v2/about/), include:
+
+- The firmware version, **Build id**, **Board** and **Last reset** from **Device**, and the app or CLI version.
+- What you did, what you expected and what happened, with the exact error.
+- The output of these commands, run before you restart the board:
+
+```sh
+drivelink-cli --endpoint serial://COM3 --json diag-info
+drivelink-cli --endpoint serial://COM3 --json diag-entries
+drivelink-cli --endpoint serial://COM3 --json crash-record
+drivelink-cli --endpoint serial://COM3 --json task-stats
+```
+
+- If you can repeat the problem, the `events` output while it happens, and the decoded crash line if you have one.
+
+Remove agent tokens and other secrets before you share output.
