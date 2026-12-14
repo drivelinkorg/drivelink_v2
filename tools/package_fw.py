@@ -110,6 +110,8 @@ def app_slot(table):
                 break
             raise Failure(f'the partition table has no entry magic at {start:#x}')
         if kind == PARTITION_TYPE_APP:
+            if not size:
+                raise Failure(f'the partition table has an empty app partition at {start:#x}')
             sizes.append(size)
     if not sizes:
         raise Failure('the partition table has no app partition')
@@ -119,8 +121,9 @@ def app_slot(table):
 def check_size(app_size, slot):
     """The app's share of its slot in percent; fail past SLOT_PERCENT."""
     if app_size * 100 > slot * SLOT_PERCENT:
-        raise Failure(f'the app is {app_size} bytes, {app_size * 100 / slot:.1f} % of its {slot:#x} slot; '
-                      f'the size check allows {SLOT_PERCENT} % ({slot * SLOT_PERCENT // 100} bytes)')
+        limit = slot * SLOT_PERCENT // 100
+        raise Failure(f'the app is {app_size} bytes, {app_size * 100 / slot:.2f} % of its {slot:#x} slot and '
+                      f'{app_size - limit} bytes over the size check\'s {SLOT_PERCENT} % ({limit} bytes)')
     return app_size * 100 / slot
 
 

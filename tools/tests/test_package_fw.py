@@ -147,6 +147,22 @@ class SizeCheckTest(unittest.TestCase):
     def test_the_4mb_table_has_0x1f0000_app_slots(self):
         self.assertEqual(package_fw.app_slot(TABLE_4MB), 0x1F0000)
 
+    def test_the_fake_4mb_table_is_the_target_s_partitions_csv(self):
+        csv = (package_fw.TARGET / 'partitions.csv').read_text(encoding='utf-8')
+        rows = [[field.strip() for field in line.split(',')] for line in csv.splitlines()
+                if line.strip() and not line.startswith('#')]
+        apps = [(row[0], int(row[3], 16), int(row[4], 16)) for row in rows if row[1] == 'app']
+        self.assertEqual(apps, [('ota_0', 0x20000, 0x1F0000), ('ota_1', 0x210000, 0x1F0000)])
+        self.assertEqual([row[0] for row in rows], ['nvs', 'otadata', 'phy_init', 'ota_0', 'ota_1'])
+
+    def test_a_table_without_its_md5_entry_ends_at_blank_flash(self):
+        no_md5 = TABLE_4MB[:5 * 32] + b'\xff' * (0xC00 - 5 * 32)
+        self.assertEqual(package_fw.app_slot(no_md5), 0x1F0000)
+
+    def test_an_empty_app_partition_fails(self):
+        with self.assertRaisesRegex(Failure, 'empty app partition'):
+            package_fw.app_slot(table((0, 0x10, 0x20000, 0, 'ota_0')))
+
     def test_the_smallest_app_slot_counts(self):
         self.assertEqual(package_fw.app_slot(table((0, 0, 0x10000, 0x300000, 'factory'),
                                                    (0, 0x10, 0x310000, 0x80000, 'ota_0'))), 0x80000)
@@ -164,10 +180,10 @@ class SizeCheckTest(unittest.TestCase):
 
     def test_past_75_percent_fails(self):
         limit = 0x1F0000 * 3 // 4
-        with self.assertRaisesRegex(Failure, r'is 1523713 bytes, 75\.0 % of its 0x1f0000 slot; '
-                                    r'the size check allows 75 % \(1523712 bytes\)'):
+        with self.assertRaisesRegex(Failure, r'is 1523713 bytes, 75\.00 % of its 0x1f0000 slot and '
+                                    r"1 bytes over the size check's 75 % \(1523712 bytes\)"):
             package_fw.check_size(limit + 1, 0x1F0000)
-        with self.assertRaisesRegex(Failure, '100.0 %'):
+        with self.assertRaisesRegex(Failure, r'100\.00 %'):
             package_fw.check_size(0x1F0000, 0x1F0000)
 
 
@@ -250,7 +266,7 @@ class PackageRunTest(unittest.TestCase):
             fake_build(build, 'generic', table((0, 0x10, 0x20000, 0x100, 'ota_0')))
             code, err = self.run_main(['--build', str(build), '--out', str(out)])
             self.assertEqual(code, 1)
-            self.assertIn('the size check allows 75 %', err)
+            self.assertIn("48 bytes over the size check's 75 %", err)
             self.assertFalse(out.exists())
 
     def test_the_default_build_is_the_image_s_directory(self):

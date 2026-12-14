@@ -56,3 +56,25 @@ in a `[skip ci]` commit straight to `esp32s3_images` after the merge.
 ## Deferred to V9
 
 Nothing new.
+
+## Review
+
+An independent review found no blockers. Fixed:
+
+- Design §9 said the `firmware` job builds the images too; it now says
+  `firmware-package` does.
+- The size check's failure message read "75.0 % … allows 75 %" one byte
+  over; it now gives two decimals and the bytes over the limit.
+- An app partition of size 0 raised a traceback; it is now a failure.
+- Tests: a table without its MD5 entry, the fake 4 MB table tied to
+  `partitions.csv`, and an escaped regex.
+
+Left as they are:
+
+- Required status checks naming the removed cells would block PRs; neither
+  `main` nor `esp32s3_images` has branch protection or required checks.
+- A warning in the generic build now stops `firmware-package` before the XiP
+  images build, where the old cells reported each image on its own. Coverage
+  is the same, and a fix shows the next failure.
+- A failed size check leaves an earlier run's package of the same version in
+  place, as the packager's other pre-checks do.
