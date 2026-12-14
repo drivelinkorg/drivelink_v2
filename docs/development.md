@@ -513,7 +513,9 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
   guide/protocol/version files, pull requests touching any input of the `guide`
   check, and `workflow_dispatch`. Pull requests get their own concurrency group;
   deploys from `main` share `pages`. It installs Node 22
-  (cached on `guide/package-lock.json`), checks out `gh-pages` (when present),
+  (cached on `guide/package-lock.json`), runs the guide and GUI Theme generator
+  tests (the Theme tests with `DRIVELINK_REQUIRE_NODE=1`, so the
+  `export_tokens.js` hash parity test can't skip), checks out `gh-pages` (when present),
   runs `tools/guide.py prepare --from-published build/gh-pages` (reusing the
   published light/dark GUI screenshots and Web Flasher firmware), `npm ci`,
   `npm run build`, and `tools/guide.py check`. On non-PR events it combines the

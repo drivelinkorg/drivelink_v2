@@ -7,7 +7,7 @@ The Figma design (phases G0–G8, 2026-11-11 to 2026-11-15) is complete and buil
 Read with [host-architecture.md](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/host-architecture.md), section "`drivelink-gui` (Qt/QML)", and [firmware-architecture.md](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/firmware-architecture.md) for what the device exposes (arming, faults, params, groups, capture, test signals, layout, safe mode, OTA).
 
 **Figma files** (team `drivelink`):
-- Design: [DriveLink GUI](https://www.figma.com/design/49NRHfKe8rOoVlloLLCqLh). Pages: Cover, G0 Foundations, G1 Wireframes, G2 Design system, Screens – Local, Screens – Remote, Custom panels, Prototype. How an agent finds a screen or component is in the [Figma guide](design-figma.md).
+- Design: [DriveLink GUI](https://www.figma.com/design/49NRHfKe8rOoVlloLLCqLh). Pages: Cover, G0 Foundations, G1 Wireframes, G2 Design system, Screens – Local, Screens – Remote, Custom panels. How an agent finds a screen or component is in the [Figma guide](design-figma.md).
 - Flows: [DriveLink GUI – Flows](https://www.figma.com/board/bB3a7SnibAjHCvw6wuLPlO) (FigJam). The screen map and the key flows, one section each.
 
 ## Decisions

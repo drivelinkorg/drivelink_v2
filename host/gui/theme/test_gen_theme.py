@@ -3,6 +3,7 @@ import contextlib
 import copy
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -241,7 +242,9 @@ class GenThemeTest(unittest.TestCase):
         self.assertTrue(out.getvalue().startswith('match\nhash differs'))
         self.assertIn('"group":"Size"', out.getvalue())
 
-    @unittest.skipUnless(shutil.which('node'), 'node not installed')
+    # docs.yml sets DRIVELINK_REQUIRE_NODE=1 so this runs in CI; elsewhere it skips without Node.
+    @unittest.skipUnless(shutil.which('node') or os.environ.get('DRIVELINK_REQUIRE_NODE') == '1',
+                         'node not installed')
     def test_export_script_matches_python(self):
         tokens = minimal()
         # Non-ASCII text and a number that Python and JavaScript write differently.

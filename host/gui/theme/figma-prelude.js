@@ -32,7 +32,8 @@ const sp=(nd,k,n)=>nd.setBoundVariable(k,V(n));
 const pad=(nd,h,v)=>{sp(nd,"paddingLeft","space/"+h);sp(nd,"paddingRight","space/"+h);sp(nd,"paddingTop","space/"+v);sp(nd,"paddingBottom","space/"+v);};
 const gap=(nd,g)=>sp(nd,"itemSpacing","space/"+g);
 const rad=(nd,r)=>{for(const k of ["topLeftRadius","topRightRadius","bottomLeftRadius","bottomRightRadius"]) sp(nd,k,"radius/"+r);};
-const fixH=(nd,n)=>{nd.counterAxisSizingMode="FIXED"; nd.resize(nd.width,val(n)); sp(nd,"height",n);};
+// fixH(frame, "size/control") fixes an auto-layout frame's height to a size variable, either direction.
+const fixH=(nd,n)=>{nd.layoutSizingVertical="FIXED"; nd.resize(nd.width,val(n)); sp(nd,"height",n);};
 
 // Text with a style and a colour variable; trunc() makes it one line with an ellipsis.
 const txt=(ch,st,col)=>{const t=figma.createText(); t.textStyleId=TS[st]; t.characters=ch; fill(t,col); t.name=ch.length<28?ch:"text"; return t;};
@@ -52,8 +53,8 @@ const icon=(nm,col,size=16)=>{const c=ICON[nm]; if(!c) throw new Error("no icon 
 // comp() is for single components such as Menu, NavRail and Tooltip.
 const SET=n=>{const s=g2.findOne(x=>x.type==="COMPONENT_SET"&&x.name===n); if(!s) throw new Error("no set "+n); return s;};
 const inst=(set,variant)=>{const c=SET(set).children.find(c=>c.name===variant); if(!c) throw new Error(set+": no "+variant); return c.createInstance();};
-const comp=n=>g2.findOne(x=>x.type==="COMPONENT"&&x.name===n);
-const setP=(i,o)=>{const m={}; for(const [n,v] of Object.entries(o)){const k=Object.keys(i.componentProperties).find(k=>k.split("#")[0]===n); if(k) m[k]=v;} i.setProperties(m);};
+const comp=n=>{const c=g2.findOne(x=>x.type==="COMPONENT"&&x.parent.type!=="COMPONENT_SET"&&x.name===n); if(!c) throw new Error("no component "+n); return c;};
+const setP=(i,o)=>{const ks=Object.keys(i.componentProperties), m={}; for(const [n,v] of Object.entries(o)){const k=ks.find(k=>k.split("#")[0]===n); if(!k) throw new Error(i.name+": no property "+n+" (has "+ks.map(k=>k.split("#")[0]).join(", ")+")"); m[k]=v;} i.setProperties(m);};
 
 // Light or Dark on a frame: await mode(frame, "Light").
 const mode=async(nd,name)=>{for (const c of await figma.variables.getLocalVariableCollectionsAsync()){const m=c.modes.find(m=>m.name===name); if(m){nd.setExplicitVariableModeForCollection(c,m.modeId); return nd;}} throw new Error("no mode "+name);};
