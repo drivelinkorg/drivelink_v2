@@ -18,8 +18,9 @@ sub-phases gets one row per sub-phase.
 | A3 | Runner, evidence, stack gate, safety rule text ([plan](phase-a3.md)) | merged | [#204](https://github.com/taruntom1/drivelink_v2/pull/204) |
 | A4 | Conformance suite, affected selection ([plan](phase-a4.md)) | merged | [#208](https://github.com/drivelinkorg/drivelink_v2/pull/208) |
 | B1 | Nightly and dispatched runs ([plan](phase-b1.md)) | merged | [#209](https://github.com/drivelinkorg/drivelink_v2/pull/209) |
-| C1 | Fixture firmware skeleton, protocol, reset lines, harness v1 ([plan](phase-c1.md)) | in review | [#252](https://github.com/drivelinkorg/drivelink_v2/pull/252) |
-| C2 | Capture, GPIO, quadrature, fixture tests | planned | |
+| C1 | Fixture firmware skeleton, protocol, reset lines, harness v1 ([plan](phase-c1.md)) | merged | [#252](https://github.com/drivelinkorg/drivelink_v2/pull/252) |
+| C2a | Capture, GPIO, quadrature, Protocol v2, FixtureClient v2 ([plan](phase-c2a.md)) | in progress | |
+| C2b | Harness v1 signal wiring, fixture HIL tests, reset recovery, nightly | planned | |
 | D | Plant, BNO055 and UART emulators | planned | |
 | E | Aux bus tap and fault injection | planned | |
 | Promote | `hil_automation` → `aux_controller` (#220), then `main` with the aux promote | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |
