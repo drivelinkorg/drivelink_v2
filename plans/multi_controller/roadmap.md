@@ -504,6 +504,8 @@ See the [M12c checklist](phase-m12c.md).
 
 ## M13 — GUI pin pickers and auto-assign
 
+See the [M13 checklist](phase-m13.md).
+
 - **Scope:** capability-filtered pin and unit pickers in the layout editor,
   and auto-assign with fixed choices locked. Unit params show peripheral
   names (MCPWM n, PCNT n, LEDC n, TIMn, I2Cn, SPIn) from the type needs M12

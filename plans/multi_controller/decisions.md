@@ -200,3 +200,4 @@ An independent reviewer (a fresh agent that hadn't seen the discussion) checked 
 | D-136 | Aux | **Require declarations when connected aux identities are unavailable.** Report the declaration as unverified. Defer live identity verification until a read-only source is available. | yes |
 | D-137 | CLI | **Offer a plan-only UART override offline.** Reserve the requested pair using the M12b SDK. Ordinary config files continue to exclude link settings. | yes |
 | D-138 | CLI | **Use exit 2 for infeasible allocation and 4 for exhausted search.** Both preserve the destination. Optimal and feasible allocations exit 0. | yes |
+| D-139 | GUI | **Review allocations for one selected instance before staging.** Reserve fixed claims and allow independent assignments in unfinished layouts. Aux declarations carry an unverified warning, and known mismatches block planning for the affected node. Stage confirmed assignments in the pending layout. | yes |
