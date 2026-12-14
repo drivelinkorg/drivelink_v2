@@ -27,7 +27,7 @@ phase. The phase's planning stage re-rates it.
 | V3 | Packaging and image names | V1 | 3 | 7 | planned | |
 | V4 | CI matrix and size check | V3 | 3 | 6 | planned | |
 | V5 | Pin groups in hwcaps and at boot | V0 | 6 | 8 | merged | [#271](https://github.com/drivelinkorg/drivelink_v2/pull/271) |
-| V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | in review | on the branch |
+| V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | in review | [#280](https://github.com/drivelinkorg/drivelink_v2/pull/280) |
 | V7 | HIL runner support | V2 | 4 | 6 | planned | |
 | V8 | Guide | V3, V5 | 2 | 5 | planned | |
 | V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | planned | |
