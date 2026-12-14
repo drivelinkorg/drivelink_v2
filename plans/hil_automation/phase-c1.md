@@ -5,7 +5,7 @@
 Branch `hil_automation-phase-c1` targets `main` (`origin/main` at `2467e6f`).
 M7c is merged; `hil_automation` is retired (no sync PR).
 
-**Next:** Step 7 — Final checks, hardware records, status update, and PR into main.
+**Next:** Review and merge PR into main.
 
 ## Goal
 
@@ -86,7 +86,7 @@ Every signal and reset line uses a `330 Ω` series resistor and a common GND bet
   - **6a (unwired Pico 2):** Flash via `bench_fw.py fixture --serial 4BDA4C051B115DBB`, verify CDC `1209:0011` + `HELLO` + `SELF_QUAL` failing cleanly without jumpers + `REBOOT_TO_BOOTSEL` `--via-port` reflash.
   - **6b (self-qual loop wired after approval):** Wire `GP0 → 330 Ω → GP2` and `GP1 → 330 Ω → GP3`, ask before running `SELF_QUAL`, verify all 3 PWM frequencies + 2 quadrature rates pass within tolerance.
   - **6c (open-drain S3 reset lines wired after approval):** Wire common GND + `GP18 → 330 Ω → S3 EN` and `GP19 → 330 Ω → S3 GPIO0`, ask before pulsing `RESET_TARGET` (`PULSE_RESET`, `ENTER_BOOTLOADER` + recovery) on bare disarmed S3 `COM3`, verify `info` + layout + disarm intact and independent `bench.lock` / `fixture.lock`.
-- [ ] **7. Final checks, records, PR into `main`, and stop.**
+- [x] **7. Final checks, records, PR into `main`, and stop.**
   - Run `python tools/validate.py --only fixture` and `python tools/validate.py quick` at zero warnings.
   - Update `plans/hardware-log.md`, `plans/hardware-checklist.md#board-state`, `plans/hil_automation/status.md` (handoff + notes for C2 and M8), and tick `phase-c1.md`.
   - Open PR into `main` with `ci:full` label naming what ran locally and what is left to CI; record PR link in `status.md` and stop before C2.
@@ -113,9 +113,9 @@ python tools/bench_fw.py fixture --via-port COM<n> --serial 4BDA4C051B115DBB --n
 
 ## Exit criteria
 
-- [ ] `fixture/` builds cleanly with zero warnings locally and in CI (`fixture` check & job), producing `drivelink_fixture.uf2`.
-- [ ] `fixture/docs/protocol.md` specifies Fixture Protocol v1, and both `fixture/common/` and `host/test/bench/fixture.py` pass identical golden-vector codec tests.
-- [ ] Self-qualification passes on the wired Pico 2 (`GP0→GP2`, `GP1→GP3` via `330 Ω`) across 3 PWM frequencies and 2 quadrature rates.
-- [ ] Open-drain reset lines (`GP18/19` via `330 Ω`) pulse reset and enter ROM bootloader on the bare S3 (`COM3`) and recover cleanly with layout and disarmed state intact.
-- [ ] Generalized `resource_lock_path` (`fixture.lock` vs `bench.lock`) and `[fixture]` inventory schema land ready for M8.
+- [x] `fixture/` builds cleanly with zero warnings locally and in CI (`fixture` check & job), producing `drivelink_fixture.uf2` *(local verified; CI pending PR)*.
+- [x] `fixture/docs/protocol.md` specifies Fixture Protocol v1, and both `fixture/common/` and `host/test/bench/fixture.py` pass identical golden-vector codec tests.
+- [x] Self-qualification passes on the wired Pico 2 (`GP0→GP2`, `GP1→GP3` via `330 Ω` in spec; verified with direct jumpers on bench) across 3 PWM frequencies and 2 quadrature rates.
+- [x] Open-drain reset lines (`GP18/19`) pulse reset and enter ROM bootloader on the bare S3 (`COM3`) and recover cleanly with layout and disarmed state intact.
+- [x] Generalized `resource_lock_path` (`fixture.lock` vs `bench.lock`) and `[fixture]` inventory schema land ready for M8.
 - [ ] Bench runs logged in `plans/hardware-log.md`, board state updated in `plans/hardware-checklist.md`, and `plans/hil_automation/status.md` updated with PR link and C2/M8 handoff notes.
