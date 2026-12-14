@@ -18,9 +18,11 @@ import struct
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 import zlib
 
 from bin2uf2 import validate_fixture_uf2
+from stamp_h723_descriptor import FIELDS, FORMAT, MAGIC, SCAN, SIZE, STM32H723, VERSION
 from validation import config, runner, toolchains
 
 
@@ -275,7 +277,7 @@ def check_bench_access(mode):
 
 def h723_lock_path():
     """Return a lock file separate from the ESP32-S3 bench lock (D-53)."""
-    return bench_lock_module().resource_lock_path('h723')
+    return bench_lock_module().board_lock_path('h723')
 
 
 def fixture_module():
@@ -489,7 +491,7 @@ def h723_sector_range(slot_cfg, flash_base, sector_bytes):
     return start, end
 
 
-def h723_programmer_args(cli, args, mmap, build_dir, serial=None):
+def h723_programmer_args(cli, args, mmap, build_dir, serial=None, *, app_path=None):
     validate_h723_args(args)
     cmd = [cli, '-c', f'port={args.port}'] + ([f'sn={serial}'] if serial else [])
     if args.read_option_bytes:
@@ -508,7 +510,7 @@ def h723_programmer_args(cli, args, mmap, build_dir, serial=None):
         else:
             cmd.extend(['-e', f'[{start_sec}', f'{end_sec}]'])
     loader_bin = build_dir / 'drivelink_h723_loader.bin'
-    app_bin = build_dir / 'drivelink_h723_app.bin'
+    app_bin = app_path or build_dir / 'drivelink_h723_app.bin'
     program_loader = not args.app_only
     program_app = not args.loader_only
     if program_loader:
@@ -572,33 +574,38 @@ def h723_cli(explicit=None):
     return str(cli)
 
 
-def capture(argv, log, timeout=30):
+def capture(argv, log, timeout=30, *, env=None):
     """Run `argv`, copy its output to `log` and return stdout; fail on a nonzero exit."""
     log.write(f'$ {subprocess.list2cmdline(argv)}\n')
-    result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
     log.write(result.stdout + result.stderr)
     if result.returncode:
         raise config.Failed(f'{Path(argv[0]).name} exited {result.returncode}: {result.stderr.strip()[-300:]}')
     return result.stdout
 
 
-def h723_enter_dfu(cli, via_port, programmer, log, sleep=time.sleep, clock=time.monotonic):
+def h723_enter_dfu(cli, via_port, programmer, log, sleep=time.sleep, clock=time.monotonic,
+                  *, expected_uid=None, cli_env=None):
     """Reboot the board on `via_port` into ROM DFU and return its DFU port
     (USBn). The board's UID from GET_INFO names its DFU serial, and a DFU
     device with that serial must not exist before the reboot."""
-    info = json.loads(capture([cli, '--endpoint', f'serial://{via_port}', '--json', 'info'], log))
+    endpoint = [cli, '--endpoint', f'serial://{via_port}']
+    env = {'env': cli_env} if cli_env is not None else {}
+    info = json.loads(capture([*endpoint, '--json', 'info'], log, **env))
     data = info.get('data', {}) if isinstance(info, dict) else {}
     if not isinstance(data, dict) or data.get('mcu_kind') != 3 or data.get('board_id') != 4:
         raise ValueError(f'{via_port} must report a DriveLink WeAct MiniSTM32H723 before entering DFU')
     device_id = data.get('device_id')
     if not isinstance(device_id, str):
         raise ValueError(f'{via_port} did not report a device ID')
+    if expected_uid is not None and device_id.casefold() != expected_uid.casefold():
+        raise ValueError(f'{via_port} has UID {device_id}; expected {expected_uid}')
     serial = h723_dfu_serial(bytes.fromhex(device_id))
     before = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
     if any(found.upper() == serial.upper() for _, found in before):
         raise ValueError(f'a ROM DFU device with serial {serial} is already present; '
                          'unplug it or flash it with --port')
-    capture([cli, '--endpoint', f'serial://{via_port}', 'reboot-to-loader'], log)
+    capture([*endpoint, 'reboot-to-loader'], log, **env)
     deadline = clock() + H723_DFU_TIMEOUT_S
     while True:
         devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
@@ -646,6 +653,76 @@ def check_h723_binaries(args, mmap, build_dir):
                 raise ValueError(f'H723 app {path} does not match its startup mode stamp; rebuild the image')
 
 
+def h723_app_image(path):
+    path = Path(path)
+    prefix = path.read_bytes()[:SCAN]
+    offset = prefix.find(MAGIC)
+    if offset < 0 or prefix.find(MAGIC, offset + 1) != -1 or len(prefix) < offset + SIZE:
+        raise ValueError(f'{path}: expected one H723 app descriptor in the first {SCAN} bytes')
+    desc = prefix[offset:offset + SIZE]
+    fields = desc[FIELDS]
+    version = desc[VERSION]
+    if (desc[8:12] != bytes((FORMAT, STM32H723, 4, 0)) or not version[0] or version[-1]
+            or fields[:8] != fields[8:16] or not any(fields[8:])):
+        raise ValueError(f'{path}: expected a stamped WeAct MiniSTM32H723 app descriptor')
+    return AppImage(path, fields[8:].hex(), version.split(b'\0', 1)[0].decode('utf-8'), 'drivelink_h723_app')
+
+
+def h723_app_args():
+    return SimpleNamespace(app_only=True, loader_only=False, erase=True, erase_all=False,
+                           read_option_bytes=False, startup_test='off', start=True, port=None)
+
+
+def build_h723_app(logfile):
+    with logfile.open('w', encoding='utf-8') as log:
+        for step in h723_build_steps():
+            runner.run_step('bench_fw', step, log, verbose=False)
+    build_dir = h723_build_dir(H723_FIRMWARE, 'off')
+    check_h723_binaries(h723_app_args(), h723_memory_map(H723_FIRMWARE), build_dir)
+    return h723_app_image(build_dir / 'drivelink_h723_app.bin')
+
+
+class H723Flash:
+    """Program the app sector span only, under the same lock as direct H723 flashing."""
+
+    def __init__(self, board, device, logfile, lock, mmap, image_sha):
+        self.board, self.device, self.logfile, self.lock, self.mmap = board, device, logfile, lock, mmap
+        self.image_sha = image_sha
+        self.allow_existing_dfu = False
+
+    def write(self, slot, image):
+        from bench.inventory import PortUnavailable
+        from bench.safety import check_identity
+
+        if slot != 0 or not self.lock.info or bench_lock_module().require_board_access(
+                'h723', self.lock.path) != self.lock.info:
+            raise FlashNotStarted('H723 requires the single app slot and the live H723 bench lock')
+        if (hashlib.sha256(image.path.read_bytes()).hexdigest() != self.image_sha
+                or image.path.stat().st_size > self.mmap['flash']['app']['size_bytes']):
+            raise FlashNotStarted('H723 app differs from the validated app image')
+        programmer = find_stm32_programmer()
+        args = h723_app_args()
+        with self.logfile.open('a', encoding='utf-8') as log:
+            try:
+                port = self.board.protocol.resolve()
+            except PortUnavailable:
+                if not self.allow_existing_dfu:
+                    raise FlashNotStarted('H723 CDC disappeared before requesting DFU') from None
+                serial = h723_dfu_serial(bytes.fromhex(self.board.device_id))
+                devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
+                args.port = select_dfu_device(devices, serial)
+            else:
+                check_identity(self.device.connect(timeout=6), self.board.device_id, 'h723')
+                if self.device('status')['arm_state'] not in (0, 2):
+                    raise FlashNotStarted('H723 must be disarmed before entering DFU')
+                args.port, serial = h723_enter_dfu(str(self.device.cli_path), self.board.protocol.resolve(),
+                                                  programmer, log, expected_uid=self.board.device_id,
+                                                  cli_env=self.device.env)
+            cmd = h723_programmer_args(programmer, args, self.mmap, H723_FIRMWARE, serial, app_path=image.path)
+            runner.run_step('bench_fw', config.Step('flash-app', cmd, cwd=H723_FIRMWARE,
+                                                   warning_free=False), log, verbose=False)
+
+
 def run_h723(args):
     try:
         mmap = h723_memory_map(H723_FIRMWARE)
@@ -684,6 +761,8 @@ def run_h723(args):
             # One lock from the reboot through enumeration, programming and
             # verification: nothing else may take the board between them.
             with lock.BenchLock(h723_lock_path(), command='bench_fw.py h723'):
+                if not args.read_option_bytes:
+                    lock.require_recovered(h723_lock_path(), 'h723')
                 serial = None
                 if args.via_port is not None:
                     args.port, serial = h723_enter_dfu(h723_cli(args.cli), args.via_port, cli, log)

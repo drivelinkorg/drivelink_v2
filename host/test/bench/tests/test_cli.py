@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import patch
 
 from bench import CliError, Device, run_json
+from bench.cli import CdcDevice
+from bench.inventory import PortSpec
 
 
 def completed(code=0, stderr='', **fields):
@@ -14,6 +16,18 @@ def completed(code=0, stderr='', **fields):
 class CliTest(unittest.TestCase):
     def setUp(self):
         self.device = Device('cli', 'tcp://127.0.0.1:1234')
+
+    def test_cdc_reconnect_follows_uid_to_new_port_and_never_retries_a_write(self, run):
+        port = PortSpec('h723', usb_serial='1234', usb_id=(0x1209, 0x0010))
+        device = CdcDevice('cli', port)
+        run.return_value = completed(data={'device_id': '1234'})
+        with patch('bench.inventory.find_port', side_effect=['COM10', None, None, 'COM12']) as find:
+            self.assertEqual(device.connect()['device_id'], '1234')
+            with self.assertRaisesRegex(CliError, 'not found'):
+                device('save')
+            self.assertEqual(device.connect()['device_id'], '1234')
+        self.assertEqual([call.args[0][2] for call in run.call_args_list], ['serial://COM10', 'serial://COM12'])
+        self.assertTrue(all(call.args == ('1234', port.usb_id) for call in find.call_args_list))
 
     @patch('bench.cli.time.sleep')
     def test_retries_only_definite_no_effect(self, sleep, run):

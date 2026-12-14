@@ -51,6 +51,34 @@ class InventoryTest(unittest.TestCase):
         explicit = PortSpec(role='main', port='COM9')
         self.assertEqual(explicit.resolve(), 'COM9')
 
+    def test_select_two_boards_and_keep_legacy_s3_default(self):
+        template = EXAMPLE_TOML.read_text(encoding='utf-8')
+        renamed = template.replace('boards.h723', 'boards.weact').replace('unconnected = []', 'unconnected = ["PA0"]')
+        path = self.write_toml(renamed)
+        s3 = load_inventory(path)
+        h723 = load_inventory(path, 'weact')
+        self.assertEqual((s3.main.kind, s3.main.flash), ('esp32s3', 'esptool'))
+        self.assertEqual((h723.main.name, h723.main.kind, h723.main.flash), ('weact', 'h723', 'dfu'))
+        self.assertEqual(h723.harness.stm32_unconnected, ('PA0',))
+        self.assertIsNone(h723.fixture)
+        self.assertIsNone(h723.aux)
+        self.assertEqual(h723.equipment.tags, ('bare',))
+        with self.assertRaisesRegex(ValueError, 'choose from'):
+            load_inventory(path, 'missing')
+        legacy = self.write_toml(template[:template.index('[boards.h723]')]
+                                 + template[template.index('[boards.aux]'):])
+        self.assertEqual(load_inventory(legacy).main, s3.main)
+
+    def test_refuses_h723_mismatched_identity_flash_and_wiring(self):
+        base = EXAMPLE_TOML.read_text(encoding='utf-8')
+        for bad in (base.replace('flash = "dfu"', 'flash = "esptool"'),
+                    base.replace('device_id = "0123456789ABCDEF01234567"', 'device_id = "ABCDEF"'),
+                    base.replace('usb_serial = "0123456789ABCDEF01234567"', 'usb_serial = "fake"'),
+                    base.replace('unconnected = []', 'unconnected = ["PA0", "PA0"]'),
+                    base.replace('tags = ["bare"]', 'tags = ["bare", "fixture"]')):
+            with self.subTest(inventory=bad), self.assertRaises(ValueError):
+                load_inventory(self.write_toml(bad), 'h723')
+
     def test_invalid_schemas_raise_value_error(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')
         cases = (

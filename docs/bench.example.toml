@@ -6,11 +6,30 @@
 name = "desk-1"
 
 [boards.main]
+kind = "esp32s3"
+flash = "esptool"
 # 12-hex device_id reported by `drivelink-cli info`; preflight refuses another board.
 device_id = "02444c010203"
 # USB serial numbers resolve ports dynamically via pyserial; `port = "COM3"` may
 # also be supplied when an adapter has no unique USB serial string.
 protocol = { usb_serial = "5A7B000001", role = "main" }
+
+[boards.h723]
+kind = "h723"
+flash = "dfu"
+# Use the board's complete 24-hex UID for both the link and USB identities.
+device_id = "0123456789ABCDEF01234567"
+protocol = { usb_serial = "0123456789ABCDEF01234567" }
+
+[boards.h723.harness]
+# Populate only with checked, physically unconnected WeAct header pins.
+# M8 uses no H723 outputs. Use STM32 pin names such as "PA0".
+unconnected = []
+
+[boards.h723.equipment]
+tags = ["bare"]
+driver_supply = false
+motor = false
 
 [boards.aux]
 console = { usb_serial = "5A7B000002", role = "aux-console" }

@@ -258,6 +258,41 @@ class H723BenchTest(unittest.TestCase):
 
     UID = bytes.fromhex('1f0041000851333037363634')
 
+    def test_hil_h723_flash_rejects_changed_binary_and_targets_only_matching_app(self):
+        app = self.root / 'normal.bin'
+        identity = bytes.fromhex('ab' * 32)
+        description = bytearray(bench_fw.SIZE)
+        description[:8] = bench_fw.MAGIC
+        description[8:12] = bytes((bench_fw.FORMAT, bench_fw.STM32H723, 4, 0))
+        description[16:19] = b'0.3'
+        description[bench_fw.FIELDS] = identity[:8] + identity
+        blob = bytes(description) + b'app payload'
+        app.write_bytes(blob)
+        image = bench_fw.h723_app_image(app)
+        self.assertEqual(image.elf_sha, identity.hex())
+        uid = self.UID.hex()
+        board = mock.Mock(device_id=uid)
+        device = mock.Mock(cli_path='cli.exe', env={})
+        device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4)
+        device.return_value = {'arm_state': 0}
+        with self.lock.BenchLock(self.h723_lock) as lock:
+            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
+                                        bench_fw.h723_memory_map(self.h723), hashlib.sha256(blob).hexdigest())
+            with mock.patch.object(bench_fw, 'h723_enter_dfu', return_value=('USB2', 'matched')) as dfu, \
+                    mock.patch.object(runner, 'run_step') as run:
+                board.protocol.resolve.return_value = 'COM10'
+                flash.write(0, image)
+                self.assertEqual(dfu.call_args.kwargs['expected_uid'], uid)
+                command = run.call_args.args[1].argv
+                self.assertIn('sn=matched', command)
+                self.assertEqual(command[command.index('-e') + 1:command.index('-w')], ['[1', '7]'])
+                self.assertEqual(command[command.index('-w') + 1:command.index('-w') + 3], [str(app), '0x08020000'])
+                self.assertEqual(command.count('-w'), 1)
+                app.write_bytes(blob + b'changed after preflight')
+                with self.assertRaises(bench_fw.FlashNotStarted):
+                    flash.write(0, image)
+                run.assert_called_once()
+
     def dfu_listing(self, *devices):
         lines = ['=====  DFU Interface   =====']
         for index, serial in devices:

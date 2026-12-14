@@ -64,16 +64,20 @@ def bench_lock_path(override=None):
     return resource_lock_path('bench', override)
 
 
+def board_lock_path(kind, override=None):
+    return resource_lock_path({'esp32s3': 'bench', 'h723': 'h723'}[kind], override)
+
+
 def fixture_lock_path(override=None):
     return resource_lock_path('fixture', override)
 
 
-def recovery_path(path):
-    return path.with_name('bench-recovery.json')
+def recovery_path(path, kind='esp32s3'):
+    return path.with_name({'esp32s3': 'bench-recovery.json', 'h723': 'bench-h723-recovery.json'}[kind])
 
 
-def require_recovered(path):
-    record = recovery_path(path)
+def require_recovered(path, kind='esp32s3'):
+    record = recovery_path(path, kind)
     if record.exists():
         raise RuntimeError(f'unresolved bench recovery: {record}; follow the recovery instructions in it')
 
@@ -225,7 +229,7 @@ def delegated_fixture_owner(path):
     return _delegated_owner(path, FIXTURE_OWNER_ENV, 'fixture')
 
 
-def _require_resource_access(path: Path, owner_env: str, *, check_recovery: bool):
+def _require_resource_access(path: Path, owner_env: str, *, recovery_kind=None):
     owner = read_lock(path)
     if owner is not None:
         if (owner.token and owner.token == os.environ.get(owner_env) and
@@ -237,8 +241,8 @@ def _require_resource_access(path: Path, owner_env: str, *, check_recovery: bool
             return owner
         if not BenchLock(path)._stale(owner):
             raise BenchLock(path)._busy(owner)
-    if check_recovery:
-        require_recovered(path)
+    if recovery_kind:
+        require_recovered(path, recovery_kind)
     return None
 
 
@@ -249,12 +253,16 @@ def require_bench_access(path=None):
     (direct pytest), or a holder of the owner's token (runner children and
     `wsl_serial.py run`). Nothing is acquired.
     """
-    return _require_resource_access(bench_lock_path(path), OWNER_ENV, check_recovery=True)
+    return require_board_access('esp32s3', path)
+
+
+def require_board_access(kind, path=None):
+    return _require_resource_access(board_lock_path(kind, path), OWNER_ENV, recovery_kind=kind)
 
 
 def require_fixture_access(path=None):
     """Refuse fixture I/O while another process owns the fixture lock."""
-    return _require_resource_access(fixture_lock_path(path), FIXTURE_OWNER_ENV, check_recovery=False)
+    return _require_resource_access(fixture_lock_path(path), FIXTURE_OWNER_ENV)
 
 
 def require_fixture_reset_locks():

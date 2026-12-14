@@ -20,7 +20,8 @@ import hil
 import bench_fw
 import wsl_serial
 from bench import Snapshot, load_inventory, write_json
-from bench.lock import LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lock_path, recovery_path
+from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lock_path,
+                        board_lock_path, recovery_path)
 from bench.safety import checked_board
 from bench.stacks import require_baseline
 
@@ -46,6 +47,43 @@ class HilTest(unittest.TestCase):
     def test_collected_cases_match_real_suite_and_only_expression(self):
         cases = hil.collect(self.run, 'test_uart_comm')
         self.assertEqual(len(cases), 22)
+
+    def test_h723_reporting_is_independent_of_s3_lock_and_recovery(self):
+        self.args.board = 'h723'
+        self.args.ci_result = self.run / 'receipt.json'
+        self.args.lock_path = None
+        case = dict(nodeid='test_h723.py::test_h723_cdc', needs=('bare',), image='normal', drives=(),
+                    targets=('bench',), boards=('h723',), checklist=(), pool=None)
+        s3 = self.run / 'bench.lock'
+        with patch.dict(os.environ, {LOCK_ENV: str(s3), 'DRIVELINK_H723_BENCH_LOCK': ''}):
+            h723 = board_lock_path('h723')
+            recovery_path(s3).touch()
+            with BenchLock(s3), patch.object(hil, 'collect', return_value=[case]), \
+                    patch.object(hil, 'available_ports', return_value={'main': None}):
+                self.assertNotEqual(s3, h723)
+                with BenchLock(h723):
+                    self.assertEqual(hil.run(self.args), 0)
+                    self.assertEqual(hil.read_json(self.args.ci_result), {'status': 'busy'})
+                self.assertEqual(hil.run(self.args), 2)
+                report = hil.read_json(Path(hil.read_json(self.args.ci_result)['report_dir']) / 'report.json')
+                self.assertEqual(report['run']['board_kind'], 'h723')
+                self.assertEqual(report['tests'][0]['verdict'], 'deferred')
+                recovery_path(h723, 'h723').touch()
+                self.assertEqual(hil.run(self.args), 3)
+        self.assertTrue(recovery_path(s3).is_file())
+        self.assertTrue(recovery_path(h723, 'h723').is_file())
+
+    def test_h723_selects_pinless_only_and_uses_h723_affected_paths(self):
+        cases = hil.collect(self.run, None)
+        selected = {case['nodeid'] for case in cases if hil.selected(case, 'nightly', 'h723')}
+        self.assertEqual(selected, {'test_conformance.py::test_conformance_pinless', 'test_h723.py::test_h723_cdc',
+                                    'test_h723.py::test_h723_time[idle]', 'test_h723.py::test_h723_time[traffic]',
+                                    'test_h723.py::test_h723_stack'})
+        s3_change = 'firmware/targets/esp32s3/main/main.cpp'
+        h723_change = 'firmware/targets/stm32h723/app/main.cpp'
+        selection = hil.select_affected('origin/main', kind='h723', files=[s3_change, h723_change])
+        self.assertEqual((selection['suite'], selection['only']), ('bare', None))
+        self.assertEqual(selection['matched'], [h723_change])
         self.assertTrue(all(hil.selected(case, 'nightly') for case in cases))
         self.assertFalse(any(hil.selected(case, 'bare-bench') for case in cases))
 
@@ -358,9 +396,9 @@ class HilTest(unittest.TestCase):
 
     def test_restore_fails_closed_on_wrong_board(self):
         device = Mock()
-        device.connect.return_value = {'device_id': 'wrong'}
+        device.connect.return_value = {'device_id': 'wrong', 'firmware_version': '0.3.2'}
         flash = Mock()
-        with self.assertRaisesRegex(RuntimeError, 'wrong board'):
+        with self.assertRaisesRegex(RuntimeError, 'expected physical board'):
             hil.restore_board(device, flash, 0, Mock(), Snapshot('expected', [], [], []), {})
         flash.write.assert_not_called()
 
@@ -513,7 +551,7 @@ class HilTest(unittest.TestCase):
         with patch.object(hil, 'restore_board', side_effect=bench_fw.FlashNotStarted('no esptool')), \
                 patch.object(hil, 'board_unchanged') as unchanged:
             run.restore()
-        unchanged.assert_called_once_with(run.device, run.snapshot, 0, 'b' * 64)
+        unchanged.assert_called_once_with(run.device, run.snapshot, 0, 'b' * 64, 'esp32s3')
         self.assertFalse(run.guard.exists())
         self.assertTrue(report['restore']['unchanged_verified'])
         self.assertEqual(hil.overall(report), 'error')  # the restore itself still failed
@@ -549,7 +587,7 @@ class HilTest(unittest.TestCase):
             calls = []
 
             def connect(self, timeout=20):
-                return {'device_id': '0123456789ab'}
+                return {'device_id': '0123456789ab', 'firmware_version': '0.3.2'}
 
             def __call__(self, op, *args, **kwargs):
                 self.calls.append(op)
@@ -569,7 +607,7 @@ class HilTest(unittest.TestCase):
 
     def test_restore_refuses_to_flash_a_board_that_stays_armed(self):
         board = Mock()
-        board.connect.return_value = {'device_id': '0123456789ab'}
+        board.connect.return_value = {'device_id': '0123456789ab', 'firmware_version': '0.3.2'}
 
         def call(op, *args, **kwargs):
             if op == 'ota-status':

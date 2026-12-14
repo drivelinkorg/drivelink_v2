@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import re
 import sys
@@ -33,20 +34,21 @@ from bench import (  # noqa: E402
 )
 
 from bench.fixture import Capability, ClockReading, FixtureClient, FixtureHello
+from bench.cli import CdcDevice
 from bench.lock import (
     BenchLockError as _FixtureLockError,
-    bench_lock_path,
+    board_lock_path,
     delegated_fixture_owner,
     delegated_owner,
     fixture_lock_path,
     recovery_path,
     require_recovered,
 )
-from bench.safety import checked_board, verify_snapshot
+from bench.safety import check_identity, checked_board, verify_snapshot
 
 VALID_IMAGES = ('normal', 'bench', 'hil-app', 'aux-spi', 'aux-i2c')
 VALID_TARGETS = ('vdev', 'bench')
-_HIL_KWARGS = frozenset({'needs', 'image', 'drives', 'checklist', 'targets', 'pool'})
+_HIL_KWARGS = frozenset({'needs', 'image', 'drives', 'checklist', 'targets', 'pool', 'boards'})
 
 
 @dataclass
@@ -166,6 +168,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption('--probe-async', default=None, help='Optional path to async_probe binary')
     group.addoption('--probe-link', default=None, help='Optional path to link_probe binary')
     group.addoption('--inventory', default=None, help='Path to bench.local.toml (bench target)')
+    group.addoption('--board', default=None, help='Main-board inventory entry (bench target)')
     group.addoption('--hil-collect', default=None, help='Export collected HIL metadata to JSON')
     group.addoption('--inventory-sha', default=None, help='Inventory SHA-256 verified by the runner')
     group.addoption('--image-sha', default=None, help='Expected full running ELF SHA for runner-managed tests')
@@ -208,7 +211,7 @@ def pytest_configure(config: pytest.Config) -> None:
         inv_opt = config.getoption('--inventory')
         inv_path = Path(inv_opt) if inv_opt else (REPO_ROOT / 'bench.local.toml')
         try:
-            inventory = load_inventory(inv_path)
+            inventory = load_inventory(inv_path, config.getoption('--board'))
         except (OSError, ValueError) as exc:
             raise pytest.UsageError(f'failed to load bench inventory {inv_path}: {exc}') from exc
         if inventory.is_powered() and not config.getoption('--allow-powered'):
@@ -218,7 +221,8 @@ def pytest_configure(config: pytest.Config) -> None:
         config._hil_inventory = inventory
         if config.getoption('--lock-held'):
             try:
-                path = bench_lock_path(config.getoption('--lock-path'))
+                kind = inventory.main.kind
+                path = board_lock_path(kind, config.getoption('--lock-path'))
                 config._hil_owner = delegated_owner(path)
                 if inventory.sha256 != config.getoption('--inventory-sha'):
                     raise ValueError('inventory changed after runner preflight')
@@ -227,8 +231,11 @@ def pytest_configure(config: pytest.Config) -> None:
                 if (not config.getoption('--run-snapshot') or not config.getoption('--image-sha')
                         or config.getoption('--image-slot') not in (0, 1)):
                     raise ValueError('runner requires a recovery snapshot and active image identity')
-                record = read_json(recovery_path(path))
+                record = read_json(recovery_path(path, kind))
                 if (record['inventory_sha'] != inventory.sha256 or record['slot'] != config.getoption('--image-slot')
+                        or record.get('kind', 'esp32s3') != kind
+                        or record.get('board', 'main') != inventory.main.name
+                        or record['device_id'] != inventory.main.device_id
                         or Path(record['run']) / 'snapshot.json' != Path(config.getoption('--run-snapshot'))):
                     raise ValueError('runner recovery record does not match this session')
             except (ValueError, OSError, RuntimeError, KeyError) as exc:
@@ -264,6 +271,11 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         targets = _as_str_tuple(marker.kwargs.get('targets', ('vdev', 'bench')), 'targets', item.nodeid)
         if not targets or not set(targets) <= set(VALID_TARGETS):
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil targets={targets!r}')
+        boards = _as_str_tuple(marker.kwargs.get('boards', ('esp32s3',)), 'boards', item.nodeid)
+        if not boards or not set(boards) <= {'esp32s3', 'h723'}:
+            raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil boards={boards!r}')
+        if 'h723' in boards and (image != 'normal' or needs != ('bare',) or drives or marker.kwargs.get('pool')):
+            raise pytest.UsageError(f'{item.nodeid}: H723 HIL requires a normal image and pinless bare testing')
 
         pool = marker.kwargs.get('pool')
         if pool is not None and (
@@ -273,13 +285,16 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                 or len(pool[1]) != len(set(pool[1]))):
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil pool={pool!r}')
         item._hil_metadata = dict(nodeid=item.nodeid, needs=needs, image=image, drives=drives,
-                                  checklist=checklist, targets=targets, pool=pool)
+                                  checklist=checklist, targets=targets, pool=pool, boards=boards)
 
         if target not in targets:
             item.add_marker(pytest.mark.skip(reason=f'target={target} (only for {", ".join(targets)})'))
             continue
 
         if target == 'bench' and inventory is not None:
+            if inventory.main.kind not in boards:
+                item.add_marker(pytest.mark.skip(reason=f'not a {inventory.main.kind} bench case'))
+                continue
             reasons: list[str] = []
             missing_tags = inventory.missing_tags(needs)
             if missing_tags:
@@ -406,7 +421,7 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
     inventory: Inventory = config._hil_inventory
     lock = None
     if not config._hil_owner:
-        lock = BenchLock(bench_lock_path(config.getoption('--lock-path')))
+        lock = BenchLock(board_lock_path(inventory.main.kind, config.getoption('--lock-path')))
         try:
             lock.acquire()
         except BenchLockError as exc:
@@ -415,7 +430,7 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
 
     try:
         if lock is not None:
-            require_recovered(lock.path)
+            require_recovered(lock.path, inventory.main.kind)
         protocol_port = inventory.main.protocol.resolve()
 
         def optional_port(spec):
@@ -432,7 +447,7 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
 
         aux_console_port = optional_port(inventory.aux.console) if inventory.aux and inventory.has_tag('aux-pair') else None
         fixture_port = optional_fixture_port(inventory.fixture) if inventory.has_tag('fixture') else None
-        yield BenchContext(
+        context = BenchContext(
             target='bench',
             cli_path=cli_path,
             vdev_path=None,
@@ -449,6 +464,12 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
             confirm_pins=config.getoption('--confirm-pins'),
             allow_powered=config.getoption('--allow-powered'),
         )
+        if lock is not None and inventory.main.kind == 'h723':
+            with pytest.MonkeyPatch.context() as env:
+                env.setenv('DRIVELINK_H723_BENCH_LOCK', str(lock.path))
+                yield context
+        else:
+            yield context
     finally:
         if lock is not None:
             lock.release()
@@ -474,16 +495,19 @@ def verify_hardware_case(request):
     if ctx.image == 'hil-app':
         yield
         return
-    if not (config._hil_owner or metadata['drives'] or metadata['pool']):
+    if not (config._hil_owner or metadata['drives'] or metadata['pool'] or ctx.inventory.main.kind == 'h723'):
         yield
         return
-    dev = Device(ctx.cli_path, as_endpoint(ctx.protocol_port))
+    if ctx.inventory.main.kind == 'h723':
+        dev = CdcDevice(ctx.cli_path, ctx.inventory.main.protocol)
+    else:
+        dev = Device(ctx.cli_path, as_endpoint(ctx.protocol_port))
     snap_path = config.getoption('--run-snapshot')
     snapshot = Snapshot.from_json(read_json(snap_path)) if config._hil_owner else None
 
     def verify():
         try:
-            _, _, ota = checked_board(dev, ctx.inventory.main.device_id)
+            _, _, ota = checked_board(dev, ctx.inventory.main.device_id, ctx.inventory.main.kind)
             if snapshot:
                 if (ota['elf_sha256'] != config.getoption('--image-sha')
                         or ota['running_slot'] != config.getoption('--image-slot')):
@@ -509,13 +533,12 @@ def device(request: pytest.FixtureRequest, bench: BenchContext) -> Device:
         return dev
 
     assert bench.protocol_port is not None and bench.inventory is not None
-    dev = Device(bench.cli_path, as_endpoint(bench.protocol_port))
+    if bench.inventory.main.kind == 'h723':
+        dev = CdcDevice(bench.cli_path, bench.inventory.main.protocol)
+    else:
+        dev = Device(bench.cli_path, as_endpoint(bench.protocol_port))
     info = dev.connect()
-    expected_id = bench.inventory.main.device_id.lower()
-    if info['device_id'].lower() != expected_id:
-        raise RuntimeError(
-            f"preflight refused wrong board {info['device_id']!r}; expected {expected_id!r}"
-        )
+    check_identity(info, bench.inventory.main.device_id, bench.inventory.main.kind)
     if info['flags'] & 11:
         raise RuntimeError(f"preflight refused dirty/invalid/safe-mode board flags={info['flags']:#x}")
     status = dev('status')

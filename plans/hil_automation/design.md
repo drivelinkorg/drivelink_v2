@@ -182,10 +182,25 @@ The smoke scripts keep their command lines and import shared helpers from
 [bench]
 name = "desk-1"
 
-[boards.main]            # DriveLink
+[boards.main]            # ESP32-S3 (legacy default when kind is omitted)
+kind = "esp32s3"
+flash = "esptool"
 device_id = "…"          # as `info` reports it; preflight refuses another board
 protocol = { usb_serial = "5A7B…", role = "main" }   # CH343 → COMx
-console  = { usb_serial = "…", role = "main-console" }   # native USB
+
+[boards.h723]
+kind = "h723"
+flash = "dfu"
+device_id = "0123456789ABCDEF01234567"
+protocol = { usb_serial = "0123456789ABCDEF01234567" }
+
+[boards.h723.harness]
+unconnected = []         # physically verified STM32 header pin names
+
+[boards.h723.equipment]
+tags = ["bare"]
+driver_supply = false
+motor = false
 
 [boards.aux]             # second S3 devkit
 console = { usb_serial = "…", role = "aux-console" }
@@ -199,7 +214,7 @@ pwm = 39
 dir = 40
 
 [equipment]
-tags = ["bare", "console", "aux-pair"]     # + "fixture", "imu", "motor" …
+tags = ["bare", "aux-pair"]     # + "fixture", "imu", "motor" …
 driver_supply = false    # must be false for any unattended run
 motor = false
 
@@ -207,19 +222,22 @@ motor = false
 usb_serial = "E661…"
 ```
 
-- **Lock.** The primary Git checkout’s `build/hil/bench.lock` is shared
-  across its worktrees. Separate clones can set the same absolute
-  `DRIVELINK_BENCH_LOCK`. The lock records PID, host, command and start
-  time. A3 records stale-owner takeover, guards WSL lending through detach,
-  and reports contention before GUI bench tests open the port.
+- **Lock.** One main-board lock and recovery record per kind, shared across
+  worktrees. The S3 keeps `bench.lock`, and the WeAct uses `bench-h723.lock`.
+  Separate clones use the same absolute `DRIVELINK_BENCH_LOCK` and optional
+  `DRIVELINK_H723_BENCH_LOCK`. Fixture and wired aux workflows hold their own
+  equipment locks alongside the applicable board lock. The lock records PID,
+  host, command and start time. A3 records stale-owner takeover, guards WSL
+  lending through detach, and reports contention before GUI tests open the port.
 
 ## 7. Runner — `tools/hil.py`
 
 ```
-hil.py run [--suite bare|bare-bench|aux-pair|fixture|nightly] [--only EXPR]
-hil.py status            # inventory, ports present, boards answering, lock, last run
+hil.py run [--board NAME] [--suite bare|bare-bench|aux-pair|fixture|nightly] [--only EXPR]
+hil.py status [--board NAME]   # selected board, ports, lock and last run
 hil.py lock | unlock     # show the owner or clear a provably stale lock
-hil.py review RUN        # validate run evidence offline\nhil.py recover RUN       # verify and complete a recorded normal-image restore
+hil.py review RUN        # validate run evidence offline
+hil.py recover RUN       # verify and complete a recorded normal-image restore
 hil.py log RUN [--write] # draft the hardware-log row
 ```
 

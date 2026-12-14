@@ -334,20 +334,25 @@ A change under `.github/`, `tools/validate.py`, `tools/validation/` or `tools/ci
 
 Install pytest and pyserial for the Windows host Python and build the host
 tools. Populate the untracked `bench.local.toml` using
-[the inventory template](bench.example.toml). Verify the ports and unloaded
-wiring before starting. For A3, task stack headroom is queried via `GetTaskStats`
-(`cli task-stats`) over the protocol link and the runner uses the main board only.
+[the inventory template](bench.example.toml). Verify the selected board's
+identity, ports, and unloaded wiring before starting. The runner selects one
+board per invocation and defaults to the ESP32-S3. Stack headroom comes from
+`GetTaskStats` (`cli task-stats`) over the protocol link.
 
     python tools/hil.py status
     python tools/hil.py affected origin/main --json
     python tools/hil.py run --suite bare-bench
+    python tools/hil.py status --board h723
+    python tools/hil.py run --board h723 --suite bare
     python tools/hil.py run --affected origin/main
     python tools/hil.py review RUN
     python tools/hil.py log RUN
 
-`--suite bare` selects normal firmware. `bare-bench` adds the crash, watchdog,
-stall and bench stack cases. `nightly` is a local selector that also includes
-the UART HIL app. Use `--suite nightly --only test_uart_comm` for the UART
+`--suite bare` selects normal firmware. On the S3, `bare-bench` adds the crash,
+watchdog, stall and bench stack cases, and `nightly` also includes the UART HIL
+app and qualified Harness v1. The H723's `bare`, `bare-bench`, and `nightly`
+suites all use the normal app and run pinless conformance, CDC ping, clock
+checks, and stack checks. Use `--suite nightly --only test_uart_comm` for the UART
 campaign alone, or `--suite bare --only test_conformance` for descriptor-driven
 module conformance. `hil.py affected BASE [--worktree] [--json]` inspects and
 `hil.py run --affected BASE [--worktree]` runs the suite and `-k` filter
@@ -357,12 +362,15 @@ and exits 0 without a run folder or log row; a git error exits 3, so pass
 `--suite` instead. Use `--cli PATH` for a host binary outside the default build.
 Writes to the hardware log require an explicit `log RUN --write`. Run folders
 are created beside the shared lock, in the primary checkout's `build/hil/`, from
-any worktree; `--lock-path` moves both. The guarded app-slot flash runs in the
-exported ESP-IDF Python, not the host Python.
+any worktree, or beside the selected board's lock override. The S3's guarded
+app-slot flash runs in the exported ESP-IDF Python. The H723 uses the Arm
+toolchain and STM32CubeProgrammer to flash the app sectors over UID-matched DFU.
 
-The private workflow runs `hil.py run --suite nightly --build-host --ci-result FILE`.
-`--build-host` runs `validate.py --only host-win --force` after taking the
-bench lock. `--ci-result` writes JSON with `status: busy` for a live lock owner,
+The private workflow invokes `hil.py run --suite nightly` once per board at
+the same DriveLink SHA and reports both outcomes. The first invocation that
+builds the host uses `--build-host`, which runs `validate.py --only host-win
+--force` under the board lock. After validation passes, the other invocation
+can reuse that `--cli` build. `--ci-result` writes JSON with `status: busy` for a live lock owner,
 `status: empty` when affected selection finds no work, or `status: reported`
 with the exact `report_dir` and `verdict`. A busy receipt has exit 0. Check
 the receipt status before interpreting the exit code or uploading evidence.
