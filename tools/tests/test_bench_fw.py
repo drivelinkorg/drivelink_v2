@@ -46,7 +46,7 @@ class BenchTest(unittest.TestCase):
             header.parent.mkdir(parents=True, exist_ok=True)
             content = '#define CONFIG_CORE_BENCH_CRASH 1\n' if self.enabled else '/* #undef CONFIG_CORE_BENCH_CRASH */\n'
             content += ''.join(f'#define CONFIG_{x} 1\n' for x in (
-                'PARTITION_TABLE_CUSTOM', 'BOOTLOADER_APP_ROLLBACK_ENABLE', 'ESPTOOLPY_FLASHSIZE_16MB',
+                'PARTITION_TABLE_CUSTOM', 'BOOTLOADER_APP_ROLLBACK_ENABLE', 'ESPTOOLPY_FLASHSIZE_4MB',
                 'USJ_ENABLE_USB_SERIAL_JTAG'))
             content += '#define CONFIG_PARTITION_TABLE_CUSTOM_FILENAME "partitions.csv"\n'
             content += ('#define CONFIG_HEAP_POISONING_COMPREHENSIVE 1\n' if self.debug
@@ -131,6 +131,7 @@ class BenchTest(unittest.TestCase):
         before = self.normal_config.read_bytes()
         self.assertEqual(self.run_main('xip'), 0)
         self.assertIn('SDKCONFIG=build_xip/sdkconfig', self.calls[0].argv)
+        self.assertIn('SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.r8-xip', self.calls[0].argv)
         self.assertEqual(self.normal_config.read_bytes(), before)
         self.calls.clear()
         self.assertEqual(self.run_main('normal'), 1)

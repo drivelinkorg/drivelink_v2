@@ -1,0 +1,120 @@
+"""The ESP32-S3 images: fragments on disk and the generated-config check."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools'))
+import s3_images  # noqa: E402
+
+TARGET = ROOT / 'firmware/targets/esp32s3'
+
+
+def header(*options):
+    return ''.join(f'#define CONFIG_{option} 1\n' for option in options)
+
+
+def settings(path):
+    """{option: value} of a defaults file, `# CONFIG_X is not set` as 'n'."""
+    found = {}
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if line.startswith('CONFIG_'):
+            key, value = line.split('=', 1)
+            found[key[len('CONFIG_'):]] = value
+        elif line.startswith('# CONFIG_') and line.endswith(' is not set'):
+            found[line[len('# CONFIG_'):-len(' is not set')]] = 'n'
+    return found
+
+
+GOOD = {
+    'generic': header('SPIRAM', 'ESPTOOLPY_FLASHSIZE_4MB', 'SPIRAM_MODE_OCT', 'SPIRAM_IGNORE_NOTFOUND'),
+    'r8-xip': header('SPIRAM', 'ESPTOOLPY_FLASHSIZE_4MB', 'SPIRAM_MODE_OCT', 'SPIRAM_XIP_FROM_PSRAM',
+                     'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA'),
+    'r2-xip': header('SPIRAM', 'ESPTOOLPY_FLASHSIZE_4MB', 'SPIRAM_MODE_QUAD', 'SPIRAM_XIP_FROM_PSRAM',
+                     'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA'),
+}
+
+
+class FragmentTest(unittest.TestCase):
+    def test_every_image_s_fragment_exists_and_only_the_images_use_fragments(self):
+        self.assertEqual(s3_images.defaults('generic'), 'sdkconfig.defaults')
+        for image, fragment in s3_images.IMAGES.items():
+            if fragment:
+                self.assertTrue((TARGET / fragment).is_file(), fragment)
+                self.assertEqual(s3_images.defaults(image), f'sdkconfig.defaults;{fragment}')
+        self.assertFalse((TARGET / 'sdkconfig.xip').exists())
+
+    def test_the_base_is_the_generic_image_on_the_4mb_setting(self):
+        base = settings(TARGET / 'sdkconfig.defaults')
+        self.assertEqual(base['ESPTOOLPY_FLASHSIZE_4MB'], 'y')
+        self.assertFalse([key for key in base if key.startswith('ESPTOOLPY_FLASHSIZE_') and key.endswith('MB')
+                          and key != 'ESPTOOLPY_FLASHSIZE_4MB'])
+        self.assertEqual((base['SPIRAM'], base['SPIRAM_MODE_OCT'], base['SPIRAM_IGNORE_NOTFOUND']), ('y', 'y', 'y'))
+        self.assertNotIn('SPIRAM_XIP_FROM_PSRAM', base)
+
+    def test_the_xip_fragments_require_psram_and_only_r2_changes_the_mode(self):
+        for image, mode in (('r8-xip', None), ('r2-xip', 'SPIRAM_MODE_QUAD')):
+            with self.subTest(image=image):
+                found = settings(TARGET / s3_images.IMAGES[image])
+                want = {'SPIRAM_XIP_FROM_PSRAM': 'y', 'SPIRAM_IGNORE_NOTFOUND': 'n'}
+                if mode:
+                    want[mode] = 'y'
+                self.assertEqual(found, want)
+
+    def test_the_hil_app_uses_the_same_flash_setting(self):
+        found = settings(ROOT / 'firmware/test/uart_comm/sdkconfig.defaults')
+        self.assertEqual([key for key in found if key.startswith('ESPTOOLPY_FLASHSIZE_')], ['ESPTOOLPY_FLASHSIZE_4MB'])
+
+
+class CheckTest(unittest.TestCase):
+    def test_each_image_s_own_settings_pass_and_the_others_fail(self):
+        for image in s3_images.IMAGES:
+            for built, content in GOOD.items():
+                with self.subTest(image=image, built=built):
+                    self.assertEqual(not s3_images.problems(image, content), image == built)
+
+    def test_a_missing_setting_is_named(self):
+        content = GOOD['r2-xip'].replace('#define CONFIG_SPIRAM_MODE_QUAD 1\n', '')
+        self.assertEqual(s3_images.problems('r2-xip', content), ['CONFIG_SPIRAM_MODE_QUAD must be on for r2-xip'])
+        content = GOOD['generic'].replace('ESPTOOLPY_FLASHSIZE_4MB', 'ESPTOOLPY_FLASHSIZE_16MB')
+        self.assertEqual(s3_images.problems('generic', content),
+                         ['CONFIG_ESPTOOLPY_FLASHSIZE_4MB must be on for generic',
+                          'CONFIG_ESPTOOLPY_FLASHSIZE_16MB must be off for generic'])
+
+    def test_the_flash_size_override_and_psram_malloc_stay_off(self):
+        for image in s3_images.IMAGES:
+            for option in ('SPI_FLASH_SIZE_OVERRIDE', 'SPIRAM_USE_MALLOC'):
+                with self.subTest(image=image, option=option):
+                    self.assertEqual(s3_images.problems(image, GOOD[image] + header(option)),
+                                     [f'CONFIG_{option} must be off for {image}'])
+
+    def test_fresh_deletes_only_an_xip_image_s_sdkconfig(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)
+            for build in ('build', 'build_r8-xip', 'build_r2-xip'):
+                (target / build).mkdir()
+                (target / build / 'sdkconfig').write_text('old', encoding='utf-8')
+            s3_images.fresh('generic', target)
+            s3_images.fresh('r8-xip', target)
+            self.assertTrue((target / 'build/sdkconfig').exists())
+            self.assertFalse((target / 'build_r8-xip/sdkconfig').exists())
+            self.assertTrue((target / 'build_r2-xip/sdkconfig').exists())
+            s3_images.fresh('r8-xip', target)  # already gone: no error
+            s3_images.fresh('r2-xip', target / 'missing')
+
+    def test_the_cli_exits_nonzero_on_a_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'sdkconfig.h'
+            path.write_text(GOOD['generic'] + '/* #undef CONFIG_SPIRAM_RODATA */\n', encoding='utf-8')
+            with unittest.mock.patch('sys.stdout'):
+                self.assertEqual(s3_images.main(['check', 'generic', str(path)]), 0)
+            with self.assertRaises(SystemExit) as caught:
+                s3_images.main(['check', 'r8-xip', str(path)])
+            self.assertIn('CONFIG_SPIRAM_XIP_FROM_PSRAM must be on for r8-xip', str(caught.exception.code))
+            self.assertIn('delete firmware/targets/esp32s3/sdkconfig', str(caught.exception.code))
+
+
+if __name__ == '__main__':
+    unittest.main()

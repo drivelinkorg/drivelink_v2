@@ -351,7 +351,7 @@ class HilTest(unittest.TestCase):
         flash.program(esp, 1, image, writer)
         self.assertIs(loader.sync_stub_detected, True)
         writer.assert_called_once_with(
-            ['--baud', '460800', 'write_flash', '0x420000', str(app)], esp=loader)
+            ['--baud', '460800', 'write_flash', '0x210000', str(app)], esp=loader)
         writer.reset_mock()
         esp.read_mac.return_value = bytes(6)
         with self.assertRaisesRegex(RuntimeError, 'ROM bootloader did not identify'):

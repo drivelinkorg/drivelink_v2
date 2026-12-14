@@ -144,7 +144,7 @@ def firmware_info(folder, release, strict):
             or not (folder / MERGED).is_file() or (folder / MERGED).stat().st_size == 0):
         raise GuideError('the firmware package needs a merged ESP32-S3 image at offset 0')
     for key, permitted in [('flash_mode', r'qio|qout|dio|dout'),
-                           ('flash_size', r'16MB'), ('flash_freq', r'(20|26|40|80)m')]:
+                           ('flash_size', r'4MB'), ('flash_freq', r'(20|26|40|80)m')]:
         if not re.fullmatch(permitted, settings[key]):
             raise GuideError(f'unexpected firmware setting {key}: {settings[key]}')
     return info
@@ -474,6 +474,9 @@ def prepare_astro(args, *, public_dir=None, output=None):
     info = firmware_info(firmware_dir, release, args.release)
     if info is None and published is not None:
         firmware_dir, info = published_firmware_info(published)
+    # Without a local package: the settings of the published release (16 MB up
+    # to v0.3.x). The ESP32-S3 images' guide work (V8) revisits this once a
+    # 4 MB release is published.
     settings = (info['flash_settings'] if info and info.get('flash_settings') else {
         'flash_mode': 'dio', 'flash_size': '16MB', 'flash_freq': '80m',
     })

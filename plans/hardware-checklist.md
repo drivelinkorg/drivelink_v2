@@ -507,6 +507,23 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
   - Physical `20 ns` pulse waveform on `GP9`/`GP10` (requires oscilloscope or high-speed logic analyzer; C2b accepts Pico generator telemetry + S3 encoder counts).
   - Host-initiated USB bus reset and suspend teardown without removing VBUS power (`pnputil /disable-device` returned `Access is denied.` under the non-admin shell; physical USB unplug/replug and `!dtr` teardowns passed).
 
+## ESP32-S3 images V1: fragments and the 4 MB layout
+
+**Status.** Deferred to [ESP32-S3 images V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last).
+V1 changed the flash layout and added the r8-xip and r2-xip fragments; cloud
+CI builds all three images. The bench S3 (N16R8) is still on the F9 16 MB
+table until a USB flash of `normal` from this branch writes the new one.
+Before the first build on the bench PC, delete `firmware/targets/esp32s3/sdkconfig`,
+`firmware/targets/esp32s3/build_*/sdkconfig` and `firmware/test/uart_comm/sdkconfig`:
+an old one keeps the 16 MB setting, and `bench_fw.py` refuses it.
+
+| Deferred check | Command / equipment | Pass evidence |
+|---|---|---|
+| Generic image boots on the 4 MB table | `python tools/bench_fw.py normal` on the unloaded bench S3 (USB flash writes the bootloader, the 4 MB table and the app) | The board boots, GET_INFO answers, OTA STATUS reports slot capacity `0x1F0000`, and the saved layout and settings in NVS survive. |
+| r8-xip image boots | `python tools/bench_fw.py xip` (V1), or `normal --image r8-xip` (from V2), on the bench S3 | The board boots with XiP from PSRAM and capture gets the PSRAM ring. Restore `normal` afterwards. |
+| r2-xip image on octal PSRAM | The r2-xip build on the N16R8 bench S3 | Boot stops clearly at PSRAM init (quad mode on octal PSRAM), and a USB flash of `normal` restores the board. Running r2-xip itself needs an R2 board (see V9). |
+| OTA from a board on the F9 16 MB table | Bench S3 still on the 16 MB table, `ota_smoke --baseline <16 MB-table build> --candidate <4 MB-configured build>` | The 4 MB-configured app writes, boots and confirms from `ota_1` at 0x420000 behind the old bootloader and table (design §5), and rolls back cleanly. |
+
 ## Board state
 
 On 2026-12-14 the M8 S3 nightly on COM3 finished on the verified normal
