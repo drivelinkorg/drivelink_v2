@@ -509,51 +509,40 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## ESP32-S3 images V1: fragments and the 4 MB layout
 
-**Status.** Deferred to [ESP32-S3 images V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last).
-V1 changed the flash layout and added the r8-xip and r2-xip fragments; cloud
-CI builds all three images. The bench S3 (N16R8) is still on the F9 16 MB
-table until a USB flash of `normal` from this branch writes the new one.
-Before the first build on the bench PC, delete `firmware/targets/esp32s3/sdkconfig`,
-`firmware/targets/esp32s3/build_*/sdkconfig` and `firmware/test/uart_comm/sdkconfig`:
-an old one keeps the 16 MB setting, and `bench_fw.py` refuses it.
+**Status.** Verified on the bench N16R8 S3 (`COM3`, `1cdbd446ff38`) in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) (`2aa6a2a3`); running `r2-xip` on an R2 board and the no-PSRAM fallback remain deferred until an R2/R0 board joins the bench.
 
-| Deferred check | Command / equipment | Pass evidence |
+| Check | Command / equipment | Result / pass evidence |
 |---|---|---|
-| Generic image boots on the 4 MB table | `python tools/bench_fw.py normal --image generic` on the unloaded bench S3 (USB flash writes the bootloader, the 4 MB table and the app) | The board boots, GET_INFO answers, OTA STATUS reports slot capacity `0x1F0000`, and the saved layout and settings in NVS survive. |
-| r8-xip image boots | `python tools/bench_fw.py normal` (r8-xip is the default from V2) on the bench S3 | The board boots with XiP from PSRAM and capture gets the PSRAM ring. |
-| r2-xip image on octal PSRAM | `python tools/bench_fw.py normal --image r2-xip` on the N16R8 bench S3 | Boot stops clearly at PSRAM init (quad mode on octal PSRAM), and a USB flash of `normal` restores the board. Running r2-xip itself needs an R2 board (see V9). |
-| OTA from a board on the F9 16 MB table | Bench S3 still on the 16 MB table, `ota_smoke --baseline <16 MB-table build> --candidate <4 MB-configured build>` | The 4 MB-configured app writes, boots and confirms from `ota_1` at 0x420000 behind the old bootloader and table (design §5), and rolls back cleanly. |
+| Generic image boots on the 4 MB table | `python tools/bench_fw.py normal --image generic` on the unloaded bench S3 | **Passed (V9):** booted (`78bb66085520fa28` / `66641a3f2bbbbb40`), `GET_INFO` v14 (`image: "esp32s3"`), `ota-status` capacity `2031616` (`0x1F0000`), NVS layout intact. |
+| r8-xip image boots | `python tools/bench_fw.py normal` on the bench S3 | **Passed (V9):** booted (`cc7a1baa07c42366`) with XiP from PSRAM, `capture_capacity: 4194304`, F7b 1-ref/SAVE `52/89 us` vs generic `93/421 us`. |
+| r2-xip image on octal PSRAM | `python tools/bench_fw.py normal --image r2-xip` on the N16R8 bench S3 | **Passed negative check (V9):** boot stopped cleanly before `app_main` at PSRAM init (`rst:0xc`); `bench_fw.py normal` restored `r8-xip`. **Deferred:** running `r2-xip` itself and no-PSRAM fallback (no R2/R0 board). |
+| OTA from a board on the F9 16 MB table | Restored 16 MB bootloader + partition table (`0x0`–`0x9000`), erased `otadata`, flashed 4 MB `generic` at `0x20000`, ran `ota_smoke.py` | **Passed (V9):** `ota-status` showed `capacity 4194304`; 4 MB-configured `generic` candidate wrote, booted, confirmed from `ota_1` (`0x420000`), rolled back, preserved NVS; USB `bench_fw.py normal` returned to 4 MB table (`2031616`). |
 
 ## ESP32-S3 images V2: bench_fw.py `--image`
 
-**Status.** Deferred to [ESP32-S3 images V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last).
-V2 replaced `bench_fw.py xip` with `--image generic|r8-xip|r2-xip` on `bench`,
-`normal`, `debug` and `ota-image`, default `r8-xip`, so a plain `normal` now
-flashes r8-xip, and the HIL runner builds r8-xip normal and bench firmware.
-The boot of each image is in the V1 rows above.
+**Status.** Passed in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) on `COM3` (`2aa6a2a3`).
 
-| Deferred check | Command / equipment | Pass evidence |
+| Check | Command / equipment | Result / pass evidence |
 |---|---|---|
-| r8-xip bench firmware | `python tools/bench_fw.py bench`, then `normal`, on the bench S3 | Bench commands work on the bench build (`bench-crash` safe mode), and the restored normal build refuses them (1/9). |
-| r8-xip debug firmware | `python tools/bench_fw.py debug`, then `tools/jtag.py` on the bench S3 | GDB attaches with the `build_debug_r8-xip/` ELF found by its SHA, both hardware watchpoints are free, and `normal` restores the board. |
-| r8-xip OTA candidate | `python tools/bench_fw.py ota-image` and `ota_smoke` with `build_r8-xip/` as baseline and `build_ota_r8-xip/` as candidate | The candidate writes, boots, confirms and rolls back as on the generic image. |
-| HIL runner on r8-xip | `python tools/hil.py run` on the bench (S3 on the 4 MB table) | The runner builds and slot-flashes r8-xip normal and bench firmware, its partition check accepts the board, and the suite passes as on generic. |
+| r8-xip bench firmware | `python tools/bench_fw.py bench`, then `normal`, on the bench S3 | **Passed (V9):** `bench` (`469032b5d2eace02`) accepted `bench-crash` (`result 0`) and `exit-safe-mode`; restored `normal` refused `bench-crash` (`1, 9`). |
+| r8-xip debug firmware | `python tools/bench_fw.py debug`, then `tools/jtag.py info` / `tasks` / `print '$dbreakc0' '$dbreakc1'` | **Passed (V9):** OpenOCD attached over native USB (`1C:DB:D4:46:FF:38`), matched `build_debug_r8-xip/drivelink_v2.elf` (`a3a7804c3fa81823`), `$dbreakc0 = $dbreakc1 = 0` (both watchpoints free); restored `normal`. |
+| r8-xip OTA candidate | `python tools/bench_fw.py ota-image` and `ota_smoke` via `hil.py run --suite nightly` | **Passed (V9):** `test_ota.py::test_ota_bench` passed in `20261215-114548-2aa6a2a` with `build_r8-xip` baseline and `build_ota_r8-xip` candidate. |
+| HIL runner on r8-xip | `python tools/hil.py run --suite bare` and `--suite nightly` on `COM3` (4 MB table) | **Passed (V9):** partition check accepted board; `bare` (`20261215-104835-2aa6a2a`, `22 pass, 1 deferred`), `bare --generic` (`20261215-110124-2aa6a2a`, `44 pass, 2 deferred`), `nightly` (`20261215-114548-2aa6a2a`, `72 pass, 18 deferred`). |
 
 ## ESP32-S3 images V7: HIL runner on both images
 
-**Status.** Deferred to [ESP32-S3 images V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last).
-V7 made the runner build `normal` and `bench` on r8-xip, added the `generic`
-runner image, reran the normal-image cases on generic in nightly, and added
-`hil.py release-check`. Only the runner's unit tests ran; every real run is here.
+**Status.** Passed in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) (`2aa6a2a3`); the 9×2 Pico 2 fixture cases in `nightly` stayed skipped/deferred (`missing equipment: fixture`, Pico 2 unplugged by user during V9).
 
-| Deferred check | Command / equipment | Pass evidence |
+| Check | Command / equipment | Result / pass evidence |
 |---|---|---|
-| Nightly on both images | `python tools/bench_fw.py ota-image`, then `python tools/hil.py run --suite nightly --ota-baseline firmware/targets/esp32s3/build_r8-xip/drivelink_v2.bin --ota-candidate firmware/targets/esp32s3/build_ota_r8-xip/drivelink_v2.bin` on the bench S3 (4 MB table, Harness v1) | `report.json` lists `normal`, `bench`, `hil-app` and `generic` under the board's images, every normal-image case passes on r8-xip and on generic, the OTA case is deferred on generic only, and the restore leaves the r8-xip normal image. |
-| Changed-path run on generic | `python tools/hil.py run --affected <base>` with a change to an S3 sdkconfig fragment (or `--suite bare --generic`) | `affected` prints `generic: bare cases also run on generic`; the bare normal-image cases pass on r8-xip and then on generic. |
-| Release check | `python tools/hil.py release-check` at the nightly's commit | It names the passing nightly; at a commit with no such run, or only a filtered one, it exits 1 and says what is missing. |
-| Stack baseline on generic | The nightly above | The generic run's stack marks clear the floor and the committed `normal` map (the runner checks them against `normal`). |
+| Nightly on both images | `python tools/hil.py run --suite nightly --ota-baseline ... --ota-candidate ...` on `COM3` (fixture skipped via temporary inventory) | **Passed (V9, bare + UART):** `20261215-114548-2aa6a2a` (`72 pass, 18 deferred`, `0` reruns; `hil.py review` exit `0`); lists `normal`, `bench`, `hil-app`, `generic`; all non-fixture `normal` cases passed on both `r8-xip` and `generic`; `test_ota_bench` deferred on `generic` only; restored `r8-xip` normal. Fixture cases deferred (`Pico 2` unplugged). |
+| Changed-path run on generic | `python tools/hil.py affected 99420b8a` and `python tools/hil.py run --suite bare --generic` | **Passed (V9):** `affected` printed `generic: bare cases also run on generic`; `20261215-110124-2aa6a2a` passed `44` bare cases (`22` on `r8-xip` + `22` on `generic`, OTA deferred). |
+| Release check | `python tools/hil.py release-check` at `2aa6a2a3` and `99420b8a` | **Passed (V9):** exited `0` at `2aa6a2a3` naming `20261215-114548-2aa6a2a` on `r8-xip and generic`; exited `1` at `99420b8a` stating missing nightly. |
+| Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-15, ESP32-S3 images **V9** (`esp32s3_images-phase-V9`, `2aa6a2a3`) left the unloaded main ESP32-S3 (`1cdbd446ff38`, `COM3`, 4 MB partition table `capacity 2031616`) running confirmed `normal` `esp32s3-r8-xip` (`0.3.2+g2aa6a2a`, `build_id` `cc7a1baa07c42366`, protocol `v14`, `closed_groups 3`, `flags 4`, `slot 0`) with its saved `1000/100 Hz` loops-only layout, `watchdog_ms 200`, disarmed (`arm_state 0`, `flags 0`, `active_errors 0`, `bench-crash` refused `1, 9`). It also flashed the WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`) over ROM DFU (`bench_fw.py h723 --erase`, full loader + app) to V6 normal `stm32h723` (`0.3.2+g2aa6a2a`, `build_id` `ee24d9bcafb5c3da`, protocol `v14`, `slot 1`) with its saved `1000/100 Hz` loops-only layout, disarmed. See [hardware-log.md](hardware-log.md).
 
 On 2026-12-14 the M8 S3 nightly on COM3 finished on the verified normal
 image from clean commit `cefb04a8` (`5ad2533cc9d7b4b5` build ID), with the
@@ -761,31 +750,22 @@ fixture items and Linux agent USB device check go to M8.
 
 ## ESP32-S3 images: pin groups (V5)
 
-**Status.** Deferred to [V9](esp32s3_images/roadmap.md) of the ESP32-S3
-images line; V5 was verified in the cloud only. Run on the bench S3 (N16R8:
-octal PSRAM) with firmware from `esp32s3_images` at or after V5, unloaded,
-the outputs unconnected, and the saved layout restored afterwards.
+**Status.** Passed in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) on the bench S3 (`COM3`, `r8-xip`, `2aa6a2a3`).
 
-| Check | Command / equipment | Pass evidence |
+| Check | Command / equipment | Result / pass evidence |
 |---|---|---|
-| Both pin groups close at boot on octal PSRAM | `drivelink-cli --endpoint serial://COM3 add` an `actuator.pwm_dir` instance, then `set` its PWM pin to 33, 37 and 26 in turn | Each `set` is refused with `GpioNotAllowed` (the pin is reserved), and the instance keeps its earlier pin. GPIO4 is still accepted. Remove the test instance and verify the original layout. From V6, `info` also reports both groups closed. |
+| Both pin groups close at boot on octal PSRAM | `drivelink-cli --endpoint serial://COM3 add 33 tmp_pwm 0`, `set 33:0:6=0`, then `set 33:0:1=<33\|37\|26\|4>`, `discard`, `reboot` | **Passed (V9):** `GPIO33`, `37`, and `26` were each refused (`exit 5`, `detail 24` `GpioNotAllowed`) keeping `255`; `GPIO4` succeeded (`4`). Original `1000/100 Hz` loops-only layout restored. `info` reported `"closed_groups": 3`. |
 
 ## ESP32-S3 images: image name and closed groups (V6)
 
-**Status.** Deferred to [V9](esp32s3_images/roadmap.md) of the ESP32-S3
-images line; V6 was verified in the cloud only. V6 changes the app
-descriptor to format 2 and the core protocol to v14, so **each board needs
-one USB flash** to move to V6 firmware: a board on older firmware refuses a
-format 2 OTA file, and a V6 host refuses the older format 1 file and the
-older GET_INFO. OTA works again from then on. Flash the bench S3 (N16R8) by
-USB with `normal` from `esp32s3_images` at or after V6, and the H723 by DFU.
+**Status.** Board/CLI checks passed in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) (`2aa6a2a3`); the **V6 GUI check is marked manual** (user checklist in session artifact `gui-v6-manual-checklist.md`). Note: migrating an M9a+ H723 from format 1 to format 2 requires flashing **both** the sector-0 loader and app (`bench_fw.py h723 --erase`), because the pre-V6 format-1 loader rejects format-2 app descriptors when the NOR journal has `installed.valid = true`.
 
-| Check | Command / equipment | Pass evidence |
+| Check | Command / equipment | Result / pass evidence |
 |---|---|---|
-| One USB flash moves each board to V6 | S3: `python tools/bench_fw.py` (USB) with a build at or after V6; H723: app-only DFU | Both boards boot, `drivelink-cli info` answers with `protocol_version: 14`, and the saved layout and settings are intact. Before the flash, an OTA of the V6 file is refused (the old firmware reads format 1 only). |
-| GET_INFO reports the image and both groups closed | `drivelink-cli --endpoint serial://COM3 info --json` on the S3; the same on the H723 | S3 `normal`: `"image": "esp32s3"`, `"closed_groups": 3`. S3 r8-xip: `"image": "esp32s3-r8-xip"`, `"closed_groups": 3`. H723: `"image": "stm32h723"`. |
-| The CLI warns on a mismatched OTA file | With r8-xip running on the S3, `drivelink-cli ota-upload` an r2-xip build, then let it roll back (or abort before reboot) | stderr shows `Warning: the file is the esp32s3-r2-xip image but the device runs esp32s3-r8-xip …` and the JSON has `image_warning`; if rebooted, the r2-xip image fails at boot and the board rolls back to r8-xip. Restore and verify the normal build, layout and settings. |
-| The GUI shows the image and PSRAM pins | DriveLink GUI connected to the S3 | The Device page shows Image `esp32s3` and PSRAM pins `GPIO26, GPIO33, GPIO34, GPIO35, GPIO36, GPIO37`; the OTA dialog shows the mismatch warning for an r2-xip file. |
+| One USB flash moves each board to V6 | S3: `python tools/bench_fw.py normal` (USB); H723: `python tools/bench_fw.py h723 --erase` via ROM DFU | **Passed (V9):** pre-flash v13 CLI `ota-upload` refused V6 file (`exit 2`); post-flash S3 (`COM3`) and H723 (`COM10`) answered with `protocol_version: 14`, saved layouts intact. |
+| GET_INFO reports the image and both groups closed | `drivelink-cli info --json` on S3 (`COM3`) and H723 (`COM10`) | **Passed (V9):** S3 generic: `"image": "esp32s3"`, `"closed_groups": 3`; S3 `r8-xip`: `"image": "esp32s3-r8-xip"`, `"closed_groups": 3`; H723: `"image": "stm32h723"`. |
+| The CLI warns on a mismatched OTA file | `drivelink-cli ota-upload firmware/targets/esp32s3/build_r2-xip/drivelink_v2.bin --upload-only` and `--no-confirm` on `r8-xip` | **Passed (V9):** stderr printed `Warning: the file is the esp32s3-r2-xip image but the device runs esp32s3-r8-xip ...` and JSON included `image_warning`; forced `--no-confirm` reboot failed at boot and bootloader rolled back cleanly to `r8-xip`. |
+| The GUI shows the image and PSRAM pins | **Manual check** — DriveLink GUI connected to `serial://COM3` | **Manual (V9):** run steps in session artifact `gui-v6-manual-checklist.md` (verify Device page `Image` & `PSRAM pins` `GPIO26, GPIO33..37`, and OTA dialog warning for `build_r2-xip`). |
 
 ## M8 two-board HIL qualification
 

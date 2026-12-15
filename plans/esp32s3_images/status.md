@@ -30,7 +30,7 @@ phase. The phase's planning stage re-rates it.
 | V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | merged | [#280](https://github.com/drivelinkorg/drivelink_v2/pull/280) |
 | V7 | HIL runner support | V2 | 4 | 6 | merged | [#279](https://github.com/drivelinkorg/drivelink_v2/pull/279) |
 | V8 | Guide | V3, V5 | 2 | 5 | merged | [#282](https://github.com/drivelinkorg/drivelink_v2/pull/282) |
-| V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | planned | |
+| V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | in review | |
 | V10 | Promote `esp32s3_images` → `main` | V9 | 3 | 8 | planned | |
 
 Why the highest ratings:
@@ -191,6 +191,8 @@ board needs one USB flash. Known limits: format 1 and format 2 refuse each
 other (the user's choice), so each board moves to V6 by one USB flash; an
 image mismatch is a warning, since rollback covers it.
 `protocol::kOtaSlotBytes` is now the 4 MB table's 0x1F0000 slot.
+
+**V9 (hardware and HIL).** Ran on the unloaded N16R8 bench S3 (`COM3`) and WeAct MiniSTM32H723 (`COM10`) from synced `esp32s3_images` (`2eb4acf7` merge + post-merge `host-win` / `test_ota.cpp` fixture fix `2aa6a2a3`). Passed: H723 V6 DFU (`bench_fw.py h723 --erase` full loader+app needed on M9a+ boards); S3 `generic` and `r8-xip` boots, `r2-xip` PSRAM boot refusal (`rst:0xc`); V2 `bench`, `debug` + JTAG (`$dbreakc0=$dbreakc1=0`) and `ota-image`; `hil.py run --suite bare` (`20261215-104835-2aa6a2a`, `22 pass, 1 deferred`), `--suite bare --generic` (`20261215-110124-2aa6a2a`, `44 pass, 2 deferred`), `--suite nightly` (`20261215-114548-2aa6a2a`, `72 pass, 18 deferred`, fixture skipped, `hil.py review` exit 0, `release-check` exit 0 at `2aa6a2a3` and exit 1 at `99420b8a`); F7b 1 kHz timings (`r8-xip` 52/59/121/157/89 us vs `generic` 93/107/236/308/421 us, `0` overruns); V5/V6 `GET_INFO` (`closed_groups: 3`) and `GPIO33/37/26` refusal (`GpioNotAllowed` detail 24 vs `GPIO4`); OTA matrix (`generic`↔`r8-xip` warnings, 16 MB table `ota_1` at `0x420000` with NVS kept, USB 4 MB restore, forced `r2-xip` warning & rollback); armed `SAVE` & `OTA` refusal on `r8-xip`; and clean restore of both boards. Manual: V6 GUI check (user checklist). Deferred: `r2-xip` on an R2 board, no-PSRAM fallback (no board), and Pico 2 fixture cases (unplugged during V9).
 
 ## Notes for later phases
 
