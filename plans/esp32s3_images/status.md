@@ -30,8 +30,8 @@ phase. The phase's planning stage re-rates it.
 | V6 | Core v14: image name and closed groups | V1, V5 | 7 | 9 | merged | [#280](https://github.com/drivelinkorg/drivelink_v2/pull/280) |
 | V7 | HIL runner support | V2 | 4 | 6 | merged | [#279](https://github.com/drivelinkorg/drivelink_v2/pull/279) |
 | V8 | Guide | V3, V5 | 2 | 5 | merged | [#282](https://github.com/drivelinkorg/drivelink_v2/pull/282) |
-| V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | in review | |
-| V10 | Promote `esp32s3_images` → `main` | V9 | 3 | 8 | planned | |
+| V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | merged | [#291](https://github.com/drivelinkorg/drivelink_v2/pull/291) |
+| V10 | Promote `esp32s3_images` → `main` | V9 | 3 | 8 | in review | promote PR into `main` |
 
 Why the highest ratings:
 - **V6 (7, 9):** a wire bump across firmware, host, GUI, vdev and the
