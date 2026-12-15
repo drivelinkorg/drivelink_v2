@@ -369,6 +369,7 @@ Bytes h723Fixture(size_t size=8192,uint8_t seed=11) {
     std::array<uint8_t,32> version{};std::copy_n("0.3.2-h723",10,version.data());d.appendBytes(version.data(),version.size());
     std::array<uint8_t,32> elf{};for (size_t i=0;i<elf.size();++i) { elf[i]=static_cast<uint8_t>(seed+i); }
     d.appendBytes(elf.data(),8);d.appendBytes(elf.data(),elf.size());
+    std::array<uint8_t,16> image{};std::copy_n("stm32h723",9,image.data());d.appendBytes(image.data(),image.size());
     return bytes;
 }
 }
