@@ -17,6 +17,10 @@ struct LoaderUpdate {
 /// guard, on the reset clock (HSI 64 MHz).
 LoaderUpdate runLoaderUpdate();
 
+/// Returns the GPIO ports and OCTOSPI the loader may have touched to reset
+/// state (runLoaderUpdate() does this itself before it returns).
+void resetLoaderIo();
+
 /// The LED code the loader holds at when it does not launch.
 stm32_boot::LedCode holdLedCode(const LoaderUpdate& update);
 

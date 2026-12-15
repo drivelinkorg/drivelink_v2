@@ -38,6 +38,19 @@ inline constexpr uint32_t kBootFlagNamedWatchdog = 1u << 1;
 inline constexpr uint32_t kBootFlagLoaderEngine = 1u << 2;
 inline constexpr uint32_t kBootFlagEngineFaultShift = 8u;
 inline constexpr uint32_t kBootFlagEngineFaultMask = 0xFu << kBootFlagEngineFaultShift;
+// M9c (D-150): the loader entered a recovery hold, and the 0.5 s window after
+// a pin reset out of that hold in which a second pin reset requests ROM DFU.
+// The loader owns both; power-on, software and watchdog resets clear them.
+inline constexpr uint32_t kBootFlagLoaderHold = 1u << 3;
+inline constexpr uint32_t kBootFlagDfuWindow = 1u << 4;
+// M9c (D-154): this boot's update engine resumed an install or rollback that a
+// reset cut short. Bits 16 to 18 hold the fw_update::Phase it resumed
+// (Backup 2, Program 3, Rollback 5) and bits 20 to 27 the 128 KB sector. The
+// loader writes them every boot the engine runs; the app reports them once.
+inline constexpr uint32_t kBootFlagResumePhaseShift = 16u;
+inline constexpr uint32_t kBootFlagResumePhaseMask = 0x7u << kBootFlagResumePhaseShift;
+inline constexpr uint32_t kBootFlagResumeSectorShift = 20u;
+inline constexpr uint32_t kBootFlagResumeSectorMask = 0xFFu << kBootFlagResumeSectorShift;
 using WatchdogName = std::array<char, 16>;
 using ElfDigest = std::array<uint8_t, 32>;
 
