@@ -57,6 +57,12 @@ jobs:
         run: sudo sh tools/setup_linux.sh guide
       - name: Run guide unit tests
         run: python3 -m unittest discover -s guide/tests
+      # native-tests runs these without Node, so the export_tokens.js and
+      # gen_theme.py hash parity test only runs here.
+      - name: Run GUI Theme generator tests with Node
+        env:
+          DRIVELINK_REQUIRE_NODE: '1'
+        run: python3 -m unittest discover -s host/gui/theme -p 'test_*.py'
       - name: Fetch existing gh-pages snapshot (if present)
         uses: actions/checkout@v4
         continue-on-error: true

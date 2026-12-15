@@ -14,6 +14,14 @@ Build, flash and bench-build commands are in the [development guide](development
 
 ## Ports on this PC
 
+The tools find the board's port themselves: `--port auto` (`tools/bench_fw.py`,
+the default) and `--endpoint auto` or `serial://auto` (`tools/dev.py`, the
+VS Code tasks' default) take the main board's protocol port from
+`bench.local.toml` by its USB serial, as the HIL runner does.
+`python tools/doctor.py --for bench` checks the inventory, that its ports are
+connected, and the bench lock path. The COM numbers below are this desk's
+example; another PC gets its own.
+
 - **COM3** is the CH343 adapter on UART0 (GPIO43/44). It carries the protocol and
   also flashes the board through DTR/RTS.
 - **COM4** is the ESP32-S3 native USB port; the firmware console is disabled,
@@ -209,7 +217,14 @@ Select the WeAct inventory entry with `hil.py run --board h723 --suite bare`.
 It uses `bench-h723.lock` and `bench-h723-recovery.json`. The default lock
 lives beside the S3 lock. Set `DRIVELINK_H723_BENCH_LOCK` to the same absolute
 path for manual tools and the service when overriding it. The H723 runner
-verifies the CDC identity and pre-OTA app slot, enters ROM DFU, and programs
+verifies the CDC identity and updates the app over OTA when the board answers
+with an idle engine, a confirmed app and enough capacity (D-146). It follows
+the slot the update lands in and records it in the recovery record. A board
+that refuses the preflight stops the run with nothing written. A board whose
+CDC port does not answer, or whose app reports capacity 0 (an app from before
+M9a, or one whose NOR does not answer), falls back to ROM DFU, which keeps the
+logical slot. The runner still checks for `STM32_Programmer_CLI` before it
+starts, because DFU is the fallback and recovery path. Over DFU it programs
 the app sectors for the matching serial. It writes the app's first 32-byte
 flash word, which holds the vector table, after the rest of the image. The
 loader launches any app whose vector table looks valid, so an interrupted
@@ -734,3 +749,92 @@ params and build mode first, and restore them at the end.
 8. Restore the normal image, the original layout and params, and the
    disarmed state. Confirm `info` reports the normal build. Log the runs and
    the board state.
+
+### M9a loader and OTA
+
+The board stays unloaded and pinless, with the drive supply off, and every
+step holds `bench-h723.lock`. Record the layout, params and build first and
+restore them at the end. Image A is the normal app in
+`firmware/targets/stm32h723/build/`, image B the `crash` startup-test app in
+`firmware/targets/stm32h723/build/startup-crash/`. Their ELF hashes differ,
+so either can be the OTA candidate. The loader LED shows `400 ms` on and
+`100 ms` off while it installs an update and `100 ms` on and `400 ms` off
+while it rolls back.
+
+1. From ROM DFU, `python tools/bench_fw.py h723 --erase --start` (M9a
+   loader and image A), then
+   `python tools/bench_fw.py h723 --app-only --erase --startup-test crash --start`
+   (image B). `info` shows B's build id and `ota-status` shows `Idle`,
+   capacity `917504` and no pending confirmation: the loader adopted the
+   DFU-flashed app without a rollback.
+2. `drivelink-cli --endpoint COMn ota-upload firmware/targets/stm32h723/build/drivelink_h723_app.bin`.
+   The install pattern shows, then A runs. The CLI confirms it.
+   `ota-status` shows A's ELF hash, the other running slot and
+   `pending_confirm 0`. Reset with NRST: A still runs.
+3. `ota-upload firmware/targets/stm32h723/build/startup-crash/drivelink_h723_app.bin --no-confirm`.
+   B runs pending confirmation and ARM is refused (OtaPendingConfirm).
+   Reset with NRST: the rollback pattern shows, A runs again on its
+   earlier slot, confirmed. The host sees a rollback.
+4. Start an upload of B and press Ctrl+C partway: the CLI aborts and
+   `ota-status` shows Idle. Then upload B with `--upload-only`: STATUS
+   shows Ready and `arm` is refused (OtaActive) until `ota-abort`; disarm
+   again after checking ARM works. A full upload of B with auto confirm
+   then succeeds and B survives NRST.
+5. Power cuts (unplug USB), one per run, each followed by reconnecting
+   and `ota-status`:
+   - shortly after the install pattern starts (the backup copy);
+   - late in the install pattern (internal programming);
+   - during the rollback pattern after a `--no-confirm` upload and NRST.
+   Each next boot resumes the same pattern and ends on a verified image:
+   the new image pending confirmation after an install, the old one
+   confirmed after a rollback. Record which image runs each time.
+6. DFU recovery: with the running app confirmed (a pending one would roll
+   back instead), `drivelink-cli --endpoint COMn reboot-to-loader`, then
+   erase only the app sectors:
+   `STM32_Programmer_CLI -c port=USB1 sn=<DFU serial> -e [1 7]`.
+   (`bench_fw.py h723 --app-only --erase --no-start` writes the app again,
+   which the loader adopts.) NRST: the loader holds at 2 blinks. Hold K1
+   for two seconds to enter ROM DFU and flash A with
+   `--app-only --erase --start`.
+7. M7 leftovers: the loader's 3-fault and 3-hang holds (`crash` and
+   `late-start`), standalone BOOT0 recovery, the `late-start` and
+   `tim5-stall` images, a reset during the NOR scratch erase, the NCS,
+   WP# and HOLD# checks and a littlefs compaction run.
+8. Restore image A, the original layout, params and the disarmed state.
+   Log the runs and the board state.
+
+### M9b package and bench tools over OTA
+
+Same setup as M9a: unloaded, pinless, drive supply off, `bench-h723.lock`
+held by each tool, and the layout, params and build recorded first.
+
+1. On Windows, `python tools/validate.py --only fw-h723-package`. The
+   package appears in `build/firmware-h723/drivelink-h723-firmware-<ver>/`
+   with the loader, the app, `memory_map.json`, `flash_args.json`,
+   `README.txt` and `SHA256SUMS`. It is a development package: it uses the
+   shared test VID/PID and is not a release artifact.
+2. `python tools/bench_fw.py h723 --app-only --via-port COMn`
+   with a build whose ELF differs from the running one. It prints
+   `PASS h723: updated over OTA, running confirmed in slot N`, no DFU device
+   appears and `ota-status` shows the other logical slot, confirmed. Note how
+   long the install takes against the CLI's 30 s reconnect window.
+3. `python tools/bench_fw.py h723 --app-only --via-port COMn --dfu` flashes
+   over `REBOOT_TO_LOADER` and ROM DFU. `ota-status` keeps the slot from
+   step 2 and shows no pending confirmation.
+4. With the board on a normal build from another commit, run
+   `python tools/hil.py run --board h723 --suite bare`. The report's image
+   entry for `normal` shows `via: ota` and its slot, the cases pass and
+   the runner restores and verifies the normal image, the saved layout and
+   settings, and disarm. The recovery record is cleared and the report's
+   `restore.slot` names the slot the board ended on.
+5. Recovery notes: after an upload with `--no-confirm`, the runner and
+   `hil.py recover` refuse while the board waits for confirmation. Reset it
+   with NRST so the loader rolls back, then recover. An upload that fails
+   partway keeps the recovery record's slot; recover restores over OTA in
+   whichever slot the board reports confirmed.
+6. Restore image A, the original layout, params and the disarmed state.
+   Log the runs and the board state.
+
+Expected deferrals: the second flash variant (needs a board with the other
+part), the blank-NOR first format (wipes the saved layout; ask first) and a
+boot with the hardware IWDG (needs an option-byte change; ask first).

@@ -18,14 +18,27 @@ FW_PROJECT_INPUTS = (
     *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
+# What the H723 loader and app builds read. fw_update is the loader's update engine and the
+# app's OTA backend; the stamper runs as a post-build step.
+H723_INPUTS = (
+    config.FW_H723, 'firmware/platforms/stm32', 'firmware/components/core_os', 'firmware/components/fw_update',
+    'firmware/components/link', 'firmware/components/rtos_util', 'protocol', 'vendor', 'hwcaps', 'cmake',
+    'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
+)
+
+# The workspace.py items each check builds with (their paths join the pass fingerprint).
+QT_KIT = ('qt.root', 'qt.tools')
+NATIVE_TOOLS = ('qt.tools', 'msys2.ucrt_bin')
+IDF_TOOLS = ('esp_idf.path', 'esp_idf.tools_path', 'esp_idf.python')
 
 CHECKS = [
     config.Check('gen', 'generated files and Theme, generator tests, Python frame reference',
                  plans.plan_gen, reads_docs=True),
     config.Check('hil-unit', 'hardware-free bench library, pytest harness and runner tests',
                  plans.plan_hil_unit,
-                 inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py', 'tools/wsl_serial.py',
-                         'tools/tests/hil', 'tools/tests/test_bench_fw.py', 'tools/tests/test_wsl_serial.py',
+                 inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py', 'tools/h723_ota.py',
+                         'tools/wsl_serial.py', 'tools/tests/hil', 'tools/tests/test_bench_fw.py',
+                         'tools/tests/test_h723_ota.py', 'tools/tests/test_wsl_serial.py',
                          *VALIDATE_INPUTS, 'docs/bench.example.toml',
                          'firmware/test/uart_comm', f'{config.FW_S3}/partitions.csv', 'protocol',
                          # the inventory test reads the S3 board's generated pin table
@@ -41,24 +54,28 @@ CHECKS = [
                          'host/libdrivelink/include', 'host/libdrivelink/src/allocation_solver.cpp',
                          'host/libdrivelink/src/allocation_solver.hpp', 'host/test/test_allocation_solver.cpp',
                          'protocol', 'hwcaps', 'aux_controller/common', 'aux_controller/test/support',
-                         'tools/gen', 'tools/hwcaps', 'vendor/littlefs', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
+                         'tools/gen', 'tools/hwcaps', 'vendor/littlefs', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
+                 toolchain=NATIVE_TOOLS),
     config.Check('aux-native', 'aux firmware native tests (aux_controller/test/native)', plans.plan_aux_native,
                  inputs=('aux_controller', 'protocol', 'firmware/test/native/third_party/doctest',
                          *AUX_MOTOR_INPUTS,
                          'hwcaps', 'tools/hwcaps',
-                         'cmake/DriveLinkVersion.cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
+                         'cmake/DriveLinkVersion.cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
+                 toolchain=NATIVE_TOOLS),
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', 'protocol', 'hwcaps',
                          'firmware/components', 'aux_controller/common', 'firmware/test/uart_comm/protocol.py',
                          'firmware/test/native/third_party/doctest',
-                         'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_windows.py', *VALIDATE_INPUTS)),
+                         'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_windows.py', *VALIDATE_INPUTS),
+                 toolchain=QT_KIT),
     config.Check('installer', 'Release staging, self-contained smoke and Inno Setup installer',
                  plans.plan_installer, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', ':(exclude)host/test',
                          'protocol', 'hwcaps', 'firmware/components', 'aux_controller/common', 'cmake',
                          'VERSION', 'LICENSE', 'NOTICE',
                          'tools/package_win.py', 'tools/package_common.py', 'tools/setup_windows.py',
-                         'tools/version.py', *VALIDATE_INPUTS)),
+                         'tools/version.py', *VALIDATE_INPUTS),
+                 toolchain=QT_KIT),
     config.Check('host-linux', 'host build and tests, Linux (through WSL on Windows)', plans.plan_host_linux,
                  inputs=('host', ':(exclude)host/ros', 'protocol', 'hwcaps', 'firmware/components',
                          'aux_controller/common', 'firmware/test/uart_comm/protocol.py',
@@ -111,14 +128,16 @@ CHECKS = [
     # (build dir, sdkconfig, defaults files) resolves against the app.
     config.Check('fw-s3', 'ESP32-S3 firmware build (generic image), zero warnings', plans.plan_fw_image('generic'),
                  build_dir=config.ROOT / config.FW_S3 / 'build', inputs=FW_APP_INPUTS,
-                 locks=(f'{config.FW_S3}/build',)),
+                 locks=(f'{config.FW_S3}/build',),
+                 toolchain=IDF_TOOLS),
     # The XiP images, each with its fragment in its own build directory
     # (fw-s3-package builds them there too, hence the locks). Local only: CI
     # builds every image in fw-s3-package.
     *(config.Check(f'fw-s3-{image}', f'ESP32-S3 firmware build ({image} image), zero warnings',
                    plans.plan_fw_image(image),
                    build_dir=config.ROOT / config.FW_S3 / f'build_{image}', inputs=FW_APP_INPUTS,
-                   locks=(f'{config.FW_S3}/build_{image}',))
+                   locks=(f'{config.FW_S3}/build_{image}',),
+                   toolchain=IDF_TOOLS)
       for image in ('r8-xip', 'r2-xip')),
     config.Check('fw-s3-hil-app', 'ESP32-S3 HIL test app build, zero warnings',
                  plans.idf_build('firmware/test/uart_comm'),
@@ -126,7 +145,8 @@ CHECKS = [
                  inputs=('firmware/test/uart_comm', 'firmware/components', 'protocol',
                          'firmware/platforms/esp_idf/uart_comm', 'firmware/platforms/esp_idf/rtos_util',
                          'firmware/platforms/esp_idf/core_os/src/clock.cpp',
-                         'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS)),
+                         'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS),
+                 toolchain=IDF_TOOLS),
     config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C board), zero warnings', plans.plan_aux_s3,
                  build_dir=config.ROOT / 'aux_controller/targets/esp32s3/build',
                  inputs=('aux_controller/targets/esp32s3', 'aux_controller/common', 'protocol', *AUX_MOTOR_INPUTS,
@@ -135,26 +155,32 @@ CHECKS = [
                          'firmware/components/core_os/backend/freertos', 'firmware/platforms/esp_idf/rtos_util',
                          'firmware/components/core_os/include/core_os/clock.hpp',
                          'firmware/platforms/esp_idf/core_os/src/clock.cpp',
-                         'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS)),
+                         'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS),
+                 toolchain=IDF_TOOLS),
     config.Check('fw-s3-package', 'ESP32-S3 release packages of the three images (merged image, parts, '
                  'OTA app, notices, zip; app at most 75 % of its slot)',
                  plans.plan_fw_package,
                  inputs=(*FW_PROJECT_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_fw.py',
                          'tools/package_common.py', 'tools/version.py'),
-                 locks=(f'{config.FW_S3}/build', f'{config.FW_S3}/build_r8-xip', f'{config.FW_S3}/build_r2-xip')),
+                 locks=(f'{config.FW_S3}/build', f'{config.FW_S3}/build_r8-xip', f'{config.FW_S3}/build_r2-xip'),
+                 toolchain=IDF_TOOLS),
     config.Check('fw-h723', 'STM32H723 loader and firmware builds, zero warnings',
                  plans.plan_fw_h723,
                  build_dir=config.ROOT / config.FW_H723 / 'build',
-                 inputs=(config.FW_H723, f':(exclude){config.FW_H723}/notices', 'firmware/platforms/stm32',
-                         'firmware/components/core_os', 'firmware/components/link',
-                         'firmware/components/rtos_util', 'protocol',
-                         'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
+                 inputs=(*H723_INPUTS, f':(exclude){config.FW_H723}/notices'),
+                 locks=(f'{config.FW_H723}/build',), toolchain=('qt.tools',)),
+    config.Check('fw-h723-package', 'STM32H723 development package (loader, app, ELFs, notices)',
+                 plans.plan_fw_h723_package,
+                 inputs=(*H723_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_h723.py',
+                         'tools/package_common.py', 'tools/version.py'),
+                 locks=(f'{config.FW_H723}/build',), toolchain=('qt.tools',)),
     config.Check('fixture', 'RP2350 HIL fixture firmware build, zero warnings',
                  plans.plan_fixture,
                  build_dir=config.ROOT / config.FIXTURE_DIR / 'build',
                  inputs=(config.FIXTURE_DIR, f':(exclude){config.FIXTURE_DIR}/notices',
                          'vendor/tinyusb', 'cmake/DriveLinkVersion.cmake',
-                         'tools/bin2uf2.py', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS)),
+                         'tools/bin2uf2.py', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
+                 toolchain=NATIVE_TOOLS),
 ]
 
 

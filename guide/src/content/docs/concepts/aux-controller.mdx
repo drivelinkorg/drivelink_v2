@@ -1,0 +1,112 @@
+---
+title: Aux controller
+description: Add motors, encoders and servos through a second microcontroller that the main board drives over SPI or I²C.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Incomplete from '../../../components/Incomplete.astro';
+
+Read this when your main board runs out of pins or peripherals and you want to add a second board for more motors, encoders or servos.
+
+An **aux controller** ("aux") is a second microcontroller that the main board drives over an SPI or I²C bus. The main board stays in charge. It runs your layout, talks to your computer and decides when to arm. Every loop tick it sends the aux the motor and servo commands and reads back encoder counts. Your computer never talks to the aux directly. In the app and the CLI the aux shows up as ordinary instances on the main board.
+
+<Incomplete>
+**Works today:** an ESP32-S3 devkit as the aux, on SPI or I²C, with motor, encoder, servo and closed-loop channels. It passes the bench tests with the motor supply off and nothing connected to its outputs. You can also try the whole setup in [vdev](/drivelink_v2/reference/vdev/#aux-controllers-in-vdev) without hardware.
+
+**Not yet:**
+- Aux firmware in the downloads. You build it from source (see [Get the aux firmware](#get-the-aux-firmware)).
+- Tests with a powered motor. Driving a real, powered motor through an aux, open or closed loop, has not been signed off yet. Treat every aux output as untested under load.
+- Other aux boards. The ESP32-S3 is the only aux today. An STM32F411 aux is planned.
+- Updating the aux through the main board. Flash it over its own USB port.
+- A live aux check in `config plan`. Connected planning doesn't read the aux's identity, so it reports every declared aux board as unverified (see [Plan pin and unit assignments](/drivelink_v2/pc/config/)).
+</Incomplete>
+
+## The pieces
+
+An aux setup is a chain of instances, all on the same [loop](/drivelink_v2/concepts/modules/). Each piece names the one before it with a wiring param.
+
+| Type | What it is | Wires to | Key params |
+| --- | --- | --- | --- |
+| `bus.spi` | The main board's SPI master | — | `sclk`, `mosi`, `miso`, `cs0`…`cs3`, `unit`, `spi_mode` (0), `clock_hz` (default 10 MHz) |
+| `bus.i2c` | The main board's I²C master | — | `sda`, `scl`, `unit`, `clock_hz` (100–400 kHz, default 400 kHz), `timeout_ms` |
+| `link.aux` | One aux on that bus: the **node** | `bus` → a bus | `node_id`, `timeout_ms` (0 = automatic), `nrst` (optional) |
+| `actuator.aux_pwm_dir` | A PWM+DIR motor output on the aux | `node` → a `link.aux` | `pwm_pin`, `dir_pin`, `unit`, `duty_limit`, `pwm_freq_hz`, `invert` |
+| `feedback.aux_quadrature` | A quadrature encoder counted on the aux | `node` → a `link.aux` | `pin_a`, `pin_b`, `unit`, `counts_per_rev`, `gear_ratio`, `glitch_ns` |
+| `actuator.aux_servo_pwm` | An RC servo on the aux | `node` → a `link.aux` | `pwm_pin`, `unit`, `ledc_timer`, pulse and angle calibration, `disarm_mode` |
+| `controller.aux_cascade_pid` | A cascade controller that runs its motor and encoder loop on the aux | `node` → a `link.aux` | the motor and encoder pins, `motor_unit`, `encoder_unit`, `control_hz`, `telemetry`, the PID gains |
+
+The three raw types work like their local twins `actuator.pwm_dir`, `feedback.quadrature` and `actuator.servo_pwm`. A `controller.cascade_pid` on the main board can drive an aux motor and encoder, and Tune and ROS treat them like local ones. `controller.aux_cascade_pid` instead runs the whole loop on the aux at its own `control_hz` (125 to 1,000 Hz on an ESP32-S3 aux), so it needs no separate motor and encoder instances.
+
+The loop rules come from the bus:
+
+- `bus.spi` needs a **real-time** loop, such as the control loop at 1,000 Hz. Only SPI can carry `actuator.aux_pwm_dir` and `feedback.aux_quadrature`, because they need a real-time loop too.
+- `bus.i2c` needs a loop that is **not** real-time, such as the sensor loop. On I²C, use `actuator.aux_servo_pwm` and `controller.aux_cascade_pid`.
+
+The `node_id` is the aux's place on its bus: its chip-select slot on SPI (`0` is `cs0`), or its 7-bit address on I²C. One SPI bus serves up to four aux. Each aux serves up to 16 channels.
+
+Aux pins and units use the aux's own numbering, not the main board's. Pin `1` means the aux's GPIO 1. Each aux motor, encoder and servo needs its own `unit` on the aux (a servo also needs a `ledc_timer`). The device never picks one for you. See [Pins, units and planning](/drivelink_v2/concepts/pins/).
+
+## Wire the aux
+
+The aux firmware has two builds, one per bus, each with fixed link pins. The pin tables are in [the SPI aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_spi.md) and [the I²C aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_i2c.md). The main-board pins below are the ones tested on the bench. With both boards unpowered, join each one to the same GPIO on the aux, plus GND.
+
+| | SPI build (default) | I²C build |
+| --- | --- | --- |
+| Link pins (both boards) | GPIO 10 CS, 11 MOSI, 12 SCLK, 13 MISO | GPIO 4 SDA, 5 SCL |
+| Main board's bus | `bus.spi`: `cs0` 10, `mosi` 11, `sclk` 12, `miso` 13, `unit` 2, `clock_hz` 10000000 | `bus.i2c`: `sda` 4, `scl` 5, `unit` 0, `clock_hz` 400000 (the aux build assumes this clock) |
+| Aux `node_id` | `0` (wired to `cs0`) | `0x28` (enter `40`). Tie aux GPIO 15 high to add 1 and GPIO 16 high to add 2, read at boot: `0x28` to `0x2B` |
+| Driver enable | Aux GPIO 14, high enables. Fit a pull-down on it | Aux GPIO 14, the same |
+
+On the aux, these 18 pins can carry channels: 0, 1, 2, 3, 6, 7, 8, 9, 17, 18, 21, 39, 40, 41, 42, 45, 46 and 47. Pins 0, 3, 45 and 46 are boot straps and are refused as outputs. On the main board, GPIO 4, 5 and 10 to 13 are also motor and encoder pins in the [reference wiring](/drivelink_v2/pc/wire/), so give each pin only one job. Leave `nrst` and `boot0` unset unless you wire the aux's reset or boot pin.
+
+## Set it up in the app
+
+You need the app connected to a disarmed main board, the aux flashed and wired, and the motor supply off. The flow is the same as in [Build the layout](/drivelink_v2/pc/layout/).
+
+<Steps>
+
+1. Open **Layout** and use **Add → Instance** to add the bus on the right loop: `bus.spi` on the control loop, or `bus.i2c` on the sensor loop. In **Params**, set its pins and `unit` from the wiring table. Bus pins use the main board's pin editor.
+
+2. Add a `link.aux` on the same loop. In **Wiring**, choose the bus. In **Params**, set `node_id`. Leave `timeout_ms` at `0`.
+
+3. Add the aux channels on the same loop, for example `actuator.aux_pwm_dir` and `feedback.aux_quadrature`, or one `controller.aux_cascade_pid`. In **Wiring**, choose the `link.aux` node. In **Params**, type each aux pin as a plain number, such as `1` for aux GPIO 1. `255` means unset. Set each `unit`, and a low `duty_limit` for a first run.
+
+4. Use **Review**, then **Save and reboot**. After the app reconnects, select the `link.aux` instance. Its `state` signal should read `cyclic`, and **Faults** should show no `link_aux.LinkDown`.
+
+</Steps>
+
+To try this without hardware, use `bus.sim` in vdev in place of the real bus. See [Aux controllers in vdev](/drivelink_v2/reference/vdev/#aux-controllers-in-vdev).
+
+## Signals worth watching
+
+The `link.aux` instance shows how the link is doing:
+
+| Signal | What to look for |
+| --- | --- |
+| `state` | `cyclic` when the link runs. `down`, `hello` or `configuring` while it comes up. |
+| `link_version` | `3`, the aux link version. `0` before the aux answers. |
+| `fw_version` | The aux firmware version as one number, major × 65536 + minor × 256 + patch. It must match the main board's. |
+| `good_cycles`, `lost_cycles` | Good and lost exchanges since boot. Lost ones should stay rare. |
+| `reply_age_us`, `effective_timeout_ms` | Time since the last good reply, and the watchdog timeout in use. |
+| `reset_count`, `last_refusal` | How often the aux restarted, and why it last refused a request. |
+| `mcu`, `transport`, `board_id` | What the aux reports about itself. |
+
+Error counters such as `ReplyCrcError` and `BusError` appear in [Diagnostics](/drivelink_v2/reference/diagnostics/).
+
+## Safety
+
+The main board and the aux each guard the motors (see [Link loss](/drivelink_v2/concepts/safety/#link-loss)):
+
+- If the link drops while armed, `link_aux.LinkLost` disarms the board and latches a fault. Acknowledge it once the board has disarmed.
+- While the link is not running, `link_aux.LinkDown` blocks **ARM**. So do `VersionMismatch` and `TimeoutTooShort`. See [Troubleshooting](/drivelink_v2/troubleshooting/) for each.
+- The aux has its own watchdog. If the main board's commands stop for `effective_timeout_ms`, the aux forces its motors off and sends each servo to its fallback: no pulses, or `park_position` with `disarm_mode` set to `hold_park`. The motors stay off until the main board arms again.
+
+<Aside type="danger" title="Safety">
+  Aux outputs have not been tested with a powered motor. Before you arm with an aux, lift the wheels clear of the ground, use a current-limited supply, set a low duty cap, and keep one hand on the power switch. If anything moves unexpectedly, select **DISARM** or press **Esc** in the app. Cut motor power if you cannot stop it from the app.
+</Aside>
+
+From here, a first run works as in [First spin](/drivelink_v2/pc/first-spin/), using the aux instances.
+
+## Get the aux firmware
+
+Aux firmware is built from source only. Build it from the same version as the main board's firmware, or the link refuses it with `VersionMismatch`. The build and flash commands are in the [development guide](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md) and the [ESP32-S3 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/esp32s3/README.md). The SPI build is the default; the I²C build is a separate one.

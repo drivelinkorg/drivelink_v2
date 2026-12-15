@@ -1,0 +1,123 @@
+# Follows docs/setup.md on clean machines, so a change to the guide is what
+# this tests. The commands come from the guide's marked code blocks
+# (tools/setup_steps.py); this file only adds what a reader does by hand or
+# what a runner lacks. No repository caches: every run starts clean.
+# On pull requests it stops after the installs and the doctor; the uncached
+# builds (validate quick, fw-s3) run weekly and on workflow_dispatch.
+name: Fresh setup
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'  # Mondays
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - docs/setup.md
+      - tools/setup_steps.py
+      - tools/requirements-dev.txt
+      - tools/setup_linux.sh
+      - .github/workflows/fresh-setup.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fresh-setup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows, tools in non-default folders
+    runs-on: windows-2025
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Symlinks on (setup.md step 1, before the checkout)
+        run: git config --global core.symlinks true
+      - uses: actions/checkout@v4
+      - name: Python 3.12 (setup.md step 1)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Qt, MSYS2 and ESP-IDF, write workspace.local.toml (setup.md steps 3 to 7)
+        run: |
+          # Step 2's folders, moved away from the usual places so only the
+          # local file can find them. The runner's own C:\msys64 stays unused.
+          $folders = @'
+          $QtDir = 'C:\dlfresh\Qt'
+          $Msys2Dir = 'C:\dlfresh\msys64'
+          $IdfDir = 'C:\dlfresh\esp-idf'
+          $IdfToolsDir = 'C:\dlfresh\espressif'
+          '@
+          $steps = python tools/setup_steps.py windows --skip folders check validate
+          if ($LASTEXITCODE -ne 0) { throw 'setup_steps.py failed' }
+          $script = Join-Path $env:RUNNER_TEMP 'setup.ps1'
+          Set-Content -Path $script -Value (@($folders) + $steps)
+          Get-Content $script
+          & $script
+          Get-Content workspace.local.toml
+      - name: Doctor (setup.md step 10)
+        run: |
+          python tools/doctor.py --for all
+          $json = python tools/doctor.py --for all --json
+          if ($LASTEXITCODE -notin 0, 2) { throw "doctor exited $LASTEXITCODE" }
+          $report = $json | ConvertFrom-Json
+          if (-not $report.items) { throw 'doctor printed no lines' }
+          # Hosted runners can't run WSL (design §8), so its line is the one
+          # allowed to fail here.
+          $failed = @($report.items | Where-Object { ($_.state -in 'missing', 'wrong') -and ($_.name -notlike 'WSL distro*') })
+          if ($failed.Count) { throw "doctor: $($failed.name -join ', ')" }
+          $global:LASTEXITCODE = 0
+      - name: Checks (setup.md step 10)
+        if: github.event_name != 'pull_request'
+        run: |
+          $script = Join-Path $env:RUNNER_TEMP 'validate.ps1'
+          python tools/setup_steps.py windows --only validate | Set-Content -Path $script
+          & $script
+      - name: Upload validation diagnostics
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fresh-setup-windows-validation
+          path: build/validate/
+          if-no-files-found: ignore
+
+  linux:
+    name: Ubuntu 26.04, detection only
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    timeout-minutes: 120
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Git, sudo and Python for the checkout and the guide's script (setup.md step 1)
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates sudo python3
+      - uses: actions/checkout@v4
+      - name: Own the checkout (the container's user differs from the checkout's)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Install packages and ESP-IDF (setup.md steps 2 and 3)
+        run: |
+          python3 tools/setup_steps.py linux --skip check validate > "$RUNNER_TEMP/setup.sh"
+          cat "$RUNNER_TEMP/setup.sh"
+          bash "$RUNNER_TEMP/setup.sh"
+      - name: Doctor (setup.md step 5)
+        run: |
+          python3 tools/setup_steps.py linux --only check > "$RUNNER_TEMP/check.sh"
+          bash "$RUNNER_TEMP/check.sh"
+      - name: Checks (setup.md step 5)
+        if: github.event_name != 'pull_request'
+        run: |
+          python3 tools/setup_steps.py linux --only validate > "$RUNNER_TEMP/validate.sh"
+          bash "$RUNNER_TEMP/validate.sh"
+      - name: Upload validation diagnostics
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fresh-setup-linux-validation
+          path: build/validate/
+          if-no-files-found: ignore

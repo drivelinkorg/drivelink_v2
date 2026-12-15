@@ -156,6 +156,11 @@ def tool(env, name):
     return path
 
 
+def gdb_path(env=None):
+    """Absolute POSIX path to xtensa-esp32s3-elf-gdb from the ESP-IDF environment."""
+    return Path(tool(toolchains.idf_env() if env is None else env, 'xtensa-esp32s3-elf-gdb')).as_posix()
+
+
 def own_group():
     """Keep Ctrl+C away from a child, so that it ends through the shutdown hook."""
     return ({'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if config.WINDOWS

@@ -30,3 +30,9 @@ runs:
       run: |
         $qtVersion = & 'C:/Qt/6.12.0/mingw_64/bin/qmake.exe' -query QT_VERSION
         if ($LASTEXITCODE -ne 0 -or $qtVersion -ne '6.12.0') { throw "Expected Qt 6.12.0, found $qtVersion" }
+    - name: Point the tools at this Qt
+      shell: pwsh
+      run: |
+        # tools/validation/workspace.py reads these before its own detection.
+        'DRIVELINK_QT_ROOT=C:/Qt/6.12.0/mingw_64' >> $env:GITHUB_ENV
+        'DRIVELINK_QT_TOOLS=C:/Qt/Tools' >> $env:GITHUB_ENV

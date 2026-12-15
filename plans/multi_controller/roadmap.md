@@ -3,12 +3,15 @@
 How the [design](design.md) gets built: phases M0 to M14, each one or more
 PRs into `main`. The v13 wire phase (M4) is the exception: its sub-phases
 are PRs into a short-lived `multi_controller-v13` branch, promoted into
-`main` once (D-56). Progress, handoffs and notes for later phases live in
-[status.md](status.md), and the decisions in [decisions.md](decisions.md).
+`main` once (D-56). The phase table is in [status.md](status.md), the
+decisions in [decisions.md](decisions.md), and each phase's progress,
+results and handoff in its PR description. Notes for a later phase go in
+that phase's section below. Handoffs written before 2026-12-14 are frozen in
+[handoffs.md](handoffs.md).
 
 This file gives each phase its **scope**, **gate** and **dependencies**.
 When a phase starts, its detailed plan is made with the user and recorded
-in `phase-<id>.md` in this folder, linked from the phase's section below.
+once in `phase-<id>.md` in this folder, linked from the phase's section below.
 
 ---
 
@@ -20,73 +23,79 @@ for Claude Code, with `.agents/skills/multi-phase/SKILL.md` a short stub
 for Codex and Antigravity.
 
 1. **Start.** Branch `multi_controller-phase-<id>` from the latest `main`.
-   An M4 sub-phase instead branches from `multi_controller-v13`: if `main`
-   has moved, first merge `origin/main` into `multi_controller-v13` in a
-   sync PR. Then read, in this order:
-   1. [status.md](status.md): the notes for this phase first, then the
-      handoffs it links.
-   2. The sections of the [design](design.md) the phase implements, and the
-      [decisions](decisions.md) they cite.
-   3. This phase's scope.
-   4. Every `CLAUDE.md` on the paths the phase touches.
+   Then read only:
+   1. the phase's row in [status.md](status.md) and the rows it depends on;
+   2. this phase's section below, with its notes, and the Validation and CI
+      section;
+   3. the sections of the [design](design.md) the phase implements, and the
+      [decisions](decisions.md) they cite;
+   4. the PR descriptions of the phases it builds on (for phases merged
+      before 2026-12-14, their section in [handoffs.md](handoffs.md));
+   5. every `CLAUDE.md` on the paths the phase touches.
 
    A phase that needs an earlier phase's code starts only after that phase
-   is merged (into `main`, or into `multi_controller-v13` for M4b1, M4b2 and M4c).
-   Nothing is stacked on an open branch.
+   is merged. Nothing is stacked on an open branch.
 2. **Plan with the user.** Before any code, agree the phase's detailed plan,
    a few questions at a time, each with options and a recommendation first.
-   Record it in `phase-<id>.md`:
-   - the files,
-   - the ordered steps as a checklist,
-   - the tests for each step,
-   - the gate,
-   - the bench runs,
-   - the exit criteria.
+   Record it once in `phase-<id>.md`: the files, the ordered steps with the
+   tests for each, the gate, the bench runs and the exit criteria. Then push
+   the branch and open a **draft PR**: its description is the phase's
+   record from then on.
 
    A phase over about 4000 changed lines (code, tests and docs; generated
    outputs not counted) splits into sub-phases (`M2a`, `M2b`, …), each
-   with its own branch, PR and status row.
+   with its own branch, draft PR and status row.
 3. **Build.** Implement step by step. Tests land with the code they test,
    and pure logic gets native tests. New components get a README, and
-   affected READMEs and docs change in the same PR. The commit that finishes
-   a step ticks it and updates the `Next:` line of `phase-<id>.md`.
+   affected READMEs and docs change in the same PR. Progress is ticked in
+   the PR description's step list, not in the repo.
 4. **Check.** Run the phase's gate with zero warnings, plus its bench runs.
    Bench work follows [docs/bench.md](../../docs/bench.md). Ask before
    driving output pins, except under the standing approval for declared
    unconnected pins (on the H723 only after M10's qualification, D-74). Missing
    hardware makes a check deferred: record it in the
    [hardware checklist](../hardware-checklist.md) with a named later phase.
-   Actual runs go in the [hardware log](../hardware-log.md).
-5. **Close.** Update [status.md](status.md): the phase state, its
-   **handoff note** and any notes for later phases. Open the PR, naming what
-   ran locally and what is left to CI. Stop for the user before the next
-   phase.
+   Each actual run gets one short row in the [hardware log](../hardware-log.md);
+   the numbers go in the PR description.
+5. **Close.** Write the validation results and the handoff into the PR
+   description, set the status row to `in review` in the last commit, and
+   mark the PR ready for review, naming what ran locally and what is left
+   to CI. Stop for the user before the next phase.
 
 Design changes found along the way are made in [design.md](design.md) in
-the same PR, logged in [decisions.md](decisions.md) and noted in status.
+the same PR, logged in [decisions.md](decisions.md) and named in the PR
+description.
 Ask first before changing a safety rule or the wire, as the root `CLAUDE.md`
 requires. The v13 wire changes listed in design §6 are already agreed;
 their exact encodings are planned with the user in M4a–M4c.
 
 ## Continuity
 
-- **Inside a phase.** `phase-<id>.md` has the checklist and a `Next:` line
-  at the top. A session that stops mid-step commits its work in progress
-  (never a stash) and says so in `Next:`.
-- **Across phases.** A handoff note in status tells later phases:
+- **Inside a phase.** The draft PR's description holds the step list,
+  ticked as steps finish, and says what is half done when a session stops.
+  A session that stops mid-step commits its work in progress (never a
+  stash) and pushes it. `phase-<id>.md` changes only if the user agrees a
+  change to the plan.
+- **Across phases.** The PR description's handoff tells later phases:
   - what they can now use, with links to the READMEs,
   - known limits,
   - deviations from the design.
 
-  Notes for a specific later phase go under "Notes for later phases" and
-  name that phase. A phase that changes a later phase's scope edits it here
-  in its own PR. Deferred work always moves into a named later phase.
-- **Other lines.** Aux Phases 9–12 and HIL C1–E also branch from `main`.
+  A note for a specific later phase goes in that phase's section below, in
+  the PR that learned it. A phase that changes a later phase's scope edits
+  it here in its own PR. Deferred work always moves into a named later
+  phase.
+- **Other lines.** Aux Phases 9–12 and HIL D–E also branch from `main`.
   A multi-controller phase that changes their assumptions edits their
   scopes ([aux implementation plan](../aux_controller/implementation.md),
-  [HIL roadmap](../hil_automation/roadmap.md)) in its own PR.
+  [HIL roadmap](../hil_automation/roadmap.md)) in its own PR. Expect
+  conflicts with them in `tools/validate.py`, `docs/bench.md`, `host/test/`
+  and `aux_controller/`.
 - **Bench state.** Each phase that touches the bench leaves the
   [board state](../hardware-checklist.md#board-state) current.
+- **All phases.** Nothing in the repo may be named `aux`, with or without
+  an extension: Windows reserves the name. Never use a bare `git stash` in
+  worktrees.
 
 ## Validation and CI
 
@@ -135,7 +144,8 @@ their exact encodings are planned with the user in M4a–M4c.
 - **Scope:** decisions, planning aid, this design, roadmap and
   status, the `/multi-phase` skill, and edits to the aux Phase 9 and 10
   scopes and a HIL note (D-60). The findings file of the session before was
-  deleted here; its code-level facts are status notes (D-62).
+  deleted here; its code-level facts became status notes (D-62), now in
+  [handoffs.md](handoffs.md).
 - **Gate:** plans-only; `gen` if any `docs/` or skill text changes.
 - **Depends on:** nothing.
 
@@ -417,6 +427,43 @@ Before closing M8, revisit the [deferred M4b2 devkit-pair smoke](../hardware-che
 
 ## M9 — H723 bootloader and OTA
 
+Split into two sub-phases (D-139):
+
+- [M9a](phase-m9a.md): the shared update library, the internal flash
+  driver, the grown loader and the STM32 OTA backend. Gate: `ci:full`, and
+  the bench runs in its plan.
+- [M9b](phase-m9b.md): `fw-h723-package` (a separate `package_h723.py`,
+  D-148), `bench_fw.py` and the runner updating the H723 over OTA with a
+  DFU fallback (D-146).
+  Gate: `ci:full`, `fw-h723-package` once locally on Windows, `hil-unit`,
+  `host-win`, and one H723 HIL run that updates over OTA and restores.
+  Depends on M9a. Starts on main before #274 and #275 reach it (D-148).
+- M9c: the loader's recovery checks as fixture-driven HIL cases, so they no
+  longer depend on someone timing an LED by eye (user decision 2026-12-15,
+  after the M9a/M9b bench run). Only the boards are available: no load
+  switch or switchable hub.
+  - Wiring: an open-drain line from the RP2350 to the WeAct's NRST, and
+    PE3 (the loader LED) through 330 Ω to a free fixture input read with
+    `GPIO_READ`. K1 and BOOT0 stay manual (both are active-high, and the
+    fixture never drives 3.3 V onto a target pin).
+  - The fixture needs a `RESET_TARGET` target for the H723 (target id 2 is
+    reserved now). That is a fixture wire change: ask first, then update
+    `fixture/docs/protocol.md`, `fixture/common/`, `host/test/bench/fixture.py`
+    and the golden tests together.
+  - Cases: NRST at measured offsets from the start of the install pattern
+    (early, middle and late, covering the backup and the internal
+    programming) and of the rollback pattern, each checking that the next
+    boot resumes the pattern and ends on the image the journal names;
+    NRST rollback of an unconfirmed upload; the erased-app hold read from
+    the LED; the loader's 3-fault and 3-hang holds. A qualification run
+    checks the new lines (an NRST pulse resets the uptime, the LED read
+    follows the heartbeat).
+  - Still manual: a real power cut (no switch on the bench; an NRST mid-copy
+    exercises the same journal resume but not a brown-out mid-write), K1
+    and BOOT0 recovery, and the rest of M9a step 7.
+  - Gate: `ci:full`, `fixture` and `native`, and one H723 HIL run with the
+    new cases.
+
 - **Scope:**
   - The bootloader (D-42): install, rollback and boot counting, with its
     pure part a shared library with native tests (also for aux Phase 10).
@@ -433,6 +480,23 @@ Before closing M8, revisit the [deferred M4b2 devkit-pair smoke](../hardware-che
   transfer, a power cut during an install (it resumes at the next boot,
   D-71), and DFU recovery from an erased app.
 - **Depends on:** M7. Parallel with M8 if the bench allows.
+- **Notes from earlier phases:**
+  - From M7c: reuse `src/app_descriptor.cpp`,
+    `tools/stamp_h723_descriptor.py` and handoff v5's crash SHA tracking,
+    and replace `ota_stm32.cpp`'s capacity-0 stub with the NOR slots. The
+    second flash variant and the blank-NOR first-format checks are still
+    M9's.
+  - From M6/M7: add an RW MPU flash window with cache maintenance when
+    programming flash, a flash image CRC and a fault handler for flash ECC
+    errors during app validation, and support for hardware-IWDG boards
+    (`IWDG1_SW = 0`).
+  - From M6/M7: the app must never jump directly to `kRomDfuBase` (a running
+    software `IWDG1` can't be stopped without a reset and resets ROM DFU
+    after ~4 s). Set the `HandoffBlock` DFU request, flush ECC and call
+    `NVIC_SystemReset()`, so only the sector-0 loader calls
+    `stm32_cm7::jumpToVectorTable(kRomDfuBase)`.
+  - Aux Phase 10 also needs a bootloader. Its pure part (image checks, slot
+    state machine) is shared (D-42); whichever phase comes first writes it.
 
 ## M10 — STM32 TIM drivers and types on the H723
 
@@ -455,6 +519,19 @@ Before closing M8, revisit the [deferred M4b2 devkit-pair smoke](../hardware-che
   loopback is a wired harness: each run asks first. An external scope check
   stays deferred (D-30).
 - **Depends on:** M7, and M8's inventory entry.
+- **Notes from earlier phases:**
+  - From M8: use the board selection and lock contract in `tools/hil.py`,
+    and review the WeAct's physically unconnected pins before qualifying
+    its outputs. Harness v1 stays wired to the S3. See the
+    [M8 bench follow-ups](../hardware-checklist.md#m8-two-board-hil-qualification).
+  - From M7c: 32 FreeRTOS priorities (loops 1..20 one to one), about
+    58 KiB factory and 55 KiB 3-mock heap headroom, and at least 2,276 B
+    free on every task stack.
+  - Aux Phase 9's F411 timers use the same TIM driver (D-6). The force
+    contract to keep is in
+    `firmware/platforms/esp_idf/motor_hal/include/esp_motor.hpp`
+    (`forceLow()` holds whatever `write()` does, register writes only, no
+    lock), now with shared timers (D-67).
 
 ## M11 — H723 buses
 
@@ -464,6 +541,14 @@ Before closing M8, revisit the [deferred M4b2 devkit-pair smoke](../hardware-che
   wired, and the aux link cyclic on both buses with the S3 aux. These are
   wired harnesses: each run asks first, and the wiring is approved.
 - **Depends on:** M10.
+- **Notes from earlier phases:**
+  - From M6/M7: zero or initialise SRAM4 BDMA and unused D2/AXI SRAM
+    buffers before DMA or BDMA reads them.
+  - From M6/M7b: `PLL1Q` (48 MHz for USB) is also the default kernel clock
+    of `SPI1/2/3` and `SDMMC1`, so it caps M11's SPI buses. Move USB or SPI
+    to `PLL3` inside `kClockPlan` (`target_config.hpp`) when they need
+    more. The NOR is on OCTOSPI1 (`HCLK3`, D-107); the SPI1 W25Q64 stays
+    reserved and unused.
 
 ## M12 — Host allocation solver and `config plan`
 
@@ -506,6 +591,8 @@ See the [M12c checklist](phase-m12c.md).
 
 ## M13 — GUI pin pickers and auto-assign
 
+See the [M13 checklist](phase-m13.md).
+
 - **Scope:** capability-filtered pin and unit pickers in the layout editor,
   and auto-assign with fixed choices locked. Unit params show peripheral
   names (MCPWM n, PCNT n, LEDC n, TIMn, I2Cn, SPIn) from the type needs M12
@@ -513,6 +600,12 @@ See the [M12c checklist](phase-m12c.md).
 - **Gate:** `host-win` (GUI tests and screenshots), `guide` if the guide
   shows them.
 - **Depends on:** M12c.
+- **Notes from earlier phases:**
+  - From M12c: revisit live aux identity verification. The CLI falls back
+    to a declared board with an unverified warning; a read-only identity
+    source is needed before a live identity can replace the declaration.
+    M13 kept the declaration with an unverified warning in the GUI too
+    (D-147). Live identity still waits for a read-only identity source.
 
 ## M14 — H723 UART host link
 

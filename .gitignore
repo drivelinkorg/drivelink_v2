@@ -99,6 +99,11 @@ build_r2-xip/
 # Local bench hardware inventory (template in docs/bench.example.toml)
 /bench.local.toml
 
+# Local toolchain locations (template in docs/workspace.example.toml), and the
+# CMake presets tools/doctor.py --write-presets writes from them
+/workspace.local.toml
+host/superbuild/CMakeUserPresets.json
+
 # tools/bench_fw.py builds: bench, debug and OTA candidate, per image
 build_bench/
 build_debug/

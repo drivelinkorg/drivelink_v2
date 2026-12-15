@@ -49,8 +49,10 @@ export default defineConfig({
           items: [
             { label: 'Firmware and serial', slug: 'concepts/firmware' },
             { label: 'Modules, instances, and loops', slug: 'concepts/modules' },
+            { label: 'Pins, units, and planning', slug: 'concepts/pins' },
             { label: 'Actuators, encoders, and controllers', slug: 'concepts/control' },
             { label: 'IMU', slug: 'concepts/imu' },
+            { label: 'Aux controller', slug: 'concepts/aux-controller', badge: { text: 'Incomplete', variant: 'caution' } },
             { label: 'Arming and faults', slug: 'concepts/safety' },
             { label: 'Saving and reverting', slug: 'concepts/saving' },
             { label: 'Agent, leases, and tokens', slug: 'concepts/agent' },
@@ -101,8 +103,11 @@ export default defineConfig({
           label: 'Reference',
           items: [
             { label: 'Reference build', slug: 'reference/bench' },
+            { label: 'Supported boards', slug: 'reference/boards' },
+            { label: 'STM32H723', slug: 'reference/h723', badge: { text: 'Incomplete', variant: 'caution' } },
             { label: 'Module types and parameters', slug: 'reference/modules' },
             { label: 'Status, fault, and diagnostic codes', slug: 'reference/codes' },
+            { label: 'Diagnostics and crash records', slug: 'reference/diagnostics' },
             { label: 'Desktop app screens', slug: 'reference/gui' },
             { label: 'Agent configuration, service, and network', slug: 'reference/agent' },
             { label: 'ROS 2 hardware and launch reference', slug: 'reference/ros' },

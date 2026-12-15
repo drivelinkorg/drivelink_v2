@@ -20,7 +20,7 @@ You need a secured motor and encoder, the [saved open-loop layout](/drivelink_v2
 
 3. Confirm the wheel is clear, turn on the motor supply, and select **ARM**. Check that the state says armed. If the app refuses, read the failed checks. Resolve the cause before arming again.
 
-4. Drag the command slider a small amount in the positive direction. The wheel should turn in the direction you’ve chosen as forward, and the controller’s velocity should be positive. Release the slider. The command should ramp to zero. Select **DISARM** and check that the status is disarmed.
+4. Drag the command slider a small amount in the positive direction. The wheel should turn in the direction you’ve chosen as forward, and the controller’s velocity should be positive. Release the slider. The command should ramp to zero. To set every commanded input to 0 at once, select **Hold all** in **Manual command**. Select **DISARM** and check that the status is disarmed.
 
 5. If the wheel direction was wrong, adjust `invert` on the PWM actuator while disarmed. If the wheel turns forward but the measured velocity is negative, adjust `invert` on the encoder while disarmed. Repeat the low-duty check after each change. If velocity stays at zero while the wheel turns, disarm, cut power, and check the encoder wiring and power before trying again.
 

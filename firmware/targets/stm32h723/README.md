@@ -14,9 +14,9 @@ reads the same JSON.
 
 | Region | Base | Size | Purpose |
 |---|---|---|---|
-| `FLASH_LOADER` | `0x08000000` | 128 KB | Sector 0 minimal loader (immutable after M9 except via ROM DFU) |
+| `FLASH_LOADER` | `0x08000000` | 128 KB | Sector 0 loader and update engine, kept under 96 KB (changed only through ROM DFU) |
 | `FLASH_APP` | `0x08020000` | 896 KB | Sectors 1–7 application (`SCB->VTOR = 0x08020000`) |
-| `ITCM` | `0x00000000` | 64 KB | Unused in M6; 32 B null guard at `0x00000000` |
+| `ITCM` | `0x00000000` | 64 KB | 32 B null guard at `0x00000000`; the loader's `.ramfunc` (flash erase and program loops) from `0x00000008` |
 | `DTCM` | `0x20000000` | 128 KB | Main stack at bottom growing toward `0x20000000` (overflow faults rather than corrupting `.data`/`.bss`), then `.data`/`.bss` |
 | `AXISRAM` | `0x24000000` | 320 KB | `.axisram_bss` including FreeRTOS `ucHeap` (224 KB) and capture ring (64 KB), shared by the RTOS and C++ allocations, zeroed before `__libc_init_array` |
 | `D2_DMA` | `0x30000000` | 32 KB | D2 SRAM1+2 (`DRIVELINK_DMA_DATA` / `DRIVELINK_DMA_BUFFER`, Non-Cacheable, initialized before `__libc_init_array`) |
@@ -26,9 +26,15 @@ reads the same JSON.
 ## External NOR layout
 
 The 8 MiB OCTOSPI1 device is separate from internal flash. The
-`nor.regions` section in `memory_map.json` assigns the image slots and
-boot state to M9, the scratch sectors to bench images and the last
-1 MiB to littlefs KV. CMake checks sector alignment, region boundaries
+`nor.regions` section in `memory_map.json` assigns:
+
+| Region | Offset | Size | Use |
+|---|---|---|---|
+| `staging` | `0x000000` | 1 MiB | OTA upload target, written by the app |
+| `previous` | `0x100000` | 1 MiB | The loader's backup of the running app, used for rollback |
+| `boot_state` | `0x200000` | 64 KiB | Update journal: two 4 KiB sectors used ping-pong (D-145) |
+| `bench_scratch` | `0x6F0000` | 64 KiB | Bench images |
+| `kv` | `0x700000` | 1 MiB | littlefs KV | CMake checks sector alignment, region boundaries
 and image capacity before generating `target/memory_map.hpp`.
 The [board NOR configuration](config/nor_bus.hpp) supplies the six port-1
 pin functions and derives the prescaler from the H723 clock plan. The app
@@ -77,7 +83,7 @@ placed in static DTCM `.bss` outside the MSP region.
 
 | Budget Region | Capacity | Current Allocation |
 |---|---|---|
-| Internal flash (`FLASH_LOADER` + `FLASH_APP`) | `128 KB` + `896 KB` | Sector-0 loader (`~4.4 KB`) + app with Core (`~228 KB`, ~25% of app slot) |
+| Internal flash (`FLASH_LOADER` + `FLASH_APP`) | `128 KB` + `896 KB` | Sector-0 loader with the update engine (`~32 KB`, link-checked under 96 KB) + app with Core (`~325 KB`, ~35% of app slot) |
 | DTCM (`128 KB`) | `8 KB` MSP + `.data`/`.bss` | `8 KB` main/ISR stack at bottom + static runtime control (`AppRuntime`), `4 KB` TinyUSB CDC FIFOs (`.bss`, PIO mode), `.data`, `.bss` |
 | AXI SRAM (`320 KB`) | `224 KB` heap + `64 KB` capture ring | FreeRTOS heap (`ucHeap`, D-120): task stacks, Link workspaces and pools, Core and its group slots, CoreLink and diag; the capture ring has its own region. Measured `cli heap-stats`: `58,112 B` free/min/largest (factory loops-only), `55,688 B` free/min (`55,656 B` largest) with 3 saved mock modules (`53,592 B` min across REVERT), `57,424 B` steady across USB restarts, `50,688 B` min during `selftest` |
 | D2 SRAM (`32 KB`) | `32 KB` Non-Cacheable | `96 B` TinyUSB `CFG_TUD_MEM_SECTION` control/endpoint buffers (`.dma_bss`; DWC2 DMA disabled) |
@@ -98,7 +104,50 @@ placed in static DTCM `.bss` outside the MSP region.
 | 7 blinks | `CrashUsageFault` (bench fault image) |
 | 8 blinks | `CrashWatchdog` (`RCC_RSR_IWDG1RSTF`) |
 | 9 blinks | `CrashOther` (`Assert`) |
+| 10 blinks | `LoaderImageCorrupt` (the installed app fails its check and no NOR copy could restore it) |
+| 14 blinks | `LoaderNoAppNorFail` (no valid app and the external NOR did not answer) |
+| Steady `400 ms` on, `100 ms` off | `UpdateInstalling` (the loader is copying an update into internal flash) |
+| Steady `100 ms` on, `400 ms` off | `UpdateRollingBack` (the loader is restoring the previous app) |
 | Fast 10 Hz (`50 ms` on/off) | `DfuArming` (K1 held `1.5–2.0 s`; hold `>= 2.0 s` requests ROM DFU + resets) |
+
+Self-test images also use 11 to 13 blinks for their pass and fail results.
+
+## Updates and recovery
+
+The loader runs the shared update engine (`fw_update`, D-142) before the
+startup guard. It reads the boot-state journal from the NOR on HSI 64 MHz
+(NOR prescaler 2) and acts on it:
+
+- **Idle:** launches the app after the hardware CRC check (D-143).
+- **Install requested** (the app journalled an OTA commit): copies the
+  running app to `previous`, programs the staged image into sectors 1–7,
+  checks it, flips the generation bit (the logical slot) and starts it once,
+  pending confirmation (D-141). CONFIRM in the app makes it the baseline.
+- **Trial without confirmation** (the reset after an unconfirmed boot):
+  restores `previous`, flips the bit back and launches the old app.
+- **Interrupted install or rollback** (a power cut): resumes from the last
+  journalled 128 KB sector. A NOR copy is used only while the journal shows
+  one of these in progress (D-144); otherwise a damaged internal app holds.
+
+An image the engine changed starts with a clear startup guard. A rejected
+staged image (wrong board, failed SHA-256 or vector table) is journalled and
+the old app keeps running. Erase and program loops run from ITCM and refresh
+the IWDG. Before the launch the loader resets OCTOSPI1, its I/O manager and
+the GPIO ports it used, so the app starts from reset state. If the NOR does
+not answer, the loader launches a valid internal app as before and otherwise
+holds at 14 blinks. The loader marks the handoff record before the engine
+runs; after two boots in a row that a fault or watchdog reset cut short
+inside the engine, it skips the engine and holds at the fault's LED code
+instead of resetting forever. A pin reset or power cycle tries again. Erase
+and program waits are bounded, so a wedged flash interface fails the step
+instead of hanging. ROM DFU (K1 for two seconds, or BOOT0) recovers an erased
+or damaged app.
+
+`bench_fw.py h723 --app-only --via-port` and the H723 HIL runner update the
+app over OTA when the board allows it and fall back to ROM DFU otherwise
+(D-146). DFU keeps the logical slot. `tools/package_h723.py` builds the
+development package; it uses the shared test VID/PID, so it is not a
+release artifact (D-105).
 
 ## Startup and USB CDC
 
@@ -122,8 +171,9 @@ The board runs TinyUSB CDC ACM at full speed on USB1 OTG HS with the internal
 PHY and a 48 MHz PLL1Q clock. The VID/PID `1209:0010` is shared and reserved
 for private development. The descriptors say `DriveLink` and
 `DriveLink WeAct MiniSTM32H723` and use 24 lowercase hex digits of the MCU UID
-as the serial. Package builds must opt into `DRIVELINK_H723_RELEASE_ARTIFACT`,
-which currently rejects distribution. See [the pid.codes terms](https://pid.codes/1209/0010/).
+as the serial. A release package would have to opt into
+`DRIVELINK_H723_RELEASE_ARTIFACT`, which currently rejects distribution;
+`tools/package_h723.py` builds only the development package (D-105). See [the pid.codes terms](https://pid.codes/1209/0010/).
 
 The USB service task owns enumeration and serializes access to TinyUSB.
 The USB lifecycle state machine (`stm32_usb::UsbLifecycle`) tracks
@@ -171,8 +221,17 @@ python tools/validate.py --only fw-h723
 # Build and flash over USB ROM DFU (WeAct BOOT0 held while resetting or after K1 >= 2 s hold)
 python tools/bench_fw.py h723 --start
 
-# Flash a running app: REBOOT_TO_LOADER, then the ROM DFU device whose serial matches its UID
+# Update a running app over OTA (app only, normal image); falls back to DFU when OTA is unavailable
+python tools/bench_fw.py h723 --app-only --via-port COM10
+
+# Flash a running app over DFU instead: REBOOT_TO_LOADER, then the ROM DFU device whose serial matches its UID
+python tools/bench_fw.py h723 --app-only --via-port COM10 --dfu
+
+# Loader and app on a running board: always DFU
 python tools/bench_fw.py h723 --via-port COM10
+
+# Development package (loader, app, memory map, DFU and OTA instructions) in build/firmware-h723/
+python tools/validate.py --only fw-h723-package
 
 # A bench image (each in its own build directory): fault, hang, selftest,
 # starve, late-start, tim5-stall or crash

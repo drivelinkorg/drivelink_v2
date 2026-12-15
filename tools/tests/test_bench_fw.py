@@ -44,6 +44,11 @@ class BenchTest(unittest.TestCase):
         environ.start()
         self.addCleanup(environ.stop)
         self.lock = bench_fw.bench_lock_module()
+        # --port auto as an inventory whose board is on COM3 resolves it
+        patch = mock.patch.object(bench_fw.bench_port, 'resolve',
+                                  side_effect=lambda value, **_: 'COM3' if value == 'auto' else value)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def run_step(self, name, step, log, verbose):
         self.calls.append(step)
@@ -128,6 +133,19 @@ class BenchTest(unittest.TestCase):
             self.run_main('normal', '--image', 'r16-xip')
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             self.run_main('hil-app', '--image', 'generic')
+
+    def test_auto_port_without_an_inventory_stops_before_building(self):
+        error = bench_fw.bench_port.PortError('--port auto needs bench.local.toml; ... or pass the port itself')
+        with mock.patch.object(bench_fw.bench_port, 'resolve', side_effect=error), \
+                mock.patch.object(toolchains, 'idf_env') as idf_env, contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(bench_fw.main(['normal']), 2)
+        idf_env.assert_not_called()
+        self.assertIn('FAIL normal: --port auto needs bench.local.toml', out.getvalue())
+        self.assertEqual(self.calls, [])
+
+    def test_an_explicit_port_is_used_as_given(self):
+        self.assertEqual(self.run_main('normal', '--port', '/dev/ttyACM0'), 0)
+        self.assertIn('/dev/ttyACM0', self.calls[-1].argv)
 
     def test_manual_flash_holds_the_bench_lock_and_respects_owners(self):
         seen = []
@@ -516,7 +534,10 @@ class H723BenchTest(unittest.TestCase):
         seen = []
         held = []
 
-        def fake_capture(argv, log, timeout=30):
+        def fake_capture(argv, log, timeout=30, env=None):
+            if argv[0] == str(cli):
+                # The CLI needs Qt's MinGW runtime first on PATH on Windows.
+                self.assertEqual(env, {'PATH': 'qt-runtime'})
             seen.append(argv)
             held.append(self.h723_lock.exists())
             if argv[0] == str(cli) and argv[-1] == 'info':
@@ -526,6 +547,7 @@ class H723BenchTest(unittest.TestCase):
             return listings.pop(0) if len(listings) > 1 else listings[0]
 
         with mock.patch.object(bench_fw, 'capture', side_effect=fake_capture), \
+                mock.patch.object(bench_fw.workspace, 'host_runtime_env', return_value={'PATH': 'qt-runtime'}), \
                 mock.patch.object(bench_fw.time, 'sleep'):
             rc, out = self.run_h723('--via-port', 'COM9', '--cli', str(cli), *args)
         return rc, out, seen, held
@@ -534,7 +556,7 @@ class H723BenchTest(unittest.TestCase):
         serial = bench_fw.h723_dfu_serial(self.UID)
         before = self.dfu_listing(('USB1', 'OTHER0000000'))
         after = self.dfu_listing(('USB1', 'OTHER0000000'), ('USB2', serial))
-        rc, out, seen, held = self.via_port([before, after], '--app-only')
+        rc, out, seen, held = self.via_port([before, after], '--app-only', '--dfu')
         self.assertEqual(rc, 0, out)
         self.assertEqual(seen[0][-1], 'info')
         self.assertEqual(seen[2][-1], 'reboot-to-loader')
@@ -545,23 +567,117 @@ class H723BenchTest(unittest.TestCase):
     def test_h723_via_port_refuses_ambiguity_and_a_missing_device(self):
         serial = bench_fw.h723_dfu_serial(self.UID)
         # Already in DFU before the reboot: which board is which is unknowable.
-        rc, out, seen, _ = self.via_port([self.dfu_listing(('USB1', serial))], '--app-only')
+        rc, out, seen, _ = self.via_port([self.dfu_listing(('USB1', serial))], '--app-only', '--dfu')
         self.assertEqual(rc, 1)
         self.assertNotIn('reboot-to-loader', [argv[-1] for argv in seen])
         self.calls.clear()
         # Two DFU devices claim the serial after the reboot.
         rc, out, _, _ = self.via_port([self.dfu_listing(), self.dfu_listing(('USB1', serial), ('USB2', serial))],
-                                      '--app-only')
+                                      '--app-only', '--dfu')
         self.assertEqual(rc, 1)
         self.assertIn('found 2', out)
         self.assertNotIn('flash', [s.title for s in self.calls])
         self.calls.clear()
         # It never appears.
         with mock.patch.object(bench_fw, 'H723_DFU_TIMEOUT_S', 0):
-            rc, out, _, _ = self.via_port([self.dfu_listing()], '--app-only')
+            rc, out, _, _ = self.via_port([self.dfu_listing()], '--app-only', '--dfu')
         self.assertEqual(rc, 1)
         self.assertIn('found 0', out)
         self.assertNotIn('flash', [s.title for s in self.calls])
+
+    def test_h723_via_port_app_only_updates_over_ota_without_the_programmer(self):
+        cli = self.root / 'drivelink-cli.exe'
+        cli.write_text('stub', encoding='utf-8')
+        held = []
+
+        def ota(args, build_dir, log):
+            held.append(self.h723_lock.exists())
+            self.assertEqual(build_dir, self.h723 / 'build')
+            return 1, True
+
+        with mock.patch.object(bench_fw, 'h723_ota_flash', side_effect=ota) as flash, \
+                mock.patch.object(bench_fw, 'find_stm32_programmer', side_effect=AssertionError('no DFU')):
+            rc, out = self.run_h723('--via-port', 'COM9', '--cli', str(cli), '--app-only')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('OTA, running confirmed in slot 1', out)
+        flash.assert_called_once()
+        self.assertEqual(held, [True])
+        self.assertNotIn('flash', [s.title for s in self.calls])
+
+    def test_h723_via_port_passes_when_the_board_already_runs_the_image(self):
+        cli = self.root / 'drivelink-cli.exe'
+        cli.write_text('stub', encoding='utf-8')
+        with mock.patch.object(bench_fw, 'h723_ota_flash', return_value=(0, False)), \
+                mock.patch.object(bench_fw, 'find_stm32_programmer', side_effect=AssertionError('no DFU')):
+            rc, out = self.run_h723('--via-port', 'COM9', '--cli', str(cli), '--app-only')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('already running this image confirmed in slot 0', out)
+
+    def test_h723_via_port_falls_back_to_dfu_when_ota_is_unavailable(self):
+        serial = bench_fw.h723_dfu_serial(self.UID)
+        before = self.dfu_listing(('USB1', 'OTHER0000000'))
+        after = self.dfu_listing(('USB1', 'OTHER0000000'), ('USB2', serial))
+        with mock.patch.object(bench_fw, 'h723_ota_flash', return_value=None) as flash:
+            rc, out, seen, _ = self.via_port([before, after], '--app-only')
+        self.assertEqual(rc, 0, out)
+        flash.assert_called_once()
+        self.assertEqual(seen[2][-1], 'reboot-to-loader')
+        self.assertIn(f'sn={serial}', self.calls[-1].argv)
+
+    def test_h723_ota_is_used_only_for_a_normal_app_without_an_erase(self):
+        base = dict(via_port='COM9', app_only=True, startup_test='off', erase=False, erase_all=False, dfu=False,
+                    start=True)
+        self.assertTrue(bench_fw.h723_uses_ota(mock.Mock(**base)))
+        for change in (dict(via_port=None), dict(app_only=False), dict(startup_test='crash'), dict(erase=True),
+                       dict(erase_all=True), dict(dfu=True), dict(start=False)):
+            with self.subTest(change):
+                self.assertFalse(bench_fw.h723_uses_ota(mock.Mock(**{**base, **change})))
+
+    def test_h723_dfu_flag_needs_via_port_and_app_only(self):
+        for extra in (('--app-only',), ('--via-port', 'COM9')):
+            with self.subTest(extra):
+                rc, out = self.run_h723('--dfu', *extra)
+                self.assertEqual(rc, 1)
+                self.assertIn('--dfu', out)
+                self.assertEqual(self.calls, [])
+
+    def test_h723_ota_flash_maps_outcomes(self):
+        import h723_ota
+        self.fake_run_step('bench_fw', mock.Mock(title='build'), None, False)
+        app = self.h723_app()
+        build = self.h723 / 'build'
+        (build / 'drivelink_h723_app.bin').write_bytes(app.path.read_bytes())
+        args = mock.Mock(via_port='COM9', cli='cli.exe')
+        log = io.StringIO()
+        with mock.patch.object(bench_fw, 'h723_cli', return_value='cli.exe'), \
+                mock.patch.object(bench_fw.workspace, 'host_runtime_env', return_value={'PATH': 'qt-runtime'}), \
+                mock.patch('bench.cli.Device') as device_class, \
+                mock.patch.object(h723_ota, 'ota_update') as update:
+            device = device_class.return_value
+            device.connect.return_value = {'mcu_kind': 3, 'board_id': 4}
+            update.return_value = 0
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(bench_fw.h723_ota_flash(args, build, log), (0, True))
+                self.assertEqual(device_class.call_args.args[1], 'serial://COM9')
+                self.assertEqual(device_class.call_args.kwargs['env'], {'PATH': 'qt-runtime'})
+                self.assertEqual(update.call_args.args[2], app.elf_sha)
+                update.side_effect = h723_ota.OtaUnavailable('capacity 0')
+                self.assertIsNone(bench_fw.h723_ota_flash(args, build, log))
+                update.side_effect = h723_ota.OtaAlreadyRunning(1)
+                self.assertEqual(bench_fw.h723_ota_flash(args, build, log), (1, False))
+                update.side_effect = h723_ota.OtaFailed('not verified')
+                with self.assertRaisesRegex(h723_ota.OtaFailed, 'not verified'):
+                    bench_fw.h723_ota_flash(args, build, log)
+                update.side_effect = h723_ota.OtaRefused('armed')
+                with self.assertRaisesRegex(ValueError, 'OTA refused: armed'):
+                    bench_fw.h723_ota_flash(args, build, log)
+                update.side_effect = None
+                device.connect.return_value = {'mcu_kind': 2, 'board_id': 4}
+                with self.assertRaisesRegex(ValueError, 'WeAct'):
+                    bench_fw.h723_ota_flash(args, build, log)
+                device.connect.side_effect = AssertionError('no answer')
+                with self.assertRaisesRegex(ValueError, 'did not answer'):
+                    bench_fw.h723_ota_flash(args, build, log)
 
     def test_h723_via_port_rejects_empty_values(self):
         for port in ('', '   '):

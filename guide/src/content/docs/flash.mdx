@@ -11,7 +11,7 @@ import generated from '../../data/generated.json';
 export const winFlashCmd = `.\\.flash-tools\\Scripts\\python.exe ${generated.esptool.command}`;
 export const ubuntuFlashCmd = `./.flash-tools/bin/python ${generated.esptool.command}`;
 
-Install DriveLink on a new ESP32-S3 with {generated.firmware.flashSize} of flash or more, or reset an existing board. You need a USB data connection to the port you normally use for programming. Use Edge or Chrome on your computer, or follow the command-line fallback on this page.
+Install DriveLink on a new ESP32-S3 with {generated.firmware.flashSize} of flash or more (the board the packages target), or reset an existing board. You need a USB data connection to the port you normally use for programming. Use Edge or Chrome on your computer, or follow the command-line fallback on this page.
 
 {generated.firmware.images ? (
   <p>
@@ -22,7 +22,7 @@ Install DriveLink on a new ESP32-S3 with {generated.firmware.flashSize} of flash
 )}
 
 <Aside type="caution" title="Warning">
-  First flash erases the board’s saved layout and settings. Disconnect any motor drivers before you start. To update an existing DriveLink installation and keep its settings, use **Firmware update** on the desktop app’s **Device** page.
+  First flash erases the board’s saved layout and settings. Disconnect any motor drivers before you start. To update an existing DriveLink installation and keep its settings, use **Firmware update** on the desktop app’s **Device** page. A board that runs v0.3.2 can’t keep them: see [Move a v0.3.2 board](/drivelink_v2/pc/update/#move-a-v032-board).
 </Aside>
 
 ## Flash with Edge or Chrome
@@ -72,7 +72,7 @@ Use this fallback if your browser cannot access the serial port. Use the same US
        ./.flash-tools/bin/python -m pip install esptool==4.11.0
        ```
 
-       Replace `PORT` with your board’s serial port, such as `/dev/ttyUSB0`.
+       Replace `PORT` with your board’s serial port, such as `/dev/ttyACM0` or `/dev/ttyUSB0`.
 
        <Code code={ubuntuFlashCmd} lang="sh" />
      </TabItem>

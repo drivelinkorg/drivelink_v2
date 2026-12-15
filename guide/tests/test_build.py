@@ -78,9 +78,11 @@ class GuideTest(unittest.TestCase):
     def test_doc_slugs_include_home_and_all_new_pages(self):
         slugs = guide.doc_slugs()
         self.assertIn('', slugs)
-        self.assertEqual(len(slugs), 50)
+        self.assertEqual(len(slugs), 55)
         for slug in ('start', 'apt', 'flash', 'firmware-images', 'pc/config', 'pc/settings', 'pc/servo',
-                     'concepts/protocol', 'reference/cli', 'reference/vdev'):
+                     'concepts/protocol', 'reference/cli', 'reference/vdev',
+                     'concepts/pins', 'concepts/aux-controller', 'reference/boards',
+                     'reference/h723', 'reference/diagnostics'):
             self.assertIn(slug, slugs)
 
     def test_protocol_data_emits_modules_enums_and_diagnostics(self):

@@ -23,7 +23,7 @@ The latest verified release tree is mirrored to `gh-pages`. Older packages remai
 
 ## ROS 2 packages
 
-`noble` carries Jazzy and `resolute` carries Lyrical. Each distribution ships four DriveLink packages with names beginning `ros-<distro>-drivelink`. The bringup package pins the matching DriveLink version of the hardware plugin, host library and protocol library. [ROS installation](https://drivelinkorg.github.io/drivelink_v2/ros/install/)
+`noble` carries Jazzy and `resolute` carries Lyrical. Each distribution ships five DriveLink packages with names beginning `ros-<distro>-drivelink`. The bringup package pins the matching DriveLink version of the hardware plugin, host library, hardware capabilities library and protocol library. [ROS installation](https://drivelinkorg.github.io/drivelink_v2/ros/install/)
 
 ## How it is built and published
 

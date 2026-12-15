@@ -38,6 +38,13 @@ uint8_t blinkCountForCode(LedCode code) {
             return 12u;
         case LedCode::SelfTestTimingFail:
             return 13u;
+        case LedCode::UpdateInstalling:
+        case LedCode::UpdateRollingBack:
+            return 0u;
+        case LedCode::LoaderImageCorrupt:
+            return 10u;
+        case LedCode::LoaderNoAppNorFail:
+            return 14u;
     }
     return 9u;
 }
@@ -71,6 +78,12 @@ bool ledStateAt(LedCode code, uint32_t elapsed_ms) {
     }
     if (code == LedCode::DfuArming) {
         return (elapsed_ms % 100u) < 50u;
+    }
+    if (code == LedCode::UpdateInstalling) {
+        return (elapsed_ms % 500u) < 400u;
+    }
+    if (code == LedCode::UpdateRollingBack) {
+        return (elapsed_ms % 500u) < 100u;
     }
     const uint32_t count = blinkCountForCode(code);
     const uint32_t burst_ms = count * kBlinkPeriodMs;

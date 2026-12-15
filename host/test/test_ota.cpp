@@ -353,3 +353,62 @@ TEST_CASE("OTA confirmation holds back automatic confirm when layout_invalid bec
     CHECK(confirms==1);
     session.close();
 }
+namespace {
+// An STM32H723 app as the M9a loader expects it: a raw binary that starts with
+// the vector table and carries the app descriptor in its first 4 KiB (offset
+// 716 in today's build). No ESP header, so only the descriptor identifies it.
+Bytes h723Fixture(size_t size=8192,uint8_t seed=11) {
+    namespace hw=drivelink::hwcaps;
+    Bytes bytes(size);
+    for (size_t i=0;i<size;++i) { bytes[i]=static_cast<uint8_t>((i*7+seed)&0x7f); }
+    p::wire::Writer vectors(bytes.data(),8);vectors.appendU32Le(0x24050000);vectors.appendU32Le(0x08020199);
+    p::wire::Writer d(bytes.data()+716,p::kAppDescriptorBytes);
+    d.appendBytes(p::kAppMagic.data(),p::kAppMagic.size());d.appendU8(p::kAppDescriptorVersion);
+    d.appendU8(static_cast<uint8_t>(hw::kBoardWeactMiniStm32h723.mcu->kind));
+    d.appendU16Le(static_cast<uint16_t>(hw::kBoardWeactMiniStm32h723.id));d.appendU32Le(hw::kBoardWeactMiniStm32h723.hash);
+    std::array<uint8_t,32> version{};std::copy_n("0.3.2-h723",10,version.data());d.appendBytes(version.data(),version.size());
+    std::array<uint8_t,32> elf{};for (size_t i=0;i<elf.size();++i) { elf[i]=static_cast<uint8_t>(seed+i); }
+    d.appendBytes(elf.data(),8);d.appendBytes(elf.data(),elf.size());
+    return bytes;
+}
+}
+TEST_CASE("OTA accepts an STM32H723 image by its descriptor and uploads it to an H723 device") {
+    namespace hw=drivelink::hwcaps;
+    const auto image=describeOtaImage(h723Fixture());
+    CHECK(image.platform.mcu_kind==static_cast<uint8_t>(hw::kBoardWeactMiniStm32h723.mcu->kind));
+    CHECK(image.platform.board_id==static_cast<uint16_t>(hw::kBoardWeactMiniStm32h723.id));
+    CHECK(image.version=="0.3.2-h723");CHECK(image.project.empty());CHECK(image.elf_sha256[0]==11);
+    // A second descriptor in the scanned prefix makes the image ambiguous.
+    auto twice=h723Fixture();std::copy_n(twice.begin()+716,p::kAppDescriptorBytes,twice.begin()+2048);
+    CHECK_THROWS_AS(describeOtaImage(twice),Error);
+    Device device([](Socket &s) {
+        core_os::KvStore store;core::CoreConfig config;config.board=&hw::kBoardWeactMiniStm32h723;
+        core::Core core(config);REQUIRE(core.init(mod_mock::kTypes).ok());
+        REQUIRE(core.boot(core::prepareBoot(store,hw::kBoardWeactMiniStm32h723)).ok());
+        core::CommandService commands(core,{});std::array<uint8_t,1024> response{};
+        for (;;) { const auto req=readFrame(s);const auto n=commands.handle(req,response);send(s,Bytes(response.begin(),response.begin()+n)); }
+    });
+    Session session(device.endpoint(),testOptions());Client client(session);client.info();
+    // An ESP32-S3 build is refused before BEGIN; the H723 build uploads and finishes.
+    CHECK_THROWS_AS(client.otaUpload(otaFixture()),Error);CHECK(client.otaStatus().state==0);
+    const auto status=client.otaUpload(image.bytes);
+    CHECK(status.state==2);CHECK(status.size==image.bytes.size());CHECK(status.sha256==image.sha256);
+    client.otaAbort();CHECK(client.otaStatus().state==0);
+    session.close();
+}
+TEST_CASE("OTA boot classification follows the H723 logical slot flip") {
+    // D-140: the loader flips the generation bit after an install, so the
+    // running slot moves 0 to 1 like an ESP partition switch, and back on rollback.
+    const auto image=describeOtaImage(h723Fixture(8192,21));
+    const OtaCandidate candidate{image.elf_sha256,0,image.platform};
+    DeviceInfo info;info.build_id=image.buildId();info.platform=image.platform;
+    OtaStatus trial;trial.running_slot=1;trial.boot_slot=1;trial.pending_confirm=true;trial.elf_sha256=image.elf_sha256;
+    CHECK(classifyOtaBoot(candidate,info,trial)==OtaBoot::Confirmable);
+    trial.pending_confirm=false;CHECK(classifyOtaBoot(candidate,info,trial)==OtaBoot::Confirmed);
+    DeviceInfo old=info;old.build_id="0000000000000000";
+    OtaStatus rolled;rolled.running_slot=0;rolled.boot_slot=0;
+    CHECK(classifyOtaBoot(candidate,old,rolled)==OtaBoot::RolledBack);
+    // INSTALL_REQUESTED in the journal shows as selected!=running until reset.
+    OtaStatus requested;requested.running_slot=0;requested.boot_slot=1;requested.state=2;
+    CHECK(classifyOtaBoot(candidate,old,requested)==OtaBoot::NotCommitted);
+}

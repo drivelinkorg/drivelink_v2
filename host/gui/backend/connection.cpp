@@ -268,6 +268,7 @@ void LocalConnection::open(const QString &endpoint,int baud,int lastBaud) {
     const bool reconnecting=m_reconnecting;
     m_loading=true;m_linkLost=false;m_linkNotReachable=false;
     m_error.clear();m_mismatch.clear();m_blocked.clear();m_subsNote.clear();m_snapshot.reset();m_statusCounter.reset();
+    m_auxDeclarations.clear();cancelHardwareAllocation();
     m_setupAttempted=false;m_subsAttempted=false;m_recorded=false;m_diag.reset();m_loadStep=0;
     m_observingArmed=false;m_explicitDisarmAcknowledged=false;
     m_disarmWhenOpened=false;
@@ -404,6 +405,7 @@ void LocalConnection::refresh(const std::shared_ptr<Context> &c,bool metadataEve
         if(m_snapshot) {m_explicitDisarmAcknowledged=false;}
         // Row states belong to the previous boot's layout.
         m_edits.clear();
+        m_auxDeclarations.clear();cancelHardwareAllocation();
         resetLive();resetMonitorGroups();m_command.clearGroups();
         // The groups and the capture went with the boot: so does a run.
         if(m_tuneRun) {endTuneRun(tr("The device rebooted during the run; nothing was recorded"),TuneEnd::DeviceGone);}
@@ -432,7 +434,7 @@ void LocalConnection::refresh(const std::shared_ptr<Context> &c,bool metadataEve
                 return a.source==b.source && a.instance==b.instance && a.code==b.code && a.state==b.state && a.count==b.count;
             });
     };
-    if(metadata || !sameDiagnostics()) {m_faults.reset(m_snapshot);}
+    if(metadata || !sameDiagnostics()) {m_faults.reset(m_snapshot);updateHardware();}
     if(booted) {
         const int reason=c->bootReason.exchange(-1);
         showRebootNotice(reason>=0?std::optional<uint8_t>(uint8_t(reason)):std::nullopt,

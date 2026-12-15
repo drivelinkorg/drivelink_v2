@@ -1,6 +1,6 @@
 ---
 title: Install the agent and add the device
-description: Install drivelink-agent and drivelink-cli on the Raspberry Pi, register the ESP32-S3 under alias base in /etc/drivelink/agent.json, and verify the service.
+description: Install drivelink-agent and drivelink-cli on the Raspberry Pi, register the ESP32-S3 under alias base in /etc/drivelink/agent.json, and check that the service and the device are online.
 ---
 
 import { Steps } from '@astrojs/starlight/components';
@@ -16,13 +16,13 @@ You need a Pi running Ubuntu, a [wired board](/drivelink_v2/pi/wire/), and the [
    systemctl is-active drivelink-agent
    ```
 
-2. List the ports. For the reference Pi wiring, look for `/dev/ttyAMA0`. A USB-to-UART bridge can appear as `/dev/drivelink/` followed by its serial number. Do not select the ESP board’s native USB port (JTAG/flash port, not the DriveLink protocol port).
+2. List the ports. The command prints a comment line that names each port, then a ready-to-paste device line for it. For the reference Pi wiring, look for `/dev/ttyAMA0`. The list can also show `/dev/serial0` with the comment `GPIO UART (ttyAMA0)`, which is the same UART under another name. A USB-to-UART bridge can appear as `/dev/drivelink/` followed by its serial number. Do not select the ESP board’s native USB port (JTAG/flash port, not the DriveLink protocol port).
 
    ```sh
    drivelink-agent --list-ports
    ```
 
-3. Open the agent configuration. For the reference UART, set the contents to the example below. If you use the USB-to-UART bridge, change the endpoint to the bridge’s `serial://` entry printed by the previous command. Check that the device has the alias `base` and `"baud": "auto"` (or a fixed rate if you want to pin it).
+3. Open the agent configuration. For the reference UART, set the contents to the example below. If you use the USB-to-UART bridge, change the endpoint to the bridge’s `serial://` entry printed by the previous command. If you copy a printed line, change its alias, such as `esp-ttyama0`, to `base`. Check that the device has the alias `base` and `"baud": "auto"` (or a fixed rate if you want to pin it).
 
    ```sh
    sudoedit /etc/drivelink/agent.json
@@ -45,6 +45,14 @@ You need a Pi running Ubuntu, a [wired board](/drivelink_v2/pi/wire/), and the [
    sudo systemctl restart drivelink-agent
    systemctl is-active drivelink-agent
    sudo journalctl -u drivelink-agent -n 30 --no-pager
+   ```
+
+   When the agent reaches the board, the journal shows a line with `device base online:` followed by the board’s device ID.
+
+5. Check that the device is online. The command reads the token, asks the agent for its devices, and prints one line for each. Expect a line that starts with `base online`, followed by the device ID, the board’s name (or `-`), the endpoint and the client count. If it says `base offline`, wait a few seconds and run it again. If it stays offline, check the endpoint and the wiring, then the journal.
+
+   ```sh
+   DRIVELINK_AGENT_TOKEN="$(sudo cat /etc/drivelink/token)" drivelink-cli --endpoint tcp://127.0.0.1:47620 agent-devices
    ```
 
 </Steps>

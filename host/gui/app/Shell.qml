@@ -313,6 +313,7 @@ Basic.ApplicationWindow {
                     backend: shell.backend
                     onAddInstanceRequested: layoutDialogs.openAddInstance()
                     onAddLoopRequested: layoutDialogs.openAddLoop()
+                    onHardwareAllocationRequested: layoutDialogs.openHardwareAllocation()
                     onLabelRequested: function(key, label) { layoutDialogs.openLabel(key, label) }
                     onPlotRequested: function(key) { connection.monitor.plotNode(key); shell.page = 3 }
                 }
@@ -618,7 +619,7 @@ Basic.ApplicationWindow {
             title: qsTr("Choose a firmware image")
             fileMode: FileDialog.OpenFile
             modality: Qt.NonModal
-            nameFilters: [qsTr("ESP32-S3 application (*.bin)"), qsTr("All files (*)")]
+            nameFilters: [qsTr("DriveLink application (*.bin)"), qsTr("All files (*)")]
             onAccepted: otaDialog.choice = connection.inspectImage(selectedFile.toString())
         }
         LayoutDialogs {

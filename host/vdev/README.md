@@ -75,6 +75,7 @@ These are native test controls, not wire operations; without the options below v
 | `slow N` | Delay ordinary core/diag request dispatch by 0..1000 ms; fast DISARM and time/status keep running; at most four delayed requests per peer |
 | `reboot` | Rebuild the core, closing TCP or retaining the PTY and emitting Boot |
 | `drop-config-reply N` | Suppress the Nth following CMD_CONFIG reply after the real mutation, once (0 disables, maximum 32) |
+| `drop-set-reply N` | Suppress the Nth following PARAM SET reply after the real mutation, once (0 disables, maximum 32) |
 | `drop-disarm N` | Ignore the next N fast DISARM requests, including their replies (maximum 32) |
 | `drop-arm-reply N` | Suppress the Nth following ARM reply after applying the real operation, once (maximum 32) |
 | `drop-reboot N` | Ignore the next N SYSTEM REBOOT requests: neither applied nor answered (maximum 32) |
@@ -83,14 +84,14 @@ These are native test controls, not wire operations; without the options below v
 | `drop-confirm-reply N` | Suppress the Nth following LINK_CONFIRM reply after applying it, once (maximum 32) |
 | `wires TX RX` | Move the simulated wires of a PTY to these GPIOs |
 | `loop-stall LOOP MS` | Stall one tick of a running loop for 1..10000 ms (the bench stall, without its wire gate), so its sources age |
-| `stats` | Write `PATH.stats`: received prefix/value command-frame counts, fast DISARM, REBOOT, ACTION RUN and LINK_CONFIRM request counts, configured command group IDs/loops/widths |
+| `stats` | Write `PATH.stats`: received prefix/value command-frame counts, fast DISARM, REBOOT, ACTION RUN, LINK_CONFIRM and PARAM SET request counts, configured command group IDs/loops/widths |
 | `aux-outputs NODE` | Write the PWM magnitude and driver enable of each of the first two open simulated aux channels to `PATH.stats`, one channel per line |
 
 The `stats` counters let GUI tests prove they sent no input value frames and did not adopt another owner's groups. The GUI scenario runner `host/gui/tests/scenarios.py` creates isolated temporary state and control files and never sends these injections to a supplied physical endpoint; see [GUI screenshots and backend checks](../gui/README.md).
 
 ## Persistence and crashes
 
-Only one process can own a state directory; an OS-level lock is released on exit. `kv/<namespace>.<key>.blob` holds each KV blob, written through the native [file store](../../firmware/components/core_os/README.md) by flushed temporary file and atomic replace. Temporary files left by a kill are ignored. The core's A/B generation commit preserves the previous complete configuration if the process dies mid-save. This models process termination and host filesystem durability, not a physical storage device on power loss.
+Only one process can own a state directory; an OS-level lock is released on exit. `kv/<namespace>.<key>.blob` holds each KV blob, written through the native [file store](../../firmware/components/core_os/README.md) by flushed temporary file and atomic replace. Temporary files left by a kill are ignored. The core's A/B generation commit preserves the previous complete configuration if the process dies mid-save. This models process termination and host filesystem durability, not a physical storage device on power loss. With `DRIVELINK_VDEV_NO_SYNC=1` in its environment, vdev keeps the atomic replace but skips the flushes for every file it writes: KV blobs, `boot.state` and the OTA metadata in `ota.bin`. State still survives a killed process, not an OS crash. Every host CTest test sets it ([`TestEnv.cmake`](../cmake/TestEnv.cmake)), however ctest is run, because a flush per blob made SAVE outlast the host's 1.5 s request deadline on Windows CI runners.
 
 `boot.state` stores the crash counter and a running marker with version and checksum. A kill or abort without orderly shutdown, including Windows `TerminateProcess` in test cleanup, counts as a crash on the next start; three consecutive crash resets enter safe mode, and the 30-second clear timer updates the file too. SIGINT and SIGTERM shut down cleanly on Linux. REBOOT and EXIT_SAFE_MODE are not crashes. Do not delete or edit `boot.state` while vdev runs; malformed boot metadata fails startup.
 

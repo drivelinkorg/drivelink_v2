@@ -823,3 +823,44 @@ and settings, and disarm.
 
 The operator deferred the [M4b2 devkit-pair smoke](#m4b2-aux-link-v3-on-the-devkit-pair)
 to HIL Phase E. The matching S3 aux devkit and approved setup remain prerequisites.
+
+## M9a H723 loader and OTA
+
+Ran on the WeAct on 2026-12-15 ([hardware log](hardware-log.md)): adoption,
+install and confirm, rollback, the interrupted upload, the cut during a
+rollback and DFU recovery passed. Still open, unloaded and pinless, with the
+[M9a bench steps](../docs/bench.md#m9a-loader-and-ota):
+
+- **Install power cuts:** one during the backup and one during the
+  internal programming, each resuming the install pattern at the next boot
+  and ending on the new image, pending confirmation. The hand-timed cut on
+  2026-12-15 ended on the new image, but the next boot showed no install
+  pattern, so it may have landed after the copy. M9c covers the resume
+  with NRST at measured offsets; a real power cut stays manual.
+- **Loader checks only the bench shows:** reads with the ECC guard on, the
+  hardware CRC (a software fallback would only cost time), erase timing
+  with the IWDG refreshed, the DWT cycle counter on the M7, and the NOR at
+  21.3 MHz on HSI.
+- **M7 leftovers:** loader 3-fault and 3-hang holds, standalone BOOT0
+  recovery, `late-start` and `tim5-stall`, NOR scratch-erase reset, NCS,
+  WP# and HOLD#, littlefs compaction.
+
+Deferred: the second flash variant (needs a board with the other part),
+blank-NOR first format (wipes the saved layout; ask first), a hardware-IWDG
+boot (needs an option-byte change; ask first).
+
+## M9b H723 package and bench tools over OTA
+
+Ran on the WeAct on 2026-12-15 ([hardware log](hardware-log.md)): the
+Windows package, `bench_fw` over OTA and `--dfu`, and the HIL run over OTA
+passed. A 229 KB app took 18.4 s from the end of the upload to the CLI's
+confirm, inside the 30 s reconnect window. Still open, with the
+[M9b bench steps](../docs/bench.md#m9b-package-and-bench-tools-over-ota):
+
+- **Reconnect window at capacity:** an app near the 896 KiB capacity
+  installs and confirms inside the CLI's 30 s reconnect window, or the time
+  is recorded for a follow-up (the loader backs up the old app and then programs the new one).
+- **Recover while pending:** with a recovery record present, `hil.py recover`
+  refuses while the board waits for confirmation; after an upload that
+  fails partway, recover restores over OTA in the slot the board reports
+  confirmed.

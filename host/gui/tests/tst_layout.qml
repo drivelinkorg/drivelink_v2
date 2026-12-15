@@ -105,6 +105,23 @@ TestCase {
         verify(cleared.count >= 1, "editing drops the kept refusal")
     }
 
+    function test_hardware_picker_shows_pending_peripheral_name_and_sends_bits() {
+        const row = createTemporaryObject(rowComponent, testCase,
+            { isPending: true, pendingText: "3", valueText: "2", valueBits: 3, rebootRequired: true,
+              choiceCurrent: "TIM2", choicePending: "TIM3", valueChoices: [
+                  { value: 255, name: "No unit" }, { value: 2, name: "TIM2" }, { value: 3, name: "TIM3" }] })
+        const sent = spy(row, "commitValue")
+        const combo = findChild(row, "paramEnum")
+        verify(combo.visible)
+        verify(!field(row).visible)
+        compare(combo.currentIndex, 2)
+        compare(combo.displayText, "TIM3")
+        verify(findChild(row, "paramNote").text.includes("TIM2"))
+        combo.activated(1)
+        compare(sent.count, 1)
+        compare(sent.signalArguments[0][0], 2)
+    }
+
     function test_pending_locked_and_blocked() {
         const row = createTemporaryObject(rowComponent, testCase,
             { isPending: true, pendingText: "14", valueText: "10", rebootRequired: true })

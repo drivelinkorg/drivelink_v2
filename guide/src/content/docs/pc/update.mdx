@@ -3,11 +3,11 @@ title: Update firmware
 description: Update an existing DriveLink ESP32-S3 over USB using dual-slot OTA in the desktop app while keeping your saved layout and settings.
 ---
 
-import { Steps } from '@astrojs/starlight/components';
+import { Aside, Steps } from '@astrojs/starlight/components';
 import OtaLifecycleDiagram from '../../../components/diagrams/OtaLifecycleDiagram.astro';
 import GuiScreenshot from '../../../components/GuiScreenshot.astro';
 
-Use this page if DriveLink is already installed on your ESP. You need the desktop app, a reliable USB connection, and the [firmware zip](/drivelink_v2/downloads/#esp32-s3-firmware) for the release you want. Where a release has a zip per [firmware image](/drivelink_v2/firmware-images/), use the zip of the image already on the board. You’ll install the application image, confirm the version, and check that the saved layout is present.
+Use this page if DriveLink is already installed on your ESP. You need the desktop app, a reliable USB connection, and the [firmware zip](/drivelink_v2/downloads/#esp32-s3-firmware) for the release you want. Where a release has a zip per [firmware image](/drivelink_v2/firmware-images/), use the zip of the image already on the board. You’ll install the application image, confirm the version, and check that the saved layout is present. If the board runs v0.3.2 firmware, read [Move a v0.3.2 board](#move-a-v032-board) first.
 
 A board on release 0.3.2 or earlier can’t install a release that has a zip per firmware image through the app, because the image files changed format. Flash that release over USB once with [the esptool steps](/drivelink_v2/flash/#flash-with-esptool), then update through the app from then on. If you choose a file built for another image than the one on the board, the update dialog warns you. An image that doesn’t suit the board stops at boot, and the board then rolls back to the one it had.
 
@@ -28,3 +28,34 @@ A board on release 0.3.2 or earlier can’t install a release that has a zip per
 <GuiScreenshot scenario="update-confirmed" />
 
 If the dialog shows **Firmware not confirmed** or **Update rolled back**, read the update message and check the running version before making another change. To set up an empty board, use [Flash in the browser](/drivelink_v2/flash/).
+
+## If the image is refused
+
+The app checks the image before it writes anything. The board keeps running its current firmware.
+
+- **invalid DriveLink application image** appears when you choose a file that has no DriveLink app descriptor, the record that names the board an image is for. Images from the v0.3.2 release and `drivelink-merged.bin` have none. Choose `drivelink-app.bin` from a firmware zip that matches your app.
+- **OTA image targets a different MCU or board** appears when you install an image built for another board. Use the firmware zip for your board.
+
+## If the update is held back
+
+The new firmware can find that part of the saved layout is no longer valid. It leaves those instances out and runs the rest. The app then doesn’t confirm the new firmware by itself. The dialog shows **Firmware not confirmed**, and the **Confirm the image** step reads **held back: saved layout invalid**. On **Device**, **Configuration** reads **Saved layout invalid; factory layout running**. The board refuses to arm until you confirm or roll back.
+
+<Steps>
+
+1. Find what the new firmware refused. On **Device**, select **Open faults** on the **Faults** card. Each refused instance has an entry. On **Layout**, those instances show as invalid.
+
+2. To keep the new firmware, select **Confirm running build** on the **Firmware update** card. Then fix or remove each invalid instance on **Layout**, and **Save and reboot**. **Configuration** should read **Loaded from storage**, and the board can arm again.
+
+3. To go back instead, select **Roll back**. The board restarts into the previous firmware with its saved layout untouched.
+
+</Steps>
+
+## Move a v0.3.2 board
+
+This app can’t connect to a board that runs v0.3.2 firmware. **Connect** shows **Protocol mismatch**, so **Firmware update** isn’t available. Flash the full image instead.
+
+<Aside type="caution" title="Warning">
+  Updating a v0.3.2 board resets its layout. Flashing the full image erases the saved layout and settings, and the board starts with its factory layout, which holds only the control and sensor loops. Before you flash, connect with the v0.3.2 app and write down each loop, instance, wiring choice and setting you want to keep. `drivelink-cli config export` from this release can’t read a v0.3.2 board.
+</Aside>
+
+Then flash the board as in [Flash in the browser](/drivelink_v2/flash/), connect with this app, and [build your layout](/drivelink_v2/pc/layout/) again. Each pin you set now also needs the hardware unit that serves it. From then on, keep a copy before each update with [`drivelink-cli config export`](/drivelink_v2/pc/config/).

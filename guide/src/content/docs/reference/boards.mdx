@@ -1,0 +1,70 @@
+---
+title: Supported boards
+description: The boards DriveLink knows, with the names the tools use, their MCU, host link, role and status, and how to tell which board is connected.
+---
+
+import Incomplete from '../../../components/Incomplete.astro';
+
+Read this page to check whether DriveLink runs on your board, or to find the name a tool expects for it.
+
+## Boards
+
+DriveLink knows four boards. A **main board** runs the DriveLink firmware and talks to your computer or Raspberry Pi. An **aux board** is an [aux controller](/drivelink_v2/concepts/aux-controller/): it drives motors and encoders for a main board over SPI or I²C and never talks to the app.
+
+| Board | Board id | MCU | Host link | Role | Status | Pin table |
+| --- | --- | --- | --- | --- | --- | --- |
+| ESP32-S3-DevKitC-1 (N16R8) | `esp32s3_devkit` (1) | ESP32-S3 | UART on GPIO 43 (TX) and 44 (RX), through the board's USB-to-UART port | Main | Supported | [esp32s3_devkit](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_devkit.md) |
+| ESP32-S3-DevKitC-1 (N16R8), aux on SPI | `esp32s3_aux_devkit_spi` (2) | ESP32-S3 | SPI to the main board, on GPIO 10 to 13 | Aux | In development | [esp32s3_aux_devkit_spi](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_spi.md) |
+| ESP32-S3-DevKitC-1 (N16R8), aux on I²C | `esp32s3_aux_devkit_i2c` (3) | ESP32-S3 | I²C to the main board, on GPIO 4 and 5 | Aux | In development | [esp32s3_aux_devkit_i2c](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_i2c.md) |
+| WeAct MiniSTM32H723 | `weact_mini_stm32h723` (4) | STM32H723VGT6 | USB CDC, the MCU's own USB port | Main | In development | [weact_mini_stm32h723](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_mini_stm32h723.md) |
+
+The board id is the name the tools use. The number after it is what `drivelink-cli info` prints. Use the board id with:
+
+- `drivelink-vdev --board ID`, which makes the [virtual device](/drivelink_v2/reference/vdev/) report that board. It accepts all four ids.
+- `drivelink-cli config plan --board BOARD`, which names the main board when you plan offline: `esp32s3_devkit` or `weact_mini_stm32h723`. Name an aux node's board with `--aux-board LABEL=BOARD`: `esp32s3_aux_devkit_spi` or `esp32s3_aux_devkit_i2c`. See [`config plan`](/drivelink_v2/reference/cli/).
+
+The two aux entries are the same devkit with different aux firmware. Each keeps both buses' pins out of the module pins, so one devkit can be reflashed to switch from SPI to I²C.
+
+The pin tables are generated from the board definitions. Each lists the board's pins with their pin code, whether a module may use the pin, its flags and its label. A main board's table also shows its factory layout. [Pins, units and planning](/drivelink_v2/concepts/pins/) explains how to read them.
+
+<Incomplete>
+**Works today:** the ESP32-S3 DevKitC-1 has downloadable firmware and all the hardware module types. The ESP32-S3 aux controller runs motors, encoders and servos for an ESP32-S3 main board over SPI or I²C on the bench. The WeAct MiniSTM32H723 runs the firmware and connects over USB. See [STM32H723](/drivelink_v2/reference/h723/) and [Aux controller](/drivelink_v2/concepts/aux-controller/).
+
+**Not yet:** downloadable firmware for the aux controller and the WeAct MiniSTM32H723, and motor, encoder, IMU and servo module types on the WeAct MiniSTM32H723.
+</Incomplete>
+
+[Which board offers which type](/drivelink_v2/reference/modules/#which-board-offers-which-type) lists the module types per board.
+
+## Check which board is connected
+
+The board reports its identity when the app or the CLI connects. Aux boards never connect to the app, so only main boards appear here.
+
+In the app, open **Device**. The identity card shows three rows under **Firmware**:
+
+| Row | Shows | Example values |
+| --- | --- | --- |
+| **Board** | The board id | `esp32s3_devkit`, `weact_mini_stm32h723` |
+| **MCU** | The MCU family | `esp32s3`, `stm32h723` |
+| **Transport** | The host link | `uart`, `usb_cdc` |
+
+A row reads `unknown` if the board reports a value this app doesn't know.
+
+From a terminal, run:
+
+```sh
+drivelink-cli --endpoint serial:///dev/ttyACM0 info
+```
+
+Use your own port in the endpoint. The board identity is in these fields, as numbers:
+
+| Field | Values |
+| --- | --- |
+| `board_id` | `1` ESP32-S3 DevKitC-1, `4` WeAct MiniSTM32H723 |
+| `mcu_kind` | `1` ESP32-S3, `3` STM32H723 |
+| `link_transport` | `1` UART, `2` USB CDC |
+| `core_count` | The number of processor cores: `2` on the ESP32-S3, `1` on the STM32H723 |
+| `hwcaps_hash` | A checksum of the board's pin table |
+
+The [CLI reference](/drivelink_v2/reference/cli/) lists the other `info` fields.
+
+An aux board reports its identity to the main board instead. Its `link.aux` instance shows it in the `board_id`, `mcu` and `transport` signals once the aux has answered.

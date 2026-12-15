@@ -6,7 +6,9 @@
   host test [REGEX]                    build, then every test or those matching
   vdev [--reset]                       the virtual device on tcp://127.0.0.1:8765
   gui [--vdev | --endpoint URL]        build and open the GUI; --vdev starts (and
-                                       then stops) a virtual device for it
+                                       then stops) a virtual device for it;
+                                       --endpoint auto (or serial://auto) is the
+                                       board's port from bench.local.toml
   cli ARGS...                          build and run drivelink-cli
   guide setup|build|serve              the Astro user guide (guide/node_modules)
   notices                              rewrite the third-party notices
@@ -27,10 +29,10 @@ import subprocess
 import sys
 import threading
 
+import bench_port
 import jtag
 import package_common
-import package_win
-from validation import config, plans, toolchains
+from validation import config, plans, toolchains, workspace
 
 ROOT = config.ROOT
 WINDOWS = config.WINDOWS
@@ -102,7 +104,7 @@ class Host:
         self.build_dir = ROOT / 'host/superbuild/build' / self.preset
         self.env = dict(self.steps['build'].env or os.environ)
         if WINDOWS:  # the Qt DLLs, for running the programs
-            self.env['PATH'] = f"{package_win.QT_ROOT / 'bin'};{self.env['PATH']}"
+            self.env['PATH'] = f"{workspace.qt_root() / 'bin'};{self.env['PATH']}"
 
     def program(self, name):
         folder = name.removeprefix('drivelink-')
@@ -183,13 +185,14 @@ def start_vdev(tools):
 def gui(args):
     if args.vdev:
         need_vdev_port()
+    endpoint = bench_port.resolve_endpoint(args.endpoint)  # before the build, so a missing board costs nothing
     tools = Host()
     code = tools.build(['drivelink-gui', *(['drivelink-vdev'] if args.vdev else [])])
     if code:
         return code
     program = tools.program('drivelink-gui')
     if not args.vdev:
-        return run([program, *(['--endpoint', args.endpoint] if args.endpoint else [])], env=tools.env)
+        return run([program, *(['--endpoint', endpoint] if endpoint else [])], env=tools.env)
     OUT.mkdir(parents=True, exist_ok=True)
     device, endpoint = start_vdev(tools)
     try:
@@ -198,10 +201,20 @@ def gui(args):
         package_common.stop(device)
 
 
+def cli_arguments(argv):
+    """drivelink-cli's arguments with `--endpoint auto` resolved (tools/bench_port.py)."""
+    out = list(argv)
+    for index, value in enumerate(out[:-1]):
+        if value == '--endpoint':
+            out[index + 1] = bench_port.resolve_endpoint(out[index + 1])
+    return out
+
+
 def cli(args):
+    argv = cli_arguments(args.args)  # before the build, so a missing board costs nothing
     tools = Host()
     return (tools.build(['drivelink-cli'])
-            or run([tools.program('drivelink-cli'), *args.args], env=tools.env))
+            or run([tools.program('drivelink-cli'), *argv], env=tools.env))
 
 
 # --- Guide and notices ------------------------------------------------------
@@ -239,7 +252,7 @@ def arguments(argv):
     command = sub.add_parser('gui')
     device = command.add_mutually_exclusive_group()
     device.add_argument('--vdev', action='store_true', help='on a virtual device of its own')
-    device.add_argument('--endpoint', help='connect to this device (serial://COM3, tcp://HOST:PORT)')
+    device.add_argument('--endpoint', help='connect to this device (auto, serial://PORT, tcp://HOST:PORT)')
     command.set_defaults(handler=gui)
     sub.add_parser('cli', help='every argument goes to drivelink-cli')
     command = sub.add_parser('guide')

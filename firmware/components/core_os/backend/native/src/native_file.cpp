@@ -2,6 +2,7 @@
 #include "core_os/boot_info.hpp"
 #include "core_os/native_boot.hpp"
 #include <array>
+#include <atomic>
 #include <cstdio>
 #include <fstream>
 #include <mutex>
@@ -21,6 +22,7 @@ namespace core_os::native
 namespace fs = std::filesystem;
 namespace
 {
+std::atomic<bool> g_durable{true};
 bool valid(const std::string &s)
 {
     return !s.empty() && s.size() <= kKvNameMax &&
@@ -29,6 +31,10 @@ bool valid(const std::string &s)
 }
 Err syncDirectory(const fs::path &path)
 {
+    if (!g_durable.load(std::memory_order_relaxed))
+    {
+        return kOk;
+    }
 #ifdef _WIN32
     (void)path;
     return kOk; // MoveFileExW(WRITE_THROUGH) below
@@ -44,6 +50,10 @@ Err syncDirectory(const fs::path &path)
 #endif
 }
 } // namespace
+void setDurableWrites(bool durable)
+{
+    g_durable.store(durable, std::memory_order_relaxed);
+}
 Err writeFile(const fs::path &path, std::span<const uint8_t> bytes)
 {
     const auto temporary = fs::path(path.native() + fs::path(".tmp").native());
@@ -61,13 +71,14 @@ Err writeFile(const fs::path &path, std::span<const uint8_t> bytes)
     {
         ok = false;
     }
+    const bool durable = g_durable.load(std::memory_order_relaxed);
 #ifdef _WIN32
-    if (_commit(_fileno(file)) != 0)
+    if (durable && _commit(_fileno(file)) != 0)
     {
         ok = false;
     }
 #else
-    if (fsync(fileno(file)) != 0)
+    if (durable && fsync(fileno(file)) != 0)
     {
         ok = false;
     }
@@ -81,7 +92,8 @@ Err writeFile(const fs::path &path, std::span<const uint8_t> bytes)
         return -1;
     }
 #ifdef _WIN32
-    if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    const DWORD flags = MOVEFILE_REPLACE_EXISTING | (durable ? MOVEFILE_WRITE_THROUGH : 0);
+    if (!MoveFileExW(temporary.c_str(), path.c_str(), flags))
     {
         return -1;
     }

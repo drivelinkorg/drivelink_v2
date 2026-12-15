@@ -34,6 +34,7 @@ class AffectedTest(unittest.TestCase):
              'firmware/platforms/stm32/boot/src/handoff.cpp',
              'firmware/targets/stm32h723/app/main.cpp',
              'firmware/targets/stm32h723/notices/notices.json',
+             'tools/package_h723.py', 'firmware/components/fw_update/src/engine.cpp',
              'vendor/cmsis_core/Include/core_cm7.h', 'vendor/littlefs/lfs.c',
              'vendor/tinyusb/src/tusb.c', 'fixture/common/src/cobs.cpp',
              'fixture/src/main.cpp', 'fixture/notices/notices.json', 'tools/bin2uf2.py',
@@ -138,23 +139,33 @@ class AffectedTest(unittest.TestCase):
 
     def test_stm32_platform_h723_target_and_vendor_select_expected_checks(self):
         selected_checks, jobs, _ = self.change('firmware/platforms/stm32/boot/src/handoff.cpp')
-        self.assertEqual(selected_checks, ['gen', 'native', 'fw-h723'])
+        self.assertEqual(selected_checks, ['gen', 'native', 'fw-h723', 'fw-h723-package'])
         self.assertTrue(jobs['native-tests'])
         self.assertTrue(jobs['fw-h723'])
 
         self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('firmware/targets/stm32h723/app/main.cpp')
-        self.assertEqual(selected_checks, ['gen', 'fw-h723'])
+        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package'])
         self.assertTrue(jobs['fw-h723'])
 
         self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('firmware/targets/stm32h723/notices/notices.json')
-        self.assertEqual(selected_checks, ['gen'])
-        self.assertFalse(jobs['fw-h723'])
+        self.assertEqual(selected_checks, ['gen', 'fw-h723-package'])
+        self.assertTrue(jobs['fw-h723'])
+
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, jobs, _ = self.change('tools/package_h723.py')
+        self.assertEqual(selected_checks, ['gen', 'fw-h723-package'])
+        self.assertTrue(jobs['fw-h723'])
+
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, jobs, _ = self.change('firmware/components/fw_update/src/engine.cpp')
+        self.assertIn('fw-h723', selected_checks)
+        self.assertIn('native', selected_checks)
 
         self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('vendor/cmsis_core/Include/core_cm7.h')
-        self.assertEqual(selected_checks, ['gen', 'fw-h723'])
+        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package'])
         self.assertTrue(jobs['fw-h723'])
 
     def test_native_and_fw_h723_declare_expected_inputs(self):
@@ -162,10 +173,17 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('firmware/platforms/stm32', by_name['native'].inputs)
         self.assertEqual(
             by_name['fw-h723'].inputs,
-            (config.FW_H723, f':(exclude){config.FW_H723}/notices', 'firmware/platforms/stm32',
-             'firmware/components/core_os', 'firmware/components/link', 'firmware/components/rtos_util', 'protocol',
-             'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/setup_linux.sh', *checks.VALIDATE_INPUTS),
+            (config.FW_H723, 'firmware/platforms/stm32', 'firmware/components/core_os',
+             'firmware/components/fw_update', 'firmware/components/link', 'firmware/components/rtos_util',
+             'protocol', 'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/stamp_h723_descriptor.py',
+             'tools/setup_linux.sh', *checks.VALIDATE_INPUTS, f':(exclude){config.FW_H723}/notices'),
         )
+        # The package reads the same sources plus the notices and the packaging tools.
+        package = by_name['fw-h723-package'].inputs
+        self.assertTrue(set(by_name['fw-h723'].inputs[:-1]) <= set(package))
+        self.assertNotIn(f':(exclude){config.FW_H723}/notices', package)
+        for path in ('LICENSE', 'NOTICE', 'tools/package_h723.py', 'tools/package_common.py', 'tools/version.py'):
+            self.assertIn(path, package)
 
     def test_board_files_select_the_bench_inventory_tests(self):
         # hil-unit checks the bench inventory against the S3 board's pin table.
@@ -243,7 +261,7 @@ class AffectedTest(unittest.TestCase):
 
         self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('vendor/tinyusb/src/tusb.c')
-        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fixture'])
+        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package', 'fixture'])
         self.assertTrue(jobs['fw-h723'])
         self.assertTrue(jobs['fixture'])
 

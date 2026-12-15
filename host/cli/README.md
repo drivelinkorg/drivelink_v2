@@ -16,7 +16,9 @@ A REF is `TYPE:INSTANCE:ITEM`; IDs accept decimal or `0x` hexadecimal. The numer
 
 Values are parsed with the item's device descriptor: `true`/`false`, integers, floats or enum names. NaN and infinity are rejected. GET and SET print raw slot bits and typed values. `action REF [ARG...] [--blob HEX]` takes descriptor-typed scalar arguments and up to 512 blob bytes.
 
-Every connection reads INFO and checks core v12 before the requested command runs, so a mismatched device fails before any mutation.
+Every connection reads INFO and checks core v13 before the requested command runs, so a mismatched device fails before any mutation (`incompatible core protocol; expected v13`, exit 6).
+
+`info` also reports the device ID (1–16 bytes, two lowercase hex digits per byte: 6 bytes on the ESP32-S3, 12 on the STM32H723) and the platform identity from the [hwcaps](../../hwcaps/README.md) registry: `mcu_kind`, `core_count`, `board_id`, `hwcaps_hash` and `link_transport`, as numbers.
 
 ## Output and exit codes
 
@@ -84,7 +86,7 @@ The system params are the items of type 0, instance 0: `items 0` lists them with
 | 0:0:3 | `status.rate_hz` | at once |
 | 0:0:4 | `watchdog_ms` | at once; refused while armed |
 | 0:0:16 to 0:0:23 | `limits.*` | after `save` and `reboot` |
-| 0:0:32 to 0:0:34 | `diag.*` | at once |
+| 0:0:32 to 0:0:33 | `diag.*` | at once (0:0:34, `diag.stack_log_s`, is retired; use `task-stats`) |
 | 0:0:48 to 0:0:50 | `link.baud`, `link.tx_pin`, `link.rx_pin` | after `save` and `reboot` on a 30 s (baud) or 120 s (pin) trial; run `link-confirm` to keep |
 
 ```sh
@@ -104,6 +106,8 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 get 0:0:16           # 6
 
 ### Serial link settings and trials
 
+These settings exist only on a board whose host link is a UART (the ESP32-S3). A board linked over USB CDC (the STM32H723) refuses `link.*` changes and `link-confirm` with `InvalidArgument/UartSettingsUnavailable` (detail 63).
+
 `link.baud` (`0:0:48`, rates `115200`..`3000000`, default `921600`), `link.tx_pin` (`0:0:49`, default `43`) and `link.rx_pin` (`0:0:50`, default `44`) run on a trial after `save` and `reboot`. `reboot` stays a plain reboot: when a link change is pending, it prints the trial window, any required wire move and the exact `link-confirm` command to run after the board comes back. With the default `--baud auto`, the next invocation detects the new rate automatically:
 
 ```sh
@@ -115,7 +119,7 @@ drivelink-cli --endpoint serial://COM3 link-confirm
 
 - `info` reports `link_trial_ms` (0 when no trial is running). While a trial is active, `arm` and `ota-upload` are refused.
 - `link-confirm` checks the device id, sends `LINK_CONFIRM` once and reports `confirmed`, `reverted`, `no_trial`, `unconfirmed` or `wrong_device`. Through an agent, `link-confirm` is an exclusive operation (`--lease` if another client holds the lease); note that an agent with `"baud": "auto"` confirms a trial automatically on reconnect to the same device id.
-- **Recovery:** resetting or power-cycling the board aborts an unconfirmed trial and restores the last confirmed link. If a confirmed link is unreachable, erase the board's NVS partition over USB with `esptool` (which clears all saved settings, layout and name) so it returns to `921600` on GPIO 43/44. Firmware older than core v12 ignores stored link settings and boots at `921600` on GPIO 43/44.
+- **Recovery:** resetting or power-cycling the board aborts an unconfirmed trial and restores the last confirmed link. If a confirmed link on an ESP32-S3 is unreachable, erase the board's NVS partition over USB with `esptool` (which clears all saved settings, layout and name) so it returns to `921600` on GPIO 43/44. Firmware older than core v12 ignores stored link settings and boots at `921600` on GPIO 43/44.
 
 Through an agent, the same commands take `--device`. `set` needs no lease. `save` and `reboot` are exclusive operations, so they need `--lease` whenever another client holds the lease. `--lease` takes it from that client and disarms the device:
 
@@ -184,7 +188,7 @@ drivelink-cli --endpoint tcp://127.0.0.1:47620 --device base info
 drivelink-cli --endpoint tcp://127.0.0.1:47620 --device 02444c000001 --json get 0:0:4
 ```
 
-`--device ALIAS|ID12` routes every command through the agent. It needs a `tcp://` endpoint and a token from `--token` or `DRIVELINK_AGENT_TOKEN`; otherwise it is a usage error (exit 2). Without `--device` the token is ignored. `--client-name NAME` (default `drivelink-cli`) is shown to other clients, with kind `cli`. Agent refusals (bad token, unknown or offline device, missing lease) exit 5 with the agent's `result` and `detail`.
+`--device ALIAS|ID` routes every command through the agent; ID is the device ID as `info` prints it, 2–32 lowercase hex digits. It needs a `tcp://` endpoint and a token from `--token` or `DRIVELINK_AGENT_TOKEN`; otherwise it is a usage error (exit 2). Without `--device` the token is ignored. `--client-name NAME` (default `drivelink-cli`) is shown to other clients, with kind `cli`. Agent refusals (bad token, unknown or offline device, missing lease) exit 5 with the agent's `result` and `detail`.
 
 `agent-devices` (no `--device`) prints `ALIAS online|offline ID NAME ENDPOINT clients=N`, followed by ` holder=CLIENT_ID:NAME (KIND)` when a client holds the lease (`-` for an unknown ID or empty name; KIND is `gui`, `cli`, `ros` or `other`). JSON `data.devices` holds `{alias, online, device_id, name, endpoint, clients, holder_id, holder_name, holder_kind}`; `device_id` is `null` until the agent has read it, and an unheld lease gives `holder_id` 0, empty `holder_name` and `null` `holder_kind`.
 
@@ -201,6 +205,14 @@ Each CLI process is one agent client, so its lease and groups end with the proce
 - `ota-upload` opens its own session and refuses `--lease`, so OTA through an agent works only while nobody holds the lease.
 
 Use a long-lived client, such as the GUI or an agent-protocol script, to keep a device armed or a group configured.
+
+## Diagnostics and the loader
+
+- `task-stats` prints one row per task: `name`, `free_bytes` of stack, and placement (`requested`, `initial`, `initial_cpu`, `effective`, `cpu`; -1 unrestricted, -2 unavailable). Names are `main`, `link_rx`, `link_tx`, `diag`, `timer`, `core_cfg`, `usb_service`, `watchdog` and `core_loop_N`. See [System](../../docs/protocol/core.md#system-family-1).
+- `heap-stats` prints the task heap's `free_bytes`, `min_free_bytes` and `largest_free_bytes`. Only the STM32H723 reports it; the ESP32-S3 and vdev report zeros.
+- `crash-record` prints `reset_reason` and `kind` (0 reset, 1 panic, 2 watchdog); a panic or watchdog adds `cpu`, `pc`, `cause`, `address`, `task` and `elf_sha256` of the crashed build.
+- `reboot-to-loader` reboots into the ROM loader (ESP32-S3 download mode, STM32H723 ROM DFU). It is refused while armed; vdev answers `InvalidArgument/Unsupported`.
+- Diagnostic records in `events` carry `error_category` and the raw platform `error` ([diag v4](../../docs/protocol/diag.md)).
 
 ## Test hooks
 

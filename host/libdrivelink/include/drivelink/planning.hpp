@@ -65,4 +65,8 @@ std::expected<PlanningAuxBoard, ConfigValidationIssue> resolvePlanningAuxBoard(
 std::expected<const hwcaps::Board *, ConfigValidationIssue> verifyPlanningDevice(
     const PlanningCatalogue &catalogue, const DeviceSnapshot &snapshot,
     std::optional<hwcaps::BoardId> declared = {});
+
+// A live mismatch can disprove a declaration for a node that still uses the
+// same bus and address. Absence of a mismatch does not verify a board.
+ConfigIssues knownPlanningAuxMismatches(const DeviceSnapshot &snapshot, const DeviceConfig &effective);
 } // namespace drivelink
