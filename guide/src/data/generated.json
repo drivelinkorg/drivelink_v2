@@ -51,7 +51,12 @@
         "label": "Download the firmware zip",
         "url": "https://github.com/drivelinkorg/drivelink_v2/releases/download/v0.3.2/drivelink-firmware-0.3.2.zip"
       }
-    ]
+    ],
+    "imageDescriptions": {
+      "esp32s3": "Any ESP32-S3 module with quad flash, with or without PSRAM",
+      "esp32s3-r8-xip": "Modules with octal PSRAM (R8, R16V)",
+      "esp32s3-r2-xip": "Modules with quad PSRAM (R2). Less tested"
+    }
   },
   "esptool": {
     "command": "-m esptool --chip esp32s3 -p PORT -b 921600 write_flash --flash_mode dio --flash_size 16MB --flash_freq 80m 0x0 drivelink-merged.bin",

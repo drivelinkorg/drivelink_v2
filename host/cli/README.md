@@ -16,7 +16,7 @@ A REF is `TYPE:INSTANCE:ITEM`; IDs accept decimal or `0x` hexadecimal. The numer
 
 Values are parsed with the item's device descriptor: `true`/`false`, integers, floats or enum names. NaN and infinity are rejected. GET and SET print raw slot bits and typed values. `action REF [ARG...] [--blob HEX]` takes descriptor-typed scalar arguments and up to 512 blob bytes.
 
-Every connection reads INFO and checks core v13 before the requested command runs, so a mismatched device fails before any mutation (`incompatible core protocol; expected v13`, exit 6).
+Every connection reads INFO and checks core v14 before the requested command runs, so a mismatched device fails before any mutation (`incompatible core protocol; expected v14`, exit 6).
 
 `info` also reports the device ID (1–16 bytes, two lowercase hex digits per byte: 6 bytes on the ESP32-S3, 12 on the STM32H723) and the platform identity from the [hwcaps](../../hwcaps/README.md) registry: `mcu_kind`, `core_count`, `board_id`, `hwcaps_hash` and `link_transport`, as numbers.
 

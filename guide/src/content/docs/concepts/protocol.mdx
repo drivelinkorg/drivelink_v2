@@ -1,6 +1,6 @@
 ---
 title: Wire protocol and self-description
-description: Deep dive into DriveLink's binary framing, CRC-8/CRC-16 checks, core v13 command families, platform identity and descriptor self-description, time v1, diag v4, and agent v4.
+description: Deep dive into DriveLink's binary framing, CRC-8/CRC-16 checks, core v14 command families, platform identity and descriptor self-description, time v1, diag v4, and agent v4.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -94,7 +94,7 @@ When scanning a byte stream for `0xAA 0xAA 0xAA`, the receiver verifies `HCRC` a
   </tbody>
 </table>
 
-## Core protocol v13 families
+## Core protocol v14 families
 
 Core commands (`0x01`) and responses (`0x41`) carry version byte **`13`**, a sequence byte (`seq`), a `family` ID, an `op` ID, and a binary body. Responses add `result` and `detail` codes (listed in [Status, fault, and diagnostic codes](/drivelink_v2/reference/codes/)).
 
@@ -130,6 +130,7 @@ When a host connects, it sends **System `GET_INFO`** first. The reply reports:
 - Platform identity: the MCU kind, its core count, the board ID, the hash of the board's pin table, and the link transport (UART or USB CDC). An unknown board still works normally, but planning pins needs a matching board table on the host.
 - Running loops (ID, name, rate in Hz, and whether each loop is `realtime`), `max_payload`, `capture_capacity`, active `link_trial_ms` (0 when idle), and status flags (`pending_reboot`, `layout_invalid`, `config_loaded_from_nvs`, `safe_mode`)
 - The 32-bit **descriptor hash**, a CRC-32 over the shared registry and diagnostic code definitions and every module type the running board registers. Boards that register different types report different hashes.
+- The reply ends with the firmware image name and a bit mask of the closed pin groups. Bit 0 closes the `octal` group and bit 1 closes the `psram` group.
 
 If the host already cached descriptors for that hash, it skips fetching them. Otherwise it pages through **Describe** (`GET_TYPES`, `GET_ITEMS`, `GET_ENUM`, `GET_CODES`) to learn every type ID (including built-in system <code>{generated.protocol.systemTypeId}</code> and loop <code>{generated.protocol.loopTypeId}</code>), parameter range, default, unit, flag (such as `reboot_required`, `locked_armed`, `Source`, `Tune`, and `HwUnit`), enum choices, and diagnostic code metadata.
 

@@ -1,9 +1,8 @@
 # ESP32-S3 firmware images — Design
 
-Status: planned with the user on 2026-12-14; nothing is implemented. The
-work is built on the `esp32s3_images` branch and promoted into `main` once
-([roadmap](roadmap.md)). The
-facts below were checked against `main` at `e7f995e`. Decisions are the
+Phases V0–V9 are complete on `esp32s3_images`. The V10 promotion into
+`main` is in review. See the [roadmap](roadmap.md) and [phase status](status.md).
+The design below was checked against `main` at `e7f995e`. Decisions are the
 user's; where a detail is still open, §13 says so. The wire change in §7 and
 the bench change in §10 were agreed in that planning, as the repository rules
 ask for a wire change.

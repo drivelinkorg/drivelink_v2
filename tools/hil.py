@@ -40,7 +40,8 @@ IMAGES = ('normal', 'bench', 'hil-app')
 # runs the normal-image cases. Every other image is built on r8-xip, the image
 # the bench board runs. runner image -> (bench_fw mode, S3 image or None).
 GENERIC = 'generic'
-BUILDS = {'normal': ('normal', 'r8-xip'), 'bench': ('bench', 'r8-xip'), 'hil-app': ('hil-app', None),
+BUILDS = {'normal': ('normal', bench_fw.DEFAULT_IMAGE), 'bench': ('bench', bench_fw.DEFAULT_IMAGE),
+          'hil-app': ('hil-app', None),
           GENERIC: ('normal', 'generic')}
 RUN_IMAGES = tuple(BUILDS)
 # A release tag needs a passing nightly of its commit on both of these runner images.
@@ -118,14 +119,15 @@ AFFECTED_RULES = (
 # the bench and debug overlays are never built on generic.
 AFFECTED_GENERIC = (
     *(f'{config.FW_S3}/{name}' for name in ('sdkconfig.defaults', 'sdkconfig.r8-xip', 'sdkconfig.r2-xip',
-                                            'partitions.csv')),
+                                            'partitions.csv', 'main/app_descriptor.cpp', 'main/Kconfig.projbuild')),
     'firmware/platforms/esp_idf/core_os/src/core_os_idf.cpp',
+    'firmware/platforms/esp_idf/core_os/src/device_identity.cpp',
     'firmware/components/core_os/include/core_os/memory.hpp',
     'firmware/components/core_os/include/core_os/capture_memory.hpp',
     *(f'firmware/components/core/{name}' for name in (
         'include/core/core_config.hpp', 'include/core/boot.hpp', 'src/boot.cpp', 'src/core.cpp',
         'include/core/link_settings.hpp', 'src/link_settings.cpp', 'include/core/layout_validation.hpp',
-        'src/layout_validation.cpp', 'src/pending_layout.cpp')),
+        'src/layout_validation.cpp', 'src/pending_layout.cpp', 'src/command_service.cpp')),
     'firmware/components/mod_imu_bno055/src/bus.cpp',
     'firmware/platforms/esp_idf/module_adapters_idf/src/bus_idf.cpp',
     *S3_HWCAPS,

@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 
+import s3_images
+
 from . import config, toolchains, workspace
 
 # The S3 aux target's two board files, each in its own build directory under
@@ -38,18 +40,16 @@ def fw_image_options(image):
     generic is the plain `build/` with the repo's `sdkconfig`, as before; the
     XiP images build in `build_<image>/` with their fragment.
     """
-    sys.path.insert(0, str(config.ROOT / 'tools'))
-    import s3_images
     if image == 'generic':
         return ()
-    build = f'build_{image}'
+    build = s3_images.build_dir(image).name
     return ('-B', build, '-D', f'SDKCONFIG={build}/sdkconfig', '-D', f'SDKCONFIG_DEFAULTS={s3_images.defaults(image)}')
 
 
 def fw_image_check(image, env=None):
     """Verify that the image's settings reached its generated sdkconfig.h."""
-    build = 'build' if image == 'generic' else f'build_{image}'
-    header = f'{config.FW_S3}/{build}/config/sdkconfig.h'
+    build = s3_images.build_dir(image, config.FW_S3)
+    header = (build / 'config/sdkconfig.h').as_posix()
     return config.Step(f'{image} image settings', [config.python(), 'tools/s3_images.py', 'check', image, header],
                        env=env)
 
@@ -78,8 +78,8 @@ def fw_version_matches(image='generic'):
     """True when the image's S3 build already configured this checkout's exact version."""
     if config.CI:
         return False
-    build = 'build' if image == 'generic' else f'build_{image}'
-    desc = config.ROOT / config.FW_S3 / build / 'project_description.json'
+    build = s3_images.build_dir(image, config.ROOT / config.FW_S3)
+    desc = build / 'project_description.json'
     if not desc.is_file():
         return False
     try:
@@ -97,8 +97,6 @@ def plan_fw_package(jobs):
     Each image reconfigures when its cached version differs (or in CI), builds
     at zero warnings, has its settings checked, then is packaged.
     """
-    sys.path.insert(0, str(config.ROOT / 'tools'))
-    import s3_images
     steps = []
     for image in s3_images.IMAGES:
         options = () if fw_version_matches(image) else ('reconfigure',)

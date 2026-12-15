@@ -1030,7 +1030,10 @@ class HilTest(unittest.TestCase):
     def test_affected_paths_that_differ_between_images_also_run_bare_on_generic(self):
         for path in ('firmware/targets/esp32s3/sdkconfig.defaults', 'firmware/targets/esp32s3/sdkconfig.r8-xip',
                      'firmware/targets/esp32s3/sdkconfig.r2-xip', 'firmware/targets/esp32s3/partitions.csv',
+                     'firmware/targets/esp32s3/main/app_descriptor.cpp',
+                     'firmware/targets/esp32s3/main/Kconfig.projbuild',
                      'firmware/platforms/esp_idf/core_os/src/core_os_idf.cpp',
+                     'firmware/platforms/esp_idf/core_os/src/device_identity.cpp',
                      'firmware/components/core_os/include/core_os/memory.hpp',
                      'firmware/components/core_os/include/core_os/capture_memory.hpp',
                      'firmware/components/core/src/boot.cpp', 'firmware/components/core/src/core.cpp',
@@ -1038,6 +1041,7 @@ class HilTest(unittest.TestCase):
                      'firmware/components/core/src/link_settings.cpp',
                      'firmware/components/core/src/layout_validation.cpp',
                      'firmware/components/core/src/pending_layout.cpp',
+                     'firmware/components/core/src/command_service.cpp',
                      'tools/bench_fw.py', 'tools/s3_images.py'):
             with self.subTest(path=path):
                 selected = hil.select_affected('origin/main', files=[path])

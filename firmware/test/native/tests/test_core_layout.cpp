@@ -528,6 +528,16 @@ TEST_CASE("Core: the PSRAM mode decides which pin groups close")
     CHECK(core::closedPinGroups(static_cast<core_os::PsramMode>(7)) == grp::kAll);
 }
 
+TEST_CASE("Layout validation: when the S3 probe finds no PSRAM, octal pins still accept outputs")
+{
+    const auto &s3 = hw::kBoardEsp32s3Devkit;
+    const auto closed = core::closedPinGroups(core_os::PsramMode::NotFound);
+    for (uint8_t pin : {33U, 34U, 35U, 36U, 37U}) {
+        CAPTURE(pin);
+        CHECK(detailsOn(s3, {motor(pin, 5, 0)}, {}, closed) == std::vector{Detail::None});
+    }
+}
+
 TEST_CASE("Layout validation: aux pins and units do not claim the main board's resources")
 {
     namespace remote = pd::actuator_aux_pwm_dir;

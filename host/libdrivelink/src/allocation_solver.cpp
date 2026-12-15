@@ -115,7 +115,8 @@ std::string peripheralName(Peripheral kind)
 
 // Lower penalty means preferred for automatic assignment:
 // input-only pins first (freeing general GPIOs for outputs), then clean pins
-// sorted by AF flexibility, then board_used headers, and strap/unsafe last.
+// sorted by AF flexibility, then board_used headers, then strap/unsafe pins.
+// Open pin groups are a last resort, even after strap pins.
 int pinPenalty(const hw::Board &board, uint8_t pin)
 {
     const auto *desc = hw::findPin(*board.mcu, pin);
@@ -125,6 +126,7 @@ int pinPenalty(const hw::Board &board, uint8_t pin)
     if ((flags & hw::pin_flag::kInputOnly) == 0) { score += 1; }
     if ((flags & hw::pin_flag::kBoardUsed) != 0) { score += 64; }
     if ((flags & (hw::pin_flag::kStrap | hw::pin_flag::kUnsafeAtReset)) != 0) { score += 1024; }
+    if (hw::pinGroup(board, pin) != hw::pin_group::kNone) { score += 2048; }
     return score;
 }
 

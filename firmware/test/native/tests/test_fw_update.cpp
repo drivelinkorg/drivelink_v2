@@ -374,6 +374,43 @@ TEST_CASE("fw_update: a power cut during any journal append keeps a valid record
     }
 }
 
+TEST_CASE("fw_update: a format-2 DFU app supersedes an install recorded under format 1") {
+    Bench b;
+    auto old = makeImage(1, 20000);
+    constexpr size_t descriptor_offset = 0x200;
+    constexpr size_t format_1_bytes = 88;
+    old.bytes[descriptor_offset + p::kAppMagic.size()] = 1;
+    std::fill_n(old.bytes.begin() + descriptor_offset + format_1_bytes, p::kAppImageNameBytes, 0x5Au);
+    b.dfuFlash(old);
+    {
+        // The previous loader recorded the installed image using the same
+        // journal format, before the app descriptor grew the image name.
+        Journal journal(b.store, kLayout.journal);
+        REQUIRE(journal.load() == Journal::Load::Empty);
+        BootState installed;
+        installed.installed = old.staged();
+        installed.installed.crc32 = crc32(old.bytes);
+        installed.result = Result::Confirmed;
+        REQUIRE(journal.append(installed));
+    }
+    const auto held = b.boot();
+    CHECK_FALSE(held.launch);
+    CHECK(held.hold == Hold::CorruptImage);
+
+    const auto replacement = makeImage(2, 22016);
+    b.dfuFlash(replacement);
+    const auto adopted = b.boot();
+    REQUIRE(adopted.launch);
+    const auto journal = b.journalState();
+    CHECK(journal.phase == Phase::Idle);
+    CHECK(journal.result == Result::Adopted);
+    CHECK(journal.installed.valid);
+    CHECK(journal.installed.elf_sha256 == replacement.elf);
+    CHECK(journal.installed.size == replacement.bytes.size());
+    CHECK(journal.installed.crc32 == crc32(replacement.bytes));
+    CHECK(b.boot().launch);
+}
+
 TEST_CASE("fw_update: a DFU-flashed app is adopted and then CRC-checked") {
     Bench b;
     const Image old = makeImage(1, 20000);
