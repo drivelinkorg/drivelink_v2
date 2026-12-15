@@ -687,7 +687,7 @@ held-out residual/drift gates; run idle and `--traffic` for the CH343.
 ## Guarded bench builds
 
 Use `python tools/bench_fw.py <mode>` rather than editing the normal sdkconfig.
-The helper exports IDF; flashing modes default to COM3 (`--port` overrides it).
+The helper exports IDF; flashing modes default to `auto` (`--port` overrides it).
 Read the [bench ports and traps](bench.md) and check the [board state](../plans/hardware-checklist.md#board-state) before a run.
 `--dry-run` after a subcommand prints its commands without exporting IDF,
 building or flashing. Logs are in `build/bench_fw/<mode>.log`.

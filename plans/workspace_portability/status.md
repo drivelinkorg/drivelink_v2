@@ -22,4 +22,4 @@ changes; put the PR link in the row when the draft PR opens.
 | P1 | Toolchain locations, local file and the doctor | merged | [#283](https://github.com/drivelinkorg/drivelink_v2/pull/283) |
 | P2 | `auto` ports, VS Code tasks and launch, symlink and bench checks | merged | [#285](https://github.com/drivelinkorg/drivelink_v2/pull/285) |
 | P3 | Setup guide, version files and the fresh-setup CI job | merged | [#286](https://github.com/drivelinkorg/drivelink_v2/pull/286) |
-| P4 | Last, on Tarun's PC after P1 to P3 merge: his local file, ESP-IDF workarounds out of the code, JTAG, every deferred local run and the bench | in progress | |
+| P4 | Last, on Tarun's PC after P1 to P3 merge: his local file, ESP-IDF workarounds out of the code, JTAG, every deferred local run and the bench | in review | |
