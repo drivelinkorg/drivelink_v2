@@ -690,28 +690,29 @@ def build_h723_app(logfile, startup_test='off'):
     return h723_app_image(build_dir / 'drivelink_h723_app.bin')
 
 
-# The STM32H7 programs flash in 256-bit words.
-H723_FLASH_WORD = 32
 H723_HOLD_HELP = ('A blink code other than the 1 s heartbeat means the loader is holding (2 blinks: no valid '
                   'app). Hold K1 for 2 s until the LED blinks fast and the board resets into ROM DFU. If that '
                   'does not reach ROM DFU, hold BOOT0 while pressing NRST. Then rerun the recovery command.')
 
 
 def h723_head_last_parts(data, image_path, mmap):
-    """Split a verified app so its first flash word, which holds the vector table, is written last.
+    """Split a verified app so its first flash sector, which holds the vector table, is written last.
 
-    The loader launches any app whose vector table looks valid. Writing that word last means an
+    The loader launches any app whose vector table looks valid. Writing that sector last means an
     interrupted write leaves it erased, so the loader holds at "no valid app" instead of running a
-    partial image.
+    partial image. The split is a whole sector because ROM DFU erases every sector a write touches:
+    a smaller head would erase the sector the tail had just filled. An app that fits one sector is
+    one write.
     """
-    if len(data) <= H723_FLASH_WORD:
-        raise FlashNotStarted(f'{image_path}: H723 app is too small to hold a vector table')
-    origin = mmap['flash']['app']['origin']
+    origin = int(mmap['flash']['app']['origin'], 0)
+    sector = int(mmap.get('flash_sector_bytes', 131072))
+    if len(data) <= sector:
+        return ((image_path, f'0x{origin:08X}'),)
     tail = image_path.with_name(image_path.stem + '.tail.bin')
     head = image_path.with_name(image_path.stem + '.head.bin')
-    tail.write_bytes(data[H723_FLASH_WORD:])
-    head.write_bytes(data[:H723_FLASH_WORD])
-    return ((tail, f'0x{int(origin, 0) + H723_FLASH_WORD:08X}'), (head, origin))
+    tail.write_bytes(data[sector:])
+    head.write_bytes(data[:sector])
+    return ((tail, f'0x{origin + sector:08X}'), (head, f'0x{origin:08X}'))
 
 
 class H723Flash:

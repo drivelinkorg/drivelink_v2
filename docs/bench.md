@@ -203,11 +203,11 @@ CDC port does not answer, or whose app reports capacity 0 (an app from before
 M9a, or one whose NOR does not answer), falls back to ROM DFU, which keeps the
 logical slot. The runner still checks for `STM32_Programmer_CLI` before it
 starts, because DFU is the fallback and recovery path. Over DFU it programs
-the app sectors for the matching serial. It writes the app's first 32-byte
-flash word, which holds the vector table, after the rest of the image. The
-loader launches any app whose vector table looks valid, so an interrupted
-write leaves that word erased and the loader holds at "no valid app" instead
-of running a partial image. It verifies the running ELF digest
+the app sectors for the matching serial. It writes the app's first flash sector, which holds the vector table, after the
+rest of the image (ROM DFU erases each sector a write touches, so a smaller head
+would erase what the tail just wrote). The loader launches any app whose vector
+table looks valid, so an interrupted write leaves that sector erased and the
+loader holds at "no valid app" instead of running a partial image. It verifies the running ELF digest
 after CDC reconnects. When a clean H723 is running factory defaults for the
 first time, save its current layout and reboot so the runner can verify the
 loaded baseline. The pinless H723 suite includes a three-minute clock check

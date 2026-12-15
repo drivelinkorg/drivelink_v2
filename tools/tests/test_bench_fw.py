@@ -284,7 +284,7 @@ class H723BenchTest(unittest.TestCase):
         description[8:12] = bytes((bench_fw.FORMAT, bench_fw.STM32H723, 4, 0))
         description[16:19] = b'0.3'
         description[bench_fw.FIELDS] = identity[:8] + identity
-        blob = bytes(description) + b'app payload'
+        blob = bytes(description) + bytes(range(256)) * 600  # over one 128 KiB sector
         app.write_bytes(blob)
         image = bench_fw.h723_app_image(app)
         self.assertEqual(image.elf_sha, identity.hex())
@@ -311,11 +311,11 @@ class H723BenchTest(unittest.TestCase):
                 run.assert_called_once()
 
     def assert_head_last(self, command, blob):
-        """The app is written after the erase, tail first, then the vector-table word, each verified."""
+        """The app is written after the erase, tail first, then the first sector (vector table), each verified."""
         writes = [(Path(command[i + 1]), command[i + 2], command[i + 3]) for i, arg in enumerate(command) if arg == '-w']
         self.assertEqual([(address, verify) for _, address, verify in writes],
-                         [('0x08020020', '-v'), ('0x08020000', '-v')])
-        self.assertEqual([path.read_bytes() for path, _, _ in writes], [blob[32:], blob[:32]])
+                         [('0x08040000', '-v'), ('0x08020000', '-v')])
+        self.assertEqual([path.read_bytes() for path, _, _ in writes], [blob[0x20000:], blob[:0x20000]])
         self.assertLess(command.index('-e'), command.index('-w'))
         self.assertGreater(command.index('-s'), len(command) - 3)
 
@@ -327,7 +327,7 @@ class H723BenchTest(unittest.TestCase):
         description[16:19] = b'0.3'
         description[bench_fw.FIELDS] = identity[:8] + identity
         app = self.root / 'normal.bin'
-        app.write_bytes(bytes(description) + b'app payload')
+        app.write_bytes(bytes(description) + bytes(range(256)) * 600)  # over one 128 KiB sector
         return bench_fw.h723_app_image(app)
 
     def test_hil_h723_flash_uses_existing_rom_dfu_only_after_a_recorded_write(self):
