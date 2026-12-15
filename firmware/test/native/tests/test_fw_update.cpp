@@ -212,6 +212,9 @@ Image makeImage(uint8_t seed, uint32_t size, uint16_t board = kBoard, uint8_t mc
     d.appendBytes(reinterpret_cast<const uint8_t*>(version.data()), 32);
     d.appendBytes(img.elf.data(), 8);
     d.appendBytes(img.elf.data(), 32);
+    std::array<uint8_t, p::kAppImageNameBytes> image{};
+    REQUIRE(p::writeImageNameField(image, "stm32h723"));
+    d.appendBytes(image.data(), image.size());
     return img;
 }
 
