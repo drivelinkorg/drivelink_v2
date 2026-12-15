@@ -795,7 +795,7 @@ confirm, inside the 30 s reconnect window. Still open, with the
 
 ## M9c fixture-driven H723 recovery
 
-Not yet run. The [M9c bench steps](../docs/bench.md#m9c-fixture-driven-recovery)
+Run on 2026-12-15 (all pass; see the [hardware log](hardware-log.md)). The [M9c bench steps](../docs/bench.md#m9c-fixture-driven-recovery)
 need the WeAct NRST on Pico `GP22` with a 4.7–10 kΩ pull-up to the WeAct
 3V3, PE3 on `GP26` through 330 Ω, a common GND, the fixture reflashed to
 Protocol v3 and the `[boards.h723.fixture]` binding. Unloaded and pinless.
