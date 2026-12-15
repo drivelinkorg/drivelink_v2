@@ -148,7 +148,7 @@ blinks, the 3-fault and 3-hang holds included) the loader marks the hold in
 the SRAM4 handoff record. A pin reset that finds the mark opens a `0.5 s`
 window showing the DFU arming pattern. A second pin reset inside it enters
 ROM DFU; otherwise the loader clears the mark and tries again as before.
-Power-on, software and watchdog resets ignore the mark. The RP2350 fixture
+Power-on, software, watchdog and low-power resets ignore the mark. The RP2350 fixture
 sends the two pulses `0.2 s` apart on the bench; by hand, two quick NRST
 presses do the same.
 

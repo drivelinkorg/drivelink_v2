@@ -12,12 +12,21 @@
 #include "stm32_cm7/fault_handlers.hpp"
 #include "stm32_cm7/rom_jump.hpp"
 #include "stm32_cm7/sram_retention.hpp"
+#include "stm32_flash/internal_flash.hpp"
 #include "target/memory_map.hpp"
 #include "target_config.hpp"
 
 namespace {
 
 constexpr uint32_t kIwdgReloadCount = 4000; // Approximately four seconds.
+
+// With IWDG1 started by the option bytes (IWDG1_SW clear) the window and the
+// hold must refresh it, or a ~0.5 s hardware timeout cuts them short.
+void refreshHardwareIwdg(bool hardware_iwdg) noexcept {
+    if (hardware_iwdg) {
+        IWDG1->KR = 0xAAAAu;
+    }
+}
 
 bool startSoftwareIwdg() noexcept {
     LL_IWDG_Enable(IWDG1);
@@ -39,6 +48,7 @@ stm32_boot::ResetCause makeResetCause(uint32_t rsr) noexcept {
         .pin_reset = (rsr & RCC_RSR_PINRSTF) != 0u,
         .software_reset = (rsr & RCC_RSR_SFTRSTF) != 0u,
         .watchdog_reset = (rsr & RCC_RSR_IWDG1RSTF) != 0u,
+        .other_reset = (rsr & (RCC_RSR_WWDG1RSTF | RCC_RSR_LPWRRSTF)) != 0u,
         .raw_rsr = rsr,
     };
 }
@@ -63,10 +73,12 @@ void startMillisecondTick() noexcept {
 void runDfuWindow() noexcept {
     target_stm32h723::boardIoInit();
     startMillisecondTick();
+    const bool hardware_iwdg = stm32_flash::hardwareIwdg();
     uint32_t elapsed_ms = 0u;
     while (elapsed_ms < stm32_boot::kDfuWindowMs) {
         if ((SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) != 0u) {
             ++elapsed_ms;
+            refreshHardwareIwdg(hardware_iwdg);
         }
         target_stm32h723::ledSet(stm32_boot::ledStateAt(stm32_boot::LedCode::DfuArming, elapsed_ms));
     }
@@ -213,11 +225,13 @@ int main() {
     stm32_boot::markLoaderHold(block);
     stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
                                  block, target_stm32h723::mem::eccFlushWord());
+    const bool hardware_iwdg = stm32_flash::hardwareIwdg();
     uint32_t elapsed_ms = 0u;
     uint32_t pressed_ms = 0u;
     for (;;) {
         if ((SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) != 0u) {
             ++elapsed_ms;
+            refreshHardwareIwdg(hardware_iwdg);
             pressed_ms = target_stm32h723::keyPressed() ? pressed_ms + 1 : 0;
             if (pressed_ms >= 2000) {
                 stm32_boot::prepareDfuRequest(block);

@@ -215,6 +215,9 @@ class FakeDevice:
             return {'uptime_us': board.now - board.boot_us}
         if command == 'diag-entries':
             return [{'source': 4, 'code': 265, 'count': board.resumed}] if board.resumed else []
+        if command == 'ota-abort':
+            board.staged = None
+            return {}
         if command == 'ota-confirm':
             board.pending = False
             return {'confirmed': True}
@@ -282,7 +285,7 @@ class RecoveryCaseTests(unittest.TestCase):
     def make_rig(self, board):
         def ota_update(device, path, elf_sha, log=None):
             assert board.mode == 'app' and not board.pending
-            board.install('normal', board.install_us)
+            board.install(Path(path).stem, board.install_us)
             device.connect(60)
             board.pending = False
             return board.slot
@@ -349,6 +352,33 @@ class RecoveryCaseTests(unittest.TestCase):
         board = FakeBoard(self.images, window=False)
         with self.assertRaisesRegex(rec.RecoveryFailed, 'no DFU window'):
             rec.startup_hold(self.make_rig(board), 'fault', None)
+
+    def test_restore_returns_to_a_from_what_a_failed_case_leaves(self):
+        def erased(board):
+            board.flash = None
+            board.enter_hold(2)
+
+        def fault_restarting(board):
+            board.flash = 'fault'
+            board.launch()
+
+        def b_pending(board):
+            board.install('variant', board.install_us)
+            board.advance(board.install_us + 1_000_000)
+
+        def staged(board):
+            board.staged = ('variant', board.install_us)
+
+        def a_other_slot(board):
+            board.slot = 1
+
+        for setup in (erased, fault_restarting, b_pending, staged, a_other_slot, lambda board: None):
+            with self.subTest(setup=setup.__name__):
+                self.board = FakeBoard(self.images)
+                setup(self.board)
+                rec.restore_a(self.make_rig(self.board), None)
+                self.ends_on_a()
+                self.assertIsNone(self.board.staged)
 
     def test_install_time_capacity(self):
         result = rec.install_time_capacity(self.rig, self.root, None)

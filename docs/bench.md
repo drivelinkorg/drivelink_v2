@@ -876,7 +876,10 @@ differs), the `fault` and `hang` images, and runs, in order:
 
 The bare H723 cases run after them in the same run. Each case saves its LED
 traces (`led-NN-*.json`) with its evidence and ends with A running confirmed.
-If a run stops with the loader holding (a blink code and no CDC port),
+After each case the harness brings A back from whatever a failed check left
+(a hold, ROM DFU, B pending or A in the other slot), so one failure does not
+fail the cases after it. If a run stops with the loader holding (a blink code
+and no CDC port),
 `python tools/hil.py recover <run>` sends the double NRST itself when the
 inventory has the binding, then restores A over ROM DFU.
 

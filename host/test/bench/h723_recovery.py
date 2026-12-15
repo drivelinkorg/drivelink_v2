@@ -11,6 +11,7 @@ Every LED trace is saved as evidence. A case returns its metrics; a failed check
 """
 from __future__ import annotations
 
+from bisect import bisect_left
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
@@ -30,6 +31,8 @@ HOLD_FAULTS = {'fault': 7, 'hang': 8}  # LED blinks of the 3-failure hold: usage
 INSTALL_FRACTIONS = {'early': 0.15, 'middle': 0.5, 'late': 0.85}
 ROLLBACK_FRACTIONS = {'early': 0.2, 'late': 0.8}
 CAPACITY_MARGIN = 4096  # padded image size below the app slot
+TAIL_US = 12_000_000  # the trace callbacks decode only this much: an 8-blink hold repeats in 3.5 s
+HOLD_WAIT_S = 45.0  # three failed starts of the fault or hang image, then the hold
 
 
 class RecoveryFailed(AssertionError):
@@ -148,47 +151,65 @@ def shown_after(segments, kind, after_us, min_us=100_000):
     return None
 
 
+def tail(samples, span_us=TAIL_US):
+    """The samples of the last `span_us`, so a callback's decode costs the same late in a long trace."""
+    return samples[bisect_left(samples, (samples[-1][0] - span_us,)):]
+
+
 class PulseAt:
     """`until` callback for a trace: pulse NRST `offset_s` into the first `kind` pattern, then stop at
-    the heartbeat (or a hold) that follows."""
+    the heartbeat or a hold that follows. With `first`, it pulses once on its first call, so the trace
+    sees the pattern the reset starts from its beginning, and looks for `kind` only after that pulse."""
 
-    def __init__(self, rig, kind, offset_s, *, then=HEARTBEAT, decode_every=20):
+    def __init__(self, rig, kind, offset_s, *, then=HEARTBEAT, first=False, decode_every=20):
         self.rig, self.kind, self.offset_us, self.then = rig, kind, int(offset_s * 1e6), then
         self.decode_every = decode_every
+        self.first = first
         self.start_us = None
         self.pulse = None
         self.count = 0
 
     def __call__(self, samples):
         self.count += 1
+        if self.first is True:
+            self.first = self.rig.pulse()
+            return False
         now = samples[-1][0]
         if self.pulse is None and self.start_us is not None and now >= self.start_us + self.offset_us:
             self.pulse = self.rig.pulse()
             return False
         if self.count % self.decode_every:
             return False
-        segments = h723_led.decode(samples)
+        segments = h723_led.decode(tail(samples))
         if self.start_us is None:
-            found = first_after(segments, self.kind, 0)
+            found = first_after(segments, self.kind, self.first[1] if self.first else 0)
             if found:
                 self.start_us = found.start_us
             return False
-        return (self.pulse is not None
-                and first_after(segments, self.then, self.pulse[1], min_repeats=2) is not None)
+        return self.pulse is not None and any(
+            first_after(segments, kind, self.pulse[1], min_repeats=2) is not None
+            for kind in (self.then, BLINKS))
 
 
 class StopAt:
-    """`until` callback: stop once `kind` (two repeats) shows after `after_us`."""
+    """`until` callback: stop once `kind` (two repeats) shows after `after_us`. With `pulse`, it first
+    sends an NRST on its first call and then looks only after that pulse."""
 
-    def __init__(self, kind, after_us=0, decode_every=20, **filters):
+    def __init__(self, kind, after_us=0, decode_every=20, rig=None, **filters):
         self.kind, self.after_us, self.decode_every, self.filters = kind, after_us, decode_every, filters
+        self.rig = rig
+        self.pulse = None
         self.count = 0
 
     def __call__(self, samples):
         self.count += 1
+        if self.rig is not None and self.pulse is None:
+            self.pulse = self.rig.pulse()
+            self.after_us = self.pulse[1]
+            return False
         if self.count % self.decode_every:
             return False
-        return first_after(h723_led.decode(samples), self.kind, self.after_us, min_repeats=2,
+        return first_after(h723_led.decode(tail(samples)), self.kind, self.after_us, min_repeats=2,
                            **self.filters) is not None
 
 
@@ -211,15 +232,8 @@ def fixture_qual(rig):
         require(h723_led.find(inverted, HEARTBEAT, min_repeats=3) is None,
                 'the LED reads inverted on the fixture input (PE3 wiring or polarity)', segments)
         require(False, 'no heartbeat on the LED trace after the NRST pulse', segments)
-    lines = rig.fixture.reset_target(rig.target, _release_action(rig.fixture)).lines_state
-    require(lines == 0, f'fixture reset lines still asserted after release ({lines:#x})')
+    # timed_reset_pulse already requires lines_state 0 (released) in the pulse's own reply.
     return {'uptime_after_us': uptime, 'samples': len(samples), 'released_at_us': released}
-
-
-def _release_action(client):
-    from .fixture import ResetAction
-
-    return ResetAction.RELEASE
 
 
 def calibrate_install(rig, log):
@@ -279,8 +293,10 @@ def _b_pending(rig):
 def unconfirmed_rollback(rig, log):
     """B unconfirmed, one NRST: the loader rolls back and A runs confirmed in its slot."""
     _b_pending(rig)
-    pulse = rig.pulse()
-    _, segments = rig.trace('unconfirmed-rollback', 180.0, until=StopAt(HEARTBEAT, after_us=pulse[1]))
+    # The NRST goes out from inside the trace, so the whole first rollback pulse is on it.
+    watch = StopAt(HEARTBEAT, rig=rig)
+    _, segments = rig.trace('unconfirmed-rollback', 180.0, until=watch)
+    pulse = watch.pulse
     found = span(segments, ROLLBACK, pulse[1])
     require(found is not None, 'no rollback pattern after the NRST', segments)
     rig.app()
@@ -298,11 +314,13 @@ def rollback_reset(rig, where, log):
     rollback_s = rig.calibration['rollback_s']
     offset_s = ROLLBACK_FRACTIONS[where] * rollback_s
     _b_pending(rig)
-    first = rig.pulse()
-    watch = PulseAt(rig, ROLLBACK, offset_s)
+    watch = PulseAt(rig, ROLLBACK, offset_s, first=True)
     _, segments = rig.trace(f'rollback-{where}', 3 * rollback_s + 60.0, until=watch)
     require(watch.pulse is not None, 'the rollback pattern never showed, so no second NRST was sent', segments)
-    require(watch.start_us > first[1], 'the rollback pattern started before the first NRST', segments)
+    first = watch.first
+    require(not any(segment.kind == HEARTBEAT and first[1] <= segment.start_us < watch.start_us
+                    for segment in segments),
+            'B ran again between the first NRST and the rollback', segments)
     resumed = shown_after(segments, ROLLBACK, watch.pulse[1])
     require(resumed is not None, 'the rollback pattern did not resume after the second NRST', segments)
     rig.app()
@@ -355,12 +373,13 @@ def startup_hold(rig, mode, log):
     one NRST shows the window, retries and holds again; a double NRST reaches ROM DFU; DFU restores A."""
     blinks = HOLD_FAULTS[mode]
     rig.dfu(mode).write(rig.slot, rig.images[mode])
-    _, segments = rig.trace(f'{mode}-hold', 45.0, until=StopAt(BLINKS, blinks=blinks))
+    _, segments = rig.trace(f'{mode}-hold', HOLD_WAIT_S, until=StopAt(BLINKS, blinks=blinks))
     require(h723_led.find(segments, BLINKS, blinks=blinks) is not None,
             f'the loader did not hold on {blinks} blinks', segments)
     first_hold = rig.monotonic()
-    pulse = rig.pulse()
-    _, retry = rig.trace(f'{mode}-retry', 45.0, until=StopAt(BLINKS, after_us=pulse[1], blinks=blinks))
+    watch = StopAt(BLINKS, rig=rig, blinks=blinks)  # the NRST goes out inside the trace: the window is on it
+    _, retry = rig.trace(f'{mode}-retry', HOLD_WAIT_S, until=watch)
+    pulse = watch.pulse
     require(first_after(retry, DFU_ARMING, pulse[1]) is not None, 'no DFU window after one NRST', retry)
     require(first_after(retry, BLINKS, pulse[1], blinks=blinks) is not None,
             f'one NRST did not retry and hold again on {blinks} blinks', retry)
@@ -401,3 +420,42 @@ def install_time_capacity(rig, directory, log):
     return {'bytes': path.stat().st_size, 'install_s': round(install_s, 1),
             'reboot_to_confirm_s': round(confirmed_s, 1),
             'fits_reconnect_window': confirmed_s <= RECONNECT_WINDOW_S}
+
+
+def restore_a(rig, log):
+    """Bring the board back to A, confirmed in the starting slot, from whatever a failed case left:
+    a hold or ROM DFU (the double NRST and DFU), B pending or confirmed, an upload left staged.
+    Returns at once when A already runs as expected."""
+    try:
+        rig.app(timeout=10.0)
+        answers = True
+    except AssertionError:
+        answers = False
+    if not answers:
+        port = rig.wait_dfu(0)
+        if port is None:
+            # A fault or hang image may still be restarting: wait for its hold before the double NRST.
+            rig.trace('restore-hold', HOLD_WAIT_S, until=StopAt(BLINKS))
+            rig.double_pulse()
+            port = rig.wait_dfu(DFU_TIMEOUT_S)
+        require(port is not None, 'restore: no CDC port, and no ROM DFU device after a double NRST')
+        writer = rig.dfu('normal')
+        writer.allow_existing_dfu = True
+        writer.write(rig.slot, rig.images['normal'])
+        rig.app()
+    ota = rig.ota()
+    if ota['state'] != 0:
+        rig.device('ota-abort')
+        ota = rig.ota()
+    a = rig.images['normal'].elf_sha.lower()
+    if ota['elf_sha256'].lower() == a and not ota['pending_confirm'] and ota['running_slot'] == rig.slot:
+        return rig.require_a('restore')
+    if ota['elf_sha256'].lower() == a and ota['running_slot'] != rig.slot:
+        # A in the other slot: B over OTA flips the slot, then DFU writes A and keeps it (D-140).
+        if ota['pending_confirm']:
+            rig.device('ota-confirm')
+        rig.ota_update(rig.device, rig.images['variant'].path, rig.images['variant'].elf_sha, log=log)
+        rig.dfu('normal').write(rig.slot, rig.images['normal'])
+        rig.app()
+        return rig.require_a('restore')
+    return rig.back_to_a(log)

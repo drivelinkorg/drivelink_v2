@@ -79,10 +79,14 @@ def rig(request, bench, device, h723_fixture, evidence, calibration):
     slot = request.config.getoption('--image-slot')
     if slot is None:
         slot = device('ota-status')['running_slot']
-    return rec.Rig(device=device, fixture=h723_fixture, target=bench.inventory.fixture.reset_target_for('h723'),
-                   led_pin=bench.inventory.fixture.led_pin, images=images, slot=slot, dfu=dfu,
-                   wait_dfu=wait_dfu, ota_update=ota_update, evidence=evidence,
-                   capacity=int(mmap['flash']['app']['size_bytes']), calibration=calibration)
+    rig = rec.Rig(device=device, fixture=h723_fixture, target=bench.inventory.fixture.reset_target_for('h723'),
+                  led_pin=bench.inventory.fixture.led_pin, images=images, slot=slot, dfu=dfu,
+                  wait_dfu=wait_dfu, ota_update=ota_update, evidence=evidence,
+                  capacity=int(mmap['flash']['app']['size_bytes']), calibration=calibration)
+    yield rig
+    # After a failed check the board may hold, sit in ROM DFU or run B: bring A back before the next
+    # case, so one failure does not fail the rest. A no-op when A already runs confirmed.
+    rec.restore_a(rig, None)
 
 
 def file_sha(path):

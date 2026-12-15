@@ -687,9 +687,10 @@ TEST_CASE("stm32_boot: a double pin reset out of a loader hold requests ROM DFU 
     constexpr ResetCause kSoftReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01400000u};
     constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04400000u};
     constexpr ResetCause kPinReset{.pin_reset = true, .raw_rsr = 0x00400000u};
+    constexpr ResetCause kWindowWatchdog{.pin_reset = true, .other_reset = true, .raw_rsr = 0x10400000u};
     static_assert(isExternalPinReset(kPinReset));
     static_assert(!isExternalPinReset(kPor) && !isExternalPinReset(kSoftReset) &&
-                  !isExternalPinReset(kWatchdogReset));
+                  !isExternalPinReset(kWatchdogReset) && !isExternalPinReset(kWindowWatchdog));
     static_assert((kBootFlagLoaderHold & (kBootFlagCurrentBootCrashed | kBootFlagNamedWatchdog |
                                           kBootFlagLoaderEngine | kBootFlagEngineFaultMask)) == 0u);
     static_assert((kBootFlagDfuWindow & (kBootFlagLoaderHold | kBootFlagEngineFaultMask)) == 0u);
@@ -703,6 +704,8 @@ TEST_CASE("stm32_boot: a double pin reset out of a loader hold requests ROM DFU 
     CHECK((block.boot_flags & kBootFlagLoaderHold) != 0u);
 
     SUBCASE("one pin reset shows the window, then retries as before") {
+        block.early_failures = kEarlyFailureLimit;  // the 3-failure hold
+        refreshHandoffCrc(block);
         REQUIRE(evaluateEarlyBoot(block, true, kPinReset, false) == EarlyBootAction::Continue);
         CHECK(openDfuWindow(block, kPinReset));
         CHECK(validateHandoff(block));
@@ -711,6 +714,10 @@ TEST_CASE("stm32_boot: a double pin reset out of a loader hold requests ROM DFU 
         closeDfuWindow(block);
         CHECK(validateHandoff(block));
         CHECK((block.boot_flags & (kBootFlagDfuWindow | kBootFlagLoaderHold)) == 0u);
+        // The loader then runs as for any pin reset: the startup guard clears and a valid app launches.
+        const auto retry = evaluateLoaderBoot(block, kPinReset, true);
+        CHECK(retry.launch_app);
+        CHECK(block.early_failures == 0u);
         // A later pin reset (after the window, the loader running normally) is an ordinary reset.
         CHECK(evaluateEarlyBoot(block, true, kPinReset, false) == EarlyBootAction::Continue);
         CHECK_FALSE(openDfuWindow(block, kPinReset));

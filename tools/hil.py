@@ -704,7 +704,9 @@ class Run:
         if self.fixture_lock is not None:
             env[FIXTURE_LOCK_ENV] = str(self.fixture_lock.path)
             env[FIXTURE_OWNER_ENV] = self.fixture_lock.info.token
-        code = invoke(argv, batch / 'pytest.log', timeout=1800, env=env)
+        # The recovery cases run several installs each, near-capacity one included.
+        timeout = 3 * 3600 if self.args.suite == 'recovery' else 1800
+        code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env)
         if not (batch / 'session.json').is_file() or not (batch / 'junit.xml').is_file():
             raise RuntimeError(f'{name}: pytest infrastructure failed (exit {code}); see {batch}')
         session = read_json(batch / 'session.json')
@@ -738,6 +740,9 @@ class Run:
         try:
             if self.kind == 'h723':
                 self.flash.flash.allow_existing_dfu = self.recovery.get('mutated', True)
+                if (self.flash.flash.allow_existing_dfu and self.args.suite == 'recovery'
+                        and h723_reach_dfu(self.inventory, self.lock, self.directory / 'flash.log')):
+                    self.note('The loader was holding; the fixture double NRST brought it into ROM DFU (D-150)')
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
                           recovery_root=self.directory, kind=self.kind)
         except Exception as exc:
@@ -948,29 +953,40 @@ def run_directory(arg, lock_path=None):
     return path.resolve()
 
 
-def h723_reach_dfu(inventory, lock, log_path, *, open_fixture=None, programmer=None, sleep=sleep):
+H723_HOLD_SETTLE_S = 15  # three failed starts of a fault or hang image take a few seconds
+
+
+def h723_reach_dfu(inventory, lock, log_path, *, open_fixture=None, programmer=None, sleep=sleep,
+                   settle_s=H723_HOLD_SETTLE_S):
     """Bring an H723 that holds in the loader into ROM DFU with the fixture's double NRST (D-150).
 
-    Only when the inventory binds the fixture to the H723, the CDC port is absent and no ROM DFU
-    device is present (a loader hold: an erased app, a 3-fault hold, an image the loader refused).
+    Only when the inventory binds the fixture to the H723 and, for `settle_s`, neither the CDC port
+    nor a ROM DFU device appears (a loader hold: an erased app, a 3-fault hold, an image the loader
+    refused; the wait lets a restarting fault image reach its hold, which a pulse would only restart).
     Returns whether it pulsed. A board that answers, or is already in DFU, is left alone.
     """
     from bench.fixture import open_fixture_for_reset
     from bench.inventory import PortUnavailable
 
     fixture = inventory.fixture
-    if (inventory.main.kind != 'h723' or fixture is None or 'h723' not in fixture.reset_targets
-            or lock.path != board_lock_path('h723')):
+    if inventory.main.kind != 'h723' or fixture is None or 'h723' not in fixture.reset_targets:
         return False
-    try:
-        inventory.main.protocol.resolve()
+    if lock.path != board_lock_path('h723'):
+        print(f'Not sending the fixture double NRST: the fixture binding uses {board_lock_path("h723")}, '
+              f'not the lock {lock.path} this command holds.')
         return False
-    except PortUnavailable:
-        pass
     programmer = programmer or bench_fw.find_stm32_programmer()
     with Path(log_path).open('a', encoding='utf-8') as log:
-        if bench_fw.h723_wait_dfu(programmer, inventory.main.device_id, log, timeout=0) is not None:
-            return False
+        for second in range(settle_s + 1):
+            try:
+                inventory.main.protocol.resolve()
+                return False
+            except PortUnavailable:
+                pass
+            if bench_fw.h723_wait_dfu(programmer, inventory.main.device_id, log, timeout=0) is not None:
+                return False
+            if second < settle_s:
+                sleep(1)
         with (open_fixture or open_fixture_for_reset)(inventory, 'h723') as client:
             target = fixture.reset_target_for('h723')
             client.timed_reset_pulse(target)

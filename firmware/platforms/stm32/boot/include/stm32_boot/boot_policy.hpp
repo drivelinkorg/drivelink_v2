@@ -12,6 +12,7 @@ struct ResetCause {
     bool pin_reset = false;
     bool software_reset = false;
     bool watchdog_reset = false;
+    bool other_reset = false; ///< WWDG1 or a low-power (illegal Stop/Standby) reset
     uint32_t raw_rsr = 0u;
 };
 
@@ -62,9 +63,10 @@ bool beginLoaderEngine(HandoffBlock& block, const ResetCause& cause);
 void endLoaderEngine(HandoffBlock& block);
 
 /// An NRST pulse and nothing else: RCC_RSR sets PINRSTF on every reset, so
-/// the pin counts only without a power-on, software or watchdog flag.
+/// the pin counts only without a power-on, software, watchdog or low-power flag.
 constexpr bool isExternalPinReset(const ResetCause& cause) {
-    return cause.pin_reset && !cause.por_or_bor && !cause.software_reset && !cause.watchdog_reset;
+    return cause.pin_reset && !cause.por_or_bor && !cause.software_reset && !cause.watchdog_reset &&
+           !cause.other_reset;
 }
 
 /// How long the loader shows the DFU arming pattern after a pin reset out of
