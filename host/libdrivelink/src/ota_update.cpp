@@ -29,7 +29,8 @@ OtaImage describeOtaImage(Bytes bytes) {
     OtaImage image;
     p::AppDescriptor desc;
     if (!p::otaImageDescriptor(bytes,desc)) {
-        throw Error(ErrorKind::Usage,"expected a complete DriveLink application image with an app descriptor");
+        throw Error(ErrorKind::Usage,"expected a complete DriveLink application image with a format-"+
+                    std::to_string(p::kAppDescriptorVersion)+" app descriptor");
     }
     image.elf_sha256=desc.elf_sha256;
     image.platform={desc.mcu_kind,0,desc.board_id,desc.hwcaps_hash,0};

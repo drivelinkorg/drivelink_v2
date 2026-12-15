@@ -246,7 +246,8 @@ TEST_CASE("an incompatible peer reports its wire version") {
     try { client.info();FAIL("accepted an incompatible reply"); }
     catch(const Error &e) {
         CHECK(e.kind==ErrorKind::Protocol);CHECK(e.peer_version==protocol::core_wire::kVersion-1);
-        CHECK(std::string(e.what())=="incompatible protocol version or truncated response header");
+        CHECK(std::string(e.what())==
+              "incompatible core protocol; expected v"+std::to_string(protocol::core_wire::kVersion));
     }
 }
 TEST_CASE("submitted mutation failures report uncertainty while reads and preflight do not") {

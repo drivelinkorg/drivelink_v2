@@ -7,7 +7,7 @@
     viewBox="0 0 780 360"
     fill="none"
     role="img"
-    aria-label={`DriveLink binary wire frame layout, channel ranges, and self-description handshake: 3-byte 0xAA preamble, 1-byte MSG_TYPE, 2-byte little-endian LEN (0 to 1024), 1-byte HCRC (CRC-8/SMBUS over MSG_TYPE and LEN), variable payload (core v13, diag v4, time v1, agent v4), and 2-byte CRC16 CCITT-FALSE; channels cover 0x01-0x3F commands, 0x40-0x7F responses, 0x80 status, 0x81-0x9F sub groups, 0xA0-0xBF cmd groups, and 0xC0-0xFE events; GET_INFO returns the board's descriptor hash for GET_TYPES, GET_ITEMS, GET_ENUM, and GET_CODES`}
+    aria-label={`DriveLink binary wire frame layout, channel ranges, and self-description handshake: 3-byte 0xAA preamble, 1-byte MSG_TYPE, 2-byte little-endian LEN (0 to 1024), 1-byte HCRC (CRC-8/SMBUS over MSG_TYPE and LEN), variable payload (core v14, diag v4, time v1, agent v4), and 2-byte CRC16 CCITT-FALSE; channels cover 0x01-0x3F commands, 0x40-0x7F responses, 0x80 status, 0x81-0x9F sub groups, 0xA0-0xBF cmd groups, and 0xC0-0xFE events; GET_INFO returns the board's descriptor hash for GET_TYPES, GET_ITEMS, GET_ENUM, and GET_CODES`}
   >
     <defs>
       <pattern id="wire-dots" width="16" height="16" patternUnits="userSpaceOnUse">
@@ -56,7 +56,7 @@
     <rect x="406" y="36" width="236" height="68" rx="8" fill="var(--dg-violet-bg)" stroke="var(--dg-violet-stroke)" stroke-width="1.4" />
     <text x="524" y="54" text-anchor="middle" fill="var(--dg-violet-text)" font-size="9" font-weight="700" letter-spacing="0.05em">PAYLOAD (0..1024 BYTES)</text>
     <text x="524" y="73" text-anchor="middle" class="dg-mono" fill="var(--dg-text)" font-size="9.8" font-weight="700">version u8 | header | body</text>
-    <text x="524" y="92" text-anchor="middle" class="dg-mono" fill="var(--dg-violet-text)" font-size="8.6">core v13 · diag v4 · time v1 · agent v4</text>
+    <text x="524" y="92" text-anchor="middle" class="dg-mono" fill="var(--dg-violet-text)" font-size="8.6">core v14 · diag v4 · time v1 · agent v4</text>
 
     <!-- Field 6: CRC16 -->
     <rect x="646" y="36" width="116" height="68" rx="8" fill="var(--dg-emerald-bg)" stroke="var(--dg-emerald-stroke)" stroke-width="1.4" />
@@ -127,7 +127,7 @@
     <!-- Step 1 -->
     <rect x="458" y="205" width="292" height="44" rx="8" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.2" />
     <text x="470" y="222" class="dg-mono" fill="var(--dg-text)" font-size="9.8" font-weight="700">1. system.GET_INFO (family 1, op 1)</text>
-    <text x="470" y="239" class="dg-mono" fill="var(--dg-cyan-text)" font-size="8.8">descriptor hash · core v13 · max_payload</text>
+    <text x="470" y="239" class="dg-mono" fill="var(--dg-cyan-text)" font-size="8.8">descriptor hash · core v14 · max_payload</text>
 
     <!-- Down Arrow -->
     <path d="M 604 249 L 604 265" stroke="var(--dg-violet-stroke)" stroke-width="1.6" marker-end="url(#wire-arr-violet)" />

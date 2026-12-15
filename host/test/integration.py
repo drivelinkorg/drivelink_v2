@@ -345,7 +345,8 @@ def main():
         assert cli('types') and len(cli('instances')) == 2
         print('PASS CLI discovery, typed params, actions, status, diag, persistence, failed SAVE, crash recovery, locking and transports')
     # GET_INFO reports the image name and the pin groups PSRAM keeps closed.
-    for psram, image, closed in (('quad', 'esp32s3-r8-xip', 2), ('none', 'esp32s3-r2-xip', 0)):
+    for psram, image, closed in (('quad', 'esp32s3-r8-xip', 2), ('none', 'esp32s3-r2-xip', 0),
+                                 ('not-found', 'esp32s3', 2)):
         with Vdev(args.vdev, '--psram', psram, '--image', image) as vdev:
             info = Device(args.cli, vdev.endpoint)('info')
             assert (info['image'], info['closed_groups']) == (image, closed), info

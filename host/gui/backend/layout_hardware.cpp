@@ -145,6 +145,7 @@ QVariantList hardwareChoices(const DeviceSnapshot &snapshot, const HardwareEdito
     const auto &d = editor.type->config.items.at(field.id).descriptor;
     const auto kind = hw::defaultPeripheralFor(mcu, field.need->function);
     hw::CheckOptions options;
+    if (!editor.remote) { options.closed_groups = snapshot.info.closed_groups; }
     if (!editor.remote && hw::usesUartLink(board) && !snapshot.info.usbLink()) {
         for (const auto *params : {&snapshot.system_params, &snapshot.pending_system_params}) {
             for (const auto id : {defs::system::kLinkTxPin, defs::system::kLinkRxPin}) {
@@ -166,7 +167,8 @@ QVariantList hardwareChoices(const DeviceSnapshot &snapshot, const HardwareEdito
     add(hw::kNoPin);
     if (pinField(field)) {
         for (const auto &pin : mcu.pins) {
-            if (hw::isModulePinAllowed(board, pin.code) && hw::pinSupportsFunction(mcu, pin, field.need->function)) { add(pin.code); }
+            if (hw::isModulePinAllowed(board, pin.code, options.closed_groups) &&
+                hw::pinSupportsFunction(mcu, pin, field.need->function)) { add(pin.code); }
         }
     } else {
         std::set<uint8_t> units;
@@ -176,7 +178,7 @@ QVariantList hardwareChoices(const DeviceSnapshot &snapshot, const HardwareEdito
             for (int i = first; i < first + count; ++i) { units.insert(uint8_t(i)); }
         } else if (!subUnit(field)) {
             for (const auto &pin : mcu.pins) {
-                if (!hw::isModulePinAllowed(board, pin.code)) { continue; }
+                if (!hw::isModulePinAllowed(board, pin.code, options.closed_groups)) { continue; }
                 for (const auto &af : pin.alt_funcs) {
                     if (af.fn == field.need->function && af.peripheral == kind && af.unit != hw::kNoUnit) { units.insert(af.unit); }
                 }

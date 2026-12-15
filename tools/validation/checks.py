@@ -1,4 +1,6 @@
 """Check registry, input pathspecs, and check selection."""
+import s3_images
+
 from . import config, plans
 
 VALIDATE_INPUTS = ('tools/validate.py', 'tools/validation')
@@ -127,18 +129,18 @@ CHECKS = [
     # Each IDF app is built from inside its directory, so every relative path
     # (build dir, sdkconfig, defaults files) resolves against the app.
     config.Check('fw-s3', 'ESP32-S3 firmware build (generic image), zero warnings', plans.plan_fw_image('generic'),
-                 build_dir=config.ROOT / config.FW_S3 / 'build', inputs=FW_APP_INPUTS,
-                 locks=(f'{config.FW_S3}/build',),
+                 build_dir=s3_images.build_dir('generic'), inputs=FW_APP_INPUTS,
+                 locks=(s3_images.build_dir('generic', config.FW_S3).as_posix(),),
                  toolchain=IDF_TOOLS),
     # The XiP images, each with its fragment in its own build directory
     # (fw-s3-package builds them there too, hence the locks). Local only: CI
     # builds every image in fw-s3-package.
     *(config.Check(f'fw-s3-{image}', f'ESP32-S3 firmware build ({image} image), zero warnings',
                    plans.plan_fw_image(image),
-                   build_dir=config.ROOT / config.FW_S3 / f'build_{image}', inputs=FW_APP_INPUTS,
-                   locks=(f'{config.FW_S3}/build_{image}',),
+                   build_dir=s3_images.build_dir(image), inputs=FW_APP_INPUTS,
+                   locks=(s3_images.build_dir(image, config.FW_S3).as_posix(),),
                    toolchain=IDF_TOOLS)
-      for image in ('r8-xip', 'r2-xip')),
+      for image, fragment in s3_images.IMAGES.items() if fragment is not None),
     config.Check('fw-s3-hil-app', 'ESP32-S3 HIL test app build, zero warnings',
                  plans.idf_build('firmware/test/uart_comm'),
                  build_dir=config.ROOT / 'firmware/test/uart_comm/build',
@@ -162,7 +164,7 @@ CHECKS = [
                  plans.plan_fw_package,
                  inputs=(*FW_PROJECT_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_fw.py',
                          'tools/package_common.py', 'tools/version.py'),
-                 locks=(f'{config.FW_S3}/build', f'{config.FW_S3}/build_r8-xip', f'{config.FW_S3}/build_r2-xip'),
+                 locks=tuple(s3_images.build_dir(image, config.FW_S3).as_posix() for image in s3_images.IMAGES),
                  toolchain=IDF_TOOLS),
     config.Check('fw-h723', 'STM32H723 loader and firmware builds, zero warnings',
                  plans.plan_fw_h723,

@@ -40,6 +40,13 @@ NAMES = {
     'r2-xip': 'esp32s3-r2-xip',
 }
 
+# Short module descriptions for the guide's download table.
+DESCRIPTIONS = {
+    'generic': 'Any ESP32-S3 module with quad flash, with or without PSRAM',
+    'r8-xip': 'Modules with octal PSRAM (R8, R16V)',
+    'r2-xip': 'Modules with quad PSRAM (R2). Less tested',
+}
+
 # image -> the boards it is for, as the package README says it
 BOARDS = {
     'generic': ('Runs on any ESP32-S3 module with quad (QIO) flash, with or without PSRAM\n'

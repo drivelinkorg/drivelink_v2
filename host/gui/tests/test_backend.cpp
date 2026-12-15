@@ -650,6 +650,24 @@ private slots:
         catch(const Error &e) {QFAIL(e.what());}
         for(const auto &g:after.groups) {QVERIFY2(!(g.kind==GroupKind::Subscription && g.configured),qPrintable(QString::number(g.id)));}
     }
+    void hardwareChoicesUseDevicePinGroups() {
+        Fixture fixture(false,false,false,0,"quad");
+        LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
+        c.connectTo(fixture.endpoint);
+        QVERIFY(waitFor([&]{return c.ready() && c.snapshot()->status.has_value();}));
+        QCOMPARE(c.snapshot()->info.closed_groups,hwcaps::pin_group::kPsram);
+        c.addInstance(0x23,"servo",0);
+        const auto pinChoices=[&] {
+            return c.layout()["hardware"].toMap()["rows"].toMap()["35:0:1"].toMap()["choices"].toList();
+        };
+        QVERIFY(waitFor([&]{return c.selectedNode()=="35:0" && !pinChoices().isEmpty();}));
+        const auto choices=pinChoices();
+        const auto offered=[&](int pin) {
+            return std::ranges::any_of(choices,[&](const auto &choice) {return choice.toMap().value("value").toInt()==pin;});
+        };
+        QVERIFY(offered(33));
+        QVERIFY(!offered(26));
+    }
     void hardwareAllocation() {
         Fixture fixture;
         const auto &catalogue=hardwareCatalogue();

@@ -32,7 +32,7 @@ drivelink-vdev [--state DIR] [--port PORT | --pty] [--allow-crash] \
 
 ## Built-in modules and simulation scope
 
-`drivelink-vdev` speaks **core v13**, **time v1**, **status (`0x80`)**, and **diag v4** with the same 254-slot diagnostic table, serial link trial state machine, and real-time loop checks as firmware:
+`drivelink-vdev` speaks **core v14**, **time v1**, **status (`0x80`)**, and **diag v4** with the same 254-slot diagnostic table, serial link trial state machine, and real-time loop checks as firmware:
 
 - **Registered types:** `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock`, the real `controller.cascade_pid` (`0x20`), the real `actuator.servo_pwm` over a simulated 8-channel / 4-timer LEDC backend, the simulated aux bus `bus.sim` (`0x42`), `link.aux` (`0x48`), and the aux types `actuator.aux_pwm_dir` (`0x24`), `feedback.aux_quadrature` (`0x25`), `actuator.aux_servo_pwm` (`0x26`) and `controller.aux_cascade_pid` (`0x27`), alongside built-in `system` (`0x00`) and `loop` (`0x05`). Hardware-only types (`actuator.pwm_dir`, `feedback.quadrature`, `imu.bno055`, `bus.spi`, `bus.i2c`) are not registered. The list is the same whatever `--board` you choose, so vdev can offer types that the real board does not.
 - **Simulated plant & link:** `feedback.mock` reads `actuator.mock` with configurable deadband, saturation, one-tick delay, and optional seeded encoder noise; `imu.mock` runs the real BNO055 calibration/mode codec without I²C hardware. Over `--pty`, vdev drops bytes whenever the client’s termios baud rate differs from `link.baud` or when the configured TX/RX pins do not match the simulated wires (`43`/`44` initially; movable with the `wires` scenario action).

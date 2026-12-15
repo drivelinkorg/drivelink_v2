@@ -149,18 +149,21 @@ def firmware_entries(release):
     generic first, all with the 4 MB settings. Up to it: the single zip and the
     16 MB settings, and the guide says the images are not released yet.
     """
+    image_descriptions = {s3_images.name(image): s3_images.DESCRIPTIONS[image] for image in s3_images.IMAGES}
     if not has_image_zips(release):
         name = f'drivelink-firmware-{release}.zip'
         packages = [{'image': None, 'filename': name, 'label': 'Download the firmware zip',
                      'url': asset_url(name, release)}]
-        return {'images': False, 'release': release, 'flashSize': '16 MB', 'packages': packages}
+        return {'images': False, 'release': release, 'flashSize': '16 MB', 'packages': packages,
+                'imageDescriptions': image_descriptions}
     packages = []
     for image in s3_images.IMAGES:
         image_name = s3_images.name(image)
         name = f'drivelink-firmware-{release}-{image_name}.zip'
         packages.append({'image': image_name, 'filename': name, 'label': f'Download {image_name}',
                          'url': asset_url(name, release)})
-    return {'images': True, 'release': release, 'flashSize': '4 MB', 'packages': packages}
+    return {'images': True, 'release': release, 'flashSize': '4 MB', 'packages': packages,
+            'imageDescriptions': image_descriptions}
 
 
 def firmware_info(folder, release, strict):

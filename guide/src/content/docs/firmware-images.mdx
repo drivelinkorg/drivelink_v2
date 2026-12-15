@@ -44,6 +44,8 @@ Modules with octal flash, such as the ESP32-S3-WROOM-2 family, aren’t supporte
 
 DriveLink keeps GPIO26 to GPIO32 for the flash and PSRAM in every image. On a module with octal PSRAM, GPIO33 to GPIO37 belong to the PSRAM too, and on a module without it they are free for your layout. The board checks at boot which of these pins its PSRAM uses and tells the desktop app, which lists them as **PSRAM pins** on the Device page. The desktop app and the board refuse a layout that uses a pin they keep.
 
+When DriveLink assigns pins automatically, it uses pins in open PSRAM groups only as a last resort. You can still choose these pins in the layout editor.
+
 <Aside type="caution" title="GPIO33 to GPIO37 at boot">
   The `esp32s3` image briefly drives GPIO33 to GPIO37 at boot while it checks for octal PSRAM. Don’t connect anything that reacts to a short pulse, such as a motor driver’s enable input, to those pins.
 </Aside>

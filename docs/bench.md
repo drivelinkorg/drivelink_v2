@@ -201,7 +201,8 @@ are not rebuilt on generic, and the OTA case runs only from the r8-xip
 baseline. Changed-path runs stay on r8-xip unless a change touches what
 differs between the images (`AFFECTED_GENERIC` in `hil.py`: the image
 fragments and partitions, the PSRAM and capture memory code, the pin-group
-logic in `core` and the S3 hwcaps, `bench_fw.py` and `s3_images.py`). Then `hil.py affected` prints
+logic in `core` and the S3 hwcaps, the app descriptor and image identity in
+GET_INFO, `bench_fw.py` and `s3_images.py`). Then `hil.py affected` prints
 `generic: bare cases also run on generic` and `run --affected` also runs the
 bare normal-image cases on generic. `--generic` asks for the same on a
 `--suite bare` or `bare-bench` run. Every run restores the r8-xip normal
@@ -550,6 +551,11 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
   `NVIC_SystemReset()` -> loader jumps to `0x1FF09800` before starting `IWDG1`).
   Release `BOOT0` before `--start` so the loader's non-reset normalization reboot
   enters flash instead of re-entering ROM DFU.
+- **App descriptor format 2:** When upgrading from format 1, enter ROM DFU and
+  run `python tools/bench_fw.py h723 --erase` once to flash both the loader and
+  app. A format-1 loader cannot read a format-2 descriptor. An app-only flash
+  leaves it at `CorruptImage` if the boot-state journal records an install.
+  Recover by repeating the full ROM DFU flash of the loader and app.
 - **Flash & reset modes:**
   - `python tools/bench_fw.py h723 --loader-only --erase-all --start` (wipes chip
     so Sector 1 is blank; expects 2-blink `LoaderNoValidApp` on `PE3`).

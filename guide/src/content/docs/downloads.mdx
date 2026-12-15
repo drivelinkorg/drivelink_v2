@@ -7,12 +7,6 @@ import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 import FirmwareRelease from '../../components/FirmwareRelease.astro';
 import generated from '../../data/generated.json';
 
-export const imageUse = {
-  'esp32s3': 'Any ESP32-S3 module with quad flash, with or without PSRAM',
-  'esp32s3-r8-xip': 'Modules with octal PSRAM (R8, R16V)',
-  'esp32s3-r2-xip': 'Modules with quad PSRAM (R2). Less tested',
-};
-
 Find the app for your computer and the firmware for the ESP32-S3, the board the packages target. Check your operating system and architecture before you choose a download.
 
 {!generated.releaseMode && (
@@ -50,7 +44,7 @@ On Windows, run the installer. You should see **DriveLink** in the Start menu wh
         {generated.firmware.packages.map((pkg) => (
           <tr>
             <td><code>{pkg.image}</code></td>
-            <td>{imageUse[pkg.image]}</td>
+            <td>{generated.firmware.imageDescriptions[pkg.image]}</td>
             <td><a href={pkg.url}>{pkg.label}</a> (<code>{pkg.filename}</code>)</td>
           </tr>
         ))}

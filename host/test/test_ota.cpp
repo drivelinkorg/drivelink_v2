@@ -214,16 +214,20 @@ TEST_CASE("OTA image description reads the app descriptor and both digests") {
     std::copy_n("1.2.3-rc",9,bytes.data()+48);std::copy_n("drivelink_v2",13,bytes.data()+80);
     std::copy_n(bytes.data()+48,32,bytes.data()+304);
     std::copy_n("12:00:00",9,bytes.data()+112);std::copy_n("Nov 17 2026",12,bytes.data()+128);
-    // Re-seal the edited descriptor: checksum over the segment, then the appended SHA.
-    const size_t end=bytes.size()-32;uint8_t checksum=0xef;
-    for (size_t i=32;i<32+4096;++i) { checksum^=bytes[i]; }bytes[end-1]=checksum;
-    const auto digest=p::sha256(std::span(bytes).first(end));std::copy(digest.begin(),digest.end(),bytes.begin()+end);
+    sealOtaFixture(bytes,4096);
     const auto image=describeOtaImage(bytes);
     CHECK(image.version=="1.2.3-rc");CHECK(image.project=="drivelink_v2");
     CHECK(image.time=="12:00:00");CHECK(image.date=="Nov 17 2026");
     CHECK(image.elf_sha256[0]==9);CHECK(image.sha256==p::sha256(bytes));
     CHECK(image.buildId()==hex(image.elf_sha256).substr(0,16));CHECK(image.bytes==bytes);
     bytes.push_back(0);CHECK_THROWS_AS(describeOtaImage(bytes),Error);
+}
+TEST_CASE("OTA image description rejects an S3 format-1 app descriptor") {
+    const auto bytes=otaFormat1Fixture();
+    p::Sha256Digest elf{};
+    REQUIRE(p::esp32s3ImageIdentity(bytes,elf));
+    CHECK_THROWS_WITH_AS(describeOtaImage(bytes),
+                        "expected a complete DriveLink application image with a format-2 app descriptor",Error);
 }
 TEST_CASE("OTA image check warns when the file's image name differs from the device's") {
     const auto image=describeOtaImage(otaFixture(4096,5,1,0xBAD5DBE9,"esp32s3-r2-xip"));

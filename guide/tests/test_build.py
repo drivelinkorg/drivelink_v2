@@ -160,6 +160,7 @@ class GuideTest(unittest.TestCase):
                              dl_release.firmware_assets(release))
             for package in entries['packages']:
                 self.assertEqual(package['url'], guide.asset_url(package['filename'], release))
+                self.assertTrue(entries['imageDescriptions'][package['image']].strip())
 
     def test_esptool_flags_follow_the_linked_release(self):
         package = {'flash_settings': {'flash_mode': 'dio', 'flash_size': '4MB', 'flash_freq': '40m'}}

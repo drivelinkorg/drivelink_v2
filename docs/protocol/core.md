@@ -206,7 +206,7 @@ detail (D-91).
 | 23 | `GpioConflict` | a pin is used twice, by entries or by one entry's two pins |
 | 24 | `GpioNotAllowed` | a pin the MCU lacks, a reserved or link-only pin of the board, a pin of a pin group the device closed (ESP32-S3: GPIO26 and 33–37 by its PSRAM), or a pin the link holds |
 | 30 | `Capacity` | the layout has more pin claims, shared frequencies, or SPI chip selects than the checker or SPI unit holds |
-| 64 | `PinUnsafeAtReset` | an output on a strapping or debug pin (S3 GPIO 0, 3, 45, 46; the WeAct's PA15); inputs are allowed (D-93) |
+| 64 | `PinUnsafeAtReset` | an output on a strapping or debug pin (S3 GPIO 0, 3, 45, 46 or the WeAct's PA15). Inputs are allowed (D-93). Open PSRAM pin groups allow manual assignments that pass the usual checks. Host auto-allocation ranks pins in open groups last. |
 | 65 | `PinInputOnly` | an output on an input-only pin |
 | 66 | `PinFunction` | the pin cannot serve the function on this MCU |
 | 67 | `UnitRequired` | a set peripheral pin whose unit (or LEDC timer) is unset |

@@ -207,8 +207,9 @@ OTA never rewrites the partition table. A board flashed with the earlier F9
 table (two 4 MiB slots at 0x20000 and 0x420000 on 16 MB) keeps it through OTA
 and reports its own slot capacity; a USB flash moves it to the 4 MB table.
 `bench_fw.py normal` (or flashing the parts) keeps NVS; writing the merged
-image at 0x0 erases it, because the merged image fills the gaps with 0xFF. That a 4 MB-configured app can still write ota_1 at 0x420000
-behind the old table is a hardware check (ESP32-S3 images V9).
+image at 0x0 erases it, because the merged image fills the gaps with 0xFF.
+V9 verified that a 4 MB-configured app could be written to, boot and be
+confirmed from `ota_1` at 0x420000 behind the 16 MB table, with NVS preserved.
 Initial migration requires UART flashing of bootloader/table/app/initial
 otadata without erasing NVS. The first baseline must be verified VALID before
 testing OTA. Existing A/B configuration formats are unchanged.
