@@ -271,7 +271,8 @@ fix (`--for quick|fw|host|bench|all`, `--json`; exit 0 or 2); every goal
 also checks that the `AGENTS.md` files are symlinks, and `bench` checks
 `bench.local.toml`, its ports and the bench lock path. `--write-presets`
 writes the gitignored `host/superbuild/CMakeUserPresets.json` with
-`windows-mingw-local` presets at this PC's Qt, for an IDE.
+`windows-mingw-local` presets at this PC's Qt, for an IDE, and `--write-jtag`
+writes `drivelink.jtagGdb` into `.vscode/settings.json` from ESP-IDF.
 
 ## Validation (`tools/validate.py`)
 
@@ -750,8 +751,9 @@ python tools/jtag.py break core::Loop::applyStaged --count 3 --dump xTickCount
   Ctrl+C or a killed OpenOCD. The log is `build/jtag/openocd.log`.
 - **VS Code** (C/C++ extension): "JTAG: start server and attach" starts the
   server, attaches and stops the server afterwards. "JTAG: attach to a running
-  server" uses one you started. The committed `.vscode/launch.json` names the GDB
-  of a default ESP-IDF 5.5.2 install. The ESP-IDF extension's own debugger
+  server" uses one you started. Run `python tools/doctor.py --write-jtag` once
+  to write `drivelink.jtagGdb` into `.vscode/settings.json` for
+  `.vscode/launch.json`. The ESP-IDF extension's own debugger
   bypasses the ELF check and `tools/jtag/openocd.cfg`; don't use it.
 - `validate.py` never runs the tool; `gen` runs its tests.
 

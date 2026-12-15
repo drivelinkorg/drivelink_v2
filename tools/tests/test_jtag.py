@@ -262,6 +262,9 @@ class ConfigTest(unittest.TestCase):
         for configuration in configurations:
             paths = {'program': jtag.SESSION_ELF, 'init': jtag.SESSION_INIT}
             self.assertEqual(configuration['miDebuggerServerAddress'], f'127.0.0.1:{jtag.GDB_PORT}')
+            self.assertEqual(configuration['miDebuggerPath'], '${config:drivelink.jtagGdb}')
+            self.assertNotIn('windows', configuration)
+            self.assertNotIn('linux', configuration)
             root = '${workspaceFolder}/'
             self.assertEqual(configuration['program'],
                              root + paths['program'].relative_to(config.ROOT).as_posix())
@@ -276,6 +279,16 @@ class ConfigTest(unittest.TestCase):
         self.assertTrue(re.match(ends, 'READY: GDB') and re.match(ends, 'ERROR: x'))
         begins = tasks['JTAG server']['problemMatcher']['background']['beginsPattern']
         self.assertTrue(re.match(begins, jtag.WARNING))
+
+    def test_gdb_path_resolves_from_idf_env(self):
+        with tempfile.TemporaryDirectory() as folder:
+            gdb = Path(folder) / ('xtensa-esp32s3-elf-gdb.exe' if jtag.config.WINDOWS else 'xtensa-esp32s3-elf-gdb')
+            gdb.write_text('', encoding='utf-8')
+            gdb.chmod(0o755)
+            self.assertEqual(jtag.gdb_path({'PATH': str(folder)}).casefold(), gdb.as_posix().casefold())
+        with mock.patch.object(jtag.toolchains, 'idf_env', return_value={'PATH': ''}):
+            with self.assertRaises(jtag.ToolError):
+                jtag.gdb_path()
 
 
 if __name__ == '__main__':

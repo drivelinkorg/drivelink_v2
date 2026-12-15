@@ -387,5 +387,50 @@ class BenchGoalTest(unittest.TestCase):
         self.assertEqual(self.lines([('COM9', '5A7B000001')])['Bench lock path'].state, 'ok')
 
 
+class JtagSettingTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def test_unset_setting_only_informs(self):
+        line = doctor.jtag_gdb_line(self.root)
+        self.assertEqual(line.state, 'info')
+        self.assertIn('--write-jtag', line.fix)
+
+    def test_valid_missing_and_corrupt_setting_states(self):
+        gdb = self.root / 'xtensa-esp32s3-elf-gdb.exe'
+        gdb.write_text('', encoding='utf-8')
+        settings = self.root / doctor.VSCODE_SETTINGS
+        settings.parent.mkdir(parents=True)
+        settings.write_text(f'// comment\n{{"{doctor.JTAG_GDB_SETTING}": "{gdb.as_posix()}"}}\n', encoding='utf-8')
+        self.assertEqual(doctor.jtag_gdb_line(self.root).state, 'ok')
+
+        gdb.unlink()
+        self.assertEqual(doctor.jtag_gdb_line(self.root).state, 'wrong')
+
+        settings.write_text('{not json', encoding='utf-8')
+        self.assertEqual(doctor.jtag_gdb_line(self.root).state, 'wrong')
+
+    def test_write_jtag_setting_creates_preserves_and_guards(self):
+        gdb = (self.root / 'bin/xtensa-esp32s3-elf-gdb').as_posix()
+        settings = self.root / doctor.VSCODE_SETTINGS
+        settings.parent.mkdir(parents=True)
+        settings.write_text('{"editor.tabSize": 2}\n', encoding='utf-8')
+        with mock.patch.object(doctor.jtag, 'gdb_path', return_value=gdb):
+            line = doctor.write_jtag_setting(self.root)
+        self.assertEqual(line.state, 'ok')
+        written = json.loads(settings.read_text(encoding='utf-8'))
+        self.assertEqual(written, {'editor.tabSize': 2, doctor.JTAG_GDB_SETTING: gdb})
+
+        settings.write_text('{bad', encoding='utf-8')
+        with mock.patch.object(doctor.jtag, 'gdb_path', return_value=gdb):
+            self.assertEqual(doctor.write_jtag_setting(self.root).state, 'wrong')
+        self.assertEqual(settings.read_text(encoding='utf-8'), '{bad')
+
+        with mock.patch.object(doctor.jtag, 'gdb_path', side_effect=doctor.config.Unavailable('no idf')):
+            self.assertEqual(doctor.write_jtag_setting(self.root).state, 'missing')
+
+
 if __name__ == '__main__':
     unittest.main()
