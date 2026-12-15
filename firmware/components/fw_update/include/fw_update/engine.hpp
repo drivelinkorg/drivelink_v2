@@ -42,6 +42,12 @@ struct BootDecision {
     bool image_changed = false;
     /// The journal could not be read; the engine only checked the vector table.
     bool journal_unavailable = false;
+    /// The journal showed an install or rollback that a reset cut short and
+    /// this boot resumed: Backup, Program or Rollback, and the 128 KB sector it
+    /// resumed at. Idle when the boot resumed nothing (M9c, D-154). Program with
+    /// the sector past the image is also what a twice-failed Trial record leaves.
+    Phase resumed_phase = Phase::Idle;
+    uint8_t resumed_sector = 0;
     BootState state;  ///< The state the engine ended with.
 };
 

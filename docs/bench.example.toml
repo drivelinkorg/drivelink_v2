@@ -27,9 +27,19 @@ protocol = { usb_serial = "0123456789ABCDEF01234567" }
 unconnected = []
 
 [boards.h723.equipment]
+# Add "fixture" (tags = ["bare", "fixture"]) together with [boards.h723.fixture]
+# below once the M9c wiring is in place (docs/bench.md "M9c H723 recovery cases").
 tags = ["bare"]
 driver_supply = false
 motor = false
+
+# M9c: the fixture's GP22 drives the WeAct NRST open-drain (RESET_TARGET target 2)
+# and GP26 reads the LED (PE3) through 330 ohm; NRST has a 4.7-10 kohm pull-up to
+# the WeAct 3V3. Needs the [fixture] identity below. Without this table the H723
+# recovery cases report deferred.
+# [boards.h723.fixture]
+# reset_target = 2
+# led = 26
 
 [boards.aux]
 console = { usb_serial = "5A7B000002", role = "aux-console" }

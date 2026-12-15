@@ -118,3 +118,29 @@ TEST_CASE("stm32 diagnostics: a crash from an earlier boot is never reported as 
     CHECK(report.reason == ResetReason::External);
     CHECK(report.record.kind == p::CrashKind::Reset);
 }
+
+TEST_CASE("stm32 diagnostics: the boot report names the step the loader resumed (D-154)") {
+    auto block = launched(rsr::kPor | rsr::kPin);
+    CHECK(bootReportFrom(block, true).loader_resume_phase == 0u);
+
+    setLoaderResume(block, 3u, 5u); // Program, sector 5
+    auto report = bootReportFrom(block, true);
+    CHECK(report.loader_resume_phase == 3u);
+    CHECK(report.loader_resume_sector == 5u);
+    CHECK(report.reason == ResetReason::PowerOn); // the resume bits leave the reset reason alone
+    CHECK_FALSE(report.crashed);
+
+    // Crash history and the engine bits survive the resume field and the other way round.
+    markCurrentCrash(block);
+    report = bootReportFrom(block, true);
+    CHECK(report.crashed);
+    CHECK(report.loader_resume_phase == 3u);
+
+    // The next boot that resumed nothing clears it, and an invalid block reports nothing.
+    setLoaderResume(block, 0u, 9u);
+    CHECK(readLoaderResume(block).phase == 0u);
+    CHECK(readLoaderResume(block).sector == 0u);
+    setLoaderResume(block, 5u, 0xFFu);
+    CHECK(bootReportFrom(block, true).loader_resume_sector == 0xFFu);
+    CHECK(bootReportFrom(block, false).loader_resume_phase == 0u);
+}

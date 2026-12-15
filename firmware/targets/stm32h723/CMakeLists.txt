@@ -216,8 +216,8 @@ target_include_directories(stm32h723_freertos SYSTEM PUBLIC
 target_link_libraries(stm32h723_freertos PUBLIC drivelink_stm32_cmsis)
 
 set(DRIVELINK_H723_BENCH_STARTUP "off" CACHE STRING "Select a bare-board test image")
-set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang selftest starve late-start tim5-stall crash)
-if(NOT DRIVELINK_H723_BENCH_STARTUP MATCHES "^(off|fault|hang|selftest|starve|late-start|tim5-stall|crash)$")
+set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang selftest starve late-start tim5-stall crash variant)
+if(NOT DRIVELINK_H723_BENCH_STARTUP MATCHES "^(off|fault|hang|selftest|starve|late-start|tim5-stall|crash|variant)$")
     message(FATAL_ERROR "DRIVELINK_H723_BENCH_STARTUP has an unsupported mode")
 endif()
 get_filename_component(_h723_bin_real "${CMAKE_BINARY_DIR}" REALPATH)
@@ -418,8 +418,18 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_rtos_util
     drivelink::protocol
 )
+# The recovery suite's image B (M9c, D-153) is the normal app under another
+# version, so it links to another ELF and the board can tell A and B apart.
+set(_h723_app_version "${DRIVELINK_VERSION_FULL}")
+if(DRIVELINK_H723_BENCH_STARTUP STREQUAL "variant")
+    if(_h723_app_version MATCHES "\\+")
+        string(APPEND _h723_app_version ".b")
+    else()
+        string(APPEND _h723_app_version "+b")
+    endif()
+endif()
 target_compile_definitions(drivelink_h723_app PRIVATE
-    DRIVELINK_H723_VERSION="${DRIVELINK_VERSION_FULL}"
+    DRIVELINK_H723_VERSION="${_h723_app_version}"
 )
 if(DRIVELINK_H723_BENCH_STARTUP STREQUAL "fault")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_FAULT)

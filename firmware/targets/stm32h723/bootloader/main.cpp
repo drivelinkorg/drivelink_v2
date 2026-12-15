@@ -12,12 +12,21 @@
 #include "stm32_cm7/fault_handlers.hpp"
 #include "stm32_cm7/rom_jump.hpp"
 #include "stm32_cm7/sram_retention.hpp"
+#include "stm32_flash/internal_flash.hpp"
 #include "target/memory_map.hpp"
 #include "target_config.hpp"
 
 namespace {
 
 constexpr uint32_t kIwdgReloadCount = 4000; // Approximately four seconds.
+
+// With IWDG1 started by the option bytes (IWDG1_SW clear) the window and the
+// hold must refresh it, or a ~0.5 s hardware timeout cuts them short.
+void refreshHardwareIwdg(bool hardware_iwdg) noexcept {
+    if (hardware_iwdg) {
+        IWDG1->KR = 0xAAAAu;
+    }
+}
 
 bool startSoftwareIwdg() noexcept {
     LL_IWDG_Enable(IWDG1);
@@ -39,8 +48,44 @@ stm32_boot::ResetCause makeResetCause(uint32_t rsr) noexcept {
         .pin_reset = (rsr & RCC_RSR_PINRSTF) != 0u,
         .software_reset = (rsr & RCC_RSR_SFTRSTF) != 0u,
         .watchdog_reset = (rsr & RCC_RSR_IWDG1RSTF) != 0u,
+        .other_reset = (rsr & (RCC_RSR_WWDG1RSTF | RCC_RSR_LPWRRSTF)) != 0u,
         .raw_rsr = rsr,
     };
+}
+
+// Polls SysTick's COUNTFLAG once per millisecond at the current SYSCLK, with no interrupt.
+void startMillisecondTick() noexcept {
+    SystemCoreClockUpdate();
+    uint32_t reload = (SystemCoreClock >= 1000u) ? (SystemCoreClock / 1000u) : 64'000u;
+    if (reload > 0x01000000u) {
+        reload = 0x01000000u;
+    }
+    SysTick->LOAD = reload - 1u;
+    SysTick->VAL = 0u;
+    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
+}
+
+// The double-NRST window (D-150): a pin reset out of a hold shows the DFU
+// arming pattern for kDfuWindowMs; a second pin reset inside it reaches
+// loaderEarlyCheck() with the window mark set and jumps to ROM DFU. Runs on
+// the reset clock before the update engine and leaves the LED, K1 and SysTick
+// as it found them.
+void runDfuWindow() noexcept {
+    target_stm32h723::boardIoInit();
+    startMillisecondTick();
+    const bool hardware_iwdg = stm32_flash::hardwareIwdg();
+    uint32_t elapsed_ms = 0u;
+    while (elapsed_ms < stm32_boot::kDfuWindowMs) {
+        if ((SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) != 0u) {
+            ++elapsed_ms;
+            refreshHardwareIwdg(hardware_iwdg);
+        }
+        target_stm32h723::ledSet(stm32_boot::ledStateAt(stm32_boot::LedCode::DfuArming, elapsed_ms));
+    }
+    SysTick->CTRL = 0u;
+    SysTick->VAL = 0u;
+    target_stm32h723::ledSet(false);
+    target_stm32h723::resetLoaderIo();
 }
 
 } // namespace
@@ -106,6 +151,12 @@ int main() {
     // engine; after kLoaderEngineFaultLimit such boots the loader holds on
     // the crash's LED code instead of resetting forever.
     const auto cause = makeResetCause(block.reset_flags);
+    if (stm32_boot::openDfuWindow(block, cause)) {
+        stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
+                                     block, target_stm32h723::mem::eccFlushWord());
+        runDfuWindow();
+        stm32_boot::closeDfuWindow(block);
+    }
     target_stm32h723::LoaderUpdate update{};
     const bool engine_allowed = stm32_boot::beginLoaderEngine(block, cause);
     stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
@@ -114,6 +165,9 @@ int main() {
         update = target_stm32h723::runLoaderUpdate();
         stm32_boot::endLoaderEngine(block);
     }
+    // The app reports a resumed install or rollback once (OtaLoaderResumed, D-154).
+    stm32_boot::setLoaderResume(block, static_cast<uint8_t>(update.decision.resumed_phase),
+                                update.decision.resumed_sector);
     // A skipped engine leaves app_valid false: the image may be half
     // installed, so it is never launched blind.
     bool app_valid = false;
@@ -159,14 +213,7 @@ int main() {
     __ISB();
 
     target_stm32h723::boardIoInit();
-    SystemCoreClockUpdate();
-    uint32_t reload = (SystemCoreClock >= 1000u) ? (SystemCoreClock / 1000u) : 64'000u;
-    if (reload > 0x01000000u) {
-        reload = 0x01000000u;
-    }
-    SysTick->LOAD = reload - 1u;
-    SysTick->VAL = 0u;
-    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
+    startMillisecondTick();
 
     stm32_boot::CrashInfo crash{};
     const auto code = decision.hold_recovery ? decision.recovery_led
@@ -174,11 +221,17 @@ int main() {
                                                     ? stm32_boot::ledCodeForCrash(crash.reason)
                                                     : stm32_boot::LedCode::CrashOther)
                                              : target_stm32h723::holdLedCode(update);
+    // A pin reset out of this hold opens the double-NRST window (D-150).
+    stm32_boot::markLoaderHold(block);
+    stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
+                                 block, target_stm32h723::mem::eccFlushWord());
+    const bool hardware_iwdg = stm32_flash::hardwareIwdg();
     uint32_t elapsed_ms = 0u;
     uint32_t pressed_ms = 0u;
     for (;;) {
         if ((SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) != 0u) {
             ++elapsed_ms;
+            refreshHardwareIwdg(hardware_iwdg);
             pressed_ms = target_stm32h723::keyPressed() ? pressed_ms + 1 : 0;
             if (pressed_ms >= 2000) {
                 stm32_boot::prepareDfuRequest(block);

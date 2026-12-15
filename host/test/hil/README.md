@@ -40,6 +40,15 @@ every catalog type except the four mocks and `controller.cascade_pid`
 under traffic, and stack and heap data. `h723_conformance.py --port COMn`
 remains available for direct pinless conformance.
 
+`tools/hil.py run --board h723 --suite recovery` adds `test_h723_recovery.py`
+(M9c): the fixture resets the WeAct through its NRST and reads the loader LED
+to check installs and rollbacks interrupted by a reset, the erased-app and
+startup-fault holds and the double NRST into ROM DFU. Its marker is
+`needs=('bare', 'fixture')`, and the runner passes `--h723-images` with image
+B, the `fault` and `hang` images and the memory map. The cases themselves
+live in `host/test/bench/h723_recovery.py` and are tested offline against a
+fake board in `tools/tests/hil/test_h723_recovery.py`.
+
 ## Options
 
 | Option | Purpose |
@@ -57,6 +66,7 @@ remains available for direct pinless conformance.
 | `--allow-powered` | Permit `driver_supply = true` or `motor = true` (interactive TTY only) |
 | `--lock-path PATH` | Absolute override of the selected board's lock, also read from `DRIVELINK_BENCH_LOCK` (S3) or `DRIVELINK_H723_BENCH_LOCK` (H723). A path that names another board's lock or `fixture.lock` is refused |
 | `--ota-baseline PATH`, `--ota-candidate PATH` | Firmware images for bench OTA checks |
+| `--h723-images DIR` | The H723 recovery images (`normal`, `variant`, `fault`, `hang` `.bin` and `memory_map.json`); the recovery cases defer without it |
 
 ## Marker schema
 

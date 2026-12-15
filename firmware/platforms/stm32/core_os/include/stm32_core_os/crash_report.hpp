@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "drivelink/protocol/system_diagnostics.hpp"
+#include "stm32_boot/boot_policy.hpp"
 #include "stm32_boot/handoff.hpp"
 
 namespace stm32_core_os {
@@ -44,6 +45,10 @@ struct BootReport {
     ResetReason reason = ResetReason::Unknown;
     bool crashed = false; ///< this boot follows a fault or watchdog reset
     drivelink::protocol::CrashRecord record{};
+    /// The loader resumed a cut install or rollback this boot (D-154): the
+    /// fw_update::Phase (0 when nothing was resumed) and the 128 KB sector.
+    uint8_t loader_resume_phase = 0;
+    uint8_t loader_resume_sector = 0;
 };
 
 inline BootReport bootReportFrom(const stm32_boot::HandoffBlock& block, bool valid)
@@ -72,6 +77,11 @@ inline BootReport bootReportFrom(const stm32_boot::HandoffBlock& block, bool val
         out.reason = ResetReason::External;
     }
     out.crashed = current;
+    if (policy) {
+        const auto resume = stm32_boot::readLoaderResume(block);
+        out.loader_resume_phase = resume.phase;
+        out.loader_resume_sector = resume.phase != 0u ? resume.sector : 0u;
+    }
     out.record.reset_reason = static_cast<uint8_t>(out.reason);
     if (!fault) {
         return out;

@@ -438,7 +438,7 @@ Split into two sub-phases (D-139):
   Gate: `ci:full`, `fw-h723-package` once locally on Windows, `hil-unit`,
   `host-win`, and one H723 HIL run that updates over OTA and restores.
   Depends on M9a. Starts on main before #274 and #275 reach it (D-148).
-- M9c: the loader's recovery checks as fixture-driven HIL cases, so they no
+- [M9c](phase-m9c.md): the loader's recovery checks as fixture-driven HIL cases, so they no
   longer depend on someone timing an LED by eye (user decision 2026-12-15,
   after the M9a/M9b bench run). Only the boards are available: no load
   switch or switchable hub.
@@ -446,10 +446,11 @@ Split into two sub-phases (D-139):
     PE3 (the loader LED) through 330 Ω to a free fixture input read with
     `GPIO_READ`. K1 and BOOT0 stay manual (both are active-high, and the
     fixture never drives 3.3 V onto a target pin).
-  - The fixture needs a `RESET_TARGET` target for the H723 (target id 2 is
-    reserved now). That is a fixture wire change: ask first, then update
-    `fixture/docs/protocol.md`, `fixture/common/`, `host/test/bench/fixture.py`
-    and the golden tests together.
+  - The fixture's `RESET_TARGET` target 2 is the H723 NRST on `GP22`, with
+    the LED read on `GP26`: Fixture Protocol v3 (D-149). A hold marks the
+    handoff record, and a double NRST within 0.5 s enters ROM DFU (D-150);
+    the app reports `OtaLoaderResumed` after a resumed install or rollback
+    (D-154).
   - Cases: NRST at measured offsets from the start of the install pattern
     (early, middle and late, covering the backup and the internal
     programming) and of the rollback pattern, each checking that the next

@@ -680,3 +680,108 @@ TEST_CASE("stm32_boot: the loader skips an update engine that faults two boots i
         CHECK(block.early_failures == 2u);
     }
 }
+
+TEST_CASE("stm32_boot: a double pin reset out of a loader hold requests ROM DFU (D-150)") {
+    HandoffBlock block{};
+    constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
+    constexpr ResetCause kSoftReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01400000u};
+    constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04400000u};
+    constexpr ResetCause kPinReset{.pin_reset = true, .raw_rsr = 0x00400000u};
+    constexpr ResetCause kWindowWatchdog{.pin_reset = true, .other_reset = true, .raw_rsr = 0x10400000u};
+    constexpr ResetCause kLowPower{.pin_reset = true, .other_reset = true, .raw_rsr = 0x40400000u};
+    static_assert(isExternalPinReset(kPinReset));
+    static_assert(!isExternalPinReset(kPor) && !isExternalPinReset(kSoftReset) &&
+                  !isExternalPinReset(kWatchdogReset) && !isExternalPinReset(kWindowWatchdog) &&
+                  !isExternalPinReset(kLowPower));
+    static_assert((kBootFlagLoaderHold & (kBootFlagCurrentBootCrashed | kBootFlagNamedWatchdog |
+                                          kBootFlagLoaderEngine | kBootFlagEngineFaultMask)) == 0u);
+    static_assert((kBootFlagDfuWindow & (kBootFlagLoaderHold | kBootFlagEngineFaultMask)) == 0u);
+
+    // A loader with no valid app holds.
+    REQUIRE(evaluateEarlyBoot(block, false, kPor, false) == EarlyBootAction::Continue);
+    CHECK_FALSE(openDfuWindow(block, kPor));
+    CHECK_FALSE(evaluateLoaderBoot(block, kPor, false).launch_app);
+    markLoaderHold(block);
+    CHECK(validateHandoff(block));
+    CHECK((block.boot_flags & kBootFlagLoaderHold) != 0u);
+
+    SUBCASE("one pin reset shows the window, then retries as before") {
+        block.early_failures = kEarlyFailureLimit;  // the 3-failure hold
+        refreshHandoffCrc(block);
+        REQUIRE(evaluateEarlyBoot(block, true, kPinReset, false) == EarlyBootAction::Continue);
+        CHECK(openDfuWindow(block, kPinReset));
+        CHECK(validateHandoff(block));
+        CHECK((block.boot_flags & kBootFlagDfuWindow) != 0u);
+        CHECK((block.boot_flags & kBootFlagLoaderHold) == 0u);
+        closeDfuWindow(block);
+        CHECK(validateHandoff(block));
+        CHECK((block.boot_flags & (kBootFlagDfuWindow | kBootFlagLoaderHold)) == 0u);
+        // The loader then runs as for any pin reset: the startup guard clears and a valid app launches.
+        const auto retry = evaluateLoaderBoot(block, kPinReset, true);
+        CHECK(retry.launch_app);
+        CHECK(block.early_failures == 0u);
+        // A later pin reset (after the window, the loader running normally) is an ordinary reset.
+        CHECK(evaluateEarlyBoot(block, true, kPinReset, false) == EarlyBootAction::Continue);
+        CHECK_FALSE(openDfuWindow(block, kPinReset));
+    }
+
+    SUBCASE("a second pin reset inside the window jumps to ROM DFU, keeping crash history") {
+        block.early_failures = kEarlyFailureLimit;
+        refreshHandoffCrc(block);
+        recordCrash(block, {.reason = CrashReason::UsageFault});
+        REQUIRE(evaluateEarlyBoot(block, true, kPinReset, false) == EarlyBootAction::Continue);
+        REQUIRE(openDfuWindow(block, kPinReset));
+        // The second NRST arrives before closeDfuWindow().
+        CHECK(evaluateEarlyBoot(block, true, kPinReset, false) == EarlyBootAction::EnterRomDfu);
+        CHECK(validateHandoff(block));
+        CHECK((block.boot_flags & (kBootFlagDfuWindow | kBootFlagLoaderHold)) == 0u);
+        CHECK(block.early_failures == 0u);
+        CrashInfo crash{};
+        CHECK(readCrash(block, crash));
+        CHECK(crash.reason == CrashReason::UsageFault);
+        // ROM DFU's Go re-enters the loader without a reset; nothing is left armed.
+        CHECK(evaluateEarlyBoot(block, true, kPinReset, true) == EarlyBootAction::NormalizeReset);
+        CHECK_FALSE(openDfuWindow(block, kSoftReset));
+    }
+
+    SUBCASE("power-on, software, watchdog (IWDG and WWDG) and low-power resets ignore both marks") {
+        for (const auto& cause : {kSoftReset, kWatchdogReset, kWindowWatchdog, kLowPower}) {
+            CAPTURE(cause.raw_rsr);
+            HandoffBlock held = block;
+            REQUIRE(evaluateEarlyBoot(held, true, cause, false) == EarlyBootAction::Continue);
+            CHECK_FALSE(openDfuWindow(held, cause));
+            CHECK((held.boot_flags & (kBootFlagDfuWindow | kBootFlagLoaderHold)) == 0u);
+
+            HandoffBlock windowed = block;
+            REQUIRE(evaluateEarlyBoot(windowed, true, kPinReset, false) == EarlyBootAction::Continue);
+            REQUIRE(openDfuWindow(windowed, kPinReset));
+            CHECK(evaluateEarlyBoot(windowed, true, cause, false) == EarlyBootAction::Continue);
+            CHECK((windowed.boot_flags & kBootFlagDfuWindow) == 0u);
+        }
+        REQUIRE(evaluateEarlyBoot(block, true, kPinReset, false) == EarlyBootAction::Continue);
+        REQUIRE(openDfuWindow(block, kPinReset));
+        CHECK(evaluateEarlyBoot(block, false, kPor, false) == EarlyBootAction::Continue);
+        CHECK((block.boot_flags & (kBootFlagDfuWindow | kBootFlagLoaderHold)) == 0u);
+    }
+
+    SUBCASE("a stale or torn mark is ignored") {
+        REQUIRE(evaluateEarlyBoot(block, true, kPinReset, false) == EarlyBootAction::Continue);
+        REQUIRE(openDfuWindow(block, kPinReset));
+        HandoffBlock torn = block;
+        torn.boot_flags ^= 1u << 30;  // Word written without its CRC: the block is rejected.
+        CHECK_FALSE(validateHandoff(torn));
+        HandoffBlock fresh{};
+        CHECK(evaluateEarlyBoot(fresh, false, kPinReset, false) == EarlyBootAction::Continue);
+        CHECK((fresh.boot_flags & (kBootFlagDfuWindow | kBootFlagLoaderHold)) == 0u);
+        // The window outlives one boot at most: a pin reset after a boot that never closed it
+        // (the window mark already consumed by evaluateEarlyBoot) only retries.
+        REQUIRE(evaluateEarlyBoot(block, true, kWatchdogReset, false) == EarlyBootAction::Continue);
+        CHECK(evaluateEarlyBoot(block, true, kPinReset, false) == EarlyBootAction::Continue);
+    }
+
+    SUBCASE("K1's DFU request clears both marks") {
+        prepareDfuRequest(block);
+        CHECK((block.boot_flags & (kBootFlagDfuWindow | kBootFlagLoaderHold)) == 0u);
+        CHECK(evaluateEarlyBoot(block, true, kSoftReset, false) == EarlyBootAction::EnterRomDfu);
+    }
+}

@@ -6,7 +6,7 @@
 
 namespace drivelink::fixture {
 
-inline constexpr uint16_t kProtocolVersion = 2;
+inline constexpr uint16_t kProtocolVersion = 3;
 inline constexpr size_t kFrameHeaderLen = 4; // msg_type(1) + seq(2) + flags(1)
 inline constexpr size_t kFrameCrcLen = 2;
 inline constexpr size_t kMaxPayload = 512;
@@ -94,6 +94,7 @@ enum Capability : uint32_t {
     CapGpio = 1U << 4,
     CapQuadrature = 1U << 5,
     CapClock = 1U << 6,
+    CapH723Reset = 1U << 7,
 };
 
 enum class ResetAction : uint8_t {
@@ -106,7 +107,8 @@ enum class ResetAction : uint8_t {
 enum class TargetId : uint8_t {
     MainS3 = 0,
     AuxS3 = 1,
-    TargetCount = 2,
+    H723 = 2,
+    TargetCount = 3,
 };
 
 enum class ChannelRole : uint8_t {
@@ -127,6 +129,8 @@ enum class ChannelRole : uint8_t {
     ImuScl = 15,
     UartTx = 16,
     UartRx = 17,
+    H723Nrst = 18,
+    H723Led = 19,
 };
 
 enum class ChannelKind : uint8_t {
@@ -137,6 +141,7 @@ enum class ChannelKind : uint8_t {
     QuadOut = 5,
     I2cTarget = 6,
     Uart = 7,
+    SenseIn = 8,
 };
 
 enum class GpioMode : uint8_t {

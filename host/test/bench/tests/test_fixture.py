@@ -87,12 +87,15 @@ def build_hello_payload(
     capabilities: int = (
         Capability.RESET_LINES | Capability.SELF_QUAL | Capability.REBOOT_BOOTSEL
         | Capability.CAPTURE | Capability.GPIO | Capability.QUADRATURE | Capability.CLOCK
+        | Capability.H723_RESET
     ),
     board_id: bytes = bytes.fromhex('4bda4c051b115dbb'),
     fw_version: str = '0.3.2+gtest',
     channels: tuple[tuple[int, int, int, int], ...] = (
         (ChannelRole.LOOP_TX0, ChannelKind.SELF_QUAL_TX, 0, 0xFF),
         (ChannelRole.MAIN_EN, ChannelKind.RESET_OD, 18, 0xFF),
+        (ChannelRole.H723_NRST, ChannelKind.RESET_OD, 22, 0xFF),
+        (ChannelRole.H723_LED, ChannelKind.SENSE_IN, 26, 0xFF),
     ),
 ) -> bytes:
     fw_bytes = fw_version.encode('utf-8')
@@ -238,12 +241,13 @@ class FixtureClientTest(unittest.TestCase):
         stream = FakeSerialStream(handler)
         with FixtureClient(stream=stream, on_bulk=seen_bulk.append) as client:
             info = client.hello(expected_board_id='4BDA4C051B115DBB')
-            self.assertEqual(info.proto_ver, 2)
+            self.assertEqual(info.proto_ver, 3)
+            self.assertTrue(info.capabilities & Capability.H723_RESET)
             self.assertEqual(info.sys_clk_hz, 150000000)
             self.assertEqual(info.capture_tick_hz, 30000000)
             self.assertEqual(info.board_id, '4bda4c051b115dbb')
             self.assertEqual(info.fw_version, '0.3.2+gtest')
-            self.assertEqual(len(info.channels), 2)
+            self.assertEqual(len(info.channels), 4)
             self.assertEqual(len(seen_bulk), 1)
             edges = client.drain_edges(0)
             self.assertEqual(edges, [CapturedEdge(0, 1, 0x10), CapturedEdge(0, 0, 0x100)])
@@ -431,13 +435,58 @@ class FixtureClientTest(unittest.TestCase):
             with self.assertRaises(FixtureError):
                 decode_bulk_edge_stream_payload(struct.pack('<2BIHQ', *header))
 
-    def test_hello_refuses_unknown_version_and_board_mismatch(self):
-        def bad_ver_handler(frame):
-            return encode_frame(MsgType.HELLO_RSP, frame.seq, build_hello_payload(proto_ver=1))
+    def test_led_trace_and_timed_pulse_use_fixture_uptime(self):
+        state = {'uptime': 1_000_000, 'configs': [], 'resets': []}
 
-        with FixtureClient(stream=FakeSerialStream(bad_ver_handler)) as client:
-            with self.assertRaisesRegex(FixtureError, 'unsupported fixture protocol version'):
-                client.hello()
+        def handler(frame):
+            state['uptime'] += 5_000
+            if frame.msg_type == MsgType.GPIO_CONFIG_REQ:
+                pin, mode, level = struct.unpack('<3B', frame.payload)
+                state['configs'].append((pin, mode))
+                return encode_frame(MsgType.GPIO_CONFIG_RSP, frame.seq, struct.pack('<4B', 0, pin, mode, 0))
+            if frame.msg_type == MsgType.GPIO_READ_REQ:
+                (mask,) = struct.unpack('<I', frame.payload)
+                self.assertEqual(mask, 1 << 26)
+                level = mask if (state['uptime'] // 50_000) % 2 else 0
+                return encode_frame(MsgType.GPIO_READ_RSP, frame.seq, struct.pack('<BIQ', 0, level, state['uptime']))
+            if frame.msg_type == MsgType.GET_CLOCK_REQ:
+                return encode_frame(MsgType.GET_CLOCK_RSP, frame.seq,
+                                    struct.pack('<BQI', 0, state['uptime'], 150000000))
+            if frame.msg_type == MsgType.RESET_TARGET_REQ:
+                target_id, action, pulse_ms, _ = struct.unpack('<BBHH', frame.payload)
+                state['resets'].append((target_id, action, pulse_ms))
+                return encode_frame(MsgType.RESET_TARGET_RSP, frame.seq, struct.pack('<3B', 0, target_id, 0))
+            raise AssertionError(f'unexpected msg_type {frame.msg_type}')
+
+        clock = {'now': 0.0}
+
+        def sleep(dt):
+            clock['now'] += dt
+
+        def monotonic():
+            clock['now'] += 0.001
+            return clock['now']
+
+        with FixtureClient(stream=FakeSerialStream(handler)) as client:
+            samples = client.led_trace(26, 0.2, sleep=sleep, monotonic=monotonic)
+            self.assertEqual(state['configs'], [(26, GpioMode.INPUT_HIZ)])
+            self.assertGreater(len(samples), 20)
+            self.assertEqual([t for t, _ in samples], sorted(t for t, _ in samples))
+            self.assertEqual({level for _, level in samples}, {0, 1})
+            before, after = client.timed_reset_pulse(2, pulse_ms=20)
+            self.assertEqual(state['resets'], [(2, ResetAction.PULSE_RESET, 20)])
+            self.assertLess(before, after)
+            with self.assertRaises(ValueError):
+                client.led_trace(26, 0)
+
+    def test_hello_refuses_unknown_version_and_board_mismatch(self):
+        for old in (1, 2):  # Fixture Protocol v3 has no backward compatibility.
+            def bad_ver_handler(frame, old=old):
+                return encode_frame(MsgType.HELLO_RSP, frame.seq, build_hello_payload(proto_ver=old))
+
+            with FixtureClient(stream=FakeSerialStream(bad_ver_handler)) as client:
+                with self.assertRaisesRegex(FixtureError, 'unsupported fixture protocol version'):
+                    client.hello()
 
         def ok_handler(frame):
             return encode_frame(MsgType.HELLO_RSP, frame.seq, build_hello_payload())

@@ -518,7 +518,8 @@ def h723_programmer_args(cli, args, mmap, build_dir, serial=None, *, app_path=No
     if program_loader:
         cmd.extend(['-w', str(loader_bin), flash_cfg['loader']['origin'], '-v'])
     if program_app:
-        for path, address in app_parts or ((app_bin, flash_cfg['app']['origin']),):
+        # app_parts=() erases without writing (the M9c erased-app case).
+        for path, address in app_parts if app_parts is not None else ((app_bin, flash_cfg['app']['origin']),):
             cmd.extend(['-w', str(path), address, '-v'])
     if args.start:
         cmd.extend(['-s', flash_cfg['loader']['origin']])
@@ -671,42 +672,49 @@ def h723_app_image(path):
     return AppImage(path, fields[8:].hex(), version.split(b'\0', 1)[0].decode('utf-8'), 'drivelink_h723_app')
 
 
-def h723_app_args():
+def h723_app_args(startup_test='off'):
     return SimpleNamespace(app_only=True, loader_only=False, erase=True, erase_all=False,
-                           read_option_bytes=False, startup_test='off', start=True, port=None)
+                           read_option_bytes=False, startup_test=startup_test, start=True, port=None)
 
 
-def build_h723_app(logfile):
+def build_h723_app(logfile, startup_test='off'):
+    """Build the H723 app in `startup_test`'s build folder and return its checked image.
+
+    The recovery suite (M9c) also builds `variant` (image B), `fault` and `hang`.
+    """
     with logfile.open('w', encoding='utf-8') as log:
-        for step in h723_build_steps():
+        for step in h723_build_steps(startup_test=startup_test):
             runner.run_step('bench_fw', step, log, verbose=False)
-    build_dir = h723_build_dir(H723_FIRMWARE, 'off')
-    check_h723_binaries(h723_app_args(), h723_memory_map(H723_FIRMWARE), build_dir)
+    build_dir = h723_build_dir(H723_FIRMWARE, startup_test)
+    check_h723_binaries(h723_app_args(startup_test), h723_memory_map(H723_FIRMWARE), build_dir)
     return h723_app_image(build_dir / 'drivelink_h723_app.bin')
 
 
-# The STM32H7 programs flash in 256-bit words.
-H723_FLASH_WORD = 32
 H723_HOLD_HELP = ('A blink code other than the 1 s heartbeat means the loader is holding (2 blinks: no valid '
                   'app). Hold K1 for 2 s until the LED blinks fast and the board resets into ROM DFU. If that '
                   'does not reach ROM DFU, hold BOOT0 while pressing NRST. Then rerun the recovery command.')
 
 
 def h723_head_last_parts(data, image_path, mmap):
-    """Split a verified app so its first flash word, which holds the vector table, is written last.
+    """Split a verified app so its first flash sector, which holds the vector table, is written last.
 
-    The loader launches any app whose vector table looks valid. Writing that word last means an
+    The loader launches any app whose vector table looks valid. Writing that sector last means an
     interrupted write leaves it erased, so the loader holds at "no valid app" instead of running a
-    partial image.
+    partial image. The split is a whole sector because ROM DFU erases every sector a write touches:
+    a smaller head would erase the sector the tail had just filled. An app that fits one sector is
+    one write and has no such protection: over ROM DFU, the start of a sector cannot be written after
+    the rest of it without erasing that sector again. Every H723 app image is several sectors long.
+    The parts are temporary files beside the image; the caller deletes them after the write.
     """
-    if len(data) <= H723_FLASH_WORD:
-        raise FlashNotStarted(f'{image_path}: H723 app is too small to hold a vector table')
-    origin = mmap['flash']['app']['origin']
+    origin = int(mmap['flash']['app']['origin'], 0)
+    sector = int(mmap.get('flash_sector_bytes', 131072))
+    if len(data) <= sector:
+        return ((image_path, f'0x{origin:08X}'),)
     tail = image_path.with_name(image_path.stem + '.tail.bin')
     head = image_path.with_name(image_path.stem + '.head.bin')
-    tail.write_bytes(data[H723_FLASH_WORD:])
-    head.write_bytes(data[:H723_FLASH_WORD])
-    return ((tail, f'0x{int(origin, 0) + H723_FLASH_WORD:08X}'), (head, origin))
+    tail.write_bytes(data[sector:])
+    head.write_bytes(data[:sector])
+    return ((tail, f'0x{origin + sector:08X}'), (head, f'0x{origin:08X}'))
 
 
 class H723Flash:
@@ -717,51 +725,92 @@ class H723Flash:
         self.image_sha = image_sha
         self.allow_existing_dfu = False
 
-    def write(self, slot, image):
-        from bench.inventory import PortUnavailable
-        from bench.safety import check_identity
-
-        # DFU rewrites the one internal app region; the loader adopts the image
-        # and keeps the logical slot (D-140), so any recorded slot is accepted.
+    def _require_lock(self, slot):
         if slot not in (0, 1) or not self.lock.info or bench_lock_module().require_board_access(
                 'h723', self.lock.path) != self.lock.info:
             raise FlashNotStarted('H723 requires a logical slot (0 or 1) and the live H723 bench lock')
+
+    def _dfu_port(self, programmer, log):
+        """Reach ROM DFU: over the app's reboot-to-loader, or an already present DFU device when allowed."""
+        from bench.inventory import PortUnavailable
+        from bench.safety import check_identity
+
+        try:
+            port = self.board.protocol.resolve()
+        except PortUnavailable:
+            if not self.allow_existing_dfu:
+                raise FlashNotStarted('H723 CDC disappeared before requesting DFU') from None
+            serial = h723_dfu_serial(bytes.fromhex(self.board.device_id))
+            devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
+            if not any(found.upper() == serial.upper() for _, found in devices):
+                raise FlashNotStarted(f'H723 {self.board.device_id} has no CDC port and no ROM DFU device '
+                                      f'with serial {serial}, so the loader is probably holding. '
+                                      + H723_HOLD_HELP) from None
+            return select_dfu_device(devices, serial), serial
+        try:
+            info = self.device.connect(timeout=6)
+        except AssertionError as error:
+            raise FlashNotStarted(f'H723 CDC {port} enumerates but does not answer '
+                                  f'({str(error)[:200]}). ' + H723_HOLD_HELP) from error
+        check_identity(info, self.board.device_id, 'h723')
+        if self.device('status')['arm_state'] not in (0, 2):
+            raise FlashNotStarted('H723 must be disarmed before entering DFU')
+        return h723_enter_dfu(str(self.device.cli_path), self.board.protocol.resolve(),
+                              programmer, log, expected_uid=self.board.device_id,
+                              cli_env=self.device.env)
+
+    def write(self, slot, image):
+        # DFU rewrites the one internal app region; the loader adopts the image
+        # and keeps the logical slot (D-140), so any recorded slot is accepted.
+        self._require_lock(slot)
         # Split the bytes that passed the check, so a later change to the file cannot be written.
         data = image.path.read_bytes()
         if (hashlib.sha256(data).hexdigest() != self.image_sha
                 or len(data) > self.mmap['flash']['app']['size_bytes']):
             raise FlashNotStarted('H723 app differs from the validated app image')
         parts = h723_head_last_parts(data, image.path, self.mmap)
+        try:
+            programmer = find_stm32_programmer()
+            args = h723_app_args()
+            with self.logfile.open('a', encoding='utf-8') as log:
+                args.port, serial = self._dfu_port(programmer, log)
+                cmd = h723_programmer_args(programmer, args, self.mmap, H723_FIRMWARE, serial, app_parts=parts)
+                runner.run_step('bench_fw', config.Step('flash-app', cmd, cwd=H723_FIRMWARE,
+                                                       warning_free=False), log, verbose=False)
+        finally:
+            # The split parts only feed this one programmer call.
+            for path, _ in parts:
+                if path != image.path:
+                    path.unlink(missing_ok=True)
+
+    def erase_app(self, slot):
+        """Erase the app sectors over ROM DFU and leave the board in ROM DFU (M9c `erased_app_hold`).
+
+        Nothing starts the loader: the caller resets the board (the fixture's NRST) and the loader
+        then holds on "no valid app" until DFU writes an app again.
+        """
+        self._require_lock(slot)
         programmer = find_stm32_programmer()
         args = h723_app_args()
+        args.start = False
         with self.logfile.open('a', encoding='utf-8') as log:
-            try:
-                port = self.board.protocol.resolve()
-            except PortUnavailable:
-                if not self.allow_existing_dfu:
-                    raise FlashNotStarted('H723 CDC disappeared before requesting DFU') from None
-                serial = h723_dfu_serial(bytes.fromhex(self.board.device_id))
-                devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
-                if not any(found.upper() == serial.upper() for _, found in devices):
-                    raise FlashNotStarted(f'H723 {self.board.device_id} has no CDC port and no ROM DFU device '
-                                          f'with serial {serial}, so the loader is probably holding. '
-                                          + H723_HOLD_HELP) from None
-                args.port = select_dfu_device(devices, serial)
-            else:
-                try:
-                    info = self.device.connect(timeout=6)
-                except AssertionError as error:
-                    raise FlashNotStarted(f'H723 CDC {port} enumerates but does not answer '
-                                          f'({str(error)[:200]}). ' + H723_HOLD_HELP) from error
-                check_identity(info, self.board.device_id, 'h723')
-                if self.device('status')['arm_state'] not in (0, 2):
-                    raise FlashNotStarted('H723 must be disarmed before entering DFU')
-                args.port, serial = h723_enter_dfu(str(self.device.cli_path), self.board.protocol.resolve(),
-                                                  programmer, log, expected_uid=self.board.device_id,
-                                                  cli_env=self.device.env)
-            cmd = h723_programmer_args(programmer, args, self.mmap, H723_FIRMWARE, serial, app_parts=parts)
-            runner.run_step('bench_fw', config.Step('flash-app', cmd, cwd=H723_FIRMWARE,
+            args.port, serial = self._dfu_port(programmer, log)
+            cmd = h723_programmer_args(programmer, args, self.mmap, H723_FIRMWARE, serial, app_parts=())
+            runner.run_step('bench_fw', config.Step('erase-app', cmd, cwd=H723_FIRMWARE,
                                                    warning_free=False), log, verbose=False)
+
+
+def h723_wait_dfu(programmer, device_id, log, *, timeout=10.0, sleep=time.sleep, clock=time.monotonic):
+    """Wait for the ROM DFU device of the H723 with `device_id`; return its port, or None at the timeout."""
+    serial = h723_dfu_serial(bytes.fromhex(device_id))
+    deadline = clock() + timeout
+    while True:
+        devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
+        if any(found.upper() == serial.upper() for _, found in devices):
+            return select_dfu_device(devices, serial)
+        if clock() >= deadline:
+            return None
+        sleep(0.5)
 
 
 def h723_uses_ota(args):

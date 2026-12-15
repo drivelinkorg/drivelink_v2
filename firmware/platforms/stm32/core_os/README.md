@@ -67,7 +67,9 @@ CPU load in STATUS.
 `ota_stm32.cpp` is the app's OTA backend over `fw_update::AppUpdate`
 (M9a). `kv_store_stm32.cpp` owns the NOR and lends it, under the KV mutex,
 as a `fw_update::Store` limited to the `staging` and `boot_state`
-partitions (`withUpdateStore()`). BEGIN and WRITE fill the staging slot,
+partitions (`withUpdateStore()`). Like the loader's store, it probes the
+NOR again and repeats an operation once after a transport or verify failure,
+so one late poll does not fail an upload. BEGIN and WRITE fill the staging slot,
 erasing 4 KiB sectors as writes advance; FINISH reads the bytes back and
 checks their SHA-256 and app descriptor; select journals an install request
 that the loader carries out at the next reset; CONFIRM journals the running
