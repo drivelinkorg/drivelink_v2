@@ -752,22 +752,17 @@ to HIL Phase E. The matching S3 aux devkit and approved setup remain prerequisit
 
 ## M9a H723 loader and OTA
 
-Pending on the WeAct, unloaded and pinless, with the
-[M9a bench steps](../docs/bench.md#m9a-loader-and-ota). Pass criteria:
+Ran on the WeAct on 2026-12-15 ([hardware log](hardware-log.md)): adoption,
+install and confirm, rollback, the interrupted upload, the cut during a
+rollback and DFU recovery passed. Still open, unloaded and pinless, with the
+[M9a bench steps](../docs/bench.md#m9a-loader-and-ota):
 
-- **Adoption:** a DFU-flashed app runs with `ota-status` `Idle`, capacity
-  `917504`, `pending_confirm 0`, and no rollback pattern.
-- **Install and confirm:** an OTA upload with auto confirm runs the new ELF
-  on the other logical slot, `pending_confirm 0`, and survives NRST.
-- **Rollback:** after `--no-confirm` and NRST the previous ELF runs on its
-  earlier slot, confirmed, and the host reports a rollback.
-- **Interrupted upload:** Idle after a Ctrl+C cancel; with an uploaded
-  but uncommitted image, ARM refused until `ota-abort`; the retry succeeds.
-- **Power cuts:** during the backup, the internal programming and a
-  rollback, the next boot resumes and ends on a verified image that
-  matches the journal (new and pending after an install, old and confirmed
-  after a rollback), with no hold.
-- **Recovery:** an erased app holds at 2 blinks and ROM DFU restores it.
+- **Install power cuts:** one during the backup and one during the
+  internal programming, each resuming the install pattern at the next boot
+  and ending on the new image, pending confirmation. The hand-timed cut on
+  2026-12-15 ended on the new image, but the next boot showed no install
+  pattern, so it may have landed after the copy. M9c covers the resume
+  with NRST at measured offsets; a real power cut stays manual.
 - **Loader checks only the bench shows:** reads with the ECC guard on, the
   hardware CRC (a software fallback would only cost time), erase timing
   with the IWDG refreshed, the DWT cycle counter on the M7, and the NOR at
@@ -782,18 +777,16 @@ boot (needs an option-byte change; ask first).
 
 ## M9b H723 package and bench tools over OTA
 
-Pending on the WeAct after the M9a checks, with the
-[M9b bench steps](../docs/bench.md#m9b-package-and-bench-tools-over-ota).
-Pass criteria:
+Ran on the WeAct on 2026-12-15 ([hardware log](hardware-log.md)): the
+Windows package, `bench_fw` over OTA and `--dfu`, and the HIL run over OTA
+passed. A 229 KB app took 18.4 s from the end of the upload to the CLI's
+confirm, inside the 30 s reconnect window. Still open, with the
+[M9b bench steps](../docs/bench.md#m9b-package-and-bench-tools-over-ota):
 
-- **Package on Windows:** `validate.py --only fw-h723-package` passes and
-  the package's `SHA256SUMS` matches its files.
-- **bench_fw over OTA:** an app-only `--via-port` update reports the new
-  logical slot, confirmed, with no DFU device; the install fits the CLI's
-  30 s reconnect window, or the time is recorded for a follow-up.
-- **bench_fw over DFU:** `--dfu` keeps the logical slot and leaves no
-  pending confirmation.
-- **HIL run over OTA:** one bare run that starts from a different normal build
-  updates to `normal` over OTA (`via: ota` on its report image entry), passes, restores
-  and verifies the normal image, layout, settings and disarm, and clears the
-  recovery record.
+- **Reconnect window at capacity:** an app near the 896 KiB capacity
+  installs and confirms inside the CLI's 30 s reconnect window, or the time
+  is recorded for a follow-up (the loader backs up the old app and then programs the new one).
+- **Recover while pending:** with a recovery record present, `hil.py recover`
+  refuses while the board waits for confirmation; after an upload that
+  fails partway, recover restores over OTA in the slot the board reports
+  confirmed.
