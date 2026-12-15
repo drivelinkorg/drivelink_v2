@@ -230,6 +230,25 @@ def qt_dirs(env=None):
     return [tools / name for name in QT_TOOL_DIRS]
 
 
+def host_runtime_env(env=None):
+    """A copy of `env` (default: this process's) for running the Windows host programs.
+
+    They link Qt's MinGW runtime. Another MinGW's libstdc++ earlier on PATH
+    (MSYS2, Strawberry Perl) stops them at load with 0xC0000139, so Qt's tool
+    folders go first. Off Windows, or with Qt's tools not found, PATH stays as
+    it is; a setting that names a wrong folder raises WorkspaceError.
+    """
+    env = dict(os.environ if env is None else env)
+    if config.WINDOWS:
+        found = resolve('qt.tools', env)
+        if found.problem:
+            raise WorkspaceError(fix(found))
+        if found.ok:
+            env['PATH'] = os.pathsep.join([*(str(found.path / name) for name in QT_TOOL_DIRS),
+                                           env.get('PATH', '')])
+    return env
+
+
 def qt_compiler(env=None):
     return qt_dirs(env)[0] / 'g++.exe'
 

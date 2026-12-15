@@ -785,7 +785,7 @@ def h723_ota_flash(args, build_dir, log):
     from bench.cli import Device
 
     image = h723_app_image(build_dir / 'drivelink_h723_app.bin')
-    device = Device(h723_cli(args.cli), f'serial://{args.via_port}')
+    device = Device(h723_cli(args.cli), f'serial://{args.via_port}', env=workspace.host_runtime_env())
 
     def check(info):
         if (info.get('mcu_kind'), info.get('board_id')) != (3, 4):
@@ -862,7 +862,8 @@ def run_h723(args):
                     cli = find_stm32_programmer(args.programmer)
                 serial = None
                 if args.via_port is not None:
-                    args.port, serial = h723_enter_dfu(h723_cli(args.cli), args.via_port, cli, log)
+                    args.port, serial = h723_enter_dfu(h723_cli(args.cli), args.via_port, cli, log,
+                                                       cli_env=workspace.host_runtime_env())
                 cmd = h723_programmer_args(cli, args, mmap, build_dir, serial)
                 step = config.Step('read-ob' if args.read_option_bytes else 'flash',
                                    cmd, cwd=H723_FIRMWARE, warning_free=False)

@@ -422,7 +422,10 @@ class H723BenchTest(unittest.TestCase):
         seen = []
         held = []
 
-        def fake_capture(argv, log, timeout=30):
+        def fake_capture(argv, log, timeout=30, env=None):
+            if argv[0] == str(cli):
+                # The CLI needs Qt's MinGW runtime first on PATH on Windows.
+                self.assertEqual(env, {'PATH': 'qt-runtime'})
             seen.append(argv)
             held.append(self.h723_lock.exists())
             if argv[0] == str(cli) and argv[-1] == 'info':
@@ -432,6 +435,7 @@ class H723BenchTest(unittest.TestCase):
             return listings.pop(0) if len(listings) > 1 else listings[0]
 
         with mock.patch.object(bench_fw, 'capture', side_effect=fake_capture), \
+                mock.patch.object(bench_fw.workspace, 'host_runtime_env', return_value={'PATH': 'qt-runtime'}), \
                 mock.patch.object(bench_fw.time, 'sleep'):
             rc, out = self.run_h723('--via-port', 'COM9', '--cli', str(cli), *args)
         return rc, out, seen, held
@@ -534,6 +538,7 @@ class H723BenchTest(unittest.TestCase):
         args = mock.Mock(via_port='COM9', cli='cli.exe')
         log = io.StringIO()
         with mock.patch.object(bench_fw, 'h723_cli', return_value='cli.exe'), \
+                mock.patch.object(bench_fw.workspace, 'host_runtime_env', return_value={'PATH': 'qt-runtime'}), \
                 mock.patch('bench.cli.Device') as device_class, \
                 mock.patch.object(h723_ota, 'ota_update') as update:
             device = device_class.return_value
@@ -542,6 +547,7 @@ class H723BenchTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(bench_fw.h723_ota_flash(args, build, log), (0, True))
                 self.assertEqual(device_class.call_args.args[1], 'serial://COM9')
+                self.assertEqual(device_class.call_args.kwargs['env'], {'PATH': 'qt-runtime'})
                 self.assertEqual(update.call_args.args[2], app.elf_sha)
                 update.side_effect = h723_ota.OtaUnavailable('capacity 0')
                 self.assertIsNone(bench_fw.h723_ota_flash(args, build, log))
