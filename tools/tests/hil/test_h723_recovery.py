@@ -223,7 +223,7 @@ class FakeDevice:
             return {'confirmed': True}
         if command == 'ota-upload':
             path = Path(args[0])
-            name = 'variant'
+            name = 'normal' if path.stem.startswith('normal') else 'variant'
             size = path.stat().st_size
             duration = board.install_us * max(1, size // 1000) // 100
             if '--upload-only' in args:

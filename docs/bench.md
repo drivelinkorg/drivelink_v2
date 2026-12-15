@@ -861,7 +861,7 @@ differs), the `fault` and `hang` images, and runs, in order:
   pending confirmation.
 - `unconfirmed_rollback` and `rollback_reset[early, late]`: B uploaded with
   `--no-confirm`, one NRST starts the rollback, and a second NRST at 20 or
-  80 % of it. A runs confirmed in its earlier slot.
+  65 % of it. A runs confirmed in its earlier slot.
 - `erased_app_hold`: the app sectors erased over ROM DFU, NRST, the LED
   shows 2 blinks and no CDC port appears. A double NRST (two pulses 0.2 s
   apart) brings the loader into ROM DFU (D-150) and DFU restores A.

@@ -26,10 +26,11 @@ OTA_LOADER_RESUMED = 265  # diag core code (D-154)
 DOUBLE_GAP_S = 0.2  # second NRST inside the loader's 0.5 s window (D-150)
 APP_TIMEOUT_S = 30.0
 DFU_TIMEOUT_S = 10.0
+PATIENT_APP_TIMEOUT_S = 120.0  # a near-capacity install and its restore of A, past the CLI window
 RECONNECT_WINDOW_S = 30.0  # the CLI's reconnect window after an OTA reboot
 HOLD_FAULTS = {'fault': 7, 'hang': 8}  # LED blinks of the 3-failure hold: usage fault, watchdog
 INSTALL_FRACTIONS = {'early': 0.15, 'middle': 0.5, 'late': 0.85}
-ROLLBACK_FRACTIONS = {'early': 0.2, 'late': 0.8}
+ROLLBACK_FRACTIONS = {'early': 0.2, 'late': 0.65}  # the whole pattern is about 3 s: 0.8 left 0.2 s of slack
 CAPACITY_MARGIN = 4096  # padded image size below the app slot
 TAIL_US = 12_000_000  # the trace callbacks decode only this much: an 8-blink hold repeats in 3.5 s
 HOLD_WAIT_S = 45.0  # three failed starts of the fault or hang image, then the hold
@@ -97,11 +98,20 @@ class Rig:
             raise RecoveryFailed(f'{what}: expected A confirmed in slot {self.slot}, got {describe(ota)}')
         return ota
 
-    def back_to_a(self, log):
-        """From B (pending or confirmed) back to A over OTA, which flips the slot back."""
+    def back_to_a(self, log, patient=False):
+        """From B (pending or confirmed) back to A over OTA, which flips the slot back.
+
+        `patient` stages A, reboots and waits for the app itself, because the CLI's 30 s reconnect
+        window can be shorter than the install after a near-capacity image."""
         ota = self.ota()
         if ota['pending_confirm']:
             self.device('ota-confirm')
+        if patient:
+            self.upload('normal', '--upload-only')
+            self.device('reboot')
+            self.app(timeout=PATIENT_APP_TIMEOUT_S)
+            self.device('ota-confirm')
+            return self.require_a('after reinstalling A (patient)')
         self.ota_update(self.device, self.images['normal'].path, self.images['normal'].elf_sha, log=log)
         return self.require_a('after reinstalling A')
 
@@ -415,7 +425,7 @@ def install_time_capacity(rig, directory, log):
     ota = rig.ota()
     require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and not ota['pending_confirm'],
             f'the padded image was not confirmed: {describe(ota)}')
-    rig.back_to_a(log)
+    rig.back_to_a(log, patient=True)
     install_s = (found[1] - found[0]) / 1e6
     return {'bytes': path.stat().st_size, 'install_s': round(install_s, 1),
             'reboot_to_confirm_s': round(confirmed_s, 1),

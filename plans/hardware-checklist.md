@@ -808,7 +808,7 @@ Protocol v3 and the `[boards.h723.fixture]` binding. Unloaded and pinless.
   `OtaLoaderResumed`, and runs B pending confirmation.
 - **HIL-H723-UNCONFIRMED-ROLLBACK:** one NRST after a `--no-confirm` upload
   rolls back to A, confirmed, in its earlier slot.
-- **HIL-H723-ROLLBACK-RESET:** a second NRST at 20 and 80 % of the rollback
+- **HIL-H723-ROLLBACK-RESET:** a second NRST at 20 and 65 % of the rollback
   pattern; the rollback resumes and ends on A.
 - **HIL-H723-ERASED-HOLD:** erased app, NRST, 2 blinks and no CDC; a double
   NRST reaches ROM DFU and DFU restores A.
