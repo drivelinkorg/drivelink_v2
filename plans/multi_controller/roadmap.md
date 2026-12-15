@@ -438,7 +438,7 @@ Split into two sub-phases (D-139):
   Gate: `ci:full`, `fw-h723-package` once locally on Windows, `hil-unit`,
   `host-win`, and one H723 HIL run that updates over OTA and restores.
   Depends on M9a. Starts on main before #274 and #275 reach it (D-148).
-- M9c: the loader's recovery checks as fixture-driven HIL cases, so they no
+- [M9c](phase-m9c.md): the loader's recovery checks as fixture-driven HIL cases, so they no
   longer depend on someone timing an LED by eye (user decision 2026-12-15,
   after the M9a/M9b bench run). Only the boards are available: no load
   switch or switchable hub.
