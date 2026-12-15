@@ -1,6 +1,7 @@
 #pragma once
 #include "command_view.hpp"
 #include "device_models.hpp"
+#include "layout_hardware.hpp"
 #include "layout_model.hpp"
 #include "live_model.hpp"
 #include "models.hpp"
@@ -240,6 +241,10 @@ public:
     Q_INVOKABLE virtual void clearParamEdit(const QString &itemKey)=0;
     // Wiring or source targets for a param: {value, text, detail, enabled, reason}.
     Q_INVOKABLE virtual QVariantList layoutCandidates(const QString &itemKey) const=0;
+    Q_INVOKABLE virtual void declareAuxBoard(int id)=0;
+    Q_INVOKABLE virtual void previewHardwareAllocation(const QStringList &fields)=0;
+    Q_INVOKABLE virtual void cancelHardwareAllocation()=0;
+    Q_INVOKABLE virtual void stageHardwareAllocation()=0;
     // Module types for Add instance: {type, name, need, loops[], defaultLoop}.
     Q_INVOKABLE virtual QVariantList addInstanceTypes() const=0;
     // The loop type's params for Add loop: {id, name, editor, value, ...}.
@@ -424,6 +429,10 @@ public:
     void setParamValue(const QString &itemKey,quint32 bits) override;
     void clearParamEdit(const QString &itemKey) override;
     QVariantList layoutCandidates(const QString &itemKey) const override;
+    void declareAuxBoard(int id) override;
+    void previewHardwareAllocation(const QStringList &fields) override;
+    void cancelHardwareAllocation() override;
+    void stageHardwareAllocation() override;
     QVariantList addInstanceTypes() const override;
     QVariantList addLoopFields() const override;
     void addInstance(int type,const QString &label,int loop) override;
@@ -566,6 +575,12 @@ private:
     QString m_selected,m_paramFilterText;
     int m_paramFilter=0;
     bool m_paramsArmed=false,m_layoutReady=false,m_paramsSafe=false,m_paramsReboot=false,m_savedPending=false;
+    AuxDeclarations m_auxDeclarations;
+    QVariantMap m_hardware;
+    std::optional<HardwareProposal> m_hardwareProposal;
+    quint64 m_hardwareRequest=0;
+    bool m_hardwarePlanning=false;
+    void updateHardware();
     // Per item key: sending, applied, clamped, rejected, uncertain.
     QHash<QString,ParamEdit> m_edits;
     // Params this GUI changed since the last SAVE, per device id.

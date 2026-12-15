@@ -48,10 +48,20 @@ struct AllocationOptions
     std::optional<UartLinkPins> offline_link_pins{};
     // The caller may lower the deterministic work limit, including to zero.
     std::optional<size_t> work_limit{};
+    // With a patch to an existing instance, validate its resource domain and
+    // bus dependencies. Fixed claims on peers in that domain still count.
+    std::optional<std::string> target_instance{};
 };
 
 // Read-only planning. Input errors carry config paths. Layouts accompany
 // Optimal and Feasible results.
 std::expected<AllocationResult, ConfigIssues> allocateConfig(
     const PlanningCatalogue &catalogue, const DeviceConfig &desired, const AllocationOptions &options);
+
+// Stage one reviewed pending batch. Re-read the layout and fresh disarm state
+// first. The caller holds the configuration lease and handles readback on an
+// uncertain write, with no automatic retry.
+ParamResult stageAllocation(Client &client, const DeviceSnapshot &reviewed, std::span<const Ref> refs,
+                            std::span<const uint32_t> values, std::span<const std::string> aux_nodes = {},
+                            const std::function<bool()> &still_allowed = {});
 } // namespace drivelink

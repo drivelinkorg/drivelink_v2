@@ -462,7 +462,10 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
 - **CLI:** identity in `info`; `config plan` with `pin: auto` and
   `unit: auto` (M12).
 - **GUI:** platform identity and pin names in v13; capability-filtered pin
-  pickers and auto-assign in M13.
+  and unit pickers in M13. Auto-assign plans marked fields for the selected
+  instance in the pending layout. It preserves fixed claims and stages the
+  proposed assignments only after operator review. Aux board declarations
+  are unverified, and known mismatches block planning (D-147).
 - **Agent:** USB discovery by DriveLink strings and board naming (D-52).
 - **vdev `--board`** (D-54) reports any board's identity and runs the same
   checks, defaulting to the S3 devkit. Host tests and conformance run in CI

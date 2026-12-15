@@ -54,5 +54,5 @@ phase. The phase's planning stage re-rates it.
 | M12a | Planning metadata and SDK model ([checklist](phase-m12a.md)) | 7 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) |
 | M12b | Hybrid allocation solver and diagnostics ([checklist](phase-m12b.md)) | 9 | 9 | merged | [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250) |
 | M12c | `config plan`, configuration integration and guide ([checklist](phase-m12c.md)) | 7 | 8 | merged | [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |
-| M13 | GUI pin pickers and auto-assign | 5 | 5 | planned | |
+| M13 | GUI pin pickers and auto-assign ([checklist](phase-m13.md)) | 7 | 5 | in review | [#253](https://github.com/drivelinkorg/drivelink_v2/pull/253) |
 | M14 | H723 UART host link | 4 | 4 | planned | |

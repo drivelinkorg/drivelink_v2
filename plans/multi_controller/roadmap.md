@@ -565,6 +565,8 @@ See the [M12c checklist](phase-m12c.md).
 
 ## M13 — GUI pin pickers and auto-assign
 
+See the [M13 checklist](phase-m13.md).
+
 - **Scope:** capability-filtered pin and unit pickers in the layout editor,
   and auto-assign with fixed choices locked. Unit params show peripheral
   names (MCPWM n, PCNT n, LEDC n, TIMn, I2Cn, SPIn) from the type needs M12
@@ -576,6 +578,8 @@ See the [M12c checklist](phase-m12c.md).
   - From M12c: revisit live aux identity verification. The CLI falls back
     to a declared board with an unverified warning; a read-only identity
     source is needed before a live identity can replace the declaration.
+    M13 kept the declaration with an unverified warning in the GUI too
+    (D-147). Live identity still waits for a read-only identity source.
 
 ## M14 — H723 UART host link
 

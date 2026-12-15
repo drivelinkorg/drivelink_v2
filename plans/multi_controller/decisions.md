@@ -213,3 +213,9 @@ An independent reviewer (a fresh agent that hadn't seen the discussion) checked 
 | D-144 | Updates | **A NOR copy is restored only when the journal shows an install or rollback in progress.** Otherwise an invalid internal app holds at 2 blinks for DFU, as today, so a deliberate erase stays visible. | yes |
 | D-145 | Updates | **The boot-state journal is append-only.** Fixed-size records with a CRC each, in two 4 KiB sectors of `boot_state` used ping-pong; the newest valid record wins and a torn record is skipped. Settles design §19's state record format. | yes |
 | D-146 | Bench | **The runner and `bench_fw.py` update the H723 over OTA when the normal app answers**, and fall back to reboot-to-loader plus DFU when it doesn't (M9b). | yes |
+
+## M13 planning, 2026-12-14
+
+| Id | Area | Decision | Recommended option? |
+|---|---|---|---|
+| D-147 | GUI | **Review allocations for one selected instance before staging.** Reserve fixed claims and allow independent assignments in unfinished layouts. Aux declarations carry an unverified warning, and known mismatches block planning for the affected node. Stage confirmed assignments in the pending layout. | yes |

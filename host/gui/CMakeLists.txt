@@ -9,6 +9,7 @@ qt_add_library(drivelink_gui_backend STATIC
   backend/connection.cpp backend/connection.hpp backend/device_models.cpp backend/device_models.hpp
   backend/connection_internal.hpp backend/connection_ota.cpp backend/connection_layout.cpp backend/connection_live.cpp
   backend/layout_model.cpp backend/layout_model.hpp backend/live_model.cpp backend/live_model.hpp
+  backend/connection_hardware.cpp backend/layout_hardware.cpp backend/layout_hardware.hpp
   backend/command_model.cpp backend/command_model.hpp backend/command_view.cpp backend/command_view.hpp
   backend/connection_monitor.cpp backend/monitor_model.cpp backend/monitor_model.hpp backend/monitor_view.cpp backend/monitor_view.hpp
   backend/connection_tune.cpp backend/identify_model.cpp backend/identify_model.hpp backend/identify_view.cpp backend/identify_view.hpp backend/tune_model.cpp backend/tune_model.hpp backend/tune_session.cpp backend/tune_session.hpp backend/tune_view.cpp backend/tune_view.hpp
@@ -17,6 +18,9 @@ qt_add_library(drivelink_gui_backend STATIC
   backend/connection_remote.cpp backend/remote_model.cpp backend/remote_model.hpp)
 target_include_directories(drivelink_gui_backend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/backend)
 target_link_libraries(drivelink_gui_backend PUBLIC drivelink Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+target_link_libraries(drivelink_gui_backend PRIVATE drivelink_config_yaml)
+qt_add_resources(drivelink_gui_backend drivelink_planning PREFIX /drivelink
+  BASE ${CMAKE_CURRENT_SOURCE_DIR}/../data FILES ${CMAKE_CURRENT_SOURCE_DIR}/../data/planning.json)
 # The full version (cmake/DriveLinkVersion.cmake, read at configure time) and
 # the About texts: the repository licence and the third-party notices.
 if(NOT DRIVELINK_VERSION_FULL)
