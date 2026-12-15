@@ -758,14 +758,14 @@ fixture items and Linux agent USB device check go to M8.
 
 ## ESP32-S3 images: image name and closed groups (V6)
 
-**Status.** Board/CLI checks passed in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) (`2aa6a2a3`); the **V6 GUI check is marked manual** (user checklist in session artifact `gui-v6-manual-checklist.md`). Note: migrating an M9a+ H723 from format 1 to format 2 requires flashing **both** the sector-0 loader and app (`bench_fw.py h723 --erase`), because the pre-V6 format-1 loader rejects format-2 app descriptors when the NOR journal has `installed.valid = true`.
+**Status.** Passed in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) (`2aa6a2a3`). Note: migrating an M9a+ H723 from format 1 to format 2 requires flashing **both** the sector-0 loader and app (`bench_fw.py h723 --erase`), because the pre-V6 format-1 loader rejects format-2 app descriptors when the NOR journal has `installed.valid = true`.
 
 | Check | Command / equipment | Result / pass evidence |
 |---|---|---|
 | One USB flash moves each board to V6 | S3: `python tools/bench_fw.py normal` (USB); H723: `python tools/bench_fw.py h723 --erase` via ROM DFU | **Passed (V9):** pre-flash v13 CLI `ota-upload` refused V6 file (`exit 2`); post-flash S3 (`COM3`) and H723 (`COM10`) answered with `protocol_version: 14`, saved layouts intact. |
 | GET_INFO reports the image and both groups closed | `drivelink-cli info --json` on S3 (`COM3`) and H723 (`COM10`) | **Passed (V9):** S3 generic: `"image": "esp32s3"`, `"closed_groups": 3`; S3 `r8-xip`: `"image": "esp32s3-r8-xip"`, `"closed_groups": 3`; H723: `"image": "stm32h723"`. |
 | The CLI warns on a mismatched OTA file | `drivelink-cli ota-upload firmware/targets/esp32s3/build_r2-xip/drivelink_v2.bin --upload-only` and `--no-confirm` on `r8-xip` | **Passed (V9):** stderr printed `Warning: the file is the esp32s3-r2-xip image but the device runs esp32s3-r8-xip ...` and JSON included `image_warning`; forced `--no-confirm` reboot failed at boot and bootloader rolled back cleanly to `r8-xip`. |
-| The GUI shows the image and PSRAM pins | **Manual check** — DriveLink GUI connected to `serial://COM3` | **Manual (V9):** run steps in session artifact `gui-v6-manual-checklist.md` (verify Device page `Image` & `PSRAM pins` `GPIO26, GPIO33..37`, and OTA dialog warning for `build_r2-xip`). |
+| The GUI shows the image and PSRAM pins | **Manual check** — DriveLink GUI connected to `serial://COM3` | **Passed (V9, manual):** verified by user against `gui-v6-manual-checklist.md` (Device page showed Image & PSRAM pins `GPIO26, GPIO33–37`, OTA dialog showed `build_r2-xip` mismatch warning, closed cleanly disarmed). |
 
 ## M8 two-board HIL qualification
 

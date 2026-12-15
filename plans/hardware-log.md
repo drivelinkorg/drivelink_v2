@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-15 | V9 S3 GUI V6 | `1cdbd446ff38` on `COM3`, `r8-xip` (`2aa6a2a`), manual `drivelink-gui.exe` checklist | pass: Device page showed Image (`esp32s3-r8-xip`) and closed PSRAM pins (`GPIO26, GPIO33-37`), OTA dialog warned on `build_r2-xip` (cancelled), closed cleanly disarmed |
 | 2026-12-15 | V9 S3 armed rules | `1cdbd446ff38` on `COM3`, `r8-xip` `cc7a1baa07c42366`, armed with `actuator.mock` | pass: armed `save` (`result=6/0`) and `ota-begin`/`ota-upload` (`result=6/8`) refused (exit 5); disarmed, `1000/100 Hz` layout and `watchdog_ms=200` restored |
 | 2026-12-15 | V9 S3 OTA matrix | `COM3`, `2aa6a2a`: 4 MB `generic`↔`r8-xip`; 16 MB table `ota_smoke`; USB 4 MB restore; forced `r2-xip` rollback | pass: 4 MB switches warned+confirmed; 16 MB `ota_1` (`0x420000`) confirmed+rolled back (`capacity 4194304`, NVS kept); USB restore (`2031616`); forced `r2-xip` warned & rolled back to `r8-xip` |
 | 2026-12-15 | V9 S3 pin groups | `COM3`, `2aa6a2a`: `info` (`generic` & `r8-xip`) and `actuator.pwm_dir` (`unit=0`) GPIO 33/37/26 vs 4 | pass: both images v14 `closed_groups=3`; `pwm_pin` 33/37/26 refused (`GpioNotAllowed` detail 24), GPIO4 accepted; layout discarded & rebooted clean |
