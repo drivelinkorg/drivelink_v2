@@ -24,6 +24,7 @@ from .h723_led import BLINKS, DFU_ARMING, HEARTBEAT, INSTALL, ROLLBACK
 CORE_SOURCE = 4
 OTA_LOADER_RESUMED = 265  # diag core code (D-154)
 DOUBLE_GAP_S = 0.2  # second NRST inside the loader's 0.5 s window (D-150)
+LATE_GAP_S = 0.8  # second NRST after the window has closed: the loader only retries (D-150)
 APP_TIMEOUT_S = 30.0
 DFU_TIMEOUT_S = 10.0
 PATIENT_APP_TIMEOUT_S = 120.0  # a near-capacity install and its restore of A, past the CLI window
@@ -34,6 +35,10 @@ ROLLBACK_FRACTIONS = {'early': 0.2, 'late': 0.65}  # the whole pattern is about 
 CAPACITY_MARGIN = 4096  # padded image size below the app slot
 TAIL_US = 12_000_000  # the trace callbacks decode only this much: an 8-blink hold repeats in 3.5 s
 HOLD_WAIT_S = 45.0  # three failed starts of the fault or hang image, then the hold
+# The hang image's three starts end on the loader's ~4 s IWDG each (about 12 s), and a hold that skipped
+# them shows its blink code within one 3.5 s cycle of the DFU window. The fault image fails within
+# microseconds of each start, so its retry is too short for the LED to tell apart.
+RETRY_MIN_S = {'fault': 0.0, 'hang': 8.0}
 
 
 class RecoveryFailed(AssertionError):
@@ -210,6 +215,7 @@ class StopAt:
         self.rig = rig
         self.pulse = None
         self.count = 0
+        self.found = False  # the trace ended on `kind`, not on its time limit
 
     def __call__(self, samples):
         self.count += 1
@@ -219,8 +225,9 @@ class StopAt:
             return False
         if self.count % self.decode_every:
             return False
-        return first_after(h723_led.decode(tail(samples)), self.kind, self.after_us, min_repeats=2,
-                           **self.filters) is not None
+        self.found = first_after(h723_led.decode(tail(samples)), self.kind, self.after_us, min_repeats=2,
+                                 **self.filters) is not None
+        return self.found
 
 
 # -- cases ------------------------------------------------------------------------------------------
@@ -368,32 +375,55 @@ def _double_to_dfu_and_restore(rig, what):
 
 
 def erased_app_hold(rig, log):
-    """App erased over DFU, NRST: 2 blinks and no CDC; double NRST reaches ROM DFU; DFU restores A."""
+    """App erased over DFU, NRST: 2 blinks and no CDC; two NRSTs 0.8 s apart (after the 0.5 s window)
+    leave it holding, not in ROM DFU; a double NRST 0.2 s apart reaches ROM DFU; DFU restores A."""
     rig.dfu('normal').erase_app(rig.slot)
     pulse = rig.pulse()
     _, segments = rig.trace('erased-hold', 6.0)
     require(first_after(segments, BLINKS, pulse[1], blinks=2) is not None,
             'the loader did not hold on 2 blinks (no valid app)', segments)
     require(_cdc_absent(rig), 'a CDC port answered with the app erased')
-    return {'hold_blinks': 2, **_double_to_dfu_and_restore(rig, 'erased')}
+    late = _late_double_holds(rig, 'erased', 2)
+    return {'hold_blinks': 2, **late, **_double_to_dfu_and_restore(rig, 'erased')}
+
+
+def _late_double_holds(rig, what, blinks):
+    """Two NRSTs LATE_GAP_S apart: the second lands after the window closed, so the loader retries and
+    holds again on `blinks` instead of entering ROM DFU (the window's upper edge, D-150)."""
+    first = rig.pulse()
+    rig.sleep(LATE_GAP_S)
+    second = rig.pulse()
+    hold = StopAt(BLINKS, after_us=second[1], blinks=blinks)
+    _, segments = rig.trace(f'{what}-late-double', HOLD_WAIT_S, until=hold)
+    require(rig.wait_dfu(0) is None, f'two NRSTs {LATE_GAP_S} s apart reached ROM DFU (the window is too long)',
+            segments)
+    require(hold.found, f'after two NRSTs {LATE_GAP_S} s apart the loader did not hold on {blinks} blinks again',
+            segments)
+    return {'late_gap_s': round((second[0] - first[1]) / 1e6, 3)}
 
 
 def startup_hold(rig, mode, log):
     """The `fault` or `hang` startup image: after three failures the loader holds on its blink code;
-    one NRST shows the window, retries and holds again; a double NRST reaches ROM DFU; DFU restores A."""
+    one NRST shows the window and holds again on the same code, for `hang` only after three more
+    watchdog-length starts (RETRY_MIN_S; a `fault` start is too short to see); a double NRST reaches
+    ROM DFU; DFU restores A."""
     blinks = HOLD_FAULTS[mode]
     rig.dfu(mode).write(rig.slot, rig.images[mode])
     _, segments = rig.trace(f'{mode}-hold', HOLD_WAIT_S, until=StopAt(BLINKS, blinks=blinks))
     require(h723_led.find(segments, BLINKS, blinks=blinks) is not None,
             f'the loader did not hold on {blinks} blinks', segments)
-    first_hold = rig.monotonic()
     watch = StopAt(BLINKS, rig=rig, blinks=blinks)  # the NRST goes out inside the trace: the window is on it
     _, retry = rig.trace(f'{mode}-retry', HOLD_WAIT_S, until=watch)
     pulse = watch.pulse
-    require(first_after(retry, DFU_ARMING, pulse[1]) is not None, 'no DFU window after one NRST', retry)
-    require(first_after(retry, BLINKS, pulse[1], blinks=blinks) is not None,
-            f'one NRST did not retry and hold again on {blinks} blinks', retry)
-    result = {'hold_blinks': blinks, 'retry_s': round(rig.monotonic() - first_hold, 1)}
+    window = first_after(retry, DFU_ARMING, pulse[1])
+    require(window is not None, 'no DFU window after one NRST', retry)
+    again = first_after(retry, BLINKS, window.end_us, blinks=blinks)
+    require(again is not None, f'one NRST did not hold again on {blinks} blinks', retry)
+    retry_s = (again.start_us - window.end_us) / 1e6
+    require(retry_s >= RETRY_MIN_S[mode],
+            f'the loader held again {retry_s:.1f} s after the window, too soon for three {mode} starts '
+            f'(at least {RETRY_MIN_S[mode]} s): one NRST did not retry the app', retry)
+    result = {'hold_blinks': blinks, 'retry_s': round(retry_s, 1)}
     result.update(_double_to_dfu_and_restore(rig, mode))
     return result
 
@@ -435,7 +465,9 @@ def install_time_capacity(rig, directory, log):
 def restore_a(rig, log):
     """Bring the board back to A, confirmed in the starting slot, from whatever a failed case left:
     a hold or ROM DFU (the double NRST and DFU), B pending or confirmed, an upload left staged.
-    Returns at once when A already runs as expected."""
+    Returns at once when A already runs as expected. The double NRST goes out only when the LED shows
+    a loader hold: on a board still installing it would only resume the install, and on B pending it
+    would start a rollback."""
     try:
         rig.app(timeout=10.0)
         answers = True
@@ -444,15 +476,26 @@ def restore_a(rig, log):
     if not answers:
         port = rig.wait_dfu(0)
         if port is None:
-            # A fault or hang image may still be restarting: wait for its hold before the double NRST.
-            rig.trace('restore-hold', HOLD_WAIT_S, until=StopAt(BLINKS))
-            rig.double_pulse()
-            port = rig.wait_dfu(DFU_TIMEOUT_S)
-        require(port is not None, 'restore: no CDC port, and no ROM DFU device after a double NRST')
-        writer = rig.dfu('normal')
-        writer.allow_existing_dfu = True
-        writer.write(rig.slot, rig.images['normal'])
-        rig.app()
+            # A fault or hang image may still be restarting, or an install or rollback still running:
+            # wait for a hold, and pulse only if one shows.
+            hold = StopAt(BLINKS)
+            _, segments = rig.trace('restore-hold', HOLD_WAIT_S, until=hold)
+            if hold.found:
+                rig.double_pulse()
+                port = rig.wait_dfu(DFU_TIMEOUT_S)
+                require(port is not None, 'restore: the loader held, but no ROM DFU device after a double NRST',
+                        segments)
+            else:
+                try:
+                    rig.app(timeout=PATIENT_APP_TIMEOUT_S)
+                except AssertionError:
+                    require(False, 'restore: no CDC port, no ROM DFU device and no loader hold on the LED',
+                            segments)
+        if port is not None:
+            writer = rig.dfu('normal')
+            writer.allow_existing_dfu = True
+            writer.write(rig.slot, rig.images['normal'])
+            rig.app()
     ota = rig.ota()
     if ota['state'] != 0:
         rig.device('ota-abort')

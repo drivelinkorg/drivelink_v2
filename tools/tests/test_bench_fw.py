@@ -297,7 +297,7 @@ class H723BenchTest(unittest.TestCase):
             flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
                                         bench_fw.h723_memory_map(self.h723), hashlib.sha256(blob).hexdigest())
             with mock.patch.object(bench_fw, 'h723_enter_dfu', return_value=('USB2', 'matched')) as dfu, \
-                    mock.patch.object(runner, 'run_step') as run:
+                    mock.patch.object(runner, 'run_step', side_effect=self.keep_writes) as run:
                 board.protocol.resolve.return_value = 'COM10'
                 flash.write(0, image)
                 self.assertEqual(dfu.call_args.kwargs['expected_uid'], uid)
@@ -310,14 +310,72 @@ class H723BenchTest(unittest.TestCase):
                     flash.write(0, image)
                 run.assert_called_once()
 
+    def keep_writes(self, name, step, log, verbose=False):
+        """A fake `run_step`: keep the bytes of each `-w` file, which exist only during the call."""
+        argv = step.argv
+        self.written = {argv[i + 1]: Path(argv[i + 1]).read_bytes() for i, arg in enumerate(argv) if arg == '-w'}
+
     def assert_head_last(self, command, blob):
-        """The app is written after the erase, tail first, then the first sector (vector table), each verified."""
-        writes = [(Path(command[i + 1]), command[i + 2], command[i + 3]) for i, arg in enumerate(command) if arg == '-w']
+        """The app is written after the erase, tail first, then the first sector (vector table), each verified;
+        the temporary parts are gone afterwards."""
+        writes = [(command[i + 1], command[i + 2], command[i + 3]) for i, arg in enumerate(command) if arg == '-w']
         self.assertEqual([(address, verify) for _, address, verify in writes],
                          [('0x08040000', '-v'), ('0x08020000', '-v')])
-        self.assertEqual([path.read_bytes() for path, _, _ in writes], [blob[0x20000:], blob[:0x20000]])
+        self.assertEqual([self.written[path] for path, _, _ in writes], [blob[0x20000:], blob[:0x20000]])
+        self.assertFalse(any(Path(path).exists() for path, _, _ in writes))
         self.assertLess(command.index('-e'), command.index('-w'))
         self.assertGreater(command.index('-s'), len(command) - 3)
+
+    @staticmethod
+    def rom_dfu(command, flash, *, writes=None, origin=0x08000000, sector=0x20000):
+        """Apply a CubeProgrammer DFU command to `flash` as ROM DFU does: `-e` erases its sectors, and each
+        `-w` erases every sector it touches before writing. `writes` stops after that many writes."""
+        i, done = 0, 0
+        while i < len(command):
+            arg = command[i]
+            if arg == '-e':
+                if command[i + 1].startswith('['):
+                    first, last = int(command[i + 1][1:]), int(command[i + 2][:-1])
+                    i += 1
+                else:
+                    first = last = int(command[i + 1])
+                for index in range(first, last + 1):
+                    flash[index * sector:(index + 1) * sector] = b'\xff' * sector
+            elif arg == '-w':
+                if writes is not None and done == writes:
+                    return flash
+                data = Path(command[i + 1]).read_bytes()
+                start = int(command[i + 2], 16) - origin
+                for index in range(start // sector, (start + len(data) - 1) // sector + 1):
+                    flash[index * sector:(index + 1) * sector] = b'\xff' * sector
+                flash[start:start + len(data)] = data
+                done += 1
+            i += 1
+        return flash
+
+    def test_h723_dfu_parts_leave_the_whole_app_and_an_erased_vector_sector_when_cut(self):
+        mmap = bench_fw.h723_memory_map(self.h723)
+        origin, sector = 0x20000, 0x20000
+        capacity = int(mmap['flash']['app']['size_bytes'])
+        args = bench_fw.h723_app_args()
+        args.port = 'USB1'
+        for size in (sector - 100, sector, sector + 1, 3 * sector + 5, capacity):
+            with self.subTest(size=size):
+                blob = bytes((i * 7 + i // 251) & 0xFF for i in range(size))
+                image = self.root / f'app-{size}.bin'
+                image.write_bytes(blob)
+                parts = bench_fw.h723_head_last_parts(blob, image, mmap)
+                command = bench_fw.h723_programmer_args('cli', args, mmap, self.h723, 'sn', app_parts=parts)
+                flash = self.rom_dfu(command, bytearray(b'\x00' * 0x100000))
+                self.assertEqual(bytes(flash[origin:origin + size]), blob)
+                self.assertTrue(all(b == 0xFF for b in flash[origin + size:]))
+                if size > sector:
+                    # Cut after the tail: the vector-table sector is still erased, so the loader holds.
+                    cut = self.rom_dfu(command, bytearray(b'\x00' * 0x100000), writes=1)
+                    self.assertTrue(all(b == 0xFF for b in cut[origin:origin + sector]))
+                    self.assertEqual(bytes(cut[origin + sector:origin + size]), blob[sector:])
+                else:
+                    self.assertEqual(len(parts), 1)
 
     def h723_app(self):
         identity = bytes.fromhex('cd' * 32)
@@ -346,7 +404,7 @@ class H723BenchTest(unittest.TestCase):
                                         hashlib.sha256(image.path.read_bytes()).hexdigest())
             with mock.patch.object(bench_fw, 'capture', return_value=listing) as listed, \
                     mock.patch.object(bench_fw, 'h723_enter_dfu') as dfu, \
-                    mock.patch.object(runner, 'run_step') as run:
+                    mock.patch.object(runner, 'run_step', side_effect=self.keep_writes) as run:
                 # Nothing was written yet, so a missing CDC port must not lead to programming.
                 with self.assertRaisesRegex(bench_fw.FlashNotStarted, 'CDC disappeared'):
                     flash.write(0, image)

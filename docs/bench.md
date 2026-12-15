@@ -863,12 +863,16 @@ differs), the `fault` and `hang` images, and runs, in order:
   `--no-confirm`, one NRST starts the rollback, and a second NRST at 20 or
   65 % of it. A runs confirmed in its earlier slot.
 - `erased_app_hold`: the app sectors erased over ROM DFU, NRST, the LED
-  shows 2 blinks and no CDC port appears. A double NRST (two pulses 0.2 s
-  apart) brings the loader into ROM DFU (D-150) and DFU restores A.
+  shows 2 blinks and no CDC port appears. Two NRSTs 0.8 s apart, the second
+  after the 0.5 s window, leave the loader holding with no ROM DFU device. A
+  double NRST (two pulses 0.2 s apart) brings the loader into ROM DFU
+  (D-150) and DFU restores A.
 - `startup_hold[fault, hang]`: the `fault` or `hang` image over DFU; after
   the third failed start the LED shows 7 blinks (usage fault) or 8
-  (watchdog). One NRST retries and holds again; the double NRST reaches ROM
-  DFU and DFU restores A.
+  (watchdog). One NRST shows the window and holds again; for `hang` the
+  hold returns at least 8 s after the window, which proves the three
+  watchdog-length starts ran (a `fault` start is too short to see on the
+  LED). The double NRST reaches ROM DFU and DFU restores A.
 - `install_time_capacity`: B padded to about 4 KB under the 896 KiB app
   capacity. The install time from the LED and the confirm are recorded
   against the CLI's 30 s reconnect window; a longer time is recorded, not
@@ -881,7 +885,9 @@ After each case the harness brings A back from whatever a failed check left
 fail the cases after it. If a run stops with the loader holding (a blink code
 and no CDC port),
 `python tools/hil.py recover <run>` sends the double NRST itself when the
-inventory has the binding, then restores A over ROM DFU.
+inventory has the binding and the LED shows a loader blink code within 45 s,
+then restores A over ROM DFU. A board still installing or rolling back shows
+no blink code and gets no pulse.
 
 Checks that stay by hand: a real USB power cut during an install (the
 brown-out case), standalone BOOT0 recovery, the K1 hold into ROM DFU, and the

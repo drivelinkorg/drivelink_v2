@@ -155,7 +155,9 @@ presses do the same.
 **Resumed step (D-154).** When the loader resumed an interrupted install or
 rollback, it records the journal phase and the 128 KB sector in the handoff
 record, and the app reports the warning diag `OtaLoaderResumed` once at boot
-(arg0 1 install or 2 rollback, arg1 the phase and sector).
+(arg0 1 install or 2 rollback, arg1 the phase and sector). The journal cannot
+tell a cut from one other case: a finished install whose Trial record failed
+to write twice also resumes, in phase 3 with the sector past the image.
 
 `bench_fw.py h723 --app-only --via-port` and the H723 HIL runner update the
 app over OTA when the board allows it and fall back to ROM DFU otherwise

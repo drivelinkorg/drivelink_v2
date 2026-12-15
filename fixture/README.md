@@ -50,7 +50,9 @@ Target reset holds both locks. Use `bench.open_fixture_for_reset(inventory)` to 
 
 ## Harness v1 Pin Map (Pico 2)
 
-All signal and reset lines carry a `330 Ω` series resistor and a common GND.
+All signal and reset lines carry a `330 Ω` series resistor and a common GND,
+except the H723 NRST on `GP22`, which M9c wires straight to the WeAct NRST
+beside its 4.7–10 kΩ pull-up (a low still pulls NRST below 0.3 V with either).
 
 | Role | Pico 2 GPIO | Target Side | Wired in |
 |---|---|---|---|

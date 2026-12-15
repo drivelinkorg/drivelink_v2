@@ -565,7 +565,7 @@ codes:
     description: OTA backend operation failed. The diagnostic carries the portable category and raw backend error. ARM remains blocked until explicit recovery.
 
   - {source: core, code: 264, name: UsbLinkLost, severity: warning, kind: record, clears: false, arg0: unused, arg1: unused, description: "The USB host link was lost during detach, bus reset or suspend."}
-  - {source: core, code: 265, name: OtaLoaderResumed, severity: warning, kind: record, clears: false, arg0: "1 install, 2 rollback", arg1: "(journal phase << 8) | 128 KB sector the loader resumed at (phase 2 backup, 3 program, 5 rollback)", description: "Reported once at boot: the H723 loader resumed an install or rollback that a reset or power cut had cut short, and finished it before this boot (D-154)."}
+  - {source: core, code: 265, name: OtaLoaderResumed, severity: warning, kind: record, clears: false, arg0: "1 install, 2 rollback", arg1: "(journal phase << 8) | 128 KB sector the loader resumed at (phase 2 backup, 3 program, 5 rollback)", description: "Reported once at boot: the H723 loader found an install or rollback unfinished in its journal and finished it before this boot (D-154). Usually a reset or power cut during the copy or its final checks; also after a finished install whose Trial record the loader failed to write twice, which shows as phase 3 with the sector past the image."}
 
   # F6 instance diagnostics
   - source: imu_bno055

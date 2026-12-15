@@ -702,7 +702,9 @@ def h723_head_last_parts(data, image_path, mmap):
     interrupted write leaves it erased, so the loader holds at "no valid app" instead of running a
     partial image. The split is a whole sector because ROM DFU erases every sector a write touches:
     a smaller head would erase the sector the tail had just filled. An app that fits one sector is
-    one write.
+    one write and has no such protection: over ROM DFU, the start of a sector cannot be written after
+    the rest of it without erasing that sector again. Every H723 app image is several sectors long.
+    The parts are temporary files beside the image; the caller deletes them after the write.
     """
     origin = int(mmap['flash']['app']['origin'], 0)
     sector = int(mmap.get('flash_sector_bytes', 131072))
@@ -767,13 +769,19 @@ class H723Flash:
                 or len(data) > self.mmap['flash']['app']['size_bytes']):
             raise FlashNotStarted('H723 app differs from the validated app image')
         parts = h723_head_last_parts(data, image.path, self.mmap)
-        programmer = find_stm32_programmer()
-        args = h723_app_args()
-        with self.logfile.open('a', encoding='utf-8') as log:
-            args.port, serial = self._dfu_port(programmer, log)
-            cmd = h723_programmer_args(programmer, args, self.mmap, H723_FIRMWARE, serial, app_parts=parts)
-            runner.run_step('bench_fw', config.Step('flash-app', cmd, cwd=H723_FIRMWARE,
-                                                   warning_free=False), log, verbose=False)
+        try:
+            programmer = find_stm32_programmer()
+            args = h723_app_args()
+            with self.logfile.open('a', encoding='utf-8') as log:
+                args.port, serial = self._dfu_port(programmer, log)
+                cmd = h723_programmer_args(programmer, args, self.mmap, H723_FIRMWARE, serial, app_parts=parts)
+                runner.run_step('bench_fw', config.Step('flash-app', cmd, cwd=H723_FIRMWARE,
+                                                       warning_free=False), log, verbose=False)
+        finally:
+            # The split parts only feed this one programmer call.
+            for path, _ in parts:
+                if path != image.path:
+                    path.unlink(missing_ok=True)
 
     def erase_app(self, slot):
         """Erase the app sectors over ROM DFU and leave the board in ROM DFU (M9c `erased_app_hold`).

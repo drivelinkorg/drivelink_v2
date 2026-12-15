@@ -688,9 +688,11 @@ TEST_CASE("stm32_boot: a double pin reset out of a loader hold requests ROM DFU 
     constexpr ResetCause kWatchdogReset{.pin_reset = true, .watchdog_reset = true, .raw_rsr = 0x04400000u};
     constexpr ResetCause kPinReset{.pin_reset = true, .raw_rsr = 0x00400000u};
     constexpr ResetCause kWindowWatchdog{.pin_reset = true, .other_reset = true, .raw_rsr = 0x10400000u};
+    constexpr ResetCause kLowPower{.pin_reset = true, .other_reset = true, .raw_rsr = 0x40400000u};
     static_assert(isExternalPinReset(kPinReset));
     static_assert(!isExternalPinReset(kPor) && !isExternalPinReset(kSoftReset) &&
-                  !isExternalPinReset(kWatchdogReset) && !isExternalPinReset(kWindowWatchdog));
+                  !isExternalPinReset(kWatchdogReset) && !isExternalPinReset(kWindowWatchdog) &&
+                  !isExternalPinReset(kLowPower));
     static_assert((kBootFlagLoaderHold & (kBootFlagCurrentBootCrashed | kBootFlagNamedWatchdog |
                                           kBootFlagLoaderEngine | kBootFlagEngineFaultMask)) == 0u);
     static_assert((kBootFlagDfuWindow & (kBootFlagLoaderHold | kBootFlagEngineFaultMask)) == 0u);
@@ -742,8 +744,9 @@ TEST_CASE("stm32_boot: a double pin reset out of a loader hold requests ROM DFU 
         CHECK_FALSE(openDfuWindow(block, kSoftReset));
     }
 
-    SUBCASE("power-on, software and watchdog resets ignore both marks") {
-        for (const auto& cause : {kSoftReset, kWatchdogReset}) {
+    SUBCASE("power-on, software, watchdog (IWDG and WWDG) and low-power resets ignore both marks") {
+        for (const auto& cause : {kSoftReset, kWatchdogReset, kWindowWatchdog, kLowPower}) {
+            CAPTURE(cause.raw_rsr);
             HandoffBlock held = block;
             REQUIRE(evaluateEarlyBoot(held, true, cause, false) == EarlyBootAction::Continue);
             CHECK_FALSE(openDfuWindow(held, cause));

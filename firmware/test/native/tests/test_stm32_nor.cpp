@@ -26,6 +26,8 @@ public:
             if (fail_status) {
                 return Result::Io;
             }
+            time_us += stall_next_status_us;  // the caller's task was preempted before this read
+            stall_next_status_us = 0;
             rx[0] = static_cast<uint8_t>(sr1 | (time_us < busy_until ? 1u : 0u));
             break;
         case 0x35:
@@ -93,7 +95,7 @@ public:
             if (operation_failed) {
                 sr2 |= 4;
             }
-            busy_until = time_us + 400'000;
+            busy_until = time_us + erase_us;
             break;
         default:
             return Result::Io;
@@ -115,6 +117,8 @@ public:
     std::vector<Command> commands;
     uint64_t time_us = 0;
     uint64_t busy_until = 0;
+    uint64_t stall_next_status_us = 0;
+    uint64_t erase_us = 400'000;
     uint8_t sr1 = 0;
     uint8_t sr2 = 0;
     bool volatile_enable = false;
@@ -189,6 +193,28 @@ TEST_CASE("W25Q64 probe waits for an interrupted erase with a finite timeout")
     CHECK(nor.probe() == Result::Timeout);
     CHECK(transport.nowUs() < 1'000'000);
     CHECK(transport.commands.empty());
+}
+
+TEST_CASE("W25Q64 counts a finished program or erase whose status poll came after the timeout")
+{
+    FakeTransport transport;
+    W25q64 nor(transport);
+    REQUIRE(nor.probe() == Result::Ok);
+    const std::array<uint8_t, 4> data{0x12u, 0x34u, 0x56u, 0x78u};
+    // The page program takes 3 ms; its first status poll comes 20 ms later, past the 5 ms timeout.
+    transport.stall_next_status_us = 20'000;
+    CHECK(nor.program(0, data) == Result::Ok);
+    CHECK(std::equal(data.begin(), data.end(), transport.flash.begin()));
+    // The same for a sector erase polled past its 500 ms timeout.
+    transport.stall_next_status_us = 600'000;
+    CHECK(nor.eraseSector(0) == Result::Ok);
+    CHECK(transport.flash[0] == 0xffu);
+    // A flash still busy at the timeout is still a timeout.
+    transport.erase_us = 5'000'000;
+    const auto start = transport.nowUs();
+    CHECK(nor.eraseSector(W25q64::kSectorSize) == Result::Timeout);
+    CHECK(transport.nowUs() - start >= 500'000);
+    CHECK(transport.nowUs() - start < 600'000);
 }
 
 TEST_CASE("W25Q64 splits page programs and verifies data on both read paths")

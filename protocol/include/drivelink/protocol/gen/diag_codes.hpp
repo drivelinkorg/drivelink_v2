@@ -143,7 +143,7 @@ inline constexpr Code kOtaFailed{37, Source::Core, 0x0107, Severity::Error, Code
 /// The USB host link was lost during detach, bus reset or suspend.
 /// arg0: unused. arg1: unused.
 inline constexpr Code kUsbLinkLost{38, Source::Core, 0x0108, Severity::Warning, CodeKind::Record, false, "UsbLinkLost", false, false};
-/// Reported once at boot: the H723 loader resumed an install or rollback that a reset or power cut had cut short, and finished it before this boot (D-154).
+/// Reported once at boot: the H723 loader found an install or rollback unfinished in its journal and finished it before this boot (D-154). Usually a reset or power cut during the copy or its final checks; also after a finished install whose Trial record the loader failed to write twice, which shows as phase 3 with the sector past the image.
 /// arg0: 1 install, 2 rollback. arg1: (journal phase << 8) | 128 KB sector the loader resumed at (phase 2 backup, 3 program, 5 rollback).
 inline constexpr Code kOtaLoaderResumed{39, Source::Core, 0x0109, Severity::Warning, CodeKind::Record, false, "OtaLoaderResumed", false, false};
 } // namespace core

@@ -46,23 +46,22 @@ int lfsResult(Result result)
     return result == Result::InvalidRange ? LFS_ERR_INVAL : LFS_ERR_IO;
 }
 
+struct Storage;
+
 // The update regions as a fw_update::Store: absolute NOR addresses, limited
 // to the staging slot and the boot-state journal.
 class UpdateStore final : public fw_update::Store {
 public:
-    explicit UpdateStore(stm32_nor::W25q64& flash) : m_flash(flash) {}
+    UpdateStore(stm32_nor::W25q64& flash, Storage& device) : m_flash(flash), m_device(device) {}
 
-    bool read(uint32_t address, std::span<uint8_t> out) override {
-        return allowed(address, out.size()) && m_flash.read(address, out) == Result::Ok;
-    }
-    bool program(uint32_t address, std::span<const uint8_t> data) override {
-        return allowed(address, data.size()) && m_flash.program(address, data) == Result::Ok;
-    }
-    bool eraseSector(uint32_t address) override {
-        return allowed(address, mem::kSectorSize) && m_flash.eraseSector(address) == Result::Ok;
-    }
+    bool read(uint32_t address, std::span<uint8_t> out) override;
+    bool program(uint32_t address, std::span<const uint8_t> data) override;
+    bool eraseSector(uint32_t address) override;
 
 private:
+    template <typename Op>
+    bool retry(Op op);
+
     static bool within(const target_stm32h723::mem::nor::Region& region, uint32_t address, std::size_t size) {
         return address >= region.offset && address - region.offset <= region.size &&
                size <= region.size - (address - region.offset);
@@ -72,6 +71,7 @@ private:
     }
 
     stm32_nor::W25q64& m_flash;
+    Storage& m_device;
 };
 
 struct Storage {
@@ -79,7 +79,7 @@ struct Storage {
     stm32_octospi::Indirect bus{clockUs, delayUs};
     stm32_nor::W25q64 flash{bus};
     Partition kv{flash, mem::kKv.offset, mem::kKv.size};
-    UpdateStore update{flash};
+    UpdateStore update{flash, *this};
 #if defined(DRIVELINK_H723_BENCH_SELFTEST)
     Partition scratch{flash, mem::kBenchScratch.offset, mem::kBenchScratch.size};
 #endif
@@ -119,6 +119,34 @@ struct Storage {
         return flash.probe();
     }
 };
+
+// A transport timeout or a failed verify leaves the flash unprobed (see the
+// NOR README): probe again and try the operation once more, as the loader's
+// NorStore does. A repeated program is safe, because a page that already
+// matches is skipped and a page that is not erased is refused.
+template <typename Op>
+bool UpdateStore::retry(Op op)
+{
+    if (op() == Result::Ok) {
+        return true;
+    }
+    return m_device.probe() == Result::Ok && op() == Result::Ok;
+}
+
+bool UpdateStore::read(uint32_t address, std::span<uint8_t> out)
+{
+    return allowed(address, out.size()) && retry([&] { return m_flash.read(address, out); });
+}
+
+bool UpdateStore::program(uint32_t address, std::span<const uint8_t> data)
+{
+    return allowed(address, data.size()) && retry([&] { return m_flash.program(address, data); });
+}
+
+bool UpdateStore::eraseSector(uint32_t address)
+{
+    return allowed(address, mem::kSectorSize) && retry([&] { return m_flash.eraseSector(address); });
+}
 
 Storage& storage()
 {

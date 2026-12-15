@@ -79,7 +79,26 @@ class HilTest(unittest.TestCase):
     def test_h723_recover_double_nrst_reaches_rom_dfu_only_for_a_holding_loader(self):
         from bench.inventory import PortUnavailable
 
-        fixture = Mock(reset_targets={'h723': 2})
+        def led(pattern):
+            """A fake `led_trace`: 5 ms samples of `pattern(ms)` until `until` stops it or time runs out."""
+            def trace(pin, duration_s, *, until=None):
+                self.assertEqual(pin, 26)
+                samples = []
+                for ms in range(0, int(duration_s * 1000), 5):
+                    samples.append((ms * 1000, pattern(ms)))
+                    if until is not None and until(samples):
+                        break
+                return samples
+            return trace
+
+        def two_blinks(ms):  # the loader's no-valid-app hold: 2 x 150/150 ms, then 1100 ms off
+            phase = ms % 1700
+            return 1 if phase < 600 and phase % 300 < 150 else 0
+
+        def install(ms):
+            return 1 if ms % 500 < 400 else 0
+
+        fixture = Mock(reset_targets={'h723': 2}, led_pin=26)
         fixture.reset_target_for.return_value = 2
         inventory = Mock(fixture=fixture)
         inventory.main.kind, inventory.main.device_id = 'h723', '13003B000251353036343835'
@@ -89,31 +108,32 @@ class HilTest(unittest.TestCase):
         opened.return_value.__enter__ = Mock(return_value=client)
         opened.return_value.__exit__ = Mock(return_value=False)
         log = self.run / 'recovery-flash.log'
-        with patch.dict(os.environ, {'DRIVELINK_H723_BENCH_LOCK': ''}):
+        with patch.dict(os.environ, {'DRIVELINK_H723_BENCH_LOCK': ''}), redirect_stdout(io.StringIO()):
             lock = Mock(path=board_lock_path('h723'))
-            with patch.object(bench_fw, 'h723_wait_dfu', side_effect=[None] * 4 + ['USB1']) as wait:
+            client.led_trace.side_effect = led(two_blinks)
+            with patch.object(bench_fw, 'h723_wait_dfu', side_effect=[None, 'USB1']) as wait:
                 self.assertTrue(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened,
-                                                   programmer='cli', sleep=Mock(), settle_s=3))
+                                                   programmer='cli', sleep=Mock()))
             opened.assert_called_once_with(inventory, 'h723')
             self.assertEqual(client.timed_reset_pulse.call_count, 2)
-            self.assertEqual([call.kwargs['timeout'] for call in wait.call_args_list], [0, 0, 0, 0, 10])
+            self.assertEqual([call.kwargs['timeout'] for call in wait.call_args_list], [0, 10])
+            self.assertLess(client.led_trace.call_args.args[1], 60)
 
-            # A fault image still restarting shows its CDC port within the wait: no pulse.
-            opened.reset_mock()
-            inventory.main.protocol.resolve.side_effect = [PortUnavailable('absent'), 'COM10']
+            # Still installing (or restarting, or rolling back): no blink code on the LED, so no pulse.
+            client.reset_mock()
+            client.led_trace.side_effect = led(install)
             with patch.object(bench_fw, 'h723_wait_dfu', return_value=None):
                 self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened,
-                                                    programmer='cli', sleep=Mock(), settle_s=3))
-            opened.assert_not_called()
-            inventory.main.protocol.resolve.side_effect = PortUnavailable('absent')
+                                                    programmer='cli', sleep=Mock(), hold_wait_s=10))
+            client.timed_reset_pulse.assert_not_called()
 
-            # The loader never opened the window: the run stops with the hold guidance.
+            # The loader holds but never opened the window: the run stops with the hold guidance.
+            client.led_trace.side_effect = led(two_blinks)
             with patch.object(bench_fw, 'h723_wait_dfu', return_value=None), \
                     self.assertRaisesRegex(RuntimeError, 'did not bring the H723 into ROM DFU.*K1'):
-                hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli', sleep=Mock(),
-                                   settle_s=0)
+                hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli', sleep=Mock())
 
-            # Already in DFU, a CDC port that answers, no NRST binding or another lock: no pulse.
+            # Already in DFU, a CDC port that answers, no NRST binding or another lock: no fixture at all.
             opened.reset_mock()
             with patch.object(bench_fw, 'h723_wait_dfu', return_value='USB1'):
                 self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
@@ -122,6 +142,9 @@ class HilTest(unittest.TestCase):
             fixture.reset_targets = {}
             self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
             fixture.reset_targets = {'h723': 2}
+            fixture.led_pin = None
+            self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
+            fixture.led_pin = 26
             self.assertFalse(hil.h723_reach_dfu(inventory, Mock(path=self.run / 'other.lock'), log,
                                                 open_fixture=opened, programmer='cli'))
             opened.assert_not_called()

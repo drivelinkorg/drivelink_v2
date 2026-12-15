@@ -953,44 +953,50 @@ def run_directory(arg, lock_path=None):
     return path.resolve()
 
 
-H723_HOLD_SETTLE_S = 15  # three failed starts of a fault or hang image take a few seconds
-
-
 def h723_reach_dfu(inventory, lock, log_path, *, open_fixture=None, programmer=None, sleep=sleep,
-                   settle_s=H723_HOLD_SETTLE_S):
+                   hold_wait_s=None):
     """Bring an H723 that holds in the loader into ROM DFU with the fixture's double NRST (D-150).
 
-    Only when the inventory binds the fixture to the H723 and, for `settle_s`, neither the CDC port
-    nor a ROM DFU device appears (a loader hold: an erased app, a 3-fault hold, an image the loader
-    refused; the wait lets a restarting fault image reach its hold, which a pulse would only restart).
-    Returns whether it pulsed. A board that answers, or is already in DFU, is left alone.
+    Only when the inventory binds the fixture to the H723, neither the CDC port nor a ROM DFU device is
+    present, and the fixture's LED trace shows a loader blink code within `hold_wait_s` (an erased app,
+    the 3-fault or 3-hang hold, an image the loader refused). A board still installing, rolling back or
+    restarting a fault image shows no hold and is left alone: a double NRST would only resume or restart
+    it, and on an unconfirmed image it starts a rollback. Returns whether it pulsed.
     """
+    from bench import h723_recovery
     from bench.fixture import open_fixture_for_reset
     from bench.inventory import PortUnavailable
 
     fixture = inventory.fixture
     if inventory.main.kind != 'h723' or fixture is None or 'h723' not in fixture.reset_targets:
         return False
+    if fixture.led_pin is None:
+        print('Not sending the fixture double NRST: the inventory binds no H723 LED pin to see a loader hold.')
+        return False
     if lock.path != board_lock_path('h723'):
         print(f'Not sending the fixture double NRST: the fixture binding uses {board_lock_path("h723")}, '
               f'not the lock {lock.path} this command holds.')
         return False
     programmer = programmer or bench_fw.find_stm32_programmer()
+    hold_wait_s = h723_recovery.HOLD_WAIT_S if hold_wait_s is None else hold_wait_s
     with Path(log_path).open('a', encoding='utf-8') as log:
-        for second in range(settle_s + 1):
-            try:
-                inventory.main.protocol.resolve()
-                return False
-            except PortUnavailable:
-                pass
-            if bench_fw.h723_wait_dfu(programmer, inventory.main.device_id, log, timeout=0) is not None:
-                return False
-            if second < settle_s:
-                sleep(1)
+        try:
+            inventory.main.protocol.resolve()
+            return False
+        except PortUnavailable:
+            pass
+        if bench_fw.h723_wait_dfu(programmer, inventory.main.device_id, log, timeout=0) is not None:
+            return False
         with (open_fixture or open_fixture_for_reset)(inventory, 'h723') as client:
+            hold = h723_recovery.StopAt(h723_recovery.BLINKS)
+            client.led_trace(fixture.led_pin, hold_wait_s, until=hold)
+            if not hold.found:
+                print(f'No loader blink code on the H723 LED within {hold_wait_s:g} s (still installing, rolling '
+                      'back or starting?): not sending the fixture double NRST.')
+                return False
             target = fixture.reset_target_for('h723')
             client.timed_reset_pulse(target)
-            sleep(0.2)  # inside the loader's 0.5 s window
+            sleep(h723_recovery.DOUBLE_GAP_S)  # inside the loader's 0.5 s window
             client.timed_reset_pulse(target)
         if bench_fw.h723_wait_dfu(programmer, inventory.main.device_id, log, timeout=10) is None:
             raise RuntimeError('the fixture double NRST did not bring the H723 into ROM DFU. '

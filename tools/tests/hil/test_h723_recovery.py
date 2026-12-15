@@ -39,12 +39,16 @@ class FakeBoard:
     """The loader's and app's visible behaviour on a virtual microsecond clock."""
 
     BOOT_US = 300_000
+    HANG_US = 4_000_000  # the loader's software IWDG ends each start of the hang image
 
-    def __init__(self, images, *, install_ms=8000, rollback_ms=6000, slot=0, resume=True, window=True):
+    def __init__(self, images, *, install_ms=8000, rollback_ms=6000, slot=0, resume=True, window=True,
+                 retry=True, window_us=500_000):
         self.images = images
         self.now = 10 * US
         self.install_us, self.rollback_us = install_ms * 1000, rollback_ms * 1000
-        self.resume, self.window = resume, window  # broken loaders, for the failure tests
+        # Broken loaders, for the failure tests: no resume, no window, a pin reset that keeps the
+        # failure count, a window of another length.
+        self.resume, self.window, self.retry, self.window_us = resume, window, retry, window_us
         self.slot, self.running, self.pending = slot, 'normal', False
         self.flash = 'normal'  # the app in internal flash; None when erased
         self.staged = None
@@ -89,23 +93,25 @@ class FakeBoard:
         self.hold_was = self.hold
         if pin and self.hold and self.window:
             self.hold = False
-            self.enter('window', 500_000, lambda: self.loader_engine(pin=True))
+            self.enter('window', self.window_us, lambda: self.loader_engine(pin=True))
             return
         self.hold = False
         self.loader_engine(pin=pin)
 
     def loader_engine(self, *, pin):
-        if pin:
+        if pin and self.retry:
             self.failures = 0
         self.resumed_next = False
         if self.flash is None:
             return self.enter_hold(2)
+        if self.flash in rec.HOLD_FAULTS and self.failures >= 3:
+            return self.enter_hold(rec.HOLD_FAULTS[self.flash])
         self.launch()
 
     def launch(self):
         self.running = self.flash
         if self.running in ('fault', 'hang'):
-            self.enter('boot', self.BOOT_US, self.app_failed)
+            self.enter('boot', self.HANG_US if self.running == 'hang' else self.BOOT_US, self.app_failed)
         else:
             self.enter('boot', self.BOOT_US, self.app_up)
 
@@ -118,7 +124,7 @@ class FakeBoard:
         self.failures += 1
         if self.failures >= 3:
             return self.enter_hold(rec.HOLD_FAULTS[self.running])
-        self.enter('boot', self.BOOT_US, self.app_failed)
+        self.enter('boot', self.HANG_US if self.running == 'hang' else self.BOOT_US, self.app_failed)
 
     def enter_hold(self, blinks):
         self.hold_code = blinks
@@ -339,6 +345,8 @@ class RecoveryCaseTests(unittest.TestCase):
     def test_erased_app_hold_and_double_reset(self):
         result = rec.erased_app_hold(self.rig, None)
         self.assertEqual(result['hold_blinks'], 2)
+        self.assertGreater(result['late_gap_s'], 0.5)
+        self.assertLess(result['double_gap_s'], 0.5)
         self.ends_on_a()
 
     def test_startup_holds(self):
@@ -352,6 +360,21 @@ class RecoveryCaseTests(unittest.TestCase):
         board = FakeBoard(self.images, window=False)
         with self.assertRaisesRegex(rec.RecoveryFailed, 'no DFU window'):
             rec.startup_hold(self.make_rig(board), 'fault', None)
+
+    def test_startup_hold_fails_when_one_nrst_does_not_retry_the_app(self):
+        board = FakeBoard(self.images, retry=False)
+        with self.assertRaisesRegex(rec.RecoveryFailed, 'did not retry'):
+            rec.startup_hold(self.make_rig(board), 'hang', None)
+
+    def test_startup_hold_measures_the_hang_retry_from_the_window(self):
+        result = rec.startup_hold(self.rig, 'hang', None)
+        self.assertGreaterEqual(result['retry_s'], 3 * FakeBoard.HANG_US / US - 1)
+        self.ends_on_a()
+
+    def test_erased_app_hold_fails_when_a_late_second_nrst_reaches_dfu(self):
+        board = FakeBoard(self.images, window_us=1_500_000)
+        with self.assertRaisesRegex(rec.RecoveryFailed, 'reached ROM DFU'):
+            rec.erased_app_hold(self.make_rig(board), None)
 
     def test_restore_returns_to_a_from_what_a_failed_case_leaves(self):
         def erased(board):
@@ -372,13 +395,19 @@ class RecoveryCaseTests(unittest.TestCase):
         def a_other_slot(board):
             board.slot = 1
 
-        for setup in (erased, fault_restarting, b_pending, staged, a_other_slot, lambda board: None):
+        def installing(board):
+            board.install('variant', 50 * US)  # outlasts the 10 s CDC check and the 45 s hold wait
+
+        for setup in (erased, fault_restarting, b_pending, staged, a_other_slot, installing,
+                      lambda board: None):
             with self.subTest(setup=setup.__name__):
                 self.board = FakeBoard(self.images)
                 setup(self.board)
                 rec.restore_a(self.make_rig(self.board), None)
                 self.ends_on_a()
                 self.assertIsNone(self.board.staged)
+                if setup is installing:
+                    self.assertEqual(self.board.pulses, [])  # never a double NRST on a board that is not holding
 
     def test_install_time_capacity(self):
         result = rec.install_time_capacity(self.rig, self.root, None)
