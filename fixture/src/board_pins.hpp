@@ -30,13 +30,19 @@ inline constexpr uint8_t kMainBoot = 19;
 inline constexpr uint8_t kAuxEn = 20;
 inline constexpr uint8_t kAuxBoot = 21;
 
+// WeAct MiniSTM32H723 (M9c, D-149): NRST open-drain (RESET_TARGET target 2, no boot line)
+// and the loader/app LED on PE3, read through 330R. The bench adds a 4.7-10k NRST pull-up
+// to the WeAct 3V3 (D-151).
+inline constexpr uint8_t kH723Nrst = 22;
+inline constexpr uint8_t kH723Led = 26;
+
 inline constexpr uint8_t kLedPin = 25;
 
 inline constexpr uint32_t kCapabilities =
     CapResetLines | CapSelfQual | CapRebootBootsel |
-    CapCapture | CapGpio | CapQuadrature | CapClock;
+    CapCapture | CapGpio | CapQuadrature | CapClock | CapH723Reset;
 
-inline constexpr std::array<ChannelEntry, 15> kChannelMap = {{
+inline constexpr std::array<ChannelEntry, 17> kChannelMap = {{
     {static_cast<uint8_t>(ChannelRole::LoopTx0), static_cast<uint8_t>(ChannelKind::SelfQualTx), kLoopTx0, 0xFF},
     {static_cast<uint8_t>(ChannelRole::LoopTx1), static_cast<uint8_t>(ChannelKind::SelfQualTx), kLoopTx1, 0xFF},
     {static_cast<uint8_t>(ChannelRole::LoopRx0), static_cast<uint8_t>(ChannelKind::SelfQualRx), kLoopRx0, 0xFF},
@@ -52,6 +58,8 @@ inline constexpr std::array<ChannelEntry, 15> kChannelMap = {{
     {static_cast<uint8_t>(ChannelRole::ImuSda), static_cast<uint8_t>(ChannelKind::I2cTarget), kI2cSda, kI2cScl},
     {static_cast<uint8_t>(ChannelRole::UartTx), static_cast<uint8_t>(ChannelKind::Uart), kUartTx, kUartRx},
     {static_cast<uint8_t>(ChannelRole::UartRx), static_cast<uint8_t>(ChannelKind::Uart), kUartRx, kUartTx},
+    {static_cast<uint8_t>(ChannelRole::H723Nrst), static_cast<uint8_t>(ChannelKind::ResetOd), kH723Nrst, 0xFF},
+    {static_cast<uint8_t>(ChannelRole::H723Led), static_cast<uint8_t>(ChannelKind::SenseIn), kH723Led, 0xFF},
 }};
 
 } // namespace drivelink::fixture::pins

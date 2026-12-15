@@ -6,33 +6,46 @@
 #include "pico/time.h"
 
 #include <array>
+#include <cstddef>
 
 namespace drivelink::fixture::hw {
 namespace {
 
+constexpr uint8_t kNoPin = 0xFFU;
+
 struct TargetPins {
     uint8_t en_pin;
-    uint8_t boot_pin;
+    uint8_t boot_pin; // kNoPin: the target has no boot line (the H723 NRST, target 2)
     bool en_low = false;
     bool boot_low = false;
 };
 
-std::array<TargetPins, 2> g_targets = {{
+std::array<TargetPins, static_cast<size_t>(TargetId::TargetCount)> g_targets = {{
     {pins::kMainEn, pins::kMainBoot, false, false},
     {pins::kAuxEn, pins::kAuxBoot, false, false},
+    {pins::kH723Nrst, kNoPin, false, false},
 }};
 
 void initOpenDrainPin(uint8_t pin)
 {
+    if (pin == kNoPin) {
+        return;
+    }
     gpio_init(pin);
     gpio_disable_pulls(pin);
     gpio_put(pin, false);
     gpio_set_dir(pin, GPIO_IN);
+    // Nothing reads a reset line; with the pad input buffer off a released line cannot latch
+    // through the RP2350-E9 leakage (Fixture Protocol v3).
+    gpio_set_input_enabled(pin, false);
 }
 
 void setOpenDrainPin(uint8_t pin, bool pull_low)
 {
-    // Never drive a 1 onto target EN/BOOT lines: preload 0 and switch direction only.
+    if (pin == kNoPin) {
+        return;
+    }
+    // Never drive a 1 onto target EN/BOOT/NRST lines: preload 0 and switch direction only.
     gpio_put(pin, false);
     gpio_set_dir(pin, pull_low ? GPIO_OUT : GPIO_IN);
 }
@@ -141,6 +154,11 @@ ResetTargetResponse resetLinesExecute(const ResetTargetRequest &req, bool (*poll
         break;
 
     case ResetAction::EnterBootloader:
+        if (t.boot_pin == kNoPin) {
+            rsp.status = Status::ErrBadArg;
+            rsp.lines_state = stateMask(t);
+            return rsp;
+        }
         setOpenDrainPin(t.boot_pin, true);
         t.boot_low = true;
         if (!wait(5) || !t.boot_low) {

@@ -12,6 +12,10 @@ import tomllib
 from .endpoints import find_port
 
 KNOWN_TAGS = frozenset({'bare', 'aux-pair', 'fixture', 'imu', 'motor', 'servo'})
+# Fixture `RESET_TARGET` ids per bound board (Fixture Protocol v3): the S3 main and aux EN lines and the
+# WeAct H723 NRST (M9c, D-149).
+FIXTURE_RESET_TARGETS = {'main': 0, 'aux': 1, 'h723': 2}
+H723_FIXTURE_LED_PIN = 26
 DEFAULT_INVENTORY_PATH = Path('bench.local.toml')
 _DEVICE_ID_RE = re.compile(r'^[0-9a-fA-F]{12}$')
 _H723_UID_RE = re.compile(r'^[0-9a-fA-F]{24}$')
@@ -88,11 +92,12 @@ class FixtureSpec:
     board_id: str | None = None
     picoboot_serial: str | None = None
     reset_targets: dict[str, int] = field(default_factory=dict)
+    led_pin: int | None = None  # Pico GPIO reading the H723 loader LED (PE3), Fixture Protocol v3
 
     def reset_target_for(self, board: str) -> int:
         target = self.reset_targets.get(board)
-        if target is None or {'main': 0, 'aux': 1}.get(board) != target:
-            raise ValueError(f'fixture has no supported S3 reset binding for {board!r}')
+        if target is None or FIXTURE_RESET_TARGETS.get(board) != target:
+            raise ValueError(f'fixture has no supported reset binding for {board!r}')
         return target
 
     def resolve_port(self) -> str:
@@ -134,6 +139,12 @@ class Inventory:
         reasons = self.unattended_pin_reasons(())
         if self.fixture is None or self.fixture.board_id is None:
             reasons.append('missing [fixture] board identity in inventory')
+        if self.main.kind == 'h723':
+            # The H723 uses only the NRST line and the LED read (M9c), not the S3 harness.
+            if self.fixture is not None and ('h723' not in self.fixture.reset_targets
+                                             or self.fixture.led_pin is None):
+                reasons.append('missing [boards.<h723>.fixture] NRST and LED binding in inventory')
+            return reasons
         if self.harness.revision != 'v1' or self.harness.fixture_roles != HARNESS_V1_SIGNAL_PINS:
             reasons.append('missing Harness v1 fixture_roles signal map in inventory')
         return reasons
@@ -203,11 +214,14 @@ def _parse_port_spec(raw: object, default_role: str, ctx: str) -> PortSpec:
 def _selected_digest(data: dict, main_board: MainBoard) -> str:
     """SHA-256 of the selected board's effective inventory, so editing one board leaves the other's unchanged.
 
-    The S3 covers every table except other main boards. The H723 covers `[bench]` and its own entry.
+    The S3 covers every table except other main boards. The H723 covers `[bench]` and its own entry, plus
+    `[fixture]` when its entry binds the fixture (M9c).
     """
     boards = data['boards']
     if main_board.kind == 'h723':
         selected = {'bench': data['bench'], 'boards': {main_board.name: boards[main_board.name]}}
+        if 'fixture' in boards[main_board.name] and 'fixture' in data:
+            selected['fixture'] = data['fixture']
     else:
         selected = dict(data, boards={key: value for key, value in boards.items()
                                       if key in (main_board.name, 'aux')})
@@ -326,8 +340,16 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
     unknown = [tag for tag in tags if tag not in KNOWN_TAGS]
     if unknown:
         raise ValueError(f'equipment.tags: unknown tag(s): {", ".join(unknown)}')
-    if main_board.kind == 'h723' and set(tags) != {'bare'}:
-        raise ValueError(f'boards.{main_board.name}.equipment.tags must be ["bare"]')
+    if main_board.kind == 'h723' and set(tags) not in ({'bare'}, {'bare', 'fixture'}):
+        raise ValueError(f'boards.{main_board.name}.equipment.tags must be ["bare"] or ["bare", "fixture"]')
+    h723_fixture = None
+    if main_board.kind == 'h723':
+        h723_fixture = _parse_h723_fixture(boards_tbl[main_board.name], main_board.name)
+        if ('fixture' in tags) != (h723_fixture is not None):
+            raise ValueError(f'boards.{main_board.name}: the "fixture" tag and a [boards.{main_board.name}.fixture] '
+                             'table go together')
+        if h723_fixture is not None and 'fixture' not in data:
+            raise ValueError(f'boards.{main_board.name}.fixture requires the [fixture] Pico identity')
     driver_supply = _require_bool(equip_tbl.get('driver_supply'), 'equipment.driver_supply')
     motor = _require_bool(equip_tbl.get('motor'), 'equipment.motor')
     equipment = Equipment(tags=tags, driver_supply=driver_supply, motor=motor)
@@ -367,6 +389,10 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
                     or tid_raw != supported_targets[board_name]):
                 raise ValueError(f'fixture.reset_targets.{board_name}: unsupported S3 reset wiring')
             reset_targets[board_name] = tid_raw
+        led_pin = None
+        if h723_fixture is not None:
+            reset_targets = {'h723': h723_fixture[0]}
+            led_pin = h723_fixture[1]
         if reset_targets and not ids:
             raise ValueError('fixture reset wiring requires a Pico board_id or USB serial')
         fixture_spec = FixtureSpec(
@@ -375,6 +401,7 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
             board_id=ids[0] if ids else None,
             picoboot_serial=picoboot_serial,
             reset_targets=reset_targets,
+            led_pin=led_pin,
         )
 
     return Inventory(
@@ -385,5 +412,18 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
         aux=aux_board if main_board.kind == 'esp32s3' else None,
         harness=harness,
         equipment=equipment,
-        fixture=fixture_spec if main_board.kind == 'esp32s3' else None,
+        fixture=fixture_spec if main_board.kind == 'esp32s3' or h723_fixture is not None else None,
     )
+
+
+def _parse_h723_fixture(board_table: dict, name: str) -> tuple[int, int] | None:
+    """`[boards.<h723>.fixture]`: the NRST reset target (2) and the Pico GPIO reading PE3 (26), D-149."""
+    if 'fixture' not in board_table:
+        return None
+    table = _require_table(board_table, 'fixture', f'boards.{name}')
+    reset_target, led = table.get('reset_target'), table.get('led')
+    if (set(table) != {'reset_target', 'led'} or type(reset_target) is not int
+            or reset_target != FIXTURE_RESET_TARGETS['h723'] or type(led) is not int or led != H723_FIXTURE_LED_PIN):
+        raise ValueError(f'boards.{name}.fixture: expected reset_target = {FIXTURE_RESET_TARGETS["h723"]} and '
+                         f'led = {H723_FIXTURE_LED_PIN} (the M9c wiring)')
+    return reset_target, led

@@ -199,6 +199,9 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption('--lock-path', default=None, help='Override bench lock path (default build/hil/bench.lock)')
     group.addoption('--ota-baseline', default=None, help='Baseline firmware .bin for bench OTA test')
     group.addoption('--ota-candidate', default=None, help='Candidate firmware .bin for bench OTA test')
+    group.addoption('--h723-images', default=None,
+                    help='Folder with the H723 recovery images (normal, variant, fault, hang .bin and '
+                         'memory_map.json); hil.py --suite recovery builds it')
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -279,7 +282,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         boards = _as_str_tuple(marker.kwargs.get('boards', ('esp32s3',)), 'boards', item.nodeid)
         if not boards or not set(boards) <= {'esp32s3', 'h723'}:
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil boards={boards!r}')
-        if 'h723' in boards and (image != 'normal' or needs != ('bare',) or drives or marker.kwargs.get('pool')):
+        # The H723 is tested bare and pinless; the M9c recovery cases add the fixture's NRST and LED read.
+        if 'h723' in boards and (image != 'normal' or needs not in (('bare',), ('bare', 'fixture'))
+                                 or drives or marker.kwargs.get('pool')):
             raise pytest.UsageError(f'{item.nodeid}: H723 HIL requires a normal image and pinless bare testing')
 
         pool = marker.kwargs.get('pool')

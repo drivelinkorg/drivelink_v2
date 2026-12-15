@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <set>
 #include <vector>
 
 namespace {
@@ -610,6 +611,53 @@ TEST_CASE("fw_update: a power cut at every write and erase of a rollback ends on
         CHECK_FALSE(again.image_changed);
     }
     CHECK(completed > 10);
+}
+
+TEST_CASE("fw_update: the boot after a cut install or rollback names the step it resumed (D-154)") {
+    const Image old = makeImage(1, 20000);
+    const Image neu = makeImage(2, 30000);  // Four test sectors, so a cut can land mid-copy.
+    std::set<std::pair<int, int>> seen;
+    for (const bool rollback : {false, true}) {
+        for (int cut = 1; cut < 600; ++cut) {
+            CAPTURE(rollback);
+            CAPTURE(cut);
+            Bench b;
+            b.dfuFlash(old);
+            REQUIRE(b.boot().launch);
+            b.stage(neu);
+            if (rollback) {
+                const BootDecision installed = b.boot();
+                REQUIRE(installed.state.phase == Phase::Trial);
+                CHECK(installed.resumed_phase == Phase::Idle);  // Nothing was cut.
+            }
+            b.power.countdown = cut;
+            b.boot();
+            if (!b.power.dead) {
+                break;
+            }
+            b.power.reboot();
+            const BootState cut_at = b.journalState();
+            const BootDecision d = b.boot();
+            CHECK(d.launch);
+            const bool copying = cut_at.phase == Phase::Backup || cut_at.phase == Phase::Program ||
+                                 cut_at.phase == Phase::Rollback;
+            if (copying) {
+                CHECK(d.resumed_phase == cut_at.phase);
+                CHECK(d.resumed_sector == cut_at.progress);
+                seen.insert({static_cast<int>(cut_at.phase), cut_at.progress});
+            } else {
+                CHECK(d.resumed_phase == Phase::Idle);
+                CHECK(d.resumed_sector == 0);
+            }
+            CHECK(b.appHolds(rollback ? old : neu));
+            // The boot after that resumed nothing.
+            CHECK(b.boot().resumed_phase == Phase::Idle);
+        }
+    }
+    // The cuts covered every copy phase and later sectors, not only the first.
+    CHECK(seen.count({static_cast<int>(Phase::Backup), 0}) == 1);
+    CHECK(seen.count({static_cast<int>(Phase::Program), 2}) == 1);
+    CHECK(seen.count({static_cast<int>(Phase::Rollback), 1}) == 1);
 }
 
 TEST_CASE("fw_update: usedAppSize finds the last written program unit") {

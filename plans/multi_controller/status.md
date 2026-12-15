@@ -48,7 +48,7 @@ phase. The phase's planning stage re-rates it.
 | M9 | H723 bootloader and OTA | 8 | 8 | in progress | |
 | M9a | Bootloader, shared update library and OTA backend ([plan](phase-m9a.md)) | 9 | 9 | merged | [#278](https://github.com/drivelinkorg/drivelink_v2/pull/278) |
 | M9b | Packaging, `bench_fw.py` and the runner over OTA ([plan](phase-m9b.md)) | 6 | 7 | merged | [#284](https://github.com/drivelinkorg/drivelink_v2/pull/284) |
-| M9c | Fixture-driven H723 recovery cases: NRST and loader LED on the RP2350 | 5 | 5 | planned | |
+| M9c | Fixture-driven H723 recovery cases: NRST and loader LED on the RP2350 ([plan](phase-m9c.md)) | 6 | 6 | in review | [#290](https://github.com/drivelinkorg/drivelink_v2/pull/290) |
 | M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | planned | |
 | M11 | H723 buses | 7 | 7 | planned | |
 | M12 | Host allocation solver and `config plan` ([plan](phase-m12a.md)) | 9 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249), [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250), [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |

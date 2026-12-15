@@ -6,16 +6,17 @@ using namespace drivelink::fixture;
 
 TEST_CASE("fixture firmware pin safety policy classification")
 {
-    // Capture inputs (including S3 PWM/DIR/SERVO on GP6..8 and self-qual RX on GP2..3) are ReadOnly.
-    for (uint8_t pin : {2U, 3U, 6U, 7U, 8U}) {
+    // Capture inputs (including S3 PWM/DIR/SERVO on GP6..8 and self-qual RX on GP2..3) and the
+    // H723 LED sense on GP26 (Fixture Protocol v3) are ReadOnly.
+    for (uint8_t pin : {2U, 3U, 6U, 7U, 8U, 26U}) {
         CHECK(pinPolicy(pin) == PinPolicy::ReadOnly);
     }
-    // Open-drain reset lines are ResetOnly.
-    for (uint8_t pin : {18U, 19U, 20U, 21U}) {
+    // Open-drain reset lines, including the H723 NRST on GP22 (v3), are ResetOnly.
+    for (uint8_t pin : {18U, 19U, 20U, 21U, 22U}) {
         CHECK(pinPolicy(pin) == PinPolicy::ResetOnly);
     }
     // Quadrature outputs, self-qual TX, and spare pins are ReadWrite.
-    for (uint8_t pin : {0U, 1U, 4U, 5U, 9U, 10U, 11U, 14U, 15U, 22U, 26U, 27U, 28U}) {
+    for (uint8_t pin : {0U, 1U, 4U, 5U, 9U, 10U, 11U, 14U, 15U, 27U, 28U}) {
         CHECK(pinPolicy(pin) == PinPolicy::ReadWrite);
     }
     // D2/D3 bus pins, onboard LED GP25, and nonexistent/invalid pins are Reserved.
@@ -38,6 +39,13 @@ TEST_CASE("fixture PinGuard enforces ReadOnly, ResetOnly, and busy ownership")
     CHECK(guard.checkGpioWrite(6) == Status::ErrBadArg);
     CHECK(guard.checkGpioWrite(18) == Status::ErrBadArg);
     CHECK(guard.checkGpioWrite(25) == Status::ErrBadArg);
+    // The H723 NRST (GP22) is never a GPIO; the H723 LED sense (GP26) is read-only.
+    CHECK(guard.checkGpioConfig(22, GpioMode::InputHiZ) == Status::ErrBadArg);
+    CHECK(guard.checkGpioReadMask(1U << 22U) == Status::ErrBadArg);
+    CHECK(guard.checkGpioConfig(26, GpioMode::Output) == Status::ErrBadArg);
+    CHECK(guard.checkGpioConfig(26, GpioMode::InputHiZ) == Status::Ok);
+    CHECK(guard.checkGpioReadMask(1U << 26U) == Status::Ok);
+    CHECK(guard.checkGpioWrite(26) == Status::ErrBadArg);
 
     // Input config and read on GP6-8 is allowed.
     CHECK(guard.checkGpioConfig(6, GpioMode::InputHiZ) == Status::Ok);

@@ -72,6 +72,8 @@ private:
     std::span<uint8_t> m_scratch;
     Journal m_journal;
     BootState m_state{};
+    Phase m_resumed_phase = Phase::Idle;
+    uint8_t m_resumed_sector = 0;
 };
 
 BootDecision Engine::launch(bool changed) {
@@ -79,6 +81,8 @@ BootDecision Engine::launch(bool changed) {
     d.launch = true;
     d.image_changed = changed;
     d.state = m_state;
+    d.resumed_phase = m_resumed_phase;
+    d.resumed_sector = m_resumed_sector;
     return d;
 }
 
@@ -87,6 +91,8 @@ BootDecision Engine::hold(Hold why, bool changed) {
     d.hold = why;
     d.image_changed = changed;
     d.state = m_state;
+    d.resumed_phase = m_resumed_phase;
+    d.resumed_sector = m_resumed_sector;
     return d;
 }
 
@@ -503,6 +509,11 @@ BootDecision Engine::run() {
         return d;
     }
     m_state = m_journal.state();
+    if (m_state.phase == Phase::Backup || m_state.phase == Phase::Program || m_state.phase == Phase::Rollback) {
+        // A previous boot stopped inside a copy (a reset, a power cut): this boot resumes it.
+        m_resumed_phase = m_state.phase;
+        m_resumed_sector = m_state.progress;
+    }
     bool changed = false;
     for (int step = 0; step < kMaxSteps; ++step) {
         switch (m_state.phase) {

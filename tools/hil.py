@@ -46,9 +46,10 @@ BUILDS = {'normal': ('normal', bench_fw.DEFAULT_IMAGE), 'bench': ('bench', bench
 RUN_IMAGES = tuple(BUILDS)
 # A release tag needs a passing nightly of its commit on both of these runner images.
 RELEASE_IMAGES = ('normal', GENERIC)
+# `recovery` is the H723's: its bare cases plus the fixture-driven recovery cases (M9c, D-153).
 SUITES = {'bare': IMAGES[:1], 'bare-bench': IMAGES[:2], 'nightly': IMAGES,
-          'aux-pair': (), 'fixture': IMAGES[:2]}
-SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'nightly': 3}
+          'aux-pair': (), 'fixture': IMAGES[:2], 'recovery': IMAGES[:1]}
+SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'recovery': 2, 'nightly': 3}
 # Changed paths that never select a suite: docs, native and harness unit tests
 # (hil-unit and CI cover them), and unit tests of the bench scripts.
 AFFECTED_IGNORED = ('*.md', 'firmware/test/native/', 'host/test/hil/tests/', 'host/test/bench/tests/',
@@ -147,6 +148,13 @@ H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/co
                  'host/test/hil/conftest.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini',
                  'host/test/hil/*h723*', 'host/test/hil/*conformance*',
                  'tools/hil.py', 'tools/bench_fw.py', 'tools/h723_ota.py', 'tools/stamp_h723_descriptor.py')
+# H723 paths whose changes need the recovery suite: the loader, the shared update library, the
+# OTA backend and the fixture's reset and LED paths. Not in the nightly.
+H723_RECOVERY_AFFECTED = (f'{config.FW_H723}/bootloader/', 'firmware/platforms/stm32/boot/',
+                          'firmware/components/fw_update/', 'firmware/platforms/stm32/core_os/src/ota_stm32.cpp',
+                          'firmware/platforms/stm32/flash/', 'fixture/', 'host/test/bench/fixture.py',
+                          'host/test/bench/h723_led.py', 'host/test/bench/h723_recovery.py',
+                          'host/test/hil/test_h723_recovery.py', 'tools/h723_ota.py')
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'error': 3}
 PYTEST = [sys.executable, '-m', 'pytest', '-c', str(HIL / 'pytest.ini'), '-p', 'no:cacheprovider']
 
@@ -205,7 +213,8 @@ def select_affected(base, *, worktree=False, files=None, kind='esp32s3'):
     terms = []
     matched = []
     notes = []
-    rules = ((H723_AFFECTED, 'bare', None),) if kind == 'h723' else AFFECTED_RULES
+    rules = (((H723_RECOVERY_AFFECTED, 'recovery', None), (H723_AFFECTED, 'bare', None)) if kind == 'h723'
+             else AFFECTED_RULES)
     for path in paths:
         if any(_match_pattern(path, pat) for pat in AFFECTED_IGNORED):
             continue
@@ -304,8 +313,13 @@ def selected(case, suite, kind='esp32s3'):
     needs = set(case['needs'])
     if suite == 'aux-pair':
         return 'aux-pair' in needs
+    if kind == 'h723' and 'fixture' in needs:
+        # The recovery cases need the variant, fault and hang images that only the recovery suite builds.
+        return suite == 'recovery' and case['image'] in SUITES[suite] and needs <= {'bare', 'fixture'}
     if suite == 'fixture':
         return 'fixture' in needs and case['image'] in SUITES[suite]
+    if suite == 'recovery':  # the bare H723 cases run in the same run, on the restored A
+        return kind == 'h723' and case['image'] in SUITES[suite] and needs <= {'bare'}
     return (case['image'] in SUITES[suite]
             and (suite == 'nightly' or needs <= {'bare'}))
 
@@ -674,6 +688,12 @@ class Run:
             mmap_file = self.directory / 'memory_map.json'
             shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', mmap_file)
             image_sha = file_sha(normal)
+            if self.args.suite == 'recovery':
+                # Image B and the startup-fault images, beside normal.bin for --h723-images.
+                for mode in ('variant', 'fault', 'hang'):
+                    self.note(f'Building H723 {mode} app')
+                    built = bench_fw.build_h723_app(self.directory / f'build-{mode}.log', mode)
+                    shutil.copyfile(built.path, self.directory / f'{mode}.bin')
             flash = h723_flash(board, self.device, logfile, self.lock, read_json(mmap_file), image_sha)
             return flash, dict(memory_map_sha=file_sha(mmap_file), normal_bin_sha=image_sha)
         for name in RUN_IMAGES:
@@ -742,6 +762,8 @@ class Run:
             argv += ['--firmware', firmware]
         for probe, path in self.probes.items():
             argv += [f'--probe-{probe}', str(path)]
+        if self.kind == 'h723' and self.args.suite == 'recovery':
+            argv += ['--h723-images', str(self.directory)]
         if self.args.ota_baseline and mode != GENERIC:
             argv += ['--ota-baseline', str(self.args.ota_baseline.resolve()),
                      '--ota-candidate', str(self.args.ota_candidate.resolve())]
@@ -756,7 +778,9 @@ class Run:
         if self.fixture_lock is not None:
             env[FIXTURE_LOCK_ENV] = str(self.fixture_lock.path)
             env[FIXTURE_OWNER_ENV] = self.fixture_lock.info.token
-        code = invoke(argv, batch / 'pytest.log', timeout=1800, env=env)
+        # The recovery cases run several installs each, near-capacity one included.
+        timeout = 3 * 3600 if self.args.suite == 'recovery' else 1800
+        code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env)
         if not (batch / 'session.json').is_file() or not (batch / 'junit.xml').is_file():
             raise RuntimeError(f'{name}: pytest infrastructure failed (exit {code}); see {batch}')
         session = read_json(batch / 'session.json')
@@ -790,6 +814,9 @@ class Run:
         try:
             if self.kind == 'h723':
                 self.flash.flash.allow_existing_dfu = self.recovery.get('mutated', True)
+                if (self.flash.flash.allow_existing_dfu and self.args.suite == 'recovery'
+                        and h723_reach_dfu(self.inventory, self.lock, self.directory / 'flash.log')):
+                    self.note('The loader was holding; the fixture double NRST brought it into ROM DFU (D-150)')
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
                           recovery_root=self.directory, kind=self.kind)
         except Exception as exc:
@@ -1004,6 +1031,57 @@ def run_directory(arg, lock_path=None):
     return path.resolve()
 
 
+def h723_reach_dfu(inventory, lock, log_path, *, open_fixture=None, programmer=None, sleep=sleep,
+                   hold_wait_s=None):
+    """Bring an H723 that holds in the loader into ROM DFU with the fixture's double NRST (D-150).
+
+    Only when the inventory binds the fixture to the H723, neither the CDC port nor a ROM DFU device is
+    present, and the fixture's LED trace shows a loader blink code within `hold_wait_s` (an erased app,
+    the 3-fault or 3-hang hold, an image the loader refused). A board still installing, rolling back or
+    restarting a fault image shows no hold and is left alone: a double NRST would only resume or restart
+    it, and on an unconfirmed image it starts a rollback. Returns whether it pulsed.
+    """
+    from bench import h723_recovery
+    from bench.fixture import open_fixture_for_reset
+    from bench.inventory import PortUnavailable
+
+    fixture = inventory.fixture
+    if inventory.main.kind != 'h723' or fixture is None or 'h723' not in fixture.reset_targets:
+        return False
+    if fixture.led_pin is None:
+        print('Not sending the fixture double NRST: the inventory binds no H723 LED pin to see a loader hold.')
+        return False
+    if lock.path != board_lock_path('h723'):
+        print(f'Not sending the fixture double NRST: the fixture binding uses {board_lock_path("h723")}, '
+              f'not the lock {lock.path} this command holds.')
+        return False
+    programmer = programmer or bench_fw.find_stm32_programmer()
+    hold_wait_s = h723_recovery.HOLD_WAIT_S if hold_wait_s is None else hold_wait_s
+    with Path(log_path).open('a', encoding='utf-8') as log:
+        try:
+            inventory.main.protocol.resolve()
+            return False
+        except PortUnavailable:
+            pass
+        if bench_fw.h723_wait_dfu(programmer, inventory.main.device_id, log, timeout=0) is not None:
+            return False
+        with (open_fixture or open_fixture_for_reset)(inventory, 'h723') as client:
+            hold = h723_recovery.StopAt(h723_recovery.BLINKS)
+            client.led_trace(fixture.led_pin, hold_wait_s, until=hold)
+            if not hold.found:
+                print(f'No loader blink code on the H723 LED within {hold_wait_s:g} s (still installing, rolling '
+                      'back or starting?): not sending the fixture double NRST.')
+                return False
+            target = fixture.reset_target_for('h723')
+            client.timed_reset_pulse(target)
+            sleep(h723_recovery.DOUBLE_GAP_S)  # inside the loader's 0.5 s window
+            client.timed_reset_pulse(target)
+        if bench_fw.h723_wait_dfu(programmer, inventory.main.device_id, log, timeout=10) is None:
+            raise RuntimeError('the fixture double NRST did not bring the H723 into ROM DFU. '
+                               + bench_fw.H723_HOLD_HELP)
+    return True
+
+
 def recover(args):
     directory = run_directory(args.run, args.lock_path)
     kind = selected_kind(args)
@@ -1028,6 +1106,8 @@ def recover(args):
             normal = bench_fw.h723_app_image(normal_file)
             flash = h723_flash(inventory.main, cli, flash_log, lock, read_json(mmap), record['normal_bin_sha'])
             flash.allow_existing_dfu = record.get('mutated', True)
+            if flash.allow_existing_dfu and h723_reach_dfu(inventory, lock, flash_log):
+                print('The loader was holding; the fixture double NRST brought it into ROM DFU (D-150).')
         else:
             normal = bench_fw.app_image(normal_file)
             table = directory / 'partition-table.bin'

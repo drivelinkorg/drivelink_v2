@@ -19,7 +19,9 @@ Transport and verification failures require another successful probe.
 The board must establish valid supply before initialization. The command
 layer allows 5 ms before the first flash access to cover cold-start timing.
 It uses sub-tick polling for page programming and allows the application
-delay hook to yield during sector erase polling. The application can gate
+delay hook to yield during sector erase polling. A status poll that finds the
+operation finished succeeds even when it came after the timeout, so a task
+preempted while polling does not report a finished program or erase as failed. The application can gate
 formatting with an identity, WIP, WEL and QE recheck after its blank scan.
 
 Callers serialize access and restrict operations to their assigned region.

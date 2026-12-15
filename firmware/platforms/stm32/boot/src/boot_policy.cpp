@@ -20,9 +20,14 @@ EarlyBootAction evaluateEarlyBoot(
 
     upgradeHandoffToBootPolicy(block);
     const bool dfu_requested = isDfuRequested(block);
+    // The DFU window lasts one boot at most: only a pin reset during it counts (D-150).
+    const bool window_reset =
+        (block.boot_flags & kBootFlagDfuWindow) != 0u && isExternalPinReset(cause);
+    block.boot_flags &= ~kBootFlagDfuWindow;
     block.reset_flags = cause.raw_rsr;
 
     if (entered_without_reset) {
+        block.boot_flags &= ~kBootFlagLoaderHold;
         block.dfu_request = 0u;
         block.early_pending = 0u;
         block.early_failures = 0u;
@@ -32,7 +37,8 @@ EarlyBootAction evaluateEarlyBoot(
         return EarlyBootAction::NormalizeReset;
     }
 
-    if (dfu_requested) {
+    if (dfu_requested || window_reset) {
+        block.boot_flags &= ~kBootFlagLoaderHold;
         block.dfu_request = 0u;
         block.early_pending = 0u;
         block.early_failures = 0u;
@@ -175,6 +181,39 @@ void endLoaderEngine(HandoffBlock& block) {
     refreshHandoffCrc(block);
 }
 
+void setLoaderResume(HandoffBlock& block, uint8_t phase, uint8_t sector) {
+    upgradeHandoffToBootPolicy(block);
+    const uint32_t value = (phase & 0x7u) == 0u
+                               ? 0u
+                               : ((static_cast<uint32_t>(phase & 0x7u) << kBootFlagResumePhaseShift) |
+                                  (static_cast<uint32_t>(sector) << kBootFlagResumeSectorShift));
+    block.boot_flags = (block.boot_flags & ~(kBootFlagResumePhaseMask | kBootFlagResumeSectorMask)) | value;
+    refreshHandoffCrc(block);
+}
+
+void markLoaderHold(HandoffBlock& block) {
+    upgradeHandoffToBootPolicy(block);
+    block.boot_flags = (block.boot_flags & ~kBootFlagDfuWindow) | kBootFlagLoaderHold;
+    refreshHandoffCrc(block);
+}
+
+bool openDfuWindow(HandoffBlock& block, const ResetCause& cause) {
+    upgradeHandoffToBootPolicy(block);
+    const bool open = (block.boot_flags & kBootFlagLoaderHold) != 0u && isExternalPinReset(cause);
+    block.boot_flags &= ~(kBootFlagLoaderHold | kBootFlagDfuWindow);
+    if (open) {
+        block.boot_flags |= kBootFlagDfuWindow;
+    }
+    refreshHandoffCrc(block);
+    return open;
+}
+
+void closeDfuWindow(HandoffBlock& block) {
+    upgradeHandoffToBootPolicy(block);
+    block.boot_flags &= ~kBootFlagDfuWindow;
+    refreshHandoffCrc(block);
+}
+
 LedCode appBootLedCode(const HandoffBlock& block) {
     if (!validateHandoff(block) || block.size < kHandoffBootPolicySize ||
         (block.boot_flags & kBootFlagCurrentBootCrashed) == 0u) {
@@ -191,7 +230,7 @@ void prepareDfuRequest(HandoffBlock& block) {
     upgradeHandoffToBootPolicy(block);
     block.early_pending = 0u;
     block.early_failures = 0u;
-    block.boot_flags &= ~kBootFlagCurrentBootCrashed;
+    block.boot_flags &= ~(kBootFlagCurrentBootCrashed | kBootFlagLoaderHold | kBootFlagDfuWindow);
     block.dfu_request = kDfuRequestMagic;
     block.reset_intent = static_cast<uint32_t>(ResetIntent::DfuRequest);
     refreshHandoffCrc(block);

@@ -47,12 +47,14 @@ Result W25q64::waitReady(uint32_t timeout_us, uint8_t& status)
         if (result != Result::Ok) {
             return result;
         }
-        const auto elapsed = m_transport.nowUs() - start_us;
-        if (elapsed > timeout_us || (elapsed == timeout_us && (status & kBusy))) {
-            return Result::Timeout;
-        }
+        // A finished operation counts even when this poll came late: the caller's task may have been
+        // preempted past the timeout while the flash completed.
         if ((status & kBusy) == 0) {
             return Result::Ok;
+        }
+        const auto elapsed = m_transport.nowUs() - start_us;
+        if (elapsed >= timeout_us) {
+            return Result::Timeout;
         }
         // Long erases can yield. Short page programs use a sub-tick poll.
         const uint32_t poll_us = timeout_us == kEraseTimeoutUs ? 1'000 : kStatusPollUs;

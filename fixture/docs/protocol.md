@@ -1,6 +1,8 @@
-# Fixture Protocol v2
+# Fixture Protocol v3
 
-Binary control and bulk-stream protocol between the host PC (`host/test/bench/fixture.py`) and the RP2350 (Raspberry Pi Pico 2) HIL fixture over USB CDC. This protocol is versioned independently of the DriveLink wire protocol and carries **no backward compatibility**: the host refuses any fixture whose reported `proto_ver != 2`.
+Binary control and bulk-stream protocol between the host PC (`host/test/bench/fixture.py`) and the RP2350 (Raspberry Pi Pico 2) HIL fixture over USB CDC. This protocol is versioned independently of the DriveLink wire protocol and carries **no backward compatibility**: the host refuses any fixture whose reported `proto_ver != 3`.
+
+v3 (M9c, D-149) adds `RESET_TARGET` target `2`, the WeAct MiniSTM32H723 NRST on `GP22` (open-drain, no boot line), the H723 LED sense on `GP26` (`ReadOnly`), capability bit `7` `CAP_H723_RESET`, channel roles `18`/`19` and channel kind `8`. Released reset lines keep the pad input buffer off (RP2350-E9). Nothing else changed from v2; a v2 host refuses a v3 fixture and the reverse, so reflash the fixture and update the host together.
 
 ## 1. USB Identity
 
@@ -29,7 +31,7 @@ Every packet on the USB CDC byte stream is **COBS-encoded** and terminated by a 
 - **Maximum decoded frame size:** `4 (header) + 512 (payload) + 2 (CRC) = 518` bytes (`521` bytes max COBS-encoded + `1` byte delimiter = `522` bytes).
 - **CRC-16/CCITT-FALSE:** polynomial `0x1021`, initial value `0xFFFF`, no input/output reflection, no final XOR (check value for `"123456789"` is `0x29B1`, matching `protocol/crc.hpp`). Computed over `msg_type | seq | flags | payload`.
 - **Sequence number (`seq`):** host-chosen `u16` echoed verbatim in the matching control response (`req | 0x40`). Bulk frames use a monotonic fixture sequence counter.
-- **Flags (`flags`):** `0x00` in v2. A control request with reserved bits set returns `ERR_BAD_ARG`.
+- **Flags (`flags`):** `0x00` in v3. A control request with reserved bits set returns `ERR_BAD_ARG`.
 
 ## 3. Message Type Ranges
 
@@ -58,14 +60,14 @@ The fixture enforces pin safety inside RP2350 firmware (`fixture/common/pin_poli
 
 | Pico 2 GPIOs | Policy | Allowed Operations |
 |---|---|---|
-| `GP6, GP7, GP8` (`pwm`, `dir`, `servo`), `GP2, GP3` (`loop_rx0/1`) | `ReadOnly` | `CAPTURE_*`, `GPIO_READ`, `GPIO_CONFIG(INPUT_*)`. `GPIO_CONFIG(OUTPUT)` / `GPIO_WRITE` always returns `ERR_BAD_ARG`. |
-| `GP18, GP19, GP20, GP21` (`main_en/boot`, `aux_en/boot`) | `ResetOnly` | Open-drain `RESET_TARGET` only. All `GPIO_*`, `CAPTURE_*`, `QUAD_*` ops return `ERR_BAD_ARG`. |
-| `GP9, GP10` (`enc_a`, `enc_b`), `GP0, GP1` (`loop_tx0/1`), `GP4, 5, 11, 14, 15, 22, 26–28` | `ReadWrite` | `GPIO_*` when idle; `GP9/10` also serve `QUAD_*`. Conflicting active ownership returns `ERR_BUSY`. |
+| `GP6, GP7, GP8` (`pwm`, `dir`, `servo`), `GP2, GP3` (`loop_rx0/1`), `GP26` (`h723_led`) | `ReadOnly` | `CAPTURE_*`, `GPIO_READ`, `GPIO_CONFIG(INPUT_*)`. `GPIO_CONFIG(OUTPUT)` / `GPIO_WRITE` always returns `ERR_BAD_ARG`. |
+| `GP18, GP19, GP20, GP21` (`main_en/boot`, `aux_en/boot`), `GP22` (`h723_nrst`) | `ResetOnly` | Open-drain `RESET_TARGET` only. All `GPIO_*`, `CAPTURE_*`, `QUAD_*` ops return `ERR_BAD_ARG`. |
+| `GP9, GP10` (`enc_a`, `enc_b`), `GP0, GP1` (`loop_tx0/1`), `GP4, 5, 11, 14, 15, 27, 28` | `ReadWrite` | `GPIO_*` when idle; `GP9/10` also serve `QUAD_*`. Conflicting active ownership returns `ERR_BUSY`. |
 | `GP12, 13, 16, 17, 25` & unmapped GPIOs | `Reserved` | Output operations return `ERR_BAD_ARG`. |
 
 On USB reset, unmount, suspend, CDC DTR drop (`!dtr`), or before `REBOOT_TO_BOOTSEL`, firmware runs `safeReleaseAllOutputs()`: stops quadrature and capture PIO/DMA, returns `GP9`, `GP10`, and all driven GPIOs to Hi-Z `GPIO_IN` (pulls disabled), and releases all open-drain reset lines. Command dispatch requires a live CDC session, and a session change cancels in-flight stimulus and discards queued requests.
 
-## 6. Control Messages (v2)
+## 6. Control Messages (v3)
 
 All multi-byte integers are **little-endian**.
 
@@ -74,7 +76,7 @@ All multi-byte integers are **little-endian**.
 - **Request (`0x01`):** empty payload (`0` bytes).
 - **Response (`0x41`):**
   - `status u8` (`0` = `OK`)
-  - `proto_ver u16` (`2`)
+  - `proto_ver u16` (`3`)
   - `sys_clk_hz u32` (nominal `150000000`)
   - `capture_tick_hz u32` (`sys_clk_hz / 5`, nominal `30000000` = `33.33 ns/tick`, exact `30 ticks/µs`)
   - `capabilities u32`:
@@ -85,27 +87,28 @@ All multi-byte integers are **little-endian**.
     - bit `4` (`0x0010`): `CAP_GPIO`
     - bit `5` (`0x0020`): `CAP_QUADRATURE`
     - bit `6` (`0x0040`): `CAP_CLOCK`
-    - bits `7..31`: reserved
+    - bit `7` (`0x0080`): `CAP_H723_RESET` (`RESET_TARGET` target `2` and the `GP26` LED sense)
+    - bits `8..31`: reserved
   - `board_id u8[8]` (8-byte Pico unique board ID, matching USB serial in big-endian byte order)
   - `fw_ver_len u8` (`1..64`)
   - `fw_ver u8[fw_ver_len]` (UTF-8 string from root `VERSION`, e.g. `0.3.2+g1234567`)
   - `channel_count u8`
   - `channels[channel_count]`, each 4 bytes:
-    - `role_id u8` (`1=LOOP_TX0` .. `17=UART_RX`)
-    - `kind u8` (`1=SELF_QUAL_TX` .. `7=UART`)
+    - `role_id u8` (`1=LOOP_TX0` .. `17=UART_RX`, `18=H723_NRST`, `19=H723_LED`)
+    - `kind u8` (`1=SELF_QUAL_TX` .. `7=UART`, `8=SENSE_IN`: a plain digital input read with `GPIO_READ`)
     - `pin_a u8` (RP2350 GPIO number, `0xFF` if unused)
     - `pin_b u8` (companion RP2350 GPIO number, `0xFF` if unused)
 
 ### 6.2 `RESET_TARGET` (`0x02` / `0x42`)
 
-Drives target `EN` and `BOOT` (`GPIO0`) strictly **open-drain** (low or Hi-Z input).
+Drives target `EN` (or `NRST`) and `BOOT` (`GPIO0`) strictly **open-drain** (low or Hi-Z input). A released line has the pad input buffer off.
 
 - **Request (`0x02`, 6 bytes):**
-  - `target_id u8`: `0` = S3 main (`GP18` EN, `GP19` BOOT), `1` = S3 aux (`GP20` EN, `GP21` BOOT); `2+` reserved (`ERR_BAD_ARG`).
+  - `target_id u8`: `0` = S3 main (`GP18` EN, `GP19` BOOT), `1` = S3 aux (`GP20` EN, `GP21` BOOT), `2` = WeAct H723 (`GP22` NRST, no BOOT line); `3+` reserved (`ERR_BAD_ARG`). Target `2` accepts `RELEASE`, `PULSE_RESET` and `HOLD_RESET`; `ENTER_BOOTLOADER` returns `ERR_BAD_ARG` with nothing driven (BOOT0 is active-high and stays manual).
   - `action u8`: `0=RELEASE`, `1=PULSE_RESET`, `2=ENTER_BOOTLOADER`, `3=HOLD_RESET`.
   - `pulse_ms u16` (`1..5000`; `0` rejected as `ERR_BAD_ARG`)
   - `boot_hold_ms u16` (`0..5000`; used by `ENTER_BOOTLOADER`)
-- **Response (`0x42`, 3 bytes):** `status u8 | target_id u8 | lines_state u8` (bit `0` = EN low, bit `1` = BOOT low).
+- **Response (`0x42`, 3 bytes):** `status u8 | target_id u8 | lines_state u8` (bit `0` = EN or NRST low, bit `1` = BOOT low; always `0` for target `2`).
 
 ### 6.3 `SELF_QUAL` (`0x03` / `0x43`)
 
@@ -221,7 +224,7 @@ Snapshots active capture summaries without stopping capture. Resetting a summary
 | `max_high_ticks` | `u32` | Maximum complete high-pulse width (`0` if none) |
 | `high_sum_ticks` | `u64` | Sum of complete high-pulse widths |
 
-## 7. Bulk Stream Messages (v2)
+## 7. Bulk Stream Messages (v3)
 
 ### 7.1 `BULK_EDGE_STREAM` (`0x81`, Fixture → Host)
 

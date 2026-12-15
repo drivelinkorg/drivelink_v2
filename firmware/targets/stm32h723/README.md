@@ -108,7 +108,7 @@ placed in static DTCM `.bss` outside the MSP region.
 | 14 blinks | `LoaderNoAppNorFail` (no valid app and the external NOR did not answer) |
 | Steady `400 ms` on, `100 ms` off | `UpdateInstalling` (the loader is copying an update into internal flash) |
 | Steady `100 ms` on, `400 ms` off | `UpdateRollingBack` (the loader is restoring the previous app) |
-| Fast 10 Hz (`50 ms` on/off) | `DfuArming` (K1 held `1.5–2.0 s`; hold `>= 2.0 s` requests ROM DFU + resets) |
+| Fast 10 Hz (`50 ms` on/off) | `DfuArming` (K1 held `1.5–2.0 s`; hold `>= 2.0 s` requests ROM DFU + resets). Also the `0.5 s` window after an NRST that ends a hold: a second NRST inside it requests ROM DFU (D-150) |
 
 Self-test images also use 11 to 13 blinks for their pass and fail results.
 
@@ -142,6 +142,22 @@ instead of resetting forever. A pin reset or power cycle tries again. Erase
 and program waits are bounded, so a wedged flash interface fails the step
 instead of hanging. ROM DFU (K1 for two seconds, or BOOT0) recovers an erased
 or damaged app.
+
+**Double NRST into ROM DFU (D-150).** Before any hold (2, 7, 8, 10 or 14
+blinks, the 3-fault and 3-hang holds included) the loader marks the hold in
+the SRAM4 handoff record. A pin reset that finds the mark opens a `0.5 s`
+window showing the DFU arming pattern. A second pin reset inside it enters
+ROM DFU; otherwise the loader clears the mark and tries again as before.
+Power-on, software, watchdog and low-power resets ignore the mark. The RP2350 fixture
+sends the two pulses `0.2 s` apart on the bench; by hand, two quick NRST
+presses do the same.
+
+**Resumed step (D-154).** When the loader resumed an interrupted install or
+rollback, it records the journal phase and the 128 KB sector in the handoff
+record, and the app reports the warning diag `OtaLoaderResumed` once at boot
+(arg0 1 install or 2 rollback, arg1 the phase and sector). The journal cannot
+tell a cut from one other case: a finished install whose Trial record failed
+to write twice also resumes, in phase 3 with the sector past the image.
 
 `bench_fw.py h723 --app-only --via-port` and the H723 HIL runner update the
 app over OTA when the board allows it and fall back to ROM DFU otherwise
@@ -242,6 +258,12 @@ python tools/validate.py --only fw-h723-package
 # A bench image (each in its own build directory): fault, hang, selftest,
 # starve, late-start, tim5-stall or crash
 python tools/bench_fw.py h723 --app-only --erase --startup-test crash
+
+# Image B for the M9c recovery cases: the normal app with "+b" in its version
+python tools/bench_fw.py h723 --app-only --erase --startup-test variant
+
+# The fixture-driven recovery cases (WeAct NRST on Pico GP22, PE3 read on GP26)
+python tools/hil.py run --board h723 --suite recovery
 ```
 
 Task priorities (D-119, `stm32_core_os/priorities.hpp`): supervisor 31,

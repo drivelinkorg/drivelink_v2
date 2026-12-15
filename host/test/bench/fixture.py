@@ -1,4 +1,4 @@
-"""Host client, binary protocol v2 codec, and reduction helpers for the RP2350 HIL fixture."""
+"""Host client, binary protocol v3 codec, and reduction helpers for the RP2350 HIL fixture."""
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
@@ -15,7 +15,7 @@ from .endpoints import find_port
 if TYPE_CHECKING:
     from .inventory import Inventory
 
-PROTO_VERSION = 2
+PROTO_VERSION = 3
 CAPTURE_CYCLES_PER_TICK = 5
 MAX_CAPTURE_CHANNELS = 4
 MAX_BULK_EDGE_WORDS = 120
@@ -85,6 +85,7 @@ class Capability(IntFlag):
     GPIO = 1 << 4
     QUADRATURE = 1 << 5
     CLOCK = 1 << 6
+    H723_RESET = 1 << 7
 
 
 class ResetAction(IntEnum):
@@ -112,6 +113,8 @@ class ChannelRole(IntEnum):
     IMU_SCL = 15
     UART_TX = 16
     UART_RX = 17
+    H723_NRST = 18
+    H723_LED = 19
 
 
 class ChannelKind(IntEnum):
@@ -122,6 +125,7 @@ class ChannelKind(IntEnum):
     QUAD_OUT = 5
     I2C_TARGET = 6
     UART = 7
+    SENSE_IN = 8
 
 
 class GpioMode(IntEnum):
@@ -946,6 +950,7 @@ class FixtureClient:
         self._bulk_error: Exception | None = None
         self._discard_until_delimiter = False
         self._reset_target_id: int | None = None
+        self._reset_board_kind = 'esp32s3'
         self._reset_may_be_asserted = False
         self._opened = False
 
@@ -1179,7 +1184,7 @@ class FixtureClient:
 
             if target_id != self._reset_target_id:
                 raise FixtureError('physical reset requires the matching inventory binding')
-            require_fixture_reset_locks()
+            require_fixture_reset_locks(self._reset_board_kind)
         req = struct.pack('<BBHH', target_id, int(action), pulse_ms, boot_hold_ms)
         timeout = max(self.timeout_s, (pulse_ms + boot_hold_ms) / 1000.0 + 2.0)
         if action != ResetAction.RELEASE:
@@ -1219,6 +1224,54 @@ class FixtureClient:
         req = struct.pack('<I', pin_mask & 0xFFFFFFFF)
         payload = self._request(MsgType.GPIO_READ_REQ, req)
         return decode_gpio_read_payload(payload)
+
+    def led_trace(
+        self,
+        pin: int,
+        duration_s: float,
+        *,
+        interval_s: float = 0.005,
+        sleep: Callable[[float], None] = time.sleep,
+        monotonic: Callable[[], float] = time.monotonic,
+        until: Callable[[list[tuple[int, int]]], bool] | None = None,
+    ) -> list[tuple[int, int]]:
+        """Poll `GPIO_READ` on one input pin for `duration_s`; return `(fixture uptime_us, level)` samples.
+
+        About 200 Hz by default (Fixture Protocol v3, M9c). The stamps are the fixture's own clock, the
+        same clock `timed_reset_pulse()` brackets an NRST pulse with, so a decoded LED pattern and a
+        pulse can be compared directly. A missed poll only widens the gap between two samples.
+
+        `until(samples)` runs after each sample and may use this client (an NRST pulse at a moment
+        the trace shows); the trace ends early when it returns true.
+        """
+        if duration_s <= 0 or interval_s <= 0:
+            raise ValueError('led_trace needs a positive duration and interval')
+        self.gpio_config(pin, GpioMode.INPUT_HIZ)
+        mask = 1 << pin
+        samples: list[tuple[int, int]] = []
+        end = monotonic() + duration_s
+        next_poll = monotonic()
+        while True:
+            reading = self.gpio_read(mask)
+            samples.append((reading.uptime_us, 1 if reading.levels_mask & mask else 0))
+            next_poll += interval_s
+            if until is not None and until(samples):
+                return samples
+            now = monotonic()
+            if now >= end:
+                return samples
+            if next_poll > now:
+                sleep(min(next_poll, end) - now)
+            else:
+                next_poll = now
+
+    def timed_reset_pulse(self, target_id: int, *, pulse_ms: int = 20) -> tuple[int, int]:
+        """`PULSE_RESET` bracketed by `GET_CLOCK`: return the fixture uptimes just before and after it."""
+        before = self.get_clock().uptime_us
+        result = self.reset_target(target_id, ResetAction.PULSE_RESET, pulse_ms=pulse_ms)
+        if result.lines_state:
+            raise FixtureError('fixture reset line still asserted after the pulse')
+        return before, self.get_clock().uptime_us
 
     def gpio_write(self, pin: int, level: int) -> GpioWriteResult:
         req = struct.pack('<2B', pin, level)
@@ -1373,19 +1426,27 @@ class FixtureClient:
 
 @contextmanager
 def open_fixture_for_reset(inventory: Inventory, board: str = 'main') -> Iterator[FixtureClient]:
-    """Bind a declared S3 reset target while holding target then fixture locks."""
-    from .lock import (BenchLock, bench_lock_path, fixture_lock_path, require_bench_access,
+    """Bind a declared reset target while holding the target's board lock, then the fixture lock.
+
+    `board` is `main` or `aux` (S3 EN, `bench.lock`) or `h723` (the WeAct NRST, target 2,
+    `bench-h723.lock`, Fixture Protocol v3).
+    """
+    from .lock import (BenchLock, board_lock_path, fixture_lock_path, require_board_access,
                        require_fixture_access)
 
     fixture = inventory.fixture
     if fixture is None or fixture.board_id is None:
         raise FixtureError('fixture reset requires inventory with a Pico board identity')
-    target_id = fixture.reset_target_for(board)
-    board_path, fixture_path = bench_lock_path(), fixture_lock_path()
+    try:
+        target_id = fixture.reset_target_for(board)
+    except ValueError as exc:
+        raise FixtureError(str(exc)) from exc
+    kind = 'h723' if board == 'h723' else 'esp32s3'
+    board_path, fixture_path = board_lock_path(kind), fixture_lock_path()
     if board_path == fixture_path:
         raise FixtureError('board and fixture must have distinct lock paths')
     with ExitStack() as stack:
-        if require_bench_access(board_path) is None:
+        if require_board_access(kind, board_path) is None:
             if require_fixture_access(fixture_path) is not None:
                 raise FixtureError('acquire the target lock before the fixture lock')
             stack.enter_context(BenchLock(board_path, command='fixture reset'))
@@ -1395,5 +1456,8 @@ def open_fixture_for_reset(inventory: Inventory, board: str = 'main') -> Iterato
         hello = client.hello(expected_board_id=fixture.board_id)
         if not hello.capabilities & Capability.RESET_LINES:
             raise FixtureError('fixture does not advertise reset lines')
+        if kind == 'h723' and not hello.capabilities & Capability.H723_RESET:
+            raise FixtureError('fixture does not advertise the H723 NRST line (CAP_H723_RESET)')
         client._reset_target_id = target_id
+        client._reset_board_kind = kind
         yield client

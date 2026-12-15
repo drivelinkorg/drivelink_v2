@@ -274,9 +274,11 @@ def require_fixture_access(path=None):
     return _require_resource_access(fixture_lock_path(path), FIXTURE_OWNER_ENV)
 
 
-def require_fixture_reset_locks():
-    """Require both live S3 board and fixture ownership for a reset command."""
-    for path, access in ((bench_lock_path(), require_bench_access), (fixture_lock_path(), require_fixture_access)):
+def require_fixture_reset_locks(kind='esp32s3'):
+    """Require live ownership of the reset target's board lock and the fixture lock for a reset command."""
+    checks = ((board_lock_path(kind), lambda path: require_board_access(kind, path)),
+              (fixture_lock_path(), require_fixture_access))
+    for path, access in checks:
         if access(path) is None:
             raise BenchLockError(path, None, 'fixture reset requires the target and fixture locks')
 

@@ -199,6 +199,8 @@ LoaderUpdate runLoaderUpdate() {
     return update;
 }
 
+void resetLoaderIo() { stopLoaderIo(); }
+
 LedCode holdLedCode(const LoaderUpdate& update) {
     if (!update.engine_ran) {
         return LedCode::LoaderNoAppNorFail;
