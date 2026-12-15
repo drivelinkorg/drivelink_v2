@@ -762,12 +762,14 @@ rollback and DFU recovery passed. Still open, unloaded and pinless, with the
   and ending on the new image, pending confirmation. The hand-timed cut on
   2026-12-15 ended on the new image, but the next boot showed no install
   pattern, so it may have landed after the copy. M9c covers the resume
-  with NRST at measured offsets; a real power cut stays manual.
+  with NRST at measured offsets
+  ([M9c](#m9c-fixture-driven-h723-recovery)); a real power cut stays manual.
 - **Loader checks only the bench shows:** reads with the ECC guard on, the
   hardware CRC (a software fallback would only cost time), erase timing
   with the IWDG refreshed, the DWT cycle counter on the M7, and the NOR at
   21.3 MHz on HSI.
-- **M7 leftovers:** loader 3-fault and 3-hang holds, standalone BOOT0
+- **M7 leftovers:** loader 3-fault and 3-hang holds (M9c
+  `startup_hold`), standalone BOOT0
   recovery, `late-start` and `tim5-stall`, NOR scratch-erase reset, NCS,
   WP# and HOLD#, littlefs compaction.
 
@@ -790,3 +792,34 @@ confirm, inside the 30 s reconnect window. Still open, with the
   refuses while the board waits for confirmation; after an upload that
   fails partway, recover restores over OTA in the slot the board reports
   confirmed.
+
+## M9c fixture-driven H723 recovery
+
+Not yet run. The [M9c bench steps](../docs/bench.md#m9c-fixture-driven-recovery)
+need the WeAct NRST on Pico `GP22` with a 4.7–10 kΩ pull-up to the WeAct
+3V3, PE3 on `GP26` through 330 Ω, a common GND, the fixture reflashed to
+Protocol v3 and the `[boards.h723.fixture]` binding. Unloaded and pinless.
+
+- **HIL-H723-FIXTURE-QUAL:** an NRST pulse resets the uptime, the LED trace
+  decodes as the heartbeat, the line is released, and a Pico reboot leaves
+  the H723 running (the pull-up holds NRST).
+- **HIL-H723-INSTALL-RESET:** NRST at 15, 50 and 85 % of a calibrated
+  install; each next boot shows the install pattern again, reports
+  `OtaLoaderResumed`, and runs B pending confirmation.
+- **HIL-H723-UNCONFIRMED-ROLLBACK:** one NRST after a `--no-confirm` upload
+  rolls back to A, confirmed, in its earlier slot.
+- **HIL-H723-ROLLBACK-RESET:** a second NRST at 20 and 80 % of the rollback
+  pattern; the rollback resumes and ends on A.
+- **HIL-H723-ERASED-HOLD:** erased app, NRST, 2 blinks and no CDC; a double
+  NRST reaches ROM DFU and DFU restores A.
+- **HIL-H723-STARTUP-HOLD:** the `fault` and `hang` images hold at 7 and 8
+  blinks after three failed starts; one NRST holds again; a double NRST
+  reaches ROM DFU and DFU restores A.
+- **HIL-H723-INSTALL-TIME:** an app padded near the 896 KiB capacity; the
+  install and confirm time against the CLI's 30 s reconnect window
+  (replaces the M9b capacity item once recorded).
+
+Still by hand after M9c: a real USB power cut during an install, standalone
+BOOT0 recovery, the K1 hold into ROM DFU, and the M9a loader checks only the
+bench shows.
+

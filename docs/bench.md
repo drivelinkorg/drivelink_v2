@@ -550,7 +550,7 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
 
 The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
 [fixture/README.md](../fixture/README.md)), speaking
-[Fixture Protocol v2](../fixture/docs/protocol.md) over USB CDC
+[Fixture Protocol v3](../fixture/docs/protocol.md) over USB CDC
 (`1209:0011`, unique 16-hex serial). It is never used as an SWD `debugprobe`
 (D-39).
 
@@ -559,7 +559,7 @@ The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
   (`2E8A:000F`, bound automatically to `WINUSB` on Windows). It holds its own
   `build/hil/fixture.lock` (`DRIVELINK_FIXTURE_LOCK`), independent of the main
   S3 `bench.lock` and H723 `bench-h723.lock` (D-53). Pass `--via-port COMx` to
-  reboot a running v2 fixture into BOOTSEL via `REBOOT_TO_BOOTSEL`. Supply
+  reboot a running v3 fixture into BOOTSEL via `REBOOT_TO_BOOTSEL`. Supply
   its 16-hex `--serial`; the command verifies that the CDC board matches it.
   To migrate a v1 fixture, enter BOOTSEL on the Pico and flash with `--serial`.
 - **Open-drain reset & boot invariant:** `GP18`/`GP19` (S3 main `EN`/`GPIO0`)
@@ -567,7 +567,8 @@ The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
   only toggle low (`0`) ↔ Hi-Z; they never drive 3.3 V. Always ask before
   toggling `EN`/`GPIO0` on a board. For fixture-driven reset, acquire the
   target's `bench.lock` before `fixture.lock` and use the inventory reset
-  binding. The shipped bindings are for the S3 main and S3 aux only.
+  binding. The shipped bindings are the S3 main, the S3 aux and, since M9c,
+  the WeAct H723 NRST on `GP22` (target 2) with its LED read on `GP26`.
 - **Harness v1 pinout:** every signal and reset line carries a `330 Ω` series
   resistor and a common GND. The resistors limit current if a GPIO is
   accidentally configured as an output and drives against the other board.
@@ -584,6 +585,7 @@ The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
 | `enc_a`, `enc_b` | `17`, `18` | `GP9`, `GP10` (quadrature out) | C2 |
 | `imu_sda`, `imu_scl` | `8`, `9` | `GP12`, `GP13` (I2C target) | D2 |
 | `uart_tx`, `uart_rx` | `47`, `21` | `GP17`, `GP16` (`UART0`) | D3 |
+| `h723_nrst`, `h723_led` | WeAct NRST, PE3 | `GP22` (open-drain), `GP26` (read, `330 Ω`) | M9c |
 
 
 ### M7a CDC and startup recovery
@@ -813,3 +815,71 @@ held by each tool, and the layout, params and build recorded first.
 Expected deferrals: the second flash variant (needs a board with the other
 part), the blank-NOR first format (wipes the saved layout; ask first) and a
 boot with the hardware IWDG (needs an option-byte change; ask first).
+
+### M9c fixture-driven recovery
+
+The RP2350 fixture resets the WeAct and reads its LED, so the install,
+rollback and hold checks of M9a run as HIL cases
+([plan](../plans/multi_controller/phase-m9c.md)). The board stays unloaded
+and pinless with the drive supply off.
+
+Wiring, once, with both boards unplugged. K1 and BOOT0 stay manual: both are
+active-high and the fixture never drives 3.3 V onto a target pin.
+
+| From | To | Notes |
+|---|---|---|
+| Pico `GP22` | WeAct NRST | Open-drain: the fixture pulls low or releases. `RESET_TARGET` target 2. |
+| WeAct NRST | WeAct 3V3 through 4.7–10 kΩ | Holds NRST high while the Pico reboots, when its pads come up pulled down. |
+| WeAct PE3 | Pico `GP26` through 330 Ω | The loader and app LED, active-high, read only. |
+| WeAct GND | Pico GND | Common reference. |
+
+Then reflash the fixture (`python tools/bench_fw.py fixture --serial <serial>`
+from BOOTSEL: the host refuses a v2 fixture) and add the binding to the
+WeAct's entry in `bench.local.toml`:
+
+```toml
+[boards.h723.equipment]
+tags = ["bare", "fixture"]
+
+[boards.h723.fixture]
+reset_target = 2
+led = 26
+```
+
+The shared `[fixture]` table names the Pico as for the S3. Without the
+binding the recovery cases report deferred.
+
+`python tools/hil.py run --board h723 --suite recovery` builds image B (the
+`variant` startup mode: the normal app with `+b` in its version, so its ELF
+differs), the `fault` and `hang` images, and runs, in order:
+
+- `h723_fixture_qual`: an NRST pulse resets the uptime and a 5 s trace
+  decodes as the heartbeat. Run it alone first with `--only qual`.
+- `install_reset[early, middle, late]`: a calibration install of B times the
+  install pattern, then an NRST at 15, 50 and 85 % of it. The next boot shows
+  the install pattern again, the app reports `OtaLoaderResumed`, and B runs
+  pending confirmation.
+- `unconfirmed_rollback` and `rollback_reset[early, late]`: B uploaded with
+  `--no-confirm`, one NRST starts the rollback, and a second NRST at 20 or
+  80 % of it. A runs confirmed in its earlier slot.
+- `erased_app_hold`: the app sectors erased over ROM DFU, NRST, the LED
+  shows 2 blinks and no CDC port appears. A double NRST (two pulses 0.2 s
+  apart) brings the loader into ROM DFU (D-150) and DFU restores A.
+- `startup_hold[fault, hang]`: the `fault` or `hang` image over DFU; after
+  the third failed start the LED shows 7 blinks (usage fault) or 8
+  (watchdog). One NRST retries and holds again; the double NRST reaches ROM
+  DFU and DFU restores A.
+- `install_time_capacity`: B padded to about 4 KB under the 896 KiB app
+  capacity. The install time from the LED and the confirm are recorded
+  against the CLI's 30 s reconnect window; a longer time is recorded, not
+  failed.
+
+The bare H723 cases run after them in the same run. Each case saves its LED
+traces (`led-NN-*.json`) with its evidence and ends with A running confirmed.
+If a run stops with the loader holding (a blink code and no CDC port),
+`python tools/hil.py recover <run>` sends the double NRST itself when the
+inventory has the binding, then restores A over ROM DFU.
+
+Checks that stay by hand: a real USB power cut during an install (the
+brown-out case), standalone BOOT0 recovery, the K1 hold into ROM DFU, and the
+M7 leftovers in the hardware checklist.

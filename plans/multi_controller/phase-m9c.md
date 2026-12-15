@@ -93,7 +93,7 @@ K1 and BOOT0 stay manual: both are active-high, and the fixture never drives
    - `erased_app_hold`: app erased over reboot-to-loader DFU, NRST, the LED
      shows 2 blinks and no CDC enumerates; a double NRST reaches ROM DFU and
      the runner restores A over DFU.
-   - `fault_hold`, `hang_hold`: the `fault` and `hang` startup-test images
+   - `startup_hold[fault, hang]`: the `fault` and `hang` startup-test images
      over DFU; after the third failure the LED shows 7 blinks (usage fault)
      or 8 (watchdog); one NRST retries and holds again; a double NRST
      reaches ROM DFU and the runner restores A.
@@ -137,7 +137,7 @@ K1 and BOOT0 stay manual: both are active-high, and the fixture never drives
 | P0 | By hand | Unplug both boards, wire as above, plug back in. |
 | P1 | Tools | `python tools/bench_fw.py fixture` (reboot to BOOTSEL and picotool). Add the H723 fixture lines to `bench.local.toml` (show the diff first). |
 | P2 | Tools | `python tools/bench_fw.py h723 --via-port COM10` flashes the new loader and app over reboot-to-loader and ROM DFU. |
-| P3 | Tools | `hil.py run --board h723 --suite recovery -k qual`, and a Pico reboot (P1 again) while the H723 keeps its uptime. |
+| P3 | Tools | `hil.py run --board h723 --suite recovery --only qual`, and a Pico reboot (P1 again) while the H723 keeps its uptime. |
 | P4 | Tools | `hil.py run --board h723 --suite recovery`; fix, push and rerun until it passes. |
 | P5 | Tools | `hil.py run --board h723 --suite bare`, `hil.py review`; restore A, layout, params and disarm, and compare with the starting state. |
 | P6 | Tools | Hardware log rows, checklist entries, numbers in the PR description, pushed to the branch. |
