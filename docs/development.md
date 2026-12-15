@@ -271,7 +271,8 @@ fix (`--for quick|fw|host|bench|all`, `--json`; exit 0 or 2); every goal
 also checks that the `AGENTS.md` files are symlinks, and `bench` checks
 `bench.local.toml`, its ports and the bench lock path. `--write-presets`
 writes the gitignored `host/superbuild/CMakeUserPresets.json` with
-`windows-mingw-local` presets at this PC's Qt, for an IDE.
+`windows-mingw-local` presets at this PC's Qt, for an IDE, and `--write-jtag`
+writes `drivelink.jtagGdb` into `.vscode/settings.json` from ESP-IDF.
 
 ## Validation (`tools/validate.py`)
 
@@ -294,7 +295,7 @@ One script holds the list of checks and their commands. CI calls it with `--only
 | `ros-jazzy` | The `ros` steps on ROS 2 Jazzy (Ubuntu 24.04, GCC 13) in Docker: `tools/ros.Dockerfile` builds `drivelink-ros:jazzy` (`ros:jazzy` plus `setup_linux.sh ros`, cached by Docker), then each phase runs with the checkout mounted read-only and the build in the `drivelink-ros-jazzy` volume | Needs Docker (Docker Desktop on Windows; the check names the fix when it is stopped). CI runs `ros` in `ros:jazzy` instead |
 | `ros-deb` | `tools/package_ros.py` stages the five ROS packages, runs Bloom and builds the Debian binaries. It checks the resulting names, versions and exact dependencies between the DriveLink ROS packages. Local packages go in `build/ros-debs/<distro>/` | Docker with the Lyrical and Jazzy images and the `ros-deb` profile. CI runs on the native amd64 and arm64 runners |
 | `ros-deb-install` | Builds the Ubuntu 24.04 CLI and agent packages, combines them with the Ubuntu 26.04 `deb` output and the two `ros-deb` outputs, and signs the repository with a test key. It then installs from the signed repo and runs the bringup launch against the installed agent and vdev in both distros | Docker with clean ROS images. Locally run `--only deb ros-deb ros-deb-install` from Ubuntu 26.04 or Windows with WSL set up for the `deb` check. CI tests from the signed `apt-repo` artifact on each architecture |
-| `fw-s3`, `fw-s3-hil-app` | `idf.py build` of the firmware and the HIL test app, each from inside its app, failing on any `warning:` | ESP-IDF: the caller's export if there is one. Otherwise, on Windows, `export.ps1` with the two fixes of this guide |
+| `fw-s3`, `fw-s3-hil-app` | `idf.py build` of the firmware and the HIL test app, each from inside its app, failing on any `warning:` | ESP-IDF: the caller's export if there is one. Otherwise, on Windows, `export.ps1` using `workspace.local.toml` or the environment |
 | `aux-s3` | `idf.py build` of the ESP32-S3 aux target twice, its SPI and its I2C board file (`build/spi`, `build/i2c` inside the target), failing on any `warning:` | As `fw-s3` |
 | `fw-s3-package` | `idf.py reconfigure build` of the firmware (the version is read at configure time), then `tools/package_fw.py`: checks the app image's embedded version and project name, and writes `build/firmware/drivelink-firmware-<version>/` (a merged image for 0x0, the parts at their offsets, the OTA app, the ELF, `flash_args.json`, `README.txt`, `LICENSE.txt`, `NOTICE.txt`, `firmware/targets/esp32s3/notices/THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`) | As `fw-s3` (esptool comes with ESP-IDF) |
 | `fw-h723` | Configures and builds `firmware/targets/stm32h723` (`drivelink_h723_loader` and `drivelink_h723_app`) with Ninja and `arm-none-eabi-gcc`, failing on any `warning:` | Arm GNU Toolchain `14.3.rel1` (`tools/setup_windows.py arm` / `tools/setup_linux.sh arm`), CMake and Ninja |
@@ -686,7 +687,7 @@ held-out residual/drift gates; run idle and `--traffic` for the CH343.
 ## Guarded bench builds
 
 Use `python tools/bench_fw.py <mode>` rather than editing the normal sdkconfig.
-The helper exports IDF; flashing modes default to COM3 (`--port` overrides it).
+The helper exports IDF; flashing modes default to `auto` (`--port` overrides it).
 Read the [bench ports and traps](bench.md) and check the [board state](../plans/hardware-checklist.md#board-state) before a run.
 `--dry-run` after a subcommand prints its commands without exporting IDF,
 building or flashing. Logs are in `build/bench_fw/<mode>.log`.
@@ -750,8 +751,9 @@ python tools/jtag.py break core::Loop::applyStaged --count 3 --dump xTickCount
   Ctrl+C or a killed OpenOCD. The log is `build/jtag/openocd.log`.
 - **VS Code** (C/C++ extension): "JTAG: start server and attach" starts the
   server, attaches and stops the server afterwards. "JTAG: attach to a running
-  server" uses one you started. The committed `.vscode/launch.json` names the GDB
-  of a default ESP-IDF 5.5.2 install. The ESP-IDF extension's own debugger
+  server" uses one you started. Run `python tools/doctor.py --write-jtag` once
+  to write `drivelink.jtagGdb` into `.vscode/settings.json` for
+  `.vscode/launch.json`. The ESP-IDF extension's own debugger
   bypasses the ELF check and `tools/jtag/openocd.cfg`; don't use it.
 - `validate.py` never runs the tool; `gen` runs its tests.
 

@@ -144,21 +144,28 @@ its user, then, back in this folder:
 wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh host
 ```
 
-Another distro works if you set `DRIVELINK_WSL_DISTRO` to its name.
+Make `Ubuntu-26.04` the default WSL distro (`wsl -s Ubuntu-26.04`) if another
+distro is already installed, or set `DRIVELINK_WSL_DISTRO=Ubuntu-26.04`.
+`setup_linux.sh host` does not install `python3-serial`; Windows checks in
+WSL don't need it, while running `python3 tools/doctor.py` inside WSL also
+needs `wsl -d Ubuntu-26.04 -u root apt-get install -y python3-serial`.
 
 ### 9. Optional tools
 
 Only for the checks and jobs that need them:
 
-- **Installer** (`validate.py --only installer`): [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+- **Installer** (`validate.py --only installer`): [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+  (`winget install --id JRSoftware.InnoSetup -e`).
 - **STM32H723 firmware and the RP2350 fixture:** `python tools/setup_windows.py arm`,
   then `pico` and `picotool` for the fixture; to flash the H723,
-  [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html).
+  [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html)
+  (if installed outside `Program Files`, set `DRIVELINK_STM32_PROGRAMMER_CLI`
+  to `STM32_Programmer_CLI.exe` or pass `--programmer`).
 - **Compiler cache:** `python tools/setup_windows.py ccache`.
 - **The guide** (`guide/`): Node 22, as in `guide/.nvmrc`, from
   [nodejs.org](https://nodejs.org/en/download).
 - **Bench:** copy `docs/bench.example.toml` to `bench.local.toml` as
-  [bench.md](bench.md) says.
+  [bench.md](bench.md) says, then check with `python tools/doctor.py --for bench`.
 
 ### 10. Check
 
@@ -166,15 +173,19 @@ Only for the checks and jobs that need them:
 python tools/doctor.py --for all
 ```
 
-Every line should be `ok` or `info`. Then run the checks:
+Every line should be `ok` or `info`. If Qt is not in `C:\Qt`, run
+`python tools/doctor.py --write-presets` for an IDE; for VS Code JTAG
+debugging, run `python tools/doctor.py --write-jtag`. Then run the checks:
 
 ```powershell setup-windows validate
 python tools/validate.py quick
 python tools/validate.py --only fw-s3
 ```
 
-`validate.py` exports ESP-IDF itself on Windows. For `idf.py` by hand, run
-`. "$IdfDir\export.ps1"` first, with `$env:IDF_TOOLS_PATH` set as in step 6.
+`validate.py` and `tools/dev.py fw` export ESP-IDF themselves using
+`workspace.local.toml`. For `idf.py` by hand, run `. "$IdfDir\export.ps1"`
+first, with `$env:IDF_TOOLS_PATH` (and `$env:PATH` if `esp_idf.python` is set)
+matching your setup.
 
 ## Native Linux
 
@@ -253,8 +264,9 @@ The doctor's `fix:` line names the command. Known cases:
   `esp_idf.python` at the Python that built it (for example
   `C:/Espressif/tools/idf-python/3.11.2`), in `workspace.local.toml`. An
   `IDF_TOOLS_PATH` variable comes before the file, so clear it if it names
-  another folder.
+  another folder and open a new terminal (or restart VS Code) so running shells
+  stop inheriting the old value.
 - **`AGENTS.md` files are plain text, not links.** Git checked them out
   without symlinks: turn on Developer Mode, run `git config core.symlinks true`,
-  then `git checkout -- .` for the files the doctor names.
+  then `git checkout -- <files>` for the files the doctor names.
 - **MSYS2's GCC is older than 16.** Update MSYS2 (step 5's `pacman -Syuu` lines).

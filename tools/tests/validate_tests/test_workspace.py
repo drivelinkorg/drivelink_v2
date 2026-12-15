@@ -77,21 +77,32 @@ class OrderTest(Folder):
         self.assertEqual(workspace.setting_path('D:/Qt/6.12.0/mingw_64'), Path('D:/Qt/6.12.0/mingw_64'))
         self.assertEqual(workspace.setting_path('D:\\Qt'), Path('D:\\Qt'))
 
+    def test_default_windows_install_folders_are_unchanged(self):
+        self.assertEqual(workspace.PRESET_QT_ROOT, Path('C:/Qt/6.12.0/mingw_64'))
+        self.assertEqual(workspace.DEFAULT_UCRT_BIN, Path('C:/msys64/ucrt64/bin'))
+        self.assertEqual(workspace.DEFAULT_IDF_WIN_DIRS, (
+            Path(f'C:/esp/v{workspace.IDF_VERSION}/esp-idf'),
+            Path(f'C:/Espressif/frameworks/esp-idf-v{workspace.IDF_VERSION}'),
+        ))
+
 
 class IdfToolsEnvTest(Folder):
-    """toolchains.idf_tools_env: the local file's ESP-IDF keys, and today's workarounds without them."""
+    """toolchains.idf_tools_env: ESP-IDF tools folder and Python from variable or local file."""
 
-    def test_without_settings_a_tools_path_lacking_python_env_becomes_home(self):
-        env = toolchains.idf_tools_env({'IDF_TOOLS_PATH': str(self.make('bare')), 'PATH': 'x'})
-        self.assertEqual(env['IDF_TOOLS_PATH'], str(self.root / '.espressif'))
+    def test_without_settings_env_is_left_for_esp_idf(self):
+        bare = self.make('bare')
+        env = toolchains.idf_tools_env({'IDF_TOOLS_PATH': str(bare), 'PATH': 'x'})
+        self.assertEqual(env['IDF_TOOLS_PATH'], str(bare))
+        self.assertEqual(env['PATH'], 'x')
+        plain = toolchains.idf_tools_env({'PATH': 'x'})
+        self.assertNotIn('IDF_TOOLS_PATH', plain)
+        self.assertEqual(plain['PATH'], 'x')
 
-    def test_a_tools_path_with_python_env_is_kept(self):
-        tools = self.make('tools')
-        (tools / 'python_env').mkdir()
-        env = toolchains.idf_tools_env({'IDF_TOOLS_PATH': str(tools), 'PATH': 'x'})
-        self.assertEqual(env['IDF_TOOLS_PATH'], str(tools))
+    def test_a_missing_tools_path_variable_stops(self):
+        with self.assertRaisesRegex(config.Unavailable, 'IDF_TOOLS_PATH'):
+            toolchains.idf_tools_env({'IDF_TOOLS_PATH': str(self.root / 'gone'), 'PATH': 'x'})
 
-    def test_local_file_keys_win_over_the_workarounds(self):
+    def test_local_file_keys_apply_tools_path_and_python(self):
         tools = self.make('Espressif')
         python = self.make('Espressif', 'tools', 'idf-python', '3.11.2')
         self.local(f'[esp_idf]\ntools_path = "{tools.as_posix()}"\npython = "{python.as_posix()}"\n')
@@ -143,6 +154,20 @@ class LocalFileTest(Folder):
 
 
 class DetectionTest(Folder):
+    def setUp(self):
+        super().setUp()
+        for attr, fake in (
+            ('PRESET_QT_ROOT', self.root / 'default-qt/6.12.0/mingw_64'),
+            ('DEFAULT_UCRT_BIN', self.root / 'default-msys2/ucrt64/bin'),
+            ('DEFAULT_IDF_WIN_DIRS', (
+                self.root / 'default-esp/v5.5.2/esp-idf',
+                self.root / 'default-espressif/frameworks/esp-idf-v5.5.2',
+            )),
+        ):
+            patcher = mock.patch.object(workspace, attr, fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def windows(self, path=''):
         return mock.patch.object(config, 'WINDOWS', True), {'PATH': path}
 
@@ -209,8 +234,8 @@ class DetectionTest(Folder):
     def test_esp_idf_order(self):
         with mock.patch.object(config, 'WINDOWS', True):
             tried = workspace.resolve('esp_idf.path', env={}).tried
-        self.assertEqual(tried, (self.root / 'esp/v5.5.2/esp-idf', Path('C:/esp/v5.5.2/esp-idf'),
-                                 Path('C:/Espressif/frameworks/esp-idf-v5.5.2'), self.root / 'esp/esp-idf'))
+        self.assertEqual(tried, (self.root / 'esp/v5.5.2/esp-idf', *workspace.DEFAULT_IDF_WIN_DIRS,
+                                 self.root / 'esp/esp-idf'))
         latest = self.make('esp', 'esp-idf')
         self.assertEqual(workspace.resolve('esp_idf.path', env={}).path, latest)
 
@@ -221,7 +246,7 @@ class DetectionTest(Folder):
     def test_the_fix_line_names_where_it_looked_and_how_to_set_it(self):
         with mock.patch.object(config, 'WINDOWS', True):
             line = workspace.fix(workspace.resolve('qt.root', env={}))
-        self.assertIn('C:/Qt/6.12.0/mingw_64', line)
+        self.assertIn(workspace.PRESET_QT_ROOT.as_posix(), line)
         self.assertIn('qt.root in workspace.local.toml', line)
         self.assertIn('DRIVELINK_QT_ROOT', line)
 

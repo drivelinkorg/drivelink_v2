@@ -218,7 +218,7 @@ class PicoSdkToolchainTest(unittest.TestCase):
             self.assertTrue(steps[1].warning_free)
 
             (sdk_dir / 'pico_sdk_version.cmake').write_text('set(PICO_SDK_VERSION_MAJOR 1)\n', encoding='utf-8')
-            with mock.patch.object(config, 'WINDOWS', True), \
+            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(), \
                     mock.patch.object(toolchains, 'arm_toolchain_env', return_value={'PATH': 'arm'}), \
                     mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local)}, clear=True):
                 with self.assertRaisesRegex(config.Unavailable, 'setup_windows.py pico'):

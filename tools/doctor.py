@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check this PC's tools for DriveLink work and say how to fix what is missing.
 
-    python tools/doctor.py [--for quick|fw|host|all] [--json] [--write-presets]
+    python tools/doctor.py [--for quick|fw|host|all] [--json] [--write-presets] [--write-jtag]
 
 One line per item: found (where, which version, and whether a variable,
 workspace.local.toml or detection found it), missing, or the wrong version,
@@ -22,6 +22,8 @@ Every goal also checks that the AGENTS.md files are symlinks on disk.
   --write-presets  write host/superbuild/CMakeUserPresets.json (gitignored)
                 with windows-mingw-local presets at the Qt this PC has, for
                 an IDE when Qt is not at C:/Qt
+  --write-jtag  write drivelink.jtagGdb into .vscode/settings.json (gitignored)
+                with the ESP-IDF GDB path for .vscode/launch.json
 
 Exit 0 when everything the goal needs is present, 2 otherwise.
 Standard library only; it needs Python 3.11 or newer and says so first.
@@ -52,6 +54,7 @@ import json  # noqa: E402
 import os  # noqa: E402
 from pathlib import Path  # noqa: E402
 import platform  # noqa: E402
+import re  # noqa: E402
 import shutil  # noqa: E402
 import subprocess  # noqa: E402
 import types  # noqa: E402
@@ -59,6 +62,7 @@ import types  # noqa: E402
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 import bench_port  # noqa: E402
+import jtag  # noqa: E402
 from validation import config, toolchains, workspace  # noqa: E402
 
 GOALS = ('quick', 'fw', 'host', 'bench', 'all')
@@ -67,6 +71,8 @@ UBUNTU_PACKAGES = {'pytest': 'python3-pytest', 'pyserial': 'python3-serial', 'Py
 RUN_TIMEOUT = 300  # seconds; a tool that hangs (a stuck wsl.exe) reads as not there
 WSL_DISTRO = 'Ubuntu-26.04'
 USER_PRESETS = 'host/superbuild/CMakeUserPresets.json'
+VSCODE_SETTINGS = '.vscode/settings.json'
+JTAG_GDB_SETTING = 'drivelink.jtagGdb'
 SOURCES = {'variable': 'variable', 'local file': workspace.LOCAL_FILE, 'detected': 'detected'}
 
 
@@ -424,7 +430,7 @@ def goal_lines(goal, settings):
     if goal in ('host', 'all') and windows:
         lines.append(wsl_line())
     if goal in ('fw', 'all'):
-        lines += [esp_idf_line(settings), idf_tools_line(settings), *optional_lines(settings)]
+        lines += [esp_idf_line(settings), idf_tools_line(settings), *optional_lines(settings), jtag_gdb_line()]
     if goal in ('bench', 'all'):
         lines += bench_lines(strict=goal == 'bench')
     return lines
@@ -448,9 +454,11 @@ def report(goal):
 
 def presets(root, tools):
     """CMakeUserPresets.json: windows-mingw-local presets at this Qt."""
-    mingw = (tools / workspace.QT_TOOL_DIRS[0]).as_posix()
-    local = {'cacheVariables': {'CMAKE_CXX_COMPILER': f'{mingw}/g++.exe', 'CMAKE_PREFIX_PATH': root.as_posix()},
-             'environment': {'PATH': f'{mingw};$penv{{PATH}}'}}
+    mingw, cmake, ninja = ((tools / name).as_posix() for name in workspace.QT_TOOL_DIRS)
+    local = {'cacheVariables': {'CMAKE_CXX_COMPILER': f'{mingw}/g++.exe',
+                                'CMAKE_PREFIX_PATH': root.as_posix(),
+                                'CMAKE_MAKE_PROGRAM': f'{ninja}/ninja.exe'},
+             'environment': {'PATH': f'{mingw};{cmake};{ninja};$penv{{PATH}}'}}
     names = (('windows-mingw-local', 'windows-mingw'), ('windows-mingw-release-local', 'windows-mingw-release'))
     return {
         'version': 6,  # CMakePresets.json's: an included file may not be newer
@@ -473,6 +481,59 @@ def write_presets(settings):
     return Line('CMake user presets', 'ok', f'wrote {USER_PRESETS}: windows-mingw-local, windows-mingw-release-local')
 
 
+def read_vscode_settings(path):
+    """Parse .vscode/settings.json (supporting // line comments), or {} when absent."""
+    if not path.is_file():
+        return {}
+    text = path.read_text(encoding='utf-8')
+    stripped = re.sub(r'^\s*//.*$', '', text, flags=re.MULTILINE)
+    data = json.loads(stripped)
+    if not isinstance(data, dict):
+        raise ValueError('expected a JSON object')
+    return data
+
+
+def jtag_gdb_line(root=None):
+    """Check drivelink.jtagGdb in .vscode/settings.json (info when unset so CI stays green)."""
+    what = 'VS Code JTAG GDB'
+    path = Path(root or config.ROOT) / VSCODE_SETTINGS
+    try:
+        data = read_vscode_settings(path)
+    except (OSError, UnicodeDecodeError, ValueError) as error:
+        return Line(what, 'wrong', f'{VSCODE_SETTINGS}: {error}',
+                    f'fix the JSON or run python tools/doctor.py --write-jtag')
+    value = data.get(JTAG_GDB_SETTING)
+    if value is None or value == '':
+        return Line(what, 'info', f'not set in {VSCODE_SETTINGS} (needed only for VS Code JTAG)',
+                    'python tools/doctor.py --write-jtag')
+    if not isinstance(value, str):
+        return Line(what, 'wrong', f'{JTAG_GDB_SETTING} in {VSCODE_SETTINGS} must be a path string',
+                    'python tools/doctor.py --write-jtag')
+    gdb = Path(value)
+    if gdb.is_file():
+        return Line(what, 'ok', f'{gdb.as_posix()} ({VSCODE_SETTINGS})')
+    return Line(what, 'wrong', f'{value} does not exist', 'python tools/doctor.py --write-jtag')
+
+
+def write_jtag_setting(root=None, env=None):
+    """Write drivelink.jtagGdb into .vscode/settings.json from the ESP-IDF environment."""
+    what = 'VS Code JTAG GDB'
+    try:
+        gdb = jtag.gdb_path(env)
+    except (config.Unavailable, jtag.ToolError) as error:
+        return Line(what, 'missing', str(error), 'run python tools/doctor.py --for fw')
+    path = Path(root or config.ROOT) / VSCODE_SETTINGS
+    try:
+        data = read_vscode_settings(path)
+    except (OSError, UnicodeDecodeError, ValueError) as error:
+        return Line(what, 'wrong', f'{VSCODE_SETTINGS}: {error}',
+                    f'fix {VSCODE_SETTINGS} before running --write-jtag')
+    data[JTAG_GDB_SETTING] = gdb
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+    return Line(what, 'ok', f'wrote {JTAG_GDB_SETTING} in {VSCODE_SETTINGS}: {gdb}')
+
+
 def print_lines(goal, lines, out):
     print(f'DriveLink doctor ({goal}) on {platform.system()}, from {config.ROOT.as_posix()}', file=out)
     width = max(len(line.state) for line in lines)
@@ -493,6 +554,8 @@ def main(argv=None, out=None):
     parser.add_argument('--json', action='store_true', help='print the lines as JSON')
     parser.add_argument('--write-presets', action='store_true',
                         help=f'write {USER_PRESETS} with presets at this PC\'s Qt')
+    parser.add_argument('--write-jtag', action='store_true',
+                        help=f'write {JTAG_GDB_SETTING} into {VSCODE_SETTINGS} from ESP-IDF')
     args = parser.parse_args(argv)
     lines = report(args.goal)
     if args.write_presets:
@@ -500,6 +563,8 @@ def main(argv=None, out=None):
             lines.append(write_presets(workspace.local_settings()))
         except workspace.WorkspaceError:
             pass  # report() has the local file's line already
+    if args.write_jtag:
+        lines.append(write_jtag_setting())
     failed = any(line.failed for line in lines)
     if args.json:
         json.dump({'goal': args.goal, 'ok': not failed,
