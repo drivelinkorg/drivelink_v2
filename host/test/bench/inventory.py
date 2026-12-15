@@ -139,6 +139,12 @@ class Inventory:
         reasons = self.unattended_pin_reasons(())
         if self.fixture is None or self.fixture.board_id is None:
             reasons.append('missing [fixture] board identity in inventory')
+        if self.main.kind == 'h723':
+            # The H723 uses only the NRST line and the LED read (M9c), not the S3 harness.
+            if self.fixture is not None and ('h723' not in self.fixture.reset_targets
+                                             or self.fixture.led_pin is None):
+                reasons.append('missing [boards.<h723>.fixture] NRST and LED binding in inventory')
+            return reasons
         if self.harness.revision != 'v1' or self.harness.fixture_roles != HARNESS_V1_SIGNAL_PINS:
             reasons.append('missing Harness v1 fixture_roles signal map in inventory')
         return reasons

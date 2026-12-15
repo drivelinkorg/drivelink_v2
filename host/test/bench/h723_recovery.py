@@ -1,0 +1,403 @@
+"""The H723 recovery cases (M9c, D-153): the fixture resets the WeAct and reads its LED.
+
+Each case drives a running board through an interrupted install, an interrupted rollback, an
+unconfirmed image, an erased app or a startup fault, and ends with the normal image A running
+confirmed in the slot it started in. The pytest wrappers in `host/test/hil/test_h723_recovery.py`
+build a `Rig` and call these functions; `tools/tests/hil/test_h723_recovery.py` runs them against a
+fake board, fixture and DFU writer.
+
+Every LED trace is saved as evidence. A case returns its metrics; a failed check raises
+`RecoveryFailed` with the decoded LED segments in its message.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import json
+from pathlib import Path
+import time
+from typing import Callable
+
+from . import h723_led
+from .h723_led import BLINKS, DFU_ARMING, HEARTBEAT, INSTALL, ROLLBACK
+
+CORE_SOURCE = 4
+OTA_LOADER_RESUMED = 265  # diag core code (D-154)
+DOUBLE_GAP_S = 0.2  # second NRST inside the loader's 0.5 s window (D-150)
+APP_TIMEOUT_S = 30.0
+DFU_TIMEOUT_S = 10.0
+RECONNECT_WINDOW_S = 30.0  # the CLI's reconnect window after an OTA reboot
+HOLD_FAULTS = {'fault': 7, 'hang': 8}  # LED blinks of the 3-failure hold: usage fault, watchdog
+INSTALL_FRACTIONS = {'early': 0.15, 'middle': 0.5, 'late': 0.85}
+ROLLBACK_FRACTIONS = {'early': 0.2, 'late': 0.8}
+CAPACITY_MARGIN = 4096  # padded image size below the app slot
+
+
+class RecoveryFailed(AssertionError):
+    """A recovery case saw the board do something other than the plan says."""
+
+
+@dataclass
+class Rig:
+    """What a case needs. Times are the fixture's clock unless named host."""
+
+    device: object  # bench.cli.CdcDevice: device(cmd, ...), device.connect(timeout)
+    fixture: object  # FixtureClient bound to the H723 reset target by open_fixture_for_reset()
+    target: int
+    led_pin: int
+    images: dict  # 'normal', 'variant', 'fault', 'hang': bench_fw.AppImage
+    slot: int  # the logical slot A runs confirmed in at the start
+    dfu: Callable  # dfu(name) -> writer with write(slot, image) and erase_app(slot); allow_existing_dfu
+    wait_dfu: Callable[[float], object]  # wait_dfu(timeout) -> DFU port or None
+    ota_update: Callable  # h723_ota.ota_update(device, path, elf_sha, log=..., check=...)
+    evidence: object  # path(name) -> Path, metric(key, value)
+    capacity: int = 0  # app slot bytes (memory map)
+    calibration: dict = field(default_factory=dict)  # 'install_s', 'rollback_s', shared by a session
+    sleep: Callable[[float], None] = time.sleep
+    monotonic: Callable[[], float] = time.monotonic
+    traces: int = 0
+
+    # -- primitives ---------------------------------------------------------------------------------
+
+    def trace(self, name, seconds, until=None):
+        samples = self.fixture.led_trace(self.led_pin, seconds, until=until)
+        self.traces += 1
+        path = self.evidence.path(f'led-{self.traces:02d}-{name}.json')
+        segments = h723_led.decode(samples)
+        path.write_text(json.dumps({'samples': samples, 'segments': h723_led.summary(segments)}),
+                        encoding='utf-8')
+        return samples, segments
+
+    def pulse(self):
+        return self.fixture.timed_reset_pulse(self.target)
+
+    def double_pulse(self):
+        first = self.pulse()
+        self.sleep(DOUBLE_GAP_S)
+        return first, self.pulse()
+
+    def app(self, timeout=APP_TIMEOUT_S):
+        return self.device.connect(timeout=timeout)
+
+    def ota(self):
+        return self.device('ota-status')
+
+    def resumed(self):
+        """How many OtaLoaderResumed records this boot's diagnostic table holds."""
+        return sum(entry.get('count', 0) for entry in self.device('diag-entries')
+                   if entry.get('source') == CORE_SOURCE and entry.get('code') == OTA_LOADER_RESUMED)
+
+    def require_a(self, what):
+        """A runs confirmed in the starting slot, with no upload left behind."""
+        ota = self.ota()
+        if (ota['elf_sha256'].lower() != self.images['normal'].elf_sha.lower() or ota['pending_confirm']
+                or ota['running_slot'] != self.slot or ota['boot_slot'] != self.slot or ota['state'] != 0):
+            raise RecoveryFailed(f'{what}: expected A confirmed in slot {self.slot}, got {describe(ota)}')
+        return ota
+
+    def back_to_a(self, log):
+        """From B (pending or confirmed) back to A over OTA, which flips the slot back."""
+        ota = self.ota()
+        if ota['pending_confirm']:
+            self.device('ota-confirm')
+        self.ota_update(self.device, self.images['normal'].path, self.images['normal'].elf_sha, log=log)
+        return self.require_a('after reinstalling A')
+
+    def upload(self, name, *options, path=None):
+        image = self.images[name]
+        return self.device('ota-upload', str(path or image.path), *options, timeout=600)
+
+
+def describe(ota):
+    keys = ('state', 'running_slot', 'boot_slot', 'pending_confirm', 'elf_sha256')
+    return ', '.join(f'{key}={ota.get(key)}' for key in keys)
+
+
+def require(condition, message, segments=()):
+    if not condition:
+        if segments:
+            message += '; LED: ' + h723_led.summary(segments)
+        raise RecoveryFailed(message)
+
+
+def span(segments, kind, after_us=0):
+    """(first start, last end) of the run of `kind` segments after `after_us`, stopping at another
+    pattern that lasts (the install's backup and program phases can split the pattern)."""
+    start = end = None
+    for segment in segments:
+        if segment.end_us <= after_us:
+            continue
+        if segment.kind == kind:
+            start = segment.start_us if start is None else start
+            end = segment.end_us
+        elif start is not None and segment.kind in (HEARTBEAT, BLINKS, ROLLBACK, INSTALL, DFU_ARMING):
+            break
+    return (start, end) if start is not None else None
+
+
+def first_after(segments, kind, after_us, **filters):
+    return h723_led.find(segments, kind, after_us=after_us, **filters)
+
+
+def shown_after(segments, kind, after_us, min_us=100_000):
+    """The first `kind` segment that runs on at least `min_us` past `after_us`: a whole pulse after a
+    reset. A pattern that restarts right after the reset can merge with the run before it, so the
+    segment may start earlier."""
+    for segment in segments:
+        if segment.kind == kind and segment.end_us >= after_us + min_us:
+            return segment
+    return None
+
+
+class PulseAt:
+    """`until` callback for a trace: pulse NRST `offset_s` into the first `kind` pattern, then stop at
+    the heartbeat (or a hold) that follows."""
+
+    def __init__(self, rig, kind, offset_s, *, then=HEARTBEAT, decode_every=20):
+        self.rig, self.kind, self.offset_us, self.then = rig, kind, int(offset_s * 1e6), then
+        self.decode_every = decode_every
+        self.start_us = None
+        self.pulse = None
+        self.count = 0
+
+    def __call__(self, samples):
+        self.count += 1
+        now = samples[-1][0]
+        if self.pulse is None and self.start_us is not None and now >= self.start_us + self.offset_us:
+            self.pulse = self.rig.pulse()
+            return False
+        if self.count % self.decode_every:
+            return False
+        segments = h723_led.decode(samples)
+        if self.start_us is None:
+            found = first_after(segments, self.kind, 0)
+            if found:
+                self.start_us = found.start_us
+            return False
+        return (self.pulse is not None
+                and first_after(segments, self.then, self.pulse[1], min_repeats=2) is not None)
+
+
+class StopAt:
+    """`until` callback: stop once `kind` (two repeats) shows after `after_us`."""
+
+    def __init__(self, kind, after_us=0, decode_every=20, **filters):
+        self.kind, self.after_us, self.decode_every, self.filters = kind, after_us, decode_every, filters
+        self.count = 0
+
+    def __call__(self, samples):
+        self.count += 1
+        if self.count % self.decode_every:
+            return False
+        return first_after(h723_led.decode(samples), self.kind, self.after_us, min_repeats=2,
+                           **self.filters) is not None
+
+
+# -- cases ------------------------------------------------------------------------------------------
+
+
+def fixture_qual(rig):
+    """An NRST pulse restarts the app; a 5 s LED trace decodes as the heartbeat; the line is released."""
+    before = rig.device('diag-info')['uptime_us']
+    _, released = rig.pulse()
+    host_start = rig.monotonic()
+    rig.app()
+    uptime = rig.device('diag-info')['uptime_us']
+    elapsed_us = int((rig.monotonic() - host_start) * 1e6)
+    require(uptime < before and uptime <= elapsed_us + 2_000_000,
+            f'NRST did not restart the H723 (uptime {before} us before, {uptime} us after)')
+    samples, segments = rig.trace('qual', 5.0)
+    if h723_led.find(segments, HEARTBEAT, min_repeats=3) is None:
+        inverted = h723_led.decode([(t, 1 - level) for t, level in samples])
+        require(h723_led.find(inverted, HEARTBEAT, min_repeats=3) is None,
+                'the LED reads inverted on the fixture input (PE3 wiring or polarity)', segments)
+        require(False, 'no heartbeat on the LED trace after the NRST pulse', segments)
+    lines = rig.fixture.reset_target(rig.target, _release_action(rig.fixture)).lines_state
+    require(lines == 0, f'fixture reset lines still asserted after release ({lines:#x})')
+    return {'uptime_after_us': uptime, 'samples': len(samples), 'released_at_us': released}
+
+
+def _release_action(client):
+    from .fixture import ResetAction
+
+    return ResetAction.RELEASE
+
+
+def calibrate_install(rig, log):
+    """Install B start to finish with the LED traced; record the install pattern's length; back to A."""
+    if 'install_s' in rig.calibration:
+        return rig.calibration['install_s']
+    rig.upload('variant', '--upload-only')
+    rig.device('reboot')
+    _, segments = rig.trace('install-calibration', 180.0, until=StopAt(HEARTBEAT, after_us=0))
+    found = span(segments, INSTALL)
+    require(found is not None, 'no install pattern during the calibration install', segments)
+    rig.app()
+    ota = rig.ota()
+    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and ota['pending_confirm']
+            and ota['running_slot'] == 1 - rig.slot,
+            f'calibration install did not leave B pending in slot {1 - rig.slot}: {describe(ota)}')
+    # The decoder drops a pulse cut by a pattern change, so this reads up to one pulse short at each end.
+    rig.calibration['install_s'] = (found[1] - found[0]) / 1e6
+    rig.back_to_a(log)
+    return rig.calibration['install_s']
+
+
+def install_reset(rig, where, log):
+    """NRST `where` (early, middle, late) into B's install: the next boot resumes it, B runs pending."""
+    install_s = calibrate_install(rig, log)
+    offset_s = INSTALL_FRACTIONS[where] * install_s
+    rig.upload('variant', '--upload-only')
+    rig.device('reboot')
+    watch = PulseAt(rig, INSTALL, offset_s)
+    _, segments = rig.trace(f'install-{where}', 3 * install_s + 60.0, until=watch)
+    require(watch.pulse is not None, 'the install pattern never showed, so no NRST was sent', segments)
+    resumed = shown_after(segments, INSTALL, watch.pulse[1])
+    require(resumed is not None, 'the install pattern did not resume after the NRST', segments)
+    rig.app()
+    ota = rig.ota()
+    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and ota['pending_confirm']
+            and ota['running_slot'] == 1 - rig.slot,
+            f'after the resumed install B should run pending in slot {1 - rig.slot}: {describe(ota)}', segments)
+    count = rig.resumed()
+    require(count >= 1, 'no OtaLoaderResumed diagnostic after the resumed install')
+    hit_s = (watch.pulse[0] - watch.start_us) / 1e6
+    rig.back_to_a(log)
+    return {'install_s': install_s, 'offset_s': round(hit_s, 3), 'fraction': round(hit_s / install_s, 3),
+            'resumed_records': count}
+
+
+def _b_pending(rig):
+    """Install B without confirming it: B runs pending in the other slot."""
+    rig.upload('variant', '--no-confirm')
+    rig.app()
+    ota = rig.ota()
+    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and ota['pending_confirm']
+            and ota['running_slot'] == 1 - rig.slot,
+            f'B should run unconfirmed in slot {1 - rig.slot}: {describe(ota)}')
+
+
+def unconfirmed_rollback(rig, log):
+    """B unconfirmed, one NRST: the loader rolls back and A runs confirmed in its slot."""
+    _b_pending(rig)
+    pulse = rig.pulse()
+    _, segments = rig.trace('unconfirmed-rollback', 180.0, until=StopAt(HEARTBEAT, after_us=pulse[1]))
+    found = span(segments, ROLLBACK, pulse[1])
+    require(found is not None, 'no rollback pattern after the NRST', segments)
+    rig.app()
+    rig.require_a('after the rollback')
+    count = rig.resumed()
+    require(count == 0, f'an uninterrupted rollback reported OtaLoaderResumed ({count})')
+    rig.calibration['rollback_s'] = (found[1] - found[0]) / 1e6
+    return {'rollback_s': rig.calibration['rollback_s']}
+
+
+def rollback_reset(rig, where, log):
+    """B unconfirmed; NRST starts the rollback; a second NRST `where` into it; the next boot resumes it."""
+    if 'rollback_s' not in rig.calibration:
+        unconfirmed_rollback(rig, log)
+    rollback_s = rig.calibration['rollback_s']
+    offset_s = ROLLBACK_FRACTIONS[where] * rollback_s
+    _b_pending(rig)
+    first = rig.pulse()
+    watch = PulseAt(rig, ROLLBACK, offset_s)
+    _, segments = rig.trace(f'rollback-{where}', 3 * rollback_s + 60.0, until=watch)
+    require(watch.pulse is not None, 'the rollback pattern never showed, so no second NRST was sent', segments)
+    require(watch.start_us > first[1], 'the rollback pattern started before the first NRST', segments)
+    resumed = shown_after(segments, ROLLBACK, watch.pulse[1])
+    require(resumed is not None, 'the rollback pattern did not resume after the second NRST', segments)
+    rig.app()
+    rig.require_a('after the resumed rollback')
+    count = rig.resumed()
+    require(count >= 1, 'no OtaLoaderResumed diagnostic after the resumed rollback')
+    hit_s = (watch.pulse[0] - watch.start_us) / 1e6
+    return {'rollback_s': rollback_s, 'offset_s': round(hit_s, 3), 'fraction': round(hit_s / rollback_s, 3),
+            'resumed_records': count}
+
+
+def _cdc_absent(rig, seconds=3.0):
+    try:
+        rig.app(timeout=seconds)
+    except AssertionError:
+        return True
+    return False
+
+
+def _double_to_dfu_and_restore(rig, what):
+    """Double NRST from a hold: the window shows, ROM DFU enumerates, DFU writes A back."""
+    first, second = rig.double_pulse()
+    _, segments = rig.trace(f'{what}-double', 1.5)
+    port = rig.wait_dfu(DFU_TIMEOUT_S)
+    require(port is not None, 'no ROM DFU device after the double NRST', segments)
+    require(first_after(segments, HEARTBEAT, second[1]) is None
+            and first_after(segments, BLINKS, second[1] + 500_000) is None,
+            'the loader kept running after the double NRST', segments)
+    writer = rig.dfu('normal')
+    writer.allow_existing_dfu = True
+    writer.write(rig.slot, rig.images['normal'])
+    rig.app()
+    rig.require_a(f'after restoring A over DFU ({what})')
+    return {'double_gap_s': round((second[0] - first[1]) / 1e6, 3)}
+
+
+def erased_app_hold(rig, log):
+    """App erased over DFU, NRST: 2 blinks and no CDC; double NRST reaches ROM DFU; DFU restores A."""
+    rig.dfu('normal').erase_app(rig.slot)
+    pulse = rig.pulse()
+    _, segments = rig.trace('erased-hold', 6.0)
+    require(first_after(segments, BLINKS, pulse[1], blinks=2) is not None,
+            'the loader did not hold on 2 blinks (no valid app)', segments)
+    require(_cdc_absent(rig), 'a CDC port answered with the app erased')
+    return {'hold_blinks': 2, **_double_to_dfu_and_restore(rig, 'erased')}
+
+
+def startup_hold(rig, mode, log):
+    """The `fault` or `hang` startup image: after three failures the loader holds on its blink code;
+    one NRST shows the window, retries and holds again; a double NRST reaches ROM DFU; DFU restores A."""
+    blinks = HOLD_FAULTS[mode]
+    rig.dfu(mode).write(rig.slot, rig.images[mode])
+    _, segments = rig.trace(f'{mode}-hold', 45.0, until=StopAt(BLINKS, blinks=blinks))
+    require(h723_led.find(segments, BLINKS, blinks=blinks) is not None,
+            f'the loader did not hold on {blinks} blinks', segments)
+    first_hold = rig.monotonic()
+    pulse = rig.pulse()
+    _, retry = rig.trace(f'{mode}-retry', 45.0, until=StopAt(BLINKS, after_us=pulse[1], blinks=blinks))
+    require(first_after(retry, DFU_ARMING, pulse[1]) is not None, 'no DFU window after one NRST', retry)
+    require(first_after(retry, BLINKS, pulse[1], blinks=blinks) is not None,
+            f'one NRST did not retry and hold again on {blinks} blinks', retry)
+    result = {'hold_blinks': blinks, 'retry_s': round(rig.monotonic() - first_hold, 1)}
+    result.update(_double_to_dfu_and_restore(rig, mode))
+    return result
+
+
+def padded_image(rig, directory: Path):
+    """B padded with erased bytes to the slot size less a margin: the largest install the app takes."""
+    image = rig.images['variant']
+    data = image.path.read_bytes()
+    limit = min(rig.capacity, rig.ota()['capacity']) - CAPACITY_MARGIN
+    require(len(data) < limit, f'image B ({len(data)} bytes) leaves no room to pad below {limit}')
+    path = directory / 'variant-padded.bin'
+    path.write_bytes(data + b'\xff' * (limit - len(data)))
+    return path
+
+
+def install_time_capacity(rig, directory, log):
+    """A near-capacity install: the install time from the LED plus the confirm, against the CLI's
+    30 s reconnect window. A longer time is recorded for a follow-up, not failed."""
+    path = padded_image(rig, directory)
+    rig.upload('variant', '--upload-only', path=path)
+    host_reboot = rig.monotonic()
+    rig.device('reboot')
+    _, segments = rig.trace('capacity', 300.0, until=StopAt(HEARTBEAT, after_us=0))
+    found = span(segments, INSTALL)
+    require(found is not None, 'no install pattern for the padded image', segments)
+    rig.app(timeout=60.0)
+    rig.device('ota-confirm')
+    confirmed_s = rig.monotonic() - host_reboot
+    ota = rig.ota()
+    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and not ota['pending_confirm'],
+            f'the padded image was not confirmed: {describe(ota)}')
+    rig.back_to_a(log)
+    install_s = (found[1] - found[0]) / 1e6
+    return {'bytes': path.stat().st_size, 'install_s': round(install_s, 1),
+            'reboot_to_confirm_s': round(confirmed_s, 1),
+            'fits_reconnect_window': confirmed_s <= RECONNECT_WINDOW_S}

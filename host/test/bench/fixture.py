@@ -1233,12 +1233,16 @@ class FixtureClient:
         interval_s: float = 0.005,
         sleep: Callable[[float], None] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic,
+        until: Callable[[list[tuple[int, int]]], bool] | None = None,
     ) -> list[tuple[int, int]]:
         """Poll `GPIO_READ` on one input pin for `duration_s`; return `(fixture uptime_us, level)` samples.
 
         About 200 Hz by default (Fixture Protocol v3, M9c). The stamps are the fixture's own clock, the
         same clock `timed_reset_pulse()` brackets an NRST pulse with, so a decoded LED pattern and a
         pulse can be compared directly. A missed poll only widens the gap between two samples.
+
+        `until(samples)` runs after each sample and may use this client (an NRST pulse at a moment
+        the trace shows); the trace ends early when it returns true.
         """
         if duration_s <= 0 or interval_s <= 0:
             raise ValueError('led_trace needs a positive duration and interval')
@@ -1251,6 +1255,8 @@ class FixtureClient:
             reading = self.gpio_read(mask)
             samples.append((reading.uptime_us, 1 if reading.levels_mask & mask else 0))
             next_poll += interval_s
+            if until is not None and until(samples):
+                return samples
             now = monotonic()
             if now >= end:
                 return samples

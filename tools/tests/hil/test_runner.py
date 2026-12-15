@@ -76,12 +76,59 @@ class HilTest(unittest.TestCase):
         self.assertTrue(recovery_path(s3).is_file())
         self.assertTrue(recovery_path(h723, 'h723').is_file())
 
+    def test_h723_recover_double_nrst_reaches_rom_dfu_only_for_a_holding_loader(self):
+        from bench.inventory import PortUnavailable
+
+        fixture = Mock(reset_targets={'h723': 2})
+        fixture.reset_target_for.return_value = 2
+        inventory = Mock(fixture=fixture)
+        inventory.main.kind, inventory.main.device_id = 'h723', '13003B000251353036343835'
+        inventory.main.protocol.resolve.side_effect = PortUnavailable('absent')
+        client = Mock()
+        opened = Mock()
+        opened.return_value.__enter__ = Mock(return_value=client)
+        opened.return_value.__exit__ = Mock(return_value=False)
+        log = self.run / 'recovery-flash.log'
+        with patch.dict(os.environ, {'DRIVELINK_H723_BENCH_LOCK': ''}):
+            lock = Mock(path=board_lock_path('h723'))
+            with patch.object(bench_fw, 'h723_wait_dfu', side_effect=[None, 'USB1']) as wait:
+                self.assertTrue(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened,
+                                                   programmer='cli', sleep=Mock()))
+            opened.assert_called_once_with(inventory, 'h723')
+            self.assertEqual(client.timed_reset_pulse.call_count, 2)
+            self.assertEqual([call.kwargs['timeout'] for call in wait.call_args_list], [0, 10])
+
+            # The loader never opened the window: the run stops with the hold guidance.
+            with patch.object(bench_fw, 'h723_wait_dfu', return_value=None), \
+                    self.assertRaisesRegex(RuntimeError, 'did not bring the H723 into ROM DFU.*K1'):
+                hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli', sleep=Mock())
+
+            # Already in DFU, a CDC port that answers, no NRST binding or another lock: no pulse.
+            opened.reset_mock()
+            with patch.object(bench_fw, 'h723_wait_dfu', return_value='USB1'):
+                self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
+            inventory.main.protocol.resolve.side_effect = None
+            self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
+            fixture.reset_targets = {}
+            self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
+            fixture.reset_targets = {'h723': 2}
+            self.assertFalse(hil.h723_reach_dfu(inventory, Mock(path=self.run / 'other.lock'), log,
+                                                open_fixture=opened, programmer='cli'))
+            opened.assert_not_called()
+
     def test_h723_selects_pinless_only_and_uses_h723_affected_paths(self):
         cases = hil.collect(self.run, None)
         selected = {case['nodeid'] for case in cases if hil.selected(case, 'nightly', 'h723')}
         self.assertEqual(selected, {'test_conformance.py::test_conformance_pinless', 'test_h723.py::test_h723_cdc',
                                     'test_h723.py::test_h723_time[idle]', 'test_h723.py::test_h723_time[traffic]',
                                     'test_h723.py::test_h723_stack'})
+        recovery = {case['nodeid'] for case in cases if hil.selected(case, 'recovery', 'h723')}
+        self.assertEqual(len([n for n in recovery if n.startswith('test_h723_recovery.py::')]), 11)
+        self.assertEqual({n for n in recovery if not n.startswith('test_h723_recovery.py::')}, selected)
+        self.assertFalse(any(hil.selected(case, 'recovery', 'esp32s3') for case in cases))
+        recovery_change = 'firmware/targets/stm32h723/bootloader/main.cpp'
+        selection = hil.select_affected('origin/main', kind='h723', files=[recovery_change])
+        self.assertEqual(selection['suite'], 'recovery')
         s3_change = 'firmware/targets/esp32s3/main/main.cpp'
         h723_change = 'firmware/targets/stm32h723/app/main.cpp'
         selection = hil.select_affected('origin/main', kind='h723', files=[s3_change, h723_change])

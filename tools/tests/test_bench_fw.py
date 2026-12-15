@@ -371,6 +371,50 @@ class H723BenchTest(unittest.TestCase):
                     flash.write(0, image)
                 run.assert_not_called()
 
+    def test_hil_h723_erase_app_erases_the_app_span_and_stays_in_rom_dfu(self):
+        image = self.h723_app()
+        serial = bench_fw.h723_dfu_serial(self.UID)
+        board = mock.Mock(device_id=self.UID.hex())
+        from bench.inventory import PortUnavailable
+        board.protocol.resolve.side_effect = PortUnavailable('absent')
+        device = mock.Mock(cli_path='cli.exe', env={})
+        with self.lock.BenchLock(self.h723_lock) as lock:
+            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
+                                        bench_fw.h723_memory_map(self.h723),
+                                        hashlib.sha256(image.path.read_bytes()).hexdigest())
+            flash.allow_existing_dfu = True
+            with mock.patch.object(bench_fw, 'capture', return_value=self.dfu_listing(('USB2', serial))), \
+                    mock.patch.object(runner, 'run_step') as run:
+                with self.assertRaises(bench_fw.FlashNotStarted):
+                    flash.erase_app(2)
+                run.assert_not_called()
+                flash.erase_app(0)
+        command = run.call_args.args[1].argv
+        self.assertEqual(run.call_args.args[1].title, 'erase-app')
+        self.assertIn('port=USB2', command)
+        self.assertEqual(command[command.index('-e') + 1:], ['[1', '7]'])
+        self.assertNotIn('-w', command)
+        self.assertNotIn('-s', command)  # nothing starts the loader; the caller pulses NRST
+
+    def test_h723_wait_dfu_returns_the_matching_port_or_none_at_the_timeout(self):
+        serial = bench_fw.h723_dfu_serial(self.UID)
+        listings = [self.dfu_listing(('USB1', 'FFFF00000000')), self.dfu_listing(('USB4', serial))]
+        now, slept = [0.0], []
+
+        def sleep(seconds):
+            slept.append(seconds)
+            now[0] += seconds
+
+        log = io.StringIO()
+        with mock.patch.object(bench_fw, 'capture', side_effect=listings):
+            self.assertEqual(bench_fw.h723_wait_dfu('cli', self.UID.hex(), log, timeout=5, sleep=sleep,
+                                                    clock=lambda: now[0]), 'USB4')
+        self.assertEqual(slept, [0.5])
+        with mock.patch.object(bench_fw, 'capture', return_value=listings[0]) as listed:
+            self.assertIsNone(bench_fw.h723_wait_dfu('cli', self.UID.hex(), log, timeout=0, sleep=sleep,
+                                                     clock=lambda: now[0]))
+        listed.assert_called_once()
+
     def test_hil_h723_flash_stops_with_guidance_when_cdc_does_not_answer(self):
         from bench.cli import CliError
 
@@ -728,8 +772,9 @@ class H723BenchTest(unittest.TestCase):
             steps = plans.plan_fw_h723('4')
         self.assertEqual(steps[0].title, 'configure')
         self.assertIn('-DDRIVELINK_H723_BENCH_STARTUP=off', steps[0].argv)
-        self.assertEqual(len(steps), 16)
-        for i, mode in enumerate(('fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall', 'crash'), start=1):
+        self.assertEqual(len(steps), 18)
+        for i, mode in enumerate(('fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall', 'crash',
+                                  'variant'), start=1):
             with self.subTest(mode=mode):
                 path = f'{config.FW_H723}/build/startup-{mode}'
                 self.assertIn(f'-DDRIVELINK_H723_BENCH_STARTUP={mode}', steps[2*i].argv)

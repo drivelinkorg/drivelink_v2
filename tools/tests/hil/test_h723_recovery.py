@@ -1,0 +1,361 @@
+"""The M9c recovery cases against a simulated WeAct H723, fixture and DFU writer (no hardware)."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import hil  # noqa: F401  (puts host/test on the path)
+from bench import h723_recovery as rec
+from bench.cli import CliError
+from bench.fixture import ResetAction
+
+US = 1_000_000
+
+
+def led_state(code, ms):
+    """`stm32_boot::ledStateAt()`; a blink code is its count."""
+    if code == 'heartbeat':
+        return ms % 1000 < 120
+    if code == 'dfu_arming':
+        return ms % 100 < 50
+    if code == 'install':
+        return ms % 500 < 400
+    if code == 'rollback':
+        return ms % 500 < 100
+    if code in ('off', 'dfu', 'boot'):
+        return False
+    burst = code * 300
+    phase = ms % (burst + 1100)
+    return phase < burst and phase % 300 < 150
+
+
+class Image:
+    def __init__(self, path, sha):
+        self.path, self.elf_sha = Path(path), sha
+
+
+class FakeBoard:
+    """The loader's and app's visible behaviour on a virtual microsecond clock."""
+
+    BOOT_US = 300_000
+
+    def __init__(self, images, *, install_ms=8000, rollback_ms=6000, slot=0, resume=True, window=True):
+        self.images = images
+        self.now = 10 * US
+        self.install_us, self.rollback_us = install_ms * 1000, rollback_ms * 1000
+        self.resume, self.window = resume, window  # broken loaders, for the failure tests
+        self.slot, self.running, self.pending = slot, 'normal', False
+        self.flash = 'normal'  # the app in internal flash; None when erased
+        self.staged = None
+        self.mode, self.since, self.until, self.after = 'app', self.now, None, None
+        self.boot_us = self.now - 60 * US
+        self.resumed = 0
+        self.hold = False  # the loader's hold mark (D-150)
+        self.failures = 0
+        self.pulses = []
+        self.log = []
+
+    # -- clock and modes -------------------------------------------------------------------------
+
+    def enter(self, mode, duration_us=None, after=None):
+        self.mode, self.since = mode, self.now
+        self.until = None if duration_us is None else self.now + duration_us
+        self.after = after
+        if mode == 'app':
+            self.boot_us = self.now
+        self.log.append((self.now, mode))
+
+    def advance(self, us):
+        end = self.now + us
+        while self.until is not None and self.until <= end:
+            self.now = self.until
+            after, self.until = self.after, None
+            after()
+        self.now = end
+
+    def led(self):
+        code = {'app': 'heartbeat', 'installing': 'install', 'rolling_back': 'rollback',
+                'window': 'dfu_arming'}.get(self.mode, self.mode)
+        if self.mode == 'hold':
+            code = self.hold_code
+        if self.mode == 'app' and self.running in ('fault', 'hang'):
+            code = 'off'
+        return 1 if led_state(code, (self.now - self.since) // 1000) else 0
+
+    # -- loader ----------------------------------------------------------------------------------
+
+    def boot_loader(self, *, pin):
+        self.hold_was = self.hold
+        if pin and self.hold and self.window:
+            self.hold = False
+            self.enter('window', 500_000, lambda: self.loader_engine(pin=True))
+            return
+        self.hold = False
+        self.loader_engine(pin=pin)
+
+    def loader_engine(self, *, pin):
+        if pin:
+            self.failures = 0
+        self.resumed_next = False
+        if self.flash is None:
+            return self.enter_hold(2)
+        self.launch()
+
+    def launch(self):
+        self.running = self.flash
+        if self.running in ('fault', 'hang'):
+            self.enter('boot', self.BOOT_US, self.app_failed)
+        else:
+            self.enter('boot', self.BOOT_US, self.app_up)
+
+    def app_up(self):
+        self.resumed = 1 if getattr(self, 'resumed_next', False) else 0
+        self.resumed_next = False
+        self.enter('app')
+
+    def app_failed(self):
+        self.failures += 1
+        if self.failures >= 3:
+            return self.enter_hold(rec.HOLD_FAULTS[self.running])
+        self.enter('boot', self.BOOT_US, self.app_failed)
+
+    def enter_hold(self, blinks):
+        self.hold_code = blinks
+        self.hold = True
+        self.enter('hold')
+
+    def install(self, image, duration_us, *, resumed=False):
+        def done():
+            self.flash, self.slot, self.pending = image, 1 - self.slot, True
+            self.resumed_next = resumed
+            self.launch()
+        self.enter('installing', duration_us, done)
+        self.install_image = image
+
+    def rollback(self, duration_us, *, resumed=False):
+        def done():
+            self.flash, self.slot, self.pending = 'normal', 1 - self.slot, False
+            self.resumed_next = resumed
+            self.launch()
+        self.enter('rolling_back', duration_us, done)
+
+    def pin_reset(self):
+        self.pulses.append(self.now)
+        mode = self.mode
+        if mode == 'installing':
+            left = self.until - self.now
+            if self.resume:
+                self.enter('boot', 100_000, lambda: self.install(self.install_image, left + 50_000, resumed=True))
+            else:
+                self.enter_hold(10)
+        elif mode == 'rolling_back':
+            left = self.until - self.now
+            self.enter('boot', 100_000, lambda: self.rollback(left + 50_000, resumed=True))
+        elif mode == 'window':
+            self.enter('dfu')
+        elif mode == 'app' and self.pending:
+            self.rollback(self.rollback_us)
+        elif mode == 'dfu':
+            self.boot_loader(pin=True)
+        else:
+            self.boot_loader(pin=True)
+
+
+class FakeFixture:
+    def __init__(self, board):
+        self.board = board
+
+    def led_trace(self, pin, duration_s, *, until=None):
+        samples = []
+        end = self.board.now + int(duration_s * US)
+        while self.board.now < end:
+            samples.append((self.board.now, self.board.led()))
+            self.board.advance(5000)
+            if until is not None and until(samples):
+                break
+        return samples
+
+    def timed_reset_pulse(self, target):
+        before = self.board.now
+        self.board.pin_reset()
+        self.board.advance(22_000)
+        return before, self.board.now
+
+    def reset_target(self, target, action):
+        assert action == ResetAction.RELEASE
+
+        class Result:
+            lines_state = 0
+        return Result()
+
+
+class FakeDevice:
+    def __init__(self, board):
+        self.board = board
+
+    def connect(self, timeout=20):
+        deadline = self.board.now + int(timeout * US)
+        while self.board.mode != 'app' or self.board.running in ('fault', 'hang'):
+            if self.board.now >= deadline or self.board.until is None:
+                raise CliError(('info',), 3, None, '', 'no CDC')
+            self.board.advance(100_000)
+        return {'device_id': 'fake'}
+
+    def __call__(self, command, *args, timeout=None):
+        board = self.board
+        if board.mode != 'app':
+            raise CliError((command,), 3, None, '', 'no CDC')
+        board.advance(50_000)
+        if command == 'ota-status':
+            return {'state': 1 if board.staged else 0, 'running_slot': board.slot,
+                    'boot_slot': board.slot, 'pending_confirm': board.pending,
+                    'elf_sha256': board.images[board.running].elf_sha, 'capacity': 917504}
+        if command == 'diag-info':
+            return {'uptime_us': board.now - board.boot_us}
+        if command == 'diag-entries':
+            return [{'source': 4, 'code': 265, 'count': board.resumed}] if board.resumed else []
+        if command == 'ota-confirm':
+            board.pending = False
+            return {'confirmed': True}
+        if command == 'ota-upload':
+            path = Path(args[0])
+            name = 'variant'
+            size = path.stat().st_size
+            duration = board.install_us * max(1, size // 1000) // 100
+            if '--upload-only' in args:
+                board.staged = (name, duration)
+                return {'rebooted': False}
+            board.install(name, duration)
+            self.connect(60)
+            return {'rebooted': True, 'confirmed': False}
+        if command == 'reboot':
+            if board.staged:
+                name, duration = board.staged
+                board.staged = None
+                board.install(name, duration)
+            else:
+                board.launch()
+            return {}
+        raise AssertionError(f'unexpected command {command}')
+
+
+class FakeDfu:
+    def __init__(self, board, name):
+        self.board, self.name = board, name
+        self.allow_existing_dfu = False
+
+    def write(self, slot, image):
+        board = self.board
+        assert board.mode in ('app', 'dfu') and (board.mode == 'app' or self.allow_existing_dfu)
+        board.flash = self.name
+        board.hold = False
+        board.failures = 0
+        board.launch()
+
+    def erase_app(self, slot):
+        self.board.flash = None
+        self.board.enter('dfu')
+
+
+class Evidence:
+    def __init__(self, root):
+        self.root = Path(root)
+
+    def path(self, name):
+        return self.root / name
+
+
+class RecoveryCaseTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.images = {}
+        for name, size in (('normal', 100_000), ('variant', 100_000), ('fault', 50_000), ('hang', 50_000)):
+            path = self.root / f'{name}.bin'
+            path.write_bytes(b'\x01' * size)
+            self.images[name] = Image(path, name * 4)
+        self.board = FakeBoard(self.images)
+        self.rig = self.make_rig(self.board)
+
+    def make_rig(self, board):
+        def ota_update(device, path, elf_sha, log=None):
+            assert board.mode == 'app' and not board.pending
+            board.install('normal', board.install_us)
+            device.connect(60)
+            board.pending = False
+            return board.slot
+
+        def wait_dfu(timeout):
+            board.advance(int(timeout * US) if board.mode != 'dfu' else 500_000)
+            return 'USB1' if board.mode == 'dfu' else None
+
+        return rec.Rig(device=FakeDevice(board), fixture=FakeFixture(board), target=2, led_pin=26,
+                       images=self.images, slot=0, dfu=lambda name: FakeDfu(board, name), wait_dfu=wait_dfu,
+                       ota_update=ota_update, evidence=Evidence(self.root), capacity=917504,
+                       sleep=lambda s: board.advance(int(s * US)), monotonic=lambda: board.now / US)
+
+    def ends_on_a(self):
+        self.assertEqual((self.board.running, self.board.slot, self.board.pending), ('normal', 0, False))
+
+    def test_qualification(self):
+        result = rec.fixture_qual(self.rig)
+        self.assertEqual(len(self.board.pulses), 1)
+        self.assertLess(result['uptime_after_us'], 2 * US)
+
+    def test_install_reset_resumes_at_each_offset(self):
+        for where in ('early', 'middle', 'late'):
+            with self.subTest(where=where):
+                result = rec.install_reset(self.rig, where, None)
+                self.assertAlmostEqual(result['fraction'], rec.INSTALL_FRACTIONS[where], delta=0.15)
+                self.assertEqual(result['resumed_records'], 1)
+                self.ends_on_a()
+        self.assertAlmostEqual(self.rig.calibration['install_s'], 8.0, delta=1.0)
+
+    def test_install_reset_fails_when_the_loader_does_not_resume(self):
+        board = FakeBoard(self.images, resume=False)
+        with self.assertRaisesRegex(rec.RecoveryFailed, 'did not resume'):
+            rec.install_reset(self.make_rig(board), 'late', None)
+
+    def test_rollback_cases(self):
+        result = rec.unconfirmed_rollback(self.rig, None)
+        self.assertAlmostEqual(result['rollback_s'], 6.0, delta=1.0)
+        self.ends_on_a()
+        for where in ('early', 'late'):
+            with self.subTest(where=where):
+                result = rec.rollback_reset(self.rig, where, None)
+                self.assertAlmostEqual(result['fraction'], rec.ROLLBACK_FRACTIONS[where], delta=0.15)
+                self.ends_on_a()
+
+    def test_rollback_reset_calibrates_first_when_run_alone(self):
+        rec.rollback_reset(self.rig, 'late', None)
+        self.assertIn('rollback_s', self.rig.calibration)
+        self.ends_on_a()
+
+    def test_erased_app_hold_and_double_reset(self):
+        result = rec.erased_app_hold(self.rig, None)
+        self.assertEqual(result['hold_blinks'], 2)
+        self.ends_on_a()
+
+    def test_startup_holds(self):
+        for mode in ('fault', 'hang'):
+            with self.subTest(mode=mode):
+                result = rec.startup_hold(self.rig, mode, None)
+                self.assertEqual(result['hold_blinks'], rec.HOLD_FAULTS[mode])
+                self.ends_on_a()
+
+    def test_startup_hold_fails_without_the_window(self):
+        board = FakeBoard(self.images, window=False)
+        with self.assertRaisesRegex(rec.RecoveryFailed, 'no DFU window'):
+            rec.startup_hold(self.make_rig(board), 'fault', None)
+
+    def test_install_time_capacity(self):
+        result = rec.install_time_capacity(self.rig, self.root, None)
+        self.assertEqual(result['bytes'], 917504 - rec.CAPACITY_MARGIN)
+        self.assertIn('fits_reconnect_window', result)
+        self.ends_on_a()
+
+
+if __name__ == '__main__':
+    unittest.main()
