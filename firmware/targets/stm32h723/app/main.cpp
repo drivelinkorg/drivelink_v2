@@ -37,6 +37,7 @@
 #include "stm32_core_os/clock.hpp"
 #include "stm32_core_os/core_os_stm32.hpp"
 #include "stm32_core_os/crash_report.hpp"
+#include "fw_update/journal.hpp"
 #include "stm32_core_os/priorities.hpp"
 #include "stm32_core_os/timer_service.hpp"
 #include "stm32_core_os/watchdog.hpp"
@@ -88,6 +89,9 @@ constexpr core_os::Err kErrInvalidState = -1;
 /// `core.NvsInitFailed` arg0, as on the S3. Never renumber.
 constexpr uint32_t kNvsInitErased = 1;
 constexpr uint32_t kNvsInitFailed = 2;
+// OtaLoaderResumed arg0 (protocol/defs/diag_codes.yaml).
+constexpr uint32_t kOtaResumedInstall = 1;
+constexpr uint32_t kOtaResumedRollback = 2;
 
 constexpr uint32_t kTickPeriodMs = 1000u / configTICK_RATE_HZ;  // 10 ms at 100 Hz.
 constexpr uint32_t kShortPressMinMs = 50u;
@@ -340,6 +344,12 @@ void AppRuntime::run() {
     }
     // First, so that anything below can report.
     diag::init();
+    // The loader finished an install or rollback that a reset had cut short (D-154).
+    if (const auto& boot = os::bootReport(); boot.loader_resume_phase != 0u) {
+        const bool rollback = boot.loader_resume_phase == static_cast<uint8_t>(fw_update::Phase::Rollback);
+        DIAG_WARN(diag::codes::core::kOtaLoaderResumed, 0, rollback ? kOtaResumedRollback : kOtaResumedInstall,
+                  (static_cast<uint32_t>(boot.loader_resume_phase) << 8) | boot.loader_resume_sector);
+    }
     // Before anything a saved setting decides.
     const core::SafeModeDecision safe = core::countBoot();
     m_storage_init = core_os::kvInit();
