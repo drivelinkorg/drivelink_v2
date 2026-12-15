@@ -15,10 +15,10 @@ PinPolicy pinPolicy(uint8_t gpio)
         gpio == 12U || gpio == 13U || gpio == 16U || gpio == 17U) {
         return PinPolicy::Reserved;
     }
-    if (gpio >= 18U && gpio <= 21U) {
+    if (gpio >= 18U && gpio <= 22U) {
         return PinPolicy::ResetOnly;
     }
-    if (gpio == 2U || gpio == 3U || gpio == 6U || gpio == 7U || gpio == 8U) {
+    if (gpio == 2U || gpio == 3U || gpio == 6U || gpio == 7U || gpio == 8U || gpio == 26U) {
         return PinPolicy::ReadOnly;
     }
     return PinPolicy::ReadWrite;

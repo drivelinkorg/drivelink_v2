@@ -99,6 +99,37 @@ class InventoryTest(unittest.TestCase):
             with self.subTest(inventory=bad), self.assertRaises(ValueError):
                 load_inventory(self.write_toml(bad), 'h723')
 
+    def test_h723_fixture_binding(self):
+        base = EXAMPLE_TOML.read_text(encoding='utf-8')
+        wired = (base.replace('tags = ["bare"]', 'tags = ["bare", "fixture"]')
+                 .replace('# [boards.h723.fixture]\n# reset_target = 2\n# led = 26\n',
+                          '[boards.h723.fixture]\nreset_target = 2\nled = 26\n'))
+        self.assertNotEqual(wired, base)
+        h723 = load_inventory(self.write_toml(wired), 'h723')
+        self.assertEqual(h723.equipment.tags, ('bare', 'fixture'))
+        self.assertEqual(h723.fixture.board_id, '4bda4c051b115dbb')
+        self.assertEqual((h723.fixture.reset_target_for('h723'), h723.fixture.led_pin), (2, 26))
+        # The S3 EN binding in the shared [fixture] table does not carry over to the H723.
+        with self.assertRaisesRegex(ValueError, 'no supported reset binding'):
+            h723.fixture.reset_target_for('main')
+        s3 = load_inventory(self.write_toml(wired))
+        self.assertEqual(s3.fixture.reset_target_for('main'), 0)
+        with self.assertRaisesRegex(ValueError, 'no supported reset binding'):
+            s3.fixture.reset_target_for('h723')
+        # The binding is part of the H723 digest, and the fixture identity with it.
+        plain = load_inventory(self.write_toml(base), 'h723').sha256
+        self.assertNotEqual(h723.sha256, plain)
+        moved = wired.replace('board_id = "4bda4c051b115dbb"', 'board_id = "4BDA4C051B115DBB"')
+        self.assertNotEqual(load_inventory(self.write_toml(moved), 'h723').sha256, h723.sha256)
+        bad = (wired.replace('reset_target = 2', 'reset_target = 0'),
+               wired.replace('led = 26', 'led = 25'),
+               wired.replace('led = 26\n', 'led = 26\nboot = 21\n'),
+               wired.replace('tags = ["bare", "fixture"]', 'tags = ["bare"]'),
+               wired[:wired.index('\n[fixture]\n') + 1])
+        for text in bad:
+            with self.subTest(text=text[-120:]), self.assertRaises(ValueError):
+                load_inventory(self.write_toml(text), 'h723')
+
     def test_invalid_schemas_raise_value_error(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')
         cases = (

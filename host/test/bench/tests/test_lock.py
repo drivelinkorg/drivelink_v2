@@ -137,6 +137,44 @@ class BenchLockTest(unittest.TestCase):
                     with open_fixture_for_reset(inv):
                         self.fail('accepted reverse lock order')
 
+    def test_h723_reset_context_holds_the_h723_lock_and_needs_the_capability(self):
+        fixture_path = self.lock_path.with_name('fixture.lock')
+        h723_path = self.lock_path.with_name('bench-h723.lock')
+        fixture = mock.Mock(board_id='4bda4c051b115dbb')
+        fixture.reset_target_for.return_value = 2
+        fixture.resolve_port.return_value = 'COM11'
+        inv = mock.Mock(fixture=fixture)
+        env = {LOCK_ENV: str(self.lock_path), FIXTURE_LOCK_ENV: str(fixture_path)}
+        with mock.patch.dict(os.environ, env), mock.patch('bench.fixture.FixtureClient') as factory:
+            os.environ.pop('DRIVELINK_H723_BENCH_LOCK', None)
+            client = factory.return_value.__enter__.return_value
+
+            def hello(**kwargs):
+                self.assertTrue(h723_path.exists())
+                self.assertFalse(self.lock_path.exists())
+                require_fixture_reset_locks('h723')
+                with self.assertRaisesRegex(BenchLockError, 'target and fixture'):
+                    require_fixture_reset_locks()
+                return mock.Mock(capabilities=Capability.RESET_LINES | Capability.H723_RESET)
+
+            client.hello.side_effect = hello
+            with open_fixture_for_reset(inv, 'h723') as bound:
+                self.assertEqual((bound._reset_target_id, bound._reset_board_kind), (2, 'h723'))
+            fixture.reset_target_for.assert_called_with('h723')
+            self.assertFalse(h723_path.exists())
+            self.assertFalse(fixture_path.exists())
+
+            # A v3 fixture built without the H723 line, or a v2 build, is refused before any reset.
+            client.hello.side_effect = None
+            client.hello.return_value = mock.Mock(capabilities=Capability.RESET_LINES)
+            with self.assertRaisesRegex(FixtureError, 'CAP_H723_RESET'):
+                with open_fixture_for_reset(inv, 'h723'):
+                    self.fail('accepted a fixture without the H723 capability')
+            fixture.reset_target_for.side_effect = ValueError('no supported reset binding')
+            with self.assertRaisesRegex(FixtureError, 'no supported reset binding'):
+                with open_fixture_for_reset(inv, 'h723'):
+                    self.fail('accepted an undeclared binding')
+
     def test_board_lock_override_cannot_name_another_resource(self):
         h723 = self.lock_path.with_name('bench-h723.lock')
         with mock.patch.dict(os.environ, {LOCK_ENV: str(self.lock_path)}):

@@ -101,11 +101,11 @@ TEST_CASE("fixture framing golden wire vectors match Python codec")
     }
 }
 
-TEST_CASE("fixture v2 control and bulk payload encode/decode round-trips")
+TEST_CASE("fixture v3 control and bulk payload encode/decode round-trips")
 {
     std::array<uint8_t, kMaxPayload> buf{};
 
-    SUBCASE("HELLO_RSP v2")
+    SUBCASE("HELLO_RSP v3")
     {
         HelloResponse rsp{};
         rsp.status = Status::Ok;
@@ -113,28 +113,33 @@ TEST_CASE("fixture v2 control and bulk payload encode/decode round-trips")
         rsp.sys_clk_hz = 150000000U;
         rsp.capture_tick_hz = 30000000U;
         rsp.capabilities = CapResetLines | CapSelfQual | CapRebootBootsel |
-                           CapCapture | CapGpio | CapQuadrature | CapClock;
+                           CapCapture | CapGpio | CapQuadrature | CapClock | CapH723Reset;
         rsp.board_id = {0x4B, 0xDA, 0x4C, 0x05, 0x1B, 0x11, 0x5D, 0xBB};
         const char *ver = "0.3.2+g1234567";
         rsp.fw_ver_len = static_cast<uint8_t>(std::strlen(ver));
         std::memcpy(rsp.fw_ver.data(), ver, rsp.fw_ver_len);
-        rsp.channel_count = 2;
+        rsp.channel_count = 3;
         rsp.channels[0] = {static_cast<uint8_t>(ChannelRole::LoopTx0), static_cast<uint8_t>(ChannelKind::SelfQualTx), 0, 0xFF};
         rsp.channels[1] = {static_cast<uint8_t>(ChannelRole::MainEn), static_cast<uint8_t>(ChannelKind::ResetOd), 18, 19};
+        rsp.channels[2] = {static_cast<uint8_t>(ChannelRole::H723Led), static_cast<uint8_t>(ChannelKind::SenseIn), 26, 0xFF};
 
         const size_t plen = encodeHelloPayload(rsp, buf.data(), buf.size());
         REQUIRE(plen > 0);
         HelloResponse out{};
         REQUIRE(decodeHelloPayload(buf.data(), plen, out));
         CHECK(out.status == Status::Ok);
-        CHECK(out.proto_ver == 2);
+        CHECK(out.proto_ver == 3);
+        CHECK((out.capabilities & CapH723Reset) != 0U);
         CHECK(out.sys_clk_hz == 150000000U);
         CHECK(out.capture_tick_hz == 30000000U);
         CHECK(out.capabilities == rsp.capabilities);
         CHECK(out.board_id == rsp.board_id);
         CHECK(out.fw_ver_len == rsp.fw_ver_len);
         CHECK(std::memcmp(out.fw_ver.data(), ver, out.fw_ver_len) == 0);
-        REQUIRE(out.channel_count == 2);
+        REQUIRE(out.channel_count == 3);
+        CHECK(out.channels[2].role_id == 19);
+        CHECK(out.channels[2].kind == 8);
+        CHECK(out.channels[2].pin_a == 26);
         CHECK(out.channels[0].pin_a == 0);
         CHECK(out.channels[1].role_id == static_cast<uint8_t>(ChannelRole::MainEn));
         CHECK(out.channels[1].pin_b == 19);
