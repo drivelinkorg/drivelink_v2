@@ -63,6 +63,8 @@ from validation import config, toolchains, workspace  # noqa: E402
 
 GOALS = ('quick', 'fw', 'host', 'bench', 'all')
 PACKAGES = (('pytest', 'pytest'), ('serial', 'pyserial'), ('yaml', 'PyYAML'))
+UBUNTU_PACKAGES = {'pytest': 'python3-pytest', 'pyserial': 'python3-serial', 'PyYAML': 'python3-yaml'}
+RUN_TIMEOUT = 300  # seconds; a tool that hangs (a stuck wsl.exe) reads as not there
 WSL_DISTRO = 'Ubuntu-26.04'
 USER_PRESETS = 'host/superbuild/CMakeUserPresets.json'
 SOURCES = {'variable': 'variable', 'local file': workspace.LOCAL_FILE, 'detected': 'detected'}
@@ -84,8 +86,8 @@ def run(argv, **kwargs):
     """A finished process, or None when it cannot start."""
     try:
         return subprocess.run([str(arg) for arg in argv], capture_output=True, text=True,
-                              errors='replace', **kwargs)
-    except OSError:
+                              errors='replace', timeout=RUN_TIMEOUT, **kwargs)
+    except (OSError, subprocess.TimeoutExpired):
         return None
 
 
@@ -121,8 +123,15 @@ def packages_line():
     names = ', '.join(package for _, package in PACKAGES)
     if not missing:
         return Line('Python packages', 'ok', names)
-    return Line('Python packages', 'missing', 'missing ' + ', '.join(missing),
-                f'{Path(sys.executable).as_posix()} -m pip install ' + ' '.join(missing))
+    return Line('Python packages', 'missing', 'missing ' + ', '.join(missing), install_fix(missing))
+
+
+def install_fix(packages):
+    """The command that installs these Python packages for this Python."""
+    if config.WINDOWS or sys.prefix != sys.base_prefix:  # pip works here (Windows, or a virtual env)
+        return f'{Path(sys.executable).as_posix()} -m pip install ' + ' '.join(packages)
+    # Ubuntu's Python refuses pip outside a virtual environment (docs/setup.md).
+    return 'sudo apt-get install ' + ' '.join(UBUNTU_PACKAGES[name] for name in packages)
 
 
 def path_tools_lines(names, what, fix):
@@ -354,7 +363,7 @@ def bench_lines(path=None, strict=True):
     if not importable('serial'):
         lines.append(Line('Bench ports', 'missing' if strict and by_serial else 'info',
                           'not checked without pyserial',
-                          f'{Path(sys.executable).as_posix()} -m pip install pyserial' if by_serial else ''))
+                          install_fix(['pyserial']) if by_serial else ''))
     else:
         for name, spec in specs:
             try:

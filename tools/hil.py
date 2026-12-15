@@ -955,9 +955,10 @@ def read_report(directory):
     if (report['schema'] != 1 or report['verdict'] not in EXIT or report['verdict'] != overall(report)
             or report['run']['id'] != directory.name or not report['run']['ended']):
         raise ValueError('invalid run report schema, identity, or verdict')
+    root = directory.resolve()  # an 8.3 or linked folder name resolves to its long form
     for name in set(report['artifacts']).union(*(row['evidence'] for row in report['tests'])):
         path = (directory / name).resolve()
-        if not path.is_relative_to(directory) or not path.is_file():
+        if not path.is_relative_to(root) or not path.is_file():
             raise ValueError(f'invalid evidence path: {name}')
     restore = report['restore']
     if report['verdict'] in ('pass', 'pass-after-rerun') and (

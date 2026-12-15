@@ -1,0 +1,6 @@
+# Python packages for tools/validate.py, the HIL unit tests and the bench
+# tools on a development PC (docs/setup.md). Linux takes them from Ubuntu
+# instead (tools/setup_linux.sh host, python3-serial).
+pytest==9.0.2
+pyserial==3.5
+PyYAML==6.0.3
