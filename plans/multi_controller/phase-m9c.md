@@ -20,7 +20,7 @@ the run finds and pushes to the same branch (D-152).
 
 | From | To | Notes |
 |---|---|---|
-| Pico `GP22` | WeAct NRST | Open-drain only: the fixture pulls low or releases. `RESET_TARGET` target 2 (D-149). |
+| Pico `GP22` | WeAct NRST | Open-drain only: the fixture pulls low or releases. `RESET_TARGET` target 2, Fixture Protocol v3 (D-149). |
 | WeAct NRST | WeAct 3V3 through 4.7–10 kΩ | Keeps the H723 out of reset while the Pico reboots: RP2350 pads come out of reset with the internal pull-down on (D-151). |
 | WeAct PE3 | Pico `GP26` through 330 Ω | Loader and app LED, push-pull and active-high, read by the fixture. |
 | WeAct GND | Pico GND | Explicit reference; both boards are USB-powered from the same PC. |
@@ -30,7 +30,10 @@ K1 and BOOT0 stay manual: both are active-high, and the fixture never drives
 
 ## Steps
 
-1. **Fixture firmware and protocol** (D-149). `RESET_TARGET` accepts target
+1. **Fixture firmware and Fixture Protocol v3** (D-149). `proto_ver`
+   becomes 3; the host's `FixtureClient` refuses any other version, so the
+   PC reflashes the fixture before the next S3 or H723 fixture run.
+   `RESET_TARGET` accepts target
    2, the H723 NRST on `GP22`: `RELEASE`, `PULSE_RESET` and `HOLD_RESET`;
    `ENTER_BOOTLOADER` returns `ERR_BAD_ARG` (there is no BOOT line), and
    `lines_state` bit 1 stays 0. Pin policy: `GP22` `ResetOnly`, `GP26`

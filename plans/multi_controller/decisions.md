@@ -225,7 +225,7 @@ An independent reviewer (a fresh agent that hadn't seen the discussion) checked 
 
 | Id | Area | Decision | Recommended option? |
 |---|---|---|---|
-| D-149 | Fixture | **The H723 NRST is `RESET_TARGET` target 2, within Fixture Protocol v2.** `GP22` open-drain (`ResetOnly`), NRST only, so `ENTER_BOOTLOADER` is refused; the LED (PE3) on `GP26` (`ReadOnly`); capability bit 7 `CAP_H723_RESET` and two channel roles in `HELLO`. No version bump, an exception to the root rule that wire changes bump the version. | yes (Tarun chose it) |
+| D-149 | Fixture | **The H723 NRST is `RESET_TARGET` target 2, and the fixture protocol moves to v3.** `GP22` open-drain (`ResetOnly`), NRST only, so `ENTER_BOOTLOADER` is refused; the LED (PE3) on `GP26` (`ReadOnly`); capability bit 7 `CAP_H723_RESET` and two channel roles in `HELLO`. `proto_ver` becomes 3 and the host refuses any other version, per the root rule that wire changes bump the version. | yes (Tarun chose v3 over keeping v2) |
 | D-150 | Updates | **A double NRST while the loader holds requests ROM DFU.** The loader marks a hold in SRAM4; a pin-reset boot that finds the mark waits 0.5 s, and a second pin reset in that window jumps to ROM DFU. One NRST still retries. Lets the fixture recover the erased-app, 3-fault and 3-hang holds without K1 or BOOT0. | yes |
 | D-151 | Bench | **The WeAct gets a 4.7–10 kΩ pull-up from NRST to 3V3.** RP2350 pads leave reset with the internal pull-down on, which would hold the H723 in reset whenever the fixture reboots. | yes |
 | D-152 | Workflow | **M9c merges only after the HIL run on Tarun's PC passes.** The cloud PR is reviewed and green first; the PC session pushes its fixes to the same branch. | yes |
