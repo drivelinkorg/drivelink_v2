@@ -1,4 +1,5 @@
 #include "config_internal.hpp"
+#include "drivelink/allocation.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 #include <algorithm>
@@ -341,6 +342,73 @@ ConfigVerifyResult verifyConfig(const DeviceSnapshot &snapshot, const DeviceConf
         }
     }
     return result;
+}
+
+ParamResult stageAllocation(Client &caller, const DeviceSnapshot &reviewed, std::span<const Ref> refs,
+                            std::span<const uint32_t> values, std::span<const std::string> aux_nodes,
+                            const std::function<bool()> &still_allowed)
+{
+    if (refs.empty() || refs.size() != values.size()) { guardRefusal("no complete allocation batch to stage"); }
+    const InstanceKey key{refs.front().type, refs.front().instance};
+    const auto type = reviewed.types.find(key.first);
+    if (type == reviewed.types.end() || !reviewed.pending.contains(key))
+    {
+        guardRefusal("the selected instance is no longer pending");
+    }
+    for (const auto &ref : refs)
+    {
+        const auto item = type->second.items.find(ref.item);
+        if (InstanceKey{ref.type, ref.instance} != key || item == type->second.items.end() ||
+            !hasFlag(item->second.descriptor, defs::ItemFlag::RebootRequired) ||
+            hasFlag(item->second.descriptor, defs::ItemFlag::ReadOnly))
+        {
+            guardRefusal("allocation writes must be pending parameters on the selected instance");
+        }
+    }
+
+    auto client = detail::ConfigClientAccess::bind(caller, reviewed.generation);
+    const auto current = detail::refreshConfigSnapshot(client, reviewed);
+    const auto same_params = [](const auto &a, const auto &b) {
+        return std::ranges::equal(a, b, [](const auto &left, const auto &right) {
+            return left.first == right.first && valueBits(left.second) == valueBits(right.second);
+        });
+    };
+    if (!same_params(current.system_params, reviewed.system_params) ||
+        !same_params(current.pending_system_params, reviewed.pending_system_params) ||
+        !std::ranges::equal(current.pending, reviewed.pending, [&](const auto &left, const auto &right) {
+            return left.first == right.first && left.second.instance.label == right.second.instance.label &&
+                   left.second.instance.loop == right.second.instance.loop &&
+                   same_params(left.second.params, right.second.params);
+        }))
+    {
+        guardRefusal("the pending layout changed. Review a fresh allocation");
+    }
+    if (!aux_nodes.empty())
+    {
+        const auto effective = exportConfig(current, {.pending = true, .all_params = true});
+        if (!effective) { guardRefusal("could not verify the pending auxiliary configuration"); }
+        for (const auto &mismatch : knownPlanningAuxMismatches(current, *effective))
+        {
+            if (std::ranges::any_of(aux_nodes, [&](const auto &node) { return mismatch.path == "planning.aux_boards." + node; }))
+            {
+                guardRefusal("the connected controller reports an auxiliary board mismatch");
+            }
+        }
+    }
+    if (current.info.link_trial_ms) { guardRefusal("confirm or wait for the active link trial to finish"); }
+    if (client.waitForFreshStatusAtDeviceRate().arm_state != kDisarmed)
+    {
+        guardRefusal("the device must be disarmed before staging an allocation");
+    }
+    if (still_allowed && !still_allowed()) { guardRefusal("the connection or control lease changed during review"); }
+    auto reply = client.set(refs, values);
+    if (!reply.pending_reboot || !std::ranges::equal(reply.values, values))
+    {
+        Error error(ErrorKind::Protocol, "the device returned different values for the reviewed allocation");
+        error.outcome_unknown = true;
+        throw error;
+    }
+    return reply;
 }
 
 ConfigApplyResult applyConfig(Client &caller, const DeviceSnapshot &snapshot, const DeviceConfig &config,

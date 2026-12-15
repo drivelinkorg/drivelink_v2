@@ -38,7 +38,7 @@ class HilTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.run = Path(temp.name) / 'demo'
+        self.run = Path(temp.name).resolve() / 'demo'  # Windows runners' TEMP is an 8.3 short name
         self.run.mkdir()
         self.inventory = load_inventory(hil.ROOT / 'docs/bench.example.toml')
         self.args = Namespace(suite='bare', inventory=self.inventory.path, only=None,

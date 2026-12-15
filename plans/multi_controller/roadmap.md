@@ -433,11 +433,11 @@ Split into two sub-phases (D-139):
   driver, the grown loader and the STM32 OTA backend. Gate: `ci:full`, and
   the bench runs in its plan.
 - [M9b](phase-m9b.md): `fw-h723-package` (a separate `package_h723.py`,
-  D-147), `bench_fw.py` and the runner updating the H723 over OTA with a
+  D-148), `bench_fw.py` and the runner updating the H723 over OTA with a
   DFU fallback (D-146).
   Gate: `ci:full`, `fw-h723-package` once locally on Windows, `hil-unit`,
   `host-win`, and one H723 HIL run that updates over OTA and restores.
-  Depends on M9a. Starts on main before #274 and #275 reach it (D-147).
+  Depends on M9a. Starts on main before #274 and #275 reach it (D-148).
 
 - **Scope:**
   - The bootloader (D-42): install, rollback and boot counting, with its
@@ -566,6 +566,8 @@ See the [M12c checklist](phase-m12c.md).
 
 ## M13 — GUI pin pickers and auto-assign
 
+See the [M13 checklist](phase-m13.md).
+
 - **Scope:** capability-filtered pin and unit pickers in the layout editor,
   and auto-assign with fixed choices locked. Unit params show peripheral
   names (MCPWM n, PCNT n, LEDC n, TIMn, I2Cn, SPIn) from the type needs M12
@@ -577,6 +579,8 @@ See the [M12c checklist](phase-m12c.md).
   - From M12c: revisit live aux identity verification. The CLI falls back
     to a declared board with an unverified warning; a read-only identity
     source is needed before a live identity can replace the declaration.
+    M13 kept the declaration with an unverified warning in the GUI too
+    (D-147). Live identity still waits for a read-only identity source.
 
 ## M14 — H723 UART host link
 

@@ -165,7 +165,7 @@ Design §4 (repository and bench checks) and §5. Depends on P1. Plan:
 ## P3 — Setup guide and the fresh-setup job
 
 Design §6. Depends on P1; can run beside P2, but its guide should describe
-P2's `auto` ports once P2 merges.
+P2's `auto` ports once P2 merges. Plan: [phase-p3.md](phase-p3.md).
 
 - `docs/setup.md`, "Set up a new PC", for Windows with WSL and for native
   Linux, ending with `doctor.py --for all`. `docs/development.md` links to

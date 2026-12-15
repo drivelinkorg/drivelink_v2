@@ -22,6 +22,7 @@ Item {
     readonly property var wiring: info.wiring || []
     readonly property var sources: info.sources || []
     readonly property var members: info.members || []
+    readonly property var hardware: info.hardware || ({})
     readonly property int actionCount: actionsRepeater.count
     readonly property var live: backend.live || ({})
     readonly property var liveSignals: live.signals || []
@@ -42,6 +43,7 @@ Item {
 
     signal addInstanceRequested()
     signal addLoopRequested()
+    signal hardwareAllocationRequested()
     signal labelRequested(string key, string label)
     // Plot the selected node's signals in Monitor.
     signal plotRequested(string key)
@@ -338,11 +340,60 @@ Item {
                         font: Theme.fontCaption; color: Theme.textSecondary
                         wrapMode: Text.Wrap
                     }
+                    Column {
+                        id: hardwareControls
+                        x: Theme.space24
+                        y: paramsTitle.y + paramsTitle.height + Theme.space16
+                        width: parent.width - 2 * Theme.space24
+                        spacing: Theme.space8
+                        visible: (page.hardware.fields || []).length > 0 || (page.hardware.boards || []).length > 0
+                        Row {
+                            width: parent.width
+                            spacing: Theme.space12
+                            DLComboBox {
+                                id: auxBoard
+                                objectName: "layoutAuxBoard"
+                                visible: model.length > 0
+                                width: Math.min(280, parent.width / 2)
+                                model: page.hardware.boards || []
+                                textRole: "name"
+                                currentIndex: Math.max(0, model.findIndex(function(board) { return board.value === page.hardware.declared }))
+                                Accessible.name: qsTr("Declared auxiliary board for %1").arg(page.hardware.auxLabel || "")
+                                onActivated: function(index) {
+                                    page.backend.declareAuxBoard(model[index].value)
+                                    currentIndex = Qt.binding(function() {
+                                        return Math.max(0, auxBoard.model.findIndex(function(board) { return board.value === page.hardware.declared }))
+                                    })
+                                }
+                            }
+                            DLReasonHover {
+                                visible: (page.hardware.fields || []).length > 0
+                                reason: page.hardware.blocked || page.info.blocked || ""
+                                width: autoAssign.width; height: autoAssign.height
+                                DLButton {
+                                    id: autoAssign
+                                    objectName: "layoutAutoAssign"
+                                    kind: DLButton.Secondary
+                                    text: qsTr("Auto-assign…")
+                                    enabled: parent.reason.length === 0
+                                    onClicked: page.hardwareAllocationRequested()
+                                }
+                            }
+                        }
+                        Text {
+                            width: parent.width
+                            visible: text.length > 0
+                            text: page.hardware.blocked || (page.hardware.declared ? qsTr("Unverified board for %1").arg(page.hardware.auxLabel) : "")
+                            font: Theme.fontCaption; color: Theme.textSecondary
+                            wrapMode: Text.Wrap
+                        }
+                    }
                     ListView {
                         id: paramList
                         objectName: "paramList"
                         x: Theme.space24
-                        y: (paramsHint.visible ? paramsHint.y + paramsHint.height : paramsTitle.y + paramsTitle.height) + Theme.space16
+                        y: (hardwareControls.visible ? hardwareControls.y + hardwareControls.height
+                            : paramsHint.visible ? paramsHint.y + paramsHint.height : paramsTitle.y + paramsTitle.height) + Theme.space16
                         width: parent.width - 2 * Theme.space24; height: parent.height - y - Theme.space16
                         clip: true
                         spacing: Theme.space8
@@ -377,11 +428,15 @@ Item {
                             required editState
                             required editNote
                             required editText
+                            readonly property var hardwareRow: (page.hardware.rows || ({}))[key] || ({})
+                            valueChoices: hardwareRow.choices || []
+                            choiceCurrent: hardwareRow.currentText || ""
+                            choicePending: hardwareRow.pendingText || ""
                             objectName: "param_" + name
                             width: paramList.width
                             nameWidth: Math.min(220, width * 0.25)
                             editorWidth: Math.min(240, width * 0.3)
-                            blockedReason: rebootRequired ? (page.info.blocked || "") : (page.info.paramBlocked || "")
+                            blockedReason: hardwareRow.blocked || (rebootRequired ? (page.info.blocked || "") : (page.info.paramBlocked || ""))
                             onCommitText: function(text) { page.backend.setParamText(key, text) }
                             onCommitValue: function(bits) { page.backend.setParamValue(key, bits) }
                             onClearEdit: page.backend.clearParamEdit(key)

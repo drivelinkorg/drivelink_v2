@@ -10,7 +10,7 @@ Base: `origin/main` at `8c7261d` (M9a merged as #278). #274 and #275 merged
 into `esp32s3_images`, not main, and that branch rewrites `bench_fw.py`,
 `hil.py`, `package_fw.py` and the validation checks. Tarun chose to start
 now on main with the H723 code in new files and small hooks in the shared
-ones (D-147), so the later merge of `esp32s3_images` meets few conflicts.
+ones (D-148), so the later merge of `esp32s3_images` meets few conflicts.
 Estimated size is 1,200–1,600 changed lines. Difficulty 6/10, importance
 7/10.
 
@@ -64,7 +64,7 @@ is a development package.
 4. **Docs and plans.** `docs/bench.md` (M9b steps), the hardware checklist's
    M9b entries, `host/test/bench/README.md`, the H723 README (package and
    update sections), `docs/development.md` (the new check), design §10 and
-   §11 for the split tools (D-147).
+   §11 for the split tools (D-148).
 5. **Review, CI, then the bench.** An independent review of the whole diff
    with the findings fixed, every CI job green with `ci:full`, then the
    bench runs below go to Tarun.

@@ -10,13 +10,20 @@ Item {
 
     property var backend
     property Item dialogParent
-    readonly property bool anyOpen: addInstance.visible || addLoop.visible || labelDialog.visible || discardDialog.visible
+    readonly property bool anyOpen: addInstance.visible || addLoop.visible || labelDialog.visible || discardDialog.visible || hardwareDialog.visible
 
     function openAddInstance() { addInstance.open() }
     function openAddLoop() { addLoop.open() }
     function openLabel(key, label) { labelDialog.key = key; labelDialog.current = label; labelDialog.open() }
     function openDiscard() { discardDialog.open() }
-    function cancel() { addInstance.reject(); addLoop.reject(); labelDialog.reject(); discardDialog.reject() }
+    function openHardwareAllocation() { hardwareDialog.open() }
+    function cancel() { addInstance.reject(); addLoop.reject(); labelDialog.reject(); discardDialog.reject(); hardwareDialog.reject() }
+
+    LayoutHardwareDialog {
+        id: hardwareDialog
+        parent: root.dialogParent
+        backend: root.backend
+    }
 
     Connections {
         target: root.backend

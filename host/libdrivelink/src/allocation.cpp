@@ -161,7 +161,7 @@ uint32_t bits(const ModelItem &item, const ConfigValue *value, const std::string
 using SlotsByBus = std::map<std::string, std::set<uint8_t>>;
 
 SlotsByBus spiSlots(const PlanningCatalogue &catalogue, const DeviceConfig &config,
-                    const AllocationOptions &options, ConfigIssues &issues)
+                    const AllocationOptions &options, const std::string *target_bus, ConfigIssues &issues)
 {
     SlotsByBus used;
     for (const auto &[label, node] : *config.instances)
@@ -172,9 +172,11 @@ SlotsByBus spiSlots(const PlanningCatalogue &catalogue, const DeviceConfig &conf
         const auto &bus_item = type->config.items.at(attachment.bus_param_id).descriptor;
         const auto *bus = reference(node, type->config, attachment.bus_param_id);
         const auto *target = bus ? lookup(*config.instances, *bus) : nullptr;
+        ConfigIssues unrelated;
+        auto &bus_issues = !target_bus || (bus && *bus == *target_bus) ? issues : unrelated;
         if (!target || !target->type.starts_with("bus."))
         {
-            issues.push_back({paramPath(label, bus_item.name), "expected a bus instance in the effective layout"});
+            bus_issues.push_back({paramPath(label, bus_item.name), "expected a bus instance in the effective layout"});
             continue;
         }
         const auto *bus_type = planningType(catalogue, target->type);
@@ -188,7 +190,7 @@ SlotsByBus spiSlots(const PlanningCatalogue &catalogue, const DeviceConfig &conf
             const auto expected = spi ? hw::LinkTransport::SpiSlave : hw::LinkTransport::I2cSlave;
             if (spi != i2c && aux->board->link_transport != expected)
             {
-                issues.push_back({"planning.aux_boards." + label, "auxiliary board transport differs from its bus"});
+                bus_issues.push_back({"planning.aux_boards." + label, "auxiliary board transport differs from its bus"});
             }
         }
         if (std::ranges::none_of(bus_type->pins, [](const auto &pin) { return pin.spi_slot.has_value(); }))
@@ -197,14 +199,14 @@ SlotsByBus spiSlots(const PlanningCatalogue &catalogue, const DeviceConfig &conf
         }
         const auto &slot = type->config.items.at(attachment.slot_param_id);
         const auto path = paramPath(label, slot.descriptor.name);
-        const auto number = static_cast<uint8_t>(bits(slot, lookup(node.params, slot.descriptor.name), path, issues));
+        const auto number = static_cast<uint8_t>(bits(slot, lookup(node.params, slot.descriptor.name), path, bus_issues));
         if (std::ranges::none_of(bus_type->pins, [number](const auto &pin) { return pin.spi_slot == number; }))
         {
-            issues.push_back({path, "SPI bus has no chip select for this slot"});
+            bus_issues.push_back({path, "SPI bus has no chip select for this slot"});
         }
         else if (!used[*bus].insert(number).second)
         {
-            issues.push_back({path, "SPI slot is already used by another node on " + *bus});
+            bus_issues.push_back({path, "SPI slot is already used by another node on " + *bus});
         }
     }
     return used;
@@ -212,7 +214,8 @@ SlotsByBus spiSlots(const PlanningCatalogue &catalogue, const DeviceConfig &conf
 
 AllocationInstance makeInstance(const PlanningType &type, const std::string &label,
                                 const InstanceConfig &config, const InstanceConfig *prior,
-                                const hw::Board &board, const std::set<uint8_t> *slots, ConfigIssues &issues)
+                                const hw::Board &board, const std::set<uint8_t> *slots,
+                                bool require_complete, ConfigIssues &issues)
 {
     AllocationInstance result;
     result.label = label;
@@ -244,31 +247,48 @@ AllocationInstance makeInstance(const PlanningType &type, const std::string &lab
         return out;
     };
 
+    // A peer of the selected instance may be unfinished. Its fixed pins and
+    // units still claim resources, so the solver places the missing half of
+    // each claim. Assignments are written only for auto values in the patch.
+    const auto fixed_unit = [&](uint16_t id) {
+        if (id == hw::kNoParamId) { return false; }
+        const auto &unit = field(id);
+        return !unit.automatic && unit.value != hw::kNoUnit;
+    };
     std::set<uint16_t> used_units;
     for (const auto &need : type.pins)
     {
-        const auto &pin = field(need.param_id);
+        auto &pin = field(need.param_id);
         const bool required = need.required || (slots && need.spi_slot && slots->contains(*need.spi_slot));
-        const bool active = pin.automatic || pin.value != hw::kNoPin;
-        if (!active && required) { issues.push_back({pin.path, "required pin needs a value or auto"}); }
+        bool active = pin.automatic || pin.value != hw::kNoPin;
+        const auto *pool = hw::findPool(*board.mcu, hw::defaultPeripheralFor(*board.mcu, need.function));
+        const bool frequency_units = pool && pool->freq_unit_count;
+        if (!active && required && !require_complete && need.unit_param_id != hw::kNoParamId &&
+            (fixed_unit(need.unit_param_id) || (frequency_units && fixed_unit(need.sub_unit_param_id))))
+        {
+            pin.automatic = true;
+            active = true;
+        }
+        if (!active && required && require_complete) { issues.push_back({pin.path, "required pin needs a value or auto"}); }
         if (!active || need.unit_param_id == hw::kNoParamId) { continue; }
         auto &unit = field(need.unit_param_id);
         if (used_units.insert(need.unit_param_id).second && !unit.automatic && unit.value == hw::kNoUnit)
         {
-            issues.push_back({unit.path, "required hardware unit needs a value or auto"});
+            if (require_complete) { issues.push_back({unit.path, "required hardware unit needs a value or auto"}); }
+            else { unit.automatic = true; }
         }
         if (need.sub_unit_param_id == hw::kNoParamId) { continue; }
         auto &timer = field(need.sub_unit_param_id);
         used_units.insert(need.sub_unit_param_id);
-        const auto *pool = hw::findPool(*board.mcu, hw::defaultPeripheralFor(*board.mcu, need.function));
-        if (!pool || !pool->freq_unit_count)
+        if (!frequency_units)
         {
             // An explicit auto for a board with no such sub-unit resolves to none.
             timer.automatic = false;
         }
         else if (!timer.automatic && timer.value == hw::kNoUnit)
         {
-            issues.push_back({timer.path, "required frequency unit needs a value or auto"});
+            if (require_complete) { issues.push_back({timer.path, "required frequency unit needs a value or auto"}); }
+            else { timer.automatic = true; }
         }
     }
     for (const auto &need : type.pins)
@@ -371,7 +391,40 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
     AllocationLayouts layout{desired, effectiveLayout(desired, base, options.patch, options.reset_defaults)};
     issues = validateConfigInput(metadata, withoutAllocationTokens(catalogue, layout.effective), {.force_device = true});
     if (!issues.empty()) { return std::unexpected(std::move(issues)); }
-    const auto slots = spiSlots(catalogue, layout.effective, options, issues);
+    const std::string *target_node = nullptr;
+    const std::string *target_bus = nullptr;
+    if (options.target_instance)
+    {
+        const auto &label = *options.target_instance;
+        const auto *previous = base.instances ? lookup(*base.instances, label) : nullptr;
+        const auto *selected = lookup(*layout.effective.instances, label);
+        if (!options.patch || options.reset_defaults || !previous || !selected ||
+            previous->type != selected->type || previous->loop != selected->loop ||
+            !desired.instances || desired.instances->size() != 1 || !desired.instances->contains(label) ||
+            desired.loops || desired.system)
+        {
+            return std::unexpected(ConfigIssues{{"instances." + label, "expected a patch to one existing instance"}});
+        }
+        const auto &type = *planningType(catalogue, selected->type);
+        target_bus = &label;
+        if (type.remote_node_param_id != hw::kNoParamId)
+        {
+            target_node = reference(*selected, type.config, type.remote_node_param_id);
+            const auto *node = target_node ? lookup(*layout.effective.instances, *target_node) : nullptr;
+            const auto *node_type = node ? planningType(catalogue, node->type) : nullptr;
+            if (!node_type || !node_type->spi_attachment)
+            {
+                const auto &item = type.config.items.at(type.remote_node_param_id).descriptor;
+                return std::unexpected(ConfigIssues{{paramPath(label, item.name), "expected an auxiliary node in the effective layout"}});
+            }
+            target_bus = reference(*node, node_type->config, node_type->spi_attachment->bus_param_id);
+            if (!target_bus || !lookup(*layout.effective.instances, *target_bus))
+            {
+                return std::unexpected(ConfigIssues{{"instances." + *target_node, "expected a bus for the auxiliary node"}});
+            }
+        }
+    }
+    const auto slots = spiSlots(catalogue, layout.effective, options, target_bus, issues);
     std::map<std::string, AllocationDomain> domains;
     auto &main = domains.emplace("", AllocationDomain{*board, {}, {}, {}}).first->second;
     if (hw::usesUartLink(*board))
@@ -400,7 +453,8 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
     {
         for (const auto &[node, aux] : options.aux_boards)
         {
-            if (aux.board && !aux.verified && layout.effective.instances->contains(node))
+            if (aux.board && !aux.verified && layout.effective.instances->contains(node) &&
+                (!options.target_instance || (target_node && node == *target_node)))
             {
                 warnings.push_back({node, "planning.aux_boards." + node,
                                     "auxiliary board declaration has no matching live identity", {}, {},
@@ -418,6 +472,7 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
         if (type.remote_node_param_id != hw::kNoParamId)
         {
             const auto *node = reference(instance, type.config, type.remote_node_param_id);
+            if (options.target_instance && (!target_node || !node || *node != *target_node)) { continue; }
             const auto *target = node ? lookup(*layout.effective.instances, *node) : nullptr;
             const auto *aux = node ? lookup(options.aux_boards, *node) : nullptr;
             if (!target || !target->type.starts_with("link."))
@@ -437,7 +492,11 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
             const auto *previous_node = prior ? reference(*prior, type.config, type.remote_node_param_id) : nullptr;
             if (!previous_node || *previous_node != *node) { prior = nullptr; }
         }
-        domain->instances.push_back(makeInstance(type, label, instance, prior, domain->board, lookup(slots, label), issues));
+        else if (target_node && label != *target_bus) { continue; }
+        const bool require_complete = !options.target_instance || label == *options.target_instance ||
+                                      (target_node && label == *target_bus);
+        domain->instances.push_back(makeInstance(type, label, instance, prior, domain->board,
+                                                 lookup(slots, label), require_complete, issues));
     }
     if (!issues.empty()) { return std::unexpected(std::move(issues)); }
 

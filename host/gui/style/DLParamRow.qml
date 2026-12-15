@@ -26,6 +26,9 @@ Item {
     property bool rebootRequired: false
     property string rangeText
     property var enums: []
+    property var valueChoices: []
+    property string choiceCurrent
+    property string choicePending
     property real valueBits: 0
     property string editState         // sending, applied, clamped, rejected, uncertain
     property string editNote
@@ -47,6 +50,8 @@ Item {
     signal committedByEnter()
 
     readonly property string shown: isPending ? pendingText : valueText
+    readonly property string displayCurrent: choiceCurrent || valueText
+    readonly property string displayPending: choicePending || pendingText
     readonly property bool editing: field.activeFocus
     readonly property bool edited: field.visible && field.activeFocus && field.text !== shown
     readonly property bool usable: !readOnly && !locked && blockedReason.length === 0
@@ -71,8 +76,8 @@ Item {
         field.text = shown
     }
     // valueBits is the staged value of a pending row, else the current one.
-    function enumIndex() {
-        for (let i = 0; i < row.enums.length; ++i) if (row.enums[i].value === row.valueBits) return i
+    function choiceIndex(choices) {
+        for (let i = 0; i < choices.length; ++i) if (choices[i].value === row.valueBits) return i
         return -1
     }
     // A field shows the device's value (a kept refusal: its text) unless the
@@ -124,7 +129,7 @@ Item {
                 id: field
                 objectName: "paramField"
                 anchors.fill: parent
-                visible: row.editor === "number" || row.editor === "gpio"
+                visible: row.valueChoices.length === 0 && (row.editor === "number" || row.editor === "gpio")
                 unit: row.editor === "gpio" ? row.pinName : row.unit
                 placeholderText: row.editor === "gpio" ? qsTr("No pin") : ""
                 status: row.locked ? DLNumberField.Locked
@@ -140,16 +145,17 @@ Item {
                 }
             }
             DLComboBox {
+                id: choiceBox
                 objectName: "paramEnum"
                 anchors.fill: parent
-                visible: row.editor === "enum"
-                model: row.enums
+                visible: row.editor === "enum" || row.valueChoices.length > 0
+                model: row.valueChoices.length > 0 ? row.valueChoices : row.enums
                 textRole: "name"
-                currentIndex: row.enumIndex()
-                displayText: row.shown
+                currentIndex: row.choiceIndex(model)
+                displayText: row.isPending ? row.displayPending : row.displayCurrent
                 onActivated: function(index) {
-                    row.commitValue(row.enums[index].value)
-                    currentIndex = Qt.binding(row.enumIndex)
+                    row.commitValue(model[index].value)
+                    currentIndex = Qt.binding(function() { return row.choiceIndex(choiceBox.model) })
                 }
             }
             DLSwitch {
@@ -195,8 +201,8 @@ Item {
                 if (row.locked) return [qsTr("Locked while armed"), Theme.stateLocked]
                 if (row.blockedNote.length > 0) return [row.blockedNote, Theme.stateLocked]
                 if (row.isPending && row.neutralNote.length > 0) return [row.neutralNote, Theme.statePending]
-                if (row.isPending && row.valueText.length > 0 && row.valueText !== row.pendingText)
-                    return [qsTr("Current %1 → Pending %2 · after reboot").arg(row.valueText).arg(row.pendingText), Theme.statePending]
+                if (row.isPending && row.displayCurrent.length > 0 && row.displayCurrent !== row.displayPending)
+                    return [qsTr("Current %1 → Pending %2 · after reboot").arg(row.displayCurrent).arg(row.displayPending), Theme.statePending]
                 if (row.isPending) return [qsTr("Pending · after reboot"), Theme.statePending]
                 if (row.editState === "applied") return [qsTr("Applied"), Theme.stateOk]
                 if (row.unsaved) return [qsTr("Changed since the last save"), Theme.textSecondary]

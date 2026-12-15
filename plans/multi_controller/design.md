@@ -462,14 +462,17 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
 - **CLI:** identity in `info`; `config plan` with `pin: auto` and
   `unit: auto` (M12).
 - **GUI:** platform identity and pin names in v13; capability-filtered pin
-  pickers and auto-assign in M13.
+  and unit pickers in M13. Auto-assign plans marked fields for the selected
+  instance in the pending layout. It preserves fixed claims and stages the
+  proposed assignments only after operator review. Aux board declarations
+  are unverified, and known mismatches block planning (D-147).
 - **Agent:** USB discovery by DriveLink strings and board naming (D-52).
 - **vdev `--board`** (D-54) reports any board's identity and runs the same
   checks, defaulting to the S3 devkit. Host tests and conformance run in CI
   against at least the S3 and the WeAct board.
 - **Tools:** `bench_fw.py` works per target (OTA when the app answers,
   else reboot-to-loader and DFU for the H723, D-146); the H723 package is
-  `package_h723.py` beside the S3's `package_fw.py` (D-147); `version.py`, `dev.py` tasks and
+  `package_h723.py` beside the S3's `package_fw.py` (D-148); `version.py`, `dev.py` tasks and
   `jtag.py` (decoding the crash record instead of console panics) follow
   the new layout.
 

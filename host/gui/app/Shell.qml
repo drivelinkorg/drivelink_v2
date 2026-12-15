@@ -313,6 +313,7 @@ Basic.ApplicationWindow {
                     backend: shell.backend
                     onAddInstanceRequested: layoutDialogs.openAddInstance()
                     onAddLoopRequested: layoutDialogs.openAddLoop()
+                    onHardwareAllocationRequested: layoutDialogs.openHardwareAllocation()
                     onLabelRequested: function(key, label) { layoutDialogs.openLabel(key, label) }
                     onPlotRequested: function(key) { connection.monitor.plotNode(key); shell.page = 3 }
                 }

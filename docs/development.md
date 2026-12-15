@@ -1,6 +1,7 @@
 # Development commands and validation
 
 Run commands from the repository root unless a section says otherwise.
+To set up a new PC, follow [setup.md](setup.md) first.
 This is the operational reference; agent constraints stay in the scoped
 `CLAUDE.md` files. Host build and usage details are in [host/README.md](../host/README.md).
 
@@ -16,11 +17,13 @@ python tools/validate.py --only fw-s3     # one check (--list names them)
 
 It defaults locally to `--concurrency builds` (overlapping independent builds while keeping tests serial), skips a check whose code is unchanged since it passed, and writes per-check logs and a summary to `build/validate/`. See [Validation](#validation-toolsvalidatepy) below. The commands below are the ones it runs, for working on one build by hand.
 
-**Export ESP-IDF first** (for `idf.py` by hand; `tools/validate.py` does this itself). In PowerShell: `. $HOME\esp\v5.5.2\esp-idf\export.ps1`. On this machine two things go wrong:
-- The IDF Python env is built for Python 3.11. If `export.ps1` reports a missing `py3.14` env, put `C:\Espressif\tools\idf-python\3.11.2` first on `PATH` and export again.
-- The shell's `IDF_TOOLS_PATH` points at `~\.espressif\Espressif`, which has no `python_env` (the env is under `~\.espressif`). `export.ps1` then fails with "ESP-IDF Python virtual environment ... not found", and `idf.py` is not found.
+**Export ESP-IDF first** (for `idf.py` by hand; `tools/validate.py` does this itself). In PowerShell: `. $HOME\esp\v5.5.2\esp-idf\export.ps1`; on Linux: `. ~/esp/v5.5.2/esp-idf/export.sh`. Shell state does not persist between agent tool calls, so export and build in one call:
 
-Shell state does not persist between agent tool calls, so run everything in one PowerShell call:
+```powershell
+. $HOME\esp\v5.5.2\esp-idf\export.ps1 *> $null; idf.py -C firmware/targets/esp32s3 build
+```
+
+**Troubleshooting the export.** If it fails with a missing `py3.14` env or "ESP-IDF Python virtual environment ... not found", the tools folder or Python that built ESP-IDF's env isn't the one export uses; [setup.md](setup.md#when-the-doctor-or-a-check-fails) has the fix, and `python tools/doctor.py --for fw` names the lines for `workspace.local.toml`. On a PC where `IDF_TOOLS_PATH` points at `~\.espressif\Espressif` and the env was built with `C:\Espressif\tools\idf-python\3.11.2`, set both for the call:
 
 ```powershell
 $env:IDF_TOOLS_PATH = "$HOME\.espressif"; $env:PATH = "C:\Espressif\tools\idf-python\3.11.2;" + $env:PATH; . $HOME\esp\v5.5.2\esp-idf\export.ps1 *> $null; idf.py -C firmware/targets/esp32s3 build

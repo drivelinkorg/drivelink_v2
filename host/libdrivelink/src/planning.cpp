@@ -1,6 +1,9 @@
 #include "drivelink/planning.hpp"
+#include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include "drivelink/protocol/wire_codec.hpp"
+
+#include <algorithm>
 
 namespace drivelink
 {
@@ -107,5 +110,57 @@ std::expected<const hwcaps::Board *, ConfigValidationIssue> verifyPlanningDevice
             "planning catalogue does not match the discovered registry"});
     }
     return board;
+}
+ConfigIssues knownPlanningAuxMismatches(const DeviceSnapshot &snapshot, const DeviceConfig &effective)
+{
+    // A latched diagnostic can disprove compatibility without subscribing to
+    // HELLO telemetry. Only use it when the same node and bus stay configured.
+    constexpr auto mismatch = defs::diag::codes::link_aux::kBoardMismatch;
+    constexpr uint8_t active = 1;
+    const auto isMismatch = [&](const DiagEntry &diag) {
+        return diag.source == static_cast<uint8_t>(mismatch.source) && diag.code == mismatch.code && (diag.state & active);
+    };
+    if (std::ranges::none_of(snapshot.diagnostics, isMismatch)) { return {}; }
+    const auto live = exportConfig(snapshot, {.all_params = true});
+    if (!live) { return live.error(); }
+
+    const auto sameValue = [](const ConfigParams &params, const std::string &key, const ConfigValue &old) {
+        const auto current = params.find(key);
+        return current != params.end() && current->second.value == old.value;
+    };
+    const auto aux_type = std::ranges::find_if(snapshot.types, [](const auto &entry) {
+        return entry.second.descriptor.name == "link.aux";
+    });
+    if (aux_type == snapshot.types.end()) { return {}; }
+
+    ConfigIssues issues;
+    for (const auto &diag : snapshot.diagnostics)
+    {
+        if (!isMismatch(diag)) { continue; }
+        const auto running = snapshot.configured.find({aux_type->first, diag.instance});
+        if (running == snapshot.configured.end()) { continue; }
+        const auto &label = running->second.instance.label;
+        const auto old_node = live->instances->find(label);
+        const auto new_node = effective.instances->find(label);
+        if (old_node == live->instances->end() || new_node == effective.instances->end() ||
+            new_node->second.type != old_node->second.type) { continue; }
+
+        const auto bus = old_node->second.params.find("bus");
+        const auto address = old_node->second.params.find("node_id");
+        if (bus == old_node->second.params.end() || address == old_node->second.params.end() ||
+            !sameValue(new_node->second.params, bus->first, bus->second) ||
+            !sameValue(new_node->second.params, address->first, address->second)) { continue; }
+        const auto *bus_label = std::get_if<std::string>(&bus->second.value);
+        if (!bus_label) { continue; }
+        const auto old_bus = live->instances->find(*bus_label);
+        const auto new_bus = effective.instances->find(*bus_label);
+        if (old_bus == live->instances->end() || new_bus == effective.instances->end() ||
+            old_bus->second.type != new_bus->second.type ||
+            !std::ranges::all_of(old_bus->second.params, [&](const auto &param) {
+                return sameValue(new_bus->second.params, param.first, param.second);
+            })) { continue; }
+        issues.push_back({"planning.aux_boards." + label, "the connected controller reports an auxiliary board mismatch"});
+    }
+    return issues;
 }
 } // namespace drivelink

@@ -63,7 +63,7 @@ int main(int argc,char **argv) {
     parser.addOption({"screen","connect, settings (both also without --endpoint), device, layout, tune, monitor, drawer, dialog, rename, reset, unsaved, notice, update, "
                       "update-writing, update-confirmed, update-rolledback (unsaved, notice and update-* change a tcp:// vdev), "
                       "device-settings (Device, scrolled to the Device settings card; this window changes status.rate_hz live), "
-                      "layout-review, layout-add-instance, layout-add-loop, monitor-paused, monitor-budget, tune-running, tune-disarm, tune-ab or tune-identify (a vdev; --identify does the same on tune). "
+                      "layout-review, layout-add-instance, layout-add-loop, layout-auto-assign, monitor-paused, monitor-budget, tune-running, tune-disarm, tune-ab or tune-identify (a vdev; --identify does the same on tune). "
                       "Remote screens (through --agent): agent-connect (the Agent tab's listing; --agent/--token optional, no --device), agent-failure (the failed connect), "
                       "lease-take, lease-release (needs --take-lease), live-edit (needs --live-edit; on Tune with --tune, else Layout) and revoked "
                       "(needs --take-lease; prints GUI LEASE MINE, then waits for another client to take the lease); "
@@ -96,7 +96,7 @@ int main(int argc,char **argv) {
     // the rail's footer item), then shell states.
     const QStringList pages={"connect","device","layout","tune","monitor","settings"};
     const QStringList states={"device-settings","drawer","dialog","rename","reset","unsaved","notice","update","update-writing","update-confirmed","update-rolledback",
-                              "layout-review","layout-add-instance","layout-add-loop","monitor-paused","monitor-budget",
+                              "layout-review","layout-add-instance","layout-add-loop","layout-auto-assign","monitor-paused","monitor-budget",
                               "tune-running","tune-disarm","tune-ab","tune-identify",
                               "agent-connect","agent-failure","lease-take","lease-release","live-edit","revoked"};
     // Remote screens: the live edit renders on Tune with --tune, else on Layout.
@@ -258,6 +258,24 @@ int main(int argc,char **argv) {
             }
         }
     }});
+    if(screen=="layout-auto-assign") {
+        stages.push_back({[]{return true;},[&] {
+            connection.declareAuxBoard(int(drivelink::hwcaps::BoardId::Esp32s3AuxDevkitSpi));
+            auto *dialogs=window->property("layoutDialogs").value<QObject *>();
+            QMetaObject::invokeMethod(dialogs,"openHardwareAllocation");
+            QStringList keys;
+            const auto fields=connection.layout().value("hardware").toMap().value("fields").toList();
+            for(const auto &field:fields) {keys<<field.toMap().value("key").toString();}
+            connection.previewHardwareAllocation(keys);
+        }});
+        stages.push_back({[&] {return connection.layout().contains("hardwareProposal");},[&] {
+            const auto proposal=connection.layout().value("hardwareProposal").toMap();
+            if(proposal.value("changes").toList().isEmpty()) {
+                std::fprintf(stderr,"Auto-assign screenshot needs proposed changes: %s\n",qPrintable(proposal.value("problem").toString()));
+                app.exit(2);
+            }
+        }});
+    }
     // Remote screens. The lobby listing ends ok or failed; a failed connect is
     // captured by the first stage; the others follow the lease: the agent's
     // Lease events are the truth, so each waits for what it shows.

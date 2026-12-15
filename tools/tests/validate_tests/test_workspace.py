@@ -10,6 +10,9 @@ from unittest import mock
 from ._helpers import _path  # noqa: F401
 from validation import checks, config, plans, state, toolchains, workspace
 
+# shutil.which finds a program only by a PATHEXT extension on Windows.
+EXE = '.exe' if os.name == 'nt' else ''
+
 
 class Folder(unittest.TestCase):
     """A temporary folder as the home and the repository root, with no local file."""
@@ -153,7 +156,7 @@ class DetectionTest(Folder):
 
     def test_qt_kit_of_a_qmake_on_path(self):
         kit = self.make('D', 'Qt', '6.12.0', 'mingw_64')
-        qmake = self.make('D', 'Qt', '6.12.0', 'mingw_64', 'bin') / 'qmake'
+        qmake = self.make('D', 'Qt', '6.12.0', 'mingw_64', 'bin') / f'qmake{EXE}'
         qmake.write_text('')
         qmake.chmod(0o755)
         patch, env = self.windows(str(qmake.parent))
@@ -177,12 +180,12 @@ class DetectionTest(Folder):
 
     def test_msys2_from_a_ucrt64_gcc_on_path(self):
         ucrt = self.make('m', 'ucrt64', 'bin')
-        gcc = ucrt / 'gcc'
+        gcc = ucrt / f'gcc{EXE}'
         gcc.write_text('')
         gcc.chmod(0o755)
         other = self.make('strawberry', 'bin')
-        (other / 'gcc').write_text('')
-        (other / 'gcc').chmod(0o755)
+        (other / f'gcc{EXE}').write_text('')
+        (other / f'gcc{EXE}').chmod(0o755)
         with mock.patch.object(config, 'WINDOWS', True):
             self.assertEqual(workspace.resolve('msys2.ucrt_bin', env={'PATH': str(ucrt)}).path, ucrt)
             self.assertIsNone(workspace.resolve('msys2.ucrt_bin', env={'PATH': str(other)}).path)

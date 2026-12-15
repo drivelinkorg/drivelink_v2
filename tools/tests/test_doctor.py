@@ -342,11 +342,25 @@ class BenchGoalTest(unittest.TestCase):
         self.assertEqual(line.state, 'wrong')
         self.assertIn('device_id', line.fix)
 
+    def test_install_fix_uses_ubuntu_packages_outside_a_virtual_env(self):
+        with mock.patch.object(doctor.config, 'WINDOWS', False), \
+                mock.patch.object(doctor.sys, 'prefix', doctor.sys.base_prefix):
+            self.assertEqual(doctor.install_fix(['pytest', 'pyserial']),
+                             'sudo apt-get install python3-pytest python3-serial')
+        with mock.patch.object(doctor.config, 'WINDOWS', True):
+            self.assertIn('-m pip install PyYAML', doctor.install_fix(['PyYAML']))
+
+    def test_a_hung_tool_reads_as_not_there(self):
+        with mock.patch.object(doctor.subprocess, 'run',
+                               side_effect=doctor.subprocess.TimeoutExpired('wsl.exe', 1)):
+            self.assertIsNone(doctor.run(['wsl.exe']))
+
     def test_without_pyserial_usb_serial_ports_fail_the_bench_goal(self):
         self.path.write_text(BENCH)
         with mock.patch.object(doctor, 'importable', return_value=False):
             self.assertEqual(self.lines()['Bench ports'].state, 'missing')
-            self.assertIn('pip install pyserial', self.lines()['Bench ports'].fix)
+            with mock.patch.object(doctor.config, 'WINDOWS', True):
+                self.assertIn('pip install pyserial', self.lines()['Bench ports'].fix)
             self.assertEqual(self.lines(strict=False)['Bench ports'].state, 'info')
 
     def test_one_usb_serial_on_two_ports_is_wrong_even_for_all(self):

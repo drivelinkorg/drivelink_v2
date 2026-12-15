@@ -59,6 +59,13 @@ LAYOUT = {
     'layout-add-loop': ('layout-add-loop', '5:0', False),
 }
 
+AUTO_ASSIGN = [
+    ['add', '66', 'sim', '0'],
+    ['add', '72', 'node', '0'],
+    ['add', '38', 'servo', '0'],
+    ['set', '72:0:1=%d' % (66 << 8), '38:0:14=%d' % (72 << 8)],
+]
+
 # H2f: imu.mock applies its staged calibration params at boot (items 64..85,
 # docs/protocol/imu.md) and then reports 3/3/3/3: set before the reboot.
 CALIBRATION = ['64=1', '65=1', '66=12', '67=-7', '68=25', '69=1000', '70=-2', '71=1', '72=0',
@@ -185,6 +192,10 @@ def render(gui, vdev, destination, scenario, cli=None):
             if scenario in LAYOUT:
                 screen, select, staged = LAYOUT[scenario]
                 provision(cli, endpoint, staged, CALIBRATED.get(scenario, ()))
+            if scenario == 'layout-auto-assign':
+                select = '38:0'
+                for command in AUTO_ASSIGN:
+                    cli_run(cli, endpoint, command)
             if scenario in MONITOR:
                 provision(cli, endpoint, False)
                 for command in MONITOR[scenario][0]:
@@ -300,7 +311,7 @@ def main():
     destination = Path(args.out).resolve()
     destination.mkdir(parents=True, exist_ok=True)
     for scenario in (['connect', 'device'] if args.smoke else
-                     ['connect', 'settings-offline', 'device', 'device-settings', 'settings', *LAYOUT, *TUNE, *MONITOR, 'drawer', 'dialog', 'safe', 'fault', 'lost',
+                     ['connect', 'settings-offline', 'device', 'device-settings', 'settings', *LAYOUT, 'layout-auto-assign', *TUNE, *MONITOR, 'drawer', 'dialog', 'safe', 'fault', 'lost',
                       'rename', 'reset', 'unsaved', 'notice',
                       'update', 'update-writing', 'update-confirmed', 'update-rolledback']):
         if not args.only or scenario in args.only:
