@@ -36,6 +36,11 @@ IDF_VERSION = '5.5.2'
 # name. When Qt is elsewhere the planners pass -D options instead.
 PRESET_QT_ROOT = Path('C:/Qt/6.12.0/mingw_64')
 PRESET_QT_TOOLS = Path('C:/Qt/Tools')
+DEFAULT_UCRT_BIN = Path('C:/msys64/ucrt64/bin')
+DEFAULT_IDF_WIN_DIRS = (
+    Path(f'C:/esp/v{IDF_VERSION}/esp-idf'),
+    Path(f'C:/Espressif/frameworks/esp-idf-v{IDF_VERSION}'),
+)
 QT_TOOL_DIRS = ('mingw1310_64/bin', 'CMake_64/bin', 'Ninja')  # inside qt.tools
 
 # The fix for "ESP-IDF Python virtual environment ... not found" when
@@ -182,7 +187,7 @@ def candidates(key, env, settings):
     if key == 'msys2.ucrt_bin':
         if not config.WINDOWS:
             return []
-        found = [Path('C:/msys64/ucrt64/bin')]
+        found = [DEFAULT_UCRT_BIN]
         gcc = shutil.which('gcc', path=env.get('PATH'))
         if gcc and 'ucrt64' in [part.casefold() for part in Path(gcc).parts]:
             found.append(Path(gcc).parent)
@@ -190,8 +195,7 @@ def candidates(key, env, settings):
     if key == 'esp_idf.path':
         found = [home / 'esp' / f'v{IDF_VERSION}' / 'esp-idf']
         if config.WINDOWS:
-            found += [Path(f'C:/esp/v{IDF_VERSION}/esp-idf'),
-                      Path(f'C:/Espressif/frameworks/esp-idf-v{IDF_VERSION}')]
+            found += list(DEFAULT_IDF_WIN_DIRS)
         return [*found, home / 'esp' / 'esp-idf']
     return []  # esp_idf.tools_path and esp_idf.python: ESP-IDF picks its own
 

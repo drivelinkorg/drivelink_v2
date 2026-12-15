@@ -41,31 +41,20 @@ def parse_env(text, marker):
     return env
 
 
-# This PC's ESP-IDF workarounds (design §3); P4 moves them into its
-# workspace.local.toml and deletes them here. The local file's
-# esp_idf.tools_path and esp_idf.python take their place where set.
-IDF_PYTHON_311 = Path('C:/Espressif/tools/idf-python/3.11.2')
-
-
 def idf_tools_env(env):
     """env with the ESP-IDF tools folder and Python that export.ps1 will use."""
     env = dict(env)
     settings = workspace.local_settings()
     tools = workspace.resolve('esp_idf.tools_path', env, settings)
-    if tools.source == 'local file' and tools.problem:
+    if tools.problem:
         raise workspace.WorkspaceError(workspace.fix(tools))  # never falls through
-    if tools.source == 'local file' and tools.ok:
+    if tools.ok:
         env['IDF_TOOLS_PATH'] = str(tools.path)
-    elif not (Path(env.get('IDF_TOOLS_PATH', '')) / 'python_env').is_dir():
-        # A tools path that has the Python env (docs/development.md).
-        env['IDF_TOOLS_PATH'] = str(Path.home() / '.espressif')
     python = workspace.resolve('esp_idf.python', env, settings)
     if python.problem:
         raise workspace.WorkspaceError(workspace.fix(python))
     if python.ok:
         env['PATH'] = f"{python.path};{env.get('PATH', '')}"
-    elif IDF_PYTHON_311.is_dir():
-        env['PATH'] = f"{IDF_PYTHON_311};{env.get('PATH', '')}"  # Python 3.11 first
     return env
 
 
