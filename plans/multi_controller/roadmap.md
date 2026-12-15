@@ -438,6 +438,31 @@ Split into two sub-phases (D-139):
   Gate: `ci:full`, `fw-h723-package` once locally on Windows, `hil-unit`,
   `host-win`, and one H723 HIL run that updates over OTA and restores.
   Depends on M9a. Starts on main before #274 and #275 reach it (D-148).
+- M9c: the loader's recovery checks as fixture-driven HIL cases, so they no
+  longer depend on someone timing an LED by eye (user decision 2026-12-15,
+  after the M9a/M9b bench run). Only the boards are available: no load
+  switch or switchable hub.
+  - Wiring: an open-drain line from the RP2350 to the WeAct's NRST, and
+    PE3 (the loader LED) through 330 Ω to a free fixture input read with
+    `GPIO_READ`. K1 and BOOT0 stay manual (both are active-high, and the
+    fixture never drives 3.3 V onto a target pin).
+  - The fixture needs a `RESET_TARGET` target for the H723 (target id 2 is
+    reserved now). That is a fixture wire change: ask first, then update
+    `fixture/docs/protocol.md`, `fixture/common/`, `host/test/bench/fixture.py`
+    and the golden tests together.
+  - Cases: NRST at measured offsets from the start of the install pattern
+    (early, middle and late, covering the backup and the internal
+    programming) and of the rollback pattern, each checking that the next
+    boot resumes the pattern and ends on the image the journal names;
+    NRST rollback of an unconfirmed upload; the erased-app hold read from
+    the LED; the loader's 3-fault and 3-hang holds. A qualification run
+    checks the new lines (an NRST pulse resets the uptime, the LED read
+    follows the heartbeat).
+  - Still manual: a real power cut (no switch on the bench; an NRST mid-copy
+    exercises the same journal resume but not a brown-out mid-write), K1
+    and BOOT0 recovery, and the rest of M9a step 7.
+  - Gate: `ci:full`, `fixture` and `native`, and one H723 HIL run with the
+    new cases.
 
 - **Scope:**
   - The bootloader (D-42): install, rollback and boot counting, with its

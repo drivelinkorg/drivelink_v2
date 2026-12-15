@@ -763,9 +763,14 @@ while it rolls back.
    Each next boot resumes the same pattern and ends on a verified image:
    the new image pending confirmation after an install, the old one
    confirmed after a rollback. Record which image runs each time.
-6. DFU recovery: `python tools/bench_fw.py h723 --app-only --erase --no-start`,
-   then NRST. The loader holds at 2 blinks. Hold K1 for two seconds to
-   enter ROM DFU and flash A with `--app-only --erase --start`.
+6. DFU recovery: with the running app confirmed (a pending one would roll
+   back instead), `drivelink-cli --endpoint COMn reboot-to-loader`, then
+   erase only the app sectors:
+   `STM32_Programmer_CLI -c port=USB1 sn=<DFU serial> -e [1 7]`.
+   (`bench_fw.py h723 --app-only --erase --no-start` writes the app again,
+   which the loader adopts.) NRST: the loader holds at 2 blinks. Hold K1
+   for two seconds to enter ROM DFU and flash A with
+   `--app-only --erase --start`.
 7. M7 leftovers: the loader's 3-fault and 3-hang holds (`crash` and
    `late-start`), standalone BOOT0 recovery, the `late-start` and
    `tim5-stall` images, a reset during the NOR scratch erase, the NCS,

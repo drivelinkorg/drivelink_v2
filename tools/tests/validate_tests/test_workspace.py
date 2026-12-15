@@ -172,6 +172,21 @@ class DetectionTest(Folder):
             env = {'DRIVELINK_QT_ROOT': str(kit)}
             self.assertEqual(workspace.qt_dirs(env)[1], tools / 'CMake_64/bin')
 
+    def test_host_programs_run_with_qt_runtime_first_on_path(self):
+        kit = self.make('Qt', '6.12.0', 'mingw_64')
+        tools = self.make('Qt', 'Tools')
+        env = {'DRIVELINK_QT_ROOT': str(kit), 'PATH': 'C:/msys64/ucrt64/bin'}
+        with mock.patch.object(config, 'WINDOWS', True):
+            result = workspace.host_runtime_env(env)
+        self.assertEqual(result['PATH'].split(os.pathsep),
+                         [str(tools / name) for name in workspace.QT_TOOL_DIRS] + ['C:/msys64/ucrt64/bin'])
+        self.assertEqual(env['PATH'], 'C:/msys64/ucrt64/bin')  # a copy
+        with mock.patch.object(config, 'WINDOWS', False):
+            self.assertEqual(workspace.host_runtime_env(env), env)
+        with mock.patch.object(config, 'WINDOWS', True), \
+                self.assertRaisesRegex(workspace.WorkspaceError, 'correct it'):
+            workspace.host_runtime_env({'DRIVELINK_QT_TOOLS': str(self.root / 'missing'), 'PATH': ''})
+
     def test_qt_and_msys2_are_not_detected_off_windows(self):
         self.make('Qt', '6.12.0', 'mingw_64')
         with mock.patch.object(config, 'WINDOWS', False):
