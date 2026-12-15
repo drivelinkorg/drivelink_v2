@@ -213,6 +213,8 @@ class PresetsTest(unittest.TestCase):
         variables = configure['windows-mingw-local']['cacheVariables']
         self.assertEqual(variables['CMAKE_PREFIX_PATH'], 'D:/Qt/6.12.0/mingw_64')
         self.assertEqual(variables['CMAKE_CXX_COMPILER'], 'D:/Qt/Tools/mingw1310_64/bin/g++.exe')
+        self.assertEqual(variables['CMAKE_MAKE_PROGRAM'], 'D:/Qt/Tools/Ninja/ninja.exe')
+        self.assertIn('D:/Qt/Tools/Ninja', configure['windows-mingw-local']['environment']['PATH'])
         self.assertEqual([preset['configurePreset'] for preset in data['buildPresets']],
                          ['windows-mingw-local', 'windows-mingw-release-local'])
 

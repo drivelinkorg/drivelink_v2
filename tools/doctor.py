@@ -454,9 +454,11 @@ def report(goal):
 
 def presets(root, tools):
     """CMakeUserPresets.json: windows-mingw-local presets at this Qt."""
-    mingw = (tools / workspace.QT_TOOL_DIRS[0]).as_posix()
-    local = {'cacheVariables': {'CMAKE_CXX_COMPILER': f'{mingw}/g++.exe', 'CMAKE_PREFIX_PATH': root.as_posix()},
-             'environment': {'PATH': f'{mingw};$penv{{PATH}}'}}
+    mingw, cmake, ninja = ((tools / name).as_posix() for name in workspace.QT_TOOL_DIRS)
+    local = {'cacheVariables': {'CMAKE_CXX_COMPILER': f'{mingw}/g++.exe',
+                                'CMAKE_PREFIX_PATH': root.as_posix(),
+                                'CMAKE_MAKE_PROGRAM': f'{ninja}/ninja.exe'},
+             'environment': {'PATH': f'{mingw};{cmake};{ninja};$penv{{PATH}}'}}
     names = (('windows-mingw-local', 'windows-mingw'), ('windows-mingw-release-local', 'windows-mingw-release'))
     return {
         'version': 6,  # CMakePresets.json's: an included file may not be newer
