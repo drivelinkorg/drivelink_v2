@@ -18,6 +18,7 @@ import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import hil
 import bench_fw
+import h723_ota
 import wsl_serial
 from bench import Snapshot, load_inventory, write_json
 from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lock_path,
@@ -305,6 +306,24 @@ class HilTest(unittest.TestCase):
             checked_board(device, '0123456789ab')
         device.assert_not_called()
 
+    def test_checked_board_accepts_an_h723_with_ota_in_either_slot(self):
+        uid = '0123456789abcdef01234567'
+        answers = {'status': {'arm_state': 0, 'flags': 0}, 'instances': [{'type': 5, 'instance': 0}],
+                   'groups': {'groups': []}, 'capture-status': {'state': 'idle', 'configured': False}}
+        for slot in (0, 1):
+            with self.subTest(slot=slot):
+                ota = dict(state=0, pending_confirm=0, running_slot=slot, boot_slot=slot, capacity=917504)
+                device = Mock(side_effect=lambda op, *args, **kwargs: ota if op == 'ota-status' else answers[op])
+                device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4,
+                                                   flags=4, link_trial_ms=0)
+                self.assertEqual(checked_board(device, uid, 'h723')[2]['running_slot'], slot)
+        ota = dict(state=0, pending_confirm=1, running_slot=1, boot_slot=0, capacity=917504)
+        device = Mock(side_effect=lambda op, *args, **kwargs: ota if op == 'ota-status' else answers[op])
+        device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4,
+                                           flags=4, link_trial_ms=0)
+        with self.assertRaisesRegex(RuntimeError, 'confirmed active boot slot'):
+            checked_board(device, uid, 'h723')
+
     def test_review_and_log_keep_the_original_failure_evidence(self):
         artifact = self.run / 'test.log'
         artifact.touch()
@@ -402,9 +421,9 @@ class HilTest(unittest.TestCase):
         self.assertEqual(report['restore']['recovery'], 'recover demo')
         self.assertEqual(hil.overall({**report, 'tests': []}), 'error')
 
-    def test_h723_restore_refuses_wrong_mcu_and_ota_capacity_before_flashing(self):
+    def test_h723_restore_refuses_wrong_mcu_and_an_unconfirmed_image_before_flashing(self):
         uid = '0123456789abcdef01234567'
-        ota = dict(running_slot=0, boot_slot=0, state=0, pending_confirm=False, capacity=2, elf_sha256='a' * 64)
+        ota = dict(running_slot=1, boot_slot=0, state=0, pending_confirm=True, capacity=917504, elf_sha256='a' * 64)
         for info, message in ((dict(device_id=uid, firmware_version='0.3', mcu_kind=1, board_id=1), 'WeAct'),
                               (dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4), 'OTA state')):
             with self.subTest(message=message):
@@ -415,6 +434,60 @@ class HilTest(unittest.TestCase):
                     hil.restore_board(device, flash, 0, Mock(elf_sha='b' * 64), Snapshot(uid, [], [], []), {},
                                       kind='h723')
                 flash.write.assert_not_called()
+
+    def h723_restore_device(self, states):
+        """A WeAct board whose `ota-status` answers come from `states`, in order (the last repeats)."""
+        uid = '0123456789abcdef01234567'
+        device = Mock()
+        device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4)
+        calls = []
+
+        def answer(op, *args, **kwargs):
+            calls.append(op)
+            if op == 'ota-status':
+                return states.pop(0) if len(states) > 1 else states[0]
+            if op == 'bench-crash':
+                return {'result': 1, 'detail': 9}
+            return {'arm_state': 0}
+
+        device.side_effect = answer
+        return device, calls, Snapshot(uid, [], [], [])
+
+    def test_h723_restore_follows_the_slot_an_ota_install_leaves(self):
+        ota = dict(state=0, pending_confirm=False, capacity=917504)
+        # The run's last write was an install that the loader finished after the host lost the board:
+        # the record says slot 0, the board runs slot 1 confirmed. The restore installs normal over OTA.
+        device, calls, snapshot = self.h723_restore_device([
+            dict(ota, running_slot=1, boot_slot=1, elf_sha256='a' * 64),
+            dict(ota, running_slot=0, boot_slot=0, elf_sha256='b' * 64)])
+        flash = Mock()
+        flash.write.return_value = 0
+        result = {}
+        with patch.object(hil, 'checked_board'), patch.object(hil, 'verify_snapshot'):
+            hil.restore_board(device, flash, 0, Mock(elf_sha='b' * 64), snapshot, result, kind='h723')
+        flash.write.assert_called_once()
+        self.assertEqual(flash.write.call_args.args[0], 1)
+        self.assertEqual(result['slot'], 0)
+        self.assertTrue(result['bench_refused'])
+        self.assertNotIn('ota-abort', calls)
+
+    def test_h723_restore_releases_an_uncommitted_upload(self):
+        ota = dict(pending_confirm=False, capacity=917504, running_slot=0, boot_slot=0, elf_sha256='b' * 64)
+        device, calls, snapshot = self.h723_restore_device([dict(ota, state=1), dict(ota, state=0)])
+        flash = Mock()
+        with patch.object(hil, 'checked_board'), patch.object(hil, 'verify_snapshot'):
+            hil.restore_board(device, flash, 0, Mock(elf_sha='b' * 64), snapshot, {}, kind='h723')
+        self.assertIn('ota-abort', calls)
+        flash.write.assert_not_called()  # it already ran the normal image
+
+    def test_s3_restore_still_refuses_another_slot(self):
+        ota = dict(state=0, pending_confirm=False, running_slot=1, boot_slot=1, elf_sha256='a' * 64)
+        device, _, snapshot = self.h723_restore_device([ota])
+        device.connect.return_value = dict(device.connect.return_value, mcu_kind=1, board_id=1)
+        flash = Mock()
+        with self.assertRaisesRegex(RuntimeError, 'OTA state'):
+            hil.restore_board(device, flash, 0, Mock(elf_sha='b' * 64), snapshot, {})
+        flash.write.assert_not_called()
 
     def h723_recovery_run(self):
         """A retained H723 run folder and its recovery record, as Run.execute leaves them."""
@@ -475,7 +548,7 @@ class HilTest(unittest.TestCase):
             self.assertFalse((directory / 'recovery-result.json').exists())
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(hil.recover(args), 0)
-        self.assertEqual(seen[-1], (cli, bench_fw.H723Flash, True, 'h723', 0, 'cd' * 32, directory))
+        self.assertEqual(seen[-1], (cli, h723_ota.H723OtaFlash, True, 'h723', 0, 'cd' * 32, directory))
         self.assertFalse(guard.exists())
         self.assertTrue(hil.read_json(directory / 'recovery-result.json')['layout_verified'])
 
@@ -622,6 +695,40 @@ class HilTest(unittest.TestCase):
         with self.assertRaises(bench_fw.FlashNotStarted):
             flash.write(0, Mock())
         self.assertTrue(hil.read_json(guard)['mutated'])  # an earlier write still counts
+
+    def test_guarded_flash_follows_the_slot_an_install_leaves(self):
+        guard, record = self.guarded()
+        record['slot'] = 0
+        flash = hil.GuardedFlash(Mock(used='ota'), guard, record)
+        flash.flash.write.return_value = 1
+        self.assertEqual(flash.write(0, Mock()), 1)
+        self.assertEqual(hil.read_json(guard)['slot'], 1)
+        self.assertEqual(flash.used, 'ota')
+        flash.flash.write.return_value = None  # the S3 writers and DFU keep the slot
+        self.assertEqual(flash.write(1, Mock()), 1)
+        self.assertEqual(hil.read_json(guard)['slot'], 1)
+
+    def test_guarded_flash_keeps_the_record_after_a_failed_ota_upload(self):
+        guard, record = self.guarded(False)
+        record['slot'] = 0
+        flash = hil.GuardedFlash(Mock(used=None), guard, record)
+        flash.flash.write.side_effect = h723_ota.OtaFailed('upload did not finish')
+        with self.assertRaises(h723_ota.OtaFailed):
+            flash.write(0, Mock())
+        saved = hil.read_json(guard)
+        self.assertTrue(saved['mutated'])  # the board may be mid-install: recover must run
+        self.assertEqual(saved['slot'], 0)  # the restore adopts whatever slot the board reports
+
+    def test_switch_carries_the_new_slot_to_the_checks_and_the_report(self):
+        report = {'boards': {'main': {'images': []}}}
+        run = hil.Run(self.args, self.run, report)
+        run.images['normal'] = bench_fw.AppImage(self.run / 'test.bin', 'a' * 64, 'v', 'drivelink_v2')
+        run.flash, run.verify, run.slot, run.active = Mock(used='ota'), Mock(), 0, 'b' * 64
+        run.flash.write.return_value = 1
+        run.switch('normal')
+        self.assertEqual(run.slot, 1)
+        self.assertEqual(report['boards']['main']['images'][0]['slot'], 1)
+        self.assertEqual(report['boards']['main']['images'][0]['via'], 'ota')
 
     def restore_run(self, mutated):
         report = {'errors': [], 'restore': {}, 'tests': []}

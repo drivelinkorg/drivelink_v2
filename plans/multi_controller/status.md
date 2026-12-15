@@ -46,8 +46,8 @@ phase. The phase's planning stage re-rates it.
 | M7c | Core, mock layout, USB-loss DISARM, host tools and qualification ([plan](phase-m7c.md)) | 9 | 10 | merged | [#248](https://github.com/drivelinkorg/drivelink_v2/pull/248) |
 | M8 | Bench and HIL with two main boards ([plan](phase-m8.md)) | 7 | 8 | merged | [#260](https://github.com/drivelinkorg/drivelink_v2/pull/260) |
 | M9 | H723 bootloader and OTA | 8 | 8 | in progress | |
-| M9a | Bootloader, shared update library and OTA backend ([plan](phase-m9a.md)) | 9 | 9 | in review | [#278](https://github.com/drivelinkorg/drivelink_v2/pull/278) |
-| M9b | Packaging, `bench_fw.py` and the runner over OTA | 6 | 7 | planned | |
+| M9a | Bootloader, shared update library and OTA backend ([plan](phase-m9a.md)) | 9 | 9 | merged | [#278](https://github.com/drivelinkorg/drivelink_v2/pull/278) |
+| M9b | Packaging, `bench_fw.py` and the runner over OTA ([plan](phase-m9b.md)) | 6 | 7 | in review | [#284](https://github.com/drivelinkorg/drivelink_v2/pull/284) |
 | M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | planned | |
 | M11 | H723 buses | 7 | 7 | planned | |
 | M12 | Host allocation solver and `config plan` ([plan](phase-m12a.md)) | 9 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249), [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250), [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |

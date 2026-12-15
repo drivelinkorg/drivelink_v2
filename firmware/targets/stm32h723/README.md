@@ -143,6 +143,12 @@ and program waits are bounded, so a wedged flash interface fails the step
 instead of hanging. ROM DFU (K1 for two seconds, or BOOT0) recovers an erased
 or damaged app.
 
+`bench_fw.py h723 --app-only --via-port` and the H723 HIL runner update the
+app over OTA when the board allows it and fall back to ROM DFU otherwise
+(D-146). DFU keeps the logical slot. `tools/package_h723.py` builds the
+development package; it uses the shared test VID/PID, so it is not a
+release artifact (D-105).
+
 ## Startup and USB CDC
 
 The loader starts the software IWDG immediately before it transfers control
@@ -165,8 +171,9 @@ The board runs TinyUSB CDC ACM at full speed on USB1 OTG HS with the internal
 PHY and a 48 MHz PLL1Q clock. The VID/PID `1209:0010` is shared and reserved
 for private development. The descriptors say `DriveLink` and
 `DriveLink WeAct MiniSTM32H723` and use 24 lowercase hex digits of the MCU UID
-as the serial. Package builds must opt into `DRIVELINK_H723_RELEASE_ARTIFACT`,
-which currently rejects distribution. See [the pid.codes terms](https://pid.codes/1209/0010/).
+as the serial. A release package would have to opt into
+`DRIVELINK_H723_RELEASE_ARTIFACT`, which currently rejects distribution;
+`tools/package_h723.py` builds only the development package (D-105). See [the pid.codes terms](https://pid.codes/1209/0010/).
 
 The USB service task owns enumeration and serializes access to TinyUSB.
 The USB lifecycle state machine (`stm32_usb::UsbLifecycle`) tracks
@@ -214,8 +221,17 @@ python tools/validate.py --only fw-h723
 # Build and flash over USB ROM DFU (WeAct BOOT0 held while resetting or after K1 >= 2 s hold)
 python tools/bench_fw.py h723 --start
 
-# Flash a running app: REBOOT_TO_LOADER, then the ROM DFU device whose serial matches its UID
+# Update a running app over OTA (app only, normal image); falls back to DFU when OTA is unavailable
+python tools/bench_fw.py h723 --app-only --via-port COM10
+
+# Flash a running app over DFU instead: REBOOT_TO_LOADER, then the ROM DFU device whose serial matches its UID
+python tools/bench_fw.py h723 --app-only --via-port COM10 --dfu
+
+# Loader and app on a running board: always DFU
 python tools/bench_fw.py h723 --via-port COM10
+
+# Development package (loader, app, memory map, DFU and OTA instructions) in build/firmware-h723/
+python tools/validate.py --only fw-h723-package
 
 # A bench image (each in its own build directory): fault, hang, selftest,
 # starve, late-start, tim5-stall or crash

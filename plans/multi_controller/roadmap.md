@@ -432,11 +432,12 @@ Split into two sub-phases (D-139):
 - [M9a](phase-m9a.md): the shared update library, the internal flash
   driver, the grown loader and the STM32 OTA backend. Gate: `ci:full`, and
   the bench runs in its plan.
-- M9b: `fw-h723-package` and `package_fw.py` per target, `bench_fw.py`
-  and the runner updating the H723 over OTA with a DFU fallback (D-146).
+- [M9b](phase-m9b.md): `fw-h723-package` (a separate `package_h723.py`,
+  D-148), `bench_fw.py` and the runner updating the H723 over OTA with a
+  DFU fallback (D-146).
   Gate: `ci:full`, `fw-h723-package` once locally on Windows, `hil-unit`,
   `host-win`, and one H723 HIL run that updates over OTA and restores.
-  Depends on M9a, #274 and #275 merged.
+  Depends on M9a. Starts on main before #274 and #275 reach it (D-148).
 
 - **Scope:**
   - The bootloader (D-42): install, rollback and boot counting, with its

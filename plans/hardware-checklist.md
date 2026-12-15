@@ -779,3 +779,21 @@ Pending on the WeAct, unloaded and pinless, with the
 Deferred: the second flash variant (needs a board with the other part),
 blank-NOR first format (wipes the saved layout; ask first), a hardware-IWDG
 boot (needs an option-byte change; ask first).
+
+## M9b H723 package and bench tools over OTA
+
+Pending on the WeAct after the M9a checks, with the
+[M9b bench steps](../docs/bench.md#m9b-package-and-bench-tools-over-ota).
+Pass criteria:
+
+- **Package on Windows:** `validate.py --only fw-h723-package` passes and
+  the package's `SHA256SUMS` matches its files.
+- **bench_fw over OTA:** an app-only `--via-port` update reports the new
+  logical slot, confirmed, with no DFU device; the install fits the CLI's
+  30 s reconnect window, or the time is recorded for a follow-up.
+- **bench_fw over DFU:** `--dfu` keeps the logical slot and leaves no
+  pending confirmation.
+- **HIL run over OTA:** one bare run that starts from a different normal build
+  updates to `normal` over OTA (`via: ota` on its report image entry), passes, restores
+  and verifies the normal image, layout, settings and disarm, and clears the
+  recovery record.

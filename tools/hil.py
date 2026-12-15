@@ -17,6 +17,7 @@ import sys
 from time import sleep
 
 import bench_fw
+import h723_ota
 from validation import config, state, workspace
 
 ROOT = config.ROOT
@@ -104,7 +105,7 @@ H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/co
                  'host/cli/', 'host/libdrivelink/', 'host/test/bench/', 'host/test/time_smoke.py',
                  'host/test/hil/conftest.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini',
                  'host/test/hil/*h723*', 'host/test/hil/*conformance*',
-                 'tools/hil.py', 'tools/bench_fw.py', 'tools/stamp_h723_descriptor.py')
+                 'tools/hil.py', 'tools/bench_fw.py', 'tools/h723_ota.py', 'tools/stamp_h723_descriptor.py')
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'error': 3}
 PYTEST = [sys.executable, '-m', 'pytest', '-c', str(HIL / 'pytest.ini'), '-p', 'no:cacheprovider']
 
@@ -408,14 +409,28 @@ class GuardedFlash:
             self.record['mutated'] = value
             write_json(self.guard, self.record)
 
+    @property
+    def used(self):
+        return getattr(self.flash, 'used', None)
+
     def write(self, slot, image):
+        """Write `image` and return the slot the board runs afterwards.
+
+        An H723 OTA install flips the logical slot (D-140), so the recovery
+        record follows it; the S3 writers and DFU keep the slot.
+        """
         before = self.record.get('mutated', True)
         self.mark(True)
         try:
-            self.flash.write(slot, image)
+            new_slot = self.flash.write(slot, image)
         except bench_fw.FlashNotStarted:
             self.mark(before)
             raise
+        if new_slot is not None and new_slot != slot:
+            self.record['slot'] = new_slot
+            write_json(self.guard, self.record)
+            return new_slot
+        return slot
 
 
 def inventory_for_args(args):
@@ -431,6 +446,12 @@ def device_for(board, cli, port, transcript):
     if board.kind == 'h723':
         return CdcDevice(cli, board.protocol, transcript=transcript, env=host_env())
     return Device(cli, as_endpoint(port), transcript=transcript, env=host_env())
+
+
+def h723_flash(board, device, logfile, lock, mmap, image_sha):
+    """The H723 writer: OTA when the running app takes it, else reboot-to-loader and DFU (D-146)."""
+    dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, image_sha)
+    return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, image_sha)
 
 
 def board_unchanged(device, snapshot, slot, original_sha, kind='esp32s3'):
@@ -591,7 +612,7 @@ class Run:
             mmap_file = self.directory / 'memory_map.json'
             shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', mmap_file)
             image_sha = file_sha(normal)
-            flash = bench_fw.H723Flash(board, self.device, logfile, self.lock, read_json(mmap_file), image_sha)
+            flash = h723_flash(board, self.device, logfile, self.lock, read_json(mmap_file), image_sha)
             return flash, dict(memory_map_sha=file_sha(mmap_file), normal_bin_sha=image_sha)
         for mode in IMAGES:
             if mode == 'normal' or any(row['image'] == mode and row['verdict'] == 'pending' for row in rows):
@@ -621,11 +642,13 @@ class Run:
         if flashed:
             # A failed flash leaves the active app unknown until it is read back.
             self.active = None
-            self.flash.write(self.slot, image)
+            self.slot = self.flash.write(self.slot, image)
         self.verify(mode)
         self.active = image.elf_sha
-        self.report['boards']['main']['images'].append(
-            dict(mode=mode, elf_sha=image.elf_sha, version=image.version, flashed=flashed, slot=self.slot))
+        entry = dict(mode=mode, elf_sha=image.elf_sha, version=image.version, flashed=flashed, slot=self.slot)
+        if flashed and self.flash.used:
+            entry['via'] = self.flash.used
+        self.report['boards']['main']['images'].append(entry)
 
     def verify(self, mode):
         if mode == 'hil-app':
@@ -754,8 +777,15 @@ def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_roo
     if info:
         check_identity(info, snapshot.device_id, kind)
     ota = device('ota-status') if info else None
+    if ota and kind == 'h723' and not ota['pending_confirm'] and ota['running_slot'] == ota['boot_slot']:
+        # The H723's slot is only the journal's generation bit (D-140): an install
+        # that a power cut or a lost host left for the loader to finish may have
+        # flipped it. An upload the loader never committed is released first.
+        slot = ota['running_slot']
+        if ota['state'] != 0:
+            device('ota-abort')
+            ota = device('ota-status')
     if ota and (ota['running_slot'] != slot or ota['boot_slot'] != slot
-                or (kind == 'h723' and ota['capacity'] != 0)
                 or ota['state'] != 0 or ota['pending_confirm']):
         raise RuntimeError('OTA state or active slot changed; inspect it before recovery')
     if not ota or ota['elf_sha256'] != normal.elf_sha:
@@ -769,7 +799,9 @@ def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_roo
                 if (not repair_test_layout(device, recovery_root, snapshot.device_id)
                         or device('status')['arm_state'] not in (0, 2)):
                     raise RuntimeError('device is not disarmed; resolve its state before flashing') from None
-        flash.write(slot, normal)
+        written = flash.write(slot, normal)
+        slot = slot if written is None else written
+    result['slot'] = slot
     info = device.connect()
     check_identity(info, snapshot.device_id, kind)
     ota = device('ota-status')
@@ -920,7 +952,7 @@ def recover(args):
             if file_sha(mmap) != record['memory_map_sha'] or file_sha(normal_file) != record['normal_bin_sha']:
                 raise ValueError('H723 recovery artifacts differ from the recorded app or memory map')
             normal = bench_fw.h723_app_image(normal_file)
-            flash = bench_fw.H723Flash(inventory.main, cli, flash_log, lock, read_json(mmap), record['normal_bin_sha'])
+            flash = h723_flash(inventory.main, cli, flash_log, lock, read_json(mmap), record['normal_bin_sha'])
             flash.allow_existing_dfu = record.get('mutated', True)
         else:
             normal = bench_fw.app_image(normal_file)

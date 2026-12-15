@@ -721,9 +721,11 @@ class H723Flash:
         from bench.inventory import PortUnavailable
         from bench.safety import check_identity
 
-        if slot != 0 or not self.lock.info or bench_lock_module().require_board_access(
+        # DFU rewrites the one internal app region; the loader adopts the image
+        # and keeps the logical slot (D-140), so any recorded slot is accepted.
+        if slot not in (0, 1) or not self.lock.info or bench_lock_module().require_board_access(
                 'h723', self.lock.path) != self.lock.info:
-            raise FlashNotStarted('H723 requires the single app slot and the live H723 bench lock')
+            raise FlashNotStarted('H723 requires a logical slot (0 or 1) and the live H723 bench lock')
         # Split the bytes that passed the check, so a later change to the file cannot be written.
         data = image.path.read_bytes()
         if (hashlib.sha256(data).hexdigest() != self.image_sha
@@ -762,6 +764,49 @@ class H723Flash:
                                                    warning_free=False), log, verbose=False)
 
 
+def h723_uses_ota(args):
+    """OTA replaces DFU only for a normal app written to a running board without an erase.
+
+    OTA always reboots into the new app, so --no-start keeps DFU.
+    """
+    return (args.via_port is not None and args.app_only and args.startup_test == 'off'
+            and not args.erase and not getattr(args, 'erase_all', False) and not getattr(args, 'dfu', False)
+            and getattr(args, 'start', True))
+
+
+def h723_ota_flash(args, build_dir, log):
+    """Update the board on --via-port over OTA.
+
+    Returns (slot, updated): the slot it runs confirmed and whether this call
+    changed it, or None when DFU must do it.
+    """
+    import h723_ota
+    bench_lock_module()  # puts host/test on the path
+    from bench.cli import Device
+
+    image = h723_app_image(build_dir / 'drivelink_h723_app.bin')
+    device = Device(h723_cli(args.cli), f'serial://{args.via_port}')
+
+    def check(info):
+        if (info.get('mcu_kind'), info.get('board_id')) != (3, 4):
+            raise ValueError(f'{args.via_port} must report a DriveLink WeAct MiniSTM32H723')
+
+    try:
+        check(device.connect(timeout=6))
+        return h723_ota.ota_update(device, image.path, image.elf_sha, log=log, check=check), True
+    except h723_ota.OtaAlreadyRunning as error:
+        log.write(f'already running {image.elf_sha} in slot {error.slot}\n')
+        return error.slot, False
+    except h723_ota.OtaUnavailable as error:
+        log.write(f'OTA unavailable: {error}; using DFU\n')
+        print(f'NOTE h723: {error}; flashing over DFU instead')
+        return None
+    except h723_ota.OtaRefused as error:
+        raise ValueError(f'OTA refused: {error}') from error
+    except AssertionError as error:  # the CLI's own errors before the upload (no answer, a refused command)
+        raise ValueError(f'{args.via_port} did not answer the OTA preflight: {str(error)[:300]}') from error
+
+
 def run_h723(args):
     try:
         mmap = h723_memory_map(H723_FIRMWARE)
@@ -776,6 +821,9 @@ def run_h723(args):
                       f'-DDRIVELINK_H723_BENCH_STARTUP={args.startup_test}')
                 print(f'cmake --build {build_dir}')
             print(f'lock: {h723_lock_path()}')
+            if h723_uses_ota(args):
+                print(f'drivelink-cli --endpoint serial://{args.via_port} ota-upload '
+                      f'{build_dir / "drivelink_h723_app.bin"}; if the app cannot take OTA:')
             if args.via_port is not None:
                 print(f'drivelink-cli --endpoint serial://{args.via_port} info, then reboot-to-loader; '
                       'the DFU device whose serial matches the UID is selected with sn=')
@@ -790,7 +838,9 @@ def run_h723(args):
     with path.open('w', encoding='utf-8') as log:
         try:
             validate_h723_args(args)
-            cli = find_stm32_programmer(args.programmer)
+            ota = h723_uses_ota(args)
+            # OTA needs no programmer; it is found only when DFU runs.
+            cli = None if ota else find_stm32_programmer(args.programmer)
             if not args.no_build and not args.read_option_bytes:
                 for step in h723_build_steps(H723_FIRMWARE, args.startup_test):
                     runner.run_step('bench_fw', step, log, verbose=False)
@@ -802,6 +852,14 @@ def run_h723(args):
             with lock.BenchLock(h723_lock_path(), command='bench_fw.py h723'):
                 if not args.read_option_bytes:
                     lock.require_recovered(h723_lock_path(), 'h723')
+                if ota:
+                    done = h723_ota_flash(args, build_dir, log)
+                    if done is not None:
+                        slot, updated = done
+                        what = 'updated over OTA, running' if updated else 'already running this image'
+                        print(f'PASS h723: {what} confirmed in slot {slot}\nLog: {path}')
+                        return 0
+                    cli = find_stm32_programmer(args.programmer)
                 serial = None
                 if args.via_port is not None:
                     args.port, serial = h723_enter_dfu(h723_cli(args.cli), args.via_port, cli, log)
@@ -840,11 +898,15 @@ def main(argv=None):
         command.add_argument('--dry-run', action='store_true',
                              help='show commands and config guard without exporting IDF or flashing')
 
-    h723_cmd = sub.add_parser('h723', help='build and flash STM32H723 loader/app over ROM USB DFU')
+    h723_cmd = sub.add_parser('h723', help='build and flash STM32H723 loader/app over ROM USB DFU or OTA')
     h723_cmd.add_argument('--port', help='STM32_Programmer_CLI port (default: USB1)')
     h723_cmd.add_argument('--via-port', metavar='COMx',
-                          help="reboot the running app on this CDC port into ROM DFU and flash the DFU device "
-                               "whose serial matches the board's UID")
+                          help="flash the running board on this CDC port: with --app-only over OTA when its "
+                               "app takes it, otherwise reboot it into ROM DFU and flash the DFU device whose "
+                               "serial matches the board's UID")
+    h723_cmd.add_argument('--dfu', action='store_true',
+                          help='with --via-port --app-only, always use reboot-to-loader and DFU, never OTA '
+                               '(--no-start also keeps DFU, because OTA always reboots)')
     h723_cmd.add_argument('--cli', help='drivelink-cli for --via-port (default: the host superbuild)')
     h723_cmd.add_argument('--programmer', help='path to STM32_Programmer_CLI executable')
     mode_group = h723_cmd.add_mutually_exclusive_group()
@@ -907,6 +969,10 @@ def main(argv=None):
             return 1
         if args.via_port is not None and args.read_option_bytes:
             print('FAIL h723: --via-port is for flashing; read option bytes with --port')
+            return 1
+        if args.dfu and (args.via_port is None or not args.app_only):
+            print('FAIL h723: --dfu chooses DFU over OTA for --via-port --app-only; '
+                  'plain --port and full flashes are always DFU')
             return 1
         if args.port is None:
             args.port = f'<ROM DFU of {args.via_port}>' if args.via_port is not None else 'USB1'

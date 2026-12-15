@@ -17,6 +17,13 @@ FW_PROJECT_INPUTS = (
     'cmake/DriveLinkVersion.cmake', 'tools/stamp_app_descriptor.py', 'VERSION', *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
+# What the H723 loader and app builds read. fw_update is the loader's update engine and the
+# app's OTA backend; the stamper runs as a post-build step.
+H723_INPUTS = (
+    config.FW_H723, 'firmware/platforms/stm32', 'firmware/components/core_os', 'firmware/components/fw_update',
+    'firmware/components/link', 'firmware/components/rtos_util', 'protocol', 'vendor', 'hwcaps', 'cmake',
+    'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
+)
 
 # The workspace.py items each check builds with (their paths join the pass fingerprint).
 QT_KIT = ('qt.root', 'qt.tools')
@@ -28,8 +35,9 @@ CHECKS = [
                  plans.plan_gen, reads_docs=True),
     config.Check('hil-unit', 'hardware-free bench library, pytest harness and runner tests',
                  plans.plan_hil_unit,
-                 inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/wsl_serial.py',
-                         'tools/tests/hil', 'tools/tests/test_bench_fw.py', 'tools/tests/test_wsl_serial.py',
+                 inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/h723_ota.py', 'tools/wsl_serial.py',
+                         'tools/tests/hil', 'tools/tests/test_bench_fw.py', 'tools/tests/test_h723_ota.py',
+                         'tools/tests/test_wsl_serial.py',
                          *VALIDATE_INPUTS, 'docs/bench.example.toml',
                          'firmware/test/uart_comm', f'{config.FW_S3}/partitions.csv', 'protocol',
                          # the inventory test reads the S3 board's generated pin table
@@ -147,11 +155,13 @@ CHECKS = [
     config.Check('fw-h723', 'STM32H723 loader and firmware builds, zero warnings',
                  plans.plan_fw_h723,
                  build_dir=config.ROOT / config.FW_H723 / 'build',
-                 inputs=(config.FW_H723, f':(exclude){config.FW_H723}/notices', 'firmware/platforms/stm32',
-                         'firmware/components/core_os', 'firmware/components/link',
-                         'firmware/components/rtos_util', 'protocol',
-                         'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
-                 toolchain=('qt.tools',)),
+                 inputs=(*H723_INPUTS, f':(exclude){config.FW_H723}/notices'),
+                 locks=(f'{config.FW_H723}/build',), toolchain=('qt.tools',)),
+    config.Check('fw-h723-package', 'STM32H723 development package (loader, app, ELFs, notices)',
+                 plans.plan_fw_h723_package,
+                 inputs=(*H723_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_h723.py',
+                         'tools/package_common.py', 'tools/version.py'),
+                 locks=(f'{config.FW_H723}/build',), toolchain=('qt.tools',)),
     config.Check('fixture', 'RP2350 HIL fixture firmware build, zero warnings',
                  plans.plan_fixture,
                  build_dir=config.ROOT / config.FIXTURE_DIR / 'build',

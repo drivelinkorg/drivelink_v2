@@ -30,8 +30,6 @@ def checked_board(device, expected_id, kind='esp32s3'):
     if (ota['state'] != 0 or ota['pending_confirm']
             or ota['running_slot'] not in (0, 1) or ota['boot_slot'] != ota['running_slot']):
         raise RuntimeError('requires an idle OTA state and a confirmed active boot slot')
-    if kind == 'h723' and (ota['capacity'] != 0 or ota['running_slot'] != 0):
-        raise RuntimeError('M8 H723 flashing requires the pre-OTA single app slot')
     return info, instances, ota
 
 

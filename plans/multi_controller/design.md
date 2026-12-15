@@ -470,8 +470,9 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
 - **vdev `--board`** (D-54) reports any board's identity and runs the same
   checks, defaulting to the S3 devkit. Host tests and conformance run in CI
   against at least the S3 and the WeAct board.
-- **Tools:** `bench_fw.py` and `package_fw.py` work per target (DFU and
-  reboot-to-loader for the H723); `version.py`, `dev.py` tasks and
+- **Tools:** `bench_fw.py` works per target (OTA when the app answers,
+  else reboot-to-loader and DFU for the H723, D-146); the H723 package is
+  `package_h723.py` beside the S3's `package_fw.py` (D-148); `version.py`, `dev.py` tasks and
   `jtag.py` (decoding the crash record instead of console panics) follow
   the new layout.
 

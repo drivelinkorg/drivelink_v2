@@ -429,6 +429,15 @@
       "problemMatcher": []
     },
     {
+      "label": "Package H723 firmware",
+      "detail": "To build/firmware-h723/ (development package)",
+      "type": "process",
+      "command": "python",
+      "linux": { "command": "python3" },
+      "args": ["${workspaceFolder}/tools/validate.py", "--only", "fw-h723-package", "--force", "--verbose"],
+      "problemMatcher": []
+    },
+    {
       "label": "Package Windows installer",
       "detail": "To build/installer/",
       "type": "process",
@@ -484,7 +493,7 @@
       "description": "Check (docs/development.md, \"Validation\")",
       "options": ["gen", "hil-unit", "guide", "native", "aux-native", "host-win", "installer", "host-linux", "agent", "deb", "apt-repo",
         "ros", "ros-jazzy", "ros-deb", "ros-deb-install",
-        "fw-s3", "fw-s3-hil-app", "aux-s3", "fw-s3-package", "fw-h723", "fixture"]
+        "fw-s3", "fw-s3-hil-app", "aux-s3", "fw-s3-package", "fw-h723", "fw-h723-package", "fixture"]
     },
     {
       "id": "releaseVersion",
