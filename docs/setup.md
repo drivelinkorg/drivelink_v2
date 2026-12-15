@@ -158,7 +158,9 @@ Only for the checks and jobs that need them:
   (`winget install --id JRSoftware.InnoSetup -e`).
 - **STM32H723 firmware and the RP2350 fixture:** `python tools/setup_windows.py arm`,
   then `pico` and `picotool` for the fixture; to flash the H723,
-  [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html).
+  [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html)
+  (if installed outside `Program Files`, set `DRIVELINK_STM32_PROGRAMMER_CLI`
+  to `STM32_Programmer_CLI.exe` or pass `--programmer`).
 - **Compiler cache:** `python tools/setup_windows.py ccache`.
 - **The guide** (`guide/`): Node 22, as in `guide/.nvmrc`, from
   [nodejs.org](https://nodejs.org/en/download).
