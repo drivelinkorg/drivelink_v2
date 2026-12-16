@@ -145,6 +145,12 @@ class CcacheEnvTest(unittest.TestCase):
                 yaml_cmake.write_text('rapidyaml v2', encoding='utf-8')
                 k4 = toolchains.deps_cache_key()
                 self.assertNotEqual(k3, k4)
+                # A CRLF checkout of the same specs names the same folder.
+                deps.write_bytes(b'asio\nv2\n')
+                lf = toolchains.deps_cache_key()
+                deps.write_bytes(b'asio\r\nv2\r\n')
+                self.assertEqual(toolchains.deps_cache_key(), lf)
+                deps.write_text('asio v2', encoding='utf-8')
 
             out_dir = root / 'out'
             stdout = Output()

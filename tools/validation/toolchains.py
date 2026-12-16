@@ -409,11 +409,14 @@ def ctest_jobs(jobs, cap=4):
 
 
 def deps_cache_key():
-    """Short hash of pinned FetchContent specs so shared caches rotate on updates."""
+    """Short hash of pinned FetchContent specs so shared caches rotate on updates.
+
+    Line endings don't count: a CRLF checkout and an LF one name the same
+    folder (and the same include paths, so their objects share ccache)."""
     digest = hashlib.sha256()
     for rel in ('host/cmake/Dependencies.cmake', 'host/cmake/Json.cmake', 'host/cmake/Yaml.cmake'):
         file = config.ROOT / rel
-        digest.update(file.read_bytes() if file.is_file() else b'missing')
+        digest.update(file.read_bytes().replace(b'\r\n', b'\n') if file.is_file() else b'missing')
     return digest.hexdigest()[:12]
 
 
