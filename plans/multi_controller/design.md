@@ -427,6 +427,11 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
   types (M7); then `pwm_dir`, `quadrature` and `servo_pwm` on the shared TIM
   drivers (M10); then `bus.i2c`, `imu.bno055`, `bus.spi` and `link.aux`
   (M11).
+- **Buses** (M11, D-163, D-164): PLL2 at 80 MHz feeds the SPI kernel
+  clocks while USB keeps PLL1Q. The I2C master is interrupt-driven and
+  blocks its caller on a task notification. The SPI master uses DMA with
+  buffers in the non-cacheable region, software chip selects and a queue of
+  pending slots per unit. SPI6 (BDMA) is unsupported.
 - **Debugging without a probe** (D-39): DFU recovery, the LED code and the
   crash record. If bring-up stalls, Raspberry Pi's `debugprobe` goes on a
   spare Pico-class board (never the HIL fixture) and is used with OpenOCD
@@ -494,7 +499,7 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
   M10a nothing on the H723 drives pins. The wording goes into
   `docs/bench.md` and the root `CLAUDE.md`. M10b's fixture harness, which
   measures the H723's outputs and drives its encoder (D-155), and M11's bus
-  links to the S3 aux are wired harnesses: each run asks first.
+  links to the S3 aux (D-166) are wired harnesses: each run asks first.
 - **Stack gate:** the A3 stack gate and the loop-affinity smoke read the
   structured data of §6.8 instead of COM4 (D-38).
 

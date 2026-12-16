@@ -572,6 +572,9 @@ dropped: the RP2350 fixture measures the outputs in M10b.
 
 ## M11 — H723 buses
 
+The agreed plan is [phase-m11.md](phase-m11.md): one phase in two sessions,
+code in a cloud session and the bench on Tarun's PC (D-163–D-168).
+
 - **Scope:** `bus.i2c`, `imu.bno055`, `bus.spi` and `link.aux` on the
   H723, with an S3 aux devkit on SPI and I2C.
 - **Gate:** `fw-h723`, `native`, `aux-native`. On the bench: BNO055 reads if
@@ -582,9 +585,9 @@ dropped: the RP2350 fixture measures the outputs in M10b.
   - From M6/M7: zero or initialise SRAM4 BDMA and unused D2/AXI SRAM
     buffers before DMA or BDMA reads them.
   - From M6/M7b: `PLL1Q` (48 MHz for USB) is also the default kernel clock
-    of `SPI1/2/3` and `SDMMC1`, so it caps M11's SPI buses. Move USB or SPI
-    to `PLL3` inside `kClockPlan` (`target_config.hpp`) when they need
-    more. The NOR is on OCTOSPI1 (`HCLK3`, D-107); the SPI1 W25Q64 stays
+    of `SPI1/2/3` and `SDMMC1`, so it caps M11's SPI buses. *Settled in
+    M11 planning by D-163: PLL2 at 80 MHz feeds SPI1–5 and USB stays on
+    PLL1Q.* The NOR is on OCTOSPI1 (`HCLK3`, D-107); the SPI1 W25Q64 stays
     reserved and unused.
 
 ## M12 — Host allocation solver and `config plan`
