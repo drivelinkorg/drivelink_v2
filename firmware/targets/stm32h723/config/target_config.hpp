@@ -50,7 +50,21 @@ inline constexpr stm32_boot::H723ClockPlan kClockPlan = {
         .input_range = stm32_boot::PllInputRange::Range4To8MHz,
         .vco_range = stm32_boot::PllVcoRange::Wide192To836MHz,
     },
-    .pll2 = {},
+    // D-163: PLL2 runs the SPI kernel clocks at 80 MHz (5 MHz ref x 160 =
+    // 800 MHz VCO, P = Q = /10), so SPI1-5 reach 10 MHz at /8 and 40 MHz at /2.
+    .pll2 = {
+        .enabled = true,
+        .m = 5u,
+        .n = 160u,
+        .p = 10u,
+        .q = 10u,
+        .r = 2u,
+        .p_en = true,
+        .q_en = true,
+        .r_en = false,
+        .input_range = stm32_boot::PllInputRange::Range4To8MHz,
+        .vco_range = stm32_boot::PllVcoRange::Wide192To836MHz,
+    },
     .pll3 = {},
     .dividers = {
         .d1cpre = 1u,
@@ -61,6 +75,13 @@ inline constexpr stm32_boot::H723ClockPlan kClockPlan = {
         .d3ppre = 2u,
     },
     .usb_source = stm32_boot::UsbClockSource::Pll1Q,
+    // SPI1-3 on PLL2P and SPI4/5 on PLL2Q; I2C keeps PCLK1/PCLK4 (120 MHz).
+    .kernel = {
+        .spi123 = stm32_boot::Spi123ClockSource::Pll2P,
+        .spi45 = stm32_boot::Spi45ClockSource::Pll2Q,
+        .i2c1235 = stm32_boot::I2c1235ClockSource::Pclk1,
+        .i2c4 = stm32_boot::I2c4ClockSource::Pclk4,
+    },
 };
 
 inline constexpr auto kClockSummary = stm32_boot::validateH723ClockPlan(kClockPlan);
@@ -73,5 +94,9 @@ static_assert(kClockSummary.apb2_tim_hz == 240'000'000u);
 static_assert(kClockSummary.usb_hz == 48'000'000u);
 static_assert(kClockSummary.flash.wait_states == 3u);
 static_assert(kClockSummary.flash.wrhighfreq == 3u);
+static_assert(kClockSummary.spi123_hz == 80'000'000u);
+static_assert(kClockSummary.spi45_hz == 80'000'000u);
+static_assert(kClockSummary.i2c1235_hz == 120'000'000u);
+static_assert(kClockSummary.i2c4_hz == 120'000'000u);
 
 }  // namespace target_stm32h723

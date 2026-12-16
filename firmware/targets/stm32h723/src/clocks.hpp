@@ -13,9 +13,14 @@ struct ClockRates {
     uint32_t pclk3_hz = 0u;
     uint32_t pclk4_hz = 0u;
     uint32_t usb_hz = 0u;
+    uint32_t spi123_hz = 0u;
+    uint32_t spi45_hz = 0u;
+    uint32_t i2c1235_hz = 0u;
+    uint32_t i2c4_hz = 0u;
 };
 
-// Configures PWR supply/VOS, Flash wait states, HSE, PLL1, bus dividers, and USB kernel clock
+// Configures PWR supply/VOS, Flash wait states, HSE, PLL1, PLL2, bus dividers, and the USB, SPI and I2C
+// kernel clocks
 // solely from target_stm32h723::kClockPlan. Must tolerate starting from non-reset ROM DFU state.
 bool initClocks() noexcept;
 
