@@ -35,18 +35,20 @@ uint32_t scaleTicks(uint32_t ticks, uint32_t bits, uint32_t period) noexcept;
 struct InputFilter {
     uint8_t ckd = 0;          ///< CR1.CKD: tDTS = tCK_INT << ckd (0..2)
     uint8_t icf = 0;          ///< CCMR ICxF: 0 = no filter
-    uint32_t applied_ns = 0;  ///< the shortest pulse it lets through, rounded down
+    uint32_t applied_ns = 0;  ///< pulses shorter than this are always rejected; rounded down
     bool capped = false;      ///< the request was longer than the longest filter
     bool operator==(const InputFilter &) const = default;
 };
 
-/// The shortest filter (RM0468 ICxF table, CKD 0..2) that rejects pulses of at
-/// least `glitch_ns`, or the longest one, `capped`, when none does. 0 turns
-/// the filter off.
+/// The shortest filter (RM0468 ICxF table, CKD 0..2) that always rejects
+/// pulses shorter than `glitch_ns`, or the longest one, `capped`, when none
+/// does. A filter of N samples guarantees N - 1 sample periods. 0 turns the
+/// filter off.
 InputFilter inputFilterFor(uint32_t clock_hz, uint32_t glitch_ns) noexcept;
 
-/// The longest input filter in timer clock counts (fDTS/32, N = 8, CKD /4).
-inline constexpr uint32_t kMaxFilterCounts = 32U * 8U * 4U;
+/// What the longest input filter (fDTS/32, N = 8, CKD /4) always rejects, in
+/// timer clock counts: N - 1 sample periods, 896 counts (3.73 us at 240 MHz).
+inline constexpr uint32_t kMaxFilterCounts = 32U * (8U - 1U) * 4U;
 
 /// Extends a 16-bit encoder count to int32 (D-157): each update adds the
 /// signed 16-bit difference from the previous raw count. Correct while fewer

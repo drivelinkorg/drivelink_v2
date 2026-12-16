@@ -130,12 +130,8 @@ def plan_hil_unit(_jobs):
         config.Step('HIL harness unit tests',
                     [py, '-m', 'pytest', '-c', 'host/test/hil/pytest.ini', 'host/test/hil/tests'], env=env),
         config.Step('HIL runner tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/hil'], env=env),
-        config.Step('Bench firmware tool tests',
-                    [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_bench_fw.py'], env=env),
-        config.Step('H723 OTA writer tests',
-                    [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_h723_ota.py'], env=env),
-        config.Step('WSL lending tests',
-                    [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_wsl_serial.py'], env=env),
+        # tools/tests/test_bench_fw.py, test_h723_ota.py and test_wsl_serial.py run in
+        # gen's discovery of tools/tests, which every code change selects.
     ]
 
 
@@ -234,7 +230,8 @@ def qt_kit_env():
 
 
 def plan_host_win(jobs):
-    return plan_host('windows-mingw', 'windows-mingw', jobs, qt_kit_env())
+    env = qt_kit_env()
+    return plan_host('windows-mingw', 'windows-mingw', jobs, env, options=toolchains.host_linker_options(env))
 
 
 def plan_installer(jobs):

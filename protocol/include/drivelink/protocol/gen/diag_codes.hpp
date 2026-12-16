@@ -162,7 +162,7 @@ namespace feedback_quadrature {
 inline constexpr Code kInitFailed{24, Source::FeedbackQuadrature, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// Reading the encoder count failed; position and velocity are NaN until a read succeeds. Recovery clears active; ACK_FAULT is still required.
 inline constexpr Code kReadFailed{36, Source::FeedbackQuadrature, 0x0002, Severity::Error, CodeKind::Latched, true, "ReadFailed", false, true};
-/// Reported once at start: the counter's longest input filter is shorter than glitch_ns (an STM32 timer's filter ends near 4.27 us at 240 MHz, D-156). The instance starts with that filter; pulses between the two lengths are counted.
+/// Reported once at start: the counter's longest input filter is shorter than glitch_ns (an STM32 timer's filter always rejects at most about 3.73 us at 240 MHz, D-156). The instance starts with that filter; pulses between the two lengths are counted.
 /// arg0: glitch_ns asked. arg1: the filter applied, ns.
 inline constexpr Code kEncoderGlitchCapped{37, Source::FeedbackQuadrature, 0x0003, Severity::Warning, CodeKind::Record, false, "EncoderGlitchCapped", false, false};
 } // namespace feedback_quadrature

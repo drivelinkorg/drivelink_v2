@@ -96,7 +96,7 @@ agent::LeaseEvent leaseEvent(uint16_t holder,const char *name,uint8_t kind,uint1
 Error refusal(defs::Result result,defs::Detail detail) {
     Error e(ErrorKind::Rejected,"refused");e.result=uint8_t(result);e.detail=uint8_t(detail);return e;
 }
-#ifdef AGENT_PATH
+#ifdef DRIVELINK_GUI_TEST_AGENT
 // One vdev ("base") behind a drivelink-agent on a free port.
 struct AgentFixture {
     test::Fixture vdev;
@@ -105,7 +105,7 @@ struct AgentFixture {
     const QString token=QStringLiteral("gui-remote-token");
     explicit AgentFixture(const QStringList &extra={},bool pty=false,int linkTrialMs=0)
         : vdev(false,pty,false,linkTrialMs) {
-        agent.start(QString::fromUtf8(AGENT_PATH),QStringList{"--port","0","--token",token,"--device","base="+vdev.endpoint}+extra);
+        agent.start(QString::fromUtf8(drivelink::gui::test::paths::agent),QStringList{"--port","0","--token",token,"--device","base="+vdev.endpoint}+extra);
         if(!agent.waitForStarted(10000) || !agent.waitForReadyRead(10000)) {throw std::runtime_error("agent did not start");}
         const auto line=QString::fromUtf8(agent.readLine()).trimmed();
         if(!line.startsWith("READY tcp://")) {throw std::runtime_error("bad agent READY line");}
@@ -662,7 +662,7 @@ Window { width: 800; height: 1200; visible: true
         QTest::qWait(500); // a dropped round lands nowhere
         QCOMPARE(c.agentBrowse()["state"].toString(),QString("off"));
     }
-#ifdef AGENT_PATH
+#ifdef DRIVELINK_GUI_TEST_AGENT
     void discoveryFindsLanAgent() {
         // H3b-2: an agent on the LAN address is found by the backend's browse
         // and its address lists the devices.
@@ -933,7 +933,7 @@ Window { width: 800; height: 1200; visible: true
         QTest::qWait(250);
         QProcess agent;
         const QString token=QStringLiteral("gui-trial-token");
-        agent.start(QString::fromUtf8(AGENT_PATH),QStringList{"--port","0","--token",token,"--device","base="+ptyVdev.endpoint});
+        agent.start(QString::fromUtf8(drivelink::gui::test::paths::agent),QStringList{"--port","0","--token",token,"--device","base="+ptyVdev.endpoint});
         QVERIFY(agent.waitForStarted(10000) && agent.waitForReadyRead(10000));
         const auto line=QString::fromUtf8(agent.readLine()).trimmed();
         QVERIFY(line.startsWith("READY tcp://"));

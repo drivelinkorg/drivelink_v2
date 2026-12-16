@@ -8,7 +8,7 @@ import tempfile
 import threading
 import time
 
-from . import config, report, state
+from . import config, report, slots, state
 
 _STEP_RUN_CONTEXT = threading.local()
 
@@ -134,24 +134,38 @@ def run_check(check, steps, previous, verbose, timings=None, *,
             log.write(f'The last run had warnings: removing {check.build_dir}\n')
             shutil.rmtree(check.build_dir)
         retried = False
+
+        def waiting():
+            note = f'{step.title}: waiting for a build slot (other validate.py runs on this PC are building)'
+            log.write(note + '\n')
+            report._console_print(f'  {check.name:<11} {note}', lock=console_lock)
+
         for idx, step in enumerate(steps):
             gate = step_gate(step.kind, first=(idx == 0)) if step_gate is not None else contextlib.nullcontext()
+            # A build step also holds a slot shared with every validate.py on this PC.
+            slot = slots.build_slot(on_wait=waiting) if step.kind == 'build' else contextlib.nullcontext()
             with gate:
-                step_started_at = config.utc_now()
-                step_started = time.monotonic()
-                try:
-                    if run_step(check.name, step, log, verbose,
-                                line_prefix=line_prefix, console_lock=console_lock):
-                        retried = True
-                finally:
-                    if timings is not None:
-                        timings.append({
-                            'title': step.title,
-                            'kind': step.kind,
-                            'started_at': step_started_at,
-                            'finished_at': config.utc_now(),
-                            'duration_seconds': round(time.monotonic() - step_started, 3),
-                        })
+                wait_started = time.monotonic()
+                with slot:
+                    slot_wait = time.monotonic() - wait_started
+                    step_started_at = config.utc_now()
+                    step_started = time.monotonic()
+                    try:
+                        if run_step(check.name, step, log, verbose,
+                                    line_prefix=line_prefix, console_lock=console_lock):
+                            retried = True
+                    finally:
+                        if timings is not None:
+                            timing = {
+                                'title': step.title,
+                                'kind': step.kind,
+                                'started_at': step_started_at,
+                                'finished_at': config.utc_now(),
+                                'duration_seconds': round(time.monotonic() - step_started, 3),
+                            }
+                            if step.kind == 'build':
+                                timing['slot_wait_seconds'] = round(slot_wait, 3)
+                            timings.append(timing)
         return retried
 
 

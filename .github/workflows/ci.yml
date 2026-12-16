@@ -202,6 +202,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/windows-qt
+      # validate.py links the Debug test build with lld when it finds it (GNU ld
+      # takes minutes per test program); host-windows-package keeps GNU ld.
+      - name: Install lld (MSYS2 UCRT64)
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-lld
+      - name: Point validate.py at lld
+        run: |
+          $lld = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64/bin/ld.lld.exe'
+          & $lld --version
+          if ($LASTEXITCODE -ne 0) { throw "lld missing at $lld" }
+          "DRIVELINK_LLD=$lld" >> $env:GITHUB_ENV
       - name: Install pytest for host-hil-vdev
         run: python -m pip install --disable-pip-version-check pytest==9.0.2
       - name: Compiler cache

@@ -76,14 +76,17 @@ TEST_CASE("stm32 tim: servo ticks scale to the period")
 TEST_CASE("stm32 tim: the input filter is the shortest that rejects glitch_ns (D-156)")
 {
     CHECK(inputFilterFor(kClock, 0) == InputFilter{});
-    // 10 ns needs 2.4 counts: fCK_INT with N = 4 (16.7 ns).
-    CHECK(inputFilterFor(kClock, 10) == InputFilter{0, 2, 16, false});
-    // 1 us needs 240 counts: fDTS/32, N = 8 at CKD 0 (256 counts).
-    CHECK(inputFilterFor(kClock, 1'000) == InputFilter{0, 15, 1'066, false});
-    // The longest filter is 1,024 counts (CKD /4, fDTS/32, N = 8): 4.266 us.
-    CHECK(inputFilterFor(kClock, 4'266) == InputFilter{2, 15, 4'266, false});
-    CHECK(inputFilterFor(kClock, 4'267) == InputFilter{2, 15, 4'266, true});
-    CHECK(inputFilterFor(kClock, 10'000) == InputFilter{2, 15, 4'266, true});
+    // A filter of N samples always rejects N - 1 sample periods.
+    // 10 ns needs 2.4 counts: fCK_INT with N = 4 rejects 3 counts (12.5 ns).
+    CHECK(inputFilterFor(kClock, 10) == InputFilter{0, 2, 12, false});
+    // 1 us needs 240 counts. fDTS/32, N = 8 at CKD 0 rejects only 224; at CKD /2
+    // fDTS/32, N = 5 rejects 4 x 64 = 256 counts (1.066 us).
+    CHECK(inputFilterFor(kClock, 1'000) == InputFilter{1, 13, 1'066, false});
+    // The longest filter (CKD /4, fDTS/32, N = 8) rejects 7 x 128 = 896 counts: 3.733 us.
+    CHECK(inputFilterFor(kClock, 3'733) == InputFilter{2, 15, 3'733, false});
+    CHECK(inputFilterFor(kClock, 3'734) == InputFilter{2, 15, 3'733, true});
+    CHECK(inputFilterFor(kClock, 4'266) == InputFilter{2, 15, 3'733, true});
+    CHECK(inputFilterFor(kClock, 10'000) == InputFilter{2, 15, 3'733, true});
 }
 
 TEST_CASE("stm32 tim: every glitch_ns gets a filter at least that long, or the cap")

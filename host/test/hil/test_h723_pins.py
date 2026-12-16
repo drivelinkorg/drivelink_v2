@@ -55,9 +55,11 @@ def test_h723_motor_no_motor(device, bench, evidence):
                  checklist=('HIL-H723-SHARED',))
 def test_h723_shared_timer(device, bench, evidence):
     """Two PWM+DIR outputs on one timer, a servo on an advanced timer (MOE, D-158) and an
-    encoder: each output's force follows arm and disarm on its own channel (D-67); SET
-    refuses another frequency on the shared timer, a PWM on the encoder's timer and the
-    reserved TIM5."""
+    encoder start together; both outputs report forced while disarmed and released when
+    armed, and forced again at DISARM. These are the modules' own signals: that one
+    channel's force leaves the other's output mode alone (D-67) is covered by the native
+    register test here and measured on the pins in M10b. SET refuses another frequency on
+    the shared timer, a PWM on the encoder's timer and the reserved TIM5."""
     inv = bench.inventory
     pin = {role: inv.pin_for(role) for role in ('pwm', 'dir', 'pwm_b', 'dir_b', 'servo', 'enc_a', 'enc_b',
                                                 'pwm_freq', 'pwm_busy', 'pwm_reserved')}
@@ -66,6 +68,11 @@ def test_h723_shared_timer(device, bench, evidence):
     encoder = h723_pins.encoder_timer(h723_pins.name(pin['enc_a']), h723_pins.name(pin['enc_b']))
     assert h723_pins.pwm_timer(pin['pwm_b']) == shared, 'pwm and pwm_b must share a timer'
     assert h723_pins.pwm_timer(pin['pwm_freq']) == shared, 'pwm_freq must be on the shared timer'
+    # Several pins reach one channel (PA0 and PA5 are both TIM2 CH1): the outputs and the
+    # frequency probe need their own, or SET refuses with ChannelConflict instead.
+    channels = [{ch for t, ch in h723_pins.timers(pin[role]) if t == shared} for role in ('pwm', 'pwm_b', 'pwm_freq')]
+    assert all(len(found) == 1 for found in channels) and len(set.union(*channels)) == 3, \
+        'pwm, pwm_b and pwm_freq must be on different channels of the shared timer'
     assert encoder in {t for t, _ in h723_pins.timers(pin['pwm_busy'])}, 'pwm_busy must reach the encoder timer'
     assert 5 in {t for t, _ in h723_pins.timers(pin['pwm_reserved'], reserved=True)}, 'pwm_reserved must reach TIM5'
 

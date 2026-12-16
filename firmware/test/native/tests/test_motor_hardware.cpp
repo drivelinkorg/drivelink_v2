@@ -417,14 +417,14 @@ TEST_CASE("The PWM frequency and the glitch filter reach the driver at their def
 TEST_CASE("A filter longer than the counter has starts capped and warns once (D-156)") {
     const auto capped = codes::feedback_quadrature::kEncoderGlitchCapped;
     SUBCASE("capped") {
-        Hw f(Options{.quadrature_extra = {{quad::kGlitchNs, 10000}}, .glitch_cap_ns = 4266});
+        Hw f(Options{.quadrature_extra = {{quad::kGlitchNs, 10000}}, .glitch_cap_ns = 3733});
         const auto reports = startFailures(capped); REQUIRE(reports.size() == 1);
-        CHECK(reports[0].arg0 == 10000); CHECK(reports[0].arg1 == 4266); CHECK(reports[0].instance == 0);
+        CHECK(reports[0].arg0 == 10000); CHECK(reports[0].arg1 == 3733); CHECK(reports[0].instance == 0);
         CHECK(counters[0].open.load());
         CHECK(f.c.arm().ok());
     }
     SUBCASE("within the longest filter: no report") {
-        Hw f(Options{.quadrature_extra = {{quad::kGlitchNs, 4000}}, .glitch_cap_ns = 4266});
+        Hw f(Options{.quadrature_extra = {{quad::kGlitchNs, 3000}}, .glitch_cap_ns = 3733});
         CHECK(startFailures(capped).empty());
     }
 }

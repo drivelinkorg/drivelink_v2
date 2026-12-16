@@ -34,6 +34,7 @@ H723_INPUTS = (
 
 # The workspace.py items each check builds with (their paths join the pass fingerprint).
 QT_KIT = ('qt.root', 'qt.tools')
+HOST_WIN_TOOLS = (*QT_KIT, 'qt.lld')  # the linker joins the fingerprint: lld or GNU ld
 NATIVE_TOOLS = ('qt.tools', 'msys2.ucrt_bin')
 IDF_TOOLS = ('esp_idf.path', 'esp_idf.tools_path', 'esp_idf.python')
 
@@ -43,9 +44,7 @@ CHECKS = [
     config.Check('hil-unit', 'hardware-free bench library, pytest harness and runner tests',
                  plans.plan_hil_unit,
                  inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py', 'tools/h723_ota.py',
-                         'tools/wsl_serial.py', 'tools/tests/hil', 'tools/tests/test_bench_fw.py',
-                         'tools/tests/test_h723_ota.py', 'tools/tests/test_wsl_serial.py',
-                         *VALIDATE_INPUTS, 'docs/bench.example.toml',
+                         'tools/wsl_serial.py', 'tools/tests/hil', *VALIDATE_INPUTS, 'docs/bench.example.toml',
                          'firmware/test/uart_comm', f'{config.FW_S3}/partitions.csv', 'protocol',
                          # the inventory test reads the S3 board's generated pin table, and the
                          # H723 pin test the WeAct board, its MCU and the vendor pin data
@@ -75,7 +74,7 @@ CHECKS = [
                          'firmware/components', 'aux_controller/common', 'firmware/test/uart_comm/protocol.py',
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_windows.py', *VALIDATE_INPUTS),
-                 toolchain=QT_KIT),
+                 toolchain=HOST_WIN_TOOLS),
     config.Check('installer', 'Release staging, self-contained smoke and Inno Setup installer',
                  plans.plan_installer, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', ':(exclude)host/test',
@@ -118,6 +117,7 @@ CHECKS = [
                  locks=('docker-ros-jazzy',)),
     config.Check('ros-deb', 'Bloom Debian packages for Jazzy and Lyrical in Docker', plans.plan_ros_deb,
                  inputs=('protocol', 'hwcaps', 'host/libdrivelink', 'host/ros', 'host/cmake/Dependencies.cmake',
+                         'host/cmake/SharedDeps.cmake',
                          'host/notices', 'cmake/DriveLinkVersion.cmake', 'VERSION', 'LICENSE', 'NOTICE',
                          'tools/package_ros.py', 'tools/ros_packages.py', 'tools/package_linux.py',
                          'tools/package_common.py', 'tools/apt_repo.py', 'tools/version.py',

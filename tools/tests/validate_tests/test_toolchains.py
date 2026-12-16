@@ -52,11 +52,11 @@ class ParsingTest(unittest.TestCase):
 
 
 class HostWindowsToolchainTest(unittest.TestCase):
-    def plan(self, version):
+    def plan(self, version, **found):
         result = subprocess.CompletedProcess([], 0, stdout=version + '\n', stderr='')
-        with mock.patch.object(Path, 'is_dir', return_value=True), windows_toolchains(), \
+        with mock.patch.object(Path, 'is_dir', return_value=True), windows_toolchains(**found), \
                 mock.patch.object(plans.subprocess, 'run', return_value=result) as run, \
-                mock.patch.dict(os.environ, {'PATH': 'C:/Strawberry/c/bin'}):
+                mock.patch.dict(os.environ, {'PATH': 'C:/Strawberry/c/bin', 'DRIVELINK_DEPS_CACHE': 'C:/deps'}):
             steps = plans.plan_host_win('2')
             self.assertEqual(run.call_args.args[0][0], str(QT_DIRS[0] / 'g++.exe'))
             return steps
@@ -65,8 +65,19 @@ class HostWindowsToolchainTest(unittest.TestCase):
         steps = self.plan('13.1.0')
         path = steps[0].env['PATH'].split(';')
         self.assertEqual(path[:3], list(map(str, QT_DIRS)))
-        self.assertEqual(steps[0].argv, ['cmake', '--preset', 'windows-mingw'])
+        self.assertEqual(steps[0].argv, ['cmake', '--preset', 'windows-mingw', '-DCMAKE_LINKER_TYPE=BFD',
+                                         '-DFETCHCONTENT_BASE_DIR=C:/deps'])
+        self.assertNotIn('DRIVELINK_QT_LLD', steps[0].env)
         self.assertEqual(steps[-1].title, 'installed packages')
+
+    def test_lld_links_when_found_and_comes_last_on_path(self):
+        lld = Path('C:/msys64/ucrt64/bin/ld.lld.exe')
+        steps = self.plan('13.1.0', qt_lld=lld)
+        self.assertIn('-DCMAKE_LINKER_TYPE=LLD', steps[0].argv)
+        self.assertEqual(steps[0].env['DRIVELINK_QT_LLD'], lld.as_posix())
+        path = steps[0].env['PATH'].split(';')
+        self.assertEqual(path[-1], str(lld.parent))
+        self.assertEqual(path[:3], list(map(str, QT_DIRS)))
 
     def test_ctest_jobs_is_capped_and_honors_low_jobs(self):
         self.assertEqual(toolchains.ctest_jobs('1'), '1')

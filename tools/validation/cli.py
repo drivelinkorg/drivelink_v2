@@ -4,7 +4,7 @@ import os
 import sys
 import time
 
-from . import checks, ci_affected, ci_images, config, report, scheduler, state, toolchains
+from . import checks, ci_affected, ci_images, config, report, scheduler, slots, state, toolchains
 
 DESCRIPTION = 'Run DriveLink\'s validation checks: one list, used locally and by CI.'
 
@@ -54,6 +54,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.max_builds < 1:
         parser.error('--max-builds must be at least 1')
+    try:
+        slots.slot_count()
+    except config.Unavailable as error:
+        parser.error(str(error))
     sys.stdout.reconfigure(errors='replace')
 
     if args.affected is not None:

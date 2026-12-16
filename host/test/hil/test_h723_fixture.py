@@ -814,8 +814,9 @@ def test_h723_fixture_encoder(device, fixture, bench, evidence):
         burst_delta = read_count() - c0
         assert burst_delta == 0, burst_delta
 
-        # The 10,000 ns request caps at ~4,266 ns. At 800 kHz the half-period
-        # is 2,506 ns (<3,733 ns); at 250 kHz it is 8,000 ns and passes.
+        # The 10,000 ns request caps at ~3,733 ns of guaranteed rejection.
+        # At 800 kHz the half-period is 2,506 ns; at 250 kHz it is 8,000 ns,
+        # above the 4,266 ns guaranteed pass threshold.
         configure_filter(10000)
         diags = [e for e in device('diag-entries') if e['source'] == QUAD and e['code'] == 3 and e['instance'] == enc]
         assert len(diags) == 1 and diags[0]['count'] == 1, diags
