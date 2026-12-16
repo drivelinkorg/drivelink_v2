@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-16 | HIL bare | 20261216-060955-d45a257, d45a257, 13003b000251353036343835 on COM10, normal 523f2b31a8cf6eab | pass (7 pass). M10a qualifying run 1 of 2: both pin cases and the three SET refusals (73, 72, 68). Minimum free stack 2032 B. Normal image and layout restored. Evidence: C:/hil/state/20261216-060955-d45a257/report.json |
 | 2026-12-16 | HIL bare | 20261216-055720-8131a5a, 8131a5a, 13003b000251353036343835 on COM10, normal fbdcce4da46d03f0 | fail (2 fail, 5 pass). 2 tests needed a rerun. Minimum free stack 2032 B. M10a first run: both pin cases read 2 encoder counts with nothing attached (the encoder started before its pins; fixed next). Normal image and layout restored. Evidence: C:/hil/state/20261216-055720-8131a5a/report.json |
 | 2026-12-16 | M10a H723 loader | WeAct `13003b000251353036343835` (COM10): V9 (`2aa6a2a`) loader with app-only DFU flashes of `8131a5a` and `main` `4349115` | fail, then fixed: both apps held at 8 blinks (startup watchdog) under the pre-M9c loader; `bench_fw h723 --erase` (loader and app, `8131a5a`) booted COM10 v14, `1000/100 Hz` layout intact, disarmed. Log: `build/bench_fw/h723.log` |
 | 2026-12-15 | V9 S3 GUI V6 | `1cdbd446ff38` on `COM3`, `r8-xip` (`2aa6a2a`), manual `drivelink-gui.exe` checklist | pass: Device page showed Image (`esp32s3-r8-xip`) and closed PSRAM pins (`GPIO26, GPIO33-37`), OTA dialog warned on `build_r2-xip` (cancelled), closed cleanly disarmed |
