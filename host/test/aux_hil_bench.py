@@ -1,4 +1,4 @@
-"""Phase 7 two-devkit aux bench. See docs/bench.md before connecting outputs."""
+"""Phase 7 two-devkit aux bench, with the S3 or (M11) the H723 as main. See docs/bench.md before connecting outputs."""
 
 import argparse
 from contextlib import ExitStack, contextmanager
@@ -15,7 +15,9 @@ import time
 from aux_bus_bench import I2C, SPI, assignments, run as bare_board
 from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LINK_LOST, MOTOR,
                        PID, SERVO, wiring)
-from bench import Device, capture, is_vdev, read_json, run_json, stacks, wait_until, write_json
+from bench import (DEFAULT_INVENTORY_PATH, Device, capture, h723_pins, is_vdev, load_inventory, read_json,
+                   run_json, stacks, wait_until, write_json)
+from bench.cli import CdcDevice
 from bench.layout import RECOVERY_SCRIPT, Snapshot, preflight, preserve_layout, recovery_instruction, restore
 from bench.lock import BenchLock, require_recovered, resource_lock_path
 
@@ -24,6 +26,16 @@ TRANSPORTS = {
     'spi': (SPI, 1000, True, dict(cs0=10, mosi=11, sclk=12, miso=13, unit=2, clock_hz=10_000_000)),
     'i2c': (I2C, 100, False, dict(unit=0, sda=4, scl=5, clock_hz=400_000)),
 }
+# The S3 defaults; an H723 main (M11) takes all three from the bench inventory.
+S3_ENDPOINT, S3_DEVICE_ID, S3_AUX_CONSOLE = 'serial://COM3', '1cdbd446ff38', 'COM5'
+# The H723 main (M11, D-166): SPI2 at 10 MHz on the 1 kHz loop; I2C1 at 400 kHz on the 100 Hz
+# loop, or at 100 kHz on the 50 Hz loop with the aux image built for 100 kHz.
+H723_SPI_HZ = 10_000_000
+H723_I2C_RATES = {400_000: 100, 100_000: 50}
+H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss', 'request-cut', 'watchdog',
+                        'sda-held', 'sda-release', 'scl-held', 'i2c-abort'})
+H723_WIRING = (('aux_cs0', 'GPIO10 CS'), ('aux_mosi', 'GPIO11 MOSI'), ('aux_sclk', 'GPIO12 SCLK'),
+               ('aux_miso', 'GPIO13 MISO'), ('aux_sda', 'GPIO4 SDA'), ('aux_scl', 'GPIO5 SCL'), ('aux_nrst', 'EN'))
 CASES = ('bare', 'steady', 'closed-loop', 'hello', 'reset', 'reject', 'motor', 'servo', 'link-loss',
          'request-cut', 'watchdog', 'reversal', 'sda-held', 'sda-release', 'scl-held',
          'i2c-abort', 'peer', 'agent', 'ros')
@@ -46,6 +58,29 @@ FAULT_REASON = 3
 STATUS_FAULT = 2
 SERVO_PIN = 8
 SETTINGS = {'counts_per_rev', 'gear_ratio', 'vel_kp', 'vel_ki', 'pos_kp'}
+
+
+def loop_rate(args):
+    """The bus loop's rate for this run."""
+    if getattr(args, 'main', 's3') == 'h723' and args.transport == 'i2c':
+        return H723_I2C_RATES[args.i2c_hz]
+    return TRANSPORTS[args.transport][1]
+
+
+def h723_buses(inventory, i2c_hz):
+    """The H723's bus.spi and bus.i2c settings and the aux reset line, from the inventory's aux harness."""
+    try:
+        pins = {role: inventory.aux_pin_for(role) for role in h723_pins.AUX_ROLES}
+    except KeyError as error:
+        raise RuntimeError(f'declare the wired aux harness: {error}') from error
+    spi_unit = h723_pins.bus_unit('spi', sclk=pins['aux_sclk'], mosi=pins['aux_mosi'], miso=pins['aux_miso'])
+    i2c_unit = h723_pins.bus_unit('i2c', sda=pins['aux_sda'], scl=pins['aux_scl'])
+    buses = {
+        'spi': dict(cs0=pins['aux_cs0'], mosi=pins['aux_mosi'], sclk=pins['aux_sclk'], miso=pins['aux_miso'],
+                    unit=spi_unit, clock_hz=H723_SPI_HZ),
+        'i2c': dict(unit=i2c_unit, sda=pins['aux_sda'], scl=pins['aux_scl'], clock_hz=i2c_hz),
+    }
+    return buses, pins
 
 
 class Pending(RuntimeError):
@@ -191,7 +226,7 @@ def saved_layout(cli, path, audit, temporary, device_id, extra_refs=(), pending_
     if path.exists():
         raise RuntimeError(recovery_instruction(RECOVERY_SCRIPT, cli, path))
     info, snapshot = preflight(cli, extra_refs=extra_refs)
-    require(info['device_id'] == device_id, f'expected board {device_id}, found {info["device_id"]}')
+    require(info['device_id'].lower() == device_id.lower(), f'expected board {device_id}, found {info["device_id"]}')
     require(not is_vdev(info), 'hardware firmware required')
     require(cli('status')['arm_state'] == 0, 'start disarmed')
     capture = cli('capture-status')
@@ -224,6 +259,11 @@ class Bench:
     def __init__(self, cli, args, report):
         self.cli, self.args, self.report = cli, args, report
         self.bus_type, self.rate, self.realtime, self.bus_config = TRANSPORTS[args.transport]
+        self.reset_line = {}
+        if getattr(args, 'main', 's3') == 'h723':
+            self.rate = loop_rate(args)
+            self.bus_config = args.h723_buses[args.transport]
+            self.reset_line = {'nrst': args.h723_pins['aux_nrst']}
         if args.case == 'closed-loop' and args.transport == 'i2c':
             self.rate = 50
             self.bus_config = {**self.bus_config, 'clock_hz': 100_000}
@@ -243,7 +283,7 @@ class Bench:
         servo_pin = 4 if args.case == 'reject' else SERVO_PIN
         live_config = [f'5:{self.loop}:1={self.rate}', '0:0:4=1000']
         config = [*self.assign('hil_bus', **self.bus_config),
-                  *self.assign('hil_node', bus=bus, node_id=args.node, timeout_ms=0)]
+                  *self.assign('hil_node', bus=bus, node_id=args.node, timeout_ms=0, **self.reset_line)]
         if args.case == 'closed-loop':
             config += self.assign('hil_closed', node=node, pwm_pin=1, dir_pin=2, pin_a=6, pin_b=7,
                                   motor_unit=0, encoder_unit=0,
@@ -412,7 +452,8 @@ class Bench:
         events_path = self.args.out / 'events.ndjson'
         with event_stream(self.cli, events_path):
             if case == 'reset':
-                checkpoint('Reset COM5 at its reset button while DriveLink is disarmed')
+                checkpoint('Reset COM5 at its reset button while DriveLink is disarmed'
+                           + (' (its EN is on PD10, which the node holds released)' if self.reset_line else ''))
                 checkpoint('After the aux has returned to cyclic, reset COM5 once more to test the record rate')
             else:
                 checkpoint('Reconnect the active aux transport and start the wire capture')
@@ -547,7 +588,11 @@ class Bench:
         counters_before = self.i2c_counts()
         path = self.args.out / 'events.ndjson'
         with event_stream(self.cli, path):
-            checkpoint(f'Start the wire capture, {FAULTS[self.args.case]}, then save the waveform')
+            fault = FAULTS[self.args.case]
+            if self.reset_line and self.args.case == 'i2c-abort':
+                fault = ('hold the aux in reset (its EN, wired to PD10) across a few transfers so they abort, '
+                         'leaving both lines released, then release it')
+            checkpoint(f'Start the wire capture, {fault}, then save the waveform')
         after = self.cycle()
         counters_after = self.i2c_counts()
         self.report['i2c'] = dict(before=before, after=after, counters_before=counters_before,
@@ -675,10 +720,10 @@ def measure_waveform(args, report):
 
     if case == 'hello':
         cyclic, packed, hello = get('cyclic_us', 'packed_us', 'hello_us')
-        require(0 < cyclic < packed < 1_000_000 / TRANSPORTS[args.transport][1] and hello > 0,
+        require(0 < cyclic < packed < 1_000_000 / loop_rate(args) and hello > 0,
                 'invalid cyclic, packed or HELLO timing')
         budget = report['aux']['effective_timeout_ms']
-        require(3_000 / TRANSPORTS[args.transport][1] + 5 + packed / 1000 <= budget + 1,
+        require(3_000 / loop_rate(args) + 5 + packed / 1000 <= budget + 1,
                 f'measured packed exchange does not fit within automatic timeout {budget} ms')
     elif case == 'servo':
         hz, command, fallback = get('frequency_hz', 'command_us', 'fallback_us')
@@ -727,25 +772,43 @@ def verify_wiring(args, report):
     # The original spike's pin commands are not present in normal firmware.
     # Reuse its one-wire-at-a-time, both-directions check with unpowered continuity.
     pins = '10 CS, 11 MOSI, 12 SCLK, 13 MISO, 4 SDA, 5 SCL, and GND'
+    if getattr(args, 'main', 's3') == 'h723':
+        pins = ', '.join(f'{h723_pins.name(args.h723_pins[role])} to aux {aux}' for role, aux in H723_WIRING)
+        pins += ', the 2 kohm pull-ups on SDA and SCL to 3V3, and GND'
     checkpoint(f'With boards unpowered, confirm end-to-end continuity in both directions and '
                f'no cross-shorts for {pins}. Confirm the verified fixture pin map and safe supply state')
     report['wiring_confirmed'] = pins
 
 
+def main_device(args):
+    """The main board: the H723's CDC port is found anew after each reboot from its inventory identity."""
+    if getattr(args, 'main', 's3') == 'h723':
+        return CdcDevice(args.cli, args.inventory.main.protocol)
+    return Device(args.cli, args.endpoint)
+
+
 def run(args, report):
-    cli = Device(args.cli, args.endpoint)
+    h723 = args.main == 'h723'
+    cli = main_device(args)
     if args.case == 'bare':
         info = cli.connect()
-        require(info['device_id'] == args.device_id, 'wrong main devkit')
+        require(info['device_id'].lower() == args.device_id.lower(), 'wrong main devkit')
         report['firmware'] = info
         report['initial_status'] = cli('status')
+        pins = dict(args.inventory.harness.aux_roles) if h723 and args.inventory.harness.aux_roles else None
         if not args.confirm_bare_board:
-            checkpoint('Confirm COM3 GPIO4–5 and GPIO10–15 are disconnected and motor power is off')
+            if h723:
+                names = ', '.join(h723_pins.name(pin) for pin in (pins or {}).values()) or \
+                    ', '.join(h723_pins.AUX_HARNESS.values())
+                checkpoint(f'Confirm the H723 pins {names} are disconnected and motor power is off')
+            else:
+                checkpoint('Confirm COM3 GPIO4–5 and GPIO10–15 are disconnected and motor power is off')
 
         def stack_evidence(_transport, loops):
             return link_main_stacks(cli, loops)
 
-        bare_board(cli, args.out / 'bare.json', args.recovery_file, observe_stacks=stack_evidence)
+        bare_board(cli, args.out / 'bare.json', args.recovery_file, observe_stacks=stack_evidence,
+                   **(dict(main='h723', pins=pins) if h723 else {}))
         report['bare'] = read_json(args.out / 'bare.json')
         report['restored'] = True
         return
@@ -796,12 +859,45 @@ def run(args, report):
     measure_waveform(args, report)
 
 
+def h723_args(parser, args):
+    """--main h723: the endpoint, device id and aux console come from the inventory, never the command line."""
+    if args.endpoint or args.device_id or args.aux_console:
+        parser.error('--main h723 takes the endpoint, device id and aux console from the inventory')
+    if args.case is not None and args.case not in H723_CASES:
+        parser.error(f'--main h723 runs only {", ".join(sorted(H723_CASES))}')
+    if args.i2c_hz != 400_000 and args.transport != 'i2c':
+        parser.error('--i2c-hz applies only to --transport i2c')
+    try:
+        inventory = load_inventory(args.inventory, args.board)
+    except (OSError, ValueError) as error:
+        parser.error(f'bench inventory: {error}')
+    if inventory.main.kind != 'h723':
+        parser.error(f'{args.board} is not an H723 board in {args.inventory}')
+    args.inventory = inventory
+    args.device_id = inventory.main.device_id
+    args.aux_console = inventory.aux.console.resolve() if inventory.aux and args.case not in (None, 'bare') else None
+    if args.case not in (None, 'bare'):
+        try:
+            args.h723_buses, args.h723_pins = h723_buses(inventory, args.i2c_hz)
+        except RuntimeError as error:
+            parser.error(str(error))
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cli', type=Path)
-    parser.add_argument('--endpoint', default='serial://COM3')
-    parser.add_argument('--device-id', default='1cdbd446ff38')
-    parser.add_argument('--aux-console', default='COM5')
+    parser.add_argument('--main', choices=('s3', 'h723'), default='s3',
+                        help='the main board; h723 takes its endpoint, device id, aux console and aux harness '
+                             'pins from the bench inventory (M11)')
+    parser.add_argument('--inventory', type=Path, default=DEFAULT_INVENTORY_PATH,
+                        help='bench inventory for --main h723')
+    parser.add_argument('--board', default='h723', help='the inventory entry of the H723 main')
+    parser.add_argument('--i2c-hz', type=int, choices=sorted(H723_I2C_RATES), default=400_000,
+                        help='--main h723: the I2C clock, matched by the aux image (400 kHz on the 100 Hz loop, '
+                             '100 kHz on the 50 Hz loop)')
+    parser.add_argument('--endpoint')
+    parser.add_argument('--device-id')
+    parser.add_argument('--aux-console')
     parser.add_argument('--stack-bytes', choices=(3072, 4096), type=int,
                         help='stack of the link.aux loop during the closed-loop case (default 4096)')
     parser.add_argument('--transport', choices=TRANSPORTS)
@@ -823,8 +919,16 @@ def parse_args(argv=None):
         return args
     if args.cli is None:
         parser.error('--cli is required for hardware operations')
-    if not args.endpoint.startswith('serial://'):
-        parser.error('a direct serial endpoint is required')
+    if args.main == 'h723':
+        h723_args(parser, args)
+    else:
+        if args.i2c_hz != 400_000:
+            parser.error('--i2c-hz applies only to --main h723')
+        args.endpoint = args.endpoint or S3_ENDPOINT
+        args.device_id = args.device_id or S3_DEVICE_ID
+        args.aux_console = args.aux_console or S3_AUX_CONSOLE
+        if not args.endpoint.startswith('serial://'):
+            parser.error('a direct serial endpoint is required')
     if args.restore:
         if args.case or args.out or args.transport or args.node is not None:
             parser.error('--restore is a separate operation')
@@ -868,6 +972,7 @@ def main(argv=None):
                 'offline review requires a completed, restored run pending its waveform')
         for key in ('case', 'transport', 'node', 'servo_mode'):
             setattr(args, key, report[key])
+        args.main, args.i2c_hz = report.get('main', 's3'), report.get('i2c_hz', 400_000)
         try:
             measure_waveform(args, report)
         except Pending as exc:
@@ -882,7 +987,7 @@ def main(argv=None):
         print(f'PASS {args.case}: {path.resolve()}')
         return 0
     if args.restore:
-        cli = Device(args.cli, args.endpoint)
+        cli = main_device(args)
         with BenchLock() as main_lock, BenchLock(resource_lock_path('aux-peer')):
             require_recovered(main_lock.path)
             restore(cli, Snapshot.from_json(read_json(args.restore)), allow_safe_mode=True)
@@ -891,6 +996,9 @@ def main(argv=None):
     args.out.mkdir(parents=True, exist_ok=False)
     report = dict(date=datetime.now(timezone.utc).isoformat(), transport=args.transport,
                   case=args.case, node=args.node, servo_mode=args.servo_mode, verdict='pending')
+    if args.main == 'h723':
+        report.update(main='h723', board=args.inventory.main.name, inventory_sha=args.inventory.sha256,
+                      i2c_hz=args.i2c_hz if args.transport == 'i2c' else None)
     path = args.out / 'report.json'
     write_json(path, report)
     try:

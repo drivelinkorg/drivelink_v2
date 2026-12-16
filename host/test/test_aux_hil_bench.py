@@ -10,8 +10,10 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 import aux_hil_bench as bench
+from bench import PortSpec
 from bench.lock import LOCK_ENV
 from bench.tests.fakes import BenchCli
+from test_aux_bus_bench import h723_inventory
 
 
 class HilCli(BenchCli):
@@ -91,6 +93,52 @@ class EvidenceTest(unittest.TestCase):
             (root / 'report.json').write_text(json.dumps({'verdict': 'pending', 'restored': True}))
             with self.assertRaisesRegex(RuntimeError, 'completed, restored'):
                 bench.main(['--review', directory])
+
+
+class H723ArgsTest(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.inventory = h723_inventory(directory)
+        self.out = Path(directory) / 'run'
+
+    def parse(self, *extra):
+        return bench.parse_args(['--cli', 'cli', '--main', 'h723', '--inventory', str(self.inventory),
+                                 '--out', str(self.out), *extra])
+
+    def refused(self, *extra):
+        with self.subTest(extra=extra), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.parse(*extra)
+
+    def test_bare_case_takes_the_device_id_from_the_inventory(self):
+        args = self.parse('--case', 'bare')
+        self.assertEqual(args.device_id.upper(), '0123456789ABCDEF01234567')
+        self.assertIsNone(args.aux_console)
+        self.assertEqual(args.inventory.harness.aux_roles['aux_nrst'], 0x3A)
+
+    def test_cases_take_buses_and_the_aux_console_from_the_inventory(self):
+        with patch.object(PortSpec, 'resolve', return_value='COM7'):
+            args = self.parse('--case', 'steady', '--transport', 'i2c', '--i2c-hz', '100000')
+            self.assertEqual(args.aux_console, 'COM7')
+            self.assertEqual(args.h723_buses['i2c'], dict(unit=1, sda=0x19, scl=0x18, clock_hz=100_000))
+            self.assertEqual(args.h723_buses['spi']['unit'], 2)
+            self.assertEqual(args.h723_pins['aux_nrst'], 0x3A)
+            self.assertEqual(bench.loop_rate(args), 50)
+            args = self.parse('--case', 'steady', '--transport', 'spi')
+            self.assertEqual(bench.loop_rate(args), bench.TRANSPORTS['spi'][1])
+            self.assertEqual(args.h723_buses['spi']['clock_hz'], bench.H723_SPI_HZ)
+
+    def test_refusals(self):
+        self.refused('--case', 'bare', '--endpoint', 'serial://COM3')
+        self.refused('--case', 'bare', '--device-id', 'x')
+        self.refused('--case', 'motor', '--transport', 'spi')
+        self.refused('--case', 'steady', '--transport', 'spi', '--i2c-hz', '100000')
+        self.refused('--case', 'bare', '--board', 'main')
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            bench.parse_args(['--cli', 'cli', '--case', 'bare', '--out', str(self.out), '--i2c-hz', '100000'])
+
+    def test_s3_defaults_stay(self):
+        args = bench.parse_args(['--cli', 'cli', '--case', 'bare', '--out', str(self.out)])
+        self.assertEqual((args.main, args.endpoint, args.device_id), ('s3', bench.S3_ENDPOINT, bench.S3_DEVICE_ID))
 
 
 class RecoveryTest(unittest.TestCase):

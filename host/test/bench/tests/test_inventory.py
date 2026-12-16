@@ -98,6 +98,48 @@ class InventoryTest(unittest.TestCase):
             with self.subTest(pin=wired), self.assertRaisesRegex(ValueError, 'wired on the WeAct board'):
                 load_inventory(h723(f'unconnected = ["PB0", "{wired}"]\n'), 'h723')
 
+    def test_h723_aux_harness(self):
+        template = EXAMPLE_TOML.read_text(encoding='utf-8')
+        commented = template[template.index('# [boards.h723.harness.aux_roles]'):template.index('[boards.h723.equipment]')]
+        declared = '\n'.join(line[2:] for line in commented.splitlines()) + '\n'
+
+        def h723(harness=declared, text=template):
+            return self.write_toml(text.replace(commented, harness))
+
+        inv = load_inventory(h723(), 'h723')
+        self.assertEqual(inv.aux_pin_for('aux_sclk'), 0x1D)
+        self.assertEqual(inv.aux_pin_for('aux_scl'), 0x18)
+        self.assertEqual(inv.aux_pin_for('aux_nrst'), 0x3A)
+        self.assertEqual(inv.aux.console.role, 'aux-console')
+        with self.assertRaisesRegex(KeyError, 'pwm'):
+            inv.aux_pin_for('pwm')
+        # Without aux_roles the H723 has no aux, and its digest ignores [boards.aux].
+        plain = load_inventory(h723(''), 'h723')
+        self.assertIsNone(plain.aux)
+        console_edit = template.replace('5A7B000002', '5A7B000003')
+        self.assertEqual(load_inventory(self.write_toml(console_edit.replace(commented, '')), 'h723').sha256,
+                         plain.sha256)
+        self.assertNotEqual(load_inventory(h723(text=console_edit), 'h723').sha256, inv.sha256)
+
+        def refused(harness, message, text=template):
+            with self.subTest(harness=harness), self.assertRaisesRegex(ValueError, message):
+                load_inventory(h723(harness, text), 'h723')
+
+        refused('[boards.h723.harness.aux_roles]\naux_sclk = "PB13"\naux_mosi = "PB13"\n', 'assigned twice')
+        refused('[boards.h723.harness.aux_roles]\naux_led = "PB13"\n', 'unknown role')
+        refused('[boards.h723.harness.aux_roles]\naux_sclk = "PZ1"\n', 'invalid STM32 pin')
+        # The board's own pins are refused, except the camera header's PB8/PB9.
+        refused('[boards.h723.harness.aux_roles]\naux_nrst = "PE3"\n', 'wired on the WeAct board')
+        refused('[boards.h723.harness.aux_roles]\naux_cs0 = "PB0"\n', 'cannot overlap',
+                template.replace('unconnected = []', 'unconnected = ["PB0"]'))
+        refused('[boards.h723.harness.aux_roles]\naux_cs0 = "PD14"\n'
+                '[boards.h723.harness.fixture_roles]\npwm = "PD14"\ndir = "PC2"\npwm_b = "PD15"\n'
+                'servo = "PA3"\nenc_a = "PE9"\nenc_b = "PA9"\n', 'cannot overlap')
+        refused(''.join(line + '\n' for line in declared.splitlines() if not line.startswith('aux_nrst')),
+                'missing aux_nrst')
+        no_aux = template[:template.index('[boards.aux]')] + template[template.index('\n[harness]') + 1:]
+        refused(declared, r'requires a \[boards.aux\] table', no_aux)
+
     def test_digest_covers_only_the_selected_board(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')
         s3_edit = base.replace('pwm = 39\ndir = 40\nservo = 16\n', 'pwm = 39\ndir = 40\n')

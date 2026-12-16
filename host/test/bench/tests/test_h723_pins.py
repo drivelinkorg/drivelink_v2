@@ -70,5 +70,36 @@ class H723PinsTest(unittest.TestCase):
                 expected[pin['name']] = tuple(channels)
         self.assertEqual({k: tuple(sorted(v)) for k, v in h723_pins.TIMER_PINS.items()}, expected)
 
+    def test_bus_pins_match_vendor_pin_data(self):
+        sys.path.insert(0, str(ROOT / 'tools'))
+        try:
+            from hwcaps.stm32_xml import parse_stm32_mcu
+        finally:
+            sys.path.pop(0)
+        mcu = (ROOT / 'hwcaps/defs/mcus/stm32h723vgtx.yaml').read_text(encoding='utf-8')
+        mcu_xml = re.search(r'^mcu_xml: (\S+)$', mcu, re.M)[1]
+        vendor = {pin['name']: tuple(sorted((af['peripheral'], af['unit'], af['fn']) for af in pin['alt_funcs']
+                                            if af['peripheral'] in ('spi', 'i2c')))
+                  for pin in parse_stm32_mcu(ROOT / 'vendor', mcu_xml, h723_pins.ENCODER_TIMERS)}
+        for pin, functions in h723_pins.BUS_PINS.items():
+            self.assertEqual(tuple(sorted(functions)), vendor[pin], pin)
+        # The harness pins: CS0 and NRST are GPIO, none of them the board's own but the camera pair.
+        harness = set(h723_pins.AUX_HARNESS.values())
+        self.assertEqual(set(h723_pins.AUX_HARNESS), set(h723_pins.AUX_ROLES))
+        self.assertEqual(harness & h723_pins.BOARD_PINS, h723_pins.CAMERA_I2C_PINS)
+        self.assertLessEqual(h723_pins.CAMERA_I2C_PINS, h723_pins.BOARD_PINS)
+
+    def test_bus_units(self):
+        pins = h723_pins.AUX_HARNESS
+        self.assertEqual(h723_pins.bus_unit('spi', sclk=pins['aux_sclk'], mosi=pins['aux_mosi'],
+                                            miso=pins['aux_miso']), 2)
+        # PB8/PB9 reach I2C1 and I2C4: the lowest, I2C1 (D-166).
+        self.assertEqual(h723_pins.bus_unit('i2c', sda='PB9', scl=h723_pins.code('PB8')), 1)
+        with self.assertRaises(ValueError):
+            h723_pins.bus_unit('i2c', sda='PB8', scl='PB9')  # swapped
+        with self.assertRaises(ValueError):
+            h723_pins.bus_unit('spi', sclk='PA0')  # not a harness bus pin
+
+
 if __name__ == '__main__':
     unittest.main()
