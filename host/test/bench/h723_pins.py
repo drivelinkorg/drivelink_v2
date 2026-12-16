@@ -3,8 +3,8 @@
 The inventory names H723 pins as STM32 pins ("PB0"); the device takes the
 `hwcaps` pin code, port index in the high nibble and pin number in the low.
 `TIMER_PINS` lists the timer channels of the WeAct's free header pins (the
-`hwcaps` H723VG table less the board's own pins); `test_h723_pins.py` checks
-it against the vendor pin data. A layout's unit is the timer (TIMn).
+`hwcaps` H723VG table less the board's own pins, `BOARD_PINS`);
+`test_h723_pins.py` checks both against the board and vendor pin data. A layout's unit is the timer (TIMn).
 """
 import re
 
@@ -13,6 +13,18 @@ PIN_RE = re.compile(r'P([A-K])(1[0-5]|[0-9])')
 RESERVED_TIMERS = frozenset({5})
 # TIM1/2/3/4/5/8/23/24 decode quadrature on CH1 and CH2.
 ENCODER_TIMERS = frozenset({1, 2, 3, 4, 5, 8, 23, 24})
+
+# Pins the WeAct board itself wires (hwcaps/defs/boards/weact_mini_stm32h723.yaml,
+# flags `reserved` and `board_used`): crystals, SWD, USB, both flash chips, the LED,
+# K1, and the TFT, microSD and camera headers. None can be declared unconnected.
+BOARD_PINS = frozenset({
+    'PH0', 'PH1', 'PC14', 'PC15', 'PA13', 'PA14', 'PA11', 'PA12',
+    'PB2', 'PB6', 'PD11', 'PD12', 'PE2', 'PD13', 'PB3', 'PB4', 'PD7', 'PD6',
+    'PE3', 'PC13',
+    'PE10', 'PE11', 'PE12', 'PE13', 'PE14',
+    'PC8', 'PC9', 'PC10', 'PC11', 'PC12', 'PD2', 'PD4',
+    'PC6', 'PC7', 'PE0', 'PE1', 'PE4', 'PD3', 'PE5', 'PE6', 'PB7', 'PA4', 'PA6', 'PA8', 'PB8', 'PB9', 'PA7',
+})
 
 # pin: ((timer, channel), ...), from hwcaps/defs/mcus/stm32h723vgtx.yaml's vendor table.
 TIMER_PINS = {

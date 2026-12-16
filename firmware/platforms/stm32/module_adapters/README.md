@@ -31,7 +31,7 @@ refuses the same layouts before they reach the backend.
 - **Quadrature.**
   - x4 decoding on the timer's CH1 and CH2. A on CH2 negates the count.
   - A 16-bit timer's count is extended to int32 on each read (D-157).
-  - A `glitch_ns` above the longest input filter (about 4.27 µs) opens with
+  - A `glitch_ns` above the longest input filter (3.73 µs) opens with
     that filter. `glitchCapped()` reports it, and the module raises
     `feedback_quadrature.EncoderGlitchCapped` once (D-156).
 - **Servo.**

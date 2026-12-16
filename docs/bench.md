@@ -251,7 +251,8 @@ first time, save its current layout and reboot so the runner can verify the
 loaded baseline. The pinless H723 suite includes a three-minute clock check
 at idle and another under traffic. The bare pin cases (`test_h723_pins.py`,
 M10a) drive the roles in `[boards.h723.harness.roles]`, STM32 pin names that
-must also be in `unconnected` (see `docs/bench.example.toml`); a case whose
+must also be in `unconnected` (see `docs/bench.example.toml`); the inventory
+refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`); a case whose
 roles are missing is deferred. The fixture harness that measures those pins
 is M10b. Wired aux cases in `aux_hil_bench.py` use `bench-aux-peer.lock`
 for the shared peer.

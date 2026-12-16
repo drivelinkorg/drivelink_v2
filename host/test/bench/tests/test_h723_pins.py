@@ -50,6 +50,8 @@ class H723PinsTest(unittest.TestCase):
         self.assertEqual(reserved, set(h723_pins.RESERVED_TIMERS))
         pins_block = board[board.index('\npins:\n'):]
         used = set(re.findall(r'^  (P[A-K]\d+):', pins_block, re.M))
+        wired = set(re.findall(r'^  (P[A-K]\d+): \{flags: \[(?:reserved|board_used)\]', pins_block, re.M))
+        self.assertEqual(wired, set(h723_pins.BOARD_PINS))
         for flash_pins in re.findall(r'^external_flash:\n(?:  - .*\n)+', board, re.M):
             used |= set(re.findall(r'P[A-K]\d+', flash_pins))
         self.assertIn('PE3', used)   # the LED
