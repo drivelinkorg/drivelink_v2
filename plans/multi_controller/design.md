@@ -634,3 +634,52 @@ gate and dependencies, and the workflow; progress in
     see a suspend or bus reset (D-73, M7);
   - the WeAct's W25Q64 variant (JV or FV), its volatile QE path and its
     timings, and RM0468's OCTOSPI, OCTOSPIM and TIM5 details (M7b, step 1).
+  - the H723 I2C, SPI, DMAMUX and kernel-clock facts M11 relies on (M11,
+    step 2). The RM0468 PDF could not be reached from the cloud session,
+    so the register facts were checked against ST's own sources instead:
+    the CMSIS header `stm32h723xx.h` v1.10.8 (vendored) and ST's
+    `stm32h7xx-hal-driver` HAL/LL sources (`ll_i2c`, `ll_spi`, `hal_dma`,
+    `ll_rcc`, `rcc_ex`). Reading the RM0468 Rev 3 chapters is still owed.
+    - I2C (v2 IP): TIMINGR is PRESC[31:28], SCLDEL[23:20], SDADEL[19:16],
+      SCLH[15:8], SCLL[7:0]; tPRESC = (PRESC+1)/f_I2CCLK, tSCLDEL =
+      (SCLDEL+1)·tPRESC, tSDADEL = SDADEL·tPRESC, tSCLH = (SCLH+1)·tPRESC,
+      tSCLL = (SCLL+1)·tPRESC; the analog filter is on with ANFOFF = 0 and
+      DNF = 0. CR2 NBYTES[23:16] (at most 255), RELOAD[24] and AUTOEND[25];
+      ISR NACKF, BERR, ARLO, OVR, TIMEOUT, TC, TCR, STOPF, cleared in ICR.
+      Clearing PE resets the state machine and the flags.
+    - SPI (H7 IP): CFG1 MBR[30:28] is f_kernel/2^(MBR+1) (/2 to /256),
+      DSIZE[4:0], FTHLV[8:5], RXDMAEN/TXDMAEN, CRCSIZE (reset 00111);
+      CFG2 MASTER, CPOL, CPHA, SSM, AFCNTR (pins stay driven while SPE = 0),
+      SSOE; CR1 SPE, CSTART, SSI; CR2 TSIZE[15:0]; SR/IER/IFCR EOT, TXTF.
+    - DMAMUX1 request ids: SPI1 RX 37 TX 38, SPI2 39/40, SPI3 61/62, SPI4
+      83/84, SPI5 85/86. SPI6 and I2C4 are on the BDMA (DMAMUX2), which is
+      why SPI6 is refused (D-164).
+    - Kernel clocks: D2CCIP1R SPI123SEL[14:12] (0 pll1_q, 1 pll2_p, 2
+      pll3_p, 3 I2S_CKIN, 4 per_ck) and SPI45SEL[18:16] (0 pclk2, 1 pll2_q,
+      2 pll3_q, 3 hsi, 4 csi, 5 hse); D2CCIP2R I2C1235SEL[13:12] (0 pclk1,
+      1 pll3_r, 2 hsi, 3 csi); D3CCIPR I2C4SEL[9:8] (0 pclk4). PLL2 uses
+      the PLL limits already in `clock_plan.hpp` (5 MHz ref in 4–8 MHz,
+      800 MHz in the 192–836 MHz wide VCO).
+    - ES0491 Rev 9 (June 2024), all for revisions Z and A:
+      - 2.21.1, an SPI master can stall if CSTART is set within one SCK
+        period of EOT. The driver disables and re-enables the SPI between
+        transfers.
+      - 2.21.3, TXP can raise an interrupt while the SPI is disabled. The
+        driver enables only EOT and clears IER before SPE = 0.
+      - 2.21.4, CRCSIZE below 8 bits corrupts the last byte. The driver
+        keeps the reset CRCSIZE.
+      - 2.21.5, disabling the SPI too soon after EOT can truncate the last
+        bit. The driver waits at least one SCK period after EOT first.
+      - 2.18.2, the I2C master can set BERR spuriously while the transfer
+        goes on. Tarun chose (2026-12-16) to clear and count BERR and let
+        the transfer finish; NACK, ARLO and the timeout still end it.
+      - 2.18.4, the I2C master can stall after the first byte if TXDR is
+        written too close to TXIS when PCLK/I2CCLK is between 1.5 and 3.
+        PCLK1 is the kernel clock here (ratio 1), and the driver also
+        writes the first byte before START.
+      - 2.18.1 (tSU;DAT against the kernel clock) does not apply at
+        120 MHz.
+    - WeAct MiniSTM32H723 schematic V1.2: PB8 and PB9 (camera SCL/SDA, also
+      labelled I2C1) reach header P1, as do PB12–PB15 and PD10. R16 and
+      R17 are 4.7 kΩ pull-ups to 3V3 on the camera SDA and SCL, so with the
+      bench's 2 kΩ each line sees about 1.4 kΩ, above the 967 Ω minimum.
