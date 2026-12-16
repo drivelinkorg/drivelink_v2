@@ -178,6 +178,11 @@ class InventoryTest(unittest.TestCase):
             'enc_b = "PA9"\n'
         )
         qualified_text = bare_h723.replace('[boards.h723.equipment]', signal_block + '\n[boards.h723.equipment]')
+        without_dir_b = load_inventory(self.write_toml(qualified_text), 'h723')
+        self.assertEqual(without_dir_b.fixture_qualification_reasons(), ['missing-harness-role: dir_b'])
+        self.assertEqual(without_dir_b.fixture_qualification_reasons(signals=False), [])
+        qualified_text = qualified_text.replace(signal_block,
+                                                '\n[boards.h723.harness.roles]\ndir_b = "PC1"\n' + signal_block)
         qualified = load_inventory(self.write_toml(qualified_text), 'h723')
         self.assertEqual(qualified.fixture_qualification_reasons(), [])
         self.assertEqual(qualified.fixture_pin_for('servo'), 0x03)
@@ -185,10 +190,13 @@ class InventoryTest(unittest.TestCase):
         for bad in (
             qualified_text.replace('enc_b = "PA9"', ''),  # missing role
             qualified_text.replace('pwm_b = "PD15"', 'pwm_b = "PB0"'),  # overlaps unconnected
-            qualified_text.replace('pwm_b = "PD15"', 'pwm_b = "PB14"'),  # pwm and pwm_b do not share a timer
-            qualified_text.replace('enc_b = "PA9"', 'enc_b = "PD14"'),  # not a CH1/CH2 encoder pair
+            qualified_text.replace('pwm_b = "PD15"', 'pwm_b = "PB14"'),  # wrong TIM4 channel
+            qualified_text.replace('enc_b = "PA9"', 'enc_b = "PD14"'),  # wrong encoder timer
             qualified_text.replace('servo = "PA3"', 'servo = "PC2"'),  # duplicate pin
-            qualified_text.replace('servo = "PA3"', 'servo = "PC3"'),  # no timer on servo
+            qualified_text.replace('servo = "PA3"', 'servo = "PB14"'),  # TIM12 cannot test MOE
+            qualified_text.replace('dir = "PC2"', 'dir = "PE10"'),  # board-used LCD pin
+            qualified_text.replace('"PA0", "PA1", ', '').replace('enc_a = "PE9"', 'enc_a = "PA0"')
+                          .replace('enc_b = "PA9"', 'enc_b = "PA1"'),  # 32-bit TIM2
         ):
             with self.subTest(bad=bad[-160:]), self.assertRaises(ValueError):
                 load_inventory(self.write_toml(bad), 'h723')

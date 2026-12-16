@@ -1,6 +1,7 @@
 """Measured RP2350 Fixture Protocol v4 HIL tests on the WeAct MiniSTM32H723 (M10b)."""
 from __future__ import annotations
 
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import struct
 import sys
@@ -16,11 +17,11 @@ from bench.fixture import (
     H723_CAP_PWMB,
     H723_CAP_SERVO,
     TARGET_H723,
-    FixtureError,
     GpioMode,
     check_disarm_to_safe,
     check_reversal_rule,
     measure_watchdog_active_window,
+    verify_bracketed_clock,
     verify_host_clock,
 )
 
@@ -45,12 +46,28 @@ H723_SHARED_PWM_MASK = H723_CAP_PWM_MASK | H723_CAP_PWMB_MASK
 H723_CROSS_CLOCK_MASK = H723_CAP_PWM_MASK | H723_CAP_SERVO_MASK
 H723_QUAD_PINS = (14, 15)
 H723_QUAD_PIN_MASK = (1 << 14) | (1 << 15)
+SAFETY_PWM_HZ = 5000
 
 
 def _capture_window(fix, chan_mask: int, duration_s: float):
     fix.capture_start(chan_mask, stream_bulk=False)
     time.sleep(duration_s)
     return fix.capture_stop()
+
+
+@contextmanager
+def _fixture_signals(fix):
+    """Retire Pico operations before the outer H723 layout guard restores pins."""
+    try:
+        yield
+    finally:
+        failure = sys.exception()
+        try:
+            fix.stop_signals()
+        except Exception as cleanup:
+            if failure is None:
+                raise
+            failure.add_note(f'Pico cleanup also failed: {cleanup}')
 
 
 def _wait_quad_done(fix, timeout_s: float = 5.0):
@@ -125,6 +142,13 @@ def _ordered_h723_time_and_pico_clock(client: Client, fix, ident: int):
     raise TimeoutError('H723 TIME_PING reply timed out')
 
 
+def _bracket_h723_clock(client: Client, fix, ident: int):
+    """Bracket the H723 TIME_PING TX timestamp with Pico uptimes."""
+    before = fix.get_clock()
+    (_, tx_us), after = _ordered_h723_time_and_pico_clock(client, fix, ident)
+    return (before.uptime_us, tx_us, after.uptime_us), before
+
+
 def _servo_pin_and_timer(pin_code: int, preferred_timer: int | None = None) -> int:
     return h723_pins.timer_for(pin_code, preferred=preferred_timer)
 
@@ -138,13 +162,14 @@ def _servo_pin_and_timer(pin_code: int, preferred_timer: int | None = None) -> i
 )
 def test_h723_fixture_self_qualification(fixture, evidence):
     qual = fixture.client.self_qual()
+    evidence.metric('hello', fixture.hello.to_dict())
     evidence.metric('self_qual', qual.to_dict())
     assert qual.overall_pass, qual.to_dict()
     assert qual.handoff_ok, qual.to_dict()
     assert qual.clk_pass, qual.to_dict()
     assert qual.quad_tx_underruns == 0, qual.to_dict()
-    assert all(p.passed for p in qual.pwm), qual.to_dict()
-    assert all(q.passed for q in qual.quad), qual.to_dict()
+    assert len(qual.pwm) == 4 and all(p.passed for p in qual.pwm), qual.to_dict()
+    assert len(qual.quad) == 2 and all(q.passed for q in qual.quad), qual.to_dict()
 
 
 @pytest.mark.hil(
@@ -165,7 +190,7 @@ def test_h723_fixture_pwm(device, fixture, bench, evidence):
     tick_hz = fixture.hello.capture_tick_hz
     measurements = []
 
-    with preserve_layout(device, info, snapshot, abort_capture=True):
+    with preserve_layout(device, info, snapshot, abort_capture=True), _fixture_signals(fixture.client):
         fb = device('add', MOCK_FB, 'h723_pwm_fb', 0)['instance']
         pwm = device('add', PWM_DIR, 'h723_pwm', 0)['instance']
         pid = device('add', PID, 'h723_pwm_pid', 0)['instance']
@@ -185,7 +210,9 @@ def test_h723_fixture_pwm(device, fixture, bench, evidence):
             device('cmd-config', 0, 0, f'{PID}:{pid}:514')
             device('arm')
             try:
-                tol_duty = max(0.01, freq / 10_000_000.0)
+                # Absolute duty tolerance (one percentage point) covers capture
+                # quantization even at 100 kHz (300 Pico ticks per period).
+                tol_duty = 0.01
                 for seq, duty in enumerate((0.25, 0.50, 0.75)):
                     device('cmd-send', 0, seq, str(duty))
                     stop = _capture_window(fixture.client, H723_PWM_DIR_MASK, 0.12)
@@ -204,9 +231,12 @@ def test_h723_fixture_pwm(device, fixture, bench, evidence):
                 ch_pwm, ch_dir = stop_rev.channels[0], stop_rev.channels[1]
                 assert ch_pwm.overflow_count == 0 and ch_dir.overflow_count == 0, stop_rev
                 assert ch_dir.edges == 0 and ch_dir.initial_level == 1 and ch_dir.final_level == 1, ch_dir
+                meas_hz = ch_pwm.avg_freq_hz(tick_hz)
                 meas_duty = ch_pwm.avg_duty()
+                assert meas_hz is not None and abs(meas_hz - freq) / freq <= 0.01, (freq, meas_hz)
                 assert meas_duty is not None and abs(meas_duty - 0.50) <= tol_duty, (freq, meas_duty)
-                measurements.append({'freq_hz': freq, 'duty': -0.50, 'dir_level': ch_dir.final_level, 'meas_duty': meas_duty})
+                measurements.append({'freq_hz': freq, 'duty': -0.50, 'dir_level': ch_dir.final_level,
+                                     'meas_hz': meas_hz, 'meas_duty': meas_duty})
             finally:
                 device('disarm')
                 device('cmd-clear', 0)
@@ -233,7 +263,7 @@ def test_h723_fixture_servo(device, fixture, bench, evidence):
     tick_hz = fixture.hello.capture_tick_hz
     measurements = []
 
-    with preserve_layout(device, info, snapshot, abort_capture=True):
+    with preserve_layout(device, info, snapshot, abort_capture=True), _fixture_signals(fixture.client):
         srv = device('add', SERVO, 'h723_servo', 0)['instance']
         device('set',
                f'{SERVO}:{srv}:1={servo_pin}',
@@ -342,7 +372,7 @@ def test_h723_fixture_shared_timer(device, fixture, bench, evidence):
         (PID, 'sh_pid_a'),
         (PID, 'sh_pid_b'),
     ]
-    with preserve_layout(device, info, snapshot, abort_capture=True):
+    with preserve_layout(device, info, snapshot, abort_capture=True), _fixture_signals(fixture.client):
         fb_a = device('add', MOCK_FB, 'sh_fb_a', 0)['instance']
         fb_b = device('add', MOCK_FB, 'sh_fb_b', 0)['instance']
         pwm_a = device('add', PWM_DIR, 'sh_pwm_a', 0)['instance']
@@ -383,7 +413,7 @@ def test_h723_fixture_shared_timer(device, fixture, bench, evidence):
 
     # Now share TIM4 between two servos so one channel releases via masked CCMRx force while the other holds active.
     snapshot.temporary = [(SERVO, 'sh_srv_a'), (SERVO, 'sh_srv_b')]
-    with preserve_layout(device, info, snapshot, abort_capture=True):
+    with preserve_layout(device, info, snapshot, abort_capture=True), _fixture_signals(fixture.client):
         srv_a = device('add', SERVO, 'sh_srv_a', 0)['instance']
         srv_b = device('add', SERVO, 'sh_srv_b', 0)['instance']
         for srv, pin, disarm_mode in ((srv_a, pwm_pin, HOLD_PARK), (srv_b, pwmb_pin, 0)):
@@ -460,7 +490,7 @@ def test_h723_fixture_reversal(device, fixture, bench, evidence):
     pwm_unit = h723_pins.pwm_timer(pwm_pin)
     tick_hz = fixture.hello.capture_tick_hz
 
-    with preserve_layout(device, info, snapshot, abort_capture=True):
+    with preserve_layout(device, info, snapshot, abort_capture=True), _fixture_signals(fixture.client):
         fb = device('add', MOCK_FB, 'h723_rev_fb', 0)['instance']
         pwm = device('add', PWM_DIR, 'h723_rev_pwm', 0)['instance']
         pid = device('add', PID, 'h723_rev_pid', 0)['instance']
@@ -468,7 +498,7 @@ def test_h723_fixture_reversal(device, fixture, bench, evidence):
                f'{PWM_DIR}:{pwm}:1={pwm_pin}',
                f'{PWM_DIR}:{pwm}:2={dir_pin}',
                f'{PWM_DIR}:{pwm}:{PWM_DIR_UNIT}={pwm_unit}',
-               f'{PWM_DIR}:{pwm}:5=5000')
+               f'{PWM_DIR}:{pwm}:5={SAFETY_PWM_HZ}')
         device('set',
                f'{PID}:{pid}:1={(PWM_DIR << 8) | pwm}',
                f'{PID}:{pid}:2={(MOCK_FB << 8) | fb}')
@@ -502,9 +532,10 @@ def test_h723_fixture_reversal(device, fixture, bench, evidence):
             pwm_edges,
             dir_edges,
             capture_tick_hz=tick_hz,
-            min_zero_period_s=1.0 / 5000.0,
+            min_zero_period_s=1.0 / SAFETY_PWM_HZ,
             initial_pwm_level=(cs.initial_levels >> H723_CAP_PWM) & 1,
             capture_start_tick=0,
+            expected_pwm_hz=SAFETY_PWM_HZ,
         )
         assert rev['dir_transitions'] >= 3, rev
         evidence.metric('reversal', rev)
@@ -527,7 +558,7 @@ def test_h723_fixture_disarm(device, fixture, bench, evidence):
     pwm_unit = h723_pins.pwm_timer(pwm_pin)
     tick_hz = fixture.hello.capture_tick_hz
 
-    with preserve_layout(device, info, snapshot, abort_capture=True):
+    with preserve_layout(device, info, snapshot, abort_capture=True), _fixture_signals(fixture.client):
         fb = device('add', MOCK_FB, 'h723_dis_fb', 0)['instance']
         pwm = device('add', PWM_DIR, 'h723_dis_pwm', 0)['instance']
         pid = device('add', PID, 'h723_dis_pid', 0)['instance']
@@ -535,7 +566,7 @@ def test_h723_fixture_disarm(device, fixture, bench, evidence):
                f'{PWM_DIR}:{pwm}:1={pwm_pin}',
                f'{PWM_DIR}:{pwm}:2={dir_pin}',
                f'{PWM_DIR}:{pwm}:{PWM_DIR_UNIT}={pwm_unit}',
-               f'{PWM_DIR}:{pwm}:5=5000')
+               f'{PWM_DIR}:{pwm}:5={SAFETY_PWM_HZ}')
         device('set',
                f'{PID}:{pid}:1={(PWM_DIR << 8) | pwm}',
                f'{PID}:{pid}:2={(MOCK_FB << 8) | fb}')
@@ -585,6 +616,7 @@ def test_h723_fixture_disarm(device, fixture, bench, evidence):
             capture_tick_hz=tick_hz,
             initial_level=(cs.initial_levels >> H723_CAP_PWM) & 1,
             max_latency_s=0.010,
+            expected_pwm_hz=SAFETY_PWM_HZ,
         )
         evidence.metric('disarm_latency_s', latency_s)
 
@@ -606,7 +638,7 @@ def test_h723_fixture_watchdog(device, fixture, bench, evidence):
     pwm_unit = h723_pins.pwm_timer(pwm_pin)
     tick_hz = fixture.hello.capture_tick_hz
 
-    with preserve_layout(device, info, snapshot, abort_capture=True):
+    with preserve_layout(device, info, snapshot, abort_capture=True), _fixture_signals(fixture.client):
         fb = device('add', MOCK_FB, 'h723_wdt_fb', 0)['instance']
         pwm = device('add', PWM_DIR, 'h723_wdt_pwm', 0)['instance']
         pid = device('add', PID, 'h723_wdt_pid', 0)['instance']
@@ -614,7 +646,7 @@ def test_h723_fixture_watchdog(device, fixture, bench, evidence):
                f'{PWM_DIR}:{pwm}:1={pwm_pin}',
                f'{PWM_DIR}:{pwm}:2={dir_pin}',
                f'{PWM_DIR}:{pwm}:{PWM_DIR_UNIT}={pwm_unit}',
-               f'{PWM_DIR}:{pwm}:5=5000')
+               f'{PWM_DIR}:{pwm}:5={SAFETY_PWM_HZ}')
         device('set',
                f'{PID}:{pid}:1={(PWM_DIR << 8) | pwm}',
                f'{PID}:{pid}:2={(MOCK_FB << 8) | fb}')
@@ -635,7 +667,9 @@ def test_h723_fixture_watchdog(device, fixture, bench, evidence):
             clk_before = fixture.client.get_clock()
             val = struct.unpack('<I', struct.pack('<f', 0.5))[0]
             c.proto.send_command(ch_id, command_group_payload(epoch, 0, (val,)))
-            clk_after = fixture.client.get_clock()
+            # The same CDC stream sees the command before this TIME_PING.
+            # The following Pico sample closes the stimulus bracket.
+            _, clk_after = _ordered_h723_time_and_pico_clock(c, fixture.client, 0x4201)
 
             _poll_bulk_for(fixture.client, 0.40)
             stop = fixture.client.capture_stop()
@@ -651,7 +685,6 @@ def test_h723_fixture_watchdog(device, fixture, bench, evidence):
         stim_latest = _us_to_capture_tick(clk_after.uptime_us, cs.start_uptime_us, tick_hz, margin_us=50)
         shutdown_tick = stim_latest + int(0.115 * tick_hz)
         obs_end = _us_to_capture_tick(stop.stop_uptime_us, cs.start_uptime_us, tick_hz, margin_us=0)
-        bracket_s = (stim_latest - stim_earliest) / tick_hz
         active_s, stray = measure_watchdog_active_window(
             edges,
             capture_tick_hz=tick_hz,
@@ -659,11 +692,14 @@ def test_h723_fixture_watchdog(device, fixture, bench, evidence):
             stimulus_tick=stim_earliest,
             shutdown_tick=shutdown_tick,
             observation_end_tick=obs_end,
+            expected_pwm_hz=SAFETY_PWM_HZ,
         )
         assert stray == 0, stray
-        if abs(active_s - 0.098) < bracket_s or abs(active_s - 0.115) < bracket_s:
-            pytest.fail(f'watchdog bracket uncertainty {bracket_s*1e3:.3f} ms straddles limit at {active_s*1e3:.3f} ms')
-        assert 0.098 <= active_s <= 0.115, active_s
+        last_fall = edges[-1].tick64
+        elapsed_min = (last_fall - stim_latest) / tick_hz
+        elapsed_max = (last_fall - stim_earliest) / tick_hz
+        assert 0.098 <= elapsed_min <= elapsed_max <= 0.115, (elapsed_min, elapsed_max)
+        evidence.metric('watchdog_stimulus_to_safe_s', (elapsed_min, elapsed_max))
         evidence.metric('watchdog_active_s', active_s)
 
 
@@ -698,7 +734,13 @@ def test_h723_fixture_encoder(device, fixture, bench, evidence):
             fixture.client.gpio_config(p, GpioMode.INPUT_PULL_DOWN)
         assert fixture.client.gpio_read(H723_QUAD_PIN_MASK).levels_mask == 0
 
-    with preserve_layout(device, info, snapshot, abort_capture=True):
+    with preserve_layout(device, info, snapshot, abort_capture=True), ExitStack() as cleanup:
+        # LIFO cleanup stops PIO before touching either pin. A failure in
+        # one action still leaves the other actions and layout restore to run.
+        cleanup.callback(device, 'sub-clear', 0)
+        for p in H723_QUAD_PINS:
+            cleanup.callback(fixture.client.gpio_config, p, GpioMode.INPUT_HIZ)
+        cleanup.enter_context(_fixture_signals(fixture.client))
         enc = device('add', QUAD, 'h723_enc', 0)['instance']
         device('set',
                f'{QUAD}:{enc}:1={enc_a}',
@@ -709,77 +751,93 @@ def test_h723_fixture_encoder(device, fixture, bench, evidence):
         hold_low()
         device.reboot()
         device('sub-config', 0, 0, 1, f'{QUAD}:{enc}:258')
-        try:
-            def run_edges(edge_hz: int, direction: int, count: int, **quad_kw) -> int:
-                prepare_quad_start()
-                time.sleep(0.05)
-                c0 = read_count()
-                fixture.client.quad_start(edge_hz, dir=direction, edge_count=count, target_id=TARGET_H723, **quad_kw)
-                st = _wait_quad_done(fixture.client, timeout_s=5.0)
-                assert st.tx_underrun_count == 0, st
-                time.sleep(0.05)
-                c1 = read_count()
-                stop = fixture.client.quad_stop()
-                assert stop.edges_emitted == count and stop.tx_underrun_count == 0, stop
-                hold_low()
-                return c1 - c0
 
-            # 16-bit TIM1 extension across int16 rollover (+70,000 and -70,000, D-157).
-            d_pos = run_edges(100_000, 1, 70_000)
-            assert d_pos == 70_000, d_pos
-            d_neg = run_edges(100_000, -1, 70_000)
-            assert d_neg == -70_000, d_neg
-            d_500k = run_edges(500_000, 1, 100_000)
-            assert d_500k == 100_000, d_500k
-
-            device('set', f'{QUAD}:{enc}:7=true')
-            d_inv = run_edges(100_000, 1, 4_000)
-            assert d_inv == -4_000, d_inv
-            device('set', f'{QUAD}:{enc}:7=false')
-
-            device('set', f'{QUAD}:{enc}:8=1000')
-            device.reboot()
-            device('sub-config', 0, 0, 1, f'{QUAD}:{enc}:258')
-            d_gl = run_edges(10_000, 1, 2_000, glitch_width_ns=400, glitch_every_n=10, glitch_chan_mask=1)
-            assert d_gl == 2_000, d_gl
-
+        def run_edges(edge_hz: int, direction: int, count: int, **quad_kw) -> int:
             prepare_quad_start()
-            time.sleep(0.02)
+            time.sleep(0.05)
             c0 = read_count()
-            gl = fixture.client.quad_glitch(1, 400, 5000, 200, target_id=TARGET_H723)
-            assert gl.emitted == 200 and gl.tx_underrun_count == 0
-            hold_low()
-            time.sleep(0.02)
+            fixture.client.quad_start(edge_hz, dir=direction, edge_count=count, target_id=TARGET_H723, **quad_kw)
+            st = _wait_quad_done(fixture.client)
+            assert st.tx_underrun_count == 0, st
+            time.sleep(0.05)
             c1 = read_count()
-            assert c1 - c0 == 0, c1 - c0
+            stop = fixture.client.quad_stop()
+            every = quad_kw.get('glitch_every_n', 0)
+            assert stop.edges_emitted == count and stop.tx_underrun_count == 0, stop
+            assert stop.glitches_emitted == (count // every if every else 0), stop
+            hold_low()
+            return c1 - c0
 
-            # 10,000 ns exceeds H723's 240 MHz max filter (~4,266 ns, D-156): EncoderGlitchCapped warns once,
-            # 800 kHz (2,506 ns half-period < 3,733 ns) is rejected cleanly, and 250 kHz (8,000 ns) passes.
-            device('set', f'{QUAD}:{enc}:8=10000')
+        def configure_filter(ns: int) -> None:
+            device('set', f'{QUAD}:{enc}:8={ns}')
             device.reboot()
-            diags = [e for e in device('diag-entries') if e['source'] == QUAD and e['code'] == 3 and e['instance'] == enc]
-            assert len(diags) == 1 and diags[0]['count'] == 1, device('diag-entries')
             device('sub-config', 0, 0, 1, f'{QUAD}:{enc}:258')
-            d_rej = run_edges(800_000, 1, 4_000)
-            assert d_rej == 0, d_rej
-            d_pass = run_edges(250_000, 1, 4_000)
-            assert d_pass == 4_000, d_pass
 
-            metrics = {
-                'pos_70k': d_pos,
-                'neg_70k': d_neg,
-                'pos_500k_100k': d_500k,
-                'invert_4k': d_inv,
-                'glitch_1000ns_stream': d_gl,
-                'glitch_1000ns_burst_delta': c1 - c0,
-                'glitch_capped_count': diags[0]['count'],
-                'glitch_10000ns_800k': d_rej,
-                'glitch_10000ns_250k': d_pass,
-            }
-        finally:
-            for p in H723_QUAD_PINS:
-                fixture.client.gpio_config(p, GpioMode.INPUT_HIZ)
-            device('sub-clear', 0)
+        # 16-bit TIM1 extension across int16 rollover (+70,000 and -70,000, D-157).
+        d_pos = run_edges(100_000, 1, 70_000)
+        assert d_pos == 70_000, d_pos
+        d_neg = run_edges(100_000, -1, 70_000)
+        assert d_neg == -70_000, d_neg
+        d_500k = run_edges(500_000, 1, 100_000)
+        assert d_500k == 100_000, d_500k
+
+        device('set', f'{QUAD}:{enc}:7=true')
+        d_inv = run_edges(100_000, 1, 4_000)
+        assert d_inv == -4_000, d_inv
+        device('set', f'{QUAD}:{enc}:7=false')
+
+        # A 400 ns inversion in the middle of every 1 µs state chops A's
+        # nominal 2 µs pulses into runs no longer than 600 ns. With A
+        # filtered, B alone has zero net count. With the filter disabled,
+        # the two changes of each inversion cancel and legal steps count.
+        # 512 steps fit with all inserted words in one fixture DMA buffer.
+        chopped = dict(glitch_width_ns=400, glitch_every_n=1, glitch_chan_mask=1)
+        configure_filter(0)
+        d_unfiltered = run_edges(1_000_000, 1, 512, **chopped)
+        assert d_unfiltered == 512, d_unfiltered
+        configure_filter(1000)
+        d_clean = run_edges(1_000_000, 1, 512)
+        assert d_clean == 512, d_clean
+        d_filtered = run_edges(1_000_000, 1, 512, **chopped)
+        assert d_filtered == 0, d_filtered
+        d_gl = run_edges(10_000, 1, 2_000, glitch_width_ns=400, glitch_every_n=10, glitch_chan_mask=1)
+        assert d_gl == 2_000, d_gl
+
+        # A stationary burst checks fixture completion and that no position
+        # offset remains. Its net count alone cannot measure the input filter.
+        prepare_quad_start()
+        time.sleep(0.02)
+        c0 = read_count()
+        fixture.client.quad_glitch(1, 400, 5000, 200, target_id=TARGET_H723)
+        hold_low()
+        time.sleep(0.02)
+        burst_delta = read_count() - c0
+        assert burst_delta == 0, burst_delta
+
+        # The 10,000 ns request caps at ~4,266 ns. At 800 kHz the half-period
+        # is 2,506 ns (<3,733 ns); at 250 kHz it is 8,000 ns and passes.
+        configure_filter(10000)
+        diags = [e for e in device('diag-entries') if e['source'] == QUAD and e['code'] == 3 and e['instance'] == enc]
+        assert len(diags) == 1 and diags[0]['count'] == 1, diags
+        d_rej = run_edges(800_000, 1, 4_000)
+        assert d_rej == 0, d_rej
+        d_pass = run_edges(250_000, 1, 4_000)
+        assert d_pass == 4_000, d_pass
+
+        metrics = {
+            'pos_70k': d_pos,
+            'neg_70k': d_neg,
+            'pos_500k_100k': d_500k,
+            'invert_4k': d_inv,
+            'chopped_unfiltered': d_unfiltered,
+            'clean_1000ns_filter': d_clean,
+            'chopped_1000ns_filter': d_filtered,
+            'glitch_1000ns_stream': d_gl,
+            'glitch_1000ns_burst_delta': burst_delta,
+            'glitch_capped_count': diags[0]['count'],
+            'glitch_10000ns_800k': d_rej,
+            'glitch_10000ns_250k': d_pass,
+        }
 
     evidence.metric('encoder', metrics)
 
@@ -809,7 +867,7 @@ def test_h723_fixture_cross_clock(device, fixture, bench, evidence):
     servo_unit = _servo_pin_and_timer(servo_pin, preferred)
     tick_hz = fixture.hello.capture_tick_hz
 
-    with preserve_layout(device, info, snapshot, abort_capture=True):
+    with preserve_layout(device, info, snapshot, abort_capture=True), _fixture_signals(fixture.client):
         fb = device('add', MOCK_FB, 'h723_clk_fb', 0)['instance']
         pwm = device('add', PWM_DIR, 'h723_clk_pwm', 0)['instance']
         pid = device('add', PID, 'h723_clk_pid', 0)['instance']
@@ -857,25 +915,21 @@ def test_h723_fixture_cross_clock(device, fixture, bench, evidence):
 
         c = _open_h723_cdc_client(inv.main.protocol)
         try:
-            (rx_us, tx_us), pico_clk = _ordered_h723_time_and_pico_clock(c, fixture.client, 0x4300)
+            start, pico_start = _bracket_h723_clock(c, fixture.client, 0x4300)
+            time.sleep(60.5)
+            c.proto.reset_input()
+            end, pico_end = _bracket_h723_clock(c, fixture.client, 0x4301)
         finally:
             c.serial.close()
             time.sleep(0.05)
 
-    remaining = 60.5 - (time.monotonic() - fixture.session_clock_start.host_mid_s)
-    if remaining > 0.0:
-        time.sleep(remaining)
-    clk_cmp = verify_host_clock(
-        fixture.session_clock_start,
-        fixture.client.get_clock(),
-        min_window_s=60.0,
-        max_rel_err=0.005,
-    )
+    clk_cmp = verify_host_clock(pico_start, pico_end, min_window_s=60.0, max_rel_err=0.005)
+    h723_cmp = verify_bracketed_clock(start, end, min_window_s=60.0, max_rel_err=0.005)
     evidence.metric('cross_clock', {
         'pwm_hz': pwm_hz,
         'servo_hz': srv_hz,
         'servo_us': srv_us,
-        'h723_time_us': (rx_us, tx_us),
-        'pico_uptime_us': pico_clk.uptime_us,
+        'h723_clock_brackets_us': (start, end),
+        'h723_clock': h723_cmp,
         'host_clock': clk_cmp,
     })

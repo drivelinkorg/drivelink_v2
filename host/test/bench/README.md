@@ -28,6 +28,9 @@ returned by `capture_read(reset_summary=True)`. Calling `capture_stop()` or
 `capture_read()` after the 70 s acquisition expiry clears active capture state
 before raising `FixtureError(ERR_BAD_ARG|ERR_BUSY)` so session teardown and
 subsequent captures stay clean.
+Use `stop_signals()` before restoring target pin configuration in test
+cleanup. It attempts both outstanding stops and drops DTR on a stop failure
+to invoke the fixture's session teardown.
 
 For physical fixture resets, use `open_fixture_for_reset(inventory, board)` and the declared reset target (`main`, `aux`, or `h723` from `[boards.<h723>.fixture]`). The context holds the target's board lock (`bench.lock`, or `bench-h723.lock` for the WeAct) before `fixture.lock` and verifies the Pico identity. The board identity and harness wiring must be checked under the board lock before inducing a stall that requires reset.
 

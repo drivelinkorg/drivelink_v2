@@ -255,8 +255,14 @@ must also be in `unconnected` (see `docs/bench.example.toml`); a case whose
 roles are missing is deferred. The measured H723 fixture cases
 (`test_h723_fixture.py`, M10b) measure `[boards.h723.harness.fixture_roles]`
 on Fixture Protocol v4 (`--suite fixture` and `--suite nightly`), keeping those
-six pins separate from bare `roles` and `unconnected`; recovery (`--suite
-recovery`) requires only `[boards.h723.fixture]` (`reset_target = 2`, `led = 26`).
+six pins separate from bare `roles` and `unconnected`. The shared-timer case
+also needs bare `dir_b` declared unconnected. For each approved M10b run,
+pass `--confirm-pins` to `tools/hil.py run` or direct pytest. Without it,
+measured cases are deferred. Recovery (`--suite recovery`) requires only
+`[boards.h723.fixture]` (`reset_target = 2`, `led = 26`).
+For shared fixture changes, the affected selector includes the measured S3
+suite on S3 and `nightly-recovery` on H723. The latter runs the measured and
+recovery cases in separate pytest sessions under the same board and fixture locks.
 Wired aux cases in `aux_hil_bench.py` use `bench-aux-peer.lock` for the shared peer.
 
 Run folders sit beside the lock, in the primary checkout’s
@@ -619,7 +625,7 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
 
 The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
 [fixture/README.md](../fixture/README.md)), speaking
-[Fixture Protocol v3](../fixture/docs/protocol.md) over USB CDC
+[Fixture Protocol v4](../fixture/docs/protocol.md) over USB CDC
 (`1209:0011`, unique 16-hex serial). It is never used as an SWD `debugprobe`
 (D-39).
 

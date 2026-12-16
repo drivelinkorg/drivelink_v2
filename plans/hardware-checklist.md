@@ -808,7 +808,7 @@ and settings, and disarm.
 | Private two-board dispatch | After the companion workflow reaches private `main` and the H723 inventory is verified. | The private summary accounts for both boards and the staged reports name the same tested SHA. The normal app and saved configuration are verified restored on both boards. |
 | H723 interrupted app write | Next H723 bench session, with per-run approval, the board unloaded and pinless, and the H723 lock held. | Flash a startup-test image so a runner run must reflash `normal`, stop the runner during `flash-app`, and power-cycle the board. The loader holds at 2 blinks with no USB and never starts a partial image. `hil.py recover` stops with the K1 guidance and keeps the record. After K1, it flashes over the UID's DFU serial, verifies the normal image, saved layout and settings, and disarm, and clears the record. |
 | H723 CDC that does not answer | Same session. First confirm which startup-test image (`hang`, `starve` or `tim5-stall`) keeps USB enumerated without answering. | Under a recovery record that names a write, `hil.py recover` stops with the "enumerates but does not answer" guidance and keeps the record. K1, or BOOT0 with NRST, then lets it restore and verify as above. If every image ends in a loader hold instead, record that and close the check. |
-| H723 fixture-timed checks from M7 | Closed in M10b (D-155, run `20261216-110846-b18d31f`). Keep M7 startup and flash follow-ups in their existing M9 gates. | `test_h723_fixture.py` passed all 9 measured fixture checks (`M10B-PICO`..`M10B-CROSS-CLOCK`, `COM10` + Pico v4 `COM11`). S3 fixture coexistence awaits reconnecting the S3 bench board. |
+| H723 fixture-timed checks from M7 | M10b under per-run approval. Keep M7 startup and flash follow-ups in their existing M9 gates. | The corrected `test_h723_fixture.py` passes all nine checks listed below from a clean checkout, with board restoration and disarm verified. |
 
 The operator deferred the [M4b2 devkit-pair smoke](#m4b2-aux-link-v3-on-the-devkit-pair)
 to HIL Phase E. The matching S3 aux devkit and approved setup remain prerequisites.
@@ -934,16 +934,20 @@ M10b measures the pins.
 
 ## M10b H723 measured fixture harness
 
-Passed on WeAct H723 (`COM10`, normal `b3241abe33520f1e`) and RP2350 Pico 2 Fixture Protocol v4 (`COM11`, `0.3.2+gb18d31f`) with `330 Ω` series resistors on `PD14, PC2, PA3, PD15, PE9, PA9 -> GP4, GP5, GP11, GP27, GP14, GP15`, and bare `servo` on `PA10` (`20261216-110846-b18d31f` fixture `9/9`, `20261216-111214-b18d31f` bare `7/7`, `20261216-112045-b18d31f` recovery qual `1/1`):
+The [hardware log](hardware-log.md) records initial fixture, bare, and recovery
+qualification passes on a dirty `b18d31f2` checkout. For the corrected
+measured cases, run `python tools/hil.py run --board h723 --suite fixture
+--confirm-pins` under per-run approval using the six `330 Ω` signal connections
+in [bench.md](../docs/bench.md) and the separate unconnected bare `dir_b`.
 
 - **M10B-PICO:** Fixture Protocol v4 `SELF_QUAL` (`CAP_H723_SIGNALS` advertised).
-- **M10B-PWM:** `actuator.pwm_dir` (`PD14`/`PC2`, `TIM4`) at `5 / 20 / 100 kHz` × `0.25 / 0.50 / 0.75 / -0.50` (`±1%` freq/duty, `DIR` polarity).
+- **M10B-PWM:** `actuator.pwm_dir` (`PD14`/`PC2`, `TIM4`) at `5 / 20 / 100 kHz` × `0.25 / 0.50 / 0.75 / -0.50` (frequency within 1%, duty within one percentage point, both DIR polarities).
 - **M10B-SERVO:** `actuator.servo_pwm` (`PA3`, `TIM15` advanced/MOE, D-158) at `50 / 100 / 333 Hz` × `1000 / 1500 / 2000 µs`, `stop_pwm` idle low, and `hold_park` (`1500 µs`).
 - **M10B-SHARED-FORCE:** Shared `TIM4` (`PD14`/`PD15`): simultaneous distinct `actuator.pwm_dir` duties (`0.25`/`0.75`), plus two `actuator.servo_pwm` where `release` forces one channel low via masked `CCMRx` force (D-67) while its sibling keeps pulsing.
-- **M10B-REVERSAL:** `5 kHz` PWM/DIR signed reversal over CDC `UartCommProto` (`0` DIR edges while PWM high, `≥ 1` full zero period before flip; measured `0.994 ms` quiet, `3` transitions).
-- **M10B-DISARM:** Explicit `DISARM` over CDC drops active `5 kHz` PWM low in `≤ 10 ms` (`0.666 ms` measured) with `0` stray edges past `200 ms`.
-- **M10B-WATCHDOG:** `100 ms` command watchdog drops active `5 kHz` PWM low within `[98, 115] ms` (`108.08 ms` measured) with `last_disarm_reason == 2`.
-- **M10B-ENCODER:** 16-bit encoder (`TIM1` on `PE9`/`PA9`) exact counts across `±70,000` rollover (D-157), `500 kHz` `100,000`, `invert` (`-4,000`), `1000 ns` glitch rejection (`400 ns` inline & burst), and `10000 ns` capped filter (`EncoderGlitchCapped` count `1`, `800 kHz` rejected `0`, `250 kHz` passes `4,000`, D-156).
-- **M10B-CROSS-CLOCK:** Simultaneous `25 kHz` PWM (`24999.79 Hz`) + `50 Hz / 1500 µs` servo (`49.9995 Hz`, `1500.05 µs`), ordered H723 `TIME_PING` vs Pico `GET_CLOCK`, and `183.6 s` host `GET_CLOCK` sanity (`23.3 ppm`, bound `±0.5%`), closing M8's deferred fixture-timed check.
+- **M10B-REVERSAL:** Sustained `5 kHz` PWM in both directions around each DIR transition, with no DIR edge while PWM is high and at least one full low period before each flip.
+- **M10B-DISARM:** Sustained `5 kHz` PWM up to the command bracket, then low within `10 ms` and at least `200 ms` quiet.
+- **M10B-WATCHDOG:** Sustained `5 kHz` PWM until shutdown. The full stimulus-to-safe bracket lies in `[98, 115] ms`, with `last_disarm_reason == 2` and no later edges.
+- **M10B-ENCODER:** Exact TIM1 counts across `±70,000` rollover, at `500 kHz`, and with invert. The same chopped `1 MHz` input counts with the filter off and is rejected at `1000 ns`, while clean `1 MHz` input still counts. The capped filter warns once, rejects `800 kHz`, and passes `250 kHz` (D-156).
+- **M10B-CROSS-CLOCK:** Simultaneous `25 kHz` PWM and `50 Hz / 1500 µs` servo. Over at least 60 s, H723 `TIME_PING` elapsed time agrees with Pico `GET_CLOCK` within 0.5% including transport uncertainty, and Pico agrees with the host within 0.5%.
 - **Pending:** S3 (`5B5E053328`) + H723 coexistence check (`python tools/hil.py run --suite fixture` once S3 is reconnected).
 

@@ -1,4 +1,4 @@
-"""Offline tests for bench.fixture (COBS, CRC-16, protocol v2 codec, FixtureClient, and reductions)."""
+"""Offline tests for Fixture Protocol v4, signal cleanup, and trace reductions."""
 import struct
 import unittest
 from unittest import mock
@@ -30,6 +30,7 @@ from bench.fixture import (
     encode_frame,
     measure_watchdog_active_window,
     summarize_edges,
+    verify_bracketed_clock,
     verify_host_clock,
 )
 
@@ -602,6 +603,57 @@ class FixtureReductionTest(unittest.TestCase):
             verify_host_clock(s, ClockReading(61_000_000, 125_000_000, 160.0, 0.002))
         with self.assertRaisesRegex(FixtureError, 'inconclusive'):
             verify_host_clock(s, ClockReading(6_000_000, 150_000_000, 105.0, 0.2), min_window_s=5.0)
+
+    def test_bracketed_clock_rejects_wrong_rate_and_wide_transport_window(self):
+        start = (100_000, 70_000, 101_000)
+        limits = dict(min_window_s=60.0, max_rel_err=0.005)
+        end = (60_600_000, 60_570_000, 60_601_000)
+        self.assertAlmostEqual(verify_bracketed_clock(start, end, **limits)['dt_target_s'], 60.5)
+        for failed_end in ((60_600_000, 60_000_000, 60_601_000),
+                           (60_600_000, 60_570_000, 61_000_000),
+                           (60_600_000, 70_000, 60_601_000)):
+            with self.subTest(end=failed_end), self.assertRaises(FixtureError):
+                verify_bracketed_clock(start, failed_end, **limits)
+
+    def test_signal_cleanup_attempts_capture_after_quad_stop_failure(self):
+        client = FixtureClient(stream=FakeSerialStream(lambda _: None))
+        client._quad_active = True
+        client._capture_active = True
+        with mock.patch.object(client, 'quad_stop', side_effect=FixtureError('quad stop uncertain')), \
+                mock.patch.object(client, 'capture_stop') as stop_capture, \
+                mock.patch.object(client, 'close') as close:
+            with self.assertRaisesRegex(FixtureError, 'quad stop uncertain'):
+                client.stop_signals()
+        stop_capture.assert_called_once_with()
+        close.assert_called_once_with()
+
+    def test_measured_safety_cases_require_a_live_pwm_train(self):
+        def train(start, periods):
+            return [CapturedEdge(4, level, t + offset)
+                    for t in range(start, start + periods * 200, 200)
+                    for level, offset in ((1, 0), (0, 100))]
+
+        common = dict(capture_tick_hz=1_000_000, capture_start_tick=0, expected_pwm_hz=5000)
+        direction = [CapturedEdge(5, 1, 1_200), CapturedEdge(5, 0, 3_200), CapturedEdge(5, 1, 5_200)]
+        segments = [train(start, 5) for start in (100, 2_100, 4_100, 6_100)]
+        reversal = dict(common, min_zero_period_s=0.0002, initial_pwm_level=0)
+        self.assertEqual(check_reversal_rule(sum(segments, []), direction, **reversal)['dir_transitions'], 3)
+        for missing in ([], sum(segments[:-1], [])):
+            with self.assertRaisesRegex(FixtureError, 'sustained'):
+                check_reversal_rule(missing, direction, **reversal)
+
+        disarm = dict(common, disarm_reply_ticks=(80_000, 82_000), observation_end_tick=390_000,
+                      initial_level=0)
+        self.assertAlmostEqual(check_disarm_to_safe(train(79_060, 6), **disarm), 0.00016)
+        with self.assertRaisesRegex(FixtureError, 'already inactive'):
+            check_disarm_to_safe(train(1_000, 5), **disarm)
+
+        watchdog = dict(common, stimulus_tick=0, shutdown_tick=115_000, observation_end_tick=400_000)
+        active, stray = measure_watchdog_active_window(train(1_000, 501), **watchdog)
+        self.assertAlmostEqual(active, 0.1001)
+        self.assertEqual(stray, 0)
+        with self.assertRaisesRegex(FixtureError, 'sustained'):
+            measure_watchdog_active_window(train(1_000, 1) + train(100_900, 1), **watchdog)
 
     def test_reversal_rule_and_safety_reducers(self):
         cap_hz = 30_000_000

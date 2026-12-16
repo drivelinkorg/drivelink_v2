@@ -46,6 +46,8 @@ unconnected = []
 
 # M10b measured fixture harness (Fixture Protocol v4, 330 ohm series resistors):
 # keep these six pins out of unconnected and bare [boards.h723.harness.roles].
+# The shared-timer case also requires the bare dir_b role on an unconnected pin.
+# Confirm each approved M10b run with tools/hil.py run --confirm-pins.
 # [boards.h723.harness.fixture_roles]
 # pwm = "PD14"          # TIM4 CH3 -> Pico GP4 (cap 4)
 # dir = "PC2"           # GPIO     -> Pico GP5 (cap 5)

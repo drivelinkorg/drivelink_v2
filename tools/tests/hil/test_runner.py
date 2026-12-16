@@ -163,6 +163,8 @@ class HilTest(unittest.TestCase):
         recovery = {case['nodeid'] for case in cases if hil.selected(case, 'recovery', 'h723')}
         self.assertEqual(len([n for n in recovery if n.startswith('test_h723_recovery.py::')]), 11)
         self.assertEqual({n for n in recovery if not n.startswith('test_h723_recovery.py::')}, bare)
+        combined = {case['nodeid'] for case in cases if hil.selected(case, 'nightly-recovery', 'h723')}
+        self.assertEqual(combined, recovery | fixture_cases)
         self.assertFalse(any(hil.selected(case, 'recovery', 'esp32s3') for case in cases))
         recovery_change = 'firmware/targets/stm32h723/bootloader/main.cpp'
         selection = hil.select_affected('origin/main', kind='h723', files=[recovery_change])
@@ -170,6 +172,16 @@ class HilTest(unittest.TestCase):
         tim_change = 'firmware/platforms/stm32/tim/src/timer.cpp'
         selection = hil.select_affected('origin/main', kind='h723', files=[tim_change])
         self.assertEqual(selection['suite'], 'nightly')
+        for path in ('fixture/src/capture_hw.cpp', 'fixture/src/quad_hw.cpp', 'host/test/bench/fixture.py'):
+            with self.subTest(path=path):
+                self.assertEqual(hil.select_affected('origin/main', files=[path], kind='h723')['suite'],
+                                 'nightly-recovery')
+                self.assertEqual(hil.select_affected('origin/main', files=[path])['suite'], 'fixture')
+        self.assertEqual(hil.select_affected('origin/main', files=[tim_change, recovery_change],
+                                             kind='h723')['suite'], 'nightly-recovery')
+        self.assertEqual(hil.select_affected('origin/main', files=['fixture/src/capture_hw.cpp',
+                                                                  'host/test/testgen_smoke.py'])['suite'],
+                         'nightly')
         s3_change = 'firmware/targets/esp32s3/main/main.cpp'
         h723_change = 'firmware/targets/stm32h723/app/main.cpp'
         selection = hil.select_affected('origin/main', kind='h723', files=[s3_change, h723_change])
@@ -238,12 +250,23 @@ class HilTest(unittest.TestCase):
         self.args.suite = 'fixture'
         report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {'board_kind': 'h723'}, 'errors': []}
         with patch.object(hil, 'available_ports', return_value={'main': 'COM10', 'fixture': 'COM11'}), \
+                patch.object(hil, 'device_for') as connect, BenchLock(self.args.lock_path) as lock:
+            hil.Run(self.args, self.run, report).execute(lock)
+        connect.assert_not_called()
+        self.assertEqual(len(report['tests']), 9)
+        self.assertTrue(all(row['verdict'] == 'deferred' and '--confirm-pins' in row['reasons'][0]
+                            for row in report['tests']))
+
+        self.args.confirm_pins = True
+        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {'board_kind': 'h723'}, 'errors': []}
+        with patch.object(hil, 'available_ports', return_value={'main': 'COM10', 'fixture': 'COM11'}), \
                 BenchLock(self.args.lock_path) as lock:
             with self.assertRaisesRegex(RuntimeError, 'missing .*fixture_roles'):
                 hil.Run(self.args, self.run, report).execute(lock)
 
         # Recovery only checks reset_target + led_pin and proceeds without fixture_roles.
         self.args.suite = 'recovery'
+        self.args.confirm_pins = False
         self.args.only = 'test_h723_fixture_qual'
         report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {'board_kind': 'h723'}, 'errors': []}
         with patch.object(hil, 'available_ports', return_value={'main': 'COM10', 'fixture': 'COM11'}), \

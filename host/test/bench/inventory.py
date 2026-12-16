@@ -17,7 +17,9 @@ KNOWN_TAGS = frozenset({'bare', 'aux-pair', 'fixture', 'imu', 'motor', 'servo'})
 # WeAct H723 NRST (M9c, D-149).
 FIXTURE_RESET_TARGETS = {'main': 0, 'aux': 1, 'h723': 2}
 H723_FIXTURE_LED_PIN = 26
-H723_FIXTURE_ROLES = ('pwm', 'dir', 'pwm_b', 'servo', 'enc_a', 'enc_b')
+H723_FIXTURE_ROLE_PINS = {
+    'pwm': 'PD14', 'dir': 'PC2', 'pwm_b': 'PD15', 'servo': 'PA3', 'enc_a': 'PE9', 'enc_b': 'PA9',
+}
 DEFAULT_INVENTORY_PATH = Path('bench.local.toml')
 _DEVICE_ID_RE = re.compile(r'^[0-9a-fA-F]{12}$')
 _H723_UID_RE = re.compile(r'^[0-9a-fA-F]{24}$')
@@ -138,7 +140,7 @@ class Inventory:
         return self.harness.fixture_roles[role]
 
     def fixture_qualification_reasons(self, *, signals: bool = True) -> list[str]:
-        reasons = self.unattended_pin_reasons(())
+        reasons = self.unattended_pin_reasons(('dir_b',) if self.main.kind == 'h723' and signals else ())
         if self.fixture is None or self.fixture.board_id is None:
             reasons.append('missing [fixture] board identity in inventory')
         if self.main.kind == 'h723':
@@ -146,7 +148,7 @@ class Inventory:
             if self.fixture is not None and ('h723' not in self.fixture.reset_targets
                                              or self.fixture.led_pin is None):
                 reasons.append(f'missing [boards.{self.main.name}.fixture] NRST and LED binding in inventory')
-            if signals and set(self.harness.fixture_roles) != set(H723_FIXTURE_ROLES):
+            if signals and not self.harness.fixture_roles:
                 reasons.append(f'missing [boards.{self.main.name}.harness.fixture_roles] signal map in inventory')
             return reasons
         if self.harness.revision != 'v1' or self.harness.fixture_roles != HARNESS_V1_SIGNAL_PINS:
@@ -360,26 +362,19 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
                 if pin in h723_fix_pins.values():
                     raise ValueError(f'boards.{main_board.name}.harness.fixture_roles: {pin} assigned twice')
                 h723_fix_pins[role] = pin
-            if set(h723_fix_pins) != set(H723_FIXTURE_ROLES):
+            if set(h723_fix_pins) != set(H723_FIXTURE_ROLE_PINS):
                 raise ValueError(
-                    f'boards.{main_board.name}.harness.fixture_roles must declare {list(H723_FIXTURE_ROLES)}'
+                    f'boards.{main_board.name}.harness.fixture_roles must declare {list(H723_FIXTURE_ROLE_PINS)}'
                 )
             shared = sorted(set(h723_fix_pins.values()).intersection((*pins, *role_pins.values())))
             if shared:
                 raise ValueError(
                     f'boards.{main_board.name}.harness.fixture_roles pins cannot overlap bare/unconnected pins: {shared}'
                 )
-            # Validate timer compatibility up front (shared pwm/pwm_b timer, servo timer, 16/32-bit encoder pair).
-            pwm_timers = {t for t, _ in h723_pins.timers(h723_fix_pins['pwm'])}
-            pwmb_timers = {t for t, _ in h723_pins.timers(h723_fix_pins['pwm_b'])}
-            if not pwm_timers.intersection(pwmb_timers):
-                raise ValueError(
-                    f'boards.{main_board.name}.harness.fixture_roles: pwm ({h723_fix_pins["pwm"]}) and '
-                    f'pwm_b ({h723_fix_pins["pwm_b"]}) share no usable timer'
-                )
-            if not h723_pins.timers(h723_fix_pins['servo']):
-                raise ValueError(f'boards.{main_board.name}.harness.fixture_roles.servo: no usable timer')
-            h723_pins.encoder_timer(h723_fix_pins['enc_a'], h723_fix_pins['enc_b'])
+            for role, expected in H723_FIXTURE_ROLE_PINS.items():
+                if h723_fix_pins[role] != expected:
+                    raise ValueError(f'boards.{main_board.name}.harness.fixture_roles.{role}: '
+                                     f'M10b requires {expected}, got {h723_fix_pins[role]}')
 
         harness = Harness(revision='none', stm32_unconnected=tuple(pins),
                           unconnected=tuple(h723_pins.code(pin) for pin in pins),

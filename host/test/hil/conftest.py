@@ -317,7 +317,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                 reasons.append('missing-tag: ' + ', '.join(missing_tags))
             if image != active_image:
                 reasons.append(f'image: requires {image}, active {active_image}')
-            if 'fixture' in needs and not missing_tags and not config._hil_owner and not confirm_pins:
+            measured_h723 = item_path.name == 'test_h723_fixture.py'
+            if ('fixture' in needs and not missing_tags and not confirm_pins
+                    and (measured_h723 or not config._hil_owner)):
                 reasons.append('pin-approval-required: pass --confirm-pins after verifying wired fixture')
             if drives or pool:
                 if config._hil_owner:
@@ -636,7 +638,9 @@ def fixture(request: pytest.FixtureRequest, bench: BenchContext) -> FixtureSessi
         session_clock_start = client.get_clock()
         yield FixtureSession(client=client, hello=hello, session_clock_start=session_clock_start)
     finally:
-        if client is not None:
-            client.close()
-        if lock is not None:
-            lock.release()
+        try:
+            if client is not None:
+                client.close()
+        finally:
+            if lock is not None:
+                lock.release()
