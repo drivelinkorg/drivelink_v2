@@ -46,9 +46,9 @@ cd drivelink_v2
 ### 2. Choose the folders
 
 These are the usual folders, which the tools find without being told. To
-put a tool somewhere else, change its line here; step 7 then writes the
-folders into `workspace.local.toml`. The MSYS2 folder must end in `msys64`,
-and no folder may contain a space.
+put a tool somewhere else, change its line here and record the path in
+[the machine config](development.md#toolchain-locations). The MSYS2 folder
+must end in `msys64`, and no folder may contain a space.
 
 ```powershell setup-windows folders
 $QtDir = 'C:\Qt'
@@ -160,13 +160,12 @@ Only for the checks and jobs that need them:
 - **STM32H723 firmware and the RP2350 fixture:** `python tools/setup_windows.py arm`,
   then `pico` and `picotool` for the fixture; to flash the H723,
   [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html)
-  (if installed outside `Program Files`, set `DRIVELINK_STM32_PROGRAMMER_CLI`
-  to `STM32_Programmer_CLI.exe` or pass `--programmer`).
+  (set `stm32.programmer` in the machine config if doctor cannot find it).
 - **Compiler cache:** `python tools/setup_windows.py ccache`.
 - **The guide** (`guide/`): Node 22, as in `guide/.nvmrc`, from
   [nodejs.org](https://nodejs.org/en/download).
-- **Bench:** copy `docs/bench.example.toml` to `bench.local.toml` as
-  [bench.md](bench.md) says, then check with `python tools/doctor.py --for bench`.
+- **Bench:** follow [the bench inventory instructions](bench.md#hil-runner-and-recovery),
+  then check with `python tools/doctor.py --for bench`.
 
 ### 10. Check
 
@@ -234,8 +233,7 @@ To put it elsewhere, set `esp_idf.path` in the machine config (see
 - **ROS 2:** `sudo sh tools/setup_linux.sh ros`.
 - **The guide:** Node 22, as in `guide/.nvmrc` (for example with
   [nvm](https://github.com/nvm-sh/nvm): `nvm install` in `guide/`).
-- **Bench:** copy `docs/bench.example.toml` to `bench.local.toml` as
-  [bench.md](bench.md) says.
+- **Bench:** follow [the bench inventory instructions](bench.md#hil-runner-and-recovery).
 
 ### 5. Check
 
