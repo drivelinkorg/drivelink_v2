@@ -7,6 +7,9 @@ website, see the [guide rules](guide/CLAUDE.md).
 
 ## Agent tools
 
+Use the [drivelink-tooling skill](.claude/skills/drivelink-tooling/SKILL.md)
+when changing tool discovery, launch profiles, setup, or their CI callers.
+
 Run `python tools/doctor.py --for all` in a new worktree. For a one-off
 command use `python tools/devenv.py <profile> -- <command>` from the repo
 root. The profiles and environment variable names are in
