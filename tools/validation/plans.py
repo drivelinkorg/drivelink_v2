@@ -3,7 +3,6 @@ import dataclasses
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
@@ -109,17 +108,34 @@ def plan_fw_package(jobs):
     return steps
 
 
+def unit_test_env():
+    """Hardware-free tests use their own inventory and temporary Git repos."""
+    env = dict(os.environ, DRIVELINK_WORKSPACE_CONFIG=str(config.ROOT / workspace.TEMPLATE))
+    # Git launchers can inject indexed options with empty values. Windows
+    # drops those values when Python tests restore os.environ after mocking it.
+    for key in tuple(env):
+        if key == 'GIT_CONFIG_COUNT' or key.startswith(('GIT_CONFIG_KEY_', 'GIT_CONFIG_VALUE_')):
+            env.pop(key)
+    for key in ('bench.inventory', 'bench.lock', 'bench.h723_lock', 'bench.fixture_lock'):
+        env.pop(workspace.ITEMS[key].variable, None)
+    return env
+
+
 def plan_hil_unit(_jobs):
     py = config.python()
+    env = unit_test_env()
     return [
         config.Step('bench library unit tests', [py, '-m', 'unittest', 'discover', '-s', 'bench/tests', '-t', '.'],
-                    config.ROOT / 'host/test'),
+                    config.ROOT / 'host/test', env=env),
         config.Step('HIL harness unit tests',
-                    [py, '-m', 'pytest', '-c', 'host/test/hil/pytest.ini', 'host/test/hil/tests']),
-        config.Step('HIL runner tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/hil']),
-        config.Step('Bench firmware tool tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_bench_fw.py']),
-        config.Step('H723 OTA writer tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_h723_ota.py']),
-        config.Step('WSL lending tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_wsl_serial.py']),
+                    [py, '-m', 'pytest', '-c', 'host/test/hil/pytest.ini', 'host/test/hil/tests'], env=env),
+        config.Step('HIL runner tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/hil'], env=env),
+        config.Step('Bench firmware tool tests',
+                    [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_bench_fw.py'], env=env),
+        config.Step('H723 OTA writer tests',
+                    [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_h723_ota.py'], env=env),
+        config.Step('WSL lending tests',
+                    [py, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-p', 'test_wsl_serial.py'], env=env),
     ]
 
 
@@ -133,7 +149,7 @@ def plan_gen(jobs):
         config.Step('versions match VERSION', [py, 'tools/version.py', '--check']),
         config.Step('generator tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/gen/tests']),
         config.Step('hwcaps generator tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/hwcaps/tests']),
-        config.Step('validate.py tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests']),
+        config.Step('validate.py tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests'], env=unit_test_env()),
         config.Step('Python frame reference', [py, 'firmware/test/uart_comm/protocol.py']),
         config.Step('GUI Theme is current', [py, 'host/gui/theme/gen_theme.py', '--check']),
         config.Step('GUI Theme generator tests', [py, '-m', 'unittest', 'discover',
@@ -179,23 +195,12 @@ def cmake_native_steps(source, jobs, extra):
         ctest = (qt_dirs[1] / 'ctest.exe').as_posix()
         ninja = (qt_dirs[2] / 'ninja.exe').as_posix()
         cc, cxx = [(ucrt / name).as_posix() for name in ('gcc.exe', 'g++.exe')]
-        missing = [tool for tool in (cmake, ctest, ninja, cc, cxx) if not Path(tool).is_file()]
-        if missing:
-            raise config.Unavailable(f'native tests need MSYS2 UCRT64 GCC {workspace.UCRT_GCC_MAJOR} and '
-                                     'Qt CMake/Ninja; missing: ' + ', '.join(missing))
-        env = dict(os.environ)
-        env['PATH'] = ';'.join([str(ucrt), *map(str, qt_dirs[1:]), env['PATH']])
-        version = workspace.gcc_version(cc, env)
-        if workspace.major(version) != workspace.UCRT_GCC_MAJOR:
-            raise config.Unavailable(f'native tests need MSYS2 UCRT64 GCC {workspace.UCRT_GCC_MAJOR}, '
-                                     f'found {version!r} at {cc}; update MSYS2 (pacman -Syu in its UCRT64 shell)')
-        env = toolchains.ccache_env(env)
+        env = toolchains.native_env()
         build += '/ucrt64'  # never reuse a Strawberry CMake cache or object
         options = [f'-DCMAKE_C_COMPILER={cc}', f'-DCMAKE_CXX_COMPILER={cxx}',
                    f'-DCMAKE_MAKE_PROGRAM={ninja}']
     else:
-        toolchains.need('cmake', 'ctest', 'ninja', 'gcc', 'g++')
-        env = toolchains.ccache_env()
+        env = toolchains.native_env()
     return [
         config.Step('configure', [cmake, '-S', source, '-B', build, '-G', 'Ninja',
                                   *extra, *options], env=env, kind='build'),
@@ -225,40 +230,18 @@ def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4, options=())
 
 
 def qt_kit_env():
-    """os.environ with Qt's MinGW, CMake and Ninja first on PATH, MinGW checked."""
-    qt_dirs = workspace.qt_dirs()
-    missing = [str(d) for d in qt_dirs if not d.is_dir()]
-    if missing:
-        raise config.Unavailable('Qt tools not found: ' + ', '.join(missing) + '; '
-                                 + workspace.ITEMS['qt.tools'].install)
-    env = dict(os.environ)
-    env['PATH'] = ';'.join([*map(str, qt_dirs), env['PATH']])
-    # Fail explicitly if the selected directory contains another compiler;
-    # neither runner PATH defaults nor another MinGW kit enforce our floor.
-    compiler = qt_dirs[0] / 'g++.exe'
-    version = workspace.gcc_version(compiler, env)
-    if version is None:
-        raise config.Unavailable(f'cannot query Qt MinGW compiler {compiler}')
-    if version != workspace.QT_MINGW_GCC:
-        raise config.Unavailable(f'host-win requires Qt MinGW GCC {workspace.QT_MINGW_GCC}, '
-                                 f'found {version!r} at {compiler}')
-    return env
+    return toolchains.host_env()
 
 
 def plan_host_win(jobs):
-    env = toolchains.ccache_env(qt_kit_env())
-    # The preset names C:/Qt; a Qt installed elsewhere is passed explicitly.
-    options = workspace.qt_cmake_options()
-    return plan_host('windows-mingw', 'windows-mingw', jobs, env, options=options)
+    return plan_host('windows-mingw', 'windows-mingw', jobs, qt_kit_env())
 
 
 def plan_installer(jobs):
     """The Release staging directory, its self-contained smoke and the installer."""
-    env = toolchains.ccache_env(qt_kit_env())  # the same Qt MinGW 13.1 prerequisites
+    env = qt_kit_env()  # the same Qt MinGW 13.1 prerequisites
     workspace.qt_root()  # windeployqt and the kit's plugins
-    iscc = shutil.which('ISCC') or next((str(d / 'ISCC.exe') for d in config.ISCC_DIRS if (d / 'ISCC.exe').is_file()), None)
-    if not iscc:
-        raise config.Unavailable('Inno Setup 6 not found; run: winget install --id JRSoftware.InnoSetup -e')
+    iscc = str(workspace.require('windows.iscc'))
     py = config.python()
     return [
         config.Step('build and stage', [py, 'tools/package_win.py', '--jobs', jobs, '--no-smoke', '--no-installer'],

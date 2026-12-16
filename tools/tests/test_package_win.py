@@ -76,32 +76,34 @@ class CleanEnvTest(unittest.TestCase):
 
 
 class FindIsccTest(unittest.TestCase):
-    ENV = {'LOCALAPPDATA': 'L', 'ProgramFiles(x86)': 'X', 'ProgramFiles': 'P'}
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        config = {'LOCALAPPDATA': str(self.root / 'local'),
+                  'ProgramFiles(x86)': str(self.root / 'x86'),
+                  'ProgramFiles': str(self.root / 'system'), 'PATH': ''}
+        patch = mock.patch.dict(os.environ, config, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
 
-    def find(self, present, explicit=None, on_path=None):
-        return package_win.find_iscc(explicit, which=lambda name: on_path, environ=self.ENV,
-                                     is_file=lambda path: str(path) in present)
+    def make(self, name):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        return str(path)
 
-    def test_explicit_wins_over_everything(self):
-        found = self.find({'E/ISCC.exe', 'L/Programs/Inno Setup 6/ISCC.exe'}, 'E/ISCC.exe', 'path/ISCC')
-        self.assertEqual(found, 'E/ISCC.exe')
-
-    def test_a_missing_explicit_path_is_not_replaced(self):
-        self.assertIsNone(self.find({'L/Programs/Inno Setup 6/ISCC.exe'}, 'nope/ISCC.exe'))
-
-    def test_path_before_the_install_folders(self):
-        self.assertEqual(self.find({'L/Programs/Inno Setup 6/ISCC.exe'}, on_path='path/ISCC'),
-                         'path/ISCC')
+    def test_explicit_and_environment_win_over_installed(self):
+        self.make('local/Programs/Inno Setup 6/ISCC.exe')
+        explicit = self.make('other/ISCC.exe')
+        with mock.patch.dict(os.environ, {'DRIVELINK_ISCC': explicit}):
+            self.assertEqual(package_win.find_iscc(), explicit)
+            self.assertIsNone(package_win.find_iscc(self.root / 'missing.exe'))
 
     def test_per_user_before_system_folders(self):
-        present = {'L/Programs/Inno Setup 6/ISCC.exe', 'X/Inno Setup 6/ISCC.exe'}
-        self.assertEqual(self.find(present), 'L/Programs/Inno Setup 6/ISCC.exe')
-        self.assertEqual(self.find({'X/Inno Setup 6/ISCC.exe', 'P/Inno Setup 6/ISCC.exe'}),
-                         'X/Inno Setup 6/ISCC.exe')
-        self.assertEqual(self.find({'P/Inno Setup 6/ISCC.exe'}), 'P/Inno Setup 6/ISCC.exe')
-
-    def test_none_when_nothing_exists(self):
-        self.assertIsNone(self.find(set()))
+        self.make('x86/Inno Setup 6/ISCC.exe')
+        expected = self.make('local/Programs/Inno Setup 6/ISCC.exe')
+        self.assertEqual(package_win.find_iscc(), expected)
 
 
 class OutputNameTest(unittest.TestCase):
@@ -124,7 +126,7 @@ def fake_qt(root=QT_ROOT, tools=Path('C:/Qt/Tools')):
     workspace = package_win.workspace
     found = {'qt.root': root, 'qt.tools': tools}
 
-    def resolve(key, env=None, settings=None):
+    def resolve(key, env=None, settings=None, **_kwargs):
         return workspace.Found(workspace.ITEMS[key], found.get(key), 'detected' if found.get(key) else '')
     return mock.patch.object(workspace, 'resolve', side_effect=resolve)
 
@@ -134,11 +136,12 @@ class QtLocationTest(unittest.TestCase):
         calls = []
 
         def fake_run(argv, **kwargs):
-            calls.append([str(arg) for arg in argv])
+            calls.append(([str(arg) for arg in argv], kwargs['env']))
             stdout = '13.1.0\n' if str(argv[0]).endswith('g++.exe') else ''
             return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr='')
 
         with tempfile.TemporaryDirectory() as folder, fake_qt(**qt), \
+                mock.patch.object(package_win.workspace, 'gcc_version', return_value='13.1.0'), \
                 mock.patch.object(package_win, 'run', side_effect=fake_run), \
                 mock.patch.dict(os.environ, {'DRIVELINK_DEPS_CACHE': '', 'PATH': ''}, clear=False):
             package_win.build(Path(folder), 4)
@@ -146,14 +149,13 @@ class QtLocationTest(unittest.TestCase):
 
     def test_qt_at_the_preset_path_keeps_the_preset(self):
         calls = self.run_build()
-        self.assertEqual(calls[0][0], str(QT_DIRS[0] / 'g++.exe'))
-        self.assertEqual(calls[1], ['cmake', '--preset', package_win.PRESET])
+        self.assertEqual(calls[0][0], ['cmake', '--preset', package_win.PRESET])
+        self.assertEqual(calls[0][1]['DRIVELINK_QT_CXX'], (QT_DIRS[0] / 'g++.exe').as_posix())
 
     def test_qt_elsewhere_is_passed_to_the_release_configure(self):
         calls = self.run_build(root=Path('D:/Qt/6.12.0/mingw_64'), tools=Path('D:/Qt/Tools'))
-        self.assertEqual(calls[0][0], str(Path('D:/Qt/Tools/mingw1310_64/bin/g++.exe')))
-        self.assertIn('-DCMAKE_CXX_COMPILER=D:/Qt/Tools/mingw1310_64/bin/g++.exe', calls[1])
-        self.assertIn('-DCMAKE_PREFIX_PATH=D:/Qt/6.12.0/mingw_64', calls[1])
+        self.assertEqual(calls[0][1]['DRIVELINK_QT_CXX'], 'D:/Qt/Tools/mingw1310_64/bin/g++.exe')
+        self.assertEqual(calls[0][1]['DRIVELINK_QT_ROOT'], 'D:/Qt/6.12.0/mingw_64')
 
     def test_a_missing_qt_is_a_missing_prerequisite_with_the_fix(self):
         with fake_qt(root=None, tools=None), self.assertRaisesRegex(package_win.Unavailable, 'DRIVELINK_QT_ROOT'):
@@ -162,9 +164,9 @@ class QtLocationTest(unittest.TestCase):
 
 class BuildDepsCacheTest(unittest.TestCase):
     def setUp(self):
-        patcher = fake_qt()
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (fake_qt(), mock.patch.object(package_win.workspace, 'gcc_version', return_value='13.1.0')):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_build_passes_fetchcontent_base_dir_when_set(self):
         calls = []
@@ -181,13 +183,13 @@ class BuildDepsCacheTest(unittest.TestCase):
                     mock.patch.dict(os.environ, {'DRIVELINK_DEPS_CACHE': r'D:\a\_temp\drivelink-deps',
                                                  'PATH': ''}, clear=False):
                 package_win.build(out, 4)
-            self.assertIn('-DFETCHCONTENT_BASE_DIR=D:/a/_temp/drivelink-deps', calls[1])
+            self.assertIn('-DFETCHCONTENT_BASE_DIR=D:/a/_temp/drivelink-deps', calls[0])
 
             calls.clear()
             with mock.patch.object(package_win, 'run', side_effect=fake_run), \
                     mock.patch.dict(os.environ, {'DRIVELINK_DEPS_CACHE': '', 'PATH': ''}, clear=False):
                 package_win.build(out, 4)
-            self.assertFalse(any(str(arg).startswith('-DFETCHCONTENT_BASE_DIR=') for arg in calls[1]))
+            self.assertFalse(any(str(arg).startswith('-DFETCHCONTENT_BASE_DIR=') for arg in calls[0]))
 
 
 class SplitModeCliTest(unittest.TestCase):

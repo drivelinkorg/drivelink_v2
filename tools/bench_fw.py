@@ -338,28 +338,7 @@ def fixture_module():
 
 
 def find_picotool(explicit=None):
-    """Locate picotool via --picotool, DRIVELINK_PICOTOOL, pinned Windows install, or PATH."""
-    if explicit:
-        path = Path(explicit)
-        if path.exists():
-            return str(path)
-        raise config.Unavailable(f'picotool not found at {path}')
-    env_tool = os.environ.get('DRIVELINK_PICOTOOL')
-    if env_tool:
-        path = Path(env_tool)
-        if path.exists():
-            return str(path)
-        raise config.Unavailable(f'DRIVELINK_PICOTOOL does not exist: {path}')
-    if os.name == 'nt':
-        pinned = toolchains.windows_picotool_exe()
-        if pinned is not None and pinned.is_file():
-            return str(pinned)
-    found = shutil.which('picotool')
-    if found:
-        return found
-    raise config.Unavailable(
-        'picotool not found; run `python tools/setup_windows.py picotool`, pass --picotool, or set DRIVELINK_PICOTOOL'
-    )
+    return str(workspace.require('pico.picotool', override=explicit))
 
 
 def fixture_build_steps(fixture_dir=None):
@@ -417,13 +396,18 @@ def fixture_enter_bootsel(
 def run_fixture(args):
     uf2_path = FIXTURE_DIR / 'build' / 'drivelink_fixture.uf2'
     if args.dry_run:
-        tool_preview = args.picotool or os.environ.get('DRIVELINK_PICOTOOL') or 'picotool'
         print(f'DRY RUN in {FIXTURE_DIR}')
         if not args.no_build:
             print(f'cmake -S {FIXTURE_DIR} -B {FIXTURE_DIR / "build"} -G Ninja')
             print(f'cmake --build {FIXTURE_DIR / "build"}')
         if not args.build_only:
-            print(f'lock: {bench_lock_module().fixture_lock_path()}')
+            try:
+                tool_preview = find_picotool(args.picotool)
+                lock_path = bench_lock_module().fixture_lock_path()
+            except (config.Unavailable, ValueError) as error:
+                print(f'FAIL fixture: {error}')
+                return 1
+            print(f'lock: {lock_path}')
             if args.via_port is not None:
                 print(f'fixture CDC {args.via_port}: HELLO -> REBOOT_TO_BOOTSEL')
             print(subprocess.list2cmdline(fixture_picotool_args(tool_preview, uf2_path, serial=args.serial)))
@@ -468,34 +452,7 @@ def h723_memory_map(firmware_dir=None):
 
 
 def find_stm32_programmer(explicit=None):
-    """Locate STM32_Programmer_CLI via --programmer, env var, PATH, or default ST install."""
-    if explicit:
-        path = Path(explicit)
-        if path.exists():
-            return str(path)
-        raise config.Unavailable(f'STM32_Programmer_CLI not found at {path}')
-    env_cli = os.environ.get('DRIVELINK_STM32_PROGRAMMER_CLI')
-    if env_cli:
-        path = Path(env_cli)
-        if path.exists():
-            return str(path)
-        raise config.Unavailable(f'DRIVELINK_STM32_PROGRAMMER_CLI does not exist: {path}')
-    found = shutil.which('STM32_Programmer_CLI')
-    if found:
-        return found
-    if os.name == 'nt':
-        for env_var in ('ProgramFiles', 'ProgramFiles(x86)'):
-            base_dir = os.environ.get(env_var)
-            if not base_dir:
-                continue
-            candidate = (
-                Path(base_dir) /
-                'STMicroelectronics/STM32Cube/STM32CubeProgrammer/bin/STM32_Programmer_CLI.exe'
-            )
-            if candidate.exists():
-                return str(candidate)
-    raise config.Unavailable(
-        'STM32_Programmer_CLI not found; pass --programmer, set DRIVELINK_STM32_PROGRAMMER_CLI, or add it to PATH')
+    return str(workspace.require('stm32.programmer', override=explicit))
 
 
 def h723_build_dir(base, startup_test):
@@ -614,12 +571,7 @@ def select_dfu_device(devices, serial):
 
 
 def h723_cli(explicit=None):
-    if explicit:
-        cli = Path(explicit)
-    else:
-        suffix = '.exe' if os.name == 'nt' else ''
-        preset = 'windows-mingw' if os.name == 'nt' else 'linux'
-        cli = config.ROOT / 'host' / 'superbuild' / 'build' / preset / 'cli' / f'drivelink-cli{suffix}'
+    cli = workspace.host_cli_path(explicit)
     if not cli.is_file():
         raise config.Unavailable(f'host CLI missing: {cli}; build the host or pass --cli')
     return str(cli)
@@ -959,12 +911,49 @@ def h723_ota_flash(args, build_dir, log):
         raise ValueError(f'{args.via_port} did not answer the OTA preflight: {str(error)[:300]}') from error
 
 
+def h723_inventory_target():
+    """Select the one H723 defined by the configured inventory, if present."""
+    path = bench_port.inventory_path()
+    if not path.is_file():
+        return None
+    names = bench_port.board_names(path)
+    if not names:
+        raise ValueError(f'{path}: cannot read any [boards.*] inventory entries')
+    boards = [bench_port.load(path, name).main for name in names]
+    matches = [board for board in boards if board.kind == 'h723']
+    if len(matches) > 1:
+        raise ValueError(f'{path}: several H723 boards; select the intended board with --via-port')
+    if not matches and workspace.resolve('bench.inventory').source != 'detected':
+        raise ValueError(f'{path}: no H723 board; add one or select it explicitly')
+    return matches[0] if matches else None
+
+
+def h723_target_dfu(target, args, programmer, log):
+    """Use an already enumerated ROM device or verify CDC before requesting DFU."""
+    serial = h723_dfu_serial(bytes.fromhex(target.device_id))
+    devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
+    if any(found.casefold() == serial.casefold() for _, found in devices):
+        return select_dfu_device(devices, serial), serial
+    via_port = target.protocol.resolve()
+    return h723_enter_dfu(h723_cli(args.cli), via_port, programmer, log, expected_uid=target.device_id,
+                          cli_env=workspace.host_runtime_env())
+
+
 def run_h723(args):
     try:
+        validate_h723_args(args)
         mmap = h723_memory_map(H723_FIRMWARE)
         build_dir = h723_build_dir(H723_FIRMWARE, args.startup_test)
-        cli_preview = args.programmer or os.environ.get('DRIVELINK_STM32_PROGRAMMER_CLI') or 'STM32_Programmer_CLI'
+        target = None
+        if args.port is None and args.via_port is None and not args.read_option_bytes:
+            target = h723_inventory_target()
+        if args.port is None:
+            if target is not None:
+                args.port = f'<ROM DFU of inventory board {target.name}>'
+            else:
+                args.port = f'<ROM DFU of {args.via_port}>' if args.via_port is not None else 'USB1'
         if args.dry_run:
+            cli_preview = find_stm32_programmer(args.programmer)
             cmd = h723_programmer_args(cli_preview, args, mmap, build_dir)
             print(f'DRY RUN in {H723_FIRMWARE}')
             if not args.no_build and not args.read_option_bytes:
@@ -973,6 +962,8 @@ def run_h723(args):
                       f'-DDRIVELINK_H723_BENCH_STARTUP={args.startup_test}')
                 print(f'cmake --build {build_dir}')
             print(f'lock: {h723_lock_path()}')
+            if target is not None:
+                print(f'{target.name}: match its ROM DFU serial or verify its CDC UID before requesting DFU')
             if h723_uses_ota(args):
                 print(f'drivelink-cli --endpoint serial://{args.via_port} ota-upload '
                       f'{build_dir / "drivelink_h723_app.bin"}; if the app cannot take OTA:')
@@ -985,7 +976,7 @@ def run_h723(args):
                       f'{mmap["loader_descriptor"]["boot_abi"]} or later')
             print(subprocess.list2cmdline(cmd))
             return 0
-    except ValueError as error:
+    except (config.Unavailable, ValueError) as error:
         print(f'FAIL h723: {error}')
         return 1
 
@@ -993,7 +984,6 @@ def run_h723(args):
     path = OUT / 'h723.log'
     with path.open('w', encoding='utf-8') as log:
         try:
-            validate_h723_args(args)
             ota = h723_uses_ota(args)
             # OTA needs no programmer; it is found only when DFU runs.
             cli = None if ota else find_stm32_programmer(args.programmer)
@@ -1017,7 +1007,9 @@ def run_h723(args):
                         return 0
                     cli = find_stm32_programmer(args.programmer)
                 serial = None
-                if args.via_port is not None:
+                if target is not None:
+                    args.port, serial = h723_target_dfu(target, args, cli, log)
+                elif args.via_port is not None:
                     args.port, serial = h723_enter_dfu(h723_cli(args.cli), args.via_port, cli, log,
                                                        cli_env=workspace.host_runtime_env())
                 if args.app_only and not args.read_option_bytes:
@@ -1136,8 +1128,6 @@ def main(argv=None):
             print('FAIL h723: --dfu chooses DFU over OTA for --via-port --app-only; '
                   'plain --port and full flashes are always DFU')
             return 1
-        if args.port is None:
-            args.port = f'<ROM DFU of {args.via_port}>' if args.via_port is not None else 'USB1'
         return run_h723(args)
     if args.mode == 'hil-app':
         if args.dry_run:

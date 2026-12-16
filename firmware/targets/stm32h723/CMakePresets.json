@@ -1,0 +1,15 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "h723",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "toolchainFile": "${sourceDir}/../../platforms/stm32/cmake/arm-none-eabi.cmake",
+      "cacheVariables": { "DRIVELINK_H723_BENCH_STARTUP": "off" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "h723", "configurePreset": "h723" }
+  ]
+}

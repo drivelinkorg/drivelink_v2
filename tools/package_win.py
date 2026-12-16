@@ -24,7 +24,7 @@ ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 import version  # noqa: E402
 from package_common import Failure, Unavailable, run, say, smoke as smoke_programs  # noqa: E402
-from validation import workspace  # noqa: E402
+from validation import toolchains, workspace  # noqa: E402
 
 MINGW_RUNTIME = ['libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll']
 PRESET = 'windows-mingw-release'
@@ -72,22 +72,9 @@ def clean_env(base, system_root=None):
     return env
 
 
-def find_iscc(explicit=None, which=shutil.which, environ=os.environ, is_file=os.path.isfile):
-    """ISCC.exe from --iscc, then PATH, then the per-user and system Inno Setup 6 folders."""
-    if explicit:
-        return str(explicit) if is_file(explicit) else None
-    found = which('ISCC')
-    if found:
-        return found
-    for variable in ('LOCALAPPDATA', 'ProgramFiles(x86)', 'ProgramFiles'):
-        base = environ.get(variable)
-        if not base:
-            continue
-        parent = 'Programs/Inno Setup 6' if variable == 'LOCALAPPDATA' else 'Inno Setup 6'
-        candidate = f'{base}/{parent}/ISCC.exe'
-        if is_file(candidate):
-            return candidate
-    return None
+def find_iscc(explicit=None):
+    found = workspace.resolve('windows.iscc', override=explicit)
+    return str(found.path) if found.ok else None
 
 
 def unused_style_files(stage):
@@ -130,15 +117,13 @@ def check_tools():
 
 
 def build(out, jobs):
-    env = dict(os.environ, PATH=tool_path())
-    gpp = qt()[1][0] / 'g++.exe'
-    found = run([gpp, '-dumpfullversion'], env=env).stdout.strip()
-    if found != workspace.QT_MINGW_GCC:
-        raise Unavailable(f'the release build needs Qt MinGW GCC {workspace.QT_MINGW_GCC}, found {found!r}')
+    try:
+        env = toolchains.host_env()
+    except toolchains.config.Unavailable as error:
+        raise Unavailable(str(error)) from error
     log = out / 'build.log'
-    # The preset names C:/Qt; a Qt installed elsewhere is passed explicitly.
-    configure = ['cmake', '--preset', PRESET, *workspace.qt_cmake_options()]
-    deps_cache = os.environ.get('DRIVELINK_DEPS_CACHE')
+    configure = ['cmake', '--preset', PRESET]
+    deps_cache = env.get('DRIVELINK_DEPS_CACHE')
     if deps_cache:
         deps_arg = deps_cache.replace('\\', '/')
         configure.append(f'-DFETCHCONTENT_BASE_DIR={deps_arg}')

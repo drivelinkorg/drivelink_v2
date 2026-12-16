@@ -349,6 +349,10 @@ class H723BenchTest(unittest.TestCase):
         self.prog.write_text('stub', encoding='utf-8')
         self.s3_lock = self.root / 'hil' / 'bench.lock'
         self.h723_lock = self.root / 'hil' / 'bench-h723.lock'
+        inventory = mock.patch.object(bench_fw.bench_port, 'inventory_path',
+                                      return_value=self.root / 'bench.local.toml')
+        inventory.start()
+        self.addCleanup(inventory.stop)
         self.calls = []
         # What the fake programmer reads at the loader descriptor: a boot ABI 1 loader.
         self.loader = bench_fw.H723_LOADER_MAGIC + bytes((1, 1, 0, 0))
@@ -860,6 +864,39 @@ class H723BenchTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual([s.title for s in self.calls], ['read-ob'])
         self.assertEqual(self.calls[0].argv, [str(self.prog), '-c', 'port=USB1', '-ob', 'displ'])
+
+    def test_configured_h723_matches_rom_dfu_identity_under_the_lock(self):
+        from test_bench_port import H723_ONLY
+        inventory = self.root / 'bench.local.toml'
+        inventory.write_text(H723_ONLY.replace('0123456789ABCDEF01234567', self.UID.hex()),
+                             encoding='utf-8')
+        serial = bench_fw.h723_dfu_serial(self.UID)
+        listing = f'Device Index: USB1\nSerial number: other\nDevice Index: USB3\nSerial number: {serial}'
+
+        def enumerate_usb(argv, _log):
+            self.assertEqual(argv, [str(self.prog), '-l', 'usb'])
+            self.assertTrue(self.h723_lock.is_file())
+            return listing
+
+        with mock.patch.object(bench_fw, 'capture', side_effect=enumerate_usb):
+            code, output = self.run_h723()
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.calls[-1].argv[1:4], ['-c', 'port=USB3', f'sn={serial}'])
+
+    def test_configured_h723_passes_inventory_uid_to_cdc_verification(self):
+        from test_bench_port import H723_ONLY
+        inventory = self.root / 'bench.local.toml'
+        inventory.write_text(H723_ONLY, encoding='utf-8')
+        from test_bench_port import fake_ports
+        with fake_ports(('COM9', '0123456789ABCDEF01234567')), \
+                mock.patch.object(bench_fw, 'capture', return_value=''), \
+                mock.patch.object(bench_fw, 'h723_cli', return_value='cli'), \
+                mock.patch.object(bench_fw, 'h723_enter_dfu', side_effect=ValueError('UID mismatch')) as enter:
+            code, output = self.run_h723()
+        self.assertEqual(code, 1, output)
+        self.assertIn('UID mismatch', output)
+        self.assertEqual(enter.call_args.kwargs['expected_uid'].lower(), '0123456789abcdef01234567')
+        self.assertNotIn('flash', [step.title for step in self.calls])
 
     def test_h723_dry_run_never_runs_commands_or_writes_logs(self):
         with mock.patch.object(toolchains, 'arm_toolchain_env') as env, \

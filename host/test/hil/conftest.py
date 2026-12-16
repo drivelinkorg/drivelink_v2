@@ -45,6 +45,7 @@ from bench.lock import (
     require_recovered,
 )
 from bench.safety import check_identity, checked_board, verify_snapshot
+from validation import workspace
 
 VALID_IMAGES = ('normal', 'bench', 'hil-app', 'aux-spi', 'aux-i2c')
 VALID_TARGETS = ('vdev', 'bench')
@@ -217,7 +218,10 @@ def pytest_configure(config: pytest.Config) -> None:
 
     if config.getoption('--target') == 'bench':
         inv_opt = config.getoption('--inventory')
-        inv_path = Path(inv_opt) if inv_opt else (REPO_ROOT / 'bench.local.toml')
+        try:
+            inv_path = workspace.inventory_path(inv_opt)
+        except workspace.WorkspaceError as error:
+            raise pytest.UsageError(str(error)) from error
         try:
             inventory = load_inventory(inv_path, config.getoption('--board'))
         except (OSError, ValueError) as exc:
@@ -400,9 +404,10 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
 def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory):
     config = request.config
     target = config.getoption('--target')
-    cli_path = config.getoption('--cli')
-    if not cli_path:
-        pytest.fail('--cli is required')
+    cli = workspace.host_cli_path(config.getoption('--cli'))
+    if not cli.is_file():
+        pytest.fail(f'host CLI missing: {cli}; build the host or pass --cli')
+    cli_path = str(cli)
 
     evidence_opt = config.getoption('--evidence')
     evidence_root = Path(evidence_opt) if evidence_opt else tmp_path_factory.mktemp('hil-evidence')
