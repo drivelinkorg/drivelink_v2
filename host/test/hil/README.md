@@ -95,16 +95,20 @@ in the terminal `HIL deferred tests` summary and `deferred.json`, rather than
 silently skipped.
 
 When the inventory declares `fixture` in `equipment.tags` together with
-`[fixture]` and qualified `harness.fixture_roles`, `tools/hil.py` (or direct
-`pytest --target bench --confirm-pins`) runs the nine Harness v1 checks in
-`test_fixture.py` (`SELF_QUAL`, PWM sweep, servo sweep/`stop_pwm`/`hold_park`,
-reversal, DISARM `≤ 10 ms`, watchdog `[98, 115] ms`, quadrature counts/invert/glitch
-filters, `25 kHz + 50 Hz + ≥ 60 s` cross-clock sanity, and `bench-stall` single `EN`
-reset recovery). Fixture sessions acquire `bench.lock` before `fixture.lock`,
-verify `SELF_QUAL` at startup, and hard-fail missing ports, board mismatches, or
-missing `harness.fixture_roles` on `fixture`-tagged inventories. Direct pytest
-runs still require `--confirm-pins` for pin-driving fixture cases. Inventories
-without `fixture` defer fixture coverage explicitly.
+`[fixture]` and qualified `harness.fixture_roles` (or `[boards.<h723>.fixture]`
+plus `[boards.<h723>.harness.fixture_roles]` for the WeAct H723), `tools/hil.py`
+(or direct `pytest --target bench --confirm-pins`) runs the nine Harness v1
+checks in `test_fixture.py` on S3 or the nine M10b measured fixture checks in
+`test_h723_fixture.py` on `--board h723 --suite fixture` / `--suite nightly`
+(`SELF_QUAL` v4, PWM sweep, servo sweep/`stop_pwm`/`hold_park`, shared `TIM4`
+motor & per-channel servo force holding, reversal, DISARM `≤ 10 ms`, watchdog
+`[98, 115] ms`, 16-bit encoder rollover/invert/glitch filters including
+`EncoderGlitchCapped`, and `25 kHz + 50 Hz + ≥ 60 s` cross-clock sanity).
+Fixture sessions acquire the target board's lock before `fixture.lock`, verify
+`SELF_QUAL` at startup, and hard-fail missing ports, board mismatches, or missing
+`fixture_roles` on `fixture`-tagged inventories. Direct pytest runs still require
+`--confirm-pins` for pin-driving fixture cases. Inventories without `fixture`
+defer fixture coverage explicitly.
 
 ## Running
 

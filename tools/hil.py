@@ -150,6 +150,10 @@ H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/co
                  'host/test/hil/conftest.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini',
                  'host/test/hil/*h723*', 'host/test/hil/*conformance*',
                  'tools/hil.py', 'tools/bench_fw.py', 'tools/h723_ota.py', 'tools/stamp_h723_descriptor.py')
+# H723 paths whose changes need the measured fixture suite (nightly, which also runs bare cases).
+H723_FIXTURE_AFFECTED = ('firmware/platforms/stm32/tim/', 'firmware/platforms/stm32/gpio/',
+                         'firmware/platforms/stm32/module_adapters/', 'firmware/components/mod_motor/',
+                         'firmware/components/mod_servo/', 'host/test/hil/test_h723_fixture.py')
 # H723 paths whose changes need the recovery suite: the loader, the shared update library, the
 # OTA backend and the fixture's reset and LED paths. Not in the nightly.
 H723_RECOVERY_AFFECTED = (f'{config.FW_H723}/bootloader/', 'firmware/platforms/stm32/boot/',
@@ -215,7 +219,9 @@ def select_affected(base, *, worktree=False, files=None, kind='esp32s3'):
     terms = []
     matched = []
     notes = []
-    rules = (((H723_RECOVERY_AFFECTED, 'recovery', None), (H723_AFFECTED, 'bare', None)) if kind == 'h723'
+    rules = (((H723_RECOVERY_AFFECTED, 'recovery', None),
+              (H723_FIXTURE_AFFECTED, 'nightly', None),
+              (H723_AFFECTED, 'bare', None)) if kind == 'h723'
              else AFFECTED_RULES)
     for path in paths:
         if any(_match_pattern(path, pat) for pat in AFFECTED_IGNORED):
@@ -315,7 +321,7 @@ def selected(case, suite, kind='esp32s3'):
     needs = set(case['needs'])
     if suite == 'aux-pair':
         return 'aux-pair' in needs
-    if kind == 'h723' and 'fixture' in needs:
+    if kind == 'h723' and case['nodeid'].startswith('test_h723_recovery.py::'):
         # The recovery cases need the variant, fault and hang images that only the recovery suite builds.
         return suite == 'recovery' and case['image'] in SUITES[suite] and needs <= {'bare', 'fixture'}
     if suite == 'fixture':
@@ -608,12 +614,15 @@ class Run:
             self.report['run']['note'] = 'selected H723 CDC port unavailable'
         if not any(row['verdict'] == 'pending' for row in rows):
             return
-        fixture_pending = any(
-            'fixture' in case['needs'] and row['verdict'] == 'pending'
-            for (case, _), row in zip(cases, rows, strict=True)
-        )
+        pending_fixture = [
+            case for (case, _), row in zip(cases, rows, strict=True)
+            if 'fixture' in case['needs'] and row['verdict'] == 'pending'
+        ]
+        fixture_pending = bool(pending_fixture)
         if fixture_pending and fixture_selected:
-            fix_reasons = inventory.fixture_qualification_reasons()
+            needs_signals = any(not case['nodeid'].startswith('test_h723_recovery.py::')
+                                for case in pending_fixture)
+            fix_reasons = inventory.fixture_qualification_reasons(signals=needs_signals)
             if not ports.get('fixture'):
                 fix_reasons.append('fixture CDC port unavailable')
             if fix_reasons:

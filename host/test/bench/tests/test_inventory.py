@@ -90,6 +90,8 @@ class InventoryTest(unittest.TestCase):
             load_inventory(h723('unconnected = ["PB0"]\n[boards.h723.harness.roles]\npwm = "PB0"\n'
                                 'dir = "PB0"\n'), 'h723')
         with self.assertRaisesRegex(ValueError, 'expected unique STM32 unconnected pin names'):
+            load_inventory(h723('unconnected = ["PB0"]\nextra = {}\n'), 'h723')
+        with self.assertRaisesRegex(ValueError, 'fixture_roles must declare'):
             load_inventory(h723('unconnected = ["PB0"]\nfixture_roles = {}\n'), 'h723')
 
     def test_digest_covers_only_the_selected_board(self):
@@ -152,6 +154,44 @@ class InventoryTest(unittest.TestCase):
         for text in bad:
             with self.subTest(text=text[-120:]), self.assertRaises(ValueError):
                 load_inventory(self.write_toml(text), 'h723')
+
+    def test_h723_fixture_roles_keep_fixture_pins_out_of_bare_roles(self):
+        base = EXAMPLE_TOML.read_text(encoding='utf-8')
+        bare_h723 = (
+            base.replace('tags = ["bare"]', 'tags = ["bare", "fixture"]')
+                .replace('unconnected = []', 'unconnected = ["PB0", "PC0", "PB1", "PC1", "PA0", "PA1", "PB5", "PB10", "PA10", "PA2"]')
+                .replace('# [boards.h723.fixture]\n# reset_target = 2\n# led = 26\n',
+                         '[boards.h723.fixture]\nreset_target = 2\nled = 26\n')
+        )
+        # Recovery-only H723 fixture inventory is accepted for recovery but fails closed on signal qualification.
+        rec_only = load_inventory(self.write_toml(bare_h723), 'h723')
+        self.assertEqual(rec_only.fixture_qualification_reasons(signals=False), [])
+        self.assertTrue(any('fixture_roles' in r for r in rec_only.fixture_qualification_reasons()))
+
+        signal_block = (
+            '\n[boards.h723.harness.fixture_roles]\n'
+            'pwm = "PD14"\n'
+            'dir = "PC2"\n'
+            'pwm_b = "PD15"\n'
+            'servo = "PA3"\n'
+            'enc_a = "PE9"\n'
+            'enc_b = "PA9"\n'
+        )
+        qualified_text = bare_h723.replace('[boards.h723.equipment]', signal_block + '\n[boards.h723.equipment]')
+        qualified = load_inventory(self.write_toml(qualified_text), 'h723')
+        self.assertEqual(qualified.fixture_qualification_reasons(), [])
+        self.assertEqual(qualified.fixture_pin_for('servo'), 0x03)
+        self.assertEqual(qualified.fixture_pin_for('enc_a'), 0x49)
+        for bad in (
+            qualified_text.replace('enc_b = "PA9"', ''),  # missing role
+            qualified_text.replace('pwm_b = "PD15"', 'pwm_b = "PB0"'),  # overlaps unconnected
+            qualified_text.replace('pwm_b = "PD15"', 'pwm_b = "PB14"'),  # pwm and pwm_b do not share a timer
+            qualified_text.replace('enc_b = "PA9"', 'enc_b = "PD14"'),  # not a CH1/CH2 encoder pair
+            qualified_text.replace('servo = "PA3"', 'servo = "PC2"'),  # duplicate pin
+            qualified_text.replace('servo = "PA3"', 'servo = "PC3"'),  # no timer on servo
+        ):
+            with self.subTest(bad=bad[-160:]), self.assertRaises(ValueError):
+                load_inventory(self.write_toml(bad), 'h723')
 
     def test_invalid_schemas_raise_value_error(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')

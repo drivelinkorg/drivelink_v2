@@ -24,6 +24,11 @@ class H723PinsTest(unittest.TestCase):
         self.assertEqual(h723_pins.pwm_timer(h723_pins.code('PE9')), 1)
         # PA0 reaches TIM2 and the reserved TIM5: only TIM2 counts.
         self.assertEqual(h723_pins.pwm_timer('PA0'), 2)
+        self.assertEqual(h723_pins.timer_for('PA3', preferred=15), 15)
+        self.assertEqual(h723_pins.timer_for('PD14'), 4)
+        self.assertEqual(h723_pins.encoder_timer('PE9', 'PA9'), 1)
+        with self.assertRaises(ValueError):
+            h723_pins.timer_for('PA3', preferred=3)
         self.assertIn((5, 3), h723_pins.timers('PA2', reserved=True))
         self.assertEqual(h723_pins.encoder_timer('PA0', 'PA1'), 2)
         self.assertEqual(h723_pins.encoder_timer('PA1', 'PA0'), 2)

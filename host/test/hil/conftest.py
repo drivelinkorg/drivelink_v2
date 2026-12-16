@@ -286,8 +286,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         boards = _as_str_tuple(marker.kwargs.get('boards', ('esp32s3',)), 'boards', item.nodeid)
         if not boards or not set(boards) <= {'esp32s3', 'h723'}:
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil boards={boards!r}')
-        # The H723 is tested bare: the M9c recovery cases add the fixture's NRST and LED read, and the
-        # M10a pin cases drive declared-unconnected roles (D-159), never with the fixture or a pool.
+        # The H723 is tested bare: M9c recovery adds the fixture's NRST and LED read, M10a bare
+        # cases drive declared-unconnected roles (D-159), and M10b fixture cases measure
+        # `[boards.h723.harness.fixture_roles]` through the RP2350 Fixture Protocol v4.
         if 'h723' in boards and (image != 'normal' or needs not in (('bare',), ('bare', 'fixture'))
                                  or (drives and needs != ('bare',)) or marker.kwargs.get('pool')):
             raise pytest.UsageError(f'{item.nodeid}: H723 HIL requires a normal image and bare testing')
@@ -628,6 +629,8 @@ def fixture(request: pytest.FixtureRequest, bench: BenchContext) -> FixtureSessi
             Capability.RESET_LINES | Capability.SELF_QUAL | Capability.CAPTURE
             | Capability.GPIO | Capability.QUADRATURE | Capability.CLOCK
         )
+        if bench.inventory.main.kind == 'h723':
+            required_caps |= Capability.H723_RESET | Capability.H723_SIGNALS
         if (hello.capabilities & required_caps) != required_caps:
             pytest.fail(f'fixture capabilities {hello.capabilities:#x} missing required bits {required_caps:#x}')
         session_clock_start = client.get_clock()

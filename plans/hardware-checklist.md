@@ -932,3 +932,17 @@ M10b measures the pins.
   shared timer (`FrequencyConflict`), a PWM on the encoder's timer
   (`UnitBusy`) and TIM5 (`InvalidUnit`). The layout is restored.
 
+## M10b H723 measured fixture harness
+
+Pending physical bench run (`test_h723_fixture.py`, Fixture Protocol v4, `330 Ω` series resistors on `PD14, PC2, PA3, PD15, PE9, PA9 -> GP4, GP5, GP11, GP27, GP14, GP15`, with bare `servo` on `PA10`):
+
+- **M10B-PICO:** Fixture Protocol v4 `SELF_QUAL` (`CAP_H723_SIGNALS` advertised).
+- **M10B-PWM:** `actuator.pwm_dir` (`PD14`/`PC2`, `TIM4`) at `5 / 20 / 100 kHz` × `0.25 / 0.50 / 0.75 / -0.50` (`±1%` freq/duty, `DIR` polarity).
+- **M10B-SERVO:** `actuator.servo_pwm` (`PA3`, `TIM15` advanced/MOE, D-158) at `50 / 100 / 333 Hz` × `1000 / 1500 / 2000 µs`, `stop_pwm` idle low, and `hold_park` (`1500 µs`).
+- **M10B-SHARED-FORCE:** Shared `TIM4` (`PD14`/`PD15`): simultaneous distinct `actuator.pwm_dir` duties (`0.25`/`0.75`), plus two `actuator.servo_pwm` where `release` forces one channel low via masked `CCMRx` force (D-67) while its sibling keeps pulsing.
+- **M10B-REVERSAL:** `5 kHz` PWM/DIR signed reversal over CDC `UartCommProto` (`0` DIR edges while PWM high, `≥ 1` full zero period before flip).
+- **M10B-DISARM:** Explicit `DISARM` over CDC drops active `5 kHz` PWM low in `≤ 10 ms` with `0` stray edges past `200 ms`.
+- **M10B-WATCHDOG:** `100 ms` command watchdog drops active `5 kHz` PWM low within `[98, 115] ms` with `last_disarm_reason == 2`.
+- **M10B-ENCODER:** 16-bit encoder (`TIM1` on `PE9`/`PA9`) exact counts across `±70,000` rollover (D-157), `500 kHz` `100,000`, `invert`, `1000 ns` glitch rejection (`400 ns` inline & burst), and `10000 ns` capped filter (`EncoderGlitchCapped` `arg0=10000, arg1=4266`, `800 kHz` rejected, `250 kHz` passes, D-156).
+- **M10B-CROSS-CLOCK:** Simultaneous `25 kHz` PWM + `50 Hz / 1500 µs` servo (`±0.2%` freq, `±1.0 µs` pulse), ordered H723 `TIME_PING` vs Pico `GET_CLOCK`, and `≥ 60 s` host `GET_CLOCK` sanity (`±0.5%`), closing M8's deferred fixture-timed check.
+

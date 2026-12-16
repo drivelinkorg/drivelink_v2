@@ -13,10 +13,11 @@ from . import h723_pins
 from .endpoints import find_port
 
 KNOWN_TAGS = frozenset({'bare', 'aux-pair', 'fixture', 'imu', 'motor', 'servo'})
-# Fixture `RESET_TARGET` ids per bound board (Fixture Protocol v3): the S3 main and aux EN lines and the
+# Fixture `RESET_TARGET` ids per bound board (Fixture Protocol v4): the S3 main and aux EN lines and the
 # WeAct H723 NRST (M9c, D-149).
 FIXTURE_RESET_TARGETS = {'main': 0, 'aux': 1, 'h723': 2}
 H723_FIXTURE_LED_PIN = 26
+H723_FIXTURE_ROLES = ('pwm', 'dir', 'pwm_b', 'servo', 'enc_a', 'enc_b')
 DEFAULT_INVENTORY_PATH = Path('bench.local.toml')
 _DEVICE_ID_RE = re.compile(r'^[0-9a-fA-F]{12}$')
 _H723_UID_RE = re.compile(r'^[0-9a-fA-F]{24}$')
@@ -136,15 +137,17 @@ class Inventory:
             raise KeyError(f'harness fixture role {role!r} is not declared in {self.path}')
         return self.harness.fixture_roles[role]
 
-    def fixture_qualification_reasons(self) -> list[str]:
+    def fixture_qualification_reasons(self, *, signals: bool = True) -> list[str]:
         reasons = self.unattended_pin_reasons(())
         if self.fixture is None or self.fixture.board_id is None:
             reasons.append('missing [fixture] board identity in inventory')
         if self.main.kind == 'h723':
-            # The H723 uses only the NRST line and the LED read (M9c), not the S3 harness.
+            # M9c recovery needs only NRST + LED; M10b measured signal runs also need fixture_roles.
             if self.fixture is not None and ('h723' not in self.fixture.reset_targets
                                              or self.fixture.led_pin is None):
-                reasons.append('missing [boards.<h723>.fixture] NRST and LED binding in inventory')
+                reasons.append(f'missing [boards.{self.main.name}.fixture] NRST and LED binding in inventory')
+            if signals and set(self.harness.fixture_roles) != set(H723_FIXTURE_ROLES):
+                reasons.append(f'missing [boards.{self.main.name}.harness.fixture_roles] signal map in inventory')
             return reasons
         if self.harness.revision != 'v1' or self.harness.fixture_roles != HARNESS_V1_SIGNAL_PINS:
             reasons.append('missing Harness v1 fixture_roles signal map in inventory')
@@ -326,7 +329,7 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
         board_table = boards_tbl[main_board.name]
         h723_harness = _require_table(board_table, 'harness', f'boards.{main_board.name}')
         pins = h723_harness.get('unconnected')
-        if not set(h723_harness) <= {'unconnected', 'roles'} or not isinstance(pins, list) or any(
+        if not set(h723_harness) <= {'unconnected', 'roles', 'fixture_roles'} or not isinstance(pins, list) or any(
             not isinstance(pin, str) or not re.fullmatch(r'P[A-E](?:[0-9]|1[0-5])', pin) for pin in pins
         ) or len(set(pins)) != len(pins):
             raise ValueError(f'boards.{main_board.name}.harness: expected unique STM32 unconnected pin names')
@@ -344,9 +347,44 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
             if pin in role_pins.values():
                 raise ValueError(f'boards.{main_board.name}.harness.roles: {pin} assigned twice')
             role_pins[role] = pin
+
+        h723_fix_pins: dict[str, str] = {}
+        if 'fixture_roles' in h723_harness:
+            h723_fixture_roles_raw = h723_harness['fixture_roles']
+            if not isinstance(h723_fixture_roles_raw, dict):
+                raise ValueError(f'boards.{main_board.name}.harness.fixture_roles: expected table of role = "Pxn"')
+            for role_name, pin in h723_fixture_roles_raw.items():
+                role = _require_nonempty_str(role_name, f'boards.{main_board.name}.harness.fixture_roles key')
+                if not isinstance(pin, str) or not re.fullmatch(r'P[A-E](?:[0-9]|1[0-5])', pin):
+                    raise ValueError(f'boards.{main_board.name}.harness.fixture_roles.{role}: invalid STM32 pin {pin!r}')
+                if pin in h723_fix_pins.values():
+                    raise ValueError(f'boards.{main_board.name}.harness.fixture_roles: {pin} assigned twice')
+                h723_fix_pins[role] = pin
+            if set(h723_fix_pins) != set(H723_FIXTURE_ROLES):
+                raise ValueError(
+                    f'boards.{main_board.name}.harness.fixture_roles must declare {list(H723_FIXTURE_ROLES)}'
+                )
+            shared = sorted(set(h723_fix_pins.values()).intersection((*pins, *role_pins.values())))
+            if shared:
+                raise ValueError(
+                    f'boards.{main_board.name}.harness.fixture_roles pins cannot overlap bare/unconnected pins: {shared}'
+                )
+            # Validate timer compatibility up front (shared pwm/pwm_b timer, servo timer, 16/32-bit encoder pair).
+            pwm_timers = {t for t, _ in h723_pins.timers(h723_fix_pins['pwm'])}
+            pwmb_timers = {t for t, _ in h723_pins.timers(h723_fix_pins['pwm_b'])}
+            if not pwm_timers.intersection(pwmb_timers):
+                raise ValueError(
+                    f'boards.{main_board.name}.harness.fixture_roles: pwm ({h723_fix_pins["pwm"]}) and '
+                    f'pwm_b ({h723_fix_pins["pwm_b"]}) share no usable timer'
+                )
+            if not h723_pins.timers(h723_fix_pins['servo']):
+                raise ValueError(f'boards.{main_board.name}.harness.fixture_roles.servo: no usable timer')
+            h723_pins.encoder_timer(h723_fix_pins['enc_a'], h723_fix_pins['enc_b'])
+
         harness = Harness(revision='none', stm32_unconnected=tuple(pins),
                           unconnected=tuple(h723_pins.code(pin) for pin in pins),
-                          roles={role: h723_pins.code(pin) for role, pin in role_pins.items()})
+                          roles={role: h723_pins.code(pin) for role, pin in role_pins.items()},
+                          fixture_roles={role: h723_pins.code(pin) for role, pin in h723_fix_pins.items()})
         equip_tbl = _require_table(board_table, 'equipment', f'boards.{main_board.name}')
     else:
         equip_tbl = _require_table(data, 'equipment', str(inv_path))

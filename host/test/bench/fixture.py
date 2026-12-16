@@ -1,4 +1,4 @@
-"""Host client, binary protocol v3 codec, and reduction helpers for the RP2350 HIL fixture."""
+"""Host client, binary protocol v4 codec, and reduction helpers for the RP2350 HIL fixture."""
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
@@ -15,9 +15,16 @@ from .endpoints import find_port
 if TYPE_CHECKING:
     from .inventory import Inventory
 
-PROTO_VERSION = 3
+PROTO_VERSION = 4
 CAPTURE_CYCLES_PER_TICK = 5
-MAX_CAPTURE_CHANNELS = 4
+MAX_CAPTURE_CHANNELS = 8
+MAX_ACTIVE_CAPTURE_CHANNELS = 4
+TARGET_MAIN_S3 = 0
+TARGET_H723 = 2
+H723_CAP_PWM = 4
+H723_CAP_DIR = 5
+H723_CAP_SERVO = 6
+H723_CAP_PWMB = 7
 MAX_BULK_EDGE_WORDS = 120
 MAX_PAYLOAD = 512
 FRAME_HEADER_LEN = 4
@@ -86,6 +93,7 @@ class Capability(IntFlag):
     QUADRATURE = 1 << 5
     CLOCK = 1 << 6
     H723_RESET = 1 << 7
+    H723_SIGNALS = 1 << 8
 
 
 class ResetAction(IntEnum):
@@ -115,6 +123,12 @@ class ChannelRole(IntEnum):
     UART_RX = 17
     H723_NRST = 18
     H723_LED = 19
+    H723_PWM_CAP = 20
+    H723_DIR_CAP = 21
+    H723_SERVO_CAP = 22
+    H723_PWMB_CAP = 23
+    H723_QUAD_A = 24
+    H723_QUAD_B = 25
 
 
 class ChannelKind(IntEnum):
@@ -633,7 +647,7 @@ _CHANNEL_SUMMARY_STRUCT = struct.Struct('<3B5IQ2IQ')
 
 
 def _decode_channel_summaries(payload: bytes, count: int, off: int) -> tuple[ChannelSummary, ...]:
-    if count > MAX_CAPTURE_CHANNELS or off + count * _CHANNEL_SUMMARY_STRUCT.size != len(payload):
+    if count > MAX_ACTIVE_CAPTURE_CHANNELS or off + count * _CHANNEL_SUMMARY_STRUCT.size != len(payload):
         raise FixtureError('channel summary list length mismatch')
     out = []
     for _ in range(count):
@@ -1287,15 +1301,17 @@ class FixtureClient:
         glitch_width_ns: int = 0,
         glitch_every_n: int = 0,
         glitch_chan_mask: int = 0,
+        target_id: int = TARGET_MAIN_S3,
     ) -> QuadStartResult:
         req = struct.pack(
-            '<Ib3IB',
+            '<Ib3I2B',
             edge_hz,
             dir,
             edge_count,
             glitch_width_ns,
             glitch_every_n,
             glitch_chan_mask,
+            target_id,
         )
         if self._quad_active:
             raise FixtureError('quad is active or its previous start is uncertain', status=Status.ERR_BUSY)
@@ -1323,8 +1339,10 @@ class FixtureClient:
         width_ns: int,
         gap_ns: int,
         count: int,
+        *,
+        target_id: int = TARGET_MAIN_S3,
     ) -> QuadGlitchResult:
-        req = struct.pack('<BIIH', chan_mask, width_ns, gap_ns, count)
+        req = struct.pack('<BIIHB', chan_mask, width_ns, gap_ns, count, target_id)
         est_s = count * (width_ns + gap_ns) / 1e9
         timeout = max(self.timeout_s, est_s + 2.0)
         if self._quad_active:
@@ -1343,6 +1361,8 @@ class FixtureClient:
         return result
 
     def capture_start(self, chan_mask: int, *, stream_bulk: bool = False) -> CaptureStartResult:
+        if chan_mask == 0 or chan_mask > 0xFF or ((chan_mask & 0x0F) and (chan_mask & 0xF0)):
+            raise FixtureError('capture mask must select a non-empty single bank (0x0F or 0xF0)', status=Status.ERR_BAD_ARG)
         flags = int(CaptureFlag.STREAM_BULK) if stream_bulk else 0
         req = struct.pack('<2B', chan_mask, flags)
         if self._capture_active:
@@ -1429,7 +1449,7 @@ def open_fixture_for_reset(inventory: Inventory, board: str = 'main') -> Iterato
     """Bind a declared reset target while holding the target's board lock, then the fixture lock.
 
     `board` is `main` or `aux` (S3 EN, `bench.lock`) or `h723` (the WeAct NRST, target 2,
-    `bench-h723.lock`, Fixture Protocol v3).
+    `bench-h723.lock`, Fixture Protocol v4).
     """
     from .lock import (BenchLock, board_lock_path, fixture_lock_path, require_board_access,
                        require_fixture_access)
