@@ -30,7 +30,7 @@ struct alignas(16384) CaptureRing {
     uint32_t words[kRingWords]{};
 };
 
-std::array<CaptureRing, kMaxCaptureChannels> g_rings{};
+std::array<CaptureRing, kMaxActiveCaptureChannels> g_rings{};
 
 struct ChannelState {
     bool active = false;
@@ -45,9 +45,14 @@ struct ChannelState {
     uint64_t last_flush_us = 0;
 };
 
-std::array<ChannelState, kMaxCaptureChannels> g_chans{};
-bool g_prog_loaded = false;
-uint g_prog_offset = 0;
+std::array<ChannelState, kMaxActiveCaptureChannels> g_chans{};
+bool g_pio0_loaded = false;
+uint g_pio0_offset = 0;
+bool g_pio2_loaded = false;
+uint g_pio2_offset = 0;
+PIO g_active_pio = pio0;
+uint g_active_prog_offset = 0;
+uint8_t g_chan_offset = 0;
 uint8_t g_active_mask = 0;
 bool g_stream_bulk = false;
 bool g_self_qual_mode = false;
@@ -67,28 +72,41 @@ bool captureExpired()
     return g_active_mask != 0U && time_us_64() - g_started_us >= kMaxCaptureUs;
 }
 
-void ensureProgramLoaded()
+uint ensureProgramLoaded(PIO pio)
 {
-    if (!g_prog_loaded) {
-        g_prog_offset = pio_add_program(pio0, &capture_edge_program);
-        g_prog_loaded = true;
+    if (pio == pio0) {
+        if (!g_pio0_loaded) {
+            g_pio0_offset = pio_add_program(pio0, &capture_edge_program);
+            g_pio0_loaded = true;
+        }
+        return g_pio0_offset;
     }
+    if (!g_pio2_loaded) {
+        g_pio2_offset = pio_add_program(pio2, &capture_edge_program);
+        g_pio2_loaded = true;
+    }
+    return g_pio2_offset;
 }
 
-bool startHardwareChannels(uint8_t chan_mask, const uint8_t *gpio_map, bool stream_bulk, uint8_t &initial_levels_out)
+bool startHardwareChannels(uint8_t chan_mask, const uint8_t *slot_gpios, bool stream_bulk, uint8_t &initial_levels_out)
 {
-    ensureProgramLoaded();
+    const bool h723_bank = (chan_mask & 0xF0U) != 0U;
+    g_active_pio = h723_bank ? pio2 : pio0;
+    g_chan_offset = h723_bank ? 4U : 0U;
+    g_active_prog_offset = ensureProgramLoaded(g_active_pio);
+    const uint8_t slot_mask = static_cast<uint8_t>((chan_mask >> g_chan_offset) & 0x0FU);
+
     initial_levels_out = 0U;
     g_stream_bulk = stream_bulk;
     uint32_t sm_mask = 0U;
     const uint64_t now_us = time_us_64();
 
-    for (uint8_t ch = 0; ch < kMaxCaptureChannels; ++ch) {
-        if ((chan_mask & (1U << ch)) == 0U) {
+    for (uint8_t slot = 0; slot < kMaxActiveCaptureChannels; ++slot) {
+        if ((slot_mask & (1U << slot)) == 0U) {
             continue;
         }
-        const uint8_t gpio = gpio_map[ch];
-        auto &st = g_chans[ch];
+        const uint8_t gpio = slot_gpios[slot];
+        auto &st = g_chans[slot];
         st.active = true;
         st.gpio = gpio;
         st.cpu_reads = 0U;
@@ -105,32 +123,32 @@ bool startHardwareChannels(uint8_t chan_mask, const uint8_t *gpio_map, bool stre
             st.dma_ch = dma_claim_unused_channel(true);
         }
 
-        const uint sm = ch;
-        pio_sm_set_enabled(pio0, sm, false);
-        pio_sm_clear_fifos(pio0, sm);
-        pio_sm_restart(pio0, sm);
+        const uint sm = slot;
+        pio_sm_set_enabled(g_active_pio, sm, false);
+        pio_sm_clear_fifos(g_active_pio, sm);
+        pio_sm_restart(g_active_pio, sm);
 
-        pio_sm_config cfg = capture_edge_program_get_default_config(g_prog_offset);
+        pio_sm_config cfg = capture_edge_program_get_default_config(g_active_prog_offset);
         sm_config_set_jmp_pin(&cfg, gpio);
         sm_config_set_in_shift(&cfg, false, false, 32);
         sm_config_set_fifo_join(&cfg, PIO_FIFO_JOIN_RX);
         sm_config_set_clkdiv(&cfg, 1.0f);
-        pio_sm_init(pio0, sm, g_prog_offset, &cfg);
+        pio_sm_init(g_active_pio, sm, g_active_prog_offset, &cfg);
 
-        pio_sm_exec(pio0, sm, pio_encode_mov_not(pio_x, pio_null));
+        pio_sm_exec(g_active_pio, sm, pio_encode_mov_not(pio_x, pio_null));
 
-        pio0->fdebug = (1U << (PIO_FDEBUG_RXSTALL_LSB + sm));
+        g_active_pio->fdebug = (1U << (PIO_FDEBUG_RXSTALL_LSB + sm));
 
         dma_channel_config dcfg = dma_channel_get_default_config(static_cast<uint>(st.dma_ch));
         channel_config_set_transfer_data_size(&dcfg, DMA_SIZE_32);
         channel_config_set_read_increment(&dcfg, false);
         channel_config_set_write_increment(&dcfg, true);
         channel_config_set_ring(&dcfg, true, kRingBytesLog2);
-        channel_config_set_dreq(&dcfg, pio_get_dreq(pio0, sm, false));
+        channel_config_set_dreq(&dcfg, pio_get_dreq(g_active_pio, sm, false));
         dma_channel_configure(static_cast<uint>(st.dma_ch),
                               &dcfg,
-                              g_rings[ch].words,
-                              &pio0->rxf[sm],
+                              g_rings[slot].words,
+                              &g_active_pio->rxf[sm],
                               dma_encode_transfer_count_with_self_trigger(kDmaTransferCount),
                               true);
 
@@ -140,25 +158,26 @@ bool startHardwareChannels(uint8_t chan_mask, const uint8_t *gpio_map, bool stre
     g_active_mask = chan_mask;
     const uint32_t irq_state = save_and_disable_interrupts();
     g_started_us = time_us_64();
-    pio_enable_sm_mask_in_sync(pio0, sm_mask);
+    pio_enable_sm_mask_in_sync(g_active_pio, sm_mask);
     restore_interrupts(irq_state);
 
     const absolute_time_t deadline = make_timeout_time_us(100U);
-    for (uint8_t ch = 0; ch < kMaxCaptureChannels; ++ch) {
-        if ((chan_mask & (1U << ch)) == 0U) {
+    for (uint8_t slot = 0; slot < kMaxActiveCaptureChannels; ++slot) {
+        if ((slot_mask & (1U << slot)) == 0U) {
             continue;
         }
-        auto &st = g_chans[ch];
+        auto &st = g_chans[slot];
         while (committedWords(st) == 0U) {
             if (time_reached(deadline)) {
                 return false;
             }
         }
         __dmb();
-        const volatile uint32_t *ring = g_rings[ch].words;
+        const volatile uint32_t *ring = g_rings[slot].words;
         const uint8_t level = CaptureReducer::rawWordLevel(ring[0]);
-        initial_levels_out |= static_cast<uint8_t>(level << ch);
-        st.reducer.reset(ch, level);
+        const uint8_t logical_ch = static_cast<uint8_t>(g_chan_offset + slot);
+        initial_levels_out |= static_cast<uint8_t>(level << logical_ch);
+        st.reducer.reset(logical_ch, level);
         st.cpu_reads = 1U;
     }
     return true;
@@ -166,7 +185,7 @@ bool startHardwareChannels(uint8_t chan_mask, const uint8_t *gpio_map, bool stre
 
 void finishPendingPush(uint sm)
 {
-    uint pc = pio_sm_get_pc(pio0, sm) - g_prog_offset;
+    uint pc = pio_sm_get_pc(g_active_pio, sm) - g_active_prog_offset;
     uint push = 0U;
     if (pc >= capture_edge_offset_rise && pc <= capture_edge_offset_rise_push) {
         push = capture_edge_offset_rise_push;
@@ -178,31 +197,32 @@ void finishPendingPush(uint sm)
     // Complete only the already-detected edge. No more pin tests or X
     // decrements execute after the stop boundary.
     for (; pc <= push; ++pc) {
-        pio_sm_exec_wait_blocking(pio0, sm, capture_edge_program.instructions[pc]);
+        pio_sm_exec_wait_blocking(g_active_pio, sm, capture_edge_program.instructions[pc]);
     }
 }
 
 void stopHardwareChannels(bool drain_fifo = false)
 {
-    if (g_active_mask != 0U) {
-        pio_set_sm_mask_enabled(pio0, g_active_mask, false);
+    const uint8_t slot_mask = static_cast<uint8_t>((g_active_mask >> g_chan_offset) & 0x0FU);
+    if (slot_mask != 0U) {
+        pio_set_sm_mask_enabled(g_active_pio, slot_mask, false);
     }
-    for (uint8_t ch = 0; ch < kMaxCaptureChannels; ++ch) {
-        if ((g_active_mask & (1U << ch)) == 0U) {
+    for (uint8_t slot = 0; slot < kMaxActiveCaptureChannels; ++slot) {
+        if ((slot_mask & (1U << slot)) == 0U) {
             continue;
         }
-        auto &st = g_chans[ch];
+        auto &st = g_chans[slot];
         if (st.dma_ch >= 0) {
             if (drain_fifo) {
                 const absolute_time_t deadline = make_timeout_time_us(50U);
-                while (pio_sm_is_rx_fifo_full(pio0, ch) && !time_reached(deadline)) {
+                while (pio_sm_is_rx_fifo_full(g_active_pio, slot) && !time_reached(deadline)) {
                     tight_loop_contents();
                 }
-                finishPendingPush(ch);
-                while (!pio_sm_is_rx_fifo_empty(pio0, ch) && !time_reached(deadline)) {
+                finishPendingPush(slot);
+                while (!pio_sm_is_rx_fifo_empty(g_active_pio, slot) && !time_reached(deadline)) {
                     tight_loop_contents();
                 }
-                if (!pio_sm_is_rx_fifo_empty(pio0, ch)) {
+                if (!pio_sm_is_rx_fifo_empty(g_active_pio, slot)) {
                     st.reducer.addOverflow(1U);
                     ++st.bulk_dropped;
                 }
@@ -232,7 +252,7 @@ void stopHardwareChannels(bool drain_fifo = false)
     g_stream_bulk = false;
 }
 
-bool flushBulkStaging(ChannelState &st, uint8_t ch, bool final_flush, BulkEdgeEmitFn emit_fn, void *emit_ctx)
+bool flushBulkStaging(ChannelState &st, uint8_t logical_ch, bool final_flush, BulkEdgeEmitFn emit_fn, void *emit_ctx)
 {
     if (st.bulk.packet().count == 0U && !final_flush) {
         return true;
@@ -241,7 +261,7 @@ bool flushBulkStaging(ChannelState &st, uint8_t ch, bool final_flush, BulkEdgeEm
         return false;
     }
     BulkEdgeStreamPacket pkt = st.bulk.packet();
-    pkt.chan = ch;
+    pkt.chan = logical_ch;
     pkt.flags = final_flush ? static_cast<uint8_t>(BulkEdgeFinalFlush) : uint8_t{0};
     pkt.dropped = st.bulk_dropped;
     if (!emit_fn(pkt, emit_ctx)) {
@@ -252,7 +272,7 @@ bool flushBulkStaging(ChannelState &st, uint8_t ch, bool final_flush, BulkEdgeEm
     return true;
 }
 
-void drainChannel(uint8_t ch,
+void drainChannel(uint8_t slot,
                   uint32_t max_words,
                   bool stopped,
                   BulkEdgeEmitFn emit_fn,
@@ -261,13 +281,14 @@ void drainChannel(uint8_t ch,
                   size_t *edges_count,
                   size_t edges_cap)
 {
-    auto &st = g_chans[ch];
+    auto &st = g_chans[slot];
     if ((!st.active && !stopped) || st.dma_ch < 0) {
         return;
     }
-    const uint32_t stall_bit = 1U << (PIO_FDEBUG_RXSTALL_LSB + ch);
-    if ((pio0->fdebug & stall_bit) != 0U) {
-        pio0->fdebug = stall_bit;
+    const uint8_t logical_ch = static_cast<uint8_t>(g_chan_offset + slot);
+    const uint32_t stall_bit = 1U << (PIO_FDEBUG_RXSTALL_LSB + slot);
+    if ((g_active_pio->fdebug & stall_bit) != 0U) {
+        g_active_pio->fdebug = stall_bit;
         st.reducer.addOverflow(1U);
         st.bulk_dropped += 1U;
     }
@@ -285,7 +306,7 @@ void drainChannel(uint8_t ch,
         return stopped ? st.dma_writes : committedWords(st);
     };
     const uint32_t limit = producerCount();
-    const volatile uint32_t *ring = g_rings[ch].words;
+    const volatile uint32_t *ring = g_rings[slot].words;
     while (max_words > 0U && st.cpu_reads < limit) {
         dropOverrun(producerCount());
         if (st.cpu_reads >= limit) {
@@ -307,7 +328,7 @@ void drainChannel(uint8_t ch,
                 edges_out[(*edges_count)++] = edge;
             }
             if (emit_fn && !st.bulk.append(edge)) {
-                if (!flushBulkStaging(st, ch, false, emit_fn, emit_ctx)) {
+                if (!flushBulkStaging(st, logical_ch, false, emit_fn, emit_ctx)) {
                     st.bulk_dropped += st.bulk.packet().count;
                     st.bulk.clear();
                 }
@@ -318,7 +339,7 @@ void drainChannel(uint8_t ch,
     }
 
     if (emit_fn && !stopped && (time_us_64() - st.last_flush_us) >= kBulkFlushIntervalUs) {
-        flushBulkStaging(st, ch, false, emit_fn, emit_ctx);
+        flushBulkStaging(st, logical_ch, false, emit_fn, emit_ctx);
     }
 }
 
@@ -352,13 +373,14 @@ CaptureStartResponse captureStartExecute(const CaptureStartRequest &req)
         rsp.status = st;
         return rsp;
     }
-    std::array<uint8_t, kMaxCaptureChannels> gpio_map{};
-    for (uint8_t ch = 0; ch < kMaxCaptureChannels; ++ch) {
-        gpio_map[ch] = captureChannelGpio(ch);
+    std::array<uint8_t, kMaxActiveCaptureChannels> slot_gpios{};
+    const uint8_t offset = (req.chan_mask & 0xF0U) != 0U ? 4U : 0U;
+    for (uint8_t slot = 0; slot < kMaxActiveCaptureChannels; ++slot) {
+        slot_gpios[slot] = captureChannelGpio(static_cast<uint8_t>(offset + slot));
     }
     uint8_t init_levels = 0U;
     g_self_qual_mode = false;
-    if (!startHardwareChannels(req.chan_mask, gpio_map.data(),
+    if (!startHardwareChannels(req.chan_mask, slot_gpios.data(),
                                (req.flags & CaptureFlagStreamBulk) != 0U, init_levels)) {
         captureForceStop();
         rsp.status = Status::ErrBusy;
@@ -386,25 +408,28 @@ CaptureStopResponse captureStopExecute(BulkEdgeEmitFn emit_fn, void *emit_ctx)
         rsp.status = Status::ErrBusy;
         return rsp;
     }
-    const uint8_t mask = g_active_mask;
+    const PIO active_pio = g_active_pio;
+    const uint8_t offset = g_chan_offset;
+    const uint8_t slot_mask = static_cast<uint8_t>((g_active_mask >> offset) & 0x0FU);
     const BulkEdgeEmitFn emit = g_stream_bulk ? emit_fn : nullptr;
     const uint32_t irq_state = save_and_disable_interrupts();
-    pio_set_sm_mask_enabled(pio0, mask, false);
+    pio_set_sm_mask_enabled(active_pio, slot_mask, false);
     rsp.stop_uptime_us = time_us_64();
     restore_interrupts(irq_state);
     stopHardwareChannels(true);
     pinGuard().setCaptureMask(0U);
     rsp.status = Status::Ok;
 
-    for (uint8_t ch = 0; ch < kMaxCaptureChannels; ++ch) {
-        if ((mask & (1U << ch)) == 0U) {
+    for (uint8_t slot = 0; slot < kMaxActiveCaptureChannels; ++slot) {
+        if ((slot_mask & (1U << slot)) == 0U) {
             continue;
         }
-        drainChannel(ch, kRingWords, true, emit, emit_ctx, nullptr, nullptr, 0U);
-        if (emit && !flushBulkStaging(g_chans[ch], ch, true, emit, emit_ctx)) {
+        const uint8_t logical_ch = static_cast<uint8_t>(offset + slot);
+        drainChannel(slot, kRingWords, true, emit, emit_ctx, nullptr, nullptr, 0U);
+        if (emit && !flushBulkStaging(g_chans[slot], logical_ch, true, emit, emit_ctx)) {
             rsp.status = Status::ErrBusy;
         }
-        rsp.channels[rsp.count++] = g_chans[ch].reducer.snapshot(false);
+        rsp.channels[rsp.count++] = g_chans[slot].reducer.snapshot(false);
     }
     return rsp;
 }
@@ -423,13 +448,14 @@ CaptureReadResponse captureReadExecute(const CaptureReadRequest &req, BulkEdgeEm
         return rsp;
     }
 
-    for (uint8_t ch = 0; ch < kMaxCaptureChannels; ++ch) {
-        if ((req.chan_mask & (1U << ch)) == 0U) {
+    const uint8_t slot_mask = static_cast<uint8_t>((req.chan_mask >> g_chan_offset) & 0x0FU);
+    for (uint8_t slot = 0; slot < kMaxActiveCaptureChannels; ++slot) {
+        if ((slot_mask & (1U << slot)) == 0U) {
             continue;
         }
-        drainChannel(ch, kRingWords, false, g_stream_bulk ? emit_fn : nullptr,
+        drainChannel(slot, kRingWords, false, g_stream_bulk ? emit_fn : nullptr,
                      emit_ctx, nullptr, nullptr, 0U);
-        rsp.channels[rsp.count++] = g_chans[ch].reducer.snapshot(req.reset_summary != 0U);
+        rsp.channels[rsp.count++] = g_chans[slot].reducer.snapshot(req.reset_summary != 0U);
     }
     rsp.status = Status::Ok;
     rsp.uptime_us = time_us_64();
@@ -445,9 +471,10 @@ void capturePoll(BulkEdgeEmitFn emit_fn, void *emit_ctx)
         captureForceStop();
         return;
     }
-    for (uint8_t ch = 0; ch < kMaxCaptureChannels; ++ch) {
-        if ((g_active_mask & (1U << ch)) != 0U) {
-            drainChannel(ch, kCopyWords, false, g_stream_bulk ? emit_fn : nullptr,
+    const uint8_t slot_mask = static_cast<uint8_t>((g_active_mask >> g_chan_offset) & 0x0FU);
+    for (uint8_t slot = 0; slot < kMaxActiveCaptureChannels; ++slot) {
+        if ((slot_mask & (1U << slot)) != 0U) {
+            drainChannel(slot, kCopyWords, false, g_stream_bulk ? emit_fn : nullptr,
                          emit_ctx, nullptr, nullptr, 0U);
         }
     }
@@ -462,18 +489,18 @@ void captureForceStop()
 
 bool selfQualCaptureStart(const uint8_t *pins, uint8_t count, SelfQualCaptureSession &session)
 {
-    if (!pins || count == 0U || count > kMaxCaptureChannels || g_active_mask != 0U) {
+    if (!pins || count == 0U || count > kMaxActiveCaptureChannels || g_active_mask != 0U) {
         return false;
     }
-    std::array<uint8_t, kMaxCaptureChannels> gpio_map{};
+    std::array<uint8_t, kMaxActiveCaptureChannels> slot_gpios{};
     uint8_t mask = 0U;
     for (uint8_t i = 0; i < count; ++i) {
-        gpio_map[i] = pins[i];
+        slot_gpios[i] = pins[i];
         mask |= static_cast<uint8_t>(1U << i);
     }
     uint8_t init_levels = 0U;
     g_self_qual_mode = true;
-    if (!startHardwareChannels(mask, gpio_map.data(), false, init_levels)) {
+    if (!startHardwareChannels(mask, slot_gpios.data(), false, init_levels)) {
         captureForceStop();
         return false;
     }
@@ -495,7 +522,7 @@ void selfQualCaptureDrain(SelfQualCaptureSession &session,
 
 ChannelSummary selfQualCaptureSummary(uint8_t chan_idx)
 {
-    if (chan_idx >= kMaxCaptureChannels) {
+    if (chan_idx >= kMaxActiveCaptureChannels) {
         return ChannelSummary{};
     }
     return g_chans[chan_idx].reducer.summary();
@@ -503,7 +530,7 @@ ChannelSummary selfQualCaptureSummary(uint8_t chan_idx)
 
 uint32_t selfQualCaptureHighCount(uint8_t chan_idx)
 {
-    if (chan_idx >= kMaxCaptureChannels) {
+    if (chan_idx >= kMaxActiveCaptureChannels) {
         return 0U;
     }
     return g_chans[chan_idx].reducer.highCount();

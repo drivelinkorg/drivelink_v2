@@ -6,7 +6,7 @@
 
 namespace drivelink::fixture {
 
-inline constexpr uint16_t kProtocolVersion = 3;
+inline constexpr uint16_t kProtocolVersion = 4;
 inline constexpr size_t kFrameHeaderLen = 4; // msg_type(1) + seq(2) + flags(1)
 inline constexpr size_t kFrameCrcLen = 2;
 inline constexpr size_t kMaxPayload = 512;
@@ -15,7 +15,8 @@ inline constexpr size_t kMaxCobsFrameBytes = kMaxFrameBytes + (kMaxFrameBytes / 
 inline constexpr size_t kMaxWirePacketBytes = kMaxCobsFrameBytes + 1U; // 522 (+ trailing 0x00)
 
 inline constexpr uint32_t kCaptureCyclesPerTick = 5U; // 30.0 MHz @ 150 MHz sys_clk (33.33 ns/tick)
-inline constexpr size_t kMaxCaptureChannels = 4;
+inline constexpr size_t kMaxCaptureChannels = 8;
+inline constexpr size_t kMaxActiveCaptureChannels = 4;
 inline constexpr size_t kMaxBulkEdgeWords = 120; // 16 + 120*4 = 496 B <= 512 B
 
 inline constexpr size_t kBoardIdLen = 8;
@@ -28,7 +29,7 @@ inline constexpr uint32_t kRebootToBootselMagic = 0xB0075E11U;
 inline constexpr uint16_t kMaxResetPulseMs = 5000U;
 inline constexpr uint16_t kMaxBootHoldMs = 5000U;
 inline constexpr uint32_t kMinQuadEdgeHz = 1U;
-inline constexpr uint32_t kMaxQuadEdgeHz = 500000U;
+inline constexpr uint32_t kMaxQuadEdgeHz = 1000000U;
 inline constexpr uint32_t kMinGlitchWidthNs = 20U;
 inline constexpr uint32_t kMaxGlitchWidthNs = 50000U;
 inline constexpr uint32_t kMinGlitchGapNs = 100U;
@@ -95,6 +96,7 @@ enum Capability : uint32_t {
     CapQuadrature = 1U << 5,
     CapClock = 1U << 6,
     CapH723Reset = 1U << 7,
+    CapH723Signals = 1U << 8,
 };
 
 enum class ResetAction : uint8_t {
@@ -131,6 +133,12 @@ enum class ChannelRole : uint8_t {
     UartRx = 17,
     H723Nrst = 18,
     H723Led = 19,
+    H723PwmCap = 20,
+    H723DirCap = 21,
+    H723ServoCap = 22,
+    H723PwmBCap = 23,
+    H723QuadA = 24,
+    H723QuadB = 25,
 };
 
 enum class ChannelKind : uint8_t {
@@ -273,6 +281,7 @@ struct QuadStartRequest {
     uint32_t glitch_width_ns = 0;
     uint32_t glitch_every_n = 0;
     uint8_t glitch_chan_mask = 0;
+    uint8_t target_id = 0;
 };
 
 struct QuadStartResponse {
@@ -302,6 +311,7 @@ struct QuadGlitchRequest {
     uint32_t width_ns = 0;
     uint32_t gap_ns = 0;
     uint16_t count = 0;
+    uint8_t target_id = 0;
 };
 
 struct QuadGlitchResponse {
@@ -342,7 +352,7 @@ struct CaptureStopResponse {
     Status status = Status::Ok;
     uint64_t stop_uptime_us = 0;
     uint8_t count = 0;
-    std::array<ChannelSummary, kMaxCaptureChannels> channels{};
+    std::array<ChannelSummary, kMaxActiveCaptureChannels> channels{};
 };
 
 struct CaptureReadRequest {
@@ -354,7 +364,7 @@ struct CaptureReadResponse {
     Status status = Status::Ok;
     uint64_t uptime_us = 0;
     uint8_t count = 0;
-    std::array<ChannelSummary, kMaxCaptureChannels> channels{};
+    std::array<ChannelSummary, kMaxActiveCaptureChannels> channels{};
 };
 
 struct BulkEdgeStreamPacket {
