@@ -542,6 +542,15 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-16, M10a (`multi_controller-phase-m10a`) left the WeAct
+MiniSTM32H723 (`13003b000251353036343835`, `COM10`) on its loader and normal
+app from `fe0b43d` (full `bench_fw.py h723 --erase` from `8131a5a`, then the
+runner's app updates; app build `714267d1d27b20c8`), protocol `v14`, its saved
+`1000/100 Hz` loops-only layout, disarmed. Its inventory declares the ten M10a
+roles unconnected. An app built after M9c needs a loader from M9c on: the V9
+(`2aa6a2a`) loader held both `8131a5a` and `main` apps at 8 blinks until the
+full flash. The main S3 and the Pico fixture were not connected.
+
 On 2026-12-15, ESP32-S3 images **V9** (`esp32s3_images-phase-V9`, `2aa6a2a3`) left the unloaded main ESP32-S3 (`1cdbd446ff38`, `COM3`, 4 MB partition table `capacity 2031616`) running confirmed `normal` `esp32s3-r8-xip` (`0.3.2+g2aa6a2a`, `build_id` `cc7a1baa07c42366`, protocol `v14`, `closed_groups 3`, `flags 4`, `slot 0`) with its saved `1000/100 Hz` loops-only layout, `watchdog_ms 200`, disarmed (`arm_state 0`, `flags 0`, `active_errors 0`, `bench-crash` refused `1, 9`). It also flashed the WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`) over ROM DFU (`bench_fw.py h723 --erase`, full loader + app) to V6 normal `stm32h723` (`0.3.2+g2aa6a2a`, `build_id` `ee24d9bcafb5c3da`, protocol `v14`, `slot 1`) with its saved `1000/100 Hz` loops-only layout, disarmed. See [hardware-log.md](hardware-log.md).
 
 On 2026-12-14 the M8 S3 nightly on COM3 finished on the verified normal
@@ -885,12 +894,12 @@ bench shows.
 
 ## M10a H723 bare pin cases
 
-**Pending:** `hil.py run --board h723 --suite bare` twice, under per-run pin
-approval, before the H723 standing approval (D-159). The WeAct must be
-unloaded, disarmed, with the drive supply off, and every role pin in
-`[boards.h723.harness.roles]` must be one you have checked is physically
-unconnected (see `docs/bench.example.toml`). Signals only; M10b measures the
-pins.
+Ran on 2026-12-16, both pass at `d45a257` and `fe0b43d` under per-run
+approval ([hardware log](hardware-log.md)); they qualified the H723's standing
+pin approval (D-55, [bench.md](../docs/bench.md#hil-pin-approval)). The WeAct
+was unloaded, disarmed, drive supply off, with the roles PB0, PC0, PB1, PC1,
+PE9, PA0, PA1, PB5, PB10 and PA2 checked physically unconnected. Signals only;
+M10b measures the pins.
 
 - **HIL-H723-MOTOR:** `actuator.pwm_dir` and `feedback.quadrature` on timer
   pins with a cascade controller (motor_smoke `--no-motor`): forced while
