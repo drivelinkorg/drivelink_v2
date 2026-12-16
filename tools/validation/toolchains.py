@@ -110,6 +110,12 @@ def windows_ccache_dir(env=None):
     return Path(local_app_data) / 'drivelink' / 'tools' / f'ccache-{config.CCACHE_WIN_VERSION}'
 
 
+def windows_ccache_exe(env=None):
+    """Return the pinned executable path used by the CI cache action."""
+    directory = windows_ccache_dir(env)
+    return directory / 'ccache.exe' if directory is not None else None
+
+
 def windows_arm_dir(env=None):
     src = os.environ if env is None else env
     local_app_data = src.get('LOCALAPPDATA', '')

@@ -1,4 +1,10 @@
 """Tests for CI workflow timeouts, push triggers, and compiler/FetchContent cache gates."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+from textwrap import dedent
+import tempfile
 import unittest
 
 from ._helpers import parse_yaml_subset
@@ -145,6 +151,27 @@ class WorkflowCacheTest(unittest.TestCase):
         for var in ('CCACHE_DIR', 'CCACHE_BASEDIR', 'CCACHE_NOHASHDIR', 'CCACHE_COMPILERCHECK',
                     'CCACHE_MAXSIZE', 'DRIVELINK_CCACHE_BIN', 'IDF_CCACHE_ENABLE'):
             self.assertIn(var, config_text)
+
+    def test_windows_ccache_action_configures_pinned_executable(self):
+        step = next(step for step in self.action['runs']['steps'] if step.get('id') == 'config-win')
+        script = dedent(step['run']).split("@'\n", 1)[1].split("\n'@ | python -", 1)[0]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            ccache = root / 'drivelink' / 'tools' / f'ccache-{config.CCACHE_WIN_VERSION}' / 'ccache.exe'
+            ccache.parent.mkdir(parents=True)
+            ccache.touch()
+            env_file = root / 'env'
+            outputs = root / 'outputs'
+            env = dict(os.environ, LOCALAPPDATA=folder, RUNNER_TEMP=folder,
+                       GITHUB_WORKSPACE=str(config.ROOT), GITHUB_RUN_ID='1', GITHUB_RUN_ATTEMPT='1',
+                       GITHUB_ENV=str(env_file), GITHUB_OUTPUT=str(outputs),
+                       INPUT_JOB='host-windows-tests', INPUT_OS='windows', INPUT_ARCH='amd64',
+                       INPUT_TOOLCHAIN='mingw', INPUT_TOOLCHAIN_FILE='', INPUT_MAX_SIZE='750M', INPUT_IDF='false')
+            result = subprocess.run([sys.executable, '-'], input=script, env=env,
+                                    text=True, capture_output=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f'DRIVELINK_CCACHE_BIN={ccache.as_posix()}', env_file.read_text().splitlines())
+            self.assertIn(f'bin={ccache.as_posix()}', outputs.read_text().splitlines())
 
     def test_fetchcontent_cache_wired_with_deps_key_and_tag_guard(self):
         changes = self.jobs['changes']
