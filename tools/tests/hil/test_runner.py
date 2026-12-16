@@ -912,8 +912,9 @@ class HilTest(unittest.TestCase):
 
     def test_wsl_run_holds_shared_lock_for_entire_lend(self):
         with patch.dict(os.environ, {LOCK_ENV: str(self.args.lock_path)}):
-            def lending(ctx, command):
+            def lending(ctx, command, *, lock_path):
                 self.assertEqual(command, ['fake-command'])
+                self.assertEqual(lock_path, self.args.lock_path.resolve())
                 held = BenchLock(bench_lock_path()).path.read_text(encoding='utf-8')
                 self.assertIn(os.environ[OWNER_ENV], held)  # the lent command may use the bench
                 with self.assertRaises(BenchLockError):
