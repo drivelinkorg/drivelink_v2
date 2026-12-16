@@ -300,8 +300,10 @@ in two other states, and its error names the state:
 In either state, hold K1 for 2 s until the LED blinks fast and the board
 resets into ROM DFU. If that does not reach ROM DFU, hold BOOT0 while pressing
 NRST. Then rerun the printed recovery command. It verifies the saved app,
-layout, settings, and disarm before clearing the record. Unattended recovery
-from these states needs fixture wiring to the H723's NRST and BOOT0 (M10).
+layout, settings, and disarm before clearing the record. With the M9c fixture
+binding (`[boards.h723.fixture]`, NRST on `GP22`), the runner reaches ROM DFU
+unattended through a double NRST inside the loader's window; BOOT0 is not
+wired, so without that binding these states need the steps above by hand.
 
 If S3 recovery cannot finish, for example because a full `bench_fw.py normal`
 flash moved the boot slot, restore by hand:
