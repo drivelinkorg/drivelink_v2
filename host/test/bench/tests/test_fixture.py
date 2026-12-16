@@ -1,4 +1,4 @@
-"""Offline tests for bench.fixture (COBS, CRC-16, protocol v2 codec, FixtureClient, and reductions)."""
+"""Offline tests for Fixture Protocol v4, signal cleanup, and trace reductions."""
 import struct
 import unittest
 from unittest import mock
@@ -30,6 +30,7 @@ from bench.fixture import (
     encode_frame,
     measure_watchdog_active_window,
     summarize_edges,
+    verify_bracketed_clock,
     verify_host_clock,
 )
 
@@ -87,7 +88,7 @@ def build_hello_payload(
     capabilities: int = (
         Capability.RESET_LINES | Capability.SELF_QUAL | Capability.REBOOT_BOOTSEL
         | Capability.CAPTURE | Capability.GPIO | Capability.QUADRATURE | Capability.CLOCK
-        | Capability.H723_RESET
+        | Capability.H723_RESET | Capability.H723_SIGNALS
     ),
     board_id: bytes = bytes.fromhex('4bda4c051b115dbb'),
     fw_version: str = '0.3.2+gtest',
@@ -96,6 +97,7 @@ def build_hello_payload(
         (ChannelRole.MAIN_EN, ChannelKind.RESET_OD, 18, 0xFF),
         (ChannelRole.H723_NRST, ChannelKind.RESET_OD, 22, 0xFF),
         (ChannelRole.H723_LED, ChannelKind.SENSE_IN, 26, 0xFF),
+        (ChannelRole.H723_PWM_CAP, ChannelKind.CAPTURE_IN, 4, 0xFF),
     ),
 ) -> bytes:
     fw_bytes = fw_version.encode('utf-8')
@@ -241,13 +243,14 @@ class FixtureClientTest(unittest.TestCase):
         stream = FakeSerialStream(handler)
         with FixtureClient(stream=stream, on_bulk=seen_bulk.append) as client:
             info = client.hello(expected_board_id='4BDA4C051B115DBB')
-            self.assertEqual(info.proto_ver, 3)
+            self.assertEqual(info.proto_ver, 4)
             self.assertTrue(info.capabilities & Capability.H723_RESET)
             self.assertEqual(info.sys_clk_hz, 150000000)
             self.assertEqual(info.capture_tick_hz, 30000000)
             self.assertEqual(info.board_id, '4bda4c051b115dbb')
             self.assertEqual(info.fw_version, '0.3.2+gtest')
-            self.assertEqual(len(info.channels), 4)
+            self.assertEqual(len(info.channels), 5)
+            self.assertTrue(info.capabilities & Capability.H723_SIGNALS)
             self.assertEqual(len(seen_bulk), 1)
             edges = client.drain_edges(0)
             self.assertEqual(edges, [CapturedEdge(0, 1, 0x10), CapturedEdge(0, 0, 0x100)])
@@ -268,8 +271,9 @@ class FixtureClientTest(unittest.TestCase):
             client.reboot_to_bootsel()
             self.assertEqual(seen_bootsel_magic, [REBOOT_TO_BOOTSEL_MAGIC])
 
-    def test_v2_clock_gpio_quad_capture_and_auto_stop_on_close(self):
+    def test_v4_clock_gpio_quad_capture_and_auto_stop_on_close(self):
         calls = []
+        seen_quad_targets = []
 
         def handler(frame):
             calls.append(MsgType(frame.msg_type))
@@ -277,7 +281,9 @@ class FixtureClientTest(unittest.TestCase):
                 return encode_frame(MsgType.GET_CLOCK_RSP, frame.seq, struct.pack('<BQI', Status.OK, 1234567, 150000000))
             if frame.msg_type == MsgType.GPIO_CONFIG_REQ:
                 pin, mode, lvl = struct.unpack('<3B', frame.payload)
-                if pin in (6, 7, 8, 18):
+                if pin in (4, 5, 6, 7, 8, 11, 18, 27) and mode == GpioMode.OUTPUT:
+                    return encode_frame(MsgType.GPIO_CONFIG_RSP, frame.seq, struct.pack('<4B', Status.ERR_BAD_ARG, pin, mode, 0))
+                if pin == 18:
                     return encode_frame(MsgType.GPIO_CONFIG_RSP, frame.seq, struct.pack('<4B', Status.ERR_BAD_ARG, pin, mode, 0))
                 return encode_frame(MsgType.GPIO_CONFIG_RSP, frame.seq, struct.pack('<4B', Status.OK, pin, mode, lvl))
             if frame.msg_type == MsgType.GPIO_READ_REQ:
@@ -287,14 +293,16 @@ class FixtureClientTest(unittest.TestCase):
                 pin, lvl = struct.unpack('<2B', frame.payload)
                 return encode_frame(MsgType.GPIO_WRITE_RSP, frame.seq, struct.pack('<3BQ', Status.OK, pin, lvl, 3000))
             if frame.msg_type == MsgType.QUAD_START_REQ:
-                hz, *_ = struct.unpack('<Ib3IB', frame.payload)
+                hz, *_, target_id = struct.unpack('<Ib3I2B', frame.payload)
+                seen_quad_targets.append(('start', target_id))
                 return encode_frame(MsgType.QUAD_START_RSP, frame.seq, struct.pack('<BIIQ', Status.OK, hz, 400, 4000))
             if frame.msg_type == MsgType.QUAD_STATUS_REQ:
                 return encode_frame(MsgType.QUAD_STATUS_RSP, frame.seq, struct.pack('<2BQII', Status.OK, 1, 500, 2, 0))
             if frame.msg_type == MsgType.QUAD_STOP_REQ:
                 return encode_frame(MsgType.QUAD_STOP_RSP, frame.seq, struct.pack('<BQII', Status.OK, 70000, 10, 0))
             if frame.msg_type == MsgType.QUAD_GLITCH_REQ:
-                _, w, _, cnt = struct.unpack('<BIIH', frame.payload)
+                _, w, _, cnt, target_id = struct.unpack('<BIIHB', frame.payload)
+                seen_quad_targets.append(('glitch', target_id))
                 return encode_frame(MsgType.QUAD_GLITCH_RSP, frame.seq, struct.pack('<BIHI', Status.OK, w, cnt, 0))
             if frame.msg_type == MsgType.CAPTURE_START_REQ:
                 mask, _ = struct.unpack('<2B', frame.payload)
@@ -331,20 +339,27 @@ class FixtureClientTest(unittest.TestCase):
             self.assertGreaterEqual(clk.rtt_s, 0.0)
             self.assertLess(clk.rtt_s, 1.0)
 
-            with self.assertRaises(FixtureError) as ctx:
-                client.gpio_config(6, GpioMode.OUTPUT)
-            self.assertEqual(ctx.exception.status, Status.ERR_BAD_ARG)
+            for ro_pin in (4, 6):
+                with self.assertRaises(FixtureError) as ctx:
+                    client.gpio_config(ro_pin, GpioMode.OUTPUT)
+                self.assertEqual(ctx.exception.status, Status.ERR_BAD_ARG)
 
-            cfg = client.gpio_config(4, GpioMode.OUTPUT, initial_level=1)
+            cfg = client.gpio_config(28, GpioMode.OUTPUT, initial_level=1)
             self.assertEqual(cfg.level, 1)
             self.assertEqual(client.gpio_read(0x40).levels_mask, 0x40)
-            self.assertEqual(client.gpio_write(4, 0).level, 0)
+            self.assertEqual(client.gpio_write(28, 0).level, 0)
 
-            gl = client.quad_glitch(0x01, 400, 5000, 12)
+            gl = client.quad_glitch(0x01, 400, 5000, 12, target_id=2)
             self.assertEqual(gl.emitted, 12)
-            qs = client.quad_start(100000, -1, edge_count=70000, glitch_width_ns=400, glitch_every_n=1000, glitch_chan_mask=1)
+            qs = client.quad_start(100000, -1, edge_count=70000, glitch_width_ns=400, glitch_every_n=1000,
+                                   glitch_chan_mask=1, target_id=2)
             self.assertEqual(qs.actual_edge_hz, 100000)
             self.assertTrue(client.quad_status().active)
+            self.assertEqual(seen_quad_targets, [('glitch', 2), ('start', 2)])
+
+            with self.assertRaises(FixtureError) as mixed_ctx:
+                client.capture_start(0x11)
+            self.assertEqual(mixed_ctx.exception.status, Status.ERR_BAD_ARG)
 
             cs = client.capture_start(0x01, stream_bulk=True)
             self.assertEqual(cs.active_mask, 0x01)
@@ -362,6 +377,31 @@ class FixtureClientTest(unittest.TestCase):
 
         self.assertIn(MsgType.CAPTURE_STOP_REQ, calls)
         self.assertIn(MsgType.QUAD_STOP_REQ, calls)
+
+    def test_v4_h723_pio2_capture_bank_channels_4_to_7(self):
+        def handler(frame):
+            if frame.msg_type == MsgType.CAPTURE_START_REQ:
+                mask, _ = struct.unpack('<2B', frame.payload)
+                return encode_frame(MsgType.CAPTURE_START_RSP, frame.seq, struct.pack('<2BQB', Status.OK, mask, 5000, 0x10))
+            if frame.msg_type == MsgType.CAPTURE_STOP_REQ:
+                s4 = build_channel_summary(chan=4, initial_level=0, final_level=0, edges=2, cycles=1, period_sum=1500, high_sum=750)
+                s7 = build_channel_summary(chan=7, initial_level=0, final_level=0, edges=0, cycles=0, period_sum=0, high_sum=0)
+                f4 = encode_frame(MsgType.BULK_EDGE_STREAM, 1,
+                                  struct.pack('<2BIHQ2I', 4, int(BulkEdgeFlag.FINAL_FLUSH), 0, 2, 0, 0x80000100, 0x000003EE))
+                f7 = encode_frame(MsgType.BULK_EDGE_STREAM, 2,
+                                  struct.pack('<2BIHQ', 7, int(BulkEdgeFlag.FINAL_FLUSH), 0, 0, 0))
+                rsp = encode_frame(MsgType.CAPTURE_STOP_RSP, frame.seq, struct.pack('<BQB', Status.OK, 9000, 2) + s4 + s7)
+                return f4 + f7 + rsp
+            raise AssertionError(f'unexpected msg_type {frame.msg_type}')
+
+        with FixtureClient(stream=FakeSerialStream(handler)) as client:
+            cs = client.capture_start(0x90, stream_bulk=True)
+            self.assertEqual(cs.active_mask, 0x90)
+            self.assertEqual(cs.initial_levels, 0x10)
+            stop = client.capture_stop()
+            self.assertEqual([ch.chan for ch in stop.channels], [4, 7])
+            self.assertEqual([e.tick64 for e in client.drain_edges(4)], [0x100, 0x3EE])
+            self.assertEqual(client.drain_edges(7), [])
 
     def test_uncertain_quad_start_attempts_stop_on_close(self):
         requests = []
@@ -431,7 +471,7 @@ class FixtureClientTest(unittest.TestCase):
         result = decode_capture_read_payload(struct.pack('<BQB', 0, 0xABCDEF0123, 1) + summary)
         self.assertEqual(result.channels[0].period_sum_ticks, 0x123456789)
         self.assertEqual(result.channels[0].high_sum_ticks, 0x1FEDCBA98)
-        for header in ((0, 2, 0, 0, 0), (4, 0, 0, 0, 0), (0, 0, 0, 0, 1)):
+        for header in ((0, 2, 0, 0, 0), (8, 0, 0, 0, 0), (0, 0, 0, 0, 1)):
             with self.assertRaises(FixtureError):
                 decode_bulk_edge_stream_payload(struct.pack('<2BIHQ', *header))
 
@@ -563,6 +603,57 @@ class FixtureReductionTest(unittest.TestCase):
             verify_host_clock(s, ClockReading(61_000_000, 125_000_000, 160.0, 0.002))
         with self.assertRaisesRegex(FixtureError, 'inconclusive'):
             verify_host_clock(s, ClockReading(6_000_000, 150_000_000, 105.0, 0.2), min_window_s=5.0)
+
+    def test_bracketed_clock_rejects_wrong_rate_and_wide_transport_window(self):
+        start = (100_000, 70_000, 101_000)
+        limits = dict(min_window_s=60.0, max_rel_err=0.005)
+        end = (60_600_000, 60_570_000, 60_601_000)
+        self.assertAlmostEqual(verify_bracketed_clock(start, end, **limits)['dt_target_s'], 60.5)
+        for failed_end in ((60_600_000, 60_000_000, 60_601_000),
+                           (60_600_000, 60_570_000, 61_000_000),
+                           (60_600_000, 70_000, 60_601_000)):
+            with self.subTest(end=failed_end), self.assertRaises(FixtureError):
+                verify_bracketed_clock(start, failed_end, **limits)
+
+    def test_signal_cleanup_attempts_capture_after_quad_stop_failure(self):
+        client = FixtureClient(stream=FakeSerialStream(lambda _: None))
+        client._quad_active = True
+        client._capture_active = True
+        with mock.patch.object(client, 'quad_stop', side_effect=FixtureError('quad stop uncertain')), \
+                mock.patch.object(client, 'capture_stop') as stop_capture, \
+                mock.patch.object(client, 'close') as close:
+            with self.assertRaisesRegex(FixtureError, 'quad stop uncertain'):
+                client.stop_signals()
+        stop_capture.assert_called_once_with()
+        close.assert_called_once_with()
+
+    def test_measured_safety_cases_require_a_live_pwm_train(self):
+        def train(start, periods):
+            return [CapturedEdge(4, level, t + offset)
+                    for t in range(start, start + periods * 200, 200)
+                    for level, offset in ((1, 0), (0, 100))]
+
+        common = dict(capture_tick_hz=1_000_000, capture_start_tick=0, expected_pwm_hz=5000)
+        direction = [CapturedEdge(5, 1, 1_200), CapturedEdge(5, 0, 3_200), CapturedEdge(5, 1, 5_200)]
+        segments = [train(start, 5) for start in (100, 2_100, 4_100, 6_100)]
+        reversal = dict(common, min_zero_period_s=0.0002, initial_pwm_level=0)
+        self.assertEqual(check_reversal_rule(sum(segments, []), direction, **reversal)['dir_transitions'], 3)
+        for missing in ([], sum(segments[:-1], [])):
+            with self.assertRaisesRegex(FixtureError, 'sustained'):
+                check_reversal_rule(missing, direction, **reversal)
+
+        disarm = dict(common, disarm_reply_ticks=(80_000, 82_000), observation_end_tick=390_000,
+                      initial_level=0)
+        self.assertAlmostEqual(check_disarm_to_safe(train(79_060, 6), **disarm), 0.00016)
+        with self.assertRaisesRegex(FixtureError, 'already inactive'):
+            check_disarm_to_safe(train(1_000, 5), **disarm)
+
+        watchdog = dict(common, stimulus_tick=0, shutdown_tick=115_000, observation_end_tick=400_000)
+        active, stray = measure_watchdog_active_window(train(1_000, 501), **watchdog)
+        self.assertAlmostEqual(active, 0.1001)
+        self.assertEqual(stray, 0)
+        with self.assertRaisesRegex(FixtureError, 'sustained'):
+            measure_watchdog_active_window(train(1_000, 1) + train(100_900, 1), **watchdog)
 
     def test_reversal_rule_and_safety_reducers(self):
         cap_hz = 30_000_000

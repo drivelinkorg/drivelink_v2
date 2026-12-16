@@ -509,7 +509,7 @@ dropped: the RP2350 fixture measures the outputs in M10b.
   declared unconnected pins (device signals only), and the standing-approval
   qualification. Gate: `fw-h723`, `native`, `gen`, `hil-unit`; two bare
   runs under per-run approval, then the approval wording.
-- M10b: the H723 fixture harness. Depends on M10a.
+- [M10b](phase-m10b.md): the H723 fixture harness. Depends on M10a.
   - Fixture Protocol v4 (ask first, D-149's rule): H723 capture channels and
     quadrature on two H723 lines, on the free Pico pins (`GP4`, `5`, `11`,
     `14`, `15`, `27`, `28`) and the free `pio2` state machines. Update

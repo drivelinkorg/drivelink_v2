@@ -101,11 +101,11 @@ TEST_CASE("fixture framing golden wire vectors match Python codec")
     }
 }
 
-TEST_CASE("fixture v3 control and bulk payload encode/decode round-trips")
+TEST_CASE("fixture v4 control and bulk payload encode/decode round-trips")
 {
     std::array<uint8_t, kMaxPayload> buf{};
 
-    SUBCASE("HELLO_RSP v3")
+    SUBCASE("HELLO_RSP v4")
     {
         HelloResponse rsp{};
         rsp.status = Status::Ok;
@@ -113,33 +113,39 @@ TEST_CASE("fixture v3 control and bulk payload encode/decode round-trips")
         rsp.sys_clk_hz = 150000000U;
         rsp.capture_tick_hz = 30000000U;
         rsp.capabilities = CapResetLines | CapSelfQual | CapRebootBootsel |
-                           CapCapture | CapGpio | CapQuadrature | CapClock | CapH723Reset;
+                           CapCapture | CapGpio | CapQuadrature | CapClock |
+                           CapH723Reset | CapH723Signals;
         rsp.board_id = {0x4B, 0xDA, 0x4C, 0x05, 0x1B, 0x11, 0x5D, 0xBB};
         const char *ver = "0.3.2+g1234567";
         rsp.fw_ver_len = static_cast<uint8_t>(std::strlen(ver));
         std::memcpy(rsp.fw_ver.data(), ver, rsp.fw_ver_len);
-        rsp.channel_count = 3;
+        rsp.channel_count = 4;
         rsp.channels[0] = {static_cast<uint8_t>(ChannelRole::LoopTx0), static_cast<uint8_t>(ChannelKind::SelfQualTx), 0, 0xFF};
         rsp.channels[1] = {static_cast<uint8_t>(ChannelRole::MainEn), static_cast<uint8_t>(ChannelKind::ResetOd), 18, 19};
         rsp.channels[2] = {static_cast<uint8_t>(ChannelRole::H723Led), static_cast<uint8_t>(ChannelKind::SenseIn), 26, 0xFF};
+        rsp.channels[3] = {static_cast<uint8_t>(ChannelRole::H723PwmCap), static_cast<uint8_t>(ChannelKind::CaptureIn), 4, 0xFF};
 
         const size_t plen = encodeHelloPayload(rsp, buf.data(), buf.size());
         REQUIRE(plen > 0);
         HelloResponse out{};
         REQUIRE(decodeHelloPayload(buf.data(), plen, out));
         CHECK(out.status == Status::Ok);
-        CHECK(out.proto_ver == 3);
+        CHECK(out.proto_ver == 4);
         CHECK((out.capabilities & CapH723Reset) != 0U);
+        CHECK((out.capabilities & CapH723Signals) != 0U);
         CHECK(out.sys_clk_hz == 150000000U);
         CHECK(out.capture_tick_hz == 30000000U);
         CHECK(out.capabilities == rsp.capabilities);
         CHECK(out.board_id == rsp.board_id);
         CHECK(out.fw_ver_len == rsp.fw_ver_len);
         CHECK(std::memcmp(out.fw_ver.data(), ver, out.fw_ver_len) == 0);
-        REQUIRE(out.channel_count == 3);
+        REQUIRE(out.channel_count == 4);
         CHECK(out.channels[2].role_id == 19);
         CHECK(out.channels[2].kind == 8);
         CHECK(out.channels[2].pin_a == 26);
+        CHECK(out.channels[3].role_id == 20);
+        CHECK(out.channels[3].kind == static_cast<uint8_t>(ChannelKind::CaptureIn));
+        CHECK(out.channels[3].pin_a == 4);
         CHECK(out.channels[0].pin_a == 0);
         CHECK(out.channels[1].role_id == static_cast<uint8_t>(ChannelRole::MainEn));
         CHECK(out.channels[1].pin_b == 19);
@@ -242,16 +248,18 @@ TEST_CASE("fixture v3 control and bulk payload encode/decode round-trips")
 
     SUBCASE("QUAD_START / STOP / STATUS / GLITCH round-trips")
     {
-        QuadStartRequest qreq{100000U, -1, 70000U, 400U, 1000U, 0x01U};
-        REQUIRE(encodeQuadStartPayload(qreq, buf.data(), buf.size()) == 18);
+        QuadStartRequest qreq{800000U, -1, 70000U, 400U, 1000U, 0x01U, static_cast<uint8_t>(TargetId::H723)};
+        REQUIRE(encodeQuadStartPayload(qreq, buf.data(), buf.size()) == 19);
         QuadStartRequest qout{};
-        REQUIRE(decodeQuadStartPayload(buf.data(), 18, qout));
-        CHECK(qout.edge_hz == 100000U);
+        REQUIRE(decodeQuadStartPayload(buf.data(), 19, qout));
+        CHECK(qout.edge_hz == 800000U);
         CHECK(qout.dir == -1);
         CHECK(qout.edge_count == 70000U);
         CHECK(qout.glitch_width_ns == 400U);
         CHECK(qout.glitch_every_n == 1000U);
         CHECK(qout.glitch_chan_mask == 0x01U);
+        CHECK(qout.target_id == static_cast<uint8_t>(TargetId::H723));
+        CHECK_FALSE(decodeQuadStartPayload(buf.data(), 18, qout));
 
         QuadStartResponse qsrsp{Status::Ok, 100000U, 400U, 555555ULL};
         REQUIRE(encodeQuadStartResponsePayload(qsrsp, buf.data(), buf.size()) == 17);
@@ -274,11 +282,13 @@ TEST_CASE("fixture v3 control and bulk payload encode/decode round-trips")
         CHECK(stout.active == 1);
         CHECK(stout.edges_emitted == 12345ULL);
 
-        QuadGlitchRequest greq{0x03U, 500U, 5000U, 20U};
-        REQUIRE(encodeQuadGlitchPayload(greq, buf.data(), buf.size()) == 11);
+        QuadGlitchRequest greq{0x03U, 500U, 5000U, 20U, static_cast<uint8_t>(TargetId::H723)};
+        REQUIRE(encodeQuadGlitchPayload(greq, buf.data(), buf.size()) == 12);
         QuadGlitchRequest gout{};
-        REQUIRE(decodeQuadGlitchPayload(buf.data(), 11, gout));
+        REQUIRE(decodeQuadGlitchPayload(buf.data(), 12, gout));
         CHECK(gout.count == 20U);
+        CHECK(gout.target_id == static_cast<uint8_t>(TargetId::H723));
+        CHECK_FALSE(decodeQuadGlitchPayload(buf.data(), 11, gout));
 
         QuadGlitchResponse grsp{Status::Ok, 500U, 20U, 0U};
         REQUIRE(encodeQuadGlitchResponsePayload(grsp, buf.data(), buf.size()) == 11);
@@ -324,7 +334,7 @@ TEST_CASE("fixture v3 control and bulk payload encode/decode round-trips")
         CHECK(crspout.channels[0].high_sum_ticks == 60000ULL);
 
         BulkEdgeStreamPacket bpkt{};
-        bpkt.chan = 0;
+        bpkt.chan = 6;
         bpkt.flags = BulkEdgeFinalFlush;
         bpkt.dropped = 0;
         bpkt.count = 3;

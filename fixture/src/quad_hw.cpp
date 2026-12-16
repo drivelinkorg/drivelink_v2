@@ -336,11 +336,23 @@ bool startQuadHardware(uint8_t base, uint32_t sys_clk_hz, const QuadStartRequest
     return startHardware(base, g_gen.isContinuousSteady() ? Feed::Steady : Feed::Scheduled, self_qual);
 }
 
+uint8_t quadBasePin(uint8_t target_id)
+{
+    if (target_id == static_cast<uint8_t>(TargetId::MainS3)) {
+        return pins::kQuadA;
+    }
+    if (target_id == static_cast<uint8_t>(TargetId::H723)) {
+        return pins::kH723QuadA;
+    }
+    return 0xFFU;
+}
+
 } // namespace
 
 void quadInit()
 {
     releasePinsHiZ(pins::kQuadA);
+    releasePinsHiZ(pins::kH723QuadA);
 }
 
 void quadPoll()
@@ -358,15 +370,16 @@ void quadPoll()
 QuadStartResponse quadStartExecute(uint32_t sys_clk_hz, const QuadStartRequest &req)
 {
     QuadStartResponse rsp{};
-    rsp.status = pinGuard().checkQuadStart();
+    rsp.status = pinGuard().checkQuadStart(req.target_id);
     if (rsp.status != Status::Ok) {
         return rsp;
     }
-    if (!startQuadHardware(pins::kQuadA, sys_clk_hz, req, false)) {
+    const uint8_t base = quadBasePin(req.target_id);
+    if (base == 0xFFU || !startQuadHardware(base, sys_clk_hz, req, false)) {
         rsp.status = Status::ErrBadArg;
         return rsp;
     }
-    pinGuard().setQuadActive(true);
+    pinGuard().setQuadActive(true, req.target_id);
     rsp.actual_edge_hz = g_gen.timing().actual_edge_hz;
     rsp.actual_glitch_ns = g_gen.timing().actual_glitch_ns;
     rsp.start_uptime_us = time_us_64();
@@ -407,15 +420,16 @@ QuadStatusResponse quadStatusExecute()
 QuadGlitchResponse quadGlitchExecute(uint32_t sys_clk_hz, const QuadGlitchRequest &req, bool (*poll_fn)())
 {
     QuadGlitchResponse rsp{};
-    rsp.status = pinGuard().checkQuadStart();
+    rsp.status = pinGuard().checkQuadStart(req.target_id);
     if (rsp.status != Status::Ok) {
         return rsp;
     }
-    if (!g_gen.configureGlitchBurst(sys_clk_hz, req) || !startHardware(pins::kQuadA, Feed::Burst, false)) {
+    const uint8_t base = quadBasePin(req.target_id);
+    if (base == 0xFFU || !g_gen.configureGlitchBurst(sys_clk_hz, req) || !startHardware(base, Feed::Burst, false)) {
         rsp.status = Status::ErrBadArg;
         return rsp;
     }
-    pinGuard().setQuadActive(true);
+    pinGuard().setQuadActive(true, req.target_id);
     const uint64_t expected_us = static_cast<uint64_t>(req.count) * (req.width_ns + req.gap_ns) / 1000U;
     const absolute_time_t deadline = make_timeout_time_us(expected_us + 500'000U);
     while (true) {

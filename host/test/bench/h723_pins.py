@@ -69,12 +69,21 @@ def timers(name_or_code, *, encoder=False, reserved=False):
                  and (not encoder or (t in ENCODER_TIMERS and ch in (1, 2))))
 
 
+def timer_for(pin, preferred: int | None = None, *, encoder: bool = False) -> int:
+    """Resolve one usable timer for `pin`, optionally selecting `preferred` on multi-timer pins."""
+    found = sorted({t for t, _ in timers(pin, encoder=encoder)})
+    if preferred is not None:
+        if preferred not in found:
+            raise ValueError(f'{pin}: preferred timer TIM{preferred} not available (found {found})')
+        return preferred
+    if len(found) != 1:
+        raise ValueError(f'{pin}: expected one usable timer, found {found}')
+    return found[0]
+
+
 def pwm_timer(pin) -> int:
     """The one usable timer of a PWM pin; ValueError when it has none or several."""
-    found = {t for t, _ in timers(pin)}
-    if len(found) != 1:
-        raise ValueError(f'{pin}: expected one usable timer, found {sorted(found)}')
-    return found.pop()
+    return timer_for(pin)
 
 
 def encoder_timer(pin_a, pin_b) -> int:

@@ -48,8 +48,11 @@ RUN_IMAGES = tuple(BUILDS)
 RELEASE_IMAGES = ('normal', GENERIC)
 # `recovery` is the H723's: its bare cases plus the fixture-driven recovery cases (M9c, D-153).
 SUITES = {'bare': IMAGES[:1], 'bare-bench': IMAGES[:2], 'nightly': IMAGES,
-          'aux-pair': (), 'fixture': IMAGES[:2], 'recovery': IMAGES[:1]}
-SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'recovery': 2, 'nightly': 3}
+          'aux-pair': (), 'fixture': IMAGES[:2], 'recovery': IMAGES[:1], 'nightly-recovery': IMAGES[:1]}
+SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'recovery': 2, 'fixture': 3, 'nightly': 4}
+H723_RECOVERY_SUITES = ('recovery', 'nightly-recovery')
+H723_RECOVERY_CASE = 'test_h723_recovery.py::'
+H723_FIXTURE_CASE = 'test_h723_fixture.py::'
 # Changed paths that never select a suite: docs, native and harness unit tests
 # (hil-unit and CI cover them), and unit tests of the bench scripts.
 AFFECTED_IGNORED = ('*.md', 'firmware/test/native/', 'host/test/hil/tests/', 'host/test/bench/tests/',
@@ -64,6 +67,7 @@ S3_HWCAPS = ('hwcaps/defs/boards/esp32s3_devkit.yaml', 'hwcaps/boards/board_esp3
 # (patterns, suite, pytest -k terms or None for the full suite); the first match wins.
 # A pattern ending in / is a prefix; * matches within one path segment.
 AFFECTED_RULES = (
+    (('fixture/', 'host/test/bench/fixture.py', 'host/test/hil/test_fixture.py'), 'fixture', None),
     (('host/test/hil/test_uart_comm.py', 'host/test/bench/uart_hil.py'), 'nightly', ('test_uart_comm',)),
     (('firmware/components/link/', 'firmware/platforms/esp_idf/uart_comm/',
       'firmware/test/uart_comm/', 'firmware/components/rtos_util/',
@@ -150,6 +154,12 @@ H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/co
                  'host/test/hil/conftest.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini',
                  'host/test/hil/*h723*', 'host/test/hil/*conformance*',
                  'tools/hil.py', 'tools/bench_fw.py', 'tools/h723_ota.py', 'tools/stamp_h723_descriptor.py')
+# H723 paths whose changes need the measured fixture suite (nightly, which also runs bare cases).
+H723_FIXTURE_AFFECTED = ('firmware/platforms/stm32/tim/', 'firmware/platforms/stm32/gpio/',
+                         'firmware/platforms/stm32/module_adapters/', 'firmware/components/mod_motor/',
+                         'firmware/components/mod_servo/', 'fixture/', 'host/test/bench/fixture.py',
+                         'host/test/bench/inventory.py', 'host/test/bench/h723_pins.py',
+                         'host/test/hil/conftest.py', 'host/test/hil/test_h723_fixture.py')
 # H723 paths whose changes need the recovery suite: the loader, the shared update library, the
 # OTA backend and the fixture's reset and LED paths. Not in the nightly.
 H723_RECOVERY_AFFECTED = (f'{config.FW_H723}/bootloader/', 'firmware/platforms/stm32/boot/',
@@ -215,7 +225,11 @@ def select_affected(base, *, worktree=False, files=None, kind='esp32s3'):
     terms = []
     matched = []
     notes = []
-    rules = (((H723_RECOVERY_AFFECTED, 'recovery', None), (H723_AFFECTED, 'bare', None)) if kind == 'h723'
+    suites = set()
+    recovery = False
+    rules = (((H723_FIXTURE_AFFECTED, 'nightly', None),
+              (H723_RECOVERY_AFFECTED, 'recovery', None),
+              (H723_AFFECTED, 'bare', None)) if kind == 'h723'
              else AFFECTED_RULES)
     for path in paths:
         if any(_match_pattern(path, pat) for pat in AFFECTED_IGNORED):
@@ -225,9 +239,12 @@ def select_affected(base, *, worktree=False, files=None, kind='esp32s3'):
         if rule_hit is None:
             continue
         matched.append(path)
+        if kind == 'h723' and any(_match_pattern(path, pat) for pat in H723_RECOVERY_AFFECTED):
+            recovery = True
         if kind != 'h723' and any(_match_pattern(path, pat) for pat in AFFECTED_GENERIC):
             generic = True
         rule_suite, rule_terms = rule_hit
+        suites.add(rule_suite)
         if SUITE_RANK[rule_suite] > SUITE_RANK[suite]:
             suite = rule_suite
         if rule_terms is None:
@@ -238,6 +255,10 @@ def select_affected(base, *, worktree=False, files=None, kind='esp32s3'):
             if note not in notes and any(_match_pattern(path, pat) for pat in patterns):
                 notes.append(note)
 
+    if recovery and suite == 'nightly':
+        suite = 'nightly-recovery'
+    if 'fixture' in suites and (len(suites) > 1 or generic):
+        suite = 'nightly'
     selection = {'base': base, 'worktree': bool(worktree), 'suite': suite, 'only': None, 'generic': generic,
                  'files': paths, 'matched': matched, 'notes': notes}
     if suite is None:
@@ -315,15 +336,17 @@ def selected(case, suite, kind='esp32s3'):
     needs = set(case['needs'])
     if suite == 'aux-pair':
         return 'aux-pair' in needs
-    if kind == 'h723' and 'fixture' in needs:
+    if suite == 'nightly-recovery' and kind != 'h723':
+        return False
+    if kind == 'h723' and case['nodeid'].startswith(H723_RECOVERY_CASE):
         # The recovery cases need the variant, fault and hang images that only the recovery suite builds.
-        return suite == 'recovery' and case['image'] in SUITES[suite] and needs <= {'bare', 'fixture'}
+        return suite in H723_RECOVERY_SUITES and case['image'] in SUITES[suite] and needs <= {'bare', 'fixture'}
     if suite == 'fixture':
         return 'fixture' in needs and case['image'] in SUITES[suite]
     if suite == 'recovery':  # the bare H723 cases run in the same run, on the restored A
         return kind == 'h723' and case['image'] in SUITES[suite] and needs <= {'bare'}
     return (case['image'] in SUITES[suite]
-            and (suite == 'nightly' or needs <= {'bare'}))
+            and (suite in ('nightly', 'nightly-recovery') or needs <= {'bare'}))
 
 
 def run_images(case, suite, kind='esp32s3', generic=False):
@@ -352,6 +375,8 @@ def case_deferrals(case, inventory, ports, args, image=None):
         reasons.append('missing equipment: ' + ', '.join(missing))
     if not ports['main']:
         reasons.append('main protocol port unavailable')
+    if case['nodeid'].startswith(H723_FIXTURE_CASE) and not getattr(args, 'confirm_pins', False):
+        reasons.append('pin-approval-required: pass --confirm-pins after verifying wired H723 fixture')
     if drives or pool:
         reasons.extend(inventory.unattended_pin_reasons(drives))
     if pool and len(inventory.pool_pins(pool[1])) < pool[0]:
@@ -608,12 +633,15 @@ class Run:
             self.report['run']['note'] = 'selected H723 CDC port unavailable'
         if not any(row['verdict'] == 'pending' for row in rows):
             return
-        fixture_pending = any(
-            'fixture' in case['needs'] and row['verdict'] == 'pending'
-            for (case, _), row in zip(cases, rows, strict=True)
-        )
+        pending_fixture = [
+            case for (case, _), row in zip(cases, rows, strict=True)
+            if 'fixture' in case['needs'] and row['verdict'] == 'pending'
+        ]
+        fixture_pending = bool(pending_fixture)
         if fixture_pending and fixture_selected:
-            fix_reasons = inventory.fixture_qualification_reasons()
+            needs_signals = any(not case['nodeid'].startswith(H723_RECOVERY_CASE)
+                                for case in pending_fixture)
+            fix_reasons = inventory.fixture_qualification_reasons(signals=needs_signals)
             if not ports.get('fixture'):
                 fix_reasons.append('fixture CDC port unavailable')
             if fix_reasons:
@@ -668,7 +696,16 @@ class Run:
                     group = [row for row in rows if row['image'] == mode and row['verdict'] == 'pending']
                     if group:
                         self.switch(mode)
-                        self.run_group(mode, group, f'{mode}-initial')
+                        if args.suite == 'nightly-recovery':
+                            recovery_rows = [row for row in group if row['id'].startswith(H723_RECOVERY_CASE)]
+                            normal_rows = [row for row in group if not row['id'].startswith(H723_RECOVERY_CASE)]
+                            if normal_rows:
+                                self.run_group(mode, normal_rows, f'{mode}-initial')
+                            if recovery_rows:
+                                self.verify(mode)
+                                self.run_group(mode, recovery_rows, f'{mode}-recovery')
+                        else:
+                            self.run_group(mode, group, f'{mode}-initial')
                         for index, row in enumerate(group, 1):
                             if row['verdict'] == 'fail':
                                 self.verify(mode)
@@ -690,7 +727,7 @@ class Run:
             mmap_file = self.directory / 'memory_map.json'
             shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', mmap_file)
             image_sha = file_sha(normal)
-            if self.args.suite == 'recovery':
+            if any(row['verdict'] == 'pending' and row['id'].startswith(H723_RECOVERY_CASE) for row in rows):
                 # Image B and the startup-fault images, beside normal.bin for --h723-images.
                 for mode in ('variant', 'fault', 'hang'):
                     self.note(f'Building H723 {mode} app')
@@ -764,8 +801,11 @@ class Run:
             argv += ['--firmware', firmware]
         for probe, path in self.probes.items():
             argv += [f'--probe-{probe}', str(path)]
-        if self.kind == 'h723' and self.args.suite == 'recovery':
+        recovery_group = self.kind == 'h723' and any(row['id'].startswith(H723_RECOVERY_CASE) for row in rows)
+        if recovery_group:
             argv += ['--h723-images', str(self.directory)]
+        if getattr(self.args, 'confirm_pins', False):
+            argv.append('--confirm-pins')
         if self.args.ota_baseline and mode != GENERIC:
             argv += ['--ota-baseline', str(self.args.ota_baseline.resolve()),
                      '--ota-candidate', str(self.args.ota_candidate.resolve())]
@@ -781,7 +821,7 @@ class Run:
             env[FIXTURE_LOCK_ENV] = str(self.fixture_lock.path)
             env[FIXTURE_OWNER_ENV] = self.fixture_lock.info.token
         # The recovery cases run several installs each, near-capacity one included.
-        timeout = 3 * 3600 if self.args.suite == 'recovery' else 1800
+        timeout = 3 * 3600 if recovery_group else 1800
         code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env)
         if not (batch / 'session.json').is_file() or not (batch / 'junit.xml').is_file():
             raise RuntimeError(f'{name}: pytest infrastructure failed (exit {code}); see {batch}')
@@ -816,7 +856,10 @@ class Run:
         try:
             if self.kind == 'h723':
                 self.flash.flash.allow_existing_dfu = self.recovery.get('mutated', True)
-                if (self.flash.flash.allow_existing_dfu and self.args.suite == 'recovery'
+                recovery_selected = any(row['id'].startswith(H723_RECOVERY_CASE) and row['verdict'] != 'deferred'
+                                        for row in self.report['tests'])
+                if (self.flash.flash.allow_existing_dfu and self.args.suite in H723_RECOVERY_SUITES
+                        and recovery_selected and self.fixture_lock is not None
                         and h723_reach_dfu(self.inventory, self.lock, self.directory / 'flash.log')):
                     self.note('The loader was holding; the fixture double NRST brought it into ROM DFU (D-150)')
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
@@ -947,6 +990,8 @@ def run(args):
     kind = selected_kind(args)
     if getattr(args, 'generic', False) and kind != 'esp32s3':
         raise ValueError(f'the {GENERIC} image is ESP32-S3 only')
+    if getattr(args, 'suite', None) == 'nightly-recovery' and kind != 'h723':
+        raise ValueError('nightly-recovery is H723 only')
     if affected_base is not None:
         selection = select_affected(affected_base, worktree=getattr(args, 'worktree', False), kind=kind)
         for note in selection['notes']:
@@ -1347,6 +1392,8 @@ def main(argv=None):
             command.add_argument('--ota-candidate', type=Path)
             command.add_argument('--build-host', action='store_true',
                                  help='validate and build Windows host tools while holding the bench lock')
+            command.add_argument('--confirm-pins', action='store_true',
+                                 help='confirm per-run approval to drive the wired H723 M10b fixture')
             command.add_argument('--ci-result', type=Path,
                                  help='write the bench outcome and exact report directory as JSON')
             command.add_argument('--generic', action='store_true',

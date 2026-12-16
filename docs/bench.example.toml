@@ -30,18 +30,31 @@ unconnected = []
 # be in unconnected. pwm and pwm_b share a timer, servo is on an advanced timer,
 # enc_a/enc_b are CH1/CH2 of an encoder timer, and the pwm_* probes are refused
 # at SET (another frequency on the shared timer, the encoder's timer, TIM5), so
-# they are never driven. host/test/bench/h723_pins.py lists the timer pins.
+# they are never driven. When wiring the M10b fixture harness, move bare `servo`
+# from PE9 to PA10 (TIM1 CH3) so PE9/PA9 remain free for 16-bit encoder capture.
 # [boards.h723.harness.roles]
 # pwm = "PB0"           # TIM3 CH3
 # dir = "PC0"
 # pwm_b = "PB1"         # TIM3 CH4
 # dir_b = "PC1"
-# servo = "PE9"         # TIM1 CH1
+# servo = "PA10"        # TIM1 CH3 (use PE9 when M10b harness is unwired)
 # enc_a = "PA0"         # TIM2 CH1
 # enc_b = "PA1"         # TIM2 CH2
 # pwm_freq = "PB5"      # TIM3 CH2
 # pwm_busy = "PB10"     # TIM2 CH3
 # pwm_reserved = "PA2"  # TIM5 CH3 (also TIM2 CH3, TIM15 CH1)
+
+# M10b measured fixture harness (Fixture Protocol v4, 330 ohm series resistors):
+# keep these six pins out of unconnected and bare [boards.h723.harness.roles].
+# The shared-timer case also requires the bare dir_b role on an unconnected pin.
+# Confirm each approved M10b run with tools/hil.py run --confirm-pins.
+# [boards.h723.harness.fixture_roles]
+# pwm = "PD14"          # TIM4 CH3 -> Pico GP4 (cap 4)
+# dir = "PC2"           # GPIO     -> Pico GP5 (cap 5)
+# pwm_b = "PD15"        # TIM4 CH4 -> Pico GP27 (cap 7)
+# servo = "PA3"         # TIM15 CH2 (MOE) -> Pico GP11 (cap 6)
+# enc_a = "PE9"         # TIM1 CH1 (16-bit) <- Pico GP14 (quad A)
+# enc_b = "PA9"         # TIM1 CH2 (16-bit) <- Pico GP15 (quad B)
 
 [boards.h723.equipment]
 # Add "fixture" (tags = ["bare", "fixture"]) together with [boards.h723.fixture]

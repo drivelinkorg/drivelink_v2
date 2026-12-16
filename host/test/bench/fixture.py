@@ -1,4 +1,4 @@
-"""Host client, binary protocol v3 codec, and reduction helpers for the RP2350 HIL fixture."""
+"""Host client, binary protocol v4 codec, and reduction helpers for the RP2350 HIL fixture."""
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
@@ -15,9 +15,16 @@ from .endpoints import find_port
 if TYPE_CHECKING:
     from .inventory import Inventory
 
-PROTO_VERSION = 3
+PROTO_VERSION = 4
 CAPTURE_CYCLES_PER_TICK = 5
-MAX_CAPTURE_CHANNELS = 4
+MAX_CAPTURE_CHANNELS = 8
+MAX_ACTIVE_CAPTURE_CHANNELS = 4
+TARGET_MAIN_S3 = 0
+TARGET_H723 = 2
+H723_CAP_PWM = 4
+H723_CAP_DIR = 5
+H723_CAP_SERVO = 6
+H723_CAP_PWMB = 7
 MAX_BULK_EDGE_WORDS = 120
 MAX_PAYLOAD = 512
 FRAME_HEADER_LEN = 4
@@ -86,6 +93,7 @@ class Capability(IntFlag):
     QUADRATURE = 1 << 5
     CLOCK = 1 << 6
     H723_RESET = 1 << 7
+    H723_SIGNALS = 1 << 8
 
 
 class ResetAction(IntEnum):
@@ -115,6 +123,12 @@ class ChannelRole(IntEnum):
     UART_RX = 17
     H723_NRST = 18
     H723_LED = 19
+    H723_PWM_CAP = 20
+    H723_DIR_CAP = 21
+    H723_SERVO_CAP = 22
+    H723_PWMB_CAP = 23
+    H723_QUAD_A = 24
+    H723_QUAD_B = 25
 
 
 class ChannelKind(IntEnum):
@@ -633,7 +647,7 @@ _CHANNEL_SUMMARY_STRUCT = struct.Struct('<3B5IQ2IQ')
 
 
 def _decode_channel_summaries(payload: bytes, count: int, off: int) -> tuple[ChannelSummary, ...]:
-    if count > MAX_CAPTURE_CHANNELS or off + count * _CHANNEL_SUMMARY_STRUCT.size != len(payload):
+    if count > MAX_ACTIVE_CAPTURE_CHANNELS or off + count * _CHANNEL_SUMMARY_STRUCT.size != len(payload):
         raise FixtureError('channel summary list length mismatch')
     out = []
     for _ in range(count):
@@ -721,6 +735,7 @@ def check_reversal_rule(
     min_zero_period_s: float,
     initial_pwm_level: int,
     capture_start_tick: int,
+    expected_pwm_hz: float | None = None,
 ) -> dict[str, float | int]:
     """Verify DIR never flips while PWM is high and follows at least `min_zero_period_s` of low PWM."""
     if capture_tick_hz <= 0 or not math.isfinite(min_zero_period_s) or min_zero_period_s <= 0:
@@ -758,6 +773,17 @@ def check_reversal_rule(
                 )
     if min_quiet_s is None:
         raise FixtureError('reversal rule check observed zero DIR transitions')
+    if expected_pwm_hz is not None:
+        # Each commanded direction must produce a steady train, including
+        # the intervals before the first flip and after the last one.
+        segment = []
+        for tick, kind, level in events:
+            if kind == 1:
+                _check_pwm_cadence(segment, capture_tick_hz, expected_pwm_hz)
+                segment.clear()
+            elif level == 1:
+                segment.append(tick)
+        _check_pwm_cadence(segment, capture_tick_hz, expected_pwm_hz)
     return {
         'dir_transitions': dir_transitions,
         'min_quiet_before_dir_s': min_quiet_s,
@@ -777,6 +803,16 @@ def _check_trace(
         level = edge.level
 
 
+def _check_pwm_cadence(rises: Sequence[int], tick_hz: int, pwm_hz: float) -> float:
+    """Require three complete periods at the commanded frequency, within 1%."""
+    if not math.isfinite(pwm_hz) or pwm_hz <= 0.0:
+        raise ValueError('expected PWM frequency must be positive')
+    period = tick_hz / pwm_hz
+    if len(rises) < 4 or any(abs(b - a - period) > period * 0.01 for a, b in zip(rises, rises[1:])):
+        raise FixtureError(f'expected a sustained {pwm_hz:g} Hz PWM train')
+    return period
+
+
 def measure_watchdog_active_window(
     pwm_edges: Sequence[CapturedEdge],
     *,
@@ -785,6 +821,7 @@ def measure_watchdog_active_window(
     stimulus_tick: int,
     shutdown_tick: int,
     observation_end_tick: int,
+    expected_pwm_hz: float | None = None,
 ) -> tuple[float, int]:
     """Return the active time and edges after an independently established shutdown boundary."""
     if capture_tick_hz <= 0 or not capture_start_tick <= stimulus_tick < shutdown_tick < observation_end_tick:
@@ -797,6 +834,8 @@ def measure_watchdog_active_window(
         raise FixtureError('watchdog check lacks a complete active PWM interval')
     if any(edge.tick64 < stimulus_tick for edge in pwm_edges):
         raise FixtureError('PWM was active before the watchdog stimulus')
+    if expected_pwm_hz is not None:
+        _check_pwm_cadence([edge.tick64 for edge in active if edge.level], capture_tick_hz, expected_pwm_hz)
     stray = sum(edge.tick64 > shutdown_tick for edge in pwm_edges)
     return ((active[-1].tick64 - active[0].tick64) / capture_tick_hz, stray)
 
@@ -810,6 +849,7 @@ def check_disarm_to_safe(
     capture_tick_hz: int,
     initial_level: int,
     max_latency_s: float = 0.010,
+    expected_pwm_hz: float | None = None,
 ) -> float:
     """Verify the latest possible PWM latency against reply bounds in fixture capture ticks."""
     earliest, latest = disarm_reply_ticks
@@ -821,6 +861,11 @@ def check_disarm_to_safe(
     if not pwm_edges or pwm_edges[-1].level != 0:
         raise FixtureError('DISARM-to-safe check lacks a falling edge or ended high')
     last_fall = pwm_edges[-1].tick64
+    if expected_pwm_hz is not None:
+        rises = [edge.tick64 for edge in pwm_edges if edge.level and edge.tick64 <= earliest]
+        period = _check_pwm_cadence(rises, capture_tick_hz, expected_pwm_hz)
+        if earliest - rises[-1] > period * 1.01:
+            raise FixtureError('PWM was already inactive before the DISARM command')
     if (observation_end_tick - max(last_fall, latest)) * 5 < capture_tick_hz:
         raise FixtureError('DISARM-to-safe check lacks 200 ms of quiet evidence')
     latency_s = max(0, last_fall - earliest) / capture_tick_hz
@@ -829,6 +874,22 @@ def check_disarm_to_safe(
             f'DISARM-to-safe latency {latency_s * 1000:.3f} ms exceeds {max_latency_s * 1000:.3f} ms bound'
         )
     return latency_s
+
+
+def verify_bracketed_clock(start: tuple[int, int, int], end: tuple[int, int, int], *,
+                           min_window_s: float, max_rel_err: float) -> dict[str, float]:
+    """Compare target elapsed time with two fixture uptime brackets (all timestamps in µs)."""
+    first_lo, first_target, first_hi = start
+    last_lo, last_target, last_hi = end
+    lower, upper = last_lo - first_hi, last_hi - first_lo
+    target = last_target - first_target
+    if first_lo > first_hi or last_lo > last_hi or target <= 0 or lower < min_window_s * 1e6:
+        raise FixtureError('clock observations lack a forward, sufficiently long comparison window')
+    error = max(abs(target / lower - 1), abs(target / upper - 1))
+    if error > max_rel_err:
+        raise FixtureError(f'bracketed clock error {error:.3%} exceeds {max_rel_err:.3%}')
+    return dict(dt_target_s=target / 1e6, dt_fixture_min_s=lower / 1e6, dt_fixture_max_s=upper / 1e6,
+                worst_rel_err=error, bound=max_rel_err)
 
 
 def summarize_edges(
@@ -1006,12 +1067,7 @@ class FixtureClient:
                     raise FixtureError('fixture reset lines still asserted after release')
             except Exception as exc:
                 failures.append(exc)
-        for active, stop in ((self._quad_active, self.quad_stop), (self._capture_active, self.capture_stop)):
-            if active:
-                try:
-                    stop()
-                except Exception as exc:
-                    failures.append(exc)
+        failures.extend(self._stop_signals())
         if self._owns_stream:
             stream, self._stream = self._stream, None
             try:
@@ -1026,6 +1082,30 @@ class FixtureClient:
             self._opened = False
         if failures:
             raise FixtureError('fixture cleanup failed: ' + '; '.join(map(str, failures))) from failures[0]
+
+    def _stop_signals(self) -> list[Exception]:
+        failures = []
+        if self._quad_active:
+            try:
+                self.quad_stop()
+            except Exception as exc:
+                failures.append(exc)
+        if self._capture_active:
+            try:
+                self.capture_stop()
+            except Exception as exc:
+                failures.append(exc)
+        return failures
+
+    def stop_signals(self) -> None:
+        """Stop both signal engines. On an uncertain stop, close to drop DTR."""
+        failures = self._stop_signals()
+        if failures:
+            try:
+                self.close()
+            except Exception as exc:
+                failures.append(exc)
+            raise FixtureError('fixture signal cleanup failed: ' + '; '.join(map(str, failures))) from failures[0]
 
     def __enter__(self) -> FixtureClient:
         return self.open()
@@ -1287,15 +1367,17 @@ class FixtureClient:
         glitch_width_ns: int = 0,
         glitch_every_n: int = 0,
         glitch_chan_mask: int = 0,
+        target_id: int = TARGET_MAIN_S3,
     ) -> QuadStartResult:
         req = struct.pack(
-            '<Ib3IB',
+            '<Ib3I2B',
             edge_hz,
             dir,
             edge_count,
             glitch_width_ns,
             glitch_every_n,
             glitch_chan_mask,
+            target_id,
         )
         if self._quad_active:
             raise FixtureError('quad is active or its previous start is uncertain', status=Status.ERR_BUSY)
@@ -1323,8 +1405,10 @@ class FixtureClient:
         width_ns: int,
         gap_ns: int,
         count: int,
+        *,
+        target_id: int = TARGET_MAIN_S3,
     ) -> QuadGlitchResult:
-        req = struct.pack('<BIIH', chan_mask, width_ns, gap_ns, count)
+        req = struct.pack('<BIIHB', chan_mask, width_ns, gap_ns, count, target_id)
         est_s = count * (width_ns + gap_ns) / 1e9
         timeout = max(self.timeout_s, est_s + 2.0)
         if self._quad_active:
@@ -1343,6 +1427,8 @@ class FixtureClient:
         return result
 
     def capture_start(self, chan_mask: int, *, stream_bulk: bool = False) -> CaptureStartResult:
+        if chan_mask == 0 or chan_mask > 0xFF or ((chan_mask & 0x0F) and (chan_mask & 0xF0)):
+            raise FixtureError('capture mask must select a non-empty single bank (0x0F or 0xF0)', status=Status.ERR_BAD_ARG)
         flags = int(CaptureFlag.STREAM_BULK) if stream_bulk else 0
         req = struct.pack('<2B', chan_mask, flags)
         if self._capture_active:
@@ -1429,7 +1515,7 @@ def open_fixture_for_reset(inventory: Inventory, board: str = 'main') -> Iterato
     """Bind a declared reset target while holding the target's board lock, then the fixture lock.
 
     `board` is `main` or `aux` (S3 EN, `bench.lock`) or `h723` (the WeAct NRST, target 2,
-    `bench-h723.lock`, Fixture Protocol v3).
+    `bench-h723.lock`, Fixture Protocol v4).
     """
     from .lock import (BenchLock, board_lock_path, fixture_lock_path, require_board_access,
                        require_fixture_access)

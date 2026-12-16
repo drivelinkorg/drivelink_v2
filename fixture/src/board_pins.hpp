@@ -36,13 +36,22 @@ inline constexpr uint8_t kAuxBoot = 21;
 inline constexpr uint8_t kH723Nrst = 22;
 inline constexpr uint8_t kH723Led = 26;
 
+// WeAct MiniSTM32H723 measured signal harness (M10b, D-160; 330R series resistors).
+inline constexpr uint8_t kH723PwmCap = 4;
+inline constexpr uint8_t kH723DirCap = 5;
+inline constexpr uint8_t kH723ServoCap = 11;
+inline constexpr uint8_t kH723PwmBCap = 27;
+inline constexpr uint8_t kH723QuadA = 14;
+inline constexpr uint8_t kH723QuadB = 15;
+
 inline constexpr uint8_t kLedPin = 25;
 
 inline constexpr uint32_t kCapabilities =
     CapResetLines | CapSelfQual | CapRebootBootsel |
-    CapCapture | CapGpio | CapQuadrature | CapClock | CapH723Reset;
+    CapCapture | CapGpio | CapQuadrature | CapClock |
+    CapH723Reset | CapH723Signals;
 
-inline constexpr std::array<ChannelEntry, 17> kChannelMap = {{
+inline constexpr std::array<ChannelEntry, 23> kChannelMap = {{
     {static_cast<uint8_t>(ChannelRole::LoopTx0), static_cast<uint8_t>(ChannelKind::SelfQualTx), kLoopTx0, 0xFF},
     {static_cast<uint8_t>(ChannelRole::LoopTx1), static_cast<uint8_t>(ChannelKind::SelfQualTx), kLoopTx1, 0xFF},
     {static_cast<uint8_t>(ChannelRole::LoopRx0), static_cast<uint8_t>(ChannelKind::SelfQualRx), kLoopRx0, 0xFF},
@@ -60,6 +69,12 @@ inline constexpr std::array<ChannelEntry, 17> kChannelMap = {{
     {static_cast<uint8_t>(ChannelRole::UartRx), static_cast<uint8_t>(ChannelKind::Uart), kUartRx, kUartTx},
     {static_cast<uint8_t>(ChannelRole::H723Nrst), static_cast<uint8_t>(ChannelKind::ResetOd), kH723Nrst, 0xFF},
     {static_cast<uint8_t>(ChannelRole::H723Led), static_cast<uint8_t>(ChannelKind::SenseIn), kH723Led, 0xFF},
+    {static_cast<uint8_t>(ChannelRole::H723PwmCap), static_cast<uint8_t>(ChannelKind::CaptureIn), kH723PwmCap, 0xFF},
+    {static_cast<uint8_t>(ChannelRole::H723DirCap), static_cast<uint8_t>(ChannelKind::CaptureIn), kH723DirCap, 0xFF},
+    {static_cast<uint8_t>(ChannelRole::H723ServoCap), static_cast<uint8_t>(ChannelKind::CaptureIn), kH723ServoCap, 0xFF},
+    {static_cast<uint8_t>(ChannelRole::H723PwmBCap), static_cast<uint8_t>(ChannelKind::CaptureIn), kH723PwmBCap, 0xFF},
+    {static_cast<uint8_t>(ChannelRole::H723QuadA), static_cast<uint8_t>(ChannelKind::QuadOut), kH723QuadA, kH723QuadB},
+    {static_cast<uint8_t>(ChannelRole::H723QuadB), static_cast<uint8_t>(ChannelKind::QuadOut), kH723QuadB, kH723QuadA},
 }};
 
 } // namespace drivelink::fixture::pins

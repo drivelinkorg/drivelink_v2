@@ -251,11 +251,20 @@ first time, save its current layout and reboot so the runner can verify the
 loaded baseline. The pinless H723 suite includes a three-minute clock check
 at idle and another under traffic. The bare pin cases (`test_h723_pins.py`,
 M10a) drive the roles in `[boards.h723.harness.roles]`, STM32 pin names that
-must also be in `unconnected` (see `docs/bench.example.toml`); the inventory
-refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`); a case whose
-roles are missing is deferred. The fixture harness that measures those pins
-is M10b. Wired aux cases in `aux_hil_bench.py` use `bench-aux-peer.lock`
-for the shared peer.
+must also be in `unconnected` (see `docs/bench.example.toml`). The inventory
+refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`). A case whose
+roles are missing is deferred. The measured H723 fixture cases
+(`test_h723_fixture.py`, M10b) measure `[boards.h723.harness.fixture_roles]`
+on Fixture Protocol v4 (`--suite fixture` and `--suite nightly`), keeping those
+six pins separate from bare `roles` and `unconnected`. The shared-timer case
+also needs bare `dir_b` declared unconnected. For each approved M10b run,
+pass `--confirm-pins` to `tools/hil.py run` or direct pytest. Without it,
+measured cases are deferred. Recovery (`--suite recovery`) requires only
+`[boards.h723.fixture]` (`reset_target = 2`, `led = 26`).
+For shared fixture changes, the affected selector includes the measured S3
+suite on S3 and `nightly-recovery` on H723. The latter runs the measured and
+recovery cases in separate pytest sessions under the same board and fixture locks.
+Wired aux cases in `aux_hil_bench.py` use `bench-aux-peer.lock` for the shared peer.
 
 Run folders sit beside the lock, in the primary checkout’s
 `build/hil/<run-id>/`, so removing a worktree does not remove them. Retain
@@ -617,7 +626,7 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
 
 The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
 [fixture/README.md](../fixture/README.md)), speaking
-[Fixture Protocol v3](../fixture/docs/protocol.md) over USB CDC
+[Fixture Protocol v4](../fixture/docs/protocol.md) over USB CDC
 (`1209:0011`, unique 16-hex serial). It is never used as an SWD `debugprobe`
 (D-39).
 
@@ -626,9 +635,9 @@ The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
   (`2E8A:000F`, bound automatically to `WINUSB` on Windows). It holds its own
   `build/hil/fixture.lock` (`DRIVELINK_FIXTURE_LOCK`), independent of the main
   S3 `bench.lock` and H723 `bench-h723.lock` (D-53). Pass `--via-port COMx` to
-  reboot a running v3 fixture into BOOTSEL via `REBOOT_TO_BOOTSEL`. Supply
+  reboot a running v4 fixture into BOOTSEL via `REBOOT_TO_BOOTSEL`. Supply
   its 16-hex `--serial`; the command verifies that the CDC board matches it.
-  To migrate a v1 fixture, enter BOOTSEL on the Pico and flash with `--serial`.
+  To migrate an older v3 or v2 fixture, enter BOOTSEL on the Pico and flash with `--serial`.
 - **Open-drain reset & boot invariant:** `GP18`/`GP19` (S3 main `EN`/`GPIO0`)
   and `GP20`/`GP21` (aux `EN`/`GPIO0`) initialize Hi-Z with pulls disabled and
   only toggle low (`0`) ↔ Hi-Z; they never drive 3.3 V. Always ask before
@@ -653,6 +662,8 @@ The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
 | `imu_sda`, `imu_scl` | `8`, `9` | `GP12`, `GP13` (I2C target) | D2 |
 | `uart_tx`, `uart_rx` | `47`, `21` | `GP17`, `GP16` (`UART0`) | D3 |
 | `h723_nrst`, `h723_led` | WeAct NRST, PE3 | `GP22` (open-drain), `GP26` (read, `330 Ω`) | M9c |
+| H723 `pwm`, `dir`, `servo`, `pwm_b` | `PD14`, `PC2`, `PA3`, `PD15` | `GP4`, `GP5`, `GP11`, `GP27` (`pio2` capture 4–7, `330 Ω`) | M10b |
+| H723 `enc_a`, `enc_b` | `PE9`, `PA9` | `GP14`, `GP15` (`pio1` quad out, `target_id=2`, `330 Ω`) | M10b |
 
 
 ### M7a CDC and startup recovery

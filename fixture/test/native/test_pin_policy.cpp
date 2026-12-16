@@ -6,17 +6,17 @@ using namespace drivelink::fixture;
 
 TEST_CASE("fixture firmware pin safety policy classification")
 {
-    // Capture inputs (including S3 PWM/DIR/SERVO on GP6..8 and self-qual RX on GP2..3) and the
-    // H723 LED sense on GP26 (Fixture Protocol v3) are ReadOnly.
-    for (uint8_t pin : {2U, 3U, 6U, 7U, 8U, 26U}) {
+    // Capture inputs (S3 GP6..8, H723 GP4/5/11/27, self-qual RX on GP2..3, and
+    // H723 LED sense on GP26) are ReadOnly.
+    for (uint8_t pin : {2U, 3U, 4U, 5U, 6U, 7U, 8U, 11U, 26U, 27U}) {
         CHECK(pinPolicy(pin) == PinPolicy::ReadOnly);
     }
     // Open-drain reset lines, including the H723 NRST on GP22 (v3), are ResetOnly.
     for (uint8_t pin : {18U, 19U, 20U, 21U, 22U}) {
         CHECK(pinPolicy(pin) == PinPolicy::ResetOnly);
     }
-    // Quadrature outputs, self-qual TX, and spare pins are ReadWrite.
-    for (uint8_t pin : {0U, 1U, 4U, 5U, 9U, 10U, 11U, 14U, 15U, 27U, 28U}) {
+    // Quadrature outputs (S3 GP9/10, H723 GP14/15), self-qual TX (GP0/1), and spare GP28 are ReadWrite.
+    for (uint8_t pin : {0U, 1U, 9U, 10U, 14U, 15U, 28U}) {
         CHECK(pinPolicy(pin) == PinPolicy::ReadWrite);
     }
     // D2/D3 bus pins, onboard LED GP25, and nonexistent/invalid pins are Reserved.
@@ -47,6 +47,13 @@ TEST_CASE("fixture PinGuard enforces ReadOnly, ResetOnly, and busy ownership")
     CHECK(guard.checkGpioReadMask(1U << 26U) == Status::Ok);
     CHECK(guard.checkGpioWrite(26) == Status::ErrBadArg);
 
+    // H723 capture pins (GP4, GP5, GP11, GP27) reject GPIO output config/write.
+    for (uint8_t pin : {4U, 5U, 11U, 27U}) {
+        CHECK(guard.checkGpioConfig(pin, GpioMode::Output) == Status::ErrBadArg);
+        CHECK(guard.checkGpioConfig(pin, GpioMode::InputHiZ) == Status::Ok);
+        CHECK(guard.checkGpioWrite(pin) == Status::ErrBadArg);
+    }
+
     // Input config and read on GP6-8 is allowed.
     CHECK(guard.checkGpioConfig(6, GpioMode::InputHiZ) == Status::Ok);
     CHECK(guard.checkGpioReadMask((1U << 6U) | (1U << 7U) | (1U << 8U)) == Status::Ok);
@@ -59,22 +66,46 @@ TEST_CASE("fixture PinGuard enforces ReadOnly, ResetOnly, and busy ownership")
     guard.applyGpioConfig(9, GpioMode::Output);
     CHECK(guard.checkGpioWrite(9) == Status::Ok);
 
-    // Quadrature start refuses while GP9 is held as GPIO output.
-    CHECK(guard.checkQuadStart() == Status::ErrBusy);
+    // Quadrature start rejects invalid targets (AuxS3=1, 3+) and refuses busy GPIO output.
+    CHECK(guard.checkQuadStart(static_cast<uint8_t>(TargetId::AuxS3)) == Status::ErrBadArg);
+    CHECK(guard.checkQuadStart(3U) == Status::ErrBadArg);
+    CHECK(guard.checkQuadStart(static_cast<uint8_t>(TargetId::MainS3)) == Status::ErrBusy);
+    CHECK(guard.checkQuadStart(static_cast<uint8_t>(TargetId::H723)) == Status::Ok);
 
     guard.applyGpioConfig(9, GpioMode::InputHiZ);
-    CHECK(guard.checkQuadStart() == Status::Ok);
-    guard.setQuadActive(true);
+    CHECK(guard.checkQuadStart(static_cast<uint8_t>(TargetId::MainS3)) == Status::Ok);
+    guard.setQuadActive(true, static_cast<uint8_t>(TargetId::MainS3));
     CHECK(guard.checkGpioConfig(9, GpioMode::Output) == Status::ErrBusy);
     CHECK(guard.checkGpioConfig(10, GpioMode::InputHiZ) == Status::ErrBusy);
+    CHECK(guard.checkGpioConfig(14, GpioMode::Output) == Status::Ok);
     CHECK(guard.checkSelfQualStart() == Status::ErrBusy);
     guard.setQuadActive(false);
 
-    // Capture ownership blocks GPIO config on active capture pin and blocks SelfQual.
+    // H723 quadrature start (target_id = 2 -> GP14/15).
+    CHECK(guard.checkGpioConfig(14, GpioMode::Output) == Status::Ok);
+    guard.applyGpioConfig(14, GpioMode::Output);
+    CHECK(guard.checkQuadStart(static_cast<uint8_t>(TargetId::H723)) == Status::ErrBusy);
+    guard.applyGpioConfig(14, GpioMode::InputHiZ);
+    CHECK(guard.checkQuadStart(static_cast<uint8_t>(TargetId::H723)) == Status::Ok);
+    guard.setQuadActive(true, static_cast<uint8_t>(TargetId::H723));
+    CHECK(guard.checkGpioConfig(14, GpioMode::InputHiZ) == Status::ErrBusy);
+    CHECK(guard.checkGpioConfig(15, GpioMode::Output) == Status::ErrBusy);
+    CHECK(guard.checkGpioConfig(9, GpioMode::Output) == Status::Ok);
+    guard.setQuadActive(false);
+
+    // Capture ownership blocks GPIO config on active capture pin, rejects mixed banks, and blocks SelfQual.
+    CHECK(guard.checkCaptureStart(0x00U) == Status::ErrBadArg);
+    CHECK(guard.checkCaptureStart(0x11U) == Status::ErrBadArg);
     CHECK(guard.checkCaptureStart(0x01U) == Status::Ok);
     guard.setCaptureMask(0x01U);
     CHECK(guard.checkGpioConfig(6, GpioMode::InputHiZ) == Status::ErrBusy);
     CHECK(guard.checkSelfQualStart() == Status::ErrBusy);
+    guard.setCaptureMask(0U);
+    CHECK(guard.checkCaptureStart(0xF0U) == Status::Ok);
+    guard.setCaptureMask(0xF0U);
+    CHECK(guard.checkGpioConfig(4, GpioMode::InputHiZ) == Status::ErrBusy);
+    CHECK(guard.checkGpioConfig(27, GpioMode::InputHiZ) == Status::ErrBusy);
+    CHECK(guard.checkGpioConfig(6, GpioMode::InputHiZ) == Status::Ok);
     guard.setCaptureMask(0U);
     CHECK(guard.checkSelfQualStart() == Status::Ok);
 }

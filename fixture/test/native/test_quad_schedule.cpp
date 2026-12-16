@@ -23,7 +23,7 @@ TEST_CASE("fixture quad word encoding and timing math")
 
     // Out-of-range rates and inconsistent glitch params are rejected.
     CHECK_FALSE(computeQuadTiming(kSysClk, 0U, 0U, 0U, 0U).valid);
-    CHECK_FALSE(computeQuadTiming(kSysClk, 500001U, 0U, 0U, 0U).valid);
+    CHECK_FALSE(computeQuadTiming(kSysClk, 1000001U, 0U, 0U, 0U).valid);
     CHECK_FALSE(computeQuadTiming(kSysClk, 100000U, 500U, 0U, 1U).valid);
     CHECK_FALSE(computeQuadTiming(kSysClk, 100000U, 0U, 0U, 1U).valid);
     CHECK(encodeQuadWord(0b10U, 3U) == 0b10U);
@@ -126,5 +126,16 @@ TEST_CASE("fixture QuadStepGenerator continuous ring, finite burst, and glitches
         REQUIRE(bn == 10U);
         CHECK((bwords[0] & 0x03U) == 0x03U);
         CHECK((bwords[1] & 0x03U) == 0x00U);
+    }
+
+    SUBCASE("800 kHz and 1 MHz rates are valid under v4 kMaxQuadEdgeHz")
+    {
+        const auto t800 = computeQuadTiming(kSysClk, 800000U, 0U, 0U, 0U);
+        REQUIRE(t800.valid);
+        CHECK(t800.state_cycles == 188U);
+        const auto t1000 = computeQuadTiming(kSysClk, 1000000U, 0U, 0U, 0U);
+        REQUIRE(t1000.valid);
+        CHECK(t1000.state_cycles == 150U);
+        CHECK_FALSE(computeQuadTiming(kSysClk, 1000001U, 0U, 0U, 0U).valid);
     }
 }

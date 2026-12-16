@@ -4,6 +4,13 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-16 | HIL fixture | 20261216-134137-3fa183a, 3fa183a, 13003b000251353036343835 on COM10, normal 5591f9889199ec65 | pass (9 pass). Normal image and layout restored. M10b review rerun from a clean checkout. Disarm verified. Evidence: C:/hil/state/20261216-134137-3fa183a/report.json |
+| 2026-12-16 | HIL recovery | 20261216-112045-b18d31f, b18d31f (dirty), H723 on COM10, normal b3241abe33520f1e | Pass. Normal image and layout restored, disarm verified. Evidence: C:/hil/state/20261216-112045-b18d31f/report.json |
+| 2026-12-16 | HIL bare | 20261216-111214-b18d31f, b18d31f (dirty), H723 on COM10, normal b3241abe33520f1e, bare servo PA10 | Pass. Normal image and layout restored, disarm verified. Evidence: C:/hil/state/20261216-111214-b18d31f/report.json |
+| 2026-12-16 | HIL fixture | 20261216-110846-b18d31f, b18d31f (dirty), H723 on COM10, normal b3241abe33520f1e | Pass for the initial M10b assertions. Normal image and layout restored, disarm verified. Evidence: C:/hil/state/20261216-110846-b18d31f/report.json |
+| 2026-12-16 | HIL fixture retry | 20261216-110327-b18d31f, b18d31f (dirty), H723 on COM10, normal b3241abe33520f1e | Fail in servo and shared-timer SET. Evidence: C:/hil/state/20261216-110327-b18d31f/report.json |
+| 2026-12-16 | HIL fixture first | 20261216-105529-b18d31f, b18d31f, 13003b000251353036343835 on COM10, normal bed2dccdc8e6f937 | fail (8 fail, 1 pass). Fixed test item IDs (PWM_DIR/QUAD unit 6/9, SERVO ledc_timer, dir_b, diag-entries). Evidence: C:/hil/state/20261216-105529-b18d31f/report.json |
+| 2026-12-16 | M10b Pico v4 flash | RP2350 Pico 2 `4bda4c051b115dbb` (COM11) flashed to Fixture Protocol v4 (`b18d31f2`). | pass: HELLO `proto_ver=4`, `caps=511` (`CAP_H723_SIGNALS`), roles 20..25; `SELF_QUAL` passed. Log: `build/bench_fw/fixture.log` |
 | 2026-12-16 | Worktree H723 bare retry | H723 at `1db0c776`, `hil.py run --board h723 --suite bare`. | Pass (7/7). Normal image, saved layout and disarm verified. Evidence in bench state `20261216-082948-1db0c77/report.json`. |
 | 2026-12-16 | Worktree H723 HIL recovery | Guarded reboot without SAVE and `hil.py recover` for the first bare run. | Pass. Original firmware, saved layout and settings, and disarm verified. Evidence in bench state `20261216-080454-1db0c77/recovery-result.json`. |
 | 2026-12-16 | Worktree H723 bare | H723 at `1db0c776`, `hil.py run --board h723 --suite bare`. | Error (6 pass, 1 error). Shared-timer SAVE returned `StorageFailed`. Evidence in bench state `20261216-080454-1db0c77/report.json`. |

@@ -151,18 +151,37 @@ class HilTest(unittest.TestCase):
 
     def test_h723_selects_bare_cases_and_uses_h723_affected_paths(self):
         cases = hil.collect(self.run, None)
+        bare = {'test_conformance.py::test_conformance_pinless', 'test_h723.py::test_h723_cdc',
+                'test_h723.py::test_h723_time[idle]', 'test_h723.py::test_h723_time[traffic]',
+                'test_h723.py::test_h723_stack', 'test_h723_pins.py::test_h723_motor_no_motor',
+                'test_h723_pins.py::test_h723_shared_timer'}
+        fixture_cases = {case['nodeid'] for case in cases if hil.selected(case, 'fixture', 'h723')}
+        self.assertEqual(len(fixture_cases), 9)
+        self.assertTrue(all(n.startswith('test_h723_fixture.py::') for n in fixture_cases))
         selected = {case['nodeid'] for case in cases if hil.selected(case, 'nightly', 'h723')}
-        self.assertEqual(selected, {'test_conformance.py::test_conformance_pinless', 'test_h723.py::test_h723_cdc',
-                                    'test_h723.py::test_h723_time[idle]', 'test_h723.py::test_h723_time[traffic]',
-                                    'test_h723.py::test_h723_stack', 'test_h723_pins.py::test_h723_motor_no_motor',
-                                    'test_h723_pins.py::test_h723_shared_timer'})
+        self.assertEqual(selected, bare | fixture_cases)
         recovery = {case['nodeid'] for case in cases if hil.selected(case, 'recovery', 'h723')}
         self.assertEqual(len([n for n in recovery if n.startswith('test_h723_recovery.py::')]), 11)
-        self.assertEqual({n for n in recovery if not n.startswith('test_h723_recovery.py::')}, selected)
+        self.assertEqual({n for n in recovery if not n.startswith('test_h723_recovery.py::')}, bare)
+        combined = {case['nodeid'] for case in cases if hil.selected(case, 'nightly-recovery', 'h723')}
+        self.assertEqual(combined, recovery | fixture_cases)
         self.assertFalse(any(hil.selected(case, 'recovery', 'esp32s3') for case in cases))
         recovery_change = 'firmware/targets/stm32h723/bootloader/main.cpp'
         selection = hil.select_affected('origin/main', kind='h723', files=[recovery_change])
         self.assertEqual(selection['suite'], 'recovery')
+        tim_change = 'firmware/platforms/stm32/tim/src/timer.cpp'
+        selection = hil.select_affected('origin/main', kind='h723', files=[tim_change])
+        self.assertEqual(selection['suite'], 'nightly')
+        for path in ('fixture/src/capture_hw.cpp', 'fixture/src/quad_hw.cpp', 'host/test/bench/fixture.py'):
+            with self.subTest(path=path):
+                self.assertEqual(hil.select_affected('origin/main', files=[path], kind='h723')['suite'],
+                                 'nightly-recovery')
+                self.assertEqual(hil.select_affected('origin/main', files=[path])['suite'], 'fixture')
+        self.assertEqual(hil.select_affected('origin/main', files=[tim_change, recovery_change],
+                                             kind='h723')['suite'], 'nightly-recovery')
+        self.assertEqual(hil.select_affected('origin/main', files=['fixture/src/capture_hw.cpp',
+                                                                  'host/test/testgen_smoke.py'])['suite'],
+                         'nightly')
         s3_change = 'firmware/targets/esp32s3/main/main.cpp'
         h723_change = 'firmware/targets/stm32h723/app/main.cpp'
         selection = hil.select_affected('origin/main', kind='h723', files=[s3_change, h723_change])
@@ -216,6 +235,45 @@ class HilTest(unittest.TestCase):
         for row in report['tests']:
             self.assertEqual(row['reasons'], ['missing equipment: fixture'])
             self.assertEqual(row['attempts'], [])
+
+    def test_h723_fixture_suite_fails_closed_without_fixture_roles(self):
+        raw = (hil.ROOT / 'docs/bench.example.toml').read_text(encoding='utf-8')
+        rec_only = (
+            raw.replace('tags = ["bare"]', 'tags = ["bare", "fixture"]')
+               .replace('# [boards.h723.fixture]\n# reset_target = 2\n# led = 26\n',
+                        '[boards.h723.fixture]\nreset_target = 2\nled = 26\n')
+        )
+        inv_path = self.run / 'h723-rec-only.toml'
+        inv_path.write_text(rec_only, encoding='utf-8')
+        self.args.board = 'h723'
+        self.args.inventory = inv_path
+        self.args.suite = 'fixture'
+        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {'board_kind': 'h723'}, 'errors': []}
+        with patch.object(hil, 'available_ports', return_value={'main': 'COM10', 'fixture': 'COM11'}), \
+                patch.object(hil, 'device_for') as connect, BenchLock(self.args.lock_path) as lock:
+            hil.Run(self.args, self.run, report).execute(lock)
+        connect.assert_not_called()
+        self.assertEqual(len(report['tests']), 9)
+        self.assertTrue(all(row['verdict'] == 'deferred' and '--confirm-pins' in row['reasons'][0]
+                            for row in report['tests']))
+
+        self.args.confirm_pins = True
+        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {'board_kind': 'h723'}, 'errors': []}
+        with patch.object(hil, 'available_ports', return_value={'main': 'COM10', 'fixture': 'COM11'}), \
+                BenchLock(self.args.lock_path) as lock:
+            with self.assertRaisesRegex(RuntimeError, 'missing .*fixture_roles'):
+                hil.Run(self.args, self.run, report).execute(lock)
+
+        # Recovery only checks reset_target + led_pin and proceeds without fixture_roles.
+        self.args.suite = 'recovery'
+        self.args.confirm_pins = False
+        self.args.only = 'test_h723_fixture_qual'
+        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {'board_kind': 'h723'}, 'errors': []}
+        with patch.object(hil, 'available_ports', return_value={'main': 'COM10', 'fixture': 'COM11'}), \
+                patch.object(hil, 'cli_defaults', side_effect=RuntimeError('past-qualification')), \
+                BenchLock(self.args.lock_path) as lock:
+            with self.assertRaisesRegex(RuntimeError, 'past-qualification'):
+                hil.Run(self.args, self.run, report).execute(lock)
 
     def test_nightly_keeps_bare_cases_and_defers_fixture_without_tag(self):
         self.args.suite = 'nightly'
@@ -828,6 +886,21 @@ class HilTest(unittest.TestCase):
         run.images['normal'] = Mock()
         run.slot, run.snapshot, run.device = 0, Mock(), Mock()
         return run, report
+
+    def test_h723_restore_does_not_reset_for_deferred_recovery(self):
+        self.args.suite = 'nightly-recovery'
+        for recovery_verdict in ('deferred', 'pass'):
+            with self.subTest(recovery_verdict=recovery_verdict):
+                run, report = self.restore_run(mutated=True)
+                run.kind, run.flash, run.fixture_lock, run.inventory = 'h723', Mock(), Mock(), Mock()
+                report['tests'] = [
+                    {'id': hil.H723_FIXTURE_CASE + 'test_h723_fixture_pwm', 'verdict': 'pass'},
+                    {'id': hil.H723_RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': recovery_verdict},
+                ]
+                with patch.object(hil, 'restore_board'), patch.object(hil, 'h723_reach_dfu') as reach_dfu:
+                    run.restore()
+                self.assertEqual(reach_dfu.called, recovery_verdict == 'pass')
+                self.assertFalse(run.guard.exists())
 
     def test_unchanged_board_clears_the_record_when_the_restore_write_cannot_start(self):
         run, report = self.restore_run(mutated=False)
