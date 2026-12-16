@@ -16,7 +16,7 @@ tests its pure parts. Build and flash commands:
 | `include/aux_s3/` | Pure headers, built natively too: `S3Board` (a board file's type), the identity helpers (version string, session id), the exchange-start estimates, the HAL value conversions |
 | `boards/` | Board files (pure): `devkit.hpp` with `devkitSpi()` and `devkitI2c()` |
 | `main/` | The IDF side: `app_main.cpp`, `s3_hal`, `spi_slave`, `i2c_slave`, `link_runner`, `stats` |
-| `sdkconfig.defaults`, `sdkconfig.board_i2c` | The configuration; the I2C fragment picks the I2C board |
+| `sdkconfig.defaults`, `sdkconfig.board_i2c`, `sdkconfig.i2c_100khz` | The configuration; the I2C fragment picks the I2C board, and the 100 kHz fragment sets the assumed master clock for a 100 kHz bus |
 
 The project adds `protocol/`, `aux_controller/common/` (an IDF component
 under ESP-IDF), the shared `cascade`, `pid` and `velocity_estimator` libraries,
@@ -37,7 +37,7 @@ The devkit boards (`boards/devkit.hpp`), wired like DriveLink's bench buses:
 
 | | SPI board (default) | I2C board (`sdkconfig.board_i2c`) |
 |---|---|---|
-| Transport | SPI2 slave, CS 10, MOSI 11, SCLK 12, MISO 13 (its IOMUX pins), mode 0 | I2C0 slave, SDA 4, SCL 5, 400 kHz assumed |
+| Transport | SPI2 slave, CS 10, MOSI 11, SCLK 12, MISO 13 (its IOMUX pins), mode 0 | I2C0 slave, SDA 4, SCL 5, master clock assumed from `CONFIG_AUX_S3_I2C_CLOCK_HZ` (400 kHz by default) |
 | Node id | 0 (DriveLink's first CS slot) | 0x28, plus GPIO 15 (adds 1) and GPIO 16 (adds 2) read high at boot: 0x28..0x2B |
 | Driver enable | GPIO 14, high enables (needs a board pull-down) | GPIO 14 |
 
@@ -134,8 +134,11 @@ controller and preloads the next reply.
 - The exchange start is the first request byte (the RX FIFO watermark at one
   byte) minus two byte times when the read-address match follows it by the
   request's byte times ±25 %; otherwise the match minus the whole request's
-  bit time (`start_fallback`). Bit times use the board's clock, so it must
-  match DriveLink's `bus.i2c` `clock_hz`.
+  bit time (`start_fallback`). Bit times use the assumed master clock,
+  `CONFIG_AUX_S3_I2C_CLOCK_HZ` (100..400 kHz, default 400 kHz, D-167), so
+  it must match DriveLink's `bus.i2c` `clock_hz`. For a 100 kHz bus, add
+  `sdkconfig.i2c_100khz` after `sdkconfig.board_i2c`:
+  `idf.py -B build/i2c_100khz -D SDKCONFIG=build/i2c_100khz/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c;sdkconfig.i2c_100khz" build`.
 - The reload waits for the bus to go idle without blocking the link task. A
   bus still busy after 20 ms, or a request without a STOP for 20 ms, resets
   the controller anyway, which lets go of SDA and SCL; the next STOP reloads

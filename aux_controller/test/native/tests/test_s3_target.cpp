@@ -147,6 +147,10 @@ TEST_CASE("s3 boards: transport pins match the slave driver pins")
                      i2c.board.transport_pins.end()));
     CHECK(i2c.i2c.port <= 1);
     CHECK(i2c.i2c.clock_hz == 400000);
+    // The assumed master clock comes from Kconfig (D-167).
+    CHECK(aux_s3::devkit::devkitI2c(100000).i2c.clock_hz == 100000);
+    CHECK(aux_s3::devkit::kI2cDefaultClockHz == 400000);
+    CHECK(aux_s3::devkit::kI2cMinClockHz == 100000);
 }
 
 TEST_CASE("s3 boards: node ids for every strap setting")
