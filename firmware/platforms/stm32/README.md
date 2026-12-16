@@ -14,10 +14,13 @@ Shared bare-metal and FreeRTOS platform layer for DriveLink STM32 targets
 | `boot/` | Pure C++20 boot contract: versioned SRAM4 `HandoffBlock`, centralized `boot_policy`, app vector checks, the startup-guard reset after an update, `LedCode` patterns, checked `H723ClockPlan` | `native` & Arm targets |
 | `cortex_m7/` | Cortex-M7 bare-metal helpers: table-driven 16-region MPU & I/D-cache setup, D2/AXI/SRAM4 section macros & ECC flush, fault trampolines, vector-table jump | Arm Cortex-M7 targets |
 | [`usb/`](usb/README.md) | Pure C++20 USB connection lifecycle state machine (`UsbLifecycle`) | `native` & Arm targets |
+| [`gpio/`](gpio/README.md) | Pin setup (alternate function, output, analog release) and BSRR writes by `hwcaps` pin code | H723 application |
+| [`tim/`](tim/README.md) | TIM v2 PWM channels (shared timers, interrupt-masked OCxM force) and encoder counters; pure `tim_math` | `native` & H723 application |
+| [`module_adapters/`](module_adapters/README.md) | The `actuator.pwm_dir`, `feedback.quadrature` and `actuator.servo_pwm` backends over `tim/` and `gpio/` | H723 application |
 
 ## Constraints
 
-- `boot/` and `usb/` are pure C++20 with zero CMSIS, LL/HAL, FreeRTOS, or OS headers, and are unit-tested in `firmware/test/native/`.
+- `boot/`, `usb/` and `tim/`'s `tim_math` are pure C++20 with zero CMSIS, LL/HAL, FreeRTOS, or OS headers, and are unit-tested in `firmware/test/native/`. The TIM driver and the GPIO helper are tested there on a register model.
 - All first-party targets compile with `-Wall -Wextra -Werror`.
 - Third-party `vendor/` includes are added as `SYSTEM` headers and never patched.
 - Never name any file or directory `aux` (Windows reserves the name).

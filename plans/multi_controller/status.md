@@ -45,15 +45,17 @@ phase. The phase's planning stage re-rates it.
 | M7b | NOR, KV, timer adapters and watchdog supervision ([plan](phase-m7b.md)) | 8 | 10 | merged | [#247](https://github.com/drivelinkorg/drivelink_v2/pull/247) |
 | M7c | Core, mock layout, USB-loss DISARM, host tools and qualification ([plan](phase-m7c.md)) | 9 | 10 | merged | [#248](https://github.com/drivelinkorg/drivelink_v2/pull/248) |
 | M8 | Bench and HIL with two main boards ([plan](phase-m8.md)) | 7 | 8 | merged | [#260](https://github.com/drivelinkorg/drivelink_v2/pull/260) |
-| M9 | H723 bootloader and OTA | 8 | 8 | in progress | |
+| M9 | H723 bootloader and OTA | 8 | 8 | merged | |
 | M9a | Bootloader, shared update library and OTA backend ([plan](phase-m9a.md)) | 9 | 9 | merged | [#278](https://github.com/drivelinkorg/drivelink_v2/pull/278) |
 | M9b | Packaging, `bench_fw.py` and the runner over OTA ([plan](phase-m9b.md)) | 6 | 7 | merged | [#284](https://github.com/drivelinkorg/drivelink_v2/pull/284) |
-| M9c | Fixture-driven H723 recovery cases: NRST and loader LED on the RP2350 ([plan](phase-m9c.md)) | 6 | 6 | in review | [#290](https://github.com/drivelinkorg/drivelink_v2/pull/290) |
-| M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | planned | |
+| M9c | Fixture-driven H723 recovery cases: NRST and loader LED on the RP2350 ([plan](phase-m9c.md)) | 6 | 6 | merged | [#290](https://github.com/drivelinkorg/drivelink_v2/pull/290) |
+| M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | in progress | |
+| M10a | TIM driver, pin types and bare qualification ([plan](phase-m10a.md)) | 7 | 9 | in review | [#294](https://github.com/drivelinkorg/drivelink_v2/pull/294) |
+| M10b | H723 fixture harness: Fixture Protocol v4, measured outputs and encoder | 6 | 7 | planned | |
 | M11 | H723 buses | 7 | 7 | planned | |
 | M12 | Host allocation solver and `config plan` ([plan](phase-m12a.md)) | 9 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249), [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250), [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |
 | M12a | Planning metadata and SDK model ([checklist](phase-m12a.md)) | 7 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) |
 | M12b | Hybrid allocation solver and diagnostics ([checklist](phase-m12b.md)) | 9 | 9 | merged | [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250) |
 | M12c | `config plan`, configuration integration and guide ([checklist](phase-m12c.md)) | 7 | 8 | merged | [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |
-| M13 | GUI pin pickers and auto-assign ([checklist](phase-m13.md)) | 7 | 5 | in review | [#253](https://github.com/drivelinkorg/drivelink_v2/pull/253) |
+| M13 | GUI pin pickers and auto-assign ([checklist](phase-m13.md)) | 7 | 5 | merged | [#253](https://github.com/drivelinkorg/drivelink_v2/pull/253) |
 | M14 | H723 UART host link | 4 | 4 | planned | |

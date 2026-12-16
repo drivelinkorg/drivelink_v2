@@ -112,7 +112,8 @@ std::string_view firmwareVersion() { return DRIVELINK_H723_VERSION; }
 
 drivelink::protocol::defs::ErrorCategory errorCategory(int32_t raw)
 {
-    // The H723's errors are littlefs codes (storage) or -1 (everything else).
+    // The H723's errors are errno-like: littlefs codes (storage), the TIM
+    // driver's -16 and -22 (stm32_tim), or -1 (everything else).
     using Category = drivelink::protocol::defs::ErrorCategory;
     switch (raw) {
         case 0: return Category::Ok;
@@ -120,7 +121,8 @@ drivelink::protocol::defs::ErrorCategory errorCategory(int32_t raw)
         case -5: return Category::Io;            // LFS_ERR_IO
         case -84: return Category::Io;           // LFS_ERR_CORRUPT
         case -12: return Category::NoMem;        // LFS_ERR_NOMEM
-        case -22: return Category::InvalidArg;   // LFS_ERR_INVAL
+        case -16: return Category::Busy;         // stm32_tim::kErrBusy (EBUSY)
+        case -22: return Category::InvalidArg;   // LFS_ERR_INVAL, stm32_tim::kErrInvalidArg
         case -28: return Category::NoMem;        // LFS_ERR_NOSPC
         default: return Category::Fail;
     }

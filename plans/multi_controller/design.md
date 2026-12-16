@@ -60,7 +60,7 @@ on more MCUs, starting with the **STM32H723** on a WeAct MiniSTM32H723 board
 | Backends | Core bring-up, then TIM types, then buses | D-47 |
 | Vendor | Committed untouched with a manifest | D-50 |
 | Host tools | Own USB strings, the UID as serial, a pid.codes test PID until our own; vdev `--board` | D-52, D-54, D-75 |
-| Bench | One lock per main board; the standing pin approval extends to the H723 after qualification in M10; the detach rule tested from the host side | D-53, D-55, D-73, D-74 |
+| Bench | One lock per main board; the standing pin approval extends to the H723 after qualification in M10a; the detach rule tested from the host side | D-53, D-55, D-73, D-74 |
 | Debugging | No SWD probe up front; `debugprobe` on a Pico-class board only if bring-up stalls | D-30, D-39 |
 
 ## 3. Layering and repository layout
@@ -489,11 +489,12 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
   principle, since it reads the device.
 - **Nightly:** drivelink-hil-ops runs both boards.
 - **Standing pin approval** extends to the H723's declared unconnected pins
-  under the same conditions, once its first TIM runs in M10 pass under
+  under the same conditions, once its first TIM runs in M10a pass under
   per-run approval and its inventory entry is reviewed (D-55, D-74); before
-  M10 nothing on the H723 drives pins. The wording goes into
-  `docs/bench.md` and the root `CLAUDE.md`. M10's encoder loopback and
-  M11's bus links to the S3 aux are wired harnesses: each run asks first.
+  M10a nothing on the H723 drives pins. The wording goes into
+  `docs/bench.md` and the root `CLAUDE.md`. M10b's fixture harness, which
+  measures the H723's outputs and drives its encoder (D-155), and M11's bus
+  links to the S3 aux are wired harnesses: each run asks first.
 - **Stack gate:** the A3 stack gate and the loop-affinity smoke read the
   structured data of §6.8 instead of COM4 (D-38).
 
@@ -520,9 +521,9 @@ flashing through COM3's CH343 with DTR/RTS.
 - **Reworded rule** (D-67): a force register shared by outputs is changed
   only by an atomic read-modify-write (interrupts masked on a single-core
   MCU); where the driver can't guarantee that (the S3's MCPWM driver), each
-  output keeps its own. `firmware/components/CLAUDE.md` changes in M10.
+  output keeps its own. `firmware/components/CLAUDE.md` changes in M10a.
 - **The standing pin approval** extends to the H723 after qualification in
-  M10 (D-55, D-74).
+  M10a (D-55, D-74).
 - STM32 pins are high-Z after reset. The board's pin overlay marks the pins
   that are pulled or driven at reset (SWD, for example) as unsafe at reset,
   and the checker refuses outputs there.
@@ -616,8 +617,13 @@ gate and dependencies, and the workflow; progress in
   - ~~the STM32_open_pin_data licence and coverage of the H723;~~ (M3a:
     BSD-3-Clause in `vendor/MANIFEST` and H723 notices; H723VG pin table in `hwcaps`.)
   - which `debugprobe` releases support RP2350 boards;
-  - RM0468: OCxM is not preloaded on general-purpose timers, and CCPC stays
-    off on advanced timers (D-67, M10); ~~a system reset stops a
+  - ~~RM0468: OCxM is not preloaded on general-purpose timers, and CCPC stays
+    off on advanced timers (D-67, M10);~~ (M10a, RM0468 Rev 3 TIMx_CR2: CCPC
+    resets to 0, and with CCPC = 0 the CCxE, CCxNE and OCxM bits are not
+    preloaded; CCPC exists only on timers with complementary outputs, per the
+    CMSIS `IS_TIM_COMMUTATION_EVENT_INSTANCE` list TIM1/8/15/16/17. The driver
+    never sets it. In PWM mode a release takes effect at the next compare
+    change.) ~~a system reset stops a
     software-started IWDG (D-71, RM0468 §50, confirmed on hardware in M6);~~
   - whether disabling the board's USB device with `pnputil` makes the board
     see a suspend or bus reset (D-73, M7);

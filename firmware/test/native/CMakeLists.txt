@@ -153,6 +153,7 @@ set(TEST_SOURCES
     tests/test_stm32_flash.cpp
     tests/test_stm32_nor.cpp
     tests/test_stm32_timing.cpp
+    tests/test_stm32_tim_math.cpp
     tests/test_lfs_kv.cpp
     tests/test_usb_lifecycle.cpp
     ${FIXTURE_DIR}/test/native/test_cobs.cpp
@@ -168,6 +169,7 @@ add_subdirectory(${COMPONENTS_DIR}/fw_update ${CMAKE_CURRENT_BINARY_DIR}/fw_upda
 add_subdirectory(${STM32_PLATFORM_DIR}/boot ${CMAKE_CURRENT_BINARY_DIR}/stm32_boot)
 add_subdirectory(${STM32_PLATFORM_DIR}/nor ${CMAKE_CURRENT_BINARY_DIR}/stm32_nor)
 add_subdirectory(${STM32_PLATFORM_DIR}/usb ${CMAKE_CURRENT_BINARY_DIR}/stm32_usb)
+add_subdirectory(${STM32_PLATFORM_DIR}/tim ${CMAKE_CURRENT_BINARY_DIR}/stm32_tim)
 
 add_subdirectory(${COMPONENTS_DIR}/rtos_util ${CMAKE_CURRENT_BINARY_DIR}/rtos_util)
 add_subdirectory(${COMPONENTS_DIR}/core_os/backend/littlefs ${CMAKE_CURRENT_BINARY_DIR}/lfs_kv)
@@ -182,7 +184,7 @@ target_link_libraries(native_tests PRIVATE
     drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_bno055 drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_link drivelink_rtos_util
-    drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_lfs_kv
+    drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_lfs_kv
     drivelink::fixture_common)
 
 target_include_directories(native_tests PRIVATE
@@ -241,3 +243,20 @@ target_link_libraries(stm32_timer_service_tests PRIVATE Threads::Threads)
 target_compile_options(stm32_timer_service_tests PRIVATE -Wall -Wextra -Werror)
 add_test(NAME stm32_timer_service_tests COMMAND stm32_timer_service_tests)
 set_tests_properties(stm32_timer_service_tests PROPERTIES TIMEOUT 20)
+
+# The STM32 GPIO helper and TIM driver on a register model, with a test unit
+# table in place of the H72x one.
+add_executable(stm32_tim_driver_tests
+    tests/test_stm32_tim_driver.cpp
+    ${STM32_PLATFORM_DIR}/gpio/src/gpio_h7.cpp
+    ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
+)
+target_include_directories(stm32_tim_driver_tests PRIVATE
+    tests/stm32_tim_shim
+    ${STM32_PLATFORM_DIR}/gpio/include
+    ${STM32_PLATFORM_DIR}/tim/priv_include
+)
+target_include_directories(stm32_tim_driver_tests SYSTEM PRIVATE third_party/doctest)
+target_link_libraries(stm32_tim_driver_tests PRIVATE drivelink_stm32_tim_math)
+target_compile_options(stm32_tim_driver_tests PRIVATE -Wall -Wextra -Werror)
+add_test(NAME stm32_tim_driver_tests COMMAND stm32_tim_driver_tests)

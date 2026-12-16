@@ -69,6 +69,29 @@ class InventoryTest(unittest.TestCase):
                                  + template[template.index('[boards.aux]'):])
         self.assertEqual(load_inventory(legacy).main, s3.main)
 
+    def test_h723_roles_are_declared_unconnected_pin_names(self):
+        template = EXAMPLE_TOML.read_text(encoding='utf-8')
+
+        def h723(harness):
+            return self.write_toml(template.replace('[boards.h723.harness]\n', '[boards.h723.harness]\n' + harness, 1)
+                                   .replace('unconnected = []\n', '', 1))
+
+        inv = load_inventory(h723('unconnected = ["PB0", "PC0", "PA0"]\n'
+                                  '[boards.h723.harness.roles]\npwm = "PB0"\ndir = "PC0"\n'), 'h723')
+        self.assertEqual(inv.harness.stm32_unconnected, ('PB0', 'PC0', 'PA0'))
+        self.assertEqual(inv.pin_for('pwm'), 0x10)
+        self.assertEqual(inv.pin_for('dir'), 0x20)
+        self.assertEqual(inv.harness.unconnected, (0x10, 0x20, 0x00))
+        self.assertEqual(inv.unattended_pin_reasons(('pwm', 'dir')), [])
+        self.assertEqual(inv.unattended_pin_reasons(('pwm', 'servo')), ['missing-harness-role: servo'])
+        with self.assertRaisesRegex(ValueError, 'not declared in unconnected'):
+            load_inventory(h723('unconnected = ["PB0"]\n[boards.h723.harness.roles]\npwm = "PB1"\n'), 'h723')
+        with self.assertRaisesRegex(ValueError, 'assigned twice'):
+            load_inventory(h723('unconnected = ["PB0"]\n[boards.h723.harness.roles]\npwm = "PB0"\n'
+                                'dir = "PB0"\n'), 'h723')
+        with self.assertRaisesRegex(ValueError, 'expected unique STM32 unconnected pin names'):
+            load_inventory(h723('unconnected = ["PB0"]\nfixture_roles = {}\n'), 'h723')
+
     def test_digest_covers_only_the_selected_board(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')
         s3_edit = base.replace('pwm = 39\ndir = 40\nservo = 16\n', 'pwm = 39\ndir = 40\n')

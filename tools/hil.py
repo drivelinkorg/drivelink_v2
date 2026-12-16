@@ -140,11 +140,13 @@ AFFECTED_NOTES = (
       'firmware/platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp', 'aux_controller/'),
      'aux cases need the aux-pair suite (Phase E); deferred on a bare bench'),
 )
-# The H723 suite and everything it imports: smoke_h723_cdc.py loads the uart_comm protocol helpers.
+# The H723 suite and everything it imports: smoke_h723_cdc.py loads the uart_comm protocol helpers,
+# and the pin cases (test_h723_pins.py) run motor_smoke.
 H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/components/',
                  'firmware/test/uart_comm/smoke_h723_cdc.py', 'firmware/test/uart_comm/protocol.py',
                  'firmware/test/uart_comm/smoke_protocol_firmware.py', 'protocol/', 'hwcaps/',
                  'host/cli/', 'host/libdrivelink/', 'host/test/bench/', 'host/test/time_smoke.py',
+                 'host/test/motor_smoke.py',
                  'host/test/hil/conftest.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini',
                  'host/test/hil/*h723*', 'host/test/hil/*conformance*',
                  'tools/hil.py', 'tools/bench_fw.py', 'tools/h723_ota.py', 'tools/stamp_h723_descriptor.py')

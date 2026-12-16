@@ -501,6 +501,32 @@ Split into two sub-phases (D-139):
 
 ## M10 — STM32 TIM drivers and types on the H723
 
+Split into two sub-phases (D-155). The roadmap's in-firmware measurement is
+dropped: the RP2350 fixture measures the outputs in M10b.
+
+- [M10a](phase-m10a.md): the TIM driver, the `pwm_dir`, `quadrature` and
+  `servo_pwm` backends, native register-shim tests, H723 bare cases on
+  declared unconnected pins (device signals only), and the standing-approval
+  qualification. Gate: `fw-h723`, `native`, `gen`, `hil-unit`; two bare
+  runs under per-run approval, then the approval wording.
+- M10b: the H723 fixture harness. Depends on M10a.
+  - Fixture Protocol v4 (ask first, D-149's rule): H723 capture channels and
+    quadrature on two H723 lines, on the free Pico pins (`GP4`, `5`, `11`,
+    `14`, `15`, `27`, `28`) and the free `pio2` state machines. Update
+    `fixture/docs/protocol.md`, `fixture/common/`,
+    `host/test/bench/fixture.py` and the golden tests together.
+  - The harness wiring through 330 Ω, its qualification (like HIL C2b), and
+    the H723 inventory's fixture roles.
+  - Measured cases, with the pass criteria of
+    [HIL C2a](../hil_automation/phase-c2a.md): PWM frequency and duty, DIR
+    level and the reversal rule, servo period and pulse, one motor's force
+    holding while another on the same timer releases, DISARM to safe, exact
+    encoder counts across the 16-bit extension, and glitch rejection with the
+    capped filter (D-156).
+  - M8's deferred [H723 fixture-timed checks](../hardware-checklist.md#m8-two-board-hil-qualification).
+  - Gate: `ci:full`, `fixture`, `native`, `hil-unit`, and one H723 HIL run
+    with the new cases.
+
 - **Scope:** `firmware/platforms/stm32/tim/` (PWM, encoder mode, servo
   pulses), written to also serve the F411 aux (D-6). Whichever of M10 and
   aux Phase 9 comes first writes it; the other builds on it. Then the
@@ -514,11 +540,11 @@ Split into two sub-phases (D-139):
     runs under per-run approval, then the wording in `docs/bench.md` and
     the root `CLAUDE.md` (D-55, D-74).
 - **Gate:** `fw-h723`, `native`, and `aux-f411` if it exists. On the bench
-  (declared unconnected pins, unloaded): PWM and DIR levels and frequency
-  measured in firmware, servo pulses, and one motor's force holding while
-  another on the same timer releases; the qualification runs. The encoder
-  loopback is a wired harness: each run asks first. An external scope check
-  stays deferred (D-30).
+  (declared unconnected pins, unloaded): the bare cases and the
+  qualification runs (M10a). On the fixture: PWM and DIR levels and
+  frequency, servo pulses, one motor's force holding while another on the
+  same timer releases, and the encoder (M10b). The fixture harness is wired:
+  each run asks first until it is qualified.
 - **Depends on:** M7, and M8's inventory entry.
 - **Notes from earlier phases:**
   - From M8: use the board selection and lock contract in `tools/hil.py`,
@@ -528,6 +554,9 @@ Split into two sub-phases (D-139):
   - From M7c: 32 FreeRTOS priorities (loops 1..20 one to one), about
     58 KiB factory and 55 KiB 3-mock heap headroom, and at least 2,276 B
     free on every task stack.
+  - From M9c: Fixture Protocol v3 has the H723 NRST (`GP22`) and LED
+    (`GP26`) only; capture stays on `GP6`–`8` and quadrature on `GP9`/`10`,
+    wired to the S3. M10b adds the H723's measuring lines.
   - Aux Phase 9's F411 timers use the same TIM driver (D-6). The force
     contract to keep is in
     `firmware/platforms/esp_idf/motor_hal/include/esp_motor.hpp`
@@ -541,7 +570,7 @@ Split into two sub-phases (D-139):
 - **Gate:** `fw-h723`, `native`, `aux-native`. On the bench: BNO055 reads if
   wired, and the aux link cyclic on both buses with the S3 aux. These are
   wired harnesses: each run asks first, and the wiring is approved.
-- **Depends on:** M10.
+- **Depends on:** M10a.
 - **Notes from earlier phases:**
   - From M6/M7: zero or initialise SRAM4 BDMA and unused D2/AXI SRAM
     buffers before DMA or BDMA reads them.
