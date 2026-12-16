@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-16 | HIL fixture | 20261216-134137-3fa183a, 3fa183a, 13003b000251353036343835 on COM10, normal 5591f9889199ec65 | pass (9 pass). Normal image and layout restored. M10b review rerun from a clean checkout. Disarm verified. Evidence: C:/hil/state/20261216-134137-3fa183a/report.json |
 | 2026-12-16 | HIL recovery | 20261216-112045-b18d31f, b18d31f (dirty), H723 on COM10, normal b3241abe33520f1e | Pass. Normal image and layout restored, disarm verified. Evidence: C:/hil/state/20261216-112045-b18d31f/report.json |
 | 2026-12-16 | HIL bare | 20261216-111214-b18d31f, b18d31f (dirty), H723 on COM10, normal b3241abe33520f1e, bare servo PA10 | Pass. Normal image and layout restored, disarm verified. Evidence: C:/hil/state/20261216-111214-b18d31f/report.json |
 | 2026-12-16 | HIL fixture | 20261216-110846-b18d31f, b18d31f (dirty), H723 on COM10, normal b3241abe33520f1e | Pass for the initial M10b assertions. Normal image and layout restored, disarm verified. Evidence: C:/hil/state/20261216-110846-b18d31f/report.json |

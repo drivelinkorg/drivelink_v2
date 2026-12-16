@@ -542,6 +542,12 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-16, M10b run `20261216-134137-3fa183a` left the H723 on confirmed
+normal `5591f9889199ec65` (slot 0) with the saved `1000/100 Hz` loops-only
+layout and disarm verified. The Pico 2 remained on Fixture Protocol v4 with
+the M10b harness wired and the bare servo pin on PA10. The main S3 was absent.
+See the [hardware log](hardware-log.md).
+
 On 2026-12-16, M10a (`multi_controller-phase-m10a`) left the WeAct
 MiniSTM32H723 (`13003b000251353036343835`, `COM10`) on its loader and normal
 app from `fe0b43d` (full `bench_fw.py h723 --erase` from `8131a5a`, then the
@@ -808,7 +814,7 @@ and settings, and disarm.
 | Private two-board dispatch | After the companion workflow reaches private `main` and the H723 inventory is verified. | The private summary accounts for both boards and the staged reports name the same tested SHA. The normal app and saved configuration are verified restored on both boards. |
 | H723 interrupted app write | Next H723 bench session, with per-run approval, the board unloaded and pinless, and the H723 lock held. | Flash a startup-test image so a runner run must reflash `normal`, stop the runner during `flash-app`, and power-cycle the board. The loader holds at 2 blinks with no USB and never starts a partial image. `hil.py recover` stops with the K1 guidance and keeps the record. After K1, it flashes over the UID's DFU serial, verifies the normal image, saved layout and settings, and disarm, and clears the record. |
 | H723 CDC that does not answer | Same session. First confirm which startup-test image (`hang`, `starve` or `tim5-stall`) keeps USB enumerated without answering. | Under a recovery record that names a write, `hil.py recover` stops with the "enumerates but does not answer" guidance and keeps the record. K1, or BOOT0 with NRST, then lets it restore and verify as above. If every image ends in a loader hold instead, record that and close the check. |
-| H723 fixture-timed checks from M7 | M10b under per-run approval. Keep M7 startup and flash follow-ups in their existing M9 gates. | The corrected `test_h723_fixture.py` passes all nine checks listed below from a clean checkout, with board restoration and disarm verified. |
+| H723 fixture-timed checks from M7 | Closed in M10b under per-run approval. Keep M7 startup and flash follow-ups in their existing M9 gates. | Run `20261216-134137-3fa183a` passed all nine corrected cases from a clean checkout, with board restoration and disarm verified. |
 
 The operator deferred the [M4b2 devkit-pair smoke](#m4b2-aux-link-v3-on-the-devkit-pair)
 to HIL Phase E. The matching S3 aux devkit and approved setup remain prerequisites.
@@ -935,10 +941,11 @@ M10b measures the pins.
 ## M10b H723 measured fixture harness
 
 The [hardware log](hardware-log.md) records initial fixture, bare, and recovery
-qualification passes on a dirty `b18d31f2` checkout. For the corrected
-measured cases, run `python tools/hil.py run --board h723 --suite fixture
---confirm-pins` under per-run approval using the six `330 Ω` signal connections
-in [bench.md](../docs/bench.md) and the separate unconnected bare `dir_b`.
+qualification passes on a dirty `b18d31f2` checkout. The corrected suite passed
+from clean commit `3fa183a9` in run `20261216-134137-3fa183a`. Run it under
+per-run approval with `python tools/hil.py run --board h723 --suite fixture
+--confirm-pins` using the six `330 Ω` signal connections in
+[bench.md](../docs/bench.md) and the separate unconnected bare `dir_b`.
 
 - **M10B-PICO:** Fixture Protocol v4 `SELF_QUAL` (`CAP_H723_SIGNALS` advertised).
 - **M10B-PWM:** `actuator.pwm_dir` (`PD14`/`PC2`, `TIM4`) at `5 / 20 / 100 kHz` × `0.25 / 0.50 / 0.75 / -0.50` (frequency within 1%, duty within one percentage point, both DIR polarities).
