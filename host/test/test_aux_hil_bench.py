@@ -251,6 +251,29 @@ class RecoveryTest(unittest.TestCase):
                     self.fail('must never run the stimulus')
             self.assertEqual(path.read_text(encoding='utf-8'), 'retain me')
 
+    def test_compare_baseline_accepts_device_complete_pending_hello(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / 'ticks.json').write_text('{}', encoding='utf-8')
+            (base / 'report.json').write_text(json.dumps({
+                'case': 'hello',
+                'verdict': 'pending',
+                'device_checks_complete': True,
+                'transport': 'spi',
+                'node': 0,
+                'firmware': {'device_id': '13003b000251353036343835', 'build_id': '4f27ca0b687d4dec'},
+                'aux': {'build_id': 2831655766},
+                'transition': {'max_run_us': 61},
+            }), encoding='utf-8')
+            args = SimpleNamespace(baseline=base, transport='spi', node=0)
+            current = {
+                'firmware': {'device_id': '13003b000251353036343835', 'build_id': '4f27ca0b687d4dec'},
+                'transition': {'record_tick_us': 47},
+            }
+            compared = bench.compare_baseline(args, current, {'build_id': 2831655766})
+            self.assertEqual(compared['worst_setup_tick_us'], 61)
+            self.assertEqual(compared['record_minus_worst_setup_us'], -14)
+
 
 if __name__ == '__main__':
     unittest.main()

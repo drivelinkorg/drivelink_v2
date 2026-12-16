@@ -542,6 +542,17 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-17, M11 Session B (`multi_controller-phase-m11`, `b4b7243e`) left
+the WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`) on confirmed
+normal `stm32h723` (`0.3.2+gb4b7243`, build `4f27ca0b687d4dec`, slot 0) with
+the saved `1000/100 Hz` loops-only layout (`control`, `sensor`), disarmed
+(`arm_state 0`, `active_errors 0`). The S3 aux devkit (`1cdbd446eba8`, `COM5`,
+serial `5B5E080134`) was restored to production `aux-spi` (`0.3.2+gb4b7243`,
+build `a8c7a356`), with the M11 SPI2/I2C1/PD10 harness wired and declared in
+`C:\hil\bench.local.toml` (`[boards.h723.harness.aux_roles]` and
+`[boards.aux]`). The Pico 2 (`COM11`) remained wired from M10b (unused). The
+main S3 (`5B5E053328`) was absent. See the [hardware log](hardware-log.md).
+
 On 2026-12-16, M10b run `20261216-134137-3fa183a` left the H723 on confirmed
 normal `5591f9889199ec65` (slot 0) with the saved `1000/100 Hz` loops-only
 layout and disarm verified. The Pico 2 remained on Fixture Protocol v4 with
@@ -964,41 +975,44 @@ per-run approval with `python tools/hil.py run --board h723 --suite fixture
 
 ## M11 H723 buses with the S3 aux
 
-Session B of [M11](multi_controller/phase-m11.md), under per-run approval
-(wired harness, D-74), with the wiring and commands in
-[bench.md](../docs/bench.md#m11-h723-main-with-the-s3-aux). Not run yet.
+Session B of [M11](multi_controller/phase-m11.md) completed on 2026-12-16/17
+under per-run approval (wired harness, D-74), with the wiring and commands in
+[bench.md](../docs/bench.md#m11-h723-main-with-the-s3-aux) and evidence archived
+in `C:\hil\state\m11-bench-20261217\` ([hardware log](hardware-log.md)):
 
-- **M11-BARE (B1):** `aux_hil_bench.py --main h723 --case bare` with
-  PB8, PB9, PB12–PB15 and PD10 unconnected. Both layouts start after SAVE and
-  reboot; `LinkDown` is the only ARM blocker; `BusOverloaded` raises at 2 kHz
-  and clears after one second in budget; `BusFault` stays clear while idle.
-  `imu.bno055` with no sensor reports `InitFailed` and ARM is refused. SET
-  (or SAVE) refuses `imu.bno055` on `bus.i2c`'s unit and pins with
-  `GpioConflict` (detail 23): on the WeAct, I2C1 reaches only PB8/PB9, so the
-  runtime port claim is not reachable (Tarun chose to test the refusal). The
-  layout is restored, disarmed.
-- **M11-SPI (B3):** `aux-spi` on COM5, SPI at 10 MHz on the 1 kHz loop:
-  `steady`, `hello`, `reset`, `reject`, `link-loss`, `watchdog`. At least
-  10,000 clean exchanges with 0 unexpected losses and 0 overruns; `actualHz`
-  10 MHz; the HELLO board id and table CRC match; reset recovers cyclic with a
-  new session id; the refusal reports the channel and reason; `LinkLost`
-  disarms; both aux stacks keep more than 1 KiB free.
-- **M11-I2C (B4):** stock `aux-i2c`, I2C at 400 kHz on the 100 Hz loop:
-  `steady`, `hello`, `reset`, `reject`, `i2c-abort` (aux held in reset); then
-  `steady` with the `i2c_100khz` image and `--i2c-hz 100000` on the 50 Hz
-  loop. The steady criteria hold at each clock; `i2c-abort` counts aborts
-  and recovers without a clear or reopen. `sda-held` and `scl-held` are
-  optional.
-- **M11-HEADROOM (B5):** with the full bus layout running, every H723 task
-  keeps more than 1 KiB free (the M7c baseline is at least 2,276 B), and
-  `heap-stats` is consistent with the RAM estimate. Also record the I2C
-  call-to-START time against the 5 µs estimate (`kI2cCallToRequestUs`).
-- **M11-RESTORE (B6):** the H723 back on its normal image and saved
-  loops-only layout, disarmed; COM5 on production `aux-spi`.
+- **M11-BARE (B1): PASS.** `aux_hil_bench.py --main h723 --case bare` passed
+  SPI and I2C bare layouts, `LinkDown`, 2 kHz overload raise/clear, `imu.bno055`
+  `InitFailed` (ARM refused), and `GpioConflict` on `bus.i2c`'s pins.
+- **M11-SPI (B3): PASS (device checks).** `aux-spi` (`a8c7a356`) on COM5 at
+  10 MHz on the 1 kHz loop: `steady` (10,000 clean exchanges, 0 lost, 0
+  overruns), `reset` and `reject` passed; `hello`, `link-loss` and `watchdog`
+  passed all device checks (`device_checks_complete: true`; `wave.json`
+  waveform evidence pending no scope). Aux stacks kept at least 3,788 B
+  (`link`) and 1,916 B (`stats`) free.
+- **M11-I2C (B4): PASS (device checks).** Stock 400 kHz `aux-i2c` (`90841529`)
+  at 400 kHz on the 100 Hz loop: `steady` (10,030 clean, 0 lost, 0 overruns),
+  `reset` and `reject` passed; `hello` and `i2c-abort` (469 aborts, 0 clears,
+  0 reopens, recovered cyclic) passed all device checks (`wave.json` pending).
+  `aux-i2c` 100 kHz (`6b432819`) `steady` on the 50 Hz loop passed (10,012
+  clean, 0 lost, 0 overruns).
+- **M11-HEADROOM (B5): PASS.** Full bus layout (`bus.spi`, `bus.i2c`, two
+  `link.aux` nodes, aux servo/motor/encoder/PID): min free stack 2,032 B
+  (`main`, all 10 tasks > 2 KiB; `diag` 2,276 B); heap 73,544 → 44,136 B free
+  (-29,408 B, within the ~35 KB estimate). Measuring the I2C call-to-START time
+  against the 5 µs `kI2cCallToRequestUs` estimate stays open for a scope pass.
+- **M11-RESTORE (B6): PASS.** H723 verified on confirmed normal `b4b7243e`
+  (`4f27ca0b687d4dec`, slot 0), saved 1000/100 Hz loops-only layout, disarmed;
+  COM5 restored to production `aux-spi`.
 - **Deferred: BNO055 reads on the H723.** No sensor is on hand. Run them in
-  HIL Phase D or the next session with a physical BNO055.
-- **Deferred: S3 BNO055 adapter regression.** The adapter moved into
-  `mod_imu_bno055` (D-165). Run `python tools/hil.py run --suite bare --only
-  test_imu` on the main S3 in B6 if it is connected; otherwise at the next S3
-  bare run.
+  HIL Phase D or the next session with a physical BNO055 (pass criteria:
+  stationary quaternion/gravity/temperature readback, calibration and
+  SAVE/reboot persistence as in F6).
+- **Deferred: S3 BNO055 adapter regression.** The main S3 (`5B5E053328`) was
+  absent during B6. Run `python tools/hil.py run --suite bare --only test_imu`
+  on the main S3 at the next S3 bare run (pass criteria: `test_imu_mock` and
+  `test_imu_missing_sensor` pass with normal image and saved layout restored).
+- **Deferred: oscilloscope/logic-analyzer waveforms (`wave.json`).** No scope
+  was attached during M11 Session B; `hello`, `link-loss`, `watchdog` and
+  `i2c-abort` passed all device checks (`device_checks_complete: true`) and
+  can be reviewed offline with scope captures in a future instrument session.
 

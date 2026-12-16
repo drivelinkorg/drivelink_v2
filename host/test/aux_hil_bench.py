@@ -210,8 +210,11 @@ def compare_baseline(args, current, aux):
     if directory is None or not (directory / 'report.json').is_file():
         raise Pending('provide --baseline with the passing HELLO capture directory for this transport')
     report = read_json(directory / 'report.json')
-    require((report['case'], report['verdict'], report['transport'], report['node']) ==
-            ('hello', 'pass', args.transport, args.node), 'baseline case, transport or node mismatch')
+    baseline_ok = report['verdict'] == 'pass' or (
+        report['verdict'] == 'pending' and report.get('device_checks_complete') is True
+    )
+    require(baseline_ok and (report['case'], report['transport'], report['node']) ==
+            ('hello', args.transport, args.node), 'baseline case, transport or node mismatch')
     require(all(report['firmware'][key] == current['firmware'][key] for key in ('device_id', 'build_id')) and
             report['aux']['build_id'] == aux['build_id'], 'baseline must use the same boards and builds')
     require((directory / 'ticks.json').is_file(), 'baseline is missing its tick capture')
