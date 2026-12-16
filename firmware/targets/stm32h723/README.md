@@ -172,6 +172,9 @@ The loader keeps a 12-byte loader descriptor at `loader_descriptor.offset`
 (`0x08000400`) in sector 0, after its vector table: the magic `DLLOADR\n`,
 format 1, its boot ABI and two zero bytes
 ([loader_descriptor.hpp](../../platforms/stm32/boot/include/stm32_boot/loader_descriptor.hpp)).
+Readers check only the magic, a nonzero format and the boot ABI. A later
+format must keep the first ten bytes as they are and may use the last two,
+so apps built earlier still read the ABI.
 The boot ABI, `loader_descriptor.boot_abi` in `memory_map.json`, numbers
 the loader-app contract: the handoff record and its flags, the IWDG and the
 peripheral state at launch, and the startup guard. Raise it when an app

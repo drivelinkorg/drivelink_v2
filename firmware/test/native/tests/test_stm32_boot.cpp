@@ -207,13 +207,24 @@ TEST_CASE("stm32_boot: the loader descriptor names the boot ABI an app may rely 
     erased.fill(0xFFu);
     CHECK_FALSE(loaderSupports(erased, 1u));
 
-    // Any damage reads as no descriptor: one magic byte, another format, set padding, ABI 0.
-    for (size_t i : {0u, 7u, 8u, 10u, 11u}) {
+    // A damaged magic, format 0 or ABI 0 reads as no descriptor.
+    for (size_t i : {0u, 3u, 7u}) {
         auto bytes = abi2;
         bytes[i] ^= 0x01u;
         CHECK_MESSAGE(loaderBootAbi(bytes) == 0u, "byte ", i);
     }
+    auto format0 = abi2;
+    format0[8] = 0u;
+    CHECK(loaderBootAbi(format0) == 0u);
     CHECK_FALSE(loaderSupports(makeLoaderDescriptor(0u), 0u));
+
+    // A later format keeps bytes 0 to 9 and may use 10 and 11: an older app still reads its ABI.
+    auto later = abi2;
+    later[8] = 2u;
+    later[10] = 0x5Au;
+    later[11] = 0xA5u;
+    CHECK(loaderBootAbi(later) == 2u);
+    CHECK(loaderSupports(later, 2u));
 }
 
 TEST_CASE("stm32_boot: LED codes give distinct patterns per fault handler") {

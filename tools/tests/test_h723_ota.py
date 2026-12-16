@@ -122,8 +122,11 @@ class UpdateTest(unittest.TestCase):
         }
         for name, answers in cases.items():
             device = FakeDevice(**answers)
-            with self.subTest(name), self.assertRaisesRegex(h723_ota.OtaFailed, 'could not be verified'):
+            with self.subTest(name), self.assertRaisesRegex(h723_ota.OtaFailed, 'could not be verified') as caught:
                 h723_ota.ota_update(device, self.image, NEW)
+            # An app on a loader older than its boot ABI holds without USB; the error says so.
+            self.assertIn('15 blinks', str(caught.exception))
+            self.assertIn('bench_fw.py h723 --erase', str(caught.exception))
         with self.assertRaisesRegex(h723_ota.OtaFailed, 'could not be verified'):
             h723_ota.ota_update(FakeDevice(**{'ota-status': [ota_status(), ota_status()]}), self.image, NEW,
                                 check=mock.Mock(side_effect=RuntimeError('expected physical board')))

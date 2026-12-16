@@ -666,16 +666,15 @@ def h723_enter_dfu(cli, via_port, programmer, log, sleep=time.sleep, clock=time.
 
 
 # The loader descriptor (firmware/platforms/stm32/boot/include/stm32_boot/loader_descriptor.hpp):
-# magic, format 1, the loader's boot ABI, two zero bytes, at memory_map.json's loader_descriptor offset.
+# magic, format (1 or later), the loader's boot ABI and two bytes a later format may use, at
+# memory_map.json's loader_descriptor offset.
 H723_LOADER_MAGIC = b'DLLOADR\n'
-H723_LOADER_FORMAT = 1
 H723_LOADER_DESCRIPTOR_BYTES = 12
 
 
 def h723_loader_boot_abi(data):
     """The boot ABI the loader descriptor bytes declare; 0 for a loader from before the descriptor."""
-    if (len(data) != H723_LOADER_DESCRIPTOR_BYTES or data[:8] != H723_LOADER_MAGIC
-            or data[8] != H723_LOADER_FORMAT or data[10:12] != b'\0\0'):
+    if len(data) != H723_LOADER_DESCRIPTOR_BYTES or data[:8] != H723_LOADER_MAGIC or data[8] == 0:
         return 0
     return data[9]
 
@@ -691,8 +690,13 @@ def h723_require_loader(programmer, port, serial, mmap, log, scratch_dir):
     """Refuse an app-only write when the board's loader is older than the boot ABI this build's app needs.
 
     The app would only hold on 15 blinks (LoaderTooOld). The board stays in ROM DFU, so a full flash
-    (`bench_fw.py h723 --erase`) can follow at once.
+    (`bench_fw.py h723 --erase`) can follow at once. A memory map without `loader_descriptor` (pinned
+    by a HIL recovery record from before boot ABIs) goes with an app that checks no loader: nothing
+    is read and None is returned.
     """
+    if 'loader_descriptor' not in mmap:
+        log.write('memory map has no loader_descriptor: its app predates boot ABIs; loader not read\n')
+        return None
     scratch_dir.mkdir(parents=True, exist_ok=True)
     out = scratch_dir / 'h723-loader-descriptor.bin'
     out.unlink(missing_ok=True)
@@ -787,8 +791,10 @@ def build_h723_app(logfile, startup_test='off'):
 
 
 H723_HOLD_HELP = ('A blink code other than the 1 s heartbeat means the loader is holding (2 blinks: no valid '
-                  'app). Hold K1 for 2 s until the LED blinks fast and the board resets into ROM DFU. If that '
-                  'does not reach ROM DFU, hold BOOT0 while pressing NRST. Then rerun the recovery command.')
+                  'app), or with 15 blinks that the app found the loader too old (LoaderTooOld). Hold K1 for 2 s '
+                  'until the LED blinks fast and the board resets into ROM DFU. If that does not reach ROM DFU, '
+                  'hold BOOT0 while pressing NRST. Then rerun the recovery command; after 15 blinks, flash the '
+                  'loader with the app instead (bench_fw.py h723 --erase).')
 
 
 def h723_head_last_parts(data, image_path, mmap):

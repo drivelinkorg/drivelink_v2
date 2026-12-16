@@ -12,12 +12,14 @@ namespace stm32_boot {
 // DFU, can tell which loader-app boot contract (the boot ABI) it follows.
 //
 //   0..7   magic "DLLOADR\n"
-//   8      format (1)
+//   8      format: 1 now; a later format keeps bytes 0 to 9 as they are
 //   9      boot ABI, 1 or more
-//   10..11 zero
+//   10..11 zero in format 1; a later format may use them
 //
-// A loader from before the descriptor has code at that offset, so it reads
-// as boot ABI 0: older than every app.
+// An app reads only the magic, a nonzero format and the boot ABI, so a newer
+// loader with a later format still runs it. A loader from before the
+// descriptor has code at that offset, so it reads as boot ABI 0: older than
+// every app.
 inline constexpr std::array<uint8_t, 8> kLoaderMagic{'D', 'L', 'L', 'O', 'A', 'D', 'R', '\n'};
 inline constexpr uint8_t kLoaderDescriptorFormat = 1u;
 inline constexpr size_t kLoaderDescriptorBytes = 12u;
@@ -40,7 +42,7 @@ constexpr uint8_t loaderBootAbi(std::span<const uint8_t, kLoaderDescriptorBytes>
             return 0u;
         }
     }
-    if (bytes[8] != kLoaderDescriptorFormat || bytes[10] != 0u || bytes[11] != 0u) {
+    if (bytes[8] == 0u) {
         return 0u;
     }
     return bytes[9];
