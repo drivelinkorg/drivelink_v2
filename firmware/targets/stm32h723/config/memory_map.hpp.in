@@ -15,6 +15,11 @@ inline constexpr uint32_t kAppFlashOrigin    = @MM_FLASH_APP_ORIGIN@u;
 inline constexpr uint32_t kAppFlashSize      = @MM_FLASH_APP_SIZE@u;
 inline constexpr uint32_t kAppFlashEnd       = kAppFlashOrigin + kAppFlashSize;
 
+/// The loader descriptor in sector 0 and the boot ABI this build's loader
+/// declares and its app needs (stm32_boot/loader_descriptor.hpp).
+inline constexpr uint32_t kLoaderDescriptorAddress = kLoaderFlashOrigin + @MM_LOADER_DESCRIPTOR_OFFSET@u;
+inline constexpr uint8_t kBootAbi = @MM_BOOT_ABI@u;
+
 namespace nor {
 
 struct Region {

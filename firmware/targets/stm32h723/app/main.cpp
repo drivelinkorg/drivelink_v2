@@ -49,6 +49,7 @@
 #include "stm32_boot/boot_policy.hpp"
 #include "stm32_boot/handoff.hpp"
 #include "stm32_boot/led_code.hpp"
+#include "stm32_boot/loader_descriptor.hpp"
 #include "stm32_cm7/fault_handlers.hpp"
 #include "stm32_cm7/sram_retention.hpp"
 #include "target/memory_map.hpp"
@@ -146,7 +147,11 @@ bool isPeripheralResetClean() noexcept {
     return (moder_a & kUsbPinsMask) == kUsbPinsMask;
 }
 
-[[noreturn]] void clockFailureLoop() noexcept {
+/// Shows `code` until K1 is held for kDfuHoldMs, which requests ROM DFU and
+/// resets. Runs on whatever clock is live, polling SysTick (FreeRTOS owns
+/// SysTick_Handler in normal runs). With `refresh_iwdg` it keeps the IWDG the
+/// loader started from resetting the board, so the code stays up.
+[[noreturn]] void holdLoop(stm32_boot::LedCode code, bool refresh_iwdg) noexcept {
     SystemCoreClockUpdate();
     const uint32_t reload = (SystemCoreClock >= 1000u) ? (SystemCoreClock / 1000u) : 64'000u;
     SysTick->CTRL = 0u;
@@ -159,12 +164,14 @@ bool isPeripheralResetClean() noexcept {
 
     for (;;) {
         const uint32_t now_ms = g_clock_fail_ticks_ms;
-        // SysTick_Handler belongs to FreeRTOS in normal runs, so poll SysTick COUNTFLAG here.
         if ((SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) != 0u) {
             g_clock_fail_ticks_ms = g_clock_fail_ticks_ms + 1u;
+            if (refresh_iwdg) {
+                IWDG1->KR = 0xAAAAu;
+            }
         }
         const bool pressed = target_stm32h723::keyPressed();
-        stm32_boot::LedCode active_code = stm32_boot::LedCode::ClockInitFail;
+        stm32_boot::LedCode active_code = code;
         if (pressed) {
             if (!prev_pressed) {
                 press_start_ms = now_ms;
@@ -179,6 +186,25 @@ bool isPeripheralResetClean() noexcept {
         }
         prev_pressed = pressed;
         target_stm32h723::ledSet(stm32_boot::ledStateAt(active_code, now_ms));
+    }
+}
+
+[[noreturn]] void clockFailureLoop() noexcept { holdLoop(stm32_boot::LedCode::ClockInitFail, false); }
+
+/// The loader that launched this app must follow this build's boot ABI or a
+/// newer one. An older loader (before the descriptor, or a lower ABI) may set
+/// up the handoff, the IWDG or the reset state differently, so the app stops
+/// here on LoaderTooOld, before it touches the IWDG, the clocks or the NOR.
+/// No reset: an OTA trial rolls back at the next NRST; a DFU-written app
+/// needs the loader rewritten (bench_fw.py h723 --erase).
+void requireLoaderBootAbi() noexcept {
+    stm32_boot::LoaderDescriptorBytes bytes{};
+    const auto* flash = reinterpret_cast<const volatile uint8_t*>(target_stm32h723::mem::kLoaderDescriptorAddress);
+    for (size_t i = 0; i < bytes.size(); ++i) {
+        bytes[i] = flash[i];
+    }
+    if (!stm32_boot::loaderSupports(bytes, target_stm32h723::mem::kBootAbi)) {
+        holdLoop(stm32_boot::LedCode::LoaderTooOld, true);
     }
 }
 
@@ -564,6 +590,7 @@ int main() {
             nullptr, static_cast<uint32_t>(stm32_boot::CrashReason::Assert), 0u);
     }
     target_stm32h723::boardIoInit();
+    requireLoaderBootAbi();
 
     if (drivelink::hwcaps::findBoard(target_stm32h723::kSelectedBoard.board_id) == nullptr) {
         __asm volatile("udf #0");

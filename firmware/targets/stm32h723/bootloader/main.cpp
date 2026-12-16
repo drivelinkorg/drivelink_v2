@@ -9,6 +9,7 @@
 #include "stm32_boot/boot_policy.hpp"
 #include "stm32_boot/handoff.hpp"
 #include "stm32_boot/led_code.hpp"
+#include "stm32_boot/loader_descriptor.hpp"
 #include "stm32_cm7/fault_handlers.hpp"
 #include "stm32_cm7/rom_jump.hpp"
 #include "stm32_cm7/sram_retention.hpp"
@@ -89,6 +90,13 @@ void runDfuWindow() noexcept {
 }
 
 } // namespace
+
+// The boot ABI this loader follows, at memory_map.json's loader_descriptor
+// offset: the app checks it first and holds on LoaderTooOld when it needs a
+// newer loader; bench_fw.py reads it over ROM DFU before an app-only write.
+extern "C" constinit const stm32_boot::LoaderDescriptorBytes drivelink_loader_descriptor
+    __attribute__((section(".loader_descriptor"), used)) =
+        stm32_boot::makeLoaderDescriptor(target_stm32h723::mem::kBootAbi);
 
 extern "C" void loaderEarlyCheck(void) {
     // Minimal register-only entry: must not rely on .data, .bss, or PWR_CR3 writes.

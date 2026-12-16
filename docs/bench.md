@@ -556,6 +556,16 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
   app. A format-1 loader cannot read a format-2 descriptor. An app-only flash
   leaves it at `CorruptImage` if the boot-state journal records an install.
   Recover by repeating the full ROM DFU flash of the loader and app.
+- **Loader and app pairing:** An app needs a loader of its boot ABI or a newer
+  one ([Loader and app pairing](../firmware/targets/stm32h723/README.md#loader-and-app-pairing)).
+  `--app-only` over DFU first reads the loader descriptor at `0x08000400`.
+  It refuses a loader without one or with a lower ABI, and it leaves the board in
+  ROM DFU so that `python tools/bench_fw.py h723 --erase` can follow at once.
+  If an app reaches an older loader anyway (over OTA, or written by another
+  tool), it holds on 15 blinks (`LoaderTooOld`) instead of resetting. After an
+  OTA install, NRST rolls back to the previous app. Otherwise hold K1 for 2 s
+  to enter ROM DFU and flash the loader and app with `--erase`. Every loader
+  from before boot ABI 1 needs that full flash once.
 - **Flash & reset modes:**
   - `python tools/bench_fw.py h723 --loader-only --erase-all --start` (wipes chip
     so Sector 1 is blank; expects 2-blink `LoaderNoValidApp` on `PE3`).

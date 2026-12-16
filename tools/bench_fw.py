@@ -182,6 +182,11 @@ class FlashNotStarted(RuntimeError):
     """The guarded flash stopped before opening the port; the board is untouched."""
 
 
+class H723LoaderTooOld(RuntimeError):
+    """The H723 loader is older than the boot ABI the app needs. Nothing was written, but the board
+    was left in ROM DFU, so it is not untouched (unlike FlashNotStarted)."""
+
+
 class SlotFlash:
     """Read back the production flash layout and write one confirmed app slot."""
 
@@ -660,6 +665,55 @@ def h723_enter_dfu(cli, via_port, programmer, log, sleep=time.sleep, clock=time.
         sleep(0.5)
 
 
+# The loader descriptor (firmware/platforms/stm32/boot/include/stm32_boot/loader_descriptor.hpp):
+# magic, format 1, the loader's boot ABI, two zero bytes, at memory_map.json's loader_descriptor offset.
+H723_LOADER_MAGIC = b'DLLOADR\n'
+H723_LOADER_FORMAT = 1
+H723_LOADER_DESCRIPTOR_BYTES = 12
+
+
+def h723_loader_boot_abi(data):
+    """The boot ABI the loader descriptor bytes declare; 0 for a loader from before the descriptor."""
+    if (len(data) != H723_LOADER_DESCRIPTOR_BYTES or data[:8] != H723_LOADER_MAGIC
+            or data[8] != H723_LOADER_FORMAT or data[10:12] != b'\0\0'):
+        return 0
+    return data[9]
+
+
+def h723_loader_read_args(programmer, port, serial, mmap, out_path):
+    """The CubeProgrammer command that reads the board's loader descriptor over ROM DFU into `out_path`."""
+    address = int(mmap['flash']['loader']['origin'], 0) + int(mmap['loader_descriptor']['offset'])
+    return [programmer, '-c', f'port={port}', *([f'sn={serial}'] if serial else []),
+            '-u', f'0x{address:08X}', str(H723_LOADER_DESCRIPTOR_BYTES), str(out_path)]
+
+
+def h723_require_loader(programmer, port, serial, mmap, log, scratch_dir):
+    """Refuse an app-only write when the board's loader is older than the boot ABI this build's app needs.
+
+    The app would only hold on 15 blinks (LoaderTooOld). The board stays in ROM DFU, so a full flash
+    (`bench_fw.py h723 --erase`) can follow at once.
+    """
+    scratch_dir.mkdir(parents=True, exist_ok=True)
+    out = scratch_dir / 'h723-loader-descriptor.bin'
+    out.unlink(missing_ok=True)
+    cmd = h723_loader_read_args(programmer, port, serial, mmap, out)
+    runner.run_step('bench_fw', config.Step('read-loader', cmd, cwd=H723_FIRMWARE, warning_free=False),
+                    log, verbose=False)
+    try:
+        found = h723_loader_boot_abi(out.read_bytes())
+    finally:
+        out.unlink(missing_ok=True)
+    needed = int(mmap['loader_descriptor']['boot_abi'])
+    log.write(f'loader boot ABI {found}, app needs {needed}\n')
+    if found < needed:
+        have = f'declares boot ABI {found}' if found else 'has no loader descriptor (built before boot ABI 1)'
+        raise H723LoaderTooOld(
+            f'the H723 loader {have}; this app needs boot ABI {needed} and would hold on 15 blinks. '
+            'Nothing was written and the board is still in ROM DFU: flash the loader with the app, '
+            f'python tools/bench_fw.py h723 --erase{f" --port {port}" if port != "USB1" else ""}')
+    return found
+
+
 def check_h723_build_cache(build_dir, startup_test):
     cache = build_dir / 'CMakeCache.txt'
     if not cache.is_file():
@@ -816,6 +870,7 @@ class H723Flash:
             args = h723_app_args()
             with self.logfile.open('a', encoding='utf-8') as log:
                 args.port, serial = self._dfu_port(programmer, log)
+                h723_require_loader(programmer, args.port, serial, self.mmap, log, self.logfile.parent)
                 cmd = h723_programmer_args(programmer, args, self.mmap, H723_FIRMWARE, serial, app_parts=parts)
                 runner.run_step('bench_fw', config.Step('flash-app', cmd, cwd=H723_FIRMWARE,
                                                        warning_free=False), log, verbose=False)
@@ -918,6 +973,10 @@ def run_h723(args):
             if args.via_port is not None:
                 print(f'drivelink-cli --endpoint serial://{args.via_port} info, then reboot-to-loader; '
                       'the DFU device whose serial matches the UID is selected with sn=')
+            if args.app_only and not args.read_option_bytes:
+                read = h723_loader_read_args(cli_preview, args.port, None, mmap, OUT / 'h723-loader-descriptor.bin')
+                print(subprocess.list2cmdline(read) + '; refuses unless the loader declares boot ABI '
+                      f'{mmap["loader_descriptor"]["boot_abi"]} or later')
             print(subprocess.list2cmdline(cmd))
             return 0
     except ValueError as error:
@@ -955,6 +1014,8 @@ def run_h723(args):
                 if args.via_port is not None:
                     args.port, serial = h723_enter_dfu(h723_cli(args.cli), args.via_port, cli, log,
                                                        cli_env=workspace.host_runtime_env())
+                if args.app_only and not args.read_option_bytes:
+                    h723_require_loader(cli, args.port, serial, mmap, log, OUT)
                 cmd = h723_programmer_args(cli, args, mmap, build_dir, serial)
                 step = config.Step('read-ob' if args.read_option_bytes else 'flash',
                                    cmd, cwd=H723_FIRMWARE, warning_free=False)

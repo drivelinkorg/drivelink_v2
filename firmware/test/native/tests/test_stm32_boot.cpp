@@ -6,6 +6,7 @@
 #include "stm32_boot/handoff.hpp"
 #include "stm32_boot/timer_sample.hpp"
 #include "stm32_boot/led_code.hpp"
+#include "stm32_boot/loader_descriptor.hpp"
 
 #include <cstring>
 #include <set>
@@ -188,6 +189,33 @@ TEST_CASE("stm32_boot: isValidAppVectorTable validates SP and Thumb reset PC") {
     CHECK_FALSE(isValidAppVectorTable(0x20002000u, 0x08100001u, ram, 2u, kAppStart, kAppEnd));  // PC past flash
 }
 
+TEST_CASE("stm32_boot: the loader descriptor names the boot ABI an app may rely on") {
+    constexpr auto abi2 = makeLoaderDescriptor(2u);
+    static_assert(loaderBootAbi(abi2) == 2u);
+    CHECK(abi2 == LoaderDescriptorBytes{'D', 'L', 'L', 'O', 'A', 'D', 'R', '\n', 1, 2, 0, 0});
+
+    // The loader's ABI or an older one runs; a newer one does not.
+    CHECK(loaderSupports(abi2, 1u));
+    CHECK(loaderSupports(abi2, 2u));
+    CHECK_FALSE(loaderSupports(abi2, 3u));
+
+    // A loader from before the descriptor has code at the offset: ABI 0, older than any app.
+    LoaderDescriptorBytes code{0x80, 0xB5, 0x00, 0xAF, 0x02, 0x4B, 0x1B, 0x68, 0x01, 0x02, 0x00, 0x00};
+    CHECK(loaderBootAbi(code) == 0u);
+    CHECK_FALSE(loaderSupports(code, 1u));
+    LoaderDescriptorBytes erased{};
+    erased.fill(0xFFu);
+    CHECK_FALSE(loaderSupports(erased, 1u));
+
+    // Any damage reads as no descriptor: one magic byte, another format, set padding, ABI 0.
+    for (size_t i : {0u, 7u, 8u, 10u, 11u}) {
+        auto bytes = abi2;
+        bytes[i] ^= 0x01u;
+        CHECK_MESSAGE(loaderBootAbi(bytes) == 0u, "byte ", i);
+    }
+    CHECK_FALSE(loaderSupports(makeLoaderDescriptor(0u), 0u));
+}
+
 TEST_CASE("stm32_boot: LED codes give distinct patterns per fault handler") {
     std::set<uint8_t> counts;
     for (LedCode code : {
@@ -205,6 +233,7 @@ TEST_CASE("stm32_boot: LED codes give distinct patterns per fault handler") {
              LedCode::SelfTestTimingFail,
              LedCode::LoaderImageCorrupt,
              LedCode::LoaderNoAppNorFail,
+             LedCode::LoaderTooOld,
          }) {
         CHECK(counts.insert(blinkCountForCode(code)).second);
     }
@@ -233,6 +262,8 @@ TEST_CASE("stm32_boot: LED codes give distinct patterns per fault handler") {
     // Healthy heartbeat: on at t=0, off at t=200.
     CHECK(ledStateAt(LedCode::HealthyHeartbeat, 0u));
     CHECK_FALSE(ledStateAt(LedCode::HealthyHeartbeat, 200u));
+
+    CHECK(blinkCountForCode(LedCode::LoaderTooOld) == 15u);
 
     // CrashUsageFault = 7 blinks (7 * 300 ms = 2100 ms burst + 1100 ms pause).
     CHECK(ledStateAt(LedCode::CrashUsageFault, 50u));

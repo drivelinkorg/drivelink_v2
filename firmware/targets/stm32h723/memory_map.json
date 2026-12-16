@@ -52,6 +52,10 @@
     "loader_bytes": 4096,
     "app_bytes": 8192
   },
+  "loader_descriptor": {
+    "offset": 1024,
+    "boot_abi": 1
+  },
   "handoff_offset": 0,
   "ecc_flush_offset": 256,
   "crash_counter_offset": 544

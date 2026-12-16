@@ -27,6 +27,9 @@ enum class LedCode : uint8_t {
     UpdateRollingBack = 14,   ///< 100 ms on, 400 ms off: restoring the previous image.
     LoaderImageCorrupt = 15,  ///< The installed image fails its check and could not be restored.
     LoaderNoAppNorFail = 16,  ///< No valid app and the external NOR did not answer.
+    // Shown by the app, not the loader: the loader that launched it declares
+    // an older boot ABI than the app needs (loader_descriptor.hpp).
+    LoaderTooOld = 17,
 };
 
 uint8_t blinkCountForCode(LedCode code);
