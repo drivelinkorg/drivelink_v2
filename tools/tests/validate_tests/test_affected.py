@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -41,24 +42,37 @@ class AffectedTest(unittest.TestCase):
              *AUX_MOTOR_FILES)
     EVERYTHING = [check.name for check in checks.CHECKS]
 
+    @classmethod
+    def setUpClass(cls):
+        # One scratch repo, copied for each test: git processes are slow on Windows.
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.template = Path(folder.name) / 'repo'
+        cls.template.mkdir()
+        cls.git_in(cls.template, 'init', '-q')
+        for name in cls.FILES:
+            (cls.template / name).parent.mkdir(parents=True, exist_ok=True)
+            (cls.template / name).write_text('v1')
+        cls.git_in(cls.template, 'add', '.')
+        cls.git_in(cls.template, 'commit', '-q', '-m', 'base')
+        cls.git_in(cls.template, 'tag', 'base')
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
+        self.root = Path(folder.name) / 'repo'
+        shutil.copytree(self.template, self.root)
         patch = mock.patch.object(config, 'ROOT', self.root)
         patch.start()
         self.addCleanup(patch.stop)
-        self.git('init', '-q')
-        for name in self.FILES:
-            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
-            (self.root / name).write_text('v1')
-        self.git('add', '.')
-        self.git('commit', '-q', '-m', 'base')
-        self.git('tag', 'base')
+
+    @staticmethod
+    def git_in(root, *args):
+        subprocess.run(['git', '-c', 'user.name=test', '-c', 'user.email=test@example.com', *args],
+                       cwd=root, check=True, capture_output=True)
 
     def git(self, *args):
-        subprocess.run(['git', '-c', 'user.name=test', '-c', 'user.email=test@example.com', *args],
-                       cwd=self.root, check=True, capture_output=True)
+        self.git_in(self.root, *args)
 
     def change(self, *names):
         for name in names:
@@ -81,6 +95,13 @@ class AffectedTest(unittest.TestCase):
         selected_checks, jobs, _ = self.change('plans/status.md', '.claude/skill.md')
         self.assertEqual(selected_checks, [])
         self.assertEqual(self.running(jobs), set())
+
+    def test_a_file_moved_out_of_a_check_s_inputs_still_selects_it(self):
+        self.git('mv', 'firmware/targets/stm32h723/app/main.cpp', 'plans/main.cpp')
+        self.git('commit', '-q', '-m', 'move')
+        selected_checks, own, _ = ci_affected.affected('base')
+        self.assertIn('fw-h723', selected_checks)
+        self.assertTrue(ci_affected.ci_jobs(selected_checks, own, pr=True)['fw-h723'])
 
     def test_docs_select_only_gen(self):
         selected_checks, jobs, _ = self.change('docs/development.md', 'README.md')

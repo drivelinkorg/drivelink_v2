@@ -1,6 +1,7 @@
 // Qt Quick Test runner for the DriveLink style: every tst_*.qml in this
 // directory, with the bundled fonts and icon provider installed.
 #include "style.hpp"
+#include "test_paths.hpp"
 
 #include <QQmlContext>
 #include <QQmlEngine>

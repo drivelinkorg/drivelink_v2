@@ -111,7 +111,8 @@ def stage(work, relative):
     shutil.copy2(ROOT / 'cmake/DriveLinkVersion.cmake', tree / 'cmake')
     if relative == 'host/libdrivelink':
         (tree / 'host/cmake').mkdir()
-        shutil.copy2(ROOT / 'host/cmake/Dependencies.cmake', tree / 'host/cmake')
+        for name in ('Dependencies.cmake', 'SharedDeps.cmake'):
+            shutil.copy2(ROOT / 'host/cmake' / name, tree / 'host/cmake')
     return package
 
 

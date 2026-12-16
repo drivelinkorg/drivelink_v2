@@ -5,6 +5,15 @@
 #include <new>
 #ifdef _WIN32
 #include <malloc.h>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <cstdint>
+#include <cstring>
 #endif
 
 namespace {
@@ -87,10 +96,44 @@ void *operator new[](size_t size, std::align_val_t alignment, const std::nothrow
 void operator delete(void *p, std::align_val_t, const std::nothrow_t &) noexcept { alignedFree(p); }
 void operator delete[](void *p, std::align_val_t, const std::nothrow_t &) noexcept { alignedFree(p); }
 
-// GNU linker wrappers also cover direct C allocator calls from project code.
+// Linker wrappers (--wrap) also cover direct C allocator calls from project code.
+#ifdef _WIN32
+// lld's MinGW --wrap also redirects the import pointer (__imp_malloc), so
+// __real_malloc would reach __wrap_malloc again. Under either linker, take the
+// C runtime's own functions from the DLL that free (never wrapped) comes from.
+extern "C" void (*__imp_free)(void *);
+namespace {
+template <typename Fn> Fn crtFunction(std::atomic<Fn> &cache, const char *name)
+{
+    if (Fn fn = cache.load(std::memory_order_acquire)) { return fn; }
+    HMODULE crt = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(reinterpret_cast<uintptr_t>(__imp_free)), &crt)) {
+        std::abort(); // the process's own C runtime: cannot be missing
+    }
+    FARPROC proc = GetProcAddress(crt, name);
+    if (!proc) { std::abort(); }
+    Fn fn;
+    static_assert(sizeof fn == sizeof proc);
+    std::memcpy(&fn, &proc, sizeof fn);
+    cache.store(fn, std::memory_order_release); // a racing first call stores the same value
+    return fn;
+}
+std::atomic<void *(*)(size_t)> s_crtMalloc{nullptr};
+std::atomic<void *(*)(size_t, size_t)> s_crtCalloc{nullptr};
+std::atomic<void *(*)(void *, size_t)> s_crtRealloc{nullptr};
+} // namespace
+extern "C" void *__wrap_malloc(size_t size)
+{ core_os::recordRealtimeViolation(); return crtFunction(s_crtMalloc, "malloc")(size); }
+extern "C" void *__wrap_calloc(size_t count, size_t size)
+{ core_os::recordRealtimeViolation(); return crtFunction(s_crtCalloc, "calloc")(count, size); }
+extern "C" void *__wrap_realloc(void *p, size_t size)
+{ core_os::recordRealtimeViolation(); return crtFunction(s_crtRealloc, "realloc")(p, size); }
+#else
 extern "C" void *__real_malloc(size_t);
 extern "C" void *__real_calloc(size_t, size_t);
 extern "C" void *__real_realloc(void *, size_t);
 extern "C" void *__wrap_malloc(size_t size) { core_os::recordRealtimeViolation(); return __real_malloc(size); }
 extern "C" void *__wrap_calloc(size_t count, size_t size) { core_os::recordRealtimeViolation(); return __real_calloc(count, size); }
 extern "C" void *__wrap_realloc(void *p, size_t size) { core_os::recordRealtimeViolation(); return __real_realloc(p, size); }
+#endif

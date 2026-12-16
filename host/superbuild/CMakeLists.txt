@@ -10,6 +10,12 @@ endif()
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# host-win's Debug test build links with lld when found (tools/validate.py).
+# lld's MinGW mode reserves a 1 MiB main-thread stack where GNU ld reserves
+# 2 MiB: keep GNU ld's, so the tests run with the stack the release build has.
+if(MINGW AND CMAKE_LINKER_TYPE STREQUAL "LLD")
+  add_link_options(-Wl,--stack,2097152)
+endif()
 if(NOT WIN32 AND NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER AND "$ENV{CMAKE_CXX_COMPILER_LAUNCHER}" STREQUAL "" AND NOT "$ENV{CCACHE_DISABLE}" STREQUAL "1")
   find_program(_drivelink_ccache ccache)
   if(_drivelink_ccache)

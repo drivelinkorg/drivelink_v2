@@ -63,9 +63,7 @@ def idf_env():
     """The caller's exported environment, or the platform's IDF export script."""
     env = dict(os.environ)
     if env.get('IDF_PATH') and env.get('IDF_PYTHON_ENV_PATH'):
-        env.setdefault('CCACHE_BASEDIR', str(config.ROOT))
-        env.setdefault('CCACHE_NOHASHDIR', '1')
-        return env  # exported already: CI, or an IDF shell
+        return idf_ccache_env(env)  # exported already: CI, or an IDF shell
     idf = workspace.require('esp_idf.path', env)
     env = idf_tools_env(env)
     env['IDF_PATH'] = str(idf)
@@ -97,9 +95,29 @@ def idf_env():
         errors = [line for line in (done.stdout + done.stderr).splitlines() if 'ERROR' in line]
         raise config.Unavailable('ESP-IDF export failed' + (f' ({errors[0]})' if errors else '')
                                  + '; ' + workspace.IDF_EXPORT_FIX)
-    exported.setdefault('CCACHE_BASEDIR', str(config.ROOT))
-    exported.setdefault('CCACHE_NOHASHDIR', '1')
-    return exported
+    return idf_ccache_env(exported)
+
+
+def idf_ccache_env(env, *, windows=None):
+    """env with the IDF builds on DriveLink's ccache: the same folder and size limit
+    as the CMake checks, and on Windows the pinned ccache ahead of the one IDF's
+    export puts on PATH (that one keeps its own 5 GB folder, %LOCALAPPDATA%/ccache).
+    idf.py finds ccache on PATH; IDF_CCACHE_ENABLE comes from the export."""
+    is_win = config.WINDOWS if windows is None else windows
+    env = dict(env)
+    env.setdefault('CCACHE_BASEDIR', str(config.ROOT))
+    env.setdefault('CCACHE_NOHASHDIR', '1')
+    launcher = find_ccache(env, windows=is_win)
+    if not launcher:
+        return env
+    if is_win:
+        workspace.prepend_path(env, Path(launcher).parent, windows=True)
+    resolved_dir = default_ccache_dir(env, windows=is_win)
+    if resolved_dir:
+        env.setdefault('CCACHE_DIR', resolved_dir)
+    env.setdefault('CCACHE_COMPILERCHECK', 'content')
+    env.setdefault('CCACHE_MAXSIZE', config.CCACHE_LOCAL_MAXSIZE)
+    return env
 
 
 def windows_ccache_dir(env=None):
@@ -231,15 +249,33 @@ def default_ccache_dir(env=None, *, windows=None):
         return None
 
 
+def shared_deps_dir(env=None, *, windows=None):
+    """The FetchContent folder the host builds share, as a POSIX path, or None.
+
+    `cache.deps` when set; otherwise, outside CI, one folder per pinned
+    dependency set beside the shared ccache, so a new worktree configures
+    without downloading. host/cmake/SharedDeps.cmake locks it while a
+    configure runs."""
+    is_win = config.WINDOWS if windows is None else windows
+    src = os.environ if env is None else env
+    deps = workspace.resolve('cache.deps', src)
+    if deps.problem:
+        raise workspace.WorkspaceError(workspace.fix(deps))
+    if deps.ok:
+        return deps.path.as_posix()
+    if config.CI:
+        return None
+    cache = default_ccache_dir(src, windows=is_win)
+    return (Path(cache).parent / f'deps-{deps_cache_key()}').as_posix() if cache else None
+
+
 def ccache_env(env=None, *, basedir=None, cache_dir=None, windows=None):
     """Return a copy of env with ccache launcher and settings enabled when available."""
     is_win = config.WINDOWS if windows is None else windows
     merged = dict(os.environ if env is None else env)
-    deps = workspace.resolve('cache.deps', merged)
-    if deps.problem:
-        raise workspace.WorkspaceError(workspace.fix(deps))
-    if deps.ok:
-        merged.setdefault('DRIVELINK_DEPS_CACHE', deps.path.as_posix())
+    deps = shared_deps_dir(merged, windows=is_win)
+    if deps:
+        merged.setdefault('DRIVELINK_DEPS_CACHE', deps)
     launcher = find_ccache(merged, windows=is_win)
     if not launcher:
         if is_win:
@@ -278,7 +314,23 @@ def host_env(*, windows=None):
     env.update(DRIVELINK_QT_ROOT=root.as_posix(), DRIVELINK_QT_CXX=(mingw / 'g++.exe').as_posix(),
                DRIVELINK_QT_TOOLS=workspace.qt_tools(env).as_posix(),
                DRIVELINK_QT_NINJA=(ninja / 'ninja.exe').as_posix())
+    lld = workspace.resolve('qt.lld', env)
+    if lld.problem:
+        raise workspace.WorkspaceError(workspace.fix(lld))
+    if lld.ok:
+        # GCC's -fuse-ld=lld finds ld.lld on PATH. Last on PATH, so the tests
+        # still load Qt's MinGW runtime, never the UCRT64 one beside lld.
+        env['PATH'] = os.pathsep.join((env['PATH'], str(lld.path.parent)))
+        env['DRIVELINK_QT_LLD'] = lld.path.as_posix()
     return ccache_env(env, windows=windows)
+
+
+def host_linker_options(env):
+    """CMake options that pick host-win's linker: lld when host_env found it, else GNU ld.
+
+    Always explicit, so a build directory configured with lld returns to GNU ld
+    when lld goes away."""
+    return (f"-DCMAKE_LINKER_TYPE={'LLD' if env.get('DRIVELINK_QT_LLD') else 'BFD'}",)
 
 
 def native_env():

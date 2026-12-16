@@ -73,6 +73,11 @@ ITEMS = {item.key: item for item in (
          'into the Tools folder beside the kit'),
     Item('msys2.ucrt_bin', 'DRIVELINK_UCRT_BIN', f'MSYS2 UCRT64 GCC {UCRT_GCC_MAJOR}',
          'install MSYS2, then in its UCRT64 shell: pacman -S mingw-w64-ucrt-x86_64-gcc'),
+    # host-win links with it when found (GNU ld takes minutes per test program);
+    # the installer's Release build keeps GNU ld.
+    Item('qt.lld', 'DRIVELINK_LLD', 'lld for the Qt MinGW host build',
+         'install MSYS2, then in its UCRT64 shell: pacman -S mingw-w64-ucrt-x86_64-lld',
+         optional=True, kind='file'),
     Item('esp_idf.path', 'IDF_PATH', f'ESP-IDF v{IDF_VERSION}',
          f'install ESP-IDF v{IDF_VERSION} (Espressif\'s installer, or git clone -b v{IDF_VERSION} '
          f'--recursive https://github.com/espressif/esp-idf ~/esp/v{IDF_VERSION}/esp-idf, then its install script)'),
@@ -275,6 +280,12 @@ def candidates(key, env, settings, *, windows=None):
         if gcc and 'ucrt64' in [part.casefold() for part in Path(gcc).parts]:
             found.append(Path(gcc).parent)
         return found
+    if key == 'qt.lld':
+        if not config.WINDOWS:
+            return []
+        ucrt = resolve('msys2.ucrt_bin', env, settings)
+        found = [ucrt.path / 'ld.lld.exe'] if ucrt.ok else []
+        return [*found, DEFAULT_UCRT_BIN / 'ld.lld.exe', *path_program('ld.lld', env)]
     if key == 'esp_idf.path':
         home = Path.home()
         found = [home / 'esp' / f'v{IDF_VERSION}' / 'esp-idf']

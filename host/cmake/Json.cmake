@@ -1,4 +1,5 @@
 include(FetchContent)
+include(${CMAKE_CURRENT_LIST_DIR}/SharedDeps.cmake)
 if(NOT TARGET nlohmann_json::nlohmann_json)
   set(JSON_Install ON CACHE BOOL "Install JSON dependency" FORCE)
   FetchContent_Declare(json

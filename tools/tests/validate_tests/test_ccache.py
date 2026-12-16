@@ -55,6 +55,45 @@ class CcacheEnvTest(unittest.TestCase):
             self.assertEqual(disabled['CCACHE_DISABLE'], '1')
             self.assertNotIn('CMAKE_CXX_COMPILER_LAUNCHER', disabled)
 
+    def test_the_shared_deps_folder_defaults_beside_the_cache_outside_ci(self):
+        with mock.patch.object(toolchains, 'deps_cache_key', return_value='k'), \
+                mock.patch.object(config, 'CI', False):
+            self.assertEqual(toolchains.shared_deps_dir({'LOCALAPPDATA': 'C:/L'}, windows=True),
+                             'C:/L/drivelink/deps-k')
+            self.assertEqual(toolchains.shared_deps_dir({'HOME': '/home/u'}, windows=False),
+                             '/home/u/.cache/drivelink/deps-k')
+            self.assertEqual(toolchains.shared_deps_dir({'LOCALAPPDATA': 'C:/L', 'DRIVELINK_DEPS_CACHE': 'D:/deps'},
+                                                        windows=True), 'D:/deps')
+            env = toolchains.ccache_env({'LOCALAPPDATA': 'C:/L', 'CCACHE_DISABLE': '1'}, windows=True)
+            self.assertEqual(env['DRIVELINK_DEPS_CACHE'], 'C:/L/drivelink/deps-k')
+        with mock.patch.object(config, 'CI', True):
+            self.assertIsNone(toolchains.shared_deps_dir({'LOCALAPPDATA': 'C:/L'}, windows=True))
+
+    def test_idf_builds_use_the_pinned_ccache_and_the_shared_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            local = Path(folder)
+            pinned = local / 'drivelink' / 'tools' / f'ccache-{config.CCACHE_WIN_VERSION}' / 'ccache.exe'
+            pinned.parent.mkdir(parents=True)
+            pinned.write_bytes(b'pinned')
+            idf_ccache = 'C:/Users/u/.espressif/tools/ccache/4.11.2'
+            env = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local), 'PATH': idf_ccache,
+                                             'IDF_CCACHE_ENABLE': '1'}, windows=True)
+            self.assertEqual(env['PATH'].split(';'), [str(pinned.parent), idf_ccache])
+            self.assertEqual(env['CCACHE_DIR'], str(local / 'drivelink' / 'ccache'))
+            self.assertEqual(env['CCACHE_MAXSIZE'], config.CCACHE_LOCAL_MAXSIZE)
+            self.assertEqual(env['CCACHE_COMPILERCHECK'], 'content')
+            self.assertEqual(env['CCACHE_BASEDIR'], str(config.ROOT))
+            self.assertEqual(env['CCACHE_NOHASHDIR'], '1')
+            # CI's ccache action names its own folder and size.
+            ci = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local), 'PATH': '', 'CCACHE_DIR': '/ci/cache',
+                                            'CCACHE_MAXSIZE': '500M'}, windows=True)
+            self.assertEqual((ci['CCACHE_DIR'], ci['CCACHE_MAXSIZE']), ('/ci/cache', '500M'))
+            # Without the pinned ccache, IDF's own stays as it was.
+            bare = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local / 'none'), 'PATH': idf_ccache},
+                                             windows=True)
+            self.assertEqual(bare['PATH'], idf_ccache)
+            self.assertNotIn('CCACHE_DIR', bare)
+
     def test_native_linux_plan_host_and_agent_pass_fetchcontent_cache_when_set(self):
         steps = plans.plan_host('linux', 'linux', '4', env={'DRIVELINK_DEPS_CACHE': '/cache/deps'})
         self.assertIn('-DFETCHCONTENT_BASE_DIR=/cache/deps', steps[0].argv)

@@ -451,9 +451,10 @@ if(DRIVELINK_H723_BENCH_STARTUP STREQUAL "variant")
         string(APPEND _h723_app_version "+b")
     endif()
 endif()
-target_compile_definitions(drivelink_h723_app PRIVATE
-    DRIVELINK_H723_VERSION="${_h723_app_version}"
-)
+# Only the files that read the version get it: it names the commit, and on
+# every target TU it would make each new commit miss ccache everywhere.
+set_source_files_properties(app/main.cpp src/app_descriptor.cpp src/device_identity.cpp src/platform_hooks.cpp
+    PROPERTIES COMPILE_DEFINITIONS "DRIVELINK_H723_VERSION=\"${_h723_app_version}\"")
 if(DRIVELINK_H723_BENCH_STARTUP STREQUAL "fault")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_FAULT)
 elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "hang")

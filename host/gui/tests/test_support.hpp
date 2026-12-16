@@ -4,6 +4,7 @@
 // control file.
 #include "connection.hpp"
 #include "register.hpp"
+#include "test_paths.hpp"
 #include <drivelink/protocol/gen/type_system.hpp>
 #include <QDir>
 #include <QElapsedTimer>
@@ -39,12 +40,12 @@ inline void registerShellTypes() {
     (void)registered;
 }
 namespace defs=drivelink::protocol::defs;
-#ifdef BENCH_REPO_ROOT
+#ifdef DRIVELINK_GUI_BENCH_TESTS
 inline QString benchContention() {
     auto path=qEnvironmentVariable("DRIVELINK_BENCH_LOCK");
     if(path.isEmpty()) {
         QProcess git;
-        git.start(QStringLiteral("git"), {QStringLiteral("-C"), QStringLiteral(BENCH_REPO_ROOT),
+        git.start(QStringLiteral("git"), {QStringLiteral("-C"), QString::fromUtf8(paths::repoRoot),
                   QStringLiteral("worktree"), QStringLiteral("list"), QStringLiteral("--porcelain"), QStringLiteral("-z")});
         if(!git.waitForFinished(5000) || git.exitCode()!=0) return QStringLiteral("Cannot resolve the shared bench lock");
         const auto record=git.readAllStandardOutput().split('\0').value(0);
@@ -81,7 +82,7 @@ struct Fixture {
         if(bench) {args<<"--allow-crash";} // BENCH_STALL
         if(linkTrialMs>0) {args<<"--link-trial-ms"<<QString::number(linkTrialMs);}
         if(psram) {args<<"--psram"<<QString::fromUtf8(psram);}
-        process.start(QString::fromUtf8(VDEV_PATH),args);
+        process.start(QString::fromUtf8(paths::vdev),args);
         try {
             if(!process.waitForStarted(10000)) {throw std::runtime_error("vdev did not start");}
             QElapsedTimer ready;ready.start();
