@@ -24,6 +24,8 @@ uint32_t drivelinkRunTimeCounter(void);
 #define configMAX_TASK_NAME_LEN                 16
 #define configIDLE_SHOULD_YIELD                 1
 #define configUSE_TASK_NOTIFICATIONS            1
+/* Index 0: the periodic task's wake-ups. Index 1: the I2C master's wait (M11). */
+#define configTASK_NOTIFICATION_ARRAY_ENTRIES   2
 #define configUSE_MUTEXES                       1
 #define configUSE_RECURSIVE_MUTEXES             1
 #define configUSE_COUNTING_SEMAPHORES           1

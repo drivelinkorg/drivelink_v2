@@ -279,6 +279,9 @@ target_include_directories(drivelink_rtos_util PUBLIC
     "${_components}/core_os/include"
 )
 target_link_libraries(drivelink_rtos_util PUBLIC stm32h723_freertos PRIVATE drivelink_stm32_boot)
+set(DRIVELINK_STM32_I2C_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/i2c_v2/src/i2c_units_h72x.cpp")
+set(DRIVELINK_STM32_I2C_RTOS drivelink_rtos_util)
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/i2c_v2" "${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c")
 add_subdirectory("${_components}/link" "${CMAKE_CURRENT_BINARY_DIR}/link")
 target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
 
