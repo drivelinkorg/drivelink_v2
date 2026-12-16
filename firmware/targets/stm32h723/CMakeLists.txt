@@ -187,6 +187,9 @@ add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/flash" "${CMAKE_CUR
 add_subdirectory("${DRIVELINK_ROOT}/firmware/components/fw_update" "${CMAKE_CURRENT_BINARY_DIR}/fw_update")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/cortex_m7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_cm7")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usb" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usb")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/gpio" "${CMAKE_CURRENT_BINARY_DIR}/stm32_gpio")
+set(DRIVELINK_STM32_TIM_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/tim/src/tim_units_h72x.cpp")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/tim" "${CMAKE_CURRENT_BINARY_DIR}/stm32_tim")
 
 # Vendored ST LL source (no -Werror; headers included as SYSTEM).
 add_library(stm32h723_ll STATIC
@@ -299,6 +302,10 @@ target_link_libraries(drivelink_core PRIVATE drivelink_link drivelink_diag drive
 add_library(drivelink_h723_modules STATIC
     "${_components}/mod_mock/src/modules.cpp"
     "${_components}/mod_motor/src/controller.cpp"
+    "${_components}/mod_motor/src/pwm_dir.cpp"
+    "${_components}/mod_motor/src/quadrature.cpp"
+    "${_components}/mod_motor/src/hardware_types.cpp"
+    "${_components}/mod_servo/src/servo_pwm.cpp"
     "${_components}/mod_imu_bno055/src/state.cpp"
     "${_components}/cascade/src/cascade.cpp"
     "${_components}/velocity_estimator/src/velocity_estimator.cpp"
@@ -306,12 +313,16 @@ add_library(drivelink_h723_modules STATIC
 target_include_directories(drivelink_h723_modules PUBLIC
     "${_components}/mod_mock/include"
     "${_components}/mod_motor/include"
+    "${_components}/mod_servo/include"
     "${_components}/mod_imu_bno055/include"
     "${_components}/cascade/include"
     "${_components}/pid/include"
     "${_components}/velocity_estimator/include"
 )
-target_link_libraries(drivelink_h723_modules PUBLIC drivelink_core)
+# The pin types' STM32 backends (M10a) link after the modules that call them.
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/module_adapters"
+    "${CMAKE_CURRENT_BINARY_DIR}/stm32_module_adapters")
+target_link_libraries(drivelink_h723_modules PUBLIC drivelink_core drivelink_stm32_module_adapters)
 # The shared component sources build with the native tests' warning set.
 foreach(_lib IN ITEMS drivelink_diag drivelink_core drivelink_h723_modules)
     set_target_properties(${_lib} PROPERTIES CXX_EXTENSIONS OFF)
@@ -416,6 +427,8 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_stm32_usb
     drivelink_stm32_nor
     drivelink_stm32_octospi
+    drivelink_stm32_tim
+    drivelink_stm32_gpio
     drivelink_fw_update
     drivelink_lfs_kv
     drivelink_stm32_cmsis

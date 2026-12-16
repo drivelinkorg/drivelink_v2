@@ -542,6 +542,15 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-16, M10a (`multi_controller-phase-m10a`) left the WeAct
+MiniSTM32H723 (`13003b000251353036343835`, `COM10`) on its loader and normal
+app from `fe0b43d` (full `bench_fw.py h723 --erase` from `8131a5a`, then the
+runner's app updates; app build `714267d1d27b20c8`), protocol `v14`, its saved
+`1000/100 Hz` loops-only layout, disarmed. Its inventory declares the ten M10a
+roles unconnected. An app built after M9c needs a loader from M9c on: the V9
+(`2aa6a2a`) loader held both `8131a5a` and `main` apps at 8 blinks until the
+full flash. The main S3 and the Pico fixture were not connected.
+
 On 2026-12-15, ESP32-S3 images **V9** (`esp32s3_images-phase-V9`, `2aa6a2a3`) left the unloaded main ESP32-S3 (`1cdbd446ff38`, `COM3`, 4 MB partition table `capacity 2031616`) running confirmed `normal` `esp32s3-r8-xip` (`0.3.2+g2aa6a2a`, `build_id` `cc7a1baa07c42366`, protocol `v14`, `closed_groups 3`, `flags 4`, `slot 0`) with its saved `1000/100 Hz` loops-only layout, `watchdog_ms 200`, disarmed (`arm_state 0`, `flags 0`, `active_errors 0`, `bench-crash` refused `1, 9`). It also flashed the WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`) over ROM DFU (`bench_fw.py h723 --erase`, full loader + app) to V6 normal `stm32h723` (`0.3.2+g2aa6a2a`, `build_id` `ee24d9bcafb5c3da`, protocol `v14`, `slot 1`) with its saved `1000/100 Hz` loops-only layout, disarmed. See [hardware-log.md](hardware-log.md).
 
 On 2026-12-14 the M8 S3 nightly on COM3 finished on the verified normal
@@ -799,7 +808,7 @@ and settings, and disarm.
 | Private two-board dispatch | After the companion workflow reaches private `main` and the H723 inventory is verified. | The private summary accounts for both boards and the staged reports name the same tested SHA. The normal app and saved configuration are verified restored on both boards. |
 | H723 interrupted app write | Next H723 bench session, with per-run approval, the board unloaded and pinless, and the H723 lock held. | Flash a startup-test image so a runner run must reflash `normal`, stop the runner during `flash-app`, and power-cycle the board. The loader holds at 2 blinks with no USB and never starts a partial image. `hil.py recover` stops with the K1 guidance and keeps the record. After K1, it flashes over the UID's DFU serial, verifies the normal image, saved layout and settings, and disarm, and clears the record. |
 | H723 CDC that does not answer | Same session. First confirm which startup-test image (`hang`, `starve` or `tim5-stall`) keeps USB enumerated without answering. | Under a recovery record that names a write, `hil.py recover` stops with the "enumerates but does not answer" guidance and keeps the record. K1, or BOOT0 with NRST, then lets it restore and verify as above. If every image ends in a loader hold instead, record that and close the check. |
-| H723 fixture-timed checks from M7 | M10 for the first qualified H723 timer and output harness. Keep M7 startup and flash follow-ups in their existing M9 gates. | Compare device and fixture timestamps for the qualified timing signals, check the timing limits of the affected M7 timer cases, and record fixture calibration and setup. Harness v1 currently qualifies S3 wiring. |
+| H723 fixture-timed checks from M7 | M10b, the H723 fixture harness (D-155). Keep M7 startup and flash follow-ups in their existing M9 gates. | Compare device and fixture timestamps for the qualified timing signals, check the timing limits of the affected M7 timer cases, and record fixture calibration and setup. Harness v1 currently qualifies S3 wiring. |
 
 The operator deferred the [M4b2 devkit-pair smoke](#m4b2-aux-link-v3-on-the-devkit-pair)
 to HIL Phase E. The matching S3 aux devkit and approved setup remain prerequisites.
@@ -903,4 +912,23 @@ full flash it needs anyway.
   written app-only by `STM32_Programmer_CLI` holds on 15 blinks for at least
   30 s without a reset or the 8-blink hold, and K1 for 2 s reaches ROM DFU.
   A full flash restores the board.
+## M10a H723 bare pin cases
+
+Ran on 2026-12-16, both pass at `d45a257` and `fe0b43d` under per-run
+approval ([hardware log](hardware-log.md)); they qualified the H723's standing
+pin approval (D-55, [bench.md](../docs/bench.md#hil-pin-approval)). The WeAct
+was unloaded, disarmed, drive supply off, with the roles PB0, PC0, PB1, PC1,
+PE9, PA0, PA1, PB5, PB10 and PA2 checked physically unconnected. Signals only;
+M10b measures the pins.
+
+- **HIL-H723-MOTOR:** `actuator.pwm_dir` and `feedback.quadrature` on timer
+  pins with a cascade controller (motor_smoke `--no-motor`): forced while
+  disarmed, released by ARM at zero duty, the duty cap holds both ways, the
+  watchdog forces it, and the pulled-up count stays 0. The layout is restored.
+- **HIL-H723-SHARED:** two PWM+DIR outputs on one timer, a servo on TIM1
+  (MOE) in `hold_park` and an encoder on TIM2 start; both outputs are forced
+  while disarmed and released by ARM, the servo holds 1500 µs and follows a
+  command, and DISARM forces both again. SET refuses another frequency on the
+  shared timer (`FrequencyConflict`), a PWM on the encoder's timer
+  (`UnitBusy`) and TIM5 (`InvalidUnit`). The layout is restored.
 

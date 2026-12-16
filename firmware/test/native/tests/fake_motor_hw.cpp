@@ -9,6 +9,7 @@ std::array<Counter, kMax> counters;
 size_t output_count = 0, counter_count = 0;
 core_os::Err fail_next_pwm_open = 0, fail_next_quadrature_open = 0;
 bool next_measured = false;
+uint32_t next_glitch_cap_ns = 0;
 
 void reset()
 {
@@ -25,6 +26,7 @@ void reset()
     output_count = counter_count = 0;
     fail_next_pwm_open = fail_next_quadrature_open = 0;
     next_measured = false;
+    next_glitch_cap_ns = 0;
 }
 
 namespace {
@@ -69,6 +71,11 @@ public:
     mod_motor::hw::SampleTiming timing() const override {
         return m_c.measured ? mod_motor::hw::SampleTiming::Measured : mod_motor::hw::SampleTiming::Nominal;
     }
+    bool glitchCapped(uint32_t &applied_ns) const override {
+        if (m_c.glitch_cap_ns == 0 || m_c.glitch_ns <= m_c.glitch_cap_ns) { return false; }
+        applied_ns = m_c.glitch_cap_ns;
+        return true;
+    }
 private:
     Counter &m_c;
 };
@@ -105,6 +112,7 @@ std::unique_ptr<QuadratureCounter> openQuadrature(uint8_t unit, uint8_t pin_a, u
     Counter &c = counters[counter_count++];
     c.unit = unit; c.pin_a = pin_a; c.pin_b = pin_b; c.pullup = pullup; c.glitch_ns = glitch_ns; c.open = true;
     c.measured = next_measured; next_measured = false;
+    c.glitch_cap_ns = next_glitch_cap_ns; next_glitch_cap_ns = 0;
     return std::make_unique<FakeQuadrature>(c);
 }
 

@@ -160,6 +160,14 @@ still require per-run approval. Wired harness approval starts with Phase C
 qualification. During A3 validation, obtain per-run pin approval before
 driving any outputs.
 
+The same standing approval covers the WeAct MiniSTM32H723 (D-55), qualified by
+two clean bare runs under per-run approval on 2026-12-16 (M10a): the runner may
+drive the STM32 pins its entry declares in `[boards.h723.harness] unconnected`,
+and the `roles` drawn from them, under the same conditions (shared lock held,
+the matching H723 clean and disarmed, an unloaded bench with the driver supply
+and motor off). It covers only those pins: the fixture's NRST and LED lines
+keep their M9c terms, and direct tests and the M10b harness still ask per run.
+
 On a wired Harness v1 bench, keep the bare motor and servo roles in
 `harness.roles` on separately verified unconnected pins (for example,
 `pwm = 6`, `dir = 7`, `imu_sda = 8`, `imu_scl = 9`), keep `14` eligible pins in
@@ -234,8 +242,11 @@ loader holds at "no valid app" instead of running a partial image. It verifies t
 after CDC reconnects. When a clean H723 is running factory defaults for the
 first time, save its current layout and reboot so the runner can verify the
 loaded baseline. The pinless H723 suite includes a three-minute clock check
-at idle and another under traffic. Qualification of drive pins and wiring
-remains in M10. Wired aux cases in `aux_hil_bench.py` use `bench-aux-peer.lock`
+at idle and another under traffic. The bare pin cases (`test_h723_pins.py`,
+M10a) drive the roles in `[boards.h723.harness.roles]`, STM32 pin names that
+must also be in `unconnected` (see `docs/bench.example.toml`); a case whose
+roles are missing is deferred. The fixture harness that measures those pins
+is M10b. Wired aux cases in `aux_hil_bench.py` use `bench-aux-peer.lock`
 for the shared peer.
 
 Run folders sit beside the lock, in the primary checkout’s
@@ -296,8 +307,10 @@ in two other states, and its error names the state:
 In either state, hold K1 for 2 s until the LED blinks fast and the board
 resets into ROM DFU. If that does not reach ROM DFU, hold BOOT0 while pressing
 NRST. Then rerun the printed recovery command. It verifies the saved app,
-layout, settings, and disarm before clearing the record. Unattended recovery
-from these states needs fixture wiring to the H723's NRST and BOOT0 (M10).
+layout, settings, and disarm before clearing the record. With the M9c fixture
+binding (`[boards.h723.fixture]`, NRST on `GP22`), the runner reaches ROM DFU
+unattended through a double NRST inside the loader's window; BOOT0 is not
+wired, so without that binding these states need the steps above by hand.
 
 If S3 recovery cannot finish, for example because a full `bench_fw.py normal`
 flash moved the boot slot, restore by hand:

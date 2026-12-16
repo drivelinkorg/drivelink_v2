@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import tomllib
 
+from . import h723_pins
 from .endpoints import find_port
 
 KNOWN_TAGS = frozenset({'bare', 'aux-pair', 'fixture', 'imu', 'motor', 'servo'})
@@ -75,7 +76,7 @@ class Harness:
     unconnected: tuple[int, ...] = ()
     roles: dict[str, int] = field(default_factory=dict)
     fixture_roles: dict[str, int] = field(default_factory=dict)
-    stm32_unconnected: tuple[str, ...] = ()
+    stm32_unconnected: tuple[str, ...] = ()  # the H723: pin names (`unconnected` and `roles` hold codes)
 
 
 @dataclass(frozen=True)
@@ -325,11 +326,27 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
         board_table = boards_tbl[main_board.name]
         h723_harness = _require_table(board_table, 'harness', f'boards.{main_board.name}')
         pins = h723_harness.get('unconnected')
-        if set(h723_harness) != {'unconnected'} or not isinstance(pins, list) or any(
+        if not set(h723_harness) <= {'unconnected', 'roles'} or not isinstance(pins, list) or any(
             not isinstance(pin, str) or not re.fullmatch(r'P[A-E](?:[0-9]|1[0-5])', pin) for pin in pins
         ) or len(set(pins)) != len(pins):
             raise ValueError(f'boards.{main_board.name}.harness: expected unique STM32 unconnected pin names')
-        harness = Harness(revision='none', stm32_unconnected=tuple(pins))
+        # Bare roles (D-159) name STM32 pins too, each one declared unconnected; they are
+        # held as hwcaps pin codes, so the drive checks compare them like the S3's GPIOs.
+        h723_roles = h723_harness.get('roles', {})
+        if not isinstance(h723_roles, dict):
+            raise ValueError(f'boards.{main_board.name}.harness.roles: expected table of role = "Pxn"')
+        role_pins: dict[str, str] = {}
+        for role_name, pin in h723_roles.items():
+            role = _require_nonempty_str(role_name, f'boards.{main_board.name}.harness.roles key')
+            if pin not in pins:
+                raise ValueError(f'boards.{main_board.name}.harness.roles.{role}: {pin!r} is not '
+                                 'declared in unconnected')
+            if pin in role_pins.values():
+                raise ValueError(f'boards.{main_board.name}.harness.roles: {pin} assigned twice')
+            role_pins[role] = pin
+        harness = Harness(revision='none', stm32_unconnected=tuple(pins),
+                          unconnected=tuple(h723_pins.code(pin) for pin in pins),
+                          roles={role: h723_pins.code(pin) for role, pin in role_pins.items()})
         equip_tbl = _require_table(board_table, 'equipment', f'boards.{main_board.name}')
     else:
         equip_tbl = _require_table(data, 'equipment', str(inv_path))

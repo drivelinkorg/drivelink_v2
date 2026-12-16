@@ -149,12 +149,13 @@ class HilTest(unittest.TestCase):
                                                 open_fixture=opened, programmer='cli'))
             opened.assert_not_called()
 
-    def test_h723_selects_pinless_only_and_uses_h723_affected_paths(self):
+    def test_h723_selects_bare_cases_and_uses_h723_affected_paths(self):
         cases = hil.collect(self.run, None)
         selected = {case['nodeid'] for case in cases if hil.selected(case, 'nightly', 'h723')}
         self.assertEqual(selected, {'test_conformance.py::test_conformance_pinless', 'test_h723.py::test_h723_cdc',
                                     'test_h723.py::test_h723_time[idle]', 'test_h723.py::test_h723_time[traffic]',
-                                    'test_h723.py::test_h723_stack'})
+                                    'test_h723.py::test_h723_stack', 'test_h723_pins.py::test_h723_motor_no_motor',
+                                    'test_h723_pins.py::test_h723_shared_timer'})
         recovery = {case['nodeid'] for case in cases if hil.selected(case, 'recovery', 'h723')}
         self.assertEqual(len([n for n in recovery if n.startswith('test_h723_recovery.py::')]), 11)
         self.assertEqual({n for n in recovery if not n.startswith('test_h723_recovery.py::')}, selected)
@@ -168,8 +169,9 @@ class HilTest(unittest.TestCase):
         self.assertEqual((selection['suite'], selection['only']), ('bare', None))
         self.assertEqual(selection['matched'], [h723_change])
         # The CDC smoke imports these helpers; a change to them must still select the H723 suite.
+        # The pin cases run motor_smoke.
         for helper in ('firmware/test/uart_comm/protocol.py', 'firmware/test/uart_comm/smoke_protocol_firmware.py',
-                       'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini'):
+                       'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini', 'host/test/motor_smoke.py'):
             with self.subTest(helper=helper):
                 selection = hil.select_affected('origin/main', kind='h723', files=[helper])
                 self.assertEqual((selection['suite'], selection['matched']), ('bare', [helper]))

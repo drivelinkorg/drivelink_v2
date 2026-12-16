@@ -85,9 +85,9 @@ pins:
   PA7: {flags: [board_used], label: DCMI_PWDN (SB1)}
 
 # The factory layout (D-89, D-117): the S3's two loops on the single core,
-# loops only. Since M7c the H723 registers the pinless types (the four mocks
-# and controller.cascade_pid); a saved layout adds them. Pin types come with
-# M10.
+# loops only. The H723 registers the pinless types (the four mocks and
+# controller.cascade_pid, M7c) and, since M10a, actuator.pwm_dir,
+# feedback.quadrature and actuator.servo_pwm; a saved layout adds them.
 default_layout:
   - {type: loop, instance: 0, label: control, params: {rate_hz: 1000, realtime: true, core: core_0, priority: 20}}
   - {type: loop, instance: 1, label: sensor, params: {rate_hz: 100, realtime: false, core: core_0, priority: 10}}

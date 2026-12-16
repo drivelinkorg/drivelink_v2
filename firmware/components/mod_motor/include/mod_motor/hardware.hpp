@@ -5,14 +5,18 @@
 #include <memory>
 
 /// The driver seam of the real motor modules. The module logic
-/// (`actuator.pwm_dir`, `feedback.quadrature`) is pure; the device backend
-/// (`module_adapters_idf/src/motor_hw_idf.cpp`) implements these over motor_hal and
-/// rotary_encoder_hal, and the native tests link a fake. Nothing here logs.
+/// (`actuator.pwm_dir`, `feedback.quadrature`) is pure; the device backends
+/// implement these (the S3's `module_adapters_idf/src/motor_hw_idf.cpp` over
+/// motor_hal and rotary_encoder_hal, the H723's
+/// `platforms/stm32/module_adapters` over stm32_tim), and the native tests link
+/// a fake. Nothing here logs.
 namespace mod_motor::hw {
 
-/// One PWM+DIR motor output. It is created forced low on an MCPWM operator and
-/// timer of its own, so a force or release never touches another output's
-/// register and outputs may run at different PWM frequencies.
+/// One PWM+DIR motor output, created forced low. A force or release never
+/// undoes another output's (D-67): on the S3 each output has an MCPWM operator
+/// and timer of its own, so outputs may run at different PWM frequencies; on
+/// STM32 outputs of one timer share it at one frequency, and each force is its
+/// own channel's OCxM, changed with interrupts masked.
 /// Its destructor forces the PWM output low and frees the channel, which
 /// disconnects the pin (it then floats; DIR stays driven).
 class PwmDirOutput {
@@ -66,16 +70,24 @@ public:
     virtual core_os::Err read(QuadratureSample &sample) = 0;
     /// Fixed for the counter's life.
     virtual SampleTiming timing() const { return SampleTiming::Nominal; }
+    /// True when the input filter is shorter than the `glitch_ns` asked (an
+    /// STM32 timer's longest filter, D-156), with the length it applies.
+    /// Fixed for the counter's life.
+    virtual bool glitchCapped(uint32_t &applied_ns) const
+    {
+        (void)applied_ns;
+        return false;
+    }
     /// As PwmDirOutput::poll(): once per tick from the loop, before read().
     virtual void poll() {}
 };
 
 /// Setup time only (they allocate). `unit` is the PWM or counter unit the
 /// layout names (D-87): the backend takes that unit and no other, so it never
-/// picks one. On failure: nullptr, and `err` is the driver error (on the
-/// device an esp_err_t: ESP_ERR_INVALID_STATE when the unit is taken,
-/// ESP_ERR_INVALID_ARG when the MCU has no such unit). `glitch_ns` 0 turns the
-/// filter off.
+/// picks one. On failure: nullptr, and `err` is the driver error (on the S3
+/// an esp_err_t: ESP_ERR_INVALID_STATE when the unit is taken,
+/// ESP_ERR_INVALID_ARG when the MCU has no such unit; on STM32 -16 and -22).
+/// `glitch_ns` 0 turns the filter off.
 std::unique_ptr<PwmDirOutput> openPwmDir(uint8_t unit, uint8_t pwm_pin, uint8_t dir_pin, uint32_t pwm_freq_hz,
                                          core_os::Err &err);
 std::unique_ptr<QuadratureCounter> openQuadrature(uint8_t unit, uint8_t pin_a, uint8_t pin_b, bool pullup,

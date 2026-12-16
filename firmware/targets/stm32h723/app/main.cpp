@@ -41,6 +41,8 @@
 #include "stm32_core_os/priorities.hpp"
 #include "stm32_core_os/timer_service.hpp"
 #include "stm32_core_os/watchdog.hpp"
+#include "stm32_module_adapters/adapters.hpp"
+#include "stm32_tim/timer.hpp"
 #include "stoppable_task.hpp"
 #include "usb_cdc.hpp"
 #include "clocks.hpp"
@@ -592,7 +594,8 @@ int main() {
     target_stm32h723::boardIoInit();
     requireLoaderBootAbi();
 
-    if (drivelink::hwcaps::findBoard(target_stm32h723::kSelectedBoard.board_id) == nullptr) {
+    const auto* board = drivelink::hwcaps::findBoard(target_stm32h723::kSelectedBoard.board_id);
+    if (board == nullptr) {
         __asm volatile("udf #0");
     }
 
@@ -611,6 +614,16 @@ int main() {
     const auto rates = target_stm32h723::queryClockRates();
     if (!stm32_core_os::startClock(rates.pclk1_hz * 2)) {
         __asm volatile("udf #0");
+    }
+    // The pin types' timers (M10a): the plan's kernel clocks, which
+    // initClocks() checked against RCC, and the board's own timers kept out.
+    stm32_tim::setClocks(target_stm32h723::kClockSummary.apb1_tim_hz,
+                         target_stm32h723::kClockSummary.apb2_tim_hz);
+    stm32_module_adapters::setMcu(*board->mcu);
+    for (const auto& reserved : board->reserved_units) {
+        if (reserved.peripheral == drivelink::hwcaps::PeripheralKind::Timer) {
+            stm32_tim::reserve(reserved.unit);
+        }
     }
 
     auto& runtime = createAppRuntime(boot_led);

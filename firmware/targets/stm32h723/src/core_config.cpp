@@ -16,6 +16,7 @@
 #include "drivelink/protocol/framing.hpp"
 #include "mod_mock/modules.hpp"
 #include "mod_motor/modules.hpp"
+#include "mod_servo/modules.hpp"
 
 namespace target_stm32h723 {
 namespace {
@@ -24,8 +25,12 @@ namespace {
 /// Core, as on the S3.
 constexpr size_t kAfterCoreExtra = 4096;
 
-const std::array<const core::ModuleType *, 5> kModuleTypes{
-    mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2], mod_mock::kTypes[3], mod_motor::kTypes[0]};
+// The pin types (M10a) run on the STM32 TIM backends
+// (firmware/platforms/stm32/module_adapters).
+const std::array<const core::ModuleType *, 8> kModuleTypes{
+    mod_mock::kTypes[0],         mod_mock::kTypes[1],         mod_mock::kTypes[2],
+    mod_mock::kTypes[3],         mod_motor::kTypes[0],        mod_motor::kHardwareTypes[0],
+    mod_motor::kHardwareTypes[1], &mod_servo::kServoPwmType};
 
 } // namespace
 

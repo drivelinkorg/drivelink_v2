@@ -69,6 +69,7 @@ static_assert(kClockSummary.cpu_hz == 480'000'000u);
 static_assert(kClockSummary.axi_hz == 240'000'000u);
 static_assert(kClockSummary.apb1_hz == 120'000'000u);
 static_assert(kClockSummary.apb1_tim_hz == 240'000'000u);
+static_assert(kClockSummary.apb2_tim_hz == 240'000'000u);
 static_assert(kClockSummary.usb_hz == 48'000'000u);
 static_assert(kClockSummary.flash.wait_states == 3u);
 static_assert(kClockSummary.flash.wrhighfreq == 3u);

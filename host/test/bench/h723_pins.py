@@ -1,0 +1,74 @@
+"""WeAct MiniSTM32H723 pins for the bare pin cases (M10a, D-159).
+
+The inventory names H723 pins as STM32 pins ("PB0"); the device takes the
+`hwcaps` pin code, port index in the high nibble and pin number in the low.
+`TIMER_PINS` lists the timer channels of the WeAct's free header pins (the
+`hwcaps` H723VG table less the board's own pins); `test_h723_pins.py` checks
+it against the vendor pin data. A layout's unit is the timer (TIMn).
+"""
+import re
+
+PIN_RE = re.compile(r'P([A-K])(1[0-5]|[0-9])')
+# TIM5 is the system clock (board reserved_units); the driver and the checker refuse it.
+RESERVED_TIMERS = frozenset({5})
+# TIM1/2/3/4/5/8/23/24 decode quadrature on CH1 and CH2.
+ENCODER_TIMERS = frozenset({1, 2, 3, 4, 5, 8, 23, 24})
+
+# pin: ((timer, channel), ...), from hwcaps/defs/mcus/stm32h723vgtx.yaml's vendor table.
+TIMER_PINS = {
+    'PA0': ((2, 1), (5, 1)),
+    'PA1': ((2, 2), (5, 2)),
+    'PA2': ((2, 3), (5, 3), (15, 1)),
+    'PA3': ((2, 4), (5, 4), (15, 2)),
+    'PA5': ((2, 1),),
+    'PA9': ((1, 2),),
+    'PA10': ((1, 3),),
+    'PB0': ((3, 3),),
+    'PB1': ((3, 4),),
+    'PB5': ((3, 2),),
+    'PB10': ((2, 3),),
+    'PB11': ((2, 4),),
+    'PB14': ((12, 1),),
+    'PB15': ((12, 2),),
+    'PD14': ((4, 3),),
+    'PD15': ((4, 4),),
+    'PE9': ((1, 1),),
+}
+
+
+def code(name: str) -> int:
+    """The `hwcaps` code of an STM32 pin name."""
+    match = PIN_RE.fullmatch(name)
+    if not match:
+        raise ValueError(f'not an STM32 pin name: {name!r}')
+    return ((ord(match[1]) - ord('A')) << 4) | int(match[2])
+
+
+def name(pin_code: int) -> str:
+    return f'P{chr(ord("A") + (pin_code >> 4))}{pin_code & 0xF}'
+
+
+def timers(name_or_code, *, encoder=False, reserved=False):
+    """The (timer, channel) pairs a pin reaches: encoder channels only with `encoder`,
+    the board's reserved timers only with `reserved`."""
+    pin = name(name_or_code) if isinstance(name_or_code, int) else name_or_code
+    return tuple((t, ch) for t, ch in TIMER_PINS.get(pin, ())
+                 if (reserved or t not in RESERVED_TIMERS)
+                 and (not encoder or (t in ENCODER_TIMERS and ch in (1, 2))))
+
+
+def pwm_timer(pin) -> int:
+    """The one usable timer of a PWM pin; ValueError when it has none or several."""
+    found = {t for t, _ in timers(pin)}
+    if len(found) != 1:
+        raise ValueError(f'{pin}: expected one usable timer, found {sorted(found)}')
+    return found.pop()
+
+
+def encoder_timer(pin_a, pin_b) -> int:
+    """The timer whose CH1 and CH2 the two pins are, either way round."""
+    shared = [t for t, ch in timers(pin_a, encoder=True)
+              for t2, ch2 in timers(pin_b, encoder=True) if t == t2 and ch != ch2]
+    if len(shared) != 1:
+        raise ValueError(f'{pin_a}/{pin_b}: expected one encoder timer, found {shared}')
+    return shared[0]

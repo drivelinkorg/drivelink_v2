@@ -48,6 +48,7 @@ struct Counter {
     std::atomic<bool> restart{false};
     std::atomic<uint32_t> polls{0}, reads{0};
     std::atomic<uint32_t> reads_at_poll{0}; // `reads` when poll() last ran
+    uint32_t glitch_cap_ns = 0; ///< the longest filter it has (0: any)
 };
 
 inline constexpr size_t kMax = 8;
@@ -64,6 +65,9 @@ extern size_t output_count, counter_count;
 extern core_os::Err fail_next_pwm_open, fail_next_quadrature_open;
 /// The next openQuadrature gives a counter with measured timing (one-shot).
 extern bool next_measured;
+/// The next openQuadrature's longest filter, as an STM32 timer's (D-156;
+/// one-shot, 0: any length).
+extern uint32_t next_glitch_cap_ns;
 
 /// Forget every output and counter. Call with no module alive.
 void reset();

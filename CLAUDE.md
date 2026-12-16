@@ -87,7 +87,8 @@ the repository root through the file's containing directory.
   output pins and restore the configuration. The A3 runner has standing
   approval only for GPIOs explicitly declared unconnected in its inventory,
   with the shared lock held, the matching board clean and disarmed, and an
-  unloaded bench with motor and driver supply off. Direct tests still ask
+  unloaded bench with motor and driver supply off; this covers the H723's
+  declared unconnected STM32 pins too (M10a). Direct tests still ask
   per run. Wired harnesses need Phase C qualification. If the
   port is missing or the board is unresponsive, stop hardware-dependent work,
   report the blocker and pending checks, and continue independent work. A

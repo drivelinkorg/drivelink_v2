@@ -231,3 +231,13 @@ An independent reviewer (a fresh agent that hadn't seen the discussion) checked 
 | D-152 | Workflow | **M9c merges only after the HIL run on Tarun's PC passes.** The cloud PR is reviewed and green first; the PC session pushes its fixes to the same branch. | yes |
 | D-153 | HIL | **The H723 recovery cases are a separate `recovery` suite**, run on demand and for changes to the loader, update library, OTA backend and fixture reset paths, not in the nightly (they hold `fixture.lock` for minutes). | yes |
 | D-154 | Diagnostics | **The app reports `OtaLoaderResumed` when the journal shows the loader resumed an install or rollback**, with the step and sector, so a recovery case can prove which step an NRST hit. An additive diag code. | yes |
+
+## M10 planning, 2026-12-15 and 2026-12-16
+
+| Id | Area | Decision | Recommended option? |
+|---|---|---|---|
+| D-155 | Workflow | **M10 splits into M10a and M10b, and the fixture measures the H723's outputs.** M10a: the TIM driver, the three pin types, native register-shim tests, bare cases on declared unconnected pins (device signals only) and the standing-approval qualification. M10b: Fixture Protocol v4 with H723 capture and quadrature lines, the H723 harness and its measured cases, and M8's fixture-timed checks. The in-firmware measurement in the roadmap's gate is dropped. | yes (Tarun asked whether the in-firmware measurement was still needed with the RP2350 on the bench) |
+| D-156 | Backends | **An STM32 encoder's `glitch_ns` takes the shortest input filter that rejects at least that long, capped at the longest** (fDTS/32 with N = 8 and CKD = /4, about 4.27 µs at 240 MHz). A capped value raises the warning diag `EncoderGlitchCapped` (requested and applied ns) once, and the instance starts. An additive diag code. | yes |
+| D-157 | Backends | **A 16-bit encoder timer's count extends to int32 by the signed 16-bit difference on each read.** No interrupt; correct while fewer than 32,768 counts pass between reads. Only TIM2 is a 32-bit encoder timer with pins on the WeAct. | yes |
+| D-158 | Backends | **The advanced and complementary-output timers (TIM1, TIM8, TIM15, TIM16, TIM17) carry PWM and servo channels.** The driver sets MOE once when the timer starts, with the break inputs off, OSSR and OSSI 0 and CCPC 0, so OCxM is never preloaded (D-67). MOE is never a force. CHxN pins stay unsupported. | yes |
+| D-159 | HIL | **The H723's bare roles are STM32 pin names in `[boards.h723.harness.roles]`**, each also declared in `unconnected`, and the bare suite gains the H723 pin cases. | yes |
