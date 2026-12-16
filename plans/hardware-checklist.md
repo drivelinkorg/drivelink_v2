@@ -956,5 +956,9 @@ per-run approval with `python tools/hil.py run --board h723 --suite fixture
 - **M10B-WATCHDOG:** Sustained `5 kHz` PWM until shutdown. The full stimulus-to-safe bracket lies in `[98, 115] ms`, with `last_disarm_reason == 2` and no later edges.
 - **M10B-ENCODER:** Exact TIM1 counts across `±70,000` rollover, at `500 kHz`, and with invert. The same chopped `1 MHz` input counts with the filter off and is rejected at `1000 ns`, while clean `1 MHz` input still counts. The capped filter warns once, rejects `800 kHz`, and passes `250 kHz` (D-156).
 - **M10B-CROSS-CLOCK:** Simultaneous `25 kHz` PWM and `50 Hz / 1500 µs` servo. Over at least 60 s, H723 `TIME_PING` elapsed time agrees with Pico `GET_CLOCK` within 0.5% including transport uncertainty, and Pico agrees with the host within 0.5%.
+- **Pending:** Repeat the H723 fixture suite on the merge with the corrected
+  M10a decoder filter (D-156) after per-run approval. The clean M10b pass
+  predates that merge. Verify both encoder controls and board restoration
+  as part of the nine-case run.
 - **Pending:** S3 (`5B5E053328`) + H723 coexistence check (`python tools/hil.py run --suite fixture` once S3 is reconnected).
 
