@@ -200,7 +200,8 @@ class AffectedTest(unittest.TestCase):
              'firmware/components/mod_motor', 'firmware/components/mod_servo',
              'firmware/components/mod_imu_bno055', 'firmware/components/cascade', 'firmware/components/pid',
              'firmware/components/velocity_estimator',
-             'protocol', 'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/stamp_h723_descriptor.py',
+             'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
+             'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/stamp_h723_descriptor.py',
              'tools/setup_linux.sh', *checks.VALIDATE_INPUTS, f':(exclude){config.FW_H723}/notices'),
         )
         # The package reads the same sources plus the notices and the packaging tools.
@@ -254,10 +255,11 @@ class AffectedTest(unittest.TestCase):
 
     def test_aux_common_also_selects_the_checks_that_build_vdev(self):
         # vdev's bus.sim builds the aux common code (aux controller Phase 5b),
-        # and the S3 aux target builds it too.
+        # and the S3 aux target and the H723's link.aux (M11) build it too.
         selected_checks, jobs, _ = self.change('aux_controller/common/src/channel_bank.cpp')
         self.assertEqual(selected_checks, ['gen', 'native', 'aux-native', 'host-win', 'installer', 'host-linux',
-                                           'agent', 'deb', 'apt-repo', 'ros', 'ros-jazzy', 'ros-deb-install', 'aux-s3'])
+                                           'agent', 'deb', 'apt-repo', 'ros', 'ros-jazzy', 'ros-deb-install', 'aux-s3',
+                                           'fw-h723', 'fw-h723-package'])
         self.assertNotIn('fw-s3', selected_checks)
         self.assertIn('native-tests', self.running(jobs))
         self.assertIn('host-windows-tests', self.running(jobs))
