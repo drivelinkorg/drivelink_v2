@@ -55,6 +55,11 @@ picks a unit itself.
 Encoders use x4 decoding (SMS = 0011) on CH1 and CH2. When phase A is on
 CH2, `swapped` negates the count.
 
+- **Start.** `open()` switches the pins to the timer (with their pulls) first,
+  lets them settle for 10 µs plus the applied filter, timed by the timer
+  itself as a plain counter, and only then starts encoder mode at 0. A pin
+  rising to its pull-up after the start would count.
+
 - **Input filter (D-156).** `glitch_ns` picks the shortest filter (ICxF with
   CR1.CKD) that rejects pulses of at least that length. Above the longest
   filter, about 4.27 µs at 240 MHz, the longest is used and

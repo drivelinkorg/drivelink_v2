@@ -94,6 +94,30 @@ void powerDown(const UnitInfo &info) noexcept
 
 constexpr uint32_t maxReload(const UnitInfo &info) noexcept { return info.counter32 ? 0xFFFF'FFFFU : 0xFFFFU; }
 
+/// How long an encoder's inputs get to settle after their pins switch to the
+/// timer: a pull-up charging the pin and header (about 40 kΩ and tens of pF)
+/// with margin; the applied input filter comes on top.
+constexpr uint32_t kInputSettleNs = 10'000;
+
+/// Counts at `clock_hz` covering `ns`, at least one, within a 16-bit counter.
+constexpr uint32_t ticksFor(uint32_t clock_hz, uint32_t ns) noexcept
+{
+    const uint64_t ticks = (uint64_t{clock_hz} * ns + 999'999'999U) / 1'000'000'000U;
+    return ticks == 0 ? 1U : static_cast<uint32_t>(ticks < 0xFFFFU ? ticks : 0xFFFFU);
+}
+
+/// Busy-wait `ticks` counts on the timer itself (prescaler 0, upcounting) and
+/// stop it again. Setup only. The spin is bounded, so a stopped clock (or a
+/// register model whose counter never moves) ends it too.
+void settle(TIM_TypeDef &tim, uint32_t cr1, uint32_t ticks) noexcept
+{
+    constexpr uint32_t kMaxSpins = 1'000'000;
+    tim.CNT = 0;
+    tim.CR1 = cr1 | kCr1Cen;
+    for (uint32_t spins = 0; spins < kMaxSpins && tim.CNT < ticks; ++spins) {}
+    tim.CR1 = cr1;
+}
+
 /// The largest compare a channel takes: the period (100 %), one count short
 /// on a 16-bit timer whose ARR is 0xFFFF (CCR can't hold 0x10000).
 constexpr uint32_t maxCompare(const UnitInfo &info, uint32_t period) noexcept
@@ -243,27 +267,36 @@ int32_t EncoderCounter::open(uint8_t unit, PinAf ch1, PinAf ch2, bool swapped, b
         return kErrInvalidArg;
     }
     const InputFilter filter = inputFilterFor(clockHz(*info), glitch_ns);
+    const uint32_t ckd = static_cast<uint32_t>(filter.ckd) << kCr1CkdPos;
+    TIM_TypeDef *timp = nullptr;
     {
         const IrqMask mask;
         UnitState &state = g_state[unit];
         if (state.mode != Mode::None) { return kErrBusy; }
-        auto &tim = powerUp(*info);
-        tim.CR1 = static_cast<uint32_t>(filter.ckd) << kCr1CkdPos;
-        tim.PSC = 0;
-        tim.ARR = maxReload(*info);
+        timp = &powerUp(*info);
+        timp->CR1 = ckd;
+        timp->PSC = 0;
+        timp->ARR = maxReload(*info);
         // CC1 on TI1 and CC2 on TI2, both filtered; non-inverted, rising.
-        tim.CCMR1 = icInputTi(1) | icFilter(1, filter.icf) | icInputTi(2) | icFilter(2, filter.icf);
-        tim.CCER = 0;
-        tim.SMCR = kSmsEncoderX4;
-        tim.EGR = kEgrUg;
-        tim.CNT = 0;
-        tim.SR = 0;
-        tim.CR1 = (static_cast<uint32_t>(filter.ckd) << kCr1CkdPos) | kCr1Cen;
+        timp->CCMR1 = icInputTi(1) | icFilter(1, filter.icf) | icInputTi(2) | icFilter(2, filter.icf);
+        timp->CCER = 0;
+        timp->SMCR = 0;
+        timp->EGR = kEgrUg;
         state.mode = Mode::Encoder;
     }
+    auto &tim = *timp;
+    // The pins first: a pin rising to its pull-up after the counter starts
+    // would count. The timer, still a plain counter, times the settling (the
+    // pin's RC and the input filter) before encoder mode starts at 0.
     const auto pull = pullup ? stm32_gpio::Pull::Up : stm32_gpio::Pull::None;
     stm32_gpio::setAlternate(pin1, ch1.af, pull);
     stm32_gpio::setAlternate(pin2, ch2.af, pull);
+    settle(tim, ckd, ticksFor(clockHz(*info), kInputSettleNs + filter.applied_ns));
+    tim.SMCR = kSmsEncoderX4;
+    tim.EGR = kEgrUg;
+    tim.CNT = 0;
+    tim.SR = 0;
+    tim.CR1 = ckd | kCr1Cen;
     m_base = info->base;
     m_filter = filter;
     m_unit = unit;

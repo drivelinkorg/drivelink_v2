@@ -251,6 +251,10 @@ TEST_CASE("stm32 tim: an encoder sets x4 mode, the filter and the pulls")
     CHECK(tim2().CCMR1 == (icInputTi(1) | icFilter(1, 15) | icInputTi(2) | icFilter(2, 15)));
     CHECK(((tim2().CR1 >> kCr1CkdPos) & 3U) == 0);
     CHECK((tim2().CR1 & kCr1Cen) != 0);
+    // Encoder mode starts at 0, after the pins have settled (the model's
+    // counter never moves, so the bounded settle ends on its own).
+    CHECK(tim2().CNT == 0);
+    CHECK(encoder.read() == 0);
     CHECK(tim2().CCER == 0);
     CHECK(encoder.filter().applied_ns == 1'066);
     CHECK(field2(gpio('A').PUPDR, 0) == 1);
