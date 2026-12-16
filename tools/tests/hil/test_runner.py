@@ -887,6 +887,21 @@ class HilTest(unittest.TestCase):
         run.slot, run.snapshot, run.device = 0, Mock(), Mock()
         return run, report
 
+    def test_h723_restore_does_not_reset_for_deferred_recovery(self):
+        self.args.suite = 'nightly-recovery'
+        for recovery_verdict in ('deferred', 'pass'):
+            with self.subTest(recovery_verdict=recovery_verdict):
+                run, report = self.restore_run(mutated=True)
+                run.kind, run.flash, run.fixture_lock, run.inventory = 'h723', Mock(), Mock(), Mock()
+                report['tests'] = [
+                    {'id': hil.H723_FIXTURE_CASE + 'test_h723_fixture_pwm', 'verdict': 'pass'},
+                    {'id': hil.H723_RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': recovery_verdict},
+                ]
+                with patch.object(hil, 'restore_board'), patch.object(hil, 'h723_reach_dfu') as reach_dfu:
+                    run.restore()
+                self.assertEqual(reach_dfu.called, recovery_verdict == 'pass')
+                self.assertFalse(run.guard.exists())
+
     def test_unchanged_board_clears_the_record_when_the_restore_write_cannot_start(self):
         run, report = self.restore_run(mutated=False)
         with patch.object(hil, 'restore_board', side_effect=bench_fw.FlashNotStarted('no esptool')), \

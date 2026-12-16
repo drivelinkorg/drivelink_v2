@@ -856,8 +856,10 @@ class Run:
         try:
             if self.kind == 'h723':
                 self.flash.flash.allow_existing_dfu = self.recovery.get('mutated', True)
+                recovery_selected = any(row['id'].startswith(H723_RECOVERY_CASE) and row['verdict'] != 'deferred'
+                                        for row in self.report['tests'])
                 if (self.flash.flash.allow_existing_dfu and self.args.suite in H723_RECOVERY_SUITES
-                        and self.fixture_lock is not None
+                        and recovery_selected and self.fixture_lock is not None
                         and h723_reach_dfu(self.inventory, self.lock, self.directory / 'flash.log')):
                     self.note('The loader was holding; the fixture double NRST brought it into ROM DFU (D-150)')
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
