@@ -435,8 +435,9 @@ def qt_ninja(env=None):
 
 
 def prepend_path(env, *directories):
-    paths = dict.fromkeys([*map(str, directories), *env.get('PATH', '').split(os.pathsep)])
-    env['PATH'] = os.pathsep.join(path for path in paths if path)
+    separator = ';' if config.WINDOWS else ':'
+    paths = dict.fromkeys([*map(str, directories), *env.get('PATH', '').split(separator)])
+    env['PATH'] = separator.join(path for path in paths if path)
     return env
 
 

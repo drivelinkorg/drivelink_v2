@@ -404,8 +404,9 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
 def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory):
     config = request.config
     target = config.getoption('--target')
-    cli = workspace.host_cli_path(config.getoption('--cli'))
-    if not cli.is_file():
+    explicit_cli = config.getoption('--cli')
+    cli = workspace.host_cli_path(explicit_cli)
+    if explicit_cli is None and not cli.is_file():
         pytest.fail(f'host CLI missing: {cli}; build the host or pass --cli')
     cli_path = str(cli)
 

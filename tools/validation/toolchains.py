@@ -329,6 +329,13 @@ PROFILES = {
 }
 
 
+def command_path(command, env):
+    """Resolve an executable using the selected tool environment."""
+    if command.casefold() in ('ccache', 'ccache.exe') and env.get('DRIVELINK_CCACHE_BIN'):
+        return env['DRIVELINK_CCACHE_BIN']
+    return shutil.which(command, path=env.get('PATH', ''))
+
+
 def wsl_path(path):
     """Convert a Windows Path (or string) to its /mnt/<drive>/... WSL path."""
     posix = Path(path).as_posix()

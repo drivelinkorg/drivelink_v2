@@ -19,7 +19,7 @@ def main(argv=None):
         parser.error('supply a command after --')
     try:
         env = toolchains.PROFILES[args.profile]()
-        executable = shutil.which(command[1], path=env.get('PATH', ''))
+        executable = toolchains.command_path(command[1], env)
         if not executable:
             raise config.Unavailable(f'{command[1]} was not found in the {args.profile} environment')
         if Path(executable).suffix.casefold() == '.py':
