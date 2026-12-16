@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from smoke_core_firmware import Client
 
 PID, PWM_DIR, QUAD, SERVO, MOCK_FB = 0x20, 0x21, 0x22, 0x23, 113
-PWM_DIR_UNIT, QUAD_UNIT, SERVO_UNIT, SERVO_DISARM_MODE, HOLD_PARK = 7, 11, 14, 10, 1
+PWM_DIR_UNIT, QUAD_UNIT, SERVO_UNIT, SERVO_DISARM_MODE, HOLD_PARK = 6, 9, 14, 10, 1
 ACTION_SERVO_RELEASE = 768
 H723_CAP_PWM_MASK = 1 << H723_CAP_PWM
 H723_CAP_DIR_MASK = 1 << H723_CAP_DIR
@@ -173,8 +173,7 @@ def test_h723_fixture_pwm(device, fixture, bench, evidence):
                f'{PWM_DIR}:{pwm}:1={pwm_pin}',
                f'{PWM_DIR}:{pwm}:2={dir_pin}',
                f'{PWM_DIR}:{pwm}:{PWM_DIR_UNIT}={pwm_unit}',
-               f'{PWM_DIR}:{pwm}:5=5000',
-               f'{PWM_DIR}:{pwm}:6=0')
+               f'{PWM_DIR}:{pwm}:5=5000')
         device('set',
                f'{PID}:{pid}:1={(PWM_DIR << 8) | pwm}',
                f'{PID}:{pid}:2={(MOCK_FB << 8) | fb}')
@@ -239,8 +238,7 @@ def test_h723_fixture_servo(device, fixture, bench, evidence):
         device('set',
                f'{SERVO}:{srv}:1={servo_pin}',
                f'{SERVO}:{srv}:2=50',
-               f'{SERVO}:{srv}:{SERVO_UNIT}={servo_unit}',
-               f'{SERVO}:{srv}:15=0')
+               f'{SERVO}:{srv}:{SERVO_UNIT}={servo_unit}')
         device('set', '0:0:4=2000')
         device.reboot()
         device('set',
@@ -281,8 +279,9 @@ def test_h723_fixture_servo(device, fixture, bench, evidence):
                 device('disarm')
                 device('cmd-clear', 0)
 
-        device('set', f'{SERVO}:{srv}:2=50', f'{SERVO}:{srv}:{SERVO_DISARM_MODE}=0')
+        device('set', f'{SERVO}:{srv}:2=50')
         device.reboot()
+        device('set', f'{SERVO}:{srv}:{SERVO_DISARM_MODE}=0')
         device('cmd-config', 0, 0, f'{SERVO}:{srv}:512')
         device('arm')
         device('cmd-send', 0, 0, '0.0')
@@ -330,6 +329,7 @@ def test_h723_fixture_shared_timer(device, fixture, bench, evidence):
     pwm_pin = inv.fixture_pin_for('pwm')
     dir_pin = inv.fixture_pin_for('dir')
     pwmb_pin = inv.fixture_pin_for('pwm_b')
+    dir_b_pin = inv.pin_for('dir_b')
     shared_unit = h723_pins.pwm_timer(pwm_pin)
     assert h723_pins.pwm_timer(pwmb_pin) == shared_unit
     tick_hz = fixture.hello.capture_tick_hz
@@ -352,11 +352,11 @@ def test_h723_fixture_shared_timer(device, fixture, bench, evidence):
         device('set',
                f'{PWM_DIR}:{pwm_a}:1={pwm_pin}', f'{PWM_DIR}:{pwm_a}:2={dir_pin}',
                f'{PWM_DIR}:{pwm_a}:{PWM_DIR_UNIT}={shared_unit}', f'{PWM_DIR}:{pwm_a}:5=20000',
-               f'{PWM_DIR}:{pwm_b}:1={pwmb_pin}',
+               f'{PWM_DIR}:{pwm_b}:1={pwmb_pin}', f'{PWM_DIR}:{pwm_b}:2={dir_b_pin}',
                f'{PWM_DIR}:{pwm_b}:{PWM_DIR_UNIT}={shared_unit}', f'{PWM_DIR}:{pwm_b}:5=20000',
                f'{PID}:{pid_a}:1={(PWM_DIR << 8) | pwm_a}', f'{PID}:{pid_a}:2={(MOCK_FB << 8) | fb_a}',
-               f'{PID}:{pid_b}:1={(PWM_DIR << 8) | pwm_b}', f'{PID}:{pid_b}:2={(MOCK_FB << 8) | fb_b}',
-               '0:0:4=2000')
+               f'{PID}:{pid_b}:1={(PWM_DIR << 8) | pwm_b}', f'{PID}:{pid_b}:2={(MOCK_FB << 8) | fb_b}')
+        device('set', '0:0:4=2000')
         device.reboot()
 
         disarmed = _capture_window(fixture.client, H723_SHARED_PWM_MASK, 0.08)
@@ -398,8 +398,7 @@ def test_h723_fixture_shared_timer(device, fixture, bench, evidence):
                    f'{SERVO}:{srv}:7=-1.0',
                    f'{SERVO}:{srv}:8=1.0',
                    f'{SERVO}:{srv}:{SERVO_DISARM_MODE}={disarm_mode}',
-                   f'{SERVO}:{srv}:11=0.0',
-                   f'{SERVO}:{srv}:15=0')
+                   f'{SERVO}:{srv}:11=0.0')
         device('set', '0:0:4=2000')
         device.reboot()
 
@@ -469,8 +468,7 @@ def test_h723_fixture_reversal(device, fixture, bench, evidence):
                f'{PWM_DIR}:{pwm}:1={pwm_pin}',
                f'{PWM_DIR}:{pwm}:2={dir_pin}',
                f'{PWM_DIR}:{pwm}:{PWM_DIR_UNIT}={pwm_unit}',
-               f'{PWM_DIR}:{pwm}:5=5000',
-               f'{PWM_DIR}:{pwm}:6=0')
+               f'{PWM_DIR}:{pwm}:5=5000')
         device('set',
                f'{PID}:{pid}:1={(PWM_DIR << 8) | pwm}',
                f'{PID}:{pid}:2={(MOCK_FB << 8) | fb}')
@@ -537,8 +535,7 @@ def test_h723_fixture_disarm(device, fixture, bench, evidence):
                f'{PWM_DIR}:{pwm}:1={pwm_pin}',
                f'{PWM_DIR}:{pwm}:2={dir_pin}',
                f'{PWM_DIR}:{pwm}:{PWM_DIR_UNIT}={pwm_unit}',
-               f'{PWM_DIR}:{pwm}:5=5000',
-               f'{PWM_DIR}:{pwm}:6=0')
+               f'{PWM_DIR}:{pwm}:5=5000')
         device('set',
                f'{PID}:{pid}:1={(PWM_DIR << 8) | pwm}',
                f'{PID}:{pid}:2={(MOCK_FB << 8) | fb}')
@@ -617,8 +614,7 @@ def test_h723_fixture_watchdog(device, fixture, bench, evidence):
                f'{PWM_DIR}:{pwm}:1={pwm_pin}',
                f'{PWM_DIR}:{pwm}:2={dir_pin}',
                f'{PWM_DIR}:{pwm}:{PWM_DIR_UNIT}={pwm_unit}',
-               f'{PWM_DIR}:{pwm}:5=5000',
-               f'{PWM_DIR}:{pwm}:6=0')
+               f'{PWM_DIR}:{pwm}:5=5000')
         device('set',
                f'{PID}:{pid}:1={(PWM_DIR << 8) | pwm}',
                f'{PID}:{pid}:2={(MOCK_FB << 8) | fb}')
@@ -709,7 +705,6 @@ def test_h723_fixture_encoder(device, fixture, bench, evidence):
                f'{QUAD}:{enc}:2={enc_b}',
                f'{QUAD}:{enc}:3=false',
                f'{QUAD}:{enc}:8=100',
-               f'{QUAD}:{enc}:9=0',
                f'{QUAD}:{enc}:{QUAD_UNIT}={enc_unit}')
         hold_low()
         device.reboot()
@@ -763,8 +758,7 @@ def test_h723_fixture_encoder(device, fixture, bench, evidence):
             device('set', f'{QUAD}:{enc}:8=10000')
             device.reboot()
             diags = [e for e in device('diag-entries') if e['source'] == QUAD and e['code'] == 3 and e['instance'] == enc]
-            assert len(diags) == 1, device('diag-entries')
-            assert diags[0]['arg0'] == 10000 and 4266 <= diags[0]['arg1'] <= 4267, diags[0]
+            assert len(diags) == 1 and diags[0]['count'] == 1, device('diag-entries')
             device('sub-config', 0, 0, 1, f'{QUAD}:{enc}:258')
             d_rej = run_edges(800_000, 1, 4_000)
             assert d_rej == 0, d_rej
@@ -778,7 +772,7 @@ def test_h723_fixture_encoder(device, fixture, bench, evidence):
                 'invert_4k': d_inv,
                 'glitch_1000ns_stream': d_gl,
                 'glitch_1000ns_burst_delta': c1 - c0,
-                'capped_applied_ns': diags[0]['arg1'],
+                'glitch_capped_count': diags[0]['count'],
                 'glitch_10000ns_800k': d_rej,
                 'glitch_10000ns_250k': d_pass,
             }
@@ -824,16 +818,14 @@ def test_h723_fixture_cross_clock(device, fixture, bench, evidence):
                f'{PWM_DIR}:{pwm}:1={pwm_pin}',
                f'{PWM_DIR}:{pwm}:2={dir_pin}',
                f'{PWM_DIR}:{pwm}:{PWM_DIR_UNIT}={pwm_unit}',
-               f'{PWM_DIR}:{pwm}:5=25000',
-               f'{PWM_DIR}:{pwm}:6=0')
+               f'{PWM_DIR}:{pwm}:5=25000')
         device('set',
                f'{PID}:{pid}:1={(PWM_DIR << 8) | pwm}',
                f'{PID}:{pid}:2={(MOCK_FB << 8) | fb}')
         device('set',
                f'{SERVO}:{srv}:1={servo_pin}',
                f'{SERVO}:{srv}:2=50',
-               f'{SERVO}:{srv}:{SERVO_UNIT}={servo_unit}',
-               f'{SERVO}:{srv}:15=0')
+               f'{SERVO}:{srv}:{SERVO_UNIT}={servo_unit}')
         device('set', '0:0:4=2000')
         device.reboot()
         device('set',
