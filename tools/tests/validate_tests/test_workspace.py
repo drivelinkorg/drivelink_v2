@@ -108,7 +108,7 @@ class IdfToolsEnvTest(Folder):
         self.local(f'[esp_idf]\ntools_path = "{tools.as_posix()}"\npython = "{python.as_posix()}"\n')
         env = toolchains.idf_tools_env({'PATH': 'x'})
         self.assertEqual(env['IDF_TOOLS_PATH'], str(tools))
-        self.assertTrue(env['PATH'].startswith(f'{python};'))
+        self.assertEqual(env['PATH'].split(os.pathsep), [str(python), 'x'])
 
     def test_local_file_keys_naming_missing_folders_stop(self):
         self.local('[esp_idf]\ntools_path = "nope"\n')
@@ -204,7 +204,7 @@ class DetectionTest(Folder):
         env = {'DRIVELINK_QT_ROOT': str(kit), 'PATH': msys2}
         with mock.patch.object(config, 'WINDOWS', True):
             result = workspace.host_runtime_env(env)
-        self.assertEqual(result['PATH'].split(os.pathsep),
+        self.assertEqual(result['PATH'].split(';'),
                          [str(tools / name) for name in workspace.QT_TOOL_DIRS] + [msys2])
         self.assertEqual(env['PATH'], msys2)  # a copy
         with mock.patch.object(config, 'WINDOWS', False):

@@ -253,17 +253,18 @@ def ccache_env(env=None, *, basedir=None, cache_dir=None, windows=None):
     return merged
 
 
-def host_env():
+def host_env(*, windows=None):
     """The compiler, CMake and runtime for the Windows Qt host or native Linux."""
+    windows = config.WINDOWS if windows is None else windows
     env = dict(os.environ)
-    preset = 'windows-mingw' if config.WINDOWS else 'linux'
+    preset = 'windows-mingw' if windows else 'linux'
     build = config.ROOT / 'host/superbuild/build' / preset
-    workspace.prepend_path(env, *(build / name for name in ('cli', 'gui', 'vdev', 'test')))
-    if not config.WINDOWS:
-        return ccache_env(env)
+    workspace.prepend_path(env, *(build / name for name in ('cli', 'gui', 'vdev', 'test')), windows=windows)
+    if not windows:
+        return ccache_env(env, windows=windows)
     root = workspace.qt_root(env)
     mingw, cmake, ninja = workspace.qt_dirs(env)
-    workspace.prepend_path(env, mingw, cmake, ninja, root / 'bin')
+    workspace.prepend_path(env, mingw, cmake, ninja, root / 'bin', windows=windows)
     version = workspace.gcc_version(mingw / 'g++.exe', env)
     if version != workspace.QT_MINGW_GCC:
         raise config.Unavailable(f'host needs Qt MinGW GCC {workspace.QT_MINGW_GCC}; '
@@ -271,7 +272,7 @@ def host_env():
     env.update(DRIVELINK_QT_ROOT=root.as_posix(), DRIVELINK_QT_CXX=(mingw / 'g++.exe').as_posix(),
                DRIVELINK_QT_TOOLS=workspace.qt_tools(env).as_posix(),
                DRIVELINK_QT_NINJA=(ninja / 'ninja.exe').as_posix())
-    return ccache_env(env)
+    return ccache_env(env, windows=windows)
 
 
 def native_env():

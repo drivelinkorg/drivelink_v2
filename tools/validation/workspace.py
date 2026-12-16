@@ -434,8 +434,9 @@ def qt_ninja(env=None):
     return qt_dirs(env)[2] / 'ninja.exe'
 
 
-def prepend_path(env, *directories):
-    separator = ';' if config.WINDOWS else ':'
+def prepend_path(env, *directories, windows=None):
+    windows = config.WINDOWS if windows is None else windows
+    separator = ';' if windows else ':'
     paths = dict.fromkeys([*map(str, directories), *env.get('PATH', '').split(separator)])
     env['PATH'] = separator.join(path for path in paths if path)
     return env

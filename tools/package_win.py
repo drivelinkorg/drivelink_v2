@@ -118,7 +118,7 @@ def check_tools():
 
 def build(out, jobs):
     try:
-        env = toolchains.host_env()
+        env = toolchains.host_env(windows=True)
     except toolchains.config.Unavailable as error:
         raise Unavailable(str(error)) from error
     log = out / 'build.log'

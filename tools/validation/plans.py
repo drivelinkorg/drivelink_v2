@@ -230,7 +230,7 @@ def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4, options=())
 
 
 def qt_kit_env():
-    return toolchains.host_env()
+    return toolchains.host_env(windows=True)
 
 
 def plan_host_win(jobs):
