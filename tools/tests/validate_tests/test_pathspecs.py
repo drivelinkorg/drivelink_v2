@@ -43,9 +43,12 @@ class GitAgreementTest(unittest.TestCase):
     from the repository's own files."""
 
     def ls_files(self, *specs):
-        out = subprocess.run(['git', 'ls-files', '-z', '--', *specs], cwd=config.ROOT,
-                             check=True, capture_output=True).stdout
-        return sorted(path for path in out.decode('utf-8', 'surrogateescape').split('\0') if path)
+        # CI's containers run as root over the runner user's checkout, which git
+        # refuses as dubious ownership unless the command line trusts it.
+        result = subprocess.run(['git', '-c', f'safe.directory={config.ROOT.as_posix()}',
+                                 'ls-files', '-z', '--', *specs], cwd=config.ROOT, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+        return sorted(path for path in result.stdout.decode('utf-8', 'surrogateescape').split('\0') if path)
 
     def test_python_matching_agrees_with_git_ls_files(self):
         everything = self.ls_files()

@@ -320,7 +320,7 @@ def host_env(*, windows=None):
     if lld.ok:
         # GCC's -fuse-ld=lld finds ld.lld on PATH. Last on PATH, so the tests
         # still load Qt's MinGW runtime, never the UCRT64 one beside lld.
-        env['PATH'] = os.pathsep.join((env['PATH'], str(lld.path.parent)))
+        env['PATH'] = ';'.join(path for path in (env.get('PATH', ''), str(lld.path.parent)) if path)
         env['DRIVELINK_QT_LLD'] = lld.path.as_posix()
     return ccache_env(env, windows=windows)
 
