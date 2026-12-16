@@ -81,6 +81,7 @@ struct Options {
     core_os::Err pwm_open_error = 0, quadrature_open_error = 0;
     std::vector<core::ParamPair> pwm_extra{}, quadrature_extra{};
     bool measured_counter = false; ///< the fake counter reports its own sample times (aux-like)
+    uint32_t glitch_cap_ns = 0;    ///< the fake counter's longest filter (0: any)
     bool test_traits = false;      ///< the second instantiations (kTestPwmType, kTestQuadType)
 };
 
@@ -116,6 +117,7 @@ struct Hw {
         fake_motor_hw::fail_next_pwm_open = o.pwm_open_error;
         fake_motor_hw::fail_next_quadrature_open = o.quadrature_open_error;
         fake_motor_hw::next_measured = o.measured_counter;
+        fake_motor_hw::next_glitch_cap_ns = o.glitch_cap_ns;
         REQUIRE(c.init(types).ok()); REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
         if (o.controller && !c.instancesFailed()) {
             std::array<core::Ref, 3> inputs{{{kPid, 0, 514}, {kPid, 0, 512}, {kPid, 0, 513}}};
@@ -409,6 +411,21 @@ TEST_CASE("The PWM frequency and the glitch filter reach the driver at their def
     SUBCASE("saved values out of range load clamped") {
         Hw f(Options{.pwm_extra = {{pwm::kPwmFreqHz, 1000}}, .quadrature_extra = {{quad::kGlitchNs, 60000}}});
         CHECK(outputs[0].pwm_freq_hz == 5000); CHECK(counters[0].glitch_ns == 10000);
+    }
+}
+
+TEST_CASE("A filter longer than the counter has starts capped and warns once (D-156)") {
+    const auto capped = codes::feedback_quadrature::kEncoderGlitchCapped;
+    SUBCASE("capped") {
+        Hw f(Options{.quadrature_extra = {{quad::kGlitchNs, 10000}}, .glitch_cap_ns = 4266});
+        const auto reports = startFailures(capped); REQUIRE(reports.size() == 1);
+        CHECK(reports[0].arg0 == 10000); CHECK(reports[0].arg1 == 4266); CHECK(reports[0].instance == 0);
+        CHECK(counters[0].open.load());
+        CHECK(f.c.arm().ok());
+    }
+    SUBCASE("within the longest filter: no report") {
+        Hw f(Options{.quadrature_extra = {{quad::kGlitchNs, 4000}}, .glitch_cap_ns = 4266});
+        CHECK(startFailures(capped).empty());
     }
 }
 

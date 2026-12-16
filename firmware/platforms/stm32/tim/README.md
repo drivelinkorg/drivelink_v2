@@ -1,0 +1,85 @@
+# STM32 TIM driver
+
+`stm32_tim` runs STM32 general-purpose and advanced timers (the TIM v2 IP
+shared by the F4, G4 and H7, D-6) as PWM output channels and quadrature
+encoder counters. The caller names the timer, the channel and the pin's
+alternate function, normally from `hwcaps` (`findAltFunc`). The driver never
+picks a unit itself.
+
+## Parts
+
+- `tim_math` (`include/stm32_tim/tim_math.hpp`) is pure arithmetic with
+  native tests:
+  - `timeBaseFor()` picks PSC and ARR for a frequency. It takes the smallest
+    prescaler whose period fits the counter, which gives the finest duty
+    steps.
+  - `dutyToCompare()` and `scaleTicks()` turn a duty or servo ticks into a
+    compare value.
+  - `inputFilterFor()` picks the encoder input filter (D-156).
+  - `CountExtender` extends a 16-bit count (D-157).
+- `timer` (`include/stm32_tim/timer.hpp`) holds `PwmChannel` and
+  `EncoderCounter`, plus the claims on each timer.
+- The unit table (`src/tim_units_<line>.cpp`) lists the MCU line's timers:
+  register base, bus and enable bit, channels, counter width, whether it has
+  a main output (BDTR), and encoder support. The target names the file in
+  `DRIVELINK_STM32_TIM_UNITS`; the H723 uses `tim_units_h72x.cpp`. No
+  `#ifdef` selects it. The table also checks the driver's register bit names
+  (`priv_include/stm32_tim/tim_regs.hpp`) against CMSIS.
+
+## Sharing and the force (D-67)
+
+- PWM channels of one timer share it at one frequency. A channel asking for
+  another frequency, a channel already taken, or a timer an encoder owns is
+  refused with `kErrBusy`. The last channel to close stops the timer and
+  gates its clock.
+- An encoder owns its timer.
+- `reserve()` keeps a timer from every `open()`. The H723 reserves TIM5, the
+  system clock (D-110).
+- A channel opens forced low: OCxM is set to "force inactive" before the
+  channel and the pin are enabled. So the pin goes from high-Z to low.
+- `forceLow()` and `releaseForce()` change OCxM through a CCMRx
+  read-modify-write with interrupts masked. On a single-core MCU no other
+  channel's force can interleave with it. `setCompare()` writes only CCRx,
+  so a force holds whatever it writes. A release takes effect at the next
+  compare change (RM0468, PWM mode).
+- `writeAndRelease()` sets CCRx and PWM mode in one masked step. The servo
+  uses it, so a concurrent `forceLow()` lands wholly before or after it.
+- OCxM is never preloaded. CR2.CCPC stays 0, its reset value, and RM0468
+  TIMx_CR2 says that with CCPC = 0, CCxE, CCxNE and OCxM aren't preloaded.
+- Advanced timers (TIM1/8/15/16/17) get BDTR.MOE once, when the timer
+  starts, with break inputs off and OSSR/OSSI 0 (D-158). MOE is never used as
+  a force. Complementary outputs (CHxN) aren't supported.
+
+## Encoders
+
+Encoders use x4 decoding (SMS = 0011) on CH1 and CH2. When phase A is on
+CH2, `swapped` negates the count.
+
+- **Input filter (D-156).** `glitch_ns` picks the shortest filter (ICxF with
+  CR1.CKD) that rejects pulses of at least that length. Above the longest
+  filter, about 4.27 µs at 240 MHz, the longest is used and
+  `filter().capped` is set. The encoder still opens.
+- **Count width (D-157).** On 16-bit timers `read()` extends the count by the
+  signed difference since the previous read. That holds while fewer than
+  32,768 counts pass between reads. 32-bit timers (TIM2) read the count
+  directly.
+
+## Setup
+
+The target calls `setClocks()` once with the timer kernel clocks, before any
+`open()`. `open()` and `close()` mask interrupts while they claim the timer
+and write its registers. That is bounded work with no allocation and no
+blocking, so any task may call them.
+
+## Errors
+
+Errors follow the H723's errno-like numbering:
+- `kErrInvalidArg` (-22): no such unit or channel, a bad pin or alternate
+  function, or a frequency the timer can't make.
+- `kErrBusy` (-16): the unit, channel or frequency is taken.
+
+## Tests
+
+- `firmware/test/native/tests/test_stm32_tim_math.cpp` covers the math.
+- `test_stm32_tim_driver.cpp` runs the driver and the GPIO helper against a
+  register model (`tests/stm32_tim_shim`) with a test unit table.

@@ -21,10 +21,14 @@ FW_PROJECT_INPUTS = (
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
 # What the H723 loader and app builds read. fw_update is the loader's update engine and the
-# app's OTA backend; the stamper runs as a post-build step.
+# app's OTA backend; the stamper runs as a post-build step. The app also compiles core, diag
+# and the module types it registers.
 H723_INPUTS = (
     config.FW_H723, 'firmware/platforms/stm32', 'firmware/components/core_os', 'firmware/components/fw_update',
-    'firmware/components/link', 'firmware/components/rtos_util', 'protocol', 'vendor', 'hwcaps', 'cmake',
+    'firmware/components/link', 'firmware/components/rtos_util', 'firmware/components/core',
+    'firmware/components/diag', 'firmware/components/mod_mock', 'firmware/components/mod_motor',
+    'firmware/components/mod_servo', 'firmware/components/mod_imu_bno055', 'firmware/components/cascade',
+    'firmware/components/pid', 'firmware/components/velocity_estimator', 'protocol', 'vendor', 'hwcaps', 'cmake',
     'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
 )
 

@@ -27,7 +27,17 @@ std::unique_ptr<hw::QuadratureCounter> openLocal(core::InstanceContext &ctx, Qua
     }
     core_os::Err err = core_os::kOk;
     auto counter = hw::openQuadrature(hw.unit, hw.pin_a, hw.pin_b, hw.pullup, hw.glitch_ns, err);
-    if (!counter) { ctx.fail(kStartStageDriver, err != core_os::kOk ? err : -1); }
+    if (!counter) {
+        ctx.fail(kStartStageDriver, err != core_os::kOk ? err : -1);
+        return counter;
+    }
+    // The longest filter the hardware has is shorter than asked: it still
+    // starts, and says so once (D-156).
+    uint32_t applied_ns = 0;
+    if (counter->glitchCapped(applied_ns)) {
+        core_os::reportDiag(codes::feedback_quadrature::kEncoderGlitchCapped, core_os::kOk, hw.glitch_ns, applied_ns,
+                            ctx.instanceId());
+    }
     return counter;
 }
 

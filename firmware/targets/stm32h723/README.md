@@ -211,8 +211,14 @@ M7c runs the real Core, CoreLink and diag (D-117, D-118). Startup order in
 link with its loss hook, Core (`bringUp()`, `start()`), CoreLink (which owns
 the time responder), the diag Reporter, then the startup health commit. A
 core that fails to start is reported and left out; USB, diag and the K1 DFU
-hold keep working. The H723 registers pinless types only: the four mocks and
-`controller.cascade_pid` (`src/core_config.cpp`).
+hold keep working. The H723 registers the four mocks, `controller.cascade_pid`
+and, since M10a, the pin types `actuator.pwm_dir`, `feedback.quadrature` and
+`actuator.servo_pwm` (`src/core_config.cpp`). Their backends are
+[`platforms/stm32/module_adapters`](../../platforms/stm32/module_adapters/README.md)
+over the [TIM driver](../../platforms/stm32/tim/README.md). Before Core starts,
+`app/main.cpp` gives the driver the plan's timer clocks (240 MHz on APB1 and
+APB2), reserves the board's timers (TIM5, the system clock) and hands the
+backends the MCU pin table.
 
 A USB loss (bus reset, suspend, unplug, unmount, event-queue overflow)
 closes the connection first and then disarms from the loss hook (D-114).

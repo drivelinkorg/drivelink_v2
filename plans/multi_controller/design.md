@@ -617,8 +617,13 @@ gate and dependencies, and the workflow; progress in
   - ~~the STM32_open_pin_data licence and coverage of the H723;~~ (M3a:
     BSD-3-Clause in `vendor/MANIFEST` and H723 notices; H723VG pin table in `hwcaps`.)
   - which `debugprobe` releases support RP2350 boards;
-  - RM0468: OCxM is not preloaded on general-purpose timers, and CCPC stays
-    off on advanced timers (D-67, M10); ~~a system reset stops a
+  - ~~RM0468: OCxM is not preloaded on general-purpose timers, and CCPC stays
+    off on advanced timers (D-67, M10);~~ (M10a, RM0468 Rev 3 TIMx_CR2: CCPC
+    resets to 0, and with CCPC = 0 the CCxE, CCxNE and OCxM bits are not
+    preloaded; CCPC exists only on timers with complementary outputs, per the
+    CMSIS `IS_TIM_COMMUTATION_EVENT_INSTANCE` list TIM1/8/15/16/17. The driver
+    never sets it. In PWM mode a release takes effect at the next compare
+    change.) ~~a system reset stops a
     software-started IWDG (D-71, RM0468 §50, confirmed on hardware in M6);~~
   - whether disabling the board's USB device with `pnputil` makes the board
     see a suspend or bus reset (D-73, M7);

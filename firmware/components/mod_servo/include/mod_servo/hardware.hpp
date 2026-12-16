@@ -6,15 +6,17 @@
 #include <memory>
 
 /// The driver seam of `actuator.servo_pwm`. The module logic (`src/servo_pwm.cpp`)
-/// is pure; the device backend (`module_adapters_idf/src/servo_hw_idf.cpp`) implements this over
-/// `servo_hal` (ESP32-S3 LEDC), `host/vdev` links a simulator, and the native
-/// tests link a fake. Nothing here logs.
+/// is pure; the device backends implement this (the S3's
+/// `module_adapters_idf/src/servo_hw_idf.cpp` over `servo_hal` (LEDC), the
+/// H723's `platforms/stm32/module_adapters` over stm32_tim), `host/vdev` links a
+/// simulator, and the native tests link a fake. Nothing here logs.
 namespace mod_servo::hw {
 
 inline constexpr uint32_t kDutyResolutionBits = 14;
 inline constexpr uint32_t kMaxDutyTicks = (1U << kDutyResolutionBits) - 1U;
 
-/// One RC PWM servo output backed by a 14-bit LEDC channel.
+/// One RC PWM servo output (a 14-bit LEDC channel on the S3, a 16-bit-tick
+/// timer channel on STM32).
 /// Created forced low (stopped). Its destructor forces the PWM output low and
 /// releases the channel (and timer reference).
 class ServoOutput {
@@ -31,7 +33,7 @@ public:
     /// `writeDuty()`.
     virtual core_os::Err stop() = 0;
 
-    /// Duty timer resolution in bits (14 on ESP32-S3 LEDC).
+    /// Duty tick resolution in bits (14 on ESP32-S3 LEDC, 16 on STM32).
     virtual uint32_t resolutionBits() const = 0;
 
     /// The pulse, in duty ticks, that an output its own watchdog guards falls

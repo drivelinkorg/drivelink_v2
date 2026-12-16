@@ -1,0 +1,54 @@
+#pragma once
+
+#include <cstdint>
+
+/// STM32 GPIO pin setup and writes, on the register layout every STM32 since
+/// the F2 shares (MODER, OTYPER, OSPEEDR, PUPDR, BSRR, AFR). The port clock
+/// is family-specific; this build is the H7 one (`src/gpio_h7.cpp`, RCC
+/// AHB4ENR).
+///
+/// Pins use the `hwcaps` STM32 code: port index (A = 0 .. K = 10) in the high
+/// nibble, pin number in the low nibble.
+///
+/// Configuration changes are read-modify-writes of registers shared by the
+/// port's 16 pins, so each one runs with interrupts masked (PRIMASK, a few
+/// dozen cycles) and may be called from any task. Setup time only. `write()`
+/// uses BSRR and is safe anywhere, including an ISR.
+namespace stm32_gpio {
+
+struct Pin {
+    uint8_t port = 0xFF;   ///< A = 0 .. K = 10
+    uint8_t number = 0xFF; ///< 0..15
+};
+
+inline constexpr uint8_t kMaxPort = 10; // GPIOK
+
+/// The pin a `hwcaps` STM32 code names (`stm32Pin()` inverted).
+constexpr Pin fromCode(uint8_t code) noexcept
+{
+    return Pin{static_cast<uint8_t>(code >> 4U), static_cast<uint8_t>(code & 0x0FU)};
+}
+
+constexpr bool isValid(Pin pin) noexcept { return pin.port <= kMaxPort && pin.number <= 15U; }
+
+enum class Pull : uint8_t { None = 0, Up = 1, Down = 2 };
+
+/// Enable the port's clock. Idempotent.
+void enablePort(Pin pin) noexcept;
+
+/// Hand the pin to a peripheral: push-pull, medium speed, `pull`, alternate
+/// function `af`. The pin is switched to AF mode last, so the peripheral's
+/// output must already be at its idle level.
+void setAlternate(Pin pin, uint8_t af, Pull pull) noexcept;
+
+/// Push-pull output, driven to `level` before the mode changes, so it never
+/// shows the other level.
+void setOutput(Pin pin, bool level) noexcept;
+
+/// Back to the reset state of an STM32 pin: analog, no pull (high-Z).
+void setAnalog(Pin pin) noexcept;
+
+/// Drive an output pin through BSRR.
+void write(Pin pin, bool level) noexcept;
+
+} // namespace stm32_gpio

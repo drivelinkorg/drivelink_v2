@@ -50,7 +50,7 @@ phase. The phase's planning stage re-rates it.
 | M9b | Packaging, `bench_fw.py` and the runner over OTA ([plan](phase-m9b.md)) | 6 | 7 | merged | [#284](https://github.com/drivelinkorg/drivelink_v2/pull/284) |
 | M9c | Fixture-driven H723 recovery cases: NRST and loader LED on the RP2350 ([plan](phase-m9c.md)) | 6 | 6 | merged | [#290](https://github.com/drivelinkorg/drivelink_v2/pull/290) |
 | M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | in progress | |
-| M10a | TIM driver, pin types and bare qualification ([plan](phase-m10a.md)) | 7 | 9 | in progress | |
+| M10a | TIM driver, pin types and bare qualification ([plan](phase-m10a.md)) | 7 | 9 | in progress | [#294](https://github.com/drivelinkorg/drivelink_v2/pull/294) |
 | M10b | H723 fixture harness: Fixture Protocol v4, measured outputs and encoder | 6 | 7 | planned | |
 | M11 | H723 buses | 7 | 7 | planned | |
 | M12 | Host allocation solver and `config plan` ([plan](phase-m12a.md)) | 9 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249), [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250), [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |

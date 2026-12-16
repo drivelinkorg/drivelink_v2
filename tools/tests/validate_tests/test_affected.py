@@ -175,6 +175,10 @@ class AffectedTest(unittest.TestCase):
             by_name['fw-h723'].inputs,
             (config.FW_H723, 'firmware/platforms/stm32', 'firmware/components/core_os',
              'firmware/components/fw_update', 'firmware/components/link', 'firmware/components/rtos_util',
+             'firmware/components/core', 'firmware/components/diag', 'firmware/components/mod_mock',
+             'firmware/components/mod_motor', 'firmware/components/mod_servo',
+             'firmware/components/mod_imu_bno055', 'firmware/components/cascade', 'firmware/components/pid',
+             'firmware/components/velocity_estimator',
              'protocol', 'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/stamp_h723_descriptor.py',
              'tools/setup_linux.sh', *checks.VALIDATE_INPUTS, f':(exclude){config.FW_H723}/notices'),
         )
