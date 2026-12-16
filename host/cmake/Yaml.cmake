@@ -1,4 +1,5 @@
 include(FetchContent)
+include(${CMAKE_CURRENT_LIST_DIR}/SharedDeps.cmake)
 FetchContent_Declare(rapidyaml
   URL https://github.com/biojppm/rapidyaml/releases/download/v0.16.0/rapidyaml.v0.16.0.singlehdr.hpp
   URL_HASH SHA256=0d0b8076174cf62f034406b03529fda542ebc9a17506d3bd6d949aedc4bfa6ab

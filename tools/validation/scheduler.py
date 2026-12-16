@@ -49,9 +49,11 @@ class _CheckStepGate:
 
 
 def _effective_locks(check):
-    """Return lock names for `check`, adding `win-deps` when sharing DRIVELINK_DEPS_CACHE."""
+    """Return lock names for `check`, adding `win-deps` when sharing DRIVELINK_DEPS_CACHE
+    (set, or toolchains.shared_deps_dir's default outside CI)."""
     locks = set(check.locks)
-    if config.WINDOWS and os.environ.get('DRIVELINK_DEPS_CACHE') and check.name in ('host-win', 'installer'):
+    shared = os.environ.get('DRIVELINK_DEPS_CACHE') or not config.CI
+    if config.WINDOWS and shared and check.name in ('host-win', 'installer'):
         locks.add('win-deps')
     return locks
 

@@ -10,6 +10,10 @@
 # Qt's Tools folder with mingw1310_64, CMake_64 and Ninja (DRIVELINK_QT_TOOLS).
 # Detected as Tools beside the kit (D:/Qt/Tools for the kit above).
 # tools = "D:/Qt/Tools"
+# lld, which host-win links its Debug test build with when found (DRIVELINK_LLD;
+# pacman -S mingw-w64-ucrt-x86_64-lld). Detected as ld.lld.exe in the MSYS2
+# UCRT64 folder below, then an ld.lld on PATH. Without it, GNU ld links.
+# lld = "D:/msys64/ucrt64/bin/ld.lld.exe"
 
 # [msys2]
 # MSYS2 UCRT64 GCC 16 for the native tests (DRIVELINK_UCRT_BIN). Detected at

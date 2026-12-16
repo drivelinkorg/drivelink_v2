@@ -1,4 +1,5 @@
 include(FetchContent)
+include(${CMAKE_CURRENT_LIST_DIR}/SharedDeps.cmake)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 if(NOT TARGET drivelink_asio)
   FetchContent_Declare(asio

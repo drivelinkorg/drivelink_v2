@@ -3,7 +3,7 @@ import json
 import subprocess
 import sys
 
-from . import checks, config, state
+from . import checks, config, pathspecs, state
 
 # CI jobs of .github/workflows/ci.yml (tag-only jobs aside): the checks each
 # runs and the jobs it needs. `--affected` turns changed files into these
@@ -83,9 +83,15 @@ def affected(rev):
     if rev is None:
         return everything, all_jobs, 'no base revision: every check'
 
-    def changed(*spec):
-        return state.git('diff', '--name-only', f'{rev}...HEAD', '--', *spec).strip()
     try:
+        # One git process for the whole list (pathspecs.py matches it). Without
+        # rename pairing a moved file lists both its old and new path, as a
+        # `git diff -- <pathspec>` per check would see it.
+        listing = state.git('diff', '--name-only', '--no-renames', '-z', f'{rev}...HEAD', '--')
+        files = [path for path in listing.decode('utf-8', 'surrogateescape').split('\0') if path]
+
+        def changed(*spec):
+            return any(pathspecs.matches(path, spec) for path in files)
         if changed(*SELECTS_ALL):
             return everything, all_jobs, f"{' or '.join(SELECTS_ALL)} changed: every check"
         selected_checks = [c.name for c in checks.CHECKS if changed(*checks.check_pathspec(c))]

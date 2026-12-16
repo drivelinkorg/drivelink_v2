@@ -19,7 +19,7 @@ add_test(NAME host-hil-harness-unit
     ${CMAKE_CURRENT_SOURCE_DIR}/hil/tests)
 set_tests_properties(host-hil-harness-unit PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
 add_test(NAME host-integration COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/integration.py --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
-set_tests_properties(host-integration PROPERTIES TIMEOUT 180
+set_tests_properties(host-integration PROPERTIES TIMEOUT 180 COST 85
   ENVIRONMENT "DRIVELINK_EXPECTED_VDEV_VERSION=${DRIVELINK_VERSION}-vdev;DRIVELINK_EXPECTED_VDEV_BUILD_ID=${DRIVELINK_VDEV_RESOLVED_BUILD_ID}")
 
 add_test(NAME host-aux-bus-bench-script COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_aux_bus_bench.py)
@@ -52,7 +52,7 @@ set_tests_properties(host-planning PROPERTIES TIMEOUT 90)
 add_executable(link_probe link_probe.cpp)
 target_link_libraries(link_probe PRIVATE drivelink)
 add_test(NAME host-link COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/link_integration.py --probe $<TARGET_FILE:link_probe> --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
-set_tests_properties(host-link PROPERTIES TIMEOUT 300)
+set_tests_properties(host-link PROPERTIES TIMEOUT 300 COST 17)
 add_executable(async_probe async_probe.cpp)
 target_link_libraries(async_probe PRIVATE drivelink)
 add_test(NAME host-async COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/async_integration.py --probe $<TARGET_FILE:async_probe> --vdev $<TARGET_FILE:drivelink-vdev>)
@@ -67,7 +67,8 @@ add_test(NAME host-hil-vdev
     --vdev $<TARGET_FILE:drivelink-vdev>
     --probe-async $<TARGET_FILE:async_probe>
     --probe-link $<TARGET_FILE:link_probe>)
-set_tests_properties(host-hil-vdev PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 300)
+set_tests_properties(host-hil-vdev PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 300
+  COST 150) # the longest host test: CTest starts it first in a new build folder
 add_executable(host_concurrency_tests test_async.cpp)
 target_compile_definitions(host_concurrency_tests PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
 target_include_directories(host_concurrency_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)

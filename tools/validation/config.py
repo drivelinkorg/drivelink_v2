@@ -33,7 +33,9 @@ CCACHE_WIN_URL = (
     f'https://github.com/ccache/ccache/releases/download/'
     f'v{CCACHE_WIN_VERSION}/ccache-{CCACHE_WIN_VERSION}-windows-x86_64.zip'
 )
-CCACHE_LOCAL_MAXSIZE = '5G'
+# One local cache holds Qt MinGW Debug, UCRT64, Arm and Xtensa objects for every
+# worktree; 5G kept evicting.
+CCACHE_LOCAL_MAXSIZE = '20G'
 
 # Pinned Arm GNU Toolchain release (shared by stm32h723 and aux-f411).
 ARM_TOOLCHAIN_VERSION = '14.3.rel1'

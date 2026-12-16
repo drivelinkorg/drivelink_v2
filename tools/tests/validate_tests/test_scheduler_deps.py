@@ -284,7 +284,11 @@ class SchedulerDepsTest(SchedulerHarnessMixin, unittest.TestCase):
                 mock.patch.dict(os.environ, {'DRIVELINK_DEPS_CACHE': 'C:/deps'}, clear=False):
             self.assertIn('win-deps', scheduler._effective_locks(hw))
             self.assertIn('win-deps', scheduler._effective_locks(inst))
-        with mock.patch.object(config, 'WINDOWS', True), \
+        # Unset, a local run shares toolchains.shared_deps_dir's default; CI does not.
+        with mock.patch.object(config, 'WINDOWS', True), mock.patch.object(config, 'CI', False), \
+                mock.patch.dict(os.environ, {'DRIVELINK_DEPS_CACHE': ''}, clear=False):
+            self.assertIn('win-deps', scheduler._effective_locks(hw))
+        with mock.patch.object(config, 'WINDOWS', True), mock.patch.object(config, 'CI', True), \
                 mock.patch.dict(os.environ, {'DRIVELINK_DEPS_CACHE': ''}, clear=False):
             self.assertNotIn('win-deps', scheduler._effective_locks(hw))
             self.assertNotIn('win-deps', scheduler._effective_locks(inst))

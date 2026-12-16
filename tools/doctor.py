@@ -501,7 +501,7 @@ def goal_lines(goal, settings):
         lines += [tool_line('debug.arm_gdb', settings), tool_line('debug.openocd', settings, optional=True),
                   tool_line('debug.openocd_config', settings, optional=True)]
     if goal in ('setup', 'host', 'all') and windows:
-        lines.append(tool_line('windows.iscc', settings, optional=True))
+        lines += [tool_line('qt.lld', settings, optional=True), tool_line('windows.iscc', settings, optional=True)]
     if goal in ('bench', 'all'):
         lines += [tool_line('stm32.programmer', settings, optional=goal == 'all'),
                   tool_line('pico.picotool', settings, optional=True)]
