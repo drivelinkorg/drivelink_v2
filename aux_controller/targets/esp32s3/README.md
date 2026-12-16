@@ -41,6 +41,11 @@ The devkit boards (`boards/devkit.hpp`), wired like DriveLink's bench buses:
 | Node id | 0 (DriveLink's first CS slot) | 0x28, plus GPIO 15 (adds 1) and GPIO 16 (adds 2) read high at boot: 0x28..0x2B |
 | Driver enable | GPIO 14, high enables (needs a board pull-down) | GPIO 14 |
 
+The main can be DriveLink's S3 devkit or, since M11, the WeAct H723 (SPI2 on
+PB12–PB15, I2C1 on PB8/PB9, and its PD10 on this devkit's EN; wiring in
+[bench.md](../../../docs/bench.md#m11-h723-main-with-the-s3-aux)). The aux
+image is the same for both.
+
 Both offer the same 18 pins: 0, 1, 2, 3, 6, 7, 8, 9, 17, 18, 21, 39, 40, 41,
 42, 45, 46, 47, each for MCPWM motor PWM, LEDC servo PWM, PCNT encoder A/B or
 GPIO motor DIR (the S3 routes them through its pin matrix). That is the

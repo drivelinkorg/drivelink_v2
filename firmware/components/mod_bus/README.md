@@ -67,8 +67,12 @@ ARM. Full loop runtime includes exchanges for the overrun diagnostics.
   buffers, with the existing aligned packed geometry. The loop queues and
   fetches with zero timeout. A falling CS GPIO interrupt timestamps each
   exchange. If the edge cannot be matched to the result, the start time is
-  unavailable. Estimates use the selected clock plus 26 µs. The SPI and CS
-  interrupt handlers run from IRAM.
+  unavailable. Estimates use the selected clock plus 26 µs (measured on
+  the S3; the H723 bench checks it against the loop budget, M11). The SPI
+  and CS interrupt handlers run from IRAM. On the H723, `unit` is 1 to 5
+  (SPI6 is refused), each slot's CS is a GPIO driven by the
+  [STM32 master](../../platforms/stm32/bus_master/README.md), up to four
+  slots per unit, and the start timestamp is taken as CS falls.
 - **I2C** owns the I2C unit its `unit` names (0 or 1 on the S3, 1 to 5 on
   the H723; `port` before D-87), claimed through the same pool as `imu.bno055`. The
   conflicting starter reports the unit and current

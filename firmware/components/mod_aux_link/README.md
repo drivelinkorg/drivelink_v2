@@ -31,7 +31,11 @@ Diagnostic codes, stages and arguments are in [diag codes](../../../docs/protoco
 - The instance (`src/module.cpp`): binds the params and signals, calls the
   engine in its loop and turns the engine's state and events into diag codes.
 - The NRST seam ([`reset_line.hpp`](include/mod_aux_link/reset_line.hpp)): an
-  open-drain GPIO on the [ESP32-S3](../../platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp), a fake natively (`src/native/`).
+  open-drain GPIO on the [ESP32-S3](../../platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp)
+  and, since M11, the [STM32H723](../../platforms/stm32/module_adapters/src/reset_line_stm32.cpp)
+  (the WeAct bench wires PD10 to the S3 aux's EN, D-166), a fake natively (`src/native/`).
+  The node rides `bus.spi` or `bus.i2c` on either main; nothing here is
+  platform-specific.
 - The aux backends ([`backends.hpp`](include/mod_aux_link/backends.hpp),
   `src/backends.cpp`) and the aux types ([`types.hpp`](include/mod_aux_link/types.hpp),
   `src/aux_types.cpp`): see [The aux types](#the-aux-types) below.

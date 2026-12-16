@@ -970,3 +970,66 @@ no blink code and gets no pulse.
 Checks that stay by hand: a real USB power cut during an install (the
 brown-out case), standalone BOOT0 recovery, the K1 hold into ROM DFU, and the
 M7 leftovers in the hardware checklist.
+
+### M11 H723 main with the S3 aux
+
+The WeAct H723 runs `bus.spi`, `bus.i2c` and `link.aux` with the S3 aux
+devkit on COM5 ([plan](../plans/multi_controller/phase-m11.md), Session B).
+The board stays unloaded with the motor and driver supply off; hold the shared
+lock. This is a wired harness (D-74): ask before every run that drives pins
+and before every flash, and never write option bytes.
+
+Build the H723 app, the CLI and three aux images, each in its own directory,
+from `aux_controller/targets/esp32s3`:
+
+```powershell
+python tools/validate.py --only fw-h723
+idf.py -B build/spi -D SDKCONFIG=build/spi/sdkconfig -D SDKCONFIG_DEFAULTS=sdkconfig.defaults build
+idf.py -B build/i2c -D SDKCONFIG=build/i2c/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c" build
+idf.py -B build/i2c_100khz -D SDKCONFIG=build/i2c_100khz/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c;sdkconfig.i2c_100khz" build
+```
+
+The bare case runs before any wiring, with PB8, PB9, PB12–PB15 and PD10
+checked unconnected. It checks both bus layouts, the IMU with no sensor
+(`InitFailed`, ARM refused) and the shared-unit refusal: on the WeAct, I2C1
+reaches only PB8/PB9, so SET refuses `imu.bno055` on `bus.i2c`'s pins with
+`GpioConflict`.
+
+```powershell
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --case bare --out build/hil/m11-bare
+```
+
+Then, with power off, wire the harness and check each line for continuity,
+with no shorts between signals. Fit the two 2 kΩ pull-ups and strap aux GPIO15
+and GPIO16 low (address 0x28).
+
+| WeAct H723 | S3 aux devkit | Signal |
+|---|---|---|
+| PB12 | GPIO10 | SPI CS0 (GPIO) |
+| PB15 | GPIO11 | SPI MOSI |
+| PB13 | GPIO12 | SPI SCLK |
+| PB14 | GPIO13 | SPI MISO |
+| PB9 | GPIO4 | I2C SDA, 2 kΩ to 3V3 |
+| PB8 | GPIO5 | I2C SCL, 2 kΩ to 3V3 |
+| PD10 | EN | Aux reset, open-drain |
+| GND | GND | Reference |
+
+Move those pins out of `unconnected` and into the H723's `aux_roles` in
+`bench.local.toml` (the commented block in [bench.example.toml](bench.example.toml)),
+with the `[boards.aux]` table naming COM5. The scripts take the H723's port,
+device id, aux console, bus units and reset line from there; `--endpoint`,
+`--device-id` and `--aux-console` are refused with `--main h723`.
+
+```powershell
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case steady --out build/hil/m11-spi-steady
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --case steady --out build/hil/m11-i2c-steady
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --i2c-hz 100000 --case steady --out build/hil/m11-i2c100-steady
+```
+
+SPI runs at 10 MHz on the 1 kHz loop; I2C at 400 kHz on the 100 Hz loop, or
+at 100 kHz on the 50 Hz loop with the `i2c_100khz` aux image. The H723 runs
+`steady`, `hello`, `reset`, `reject`, `link-loss`, `request-cut`, `watchdog`,
+`sda-held`, `sda-release`, `scl-held` and `i2c-abort`. `link.aux` drives
+PD10 open-drain and only holds it released, so when a case asks for an aux
+reset, press the aux EN button; for `i2c-abort`, hold EN low across a few
+transfers. Ask before each run that drives pins.

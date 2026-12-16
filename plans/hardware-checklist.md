@@ -962,3 +962,43 @@ per-run approval with `python tools/hil.py run --board h723 --suite fixture
   as part of the nine-case run.
 - **Pending:** S3 (`5B5E053328`) + H723 coexistence check (`python tools/hil.py run --suite fixture` once S3 is reconnected).
 
+## M11 H723 buses with the S3 aux
+
+Session B of [M11](multi_controller/phase-m11.md), under per-run approval
+(wired harness, D-74), with the wiring and commands in
+[bench.md](../docs/bench.md#m11-h723-main-with-the-s3-aux). Not run yet.
+
+- **M11-BARE (B1):** `aux_hil_bench.py --main h723 --case bare` with
+  PB8, PB9, PB12–PB15 and PD10 unconnected. Both layouts start after SAVE and
+  reboot; `LinkDown` is the only ARM blocker; `BusOverloaded` raises at 2 kHz
+  and clears after one second in budget; `BusFault` stays clear while idle.
+  `imu.bno055` with no sensor reports `InitFailed` and ARM is refused. SET
+  (or SAVE) refuses `imu.bno055` on `bus.i2c`'s unit and pins with
+  `GpioConflict` (detail 23): on the WeAct, I2C1 reaches only PB8/PB9, so the
+  runtime port claim is not reachable (Tarun chose to test the refusal). The
+  layout is restored, disarmed.
+- **M11-SPI (B3):** `aux-spi` on COM5, SPI at 10 MHz on the 1 kHz loop:
+  `steady`, `hello`, `reset`, `reject`, `link-loss`, `watchdog`. At least
+  10,000 clean exchanges with 0 unexpected losses and 0 overruns; `actualHz`
+  10 MHz; the HELLO board id and table CRC match; reset recovers cyclic with a
+  new session id; the refusal reports the channel and reason; `LinkLost`
+  disarms; both aux stacks keep more than 1 KiB free.
+- **M11-I2C (B4):** stock `aux-i2c`, I2C at 400 kHz on the 100 Hz loop:
+  `steady`, `hello`, `reset`, `reject`, `i2c-abort` (aux held in reset); then
+  `steady` with the `i2c_100khz` image and `--i2c-hz 100000` on the 50 Hz
+  loop. The steady criteria hold at each clock; `i2c-abort` counts aborts
+  and recovers without a clear or reopen. `sda-held` and `scl-held` are
+  optional.
+- **M11-HEADROOM (B5):** with the full bus layout running, every H723 task
+  keeps more than 1 KiB free (the M7c baseline is at least 2,276 B), and
+  `heap-stats` is consistent with the RAM estimate. Also record the I2C
+  call-to-START time against the 5 µs estimate (`kI2cCallToRequestUs`).
+- **M11-RESTORE (B6):** the H723 back on its normal image and saved
+  loops-only layout, disarmed; COM5 on production `aux-spi`.
+- **Deferred: BNO055 reads on the H723.** No sensor is on hand. Run them in
+  HIL Phase D or the next session with a physical BNO055.
+- **Deferred: S3 BNO055 adapter regression.** The adapter moved into
+  `mod_imu_bno055` (D-165). Run `python tools/hil.py run --suite bare --only
+  test_imu` on the main S3 in B6 if it is connected; otherwise at the next S3
+  bare run.
+

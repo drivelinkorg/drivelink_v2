@@ -69,7 +69,7 @@ Defined in [target_config.hpp](config/target_config.hpp) as `constexpr` `kClockP
 - **HSE:** `25 MHz` (from board config), `PLL1`: `M=5` (5 MHz ref, `Range4To8MHz`), `N=96` (480 MHz VCO, `Wide192To836MHz`), `P=1` (`480 MHz` SYSCLK/CPU), `Q=10` (`48 MHz` USB).
 - **Bus dividers:** `D1CPRE=/1` (480 MHz CPU), `HPRE=/2` (240 MHz AXI/AHB & timers), `D1PPRE/D2PPRE1/D2PPRE2/D3PPRE=/2` (120 MHz APB1–4).
 - **Flash:** `3` wait states (`FLASH_LATENCY_3`) and `WRHIGHFREQ = 3`.
-- **Kernel note (M7/M9/M11):** `PLL1Q` (`48 MHz`) is also the default kernel clock for `SPI1/2/3` and `SDMMC1`, capping the board's `SPI1` NOR at `24 MHz`. Later phases may move USB or SPI1 to `PLL3` by changing `kClockPlan` alone.
+- **PLL2 (M11, D-163):** `M=5`, `N=160` (800 MHz VCO), `P=Q=10`: the `80 MHz` kernel clock of `SPI1/2/3` (`PLL2P`) and `SPI4/5` (`PLL2Q`), so a `bus.spi` reaches 10 MHz at /8 and 40 MHz at /2. I2C1/2/3/5 keep `PCLK1` and I2C4 `PCLK4` (`120 MHz`). `initClocks()` checks every kernel clock against RCC, and `app/main.cpp` hands them to the SPI and I2C drivers. `PLL3` stays off; the external NOR is on OCTOSPI1 and keeps its own clock.
 - **Monotonic clock and timer alarm:** TIM5 runs at 1 MHz with a 32-bit
   counter. The board reserves TIM5, and TIM6 is available for a later backend.
 
@@ -253,10 +253,21 @@ hold keep working. The H723 registers the four mocks, `controller.cascade_pid`
 and, since M10a, the pin types `actuator.pwm_dir`, `feedback.quadrature` and
 `actuator.servo_pwm` (`src/core_config.cpp`). Their backends are
 [`platforms/stm32/module_adapters`](../../platforms/stm32/module_adapters/README.md)
-over the [TIM driver](../../platforms/stm32/tim/README.md). Before Core starts,
-`app/main.cpp` gives the driver the plan's timer clocks (240 MHz on APB1 and
-APB2), reserves the board's timers (TIM5, the system clock) and hands the
-backends the MCU pin table.
+over the [TIM driver](../../platforms/stm32/tim/README.md). Since M11 it also
+registers `bus.spi`, `bus.i2c`, `link.aux`, the three aux types,
+`controller.aux_cascade_pid` and `imu.bno055` (16 types), on
+[`platforms/stm32/bus_master`](../../platforms/stm32/bus_master/README.md) over
+the [I2C](../../platforms/stm32/i2c_v2/README.md) and
+[SPI](../../platforms/stm32/spi_h7/README.md) drivers. Before Core starts,
+`app/main.cpp` gives the drivers the plan's timer, SPI and I2C kernel clocks,
+reserves the board's timers (TIM5, the system clock) and hands the backends
+the MCU pin table. After the boot plan loads, it gives the BNO055 adapter the
+board and the pin groups the boot closed. `src/bus_irqs.cpp` routes the
+I2C1–5 event and error lines, SPI1–5 and the DMA1 streams 0–7 and DMA2
+streams 0–1 to the drivers. The drivers enable each line at priority 6 when
+a unit opens (numerically at least `configMAX_SYSCALL_INTERRUPT_PRIORITY`,
+5) and disable it when the unit closes; TIM5 and USB stay at 5. SPI6 (BDMA)
+is refused, and the WeAct board file reserves it too (D-164).
 
 A USB loss (bus reset, suspend, unplug, unmount, event-queue overflow)
 closes the connection first and then disarms from the loss hook (D-114).

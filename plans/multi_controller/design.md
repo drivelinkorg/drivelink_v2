@@ -690,3 +690,14 @@ gate and dependencies, and the workflow; progress in
       labelled I2C1) reach header P1, as do PB12–PB15 and PD10. R16 and
       R17 are 4.7 kΩ pull-ups to 3V3 on the camera SDA and SCL, so with the
       bench's 2 kΩ each line sees about 1.4 kΩ, above the 967 Ω minimum.
+      On the WeAct, I2C1's other pins are PB6 (the OSPI flash's NCS) and
+      PB7 (the camera's VSYNC), so a layout can reach I2C1 only on PB8/PB9.
+  - The H723's port claim for `bus.i2c` and `imu.bno055` (M11, step 9).
+    Because I2C1 has one usable pin pair, a second instance on that unit
+    must name `bus.i2c`'s pins, and layout validation refuses that at SET
+    with `GpioConflict` before any start reaches the runtime claim (D-80).
+    Tarun chose (2026-12-16) to test that refusal on the bench; the runtime
+    claim stays covered by the native adapter tests. Loosening the pin rule
+    would need its own decision.
+  - `kI2cCallToRequestUs` on the STM32 is a 5 µs estimate (the S3's 33 µs is
+    measured); the M11 bench measures it.
