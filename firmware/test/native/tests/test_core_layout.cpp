@@ -571,6 +571,23 @@ TEST_CASE("Layout validation: the checker refuses fixed-AF pins and units on the
     CHECK(detailsOn(weact, {motor(hw::stm32Pin('A', 15), pb0, 2)}) == V{Detail::PinUnsafeAtReset});
 }
 
+TEST_CASE("Layout validation: the WeAct refuses SPI6, which only BDMA serves (M11, D-164)")
+{
+    namespace spi = pd::bus_spi;
+    const hw::Board &weact = hw::kBoardWeactMiniStm32h723;
+    using V = std::vector<Detail>;
+    const auto makeSpi = [](uint32_t unit, uint32_t sclk, uint32_t mosi, uint32_t miso) {
+        return HwSpec{&spi::kDesc, spi::kTypeId,
+                      {{spi::kUnit, unit}, {spi::kSclk, sclk}, {spi::kMosi, mosi}, {spi::kMiso, miso},
+                       {spi::kCs0, hw::stm32Pin('B', 12)}}};
+    };
+    const uint32_t pa5 = hw::stm32Pin('A', 5), pa6 = hw::stm32Pin('A', 6), pa7 = hw::stm32Pin('A', 7);
+    CHECK(detailsOn(weact, {makeSpi(2, hw::stm32Pin('B', 13), hw::stm32Pin('B', 15), hw::stm32Pin('B', 14))}) ==
+          V{Detail::None});
+    CHECK(detailsOn(weact, {makeSpi(1, pa5, pa7, pa6)}) == V{Detail::None});
+    CHECK(detailsOn(weact, {makeSpi(6, pa5, pa7, pa6)}) == V{Detail::InvalidUnit});
+}
+
 TEST_CASE("Layout validation: bus.spi enforces S3 SPI3 3-CS limit at validation time")
 {
     namespace spi = pd::bus_spi;

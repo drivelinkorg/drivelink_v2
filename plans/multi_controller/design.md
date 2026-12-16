@@ -432,6 +432,13 @@ schematic in M6.**~~ Memory base addresses verified against `stm32h723xx.h` (`v1
   blocks its caller on a task notification. The SPI master uses DMA with
   buffers in the non-cacheable region, software chip selects and a queue of
   pending slots per unit. SPI6 (BDMA) is unsupported.
+- **Heap for the buses** (M11): a layout with one `bus.spi`, two `link.aux`
+  nodes and one `bus.i2c` adds about 35 KB to the RAM estimate (the host
+  build's figure; the H723's narrower pointers make it a little smaller).
+  With 58,112 B free after the factory layout and 24 KB kept in reserve,
+  that did not fit the 224 KB heap, so the heap grows to 240 KB in the
+  32 KB that AXI SRAM had spare. The SPI buffers (4.5 KB) are in D2 SRAM,
+  outside the heap.
 - **Debugging without a probe** (D-39): DFU recovery, the LED code and the
   crash record. If bring-up stalls, Raspberry Pi's `debugprobe` goes on a
   spare Pico-class board (never the HIL fixture) and is used with OpenOCD

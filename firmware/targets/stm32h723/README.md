@@ -18,7 +18,7 @@ reads the same JSON.
 | `FLASH_APP` | `0x08020000` | 896 KB | Sectors 1–7 application (`SCB->VTOR = 0x08020000`) |
 | `ITCM` | `0x00000000` | 64 KB | 32 B null guard at `0x00000000`; the loader's `.ramfunc` (flash erase and program loops) from `0x00000008` |
 | `DTCM` | `0x20000000` | 128 KB | Main stack at bottom growing toward `0x20000000` (overflow faults rather than corrupting `.data`/`.bss`), then `.data`/`.bss` |
-| `AXISRAM` | `0x24000000` | 320 KB | `.axisram_bss` including FreeRTOS `ucHeap` (224 KB) and capture ring (64 KB), shared by the RTOS and C++ allocations, zeroed before `__libc_init_array` |
+| `AXISRAM` | `0x24000000` | 320 KB | `.axisram_bss` including FreeRTOS `ucHeap` (240 KB) and capture ring (64 KB), shared by the RTOS and C++ allocations, zeroed before `__libc_init_array` |
 | `D2_DMA` | `0x30000000` | 32 KB | D2 SRAM1+2 (`DRIVELINK_DMA_DATA` / `DRIVELINK_DMA_BUFFER`, Non-Cacheable, initialized before `__libc_init_array`) |
 | `SRAM4_RET` | `0x38000000` | 4 KB | `.sram4_handoff` (primary and backup handoff records, ECC flush words and safe-mode crash counter) followed by `.sram4_retained` |
 | `SRAM4_BDMA` | `0x38001000` | 12 KB | Reserved for D3 BDMA buffers (M11) |
@@ -85,8 +85,8 @@ placed in static DTCM `.bss` outside the MSP region.
 |---|---|---|
 | Internal flash (`FLASH_LOADER` + `FLASH_APP`) | `128 KB` + `896 KB` | Sector-0 loader with the update engine (`~32 KB`, link-checked under 96 KB) + app with Core (`~325 KB`, ~35% of app slot) |
 | DTCM (`128 KB`) | `8 KB` MSP + `.data`/`.bss` | `8 KB` main/ISR stack at bottom + static runtime control (`AppRuntime`), `4 KB` TinyUSB CDC FIFOs (`.bss`, PIO mode), `.data`, `.bss` |
-| AXI SRAM (`320 KB`) | `224 KB` heap + `64 KB` capture ring | FreeRTOS heap (`ucHeap`, D-120): task stacks, Link workspaces and pools, Core and its group slots, CoreLink and diag; the capture ring has its own region. Measured `cli heap-stats`: `58,112 B` free/min/largest (factory loops-only), `55,688 B` free/min (`55,656 B` largest) with 3 saved mock modules (`53,592 B` min across REVERT), `57,424 B` steady across USB restarts, `50,688 B` min during `selftest` |
-| D2 SRAM (`32 KB`) | `32 KB` Non-Cacheable | `96 B` TinyUSB `CFG_TUD_MEM_SECTION` control/endpoint buffers (`.dma_bss`; DWC2 DMA disabled) |
+| AXI SRAM (`320 KB`) | `240 KB` heap + `64 KB` capture ring | FreeRTOS heap (`ucHeap`, D-120; 224 KB until M11 added 16 KB for the bus layout): task stacks, Link workspaces and pools, Core and its group slots, CoreLink and diag; the capture ring has its own region. Measured `cli heap-stats`: `58,112 B` free/min/largest (factory loops-only), `55,688 B` free/min (`55,656 B` largest) with 3 saved mock modules (`53,592 B` min across REVERT), `57,424 B` steady across USB restarts, `50,688 B` min during `selftest` (all measured at 224 KB) |
+| D2 SRAM (`32 KB`) | `32 KB` Non-Cacheable | `96 B` TinyUSB `CFG_TUD_MEM_SECTION` control/endpoint buffers (`.dma_bss`; DWC2 DMA disabled), and `4,608 B` of SPI DMA buffers for two open `bus.spi` masters (`.dma_bss`, M11) |
 | SRAM4 (`16 KB`) | `4 KB` retained + `12 KB` BDMA | `256 B` versioned `HandoffBlock`, ECC flush word, backup block, then the `16 B` safe-mode crash counter at offset 544 |
 
 ## LED (`PE3`) & Key (`PC13`)

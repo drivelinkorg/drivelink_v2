@@ -474,6 +474,35 @@ TEST_CASE("RAM estimate charges the registered link allowance per node")
           core::estimateRam(config, view) + 2U * (link.ram_bytes - core::kModuleRamBytes));
 }
 
+TEST_CASE("RAM estimate: the H723 bus layout fits the heap left by the factory layout (M11)")
+{
+    // One bus.spi, two link.aux nodes and one bus.i2c on top of the factory
+    // loops. The H723 measured 58,112 B free with the factory layout on its
+    // 224 KiB heap (targets/stm32h723/README.md), and M11 grows the heap by
+    // 16 KiB. The estimate keeps 24 KiB in reserve, so what the layout adds
+    // must stay under the difference. This host build's pointers are wider
+    // than the H723's, so its estimate is the larger one. The bench reads
+    // the real headroom (M11 Session B, B5).
+    constexpr size_t kH723FactoryFreeBytes = 58'112 + (16U * 1024U);
+    const auto &link = mod_aux_link::kAuxLinkType;
+    core::Registry registry;
+    const core::ModuleType *types[]{&link, &mod_bus::kSpiType, &mod_bus::kI2cType};
+    REQUIRE(registry.init(types).ok());
+    std::array<uint32_t, core::defs::link_aux::kDesc.items.size()> link_values{};
+    std::array<uint32_t, core::defs::bus_spi::kDesc.items.size()> spi_values{};
+    std::array<uint32_t, core::defs::bus_i2c::kDesc.items.size()> i2c_values{};
+    const core::LayoutEntry layout[]{
+        {&core::defs::bus_spi::kDesc, core::defs::bus_spi::kTypeId, 0, 0, "spi", spi_values.data()},
+        {&link.desc, link.desc.type_id, 0, 1, "link", link_values.data()},
+        {&link.desc, link.desc.type_id, 1, 2, "link2", link_values.data()},
+        {&core::defs::bus_i2c::kDesc, core::defs::bus_i2c::kTypeId, 0, 3, "i2c", i2c_values.data()},
+    };
+    const core::CoreConfig config{};
+    const size_t added = core::estimateRam(config, layout, &registry) - core::estimateRam(config, {}, &registry);
+    MESSAGE("H723 bus layout adds " << added << " B to the estimate");
+    CHECK(added < kH723FactoryFreeBytes - config.ram.reserve_bytes);
+}
+
 // -- the BNO055's shared I2C master adapter (D-165) --------------------------
 
 namespace {

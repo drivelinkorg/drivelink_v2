@@ -75,7 +75,8 @@ constexpr std::array<ExternalFlash, 2> kExternalFlash{ {
     {"W25Q64", PeripheralKind::Spi, 1U, 8192U},
 } };
 
-constexpr std::array<ReservedUnit, 1> kReservedUnits{ {
+constexpr std::array<ReservedUnit, 2> kReservedUnits{ {
+    {PeripheralKind::Spi, 6U, "spi6_bdma"},
     {PeripheralKind::Timer, 5U, "system_timer"},
 } };
 

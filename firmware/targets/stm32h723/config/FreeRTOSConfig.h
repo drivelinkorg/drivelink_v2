@@ -37,7 +37,7 @@ uint32_t drivelinkRunTimeCounter(void);
 #define configKERNEL_PROVIDED_STATIC_MEMORY     1
 #define configSUPPORT_DYNAMIC_ALLOCATION        1
 #define configAPPLICATION_ALLOCATED_HEAP        1
-#define configTOTAL_HEAP_SIZE                   ((size_t)(224 * 1024)) /* D-120 */
+#define configTOTAL_HEAP_SIZE                   ((size_t)(240 * 1024)) /* D-120; +16 KiB for the M11 bus layout */
 
 #define configUSE_IDLE_HOOK                     0
 #define configUSE_TICK_HOOK                     0
