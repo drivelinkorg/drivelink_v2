@@ -1122,7 +1122,7 @@ class H723BenchTest(unittest.TestCase):
                 mock.patch.object(bench_fw.shutil, 'which', return_value=None), \
                 mock.patch.object(bench_fw.Path, 'exists', return_value=True) as exists_mock:
             # With empty ProgramFiles and no PATH/env, non-POSIX still checks nothing local.
-            with mock.patch.object(bench_fw.os, 'name', 'nt'):
+            with mock.patch.object(config, 'WINDOWS', True):
                 with self.assertRaises(config.Unavailable):
                     bench_fw.find_stm32_programmer()
         exists_mock.assert_not_called()
@@ -1165,9 +1165,12 @@ class FixtureFlashTest(unittest.TestCase):
                                           '--expected-board-id', '0' * 16)[0], 1)
 
     def test_dry_run_and_build_only_emit_expected_commands(self):
-        rc, msg = self.run_fixture('--serial', '4BDA4C051B115DBB', '--dry-run')
+        picotool = self.root / 'picotool'
+        picotool.touch()
+        rc, msg = self.run_fixture('--serial', '4BDA4C051B115DBB', '--dry-run', '--picotool', str(picotool))
         self.assertEqual(rc, 0)
         self.assertIn('fixture.lock', msg)
+        self.assertIn(str(picotool), msg)
         self.assertIn('--ser 4BDA4C051B115DBB', msg)
 
         calls = []
