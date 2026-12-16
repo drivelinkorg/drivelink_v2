@@ -883,3 +883,23 @@ Still by hand after M9c: a real USB power cut during an install, standalone
 BOOT0 recovery, the K1 hold into ROM DFU, and the M9a loader checks only the
 bench shows.
 
+## M10a H723 bare pin cases
+
+**Pending:** `hil.py run --board h723 --suite bare` twice, under per-run pin
+approval, before the H723 standing approval (D-159). The WeAct must be
+unloaded, disarmed, with the drive supply off, and every role pin in
+`[boards.h723.harness.roles]` must be one you have checked is physically
+unconnected (see `docs/bench.example.toml`). Signals only; M10b measures the
+pins.
+
+- **HIL-H723-MOTOR:** `actuator.pwm_dir` and `feedback.quadrature` on timer
+  pins with a cascade controller (motor_smoke `--no-motor`): forced while
+  disarmed, released by ARM at zero duty, the duty cap holds both ways, the
+  watchdog forces it, and the pulled-up count stays 0. The layout is restored.
+- **HIL-H723-SHARED:** two PWM+DIR outputs on one timer, a servo on TIM1
+  (MOE) in `hold_park` and an encoder on TIM2 start; both outputs are forced
+  while disarmed and released by ARM, the servo holds 1500 µs and follows a
+  command, and DISARM forces both again. SET refuses another frequency on the
+  shared timer (`FrequencyConflict`), a PWM on the encoder's timer
+  (`UnitBusy`) and TIM5 (`InvalidUnit`). The layout is restored.
+

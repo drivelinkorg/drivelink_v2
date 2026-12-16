@@ -282,10 +282,11 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         boards = _as_str_tuple(marker.kwargs.get('boards', ('esp32s3',)), 'boards', item.nodeid)
         if not boards or not set(boards) <= {'esp32s3', 'h723'}:
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil boards={boards!r}')
-        # The H723 is tested bare and pinless; the M9c recovery cases add the fixture's NRST and LED read.
+        # The H723 is tested bare: the M9c recovery cases add the fixture's NRST and LED read, and the
+        # M10a pin cases drive declared-unconnected roles (D-159), never with the fixture or a pool.
         if 'h723' in boards and (image != 'normal' or needs not in (('bare',), ('bare', 'fixture'))
-                                 or drives or marker.kwargs.get('pool')):
-            raise pytest.UsageError(f'{item.nodeid}: H723 HIL requires a normal image and pinless bare testing')
+                                 or (drives and needs != ('bare',)) or marker.kwargs.get('pool')):
+            raise pytest.UsageError(f'{item.nodeid}: H723 HIL requires a normal image and bare testing')
 
         pool = marker.kwargs.get('pool')
         if pool is not None and (

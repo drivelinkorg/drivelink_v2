@@ -234,8 +234,12 @@ loader holds at "no valid app" instead of running a partial image. It verifies t
 after CDC reconnects. When a clean H723 is running factory defaults for the
 first time, save its current layout and reboot so the runner can verify the
 loaded baseline. The pinless H723 suite includes a three-minute clock check
-at idle and another under traffic. Qualification of drive pins and wiring
-remains in M10. Wired aux cases in `aux_hil_bench.py` use `bench-aux-peer.lock`
+at idle and another under traffic. The bare pin cases (`test_h723_pins.py`,
+M10a) drive the roles in `[boards.h723.harness.roles]`, STM32 pin names that
+must also be in `unconnected` (see `docs/bench.example.toml`); a case whose
+roles are missing is deferred. Until two clean runs qualify them, every H723
+run that drives pins needs per-run approval. The fixture harness that measures
+those pins is M10b. Wired aux cases in `aux_hil_bench.py` use `bench-aux-peer.lock`
 for the shared peer.
 
 Run folders sit beside the lock, in the primary checkout’s

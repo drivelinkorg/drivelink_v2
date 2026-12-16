@@ -273,8 +273,10 @@ def setup_real(cli, a, created):
     motor, encoder, controller = [i for _, i in created]
     pid = f'{PID}:{controller}'
     flag = lambda value: 'true' if value else 'false'  # noqa: E731
+    # The S3's MCPWM and PCNT unit 0; on the H723 the timers the pins reach.
+    pwm_unit, quad_unit = getattr(a, 'pwm_unit', 0), getattr(a, 'quad_unit', 0)
     cli('set', f'{PWM_DIR}:{motor}:1={a.pwm_pin}', f'{PWM_DIR}:{motor}:2={a.dir_pin}',
-        f'{PWM_DIR}:{motor}:{PWM_DIR_UNIT}=0', f'{QUAD}:{encoder}:{QUAD_UNIT}=0',
+        f'{PWM_DIR}:{motor}:{PWM_DIR_UNIT}={pwm_unit}', f'{QUAD}:{encoder}:{QUAD_UNIT}={quad_unit}',
         f'{PWM_DIR}:{motor}:3={flag(a.invert_motor)}', f'{PWM_DIR}:{motor}:4={a.duty_cap}',
         f'{QUAD}:{encoder}:1={a.enc_a}', f'{QUAD}:{encoder}:2={a.enc_b}',
         f'{QUAD}:{encoder}:3={flag(not a.no_pullup)}', f'{QUAD}:{encoder}:4={a.cpr}',
@@ -289,8 +291,9 @@ def setup_real(cli, a, created):
     return motor, encoder, pid
 
 
-def run_real(cli_path, endpoint, a):
-    cli = Device(cli_path, endpoint)
+def run_real(cli_path, endpoint, a, cli=None):
+    """`cli`: a connected device to use instead of one on `endpoint` (the H723's CdcDevice)."""
+    cli = cli or Device(cli_path, endpoint)
     # Read-only, before any change: a vdev (TCP or a serial PTY) has no pins
     # and does not register the hardware types. The type list cannot tell: it
     # describes every generated type, registered or not.

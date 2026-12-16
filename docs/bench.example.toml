@@ -23,8 +23,25 @@ protocol = { usb_serial = "0123456789ABCDEF01234567" }
 
 [boards.h723.harness]
 # Populate only with checked, physically unconnected WeAct header pins.
-# M8 uses no H723 outputs. Use STM32 pin names such as "PA0".
+# Use STM32 pin names such as "PA0".
 unconnected = []
+
+# The bare pin cases (test_h723_pins.py, M10a) drive these roles; each pin must
+# be in unconnected. pwm and pwm_b share a timer, servo is on an advanced timer,
+# enc_a/enc_b are CH1/CH2 of an encoder timer, and the pwm_* probes are refused
+# at SET (another frequency on the shared timer, the encoder's timer, TIM5), so
+# they are never driven. host/test/bench/h723_pins.py lists the timer pins.
+# [boards.h723.harness.roles]
+# pwm = "PB0"           # TIM3 CH3
+# dir = "PC0"
+# pwm_b = "PB1"         # TIM3 CH4
+# dir_b = "PC1"
+# servo = "PE9"         # TIM1 CH1
+# enc_a = "PA0"         # TIM2 CH1
+# enc_b = "PA1"         # TIM2 CH2
+# pwm_freq = "PB5"      # TIM3 CH2
+# pwm_busy = "PB10"     # TIM2 CH3
+# pwm_reserved = "PA2"  # TIM5 CH3 (also TIM2 CH3, TIM15 CH1)
 
 [boards.h723.equipment]
 # Add "fixture" (tags = ["bare", "fixture"]) together with [boards.h723.fixture]

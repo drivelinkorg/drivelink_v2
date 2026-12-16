@@ -47,8 +47,10 @@ CHECKS = [
                          'tools/tests/test_h723_ota.py', 'tools/tests/test_wsl_serial.py',
                          *VALIDATE_INPUTS, 'docs/bench.example.toml',
                          'firmware/test/uart_comm', f'{config.FW_S3}/partitions.csv', 'protocol',
-                         # the inventory test reads the S3 board's generated pin table
-                         'hwcaps/defs/boards')),
+                         # the inventory test reads the S3 board's generated pin table, and the
+                         # H723 pin test the WeAct board, its MCU and the vendor pin data
+                         'hwcaps/defs/boards', 'hwcaps/defs/mcus', 'tools/hwcaps/stm32_xml.py',
+                         'vendor/stm32_open_pin_data')),
     config.Check('guide', 'user guide build, search, links and unit tests', plans.plan_guide, reads_docs=True,
                  inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/guide.py', 'tools/s3_images.py',
                          'tools/version.py',
