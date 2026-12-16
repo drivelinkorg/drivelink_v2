@@ -13,7 +13,10 @@
 
 ## Build
 
-The [superbuild presets](superbuild/CMakePresets.json) include `linux` and `windows-mingw` for GUI builds. To build and test on Linux from the repository root:
+The [superbuild presets](superbuild/CMakePresets.json) include `linux` and
+`windows-mingw` for GUI builds. Use
+`python tools/devenv.py host -- cmake -S host/superbuild --preset windows-mingw`
+to configure on Windows from the repo root. To build and test on Linux from the repository root:
 
 ```sh
 cd host/superbuild

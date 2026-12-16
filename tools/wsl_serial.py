@@ -38,7 +38,8 @@ import time
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'host' / 'test'))
-from bench.lock import LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, require_recovered
+from bench.lock import LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lock_path, require_recovered
+from validation import workspace
 
 
 VID_PID = '1a86:55d3'
@@ -293,7 +294,7 @@ def cmd_detach(ctx):
     return detach_device(ctx, dev.busid)
 
 
-def cmd_run(ctx, command):
+def cmd_run(ctx, command, *, lock_path=None):
     dev = locate(ctx)
     check_attachable(dev)  # refusals happen before anything is attached
     code = FAILED
@@ -306,8 +307,8 @@ def cmd_run(ctx, command):
             else:
                 # The lend's lock token reaches the command (and WSL), so bench
                 # scripts it runs are not refused by this lend's own lock.
-                shared = [ENV_TTY, OWNER_ENV, *([f'{LOCK_ENV}/p'] if os.environ.get(LOCK_ENV) else [])]
-                env = {**os.environ, ENV_TTY: tty,
+                shared = [ENV_TTY, OWNER_ENV, f'{LOCK_ENV}/p']
+                env = {**os.environ, ENV_TTY: tty, LOCK_ENV: str(lock_path or bench_lock_path()),
                        'WSLENV': ':'.join(filter(None, [os.environ.get('WSLENV'), *shared]))}
                 code = subprocess.call(command, env=env)
         except ToolError as error:
@@ -325,7 +326,10 @@ def cmd_run(ctx, command):
 
 
 def find_usbipd(override):
-    return override or shutil.which('usbipd') or (USBIPD if os.path.exists(USBIPD) else 'usbipd')
+    found = workspace.resolve('wsl.usbipd', override=override)
+    if found.problem:
+        raise workspace.WorkspaceError(workspace.fix(found))
+    return str(found.path) if found.ok else 'usbipd'
 
 
 def parse_args(argv):
@@ -357,9 +361,10 @@ def parse_args(argv):
 
 def main(argv=None):
     args = parse_args(argv)
-    ctx = Context(find_usbipd(args.usbipd), args.distro, args.timeout, args.dry_run,
-                  args.vid_pid.lower(), args.busid)
     try:
+        distro = args.distro or workspace.configured_value('wsl.distro')
+        ctx = Context(find_usbipd(args.usbipd), distro, args.timeout, args.dry_run,
+                      args.vid_pid.lower(), args.busid)
         if args.mode == 'status':
             return cmd_status(ctx, args.json)
         if args.mode == 'attach':
@@ -373,7 +378,7 @@ def main(argv=None):
             previous = os.environ.get(OWNER_ENV)
             os.environ[OWNER_ENV] = lock.info.token
             try:
-                return cmd_run(ctx, args.command)
+                return cmd_run(ctx, args.command, lock_path=lock.path)
             finally:
                 if previous is None:
                     os.environ.pop(OWNER_ENV, None)
@@ -382,7 +387,8 @@ def main(argv=None):
     except ToolError as error:
         print(f'ERROR: {error}', file=sys.stderr)
         return error.code
-    except (BenchLockError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+    except (BenchLockError, OSError, ValueError, RuntimeError,
+            workspace.WorkspaceError, subprocess.SubprocessError) as error:
         print(f'ERROR: {error}', file=sys.stderr)
         return REFUSED
     except KeyboardInterrupt:

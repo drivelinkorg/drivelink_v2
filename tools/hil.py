@@ -397,9 +397,8 @@ def available_ports(inventory):
 
 def cli_defaults(args):
     suffix = '.exe' if os.name == 'nt' else ''
-    preset = 'windows-mingw' if os.name == 'nt' else 'linux'
-    build = ROOT / 'host' / 'superbuild' / 'build' / preset
-    cli = args.cli or build / 'cli' / f'drivelink-cli{suffix}'
+    build = workspace.host_cli_path().parents[1]
+    cli = workspace.host_cli_path(args.cli)
     if not cli.is_file():
         raise ValueError(f'host CLI missing: {cli}; build the host or supply --cli')
     probes = {}
@@ -509,7 +508,8 @@ class GuardedFlash:
 
 def inventory_for_args(args):
     selection = getattr(args, 'board', None)
-    return load_inventory(args.inventory, selection) if selection else load_inventory(args.inventory)
+    path = workspace.inventory_path(args.inventory)
+    return load_inventory(path, selection) if selection else load_inventory(path)
 
 
 def selected_kind(args):
@@ -1222,8 +1222,8 @@ def status(args):
     state['recovery_pending'] = recovery_path(lock.path, kind).exists()
     try:
         inventory = inventory_for_args(args)
-    except FileNotFoundError:
-        state['inventory'] = f'missing: {args.inventory}'
+    except (FileNotFoundError, workspace.WorkspaceError) as error:
+        state['inventory'] = f'missing: {error}'
         print(json.dumps(state, indent=2))
         return 2
     ports = available_ports(inventory)
@@ -1325,7 +1325,7 @@ def main(argv=None):
     for name in ('run', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'affected', 'release-check'):
         command = sub.add_parser(name)
         if name in ('run', 'status', 'lock', 'unlock', 'recover', 'affected'):
-            command.add_argument('--inventory', type=Path, default=ROOT / 'bench.local.toml')
+            command.add_argument('--inventory', type=Path, help='inventory override (default: configured bench)')
             command.add_argument('--board', help='main-board inventory entry (defaults to the ESP32-S3)')
         if name in ('run', 'status'):
             command.add_argument('--cli', type=Path)
@@ -1386,7 +1386,8 @@ def main(argv=None):
         return {'run': run, 'status': status, 'review': review, 'log': log,
                 'recover': recover, 'affected': affected_cmd,
                 'release-check': release_check_cmd}[args.command](args)
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError, AssertionError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, AssertionError,
+            config.Unavailable, subprocess.SubprocessError) as exc:
         print(f'ERROR {exc}', file=sys.stderr)
         return 3
 

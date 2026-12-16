@@ -113,8 +113,8 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertEqual([s.kind for s in plans.plan_guide('4')], ['test', 'build', 'test'])
 
         with mock.patch.object(config, 'WINDOWS', True), \
-                mock.patch.object(plans, 'qt_kit_env', return_value={'PATH': ''}), windows_toolchains(), \
-                mock.patch.object(plans.shutil, 'which', return_value='C:/ISCC.exe'), \
+                mock.patch.object(plans, 'qt_kit_env', return_value={'PATH': ''}), \
+                windows_toolchains(windows_iscc=Path('C:/ISCC.exe')), \
                 mock.patch.object(toolchains, 'find_ccache', return_value=None), \
                 mock.patch.dict(os.environ, {'PATH': ''}, clear=True):
             self.assertEqual([s.kind for s in plans.plan_installer('4')], ['build', 'test', 'build'])

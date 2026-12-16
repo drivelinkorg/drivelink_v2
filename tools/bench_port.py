@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 import tomllib
 
-from validation import config
+from validation import config, workspace
 
 AUTO = 'auto'
 INVENTORY = 'bench.local.toml'
@@ -30,11 +30,15 @@ def bench():
 
 
 def inventory_path():
-    return config.ROOT / INVENTORY
+    try:
+        return workspace.inventory_path()
+    except workspace.WorkspaceError as error:
+        raise PortError(str(error)) from error
 
 
 def ways(what):
-    return (f'{what}; describe the board in {INVENTORY} at the repository root (template {TEMPLATE}), '
+    return (f'{what}; set bench.inventory in the machine config or DRIVELINK_BENCH_INVENTORY, '
+            f'or describe the board in {INVENTORY} at the repository root (template {TEMPLATE}), '
             'or pass the port itself, for example --port COM3 or --endpoint serial:///dev/ttyUSB0')
 
 

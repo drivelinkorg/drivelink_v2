@@ -5,6 +5,15 @@ host. Read the [hardware checklist](plans/hardware-checklist.md) when the task
 depends on bench state or deferred hardware checks. For work on the Pages
 website, see the [guide rules](guide/CLAUDE.md).
 
+## Agent tools
+
+Run `python tools/doctor.py --for all` in a new worktree. For a one-off
+command use `python tools/devenv.py <profile> -- <command>` from the repo
+root. The profiles and environment variable names are in
+[Toolchain locations](docs/development.md#toolchain-locations). The shared
+bench uses `DRIVELINK_BENCH_INVENTORY`, `DRIVELINK_BENCH_LOCK`, and
+`DRIVELINK_STM32_PROGRAMMER_CLI` or their machine config settings.
+
 ## Read for the task
 
 Before editing a file, read each `CLAUDE.md` along the directory path from

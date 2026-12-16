@@ -42,7 +42,7 @@ def parse_env(text, marker):
 
 
 def idf_tools_env(env):
-    """env with the ESP-IDF tools folder and Python that export.ps1 will use."""
+    """Environment used by either ESP-IDF export script."""
     env = dict(env)
     settings = workspace.local_settings()
     tools = workspace.resolve('esp_idf.tools_path', env, settings)
@@ -54,36 +54,47 @@ def idf_tools_env(env):
     if python.problem:
         raise workspace.WorkspaceError(workspace.fix(python))
     if python.ok:
-        env['PATH'] = f"{python.path};{env.get('PATH', '')}"
+        env['PATH'] = os.pathsep.join((str(python.path), env.get('PATH', '')))
     return env
 
 
 @functools.cache
 def idf_env():
-    """The exported ESP-IDF environment: the caller's, or export.ps1's on Windows."""
+    """The caller's exported environment, or the platform's IDF export script."""
     env = dict(os.environ)
     if env.get('IDF_PATH') and env.get('IDF_PYTHON_ENV_PATH'):
         env.setdefault('CCACHE_BASEDIR', str(config.ROOT))
         env.setdefault('CCACHE_NOHASHDIR', '1')
         return env  # exported already: CI, or an IDF shell
     idf = workspace.require('esp_idf.path', env)
-    if not config.WINDOWS:
-        raise config.Unavailable(f'ESP-IDF is not exported (run `. {idf.as_posix()}/export.sh` first)')
-    export = idf / 'export.ps1'
-    shell = shutil.which('pwsh') or shutil.which('powershell')
-    if not export.is_file() or not shell:
-        raise config.Unavailable(f'{export} or PowerShell not found')
     env = idf_tools_env(env)
     env['IDF_PATH'] = str(idf)
     env.pop('MSYSTEM', None)  # set by Git Bash; ESP-IDF refuses to run under MSYS
     marker = '---validate-env---'
-    script = (f". '{export}' *> $null; '{marker}'; "
-              "Get-ChildItem Env: | ForEach-Object { $_.Name + '=' + $_.Value }")
-    done = subprocess.run([shell, '-NoProfile', '-NonInteractive', '-Command', script],
-                          env=env, capture_output=True, text=True, errors='replace')
-    exported = parse_env(done.stdout, marker) if marker in done.stdout else {}
+    export = idf / ('export.ps1' if config.WINDOWS else 'export.sh')
+    if not export.is_file():
+        raise config.Unavailable(f'ESP-IDF export script missing: {export}')
+    if config.WINDOWS:
+        shell = shutil.which('pwsh') or shutil.which('powershell')
+        if not shell:
+            raise config.Unavailable('PowerShell not found; install PowerShell 7 or use an ESP-IDF shell')
+        env['DRIVELINK_IDF_EXPORT_SCRIPT'] = str(export)
+        script = (f". $env:DRIVELINK_IDF_EXPORT_SCRIPT; '{marker}'; "
+                  "Get-ChildItem Env: | ForEach-Object { $_.Name + '=' + $_.Value }")
+        argv = [shell, '-NoProfile', '-NonInteractive', '-Command', script]
+    else:
+        argv = ['bash', '-c', '. "$1" >&2 && env -0', 'drivelink-idf', str(export)]
+    try:
+        done = subprocess.run(argv, env=env, capture_output=True, text=True, errors='replace', timeout=90)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise config.Unavailable(f'ESP-IDF export failed: {error}') from None
+    if config.WINDOWS:
+        exported = parse_env(done.stdout, marker) if marker in done.stdout else {}
+        exported.pop('DRIVELINK_IDF_EXPORT_SCRIPT', None)
+    else:
+        exported = dict(item.split('=', 1) for item in done.stdout.split('\0') if '=' in item)
     if not exported.get('IDF_PYTHON_ENV_PATH'):
-        errors = [line for line in (done.stdout + done.stderr).splitlines() if line.startswith('ERROR')]
+        errors = [line for line in (done.stdout + done.stderr).splitlines() if 'ERROR' in line]
         raise config.Unavailable('ESP-IDF export failed' + (f' ({errors[0]})' if errors else '')
                                  + '; ' + workspace.IDF_EXPORT_FIX)
     exported.setdefault('CCACHE_BASEDIR', str(config.ROOT))
@@ -100,6 +111,7 @@ def windows_ccache_dir(env=None):
 
 
 def windows_ccache_exe(env=None):
+    """Return the pinned executable path used by the CI cache action."""
     directory = windows_ccache_dir(env)
     return directory / 'ccache.exe' if directory is not None else None
 
@@ -128,26 +140,19 @@ def windows_picotool_dir(env=None):
     return Path(local_app_data) / 'drivelink' / 'tools' / f'picotool-{config.PICOTOOL_WIN_VERSION}'
 
 
-def windows_picotool_exe(env=None):
-    directory = windows_picotool_dir(env)
-    return directory / 'picotool' / 'picotool.exe' if directory is not None else None
-
-
 def arm_toolchain_env():
     """Return environment with the pinned Arm GNU Toolchain (14.3.rel1 / GCC 14.3.1)."""
     env = dict(os.environ)
+    if not config.WINDOWS:
+        need('cmake', 'ninja')
+    arm_bin = workspace.require('arm.bin', env)
+    gcc = arm_bin / ('arm-none-eabi-gcc.exe' if config.WINDOWS else 'arm-none-eabi-gcc')
+    if not gcc.is_file():
+        raise config.Unavailable(f'Arm compiler missing at {gcc}; check DRIVELINK_ARM_TOOLCHAIN_BIN')
     if config.WINDOWS:
-        arm_dir = windows_arm_dir(env)
-        arm_bin = arm_dir / 'bin' if arm_dir is not None else None
-        gcc = arm_bin / 'arm-none-eabi-gcc.exe' if arm_bin is not None else None
         qt_dirs = workspace.qt_dirs(env)
         cmake = qt_dirs[1] / 'cmake.exe'
         ninja = qt_dirs[2] / 'ninja.exe'
-        if gcc is None or not gcc.is_file():
-            raise config.Unavailable(
-                f'Arm GNU Toolchain {config.ARM_TOOLCHAIN_VERSION} not found at {arm_bin}; '
-                'run: python tools/setup_windows.py arm'
-            )
         missing = [str(tool) for tool in (cmake, ninja) if not tool.is_file()]
         if missing:
             raise config.Unavailable('fw-h723 needs Qt CMake and Ninja; missing: ' + ', '.join(missing))
@@ -155,15 +160,7 @@ def arm_toolchain_env():
         env['PATH'] = ';'.join([*prepend, env.get('PATH', '')])
         fix = 'run: python tools/setup_windows.py arm --force'
     else:
-        need('cmake', 'ninja')
-        arm_bin = Path(env.get('DRIVELINK_ARM_TOOLCHAIN_BIN') or f'{config.ARM_LINUX_PREFIX}/bin')
-        gcc = arm_bin / 'arm-none-eabi-gcc'
-        if not gcc.is_file():
-            raise config.Unavailable(
-                f'Arm GNU Toolchain {config.ARM_TOOLCHAIN_VERSION} not found at {arm_bin}; '
-                'run: sudo sh tools/setup_linux.sh arm'
-            )
-        env['PATH'] = f"{arm_bin}:{env.get('PATH', '')}"
+        workspace.prepend_path(env, arm_bin)
         fix = 'run: sudo sh tools/setup_linux.sh arm'
     try:
         version = subprocess.run([str(gcc), '-dumpfullversion'], env=env,
@@ -175,24 +172,22 @@ def arm_toolchain_env():
             f'fw-h723 requires Arm GCC {config.ARM_GCC_VERSION} ({config.ARM_TOOLCHAIN_VERSION}), '
             f'found {version!r} at {gcc}; {fix}'
         )
+    env['DRIVELINK_ARM_TOOLCHAIN_BIN'] = str(arm_bin)
     return ccache_env(env)
 
 
 def pico_sdk_env():
     """Return environment with pinned Arm GNU Toolchain and Pico SDK."""
     env = arm_toolchain_env()
+    sdk_dir = workspace.require('pico.sdk', env)
     if config.WINDOWS:
-        explicit = env.get('PICO_SDK_PATH', '').strip()
-        sdk_dir = Path(explicit) if explicit else windows_pico_sdk_dir(env)
         fix = 'run: python tools/setup_windows.py pico'
         ucrt = workspace.ucrt_bin_or_none(env)
         if ucrt is not None:
             # Place UCRT64 ahead of Strawberry Perl so pioasm's host build uses UCRT GCC.
-            parts = env['PATH'].split(';')
-            env['PATH'] = ';'.join([*parts[:3], str(ucrt), *parts[3:]])
+            _, cmake, ninja = workspace.qt_dirs(env)
+            workspace.prepend_path(env, env['DRIVELINK_ARM_TOOLCHAIN_BIN'], cmake, ninja, ucrt)
     else:
-        explicit = env.get('PICO_SDK_PATH', '').strip()
-        sdk_dir = Path(explicit) if explicit else Path(config.PICO_SDK_LINUX_PREFIX)
         fix = 'run: sudo sh tools/setup_linux.sh arm'
     version_cmake = sdk_dir / 'pico_sdk_version.cmake' if sdk_dir is not None else None
     if version_cmake is None or not version_cmake.is_file():
@@ -215,10 +210,10 @@ def find_ccache(env=None, *, windows=None):
     src = os.environ if env is None else env
     if src.get('CCACHE_DISABLE') == '1':
         return None
-    if is_win:
-        exe = windows_ccache_exe(src)
-        return exe.as_posix() if exe is not None and exe.is_file() else None
-    return shutil.which('ccache', path=src.get('PATH'))
+    found = workspace.resolve('cache.ccache', src, windows=is_win)
+    if found.problem:
+        raise workspace.WorkspaceError(workspace.fix(found))
+    return found.path.as_posix() if found.ok else None
 
 
 def default_ccache_dir(env=None, *, windows=None):
@@ -240,12 +235,18 @@ def ccache_env(env=None, *, basedir=None, cache_dir=None, windows=None):
     """Return a copy of env with ccache launcher and settings enabled when available."""
     is_win = config.WINDOWS if windows is None else windows
     merged = dict(os.environ if env is None else env)
+    deps = workspace.resolve('cache.deps', merged)
+    if deps.problem:
+        raise workspace.WorkspaceError(workspace.fix(deps))
+    if deps.ok:
+        merged.setdefault('DRIVELINK_DEPS_CACHE', deps.path.as_posix())
     launcher = find_ccache(merged, windows=is_win)
     if not launcher:
         if is_win:
             # Prevent CMake's find_program fallback from picking up Strawberry's ccache on PATH.
             merged['CCACHE_DISABLE'] = '1'
         return merged
+    merged['DRIVELINK_CCACHE_BIN'] = launcher
     merged.setdefault('CMAKE_C_COMPILER_LAUNCHER', launcher)
     merged.setdefault('CMAKE_CXX_COMPILER_LAUNCHER', launcher)
     resolved_dir = cache_dir or default_ccache_dir(merged, windows=is_win)
@@ -256,6 +257,90 @@ def ccache_env(env=None, *, basedir=None, cache_dir=None, windows=None):
     merged.setdefault('CCACHE_COMPILERCHECK', 'content')
     merged.setdefault('CCACHE_MAXSIZE', config.CCACHE_LOCAL_MAXSIZE)
     return merged
+
+
+def host_env(*, windows=None):
+    """The compiler, CMake and runtime for the Windows Qt host or native Linux."""
+    windows = config.WINDOWS if windows is None else windows
+    env = dict(os.environ)
+    preset = 'windows-mingw' if windows else 'linux'
+    build = config.ROOT / 'host/superbuild/build' / preset
+    workspace.prepend_path(env, *(build / name for name in ('cli', 'gui', 'vdev', 'test')), windows=windows)
+    if not windows:
+        return ccache_env(env, windows=windows)
+    root = workspace.qt_root(env)
+    mingw, cmake, ninja = workspace.qt_dirs(env)
+    workspace.prepend_path(env, mingw, cmake, ninja, root / 'bin', windows=windows)
+    version = workspace.gcc_version(mingw / 'g++.exe', env)
+    if version != workspace.QT_MINGW_GCC:
+        raise config.Unavailable(f'host needs Qt MinGW GCC {workspace.QT_MINGW_GCC}; '
+                                 f'{mingw / "g++.exe"} reports {version!r}')
+    env.update(DRIVELINK_QT_ROOT=root.as_posix(), DRIVELINK_QT_CXX=(mingw / 'g++.exe').as_posix(),
+               DRIVELINK_QT_TOOLS=workspace.qt_tools(env).as_posix(),
+               DRIVELINK_QT_NINJA=(ninja / 'ninja.exe').as_posix())
+    return ccache_env(env, windows=windows)
+
+
+def native_env():
+    """The native-test compiler and runtime, isolated from Qt MinGW."""
+    if not config.WINDOWS:
+        need('cmake', 'ctest', 'ninja', 'gcc', 'g++')
+        return ccache_env()
+    env = dict(os.environ)
+    ucrt = workspace.ucrt_bin(env)
+    _, cmake, ninja = workspace.qt_dirs(env)
+    workspace.prepend_path(env, ucrt, cmake, ninja)
+    cc, cxx = (ucrt / name for name in ('gcc.exe', 'g++.exe'))
+    missing = [str(path) for path in (cmake / 'cmake.exe', cmake / 'ctest.exe', ninja / 'ninja.exe', cc, cxx)
+               if not path.is_file()]
+    if missing:
+        raise config.Unavailable('native tests need MSYS2 UCRT64 and Qt CMake/Ninja; missing: ' + ', '.join(missing))
+    version = workspace.gcc_version(cc, env)
+    if workspace.major(version) != workspace.UCRT_GCC_MAJOR:
+        raise config.Unavailable(f'native tests need MSYS2 UCRT64 GCC {workspace.UCRT_GCC_MAJOR}; '
+                                 f'{cc} reports {version!r}; update MSYS2 with pacman -Syu')
+    env.update(CC=cc.as_posix(), CXX=cxx.as_posix())
+    return ccache_env(env)
+
+
+def bench_env():
+    """The host environment plus configured bench executables."""
+    env = host_env()
+    for key in ('stm32.programmer', 'pico.picotool', 'wsl.usbipd'):
+        found = workspace.resolve(key, env)
+        if found.problem:
+            raise workspace.WorkspaceError(workspace.fix(found))
+        if found.ok:
+            workspace.prepend_path(env, found.path.parent)
+            env[found.item.variable] = str(found.path)
+    return env
+
+
+def debug_env():
+    """The Arm debugger environment. Probe configuration is local and optional."""
+    env = arm_toolchain_env()
+    for key in ('debug.arm_gdb', 'debug.openocd', 'debug.openocd_config', 'debug.probe_serial'):
+        found = workspace.resolve(key, env)
+        if found.problem or (key == 'debug.arm_gdb' and not found.ok):
+            raise workspace.WorkspaceError(workspace.fix(found))
+        if found.ok:
+            env[found.item.variable] = str(found.path or found.value)
+            if key in ('debug.arm_gdb', 'debug.openocd'):
+                workspace.prepend_path(env, found.path.parent)
+    return env
+
+
+PROFILES = {
+    'host': host_env, 'native': native_env, 'h723': arm_toolchain_env,
+    's3': idf_env, 'fixture': pico_sdk_env, 'bench': bench_env, 'debug': debug_env,
+}
+
+
+def command_path(command, env):
+    """Resolve an executable using the selected tool environment."""
+    if command.casefold() in ('ccache', 'ccache.exe') and env.get('DRIVELINK_CCACHE_BIN'):
+        return env['DRIVELINK_CCACHE_BIN']
+    return shutil.which(command, path=env.get('PATH', ''))
 
 
 def wsl_path(path):
@@ -345,7 +430,7 @@ def linux_probe(profile='host'):
         if probe.returncode != 0:
             raise config.Unavailable(hint)
         return None
-    distro = os.environ.get('DRIVELINK_WSL_DISTRO')
+    distro = workspace.configured_value('wsl.distro')
     wsl = ['wsl.exe', *(['-d', distro] if distro else [])]
     env = dict(os.environ, WSL_UTF8='1')
     need('wsl.exe')

@@ -162,7 +162,7 @@ class ArmToolchainTest(unittest.TestCase):
             arm_bin.mkdir(parents=True)
             (arm_bin / 'arm-none-eabi-gcc.exe').write_bytes(b'')
             good = subprocess.CompletedProcess([], 0, stdout=config.ARM_GCC_VERSION + '\n', stderr='')
-            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(), \
+            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(arm_bin=arm_bin), \
                     mock.patch.object(Path, 'is_file', return_value=True), \
                     mock.patch.object(toolchains.subprocess, 'run', return_value=good), \
                     mock.patch.object(toolchains, 'ccache_env', side_effect=lambda env: env), \
@@ -177,7 +177,7 @@ class ArmToolchainTest(unittest.TestCase):
             self.assertTrue(steps[1].warning_free)
 
             bad = subprocess.CompletedProcess([], 0, stdout='13.2.1\n', stderr='')
-            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(), \
+            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(arm_bin=arm_bin), \
                     mock.patch.object(Path, 'is_file', return_value=True), \
                     mock.patch.object(toolchains.subprocess, 'run', return_value=bad), \
                     mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local), 'PATH': ''}):
@@ -207,9 +207,9 @@ class PicoSdkToolchainTest(unittest.TestCase):
                 f'set(PICO_SDK_VERSION_REVISION {patch})\n',
                 encoding='utf-8',
             )
-            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(), \
+            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(pico_sdk=sdk_dir), \
                     mock.patch.object(toolchains, 'arm_toolchain_env',
-                                      return_value={'PATH': 'arm', 'LOCALAPPDATA': str(local)}), \
+                                      return_value={'PATH': 'arm', 'DRIVELINK_ARM_TOOLCHAIN_BIN': 'arm', 'LOCALAPPDATA': str(local)}), \
                     mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local)}, clear=True):
                 steps = plans.plan_fixture('4')
             self.assertEqual(steps[0].env['PICO_SDK_PATH'], sdk_dir.as_posix())
@@ -218,8 +218,8 @@ class PicoSdkToolchainTest(unittest.TestCase):
             self.assertTrue(steps[1].warning_free)
 
             (sdk_dir / 'pico_sdk_version.cmake').write_text('set(PICO_SDK_VERSION_MAJOR 1)\n', encoding='utf-8')
-            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(), \
-                    mock.patch.object(toolchains, 'arm_toolchain_env', return_value={'PATH': 'arm'}), \
+            with mock.patch.object(config, 'WINDOWS', True), windows_toolchains(pico_sdk=sdk_dir), \
+                    mock.patch.object(toolchains, 'arm_toolchain_env', return_value={'PATH': 'arm', 'DRIVELINK_ARM_TOOLCHAIN_BIN': 'arm'}), \
                     mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local)}, clear=True):
                 with self.assertRaisesRegex(config.Unavailable, 'setup_windows.py pico'):
                     toolchains.pico_sdk_env()

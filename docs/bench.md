@@ -183,9 +183,16 @@ holding `bench.lock` before `fixture.lock`) strictly after an intentional
 
 ## HIL runner and recovery
 
-The runner, direct bench pytest and `wsl_serial.py run` share the primary Git
-checkout’s `build/hil/bench.lock`. Set `DRIVELINK_BENCH_LOCK` to the same
-absolute path for separate clones. Smoke scripts that call the shared
+Set `bench.inventory` in the [machine config](development.md#toolchain-locations)
+or `DRIVELINK_BENCH_INVENTORY` to the verified inventory outside the checkout.
+Set `bench.lock` or `DRIVELINK_BENCH_LOCK` to the shared state path. Doctor
+checks those same settings and the flash tools with
+`python tools/doctor.py --for bench`. Existing `--inventory` overrides and
+checkout-local inventories still work.
+
+The runner, direct bench pytest and `wsl_serial.py run` share the configured
+lock. Without a shared state setting they use the primary Git checkout’s
+`build/hil/bench.lock`. Smoke scripts that call the shared
 `preflight` on a physical board, and `bench_fw.py` flashes, refuse while
 another live process owns that lock. They accept the runner's pytest children
 and the command a `wsl_serial.py run` lends the adapter to. `bench_fw.py`
@@ -551,9 +558,14 @@ Reference procedure for bare-board verification of the WeAct MiniSTM32H723 V1.2
 target ([target README](../firmware/targets/stm32h723/README.md)):
 
 - **Programmer & lock:** Set `DRIVELINK_STM32_PROGRAMMER_CLI` (or pass
-  `--programmer` / have `STM32_Programmer_CLI` on `PATH` or under
-  `%ProgramFiles%`). `tools/bench_fw.py h723` holds a separate
+  `--programmer`) if `stm32.programmer` in the machine config and normal
+  detection do not find it. `tools/bench_fw.py h723` holds a separate
   `bench-h723.lock` so ESP32-S3 HIL runs are not blocked (D-53).
+- **Target selection:** With a configured H723 inventory, plain
+  `bench_fw.py h723` selects its matching ROM DFU serial or checks the
+  running board's CDC UID before requesting DFU. An explicit `--port`
+  selects the manual ROM DFU route. `--dry-run` checks the programmer
+  location and prints the route without opening the port.
 - **Option bytes (D-77):** Read-only check via
   `python tools/bench_fw.py h723 --read-option-bytes`. Never write option bytes
   without explicit user approval. Expected defaults: `RDP=0xAA` (Level 0),

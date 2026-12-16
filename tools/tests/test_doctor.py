@@ -26,7 +26,7 @@ def missing(key, problem=''):
 
 def resolver(**paths):
     """A workspace.resolve stand-in: keys given (dots as __) are found, the rest missing."""
-    def resolve(key, env=None, settings=None):
+    def resolve(key, env=None, settings=None, **_kwargs):
         path = paths.get(key.replace('.', '__'))
         return found(key, path) if path else missing(key)
     return resolve
@@ -52,7 +52,7 @@ class LinuxGoalsTest(unittest.TestCase):
 
     def names(self, goal):
         with mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0)), \
-                mock.patch.object(doctor.shutil, 'which', side_effect=lambda name: f'/usr/bin/{name}'):
+                mock.patch.object(doctor.shutil, 'which', side_effect=lambda name, **_kwargs: f'/usr/bin/{name}'):
             return [line.name for line in doctor.goal_lines(goal, {})]
 
     def test_quick_checks_packages_compilers_and_the_linux_host_packages(self):
@@ -63,10 +63,12 @@ class LinuxGoalsTest(unittest.TestCase):
         self.assertIn('Linux host packages (tools/setup_linux.sh)', names)
         self.assertFalse([name for name in names if 'ESP-IDF' in name])
 
-    def test_fw_checks_only_esp_idf(self):
+    def test_fw_checks_all_embedded_profiles(self):
         with mock.patch.object(workspace, 'resolve', side_effect=resolver()):
             names = self.names('fw')
         self.assertEqual(names[:2], ['ESP-IDF v5.5.2', 'ESP-IDF Python environment'])
+        self.assertIn('H723 build tools', names)
+        self.assertIn('Fixture SDK and build tools', names)
 
     def test_missing_linux_packages_fix_is_setup_linux(self):
         with mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=1)):
@@ -200,7 +202,7 @@ class OutputTest(unittest.TestCase):
         error = workspace.WorkspaceError('workspace.local.toml: unknown key qt.rot')
         with mock.patch.object(workspace, 'local_settings', side_effect=error):
             lines = doctor.report('quick')
-        self.assertEqual(lines[-1].name, workspace.LOCAL_FILE)
+        self.assertEqual(lines[-1].name, "Workspace configuration")
         self.assertEqual(lines[-1].fix, str(error))
 
 
@@ -315,6 +317,10 @@ class BenchGoalTest(unittest.TestCase):
         environ.start()
         self.addCleanup(environ.stop)
         os.environ.pop('DRIVELINK_BENCH_LOCK', None)
+        module = doctor.bench_module().lock
+        patch = mock.patch.object(module, '_primary_worktree_root', return_value=self.path.parent)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def lines(self, ports=(), strict=True):
         with fake_ports(*ports):

@@ -1,11 +1,7 @@
-# This PC's toolchain locations, for tools/validate.py, tools/dev.py,
-# tools/package_win.py and tools/doctor.py.
-#
-# Copy this file to workspace.local.toml at the repository root (gitignored)
-# and uncomment only what detection gets wrong: each tool first takes its
-# environment variable, then this file, then looks in the usual install
-# folders. `python tools/doctor.py` shows what it found and from where.
-# Paths may start with ~; a relative path starts at the repository root.
+# User-level config for DriveLink tools. Copy to %LOCALAPPDATA%/DriveLink/workspace.toml
+# on Windows or ${XDG_CONFIG_HOME:-~/.config}/drivelink/workspace.toml on Linux/WSL.
+# Uncomment only the settings needed on this machine. Relative paths start at
+# this file. An ignored workspace.local.toml can still override a single worktree.
 
 # [qt]
 # The Qt 6.12.0 MinGW kit (DRIVELINK_QT_ROOT). Detected at C:/Qt/6.12.0/mingw_64,
@@ -30,3 +26,36 @@
 # The Python that built ESP-IDF's virtual environment, put first on PATH
 # when ESP-IDF is exported on Windows (DRIVELINK_IDF_PYTHON).
 # python = "C:/Espressif/tools/idf-python/3.11.2"
+
+# [arm]
+# bin = "/opt/arm-gnu-toolchain-14.3.rel1/bin"
+
+# [pico]
+# sdk = "/opt/pico-sdk-2.2.0"
+# picotool = "/usr/local/bin/picotool"
+
+# [stm32]
+# programmer = "/path/to/STM32_Programmer_CLI"
+
+# [bench]
+# inventory = "/path/to/bench.local.toml"
+# lock = "/path/to/state/bench.lock"
+# h723_lock = "/path/to/state/bench-h723.lock"
+# fixture_lock = "/path/to/state/fixture.lock"
+
+# [debug]
+# arm_gdb = "/path/to/arm-none-eabi-gdb"
+# openocd = "/path/to/openocd"
+# openocd_config = "/path/to/probe-and-target.cfg"
+# probe_serial = "serial-from-usb-enumeration"
+
+# [cache]
+# ccache = "/path/to/ccache"
+# deps = "/path/to/dependency-cache"
+
+# [windows]
+# iscc = "D:/Inno Setup 6/ISCC.exe"
+
+# [wsl]
+# distro = "Ubuntu-26.04"
+# usbipd = "D:/usbipd-win/usbipd.exe"

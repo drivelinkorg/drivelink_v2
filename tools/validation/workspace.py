@@ -3,9 +3,9 @@
 Each item resolves in this order, and the first hit wins:
 
   1. its environment variable (CI sets these);
-  2. `workspace.local.toml` at the repository root (gitignored; the template
-     is docs/workspace.example.toml);
-  3. detection in the usual install folders.
+  2. `workspace.local.toml` at the repository root (gitignored);
+  3. the per-user machine file (see docs/workspace.example.toml);
+  4. detection in the usual install folders and on PATH.
 
 A variable or local file entry that names a missing folder is an error with a
 fix line. It never falls through to detection, so a typo is not hidden by
@@ -26,14 +26,14 @@ from . import config
 
 LOCAL_FILE = 'workspace.local.toml'
 TEMPLATE = 'docs/workspace.example.toml'
+CONFIG_ENV = 'DRIVELINK_WORKSPACE_CONFIG'
 
 QT_VERSION = '6.12.0'
 QT_MINGW_GCC = '13.1.0'
 UCRT_GCC_MAJOR = 16
 IDF_VERSION = '5.5.2'
 
-# The paths the windows-mingw presets in host/superbuild/CMakePresets.json
-# name. When Qt is elsewhere the planners pass -D options instead.
+# Standard Qt installer locations.
 PRESET_QT_ROOT = Path('C:/Qt/6.12.0/mingw_64')
 PRESET_QT_TOOLS = Path('C:/Qt/Tools')
 DEFAULT_UCRT_BIN = Path('C:/msys64/ucrt64/bin')
@@ -61,6 +61,7 @@ class Item:
     what: str       # what it is, for messages
     install: str    # how to get it
     optional: bool = False  # not found: ESP-IDF picks its own
+    kind: str = 'folder'
 
 
 ITEMS = {item.key: item for item in (
@@ -79,6 +80,36 @@ ITEMS = {item.key: item for item in (
          "ESP-IDF's install script fills it", optional=True),
     Item('esp_idf.python', 'DRIVELINK_IDF_PYTHON', 'Python for ESP-IDF',
          'the Python that built the ESP-IDF virtual environment', optional=True),
+    Item('arm.bin', 'DRIVELINK_ARM_TOOLCHAIN_BIN', 'Arm GNU Toolchain bin',
+         'install the pinned toolchain with tools/setup_windows.py arm or tools/setup_linux.sh arm'),
+    Item('pico.sdk', 'PICO_SDK_PATH', 'Pico SDK',
+         'install the pinned SDK with tools/setup_windows.py pico or tools/setup_linux.sh arm'),
+    Item('pico.picotool', 'DRIVELINK_PICOTOOL', 'picotool',
+         'install picotool (tools/setup_windows.py picotool on Windows)', kind='file'),
+    Item('stm32.programmer', 'DRIVELINK_STM32_PROGRAMMER_CLI', 'STM32_Programmer_CLI',
+         'install STM32CubeProgrammer', kind='file'),
+    Item('bench.inventory', 'DRIVELINK_BENCH_INVENTORY', 'Bench inventory',
+         'fill in docs/bench.example.toml for this bench', kind='file'),
+    Item('bench.lock', 'DRIVELINK_BENCH_LOCK', 'S3 bench lock', 'choose the shared bench state path',
+         optional=True, kind='lock'),
+    Item('bench.h723_lock', 'DRIVELINK_H723_BENCH_LOCK', 'H723 bench lock', 'choose the shared H723 lock path',
+         optional=True, kind='lock'),
+    Item('bench.fixture_lock', 'DRIVELINK_FIXTURE_LOCK', 'Fixture lock', 'choose the shared fixture lock path',
+         optional=True, kind='lock'),
+    Item('cache.ccache', 'DRIVELINK_CCACHE_BIN', 'ccache', 'install ccache', optional=True, kind='file'),
+    Item('cache.deps', 'DRIVELINK_DEPS_CACHE', 'Dependency cache', 'choose a dependency cache folder',
+         optional=True, kind='destination'),
+    Item('windows.iscc', 'DRIVELINK_ISCC', 'Inno Setup compiler', 'install Inno Setup 6', kind='file'),
+    Item('wsl.distro', 'DRIVELINK_WSL_DISTRO', 'WSL distribution', 'select an installed distribution',
+         optional=True, kind='name'),
+    Item('wsl.usbipd', 'DRIVELINK_USBIPD', 'usbipd', 'install usbipd-win', kind='file'),
+    Item('debug.arm_gdb', 'DRIVELINK_ARM_GDB', 'Arm GDB', 'install Arm GNU Toolchain', kind='file'),
+    Item('debug.openocd', 'DRIVELINK_OPENOCD', 'OpenOCD for Arm', 'install OpenOCD for the probe',
+         optional=True, kind='file'),
+    Item('debug.openocd_config', 'DRIVELINK_OPENOCD_CONFIG', 'OpenOCD probe/target configuration',
+         'point to the configuration for the Arm probe and target', optional=True, kind='file'),
+    Item('debug.probe_serial', 'DRIVELINK_DEBUG_PROBE_SERIAL', 'Arm probe serial',
+         'set the serial for your probe', optional=True, kind='name'),
 )}
 
 
@@ -89,16 +120,41 @@ class Found:
     source: str = ''     # 'variable', 'local file' or 'detected'; '' when not found
     tried: tuple = ()    # the folders detection looked in
     problem: str = ''    # an explicit setting that names a missing folder
+    value: str = ''      # a non-path setting, such as a WSL distribution
 
     @property
     def ok(self):
-        return self.path is not None and not self.problem
+        return (self.path is not None or bool(self.value)) and not self.problem
 
 
 # --- The local file ----------------------------------------------------------
 
 def local_file(root=None):
     return Path(root or config.ROOT) / LOCAL_FILE
+
+
+def machine_file(env=None):
+    env = os.environ if env is None else env
+    if env.get(CONFIG_ENV):
+        return Path(env[CONFIG_ENV]).expanduser().absolute()
+    if config.WINDOWS:
+        local = env.get('LOCALAPPDATA')
+        return Path(local) / 'DriveLink' / 'workspace.toml' if local else None
+    try:
+        base = Path(env['XDG_CONFIG_HOME']) if env.get('XDG_CONFIG_HOME') else Path(env.get('HOME') or Path.home()) / '.config'
+    except RuntimeError:
+        return None
+    return base / 'drivelink' / 'workspace.toml'
+
+
+def machine_settings(env=None):
+    env = os.environ if env is None else env
+    path = machine_file(env)
+    if path is None:
+        return {}
+    if env.get(CONFIG_ENV) and not path.is_file():
+        raise WorkspaceError(f'{CONFIG_ENV} names {path}, which is not a file')
+    return local_settings(path)
 
 
 def local_settings(path=None):
@@ -124,58 +180,85 @@ def local_settings(path=None):
             if key not in ITEMS:
                 raise WorkspaceError(f'{path}: unknown key {key} (known: {", ".join(ITEMS)})')
             if not isinstance(value, str) or not value.strip():
-                raise WorkspaceError(f'{path}: {key} must be a folder path in quotes')
+                raise WorkspaceError(f'{path}: {key} must be a nonempty string in quotes')
             settings[key] = value.strip()
     return settings
 
 
-def setting_path(value):
+def setting_path(value, base=None):
     """A setting as a Path: `~` expanded, relative paths from the repository root."""
     expanded = os.path.expanduser(value)
     path = Path(expanded)
     if path.is_absolute() or re.match(r'^[A-Za-z]:[\\/]', expanded):
         return path
-    return config.ROOT / path
+    return (base or config.ROOT) / path
 
 
 # --- Resolution ------------------------------------------------------------
 
-def resolve(key, env=None, settings=None):
+def resolve(key, env=None, settings=None, *, override=None, windows=None):
     """Find one item. Never raises for a missing toolchain; see Found."""
     item = ITEMS[key]
     env = os.environ if env is None else env
+    if override is not None:
+        return explicit(item, str(override), 'argument', base=Path.cwd())
     value = (env.get(item.variable) or '').strip()
     if value:
         return explicit(item, value, 'variable')
     settings = local_settings() if settings is None else settings
     if key in settings:
         return explicit(item, settings[key], 'local file')
+    machine = machine_settings(env)
+    if key in machine:
+        path = machine_file(env)
+        return explicit(item, machine[key], 'machine file', base=path.parent, origin=path)
     if key == 'qt.tools':  # detected beside the kit: a wrong kit setting is its problem too
         root = resolve('qt.root', env, settings)
         if root.problem:
             return Found(item, None, '', problem=root.problem)
-    tried = candidates(key, env, settings)
-    for folder in tried:
-        if folder.is_dir():
-            return Found(item, folder, 'detected', tuple(tried))
+    tried = candidates(key, env, settings, windows=windows)
+    for path in tried:
+        if valid_path(item, path):
+            return Found(item, path, 'detected', tuple(tried))
     return Found(item, None, '', tuple(tried))
 
 
-def explicit(item, value, source):
-    path = setting_path(value)
-    if path.is_dir():
+def valid_path(item, path):
+    if item.kind == 'file':
+        return path.is_file()
+    if item.kind == 'destination':
+        return not path.exists() or path.is_dir()
+    if item.kind == 'lock':
+        return not path.exists() or path.is_file()
+    return path.is_dir()
+
+
+def explicit(item, value, source, *, base=None, origin=None):
+    if item.kind == 'name':
+        return Found(item, source=source, value=value)
+    where = {'variable': item.variable, 'argument': item.what,
+             'local file': f'{item.key} in {LOCAL_FILE}',
+             'machine file': f'{item.key} in {origin}'}[source]
+    if item.kind == 'lock' and source in ('argument', 'variable') and not Path(value).expanduser().is_absolute():
+        return Found(item, source=source, problem=f'{where} requires an absolute path')
+    path = setting_path(value, base)
+    if valid_path(item, path):
         return Found(item, path, source)
-    where = item.variable if source == 'variable' else f'{item.key} in {LOCAL_FILE}'
-    return Found(item, path, source, problem=f'{where} names {path}, which is not a folder')
+    expected = 'file' if item.kind in ('file', 'lock') else 'folder'
+    return Found(item, path, source, problem=f'{where} names {path}, which is not a {expected}')
 
 
-def candidates(key, env, settings):
+def path_program(name, env):
+    found = shutil.which(name, path=env.get('PATH', ''))
+    return [Path(found).absolute()] if found else []
+
+
+def candidates(key, env, settings, *, windows=None):
     """The folders detection tries for `key`, in order."""
-    home = Path.home()
     if key == 'qt.root':
         if not config.WINDOWS:
             return []
-        found = [PRESET_QT_ROOT, home / 'Qt' / QT_VERSION / 'mingw_64']
+        found = [PRESET_QT_ROOT, Path.home() / 'Qt' / QT_VERSION / 'mingw_64']
         qmake = shutil.which('qmake', path=env.get('PATH'))
         if qmake:
             found.append(Path(qmake).resolve().parent.parent)
@@ -193,11 +276,71 @@ def candidates(key, env, settings):
             found.append(Path(gcc).parent)
         return found
     if key == 'esp_idf.path':
+        home = Path.home()
         found = [home / 'esp' / f'v{IDF_VERSION}' / 'esp-idf']
         if config.WINDOWS:
             found += list(DEFAULT_IDF_WIN_DIRS)
         return [*found, home / 'esp' / 'esp-idf']
-    return []  # esp_idf.tools_path and esp_idf.python: ESP-IDF picks its own
+    if key == 'esp_idf.python':
+        # The venv records the interpreter the installer used. Choose it before
+        # export derives the venv name from the first python on PATH.
+        tools = resolve('esp_idf.tools_path', env, settings)
+        if tools.problem:
+            return []
+        env_root = tools.path if tools.ok else Path.home() / '.espressif'
+        interpreters = set()
+        series = IDF_VERSION.rpartition('.')[0]
+        for cfg in (env_root / 'python_env').glob(f'idf{series}_*/pyvenv.cfg'):
+            try:
+                metadata = cfg.read_text(encoding='utf-8', errors='replace')
+            except OSError:
+                continue
+            match = re.search(r'^home\s*=\s*(.+)$', metadata, re.MULTILINE)
+            if match:
+                folder = Path(match[1].strip())
+                if (folder / ('python.exe' if config.WINDOWS else 'python3')).is_file():
+                    interpreters.add(folder)
+        return sorted(interpreters) if len(interpreters) == 1 else []
+    windows = config.WINDOWS if windows is None else windows
+    local = env.get('LOCALAPPDATA')
+    pinned = Path(local) / 'drivelink' / 'tools' if windows and local else None
+    if key == 'arm.bin':
+        stock = ([pinned / f'arm-gnu-toolchain-{config.ARM_TOOLCHAIN_VERSION}' / 'bin'] if pinned else
+                 [Path(config.ARM_LINUX_PREFIX) / 'bin'] if not config.WINDOWS else [])
+        return stock + [path.parent for path in path_program('arm-none-eabi-gcc', env)]
+    if key == 'pico.sdk':
+        return ([pinned / f'pico-sdk-{config.PICO_SDK_VERSION}'] if pinned else
+                [Path(config.PICO_SDK_LINUX_PREFIX)] if not config.WINDOWS else [])
+    if key == 'pico.picotool':
+        stock = [pinned / f'picotool-{config.PICOTOOL_WIN_VERSION}' / 'picotool/picotool.exe'] if pinned else []
+        return stock + path_program('picotool', env)
+    if key == 'stm32.programmer':
+        stock = [Path(env[name]) /
+                 'STMicroelectronics/STM32Cube/STM32CubeProgrammer/bin/STM32_Programmer_CLI.exe'
+                 for name in ('ProgramFiles', 'ProgramFiles(x86)') if config.WINDOWS and env.get(name)]
+        return path_program('STM32_Programmer_CLI', env) + stock
+    if key == 'bench.inventory':
+        return [config.ROOT / 'bench.local.toml']
+    if key == 'cache.ccache':
+        if windows:
+            return [pinned / f'ccache-{config.CCACHE_WIN_VERSION}' / 'ccache.exe'] if pinned else []
+        return path_program('ccache', env)
+    if key == 'windows.iscc':
+        stock = [Path(env[name]) / folder / 'ISCC.exe'
+                 for name, folder in (('LOCALAPPDATA', 'Programs/Inno Setup 6'),
+                                      ('ProgramFiles(x86)', 'Inno Setup 6'), ('ProgramFiles', 'Inno Setup 6'))
+                 if env.get(name)]
+        return path_program('ISCC', env) + stock
+    if key == 'wsl.usbipd':
+        stock = [Path(env['ProgramFiles']) / 'usbipd-win/usbipd.exe'] if env.get('ProgramFiles') else []
+        return path_program('usbipd', env) + stock
+    if key == 'debug.arm_gdb':
+        arm = resolve('arm.bin', env, settings)
+        exe = 'arm-none-eabi-gdb.exe' if config.WINDOWS else 'arm-none-eabi-gdb'
+        return ([arm.path / exe] if arm.ok else []) + path_program(exe, env)
+    if key == 'debug.openocd':
+        return path_program('openocd', env)
+    return []
 
 
 def fix(found):
@@ -207,15 +350,38 @@ def fix(found):
         return f'{item.what}: {found.problem}; correct it, or remove it to use detection'
     looked = f" (looked in {', '.join(p.as_posix() for p in found.tried)})" if found.tried else ''
     return (f'{item.what} not found{looked}; {item.install}, '
-            f'or set {item.key} in {LOCAL_FILE} (template {TEMPLATE}) or {item.variable}')
+            f'or set {item.key} in the machine config (template {TEMPLATE}) or {item.variable}')
 
 
-def require(key, env=None, settings=None):
+def require(key, env=None, settings=None, *, override=None):
     """The item's folder, or WorkspaceError with the fix line."""
-    found = resolve(key, env, settings)
+    found = resolve(key, env, settings) if override is None else resolve(key, env, settings, override=override)
     if not found.ok:
         raise WorkspaceError(fix(found))
     return found.path
+
+
+def configured_value(key, env=None):
+    found = resolve(key, env)
+    if found.problem:
+        raise WorkspaceError(fix(found))
+    return found.value or None
+
+
+def inventory_path(override=None):
+    if override is not None:
+        return Path(override)
+    found = resolve('bench.inventory')
+    if found.problem:
+        raise WorkspaceError(fix(found))
+    return found.path if found.ok else config.ROOT / 'bench.local.toml'
+
+
+def host_cli_path(override=None):
+    if override is not None:
+        return Path(override)
+    preset, suffix = ('windows-mingw', '.exe') if config.WINDOWS else ('linux', '')
+    return config.ROOT / 'host/superbuild/build' / preset / 'cli' / f'drivelink-cli{suffix}'
 
 
 # --- Qt --------------------------------------------------------------------
@@ -248,8 +414,7 @@ def host_runtime_env(env=None):
         if found.problem:
             raise WorkspaceError(fix(found))
         if found.ok:
-            env['PATH'] = os.pathsep.join([*(str(found.path / name) for name in QT_TOOL_DIRS),
-                                           env.get('PATH', '')])
+            prepend_path(env, *(found.path / name for name in QT_TOOL_DIRS))
     return env
 
 
@@ -269,29 +434,22 @@ def qt_ninja(env=None):
     return qt_dirs(env)[2] / 'ninja.exe'
 
 
-def same_path(a, b):
-    def norm(path):
-        return str(path).replace('\\', '/').rstrip('/').casefold()
-    return norm(a) == norm(b)
-
-
-def qt_cmake_options(env=None):
-    """-D options for a windows-mingw preset when Qt is not where the preset says."""
-    root, tools = qt_root(env), qt_tools(env)
-    if same_path(root, PRESET_QT_ROOT) and same_path(tools, PRESET_QT_TOOLS):
-        return []
-    compiler = tools / QT_TOOL_DIRS[0] / 'g++.exe'
-    return [f'-DCMAKE_CXX_COMPILER={compiler.as_posix()}', f'-DCMAKE_PREFIX_PATH={root.as_posix()}']
+def prepend_path(env, *directories, windows=None):
+    windows = config.WINDOWS if windows is None else windows
+    separator = ';' if windows else ':'
+    paths = dict.fromkeys([*map(str, directories), *env.get('PATH', '').split(separator)])
+    env['PATH'] = separator.join(path for path in paths if path)
+    return env
 
 
 # --- MSYS2 -----------------------------------------------------------------
+
 
 def ucrt_bin(env=None):
     return require('msys2.ucrt_bin', env)
 
 
 def ucrt_bin_or_none(env=None):
-    """MSYS2 UCRT64's bin, or None when not found; a setting naming a missing folder raises."""
     found = resolve('msys2.ucrt_bin', env)
     if found.problem:
         raise WorkspaceError(fix(found))
@@ -304,8 +462,8 @@ def tool_output(argv, env=None):
     """stdout of a version query, stripped, or None when it cannot run."""
     try:
         return subprocess.run([str(arg) for arg in argv], env=env, capture_output=True, text=True,
-                              errors='replace', check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
+                              errors='replace', check=True, timeout=15).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
         return None
 
 

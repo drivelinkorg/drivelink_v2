@@ -15,19 +15,22 @@ python tools/validate.py full              # every check, as CI runs them (30 to
 python tools/validate.py --only fw-s3     # one check (--list names them)
 ```
 
-It defaults locally to `--concurrency builds` (overlapping independent builds while keeping tests serial), skips a check whose code is unchanged since it passed, and writes per-check logs and a summary to `build/validate/`. See [Validation](#validation-toolsvalidatepy) below. The commands below are the ones it runs, for working on one build by hand.
+It defaults locally to `--concurrency builds` (overlapping independent builds while keeping tests serial), skips a check whose code is unchanged since it passed, and writes per-check logs and a summary to `build/validate/`. See [Validation](#validation-toolsvalidatepy) below. Use the commands below to work on one build by hand.
 
-**Export ESP-IDF first** (for `idf.py` by hand; `tools/validate.py` does this itself). In PowerShell: `. $HOME\esp\v5.5.2\esp-idf\export.ps1`; on Linux: `. ~/esp/v5.5.2/esp-idf/export.sh`. Shell state does not persist between agent tool calls, so export and build in one call:
+For a one-off command, use the same environment as the repo tools.
+The launcher works in PowerShell and Git Bash on Windows and in shells on
+Linux and WSL. Use `python3` where that is the installed command. It passes arguments directly to the command and applies the
+environment for that invocation. Use repo-relative paths or the shell's
+working-directory option in each tool call.
 
-```powershell
-. $HOME\esp\v5.5.2\esp-idf\export.ps1 *> $null; idf.py -C firmware/targets/esp32s3 build
+```text
+python tools/devenv.py s3 -- idf.py -C firmware/targets/esp32s3 build
+python tools/devenv.py h723 -- cmake -S firmware/targets/stm32h723 --preset h723
+python tools/devenv.py h723 -- cmake --build firmware/targets/stm32h723/build
 ```
 
-**Troubleshooting the export.** If it fails with a missing `py3.14` env or "ESP-IDF Python virtual environment ... not found", the tools folder or Python that built ESP-IDF's env isn't the one export uses; [setup.md](setup.md#when-the-doctor-or-a-check-fails) has the fix, and `python tools/doctor.py --for fw` names the lines for `workspace.local.toml`. On a PC where `IDF_TOOLS_PATH` points at `~\.espressif\Espressif` and the env was built with `C:\Espressif\tools\idf-python\3.11.2`, set both for the call:
-
-```powershell
-$env:IDF_TOOLS_PATH = "$HOME\.espressif"; $env:PATH = "C:\Espressif\tools\idf-python\3.11.2;" + $env:PATH; . $HOME\esp\v5.5.2\esp-idf\export.ps1 *> $null; idf.py -C firmware/targets/esp32s3 build
-```
+The IDF profile exports the SDK when needed. If export fails, run
+`python tools/doctor.py --for fw` to check the real export and its Python.
 
 **Firmware:**
 
@@ -70,15 +73,14 @@ python tools/validate.py --only native --force
 
 The validator uses MSYS2 UCRT64's `gcc.exe` and `g++.exe` (GCC 16, version
 checked; `C:\msys64\ucrt64\bin` unless `DRIVELINK_UCRT_BIN` or
-`msys2.ucrt_bin` in `workspace.local.toml` says otherwise; see
+`msys2.ucrt_bin` in the machine config says otherwise; see
 [Toolchain locations](#toolchain-locations)), Qt's CMake/CTest and Ninja, and builds in
 `firmware/test/native/build/ucrt64/`. It puts the UCRT64 runtime DLLs first
 on the check's PATH. It never falls back to Strawberry or Qt's MinGW compiler;
 keep their build directories separate. To run one test by hand:
 
 ```powershell
-$env:PATH = 'C:\msys64\ucrt64\bin;' + $env:PATH
-firmware/test/native/build/ucrt64/native_tests.exe -tc="*SetTiming*"
+python tools/devenv.py native -- firmware/test/native/build/ucrt64/native_tests.exe -tc="*SetTiming*"
 ```
 
 On Linux (including the `ubuntu:26.04` native-tests CI container):
@@ -255,35 +257,61 @@ The guide’s writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
 
 ## Toolchain locations
 
-`tools/validation/workspace.py` finds Qt, MSYS2 and ESP-IDF for
-`validate.py`, `dev.py`, `package_win.py` and `install_smoke.py`. For each item
-it takes, in order: the environment variable, then `workspace.local.toml` at
-the repository root (gitignored; copy `docs/workspace.example.toml`), then the
-usual install folders. A variable or a local-file line that names a missing
-folder stops the check with that name and the fix; it never falls back to
-detection.
+`tools/validation/workspace.py` supplies machine settings to the launcher,
+validator, packager, doctor, and bench tools. Each lookup takes an explicit
+argument, an environment override, the optional gitignored
+`workspace.local.toml` override, the machine TOML, then detection. Invalid
+explicit settings report the path and how to fix it. Relative paths in the
+machine TOML resolve from that file. Relative worktree settings resolve from
+the repo root.
 
-| Item | Variable | Local file key | Detected at |
-|---|---|---|---|
-| Qt 6.12.0 MinGW kit | `DRIVELINK_QT_ROOT` | `qt.root` | `C:/Qt/6.12.0/mingw_64`, `~/Qt/6.12.0/mingw_64`, `qmake` on `PATH` (Windows) |
-| Qt's Tools folder (MinGW 13.1.0, CMake, Ninja) | `DRIVELINK_QT_TOOLS` | `qt.tools` | `Tools` beside the Qt version folder |
-| MSYS2 UCRT64 `bin` | `DRIVELINK_UCRT_BIN` | `msys2.ucrt_bin` | `C:/msys64/ucrt64/bin`, a UCRT64 `gcc` on `PATH` (Windows) |
-| ESP-IDF v5.5.2 | `IDF_PATH` | `esp_idf.path` | `~/esp/v5.5.2/esp-idf`, `C:/esp/v5.5.2/esp-idf`, `C:/Espressif/frameworks/esp-idf-v5.5.2`, `~/esp/esp-idf` |
-| ESP-IDF tools folder (optional) | `IDF_TOOLS_PATH` | `esp_idf.tools_path` | ESP-IDF's own choice |
-| ESP-IDF Python (optional) | `DRIVELINK_IDF_PYTHON` | `esp_idf.python` | ESP-IDF's own choice |
+The machine file is `%LOCALAPPDATA%/DriveLink/workspace.toml` on Windows and
+`$XDG_CONFIG_HOME/drivelink/workspace.toml` (default `~/.config/drivelink/workspace.toml`)
+on Linux and WSL. `DRIVELINK_WORKSPACE_CONFIG` selects a different file.
+Give WSL its own Linux paths. Hosted CI uses its provisioned tools and
+job environment.
 
-The `windows-mingw` presets keep `C:/Qt`; when Qt is elsewhere the validator
-passes the compiler and prefix path to CMake itself. The pass cache keys on
-the folders a check resolved, so moving a toolchain reruns the checks that use
-it.
+Copy [workspace.example.toml](workspace.example.toml), or preview a minimal
+file with the settings you need. Append `--write-config` to create it.
+An existing file can be edited in place.
 
-`python tools/doctor.py` checks this PC and prints one line per item with the
-fix (`--for quick|fw|host|bench|all`, `--json`; exit 0 or 2); every goal
-also checks that the `AGENTS.md` files are symlinks, and `bench` checks
-`bench.local.toml`, its ports and the bench lock path. `--write-presets`
-writes the gitignored `host/superbuild/CMakeUserPresets.json` with
-`windows-mingw-local` presets at this PC's Qt, for an IDE, and `--write-jtag`
-writes `drivelink.jtagGdb` into `.vscode/settings.json` from ESP-IDF.
+```text
+python tools/doctor.py --set bench.inventory=/path/to/bench.local.toml --set stm32.programmer=/path/to/STM32_Programmer_CLI
+```
+
+| Item | Machine key | Environment override |
+|---|---|---|
+| Qt kit and tools | `qt.root`, `qt.tools` | `DRIVELINK_QT_ROOT`, `DRIVELINK_QT_TOOLS` |
+| MSYS2 UCRT64 | `msys2.ucrt_bin` | `DRIVELINK_UCRT_BIN` |
+| ESP-IDF SDK, tools and Python | `esp_idf.path`, `esp_idf.tools_path`, `esp_idf.python` | `IDF_PATH`, `IDF_TOOLS_PATH`, `DRIVELINK_IDF_PYTHON` |
+| Arm GNU and Pico SDK | `arm.bin`, `pico.sdk` | `DRIVELINK_ARM_TOOLCHAIN_BIN`, `PICO_SDK_PATH` |
+| Flash tools | `stm32.programmer`, `pico.picotool` | `DRIVELINK_STM32_PROGRAMMER_CLI`, `DRIVELINK_PICOTOOL` |
+| Bench inventory and locks | `bench.inventory`, `bench.lock`, `bench.h723_lock`, `bench.fixture_lock` | `DRIVELINK_BENCH_INVENTORY`, `DRIVELINK_BENCH_LOCK`, `DRIVELINK_H723_BENCH_LOCK`, `DRIVELINK_FIXTURE_LOCK` |
+| Arm GDB, OpenOCD and USB probe | `debug.arm_gdb`, `debug.openocd`, `debug.openocd_config`, `debug.probe_serial` | `DRIVELINK_ARM_GDB`, `DRIVELINK_OPENOCD`, `DRIVELINK_OPENOCD_CONFIG`, `DRIVELINK_DEBUG_PROBE_SERIAL` |
+| Inno Setup and WSL | `windows.iscc`, `wsl.distro`, `wsl.usbipd` | `DRIVELINK_ISCC`, `DRIVELINK_WSL_DISTRO`, `DRIVELINK_USBIPD` |
+| Cache overrides | `cache.ccache`, `cache.deps` | `DRIVELINK_CCACHE_BIN`, `DRIVELINK_DEPS_CACHE` |
+
+| Launcher profile | Environment |
+|---|---|
+| `host` | Qt MinGW and its runtime on Windows, distro host tools on Linux |
+| `native` | MSYS2 UCRT64 tests on Windows, distro compilers on Linux |
+| `h723` | Pinned Arm GNU, CMake and Ninja |
+| `s3` | ESP-IDF build and Xtensa debug tools |
+| `fixture` | Arm GNU and the Pico SDK |
+| `bench` | Host CLI environment and resolved flash utilities |
+| `debug` | Arm GDB and the configured OpenOCD installation |
+
+Run `python tools/doctor.py --for setup|quick|fw|host|bench|debug|all` with one goal.
+`--json` reports each result and its fix. `--for bench` expects a connected
+bench. `--probe` explicitly checks whether the configured probe USB serial
+enumerates. The Arm probe configuration is optional until that debug setup
+is in use. VS Code's S3 JTAG task uses the separate IDF environment.
+
+New worktrees pick up the machine file automatically. CMake build trees
+stay with the checkout, and compiler and dependency caches can be reused.
+For an IDE launched outside the development environment, generate ignored
+files with `--write-presets` and `--write-jtag` as needed. Keep source edits
+independent of whether a checkout uses LF or CRLF.
 
 ## Validation (`tools/validate.py`)
 
@@ -306,7 +334,7 @@ One script holds the list of checks and their commands. CI calls it with `--only
 | `ros-jazzy` | The `ros` steps on ROS 2 Jazzy (Ubuntu 24.04, GCC 13) in Docker: `tools/ros.Dockerfile` builds `drivelink-ros:jazzy` (`ros:jazzy` plus `setup_linux.sh ros`, cached by Docker), then each phase runs with the checkout mounted read-only and the build in the `drivelink-ros-jazzy` volume | Needs Docker (Docker Desktop on Windows; the check names the fix when it is stopped). CI runs `ros` in `ros:jazzy` instead |
 | `ros-deb` | `tools/package_ros.py` stages the five ROS packages, runs Bloom and builds the Debian binaries. It checks the resulting names, versions and exact dependencies between the DriveLink ROS packages. Local packages go in `build/ros-debs/<distro>/` | Docker with the Lyrical and Jazzy images and the `ros-deb` profile. CI runs on the native amd64 and arm64 runners |
 | `ros-deb-install` | Builds the Ubuntu 24.04 CLI and agent packages, combines them with the Ubuntu 26.04 `deb` output and the two `ros-deb` outputs, and signs the repository with a test key. It then installs from the signed repo and runs the bringup launch against the installed agent and vdev in both distros | Docker with clean ROS images. Locally run `--only deb ros-deb ros-deb-install` from Ubuntu 26.04 or Windows with WSL set up for the `deb` check. CI tests from the signed `apt-repo` artifact on each architecture |
-| `fw-s3`, `fw-s3-hil-app` | `idf.py build` of the firmware and the HIL test app, each from inside its app, failing on any `warning:`. `fw-s3` builds the generic image (`sdkconfig.defaults` alone) and checks its settings with `tools/s3_images.py check` | ESP-IDF: the caller's export if there is one. Otherwise, on Windows, `export.ps1` using `workspace.local.toml` or the environment |
+| `fw-s3`, `fw-s3-hil-app` | `idf.py build` of the firmware and the HIL test app, each from inside its app, failing on any `warning:`. `fw-s3` builds the generic image (`sdkconfig.defaults` alone) and checks its settings with `tools/s3_images.py check` | ESP-IDF: the caller's export or an automatic export using the shared resolver |
 | `fw-s3-r8-xip`, `fw-s3-r2-xip` | `idf.py build` of the firmware as the r8-xip or r2-xip image (`sdkconfig.defaults` plus `sdkconfig.r8-xip` or `sdkconfig.r2-xip`) in `build_r8-xip/` or `build_r2-xip/` inside the target, failing on any `warning:`, then `tools/s3_images.py check`: the 4 MB flash setting, XiP with instruction fetch and rodata in PSRAM, the PSRAM mode, and PSRAM required. Local only, like `fw-s3`: CI builds the images in `fw-s3-package` | As `fw-s3` |
 | `aux-s3` | `idf.py build` of the ESP32-S3 aux target twice, its SPI and its I2C board file (`build/spi`, `build/i2c` inside the target), failing on any `warning:` | As `fw-s3` |
 | `fw-s3-package` | Builds and packages each of the three images in turn (generic in `build/`, r8-xip and r2-xip in `build_<image>/`, each XiP sdkconfig started fresh): `idf.py reconfigure build` (the version is read at configure time) failing on any `warning:`, `tools/s3_images.py check`, then `tools/package_fw.py --image <image>`. The packager checks the build's settings against the image, the 4 MB flash size, the app image's embedded version and project name, and the app's size: it fails when the app passes 75 % of the smallest app slot in the build's partition table (0x1F0000 in the 4 MB table), so local and CI runs agree. It then writes `build/firmware/drivelink-firmware-<version>-<name>/` (a merged image for 0x0, the parts at their offsets, the OTA app, the ELF, `flash_args.json` with the image name, `README.txt` naming the image and its boards, `LICENSE.txt`, `NOTICE.txt`, `firmware/targets/esp32s3/notices/THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`) and the same files in `drivelink-firmware-<version>-<name>.zip`, the release asset. `<name>` is the image's release name: `esp32s3`, `esp32s3-r8-xip` or `esp32s3-r2-xip` | As `fw-s3` (esptool comes with ESP-IDF) |
@@ -321,7 +349,7 @@ One script holds the list of checks and their commands. CI calls it with `--only
   - Passed checks are shared across worktrees in `$(git rev-parse --git-common-dir)/drivelink-validate/passes.json` (keyed by check name and input fingerprint, with atomic writes and file locking on `passes.lock`). Matching passes from any worktree report as `reused` with the originating worktree and revision in `execution.source` (and `[from <worktree> @ <sha7>]` in the console summary when reused from another worktree); log paths are verified by SHA-256 before being claimed. If a downstream consumer check (`apt-repo`, `ros-deb-install`) is going to run, any upstream package producer (`deb`, `ros-deb`) that was reused from another worktree or has stale/missing local artifacts re-runs first so consumers never test stale packages. Corrupt cache files are ignored and healed on the next pass; `--force` still runs the check anyway.
   - Per-worktree state (`warned` flag and build directory) stays in `build/validate/state.json`. Toolchain changes are not seen: use `--force` after one.
 - **Build directories and caches** stay warm between runs. The WSL builds live in `~/.cache/drivelink/<worktree>/` inside the distro (on the Linux filesystem, outside `/tmp`, which WSL loses when idle), alongside a `src` symlink to the Windows checkout so `CCACHE_BASEDIR` matches across worktrees, and share `~/.cache/drivelink/ccache` and `~/.cache/drivelink/deps-<hash>` across worktrees. Docker checks (`ros-jazzy`, `ros-deb`, `ros-deb-install`) mount persistent cache volumes for `ccache`, `FetchContent` sources and apt package archives while still running install checks in clean `ros:<distro>` containers. Delete `~/.cache/drivelink/<worktree>` when a worktree is gone.
-- **ccache.** `tools/validate.py` sets `CMAKE_C_COMPILER_LAUNCHER`, `CMAKE_CXX_COMPILER_LAUNCHER`, `CCACHE_DIR`, `CCACHE_BASEDIR`, `CCACHE_NOHASHDIR=1`, `CCACHE_COMPILERCHECK=content`, and `CCACHE_MAXSIZE` (`5G` locally) for every CMake check (`native`, `host-win`, `installer`, `host-linux`, `agent`, `deb`, and native Linux `ros`) so worktrees share cached objects (`%LOCALAPPDATA%/drivelink/ccache` on Windows, `~/.cache/drivelink/ccache` in WSL/Linux). On Windows, `validate.py` looks only at `%LOCALAPPDATA%/drivelink/tools/ccache-<ver>/ccache.exe` (installed by `tools/setup_windows.py ccache`) and never uses Strawberry's `ccache` on `PATH`; on Windows IDF checks, the IDF export enables ccache. Docker checks (`ros-jazzy`, `ros-deb`, `ros-deb-install`) use `ccache` inside persistent Docker volumes. Missing `ccache` never fails a check: the run proceeds and reports `ccache: off` (`CCACHE_DISABLE=1` opts out everywhere). Cached objects replay their warnings, so the warning scan still sees them.
+- **ccache.** `tools/validate.py` sets `CMAKE_C_COMPILER_LAUNCHER`, `CMAKE_CXX_COMPILER_LAUNCHER`, `CCACHE_DIR`, `CCACHE_BASEDIR`, `CCACHE_NOHASHDIR=1`, `CCACHE_COMPILERCHECK=content`, and `CCACHE_MAXSIZE` (`5G` locally) for every CMake check (`native`, `host-win`, `installer`, `host-linux`, `agent`, `deb`, and native Linux `ros`) so worktrees share cached objects (`%LOCALAPPDATA%/drivelink/ccache` on Windows, `~/.cache/drivelink/ccache` in WSL/Linux). Windows discovers the pinned DriveLink ccache by default and accepts the documented cache override. The IDF export enables ccache for Windows IDF checks. Docker checks (`ros-jazzy`, `ros-deb`, `ros-deb-install`) use `ccache` inside persistent Docker volumes. Missing `ccache` never fails a check: the run proceeds and reports `ccache: off` (`CCACHE_DISABLE=1` opts out everywhere). Cached objects replay their warnings, so the warning scan still sees them.
 - **Warnings.** The scan sees only the files compiled in that run. After a run that found warnings, the next run deletes that app's build directory and compiles everything. So fix the warning; a rerun never makes it go away. CI always builds from clean.
 - **Compiler crashes.** A step that fails with `internal compiler error` in its output runs once more (see "Build traps" in this guide). If it then passes, the result says `pass (after one retry of a compiler crash)`. Nothing else is retried: a failing test fails the check.
 - **Missing tools.** Every check's toolchain is looked up before anything runs. A check that can't run shows as `UNAVAILABLE` and fails the run.
@@ -534,9 +562,9 @@ python tools/setup_windows.py arm
 python tools/setup_windows.py arm --check
 ```
 
-`validate.py` looks only at that pinned path and never uses a `ccache` from
-`PATH` (such as Strawberry Perl's). Cached objects are shared across worktrees
-in `%LOCALAPPDATA%/drivelink/ccache`.
+On Windows, `validate.py` uses the pinned installation by default. Set
+`cache.ccache` or `DRIVELINK_CCACHE_BIN` for a different installation. Cached
+objects are shared across worktrees in `%LOCALAPPDATA%/drivelink/ccache`.
 
 ## CI (`.github/workflows/ci.yml` and `.github/workflows/docs.yml`)
 

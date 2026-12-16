@@ -27,12 +27,6 @@ CONCURRENCY_LEVELS = ('serial', 'builds', 'full')
 DEFAULT_MAX_BUILDS = 2
 
 # Qt, MSYS2 and ESP-IDF are found by workspace.py (variable, local file, detection).
-ISCC_DIRS = [
-    Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/Inno Setup 6',
-    Path('C:/Program Files (x86)/Inno Setup 6'),
-]
-
-# Pinned Windows ccache release (never taken from PATH / Strawberry).
 CCACHE_WIN_VERSION = '4.14.4'
 CCACHE_WIN_SHA256 = 'e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e'
 CCACHE_WIN_URL = (

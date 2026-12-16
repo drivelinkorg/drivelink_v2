@@ -60,8 +60,8 @@ jobs:
           Get-Content workspace.local.toml
       - name: Doctor (setup.md step 10)
         run: |
-          python tools/doctor.py --for all
-          $json = python tools/doctor.py --for all --json
+          python tools/doctor.py --for setup
+          $json = python tools/doctor.py --for setup --json
           if ($LASTEXITCODE -notin 0, 2) { throw "doctor exited $LASTEXITCODE" }
           $report = $json | ConvertFrom-Json
           if (-not $report.items) { throw 'doctor printed no lines' }

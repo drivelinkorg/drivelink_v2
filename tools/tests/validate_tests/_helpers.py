@@ -27,7 +27,7 @@ def windows_toolchains(**paths):
     found = {'qt.root': QT_ROOT, 'qt.tools': QT_TOOLS, 'msys2.ucrt_bin': UCRT_BIN}
     found.update({key.replace('_', '.', 1): value for key, value in paths.items()})
 
-    def resolve(key, env=None, settings=None):
+    def resolve(key, env=None, settings=None, **_kwargs):
         path = found.get(key)
         return workspace.Found(workspace.ITEMS[key], path, 'detected' if path else '', (QT_ROOT,))
     return mock.patch.object(workspace, 'resolve', side_effect=resolve)

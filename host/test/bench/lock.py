@@ -23,6 +23,17 @@ OWNER_ENV = 'DRIVELINK_HIL_OWNER'
 FIXTURE_LOCK_ENV = 'DRIVELINK_FIXTURE_LOCK'
 FIXTURE_OWNER_ENV = 'DRIVELINK_FIXTURE_OWNER'
 ROOT = Path(__file__).resolve().parents[3]
+TOOLS = str(ROOT / 'tools')
+# Keep the tools directory off the permanent search path. Its hil.py would
+# shadow the pytest harness's hil namespace package.
+ADD_TOOLS = TOOLS not in sys.path
+if ADD_TOOLS:
+    sys.path.append(TOOLS)
+try:
+    from validation import workspace
+finally:
+    if ADD_TOOLS:
+        sys.path.remove(TOOLS)
 
 
 def _primary_worktree_root() -> Path:
@@ -55,6 +66,13 @@ def resource_lock_path(resource: str = 'bench', override=None) -> Path:
         if not path.is_absolute():
             raise ValueError(f'{env_var} / --lock-path requires an absolute path')
         return path.resolve()
+    key = {'bench': 'bench.lock', 'h723': 'bench.h723_lock', 'fixture': 'bench.fixture_lock'}.get(name)
+    if key:
+        found = workspace.resolve(key)
+        if found.problem:
+            raise ValueError(workspace.fix(found))
+        if found.ok:
+            return found.path.resolve()
     if name not in ('bench', 'fixture'):
         return bench_lock_path().with_name(rel.name)
     return _primary_worktree_root() / rel

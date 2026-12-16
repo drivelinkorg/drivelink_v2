@@ -65,7 +65,7 @@ import bench_port  # noqa: E402
 import jtag  # noqa: E402
 from validation import config, toolchains, workspace  # noqa: E402
 
-GOALS = ('quick', 'fw', 'host', 'bench', 'all')
+GOALS = ('setup', 'quick', 'fw', 'host', 'bench', 'debug', 'all')
 PACKAGES = (('pytest', 'pytest'), ('serial', 'pyserial'), ('yaml', 'PyYAML'))
 UBUNTU_PACKAGES = {'pytest': 'python3-pytest', 'pyserial': 'python3-serial', 'PyYAML': 'python3-yaml'}
 RUN_TIMEOUT = 300  # seconds; a tool that hangs (a stuck wsl.exe) reads as not there
@@ -73,7 +73,8 @@ WSL_DISTRO = 'Ubuntu-26.04'
 USER_PRESETS = 'host/superbuild/CMakeUserPresets.json'
 VSCODE_SETTINGS = '.vscode/settings.json'
 JTAG_GDB_SETTING = 'drivelink.jtagGdb'
-SOURCES = {'variable': 'variable', 'local file': workspace.LOCAL_FILE, 'detected': 'detected'}
+SOURCES = {'variable': 'variable', 'local file': workspace.LOCAL_FILE,
+           'machine file': 'machine config', 'detected': 'detected'}
 
 
 @dataclasses.dataclass
@@ -211,7 +212,7 @@ def linux_packages_line(profile):
 
 
 def wsl_line():
-    distro = os.environ.get('DRIVELINK_WSL_DISTRO')
+    distro = workspace.configured_value('wsl.distro')
     what = f'WSL distro ({distro or "the default"}) with the host packages'
     fix = (f'wsl --install -d {WSL_DISTRO}, then: wsl -d {WSL_DISTRO} -u root sh tools/setup_linux.sh host '
            '(DRIVELINK_WSL_DISTRO picks another distro)')
@@ -258,7 +259,7 @@ def idf_tools_line(settings):
     if os.environ.get('IDF_PYTHON_ENV_PATH'):
         return Line(what, 'ok', f"exported: {Path(os.environ['IDF_PYTHON_ENV_PATH']).as_posix()}")
     try:
-        env = toolchains.idf_tools_env(os.environ) if config.WINDOWS else dict(os.environ)
+        env = toolchains.idf_tools_env(os.environ)
     except workspace.WorkspaceError as error:  # a local-file line naming a missing folder
         return Line(what, 'wrong', fix=str(error))
     tools = Path(env.get('IDF_TOOLS_PATH') or Path.home() / '.espressif')
@@ -277,7 +278,7 @@ def idf_tools_line(settings):
     lines = [f'[esp_idf] tools_path = "{(with_env or homes[0]).as_posix()}"']
     if pythons:
         lines.append(f'python = "{pythons[-1].as_posix()}"')
-    fix = (f'add to {workspace.LOCAL_FILE}: ' + '; '.join(lines)
+    fix = (f'add to the machine config: ' + '; '.join(lines)
            + ('' if with_env else ' (after running ESP-IDF\'s install.ps1 esp32s3)'))
     if os.environ.get('IDF_TOOLS_PATH'):  # the variable comes before the local file
         named = Path(os.environ['IDF_TOOLS_PATH']).as_posix()
@@ -350,19 +351,26 @@ def bench_lines(path=None, strict=True):
     """strict (--for bench): no inventory or an unplugged board fails; for all, they only inform."""
     bench = bench_module()
     absent = 'missing' if strict else 'info'
-    path = Path(path) if path is not None else config.ROOT / bench.inventory.DEFAULT_INVENTORY_PATH
     what = 'bench.local.toml'
-    lock = lock_line(bench)
+    locks = [
+        lock_line('Bench lock path', bench.lock.bench_lock_path, 'DRIVELINK_BENCH_LOCK'),
+        lock_line('H723 lock path', lambda: bench.lock.board_lock_path('h723'), 'DRIVELINK_H723_BENCH_LOCK'),
+        lock_line('Fixture lock path', bench.lock.fixture_lock_path, 'DRIVELINK_FIXTURE_LOCK'),
+    ]
+    try:
+        path = workspace.inventory_path(path)
+    except workspace.WorkspaceError as error:
+        return [Line(what, 'wrong', fix=str(error)), *locks]
     if not path.is_file():
         return [Line(what, absent, f'no {path.as_posix()}' + ('' if strict else ' (needed only at a bench)'),
-                     'copy docs/bench.example.toml to bench.local.toml at the repository root and fill in '
-                     "your board's USB serials and device_id (docs/bench.md)"), lock]
+                     'set bench.inventory in the machine config or DRIVELINK_BENCH_INVENTORY '
+                     'to your verified inventory (docs/bench.example.toml)'), *locks]
     try:
         if not bench_port.board_names(path):
             raise bench_port.PortError(f'{path.as_posix()}: no [boards.*] table')
         inventory, specs = port_specs(path)
     except bench_port.PortError as error:
-        return [Line(what, 'wrong', fix=str(error)), lock]
+        return [Line(what, 'wrong', fix=str(error)), *locks]
     boards = ', '.join(bench_port.board_names(path))
     lines = [Line(what, 'ok', f'bench {inventory.name!r}, boards {boards}')]
     by_serial = [name for name, spec in specs if getattr(spec, 'usb_serial', None)]
@@ -384,26 +392,80 @@ def bench_lines(path=None, strict=True):
                                   'connect it, or correct its usb_serial or port in bench.local.toml'))
             else:
                 lines.append(Line(f'Bench port: {name}', 'ok', port))
-    lines.append(lock)
-    return lines
+    return [*lines, *locks]
 
 
-def lock_line(bench):
-    variable = bench.lock.LOCK_ENV
-    configured = os.environ.get(variable)
-    what = 'Bench lock path'
-    if not configured:
-        return Line(what, 'ok', f'default ({bench.lock.DEFAULT_LOCK_PATH.as_posix()} in the main worktree)')
-    path = Path(configured)
-    if not path.is_absolute():
-        return Line(what, 'wrong', f'{variable}={configured} is relative', f'set {variable} to an absolute path')
+def lock_line(what, locate, variable):
+    try:
+        path = locate()
+    except (OSError, config.Unavailable, ValueError, subprocess.SubprocessError) as error:
+        return Line(what, 'wrong', fix=str(error))
     folder = path.parent
     while not folder.exists() and folder != folder.parent:
-        folder = folder.parent  # the lock creates missing folders below the first that exists
-    if not os.access(folder, os.W_OK):
+        folder = folder.parent
+    if not folder.is_dir() or not os.access(folder, os.W_OK):
         return Line(what, 'wrong', f'{folder.as_posix()} is not writable',
                     f'point {variable} at a folder you can write to')
-    return Line(what, 'ok', f'{path.as_posix()} ({variable})')
+    return Line(what, 'ok', path.as_posix())
+
+
+def tool_line(key, settings, *, optional=False):
+    found, problem = resolved(key, settings)
+    if not problem:
+        return Line(found.item.what, 'ok', where(found))
+    if optional and problem.state == 'missing':
+        problem.state = 'info'
+        problem.detail = 'needed only when this capability is used'
+    return problem
+
+
+def environment_line(name, provider, tools, fix):
+    try:
+        env = provider()
+        toolchains.need(*tools, path=env.get('PATH'))
+    except config.Unavailable as error:
+        return Line(name, 'missing', str(error), fix)
+    return Line(name, 'ok', ', '.join(tools))
+
+
+def s3_environment_line():
+    return environment_line('ESP-IDF export and build/debug tools', toolchains.idf_env,
+                            ('xtensa-esp32s3-elf-g++', 'xtensa-esp32s3-elf-gdb', 'openocd', 'cmake', 'ninja'),
+                            'check IDF_PATH, IDF_TOOLS_PATH and DRIVELINK_IDF_PYTHON (docs/setup.md)')
+
+
+def embedded_lines():
+    return [
+        s3_environment_line(),
+        environment_line('H723 build tools', toolchains.arm_toolchain_env,
+                         ('arm-none-eabi-g++', 'arm-none-eabi-objcopy', 'arm-none-eabi-size', 'cmake', 'ninja'),
+                         'set arm.bin or DRIVELINK_ARM_TOOLCHAIN_BIN to the pinned Arm toolchain bin'),
+        environment_line('Fixture SDK and build tools', toolchains.pico_sdk_env,
+                         ('arm-none-eabi-g++', 'cmake', 'ninja'), 'check pico.sdk or PICO_SDK_PATH'),
+    ]
+
+
+def probe_line(serial):
+    what = 'Arm USB debug probe'
+    if not serial:
+        return Line(what, 'missing', fix='set debug.probe_serial or DRIVELINK_DEBUG_PROBE_SERIAL')
+    if config.WINDOWS:
+        shell = shutil.which('pwsh') or shutil.which('powershell')
+        query = ('Get-PnpDevice -PresentOnly | Where-Object {$_.InstanceId -like "USB\\*"} | '
+                 'ForEach-Object {$_.InstanceId.Split([char]92)[-1]}')
+        result = run([shell, '-NoProfile', '-NonInteractive', '-Command', query]) if shell else None
+        serials = result.stdout.splitlines() if result and result.returncode == 0 else []
+    else:
+        serials = []
+        for path in Path('/sys/bus/usb/devices').glob('*/serial'):
+            try:
+                serials.append(path.read_text(encoding='utf-8').strip())
+            except (OSError, UnicodeError):
+                continue
+    if serial.casefold() in {value.strip().casefold() for value in serials}:
+        return Line(what, 'ok', 'configured USB serial enumerates')
+    return Line(what, 'missing', 'configured USB serial did not enumerate',
+                'connect the probe to this OS and verify debug.probe_serial')
 
 
 # --- Goals -------------------------------------------------------------------
@@ -411,7 +473,7 @@ def lock_line(bench):
 def goal_lines(goal, settings):
     windows = config.WINDOWS
     lines = []
-    if goal in ('quick', 'all'):
+    if goal in ('setup', 'quick', 'all'):
         lines.append(packages_line())
         if windows:
             lines += qt_tools_lines(settings)
@@ -420,28 +482,46 @@ def goal_lines(goal, settings):
             lines += path_tools_lines(('cmake', 'ctest', 'ninja'), 'CMake and Ninja',
                                       'sudo sh tools/setup_linux.sh base')
             lines += path_tools_lines(('gcc', 'g++'), 'Native compilers (GCC)', 'sudo sh tools/setup_linux.sh base')
-    if goal in ('quick', 'host', 'all'):
+    if goal in ('setup', 'quick', 'host', 'all'):
         if windows:
             if goal == 'host':  # host-win and the installer use Qt's CMake and Ninja too
                 lines += qt_tools_lines(settings)
             lines += [qt_kit_line(settings), mingw_line(settings)]
         else:
             lines.append(linux_packages_line('host'))
-    if goal in ('host', 'all') and windows:
+    if goal in ('setup', 'host', 'all') and windows:
         lines.append(wsl_line())
-    if goal in ('fw', 'all'):
+    if goal in ('setup', 'fw', 'debug', 'all'):
         lines += [esp_idf_line(settings), idf_tools_line(settings), *optional_lines(settings), jtag_gdb_line()]
+        if goal in ('debug', 'setup'):
+            lines.append(s3_environment_line())
+        else:
+            lines += embedded_lines()
+    if goal in ('debug', 'all'):
+        lines += [tool_line('debug.arm_gdb', settings), tool_line('debug.openocd', settings, optional=True),
+                  tool_line('debug.openocd_config', settings, optional=True)]
+    if goal in ('setup', 'host', 'all') and windows:
+        lines.append(tool_line('windows.iscc', settings, optional=True))
     if goal in ('bench', 'all'):
+        lines += [tool_line('stm32.programmer', settings, optional=goal == 'all'),
+                  tool_line('pico.picotool', settings, optional=True)]
+        if windows:
+            lines.append(tool_line('wsl.usbipd', settings, optional=True))
         lines += bench_lines(strict=goal == 'bench')
+    if goal == 'all':
+        lines.append(tool_line('cache.ccache', settings, optional=True))
     return lines
 
 
 def report(goal):
     try:
         settings = workspace.local_settings()
+        machine = workspace.machine_settings()
     except workspace.WorkspaceError as error:
-        return [python_line(), Line(workspace.LOCAL_FILE, 'wrong', fix=str(error))]
+        return [python_line(), Line("Workspace configuration", 'wrong', fix=str(error))]
     lines = [python_line(), symlinks_line()]
+    if machine:
+        lines.append(Line('Machine config', 'ok', workspace.machine_file().as_posix()))
     if settings:
         lines.append(Line(workspace.LOCAL_FILE, 'info', ', '.join(sorted(settings))))
     seen = set()
@@ -547,6 +627,39 @@ def print_lines(goal, lines, out):
           else 'Everything this goal needs is here.', file=out)
 
 
+def configure(entries, write, out):
+    path = workspace.machine_file()
+    if path is None:
+        raise ValueError(f'set {workspace.CONFIG_ENV} to a config path')
+    tables = {}
+    for entry in entries:
+        key, separator, value = entry.partition('=')
+        if not separator or key not in workspace.ITEMS or not value.strip():
+            raise ValueError(f'expected a known table.key=value, got {entry!r}')
+        table, name = key.split('.')
+        values = tables.setdefault(table, {})
+        if name in values:
+            raise ValueError(f'{key} was specified twice')
+        values[name] = value
+    body = ''.join(f'[{table}]\n' +
+                   ''.join(f'{name} = {json.dumps(value, ensure_ascii=False)}\n' for name, value in values.items()) +
+                   '\n' for table, values in tables.items())
+    if not write:
+        print(f'Machine configuration at {path.as_posix()}\n\n{body}', end='', file=out)
+        return 0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Exclusive create preserves an existing config, including its comments.
+    stream = path.open('x', encoding='utf-8')
+    try:
+        with stream:
+            stream.write(body)
+    except OSError:
+        path.unlink(missing_ok=True)
+        raise
+    print(f'Wrote {path.as_posix()}', file=out)
+    return 0
+
+
 def main(argv=None, out=None):
     out = out or sys.stdout
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
@@ -556,8 +669,22 @@ def main(argv=None, out=None):
                         help=f'write {USER_PRESETS} with presets at this PC\'s Qt')
     parser.add_argument('--write-jtag', action='store_true',
                         help=f'write {JTAG_GDB_SETTING} into {VSCODE_SETTINGS} from ESP-IDF')
+    parser.add_argument('--probe', action='store_true', help='enumerate the configured Arm probe by USB serial')
+    parser.add_argument('--set', action='append', default=[], metavar='TABLE.KEY=VALUE',
+                        help='preview a setting for the machine configuration (repeatable)')
+    parser.add_argument('--write-config', action='store_true', help='create the previewed machine config')
     args = parser.parse_args(argv)
+    if args.set or args.write_config:
+        if not args.set:
+            parser.error('--write-config requires at least one --set')
+        try:
+            return configure(args.set, args.write_config, out)
+        except (ValueError, OSError) as error:
+            print(f'doctor: {error}', file=sys.stderr)
+            return 2
     lines = report(args.goal)
+    if args.probe and not any(line.name == 'Workspace configuration' and line.failed for line in lines):
+        lines.append(probe_line(workspace.configured_value('debug.probe_serial')))
     if args.write_presets:
         try:
             lines.append(write_presets(workspace.local_settings()))

@@ -108,7 +108,7 @@ class IdfToolsEnvTest(Folder):
         self.local(f'[esp_idf]\ntools_path = "{tools.as_posix()}"\npython = "{python.as_posix()}"\n')
         env = toolchains.idf_tools_env({'PATH': 'x'})
         self.assertEqual(env['IDF_TOOLS_PATH'], str(tools))
-        self.assertTrue(env['PATH'].startswith(f'{python};'))
+        self.assertEqual(env['PATH'].split(os.pathsep), [str(python), 'x'])
 
     def test_local_file_keys_naming_missing_folders_stop(self):
         self.local('[esp_idf]\ntools_path = "nope"\n')
@@ -139,7 +139,7 @@ class LocalFileTest(Folder):
     def test_bad_files_name_the_problem(self):
         for text, message in (('[qt\n', 'template'),
                               ('[qt]\nroots = "x"\n', 'unknown key qt.roots'),
-                              ('[qt]\nroot = 3\n', 'folder path in quotes'),
+                              ('[qt]\nroot = 3\n', 'nonempty string in quotes'),
                               ('qt = "x"\n', 'qt is not a table')):
             with self.subTest(text=text):
                 self.local(text)
@@ -204,7 +204,7 @@ class DetectionTest(Folder):
         env = {'DRIVELINK_QT_ROOT': str(kit), 'PATH': msys2}
         with mock.patch.object(config, 'WINDOWS', True):
             result = workspace.host_runtime_env(env)
-        self.assertEqual(result['PATH'].split(os.pathsep),
+        self.assertEqual(result['PATH'].split(';'),
                          [str(tools / name) for name in workspace.QT_TOOL_DIRS] + [msys2])
         self.assertEqual(env['PATH'], msys2)  # a copy
         with mock.patch.object(config, 'WINDOWS', False):
@@ -247,7 +247,7 @@ class DetectionTest(Folder):
         with mock.patch.object(config, 'WINDOWS', True):
             line = workspace.fix(workspace.resolve('qt.root', env={}))
         self.assertIn(workspace.PRESET_QT_ROOT.as_posix(), line)
-        self.assertIn('qt.root in workspace.local.toml', line)
+        self.assertIn('qt.root in the machine config', line)
         self.assertIn('DRIVELINK_QT_ROOT', line)
 
 
@@ -272,17 +272,6 @@ class VersionTest(Folder):
         self.assertIsNone(workspace.major(None))
 
 
-class QtOptionsTest(Folder):
-    def test_preset_paths_need_no_options_and_others_do(self):
-        env = {'DRIVELINK_QT_ROOT': 'C:/Qt/6.12.0/mingw_64', 'DRIVELINK_QT_TOOLS': 'C:\\Qt\\Tools\\'}
-        with mock.patch.object(Path, 'is_dir', return_value=True):
-            self.assertEqual(workspace.qt_cmake_options(env), [])
-            env = {'DRIVELINK_QT_ROOT': 'D:/Qt/6.12.0/mingw_64', 'DRIVELINK_QT_TOOLS': 'D:/Qt/Tools'}
-            self.assertEqual(workspace.qt_cmake_options(env), [
-                '-DCMAKE_CXX_COMPILER=D:/Qt/Tools/mingw1310_64/bin/g++.exe',
-                '-DCMAKE_PREFIX_PATH=D:/Qt/6.12.0/mingw_64'])
-
-
 class HostWindowsLocationTest(Folder):
     """host-win with Qt somewhere else, and with a variable that names a missing folder."""
 
@@ -296,14 +285,14 @@ class HostWindowsLocationTest(Folder):
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(workspace.subprocess, 'run', return_value=done):
             steps = plans.plan_host_win('2')
-        self.assertIn(f'-DCMAKE_CXX_COMPILER={(tools / "mingw1310_64/bin/g++.exe").as_posix()}', steps[0].argv)
-        self.assertIn(f'-DCMAKE_PREFIX_PATH={kit.as_posix()}', steps[0].argv)
+        self.assertEqual(steps[0].env['DRIVELINK_QT_CXX'], (tools / 'mingw1310_64/bin/g++.exe').as_posix())
+        self.assertEqual(steps[0].env['DRIVELINK_QT_ROOT'], kit.as_posix())
         self.assertEqual(steps[0].env['PATH'].split(';')[0], str(tools / 'mingw1310_64/bin'))
 
     def test_a_qt_variable_at_a_missing_folder_stops_host_win_with_the_fix_line(self):
         missing = self.root / 'no-qt'
         with mock.patch.dict(os.environ, {'PATH': '', 'DRIVELINK_QT_ROOT': str(missing)}, clear=True):
-            line = workspace.fix(workspace.resolve('qt.tools'))
+            line = workspace.fix(workspace.resolve('qt.root'))
             with self.assertRaises(config.Unavailable) as error:
                 plans.plan_host_win('2')
         self.assertEqual(str(error.exception), line)

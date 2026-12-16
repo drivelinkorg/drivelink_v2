@@ -5,7 +5,7 @@ the ESP32-S3 firmware build pass. There are two ways: [Windows with
 WSL](#windows-with-wsl), which is how the whole project is built and
 flashed, and [native Linux](#native-linux). macOS is not supported.
 
-Each way ends with `tools/doctor.py --for all`, which lists anything still
+Each way ends with `tools/doctor.py --for setup`, which lists anything still
 missing and the command that fixes it. The daily commands are in
 [development.md](development.md); the bench and its ports are in
 [bench.md](bench.md).
@@ -46,9 +46,9 @@ cd drivelink_v2
 ### 2. Choose the folders
 
 These are the usual folders, which the tools find without being told. To
-put a tool somewhere else, change its line here; step 7 then writes the
-folders into `workspace.local.toml`. The MSYS2 folder must end in `msys64`,
-and no folder may contain a space.
+put a tool somewhere else, change its line here and record the path in
+[the machine config](development.md#toolchain-locations). The MSYS2 folder
+must end in `msys64`, and no folder may contain a space.
 
 ```powershell setup-windows folders
 $QtDir = 'C:\Qt'
@@ -107,9 +107,10 @@ if ($LASTEXITCODE) { throw "ESP-IDF's install.ps1 failed ($LASTEXITCODE)" }
 
 ### 7. Write `workspace.local.toml`
 
-Only needed if you changed a folder in step 2. It replaces any
-`workspace.local.toml` you already have. The file is gitignored, and
-[workspace.example.toml](workspace.example.toml) explains each line.
+The [machine config](development.md#toolchain-locations) shares these
+settings across worktrees. The block below writes the existing gitignored
+worktree override for a fresh setup check. Use the machine config for
+your own shared settings.
 
 ```powershell setup-windows local-file
 function Slashes($path) { $path -replace '\\', '/' }
@@ -159,18 +160,17 @@ Only for the checks and jobs that need them:
 - **STM32H723 firmware and the RP2350 fixture:** `python tools/setup_windows.py arm`,
   then `pico` and `picotool` for the fixture; to flash the H723,
   [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html)
-  (if installed outside `Program Files`, set `DRIVELINK_STM32_PROGRAMMER_CLI`
-  to `STM32_Programmer_CLI.exe` or pass `--programmer`).
+  (set `stm32.programmer` in the machine config if doctor cannot find it).
 - **Compiler cache:** `python tools/setup_windows.py ccache`.
 - **The guide** (`guide/`): Node 22, as in `guide/.nvmrc`, from
   [nodejs.org](https://nodejs.org/en/download).
-- **Bench:** copy `docs/bench.example.toml` to `bench.local.toml` as
-  [bench.md](bench.md) says, then check with `python tools/doctor.py --for bench`.
+- **Bench:** follow [the bench inventory instructions](bench.md#hil-runner-and-recovery),
+  then check with `python tools/doctor.py --for bench`.
 
 ### 10. Check
 
 ```powershell setup-windows check
-python tools/doctor.py --for all
+python tools/doctor.py --for setup
 ```
 
 Every line should be `ok` or `info`. If Qt is not in `C:\Qt`, run
@@ -182,10 +182,8 @@ python tools/validate.py quick
 python tools/validate.py --only fw-s3
 ```
 
-`validate.py` and `tools/dev.py fw` export ESP-IDF themselves using
-`workspace.local.toml`. For `idf.py` by hand, run `. "$IdfDir\export.ps1"`
-first, with `$env:IDF_TOOLS_PATH` (and `$env:PATH` if `esp_idf.python` is set)
-matching your setup.
+For `idf.py` by hand, run `python tools/devenv.py s3 -- idf.py` with the
+desired arguments. The launcher and validator use the same IDF export.
 
 ## Native Linux
 
@@ -226,7 +224,7 @@ git clone -b v5.5.2 --recursive --depth 1 --shallow-submodules https://github.co
 ~/esp/v5.5.2/esp-idf/install.sh esp32s3
 ```
 
-To put it elsewhere, set `esp_idf.path` in `workspace.local.toml` (see
+To put it elsewhere, set `esp_idf.path` in the machine config (see
 [workspace.example.toml](workspace.example.toml)) or `IDF_PATH`.
 
 ### 4. Optional tools
@@ -235,13 +233,12 @@ To put it elsewhere, set `esp_idf.path` in `workspace.local.toml` (see
 - **ROS 2:** `sudo sh tools/setup_linux.sh ros`.
 - **The guide:** Node 22, as in `guide/.nvmrc` (for example with
   [nvm](https://github.com/nvm-sh/nvm): `nvm install` in `guide/`).
-- **Bench:** copy `docs/bench.example.toml` to `bench.local.toml` as
-  [bench.md](bench.md) says.
+- **Bench:** follow [the bench inventory instructions](bench.md#hil-runner-and-recovery).
 
 ### 5. Check
 
 ```bash setup-linux check
-python3 tools/doctor.py --for all
+python3 tools/doctor.py --for setup
 ```
 
 Every line should be `ok` or `info`. Then run the checks; on Linux, export
@@ -262,7 +259,7 @@ The doctor's `fix:` line names the command. Known cases:
   Python, or under another tools folder than the one export uses. Point
   `esp_idf.tools_path` at the folder that has `python_env`, and
   `esp_idf.python` at the Python that built it (for example
-  `C:/Espressif/tools/idf-python/3.11.2`), in `workspace.local.toml`. An
+  `C:/Espressif/tools/idf-python/3.11.2`), in the machine config. An
   `IDF_TOOLS_PATH` variable comes before the file, so clear it if it names
   another folder and open a new terminal (or restart VS Code) so running shells
   stop inheriting the old value.
