@@ -11,6 +11,16 @@ SECTIONS
     . = ALIGN(4);
   } >FLASH_LOADER
 
+  /* The loader descriptor (boot ABI) at its fixed offset from memory_map.json,
+     which the app and bench_fw.py read. */
+  .loader_descriptor ORIGIN(FLASH_LOADER) + __LOADER_DESCRIPTOR_OFFSET :
+  {
+    KEEP(*(.loader_descriptor))
+  } >FLASH_LOADER
+  ASSERT(ADDR(.isr_vector) + SIZEOF(.isr_vector) <= ADDR(.loader_descriptor),
+         "the loader vector table runs into the loader descriptor")
+  ASSERT(SIZEOF(.loader_descriptor) == 12, "the loader descriptor must be linked once, 12 bytes")
+
   .text :
   {
     . = ALIGN(4);

@@ -25,16 +25,21 @@ def app(version=VERSION, board=4, elf=ELF, stamped=True):
     return stamper.stamp(image, elf) if stamped else image
 
 
+def loader_image(boot_abi=1):
+    """A loader image with its descriptor at 0x400."""
+    return bytes(0x400) + package_h723.LOADER_MAGIC + bytes((1, boot_abi, 0, 0)) + b'\x01' * 64
+
+
 class BuildDir:
     """A fake normal H723 build directory."""
 
-    def __init__(self, root, *, image=None, mode='off', loader=b'\x01' * 64):
+    def __init__(self, root, *, image=None, mode='off', loader=None):
         self.path = Path(root) / 'build'
         self.path.mkdir()
         image = app() if image is None else image
         (self.path / 'drivelink_h723_app.bin').write_bytes(image)
         (self.path / 'drivelink_h723_app.elf').write_bytes(ELF)
-        (self.path / 'drivelink_h723_loader.bin').write_bytes(loader)
+        (self.path / 'drivelink_h723_loader.bin').write_bytes(loader_image() if loader is None else loader)
         (self.path / 'drivelink_h723_loader.elf').write_bytes(b'\x7fELFloader')
         (self.path / 'drivelink_h723_app.bin.mode').write_text(
             f'{mode}\n{hashlib.sha256(image).hexdigest()}\n', encoding='utf-8')
@@ -56,6 +61,12 @@ class SlotsTest(unittest.TestCase):
     def test_reads_the_repo_memory_map(self):
         layout = package_h723.slots(json.loads(package_h723.MEMORY_MAP.read_text(encoding='utf-8')))
         self.assertEqual(layout, {'loader': (0x08000000, 131072), 'app': (0x08020000, 917504)})
+
+    def test_reads_the_loader_descriptor_pairing(self):
+        mmap = json.loads(package_h723.MEMORY_MAP.read_text(encoding='utf-8'))
+        self.assertEqual(package_h723.pairing(mmap), (0x08000400, 1))
+        with self.assertRaises(Failure):
+            package_h723.pairing({'flash': mmap['flash']})
 
     def test_refuses_a_broken_map(self):
         for mmap in ({}, {'flash': {'loader': {'origin': '0x08000000'}}}, {'flash': None}):
@@ -87,7 +98,8 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(args['version'], VERSION)
         readme = (out / 'README.txt').read_text(encoding='utf-8')
         for text in ('development package', 'ota-upload drivelink-h723-app.bin',
-                     '-w drivelink-h723-app.bin 0x08020000', 'K1'):
+                     '-w drivelink-h723-app.bin 0x08020000', 'K1', 'boot ABI 1 or later', '0x08000400',
+                     '15 blinks'):
             self.assertIn(text, readme)
         sums = dict(reversed(line.split('  ')) for line in
                     (out / 'SHA256SUMS').read_text(encoding='utf-8').splitlines())
@@ -108,6 +120,8 @@ class PackageTest(unittest.TestCase):
             'bench image': (dict(mode='crash'), VERSION, 'normal app'),
             'oversized loader': (dict(loader=bytes(131073)), VERSION, 'slot holds'),
             'empty loader': (dict(loader=b''), VERSION, 'slot holds'),
+            'loader without a descriptor': (dict(loader=b'\x01' * 2048), VERSION, 'no loader descriptor'),
+            'loader of another boot ABI': (dict(loader=loader_image(2)), VERSION, 'declares boot ABI 2'),
             'other ELF': (dict(image=app(elf=ELF + b'x')), VERSION, 'disagree'),
         }
         for name, (build_args, full, message) in cases.items():

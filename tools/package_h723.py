@@ -6,8 +6,9 @@
 Run it after the normal H723 build (validate.py's fw-h723-package check does
 both). It checks that the app is the normal image (not a bench startup test),
 that its stamped DriveLink descriptor names the WeAct MiniSTM32H723, this
-checkout's full version and the app ELF's SHA-256, and that the loader and the
-app fit their flash slots. Then it writes
+checkout's full version and the app ELF's SHA-256, that the loader declares the
+boot ABI memory_map.json names, and that the loader and the app fit their flash
+slots. Then it writes
 build/firmware-h723/drivelink-h723-firmware-<version>/:
 
   drivelink-h723-loader.bin   the loader, flashed at the start of flash over DFU
@@ -78,6 +79,29 @@ def slots(mmap):
         raise Failure(f'memory_map.json has no usable flash slots: {error}') from error
 
 
+# The loader descriptor (stm32_boot/loader_descriptor.hpp): magic, format, boot ABI.
+LOADER_MAGIC = b'DLLOADR\n'
+
+
+def pairing(mmap):
+    """(descriptor flash address, boot ABI) from memory_map.json's loader_descriptor."""
+    try:
+        descriptor = mmap['loader_descriptor']
+        return (int(mmap['flash']['loader']['origin'], 0) + int(descriptor['offset']),
+                int(descriptor['boot_abi']))
+    except (KeyError, TypeError, ValueError) as error:
+        raise Failure(f'memory_map.json has no usable loader_descriptor: {error}') from error
+
+
+def check_loader(loader, offset, boot_abi):
+    """The loader image must carry a descriptor declaring `boot_abi` at `offset`."""
+    found = loader[offset:offset + len(LOADER_MAGIC) + 2]
+    if found[:len(LOADER_MAGIC)] != LOADER_MAGIC or len(found) < len(LOADER_MAGIC) + 2 or not found[-2]:
+        raise Failure(f'the loader has no loader descriptor at offset {offset:#x}; rebuild the loader')
+    if found[-1] != boot_abi:
+        raise Failure(f'the loader declares boot ABI {found[-1]}, memory_map.json {boot_abi}; rebuild the loader')
+
+
 def package_name(full):
     return f'drivelink-h723-firmware-{full}'
 
@@ -91,8 +115,9 @@ def check_mode(build, app):
                       'rebuild with DRIVELINK_H723_BENCH_STARTUP=off')
 
 
-def readme(full, layout):
+def readme(full, layout, pair):
     loader, app = layout['loader'][0], layout['app'][0]
+    descriptor, boot_abi = pair
     return f"""DriveLink firmware {full} for the WeAct MiniSTM32H723
 
 This is a development package. The board enumerates with shared development
@@ -102,14 +127,17 @@ A new or erased board: enter ROM DFU (hold BOOT0 while pressing NRST), then
 flash the loader and the app with STM32CubeProgrammer:
   STM32_Programmer_CLI -c port=USB1 -e all -w drivelink-h723-loader.bin {loader:#010x} -v -w drivelink-h723-app.bin {app:#010x} -v -s {loader:#010x}
 
-A board already running DriveLink: update the app over OTA. The loader keeps
-the previous app and rolls back if the new one is not confirmed:
+A board already running DriveLink: update the app over OTA if its loader
+declares boot ABI {boot_abi} or later (the loader descriptor at {descriptor:#010x}); a
+loader from an earlier build needs the full flash above once. The loader
+keeps the previous app and rolls back if the new one is not confirmed:
   drivelink-cli --endpoint serial://PORT ota-upload drivelink-h723-app.bin
 or the GUI's Device page. From the repository, tools/bench_fw.py h723
 --app-only --via-port PORT does the same and falls back to DFU.
 
 Recovery: an app that does not start leaves the loader blinking a code (2
-blinks: no valid app). Hold K1 for 2 s to enter ROM DFU, or hold BOOT0 while
+blinks: no valid app). 15 blinks come from the app: the loader is older than
+it needs; NRST after an OTA rolls back, otherwise flash the loader with it. Hold K1 for 2 s to enter ROM DFU, or hold BOOT0 while
 pressing NRST, and flash again. The ELF files decode a crash record
 (python tools/jtag.py decode). SHA256SUMS lists every file's SHA-256.
 """
@@ -129,7 +157,9 @@ def write_text(path, text):
 
 def build_package(build, out_root, full):
     mmap_text = MEMORY_MAP.read_text(encoding='utf-8')
-    layout = slots(json.loads(mmap_text))
+    mmap = json.loads(mmap_text)
+    layout = slots(mmap)
+    pair = pairing(mmap)
     for stem, _, slot in PARTS:
         for suffix in ('.bin', '.elf'):
             if not (build / f'{stem}{suffix}').is_file():
@@ -138,6 +168,7 @@ def build_package(build, out_root, full):
         size = (build / f'{stem}.bin').stat().st_size
         if not 0 < size <= layout[slot][1]:
             raise Failure(f'{stem}.bin is {size} bytes; the {slot} slot holds {layout[slot][1]}')
+    check_loader((build / 'drivelink_h723_loader.bin').read_bytes(), pair[0] - layout['loader'][0], pair[1])
     app = (build / 'drivelink_h723_app.bin').read_bytes()
     check_mode(build, app)
     app_version, elf_sha = app_desc(app)
@@ -155,7 +186,7 @@ def build_package(build, out_root, full):
             shutil.copyfile(build / f'{stem}{suffix}', out / f'{name}{suffix}')
     write_text(out / 'memory_map.json', mmap_text)
     write_text(out / 'flash_args.json', json.dumps(flash_args(full, layout), indent=2) + '\n')
-    write_text(out / 'README.txt', readme(full, layout))
+    write_text(out / 'README.txt', readme(full, layout, pair))
     write_text(out / 'LICENSE.txt', (ROOT / 'LICENSE').read_text(encoding='utf-8'))
     write_text(out / 'NOTICE.txt', (ROOT / 'NOTICE').read_text(encoding='utf-8'))
     write_text(out / 'THIRD_PARTY_NOTICES.txt', NOTICES.read_text(encoding='utf-8'))

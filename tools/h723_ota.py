@@ -30,6 +30,12 @@ UPLOAD_TIMEOUT_S = 600
 RECONNECT_TIMEOUT_S = 60
 
 
+# An OTA cannot read the loader, so the new app checks it at boot (README "Loader and app pairing").
+LOADER_TOO_OLD_HINT = ('If the LED shows 15 blinks, the loader is older than the app needs (LoaderTooOld): NRST '
+                       'rolls back to the previous app, then flash the loader with the app over ROM DFU '
+                       '(bench_fw.py h723 --erase).')
+
+
 class OtaUnavailable(RuntimeError):
     """The app cannot take an OTA update; nothing was written."""
 
@@ -126,7 +132,7 @@ def ota_update(device, image_path, elf_sha, *, log=None, check=None):
     except (AssertionError, RuntimeError, ValueError) as error:
         raise OtaFailed(f'the upload finished but the board could not be verified afterwards: '
                         f'{str(error)[:300]}. It may run the new image in the other slot; check '
-                        '`drivelink-cli ota-status` before flashing again') from error
+                        '`drivelink-cli ota-status` before flashing again. ' + LOADER_TOO_OLD_HINT) from error
     expected_slot = 1 - before['running_slot']
     if (after['elf_sha256'].lower() != elf_sha.lower() or after['pending_confirm'] or after['state'] != 0
             or after['running_slot'] != after['boot_slot'] or after['running_slot'] != expected_slot):

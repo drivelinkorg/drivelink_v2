@@ -1,6 +1,7 @@
 """Hardware-free checks of bench flashing isolation and fail-closed guards."""
 import contextlib
 import hashlib
+import json
 import io
 from pathlib import Path
 import struct
@@ -340,7 +341,8 @@ class H723BenchTest(unittest.TestCase):
         (self.h723 / 'memory_map.json').write_text(
             '{"flash_sector_bytes":131072,'
             '"flash":{"loader":{"origin":"0x08000000","size_bytes":131072},'
-            '"app":{"origin":"0x08020000","size_bytes":917504}}}\n',
+            '"app":{"origin":"0x08020000","size_bytes":917504}},'
+            '"loader_descriptor":{"offset":1024,"boot_abi":1}}\n',
             encoding='utf-8',
         )
         self.prog = self.root / 'STM32_Programmer_CLI.exe'
@@ -348,6 +350,8 @@ class H723BenchTest(unittest.TestCase):
         self.s3_lock = self.root / 'hil' / 'bench.lock'
         self.h723_lock = self.root / 'hil' / 'bench-h723.lock'
         self.calls = []
+        # What the fake programmer reads at the loader descriptor: a boot ABI 1 loader.
+        self.loader = bench_fw.H723_LOADER_MAGIC + bytes((1, 1, 0, 0))
         for name, value in [('H723_FIRMWARE', self.h723), ('OUT', self.root / 'logs')]:
             patch = mock.patch.object(bench_fw, name, value)
             patch.start()
@@ -369,8 +373,17 @@ class H723BenchTest(unittest.TestCase):
             app.with_suffix('.bin.mode').write_text(
                 f'{mode}\n{hashlib.sha256(app.read_bytes()).hexdigest()}\n', encoding='utf-8')
 
+    def read_loader(self, step):
+        """A fake `-u` loader read: write `self.loader` where the command asks for it."""
+        argv = step.argv
+        if step.title == 'read-loader':
+            at = argv.index('-u')
+            self.assertEqual(argv[at + 1:at + 3], ['0x08000400', '12'])
+            Path(argv[at + 3]).write_bytes(self.loader)
+
     def fake_run_step(self, name, step, log, verbose):
         self.calls.append(step)
+        self.read_loader(step)
         if step.title == 'build':
             bdir = self.h723 / 'build'
             bdir.mkdir(parents=True, exist_ok=True)
@@ -420,11 +433,14 @@ class H723BenchTest(unittest.TestCase):
                 app.write_bytes(blob + b'changed after preflight')
                 with self.assertRaises(bench_fw.FlashNotStarted):
                     flash.write(0, image)
-                run.assert_called_once()
+                self.assertEqual([c.args[1].title for c in run.call_args_list], ['read-loader', 'flash-app'])
 
     def keep_writes(self, name, step, log, verbose=False):
         """A fake `run_step`: keep the bytes of each `-w` file, which exist only during the call."""
         argv = step.argv
+        self.read_loader(step)
+        if step.title == 'read-loader':
+            return
         self.written = {argv[i + 1]: Path(argv[i + 1]).read_bytes() for i, arg in enumerate(argv) if arg == '-w'}
 
     def assert_head_last(self, command, blob):
@@ -918,6 +934,119 @@ class H723BenchTest(unittest.TestCase):
         rc, message = self.run_h723('--app-only', '--dry-run')
         self.assertEqual(rc, 0)
         self.assertIn('-DDRIVELINK_H723_BENCH_STARTUP=off', message)
+
+    def test_h723_loader_boot_abi_reads_the_descriptor_and_zero_otherwise(self):
+        good = bench_fw.H723_LOADER_MAGIC + bytes((1, 3, 0, 0))
+        self.assertEqual(bench_fw.h723_loader_boot_abi(good), 3)
+        # A loader from before the descriptor has code there; erased flash, a short read and any
+        # damaged field read as no descriptor.
+        self.assertEqual(bench_fw.h723_loader_boot_abi(bytes.fromhex('80b500af024b1b6801020000')), 0)
+        self.assertEqual(bench_fw.h723_loader_boot_abi(b'\xff' * 12), 0)
+        self.assertEqual(bench_fw.h723_loader_boot_abi(good[:11]), 0)
+        for index in (0, 7):
+            with self.subTest(index=index):
+                damaged = bytearray(good)
+                damaged[index] ^= 1
+                self.assertEqual(bench_fw.h723_loader_boot_abi(bytes(damaged)), 0)
+        self.assertEqual(bench_fw.h723_loader_boot_abi(bench_fw.H723_LOADER_MAGIC + bytes((0, 3, 0, 0))), 0)
+        # A later format keeps the first ten bytes and may use the last two.
+        self.assertEqual(bench_fw.h723_loader_boot_abi(bench_fw.H723_LOADER_MAGIC + bytes((2, 3, 0x5A, 0xA5))), 3)
+
+    def test_h723_app_only_reads_the_loader_first_and_refuses_an_older_one(self):
+        rc, out = self.run_h723('--app-only', '--port', 'USB2')
+        self.assertEqual(rc, 0, out)
+        titles = [s.title for s in self.calls]
+        self.assertEqual(titles[-2:], ['read-loader', 'flash'])
+        self.assertEqual(self.calls[-2].argv[:3], [str(self.prog), '-c', 'port=USB2'])
+        self.assertFalse((bench_fw.OUT / 'h723-loader-descriptor.bin').exists())
+
+        for loader, have in ((bytes.fromhex('80b500af024b1b6801020000'), 'no loader descriptor'),
+                             (bench_fw.H723_LOADER_MAGIC + bytes((1, 0, 0, 0)), 'no loader descriptor')):
+            with self.subTest(have=have):
+                self.calls.clear()
+                self.loader = loader
+                rc, out = self.run_h723('--app-only', '--port', 'USB2')
+                self.assertEqual(rc, 1)
+                self.assertIn(have, out)
+                self.assertIn('needs boot ABI 1', out)
+                self.assertIn('h723 --erase --port USB2', out)
+                self.assertNotIn('flash', [s.title for s in self.calls])
+
+        # A newer build needs a newer loader than the board has.
+        mmap = json.loads((self.h723 / 'memory_map.json').read_text(encoding='utf-8'))
+        mmap['loader_descriptor']['boot_abi'] = 2
+        (self.h723 / 'memory_map.json').write_text(json.dumps(mmap), encoding='utf-8')
+        self.loader = bench_fw.H723_LOADER_MAGIC + bytes((1, 1, 0, 0))
+        self.calls.clear()
+        rc, out = self.run_h723('--app-only')
+        self.assertEqual(rc, 1)
+        self.assertIn('declares boot ABI 1; this app needs boot ABI 2', out)
+        self.assertIn('h723 --erase\n', out)
+        self.assertNotIn('flash', [s.title for s in self.calls])
+
+        # A full flash writes the loader too, so it reads nothing first.
+        self.calls.clear()
+        rc, out = self.run_h723('--erase')
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn('read-loader', [s.title for s in self.calls])
+
+    def test_h723_app_only_dry_run_shows_the_loader_read(self):
+        rc, out = self.run_h723('--app-only', '--dry-run')
+        self.assertEqual(rc, 0)
+        self.assertIn('-u 0x08000400 12', out)
+        self.assertIn('boot ABI 1 or later', out)
+        rc, out = self.run_h723('--erase', '--dry-run')
+        self.assertEqual(rc, 0)
+        self.assertNotIn('-u 0x08000400', out)
+
+    def test_hil_h723_flash_refuses_an_older_loader_before_writing(self):
+        image = self.h723_app()
+        uid = self.UID.hex()
+        board = mock.Mock(device_id=uid)
+        board.protocol.resolve.return_value = 'COM10'
+        device = mock.Mock(cli_path='cli.exe', env={})
+        device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4)
+        device.return_value = {'arm_state': 0}
+        self.loader = b'\xff' * 12
+        with self.lock.BenchLock(self.h723_lock) as lock:
+            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
+                                        bench_fw.h723_memory_map(self.h723),
+                                        hashlib.sha256(image.path.read_bytes()).hexdigest())
+            with mock.patch.object(bench_fw, 'h723_enter_dfu', return_value=('USB2', 'matched')), \
+                    mock.patch.object(runner, 'run_step', side_effect=self.keep_writes) as run:
+                # Not FlashNotStarted: the board was left in ROM DFU.
+                with self.assertRaises(bench_fw.H723LoaderTooOld) as raised:
+                    flash.write(0, image)
+                self.assertNotIsInstance(raised.exception, bench_fw.FlashNotStarted)
+                self.assertEqual([c.args[1].title for c in run.call_args_list], ['read-loader'])
+                self.assertIn('sn=matched', run.call_args.args[1].argv)
+        # The split parts are gone even though nothing was written.
+        self.assertEqual(sorted(p.name for p in self.root.glob('normal.*.bin')), [])
+
+    def test_hil_h723_flash_reads_no_loader_for_a_memory_map_from_before_boot_abis(self):
+        # A HIL recovery record pins the memory map of its run; one from before boot ABIs has no
+        # loader_descriptor, and its app checks no loader.
+        image = self.h723_app()
+        uid = self.UID.hex()
+        board = mock.Mock(device_id=uid)
+        board.protocol.resolve.return_value = 'COM10'
+        device = mock.Mock(cli_path='cli.exe', env={})
+        device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4)
+        device.return_value = {'arm_state': 0}
+        mmap = bench_fw.h723_memory_map(self.h723)
+        del mmap['loader_descriptor']
+        with self.lock.BenchLock(self.h723_lock) as lock:
+            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock, mmap,
+                                        hashlib.sha256(image.path.read_bytes()).hexdigest())
+            with mock.patch.object(bench_fw, 'h723_enter_dfu', return_value=('USB2', 'matched')), \
+                    mock.patch.object(runner, 'run_step', side_effect=self.keep_writes) as run:
+                flash.write(0, image)
+                self.assertEqual([c.args[1].title for c in run.call_args_list], ['flash-app'])
+        self.assertIn('predates boot ABIs', (self.root / 'flash.log').read_text(encoding='utf-8'))
+
+    def test_h723_hold_help_names_the_app_hold_on_an_old_loader(self):
+        self.assertIn('15 blinks', bench_fw.H723_HOLD_HELP)
+        self.assertIn('--erase', bench_fw.H723_HOLD_HELP)
 
     def test_h723_no_build_checks_cache_and_image_stamp_for_all_modes(self):
         for mode in ('off', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall'):

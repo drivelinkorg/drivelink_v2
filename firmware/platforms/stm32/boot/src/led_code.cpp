@@ -45,6 +45,8 @@ uint8_t blinkCountForCode(LedCode code) {
             return 10u;
         case LedCode::LoaderNoAppNorFail:
             return 14u;
+        case LedCode::LoaderTooOld:
+            return 15u;
     }
     return 9u;
 }

@@ -75,6 +75,8 @@ string(JSON MM_APP_STACK_BYTES    GET "${_mm_json}" "main_stack" "app_bytes")
 string(JSON MM_HANDOFF_OFFSET     GET "${_mm_json}" "handoff_offset")
 string(JSON MM_ECC_FLUSH_OFFSET   GET "${_mm_json}" "ecc_flush_offset")
 string(JSON MM_CRASH_COUNTER_OFFSET GET "${_mm_json}" "crash_counter_offset")
+string(JSON MM_LOADER_DESCRIPTOR_OFFSET GET "${_mm_json}" "loader_descriptor" "offset")
+string(JSON MM_BOOT_ABI GET "${_mm_json}" "loader_descriptor" "boot_abi")
 
 # Validate memory_map.json layout invariants at configure time (D-85).
 if(NOT MM_FLASH_SECTOR_BYTES EQUAL 131072)
@@ -125,6 +127,14 @@ math(EXPR MM_SRAM4_RESERVED_BYTES "${MM_CRASH_COUNTER_OFFSET} + 16")
 if(NOT _crash_counter_mod EQUAL 0 OR MM_CRASH_COUNTER_OFFSET LESS MM_SRAM4_HANDOFF_RESERVED_BYTES OR
    MM_SRAM4_RESERVED_BYTES GREATER MM_RAM_SRAM4_RET_SIZE)
     message(FATAL_ERROR "crash_counter_offset must be word aligned, after the handoff backup and within SRAM4_RET")
+endif()
+
+# The loader descriptor sits in sector 0 after the loader's vector table; the
+# boot ABI is the loader-app contract version (README "Loader and app pairing").
+math(EXPR _loader_descriptor_mod "${MM_LOADER_DESCRIPTOR_OFFSET} % 4")
+if(NOT _loader_descriptor_mod EQUAL 0 OR MM_LOADER_DESCRIPTOR_OFFSET LESS 64 OR
+   MM_LOADER_DESCRIPTOR_OFFSET GREATER 4096 OR MM_BOOT_ABI LESS 1 OR MM_BOOT_ABI GREATER 255)
+    message(FATAL_ERROR "loader_descriptor needs a word-aligned offset in 64..4096 and a boot_abi in 1..255")
 endif()
 
 math(EXPR _loader_stack_mod "${MM_LOADER_STACK_BYTES} % 8")

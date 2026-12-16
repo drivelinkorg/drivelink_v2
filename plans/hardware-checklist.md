@@ -892,6 +892,26 @@ Still by hand after M9c: a real USB power cut during an install, standalone
 BOOT0 recovery, the K1 hold into ROM DFU, and the M9a loader checks only the
 bench shows.
 
+## H723 loader and app pairing (boot ABI 1)
+
+Deferred: not run on the bench yet. Unloaded and pinless; each flash needs
+the user's per-run approval
+([pairing](../firmware/targets/stm32h723/README.md#loader-and-app-pairing)).
+The WeAct's current loader predates the descriptor, so the first step is the
+full flash it needs anyway.
+
+- **Refusal over DFU:** with a loader from before boot ABI 1 on the board,
+  `bench_fw.py h723 --app-only --via-port COM10 --dfu` reads `0x08000400`
+  over ROM DFU, refuses with "no loader descriptor", writes nothing, and
+  leaves the board in ROM DFU. The read must not take the board out of ROM
+  DFU, so `bench_fw.py h723 --erase` then flashes both images without K1.
+- **Pairing accepted:** after that full flash, the same app-only command
+  reads boot ABI 1, writes the app, and the board runs the heartbeat.
+- **App hold:** with a pre-ABI-1 loader written over DFU
+  (`--loader-only --erase`, a build from before this change), a new app
+  written app-only by `STM32_Programmer_CLI` holds on 15 blinks for at least
+  30 s without a reset or the 8-blink hold, and K1 for 2 s reaches ROM DFU.
+  A full flash restores the board.
 ## M10a H723 bare pin cases
 
 Ran on 2026-12-16, both pass at `d45a257` and `fe0b43d` under per-run

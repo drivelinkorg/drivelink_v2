@@ -106,6 +106,7 @@ placed in static DTCM `.bss` outside the MSP region.
 | 9 blinks | `CrashOther` (`Assert`) |
 | 10 blinks | `LoaderImageCorrupt` (the installed app fails its check and no NOR copy could restore it) |
 | 14 blinks | `LoaderNoAppNorFail` (no valid app and the external NOR did not answer) |
+| 15 blinks | `LoaderTooOld`, shown by the app: the loader that launched it declares an older boot ABI than the app needs (see [Loader and app pairing](#loader-and-app-pairing)) |
 | Steady `400 ms` on, `100 ms` off | `UpdateInstalling` (the loader is copying an update into internal flash) |
 | Steady `100 ms` on, `400 ms` off | `UpdateRollingBack` (the loader is restoring the previous app) |
 | Fast 10 Hz (`50 ms` on/off) | `DfuArming` (K1 held `1.5–2.0 s`; hold `>= 2.0 s` requests ROM DFU + resets). Also the `0.5 s` window after an NRST that ends a hold: a second NRST inside it requests ROM DFU (D-150) |
@@ -164,6 +165,43 @@ app over OTA when the board allows it and fall back to ROM DFU otherwise
 (D-146). DFU keeps the logical slot. `tools/package_h723.py` builds the
 development package; it uses the shared test VID/PID, so it is not a
 release artifact (D-105).
+
+## Loader and app pairing
+
+The loader keeps a 12-byte loader descriptor at `loader_descriptor.offset`
+(`0x08000400`) in sector 0, after its vector table: the magic `DLLOADR\n`,
+format 1, its boot ABI and two zero bytes
+([loader_descriptor.hpp](../../platforms/stm32/boot/include/stm32_boot/loader_descriptor.hpp)).
+Readers check only the magic, a nonzero format and the boot ABI. A later
+format must keep the first ten bytes as they are and may use the last two,
+so apps built earlier still read the ABI.
+The boot ABI, `loader_descriptor.boot_abi` in `memory_map.json`, numbers
+the loader-app contract: the handoff record and its flags, the IWDG and the
+peripheral state at launch, and the startup guard. Raise it when an app
+built after the change cannot run under a loader built before it. A loader
+keeps the older contracts, so it runs any app that needs its ABI or a lower
+one.
+
+Before it touches the IWDG, the clocks or the NOR, the app reads the
+descriptor of the loader that launched it. A loader from before the
+descriptor (boot ABI 0) or with a lower ABI makes the app hold on
+`LoaderTooOld` (15 blinks). It refreshes the IWDG, so the code stays up and
+the startup guard counts no failure. K1 for two seconds still enters ROM DFU.
+NRST after an OTA install rolls back to the previous app, because the app
+never confirmed. An app written over DFU needs the loader written with it:
+`bench_fw.py h723 --erase`.
+
+`bench_fw.py h723 --app-only` (with `--port` or `--via-port --dfu`) and the
+HIL DFU writer read the descriptor over ROM DFU before they write anything.
+If the loader is too old, they stop with the board still in ROM DFU and name
+the full flash to run. An app-only update over OTA cannot read sector 0;
+there the app's hold is the guard.
+
+Boot ABI 1 is the first numbered contract. Before it, an app built after M9c
+(`1c674ab`) held at 8 blinks under the V9 loader (`2aa6a2a`, before M9c) on
+the bench, after three watchdog resets, and a full flash fixed it. The code
+showed no cause, and the bench check was not repeated. Every board needs one
+full flash to get a loader with the descriptor.
 
 ## Startup and USB CDC
 
