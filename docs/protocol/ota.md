@@ -1,4 +1,4 @@
-# OTA (core v13, family 0x09)
+# OTA (core v14, family 0x09)
 
 OTA uses ordinary core requests/replies, with the core version/sequence/family/
 op header and result/detail. Integers are little-endian. There is no separate
@@ -17,7 +17,7 @@ encrypted: SHA-256 checks integrity, not authenticity.
 | STATUS 6 | empty | 89 bytes, below |
 
 Exact lengths are required. WRITE length is 1..512; size is 1..slot capacity
-(4 MiB on the S3, 917,504 bytes on the H723). An overrun is rejected, never clamped. Response space is checked
+(0x1F0000 on the 4 MB S3 table; a board still on the F9 16 MB table reports 4 MiB; 917,504 bytes on the H723). An overrun is rejected, never clamped. Response space is checked
 before any side effect. All mutations require disarmed, even ABORT/CONFIRM.
 STATUS is read-only and works armed and in safe mode. OTA needs no loop or
 working module and can repair firmware while the core is in safe mode.
@@ -72,7 +72,7 @@ acceptance, not proof of commit or reboot. Query STATUS after an uncertain
 outcome; never automatically repeat REBOOT. Other reset paths, including
 EXIT_SAFE_MODE, do not commit a prepared image; a physical reset before commit
 keeps the confirmed baseline. The new app boots pending confirmation.
-The host reconnects, checks GET_INFO/core v13, the running slot, and the MCU,
+The host reconnects, checks GET_INFO/core v14, the running slot, and the MCU,
 board ID, `hwcaps` hash and full ELF hash against its uploaded app descriptor,
 then sends CONFIRM. If GET_INFO shows `layout_invalid` (flag bit 1) set after
 the reboot when it was clear before the upload, automatic confirmation holds
@@ -132,19 +132,31 @@ portable error category, raw backend error and stage. Categories match
 
 ## App descriptor
 
-The first 4,096 bytes contain exactly one complete 88-byte DriveLink descriptor.
+The first 4,096 bytes contain exactly one complete 104-byte DriveLink descriptor.
 The decoder finds it by its eight-byte magic `44 4C 41 50 50 00 0D 0A`, followed by:
 
 ```text
-format u8 (1) | mcu_kind u8 | board_id u16 | hwcaps_hash u32
-firmware_version[32] (NUL-terminated) | build_id[8] | elf_sha256[32]
+format u8 (2) | mcu_kind u8 | board_id u16 | hwcaps_hash u32
+firmware_version[32] (NUL-terminated) | build_id[8] | elf_sha256[32] | image[16]
 ```
+
+`image` is the image name, NUL-padded: 1–16 printable ASCII bytes without
+spaces, then zeros (`esp32s3`, `esp32s3-r8-xip`, `esp32s3-r2-xip`, `stm32h723`).
+The ESP-IDF build takes it from `CONFIG_DRIVELINK_IMAGE_NAME`, which each S3
+image's sdkconfig fragment sets; the H723 build has one fixed name. Format 2
+replaced the 88-byte format 1 without a fallback. A device running format 1
+firmware refuses a format 2 file, and a format 2 host refuses a format 1 file,
+so each board moves to format 2 firmware by one USB flash; OTA works from then on.
 
 The MCU and board use values from the `hwcaps` registry. The build ID is the
 first eight bytes of the ELF SHA-256. GET_INFO renders it as 16 hex characters.
 The file SHA, ELF SHA and ESP image digest represent three different byte ranges.
 The SDK checks the descriptor and live device identity before upload. A change
-to the capability table is allowed when MCU and board ID match. The SDK uses
+to the capability table is allowed when MCU and board ID match. When the file's
+image name differs from the one GET_INFO reports, the SDK passes a warning to
+the caller and still uploads: an image that does not suit the board fails at
+boot and rolls back. The CLI prints it and adds `image_warning` to its JSON;
+the GUI shows it in the update dialog. The SDK uses
 the advertised slot capacity. On S3 the build stamps the descriptor immediately
 after `esp_app_desc_t`, and the ESP and DriveLink fields share the ELF SHA-256.
 ESP-IDF remains the authoritative S3 chip and revision validator.
@@ -185,9 +197,19 @@ install is confirmed only by the user, and a roll back is one explicit REBOOT.
 
 ## Partition table and simulator
 
-`firmware/targets/esp32s3/partitions.csv` retains NVS at 0x9000/0x6000. Otadata is at
-0xF000/0x2000, phy_init at 0x11000/0x1000, ota_0 at 0x20000/4 MiB and ota_1 at
-0x420000/4 MiB. Flash is 16 MiB; rollback is enabled; there is no factory slot.
+`firmware/targets/esp32s3/partitions.csv` is the 4 MB table every ESP32-S3 image
+uses. It retains NVS at 0x9000/0x6000. Otadata is at 0xF000/0x2000, phy_init at
+0x11000/0x1000, ota_0 at 0x20000/0x1F0000 and ota_1 at 0x210000/0x1F0000. The
+flash setting is 4 MB; flash beyond it stays unused. Rollback is enabled; there
+is no factory slot.
+
+OTA never rewrites the partition table. A board flashed with the earlier F9
+table (two 4 MiB slots at 0x20000 and 0x420000 on 16 MB) keeps it through OTA
+and reports its own slot capacity; a USB flash moves it to the 4 MB table.
+`bench_fw.py normal` (or flashing the parts) keeps NVS; writing the merged
+image at 0x0 erases it, because the merged image fills the gaps with 0xFF.
+V9 verified that a 4 MB-configured app could be written to, boot and be
+confirmed from `ota_1` at 0x420000 behind the 16 MB table, with NVS preserved.
 Initial migration requires UART flashing of bootloader/table/app/initial
 otadata without erasing NVS. The first baseline must be verified VALID before
 testing OTA. Existing A/B configuration formats are unchanged.

@@ -13,18 +13,18 @@ constexpr std::array<PinOverlay, 22> kOverlays{ {
     {0x03U, pin_flag::kStrap | pin_flag::kUnsafeAtReset, "JTAG_STRAP"}, // GPIO3
     {0x13U, pin_flag::kReserved, "USB_D-"}, // GPIO19
     {0x14U, pin_flag::kReserved, "USB_D+"}, // GPIO20
-    {0x1AU, pin_flag::kReserved, "SPICS1"}, // GPIO26
+    {0x1AU, pin_flag::kNone, "SPICS1", pin_group::kPsram}, // GPIO26
     {0x1BU, pin_flag::kReserved, "SPIHD"}, // GPIO27
     {0x1CU, pin_flag::kReserved, "SPIWP"}, // GPIO28
     {0x1DU, pin_flag::kReserved, "SPICS0"}, // GPIO29
     {0x1EU, pin_flag::kReserved, "SPICLK"}, // GPIO30
     {0x1FU, pin_flag::kReserved, "SPIQ"}, // GPIO31
     {0x20U, pin_flag::kReserved, "SPID"}, // GPIO32
-    {0x21U, pin_flag::kReserved, "SPIIO4"}, // GPIO33
-    {0x22U, pin_flag::kReserved, "SPIIO5"}, // GPIO34
-    {0x23U, pin_flag::kReserved, "SPIIO6"}, // GPIO35
-    {0x24U, pin_flag::kReserved, "SPIIO7"}, // GPIO36
-    {0x25U, pin_flag::kReserved, "SPIDQS"}, // GPIO37
+    {0x21U, pin_flag::kNone, "SPIIO4", pin_group::kOctal}, // GPIO33
+    {0x22U, pin_flag::kNone, "SPIIO5", pin_group::kOctal}, // GPIO34
+    {0x23U, pin_flag::kNone, "SPIIO6", pin_group::kOctal}, // GPIO35
+    {0x24U, pin_flag::kNone, "SPIIO7", pin_group::kOctal}, // GPIO36
+    {0x25U, pin_flag::kNone, "SPIDQS", pin_group::kOctal}, // GPIO37
     {0x26U, pin_flag::kBoardUsed, "RGB_LED (v1.1)"}, // GPIO38
     {0x2BU, pin_flag::kLinkOnly, "U0TXD"}, // GPIO43
     {0x2CU, pin_flag::kLinkOnly, "U0RXD"}, // GPIO44

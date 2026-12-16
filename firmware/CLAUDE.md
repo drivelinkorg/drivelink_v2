@@ -37,7 +37,8 @@ Build/test commands, ESP-IDF setup, build traps and hardware commands are in
 - PSRAM stays caps-alloc only, never `SPIRAM_USE_MALLOC`; only capture's ring
   uses it, at CONFIG via `core_os::captureAlloc`. Keep atomics/shared state in
   internal RAM; use `core_os::lockFreeAtomic<T>()`, not `is_always_lock_free`.
-  XiP remains off in normal firmware.
+  XiP is off in the generic image and on in the r8-xip and r2-xip images
+  (`firmware/targets/esp32s3/sdkconfig.*`, `tools/s3_images.py`).
 - Exceptions and RTTI are disabled. Setup allocation failure is fatal, so
   `new` and `make_unique` are acceptable during setup.
 - Check IDF results and report failures with `esp_err_to_name`. No

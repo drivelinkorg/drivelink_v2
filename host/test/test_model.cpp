@@ -80,6 +80,7 @@ struct ModelPeer
             body.insert(body.end(),name.begin(),name.end()); // safe mode, no running loops
             u32(body, 0); // no link trial
             body.insert(body.end(), {1, 2, 1, 0}); u32(body, 123); body.push_back(1);
+            body.insert(body.end(), {0, p::kClosedGroupMask}); // no image name, every pin group closed
         }
         else if (family == 3)
         {

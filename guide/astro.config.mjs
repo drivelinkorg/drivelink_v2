@@ -40,6 +40,7 @@ export default defineConfig({
             { label: 'Start here', slug: 'start' },
             { label: 'Downloads', slug: 'downloads' },
             { label: 'Install from apt', slug: 'apt' },
+            { label: 'Choose a firmware image', slug: 'firmware-images' },
             { label: 'Flash in the browser', slug: 'flash' },
           ],
         },

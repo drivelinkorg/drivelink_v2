@@ -46,7 +46,7 @@ def exact(peer, count):
 
 
 INFO = (pack('B', V) + string('replay') + string('0123456789abcdef') + pack('IIHBBB', 123, 4096, 1024, 2, 0, 0)
-        + bytes.fromhex('0602444c00000100') + pack('IBBHIB', 0, 1, 2, 1, 123, 1))
+        + bytes.fromhex('0602444c00000100') + pack('IBBHIB', 0, 1, 2, 1, 123, 1) + pack('B', 7) + b'esp32s3' + pack('B', 3))
 REF = pack('BBH', 112, 0, 1)
 CAPTURE = (pack('BBBHIIB', 3, 1, 0, 1, 2, 1, 0) + bytes(4) + pack('BIIIIQB', 0, 0, 2, 1, 1000, 42, 1) + REF)
 EVENTS = [

@@ -126,6 +126,13 @@ Rectangle {
                 + qsTr("The device writes the inactive slot, reboots once into it and is confirmed after DriveLink checks the running build.")
             font: Theme.fontBodyDefault; color: Theme.textSecondary
         }
+        Text {
+            objectName: "otaImageWarning"
+            width: parent.width; wrapMode: Text.Wrap
+            visible: dialog.choosing && text.length > 0
+            text: dialog.choosing ? (dialog.choice.imageWarning || "") : ""
+            font: Theme.fontBodyStrong; color: Theme.stateFault
+        }
         T.CheckBox {
             id: unconfirmed
             objectName: "otaNoConfirm"

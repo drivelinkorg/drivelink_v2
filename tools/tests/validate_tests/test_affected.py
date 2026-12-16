@@ -23,7 +23,8 @@ class AffectedTest(unittest.TestCase):
              'protocol/defs/core.yaml', 'host/gui/main.cpp', 'host/ros/node.cpp', 'docs/development.md',
              'guide/index.md', 'plans/status.md', '.claude/skill.md', '.github/workflows/ci.yml',
              'tools/validate.py', 'tools/validation/config.py', 'tools/setup_linux.sh', 'tools/setup_windows.py',
-             'tools/apt_repo.py', 'tools/package_fw.py', 'tools/ci.Dockerfile', 'tools/ros.Dockerfile',
+             'tools/apt_repo.py', 'tools/package_fw.py', 'tools/s3_images.py', 'tools/ci.Dockerfile',
+             'tools/ros.Dockerfile',
              'README.md', 'host/test/installed_packages_smoke.py',
              'aux_controller/common/src/channel_bank.cpp', 'aux_controller/test/native/test_x.cpp',
              'aux_controller/test/support/src/fake_bus.cpp', 'aux_controller/targets/esp32s3/main/app_main.cpp',
@@ -88,12 +89,22 @@ class AffectedTest(unittest.TestCase):
 
     def test_firmware_app_selects_the_firmware_builds(self):
         selected_checks, jobs, _ = self.change('firmware/targets/esp32s3/main/app.cpp')
-        self.assertEqual(selected_checks, ['gen', 'fw-s3', 'fw-s3-package'])
+        self.assertEqual(selected_checks, ['gen', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
+        # firmware-package builds and packages all three images; firmware (the
+        # HIL test app) does not build the firmware app.
         self.assertEqual(self.running(jobs), {'native-tests', 'firmware-package'})
 
     def test_s3_partition_table_also_selects_hil_unit(self):
         selected_checks, _, _ = self.change('firmware/targets/esp32s3/partitions.csv')
-        self.assertEqual(selected_checks, ['gen', 'hil-unit', 'fw-s3', 'fw-s3-package'])
+        self.assertEqual(selected_checks, ['gen', 'hil-unit', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip',
+                                           'fw-s3-package'])
+
+    def test_the_image_table_selects_every_s3_image_build(self):
+        selected_checks, _, _ = self.change('tools/s3_images.py')
+        # hil-unit too: bench_fw.py checks each image's settings with it; guide: its
+        # download links name each image's zip.
+        self.assertEqual(selected_checks, ['gen', 'hil-unit', 'guide', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip',
+                                           'fw-s3-package'])
 
     def test_s3_notices_select_the_package_but_not_the_app(self):
         selected_checks, _, _ = self.change('firmware/targets/esp32s3/notices/notices.json')
@@ -394,7 +405,7 @@ class AffectedTest(unittest.TestCase):
     def test_the_cli_prints_one_json_line_and_filters_pr_matrices_to_amd64(self):
         self.change('firmware/targets/esp32s3/main/app.cpp')
         result, err = self.run_cli('base')
-        self.assertEqual(result['checks'], ['gen', 'fw-s3', 'fw-s3-package'])
+        self.assertEqual(result['checks'], ['gen', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
         self.assertFalse(result['jobs']['firmware'])
         self.assertTrue(result['jobs']['firmware-package'])
         self.assertFalse(result['jobs']['agent'])
@@ -599,7 +610,8 @@ class CiJobsTest(unittest.TestCase):
 
     def test_every_check_but_the_local_only_ones_runs_in_ci(self):
         in_ci = {name for spec in ci_affected.CI_JOBS.values() for name in spec.checks}
-        self.assertEqual(in_ci, {check.name for check in checks.CHECKS} - {'ros-jazzy', 'fw-s3'})
+        self.assertEqual(in_ci, {check.name for check in checks.CHECKS}
+                         - {'ros-jazzy', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip'})
 
     def test_firmware_matrix_drops_fw_and_release_keeps_firmware(self):
         include = self.jobs['firmware']['strategy']['matrix']['include']

@@ -14,9 +14,9 @@ ROOT = Path(__file__).resolve().parents[2]
 ELF = b'\x7fELF' + bytes(range(60))
 
 
-def placeholder(version=b'0.5.0+gabc1234', mcu=3, board=4):
-    desc = stamper.MAGIC + bytes([1, mcu]) + struct.pack('<HI', board, 0x12345678)
-    return desc + version.ljust(32, b'\0') + bytes(40)
+def placeholder(version=b'0.5.0+gabc1234', mcu=3, board=4, fmt=2, image_name=b'stm32h723'):
+    desc = stamper.MAGIC + bytes([fmt, mcu]) + struct.pack('<HI', board, 0x12345678)
+    return desc + version.ljust(32, b'\0') + bytes(40) + image_name.ljust(16, b'\0')
 
 
 def image(desc=None, at=0x2CC):
@@ -28,9 +28,10 @@ class StampTest(unittest.TestCase):
     def test_fills_build_id_and_elf_sha(self):
         stamped = stamper.stamp(image(), ELF)
         digest = hashlib.sha256(ELF).digest()
-        desc = stamped[0x2CC:0x2CC + 88]
+        desc = stamped[0x2CC:0x2CC + 104]
         self.assertEqual(desc[48:56], digest[:8])
         self.assertEqual(desc[56:88], digest)
+        self.assertEqual(desc[88:104], b'stm32h723'.ljust(16, b'\0'))
         self.assertEqual(stamped[:0x2CC + 48], image()[:0x2CC + 48])
         self.assertEqual(stamped[0x2CC + 88:], image()[0x2CC + 88:])
 
@@ -58,6 +59,9 @@ class StampTest(unittest.TestCase):
             'no board': image(placeholder(board=0)),
             'no version': image(placeholder(version=b'')),
             'unterminated version': image(placeholder(version=b'x' * 32)),
+            'format 1': image(placeholder(fmt=1)[:88]),
+            'no image name': image(placeholder(image_name=b'')),
+            'other image name': image(placeholder(image_name=b'esp32s3')),
             'truncated': image()[:0x2CC + 60],
         }
         for name, data in cases.items():

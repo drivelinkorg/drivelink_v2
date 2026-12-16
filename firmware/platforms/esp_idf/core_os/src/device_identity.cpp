@@ -18,6 +18,7 @@ const DeviceIdentity& deviceIdentity()
             return result;
         }
         result.firmware_version = descriptor.version.data();
+        result.image = descriptor.image;
         constexpr char hex[] = "0123456789abcdef";
         for (size_t i = 0; i < 8; ++i) {
             const auto byte = descriptor.build_id[i];

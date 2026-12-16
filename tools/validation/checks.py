@@ -1,4 +1,6 @@
 """Check registry, input pathspecs, and check selection."""
+import s3_images
+
 from . import config, plans
 
 VALIDATE_INPUTS = ('tools/validate.py', 'tools/validation')
@@ -14,7 +16,8 @@ HOST_COMMON_INPUTS = (
 )
 FW_PROJECT_INPUTS = (
     config.FW_S3, 'firmware/components', 'firmware/platforms/esp_idf', 'protocol', 'hwcaps',
-    'cmake/DriveLinkVersion.cmake', 'tools/stamp_app_descriptor.py', 'VERSION', *VALIDATE_INPUTS,
+    'cmake/DriveLinkVersion.cmake', 'tools/stamp_app_descriptor.py', 'tools/s3_images.py', 'VERSION',
+    *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
 # What the H723 loader and app builds read. fw_update is the loader's update engine and the
@@ -35,15 +38,16 @@ CHECKS = [
                  plans.plan_gen, reads_docs=True),
     config.Check('hil-unit', 'hardware-free bench library, pytest harness and runner tests',
                  plans.plan_hil_unit,
-                 inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/h723_ota.py', 'tools/wsl_serial.py',
-                         'tools/tests/hil', 'tools/tests/test_bench_fw.py', 'tools/tests/test_h723_ota.py',
-                         'tools/tests/test_wsl_serial.py',
+                 inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py', 'tools/h723_ota.py',
+                         'tools/wsl_serial.py', 'tools/tests/hil', 'tools/tests/test_bench_fw.py',
+                         'tools/tests/test_h723_ota.py', 'tools/tests/test_wsl_serial.py',
                          *VALIDATE_INPUTS, 'docs/bench.example.toml',
                          'firmware/test/uart_comm', f'{config.FW_S3}/partitions.csv', 'protocol',
                          # the inventory test reads the S3 board's generated pin table
                          'hwcaps/defs/boards')),
     config.Check('guide', 'user guide build, search, links and unit tests', plans.plan_guide, reads_docs=True,
-                 inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/guide.py', 'tools/version.py',
+                 inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/guide.py', 'tools/s3_images.py',
+                         'tools/version.py',
                          'tools/setup_linux.sh', *VALIDATE_INPUTS, 'host/gui/theme', 'packaging/apt',
                          'VERSION', 'LICENSE', 'NOTICE')),
     config.Check('native', 'native unit tests (firmware/test/native)', plans.plan_native,
@@ -124,10 +128,19 @@ CHECKS = [
                  locks=('docker-ros-jazzy',)),
     # Each IDF app is built from inside its directory, so every relative path
     # (build dir, sdkconfig, defaults files) resolves against the app.
-    config.Check('fw-s3', 'ESP32-S3 firmware build, zero warnings', plans.idf_build(config.FW_S3),
-                 build_dir=config.ROOT / config.FW_S3 / 'build', inputs=FW_APP_INPUTS,
-                 locks=(f'{config.FW_S3}/build',),
+    config.Check('fw-s3', 'ESP32-S3 firmware build (generic image), zero warnings', plans.plan_fw_image('generic'),
+                 build_dir=s3_images.build_dir('generic'), inputs=FW_APP_INPUTS,
+                 locks=(s3_images.build_dir('generic', config.FW_S3).as_posix(),),
                  toolchain=IDF_TOOLS),
+    # The XiP images, each with its fragment in its own build directory
+    # (fw-s3-package builds them there too, hence the locks). Local only: CI
+    # builds every image in fw-s3-package.
+    *(config.Check(f'fw-s3-{image}', f'ESP32-S3 firmware build ({image} image), zero warnings',
+                   plans.plan_fw_image(image),
+                   build_dir=s3_images.build_dir(image), inputs=FW_APP_INPUTS,
+                   locks=(s3_images.build_dir(image, config.FW_S3).as_posix(),),
+                   toolchain=IDF_TOOLS)
+      for image, fragment in s3_images.IMAGES.items() if fragment is not None),
     config.Check('fw-s3-hil-app', 'ESP32-S3 HIL test app build, zero warnings',
                  plans.idf_build('firmware/test/uart_comm'),
                  build_dir=config.ROOT / 'firmware/test/uart_comm/build',
@@ -146,11 +159,12 @@ CHECKS = [
                          'firmware/platforms/esp_idf/core_os/src/clock.cpp',
                          'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
-    config.Check('fw-s3-package', 'ESP32-S3 release package (merged image, parts, OTA app, notices)',
+    config.Check('fw-s3-package', 'ESP32-S3 release packages of the three images (merged image, parts, '
+                 'OTA app, notices, zip; app at most 75 % of its slot)',
                  plans.plan_fw_package,
                  inputs=(*FW_PROJECT_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_fw.py',
                          'tools/package_common.py', 'tools/version.py'),
-                 locks=(f'{config.FW_S3}/build',),
+                 locks=tuple(s3_images.build_dir(image, config.FW_S3).as_posix() for image in s3_images.IMAGES),
                  toolchain=IDF_TOOLS),
     config.Check('fw-h723', 'STM32H723 loader and firmware builds, zero warnings',
                  plans.plan_fw_h723,

@@ -17,11 +17,17 @@ struct OtaImage
     protocol::Sha256Digest sha256{};     // the whole file, as BEGIN declares it
     protocol::PlatformIdentity platform;
     std::string version, project, date, time, idf_version;
+    std::string image; // the image name from its app descriptor (`esp32s3-r8-xip`)
     std::string buildId() const; // first eight ELF bytes in hex, as GET_INFO reports
 };
 // Throws Usage for a file that is not a complete application .bin.
 OtaImage describeOtaImage(Bytes bytes);
 OtaImage loadOtaImage(const std::string &utf8_path);
+// A warning when the file is a different image (`esp32s3-r2-xip`) from the one
+// the device runs (`esp32s3-r8-xip`); empty when they match or the device
+// reports none. The upload is still allowed: a wrong XiP image fails at boot
+// and the bootloader rolls back.
+std::string otaImageWarning(const OtaImage &image, const DeviceInfo &info);
 
 // What the device runs after the candidate's reboot, compared with the
 // candidate. Only Confirmable and Confirmed match the uploaded build cleanly;
@@ -82,6 +88,8 @@ struct OtaUpdateOptions
     bool confirm = true;
     uint8_t window = 4;
     std::chrono::milliseconds reconnect_window{30000};
+    // Called once, before the upload, with otaImageWarning() when it is set.
+    std::function<void(const std::string &)> warning{};
 };
 struct OtaUpdateResult
 {
@@ -89,6 +97,7 @@ struct OtaUpdateResult
     bool rebooted = false;
     bool confirmed = false;
     bool layout_invalid = false;
+    std::string image_warning; // otaImageWarning() before the upload
 };
 OtaUpdateResult otaUpdate(const std::string &endpoint, const SessionOptions &options, const OtaImage &image,
                           const OtaUpdateOptions &update, const std::function<bool(const OtaProgress &)> &progress = {},

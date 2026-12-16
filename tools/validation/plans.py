@@ -1,10 +1,13 @@
 """Step planners for every validation check."""
+import dataclasses
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+
+import s3_images
 
 from . import config, toolchains, workspace
 
@@ -31,11 +34,52 @@ def idf_build(cwd, *options):
     return plan
 
 
-def fw_version_matches():
-    """True when the S3 build already configured this checkout's exact version."""
+def fw_image_options(image):
+    """idf.py options that build one ESP32-S3 image in its own directory.
+
+    generic is the plain `build/` with the repo's `sdkconfig`, as before; the
+    XiP images build in `build_<image>/` with their fragment.
+    """
+    if image == 'generic':
+        return ()
+    build = s3_images.build_dir(image).name
+    return ('-B', build, '-D', f'SDKCONFIG={build}/sdkconfig', '-D', f'SDKCONFIG_DEFAULTS={s3_images.defaults(image)}')
+
+
+def fw_image_check(image, env=None):
+    """Verify that the image's settings reached its generated sdkconfig.h."""
+    build = s3_images.build_dir(image, config.FW_S3)
+    header = (build / 'config/sdkconfig.h').as_posix()
+    return config.Step(f'{image} image settings', [config.python(), 'tools/s3_images.py', 'check', image, header],
+                       env=env)
+
+
+def fresh_step(image):
+    """Delete an XiP image's build_<image>/sdkconfig (none for generic)."""
+    if image == 'generic':
+        return []
+    return [config.Step(f'{image} fresh sdkconfig', [config.python(), 'tools/s3_images.py', 'fresh', image],
+                        kind='build')]
+
+
+def plan_fw_image(image):
+    """Build one ESP32-S3 image at zero warnings, then check its settings.
+
+    An XiP image's sdkconfig is rebuilt from its defaults every time, so a
+    changed fragment is never hidden by the settings of an earlier build.
+    """
+    def plan(jobs):
+        build = idf_build(config.FW_S3, *fw_image_options(image))(jobs)
+        return [*fresh_step(image), *build, fw_image_check(image)]
+    return plan
+
+
+def fw_version_matches(image='generic'):
+    """True when the image's S3 build already configured this checkout's exact version."""
     if config.CI:
         return False
-    desc = config.ROOT / config.FW_S3 / 'build/project_description.json'
+    build = s3_images.build_dir(image, config.ROOT / config.FW_S3)
+    desc = build / 'project_description.json'
     if not desc.is_file():
         return False
     try:
@@ -48,10 +92,21 @@ def fw_version_matches():
 
 
 def plan_fw_package(jobs):
-    """Reconfigure when the cached version differs (or in CI), build, package."""
-    options = () if fw_version_matches() else ('reconfigure',)
-    build = idf_build(config.FW_S3, *options)(jobs)
-    return [*build, config.Step('package', ['python', 'tools/package_fw.py'], env=build[0].env, kind='build')]
+    """Build and package every ESP32-S3 image (generic, r8-xip, r2-xip), one after another.
+
+    Each image reconfigures when its cached version differs (or in CI), builds
+    at zero warnings, has its settings checked, then is packaged.
+    """
+    steps = []
+    for image in s3_images.IMAGES:
+        options = () if fw_version_matches(image) else ('reconfigure',)
+        build = [dataclasses.replace(step, title=f'{image} {step.title}')
+                 for step in idf_build(config.FW_S3, *fw_image_options(image), *options)(jobs)]
+        env = build[0].env
+        steps += [*fresh_step(image), *build, fw_image_check(image, env),
+                  config.Step(f'{image} package', ['python', 'tools/package_fw.py', '--image', image],
+                              env=env, kind='build')]
+    return steps
 
 
 def plan_hil_unit(_jobs):

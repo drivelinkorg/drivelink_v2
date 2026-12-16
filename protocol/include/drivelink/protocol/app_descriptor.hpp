@@ -1,5 +1,6 @@
 #pragma once
 
+#include "drivelink/protocol/identity_codec.hpp"
 #include "drivelink/protocol/sha256.hpp"
 #include "drivelink/protocol/wire_codec.hpp"
 #include <algorithm>
@@ -7,9 +8,21 @@
 namespace drivelink::protocol {
 
 inline constexpr std::array<uint8_t, 8> kAppMagic{'D', 'L', 'A', 'P', 'P', 0, '\r', '\n'};
-inline constexpr uint8_t kAppDescriptorVersion = 1;
+// Format 2 (V6): format 1's 88 bytes followed by the image name.
+inline constexpr uint8_t kAppDescriptorVersion = 2;
 inline constexpr size_t kAppDescriptorScanBytes = 4096;
-inline constexpr size_t kAppDescriptorBytes = 88;
+inline constexpr size_t kAppDescriptorBytes = 104;
+inline constexpr size_t kAppImageNameBytes = kImageNameBytes;
+inline constexpr size_t kAppImageNameOffset = 88;
+
+/// Writes `name` into the descriptor's 16-byte field, NUL-padded.
+constexpr bool writeImageNameField(std::span<uint8_t, kAppImageNameBytes> field, std::string_view name)
+{
+    if (!validImageName(name)) { return false; }
+    std::ranges::fill(field, 0);
+    for (size_t i = 0; i < name.size(); ++i) { field[i] = static_cast<uint8_t>(name[i]); }
+    return true;
+}
 
 struct AppDescriptor {
     uint8_t mcu_kind = 0;
@@ -18,6 +31,8 @@ struct AppDescriptor {
     std::array<char, 33> version{};
     std::array<uint8_t, 8> build_id{};
     Sha256Digest elf_sha256{};
+    std::array<char, kAppImageNameBytes + 1> image{};
+    std::string_view imageName() const { return image.data(); }
 };
 
 inline bool readAppDescriptor(std::span<const uint8_t> bytes, AppDescriptor &out)
@@ -34,7 +49,15 @@ inline bool readAppDescriptor(std::span<const uint8_t> bytes, AppDescriptor &out
     for (size_t i = 0; i < desc.version.size() - 1; ++i) { desc.version[i] = static_cast<char>(reader.readU8()); }
     for (auto &byte : desc.build_id) { byte = reader.readU8(); }
     for (auto &byte : desc.elf_sha256) { byte = reader.readU8(); }
-    if (!reader.done() || !desc.mcu_kind || !desc.board_id || !desc.version[0] || desc.version[31] ||
+    // The image name, NUL-padded: no byte after the first NUL is set.
+    bool padding = false;
+    for (size_t i = 0; i < kAppImageNameBytes; ++i) {
+        const auto byte = reader.readU8();
+        if (padding && byte) { return false; }
+        padding = padding || !byte;
+        desc.image[i] = static_cast<char>(byte);
+    }
+    if (!reader.done() || !validImageName(desc.imageName()) || !desc.mcu_kind || !desc.board_id || !desc.version[0] || desc.version[31] ||
         desc.elf_sha256 == Sha256Digest{} || !std::ranges::equal(desc.build_id, std::span(desc.elf_sha256).first<8>())) {
         return false;
     }

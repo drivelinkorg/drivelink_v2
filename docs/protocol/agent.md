@@ -45,7 +45,7 @@ length-prefixed device IDs to the device list, Hello and Online history.
 
 All three MSG_TYPEs are agent-only ([registry.md](registry.md)); the agent
 never forwards them to a device. Version byte `4` is the agent protocol
-version, independent of core (13), time (1) and diag (4). Strings are
+version, independent of core (14), time (1) and diag (4). Strings are
 `length u8 | bytes` (no terminator); integers are little-endian; `f64` is an
 IEEE 754 binary64, little-endian.
 

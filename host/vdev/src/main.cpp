@@ -12,7 +12,9 @@
 #include "drivelink/client.hpp"
 #include "drivelink/hwcaps/gen/boards.hpp"
 #include "core_os/native_ota.hpp"
+#include "core_os/native_task.hpp"
 #include "drivelink/protocol/framing.hpp"
+#include "drivelink/protocol/identity_codec.hpp"
 #include "drivelink/protocol/time_codec.hpp"
 #include "drivelink/protocol/scanner.hpp"
 #include "aux_plant.hpp"
@@ -32,6 +34,7 @@
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #ifdef _WIN32
 #include <windows.h>
@@ -266,6 +269,10 @@ struct Server
     uint64_t prefix_commands=0,value_commands=0;
     std::array<char,17> ota_build_id{};
     std::string ota_version;
+    // GET_INFO's image name (--image; by default the board's base image) and
+    // the PSRAM the simulated board has (--psram), which closes pin groups.
+    std::string image;
+    core_os::PsramMode psram = core_os::PsramMode::Octal;
     explicit Server(bool bench) : crash_enabled(bench) {}
     ~Server()
     {
@@ -300,6 +307,8 @@ struct Server
             mod_motor::kTypes[0], &mod_servo::kServoPwmType, &mod_bus::sim::kBusSimType,
             &mod_aux_link::kAuxLinkType, mod_aux_link::kAuxTypes[0], mod_aux_link::kAuxTypes[1],
             mod_aux_link::kAuxTypes[2], &mod_aux_link::kAuxCascadePidType};
+        // By default the bench S3 (N16R8): octal PSRAM, both pin groups closed.
+        core_os::native::setPsramMode(psram);
         core = core::bringUp(store, config, types).core;
         if (!core || !core->start().ok())
         {
@@ -311,7 +320,8 @@ struct Server
         ota_version=boot_info.version.data();
         if (!ota_version.ends_with("-vdev")) { ota_version+="-vdev"; }
         commands = std::make_unique<core::CommandService>(
-            *core, core::DeviceInfo{ota_version.c_str(), ota_build_id.data(), 1024, crash_enabled, p::kOtaWindow, device_id});
+            *core, core::DeviceInfo{ota_version.c_str(), ota_build_id.data(), 1024, crash_enabled, p::kOtaWindow, device_id,
+                                    false, image.c_str()});
         counter = 0;
         next_status = 0;
         scenario_poll = 0; // the boot clock restarted
@@ -1129,6 +1139,8 @@ int main(int argc, char **argv)
         uint32_t link_trial_ms = 0;
         std::filesystem::path scenario_file;
         int64_t fail_after = -1;
+        std::optional<std::string> image;
+        std::optional<core_os::PsramMode> psram;
         for (int i = 1; i < argc; ++i)
         {
             std::string arg = argv[i];
@@ -1174,6 +1186,20 @@ int main(int argc, char **argv)
             else if(arg=="--safe-mode") {safe_mode=true;}
             else if(arg=="--test-setting") {test_setting=true;}
             else if(arg=="--link-trial-ms") {link_trial_ms=drivelink::parseUnsigned(value(),120000);}
+            else if (arg == "--image")
+            {
+                image = value();
+                if (!p::validImageName(*image)) { throw std::runtime_error("image name needs 1 to 16 printable ASCII bytes"); }
+            }
+            else if (arg == "--psram")
+            {
+                const auto mode = value();
+                if (mode == "none") { psram = core_os::PsramMode::None; }
+                else if (mode == "quad") { psram = core_os::PsramMode::Quad; }
+                else if (mode == "octal") { psram = core_os::PsramMode::Octal; }
+                else if (mode == "not-found") { psram = core_os::PsramMode::NotFound; }
+                else { throw std::runtime_error("--psram takes none, quad, octal or not-found"); }
+            }
             else if (arg == "--fail-writes-after")
             {
                 fail_after = drivelink::parseUnsigned(value());
@@ -1182,7 +1208,7 @@ int main(int argc, char **argv)
             {
                 std::cout << "drivelink-vdev [--state DIR] [--port PORT | --pty] [--allow-crash] "
                              "[--board ID] [--device-id HEX] [--fail-writes-after N] [--scenario-file PATH] [--safe-mode] [--test-setting] "
-                             "[--link-trial-ms N]\n";
+                             "[--link-trial-ms N] [--image NAME] [--psram none|quad|octal|not-found]\n";
                 return 0;
             }
             else
@@ -1211,6 +1237,12 @@ int main(int argc, char **argv)
         s.test_setting=test_setting;
         s.link_trial_ms=link_trial_ms;
         s.board = board;
+        // The board's base image: the generic S3 image, the one H723 image.
+        s.image = image ? *image : board->mcu->kind == hw::McuKind::Esp32s3 ? "esp32s3"
+                                 : board->mcu->kind == hw::McuKind::Stm32h723 ? "stm32h723" : "";
+        // The bench S3 has octal PSRAM; the H723 has none.
+        s.psram = psram ? *psram : board->mcu->kind == hw::McuKind::Esp32s3 ? core_os::PsramMode::Octal
+                                                                             : core_os::PsramMode::None;
         if (device_id.empty()) {
             const auto board_id = static_cast<uint8_t>(board->id);
             const std::array<uint8_t, 12> simulated_id{0x02, 0x44, 0x4C, 0, 0, board_id};

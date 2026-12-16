@@ -171,7 +171,7 @@ TEST_CASE("config apply splits SET at the payload cap and stops on an uncertain 
         REQUIRE(request.size() == 4);
         CHECK(request[2] == 1);
         CHECK(request[3] == 1);
-        Bytes info(39, 0);
+        Bytes info(41, 0); // ends with an empty image name and no closed pin groups
         info.front() = protocol::core_wire::kVersion;
         info[13] = max_payload;
         info[18] = 6;
@@ -246,7 +246,8 @@ TEST_CASE("an incompatible peer reports its wire version") {
     try { client.info();FAIL("accepted an incompatible reply"); }
     catch(const Error &e) {
         CHECK(e.kind==ErrorKind::Protocol);CHECK(e.peer_version==protocol::core_wire::kVersion-1);
-        CHECK(std::string(e.what())=="incompatible protocol version or truncated response header");
+        CHECK(std::string(e.what())==
+              "incompatible core protocol; expected v"+std::to_string(protocol::core_wire::kVersion));
     }
 }
 TEST_CASE("submitted mutation failures report uncertainty while reads and preflight do not") {
@@ -738,7 +739,7 @@ TEST_CASE("GET_INFO validates sparse ids, loop flags and duplicate loop identiti
         w.appendU8(3);protocol::core_wire::string(w,"first");w.appendU32Le(1000);w.appendU8(1);
         w.appendU8(duplicate?3:19);protocol::core_wire::string(w,"second");w.appendU32Le(100);w.appendU8(bad_flags?2:0);
         protocol::writeDeviceId(w, {2,0x44,0x4c,0,0,1});w.appendU8(0);w.appendU32Le(0);
-        protocol::writePlatformIdentity(w, {1,2,1,123,1});
+        protocol::writePlatformIdentity(w, {1,2,1,123,1});(void)protocol::writeImageIdentity(w,"",protocol::kClosedGroupMask);
         bytes.resize(w.size());return bytes;
     };
     FakeDevice device([&](Socket &socket) {
@@ -826,7 +827,7 @@ TEST_CASE("host capture decodes STATUS, pages READ within the payload and decode
         iw.appendU8(protocol::core_wire::kVersion);protocol::core_wire::string(iw,"t");protocol::core_wire::string(iw,"b");
         iw.appendU32Le(1);iw.appendU32Le(65536);iw.appendU16Le(28);iw.appendU8(0);iw.appendU8(0);iw.appendU8(0);
         protocol::writeDeviceId(iw, {2,0x44,0x4c,0,0,1});iw.appendU8(0);iw.appendU32Le(0);
-        protocol::writePlatformIdentity(iw, {1,2,1,123,1});
+        protocol::writePlatformIdentity(iw, {1,2,1,123,1});(void)protocol::writeImageIdentity(iw,"",protocol::kClosedGroupMask);
         info.resize(iw.size());
         answer(socket,readFrame(socket),info);
         answer(socket,readFrame(socket),status(2,1));
@@ -920,7 +921,7 @@ TEST_CASE("SET_NAME owns valid UTF-8 bytes and reports uncertain malformed mutat
     catch(const Error &e) {CHECK(e.kind==ErrorKind::Protocol);CHECK(e.outcome_unknown);CHECK(e.family==1);CHECK(e.op==10);}
 }
 
-TEST_CASE("GET_INFO requires complete identity and trial time, and validates name bytes")
+TEST_CASE("GET_INFO requires complete identity, trial time and image identity, and validates name bytes")
 {
     auto info=[] {
         Bytes b(128); protocol::wire::Writer w(b.data(),b.size());
@@ -930,20 +931,25 @@ TEST_CASE("GET_INFO requires complete identity and trial time, and validates nam
         w.appendU8(0);w.appendU8(8);w.appendU8(0);
         protocol::writeDeviceId(w, {2,4,6,8,10,12});
         (void)protocol::writeDeviceName(w,"robot");w.appendU32Le(29500);
-        protocol::writePlatformIdentity(w, {1,2,1,123,1});b.resize(w.size());return b;
+        protocol::writePlatformIdentity(w, {1,2,1,123,1});
+        (void)protocol::writeImageIdentity(w,"esp32s3",protocol::kClosedGroupMask&~1U);b.resize(w.size());return b;
     };
     FakeDevice device([&](Socket &socket) {
         auto good=info();answer(socket,readFrame(socket),good);
         auto b=good;b.pop_back();answer(socket,readFrame(socket),b);
-        b=good;b[b.size()-14]=0;answer(socket,readFrame(socket),b);
+        b=good;b[b.size()-23]=0;answer(socket,readFrame(socket),b);
         b=good;b.push_back(0);answer(socket,readFrame(socket),b);
-        b=good;b.resize(b.size()-4);answer(socket,readFrame(socket),b);
-        b=good;b.resize(b.size()-16);answer(socket,readFrame(socket),b);
+        b=good;b.resize(b.size()-13);answer(socket,readFrame(socket),b);
+        b=good;b.resize(b.size()-25);answer(socket,readFrame(socket),b);
+        b=good;b.back()=4;answer(socket,readFrame(socket),b);          // a pin group the protocol does not name
+        b=good;b[b.size()-5]=' ';answer(socket,readFrame(socket),b);   // not an image name
+        b=good;b[b.size()-9]=17;answer(socket,readFrame(socket),b);    // longer than 16 bytes
     });
     Session session(device.endpoint(),testOptions());Client client(session);
     const auto result=client.info();
     CHECK(hex(result.device_id)=="020406080a0c");CHECK(result.name=="robot");CHECK(result.link_trial_ms==29500);
-    for(int i=0;i<5;++i) {CHECK_THROWS_AS(client.info(),Error);}
+    CHECK(result.image=="esp32s3");CHECK(result.closed_groups==hwcaps::pin_group::kPsram);
+    for(int i=0;i<8;++i) {CHECK_THROWS_AS(client.info(),Error);}
 }
 
 TEST_CASE("resolveTcpEndpoint keeps numeric addresses, resolves names and refuses malformed endpoints")

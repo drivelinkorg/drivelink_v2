@@ -131,7 +131,7 @@ python smoke_protocol_firmware.py --port COM3                      # needs the m
 **Build traps:**
 - **Only what `main` requires is built.** `firmware/targets/esp32s3/CMakeLists.txt` sets `COMPONENTS main esp_driver_usb_serial_jtag`, so an IDF component is compiled only when `main`'s `REQUIRES` / `PRIV_REQUIRES` chain reaches it. `esp_driver_usb_serial_jtag` stays in `COMPONENTS` so `CONFIG_USJ_ENABLE_USB_SERIAL_JTAG=y` keeps built-in USB-JTAG powered at boot while `esp_vfs_console` stays excluded. A missing requirement fails the build with a header that is not found; a component that is only linked in drops out without an error. After changing a requirement, compare `idf.py -C firmware/targets/esp32s3 size-components` with the output from before.
 - **A changed Kconfig default doesn't reach an existing `sdkconfig`.** After a pull that changes one, delete `firmware/targets/esp32s3/sdkconfig` and `firmware/test/uart_comm/sdkconfig` before building, or the old values stay.
-- **Restoring an older sdkconfig.** A copied backup may retain its old timestamp, so Ninja can leave the bench settings in generated headers. Run `idf.py -C firmware/targets/esp32s3 reconfigure build flash` when restoring normal firmware; check `firmware/targets/esp32s3/build/config/sdkconfig.h` and verify bench commands are refused on the board.
+- **Restoring an older sdkconfig.** A copied backup may retain its old timestamp, so Ninja can leave the bench settings in generated headers. Restore normal firmware with `python tools/bench_fw.py normal` (it reconfigures before building); check the generated `sdkconfig.h` in its build directory (`build_r8-xip/config/` by default, `build/config/` with `--image generic`) and verify bench commands are refused on the board.
 - **Zero warnings.** The builds have none today, and CI fails on any.
 - **Concurrency levels (`--concurrency`).** In F4a three IDF builds ran together, and a timing-sensitive native test failed under the load. `tools/validate.py` therefore provides three levels: `serial` (one check at a time; the CI default), `builds` (the local default: independent `build` steps overlap up to `--max-builds`, while `test` steps take a global lock and never overlap), and `full` (opt-in: `test` steps overlap too). Checks that share a build directory (`fw-s3` and `fw-s3-package` on `firmware/targets/esp32s3/build`, `fw-h723` and `fw-h723-package` on `firmware/targets/stm32h723/build`) or shared cache (`linux-deps`, `docker-ros-jazzy`) lock against each other. When running commands by hand, keep builds and timing-sensitive tests separated the same way.
 - **A compiler crash in an IDF file.** Cold builds on this machine used to stop with `internal compiler error: Segmentation fault` (`during RTL pass: ira`) in IDF's `esp_lcd_panel_rgb.c`. The firmware no longer compiles that file. If another IDF file crashes the compiler, run the build again and Ninja resumes. `tools/validate.py` retries once and says so in the result.
@@ -156,7 +156,11 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
 
 - **Ports are asked**, with `auto` as the default: the board's protocol port from `bench.local.toml`, found by USB serial ([bench ports](bench.md#ports-on-this-pc)); type a port such as `COM3` instead to name one. For the flash tasks the prompt is also the confirmation: Escape
   cancels. They run `tools/bench_fw.py`; `Firmware flash debug` needs `Firmware
-  flash` afterwards ([guarded bench builds](#guarded-bench-builds)).
+  flash` afterwards ([guarded bench builds](#guarded-bench-builds)). The flash
+  tasks build bench_fw's default image (r8-xip, in `build_r8-xip/` and
+  `build_debug_r8-xip/`), while `Firmware build`, `menuconfig` and `size` work on
+  the generic image in `build/` with the repo's `sdkconfig`. A menuconfig change
+  therefore reaches the board only through `bench_fw.py normal --image generic`.
 - **`tools/dev.py`** runs what has no tool of its own, from any shell:
   `python tools/dev.py --help`. It sets up ESP-IDF, Qt and the guide dependencies with
   `validate.py`'s code. On Linux, export ESP-IDF first and start VS Code from that shell.
@@ -209,8 +213,15 @@ The guide’s writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
 - `build --screenshots DIR --firmware DIR` takes the scenario output (see
   [Shell screenshots](../host/gui/README.md#shell-screenshots)) and an
   extracted firmware package containing `flash_args.json` and the merged
-  image. Use the scenarios listed in `guide/screenshots.json`. A local build
-  without those inputs shows screenshot placeholders and the esptool fallback.
+  image. The package must be the generic `esp32s3` image, which the web
+  flasher installs on any board. Use the scenarios listed in
+  `guide/screenshots.json`. A local build without those inputs shows
+  screenshot placeholders and the esptool fallback.
+- The firmware download links name the zips of the release in `VERSION`:
+  one per ESP32-S3 image (`tools/s3_images.py`) for releases after v0.3.2,
+  and the single 16 MB zip up to v0.3.2, when the guide also says the images
+  are not released yet (`firmware_entries` in `tools/guide.py`). The esptool
+  command uses that release's flags.
 - To review the PC bench guide, render the scenario list with the packaged
   desktop app and vdev. Give `scenarios.py` the packaged `--gui`, `--vdev`
   and `--cli` paths. Its figures use mock hardware. Check the wiring diagram
@@ -295,9 +306,10 @@ One script holds the list of checks and their commands. CI calls it with `--only
 | `ros-jazzy` | The `ros` steps on ROS 2 Jazzy (Ubuntu 24.04, GCC 13) in Docker: `tools/ros.Dockerfile` builds `drivelink-ros:jazzy` (`ros:jazzy` plus `setup_linux.sh ros`, cached by Docker), then each phase runs with the checkout mounted read-only and the build in the `drivelink-ros-jazzy` volume | Needs Docker (Docker Desktop on Windows; the check names the fix when it is stopped). CI runs `ros` in `ros:jazzy` instead |
 | `ros-deb` | `tools/package_ros.py` stages the five ROS packages, runs Bloom and builds the Debian binaries. It checks the resulting names, versions and exact dependencies between the DriveLink ROS packages. Local packages go in `build/ros-debs/<distro>/` | Docker with the Lyrical and Jazzy images and the `ros-deb` profile. CI runs on the native amd64 and arm64 runners |
 | `ros-deb-install` | Builds the Ubuntu 24.04 CLI and agent packages, combines them with the Ubuntu 26.04 `deb` output and the two `ros-deb` outputs, and signs the repository with a test key. It then installs from the signed repo and runs the bringup launch against the installed agent and vdev in both distros | Docker with clean ROS images. Locally run `--only deb ros-deb ros-deb-install` from Ubuntu 26.04 or Windows with WSL set up for the `deb` check. CI tests from the signed `apt-repo` artifact on each architecture |
-| `fw-s3`, `fw-s3-hil-app` | `idf.py build` of the firmware and the HIL test app, each from inside its app, failing on any `warning:` | ESP-IDF: the caller's export if there is one. Otherwise, on Windows, `export.ps1` using `workspace.local.toml` or the environment |
+| `fw-s3`, `fw-s3-hil-app` | `idf.py build` of the firmware and the HIL test app, each from inside its app, failing on any `warning:`. `fw-s3` builds the generic image (`sdkconfig.defaults` alone) and checks its settings with `tools/s3_images.py check` | ESP-IDF: the caller's export if there is one. Otherwise, on Windows, `export.ps1` using `workspace.local.toml` or the environment |
+| `fw-s3-r8-xip`, `fw-s3-r2-xip` | `idf.py build` of the firmware as the r8-xip or r2-xip image (`sdkconfig.defaults` plus `sdkconfig.r8-xip` or `sdkconfig.r2-xip`) in `build_r8-xip/` or `build_r2-xip/` inside the target, failing on any `warning:`, then `tools/s3_images.py check`: the 4 MB flash setting, XiP with instruction fetch and rodata in PSRAM, the PSRAM mode, and PSRAM required. Local only, like `fw-s3`: CI builds the images in `fw-s3-package` | As `fw-s3` |
 | `aux-s3` | `idf.py build` of the ESP32-S3 aux target twice, its SPI and its I2C board file (`build/spi`, `build/i2c` inside the target), failing on any `warning:` | As `fw-s3` |
-| `fw-s3-package` | `idf.py reconfigure build` of the firmware (the version is read at configure time), then `tools/package_fw.py`: checks the app image's embedded version and project name, and writes `build/firmware/drivelink-firmware-<version>/` (a merged image for 0x0, the parts at their offsets, the OTA app, the ELF, `flash_args.json`, `README.txt`, `LICENSE.txt`, `NOTICE.txt`, `firmware/targets/esp32s3/notices/THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`) | As `fw-s3` (esptool comes with ESP-IDF) |
+| `fw-s3-package` | Builds and packages each of the three images in turn (generic in `build/`, r8-xip and r2-xip in `build_<image>/`, each XiP sdkconfig started fresh): `idf.py reconfigure build` (the version is read at configure time) failing on any `warning:`, `tools/s3_images.py check`, then `tools/package_fw.py --image <image>`. The packager checks the build's settings against the image, the 4 MB flash size, the app image's embedded version and project name, and the app's size: it fails when the app passes 75 % of the smallest app slot in the build's partition table (0x1F0000 in the 4 MB table), so local and CI runs agree. It then writes `build/firmware/drivelink-firmware-<version>-<name>/` (a merged image for 0x0, the parts at their offsets, the OTA app, the ELF, `flash_args.json` with the image name, `README.txt` naming the image and its boards, `LICENSE.txt`, `NOTICE.txt`, `firmware/targets/esp32s3/notices/THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`) and the same files in `drivelink-firmware-<version>-<name>.zip`, the release asset. `<name>` is the image's release name: `esp32s3`, `esp32s3-r8-xip` or `esp32s3-r2-xip` | As `fw-s3` (esptool comes with ESP-IDF) |
 | `fw-h723` | Configures and builds `firmware/targets/stm32h723` (`drivelink_h723_loader` and `drivelink_h723_app`) with Ninja and `arm-none-eabi-gcc`, failing on any `warning:` | Arm GNU Toolchain `14.3.rel1` (`tools/setup_windows.py arm` / `tools/setup_linux.sh arm`), CMake and Ninja |
 | `fw-h723-package` | Configures (the version is read at configure time) and builds the normal H723 app, then `tools/package_h723.py`: checks the normal-image record, the stamped descriptor's board, version and ELF SHA-256 and the slot sizes, and writes the development package `build/firmware-h723/drivelink-h723-firmware-<version>/` (loader and app `.bin` and `.elf`, `memory_map.json`, `flash_args.json`, `README.txt`, `LICENSE.txt`, `NOTICE.txt`, the H723 `THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`). Not uploaded or released (shared USB IDs, D-105) | As `fw-h723` |
 | `fixture` | Configures and builds `fixture/` (`drivelink_fixture.elf/.bin/.uf2`) with Ninja, `arm-none-eabi-gcc`, and Pico SDK `2.2.0`, failing on any `warning:` | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico` / `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
@@ -347,7 +359,7 @@ A change under `.github/`, `tools/validate.py`, `tools/validation/` or `tools/ci
 
 | What changes | Checks to iterate with besides `gen` and `native` |
 |---|---|
-| ESP32-S3 firmware | `fw-s3` |
+| ESP32-S3 firmware | `fw-s3`; also `fw-s3-r8-xip` and `fw-s3-r2-xip` for anything that may differ between the images (sdkconfig fragments, PSRAM, capture memory, flash layout) |
 | `firmware/platforms/stm32/` | `fw-h723`, `fw-h723-package` and `native` |
 | `firmware/targets/stm32h723/`, `firmware/components/fw_update/` | `fw-h723` and `fw-h723-package` (only the package and `gen` when `notices/` changes; `fw_update` also `native`) |
 | `uart_comm`, Kconfig or sdkconfig fragments, the HIL app | also `fw-s3-hil-app` |
@@ -388,7 +400,10 @@ board per invocation and defaults to the ESP32-S3. Stack headroom comes from
 
 `--suite bare` selects normal firmware. On the S3, `bare-bench` adds the crash,
 watchdog, stall and bench stack cases, and `nightly` also includes the UART HIL
-app and qualified Harness v1. The H723's `bare`, `bare-bench`, and `nightly`
+app and qualified Harness v1, then runs the normal-image cases again on the
+generic S3 image (`normal` and `bench` are r8-xip builds; see
+[bench.md](bench.md#hil-runner-and-recovery) for `--generic` and
+`hil.py release-check`). The H723's `bare`, `bare-bench`, and `nightly`
 suites all use the normal app and run pinless conformance, CDC ping, clock
 checks, and stack checks. Use `--suite nightly --only test_uart_comm` for the UART
 campaign alone, or `--suite bare --only test_conformance` for descriptor-driven
@@ -466,10 +481,14 @@ mismatch, and `python tools/version.py` prints the full version.
 
 To release, run `python tools/release.py <VERSION>` (or the VS Code task
 `Release version`), or edit `VERSION` and the five `package.xml` files, merge,
-then push tag `v<VERSION>` on that commit. CI runs every job on the tag; when all pass,
+then push tag `v<VERSION>` on that commit. Before the tag, `python tools/hil.py
+release-check <commit>` on the bench PC must pass: a nightly of that commit
+green on both the r8-xip and the generic S3 image. No workflow checks this. CI runs every job on the tag; when all pass,
 its `release` job checks the tag against `VERSION` and that every package
 carries the plain version, and publishes a GitHub Release with
-`drivelink-firmware-<version>.zip`, `DriveLink-<version>-setup.exe`, 26
+one firmware zip per ESP32-S3 image (`drivelink-firmware-<version>-esp32s3.zip`,
+`-esp32s3-r8-xip.zip` and `-esp32s3-r2-xip.zip`, as `fw-s3-package` wrote them),
+`DriveLink-<version>-setup.exe`, 26
 `.deb` packages, and `SHA256SUMS`. The Debian packages include the CLI and
 agent for Ubuntu 26.04 and 24.04, the GUI for 26.04, and the four DriveLink
 ROS packages for Lyrical and Jazzy, all for amd64 and arm64. Then
@@ -531,7 +550,7 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
   - `linux-install`, `apt-install`, `release`, `apt-publish`, and `guide-deploy` keep stock images/runners so clean-system install checks remain authentic; `firmware`, `aux-s3`, and `firmware-package` keep `espressif/idf:v5.5.2`; `guide-preview` stays on stock `ubuntu-24.04` (where `setup_linux.sh guide` takes <1 s with Node cached, faster than a container pull).
   - Locally, `python tools/validate.py --affected origin/main` prints the same selection for the current branch's commits (`--full` shows the `ci:full` selection), and `python tools/validate.py --ci-images` prints the image refs.
 - **Compiler and FetchContent caches (`.github/actions/ccache`).** Every compiling CI job (`host-windows-tests`, `host-windows-package`, `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`, `firmware`, `aux-s3`, `firmware-package`, `native-tests`) restores `ccache` via `.github/actions/ccache` (pinned Windows `ccache` through `tools/setup_windows.py ccache`, `ccache` from `tools/setup_linux.sh` on Linux/ROS, and `IDF_CCACHE_ENABLE=1` on IDF containers), exports `CCACHE_DIR`, `CCACHE_BASEDIR`, `CCACHE_NOHASHDIR=1`, `CCACHE_COMPILERCHECK=content`, and a per-job `CCACHE_MAXSIZE` (400–600 M under the 10 GB repository cache budget), and appends `ccache -s` to `$GITHUB_STEP_SUMMARY`. Cache keys stay separate per job, OS, architecture, and toolchain/config (including Debug vs Release). The seven FetchContent jobs (`host-windows-tests`, `host-windows-package`, `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`) also restore `DRIVELINK_DEPS_CACHE`, keyed by `tools/validate.py --deps-key` from the `changes` job. Cache saving (`actions/cache/save@v4`) runs only on pushes to `main`; PRs only restore, and `v*` tag builds set `CCACHE_DISABLE=1`, skip compiler/`FetchContent` caches, and use stock Linux/ROS images so release builds compile from clean (while retaining the pinned `windows-qt` kit cache and `setup-node` npm cache).
-- `firmware` runs `fw-s3-hil-app` in the `espressif/idf:v5.5.2` container; `aux-s3` (both S3 aux boards) runs in its own job in the same container; `firmware-package` runs `fw-s3-package` in the same container as the zero-warning main firmware build (git marked safe, so the version has its `+g<sha7>`) and uploads `drivelink-firmware`. (`fw-s3` remains in `tools/validate.py` for local iteration.)
+- `firmware` runs `fw-s3-hil-app` in the `espressif/idf:v5.5.2` container; `aux-s3` (both S3 aux boards) runs in its own job in the same container; `firmware-package` runs `fw-s3-package` in the same container, the zero-warning builds and packages of all three images one after another (git marked safe, so the version has its `+g<sha7>`), with the packager's size check on each app, and uploads `drivelink-firmware` (each image's folder and zip). `guide-preview` and `apt-publish` give the guide's web flasher the generic (`esp32s3`) package. (`fw-s3`, `fw-s3-r8-xip` and `fw-s3-r2-xip`, one image each, remain in `tools/validate.py` for local iteration.)
 - `fw-h723` runs `fw-h723` and `fw-h723-package` in the prebuilt `amd64`-only `arm` container (`ubuntu:26.04` + `tools/setup_linux.sh arm`, verified via `--check arm`).
 - `fixture` runs `fixture` in the same prebuilt `amd64`-only `arm` container (with Pico SDK `2.2.0` installed by `tools/setup_linux.sh arm`).
 - `release` runs only on a pushed `v*` tag, after every other job (including `ros`, `aux-s3` and `fw-h723`) passed; it
@@ -690,20 +709,30 @@ Use `python tools/bench_fw.py <mode>` rather than editing the normal sdkconfig.
 The helper exports IDF; flashing modes default to `auto` (`--port` overrides it).
 Read the [bench ports and traps](bench.md) and check the [board state](../plans/hardware-checklist.md#board-state) before a run.
 `--dry-run` after a subcommand prints its commands without exporting IDF,
-building or flashing. Logs are in `build/bench_fw/<mode>.log`.
+building or flashing. Logs are in `build/bench_fw/<mode>-<image>.log`
+(`<mode>.log` for `hil-app`, `h723` and `fixture`).
+
+`bench`, `normal`, `debug` and `ota-image` take `--image generic|r8-xip|r2-xip`
+(default `r8-xip`, the bench board's N16R8). Each builds `sdkconfig.defaults`,
+the image's fragment and the mode's overlay in its own directory inside
+`firmware/targets/esp32s3/`: the generic image keeps the mode's directory below,
+an XiP image adds its name (`build_r8-xip/` for normal, `build_bench_r8-xip/`,
+`build_debug_r8-xip/`, `build_ota_r8-xip/`). Before flashing, each checks the
+image's settings with `tools/s3_images.py`: the 4 MB flash setting, XiP with
+instruction fetch and rodata relocation on exactly for the XiP images, and the
+PSRAM mode.
 
 | Mode | Purpose |
 |---|---|
-| `bench` | Builds and flashes `sdkconfig.bench` in isolated `firmware/targets/esp32s3/build_bench/`; enables BenchCrash and BenchStall. |
-| `normal` | Reconfigures/builds normal firmware and refuses to flash if bench or any XiP/code/rodata relocation option is enabled. |
-| `xip` | Builds/flashes `sdkconfig.xip` in `firmware/targets/esp32s3/build_xip/`; verifies bench off and XiP, instruction fetch and rodata relocation on. |
-| `debug` | Builds and flashes `sdkconfig.debug` in isolated `firmware/targets/esp32s3/build_debug/` for [JTAG debugging](#jtag-debugging-toolsjtagpy): both hardware watchpoints free, heap poisoning and a compiler stack guard on. |
-| `ota-image` | Builds a distinct candidate in `firmware/targets/esp32s3/build_ota/`, verifies normal bench/XiP settings, and never flashes. Upload `firmware/targets/esp32s3/build_ota/drivelink_v2.bin` through the CLI OTA workflow. |
+| `bench` | Builds and flashes the image plus `sdkconfig.bench` in isolated `build_bench/` (generic) or `build_bench_<image>/`; enables BenchCrash and BenchStall. |
+| `normal` | Reconfigures, builds and flashes the image in `build/` (generic, with the repo's `sdkconfig`) or `build_<image>/`, and refuses to flash if bench is on or the image's settings are off. |
+| `debug` | Builds and flashes the image plus `sdkconfig.debug` in isolated `build_debug/` or `build_debug_<image>/` for [JTAG debugging](#jtag-debugging-toolsjtagpy): both hardware watchpoints free, heap poisoning and a compiler stack guard on. |
+| `ota-image` | Builds a distinct candidate of the image in `build_ota/` or `build_ota_<image>/`, verifies bench off and the image's settings, and never flashes. Upload its `drivelink_v2.bin` (the path is printed) through the CLI OTA workflow. |
 | `h723` | Builds `firmware/targets/stm32h723/` (`--no-build` skips) and flashes `drivelink_h723_loader.bin` / `drivelink_h723_app.bin` over ROM USB DFU (`USB1` default) using addresses from `memory_map.json` under a separate `bench-h723.lock` (`--loader-only`, `--app-only`, `--erase` target sectors, `--erase-all`, `--start`/`--no-start`, `--read-option-bytes`). |
 
-All modes verify rollback, the custom dual-slot partition layout and 16 MB
-flash. NVS stays at 0x9000/0x6000. Never erase flash as an update step.
-Always restore `normal` after bench/XiP/debug checks and verify the board refuses
+All modes verify rollback, the custom dual-slot partition layout and the 4 MB
+flash setting. NVS stays at 0x9000/0x6000. Never erase flash as an update step.
+Always restore `normal` after bench/debug checks and verify the board refuses
 bench commands. XiP measurements are in
 [the F7b record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/f7b-implementation.md).
 OTA commands and recovery are in [host/README.md](../host/README.md#ota-f9)

@@ -204,6 +204,8 @@ public:
     /// The system type's descriptor (type id 0x00).
     const defs::TypeDesc &systemType() const { return *m_config.system_type; }
     const drivelink::hwcaps::Board &board() const { return *m_config.board; }
+    /// The board's pin groups closed on this device (GET_INFO reports them).
+    uint8_t closedGroups() const { return m_config.closed_pin_groups; }
 
     /// Running layout instances, loops included (system excluded).
     size_t instanceCount() const;

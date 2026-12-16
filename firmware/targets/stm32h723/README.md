@@ -228,6 +228,12 @@ image. The app publishes that SHA to the handoff at boot, so a crash record
 names the image that crashed (D-116), and `tools/jtag.py decode` finds its
 ELF.
 
+To move a board from app descriptor format 1 to format 2, enter USB ROM DFU
+and run `python tools/bench_fw.py h723 --erase` for a one-time flash of both
+the loader and app. The format-1 loader cannot read a format-2 descriptor.
+If its boot-state journal records an install, flashing only the new app
+leaves the loader at `CorruptImage`. Recover with the same full ROM DFU flash.
+
 ## Build & Bench Flash
 
 ```powershell

@@ -1,9 +1,14 @@
 # This file was generated using idf.py save-defconfig. It can be edited manually.
 # Espressif IoT Development Framework (ESP-IDF) 5.5.2 Project Minimal Configuration
 #
+# The shared base, and on its own the generic esp32s3 image. sdkconfig.r8-xip
+# and sdkconfig.r2-xip each add one XiP image on top of it.
 CONFIG_IDF_TARGET="esp32s3"
+# The image name in the app descriptor and GET_INFO; each fragment sets its own.
+CONFIG_DRIVELINK_IMAGE_NAME="esp32s3"
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
-CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+# Every image uses the 4 MB table in partitions.csv; larger flash stays unused.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

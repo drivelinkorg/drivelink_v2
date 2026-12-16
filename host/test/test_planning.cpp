@@ -499,6 +499,93 @@ TEST_CASE("allocation SDK uses the pending snapshot and reserves both UART pin p
     }
 }
 
+TEST_CASE("allocation applies the pin groups the device reports closed in GET_INFO")
+{
+    auto data = shipped();
+    data["common_hash"] = 0x1234;
+    typeNamed(data, "system")["hash"] = 42;
+    typeNamed(data, "loop")["hash"] = 77;
+    typeNamed(data, "actuator.pwm_dir")["hash"] = 99;
+    auto catalogue = parsePlanningCatalogue(data.dump());
+    REQUIRE(catalogue.has_value());
+    DeviceSnapshot snapshot;
+    for (const auto id : {defs::kSystemTypeId, defs::kLoopTypeId, defs::actuator_pwm_dir::kTypeId})
+    {
+        snapshot.types.emplace(id, catalogue->types.at(id).config);
+    }
+    const auto &board = hw::kBoardEsp32s3Devkit;
+    snapshot.info.descriptor_hash = 0x57a9e08cU; // zlib over the three records above.
+    snapshot.info.platform.board_id = static_cast<uint16_t>(board.id);
+    snapshot.info.platform.hwcaps_hash = board.hash;
+    snapshot.info.platform.link_transport = static_cast<uint8_t>(hw::LinkTransport::Uart);
+    for (const auto &[id, item] : snapshot.types.at(defs::kSystemTypeId).items)
+    {
+        if (item.descriptor.kind == ItemKind::Param)
+        {
+            snapshot.system_params.emplace(id, decodeValue(item.descriptor.value_type, item.descriptor.default_bits));
+        }
+    }
+    snapshot.pending_system_params = snapshot.system_params;
+    ModelInstance loop{{defs::kLoopTypeId, 0, 0, 0, "control"}, {}};
+    for (const auto &[id, item] : snapshot.types.at(defs::kLoopTypeId).items)
+    {
+        if (item.descriptor.kind == ItemKind::Param)
+        {
+            loop.params.emplace(id, decodeValue(item.descriptor.value_type, item.descriptor.default_bits));
+        }
+    }
+    snapshot.pending.emplace(InstanceKey{defs::kLoopTypeId, 0}, std::move(loop));
+    auto patch = fullConfig();
+    patch.loops.reset();
+    const auto plan = [&](uint8_t pwm, uint8_t closed) {
+        snapshot.info.closed_groups = closed;
+        patch.instances->insert_or_assign("drive", motor(integer(pwm), integer(6), integer(0)));
+        const auto result = allocateConfig(*catalogue, patch, {
+            .aux_boards = {}, .snapshot = &snapshot, .patch = true, .work_limit = {},
+        });
+        REQUIRE_MESSAGE(result.has_value(), (result ? "" : result.error()[0].path + ": " + result.error()[0].message));
+        if (result->status == AllocationStatus::Infeasible)
+        {
+            REQUIRE(result->diagnostics.size() == 1);
+            CHECK(result->diagnostics[0].resource.pin == pwm);
+            CHECK(result->diagnostics[0].resource.conflict == hw::ConflictKind::PinReserved);
+        }
+        return result->status != AllocationStatus::Infeasible;
+    };
+    using namespace hw::pin_group;
+    // GPIO35 is octal PSRAM's SPIIO6, GPIO26 PSRAM's chip select.
+    CHECK_FALSE(plan(35, kAll));
+    CHECK_FALSE(plan(26, kAll));
+    CHECK(plan(35, kPsram));
+    CHECK_FALSE(plan(26, kPsram));
+    CHECK(plan(35, kNone));
+    CHECK(plan(26, kNone));
+    CHECK_FALSE(plan(30, kNone)); // a flash pin stays reserved
+
+    // Restrict the PWM choice to grouped pins, fixed flash pins and GPIO38,
+    // a board-used header. Even GPIO38 should win over open grouped pins.
+    const auto motor_id = defs::actuator_pwm_dir::kTypeId;
+    const auto pwm_id = defs::actuator_pwm_dir::kPwmPin;
+    auto &range = catalogue->types.at(motor_id).config.items.at(pwm_id).descriptor;
+    range.has_min = range.has_max = true;
+    range.min_bits = 26;
+    range.max_bits = 38;
+    snapshot.types.at(motor_id).items.at(pwm_id).descriptor = range;
+    snapshot.info.image = "esp32s3";
+    const auto automaticPin = [&](uint8_t direction, uint8_t closed) {
+        snapshot.info.closed_groups = closed;
+        patch.instances->insert_or_assign("drive", motor(textValue("auto"), integer(direction), integer(0)));
+        const auto result = allocateConfig(*catalogue, patch, {.snapshot = &snapshot, .patch = true});
+        REQUIRE_MESSAGE(result.has_value(), (result ? "" : result.error()[0].path + ": " + result.error()[0].message));
+        REQUIRE(result->status == AllocationStatus::Optimal);
+        REQUIRE(result->layouts.has_value());
+        return static_cast<uint8_t>(valueOf(result->layouts->resolved, "drive", "pwm_pin"));
+    };
+    CHECK(automaticPin(6, kPsram) == 38); // generic boot found no octal PSRAM
+    CHECK(automaticPin(6, kNone) == 38);
+    CHECK(hw::pinGroup(board, automaticPin(38, kPsram)) == kOctal); // fallback if GPIO38 is occupied
+}
+
 TEST_CASE("planning resolves separate auxiliary board identities")
 {
     const auto &spi = hw::kBoardEsp32s3AuxDevkitSpi;

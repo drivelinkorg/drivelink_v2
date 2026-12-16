@@ -76,6 +76,9 @@ struct CheckResult {
 
 struct CheckOptions {
     PinSet extra_reserved_pins{}; ///< refused like `kReserved` (e.g. the active link's pins)
+    /// `pin_group` bits whose pins are refused like `kReserved`: every group
+    /// unless the caller knows which ones the device has open.
+    uint8_t closed_groups = pin_group::kAll;
     bool enforce_unsafe_at_reset = true;
     bool check_link_pins = false;
     /// Refuse a peripheral claim without its unit, or a frequency-unit pool claim
@@ -204,7 +207,9 @@ size_t checkLayout(const Board &board, std::span<const InstanceRequest> instance
                    const CheckOptions &opts = {}) noexcept;
 
 /// True if `(tx_pin, rx_pin)` is a valid distinct UART link pair on `board`
-/// (allowing `kLinkOnly` pins, refusing `kReserved`, `kInputOnly` on TX, `kUnsafeAtReset` on TX).
-bool isValidUartLink(const Board &board, uint8_t tx_pin, uint8_t rx_pin) noexcept;
+/// (allowing `kLinkOnly` pins, refusing `kReserved` and pins in `closed_groups`,
+/// `kInputOnly` on TX, `kUnsafeAtReset` on TX).
+bool isValidUartLink(const Board &board, uint8_t tx_pin, uint8_t rx_pin,
+                     uint8_t closed_groups = pin_group::kAll) noexcept;
 
 } // namespace drivelink::hwcaps

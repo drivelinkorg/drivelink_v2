@@ -19,8 +19,8 @@ ELF = b'\x7fELF' + bytes(range(60))
 
 
 def app(version=VERSION, board=4, elf=ELF, stamped=True):
-    desc = stamper.MAGIC + bytes([1, 3]) + struct.pack('<HI', board, 0x12345678)
-    desc += version.encode().ljust(32, b'\0') + bytes(40)
+    desc = stamper.MAGIC + bytes([stamper.FORMAT, stamper.STM32H723]) + struct.pack('<HI', board, 0x12345678)
+    desc += version.encode().ljust(32, b'\0') + bytes(40) + stamper.IMAGE_NAME.ljust(16, b'\0')
     image = bytes(0x2CC) + desc + b'\xAA' * 64
     return stamper.stamp(image, elf) if stamped else image
 

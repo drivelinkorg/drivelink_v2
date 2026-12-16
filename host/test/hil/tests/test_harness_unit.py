@@ -92,6 +92,8 @@ def test_needs_pins():
         str(inv_path),
         '--image',
         'normal',
+        '--firmware',
+        'generic',
         '--evidence',
         str(evidence),
         '-rs',
@@ -104,6 +106,8 @@ def test_needs_pins():
     assert 'pin-approval-required' in result.stdout
 
     deferred_data = json.loads((evidence / 'deferred.json').read_text(encoding='utf-8'))
+    # The runner's --firmware names the S3 image the active firmware was built on.
+    assert (deferred_data['image'], deferred_data['firmware']) == ('normal', 'generic')
     assert len(deferred_data['deferred']) == 3
     by_name = {entry['nodeid'].split('::')[-1]: entry['reasons'] for entry in deferred_data['deferred']}
     assert by_name['test_needs_fixture'] == ['missing-tag: fixture']

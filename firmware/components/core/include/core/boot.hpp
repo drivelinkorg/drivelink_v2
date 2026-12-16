@@ -35,6 +35,9 @@ struct BootPlan {
     persist::LoadedConfig config;
     LinkBoot link;
     size_t loaded_bytes = 0; ///< the internal heap `config` takes until the boot is over
+    /// The board's pin groups this boot closes (`closedPinGroups()` of the
+    /// PSRAM that came up); the link and the layout are checked with them.
+    uint8_t closed_pin_groups = drivelink::hwcaps::pin_group::kAll;
 };
 
 /// Stage (a), first half, once per boot and before anything else: stores the
@@ -42,10 +45,12 @@ struct BootPlan {
 /// (`core.SafeModeEntered` when it enters safe mode).
 SafeModeDecision countBoot();
 
-/// Stage (a), second half, after NVS is up: loads the newest complete
+/// Stage (a), second half, after NVS is up: closes the board's pin groups for
+/// the PSRAM that came up (`core_os::psramMode()`), loads the newest complete
 /// generation and decides the link (`bootLink()`; a saved trial is deferred in
 /// safe mode and on an unconfirmed OTA image). A saved link that is not valid
-/// on `board` reads as missing. `store` must outlive the core.
+/// on `board` with those groups closed reads as missing. `store` must outlive
+/// the core.
 BootPlan loadBoot(core_os::KvStore &store, SafeModeDecision safe, const drivelink::hwcaps::Board &board);
 
 /// Stage (a): both halves.
@@ -60,8 +65,8 @@ std::vector<uint32_t> savedSystemValues(const BootPlan &plan, const defs::TypeDe
 /// crashes the boot cannot crash safe mode too. The link is always `plan.link`'s.
 std::vector<uint32_t> runningSystemValues(const BootPlan &plan, const defs::TypeDesc &type);
 
-/// Stage (b): `base` with the running system settings applied, and the record
-/// table sized for the saved layout.
+/// Stage (b): `base` with the running system settings applied, the record
+/// table sized for the saved layout and the plan's pin groups closed.
 CoreConfig bootConfig(const BootPlan &plan, const CoreConfig &base);
 
 /// What `bringUp()` made. On failure `core` is null and `stage` is the

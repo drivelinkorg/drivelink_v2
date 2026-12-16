@@ -17,6 +17,7 @@ import sys
 import tempfile
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
+import s3_images
 import version
 
 
@@ -30,6 +31,13 @@ KEY = 'drivelink-archive-keyring.asc'
 FINGERPRINT = ROOT / 'packaging/apt/FINGERPRINT'
 APT_PATHS = {'dists', 'pool', KEY}
 MERGED = 'drivelink-merged.bin'
+# The last release with one firmware zip and the 16 MB table; each later
+# release has a zip per ESP32-S3 image (tools/s3_images.py) on the 4 MB table.
+LAST_SINGLE_IMAGE_RELEASE = (0, 3, 2)
+SINGLE_IMAGE_SETTINGS = {'flash_mode': 'dio', 'flash_size': '16MB', 'flash_freq': '80m'}
+IMAGE_SETTINGS = {'flash_mode': 'dio', 'flash_size': '4MB', 'flash_freq': '80m'}
+# The web flasher installs the generic image: it runs on any supported board.
+FLASHER_IMAGE = s3_images.name('generic')
 FIGURES = {
     'connect': ('The Connect page has separate Serial, TCP (vdev) and Agent (remote) tabs.',
                 'Connect to your controller with the DriveLink desktop app.'),
@@ -121,13 +129,41 @@ def asset_entries(release):
         'gui_arm64': (f'drivelink_{release}~ubuntu26.04_arm64.deb', 'Download the arm64 package'),
         'cli_amd64': (f'drivelink-cli_{release}~ubuntu26.04_amd64.deb', 'Download the amd64 dependency'),
         'cli_arm64': (f'drivelink-cli_{release}~ubuntu26.04_arm64.deb', 'Download the arm64 dependency'),
-        'firmware': (f'drivelink-firmware-{release}.zip', 'Download the firmware zip'),
         'checksums': ('SHA256SUMS', 'Download SHA256SUMS'),
     }
     return {
         key: {'filename': name, 'label': label, 'url': asset_url(name, release)}
         for key, (name, label) in names.items()
     }
+
+
+def has_image_zips(release):
+    """Whether release `release` publishes one firmware zip per ESP32-S3 image."""
+    return tuple(int(part) for part in release.split('.')) > LAST_SINGLE_IMAGE_RELEASE
+
+
+def firmware_entries(release):
+    """The firmware zips of release `release`, the release the guide's download links name.
+
+    From the first release after LAST_SINGLE_IMAGE_RELEASE: one zip per image,
+    generic first, all with the 4 MB settings. Up to it: the single zip and the
+    16 MB settings, and the guide says the images are not released yet.
+    """
+    image_descriptions = {s3_images.name(image): s3_images.DESCRIPTIONS[image] for image in s3_images.IMAGES}
+    if not has_image_zips(release):
+        name = f'drivelink-firmware-{release}.zip'
+        packages = [{'image': None, 'filename': name, 'label': 'Download the firmware zip',
+                     'url': asset_url(name, release)}]
+        return {'images': False, 'release': release, 'flashSize': '16 MB', 'packages': packages,
+                'imageDescriptions': image_descriptions}
+    packages = []
+    for image in s3_images.IMAGES:
+        image_name = s3_images.name(image)
+        name = f'drivelink-firmware-{release}-{image_name}.zip'
+        packages.append({'image': image_name, 'filename': name, 'label': f'Download {image_name}',
+                         'url': asset_url(name, release)})
+    return {'images': True, 'release': release, 'flashSize': '4 MB', 'packages': packages,
+            'imageDescriptions': image_descriptions}
 
 
 def firmware_info(folder, release, strict):
@@ -143,17 +179,27 @@ def firmware_info(folder, release, strict):
     if (info['chip'] != 'esp32s3' or info['merged'] != {'offset': '0x0', 'file': MERGED}
             or not (folder / MERGED).is_file() or (folder / MERGED).stat().st_size == 0):
         raise GuideError('the firmware package needs a merged ESP32-S3 image at offset 0')
+    if info.get('image') != FLASHER_IMAGE:
+        raise GuideError(f'the web flasher needs the {FLASHER_IMAGE} image package, '
+                         f'not {info.get("image")}')
     for key, permitted in [('flash_mode', r'qio|qout|dio|dout'),
-                           ('flash_size', r'16MB'), ('flash_freq', r'(20|26|40|80)m')]:
+                           ('flash_size', r'4MB'), ('flash_freq', r'(20|26|40|80)m')]:
         if not re.fullmatch(permitted, settings[key]):
             raise GuideError(f'unexpected firmware setting {key}: {settings[key]}')
     return info
 
 
-def esptool_command(info):
-    settings = info['flash_settings'] if info else {
-        'flash_mode': 'dio', 'flash_size': '16MB', 'flash_freq': '80m',
-    }
+def esptool_settings(release, info):
+    """The esptool flags for the zips the guide links: the package's when it is
+    one of those images, otherwise the settings that release was built with."""
+    if not has_image_zips(release):
+        return SINGLE_IMAGE_SETTINGS
+    if info and info.get('flash_settings'):
+        return info['flash_settings']
+    return IMAGE_SETTINGS
+
+
+def esptool_command(settings):
     flags = ' '.join(f'--{key} {settings[key]}' for key in ('flash_mode', 'flash_size', 'flash_freq'))
     return f'-m esptool --chip esp32s3 -p PORT -b 921600 write_flash {flags} 0x0 {MERGED}'
 
@@ -360,7 +406,10 @@ def published_firmware_info(published):
     expected_builds = [{'chipFamily': 'ESP32-S3', 'parts': [{'path': MERGED, 'offset': 0}]}]
     if not isinstance(ver, str) or not ver.strip() or manifest.get('builds') != expected_builds:
         raise GuideError('published flash manifest does not match expected ESP32-S3 merged layout')
-    return flash_dir, {'version': ver.strip(), 'flash_settings': None}
+    ver = ver.strip()
+    base = ver.split('+', 1)[0]
+    image = FLASHER_IMAGE if version.SEMVER.match(base) and has_image_zips(base) else None
+    return flash_dir, {'version': ver, 'flash_settings': None, 'image': image}
 
 
 def stage_public_firmware(public_dir, folder, info):
@@ -387,6 +436,8 @@ def stage_public_firmware(public_dir, folder, info):
     return {
         'available': True,
         'version': info['version'],
+        # None for a published release from before the per-image zips.
+        'image': info.get('image'),
         'manifestUrl': f'{BASE}flash/manifest.json',
         'scriptUrl': f'{BASE}esp-web-tools/install-button.js',
     }
@@ -474,9 +525,7 @@ def prepare_astro(args, *, public_dir=None, output=None):
     info = firmware_info(firmware_dir, release, args.release)
     if info is None and published is not None:
         firmware_dir, info = published_firmware_info(published)
-    settings = (info['flash_settings'] if info and info.get('flash_settings') else {
-        'flash_mode': 'dio', 'flash_size': '16MB', 'flash_freq': '80m',
-    })
+    settings = esptool_settings(release, info)
 
     target_public = Path(public_dir) if public_dir is not None else GUIDE / 'public'
     sync_public_vendor(target_public)
@@ -494,8 +543,9 @@ def prepare_astro(args, *, public_dir=None, output=None):
         'fingerprintIsOfficial': key_fingerprint == public_fingerprint,
         'fingerprintUrl': f'{PROJECT}/blob/v{release}/packaging/apt/FINGERPRINT',
         'assets': asset_entries(release),
+        'firmware': firmware_entries(release),
         'esptool': {
-            'command': esptool_command(info if info and info.get('flash_settings') else None),
+            'command': esptool_command(settings),
             'flashMode': settings['flash_mode'],
             'flashSize': settings['flash_size'],
             'flashFreq': settings['flash_freq'],

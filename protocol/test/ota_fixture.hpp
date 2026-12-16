@@ -1,11 +1,22 @@
 #pragma once
 #include "drivelink/protocol/ota_image.hpp"
+#include <string_view>
 #include <vector>
+
+inline void sealOtaFixture(std::vector<uint8_t> &bytes,size_t segment_bytes) {
+    const size_t end=bytes.size()-32;
+    uint8_t checksum=0xef;
+    for (size_t i=32;i<32+segment_bytes;++i) { checksum^=bytes[i]; }
+    bytes[end-1]=checksum;
+    const auto digest=drivelink::protocol::sha256(std::span(bytes).first(end));
+    std::copy(digest.begin(),digest.end(),bytes.begin()+end);
+}
 
 // Structurally valid unsigned app for native simulation; contains no executable
 // firmware and must never be flashed. Real hardware uses an IDF-built .bin.
 inline std::vector<uint8_t> otaFixture(size_t data_bytes=4096,uint8_t seed=1,
-                                       uint16_t board_id=1,uint32_t hwcaps_hash=0xBAD5DBE9) {
+                                       uint16_t board_id=1,uint32_t hwcaps_hash=0xBAD5DBE9,
+                                       std::string_view image="esp32s3") {
     namespace p=drivelink::protocol;
     data_bytes=std::max<size_t>(256+p::kAppDescriptorBytes,(data_bytes+3)&~size_t(3));
     const size_t end=(32+data_bytes+16)&~size_t(15);
@@ -22,8 +33,22 @@ inline std::vector<uint8_t> otaFixture(size_t data_bytes=4096,uint8_t seed=1,
     descriptor.appendBytes(bytes.data()+48,32);
     descriptor.appendBytes(bytes.data()+176,8);
     descriptor.appendBytes(bytes.data()+176,32);
+    descriptor.appendBytes(reinterpret_cast<const uint8_t *>(image.data()),image.size());
     for (size_t i=288+p::kAppDescriptorBytes;i<32+data_bytes;++i) { bytes[i]=static_cast<uint8_t>(i+seed); }
-    uint8_t checksum=0xef;for (size_t i=32;i<32+data_bytes;++i) { checksum^=bytes[i]; }bytes[end-1]=checksum;
-    const auto digest=drivelink::protocol::sha256(std::span(bytes).first(end));
-    std::copy(digest.begin(),digest.end(),bytes.begin()+end);return bytes;
+    sealOtaFixture(bytes,data_bytes);
+    return bytes;
+}
+
+inline std::vector<uint8_t> otaFormat1Fixture() {
+    namespace p=drivelink::protocol;
+    constexpr size_t data_bytes=4096, descriptor_offset=288, descriptor_bytes=88;
+    auto bytes=otaFixture(data_bytes);
+    bytes[descriptor_offset+p::kAppMagic.size()]=1;
+    // The old descriptor ends after the ELF digest. Replace the image-name
+    // field with ordinary segment data and preserve the ESP image checksums.
+    for (size_t i=descriptor_offset+descriptor_bytes;i<32+data_bytes;++i) {
+        bytes[i]=static_cast<uint8_t>(i+1);
+    }
+    sealOtaFixture(bytes,data_bytes);
+    return bytes;
 }

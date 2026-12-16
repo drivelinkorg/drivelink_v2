@@ -7,7 +7,9 @@ Build, flash and bench-build commands are in the [development guide](development
 ## The board
 
 - ESP32-S3 (QFN56 rev 0.2, 8 MB PSRAM, 16 MB flash) with the dual-slot OTA
-  partition table. The latest BNO055 run used SDA 41 and SCL 42. Check the
+  partition table. The firmware uses the 4 MB table (two 0x1F0000 slots) on
+  every image; a board still on the older 16 MB table keeps it through OTA
+  until a USB flash of `bench_fw.py normal` writes the new one. The latest BNO055 run used SDA 41 and SCL 42. Check the
   [board state](../plans/hardware-checklist.md#board-state) before using the bench.
 
 ## Ports on this PC
@@ -191,6 +193,27 @@ select data before an app write. `bench_fw.py hil-app` builds the UART test
 app for this path. Its default standalone partition layout is unsuitable
 for a whole-image flash over DriveLink’s production layout.
 
+On the S3 the runner's `normal` and `bench` images are built on r8-xip, the
+image the bench board runs, and `generic` is a fourth runner image: the
+normal firmware on the generic S3 image. Nightly runs the full suite on
+r8-xip, then every normal-image case again on generic; `bench` and `hil-app`
+are not rebuilt on generic, and the OTA case runs only from the r8-xip
+baseline. Changed-path runs stay on r8-xip unless a change touches what
+differs between the images (`AFFECTED_GENERIC` in `hil.py`: the image
+fragments and partitions, the PSRAM and capture memory code, the pin-group
+logic in `core` and the S3 hwcaps, the app descriptor and image identity in
+GET_INFO, `bench_fw.py` and `s3_images.py`). Then `hil.py affected` prints
+`generic: bare cases also run on generic` and `run --affected` also runs the
+bare normal-image cases on generic. `--generic` asks for the same on a
+`--suite bare` or `bare-bench` run. Every run restores the r8-xip normal
+image. Before a `v*` tag, `python tools/hil.py release-check [REV]` on the
+bench PC needs a nightly of that commit (default `HEAD`) in the run folders
+beside the lock that `review` accepts, ran unfiltered from a clean checkout,
+passed, and passed every normal-image case on generic that passed on r8-xip
+(the OTA case aside). It exits 1 and names what is missing otherwise. This
+is a manual step: no workflow runs it. r2-xip stays untested on
+hardware until an R2 board joins the bench.
+
 Select the WeAct inventory entry with `hil.py run --board h723 --suite bare`.
 It uses `bench-h723.lock` and `bench-h723-recovery.json`. The default lock
 lives beside the S3 lock. Set `DRIVELINK_H723_BENCH_LOCK` to the same absolute
@@ -279,7 +302,9 @@ from these states needs fixture wiring to the H723's NRST and BOOT0 (M10).
 If S3 recovery cannot finish, for example because a full `bench_fw.py normal`
 flash moved the boot slot, restore by hand:
 
-1. Flash normal firmware with `python tools/bench_fw.py normal`.
+1. Flash normal firmware with `python tools/bench_fw.py normal` (the r8-xip
+   image the runner uses; `--image generic` is the fallback). While the
+   recovery record is pending, only these two images may be flashed.
 2. Compare `drivelink-cli info`, `instances` and the settings with the run's
    `snapshot.json`. To restore them, copy the file and run
    `python host/test/aux_bus_bench.py --cli <cli> --endpoint serial://COM3 --restore <copy>`
@@ -471,9 +496,10 @@ reset it once: a trial never survives a reset.
 
 ## Bench builds
 
-Use `python tools/bench_fw.py bench|normal|xip|debug|ota-image` (see
+Use `python tools/bench_fw.py bench|normal|debug|ota-image [--image generic|r8-xip|r2-xip]`
+(default `r8-xip`, which suits the N16R8 bench board; see
 [development.md](development.md#guarded-bench-builds)), never an edited normal
-sdkconfig. Always restore `normal` afterwards and check that the board refuses
+sdkconfig. r2-xip needs a board with quad PSRAM: on the N16R8 it stops at boot. Always restore `normal` afterwards and check that the board refuses
 bench commands.
 
 ## Pins for real modules
@@ -525,6 +551,11 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
   `NVIC_SystemReset()` -> loader jumps to `0x1FF09800` before starting `IWDG1`).
   Release `BOOT0` before `--start` so the loader's non-reset normalization reboot
   enters flash instead of re-entering ROM DFU.
+- **App descriptor format 2:** When upgrading from format 1, enter ROM DFU and
+  run `python tools/bench_fw.py h723 --erase` once to flash both the loader and
+  app. A format-1 loader cannot read a format-2 descriptor. An app-only flash
+  leaves it at `CorruptImage` if the boot-state journal records an install.
+  Recover by repeating the full ROM DFU flash of the loader and app.
 - **Flash & reset modes:**
   - `python tools/bench_fw.py h723 --loader-only --erase-all --start` (wipes chip
     so Sector 1 is blank; expects 2-blink `LoaderNoValidApp` on `PE3`).

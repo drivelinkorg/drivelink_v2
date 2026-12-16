@@ -12,6 +12,8 @@ struct DeviceIdentity {
     uint8_t id_size = 0;
     const char* firmware_version = "";
     std::array<char, 17> build_id{};
+    /// The app descriptor's image name (`esp32s3-r8-xip`); empty without one.
+    std::array<char, 17> image{};
     Err error = kOk;
 };
 

@@ -29,6 +29,19 @@ inline constexpr uint8_t kInputOnly = 0x10U;     ///< hardware input-only pin: r
 inline constexpr uint8_t kLinkOnly = 0x20U;      ///< allowed for UART host link only, never modules
 } // namespace pin_flag
 
+/// Board pin groups: pins a board gives up only while the hardware behind them is
+/// in use. A pin in a closed group is refused like `kReserved`. The device closes a
+/// group at boot from what it found (the ESP32-S3 closes `kOctal` when octal PSRAM
+/// came up, `kPsram` when any PSRAM did); a caller that doesn't know the device's
+/// state treats every group as closed (`kAll`, the default everywhere). A pin is in
+/// at most one group. The bits are the ones GET_INFO reports.
+namespace pin_group {
+inline constexpr uint8_t kNone = 0U;
+inline constexpr uint8_t kOctal = 0x01U; ///< octal PSRAM's extra data and strobe pins
+inline constexpr uint8_t kPsram = 0x02U; ///< any PSRAM's chip select
+inline constexpr uint8_t kAll = kOctal | kPsram;
+} // namespace pin_group
+
 /// Logical role requested for a pin by a module type or link.
 enum class PinFunction : uint8_t {
     None = 0,

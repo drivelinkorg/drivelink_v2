@@ -16,7 +16,7 @@ A REF is `TYPE:INSTANCE:ITEM`; IDs accept decimal or `0x` hexadecimal. The numer
 
 Values are parsed with the item's device descriptor: `true`/`false`, integers, floats or enum names. NaN and infinity are rejected. GET and SET print raw slot bits and typed values. `action REF [ARG...] [--blob HEX]` takes descriptor-typed scalar arguments and up to 512 blob bytes.
 
-Every connection reads INFO and checks core v13 before the requested command runs, so a mismatched device fails before any mutation (`incompatible core protocol; expected v13`, exit 6).
+Every connection reads INFO and checks core v14 before the requested command runs, so a mismatched device fails before any mutation (`incompatible core protocol; expected v14`, exit 6).
 
 `info` also reports the device ID (1–16 bytes, two lowercase hex digits per byte: 6 bytes on the ESP32-S3, 12 on the STM32H723) and the platform identity from the [hwcaps](../../hwcaps/README.md) registry: `mcu_kind`, `core_count`, `board_id`, `hwcaps_hash` and `link_transport`, as numbers.
 
@@ -143,7 +143,7 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 save
 drivelink-cli --endpoint tcp://127.0.0.1:8765 reboot
 ```
 
-`info` reports running loop ids and flags. Status overruns are objects with `loop_id` and `overruns`. Safe mode reports no running loops while `instances` still lists the offline configuration.
+`info` reports running loop ids and flags. Status overruns are objects with `loop_id` and `overruns`. Safe mode reports no running loops while `instances` still lists the offline configuration. It also reports `image`, the running build's image name (empty on a build without one), and `closed_groups`, the board's pin groups the firmware keeps closed (bit 0 octal PSRAM data pins, bit 1 the PSRAM chip select); `config plan` and `config apply` treat those pins as reserved.
 
 ## Sources
 
@@ -169,7 +169,7 @@ Source parameters have `is_source: true` in item JSON. Set one with the packed n
 
 ## OTA
 
-`ota-upload IMAGE [--upload-only | --no-confirm] [--window 1..4]` uploads, reboots, verifies the running image and confirms it. `--upload-only` stops before boot selection; `--no-confirm` leaves the candidate unconfirmed. The window defaults to 4. The JSON result is OTA STATUS plus `rebooted` and `confirmed`. Recovery steps are in the [host overview](../README.md) and [OTA](../../docs/protocol/ota.md#safety-recovery-and-host-behavior).
+`ota-upload IMAGE [--upload-only | --no-confirm] [--window 1..4]` uploads, reboots, verifies the running image and confirms it. `--upload-only` stops before boot selection; `--no-confirm` leaves the candidate unconfirmed. The window defaults to 4. The JSON result is OTA STATUS plus `rebooted` and `confirmed`. When the file's image name differs from the one the device reports (for example an r2-xip file for an r8-xip board), it prints a warning to stderr, adds `image_warning` to the JSON and still uploads: an image that doesn't suit the board fails at boot and rolls back. Recovery steps are in the [host overview](../README.md) and [OTA](../../docs/protocol/ota.md#safety-recovery-and-host-behavior).
 
 ## Time
 

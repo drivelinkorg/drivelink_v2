@@ -29,12 +29,14 @@ OtaImage describeOtaImage(Bytes bytes) {
     OtaImage image;
     p::AppDescriptor desc;
     if (!p::otaImageDescriptor(bytes,desc)) {
-        throw Error(ErrorKind::Usage,"expected a complete DriveLink application image with an app descriptor");
+        throw Error(ErrorKind::Usage,"expected a complete DriveLink application image with a format-"+
+                    std::to_string(p::kAppDescriptorVersion)+" app descriptor");
     }
     image.elf_sha256=desc.elf_sha256;
     image.platform={desc.mcu_kind,0,desc.board_id,desc.hwcaps_hash,0};
     image.sha256=p::sha256(bytes);
     image.version=desc.version.data();
+    image.image=std::string(desc.imageName());
     if (desc.mcu_kind==static_cast<uint8_t>(hwcaps::McuKind::Esp32s3)) {
         image.project=descText(bytes,48,32);
         image.time=descText(bytes,80,16);image.date=descText(bytes,96,16);image.idf_version=descText(bytes,112,32);
@@ -43,6 +45,11 @@ OtaImage describeOtaImage(Bytes bytes) {
     return image;
 }
 OtaImage loadOtaImage(const std::string &utf8_path) { return describeOtaImage(readOtaImage(utf8_path)); }
+std::string otaImageWarning(const OtaImage &image,const DeviceInfo &info) {
+    if (info.image.empty() || image.image==info.image) { return {}; }
+    return "the file is the "+image.image+" image but the device runs "+info.image+
+           "; an image that does not suit the board fails at boot and rolls back";
+}
 
 OtaBoot classifyOtaBoot(const OtaCandidate &candidate,const DeviceInfo &info,const OtaStatus &status) {
     // REBOOT was accepted but the old slot still runs with the image prepared
@@ -117,9 +124,11 @@ OtaUpdateResult otaUpdate(const std::string &endpoint,const SessionOptions &opti
     auto client=std::make_unique<Client>(*session);
     const auto before_info=client->info();
     const auto before=client->otaStatus();
+    const auto image_warning=otaImageWarning(image,before_info);
+    if (!image_warning.empty() && update.warning) { update.warning(image_warning); }
     if (stop()) { throw Error(ErrorKind::Usage,"OTA cancelled before upload; nothing changed"); }
     auto state=client->otaUpload(image.bytes,update.window,progress);
-    if (update.upload_only) { return {state,false,false}; }
+    if (update.upload_only) { return {state,false,false,false,image_warning}; }
     if (stop()) { client->otaAbort();throw Error(ErrorKind::Usage,"OTA cancelled before reboot; update aborted"); }
     // Sent once. A lost reply or link is not a reason to send it again: a
     // second reset of an unconfirmed candidate is itself a rollback request.
@@ -136,9 +145,11 @@ OtaUpdateResult otaUpdate(const std::string &endpoint,const SessionOptions &opti
             reconnect_options.timeout=std::min(options.timeout,std::chrono::milliseconds(1500));
             session=std::make_unique<Session>(endpoint,reconnect_options);client=std::make_unique<Client>(*session);
             const auto result=confirmOtaCandidate(*client,candidate,update.confirm,cancelled);
-            if (result.verdict==OtaBoot::LayoutInvalid && !update.confirm) { return {result.status,true,false,true}; }
+            if (result.verdict==OtaBoot::LayoutInvalid && !update.confirm) {
+                return {result.status,true,false,true,image_warning};
+            }
             if (const auto problem=otaBootProblem(result.verdict);!problem.empty()) { throw Error(ErrorKind::Protocol,problem); }
-            return {result.status,true,result.confirmed,false};
+            return {result.status,true,result.confirmed,false,image_warning};
         } catch (const Error &e) {
             if (e.kind!=ErrorKind::Connection && e.kind!=ErrorKind::Timeout && !e.boot_changed) { throw; }
             failure=e.what();client.reset();if (session) { session->close();session.reset(); }

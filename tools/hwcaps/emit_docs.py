@@ -35,11 +35,24 @@ LEGEND = """Flags:
 information."""
 
 
+GROUP_LEGEND = """Groups:
+
+- `octal`: octal PSRAM's extra data and strobe pins.
+- `psram`: any PSRAM's chip select.
+
+A pin in a group is usable only while the device has the group open. The
+firmware closes a group at boot when the hardware behind it came up
+(`octal` when octal PSRAM did, `psram` when any PSRAM did); until the host
+learns which groups the device closed, it treats every group as closed."""
+
+
 def _flag_list(flags: int) -> str:
     return ", ".join(f"`{FLAG_NAMES[bit]}`" for bit in sorted(FLAG_NAMES) if flags & bit)
 
 
-def _use(flags: int) -> str:
+def _use(flags: int, group: str | None = None) -> str:
+    if group is not None:
+        return f"while `{group}` is open"
     if flags & model.PIN_FLAGS["reserved"]:
         return "no"
     if flags & model.PIN_FLAGS["link_only"]:
@@ -57,9 +70,18 @@ def board_doc_name(board: dict[str, Any]) -> str:
     return f"{board['name']}.md"
 
 
-def _module_pin_count(board: dict[str, Any], mcu: dict[str, Any]) -> int:
-    blocked = {o["code"] for o in board["overlays"] if _use(o["flags"]) != "yes"}
+def _module_pin_count(board: dict[str, Any], mcu: dict[str, Any], *, groups_open: bool = False) -> int:
+    """Module pins with every group closed, or with every group open."""
+    blocked = {o["code"] for o in board["overlays"]
+               if _use(o["flags"]) != "yes" or ("group" in o and not groups_open)}
     return sum(1 for p in mcu["pins"] if p["code"] not in blocked)
+
+
+def _module_pins(board: dict[str, Any], mcu: dict[str, Any]) -> str:
+    text = f"{_module_pin_count(board, mcu)} of {len(mcu['pins'])}"
+    if any("group" in o for o in board["overlays"]):
+        text += f" ({_module_pin_count(board, mcu, groups_open=True)} with every group open)"
+    return text
 
 
 def _link(board: dict[str, Any], mcu: dict[str, Any]) -> str:
@@ -97,7 +119,7 @@ def gen_board_doc(board: dict[str, Any], mcu: dict[str, Any], board_value: int) 
         f"| Host link | {_link(board, mcu)} |",
         f"| LED | {led} |",
         f"| External flash | {flash} |",
-        f"| Module pins | {_module_pin_count(board, mcu)} of {len(mcu['pins'])} |",
+        f"| Module pins | {_module_pins(board, mcu)} |",
         f"| Table hash | `0x{board['hash']:08X}` |",
         "",
         *(
@@ -115,8 +137,11 @@ def gen_board_doc(board: dict[str, Any], mcu: dict[str, Any], board_value: int) 
         o = overlays.get(p["code"])
         flags = o["flags"] if o else 0
         label = o["label"] if o else ""
-        lines.append(f"| {p['name']} | 0x{p['code']:02X} | {_use(flags)} | {_flag_list(flags)} | {label} |")
+        use = _use(flags, o.get("group") if o else None)
+        lines.append(f"| {p['name']} | 0x{p['code']:02X} | {use} | {_flag_list(flags)} | {label} |")
     lines.extend(["", LEGEND, ""])
+    if any("group" in o for o in board["overlays"]):
+        lines.extend([GROUP_LEGEND, ""])
     if board["default_layout"]:
         lines.extend(
             [

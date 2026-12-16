@@ -12,7 +12,14 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bench_fw
 from bin2uf2 import bin_to_uf2
+import s3_images
 from validation import config, plans, runner, toolchains
+
+
+def image_of(argv):
+    """The image a fake build was asked for, from its SDKCONFIG_DEFAULTS."""
+    defaults = next(a for a in argv if a.startswith('SDKCONFIG_DEFAULTS=')).split('=', 1)[1].split(';')
+    return next((image for image, fragment in s3_images.IMAGES.items() if fragment in defaults), 'generic')
 
 
 class BenchTest(unittest.TestCase):
@@ -26,8 +33,8 @@ class BenchTest(unittest.TestCase):
         self.normal_config.write_text('# CONFIG_CORE_BENCH_CRASH is not set\n')
         self.calls = []
         self.enabled = False
-        self.xip = False
         self.debug = False
+        self.built_as = None  # an image whose settings the fake build writes instead of the requested one
         for name, value in [('FIRMWARE', self.firmware), ('OUT', self.root / 'logs')]:
             patch = mock.patch.object(bench_fw, name, value)
             patch.start()
@@ -51,14 +58,13 @@ class BenchTest(unittest.TestCase):
             header.parent.mkdir(parents=True, exist_ok=True)
             content = '#define CONFIG_CORE_BENCH_CRASH 1\n' if self.enabled else '/* #undef CONFIG_CORE_BENCH_CRASH */\n'
             content += ''.join(f'#define CONFIG_{x} 1\n' for x in (
-                'PARTITION_TABLE_CUSTOM', 'BOOTLOADER_APP_ROLLBACK_ENABLE', 'ESPTOOLPY_FLASHSIZE_16MB',
-                'USJ_ENABLE_USB_SERIAL_JTAG'))
+                'PARTITION_TABLE_CUSTOM', 'BOOTLOADER_APP_ROLLBACK_ENABLE', 'USJ_ENABLE_USB_SERIAL_JTAG'))
             content += '#define CONFIG_PARTITION_TABLE_CUSTOM_FILENAME "partitions.csv"\n'
             content += ('#define CONFIG_HEAP_POISONING_COMPREHENSIVE 1\n' if self.debug
                         else '#define CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK 1\n')
-            if self.xip:
-                content += ''.join(f'#define CONFIG_{x} 1\n' for x in (
-                    'SPIRAM_XIP_FROM_PSRAM', 'SPIRAM_FETCH_INSTRUCTIONS', 'SPIRAM_RODATA'))
+            image = self.built_as or image_of(step.argv)
+            content += ''.join(f'#define CONFIG_{x} 1\n' for x, on in s3_images.expected(image).items() if on)
+            content += f'#define CONFIG_DRIVELINK_IMAGE_NAME "{s3_images.NAMES[image]}"\n'
             header.write_text(content)
 
     def run_main(self, *args):
@@ -74,10 +80,59 @@ class BenchTest(unittest.TestCase):
         self.assertEqual([s.title for s in self.calls], ['build', 'flash'])
         for step in self.calls:
             self.assertEqual(step.cwd, self.firmware)
-            self.assertIn('SDKCONFIG=build_bench/sdkconfig', step.argv)
-            self.assertIn('SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.bench', step.argv)
+            self.assertIn('SDKCONFIG=build_bench_r8-xip/sdkconfig', step.argv)
+            self.assertIn('SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.r8-xip;sdkconfig.bench', step.argv)
         self.assertEqual(self.normal_config.read_bytes(), before)
         self.assertIn('COM3', self.calls[-1].argv)
+
+    def test_every_mode_and_image_builds_in_its_own_directory_with_its_fragments(self):
+        folders = {
+            ('normal', 'generic'): ('build', 'sdkconfig', 'sdkconfig.defaults'),
+            ('normal', 'r8-xip'): ('build_r8-xip', 'build_r8-xip/sdkconfig', 'sdkconfig.defaults;sdkconfig.r8-xip'),
+            ('normal', 'r2-xip'): ('build_r2-xip', 'build_r2-xip/sdkconfig', 'sdkconfig.defaults;sdkconfig.r2-xip'),
+            ('bench', 'generic'): ('build_bench', 'build_bench/sdkconfig', 'sdkconfig.defaults;sdkconfig.bench'),
+            ('bench', 'r2-xip'): ('build_bench_r2-xip', 'build_bench_r2-xip/sdkconfig',
+                                  'sdkconfig.defaults;sdkconfig.r2-xip;sdkconfig.bench'),
+            ('debug', 'generic'): ('build_debug', 'build_debug/sdkconfig', 'sdkconfig.defaults;sdkconfig.debug'),
+            ('debug', 'r8-xip'): ('build_debug_r8-xip', 'build_debug_r8-xip/sdkconfig',
+                                  'sdkconfig.defaults;sdkconfig.r8-xip;sdkconfig.debug'),
+            ('ota-image', 'generic'): ('build_ota', 'build_ota/sdkconfig', 'sdkconfig.defaults'),
+            ('ota-image', 'r2-xip'): ('build_ota_r2-xip', 'build_ota_r2-xip/sdkconfig',
+                                      'sdkconfig.defaults;sdkconfig.r2-xip'),
+        }
+        for (mode, image), (folder, sdkconfig, defaults) in folders.items():
+            with self.subTest(mode=mode, image=image):
+                self.assertEqual(bench_fw.build_dir(mode, image), folder)
+                options = bench_fw.idf_options(mode, image)
+                self.assertEqual(options[:6], ['-B', folder, '-D', f'SDKCONFIG={sdkconfig}',
+                                               '-D', f'SDKCONFIG_DEFAULTS={defaults}'])
+        every = {bench_fw.build_dir(mode, image) for mode in bench_fw.S3_MODES for image in s3_images.IMAGES}
+        self.assertEqual(len(every), len(bench_fw.S3_MODES) * len(s3_images.IMAGES))
+        self.assertEqual(bench_fw.partition_table('generic'), self.firmware / 'build/partition_table/partition-table.bin')
+        self.assertEqual(bench_fw.partition_table(), self.firmware / 'build_r8-xip/partition_table/partition-table.bin')
+
+    def test_each_image_flashes_only_with_its_own_settings(self):
+        for image in s3_images.IMAGES:
+            for built in s3_images.IMAGES:
+                with self.subTest(image=image, built=built):
+                    self.calls.clear()
+                    self.built_as = built
+                    self.assertEqual(self.run_main('normal', '--image', image), 0 if built == image else 1)
+                    self.assertEqual([s.title for s in self.calls], ['build', 'flash'] if built == image else ['build'])
+                    if built == image:
+                        self.assertIn(f'SDKCONFIG_DEFAULTS={s3_images.defaults(image)}', self.calls[-1].argv)
+
+    def test_the_default_image_is_r8_xip_and_xip_mode_is_gone(self):
+        self.assertEqual(bench_fw.DEFAULT_IMAGE, 'r8-xip')
+        self.assertEqual(self.run_main('normal'), 0)
+        self.assertIn('SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.r8-xip', self.calls[0].argv)
+        self.assertTrue((self.root / 'logs' / 'normal-r8-xip.log').is_file())
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.run_main('xip')
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.run_main('normal', '--image', 'r16-xip')
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.run_main('hil-app', '--image', 'generic')
 
     def test_auto_port_without_an_inventory_stops_before_building(self):
         error = bench_fw.bench_port.PortError('--port auto needs bench.local.toml; ... or pass the port itself')
@@ -103,7 +158,7 @@ class BenchTest(unittest.TestCase):
 
         self.run_step = record
         self.assertEqual(self.run_main('normal'), 0)
-        self.assertEqual(seen[0].command, 'bench_fw.py normal')
+        self.assertEqual(seen[0].command, 'bench_fw.py normal --image r8-xip')
         self.assertFalse(self.lock_path.exists())
         self.calls.clear()
         with self.lock.BenchLock(self.lock_path, command='hil.py run', pid_alive=lambda _pid: True):
@@ -124,12 +179,46 @@ class BenchTest(unittest.TestCase):
         self.assertEqual([s.title for s in self.calls], ['build', 'flash'])
         self.assertTrue(record.exists())
 
+    def test_a_pending_recovery_restores_only_the_runner_s_image_or_generic(self):
+        self.lock_path.parent.mkdir(parents=True)
+        self.lock.recovery_path(self.lock_path).write_text('{}', encoding='utf-8')
+        for image, allowed in (('r8-xip', True), ('generic', True), ('r2-xip', False)):
+            with self.subTest(image=image):
+                self.calls.clear()
+                self.assertEqual(self.run_main('normal', '--image', image), 0 if allowed else 1)
+                self.assertEqual([s.title for s in self.calls], ['build', 'flash'] if allowed else [])
+
+    def test_a_stale_settings_failure_names_the_build_s_own_sdkconfig(self):
+        self.enabled = True
+        self.built_as = 'generic'
+        for image, sdkconfig in (('r8-xip', 'build_bench_r8-xip/sdkconfig'), ('generic', None)):
+            with self.subTest(image=image):
+                out = io.StringIO()
+                with mock.patch.object(toolchains, 'idf_env', return_value={'IDF_PATH': 'idf'}), \
+                        mock.patch.object(runner, 'run_step', side_effect=self.run_step), \
+                        contextlib.redirect_stdout(out):
+                    code = bench_fw.main(['bench', '--image', image])
+                if sdkconfig:
+                    self.assertEqual(code, 1)
+                    self.assertIn(f'delete {self.firmware / sdkconfig}', out.getvalue())
+                else:
+                    self.assertEqual(code, 0)
+        self.enabled = False
+        self.built_as = 'r8-xip'
+        self.assertEqual(self.run_main('normal', '--image', 'generic'), 1)
+        with self.assertRaises(config.Failed) as caught:
+            bench_fw.check_config('normal', 'generic')
+        self.assertIn(f'delete {self.firmware / "sdkconfig"} ', str(caught.exception))
+
     def test_normal_reconfigures_before_check_and_flash(self):
-        self.assertEqual(self.run_main('normal', '--port', 'COM9'), 0)
-        self.assertEqual([s.title for s in self.calls], ['build', 'flash'])
-        self.assertEqual(self.calls[0].argv[-2:], ['reconfigure', 'build'])
-        self.assertIn('SDKCONFIG=sdkconfig', self.calls[0].argv)
-        self.assertIn('COM9', self.calls[-1].argv)
+        for image, sdkconfig in (('generic', 'SDKCONFIG=sdkconfig'), ('r8-xip', 'SDKCONFIG=build_r8-xip/sdkconfig')):
+            with self.subTest(image=image):
+                self.calls.clear()
+                self.assertEqual(self.run_main('normal', '--port', 'COM9', '--image', image), 0)
+                self.assertEqual([s.title for s in self.calls], ['build', 'flash'])
+                self.assertEqual(self.calls[0].argv[-2:], ['reconfigure', 'build'])
+                self.assertIn(sdkconfig, self.calls[0].argv)
+                self.assertIn('COM9', self.calls[-1].argv)
 
     def test_normal_never_flashes_bench_enabled_firmware(self):
         self.enabled = True
@@ -144,25 +233,23 @@ class BenchTest(unittest.TestCase):
         self.run_step = lambda *args, **kwargs: None
         self.assertEqual(self.run_main('normal'), 1)
 
-    def test_xip_is_isolated_and_normal_rejects_xip(self):
-        self.xip = True
-        before = self.normal_config.read_bytes()
-        self.assertEqual(self.run_main('xip'), 0)
-        self.assertIn('SDKCONFIG=build_xip/sdkconfig', self.calls[0].argv)
-        self.assertEqual(self.normal_config.read_bytes(), before)
-        self.calls.clear()
-        self.assertEqual(self.run_main('normal'), 1)
-        self.assertEqual([s.title for s in self.calls], ['build'])
-
-    def test_xip_refuses_missing_xip_or_bench_enabled(self):
-        self.assertEqual(self.run_main('xip'), 1)
-        self.xip = self.enabled = True
-        self.assertEqual(self.run_main('xip'), 1)
+    def test_a_build_with_another_image_s_settings_never_flashes(self):
+        # A stale sdkconfig in the image's directory, e.g. generic settings in build_bench_r8-xip.
+        for mode in ('bench', 'debug'):
+            with self.subTest(mode=mode):
+                self.calls.clear()
+                self.enabled, self.debug = mode == 'bench', mode == 'debug'
+                self.built_as = 'generic'
+                self.assertEqual(self.run_main(mode), 1)
+                self.assertEqual([s.title for s in self.calls], ['build'])
+                self.built_as = None
+                self.calls.clear()
+                self.assertEqual(self.run_main(mode), 0)
 
     def test_debug_is_isolated_and_other_modes_reject_it(self):
         self.debug = True
         before = self.normal_config.read_bytes()
-        self.assertEqual(self.run_main('debug'), 0)
+        self.assertEqual(self.run_main('debug', '--image', 'generic'), 0)
         self.assertEqual([s.title for s in self.calls], ['build', 'flash'])
         for step in self.calls:
             self.assertIn('SDKCONFIG=build_debug/sdkconfig', step.argv)
@@ -188,28 +275,53 @@ class BenchTest(unittest.TestCase):
 
     def test_ota_candidate_is_isolated_and_never_flashes(self):
         before = self.normal_config.read_bytes()
-        self.assertEqual(self.run_main('ota-image'), 0)
-        self.assertEqual([s.title for s in self.calls], ['build'])
-        self.assertIn('PROJECT_VER=f9-candidate', self.calls[0].argv)
-        self.assertIn('SDKCONFIG=build_ota/sdkconfig', self.calls[0].argv)
+        for image, folder in (('r8-xip', 'build_ota_r8-xip'), ('generic', 'build_ota')):
+            with self.subTest(image=image):
+                self.calls.clear()
+                self.assertEqual(self.run_main('ota-image', '--image', image), 0)
+                self.assertEqual([s.title for s in self.calls], ['build'])
+                self.assertIn('PROJECT_VER=f9-candidate', self.calls[0].argv)
+                self.assertIn(f'SDKCONFIG={folder}/sdkconfig', self.calls[0].argv)
         self.assertEqual(self.normal_config.read_bytes(), before)
 
     def test_rollback_guard_fails_before_flash(self):
         original = self.run_step
         def missing_rollback(*args, **kwargs):
             original(*args, **kwargs)
-            header = self.firmware / 'build' / 'config' / 'sdkconfig.h'
+            header = self.firmware / bench_fw.build_dir('normal') / 'config' / 'sdkconfig.h'
             header.write_text(header.read_text().replace('#define CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE 1', ''))
         self.run_step = missing_rollback
         self.assertEqual(self.run_main('normal'), 1)
         self.assertEqual([s.title for s in self.calls], ['build'])
 
+    def test_build_app_builds_the_default_image_for_the_hil_runner(self):
+        def fake_run(name, step, log, verbose):
+            self.run_step(name, step, log, verbose)
+        with mock.patch.object(toolchains, 'idf_env', return_value={'IDF_PATH': 'idf'}), \
+                mock.patch.object(runner, 'run_step', side_effect=fake_run), \
+                mock.patch.object(bench_fw, 'app_image', side_effect=lambda path: bench_fw.AppImage(
+                    path, 'a' * 64, 'v', 'drivelink_v2')):
+            self.root.joinpath('logs').mkdir()
+            built = bench_fw.build_app('normal', self.root / 'logs' / 'build.log')
+            self.assertEqual(built.path, self.firmware / 'build_r8-xip' / 'drivelink_v2.bin')
+            self.enabled = True
+            built = bench_fw.build_app('bench', self.root / 'logs' / 'build.log', image='r2-xip')
+            self.assertEqual(built.path, self.firmware / 'build_bench_r2-xip' / 'drivelink_v2.bin')
+            self.enabled = False
+            self.built_as = 'generic'
+            with self.assertRaises(config.Failed):
+                bench_fw.build_app('normal', self.root / 'logs' / 'build.log')
+
     def test_dry_runs_and_help_never_export_idf_or_run_commands(self):
+        out = io.StringIO()
         with mock.patch.object(toolchains, 'idf_env') as export, \
                 mock.patch.object(runner, 'run_step') as run, \
-                contextlib.redirect_stdout(io.StringIO()):
-            for mode in ('bench', 'normal', 'xip', 'debug', 'ota-image'):
-                self.assertEqual(bench_fw.main([mode, '--dry-run']), 0)
+                contextlib.redirect_stdout(out):
+            for mode in ('bench', 'normal', 'debug', 'ota-image'):
+                for image in s3_images.IMAGES:
+                    self.assertEqual(bench_fw.main([mode, '--image', image, '--dry-run']), 0)
+                    self.assertIn(f'image {image},', out.getvalue().splitlines()[-1 if mode == 'ota-image' else -2])
+                    self.assertIn(f'SDKCONFIG_DEFAULTS={s3_images.defaults(image)}', out.getvalue())
             with self.assertRaises(SystemExit) as caught:
                 bench_fw.main(['--help'])
             self.assertEqual(caught.exception.code, 0)

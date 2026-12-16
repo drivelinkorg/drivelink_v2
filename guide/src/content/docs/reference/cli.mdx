@@ -52,7 +52,7 @@ All global options must appear **before** the command name (except `--timeout-ms
 | `--help` | — | Print usage and command list without opening any port. |
 
 <Aside type="note" title="Writes are never retried">
-  `drivelink-cli` reads `info` and checks for core protocol v13 before any mutation, and never retries a write command automatically. A board with other firmware fails with `incompatible core protocol; expected v13` and exit code `6`; update its firmware, or use tools from the same release as the firmware. A timeout on a write command has an unknown outcome; inspect device state (`info`, `instances`, `get`) before retrying.
+  `drivelink-cli` reads `info` and checks for core protocol v14 before any mutation, and never retries a write command automatically. A board with other firmware fails with `incompatible core protocol; expected v14` and exit code `6`; update its firmware, or use tools from the same release as the firmware. A timeout on a write command has an unknown outcome; inspect device state (`info`, `instances`, `get`) before retrying.
 </Aside>
 
 ## Reference syntax (`REF`)

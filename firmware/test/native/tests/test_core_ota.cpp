@@ -54,6 +54,18 @@ TEST_CASE("OTA offset retries do not advance or rehash duplicate bytes") {
     REQUIRE(ota.abort().ok());CHECK_FALSE(f.core.blocksArm());CHECK(ota.bootInfo().selected==ota.bootInfo().running);
     CHECK(f.core.arm().detail==core::Detail::NoCommandGroup);REQUIRE(ota.abort().ok());
 }
+TEST_CASE("S3 OTA finish rejects a format-1 descriptor without selecting the upload") {
+    Fixture f;auto &ota=f.core.ota();
+    f.image=otaFormat1Fixture();
+    const auto before=ota.bootInfo();
+    f.upload();
+    CHECK(ota.finish().detail==core::Detail::OtaImage);
+    CHECK(ota.state()==p::defs::OtaState::Receiving);
+    const auto after=ota.bootInfo();
+    CHECK(after.running==before.running);
+    CHECK(after.selected==before.selected);
+    REQUIRE(ota.abort().ok());
+}
 TEST_CASE("OTA malformed wire and short response buffers never mutate storage") {
     Fixture f;std::array<uint8_t,1024> request{},response{};
     p::wire::Writer w(request.data(),request.size());w.appendU8(p::core_wire::kVersion);w.appendU8(3);w.appendU8(9);w.appendU8(1);w.appendU32Le(static_cast<uint32_t>(f.image.size()));

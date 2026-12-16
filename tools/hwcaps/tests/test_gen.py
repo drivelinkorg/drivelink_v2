@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import sys
 import tempfile
@@ -171,8 +172,10 @@ S3_MODULE_PINS = set(range(0, 49)) - {19, 20, 22, 23, 24, 25, 43, 44} - set(rang
 AUX_MODULE_PINS = {0, 1, 2, 3, 6, 7, 8, 9, 17, 18, 21, 39, 40, 41, 42, 45, 46, 47}
 
 
-def _module_pins(board, mcu):
-    blocked = {o["code"] for o in board["overlays"] if o["flags"] & (model.PIN_FLAGS["reserved"] | model.PIN_FLAGS["link_only"])}
+def _module_pins(board, mcu, *, groups_open=False):
+    blocked = {o["code"] for o in board["overlays"]
+               if o["flags"] & (model.PIN_FLAGS["reserved"] | model.PIN_FLAGS["link_only"])
+               or ("group" in o and not groups_open)}
     return {p["code"] for p in mcu["pins"]} - blocked
 
 
@@ -202,6 +205,38 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(weact["reserved_units"], [{"peripheral": "timer", "unit": 5, "label": "system_timer"}])
         self.assertEqual(s3["reserved_units"], [])
         self.assertEqual(len({b["hash"] for b in self.boards.values()}), 4)
+
+    def test_pin_groups(self):
+        s3 = self.boards["esp32s3_devkit"]
+        groups = {o["code"]: o["group"] for o in s3["overlays"] if "group" in o}
+        self.assertEqual(groups, {26: "psram", 33: "octal", 34: "octal", 35: "octal", 36: "octal", 37: "octal"})
+        self.assertEqual(_module_pins(s3, self.mcus["esp32s3"], groups_open=True), S3_MODULE_PINS | {26, 33, 34, 35, 36, 37})
+        for name in ("esp32s3_aux_devkit_spi", "esp32s3_aux_devkit_i2c", "weact_mini_stm32h723"):
+            self.assertFalse(any("group" in o for o in self.boards[name]["overlays"]), name)
+
+    def test_pin_groups_keep_the_board_hash(self):
+        # Design §7: the board id and hwcaps_hash stay. A grouped pin hashes as
+        # the reserved pin it was, so the board with every group closed matches.
+        source = (gen.DEFAULT_DEFS / "boards" / "esp32s3_devkit.yaml").read_text(encoding="utf-8")
+        flat = re.sub(r"\{group: \w+,", "{flags: [reserved],", source)
+        self.assertNotEqual(flat, source)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "esp32s3_devkit.yaml"
+            path.write_text(flat, encoding="utf-8")
+            board = model.load_board(path, self.defs["registry"], self.mcus, self.types)
+        self.assertFalse(any("group" in o for o in board["overlays"]))
+        self.assertEqual(board["hash"], self.boards["esp32s3_devkit"]["hash"])
+        # The hash can't see which group a pin is in; test_pin_groups pins that.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "esp32s3_devkit.yaml"
+            path.write_text(source.replace("GPIO26: {group: psram,", "GPIO26: {group: octal,"), encoding="utf-8")
+            moved = model.load_board(path, self.defs["registry"], self.mcus, self.types)
+        self.assertEqual(moved["hash"], self.boards["esp32s3_devkit"]["hash"])
+
+    def test_pin_group_bits_match_the_cpp_constants(self):
+        types = (ROOT / "hwcaps" / "include" / "drivelink" / "hwcaps" / "types.hpp").read_text(encoding="utf-8")
+        for name, bit in model.PIN_GROUPS.items():
+            self.assertIn(f"inline constexpr uint8_t k{name.capitalize()} = 0x{bit:02X}U;", types)
 
     def test_reserved_units_are_canonical_and_must_exist(self):
         source = (gen.DEFAULT_DEFS / "boards/weact_mini_stm32h723.yaml").read_text(encoding="utf-8")
@@ -300,7 +335,9 @@ class BoardsTest(unittest.TestCase):
         doc = (ROOT / "docs" / "boards" / "esp32s3_devkit.md").read_text(encoding="utf-8")
         self.assertIn("| GPIO19 | 0x13 | no | `reserved` | USB_D- |", doc)
         self.assertIn("| GPIO43 | 0x2B | link only | `link_only` | U0TXD |", doc)
-        self.assertIn("| Module pins | 29 of 45 |", doc)
+        self.assertIn("| Module pins | 29 of 45 (35 with every group open) |", doc)
+        self.assertIn("| GPIO33 | 0x21 | while `octal` is open |  | SPIIO4 |", doc)
+        self.assertIn("| GPIO26 | 0x1A | while `psram` is open |  | SPICS1 |", doc)
         index = (ROOT / "docs" / "boards" / "README.md").read_text(encoding="utf-8")
         for name in self.boards:
             self.assertIn(f"]({name}.md)", index)
@@ -329,6 +366,13 @@ class BoardsTest(unittest.TestCase):
         self._expect_error(f, good.replace("transport: uart", "transport: usb_cdc"), "takes no pins")
         self._expect_error(f, good + "led: {pin: GPIO1, active: high}\n", "LED pin")
         self._expect_error(f, good + "extra: 1\n", "unknown keys")
+        self._expect_error(f, good.replace("GPIO33: {group: octal", "GPIO33: {group: hex"), "unknown group")
+        self._expect_error(f, good.replace("GPIO33: {group: octal", "GPIO33: {flags: [reserved], group: octal"),
+                           "can't be 'reserved' or 'link_only'")
+        self._expect_error(f, good.replace("GPIO33: {group: octal, label: SPIIO4}", "GPIO33: {label: SPIIO4}"),
+                           "'flags', 'group' or both")
+        self._expect_error(f, good.replace("GPIO33: {group: octal", "GPIO33: {flags: [], group: octal"),
+                           "non-empty list")
         self._expect_error(
             f,
             good.replace("  GPIO19: {flags: [reserved], label: USB_D-}\n",

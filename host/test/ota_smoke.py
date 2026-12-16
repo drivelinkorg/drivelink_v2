@@ -37,7 +37,7 @@ def identity(image):
     data = Path(image).read_bytes()
     assert len(data) >= 288 and data[0] == 0xe9 and struct.unpack_from('<H', data, 12)[0] == 9
     assert struct.unpack_from('<I', data, 32)[0] == 0xabcd5432
-    assert data[288:298] == b'DLAPP\0\r\n\x01\x01'
+    assert data[288:298] == b'DLAPP\0\r\n\x02\x01'
     assert data[344:376] == data[176:208]
     return data, data[344:376].hex()
 
@@ -138,6 +138,14 @@ def simulated(cli_path, endpoint):
                                          board_id=info['board_id'], hwcaps_hash=info['hwcaps_hash']))
         OtaDevice(cli_path, endpoint)('ota-upload', baseline, timeout=OTA_WRITE_TIMEOUT)
         run(cli_path, endpoint, baseline, candidate)
+        # Another image's file still uploads, with a warning naming both images.
+        other = Path(folder) / 'native-r2.bin'
+        other.write_bytes(ota_fixture(12, 'native-candidate', 4096, board_id=info['board_id'],
+                                      hwcaps_hash=info['hwcaps_hash'], image='esp32s3-r2-xip'))
+        warned = OtaDevice(cli_path, endpoint)('ota-upload', other, '--upload-only', timeout=OTA_WRITE_TIMEOUT)
+        assert warned['state'] == 2 and 'esp32s3-r2-xip' in warned['image_warning'], warned
+        assert info['image'] in warned['image_warning'], warned
+        OtaDevice(cli_path, endpoint)('ota-abort')
         if endpoint.startswith('tcp://'):
             from ota_cli_failure import check, pipeline_reboot
             cli = OtaDevice(cli_path, endpoint)

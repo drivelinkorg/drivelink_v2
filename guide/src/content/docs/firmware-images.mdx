@@ -1,0 +1,51 @@
+---
+title: Choose a firmware image
+description: Pick the DriveLink firmware image that matches your ESP32-S3 module from the flash and PSRAM in its marking, such as N16R8.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import FirmwareRelease from '../../components/FirmwareRelease.astro';
+
+DriveLink has three firmware images for the ESP32-S3. They differ in where the board runs its code from, which depends on the PSRAM (extra memory) your module has. Find your module’s marking, then pick the image from the table. You need the image name when you download the firmware, when you flash it and when you update it.
+
+<FirmwareRelease />
+
+## Find your module’s marking
+
+The marking is the last part of the module name, printed on the module’s metal cover and usually in the board’s product name. For example, an ESP32-S3-DevKitC-1-N16R8 carries an ESP32-S3-WROOM-1-N16R8 module, so its marking is **N16R8**.
+
+- **N** and a number give the flash size in MB. **H4** is a 4 MB flash module for high temperatures.
+- **R** and a number give the PSRAM size in MB. No **R** means no PSRAM.
+- A **V** after the PSRAM size marks 1.8 V PSRAM, such as **R16V**. A letter after that, such as the **A** in N16R16VA, doesn’t change the image.
+
+If your board names no module, check its specifications for the flash size and whether its PSRAM is octal (8 MB or 16 MB) or quad (2 MB).
+
+## Pick the image
+
+| Module marking | Image |
+| --- | --- |
+| N4, N8, N16, H4 (no PSRAM) | `esp32s3` |
+| N4R2, N8R2, N16R2 | `esp32s3-r2-xip` (or `esp32s3`) |
+| N4R8, N8R8, N16R8, N16R16VA | `esp32s3-r8-xip` (or `esp32s3`) |
+
+- **`esp32s3`** runs on any ESP32-S3 module with quad flash, with or without PSRAM. The board runs its code from flash. Use it when you’re not sure, and on boards without PSRAM.
+- **`esp32s3-r8-xip`** is for modules with octal PSRAM (8 MB or 16 MB). The board runs its code from PSRAM (execute in place, or XiP), so saving settings and installing an update don’t pause the control loops for as long.
+- **`esp32s3-r2-xip`** does the same for modules with 2 MB quad PSRAM.
+
+<Aside type="caution" title="Less tested">
+  `esp32s3-r2-xip` has not run on hardware yet. For a tested setup on an R2 module, use `esp32s3`.
+</Aside>
+
+An XiP image stops at boot on a board without the PSRAM it needs. Flash the right image over USB with [the esptool steps](/drivelink_v2/flash/#flash-with-esptool). When you [update firmware](/drivelink_v2/pc/update/), use the zip of the image already on the board. A board on a release from before these images runs its code from flash, like `esp32s3`.
+
+Modules with octal flash, such as the ESP32-S3-WROOM-2 family, aren’t supported yet. Every image uses 4 MB of flash, so a module with more flash leaves the rest unused.
+
+## Pins used by flash and PSRAM
+
+DriveLink keeps GPIO26 to GPIO32 for the flash and PSRAM in every image. On a module with octal PSRAM, GPIO33 to GPIO37 belong to the PSRAM too, and on a module without it they are free for your layout. The board checks at boot which of these pins its PSRAM uses and tells the desktop app, which lists them as **PSRAM pins** on the Device page. The desktop app and the board refuse a layout that uses a pin they keep.
+
+When DriveLink assigns pins automatically, it uses pins in open PSRAM groups only as a last resort. You can still choose these pins in the layout editor.
+
+<Aside type="caution" title="GPIO33 to GPIO37 at boot">
+  The `esp32s3` image briefly drives GPIO33 to GPIO37 at boot while it checks for octal PSRAM. Don’t connect anything that reacts to a short pulse, such as a motor driver’s enable input, to those pins.
+</Aside>

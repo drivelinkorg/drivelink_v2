@@ -21,6 +21,8 @@ CI_JOBS = {
     'ros-deb': config.CiJob(('ros-deb',)),
     'apt-repo': config.CiJob(('apt-repo',), needs=('linux-package', 'ros-deb')),
     'apt-install': config.CiJob(('ros-deb-install',), needs=('apt-repo',)),
+    # The firmware images build in firmware-package, so fw-s3 and its XiP
+    # siblings stay local.
     'firmware': config.CiJob(('fw-s3-hil-app',)),
     'aux-s3': config.CiJob(('aux-s3',)),
     'firmware-package': config.CiJob(('fw-s3-package',)),
