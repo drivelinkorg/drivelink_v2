@@ -557,6 +557,13 @@ dropped: the RP2350 fixture measures the outputs in M10b.
   - From M9c: Fixture Protocol v3 has the H723 NRST (`GP22`) and LED
     (`GP26`) only; capture stays on `GP6`–`8` and quadrature on `GP9`/`10`,
     wired to the S3. M10b adds the H723's measuring lines.
+  - From M10a: the bare cases check the modules' own `forced` signals only, and
+    arm and disarm both outputs together. That one channel's force leaves the
+    other's output mode alone is covered only by the native register test, so
+    measure one output held forced while its timer neighbour releases. An
+    encoder filter of N samples guarantees N − 1 sample periods (D-156,
+    corrected): test glitch rejection just under `applied_ns`, and the
+    3.73 µs cap.
   - Aux Phase 9's F411 timers use the same TIM driver (D-6). The force
     contract to keep is in
     `firmware/platforms/esp_idf/motor_hal/include/esp_motor.hpp`

@@ -91,6 +91,10 @@ class InventoryTest(unittest.TestCase):
                                 'dir = "PB0"\n'), 'h723')
         with self.assertRaisesRegex(ValueError, 'expected unique STM32 unconnected pin names'):
             load_inventory(h723('unconnected = ["PB0"]\nfixture_roles = {}\n'), 'h723')
+        # The board's own pins (SWD, the LED, a flash pin, a header pin) are never unconnected.
+        for wired in ('PA13', 'PE3', 'PD11', 'PC8'):
+            with self.subTest(pin=wired), self.assertRaisesRegex(ValueError, 'wired on the WeAct board'):
+                load_inventory(h723(f'unconnected = ["PB0", "{wired}"]\n'), 'h723')
 
     def test_digest_covers_only_the_selected_board(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')

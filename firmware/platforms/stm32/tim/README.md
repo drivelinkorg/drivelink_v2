@@ -61,9 +61,11 @@ CH2, `swapped` negates the count.
   rising to its pull-up after the start would count.
 
 - **Input filter (D-156).** `glitch_ns` picks the shortest filter (ICxF with
-  CR1.CKD) that rejects pulses of at least that length. Above the longest
-  filter, about 4.27 µs at 240 MHz, the longest is used and
-  `filter().capped` is set. The encoder still opens.
+  CR1.CKD) that always rejects pulses shorter than that. A filter of N samples
+  passes a transition after N equal samples, so it only guarantees N − 1
+  sample periods; `filter().applied_ns` reports that. Above the longest
+  filter's 3.73 µs at 240 MHz, the longest is used and `filter().capped` is
+  set. The encoder still opens.
 - **Count width (D-157).** On 16-bit timers `read()` extends the count by the
   signed difference since the previous read. That holds while fewer than
   32,768 counts pass between reads. 32-bit timers (TIM2) read the count

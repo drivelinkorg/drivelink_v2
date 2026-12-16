@@ -330,6 +330,10 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
             not isinstance(pin, str) or not re.fullmatch(r'P[A-E](?:[0-9]|1[0-5])', pin) for pin in pins
         ) or len(set(pins)) != len(pins):
             raise ValueError(f'boards.{main_board.name}.harness: expected unique STM32 unconnected pin names')
+        wired = sorted(set(pins) & h723_pins.BOARD_PINS)
+        if wired:
+            raise ValueError(f'boards.{main_board.name}.harness.unconnected: {", ".join(wired)} are wired on '
+                             'the WeAct board (reserved or board-used), not unconnected')
         # Bare roles (D-159) name STM32 pins too, each one declared unconnected; they are
         # held as hwcaps pin codes, so the drive checks compare them like the S3's GPIOs.
         h723_roles = h723_harness.get('roles', {})

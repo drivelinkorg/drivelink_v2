@@ -20,13 +20,18 @@ constexpr std::array<FilterStep, 16> kFilterSteps{{
     {8, 6},  {8, 8},  {16, 5}, {16, 6}, {16, 8}, {32, 5}, {32, 6}, {32, 8},
 }};
 
-constexpr uint32_t filterCounts(uint8_t ckd, uint8_t icf) noexcept
+/// The longest pulse, in timer clock counts, that a filter always rejects. A
+/// transition passes after N equal samples in a row (RM0468, TIMx_CCMR1
+/// ICxF), and a pulse just over N - 1 sample periods can still land on N
+/// samples, so only pulses shorter than (N - 1) periods are always rejected.
+constexpr uint32_t rejectCounts(uint8_t ckd, uint8_t icf) noexcept
 {
     const FilterStep step = kFilterSteps[icf];
-    if (step.divider == 0) { return step.samples; }
-    return static_cast<uint32_t>(step.samples) * step.divider * (1U << ckd);
+    const uint32_t periods = step.samples - 1U;
+    if (step.divider == 0) { return periods; }
+    return periods * step.divider * (1U << ckd);
 }
-static_assert(filterCounts(2, 15) == kMaxFilterCounts);
+static_assert(rejectCounts(2, 15) == kMaxFilterCounts);
 
 uint32_t countsToNs(uint32_t counts, uint32_t clock_hz) noexcept
 {
@@ -73,13 +78,13 @@ uint32_t scaleTicks(uint32_t ticks, uint32_t bits, uint32_t period) noexcept
 InputFilter inputFilterFor(uint32_t clock_hz, uint32_t glitch_ns) noexcept
 {
     if (glitch_ns == 0 || clock_hz == 0) { return {}; }
-    // A filter of c counts rejects pulses shorter than c / clock_hz seconds.
+    // A filter of c counts always rejects pulses shorter than c / clock_hz seconds.
     const uint64_t needed = static_cast<uint64_t>(glitch_ns) * clock_hz;
     InputFilter best{};
     uint32_t best_counts = 0;
     for (uint8_t ckd = 0; ckd <= 2; ++ckd) {
         for (uint8_t icf = 1; icf < kFilterSteps.size(); ++icf) {
-            const uint32_t counts = filterCounts(ckd, icf);
+            const uint32_t counts = rejectCounts(ckd, icf);
             if (static_cast<uint64_t>(counts) * kNsPerS < needed) { continue; }
             if (best_counts == 0 || counts < best_counts) {
                 best_counts = counts;

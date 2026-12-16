@@ -19,9 +19,12 @@
 /// OCxM unbuffered). Advanced timers get MOE once, when the timer starts,
 /// with break inputs off (D-158); MOE is never used as a force.
 ///
-/// `open()` and `close()` are setup-time calls: they claim the timer and
-/// write its registers with interrupts masked (bounded, no allocation, no
-/// blocking), so any task may call them.
+/// `open()` and `close()` are setup-time calls, never for real-time paths.
+/// They claim the timer with interrupts masked, so any task may call them, and
+/// neither allocates or blocks. A PWM channel's writes all happen under that
+/// mask. An encoder configures its claimed timer outside it and then busy-waits
+/// while its pins settle: about 10 us plus its input filter, bounded by a spin
+/// count if the timer clock were stopped.
 namespace stm32_tim {
 
 /// Errors, in the H723's errno-like numbering (`diag::platform::errorCategory`).

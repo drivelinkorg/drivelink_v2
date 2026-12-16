@@ -248,8 +248,9 @@ TEST_CASE("stm32 tim: an encoder sets x4 mode, the filter and the pulls")
     REQUIRE(encoder.open(2, {code('A', 0), 1}, {code('A', 1), 1}, false, true, 1'000) == kOk);
     CHECK(tim2().SMCR == kSmsEncoderX4);
     CHECK(tim2().ARR == 0xFFFF'FFFFU);
-    CHECK(tim2().CCMR1 == (icInputTi(1) | icFilter(1, 15) | icInputTi(2) | icFilter(2, 15)));
-    CHECK(((tim2().CR1 >> kCr1CkdPos) & 3U) == 0);
+    // 1 us: fDTS/32 with N = 5 at CKD /2 (D-156).
+    CHECK(tim2().CCMR1 == (icInputTi(1) | icFilter(1, 13) | icInputTi(2) | icFilter(2, 13)));
+    CHECK(((tim2().CR1 >> kCr1CkdPos) & 3U) == 1);
     CHECK((tim2().CR1 & kCr1Cen) != 0);
     // Encoder mode starts at 0, after the pins have settled (the model's
     // counter never moves, so the bounded settle ends on its own).
@@ -274,7 +275,7 @@ TEST_CASE("stm32 tim: a capped filter is reported, and the encoder still opens")
     EncoderCounter encoder;
     REQUIRE(encoder.open(3, {code('A', 6), 2}, {code('A', 7), 2}, false, false, 10'000) == kOk);
     CHECK(encoder.filter().capped);
-    CHECK(encoder.filter().applied_ns == 4'266);
+    CHECK(encoder.filter().applied_ns == 3'733);
     CHECK(((tim3().CR1 >> kCr1CkdPos) & 3U) == 2);
 }
 
