@@ -303,6 +303,13 @@ Completion Master::poll(size_t index) noexcept
 
 bool Master::busy() const noexcept { return m_active >= 0 || m_fifo_count != 0U; }
 
+bool Master::slotBusy(size_t index) const noexcept
+{
+    if (index >= kMaxSlots) { return false; }
+    const State state = m_slots[index].state;
+    return state == State::Queued || state == State::Active;
+}
+
 bool Master::drain(uint32_t timeout_ms) noexcept
 {
     for (uint32_t waited = 0; busy() && waited < timeout_ms; ++waited) { os::sleepMs(1); }

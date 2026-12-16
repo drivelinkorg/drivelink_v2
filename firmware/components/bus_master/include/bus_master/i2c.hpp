@@ -10,6 +10,12 @@ namespace bus_master {
 enum class I2cFailure { Aborted, Timeout, Driver };
 I2cFailure i2cFailure(core_os::Err err);
 
+/// The platform's time from `transfer()`'s `called_at_us` to the START on
+/// the wire: `bus.i2c` stamps an exchange with the call time plus this. The
+/// S3 measured 33 µs (aux Phase 2); the STM32 value is an estimate from the
+/// driver's code path (its README).
+extern const int64_t kI2cCallToRequestUs;
+
 class I2cMaster {
 public:
     class Device {

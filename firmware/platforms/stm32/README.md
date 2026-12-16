@@ -18,7 +18,8 @@ Shared bare-metal and FreeRTOS platform layer for DriveLink STM32 targets
 | [`tim/`](tim/README.md) | TIM v2 PWM channels (shared timers, interrupt-masked OCxM force) and encoder counters; pure `tim_math` | `native` & H723 application |
 | [`i2c_v2/`](i2c_v2/README.md) | I2C v2 interrupt-driven master (RELOAD chunks, NACK/ARLO/timeout handling, BERR counted); pure `i2cTiming()` | `native` & H723 application |
 | [`spi_h7/`](spi_h7/README.md) | H7 SPI DMA master: GPIO chip selects, a four-slot queue completed on EOT, `.dma_bss` buffers; pure `spiDivider()` | `native` & H723 application |
-| [`module_adapters/`](module_adapters/README.md) | The `actuator.pwm_dir`, `feedback.quadrature` and `actuator.servo_pwm` backends over `tim/` and `gpio/` | H723 application |
+| [`module_adapters/`](module_adapters/README.md) | The `actuator.pwm_dir`, `feedback.quadrature` and `actuator.servo_pwm` backends over `tim/` and `gpio/`, and `link.aux`'s reset line | H723 application |
+| [`bus_master/`](bus_master/README.md) | `bus_master` (`I2cMaster`, `SpiMaster`, `Boot0`) over `i2c_v2/`, `spi_h7/` and `gpio/`, with SPI buffers from a `.dma_bss` pool | H723 application |
 
 ## Constraints
 

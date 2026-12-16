@@ -116,6 +116,9 @@ public:
 
     /// True while any slot is queued or in the hardware.
     bool busy() const noexcept;
+    /// True while slot `index` is queued or in the hardware: its buffers
+    /// belong to the DMA until it finishes.
+    bool slotBusy(size_t index) const noexcept;
     /// Wait, sleeping, for the unit to go idle; false after `timeout_ms`.
     bool drain(uint32_t timeout_ms) noexcept;
 

@@ -25,7 +25,9 @@ std::array<uint8_t, 128> device_addresses{};
 bool validInputPin(uint8_t pin) { return pin < 49; }
 bool validOutputPin(uint8_t pin) { return validInputPin(pin); }
 core_os::Err invalidPinError() { return kDriverError; }
-core_os::Err unavailablePortError() { return kDriverError; }
+core_os::Err unavailablePortError() { return kUnavailablePort; }
+void sleepMs(uint32_t ms) { i2c.slept_ms += ms; }
+const int64_t kI2cCallToRequestUs = 33;
 Boot0::~Boot0() = default;
 core_os::Err Boot0::holdLow(uint8_t) { return core_os::kOk; }
 void Boot0::reset() {}
@@ -91,9 +93,12 @@ I2cFailure i2cFailure(core_os::Err err)
 
 I2cMaster::~I2cMaster() { (void)close(); }
 
-core_os::Err I2cMaster::open(uint8_t, uint8_t, uint8_t)
+core_os::Err I2cMaster::open(uint8_t unit, uint8_t sda, uint8_t scl)
 {
     i2c.calls.push_back({I2cOperation::Open});
+    i2c.opened_unit = unit;
+    i2c.opened_sda = sda;
+    i2c.opened_scl = scl;
     m_handle = this;
     return core_os::kOk;
 }
@@ -107,9 +112,10 @@ core_os::Err I2cMaster::close()
     return core_os::kOk;
 }
 
-core_os::Err I2cMaster::add(Device &device, uint8_t address, uint32_t)
+core_os::Err I2cMaster::add(Device &device, uint8_t address, uint32_t hz)
 {
     i2c.calls.push_back({I2cOperation::Add, address});
+    i2c.added_hz = hz;
     device_addresses.at(address) = address;
     device.m_handle = &device_addresses.at(address);
     return core_os::kOk;
@@ -124,12 +130,13 @@ core_os::Err I2cMaster::remove(Device &device)
     return core_os::kOk;
 }
 
-core_os::Err I2cMaster::transfer(const Device &device, std::span<const uint8_t>,
+core_os::Err I2cMaster::transfer(const Device &device, std::span<const uint8_t> tx,
                                 std::span<uint8_t> rx, uint16_t, int64_t *called_at_us)
 {
     if (m_handle == nullptr || !device.ready()) {
         return kDriverError;
     }
+    i2c.writes.emplace_back(tx.begin(), tx.end());
     i2c.low_lines = i2c.low_after_transfer;
     if (i2c.transfer_error == core_os::kOk) {
         std::ranges::fill(rx, kI2cReplyByte);

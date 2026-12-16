@@ -16,6 +16,10 @@ the same master implementation and share `mod_bus`'s port claim pool.
   valid until that slot queues again or closes.
 - `Boot0` holds the optional output low until reset or destruction. Pin
   checks and electrical operations are supplied by the platform.
+- Each platform also supplies `sleepMs()` (a bounded task sleep for the
+  BNO055's settling waits) and `kI2cCallToRequestUs`, the time from an I2C
+  transfer call to its START, which `bus.i2c` adds to the call time.
 
-See the [ESP-IDF implementation](../../platforms/esp_idf/bus_master_idf/README.md)
+See the [ESP-IDF implementation](../../platforms/esp_idf/bus_master_idf/README.md),
+the [STM32 implementation](../../platforms/stm32/bus_master/README.md)
 and the [auxiliary bus policies](../mod_bus/README.md).

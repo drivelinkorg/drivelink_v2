@@ -69,13 +69,15 @@ ARM. Full loop runtime includes exchanges for the overrun diagnostics.
   exchange. If the edge cannot be matched to the result, the start time is
   unavailable. Estimates use the selected clock plus 26 µs. The SPI and CS
   interrupt handlers run from IRAM.
-- **I2C** owns the I2C unit its `unit` names (0 or 1 on the S3; `port`
-  before D-87), claimed through the same pool as `imu.bno055`. The
+- **I2C** owns the I2C unit its `unit` names (0 or 1 on the S3, 1 to 5 on
+  the H723; `port` before D-87), claimed through the same pool as `imu.bno055`. The
   conflicting starter reports the unit and current
   owner's type and instance in `InitFailed`. The blocking driver uses one
   write–repeated-start–read at the configured clock, 400 kHz by default;
   the transfer wait is rounded up with an added tick. The timestamp is call
-  time plus 33 µs. Estimates count the address and framing bits plus
+  time plus the platform's call-to-START time
+  (`bus_master::kI2cCallToRequestUs`: 33 µs measured on the S3, an
+  estimate on the STM32). Estimates count the address and framing bits plus
   130 µs. Aux addresses are 0x08–0x77, excluding the STM32F411 ROM address
   0x39. Use board pull-ups for an attached aux.
 - **I2C recovery** runs on the owning loop. A stuck line raises `BusFault`.

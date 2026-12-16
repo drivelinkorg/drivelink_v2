@@ -103,8 +103,7 @@ AFFECTED_RULES = (
     (('firmware/components/mod_servo/', 'firmware/platforms/esp_idf/servo_hal/',
       'firmware/platforms/esp_idf/module_adapters_idf/src/servo_hw_idf.cpp'), 'bare',
      ('test_servo', 'test_hardware_smoke', 'test_conformance')),
-    (('firmware/components/mod_imu_bno055/',
-      'firmware/platforms/esp_idf/module_adapters_idf/src/bus_idf.cpp'), 'bare',
+    (('firmware/components/mod_imu_bno055/',), 'bare',
      ('test_imu', 'test_hardware_smoke', 'test_conformance')),
     (('firmware/components/mod_bus/', 'firmware/components/bus_master/',
       'firmware/platforms/esp_idf/bus_master_idf/'), 'bare',
@@ -134,7 +133,7 @@ AFFECTED_GENERIC = (
         'include/core/link_settings.hpp', 'src/link_settings.cpp', 'include/core/layout_validation.hpp',
         'src/layout_validation.cpp', 'src/pending_layout.cpp', 'src/command_service.cpp')),
     'firmware/components/mod_imu_bno055/src/bus.cpp',
-    'firmware/platforms/esp_idf/module_adapters_idf/src/bus_idf.cpp',
+    'firmware/components/mod_imu_bno055/src/bus_master_bus.cpp',
     *S3_HWCAPS,
     'tools/bench_fw.py', 'tools/s3_images.py',
 )

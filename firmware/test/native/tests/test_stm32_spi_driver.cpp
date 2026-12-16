@@ -422,12 +422,16 @@ TEST_CASE("stm32 spi: a busy slot is refused without an error, a bad length with
     REQUIRE(spi.open(2, 10'000'000) == kOk);
     REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
     int32_t error = -1;
+    CHECK_FALSE(spi.slotBusy(0));
     REQUIRE(spi.queue(0, 4, error));
+    CHECK(spi.slotBusy(0));
+    CHECK_FALSE(spi.slotBusy(4));
     CHECK_FALSE(spi.queue(0, 4, error)); // in the hardware
     CHECK(error == kOk);
     CHECK_FALSE(spi.queue(1, 4, error)); // no such slot
     CHECK(error == kErrInvalidArg);
     completeSpi2();
+    CHECK_FALSE(spi.slotBusy(0)); // done, not yet polled
     CHECK_FALSE(spi.queue(0, 0, error));
     CHECK(error == kErrInvalidArg);
     CHECK_FALSE(spi.queue(0, 65, error));

@@ -329,6 +329,10 @@ target_include_directories(drivelink_h723_modules PUBLIC
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/module_adapters"
     "${CMAKE_CURRENT_BINARY_DIR}/stm32_module_adapters")
 target_link_libraries(drivelink_h723_modules PUBLIC drivelink_core drivelink_stm32_module_adapters)
+# bus_master on STM32 (M11): the I2C, SPI and BOOT0 backends of the bus
+# modules, after the module adapters whose pin table it reads.
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/bus_master"
+    "${CMAKE_CURRENT_BINARY_DIR}/stm32_bus_master")
 # The shared component sources build with the native tests' warning set.
 foreach(_lib IN ITEMS drivelink_diag drivelink_core drivelink_h723_modules)
     set_target_properties(${_lib} PROPERTIES CXX_EXTENSIONS OFF)

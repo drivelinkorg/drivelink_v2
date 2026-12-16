@@ -31,6 +31,9 @@ struct GpioLines {
 
 } // namespace
 
+// Measured in aux Phase 2: call to START 33 µs (max 109).
+constinit const int64_t kI2cCallToRequestUs = 33;
+
 I2cFailure i2cFailure(core_os::Err err)
 {
     // IDF 5.5.2 also maps NACK, timeout and arbitration loss during a
