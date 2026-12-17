@@ -1,0 +1,67 @@
+---
+name: review-pr
+description: Review a DriveLink pull request against its plan, the repo's CLAUDE.md rules and its gate, and report ranked findings without changing anything. Use when the user or a workflow skill asks to review a PR (a phase PR, a promote PR, a one-off change), or invokes /review-pr with a PR number. Argument is the PR number or URL; without one, review the PR of the current branch.
+---
+
+# Review a PR
+
+This file lives at `.claude/skills/review-pr/SKILL.md`; `.agents/skills/review-pr/SKILL.md`
+is a stub that sends Codex and Antigravity here. The shared rules are in
+[docs/agent-workflow.md](../../../docs/agent-workflow.md).
+
+The review is read-only: don't commit, push, comment or edit the PR unless
+the user asks. Report the findings; the author session fixes them with the
+user's agreement.
+
+## 1. Gather
+
+1. `gh pr view <n> --json number,title,body,baseRefName,headRefName,isDraft,files,commits`
+   and `gh pr diff <n>`. Check out the head (`gh pr checkout <n>`) only in a
+   worktree with no work of its own; otherwise read files with
+   `git show <head>:<path>`.
+2. Read the plan the description links (`plans/<initiative>/phase-<id>.md`),
+   the phase's roadmap section and the initiative's `workflow.md`. For a
+   `/change` PR, the plan is the summary in the description.
+3. Read each `CLAUDE.md` along the paths of the changed files, and the
+   READMEs of the components changed.
+4. Read the CI result (`gh pr checks <n>`) and the Validation section.
+
+## 2. Check
+
+Rank each finding: **blocking** (a bug, a broken rule, a missing required
+check), **should fix**, or **nit**. Give the file and line, what goes wrong
+and in what case. Verify before reporting: read the code around it, and drop
+a finding you can't show.
+
+- **Correctness.** Bugs in the diff: logic, edge cases, concurrency and
+  real-time paths, error handling, resource limits (stack, heap, flash), wire
+  encodings. For a large diff, run `/code-review high` on it, or review it
+  file by file.
+- **Plan.** Every plan step is done or named as a deviation; nothing outside
+  the plan without a reason; the gate and exit criteria are met.
+- **Repo rules.** Generated files changed only through their generator; a
+  wire change bumps its version and updates firmware, host and
+  `docs/protocol/` together; one `VERSION`; new components have a README and
+  affected READMEs and docs changed; pure logic has native tests; nothing
+  named `aux`; no retired legacy names; safety and wire changes were asked
+  about (decisions.md names them).
+- **Checks.** Every selected CI job passed. The description names what ran
+  locally and what was left to CI. `ci:full` is set where the rules or
+  workflow.md say so. A new or changed check was run once locally on
+  Windows.
+- **Bench.** Runs logged in `plans/hardware-log.md` with evidence paths.
+  Deferred checks in the hardware checklist with pass criteria and a named
+  phase. Board state left current. Fixes after the bench are named as not
+  rerun.
+- **Record.** The description has Steps, Validation, Review and Handoff.
+  No progress ticks or `Next:` lines in the repo. Status rows change only as
+  docs/agent-workflow.md says. Notes for later phases sit in their roadmap
+  sections, and scope changes to later phases are named.
+
+## 3. Report
+
+Return the findings ranked, blocking first, each with file:line, the
+failure case and a suggested fix, then one line per area checked with no
+findings. When run as a subagent, return the report as the result. When
+run in its own session, show it, and post it as one PR comment only if
+the user asks.

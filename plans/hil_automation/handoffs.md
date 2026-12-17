@@ -141,13 +141,13 @@ entry per run. The ESP32-S3, WeAct, and Pico retain their own locks. S3 runs
 keep Harness v1 and the UART HIL suite. H723 runs use app-only DFU, pinless
 conformance, CDC and clock checks, and H723 stack evidence. The private
 workflow companion reports both boards from the same SHA and shares a
-verified host build. See the [M8 plan](../multi_controller/phase-m8.md) and
+verified host build. See the [M8 plan](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m8.md) and
 [deferred bench gates](../hardware-checklist.md#m8-two-board-hil-qualification).
 
 ## Notes for later phases
 
 - **Multi-controller support (planned 2026-12-10,
-  [design](../multi_controller/design.md), [roadmap](../multi_controller/roadmap.md)).**
+  [design](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/design.md), [roadmap](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/roadmap.md)).**
   - Neither main MCU keeps a text console (D-38). Multi-controller M4c moved
     the A3 stack gate and the loop-affinity smoke onto structured data read
     over the link (`GetTaskStats`), and M5 retired the S3 console and removed

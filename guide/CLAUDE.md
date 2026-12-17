@@ -1,5 +1,12 @@
 # DriveLink guide writing rules
 
+Only a guide session edits this folder: run the `/guide` skill
+([agent workflow](../docs/agent-workflow.md#guide)). It finds what changed on
+`main` since `synced.json` and moves that marker in its PR. Implementation
+work leaves the guide alone, apart from the generated
+`src/data/generated.json` and the smallest fix that keeps the guide
+building.
+
 Write for someone with the released packages and no prior embedded or ROS experience. Use plain English, second person and short sentences. Give each walkthrough one task, its prerequisites and an observable outcome. Organize reference pages by subject and troubleshooting pages by symptom.
 
 - Give each step an observable result. Copy labels and messages from the
@@ -32,7 +39,8 @@ Write for someone with the released packages and no prior embedded or ROS experi
   **Works today** list, then a **Not yet** list naming what is missing. Name
   no dates and no phase IDs. Give a whole page that covers such a feature
   `badge: { text: 'Incomplete', variant: 'caution' }` in its sidebar entry.
-  Remove the marker in the change that finishes the feature.
+  Remove the marker in the guide update after the feature is finished on
+  `main`.
 - Add `.mdx` pages under `guide/src/content/docs/`, register non-index pages in
   `guide/astro.config.mjs` (`sidebar`), and keep page paths and headings
   stable. Use `/drivelink_v2/.../` trailing-slash paths for internal links.

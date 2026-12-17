@@ -898,7 +898,7 @@ boot with the hardware IWDG (needs an option-byte change; ask first).
 
 The RP2350 fixture resets the WeAct and reads its LED, so the install,
 rollback and hold checks of M9a run as HIL cases
-([plan](../plans/multi_controller/phase-m9c.md)). The board stays unloaded
+([plan](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m9c.md)). The board stays unloaded
 and pinless with the drive supply off.
 
 Wiring, once, with both boards unplugged. K1 and BOOT0 stay manual: both are
@@ -974,7 +974,7 @@ M7 leftovers in the hardware checklist.
 ### M11 H723 main with the S3 aux
 
 The WeAct H723 runs `bus.spi`, `bus.i2c` and `link.aux` with the S3 aux
-devkit on COM5 ([plan](../plans/multi_controller/phase-m11.md), Session B).
+devkit on COM5 ([plan](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m11.md), Session B).
 The board stays unloaded with the motor and driver supply off; hold the shared
 lock. This is a wired harness (D-74): ask before every run that drives pins
 and before every flash, and never write option bytes.
@@ -1043,7 +1043,7 @@ verdict. A device-complete baseline awaiting waveform evidence has verdict
 
 The WeAct H723's UART host link (D-169) runs on PD8 TX / PD9 RX (USART3)
 through the main S3 devkit's CH343 port (COM3) while the fixture holds the
-S3's EN low, so the S3 stays off the line ([plan](../plans/multi_controller/phase-m14.md),
+S3's EN low, so the S3 stays off the line ([plan](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m14.md),
 Part 2). The H723 stays unloaded with the motor and driver supply off; hold the
 shared lock. The H723 drives PD8 and the fixture drives the S3's EN: ask
 before every run and before every flash.

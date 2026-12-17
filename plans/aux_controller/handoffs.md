@@ -10,7 +10,7 @@ apply. New phases put their handoff in their PR description.
 One short note per finished phase or sub-phase: what later phases can now
 use (with links to the component READMEs that define it), known limits, and
 deviations from the design. See Continuity in the
-[implementation plan](implementation.md#continuity).
+[implementation plan](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/aux_controller/implementation.md#continuity).
 
 **Phase 0 (CI filter).** A PR into `aux_controller` runs only the CI jobs
 whose checks its commits touch, plus the jobs those need; everything else
@@ -387,7 +387,7 @@ and its 4,096- and 3,072-byte stack checks remain
 ## Notes for later phases
 
 - **Multi-controller support (planned 2026-12-10,
-  [design](../multi_controller/design.md), [roadmap](../multi_controller/roadmap.md)).**
+  [design](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/design.md), [roadmap](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/roadmap.md)).**
   - The F411 builds on the shared `firmware/platforms/stm32/` and the Arm
     toolchain and `vendor/` from whichever of Phase 9 and multi-controller
     M6 lands first.

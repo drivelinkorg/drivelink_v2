@@ -1,0 +1,318 @@
+# Agent workflow
+
+How AI agents (Claude Code, Codex, Antigravity) carry work in this repo from
+plan to pull request. The skills under `.claude/skills/` run these steps;
+this file holds the rules they share, so each skill stays short and no two
+copies drift. Where this file and the root `CLAUDE.md` differ, `CLAUDE.md`
+wins.
+
+The model is the multi-controller effort (M0–M14): one phase per session,
+planned with the user before any code, recorded once, carried by a draft PR,
+and stopped when the PR is ready for review.
+
+## Skills
+
+| Skill | When |
+|---|---|
+| `/initiative` | Start a new multi-phase initiative: agree its design and phases with the user, write its `plans/<name>/` folder, open the plans PR. |
+| `/phase [initiative] [id]` | Run the next phase (or a named one) of an initiative, from plan to a PR ready for review. |
+| `/bench-run <pr>` | Run a PR's bench steps on the bench PC (a phase's Part 2), push the fixes and record the results. |
+| `/review-pr <pr>` | Review a PR against its plan, the repo rules and the gate, and report ranked findings. |
+| `/promote <initiative>` | Sync an integration branch with `main`, or promote it into `main`. |
+| `/change` | A one-off change outside any initiative: a fix, a small feature, a tooling change. |
+| `/guide [topic]` | Bring the user guide up to date with `main`, in a session of its own (see [Guide](#guide)). |
+| `drivelink-tooling` | Changes to tool discovery, launch profiles, setup or their CI callers (used alongside the others). |
+
+Each skill has a stub in `.agents/skills/<name>/SKILL.md` that sends Codex
+and Antigravity to the Claude Code copy (a symlink checks out as a text file
+on Windows). Edit only the `.claude/` copy, and the stub's frontmatter when
+the name or description changes.
+
+`python tools/phases.py` lists the initiatives and derives each phase's state
+from its PR (see [Phase state](#phase-state)).
+
+## Hard rules
+
+These hold in every skill.
+
+- **Never merge a PR**, and never push to `main` or an integration branch.
+  The user merges.
+- **Decisions are the user's.** Ask with 2 to 4 options, the recommended one
+  first, at most 4 questions per round, each standing on its own
+  (AskUserQuestion in Claude Code, otherwise in chat). Show what the code
+  says in the question. A decision that changes the design goes into the
+  initiative's `design.md` and `decisions.md` (next free D-n) in the same PR.
+- **Ask first** before changing the wire protocol or a safety rule, and
+  before driving output pins, wiring a harness or toggling reset lines on a
+  board (root `CLAUDE.md`, [bench](bench.md)). If the design turns out wrong
+  or incomplete, stop and ask.
+- **Read each `CLAUDE.md`** along the path of every file before editing it.
+- Nothing in the repo may be named `aux`, with or without an extension
+  (Windows reserves it). Never use a bare `git stash` in a worktree; set
+  work aside with a WIP commit.
+- **Implementation sessions don't write the guide.** `/phase`, `/change`,
+  `/bench-run`, `/promote` and `/initiative` never edit hand-written guide
+  content (pages, the sidebar, `screenshots.json`, diagrams, images,
+  `guide/synced.json`). They do commit the regenerated
+  `guide/src/data/generated.json` with a `protocol/defs/` change, and they
+  may make the smallest fix that keeps the guide building when their change
+  breaks it. Everything else waits for [`/guide`](#guide).
+- **No progress in the repo.** Step ticks, `Next:` lines, handoffs and
+  measurements go in the PR description. A push that changes only `plans/`
+  reruns CI for nothing, so status rows change only with other work (see
+  [Phase state](#phase-state)).
+- **Never claim a check passed** without its result
+  (`build/validate/summary.json`, a CI run, an evidence file).
+- **Stop** when the PR is ready for review. The next phase starts only when
+  the user says so.
+
+## Initiative folder
+
+An initiative lives in `plans/<name>/` (snake case, the branch prefix):
+
+| File | Holds | Changes |
+|---|---|---|
+| `workflow.md` | This initiative's settings and rules beyond this file ([format](#workflowmd)) | When the initiative's way of working changes |
+| `design.md` | What gets built | With a design decision, in the PR that takes it |
+| `decisions.md` | Every decision as a row `D-<n>` (Id, Date, Area, Decision), in the order taken | Append only; a change adds a row and marks the old one "superseded by D-n" |
+| `roadmap.md` | One section per phase ([format](#roadmap-sections)) | Scopes of later phases, notes for them, plan links |
+| `status.md` | The phase table only ([format](#statusmd)) | Two row edits per phase |
+| `phase-<id>.md` | The agreed plan of one phase, written once | Only when the user agrees a change to the plan |
+| `planning.md` | Optional: the agenda while the design is discussed | Frozen once the design is agreed |
+| `handoffs.md` | Frozen handoffs from before 2026-12-14 | Never |
+
+### `workflow.md`
+
+Flat front matter that `tools/phases.py` reads, then short sections with
+only what differs from this file:
+
+```markdown
+---
+name: HIL automation
+prefix: ""
+branch_prefix: hil_automation
+base: main
+roadmap: roadmap.md
+state: active
+---
+
+# HIL automation — Workflow
+
+## Read
+## Extra rules
+## Facts to check
+## Gate
+## Bench
+## Related initiatives
+```
+
+- `prefix` is the phase id prefix (`M`, `V`, `P`, or empty).
+- `base` is `main`, or the integration branch phases PR into.
+- `state` is `active`, `paused` (waiting for hardware or a decision; name
+  what it waits for) or `finished`.
+- **Read:** files a phase must read besides the standard list.
+- **Extra rules:** hard rules this initiative adds (a protocol to ask about,
+  a harness rule).
+- **Facts to check:** what a phase verifies against primary sources
+  (datasheet, reference manual, application note) and records.
+- **Gate:** rows this initiative adds to the
+  [checks before a PR](development.md#checks-before-a-pr) table, and when
+  its PRs get `ci:full`.
+- **Bench:** which phases must run their bench checks before the PR and
+  which may defer.
+- **Related initiatives:** whose roadmap scopes a phase updates when it
+  changes what they assume, and where to expect conflicts.
+
+### Roadmap sections
+
+One `## <id> — <title>` section per phase (`### <id><x>` for sub-phases):
+
+- **Scope:** what the phase builds.
+- **Depends on:** the phases whose code it needs (mirrored in status.md).
+- **Gate:** what the affected checks don't cover: `ci:full` or not, a
+  new check's one-time local run, and its bench runs.
+- A phase is either implementation or guide work, never both. A guide
+  phase runs with `/guide` in whichever session the user starts it.
+- **Plan:** a link to `phase-<id>.md`, added by the phase's plan commit.
+- **Notes from earlier phases:** findings a later phase must know, added in
+  the PR that learned them.
+
+### `status.md`
+
+The phase table only, with a short header linking the other files:
+
+```markdown
+| Phase | Scope | Depends on | D | I | State | PR |
+|---|---|---|---|---|---|---|
+| D | Plant, BNO055 and UART emulators | C2b | 7 | 6 | planned | |
+```
+
+- **States:** `planned`, `in progress`, `paused`, `merged`. There is no
+  "in review": the PR shows it.
+- A phase split into sub-phases gets one row per sub-phase in place of its
+  own, each with its own ratings.
+- **Ratings (1–10)** are planning estimates for choosing the agent and
+  model; the phase's planning re-rates them.
+  - **Difficulty (D):** reasoning depth, how subtle the failure modes are
+    (concurrency, real time, wire layout, power loss), how much is new to
+    the repo, and whether bugs show only on hardware. Mechanical work rates
+    low.
+  - **Importance (I):** how many later phases build on it, and the cost of
+    a mistake that ships (safety, the wire, a bricked board, a rewrite).
+
+### Phase state
+
+`python tools/phases.py status <initiative>` reads `status.md`, finds each
+phase's PR by its link or its branch, and prints the derived state
+(`planned`, `draft`, `ready`, `merged`, `closed`, `paused`) and the next
+phase whose dependencies are all merged. `--offline` skips GitHub.
+
+A row changes only in commits that carry other work:
+1. A phase's plan commit sets its own row to `in progress` and runs
+   `python tools/phases.py sync <initiative> --write`, which sets every row
+   whose PR has merged to `merged` and fills in PR links.
+2. Nothing else. The PR going ready or merging needs no commit.
+
+## Branches
+
+- **`main` model:** a phase branches `<branch_prefix>-phase-<id>` from
+  `origin/main` and opens its PR into `main`.
+- **Integration model:** phases branch from and PR into the integration
+  branch named in `base`. `main` comes in through sync PRs (a merge, never a
+  rebase of the shared branch), and one promote PR takes the branch into
+  `main` ([`/promote`](#skills)).
+- A phase that needs an earlier phase's code starts only after that phase
+  has merged. Never stack on an open branch.
+- `/change` work branches from `origin/main` under any name the session
+  gives (`claude/<topic>`, `codex/<topic>`).
+
+## Sizing
+
+Estimate the changed lines: code, tests and docs, not generated outputs. A
+phase over about 4000 splits into sub-phases (`M9a`, `M9b`, …), each with
+its own scope, gate, exit criteria, branch, PR, status row and ratings.
+
+## Checks
+
+CI is the gate; local checks are for iterating. The rules are in the root
+`CLAUDE.md` and [checks before a PR](development.md#checks-before-a-pr):
+`--only` the closest check while building, `python tools/validate.py
+affected` before pushing (the checks CI will select, reusing passes; it
+replaces `quick`), zero warnings, no local `full`, a new or changed check
+run once locally on Windows, and `ci:full` only when that section or the
+initiative's `workflow.md` says so. A plan's gate names only what the
+affected set doesn't cover: `ci:full`, a one-time local run of a new check,
+and bench runs. Read `build/validate/summary.json` before claiming a
+result.
+
+**Don't wait for CI.** Push, name in the PR what is left to CI, and carry
+on or stop; no session waits for or polls a CI run. Every CI job that runs
+must pass before the user merges, and the user brings a failure back to a
+session.
+
+Push at the end of a step or when stopping, not after every commit: each
+push to a PR runs CI.
+
+## Bench
+
+Bench work follows [docs/bench.md](bench.md) and the root `CLAUDE.md`:
+approvals before driving outputs (or a qualified standing approval), locks
+held, the configuration restored afterwards.
+- A check the bench can't run yet is deferred: it goes into the
+  [hardware checklist](../plans/hardware-checklist.md) with its pass
+  criteria and a named later phase. A missing board does not block a PR.
+- Each actual run gets one short row at the top of the
+  [hardware log](../plans/hardware-log.md) (`python tools/hil.py log RUN
+  --write` for HIL runs). The numbers go in the PR description.
+- Leave the [board state](../plans/hardware-checklist.md#board-state)
+  current.
+
+**Part 2.** When the session that writes the code can't reach the bench
+(a cloud session, or the hardware is busy), the plan splits the phase into
+Part 1 (the code, with its local checks) and Part 2 (the bench steps `B0`, `B1`, …,
+run with `/bench-run` on the bench PC, pushing fixes to the same branch).
+The PR stays a draft until Part 2 passes.
+
+## Guide
+
+The user guide (`guide/`, the Pages website) is written only by `/guide`,
+in a session of its own, on demand. It batches whatever merged since the
+last update.
+
+- `guide/synced.json` names the `main` commit the guide describes.
+  `python tools/guide_sync.py status` lists the PRs merged since then and
+  the changed files by user-facing area; `/guide` reads those changes,
+  plans the page changes with the user (asking about open choices and
+  uncertainties), writes them, and moves the marker with
+  `python tools/guide_sync.py mark <commit>` in its PR.
+- Implementation PRs don't leave notes for it: the diff is the source.
+- A roadmap may plan a guide phase (for a feature that needs new pages at a
+  given point). It runs with `/guide`, which then also keeps the phase's
+  plan record, status row and PR.
+
+## Review
+
+At the end of `/phase`, `/initiative`, `/promote`, `/change` and `/guide`, ask the
+user which review to run:
+
+1. **No review.**
+2. **Subagent review now:** a fresh-context subagent runs `/review-pr <n>`
+   and returns its findings. Fix those the user agrees with in one commit,
+   `<id>: fixes from the PR review` (or `Fixes from the PR review`).
+3. **Prompt for another session or agent:** write a self-contained prompt
+   the user can paste elsewhere, for example:
+
+   > Review PR #<n> in drivelinkorg/drivelink_v2 with the review-pr skill
+   > (`.claude/skills/review-pr/SKILL.md`). Its plan is `<plan path>`.
+   > Report findings ranked by severity; don't push.
+
+Record the mode and the outcome in the PR's Review section. Fixes that
+change device behaviour after the bench ran are named there as "not rerun
+on the bench", and the user decides whether to rerun them.
+
+## PR description
+
+The PR is the record. Edit it with `gh pr edit <n> --body-file <file>`
+(editing the description runs no CI).
+
+```markdown
+<summary>. Plan: plans/<initiative>/phase-<id>.md.
+
+## Steps
+- [ ] 1. <step> (tests: <tests>)
+
+Part 2 (bench, <where>):            <!-- only when the phase has one -->
+- [ ] B0. <bench step>
+
+## Validation
+Local (at <sha>): <checks, from build/validate/summary.txt>. Left to CI: <jobs>. ci:full: <yes/no>.
+Bench: <runs, results, evidence paths>. Deferred: <checklist entries>.
+
+## Review
+<mode: none / subagent / other agent>. Findings: <n>, fixed in <sha>: <list>. Not rerun on the bench: <...>.
+
+## Handoff
+- Later phases can use: <what, with README links>
+- Known limits: <...>
+- Deviations from the design or plan: <...>
+- Roadmap scopes or notes this PR edited: <...>
+
+<the attribution line the session asks for>
+```
+
+A `/change` PR uses the same sections, with a short plan summary in place of
+the plan link and no Handoff unless later work depends on it.
+
+## Continuity
+
+- **Inside a phase.** The draft PR's step list says what is done; a session
+  that stops mid-step commits its work as WIP, pushes, and says in the
+  description what is half done. The next session resumes from the first
+  unticked step.
+- **Across phases.** The handoff in the PR description tells later phases
+  what they can use, known limits and deviations. A note for a specific
+  later phase goes in that phase's roadmap section, in the PR that learned
+  it. A phase that changes what a later scope assumes edits that scope (and
+  `design.md` if the design changed) in its own PR, and the same for the
+  related initiatives in `workflow.md`. Deferred work always moves into a
+  named later phase.

@@ -2,8 +2,10 @@
 
 DriveLink is an ESP32-S3 motion stack with a self-describing device and generic
 host. Read the [hardware checklist](plans/hardware-checklist.md) when the task
-depends on bench state or deferred hardware checks. For work on the Pages
-website, see the [guide rules](guide/CLAUDE.md).
+depends on bench state or deferred hardware checks. The Pages website
+(`guide/`) is updated only through the `/guide` skill in its own session,
+under the [guide rules](guide/CLAUDE.md); implementation work doesn't edit
+its pages.
 
 ## Agent tools
 
@@ -31,19 +33,25 @@ the repository root through the file's containing directory.
 | Definitions / generator | [docs/protocol/definitions.md](docs/protocol/definitions.md) |
 | New module type | [docs/adding-a-module.md](docs/adding-a-module.md) |
 | Build, validation, bench commands | [docs/development.md](docs/development.md) |
-| HIL automation (bench harness, runner, fixture) | [status](plans/hil_automation/status.md), [design](plans/hil_automation/design.md), [roadmap](plans/hil_automation/roadmap.md), [decisions](plans/hil_automation/decisions.md) |
-| Multi-controller support (more main MCUs, STM32H723 first) | [status](plans/multi_controller/status.md), [design](plans/multi_controller/design.md), [roadmap](plans/multi_controller/roadmap.md), [decisions](plans/multi_controller/decisions.md) |
+| Agent workflow (skills, plans, PR record) | [docs/agent-workflow.md](docs/agent-workflow.md) |
+| HIL automation (bench harness, runner, fixture) | [status](plans/hil_automation/status.md), [workflow](plans/hil_automation/workflow.md), [design](plans/hil_automation/design.md), [roadmap](plans/hil_automation/roadmap.md), [decisions](plans/hil_automation/decisions.md) |
+| Aux controller plans (paused until the F411) | [status](plans/aux_controller/status.md), [workflow](plans/aux_controller/workflow.md), [design](plans/aux_controller/design.md), [roadmap](plans/aux_controller/implementation.md) |
 
 ## Plans and phase records
 
-- Phased work (multi-controller, HIL automation, aux controller) runs
-  through its skill (`/multi-phase`, `/hil-phase`, `/aux-phase`). The
-  phase's PR is its record: a draft PR opens once the plan is agreed, and
-  its description holds step progress, validation results and the handoff.
-- `plans/*/status.md` is the phase table only. The agreed plan is written
-  once in `phase-<id>.md`. Don't commit progress ticks, `Next:` lines or
-  handoff notes; a note for a later phase goes in that phase's roadmap
-  section. Old handoffs are frozen in each folder's `handoffs.md`.
+- Follow the [agent workflow](docs/agent-workflow.md) and its skills:
+  `/initiative` to plan a multi-PR effort, `/phase` to run its next phase,
+  `/bench-run` for a PR's bench steps, `/review-pr`, `/promote` for an
+  integration branch, `/change` for one-off work, and `/guide` to update
+  the user guide in its own session. Never merge a PR.
+- An initiative lives in `plans/<name>/` with a `workflow.md`;
+  `python tools/phases.py list` shows them and `status <name>` the next
+  phase. The PR is the record: a draft PR opens once the plan is agreed,
+  and its description holds step progress, validation, review and the
+  handoff. The agreed plan is written once in `phase-<id>.md`. Don't commit
+  progress ticks, `Next:` lines or handoff notes; a note for a later phase
+  goes in that phase's roadmap section. Old handoffs are frozen in each
+  folder's `handoffs.md`.
 
 ## Cross-area constraints
 
@@ -69,7 +77,9 @@ the repository root through the file's containing directory.
   - Every selected job must pass before a PR is merged.
 - **Local checks are for iterating**, not a second gate:
   - `--only` the check closest to the change (for example,
-    `python tools/validate.py --only guide`), and `quick` before pushing.
+    `python tools/validate.py --only guide`) while iterating, and
+    `python tools/validate.py affected` before pushing: the checks CI will
+    select for the change, reusing passes. Don't also run `quick`.
   - Run a new or changed check once locally on Windows, because CI runs only
     its own runners.
   - Run the bare-board checks locally if firmware behavior on the device

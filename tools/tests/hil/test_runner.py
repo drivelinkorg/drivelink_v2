@@ -1182,7 +1182,7 @@ class HilTest(unittest.TestCase):
         self.assertEqual(parsed['only'], 'test_servo or test_conformance')
 
 
-    # V7: the generic S3 image (design §10 of plans/esp32s3_images).
+    # V7: the generic S3 image (design §10 of the finished esp32s3_images plan).
     def test_affected_paths_that_differ_between_images_also_run_bare_on_generic(self):
         for path in ('firmware/targets/esp32s3/sdkconfig.defaults', 'firmware/targets/esp32s3/sdkconfig.r8-xip',
                      'firmware/targets/esp32s3/sdkconfig.r2-xip', 'firmware/targets/esp32s3/partitions.csv',

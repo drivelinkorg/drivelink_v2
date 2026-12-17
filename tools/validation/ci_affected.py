@@ -73,11 +73,21 @@ CI_MATRICES = {
 SELECTS_ALL = ['.github', 'tools/validate.py', 'tools/validation', 'tools/ci.Dockerfile']
 
 
-def affected(rev):
+def _names(listing):
+    return [path for path in listing.decode('utf-8', 'surrogateescape').split('\0') if path]
+
+
+def affected(rev, local=False):
     """(check names, job names, reason): the checks the commits since the merge
     base with `rev` touch, and the CI jobs whose own `inputs` they touch. No
     revision, a change in SELECTS_ALL, or a git error selects every check and
-    job (fail open)."""
+    job (fail open).
+
+    `local` is the pre-push run (`validate.py affected`): it also counts
+    uncommitted and untracked files, and a SELECTS_ALL change doesn't widen
+    the selection: the validator's own files (every check lists them so its
+    cached pass is dropped) select only `gen`, which runs the validator's
+    tests. CI still runs every job for such a change."""
     everything = [c.name for c in checks.CHECKS]
     all_jobs = list(CI_JOBS)
     if rev is None:
@@ -87,14 +97,19 @@ def affected(rev):
         # One git process for the whole list (pathspecs.py matches it). Without
         # rename pairing a moved file lists both its old and new path, as a
         # `git diff -- <pathspec>` per check would see it.
-        listing = state.git('diff', '--name-only', '--no-renames', '-z', f'{rev}...HEAD', '--')
-        files = [path for path in listing.decode('utf-8', 'surrogateescape').split('\0') if path]
+        files = _names(state.git('diff', '--name-only', '--no-renames', '-z', f'{rev}...HEAD', '--'))
+        if local:
+            files += _names(state.git('diff', '--name-only', '--no-renames', '-z', 'HEAD', '--'))
+            files += _names(state.git('ls-files', '--others', '--exclude-standard', '-z'))
 
         def changed(*spec):
             return any(pathspecs.matches(path, spec) for path in files)
-        if changed(*SELECTS_ALL):
+        if changed(*SELECTS_ALL) and not local:
             return everything, all_jobs, f"{' or '.join(SELECTS_ALL)} changed: every check"
-        selected_checks = [c.name for c in checks.CHECKS if changed(*checks.check_pathspec(c))]
+        def own(check):
+            spec = checks.check_pathspec(check)
+            return [s for s in spec if s not in checks.VALIDATE_INPUTS] if local else spec
+        selected_checks = [c.name for c in checks.CHECKS if changed(*own(c))]
         jobs = [job for job, spec in CI_JOBS.items() if spec.inputs and changed(*spec.inputs)]
         return selected_checks, jobs, f'changes since {rev}'
     except (OSError, subprocess.CalledProcessError) as error:

@@ -11,7 +11,11 @@ DESCRIPTION = 'Run DriveLink\'s validation checks: one list, used locally and by
 
 def build_parser():
     parser = argparse.ArgumentParser(description=DESCRIPTION)
-    parser.add_argument('mode', nargs='?', choices=['quick', 'full'], default='quick')
+    parser.add_argument('mode', nargs='?', choices=['quick', 'full', 'affected'], default='quick',
+                        help='affected: the checks CI would select for the changes since --base, '
+                             'uncommitted ones included, that this OS can run (the pre-push run)')
+    parser.add_argument('--base', default='origin/main', metavar='REV',
+                        help='with the affected mode, the revision to compare with (default origin/main)')
     parser.add_argument('--only', nargs='+', metavar='CHECK', help='run just these checks')
     parser.add_argument('--skip', nargs='+', metavar='CHECK', help='leave these checks out')
     parser.add_argument('--force', action='store_true', help='also run checks whose code is unchanged')
@@ -82,7 +86,21 @@ def main(argv=None):
             print(f"{check.name:<11} {check.about}{' (Windows only)' if check.windows_only else ''}")
         return 0
 
-    chosen, left_out = checks.select(args.mode, args.only, args.skip)
+    only, left_to_ci = args.only, []
+    if args.mode == 'affected':
+        if args.only:
+            parser.error('the affected mode picks its own checks; use --skip to leave some out')
+        picked, _, reason = ci_affected.affected(args.base, local=True)
+        if reason.startswith('git diff failed'):
+            parser.error(f'affected: {reason.removesuffix(": every check")}')
+        here = [c.name for c in checks.CHECKS if config.WINDOWS or not c.windows_only]
+        left_to_ci = [name for name in picked if name not in here]
+        only = [name for name in picked if name in here and name not in (args.skip or [])]
+        print(f"Affected checks ({reason}): {', '.join(picked) or 'none'}", flush=True)
+        if not only:
+            print('Nothing to run here' + (f"; left to CI: {', '.join(left_to_ci)}" if left_to_ci else '') + '.')
+            return 0
+    chosen, left_out = checks.select(args.mode, only, args.skip)
     concurrency = args.concurrency or config.default_concurrency()
     report_doc = {
         'schema_version': 1,
@@ -91,6 +109,7 @@ def main(argv=None):
         'concurrency': concurrency,
         'source': state.source_snapshot(),
         'request': {'mode': args.mode, 'only': args.only, 'skip': args.skip,
+                    'base': args.base if args.mode == 'affected' else None,
                     'force': args.force, 'fail_fast': args.fail_fast,
                     'concurrency': concurrency, 'max_builds': args.max_builds},
         'status': None,
@@ -129,6 +148,12 @@ def main(argv=None):
     for check, _, _, result, _, _ in work:
         if result and result.startswith('UNAVAILABLE'):
             print(f"  {check.name} cannot run here ({result.partition(': ')[2]})", flush=True)
+    if args.mode == 'affected':
+        # The pre-push run leaves what this PC can't run to CI instead of failing on it.
+        missing = [item for item in work if item[3] and item[3].startswith('UNAVAILABLE')]
+        left_to_ci += [f"{item[0].name} ({item[3].partition(': ')[2]})" for item in missing]
+        work = [item for item in work if item not in missing]
+    report_doc['left_to_ci'] = left_to_ci
 
     if concurrency == 'serial':
         summary.extend(scheduler.run_serial(
@@ -142,6 +167,8 @@ def main(argv=None):
         ))
     bad = sum(1 for check, *_ in work if records[check.name]['status'] not in ('passed', 'reused'))
 
+    if left_to_ci:
+        summary.append(f"  left to CI: {', '.join(left_to_ci)}")
     if left_out:
         summary.append(f"  not selected: {', '.join(left_out)}")
     summary.append('  hardware: not run (this script never flashes a board or opens a port)')
@@ -149,7 +176,7 @@ def main(argv=None):
     if not bad and left_out:
         verdict += f' for {len(work)} of {len(work) + len(left_out)} checks; not the full gate'
     summary.append(f'Result: {verdict}')
-    print('\n'.join(summary[-3:] if left_out else summary[-2:]), flush=True)
+    print('\n'.join(summary[-(2 + bool(left_out) + bool(left_to_ci)):]), flush=True)
     report.write_summary_text(summary)
     report_doc['finished_at'] = config.utc_now()
     report_doc['status'] = 'failed' if bad else 'passed'
