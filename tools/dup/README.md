@@ -42,6 +42,11 @@ Each level writes under `build/dup/<level>/`:
 | `components.yaml` | Path prefixes and their component names, and the isolated folder pairs with their reasons (passed to jscpd as `skipIsolated`) |
 | `baseline.yaml` | Every known copy group, its category and reason |
 
+The tests are in `tools/tests/dup/`. The report tests compare with golden
+files in `tools/tests/dup/data/basic/golden/`; after a deliberate change to a
+report, run `DUP_REGENERATE=1 python tools/tests/dup/test_reports.py` and
+review the diff.
+
 ## How the gate matches
 
 jscpd reports a group of three or more copies as pairs that share one copy,

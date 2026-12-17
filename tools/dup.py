@@ -610,6 +610,7 @@ class Result:
     stale: list
     components: Components
     out: Path = None
+    paths: Paths = None
 
     def counts(self):
         counts = {state: 0 for state in (*STATES, 'reported')}
@@ -640,7 +641,7 @@ def evaluate(paths, level, pairs, entries, components, out=None):
         for place in group.places:
             components.of(place.file)   # every copy belongs to a component
     matches, stale = match(groups, entries)
-    return Result(level, groups, entries, matches, stale, components, out)
+    return Result(level, groups, entries, matches, stale, components, out, paths)
 
 
 def accept_command(place):
@@ -695,6 +696,190 @@ def expired(entries, today=None):
         except ValueError:
             continue
     return found
+
+
+# --- Reports (design §7, D-21) -----------------------------------------------
+
+TEXT_REPORT = 'dup-report.txt'
+JSON_OUT = 'dup-report.json'
+SUMMARY = 'summary.md'
+CROSS = '(cross-component)'
+
+
+def line_counts(paths):
+    """{file: lines} for the scanned files, for the duplicated-line percentages."""
+    counts = {}
+    for path in scanned_files(paths):
+        try:
+            data = (paths.root / path).read_bytes()
+        except OSError:
+            continue
+        counts[path] = data.count(b'\n') + (1 if data and not data.endswith(b'\n') else 0)
+    return counts
+
+
+def group_components(result, group):
+    return sorted({result.components.of(place.file) for place in group.places})
+
+
+def entry_category(result, found):
+    return result.entries[found.entries[0]].category if found.entries else ''
+
+
+def report_rows(result):
+    """(components, cross, found) for each group, cross-component first, then by component and place."""
+    rows = []
+    for found in result.matches:
+        names = group_components(result, found.group)
+        rows.append((names, len(names) > 1, found))
+    return sorted(rows, key=lambda row: (not row[1], row[0], row[2].group.places))
+
+
+def text_line(found, category):
+    group = found.group
+    places = ' ~ '.join(f'{place}{"*" if place in found.new_places and found.entries else ""}'
+                        for place in group.places)
+    tail = f' [{category}]' if category else ''
+    return f'  {places}  {group.kind} {group.tokens}t  {found.state}{tail}'
+
+
+def render_text(result):
+    """The agents' report: one line per group, grouped by component, cross-component first."""
+    lines = [summary_line(result),
+             'Each line: places (file:lines, * = a new place of a known copy) ~ ..., kind, tokens, state '
+             '[baseline category]. Cross-component copies usually belong in a shared library.']
+    section = None
+    for names, cross, found in report_rows(result):
+        heading = f'## cross-component: {" ~ ".join(names)}' if cross else f'## {names[0]}'
+        if heading != section:
+            lines += ['', heading]
+            section = heading
+        lines.append(text_line(found, entry_category(result, found)))
+    if result.stale:
+        lines += ['', '## stale baseline places (run python tools/dup.py update)']
+        for item in result.stale:
+            entry = result.entries[item.entry]
+            lines.append(f'  {" ~ ".join(str(place) for place in item.places)}  {entry.kind} {entry.tokens}t  '
+                         f'stale [{entry.category}]')
+    return '\n'.join(lines) + '\n'
+
+
+def place_json(result, place):
+    return {'file': place.file, 'lines': [place.start, place.end], 'component': result.components.of(place.file)}
+
+
+def render_json(result):
+    """Every group with kind, tokens, places, components, cross-component flag, state and category."""
+    groups = []
+    for names, cross, found in report_rows(result):
+        entry = result.entries[found.entries[0]] if found.entries else None
+        item = {'kind': found.group.kind, 'tokens': found.group.tokens,
+                'places': [place_json(result, place) for place in found.group.places],
+                'components': names, 'cross_component': cross, 'state': found.state,
+                'category': entry.category if entry else None,
+                'keys': [{'key': key, 'places': [i, j]} for key, i, j in found.group.keys]}
+        if found.entries and found.new_places:
+            item['new_places'] = [place_json(result, place) for place in found.new_places]
+        if entry and entry.reason:
+            item['reason'] = entry.reason
+        groups.append(item)
+    stale = [{'places': [place_json(result, place) for place in item.places], 'whole_entry': item.whole,
+              'kind': result.entries[item.entry].kind, 'category': result.entries[item.entry].category}
+             for item in result.stale]
+    data = {'level': result.level, 'counts': result.counts(), 'groups': groups, 'stale': stale}
+    if result.level != 'gate':
+        data['expired'] = [{'places': [place_json(result, place) for place in entry.places],
+                            'issue': entry.extra.get('issue'), 'expires': entry.extra.get('expires')}
+                           for entry in expired(result.entries)]
+    return json.dumps(data, indent=1) + '\n'
+
+
+def duplicated_lines(places):
+    """Lines covered by `places`, overlaps counted once."""
+    covered = {}
+    for place in places:
+        covered.setdefault(place.file, set()).update(range(place.start, place.end + 1))
+    return sum(len(lines) for lines in covered.values())
+
+
+def render_summary(result, counts):
+    """The job summary: per component, groups, duplicated lines, existing entries and the change."""
+    totals = result.counts()
+    gate = [found for found in result.matches if found.group.kind in GATE_KINDS]
+    lines = [f'### Duplication ({result.level})', '']
+    verdict = ('**Fails**' if result.failed else 'Passes') if result.level == 'gate' else 'Reports only'
+    lines.append(f'{verdict}: {totals["new"]} new, {totals["grown"]} grown, {totals["stale"]} stale; '
+                 f'{len(gate)} copy groups ({totals["known"]} known, {totals["out of date"]} out of date, '
+                 f'{len(result.entries)} in the baseline).')
+    if totals['reported']:
+        lines[-1] += f' {totals["reported"]} near-miss groups reported.'
+    all_lines = sum(counts.values())
+    if all_lines:
+        share = 100 * duplicated_lines([place for found in gate for place in found.group.places]) / all_lines
+        lines[-1] += f' {share:.1f}% of {all_lines} scanned lines are in copies.'
+    rows = {}
+
+    def row(name):
+        return rows.setdefault(name, {'groups': 0, 'places': [], 'existing': 0, 'change': {}})
+
+    for found in gate:
+        names = group_components(result, found.group)
+        for name in names:
+            item = row(name)
+            item['groups'] += 1
+            item['places'] += [place for place in found.group.places if result.components.of(place.file) == name]
+            if found.state != 'known':
+                item['change'][found.state] = item['change'].get(found.state, 0) + 1
+        if len(names) > 1:
+            item = row(CROSS)
+            item['groups'] += 1
+            if found.state != 'known':
+                item['change'][found.state] = item['change'].get(found.state, 0) + 1
+
+    def names_of(places):
+        names = sorted({result.components.of(place.file) for place in places})
+        return names + [CROSS] if len(names) > 1 else names
+
+    for entry in result.entries:
+        if entry.category == 'existing':
+            for name in names_of(entry.places):
+                row(name)['existing'] += 1
+    for item in result.stale:
+        for name in names_of(result.entries[item.entry].places):
+            change = row(name)['change']
+            change['stale'] = change.get('stale', 0) + 1
+    per_component = {}
+    for file, number in counts.items():
+        try:
+            name = result.components.of(file)
+        except DupError:
+            continue
+        per_component[name] = per_component.get(name, 0) + number
+    lines += ['', '| Component | Copy groups | Duplicated lines | `existing` | Change against the baseline |',
+              '|---|---:|---:|---:|---|']
+    order = sorted(rows, key=lambda name: (name != CROSS, -rows[name]['groups'], name))
+    for name in order:
+        item = rows[name]
+        dup_lines = duplicated_lines(item['places'])
+        total = per_component.get(name)
+        share = f'{dup_lines} ({100 * dup_lines / total:.1f}%)' if total else (str(dup_lines) if dup_lines else '')
+        change = ', '.join(f'{number} {state}' for state, number in sorted(item['change'].items())) or 'none'
+        lines.append(f'| {name} | {item["groups"]} | {share} | {item["existing"] or ""} | {change} |')
+    if result.level != 'gate':
+        for entry in expired(result.entries):
+            lines += ['', f'Expired temporary entry: {entry.places[0]} ({entry.extra.get("issue")}, '
+                      f'expires {entry.extra.get("expires")})']
+    lines += ['', 'Details: `dup-report.txt` and `dup-report.json` in the dup reports artifact '
+              '(`build/dup/<level>/` locally).']
+    return '\n'.join(lines) + '\n'
+
+
+def write_reports(result, counts=None):
+    """dup-report.txt, dup-report.json and summary.md beside jscpd's JSON and SARIF reports."""
+    counts = line_counts(result.paths) if counts is None else counts
+    for name, text in ((TEXT_REPORT, render_text(result)), (JSON_OUT, render_json(result)),
+                       (SUMMARY, render_summary(result, counts))):
+        (result.out / name).write_text(text, encoding='utf-8', newline='\n')
 
 
 # --- Commands ----------------------------------------------------------------
@@ -786,10 +971,6 @@ def main(argv=None, out=None):
     except DupError as error:
         print(f'dup: {error}', file=sys.stderr)
         return 2
-
-
-def write_reports(result):
-    """The reports for agents and the user (design §7); step 6 fills them in."""
 
 
 if __name__ == '__main__':

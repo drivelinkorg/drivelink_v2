@@ -1,0 +1,242 @@
+{
+ "level": "gate",
+ "counts": {
+  "new": 1,
+  "grown": 1,
+  "stale": 1,
+  "out of date": 1,
+  "known": 1,
+  "reported": 1
+ },
+ "groups": [
+  {
+   "kind": "gap",
+   "tokens": 90,
+   "places": [
+    {
+     "file": "fw/core/a.cpp",
+     "lines": [
+      50,
+      70
+     ],
+     "component": "fw/core"
+    },
+    {
+     "file": "fw/drv/g.cpp",
+     "lines": [
+      20,
+      41
+     ],
+     "component": "fw/drv"
+    }
+   ],
+   "components": [
+    "fw/core",
+    "fw/drv"
+   ],
+   "cross_component": true,
+   "state": "reported",
+   "category": null,
+   "keys": [
+    {
+     "key": "",
+     "places": [
+      0,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "renamed",
+   "tokens": 95,
+   "places": [
+    {
+     "file": "fw/core/c.cpp",
+     "lines": [
+      1,
+      10
+     ],
+     "component": "fw/core"
+    },
+    {
+     "file": "fw/drv/d.cpp",
+     "lines": [
+      5,
+      14
+     ],
+     "component": "fw/drv"
+    },
+    {
+     "file": "host/gui/e.qml",
+     "lines": [
+      7,
+      16
+     ],
+     "component": "host/gui"
+    }
+   ],
+   "components": [
+    "fw/core",
+    "fw/drv",
+    "host/gui"
+   ],
+   "cross_component": true,
+   "state": "grown",
+   "category": "existing",
+   "keys": [
+    {
+     "key": "2222bbbb2222bbbb",
+     "places": [
+      0,
+      1
+     ]
+    },
+    {
+     "key": "3333cccc3333cccc",
+     "places": [
+      0,
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "exact",
+   "tokens": 80,
+   "places": [
+    {
+     "file": "fw/core/a.cpp",
+     "lines": [
+      10,
+      20
+     ],
+     "component": "fw/core"
+    },
+    {
+     "file": "fw/core/b.cpp",
+     "lines": [
+      30,
+      40
+     ],
+     "component": "fw/core"
+    }
+   ],
+   "components": [
+    "fw/core"
+   ],
+   "cross_component": false,
+   "state": "known",
+   "category": "coincidental",
+   "keys": [
+    {
+     "key": "1111aaaa1111aaaa",
+     "places": [
+      0,
+      1
+     ]
+    }
+   ],
+   "reason": "two drivers"
+  },
+  {
+   "kind": "exact",
+   "tokens": 55,
+   "places": [
+    {
+     "file": "fw/drv/g.cpp",
+     "lines": [
+      5,
+      11
+     ],
+     "component": "fw/drv"
+    },
+    {
+     "file": "fw/drv/h.cpp",
+     "lines": [
+      5,
+      11
+     ],
+     "component": "fw/drv"
+    }
+   ],
+   "components": [
+    "fw/drv"
+   ],
+   "cross_component": false,
+   "state": "out of date",
+   "category": "existing",
+   "keys": [
+    {
+     "key": "1111aaaa1111aaaa",
+     "places": [
+      0,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "exact",
+   "tokens": 60,
+   "places": [
+    {
+     "file": "tools/p.py",
+     "lines": [
+      1,
+      9
+     ],
+     "component": "tools"
+    },
+    {
+     "file": "tools/q.py",
+     "lines": [
+      1,
+      9
+     ],
+     "component": "tools"
+    }
+   ],
+   "components": [
+    "tools"
+   ],
+   "cross_component": false,
+   "state": "new",
+   "category": null,
+   "keys": [
+    {
+     "key": "7777",
+     "places": [
+      0,
+      1
+     ]
+    }
+   ]
+  }
+ ],
+ "stale": [
+  {
+   "places": [
+    {
+     "file": "tools/w.py",
+     "lines": [
+      40,
+      48
+     ],
+     "component": "tools"
+    },
+    {
+     "file": "tools/x.py",
+     "lines": [
+      2,
+      10
+     ],
+     "component": "tools"
+    }
+   ],
+   "whole_entry": true,
+   "kind": "renamed",
+   "category": "existing"
+  }
+ ]
+}

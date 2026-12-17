@@ -28,6 +28,7 @@ class Folder(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.dir = Path(temporary.name)
         shutil.copy(DATA / 'components.yaml', self.dir / dup.COMPONENTS)
+        (self.dir / dup.CONFIG).write_text('{"ignore": ["out/**"]}', encoding='utf-8')
         self.paths = dup.Paths(root=self.dir, dup_dir=self.dir, out=self.dir / 'out')
         self.components = dup.load_components(self.paths)
 
