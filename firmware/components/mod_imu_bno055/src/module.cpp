@@ -67,18 +67,17 @@ public:
             return false;
         }
         m_bus.bind(*bus, m_address);
-        const auto fail = [&](uint32_t stage) {
+        uint32_t stage = kInit;
+        err = initializeSensor(stage);
+        if (err && bus->recoverStartupFault()) {
+            // A failed write may have reached the sensor. Reestablish CONFIG first.
+            err = initializeSensor(stage);
+        }
+        if (err) {
             bus->detachRegisters(m_address);
             ctx.fail(stage, err);
             return false;
-        };
-        err = m_driver.init();
-        if (err) { return fail(kInit); }
-        if (m_state.staged.valid && (err = m_driver.applyCalibration(m_state.staged))) {
-            return fail(kRestore);
         }
-        err = m_driver.setMode(m_state.startup_mode);
-        if (err) { return fail(kInit); }
         m_state.actual_mode = m_driver.mode();
         return true;
     }
@@ -139,6 +138,17 @@ public:
         return {};
     }
 private:
+    core_os::Err initializeSensor(uint32_t &stage) {
+        stage = kInit;
+        auto err = m_driver.init();
+        if (err) { return err; }
+        if (m_state.staged.valid && (err = m_driver.applyCalibration(m_state.staged))) {
+            stage = kRestore;
+            return err;
+        }
+        return m_driver.setMode(m_state.startup_mode);
+    }
+
     bool bindScales(core::InstanceContext &ctx) {
         const auto bindAxes = [&ctx](std::array<float,3> &scale, uint16_t x, uint16_t y, uint16_t z) {
             return ctx.bindParam(x, &scale[0]) && ctx.bindParam(y, &scale[1]) && ctx.bindParam(z, &scale[2]);

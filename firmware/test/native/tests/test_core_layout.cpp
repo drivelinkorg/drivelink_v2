@@ -16,6 +16,7 @@
 #include "drivelink/protocol/gen/type_actuator_pwm_dir.hpp"
 #include "drivelink/protocol/gen/type_actuator_servo_pwm.hpp"
 #include "drivelink/protocol/gen/type_bus_i2c.hpp"
+#include "drivelink/protocol/gen/type_bus_sim.hpp"
 #include "drivelink/protocol/gen/type_bus_spi.hpp"
 #include "drivelink/protocol/gen/type_feedback_quadrature.hpp"
 #include "drivelink/protocol/gen/type_imu_bno055.hpp"
@@ -594,17 +595,21 @@ TEST_CASE("Layout validation: imu.bno055 references the WeAct I2C bus and claims
 {
     namespace i2c = pd::bus_i2c;
     namespace imu = pd::imu_bno055;
+    namespace sim = pd::bus_sim;
     const hw::Board &weact = hw::kBoardWeactMiniStm32h723;
     using V = std::vector<Detail>;
     const uint32_t pb8 = hw::stm32Pin('B', 8), pb9 = hw::stm32Pin('B', 9);
     const HwSpec bus{&i2c::kDesc, i2c::kTypeId, {{i2c::kUnit, 1}, {i2c::kSda, pb9}, {i2c::kScl, pb8}}};
     const HwSpec sensor{&imu::kDesc, imu::kTypeId, {{imu::kBus, pd::wiringRef(i2c::kTypeId, 0)}}};
+    const HwSpec sim_bus{&sim::kDesc, sim::kTypeId, {}};
+    const HwSpec wrong_bus{&imu::kDesc, imu::kTypeId, {{imu::kBus, pd::wiringRef(sim::kTypeId, 0)}}};
     const auto nonRealtime = [&](const std::vector<HwSpec> &specs) {
         return detailsOn(weact, specs, {}, hw::pin_group::kAll, false);
     };
     CHECK(nonRealtime({bus}) == V{Detail::None});
     CHECK(nonRealtime({sensor}) == V{Detail::BadRef});
     CHECK(nonRealtime({bus, sensor}) == V{Detail::None, Detail::None});
+    CHECK(nonRealtime({sim_bus, wrong_bus}) == V{Detail::None, Detail::BadRef});
     CHECK(nonRealtime({bus, sensor, bus}) == V{Detail::None, Detail::None, Detail::GpioConflict});
 }
 

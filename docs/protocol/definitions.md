@@ -131,7 +131,7 @@ A retired item has only `id`, `name` and `retired: true`. It keeps its id in the
 | `values` | enum items | a mapping of name to `0–255`, unique values |
 | `flags` | param | `reboot_required`, `read_only`, `locked_while_armed` |
 | `persist` | param | `false` keeps the param out of NVS. Otherwise it persists, unless it is `read_only`. |
-| `ref` | u32 param with `reboot_required` | the category of a wiring param, such as `actuator` (see "Wiring and pins" below) |
+| `ref` | u32 param with `reboot_required` | target category such as `actuator`, or an exact dotted type name such as `bus.i2c` |
 | `ref_order` | a `ref` param | `before` (default): the referenced instance ticks before this one. `after`: it ticks after this one (`ItemFlag::RefTicksAfter`) |
 | `gpio` | u8 param with `reboot_required` | `true` marks a pin (`ItemFlag::Gpio`). It takes no `min`, `max` or `default`: the default is `0xFF`, no pin |
 | `function` | `gpio` param (required) | the pin function it needs, a `hwcaps::PinFunction` name: `gpio_in`, `gpio_out`, `gpio_open_drain`, `motor_pwm`, `servo_pwm`, `encoder_a`, `encoder_b`, `i2c_sda`, `i2c_scl`, `spi_sclk`, `spi_mosi`, `spi_miso`, `spi_nss`, `spi_cs`, `uart_tx`, `uart_rx` |
@@ -149,7 +149,7 @@ Every param, signal and input value is a 4-byte slot. Larger data goes through a
 
 ### Wiring and pins
 
-- **A wiring param** (`ref`) holds `type << 8 | instance` in the low 16 bits, with the upper 16 bits zero (`defs::wiringRef()`). `0` means unwired: layout validation allows it, and the module's `start()` decides whether it needs the ref. The value must name an existing instance whose type is in the category, which is the part of the type name before the dot (`actuator` holds `actuator.pwm_dir`; `defs::inCategory()`), in the same loop.
+- **A wiring param** (`ref`) holds `type << 8 | instance` in the low 16 bits, with the upper 16 bits zero (`defs::wiringRef()`). `0` means unwired. Layout validation allows it, and the module's `start()` decides whether it needs the ref. A nonzero value must name an existing instance on the same loop. A bare selector matches the category before the first dot, so `actuator` matches `actuator.pwm_dir`. A dotted selector matches one exact type, so `bus.i2c` accepts only `bus.i2c` (`defs::matchesWiringTarget()`).
 - **Creation** is always dependencies first. **The tick order** follows `ref_order`: with the default `before` the referenced instance ticks first; with `after` it ticks after the instance that holds the ref. A controller has `feedback` (before) and `actuator` (`ref_order: after`), so a loop ticks feedback, controller, actuator. Neither the ref graph nor the tick graph may have a cycle.
 - **A pin param** (`gpio: true`) is a `u8` flagged `reboot_required`. `0xFF` (`defs::kNoGpio`) means no pin; it is the default and claims nothing. Any other value must be a pin the device allows, and no pin may be used twice on the device.
 - **An aux pin param** (`aux_pin: true`) uses a `u8` with the same pin annotations and 0xFF for unset. It omits the wire `Gpio` flag so hosts keep the aux's pin numbering. All the annotated pins in that type belong to its `node` reference. DriveLink checks that node's pins and units against the board reported by HELLO.
@@ -187,7 +187,7 @@ Everything else follows the module type rules above: ids, names, value types, li
 - `TypeDesc`: `name`, `type_id`, `loops` and `items`, and the firmware-internal `emergency_stop`, `pin_needs` and `frequency_param_id`.
 - `PinNeed`: `param_id`, `function` (`PinFunction`, the `hwcaps::PinFunction` values), `group`, `unit_param_id` and `sub_unit_param_id` (`kNoParam` 0xFFFF for none).
 - `findItem(type, id)`, `findType(table, type_id)`, `hasFlag`, `runsIn`, `f32Bits` and `f32FromBits`.
-- Wiring and pins: `kNoGpio` (0xFF), `kNoUnit` (0xFF), `kUnwired` (0), `wiringRef(type, inst)`, `isWiringRef`, `wiringRefType`, `wiringRefInstance` and `inCategory(type_name, category)`.
+- Wiring and pins: `kNoGpio` (0xFF), `kNoUnit` (0xFF), `kUnwired` (0), `wiringRef(type, inst)`, `isWiringRef`, `wiringRefType`, `wiringRefInstance` and `matchesWiringTarget(type_name, selector)`.
 
 `min_bits`, `max_bits` and `default_bits` are the raw slot bits, read according to `type`: a bool is 0 or 1, an unsigned integer is its value, an i32 is its two's complement, an f32 is its IEEE-754 bits and an enum is the value of the named entry. A limit that the YAML leaves out has its `has_*` flag false and its bits 0. The generator writes f32 values as hex bits taken from `struct.pack`, with the decimal in a comment.
 

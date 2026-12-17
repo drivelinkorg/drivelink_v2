@@ -55,9 +55,12 @@ result is ready at the next `poll`.
 interface for `imu.bno055`. It supports standalone writes and writes followed
 by repeated-start reads, with the bus clock and timeout. The bus owns the
 address table and rejects the same 7-bit address across both interfaces.
-Acquisition and rollback happen during client startup. Recovery reattaches all
-active clients. An aborted register transfer with both lines released does
-not open the aux malformed-reply window. That window uses aux frame evidence.
+Acquisition and rollback happen during client startup. A client can service a
+pending bus fault once before loop ticks begin, then retry its initialization
+if recovery succeeds. Recovery reattaches all active clients and drops inactive
+claims once the driver releases their handles. An aborted register transfer with
+both lines released does not open the aux malformed-reply window. That window
+uses aux frame evidence.
 
 ## Hardware buses
 

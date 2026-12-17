@@ -83,6 +83,15 @@ public:
 
     void detachRegisters(uint8_t address) override { detachPeer(address, true); }
 
+    bool recoverStartupFault() override
+    {
+        if (!m_recovery.blocked()) {
+            return false;
+        }
+        serviceRecovery(core_os::nowUs());
+        return !m_recovery.blocked();
+    }
+
     core_os::Err transferRegisters(uint8_t address, std::span<const uint8_t> tx,
                                    std::span<uint8_t> rx) override
     {
@@ -146,11 +155,19 @@ public:
         beginBudgetTick();
         m_in_tick = true;
         m_period_us = t.period_us;
-        const I2cRecoveryAttempt attempt = m_recovery.service(t.now_us, m_period_us, *this);
+        serviceRecovery(t.now_us);
+    }
+
+private:
+    friend class mod_bus::I2cRecovery;
+
+    void serviceRecovery(int64_t now_us)
+    {
+        const I2cRecoveryAttempt attempt = m_recovery.service(now_us, m_period_us, *this);
         if (attempt.clocked) {
             core_os::countDiag(codes::kRecoveries, 1, instanceId());
-            if (t.now_us >= m_next_record_us || attempt.clear.error == core_os::kOk) {
-                m_next_record_us = t.now_us + kRecordIntervalUs;
+            if (now_us >= m_next_record_us || attempt.clear.error == core_os::kOk) {
+                m_next_record_us = now_us + kRecordIntervalUs;
                 core_os::reportDiag(codes::kBusRecovered, attempt.clear.error, attempt.before, attempt.clear.low,
                                     instanceId());
             }
@@ -164,9 +181,6 @@ public:
         setFault(m_recovery.blocked());
     }
 
-private:
-    friend class mod_bus::I2cRecovery;
-
     void afterModuleTicks(const core::TickContext &t) override
     {
         m_in_tick = false;
@@ -179,8 +193,18 @@ private:
         if (!validI2cNode(address)) {
             return bus_master::invalidPinError();
         }
-        if (m_peers[address]) {
+        if (m_attached.test(address)) {
             return bus_master::unavailablePortError();
+        }
+        auto &slot = m_peers[address];
+        // A failed rollback leaves the old handle with the bus until removal succeeds.
+        if (slot) {
+            const auto err = m_master.remove(slot->device);
+            if (err != core_os::kOk) {
+                core_os::countDiag(codes::kDriverErrors, 1, instanceId());
+                return err;
+            }
+            slot.reset();
         }
         auto peer = std::make_unique<Peer>();
         const auto err = m_master.add(peer->device, address, m_clock_hz);
@@ -189,7 +213,7 @@ private:
             return err;
         }
         peer->registers = registers;
-        m_peers[address] = std::move(peer);
+        slot = std::move(peer);
         m_attached.set(address);
         return core_os::kOk;
     }
@@ -206,12 +230,16 @@ private:
     void detachPeer(uint8_t address, bool registers)
     {
         if (Peer *peer = activePeer(address, registers)) {
+            m_attached.reset(address);
+            releaseBudget(address);
             // Keep the handle for teardown if IDF refuses to remove it.
             if (m_master.remove(peer->device) == core_os::kOk) {
                 m_peers[address].reset();
+            } else {
+                core_os::countDiag(codes::kDriverErrors, 1, instanceId());
+                m_recovery.requestReopen();
+                setFault(true);
             }
-            m_attached.reset(address);
-            releaseBudget(address);
         }
     }
 
@@ -263,11 +291,15 @@ private:
 
     core_os::Err close()
     {
-        for (const auto &peer : m_peers) {
+        for (size_t i = 0; i < m_peers.size(); ++i) {
+            auto &peer = m_peers[i];
             if (peer) {
                 const auto err = m_master.remove(peer->device);
                 if (err != core_os::kOk) {
                     return err;
+                }
+                if (!m_attached.test(i)) {
+                    peer.reset();
                 }
             }
         }

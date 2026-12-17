@@ -232,6 +232,26 @@ private slots:
         QVERIFY(c.nameProblem(QString::fromUtf8("\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9")).isEmpty()); // 16 bytes
         QVERIFY(!c.nameProblem(QString::fromUtf8("\xc2\x85")).isEmpty()); // C1 control
     }
+    void exactWiringTarget() {
+        DeviceSnapshot s;
+        s.types[0x30].descriptor={0x30,2,"imu.bno055"};
+        s.types[0x40].descriptor={0x40,1,"bus.spi"};
+        s.types[0x41].descriptor={0x41,2,"bus.i2c"};
+        s.types[0x42].descriptor={0x42,3,"bus.sim"};
+        s.pending[{0x30,0}]={{0x30,0,0,0,"sensor"},{}};
+        s.pending[{0x40,0}]={{0x40,0,1,0,"spi"},{}};
+        s.pending[{0x41,0}]={{0x41,0,0,0,"i2c"},{}};
+        s.pending[{0x41,1}]={{0x41,1,1,0,"other"},{}};
+        s.pending[{0x42,0}]={{0x42,0,0,0,"sim"},{}};
+        ItemDescriptor param;
+        param.ref="bus.i2c";
+        const auto choices=wiringCandidates(s,{0x30,0},param);
+        QCOMPARE(choices.size(),size_t(3));
+        QCOMPARE(choices[1].value,defs::wiringRef(0x41,0));
+        QVERIFY(choices[1].enabled);
+        QCOMPARE(choices[2].value,defs::wiringRef(0x41,1));
+        QVERIFY(!choices[2].enabled);
+    }
     // Pure Layout rules on a snapshot with gaps in loop ids, every loop mask,
     // wiring, a source, GPIO pins and each kind of staged change.
     void layoutLogic() {

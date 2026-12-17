@@ -179,7 +179,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x005F6E9F",
+    "descriptorHash": "0x71CA63C3",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -6221,9 +6221,9 @@
             "flags": [
               "reboot_required",
               "persist",
-              "ref:bus"
+              "ref:bus.i2c"
             ],
-            "ref": "bus",
+            "ref": "bus.i2c",
             "values": [],
             "description": "The bus.i2c instance on this loop. Required."
           },

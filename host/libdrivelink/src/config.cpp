@@ -611,9 +611,11 @@ void Planner::fillParams(const ModelType &type, const ConfigParams *declared, co
                     continue;
                 }
                 if (target->second.isLoop() ||
-                    !defs::inCategory(target->second.type.descriptor.name.c_str(), desc.ref.c_str()))
+                    !defs::matchesWiringTarget(target->second.type.descriptor.name.c_str(), desc.ref.c_str()))
                 {
-                    invalid("ref target must be a module in category '" + desc.ref + "'");
+                    const char *requirement = desc.ref.find('.') == std::string::npos
+                        ? "ref target must be a module in category '" : "ref target must be of type '";
+                    invalid(requirement + desc.ref + "'");
                     continue;
                 }
                 if (target->second.loop != node->loop)

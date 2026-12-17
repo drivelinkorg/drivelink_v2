@@ -534,6 +534,37 @@ TEST_CASE("Register clients share the controller, address claims and settings wi
     CHECK(aux.attach(0x29)); // failed consumer startup can release the address and its reservation
 }
 
+TEST_CASE("A failed I2C startup rollback releases its address when removal succeeds")
+{
+    using namespace fake_bus_master;
+    using enum I2cOperation;
+    I2cFixture fixture;
+    auto &aux = *fixture.bus;
+    auto *registers = static_cast<mod_bus::I2cRegisters *>(
+        fixture.instance->queryInterface(mod_bus::kI2cRegistersInterface));
+    REQUIRE(registers != nullptr);
+    REQUIRE(aux.attach(0x08));
+    REQUIRE(registers->attachRegisters(0x28, 54) == core_os::kOk);
+
+    i2c.calls.clear();
+    i2c.remove_errors = 1;
+    registers->detachRegisters(0x28);
+    CHECK(i2c.calls == std::vector<I2cCall>{{Remove, 0x28}});
+
+    SUBCASE("next claimant retries the rollback during startup") {
+        REQUIRE(aux.attach(0x28));
+        CHECK(i2c.calls == std::vector<I2cCall>{{Remove, 0x28}, {Remove, 0x28}, {Add, 0x28}});
+    }
+    SUBCASE("recovery keeps live peers and drops the rolled-back peer") {
+        fixture.tick(core_os::nowUs());
+        CHECK(i2c.calls == std::vector<I2cCall>{{Remove, 0x28}, {Remove, 0x08}, {Remove, 0x28},
+                                                {Close}, {Open}, {Add, 0x08}});
+        REQUIRE(aux.attach(0x28));
+        REQUIRE(aux.start(0x08, kRequest, kRequest.size()));
+        CHECK(aux.poll(0x08).status == ExchangeStatus::Done);
+    }
+}
+
 TEST_CASE("Register errors leave working aux exchanges running and both clients recover after stuck lines")
 {
     using namespace fake_bus_master;

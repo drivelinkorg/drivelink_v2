@@ -2697,7 +2697,7 @@
       "loops": [
         "non_realtime"
       ],
-      "hash": 990373953,
+      "hash": 1557699954,
       "items": [
         {
           "id": 3,
@@ -2741,7 +2741,7 @@
             "persist"
           ],
           "unit": "",
-          "ref": "bus",
+          "ref": "bus.i2c",
           "values": [],
           "default_bits": 0
         },

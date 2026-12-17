@@ -247,6 +247,9 @@ No descriptor is truncated or split. Names/descriptions use UTF-8 byte lengths.
 
 GET_TYPES loop_mask bit 0 allows real-time loops, bit 1 allows other loops;
 system and loop have mask zero because they run in no loop.
+GET_ITEMS `ref` is empty for non-wiring items. A bare name such as `bus`
+matches a category, while a dotted name such as `bus.i2c` matches the full
+type name. Both forms use the same [wiring reference value](definitions.md#wiring-and-pins).
 
 Kinds/types, loop masks, action placements and item flags use the explicit
 values in `defs.hpp`, including GPIO 0x20, RefTicksAfter 0x40 and, since v10,

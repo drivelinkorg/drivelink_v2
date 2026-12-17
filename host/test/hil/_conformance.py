@@ -469,7 +469,7 @@ def unclassified_actions(
 
 
 def _pick_companion_type(
-    category: str,
+    selector: str,
     exclude_type: int,
     loop_realtime: bool,
     types_by_id: dict[int, dict],
@@ -480,27 +480,18 @@ def _pick_companion_type(
     loop_bit = 1 if loop_realtime else 2
     candidates = []
     for t in types_by_id.values():
-        if t['type'] == exclude_type or not t['name'].startswith(category + '.'):
+        matches = t['name'] == selector if '.' in selector else t['name'].startswith(selector + '.')
+        if t['type'] == exclude_type or not matches:
             continue
         if not (t['loop_mask'] & loop_bit):
             continue
         if target == 'bench' and t['name'] in BENCH_EXCLUSIONS:
             continue
-        if gpio_params(items_by_type[t['type']]):
-            continue
         candidates.append(t)
     if not candidates:
-        # On vdev, link.aux has an optional nrst GPIO (255=unset), so allow it as a companion.
-        for t in types_by_id.values():
-            if t['type'] == exclude_type or not t['name'].startswith(category + '.'):
-                continue
-            if not (t['loop_mask'] & loop_bit):
-                continue
-            if target == 'bench' and t['name'] in BENCH_EXCLUSIONS:
-                continue
-            candidates.append(t)
-    if not candidates:
-        raise RuntimeError(f'no compatible companion type for ref category {category!r} (target={target})')
+        raise RuntimeError(f'no compatible companion type for ref {selector!r} (target={target})')
+    # A companion can use optional GPIOs if no pinless match exists.
+    candidates = [t for t in candidates if not gpio_params(items_by_type[t['type']])] or candidates
     candidates.sort(
         key=lambda t: (
             0 if (t['name'].endswith('.mock') or t['name'] == 'bus.sim') else 1,

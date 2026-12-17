@@ -40,6 +40,7 @@ struct I2cCall {
 struct I2cState {
     std::vector<I2cCall> calls;
     core_os::Err transfer_error = core_os::kOk;
+    unsigned remove_errors = 0;
     bus_master::I2cDriverCounts transfer_counts{};
     uint8_t low_lines = 0;
     uint8_t low_after_transfer = 0;

@@ -57,8 +57,8 @@ QString typeNeed(uint8_t loopMask);
 QString removeBlocker(const DeviceSnapshot &, InstanceKey);
 
 struct Candidate { uint32_t value=0; QString text, detail, reason; bool enabled=true; };
-// Instances of the param's ref category; other-loop entries disabled with the
-// reason. The first entry is "Not wired" (0).
+// Instances matching the param's ref selector. Other-loop entries are disabled
+// with a reason. The first entry is "Not wired" (0).
 std::vector<Candidate> wiringCandidates(const DeviceSnapshot &, InstanceKey consumer, const ItemDescriptor &param);
 // Signals and inputs whose value type matches the generated `<name>.value`
 // signal, any loop, the consumer itself excluded. First entry: Disconnect (0).

@@ -10,7 +10,7 @@ Type id `0x30`. Loops: non_realtime.
 |---|---|---|---|---|---|---|---|
 | 0x0003 | `address` | u8 |  | 40 .. 41 | 40 | reboot_required, persist |  |
 | 0x0006 | `startup_mode` | u8 |  | 0 .. 12 | 12 | reboot_required, persist |  |
-| 0x0008 | `bus` | u32 |  |  |  | reboot_required, persist, ref:bus | The bus.i2c instance on this loop. Required. |
+| 0x0008 | `bus` | u32 |  |  |  | reboot_required, persist, ref:bus.i2c | The bus.i2c instance on this loop. Required. |
 | 0x0040 | `calibration.valid` | bool |  |  |  | persist |  |
 | 0x0041 | `calibration.has_sic` | bool |  |  |  | persist |  |
 | 0x0042 | `calibration.accel_x` | i32 |  | -32768 .. 32767 |  | persist |  |

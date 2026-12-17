@@ -18,6 +18,10 @@ public:
     virtual core_os::Err attachRegisters(uint8_t address, size_t sample_bytes) = 0;
     virtual void detachRegisters(uint8_t address) = 0;
 
+    /// Service a queued bus fault once during client startup, before loop ticks.
+    /// Returns true if the controller and active handles were restored.
+    virtual bool recoverStartupFault() = 0;
+
     /// Write TX and, with nonempty RX, issue a repeated START and read.
     /// Called from start, once per regular tick, or from an acknowledged pause.
     virtual core_os::Err transferRegisters(uint8_t address, std::span<const uint8_t> tx,

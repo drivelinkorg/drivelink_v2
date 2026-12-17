@@ -133,6 +133,10 @@ core_os::Err I2cMaster::remove(Device &device)
 {
     if (device.ready()) {
         i2c.calls.push_back({I2cOperation::Remove, *static_cast<const uint8_t *>(device.m_handle)});
+        if (i2c.remove_errors != 0U) {
+            --i2c.remove_errors;
+            return fake_bus_master::kDriverError;
+        }
         device.m_handle = nullptr;
     }
     return core_os::kOk;

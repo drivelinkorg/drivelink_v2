@@ -434,6 +434,36 @@ TEST_CASE("IMU saved before the shared bus can be repaired in place") {
     CHECK(fake_imu_bus::devices[1].regs[0x55] == 123);
 }
 
+TEST_CASE("BNO055 startup services a stuck I2C bus before the first tick") {
+    using namespace fake_bus_master;
+    using enum I2cOperation;
+    namespace imu = defs::imu_bno055;
+    Fixture f(true, {}, 0, true);
+    i2c.calls.clear();
+    i2c.low_lines = bus_master::kSdaLow;
+
+    SUBCASE("the transient hold releases during the probe retries") {
+        i2c.sleep = [](uint32_t ms) {
+            for (auto &device : fake_imu_bus::devices) { device.delayMs(ms); }
+            if (ms == 50) { i2c.low_lines = 0; }
+        };
+        f.reboot();
+        REQUIRE(f.c->instancesFailed() == 0);
+        CHECK(std::ranges::count(i2c.calls, I2cCall{Clear}) == 1);
+        CHECK(std::ranges::count(i2c.calls, I2cCall{Open}) == 2);
+        f.tick();
+        CHECK(f.signal(imu::kValid) == 1);
+    }
+    SUBCASE("a persistent hold still fails startup and releases the address") {
+        i2c.clear_result = {kTimeout, bus_master::kSdaLow};
+        f.reboot();
+        CHECK(f.c->instancesFailed() == 1);
+        CHECK(f.releasedAddress(0x28));
+        CHECK(std::ranges::count(i2c.calls, I2cCall{Clear}) == 1);
+        CHECK(std::ranges::count(i2c.calls, I2cCall{Open}) == 1);
+    }
+}
+
 TEST_CASE("BNO055 samples reach consumers in the same tick and paused actions respect the aux loop") {
     namespace fusion = defs::fusion_mock;
     Fixture f(true, {}, 0, true);

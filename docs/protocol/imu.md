@@ -13,8 +13,8 @@ The real type needs a [`bus.i2c`](types/bus.i2c.md) instance on its loop.
 Set the IMU's `bus` ref and its sensor address, `0x28` (default) or `0x29`.
 Set SDA, SCL, the I2C unit, the clock and the transfer timeout on the bus.
 Auxes and IMUs on one bus use distinct 7-bit addresses. Layout validation
-rejects references to another loop. An unset ref, a bus without register
-access, a duplicate address or a missing sensor fails startup with
+rejects references to another loop or a bus type other than `bus.i2c`.
+An unset ref, a duplicate address or a missing sensor fails startup with
 `imu_bno055.InitFailed` and prevents ARM. Use the mock on vdev.
 
 To upgrade a saved layout with an IMU, keep the IMU instance and add or

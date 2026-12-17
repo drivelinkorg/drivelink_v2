@@ -9,7 +9,7 @@
 
 ## Bus ownership and timing
 
-Each instance resolves its `bus.i2c` ref and claims its configured address on the bus. The bus owns the controller, pins, clock, timeout and handles. The IMU initializes the sensor, restores saved calibration, then selects the startup mode. Startup failure releases the address. A missing or wrong bus or a duplicate address reports `InitFailed` at the bus stage with the requested address.
+Each instance resolves its `bus.i2c` ref and claims its configured address on the bus. The bus owns the controller, pins, clock, timeout and handles. The IMU initializes the sensor, restores saved calibration, then selects the startup mode. If a bus fault interrupts this sequence, the IMU requests recovery and retries initialization once if the bus recovers. Startup failure rolls back the address claim. A reference to a different bus type fails layout validation. An unset reference or duplicate address reports `InitFailed` at the bus stage with the requested address.
 
 The IMU samples during the normal tick, before its same-loop consumers. Its bus reserves one register selection and 54 read bytes per tick alongside aux transfers. The configuration caller accesses the driver only after the loop acknowledges a paused action. A loop that hosts `link.aux` refuses these actions while armed.
 

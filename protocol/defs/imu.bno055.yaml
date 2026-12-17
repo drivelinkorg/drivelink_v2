@@ -25,7 +25,7 @@ items:
   kind: param
   name: bus
   type: u32
-  ref: bus
+  ref: bus.i2c
   flags:
   - reboot_required
   description: The bus.i2c instance on this loop. Required.

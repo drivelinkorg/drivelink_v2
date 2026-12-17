@@ -258,6 +258,10 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   calibration and mode changes work, and cleanup restores the saved
   layout. On the bare H723, `bus.i2c` runs and an absent BNO055 reports
   `InitFailed` with ARM refused.
+- **Startup recovery.** On each main board, confirm that an approved transient
+  SDA hold during the first probe can clear before startup finishes and that
+  the IMU publishes on the first loop tick. A hold that survives the startup
+  recovery attempt still prevents ARM, and the failed IMU releases its claim.
 
 ### GUI calibration and orientation (H2f)
 

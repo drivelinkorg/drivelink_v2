@@ -231,7 +231,7 @@ inline constexpr std::array<ItemDesc, 77> kItems{{
         .has_min = false,
         .has_max = false,
         .enum_values = {},
-        .ref = "bus",
+        .ref = "bus.i2c",
         .runs_in = ActionPlacement::None,
         .args = {},
         .results = {},
