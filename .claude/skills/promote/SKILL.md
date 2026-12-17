@@ -40,7 +40,8 @@ PR the user merges.
   --write`. Set workflow.md's `base` to `main`, or its `state` to
   `finished` if no phase is left. PR into `main` with the `ci:full` label.
 - Local checks as in docs/agent-workflow.md, Checks, for the areas the
-  conflicts or the promote scope touched. Wait for CI and read every job.
+  conflicts or the promote scope touched. Don't wait for CI; name in the
+  PR what is left to it.
 
 ## 3. Finish
 

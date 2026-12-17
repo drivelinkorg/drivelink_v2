@@ -50,7 +50,7 @@ and [docs/bench.md](../../../docs/bench.md). They win over this file.
 2. The PR description: tick the bench steps, add a results table (step,
    verdict, measurements, evidence path), the bench fixes with their local
    checks, and the deferred checks.
-3. Push and wait for CI.
+3. Push. Don't wait for CI.
 4. If a fix changed device behaviour, ask the user which review to run on
    it (docs/agent-workflow.md, Review). Name what was not rerun on the
    bench after a review fix.

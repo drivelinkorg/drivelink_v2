@@ -94,8 +94,8 @@ phase, run the `guide` skill in this session instead.
 ## 4. Check
 
 1. Local checks and CI as in docs/agent-workflow.md, Checks, with the rows
-   and `ci:full` triggers in workflow.md's Gate. Wait for CI to finish and
-   read every selected job's result.
+   and `ci:full` triggers in workflow.md's Gate. Don't wait for CI; name
+   in the PR what is left to it.
 2. Bench runs as in docs/agent-workflow.md, Bench, and workflow.md's Bench
    and Extra rules. A required check that is blocked gets reported; a
    deferred one goes into the hardware checklist with a named later phase.
@@ -105,7 +105,7 @@ phase, run the `guide` skill in this session instead.
 1. Complete the PR description: every step ticked, Validation, Handoff and
    deviations from the plan.
 2. Ask the user which review to run (docs/agent-workflow.md, Review), run
-   it, and fill in the Review section. Push the fixes, wait for CI.
+   it, and fill in the Review section. Push the fixes.
 3. If a Part 2 is planned, leave the PR a draft and tell the user to run
    `/bench-run <pr>` on the bench PC. Otherwise `gh pr ready <n>`.
 4. Tell the user what was built, the PR link, what to review and what is

@@ -203,7 +203,12 @@ run once locally on Windows, and `ci:full` only when that section or the
 initiative's `workflow.md` says so. A plan's gate names only what the
 affected set doesn't cover: `ci:full`, a one-time local run of a new check,
 and bench runs. Read `build/validate/summary.json` before claiming a
-result. Every CI job that runs must pass.
+result.
+
+**Don't wait for CI.** Push, name in the PR what is left to CI, and carry
+on or stop; no session waits for or polls a CI run. Every CI job that runs
+must pass before the user merges, and the user brings a failure back to a
+session.
 
 Push at the end of a step or when stopping, not after every commit: each
 push to a PR runs CI.
@@ -224,7 +229,7 @@ held, the configuration restored afterwards.
 
 **Part 2.** When the session that writes the code can't reach the bench
 (a cloud session, or the hardware is busy), the plan splits the phase into
-Part 1 (code until CI is green) and Part 2 (the bench steps `B0`, `B1`, …,
+Part 1 (the code, with its local checks) and Part 2 (the bench steps `B0`, `B1`, …,
 run with `/bench-run` on the bench PC, pushing fixes to the same branch).
 The PR stays a draft until Part 2 passes.
 

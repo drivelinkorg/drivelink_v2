@@ -36,7 +36,6 @@ the repository root through the file's containing directory.
 | Agent workflow (skills, plans, PR record) | [docs/agent-workflow.md](docs/agent-workflow.md) |
 | HIL automation (bench harness, runner, fixture) | [status](plans/hil_automation/status.md), [workflow](plans/hil_automation/workflow.md), [design](plans/hil_automation/design.md), [roadmap](plans/hil_automation/roadmap.md), [decisions](plans/hil_automation/decisions.md) |
 | Aux controller plans (paused until the F411) | [status](plans/aux_controller/status.md), [workflow](plans/aux_controller/workflow.md), [design](plans/aux_controller/design.md), [roadmap](plans/aux_controller/implementation.md) |
-| Multi-controller support (finished; more main MCUs, STM32H723 first) | [status](plans/multi_controller/status.md), [design](plans/multi_controller/design.md), [roadmap](plans/multi_controller/roadmap.md), [decisions](plans/multi_controller/decisions.md) |
 
 ## Plans and phase records
 

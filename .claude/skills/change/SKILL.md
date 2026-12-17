@@ -50,9 +50,8 @@ will change.
 
 1. Push and open the PR into `main` with the PR description template: a
    short plan summary in place of the plan link, Steps, Validation, and a
-   Handoff only if later work depends on it. Open it as a draft until CI
-   passes.
+   Handoff only if later work depends on it. Open it as a draft.
 2. Ask the user which review to run (docs/agent-workflow.md, Review) and
    fill in the Review section.
-3. `gh pr ready <n>` once every selected CI job passed. Tell the user the
-   PR link, what to review and what is open. Then stop.
+3. `gh pr ready <n>`, without waiting for CI. Tell the user the PR link,
+   what to review, what is left to CI and what is open. Then stop.

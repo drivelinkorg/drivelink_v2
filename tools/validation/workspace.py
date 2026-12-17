@@ -1,4 +1,4 @@
-"""Where this PC's toolchains are (plans/workspace_portability/design.md §3).
+"""Where this PC's toolchains are (docs/development.md, Toolchain locations).
 
 Each item resolves in this order, and the first hit wins:
 

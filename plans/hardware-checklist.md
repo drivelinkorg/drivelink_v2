@@ -455,7 +455,7 @@ or injected faults. Keep the raw digital traces and measured resolution.
 
 ### M2b relocated bus backends
 
-**Status.** Deferred. The [M2b validation](multi_controller/phase-m2b.md#validation)
+**Status.** Deferred. The [M2b validation](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m2b.md#validation)
 used a bare ESP32-S3. Re-run the applicable checks with the relocated
 ESP-IDF backends and record the firmware revision and evidence in the
 [hardware log](hardware-log.md).
@@ -535,7 +535,7 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## ESP32-S3 images V1: fragments and the 4 MB layout
 
-**Status.** Verified on the bench N16R8 S3 (`COM3`, `1cdbd446ff38`) in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) (`2aa6a2a3`); running `r2-xip` on an R2 board and the no-PSRAM fallback remain deferred until an R2/R0 board joins the bench.
+**Status.** Verified on the bench N16R8 S3 (`COM3`, `1cdbd446ff38`) in [V9](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/esp32s3_images/roadmap.md#v9--hardware-and-hil-last) (`2aa6a2a3`); running `r2-xip` on an R2 board and the no-PSRAM fallback remain deferred until an R2/R0 board joins the bench.
 
 | Check | Command / equipment | Result / pass evidence |
 |---|---|---|
@@ -546,7 +546,7 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## ESP32-S3 images V2: bench_fw.py `--image`
 
-**Status.** Passed in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) on `COM3` (`2aa6a2a3`).
+**Status.** Passed in [V9](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/esp32s3_images/roadmap.md#v9--hardware-and-hil-last) on `COM3` (`2aa6a2a3`).
 
 | Check | Command / equipment | Result / pass evidence |
 |---|---|---|
@@ -557,7 +557,7 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## ESP32-S3 images V7: HIL runner on both images
 
-**Status.** Passed in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) (`2aa6a2a3`); the 9×2 Pico 2 fixture cases in `nightly` stayed skipped/deferred (`missing equipment: fixture`, Pico 2 unplugged by user during V9).
+**Status.** Passed in [V9](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/esp32s3_images/roadmap.md#v9--hardware-and-hil-last) (`2aa6a2a3`); the 9×2 Pico 2 fixture cases in `nightly` stayed skipped/deferred (`missing equipment: fixture`, Pico 2 unplugged by user during V9).
 
 | Check | Command / equipment | Result / pass evidence |
 |---|---|---|
@@ -736,7 +736,7 @@ The Phase A2 pytest bench run on COM3 (`5B5E053328`) verified the same
 firmware and disarmed 1,000/100 Hz loops-only layout after cleanup; COM4 and
 COM5 were absent during the A2 run. See the [hardware log](hardware-log.md).
 
-A WeAct MiniSTM32H723 V1.2 (STM32H723VGT6, Device ID `0x483`, SN `357334493035`) is on the bench for multi-controller support ([roadmap](multi_controller/roadmap.md)). On 2026-12-11, M6 (`88f6e0d`) read default option bytes (`RDP=0xAA`, `TCM_AXI_SHARED=0x0`, `IWDG1_SW=0x1`, `BOOT_CM7_ADD0=0x8000000`), flashed `drivelink_h723_loader` (`0x08000000`) and `drivelink_h723_app` (`0x08020000`) via ROM USB DFU (`tools/bench_fw.py h723`), verified all 7 bring-up checks (`LoaderNoValidApp` 2 blinks, `NRST` and `-s 0x08000000` boot paths, USB power-cycle POR/BOR SRAM4 guard, K1 `UDF #0` 7 blinks + `NRST` recovery, and K1 `>= 2 s` software jump to `0x1FF09800` staying in DFU past ~4 s IWDG), and left the board bare running the healthy `1 Hz` heartbeat app. On 2026-12-12, the M6 review-fix branch (`multi_controller-phase-m6-review`) re-verified all 6 H723 checks (including M4 scoped `--app-only --erase` `[1 7]` and M5 loader self-reset + `isPeripheralResetClean()`) and left the board bare running the healthy `1 Hz` heartbeat app. See [hardware-log.md](hardware-log.md).
+A WeAct MiniSTM32H723 V1.2 (STM32H723VGT6, Device ID `0x483`, SN `357334493035`) is on the bench for multi-controller support ([roadmap](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/roadmap.md)). On 2026-12-11, M6 (`88f6e0d`) read default option bytes (`RDP=0xAA`, `TCM_AXI_SHARED=0x0`, `IWDG1_SW=0x1`, `BOOT_CM7_ADD0=0x8000000`), flashed `drivelink_h723_loader` (`0x08000000`) and `drivelink_h723_app` (`0x08020000`) via ROM USB DFU (`tools/bench_fw.py h723`), verified all 7 bring-up checks (`LoaderNoValidApp` 2 blinks, `NRST` and `-s 0x08000000` boot paths, USB power-cycle POR/BOR SRAM4 guard, K1 `UDF #0` 7 blinks + `NRST` recovery, and K1 `>= 2 s` software jump to `0x1FF09800` staying in DFU past ~4 s IWDG), and left the board bare running the healthy `1 Hz` heartbeat app. On 2026-12-12, the M6 review-fix branch (`multi_controller-phase-m6-review`) re-verified all 6 H723 checks (including M4 scoped `--app-only --erase` `[1 7]` and M5 loader self-reset + `isPeripheralResetClean()`) and left the board bare running the healthy `1 Hz` heartbeat app. See [hardware-log.md](hardware-log.md).
 
 
 ## M7a H723 USB CDC and recovery
@@ -819,7 +819,7 @@ fixture items and Linux agent USB device check go to M8.
 
 ## ESP32-S3 images: pin groups (V5)
 
-**Status.** Passed in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) on the bench S3 (`COM3`, `r8-xip`, `2aa6a2a3`).
+**Status.** Passed in [V9](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/esp32s3_images/roadmap.md#v9--hardware-and-hil-last) on the bench S3 (`COM3`, `r8-xip`, `2aa6a2a3`).
 
 | Check | Command / equipment | Result / pass evidence |
 |---|---|---|
@@ -827,7 +827,7 @@ fixture items and Linux agent USB device check go to M8.
 
 ## ESP32-S3 images: image name and closed groups (V6)
 
-**Status.** Passed in [V9](esp32s3_images/roadmap.md#v9--hardware-and-hil-last) (`2aa6a2a3`). Note: migrating an M9a+ H723 from format 1 to format 2 requires flashing **both** the sector-0 loader and app (`bench_fw.py h723 --erase`), because the pre-V6 format-1 loader rejects format-2 app descriptors when the NOR journal has `installed.valid = true`.
+**Status.** Passed in [V9](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/esp32s3_images/roadmap.md#v9--hardware-and-hil-last) (`2aa6a2a3`). Note: migrating an M9a+ H723 from format 1 to format 2 requires flashing **both** the sector-0 loader and app (`bench_fw.py h723 --erase`), because the pre-V6 format-1 loader rejects format-2 app descriptors when the NOR journal has `installed.valid = true`.
 
 | Check | Command / equipment | Result / pass evidence |
 |---|---|---|
@@ -1018,7 +1018,7 @@ per-run approval with `python tools/hil.py run --board h723 --suite fixture
 
 ## M11 H723 buses with the S3 aux
 
-Session B of [M11](multi_controller/phase-m11.md) completed on 2026-12-16/17
+Session B of [M11](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m11.md) completed on 2026-12-16/17
 under per-run approval (wired harness, D-74), with the wiring and commands in
 [bench.md](../docs/bench.md#m11-h723-main-with-the-s3-aux) and evidence archived
 in `C:\hil\state\m11-bench-20261217\` ([hardware log](hardware-log.md)):
@@ -1089,7 +1089,7 @@ in `C:\hil\state\m11-bench-20261217\` ([hardware log](hardware-log.md)):
 
 ## M14 H723 UART host link
 
-Part 2 of [M14](multi_controller/phase-m14.md) completed on 2026-12-17 under
+Part 2 of [M14](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m14.md) completed on 2026-12-17 under
 per-run approval with the wiring and commands in
 [bench.md](../docs/bench.md#m14-h723-uart-host-link) (H723 PD8/PD9 jumpered
 to main S3 GPIO43/44, CH343 on COM3, S3 `EN` held low by Pico 2 on COM11,
