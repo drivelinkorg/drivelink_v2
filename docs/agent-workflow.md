@@ -20,6 +20,7 @@ and stopped when the PR is ready for review.
 | `/review-pr <pr>` | Review a PR against its plan, the repo rules and the gate, and report ranked findings. |
 | `/promote <initiative>` | Sync an integration branch with `main`, or promote it into `main`. |
 | `/change` | A one-off change outside any initiative: a fix, a small feature, a tooling change. |
+| `/guide [topic]` | Bring the user guide up to date with `main`, in a session of its own (see [Guide](#guide)). |
 | `drivelink-tooling` | Changes to tool discovery, launch profiles, setup or their CI callers (used alongside the others). |
 
 Each skill has a stub in `.agents/skills/<name>/SKILL.md` that sends Codex
@@ -49,6 +50,13 @@ These hold in every skill.
 - Nothing in the repo may be named `aux`, with or without an extension
   (Windows reserves it). Never use a bare `git stash` in a worktree; set
   work aside with a WIP commit.
+- **Implementation sessions don't write the guide.** `/phase`, `/change`,
+  `/bench-run`, `/promote` and `/initiative` never edit hand-written guide
+  content (pages, the sidebar, `screenshots.json`, diagrams, images,
+  `guide/synced.json`). They do commit the regenerated
+  `guide/src/data/generated.json` with a `protocol/defs/` change, and they
+  may make the smallest fix that keeps the guide building when their change
+  breaks it. Everything else waits for [`/guide`](#guide).
 - **No progress in the repo.** Step ticks, `Next:` lines, handoffs and
   measurements go in the PR description. A push that changes only `plans/`
   reruns CI for nothing, so status rows change only with other work (see
@@ -122,6 +130,8 @@ One `## <id> — <title>` section per phase (`### <id><x>` for sub-phases):
 - **Scope:** what the phase builds.
 - **Depends on:** the phases whose code it needs (mirrored in status.md).
 - **Gate:** its checks, `ci:full` or not, and its bench runs.
+- A phase is either implementation or guide work, never both. A guide
+  phase runs with `/guide` in whichever session the user starts it.
 - **Plan:** a link to `phase-<id>.md`, added by the phase's plan commit.
 - **Notes from earlier phases:** findings a later phase must know, added in
   the PR that learned them.
@@ -214,9 +224,26 @@ Part 1 (code until CI is green) and Part 2 (the bench steps `B0`, `B1`, …,
 run with `/bench-run` on the bench PC, pushing fixes to the same branch).
 The PR stays a draft until Part 2 passes.
 
+## Guide
+
+The user guide (`guide/`, the Pages website) is written only by `/guide`,
+in a session of its own, on demand. It batches whatever merged since the
+last update.
+
+- `guide/synced.json` names the `main` commit the guide describes.
+  `python tools/guide_sync.py status` lists the PRs merged since then and
+  the changed files by user-facing area; `/guide` reads those changes,
+  plans the page changes with the user (asking about open choices and
+  uncertainties), writes them, and moves the marker with
+  `python tools/guide_sync.py mark <commit>` in its PR.
+- Implementation PRs don't leave notes for it: the diff is the source.
+- A roadmap may plan a guide phase (for a feature that needs new pages at a
+  given point). It runs with `/guide`, which then also keeps the phase's
+  plan record, status row and PR.
+
 ## Review
 
-At the end of `/phase`, `/initiative`, `/promote` and `/change`, ask the
+At the end of `/phase`, `/initiative`, `/promote`, `/change` and `/guide`, ask the
 user which review to run:
 
 1. **No review.**

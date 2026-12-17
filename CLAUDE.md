@@ -2,8 +2,10 @@
 
 DriveLink is an ESP32-S3 motion stack with a self-describing device and generic
 host. Read the [hardware checklist](plans/hardware-checklist.md) when the task
-depends on bench state or deferred hardware checks. For work on the Pages
-website, see the [guide rules](guide/CLAUDE.md).
+depends on bench state or deferred hardware checks. The Pages website
+(`guide/`) is updated only through the `/guide` skill in its own session,
+under the [guide rules](guide/CLAUDE.md); implementation work doesn't edit
+its pages.
 
 ## Agent tools
 
@@ -41,7 +43,8 @@ the repository root through the file's containing directory.
 - Follow the [agent workflow](docs/agent-workflow.md) and its skills:
   `/initiative` to plan a multi-PR effort, `/phase` to run its next phase,
   `/bench-run` for a PR's bench steps, `/review-pr`, `/promote` for an
-  integration branch, and `/change` for one-off work. Never merge a PR.
+  integration branch, `/change` for one-off work, and `/guide` to update
+  the user guide in its own session. Never merge a PR.
 - An initiative lives in `plans/<name>/` with a `workflow.md`;
   `python tools/phases.py list` shows them and `status <name>` the next
   phase. The PR is the record: a draft PR opens once the plan is agreed,

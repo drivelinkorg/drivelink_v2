@@ -12,7 +12,9 @@ Branches, Checks, Bench, Review, PR description). Where the root `CLAUDE.md`
 differs, `CLAUDE.md` wins.
 
 If the work is a phase of an initiative, use `/phase`. If it will take
-several PRs, propose `/initiative` instead.
+several PRs, propose `/initiative` instead. If it is a guide update, use
+`/guide`; otherwise leave the guide's pages alone (docs/agent-workflow.md,
+Hard rules).
 
 ## 1. Orient
 

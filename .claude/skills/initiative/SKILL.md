@@ -46,7 +46,10 @@ Following docs/agent-workflow.md, Initiative folder:
 - `design.md`: what gets built, citing the decisions.
 - `roadmap.md`: one section per phase with Scope, Depends on and Gate. Size
   each phase (about 4000 changed lines at most) and order them so phases
-  without dependencies on each other can run in parallel.
+  without dependencies on each other can run in parallel. A phase is
+  implementation or guide work, never both; plan a guide phase only where
+  new pages must land at a given point, otherwise leave the guide to
+  `/guide` on demand.
 - `status.md`: the header and the phase table with ratings; phase 0's row
   `in progress`, the others `planned`.
 - `workflow.md`: the front matter and only what differs from

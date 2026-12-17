@@ -13,7 +13,9 @@ sections first, and follow them throughout. Where the root `CLAUDE.md`
 differs, `CLAUDE.md` wins.
 
 One session runs one phase or sub-phase, planned with the user before any
-code, and stops when its PR is ready for review.
+code, and stops when its PR is ready for review. It doesn't edit the user
+guide (docs/agent-workflow.md, Hard rules); if the picked phase is a guide
+phase, run the `guide` skill in this session instead.
 
 ## 1. Orient
 
