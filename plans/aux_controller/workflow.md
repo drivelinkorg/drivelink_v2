@@ -1,0 +1,74 @@
+---
+name: Auxiliary controller
+prefix: ""
+branch_prefix: aux_controller
+base: main
+roadmap: implementation.md
+state: paused
+---
+
+# Auxiliary controller — Workflow
+
+Phases run with `/phase aux_controller [id]` under the rules in
+[docs/agent-workflow.md](../../docs/agent-workflow.md). This file holds only
+what the aux controller adds. Phases 0–8 went through the retired
+`aux_controller` feature branch, promoted into `main` on 2026-12-10; from
+Phase 9 on, phases branch from `main` and PR into it.
+
+**Paused:** Phases 9–11 wait for the STM32F411, and Phase 12 also for the
+RP2350 fixture's Phase E. Start one only when the user says the hardware is
+on hand.
+
+## Read
+
+- The phase's section of [implementation.md](implementation.md) (this
+  initiative's roadmap), with its Notes from earlier phases.
+- [decisions.md](decisions.md) from 2026-12-17 on. Earlier decisions are in
+  [design.md](design.md) and the scopes in implementation.md.
+- [aux_controller/CLAUDE.md](../../aux_controller/CLAUDE.md) and the
+  [common README](../../aux_controller/common/README.md).
+
+## Extra rules
+
+- The core version is bumped once, in Phase 10, to the next number at that
+  time; Phase 11 changes the same unreleased family without another bump.
+- Phase 10's aux-update core family is a wire change: ask before it starts.
+
+## Facts to check
+
+For the F411, check what the phase relies on against the datasheet,
+RM0383 and AN2606 (ROM bootloader pins and I2C address), and say in the
+plan what was checked.
+
+## Gate
+
+Rows for the [checks before a PR](../../docs/development.md#checks-before-a-pr)
+table:
+
+| What changes | Checks to iterate with besides `gen` and `native` |
+|---|---|
+| `aux_controller/common/`, `aux_controller/bootloader/`, the aux link in `protocol/` | `aux-native` (plus the `protocol/` row for `protocol/`) |
+| `aux_controller/targets/esp32s3/` | `aux-s3` |
+| `aux_controller/targets/stm32f411/`, its toolchain or `vendor/` sources | `aux-f411` |
+
+- Pure logic gets native tests; the transport conformance suite grows with
+  the code it covers. New pure sources join the native test build.
+- Every aux check's inputs include `protocol/` and the shared libraries it
+  builds from `firmware/components/`.
+- `ci:full` and one local Windows run for a phase that adds or changes a
+  check or a toolchain: Phase 9 (`aux-f411` and the Arm toolchain) and
+  Phase 10 (the `aux-f411` build and `tools/version.py`).
+
+## Bench
+
+- Phases 9 and 11 need their bench checks before the PR; Phase 12 needs its
+  fixture gate. Phase 10's bench checks may be deferred.
+- A deferred check names a later phase or an equipment-dependent follow-up.
+
+## Related initiatives
+
+- HIL automation Phase E provides Phase 12's RP2350 fixture. An aux phase
+  that changes what it assumes edits the
+  [HIL roadmap](../hil_automation/roadmap.md).
+- HIL phases also PR into `main`: expect conflicts in `host/test/aux_*`,
+  `tools/validate.py` and `docs/bench.md`.

@@ -31,19 +31,25 @@ the repository root through the file's containing directory.
 | Definitions / generator | [docs/protocol/definitions.md](docs/protocol/definitions.md) |
 | New module type | [docs/adding-a-module.md](docs/adding-a-module.md) |
 | Build, validation, bench commands | [docs/development.md](docs/development.md) |
-| HIL automation (bench harness, runner, fixture) | [status](plans/hil_automation/status.md), [design](plans/hil_automation/design.md), [roadmap](plans/hil_automation/roadmap.md), [decisions](plans/hil_automation/decisions.md) |
-| Multi-controller support (more main MCUs, STM32H723 first) | [status](plans/multi_controller/status.md), [design](plans/multi_controller/design.md), [roadmap](plans/multi_controller/roadmap.md), [decisions](plans/multi_controller/decisions.md) |
+| Agent workflow (skills, plans, PR record) | [docs/agent-workflow.md](docs/agent-workflow.md) |
+| HIL automation (bench harness, runner, fixture) | [status](plans/hil_automation/status.md), [workflow](plans/hil_automation/workflow.md), [design](plans/hil_automation/design.md), [roadmap](plans/hil_automation/roadmap.md), [decisions](plans/hil_automation/decisions.md) |
+| Aux controller plans (paused until the F411) | [status](plans/aux_controller/status.md), [workflow](plans/aux_controller/workflow.md), [design](plans/aux_controller/design.md), [roadmap](plans/aux_controller/implementation.md) |
+| Multi-controller support (finished; more main MCUs, STM32H723 first) | [status](plans/multi_controller/status.md), [design](plans/multi_controller/design.md), [roadmap](plans/multi_controller/roadmap.md), [decisions](plans/multi_controller/decisions.md) |
 
 ## Plans and phase records
 
-- Phased work (multi-controller, HIL automation, aux controller) runs
-  through its skill (`/multi-phase`, `/hil-phase`, `/aux-phase`). The
-  phase's PR is its record: a draft PR opens once the plan is agreed, and
-  its description holds step progress, validation results and the handoff.
-- `plans/*/status.md` is the phase table only. The agreed plan is written
-  once in `phase-<id>.md`. Don't commit progress ticks, `Next:` lines or
-  handoff notes; a note for a later phase goes in that phase's roadmap
-  section. Old handoffs are frozen in each folder's `handoffs.md`.
+- Follow the [agent workflow](docs/agent-workflow.md) and its skills:
+  `/initiative` to plan a multi-PR effort, `/phase` to run its next phase,
+  `/bench-run` for a PR's bench steps, `/review-pr`, `/promote` for an
+  integration branch, and `/change` for one-off work. Never merge a PR.
+- An initiative lives in `plans/<name>/` with a `workflow.md`;
+  `python tools/phases.py list` shows them and `status <name>` the next
+  phase. The PR is the record: a draft PR opens once the plan is agreed,
+  and its description holds step progress, validation, review and the
+  handoff. The agreed plan is written once in `phase-<id>.md`. Don't commit
+  progress ticks, `Next:` lines or handoff notes; a note for a later phase
+  goes in that phase's roadmap section. Old handoffs are frozen in each
+  folder's `handoffs.md`.
 
 ## Cross-area constraints
 

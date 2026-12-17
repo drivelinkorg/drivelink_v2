@@ -2,12 +2,13 @@
 
 How the [design](design.md) gets built: a Phase 0 for CI, then twelve phases,
 each one PR (or one PR per sub-phase) into the `aux_controller` feature
-branch, then one promote PR into `main`. Progress and notes for later phases live in
-[status.md](status.md).
+branch, then one promote PR into `main`. This file is the initiative's
+roadmap: the phase table is in [status.md](status.md), and each phase's
+progress, results and handoff in its PR description.
 
-This file gives each phase its **scope** only. The detailed plan of a phase is
-made when the phase starts (see the workflow below) and recorded in that
-phase's section here, in the phase's own PR.
+This file gives each phase its **scope**. Phases 0–8 recorded their
+detailed plans in their sections here; from Phase 9 on, a phase's plan is
+written once in `phase-<id>.md` and linked from its section.
 
 **Promoted early, 2026-12-10.** `aux_controller` was promoted into `main`
 after Phase 8 and retired (user decision; see [status.md](status.md#notes-for-later-phases)).
@@ -23,158 +24,13 @@ the scopes below and in the [design](design.md).
 
 ## Workflow
 
-1. **Start.** Branch `aux_controller-phase-<N>` from the latest `main`
-   (until the 2026-12-10 promote: from `aux_controller`, after a sync PR
-   merging `main` into it). The `aux-phase` skill runs this workflow:
-   [`.claude/skills/aux-phase/SKILL.md`](../../.claude/skills/aux-phase/SKILL.md)
-   for Claude Code, with `.agents/skills/aux-phase/SKILL.md` a short stub
-   that points Codex and Antigravity to it (a symlink would arrive as a text
-   file on Windows clones, where `core.symlinks` is off). `/aux-phase` takes the next phase,
-   `/aux-phase 3b` a given one. Read [status.md](status.md) (its notes for this phase
-   first, and the READMEs its handoff notes link), the [design](design.md),
-   this phase's scope, and every `CLAUDE.md` on the paths the phase touches.
-   A phase or sub-phase that needs an earlier one's code starts only after
-   that one is merged into `aux_controller` (see Continuity below).
-2. **Plan with the user.** Before any code, make the phase's **detailed
-   implementation plan, tests included**, by discussing it with the user: a
-   few questions at a time, each with options and a recommendation first.
-   Record the agreed plan under the phase's section below: files, the ordered
-   steps as a **checklist**, the tests for each step, the validation gate, the
-   bench checks and the exit criteria.
-   - **Splitting.** The planning step estimates the phase's size and decides
-     how to split it. A phase over about **4000 changed lines** (code, tests
-     and docs; generated outputs not counted) splits into sub-phases `<N>a`,
-     `<N>b`, … with the user. Each sub-phase has its own scope, tests, gate
-     and exit criteria, its own branch `aux_controller-phase-<N><x>` and its
-     own PR into `aux_controller`, and its own row in [status.md](status.md).
-     The first sub-phase's PR carries the phase plan. A smaller phase is one
-     PR, built in the plan's ordered steps.
-3. **Build.** Implement the plan step by step. Tests land with the code they
-   test: pure logic gets native tests, and the transport conformance suite
-   grows with the code it covers. New components get a README that states
-   their interface and rules; affected READMEs and `docs/` are updated in the
-   same PR. The commit that finishes a step ticks it in the checklist and
-   updates the section's `Next:` line.
-4. **Check.** Run the phase's local gate (see Validation and CI) with zero
-   warnings, and its bench checks. Bench work follows
-   [docs/bench.md](../../docs/bench.md); ask before driving output pins.
-   Missing hardware makes a check deferred, recorded in the
-   [hardware checklist](../hardware-checklist.md) and assigned to a later
-   phase or an equipment-dependent follow-up. Each bench phase's gate names
-   which checks must pass before its PR. Actual runs go in the
-   [hardware log](../hardware-log.md).
-5. **Close.** Update [status.md](status.md): the phase state, its **handoff
-   note**, and notes for later phases (findings, measurements, deviations from
-   the design). Open a PR into `main` naming what ran locally and what is
-   left to CI. Stop and wait for the user before starting the next
-   phase.
-
-Design changes found along the way are made in [design.md](design.md) in the
-same PR and noted in the status file. Wire-protocol and safety-rule changes are
-asked about first (root `CLAUDE.md`).
-
-## Continuity
-
-How work carries across sessions, steps, sub-phases and phases. Everything
-lives in the repo and travels with the phase's PR.
-
-- **Inside a phase.** The phase's section holds its plan steps as a checklist
-  and, at the top, one `Next:` line: the next step, and anything left half
-  done. The commit that finishes a step ticks it and updates `Next:`. A
-  session that stops mid-step commits its work in progress and says so in
-  `Next:`. A new session reads the section, checks it against the branch's
-  commits, and continues from `Next:`.
-- **Between sub-phases and phases.** One that needs an earlier one's code
-  waits until that one is merged into `main`; it is never stacked on an open
-  branch. One that doesn't may start from `main` as it is.
-- **Handoff.** Interfaces and their rules live in the README of the component
-  that owns them (the link library, the transport and HAL interfaces, the bus
-  API, the shared libraries). Each phase's closing status note adds a short
-  handoff: what later phases can now use, with links to those READMEs, known
-  limits, and deviations from the design. A phase reads the handoff notes and
-  READMEs it builds on before planning.
-- **Later scopes.** When a phase changes something a later phase's scope
-  assumes (a spike finding, a moved responsibility, deferred work), it edits
-  that later scope here, and [design.md](design.md) if the design changed, in
-  its own PR, and its status note names the phases it changed. Deferred work
-  always moves into a named later phase, never only into a note.
-- **Bench state.** Deferred bench checks live in the
-  [hardware checklist](../hardware-checklist.md) with their pass criteria,
-  and actual runs in the [hardware log](../hardware-log.md); the phase that
-  can next run a deferred check picks it up in its plan.
-
-## Validation and CI
-
-- **CI on phase PRs: path-filtered, temporarily.** Phase 0 adds a first
-  `changes` job to `.github/workflows/ci.yml` that runs
-  `tools/validate.py --affected <base-sha>`: it maps the PR's changed files to
-  checks through the scoped inputs validate.py already uses for its local
-  skipping, and the other jobs run only when one of their checks is affected.
-  The filter applies **only to PRs whose base is `aux_controller`**; PRs into
-  `main`, pushes and tags run every job as before. A job whose own steps run
-  files outside its checks lists them as its `inputs` in `CI_JOBS` (the
-  installed-package smoke scripts of `linux-install`). Skipped jobs report as
-  skipped, which GitHub treats as passing; every job that runs must pass.
-- **CI on `aux_controller` itself.** Pushes to `aux_controller` run every
-  job, so each merged phase gets a full run and breakage between phases shows
-  up at once, not at the promote PR (added after the PR #150 review). The
-  promote PR removes the filter, this push trigger, the validate.py mode and
-  their notes.
-- **Gate before a phase PR** (CI is the gate since 2026-12-10; see the
-  repo rule and [checks before a PR](../../docs/development.md#checks-before-a-pr)).
-  Locally, iterate with the rows of the
-  [checks before a PR](../../docs/development.md#checks-before-a-pr) table for
-  the areas the PR touches, zero warnings, plus the phase's bench checks. The
-  table gains aux rows as the checks appear:
-
-  | What changes | Local checks besides `gen` and `native` |
-  |---|---|
-  | `aux_controller/common/`, `aux_controller/bootloader/`, the aux link in `protocol/` | `aux-native` (plus the `protocol/` row for `protocol/`) |
-  | `aux_controller/targets/esp32s3/` | `aux-s3` |
-  | `aux_controller/targets/stm32f411/`, its toolchain or `vendor/` sources | `aux-f411` |
-
-  Run `quick` before pushing, and the phase's bench checks. Whatever the PC
-  can't run is left to CI and named in the PR. A phase that adds or changes
-  a check or a toolchain (9 and 10: Phase 10 changes the `aux-f411` build and
-  `tools/version.py`) runs that check once locally on Windows and labels its
-  PR `ci:full`, which runs every CI job on both architectures. Phases 0, 4
-  and 6 and the promote ran a local `full` under the earlier rule.
-- **Aux checks.** Each is added by the phase that first needs it, with its
-  scoped inputs (so `--affected` picks it) and its CI job, listed in
-  validate.py's `CI_JOBS` table (a new job also gets the `changes` gate;
-  `tools/tests` fails when the table and `ci.yml` disagree). Every aux
-  check's inputs include `protocol/` and the shared libraries it builds from
-  `firmware/components/` (`pid` and the Phase 3 `cascade` and
-  `velocity_estimator` libraries), so a change there selects the aux builds:
-  - `aux-native` (Phase 4): its own CMake project for
-    `aux_controller/test/native/`, the same compilers as `native`, part of
-    `quick`, run in CI's gen/native Ubuntu job;
-  - `aux-s3` (Phase 6): `idf.py build` of the S3 target, zero warnings, its
-    own job in the `espressif/idf:v5.5.2` container like `fw`;
-  - `aux-f411` (Phase 9): a pinned Arm GNU Toolchain release, checksum
-    verified (a `tools/setup_linux.sh` profile for Linux and CI, a
-    version-checked install on Windows), and ST's LL drivers and CMSIS for the
-    F411 pinned under `vendor/`, untouched, with a notices entry.
-- **Host tests.** The vdev aux cases are CTest cases in the host suite, so
-  `host-win` and `host-linux` run them; the agent's integration tests and the
-  `ros` check gain an aux case where they already exercise vdev.
-- **Bench.** Phases 2, 8, 9 and 11 require their own bench checks before
-  the PR. Phase 7 requires its two-devkit gate, and Phase 12 requires its
-  third-board fixture gate. In the other phases, record a check that needs
-  unavailable hardware with its pass criteria and assign it to a named
-  later phase or equipment-dependent follow-up. Phase 7 is the first
-  bring-up with DriveLink and an aux.
-- **Spike code.** Code placed like `firmware/test/uart_comm` falls outside
-  every check's inputs (`firmware/test` is excluded from the firmware app
-  checks), so CI won't build it: Phase 2 either adds a check for the code it
-  keeps or names its by-hand builds in the PR.
-- **Following `main`.** At the start of a phase, when `main` has moved, a sync
-  PR merges `main` into `aux_controller` (a merge, never a rebase of the
-  shared branch). Its CI runs what `--affected` picks for main's changes, so
-  conflicts and breakage are fixed there, not in phase work.
-
-Each phase's **Gate** below names its local checks; its plan fixes the final
-list.
+Phases run with `/phase aux_controller` under the shared
+[agent workflow](../../docs/agent-workflow.md). What the aux controller adds
+(the core version bump, F411 facts, the aux check rows, `ci:full`, which
+phases need the bench before the PR, related initiatives) is in
+[workflow.md](workflow.md). The workflow, continuity and CI text this
+section held until 2026-12-17 (the feature branch, its path filter and
+sync PRs, plans and `Next:` lines in this file) is in this file's history.
 
 ---
 
@@ -2081,6 +1937,24 @@ closed-loop disarmed checks pending.
 - **Gate:** CI with the `ci:full` label (a new check and toolchain), and
   `aux-f411` run once locally on Windows, plus the disarmed F411 and
   shared-bus bench checks. Repeat the powered Phase 8 procedure in Phase 12.
+- **Notes from earlier phases** (copied from [handoffs.md](handoffs.md) on
+  2026-12-17):
+  - Phases 6 and 9: SPI slave drivers size each queued DMA transfer to at
+    least `PreparedReply::rx_capacity` (always a multiple of 4) with TX
+    zero-filled past `tx.size()` (LinkSlave's own storage already is, up to
+    `rx_capacity`), so unexpected packed transfers and growing START layout
+    switches never truncate RX; I2C slaves send filler past `tx.size()`
+    rather than stretch SCL. Call `LinkSlave::poll(now)` from a timer (at
+    least once per PWM period of the slowest motor) and reload TX when it
+    returns `true`. Run `onTransfer`/`onCyclic`/`onMailbox` in task context
+    (START and configuration drops open and close channels through `Hal`);
+    `poll()` may run in an interrupt. Set `SlaveIdentity::max_command_bytes`
+    / `max_state_bytes` to what the transport's buffers hold, and a
+    `session_id` that changes every boot.
+  - The F411 target can follow the S3 layout: a board type and board files
+    as pure headers under `include/` and `boards/`, tested in `aux-native`,
+    and SDK code under its own directory. The `Hal` allows allocation in
+    opens and closes; the F411 needs none.
 
 ### Phase 10 — Aux bootloader and updates
 
@@ -2109,6 +1983,12 @@ closed-loop disarmed checks pending.
   `tools/version.py`), and `aux-f411` once locally on Windows; updating the
   F411 aux from the host on the bench over SPI and over I2C, including an
   interrupted update. These bench checks may be deferred.
+- **Notes from earlier phases** (copied from [handoffs.md](handoffs.md) on
+  2026-12-17):
+  - Phases 10 and 11: the S3 aux keeps USB flashing (single-app table, no
+    bootloader of ours), design §13's open point. An IDF build reads its app
+    version at configure time, so a local build dir keeps an old `+g<sha>`
+    until reconfigured; HELLO's check compares major and minor only.
 
 ### Phase 11 — ROM recovery
 
@@ -2124,6 +2004,8 @@ closed-loop disarmed checks pending.
 - **Gate:** as Phase 10; recovering an F411 aux with an erased bootloader
   from the host on the bench over SPI and over I2C, with a second aux on the
   I2C bus held in reset. These bench checks can't be deferred.
+- **Notes from earlier phases:** Phase 10's notes (S3 USB flashing, the
+  app version in IDF builds) apply here too.
 
 ### Phase 12 — Three-microcontroller HIL
 

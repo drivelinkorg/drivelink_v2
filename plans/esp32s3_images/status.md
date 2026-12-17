@@ -1,5 +1,9 @@
 # ESP32-S3 firmware images — Status
 
+**Finished.** Every phase has merged. New work follows the
+[agent workflow](../../docs/agent-workflow.md). This folder is kept as the
+record.
+
 [Design](design.md) · [Roadmap](roadmap.md) ·
 [Handoffs](handoffs.md). Every phase is a PR into the
 `esp32s3_images` integration branch from `esp32s3_images-phase-<id>`,
@@ -32,7 +36,7 @@ phase. The phase's planning stage re-rates it.
 | V7 | HIL runner support | V2 | 4 | 6 | merged | [#279](https://github.com/drivelinkorg/drivelink_v2/pull/279) |
 | V8 | Guide | V3, V5 | 2 | 5 | merged | [#282](https://github.com/drivelinkorg/drivelink_v2/pull/282) |
 | V9 | Hardware and HIL (last) | V1–V8 | 6 | 9 | merged | [#291](https://github.com/drivelinkorg/drivelink_v2/pull/291) |
-| V10 | Promote `esp32s3_images` → `main` | V9 | 3 | 8 | in review | promote PR into `main` |
+| V10 | Promote `esp32s3_images` → `main` | V9 | 3 | 8 | merged | [#292](https://github.com/drivelinkorg/drivelink_v2/pull/292) |
 
 Why the highest ratings:
 - **V6 (7, 9):** a wire bump across firmware, host, GUI, vdev and the

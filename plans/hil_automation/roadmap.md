@@ -20,79 +20,10 @@ that phase's own PR.
 
 ## Workflow
 
-1. **Start.** Branch `hil_automation-phase-<id>` from the latest `origin/main`
-   (no sync PR). Then read only:
-   1. the phase's row in [status.md](status.md) and the rows it depends on;
-   2. this phase's section below, with its notes, and the Continuity
-      section;
-   3. the sections of the [design](design.md) it implements, and the
-      [decisions](decisions.md) that bear on it;
-   4. the PR descriptions of the phases it builds on (for phases merged
-      before 2026-12-14, their section in [handoffs.md](handoffs.md));
-   5. every `CLAUDE.md` on the paths the phase touches.
-
-   A phase that needs an earlier phase's code starts only after that phase
-   is merged.
-2. **Plan with the user.** Before any code, agree the phase's detailed plan,
-   a few questions at a time, with options and a recommendation. Record it
-   once in `phase-<id>.md` in this folder (for example
-   [phase-c2b.md](phase-c2b.md)), linked from the phase's section below:
-   files, ordered steps with the tests for each, the gate, bench runs and
-   exit criteria. Then push the branch and open a **draft PR**: its
-   description is the phase's record from then on.
-
-   A phase over about 4000 changed lines splits into sub-phases (`C2a`,
-   `C2b`, …). Each sub-phase has its own branch, draft PR and status row.
-3. **Build.** Implement step by step. Tests land with the code they test,
-   and pure logic gets native or unit tests. New components get a README,
-   and affected READMEs and docs are updated in the same PR. Progress is
-   ticked in the PR description's step list, not in the repo.
-4. **Check.** CI is the gate (the `ci:full` label for a full run when
-   needed); iterate locally with `--only` and `quick`, at zero warnings, and
-   run the phase's bench runs. Missing hardware makes a check deferred:
-   record it in the [hardware checklist](../hardware-checklist.md). Each
-   actual run gets one short row in the [hardware log](../hardware-log.md);
-   the numbers go in the PR description.
-5. **Close.** Write the validation results and the handoff into the PR
-   description, set the status row to `in review` in the last commit, and
-   mark the PR ready for review, naming what ran locally and what is left
-   to CI. Stop for the user before the next phase.
-
-Design changes found along the way are made in [design.md](design.md) in the
-same PR and named in the PR description. Ask first before changing a safety rule, the
-DriveLink wire or the fixture protocol, as the root `CLAUDE.md` requires.
-
-## Continuity
-
-- **Inside a phase.** The draft PR's description holds the step list,
-  ticked as steps finish, and says what is half done when a session stops.
-  A session that stops mid-step commits its work in progress (never a
-  stash) and pushes it. `phase-<id>.md` changes only if the user agrees a
-  change to the plan.
-- **Across phases.** The PR description's handoff tells later phases:
-  - what they can use, with links to the READMEs,
-  - known limits,
-  - deviations from the design.
-
-  A note for a specific later phase goes in that phase's section below, in
-  the PR that learned it.
-- **Bench state.** Each phase that touches the bench leaves the
-  [board state](../hardware-checklist.md#board-state) current.
-- **All phases.**
-  - Nothing in the repo may be named `aux`, with or without an extension:
-    Windows reserves the name.
-  - Aux Phases 9–12 and multi-controller phases also PR into `main`; expect
-    conflicts in `host/test/aux_*`, `tools/validate.py` and `docs/bench.md`.
-  - Neither main MCU keeps a text console (multi-controller D-38): stack
-    gates read `GetTaskStats` over the link, and only `aux_console`
-    remains. `hil.py --board` selects one main-board inventory entry per
-    run; the private nightly runs both boards at one SHA and resolves
-    `main` for scheduled runs.
-  - Keep `-p no:pytest_embedded` in `host/test/hil/pytest.ini` (or set
-    `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`). On Windows, Debug host binaries
-    need `C:\Qt\Tools\mingw1310_64\bin` on `PATH`.
-  - `wsl_serial.py run` takes a COM port away from Windows while it is
-    lent: the lock must cover it.
+Phases run with `/phase hil_automation` under the shared
+[agent workflow](../../docs/agent-workflow.md); what HIL automation adds
+(fixture-protocol and harness rules, bench and test traps, related
+initiatives) is in [workflow.md](workflow.md).
 
 ---
 
