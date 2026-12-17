@@ -196,7 +196,9 @@ class H723UartBenchTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'bench.local.toml'
             path.write_text(INVENTORY, encoding='utf-8')
+            # The lock path comes from git; a CI checkout may have no worktree list to read.
             with mock.patch('bench.BenchLock', lock), mock.patch('bench.open_fixture_for_reset', fixture_for_reset), \
+                    mock.patch('bench.lock.board_lock_path', lambda kind: Path(directory) / f'{kind}.lock'), \
                     mock.patch.object(bench, 'load_inventory', lambda *_a, **_k: inventory), \
                     mock.patch.object(bench, 'to_uart', lambda _b: events.append(('to_uart',))), \
                     mock.patch.object(bench, 'park', parked), \
