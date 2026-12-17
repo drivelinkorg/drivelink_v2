@@ -46,7 +46,7 @@ Each level writes under `build/dup/<level>/`:
 
 jscpd reports a group of three or more copies as pairs that share one copy,
 so `dup.py` joins pairs into groups: places with the same file and lines are
-one place. The gate covers exact and renamed copies; for each group, place
+one place (a block that repeats within its own lines makes no group). The gate covers exact and renamed copies; for each group, place
 by place:
 
 - a place is known when it overlaps an entry place in the same file, or when

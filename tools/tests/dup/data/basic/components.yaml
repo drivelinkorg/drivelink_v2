@@ -1,0 +1,5 @@
+components:
+  fw/*/: fw/*
+  host/*/: host/*
+  tools/: tools
+isolated: []
