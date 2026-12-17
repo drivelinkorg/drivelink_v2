@@ -9,7 +9,6 @@
 #include <new>
 
 #include "bus_master/gpio.hpp"
-#include "bus_master/spi_transfer.hpp"
 #include "drivelink/protocol/aux_link/transfer.hpp"
 #include "errors.hpp"
 #include "stm32_cm7/sram_retention.hpp"
@@ -94,6 +93,7 @@ core_os::Err SpiMaster::open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t m
     m_host = static_cast<int>(free - g_units.begin());
     m_clock_hz = hz;
     m_actual_hz = free->driver.actualHz();
+    m_dma_errors = 0;
     return core_os::kOk;
 }
 
@@ -116,26 +116,19 @@ core_os::Err SpiMaster::add(size_t index, uint8_t pin, uint8_t mode)
     return err;
 }
 
-bool SpiMaster::releaseSlot(size_t index)
-{
-    stm32_spi::Master &driver = g_units[static_cast<size_t>(m_host)].driver;
-    const auto drain = [&driver] { return driver.drain(kDrainMs); };
-    const auto remove = [&driver, index] { return driver.removeSlot(index); };
-    return retireSpiDevice(m_slots[index], driver.slotBusy(index), drain, remove);
-}
-
 unsigned SpiMaster::close()
 {
     if (m_host < 0) {
         return 0;
     }
+    Unit &unit = g_units[static_cast<size_t>(m_host)];
+    (void)unit.driver.drain(kDrainMs);
     unsigned errors = 0;
     for (size_t i = 0; i < m_slots.size(); ++i) {
-        if (m_slots[i] && !releaseSlot(i)) {
+        if (m_slots[i] && !unit.driver.removeSlot(i)) {
             ++errors;
         }
     }
-    Unit &unit = g_units[static_cast<size_t>(m_host)];
     // A slot the DMA still owns keeps the unit and its buffers until reset.
     if (errors == 0U) {
         if (unit.driver.close() == stm32_spi::kOk) {
@@ -147,12 +140,19 @@ unsigned SpiMaster::close()
             ++errors;
         }
     }
+    m_dma_errors = unit.driver.dmaErrors();
     m_host = -1;
     m_actual_hz = 0;
+    // The slot records are bookkeeping. DMA uses the static pool.
     for (auto &slot : m_slots) {
         slot.reset();
     }
     return errors;
+}
+
+uint32_t SpiMaster::dmaErrors() const
+{
+    return m_host >= 0 ? g_units[static_cast<size_t>(m_host)].driver.dmaErrors() : m_dma_errors;
 }
 
 bool SpiMaster::queue(size_t index, std::span<const uint8_t> tx, core_os::Err &error)

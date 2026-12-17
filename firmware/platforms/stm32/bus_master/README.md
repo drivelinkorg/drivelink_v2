@@ -37,14 +37,15 @@ A bus error (BERR) does not end the transfer: the driver clears and counts it
 
 ## I2C
 
-- One driver per unit number, I2C1 to I2C5. `open()` sets SDA and SCL to their
-  alternate function, open drain, with the internal pull-up on. The internal
-  pull-up is weak; the bench adds 2 kΩ to 3V3 on each line.
+- One driver per unit number, I2C1 to I2C5. After claiming the unit,
+  `open()` sets SDA and SCL to their open-drain alternate function before
+  enabling the peripheral. The internal pull-up is weak. The bench adds
+  2 kΩ to 3V3 on each line.
 - `add()` turns the device's clock into a `TIMINGR` value for the 120 MHz
   kernel clock (`stm32_i2c::i2cTiming`). Fast-mode Plus is refused.
 - `transfer()` takes the timestamp just before it calls the driver. The time
   from that call to START on the wire, `kI2cCallToRequestUs`, is a 5 µs
-  estimate here; the bench measures it (Session B of M11).
+  estimate here, pending a waveform capture.
 - `clearLines()` runs only while the master is closed. It drives the two pins
   as GPIO open-drain outputs and clocks SCL with `clockI2cClear`.
 
@@ -58,9 +59,11 @@ A bus error (BERR) does not end the transfer: the driver clears and counts it
   made, because `.dma_bss` is not cacheable.
 - `queue()` and `poll()` never block or allocate: `queue()` copies the bytes
   into the slot's buffer and starts the DMA, and `poll()` reads the result.
-- Teardown waits up to 20 ms for a transfer still in the hardware. A slot that
-  never drains keeps its unit marked as used until reset, so its buffers are
-  never handed to another master while DMA may still write them.
+- Teardown gives outstanding transfers a single 20 ms elapsed deadline.
+  It checks once per scheduler tick, so the final sleep can add up to one
+  tick (10 ms on the H723), plus scheduling latency. Removing a slot
+  releases its chip select to high impedance. An active slot that never
+  drains keeps its unit and DMA buffers reserved until reset.
 
 ## BOOT0
 

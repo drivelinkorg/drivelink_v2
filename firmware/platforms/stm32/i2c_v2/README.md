@@ -2,8 +2,9 @@
 
 `stm32_i2c` drives the I2C v2 IP (the H7, F7, G4 and L4 peripheral) as an
 interrupt-driven master (D-164). It owns one unit per `Master`; the caller
-sets the pins to open-drain alternate function (`stm32_gpio`) and computes
-TIMINGR with `i2cTiming()`.
+sets the pins to open-drain alternate function (`stm32_gpio`) in the
+`open()` callback, after the unit is claimed and before PE is set. The
+caller computes TIMINGR with `i2cTiming()`.
 
 ## Parts
 
@@ -34,8 +35,9 @@ is nonempty, sends a repeated START and reads `rx`. It blocks the calling
 task until STOPF, an error or the timeout.
 
 - TIMINGR is rewritten only when it changes, with PE cleared (RM0468).
-- The first byte of a write goes into TXDR before START (ES0491 §2.18.4);
-  the rest are written on TXIS.
+- The driver loads the first byte of a write into TXDR before START, as
+  described in [ES0491 Rev 9 §2.18.4](https://www.st.com/resource/en/errata_sheet/dm00625312-stm32h72xx73xx-device-errata-stmicroelectronics.pdf#page=29).
+  The driver writes subsequent bytes on TXIS.
 - Above 255 bytes a phase goes on with RELOAD: each TCR loads the next
   NBYTES. The last phase sets AUTOEND, so the hardware sends STOP; a write
   before a read ends at TC, where the driver sets the repeated START.
@@ -61,5 +63,6 @@ clocks on a stuck SDA) is the `bus_master` layer's, which owns the pins.
   register shim (`tests/stm32_i2c_shim`) with a byte-level bus and slave
   model that raises the ISR flags and checks each is served. It covers 1-,
   54- and 276-byte reads, writes up to 300 bytes, NACK on the address and
-  mid-write, a timeout that resets PE, BERR, ARLO, and open, close and the
+  mid-write, a timeout that resets PE, BERR followed by completion or
+  timeout, ARLO, and open with pins configured before PE, close and the
   refusal of a taken unit.

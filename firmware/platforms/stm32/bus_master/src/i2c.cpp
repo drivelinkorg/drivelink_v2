@@ -27,6 +27,24 @@ struct DeviceRecord {
 
 stm32_gpio::Pin gpioOf(uint8_t pin) { return stm32_gpio::fromCode(pin); }
 
+struct AlternatePins {
+    uint8_t sda;
+    uint8_t scl;
+    uint8_t sda_af;
+    uint8_t scl_af;
+
+    static void configure(void *context) noexcept
+    {
+        const auto &pins = *static_cast<const AlternatePins *>(context);
+        // Configure open-drain AF before PE is set. The bench adds 2 kΩ
+        // pull-ups to 3V3 alongside the weak internal pull-ups (D-166).
+        using stm32_gpio::Drive;
+        using stm32_gpio::Pull;
+        stm32_gpio::setAlternate(gpioOf(pins.sda), pins.sda_af, Pull::Up, Drive::OpenDrain);
+        stm32_gpio::setAlternate(gpioOf(pins.scl), pins.scl_af, Pull::Up, Drive::OpenDrain);
+    }
+};
+
 struct GpioLines {
     stm32_gpio::Pin sda;
     stm32_gpio::Pin scl;
@@ -82,14 +100,11 @@ core_os::Err I2cMaster::open(uint8_t unit, uint8_t sda, uint8_t scl)
         return stm32_bus::kErrInvalidArg;
     }
     stm32_i2c::Master &master = g_units[unit];
-    const int32_t err = master.open(unit);
+    AlternatePins pins{sda, scl, sda_af, scl_af};
+    const int32_t err = master.open(unit, AlternatePins::configure, &pins);
     if (err != stm32_i2c::kOk) {
         return err;
     }
-    // Open-drain alternate function with the internal pull-ups, as on the
-    // S3; the bench adds 2 kΩ to 3V3 (D-166).
-    stm32_gpio::setAlternate(gpioOf(sda), sda_af, stm32_gpio::Pull::Up, stm32_gpio::Drive::OpenDrain);
-    stm32_gpio::setAlternate(gpioOf(scl), scl_af, stm32_gpio::Pull::Up, stm32_gpio::Drive::OpenDrain);
     m_handle = &master;
     m_sda = sda;
     m_scl = scl;
@@ -134,8 +149,11 @@ core_os::Err I2cMaster::remove(Device &device)
 }
 
 core_os::Err I2cMaster::transfer(const Device &device, std::span<const uint8_t> tx, std::span<uint8_t> rx,
-                                uint16_t timeout_ms, int64_t *called_at_us)
+                                uint16_t timeout_ms, int64_t *called_at_us, I2cDriverCounts *counts)
 {
+    if (counts != nullptr) {
+        *counts = {};
+    }
     if (called_at_us) {
         *called_at_us = core_os::nowUs();
     }
@@ -143,8 +161,15 @@ core_os::Err I2cMaster::transfer(const Device &device, std::span<const uint8_t> 
         return stm32_bus::kErrInvalidArg;
     }
     const auto &record = *static_cast<const DeviceRecord *>(device.m_handle);
+    auto &master = *static_cast<stm32_i2c::Master *>(m_handle);
+    const uint32_t bus_errors = counts != nullptr ? master.busErrors() : 0U;
+    const uint32_t unit_resets = counts != nullptr ? master.unitResets() : 0U;
     // The driver's wait rounds up to whole ticks and adds one.
-    return static_cast<stm32_i2c::Master *>(m_handle)->transfer(record.address, record.timingr, tx, rx, timeout_ms);
+    const auto err = master.transfer(record.address, record.timingr, tx, rx, timeout_ms);
+    if (counts != nullptr) {
+        *counts = {master.busErrors() - bus_errors, master.unitResets() - unit_resets};
+    }
+    return err;
 }
 
 uint8_t I2cMaster::lowLines() const

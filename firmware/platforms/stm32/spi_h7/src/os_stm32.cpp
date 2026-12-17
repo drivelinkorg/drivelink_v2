@@ -6,7 +6,6 @@
 #include "freertos/task.h"
 #include "stm32_spi/master.hpp"
 #include "stm32h7xx.h"
-#include "tick_util.hpp"
 
 extern "C" {
 extern uint8_t _s_dma_bss[];
@@ -34,6 +33,6 @@ bool inDmaRegion(const void *p, size_t len) noexcept
     return begin >= lo && begin <= hi && len <= hi - begin;
 }
 
-void sleepMs(uint32_t ms) noexcept { vTaskDelay(rtos_util::msToTicksCeil(ms)); }
+void sleepTick() noexcept { vTaskDelay(1); }
 
 } // namespace stm32_spi::os

@@ -21,7 +21,7 @@ function (`stm32_gpio`) and gives each slot its buffers.
   driver's register names (`priv_include/stm32_spi/spi_regs.hpp`) against
   CMSIS. SPI6 sits on BDMA and is not in it: `open(6, …)` is refused.
 - `os_stm32.cpp` is the time source (`core_os::nowUs`, DWT cycle count),
-  the DMA-region check (`.dma_bss`) and the sleep for `drain()`.
+  the DMA-region check (`.dma_bss`) and the one-tick sleep for `drain()`.
 - `setClocks(spi123_hz, spi45_hz)` gives the kernel clocks from the clock
   summary at boot; a unit whose clock is 0 is refused.
 
@@ -45,8 +45,12 @@ the one before starts it. `poll(slot)` reports pending, or the result once.
   slot with `kErrIo` and counts in `dmaErrors()`. The queue goes on.
 - A busy slot (queued or in the hardware) makes `queue()` return false with
   no error. `queue()` and `poll()` never block or allocate.
-- `close()` refuses while a transfer runs; `drain(timeout_ms)` waits for it
-  and `removeSlot()` takes a queued slot out without disturbing the order.
+- `close()` refuses while a transfer runs. `drain(timeout_ms)` uses an
+  elapsed deadline and checks once per scheduler tick, so the final sleep
+  can add up to one tick plus scheduling latency. `removeSlot()` takes a
+  queued slot out without disturbing the order and returns its CS pin to
+  analog mode (high impedance). A successful `close()` releases any CS
+  pins still owned by the driver.
 
 ## Tests
 

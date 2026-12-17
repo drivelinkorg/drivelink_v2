@@ -35,6 +35,7 @@ public:
     core_os::Err add(size_t index, uint8_t pin, uint8_t mode);
     unsigned close(); // count driver errors during teardown
     uint32_t actualHz() const { return m_actual_hz; }
+    uint32_t dmaErrors() const; // current or last open; zero where unavailable
 
     // Copy into DMA storage and queue without waiting. A busy queue returns
     // false with no error. poll() is nonblocking and RX lives until requeue.
@@ -49,6 +50,7 @@ private:
     int m_host = -1;
     uint32_t m_clock_hz = 0;
     uint32_t m_actual_hz = 0;
+    uint32_t m_dma_errors = 0;
     bool m_have_isr_service = false;
 };
 

@@ -404,6 +404,22 @@ TEST_CASE("stm32 i2c: unknown units and bad arguments are refused")
     CHECK(bus.starts.empty());
 }
 
+TEST_CASE("stm32 i2c: open configures pins after claim and before PE")
+{
+    Fresh fresh;
+    Master master;
+    Master other;
+    int configured = 0;
+    const auto configure = [](void *context) noexcept {
+        CHECK((units_regs[0].CR1 & kCr1Pe) == 0U);
+        ++*static_cast<int *>(context);
+    };
+    REQUIRE(master.open(1, configure, &configured) == kOk);
+    CHECK((units_regs[0].CR1 & kCr1Pe) != 0U);
+    CHECK(other.open(1, configure, &configured) == kErrBusy);
+    CHECK(configured == 1);
+}
+
 // -- transfers -------------------------------------------------------------------
 
 TEST_CASE("stm32 i2c: TIMINGR is written with PE cleared, once per value")
@@ -592,6 +608,21 @@ TEST_CASE("stm32 i2c: a BERR is cleared and counted and the transfer goes on (ES
     CHECK(master.busErrors() == 1);
     CHECK((units_regs[0].ISR.value & kIsrBerr) == 0U);
     CHECK(master.unitResets() == 0);
+}
+
+TEST_CASE("stm32 i2c: a BERR does not hide a stalled transfer's timeout")
+{
+    Fresh fresh;
+    Master master;
+    REQUIRE(master.open(1) == kOk);
+    bus.to_send = pattern(8, 2);
+    bus.berr_at = 2;
+    bus.stall_at = 3;
+    std::array<uint8_t, 8> in{};
+    CHECK(master.transfer(0x28, kTimingr, {}, in, 10) == kErrTimeout);
+    CHECK(bus.violation.empty());
+    CHECK(master.busErrors() == 1);
+    CHECK(master.unitResets() == 1);
 }
 
 TEST_CASE("stm32 i2c: arbitration loss gives kErrIo and resets the unit")

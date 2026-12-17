@@ -89,8 +89,8 @@ public:
     /// `max_hz`. kErrBusy if another master holds it; kErrInvalidArg for an
     /// unknown unit (SPI6 included), no kernel clock or an unreachable rate.
     int32_t open(uint8_t unit, uint32_t max_hz) noexcept;
-    /// Release the unit. kErrBusy, and nothing changes, while a transfer is
-    /// in the hardware: drain it or abandon the slot first.
+    /// Release the unit and return its remaining CS pins to high impedance.
+    /// A transfer still in the hardware returns kErrBusy.
     int32_t close() noexcept;
     bool isOpen() const noexcept { return m_info != nullptr; }
     uint32_t actualHz() const noexcept { return m_hz; }
@@ -99,8 +99,8 @@ public:
     /// push-pull output, high), SPI `mode` 0..3, with `capacity`-byte DMA
     /// buffers in `.dma_bss`.
     int32_t addSlot(size_t index, uint8_t cs_pin, uint8_t mode, uint8_t *tx, uint8_t *rx, size_t capacity) noexcept;
-    /// Take a slot off the unit. False while its transfer is in the
-    /// hardware; a queued slot is dequeued.
+    /// Remove an idle or queued slot and return its CS pin to high impedance.
+    /// An active slot stays owned by the hardware.
     bool removeSlot(size_t index) noexcept;
 
     /// The slot's TX buffer, for the caller to fill before `queue()`.
@@ -119,10 +119,10 @@ public:
     /// True while slot `index` is queued or in the hardware: its buffers
     /// belong to the DMA until it finishes.
     bool slotBusy(size_t index) const noexcept;
-    /// Wait, sleeping, for the unit to go idle; false after `timeout_ms`.
+    /// Wait for the unit to go idle, checking the elapsed deadline once per tick.
     bool drain(uint32_t timeout_ms) noexcept;
 
-    uint32_t dmaErrors() const noexcept { return m_dma_errors; }
+    uint32_t dmaErrors() const noexcept; ///< DMA errors since the last successful open
 
     /// Interrupt entry points (from `spiIrq()` and `dmaIrq()`).
     void onSpi() noexcept;
@@ -171,7 +171,7 @@ int64_t nowUs() noexcept;
 void waitSckPeriod(uint32_t sck_hz) noexcept;
 /// True when [p, p + len) lies in `.dma_bss` (D-46).
 bool inDmaRegion(const void *p, size_t len) noexcept;
-void sleepMs(uint32_t ms) noexcept;
+void sleepTick() noexcept;
 } // namespace os
 
 } // namespace stm32_spi

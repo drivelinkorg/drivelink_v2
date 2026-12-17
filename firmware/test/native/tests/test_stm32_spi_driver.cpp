@@ -214,8 +214,9 @@ bool stm32_spi::os::inDmaRegion(const void *p, size_t len) noexcept
     return begin >= dma_region.data() && begin + len <= dma_region.data() + dma_region.size();
 }
 
-void stm32_spi::os::sleepMs(uint32_t) noexcept
+void stm32_spi::os::sleepTick() noexcept
 {
+    now_us += 10'000; // H723 FreeRTOS tick
     if (static_cast<int>(sleeps++) == complete_on_sleep) { completeSpi2(); }
 }
 
@@ -449,6 +450,11 @@ TEST_CASE("stm32 spi: close while a transfer is pending")
     REQUIRE(spi.open(2, 10'000'000) == kOk);
     REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
     REQUIRE(spi.addSlot(1, kCs1, 0, buf(128), buf(192), 64) == kOk);
+    const auto cs_mode = [](uint8_t pin) {
+        return (spi_shim::gpio[pin >> 4U].MODER >> (2U * (pin & 15U))) & 3U;
+    };
+    CHECK(cs_mode(kCs0) == 1U); // output
+    CHECK(cs_mode(kCs1) == 1U);
     int32_t error = -1;
     REQUIRE(spi.queue(0, 8, error));
     REQUIRE(spi.queue(1, 8, error));
@@ -456,15 +462,22 @@ TEST_CASE("stm32 spi: close while a transfer is pending")
     CHECK((spi_shim::rcc.APB1LENR & (1U << 14)) != 0U);
     CHECK_FALSE(spi.removeSlot(0)); // in the hardware
     CHECK(spi.removeSlot(1));       // only queued: dequeued
+    CHECK(cs_mode(kCs0) == 1U);
+    CHECK(cs_mode(kCs1) == 3U);    // analog
 
     // A drain that runs out leaves it pending; one that sees EOT succeeds.
-    CHECK_FALSE(spi.drain(3));
-    CHECK(sleeps == 3U);
-    complete_on_sleep = 4;
+    CHECK_FALSE(spi.drain(0));
+    CHECK(sleeps == 0U);
+    CHECK_FALSE(spi.drain(20));
+    CHECK(sleeps == 2U);
+    complete_on_sleep = 2;
     CHECK(spi.drain(20));
     CHECK(indexOf(events, Ev::CsLow, kCs1) == SIZE_MAX); // the removed slot never ran
     CHECK(spi.removeSlot(0));
+    CHECK(cs_mode(kCs0) == 3U);
+    REQUIRE(spi.addSlot(1, kCs1, 0, buf(128), buf(192), 64) == kOk);
     CHECK(spi.close() == kOk);
+    CHECK(cs_mode(kCs1) == 3U);    // close releases remaining slots too
     CHECK((spi_shim::rcc.APB1LENR & (1U << 14)) == 0U);
 }
 

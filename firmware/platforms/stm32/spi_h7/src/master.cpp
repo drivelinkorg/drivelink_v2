@@ -130,6 +130,7 @@ int32_t Master::open(uint8_t unit, uint32_t max_hz) noexcept
     m_fifo_head = 0;
     m_fifo_count = 0;
     m_active = -1;
+    m_dma_errors = 0;
     for (auto &slot : m_slots) { slot = Slot{}; }
 
     const uint32_t bit = 1U << info->enable_bit;
@@ -188,6 +189,12 @@ int32_t Master::close() noexcept
         clearStreamFlags(dmaOf(info), link->index);
         muxOf(*link).CCR = 0;
     }
+    for (auto &slot : m_slots) {
+        if (slot.state != State::Unused) {
+            stm32_gpio::setAnalog(stm32_gpio::fromCode(slot.cs_pin));
+            slot = Slot{};
+        }
+    }
     {
         const IrqMask mask;
         auto &enable = enableReg(info);
@@ -195,7 +202,6 @@ int32_t Master::close() noexcept
         readBack(enable);
         g_masters[info.unit] = nullptr;
     }
-    for (auto &slot : m_slots) { slot = Slot{}; }
     m_info = nullptr;
     m_hz = 0;
     return kOk;
@@ -233,6 +239,7 @@ bool Master::removeSlot(size_t index) noexcept
     const IrqMask mask;
     Slot &slot = m_slots[index];
     if (slot.state == State::Active) { return false; }
+    if (slot.state == State::Unused) { return true; }
     if (slot.state == State::Queued) {
         // Drop it from the FIFO, keeping the others' order.
         uint8_t kept[kMaxSlots]{};
@@ -245,6 +252,7 @@ bool Master::removeSlot(size_t index) noexcept
         m_fifo_head = 0;
         m_fifo_count = count;
     }
+    stm32_gpio::setAnalog(stm32_gpio::fromCode(slot.cs_pin));
     slot = Slot{};
     return true;
 }
@@ -312,8 +320,16 @@ bool Master::slotBusy(size_t index) const noexcept
 
 bool Master::drain(uint32_t timeout_ms) noexcept
 {
-    for (uint32_t waited = 0; busy() && waited < timeout_ms; ++waited) { os::sleepMs(1); }
+    if (!busy() || timeout_ms == 0U) { return !busy(); }
+    const int64_t deadline = os::nowUs() + static_cast<int64_t>(timeout_ms) * 1000;
+    while (busy() && os::nowUs() < deadline) { os::sleepTick(); }
     return !busy();
+}
+
+uint32_t Master::dmaErrors() const noexcept
+{
+    const IrqMask mask;
+    return m_dma_errors;
 }
 
 void Master::startNext() noexcept

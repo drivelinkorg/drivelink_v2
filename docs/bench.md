@@ -1031,5 +1031,11 @@ at 100 kHz on the 50 Hz loop with the `i2c_100khz` aux image. The H723 runs
 `steady`, `hello`, `reset`, `reject`, `link-loss`, `request-cut`, `watchdog`,
 `sda-held`, `sda-release`, `scl-held` and `i2c-abort`. `link.aux` drives
 PD10 open-drain and only holds it released, so when a case asks for an aux
-reset, press the aux EN button; for `i2c-abort`, hold EN low across a few
-transfers. Ask before each run that drives pins.
+reset, press the aux EN button. For `i2c-abort`, hold the button across a
+few transfers. Ask before each run that drives pins.
+
+The I2C recovery report records `bus_errors` and `unit_resets` with its
+other I2C counters. SPI reports include `dma_errors`. For `reset` and
+`reject`, `transition.baseline.verdict` records the HELLO baseline's
+verdict. A device-complete baseline awaiting waveform evidence has verdict
+`pending`.

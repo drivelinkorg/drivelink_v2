@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "bus_master/i2c_clear.hpp"
+#include "bus_master/i2c.hpp"
 #include "core_os/types.hpp"
 
 namespace fake_bus_master {
@@ -24,6 +25,7 @@ struct SpiState {
     std::optional<int64_t> edge_us;
     unsigned polls = 0;
     unsigned close_errors = 0;
+    uint32_t dma_errors = 0;
     bool closed_pending = false;
 };
 
@@ -38,6 +40,7 @@ struct I2cCall {
 struct I2cState {
     std::vector<I2cCall> calls;
     core_os::Err transfer_error = core_os::kOk;
+    bus_master::I2cDriverCounts transfer_counts{};
     uint8_t low_lines = 0;
     uint8_t low_after_transfer = 0;
     bus_master::I2cClearResult clear_result{};

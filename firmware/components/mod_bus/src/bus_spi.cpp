@@ -27,6 +27,7 @@ public:
     ~SpiBus() override
     {
         const unsigned errors = m_master.close();
+        recordDmaErrors();
         if (errors != 0U) {
             driverError(errors);
         }
@@ -74,7 +75,7 @@ public:
     }
 
     Framing framing() const override { return Framing::Spi; }
-    void tick(const core::TickContext &) override {}
+    void tick(const core::TickContext &) override { recordDmaErrors(); }
 
     bool attach(uint8_t node) override
     {
@@ -136,6 +137,16 @@ public:
     }
 
 private:
+    void recordDmaErrors()
+    {
+        const uint32_t total = m_master.dmaErrors();
+        const uint32_t added = total - m_reported_dma_errors;
+        if (added != 0U) {
+            core_os::countDiag(codes::kDmaErrors, added, instanceId());
+            m_reported_dma_errors = total;
+        }
+    }
+
     void driverError(unsigned count = 1)
     {
         setFault(true);
@@ -148,6 +159,7 @@ private:
         core::defs::kNoGpio, core::defs::kNoGpio, core::defs::kNoGpio, core::defs::kNoGpio};
     bus_master::Boot0 m_boot0;
     bus_master::SpiMaster m_master;
+    uint32_t m_reported_dma_errors = 0;
     uint32_t m_clock_hz = 10'000'000;
     uint8_t m_sclk = core::defs::kNoGpio;
     uint8_t m_mosi = core::defs::kNoGpio;

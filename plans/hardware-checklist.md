@@ -997,7 +997,8 @@ in `C:\hil\state\m11-bench-20261217\` ([hardware log](hardware-log.md)):
   clean, 0 lost, 0 overruns).
 - **M11-HEADROOM (B5): PASS.** Full bus layout (`bus.spi`, `bus.i2c`, two
   `link.aux` nodes, aux servo/motor/encoder/PID): min free stack 2,032 B
-  (`main`, all 10 tasks > 2 KiB; `diag` 2,276 B); heap 73,544 → 44,136 B free
+  (`main`, 244 B below the M7c minimum and above the 1 KiB floor);
+  heap 73,544 → 44,136 B free
   (-29,408 B, within the ~35 KB estimate). Measuring the I2C call-to-START time
   against the 5 µs `kI2cCallToRequestUs` estimate stays open for a scope pass.
 - **M11-RESTORE (B6): PASS.** H723 verified on confirmed normal `b4b7243e`
@@ -1015,4 +1016,31 @@ in `C:\hil\state\m11-bench-20261217\` ([hardware log](hardware-log.md)):
   was attached during M11 Session B; `hello`, `link-loss`, `watchdog` and
   `i2c-abort` passed all device checks (`device_checks_complete: true`) and
   can be reviewed offline with scope captures in a future instrument session.
+- **Deferred to HIL Phase E: H723 aux bus fault injection.** Run on the M11
+  harness with per-run approval using the
+  [M11 bench cases](../docs/bench.md#m11-h723-main-with-the-s3-aux).
+  - `sda-held`: SDA held low causes `BusFault` and a `BusRecovered` record
+    with the SDA low mask. A clear attempt takes at most 1 ms, issues no
+    more than nine SCL pulses and shows no STOP while SDA is held.
+  - `sda-release`: releasing SDA during clear yields one to nine SCL pulses
+    and a STOP, with both lines released in the recovery record and the
+    clear attempt taking at most 1 ms.
+  - `scl-held`: SCL held low causes `BusFault` and a `BusRecovered` record
+    with the SCL low mask. A clear attempt takes at most 1 ms and shows
+    neither clear pulses nor STOP while SCL is held.
+  - For all three held-line cases, confirm that the controller reopens,
+    cyclic traffic resumes and `BusFault` clears after release.
+  - `request-cut`: run on SPI and I2C. With only the request path cut,
+    verify `LinkLost` disarms the H723, the aux falls back within the
+    waveform limits enforced by `aux_hil_bench.py`, and cyclic traffic
+    resumes disarmed after reconnection. On SPI, confirm stale replies
+    can still arrive on MISO during the cut.
+- **Deferred to HIL Phase E: H723 bus teardown and restart regression.**
+  On the review-fix image, run the bare SPI and I2C cases before wiring.
+  Verify that removing `bus.spi` returns its CS pins to high impedance
+  and that I2C switches to open-drain AF before enabling the unit on
+  startup and after recovery. Repeat the steady cases on the qualified
+  harness with per-run approval and record the new driver counters. With
+  instruments available, record the SPI RX-drain error path's EOT interrupt
+  duration and confirm the following exchange completes within its loop budget.
 

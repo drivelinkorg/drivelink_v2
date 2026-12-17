@@ -38,6 +38,8 @@ const size_t SpiMaster::kHeapBytes = 0;
 SpiMaster::SpiMaster() = default;
 SpiMaster::~SpiMaster() { (void)close(); }
 
+uint32_t SpiMaster::dmaErrors() const { return spi.dma_errors; }
+
 core_os::Err SpiMaster::open(uint8_t unit, uint8_t, uint8_t, uint8_t, size_t, uint32_t hz)
 {
     spi.unit = unit;
@@ -131,8 +133,12 @@ core_os::Err I2cMaster::remove(Device &device)
 }
 
 core_os::Err I2cMaster::transfer(const Device &device, std::span<const uint8_t> tx,
-                                std::span<uint8_t> rx, uint16_t, int64_t *called_at_us)
+                                std::span<uint8_t> rx, uint16_t, int64_t *called_at_us,
+                                I2cDriverCounts *counts)
 {
+    if (counts != nullptr) {
+        *counts = i2c.transfer_counts;
+    }
     if (m_handle == nullptr || !device.ready()) {
         return kDriverError;
     }

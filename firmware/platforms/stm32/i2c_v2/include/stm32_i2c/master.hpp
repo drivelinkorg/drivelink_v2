@@ -59,10 +59,13 @@ public:
     Master(const Master &) = delete;
     Master &operator=(const Master &) = delete;
 
-    /// Claim I2C`unit`, reset it and enable its interrupts. kErrBusy if
+    using ConfigurePins = void (*)(void *context) noexcept;
+
+    /// Claim I2C`unit`, reset it, configure the caller's pins if requested,
+    /// then enable the unit and its interrupts. kErrBusy if
     /// another master holds it; kErrInvalidArg for an unknown unit or one
     /// with no kernel clock.
-    int32_t open(uint8_t unit) noexcept;
+    int32_t open(uint8_t unit, ConfigurePins configure_pins = nullptr, void *context = nullptr) noexcept;
     /// Disable the interrupts and the unit and release the claim. Idempotent.
     void close() noexcept;
     bool isOpen() const noexcept { return m_info != nullptr; }
@@ -74,7 +77,7 @@ public:
     int32_t transfer(uint8_t address, uint32_t timingr, std::span<const uint8_t> tx, std::span<uint8_t> rx,
                      uint32_t timeout_ms) noexcept;
 
-    uint32_t busErrors() const noexcept { return m_bus_errors; } ///< BERR flags cleared and ignored
+    uint32_t busErrors() const noexcept; ///< BERR flags cleared and ignored
     uint32_t unitResets() const noexcept { return m_unit_resets; } ///< PE cycles after a timeout or ARLO
 
     /// Interrupt entry points (from `eventIrq()` and `errorIrq()`).

@@ -80,7 +80,9 @@ struct BusFixture {
 };
 
 struct I2cFixture : BusFixture {
-    I2cFixture() : BusFixture(mod_bus::kI2cType, false, {{defs::bus_i2c::kUnit, 0}, {defs::bus_i2c::kSda, 4}, {defs::bus_i2c::kScl, 5}}) {}
+    explicit I2cFixture(uint8_t unit = 0)
+        : BusFixture(mod_bus::kI2cType, false, {{defs::bus_i2c::kUnit, unit}, {defs::bus_i2c::kSda, 4},
+                                              {defs::bus_i2c::kScl, 5}}) {}
 };
 
 struct FakeI2c {
@@ -163,9 +165,15 @@ TEST_CASE("The SPI bus retains a pending exchange across node reattachment")
 
         REQUIRE(bus.start(0, kRequest, kRequest.size()));
         spi.close_errors = 2;
+        spi.dma_errors = 1;
+        fixture.tick(core_os::nowUs());
+        fixture.tick(core_os::nowUs());
+        CHECK(core_os::native::counterTotal(codes::bus_spi::kDmaErrors, 0) == 1);
+        spi.dma_errors = 3; // include errors recorded after the last loop tick
     }
     CHECK(spi.closed_pending);
     CHECK(core_os::native::counterTotal(codes::bus_spi::kDriverErrors, 0) == 2);
+    CHECK(core_os::native::counterTotal(codes::bus_spi::kDmaErrors, 0) == 3);
 }
 
 TEST_CASE("The I2C bus counts aborts and timeouts without reopening for absent replies")
@@ -183,9 +191,12 @@ TEST_CASE("The I2C bus counts aborts and timeouts without reopening for absent r
     fixture.tick(core_os::nowUs() + 500'000);
 
     i2c.transfer_error = kTimeout;
+    i2c.transfer_counts = {.bus_errors = 1, .unit_resets = 1};
     REQUIRE(bus.start(0x28, kRequest, 2));
     CHECK(bus.poll(0x28).status == ExchangeStatus::Failed);
     CHECK(core_os::native::counterTotal(codes::bus_i2c::kTimeouts, 0) == 1);
+    CHECK(core_os::native::counterTotal(codes::bus_i2c::kBusErrors, 0) == 1);
+    CHECK(core_os::native::counterTotal(codes::bus_i2c::kUnitResets, 0) == 1);
     CHECK(core_os::native::counterTotal(codes::bus_i2c::kDriverErrors, 0) == 0);
     fixture.tick(core_os::nowUs() + 1'000'000);
     CHECK(i2c.calls.empty());
@@ -574,19 +585,19 @@ TEST_CASE("The BNO055 adapter refuses a config the board refuses")
 TEST_CASE("A unit bus.i2c holds refuses the BNO055 adapter and names the owner")
 {
     using namespace fake_bus_master;
-    I2cFixture fixture; // bus.i2c instance 0 on unit 0
+    I2cFixture fixture(1); // bus.i2c instance 0 on unit 1
     Bno055Adapter adapter;
-    const mod_imu_bno055::BusConfig config{.unit = 0, .sda = 6, .scl = 7};
+    const mod_imu_bno055::BusConfig config{.unit = 1, .sda = 6, .scl = 7};
     core_os::Err err = 0;
     uint16_t conflict = 0;
     CHECK(mod_imu_bno055::openMasterBus(config, err, 2, &conflict) == nullptr);
     CHECK(err == bus_master::unavailablePortError());
     CHECK(conflict == mod_bus::i2cOwner(defs::bus_i2c::kDesc.type_id, 0));
-    CHECK(mod_bus::i2cConflict(config.unit, conflict) == conflict);
+    CHECK(mod_bus::i2cConflict(config.unit, conflict) == (0x0001'0000U | conflict));
     CHECK(i2c.calls.empty());
 
     // Another unit is free.
-    const mod_imu_bno055::BusConfig other{.unit = 1, .sda = 6, .scl = 7};
+    const mod_imu_bno055::BusConfig other{.unit = 0, .sda = 6, .scl = 7};
     CHECK(mod_imu_bno055::openMasterBus(other, err, 2, &conflict) != nullptr);
     CHECK(err == core_os::kOk);
 }

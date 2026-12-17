@@ -158,7 +158,7 @@ CHECKS = [
                          'firmware/platforms/esp_idf/core_os/src/clock.cpp',
                          'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
-    config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C board), zero warnings', plans.plan_aux_s3,
+    config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C at 400/100 kHz), zero warnings', plans.plan_aux_s3,
                  build_dir=config.ROOT / 'aux_controller/targets/esp32s3/build',
                  inputs=('aux_controller/targets/esp32s3', 'aux_controller/common', 'protocol', *AUX_MOTOR_INPUTS,
                          'firmware/platforms/esp_idf/motor_hal', 'firmware/platforms/esp_idf/rotary_encoder_hal',

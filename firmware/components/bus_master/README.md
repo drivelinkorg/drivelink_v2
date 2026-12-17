@@ -9,11 +9,13 @@ the same master implementation and share `mod_bus`'s port claim pool.
   write or write-then-read transfers. Callers remove devices before closing
   the controller, including during recovery. They keep ownership of the port
   through a close, line clear and reopen. A failure carries the platform's raw
-  error for v12 diagnostics.
+  error for v12 diagnostics. A caller can also collect per-transfer BERR and
+  controller reset counts on STM32.
 - `SpiMaster` owns the queued transaction, DMA storage and chip-select time
   capture. A caller adds each slot at setup and keeps at most one transaction
   pending per slot. Queue and poll have zero wait. The received span remains
-  valid until that slot queues again or closes.
+  valid until that slot queues again or closes. `dmaErrors()` reports the
+  STM32 driver's count for the current or most recent open.
 - `Boot0` holds the optional output low until reset or destruction. Pin
   checks and electrical operations are supplied by the platform.
 - Each platform also supplies `sleepMs()` (a bounded task sleep for the

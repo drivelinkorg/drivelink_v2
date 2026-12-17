@@ -92,6 +92,8 @@ constinit const size_t SpiMaster::kHeapBytes = kSlots * (sizeof(Slot) + 2U * kMa
 SpiMaster::SpiMaster() = default;
 SpiMaster::~SpiMaster() { (void)close(); }
 
+uint32_t SpiMaster::dmaErrors() const { return 0; }
+
 core_os::Err SpiMaster::open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t miso, size_t slots, uint32_t hz)
 {
     // The unit is the SPI peripheral number (hwcaps): SPI2 or SPI3.

@@ -260,3 +260,6 @@ An independent reviewer (a fresh agent that hadn't seen the discussion) checked 
 | D-166 | Bench | **The H723 aux harness.** SPI2 on PB13 SCLK, PB15 MOSI, PB14 MISO and CS0 on PB12; I2C1 on PB8 SCL and PB9 SDA (the camera header, no camera fitted) with 2 kΩ pull-ups to 3V3; PD10 open-drain to the aux's EN for `link.aux`'s reset line; GND. The pins are `[boards.<h723>.harness.aux_roles]`, apart from `unconnected`, `roles` and `fixture_roles`. An H723 main may have an aux, and `aux_hil_bench.py` gains `--main h723`. Each run asks first (D-74). | yes (Tarun supplies the 2 kΩ as two 1 kΩ in series) |
 | D-167 | Aux | **The S3 aux image's assumed I2C master clock is a Kconfig option** (default 400 kHz, 100–400 kHz), replacing Phase 7's hand-edited 100 kHz diagnostic build. | Tarun asked for it |
 | D-168 | Workflow | **M11 is one phase run in two sessions.** A cloud session writes the code to green CI and marks the PR ready with the bench checklist; a session on Tarun's PC runs the bench and pushes its fixes and results to the same branch. The PR merges only after the PC bench passes (as D-152). | yes |
+
+D-166 bench note. `link.aux` holds PD10 released. Session B used the aux EN
+button for the B3 and B4 resets and held that button for `i2c-abort`.

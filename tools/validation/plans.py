@@ -10,11 +10,13 @@ import s3_images
 
 from . import config, toolchains, workspace
 
-# The S3 aux target's two board files, each in its own build directory under
+# The S3 aux target's three images, each in its own build directory under
 # aux_controller/targets/esp32s3/build/.
 AUX_S3_SPI = ['-B', 'build/spi', '-D', 'SDKCONFIG=build/spi/sdkconfig', '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults']
 AUX_S3_I2C = ['-B', 'build/i2c', '-D', 'SDKCONFIG=build/i2c/sdkconfig',
               '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c']
+AUX_S3_I2C_100KHZ = ['-B', 'build/i2c_100khz', '-D', 'SDKCONFIG=build/i2c_100khz/sdkconfig',
+                     '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c;sdkconfig.i2c_100khz']
 
 ROS_PHASES = [
     ('superbuild (agent, vdev, cli)', 'superbuild', 'build'),
@@ -483,7 +485,8 @@ def plan_guide(jobs):
 
 def plan_aux_s3(jobs):
     app = 'aux_controller/targets/esp32s3'
-    return idf_build(app, *AUX_S3_SPI)(jobs) + idf_build(app, *AUX_S3_I2C)(jobs)
+    return [step for options in (AUX_S3_SPI, AUX_S3_I2C, AUX_S3_I2C_100KHZ)
+            for step in idf_build(app, *options)(jobs)]
 
 
 def plan_fw_h723(jobs, modes=config.H723_STARTUP_TESTS):

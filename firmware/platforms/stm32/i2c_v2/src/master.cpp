@@ -76,7 +76,7 @@ void setClocks(uint32_t i2c1235_hz, uint32_t i2c4_hz) noexcept
 
 uint32_t clockHz(const UnitInfo &unit) noexcept { return unit.bus == Bus::Apb4 ? g_i2c4_hz : g_i2c1235_hz; }
 
-int32_t Master::open(uint8_t unit) noexcept
+int32_t Master::open(uint8_t unit, ConfigurePins configure_pins, void *context) noexcept
 {
     if (isOpen()) { return kErrBusy; }
     const UnitInfo *info = findUnit(unit);
@@ -106,6 +106,7 @@ int32_t Master::open(uint8_t unit) noexcept
     i2c.TIMINGR = 0;
     m_timingr = 0;
     i2c.ICR = kIcrAll;
+    if (configure_pins != nullptr) { configure_pins(context); }
     i2c.CR1 = kCr1Interrupts | kCr1Pe;
     readBack(i2c.CR1);
     for (const int16_t irq : {info->event_irq, info->error_irq}) {
@@ -114,6 +115,12 @@ int32_t Master::open(uint8_t unit) noexcept
         NVIC_EnableIRQ(static_cast<IRQn_Type>(irq));
     }
     return kOk;
+}
+
+uint32_t Master::busErrors() const noexcept
+{
+    const IrqMask mask;
+    return m_bus_errors;
 }
 
 void Master::close() noexcept

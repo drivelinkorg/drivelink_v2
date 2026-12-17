@@ -208,7 +208,7 @@ def record_tick_runtime(capture, timestamp):
 def compare_baseline(args, current, aux):
     directory = args.baseline
     if directory is None or not (directory / 'report.json').is_file():
-        raise Pending('provide --baseline with the passing HELLO capture directory for this transport')
+        raise Pending('provide --baseline with a device-complete HELLO capture for this transport')
     report = read_json(directory / 'report.json')
     baseline_ok = report['verdict'] == 'pass' or (
         report['verdict'] == 'pending' and report.get('device_checks_complete') is True
@@ -219,6 +219,7 @@ def compare_baseline(args, current, aux):
             report['aux']['build_id'] == aux['build_id'], 'baseline must use the same boards and builds')
     require((directory / 'ticks.json').is_file(), 'baseline is missing its tick capture')
     return dict(report=str((directory / 'report.json').resolve()),
+                verdict=report['verdict'],
                 worst_setup_tick_us=report['transition']['max_run_us'],
                 record_minus_worst_setup_us=current['transition']['record_tick_us'] -
                 report['transition']['max_run_us'])
@@ -368,9 +369,9 @@ class Bench:
     def diagnostics(self):
         return self.cli('diag-entries')
 
-    def count(self, label, code):
+    def count(self, label, code, diagnostics=None):
         kind, instance = self.instances[label]
-        return next((row['count'] for row in self.diagnostics()
+        return next((row['count'] for row in (self.diagnostics() if diagnostics is None else diagnostics)
                      if (row['source'], row['instance'], row['code']) == (kind, instance, code)), 0)
 
     def active(self, label, code):
@@ -593,8 +594,8 @@ class Bench:
         with event_stream(self.cli, path):
             fault = FAULTS[self.args.case]
             if self.reset_line and self.args.case == 'i2c-abort':
-                fault = ('hold the aux in reset (its EN, wired to PD10) across a few transfers so they abort, '
-                         'leaving both lines released, then release it')
+                fault = ('hold the aux EN button across a few transfers so they abort with both lines released, '
+                         'then release the button')
             checkpoint(f'Start the wire capture, {fault}, then save the waveform')
         after = self.cycle()
         counters_after = self.i2c_counts()
@@ -619,8 +620,14 @@ class Bench:
         require(not self.active('hil_bus', 3), 'BusFault stayed active after cyclic recovery')
 
     def i2c_counts(self):
-        return {name: self.count('hil_bus', code) for name, code in
-                (('aborted', 5), ('timeouts', 6), ('clears', 7), ('reopened', 8))}
+        diagnostics = self.diagnostics()
+        return {name: self.count('hil_bus', code, diagnostics) for name, code in
+                (('aborted', 5), ('timeouts', 6), ('clears', 7), ('reopened', 8),
+                 ('bus_errors', 10), ('unit_resets', 11))}
+
+    def spi_counts(self, diagnostics):
+        return {name: self.count('hil_bus', code, diagnostics) for name, code in
+                (('driver_errors', 4), ('dma_errors', 5))}
 
     def peer(self):
         before = self.cycle()
@@ -853,6 +860,9 @@ def run(args, report):
         else:
             action()
         report['final_diagnostics'] = bench.diagnostics()
+        if args.transport == 'spi':
+            report['spi'] = dict(counters_before=bench.spi_counts(report['initial_diagnostics']),
+                                 counters_after=bench.spi_counts(report['final_diagnostics']))
         report['aux_final'] = bench.link()
         if args.case == 'hello':
             report['aux'] = report['aux_final']
@@ -908,7 +918,7 @@ def parse_args(argv=None):
     parser.add_argument('--node', type=lambda text: int(text, 0))
     parser.add_argument('--servo-mode', choices=('hold_park', 'stop_pwm'), default='hold_park')
     parser.add_argument('--motor-settings', type=Path)
-    parser.add_argument('--baseline', type=Path, help='passing HELLO run directory for reset or reject timing')
+    parser.add_argument('--baseline', type=Path, help='device-complete HELLO capture for reset or reject timing')
     parser.add_argument('--confirm-bare-board', action='store_true',
                         help='confirm GPIO4–5 and GPIO10–15 are disconnected and motor power is off')
     parser.add_argument('--out', type=Path, help='new directory for raw evidence and report.json')

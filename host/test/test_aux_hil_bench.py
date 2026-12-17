@@ -271,6 +271,7 @@ class RecoveryTest(unittest.TestCase):
                 'transition': {'record_tick_us': 47},
             }
             compared = bench.compare_baseline(args, current, {'build_id': 2831655766})
+            self.assertEqual(compared['verdict'], 'pending')
             self.assertEqual(compared['worst_setup_tick_us'], 61)
             self.assertEqual(compared['record_minus_worst_setup_us'], -14)
 
