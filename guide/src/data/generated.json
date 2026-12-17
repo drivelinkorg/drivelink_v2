@@ -179,7 +179,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x2F9D46C3",
+    "descriptorHash": "0x51CC7264",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -1759,6 +1759,23 @@
         "description": "Reading the encoder count failed; position and velocity are NaN until a read succeeds. Recovery clears active; ACK_FAULT is still required."
       },
       {
+        "source": "feedback_quadrature",
+        "sourceId": 34,
+        "sourceIdHex": "0x22",
+        "code": 3,
+        "codeHex": "0x0003",
+        "name": "EncoderGlitchCapped",
+        "severity": "warning",
+        "kind": "record",
+        "clears": false,
+        "blocksArm": false,
+        "disarms": false,
+        "retired": false,
+        "arg0": "glitch_ns asked",
+        "arg1": "the filter applied, ns",
+        "description": "Reported once at start: the counter's longest input filter is shorter than glitch_ns (an STM32 timer's filter always rejects at most about 3.73 us at 240 MHz, D-156). The instance starts with that filter; pulses between the two lengths are counted."
+      },
+      {
         "source": "core",
         "sourceId": 4,
         "sourceIdHex": "0x04",
@@ -1822,8 +1839,8 @@
         "blocksArm": false,
         "disarms": false,
         "retired": false,
-        "arg0": "stage: 1 pins, 2 bus, 3 identity/config, 4 calibration restore; core stages 0x100 through 0x103 retain their meaning",
-        "arg1": "for a unit conflict in stage 2, unit << 16 | owner type << 8 | owner instance; otherwise unused",
+        "arg0": "stage: 2 bus reference or address claim, 3 identity/config, 4 calibration restore; core stages 0x100 through 0x103 retain their meaning",
+        "arg1": "the requested 7-bit address in stage 2; otherwise unused",
         "description": "Instance failed to start; esp_err carries the underlying bus or driver error."
       },
       {
@@ -2252,6 +2269,23 @@
         "description": "An SPI queue or fetch returned an unexpected error."
       },
       {
+        "source": "bus_spi",
+        "sourceId": 64,
+        "sourceIdHex": "0x40",
+        "code": 5,
+        "codeHex": "0x0005",
+        "name": "DmaErrors",
+        "severity": "warning",
+        "kind": "counter",
+        "clears": false,
+        "blocksArm": false,
+        "disarms": false,
+        "retired": false,
+        "arg0": "-",
+        "arg1": "-",
+        "description": "STM32 SPI DMA transfer errors or an RX stream still undrained at end of transfer."
+      },
+      {
         "source": "bus_i2c",
         "sourceId": 65,
         "sourceIdHex": "0x41",
@@ -2351,7 +2385,7 @@
         "retired": false,
         "arg0": "-",
         "arg1": "-",
-        "description": "IDF returned an explicit timeout."
+        "description": "The I2C driver returned an explicit timeout."
       },
       {
         "source": "bus_i2c",
@@ -2403,6 +2437,40 @@
         "arg0": "-",
         "arg1": "-",
         "description": "Unexpected I2C driver errors."
+      },
+      {
+        "source": "bus_i2c",
+        "sourceId": 65,
+        "sourceIdHex": "0x41",
+        "code": 10,
+        "codeHex": "0x000A",
+        "name": "BusErrors",
+        "severity": "warning",
+        "kind": "counter",
+        "clears": false,
+        "blocksArm": false,
+        "disarms": false,
+        "retired": false,
+        "arg0": "-",
+        "arg1": "-",
+        "description": "STM32 I2C master BERR flags cleared while a transfer continued (ES0491 §2.18.2)."
+      },
+      {
+        "source": "bus_i2c",
+        "sourceId": 65,
+        "sourceIdHex": "0x41",
+        "code": 11,
+        "codeHex": "0x000B",
+        "name": "UnitResets",
+        "severity": "warning",
+        "kind": "counter",
+        "clears": false,
+        "blocksArm": false,
+        "disarms": false,
+        "retired": false,
+        "arg0": "-",
+        "arg1": "-",
+        "description": "STM32 I2C peripheral resets through PE after arbitration loss or timeout."
       },
       {
         "source": "bus_sim",
@@ -6078,42 +6146,6 @@
         "description": "",
         "params": [
           {
-            "id": 1,
-            "idHex": "0x0001",
-            "name": "sda_pin",
-            "type": "u8",
-            "typeDisplay": "u8",
-            "unit": "",
-            "range": "",
-            "default": "0xFF (no pin)",
-            "flags": [
-              "reboot_required",
-              "persist",
-              "gpio"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 2,
-            "idHex": "0x0002",
-            "name": "scl_pin",
-            "type": "u8",
-            "typeDisplay": "u8",
-            "unit": "",
-            "range": "",
-            "default": "0xFF (no pin)",
-            "flags": [
-              "reboot_required",
-              "persist",
-              "gpio"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
             "id": 3,
             "idHex": "0x0003",
             "name": "address",
@@ -6122,40 +6154,6 @@
             "unit": "",
             "range": "40 .. 41",
             "default": "40",
-            "flags": [
-              "reboot_required",
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 4,
-            "idHex": "0x0004",
-            "name": "bus_hz",
-            "type": "u32",
-            "typeDisplay": "u32",
-            "unit": "",
-            "range": "100000 .. 400000",
-            "default": "400000",
-            "flags": [
-              "reboot_required",
-              "persist"
-            ],
-            "ref": null,
-            "values": [],
-            "description": ""
-          },
-          {
-            "id": 5,
-            "idHex": "0x0005",
-            "name": "timeout_ms",
-            "type": "u16",
-            "typeDisplay": "u16",
-            "unit": "",
-            "range": "10 .. 20",
-            "default": "10",
             "flags": [
               "reboot_required",
               "persist"
@@ -6182,22 +6180,22 @@
             "description": ""
           },
           {
-            "id": 7,
-            "idHex": "0x0007",
-            "name": "unit",
-            "type": "u8",
-            "typeDisplay": "u8",
+            "id": 8,
+            "idHex": "0x0008",
+            "name": "bus",
+            "type": "u32",
+            "typeDisplay": "u32",
             "unit": "",
             "range": "",
-            "default": "0xFF (no unit)",
+            "default": "",
             "flags": [
               "reboot_required",
               "persist",
-              "hw_unit"
+              "ref:bus"
             ],
-            "ref": null,
+            "ref": "bus",
             "values": [],
-            "description": "The I2C unit serving sda_pin and scl_pin, numbered as the board's MCU table names it."
+            "description": "The bus.i2c instance on this loop. Required."
           },
           {
             "id": 64,
@@ -7537,7 +7535,7 @@
         "loops": [
           "non_realtime"
         ],
-        "description": "I2C master for aux links. Each node claims one 7-bit address.",
+        "description": "I2C master shared by aux links and BNO055 sensors. Each device claims one 7-bit address.",
         "params": [
           {
             "id": 1,
