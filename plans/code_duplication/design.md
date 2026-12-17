@@ -96,32 +96,45 @@ settings as CI; `tools/dup.py update` and `accept` change the baseline
 (§5). The baseline covers the gate's kinds only; the near-miss and semantic
 copies of the other levels are reported, not gated.
 
-## 5. The PR gate (D-18, D-20)
+## 5. The PR gate (D-18, D-20, D-23)
 
 jscpd's own baseline stores only token fingerprints and counts, and no
 report exposes them, so a reason can't be tied to its entries. `dup.py`
 keeps its own baseline instead.
 
-- **Baseline**: `tools/dup/baseline.yaml`, one entry per known copy:
-  - the key: jscpd's SARIF `jscpdCloneHash/v1`, a hash of both copies'
-    whole lines, independent of paths and of which copy comes first;
-  - both files and line ranges (forward-slash paths), the kind and the
-    token count;
+- **Groups**: jscpd reports a group of three or more copies as pairs that
+  share one copy (§12). `dup.py` joins the pairs into groups: two places
+  with the same file and lines are one place, and a pair joins its two
+  places. A group of two copies is one pair.
+- **Baseline**: `tools/dup/baseline.yaml`, one entry per known group:
+  - its places: files and line ranges (forward-slash paths);
+  - the keys: jscpd's SARIF `jscpdCloneHash/v1` of each of its pairs (a
+    hash of both copies' whole lines, independent of paths and of which
+    copy comes first), with the two places each pair joins;
+  - the kind and the largest pair's token count;
   - the category (§6) and the reason;
   - a measurement or explicit reasoning for per-MCU hot-path copies, and
     an issue and expiry condition for temporary ones.
-- **Matching** (one jscpd run with the JSON and SARIF reporters):
-  - a scanned copy whose key is in the baseline is known;
-  - a copy with an unknown key that overlaps an entry's file pair and
-    lines, with no more tokens than recorded, is known but out of date:
-    the gate passes and says so (an edit inside a copy changes its key);
-  - anything else is new, or grown when it overlaps an entry with more
-    tokens: the gate fails;
-  - an entry that nothing matches is stale: the gate fails, so a removed
-    copy leaves the baseline in the same PR and can't come back unnoticed.
+- **Matching** (one jscpd run with the JSON and SARIF reporters), place by
+  place:
+  - a scanned place is known when it has an entry place's file and
+    overlapping lines, or when one of its pairs has a key the entry holds
+    (the other place of that pair then moved: a rename or lines added
+    above it);
+  - a group whose places are all known, with no more tokens than
+    recorded, passes: known when its keys and places are unchanged, out of
+    date otherwise (an edit inside a copy changes its key), and the gate
+    says so;
+  - a group with a place the entry doesn't hold is new (a new copy of
+    known code), a group with no entry is new, and a group with more
+    tokens than its entry is grown: the gate fails;
+  - an entry place that nothing matches is stale, and so is an entry
+    with no group: the gate fails, so a removed copy leaves the baseline
+    in the same PR and can't come back unnoticed.
 - **Commands**:
-  - `tools/dup.py update` drops stale entries and refreshes out-of-date
-    ones (key, lines, tokens), keeping their category and reason;
+  - `tools/dup.py update` drops stale places, and an entry left with
+    fewer than two, and refreshes out-of-date ones (places, keys, tokens),
+    keeping their category and reason;
   - `tools/dup.py accept` adds a new copy with its category, reason and
     the fields its category needs. Accepting duplication is therefore a
     visible baseline change that review sees. There are no inline
@@ -295,7 +308,8 @@ From jscpd's source (`rust/crates/cpd-reporter/src/baseline.rs`,
 - **SARIF** gives each copy `partialFingerprints["jscpdCloneHash/v1"]`
   (also `properties.clone_hash`): a 16-hex hash of both copies' whole
   lines, independent of their order. Copy A is the result's location and
-  copy B its `relatedLocations[0]`. This is the key `dup.py` uses (D-18).
+  copy B its `relatedLocations[0]`. This is the key `dup.py` uses (D-18,
+  D-23).
   The codeclimate fingerprint mixes that hash with a path and line, so it
   isn't stable.
 - **Config file**: camelCase keys, unknown keys not rejected. `skipIsolated`
