@@ -1062,7 +1062,7 @@ first two-devkit bring-up; then the closed-loop motor, the F411 target, the
 aux bootloader with updates (the next core version), and ROM recovery.
 
 Later: GPIO and ADC types, UART/RS485 and CAN transports, moving `imu.bno055`
-onto `bus.i2c` ([#153](https://github.com/taruntom1/drivelink_v2/issues/153)),
+onto `bus.i2c` ([#153 plan](phase-imu-i2c.md)),
 an aux-side high-rate capture (§13).
 
 ## 13. Open points
