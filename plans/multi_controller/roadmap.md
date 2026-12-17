@@ -649,9 +649,13 @@ See the [M13 checklist](phase-m13.md).
 
 ## M14 — H723 UART host link
 
+The agreed plan is [phase-m14.md](phase-m14.md): one phase in two parts on
+Tarun's PC, code then bench (D-169–D-175).
+
 - **Scope:** an STM32 UART transport on the link seam, the board YAML's
-  UART link option, the link settings applying on that board, and the Pi
-  UART deployment check.
-- **Gate:** `fw-h723`, `native`, `host-win`. On the bench: the link over a
-  USB-UART adapter (needs one; D-30).
+  UART link option, the link settings applying on that board, the
+  transport as a saved link setting with K1 recovery, and the Pi UART
+  deployment check (deferred to the hardware checklist: no Pi on the bench).
+- **Gate:** `fw-h723`, `native`, `host-win`. On the bench: the link over
+  COM3's CH343 with the main S3 held in reset (D-174).
 - **Depends on:** M7.

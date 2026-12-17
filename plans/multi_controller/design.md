@@ -291,8 +291,10 @@ reference and `docs/protocol/` change in the same promote.
    fault data), kept across reset and reported after boot. These replace
    what the bench reads from COM4 today.
 9. **Link settings on a USB link** (D-49). The UART link params stay in the
-   system type. On a USB link the device refuses changes to them with their
-   own detail, and the GUI and CLI hide them.
+   system type. On a board with no UART link the device refuses changes to
+   them with their own detail, and the GUI and CLI hide them. *M14 (D-169):
+   `link.transport` joins them, and a USB link accepts them on a board that
+   offers UART.*
 10. **USB link loss** (D-36). A new link-loss diag for a USB detach, bus
     reset or suspend (§7).
 11. **The aux link** (D-25, D-68). HELLO carries the board id and table
@@ -305,6 +307,14 @@ reference and `docs/protocol/` change in the same promote.
   internal full-speed PHY) carries the link through **TinyUSB** (D-35),
   pinned in `vendor/`. The H723 UART link is phase M14, on the same
   transport seam.
+- **The transport is a saved link setting** (M14, D-169 to D-173). A board
+  offers its default transport and, when its YAML names UART pins, a UART
+  option (the WeAct: USB CDC, and USART3 on PD8/PD9). `link.transport`
+  switches between them through the link trial, and only the running
+  transport starts. K1 pressed at reset and released within 1.5 s runs a
+  factory-link trial, the way back to USB when the UART host is gone. The
+  running system descriptor carries the board's link defaults. The STM32
+  USART driver uses its FIFOs and interrupts.
 - **USB identity** (D-52, D-75). Manufacturer "DriveLink", a product string
   naming the board, the UID as the serial string, and a pid.codes test PID
   until our own pid.codes ID (`1209:xxxx`) is granted, applied for before
