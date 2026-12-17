@@ -1,6 +1,6 @@
 """M14 bench: the H723's UART host link through the main S3's CH343 (docs/bench.md "M14 H723 UART host link").
 
-    python host/test/h723_uart_bench.py --confirm-pins [--steps b2,b3,...] [--candidate ELF --baseline ELF]
+    python host/test/h723_uart_bench.py --confirm-pins [--steps b2,b3,...] [--baseline BIN --candidate BIN]
 
 The WeAct H723's PD8 (USART3 TX) and PD9 (RX) are jumpered to the main S3
 devkit's header GPIO43 and GPIO44, so the S3's CH343 port carries the H723's
@@ -33,6 +33,7 @@ import argparse
 from contextlib import ExitStack
 import datetime
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -99,13 +100,21 @@ def uart_wiring(inventory_path):
     return table, tx, rx
 
 
+def child_lock_env(lock, base_env=None):
+    """Return a child environment delegating the live H723 bench lock token."""
+    from bench.lock import OWNER_ENV
+    return {**(os.environ if base_env is None else base_env),
+            OWNER_ENV: lock.info.token,
+            'DRIVELINK_H723_BENCH_LOCK': str(lock.path)}
+
+
 class Bench:
     """The two endpoints of one H723 and the tools that drive them."""
 
-    def __init__(self, args, usb_port, uart_port, tx, rx, run=subprocess.run, sleep=time.sleep):
+    def __init__(self, args, usb_port, uart_port, tx, rx, run=subprocess.run, sleep=time.sleep, env=None):
         self.args, self.tx, self.rx = args, tx, rx
         self.usb_port, self.uart_port = usb_port, uart_port
-        self.run, self.sleep = run, sleep
+        self.run, self.sleep, self.env = run, sleep, env
         self.report = {'steps': {}, 'commands': []}
 
     def usb(self):
@@ -116,7 +125,10 @@ class Bench:
 
     def _exec(self, argv, timeout):
         started = time.monotonic()
-        done = self.run([str(part) for part in argv], capture_output=True, text=True, timeout=timeout)
+        kwargs = {'capture_output': True, 'text': True, 'timeout': timeout}
+        if self.env is not None:
+            kwargs['env'] = self.env
+        done = self.run([str(part) for part in argv], **kwargs)
         self.report['commands'].append({'argv': [str(part) for part in argv], 'exit': done.returncode,
                                         'seconds': round(time.monotonic() - started, 1),
                                         'stdout': done.stdout[-4000:], 'stderr': done.stderr[-2000:]})
@@ -192,7 +204,8 @@ def b3(bench):
         report = Path(bench.args.out) / f'time-smoke-{name}.json'
         done = bench._exec([sys.executable, ROOT / 'host' / 'test' / 'time_smoke.py', '--cli', bench.args.cli,
                             '--endpoint', bench.uart(), '--report', report, *extra], 900)
-        expect(done.returncode == 0, f'time_smoke {name} passes', stdout=done.stdout[-1500:])
+        expect(done.returncode == 0, f'time_smoke {name} passes',
+               stdout=done.stdout[-1500:], stderr=done.stderr[-1000:])
         results[name] = str(report)
     bench.record('b3', reports=results)
 
@@ -223,7 +236,8 @@ def b5(bench):
     done = bench._exec([sys.executable, ROOT / 'host' / 'test' / 'ota_smoke.py', '--cli', bench.args.cli,
                         '--endpoint', bench.uart(), '--baseline', bench.args.baseline,
                         '--candidate', bench.args.candidate], 1800)
-    expect(done.returncode == 0, 'ota_smoke over the UART passes', stdout=done.stdout[-2000:])
+    expect(done.returncode == 0, 'ota_smoke over the UART passes',
+           stdout=done.stdout[-2000:], stderr=done.stderr[-1000:])
     bench.state(bench.uart(), UART)
     bench.record('b5', output=done.stdout[-600:])
 
@@ -305,8 +319,9 @@ def main(argv=None):
     bench = Bench(args, h723.main.protocol.resolve, uart_spec.resolve, tx, rx)
     verdict = 0
     with ExitStack() as stack:
-        stack.enter_context(BenchLock(board_lock_path('h723'), command='h723_uart_bench'))
+        h723_lock = stack.enter_context(BenchLock(board_lock_path('h723'), command='h723_uart_bench'))
         fixture = stack.enter_context(open_fixture_for_reset(main_inventory, 'main'))
+        bench.env = child_lock_env(h723_lock)
         held = fixture.reset_target(fixture._reset_target_id, ResetAction.HOLD_RESET)
         expect(held.en_low, 'the fixture holds the S3 EN low')
         try:
@@ -316,6 +331,8 @@ def main(argv=None):
             print(f'FAIL {failure}', file=sys.stderr)
             bench.report['failure'] = repr(failure)
             verdict = 1
+        finally:
+            bench.env = None
     if verdict == 0 and 'b8' in steps:
         # EN released: the S3 boots and answers on its CH343 port again.
         try:

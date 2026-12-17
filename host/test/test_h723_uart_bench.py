@@ -7,6 +7,9 @@ import types
 import unittest
 
 import h723_uart_bench as bench
+import ota_fixture
+import ota_smoke
+from bench.lock import OWNER_ENV
 
 
 INVENTORY = '''
@@ -109,6 +112,55 @@ class H723UartBenchTest(unittest.TestCase):
         run.usb = lambda: 'serial://USB'
         with self.assertRaises(bench.Fail):
             bench.b2(run)
+
+    def test_child_lock_env_delegates_h723_lock_to_subprocesses(self):
+        lock = types.SimpleNamespace(path=Path('C:/hil/state/bench-h723.lock'),
+                                     info=types.SimpleNamespace(token='tok-1234'))
+        env = bench.child_lock_env(lock, base_env={'PATH': '/bin'})
+        self.assertEqual(env['PATH'], '/bin')
+        self.assertEqual(env[OWNER_ENV], 'tok-1234')
+        self.assertEqual(env['DRIVELINK_H723_BENCH_LOCK'], str(lock.path))
+        seen = {}
+
+        def fake_run(argv, **kwargs):
+            seen['env'] = kwargs.get('env')
+            return subprocess.CompletedProcess(argv, 0, '{"ok":true,"data":{}}\n', '')
+
+        args = types.SimpleNamespace(link_probe='link_probe', cli='drivelink-cli', out='.')
+        run = bench.Bench(args, lambda: 'USB', lambda: 'COM3', 56, 57, run=fake_run, sleep=lambda _: None, env=env)
+        run.cli('serial://COM3', 'info')
+        self.assertEqual(seen['env'], env)
+
+    def test_ota_smoke_handles_s3_and_h723_descriptors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            s3_bin = ota_fixture.ota_fixture(11, 's3-cand', 4096, board_id=1, hwcaps_hash=0x12345678)
+            s3_path = Path(directory) / 's3.bin'
+            s3_path.write_bytes(s3_bin)
+            _, s3_hash = ota_smoke.identity(s3_path)
+            self.assertEqual(s3_hash, s3_bin[344:376].hex())
+            s3_wrong = ota_smoke.wrong_board_prefix(s3_bin)
+            self.assertEqual(len(s3_wrong), 512)
+            self.assertEqual(s3_wrong[298], s3_bin[298] ^ 0x80)
+
+            h723_bin = bytearray(2048)
+            off = 0x2cc
+            h723_bin[off:off + 8] = b'DLAPP\0\r\n'
+            h723_bin[off + 8] = 2
+            h723_bin[off + 9] = 3
+            h723_bin[off + 10:off + 12] = (4).to_bytes(2, 'little')
+            h723_bin[off + 56:off + 88] = bytes(range(1, 33))
+            h723_path = Path(directory) / 'h723.bin'
+            h723_path.write_bytes(h723_bin)
+            _, h723_hash = ota_smoke.identity(h723_path)
+            self.assertEqual(h723_hash, bytes(range(1, 33)).hex())
+            h723_wrong = ota_smoke.wrong_board_prefix(bytes(h723_bin))
+            self.assertEqual(len(h723_wrong), 1024)
+            self.assertEqual(h723_wrong[off + 10], h723_bin[off + 10] ^ 0x80)
+
+            unstamped = bytearray(h723_bin)
+            unstamped[off + 56:off + 88] = b'\0' * 32
+            with self.assertRaises(AssertionError):
+                ota_smoke.descriptor_offset(bytes(unstamped))
 
 
 if __name__ == '__main__':

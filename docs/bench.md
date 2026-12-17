@@ -1074,7 +1074,7 @@ at the end, even after a failure:
 
 ```powershell
 python host/test/h723_uart_bench.py --confirm-pins --steps b2,b3,b4,b7 --out C:\hil\state\m14-bench-<date>
-python host/test/h723_uart_bench.py --confirm-pins --steps b5 --baseline <normal app elf> --candidate <candidate elf>
+python host/test/h723_uart_bench.py --confirm-pins --steps b5 --baseline <normal app .bin> --candidate <candidate .bin>
 python host/test/h723_uart_bench.py --confirm-pins --steps b6,b8
 ```
 

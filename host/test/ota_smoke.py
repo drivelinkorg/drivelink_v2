@@ -24,22 +24,61 @@ VDEV_VERSION = (Path(__file__).resolve().parents[2] / 'VERSION').read_text(encod
 
 
 OTA_WRITE_TIMEOUT = 360
+OTA_CHUNK_BYTES = 512
+APP_MAGIC = b'DLAPP\0\r\n'
+APP_DESCRIPTOR_SCAN = 4096
+APP_DESCRIPTOR_SIZE = 104
+APP_FORMAT = 2
+MCU_ESP32S3 = 1
+MCU_STM32H723 = 3
 
 
 class OtaDevice(Device):
-    def reboot(self, save=False, *, probe='ota-status'):
+    def reboot(self, save=False, *, probe='ota-status', timeout=45):
         # The OTA campaign and proxy checks need the running image identity
         # after reboot. A second REBOOT would roll back an unconfirmed image.
-        return super().reboot(save=save, probe=probe)
+        # H723 loader installs and rollbacks copy flash through QSPI NOR, so
+        # allow longer than the default 20 s connect window.
+        if save:
+            self('save')
+        self('reboot')
+        return self.connect(timeout=timeout, probe=probe)
+
+
+def descriptor_offset(data):
+    """Locate and validate the embedded format-2 DLAPP descriptor in an S3 or H723 app image."""
+    if len(data) >= 376 and data[0] == 0xe9:
+        assert struct.unpack_from('<H', data, 12)[0] == 9
+        assert struct.unpack_from('<I', data, 32)[0] == 0xabcd5432
+        assert data[288:298] == APP_MAGIC + bytes((APP_FORMAT, MCU_ESP32S3))
+        assert data[344:376] == data[176:208]
+        return 288
+    prefix = data[:APP_DESCRIPTOR_SCAN]
+    offset = prefix.find(APP_MAGIC)
+    assert offset >= 0 and prefix.find(APP_MAGIC, offset + 1) < 0 and offset + APP_DESCRIPTOR_SIZE <= len(prefix), \
+        'expected one format-2 DriveLink app descriptor in the first 4 KB'
+    desc = data[offset:offset + APP_DESCRIPTOR_SIZE]
+    assert desc[8] == APP_FORMAT and desc[9] == MCU_STM32H723 and any(desc[10:12]), \
+        'expected an STM32H723 format-2 DriveLink app descriptor'
+    assert any(desc[56:88]), 'app descriptor is missing a stamped ELF SHA-256'
+    return offset
 
 
 def identity(image):
     data = Path(image).read_bytes()
-    assert len(data) >= 288 and data[0] == 0xe9 and struct.unpack_from('<H', data, 12)[0] == 9
-    assert struct.unpack_from('<I', data, 32)[0] == 0xabcd5432
-    assert data[288:298] == b'DLAPP\0\r\n\x02\x01'
-    assert data[344:376] == data[176:208]
-    return data, data[344:376].hex()
+    offset = descriptor_offset(data)
+    return data, data[offset + 56:offset + 88].hex()
+
+
+def wrong_board_prefix(data):
+    """Return a minimal chunk-aligned prefix whose descriptor carries a mismatched board_id."""
+    offset = descriptor_offset(data)
+    size = max(OTA_CHUNK_BYTES,
+               ((offset + APP_DESCRIPTOR_SIZE + OTA_CHUNK_BYTES - 1) // OTA_CHUNK_BYTES) * OTA_CHUNK_BYTES)
+    assert size <= len(data)
+    wrong_board = bytearray(data[:size])
+    wrong_board[offset + 10] ^= 0x80
+    return bytes(wrong_board)
 
 
 def run(cli_path, endpoint, baseline, candidate, stack_wait=0):
@@ -72,10 +111,10 @@ def run(cli_path, endpoint, baseline, candidate, stack_wait=0):
         cli('ota-begin', len(b), digest); cli('ota-write', 0, b[:512].hex(), timeout=OTA_WRITE_TIMEOUT)
         partial = cli.reboot()
         assert partial['elf_sha256'] == hash_a and not partial['pending_confirm'] and partial['state'] == 0, partial
-        wrong_board = bytearray(b[:512])
-        wrong_board[298] ^= 0x80
+        wrong_board = wrong_board_prefix(b)
         cli('ota-begin', len(wrong_board), hashlib.sha256(wrong_board).hexdigest())
-        cli('ota-write', 0, wrong_board.hex(), timeout=OTA_WRITE_TIMEOUT)
+        for pos in range(0, len(wrong_board), OTA_CHUNK_BYTES):
+            cli('ota-write', pos, wrong_board[pos:pos + OTA_CHUNK_BYTES].hex(), timeout=OTA_WRITE_TIMEOUT)
         assert cli('ota-finish', code=5)['detail'] == 51
         rejected = cli('ota-status')
         assert rejected['boot_slot'] == rejected['running_slot'] and rejected['elf_sha256'] == hash_a, rejected
