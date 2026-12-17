@@ -1,6 +1,6 @@
 # Bus modules
 
-The bus API that aux link nodes use, and the bus module types
+The bus APIs that aux link nodes and I²C register devices use, and the bus module types
 ([aux controller design](../../../plans/aux_controller/design.md) §4.1, §4.3, §4.8).
 Runtime settings come from the type YAML; there is no Kconfig.
 
@@ -49,6 +49,19 @@ neither blocks nor allocates (SPI queues and fetches with zero timeout); a bus
 on a non-real-time loop may block in `start` for a bounded time (I2C), so the
 result is ready at the next `poll`.
 
+## I²C register devices
+
+[`I2cRegisters`](include/mod_bus/i2c_registers.hpp) is the synchronous
+interface for `imu.bno055`. It supports standalone writes and writes followed
+by repeated-start reads, with the bus clock and timeout. The bus owns the
+address table and rejects the same 7-bit address across both interfaces.
+Acquisition and rollback happen during client startup. A client can service a
+pending bus fault once before loop ticks begin, then retry its initialization
+if recovery succeeds. Recovery reattaches all active clients and drops inactive
+claims once the driver releases their handles. An aborted register transfer with
+both lines released does not open the aux malformed-reply window. That window
+uses aux frame evidence.
+
 ## Hardware buses
 
 Both bus modules use the [shared master interfaces](../bus_master/README.md)
@@ -56,10 +69,14 @@ with the [ESP-IDF backend](../../platforms/esp_idf/bus_master_idf/README.md)
 or the [STM32 backend](../../platforms/stm32/bus_master/README.md).
 Both hold their optional BOOT0 low during operation. At the end of
 module ticks the core measures elapsed runtime. The bus adds the packed
-estimates for every attached node and raises `BusOverloaded` when the sum
+estimates for every attached client and raises `BusOverloaded` when the sum
 exceeds half the remaining period. Sampling continues while armed and the
 condition clears after one second of consecutive in-budget ticks. It blocks
 ARM. Full loop runtime includes exchanges for the overrun diagnostics.
+The BNO055 reads during the regular tick. Its bus credits the smaller of the
+measured and reserved transfer times against the pre-end runtime in its own
+budget check. Excess time, such as clock stretching, still reduces the time
+left for that bus. Startup and paused-action transfers are outside this check.
 
 - **SPI** uses the unit its `unit` names (2 or 3 on the S3: SPI2 or
   SPI3; D-87), one hardware CS per configured slot, with mode 0 at 10 MHz
@@ -76,16 +93,15 @@ ARM. Full loop runtime includes exchanges for the overrun diagnostics.
   slots per unit, and the start timestamp is taken as CS falls. The H723
   reports DMA transfer errors and incomplete RX drains in `DmaErrors`.
 - **I2C** owns the I2C unit its `unit` names (0 or 1 on the S3, 1 to 5 on
-  the H723; `port` before D-87), claimed through the same pool as `imu.bno055`. The
-  conflicting starter reports the unit and current
-  owner's type and instance in `InitFailed`. The blocking driver uses one
-  write–repeated-start–read at the configured clock, 400 kHz by default;
-  the transfer wait is rounded up with an added tick. The timestamp is call
+  the H723; `port` before D-87). The conflicting bus starter reports the
+  unit and current owner's type and instance in `InitFailed`. The blocking
+  driver transfers at the configured clock, 400 kHz by default.
+  The transfer wait is rounded up with an added tick. The timestamp is call
   time plus the platform's call-to-START time
   (`bus_master::kI2cCallToRequestUs`: 33 µs measured on the S3, an
   estimate on the STM32). Estimates count the address and framing bits plus
   130 µs. Aux addresses are 0x08–0x77, excluding the STM32F411 ROM address
-  0x39. Use board pull-ups for an attached aux.
+  0x39. A BNO055 uses 0x28 or 0x29. Use board pull-ups for an attached aux.
 - **I2C recovery** runs on the owning loop. A stuck line raises `BusFault`.
   The bus retains the port claim, closes the controller and uses open-drain GPIO to
   clock up to nine pulses and send STOP when the lines permit. It reopens

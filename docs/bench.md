@@ -990,10 +990,9 @@ idf.py -B build/i2c_100khz -D SDKCONFIG=build/i2c_100khz/sdkconfig -D "SDKCONFIG
 ```
 
 The bare case runs before any wiring, with PB8, PB9, PB12–PB15 and PD10
-checked unconnected. It checks both bus layouts, the IMU with no sensor
-(`InitFailed`, ARM refused) and the shared-unit refusal: on the WeAct, I2C1
-reaches only PB8/PB9, so SET refuses `imu.bno055` on `bus.i2c`'s pins with
-`GpioConflict`.
+checked unconnected. It checks both bus layouts, then adds `imu.bno055` as
+a client of `bus.i2c` on I2C1 (PB9 SDA and PB8 SCL). The bus starts and the
+IMU reports `InitFailed` with no sensor fitted. ARM is refused.
 
 ```powershell
 python host/test/aux_hil_bench.py --cli <cli> --main h723 --case bare --out build/hil/m11-bare

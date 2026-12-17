@@ -26,7 +26,13 @@ bool validInputPin(uint8_t pin) { return pin < 49; }
 bool validOutputPin(uint8_t pin) { return validInputPin(pin); }
 core_os::Err invalidPinError() { return kDriverError; }
 core_os::Err unavailablePortError() { return kUnavailablePort; }
-void sleepMs(uint32_t ms) { i2c.slept_ms += ms; }
+void sleepMs(uint32_t ms)
+{
+    i2c.slept_ms += ms;
+    if (i2c.sleep) {
+        i2c.sleep(ms);
+    }
+}
 const int64_t kI2cCallToRequestUs = 33;
 Boot0::~Boot0() = default;
 core_os::Err Boot0::holdLow(uint8_t) { return core_os::kOk; }
@@ -127,13 +133,17 @@ core_os::Err I2cMaster::remove(Device &device)
 {
     if (device.ready()) {
         i2c.calls.push_back({I2cOperation::Remove, *static_cast<const uint8_t *>(device.m_handle)});
+        if (i2c.remove_errors != 0U) {
+            --i2c.remove_errors;
+            return fake_bus_master::kDriverError;
+        }
         device.m_handle = nullptr;
     }
     return core_os::kOk;
 }
 
 core_os::Err I2cMaster::transfer(const Device &device, std::span<const uint8_t> tx,
-                                std::span<uint8_t> rx, uint16_t, int64_t *called_at_us,
+                                std::span<uint8_t> rx, uint16_t timeout_ms, int64_t *called_at_us,
                                 I2cDriverCounts *counts)
 {
     if (counts != nullptr) {
@@ -143,12 +153,16 @@ core_os::Err I2cMaster::transfer(const Device &device, std::span<const uint8_t> 
         return kDriverError;
     }
     i2c.writes.emplace_back(tx.begin(), tx.end());
+    i2c.timeout_ms = timeout_ms;
     i2c.low_lines = i2c.low_after_transfer;
     if (i2c.transfer_error == core_os::kOk) {
-        std::ranges::fill(rx, kI2cReplyByte);
         if (called_at_us != nullptr) {
             *called_at_us = kI2cCallUs;
         }
+        if (i2c.transfer) {
+            return i2c.transfer(*static_cast<const uint8_t *>(device.m_handle), tx, rx);
+        }
+        std::ranges::fill(rx, kI2cReplyByte);
     }
     return i2c.transfer_error;
 }

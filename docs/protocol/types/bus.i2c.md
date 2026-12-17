@@ -4,7 +4,7 @@
 
 Type id `0x41`. Loops: non_realtime.
 
-I2C master for aux links. Each node claims one 7-bit address.
+I2C master shared by aux links and BNO055 sensors. Each device claims one 7-bit address.
 
 ## Params
 

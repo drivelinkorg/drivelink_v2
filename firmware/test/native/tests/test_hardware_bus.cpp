@@ -26,7 +26,7 @@
 #include "mod_aux_link/module.hpp"
 #include "mod_bus/i2c_ports.hpp"
 #include "mod_bus/modules.hpp"
-#include "mod_imu_bno055/bus.hpp"
+#include "mod_bus/i2c_registers.hpp"
 #include "stm32_usart/usart.hpp"
 
 namespace {
@@ -428,24 +428,6 @@ TEST_CASE("I2C port claims report the owner and release after setup failure")
     CHECK(conflict == 0);
 }
 
-TEST_CASE("The IMU uses the shared I2C port pool")
-{
-    constexpr uint16_t owner = mod_bus::i2cOwner(0x41, 7);
-    const mod_imu_bno055::BusConfig config{.unit= 1, .sda = 4, .scl = 5};
-    uint16_t conflict = 0;
-    core_os::Err err = 0;
-    {
-        mod_bus::I2cPortClaim bus;
-        REQUIRE(bus.acquire(mod_bus::sharedI2cPorts(), 1, owner, conflict));
-        CHECK_FALSE(mod_imu_bno055::openBus(config, err, 5, &conflict));
-        CHECK(err != 0);
-        CHECK(conflict == owner);
-    }
-    CHECK(mod_imu_bno055::openBus(config, err, 5, &conflict) != nullptr);
-    CHECK(err == 0);
-    CHECK(conflict == 0);
-}
-
 TEST_CASE("Failed I2C driver initialization releases its port before returning")
 {
     mod_bus::I2cPortPool pool;
@@ -517,90 +499,125 @@ TEST_CASE("RAM estimate: the H723 bus layout fits the heap left by the factory l
     CHECK(added < kH723FactoryFreeBytes - config.ram.reserve_bytes);
 }
 
-// -- the BNO055's shared I2C master adapter (D-165) --------------------------
-
-namespace {
-
-struct Bno055Adapter {
-    Bno055Adapter()
-    {
-        fake_bus_master::i2c = {};
-        mod_imu_bno055::setBusBoard(drivelink::hwcaps::kBoardEsp32s3Devkit, drivelink::hwcaps::pin_group::kAll);
-    }
-};
-
-} // namespace
-
-TEST_CASE("The BNO055 adapter opens the master, adds the device and adapts reads, writes and delays")
+TEST_CASE("Register clients share the controller, address claims and settings with aux exchanges")
 {
     using namespace fake_bus_master;
     using enum I2cOperation;
-    Bno055Adapter adapter;
-    const mod_imu_bno055::BusConfig config{.unit = 1, .sda = 4, .scl = 5, .address = 0x29, .hz = 100'000};
-    core_os::Err err = -1;
-    uint16_t conflict = 7;
-    auto bus = mod_imu_bno055::openMasterBus(config, err, 3, &conflict);
-    REQUIRE(bus != nullptr);
-    CHECK(err == core_os::kOk);
-    CHECK(conflict == 0);
-    CHECK(i2c.calls == std::vector<I2cCall>{{Open}, {Add, 0x29}});
+    namespace d = defs::bus_i2c;
+    BusFixture fixture(mod_bus::kI2cType, false, {{d::kUnit, 1}, {d::kSda, 4}, {d::kScl, 5},
+                                               {d::kClockHz, 100'000}, {d::kTimeoutMs, 16}});
+    auto *registers = static_cast<mod_bus::I2cRegisters *>(
+        fixture.instance->queryInterface(mod_bus::kI2cRegistersInterface));
+    REQUIRE(registers != nullptr);
+    auto &aux = *fixture.bus;
+    REQUIRE(aux.attach(0x08));
+    REQUIRE(registers->attachRegisters(0x29, 54) == core_os::kOk);
+    CHECK_FALSE(aux.attach(0x29));
+    CHECK(registers->attachRegisters(0x08, 54) != core_os::kOk);
+    CHECK(i2c.calls == std::vector<I2cCall>{{Open}, {Add, 0x08}, {Add, 0x29}});
     CHECK(i2c.opened_unit == 1);
-    CHECK(i2c.opened_sda == 4);
-    CHECK(i2c.opened_scl == 5);
     CHECK(i2c.added_hz == 100'000U);
 
+    const std::array<uint8_t, 1> reg{0x08};
     std::array<uint8_t, 54> sample{};
-    CHECK(bus->read(0x08, sample) == core_os::kOk);
-    CHECK(sample[53] == kI2cReplyByte);
-    const std::array<uint8_t, 2> bytes{0x11, 0x22};
-    CHECK(bus->write(0x3D, bytes) == core_os::kOk);
-    REQUIRE(i2c.writes.size() == 2U);
-    CHECK(i2c.writes[0] == std::vector<uint8_t>{0x08});
-    CHECK(i2c.writes[1] == std::vector<uint8_t>{0x3D, 0x11, 0x22});
+    CHECK(registers->transferRegisters(0x29, reg, sample) == core_os::kOk);
+    CHECK(sample.back() == kI2cReplyByte);
+    CHECK(i2c.timeout_ms == 16);
+    const std::array<uint8_t, 3> write{0x55, 0x11, 0x22};
+    CHECK(registers->transferRegisters(0x29, write, {}) == core_os::kOk);
+    REQUIRE(aux.start(0x08, kRequest, kRequest.size()));
+    CHECK(aux.poll(0x08).status == ExchangeStatus::Done);
+    CHECK(i2c.timeout_ms == 16);
+    CHECK(i2c.writes == std::vector<std::vector<uint8_t>>{{0x08}, {0x55, 0x11, 0x22}, {1, 2, 3, 4}});
 
-    std::array<uint8_t, 55> too_long{};
-    CHECK(bus->read(0x08, too_long) == bus_master::invalidPinError());
-    CHECK(bus->read(0x08, {}) == bus_master::invalidPinError());
-    std::array<uint8_t, 23> too_many{};
-    CHECK(bus->write(0x55, too_many) == bus_master::invalidPinError());
-    CHECK(i2c.writes.size() == 2U);
-
-    bus->delayMs(19);
-    CHECK(i2c.slept_ms == 19U);
-    bus.reset();
-    CHECK(i2c.calls == std::vector<I2cCall>{{Open}, {Add, 0x29}, {Remove, 0x29}, {Close}});
+    registers->detachRegisters(0x29);
+    CHECK(aux.attach(0x29)); // failed consumer startup can release the address and its reservation
 }
 
-TEST_CASE("The BNO055 adapter refuses a config the board refuses")
+TEST_CASE("A failed I2C startup rollback releases its address when removal succeeds")
 {
     using namespace fake_bus_master;
-    Bno055Adapter adapter;
-    core_os::Err err = 0;
-    const mod_imu_bno055::BusConfig same_pins{.unit = 0, .sda = 4, .scl = 4};
-    CHECK(mod_imu_bno055::openMasterBus(same_pins, err) == nullptr);
-    CHECK(err == bus_master::invalidPinError());
-    const mod_imu_bno055::BusConfig slow{.unit = 0, .sda = 4, .scl = 5, .hz = 50'000};
-    CHECK(mod_imu_bno055::openMasterBus(slow, err) == nullptr);
-    CHECK(err == bus_master::invalidPinError());
-    CHECK(i2c.calls.empty());
+    using enum I2cOperation;
+    I2cFixture fixture;
+    auto &aux = *fixture.bus;
+    auto *registers = static_cast<mod_bus::I2cRegisters *>(
+        fixture.instance->queryInterface(mod_bus::kI2cRegistersInterface));
+    REQUIRE(registers != nullptr);
+    REQUIRE(aux.attach(0x08));
+    REQUIRE(registers->attachRegisters(0x28, 54) == core_os::kOk);
+
+    i2c.calls.clear();
+    i2c.remove_errors = 1;
+    registers->detachRegisters(0x28);
+    CHECK(i2c.calls == std::vector<I2cCall>{{Remove, 0x28}});
+
+    SUBCASE("next claimant retries the rollback during startup") {
+        REQUIRE(aux.attach(0x28));
+        CHECK(i2c.calls == std::vector<I2cCall>{{Remove, 0x28}, {Remove, 0x28}, {Add, 0x28}});
+    }
+    SUBCASE("recovery keeps live peers and drops the rolled-back peer") {
+        fixture.tick(core_os::nowUs());
+        CHECK(i2c.calls == std::vector<I2cCall>{{Remove, 0x28}, {Remove, 0x08}, {Remove, 0x28},
+                                                {Close}, {Open}, {Add, 0x08}});
+        REQUIRE(aux.attach(0x28));
+        REQUIRE(aux.start(0x08, kRequest, kRequest.size()));
+        CHECK(aux.poll(0x08).status == ExchangeStatus::Done);
+    }
 }
 
-TEST_CASE("A unit bus.i2c holds refuses the BNO055 adapter and names the owner")
+TEST_CASE("Register errors leave working aux exchanges running and both clients recover after stuck lines")
 {
     using namespace fake_bus_master;
-    I2cFixture fixture(1); // bus.i2c instance 0 on unit 1
-    Bno055Adapter adapter;
-    const mod_imu_bno055::BusConfig config{.unit = 1, .sda = 6, .scl = 7};
-    core_os::Err err = 0;
-    uint16_t conflict = 0;
-    CHECK(mod_imu_bno055::openMasterBus(config, err, 2, &conflict) == nullptr);
-    CHECK(err == bus_master::unavailablePortError());
-    CHECK(conflict == mod_bus::i2cOwner(defs::bus_i2c::kDesc.type_id, 0));
-    CHECK(mod_bus::i2cConflict(config.unit, conflict) == (0x0001'0000U | conflict));
-    CHECK(i2c.calls.empty());
+    using enum I2cOperation;
+    I2cFixture fixture;
+    auto *registers = static_cast<mod_bus::I2cRegisters *>(
+        fixture.instance->queryInterface(mod_bus::kI2cRegistersInterface));
+    REQUIRE(registers != nullptr);
+    auto &aux = *fixture.bus;
+    REQUIRE(aux.attach(0x08));
+    REQUIRE(registers->attachRegisters(0x28, 54) == core_os::kOk);
+    const std::array<uint8_t, 1> reg{0x08};
+    std::array<uint8_t, 54> sample{};
 
-    // Another unit is free.
-    const mod_imu_bno055::BusConfig other{.unit = 0, .sda = 6, .scl = 7};
-    CHECK(mod_imu_bno055::openMasterBus(other, err, 2, &conflict) != nullptr);
-    CHECK(err == core_os::kOk);
+    i2c.transfer_error = kAborted;
+    CHECK(registers->transferRegisters(0x28, reg, sample) == kAborted);
+    i2c.transfer_error = core_os::kOk;
+    REQUIRE(aux.start(0x08, kRequest, kRequest.size()));
+    CHECK(aux.poll(0x08).status == ExchangeStatus::Done);
+    // Malformed aux replies alone should not reopen the controller after a sensor NACK.
+    aux.checkedReply(0x08, false);
+    fixture.tick(core_os::nowUs() + 500'000);
+    fixture.tick(core_os::nowUs() + 1'000'000);
+    CHECK(i2c.calls == std::vector<I2cCall>{{Open}, {Add, 0x08}, {Add, 0x28}});
+
+    i2c.low_lines = 1;
+    CHECK(registers->transferRegisters(0x28, reg, sample) != core_os::kOk);
+    CHECK_FALSE(aux.start(0x08, kRequest, kRequest.size()));
+    fixture.tick(core_os::nowUs() + 1'500'000);
+    CHECK(i2c.calls == std::vector<I2cCall>{{Open}, {Add, 0x08}, {Add, 0x28}, {Remove, 0x08}, {Remove, 0x28},
+                                            {Close}, {Clear}, {Open}, {Add, 0x08}, {Add, 0x28}});
+    CHECK(registers->transferRegisters(0x28, reg, sample) == core_os::kOk);
+    REQUIRE(aux.start(0x08, kRequest, kRequest.size()));
+    CHECK(aux.poll(0x08).status == ExchangeStatus::Done);
+    aux.checkedReply(0x08, false);
+    fixture.tick(core_os::nowUs() + 2'000'000);
+    fixture.tick(core_os::nowUs() + 3'000'000);
+    CHECK(std::ranges::count(i2c.calls, I2cCall{Open}) == 3); // valid register replies leave aux frame recovery active
+}
+
+TEST_CASE("Bus budget credits the nominal sample once and keeps excess transfer time")
+{
+    mod_bus::BusBudget budget;
+    budget.set(0x08, 1'128);
+    budget.set(0x28, 1'420);
+    budget.beginTick();
+    budget.accountInTick(0x28, 1'420);
+    CHECK_FALSE(budget.overloaded(10'000, 6'324)); // 2,548 us is exactly half the time left
+    CHECK(budget.overloaded(10'000, 6'326));
+
+    budget.beginTick();
+    budget.accountInTick(0x28, 1'800);
+    CHECK(budget.overloaded(10'000, 6'704)); // clock stretching leaves 380 us in measured runtime
+    budget.beginTick();
+    CHECK(budget.overloaded(10'000, 6'324)); // credit is local to the tick
 }

@@ -237,6 +237,32 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
 - **Run.** Use normal firmware with the measurement scale parameters and a real BNO055 in NDOF. With the device disarmed and the sensor stationary, record a fresh `gravity.z` sample with the Z axis vertical and set `calibration.gravity_scale_z` to 2. Check fresh samples, SAVE, reboot, and check again. Change the divisor in RAM and REVERT. Restore the original divisors, subscription group and layout afterward.
 - **Pass.** `gravity.z` is half the baseline within stationary sensor variation, including after SAVE/reboot and again after REVERT. X/Y gravity and the fused orientation still track the same stationary pose. On riggu, compare repeated marked turns with gyro Z at unity and with the measured divisor. The scaled integral should agree with the physical turn within repeatability before switching the EKF back to `/imu`.
 
+### Shared BNO055 and aux I2C bus (#153)
+
+- **Deferred.** A physical BNO055 is unavailable. The H723 bare case also
+  needs the M11 aux harness disconnected and approval for the direct run.
+  The S3 bare IMU regression needs COM3 returned to its main-controller
+  firmware and its bare inventory pins verified unconnected.
+- **Aux link prerequisite.** Recheck the connected H723 and COM3 aux before
+  trying the shared sensor case. The 2026-12-17 aux-only check on the H723's
+  installed firmware never reached cyclic and restored the saved layout.
+- **Run.** Verify the sensor by itself on `bus.i2c` using F6. Then, under
+  the bench lock and with the motor and driver supply off, use one
+  `bus.i2c` for `link.aux` and `imu.bno055` on the same non-real-time
+  loop. Use distinct addresses and the clock the aux image expects. Follow
+  the [bench rules](../docs/bench.md#hil-pin-approval).
+- **Pass.** Record fresh finite IMU samples, advancing aux good-cycle
+  counts with no unexpected lost cycles, loop max runtime and overruns,
+  and bus diagnostics over a stable run. There should be no `BusFault`
+  or `BusOverloaded` at the accepted clock and loop rate. Disarmed
+  calibration and mode changes work, and cleanup restores the saved
+  layout. On the bare H723, `bus.i2c` runs and an absent BNO055 reports
+  `InitFailed` with ARM refused.
+- **Startup recovery.** On each main board, confirm that an approved transient
+  SDA hold during the first probe can clear before startup finishes and that
+  the IMU publishes on the first loop tick. A hold that survives the startup
+  recovery attempt still prevents ARM, and the failed IMU releases its claim.
+
 ### GUI calibration and orientation (H2f)
 
 - **Run.** In PowerShell, substitute the binary path and hardware-specific values. Use normal firmware and the real `imu.bno055` on the sensor loop in NDOF with no unsaved changes. Substitute its ref if different from `48:0`. The dry run passed on vdev with a calibrated `imu.mock` (`_IMU=114:0`, `_CAL_WAIT=30`).
@@ -439,7 +465,7 @@ ESP-IDF backends and record the firmware revision and evidence in the
 | SPI cyclic exchange and teardown | Aux Phase 12 / HIL Phase E, with the two S3 endpoints and a qualified digital fixture | Decode valid cyclic replies. On aligned clocks, match each reported CS timestamp to the falling edge for its own exchange and record the timing error and fixture resolution. Tear down with a transfer pending. The driver relinquishes DMA storage before device removal, and the bus starts and exchanges again. |
 | I2C absent peer | Aux Phase 12 / HIL Phase E | An absent address increments the abort count while a healthy peer keeps exchanging with zero unexpected losses. Clear and reopen counts stay unchanged. |
 | I2C held line | Aux Phase 12 / HIL Phase E | Hold SDA and SCL separately. Each raises the bus fault and triggers bounded clear attempts. After release, the controller reopens, reattaches its peers and resumes cyclic traffic. Capture the clear waveform and record recovery and reopen counts. |
-| BNO055 samples and shared port claim | Next physical BNO055 session, using the [BNO055 setup](#bno055-and-gui-calibration) | Receive fresh, finite NDOF samples. Configure the aux I2C bus first and the IMU second on the same controller port with distinct GPIO pairs. The IMU refuses to start and reports the port and the aux bus's type and instance. Release the aux bus's claim and verify the IMU starts and samples again. |
+| BNO055 samples | Next physical BNO055 session | See the [shared I2C criteria](#shared-bno055-and-aux-i2c-bus-153). |
 
 ### M4b2 aux link v3 on the devkit pair
 
@@ -541,6 +567,11 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-17, #153 setup repurposed the S3 on COM3 as a 400 kHz I2C aux
+(`246439ef`, build `0906f45e`, address `0x28`) for the H723. Its previous
+flash contents were backed up before programming. The hardware log links
+the flash and startup evidence.
 
 On 2026-12-17, M14 Part 2 (`multi_controller-phase-m14`, `76894409`) left
 the WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`) on confirmed
@@ -1016,10 +1047,9 @@ in `C:\hil\state\m11-bench-20261217\` ([hardware log](hardware-log.md)):
 - **M11-RESTORE (B6): PASS.** H723 verified on confirmed normal `b4b7243e`
   (`4f27ca0b687d4dec`, slot 0), saved 1000/100 Hz loops-only layout, disarmed;
   COM5 restored to production `aux-spi`.
-- **Deferred: BNO055 reads on the H723.** No sensor is on hand. Run them in
-  HIL Phase D or the next session with a physical BNO055 (pass criteria:
-  stationary quaternion/gravity/temperature readback, calibration and
-  SAVE/reboot persistence as in F6).
+- **Deferred: BNO055 reads on the H723.** See the
+  [shared I2C criteria](#shared-bno055-and-aux-i2c-bus-153) and F6 for
+  calibration and SAVE/reboot persistence.
 - **Deferred: S3 BNO055 adapter regression.** The main S3 (`5B5E053328`) was
   absent during B6. Run `python tools/hil.py run --suite bare --only test_imu`
   on the main S3 at the next S3 bare run (pass criteria: `test_imu_mock` and

@@ -1,5 +1,8 @@
 #include "doctest.h"
+#include "fake_bus_master.hpp"
 #include "fake_imu_bus.hpp"
+#include "mod_aux_link/module.hpp"
+#include "mod_bus/modules.hpp"
 #include "mod_imu_bno055/driver.hpp"
 #include "mod_imu_bno055/modules.hpp"
 #include "mod_mock/modules.hpp"
@@ -11,6 +14,10 @@
 #include "core_os/native_diag.hpp"
 #include "core_os/native_kv.hpp"
 #include "drivelink/protocol/gen/type_imu_bno055.hpp"
+#include "drivelink/protocol/gen/type_bus_i2c.hpp"
+#include "drivelink/protocol/gen/type_fusion_mock.hpp"
+#include "drivelink/protocol/gen/type_link_aux.hpp"
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <limits>
@@ -26,22 +33,33 @@ struct Manual {
 };
 struct DriverFixture {
     Manual manual;
-    core_os::Err err = 0;
-    std::unique_ptr<Bus> bus = openBus({.sda=8,.scl=9}, err);
-    Driver driver{*bus};
     fake_imu_bus::Device &device = fake_imu_bus::devices[0];
+    Driver driver{device};
 };
 struct Fixture {
     Manual manual;
     core_os::KvStore store;
-    const std::array<const core::ModuleType *,2> types{mod_mock::kTypes[2], &mod_imu_bno055::kType};
+    const std::array<const core::ModuleType *, 5> types{
+        mod_mock::kTypes[2], mod_mock::kTypes[3], &mod_imu_bno055::kType, &mod_bus::kI2cType, &mod_aux_link::kAuxLinkType};
     std::unique_ptr<core::Core> c;
     uint8_t type = 114;
-    explicit Fixture(bool real = false, std::vector<core::ParamPair> extra = {}, uint8_t sys_error = 0) : type(real ? 48 : 114) {
-        std::array<core::persist::StoredInstance,2> layout{};
+    explicit Fixture(bool real = false, std::vector<core::ParamPair> extra = {}, uint8_t sys_error = 0,
+                     bool aux = false, bool legacy = false) : type(real ? 48 : 114) {
+        namespace bus = defs::bus_i2c;
+        namespace imu = defs::imu_bno055;
+        namespace link = defs::link_aux;
+        namespace fusion = defs::fusion_mock;
+        std::vector<core::persist::StoredInstance> layout(2);
         layout[0] = {5,1,255,"sensor",{{1,100},{2,0}}};
         layout[1] = {type,0,1,"imu",std::move(extra)};
-        if (real) { layout[1].pairs.push_back({1,8}); layout[1].pairs.push_back({2,9}); layout[1].pairs.push_back({7,0}); }
+        if (real && !legacy) {
+            layout[1].pairs.push_back({imu::kBus, defs::wiringRef(bus::kTypeId, 0)});
+            layout.push_back({bus::kTypeId,0,1,"bus",{{bus::kUnit,0},{bus::kSda,8},{bus::kScl,9}}});
+        }
+        if (aux) {
+            layout.push_back({link::kTypeId,0,1,"aux",{{link::kBus,defs::wiringRef(bus::kTypeId,0)},{link::kNodeId,0x08}}});
+            layout.push_back({fusion::kTypeId,0,1,"consumer",{{fusion::kImu,defs::sourceRef(imu::kTypeId,0,imu::kYaw)}}});
+        }
         REQUIRE(core::persist::saveConfig(store,1,layout,{}).ok());
         fake_imu_bus::devices[0].regs[0x3A] = sys_error;
         if (sys_error) { fake_imu_bus::devices[0].regs[0x39] = 1; }
@@ -53,6 +71,12 @@ struct Fixture {
         REQUIRE(c->init(types).ok()); REQUIRE(c->boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok()); REQUIRE(c->start().ok());
     }
     void tick() { c->loop(1).runTick(1); }
+    bool releasedAddress(uint8_t address) {
+        using namespace fake_bus_master;
+        const auto last = std::find_if(i2c.calls.rbegin(), i2c.calls.rend(),
+                                       [&](const I2cCall &call) { return call.address == address; });
+        return last != i2c.calls.rend() && last->operation == I2cOperation::Remove;
+    }
     uint32_t get(uint16_t id) {
         core::Ref ref{type,0,id}; uint32_t value=0;
         REQUIRE(c->params().get({&ref,1},{&value,1}).ok()); return value;
@@ -120,7 +144,7 @@ TEST_CASE("IMU bounded missing sensor wrong identity NACK and page errors") {
     CHECK(f.driver.init()!=0); CHECK(f.device.transfers<=14); CHECK(f.device.now_ms<=700);
 }
 
-TEST_CASE("IMU calibration register order restore errors and independent buses") {
+TEST_CASE("IMU calibration register order restore errors and independent devices") {
     DriverFixture f; REQUIRE(f.driver.init()==0); REQUIRE(f.driver.setMode(12)==0);
     Calibration cal; REQUIRE(decodeCalibration(blob(),cal));
     cal.values[0]=-123; cal.values[7]=234; cal.values[4]=-345; cal.values[3]=456;
@@ -131,10 +155,8 @@ TEST_CASE("IMU calibration register order restore errors and independent buses")
     CHECK(f.driver.readCalibration(read)==f.device.error); CHECK(read.values[0]==999); CHECK(f.driver.mode()==12);
     f.device.fail_read_reg=-1; f.device.fail_write_reg=0x55;
     CHECK(f.driver.applyCalibration(cal)==f.device.error); CHECK(f.driver.mode()==12); CHECK(f.device.bad_timing==0);
-    core_os::Err err=0; CHECK_FALSE(openBus({.sda=10,.scl=11},err)); CHECK(err==-106);
-    auto other=openBus({.unit=1,.sda=10,.scl=11},err); REQUIRE(other); Driver second(*other);
+    Driver second(fake_imu_bus::devices[1]);
     REQUIRE(second.init()==0); REQUIRE(second.setMode(8)==0); CHECK(f.driver.mode()==12);
-    other.reset(); CHECK_FALSE(fake_imu_bus::devices[1].open);
 }
 
 TEST_CASE("IMU mock actions persist through SAVE and reboot and reject malformed data") {
@@ -162,7 +184,7 @@ TEST_CASE("IMU real module stale values recovery and restore failure") {
     device.fail_read_reg=-1; f.tick(); CHECK(f.signal(283)==1); CHECK(f.signal(285)==count+1);
     core::ActionOut out; auto bytes=blob(); REQUIRE(f.action(kCalibrationWrite,out,bytes).ok()); REQUIRE(f.c->save().ok());
     f.reboot(); CHECK(f.c->instancesFailed()==0); CHECK(f.get(66)==123); CHECK(device.regs[0x55]==123);
-    device.fail_write_reg=0x55; f.reboot(); CHECK(f.c->instancesFailed()==1); CHECK_FALSE(device.open);
+    device.fail_write_reg=0x55; f.reboot(); CHECK(f.c->instancesFailed()==1); CHECK(f.releasedAddress(0x28));
     CHECK(f.c->arm().detail==core::Detail::StartFailed);
 }
 
@@ -373,7 +395,7 @@ TEST_CASE("IMU ignores reserved OPR_MODE bits") {
 TEST_CASE("IMU initialization health errors gate ARM and readiness waits are bounded") {
     SUBCASE("core start failure") {
         Fixture f(true,{},7); CHECK(f.c->instancesFailed()==1);
-        CHECK(f.c->arm().detail==core::Detail::StartFailed); CHECK_FALSE(fake_imu_bus::devices[0].open);
+        CHECK(f.c->arm().detail==core::Detail::StartFailed); CHECK(f.releasedAddress(0x28));
     }
     SUBCASE("initializing status cannot wait indefinitely") {
         DriverFixture f; f.device.regs[0x39]=3;
@@ -381,46 +403,99 @@ TEST_CASE("IMU initialization health errors gate ARM and readiness waits are bou
     }
 }
 
-TEST_CASE("IMU supported bus settings fit the bounded transfer policy") {
-    const auto &s3 = drivelink::hwcaps::kBoardEsp32s3Devkit;
-    BusConfig c{.sda=8,.scl=9}; CHECK(validBusConfig(c, s3));
-    for (auto hz : {100000U,400000U}) {
-        for (auto timeout : {10U,20U}) { c.hz=hz; c.timeout_ms=timeout; CHECK(validBusConfig(c, s3)); }
-    }
-    c.hz=10000; CHECK_FALSE(validBusConfig(c, s3)); c.hz=400001; CHECK_FALSE(validBusConfig(c, s3)); c.hz=400000;
-    for (auto timeout : {0U,1U,9U,21U}) { c.timeout_ms=timeout; CHECK_FALSE(validBusConfig(c, s3)); }
+TEST_CASE("IMU saved before the shared bus can be repaired in place") {
+    namespace imu = defs::imu_bno055;
+    namespace bus = defs::bus_i2c;
+    Fixture f(true, {{1, 8}, {2, 9}, {4, 400'000}, {5, 10}, {7, 0}, {imu::kAddress, 0x29},
+                     {imu::kStartupMode, 8}, {imu::kCalibrationValid, 1}, {imu::kCalibrationAccelX, 123}},
+              0, false, true);
+    CHECK(f.c->instancesFailed() == 1);
+    CHECK(f.c->arm().detail == core::Detail::StartFailed);
+    CHECK(f.get(imu::kBus) == defs::kUnwired);
+    CHECK(f.get(imu::kCalibrationAccelX) == 123);
+    uint8_t instance = 0;
+    REQUIRE(f.c->addInstance(bus::kTypeId, 1, "bus", instance).ok());
+    const core::SetEntry config[]{
+        {{bus::kTypeId, instance, bus::kUnit}, 0},
+        {{bus::kTypeId, instance, bus::kSda}, 8},
+        {{bus::kTypeId, instance, bus::kScl}, 9},
+        {{imu::kTypeId, 0, imu::kBus}, defs::wiringRef(bus::kTypeId, instance)},
+    };
+    std::array<uint32_t, std::size(config)> applied{};
+    REQUIRE(f.c->params().set(config, applied).accepted());
+    REQUIRE(f.c->save().ok());
+    f.reboot();
+    REQUIRE(f.c->instancesFailed() == 0);
+    f.tick();
+    CHECK(f.signal(imu::kValid) == 1);
+    CHECK(f.signal(imu::kActualMode) == 8);
+    CHECK(f.get(imu::kAddress) == 0x29);
+    CHECK(f.get(imu::kCalibrationAccelX) == 123);
+    CHECK(fake_imu_bus::devices[1].regs[0x55] == 123);
 }
 
-TEST_CASE("IMU bus pins and port come from the board") {
-    namespace hw = drivelink::hwcaps;
-    const auto &s3 = hw::kBoardEsp32s3Devkit;
-    BusConfig c{.sda=8,.scl=9};
-    c.unit = 1; CHECK(validBusConfig(c, s3));
-    c.unit = 2; CHECK_FALSE(validBusConfig(c, s3)); // the S3 has I2C0 and I2C1
-    c.unit = 0;
-    for (uint8_t pin : {19, 20, 22, 30, 43, 44, 49, 255}) { // USB, absent, flash, link only, past the MCU, none
-        CAPTURE(pin);
-        c.sda = pin; CHECK_FALSE(validBusConfig(c, s3));
-        c.sda = 8; c.scl = pin; CHECK_FALSE(validBusConfig(c, s3));
-        c.scl = 9;
+TEST_CASE("BNO055 startup services a stuck I2C bus before the first tick") {
+    using namespace fake_bus_master;
+    using enum I2cOperation;
+    namespace imu = defs::imu_bno055;
+    Fixture f(true, {}, 0, true);
+    i2c.calls.clear();
+    i2c.low_lines = bus_master::kSdaLow;
+
+    SUBCASE("the transient hold releases during the probe retries") {
+        i2c.sleep = [](uint32_t ms) {
+            for (auto &device : fake_imu_bus::devices) { device.delayMs(ms); }
+            if (ms == 50) { i2c.low_lines = 0; }
+        };
+        f.reboot();
+        REQUIRE(f.c->instancesFailed() == 0);
+        CHECK(std::ranges::count(i2c.calls, I2cCall{Clear}) == 1);
+        CHECK(std::ranges::count(i2c.calls, I2cCall{Open}) == 2);
+        f.tick();
+        CHECK(f.signal(imu::kValid) == 1);
     }
-    c.scl = 8; CHECK_FALSE(validBusConfig(c, s3));
-    c.scl = 9;
+    SUBCASE("a persistent hold still fails startup and releases the address") {
+        i2c.clear_result = {kTimeout, bus_master::kSdaLow};
+        f.reboot();
+        CHECK(f.c->instancesFailed() == 1);
+        CHECK(f.releasedAddress(0x28));
+        CHECK(std::ranges::count(i2c.calls, I2cCall{Clear}) == 1);
+        CHECK(std::ranges::count(i2c.calls, I2cCall{Open}) == 1);
+    }
+}
 
-    // Pin groups: closed unless the device opened them.
-    c.sda = 33; c.scl = 26;
-    CHECK_FALSE(validBusConfig(c, s3));
-    CHECK_FALSE(validBusConfig(c, s3, hw::pin_group::kPsram));
-    CHECK(validBusConfig(c, s3, hw::pin_group::kNone));
-    c.sda = 8; c.scl = 9;
+TEST_CASE("BNO055 samples reach consumers in the same tick and paused actions respect the aux loop") {
+    namespace fusion = defs::fusion_mock;
+    Fixture f(true, {}, 0, true);
+    REQUIRE(f.c->instancesFailed() == 0);
+    CHECK(f.c->loop(1).refusesPauseWhileArmed());
+    fake_imu_bus::put16(fake_imu_bus::devices[0], 0x1A, 900);
+    f.tick();
+    const auto *consumer = f.c->findRecord(fusion::kTypeId, 0);
+    REQUIRE(consumer != nullptr);
+    const auto combined = consumer->itemIndex(fusion::kCombined);
+    REQUIRE(combined != core::detail::kNoItem);
+    CHECK(core::loadValue(defs::ValueType::F32, consumer->bindings[combined].ptr) == std::bit_cast<uint32_t>(1.0F));
 
-    // A fixed-function MCU: the port must be an I2C unit both pins serve.
-    const auto &h7 = hw::kBoardWeactMiniStm32h723;
-    BusConfig f{.unit=1, .sda=hw::stm32Pin('B', 7), .scl=hw::stm32Pin('B', 6)};
-    CHECK_FALSE(validBusConfig(f, h7)); // PB6 is the OSPI flash's chip select
-    f.sda = hw::stm32Pin('B', 9); f.scl = hw::stm32Pin('B', 8);
-    CHECK(validBusConfig(f, h7)); // I2C1 on PB8/PB9 (the camera header)
-    f.unit = 2; CHECK_FALSE(validBusConfig(f, h7));
+    const uint16_t actions[]{kCalibrationWrite, kCalibrationRead, kCalibrationApply, kSetMode};
+    const auto bytes = blob();
+    core::ActionArgs args;
+    args.blob = bytes;
+    args.values[0] = 12;
+    core::ActionOut out;
+    const auto transfers = fake_bus_master::i2c.writes.size();
+    f.c->params().setArmed(true);
+    for (const uint16_t id : actions) {
+        const auto refused = f.c->runAction({f.type, 0, id}, args, out);
+        CHECK(refused.result == core::Result::Armed);
+        CHECK(refused.detail == core::Detail::LockedWhileArmed);
+    }
+    CHECK(fake_bus_master::i2c.writes.size() == transfers);
+    f.c->params().setArmed(false);
+    REQUIRE(f.action(kCalibrationWrite, out, bytes).ok());
+    REQUIRE(f.action(kCalibrationApply, out).ok());
+    REQUIRE(f.action(kCalibrationRead, out).ok());
+    CHECK(f.action(kSetMode, out, {}, 12).ok());
 }
 
 TEST_CASE("IMU reset and internal errors retain sample count and recover on healthy data") {

@@ -111,7 +111,7 @@ Status checkRefs(std::span<const LayoutEntry> entries, size_t i)
             return invalid(Detail::BadRef);
         }
         const LayoutEntry &t = entries[link.target];
-        if (t.desc == nullptr || !defs::inCategory(t.desc->name, e.desc->items[link.item].ref)) {
+        if (t.desc == nullptr || !defs::matchesWiringTarget(t.desc->name, e.desc->items[link.item].ref)) {
             return invalid(Detail::BadRef);
         }
         if (t.loop != e.loop) {

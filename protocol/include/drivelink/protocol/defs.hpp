@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 namespace drivelink::protocol::defs {
 
@@ -100,7 +101,7 @@ struct ItemDesc {
     bool has_min;
     bool has_max;
     std::span<const EnumValue> enum_values;
-    const char *ref; ///< category of a wiring param (u32, reboot_required), or nullptr; see `wiringRef()`
+    const char *ref; ///< target category or full type name of a wiring param, or nullptr; see `wiringRef()`
     ActionPlacement runs_in;
     std::span<const ActionArg> args;
     std::span<const ActionArg> results;
@@ -264,6 +265,16 @@ constexpr bool inCategory(const char *type_name, const char *category)
         }
     }
     return type_name[i] == '.';
+}
+
+/// A bare wiring selector names a category, and a dotted selector names one type.
+constexpr bool matchesWiringTarget(const char *type_name, const char *selector)
+{
+    if (type_name == nullptr || selector == nullptr) {
+        return false;
+    }
+    const std::string_view name{selector};
+    return name.find('.') == std::string_view::npos ? inCategory(type_name, selector) : name == type_name;
 }
 
 /// The raw IEEE-754 bits of a float, as stored in a value slot.

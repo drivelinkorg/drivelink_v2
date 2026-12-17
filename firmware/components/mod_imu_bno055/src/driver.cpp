@@ -97,7 +97,7 @@ core_os::Err Driver::waitMode(uint8_t expected)
 core_os::Err Driver::readSample(Sample &out)
 {
     if (m_mode == 0 || m_mode > 12) { return kInvalid; }
-    std::array<uint8_t,54> bytes{}; // 0x08..0x3D: data plus status, units and mode
+    std::array<uint8_t, kSampleBytes> bytes{}; // 0x08..0x3D: data plus status, units and mode
     const auto err = m_bus.read(0x08, bytes);
     if (err) { return err; }
     const auto expected = m_mode;

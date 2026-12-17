@@ -462,6 +462,16 @@ def _catalog_subset(type_ids):
     return [t for t in types if t['type'] in (0, 5, *type_ids)], items, enums
 
 
+def test_exact_wiring_selector_chooses_the_declared_bus_type() -> None:
+    types = {
+        0x40: {'type': 0x40, 'name': 'bus.spi', 'loop_mask': 2},
+        0x41: {'type': 0x41, 'name': 'bus.i2c', 'loop_mask': 2},
+    }
+    items = {type_id: [] for type_id in types}
+    chosen = conf._pick_companion_type('bus.i2c', 0x30, False, types, items, target='vdev')
+    assert chosen['type'] == 0x41
+
+
 def test_vdev_conformance_covers_all_types_chunks_batches_and_recursive_companions() -> None:
     types, items, enums = _sample_catalog()
     dev = FakeDevice(types, items, enums, is_vdev=True)

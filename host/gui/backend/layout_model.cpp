@@ -37,9 +37,6 @@ const ModelItem *itemOf(const DeviceSnapshot &s, uint8_t type, uint16_t id) {
     const auto it=t->items.find(id);return it==t->items.end()?nullptr:&it->second;
 }
 QString label(const ModelInstance &e) { return str(e.instance.label); }
-QString category(const std::string &name) {
-    const auto dot=name.find('.');return dot==std::string::npos?QString():str(name.substr(0,dot));
-}
 // The generated `<name>.value` signal of a source param.
 const ModelItem *sourceValue(const ModelType &type, const ItemDescriptor &param) {
     const auto name=param.name+".value";
@@ -264,10 +261,10 @@ QString removeBlocker(const DeviceSnapshot &s,InstanceKey target) {
 std::vector<Candidate> wiringCandidates(const DeviceSnapshot &s,InstanceKey consumer,const ItemDescriptor &param) {
     std::vector<Candidate> result{{defs::kUnwired,tr("Not wired"),{},{},true}};
     const auto *self=anyEntry(s,consumer);
-    const auto want=str(param.ref);
     for(const auto &[k,e]:s.pending) {
         if(k==consumer || k.first==defs::kLoopTypeId) {continue;}
-        const auto *t=typeOf(s,k.first);if(!t || category(t->descriptor.name)!=want) {continue;}
+        const auto *t=typeOf(s,k.first);
+        if(!t || !defs::matchesWiringTarget(t->descriptor.name.c_str(),param.ref.c_str())) {continue;}
         Candidate c{defs::wiringRef(k.first,k.second),label(e),
                     str(t->descriptor.name)+QString::fromUtf8(" · ")+loopName(s,e.instance.loop),{},true};
         if(self && e.instance.loop!=self->instance.loop) {

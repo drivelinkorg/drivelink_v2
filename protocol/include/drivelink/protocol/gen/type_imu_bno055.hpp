@@ -15,20 +15,12 @@ namespace drivelink::protocol::defs::imu_bno055 {
 /// Module type id of imu.bno055.
 inline constexpr uint8_t kTypeId = 0x30;
 
-/// param sda_pin
-inline constexpr uint16_t kSdaPin = 0x0001;
-/// param scl_pin
-inline constexpr uint16_t kSclPin = 0x0002;
 /// param address
 inline constexpr uint16_t kAddress = 0x0003;
-/// param bus_hz
-inline constexpr uint16_t kBusHz = 0x0004;
-/// param timeout_ms
-inline constexpr uint16_t kTimeoutMs = 0x0005;
 /// param startup_mode
 inline constexpr uint16_t kStartupMode = 0x0006;
-/// param unit: The I2C unit serving sda_pin and scl_pin, numbered as the board's MCU table names it.
-inline constexpr uint16_t kUnit = 0x0007;
+/// param bus: The bus.i2c instance on this loop. Required.
+inline constexpr uint16_t kBus = 0x0008;
 /// param calibration.valid
 inline constexpr uint16_t kCalibrationValid = 0x0040;
 /// param calibration.has_sic
@@ -182,53 +174,9 @@ namespace detail {
 inline constexpr std::array<ActionArg, 1> kArgs0305{{
     {"mode", ValueType::U8, ""},
 }};
-inline constexpr std::array<PinNeed, 2> kPinNeeds{{
-    {0x0001U, PinFunction::I2cSda, 1U, 0x0007U, kNoParam}, // sda_pin
-    {0x0002U, PinFunction::I2cScl, 1U, 0x0007U, kNoParam}, // scl_pin
-}};
 } // namespace detail
 
-inline constexpr std::array<ItemDesc, 81> kItems{{
-    ItemDesc{
-        .id = 0x0001,
-        .kind = ItemKind::Param,
-        .type = ValueType::U8,
-        .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
-        .name = "sda_pin",
-        .unit = "",
-        .description = "",
-        .min_bits = 0x00000000,
-        .max_bits = 0x00000000,
-        .default_bits = 0x000000FF,
-        .has_min = false,
-        .has_max = false,
-        .enum_values = {},
-        .ref = nullptr,
-        .runs_in = ActionPlacement::None,
-        .args = {},
-        .results = {},
-        .blob = BlobDir::None,
-    },
-    ItemDesc{
-        .id = 0x0002,
-        .kind = ItemKind::Param,
-        .type = ValueType::U8,
-        .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::Gpio),
-        .name = "scl_pin",
-        .unit = "",
-        .description = "",
-        .min_bits = 0x00000000,
-        .max_bits = 0x00000000,
-        .default_bits = 0x000000FF,
-        .has_min = false,
-        .has_max = false,
-        .enum_values = {},
-        .ref = nullptr,
-        .runs_in = ActionPlacement::None,
-        .args = {},
-        .results = {},
-        .blob = BlobDir::None,
-    },
+inline constexpr std::array<ItemDesc, 77> kItems{{
     ItemDesc{
         .id = 0x0003,
         .kind = ItemKind::Param,
@@ -240,46 +188,6 @@ inline constexpr std::array<ItemDesc, 81> kItems{{
         .min_bits = 0x00000028,
         .max_bits = 0x00000029,
         .default_bits = 0x00000028,
-        .has_min = true,
-        .has_max = true,
-        .enum_values = {},
-        .ref = nullptr,
-        .runs_in = ActionPlacement::None,
-        .args = {},
-        .results = {},
-        .blob = BlobDir::None,
-    },
-    ItemDesc{
-        .id = 0x0004,
-        .kind = ItemKind::Param,
-        .type = ValueType::U32,
-        .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
-        .name = "bus_hz",
-        .unit = "",
-        .description = "",
-        .min_bits = 0x000186A0,
-        .max_bits = 0x00061A80,
-        .default_bits = 0x00061A80,
-        .has_min = true,
-        .has_max = true,
-        .enum_values = {},
-        .ref = nullptr,
-        .runs_in = ActionPlacement::None,
-        .args = {},
-        .results = {},
-        .blob = BlobDir::None,
-    },
-    ItemDesc{
-        .id = 0x0005,
-        .kind = ItemKind::Param,
-        .type = ValueType::U16,
-        .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
-        .name = "timeout_ms",
-        .unit = "",
-        .description = "",
-        .min_bits = 0x0000000A,
-        .max_bits = 0x00000014,
-        .default_bits = 0x0000000A,
         .has_min = true,
         .has_max = true,
         .enum_values = {},
@@ -310,20 +218,20 @@ inline constexpr std::array<ItemDesc, 81> kItems{{
         .blob = BlobDir::None,
     },
     ItemDesc{
-        .id = 0x0007,
+        .id = 0x0008,
         .kind = ItemKind::Param,
-        .type = ValueType::U8,
-        .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist, ItemFlag::HwUnit),
-        .name = "unit",
+        .type = ValueType::U32,
+        .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
+        .name = "bus",
         .unit = "",
-        .description = "The I2C unit serving sda_pin and scl_pin, numbered as the board's MCU table names it.",
+        .description = "The bus.i2c instance on this loop. Required.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
-        .default_bits = 0x000000FF,
+        .default_bits = 0x00000000,
         .has_min = false,
         .has_max = false,
         .enum_values = {},
-        .ref = nullptr,
+        .ref = "bus.i2c",
         .runs_in = ActionPlacement::None,
         .args = {},
         .results = {},
@@ -1817,7 +1725,6 @@ inline constexpr TypeDesc kDesc{
     .loops = loopMask(LoopClass::NonRealtime),
     .items = kItems,
     .emergency_stop = false,
-    .pin_needs = detail::kPinNeeds,
 };
 
 static_assert(itemIdsUnique(kItems), "two items of imu.bno055 share an id");

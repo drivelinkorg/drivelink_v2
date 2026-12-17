@@ -4,6 +4,8 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-17 | #153 aux-only link | H723 COM10 on installed `7689440` and I2C aux COM3 `246439ef` | Fail: link stayed down. H723 layout restored and disarm verified. Evidence: `C:/hil/state/issue-153-com3-aux-20261217/h723-link.json` |
+| 2026-12-17 | #153 aux setup | S3 on COM3, `aux-i2c` at `246439ef` (build `0906f45e`) | Pass. Flash hashes and aux startup verified. Evidence: `C:/hil/state/issue-153-com3-aux-20261217/` |
 | 2026-12-17 | M14 B6/B8 recovery & restore | H723 `76894409` (`2bbc0df490f219af`, slot 1) via COM10/COM3; S3 EN released | pass: K1 recovery; H723 left on confirmed USB, disarmed; S3 answering; jumpers off. Evidence: `C:/hil/state/m14-bench-20261217/b6-b8/h723-uart-bench.json` |
 | 2026-12-17 | M14 B5 UART OTA | H723 `76894409` (`2bbc0df490f219af`) over COM3 UART: `ota_smoke.py` | pass: every OTA check over the UART, baseline restored. Evidence: `C:/hil/state/m14-bench-20261217/b5/h723-uart-bench.json` |
 | 2026-12-17 | M14 B7 headroom rerun | H723 `76894409` (`2bbc0df490f219af`) over COM3 UART | pass after the `checkInstance` stack fix. Evidence: `C:/hil/state/m14-bench-20261217/b7/h723-uart-bench.json` |

@@ -321,4 +321,8 @@ TEST_CASE("Defs: gpio and ref_order flags, wiring values and categories")
     CHECK_FALSE(inCategory("system", "system"));
     CHECK_FALSE(inCategory("a.b", ""));
     CHECK_FALSE(inCategory(nullptr, "a"));
+    CHECK(matchesWiringTarget("bus.spi", "bus"));
+    CHECK(matchesWiringTarget("bus.i2c", "bus.i2c"));
+    CHECK_FALSE(matchesWiringTarget("bus.spi", "bus.i2c"));
+    CHECK_FALSE(matchesWiringTarget("bus.i2c.other", "bus.i2c"));
 }

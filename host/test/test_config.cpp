@@ -524,6 +524,14 @@ TEST_CASE("declarative configuration checks refs and safely stages replacement")
         config->instances->at("pid").params["actuator"] = value(std::string("pid"));
         CHECK(issueAt(validateConfig(device, *config), "instances.pid.params.actuator", "category"));
     }
+    SUBCASE("an exact target rejects another type in the same category")
+    {
+        auto &selector = device.types.at(controller).items.at(actuator).descriptor.ref;
+        selector = "actuator.test";
+        CHECK(validateConfig(device, *config).empty());
+        selector = "actuator.alternate";
+        CHECK(issueAt(validateConfig(device, *config), "instances.pid.params.actuator", "type 'actuator.alternate'"));
+    }
     SUBCASE("dependent removal precedes its ref target")
     {
         auto result = planConfig(device, fullConfig());

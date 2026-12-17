@@ -594,8 +594,8 @@ def load_item(file: str, type_name: str, raw: Any) -> dict:
         ref = raw["ref"]
         if kind != "param" or vtype != "u32" or "reboot_required" not in flags:
             fail(where, "'ref' is only for a u32 param flagged reboot_required")
-        if not isinstance(ref, str) or not SNAKE.match(ref):
-            fail(where, "'ref' must be a snake_case category name")
+        if not isinstance(ref, str) or not DOTTED.fullmatch(ref):
+            fail(where, "'ref' must be a snake_case category or a dotted type name")
         item["ref"] = ref
     if "ref_order" in raw:
         if "ref" not in raw:

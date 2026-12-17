@@ -34,7 +34,6 @@
 #include "drivelink/protocol/gen/types.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "mod_imu_bno055/bus.hpp"
 #include "mod_imu_bno055/modules.hpp"
 #include "uart_transport.hpp"
 
@@ -156,9 +155,6 @@ extern "C" void app_main(void)
     const core::SafeModeDecision safe = core::countBoot();
     initNvs();
     core::BootPlan plan = core::loadBoot(kvStore(), safe, *core::coreConfigFromKconfig().board);
-    // The BNO055 adapter checks its pins against the board and the groups
-    // this boot closed, as the core checked the layout.
-    mod_imu_bno055::setBusBoard(*core::coreConfigFromKconfig().board, plan.closed_pin_groups);
 
     std::unique_ptr<drivelink::link::Link> uart_obj = openLink(plan.link);
     if (!uart_obj) {

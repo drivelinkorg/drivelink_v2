@@ -174,7 +174,7 @@ QVariantMap LocalConnection::layout() const {
             if(c) {if(auto it=c->params.find(id);it!=c->params.end()) {now=valueBits(it->second);}}
             if(p) {if(auto it=p->params.find(id);it!=p->params.end()) {staged=valueBits(it->second);}}
             const auto text=[&](uint32_t v) {return source?sourceText(s,v):wiringText(s,v);};
-            // The chip: the ref category, or the source's value type.
+            // Show the wiring target selector or the source's value type.
             QString chip=QString::fromStdString(d.ref);
             if(source) {
                 const auto valueName=d.name+".value";

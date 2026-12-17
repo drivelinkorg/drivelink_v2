@@ -132,8 +132,6 @@ AFFECTED_GENERIC = (
         'include/core/core_config.hpp', 'include/core/boot.hpp', 'src/boot.cpp', 'src/core.cpp',
         'include/core/link_settings.hpp', 'src/link_settings.cpp', 'include/core/layout_validation.hpp',
         'src/layout_validation.cpp', 'src/pending_layout.cpp', 'src/command_service.cpp')),
-    'firmware/components/mod_imu_bno055/src/bus.cpp',
-    'firmware/components/mod_imu_bno055/src/bus_master_bus.cpp',
     *S3_HWCAPS,
     'tools/bench_fw.py', 'tools/s3_images.py',
 )

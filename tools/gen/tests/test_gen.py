@@ -494,7 +494,7 @@ class TypeErrors(TempCase):
             ("ref on a non-u32", f, "type: u32, flags: [reboot_required], ref: actuator", "type: u16, flags: [reboot_required], ref: actuator", "'ref' is only for a u32 param flagged reboot_required"),
             ("ref without reboot_required", f, "flags: [reboot_required], ref: actuator", "ref: actuator", "flagged reboot_required"),
             ("ref on a signal", f, "name: position, type: f32, unit: rad}", "name: position, type: f32, unit: rad, ref: x}", "unknown key 'ref'"),
-            ("ref not snake_case", f, "ref: actuator", "ref: Actuator", "'ref' must be a snake_case category name"),
+            ("malformed ref selector", f, "ref: actuator", "ref: Actuator", "'ref' must be a snake_case category or a dotted type name"),
             ("testgen on a param", f, "{id: 0x0023, kind: param, name: level,", "{id: 0x0023, kind: param, testgen: true, name: level,", "unknown key 'testgen'"),
             ("testgen on a signal", f, "name: ready, type: bool}", "name: ready, type: bool, testgen: true}", "unknown key 'testgen'"),
             ("testgen not a bool", f, "testgen: true", "testgen: sometimes", "'testgen' must be true/false"),
@@ -568,6 +568,12 @@ class GpioAndRefOrder(TempCase):
         doc = self.read("docs/protocol/types/fixture.wired.md")
         self.assertIn("| 0x0010 | `pin_a` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |", doc)
         self.assertIn("ref_ticks_after, ref:actuator", doc)
+
+    def test_exact_wiring_target(self) -> None:
+        self.mutate(self.WIRED, "ref: actuator,", "ref: actuator.fixture,")
+        code, _, err = self.run_gen()
+        self.assertEqual(code, 0, err)
+        self.assertIn('.ref = "actuator.fixture",', self.read(f"{GEN_DIR}/type_fixture_wired.hpp"))
 
     def test_rejected(self) -> None:
         w = self.WIRED

@@ -35,6 +35,13 @@ constexpr bool validI2cNode(uint8_t address)
 
 class BusBudget {
 public:
+    void beginTick() { m_credited_us = 0; }
+
+    void accountInTick(uint8_t node, uint32_t measured_us)
+    {
+        m_credited_us += std::min(measured_us, m_estimates[node]);
+    }
+
     void set(uint8_t node, uint32_t exchange_us)
     {
         if (node >= m_estimates.size()) {
@@ -48,13 +55,17 @@ public:
     bool overloaded(uint32_t period_us, uint32_t before_end_us) const
     {
         constexpr uint32_t kBudgetDivisor = 2;
-        const uint32_t remaining_us = period_us - std::min(period_us, before_end_us);
+        // The estimate is already in the bus total. Leave any excess time
+        // from the transfer, for example clock stretching, in the loop runtime.
+        const uint32_t other_us = before_end_us - std::min(before_end_us, m_credited_us);
+        const uint32_t remaining_us = period_us - std::min(period_us, other_us);
         return m_total_us > remaining_us / kBudgetDivisor;
     }
 
 private:
     std::array<uint32_t, kI2cAddresses> m_estimates{};
     uint64_t m_total_us = 0;
+    uint32_t m_credited_us = 0;
 };
 
 class OverloadLatch {
