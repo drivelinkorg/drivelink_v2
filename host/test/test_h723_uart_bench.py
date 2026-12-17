@@ -162,6 +162,21 @@ class H723UartBenchTest(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 ota_smoke.descriptor_offset(bytes(unstamped))
 
+    def test_b7_low_stack_raises_fail_with_evidence(self):
+        def fake_run(argv, **_):
+            if argv[-1] == 'task-stats':
+                out = '{"ok":true,"data":[{"name":"main","free_bytes":840},{"name":"link_rx","free_bytes":2776}]}\n'
+            else:
+                out = '{"ok":true,"data":{"free_bytes":68848}}\n'
+            return subprocess.CompletedProcess(argv, 0, out, '')
+
+        args = types.SimpleNamespace(link_probe='link_probe', cli='drivelink-cli', out='.')
+        run = bench.Bench(args, lambda: 'USB', lambda: 'COM3', 56, 57, run=fake_run, sleep=lambda _: None)
+        with self.assertRaises(bench.Fail) as ctx:
+            bench.b7(run)
+        self.assertEqual(ctx.exception.args[1]['stacks']['main'], 840)
+        self.assertEqual(ctx.exception.args[1]['heap']['free_bytes'], 68848)
+
 
 if __name__ == '__main__':
     unittest.main()

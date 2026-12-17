@@ -246,7 +246,10 @@ def b7(bench):
     tasks = bench.cli(bench.uart(), 'task-stats')
     heap = bench.cli(bench.uart(), 'heap-stats')
     stacks = {task['name']: task['free_bytes'] for task in tasks}
-    require_free(stacks, stacks.keys())
+    try:
+        require_free(stacks, stacks.keys())
+    except AssertionError as error:
+        raise Fail('task stack high-water gate', {'error': str(error), 'stacks': stacks, 'heap': heap}) from error
     bench.record('b7', stacks=stacks, heap=heap)
 
 

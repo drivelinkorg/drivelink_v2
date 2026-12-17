@@ -751,9 +751,9 @@ void LayoutChecker::commit() noexcept
 CheckResult checkInstance(const Board &board, const InstanceRequest &req, const CheckOptions &opts,
                           std::span<ResolvedPin> resolved) noexcept
 {
-    const LayoutState empty_state;
+    static constexpr LayoutState kEmptyState{};
     LocalDelta delta;
-    return checkInstanceWithState(board, empty_state, req, opts, delta, resolved);
+    return checkInstanceWithState(board, kEmptyState, req, opts, delta, resolved);
 }
 
 size_t checkLayout(const Board &board, std::span<const InstanceRequest> instances, std::span<CheckResult> out,

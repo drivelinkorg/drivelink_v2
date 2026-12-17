@@ -671,4 +671,12 @@ TEST_CASE("hwcaps checker: zero heap allocations on the checks and a LayoutCheck
     CHECK(uart_ok);
     CHECK(first.ok());
     CHECK(second.ok());
+
+    // Empty LayoutState stays constexpr so checkInstance() keeps its ~2 KB state
+    // in flash rather than on a task stack (M14 B7).
+    static constexpr detail::LayoutState kEmpty{};
+    CHECK(kEmpty.unit_count == 0U);
+    CHECK(kEmpty.freq_count == 0U);
+    CHECK(kEmpty.pin_owner[0] == kNoInstance);
+    CHECK(kEmpty.pin_owner[255] == kNoInstance);
 }
