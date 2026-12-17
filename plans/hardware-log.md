@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-17 | #153 aux setup | S3 on COM3, `aux-i2c` at `246439ef` (build `0906f45e`) | Pass. Flash hashes and aux startup verified. Evidence: `C:/hil/state/issue-153-com3-aux-20261217/` |
 | 2026-12-17 | M11 B6 restore | H723 `13003b000251353036343835` (COM10, `b4b7243e`, `4f27ca0b687d4dec`, slot 0) and COM5 `aux-spi` (`a8c7a356`); main S3 absent | pass: H723 confirmed normal, saved 1000/100 Hz loops-only layout, disarmed; COM5 back on production `aux-spi`; S3 `test_imu` deferred. Evidence: `C:/hil/state/m11-bench-20261217/m11-headroom/report.json` |
 | 2026-12-17 | M11 B5 headroom | H723 `b4b7243e` (`4f27ca0b687d4dec`) full bus layout (`bus.spi` + `bus.i2c` + 2 `link.aux` + aux channels) | pass: min task stack 2032 B (`main`, all 10 tasks > 2 KiB); heap 73544 → 44136 B free (-29408 B). Restored disarmed. Evidence: `C:/hil/state/m11-bench-20261217/m11-headroom/report.json` |
 | 2026-12-17 | M11 B4 I2C 100 kHz | H723 `b4b7243e` + COM5 `aux-i2c` 100 kHz (`6b432819`): `steady` (50 Hz loop) | pass: 10012 clean exchanges, 0 lost, 0 overruns, aux stacks 3852/1908 B free. Restored disarmed. Evidence: `C:/hil/state/m11-bench-20261217/m11-i2c100-steady/report.json` |

@@ -241,6 +241,8 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
 
 - **Deferred.** A physical BNO055 is unavailable. The H723 bare case also
   needs the M11 aux harness disconnected and approval for the direct run.
+  The S3 bare IMU regression needs COM3 returned to its main-controller
+  firmware and its bare inventory pins verified unconnected.
 - **Run.** Verify the sensor by itself on `bus.i2c` using F6. Then, under
   the bench lock and with the motor and driver supply off, use one
   `bus.i2c` for `link.aux` and `imu.bno055` on the same non-real-time
@@ -558,6 +560,11 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-17, #153 setup repurposed the S3 on COM3 as a 400 kHz I2C aux
+(`246439ef`, build `0906f45e`, address `0x28`) for the H723. Its previous
+flash contents were backed up before programming. The hardware log links
+the flash and startup evidence.
 
 On 2026-12-17, M11 Session B (`multi_controller-phase-m11`, `b4b7243e`) left
 the WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`) on confirmed
