@@ -59,7 +59,7 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 | `tools/dup/components.yaml` | Path prefixes → component names for the cross-component tags, and the isolated folder pairs with their reasons (§3) |
 | `tools/dup/README.md` | The commands and file formats |
 
-## 3. What is scanned and how (D-7, D-8, D-9)
+## 3. What is scanned and how (D-7, D-8, D-9, D-22)
 
 - **Formats**: C, C++ and their headers, Python, TypeScript, JavaScript,
   Astro, and QML (`.qml` mapped to the `javascript` tokenizer, since jscpd
@@ -70,9 +70,8 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
   `docs/protocol/` pages). Generated code changes only through its generator.
 - **Detection**: mode `weak` (whitespace and comments ignored);
   `ignoreIdentifiers: consistent` for renamed copies (a name must map to one
-  name on the other side); minimum size starting at 50 tokens and 5 lines.
-  X1a compares a few sizes on this repo and records the one it picks as a
-  decision with the counts.
+  name on the other side); minimum size 50 tokens and 5 lines (D-22, chosen
+  in X1a over 30 and 80 tokens on this repo's counts).
 - **Components**: `components.yaml` names the components, for example each
   `firmware/components/<name>`, `firmware/platforms/<name>`,
   `firmware/targets/<name>`, `host/<area>`, `protocol`, `aux_controller`,
@@ -360,7 +359,8 @@ tree of three copies of one function, 2026-12-17):
   `firmware/test/native/third_party/` (doctest) is vendored and excluded.
 - **Run time**: the whole repo (1043 files, 2.0 million tokens) scans in
   under a second (0.6 s reported, 0.9 s wall, 4 cores).
-- **Minimum size**: chosen in step 2 (D-22).
+- **Minimum size**: 50 tokens and 5 lines (D-22). Pairs at 30, 50 and 80
+  tokens: 4369, 1457 and 403 (14.5%, 5.8% and 2.1% of lines duplicated).
 
 **Open, for X1b**:
 - the run time and memory of the nightly and deep levels on a hosted
