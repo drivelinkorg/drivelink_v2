@@ -356,7 +356,9 @@ transport and, where its `hwcaps` table names UART pins, a UART option.
   reset.
 - SAVE writes a changed link as the trial, last of all. SAVE of the confirmed
   link drops a saved trial. FACTORY_RESET drops it too, and keeps the confirmed
-  link: it never cuts a device off.
+  link: it never cuts a device off. From a USB link to a USB link only the
+  UART rate and pins change, which wait for a switch to UART: SAVE stores them
+  as the confirmed link at once, and no trial runs.
 - The next normal boot runs the trial **once**. It is marked as used before the
   link opens, so a crash, a power loss, or the end of the time comes back on the
   confirmed link. In safe mode, and on an OTA image that is not confirmed, the
@@ -388,7 +390,8 @@ transport and, where its `hwcaps` table names UART pins, a UART option.
   reset and released within 1.5 s, D-170): the boot runs the board's factory link
   as a trial that stores nothing. LINK_CONFIRM makes it the confirmed link;
   without one the device reboots after 120 s to its confirmed link, and a reset
-  without the key goes straight back to it.
+  without the key goes straight back to it. A saved change not tried yet is
+  dropped at the recovery boot, so GET_PENDING shows the confirmed link.
 
 A host that does not know the rate sends GET_INFO at one rate after another; the
 device answers at its own only. The link records carry the transport since M14

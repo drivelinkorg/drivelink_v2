@@ -43,7 +43,11 @@ inline constexpr uint32_t kIcrFecf = kIsrFe;
 inline constexpr uint32_t kIcrNecf = kIsrNe;
 inline constexpr uint32_t kIcrOrecf = kIsrOre;
 inline constexpr uint32_t kIcrRtocf = kIsrRtof;
+inline constexpr uint32_t kIcrTccf = kIsrTc;
 inline constexpr uint32_t kIcrAll = 0x0012'3BFFU; ///< every clear bit RM0468 defines
+/// What open() clears: every flag but TC, which is set out of reset and stays
+/// set until a TDR write, so txIdle() holds before anything is sent.
+inline constexpr uint32_t kIcrOpen = kIcrAll & ~kIcrTccf;
 
 inline constexpr uint32_t kRqrRxfrq = 1U << 3; ///< flush the RXFIFO
 inline constexpr uint32_t kRqrTxfrq = 1U << 4; ///< flush the TXFIFO

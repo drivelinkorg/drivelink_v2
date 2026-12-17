@@ -184,14 +184,16 @@ TEST_CASE("link: the expectation comes from a waiting change or a running trial,
     CHECK(expectLinkTrial(state(kOld, kUsb, 0))->window() == std::chrono::seconds(135));
 }
 
-TEST_CASE("link: a USB link's pins and rate are no change of wiring")
+TEST_CASE("link: a USB link's pins and rate are no change of wiring, and no trial")
 {
     auto other = kUsb;
     other.baud = 115200;
     other.tx_pin = 1;
     CHECK(kUsb.sameWiring(other));
     CHECK(kUsb != other);
-    CHECK(expectLinkTrial(state(kUsb, other, 0))->window() == std::chrono::seconds(45));
+    // The device stores them at once: nothing to try, nothing to expect.
+    CHECK_FALSE(state(kUsb, other, 0).changed());
+    CHECK_FALSE(expectLinkTrial(state(kUsb, other, 0)));
     auto uart = kUsb;
     uart.transport = hwcaps::LinkTransport::Uart;
     CHECK_FALSE(kUsb.sameWiring(uart));

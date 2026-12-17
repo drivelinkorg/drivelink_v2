@@ -34,6 +34,13 @@ struct LinkSettings {
     {
         return transport == o.transport && (!uart() || (tx_pin == o.tx_pin && rx_pin == o.rx_pin));
     }
+    /// A change to `this` from `confirmed` that a boot must try: one with a
+    /// UART link at either end. Between two USB links only the UART values
+    /// change, which wait for a switch to UART: they are stored at once.
+    bool needsTrial(const LinkSettings &confirmed) const
+    {
+        return !(*this == confirmed) && (uart() || confirmed.uart());
+    }
     drivelink::hwcaps::PinSet pins() const; ///< the UART pins; none for a USB link
     uint32_t diagArg() const; ///< arg0 of `core.LinkReverted`: 0 for a USB link
 };

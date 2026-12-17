@@ -6,10 +6,16 @@ The WeAct H723's PD8 (USART3 TX) and PD9 (RX) are jumpered to the main S3
 devkit's header GPIO43 and GPIO44, so the S3's CH343 port carries the H723's
 UART link while the fixture holds the S3's EN low. The inventory declares the
 wiring in [boards.h723.uart_link]. The script holds the H723 and S3 board locks
-and the fixture lock throughout. It releases the S3's EN when it ends, even
-after a failure.
+and the fixture lock throughout.
 
-Steps, in order (--steps picks some; b2 must have run for the UART ones):
+The S3's GPIO43 (U0TXD) and the H723's PD8 (TX) share one net, so the S3 may
+run only while the H723 leaves PD8 undriven. Every run therefore starts and
+ends on the H723's confirmed USB link: the UART steps switch to the UART
+first, and at the end, pass or fail, the script returns the H723 to USB
+before it releases the S3's EN. If it cannot, it asks the operator to remove
+the PD8/PD9 jumpers before EN is released.
+
+Steps, in order (--steps picks some):
   b2  USB to UART: an unconfirmed switch reverts to USB (LinkReverted); a
       confirmed one, confirmed over the UART, sticks
   b3  over the UART: GET_INFO says uart; time sync idle and with traffic
@@ -20,8 +26,8 @@ Steps, in order (--steps picks some; b2 must have run for the UART ones):
   b7  headroom over the UART: every task > 1 KiB free, the heap recorded
   b6  K1 recovery (the operator presses K1 at reset): unconfirmed it returns
       to the UART after 120 s; confirmed on USB, USB becomes the confirmed link
-  b8  restore: the confirmed USB link, then (after EN is released) the S3
-      answers on its port again
+  b8  restore: the confirmed USB link, then (after EN is released, with the
+      locks still held) the S3 answers on its port again
 
 --confirm-pins is the operator's statement that the jumpers are fitted as the
 inventory says and that the H723 may drive PD8 (the run drives that pin).
@@ -42,11 +48,13 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench import DEFAULT_INVENTORY_PATH, as_endpoint, h723_pins, load_inventory  # noqa: E402
+from bench.inventory import PortUnavailable  # noqa: E402
 from bench.stacks import require_free  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / 'host' / 'superbuild' / 'build' / 'windows-mingw'
 STEPS = ('b2', 'b3', 'b4', 'b5', 'b7', 'b6', 'b8')
+UART_STEPS = ('b3', 'b4', 'b5', 'b7', 'b6')  # need the H723 on its UART link
 RATES = (115200, 230400, 460800, 921600, 1000000, 1500000, 2000000, 3000000)
 LINK_RATE = 921600
 UART, USB = 'uart', 'usb_cdc'
@@ -116,9 +124,17 @@ class Bench:
         self.usb_port, self.uart_port = usb_port, uart_port
         self.run, self.sleep, self.env = run, sleep, env
         self.report = {'steps': {}, 'commands': []}
+        self._usb_name = None
 
     def usb(self):
-        return as_endpoint(self.usb_port())
+        # The CDC port is absent while the H723 runs its UART link: the name
+        # it last had is where it comes back (link_probe --follow).
+        try:
+            self._usb_name = self.usb_port()
+        except PortUnavailable:
+            if self._usb_name is None:
+                raise
+        return as_endpoint(self._usb_name)
 
     def uart(self):
         return as_endpoint(self.uart_port())
@@ -159,6 +175,13 @@ class Bench:
         expect(values.get('RUNNING_TRANSPORT') == transport, f'the device runs its {transport} link', state=values)
         expect((values.get('TRIAL', '0') != '0') == trial, 'a trial runs' if trial else 'no trial runs', state=values)
         return values
+
+    def on(self, endpoint, transport):
+        """The state when the device answers on `endpoint` with `transport` running, else None."""
+        try:
+            return self.state(endpoint() if callable(endpoint) else endpoint, transport)
+        except (Fail, PortUnavailable):
+            return None
 
     def wait_state(self, endpoint, transport, seconds):
         deadline = time.monotonic() + seconds
@@ -267,13 +290,49 @@ def b6(bench):
     bench.record('b6', returned=returned, confirmed=kept)
 
 
-def b8(bench):
-    try:
-        bench.state(bench.usb(), USB)
-    except Fail:
+def to_uart(bench):
+    """From the confirmed USB link to a confirmed UART link (the start of the UART steps)."""
+    if bench.on(bench.usb, USB) is None:
+        bench.state(bench.uart(), UART)  # already there
+        return
+    _, outcomes = bench.probe(bench.usb(), 'trial', *bench.pins(), transport=UART, follow=bench.uart())
+    expect(outcomes[-1:] == ['Confirmed'], 'the UART link is confirmed over the UART', outcomes=outcomes)
+    bench.state(bench.uart(), UART)
+
+
+def to_usb(bench):
+    """Back to the confirmed USB link, so PD8 is left undriven."""
+    state = bench.on(bench.usb, USB)
+    if state is not None and state.get('NEXT_TRANSPORT') == USB:
+        return
+    if state is None:
         _, outcomes = bench.probe(bench.uart(), 'trial', *bench.pins(), transport=USB, follow=bench.usb())
         expect(outcomes[-1:] == ['Confirmed'], 'back on the confirmed USB link', outcomes=outcomes)
-        bench.state(bench.usb(), USB)
+    state = bench.state(bench.usb(), USB)
+    expect(state.get('NEXT_TRANSPORT') == USB, 'USB is the confirmed link', state=state)
+
+
+def park(bench, ask=input):
+    """End of a run, EN still held: the H723 back on USB, or the jumpers off. True if parked on USB."""
+    try:
+        to_usb(bench)
+        return True
+    except Exception as error:  # noqa: BLE001 - whatever failed, PD8 may still be driven
+        print(f'h723_uart_bench: the H723 may still drive PD8 ({error!r})', file=sys.stderr)
+        bench.report['park_failure'] = repr(error)
+    try:
+        ask('The H723 could not be returned to USB and may drive PD8 onto the S3 GPIO43 net. '
+            'Remove the PD8/PD9 jumpers before the S3 EN is released. Enter once they are off: ')
+        bench.report['jumpers_removed'] = True
+    except EOFError:
+        # No operator to ask: EN is released all the same when the fixture closes.
+        print('h723_uart_bench: no operator answered; remove the PD8/PD9 jumpers now', file=sys.stderr)
+        bench.report['jumpers_removed'] = False
+    return False
+
+
+def b8(bench):
+    to_usb(bench)
     bench.record('b8', h723=USB)
 
 
@@ -321,30 +380,40 @@ def main(argv=None):
     Path(args.out).mkdir(parents=True, exist_ok=True)
     bench = Bench(args, h723.main.protocol.resolve, uart_spec.resolve, tx, rx)
     verdict = 0
+
+    def failed(failure):
+        nonlocal verdict
+        print(f'FAIL {failure!r}', file=sys.stderr)
+        bench.report.setdefault('failure', repr(failure))
+        verdict = 1
+
     with ExitStack() as stack:
         h723_lock = stack.enter_context(BenchLock(board_lock_path('h723'), command='h723_uart_bench'))
         fixture = stack.enter_context(open_fixture_for_reset(main_inventory, 'main'))
         bench.env = child_lock_env(h723_lock)
-        held = fixture.reset_target(fixture._reset_target_id, ResetAction.HOLD_RESET)
-        expect(held.en_low, 'the fixture holds the S3 EN low')
         try:
+            held = fixture.reset_target(fixture._reset_target_id, ResetAction.HOLD_RESET)
+            expect(held.en_low, 'the fixture holds the S3 EN low')
+            if 'b2' not in steps and any(step in UART_STEPS for step in steps):
+                to_uart(bench)
             for step in steps:
                 RUNS[step](bench)
-        except Fail as failure:
-            print(f'FAIL {failure}', file=sys.stderr)
-            bench.report['failure'] = repr(failure)
-            verdict = 1
+        except Exception as failure:  # noqa: BLE001 - any failure still ends in park() and a report
+            failed(failure)
         finally:
-            bench.env = None
-    if verdict == 0 and 'b8' in steps:
-        # EN released: the S3 boots and answers on its CH343 port again.
-        try:
-            s3 = s3_after_release(bench, as_endpoint(uart_spec.resolve()), main_inventory.main.device_id)
-            bench.report['steps']['b8']['s3'] = s3
-        except Fail as failure:
-            print(f'FAIL {failure}', file=sys.stderr)
-            bench.report['failure'] = repr(failure)
-            verdict = 1
+            # Leaving the stack releases EN, so first make PD8 safe for it.
+            if not park(bench):
+                failed(Fail('the H723 did not return to USB', {}))
+        if verdict == 0 and 'b8' in steps:
+            # EN released with the locks still held: the S3 boots and answers
+            # on its CH343 port again.
+            try:
+                fixture.reset_target(fixture._reset_target_id, ResetAction.RELEASE)
+                s3 = s3_after_release(bench, as_endpoint(uart_spec.resolve()), main_inventory.main.device_id)
+                bench.report['steps']['b8']['s3'] = s3
+            except Exception as failure:  # noqa: BLE001
+                failed(failure)
+        bench.env = None
     (Path(args.out) / 'h723-uart-bench.json').write_text(json.dumps(bench.report, indent=2), encoding='utf-8')
     print(('PASS' if verdict == 0 else 'FAIL') + f' report {Path(args.out) / "h723-uart-bench.json"}', flush=True)
     return verdict

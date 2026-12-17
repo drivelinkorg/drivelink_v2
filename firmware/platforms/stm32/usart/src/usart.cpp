@@ -114,10 +114,11 @@ int32_t Usart::open(uint8_t unit, uint32_t baud, ConfigurePins configure_pins, v
     u.CR1 = kCr1Fifoen | kCr1Rtoie | kCr1Te | kCr1Re | kCr1Ue;
     readBack(u.CR1);
     // TX now idles high: hand the pins over, then drop whatever the RX input
-    // saw before its pin was connected.
+    // saw before its pin was connected. TC stays: nothing has been sent, so
+    // the transmitter is idle (txIdle()).
     if (configure_pins != nullptr) { configure_pins(pins_context); }
     u.RQR = kRqrRxfrq;
-    u.ICR = kIcrAll;
+    u.ICR = kIcrOpen;
     readBack(u.CR1);
     const auto irq = static_cast<IRQn_Type>(info->irq);
     NVIC_SetPriority(irq, kIrqPriority);

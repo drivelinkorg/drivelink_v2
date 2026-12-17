@@ -32,8 +32,10 @@ struct LinkState
     LinkSettings running;  // GET: the trial's values during one
     LinkSettings next;     // GET_PENDING: the next boot's; the confirmed ones during a trial
     bool trial() const { return info.link_trial_ms != 0; }
-    // Staged or saved and not tried yet: after a SAVE, the next boot tries `next`.
-    bool changed() const { return !trial() && next != running; }
+    // Staged or saved and not tried yet: after a SAVE, the next boot tries
+    // `next`. Between two USB links only the UART values change, which the
+    // device stores without a trial: no change of link.
+    bool changed() const { return !trial() && next != running && (next.uart() || running.uart()); }
 };
 // Reads only, over either transport. Throws Protocol for a device without
 // link settings.

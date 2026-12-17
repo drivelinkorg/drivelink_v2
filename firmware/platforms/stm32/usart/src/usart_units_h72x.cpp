@@ -29,7 +29,7 @@ static_assert(regs::kIsrTc == USART_ISR_TC && regs::kIsrTxfnf == USART_ISR_TXE_T
 static_assert(regs::kIsrRtof == USART_ISR_RTOF);
 static_assert(regs::kIcrPecf == USART_ICR_PECF && regs::kIcrFecf == USART_ICR_FECF);
 static_assert(regs::kIcrNecf == USART_ICR_NECF && regs::kIcrOrecf == USART_ICR_ORECF);
-static_assert(regs::kIcrRtocf == USART_ICR_RTOCF);
+static_assert(regs::kIcrRtocf == USART_ICR_RTOCF && regs::kIcrTccf == USART_ICR_TCCF);
 static_assert(regs::kIcrAll == (USART_ICR_PECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_ORECF |
                                 USART_ICR_IDLECF | USART_ICR_TXFECF | USART_ICR_TCCF | USART_ICR_TCBGTCF |
                                 USART_ICR_LBDCF | USART_ICR_CTSCF | USART_ICR_RTOCF | USART_ICR_EOBCF |

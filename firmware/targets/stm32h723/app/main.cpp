@@ -464,13 +464,14 @@ void AppRuntime::run() {
     if (!os::startTimerService()) {
         __asm volatile("udf #0");
     }
-    // A trial that no config task ends goes back to the confirmed link.
-    const bool link_trial = plan.link.trial;
     const int64_t trial_start_us = core_os::nowUs();
     auto transport = openTransport(plan.link);
     if (!transport) {
         __asm volatile("udf #0");
     }
+    // A trial that no config task ends goes back to the confirmed link. Read
+    // after openTransport(): a trial that failed to open is no longer one.
+    const bool link_trial = plan.link.trial;
     // The USB service task is supervised only when USB is the link.
     const auto usb_watch = m_usb_link ? os::watch("usb_service", kWorkerLimitUs) : os::Participant{};
     if (m_usb_link && !usb_watch) {

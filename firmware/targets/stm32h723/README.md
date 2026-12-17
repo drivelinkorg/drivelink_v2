@@ -300,8 +300,8 @@ from the board file: Core builds the running system descriptor with them
 - **K1 recovery (D-170):** K1 pressed at reset and released within 1.5 s
   starts a factory-link trial: USB CDC runs for 120 s whatever is saved, and
   the LED shows `LinkRecovery`. LINK_CONFIRM on USB makes USB the confirmed
-  link. Without it the board reboots to its saved link, and nothing was
-  written. Held 1.5 to 2 s it shows `DfuArming`; at 2 s it requests ROM DFU
+  link. Without it the board reboots to its confirmed link. Nothing else is
+  written, except that a saved link change not tried yet is dropped. Held 1.5 to 2 s it shows `DfuArming`; at 2 s it requests ROM DFU
   as before. ROM DFU cannot clear the link record (it is on the external
   NOR), so this gesture is how a UART-linked board with no UART host gets
   USB back.

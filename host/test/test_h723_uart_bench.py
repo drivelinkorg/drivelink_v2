@@ -1,10 +1,13 @@
 """The M14 bench script's parsing, inventory checks and b2 flow, against a fake link_probe and CLI."""
 
+import contextlib
+import json
 from pathlib import Path
 import subprocess
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 import h723_uart_bench as bench
 import ota_fixture
@@ -40,14 +43,14 @@ class FakeTools:
         out = ''
         if 'link_probe' in argv[0]:
             endpoint, command = argv[1], argv[-4] if argv[-4] in ('trial', 'watch', 'start') else argv[-1]
-            answers = endpoint.endswith('USB') == (self.transport == 'usb_cdc')
+            answers = (not endpoint.endswith('COM3')) == (self.transport == 'usb_cdc')
             if command == 'state':
                 out = probe_text('921600 56 57', self.transport) if answers else 'ERROR\t1\t0\t0\tno answer\n'
             elif command == 'watch':
                 out = probe_text('921600 56 57', 'uart', 1, ('Unconfirmed', 'Unconfirmed', 'NotReachable'))
             elif command == 'trial':
-                self.transport = 'uart'
-                out = probe_text('921600 56 57', 'uart', 0, ('Confirmed',))
+                self.transport = argv[argv.index('--transport') + 1] if '--transport' in argv else self.transport
+                out = probe_text('921600 56 57', self.transport, 0, ('Confirmed',))
         elif argv[-1] == 'diag-entries':
             out = '{"ok":true,"data":[{"source":4,"instance":0,"code":10,"state":0,"count":1}]}\n'
         elif argv[-1] == 'events':
@@ -112,6 +115,108 @@ class H723UartBenchTest(unittest.TestCase):
         run.usb = lambda: 'serial://USB'
         with self.assertRaises(bench.Fail):
             bench.b2(run)
+
+    def bench_on(self, transport, usb_port=lambda: 'USB'):
+        tools = FakeTools()
+        tools.transport = transport
+        args = types.SimpleNamespace(link_probe='link_probe', cli='drivelink-cli', out='.')
+        run = bench.Bench(args, usb_port, lambda: 'COM3', 56, 57, run=tools, sleep=lambda _: None)
+        run.uart = lambda: 'serial://COM3'
+        return tools, run
+
+    def test_uart_steps_start_by_switching_to_the_uart(self):
+        tools, run = self.bench_on('usb_cdc')
+        bench.to_uart(run)
+        self.assertEqual(tools.transport, 'uart')
+        bench.to_uart(run)  # already there: nothing more
+        self.assertEqual(sum('trial' in call for call in tools.calls), 1)
+
+    def test_park_returns_to_usb_following_the_cdc_port_it_last_had(self):
+        names = iter(['COM10'])
+
+        def usb_port():
+            name = next(names, None)
+            if name is None:
+                raise bench.PortUnavailable('CDC absent')
+            return name
+
+        tools, run = self.bench_on('usb_cdc', usb_port)
+        bench.to_uart(run)  # resolves COM10 while USB runs
+        tools.calls.clear()
+        self.assertTrue(bench.park(run, ask=lambda _: self.fail('no prompt when parked')))
+        self.assertEqual(tools.transport, 'usb_cdc')
+        trial = next(call for call in tools.calls if 'trial' in call)
+        self.assertEqual(trial[trial.index('--follow') + 1], 'serial://COM10')
+
+    def test_park_asks_for_the_jumpers_when_the_h723_stays_on_the_uart(self):
+        tools, run = self.bench_on('uart', lambda: (_ for _ in ()).throw(bench.PortUnavailable('CDC absent')))
+        prompts = []
+        self.assertFalse(bench.park(run, ask=prompts.append))
+        self.assertEqual(len(prompts), 1)
+        self.assertIn('jumpers', prompts[0])
+        self.assertTrue(run.report['jumpers_removed'])
+        self.assertIn('park_failure', run.report)
+
+        def no_operator(_):
+            raise EOFError
+        self.assertFalse(bench.park(run, ask=no_operator))
+        self.assertFalse(run.report['jumpers_removed'])
+
+    def test_any_step_error_still_parks_and_writes_the_report(self):
+        events = []
+
+        class Fixture:
+            _reset_target_id = 0
+
+            def reset_target(self, _target, action):
+                events.append(('reset', action.name))
+                return types.SimpleNamespace(en_low=True)
+
+        @contextlib.contextmanager
+        def lock(path, command):
+            yield types.SimpleNamespace(path=Path(path), info=types.SimpleNamespace(token='tok'))
+
+        @contextlib.contextmanager
+        def fixture_for_reset(_inventory, _board):
+            yield Fixture()
+            events.append(('released',))
+
+        def broken(_bench):
+            raise RuntimeError('a CLI timeout')
+
+        def restored(run):
+            run.record('b8', h723='usb_cdc')
+
+        def parked(_bench, ask=None):
+            events.append(('park',))
+            return True
+
+        inventory = types.SimpleNamespace(main=types.SimpleNamespace(
+            protocol=types.SimpleNamespace(resolve=lambda: 'COM10'), device_id='s3'))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'bench.local.toml'
+            path.write_text(INVENTORY, encoding='utf-8')
+            with mock.patch('bench.BenchLock', lock), mock.patch('bench.open_fixture_for_reset', fixture_for_reset), \
+                    mock.patch.object(bench, 'load_inventory', lambda *_a, **_k: inventory), \
+                    mock.patch.object(bench, 'to_uart', lambda _b: events.append(('to_uart',))), \
+                    mock.patch.object(bench, 'park', parked), \
+                    mock.patch.object(bench, 's3_after_release', lambda *_a: events.append(('s3',)) or 's3'), \
+                    mock.patch.dict(bench.RUNS, {'b3': broken, 'b8': restored}):
+                verdict = bench.main(['--inventory', str(path), '--confirm-pins', '--steps', 'b3,b8',
+                                      '--out', directory])
+                report = json.loads((Path(directory) / 'h723-uart-bench.json').read_text(encoding='utf-8'))
+                self.assertEqual(verdict, 1)
+                self.assertIn('a CLI timeout', report['failure'])
+                # EN held, the UART reached, the step failed, the H723 parked, then EN released.
+                self.assertEqual(events, [('reset', 'HOLD_RESET'), ('to_uart',), ('park',), ('released',)])
+
+                # A pass: EN is released and the S3 checked before the locks drop.
+                events.clear()
+                verdict = bench.main(['--inventory', str(path), '--confirm-pins', '--steps', 'b8',
+                                      '--out', directory])
+                self.assertEqual(verdict, 0)
+                self.assertEqual(events, [('reset', 'HOLD_RESET'), ('park',), ('reset', 'RELEASE'), ('s3',),
+                                          ('released',)])
 
     def test_child_lock_env_delegates_h723_lock_to_subprocesses(self):
         lock = types.SimpleNamespace(path=Path('C:/hil/state/bench-h723.lock'),

@@ -1069,8 +1069,13 @@ The S3's own UART0 pins are high-impedance while EN is held low, so only the
 H723 drives the CH343's RXD. Declare `[boards.h723.uart_link]` in
 `bench.local.toml` (the commented block in [bench.example.toml](bench.example.toml))
 with the CH343's port. `h723_uart_bench.py` holds the H723 and S3 board locks
-and the fixture lock, holds the S3's EN low for the whole run, and releases it
-at the end, even after a failure:
+and the fixture lock, and holds the S3's EN low for the whole run. The S3's
+GPIO43 (U0TXD) and the H723's PD8 share one net, so each run starts and ends
+on the H723's confirmed USB link: the UART steps first switch it to the UART,
+and at the end, pass or fail, the script returns it to USB before EN is
+released. If that fails, the script stops and asks you to remove the PD8/PD9
+jumpers first. The fixture releases EN whenever the script exits, so never
+run it where nobody can answer:
 
 ```powershell
 python host/test/h723_uart_bench.py --confirm-pins --steps b2,b3,b4,b7 --out C:\hil\state\m14-bench-<date>
@@ -1090,8 +1095,8 @@ python host/test/h723_uart_bench.py --confirm-pins --steps b6,b8
   release RESET, and release K1 within 1.5 s (the LED blinks at 2 Hz). Unconfirmed,
   the board returns to the UART after 120 s; confirmed on USB, USB becomes the
   confirmed link.
-- **b8:** USB is the confirmed link; after EN is released, the S3 answers on
-  COM3 again.
+- **b8:** USB is the confirmed link; after EN is released (the locks still
+  held), the S3 answers on COM3 again.
 
 Afterwards remove the jumpers, take `[boards.h723.uart_link]` out of the
 inventory and leave the H723 on the confirmed USB link with its saved layout,

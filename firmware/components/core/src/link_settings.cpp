@@ -368,6 +368,14 @@ LinkBoot bootLink(core_os::KvStore &store, bool hold, const hw::Board &board, ui
 {
     LinkBoot link = decideLink(store, hold || recovery, board, closed_groups);
     if (recovery && !(link.records.confirmed == link.factory)) {
+        // A saved change not tried yet is dropped: after the recovery the
+        // device is on the confirmed link or the one confirmed now, and the
+        // host sees the confirmed link as the next one, with its pins. A
+        // failed write keeps it held back, and LINK_CONFIRM drops it.
+        if (link.deferred && linkstore::writeTrial(store, link.records, linkstore::TrialState::None,
+                                                   link.records.trial) == core_os::kOk) {
+            link.deferred = false;
+        }
         link.running = link.factory;
         link.trial = true;
         link.recovery = true;

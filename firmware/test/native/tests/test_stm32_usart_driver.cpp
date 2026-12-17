@@ -49,7 +49,9 @@ struct LineModel {
     uint8_t unit = 0;
     std::deque<uint8_t> rx_fifo;
     std::deque<uint8_t> tx_fifo;
-    uint32_t latched = 0;  ///< PE, FE, NE, ORE, RTOF until cleared through ICR
+    /// PE, FE, NE, ORE, RTOF until cleared through ICR; TC (set at reset)
+    /// until ICR's TCCF or a TDR write, and again once the TXFIFO has gone out.
+    uint32_t latched = kIsrTc;
     std::vector<uint8_t> wire; ///< bytes sent
     std::vector<uint32_t> icr_writes;
     std::vector<uint32_t> rqr_writes;
@@ -75,7 +77,6 @@ uint32_t isrValue()
     uint32_t v = line.latched;
     if (!line.rx_fifo.empty()) { v |= kIsrRxfne; }
     if (line.tx_fifo.size() < kFifoDepth) { v |= kIsrTxfnf; }
-    if (line.tx_fifo.empty()) { v |= kIsrTc; }
     return v;
 }
 
@@ -123,6 +124,7 @@ void transmit()
     for (int i = 0; i < 100000 && !line.tx_fifo.empty(); ++i) {
         line.wire.push_back(line.tx_fifo.front());
         line.tx_fifo.pop_front();
+        if (line.tx_fifo.empty()) { line.latched |= kIsrTc; } // the last frame is out
         serviceIrqs();
     }
 }
@@ -204,7 +206,7 @@ void write(void *reg, Reg which, uint32_t value)
     switch (which) {
         case Reg::Icr:
             line.icr_writes.push_back(value);
-            line.latched &= ~(value & (kIcrPecf | kIcrFecf | kIcrNecf | kIcrOrecf | kIcrRtocf));
+            line.latched &= ~(value & (kIcrPecf | kIcrFecf | kIcrNecf | kIcrOrecf | kIcrRtocf | kIcrTccf));
             break;
         case Reg::Rqr:
             line.rqr_writes.push_back(value);
@@ -216,6 +218,7 @@ void write(void *reg, Reg which, uint32_t value)
                 line.violation = "TDR written with the TXFIFO full";
             } else {
                 line.tx_fifo.push_back(static_cast<uint8_t>(value));
+                line.latched &= ~kIsrTc; // a TDR write clears TC
             }
             break;
         default: static_cast<HookedReg<Reg::Isr> *>(reg)->value = value; break;
@@ -255,7 +258,8 @@ TEST_CASE("USART: open checks the unit, the clock and the rate, and sets the uni
     REQUIRE(line.rqr_writes.size() == 1U);
     CHECK(line.rqr_writes[0] == kRqrRxfrq);
     REQUIRE_FALSE(line.icr_writes.empty());
-    CHECK(line.icr_writes.back() == kIcrAll);
+    CHECK(line.icr_writes.back() == kIcrOpen);
+    CHECK(port.txIdle()); // TC kept: idle before anything is sent
 
     Usart other;
     CHECK(other.open(3, 115'200, nullptr, nullptr, nullptr, nullptr) == kErrBusy);

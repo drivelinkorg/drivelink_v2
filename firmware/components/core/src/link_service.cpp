@@ -72,6 +72,16 @@ Status LinkService::save(const LinkSettings &wanted)
     if (wanted == m_boot.records.confirmed) {
         return dropSaved();
     }
+    if (!wanted.needsTrial(m_boot.records.confirmed)) {
+        // USB to USB: only the UART values change. Stored as the confirmed
+        // link, with no trial to run.
+        const Status dropped = dropSaved();
+        if (!dropped.ok()) {
+            return dropped;
+        }
+        return linkstore::writeConfirmed(*m_store, m_boot.records, wanted) == core_os::kOk ? Status::success()
+                                                                                           : storageFailed();
+    }
     if (saved() && m_boot.records.trial == wanted) {
         return Status::success();
     }

@@ -287,6 +287,38 @@ TEST_CASE("Link: the WeAct runs USB, its UART option's pins stay module pins, an
     CHECK(d.pending() == kWeactUart); // nothing stored
 }
 
+TEST_CASE("Link: on a USB link a change of the UART values is stored at once, with no trial")
+{
+    const LinkSettings fast{7, 0x38, 0x39, hw::LinkTransport::UsbCdc};
+    CHECK_FALSE(fast.needsTrial(kUsb)); // USB to USB
+    CHECK(kWeactUart.needsTrial(kUsb));
+    CHECK(kUsb.needsTrial(kWeactUart));
+    CHECK_FALSE(kUsb.needsTrial(kUsb));
+
+    Device d;
+    d.boot(0, hw::kBoardWeactMiniStm32h723);
+    d.stage(fast);
+    CHECK(d.core->linkChangePending()); // staged, as any reboot setting
+    REQUIRE(d.core->save().ok());
+    CHECK(d.records().state == linkstore::TrialState::None);
+    CHECK(d.records().confirmed == fast);
+    CHECK_FALSE(d.core->linkChangePending());
+    CHECK(d.pending() == fast);
+
+    d.boot(0, hw::kBoardWeactMiniStm32h723);
+    CHECK_FALSE(d.link.trial);
+    CHECK(d.running() == fast);
+    CHECK(d.core->linkTransport() == hw::LinkTransport::UsbCdc);
+
+    // The stored values are what a later switch to UART tries.
+    const LinkSettings uart{7, 0x38, 0x39, hw::LinkTransport::Uart};
+    d.stageAndSave(uart);
+    CHECK(d.records().state == linkstore::TrialState::Armed);
+    d.boot(0, hw::kBoardWeactMiniStm32h723);
+    REQUIRE(d.link.trial);
+    CHECK(d.running() == uart);
+}
+
 TEST_CASE("Link: a transport the board does not offer is refused")
 {
     Device d;
@@ -324,12 +356,23 @@ TEST_CASE("Link: a recovery boot runs the factory link as a trial that stores no
     CHECK(d.running() == kWeactUart);
     CHECK(reverts().empty());
 
-    // A saved trial waits through a recovery boot; LINK_CONFIRM keeps USB and drops it.
+    // A recovery boot drops a saved change not tried yet: the next link is the
+    // confirmed one (its pins stay closed), and a reset without K1 runs it.
     d.stageAndSave({5, 0x38, 0x39});
     d.boot(0, weact, true);
     REQUIRE(d.link.recovery);
-    CHECK(d.link.deferred);
-    CHECK(d.records().state == linkstore::TrialState::Armed);
+    CHECK_FALSE(d.link.deferred);
+    CHECK(d.records().state == linkstore::TrialState::None);
+    CHECK(d.pending() == kWeactUart);
+    CHECK(d.link.next() == kWeactUart);
+    d.boot(0, weact);
+    CHECK_FALSE(d.link.trial);
+    CHECK(d.running() == kWeactUart);
+
+    // LINK_CONFIRM of a recovery trial keeps USB.
+    d.stageAndSave({5, 0x38, 0x39});
+    d.boot(0, weact, true);
+    REQUIRE(d.link.recovery);
     REQUIRE(d.core->confirmLink(core_os::nowUs()).ok());
     CHECK(d.records().confirmed == kUsb);
     CHECK(d.records().state == linkstore::TrialState::None);
