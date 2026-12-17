@@ -53,6 +53,12 @@
 # openocd_config = "/path/to/probe-and-target.cfg"
 # probe_serial = "serial-from-usb-enumeration"
 
+# [dup]
+# jscpd 5.4.4 for the duplication gate (DRIVELINK_JSCPD). Detected on PATH,
+# then in this Python's scripts folders (pip install -r tools/requirements-dev.txt
+# on Windows; sudo sh tools/setup_linux.sh dup puts it in /usr/local/bin).
+# jscpd = "/path/to/jscpd"
+
 # [cache]
 # ccache = "/path/to/ccache"
 # deps = "/path/to/dependency-cache"

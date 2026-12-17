@@ -21,6 +21,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sysconfig
 
 from . import config
 
@@ -32,6 +33,7 @@ QT_VERSION = '6.12.0'
 QT_MINGW_GCC = '13.1.0'
 UCRT_GCC_MAJOR = 16
 IDF_VERSION = '5.5.2'
+JSCPD_VERSION = '5.4.4'  # the pin in tools/requirements-dev.txt and tools/setup_linux.sh dup
 
 # Standard Qt installer locations.
 PRESET_QT_ROOT = Path('C:/Qt/6.12.0/mingw_64')
@@ -113,6 +115,9 @@ ITEMS = {item.key: item for item in (
          optional=True, kind='file'),
     Item('debug.openocd_config', 'DRIVELINK_OPENOCD_CONFIG', 'OpenOCD probe/target configuration',
          'point to the configuration for the Arm probe and target', optional=True, kind='file'),
+    Item('dup.jscpd', 'DRIVELINK_JSCPD', f'jscpd {JSCPD_VERSION}',
+         f'install it: python -m pip install jscpd=={JSCPD_VERSION} on Windows (tools/requirements-dev.txt), '
+         'sudo sh tools/setup_linux.sh dup on Linux', kind='file'),
     Item('debug.probe_serial', 'DRIVELINK_DEBUG_PROBE_SERIAL', 'Arm probe serial',
          'set the serial for your probe', optional=True, kind='name'),
 )}
@@ -258,6 +263,19 @@ def path_program(name, env):
     return [Path(found).absolute()] if found else []
 
 
+def python_scripts():
+    """This Python's scripts folders: its own, then its user scheme's (pip --user)."""
+    folders = []
+    for scheme in (sysconfig.get_default_scheme(), f'{os.name}_user'):
+        try:
+            folder = sysconfig.get_path('scripts', scheme)
+        except KeyError:
+            continue
+        if folder and Path(folder) not in folders:
+            folders.append(Path(folder))
+    return folders
+
+
 def candidates(key, env, settings, *, windows=None):
     """The folders detection tries for `key`, in order."""
     if key == 'qt.root':
@@ -351,6 +369,10 @@ def candidates(key, env, settings, *, windows=None):
         return ([arm.path / exe] if arm.ok else []) + path_program(exe, env)
     if key == 'debug.openocd':
         return path_program('openocd', env)
+    if key == 'dup.jscpd':
+        # pipx (setup_linux.sh dup) installs to /usr/local/bin; pip to this Python's scripts folder.
+        exe = 'jscpd.exe' if windows else 'jscpd'
+        return path_program('jscpd', env) + [folder / exe for folder in python_scripts()]
     return []
 
 
@@ -484,6 +506,12 @@ def gcc_version(compiler, env=None):
 
 def qt_version(root, env=None):
     return tool_output([Path(root) / 'bin' / 'qmake.exe', '-query', 'QT_VERSION'], env)
+
+
+def jscpd_version(program, env=None):
+    """jscpd's version from `jscpd --version` ("jscpd 5.4.4"), or None."""
+    match = re.search(r'(\d+\.\d+\.\d+)', tool_output([program, '--version'], env) or '')
+    return match[1] if match else None
 
 
 def major(version):

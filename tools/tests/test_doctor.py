@@ -82,6 +82,48 @@ class LinuxGoalsTest(unittest.TestCase):
         self.assertEqual((line.state, line.detail, line.fix), ('missing', 'not on PATH: ninja', 'fix it'))
 
 
+class JscpdLineTest(unittest.TestCase):
+    def line(self, version, path='/usr/local/bin/jscpd'):
+        resolve = resolver(dup__jscpd=path) if path else resolver()
+        with mock.patch.object(workspace, 'resolve', side_effect=resolve), \
+                mock.patch.object(workspace, 'jscpd_version', return_value=version):
+            return doctor.jscpd_line({})
+
+    def test_missing_names_the_install(self):
+        line = self.line(None, path=None)
+        self.assertEqual(line.state, 'missing')
+        self.assertIn('tools/setup_linux.sh dup', line.fix)
+        self.assertIn(f'jscpd=={workspace.JSCPD_VERSION}', line.fix)
+
+    def test_wrong_version_is_wrong_with_the_fix(self):
+        line = self.line('5.3.0')
+        self.assertEqual(line.state, 'wrong')
+        self.assertIn('reports 5.3.0', line.detail)
+        self.assertIn('DRIVELINK_JSCPD', line.fix)
+        self.assertEqual(self.line(None).state, 'wrong')
+
+    def test_the_pinned_version_is_ok(self):
+        line = self.line(workspace.JSCPD_VERSION)
+        self.assertEqual((line.state, line.detail), ('ok', '/usr/local/bin/jscpd (detected)'))
+
+    def test_the_goals_that_run_validation_check_it(self):
+        with mock.patch.object(doctor, 'jscpd_line', return_value=doctor.Line('jscpd', 'ok')) as line, \
+                mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0)), \
+                mock.patch.object(config, 'WINDOWS', False), \
+                mock.patch.object(doctor.shutil, 'which', side_effect=lambda name, **_kwargs: f'/usr/bin/{name}'):
+            for goal in ('setup', 'quick'):
+                self.assertIn('jscpd', [item.name for item in doctor.goal_lines(goal, {})], goal)
+            self.assertNotIn('jscpd', [item.name for item in doctor.goal_lines('bench', {})])
+        self.assertTrue(line.called)
+
+    def test_the_pin_matches_requirements_and_setup_linux(self):
+        root = Path(__file__).resolve().parents[2]
+        requirements = (root / 'tools/requirements-dev.txt').read_text(encoding='utf-8')
+        setup = (root / 'tools/setup_linux.sh').read_text(encoding='utf-8')
+        self.assertIn(f'jscpd=={workspace.JSCPD_VERSION}\n', requirements)
+        self.assertIn(f'jscpd_version="{workspace.JSCPD_VERSION}"', setup)
+
+
 class WindowsLinesTest(unittest.TestCase):
     def setUp(self):
         patch = mock.patch.object(config, 'WINDOWS', True)

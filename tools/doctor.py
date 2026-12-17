@@ -9,7 +9,7 @@ each with the exact fix. Toolchain locations come from
 tools/validation/workspace.py, as tools/validate.py finds them; the template
 for the local file is docs/workspace.example.toml.
 
-  --for quick   Python packages, CMake and Ninja, the native compilers and this
+  --for quick   Python packages, jscpd, CMake and Ninja, the native compilers and this
                 OS's host toolchain (what `validate.py quick` needs)
   --for fw      ESP-IDF v5.5.2 and its tools folder (the fw-s3 checks)
   --for host    the host toolchain: Qt's MinGW kit and the WSL distro on
@@ -139,6 +139,19 @@ def install_fix(packages):
         return f'{Path(sys.executable).as_posix()} -m pip install ' + ' '.join(packages)
     # Ubuntu's Python refuses pip outside a virtual environment (docs/setup.md).
     return 'sudo apt-get install ' + ' '.join(UBUNTU_PACKAGES[name] for name in packages)
+
+
+def jscpd_line(settings):
+    """jscpd at the pinned version, for the dup check."""
+    found, problem = resolved('dup.jscpd', settings)
+    if problem:
+        return problem
+    item = found.item
+    version = workspace.jscpd_version(found.path)
+    if version == workspace.JSCPD_VERSION:
+        return Line(item.what, 'ok', where(found))
+    return Line(item.what, 'wrong', f'{found.path.as_posix()} reports {version or "no version"}',
+                f'{item.install}, or point dup.jscpd or {item.variable} at jscpd {workspace.JSCPD_VERSION}')
 
 
 def path_tools_lines(names, what, fix):
@@ -474,7 +487,7 @@ def goal_lines(goal, settings):
     windows = config.WINDOWS
     lines = []
     if goal in ('setup', 'quick', 'all'):
-        lines.append(packages_line())
+        lines += [packages_line(), jscpd_line(settings)]
         if windows:
             lines += qt_tools_lines(settings)
             lines.append(ucrt_line(settings))

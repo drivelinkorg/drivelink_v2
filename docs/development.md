@@ -293,6 +293,7 @@ python tools/doctor.py --set bench.inventory=/path/to/bench.local.toml --set stm
 | Arm GDB, OpenOCD and USB probe | `debug.arm_gdb`, `debug.openocd`, `debug.openocd_config`, `debug.probe_serial` | `DRIVELINK_ARM_GDB`, `DRIVELINK_OPENOCD`, `DRIVELINK_OPENOCD_CONFIG`, `DRIVELINK_DEBUG_PROBE_SERIAL` |
 | Inno Setup and WSL | `windows.iscc`, `wsl.distro`, `wsl.usbipd` | `DRIVELINK_ISCC`, `DRIVELINK_WSL_DISTRO`, `DRIVELINK_USBIPD` |
 | Cache overrides | `cache.ccache`, `cache.deps` | `DRIVELINK_CCACHE_BIN`, `DRIVELINK_DEPS_CACHE` |
+| jscpd for the duplication gate | `dup.jscpd` | `DRIVELINK_JSCPD` |
 
 | Launcher profile | Environment |
 |---|---|

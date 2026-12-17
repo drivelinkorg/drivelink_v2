@@ -59,6 +59,8 @@ $IdfToolsDir = "$HOME\.espressif"
 
 ### 3. Python packages
 
+They include jscpd for the duplication gate.
+
 ```powershell setup-windows python
 python -m pip install -r tools/requirements-dev.txt
 ```
@@ -149,7 +151,8 @@ Make `Ubuntu-26.04` the default WSL distro (`wsl -s Ubuntu-26.04`) if another
 distro is already installed, or set `DRIVELINK_WSL_DISTRO=Ubuntu-26.04`.
 `setup_linux.sh host` does not install `python3-serial`; Windows checks in
 WSL don't need it, while running `python3 tools/doctor.py` inside WSL also
-needs `wsl -d Ubuntu-26.04 -u root apt-get install -y python3-serial`.
+needs `wsl -d Ubuntu-26.04 -u root apt-get install -y python3-serial` and
+`wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh dup`.
 
 ### 9. Optional tools
 
@@ -205,9 +208,11 @@ cd drivelink_v2
 `setup_linux.sh host` installs the compilers, CMake, Ninja, Qt 6 from Ubuntu
 and Python with pytest and PyYAML; pyserial comes from Ubuntu too, because
 Ubuntu's Python doesn't take `pip install` outside a virtual environment.
+`setup_linux.sh dup` installs jscpd for the duplication gate with pipx.
 
 ```bash setup-linux packages
 sudo sh tools/setup_linux.sh host
+sudo sh tools/setup_linux.sh dup
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y python3-serial
 ```
 

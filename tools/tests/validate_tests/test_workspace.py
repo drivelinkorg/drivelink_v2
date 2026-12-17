@@ -86,6 +86,66 @@ class OrderTest(Folder):
         ))
 
 
+class JscpdOrderTest(Folder):
+    """dup.jscpd: variable, local file, machine file, then PATH, then Python's scripts folders."""
+
+    def program(self, *parts):
+        path = self.make(*parts) / f'jscpd{EXE}'
+        path.write_text('', encoding='utf-8')
+        path.chmod(0o755)
+        return path
+
+    def test_variable_local_machine_path_then_scripts(self):
+        scripts = self.program('scripts')
+        on_path = self.program('on-path')
+        machine = self.program('machine')
+        local = self.program('local')
+        variable = self.program('variable')
+        config_file = self.root / 'workspace.toml'
+        config_file.write_text(f'[dup]\njscpd = "{machine.as_posix()}"\n', encoding='utf-8')
+        with mock.patch.object(workspace, 'python_scripts', return_value=[scripts.parent]):
+            def found(env):
+                result = workspace.resolve('dup.jscpd', env=env)
+                return result.path, result.source
+            self.assertEqual(found({'PATH': ''}), (scripts, 'detected'))
+            self.assertEqual(found({'PATH': str(on_path.parent)}), (on_path.absolute(), 'detected'))
+            env = {'PATH': str(on_path.parent), workspace.CONFIG_ENV: str(config_file)}
+            self.assertEqual(found(env), (machine, 'machine file'))
+            self.local(f'[dup]\njscpd = "{local.as_posix()}"\n')
+            self.assertEqual(found(env), (local, 'local file'))
+            env['DRIVELINK_JSCPD'] = str(variable)
+            self.assertEqual(found(env), (variable, 'variable'))
+
+    def test_not_found_names_where_it_looked_and_the_install(self):
+        with mock.patch.object(workspace, 'python_scripts', return_value=[self.root / 'scripts']):
+            result = workspace.resolve('dup.jscpd', env={'PATH': ''})
+        self.assertFalse(result.ok)
+        line = workspace.fix(result)
+        self.assertIn((self.root / 'scripts' / f'jscpd{EXE}').as_posix(), line)
+        self.assertIn('tools/setup_linux.sh dup', line)
+        self.assertIn('DRIVELINK_JSCPD', line)
+
+    def test_a_variable_naming_a_missing_program_never_falls_through(self):
+        self.program('scripts')
+        with mock.patch.object(workspace, 'python_scripts', return_value=[self.root / 'scripts']):
+            result = workspace.resolve('dup.jscpd', env={'DRIVELINK_JSCPD': str(self.root / 'nope')})
+        self.assertFalse(result.ok)
+        self.assertIn('DRIVELINK_JSCPD names', result.problem)
+
+    def test_scripts_folders_are_this_pythons(self):
+        folders = workspace.python_scripts()
+        self.assertTrue(folders)
+        self.assertEqual(len(folders), len(set(folders)))
+
+    def test_version_from_jscpd_version(self):
+        done = subprocess.CompletedProcess([], 0, stdout='jscpd 5.4.4\n', stderr='')
+        with mock.patch.object(workspace.subprocess, 'run', return_value=done) as run:
+            self.assertEqual(workspace.jscpd_version('jscpd'), '5.4.4')
+        self.assertEqual(run.call_args.args[0], ['jscpd', '--version'])
+        with mock.patch.object(workspace.subprocess, 'run', side_effect=FileNotFoundError):
+            self.assertIsNone(workspace.jscpd_version('jscpd'))
+
+
 class IdfToolsEnvTest(Folder):
     """toolchains.idf_tools_env: ESP-IDF tools folder and Python from variable or local file."""
 
