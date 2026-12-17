@@ -7,8 +7,8 @@ Runtime settings come from the type YAML; there is no Kconfig.
 | Type | Generated reference | Definition | Registered by |
 |---|---|---|---|
 | `bus.sim` | [bus.sim.md](../../../docs/protocol/types/bus.sim.md) | [YAML](../../../protocol/defs/bus.sim.yaml) | native tests and vdev |
-| `bus.spi` | [bus.spi.md](../../../docs/protocol/types/bus.spi.md) | [YAML](../../../protocol/defs/bus.spi.yaml) | ESP32-S3 |
-| `bus.i2c` | [bus.i2c.md](../../../docs/protocol/types/bus.i2c.md) | [YAML](../../../protocol/defs/bus.i2c.yaml) | ESP32-S3 |
+| `bus.spi` | [bus.spi.md](../../../docs/protocol/types/bus.spi.md) | [YAML](../../../protocol/defs/bus.spi.yaml) | ESP32-S3, STM32H723 |
+| `bus.i2c` | [bus.i2c.md](../../../docs/protocol/types/bus.i2c.md) | [YAML](../../../protocol/defs/bus.i2c.yaml) | ESP32-S3, STM32H723 |
 
 Diagnostic codes are in [diag codes](../../../docs/protocol/diag-codes.md).
 
@@ -49,10 +49,11 @@ neither blocks nor allocates (SPI queues and fetches with zero timeout); a bus
 on a non-real-time loop may block in `start` for a bounded time (I2C), so the
 result is ready at the next `poll`.
 
-## ESP32-S3 hardware buses
+## Hardware buses
 
 Both bus modules use the [shared master interfaces](../bus_master/README.md)
-with the [ESP-IDF backend](../../platforms/esp_idf/bus_master_idf/README.md).
+with the [ESP-IDF backend](../../platforms/esp_idf/bus_master_idf/README.md)
+or the [STM32 backend](../../platforms/stm32/bus_master/README.md).
 Both hold their optional BOOT0 low during operation. At the end of
 module ticks the core measures elapsed runtime. The bus adds the packed
 estimates for every attached node and raises `BusOverloaded` when the sum
@@ -67,19 +68,26 @@ ARM. Full loop runtime includes exchanges for the overrun diagnostics.
   buffers, with the existing aligned packed geometry. The loop queues and
   fetches with zero timeout. A falling CS GPIO interrupt timestamps each
   exchange. If the edge cannot be matched to the result, the start time is
-  unavailable. Estimates use the selected clock plus 26 µs. The SPI and CS
-  interrupt handlers run from IRAM.
-- **I2C** owns the I2C unit its `unit` names (0 or 1 on the S3; `port`
-  before D-87), claimed through the same pool as `imu.bno055`. The
+  unavailable. Estimates use the selected clock plus 26 µs (measured on
+  the S3; the H723 bench checks it against the loop budget, M11). The SPI
+  and CS interrupt handlers run from IRAM. On the H723, `unit` is 1 to 5
+  (SPI6 is refused), each slot's CS is a GPIO driven by the
+  [STM32 master](../../platforms/stm32/bus_master/README.md), up to four
+  slots per unit, and the start timestamp is taken as CS falls. The H723
+  reports DMA transfer errors and incomplete RX drains in `DmaErrors`.
+- **I2C** owns the I2C unit its `unit` names (0 or 1 on the S3, 1 to 5 on
+  the H723; `port` before D-87), claimed through the same pool as `imu.bno055`. The
   conflicting starter reports the unit and current
   owner's type and instance in `InitFailed`. The blocking driver uses one
   write–repeated-start–read at the configured clock, 400 kHz by default;
   the transfer wait is rounded up with an added tick. The timestamp is call
-  time plus 33 µs. Estimates count the address and framing bits plus
+  time plus the platform's call-to-START time
+  (`bus_master::kI2cCallToRequestUs`: 33 µs measured on the S3, an
+  estimate on the STM32). Estimates count the address and framing bits plus
   130 µs. Aux addresses are 0x08–0x77, excluding the STM32F411 ROM address
   0x39. Use board pull-ups for an attached aux.
 - **I2C recovery** runs on the owning loop. A stuck line raises `BusFault`.
-  The bus retains the port claim, releases IDF, and uses open-drain GPIO to
+  The bus retains the port claim, closes the controller and uses open-drain GPIO to
   clock up to nine pulses and send STOP when the lines permit. It reopens
   and clears `BusFault` once both lines are released and the driver is ready.
   A reply window starts after a transfer abort or recovery and lasts at
@@ -87,8 +95,10 @@ ARM. Full loop runtime includes exchanges for the overrun diagnostics.
   any node cancels it. Malformed-only replies trigger controller and handle
   re-creation when the window expires. An absent target contributes no
   reply evidence. Re-creation attempts are spaced at least one second
-  apart. The synchronous driver reports NACK, timeout and arbitration loss
-  through a shared aborted-transfer status.
+  apart. ESP-IDF can group NACK, timeout and arbitration loss in an aborted
+  transfer status. On the H723, `BusErrors` counts cleared BERR flags and
+  `UnitResets` counts peripheral resets after an I2C timeout or arbitration
+  loss. These counters and `DmaErrors` are available through `diag-entries`.
 
 ## bus.sim ([`src/sim/`](src/sim/bus_sim.cpp))
 

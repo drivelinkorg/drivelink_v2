@@ -39,7 +39,9 @@ RTC_NOINIT_ATTR uint16_t s_last_session;
 const aux_s3::S3Board &board()
 {
 #if CONFIG_AUX_S3_BOARD_DEVKIT_I2C
-    static const aux_s3::S3Board b = aux_s3::devkit::devkitI2c();
+    static_assert(CONFIG_AUX_S3_I2C_CLOCK_HZ >= aux_s3::devkit::kI2cMinClockHz &&
+                  CONFIG_AUX_S3_I2C_CLOCK_HZ <= aux_s3::devkit::kI2cMaxClockHz);
+    static const aux_s3::S3Board b = aux_s3::devkit::devkitI2c(CONFIG_AUX_S3_I2C_CLOCK_HZ);
 #else
     static const aux_s3::S3Board b = aux_s3::devkit::devkitSpi();
 #endif

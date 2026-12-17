@@ -15,8 +15,10 @@
 #include "drivelink/protocol/gen/type_actuator_aux_pwm_dir.hpp"
 #include "drivelink/protocol/gen/type_actuator_pwm_dir.hpp"
 #include "drivelink/protocol/gen/type_actuator_servo_pwm.hpp"
+#include "drivelink/protocol/gen/type_bus_i2c.hpp"
 #include "drivelink/protocol/gen/type_bus_spi.hpp"
 #include "drivelink/protocol/gen/type_feedback_quadrature.hpp"
+#include "drivelink/protocol/gen/type_imu_bno055.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
@@ -424,15 +426,15 @@ HwSpec servo(uint32_t pin, uint32_t unit, uint32_t timer, uint32_t hz)
     return {&srv::kDesc, srv::kTypeId, {{srv::kPwmPin, pin}, {srv::kUnit, unit}, {srv::kLedcTimer, timer}, {srv::kPwmFreqHz, hz}}};
 }
 
-/// The details of `specs` (instance i each, in a real-time loop 0) validated on `board`.
+/// The details of `specs` (instance i each, in loop 0, real-time unless `realtime` is false) validated on `board`.
 std::vector<Detail> detailsOn(const hw::Board &board, const std::vector<HwSpec> &specs, const hw::PinSet &closed = {},
-                              uint8_t closed_groups = hw::pin_group::kAll)
+                              uint8_t closed_groups = hw::pin_group::kAll, bool realtime_loop = true)
 {
     std::vector<std::vector<uint32_t>> values(specs.size() + 1U);
     std::vector<std::string> labels(specs.size() + 1U);
     std::vector<core::LayoutEntry> entries;
     values[0].resize(lp::kDesc.items.size());
-    const std::array<core::ParamPair, 1> realtime{{{lp::kRealtime, 1}}};
+    const std::array<core::ParamPair, 1> realtime{{{lp::kRealtime, realtime_loop ? 1U : 0U}}};
     core::persist::applyPairs(lp::kDesc, realtime, values[0].data());
     entries.push_back({&lp::kDesc, pd::kLoopTypeId, 0, core::kNoLoop, "loop", values[0].data()});
     for (size_t i = 0; i < specs.size(); ++i) {
@@ -569,6 +571,43 @@ TEST_CASE("Layout validation: the checker refuses fixed-AF pins and units on the
     CHECK(detailsOn(weact, {servo(pa8, 1, 0, 50)}) == V{Detail::InvalidUnit});        // no LEDC timers
     CHECK(detailsOn(weact, {servo(pa8, 1, pd::kNoUnit, 50)}) == V{Detail::None});
     CHECK(detailsOn(weact, {motor(hw::stm32Pin('A', 15), pb0, 2)}) == V{Detail::PinUnsafeAtReset});
+}
+
+TEST_CASE("Layout validation: the WeAct refuses SPI6, which only BDMA serves (M11, D-164)")
+{
+    namespace spi = pd::bus_spi;
+    const hw::Board &weact = hw::kBoardWeactMiniStm32h723;
+    using V = std::vector<Detail>;
+    const auto makeSpi = [](uint32_t unit, uint32_t sclk, uint32_t mosi, uint32_t miso) {
+        return HwSpec{&spi::kDesc, spi::kTypeId,
+                      {{spi::kUnit, unit}, {spi::kSclk, sclk}, {spi::kMosi, mosi}, {spi::kMiso, miso},
+                       {spi::kCs0, hw::stm32Pin('B', 12)}}};
+    };
+    const uint32_t pa5 = hw::stm32Pin('A', 5), pa6 = hw::stm32Pin('A', 6), pa7 = hw::stm32Pin('A', 7);
+    CHECK(detailsOn(weact, {makeSpi(2, hw::stm32Pin('B', 13), hw::stm32Pin('B', 15), hw::stm32Pin('B', 14))}) ==
+          V{Detail::None});
+    CHECK(detailsOn(weact, {makeSpi(1, pa5, pa7, pa6)}) == V{Detail::None});
+    CHECK(detailsOn(weact, {makeSpi(6, pa5, pa7, pa6)}) == V{Detail::InvalidUnit});
+}
+
+TEST_CASE("Layout validation: imu.bno055 cannot share bus.i2c's WeAct unit, so no start meets the port claim (M11)")
+{
+    // I2C1 reaches only PB8/PB9 among the pins a layout may use (PB6 is the OSPI flash's NCS, PB7 the
+    // camera's VSYNC), so a second I2C1 instance names the same pins and validation refuses it before
+    // any start reaches the shared port claim (D-80). The H723 bare bench case checks this refusal.
+    namespace i2c = pd::bus_i2c;
+    namespace imu = pd::imu_bno055;
+    const hw::Board &weact = hw::kBoardWeactMiniStm32h723;
+    using V = std::vector<Detail>;
+    const uint32_t pb8 = hw::stm32Pin('B', 8), pb9 = hw::stm32Pin('B', 9);
+    const HwSpec bus{&i2c::kDesc, i2c::kTypeId, {{i2c::kUnit, 1}, {i2c::kSda, pb9}, {i2c::kScl, pb8}}};
+    const HwSpec sensor{&imu::kDesc, imu::kTypeId, {{imu::kUnit, 1}, {imu::kSdaPin, pb9}, {imu::kSclPin, pb8}}};
+    const auto nonRealtime = [&](const std::vector<HwSpec> &specs) {
+        return detailsOn(weact, specs, {}, hw::pin_group::kAll, false);
+    };
+    CHECK(nonRealtime({bus}) == V{Detail::None});
+    CHECK(nonRealtime({sensor}) == V{Detail::None});
+    CHECK(nonRealtime({bus, sensor}) == V{Detail::None, Detail::GpioConflict});
 }
 
 TEST_CASE("Layout validation: bus.spi enforces S3 SPI3 3-CS limit at validation time")

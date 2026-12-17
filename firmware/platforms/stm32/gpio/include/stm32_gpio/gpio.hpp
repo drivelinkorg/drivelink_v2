@@ -3,7 +3,7 @@
 #include <cstdint>
 
 /// STM32 GPIO pin setup and writes, on the register layout every STM32 since
-/// the F2 shares (MODER, OTYPER, OSPEEDR, PUPDR, BSRR, AFR). The port clock
+/// the F2 shares (MODER, OTYPER, OSPEEDR, PUPDR, IDR, BSRR, AFR). The port clock
 /// is family-specific; this build is the H7 one (`src/gpio_h7.cpp`, RCC
 /// AHB4ENR).
 ///
@@ -13,7 +13,7 @@
 /// Configuration changes are read-modify-writes of registers shared by the
 /// port's 16 pins, so each one runs with interrupts masked (PRIMASK, a few
 /// dozen cycles) and may be called from any task. Setup time only. `write()`
-/// uses BSRR and is safe anywhere, including an ISR.
+/// uses BSRR and `read()` reads IDR; both are safe anywhere, including an ISR.
 namespace stm32_gpio {
 
 struct Pin {
@@ -33,22 +33,41 @@ constexpr bool isValid(Pin pin) noexcept { return pin.port <= kMaxPort && pin.nu
 
 enum class Pull : uint8_t { None = 0, Up = 1, Down = 2 };
 
+/// OSPEEDR values. Medium suits timer pins and slow buses; SPI above a few
+/// MHz wants High so its edges stay sharp.
+enum class Speed : uint8_t { Low = 0, Medium = 1, High = 2, VeryHigh = 3 };
+
+/// OTYPER: push-pull, or open-drain for I2C and wired-OR lines.
+enum class Drive : uint8_t { PushPull = 0, OpenDrain = 1 };
+
 /// Enable the port's clock. Idempotent.
 void enablePort(Pin pin) noexcept;
 
-/// Hand the pin to a peripheral: push-pull, medium speed, `pull`, alternate
-/// function `af`. The pin is switched to AF mode last, so the peripheral's
-/// output must already be at its idle level.
-void setAlternate(Pin pin, uint8_t af, Pull pull) noexcept;
+/// Hand the pin to a peripheral: alternate function `af`, with `pull`,
+/// `drive` and `speed` (push-pull, medium by default). I2C pins take
+/// `Drive::OpenDrain`. The pin is switched to AF mode last, so the
+/// peripheral's output must already be at its idle level.
+void setAlternate(Pin pin, uint8_t af, Pull pull, Drive drive = Drive::PushPull,
+                  Speed speed = Speed::Medium) noexcept;
 
 /// Push-pull output, driven to `level` before the mode changes, so it never
 /// shows the other level.
-void setOutput(Pin pin, bool level) noexcept;
+void setOutput(Pin pin, bool level, Speed speed = Speed::Medium) noexcept;
+
+/// Open-drain output with `pull`. `level` true releases the line and false
+/// pulls it low. The level is written before the mode changes, so a line
+/// set up released is never pulled low on the way.
+void setOpenDrain(Pin pin, bool level, Pull pull = Pull::None) noexcept;
 
 /// Back to the reset state of an STM32 pin: analog, no pull (high-Z).
 void setAnalog(Pin pin) noexcept;
 
-/// Drive an output pin through BSRR.
+/// Drive an output pin through BSRR. On an open-drain pin, true releases it.
 void write(Pin pin, bool level) noexcept;
+
+/// The level the pin's input stage sees (IDR), in any mode but analog. An
+/// open-drain line reads low while anyone pulls it low. False for an
+/// invalid pin.
+bool read(Pin pin) noexcept;
 
 } // namespace stm32_gpio

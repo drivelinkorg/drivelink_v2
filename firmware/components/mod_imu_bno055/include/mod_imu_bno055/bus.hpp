@@ -36,4 +36,17 @@ public:
 };
 std::unique_ptr<Bus> openBus(const BusConfig &config, core_os::Err &err,
                              uint8_t instance = 0, uint16_t *conflict = nullptr);
+
+// The shared I2C master adapter (src/bus_master_bus.cpp, D-165): the
+// device's openBus(). It claims `unit` in mod_bus's shared pool (a taken
+// unit gives bus_master::unavailablePortError() and the owner in
+// `conflict`), opens the master and adds the device. A config
+// validBusConfig() refuses, or any open before setBusBoard(), gives
+// bus_master::invalidPinError().
+std::unique_ptr<Bus> openMasterBus(const BusConfig &config, core_os::Err &err,
+                                   uint8_t instance = 0, uint16_t *conflict = nullptr);
+// The board the adapter checks configs against, and the pin groups this
+// boot closed (`CoreConfig::board`, `closed_pin_groups`). The target sets it
+// once at startup, before any module starts.
+void setBusBoard(const drivelink::hwcaps::Board &board, uint8_t closed_groups) noexcept;
 } // namespace mod_imu_bno055

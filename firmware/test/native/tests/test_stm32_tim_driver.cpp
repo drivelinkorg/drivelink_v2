@@ -107,6 +107,64 @@ TEST_CASE("stm32 gpio: an output gets its level before its mode, and analog rele
     CHECK(field2(gpio('D').PUPDR, 3) == 0);
 }
 
+TEST_CASE("stm32 gpio: an I2C pin is open-drain AF with its pull and speed (M11)")
+{
+    const Fresh fresh;
+    gpio('B').OTYPER = 0x0000'0001U;
+    gpio('B').OSPEEDR = 0xFFFF'FFFFU;
+    stm32_gpio::setAlternate(stm32_gpio::fromCode(code('B', 9)), 4, stm32_gpio::Pull::Up,
+                             stm32_gpio::Drive::OpenDrain, stm32_gpio::Speed::Low);
+    CHECK(gpio('B').OTYPER == ((1U << 9) | 1U));
+    CHECK(field2(gpio('B').OSPEEDR, 9) == 0);
+    CHECK((gpio('B').OSPEEDR | (3U << 18)) == 0xFFFF'FFFFU);
+    CHECK(field2(gpio('B').PUPDR, 9) == 1);
+    CHECK(field2(gpio('B').MODER, 9) == 2);
+    CHECK(af('B', 9) == 4);
+
+    // An SPI pin: push-pull at high speed, clearing a stale open-drain bit.
+    gpio('B').OTYPER = 0xFFFF'FFFFU;
+    stm32_gpio::setAlternate(stm32_gpio::fromCode(code('B', 13)), 5, stm32_gpio::Pull::None,
+                             stm32_gpio::Drive::PushPull, stm32_gpio::Speed::High);
+    CHECK(gpio('B').OTYPER == ~(1U << 13));
+    CHECK(field2(gpio('B').OSPEEDR, 13) == 2);
+    CHECK(af('B', 13) == 5);
+
+    // The defaults keep the M10a behaviour: push-pull, medium speed.
+    stm32_gpio::setAlternate(stm32_gpio::fromCode(code('B', 10)), 1, stm32_gpio::Pull::None);
+    CHECK((gpio('B').OTYPER & (1U << 10)) == 0);
+    CHECK(field2(gpio('B').OSPEEDR, 10) == 1);
+    CHECK(tim_shim::primask == 0);
+}
+
+TEST_CASE("stm32 gpio: an open-drain output is released before its mode changes, and reads IDR")
+{
+    const Fresh fresh;
+    const auto pin = stm32_gpio::fromCode(code('D', 10));
+    stm32_gpio::setOpenDrain(pin, true);
+    CHECK(gpio('D').BSRR == (1U << 10));
+    CHECK((gpio('D').OTYPER & (1U << 10)) != 0);
+    CHECK(field2(gpio('D').MODER, 10) == 1);
+    CHECK(field2(gpio('D').PUPDR, 10) == 0);
+    stm32_gpio::write(pin, false);
+    CHECK(gpio('D').BSRR == (1U << 26));
+
+    gpio('D').IDR = 1U << 10;
+    CHECK(stm32_gpio::read(pin));
+    gpio('D').IDR = ~(1U << 10);
+    CHECK_FALSE(stm32_gpio::read(pin));
+    CHECK_FALSE(stm32_gpio::read(stm32_gpio::fromCode(0xB0)));
+
+    // A push-pull output takes its speed and clears the open-drain bit.
+    stm32_gpio::setOutput(pin, true, stm32_gpio::Speed::High);
+    CHECK((gpio('D').OTYPER & (1U << 10)) == 0);
+    CHECK(field2(gpio('D').OSPEEDR, 10) == 2);
+
+    stm32_gpio::setOpenDrain(stm32_gpio::fromCode(code('B', 8)), false, stm32_gpio::Pull::Up);
+    CHECK(gpio('B').BSRR == (1U << 24));
+    CHECK(field2(gpio('B').PUPDR, 8) == 1);
+    CHECK(tim_shim::primask == 0);
+}
+
 // -- PWM ----------------------------------------------------------------------
 
 TEST_CASE("stm32 tim: a PWM channel opens forced low, then hands the pin over")

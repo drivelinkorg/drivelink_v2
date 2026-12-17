@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "bus_master/gpio.hpp"
 #include "bus_master/spi_transfer.hpp"
 #include "core/core.hpp"
 #include "core/persistence.hpp"
@@ -79,7 +80,9 @@ struct BusFixture {
 };
 
 struct I2cFixture : BusFixture {
-    I2cFixture() : BusFixture(mod_bus::kI2cType, false, {{defs::bus_i2c::kUnit, 0}, {defs::bus_i2c::kSda, 4}, {defs::bus_i2c::kScl, 5}}) {}
+    explicit I2cFixture(uint8_t unit = 0)
+        : BusFixture(mod_bus::kI2cType, false, {{defs::bus_i2c::kUnit, unit}, {defs::bus_i2c::kSda, 4},
+                                              {defs::bus_i2c::kScl, 5}}) {}
 };
 
 struct FakeI2c {
@@ -162,9 +165,15 @@ TEST_CASE("The SPI bus retains a pending exchange across node reattachment")
 
         REQUIRE(bus.start(0, kRequest, kRequest.size()));
         spi.close_errors = 2;
+        spi.dma_errors = 1;
+        fixture.tick(core_os::nowUs());
+        fixture.tick(core_os::nowUs());
+        CHECK(core_os::native::counterTotal(codes::bus_spi::kDmaErrors, 0) == 1);
+        spi.dma_errors = 3; // include errors recorded after the last loop tick
     }
     CHECK(spi.closed_pending);
     CHECK(core_os::native::counterTotal(codes::bus_spi::kDriverErrors, 0) == 2);
+    CHECK(core_os::native::counterTotal(codes::bus_spi::kDmaErrors, 0) == 3);
 }
 
 TEST_CASE("The I2C bus counts aborts and timeouts without reopening for absent replies")
@@ -182,9 +191,12 @@ TEST_CASE("The I2C bus counts aborts and timeouts without reopening for absent r
     fixture.tick(core_os::nowUs() + 500'000);
 
     i2c.transfer_error = kTimeout;
+    i2c.transfer_counts = {.bus_errors = 1, .unit_resets = 1};
     REQUIRE(bus.start(0x28, kRequest, 2));
     CHECK(bus.poll(0x28).status == ExchangeStatus::Failed);
     CHECK(core_os::native::counterTotal(codes::bus_i2c::kTimeouts, 0) == 1);
+    CHECK(core_os::native::counterTotal(codes::bus_i2c::kBusErrors, 0) == 1);
+    CHECK(core_os::native::counterTotal(codes::bus_i2c::kUnitResets, 0) == 1);
     CHECK(core_os::native::counterTotal(codes::bus_i2c::kDriverErrors, 0) == 0);
     fixture.tick(core_os::nowUs() + 1'000'000);
     CHECK(i2c.calls.empty());
@@ -471,4 +483,121 @@ TEST_CASE("RAM estimate charges the registered link allowance per node")
     CHECK(link.ram_bytes >= 6U * 1024U);
     CHECK(core::estimateRam(config, view, &registry) ==
           core::estimateRam(config, view) + 2U * (link.ram_bytes - core::kModuleRamBytes));
+}
+
+TEST_CASE("RAM estimate: the H723 bus layout fits the heap left by the factory layout (M11)")
+{
+    // One bus.spi, two link.aux nodes and one bus.i2c on top of the factory
+    // loops. The H723 measured 58,112 B free with the factory layout on its
+    // 224 KiB heap (targets/stm32h723/README.md), and M11 grows the heap by
+    // 16 KiB. The estimate keeps 24 KiB in reserve, so what the layout adds
+    // must stay under the difference. This host build's pointers are wider
+    // than the H723's, so its estimate is the larger one. The bench reads
+    // the real headroom (M11 Session B, B5).
+    constexpr size_t kH723FactoryFreeBytes = 58'112 + (16U * 1024U);
+    const auto &link = mod_aux_link::kAuxLinkType;
+    core::Registry registry;
+    const core::ModuleType *types[]{&link, &mod_bus::kSpiType, &mod_bus::kI2cType};
+    REQUIRE(registry.init(types).ok());
+    std::array<uint32_t, core::defs::link_aux::kDesc.items.size()> link_values{};
+    std::array<uint32_t, core::defs::bus_spi::kDesc.items.size()> spi_values{};
+    std::array<uint32_t, core::defs::bus_i2c::kDesc.items.size()> i2c_values{};
+    const core::LayoutEntry layout[]{
+        {&core::defs::bus_spi::kDesc, core::defs::bus_spi::kTypeId, 0, 0, "spi", spi_values.data()},
+        {&link.desc, link.desc.type_id, 0, 1, "link", link_values.data()},
+        {&link.desc, link.desc.type_id, 1, 2, "link2", link_values.data()},
+        {&core::defs::bus_i2c::kDesc, core::defs::bus_i2c::kTypeId, 0, 3, "i2c", i2c_values.data()},
+    };
+    const core::CoreConfig config{};
+    const size_t added = core::estimateRam(config, layout, &registry) - core::estimateRam(config, {}, &registry);
+    MESSAGE("H723 bus layout adds " << added << " B to the estimate");
+    CHECK(added < kH723FactoryFreeBytes - config.ram.reserve_bytes);
+}
+
+// -- the BNO055's shared I2C master adapter (D-165) --------------------------
+
+namespace {
+
+struct Bno055Adapter {
+    Bno055Adapter()
+    {
+        fake_bus_master::i2c = {};
+        mod_imu_bno055::setBusBoard(drivelink::hwcaps::kBoardEsp32s3Devkit, drivelink::hwcaps::pin_group::kAll);
+    }
+};
+
+} // namespace
+
+TEST_CASE("The BNO055 adapter opens the master, adds the device and adapts reads, writes and delays")
+{
+    using namespace fake_bus_master;
+    using enum I2cOperation;
+    Bno055Adapter adapter;
+    const mod_imu_bno055::BusConfig config{.unit = 1, .sda = 4, .scl = 5, .address = 0x29, .hz = 100'000};
+    core_os::Err err = -1;
+    uint16_t conflict = 7;
+    auto bus = mod_imu_bno055::openMasterBus(config, err, 3, &conflict);
+    REQUIRE(bus != nullptr);
+    CHECK(err == core_os::kOk);
+    CHECK(conflict == 0);
+    CHECK(i2c.calls == std::vector<I2cCall>{{Open}, {Add, 0x29}});
+    CHECK(i2c.opened_unit == 1);
+    CHECK(i2c.opened_sda == 4);
+    CHECK(i2c.opened_scl == 5);
+    CHECK(i2c.added_hz == 100'000U);
+
+    std::array<uint8_t, 54> sample{};
+    CHECK(bus->read(0x08, sample) == core_os::kOk);
+    CHECK(sample[53] == kI2cReplyByte);
+    const std::array<uint8_t, 2> bytes{0x11, 0x22};
+    CHECK(bus->write(0x3D, bytes) == core_os::kOk);
+    REQUIRE(i2c.writes.size() == 2U);
+    CHECK(i2c.writes[0] == std::vector<uint8_t>{0x08});
+    CHECK(i2c.writes[1] == std::vector<uint8_t>{0x3D, 0x11, 0x22});
+
+    std::array<uint8_t, 55> too_long{};
+    CHECK(bus->read(0x08, too_long) == bus_master::invalidPinError());
+    CHECK(bus->read(0x08, {}) == bus_master::invalidPinError());
+    std::array<uint8_t, 23> too_many{};
+    CHECK(bus->write(0x55, too_many) == bus_master::invalidPinError());
+    CHECK(i2c.writes.size() == 2U);
+
+    bus->delayMs(19);
+    CHECK(i2c.slept_ms == 19U);
+    bus.reset();
+    CHECK(i2c.calls == std::vector<I2cCall>{{Open}, {Add, 0x29}, {Remove, 0x29}, {Close}});
+}
+
+TEST_CASE("The BNO055 adapter refuses a config the board refuses")
+{
+    using namespace fake_bus_master;
+    Bno055Adapter adapter;
+    core_os::Err err = 0;
+    const mod_imu_bno055::BusConfig same_pins{.unit = 0, .sda = 4, .scl = 4};
+    CHECK(mod_imu_bno055::openMasterBus(same_pins, err) == nullptr);
+    CHECK(err == bus_master::invalidPinError());
+    const mod_imu_bno055::BusConfig slow{.unit = 0, .sda = 4, .scl = 5, .hz = 50'000};
+    CHECK(mod_imu_bno055::openMasterBus(slow, err) == nullptr);
+    CHECK(err == bus_master::invalidPinError());
+    CHECK(i2c.calls.empty());
+}
+
+TEST_CASE("A unit bus.i2c holds refuses the BNO055 adapter and names the owner")
+{
+    using namespace fake_bus_master;
+    I2cFixture fixture(1); // bus.i2c instance 0 on unit 1
+    Bno055Adapter adapter;
+    const mod_imu_bno055::BusConfig config{.unit = 1, .sda = 6, .scl = 7};
+    core_os::Err err = 0;
+    uint16_t conflict = 0;
+    CHECK(mod_imu_bno055::openMasterBus(config, err, 2, &conflict) == nullptr);
+    CHECK(err == bus_master::unavailablePortError());
+    CHECK(conflict == mod_bus::i2cOwner(defs::bus_i2c::kDesc.type_id, 0));
+    CHECK(mod_bus::i2cConflict(config.unit, conflict) == (0x0001'0000U | conflict));
+    CHECK(i2c.calls.empty());
+
+    // Another unit is free.
+    const mod_imu_bno055::BusConfig other{.unit = 0, .sda = 6, .scl = 7};
+    CHECK(mod_imu_bno055::openMasterBus(other, err, 2, &conflict) != nullptr);
+    CHECK(err == core_os::kOk);
 }

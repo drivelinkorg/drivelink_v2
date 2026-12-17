@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "bus_master/i2c_clear.hpp"
+#include "bus_master/i2c.hpp"
 #include "core_os/types.hpp"
 
 namespace fake_bus_master {
@@ -12,6 +13,7 @@ namespace fake_bus_master {
 inline constexpr core_os::Err kAborted = 1;
 inline constexpr core_os::Err kTimeout = 2;
 inline constexpr core_os::Err kDriverError = 3;
+inline constexpr core_os::Err kUnavailablePort = 4;
 inline constexpr std::array<uint8_t, 4> kSpiReply{4, 3, 2, 1};
 inline constexpr uint8_t kI2cReplyByte = 0x42;
 inline constexpr int64_t kI2cCallUs = 1'000;
@@ -23,6 +25,7 @@ struct SpiState {
     std::optional<int64_t> edge_us;
     unsigned polls = 0;
     unsigned close_errors = 0;
+    uint32_t dma_errors = 0;
     bool closed_pending = false;
 };
 
@@ -37,9 +40,16 @@ struct I2cCall {
 struct I2cState {
     std::vector<I2cCall> calls;
     core_os::Err transfer_error = core_os::kOk;
+    bus_master::I2cDriverCounts transfer_counts{};
     uint8_t low_lines = 0;
     uint8_t low_after_transfer = 0;
     bus_master::I2cClearResult clear_result{};
+    uint32_t slept_ms = 0;                ///< bus_master::sleepMs() total
+    uint8_t opened_unit = 0xFF;           ///< the unit, SDA and SCL of the last open
+    uint8_t opened_sda = 0xFF;
+    uint8_t opened_scl = 0xFF;
+    uint32_t added_hz = 0;                ///< the clock of the last add
+    std::vector<std::vector<uint8_t>> writes; ///< the TX of each transfer
 };
 
 extern SpiState spi;

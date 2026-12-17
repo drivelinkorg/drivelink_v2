@@ -31,6 +31,9 @@ struct GpioLines {
 
 } // namespace
 
+// Measured in aux Phase 2: call to START 33 µs (max 109).
+constinit const int64_t kI2cCallToRequestUs = 33;
+
 I2cFailure i2cFailure(core_os::Err err)
 {
     // IDF 5.5.2 also maps NACK, timeout and arbitration loss during a
@@ -110,8 +113,12 @@ core_os::Err I2cMaster::remove(Device &device)
 }
 
 core_os::Err I2cMaster::transfer(const Device &device, std::span<const uint8_t> tx,
-                                std::span<uint8_t> rx, uint16_t timeout_ms, int64_t *called_at_us)
+                                std::span<uint8_t> rx, uint16_t timeout_ms, int64_t *called_at_us,
+                                I2cDriverCounts *counts)
 {
+    if (counts != nullptr) {
+        *counts = {};
+    }
     // IDF truncates to ticks and a wait can complete one tick early.
     const int wait_ms = static_cast<int>((rtos_util::msToTicksCeil(timeout_ms) + 1U) * portTICK_PERIOD_MS);
     const auto handle = static_cast<i2c_master_dev_handle_t>(device.m_handle);

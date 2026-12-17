@@ -5,6 +5,10 @@ These backends implement the pin module seams on the STM32 TIM driver
 ([`../gpio`](../gpio/README.md)):
 - `mod_motor/hardware.hpp`: `openPwmDir`, `openQuadrature`
 - `mod_servo/hardware.hpp`: `openServoPwm`
+- `mod_aux_link/reset_line.hpp`: `openResetLine` (`src/reset_line_stm32.cpp`),
+  the aux's NRST line: an open-drain output with no pull, released (its
+  latch loaded high) before the pin becomes an output, and back to analog
+  (high-Z) when closed. A pin outside the MCU's table gives `kErrInvalidArg`.
 
 The H723 registers `actuator.pwm_dir`, `feedback.quadrature` and
 `actuator.servo_pwm` on them.
@@ -44,7 +48,9 @@ refuses the same layouts before they reach the backend.
 ## Setup
 
 The target calls `setMcu()` once at startup, with the board's MCU and before
-any module starts. Before that call every open fails.
+any module starts. Before that call every open fails. The STM32
+[`bus_master`](../bus_master/README.md) reads the same table through
+`isMcuPin()` and `findAltFunction()`.
 
 ## Tests
 

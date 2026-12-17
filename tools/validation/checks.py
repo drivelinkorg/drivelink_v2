@@ -28,7 +28,10 @@ H723_INPUTS = (
     'firmware/components/link', 'firmware/components/rtos_util', 'firmware/components/core',
     'firmware/components/diag', 'firmware/components/mod_mock', 'firmware/components/mod_motor',
     'firmware/components/mod_servo', 'firmware/components/mod_imu_bno055', 'firmware/components/cascade',
-    'firmware/components/pid', 'firmware/components/velocity_estimator', 'protocol', 'vendor', 'hwcaps', 'cmake',
+    'firmware/components/pid', 'firmware/components/velocity_estimator',
+    # the bus types, the aux link and its claim table (M11)
+    'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
+    'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake',
     'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
 )
 
@@ -155,7 +158,7 @@ CHECKS = [
                          'firmware/platforms/esp_idf/core_os/src/clock.cpp',
                          'cmake/DriveLinkVersion.cmake', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
-    config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C board), zero warnings', plans.plan_aux_s3,
+    config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C at 400/100 kHz), zero warnings', plans.plan_aux_s3,
                  build_dir=config.ROOT / 'aux_controller/targets/esp32s3/build',
                  inputs=('aux_controller/targets/esp32s3', 'aux_controller/common', 'protocol', *AUX_MOTOR_INPUTS,
                          'firmware/platforms/esp_idf/motor_hal', 'firmware/platforms/esp_idf/rotary_encoder_hal',

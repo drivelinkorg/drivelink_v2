@@ -370,6 +370,79 @@ TEST_CASE("stm32_boot: H723ClockPlan validates 480 MHz VOS0 and rejects invalid 
     CHECK(deriveH723FlashTiming(VoltageScale::Vos3, 85'000'000u).wrhighfreq == 2u);
 }
 
+TEST_CASE("stm32_boot: H723ClockPlan derives and checks the SPI and I2C kernel clocks (M11)") {
+    // Reset selectors: SPI1-3 on PLL1Q, SPI4/5 on PCLK2, I2C on PCLK1/PCLK4.
+    constexpr auto reset = validateH723ClockPlan(makeValidWeAct480Plan());
+    static_assert(reset.valid);
+    static_assert(reset.spi123_hz == 48'000'000u);
+    static_assert(reset.spi45_hz == 120'000'000u);
+    static_assert(reset.i2c1235_hz == 120'000'000u);
+    static_assert(reset.i2c4_hz == 120'000'000u);
+
+    // D-163: PLL2 at 800 MHz VCO, P = Q = 80 MHz for SPI1-3 and SPI4/5.
+    auto pll2 = makeValidWeAct480Plan();
+    pll2.pll2 = {
+        .enabled = true,
+        .m = 5u,
+        .n = 160u,
+        .p = 10u,
+        .q = 10u,
+        .r = 2u,
+        .p_en = true,
+        .q_en = true,
+        .r_en = false,
+        .input_range = PllInputRange::Range4To8MHz,
+        .vco_range = PllVcoRange::Wide192To836MHz,
+    };
+    pll2.kernel.spi123 = Spi123ClockSource::Pll2P;
+    pll2.kernel.spi45 = Spi45ClockSource::Pll2Q;
+    const auto with_pll2 = validateH723ClockPlan(pll2);
+    CHECK(with_pll2.valid);
+    CHECK(with_pll2.spi123_hz == 80'000'000u);
+    CHECK(with_pll2.spi45_hz == 80'000'000u);
+    CHECK(with_pll2.i2c1235_hz == 120'000'000u);
+    CHECK(with_pll2.cpu_hz == 480'000'000u);
+    CHECK(with_pll2.usb_hz == 48'000'000u);
+
+    // A selector that names a disabled PLL output is refused.
+    auto p_off = pll2;
+    p_off.pll2.p_en = false;
+    CHECK(validateH723ClockPlan(p_off).error == ClockError::InvalidKernelClock);
+    auto pll2_off = pll2;
+    pll2_off.pll2.enabled = false;
+    CHECK(validateH723ClockPlan(pll2_off).error == ClockError::InvalidKernelClock);
+    auto pll3_r = makeValidWeAct480Plan();
+    pll3_r.kernel.i2c1235 = I2c1235ClockSource::Pll3R;
+    CHECK(validateH723ClockPlan(pll3_r).error == ClockError::InvalidKernelClock);
+    auto i2c4_pll3 = makeValidWeAct480Plan();
+    i2c4_pll3.kernel.i2c4 = I2c4ClockSource::Pll3R;
+    CHECK(validateH723ClockPlan(i2c4_pll3).error == ClockError::InvalidKernelClock);
+
+    // Unmodelled inputs are refused; oscillators and HSE are known.
+    auto per_ck = makeValidWeAct480Plan();
+    per_ck.kernel.spi123 = Spi123ClockSource::PerCk;
+    CHECK(validateH723ClockPlan(per_ck).error == ClockError::InvalidKernelClock);
+    auto i2s = makeValidWeAct480Plan();
+    i2s.kernel.spi123 = Spi123ClockSource::I2sCkin;
+    CHECK(validateH723ClockPlan(i2s).error == ClockError::InvalidKernelClock);
+    auto osc = makeValidWeAct480Plan();
+    osc.kernel.spi45 = Spi45ClockSource::Hse;
+    osc.kernel.i2c1235 = I2c1235ClockSource::Hsi;
+    osc.kernel.i2c4 = I2c4ClockSource::Csi;
+    const auto with_osc = validateH723ClockPlan(osc);
+    CHECK(with_osc.valid);
+    CHECK(with_osc.spi45_hz == 25'000'000u);
+    CHECK(with_osc.i2c1235_hz == 64'000'000u);
+    CHECK(with_osc.i2c4_hz == 4'000'000u);
+
+    // The selector values are the RCC field encodings.
+    static_assert(static_cast<uint8_t>(Spi123ClockSource::Pll2P) == 1u);
+    static_assert(static_cast<uint8_t>(Spi123ClockSource::PerCk) == 4u);
+    static_assert(static_cast<uint8_t>(Spi45ClockSource::Pll2Q) == 1u);
+    static_assert(static_cast<uint8_t>(Spi45ClockSource::Hse) == 5u);
+    static_assert(static_cast<uint8_t>(I2c1235ClockSource::Csi) == 3u);
+}
+
 TEST_CASE("stm32_boot: the third consecutive early failure holds in recovery") {
     stm32_boot::HandoffBlock block{};
     stm32_boot::initEmptyHandoff(block, 0);

@@ -279,6 +279,12 @@ target_include_directories(drivelink_rtos_util PUBLIC
     "${_components}/core_os/include"
 )
 target_link_libraries(drivelink_rtos_util PUBLIC stm32h723_freertos PRIVATE drivelink_stm32_boot)
+set(DRIVELINK_STM32_I2C_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/i2c_v2/src/i2c_units_h72x.cpp")
+set(DRIVELINK_STM32_I2C_RTOS drivelink_rtos_util)
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/i2c_v2" "${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c")
+set(DRIVELINK_STM32_SPI_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/spi_h7/src/spi_units_h72x.cpp")
+set(DRIVELINK_STM32_SPI_RTOS drivelink_rtos_util)
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/spi_h7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_spi")
 add_subdirectory("${_components}/link" "${CMAKE_CURRENT_BINARY_DIR}/link")
 target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
 
@@ -307,6 +313,18 @@ add_library(drivelink_h723_modules STATIC
     "${_components}/mod_motor/src/hardware_types.cpp"
     "${_components}/mod_servo/src/servo_pwm.cpp"
     "${_components}/mod_imu_bno055/src/state.cpp"
+    "${_components}/mod_imu_bno055/src/driver.cpp"
+    "${_components}/mod_imu_bno055/src/module.cpp"
+    "${_components}/mod_imu_bno055/src/bus.cpp"
+    "${_components}/mod_imu_bno055/src/bus_master_bus.cpp"
+    "${_components}/mod_imu_bno055/src/open_bus.cpp"
+    "${_components}/mod_bus/src/bus_spi.cpp"
+    "${_components}/mod_bus/src/bus_i2c.cpp"
+    "${_components}/mod_aux_link/src/engine.cpp"
+    "${_components}/mod_aux_link/src/module.cpp"
+    "${_components}/mod_aux_link/src/backends.cpp"
+    "${_components}/mod_aux_link/src/aux_types.cpp"
+    "${_components}/mod_aux_link/src/aux_controller.cpp"
     "${_components}/cascade/src/cascade.cpp"
     "${_components}/velocity_estimator/src/velocity_estimator.cpp"
 )
@@ -315,14 +333,26 @@ target_include_directories(drivelink_h723_modules PUBLIC
     "${_components}/mod_motor/include"
     "${_components}/mod_servo/include"
     "${_components}/mod_imu_bno055/include"
+    "${_components}/mod_bus/include"
+    "${_components}/mod_aux_link/include"
     "${_components}/cascade/include"
     "${_components}/pid/include"
     "${_components}/velocity_estimator/include"
+)
+# The bus types' private headers and the aux claim table (M11).
+target_include_directories(drivelink_h723_modules PRIVATE
+    "${_components}/mod_bus/priv_include"
+    "${DRIVELINK_ROOT}/aux_controller/common/include"
 )
 # The pin types' STM32 backends (M10a) link after the modules that call them.
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/module_adapters"
     "${CMAKE_CURRENT_BINARY_DIR}/stm32_module_adapters")
 target_link_libraries(drivelink_h723_modules PUBLIC drivelink_core drivelink_stm32_module_adapters)
+# bus_master on STM32 (M11): the I2C, SPI and BOOT0 backends of the bus
+# modules, after the module adapters whose pin table it reads.
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/bus_master"
+    "${CMAKE_CURRENT_BINARY_DIR}/stm32_bus_master")
+target_link_libraries(drivelink_h723_modules PUBLIC drivelink_stm32_bus_master)
 # The shared component sources build with the native tests' warning set.
 foreach(_lib IN ITEMS drivelink_diag drivelink_core drivelink_h723_modules)
     set_target_properties(${_lib} PROPERTIES CXX_EXTENSIONS OFF)
@@ -396,6 +426,7 @@ add_executable(drivelink_h723_app
     app/main.cpp
     src/app_descriptor.cpp
     src/core_config.cpp
+    src/bus_irqs.cpp
     src/device_identity.cpp
     src/platform_hooks.cpp
     src/usb_cdc.cpp
@@ -429,6 +460,9 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_stm32_octospi
     drivelink_stm32_tim
     drivelink_stm32_gpio
+    drivelink_stm32_i2c
+    drivelink_stm32_spi
+    drivelink_stm32_bus_master
     drivelink_fw_update
     drivelink_lfs_kv
     drivelink_stm32_cmsis

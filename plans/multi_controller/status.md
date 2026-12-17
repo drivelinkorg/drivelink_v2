@@ -49,10 +49,10 @@ phase. The phase's planning stage re-rates it.
 | M9a | Bootloader, shared update library and OTA backend ([plan](phase-m9a.md)) | 9 | 9 | merged | [#278](https://github.com/drivelinkorg/drivelink_v2/pull/278) |
 | M9b | Packaging, `bench_fw.py` and the runner over OTA ([plan](phase-m9b.md)) | 6 | 7 | merged | [#284](https://github.com/drivelinkorg/drivelink_v2/pull/284) |
 | M9c | Fixture-driven H723 recovery cases: NRST and loader LED on the RP2350 ([plan](phase-m9c.md)) | 6 | 6 | merged | [#290](https://github.com/drivelinkorg/drivelink_v2/pull/290) |
-| M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | in progress | |
+| M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | merged | |
 | M10a | TIM driver, pin types and bare qualification ([plan](phase-m10a.md)) | 7 | 9 | merged | [#294](https://github.com/drivelinkorg/drivelink_v2/pull/294) |
-| M10b | H723 fixture harness: Fixture Protocol v4, measured outputs and encoder ([plan](phase-m10b.md)) | 6 | 7 | in review | [#298](https://github.com/drivelinkorg/drivelink_v2/pull/298) |
-| M11 | H723 buses | 7 | 7 | planned | |
+| M10b | H723 fixture harness: Fixture Protocol v4, measured outputs and encoder ([plan](phase-m10b.md)) | 6 | 7 | merged | [#298](https://github.com/drivelinkorg/drivelink_v2/pull/298) |
+| M11 | H723 buses: I2C and SPI drivers, `bus.i2c`, `imu.bno055`, `bus.spi`, `link.aux` ([plan](phase-m11.md)) | 8 | 7 | in review | [#302](https://github.com/drivelinkorg/drivelink_v2/pull/302) |
 | M12 | Host allocation solver and `config plan` ([plan](phase-m12a.md)) | 9 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249), [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250), [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |
 | M12a | Planning metadata and SDK model ([checklist](phase-m12a.md)) | 7 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) |
 | M12b | Hybrid allocation solver and diagnostics ([checklist](phase-m12b.md)) | 9 | 9 | merged | [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250) |

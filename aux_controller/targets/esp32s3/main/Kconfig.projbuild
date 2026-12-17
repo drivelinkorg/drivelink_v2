@@ -14,6 +14,17 @@ menu "DriveLink aux (ESP32-S3)"
             bool "Devkit, I2C slave on GPIO 4/5, address 0x28 + straps on GPIO 15/16"
     endchoice
 
+    config AUX_S3_I2C_CLOCK_HZ
+        int "Assumed I2C master clock (Hz)"
+        depends on AUX_S3_BOARD_DEVKIT_I2C
+        range 100000 400000
+        default 400000
+        help
+            The SCL clock of DriveLink's bus.i2c master, which the slave
+            cannot measure: the exchange-start estimate counts byte times
+            at this clock. Set it to the bus.i2c clock_hz, for example
+            100000 with sdkconfig.i2c_100khz for a 100 kHz bus (D-167).
+
     config AUX_S3_LINK_TASK_PRIORITY
         int "Link task priority"
         range 2 24

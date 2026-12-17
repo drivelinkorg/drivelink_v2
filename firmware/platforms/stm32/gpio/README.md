@@ -2,15 +2,20 @@
 
 `stm32_gpio` sets up and drives single pins named by their `hwcaps` STM32
 code (port index in the high nibble, pin number in the low nibble). The TIM
-driver uses it for timer pins, and the module backends for the DIR output.
+driver uses it for timer pins, the module backends for the DIR output, and
+the bus drivers (M11) for I2C, SPI, chip-select and reset pins.
 
-- `setAlternate()` hands a pin to a peripheral (push-pull, medium speed,
-  the chosen pull). It switches the mode last, so the peripheral's output
-  must already sit at its idle level.
-- `setOutput()` writes the level through BSRR before switching to output
-  mode, so the pin never shows the other level.
+- `setAlternate()` hands a pin to a peripheral with the chosen pull, drive
+  and speed (push-pull at medium speed by default; I2C pins are open-drain,
+  SPI pins high speed). It switches the mode last, so the peripheral's
+  output must already sit at its idle level.
+- `setOutput()` writes the level through BSRR before switching to push-pull
+  output mode, so the pin never shows the other level.
+- `setOpenDrain()` does the same for an open-drain output (true releases
+  the line), used by the aux reset line and the I2C bus clear.
 - `setAnalog()` returns a pin to its reset state: analog, no pull, high-Z.
-- `write()` uses BSRR. It is atomic and safe in any context.
+- `write()` uses BSRR and `read()` reads IDR. Both are atomic and safe in
+  any context.
 
 Configuration is a read-modify-write of registers the port's 16 pins share,
 so each call masks interrupts (PRIMASK) for a few dozen cycles. That makes

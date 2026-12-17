@@ -542,6 +542,17 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-17, M11 Session B (`multi_controller-phase-m11`, `b4b7243e`) left
+the WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`) on confirmed
+normal `stm32h723` (`0.3.2+gb4b7243`, build `4f27ca0b687d4dec`, slot 0) with
+the saved `1000/100 Hz` loops-only layout (`control`, `sensor`), disarmed
+(`arm_state 0`, `active_errors 0`). The S3 aux devkit (`1cdbd446eba8`, `COM5`,
+serial `5B5E080134`) was restored to production `aux-spi` (`0.3.2+gb4b7243`,
+build `a8c7a356`), with the M11 SPI2/I2C1/PD10 harness wired and declared in
+`C:\hil\bench.local.toml` (`[boards.h723.harness.aux_roles]` and
+`[boards.aux]`). The Pico 2 (`COM11`) remained wired from M10b (unused). The
+main S3 (`5B5E053328`) was absent. See the [hardware log](hardware-log.md).
+
 On 2026-12-16, M10b run `20261216-134137-3fa183a` left the H723 on confirmed
 normal `5591f9889199ec65` (slot 0) with the saved `1000/100 Hz` loops-only
 layout and disarm verified. The Pico 2 remained on Fixture Protocol v4 with
@@ -961,4 +972,75 @@ per-run approval with `python tools/hil.py run --board h723 --suite fixture
   predates that merge. Verify both encoder controls and board restoration
   as part of the nine-case run.
 - **Pending:** S3 (`5B5E053328`) + H723 coexistence check (`python tools/hil.py run --suite fixture` once S3 is reconnected).
+
+## M11 H723 buses with the S3 aux
+
+Session B of [M11](multi_controller/phase-m11.md) completed on 2026-12-16/17
+under per-run approval (wired harness, D-74), with the wiring and commands in
+[bench.md](../docs/bench.md#m11-h723-main-with-the-s3-aux) and evidence archived
+in `C:\hil\state\m11-bench-20261217\` ([hardware log](hardware-log.md)):
+
+- **M11-BARE (B1): PASS.** `aux_hil_bench.py --main h723 --case bare` passed
+  SPI and I2C bare layouts, `LinkDown`, 2 kHz overload raise/clear, `imu.bno055`
+  `InitFailed` (ARM refused), and `GpioConflict` on `bus.i2c`'s pins.
+- **M11-SPI (B3): PASS (device checks).** `aux-spi` (`a8c7a356`) on COM5 at
+  10 MHz on the 1 kHz loop: `steady` (10,000 clean exchanges, 0 lost, 0
+  overruns), `reset` and `reject` passed; `hello`, `link-loss` and `watchdog`
+  passed all device checks (`device_checks_complete: true`; `wave.json`
+  waveform evidence pending no scope). Aux stacks kept at least 3,788 B
+  (`link`) and 1,916 B (`stats`) free.
+- **M11-I2C (B4): PASS (device checks).** Stock 400 kHz `aux-i2c` (`90841529`)
+  at 400 kHz on the 100 Hz loop: `steady` (10,030 clean, 0 lost, 0 overruns),
+  `reset` and `reject` passed; `hello` and `i2c-abort` (469 aborts, 0 clears,
+  0 reopens, recovered cyclic) passed all device checks (`wave.json` pending).
+  `aux-i2c` 100 kHz (`6b432819`) `steady` on the 50 Hz loop passed (10,012
+  clean, 0 lost, 0 overruns).
+- **M11-HEADROOM (B5): PASS.** Full bus layout (`bus.spi`, `bus.i2c`, two
+  `link.aux` nodes, aux servo/motor/encoder/PID): min free stack 2,032 B
+  (`main`, 244 B below the M7c minimum and above the 1 KiB floor);
+  heap 73,544 → 44,136 B free
+  (-29,408 B, within the ~35 KB estimate). Measuring the I2C call-to-START time
+  against the 5 µs `kI2cCallToRequestUs` estimate stays open for a scope pass.
+- **M11-RESTORE (B6): PASS.** H723 verified on confirmed normal `b4b7243e`
+  (`4f27ca0b687d4dec`, slot 0), saved 1000/100 Hz loops-only layout, disarmed;
+  COM5 restored to production `aux-spi`.
+- **Deferred: BNO055 reads on the H723.** No sensor is on hand. Run them in
+  HIL Phase D or the next session with a physical BNO055 (pass criteria:
+  stationary quaternion/gravity/temperature readback, calibration and
+  SAVE/reboot persistence as in F6).
+- **Deferred: S3 BNO055 adapter regression.** The main S3 (`5B5E053328`) was
+  absent during B6. Run `python tools/hil.py run --suite bare --only test_imu`
+  on the main S3 at the next S3 bare run (pass criteria: `test_imu_mock` and
+  `test_imu_missing_sensor` pass with normal image and saved layout restored).
+- **Deferred: oscilloscope/logic-analyzer waveforms (`wave.json`).** No scope
+  was attached during M11 Session B; `hello`, `link-loss`, `watchdog` and
+  `i2c-abort` passed all device checks (`device_checks_complete: true`) and
+  can be reviewed offline with scope captures in a future instrument session.
+- **Deferred to HIL Phase E: H723 aux bus fault injection.** Run on the M11
+  harness with per-run approval using the
+  [M11 bench cases](../docs/bench.md#m11-h723-main-with-the-s3-aux).
+  - `sda-held`: SDA held low causes `BusFault` and a `BusRecovered` record
+    with the SDA low mask. A clear attempt takes at most 1 ms, issues no
+    more than nine SCL pulses and shows no STOP while SDA is held.
+  - `sda-release`: releasing SDA during clear yields one to nine SCL pulses
+    and a STOP, with both lines released in the recovery record and the
+    clear attempt taking at most 1 ms.
+  - `scl-held`: SCL held low causes `BusFault` and a `BusRecovered` record
+    with the SCL low mask. A clear attempt takes at most 1 ms and shows
+    neither clear pulses nor STOP while SCL is held.
+  - For all three held-line cases, confirm that the controller reopens,
+    cyclic traffic resumes and `BusFault` clears after release.
+  - `request-cut`: run on SPI and I2C. With only the request path cut,
+    verify `LinkLost` disarms the H723, the aux falls back within the
+    waveform limits enforced by `aux_hil_bench.py`, and cyclic traffic
+    resumes disarmed after reconnection. On SPI, confirm stale replies
+    can still arrive on MISO during the cut.
+- **Deferred to HIL Phase E: H723 bus teardown and restart regression.**
+  On the review-fix image, run the bare SPI and I2C cases before wiring.
+  Verify that removing `bus.spi` returns its CS pins to high impedance
+  and that I2C switches to open-drain AF before enabling the unit on
+  startup and after recovery. Repeat the steady cases on the qualified
+  harness with per-run approval and record the new driver counters. With
+  instruments available, record the SPI RX-drain error path's EOT interrupt
+  duration and confirm the following exchange completes within its loop budget.
 

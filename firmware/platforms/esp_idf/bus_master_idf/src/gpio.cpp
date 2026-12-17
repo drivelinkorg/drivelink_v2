@@ -2,6 +2,9 @@
 
 #include "driver/gpio.h"
 #include "drivelink/protocol/defs.hpp"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "tick_util.hpp"
 
 namespace bus_master {
 
@@ -9,6 +12,13 @@ bool validInputPin(uint8_t pin) { return GPIO_IS_VALID_GPIO(pin); }
 bool validOutputPin(uint8_t pin) { return GPIO_IS_VALID_OUTPUT_GPIO(pin); }
 core_os::Err invalidPinError() { return ESP_ERR_INVALID_ARG; }
 core_os::Err unavailablePortError() { return ESP_ERR_NOT_FOUND; }
+
+void sleepMs(uint32_t ms)
+{
+    if (ms != 0U) {
+        vTaskDelay(rtos_util::msToTicksCeil(ms) + 1U);
+    }
+}
 
 Boot0::~Boot0() { reset(); }
 

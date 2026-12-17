@@ -56,6 +56,20 @@ unconnected = []
 # enc_a = "PE9"         # TIM1 CH1 (16-bit) <- Pico GP14 (quad A)
 # enc_b = "PA9"         # TIM1 CH2 (16-bit) <- Pico GP15 (quad B)
 
+# M11 aux harness (D-166, docs/bench.md "H723 main with the S3 aux (M11)"): the S3
+# aux on SPI2 and I2C1, with its EN on PD10. Declare these only once the harness is
+# wired and checked; the pins stay out of unconnected, roles and fixture_roles, and
+# need the boards.aux table below. PB8/PB9 are the camera header (no camera fitted)
+# with 2 kohm pull-ups to 3V3. aux_hil_bench.py --main h723 reads them.
+# [boards.h723.harness.aux_roles]
+# aux_sclk = "PB13"     # SPI2 SCK  -> aux GPIO12
+# aux_mosi = "PB15"     # SPI2 MOSI -> aux GPIO11
+# aux_miso = "PB14"     # SPI2 MISO <- aux GPIO13
+# aux_cs0 = "PB12"      # GPIO CS0  -> aux GPIO10
+# aux_sda = "PB9"       # I2C1 SDA <-> aux GPIO4
+# aux_scl = "PB8"       # I2C1 SCL  -> aux GPIO5
+# aux_nrst = "PD10"     # open-drain -> aux EN
+
 [boards.h723.equipment]
 # Add "fixture" (tags = ["bare", "fixture"]) together with [boards.h723.fixture]
 # below once the M9c wiring is in place (docs/bench.md "M9c H723 recovery cases").

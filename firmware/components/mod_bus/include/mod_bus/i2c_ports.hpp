@@ -2,6 +2,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 
 namespace mod_bus {
@@ -17,9 +18,12 @@ constexpr uint32_t i2cConflict(uint8_t port, uint16_t owner)
     return (static_cast<uint32_t>(port) << 16U) | owner;
 }
 
+/// One owner per I2C unit number: 0 and 1 on the S3, 1 to 5 on the H723.
+inline constexpr size_t kI2cPorts = 6;
+
 class I2cPortPool {
     friend class I2cPortClaim;
-    std::array<std::atomic<uint32_t>, 2> m_owners{};
+    std::array<std::atomic<uint32_t>, kI2cPorts> m_owners{};
 };
 
 inline I2cPortPool &sharedI2cPorts()

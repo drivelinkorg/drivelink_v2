@@ -22,7 +22,6 @@ constexpr uint32_t kStagePins = 1;
 constexpr uint32_t kStagePort = 2;
 constexpr uint32_t kStageController = 3;
 constexpr uint32_t kStageBoot0 = 4;
-constexpr int64_t kCallToRequestUs = 33;
 constexpr int64_t kRecordIntervalUs = 1'000'000;
 
 struct Peer {
@@ -106,9 +105,16 @@ public:
             return false;
         }
         int64_t call_us = 0;
-        const auto err = m_master.transfer(peer.device, tx, {peer.rx.data(), rx_len}, m_timeout_ms, &call_us);
+        bus_master::I2cDriverCounts counts;
+        const auto err = m_master.transfer(peer.device, tx, {peer.rx.data(), rx_len}, m_timeout_ms, &call_us, &counts);
+        if (counts.bus_errors != 0U) {
+            core_os::countDiag(codes::kBusErrors, counts.bus_errors, instanceId());
+        }
+        if (counts.unit_resets != 0U) {
+            core_os::countDiag(codes::kUnitResets, counts.unit_resets, instanceId());
+        }
         if (err == core_os::kOk) {
-            peer.result = {ExchangeStatus::Done, {peer.rx.data(), rx_len}, call_us + kCallToRequestUs, true};
+            peer.result = {ExchangeStatus::Done, {peer.rx.data(), rx_len}, call_us + bus_master::kI2cCallToRequestUs, true};
             peer.reply_round = m_recovery.round();
         } else {
             failedTransfer(err);

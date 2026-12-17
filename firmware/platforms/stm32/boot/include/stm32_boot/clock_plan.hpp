@@ -34,6 +34,52 @@ enum class UsbClockSource : uint8_t {
     Hsi48 = 3,
 };
 
+// Kernel-clock selectors. Each value is the RCC field encoding (ST CMSIS
+// stm32h723xx.h and LL RCC v1.11.7; RM0468 D2CCIP1R, D2CCIP2R, D3CCIPR).
+// SPI123SEL, D2CCIP1R[14:12]
+enum class Spi123ClockSource : uint8_t {
+    Pll1Q = 0,
+    Pll2P = 1,
+    Pll3P = 2,
+    I2sCkin = 3,
+    PerCk = 4,
+};
+
+// SPI45SEL, D2CCIP1R[18:16]
+enum class Spi45ClockSource : uint8_t {
+    Pclk2 = 0,
+    Pll2Q = 1,
+    Pll3Q = 2,
+    Hsi = 3,
+    Csi = 4,
+    Hse = 5,
+};
+
+// I2C1235SEL, D2CCIP2R[13:12] (I2C1, I2C2, I2C3 and I2C5)
+enum class I2c1235ClockSource : uint8_t {
+    Pclk1 = 0,
+    Pll3R = 1,
+    Hsi = 2,
+    Csi = 3,
+};
+
+// I2C4SEL, D3CCIPR[9:8]
+enum class I2c4ClockSource : uint8_t {
+    Pclk4 = 0,
+    Pll3R = 1,
+    Hsi = 2,
+    Csi = 3,
+};
+
+// The kernel clocks of the SPI and I2C units. The defaults are the reset
+// values.
+struct BusKernelClocks {
+    Spi123ClockSource spi123 = Spi123ClockSource::Pll1Q;
+    Spi45ClockSource spi45 = Spi45ClockSource::Pclk2;
+    I2c1235ClockSource i2c1235 = I2c1235ClockSource::Pclk1;
+    I2c4ClockSource i2c4 = I2c4ClockSource::Pclk4;
+};
+
 struct PllConfig {
     bool enabled = false;
     uint8_t m = 1u;
@@ -73,6 +119,7 @@ struct H723ClockPlan {
     PllConfig pll3{};
     BusDividers dividers{};
     UsbClockSource usb_source = UsbClockSource::Disabled;
+    BusKernelClocks kernel{};
 };
 
 enum class ClockError : uint8_t {
@@ -87,6 +134,7 @@ enum class ClockError : uint8_t {
     ApbFreqExceeded,
     InvalidUsbClock,
     InvalidFlashTiming,
+    InvalidKernelClock,
 };
 
 struct ClockValidationResult {
@@ -102,6 +150,10 @@ struct ClockValidationResult {
     uint32_t apb1_tim_hz = 0u;
     uint32_t apb2_tim_hz = 0u;
     uint32_t usb_hz = 0u;
+    uint32_t spi123_hz = 0u;  ///< SPI1, SPI2, SPI3 kernel clock
+    uint32_t spi45_hz = 0u;   ///< SPI4, SPI5 kernel clock
+    uint32_t i2c1235_hz = 0u; ///< I2C1, I2C2, I2C3, I2C5 kernel clock
+    uint32_t i2c4_hz = 0u;    ///< I2C4 kernel clock
     FlashTiming flash{};
 };
 
@@ -228,6 +280,10 @@ constexpr uint32_t timerClockFromApb(uint32_t axi_hz, uint32_t apb_hz, uint8_t a
     return (apb_div == 1u) ? apb_hz : ((apb_hz * 2u <= axi_hz) ? (apb_hz * 2u) : axi_hz);
 }
 
+// The H7 internal oscillators at their reset trim (HSIDIV = 1).
+inline constexpr uint32_t kHsiHz = 64'000'000u;
+inline constexpr uint32_t kCsiHz = 4'000'000u;
+
 }  // namespace detail
 
 // Derive STM32H723/H733 (RM0468 Table 16, DEV_ID 0x483) wait states and
@@ -351,6 +407,42 @@ constexpr ClockValidationResult validateH723ClockPlan(const H723ClockPlan& plan)
         case UsbClockSource::Hsi48:
             out.usb_hz = 48'000'000u;
             break;
+    }
+
+    // Kernel clocks. A selector must name a clock this plan runs: an enabled
+    // PLL output, a bus clock, or an oscillator. I2S_CKIN and per_ck are
+    // not modelled, so they are refused. Each kernel clock must also be
+    // nonzero; the drivers derive their dividers from these values.
+    switch (plan.kernel.spi123) {
+        case Spi123ClockSource::Pll1Q: out.spi123_hz = pll1.q_hz; break;
+        case Spi123ClockSource::Pll2P: out.spi123_hz = pll2.p_hz; break;
+        case Spi123ClockSource::Pll3P: out.spi123_hz = pll3.p_hz; break;
+        case Spi123ClockSource::I2sCkin:
+        case Spi123ClockSource::PerCk: out.spi123_hz = 0u; break;
+    }
+    switch (plan.kernel.spi45) {
+        case Spi45ClockSource::Pclk2: out.spi45_hz = out.apb2_hz; break;
+        case Spi45ClockSource::Pll2Q: out.spi45_hz = pll2.q_hz; break;
+        case Spi45ClockSource::Pll3Q: out.spi45_hz = pll3.q_hz; break;
+        case Spi45ClockSource::Hsi: out.spi45_hz = detail::kHsiHz; break;
+        case Spi45ClockSource::Csi: out.spi45_hz = detail::kCsiHz; break;
+        case Spi45ClockSource::Hse: out.spi45_hz = plan.hse_hz; break;
+    }
+    switch (plan.kernel.i2c1235) {
+        case I2c1235ClockSource::Pclk1: out.i2c1235_hz = out.apb1_hz; break;
+        case I2c1235ClockSource::Pll3R: out.i2c1235_hz = pll3.r_hz; break;
+        case I2c1235ClockSource::Hsi: out.i2c1235_hz = detail::kHsiHz; break;
+        case I2c1235ClockSource::Csi: out.i2c1235_hz = detail::kCsiHz; break;
+    }
+    switch (plan.kernel.i2c4) {
+        case I2c4ClockSource::Pclk4: out.i2c4_hz = out.apb4_hz; break;
+        case I2c4ClockSource::Pll3R: out.i2c4_hz = pll3.r_hz; break;
+        case I2c4ClockSource::Hsi: out.i2c4_hz = detail::kHsiHz; break;
+        case I2c4ClockSource::Csi: out.i2c4_hz = detail::kCsiHz; break;
+    }
+    if (out.spi123_hz == 0u || out.spi45_hz == 0u || out.i2c1235_hz == 0u || out.i2c4_hz == 0u) {
+        out.error = ClockError::InvalidKernelClock;
+        return out;
     }
 
     out.flash = deriveH723FlashTiming(plan.vos, out.axi_hz);

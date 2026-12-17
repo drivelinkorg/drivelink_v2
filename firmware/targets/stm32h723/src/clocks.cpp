@@ -221,6 +221,68 @@ uint32_t mapUsbClockSource(stm32_boot::UsbClockSource src) noexcept {
     }
 }
 
+uint32_t mapSpi123Source(stm32_boot::Spi123ClockSource src) noexcept {
+    switch (src) {
+        case stm32_boot::Spi123ClockSource::Pll2P:
+            return LL_RCC_SPI123_CLKSOURCE_PLL2P;
+        case stm32_boot::Spi123ClockSource::Pll3P:
+            return LL_RCC_SPI123_CLKSOURCE_PLL3P;
+        case stm32_boot::Spi123ClockSource::I2sCkin:
+            return LL_RCC_SPI123_CLKSOURCE_I2S_CKIN;
+        case stm32_boot::Spi123ClockSource::PerCk:
+            return LL_RCC_SPI123_CLKSOURCE_CLKP;
+        case stm32_boot::Spi123ClockSource::Pll1Q:
+        default:
+            return LL_RCC_SPI123_CLKSOURCE_PLL1Q;
+    }
+}
+
+uint32_t mapSpi45Source(stm32_boot::Spi45ClockSource src) noexcept {
+    switch (src) {
+        case stm32_boot::Spi45ClockSource::Pll2Q:
+            return LL_RCC_SPI45_CLKSOURCE_PLL2Q;
+        case stm32_boot::Spi45ClockSource::Pll3Q:
+            return LL_RCC_SPI45_CLKSOURCE_PLL3Q;
+        case stm32_boot::Spi45ClockSource::Hsi:
+            return LL_RCC_SPI45_CLKSOURCE_HSI;
+        case stm32_boot::Spi45ClockSource::Csi:
+            return LL_RCC_SPI45_CLKSOURCE_CSI;
+        case stm32_boot::Spi45ClockSource::Hse:
+            return LL_RCC_SPI45_CLKSOURCE_HSE;
+        case stm32_boot::Spi45ClockSource::Pclk2:
+        default:
+            return LL_RCC_SPI45_CLKSOURCE_PCLK2;
+    }
+}
+
+uint32_t mapI2c1235Source(stm32_boot::I2c1235ClockSource src) noexcept {
+    switch (src) {
+        case stm32_boot::I2c1235ClockSource::Pll3R:
+            return LL_RCC_I2C1235_CLKSOURCE_PLL3R;
+        case stm32_boot::I2c1235ClockSource::Hsi:
+            return LL_RCC_I2C1235_CLKSOURCE_HSI;
+        case stm32_boot::I2c1235ClockSource::Csi:
+            return LL_RCC_I2C1235_CLKSOURCE_CSI;
+        case stm32_boot::I2c1235ClockSource::Pclk1:
+        default:
+            return LL_RCC_I2C1235_CLKSOURCE_PCLK1;
+    }
+}
+
+uint32_t mapI2c4Source(stm32_boot::I2c4ClockSource src) noexcept {
+    switch (src) {
+        case stm32_boot::I2c4ClockSource::Pll3R:
+            return LL_RCC_I2C4_CLKSOURCE_PLL3R;
+        case stm32_boot::I2c4ClockSource::Hsi:
+            return LL_RCC_I2C4_CLKSOURCE_HSI;
+        case stm32_boot::I2c4ClockSource::Csi:
+            return LL_RCC_I2C4_CLKSOURCE_CSI;
+        case stm32_boot::I2c4ClockSource::Pclk4:
+        default:
+            return LL_RCC_I2C4_CLKSOURCE_PCLK4;
+    }
+}
+
 }  // namespace
 
 bool initClocks() noexcept {
@@ -332,6 +394,37 @@ bool initClocks() noexcept {
         return false;
     }
 
+    // 6b. PLL2 (D-163), from the same HSE source, when the plan runs it.
+    if (kClockPlan.pll2.enabled) {
+        LL_RCC_PLL2_SetVCOInputRange(mapPllInputRange(kClockPlan.pll2.input_range));
+        LL_RCC_PLL2_SetVCOOutputRange(mapPllVcoRange(kClockPlan.pll2.vco_range));
+        LL_RCC_PLL2_SetM(kClockPlan.pll2.m);
+        LL_RCC_PLL2_SetN(kClockPlan.pll2.n);
+        LL_RCC_PLL2_SetP(kClockPlan.pll2.p);
+        LL_RCC_PLL2_SetQ(kClockPlan.pll2.q);
+        LL_RCC_PLL2_SetR(kClockPlan.pll2.r);
+        LL_RCC_PLL2FRACN_Disable();
+        if (kClockPlan.pll2.p_en) {
+            LL_RCC_PLL2P_Enable();
+        } else {
+            LL_RCC_PLL2P_Disable();
+        }
+        if (kClockPlan.pll2.q_en) {
+            LL_RCC_PLL2Q_Enable();
+        } else {
+            LL_RCC_PLL2Q_Disable();
+        }
+        if (kClockPlan.pll2.r_en) {
+            LL_RCC_PLL2R_Enable();
+        } else {
+            LL_RCC_PLL2R_Disable();
+        }
+        LL_RCC_PLL2_Enable();
+        if (!waitUntil([]() { return LL_RCC_PLL2_IsReady() != 0u; })) {
+            return false;
+        }
+    }
+
     // 7. Program all domain dividers BEFORE switching SYSCLK to PLL1.
     LL_RCC_SetSysPrescaler(mapSysClkDiv(kClockPlan.dividers.d1cpre));
     LL_RCC_SetAHBPrescaler(mapAhbDiv(kClockPlan.dividers.hpre));
@@ -350,6 +443,13 @@ bool initClocks() noexcept {
     // 9. Select USB kernel clock source (48 MHz from PLL1Q).
     LL_RCC_SetUSBClockSource(mapUsbClockSource(kClockPlan.usb_source));
 
+    // 10. SPI and I2C kernel clocks (SPI123SEL = pll2_p, SPI45SEL = pll2_q).
+    // No SPI or I2C unit runs yet, so switching their kernel clocks is safe.
+    LL_RCC_SetSPIClockSource(mapSpi123Source(kClockPlan.kernel.spi123));
+    LL_RCC_SetSPIClockSource(mapSpi45Source(kClockPlan.kernel.spi45));
+    LL_RCC_SetI2CClockSource(mapI2c1235Source(kClockPlan.kernel.i2c1235));
+    LL_RCC_SetI2CClockSource(mapI2c4Source(kClockPlan.kernel.i2c4));
+
     SystemCoreClockUpdate();
     const ClockRates actual = queryClockRates();
     return (SystemCoreClock == kClockSummary.cpu_hz) &&
@@ -359,7 +459,11 @@ bool initClocks() noexcept {
            (actual.pclk2_hz == kClockSummary.apb2_hz) &&
            (actual.pclk3_hz == kClockSummary.apb3_hz) &&
            (actual.pclk4_hz == kClockSummary.apb4_hz) &&
-           (actual.usb_hz == kClockSummary.usb_hz);
+           (actual.usb_hz == kClockSummary.usb_hz) &&
+           (actual.spi123_hz == kClockSummary.spi123_hz) &&
+           (actual.spi45_hz == kClockSummary.spi45_hz) &&
+           (actual.i2c1235_hz == kClockSummary.i2c1235_hz) &&
+           (actual.i2c4_hz == kClockSummary.i2c4_hz);
 }
 
 ClockRates queryClockRates() noexcept {
@@ -378,6 +482,10 @@ ClockRates queryClockRates() noexcept {
     rates.pclk3_hz = clocks.PCLK3_Frequency;
     rates.pclk4_hz = clocks.PCLK4_Frequency;
     rates.usb_hz = LL_RCC_GetUSBClockFreq(LL_RCC_USB_CLKSOURCE);
+    rates.spi123_hz = LL_RCC_GetSPIClockFreq(LL_RCC_SPI123_CLKSOURCE);
+    rates.spi45_hz = LL_RCC_GetSPIClockFreq(LL_RCC_SPI45_CLKSOURCE);
+    rates.i2c1235_hz = LL_RCC_GetI2CClockFreq(LL_RCC_I2C1235_CLKSOURCE);
+    rates.i2c4_hz = LL_RCC_GetI2CClockFreq(LL_RCC_I2C4_CLKSOURCE);
     return rates;
 }
 
