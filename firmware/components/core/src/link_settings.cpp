@@ -114,13 +114,20 @@ bool sameSpan(auto a, auto b)
     return a.data() == b.data() && a.size() == b.size();
 }
 
+/// The same text, or both null. Compares contents: a string literal's address
+/// may differ between translation units.
+bool sameText(const char *a, const char *b)
+{
+    return a == b || (a != nullptr && b != nullptr && std::strcmp(a, b) == 0);
+}
+
 /// Every field of the two items is the same but the default.
 bool sameButDefault(const defs::ItemDesc &a, const defs::ItemDesc &b)
 {
-    return a.id == b.id && a.kind == b.kind && a.type == b.type && a.flags == b.flags && a.name == b.name &&
-           a.unit == b.unit && a.description == b.description && a.min_bits == b.min_bits &&
+    return a.id == b.id && a.kind == b.kind && a.type == b.type && a.flags == b.flags && sameText(a.name, b.name) &&
+           sameText(a.unit, b.unit) && sameText(a.description, b.description) && a.min_bits == b.min_bits &&
            a.max_bits == b.max_bits && a.has_min == b.has_min && a.has_max == b.has_max &&
-           sameSpan(a.enum_values, b.enum_values) && a.ref == b.ref && a.runs_in == b.runs_in &&
+           sameSpan(a.enum_values, b.enum_values) && sameText(a.ref, b.ref) && a.runs_in == b.runs_in &&
            sameSpan(a.args, b.args) && sameSpan(a.results, b.results) && a.blob == b.blob;
 }
 
@@ -229,7 +236,7 @@ bool isBoardSystemType(const defs::TypeDesc &type, const hw::Board &board)
         return true;
     }
     const defs::TypeDesc &generated = sys::kDesc;
-    if (type.type_id != generated.type_id || std::strcmp(type.name, generated.name) != 0 ||
+    if (type.type_id != generated.type_id || !sameText(type.name, generated.name) ||
         type.loops != generated.loops || type.emergency_stop != generated.emergency_stop ||
         !sameSpan(type.pin_needs, generated.pin_needs) || type.frequency_param_id != generated.frequency_param_id ||
         type.remote_pin_needs != generated.remote_pin_needs || type.items.size() != generated.items.size()) {
