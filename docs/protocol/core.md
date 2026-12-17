@@ -88,6 +88,9 @@ spaces, such as `esp32s3`, `esp32s3-r8-xip`, `esp32s3-r2-xip` or `stm32h723`.
 It is empty only when the build carries no descriptor. `closed_groups` holds
 the board's `hwcaps` pin groups the firmware keeps closed this boot: bit 0
 `octal` (the octal PSRAM data pins), bit 1 `psram` (the PSRAM chip select).
+`link_transport` is the running host link's (`uart` 1, `usb_cdc` 2), which
+on a board with a UART option can differ from the board's default
+([link settings](#link-settings-and-trial)).
 The other bits are reserved and zero. Layout validation refuses a pin in a
 closed group with GpioNotAllowed, and the host planner treats it as reserved.
 Loop flags: bit 0 `realtime`; the other bits are reserved and zero. A loop id
@@ -160,9 +163,10 @@ clears it. Identity remains readable in safe mode.
 
 LINK_CONFIRM (11) ends a [link trial](#link-settings-and-trial): empty body,
 empty success body. Details 54 to 58 are the agent's.
-On USB CDC, UART setting changes and LINK_CONFIRM return
-`InvalidArgument/UartSettingsUnavailable` (detail 63). Factory UART pins
-are only reserved when the board uses UART for its host link.
+On a board that offers no UART link, link setting changes and LINK_CONFIRM
+return `InvalidArgument/UartSettingsUnavailable` (detail 63). A board with a
+UART option (the WeAct H723) accepts them on either transport (M14, D-169).
+UART link pins are reserved only for the links that run on UART.
 
 REBOOT_TO_LOADER (12) has an empty request and success body. It is refused
 while armed. On the S3 it enters ROM download mode after the reply transmits
@@ -331,24 +335,35 @@ boot sizes the device from them. Defaults and ranges are in
 ### Link settings and trial
 
 `link.baud` (0x0030, an enum of 115200, 230400, 460800, 921600, 1000000, 1500000,
-2000000 and 3000000 baud; default 921600), `link.tx_pin` (0x0031, default 43) and
-`link.rx_pin` (0x0032, default 44) are `reboot_required` settings of the serial
-link to the host. The device keeps them apart from the rest of the configuration:
-one **confirmed** link, and one saved **trial**.
+2000000 and 3000000 baud; default 921600), `link.tx_pin` (0x0031), `link.rx_pin`
+(0x0032) and `link.transport` (0x0033, `uart` 1 or `usb_cdc` 2) are
+`reboot_required` settings of the link to the host. The baud and pins are the
+UART link's; on a USB link they wait for a switch to UART. The device keeps them
+apart from the rest of the configuration: one **confirmed** link, and one saved
+**trial**.
 
-- SET checks the three together: TX equal to RX, or a pin that an instance uses,
-  is InvalidArgument/`GpioConflict`; a pin outside the board's policy is
-  `GpioNotAllowed`. Pins are never clamped. No module can claim the running,
-  staged, confirmed or saved link pins, nor GPIO 43 and 44 (`GpioNotAllowed`):
-  the ROM prints on 43 at every reset.
+Their defaults are the board's factory link, which the device serves through its
+running system descriptor (D-173): 43/44 and `uart` on the S3 devkit, PD8/PD9
+(0x38/0x39) and `usb_cdc` on the WeAct H723. A board offers its default
+transport and, where its `hwcaps` table names UART pins, a UART option.
+
+- SET checks the four together: TX equal to RX, or a pin that an instance uses,
+  is InvalidArgument/`GpioConflict`; a pin outside the board's policy, or a TX
+  and RX pair that no UART of the MCU joins, is `GpioNotAllowed`; a transport the
+  board does not offer is `TransportUnavailable` (74). Pins are never clamped. No
+  module can claim the running, staged, confirmed or saved UART link pins, nor,
+  on the S3, GPIO 43 and 44 (`GpioNotAllowed`): the ROM prints on 43 at every
+  reset.
 - SAVE writes a changed link as the trial, last of all. SAVE of the confirmed
   link drops a saved trial. FACTORY_RESET drops it too, and keeps the confirmed
   link: it never cuts a device off.
 - The next normal boot runs the trial **once**. It is marked as used before the
-  UART opens, so a crash, a power loss, or the end of the time comes back on the
+  link opens, so a crash, a power loss, or the end of the time comes back on the
   confirmed link. In safe mode, and on an OTA image that is not confirmed, the
   boot runs the confirmed link and leaves a saved trial for a later boot.
-- A trial lasts 30 s when only the rate changed, 120 s when a pin did.
+- A trial lasts 30 s when only the rate changed, 120 s when a pin or the
+  transport did. A host on the trial's transport confirms it: after a switch
+  from USB to UART, the host on the UART.
   GET_INFO's `link_trial_ms` shows it. GET is the trial's link and GET_PENDING the
   confirmed one, which the next boot runs; the `pending_reboot` flag is not set by
   it. Before the reboot the flag is set, so a host can tell "not rebooted yet"
@@ -365,13 +380,20 @@ one **confirmed** link, and one saved **trial**.
   Busy/`LinkTrialActive` (59). OTA BEGIN is Busy/`RebootPending` while a link change
   is staged or saved. SET of a link setting is Busy/`OtaPendingConfirm` on an OTA
   image that is not confirmed.
-- A UART that fails to open on a trial falls back to the confirmed link at once,
-  and from there to the factory one (921600 baud on 43/44) for that boot.
-  `core.LinkReverted` reports each step; nothing is stored.
+- A transport that fails to open on a trial falls back to the confirmed link at
+  once, and from there to the board's factory one for that boot.
+  `core.LinkReverted` reports each step (arg0 0 for a USB link); nothing is
+  stored.
+- **Recovery boot** (boards with a recovery key; the WeAct H723's K1, pressed at
+  reset and released within 1.5 s, D-170): the boot runs the board's factory link
+  as a trial that stores nothing. LINK_CONFIRM makes it the confirmed link;
+  without one the device reboots after 120 s to its confirmed link, and a reset
+  without the key goes straight back to it.
 
 A host that does not know the rate sends GET_INFO at one rate after another; the
-device answers at its own only. Firmware older than v12 ignores the stored link
-and comes up at 921600 baud on 43/44.
+device answers at its own only. The link records carry the transport since M14
+(format 2): a format-1 record reads as missing, so the device comes up once on
+its factory link.
 
 ### Diagnostic timing
 

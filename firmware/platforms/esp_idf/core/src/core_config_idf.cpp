@@ -5,6 +5,7 @@
 #include "core/capture_service.hpp"
 #include "core/core_config.hpp"
 #include "core/core_link.hpp"
+#include "core/link_settings.hpp"
 #include "core_os/capture_memory.hpp"
 #include "diag_reporter.hpp"
 #include "drivelink/protocol/core_codec.hpp"
@@ -22,6 +23,8 @@ CoreConfig coreConfigFromKconfig()
 {
     CoreConfig cfg;
     cfg.board = &drivelink::hwcaps::kBoardEsp32s3Devkit; // the only S3 main board so far
+    static SystemTypeStorage system_type; // the board's link defaults (D-173)
+    cfg.system_type = &systemTypeFor(*cfg.board, system_type);
     cfg.group_entries_cap = drivelink::protocol::core_wire::groupEntryCapacity(CONFIG_UART_COMM_MAX_PAYLOAD, kMaxGroupEntries);
     cfg.capture_refs_cap = drivelink::protocol::core_wire::captureRefCapacity(CONFIG_UART_COMM_MAX_PAYLOAD, kMaxCaptureRefs);
     cfg.ram.stream_slot_bytes = drivelink::link::Link::streamSlotBytes(0);

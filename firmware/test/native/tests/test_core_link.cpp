@@ -1,7 +1,8 @@
 // core: the link settings and their trial. Staging and its refusals, the trial a
 // boot runs at most once, confirm (late, twice, with a failing store), timeout,
 // crash, UART failure, power loss at every write, safe mode, FACTORY_RESET, OTA
-// and the wire.
+// and the wire; the transport (D-169), the recovery trial (D-170) and the
+// board's system descriptor (D-173).
 
 #include "doctest.h"
 
@@ -37,12 +38,16 @@ namespace native = core_os::native;
 namespace {
 
 namespace sys = drivelink::protocol::defs::system;
+namespace hw = drivelink::hwcaps;
 namespace cw = drivelink::protocol::core_wire;
 constexpr uint8_t kSys = drivelink::protocol::defs::kSystemTypeId;
 constexpr uint8_t kCtl = core::kFactoryControlLoop;
 constexpr int64_t kSecond = 1000000;
 
 const LinkSettings kFactory{3, 43, 44};
+/// The WeAct's factory link: USB, its UART option on PD8/PD9.
+const LinkSettings kUsb{3, 0x38, 0x39, hw::LinkTransport::UsbCdc};
+const LinkSettings kWeactUart{3, 0x38, 0x39};
 
 struct Device {
     core_os::KvStore store;
@@ -61,10 +66,14 @@ struct Device {
         native::resetBootInfo();
     }
 
-    /// Reset and boot; `fail_uart` links fail to open, in order.
-    core::Core &boot(int fail_uart = 0,
-                     const drivelink::hwcaps::Board &board = drivelink::hwcaps::kBoardEsp32s3Devkit)
+    const hw::Board *board = &hw::kBoardEsp32s3Devkit; ///< of the last boot
+
+    /// Reset and boot; `fail_uart` links fail to open, in order. `recovery`:
+    /// the board's recovery key was down at reset.
+    core::Core &boot(int fail_uart = 0, const hw::Board &on = hw::kBoardEsp32s3Devkit, bool recovery = false)
     {
+        static core::SystemTypeStorage system_type;
+        board = &on;
         core.reset();
         const uint32_t crashes = core_os::loadCrashCount();
         const bool crash = core_os::resetWasCrash();
@@ -73,13 +82,14 @@ struct Device {
         core_os::storeCrashCount(crashes);
         native::setResetWasCrash(crash);
         native::setPsramMode(psram);
-        core::BootPlan plan = core::prepareBoot(store, board);
+        core::BootPlan plan = core::loadBoot(store, core::countBoot(), on, recovery);
         for (; fail_uart > 0; --fail_uart) {
             CHECK(core::fallBackLink(plan.link, -5));
         }
         link = plan.link;
         core::CoreConfig cfg;
-        cfg.board = &board;
+        cfg.board = &on;
+        cfg.system_type = &core::systemTypeFor(on, system_type);
         core::BringUp up = core::bringUp(std::move(plan), cfg, kTypes);
         REQUIRE(up.status.ok());
         core = std::move(up.core);
@@ -104,8 +114,11 @@ struct Device {
     }
     void stage(const LinkSettings &l)
     {
-        REQUIRE(set({{sys::kLinkBaud, l.baud}, {sys::kLinkTxPin, l.tx_pin}, {sys::kLinkRxPin, l.rx_pin}}).result ==
-                Result::PendingReboot);
+        REQUIRE(set({{sys::kLinkBaud, l.baud},
+                     {sys::kLinkTxPin, l.tx_pin},
+                     {sys::kLinkRxPin, l.rx_pin},
+                     {sys::kLinkTransport, static_cast<uint32_t>(l.transport)}})
+                    .result == Result::PendingReboot);
     }
     void stageAndSave(const LinkSettings &l)
     {
@@ -120,18 +133,32 @@ struct Device {
     {
         return read([&](std::span<const core::Ref> r, std::span<uint32_t> v) { return core->getPending(r, v); });
     }
-    linkstore::Records records() { return linkstore::load(store, drivelink::hwcaps::kBoardEsp32s3Devkit); }
+    linkstore::Records records() { return linkstore::load(store, *board); }
 
 private:
     template <typename Get> LinkSettings read(Get get)
     {
-        const std::array<core::Ref, 3> refs{ref(kSys, 0, sys::kLinkBaud), ref(kSys, 0, sys::kLinkTxPin),
-                                            ref(kSys, 0, sys::kLinkRxPin)};
-        std::array<uint32_t, 3> v{};
+        const std::array<core::Ref, 4> refs{ref(kSys, 0, sys::kLinkBaud), ref(kSys, 0, sys::kLinkTxPin),
+                                            ref(kSys, 0, sys::kLinkRxPin), ref(kSys, 0, sys::kLinkTransport)};
+        std::array<uint32_t, 4> v{};
         REQUIRE(get(refs, v).ok());
-        return {static_cast<uint8_t>(v[0]), static_cast<uint8_t>(v[1]), static_cast<uint8_t>(v[2])};
+        return {static_cast<uint8_t>(v[0]), static_cast<uint8_t>(v[1]), static_cast<uint8_t>(v[2]),
+                static_cast<hw::LinkTransport>(v[3])};
     }
 };
+
+/// The arg0 (the link) of the `core.LinkReverted` reports, in order.
+std::vector<uint32_t> revertedLinks()
+{
+    const auto &code = drivelink::protocol::defs::diag::codes::core::kLinkReverted;
+    std::vector<uint32_t> out;
+    for (const auto &r : native::recordedReports()) {
+        if (r.code.code == code.code && r.code.source == code.source) {
+            out.push_back(r.arg0);
+        }
+    }
+    return out;
+}
 
 /// The causes of the `core.LinkReverted` reports, in order.
 std::vector<uint32_t> reverts()
@@ -153,12 +180,19 @@ bool is(const core::Status &st, Result result, Detail detail)
 
 } // namespace
 
-TEST_CASE("USB board leaves UART pins free and refuses UART settings before staging")
+TEST_CASE("Link: a board with no UART link refuses link settings and leaves every pin to modules")
 {
-    namespace hw = drivelink::hwcaps;
     namespace lp = drivelink::protocol::defs::loop;
+    static const hw::Board usb_only = [] {
+        hw::Board b = hw::kBoardWeactMiniStm32h723;
+        b.link_tx_pin = hw::kNoPin;
+        b.link_rx_pin = hw::kNoPin;
+        return b;
+    }();
     Device d;
-    d.boot(0, hw::kBoardWeactMiniStm32h723);
+    d.boot(0, usb_only);
+    CHECK(d.link.running.transport == hw::LinkTransport::UsbCdc);
+    CHECK(d.core->linkTransport() == hw::LinkTransport::UsbCdc);
     CHECK_FALSE(d.core->linkChangePending());
     CHECK(d.core->confirmLink(0).detail == Detail::UartSettingsUnavailable);
     const auto link = d.set({{sys::kLimitsLoops, 3}, {sys::kLinkTxPin, 42}});
@@ -175,17 +209,196 @@ TEST_CASE("USB board leaves UART pins free and refuses UART settings before stag
 
     uint8_t instance = 255;
     REQUIRE(d.core->addInstance(act::kTypeId, kCtl, "pwm", instance).accepted());
-    CHECK(d.setPin(instance, act::kPin, 43).accepted());
-    CHECK(d.setPin(instance, act::kPin, 44).accepted());
+    CHECK(d.setPin(instance, act::kPin, 0x38).accepted());
+    CHECK(d.setPin(instance, act::kPin, 0x39).accepted());
     CHECK(d.core->save().ok());
     CHECK(d.records().state == linkstore::TrialState::None);
+}
+
+TEST_CASE("Link: the WeAct runs USB, its UART option's pins stay module pins, and a switch to UART is a 120 s trial")
+{
+    Device d;
+    d.boot(0, hw::kBoardWeactMiniStm32h723);
+    CHECK(core::factoryLink(hw::kBoardWeactMiniStm32h723) == kUsb);
+    CHECK(d.link.running == kUsb);
+    CHECK(d.running() == kUsb);
+    CHECK(d.core->linkTransport() == hw::LinkTransport::UsbCdc);
+    CHECK(kUsb.pins() == hw::PinSet{});
+    CHECK(kUsb.diagArg() == 0U);
+    CHECK_FALSE(d.core->linkChangePending());
+    CHECK(is(d.core->confirmLink(core_os::nowUs()), Result::InvalidArgument, Detail::NoLinkTrial));
+
+    // PD8 and PD9 are a module's while the link is USB, and then no UART link takes them.
+    uint8_t inst = 0;
+    REQUIRE(d.core->addInstance(act::kTypeId, kCtl, "a", inst).accepted());
+    REQUIRE(d.setPin(inst, act::kPin, 0x38).result == Result::PendingReboot);
+    CHECK(is(d.set({{sys::kLinkTransport, 1}}), Result::InvalidArgument, Detail::GpioConflict));
+    REQUIRE(d.core->discardPending().ok());
+    // Nor a pair no UART joins.
+    CHECK(is(d.set({{sys::kLinkTransport, 1}, {sys::kLinkRxPin, 0x0A}}), Result::InvalidArgument,
+             Detail::GpioNotAllowed)); // PD8 with PA10
+    CHECK(is(d.set({{sys::kLinkTransport, 3}}), Result::InvalidArgument, Detail::BadEnum));
+    // Pins alone wait for a switch, as the rate does.
+    REQUIRE(d.set({{sys::kLinkBaud, 5}}).result == Result::PendingReboot);
+    CHECK(d.pending() == LinkSettings{5, 0x38, 0x39, hw::LinkTransport::UsbCdc});
+    REQUIRE(d.core->discardPending().ok());
+
+    REQUIRE(d.core->addInstance(act::kTypeId, kCtl, "a", inst).accepted());
+    d.stage(kWeactUart);
+    CHECK(d.pending() == kWeactUart);
+    // Now PD8 is the staged link's.
+    CHECK(is(d.setPin(inst, act::kPin, 0x38), Result::InvalidArgument, Detail::GpioNotAllowed));
+    REQUIRE(d.core->save().ok());
+    CHECK(d.records().state == linkstore::TrialState::Armed);
+    CHECK(d.records().trial == kWeactUart);
+
+    d.boot(0, hw::kBoardWeactMiniStm32h723);
+    REQUIRE(d.link.trial);
+    CHECK(d.running() == kWeactUart);
+    CHECK(d.core->linkTransport() == hw::LinkTransport::Uart);
+    const uint32_t left = d.core->linkTrialRemainingMs(core_os::nowUs());
+    CHECK(left > 30000); // a new transport: 120 s
+    CHECK(left <= 120000);
+    REQUIRE(d.core->confirmLink(core_os::nowUs()).ok());
+    d.boot(0, hw::kBoardWeactMiniStm32h723);
+    CHECK_FALSE(d.link.trial);
+    CHECK(d.running() == kWeactUart);
+    CHECK(is(d.setPin(inst, act::kPin, 0x39), Result::InvalidArgument, Detail::GpioNotAllowed));
+
+    // Back to USB, unconfirmed: it reverts to UART, and USB is told as arg0 0.
+    d.stageAndSave(kUsb);
+    d.boot(0, hw::kBoardWeactMiniStm32h723);
+    REQUIRE(d.link.trial);
+    CHECK(d.running() == kUsb);
+    CHECK(d.core->linkTrialRemainingMs(core_os::nowUs()) > 30000);
+    CHECK(is(d.setPin(inst, act::kPin, 0x39), Result::InvalidArgument, Detail::GpioNotAllowed)); // confirmed's
+    const int64_t end = core_os::nowUs() + (121 * kSecond);
+    CHECK_FALSE(d.core->serviceLink(end));
+    CHECK(revertedLinks() == std::vector<uint32_t>{0U});
+    CHECK(reverts() == std::vector<uint32_t>{core::kLinkRevertTimeout});
+    d.boot(0, hw::kBoardWeactMiniStm32h723);
+    CHECK(d.running() == kWeactUart);
+
+    // A UART that does not open falls back to the factory USB link.
+    d.boot(1, hw::kBoardWeactMiniStm32h723);
+    CHECK(d.running() == kUsb);
+    CHECK(d.core->linkTransport() == hw::LinkTransport::UsbCdc);
+    CHECK(reverts() == std::vector<uint32_t>{core::kLinkRevertOpen});
+    CHECK(d.pending() == kWeactUart); // nothing stored
+}
+
+TEST_CASE("Link: a transport the board does not offer is refused")
+{
+    Device d;
+    d.boot();
+    CHECK(is(d.set({{sys::kLinkTransport, 2}}), Result::InvalidArgument, Detail::TransportUnavailable));
+    CHECK(d.pending() == kFactory);
+    CHECK_FALSE(d.core->pendingReboot());
+}
+
+TEST_CASE("Link: a recovery boot runs the factory link as a trial that stores nothing (D-170)")
+{
+    const hw::Board &weact = hw::kBoardWeactMiniStm32h723;
+    Device d;
+    d.boot(0, weact);
+    d.stageAndSave(kWeactUart);
+    d.boot(0, weact);
+    REQUIRE(d.core->confirmLink(core_os::nowUs()).ok());
+
+    // Unconfirmed: the reboot after it runs the saved link again, quietly.
+    d.boot(0, weact, true);
+    REQUIRE(d.link.trial);
+    CHECK(d.link.recovery);
+    CHECK(d.running() == kUsb);
+    CHECK(d.core->linkTransport() == hw::LinkTransport::UsbCdc);
+    CHECK(d.pending() == kWeactUart);
+    CHECK(d.records().state == linkstore::TrialState::None);
+    CHECK(d.records().confirmed == kWeactUart);
+    const uint32_t left = d.core->linkTrialRemainingMs(core_os::nowUs());
+    CHECK(left > 30000);
+    CHECK(left <= 120000);
+    CHECK_FALSE(d.core->serviceLink(core_os::nowUs() + (121 * kSecond)));
+    CHECK(reverts() == std::vector<uint32_t>{core::kLinkRevertTimeout});
+    d.boot(0, weact);
+    CHECK_FALSE(d.link.trial);
+    CHECK(d.running() == kWeactUart);
+    CHECK(reverts().empty());
+
+    // A saved trial waits through a recovery boot; LINK_CONFIRM keeps USB and drops it.
+    d.stageAndSave({5, 0x38, 0x39});
+    d.boot(0, weact, true);
+    REQUIRE(d.link.recovery);
+    CHECK(d.link.deferred);
+    CHECK(d.records().state == linkstore::TrialState::Armed);
+    REQUIRE(d.core->confirmLink(core_os::nowUs()).ok());
+    CHECK(d.records().confirmed == kUsb);
+    CHECK(d.records().state == linkstore::TrialState::None);
+    CHECK(d.pending() == kUsb);
+    d.boot(0, weact);
+    CHECK_FALSE(d.link.trial);
+    CHECK(d.running() == kUsb);
+
+    // On the factory link already, the key changes nothing.
+    d.boot(0, weact, true);
+    CHECK_FALSE(d.link.trial);
+    CHECK_FALSE(d.link.recovery);
+}
+
+TEST_CASE("Link: the board's system descriptor carries its link defaults and keeps the generated hash")
+{
+    core::SystemTypeStorage storage;
+    const auto &s3 = core::systemTypeFor(hw::kBoardEsp32s3Devkit, storage);
+    CHECK(&s3 == &sys::kDesc); // the YAML's defaults are the S3's
+    CHECK(core::isBoardSystemType(s3, hw::kBoardEsp32s3Devkit));
+
+    const auto &weact = core::systemTypeFor(hw::kBoardWeactMiniStm32h723, storage);
+    CHECK(&weact == &storage.desc);
+    CHECK(core::linkFrom(weact, {}) == kUsb);
+    CHECK(core::isBoardSystemType(weact, hw::kBoardWeactMiniStm32h723));
+    CHECK_FALSE(core::isBoardSystemType(weact, hw::kBoardEsp32s3Devkit));
+    CHECK(core::isBoardSystemType(sys::kDesc, hw::kBoardWeactMiniStm32h723)); // the generated one is never an override
+
+    // Any other change is an override.
+    core::SystemTypeStorage other;
+    other.items = storage.items;
+    other.desc = storage.desc;
+    other.desc.items = other.items;
+    other.items[0].default_bits ^= 1U;
+    if (other.items[0].id == sys::kLinkBaud || other.items[0].id == sys::kLinkTransport) {
+        other.items[1].default_bits ^= 1U;
+    }
+    CHECK_FALSE(core::isBoardSystemType(other.desc, hw::kBoardWeactMiniStm32h723));
+
+    // GET_INFO's descriptor hash is the generated one on both boards.
+    Device a;
+    a.boot();
+    Device b;
+    b.boot(0, hw::kBoardWeactMiniStm32h723);
+    auto sa = std::make_unique<core::CommandService>(*a.core, core::DeviceInfo{});
+    auto sb = std::make_unique<core::CommandService>(*b.core, core::DeviceInfo{});
+    std::array<uint8_t, 1024> oa{};
+    std::array<uint8_t, 1024> ob{};
+    const std::vector<uint8_t> info{cw::kVersion, 7, 1, 1};
+    const size_t na = sa->handle(info, oa);
+    const size_t nb = sb->handle(info, ob);
+    REQUIRE(na > 20);
+    REQUIRE(nb > 20);
+    const auto hashOf = [](const std::array<uint8_t, 1024> &out) {
+        drivelink::protocol::wire::Reader r(out.data() + 6, out.size() - 6U);
+        (void)r.readU8(); // protocol version
+        for (int i = 0; i < 2; ++i) { // firmware version, build id
+            r.skip(r.readU16Le());
+        }
+        return r.readU32Le();
+    };
+    CHECK(hashOf(oa) == hashOf(ob));
 }
 
 TEST_CASE("Link: the factory link runs, and nothing is written until a change is saved")
 {
     Device d;
     d.boot();
-    CHECK(core::factoryLink() == kFactory);
+    CHECK(core::factoryLink(hw::kBoardEsp32s3Devkit) == kFactory);
     CHECK(kFactory.rate() == 921600);
     CHECK(d.link.running == kFactory);
     CHECK_FALSE(d.link.trial);
@@ -353,7 +566,7 @@ TEST_CASE("Link: a UART that does not open falls back: trial, confirmed, factory
     CHECK(d.running() == confirmed);
     CHECK(d.pending() == confirmed);
     CHECK_FALSE(d.core->linkTrialActive());
-    CHECK(reverts() == std::vector<uint32_t>{core::kLinkRevertUart});
+    CHECK(reverts() == std::vector<uint32_t>{core::kLinkRevertOpen});
     d.boot();
     CHECK(d.running() == confirmed); // not tried again
 
@@ -522,9 +735,9 @@ TEST_CASE("Link: damaged records read as the factory link and no trial")
     d.stageAndSave({5, 10, 11});
     d.boot();
     REQUIRE(d.core->confirmLink(core_os::nowUs()).ok());
-    const std::array<uint8_t, 12> junk{1, 1, 0, 0, 0, 5, 10, 10, 0, 0, 0, 0};
+    const std::array<uint8_t, 13> junk{2, 1, 0, 0, 0, 5, 10, 10, 1, 0, 0, 0, 0};
     REQUIRE(d.store.set("link", "conf_b", junk.data(), junk.size()) == core_os::kOk);
-    REQUIRE(d.store.set("link", "trial", junk.data(), 9) == core_os::kOk);
+    REQUIRE(d.store.set("link", "trial", junk.data(), 10) == core_os::kOk);
     d.boot();
     CHECK(d.running() == kFactory);
     CHECK_FALSE(d.link.trial);
@@ -532,15 +745,16 @@ TEST_CASE("Link: damaged records read as the factory link and no trial")
 
 namespace {
 
-/// Write a well-formed confirmed record (correct format and CRC) for `link`.
-void putConfirmed(core_os::KvStore &store, uint32_t gen, const LinkSettings &link)
+/// Write a well-formed confirmed record (correct format and CRC) for `link`;
+/// `format` 1 is the record before M14, without the transport.
+void putConfirmed(core_os::KvStore &store, uint32_t gen, const LinkSettings &link, uint8_t format = 2)
 {
-    std::array<uint8_t, 12> b{1, static_cast<uint8_t>(gen), static_cast<uint8_t>(gen >> 8U),
+    std::array<uint8_t, 13> b{format, static_cast<uint8_t>(gen), static_cast<uint8_t>(gen >> 8U),
                               static_cast<uint8_t>(gen >> 16U), static_cast<uint8_t>(gen >> 24U), link.baud,
-                              link.tx_pin, link.rx_pin};
-    const uint32_t crc = core::crc32(b.data(), 8);
+                              link.tx_pin, link.rx_pin, static_cast<uint8_t>(link.transport)};
+    const uint32_t crc = core::crc32(b.data(), 9);
     for (size_t i = 0; i < 4U; ++i) {
-        b[8U + i] = static_cast<uint8_t>(crc >> (8U * i));
+        b[9U + i] = static_cast<uint8_t>(crc >> (8U * i));
     }
     REQUIRE(store.set(linkstore::kNamespace, linkstore::kConfirmedKeys[gen & 1U], b.data(), b.size()) ==
             core_os::kOk);
@@ -549,11 +763,11 @@ void putConfirmed(core_os::KvStore &store, uint32_t gen, const LinkSettings &lin
 /// Write a well-formed armed trial record for `link`.
 void putTrial(core_os::KvStore &store, const LinkSettings &link)
 {
-    std::array<uint8_t, 9> b{1, static_cast<uint8_t>(linkstore::TrialState::Armed), link.baud, link.tx_pin,
-                             link.rx_pin};
-    const uint32_t crc = core::crc32(b.data(), 5);
+    std::array<uint8_t, 10> b{2, static_cast<uint8_t>(linkstore::TrialState::Armed), link.baud, link.tx_pin,
+                              link.rx_pin, static_cast<uint8_t>(link.transport)};
+    const uint32_t crc = core::crc32(b.data(), 6);
     for (size_t i = 0; i < 4U; ++i) {
-        b[5U + i] = static_cast<uint8_t>(crc >> (8U * i));
+        b[6U + i] = static_cast<uint8_t>(crc >> (8U * i));
     }
     REQUIRE(store.set(linkstore::kNamespace, linkstore::kTrialKey, b.data(), b.size()) == core_os::kOk);
 }
@@ -573,6 +787,13 @@ TEST_CASE("Link: a saved link on a pin the board refuses reads as missing")
     CHECK(good.gen == 1U);
     CHECK(good.state == linkstore::TrialState::Armed);
     CHECK(good.trial == LinkSettings{5, 12, 14});
+
+    // A transport the board does not offer reads as missing.
+    putConfirmed(d.store, 1, {5, 10, 11, hw::LinkTransport::UsbCdc});
+    CHECK(d.records().confirmed == kFactory);
+    // So does a format-1 record (before M14): no shim.
+    putConfirmed(d.store, 1, {5, 10, 11}, 1);
+    CHECK(d.records().confirmed == kFactory);
 
     // GPIO 30 is flash and 22 does not exist on the S3: both read as missing.
     putConfirmed(d.store, 1, {5, 30, 11});

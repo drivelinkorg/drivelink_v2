@@ -14,8 +14,7 @@ mcu: esp32s3
 
 link:
   transport: uart
-  tx: GPIO43
-  rx: GPIO44
+  uart: {tx: GPIO43, rx: GPIO44}
 
 pins:
   GPIO0: {flags: [strap, unsafe_at_reset], label: BOOT}

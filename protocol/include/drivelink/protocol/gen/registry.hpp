@@ -18,8 +18,8 @@ inline constexpr uint8_t kSystemTypeId = 0x00;
 inline constexpr uint8_t kLoopTypeId = 0x05;
 
 /// CRC-32 over all definitions (registry, diag codes, module types); see docs/protocol/definitions.md.
-inline constexpr uint32_t kDescriptorHash = 0x3EF2F7D7;
-inline constexpr uint32_t kDescriptorCommonHash = 0xAD7428AE;
+inline constexpr uint32_t kDescriptorHash = 0x82797895;
+inline constexpr uint32_t kDescriptorCommonHash = 0x1C65C9DF;
 
 enum class Result : uint8_t {
     Ok = 0,
@@ -109,6 +109,7 @@ enum class Detail : uint8_t {
     ChannelConflict = 71,
     UnitBusy = 72,
     FrequencyConflict = 73,
+    TransportUnavailable = 74,
 };
 
 enum class ErrorCategory : uint8_t {

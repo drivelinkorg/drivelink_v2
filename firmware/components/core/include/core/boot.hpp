@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/core_config.hpp"
+#include "core/link_service.hpp"
 #include "core/link_settings.hpp"
 #include "core/module_type.hpp"
 #include "core/persistence.hpp"
@@ -23,8 +24,8 @@ class Core;
 //       loadBoot():    the NVS load and the link of this boot
 //   (b) bootConfig():  CoreConfig from the saved settings
 //   (c) construct Core, init(), boot(plan)
-// main runs (a), opens the UART on `plan.link.running` (`fallBackLink()` when it
-// fails) and then `bringUp()`, which is (b) and (c). vdev does the same; a
+// main runs (a), opens the transport of `plan.link.running` (`fallBackLink()`
+// when it fails) and then `bringUp()`, which is (b) and (c). vdev does the same; a
 // native test that needs a stage of its own calls the same functions.
 
 /// What stage (a) decided and loaded. `Core::boot()` consumes it: the saved
@@ -49,9 +50,19 @@ SafeModeDecision countBoot();
 /// the PSRAM that came up (`core_os::psramMode()`), loads the newest complete
 /// generation and decides the link (`bootLink()`; a saved trial is deferred in
 /// safe mode and on an unconfirmed OTA image). A saved link that is not valid
-/// on `board` with those groups closed reads as missing. `store` must outlive
-/// the core.
-BootPlan loadBoot(core_os::KvStore &store, SafeModeDecision safe, const drivelink::hwcaps::Board &board);
+/// on `board` with those groups closed reads as missing. `recovery` is the
+/// board's recovery key at reset (D-170): the boot runs the factory link as a
+/// trial. `store` must outlive the core.
+BootPlan loadBoot(core_os::KvStore &store, SafeModeDecision safe, const drivelink::hwcaps::Board &board,
+                  bool recovery = false);
+
+/// A link trial ends in LINK_CONFIRM or in the config task's reboot. For a
+/// trial whose config task never runs (no core or no link, or it hangs) main
+/// asks this from its idle loop: true once nobody can end the trial and its
+/// longest time and a margin have passed since `start_us`, so main reboots to
+/// the confirmed link. Pure.
+bool linkTrialAbandoned(const Core *core, bool trial, int64_t start_us, int64_t now_us,
+                        const LinkTrialTimes &times = {});
 
 /// Stage (a): both halves.
 BootPlan prepareBoot(core_os::KvStore &store, const drivelink::hwcaps::Board &board);

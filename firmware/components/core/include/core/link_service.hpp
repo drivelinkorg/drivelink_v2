@@ -11,8 +11,8 @@ namespace core {
 
 /// How long a link trial lasts.
 struct LinkTrialTimes {
-    uint32_t baud_ms = 30000;  ///< the rate changed, the pins did not
-    uint32_t pins_ms = 120000; ///< a pin changed: someone moves wires
+    uint32_t baud_ms = 30000;  ///< the rate changed, the pins and transport did not
+    uint32_t pins_ms = 120000; ///< a pin or the transport changed, or a recovery boot: the host moves
 };
 
 /// The running link, its trial and its records. Config task only, but for
@@ -29,7 +29,11 @@ public:
     /// Once, by `Core::boot()`. `store` must outlive this.
     void initialize(core_os::KvStore &store, const LinkBoot &boot, const LinkTrialTimes &times, int64_t now_us);
 
+    /// `initialize()` ran.
+    bool initialized() const { return m_store != nullptr; }
     const LinkSettings &running() const { return m_boot.running; }
+    /// The trial is a recovery boot's factory link (D-170).
+    bool recoveryTrial() const { return trialActive() && m_boot.recovery; }
     const LinkSettings &confirmed() const { return m_boot.records.confirmed; }
     /// The link of the next boot if nothing is saved.
     LinkSettings next() const { return m_boot.next(); }

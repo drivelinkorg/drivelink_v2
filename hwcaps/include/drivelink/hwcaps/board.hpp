@@ -57,9 +57,11 @@ struct Board {
     BoardId id = BoardId::Unknown;
     const char *name = ""; ///< human-readable title
     const Mcu *mcu = nullptr;
-    LinkTransport link_transport = LinkTransport::None;
-    uint8_t link_tx_pin = kNoPin; ///< UART link only
-    uint8_t link_rx_pin = kNoPin; ///< UART link only
+    LinkTransport link_transport = LinkTransport::None; ///< the default (factory) host link
+    /// The factory UART link pins: the default link's on a UART board, the
+    /// UART option's on a USB board (D-169); kNoPin where it offers no UART link.
+    uint8_t link_tx_pin = kNoPin;
+    uint8_t link_rx_pin = kNoPin;
     uint8_t led_pin = kNoPin;
     uint32_t hash = 0; ///< CRC-32 over the registry, the MCU table and this board
     std::span<const PinOverlay> overlays{}; ///< sorted strictly ascending by `code`
@@ -86,10 +88,20 @@ const char *pinLabel(const Board &board, uint8_t code) noexcept;
 /// (a pin in one of `closed_groups` counts as reserved).
 bool isModulePinAllowed(const Board &board, uint8_t code, uint8_t closed_groups = pin_group::kAll) noexcept;
 
-inline bool usesUartLink(const Board &board) noexcept { return board.link_transport == LinkTransport::Uart; }
+/// True if the board offers a UART host link: as its default link, or as an
+/// option a saved link setting can switch to (D-169).
+inline bool offersUartLink(const Board &board) noexcept { return board.link_tx_pin != kNoPin; }
 
-/// On UART boards, true if `code` exists and is not reserved (`kLinkOnly` is permitted;
-/// a pin in one of `closed_groups` counts as reserved).
+/// True if `transport` can carry the board's host link: its default, or UART
+/// where the board offers it.
+inline bool offersTransport(const Board &board, LinkTransport transport) noexcept
+{
+    return transport != LinkTransport::None &&
+           (transport == board.link_transport || (transport == LinkTransport::Uart && offersUartLink(board)));
+}
+
+/// On boards that offer a UART link, true if `code` exists and is not reserved
+/// (`kLinkOnly` is permitted; a pin in one of `closed_groups` counts as reserved).
 bool isLinkPinAllowed(const Board &board, uint8_t code, uint8_t closed_groups = pin_group::kAll) noexcept;
 
 } // namespace drivelink::hwcaps

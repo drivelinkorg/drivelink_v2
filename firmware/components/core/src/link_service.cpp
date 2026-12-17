@@ -22,7 +22,9 @@ void LinkService::initialize(core_os::KvStore &store, const LinkBoot &boot, cons
     m_store = &store;
     m_boot = boot;
     m_expired = false;
-    const uint32_t ms = boot.running.samePins(boot.records.confirmed) ? times.baud_ms : times.pins_ms;
+    // A recovery boot (D-170) or a new transport or pin moves the host: the long trial.
+    const bool rate_only = !boot.recovery && boot.running.sameWiring(boot.records.confirmed);
+    const uint32_t ms = rate_only ? times.baud_ms : times.pins_ms;
     m_deadline_us = now_us + (static_cast<int64_t>(ms) * 1000);
     m_trial.store(boot.trial, std::memory_order_release);
 }
@@ -54,9 +56,11 @@ Status LinkService::confirm(int64_t now_us)
     }
     m_trial.store(false, std::memory_order_release);
     // Committed: the next boot runs this link whether or not the record closes
-    // (it then closes it).
+    // (it then closes it). A recovery trial also drops the trial it held back.
     (void)closeTrialRecord();
     m_boot.records.state = linkstore::TrialState::None;
+    m_boot.deferred = false;
+    m_boot.recovery = false;
     return Status::success();
 }
 

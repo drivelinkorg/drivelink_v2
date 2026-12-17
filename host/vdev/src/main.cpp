@@ -1,5 +1,6 @@
 #include "build_info.hpp"
 #include "core/command_service.hpp"
+#include "core/link_settings.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/clock.hpp"
 #include "core_os/diag_sink.hpp"
@@ -154,11 +155,12 @@ struct Diagnostics
 };
 // --test-setting: the system type with one more param, reboot_required, for
 // the pending-settings tests. No generated definition has it.
-const p::defs::TypeDesc &testSystemType()
+// The board's system descriptor (D-173) with one more setting.
+const p::defs::TypeDesc &testSystemType(const p::defs::TypeDesc &board_type)
 {
-    static const std::vector<p::defs::ItemDesc> items = []
+    static const std::vector<p::defs::ItemDesc> items = [&]
     {
-        const auto &real = p::defs::system::kDesc.items;
+        const auto &real = board_type.items;
         std::vector<p::defs::ItemDesc> all(real.begin(), real.end());
         p::defs::ItemDesc item{};
         item.id = 0x7F00;
@@ -174,9 +176,9 @@ const p::defs::TypeDesc &testSystemType()
         all.push_back(item);
         return all;
     }();
-    static const p::defs::TypeDesc type = []
+    static const p::defs::TypeDesc type = [&]
     {
-        auto desc = p::defs::system::kDesc;
+        auto desc = board_type;
         desc.items = items;
         return desc;
     }();
@@ -263,8 +265,9 @@ struct Server
     uint64_t disarm_requests=0,reboot_requests=0,action_requests=0,confirm_requests=0,set_requests=0;
     // --link-trial-ms: one length for every trial.
     uint32_t link_trial_ms=0;
-    // The pins the simulated wires are on (the scenario "wires" moves them).
-    unsigned wire_tx=core::factoryLink().tx_pin,wire_rx=core::factoryLink().rx_pin;
+    // The pins the simulated wires are on (the scenario "wires" moves them):
+    // the board's factory UART pins, set with the board.
+    unsigned wire_tx=0,wire_rx=0;
     bool link_stalled=false;
     uint64_t prefix_commands=0,value_commands=0;
     std::array<char,17> ota_build_id{};
@@ -301,7 +304,9 @@ struct Server
         core::CoreConfig config;
         config.board = board;
         if (link_trial_ms) { config.link_trial = {link_trial_ms, link_trial_ms}; }
-        if (test_setting) { config.system_type = &testSystemType(); }
+        static core::SystemTypeStorage system_type; // one board per run
+        config.system_type = &core::systemTypeFor(*board, system_type);
+        if (test_setting) { config.system_type = &testSystemType(*config.system_type); }
         static const std::array<const core::ModuleType *, 12> types{
             mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2], mod_mock::kTypes[3],
             mod_motor::kTypes[0], &mod_servo::kServoPwmType, &mod_bus::sim::kBusSimType,
@@ -923,9 +928,10 @@ void Peer::recoverPty()
 #endif
     close();
 }
-// A PTY passes bytes whatever the rate and has no pins. Pass them only while
-// the host's rate is the running one and the simulated wires are on the running
-// pins; TCP always passes.
+// A PTY passes bytes whatever the rate and has no pins. On a UART link pass
+// them only while the host's rate is the running one and the simulated wires
+// are on the running pins; on a USB link (the PTY as its CDC port) and on TCP
+// they always pass.
 bool Peer::linkPasses() const
 {
 #ifndef _WIN32
@@ -935,6 +941,10 @@ bool Peer::linkPasses() const
             {B115200, 115200},   {B230400, 230400},   {B460800, 460800},   {B921600, 921600},
             {B1000000, 1000000}, {B1500000, 1500000}, {B2000000, 2000000}, {B3000000, 3000000}};
         const auto &link = server.core->link().running();
+        if (!link.uart())
+        {
+            return true;
+        }
         if (link.tx_pin != server.wire_tx || link.rx_pin != server.wire_rx)
         {
             return false;
@@ -1237,6 +1247,8 @@ int main(int argc, char **argv)
         s.test_setting=test_setting;
         s.link_trial_ms=link_trial_ms;
         s.board = board;
+        s.wire_tx = core::factoryLink(*board).tx_pin;
+        s.wire_rx = core::factoryLink(*board).rx_pin;
         // The board's base image: the generic S3 image, the one H723 image.
         s.image = image ? *image : board->mcu->kind == hw::McuKind::Esp32s3 ? "esp32s3"
                                  : board->mcu->kind == hw::McuKind::Stm32h723 ? "stm32h723" : "";

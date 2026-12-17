@@ -202,6 +202,9 @@ class BoardsTest(unittest.TestCase):
         weact = self.boards["weact_mini_stm32h723"]
         self.assertEqual(len(_module_pins(weact, self.mcus["stm32h723vgtx"])), 62)
         self.assertEqual(weact["led_pin"], 0x43)
+        # The UART option (USART3 on PD8/PD9) leaves its pins module pins.
+        self.assertEqual((weact["link_transport"], weact["link_tx"], weact["link_rx"]), ("usb_cdc", 0x38, 0x39))
+        self.assertIn(0x38, _module_pins(weact, self.mcus["stm32h723vgtx"]))
         self.assertEqual(weact["reserved_units"], [{"peripheral": "spi", "unit": 6, "label": "spi6_bdma"},
                                                    {"peripheral": "timer", "unit": 5, "label": "system_timer"}])
         self.assertEqual(s3["reserved_units"], [])
@@ -364,7 +367,15 @@ class BoardsTest(unittest.TestCase):
         self._expect_error(f, good.replace("label: USB_D-", 'label: "USB\\"'), "label")
         self._expect_error(f, good.replace("GPIO44: {flags: [link_only]", "GPIO44: {flags: [board_used]"), "link_only")
         self._expect_error(f, good.replace("rx: GPIO44", "rx: GPIO43"), "tx and rx must differ")
-        self._expect_error(f, good.replace("transport: uart", "transport: usb_cdc"), "takes no pins")
+        self._expect_error(f, good.replace("transport: uart", "transport: usb_cdc"), "no pin may be 'link_only'")
+        self._expect_error(f, good.replace("  uart: {tx: GPIO43, rx: GPIO44}\n", ""), "needs 'uart: {tx, rx}'")
+        self._expect_error(f, good.replace("uart: {tx: GPIO43, rx: GPIO44}", "uart: {tx: GPIO43}"), "exactly 'tx' and 'rx'")
+        self._expect_error(f, good.replace("  uart: {tx: GPIO43", "  speed: 1\n  uart: {tx: GPIO43"), "unknown keys")
+        weact = (gen.DEFAULT_DEFS / "boards" / "weact_mini_stm32h723.yaml").read_text(encoding="utf-8")
+        w = "weact_mini_stm32h723.yaml"
+        self._expect_error(w, weact.replace("uart: {tx: PD8, rx: PD9}", "uart: {tx: PD8, rx: PA10}"),
+                           "on no common UART")
+        self._expect_error(w, weact.replace("uart: {tx: PD8, rx: PD9}", "uart: {tx: PA12, rx: PA11}"), "PA12 is reserved")
         self._expect_error(f, good + "led: {pin: GPIO1, active: high}\n", "LED pin")
         self._expect_error(f, good + "extra: 1\n", "unknown keys")
         self._expect_error(f, good.replace("GPIO33: {group: octal", "GPIO33: {group: hex"), "unknown group")
