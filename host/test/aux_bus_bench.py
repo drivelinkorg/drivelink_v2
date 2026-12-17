@@ -25,10 +25,8 @@ LAYOUTS = (
 # The H723 bare case (M11): imu.bno055 on the I2C harness pins with no sensor fitted.
 IMU = 0x30
 INIT_FAILED = 1
-GPIO_CONFLICT = 23
 BNO055_ADDRESS = 0x28
-IMU_MISSING = ((IMU, 'ab_imu_missing'),)
-IMU_SHARED = ((I2C, 'ab_shared_bus'), (IMU, 'ab_shared_imu'))
+IMU_MISSING = ((I2C, 'ab_imu_bus'), (IMU, 'ab_imu_missing'))
 
 
 def h723_layouts(pins):
@@ -107,38 +105,23 @@ def check(cli, layout, loop, group, bus, node):
 
 
 def imu_missing(cli, loop, i2c):
-    """The H723's imu.bno055 on the I2C harness pins with no sensor: the instance fails with
-    InitFailed, and ARM is refused."""
-    instance = cli('add', IMU, IMU_MISSING[0][1], loop)['instance']
-    config = assignments(cli, IMU, instance, sda_pin=i2c['sda'], scl_pin=i2c['scl'], unit=i2c['unit'],
-                         address=BNO055_ADDRESS)
+    """On the bare H723, bus.i2c starts and the IMU fails with no sensor."""
+    bus = cli('add', I2C, IMU_MISSING[0][1], loop)['instance']
+    instance = cli('add', IMU, IMU_MISSING[1][1], loop)['instance']
+    config = [*assignments(cli, I2C, bus, sda=i2c['sda'], scl=i2c['scl'], unit=i2c['unit'], clock_hz=400_000),
+              *assignments(cli, IMU, instance, bus=wiring(I2C, bus), address=BNO055_ADDRESS)]
     cli('set', *config)
     cli.reboot()
     states = {(row['type'], row['instance']): row['state'] for row in cli('instances')}
+    assert states.get((I2C, bus)) == 0, ('bus.i2c did not start', states)
     assert states.get((IMU, instance)) not in (None, 0), ('imu.bno055 started with no sensor', states)
     entry = next((row for row in cli('diag-entries')
                   if (row['source'], row['code'], row['instance']) == (IMU, INIT_FAILED, instance)), None)
     assert entry is not None and entry['count'] > 0, ('expected InitFailed', cli('diag-entries'))
     assert cli('arm', code=5)['detail'] != 0
     assert cli('status')['arm_state'] == 0
-    print('PASS imu.bno055 missing sensor: InitFailed, ARM refused', flush=True)
-    return {'instance': instance, 'state': states[(IMU, instance)], 'init_failed': entry}
-
-
-def imu_shared(cli, loop, i2c):
-    """imu.bno055 on the I2C unit and pins bus.i2c holds: on the H723 the unit reaches only one pin
-    pair, so the layout refuses the IMU's pins (GpioConflict) before any start meets the port claim."""
-    bus = cli('add', I2C, IMU_SHARED[0][1], loop)['instance']
-    cli('set', *assignments(cli, I2C, bus, sda=i2c['sda'], scl=i2c['scl'], unit=i2c['unit'], clock_hz=400_000))
-    imu = cli('add', IMU, IMU_SHARED[1][1], loop)['instance']
-    code, envelope = cli.outcome('set', *assignments(cli, IMU, imu, sda_pin=i2c['sda'], scl_pin=i2c['scl'],
-                                                    unit=i2c['unit'], address=BNO055_ADDRESS))
-    if code == 0:  # refused when the pending layout is committed instead
-        code, envelope = cli.outcome('save')
-    detail = envelope.get('data', envelope).get('detail')
-    assert code == 5 and detail == GPIO_CONFLICT, ('expected GpioConflict for the shared pins', code, envelope)
-    print('PASS imu.bno055 on bus.i2c\'s unit and pins: refused with GpioConflict', flush=True)
-    return {'bus': bus, 'imu': imu, 'detail': detail}
+    print('PASS bus.i2c running, imu.bno055 missing sensor: InitFailed, ARM refused', flush=True)
+    return {'bus': bus, 'instance': instance, 'state': states[(IMU, instance)], 'init_failed': entry}
 
 
 @contextmanager
@@ -190,7 +173,7 @@ def run(cli, report, recovery_file, *, observe_stacks=None, pins=None, main='s3'
     assert None not in loops.values(), 'requires a real-time loop and a non-real-time loop'
     snapshot.temporary = [device for layout in layouts for device in devices(layout)]
     if h723:
-        snapshot.temporary += [*IMU_MISSING, *IMU_SHARED]
+        snapshot.temporary += IMU_MISSING
     try:
         saved.save_recovery(recovery_file, snapshot)
     except FileExistsError:
@@ -213,9 +196,8 @@ def run(cli, report, recovery_file, *, observe_stacks=None, pins=None, main='s3'
     imu = {}
     if h723:
         i2c = next(params for type_id, *_, params in layouts if type_id == I2C)
-        for name, step in (('missing_sensor', imu_missing), ('shared_unit', imu_shared)):
-            with isolated(cli, snapshot, recovery_file):
-                imu[name] = step(cli, loops[False], i2c)
+        with isolated(cli, snapshot, recovery_file):
+            imu['missing_sensor'] = imu_missing(cli, loops[False], i2c)
     recovery_file.unlink()
     if report:
         result = {'firmware': info, 'loop_stats': evidence, 'pass': True}

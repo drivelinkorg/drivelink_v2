@@ -1222,10 +1222,12 @@ class HilTest(unittest.TestCase):
                 self.assertIsNotNone(selected['suite'])
                 self.assertFalse(selected['generic'])
         self.assertFalse(hil.select_affected('origin/main', files=['docs/bench.md'])['generic'])
-        # The IMU bus checks take the closed groups too; they keep their -k narrowing.
-        imu = hil.select_affected('origin/main', files=['firmware/components/mod_imu_bno055/src/bus.cpp'])
-        self.assertEqual((imu['suite'], imu['generic']), ('bare', True))
-        self.assertIn('test_imu', imu['only'])
+        # I2C pin groups are checked by the core layout validator. Both
+        # clients exercise the same transport on each S3 image.
+        i2c = hil.select_affected('origin/main', files=['firmware/components/mod_bus/src/bus_i2c.cpp'])
+        self.assertEqual((i2c['suite'], i2c['generic']), ('bare', False))
+        self.assertIn('test_imu', i2c['only'])
+        self.assertIn('test_aux', i2c['only'])
         # Every image-specific path also selects a suite, and none is ignored.
         for pattern in hil.AFFECTED_GENERIC:
             with self.subTest(pattern=pattern):

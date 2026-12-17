@@ -44,6 +44,10 @@ The loop rules come from the bus:
 
 The `node_id` is the aux's place on its bus: its chip-select slot on SPI (`0` is `cs0`), or its 7-bit address on I²C. One SPI bus serves up to four aux. Each aux serves up to 16 channels.
 
+An I²C aux can share its bus with a BNO055 on the same loop. Give them
+different addresses and check the loop rate with both devices connected.
+See [Share the bus with an aux](/drivelink_v2/pc/imu/#share-the-bus-with-an-aux).
+
 Aux pins and units use the aux's own numbering, not the main board's. Pin `1` means the aux's GPIO 1. Each aux motor, encoder and servo needs its own `unit` on the aux (a servo also needs a `ledc_timer`). The device never picks one for you. See [Pins, units and planning](/drivelink_v2/concepts/pins/).
 
 ## Wire the aux

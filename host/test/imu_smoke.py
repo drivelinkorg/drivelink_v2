@@ -13,9 +13,14 @@ import sys
 import time
 
 from bench import Device, is_serial, is_vdev, preflight, preserve_layout, wait_until
+from aux_smoke import wiring
 
 
-def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, address=0x28, stack_wait=0, calibration_wait=0, skip_calibration=False):
+I2C = 0x41
+
+
+def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, address=0x28, stack_wait=0,
+        calibration_wait=0, skip_calibration=False, unit=0):
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
     if modules == 'real' and is_vdev(info):
@@ -31,6 +36,10 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
     sensor = next(loop for loop in info['loops'] if not loop['realtime'])
     items = {i['name']: i['id'] for i in cli('items', type_)}
     assert all(n in items for n in ('yaw', 'quaternion.w', 'valid', 'sample_age_us', 'calibration_write'))
+    if modules == 'real':
+        if 'bus' not in items or not any(t['type'] == I2C for t in types):
+            raise RuntimeError('shared I2C IMU descriptors unavailable; no configuration was changed')
+        bus_items = {i['name']: i['id'] for i in cli('items', I2C)}
     instance = None
     def ref(name):
         return f'{type_}:{instance}:{items[name]}'
@@ -52,17 +61,23 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
 
         wait_until(status_matches, ('IMU dirty status', expected, boundary), timeout=15)
 
-    snapshot.temporary = [(type_, 'imu_smoke')]
+    snapshot.temporary = ([(I2C, 'imu_bus')] if modules == 'real' else []) + [(type_, 'imu_smoke')]
     # Calibration refs belong to this new instance. Removing it restores the
     # original loops-only layout and drops the temporary calibration settings.
     with preserve_layout(cli, info, snapshot, message='PASS IMU smoke restored original layout and settings'):
-        instance = cli('add', type_, 'imu_smoke', sensor['id'])['instance']
         if modules == 'real':
-            cli('set', f'{ref("sda_pin")}={sda}', f'{ref("scl_pin")}={scl}', f'{ref("unit")}=0',
+            bus = cli('add', I2C, 'imu_bus', sensor['id'])['instance']
+            instance = cli('add', type_, 'imu_smoke', sensor['id'])['instance']
+            cli('set', *(f'{I2C}:{bus}:{bus_items[name]}={value}'
+                         for name, value in {'sda': sda, 'scl': scl, 'unit': unit}.items()),
+                f'{ref("bus")}={wiring(I2C, bus)}',
                 f'{ref("address")}={address}')
+        else:
+            instance = cli('add', type_, 'imu_smoke', sensor['id'])['instance']
         cli.reboot()
         if missing_sensor:
             records = cli('instances')
+            assert any(r['type'] == I2C and r['instance'] == bus and r['state'] == 0 for r in records), records
             assert next(r for r in records if r['type'] == type_)['state'] != 0, records
             cli('cmd-config', 0, 0)
             assert cli('arm', code=5)['detail'] == 32
@@ -136,6 +151,7 @@ if __name__ == '__main__':
     parser.add_argument('--missing-sensor', action='store_true')
     parser.add_argument('--sda', type=int, default=8)
     parser.add_argument('--scl', type=int, default=9)
+    parser.add_argument('--unit', type=int, default=0, help='main MCU I2C unit serving SDA and SCL')
     parser.add_argument('--address', type=lambda s:int(s,0), default=0x28)
     parser.add_argument('--stack-wait', type=float, default=0, help='hold the test layout for stack observation')
     parser.add_argument('--skip-calibration', action='store_true', help='real sensor: skip the 3/3/3/3 gate; the profile, reboot and mode checks still run')
@@ -144,6 +160,7 @@ if __name__ == '__main__':
     try:
         if any(not math.isfinite(v) or not 0 <= v <= 3600 for v in (args.stack_wait,args.calibration_wait)):
             parser.error('waits must be finite and between 0 and 3600 seconds')
-        run(args.cli,args.endpoint,args.modules,args.missing_sensor,args.sda,args.scl,args.address,args.stack_wait,args.calibration_wait,args.skip_calibration)
+        run(args.cli,args.endpoint,args.modules,args.missing_sensor,args.sda,args.scl,args.address,args.stack_wait,
+            args.calibration_wait,args.skip_calibration,unit=args.unit)
     except (AssertionError,RuntimeError) as exc:
         sys.exit(f'imu_smoke.py: {exc}')

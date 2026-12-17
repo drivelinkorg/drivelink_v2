@@ -108,13 +108,12 @@ class RecoveryTest(unittest.TestCase):
             with patch.object(bench.saved, 'preflight', cli.preflight), patch.object(
                     bench, 'configure', lambda device, layout, loop: device.setup_layout(layout, loop)), patch.object(
                     bench, 'check', layout_check), patch.object(
-                    bench, 'imu_missing', imu_step('missing', bench.IMU_MISSING)), patch.object(
-                    bench, 'imu_shared', imu_step('shared', bench.IMU_SHARED)):
+                    bench, 'imu_missing', imu_step('missing', bench.IMU_MISSING)):
                 bench.run(cli, report, record, main='h723')
             self.assertFalse(record.exists())
             self.assertEqual(bench.json.loads(report.read_text())['imu'],
-                             {'missing_sensor': {'step': 'missing'}, 'shared_unit': {'step': 'shared'}})
-        self.assertEqual(steps, ['spi', 'i2c', 'missing', 'shared'])
+                             {'missing_sensor': {'step': 'missing'}})
+        self.assertEqual(steps, ['spi', 'i2c', 'missing'])
         self.assertEqual(cli.running, cli.original)
 
     def test_h723_run_requires_the_imu_type(self):
@@ -123,8 +122,9 @@ class RecoveryTest(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 bench.run(cli, None, Path(directory) / 'recovery.json', main='h723')
 
-    def test_imu_missing_expects_init_failed_and_a_refused_arm(self):
-        instances = [{'type': bench.IMU, 'instance': 0, 'state': 2}]
+    def test_imu_missing_expects_running_bus_init_failed_and_a_refused_arm(self):
+        instances = [{'type': bench.IMU, 'instance': 0, 'state': 2},
+                     {'type': bench.I2C, 'instance': 0, 'state': 0}]
         entries = [{'source': bench.IMU, 'code': bench.INIT_FAILED, 'instance': 0, 'state': 2, 'count': 1}]
         cli = Mock(side_effect=lambda op, *args, **kwargs: {
             'add': {'instance': 0}, 'instances': instances, 'diag-entries': entries,
@@ -133,6 +133,12 @@ class RecoveryTest(unittest.TestCase):
         with patch.object(bench, 'assignments', lambda *_a, **params: sorted(params)), redirect_stdout(StringIO()):
             result = bench.imu_missing(cli, 1, i2c)
             self.assertEqual(result['state'], 2)
+            self.assertEqual(result['bus'], 0)
+            cli.assert_any_call('set', 'clock_hz', 'scl', 'sda', 'unit', 'address', 'bus')
+            instances[1]['state'] = 2
+            with self.assertRaisesRegex(AssertionError, 'bus.i2c did not start'):
+                bench.imu_missing(cli, 1, i2c)
+            instances[1]['state'] = 0
             entries.clear()
             with self.assertRaisesRegex(AssertionError, 'InitFailed'):
                 bench.imu_missing(cli, 1, i2c)
@@ -140,23 +146,6 @@ class RecoveryTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, 'no sensor'):
                 bench.imu_missing(cli, 1, i2c)
         self.assertIn(call('arm', code=5), cli.call_args_list)
-
-    def test_imu_shared_expects_gpio_conflict_at_set_or_save(self):
-        cli = Mock(side_effect=lambda op, *args: {'instance': 0})
-        i2c = dict(sda=0x19, scl=0x18, unit=1)
-        refused = (5, {'ok': False, 'data': {'detail': bench.GPIO_CONFLICT}})
-        with patch.object(bench, 'assignments', lambda *_a, **params: sorted(params)), redirect_stdout(StringIO()):
-            cli.outcome = Mock(return_value=refused)
-            self.assertEqual(bench.imu_shared(cli, 1, i2c)['detail'], bench.GPIO_CONFLICT)
-            cli.outcome = Mock(side_effect=[(0, {}), refused])
-            self.assertEqual(bench.imu_shared(cli, 1, i2c)['detail'], bench.GPIO_CONFLICT)
-            self.assertEqual(cli.outcome.call_args, call('save'))
-            cli.outcome = Mock(side_effect=[(0, {}), (0, {})])
-            with self.assertRaisesRegex(AssertionError, 'GpioConflict'):
-                bench.imu_shared(cli, 1, i2c)
-            cli.outcome = Mock(return_value=(5, {'data': {'detail': 22}}))
-            with self.assertRaisesRegex(AssertionError, 'GpioConflict'):
-                bench.imu_shared(cli, 1, i2c)
 
     def test_main_args_take_the_h723_port_and_pins_from_the_inventory(self):
         with tempfile.TemporaryDirectory() as directory:

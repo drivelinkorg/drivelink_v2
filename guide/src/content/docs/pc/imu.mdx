@@ -22,9 +22,9 @@ You need the Adafruit BNO055 breakout, a drive layout, and the app connected. Ke
 
 1. Unplug USB and wire the breakout using the [IMU pin table](/drivelink_v2/pc/wire/#imu-pins). Check the power and ground before reconnecting USB and opening the app.
 
-2. In **Layout**, choose **Add → Instance**. Select `imu.bno055`, label it `imu`, and choose the sensor loop. It should appear as a pending instance on that loop.
+2. In **Layout**, choose **Add → Instance** and add `bus.i2c` to the sensor loop. In **Params**, set `unit` to `0`, `sda` to `8` and `scl` to `9` for the wiring above. The bus sets the clock and transfer timeout for every device that uses it.
 
-3. In **Params**, set `sda_pin` to `8`, `scl_pin` to `9` and `unit` (the I²C controller) to `0`, and check that `address` is `40` (hexadecimal `0x28`). Use **Review**, then **Save and reboot**. When the app reconnects, the instance should be running on the sensor loop.
+3. Add `imu.bno055` to that loop and label it `imu`. In **Wiring**, choose the bus. In **Params**, check that `address` is `40` (hexadecimal `0x28`) for a breakout with its default address. Use **Review**, then **Save and reboot**. When the app reconnects, both instances should be running.
 
 4. Select **imu**, then **Calibration**. You should see four calibration levels and an orientation preview. Gently tilt the sensor and check that the displayed pose changes. If the panel has no live data, check the wiring and address before continuing.
 
@@ -37,6 +37,23 @@ You need the Adafruit BNO055 breakout, a drive layout, and the app connected. Ke
 </Steps>
 
 <GuiScreenshot scenario="layout-calibration-applied" />
+
+## Upgrade an existing IMU layout
+
+Keep your existing `imu.bno055` instance so it keeps its calibration and
+measurement settings. Add or select a `bus.i2c` on the IMU's loop. For a new
+bus, transfer the previous controller unit, pins, clock and transfer timeout
+to its **Params**. Then point the IMU's **Wiring** at that bus, save and reboot.
+
+## Share the bus with an aux
+
+Use one `bus.i2c` for the IMU and [I²C aux](/drivelink_v2/concepts/aux-controller/).
+Give them distinct addresses. For example, with an aux at `0x28`, set the
+breakout and the IMU parameter to `0x29`. Use the clock the aux firmware was
+built for. At 100 kHz the bus needs a slower sensor loop than the usual 100 Hz.
+If **Diagnostics** shows `BusOverloaded`, reduce the loop rate while disarmed
+and check that fresh IMU samples and good aux replies continue. Disarm before
+calibrating or changing the IMU's mode on a loop that hosts an aux.
 
 ## Adjust measurement scaling
 

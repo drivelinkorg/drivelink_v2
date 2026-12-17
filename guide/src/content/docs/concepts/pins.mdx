@@ -19,11 +19,14 @@ The board never picks a pin or unit for you. It only checks what you give it. So
 | `actuator.pwm_dir` | `pwm_pin`, `dir_pin` | `unit`: MCPWM operator `0`–`5` |
 | `feedback.quadrature` | `pin_a`, `pin_b` | `unit`: pulse counter (PCNT) `0`–`3` |
 | `actuator.servo_pwm` | `pwm_pin` | `unit`: LEDC channel `0`–`7`, and `ledc_timer` `0`–`3` |
-| `imu.bno055` | `sda_pin`, `scl_pin` | `unit`: I²C controller `0`–`1` |
 | `bus.i2c` | `sda`, `scl` | `unit`: I²C controller `0`–`1` |
 | `bus.spi` | `sclk`, `mosi`, `miso`, `cs0`–`cs3` | `unit`: SPI controller `2`–`3` |
 
 Each unit serves one instance. Two motors need two MCPWM units, and two encoders need two PCNT units. Servos on the same `ledc_timer` share one `pwm_freq_hz`.
+
+One `bus.i2c` instance can serve several devices, including an IMU and an
+aux. The bus owns SDA, SCL and the controller unit. Each device uses its own
+I²C address.
 
 On the ESP32-S3, a pin is its GPIO number. Most module pins can reach any unit. On the STM32H723, a pin number packs the port and the pin: `(port − A) × 16 + pin`, so PA8 is `8` and PB0 is `16`. Each STM32 pin reaches only some timers and buses. See [STM32H723](/drivelink_v2/reference/h723/) for what that board runs today.
 

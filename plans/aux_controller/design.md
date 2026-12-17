@@ -71,7 +71,7 @@ DriveLink commands over a board-level bus. Goals:
 | Aux reset, disarmed | **Position stays continuous** through a per-channel count offset | From the review |
 | Aux updates | **Our own aux bootloader** speaks the aux link on the board's transport for normal updates. The **STM32 ROM bootloader stays as recovery**, driven by DriveLink over every bus type it supports. A new aux-update core family. | Changed 2026-12-02: was ROM bootloader only. Wire change: the next core version, bumped once for the feature branch (2026-12-03). |
 | Reset and boot lines | **NRST per aux** (a `link.aux` param, open-drain), **one BOOT0 per bus** (a bus param). A ROM recovery holds every other aux on that bus in reset. | Changed 2026-12-02: was NRST + BOOT0 per aux |
-| I2C bus | `bus.i2c` is a **general I2C bus**; only aux nodes use it in this work, and the IMU moves onto it in a later change ([#153](https://github.com/taruntom1/drivelink_v2/issues/153)). Both claim I2C ports from **one shared pool**. Designed for **400 kHz**. | New 2026-12-02; shared pool 2026-12-03 |
+| I2C bus | A `bus.i2c` instance owns an I2C unit. Aux nodes and BNO055 sensors on its loop share the bus at distinct addresses. Designed for **400 kHz**. | New 2026-12-02, IMU migrated in [#153](phase-imu-i2c.md) |
 | Repo | This repo: link protocol in `protocol/`, aux firmware in `aux_controller/`, one `VERSION` | |
 | Firmware stack | Vendor SDK + thin own HAL (ESP-IDF on the S3, STM32 LL/HAL on the F411); transports and channels behind our own C++ interfaces | Kept |
 | First channel types | Aux PWM/DIR motor, aux quadrature encoder, aux servo; then the closed-loop motor | GPIO and ADC later |
@@ -169,26 +169,21 @@ armed (the node learns the arm state from `onArmTransition`).
 **`bus.i2c`** — one I2C master, a general bus. `realtime: forbidden` (blocking
 transfers, as `imu.bno055` already does; see `mod_imu_bno055/README.md`).
 
-- **Params:** `port`, `sda`, `scl`, optional `boot0`, `clock_hz` (default
+- **Params:** `unit`, `sda`, `scl`, optional `boot0`, `clock_hz` (default
   400 kHz), the transfer timeout, all `reboot_required` except the timeout.
 - A node's `node_id` is its 7-bit address (0x08–0x77, never the ROM
   bootloader's address, §8).
-- General: its interface is address + write/read. Only aux nodes use it in
-  this work. `imu.bno055` keeps its own port until a later change moves it
-  onto `bus.i2c` ([#153](https://github.com/taruntom1/drivelink_v2/issues/153));
-  until then, the IMU takes one of the S3's two ports and the aux bus the
-  other. Today the IMU claims its port from a pool of its own
-  (`bus_idf.cpp`), so nothing at layout time stops `bus.i2c` taking the same
-  port. Phase 5 moves the claim into **one pool shared by `imu.bno055` and
-  `bus.i2c`**: a port claimed twice fails `start()` with `InitFailed`, whose
-  record names the owner.
+- `imu.bno055` uses the same controller, clock and timeout through its
+  same-loop `bus` ref. The bus gives it synchronous register reads and
+  writes. Address claims are shared between sensors and aux nodes, while
+  malformed-frame reply checks apply to aux nodes.
 
 **Bus diag codes** (both types):
 
 | Code | Kind | Flags | Meaning |
 |---|---|---|---|
 | `InitFailed` (1) | record | | the bus driver or its pins failed to start |
-| `BusOverloaded` | latched | `blocks_arm` | the estimated exchange time of all its nodes is over 50 % of the period remaining after module ticks (§4.8) |
+| `BusOverloaded` | latched | `blocks_arm` | the estimated exchange time of all its clients is over 50 % of the remaining loop period (§4.8) |
 | `BusFault` | latched | `blocks_arm` | the bus is unusable (I2C: SDA or SCL held low after recovery; SPI: driver error) |
 | `BusRecovered` | record | | an I2C bus recovery ran; args: the line that was stuck |
 | aborted transfers, explicit timeouts, recoveries, driver errors | counters | | ESP-IDF's synchronous I2C API groups NACK, timeout and arbitration loss in its aborted status. |
@@ -404,14 +399,14 @@ four encoder motors local.
 Each bus type estimates one exchange's time from its clock, the frame lengths
 and its fixed overhead (SPI driver cost; I2C address bytes, start, repeated
 start and stop). The bus sums, for every node on it, one cyclic exchange plus
-one mailbox exchange, and raises `BusOverloaded` (`blocks_arm`) while that sum
+one mailbox exchange. An I2C bus also includes one sample read per IMU on
+that bus. The bus raises `BusOverloaded` (`blocks_arm`) while that sum
 is over **50 % of what the loop period leaves after the loop's run time**:
-exchanges start at the end-of-tick hook, after the module ticks, and on I2C
-they block inside the tick next to the IMU's blocking reads, so a sum that
-fits the bare period can still lose every cycle or overrun the loop. The run
-time is the loop's measured module run time, without the bus's own
-exchanges; on I2C the exchange time also counts as the loop's run time for
-its overrun and stall checks. The bus rechecks on every tick, including
+aux exchanges start at the end-of-tick hook. IMUs read in the normal module
+tick. The I2C budget credits each IMU's measured transfer up to its estimate
+against the measured pre-end runtime. Excess time still reduces the period
+left for that bus. The full I2C transfer time also counts for the loop's
+overrun and stall checks. The bus rechecks on every tick, including
 while armed, and reflects changes to the configured geometry and loop rate.
 The rate is `locked_while_armed`. An over-budget tick raises the condition
 immediately. One second of consecutive in-budget ticks clears it. The
@@ -1061,8 +1056,7 @@ code, DriveLink's buses and node with the raw-I/O types, the S3 target and the
 first two-devkit bring-up; then the closed-loop motor, the F411 target, the
 aux bootloader with updates (the next core version), and ROM recovery.
 
-Later: GPIO and ADC types, UART/RS485 and CAN transports, moving `imu.bno055`
-onto `bus.i2c` ([#153 plan](phase-imu-i2c.md)),
+Later: GPIO and ADC types, UART/RS485 and CAN transports,
 an aux-side high-rate capture (§13).
 
 ## 13. Open points
