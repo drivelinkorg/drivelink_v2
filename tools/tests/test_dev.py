@@ -287,7 +287,7 @@ class TasksTest(unittest.TestCase):
     def test_the_shortcuts_offer_a_list(self):
         groups = {label: task['group'] for label, task in self.tasks.items() if 'group' in task}
         self.assertEqual(groups, {'Firmware build': 'build', 'Host build': 'build', 'Host tests': 'test',
-                                  'Host tests (filter)': 'test', 'Native tests': 'test', 'Validate quick': 'test'})
+                                  'Host tests (filter)': 'test', 'Native tests': 'test', 'Validate affected': 'test'})
 
     def test_compiler_messages_are_found(self):
         pattern = re.compile(self.tasks['Host build']['problemMatcher']['pattern']['regexp'])

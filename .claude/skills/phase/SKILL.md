@@ -67,7 +67,8 @@ phase, run the `guide` skill in this session instead.
 4. Post a short plan summary (files, steps, tests, gate, bench runs, exit
    criteria, size) and build only after the user agrees.
 5. **Plan commit:** write `plans/<initiative>/phase-<id>.md` once (steps with
-   their tests, the gate, bench runs, exit criteria; no checkboxes, no
+   their tests, the gate (only what the affected checks miss), bench runs,
+   exit criteria; no checkboxes, no
    `Next:` line). Link it from the roadmap section. Set the phase's status
    row to `in progress` (add sub-phase rows if split) and run
    `python tools/phases.py sync <initiative> --write`. Record new decisions

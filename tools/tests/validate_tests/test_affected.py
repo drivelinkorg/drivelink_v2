@@ -404,6 +404,17 @@ class AffectedTest(unittest.TestCase):
         (self.root / 'firmware/targets/esp32s3/main/app.cpp').write_text('uncommitted')
         self.assertEqual(ci_affected.affected('base')[0], [])
 
+    def test_the_local_run_counts_uncommitted_and_untracked_files(self):
+        (self.root / 'docs/development.md').write_text('uncommitted')
+        self.assertEqual(ci_affected.affected('base', local=True)[0], ['gen'])
+        (self.root / 'aux_controller/common/src/new_file.cpp').write_text('untracked')
+        self.assertIn('aux-native', ci_affected.affected('base', local=True)[0])
+
+    def test_the_local_run_does_not_widen_to_every_check(self):
+        selected_checks, _, _ = self.change('tools/validation/config.py')
+        self.assertEqual(selected_checks, self.EVERYTHING)
+        self.assertEqual(ci_affected.affected('base', local=True)[0], ['gen'])
+
     def test_changes_on_the_base_after_the_fork_do_not_count(self):
         self.git('checkout', '-q', '-b', 'topic')
         self.change('docs/development.md')

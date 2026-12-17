@@ -325,12 +325,21 @@
       }
     },
     {
+      "label": "Validate affected",
+      "detail": "Before pushing: the checks CI would select for your changes",
+      "type": "process",
+      "command": "python",
+      "linux": { "command": "python3" },
+      "args": ["${workspaceFolder}/tools/validate.py", "affected"],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
       "label": "Validate quick",
       "type": "process",
       "command": "python",
       "linux": { "command": "python3" },
       "args": ["${workspaceFolder}/tools/validate.py", "quick"],
-      "group": "test",
       "problemMatcher": []
     },
     {

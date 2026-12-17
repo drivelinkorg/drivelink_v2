@@ -129,7 +129,8 @@ One `## <id> — <title>` section per phase (`### <id><x>` for sub-phases):
 
 - **Scope:** what the phase builds.
 - **Depends on:** the phases whose code it needs (mirrored in status.md).
-- **Gate:** its checks, `ci:full` or not, and its bench runs.
+- **Gate:** what the affected checks don't cover: `ci:full` or not, a
+  new check's one-time local run, and its bench runs.
 - A phase is either implementation or guide work, never both. A guide
   phase runs with `/guide` in whichever session the user starts it.
 - **Plan:** a link to `phase-<id>.md`, added by the phase's plan commit.
@@ -195,10 +196,13 @@ its own scope, gate, exit criteria, branch, PR, status row and ratings.
 
 CI is the gate; local checks are for iterating. The rules are in the root
 `CLAUDE.md` and [checks before a PR](development.md#checks-before-a-pr):
-`--only` the closest check while building, `quick` before pushing, zero
-warnings, no local `full`, a new or changed check run once locally on
-Windows, and `ci:full` only when that section or the initiative's
-`workflow.md` says so. Read `build/validate/summary.json` before claiming a
+`--only` the closest check while building, `python tools/validate.py
+affected` before pushing (the checks CI will select, reusing passes; it
+replaces `quick`), zero warnings, no local `full`, a new or changed check
+run once locally on Windows, and `ci:full` only when that section or the
+initiative's `workflow.md` says so. A plan's gate names only what the
+affected set doesn't cover: `ci:full`, a one-time local run of a new check,
+and bench runs. Read `build/validate/summary.json` before claiming a
 result. Every CI job that runs must pass.
 
 Push at the end of a step or when stopping, not after every commit: each

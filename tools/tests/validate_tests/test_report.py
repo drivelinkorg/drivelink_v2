@@ -55,6 +55,30 @@ class ReportTest(unittest.TestCase):
         summary = json.loads((self.out / 'summary.json').read_text())
         return code, summary
 
+    def test_the_affected_run_runs_what_it_can_and_leaves_the_rest_to_ci(self):
+        missing = config.Check('guide', '', mock.Mock(side_effect=config.Unavailable('not on PATH: node')))
+        picked = (['native', 'guide', 'host-win'], [], 'changes since origin/main')
+        with mock.patch.object(checks, 'CHECKS', [*self.checks, missing]), \
+                mock.patch('validation.ci_affected.affected', return_value=picked) as affected:
+            code, summary = self.run_main('affected', '--base', 'main')
+        affected.assert_called_once_with('main', local=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(summary['status'], 'passed')
+        self.assertEqual(summary['request']['base'], 'main')
+        self.assertEqual(summary['left_to_ci'], ['host-win', 'guide (not on PATH: node)'])
+        statuses = {record['name']: record['status'] for record in summary['checks']}
+        self.assertEqual(statuses['native'], 'passed')
+        self.assertEqual(statuses['gen'], 'not_selected')
+        self.assertIn('left to CI: host-win, guide (not on PATH: node)', self.output)
+
+    def test_the_affected_run_with_nothing_to_run(self):
+        with mock.patch('validation.ci_affected.affected', return_value=([], [], 'changes since origin/main')), \
+                mock.patch.object(sys, 'stdout', Output()) as output:
+            self.assertEqual(cli.main(['affected']), 0)
+        self.assertIn('Nothing to run here.', output.getvalue())
+        with self.assertRaises(SystemExit), mock.patch('sys.stderr'):
+            cli.main(['affected', '--only', 'gen'])
+
     def test_full_pass_has_sources_timings_logs_and_persisted_execution(self):
         code, summary = self.run_main()
         self.assertEqual(code, 0)

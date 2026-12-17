@@ -78,7 +78,9 @@ the repository root through the file's containing directory.
   - Every selected job must pass before a PR is merged.
 - **Local checks are for iterating**, not a second gate:
   - `--only` the check closest to the change (for example,
-    `python tools/validate.py --only guide`), and `quick` before pushing.
+    `python tools/validate.py --only guide`) while iterating, and
+    `python tools/validate.py affected` before pushing: the checks CI will
+    select for the change, reusing passes. Don't also run `quick`.
   - Run a new or changed check once locally on Windows, because CI runs only
     its own runners.
   - Run the bare-board checks locally if firmware behavior on the device
