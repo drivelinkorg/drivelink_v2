@@ -243,6 +243,9 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   needs the M11 aux harness disconnected and approval for the direct run.
   The S3 bare IMU regression needs COM3 returned to its main-controller
   firmware and its bare inventory pins verified unconnected.
+- **Aux link prerequisite.** Recheck the connected H723 and COM3 aux before
+  trying the shared sensor case. The 2026-12-17 aux-only check on the H723's
+  installed firmware never reached cyclic and restored the saved layout.
 - **Run.** Verify the sensor by itself on `bus.i2c` using F6. Then, under
   the bench lock and with the motor and driver supply off, use one
   `bus.i2c` for `link.aux` and `imu.bno055` on the same non-real-time
