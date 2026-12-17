@@ -703,6 +703,10 @@ TEST_CASE("allocation SDK covers online success, USB link non-reservation, and u
         snapshot.info.platform.hwcaps_hash = board.hash;
         snapshot.info.platform.link_transport = static_cast<uint8_t>(hw::LinkTransport::UsbCdc);
         loadDefaults(snapshot.types.at(defs::kSystemTypeId), snapshot.system_params);
+        // The board's USB link: the UART option's pins stay module pins (D-169).
+        const auto &transport = snapshot.types.at(defs::kSystemTypeId).items.at(defs::system::kLinkTransport).descriptor;
+        snapshot.system_params[defs::system::kLinkTransport] =
+            decodeValue(transport.value_type, static_cast<uint32_t>(hw::LinkTransport::UsbCdc));
         snapshot.pending_system_params = snapshot.system_params;
         snapshot.system_params[defs::system::kLinkTxPin] = uint8_t{hw::stm32Pin('A', 0)};
         snapshot.system_params[defs::system::kLinkRxPin] = uint8_t{hw::stm32Pin('A', 1)};
@@ -718,7 +722,8 @@ TEST_CASE("allocation SDK covers online success, USB link non-reservation, and u
             "drive", motor(integer(hw::stm32Pin('A', 0)), integer(hw::stm32Pin('A', 1)), integer(2)));
         const auto res = allocateConfig(*sub_cat, desired, {.snapshot = &snapshot, .patch = true});
         REQUIRE_MESSAGE(res.has_value(), (res ? "" : res.error()[0].path + ": " + res.error()[0].message));
-        CHECK(res->status == AllocationStatus::Optimal);
+        CHECK_MESSAGE(res->status == AllocationStatus::Optimal,
+                      (res->diagnostics.empty() ? "" : res->diagnostics[0].path + ": " + res->diagnostics[0].message));
     }
 
     SUBCASE("unverified aux emits Warning and Infeasible puts Error before Warning")

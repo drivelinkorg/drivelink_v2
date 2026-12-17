@@ -1044,3 +1044,43 @@ in `C:\hil\state\m11-bench-20261217\` ([hardware log](hardware-log.md)):
   instruments available, record the SPI RX-drain error path's EOT interrupt
   duration and confirm the following exchange completes within its loop budget.
 
+
+## M14 H723 UART host link
+
+Part 2 of [M14](multi_controller/phase-m14.md) runs on this PC with the wiring
+and commands in [bench.md](../docs/bench.md#m14-h723-uart-host-link): H723 PD8/PD9
+jumpered to the main S3 devkit's GPIO43/44, the S3's CH343 on COM3, the S3's EN
+held low by the fixture, the H723 unloaded with motor and driver supply off.
+Ask before every flash and every run (the H723 drives PD8; the fixture drives
+the S3's EN). Evidence goes to `C:\hil\state\m14-bench-<date>\`.
+
+- **M14-B2 transport trial: pending.** Pass: an unconfirmed USB→UART switch
+  reverts to USB within 120 s plus the reboot, `core.LinkReverted` recorded,
+  the change gone; a confirmed switch, confirmed over COM3, runs `uart` with no
+  trial after the confirmation.
+- **M14-B3 UART smoke and time sync: pending.** Pass: GET_INFO
+  `link_transport` 1; `time_smoke.py` idle and `--traffic` each with at least
+  95 % successful pings, a mature drift fit and a residual of at most 100 µs.
+- **M14-B4 UART rates: pending.** Pass: every rate from 115200 to 3000000 on
+  PD8/PD9 confirms and survives a reboot; an unconfirmed 115200 trial reverts
+  to 921600 within 30 s.
+- **M14-B5 OTA over UART: pending.** Pass: `ota_smoke.py` over COM3 installs,
+  confirms and restores the baseline; the board stays on the UART link.
+- **M14-B6 K1 recovery: pending.** Pass: K1 at reset, released within 1.5 s,
+  runs USB CDC with a trial and the 2 Hz LED; unconfirmed, the board is back on
+  the UART within 160 s; confirmed on USB, USB is the confirmed link with no
+  trial.
+- **M14-B7 headroom on UART: pending.** Pass: every task keeps more than
+  1 KiB free; heap free recorded beside M11's 44,136 B.
+- **M14-B8 restore: pending.** Pass: the H723 on the confirmed USB link with
+  its normal image and saved layout, disarmed; the S3 answers on COM3 after EN
+  is released; jumpers removed and `[boards.h723.uart_link]` taken out of the
+  inventory.
+- **Deferred: the H723 on the Pi's GPIO UART.** No Pi is on this bench. Run
+  with the [Pi UART checks](#pi-uart-agent-and-published-packages): switch the
+  H723 to UART over USB, wire Pi pin 8 to PD9, pin 10 to PD8 and GND, then
+  `sudo python3 host/test/deploy_check.py --debs <dir> --phase install
+  --endpoint serial:///dev/ttyAMA0 --expect-transport uart`, and the
+  [F8 clock stability](#clock-stability-on-gpio-uart-f8) runs on
+  `/dev/serial0`. Pass: every deploy phase prints PASS with `link uart`, and
+  both F8 runs meet the F8 criteria.

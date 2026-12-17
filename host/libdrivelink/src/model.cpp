@@ -1,6 +1,7 @@
 #include "drivelink/model.hpp"
 #include "config_internal.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
+#include "drivelink/protocol/gen/type_system.hpp"
 #include <algorithm>
 #include <set>
 #include <mutex>
@@ -149,6 +150,31 @@ DeviceSnapshot detail::refreshConfigSnapshot(Client &client, const DeviceSnapsho
     next.diagnostics = client.diagEntries();
     requireConfigGeneration(client, snapshot.generation);
     return next;
+}
+
+std::vector<uint8_t> uartLinkPins(const DeviceSnapshot &snapshot)
+{
+    namespace sys = protocol::defs::system;
+    std::vector<uint8_t> pins;
+    for (const auto *params : {&snapshot.system_params, &snapshot.pending_system_params})
+    {
+        const auto transport = params->find(sys::kLinkTransport);
+        const bool uart = transport != params->end()
+                              ? valueBits(transport->second) == static_cast<uint32_t>(hwcaps::LinkTransport::Uart)
+                              : !snapshot.info.usbLink();
+        if (!uart) { continue; }
+        for (const auto id : {sys::kLinkTxPin, sys::kLinkRxPin})
+        {
+            const auto pin = params->find(id);
+            if (pin == params->end()) { continue; }
+            const auto bits = valueBits(pin->second);
+            if (bits <= 0xFF && bits != protocol::defs::kNoGpio && std::ranges::find(pins, uint8_t(bits)) == pins.end())
+            {
+                pins.push_back(static_cast<uint8_t>(bits));
+            }
+        }
+    }
+    return pins;
 }
 
 namespace {

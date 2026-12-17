@@ -734,12 +734,22 @@ private slots:
         const auto offered=[](const QVariantList &choices,int value) {
             return std::ranges::any_of(choices,[&](const auto &choice) {return choice.toMap().value("value").toInt()==value;});
         };
-        uart.info.platform.link_transport=uint8_t(hwcaps::LinkTransport::UsbCdc);
+        // Only a UART link holds its pins: the running set's transport decides (D-169).
+        const auto transport=[&](hwcaps::LinkTransport t) {
+            uart.system_params[defs::system::kLinkTransport]=
+                decodeValue(system.at(defs::system::kLinkTransport).descriptor.value_type,uint32_t(t));
+        };
+        transport(hwcaps::LinkTransport::UsbCdc);
         const auto usb_choices=hardwareChoices(uart,link,*ready_pin);
         QVERIFY(offered(usb_choices,17) && offered(usb_choices,18));
-        uart.info.platform.link_transport=uint8_t(hwcaps::LinkTransport::Uart);
+        transport(hwcaps::LinkTransport::Uart);
         const auto uart_choices=hardwareChoices(uart,link,*ready_pin);
         QVERIFY(!offered(uart_choices,17) && !offered(uart_choices,18) && offered(uart_choices,16));
+        // Without the setting, GET_INFO's running transport decides.
+        uart.system_params.erase(defs::system::kLinkTransport);
+        uart.info.platform.link_transport=uint8_t(hwcaps::LinkTransport::UsbCdc);
+        QVERIFY(offered(hardwareChoices(uart,link,*ready_pin),17));
+        uart.info.platform.link_transport=uint8_t(hwcaps::LinkTransport::Uart);
 
         // A declaration ends with its node or when the node's bus no longer accepts the board.
         auto rewired=*c.snapshot();
@@ -1801,8 +1811,8 @@ private slots:
         };
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled();}));
         // Nothing hard-coded: the writable system params of the descriptors.
-        QCOMPARE(model->rowCount(),15);QCOMPARE(model->index(0,0).data(ParamTable::Name).toString(),QString("watchdog_ms"));
-        QCOMPARE(c.deviceSettings()["total"].toInt(),15);QVERIFY(c.deviceSettings()["blocked"].toString().isEmpty());
+        QCOMPARE(model->rowCount(),16);QCOMPARE(model->index(0,0).data(ParamTable::Name).toString(),QString("watchdog_ms"));
+        QCOMPARE(c.deviceSettings()["total"].toInt(),16);QVERIFY(c.deviceSettings()["blocked"].toString().isEmpty());
         QVERIFY(!c.deviceSettings()["safeMode"].toBool());QVERIFY(!c.deviceSettings()["savedThenDiscarded"].toBool());
         // Live: applied at once, Unsaved until SAVE, never pending.
         c.setParamText("0:0:3","20");
@@ -1994,7 +2004,7 @@ private slots:
     void deviceSettingsInSafeMode() {
         Fixture fixture(true);LocalConnection c;
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && c.safeMode();}));
-        QVERIFY(c.deviceSettings()["safeMode"].toBool());QCOMPARE(c.systemParams()->rowCount(),15);
+        QVERIFY(c.deviceSettings()["safeMode"].toBool());QCOMPARE(c.systemParams()->rowCount(),16);
         QCOMPARE(c.deviceSettings()["pending"].toInt(),0);QVERIFY(!c.deviceSettings()["savedThenDiscarded"].toBool());
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }

@@ -50,6 +50,12 @@ struct DeviceSnapshot
     bool safeMode() const { return (info.flags & 8) != 0; }
 };
 
+// The pins of the running and the next host link (system_params and
+// pending_system_params), each where that link is a UART link (D-169): the
+// device keeps them from modules. A USB link holds none. A set without
+// `link.transport` follows the running transport GET_INFO reports.
+std::vector<uint8_t> uartLinkPins(const DeviceSnapshot &snapshot);
+
 // Thread-safe immutable snapshots and dispatched notifications. Keep the
 // Session alive; the constructor does not retain Client. Loads span several
 // device reads, not an atomic device transaction. The legacy event queue is

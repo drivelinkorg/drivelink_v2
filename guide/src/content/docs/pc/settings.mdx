@@ -62,10 +62,11 @@ If another client holds control, as when you [share the device](/drivelink_v2/pi
 
 ## Change the serial link (baud rate or pins)
 
-The **LINK** rows (`link.baud`, `link.tx_pin`, and `link.rx_pin`) set the speed and UART pins the board uses for DriveLink traffic. The defaults are **921600** baud on **TX 43 / RX 44**. These rows appear only when the board talks to DriveLink over a UART, as the ESP32-S3 DevKitC-1 does. A board that connects over its own USB port hides them, and the board refuses a change to them with **UART settings are unavailable on this link**. Changing them starts a timed **trial** so a bad speed or wiring mistake does not lock you out:
+The **LINK** rows (`link.baud`, `link.tx_pin`, `link.rx_pin` and `link.transport`) set the speed and UART pins the board uses for DriveLink traffic, and on a board with two host links which one runs. On the ESP32-S3 DevKitC-1 the defaults are **921600** baud on **TX 43 / RX 44**, over its UART. The WeAct MiniSTM32H723 runs USB by default and offers a UART on PD8 and PD9: see [Switch to the UART link](/drivelink_v2/reference/h723/#switch-to-the-uart-link). A board with no UART link hides the rows, and refuses a change to them with **UART settings are unavailable on this link**. Changing them starts a timed **trial** so a bad speed or wiring mistake does not lock you out:
 
 - A **baud rate** change runs on a **30 s** trial.
 - A **pin** change runs on a **120 s** trial so you have time to move the UART wires.
+- A **transport** change (`usb_cdc` and `uart`) runs on a **120 s** trial. The board then answers only on the new link, so connect to it there and select **Confirm link**.
 
 If the new link is not confirmed before the timer runs out—or if the board resets or loses power—the board restarts on its previous confirmed link.
 

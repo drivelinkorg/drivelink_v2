@@ -17,13 +17,20 @@ constexpr std::chrono::seconds kBaudTrial{30},kPinTrial{120},kSettle{15};
 // How long a REBOOT may take to show. It comes at once after its reply.
 constexpr std::chrono::seconds kRebootGrace{10};
 
-std::array<Ref,3> linkRefs() {
-    return {Ref{item::kTypeId,0,item::kLinkBaud},Ref{item::kTypeId,0,item::kLinkTxPin},Ref{item::kTypeId,0,item::kLinkRxPin}};
+std::array<Ref,4> linkRefs() {
+    return {Ref{item::kTypeId,0,item::kLinkBaud},Ref{item::kTypeId,0,item::kLinkTxPin},Ref{item::kTypeId,0,item::kLinkRxPin},
+            Ref{item::kTypeId,0,item::kLinkTransport}};
+}
+bool knownTransport(uint32_t value) {
+    return value==static_cast<uint32_t>(hwcaps::LinkTransport::Uart) || value==static_cast<uint32_t>(hwcaps::LinkTransport::UsbCdc);
 }
 LinkSettings decode(const ParamResult &values) {
-    const auto rate=values.values.size()==3 ? p::linkBaudRate(values.values[0]) : 0U;
-    if (!rate || values.values[1]>255 || values.values[2]>255) { throw Error(ErrorKind::Protocol,"malformed link settings"); }
-    return {rate,static_cast<uint8_t>(values.values[1]),static_cast<uint8_t>(values.values[2])};
+    const auto rate=values.values.size()==4 ? p::linkBaudRate(values.values[0]) : 0U;
+    if (!rate || values.values[1]>255 || values.values[2]>255 || !knownTransport(values.values[3])) {
+        throw Error(ErrorKind::Protocol,"malformed link settings");
+    }
+    return {rate,static_cast<uint8_t>(values.values[1]),static_cast<uint8_t>(values.values[2]),
+            static_cast<hwcaps::LinkTransport>(values.values[3])};
 }
 // The request was sent and nobody knows whether it took effect: a lost or
 // malformed reply, a Boot that interrupted it, or a lost connection.
@@ -44,9 +51,7 @@ LinkState linkState(Client &client) {
     // A trial that ends between the reads would mix two boots: read again.
     for (unsigned attempt=0;attempt<3;++attempt) {
         const auto generation=client.session().generation();
-        const auto initial = client.info();
-        if (initial.usbLink()) { throw Error(ErrorKind::Usage, "UART settings are unavailable over USB"); }
-        const bool before=initial.link_trial_ms!=0;
+        const bool before=client.info().link_trial_ms!=0;
         LinkState state;
         state.running=decode(client.get(refs));
         state.next=decode(client.get(refs,true));
@@ -58,7 +63,7 @@ LinkState linkState(Client &client) {
 ParamResult stageLink(Client &client,const LinkSettings &link) {
     const auto baud=p::linkBaudValue(link.baud);
     if (!baud) { throw Error(ErrorKind::Usage,"the link has no rate of "+std::to_string(link.baud)+" baud"); }
-    const std::array<uint32_t,3> values{*baud,link.tx_pin,link.rx_pin};
+    const std::array<uint32_t,4> values{*baud,link.tx_pin,link.rx_pin,static_cast<uint32_t>(link.transport)};
     return client.set(linkRefs(),values);
 }
 LinkConfirmation confirmLinkTrial(Client &client,const p::DeviceId &device) {
@@ -87,7 +92,7 @@ LinkConfirmation confirmLinkTrial(Client &client,const p::DeviceId &device) {
     }
 }
 std::chrono::milliseconds LinkExpectation::window() const {
-    return (trial.samePins(confirmed) ? kBaudTrial : kPinTrial)+kSettle;
+    return (trial.sameWiring(confirmed) ? kBaudTrial : kPinTrial)+kSettle;
 }
 std::optional<LinkExpectation> expectLinkTrial(const LinkState &state) {
     if (state.trial()) { return LinkExpectation{state.info.device_id,state.running,state.next}; }

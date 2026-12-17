@@ -1,6 +1,6 @@
 ---
 title: STM32H723 (WeAct MiniSTM32H723)
-description: What the DriveLink firmware does today on the WeAct MiniSTM32H723 board, how it connects over USB, and what is still missing.
+description: What the DriveLink firmware does today on the WeAct MiniSTM32H723 board, how it connects over USB or a UART, and what is still missing.
 ---
 
 import Incomplete from '../../../components/Incomplete.astro';
@@ -10,13 +10,12 @@ Read this page if you have a WeAct MiniSTM32H723 board and want to know what Dri
 The WeAct MiniSTM32H723 is a main board built around the STM32H723VGT6 MCU. In the tools its board id is `weact_mini_stm32h723`. Its [pin table](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_mini_stm32h723.md) lists the pins DriveLink can use and the parts the board keeps for itself. [Supported boards](/drivelink_v2/reference/boards/) compares it with the other boards.
 
 <Incomplete>
-**Works today:** the USB link, connecting with the app, the CLI and the agent, the mock module types and `controller.cascade_pid`, disarming on USB loss, firmware updates in the app with rollback, and rebooting into the ROM loader for flashing.
+**Works today:** the USB link, a UART link on PD8 and PD9 instead of USB, connecting with the app, the CLI and the agent, the mock module types and `controller.cascade_pid`, disarming on USB loss, firmware updates in the app with rollback, and rebooting into the ROM loader for flashing.
 
 **Not yet:**
 
 - Motor, encoder, servo and IMU module types. The first three need timer drivers for this MCU, and the IMU needs an I²C bus driver.
 - Buses (`bus.spi`, `bus.i2c`), so no aux controller.
-- A UART host link. The board connects only over USB.
 - Downloadable firmware. You build it from source.
 </Incomplete>
 
@@ -32,7 +31,7 @@ To put a running board into its ROM DFU loader, use one of these:
 
 ## Connect
 
-The board carries DriveLink frames over its own USB port, the USB-C socket, as a USB CDC serial port. No USB-to-UART bridge is involved, and there is no baud rate or pin to set.
+Out of the box the board carries DriveLink frames over its own USB port, the USB-C socket, as a USB CDC serial port. No USB-to-UART bridge is involved, and there is no baud rate or pin to set. You can switch it to a UART instead, for example a Raspberry Pi's GPIO UART: see [Switch to the UART link](#switch-to-the-uart-link).
 
 | Where | The port shows as |
 | --- | --- |
@@ -70,7 +69,32 @@ The MCU has one core. Its factory layout runs both the control loop and the sens
 ## USB link rules
 
 - **Unplugging disarms.** The board disarms the moment the USB connection goes away: the cable comes out, the bus resets or the computer suspends the port. It latches no fault, and you can arm again after you reconnect. [Arming and faults](/drivelink_v2/concepts/safety/) explains the details.
-- **No serial link settings.** **Device settings** hides the link rows. The board refuses any `link.*` change and `drivelink-cli link-confirm` with `UartSettingsUnavailable`, which the app shows as **UART settings are unavailable on this link**.
+- **The link settings stay.** **Device settings** shows the link rows over USB too: `link.transport` picks USB CDC or the UART, and the rate and pins apply when the UART runs.
+
+## Switch to the UART link
+
+The UART link runs on PD8 (TX, from the board) and PD9 (RX, to the board) at 921600 baud, 3.3 V logic. Wire PD8 to your adapter's or Pi's RX, PD9 to its TX, and GND to GND. While the UART runs, the board's USB port carries nothing.
+
+1. Connect over USB as above.
+2. In **Device settings**, set `link.transport` to `uart`, then **Save and reboot**. Or with the CLI:
+
+   ```sh
+   drivelink-cli --endpoint serial:///dev/ttyACM0 set 0:0:51=uart
+   drivelink-cli --endpoint serial:///dev/ttyACM0 save
+   drivelink-cli --endpoint serial:///dev/ttyACM0 reboot
+   ```
+
+3. Within 120 seconds, connect on the UART's port and confirm. The app offers **Confirm link** when it connects. With the CLI, on a Pi:
+
+   ```sh
+   drivelink-cli --endpoint serial:///dev/serial0 link-confirm
+   ```
+
+   `info` then prints `link_transport` `1`.
+
+If nothing confirms in time, the board goes back to USB by itself. To go back later, set `link.transport` to `usb_cdc` over the UART, save and reboot, and confirm on the USB port within 120 seconds.
+
+**Lost the UART?** Hold **K1**, press and release **RESET**, and let go of K1 within a second and a half. The LED blinks twice a second while the board runs USB for 120 seconds. Confirm the link over USB then (**Confirm link** in the app, or `drivelink-cli link-confirm`) and USB becomes the saved link again. If you don't confirm, the board returns to the UART. Holding K1 for two seconds still enters DFU.
 
 ## Firmware updates
 

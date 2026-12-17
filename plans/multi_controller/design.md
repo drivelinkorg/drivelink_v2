@@ -636,6 +636,14 @@ gate and dependencies, and the workflow; progress in
     (M3b: LDO supply, 2.2 µF on VCAP1/VCAP2; VBUS reaches no MCU pin);
   - the ST-LINK VCP limits (UM2448 §14.2) matter only on a board with an
     ST-LINK, not the WeAct;
+  - the H723 USART for the UART link (M14): the register layout, FIFO
+    thresholds, RTOR/RTOEN, the ISR/ICR bits and the unit table's bases,
+    enable bits and IRQ numbers are checked at compile time against CMSIS
+    `stm32h723xx.h` (`usart_units_h72x.cpp`), and the reset kernel clocks
+    (USART234578SEL/USART16910SEL = PCLK1/PCLK2, 120 MHz) against RCC in
+    `initClocks()`. The FIFO and receiver-timeout behaviour, the CH343's
+    rates up to 3 Mbaud and the S3's UART0 pins staying high-impedance while
+    EN is low are confirmed on the bench in M14 Part 2;
   - ~~the STM32_open_pin_data licence and coverage of the H723;~~ (M3a:
     BSD-3-Clause in `vendor/MANIFEST` and H723 notices; H723VG pin table in `hwcaps`.)
   - which `debugprobe` releases support RP2350 boards;

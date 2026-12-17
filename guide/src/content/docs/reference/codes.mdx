@@ -41,7 +41,7 @@ The board checks every pin and peripheral unit in a layout when you add a module
 | Detail | Name | What it means |
 | --- | --- | --- |
 | `62` | `LoopCoreUnavailable` | A loop asks for `core_1` on a board with one core. Use `core_0` or `any`. |
-| `63` | `UartSettingsUnavailable` | The board talks to the host over USB, so it has no serial link settings to change or confirm. |
+| `63` | `UartSettingsUnavailable` | The board has no UART host link, so it has no serial link settings to change or confirm. |
 | `64` | `PinUnsafeAtReset` | An output is on a pin that matters at reset, such as ESP32-S3 GPIO 0, 3, 45 or 46. Inputs are allowed there. |
 | `65` | `PinInputOnly` | An output is on a pin that can only be an input. |
 | `66` | `PinFunction` | The pin cannot do this job on this chip. |
@@ -52,6 +52,7 @@ The board checks every pin and peripheral unit in a layout when you add a module
 | `71` | `ChannelConflict` | Two pins use the same channel of one unit. |
 | `72` | `UnitBusy` | Another module already uses this unit. |
 | `73` | `FrequencyConflict` | A shared timer is asked to run at a second frequency. |
+| `74` | `TransportUnavailable` | `link.transport` names a host link the board does not offer. |
 
 Details `23` (`GpioConflict`, a pin used twice), `24` (`GpioNotAllowed`, a pin the board reserves or lacks) and `30` (`Capacity`) come from the same check.
 

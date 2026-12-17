@@ -87,7 +87,7 @@ The system params are the items of type 0, instance 0: `items 0` lists them with
 | 0:0:4 | `watchdog_ms` | at once; refused while armed |
 | 0:0:16 to 0:0:23 | `limits.*` | after `save` and `reboot` |
 | 0:0:32 to 0:0:33 | `diag.*` | at once (0:0:34, `diag.stack_log_s`, is retired; use `task-stats`) |
-| 0:0:48 to 0:0:50 | `link.baud`, `link.tx_pin`, `link.rx_pin` | after `save` and `reboot` on a 30 s (baud) or 120 s (pin) trial; run `link-confirm` to keep |
+| 0:0:48 to 0:0:51 | `link.baud`, `link.tx_pin`, `link.rx_pin`, `link.transport` | after `save` and `reboot` on a 30 s (baud) or 120 s (pins, transport) trial; run `link-confirm` to keep |
 
 ```sh
 drivelink-cli --endpoint tcp://127.0.0.1:8765 get 0:0:16           # the limit that runs, 4
@@ -106,9 +106,9 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 get 0:0:16           # 6
 
 ### Serial link settings and trials
 
-These settings exist only on a board whose host link is a UART (the ESP32-S3). A board linked over USB CDC (the STM32H723) refuses `link.*` changes and `link-confirm` with `InvalidArgument/UartSettingsUnavailable` (detail 63).
+These settings exist on a board that offers a UART host link: the ESP32-S3 (UART only) and the WeAct STM32H723 (USB CDC by default, or a UART on PD8 TX / PD9 RX). A board with no UART option refuses `link.*` changes and `link-confirm` with `InvalidArgument/UartSettingsUnavailable` (detail 63); a `link.transport` the board does not offer is refused with `InvalidArgument/TransportUnavailable` (detail 74). The defaults are the board's, so `get-pending` shows what a reset to defaults would give.
 
-`link.baud` (`0:0:48`, rates `115200`..`3000000`, default `921600`), `link.tx_pin` (`0:0:49`, default `43`) and `link.rx_pin` (`0:0:50`, default `44`) run on a trial after `save` and `reboot`. `reboot` stays a plain reboot: when a link change is pending, it prints the trial window, any required wire move and the exact `link-confirm` command to run after the board comes back. With the default `--baud auto`, the next invocation detects the new rate automatically:
+`link.baud` (`0:0:48`, rates `115200`..`3000000`, default `921600`), `link.tx_pin` (`0:0:49`, the S3's default `43`), `link.rx_pin` (`0:0:50`, default `44`) and `link.transport` (`0:0:51`, `uart` or `usb_cdc`) run on a trial after `save` and `reboot`. `reboot` stays a plain reboot: when a link change is pending, it prints the trial window, any required wire move and the exact `link-confirm` command to run after the board comes back. With the default `--baud auto`, the next invocation detects the new rate automatically:
 
 ```sh
 drivelink-cli --endpoint serial://COM3 set 0:0:48=2000000
@@ -117,9 +117,18 @@ drivelink-cli --endpoint serial://COM3 reboot
 drivelink-cli --endpoint serial://COM3 link-confirm
 ```
 
-- `info` reports `link_trial_ms` (0 when no trial is running). While a trial is active, `arm` and `ota-upload` are refused.
+- **Change of transport** (the H723): stage `link.transport` (and on UART the pins and rate), `save` and `reboot`. `reboot` prints a `link-confirm` command with the new transport's port to fill in; the board answers only there, and reverts after 120 s unless confirmed from it:
+
+  ```sh
+  drivelink-cli --endpoint serial://COM10 set 0:0:51=uart   # PD8/PD9 at 921600 by default
+  drivelink-cli --endpoint serial://COM10 save
+  drivelink-cli --endpoint serial://COM10 reboot
+  drivelink-cli --endpoint serial://COM3 link-confirm        # the UART adapter's port
+  ```
+
+- `info` reports `link_trial_ms` (0 when no trial is running) and `link_transport` (1 UART, 2 USB CDC), the link that runs. While a trial is active, `arm` and `ota-upload` are refused.
 - `link-confirm` checks the device id, sends `LINK_CONFIRM` once and reports `confirmed`, `reverted`, `no_trial`, `unconfirmed` or `wrong_device`. Through an agent, `link-confirm` is an exclusive operation (`--lease` if another client holds the lease); note that an agent with `"baud": "auto"` confirms a trial automatically on reconnect to the same device id.
-- **Recovery:** resetting or power-cycling the board aborts an unconfirmed trial and restores the last confirmed link. If a confirmed link on an ESP32-S3 is unreachable, erase the board's NVS partition over USB with `esptool` (which clears all saved settings, layout and name) so it returns to `921600` on GPIO 43/44. Firmware older than core v12 ignores stored link settings and boots at `921600` on GPIO 43/44.
+- **Recovery:** resetting or power-cycling the board aborts an unconfirmed trial and restores the last confirmed link. On the H723, K1 pressed at reset and released within 1.5 s runs USB CDC for 120 s whatever is saved (the LED blinks at 2 Hz); `link-confirm` on USB makes USB the confirmed link, and without it the board returns to its saved link. If a confirmed link on an ESP32-S3 is unreachable, erase the board's NVS partition over USB with `esptool` (which clears all saved settings, layout and name) so it returns to `921600` on GPIO 43/44. Firmware older than core v12 ignores stored link settings and boots at `921600` on GPIO 43/44.
 
 Through an agent, the same commands take `--device`. `set` needs no lease. `save` and `reboot` are exclusive operations, so they need `--lease` whenever another client holds the lease. `--lease` takes it from that client and disarms the device:
 

@@ -88,7 +88,13 @@ Card {
         objectName: "settingsLinkWarningNote"
         visible: card.trial.staged === true
         warning: true
-        text: card.trial.pinsChanged === true
+        text: card.trial.transportChanged === true
+            ? (card.trial.nextUsb === true
+               ? qsTr("Host link change pending (%1 → USB CDC). After Save and reboot, open the board's USB port and confirm the link within 120 s or the board reverts to %1.")
+                   .arg(card.trial.runningText || "")
+               : qsTr("Host link change pending (USB CDC → %1). After Save and reboot, open the UART port on TX %2 / RX %3 and confirm the link within 120 s or the board reverts to USB CDC.")
+                   .arg(card.trial.nextText || "").arg(card.trial.nextTx || 0).arg(card.trial.nextRx || 0))
+            : card.trial.pinsChanged === true
             ? qsTr("Serial link pin change pending (%1 → %2). After Save and reboot, move the UART wires to TX %3 / RX %4 within 120 s or the board reverts to %1.")
                 .arg(card.trial.runningText || "").arg(card.trial.nextText || "").arg(card.trial.nextTx || 0).arg(card.trial.nextRx || 0)
             : qsTr("Serial link rate change pending (%1 → %2). After Save and reboot, the new rate runs on a 30 s trial and reverts to %1 unless confirmed.")

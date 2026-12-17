@@ -1039,3 +1039,60 @@ other I2C counters. SPI reports include `dma_errors`. For `reset` and
 `reject`, `transition.baseline.verdict` records the HELLO baseline's
 verdict. A device-complete baseline awaiting waveform evidence has verdict
 `pending`.
+
+### M14 H723 UART host link
+
+The WeAct H723's UART host link (D-169) runs on PD8 TX / PD9 RX (USART3)
+through the main S3 devkit's CH343 port (COM3) while the fixture holds the
+S3's EN low, so the S3 stays off the line ([plan](../plans/multi_controller/phase-m14.md),
+Part 2). The H723 stays unloaded with the motor and driver supply off; hold the
+shared lock. The H723 drives PD8 and the fixture drives the S3's EN: ask
+before every run and before every flash.
+
+Build the H723 app, the CLI and `link_probe`:
+
+```powershell
+python tools/validate.py --only fw-h723 host-win
+```
+
+Flash the normal image (`bench_fw.py h723`) and check it on USB (COM10 on
+this PC). Then, with power off, fit three jumpers and check each for
+continuity:
+
+| WeAct H723 | S3 devkit header | Signal |
+|---|---|---|
+| PD8 | GPIO43 | H723 TX → CH343 RXD |
+| PD9 | GPIO44 | CH343 TXD → H723 RX |
+| GND | GND | Reference |
+
+The S3's own UART0 pins are high-impedance while EN is held low, so only the
+H723 drives the CH343's RXD. Declare `[boards.h723.uart_link]` in
+`bench.local.toml` (the commented block in [bench.example.toml](bench.example.toml))
+with the CH343's port. `h723_uart_bench.py` holds the H723 and S3 board locks
+and the fixture lock, holds the S3's EN low for the whole run, and releases it
+at the end, even after a failure:
+
+```powershell
+python host/test/h723_uart_bench.py --confirm-pins --steps b2,b3,b4,b7 --out C:\hil\state\m14-bench-<date>
+python host/test/h723_uart_bench.py --confirm-pins --steps b5 --baseline <normal app elf> --candidate <candidate elf>
+python host/test/h723_uart_bench.py --confirm-pins --steps b6,b8
+```
+
+- **b2:** an unconfirmed USB→UART switch reverts to USB with `LinkReverted`;
+  a confirmed one (`link_probe --transport uart --follow serial://COM3`)
+  sticks.
+- **b3:** GET_INFO says `uart`; `time_smoke.py` passes idle and with traffic.
+- **b4:** every link rate confirms and survives a reboot; an unconfirmed one
+  reverts in 30 s.
+- **b5:** `ota_smoke.py` over the UART.
+- **b7:** every task keeps more than 1 KiB of stack; the heap is recorded.
+- **b6:** the K1 recovery gesture. The script asks you to hold K1, press and
+  release RESET, and release K1 within 1.5 s (the LED blinks at 2 Hz). Unconfirmed,
+  the board returns to the UART after 120 s; confirmed on USB, USB becomes the
+  confirmed link.
+- **b8:** USB is the confirmed link; after EN is released, the S3 answers on
+  COM3 again.
+
+Afterwards remove the jumpers, take `[boards.h723.uart_link]` out of the
+inventory and leave the H723 on the confirmed USB link with its saved layout,
+disarmed. The report is `h723-uart-bench.json` in `--out`.

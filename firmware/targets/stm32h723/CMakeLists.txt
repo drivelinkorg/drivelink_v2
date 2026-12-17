@@ -285,6 +285,8 @@ add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/i2c_v2" "${CMAKE_CU
 set(DRIVELINK_STM32_SPI_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/spi_h7/src/spi_units_h72x.cpp")
 set(DRIVELINK_STM32_SPI_RTOS drivelink_rtos_util)
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/spi_h7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_spi")
+set(DRIVELINK_STM32_USART_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/usart/src/usart_units_h72x.cpp")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usart" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usart")
 add_subdirectory("${_components}/link" "${CMAKE_CURRENT_BINARY_DIR}/link")
 target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
 
@@ -429,6 +431,7 @@ add_executable(drivelink_h723_app
     src/bus_irqs.cpp
     src/device_identity.cpp
     src/platform_hooks.cpp
+    src/uart_link.cpp
     src/usb_cdc.cpp
     src/usb_descriptors.cpp
     "${_stm32_core_os}/src/core_os_stm32.cpp"
@@ -462,6 +465,7 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_stm32_gpio
     drivelink_stm32_i2c
     drivelink_stm32_spi
+    drivelink_stm32_usart
     drivelink_stm32_bus_master
     drivelink_fw_update
     drivelink_lfs_kv

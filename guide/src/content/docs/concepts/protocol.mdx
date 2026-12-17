@@ -15,7 +15,7 @@ DriveLink uses one binary framing layer across every transport: USB-to-UART on t
 
 On the ESP32-S3, DriveLink frames travel over **UART0** (default `GPIO 43` TX, `GPIO 44` RX, **921,600 baud**, 8N1, no flow control; configurable via [Device settings](/drivelink_v2/pc/settings/) with automatic baud detection and timed link trials). The native USB port is for JTAG and flashing only. The firmware prints no console text on either USB port, so nothing mixes with protocol frames. Read diagnostics through the protocol instead.
 
-A board linked over USB, such as the STM32H723 board (in development), carries the same frames over **USB CDC**. USB CDC has no baud rate or pins to set, so the board refuses the serial link settings and `LINK_CONFIRM` with `InvalidArgument/UartSettingsUnavailable`.
+The STM32H723 board (in development) carries the same frames over **USB CDC** by default. USB CDC has no baud rate or pins. The board also offers a UART on PD8 and PD9, chosen with the `link.transport` setting through the same timed trial. A board with no UART link refuses the serial link settings and `LINK_CONFIRM` with `InvalidArgument/UartSettingsUnavailable`.
 
 Every frame has 9 bytes of fixed overhead around a little-endian payload of `0` to `MAX_PAYLOAD` (**1,024 bytes** maximum):
 
