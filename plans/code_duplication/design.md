@@ -310,14 +310,43 @@ From jscpd's source (`rust/crates/cpd-reporter/src/baseline.rs`,
   arm64 (manylinux 2.17 and 2.34, musllinux 1.2) and macOS. The wheel
   installs the `jscpd` and `cpd` executables and no Python package.
 
-**Open, for X1a** (a run on this repo; recorded here with the result):
-- whether the SARIF key stays the same when only whitespace or comments
-  change inside a copy (whole lines are hashed);
-- whether the extension mapping works from the config file for `.qml`, and
-  how noisy QML scanned as JavaScript is;
-- that renamed copies get a SARIF key like exact ones;
-- the minimum size;
-- the gate's run time on the whole repo.
+**Settled in X1a** (jscpd 5.4.4 from PyPI on Linux x64, run on `main` at
+`3a69632` with a draft config: §3's formats and exclusions, `mode: weak`,
+`ignoreIdentifiers: consistent`, 50 tokens and 5 lines; and on a scratch
+tree of three copies of one function, 2026-12-17):
+- **Renamed copies get a key.** Every SARIF result has
+  `jscpdCloneHash/v1`, for `jscpd/duplicate-code` (exact) and
+  `jscpd/renamed-code` alike: 1457 results on the repo (227 exact, 1230
+  renamed), each with a key; 1450 distinct keys, so a few copy pairs share
+  one.
+- **The key changes with any whitespace or comment edit inside a copy**,
+  even though the copy is still found with the same token count:
+  re-indenting a line, changing a comment's text, deleting a comment, and
+  adding a blank or comment line each gave a new key. Restoring the text
+  gave the old key back. Moving a copy down the file (lines added above it)
+  and renaming its file kept the key. Two runs give byte-identical SARIF.
+  The gate's "out of date" rule (§5) is what keeps these edits passing.
+- **jscpd reports a group of three or more copies as pairs that share one
+  copy** (the first it finds), not as every pair: copies A, B and C give
+  A–B and A–C. Deleting or renaming A makes jscpd report B–C instead, a
+  pair with a key and file pair the baseline has never seen. On the repo,
+  133 copies are the shared side of more than one pair (up to 27 pairs).
+- **`.qml` maps from the config file**: `"formatsExts":
+  "javascript:js,mjs,cjs,qml;..."` raises the JavaScript sources from 4 to
+  72 files. QML gives 34 copies (29 renamed, 5 exact), mostly real repeats
+  in `host/gui/app/` (plot panels in `TunePage.qml`, a checkbox style in
+  `AgentTab.qml` and `OtaDialog.qml`, popovers in `Shell.qml`); the
+  smallest are runs of property bindings. Not noisy.
+- **Astro** files are split: the frontmatter counts as `astro` and the
+  markup as `html` (19 files each); the 22 Astro copies are in the markup.
+- **Generated outputs outside `gen/` folders**: `hwcaps/boards/*.cpp`,
+  `hwcaps/mcus/*.cpp` (from `tools/hwcaps/gen.py`) and
+  `host/gui/theme/Theme.qml` (from `gen_theme.py`) carry a "do not edit"
+  header and are excluded with the other generated outputs (§3, D-7).
+  `firmware/test/native/third_party/` (doctest) is vendored and excluded.
+- **Run time**: the whole repo (1043 files, 2.0 million tokens) scans in
+  under a second (0.6 s reported, 0.9 s wall, 4 cores).
+- **Minimum size**: chosen in step 2 (D-22).
 
 **Open, for X1b**:
 - the run time and memory of the nightly and deep levels on a hosted
