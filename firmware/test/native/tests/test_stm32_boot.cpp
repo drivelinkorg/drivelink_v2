@@ -254,6 +254,10 @@ TEST_CASE("stm32_boot: LED codes give distinct patterns per fault handler") {
     CHECK_FALSE(ledStateAt(LedCode::UpdateInstalling, 450u));
     CHECK(ledStateAt(LedCode::UpdateRollingBack, 50u));
     CHECK_FALSE(ledStateAt(LedCode::UpdateRollingBack, 150u));
+    CHECK(blinkCountForCode(LedCode::LinkRecovery) == 0u); // M14: 2 Hz, half on
+    CHECK(ledStateAt(LedCode::LinkRecovery, 200u));
+    CHECK_FALSE(ledStateAt(LedCode::LinkRecovery, 300u));
+    CHECK(ledStateAt(LedCode::LinkRecovery, 700u));
 
     CHECK(ledCodeForCrash(CrashReason::HardFault) == LedCode::CrashHardFault);
     CHECK(ledCodeForCrash(CrashReason::MemManage) == LedCode::CrashMemManage);
@@ -370,7 +374,7 @@ TEST_CASE("stm32_boot: H723ClockPlan validates 480 MHz VOS0 and rejects invalid 
     CHECK(deriveH723FlashTiming(VoltageScale::Vos3, 85'000'000u).wrhighfreq == 2u);
 }
 
-TEST_CASE("stm32_boot: H723ClockPlan derives and checks the SPI and I2C kernel clocks (M11)") {
+TEST_CASE("stm32_boot: H723ClockPlan derives and checks the SPI, I2C and USART kernel clocks (M11, M14)") {
     // Reset selectors: SPI1-3 on PLL1Q, SPI4/5 on PCLK2, I2C on PCLK1/PCLK4.
     constexpr auto reset = validateH723ClockPlan(makeValidWeAct480Plan());
     static_assert(reset.valid);
@@ -378,6 +382,8 @@ TEST_CASE("stm32_boot: H723ClockPlan derives and checks the SPI and I2C kernel c
     static_assert(reset.spi45_hz == 120'000'000u);
     static_assert(reset.i2c1235_hz == 120'000'000u);
     static_assert(reset.i2c4_hz == 120'000'000u);
+    static_assert(reset.usart16910_hz == 120'000'000u); // PCLK2 (M14)
+    static_assert(reset.usart234578_hz == 120'000'000u); // PCLK1
 
     // D-163: PLL2 at 800 MHz VCO, P = Q = 80 MHz for SPI1-3 and SPI4/5.
     auto pll2 = makeValidWeAct480Plan();
@@ -435,12 +441,27 @@ TEST_CASE("stm32_boot: H723ClockPlan derives and checks the SPI and I2C kernel c
     CHECK(with_osc.i2c1235_hz == 64'000'000u);
     CHECK(with_osc.i2c4_hz == 4'000'000u);
 
+    // The USART kernel clocks (M14): the oscillators, PLL2Q, and a disabled PLL3.
+    auto usart = pll2;
+    usart.kernel.usart16910 = UsartClockSource::Hsi;
+    usart.kernel.usart234578 = UsartClockSource::Pll2Q;
+    const auto with_usart = validateH723ClockPlan(usart);
+    CHECK(with_usart.valid);
+    CHECK(with_usart.usart16910_hz == 64'000'000u);
+    CHECK(with_usart.usart234578_hz == 80'000'000u);
+    usart.kernel.usart16910 = UsartClockSource::Csi;
+    CHECK(validateH723ClockPlan(usart).usart16910_hz == 4'000'000u);
+    usart.kernel.usart234578 = UsartClockSource::Pll3Q;
+    CHECK(validateH723ClockPlan(usart).error == ClockError::InvalidKernelClock);
+
     // The selector values are the RCC field encodings.
     static_assert(static_cast<uint8_t>(Spi123ClockSource::Pll2P) == 1u);
     static_assert(static_cast<uint8_t>(Spi123ClockSource::PerCk) == 4u);
     static_assert(static_cast<uint8_t>(Spi45ClockSource::Pll2Q) == 1u);
     static_assert(static_cast<uint8_t>(Spi45ClockSource::Hse) == 5u);
     static_assert(static_cast<uint8_t>(I2c1235ClockSource::Csi) == 3u);
+    static_assert(static_cast<uint8_t>(UsartClockSource::Pll3Q) == 2u);
+    static_assert(static_cast<uint8_t>(UsartClockSource::Csi) == 4u);
 }
 
 TEST_CASE("stm32_boot: the third consecutive early failure holds in recovery") {

@@ -291,8 +291,10 @@ reference and `docs/protocol/` change in the same promote.
    fault data), kept across reset and reported after boot. These replace
    what the bench reads from COM4 today.
 9. **Link settings on a USB link** (D-49). The UART link params stay in the
-   system type. On a USB link the device refuses changes to them with their
-   own detail, and the GUI and CLI hide them.
+   system type. On a board with no UART link the device refuses changes to
+   them with their own detail, and the GUI and CLI hide them. *M14 (D-169):
+   `link.transport` joins them, and a USB link accepts them on a board that
+   offers UART.*
 10. **USB link loss** (D-36). A new link-loss diag for a USB detach, bus
     reset or suspend (§7).
 11. **The aux link** (D-25, D-68). HELLO carries the board id and table
@@ -305,6 +307,14 @@ reference and `docs/protocol/` change in the same promote.
   internal full-speed PHY) carries the link through **TinyUSB** (D-35),
   pinned in `vendor/`. The H723 UART link is phase M14, on the same
   transport seam.
+- **The transport is a saved link setting** (M14, D-169 to D-173). A board
+  offers its default transport and, when its YAML names UART pins, a UART
+  option (the WeAct: USB CDC, and USART3 on PD8/PD9). `link.transport`
+  switches between them through the link trial, and only the running
+  transport starts. K1 pressed at reset and released within 1.5 s runs a
+  factory-link trial, the way back to USB when the UART host is gone. The
+  running system descriptor carries the board's link defaults. The STM32
+  USART driver uses its FIFOs and interrupts.
 - **USB identity** (D-52, D-75). Manufacturer "DriveLink", a product string
   naming the board, the UID as the serial string, and a pid.codes test PID
   until our own pid.codes ID (`1209:xxxx`) is granted, applied for before
@@ -626,6 +636,14 @@ gate and dependencies, and the workflow; progress in
     (M3b: LDO supply, 2.2 µF on VCAP1/VCAP2; VBUS reaches no MCU pin);
   - the ST-LINK VCP limits (UM2448 §14.2) matter only on a board with an
     ST-LINK, not the WeAct;
+  - the H723 USART for the UART link (M14): the register layout, FIFO
+    thresholds, RTOR/RTOEN, the ISR/ICR bits and the unit table's bases,
+    enable bits and IRQ numbers are checked at compile time against CMSIS
+    `stm32h723xx.h` (`usart_units_h72x.cpp`), and the reset kernel clocks
+    (USART234578SEL/USART16910SEL = PCLK1/PCLK2, 120 MHz) against RCC in
+    `initClocks()`. The FIFO and receiver-timeout behaviour, the CH343's
+    rates up to 3 Mbaud and the S3's UART0 pins staying high-impedance while
+    EN is low are confirmed on the bench in M14 Part 2;
   - ~~the STM32_open_pin_data licence and coverage of the H723;~~ (M3a:
     BSD-3-Clause in `vendor/MANIFEST` and H723 notices; H723VG pin table in `hwcaps`.)
   - which `debugprobe` releases support RP2350 boards;

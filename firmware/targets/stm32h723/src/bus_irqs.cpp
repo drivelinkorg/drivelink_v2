@@ -1,10 +1,11 @@
-// The bus drivers' interrupt handlers (M11). The drivers set each line to
-// priority 6 when a unit opens (numerically above
-// configMAX_SYSCALL_INTERRUPT_PRIORITY, 5, so they may notify a task) and
-// disable it when the unit closes; TIM5 and USB stay at 5.
+// The bus drivers' interrupt handlers (M11) and the UART host link's (M14).
+// The bus drivers set each line to priority 6 when a unit opens (numerically
+// above configMAX_SYSCALL_INTERRUPT_PRIORITY, 5, so they may notify a task)
+// and disable it when the unit closes; TIM5, USB and the UART link stay at 5.
 
 #include "stm32_i2c/master.hpp"
 #include "stm32_spi/master.hpp"
+#include "stm32_usart/usart.hpp"
 
 extern "C" {
 
@@ -38,5 +39,17 @@ void DMA1_Stream6_IRQHandler() { stm32_spi::dmaIrq(1, 6); }
 void DMA1_Stream7_IRQHandler() { stm32_spi::dmaIrq(1, 7); }
 void DMA2_Stream0_IRQHandler() { stm32_spi::dmaIrq(2, 0); }
 void DMA2_Stream1_IRQHandler() { stm32_spi::dmaIrq(2, 1); }
+
+// Every USART and UART of the unit table; one of them is the host link.
+void USART1_IRQHandler() { stm32_usart::irq(1); }
+void USART2_IRQHandler() { stm32_usart::irq(2); }
+void USART3_IRQHandler() { stm32_usart::irq(3); }
+void UART4_IRQHandler() { stm32_usart::irq(4); }
+void UART5_IRQHandler() { stm32_usart::irq(5); }
+void USART6_IRQHandler() { stm32_usart::irq(6); }
+void UART7_IRQHandler() { stm32_usart::irq(7); }
+void UART8_IRQHandler() { stm32_usart::irq(8); }
+void UART9_IRQHandler() { stm32_usart::irq(9); }
+void USART10_IRQHandler() { stm32_usart::irq(10); }
 
 } // extern "C"

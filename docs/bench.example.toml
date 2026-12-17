@@ -77,6 +77,17 @@ tags = ["bare"]
 driver_supply = false
 motor = false
 
+# M14 UART host link (docs/bench.md "M14 H723 UART host link"): the H723's
+# USART3 on PD8 TX / PD9 RX jumpered to the main S3 devkit's header GPIO43 /
+# GPIO44, so the S3's CH343 port carries it while the fixture holds the S3's EN
+# low (boards.main's port and [fixture]). Declare it only while the jumpers are
+# fitted; h723_uart_bench.py reads it. The pins stay out of every other table.
+# [boards.h723.uart_link]
+# port = "COM3"         # the CH343; usb_serial = "..." also works
+# tx = "PD8"            # -> S3 header GPIO43 (CH343 RXD)
+# rx = "PD9"            # <- S3 header GPIO44 (CH343 TXD)
+# hold_main_en = true   # the fixture holds boards.main's EN low throughout
+
 # M9c: the fixture's GP22 drives the WeAct NRST open-drain (RESET_TARGET target 2)
 # and GP26 reads the LED (PE3) through 330 ohm; NRST has a 4.7-10 kohm pull-up to
 # the WeAct 3V3. Needs the [fixture] identity below. Without this table the H723

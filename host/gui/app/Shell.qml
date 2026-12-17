@@ -484,7 +484,10 @@ Basic.ApplicationWindow {
                 objectName: "linkRecoveryHint"
                 width: parent.width; wrapMode: Text.Wrap
                 visible: linkLostOverlay.linkFailed
-                text: (linkLostOverlay.trial.notReachablePins
+                text: linkLostOverlay.trial.notReachableTransport
+                    ? qsTr("The board changed its host link to %1. Open that port and confirm the link within 120 s of the reboot, or the board returns to %2.")
+                        .arg(linkLostOverlay.trial.notReachableNew || "").arg(linkLostOverlay.trial.notReachableOld || "")
+                    : (linkLostOverlay.trial.notReachablePins
                        ? qsTr("Check the UART wiring or move the wires back to the previous pins. ") : "")
                     + qsTr("Press Reset or power-cycle the board so an unconfirmed trial reverts. If the confirmed link is unreachable, erase the NVS partition over USB with esptool (clears all saved settings) so the board returns to 921600 on TX 43 / RX 44.")
                 font: Theme.fontCaption; color: Theme.textSecondary
@@ -696,7 +699,9 @@ Basic.ApplicationWindow {
                 const secs = trial.trialSeconds || 30
                 let msg = qsTr("The serial link will change from %1 to %2 on a %3 s trial. If DriveLink cannot confirm the new link in time, the board automatically reverts to %1.")
                     .arg(from).arg(to).arg(secs)
-                if (trial.pinsChanged === true) {
+                if (trial.transportChanged === true) {
+                    msg += "\n\n" + qsTr("This changes the host link: after the reboot, connect to the board on its new port and confirm the link there.")
+                } else if (trial.pinsChanged === true) {
                     msg += "\n\n" + qsTr("Pins changed: move the UART wires from TX %1 / RX %2 to TX %3 / RX %4 right after the reboot.")
                         .arg(trial.runningTx || 0).arg(trial.runningRx || 0).arg(trial.nextTx || 0).arg(trial.nextRx || 0)
                 }

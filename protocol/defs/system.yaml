@@ -31,9 +31,11 @@ items:
   - {id: 0x0021, kind: param, name: diag.poll_ms, type: u16, unit: ms, min: 10, max: 1000, default: 20, description: "How long a record waits for the reporter, at most"}
   # Retired in M5: the text console was removed (D-38); stacks are read via GetTaskStats.
   - {id: 0x0022, name: diag.stack_log_s, retired: true}
-  # The serial link: stored apart from the configuration and changed through a
+  # The host link: stored apart from the configuration and changed through a
   # trial (docs/protocol/core.md). The link.baud values index kLinkBaudRates
-  # (drivelink/protocol/link.hpp).
+  # (drivelink/protocol/link.hpp). The defaults here are the S3 devkit's: the
+  # device serves its board's (link pins, transport) through a live system
+  # descriptor (D-173).
   - id: 0x0030
     kind: param
     name: link.baud
@@ -44,3 +46,13 @@ items:
     description: "Serial link rate; a change reverts after 30 s unless a host confirms it"
   - {id: 0x0031, kind: param, name: link.tx_pin, type: u8, default: 43, flags: [reboot_required], description: "Serial link TX pin; a pin change reverts after 120 s unless a host confirms it"}
   - {id: 0x0032, kind: param, name: link.rx_pin, type: u8, default: 44, flags: [reboot_required], description: "Serial link RX pin; a pin change reverts after 120 s unless a host confirms it"}
+  # The values are hwcaps::LinkTransport's (D-169). A board offers its default
+  # transport and, where it has one, a UART option.
+  - id: 0x0033
+    kind: param
+    name: link.transport
+    type: enum
+    values: {uart: 1, usb_cdc: 2}
+    default: uart
+    flags: [reboot_required]
+    description: "Host link transport; a change reverts after 120 s unless a host on the new transport confirms it"

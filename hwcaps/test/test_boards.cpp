@@ -75,6 +75,9 @@ TEST_CASE("hwcaps boards: the S3 devkit keeps the gpio_policy pin sets")
     CHECK(b.link_tx_pin == 43U);
     CHECK(b.link_rx_pin == 44U);
     CHECK(isValidUartLink(b, 43U, 44U));
+    CHECK(offersUartLink(b));
+    CHECK(offersTransport(b, LinkTransport::Uart));
+    CHECK_FALSE(offersTransport(b, LinkTransport::UsbCdc));
 
     std::set<uint8_t> link = range(0U, 48U);
     for (uint8_t c : {19U, 20U, 22U, 23U, 24U, 25U}) {
@@ -173,6 +176,9 @@ TEST_CASE("hwcaps boards: the S3 aux devkits keep both buses, straps and enable 
     for (uint8_t c : {0U, 3U, 45U, 46U}) {
         CHECK((pinFlags(kBoardEsp32s3AuxDevkitSpi, c) & pin_flag::kUnsafeAtReset) != 0U);
     }
+    CHECK_FALSE(offersUartLink(kBoardEsp32s3AuxDevkitSpi));
+    CHECK_FALSE(offersTransport(kBoardEsp32s3AuxDevkitI2c, LinkTransport::Uart));
+    CHECK(offersTransport(kBoardEsp32s3AuxDevkitI2c, LinkTransport::I2cSlave));
 }
 
 TEST_CASE("hwcaps boards: WeAct MiniSTM32H723 overlay")
@@ -180,7 +186,19 @@ TEST_CASE("hwcaps boards: WeAct MiniSTM32H723 overlay")
     const Board &b = kBoardWeactMiniStm32h723;
     CHECK(b.mcu == &kMcuStm32h723vgtx);
     CHECK(b.link_transport == LinkTransport::UsbCdc);
-    CHECK(b.link_tx_pin == kNoPin);
+    // The UART option (D-169, D-171): USART3 on PD8/PD9, still module pins.
+    CHECK(b.link_tx_pin == stm32Pin('D', 8));
+    CHECK(b.link_rx_pin == stm32Pin('D', 9));
+    CHECK(offersUartLink(b));
+    CHECK(offersTransport(b, LinkTransport::UsbCdc));
+    CHECK(offersTransport(b, LinkTransport::Uart));
+    CHECK_FALSE(offersTransport(b, LinkTransport::None));
+    CHECK(isModulePinAllowed(b, stm32Pin('D', 8)));
+    CHECK(isLinkPinAllowed(b, stm32Pin('D', 8)));
+    CHECK(isValidUartLink(b, stm32Pin('D', 8), stm32Pin('D', 9)));
+    CHECK(isValidUartLink(b, stm32Pin('B', 10), stm32Pin('B', 11))); // USART3 elsewhere
+    CHECK_FALSE(isValidUartLink(b, stm32Pin('D', 8), stm32Pin('A', 10))); // USART3 TX, USART1 RX
+    CHECK_FALSE(isValidUartLink(b, stm32Pin('D', 9), stm32Pin('D', 8)));  // swapped
     CHECK(b.led_pin == stm32Pin('E', 3));
     CHECK(b.led_active_high);
     REQUIRE(b.external_flash.size() == 2U);

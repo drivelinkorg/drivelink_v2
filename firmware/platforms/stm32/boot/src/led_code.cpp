@@ -40,6 +40,7 @@ uint8_t blinkCountForCode(LedCode code) {
             return 13u;
         case LedCode::UpdateInstalling:
         case LedCode::UpdateRollingBack:
+        case LedCode::LinkRecovery:
             return 0u;
         case LedCode::LoaderImageCorrupt:
             return 10u;
@@ -86,6 +87,9 @@ bool ledStateAt(LedCode code, uint32_t elapsed_ms) {
     }
     if (code == LedCode::UpdateRollingBack) {
         return (elapsed_ms % 500u) < 100u;
+    }
+    if (code == LedCode::LinkRecovery) {
+        return (elapsed_ms % 500u) < 250u;
     }
     const uint32_t count = blinkCountForCode(code);
     const uint32_t burst_ms = count * kBlinkPeriodMs;

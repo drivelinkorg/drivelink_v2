@@ -179,7 +179,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x51CC7264",
+    "descriptorHash": "0x005F6E9F",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -650,6 +650,10 @@
       {
         "code": 73,
         "name": "FrequencyConflict"
+      },
+      {
+        "code": 74,
+        "name": "TransportUnavailable"
       }
     ],
     "diagnostics": [
@@ -1006,9 +1010,9 @@
         "blocksArm": false,
         "disarms": false,
         "retired": false,
-        "arg0": "the link that was given up: baud rate / 100 << 16 | TX pin << 8 | RX pin",
-        "arg1": "why: 1 the trial ended unconfirmed (reported on the trial link, the device reboots); 2 the device reset before a trial was confirmed; 3 its UART failed to open; 4 the start of the trial could not be stored, so it did not run",
-        "description": "The device left a serial link for an older one. Causes 1 to 4 go back to the confirmed link; cause 3 on the confirmed link itself goes to the factory link. esp_err gives the reason for causes 3 and 4."
+        "arg0": "the link that was given up: for a UART link baud rate / 100 << 16 | TX pin << 8 | RX pin, 0 for a USB link",
+        "arg1": "why: 1 the trial ended unconfirmed (reported on the trial link, the device reboots); 2 the device reset before a trial was confirmed; 3 its transport failed to open; 4 the start of the trial could not be stored, so it did not run",
+        "description": "The device left a host link for an older one. Causes 1 to 4 go back to the confirmed link; cause 3 on the confirmed link itself goes to the factory link. esp_err gives the reason for causes 3 and 4."
       },
       {
         "source": "core",
@@ -3004,6 +3008,32 @@
             "ref": null,
             "values": [],
             "description": "Serial link RX pin; a pin change reverts after 120 s unless a host confirms it"
+          },
+          {
+            "id": 51,
+            "idHex": "0x0033",
+            "name": "link.transport",
+            "type": "enum",
+            "typeDisplay": "enum (uart=1, usb_cdc=2)",
+            "unit": "",
+            "range": "",
+            "default": "uart",
+            "flags": [
+              "reboot_required",
+              "persist"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "uart",
+                "value": 1
+              },
+              {
+                "name": "usb_cdc",
+                "value": 2
+              }
+            ],
+            "description": "Host link transport; a change reverts after 120 s unless a host on the new transport confirms it"
           }
         ],
         "signals": [],

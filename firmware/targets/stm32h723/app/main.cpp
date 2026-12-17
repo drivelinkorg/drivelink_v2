@@ -1,9 +1,10 @@
-// The H723 app's entry point. Startup order (D-114, D-117): diag, the crash
-// counter (safe mode), littlefs and what it holds, the USB link with its loss
-// hook, the core (CoreConfig, construct, boot, start) and its CoreLink, then
+// The H723 app's entry point. Startup order (D-114, D-117): diag, the K1
+// recovery gesture (D-170), the crash counter (safe mode), littlefs and what
+// it holds, the host link this boot runs (USB with its loss hook, or a UART;
+// D-169), the core (CoreConfig, construct, boot, start) and its CoreLink, then
 // the diag Reporter. Startup health is committed only after all of them. A
-// core that fails to start is reported (core.InitFailed) and left out; USB,
-// diag and the K1 DFU hold keep working.
+// core that fails to start is reported (core.InitFailed) and left out; the
+// link, diag and the K1 DFU hold keep working.
 
 #include <array>
 #include <atomic>
@@ -24,8 +25,11 @@
 #include "core/boot.hpp"
 #include "core/core.hpp"
 #include "core/core_link.hpp"
+#include "core/link_settings.hpp"
 #include "core/registry.hpp"
 #include "core_config.hpp"
+#include "core_os/boot_info.hpp"
+#include "core_os/clock.hpp"
 #include "core_os/kv_store.hpp"
 #include "diag.hpp"
 #include "diag_reporter.hpp"
@@ -45,7 +49,9 @@
 #include "stm32_module_adapters/adapters.hpp"
 #include "stm32_spi/master.hpp"
 #include "stm32_tim/timer.hpp"
+#include "stm32_usart/usart.hpp"
 #include "stoppable_task.hpp"
+#include "uart_link.hpp"
 #include "usb_cdc.hpp"
 #include "clocks.hpp"
 #include "drivelink/hwcaps/registry.hpp"
@@ -267,6 +273,9 @@ struct RuntimeStats {
     uint32_t usb_suspends;
     uint32_t usb_queue_overflows;
     uint8_t usb_lifecycle_state;
+    uint32_t uart_overruns;
+    uint32_t uart_ring_overflows;
+    uint32_t uart_line_errors;
 };
 
 // Application-lifetime runtime owner placed in static DTCM .bss outside the MSP
@@ -300,6 +309,7 @@ private:
 
     void run();
     bool startCore(core::BootPlan plan);
+    std::unique_ptr<drivelink::link::ByteTransport> openTransport(core::LinkBoot& link);
 
     stm32_boot::LedCode m_boot_led_code;
     rtos_util::StoppableTask m_main_task;
@@ -309,6 +319,7 @@ private:
     std::unique_ptr<diag::Reporter> m_reporter;
     std::atomic<core::Core*> m_core{nullptr};
     std::atomic<uint32_t> m_pending_usb_losses{0};
+    bool m_usb_link = false; ///< this boot's host link is USB CDC
     static_assert(core_os::lockFreeAtomic<core::Core*>() && core_os::lockFreeAtomic<uint32_t>());
     volatile RuntimeStats m_stats{};
     core_os::KvInitResult m_storage_init{};
@@ -357,6 +368,47 @@ bool AppRuntime::startCore(core::BootPlan plan) {
     return true;
 }
 
+/// Open this boot's host link (D-169): a trial, else the confirmed link, else
+/// the board's factory USB link, with `core.LinkReverted` for each one that
+/// failed (`core::fallBackLink()`). USB starts only when it is the link, with
+/// the loss hook registered before the core exists (D-114).
+std::unique_ptr<drivelink::link::ByteTransport> AppRuntime::openTransport(core::LinkBoot& link) {
+    for (;;) {
+        const core::LinkSettings& running = link.running;
+        if (!running.uart()) {
+            m_usb_link = true;
+            return target_stm32h723::startUsbCdc({&AppRuntime::onUsbLoss, this});
+        }
+        int32_t err = 0;
+        auto uart = target_stm32h723::startUartLink(running.tx_pin, running.rx_pin, running.rate(), err);
+        if (uart != nullptr || !core::fallBackLink(link, err)) {
+            return uart;
+        }
+    }
+}
+
+/// K1 down at reset (D-170): let go within kShortPressMaxMs, it asks for the
+/// recovery boot, a trial of the factory USB link; held to kDfuHoldMs, it is
+/// the ROM DFU request as ever. Runs before anything a saved setting decides.
+bool recoveryKeyAtReset(stm32_core_os::Participant main_watch) {
+    if (!target_stm32h723::keyPressed()) {
+        return false;
+    }
+    uint32_t held_ms = 0u;
+    while (target_stm32h723::keyPressed()) {
+        if (held_ms >= kDfuHoldMs) {
+            target_stm32h723::requestDfuAndReset();
+        }
+        target_stm32h723::ledSet(held_ms < kShortPressMaxMs ||
+                                 stm32_boot::ledStateAt(stm32_boot::LedCode::DfuArming, held_ms));
+        stm32_core_os::beat(main_watch);
+        vTaskDelay(1);
+        held_ms += kTickPeriodMs;
+    }
+    target_stm32h723::ledSet(false);
+    return held_ms < kShortPressMaxMs;
+}
+
 AppRuntime& createAppRuntime(stm32_boot::LedCode boot_led_code) noexcept {
     alignas(AppRuntime) static std::byte storage[sizeof(AppRuntime)];
     return *new (storage) AppRuntime(boot_led_code);
@@ -374,6 +426,7 @@ void AppRuntime::run() {
     }
     // First, so that anything below can report.
     diag::init();
+    const bool recovery = recoveryKeyAtReset(main_watch);
     // The loader finished an install or rollback that a reset had cut short (D-154).
     if (const auto& boot = os::bootReport(); boot.loader_resume_phase != 0u) {
         const bool rollback = boot.loader_resume_phase == static_cast<uint8_t>(fw_update::Phase::Rollback);
@@ -390,8 +443,8 @@ void AppRuntime::run() {
         DIAG_ERROR(diag::codes::core::kNvsInitFailed, m_storage_init.err, kNvsInitFailed, 0);
     }
     os::beat(main_watch);
-    // A failed store loads the defaults; the USB board has no link trial.
-    core::BootPlan plan = core::loadBoot(kvStore(), safe, drivelink::hwcaps::kBoardWeactMiniStm32h723);
+    // A failed store loads the defaults: the factory USB link.
+    core::BootPlan plan = core::loadBoot(kvStore(), safe, drivelink::hwcaps::kBoardWeactMiniStm32h723, recovery);
     os::beat(main_watch);
 #if defined(DRIVELINK_H723_BENCH_LATE_START)
     // Complete setup after the supervisor's software deadline and while
@@ -400,16 +453,26 @@ void AppRuntime::run() {
 #endif
     const auto rx_watch = os::watch("link_rx", kWorkerLimitUs);
     const auto tx_watch = os::watch("link_tx", kWorkerLimitUs);
-    const auto usb_watch = os::watch("usb_service", kWorkerLimitUs);
     const auto timer_watch = os::watch("timer_service", kWorkerLimitUs);
-    if (!rx_watch || !tx_watch || !usb_watch || !timer_watch) {
+    if (!rx_watch || !tx_watch || !timer_watch) {
         __asm volatile("udf #0");
     }
     if (!os::startTimerService()) {
         __asm volatile("udf #0");
     }
-    // The loss hook is registered before the core exists (D-114).
-    auto usb = target_stm32h723::startUsbCdc({&AppRuntime::onUsbLoss, this});
+    const int64_t trial_start_us = core_os::nowUs();
+    auto transport = openTransport(plan.link);
+    if (!transport) {
+        __asm volatile("udf #0");
+    }
+    // A trial that no config task ends goes back to the confirmed link. Read
+    // after openTransport(): a trial that failed to open is no longer one.
+    const bool link_trial = plan.link.trial;
+    // The USB service task is supervised only when USB is the link.
+    const auto usb_watch = m_usb_link ? os::watch("usb_service", kWorkerLimitUs) : os::Participant{};
+    if (m_usb_link && !usb_watch) {
+        __asm volatile("udf #0");
+    }
     constexpr link::Config config{
         drivelink::protocol::kMaxPayload, 8, 2,
         {"link_rx", 3072, stm32_core_os::priority::kLink},
@@ -417,7 +480,7 @@ void AppRuntime::run() {
     };
     // Constructed once on the setup task so RX/TX workspaces live in AXI SRAM
     // for the lifetime of the firmware, owned by AppRuntime outside MSP.
-    m_link = std::make_unique<link::Link>(std::move(usb), config);
+    m_link = std::make_unique<link::Link>(std::move(transport), config);
     if (!m_link || !m_link->isValid()) {
         __asm volatile("udf #0");
     }
@@ -451,7 +514,8 @@ void AppRuntime::run() {
         last_link = link_progress;
         last_usb = usb_progress;
         last_timer = timer_progress;
-        if (link_progress.rx != 0 && link_progress.tx != 0 && usb_progress != 0 && timer_progress != 0 &&
+        if (link_progress.rx != 0 && link_progress.tx != 0 && (usb_progress != 0 || !m_usb_link) &&
+            timer_progress != 0 &&
             m_core_obj->workersHaveProgressed() && m_core_link->hasProgressed() && m_reporter->hasProgressed()) {
             startup_healthy = os::commitStartupHealth(&markHealthy);
             break;
@@ -506,7 +570,7 @@ void AppRuntime::run() {
         if (current_link.tx != link_progress.tx) {
             os::beat(tx_watch);
         }
-        if (usb_diag.progress != usb_progress) {
+        if (m_usb_link && usb_diag.progress != usb_progress) {
             os::beat(usb_watch);
         }
         if (current_timer != timer_progress) {
@@ -533,10 +597,22 @@ void AppRuntime::run() {
             m_stats.usb_suspends = usb_diag.suspends;
             m_stats.usb_queue_overflows = usb_diag.queue_overflows;
             m_stats.usb_lifecycle_state = static_cast<uint8_t>(usb_diag.lifecycle_state);
+            const auto uart_diag = target_stm32h723::uartLinkStats();
+            m_stats.uart_overruns = uart_diag.overruns;
+            m_stats.uart_ring_overflows = uart_diag.ring_overflows;
+            m_stats.uart_line_errors = uart_diag.line_errors;
+        }
+        if (core::linkTrialAbandoned(m_core_obj.get(), link_trial, trial_start_us, core_os::nowUs())) {
+            core_os::reboot();
         }
 
         const bool pressed = target_stm32h723::keyPressed();
         stm32_boot::LedCode display_code = m_boot_led_code;
+        // The recovery boot shows its trial until a host confirms it or it ends.
+        if (display_code == stm32_boot::LedCode::HealthyHeartbeat && m_core_obj &&
+            m_core_obj->link().recoveryTrial()) {
+            display_code = stm32_boot::LedCode::LinkRecovery;
+        }
 
         if (pressed) {
             if (!prev_pressed) {
@@ -622,11 +698,13 @@ int main() {
     stm32_tim::setClocks(target_stm32h723::kClockSummary.apb1_tim_hz,
                          target_stm32h723::kClockSummary.apb2_tim_hz);
     // The bus types' kernel clocks (M11): PLL2 P and Q for SPI, PCLK1 and
-    // PCLK4 for I2C.
+    // PCLK4 for I2C; PCLK1 and PCLK2 for the UART host link (M14).
     stm32_spi::setClocks(target_stm32h723::kClockSummary.spi123_hz,
                          target_stm32h723::kClockSummary.spi45_hz);
     stm32_i2c::setClocks(target_stm32h723::kClockSummary.i2c1235_hz,
                          target_stm32h723::kClockSummary.i2c4_hz);
+    stm32_usart::setClocks(target_stm32h723::kClockSummary.usart234578_hz,
+                           target_stm32h723::kClockSummary.usart16910_hz);
     stm32_module_adapters::setMcu(*board->mcu);
     for (const auto& reserved : board->reserved_units) {
         if (reserved.peripheral == drivelink::hwcaps::PeripheralKind::Timer) {

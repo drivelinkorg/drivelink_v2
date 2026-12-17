@@ -5,18 +5,26 @@
 #include <optional>
 #include <string>
 
-// The serial link settings and their trial ([core.md](../../../../docs/protocol/core.md)):
+// The host link settings and their trial ([core.md](../../../../docs/protocol/core.md)):
 // a saved link change runs once after a reboot and reverts unless a host
-// confirms it in time. An open connection (the GUI's or the agent's) uses
+// confirms it in time. A change of transport (USB CDC and UART on a board that
+// offers both, D-169) is confirmed by a host on the new transport. An open connection (the GUI's or the agent's) uses
 // linkState(), settleLinkTrial() and confirmLinkTrial(); followLinkTrial() is
 // the whole wait on sessions of its own.
 namespace drivelink {
 struct LinkSettings
 {
     unsigned baud = 921600; // bits per second, one of protocol::kLinkBaudRates
-    uint8_t tx_pin = 43, rx_pin = 44;
+    uint8_t tx_pin = 43, rx_pin = 44; // the UART link's; kept while the link is USB
+    hwcaps::LinkTransport transport = hwcaps::LinkTransport::Uart;
     bool operator==(const LinkSettings &) const = default;
-    bool samePins(const LinkSettings &other) const { return tx_pin == other.tx_pin && rx_pin == other.rx_pin; }
+    bool uart() const { return transport == hwcaps::LinkTransport::Uart; }
+    // The same transport and, on UART, the same pins: anything else moves the
+    // host, the long (120 s) trial.
+    bool sameWiring(const LinkSettings &other) const
+    {
+        return transport == other.transport && (!uart() || (tx_pin == other.tx_pin && rx_pin == other.rx_pin));
+    }
 };
 struct LinkState
 {
@@ -24,13 +32,18 @@ struct LinkState
     LinkSettings running;  // GET: the trial's values during one
     LinkSettings next;     // GET_PENDING: the next boot's; the confirmed ones during a trial
     bool trial() const { return info.link_trial_ms != 0; }
-    // Staged or saved and not tried yet: after a SAVE, the next boot tries `next`.
-    bool changed() const { return !trial() && next != running; }
+    // Staged or saved and not tried yet: after a SAVE, the next boot tries
+    // `next`. Between two USB links only the UART values change, which the
+    // device stores without a trial: no change of link.
+    bool changed() const { return !trial() && next != running && (next.uart() || running.uart()); }
 };
-// Reads only. Throws Protocol for a device without link settings.
+// Reads only, over either transport. Throws Protocol for a device without
+// link settings.
 LinkState linkState(Client &client);
-// SET the three link settings in one batch (staged; SAVE writes them, and the
+// SET the four link settings in one batch (staged; SAVE writes them, and the
 // next boot tries them). Throws Usage for a rate the setting does not offer.
+// A board without a UART link refuses it (UartSettingsUnavailable), a
+// transport the board does not offer too (TransportUnavailable).
 ParamResult stageLink(Client &client, const LinkSettings &link);
 
 // LINK_CONFIRM, sent at most once, and only after GET_INFO showed `device` in a
@@ -96,7 +109,9 @@ struct LinkFollowOptions
     std::chrono::milliseconds window{0}; // 0: expected.window()
 };
 // After the REBOOT, with every session on the endpoint closed: reconnect until
-// the trial is settled or the window ends. A serial endpoint is opened with
+// the trial is settled or the window ends. For a change of transport,
+// `endpoint` is the new transport's (D-169): a reverted device does not answer
+// there, so a revert ends as NotReachable. A serial endpoint is opened with
 // auto-detection, the trial's rate first, whatever `options.baud` says. Throws
 // Cancelled when `cancelled` (asked between attempts) says so, and errors that
 // a retry cannot cure.

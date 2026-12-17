@@ -134,9 +134,7 @@ CoreConfig withSystemSettings(CoreConfig base, std::span<const uint32_t> values)
     if (base.configure_system != nullptr) {
         base.configure_system(base, values);
     }
-    if (drivelink::hwcaps::usesUartLink(*base.board)) {
-        base.closed_pins |= linkFrom(*base.system_type, values).pins();
-    }
+    base.closed_pins |= linkFrom(*base.system_type, values).pins(); // none for a USB link
     return base;
 }
 
@@ -724,7 +722,7 @@ Status Core::save()
     m_newest_gen = gen;
     m_complete_gen = gen;
     // Last, when the configuration that goes with it is committed.
-    if (drivelink::hwcaps::usesUartLink(board())) { st = m_link.save(pendingLink()); }
+    if (drivelink::hwcaps::offersUartLink(board())) { st = m_link.save(pendingLink()); }
     if (!st.ok()) {
         m_saved_differs = m_pending.active();
         return st;
@@ -800,7 +798,7 @@ Status Core::factoryReset()
     if (m_params.armed()) {
         return Status::fail(Result::Armed, Detail::None);
     }
-    Status st = drivelink::hwcaps::usesUartLink(board()) ? m_link.dropSaved() : Status::success();
+    Status st = drivelink::hwcaps::offersUartLink(board()) ? m_link.dropSaved() : Status::success();
     if (st.ok()) {
         st = persist::eraseAll(*m_store);
     }
@@ -823,7 +821,7 @@ Status Core::exitSafeMode()
 Status Core::linkChangeAllowed(void *ctx)
 {
     const auto *self = static_cast<const Core *>(ctx);
-    if (!drivelink::hwcaps::usesUartLink(self->board())) {
+    if (!drivelink::hwcaps::offersUartLink(self->board())) {
         return Status::fail(Result::InvalidArgument, Detail::UartSettingsUnavailable);
     }
     if (self->m_link.trialActive()) {
@@ -847,13 +845,13 @@ LinkSettings Core::pendingLink() const
 
 bool Core::linkChangePending() const
 {
-    return drivelink::hwcaps::usesUartLink(board()) && !m_link.trialActive() &&
+    return drivelink::hwcaps::offersUartLink(board()) && !m_link.trialActive() &&
            (m_link.saved() || !(pendingLink() == m_link.confirmed()));
 }
 
 Status Core::confirmLink(int64_t now_us)
 {
-    if (!drivelink::hwcaps::usesUartLink(board())) {
+    if (!drivelink::hwcaps::offersUartLink(board())) {
         return Status::fail(Result::InvalidArgument, Detail::UartSettingsUnavailable);
     }
     const Status st = m_link.confirm(now_us);

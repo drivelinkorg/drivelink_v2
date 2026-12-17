@@ -154,6 +154,12 @@ public:
     uint32_t linkTrialRemainingMs(int64_t now_us) const { return m_link.trialRemainingMs(now_us); }
     /// Any task.
     bool linkTrialActive() const { return m_link.trialActive(); }
+    /// The running host link's transport (GET_INFO): the board's default
+    /// until the boot decided the link.
+    drivelink::hwcaps::LinkTransport linkTransport() const
+    {
+        return m_link.initialized() ? m_link.running().transport : board().link_transport;
+    }
     /// The next boot's link is another than the confirmed one: staged or saved.
     bool linkChangePending() const;
     /// Call it regularly. At the trial's end it disarms and reports

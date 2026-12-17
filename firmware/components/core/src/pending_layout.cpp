@@ -243,16 +243,21 @@ Status PendingLayout::checkLink(const std::vector<uint32_t> &before_system) cons
     if (now == linkFrom(type, before_system)) {
         return Status::success();
     }
+    if (!drivelink::hwcaps::offersTransport(*m_config.board, now.transport)) {
+        return Status::fail(Result::InvalidArgument, Detail::TransportUnavailable, kSystemKey);
+    }
     if (now.tx_pin == now.rx_pin) {
         return Status::fail(Result::InvalidArgument, Detail::GpioConflict, kSystemKey);
     }
     if (!linkValid(now, *m_config.board, m_config.closed_pin_groups)) {
         return Status::fail(Result::InvalidArgument, Detail::GpioNotAllowed, kSystemKey);
     }
+    // A USB link's UART pins wait for a switch to UART, which checks them again.
+    const drivelink::hwcaps::PinSet pins = now.pins();
     for (const PendingEntry &e : m_entries) {
         for (size_t i = 0; i < e.desc->items.size(); ++i) {
-            if (defs::hasFlag(e.desc->items[i], defs::ItemFlag::Gpio) &&
-                (e.values[i] == now.tx_pin || e.values[i] == now.rx_pin)) {
+            if (defs::hasFlag(e.desc->items[i], defs::ItemFlag::Gpio) && e.values[i] <= 0xFFU &&
+                pins.contains(static_cast<uint8_t>(e.values[i]))) {
                 return Status::fail(Result::InvalidArgument, Detail::GpioConflict, kSystemKey);
             }
         }

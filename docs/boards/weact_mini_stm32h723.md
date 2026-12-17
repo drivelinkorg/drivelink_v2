@@ -8,11 +8,11 @@ Source: [`hwcaps/defs/boards/weact_mini_stm32h723.yaml`](../../hwcaps/defs/board
 |---|---|
 | Board id | `weact_mini_stm32h723` (4) |
 | MCU | STM32H723VGT6 (`stm32h723vgtx`) |
-| Host link | USB CDC (the MCU's own USB) |
+| Host link | USB CDC (the MCU's own USB); UART option on TX PD8, RX PD9 |
 | LED | PE3, active high |
 | External flash | W25Q64 (8 MB) on OCTOSPI1; W25Q64 (8 MB) on SPI1 |
 | Module pins | 62 of 82 |
-| Table hash | `0x35750263` |
+| Table hash | `0x776DF0FB` |
 
 ## Reserved peripheral units
 

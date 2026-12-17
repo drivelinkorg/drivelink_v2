@@ -1,6 +1,8 @@
 # WeAct MiniSTM32H723 (STM32H723VGT6), checked against WeAct's schematic
 # "STM32H7XX Board V1.2" (WeActStudio/MiniSTM32H7xx). The host link is the
-# MCU's own USB on the USB-C socket; VBUS reaches no MCU pin.
+# MCU's own USB on the USB-C socket; VBUS reaches no MCU pin. Its UART
+# option (D-169, D-171) is USART3 on PD8/PD9, free header pins that stay
+# module pins until a saved link setting makes UART the link.
 #
 # Reserved: the soldered parts (crystals, both W25Q64 flashes, the LED and
 # the key) and the SWD and USB pins. Board-used: the TFT, MicroSD and camera
@@ -16,6 +18,7 @@ mcu: stm32h723vgtx
 
 link:
   transport: usb_cdc
+  uart: {tx: PD8, rx: PD9}
 
 led: {pin: PE3, active: high}
 

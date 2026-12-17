@@ -1,7 +1,9 @@
+#include "drivelink/hwcaps/gen/registry.hpp"
 #include "drivelink/link.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include <chrono>
 #include <iostream>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -11,12 +13,15 @@
 namespace {
 using namespace drivelink;
 constexpr const char *kUsage =
-    "link_probe ENDPOINT [--baud N|auto] [--last-baud N] [--detect-ms N] [--timeout-ms N] [--window-ms N] COMMAND\n"
+    "link_probe ENDPOINT [--baud N|auto] [--last-baud N] [--detect-ms N] [--timeout-ms N] [--window-ms N]\n"
+    "           [--transport uart|usb_cdc] [--follow ENDPOINT] COMMAND\n"
     "  state                       read the link\n"
     "  confirm                     confirm a running trial\n"
     "  trial BAUD TX RX            stage, SAVE, REBOOT, follow and confirm the trial\n"
     "  watch BAUD TX RX            the same, but let the trial revert\n"
-    "  start BAUD TX RX            stage, SAVE and REBOOT only\n";
+    "  start BAUD TX RX            stage, SAVE and REBOOT only\n"
+    "--transport stages that transport (default: the running one). --follow follows\n"
+    "the trial on another endpoint: the new transport's, for a change of transport.\n";
 std::string text(const LinkSettings &link)
 {
     return std::to_string(link.baud) + ' ' + std::to_string(link.tx_pin) + ' ' + std::to_string(link.rx_pin);
@@ -24,7 +29,9 @@ std::string text(const LinkSettings &link)
 void print(const LinkState &state)
 {
     std::cout << "DEVICE\t" << hex(state.info.device_id) << "\nRUNNING\t" << text(state.running) << "\nNEXT\t"
-              << text(state.next) << "\nTRIAL\t" << state.info.link_trial_ms << '\n';
+              << text(state.next) << "\nRUNNING_TRANSPORT\t" << hwcaps::nameOf(state.running.transport)
+              << "\nNEXT_TRANSPORT\t" << hwcaps::nameOf(state.next.transport) << "\nTRIAL\t" << state.info.link_trial_ms
+              << '\n';
 }
 const char *name(LinkOutcome outcome)
 {
@@ -48,6 +55,8 @@ int run(const std::vector<std::string> &args)
 {
     SessionOptions options;
     LinkFollowOptions follow;
+    std::optional<hwcaps::LinkTransport> transport;
+    std::string follow_endpoint = args[0];
     size_t at = 1;
     auto number = [&](const std::string &value) { return parseUnsigned(value, 4000000); };
     for (; at + 1 < args.size() && args[at].starts_with("--"); at += 2)
@@ -58,6 +67,11 @@ int run(const std::vector<std::string> &args)
         else if (key == "--detect-ms") { options.detect_timeout = std::chrono::milliseconds(number(value)); }
         else if (key == "--timeout-ms") { options.timeout = std::chrono::milliseconds(number(value)); }
         else if (key == "--window-ms") { follow.window = std::chrono::milliseconds(number(value)); }
+        else if (key == "--transport" && (value == "uart" || value == "usb_cdc"))
+        {
+            transport = value == "uart" ? hwcaps::LinkTransport::Uart : hwcaps::LinkTransport::UsbCdc;
+        }
+        else if (key == "--follow") { follow_endpoint = value; }
         else { std::cerr << kUsage; return 2; }
     }
     if (at >= args.size()) { std::cerr << kUsage; return 2; }
@@ -83,18 +97,20 @@ int run(const std::vector<std::string> &args)
             return 0;
         }
         (void)stageLink(client, {number(args[at + 1]), static_cast<uint8_t>(parseUnsigned(args[at + 2], 255)),
-                                 static_cast<uint8_t>(parseUnsigned(args[at + 3], 255))});
+                                 static_cast<uint8_t>(parseUnsigned(args[at + 3], 255)),
+                                 transport.value_or(state.running.transport)});
         client.system(static_cast<uint8_t>(protocol::defs::SystemOp::Save));
         expected = expectLinkTrial(linkState(client));
         if (!expected) { throw Error(ErrorKind::Usage, "the link is unchanged"); }
         client.system(static_cast<uint8_t>(protocol::defs::SystemOp::Reboot));
-        std::cout << "REBOOT\t" << text(expected->trial) << '\n' << std::flush;
+        std::cout << "REBOOT\t" << text(expected->trial) << ' ' << hwcaps::nameOf(expected->trial.transport) << '\n'
+                  << std::flush;
     }
     if (command == "start") { return 0; }
     follow.confirm = command == "trial";
     for (;;)
     {
-        const auto result = followLinkTrial(args[0], options, *expected, follow);
+        const auto result = followLinkTrial(follow_endpoint, options, *expected, follow);
         print(result);
         if (result.outcome != LinkOutcome::Unconfirmed || command != "watch") { return 0; }
         std::this_thread::sleep_for(std::chrono::milliseconds(500));

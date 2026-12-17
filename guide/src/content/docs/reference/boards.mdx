@@ -16,7 +16,7 @@ DriveLink knows four boards. A **main board** runs the DriveLink firmware and ta
 | ESP32-S3-DevKitC-1 (N16R8) | `esp32s3_devkit` (1) | ESP32-S3 | UART on GPIO 43 (TX) and 44 (RX), through the board's USB-to-UART port | Main | Supported | [esp32s3_devkit](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_devkit.md) |
 | ESP32-S3-DevKitC-1 (N16R8), aux on SPI | `esp32s3_aux_devkit_spi` (2) | ESP32-S3 | SPI to the main board, on GPIO 10 to 13 | Aux | In development | [esp32s3_aux_devkit_spi](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_spi.md) |
 | ESP32-S3-DevKitC-1 (N16R8), aux on I²C | `esp32s3_aux_devkit_i2c` (3) | ESP32-S3 | I²C to the main board, on GPIO 4 and 5 | Aux | In development | [esp32s3_aux_devkit_i2c](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_i2c.md) |
-| WeAct MiniSTM32H723 | `weact_mini_stm32h723` (4) | STM32H723VGT6 | USB CDC, the MCU's own USB port | Main | In development | [weact_mini_stm32h723](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_mini_stm32h723.md) |
+| WeAct MiniSTM32H723 | `weact_mini_stm32h723` (4) | STM32H723VGT6 | USB CDC, the MCU's own USB port, or a UART on PD8 (TX) and PD9 (RX) | Main | In development | [weact_mini_stm32h723](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_mini_stm32h723.md) |
 
 The board id is the name the tools use. The number after it is what `drivelink-cli info` prints. Use the board id with:
 
@@ -28,7 +28,7 @@ The two aux entries are the same devkit with different aux firmware. Each keeps 
 The pin tables are generated from the board definitions. Each lists the board's pins with their pin code, whether a module may use the pin, its flags and its label. A main board's table also shows its factory layout. [Pins, units and planning](/drivelink_v2/concepts/pins/) explains how to read them.
 
 <Incomplete>
-**Works today:** the ESP32-S3 DevKitC-1 has downloadable firmware and all the hardware module types. The ESP32-S3 aux controller runs motors, encoders and servos for an ESP32-S3 main board over SPI or I²C on the bench. The WeAct MiniSTM32H723 runs the firmware and connects over USB. See [STM32H723](/drivelink_v2/reference/h723/) and [Aux controller](/drivelink_v2/concepts/aux-controller/).
+**Works today:** the ESP32-S3 DevKitC-1 has downloadable firmware and all the hardware module types. The ESP32-S3 aux controller runs motors, encoders and servos for an ESP32-S3 main board over SPI or I²C on the bench. The WeAct MiniSTM32H723 runs the firmware and connects over USB or a UART. See [STM32H723](/drivelink_v2/reference/h723/) and [Aux controller](/drivelink_v2/concepts/aux-controller/).
 
 **Not yet:** downloadable firmware for the aux controller and the WeAct MiniSTM32H723, and motor, encoder, IMU and servo module types on the WeAct MiniSTM32H723.
 </Incomplete>

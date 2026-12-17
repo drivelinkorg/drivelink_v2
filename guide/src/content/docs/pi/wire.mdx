@@ -37,4 +37,14 @@ You need the [prepared Pi](/drivelink_v2/pi/prepare/), the [reference build](/dr
 | Pin 10, GPIO 15 (RX) | GPIO 43 (TX) |
 | Pin 6, GND | GND |
 
+## STM32H723 board
+
+The WeAct MiniSTM32H723 connects over USB until you switch it to its UART on PD8 and PD9. Do that first over USB, as [Switch to the UART link](/drivelink_v2/reference/h723/#switch-to-the-uart-link) shows, then wire it to the Pi and confirm the link from the Pi within 120 seconds. Its USB port then carries nothing, so no bridge needs isolating.
+
+| Pi 5 header | WeAct MiniSTM32H723 |
+| --- | --- |
+| Pin 8, GPIO 14 (TX) | PD9 (RX) |
+| Pin 10, GPIO 15 (RX) | PD8 (TX) |
+| Pin 6, GND | GND |
+
 Leave motor power off and [install the agent](/drivelink_v2/pi/agent/) to check the link.

@@ -87,7 +87,8 @@ def _module_pins(board: dict[str, Any], mcu: dict[str, Any]) -> str:
 def _link(board: dict[str, Any], mcu: dict[str, Any]) -> str:
     text = LINK_NAMES[board["link_transport"]]
     if board["link_tx"] is not None:
-        text += f", TX {_pin_name(mcu, board['link_tx'])}, RX {_pin_name(mcu, board['link_rx'])}"
+        uart = f"TX {_pin_name(mcu, board['link_tx'])}, RX {_pin_name(mcu, board['link_rx'])}"
+        text += f", {uart}" if board["link_transport"] == "uart" else f"; {LINK_NAMES['uart']} option on {uart}"
     else:
         pins = [o["pin"] for o in board["overlays"] if o["flags"] & model.PIN_FLAGS["link_only"]]
         if pins:

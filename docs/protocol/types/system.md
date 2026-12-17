@@ -25,6 +25,7 @@ Device-wide settings owned by the core.
 | 0x0030 | `link.baud` | enum (baud_115200=0, baud_230400=1, baud_460800=2, baud_921600=3, baud_1000000=4, baud_1500000=5, baud_2000000=6, baud_3000000=7) |  |  | baud_921600 | reboot_required, persist | Serial link rate; a change reverts after 30 s unless a host confirms it |
 | 0x0031 | `link.tx_pin` | u8 |  |  | 43 | reboot_required, persist | Serial link TX pin; a pin change reverts after 120 s unless a host confirms it |
 | 0x0032 | `link.rx_pin` | u8 |  |  | 44 | reboot_required, persist | Serial link RX pin; a pin change reverts after 120 s unless a host confirms it |
+| 0x0033 | `link.transport` | enum (uart=1, usb_cdc=2) |  |  | uart | reboot_required, persist | Host link transport; a change reverts after 120 s unless a host on the new transport confirms it |
 
 ## Retired ids
 

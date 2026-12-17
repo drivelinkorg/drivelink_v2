@@ -30,6 +30,9 @@ enum class LedCode : uint8_t {
     // Shown by the app, not the loader: the loader that launched it declares
     // an older boot ABI than the app needs (loader_descriptor.hpp).
     LoaderTooOld = 17,
+    // Shown by the app during the K1 recovery boot's factory-link trial
+    // (M14, D-170): 250 ms on, 250 ms off.
+    LinkRecovery = 18,
 };
 
 uint8_t blinkCountForCode(LedCode code);

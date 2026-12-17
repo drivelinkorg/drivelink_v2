@@ -569,6 +569,18 @@ On 2026-12-17, #153 setup repurposed the S3 on COM3 as a 400 kHz I2C aux
 flash contents were backed up before programming. The hardware log links
 the flash and startup evidence.
 
+On 2026-12-17, M14 Part 2 (`multi_controller-phase-m14`, `76894409`) left
+the WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`) on confirmed
+normal `stm32h723` (`0.3.2+g7689440`, build `2bbc0df490f219af`, slot 1,
+`pending_confirm false`), confirmed USB link (`link_transport 2`,
+`link_trial_ms 0`), saved `1000/100 Hz` loops-only layout (`control`,
+`sensor`), disarmed (`arm_state 0`, `active_errors 0`, `0` overruns). The
+M14 `PD8`/`PD9`/`GND` jumpers were removed and `[boards.h723.uart_link]`
+was taken out of `C:\hil\bench.local.toml`. The Pico 2 (`COM11`) released
+the main S3's `EN` (`lines_state 0`), and the main S3 (`5B5E053328`, `COM3`,
+currently on older protocol `v12` firmware) booted and answered at `921600`
+baud. See the [hardware log](hardware-log.md).
+
 On 2026-12-17, M11 Session B (`multi_controller-phase-m11`, `b4b7243e`) left
 the WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`) on confirmed
 normal `stm32h723` (`0.3.2+gb4b7243`, build `4f27ca0b687d4dec`, slot 0) with
@@ -1070,3 +1082,60 @@ in `C:\hil\state\m11-bench-20261217\` ([hardware log](hardware-log.md)):
   instruments available, record the SPI RX-drain error path's EOT interrupt
   duration and confirm the following exchange completes within its loop budget.
 
+
+## M14 H723 UART host link
+
+Part 2 of [M14](multi_controller/phase-m14.md) completed on 2026-12-17 under
+per-run approval with the wiring and commands in
+[bench.md](../docs/bench.md#m14-h723-uart-host-link) (H723 PD8/PD9 jumpered
+to main S3 GPIO43/44, CH343 on COM3, S3 `EN` held low by Pico 2 on COM11,
+H723 unloaded with motor and driver supply off) and evidence archived in
+`C:\hil\state\m14-bench-20261217\` ([hardware log](hardware-log.md)):
+
+- **M14-B2 transport trial: PASS.** Unconfirmed USB→UART switch timed out
+  after 120 s (`NotReachable`), reverted to USB (`COM10`) with
+  `core.LinkReverted` (`source 4, code 10, count 1`) and cleared the pending
+  change; confirmed switch (`link_probe --transport uart --follow
+  serial://COM3`) succeeded (`Confirmed`) with `RUNNING_TRANSPORT =
+  NEXT_TRANSPORT = uart`, `TRIAL 0`.
+- **M14-B3 UART smoke and time sync: PASS (CH343).** `GET_INFO` reported
+  `link_transport 1` (`uart`). `time_smoke.py` passed both runs with `0`
+  timeouts (`220/220` pings, `100%`), `drift_valid true` and `0` device
+  overruns: idle `94.18 µs` p95 residual (`≤ 100 µs`, `11.77 µs` change),
+  traffic `206.51 µs` p95 residual (`47.93 µs` change, within the Windows
+  CH343 `2000 µs` gate; the `≤ 100 µs` loaded F8 gate stays with the
+  deferred Pi GPIO UART check below).
+- **M14-B4 UART rates: PASS.** Every rate `115200, 230400, 460800, 1000000,
+  1500000, 2000000, 3000000` confirmed on PD8/PD9 and survived a reboot;
+  returned to `921600`; an unconfirmed `115200` trial reverted to `921600`
+  within 30 s.
+- **M14-B5 OTA over UART: PASS.** `ota_smoke.py` over `COM3` (`76894409`
+  baseline ↔ `startup-variant` candidate) passed duplicate/conflict/gap/
+  wrong-board/hash checks, partial reset, upload-only/abort, confirmed
+  candidate, `--no-confirm` rollback over QSPI NOR, NVS preservation and
+  baseline restoration while staying on UART.
+- **M14-B6 K1 recovery: PASS.** K1 at reset released within 1.5 s ran USB
+  CDC recovery with the 2 Hz `LinkRecovery` LED; unconfirmed, the board
+  returned to UART after 120 s (`TRIAL 0`); confirmed on USB, USB became the
+  confirmed link (`RUNNING_TRANSPORT = NEXT_TRANSPORT = usb_cdc`, `TRIAL 0`).
+- **M14-B7 headroom on UART: PASS (after fix `76894409`).** Initial run on
+  `c72a5cba` caught `main` stack at `840 B` free (from a ~2.2 KB
+  `LayoutState` temporary on the stack in `hwcaps::checkInstance()`); making
+  `kEmptyState` `static constexpr` in `.rodata` (`76894409`) raised `main`
+  to `1,976 B` free (all 9 tasks `≥ 1,976 B > 1 KiB`), heap `68,848 B` free
+  (beside M11's `73,544 B` baseline / `44,136 B` full-bus).
+- **M14-B8 restore: PASS.** H723 verified on confirmed USB (`COM10`), normal
+  `0.3.2+g7689440` (`2bbc0df490f219af`, slot 1), saved `1000/100 Hz`
+  loops-only layout, disarmed; Pico 2 released S3 `EN` (`lines_state 0`) and
+  the main S3 booted and answered at `921600` baud on `COM3` (currently on
+  older `v12` firmware); jumpers removed and `[boards.h723.uart_link]`
+  removed from `C:\hil\bench.local.toml`.
+- **Deferred: the H723 on the Pi's GPIO UART.** No Pi is on this bench. Run
+  with the [Pi UART checks](#pi-uart-agent-and-published-packages): switch the
+  H723 to UART over USB, wire Pi pin 8 to PD9, pin 10 to PD8 and GND, then
+  `sudo python3 host/test/deploy_check.py --debs <dir> --phase install
+  --endpoint serial:///dev/ttyAMA0 --expect-transport uart`, and the
+  [F8 clock stability](#clock-stability-on-gpio-uart-f8) runs on
+  `/dev/serial0`. Pass: every deploy phase prints PASS with `link uart`, and
+  both F8 runs meet the F8 criteria (`≥ 95%` pings, mature drift fit,
+  `≤ 100 µs` p95 residual idle and with traffic).

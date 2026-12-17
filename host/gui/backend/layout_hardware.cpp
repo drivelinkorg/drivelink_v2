@@ -146,12 +146,8 @@ QVariantList hardwareChoices(const DeviceSnapshot &snapshot, const HardwareEdito
     const auto kind = hw::defaultPeripheralFor(mcu, field.need->function);
     hw::CheckOptions options;
     if (!editor.remote) { options.closed_groups = snapshot.info.closed_groups; }
-    if (!editor.remote && hw::usesUartLink(board) && !snapshot.info.usbLink()) {
-        for (const auto *params : {&snapshot.system_params, &snapshot.pending_system_params}) {
-            for (const auto id : {defs::system::kLinkTxPin, defs::system::kLinkRxPin}) {
-                if (const auto it = params->find(id); it != params->end()) { options.extra_reserved_pins.insert(uint8_t(valueBits(it->second))); }
-            }
-        }
+    if (!editor.remote && hw::offersUartLink(board)) {
+        for (const auto pin : uartLinkPins(snapshot)) { options.extra_reserved_pins.insert(pin); }
     }
     QVariantList result;
     const auto add = [&](uint8_t value) {

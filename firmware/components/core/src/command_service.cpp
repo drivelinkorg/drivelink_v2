@@ -1,5 +1,6 @@
 #include "core/command_service.hpp"
 #include "core/config_blob.hpp"
+#include "core/link_settings.hpp"
 #include "drivelink/protocol/gen/types.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
 #include <algorithm>
@@ -72,7 +73,10 @@ void CommandService::prepareDescriptors()
     m_types = std::span{m_type_storage}.first(n);
     m_descriptor_hash = defs::kDescriptorCommonHash;
     for (const auto *type : m_types) {
-        const bool overridden = type != defs::findType(defs::kTypeTable, type->type_id);
+        // The board's link defaults in the system type are no override: the
+        // board id and hwcaps hash in GET_INFO fix them (D-173).
+        const bool overridden = type != defs::findType(defs::kTypeTable, type->type_id) &&
+                                !(type->type_id == defs::kSystemTypeId && isBoardSystemType(*type, m_core.board()));
         std::array<uint8_t, 6> bytes{};
         wire::Writer entry(bytes.data(), bytes.size());
         entry.appendU8(type->type_id);
@@ -326,7 +330,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             const auto &board = m_core.board();
             drivelink::protocol::writePlatformIdentity(w, {
                 static_cast<uint8_t>(board.mcu->kind), board.mcu->cores,
-                static_cast<uint16_t>(board.id), board.hash, static_cast<uint8_t>(board.link_transport)});
+                static_cast<uint16_t>(board.id), board.hash, static_cast<uint8_t>(m_core.linkTransport())});
             static_assert(drivelink::protocol::kClosedGroupMask == drivelink::hwcaps::pin_group::kAll);
             // The name is validated at build time and closedGroups() is at most kAll,
             // so only a full buffer can fail here.
