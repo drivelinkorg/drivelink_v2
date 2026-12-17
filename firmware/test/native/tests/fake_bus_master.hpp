@@ -49,6 +49,9 @@ struct I2cState {
     uint8_t opened_sda = 0xFF;
     uint8_t opened_scl = 0xFF;
     uint32_t added_hz = 0;                ///< the clock of the last add
+    uint16_t timeout_ms = 0;              ///< requested timeout of the last transfer
+    core_os::Err (*transfer)(uint8_t, std::span<const uint8_t>, std::span<uint8_t>) = nullptr;
+    void (*sleep)(uint32_t) = nullptr;
     std::vector<std::vector<uint8_t>> writes; ///< the TX of each transfer
 };
 

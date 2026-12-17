@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "common_hash": 2910070958,
+  "common_hash": 3191383381,
   "types": [
     {
       "id": 0,
@@ -2674,38 +2674,8 @@
       "loops": [
         "non_realtime"
       ],
-      "hash": 1984091515,
+      "hash": 990373953,
       "items": [
-        {
-          "id": 1,
-          "name": "sda_pin",
-          "kind": "param",
-          "type": "u8",
-          "flags": [
-            "reboot_required",
-            "persist",
-            "gpio"
-          ],
-          "unit": "",
-          "ref": null,
-          "values": [],
-          "default_bits": 255
-        },
-        {
-          "id": 2,
-          "name": "scl_pin",
-          "kind": "param",
-          "type": "u8",
-          "flags": [
-            "reboot_required",
-            "persist",
-            "gpio"
-          ],
-          "unit": "",
-          "ref": null,
-          "values": [],
-          "default_bits": 255
-        },
         {
           "id": 3,
           "name": "address",
@@ -2721,38 +2691,6 @@
           "default_bits": 40,
           "min_bits": 40,
           "max_bits": 41
-        },
-        {
-          "id": 4,
-          "name": "bus_hz",
-          "kind": "param",
-          "type": "u32",
-          "flags": [
-            "reboot_required",
-            "persist"
-          ],
-          "unit": "",
-          "ref": null,
-          "values": [],
-          "default_bits": 400000,
-          "min_bits": 100000,
-          "max_bits": 400000
-        },
-        {
-          "id": 5,
-          "name": "timeout_ms",
-          "kind": "param",
-          "type": "u16",
-          "flags": [
-            "reboot_required",
-            "persist"
-          ],
-          "unit": "",
-          "ref": null,
-          "values": [],
-          "default_bits": 10,
-          "min_bits": 10,
-          "max_bits": 20
         },
         {
           "id": 6,
@@ -2771,19 +2709,18 @@
           "max_bits": 12
         },
         {
-          "id": 7,
-          "name": "unit",
+          "id": 8,
+          "name": "bus",
           "kind": "param",
-          "type": "u8",
+          "type": "u32",
           "flags": [
             "reboot_required",
-            "persist",
-            "hw_unit"
+            "persist"
           ],
           "unit": "",
-          "ref": null,
+          "ref": "bus",
           "values": [],
-          "default_bits": 255
+          "default_bits": 0
         },
         {
           "id": 64,
@@ -3544,28 +3481,7 @@
           "type": "u8"
         }
       ],
-      "pins": [
-        {
-          "param": 1,
-          "function": "i2c_sda",
-          "group": 1,
-          "unit": 7,
-          "sub_unit": null,
-          "remote": false,
-          "required": true,
-          "spi_slot": null
-        },
-        {
-          "param": 2,
-          "function": "i2c_scl",
-          "group": 1,
-          "unit": 7,
-          "sub_unit": null,
-          "remote": false,
-          "required": true,
-          "spi_slot": null
-        }
-      ],
+      "pins": [],
       "frequency": null,
       "remote_node": null,
       "spi_attachment": null
@@ -3838,7 +3754,7 @@
       "loops": [
         "non_realtime"
       ],
-      "hash": 3160294357,
+      "hash": 2095063826,
       "items": [
         {
           "id": 1,

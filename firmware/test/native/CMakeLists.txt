@@ -143,7 +143,6 @@ set(TEST_SOURCES
     tests/test_aux_link_engine.cpp
     tests/test_hardware_bus.cpp
     tests/fake_bus_master.cpp
-    ${COMPONENTS_DIR}/mod_imu_bno055/src/bus_master_bus.cpp
     tests/test_aux_link_module.cpp
     tests/test_aux_conformance.cpp
     tests/test_aux_types.cpp

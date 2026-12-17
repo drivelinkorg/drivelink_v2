@@ -221,7 +221,7 @@ inline constexpr Code kConfigRejected{92, Source::ControllerAuxCascadePid, 0x000
 
 namespace imu_bno055 {
 /// Instance failed to start; esp_err carries the underlying bus or driver error.
-/// arg0: stage: 1 pins, 2 bus, 3 identity/config, 4 calibration restore; core stages 0x100 through 0x103 retain their meaning. arg1: for a unit conflict in stage 2, unit << 16 | owner type << 8 | owner instance; otherwise unused.
+/// arg0: stage: 2 bus reference or address claim, 3 identity/config, 4 calibration restore; core stages 0x100 through 0x103 retain their meaning. arg1: the requested 7-bit address in stage 2; otherwise unused.
 inline constexpr Code kInitFailed{41, Source::ImuBno055, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// The latest sensor read failed; numeric values are retained and valid is false. Clears after a complete successful sample.
 inline constexpr Code kReadFailed{42, Source::ImuBno055, 0x0002, Severity::Warning, CodeKind::Latched, true, "ReadFailed", false, false};

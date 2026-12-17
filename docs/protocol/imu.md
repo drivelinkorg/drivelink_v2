@@ -9,20 +9,27 @@ portable category and raw code from [diag v4](diag.md).
 
 ## Configuration and signals
 
-The real type has structural SDA/SCL pins, an I2C `unit` (0 or 1 on the S3;
-`port` before M4b1, same id), address `0x28` or `0x29`, `bus_hz`
-100000–400000 and `timeout_ms` 10–20 (defaults 400000 and 10). Pins and the
-unit start unset (`0xFF`), and set pins need the unit (`UnitRequired`, D-87);
-each instance owns its pins and I2C controller.
-There is no shared-pin bus. A missing sensor fails the instance with
-`imu_bno055.InitFailed`; that failed instance prevents ARM. There is no mock
-fallback. The firmware registers the real type; vdev registers the mock.
+The real type needs a [`bus.i2c`](types/bus.i2c.md) instance on its loop.
+Set the IMU's `bus` ref and its sensor address, `0x28` (default) or `0x29`.
+Set SDA, SCL, the I2C unit, the clock and the transfer timeout on the bus.
+Auxes and IMUs on one bus use distinct 7-bit addresses. Layout validation
+rejects references to another loop. An unset ref, a bus without register
+access, a duplicate address or a missing sensor fails startup with
+`imu_bno055.InitFailed` and prevents ARM. Use the mock on vdev.
+
+To upgrade a saved layout with an IMU, keep the IMU instance and add or
+select a `bus.i2c` on its loop. If adding a bus, enter the previous SDA/SCL
+pins, unit, clock and timeout there. Assign the bus in the IMU's Wiring
+settings, save and reboot. The IMU's address, startup mode, calibration
+profile and measurement divisors stay on the existing instance.
 
 `startup_mode` persists and requires SAVE/reboot. Modes are 0 CONFIG, 1 ACCONLY,
 2 MAGONLY, 3 GYROONLY, 4 ACCMAG, 5 ACCGYRO, 6 MAGGYRO, 7 AMG, 8 IMU, 9 COMPASS,
 10 M4G, 11 NDOF_FMC_OFF and 12 NDOF (default). The paused `set_mode(mode u8)`
 action changes the current mode; `actual_mode` reports it. This action leaves
 `startup_mode` unchanged. Mode 255 means the driver cannot establish the mode.
+While armed, the core refuses `set_mode` and the paused calibration actions
+on a loop that hosts `link.aux`.
 
 Signals include Euler yaw/roll/pitch (rad), quaternion w/x/y/z, linear
 acceleration, gravity and accelerometer vectors (m/s2), gyro (rad/s), magnetic

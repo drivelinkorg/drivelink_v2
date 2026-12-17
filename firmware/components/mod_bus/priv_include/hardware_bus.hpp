@@ -17,7 +17,7 @@ public:
         setFault(false);
     }
 
-    void *queryInterface(uint32_t id) final
+    void *queryInterface(uint32_t id) override
     {
         return id == kBusInterface ? static_cast<Bus *>(this) : nullptr;
     }
@@ -44,6 +44,8 @@ protected:
     }
 
     void releaseBudget(uint8_t node) { m_budget.set(node, 0U); }
+    void beginBudgetTick() { m_budget.beginTick(); }
+    void accountInTick(uint8_t node, uint32_t measured_us) { m_budget.accountInTick(node, measured_us); }
     void setFault(bool active) { setLatched(m_fault, active, m_fault_code); }
     uint8_t instanceId() const { return m_instance; }
 

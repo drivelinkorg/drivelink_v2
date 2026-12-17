@@ -261,8 +261,8 @@ the [I2C](../../platforms/stm32/i2c_v2/README.md) and
 [SPI](../../platforms/stm32/spi_h7/README.md) drivers. Before Core starts,
 `app/main.cpp` gives the drivers the plan's timer, SPI and I2C kernel clocks,
 reserves the board's timers (TIM5, the system clock) and hands the backends
-the MCU pin table. After the boot plan loads, it gives the BNO055 adapter the
-board and the pin groups the boot closed. `src/bus_irqs.cpp` routes the
+the MCU pin table. The BNO055 uses the I2C master owned by its `bus.i2c`
+instance. `src/bus_irqs.cpp` routes the
 I2C1–5 event and error lines, SPI1–5 and the DMA1 streams 0–7 and DMA2
 streams 0–1 to the drivers. The drivers enable each line at priority 6 when
 a unit opens (numerically at least `configMAX_SYSCALL_INTERRUPT_PRIORITY`,

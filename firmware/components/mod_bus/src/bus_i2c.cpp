@@ -10,6 +10,7 @@
 #include "hardware_bus.hpp"
 #include "i2c_recovery.hpp"
 #include "mod_bus/i2c_ports.hpp"
+#include "mod_bus/i2c_registers.hpp"
 #include "mod_bus/modules.hpp"
 
 namespace mod_bus {
@@ -29,9 +30,10 @@ struct Peer {
     std::array<uint8_t, kMaxExchangeBytes> rx{};
     Exchange result{};
     uint32_t reply_round = 0;
+    bool registers = false;
 };
 
-class I2cBus final : public HardwareBus {
+class I2cBus final : public HardwareBus, public I2cRegisters {
 public:
     I2cBus() : HardwareBus(codes::kBusOverloaded, codes::kBusFault) {}
 
@@ -58,73 +60,73 @@ public:
         return ready;
     }
 
+    void *queryInterface(uint32_t id) override
+    {
+        return id == kI2cRegistersInterface ? static_cast<I2cRegisters *>(this) : HardwareBus::queryInterface(id);
+    }
+
     Framing framing() const override { return Framing::I2c; }
+    bool attach(uint8_t node) override { return attachPeer(node, false) == core_os::kOk; }
+    void detach(uint8_t node) override { detachPeer(node, false); }
 
-    bool attach(uint8_t node) override
+    core_os::Err attachRegisters(uint8_t address, size_t sample_bytes) override
     {
-        if (!validI2cNode(node) || m_peers[node]) {
-            return false;
+        if (sample_bytes == 0 || sample_bytes > kMaxExchangeBytes) {
+            return bus_master::invalidPinError();
         }
-        auto peer = std::make_unique<Peer>();
-        if (m_master.add(peer->device, node, m_clock_hz) != core_os::kOk) {
-            core_os::countDiag(codes::kDriverErrors, 1, instanceId());
-            return false;
+        const auto err = attachPeer(address, true);
+        if (err == core_os::kOk) {
+            setBudget(address, 1, sample_bytes); // register selection + sample read
         }
-        m_peers[node] = std::move(peer);
-        m_attached.set(node);
-        return true;
+        return err;
     }
 
-    void detach(uint8_t node) override
+    void detachRegisters(uint8_t address) override { detachPeer(address, true); }
+
+    core_os::Err transferRegisters(uint8_t address, std::span<const uint8_t> tx,
+                                   std::span<uint8_t> rx) override
     {
-        if (node >= m_peers.size() || !m_peers[node]) {
-            return;
+        Peer *peer = activePeer(address, true);
+        if (!peer || tx.empty() || tx.size() > kMaxExchangeBytes || rx.size() > kMaxExchangeBytes) {
+            return bus_master::invalidPinError();
         }
-        // Keep the handle for teardown if IDF refuses to remove it.
-        if (m_master.remove(m_peers[node]->device) == core_os::kOk) {
-            m_peers[node].reset();
+        if (!ready(*peer)) {
+            return bus_master::unavailablePortError();
         }
-        m_attached.reset(node);
-        releaseBudget(node);
+        const auto before = core_os::nowUs();
+        const auto err = transfer(*peer, tx, rx, nullptr);
+        if (m_in_tick) {
+            accountInTick(address, static_cast<uint32_t>(core_os::nowUs() - before));
+        }
+        return err;
     }
+
+    void delayMs(uint32_t ms) override { bus_master::sleepMs(ms); }
 
     bool start(uint8_t node, std::span<const uint8_t> tx, size_t rx_len) override
     {
-        if (node >= m_peers.size() || !m_attached.test(node) ||
-            tx.empty() || tx.size() > kMaxExchangeBytes || rx_len == 0U || rx_len > kMaxExchangeBytes) {
+        Peer *peer = activePeer(node, false);
+        if (!peer || tx.empty() || tx.size() > kMaxExchangeBytes || rx_len == 0U || rx_len > kMaxExchangeBytes) {
             return false;
         }
-        Peer &peer = *m_peers[node];
-        peer.result = {.status = ExchangeStatus::Failed, .rx = {}};
-        if (!peer.device.ready() || m_recovery.blocked()) {
-            return false;
-        }
-        const uint8_t low = lowLines();
-        if (low != 0U) {
-            requestClear(low);
+        peer->result = {.status = ExchangeStatus::Failed, .rx = {}};
+        if (!ready(*peer)) {
             return false;
         }
         int64_t call_us = 0;
-        bus_master::I2cDriverCounts counts;
-        const auto err = m_master.transfer(peer.device, tx, {peer.rx.data(), rx_len}, m_timeout_ms, &call_us, &counts);
-        if (counts.bus_errors != 0U) {
-            core_os::countDiag(codes::kBusErrors, counts.bus_errors, instanceId());
-        }
-        if (counts.unit_resets != 0U) {
-            core_os::countDiag(codes::kUnitResets, counts.unit_resets, instanceId());
-        }
+        const std::span rx{peer->rx.data(), rx_len};
+        const auto err = transfer(*peer, tx, rx, &call_us);
         if (err == core_os::kOk) {
-            peer.result = {ExchangeStatus::Done, {peer.rx.data(), rx_len}, call_us + bus_master::kI2cCallToRequestUs, true};
-            peer.reply_round = m_recovery.round();
-        } else {
-            failedTransfer(err);
+            peer->result = {ExchangeStatus::Done, rx, call_us + bus_master::kI2cCallToRequestUs, true};
+            peer->reply_round = m_recovery.round();
         }
         return true;
     }
 
     Exchange poll(uint8_t node) override
     {
-        return node < m_peers.size() && m_attached.test(node) ? m_peers[node]->result : Exchange{};
+        const Peer *peer = activePeer(node, false);
+        return peer ? peer->result : Exchange{};
     }
 
     uint32_t exchangeTimeUs(size_t tx, size_t rx) const override
@@ -134,13 +136,15 @@ public:
 
     void checkedReply(uint8_t node, bool valid) override
     {
-        if (node < m_peers.size() && m_attached.test(node)) {
-            m_recovery.observed(m_peers[node]->reply_round, valid);
+        if (const Peer *peer = activePeer(node, false)) {
+            m_recovery.observed(peer->reply_round, valid);
         }
     }
 
     void tick(const core::TickContext &t) override
     {
+        beginBudgetTick();
+        m_in_tick = true;
         m_period_us = t.period_us;
         const I2cRecoveryAttempt attempt = m_recovery.service(t.now_us, m_period_us, *this);
         if (attempt.clocked) {
@@ -165,8 +169,79 @@ private:
 
     void afterModuleTicks(const core::TickContext &t) override
     {
+        m_in_tick = false;
         m_recovery.finishTick(t.now_us + t.before_end_us);
         setFault(m_recovery.blocked());
+    }
+
+    core_os::Err attachPeer(uint8_t address, bool registers)
+    {
+        if (!validI2cNode(address)) {
+            return bus_master::invalidPinError();
+        }
+        if (m_peers[address]) {
+            return bus_master::unavailablePortError();
+        }
+        auto peer = std::make_unique<Peer>();
+        const auto err = m_master.add(peer->device, address, m_clock_hz);
+        if (err != core_os::kOk) {
+            core_os::countDiag(codes::kDriverErrors, 1, instanceId());
+            return err;
+        }
+        peer->registers = registers;
+        m_peers[address] = std::move(peer);
+        m_attached.set(address);
+        return core_os::kOk;
+    }
+
+    Peer *activePeer(uint8_t address, bool registers)
+    {
+        if (address >= m_peers.size() || !m_attached.test(address)) {
+            return nullptr;
+        }
+        Peer *peer = m_peers[address].get();
+        return peer->registers == registers ? peer : nullptr;
+    }
+
+    void detachPeer(uint8_t address, bool registers)
+    {
+        if (Peer *peer = activePeer(address, registers)) {
+            // Keep the handle for teardown if IDF refuses to remove it.
+            if (m_master.remove(peer->device) == core_os::kOk) {
+                m_peers[address].reset();
+            }
+            m_attached.reset(address);
+            releaseBudget(address);
+        }
+    }
+
+    bool ready(const Peer &peer)
+    {
+        if (!peer.device.ready() || m_recovery.blocked()) {
+            return false;
+        }
+        const uint8_t low = lowLines();
+        if (low != 0U) {
+            requestClear(low);
+            return false;
+        }
+        return true;
+    }
+
+    core_os::Err transfer(Peer &peer, std::span<const uint8_t> tx, std::span<uint8_t> rx, int64_t *call_us)
+    {
+        bus_master::I2cDriverCounts counts;
+        const auto err = m_master.transfer(peer.device, tx, rx, m_timeout_ms, call_us, &counts);
+        if (counts.bus_errors != 0U) {
+            core_os::countDiag(codes::kBusErrors, counts.bus_errors, instanceId());
+        }
+        if (counts.unit_resets != 0U) {
+            core_os::countDiag(codes::kUnitResets, counts.unit_resets, instanceId());
+        }
+        if (err != core_os::kOk) {
+            failedTransfer(err, peer.registers);
+        }
+        return err;
     }
 
     bool initializeDriver(core::InstanceContext &ctx)
@@ -202,7 +277,7 @@ private:
     uint8_t lowLines() const { return m_master.lowLines(); }
     I2cClearResult clearLines() { return m_master.clearLines(); }
 
-    void failedTransfer(core_os::Err err)
+    void failedTransfer(core_os::Err err, bool registers)
     {
         switch (bus_master::i2cFailure(err)) {
         case bus_master::I2cFailure::Aborted:
@@ -219,7 +294,8 @@ private:
         const uint8_t low = lowLines();
         if (low != 0U) {
             requestClear(low);
-        } else {
+        } else if (!registers) {
+            // Only aux exchanges participate in malformed-frame recovery.
             m_recovery.aborted(core_os::nowUs(), m_period_us);
         }
         setFault(m_recovery.blocked());
@@ -248,6 +324,7 @@ private:
     std::array<std::unique_ptr<Peer>, kI2cAddresses> m_peers{};
     std::bitset<kI2cAddresses> m_attached;
     I2cRecovery m_recovery;
+    bool m_in_tick = false;
     int64_t m_next_record_us = 0;
     uint32_t m_period_us = 0;
     uint32_t m_clock_hz = 400'000;
@@ -263,7 +340,7 @@ core::Instance *make(const core::InstanceConfig &) { return new I2cBus(); }
 } // namespace
 
 // The platform controller, queues and object. Peer storage and device
-// handles are covered by each link.aux instance's own RAM allowance.
+// handles are covered by each link.aux or imu.bno055 instance's RAM allowance.
 const core::ModuleType kI2cType{d::kDesc, make, sizeof(I2cBus) + 4096U};
 
 } // namespace mod_bus

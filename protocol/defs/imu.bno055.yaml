@@ -2,24 +2,7 @@ type: imu.bno055
 type_id: 48
 realtime: forbidden
 items:
-- id: 1
-  kind: param
-  name: sda_pin
-  type: u8
-  gpio: true
-  function: i2c_sda
-  group: bus
-  flags:
-  - reboot_required
-- id: 2
-  kind: param
-  name: scl_pin
-  type: u8
-  gpio: true
-  function: i2c_scl
-  group: bus
-  flags:
-  - reboot_required
+# IDs 1, 2, 4, 5 and 7 were the IMU's controller settings. They are retired.
 - id: 3
   kind: param
   name: address
@@ -27,24 +10,6 @@ items:
   min: 40
   max: 41
   default: 40
-  flags:
-  - reboot_required
-- id: 4
-  kind: param
-  name: bus_hz
-  type: u32
-  min: 100000
-  max: 400000
-  default: 400000
-  flags:
-  - reboot_required
-- id: 5
-  kind: param
-  name: timeout_ms
-  type: u16
-  min: 10
-  max: 20
-  default: 10
   flags:
   - reboot_required
 - id: 6
@@ -56,14 +21,14 @@ items:
   default: 12
   flags:
   - reboot_required
-- id: 7
+- id: 8
   kind: param
-  name: unit
-  type: u8
-  unit_of: bus
+  name: bus
+  type: u32
+  ref: bus
   flags:
   - reboot_required
-  description: The I2C unit serving sda_pin and scl_pin, numbered as the board's MCU table names it.
+  description: The bus.i2c instance on this loop. Required.
 - id: 64
   kind: param
   name: calibration.valid

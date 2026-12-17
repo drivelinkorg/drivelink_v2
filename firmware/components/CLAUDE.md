@@ -53,7 +53,7 @@ New modules follow [the checklist](../../docs/adding-a-module.md).
   spin/wait in loop/RX paths or read another loop's plain bindings.
 - [mod_motor/README.md](mod_motor/README.md) holds interface lifetime, command
   freshness and emergency force. Keepalives never freshen stale setpoints.
-- [mod_imu_bno055/README.md](mod_imu_bno055/README.md) holds instance-owned I2C,
+- [mod_imu_bno055/README.md](mod_imu_bno055/README.md) holds shared I2C,
   non-real-time placement and atomic paused calibration updates.
 - [time.md](../../docs/protocol/time.md) and [ota.md](../../docs/protocol/ota.md)
   hold timestamp ownership and boot-selection/confirmation contracts.

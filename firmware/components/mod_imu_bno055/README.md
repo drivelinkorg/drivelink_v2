@@ -5,11 +5,13 @@
 | [Module lifecycle](src/module.cpp) | Binds instance storage, restores calibration, publishes samples and dispatches paused actions. |
 | [Register driver](src/driver.cpp) | Implements sensor initialization, mode transitions, burst reads and calibration over the [bus interface](include/mod_imu_bno055/bus.hpp). |
 | [Sample state and calibration codec](src/state.cpp) | Shared by the physical module and the virtual device’s [mock IMU](../mod_mock/src/modules.cpp). |
-| [Master bus adapter](src/bus_master_bus.cpp) | Platform-neutral (D-165): claims the I2C unit and adapts sensor transfers and delays to the [shared I²C master](../bus_master/README.md) on the S3 and the H723. [`open_bus.cpp`](src/open_bus.cpp) makes it the device's `openBus()`; the target names the board with `setBusBoard()` at startup. Native module tests substitute a [fake bus](../../test/native/tests/fake_imu_bus.cpp), and test the adapter itself on the [fake master](../../test/native/tests/fake_bus_master.cpp). |
+| [Register bus adapter](src/module.cpp) | Adapts the register driver to the same-loop [`bus.i2c` register interface](../mod_bus/include/mod_bus/i2c_registers.hpp) on the S3 and H723. Native tests run the real bus over a fake master and [sensor registers](../../test/native/tests/fake_imu_bus.cpp). |
 
 ## Bus ownership and timing
 
-Each instance binds its storage before claiming its configured I2C unit (`unit`, formerly `port`) and pins. It initializes the device, applies valid saved calibration, then selects the startup mode. The unit claim pool is shared with [bus.i2c](../mod_bus/README.md). `validBusConfig()` ([bus.hpp](include/mod_imu_bno055/bus.hpp)) checks the settings against the board: SDA and SCL must be two of its module pins, and `unit` an I2C unit of its MCU that serves them (on the S3, I2C0 or I2C1 through the GPIO matrix; on the H723, a unit both pins have the alternate function for). A conflict reports the unit and current owner in `InitFailed`. During operation, the non-real-time owning loop accesses the driver on ticks. The configuration caller may access it after the loop acknowledges a paused action.
+Each instance resolves its `bus.i2c` ref and claims its configured address on the bus. The bus owns the controller, pins, clock, timeout and handles. The IMU initializes the sensor, restores saved calibration, then selects the startup mode. Startup failure releases the address. A missing or wrong bus or a duplicate address reports `InitFailed` at the bus stage with the requested address.
+
+The IMU samples during the normal tick, before its same-loop consumers. Its bus reserves one register selection and 54 read bytes per tick alongside aux transfers. The configuration caller accesses the driver only after the loop acknowledges a paused action. A loop that hosts `link.aux` refuses these actions while armed.
 
 At the firmware’s 100 Hz FreeRTOS tick rate, the master rounds a requested 10–20 ms timeout to 20–30 ms per driver wait. A transfer can span several waits, so that value cannot serve as a deadline for the whole tick.
 

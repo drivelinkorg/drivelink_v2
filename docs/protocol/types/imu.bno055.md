@@ -8,13 +8,9 @@ Type id `0x30`. Loops: non_realtime.
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0001 | `sda_pin` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
-| 0x0002 | `scl_pin` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
 | 0x0003 | `address` | u8 |  | 40 .. 41 | 40 | reboot_required, persist |  |
-| 0x0004 | `bus_hz` | u32 |  | 100000 .. 400000 | 400000 | reboot_required, persist |  |
-| 0x0005 | `timeout_ms` | u16 |  | 10 .. 20 | 10 | reboot_required, persist |  |
 | 0x0006 | `startup_mode` | u8 |  | 0 .. 12 | 12 | reboot_required, persist |  |
-| 0x0007 | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The I2C unit serving sda_pin and scl_pin, numbered as the board's MCU table names it. |
+| 0x0008 | `bus` | u32 |  |  |  | reboot_required, persist, ref:bus | The bus.i2c instance on this loop. Required. |
 | 0x0040 | `calibration.valid` | bool |  |  |  | persist |  |
 | 0x0041 | `calibration.has_sic` | bool |  |  |  | persist |  |
 | 0x0042 | `calibration.accel_x` | i32 |  | -32768 .. 32767 |  | persist |  |
@@ -90,16 +86,6 @@ Type id `0x30`. Loops: non_realtime.
 | 0x011D | `sample_count` | u32 |  |  |  |  |  |
 | 0x011E | `available` | u16 |  |  |  |  |  |
 | 0x011F | `actual_mode` | u8 |  |  |  |  |  |
-
-## Pin needs
-
-What layout validation checks on the board (the descriptor's `pin_needs`, off the wire).
-Pins of one group share one peripheral unit, which the unit param names.
-
-| Param | Function | Group | Unit param |
-|---|---|---|---|
-| `sda_pin` | `i2c_sda` | bus | `unit` |
-| `scl_pin` | `i2c_scl` | bus | `unit` |
 
 ## Actions
 

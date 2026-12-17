@@ -81,10 +81,11 @@ TEST_CASE("pin needs: generated into the type descriptors")
     CHECK(quad::kDesc.frequency_param_id == defs::kNoParam);
 
     namespace imu = defs::imu_bno055;
-    CHECK(findPin(imu::kDesc, imu::kSdaPin)->function == defs::PinFunction::I2cSda);
-    CHECK(findPin(imu::kDesc, imu::kSclPin)->unit_param_id == imu::kUnit);
+    CHECK(imu::kDesc.pin_needs.empty());
 
     namespace i2c = defs::bus_i2c;
+    CHECK(findPin(i2c::kDesc, i2c::kSda)->function == defs::PinFunction::I2cSda);
+    CHECK(findPin(i2c::kDesc, i2c::kScl)->unit_param_id == i2c::kUnit);
     CHECK(findPin(i2c::kDesc, i2c::kSda)->unit_param_id == i2c::kUnit);
     CHECK(findPin(i2c::kDesc, i2c::kBoot0)->unit_param_id == defs::kNoParam);
 

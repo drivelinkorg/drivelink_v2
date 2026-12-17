@@ -3,6 +3,8 @@
 #include "mod_imu_bno055/state.hpp"
 
 namespace mod_imu_bno055 {
+inline constexpr size_t kSampleBytes = 54;
+
 // Pure, instance-owned BNO055 register logic. No driver-global context.
 class Driver {
 public:

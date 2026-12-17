@@ -10,7 +10,6 @@ directly.
   rules. Each open passes the unit the layout names (and a servo's LEDC
   timer) to the HAL, whose pool keeps it as an owned slot (D-87); a pool
   never picks a unit.
-- The BNO055's bus adapter is platform-neutral and lives in
-  [`mod_imu_bno055`](../../../components/mod_imu_bno055/src/bus_master_bus.cpp)
-  (D-165), over the [I2C master](../bus_master_idf/README.md).
+- [`mod_imu_bno055`](../../../components/mod_imu_bno055/README.md) uses the
+  `bus.i2c` instance, which owns the [I2C master](../bus_master_idf/README.md).
 - `reset_line_idf.cpp` implements the optional open-drain auxiliary reset line.

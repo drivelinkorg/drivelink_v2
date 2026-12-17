@@ -41,7 +41,6 @@
 #include "stm32_core_os/priorities.hpp"
 #include "stm32_core_os/timer_service.hpp"
 #include "stm32_core_os/watchdog.hpp"
-#include "mod_imu_bno055/bus.hpp"
 #include "stm32_i2c/master.hpp"
 #include "stm32_module_adapters/adapters.hpp"
 #include "stm32_spi/master.hpp"
@@ -393,9 +392,6 @@ void AppRuntime::run() {
     os::beat(main_watch);
     // A failed store loads the defaults; the USB board has no link trial.
     core::BootPlan plan = core::loadBoot(kvStore(), safe, drivelink::hwcaps::kBoardWeactMiniStm32h723);
-    // The BNO055 adapter checks its pins against the board and the groups
-    // this boot closed, as the core checked the layout (D-165).
-    mod_imu_bno055::setBusBoard(drivelink::hwcaps::kBoardWeactMiniStm32h723, plan.closed_pin_groups);
     os::beat(main_watch);
 #if defined(DRIVELINK_H723_BENCH_LATE_START)
     // Complete setup after the supervisor's software deadline and while

@@ -1,9 +1,9 @@
 # Master bus interfaces
 
 The target provides implementations of the interfaces in `include/bus_master/`.
-The auxiliary bus modules reserve ports and budget loop time. The BNO055
-adapter handles sensor register addressing and settling. Both I2C clients use
-the same master implementation and share `mod_bus`'s port claim pool.
+The bus modules reserve ports and budget loop time. A `bus.i2c` instance uses
+one master for its aux and sensor clients. The BNO055 adapter handles sensor
+register addressing and settling through that bus.
 
 - `I2cMaster` opens a controller, attaches addressed devices and runs bounded
   write or write-then-read transfers. Callers remove devices before closing
