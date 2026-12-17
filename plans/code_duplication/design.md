@@ -41,20 +41,23 @@ script rather than jscpd, so the numbers are only a guide:
 [jscpd](https://github.com/kucherenko/jscpd) v5 (MIT) is a self-contained
 Rust binary. Version 5.4.4 is pinned as the PyPI wheel in
 `tools/requirements-dev.txt`, so Windows gets it with the other Python
-tools. Linux takes its Python packages from Ubuntu, which has no jscpd, so
-X1a adds an install step to `tools/setup_linux.sh` and the CI images. That
-work follows the
-[drivelink-tooling skill](../../.claude/skills/drivelink-tooling/SKILL.md),
-and `tools/doctor.py` reports a missing or wrong version.
+tools. Linux takes its Python packages from Ubuntu, which has no jscpd and
+refuses `pip install` outside a virtual environment, so a `dup` profile in
+`tools/setup_linux.sh` runs `pipx install jscpd==5.4.4` (D-19). The wheel
+installs `jscpd` and `cpd` executables (no `python -m jscpd`).
+`tools/validation/workspace.py` finds the binary: `DRIVELINK_JSCPD`, then the
+worktree or machine config, then PATH and Python's scripts folder.
+`tools/doctor.py` reports a missing or wrong version. That work follows the
+[drivelink-tooling skill](../../.claude/skills/drivelink-tooling/SKILL.md).
 
 Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 
 | File | Holds |
 |---|---|
 | `tools/dup/jscpd.json` | The jscpd configuration (§3) |
-| `tools/dup/baseline.json` | jscpd's baseline: one content fingerprint per known copy |
-| `tools/dup/accepted.yaml` | The accepted copies and isolated folder pairs, each with a reason (§5, §6) |
-| `tools/dup/components.yaml` | Path prefixes → component names, for the cross-component tags (§3) |
+| `tools/dup/baseline.yaml` | Every known copy, its key, place, category and reason (§5) |
+| `tools/dup/components.yaml` | Path prefixes → component names for the cross-component tags, and the isolated folder pairs with their reasons (§3) |
+| `tools/dup/README.md` | The commands and file formats |
 
 ## 3. What is scanned and how (D-7, D-8, D-9)
 
@@ -77,49 +80,66 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
   within-component or cross-component, and the reports list the
   cross-component ones first: they usually belong in `protocol/` or another
   shared library. Folder pairs that cannot share code are declared isolated
-  in `accepted.yaml`, with a reason under §6, and `dup.py` passes them to
+  in `components.yaml`, with a reason under §6, and `dup.py` passes them to
   jscpd as `skipIsolated`.
 
 ## 4. Levels (D-3)
 
 | Level | Runs | Clone kinds | Effect |
 |---|---|---|---|
-| PR gate | Every PR whose changes touch scanned code (`validate.py --affected`), and locally | Exact, renamed | Fails on new copies and on a mismatch between the baseline and `accepted.yaml`. SARIF annotations and a job summary |
+| PR gate | Every PR whose changes touch scanned code (`validate.py --affected`), and locally | Exact, renamed | Fails on a new or grown copy and on a stale baseline entry. SARIF annotations and a job summary |
 | Nightly | `main`, `dup.yml` | Adds near-miss: gapped copies (`maxGapLines`) and similar functions (`similarity`) | Reports only; lists expired temporary entries |
 | Deep | Weekly on `main`, or dispatched by anyone | Adds semantic (the embedding model, cached in CI) | Reports only, the trend over time, and an update to the tracking issue |
 
 `tools/dup.py gate | nightly | deep` runs a level locally with the same
-settings as CI, and `tools/dup.py update` refreshes the baseline (§5).
+settings as CI; `tools/dup.py update` and `accept` change the baseline
+(§5). The baseline covers the gate's kinds only; the near-miss and semantic
+copies of the other levels are reported, not gated.
 
-## 5. The PR gate (D-4, D-5)
+## 5. The PR gate (D-18, D-20)
 
-- **Baseline**: jscpd's own. Each copy is fingerprinted by its tokens, not
-  its line numbers, so moving or re-indenting code keeps it known, and a
-  change inside a copy makes it new. The gate runs with
-  `--baseline tools/dup/baseline.json --fail-on-new-clones`.
-- **Stale entries fail**: the gate fails when a baseline entry no longer
-  matches any copy, and prints the `tools/dup.py update` command. A removed
-  copy therefore leaves the baseline in the same PR and can't come back
-  unnoticed.
-- **Accepted copies**: every baseline entry needs an entry in
-  `accepted.yaml`, and every entry needs a copy. Each entry holds the files,
-  the category (§6), the reason, and the measurement or tracking issue its
-  category needs. `update` adds new copies to the baseline only when they
-  have entries, so accepting a copy is a visible change to two files that
-  review sees. There are no inline `jscpd:ignore` markers.
-- **First baseline**: X1a records today's copies. Their entries get the
-  category `existing` ("not yet reviewed"), which only the first baseline
-  may use. A reduction phase either removes such a copy or gives it a real
-  category.
+jscpd's own baseline stores only token fingerprints and counts, and no
+report exposes them, so a reason can't be tied to its entries. `dup.py`
+keeps its own baseline instead.
+
+- **Baseline**: `tools/dup/baseline.yaml`, one entry per known copy:
+  - the key: jscpd's SARIF `jscpdCloneHash/v1`, a hash of both copies'
+    whole lines, independent of paths and of which copy comes first;
+  - both files and line ranges (forward-slash paths), the kind and the
+    token count;
+  - the category (§6) and the reason;
+  - a measurement or explicit reasoning for per-MCU hot-path copies, and
+    an issue and expiry condition for temporary ones.
+- **Matching** (one jscpd run with the JSON and SARIF reporters):
+  - a scanned copy whose key is in the baseline is known;
+  - a copy with an unknown key that overlaps an entry's file pair and
+    lines, with no more tokens than recorded, is known but out of date:
+    the gate passes and says so (an edit inside a copy changes its key);
+  - anything else is new, or grown when it overlaps an entry with more
+    tokens: the gate fails;
+  - an entry that nothing matches is stale: the gate fails, so a removed
+    copy leaves the baseline in the same PR and can't come back unnoticed.
+- **Commands**:
+  - `tools/dup.py update` drops stale entries and refreshes out-of-date
+    ones (key, lines, tokens), keeping their category and reason;
+  - `tools/dup.py accept` adds a new copy with its category, reason and
+    the fields its category needs. Accepting duplication is therefore a
+    visible baseline change that review sees. There are no inline
+    `jscpd:ignore` markers.
+- **First baseline**: X1a records today's copies with the category
+  `existing` ("not yet reviewed"). `accept` refuses `existing`, so only the
+  first baseline has it. A reduction phase either removes such a copy or
+  gives it a real category. The summary shows how many remain.
 - **CI**: the `dup` check is registered in `tools/validation/checks.py`
-  with every scanned path, `tools/dup*` and the pinned version as inputs,
-  so `--affected` selects it for any code change. The CI job uploads the
-  SARIF to GitHub code scanning and writes the job summary.
+  with every scanned path, `tools/dup*` and the pin as inputs, so
+  `--affected` selects it for any code change. Its own CI job installs the
+  pin with `pip`, runs the check, uploads the SARIF to GitHub code scanning
+  and writes the job summary (D-19).
 
 ## 6. Acceptable duplication (D-6)
 
-X1a writes this policy into `docs/development.md`. A copy may stay, with
-an `accepted.yaml` entry, when it is one of these:
+X1a writes this policy into `docs/development.md`. A copy may stay, as a
+baseline entry with its category, when it is one of these:
 
 - **Per-MCU hot-path code**, where sharing it would break a measured
   performance, memory or build constraint, or where the entry states the
@@ -139,16 +159,19 @@ an `accepted.yaml` entry, when it is one of these:
   run lists expired entries. The PR gate doesn't fail on dates, so a
   deadline passing never blocks unrelated PRs.
 
-## 7. Reports (D-10)
+## 7. Reports (D-10, D-21)
 
 Each level writes both reports under `build/dup/<level>/` locally and as
 CI artifacts.
 
-- **For agents**: jscpd's `ai` text (paths and line ranges, no code),
-  grouped by component with cross-component copies first. Alongside it,
+- **For agents**: `dup.py` renders compact `ai`-style lines
+  (`path:lines ~ path:lines`, kind, tokens, state; no code) grouped by
+  component, cross-component copies first. jscpd's own `ai` reporter knows
+  neither components nor baseline categories. Alongside it,
   `dup-report.json` lists every copy with its kind, size, files, line
-  ranges, component tags and baseline state (new, known, accepted
-  category). Agents read the text first and query the JSON for details.
+  ranges, component tags and baseline state (new, grown, known, out of
+  date, with its category). Agents read the text first and query the JSON
+  for details.
 - **For the user**:
   - SARIF annotations on the PR diff (GitHub code scanning; the repo is
     public, so it is free);
@@ -216,7 +239,7 @@ at most). X2's plan commit writes them into the [roadmap](roadmap.md) and
   - moves every caller in the same PR and deletes the copies (no shims);
   - keeps behaviour: no change to the wire, a safety rule, hot-path timing
     or board memory without the user's approval;
-  - shrinks the baseline and `accepted.yaml` in the same PR, and gives any
+  - shrinks the baseline in the same PR, and gives any
     `existing` entry it keeps a real category.
 
 ## 12. Facts
@@ -255,17 +278,46 @@ releases page), read on 2026-12-18:
   command line.
 - **No QML format**: `--formats-exts "javascript:qml"` maps the extension.
 
+From jscpd's source (`rust/crates/cpd-reporter/src/baseline.rs`,
+`json_reporter.rs`, `sarif.rs`, `shared.rs`, `codeclimate.rs`,
+`rust/crates/cpd/src/options.rs`, `cli.rs`, `main.rs`,
+`rust/scripts/build-pypi-wheels.py`) and PyPI, read on 2026-12-18:
+
+- **Baseline file**: `{"version": 2, "fingerprints": {"<16 hex>": count}}`,
+  with no paths, kinds or lines. `--update-baseline` rewrites it from the
+  current scan and prints how many fingerprints were added and removed. It
+  lists no stale entries.
+- **No report exposes the version 2 fingerprint.** The JSON report's
+  duplicates hold `format`, `lines`, `fragment` (copy A's text), `tokens`,
+  `firstFile`/`secondFile` (`name`, `start`, `end`, `startLoc`, `endLoc`),
+  `isNew`, `kind`, and `similarity`/`method` for near-miss copies. Its
+  `statistics` block carries `total` and per-`formats` counts.
+- **SARIF** gives each copy `partialFingerprints["jscpdCloneHash/v1"]`
+  (also `properties.clone_hash`): a 16-hex hash of both copies' whole
+  lines, independent of their order. Copy A is the result's location and
+  copy B its `relatedLocations[0]`. This is the key `dup.py` uses (D-18).
+  The codeclimate fingerprint mixes that hash with a path and line, so it
+  isn't stable.
+- **Config file**: camelCase keys, unknown keys not rejected. `skipIsolated`
+  (folder groups), `formatsExts` (the CLI string syntax),
+  `ignoreIdentifiers` (`true`/`"consistent"`/`"blind"`), `maxGapLines`,
+  `similarity`, `kind`, `history`, `reporters`, `output`, `ignore`,
+  `failOnNewClones` and `minTokens`/`minLines` are all accepted.
+- **Gate kinds**: `--fail-on-new-clones` counts the clones the run keeps,
+  which `--kind` filters (inferred from `main.rs`; the filter itself is in
+  `cpd-finder`).
+- **PyPI**: 5.4.4 has wheels for Windows x64 and arm64, Linux x64 and
+  arm64 (manylinux 2.17 and 2.34, musllinux 1.2) and macOS. The wheel
+  installs the `jscpd` and `cpd` executables and no Python package.
+
 **Open, for X1a** (a run on this repo; recorded here with the result):
-- the JSON report's exact schema;
-- the baseline file's schema, and how `dup.py` ties each `accepted.yaml`
-  entry to its fingerprint and spots stale entries;
-- whether the extension mapping and `skipIsolated` work from the config
-  file or only on the command line;
-- that the PyPI wheels install on Windows x64 and on Linux x64 and arm64
-  (pushes to `main` run both architectures);
+- whether the SARIF key stays the same when only whitespace or comments
+  change inside a copy (whole lines are hashed);
+- whether the extension mapping works from the config file for `.qml`, and
+  how noisy QML scanned as JavaScript is;
+- that renamed copies get a SARIF key like exact ones;
 - the minimum size;
-- the gate's run time on the whole repo;
-- the noise level of QML scanned as JavaScript.
+- the gate's run time on the whole repo.
 
 **Open, for X1b**:
 - the run time and memory of the nightly and deep levels on a hosted

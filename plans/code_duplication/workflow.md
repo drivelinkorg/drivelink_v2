@@ -19,8 +19,8 @@ what this initiative adds. Each phase branches
 
 - [design.md](design.md), all of it, in every phase.
 - Once X1a has merged: the duplication section of
-  [docs/development.md](../../docs/development.md) (the gate, the baseline,
-  `accepted.yaml` and the acceptable categories).
+  [docs/development.md](../../docs/development.md) (the gate, the baseline
+  and the acceptable categories) and `tools/dup/README.md`.
 - For X1a and X1b: the
   [drivelink-tooling skill](../../.claude/skills/drivelink-tooling/SKILL.md).
 - For a reduction phase: the `CLAUDE.md` and README of every area it
@@ -47,11 +47,11 @@ yet is deferred to the [hardware checklist](../hardware-checklist.md).
   first (D-17).
 - No shims: every caller of the old copies moves to the shared code in the
   same PR, and the copies are deleted (D-17).
-- The baseline and `accepted.yaml` change only together, through
-  `python tools/dup.py update`. A new entry has a category from design §6
-  and its reason; per-MCU hot-path entries carry the measurement or the
-  explicit reasoning, and temporary entries carry an issue and an expiry
-  condition (D-5, D-6).
+- `tools/dup/baseline.yaml` changes only through `python tools/dup.py
+  update` (stale and out-of-date entries) and `accept` (a new copy). A new
+  entry has a category from design §6 and its reason; per-MCU hot-path
+  entries carry the measurement or the explicit reasoning, and temporary
+  entries carry an issue and an expiry condition (D-6, D-18).
 - Never edit generated outputs to remove a copy; change the generator or
   its definitions (D-7).
 - Agents act on duplication found by CI in their own task; they don't

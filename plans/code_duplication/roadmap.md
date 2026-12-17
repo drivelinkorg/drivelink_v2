@@ -19,49 +19,38 @@ user's PC) (D-15, [workflow](workflow.md#parts)).
 
 ## X1a — The tool and the PR gate
 
-**Scope:**
-- Settle the X1a facts in design §12 with a run on this repo, and record
-  them. Ask any choice they raise as a decision (D-18 onward), including
-  the minimum size, with the counts for each size tried.
-- jscpd 5.4.4 in `tools/requirements-dev.txt`. Add an install step to
-  `tools/setup_linux.sh` and the CI images, and a version check to
-  `tools/doctor.py` (drivelink-tooling skill).
-- `tools/dup/`: `jscpd.json`, `components.yaml`, the first `baseline.json`
-  and `accepted.yaml` (today's copies as `existing`) (design §2–§5).
-- `tools/dup.py`:
-  - `gate`, `nightly` and `deep` levels, with the same settings locally
-    and in CI;
-  - `update`;
-  - the baseline/`accepted.yaml` match and the stale-entry failure;
-  - component tags;
-  - the agent report (`ai` text and `dup-report.json`) and the Markdown
-    summary (design §7).
-- The `dup` check in `tools/validation/checks.py` and `plans.py`. Its CI
-  job uploads the SARIF and writes the job summary.
-- `docs/development.md`: the gate, the commands, how the baseline and
-  `accepted.yaml` change, and the policy on acceptable duplication
-  (design §6). The `tools/dup/` README.
-- pytest tests on canned jscpd output, covering:
-  - component tagging;
-  - the baseline/`accepted.yaml` match (new, stale, missing entry, orphan
-    entry);
-  - `update`;
-  - both reports.
-- The PR's handoff gives the first gate report (exact and renamed copies)
-  per component.
+**Plan:** [phase-x1a.md](phase-x1a.md).
 
-**Part 1 (cloud):** everything above except the Windows steps. Linux
-install, tests, and the gate run on Linux.
+**Scope:**
+- Settle the X1a facts in design §12 with a run on this repo, and pick
+  the minimum size with the user (D-22).
+- jscpd 5.4.4: the pin, the `setup_linux.sh dup` profile (pipx), the
+  `workspace.py` item and the doctor line (D-19).
+- `tools/dup/`: `jscpd.json`, `components.yaml`, `README.md`, and the
+  first `baseline.yaml` with today's copies as `existing` (D-18, D-20).
+- `tools/dup.py`:
+  - the `gate`, `nightly` and `deep` levels;
+  - matching against the baseline (known, out of date, new, grown,
+    stale);
+  - the `update` and `accept` commands;
+  - the agent text, `dup-report.json` and the Markdown summary (D-21).
+- The `dup` validate check and its own CI job, with the SARIF upload and
+  the job summary.
+- `docs/development.md`: the gate, the commands and the
+  acceptable-duplication policy.
+- The PR's Handoff holds the first report per component.
+
+**Part 1 (cloud):** steps 1–9 of the plan, checked on Linux.
 
 **Part 2 (PC):**
-- `pip install -r tools/requirements-dev.txt` and `tools/doctor.py` on
-  Windows;
-- `python tools/validate.py --only dup` once on Windows;
-- check that the report paths and the SARIF look right from Windows.
+- install and run doctor on Windows and in WSL;
+- the one-time Windows run of `dup`;
+- identical baselines on Windows and Linux;
+- a manual proof of the gate's outcomes.
 
-**Depends on:** nothing.
+**Depends on:** Plan.
 
-**Gate:** `ci:full` (a new check, the CI images and setup change). The
+**Gate:** `ci:full` (a new check, a new CI job, setup changes). The
 Windows run in Part 2. No bench.
 
 ---
@@ -70,6 +59,8 @@ Windows run in Part 2. No bench.
 
 **Scope:**
 - Settle the X1b facts in design §12.
+- Run the `nightly` and `deep` presets of `tools/dup.py` (built in X1a)
+  for real.
 - `.github/workflows/dup.yml` (design §8):
   - nightly and weekly runs on `main`, plus `workflow_dispatch`;
   - the nightly level (near-miss) and the deep level (semantic, with the
