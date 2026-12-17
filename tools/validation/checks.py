@@ -1,4 +1,5 @@
 """Check registry, input pathspecs, and check selection."""
+import dup
 import s3_images
 
 from . import config, plans
@@ -35,6 +36,14 @@ H723_INPUTS = (
     'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
 )
 
+# What the duplication gate scans: every file in a format jscpd reads, less the
+# vendored and generated folders tools/dup/jscpd.json ignores, and its own files.
+DUP_OWN_INPUTS = ('tools/dup.py', 'tools/dup', 'tools/tests/dup', 'tools/requirements-dev.txt')
+DUP_INPUTS = (
+    *(f':(glob)**/*{suffix}' for suffix in dup.SCANNED_SUFFIXES), *DUP_OWN_INPUTS,
+    *(f':(exclude){folder}' for folder in dup.ignored_folders() if not folder.startswith(DUP_OWN_INPUTS)),
+)
+
 # The workspace.py items each check builds with (their paths join the pass fingerprint).
 QT_KIT = ('qt.root', 'qt.tools')
 HOST_WIN_TOOLS = (*QT_KIT, 'qt.lld')  # the linker joins the fingerprint: lld or GNU ld
@@ -53,6 +62,8 @@ CHECKS = [
                          # H723 pin test the WeAct board, its MCU and the vendor pin data
                          'hwcaps/defs/boards', 'hwcaps/defs/mcus', 'tools/hwcaps/stm32_xml.py',
                          'vendor/stm32_open_pin_data')),
+    config.Check('dup', 'duplication gate: jscpd against tools/dup/baseline.yaml, and its tests', plans.plan_dup,
+                 inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),
     config.Check('guide', 'user guide build, search, links and unit tests', plans.plan_guide, reads_docs=True,
                  inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/guide.py', 'tools/s3_images.py',
                          'tools/version.py',

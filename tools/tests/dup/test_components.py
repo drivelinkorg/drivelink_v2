@@ -30,6 +30,10 @@ class RepositoryTest(unittest.TestCase):
         self.assertFalse([path for path in files if '/gen/' in path and path.startswith(('protocol/', 'hwcaps/'))])
         self.assertNotIn('host/gui/theme/Theme.qml', files)
 
+    def test_the_config_ignores_the_dup_test_data(self):
+        # data/tree holds the integration test's deliberate copies
+        self.assertFalse([path for path in dup.scanned_files(PATHS) if path.startswith('tools/tests/dup/data/')])
+
     def test_isolated_pairs_have_reasons(self):
         for a, b, reason in dup.load_components(PATHS).isolated:
             self.assertTrue(reason, (a, b))

@@ -1,0 +1,59 @@
+"""The dup check: its plan, its inputs and its CI job."""
+from pathlib import Path
+import re
+import unittest
+from unittest import mock
+
+from . import _helpers  # noqa: F401  (puts tools/ on sys.path)
+from validation import checks, ci_affected, config, plans, workspace
+
+
+class DupPlanTest(unittest.TestCase):
+    def test_missing_jscpd_makes_the_check_unavailable_with_the_install_command(self):
+        with mock.patch.object(workspace, 'require', side_effect=workspace.WorkspaceError('jscpd not found; fix')):
+            with self.assertRaisesRegex(config.Unavailable, 'jscpd not found; fix'):
+                plans.plan_dup(1)
+
+    def test_a_wrong_version_is_unavailable_too(self):
+        with mock.patch.object(workspace, 'require', return_value=Path('/opt/jscpd')), \
+                mock.patch.object(workspace, 'jscpd_version', return_value='5.0.0'):
+            with self.assertRaises(config.Unavailable) as caught:
+                plans.plan_dup(1)
+        self.assertIn('reports 5.0.0, not jscpd 5.4.4', str(caught.exception))
+        self.assertIn('pip install jscpd==5.4.4', str(caught.exception))
+
+    def test_the_tests_run_before_the_gate_with_the_found_program(self):
+        with mock.patch.object(workspace, 'require', return_value=Path('/opt/jscpd')), \
+                mock.patch.object(workspace, 'jscpd_version', return_value=workspace.JSCPD_VERSION):
+            tests, gate = plans.plan_dup(1)
+        self.assertEqual(tests.argv[1:], ['-m', 'unittest', 'discover', '-s', 'tools/tests/dup'])
+        self.assertEqual(tests.env['DRIVELINK_JSCPD'], str(Path('/opt/jscpd')))
+        self.assertEqual(gate.argv[1:], ['tools/dup.py', 'gate', '--jscpd', str(Path('/opt/jscpd'))])
+
+
+class DupCheckTest(unittest.TestCase):
+    def test_the_check_reads_scanned_code_and_its_own_files(self):
+        check = {c.name: c for c in checks.CHECKS}['dup']
+        self.assertEqual(check.toolchain, ('dup.jscpd',))
+        for spec in ('tools/dup.py', 'tools/dup', 'tools/tests/dup', 'tools/requirements-dev.txt',
+                     ':(glob)**/*.cpp', ':(glob)**/*.qml', ':(exclude)vendor'):
+            self.assertIn(spec, check.inputs)
+        self.assertNotIn(':(exclude)tools/tests/dup/data', check.inputs)
+        self.assertEqual(ci_affected.CI_JOBS['dup'], config.CiJob(('dup',)))
+
+    def test_the_ci_job_runs_the_check_and_publishes_its_reports(self):
+        text = (config.ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        job = re.search(r'\n  dup:\n(.*?)(?=\n  [a-z][\w-]*:\n|\Z)', text, re.S).group(1)
+        self.assertIn("jobs['dup']", job)
+        self.assertIn('python -m pip install -r tools/requirements-dev.txt', job)
+        self.assertIn('python tools/validate.py --only dup', job)
+        self.assertIn('build/dup/gate/summary.md >> "$GITHUB_STEP_SUMMARY"', job)
+        self.assertIn('github/codeql-action/upload-sarif', job)
+        self.assertIn('actions/upload-artifact', job)
+        # Only this job may write code scanning results.
+        self.assertEqual(text.count('security-events: write'), 1)
+        self.assertIn('security-events: write', job)
+
+
+if __name__ == '__main__':
+    unittest.main()

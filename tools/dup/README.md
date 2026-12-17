@@ -38,7 +38,7 @@ Each level writes under `build/dup/<level>/`:
 
 | File | Holds |
 |---|---|
-| `jscpd.json` | jscpd's settings: formats (`.qml` read as JavaScript), mode `weak`, `ignoreIdentifiers: consistent`, 50 tokens and 5 lines (D-22), the ignored vendored and generated code |
+| `jscpd.json` | jscpd's settings: formats (`.qml` read as JavaScript), mode `weak`, `ignoreIdentifiers: consistent`, 50 tokens and 5 lines (D-22), the ignored vendored and generated code and this tool's test data |
 | `components.yaml` | Path prefixes and their component names, and the isolated folder pairs with their reasons (passed to jscpd as `skipIsolated`) |
 | `baseline.yaml` | Every known copy group, its category and reason |
 

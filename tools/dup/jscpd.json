@@ -17,7 +17,8 @@
     "hwcaps/boards/*.cpp",
     "hwcaps/mcus/*.cpp",
     "host/gui/theme/Theme.qml",
-    "host/data/planning.json"
+    "host/data/planning.json",
+    "tools/tests/dup/data/**"
   ],
   "reporters": ["json", "sarif"],
   "absolute": false,

@@ -284,6 +284,13 @@ def tracked_files(root):
                   for folder, _, names in os.walk(root) for name in names)
 
 
+def ignored_folders(paths=None):
+    """The folders jscpd.json ignores whole (`<folder>/**` with no other wildcard), for validate.py's inputs."""
+    config = load_config(paths or Paths())
+    return [pattern[:-3] for pattern in config.get('ignore', [])
+            if pattern.endswith('/**') and not any(ch in pattern[:-3] for ch in '*?[')]
+
+
 def scanned_files(paths, config=None, files=None):
     """The tracked files in a scanned format that jscpd.json doesn't ignore."""
     config = load_config(paths) if config is None else config
