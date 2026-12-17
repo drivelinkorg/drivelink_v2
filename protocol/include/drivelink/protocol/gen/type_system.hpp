@@ -46,6 +46,8 @@ inline constexpr uint16_t kLinkBaud = 0x0030;
 inline constexpr uint16_t kLinkTxPin = 0x0031;
 /// param link.rx_pin: Serial link RX pin; a pin change reverts after 120 s unless a host confirms it
 inline constexpr uint16_t kLinkRxPin = 0x0032;
+/// param link.transport: Host link transport; a change reverts after 120 s unless a host on the new transport confirms it
+inline constexpr uint16_t kLinkTransport = 0x0033;
 
 // Retired ids, never reused: 0x0001 control.rate_hz, 0x0002 sensor.rate_hz, 0x0022 diag.stack_log_s
 
@@ -60,9 +62,13 @@ inline constexpr std::array<EnumValue, 8> kValues0030{{
     {"baud_2000000", 6},
     {"baud_3000000", 7},
 }};
+inline constexpr std::array<EnumValue, 2> kValues0033{{
+    {"uart", 1},
+    {"usb_cdc", 2},
+}};
 } // namespace detail
 
-inline constexpr std::array<ItemDesc, 15> kItems{{
+inline constexpr std::array<ItemDesc, 16> kItems{{
     ItemDesc{
         .id = 0x0003,
         .kind = ItemKind::Param,
@@ -357,6 +363,26 @@ inline constexpr std::array<ItemDesc, 15> kItems{{
         .has_min = false,
         .has_max = false,
         .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0033,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
+        .name = "link.transport",
+        .unit = "",
+        .description = "Host link transport; a change reverts after 120 s unless a host on the new transport confirms it",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000001,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0033,
         .ref = nullptr,
         .runs_in = ActionPlacement::None,
         .args = {},

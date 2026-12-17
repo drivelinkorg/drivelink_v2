@@ -20,13 +20,13 @@ TIMEOUT_KIND, REJECTED_KIND = 1, 3  # drivelink::ErrorKind
 
 
 class LinkScenario:
-    def __init__(self, args, root, pty):
+    def __init__(self, args, root, pty, board=None):
         self.args, self.root, self.pty = args, root, pty
         self.scenario, self.sequence = Path(root) / 'scenario', 0
 
         self.scenario.write_text('')
         self.extra = ('--link-trial-ms', str(TRIAL_MS), '--scenario-file', self.scenario,
-                      *(('--pty',) if pty else ()))
+                      *(('--pty',) if pty else ()), *(('--board', board) if board else ()))
         self.vdev = Vdev(args.vdev, *self.extra, state=self.root / 'state')
 
     @property
@@ -298,6 +298,27 @@ def check_pins(device):
     assert device.state().text('RUNNING') == '921600 43 44'
 
 
+def check_transport(device):
+    """TCP, the WeAct H723 (D-169): USB CDC by default, a UART option on PD8/PD9 (56/57)."""
+    out = device.state()
+    assert out.text('RUNNING_TRANSPORT') == out.text('NEXT_TRANSPORT') == 'usb_cdc', out.all
+    assert out.text('RUNNING') == '921600 56 57', out.all
+    # Confirmed: the UART runs, the next boot runs it, and no trial is left.
+    out = trial(device, 921600, (56, 57), options=('--transport', 'uart'))
+    assert out.outcomes()[-1] == 'Confirmed', out.all
+    assert out.text('RUNNING_TRANSPORT') == out.text('NEXT_TRANSPORT') == 'uart', out.all
+    assert out.text('TRIAL') == '0', out.all
+    device.restart()
+    assert device.state().text('RUNNING_TRANSPORT') == 'uart'
+    # Back to USB, not confirmed: it runs on trial, then the UART returns.
+    out = trial(device, 921600, (56, 57), command='watch', options=('--transport', 'usb_cdc'))
+    assert out.outcomes()[0] == 'Unconfirmed' and out.outcomes()[-1] == 'Reverted', out.all
+    assert out.text('RUNNING_TRANSPORT') == out.text('NEXT_TRANSPORT') == 'uart', out.all
+    # A rate change on a USB link is no change of wiring: the short trial.
+    out = trial(device, 921600, (56, 57), options=('--transport', 'usb_cdc'))
+    assert out.outcomes()[-1] == 'Confirmed' and out.text('RUNNING_TRANSPORT') == 'usb_cdc', out.all
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--probe', required=True)
@@ -315,6 +336,11 @@ def main():
                     check_rates(device)
                     check_pins(device)
         print('PASS', 'PTY' if pty else 'TCP', flush=True)
+    with tempfile.TemporaryDirectory(prefix='drivelink-link-') as root:
+        device = LinkScenario(args, Path(root), False, board='weact_mini_stm32h723')
+        with device.vdev:
+            check_transport(device)
+    print('PASS', 'TCP transport', flush=True)
 
 
 if __name__ == '__main__':

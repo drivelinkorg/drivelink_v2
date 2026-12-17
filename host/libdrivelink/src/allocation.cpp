@@ -359,9 +359,9 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
         {
             return std::unexpected(ConfigIssues{{"planning.offline_link_pins", "offline link pins apply only without a live snapshot"}});
         }
-        if (!hw::usesUartLink(*board))
+        if (!hw::offersUartLink(*board))
         {
-            return std::unexpected(ConfigIssues{{"planning.offline_link_pins", "board does not use a UART host link"}});
+            return std::unexpected(ConfigIssues{{"planning.offline_link_pins", "board offers no UART host link"}});
         }
         if (!hw::isValidUartLink(*board, options.offline_link_pins->tx, options.offline_link_pins->rx))
         {
@@ -429,19 +429,17 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
     auto &main = domains.emplace("", AllocationDomain{*board, {}, {}, {}, hw::pin_group::kAll}).first->second;
     // Online, the device says which of the board's pin groups it closed at boot.
     if (options.snapshot) { main.closed_groups = metadata.info.closed_groups; }
-    if (hw::usesUartLink(*board))
+    // The UART link's pins: online those of the running and the next link,
+    // each where it is a UART link; offline the board's default link, or the
+    // pins `offline_link_pins` names (a UART link). A USB link's stay module
+    // pins (D-169).
+    if (hw::offersUartLink(*board))
     {
-        if (options.snapshot && !metadata.info.usbLink())
+        if (options.snapshot)
         {
-            for (const auto *params : {&metadata.system_params, &metadata.pending_system_params})
-            {
-                for (const auto id : {defs::system::kLinkTxPin, defs::system::kLinkRxPin})
-                {
-                    if (const auto *pin = lookup(*params, id)) { main.reserved.insert(static_cast<uint8_t>(valueBits(*pin))); }
-                }
-            }
+            for (const auto pin : uartLinkPins(metadata)) { main.reserved.insert(pin); }
         }
-        else if (!options.snapshot)
+        else if (options.offline_link_pins || board->link_transport == hw::LinkTransport::Uart)
         {
             const auto tx = options.offline_link_pins ? options.offline_link_pins->tx : board->link_tx_pin;
             const auto rx = options.offline_link_pins ? options.offline_link_pins->rx : board->link_rx_pin;

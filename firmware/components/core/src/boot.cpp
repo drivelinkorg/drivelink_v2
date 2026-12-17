@@ -23,7 +23,8 @@ SafeModeDecision countBoot()
     return safe;
 }
 
-BootPlan loadBoot(core_os::KvStore &store, SafeModeDecision safe, const drivelink::hwcaps::Board &board)
+BootPlan loadBoot(core_os::KvStore &store, SafeModeDecision safe, const drivelink::hwcaps::Board &board,
+                  bool recovery)
 {
     BootPlan plan;
     plan.store = &store;
@@ -33,8 +34,16 @@ BootPlan loadBoot(core_os::KvStore &store, SafeModeDecision safe, const drivelin
     plan.config = persist::loadConfig(store);
     const size_t after = core_os::freeInternalBytes();
     plan.loaded_bytes = (before > after) ? before - after : 0U;
-    plan.link = bootLink(store, safe.safe_mode || core_os::otaImageUnconfirmed(), board, plan.closed_pin_groups);
+    plan.link = bootLink(store, safe.safe_mode || core_os::otaImageUnconfirmed(), board, plan.closed_pin_groups,
+                         recovery);
     return plan;
+}
+
+bool linkTrialAbandoned(const Core *core, bool trial, int64_t start_us, int64_t now_us, const LinkTrialTimes &times)
+{
+    constexpr int64_t kMarginUs = 10'000'000;
+    const int64_t deadline_us = start_us + (static_cast<int64_t>(times.pins_ms) * 1000) + kMarginUs;
+    return trial && (core == nullptr || core->linkTrialActive()) && now_us >= deadline_us;
 }
 
 BootPlan prepareBoot(core_os::KvStore &store, const drivelink::hwcaps::Board &board)
@@ -69,11 +78,10 @@ CoreConfig bootConfig(const BootPlan &plan, const CoreConfig &base)
     CoreConfig config = withSystemSettings(base, runningSystemValues(plan, *base.system_type));
     config.saved_entries = plan.config.instances.size();
     config.closed_pin_groups = plan.closed_pin_groups;
-    // Besides the running link's pins, the ones a later boot may come up on.
-    if (drivelink::hwcaps::usesUartLink(*base.board)) {
-        config.closed_pins |= plan.link.records.confirmed.pins();
-        config.closed_pins |= plan.link.next().pins();
-    }
+    // Besides the running link's pins, the ones a later boot may come up on
+    // (a USB link has none).
+    config.closed_pins |= plan.link.records.confirmed.pins();
+    config.closed_pins |= plan.link.next().pins();
     return config;
 }
 

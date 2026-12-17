@@ -505,21 +505,39 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
     transport = link["transport"]
     if transport not in transports:
         fail(lw, f"unknown transport {transport!r}")
+    # `uart: {tx, rx}` is the board's UART link: its default link on a uart
+    # board, a UART option a saved link setting can switch to on a usb_cdc
+    # board (D-169). The pins are the factory UART link pins either way.
     link_tx = link_rx = None
-    if transport == "uart":
-        if set(link) != {"transport", "tx", "rx"}:
-            fail(lw, "uart needs exactly 'transport', 'tx' and 'rx'")
-        link_tx = _board_pin(lw, pins_by_name, link["tx"])["code"]
-        link_rx = _board_pin(lw, pins_by_name, link["rx"])["code"]
+    if set(link) - {"transport", "uart"}:
+        fail(lw, f"unknown keys: {sorted(set(link) - {'transport', 'uart'})}")
+    if transport == "uart" and "uart" not in link:
+        fail(lw, "a uart link needs 'uart: {tx, rx}'")
+    if "uart" in link:
+        uw = f"{lw}.uart"
+        if transport not in MAIN_TRANSPORTS:
+            fail(uw, f"{transport} offers no UART link; mark its pins 'link_only'")
+        uart = link["uart"]
+        if not isinstance(uart, dict) or set(uart) != {"tx", "rx"}:
+            fail(uw, "must be a mapping with exactly 'tx' and 'rx'")
+        tx_pin = _board_pin(uw, pins_by_name, uart["tx"])
+        rx_pin = _board_pin(uw, pins_by_name, uart["rx"])
+        link_tx, link_rx = tx_pin["code"], rx_pin["code"]
         if link_tx == link_rx:
-            fail(lw, "tx and rx must differ")
-    elif set(link) != {"transport"}:
-        fail(lw, f"{transport} takes no pins here; mark its pins 'link_only'")
+            fail(uw, "tx and rx must differ")
+        if not mcu["gpio_matrix"]:
+            tx_units = {af["unit"] for af in tx_pin["alt_funcs"] if af["fn"] == "uart_tx"}
+            rx_units = {af["unit"] for af in rx_pin["alt_funcs"] if af["fn"] == "uart_rx"}
+            if not tx_units & rx_units:
+                fail(uw, f"{uart['tx']} TX and {uart['rx']} RX are on no common UART")
+        for code, pin_name in ((link_tx, uart["tx"]), (link_rx, uart["rx"])):
+            if overlay_flags(code) & PIN_FLAGS["reserved"]:
+                fail(uw, f"{pin_name} is reserved")
     link_only = {c for c, o in overlays.items() if o["flags"] & PIN_FLAGS["link_only"]}
     if transport == "uart" and link_only != {link_tx, link_rx}:
         fail(lw, "the uart tx and rx pins must be exactly the 'link_only' pins")
     if transport in ("none", "usb_cdc") and link_only:
-        fail(lw, f"{transport} has no pins, so no pin may be 'link_only'")
+        fail(lw, f"{transport} has no pins, so no pin may be 'link_only' (a UART option's pins stay module pins)")
     slave_pins = {"spi_slave": 4, "i2c_slave": 2}  # CS/MOSI/SCLK/MISO; SDA/SCL
     if transport in slave_pins and len(link_only) != slave_pins[transport]:
         fail(lw, f"{transport} needs exactly its {slave_pins[transport]} pins marked 'link_only'")

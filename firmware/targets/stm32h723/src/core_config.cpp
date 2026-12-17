@@ -9,6 +9,7 @@
 #include "core/capture_service.hpp"
 #include "core/core_link.hpp"
 #include "core/group_service.hpp"
+#include "core/link_settings.hpp"
 #include "diag_reporter.hpp"
 #include "drivelink/hwcaps/gen/boards.hpp"
 #include "drivelink/link.hpp"
@@ -47,6 +48,9 @@ core::CoreConfig coreConfig()
     namespace cw = drivelink::protocol::core_wire;
     core::CoreConfig cfg;
     cfg.board = &drivelink::hwcaps::kBoardWeactMiniStm32h723;
+    // The board's link defaults: USB CDC, and the UART option on PD8/PD9 (D-173).
+    static core::SystemTypeStorage system_type;
+    cfg.system_type = &core::systemTypeFor(*cfg.board, system_type);
     cfg.group_entries_cap = cw::groupEntryCapacity(drivelink::protocol::kMaxPayload, core::kMaxGroupEntries);
     cfg.capture_refs_cap = cw::captureRefCapacity(drivelink::protocol::kMaxPayload, core::kMaxCaptureRefs);
     cfg.ram.stream_slot_bytes = drivelink::link::Link::streamSlotBytes(0);

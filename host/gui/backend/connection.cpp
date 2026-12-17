@@ -37,18 +37,23 @@ QString closedPinsText(const DeviceInfo &info) {
     return pins.isEmpty() ? QCoreApplication::translate("LocalConnection","None") : pins.join(QStringLiteral(", "));
 }
 QString formatLink(const LinkSettings &l) {
+    if(!l.uart()) {return QCoreApplication::translate("LocalConnection","USB CDC");}
     return QStringLiteral("%1 baud · TX %2 / RX %3").arg(l.baud).arg(l.tx_pin).arg(l.rx_pin);
 }
 std::optional<LinkSettings> readLink(const std::map<uint16_t,Value> &params) {
     const auto b=params.find(defs::system::kLinkBaud);
     const auto tx=params.find(defs::system::kLinkTxPin);
     const auto rx=params.find(defs::system::kLinkRxPin);
-    if(b==params.end() || tx==params.end() || rx==params.end()) {return std::nullopt;}
+    const auto t=params.find(defs::system::kLinkTransport);
+    if(b==params.end() || tx==params.end() || rx==params.end() || t==params.end()) {return std::nullopt;}
     const auto rate=protocol::linkBaudRate(valueBits(b->second));
-    const auto txv=valueBits(tx->second),rxv=valueBits(rx->second);
-    if(!rate || txv>255 || rxv>255) {return std::nullopt;}
-    return LinkSettings{rate,uint8_t(txv),uint8_t(rxv)};
+    const auto txv=valueBits(tx->second),rxv=valueBits(rx->second),tv=valueBits(t->second);
+    const bool known=tv==uint32_t(hwcaps::LinkTransport::Uart) || tv==uint32_t(hwcaps::LinkTransport::UsbCdc);
+    if(!rate || txv>255 || rxv>255 || !known) {return std::nullopt;}
+    return LinkSettings{rate,uint8_t(txv),uint8_t(rxv),static_cast<hwcaps::LinkTransport>(tv)};
 }
+// A change of transport moves the host: the trial is confirmed from the new one.
+bool transportChange(const LinkSettings &a,const LinkSettings &b) {return a.transport!=b.transport;}
 std::optional<LinkState> snapshotLink(const DeviceSnapshot &s) {
     const auto running=readLink(s.system_params);
     if(!running) {return std::nullopt;}
@@ -1060,7 +1065,8 @@ void LocalConnection::finishClose(bool lost) {
                 m_linkNotReachable=true;
                 m_linkNotReachableOld=formatLink(m_linkExpectation->confirmed);
                 m_linkNotReachableNew=formatLink(m_linkExpectation->trial);
-                m_linkNotReachablePins=!m_linkExpectation->trial.samePins(m_linkExpectation->confirmed);
+                m_linkNotReachablePins=!m_linkExpectation->trial.sameWiring(m_linkExpectation->confirmed);
+                m_linkNotReachableTransport=transportChange(m_linkExpectation->trial,m_linkExpectation->confirmed);
                 m_linkExpectation.reset();
             }
             m_reconnecting=false;clearRebootExpectation();m_linkLost=true;
@@ -1294,7 +1300,10 @@ void LocalConnection::runOp(Op op,const QString &name) {
             if(const auto ls=snapshotLink(*m_snapshot);ls && ls->changed()) {
                 if(auto exp=expectLinkTrial(*ls)) {
                     m_linkExpectation=*exp;
-                    m_linkWaitMs=int(exp->window().count());
+                    // A change of transport never answers on this endpoint:
+                    // wait only for a reboot, then send the user to the new
+                    // one with the trial's time left (D-169).
+                    m_linkWaitMs=transportChange(exp->trial,exp->confirmed) ? m_reconnectWindowMs : int(exp->window().count());
                     m_linkWaitElapsed.restart();
                     m_linkRebootSerial=m_connectionSerial;
                     m_linkRebootGeneration=m_snapshot->generation;
@@ -1400,6 +1409,7 @@ bool LocalConnection::linkChangeStaged() const {
 void LocalConnection::clearLinkTrialState() {
     m_linkExpectation.reset();m_linkOutcome.clear();m_linkConfirmBusy=false;m_linkSettlePending=false;
     m_linkNotReachable=false;m_linkNotReachableOld.clear();m_linkNotReachableNew.clear();m_linkNotReachablePins=false;
+    m_linkNotReachableTransport=false;
     m_linkWaitMs=0;m_linkWaitElapsed.invalidate();m_linkTrialElapsed.invalidate();m_linkTrialBaseMs=0;m_linkTrialGen=0;m_linkSettledGen=0;
 }
 void LocalConnection::dismissLinkOutcome() {
@@ -1422,14 +1432,17 @@ QVariantMap LocalConnection::linkTrial() const {
     out["notReachableOld"]=m_linkNotReachableOld;
     out["notReachableNew"]=m_linkNotReachableNew;
     out["notReachablePins"]=m_linkNotReachablePins;
+    out["notReachableTransport"]=m_linkNotReachableTransport;
     if(!m_linkOutcome.isEmpty()) {
         out["outcome"]=m_linkOutcome.value(QStringLiteral("outcome"));
         out["outcomeText"]=m_linkOutcome.value(QStringLiteral("text"));
         out["outcomeDetail"]=m_linkOutcome.value(QStringLiteral("detail"));
     }
     if(staged) {
-        const bool pins=!ls->next.samePins(ls->running);
+        const bool pins=!ls->next.sameWiring(ls->running);
         out["pinsChanged"]=pins;
+        out["transportChanged"]=transportChange(ls->next,ls->running);
+        out["nextUsb"]=!ls->next.uart();
         out["trialSeconds"]=pins?120:30;
         out["runningText"]=formatLink(ls->running);
         out["nextText"]=formatLink(ls->next);
@@ -1440,7 +1453,9 @@ QVariantMap LocalConnection::linkTrial() const {
         out["nextTx"]=int(ls->next.tx_pin);
         out["nextRx"]=int(ls->next.rx_pin);
     } else if(waiting) {
-        const bool pins=!m_linkExpectation->trial.samePins(m_linkExpectation->confirmed);
+        const bool pins=!m_linkExpectation->trial.sameWiring(m_linkExpectation->confirmed);
+        out["transportChanged"]=transportChange(m_linkExpectation->trial,m_linkExpectation->confirmed);
+        out["nextUsb"]=!m_linkExpectation->trial.uart();
         const int window=m_linkWaitOverrideMs>0?m_linkWaitOverrideMs:m_linkWaitMs;
         const int elapsed=m_linkWaitElapsed.isValid()?int(m_linkWaitElapsed.elapsed()):0;
         const int remaining=std::max(0,window-elapsed);
@@ -1456,7 +1471,8 @@ QVariantMap LocalConnection::linkTrial() const {
         out["nextTx"]=int(m_linkExpectation->trial.tx_pin);
         out["nextRx"]=int(m_linkExpectation->trial.rx_pin);
     } else if(active && ls) {
-        const bool pins=!ls->running.samePins(ls->next);
+        const bool pins=!ls->running.sameWiring(ls->next);
+        out["transportChanged"]=transportChange(ls->running,ls->next);
         const int elapsed=m_linkTrialElapsed.isValid()?int(m_linkTrialElapsed.elapsed()):0;
         const int remaining=std::max(0,int(m_linkTrialBaseMs)-elapsed);
         out["pinsChanged"]=pins;

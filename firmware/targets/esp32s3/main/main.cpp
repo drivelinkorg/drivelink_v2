@@ -77,7 +77,7 @@ void initNvs()
 
 /// Open the UART on this boot's link: a trial, else the confirmed link, else the
 /// factory one (`core.LinkReverted` for each link that failed). nullptr when none
-/// opens.
+/// opens. The S3 offers only UART, so every link here is one.
 std::unique_ptr<drivelink::link::Link> openLink(core::LinkBoot &link)
 {
     do {
@@ -126,15 +126,12 @@ std::unique_ptr<core::Core> startCore(core::BootPlan plan)
     return c;
 }
 
-/// A link trial ends in LINK_CONFIRM or in the config task's reboot. This is for
-/// a trial where that task never runs (the core or its link did not start, or it
-/// hangs): nobody could confirm, so go back to the confirmed link.
+/// A trial that no config task can end goes back to the confirmed link
+/// (`core::linkTrialAbandoned()`).
 void guardLinkTrial(const core::Core *core, bool trial)
 {
-    constexpr int64_t kMarginUs = 10'000'000;
-    static const int64_t deadline_us =
-        core_os::nowUs() + (static_cast<int64_t>(core::LinkTrialTimes{}.pins_ms) * 1000) + kMarginUs;
-    if (trial && (core == nullptr || core->linkTrialActive()) && core_os::nowUs() >= deadline_us) {
+    static const int64_t start_us = core_os::nowUs();
+    if (core::linkTrialAbandoned(core, trial, start_us, core_os::nowUs())) {
         core_os::reboot();
     }
 }

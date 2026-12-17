@@ -115,7 +115,7 @@ struct LayoutState {
     std::array<FreqClaim, kMaxFreqClaims> freqs{};
     size_t freq_count = 0;
 
-    LayoutState() noexcept { pin_owner.fill(kNoInstance); }
+    constexpr LayoutState() noexcept { pin_owner.fill(kNoInstance); }
 
     /// Empty the state in place (no temporary on the caller's stack).
     void clear() noexcept

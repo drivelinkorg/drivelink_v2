@@ -52,10 +52,10 @@ phase. The phase's planning stage re-rates it.
 | M10 | STM32 TIM drivers and types on the H723 | 7 | 9 | merged | |
 | M10a | TIM driver, pin types and bare qualification ([plan](phase-m10a.md)) | 7 | 9 | merged | [#294](https://github.com/drivelinkorg/drivelink_v2/pull/294) |
 | M10b | H723 fixture harness: Fixture Protocol v4, measured outputs and encoder ([plan](phase-m10b.md)) | 6 | 7 | merged | [#298](https://github.com/drivelinkorg/drivelink_v2/pull/298) |
-| M11 | H723 buses: I2C and SPI drivers, `bus.i2c`, `imu.bno055`, `bus.spi`, `link.aux` ([plan](phase-m11.md)) | 8 | 7 | in review | [#302](https://github.com/drivelinkorg/drivelink_v2/pull/302) |
+| M11 | H723 buses: I2C and SPI drivers, `bus.i2c`, `imu.bno055`, `bus.spi`, `link.aux` ([plan](phase-m11.md)) | 8 | 7 | merged | [#302](https://github.com/drivelinkorg/drivelink_v2/pull/302) |
 | M12 | Host allocation solver and `config plan` ([plan](phase-m12a.md)) | 9 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249), [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250), [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |
 | M12a | Planning metadata and SDK model ([checklist](phase-m12a.md)) | 7 | 9 | merged | [#249](https://github.com/drivelinkorg/drivelink_v2/pull/249) |
 | M12b | Hybrid allocation solver and diagnostics ([checklist](phase-m12b.md)) | 9 | 9 | merged | [#250](https://github.com/drivelinkorg/drivelink_v2/pull/250) |
 | M12c | `config plan`, configuration integration and guide ([checklist](phase-m12c.md)) | 7 | 8 | merged | [#251](https://github.com/drivelinkorg/drivelink_v2/pull/251) |
 | M13 | GUI pin pickers and auto-assign ([checklist](phase-m13.md)) | 7 | 5 | merged | [#253](https://github.com/drivelinkorg/drivelink_v2/pull/253) |
-| M14 | H723 UART host link | 4 | 4 | planned | |
+| M14 | H723 UART host link, chosen by a saved setting ([plan](phase-m14.md)) | 6 | 5 | in review | [#303](https://github.com/drivelinkorg/drivelink_v2/pull/303) |

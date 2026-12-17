@@ -640,14 +640,8 @@ void Planner::checkLayout()
     checkCount(defs::system::kLimitsLoops, static_cast<size_t>(loops), "loops");
     checkCount(defs::system::kLimitsInstances, nodes.size() - static_cast<size_t>(loops), "instances");
     std::map<uint32_t, std::string> pins;
-    if (!snapshot.info.usbLink()) {
-        for (const auto id : {defs::system::kLinkTxPin, defs::system::kLinkRxPin}) {
-            for (const auto *params : {&snapshot.system_params, &snapshot.pending_system_params}) {
-                const auto pin = rawParam(*params, id);
-                if (pin && *pin != defs::kNoGpio) { pins.emplace(*pin, "the serial link"); }
-            }
-        }
-    }
+    // A USB link's pins stay module pins (D-169).
+    for (const auto pin : uartLinkPins(snapshot)) { pins.emplace(pin, "the serial link"); }
     Graph refs, ticks;
     const auto *board = snapshot.info.matchingBoard();
     for (const auto &[label, node] : nodes)

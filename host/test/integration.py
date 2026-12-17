@@ -31,7 +31,10 @@ def main():
         assert {'system', 'loop', 'actuator.mock'} <= advertised and 'bus.i2c' not in advertised
         assert cli('get', '5:0:3')['typed_values'] == [0]
         assert cli('set', '5:0:3=1', code=5)['detail'] == 62
-        assert cli('set', '0:0:49=42', code=5)['detail'] == 63
+        # The WeAct offers a UART link beside USB (D-169): its settings stage over USB.
+        assert cli('get', '0:0:51')['values'] == [2]  # usb_cdc, the board's default (D-173)
+        assert cli('set', '0:0:49=42')['pending_reboot']
+        cli('discard')
         assert not cli('info')['flags'] & 1
         # JSON field names of diagnostic commands no other CI test reads. The
         # keys belong to the CLI's formatting, so only a CLI change moves them.

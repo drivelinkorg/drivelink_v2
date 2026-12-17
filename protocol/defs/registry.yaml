@@ -143,6 +143,8 @@ wire_enums:
     ChannelConflict: 71
     UnitBusy: 72
     FrequencyConflict: 73
+    # A link.transport the board does not offer (M14, D-169).
+    TransportUnavailable: 74
   ErrorCategory:
     Ok: 0
     Fail: 1

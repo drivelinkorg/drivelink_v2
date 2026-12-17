@@ -69,7 +69,7 @@ Defined in [target_config.hpp](config/target_config.hpp) as `constexpr` `kClockP
 - **HSE:** `25 MHz` (from board config), `PLL1`: `M=5` (5 MHz ref, `Range4To8MHz`), `N=96` (480 MHz VCO, `Wide192To836MHz`), `P=1` (`480 MHz` SYSCLK/CPU), `Q=10` (`48 MHz` USB).
 - **Bus dividers:** `D1CPRE=/1` (480 MHz CPU), `HPRE=/2` (240 MHz AXI/AHB & timers), `D1PPRE/D2PPRE1/D2PPRE2/D3PPRE=/2` (120 MHz APB1–4).
 - **Flash:** `3` wait states (`FLASH_LATENCY_3`) and `WRHIGHFREQ = 3`.
-- **PLL2 (M11, D-163):** `M=5`, `N=160` (800 MHz VCO), `P=Q=10`: the `80 MHz` kernel clock of `SPI1/2/3` (`PLL2P`) and `SPI4/5` (`PLL2Q`), so a `bus.spi` reaches 10 MHz at /8 and 40 MHz at /2. I2C1/2/3/5 keep `PCLK1` and I2C4 `PCLK4` (`120 MHz`). `initClocks()` checks every kernel clock against RCC, and `app/main.cpp` hands them to the SPI and I2C drivers. `PLL3` stays off; the external NOR is on OCTOSPI1 and keeps its own clock.
+- **PLL2 (M11, D-163):** `M=5`, `N=160` (800 MHz VCO), `P=Q=10`: the `80 MHz` kernel clock of `SPI1/2/3` (`PLL2P`) and `SPI4/5` (`PLL2Q`), so a `bus.spi` reaches 10 MHz at /8 and 40 MHz at /2. I2C1/2/3/5 keep `PCLK1` and I2C4 `PCLK4` (`120 MHz`). The USARTs keep their reset kernel clocks (M14): USART2/3 and UART4/5/7/8 on `PCLK1` (USART234578SEL) and USART1/6/10 and UART9 on `PCLK2` (USART16910SEL), both `120 MHz`, where every link rate from 115200 to 3 Mbaud is exact or under 0.01 % off. `initClocks()` checks every kernel clock against RCC, and `app/main.cpp` hands them to the SPI, I2C and USART drivers. `PLL3` stays off; the external NOR is on OCTOSPI1 and keeps its own clock.
 - **Monotonic clock and timer alarm:** TIM5 runs at 1 MHz with a 32-bit
   counter. The board reserves TIM5, and TIM6 is available for a later backend.
 
@@ -109,6 +109,7 @@ placed in static DTCM `.bss` outside the MSP region.
 | 15 blinks | `LoaderTooOld`, shown by the app: the loader that launched it declares an older boot ABI than the app needs (see [Loader and app pairing](#loader-and-app-pairing)) |
 | Steady `400 ms` on, `100 ms` off | `UpdateInstalling` (the loader is copying an update into internal flash) |
 | Steady `100 ms` on, `400 ms` off | `UpdateRollingBack` (the loader is restoring the previous app) |
+| 2 Hz (`250 ms` on/off) | `LinkRecovery`: a K1 recovery trial runs on USB (see [Host link](#host-link-usb-cdc-or-uart)) |
 | Fast 10 Hz (`50 ms` on/off) | `DfuArming` (K1 held `1.5–2.0 s`; hold `>= 2.0 s` requests ROM DFU + resets). Also the `0.5 s` window after an NRST that ends a hold: a second NRST inside it requests ROM DFU (D-150) |
 
 Self-test images also use 11 to 13 blinks for their pass and fail results.
@@ -263,11 +264,50 @@ the [I2C](../../platforms/stm32/i2c_v2/README.md) and
 reserves the board's timers (TIM5, the system clock) and hands the backends
 the MCU pin table. After the boot plan loads, it gives the BNO055 adapter the
 board and the pin groups the boot closed. `src/bus_irqs.cpp` routes the
-I2C1–5 event and error lines, SPI1–5 and the DMA1 streams 0–7 and DMA2
-streams 0–1 to the drivers. The drivers enable each line at priority 6 when
+I2C1–5 event and error lines, SPI1–5, the DMA1 streams 0–7 and DMA2
+streams 0–1, and every USART/UART (for the UART link, priority 5) to the
+drivers. The drivers enable each line at priority 6 when
 a unit opens (numerically at least `configMAX_SYSCALL_INTERRUPT_PRIORITY`,
 5) and disable it when the unit closes; TIM5 and USB stay at 5. SPI6 (BDMA)
 is refused, and the WeAct board file reserves it too (D-164).
+
+## Host link: USB CDC or UART
+
+The board offers two host links (M14, D-169): its USB CDC (the default) and
+a UART on PD8 TX / PD9 RX (USART3, AF7), for a Pi's GPIO UART. The saved
+system setting `link.transport` (`uart` or `usb_cdc`) picks one at boot, with
+`link.baud` (UART only) and `link.tx_pin`/`link.rx_pin`. Their defaults come
+from the board file: Core builds the running system descriptor with them
+(`core::systemTypeFor`), so a USB-linked H723 describes `usb_cdc` and PD8/PD9.
+
+- **Change:** stage, SAVE and REBOOT. A change of transport runs on the
+  120 s trial (the pins window). A host on the new transport must send
+  LINK_CONFIRM in time, or the board reboots to its confirmed link and
+  reports `core.LinkReverted` (arg0 0 when that is USB). The UART pins are
+  closed to modules only while a UART link runs or is saved; a USB link
+  leaves PD8/PD9 as module pins.
+- **Open:** `app/main.cpp` opens the running transport. If the UART cannot
+  open (no unit for the pins, a rate the kernel clock cannot make), it falls
+  back to the confirmed link and then to USB (`core.LinkReverted` cause 3).
+  USB CDC, its loss hook and its watchdog participant exist only while USB
+  is the link.
+- **UART driver:** [`platforms/stm32/usart`](../../platforms/stm32/usart/README.md),
+  FIFOs and interrupts at priority 5, no DMA (D-172), with 4 KiB RX and TX
+  rings. `src/uart_link.cpp` is the `ByteTransport` over it. It finds the
+  unit and alternate function from the MCU pin table, so any USART pin pair
+  the board accepts works. Overruns, ring overflows and line errors count
+  in the runtime statistics; the shared scanner keeps the bytes it has.
+- **K1 recovery (D-170):** K1 pressed at reset and released within 1.5 s
+  starts a factory-link trial: USB CDC runs for 120 s whatever is saved, and
+  the LED shows `LinkRecovery`. LINK_CONFIRM on USB makes USB the confirmed
+  link. Without it the board reboots to its confirmed link. Nothing else is
+  written, except that a saved link change not tried yet is dropped. Held 1.5 to 2 s it shows `DfuArming`; at 2 s it requests ROM DFU
+  as before. ROM DFU cannot clear the link record (it is on the external
+  NOR), so this gesture is how a UART-linked board with no UART host gets
+  USB back.
+- **Trial guard:** if a trial is still running 10 s after its window, the
+  supervision loop reboots (`core::linkTrialAbandoned`, shared with the
+  S3).
 
 A USB loss (bus reset, suspend, unplug, unmount, event-queue overflow)
 closes the connection first and then disarms from the loss hook (D-114).

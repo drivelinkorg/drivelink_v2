@@ -283,6 +283,28 @@ uint32_t mapI2c4Source(stm32_boot::I2c4ClockSource src) noexcept {
     }
 }
 
+uint32_t mapUsart16910Source(stm32_boot::UsartClockSource src) noexcept {
+    switch (src) {
+        case stm32_boot::UsartClockSource::Pll2Q: return LL_RCC_USART16910_CLKSOURCE_PLL2Q;
+        case stm32_boot::UsartClockSource::Pll3Q: return LL_RCC_USART16910_CLKSOURCE_PLL3Q;
+        case stm32_boot::UsartClockSource::Hsi: return LL_RCC_USART16910_CLKSOURCE_HSI;
+        case stm32_boot::UsartClockSource::Csi: return LL_RCC_USART16910_CLKSOURCE_CSI;
+        case stm32_boot::UsartClockSource::Pclk:
+        default: return LL_RCC_USART16910_CLKSOURCE_PCLK2;
+    }
+}
+
+uint32_t mapUsart234578Source(stm32_boot::UsartClockSource src) noexcept {
+    switch (src) {
+        case stm32_boot::UsartClockSource::Pll2Q: return LL_RCC_USART234578_CLKSOURCE_PLL2Q;
+        case stm32_boot::UsartClockSource::Pll3Q: return LL_RCC_USART234578_CLKSOURCE_PLL3Q;
+        case stm32_boot::UsartClockSource::Hsi: return LL_RCC_USART234578_CLKSOURCE_HSI;
+        case stm32_boot::UsartClockSource::Csi: return LL_RCC_USART234578_CLKSOURCE_CSI;
+        case stm32_boot::UsartClockSource::Pclk:
+        default: return LL_RCC_USART234578_CLKSOURCE_PCLK1;
+    }
+}
+
 }  // namespace
 
 bool initClocks() noexcept {
@@ -443,12 +465,14 @@ bool initClocks() noexcept {
     // 9. Select USB kernel clock source (48 MHz from PLL1Q).
     LL_RCC_SetUSBClockSource(mapUsbClockSource(kClockPlan.usb_source));
 
-    // 10. SPI and I2C kernel clocks (SPI123SEL = pll2_p, SPI45SEL = pll2_q).
-    // No SPI or I2C unit runs yet, so switching their kernel clocks is safe.
+    // 10. SPI, I2C and USART kernel clocks (SPI123SEL = pll2_p, SPI45SEL = pll2_q).
+    // No SPI, I2C or USART unit runs yet, so switching their kernel clocks is safe.
     LL_RCC_SetSPIClockSource(mapSpi123Source(kClockPlan.kernel.spi123));
     LL_RCC_SetSPIClockSource(mapSpi45Source(kClockPlan.kernel.spi45));
     LL_RCC_SetI2CClockSource(mapI2c1235Source(kClockPlan.kernel.i2c1235));
     LL_RCC_SetI2CClockSource(mapI2c4Source(kClockPlan.kernel.i2c4));
+    LL_RCC_SetUSARTClockSource(mapUsart16910Source(kClockPlan.kernel.usart16910));
+    LL_RCC_SetUSARTClockSource(mapUsart234578Source(kClockPlan.kernel.usart234578));
 
     SystemCoreClockUpdate();
     const ClockRates actual = queryClockRates();
@@ -463,7 +487,9 @@ bool initClocks() noexcept {
            (actual.spi123_hz == kClockSummary.spi123_hz) &&
            (actual.spi45_hz == kClockSummary.spi45_hz) &&
            (actual.i2c1235_hz == kClockSummary.i2c1235_hz) &&
-           (actual.i2c4_hz == kClockSummary.i2c4_hz);
+           (actual.i2c4_hz == kClockSummary.i2c4_hz) &&
+           (actual.usart16910_hz == kClockSummary.usart16910_hz) &&
+           (actual.usart234578_hz == kClockSummary.usart234578_hz);
 }
 
 ClockRates queryClockRates() noexcept {
@@ -486,6 +512,8 @@ ClockRates queryClockRates() noexcept {
     rates.spi45_hz = LL_RCC_GetSPIClockFreq(LL_RCC_SPI45_CLKSOURCE);
     rates.i2c1235_hz = LL_RCC_GetI2CClockFreq(LL_RCC_I2C1235_CLKSOURCE);
     rates.i2c4_hz = LL_RCC_GetI2CClockFreq(LL_RCC_I2C4_CLKSOURCE);
+    rates.usart16910_hz = LL_RCC_GetUSARTClockFreq(LL_RCC_USART16910_CLKSOURCE);
+    rates.usart234578_hz = LL_RCC_GetUSARTClockFreq(LL_RCC_USART234578_CLKSOURCE);
     return rates;
 }
 

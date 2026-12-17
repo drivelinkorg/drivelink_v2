@@ -14,6 +14,12 @@ namespace drivelink::gui {
 namespace defs=protocol::defs;
 namespace loopdefs=protocol::defs::loop;
 namespace {
+// The device keeps link settings where its board offers a UART link; an
+// unknown board, where its running link is one.
+bool uartLinkOffered(const DeviceInfo &info) {
+    const auto *board=info.matchingBoard();
+    return board ? hwcaps::offersUartLink(*board) : !info.usbLink();
+}
 QString tr(const char *text) { return QCoreApplication::translate("DriveLink", text); }
 QString str(const std::string &s) { return QString::fromStdString(s); }
 bool flag(const ItemDescriptor &d, defs::ItemFlag f) { return (d.flags & uint16_t(f))!=0; }
@@ -583,7 +589,8 @@ void ParamTable::resetSystem(const std::shared_ptr<const DeviceSnapshot> &snapsh
                 const auto &d=item.descriptor;
                 const auto running=paramBitsOf(s.system_params,id);
                 if(d.kind!=ItemKind::Param || flag(d,defs::ItemFlag::ReadOnly) || !running) {continue;}
-                if(s.info.usbLink() && d.name.starts_with("link.")) {continue;}
+                // A board with no UART link has no link settings to offer (D-169).
+                if(d.name.starts_with("link.") && !uartLinkOffered(s.info)) {continue;}
                 Row r=describe(item,itemKey(defs::kSystemTypeId,0,id));
                 r.locked=armed && (r.reboot || flag(d,defs::ItemFlag::LockedWhileArmed));
                 // Only a reboot param has a pending value; a live one is the running one.

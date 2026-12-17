@@ -23,10 +23,14 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
   a CRC-32 over the registry, its MCU table and the board. The loader refuses
   a key repeated in one mapping (a pin listed twice), and a `spi_slave` or
   `i2c_slave` link needs exactly its 4 or 2 pins marked `link_only`.
+  `link: {transport: <default>, uart: {tx, rx}}` names the default host link
+  and the board's UART option (M14, D-169): the S3 devkit is `uart` on
+  GPIO43/44, the WeAct H723 `usb_cdc` with a UART option on PD8/PD9. A board
+  without `uart` has no UART link (`link_tx_pin`/`link_rx_pin` are `kNoPin`).
 - `include/drivelink/hwcaps/`:
   - `types.hpp`: `stm32Pin()`, `pin_flag`, `pin_group`, `PinFunction`, `PeripheralKind`, `PinAltFunc`, `PinDesc`, `PeripheralPool`.
   - `mcu.hpp`: `Mcu` descriptor and lookup helpers (`findPin`, `findPool`, `findAltFunc`, `pinSupportsFunction`).
-  - `board.hpp`: `Board`, `PinOverlay`, `ExternalFlash`, overlay helpers (`pinFlags`, `pinGroup`, `pinLabel`, `isModulePinAllowed`, `isLinkPinAllowed`).
+  - `board.hpp`: `Board`, `PinOverlay`, `ExternalFlash`, overlay helpers (`pinFlags`, `pinGroup`, `pinLabel`, `isModulePinAllowed`, `isLinkPinAllowed`), and the host link helpers `offersUartLink()` and `offersTransport()`.
   - `checker.hpp`: the incremental `LayoutChecker` (D-88), and the bounded stack-only `checkInstance()`, `checkLayout()` and `isValidUartLink()`.
   - `claims.hpp`: `claimsFor()`, which turns a type's pin needs and its param values into `PinClaimRequest`s.
   - `pin_set.hpp`: `PinSet`, a fixed 256-bit set of pin codes.

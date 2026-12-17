@@ -14,7 +14,7 @@ inline constexpr uint32_t kBoardEsp32s3AuxDevkitSpiHash = 0xA65FFEFFU;
 extern const Board kBoardEsp32s3AuxDevkitI2c;
 inline constexpr uint32_t kBoardEsp32s3AuxDevkitI2cHash = 0x0C69323BU;
 extern const Board kBoardWeactMiniStm32h723;
-inline constexpr uint32_t kBoardWeactMiniStm32h723Hash = 0x35750263U;
+inline constexpr uint32_t kBoardWeactMiniStm32h723Hash = 0x776DF0FBU;
 
 inline constexpr std::array<const Board *, 4> kAllBoards{&kBoardEsp32s3Devkit, &kBoardEsp32s3AuxDevkitSpi, &kBoardEsp32s3AuxDevkitI2c, &kBoardWeactMiniStm32h723};
 

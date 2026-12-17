@@ -746,6 +746,7 @@ private:
     uint64_t m_linkTrialGen=0,m_linkSettledGen=0,m_linkRebootSerial=0,m_linkRebootGeneration=0;
     int m_linkWaitMs=0,m_linkWaitOverrideMs=0;
     bool m_linkConfirmBusy=false,m_linkSettlePending=false,m_linkNotReachable=false,m_linkNotReachablePins=false;
+    bool m_linkNotReachableTransport=false;
     QString m_linkNotReachableOld,m_linkNotReachableNew;
     bool linkTrialActive() const;
     bool linkChangeStaged() const;

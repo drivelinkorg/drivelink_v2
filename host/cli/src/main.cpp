@@ -1,5 +1,6 @@
 #include "config_command.hpp"
 #include "format.hpp"
+#include "drivelink/hwcaps/gen/registry.hpp"
 #include "drivelink/link.hpp"
 #include "drivelink/ota.hpp"
 #include "drivelink/protocol/defs.hpp"
@@ -324,7 +325,10 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
         {
             const auto state = linkState(client);
             out["link_trial_ms"] = state.info.link_trial_ms;
-            out["running"] = {{"baud", state.running.baud}, {"tx_pin", state.running.tx_pin}, {"rx_pin", state.running.rx_pin}};
+            out["running"] = {{"baud", state.running.baud},
+                              {"tx_pin", state.running.tx_pin},
+                              {"rx_pin", state.running.rx_pin},
+                              {"transport", hwcaps::nameOf(state.running.transport)}};
         }
         catch (const Error &)
         {
@@ -346,24 +350,40 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
         auto out = toJson(client.system(8));
         if (expected)
         {
-            const bool pins_changed = !expected->trial.samePins(expected->confirmed);
-            const unsigned seconds = pins_changed ? 120 : 30;
-            std::string confirm_cmd = "drivelink-cli --endpoint " + ctx.endpoint;
-            if (!ctx.device.empty()) { confirm_cmd += " --device " + ctx.device + " --lease"; }
+            const auto &trial = expected->trial;
+            const bool rewired = !trial.sameWiring(expected->confirmed);
+            // A change of transport is confirmed by a host on the new one (D-169).
+            const bool new_transport = trial.transport != expected->confirmed.transport;
+            const unsigned seconds = rewired ? 120 : 30;
+            std::string confirm_cmd = "drivelink-cli --endpoint " +
+                                      (new_transport ? std::string(trial.uart() ? "serial://<UART port>" : "serial://<USB port>")
+                                                     : ctx.endpoint);
+            if (!ctx.device.empty() && !new_transport) { confirm_cmd += " --device " + ctx.device + " --lease"; }
             confirm_cmd += " link-confirm";
             out["link_trial_pending"] = true;
             out["link_trial_s"] = seconds;
-            out["trial_baud"] = expected->trial.baud;
-            out["trial_tx_pin"] = expected->trial.tx_pin;
-            out["trial_rx_pin"] = expected->trial.rx_pin;
+            out["trial_transport"] = hwcaps::nameOf(trial.transport);
+            out["trial_baud"] = trial.baud;
+            out["trial_tx_pin"] = trial.tx_pin;
+            out["trial_rx_pin"] = trial.rx_pin;
             out["confirm_command"] = confirm_cmd;
             if (!json)
             {
                 readable(out);
-                std::cout << "Link trial pending (" << expected->trial.baud << " baud, TX "
-                          << unsigned(expected->trial.tx_pin) << ", RX " << unsigned(expected->trial.rx_pin)
-                          << "); reverts after " << seconds << " s unless confirmed"
-                          << (pins_changed ? " (move UART wires to the new pins first)" : "") << ".\n"
+                if (trial.uart())
+                {
+                    std::cout << "Link trial pending (UART, " << trial.baud << " baud, TX " << unsigned(trial.tx_pin)
+                              << ", RX " << unsigned(trial.rx_pin) << ")";
+                }
+                else
+                {
+                    std::cout << "Link trial pending (USB CDC)";
+                }
+                std::cout << "; reverts after " << seconds << " s unless confirmed"
+                          << (new_transport ? " from a host on the new transport"
+                              : rewired     ? " (move UART wires to the new pins first)"
+                                            : "")
+                          << ".\n"
                           << "Confirm with: " << confirm_cmd << '\n';
                 return nullptr;
             }

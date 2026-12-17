@@ -19,6 +19,9 @@ namespace
 using Socket = asio::ip::tcp::socket;
 const p::DeviceId kId{2, 0x44, 0x4c, 0, 0, 1};
 const LinkSettings kOld{921600, 43, 44}, kNew{115200, 43, 44};
+// A board offering both transports (the WeAct H723): its USB link keeps the
+// UART option's pins and rate as settings.
+const LinkSettings kUsb{921600, 56, 57, hwcaps::LinkTransport::UsbCdc};
 
 // What LINK_CONFIRM does on the fake device.
 enum class Confirm { Ok, LostReply, LostRequest, Late, StorageFailed, Malformed, RevertNoReply };
@@ -33,6 +36,7 @@ struct LinkDevice
     LinkSettings running = kNew, next = kOld;
     uint32_t trial_ms = 20000;
     uint8_t flags = 0;
+    uint8_t link_transport = 1; // GET_INFO's running transport
     Confirm confirm = Confirm::Ok;
     unsigned confirms = 0;
     std::atomic<bool> stopping = false;
@@ -56,10 +60,11 @@ struct LinkDevice
     }
     static void put(p::wire::Writer &w, const LinkSettings &link)
     {
-        w.appendU8(3);
+        w.appendU8(4);
         w.appendU32Le(*p::linkBaudValue(link.baud));
         w.appendU32Le(link.tx_pin);
         w.appendU32Le(link.rx_pin);
+        w.appendU32Le(static_cast<uint32_t>(link.transport));
     }
     // The answer, or nothing for a lost one.
     std::optional<Bytes> handle(const Bytes &request)
@@ -82,7 +87,7 @@ struct LinkDevice
             p::writeDeviceId(w, id);
             w.appendU8(0);
             w.appendU32Le(trial_ms);
-            p::writePlatformIdentity(w, {1,2,1,123,1});
+            p::writePlatformIdentity(w, {1,2,1,123,link_transport});
             (void)p::writeImageIdentity(w, "esp32s3", p::kClosedGroupMask);
         }
         else if (request[2] == 4 && (request[3] == 1 || request[3] == 3)) { put(w, request[3] == 1 ? running : next); }
@@ -174,6 +179,27 @@ TEST_CASE("link: the expectation comes from a waiting change or a running trial,
     }
     const LinkSettings moved{921600, 17, 18};
     CHECK(expectLinkTrial(state(kOld, moved, 0))->window() == std::chrono::seconds(135));
+    // A change of transport moves the host: the long trial, either way.
+    CHECK(expectLinkTrial(state(kUsb, kOld, 0))->window() == std::chrono::seconds(135));
+    CHECK(expectLinkTrial(state(kOld, kUsb, 0))->window() == std::chrono::seconds(135));
+}
+
+TEST_CASE("link: a USB link's pins and rate are no change of wiring, and no trial")
+{
+    auto other = kUsb;
+    other.baud = 115200;
+    other.tx_pin = 1;
+    CHECK(kUsb.sameWiring(other));
+    CHECK(kUsb != other);
+    // The device stores them at once: nothing to try, nothing to expect.
+    CHECK_FALSE(state(kUsb, other, 0).changed());
+    CHECK_FALSE(expectLinkTrial(state(kUsb, other, 0)));
+    auto uart = kUsb;
+    uart.transport = hwcaps::LinkTransport::Uart;
+    CHECK_FALSE(kUsb.sameWiring(uart));
+    CHECK_FALSE(uart.sameWiring(kUsb));
+    CHECK(kOld.uart());
+    CHECK_FALSE(kUsb.uart());
 }
 
 TEST_CASE("link: every outcome of a trial")
@@ -315,6 +341,35 @@ TEST_CASE("link: following a trial ends with its outcome")
     {
         CHECK_THROWS_AS(followLinkTrial(device.endpoint(), quick(), {kId, kOld, kOld}, follow), Error);
     }
+}
+
+TEST_CASE("link: a USB link reads, stages and confirms on a board that offers UART")
+{
+    LinkDevice device;
+    device.link_transport = static_cast<uint8_t>(hwcaps::LinkTransport::UsbCdc);
+    device.running = kUsb;
+    device.next = kOld;
+    Session session(device.endpoint(), quick());
+    Client client(session);
+    const auto before = linkState(client);
+    CHECK(before.running == kUsb);
+    CHECK(before.next == kOld);
+    CHECK(before.trial());
+    CHECK(confirmLinkTrial(client, kId) == LinkConfirmation::Confirmed);
+    CHECK(linkState(client).next == kUsb);
+}
+
+TEST_CASE("link: a change of transport is followed on the new transport's endpoint")
+{
+    LinkDevice device;
+    device.running = kOld; // the UART the trial runs on
+    device.next = kUsb;    // the confirmed USB link
+    LinkFollowOptions follow;
+    follow.window = std::chrono::milliseconds(3000);
+    const LinkExpectation e{kId, kOld, kUsb};
+    const auto r = followLinkTrial(device.endpoint(), quick(), e, follow);
+    CHECK(r.outcome == LinkOutcome::Confirmed);
+    CHECK(device.confirms == 1);
 }
 
 TEST_CASE("link: nobody answers")

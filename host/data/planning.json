@@ -1,12 +1,12 @@
 {
   "version": 2,
-  "common_hash": 2910070958,
+  "common_hash": 476432863,
   "types": [
     {
       "id": 0,
       "name": "system",
       "loops": [],
-      "hash": 4265506162,
+      "hash": 1018980825,
       "items": [
         {
           "id": 3,
@@ -271,6 +271,29 @@
           "ref": null,
           "values": [],
           "default_bits": 44
+        },
+        {
+          "id": 51,
+          "name": "link.transport",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "uart",
+              "value": 1
+            },
+            {
+              "name": "usb_cdc",
+              "value": 2
+            }
+          ],
+          "default_bits": 1
         }
       ],
       "pins": [],

@@ -1,6 +1,7 @@
 """H3c: the agent packages on a real host with systemd (WSL or the Pi), with a device.
 
     sudo python3 host/test/deploy_check.py --debs DIR --phase install [--endpoint auto|vdev|ENDPOINT] [--bind ADDR]
+                                          [--expect-transport uart|usb_cdc]
     sudo python3 host/test/deploy_check.py --debs DIR --phase after-reboot
     sudo python3 host/test/deploy_check.py --debs DIR --phase remove
     sudo python3 host/test/deploy_check.py --debs DIR --phase all     # install, then remove (the WSL run)
@@ -21,6 +22,9 @@ the device stays online; `systemctl restart` then loads the new version.
 --bind ADDR (a LAN address) sets the bind before the restart, so the agent
 advertises itself for a GUI on another machine; the token is printed.
 after-reboot: the service is enabled and active and the device online again.
+Each device check prints the board id and the running host link;
+--expect-transport fails it unless GET_INFO reports that link (M14: an
+H723 on the Pi's GPIO UART runs `uart`).
 remove: `apt remove` stops the service and keeps the config and token;
 `apt purge` deletes them and the drivelink user. Exit 0 pass, 1 fail, 2 refused.
 
@@ -40,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from installed_packages_smoke import ENV, Fail, expect, find, relabel, sh  # noqa: E402
 
 CONF = Path('/etc/drivelink')
+TRANSPORTS = {'uart': 1, 'usb_cdc': 2}  # hwcaps LinkTransport, GET_INFO's link_transport
 UNIT = 'drivelink-agent.service'
 ALIAS = 'check'
 URL = 'tcp://127.0.0.1:47620'
@@ -101,13 +106,21 @@ def journal(since=None):
     return sh(*argv, check=False).stdout
 
 
-def check_device():
+def transport_name(value):
+    return next((name for name, code in TRANSPORTS.items() if code == value), f'unknown ({value})')
+
+
+def check_device(expect_transport=None):
     record = wait_online()
     info = cli('info')['data']
     status = cli('status')['data']
     expect(status.get('arm_state', 0) == 0, 'the device is disarmed', status=status)
+    transport = transport_name(info.get('link_transport'))
+    if expect_transport:
+        expect(transport == expect_transport, f'the device runs its {expect_transport} host link',
+               link_transport=info.get('link_transport'))
     print(f'PASS {record["endpoint"]} online through the agent: device {info.get("device_id")} '
-          f'firmware {info["firmware_version"]}, disarmed', flush=True)
+          f'board {info.get("board_id")} link {transport} firmware {info["firmware_version"]}, disarmed', flush=True)
 
 
 def device_line(endpoint, work):
@@ -154,7 +167,7 @@ def phase_install(args, work):
     sh('systemctl', 'restart', UNIT)
     before = wait_active()
     expect(before != first, 'systemctl restart started a new agent')
-    check_device()
+    check_device(args.expect_transport)
 
     output = apt('install', cli_new, agent_new)
     expect('was NOT restarted' in output, 'the upgrade prints the restart notice', output=output[-1500:])
@@ -165,7 +178,7 @@ def phase_install(args, work):
     sh('systemctl', 'restart', UNIT)
     after = wait_active()
     expect(after != before, 'the restart loaded the new agent')
-    check_device()
+    check_device(args.expect_transport)
     if args.bind:
         print(f'agent bound to {args.bind}:47620, advertising; token: {token()}', flush=True)
     print('PASS install phase', flush=True)
@@ -174,7 +187,7 @@ def phase_install(args, work):
 def phase_after_reboot(args, work):
     expect(sh('systemctl', 'is-enabled', UNIT).stdout.strip() == 'enabled', 'the service is enabled')
     pid = wait_active(60)
-    check_device()
+    check_device(args.expect_transport)
     print(f'PASS after reboot: service active (pid {pid}), device online', flush=True)
 
 
@@ -195,6 +208,8 @@ def main():
     parser.add_argument('--phase', required=True, choices=['install', 'after-reboot', 'remove', 'all'])
     parser.add_argument('--endpoint', default='auto', help='auto (--list-ports), vdev (mock), or an endpoint')
     parser.add_argument('--bind', help='a LAN address for the agent (advertises over mDNS)')
+    parser.add_argument('--expect-transport', choices=sorted(TRANSPORTS),
+                        help='fail unless the device reports this running host link')
     args = parser.parse_args()
     if args.endpoint == 'vdev' and args.phase != 'all':
         print('deploy_check: --endpoint vdev (the mock device) needs --phase all', file=sys.stderr)

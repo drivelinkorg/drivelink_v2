@@ -71,13 +71,26 @@ enum class I2c4ClockSource : uint8_t {
     Csi = 3,
 };
 
-// The kernel clocks of the SPI and I2C units. The defaults are the reset
-// values.
+// USART16910SEL, D2CCIP2R[5:3] (USART1, USART6, UART9, USART10), and
+// USART234578SEL, D2CCIP2R[2:0] (USART2, USART3, UART4, UART5, UART7, UART8;
+// USART28SEL in the CMSIS header). The LSE input (101) is not modelled.
+enum class UsartClockSource : uint8_t {
+    Pclk = 0, ///< PCLK2 for USART16910SEL, PCLK1 for USART234578SEL
+    Pll2Q = 1,
+    Pll3Q = 2,
+    Hsi = 3,
+    Csi = 4,
+};
+
+// The kernel clocks of the SPI, I2C and USART units. The defaults are the
+// reset values.
 struct BusKernelClocks {
     Spi123ClockSource spi123 = Spi123ClockSource::Pll1Q;
     Spi45ClockSource spi45 = Spi45ClockSource::Pclk2;
     I2c1235ClockSource i2c1235 = I2c1235ClockSource::Pclk1;
     I2c4ClockSource i2c4 = I2c4ClockSource::Pclk4;
+    UsartClockSource usart16910 = UsartClockSource::Pclk;
+    UsartClockSource usart234578 = UsartClockSource::Pclk;
 };
 
 struct PllConfig {
@@ -154,6 +167,8 @@ struct ClockValidationResult {
     uint32_t spi45_hz = 0u;   ///< SPI4, SPI5 kernel clock
     uint32_t i2c1235_hz = 0u; ///< I2C1, I2C2, I2C3, I2C5 kernel clock
     uint32_t i2c4_hz = 0u;    ///< I2C4 kernel clock
+    uint32_t usart16910_hz = 0u;  ///< USART1, USART6, UART9, USART10 kernel clock
+    uint32_t usart234578_hz = 0u; ///< USART2, USART3, UART4, UART5, UART7, UART8 kernel clock
     FlashTiming flash{};
 };
 
@@ -440,7 +455,20 @@ constexpr ClockValidationResult validateH723ClockPlan(const H723ClockPlan& plan)
         case I2c4ClockSource::Hsi: out.i2c4_hz = detail::kHsiHz; break;
         case I2c4ClockSource::Csi: out.i2c4_hz = detail::kCsiHz; break;
     }
-    if (out.spi123_hz == 0u || out.spi45_hz == 0u || out.i2c1235_hz == 0u || out.i2c4_hz == 0u) {
+    const auto usartHz = [&](UsartClockSource src, uint32_t pclk_hz) -> uint32_t {
+        switch (src) {
+            case UsartClockSource::Pclk: return pclk_hz;
+            case UsartClockSource::Pll2Q: return pll2.q_hz;
+            case UsartClockSource::Pll3Q: return pll3.q_hz;
+            case UsartClockSource::Hsi: return detail::kHsiHz;
+            case UsartClockSource::Csi: return detail::kCsiHz;
+        }
+        return 0u;
+    };
+    out.usart16910_hz = usartHz(plan.kernel.usart16910, out.apb2_hz);
+    out.usart234578_hz = usartHz(plan.kernel.usart234578, out.apb1_hz);
+    if (out.spi123_hz == 0u || out.spi45_hz == 0u || out.i2c1235_hz == 0u || out.i2c4_hz == 0u ||
+        out.usart16910_hz == 0u || out.usart234578_hz == 0u) {
         out.error = ClockError::InvalidKernelClock;
         return out;
     }
