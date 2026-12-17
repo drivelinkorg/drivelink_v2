@@ -1,0 +1,83 @@
+---
+name: Code duplication
+prefix: X
+branch_prefix: code_duplication
+base: main
+roadmap: roadmap.md
+state: active
+---
+
+# Code duplication — Workflow
+
+Phases run with `/phase code_duplication [id]` under the rules in
+[docs/agent-workflow.md](../../docs/agent-workflow.md). This file holds only
+what this initiative adds. Each phase branches
+`code_duplication-phase-<id>` from `origin/main` and opens its PR into
+`main`.
+
+## Read
+
+- [design.md](design.md), all of it, in every phase.
+- Once X1a has merged: the duplication section of
+  [docs/development.md](../../docs/development.md) (the gate, the baseline,
+  `accepted.yaml` and the acceptable categories).
+- For X1a and X1b: the
+  [drivelink-tooling skill](../../.claude/skills/drivelink-tooling/SKILL.md).
+- For a reduction phase: the `CLAUDE.md` and README of every area it
+  touches, and the latest deep report (the tracking issue).
+
+## Parts
+
+Every phase has two parts (D-15). Its plan lists the steps of each.
+- **Part 1** runs in a cloud Claude Code session or on the PC: code, Linux
+  checks, docs, CI workflow changes.
+- **Part 2** runs on the user's PC: the one-time Windows run of a new or
+  changed check, Windows setup and `tools/doctor.py`, trying the MCP server
+  and skills in local agent sessions, and the bench.
+
+The PR stays a draft until Part 2 is done. The session on the PC resumes
+from the first unticked step of the PR description. Bench steps in Part 2
+follow [docs/bench.md](../../docs/bench.md); a check the bench can't run
+yet is deferred to the [hardware checklist](../hardware-checklist.md).
+
+## Extra rules
+
+- A reduction keeps behaviour. Removing a copy must not change the wire, a
+  safety rule, hot-path timing or board memory unless the user approves it
+  first (D-17).
+- No shims: every caller of the old copies moves to the shared code in the
+  same PR, and the copies are deleted (D-17).
+- The baseline and `accepted.yaml` change only together, through
+  `python tools/dup.py update`. A new entry has a category from design §6
+  and its reason; per-MCU hot-path entries carry the measurement or the
+  explicit reasoning, and temporary entries carry an issue and an expiry
+  condition (D-5, D-6).
+- Never edit generated outputs to remove a copy; change the generator or
+  its definitions (D-7).
+- Agents act on duplication found by CI in their own task; they don't
+  start unrelated reductions (D-12).
+
+## Facts to check
+
+X1a and X1b settle the open facts listed in design §12 with a run on this
+repo, and record each result there with its source.
+
+## Gate
+
+- X1a and X1b each add or change a check or workflow: `ci:full` on the PR,
+  and a one-time local Windows run of the new level in Part 2.
+- Reduction phases: the affected checks only. The `dup` gate is selected
+  for every change to scanned code, so CI confirms the smaller baseline.
+- A reduction phase that touches firmware names the bench checks for the
+  areas whose device behaviour it could change, in Part 2.
+
+## Related initiatives
+
+- [HIL automation](../hil_automation/workflow.md): X1a adds a check to
+  `tools/validate.py`, and reduction phases may touch `host/test/hil/` and
+  `tools/`. Expect conflicts there with HIL phases D and E. A phase that
+  changes what they assume edits their roadmap sections.
+- [Aux controller](../aux_controller/workflow.md) (paused): reduction
+  phases may touch `aux_controller/` and
+  `firmware/components/mod_aux_link/`. Edit the aux implementation plan if
+  a shared helper changes what a later aux phase assumes.

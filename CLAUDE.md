@@ -35,6 +35,7 @@ the repository root through the file's containing directory.
 | Build, validation, bench commands | [docs/development.md](docs/development.md) |
 | Agent workflow (skills, plans, PR record) | [docs/agent-workflow.md](docs/agent-workflow.md) |
 | HIL automation (bench harness, runner, fixture) | [status](plans/hil_automation/status.md), [workflow](plans/hil_automation/workflow.md), [design](plans/hil_automation/design.md), [roadmap](plans/hil_automation/roadmap.md), [decisions](plans/hil_automation/decisions.md) |
+| Code duplication (the `dup` check and reductions) | [status](plans/code_duplication/status.md), [workflow](plans/code_duplication/workflow.md), [design](plans/code_duplication/design.md), [roadmap](plans/code_duplication/roadmap.md), [decisions](plans/code_duplication/decisions.md) |
 | Aux controller plans (paused until the F411) | [status](plans/aux_controller/status.md), [workflow](plans/aux_controller/workflow.md), [design](plans/aux_controller/design.md), [roadmap](plans/aux_controller/implementation.md) |
 
 ## Plans and phase records
