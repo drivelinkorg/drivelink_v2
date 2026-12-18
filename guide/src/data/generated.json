@@ -107,6 +107,13 @@
       "lightUrl": "/drivelink_v2/images/screenshots/layout-review-light.png",
       "darkUrl": "/drivelink_v2/images/screenshots/layout-review-dark.png"
     },
+    "layout-auto-assign": {
+      "alt": "The Auto-assign hardware dialog lists proposed pin and unit assignments with their old and new values and an unverified auxiliary board warning.",
+      "caption": "Review proposed pin and unit assignments before staging them.",
+      "available": false,
+      "lightUrl": "/drivelink_v2/images/screenshots/layout-auto-assign-light.png",
+      "darkUrl": "/drivelink_v2/images/screenshots/layout-auto-assign-dark.png"
+    },
     "monitor-command-disarmed": {
       "alt": "The Manual command card shows duty_sp and velocity_sp while disarmed.",
       "caption": "Set up the duty input while disarmed. The example uses a simulated drive.",
