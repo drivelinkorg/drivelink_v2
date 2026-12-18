@@ -63,7 +63,7 @@ abstraction on the bench, as Part 2 with `/bench-run` (D-9). The original
 Phase 9 scope (in this file's history) is covered by 9a–9d together; the
 multi-controller items it named are done (M3 `hwcaps`, M4 HELLO with the
 board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
-`firmware/platforms/stm32/` TIM driver, D-67's interrupt-masked force).
+`firmware/platforms/stm32/` TIM driver, multi-controller D-67's interrupt-masked force).
 
 #### 9a — STM32 platform for the F4, and the F411 skeleton
 
@@ -90,11 +90,13 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
   per-platform adapters for the wake timer, task watchdog, line sink and
   interrupt attribute); an `aux_common::Hal` over the `mod_motor::hw` and
   `mod_servo::hw` seams with a target `BoardIo`; the S3 aux moved onto
-  them with no behaviour change. D-6.
+  them with no behaviour change (D-11); `aux_hil_bench.py` runs the
+  `closed-loop` and `motor` cases with the H723 main, the aux motor and
+  encoder pins as harness roles (D-10). D-6.
 - **Depends on:** 8c.
 - **Gate:** the affected set (no `ci:full`); Part 2: the S3 aux regression
-  with the H723 main (M11 cases on SPI and I2C, Phase 8c disarmed
-  closed-loop checks).
+  with the H723 main (M11 cases on SPI and I2C, the `motor` case and the
+  Phase 8c disarmed closed-loop checks).
 - **Plan:** [phase-9b.md](phase-9b.md).
 
 #### 9c — F411 on SPI
@@ -142,6 +144,17 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
     table's ID and CRC-32; CONFIGURE carries explicit timer units for the
     motor, encoder and servo; the F411 sends 0xFF in the servo's LEDC timer
     field; check names stay `aux-f411`.
+  - From 9a/9b planning (2026-12-18): the STM32 `BoardIo::releasePin`
+    puts a pin back to analog (D-11), and the STM32 runtime adapters are
+    the TIM5 `TaskTimer` wake timer, a FreeRTOS critical section, the IWDG
+    task watchdog and the USB CDC line sink. `aux_hil_bench.py --main h723`
+    already runs `closed-loop` and `motor` from 9b (D-10); 9c teaches it the
+    F411's console (its USB CDC port in the inventory) in place of COM5.
+  - The F411's link buses are also ROM-bootloader buses (D-4). Check in
+    AN2606 whether traffic from the H723 on SPI2 or I2C2 while the F411 sits
+    in ROM DFU can make its bootloader pick that bus instead of USB; if so,
+    keep the main's aux buses idle (disarmed, link stopped or the main
+    held) while flashing the F411, and say so in `docs/bench.md`.
 
 #### 9d — F411 on I2C, two aux on one bus
 

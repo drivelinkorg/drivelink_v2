@@ -48,6 +48,7 @@ table:
 | What changes | Checks to iterate with besides `gen` and `native` |
 |---|---|
 | `aux_controller/common/`, `aux_controller/bootloader/`, the aux link in `protocol/` | `aux-native` (plus the `protocol/` row for `protocol/`) |
+| `aux_controller/runtime/` (from Phase 9b) | `aux-native` for its pure parts, `aux-s3`, and `aux-f411` from 9c |
 | `aux_controller/targets/esp32s3/` | `aux-s3` |
 | `aux_controller/targets/stm32f411/`, its toolchain or `vendor/` sources | `aux-f411` |
 
@@ -76,3 +77,7 @@ table:
   [HIL roadmap](../hil_automation/roadmap.md).
 - HIL phases also PR into `main`: expect conflicts in `host/test/aux_*`,
   `tools/validate.py` and `docs/bench.md`.
+- [Code duplication](../code_duplication/workflow.md): its `dup` gate runs
+  on aux PRs, and its reduction phases may touch `aux_controller/` and
+  `firmware/platforms/`. Expect conflicts in `tools/dup/baseline.yaml`;
+  resolve them by rerunning `python tools/dup.py update`, never by hand.

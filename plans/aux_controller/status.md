@@ -38,7 +38,7 @@ and importance ratings (1–10) of the agent workflow; rows merged before
 | 8c | DriveLink and host integration | | | | merged | [#193](https://github.com/taruntom1/drivelink_v2/pull/193) |
 | 8c follow-up | Review fixes and disarmed stack checks | | | | merged | [#197](https://github.com/taruntom1/drivelink_v2/pull/197) |
 | 9a | STM32 platform for the F4, USB CDC and DFU shared, F411 skeleton and `aux-f411` ([plan](phase-9a.md)) | 8c | 6 | 8 | in progress | |
-| 9b | Shared aux runtime and seam Hal, S3 aux moved onto them ([plan](phase-9b.md)) | 8c | 6 | 7 | in progress | |
+| 9b | Shared aux runtime and seam Hal, S3 aux moved onto them, H723 closed-loop bench cases ([plan](phase-9b.md)) | 8c | 6 | 7 | in progress | |
 | 9c | F411 board data and SPI2 slave link | 9a, 9b | 8 | 8 | planned | |
 | 9d | F411 I2C2 slave, two aux on one I2C bus | 9c | 8 | 7 | planned | |
 | 10 | Aux bootloader and updates (the next core version) | 9d | 8 | 9 | planned | |
