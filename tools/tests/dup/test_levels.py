@@ -1,0 +1,255 @@
+"""tools/dup.py beyond the gate: the levels' jscpd runs, the model, the trend,
+the tracking issue, the MCP server and the passthrough (design §7-§9)."""
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_dup import Folder, dup  # noqa: E402   (test_dup puts tools/ on the path)
+
+
+def fake_jscpd(calls, fail=()):
+    """subprocess.run for run_pass: records each command line and writes empty reports, except for `fail`."""
+    def run(argv, cwd=None, **_):
+        calls.append(argv)
+        out = Path(argv[argv.index('--output') + 1])
+        name = argv[argv.index('--report-name') + 1]
+        if name in fail:
+            return subprocess.CompletedProcess(argv, 1, '', 'not a git repository')
+        (out / (name + '.json')).write_text('{"duplicates": []}', encoding='utf-8')
+        if 'html' in argv[argv.index('--reporters') + 1]:
+            (out / (name + '.html')).write_text('<html></html>', encoding='utf-8')
+        return subprocess.CompletedProcess(argv, 0, '', '')
+    return run
+
+
+class RunsTest(Folder):
+    """run_jscpd's jscpd command lines, with jscpd replaced by a fake that writes empty reports."""
+
+    def runs(self, level, cache=None):
+        calls, log = [], io.StringIO()
+        with mock.patch.object(dup.subprocess, 'run', side_effect=fake_jscpd(calls)), \
+                mock.patch.object(dup, 'cache_root', return_value=cache):
+            out = dup.run_jscpd(self.paths, level, 'jscpd', self.components, log=log)
+        return calls, out, log.getvalue()
+
+    def names(self, calls):
+        return [argv[argv.index('--report-name') + 1] for argv in calls]
+
+    def test_the_gate_is_one_run(self):
+        calls, _, _ = self.runs('gate')
+        self.assertEqual(self.names(calls), [dup.REPORT_NAME])
+        self.assertEqual(calls[0][:3], ['jscpd', '--config', str(self.paths.config)])
+        self.assertIn('json,sarif', calls[0])
+
+    def test_nightly_runs_the_gate_then_its_presets_with_html(self):
+        calls, out, _ = self.runs('nightly')
+        self.assertEqual(self.names(calls), [dup.GATE_NAME, dup.REPORT_NAME])
+        self.assertNotIn('--similarity', calls[0])
+        for arg in dup.LEVEL_ARGS['nightly']:
+            self.assertIn(arg, calls[1])
+        self.assertIn('json,sarif,html', calls[1])
+        self.assertTrue((out / dup.HTML_DIR / 'index.html').is_file())
+        self.assertFalse((out / (dup.REPORT_NAME + '.html')).exists())
+
+    def test_deep_downloads_a_missing_model_and_adds_the_trend(self):
+        calls, _, log = self.runs('deep', cache=self.dir / 'cache')
+        self.assertEqual(self.names(calls), [dup.GATE_NAME, dup.REPORT_NAME, dup.HISTORY_NAME])
+        self.assertIn('--semantic-download', calls[1])
+        self.assertIn('downloading the embedding model', log)
+        self.assertIn('--history', calls[2])
+        self.assertIn(f'--history-limit={dup.HISTORY_LIMIT}', calls[2])
+        self.assertNotIn('--semantic', calls[2])
+
+    def test_deep_with_the_model_downloads_nothing(self):
+        cache = self.dir / 'cache'
+        folder = dup.model_dir(cache)
+        folder.mkdir(parents=True)
+        for name in dup.MODEL_FILES:
+            (folder / name).write_text('x', encoding='utf-8')
+        calls, _, log = self.runs('deep', cache=cache)
+        self.assertNotIn('--semantic-download', calls[1])
+        self.assertEqual(log, '')
+
+    def test_a_failed_trend_leaves_the_reports(self):
+        log = io.StringIO()
+        with mock.patch.object(dup.subprocess, 'run', side_effect=fake_jscpd([], fail=[dup.HISTORY_NAME])), \
+                mock.patch.object(dup, 'model_missing', return_value=False):
+            out = dup.run_jscpd(self.paths, 'deep', 'jscpd', self.components, log=log)
+        self.assertIn('dup deep: no trend', log.getvalue())
+        self.assertTrue((out / dup.JSON_REPORT).is_file())
+        self.assertEqual(dup.read_history(out), [])
+
+
+class ModelTest(unittest.TestCase):
+    def test_cache_root_follows_jscpd(self):
+        cases = [({'JSCPD_CACHE_DIR': '/c', 'HOME': '/h'}, 'linux', Path('/c')),
+                 ({'XDG_CACHE_HOME': '/x', 'HOME': '/h'}, 'linux', Path('/x/jscpd')),
+                 ({'HOME': '/h'}, 'linux', Path('/h/.cache/jscpd')),
+                 ({'HOME': '/h'}, 'darwin', Path('/h/Library/Caches/jscpd')),
+                 ({'LOCALAPPDATA': 'C:/L'}, 'win32', Path('C:/L/jscpd/cache')),
+                 ({}, 'win32', None)]
+        for environ, platform, expected in cases:
+            with self.subTest(platform=platform, environ=environ):
+                self.assertEqual(dup.cache_root(environ, platform), expected)
+
+    def test_a_model_without_its_stamp_is_missing(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = dup.model_dir(name)
+            folder.mkdir(parents=True)
+            for file in dup.MODEL_FILES[:-1]:
+                (folder / file).write_text('x', encoding='utf-8')
+            self.assertTrue(dup.model_missing(Path(name)))
+            (folder / '.verified').write_text('', encoding='utf-8')
+            self.assertFalse(dup.model_missing(Path(name)))
+        self.assertTrue(dup.model_missing(None))
+
+
+class HistoryTest(Folder):
+    def test_points_become_the_trend(self):
+        out = self.dir / 'out'
+        out.mkdir()
+        points = [{'commit': 'a' * 40, 'short': 'aaaaaaa', 'date': '2026-12-01', 'subject': 's1', 'clones': 10,
+                   'percentage': 7.912, 'health': {}},
+                  {'commit': 'b' * 40, 'date': '2026-12-02', 'subject': 's2', 'clones': 9, 'percentage': 7.5}]
+        (out / (dup.HISTORY_NAME + '.json')).write_text(json.dumps({'history': {'points': points}}),
+                                                         encoding='utf-8')
+        self.assertEqual(dup.read_history(out), [
+            {'commit': 'aaaaaaa', 'date': '2026-12-01', 'subject': 's1', 'clones': 10, 'percentage': 7.91},
+            {'commit': 'bbbbbbb', 'date': '2026-12-02', 'subject': 's2', 'clones': 9, 'percentage': 7.5}])
+
+
+def report(level, new=0, expired=(), trend=None):
+    gate = {'groups': 4, 'baseline': 4, 'existing': 3, 'new': new, 'grown': 0, 'stale': 0, 'out_of_date': 1,
+            'percentage': 7.9, 'scanned_lines': 1000}
+    place = {'file': 'fw/a.cpp', 'lines': [1, 20], 'component': 'fw/a'}
+    other = {'file': 'host/b.cpp', 'lines': [5, 24], 'component': 'host/b'}
+    groups = [{'kind': 'similar', 'tokens': 90, 'places': [place, other], 'components': ['fw/a', 'host/b'],
+               'cross_component': True, 'state': 'reported', 'similarity': 0.91, 'methods': ['ast']},
+              {'kind': 'semantic', 'tokens': 120, 'places': [place, other], 'components': ['fw/a', 'host/b'],
+               'cross_component': True, 'state': 'reported', 'similarity': 0.7}]
+    data = {'level': level, 'gate': gate, 'groups': groups,
+            'expired': [{'places': [place], 'issue': f'https://x.test/{n}', 'expires': '2020-01-01'} for n in expired]}
+    if trend is not None:
+        data['trend'] = trend
+    return data
+
+
+RUN = {'commit': 'abc1234', 'date': '2026-12-18', 'url': 'https://x.test/run/1'}
+
+
+class IssueTest(unittest.TestCase):
+    def test_a_new_issue_gets_a_body_and_no_comment(self):
+        body, comment = dup.issue_update('', 'nightly', report('nightly'), RUN)
+        self.assertIsNone(comment)
+        self.assertTrue(body.startswith(dup.ISSUE_INTRO))
+        self.assertIn('<!-- dup:nightly:start -->', body)
+        self.assertIn('| (cross-component) | 1 |', body)
+        self.assertIn('`fw/a.cpp:1-20 ~ host/b.cpp:5-24`: similar, 90 tokens ~0.91 ast', body)
+        self.assertIn('Expired temporary entries: none.', body)
+        self.assertEqual(dup.issue_state(body)['gate']['new'], 0)
+
+    def test_the_same_counts_rewrite_the_section_without_a_comment(self):
+        first, _ = dup.issue_update('', 'nightly', report('nightly'), RUN)
+        second, comment = dup.issue_update(first, 'nightly', report('nightly'), dict(RUN, commit='def5678'))
+        self.assertIsNone(comment)
+        self.assertIn('def5678', second)
+        self.assertNotIn('abc1234', second)
+        self.assertEqual(second.count('<!-- dup:state'), 1)
+
+    def test_changed_counts_or_expired_entries_get_a_comment(self):
+        first, _ = dup.issue_update('', 'nightly', report('nightly'), RUN)
+        _, comment = dup.issue_update(first, 'nightly', report('nightly', new=2), RUN)
+        self.assertIn('new 0 to 2', comment)
+        _, comment = dup.issue_update(first, 'nightly', report('nightly', expired=[1]), RUN)
+        self.assertIn('Newly expired temporary entries', comment)
+        self.assertIn('https://x.test/1', comment)
+
+    def test_each_level_keeps_the_other_section_and_text_around_it(self):
+        nightly, _ = dup.issue_update('', 'nightly', report('nightly', expired=[1]), RUN)
+        edited = nightly.replace(dup.ISSUE_INTRO, 'A note someone wrote.')
+        trend = [{'commit': 'aaaaaaa', 'date': '2026-12-17', 'subject': 's', 'clones': 10, 'percentage': 7.9}]
+        both, comment = dup.issue_update(edited, 'deep', report('deep', trend=trend), RUN)
+        self.assertIsNone(comment)   # deep's gate counts match nightly's
+        self.assertIn('A note someone wrote.', both)
+        self.assertLess(both.index('<!-- dup:nightly:start -->'), both.index('<!-- dup:deep:start -->'))
+        self.assertIn('| Component | Semantic groups |', both)
+        self.assertIn('aaaaaaa', both)
+        self.assertEqual(dup.issue_state(both)['expired'], dup.issue_state(nightly)['expired'])   # deep keeps them
+        again, _ = dup.issue_update(both, 'nightly', report('nightly', expired=[1]), RUN)
+        self.assertIn('<!-- dup:deep:start -->', again)
+        self.assertEqual(again.count('<!-- dup:nightly:start -->'), 1)
+
+    def test_a_crafted_state_cannot_end_the_comment(self):
+        state = {'gate': {}, 'expired': ['x --> <script>']}
+        block = dup.state_block(state)
+        self.assertEqual(block.count('-->'), 1)
+        self.assertEqual(dup.issue_state(block), state)
+
+    def test_write_issue_writes_the_comment_file_only_on_change(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            paths = dup.Paths(root=root, out=root / 'out')
+            out = paths.level_dir('nightly')
+            out.mkdir(parents=True)
+            (out / dup.JSON_OUT).write_text(json.dumps(report('nightly')), encoding='utf-8')
+            with mock.patch.dict('os.environ', {'GITHUB_SHA': 'abcdef1234'}):
+                body, comment = dup.write_issue(paths, 'nightly', None)
+                self.assertIsNone(comment)
+                current = root / 'current.md'
+                current.write_text(body.read_text(encoding='utf-8'), encoding='utf-8')
+                (out / dup.JSON_OUT).write_text(json.dumps(report('nightly', new=1)), encoding='utf-8')
+                _, comment = dup.write_issue(paths, 'nightly', current)
+                self.assertTrue(comment.is_file())
+                (out / dup.JSON_OUT).write_text(json.dumps(report('gate')), encoding='utf-8')
+                with self.assertRaisesRegex(dup.DupError, 'not a nightly report'):
+                    dup.write_issue(paths, 'nightly', current)
+
+
+class AgentCommandTest(Folder):
+    def test_mcp_serves_the_repo_with_the_gate_kinds(self):
+        argv = dup.mcp_command(self.paths, 'jscpd', self.components)
+        self.assertEqual(argv, ['jscpd', '--config', str(self.paths.config), '--mcp', '--kind', 'exact,renamed', '.'])
+
+    def test_passthrough_adds_the_config_unless_given(self):
+        self.assertEqual(dup.passthrough_command(self.paths, 'jscpd', ['--kind', 'ast', 'src']),
+                         ['jscpd', '--config', str(self.paths.config), '--kind', 'ast', 'src'])
+        for given in (['--config', 'x.json'], ['--config=x.json'], ['-c', 'x.json'], ['-cx.json']):
+            with self.subTest(given=given):
+                self.assertEqual(dup.passthrough_command(self.paths, 'jscpd', given), ['jscpd', *given])
+
+    def run_main(self, *argv, code=0):
+        calls = []
+
+        def fake_call(argv, cwd=None):
+            calls.append((argv, cwd))
+            return code
+        with mock.patch.object(dup.subprocess, 'call', side_effect=fake_call), \
+                mock.patch.object(dup, 'Paths', return_value=self.paths), \
+                mock.patch('sys.stderr', new_callable=io.StringIO) as err:
+            result = dup.main(list(argv))
+        return result, calls, err.getvalue()
+
+    def test_main_passes_jscpd_through_with_its_exit_code(self):
+        result, calls, _ = self.run_main('jscpd', '--jscpd', 'J', '--', '--kind', 'ast', 'src', code=3)
+        self.assertEqual(result, 3)
+        self.assertEqual(calls, [(['J', '--config', str(self.paths.config), '--kind', 'ast', 'src'], None)])
+
+    def test_main_runs_the_mcp_server_from_the_repo_root(self):
+        result, calls, _ = self.run_main('mcp', '--jscpd=J')
+        self.assertEqual(result, 0)
+        self.assertEqual(calls[0][1], self.paths.root)
+        self.assertIn('--mcp', calls[0][0])
+
+    def test_refusals(self):
+        self.assertEqual(self.run_main('jscpd', '--jscpd', 'J', '--')[0], 2)
+        self.assertEqual(self.run_main('mcp', '--jscpd', 'J', 'extra')[0], 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

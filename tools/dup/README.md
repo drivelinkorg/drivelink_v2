@@ -4,18 +4,22 @@
 `tools/dup.py` joins its findings into copy groups, tags them with
 components and compares them with the baseline in this folder. The design
 is in [plans/code_duplication/design.md](../../plans/code_duplication/design.md)
-(§2 to §7); the decisions are D-1 to D-23 in its `decisions.md`.
+(§2 to §9); the decisions are D-1 to D-29 in its `decisions.md`.
 
 ## Commands
 
 ```text
 python tools/dup.py gate                    # what CI runs: exit 1 on a new, grown or stale copy
 python tools/dup.py nightly                 # adds near-miss copies; reports only
-python tools/dup.py deep                    # adds semantic copies; reports only
+python tools/dup.py deep                    # adds semantic copies and the trend; reports only
 python tools/dup.py update                  # refresh the baseline after a move, rename or removal
 python tools/dup.py update --init           # record today's copies (only when there is no baseline)
 python tools/dup.py accept FILE:LINE --category CATEGORY --reason "why" [--measurement TEXT]
                                             [--issue URL --expires WHEN]
+python tools/dup.py issue LEVEL --current FILE [--run-url URL]
+                                            # the tracking issue's body from a nightly or deep run
+python tools/dup.py mcp                     # jscpd's MCP server on the repo, over stdio (.mcp.json)
+python tools/dup.py jscpd -- ARGS           # the pinned jscpd with jscpd.json unless ARGS give --config
 python tools/validate.py --only dup         # the tests, then the gate
 ```
 
@@ -30,9 +34,13 @@ Each level writes under `build/dup/<level>/`:
 | File | Holds |
 |---|---|
 | `dup-report.txt` | One line per copy group, grouped by component, cross-component groups first, with state and category: read this first |
-| `dup-report.json` | Every group: kind, tokens, places (file, lines, component), components, cross-component flag, state and category, and the stale baseline entries |
-| `summary.md` | Per component: groups, duplicated lines, `existing` entries, and the change against the baseline (the CI job summary) |
-| `jscpd-report.json`, `jscpd-report.sarif` | jscpd's own reports; CI uploads the SARIF to code scanning |
+| `dup-report.json` | Every group: kind, tokens, places (file, lines, component), components, cross-component flag, state and category (near-miss and semantic groups add similarity and method), the stale baseline entries and the gate's counts; nightly and deep add the reported counts and expired entries, deep the trend |
+| `summary.md` | Per component: groups, duplicated lines, `existing` entries, and the change against the baseline; nightly and deep add near-miss and semantic groups per component, deep the trend (the CI job summary) |
+| `jscpd-report.json`, `jscpd-report.sarif` | jscpd's own reports of the level's run; CI uploads the gate's SARIF to code scanning |
+| `jscpd-gate.json`, `jscpd-gate.sarif` | Nightly and deep: jscpd's reports of the gate's settings, where the baseline state comes from (the near-miss run merges some exact and renamed copies into bigger similar ones) |
+| `html/index.html` | Nightly and deep: jscpd's HTML report |
+| `jscpd-history.json` | Deep: the gate's settings over the last 30 commits (`--history`), the trend in the reports; missing without git history |
+| `issue-body.md`, `issue-comment.md` | Written by `issue`: the tracking issue's new body, and a comment only when the gate's counts or the expired entries changed (design §8) |
 
 ## Files
 
@@ -104,3 +112,29 @@ Acceptable duplication (design §6, `docs/development.md`):
 
 The nightly and deep runs list `temporary` entries whose date has passed;
 the gate never fails on a date.
+
+## Near-miss and semantic copies
+
+`nightly` adds near-miss copies (jscpd's `similar` kind: copies merged across
+a few changed lines, `gap`, and functions with the same syntax tree, `ast`)
+and `deep` adds semantic ones (functions an embedding model finds alike,
+across languages too), with the presets in `LEVEL_ARGS` (D-29). Each kind is
+joined into its own groups, reported with its highest similarity and the
+state `reported`; they are never matched against the baseline and never
+fail. The gate's kinds still are, from the gate's own run, so these reports
+show the gate state too.
+
+`deep` needs jscpd's embedding model (548 MB). When it is missing, `deep`
+says so and downloads it first (`--semantic-download`) into
+`JSCPD_CACHE_DIR`, or the platform's cache folder (`%LOCALAPPDATA%\jscpd\cache`,
+`~/Library/Caches/jscpd`, `$XDG_CACHE_HOME/jscpd` or `~/.cache/jscpd`), where
+jscpd also keeps the vectors so a later run embeds only changed code.
+
+## Agents
+
+`python tools/dup.py mcp` runs `jscpd --mcp` from the repo root with
+`jscpd.json`, looking for exact and renamed copies unless a call names other
+kinds; `.mcp.json`, `.codex/config.toml` and `.agents/mcp_config.json` start
+it. `python tools/dup.py jscpd -- ARGS` runs any other jscpd command (the
+jscpd skills in `.claude/skills/` use it) and exits with jscpd's code. An
+`--ignore` in ARGS replaces the config's ignore list rather than adding to it.

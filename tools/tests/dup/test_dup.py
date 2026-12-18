@@ -49,12 +49,14 @@ class Folder(unittest.TestCase):
 class JoinTest(Folder):
     def test_json_and_sarif_join_by_file_pair_and_lines(self):
         pairs = canned_pairs()
-        self.assertEqual(len(pairs), 7)
+        self.assertEqual(len(pairs), 8)
         by_key = {pair.key: pair for pair in pairs if pair.key}
         self.assertEqual(by_key['3333cccc3333cccc'].a, P('fw/core/c.cpp', 1, 10))   # SARIF had it the other way round
         self.assertEqual(by_key['3333cccc3333cccc'].kind, 'renamed')
-        gap = [pair for pair in pairs if pair.kind == 'gap']
-        self.assertEqual((len(gap), gap[0].key), (1, ''))
+        similar = [pair for pair in pairs if pair.kind == 'similar']
+        self.assertEqual([(pair.key, pair.method, pair.similarity) for pair in similar], [('', 'gap', 0.91)])
+        semantic = [pair for pair in pairs if pair.kind == 'semantic']
+        self.assertEqual([(pair.key, pair.method, pair.similarity) for pair in semantic], [('', '', 0.72)])
 
     def test_windows_style_paths_are_normalized(self):
         pair = [pair for pair in canned_pairs() if pair.key == '4444dddd4444dddd'][0]
@@ -103,7 +105,7 @@ class MatchTest(MatchBase):
     def test_unchanged_copies_are_known(self):
         result = self.evaluate(self.pairs, self.entries)
         self.assertEqual(result.counts()['known'], 4)
-        self.assertEqual(result.counts()['reported'], 1)
+        self.assertEqual(result.counts()['reported'], 2)   # the near-miss and the semantic group
         self.assertFalse(result.failed)
 
     def test_a_renamed_file_is_out_of_date_and_update_follows_it(self):
@@ -275,7 +277,7 @@ class BaselineFileTest(Folder):
         for old, new, message in (('category: existing\n    reason: ""', 'category: coincidental\n    reason: ""',
                                    r'groups\[0\]: coincidental needs a reason'),
                                   ('places: [0, 1]', 'places: [1, 1]', r'groups\[0\]: a key needs'),
-                                  ('kind: exact', 'kind: gap', 'kind must be'),
+                                  ('kind: exact', 'kind: similar', 'kind must be'),
                                   ('version: 1', 'version: 2', 'version: 1'),
                                   ('    tokens: 80\n', '    tokens: 80\n    owner: me\n', 'unknown fields owner')):
             with self.subTest(message=message):
@@ -308,14 +310,16 @@ class CommandTest(Folder):
         def fake_jscpd(paths, level, program, components):
             out = paths.level_dir(level)
             out.mkdir(parents=True, exist_ok=True)
-            for name in (dup.JSON_REPORT, dup.SARIF_REPORT):
+            for name in (dup.JSON_REPORT, dup.SARIF_REPORT):   # the level's run and, past the gate, the gate's
                 shutil.copy(DATA / name, out / name)
+                shutil.copy(DATA / name, out / name.replace(dup.REPORT_NAME, dup.GATE_NAME))
             return out
         read_pairs = dup.read_pairs
         out = io.StringIO()
         with mock.patch.object(dup, 'run_jscpd', side_effect=fake_jscpd), \
                 mock.patch.object(dup, 'Paths', return_value=self.paths), \
-                mock.patch.object(dup, 'read_pairs', side_effect=lambda folder, root=None: read_pairs(folder, 'C:/repo')), \
+                mock.patch.object(dup, 'read_pairs', side_effect=lambda folder, root=None, name=dup.REPORT_NAME:
+                                  read_pairs(folder, 'C:/repo', name)), \
                 mock.patch('sys.stderr', new_callable=io.StringIO) as err:
             code = dup.main([*argv, '--jscpd', 'jscpd'], out=out)
         return code, out.getvalue() + err.getvalue()
@@ -341,7 +345,7 @@ class CommandTest(Folder):
     def test_nightly_reports_and_never_fails(self):
         code, text = self.run_main('nightly')
         self.assertEqual(code, 0, text)
-        self.assertIn('1 near-miss groups reported', text)
+        self.assertIn('1 near-miss and 1 semantic groups reported', text)
 
 
 if __name__ == '__main__':

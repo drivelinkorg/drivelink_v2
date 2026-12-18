@@ -6,11 +6,22 @@
   "stale": 1,
   "out of date": 1,
   "known": 1,
-  "reported": 1
+  "reported": 2
+ },
+ "gate": {
+  "groups": 4,
+  "baseline": 4,
+  "existing": 3,
+  "new": 1,
+  "grown": 1,
+  "stale": 1,
+  "out_of_date": 1,
+  "percentage": 13.44,
+  "scanned_lines": 625
  },
  "groups": [
   {
-   "kind": "gap",
+   "kind": "similar",
    "tokens": 90,
    "places": [
     {
@@ -45,6 +56,10 @@
       1
      ]
     }
+   ],
+   "similarity": 0.91,
+   "methods": [
+    "gap"
    ]
   },
   {
@@ -100,6 +115,45 @@
      ]
     }
    ]
+  },
+  {
+   "kind": "semantic",
+   "tokens": 140,
+   "places": [
+    {
+     "file": "fw/core/b.cpp",
+     "lines": [
+      40,
+      60
+     ],
+     "component": "fw/core"
+    },
+    {
+     "file": "host/gui/e.qml",
+     "lines": [
+      30,
+      55
+     ],
+     "component": "host/gui"
+    }
+   ],
+   "components": [
+    "fw/core",
+    "host/gui"
+   ],
+   "cross_component": true,
+   "state": "reported",
+   "category": null,
+   "keys": [
+    {
+     "key": "",
+     "places": [
+      0,
+      1
+     ]
+    }
+   ],
+   "similarity": 0.72
   },
   {
    "kind": "exact",
