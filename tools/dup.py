@@ -3,7 +3,7 @@
 
     python tools/dup.py gate                 exact and renamed copies; exit 1 on new, grown or stale
     python tools/dup.py nightly | deep       adds near-miss (and semantic) copies; reports only
-                                             (deep: with each group's co-change count from git)
+                                             (deep: each group's co-change count and priority score)
     python tools/dup.py update [--init]      refresh the baseline (--init: record today's copies)
     python tools/dup.py accept FILE:LINE --category C --reason TEXT [--measurement TEXT]
                                              [--issue URL --expires WHEN]
@@ -130,8 +130,10 @@ class Group:
     # Near-miss and semantic groups only:
     similarity: float = None   # the highest of its pairs
     methods: tuple = ()        # near-miss: gap, ast
-    # Deep level only (D-30):
+    # Deep level only (D-30, D-31):
     cochanges: int = None      # commits that changed two or more of its copies
+    score: float = None        # its priority (score_groups)
+    reasons: tuple = ()        # the signals behind the score
 
 
 def normalize(path, root=None):
@@ -231,6 +233,7 @@ def load_config(paths):
 class Components:
     prefixes: tuple   # ((prefix, name), ...); a `*` folder in either
     isolated: tuple   # ((folder, folder, reason), ...)
+    critical: tuple = ()   # path prefixes of the critical areas (the deep level's score, D-31)
 
     def matches(self, path):
         """(depth, name) for each prefix that holds `path`."""
@@ -264,8 +267,8 @@ class Components:
 def load_components(paths):
     data = load_yaml(paths.components) or {}
     where = paths.components
-    if not isinstance(data, dict) or set(data) - {'components', 'isolated'}:
-        raise DupError(f'{where}: expected the keys components and isolated')
+    if not isinstance(data, dict) or set(data) - {'components', 'isolated', 'critical'}:
+        raise DupError(f'{where}: expected the keys components, isolated and critical')
     prefixes = data.get('components') or {}
     if not isinstance(prefixes, dict) or not prefixes:
         raise DupError(f'{where}: components must map path prefixes to names')
@@ -282,7 +285,10 @@ def load_components(paths):
                 and isinstance(reason, str) and reason.strip()):
             raise DupError(f'{where}: isolated[{number}] needs folders (two) and a reason')
         isolated.append((folders[0].rstrip('/'), folders[1].rstrip('/'), reason.strip()))
-    return Components(tuple(prefixes.items()), tuple(isolated))
+    critical = data.get('critical') or []
+    if not isinstance(critical, list) or not all(isinstance(path, str) and path for path in critical):
+        raise DupError(f'{where}: critical must list path prefixes')
+    return Components(tuple(prefixes.items()), tuple(isolated), tuple(critical))
 
 
 def glob_regex(pattern):
@@ -747,19 +753,24 @@ def place_commits(root, place):
     return set((text or '').split()[:-1])
 
 
-def cochange_count(group, commits):
-    """Commits that changed two or more of `group`'s copies; copies that overlap in one file count as one."""
-    copies = []   # [(places, commits)]
-    for place in sorted(group.places):
-        for places, found in copies:
-            if any(place.overlaps(other) for other in places):
-                places.append(place)
-                found.update(commits[place])
+def distinct_copies(places):
+    """`places` as copies: places that overlap in one file are one copy, [[place, ...], ...]."""
+    copies = []
+    for place in sorted(places):
+        for copy in copies:
+            if any(place.overlaps(other) for other in copy):
+                copy.append(place)
                 break
         else:
-            copies.append(([place], set(commits[place])))
+            copies.append([place])
+    return copies
+
+
+def cochange_count(group, commits):
+    """Commits that changed two or more of `group`'s copies; copies that overlap in one file count as one."""
+    copies = [set().union(*(commits[place] for place in copy)) for copy in distinct_copies(group.places)]
     seen = {}
-    for _, found in copies:
+    for found in copies:
         for commit in found:
             seen[commit] = seen.get(commit, 0) + 1
     return sum(1 for number in seen.values() if number > 1)
@@ -782,6 +793,103 @@ def add_cochanges(root, groups, jobs=None):
 
 def cochange_text(count):
     return f'changed together {count} time{"" if count == 1 else "s"}'
+
+
+# --- The priority score (deep level, design §11, D-31) -----------------------
+
+TEST_RE = re.compile(r'(^|/)tests?/|(^|/)test_[^/]*$|_test\.[a-z]+$')
+BOARD_RE = re.compile(r'^(?:firmware/platforms|firmware/targets|aux_controller/targets)/([^/]+)/|/backend/([^/]+)/')
+LANGUAGES = {'.c': 'C/C++', '.h': 'C/C++', '.cpp': 'C/C++', '.cc': 'C/C++', '.cxx': 'C/C++', '.hpp': 'C/C++',
+             '.hh': 'C/C++', '.hxx': 'C/C++', '.py': 'Python', '.ts': 'TypeScript', '.mts': 'TypeScript',
+             '.cts': 'TypeScript'}
+SIDES = {'firmware': 'device', 'aux_controller': 'device', 'host': 'host', 'protocol': 'protocol'}
+SCORE_TOP = 10
+
+
+def is_test(path):
+    return bool(TEST_RE.search(path))
+
+
+def board_of(path):
+    """The platform, target or backend folder a path sits under, or None."""
+    found = BOARD_RE.search(path)
+    return (found.group(1) or found.group(2)) if found else None
+
+
+INCLUDE_RE = re.compile(r'["</]([\w.-]+)\.(?:h|hpp|hh)\b|\bfrom ([\w.]+) import ([\w, ]+)|\bimport ([\w.]+)'
+                        r'|\b(\w+)\.py\b')
+
+
+def tested_files(paths, files):
+    """The files of `files` that some test includes or imports by name (the test gap's proxy)."""
+    names = set()
+    for path in scanned_files(paths):
+        if not is_test(path):
+            continue
+        try:
+            text = (paths.root / path).read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            continue
+        for header, package, imported, module, script in INCLUDE_RE.findall(text):
+            names.update(part for part in (header, script) if part)
+            names.update(name.rsplit('.', 1)[-1] for name in (package, module) if name)
+            names.update(name.strip() for name in imported.split(',') if name.strip())
+    return {path for path in files if PurePosixPath(path).stem in names}
+
+
+def group_score(group, critical, tested):
+    """(score, reasons) of one group: the signals of design §11 with their points (D-31)."""
+    copies = distinct_copies(group.places)
+    files = sorted({place.file for place in group.places})
+    source = [path for path in files if not is_test(path)]
+    points, reasons = 0, []
+    if group.cochanges:
+        points += min(group.cochanges, 5)
+        reasons.append(cochange_text(group.cochanges))
+    if group.kind == 'similar' and group.similarity is not None and group.similarity < 0.99:
+        points += 3 if group.similarity >= 0.9 else 2
+        reasons.append(f'drift ~{group.similarity:.2f}')
+    boards = sorted({board_of(path) for path in files} - {None})
+    if len(boards) > 1:
+        points += 3
+        reasons.append(f'per board ({", ".join(boards)})')
+    sides = {SIDES.get(path.split('/')[0]) for path in source} - {None}
+    languages = {LANGUAGES.get(PurePosixPath(path).suffix, PurePosixPath(path).suffix) for path in source}
+    if len(sides) > 1:
+        points += 3
+        reasons.append('device and host')
+    elif len(languages) > 1:
+        points += 3
+        reasons.append(f'{" and ".join(sorted(languages))}')
+    if any(path.startswith(critical) for path in files):
+        points += 3
+        reasons.append('critical area')
+    if len(copies) > 2:
+        points += min(len(copies) - 2, 3)
+        reasons.append(f'{len(copies)} copies')
+    if not source:
+        reasons.append('test code only (halved)')
+        return points / 2, tuple(reasons)
+    covered = [path in tested for path in source]
+    if any(covered) and not all(covered):
+        points += 2
+        reasons.append('test gap')
+    return points, tuple(reasons)
+
+
+def score_groups(paths, groups, components):
+    """Set each group's priority score and its reasons (deep level)."""
+    files = {place.file for group in groups for place in group.places if not is_test(place.file)}
+    tested = tested_files(paths, files) if groups else set()
+    for group in groups:
+        group.score, group.reasons = group_score(group, tuple(components.critical), tested)
+
+
+def points_text(group):
+    """`score 9 (reasons)` for a scored group; '' otherwise."""
+    if group.get('score') is None:
+        return ''
+    return f'score {group["score"]:g}' + (f' ({", ".join(group["reasons"])})' if group.get('reasons') else '')
 
 
 # --- Levels ------------------------------------------------------------------
@@ -831,6 +939,7 @@ def scan(paths, level, program):
     result.trend = read_history(out) if level == 'deep' else []
     if level == 'deep':
         result.cochange_note = add_cochanges(paths.root, result.groups)
+        score_groups(paths, result.groups, result.components)
     return result
 
 
@@ -971,12 +1080,13 @@ def text_line(found, category):
                         for place in group.places)
     tail = f' [{category}]' if category else ''
     together = f' x{group.cochanges}' if group.cochanges else ''
-    return f'  {places}  {group.kind} {group.tokens}t{score_text(group)}{together}  {found.state}{tail}'
+    score = f' score {group.score:g}' if group.score is not None else ''
+    return f'  {places}  {group.kind} {group.tokens}t{score_text(group)}{together}{score}  {found.state}{tail}'
 
 
 def render_text(result):
     """The agents' report: one line per group, grouped by component, cross-component first."""
-    together = 'xN commits that changed two or more copies, ' if result.level == 'deep' else ''
+    together = 'xN commits that changed two or more copies, priority score, ' if result.level == 'deep' else ''
     lines = [summary_line(result),
              'Each line: places (file:lines, * = a new place of a known copy) ~ ..., kind, tokens, '
              f'~similarity and method (near-miss and semantic), {together}'
@@ -1040,6 +1150,9 @@ def render_json(result, counts=None):
             item['methods'] = list(found.group.methods)
         if found.group.cochanges is not None:
             item['cochanges'] = found.group.cochanges
+        if found.group.score is not None:
+            item['score'] = found.group.score
+            item['reasons'] = list(found.group.reasons)
         groups.append(item)
     stale = [{'places': [place_json(result, place) for place in item.places], 'whole_entry': item.whole,
               'kind': result.entries[item.entry].kind, 'category': result.entries[item.entry].category}
@@ -1134,7 +1247,7 @@ def render_summary(result, counts):
             lines += ['', f'Expired temporary entry: {entry.places[0]} ({entry.extra.get("issue")}, '
                       f'expires {entry.extra.get("expires")})']
     if result.level == 'deep':
-        lines += cochange_table(result) + trend_table(result.trend)
+        lines += priority_table(result) + trend_table(result.trend)
     files = '`dup-report.txt`, `dup-report.json` and jscpd\'s HTML report (`html/`)' if result.level != 'gate' \
         else '`dup-report.txt` and `dup-report.json`'
     lines += ['', f'Details: {files} in the dup reports artifact (`build/dup/<level>/` locally).']
@@ -1149,25 +1262,24 @@ def reported_table(result, top=None):
     return [''] + kind_table(found, kinds, top) if kinds else []
 
 
-def cochange_rank(groups, count, cross, tokens):
-    """`groups` with a co-change count, most often changed together first, then cross-component, then largest."""
-    picked = [group for group in groups if count(group)]
-    return sorted(picked, key=lambda group: (-count(group), not cross(group), -tokens(group)))[:COCHANGE_TOP]
+def priority_rank(groups, score, cross, tokens):
+    """The SCORE_TOP `groups` with the highest score above 0, then cross-component, then largest."""
+    picked = [group for group in groups if score(group)]
+    return sorted(picked, key=lambda group: (-score(group), not cross(group), -tokens(group)))[:SCORE_TOP]
 
 
-def cochange_table(result):
-    """Markdown: the copy groups most often changed together (deep)."""
-    if result.cochange_note:
-        return ['', f'Changed together: no counts ({result.cochange_note}).']
-    top = cochange_rank([found.group for found in result.matches], lambda group: group.cochanges,
+def priority_table(result):
+    """Markdown: the copy groups with the highest priority score, with its reasons (deep)."""
+    lines = ['', f'Co-change counts: none ({result.cochange_note}).'] if result.cochange_note else []
+    top = priority_rank([found.group for found in result.matches], lambda group: group.score,
                         lambda group: len(group_components(result, group)) > 1, lambda group: group.tokens)
     if not top:
-        return ['', 'Changed together: no copy group had a commit that changed two or more of its copies.']
-    lines = ['', f'Copies most often changed together (commits that changed two or more of a group\'s copies, '
-             f'top {len(top)}):', '', '| Commits | Copies | Kind | Tokens |', '|---:|---|---|---:|']
+        return lines + ['', 'Priority: no copy group scored above 0.']
+    lines += ['', f'Highest priority copy groups (score and reasons, design §11; top {len(top)}):', '',
+              '| Score | Reasons | Copies | Kind | Tokens |', '|---:|---|---|---|---:|']
     for group in top:
-        lines.append(f'| {group.cochanges} | {" ~ ".join(f"`{place}`" for place in group.places)} | {group.kind} | '
-                     f'{group.tokens} |')
+        lines.append(f'| {group.score:g} | {", ".join(group.reasons)} | '
+                     f'{" ~ ".join(f"`{place}`" for place in group.places)} | {group.kind} | {group.tokens} |')
     return lines
 
 
@@ -1222,7 +1334,7 @@ ISSUE_INTRO = ('Duplication reports from `.github/workflows/dup.yml` '
                '([design §8](../blob/main/plans/code_duplication/design.md#8-scheduled-runs-d-11-d-26-d-27-d-28)). '
                'Each level\'s run on `main` rewrites its own section. A comment is added only when the gate\'s '
                'counts or the expired temporary entries change; the rest of the reports are artifacts of each run.')
-ISSUE_TITLES = {'nightly': 'Nightly: near-miss copies', 'deep': 'Deep: semantic copies, co-changes and the trend'}
+ISSUE_TITLES = {'nightly': 'Nightly: near-miss copies', 'deep': 'Deep: priorities, semantic copies and the trend'}
 
 
 def section_marks(level):
@@ -1254,9 +1366,9 @@ def group_text(group):
     score = f' ~{group["similarity"]:.2f}' if group.get('similarity') is not None else ''
     methods = f' {"+".join(group["methods"])}' if group.get('methods') else ''
     names = ' ~ '.join(group['components'])
-    together = f', {cochange_text(group["cochanges"])}' if group.get('cochanges') else ''
+    points = f'; {points_text(group)}' if group.get('score') is not None else ''
     return (f'- `{" ~ ".join(place_text(place) for place in group["places"])}`: {group["kind"]}, '
-            f'{group["tokens"]} tokens{score}{methods}{together} ({names})')
+            f'{group["tokens"]} tokens{score}{methods} ({names}){points}')
 
 
 def expired_text(entry):
@@ -1296,17 +1408,16 @@ def render_section(level, report, run):
         lines += ['', 'Expired temporary entries:' if expired_entries else 'Expired temporary entries: none.']
         lines += [f'- {expired_text(entry)}' for entry in expired_entries]
     else:
-        lines += component_table(groups, ['semantic'])
+        top = priority_rank(groups, lambda group: group.get('score'), lambda group: group['cross_component'],
+                            lambda group: group['tokens'])
+        lines += [f'Highest priority copy groups (score and reasons, design §11; {len(top)} shown):']
+        lines += [group_text(group) for group in top] or ['- none']
+        if report.get('cochange_note'):
+            lines.append(f'- no co-change counts ({report["cochange_note"]})')
+        lines += [''] + component_table(groups, ['semantic'])
         top = top_groups(groups, lambda group: group['cross_component'])
         lines += ['', f'Largest cross-component copies of every kind ({len(top)} shown):']
         lines += [group_text(group) for group in top] or ['- none']
-        lines += ['', 'Most often changed together (commits that changed two or more copies of a group):']
-        if report.get('cochange_note'):
-            lines.append(f'- no counts ({report["cochange_note"]})')
-        else:
-            lines += [group_text(group) for group in cochange_rank(
-                groups, lambda group: group.get('cochanges'), lambda group: group['cross_component'],
-                lambda group: group['tokens'])] or ['- none']
         trend = report.get('trend') or []
         lines += trend_table(trend) if trend else ['', 'Trend: none (the run had no git history).']
     lines.append(end)

@@ -175,6 +175,16 @@ of a step or when stopping.
    Tests: counts from a real git history (copies added together, one copy
    changed alone, overlapping copies, a copy git can't follow, no or
    shallow history) and the counts in each report.
+9. **Priority score** (D-31, added by the user while building X1b). The
+   deep level scores each copy group from co-changes, drift, copies
+   repeated per board, copies that must stay in sync, the critical areas
+   (`critical` in `tools/dup/components.yaml`), copy count and a test gap,
+   with its reasons; the job summary and the issue's deep section list the
+   highest first. Docs: design §11, the README and `docs/development.md`.
+
+   Tests: each signal's points, overlapping copies, test-only halving, the
+   test gap's include and import detection, the critical list (every
+   prefix holds scanned files) and the score in each report.
 
 Run `python tools/validate.py --only dup` while iterating, and
 `python tools/validate.py affected` before pushing (Linux).

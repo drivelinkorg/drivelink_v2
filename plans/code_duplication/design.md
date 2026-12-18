@@ -90,7 +90,7 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 |---|---|---|---|
 | PR gate | Every PR whose changes touch scanned code (`validate.py --affected`), and locally | Exact, renamed | Fails on a new or grown copy and on a stale baseline entry. SARIF annotations and a job summary |
 | Nightly | `main`, `dup.yml` | Adds near-miss: similar functions (`similarity` 0.8, 50 tokens or more; D-29) | Reports only; lists expired temporary entries |
-| Deep | Weekly on `main`, or dispatched by anyone | Adds semantic (the embedding model, cached in CI; 0.6 across languages, 0.825 within one, D-29) | Reports only, the trend over time, how often each group's copies changed together (D-30), and an update to the tracking issue |
+| Deep | Weekly on `main`, or dispatched by anyone | Adds semantic (the embedding model, cached in CI; 0.6 across languages, 0.825 within one, D-29) | Reports only, the trend over time, a priority score per group (D-30, D-31), and an update to the tracking issue |
 
 `tools/dup.py gate | nightly | deep` runs a level locally with the same
 settings as CI; `tools/dup.py update` and `accept` change the baseline
@@ -196,7 +196,7 @@ CI artifacts.
     (`--history`, deep run);
   - the tracking issue (§8).
 
-## 8. Scheduled runs (D-11, D-26, D-27, D-28, D-30)
+## 8. Scheduled runs (D-11, D-26, D-27, D-28)
 
 `.github/workflows/dup.yml` runs on GitHub-hosted runners, separate from the
 monthly full CI run and the bench's self-hosted nightly:
@@ -235,8 +235,9 @@ trigger is what tests a new or changed `dup.yml` before it merges (D-26).
   that level's run on `main`:
   - nightly: near-miss copies per component, the top near-miss groups and
     the expired temporary entries;
-  - deep: semantic copies per component, the top cross-component copies of
-    every kind, the groups most often changed together and the trend.
+  - deep: the highest priority groups with their scores and reasons
+    (§11), semantic copies per component, the top cross-component copies
+    of every kind and the trend.
 
   Body edits send no notification. A run adds a comment only when the
   gate's counts or the expired list changed since the body it replaces.
@@ -287,8 +288,24 @@ order, which can run in parallel, and sizes (about 4000 changed lines each
 at most). X2's plan commit writes them into the [roadmap](roadmap.md) and
 [status](status.md).
 
-- **Priority**: cross-component copies first, then the largest groups,
-  production before tests on a tie.
+- **Priority** (D-31): the deep level's score per copy group, highest
+  first; ties go to cross-component groups, then the larger copy. A group
+  scores for each signal it shows, and the reports list them as its
+  reasons:
+
+  | Signal | Detected by | Points |
+  |---|---|---:|
+  | Changed together | commits that changed two or more of its copies (`git log -L`, §8, D-30) | 1 each, up to 5 |
+  | Drift | a near-miss copy at similarity 0.80 to 0.99: one copy likely got a fix the other didn't | 2, or 3 at 0.90 and above |
+  | Repeated per board | copies under two or more `firmware/platforms/<p>/`, `firmware/targets/<t>/`, `aux_controller/targets/<t>/` or `.../backend/<b>/` folders: each new board adds one | 3 |
+  | Must stay in sync | non-test copies on the device (`firmware/`, `aux_controller/`) and the host or `protocol/`, or in two languages | 3 |
+  | Critical area | a copy under `critical` in `tools/dup/components.yaml` (the wire, boot and OTA, control loops) | 3 |
+  | Copy count | copies past two (overlapping copies in one file count once) | 1 each, up to 3 |
+  | Test gap | some non-test copies' files are included or imported by a test and others not | 2 |
+  | Test code only | every copy is under `test/` or `tests/`, or named `test_*` or `*_test.*` | halved |
+
+  The test gap is a proxy: a test that reaches a file through another
+  header doesn't count, so it can flag a gap that isn't there.
 - **Each reduction phase**:
   - moves the shared part to the narrowest common home: a helper in the
     component, a shared component, `protocol/`, or a test support library;
@@ -455,6 +472,9 @@ cores and 15 GB, and on a GitHub `ubuntu-latest` runner with 4 cores, PR
   of 1,504 groups (gate, near-miss and semantic, 1,378 commits) took 38 s
   with 4 processes in parallel. Leaving out each copy's first commit, 219
   groups have a commit that changed two or more copies; the most is 8.
+- **Priority score** (D-31): on the same 1,504 groups, 7 scored 8 or more,
+  64 scored 5 to 7 and 431 scored 1 to 4; 749 are test code only. Scoring
+  takes under a second after the counts.
 - **`jscpd --mcp` reads `--config` and `--kind`**, and answers MCP's
   `initialize` and `tools/list` over stdio with the five tools above.
 - **Project MCP files**: Claude Code reads `.mcp.json`, Codex

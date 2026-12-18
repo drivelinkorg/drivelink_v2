@@ -326,18 +326,78 @@ class CochangeTest(unittest.TestCase):
             self.assertIn('shallow', dup.add_cochanges(self.root, [group]))
         self.assertIsNone(group.cochanges)
 
-    def test_reports_show_the_counts(self):
+    def test_the_text_report_shows_the_count_and_score(self):
         group = self.group((1, 4), (7, 10))
-        group.cochanges = 2
+        group.cochanges, group.score = 2, 4.5
         found = dup.Match(group, [], [False, False], 'new')
-        self.assertIn('60t x2  new', dup.text_line(found, ''))
-        data = dict(report('deep')['groups'][0], cochanges=3)
-        self.assertIn('ast, changed together 3 times (fw/a ~ host/b)', dup.group_text(data))
+        self.assertIn('60t x2 score 4.5  new', dup.text_line(found, ''))
+
+
+def place(path, start=1, end=10):
+    return dup.Place(path, start, end)
+
+
+class ScoreTest(unittest.TestCase):
+    """The deep level's priority score (design §11, D-31)."""
+
+    CRITICAL = ('protocol/', 'firmware/components/link/')
+
+    def score(self, *places, kind='renamed', similarity=None, cochanges=None, tested=()):
+        group = dup.Group(list(places), [], kind, 60, similarity=similarity, cochanges=cochanges)
+        return dup.group_score(group, self.CRITICAL, set(tested))
+
+    def test_each_signal_adds_its_points(self):
+        a, b = place('host/cli/src/a.cpp'), place('host/cli/src/b.cpp')
+        self.assertEqual(self.score(a, b), (0, ()))
+        self.assertEqual(self.score(a, b, cochanges=7), (5, ('changed together 7 times',)))
+        self.assertEqual(self.score(a, b, kind='similar', similarity=0.85), (2, ('drift ~0.85',)))
+        self.assertEqual(self.score(a, b, kind='similar', similarity=0.93)[0], 3)
+        self.assertEqual(self.score(a, b, kind='similar', similarity=1.0)[0], 0)   # same structure: no drift
+        self.assertEqual(self.score(place('firmware/platforms/esp_idf/x/a.cpp'),
+                                    place('firmware/platforms/stm32/x/a.cpp')),
+                         (3, ('per board (esp_idf, stm32)',)))
+        self.assertEqual(self.score(place('firmware/components/core/a.cpp'), place('host/cli/a.cpp')),
+                         (3, ('device and host',)))
+        self.assertEqual(self.score(place('host/cli/a.cpp'), place('tools/a.py')),
+                         (3, ('C/C++ and Python',)))
+        self.assertEqual(self.score(place('protocol/src/a.cpp'), place('protocol/src/b.cpp')),
+                         (3, ('critical area',)))
+        many = [place(f'host/cli/src/f{n}.cpp') for n in range(7)]
+        self.assertEqual(self.score(*many), (3, ('7 copies',)))
+        self.assertEqual(self.score(a, b, tested=['host/cli/src/a.cpp']), (2, ('test gap',)))
+        self.assertEqual(self.score(a, b, tested=['host/cli/src/a.cpp', 'host/cli/src/b.cpp'])[0], 0)
+
+    def test_overlapping_copies_count_once_and_tests_halve(self):
+        same = [place('host/cli/src/a.cpp', 1, 10), place('host/cli/src/a.cpp', 5, 14),
+                place('host/cli/src/b.cpp')]
+        self.assertEqual(self.score(*same)[0], 0)   # two copies, not three
+        tests = [place('host/test/test_a.cpp'), place('firmware/test/native/tests/b.cpp'),
+                 place('host/gui/tests/c.cpp')]
+        self.assertEqual(self.score(*tests, cochanges=3),
+                         (2.0, ('changed together 3 times', '3 copies',
+                                'test code only (halved)')))
+
+    def test_tests_that_include_or_import_a_file_cover_it(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            for path, text in (('host/test/test_a.cpp', '#include "drivelink/a.hpp"\n'),
+                               ('tools/tests/test_b.py', 'from tools.gen import b\n'),
+                               ('host/a.cpp', ''), ('tools/gen/b.py', ''), ('host/c.cpp', '')):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(text, encoding='utf-8')
+            paths = dup.Paths(root=root, dup_dir=root, out=root / 'out')
+            files = ['host/test/test_a.cpp', 'tools/tests/test_b.py', 'host/a.cpp', 'tools/gen/b.py', 'host/c.cpp']
+            with mock.patch.object(dup, 'scanned_files', return_value=files):
+                self.assertEqual(dup.tested_files(paths, ['host/a.cpp', 'tools/gen/b.py', 'host/c.cpp']),
+                                 {'host/a.cpp', 'tools/gen/b.py'})
+
+    def test_reports_show_the_score_and_reasons(self):
         deep = report('deep')
-        deep['groups'][1]['cochanges'] = 1
+        deep['groups'][1].update(score=7, reasons=['changed together 1 time', 'device and host'])
         body, _ = dup.issue_update('', 'deep', deep, RUN)
-        self.assertIn('Most often changed together', body)
-        self.assertIn('120 tokens ~0.70, changed together 1 time (fw/a ~ host/b)', body)
+        self.assertIn('Highest priority copy groups', body)
+        self.assertIn('120 tokens ~0.70 (fw/a ~ host/b); score 7 (changed together 1 time, device and host)', body)
+        self.assertLess(body.index('Highest priority'), body.index('Largest cross-component'))
         deep['cochange_note'] = 'the checkout\'s history is shallow'
         body, _ = dup.issue_update('', 'deep', deep, RUN)
-        self.assertIn('- no counts (the checkout\'s history is shallow)', body)
+        self.assertIn('- no co-change counts (the checkout\'s history is shallow)', body)

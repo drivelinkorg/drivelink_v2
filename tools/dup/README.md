@@ -11,7 +11,7 @@ is in [plans/code_duplication/design.md](../../plans/code_duplication/design.md)
 ```text
 python tools/dup.py gate                    # what CI runs: exit 1 on a new, grown or stale copy
 python tools/dup.py nightly                 # adds near-miss copies; reports only
-python tools/dup.py deep                    # adds semantic copies, co-change counts and the trend; reports only
+python tools/dup.py deep                    # adds semantic copies, priority scores and the trend; reports only
 python tools/dup.py update                  # refresh the baseline after a move, rename or removal
 python tools/dup.py update --init           # record today's copies (only when there is no baseline)
 python tools/dup.py accept FILE:LINE --category CATEGORY --reason "why" [--measurement TEXT]
@@ -34,8 +34,8 @@ Each level writes under `build/dup/<level>/`:
 | File | Holds |
 |---|---|
 | `dup-report.txt` | One line per copy group, grouped by component, cross-component groups first, with state and category: read this first |
-| `dup-report.json` | Every group: kind, tokens, places (file, lines, component), components, cross-component flag, state and category (near-miss and semantic groups add similarity and method), the stale baseline entries and the gate's counts; nightly and deep add the reported counts and expired entries, deep each group's co-change count (`cochanges`) and the trend |
-| `summary.md` | Per component: groups, duplicated lines, `existing` entries, and the change against the baseline; nightly and deep add near-miss and semantic groups per component, deep the groups most often changed together and the trend (the CI job summary) |
+| `dup-report.json` | Every group: kind, tokens, places (file, lines, component), components, cross-component flag, state and category (near-miss and semantic groups add similarity and method), the stale baseline entries and the gate's counts; nightly and deep add the reported counts and expired entries, deep each group's co-change count (`cochanges`), priority `score` and `reasons`, and the trend |
+| `summary.md` | Per component: groups, duplicated lines, `existing` entries, and the change against the baseline; nightly and deep add near-miss and semantic groups per component, deep the highest priority groups and the trend (the CI job summary) |
 | `jscpd-report.json`, `jscpd-report.sarif` | jscpd's own reports of the level's run; CI uploads the gate's SARIF to code scanning |
 | `jscpd-gate.json`, `jscpd-gate.sarif` | Nightly and deep: jscpd's reports of the gate's settings, where the baseline state comes from (the near-miss run merges some exact and renamed copies into bigger similar ones) |
 | `html/index.html` | Nightly and deep: jscpd's HTML report |
@@ -134,12 +134,18 @@ says so and downloads it first (`--semantic-download`) into
 jscpd also keeps the vectors so a later run embeds only changed code.
 
 `deep` also counts, for each group, the commits that changed two or more of
-its copies (D-30), shown as `xN` in `dup-report.txt`, `cochanges` in
-`dup-report.json` and a top-10 table in `summary.md` and the tracking issue.
+its copies (D-30), shown as `xN` in `dup-report.txt` and `cochanges` in
+`dup-report.json`.
 `git log -L` follows each copy's current lines back; the commit that added a
 copy is left out, and copies overlapping in one file count once. It needs a
 full clone (about 40 s on 4 cores); a shallow clone or uncommitted changes
 to a copy's file give no count or a wrong one.
+
+`deep` then gives each group a priority score with its reasons (D-31):
+`score N` in `dup-report.txt`, `score` and `reasons` in `dup-report.json`,
+and the top 10 in `summary.md` and the tracking issue. The signals and their
+points are in [design §11](../../plans/code_duplication/design.md#11-reductions-d-16-d-17);
+the critical areas are `critical` in `components.yaml`.
 
 ## Agents
 

@@ -38,6 +38,12 @@ class RepositoryTest(unittest.TestCase):
         for a, b, reason in dup.load_components(PATHS).isolated:
             self.assertTrue(reason, (a, b))
 
+    def test_every_critical_prefix_holds_scanned_files(self):
+        critical = dup.load_components(PATHS).critical
+        self.assertTrue(critical)
+        files = dup.scanned_files(PATHS)
+        self.assertEqual([prefix for prefix in critical if not any(path.startswith(prefix) for path in files)], [])
+
 
 class ComponentsTest(unittest.TestCase):
     def components(self, text):
@@ -63,6 +69,7 @@ class ComponentsTest(unittest.TestCase):
                               ('components:\n  tools: tools\n', 'ends in /'),
                               ('components:\n  tools/: "*"\n', 'needs a \\* folder'),
                               ('components:\n  tools/: tools\nisolated:\n  - {folders: [a, b]}\n', 'reason'),
+                              ('components:\n  tools/: tools\ncritical: tools/\n', 'critical must list'),
                               ('other: 1\n', 'expected the keys')):
             with self.subTest(text=text), self.assertRaisesRegex(dup.DupError, message):
                 self.components(text)
