@@ -68,7 +68,7 @@ If **Add** on **Layout** is unavailable and says something like **4 of 4 loops: 
 | **These pins must be on one hardware unit** (`GroupMismatch`) | Pins that work together, such as an encoder’s A and B or a bus’s lines, must share one unit. |
 | **Another pin already uses that channel of the unit** (`ChannelConflict`) | Choose a pin on a free channel of that unit. |
 | **Another instance already uses that hardware unit** (`UnitBusy`) | Choose a free unit. Each unit serves one instance. |
-| **That timer already runs at another frequency** (`FrequencyConflict`) | Servos on one `ledc_timer` share one `pwm_freq_hz`. Match the frequency, or use another timer. |
+| **That timer already runs at another frequency** (`FrequencyConflict`) | Servos on one `ledc_timer` (ESP32-S3) or motors and servos sharing one `TIM` timer (STM32H723) must use the same `pwm_freq_hz`. Match the frequency, or use another timer. |
 | **The device has no capacity left for this** (`Capacity`) | The layout uses more pins, shared frequencies or SPI chip selects than the board has. Remove an instance or free a pin. |
 
 In **Layout**, the pin and unit dropdowns filter out pins and units the board cannot use for that function, and **Auto-assign…** proposes free assignments for an instance before staging them. For YAML files, [preview automatic pin assignments](/drivelink_v2/pc/config/#preview-automatic-pin-assignments) with `drivelink-cli config plan`. [Pins, units, and planning](/drivelink_v2/concepts/pins/) explains both tools and how the board checks every pin and unit.

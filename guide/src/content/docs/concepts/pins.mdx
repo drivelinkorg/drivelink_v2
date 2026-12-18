@@ -21,13 +21,13 @@ The board never picks a pin or unit for you. It only checks what you give it. So
 | `feedback.quadrature` | `pin_a`, `pin_b` | `unit`: pulse counter (PCNT) `0`–`3` | `unit`: encoder-capable timer (`TIM`), excluding reserved `TIM5` |
 | `actuator.servo_pwm` | `pwm_pin` | `unit`: LEDC channel `0`–`7`, and `ledc_timer` `0`–`3` | `unit`: timer (`TIM`), excluding reserved `TIM5` (no `ledc_timer`) |
 | `bus.i2c` | `sda`, `scl` | `unit`: I²C controller `0`–`1` | `unit`: `I2C1`–`I2C5` |
-| `bus.spi` | `sclk`, `mosi`, `miso`, `cs0`–`cs3` | `unit`: SPI controller `2`–`3` | `unit`: `SPI1`–`SPI5` (`SPI6` is reserved) |
+| `bus.spi` | `sclk`, `mosi`, `miso`, `cs0`–`cs3` | `unit`: SPI controller `2`–`3` | `unit`: `SPI1`–`SPI4` (`SPI5` has no pins on this package; `SPI6` is reserved) |
 
 Each unit serves one instance on the ESP32-S3. Two motors need two MCPWM units, and two encoders need two PCNT units. Servos on the same `ledc_timer` share one `pwm_freq_hz`. On the STM32H723, separate channels of one timer can serve multiple PWM or servo outputs as long as they share the same `pwm_freq_hz`, while an encoder takes the whole timer.
 
 One `bus.i2c` instance can serve several devices, including an IMU and an aux. The bus owns SDA, SCL and the controller unit. Each device uses its own I²C address.
 
-On the ESP32-S3, a pin is its GPIO number. Most module pins can reach any unit. On boards with PSRAM, the firmware also closes the pin groups its PSRAM uses at boot (`octal` for GPIO 33–37 and `psram` for GPIO 26) and reports them as **PSRAM pins** on **Device**; see [Pins used by flash and PSRAM](/drivelink_v2/firmware-images/#pins-used-by-flash-and-psram). On the STM32H723, a pin number packs the port and the pin: `(port − A) × 16 + pin`, so PA8 is `8` and PB0 is `16`. Each STM32 pin reaches only some timers and buses. See [STM32H723](/drivelink_v2/reference/h723/) for its hardware details.
+On the ESP32-S3, a pin is its GPIO number. Most module pins can reach any unit. The firmware closes PSRAM pin groups at boot (`psram` for GPIO 26, plus `octal` for GPIO 33–37 on octal-PSRAM modules; the generic image also keeps GPIO 26 closed when no PSRAM is found) and reports them as **PSRAM pins** on **Device**; see [Pins used by flash and PSRAM](/drivelink_v2/firmware-images/#pins-used-by-flash-and-psram). On the STM32H723, a pin number packs the port and the pin: `(port − A) × 16 + pin`, so PA8 is `8` and PB0 is `16`. Each STM32 pin reaches only some timers and buses. See [STM32H723](/drivelink_v2/reference/h723/) for its hardware details.
 
 ## How the board checks them
 
@@ -86,7 +86,7 @@ Instead of picking pins and units one by one, you can ask the app to choose free
 
 ### Aux boards in Layout
 
-For a `link.aux` node or any instance wired to one, **Layout** shows a **Choose board** selector above the parameter list so you can declare which aux board is attached (for example `esp32s3_aux_devkit_spi` or `esp32s3_aux_devkit_i2c`). Once declared, the app enables board-filtered pin and unit pickers and **Auto-assign…** for that node's instances, and shows **Unverified board for `<label>`** because the app cannot read the aux board's live identity yet. The declaration clears when the device reboots, the connection closes, or the node is removed or rewired to a bus that does not accept that board. If the connected controller already reports an auxiliary board mismatch for that node, the app blocks planning for it.
+For a `link.aux` node or any instance wired to one, **Layout** shows a **Choose board** selector above the parameter list so you can declare which aux board is attached (for example `ESP32-S3-DevKitC-1 (N16R8), aux on SPI` or `ESP32-S3-DevKitC-1 (N16R8), aux on I2C`). Once declared, the app enables board-filtered pin and unit pickers and **Auto-assign…** for that node's instances, and shows **Unverified board for `<label>`** because the app cannot read the aux board's live identity yet. The declaration clears when the device reboots, the connection closes, or the node is removed or rewired to a bus that does not accept that board. If the connected controller already reports an auxiliary board mismatch for that node, the app blocks planning for it.
 
 [Build the layout](/drivelink_v2/pc/layout/) walks through the pins and units for one wheel.
 

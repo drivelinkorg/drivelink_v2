@@ -52,7 +52,7 @@ Aux pins and units use the aux's own numbering, not the main board's. Pin `1` me
 
 ## Wire the aux
 
-The aux firmware has three builds: SPI (default), 400 kHz I²C, and 100 kHz I²C (`sdkconfig.i2c_100khz`). Each bus uses fixed link pins on the aux. The pin tables are in [the SPI aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_spi.md) and [the I²C aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_i2c.md). The main-board pins below are the ones tested on an ESP32-S3 main board; on a WeAct MiniSTM32H723, pick free pins that reach `SPI1`–`SPI5` or `I2C1`–`I2C5` (for example SPI2 on PB12–PB15 or I2C1 on PB9/PB8 with external pull-ups). With both boards unpowered, join each bus wire to the matching GPIO on the aux, plus GND.
+The aux firmware has three builds: SPI (default), 400 kHz I²C, and 100 kHz I²C (`sdkconfig.i2c_100khz`). Each bus uses fixed link pins on the aux. The pin tables are in [the SPI aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_spi.md) and [the I²C aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_i2c.md). The main-board pins below are the ones tested on an ESP32-S3 main board; on a WeAct MiniSTM32H723, pick free pins that reach `SPI1`–`SPI4` or `I2C1`–`I2C5` (for example SPI2 on PB12–PB15 or I2C1 on PB9/PB8 with external pull-ups). With both boards unpowered, join each bus wire to the matching GPIO on the aux, plus GND.
 
 | | SPI build (default) | I²C builds (400 kHz or 100 kHz) |
 | --- | --- | --- |

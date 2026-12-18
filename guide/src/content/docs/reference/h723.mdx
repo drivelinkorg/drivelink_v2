@@ -50,7 +50,7 @@ The board offers the same 16 hardware, controller, bus, aux, and mock module typ
 | --- | --- |
 | `actuator.pwm_dir`, `feedback.quadrature`, `actuator.servo_pwm` | Brushed DC motors, quadrature encoders, and RC PWM servos on STM32 timers |
 | `controller.cascade_pid` | Position/velocity/duty cascade controller wired to local, aux, or mock instances |
-| `bus.spi`, `bus.i2c`, `imu.bno055` | SPI (`SPI1`–`SPI5`) and I²C (`I2C1`–`I2C5`) buses, and the BNO055 IMU wired to `bus.i2c` |
+| `bus.spi`, `bus.i2c`, `imu.bno055` | SPI (`SPI1`–`SPI4`) and I²C (`I2C1`–`I2C5`) buses, and the BNO055 IMU wired to `bus.i2c` |
 | `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | [Aux controllers](/drivelink_v2/concepts/aux-controller/) over SPI or I²C |
 | `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock` | Simulated hardware, to try a layout with nothing wired |
 
@@ -60,9 +60,9 @@ The MCU has one core. Its factory layout runs both the control loop and the sens
 
 ### Hardware limits
 
-- **Reserved units:** `TIM5` is the board's monotonic system clock and `SPI6` uses BDMA, which the SPI driver does not drive. Both are reserved and refused with `InvalidUnit`.
+- **Reserved and simultaneous units:** `TIM5` is the board's monotonic system clock and `SPI6` uses BDMA, which the SPI driver does not drive; both are reserved and refused with `InvalidUnit`. `SPI5` has no pins on this 100-pin MCU package. At most two `bus.spi` masters can be open at once due to the static DMA buffer pool.
 - **Shared timers and channels:** Multiple PWM or servo outputs can share one STM32 timer if they use different channels and the same `pwm_freq_hz`; a different frequency is refused with `FrequencyConflict`. Complementary `CHxN` outputs are not supported.
-- **16-bit encoder and servo timers:** Encoder counters extend 16-bit hardware counts in software, so keep fewer than 32,768 counts between loop reads. Servo pulse timing uses 16-bit timer ticks.
+- **Encoder and servo timer widths:** `TIM2` is a 32-bit encoder timer and counts directly. The 16-bit encoder timers (`TIM1`, `TIM3`, `TIM4`, `TIM8`) extend hardware counts in software, so keep fewer than 32,768 counts between loop reads on those timers. Servo pulse timing uses 16-bit timer ticks.
 - **Encoder input filter cap:** The STM32 timer filter guarantees rejecting pulses up to about 3.73 µs at 240 MHz. Requesting a longer `glitch_ns` starts the encoder at that maximum filter and reports one `feedback_quadrature.EncoderGlitchCapped` warning.
 - **I²C limits:** Fast-mode Plus (above 400 kHz) is refused. Spurious STM32 master `BERR` flags are cleared and counted as `bus_i2c.BusErrors` while transfers continue.
 
