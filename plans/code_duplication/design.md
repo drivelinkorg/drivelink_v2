@@ -412,11 +412,39 @@ tree of three copies of one function, 2026-12-17):
   model; without it a semantic request reports `semantic` as unavailable.
 - The near-miss `ast` method leaves test files out.
 
-**Open, for X1b**:
-- the run time and memory of the nightly and deep levels on a hosted
-  runner, the deep one with an empty cache (D-28);
-- what `--history` writes and where;
-- how `tools/dup.py` reads the `similar` and `semantic` copies in jscpd's
-  JSON and SARIF output;
-- whether `jscpd --mcp` reads `--config`;
-- which project-level MCP files Codex and Antigravity read.
+**Settled in X1b** (jscpd 5.4.4 from PyPI; locally on Linux x64 with 4
+cores and 15 GB, and on a GitHub `ubuntu-latest` runner with 4 cores, PR
+#310's first workflow run, 2026-12-18):
+- **Run time and memory.** Locally the gate takes 2.6 s (425 MB peak) and
+  the nightly level 4.6 s with its own gate pass. On the runner the model
+  download takes 4.5 s (523 MB on disk). A deep run with no saved vectors
+  embeds 6203 functions on the CPU: 68 min 43 s wall, about 2 cores busy,
+  1.5 GB peak. The same run with the vectors saved takes 5.3 s (541 MB),
+  and a semantic-only scan 2.7 s. The vectors take 19 MB. So the deep job
+  caches the model and the vectors, and its timeout covers a run without
+  them (120 min, §8).
+- **Near-miss copies** have kind `similar`, `method` `gap` or `ast` and a
+  `similarity` in the JSON report; SARIF names them `jscpd/similar-code`
+  (gap) and `jscpd/similar-function` (ast), with `jscpdCloneHash/v1` as for
+  the gate kinds. Semantic copies have kind `semantic` and a `similarity`;
+  `--semantic-threshold` (default 0.4125) applies across languages and
+  `--semantic-same-threshold` (default 0.6375, or the first plus 0.225)
+  within one, and `--semantic-scope` takes `all`, `same` or `cross`.
+- **Gap merging changes the gate kinds.** With `maxGapLines`, jscpd merges
+  neighbouring exact and renamed copies into one `similar` copy, so a
+  nightly or deep run that reads the gate kinds from its own scan saw 1136
+  groups and 137 stale entries where the gate sees 1263 and none. The
+  nightly and deep levels therefore read the gate kinds from a gate pass of
+  their own, then run the level's presets for the reported kinds.
+- **`--history`** adds a `history` list (commit, date, subject, clones,
+  percentage, per point) to the JSON report, a chart to the HTML report
+  and a table to the console. It writes no other file and needs full
+  history; 5 commits took 7.3 s and 836 MB.
+- **`jscpd --mcp` reads `--config` and `--kind`**, and answers MCP's
+  `initialize` and `tools/list` over stdio with the five tools above.
+- **Project MCP files**: Claude Code reads `.mcp.json`, Codex
+  `.codex/config.toml` (`[mcp_servers.<name>]`, only in a trusted project)
+  and Antigravity `.agents/mcp_config.json` (`mcpServers`).
+- **`--ignore` on the command line replaces the config's whole ignore
+  list**, so a passthrough command that sets it scans vendored and
+  generated code again.
