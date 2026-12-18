@@ -17,6 +17,7 @@ wires the parts together in its `main`.
 | `RunnerSchedule`: its scheduling decisions | [schedule.hpp](include/drivelink/aux_runtime/schedule.hpp) | yes |
 | `LinkSnapshot`, `NamedCounter` | [snapshot.hpp](include/drivelink/aux_runtime/snapshot.hpp) | yes |
 | `StatsFormatter`: the console stats lines | [stats.hpp](include/drivelink/aux_runtime/stats.hpp) | yes |
+| `SeamHal`, `BoardIo`: aux_common's `Hal` over the module hardware seams | [seam_hal.hpp](include/drivelink/aux_runtime/seam_hal.hpp) | yes |
 | `StatsTask`: writes them every period | [stats_task.hpp](include/drivelink/aux_runtime/stats_task.hpp) | no |
 | The adapter interfaces | [adapters.hpp](include/drivelink/aux_runtime/adapters.hpp), [port.hpp](include/drivelink/aux_runtime/port.hpp) | yes |
 | The ESP-IDF adapters | [idf/](idf/include/drivelink/aux_runtime/idf_adapters.hpp) | no |
@@ -57,9 +58,23 @@ platform's `drivelink/aux_runtime/port_impl.hpp` on the include path), since
 interrupt code must not take a virtual call. The task-context adapters are
 virtual and outlive the parts that use them; none allocates per call.
 
+## Seam Hal
+
+`SeamHal` implements aux_common's `Hal` over the firmware's module hardware
+seams (`mod_motor::hw::openPwmDir`, `openQuadrature`,
+`mod_servo::hw::openServoPwm`): the S3 links their backends from
+`module_adapters_idf`, STM32 (Phase 9c) its own. A target adds a `BoardIo`
+for the driver enable, the straps, releasing a channel pin to its reset
+state with a pull-down, and logging a refused open. Its open, close,
+pin-release and write behaviour is the S3 aux's (D-11, a safety rule; the
+header lists it): ask before changing any of it. It builds against the seam
+headers only ([module_seams](../../firmware/platforms/esp_idf/module_seams/README.md)
+under ESP-IDF).
+
 ## Wiring a target
 
-1. Build the `Board`, the `Hal` and `LinkSlave`, and call `LinkSlave::init()`.
+1. Build the `Board`, the `Hal` (a `SeamHal` over the target's `BoardIo`) and
+   `LinkSlave`, and call `LinkSlave::init()`.
 2. Construct the driver (a `Transport`), the adapters, a `LinkRunner` with its
    `Config` (stack, priority, poll rate, optional core) and `start()` it.
 3. Construct a `StatsTask` over the runner, the transport, the `Hal`'s error
@@ -71,5 +86,7 @@ The stats lines' fields, order and spelling are a contract with
 ## Tests
 
 `../test/native/` covers the pure parts: the stats lines against golden
-text (`test_runtime_stats.cpp`) and the schedule (`test_runtime_schedule.cpp`).
-The tasks run only on a target and are checked on the bench.
+text (`test_runtime_stats.cpp`), the schedule (`test_runtime_schedule.cpp`)
+and the seam Hal against fake seams and a fake `BoardIo`
+(`test_seam_hal.cpp`, fakes in `../test/support/`). The tasks run only on a
+target and are checked on the bench.

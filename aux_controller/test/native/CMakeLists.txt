@@ -29,6 +29,7 @@ add_subdirectory(${REPO_DIR}/aux_controller/runtime ${CMAKE_CURRENT_BINARY_DIR}/
 target_compile_options(drivelink_aux_runtime PRIVATE -Werror)
 add_subdirectory(${REPO_DIR}/aux_controller/test/support ${CMAKE_CURRENT_BINARY_DIR}/support)
 target_compile_options(drivelink_aux_test_support PRIVATE -Werror)
+target_compile_options(drivelink_aux_seam_fakes PRIVATE -Werror)
 
 add_executable(aux_native_tests
     tests/test_main.cpp
@@ -44,6 +45,7 @@ add_executable(aux_native_tests
     tests/test_hal_math.cpp
     tests/test_runtime_stats.cpp
     tests/test_runtime_schedule.cpp
+    tests/test_seam_hal.cpp
     tests/test_s3_target.cpp
 )
 # The S3 target's pure headers and board files, checked against the hwcaps
@@ -54,7 +56,7 @@ target_include_directories(aux_native_tests PRIVATE
     ${REPO_DIR}/aux_controller/targets/esp32s3/include
     ${REPO_DIR}/aux_controller/targets/esp32s3
 )
-target_link_libraries(aux_native_tests PRIVATE drivelink::aux_test_support drivelink::aux_runtime drivelink::hwcaps)
+target_link_libraries(aux_native_tests PRIVATE drivelink::aux_test_support drivelink::aux_seam_fakes drivelink::aux_runtime drivelink::hwcaps)
 target_compile_options(aux_native_tests PRIVATE -Wall -Wextra -Werror)
 
 enable_testing()

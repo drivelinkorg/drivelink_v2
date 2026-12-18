@@ -12,6 +12,7 @@ cmake_minimum_required(VERSION 3.20)
 #     tasks build only on a target.
 
 set(DRIVELINK_AUX_RUNTIME_PURE_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/src/seam_hal.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/stats_format.cpp
 )
 

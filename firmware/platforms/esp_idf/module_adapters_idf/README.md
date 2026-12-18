@@ -1,9 +1,13 @@
 # ESP-IDF module adapters
 
-The main S3 firmware links these implementations of the shared module hardware
-interfaces. The auxiliary S3 images link the low-level [motor](../motor_hal/README.md),
-[encoder](../rotary_encoder_hal/README.md) and [servo](../servo_hal/README.md) HALs
-directly.
+The main S3 firmware and the S3 aux controller
+([aux_controller/runtime](../../../../aux_controller/runtime/README.md)'s
+`SeamHal`) link these implementations of the shared module hardware
+interfaces over the low-level [motor](../motor_hal/README.md),
+[encoder](../rotary_encoder_hal/README.md) and [servo](../servo_hal/README.md)
+HALs. They build against the seam headers alone
+([module_seams](../module_seams/README.md)), not the modules, which need
+DriveLink's core.
 
 - `motor_hw_idf.cpp` and `servo_hw_idf.cpp` adapt the HALs to the modules'
   output and feedback interfaces. The modules own their lifecycle and safety
