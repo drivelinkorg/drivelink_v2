@@ -22,6 +22,11 @@ and stopped when the PR is ready for review.
 | `/change` | A one-off change outside any initiative: a fix, a small feature, a tooling change. |
 | `/guide [topic]` | Bring the user guide up to date with `main`, in a session of its own (see [Guide](#guide)). |
 | `drivelink-tooling` | Changes to tool discovery, launch profiles, setup or their CI callers (used alongside the others). |
+| `jscpd` | Run jscpd yourself to look at copies in a folder or a file, through `python tools/dup.py jscpd` (see [Duplication](#duplication)). |
+| `dry-refactoring` | Remove a copy that the gate flagged or the task names, with a shared function, module or constant. |
+| `codebase-refactoring` | A task that asks for a wider clean-up: copies, dead code and the largest files, measured before and after. |
+| `compare-codebases` | Compare two folders function by function (two implementations of one interface, a port). |
+| `code-migration` | Port code to another language or framework function by function, with `--compare` as the measure. |
 
 Each skill has a stub in `.agents/skills/<name>/SKILL.md` that sends Codex
 and Antigravity to the Claude Code copy (a symlink checks out as a text file
@@ -212,6 +217,36 @@ session.
 
 Push at the end of a step or when stopping, not after every commit: each
 push to a PR runs CI.
+
+## Duplication
+
+The duplication gate (`dup` in [checks before a PR](development.md#checks-before-a-pr),
+[Duplication gate](development.md#duplication-gate-toolsduppy)) fails a PR on
+a new, grown or stale exact or renamed copy. The nightly and deep runs
+report near-miss and semantic copies in a tracking issue and never fail.
+
+- **Act on duplication only when CI flags it in your task:** a failing
+  gate on your PR, a copy a review names on your PR, or a task that names
+  the tracking issue or a copy. Don't refactor copies you happen to see
+  while doing other work, and don't open the tracking issue's list on your
+  own; the user picks what gets cleaned up.
+- When the gate fails, remove the copy (usually by moving it to a shared
+  function or library), or `accept` it with a category and reason that the
+  review then checks; run `python tools/dup.py update` for a stale entry.
+  Never edit `tools/dup/baseline.yaml` by hand beyond a group's category and
+  fields.
+- The five jscpd skills come from jscpd's own repository, changed for this
+  repo (design D-24). Use `dry-refactoring` to remove a flagged copy,
+  `jscpd` to look at copies yourself, `codebase-refactoring` only when the
+  task asks for a wider clean-up, and `compare-codebases` or
+  `code-migration` for two implementations or a port. Each one runs jscpd
+  through `python tools/dup.py jscpd -- <args>`, so the repo's settings and
+  ignore list apply. The near-miss and semantic levels and the embedding
+  model are in [Duplication gate](development.md#duplication-gate-toolsduppy).
+- Agents with the project's MCP config (`.mcp.json` for Claude Code,
+  `.codex/config.toml` for Codex, `.agents/plugins/jscpd/mcp_config.json` for
+  Antigravity) also get jscpd's tools as the `jscpd` MCP server, with the
+  repo's settings and the gate's kinds.
 
 ## Bench
 

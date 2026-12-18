@@ -18,6 +18,6 @@ phase (D-16).
 | Phase | Scope | Depends on | D | I | State | PR |
 |---|---|---|---|---|---|---|
 | Plan | Design, decisions, roadmap and status |  | 2 | 6 | merged | [#308](https://github.com/drivelinkorg/drivelink_v2/pull/308) |
-| X1a | jscpd, the `dup` PR gate and its baseline, reports ([plan](phase-x1a.md)) | Plan | 6 | 9 | in progress | |
-| X1b | Nightly and deep runs, tracking issue, MCP, vendored skills | X1a | 4 | 5 | planned | |
+| X1a | jscpd, the `dup` PR gate and its baseline, reports ([plan](phase-x1a.md)) | Plan | 6 | 9 | merged | [#309](https://github.com/drivelinkorg/drivelink_v2/pull/309) |
+| X1b | Nightly and deep runs, tracking issue, MCP, adapted skills ([plan](phase-x1b.md)) | X1a | 5 | 6 | in progress | |
 | X2 | Reduction phases planned from a deep run, then the first reduction | X1b | 5 | 6 | planned | |

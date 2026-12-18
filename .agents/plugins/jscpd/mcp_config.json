@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "jscpd": {
+      "command": "python",
+      "args": ["tools/dup.py", "mcp"]
+    }
+  }
+}

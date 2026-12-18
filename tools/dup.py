@@ -3,15 +3,21 @@
 
     python tools/dup.py gate                 exact and renamed copies; exit 1 on new, grown or stale
     python tools/dup.py nightly | deep       adds near-miss (and semantic) copies; reports only
+                                             (deep: each group's co-change count and priority score)
     python tools/dup.py update [--init]      refresh the baseline (--init: record today's copies)
     python tools/dup.py accept FILE:LINE --category C --reason TEXT [--measurement TEXT]
                                              [--issue URL --expires WHEN]
+    python tools/dup.py issue LEVEL --current FILE [--run-url URL]
+                                             the tracking issue's body (and a comment) from a level's reports
+    python tools/dup.py mcp                  jscpd's MCP server on the repo, over stdio
+    python tools/dup.py jscpd -- ARGS        the pinned jscpd with tools/dup/jscpd.json unless ARGS give a config
 
 Each level writes jscpd's JSON and SARIF reports and this tool's reports
-(dup-report.txt, dup-report.json, summary.md) under build/dup/<level>/.
-jscpd reports a group of three or more copies as pairs that share one copy,
-so the pairs are joined into groups first and the baseline holds one entry
-per group (plans/code_duplication/design.md §5, D-23).
+(dup-report.txt, dup-report.json, summary.md) under build/dup/<level>/; the
+nightly and deep levels add jscpd's HTML report under html/. jscpd reports a
+group of three or more copies as pairs that share one copy, so the pairs are
+joined into groups first and the baseline holds one entry per group
+(plans/code_duplication/design.md §5, D-23).
 
 Python 3 and PyYAML only. Exit 0 when the gate passes, 1 when it fails, 2 when
 it cannot run.
@@ -26,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parent.parent
 DUP_DIR = 'tools/dup'
@@ -33,18 +40,34 @@ CONFIG = 'jscpd.json'
 COMPONENTS = 'components.yaml'
 BASELINE = 'baseline.yaml'
 OUT_DIR = 'build/dup'
-JSON_REPORT = 'jscpd-report.json'
-SARIF_REPORT = 'jscpd-report.sarif'
+REPORT_NAME = 'jscpd-report'      # the level's own jscpd run
+GATE_NAME = 'jscpd-gate'          # nightly and deep: the gate's run, for the baseline state
+HISTORY_NAME = 'jscpd-history'    # deep: the gate's run over recent commits (--history)
+JSON_REPORT = REPORT_NAME + '.json'
+SARIF_REPORT = REPORT_NAME + '.sarif'
+HTML_DIR = 'html'
 KEY = 'jscpdCloneHash/v1'
+HISTORY_LIMIT = 30                # commits in the deep level's trend
 
 GATE_KINDS = ('exact', 'renamed')
-RULE_KINDS = {'jscpd/duplicate-code': 'exact', 'jscpd/renamed-code': 'renamed'}
-# The near-miss and semantic presets, tuned in X1b. They report, never fail.
+REPORTED_KINDS = ('similar', 'semantic')   # near-miss and semantic: reported, never gated
+# The near-miss and semantic presets (D-29). They report, never fail. No gap
+# merging: its copies are the gate's, merged (design §12). Similar functions at
+# 0.8; semantic copies at 0.6 across languages and 0.825 within one.
 LEVEL_ARGS = {
     'gate': [],
-    'nightly': ['--max-gap-lines', '2', '--similarity'],
-    'deep': ['--max-gap-lines', '2', '--similarity', '--semantic'],
+    'nightly': ['--similarity=0.8'],
+    'deep': ['--similarity=0.8', '--semantic', '--semantic-threshold', '0.6', '--semantic-same-threshold', '0.825'],
 }
+# jscpd's ast method sizes functions by syntax nodes, not minTokens; the
+# reports drop its copies under the gate's 50 tokens (D-22, D-29).
+AST_MIN_TOKENS = 50
+# The embedding model of the deep level (jscpd 5.4.4's default, D-28): where
+# jscpd keeps it and the files a finished download leaves (models.rs).
+MODEL_ID = 'nomic-ai/CodeRankEmbed'
+MODEL_REVISION = '3c4b60807d71f79b43f3c4363786d9493691f8b1'
+MODEL_FILES = ('config.json', 'tokenizer.json', 'model.safetensors', '.verified')
+MODEL_MB = 548
 CATEGORIES = ('existing', 'per-mcu-hot-path', 'test-arrange', 'coincidental', 'independent-implementation',
               'hardware-sequence', 'disproportionate-cost', 'temporary')
 # The fields each category needs besides `reason` (design §6).
@@ -88,6 +111,8 @@ class Pair:
     b: Place
     key: str = ''
     format: str = ''
+    similarity: float = None   # near-miss and semantic copies
+    method: str = ''           # near-miss: gap or ast
 
 
 @dataclasses.dataclass
@@ -102,6 +127,13 @@ class Group:
     category: str = 'existing'
     reason: str = ''
     extra: dict = dataclasses.field(default_factory=dict)   # measurement, issue, expires
+    # Near-miss and semantic groups only:
+    similarity: float = None   # the highest of its pairs
+    methods: tuple = ()        # near-miss: gap, ast
+    # Deep level only (D-30, D-31):
+    cochanges: int = None      # commits that changed two or more of its copies
+    score: float = None        # its priority (score_groups)
+    reasons: tuple = ()        # the signals behind the score
 
 
 def normalize(path, root=None):
@@ -143,7 +175,10 @@ def groups_from_pairs(pairs):
         index = {place: number for number, place in enumerate(places)}
         keys = sorted((pair.key, *sorted((index[pair.a], index[pair.b]))) for pair in joined)
         kind = 'renamed' if any(pair.kind == 'renamed' for pair in joined) else joined[0].kind
-        groups.append(Group(places, keys, kind, max(pair.tokens for pair in joined), joined))
+        scores = [pair.similarity for pair in joined if pair.similarity is not None]
+        methods = tuple(sorted({pair.method for pair in joined if pair.method}))
+        groups.append(Group(places, keys, kind, max(pair.tokens for pair in joined), joined,
+                            similarity=max(scores) if scores else None, methods=methods))
     return sorted(groups, key=lambda group: group.places)
 
 
@@ -198,6 +233,7 @@ def load_config(paths):
 class Components:
     prefixes: tuple   # ((prefix, name), ...); a `*` folder in either
     isolated: tuple   # ((folder, folder, reason), ...)
+    critical: tuple = ()   # path prefixes of the critical areas (the deep level's score, D-31)
 
     def matches(self, path):
         """(depth, name) for each prefix that holds `path`."""
@@ -231,8 +267,8 @@ class Components:
 def load_components(paths):
     data = load_yaml(paths.components) or {}
     where = paths.components
-    if not isinstance(data, dict) or set(data) - {'components', 'isolated'}:
-        raise DupError(f'{where}: expected the keys components and isolated')
+    if not isinstance(data, dict) or set(data) - {'components', 'isolated', 'critical'}:
+        raise DupError(f'{where}: expected the keys components, isolated and critical')
     prefixes = data.get('components') or {}
     if not isinstance(prefixes, dict) or not prefixes:
         raise DupError(f'{where}: components must map path prefixes to names')
@@ -249,7 +285,10 @@ def load_components(paths):
                 and isinstance(reason, str) and reason.strip()):
             raise DupError(f'{where}: isolated[{number}] needs folders (two) and a reason')
         isolated.append((folders[0].rstrip('/'), folders[1].rstrip('/'), reason.strip()))
-    return Components(tuple(prefixes.items()), tuple(isolated))
+    critical = data.get('critical') or []
+    if not isinstance(critical, list) or not all(isinstance(path, str) and path for path in critical):
+        raise DupError(f'{where}: critical must list path prefixes')
+    return Components(tuple(prefixes.items()), tuple(isolated), tuple(critical))
 
 
 def glob_regex(pattern):
@@ -313,23 +352,90 @@ def jscpd_program(override=None):
         raise DupError(str(error)) from None
 
 
-def run_jscpd(paths, level, program, components):
-    """Run jscpd for a level into build/dup/<level>/; the folder of its reports."""
-    out = paths.level_dir(level)
-    out.mkdir(parents=True, exist_ok=True)
-    for name in (JSON_REPORT, SARIF_REPORT):
-        (out / name).unlink(missing_ok=True)
-    argv = [str(program), '--config', str(paths.config), '--output', str(out), *LEVEL_ARGS[level]]
+def jscpd_command(paths, program, components, *args):
+    """jscpd with this repo's settings: the config, the isolated folders, then `args`."""
+    argv = [str(program), '--config', str(paths.config)]
     if components.skip_isolated():
         argv += ['--skip-isolated', components.skip_isolated()]
-    argv.append('.')
+    return argv + list(args)
+
+
+def cache_root(environ=None, platform=None):
+    """Where jscpd keeps its models and vectors: JSCPD_CACHE_DIR, else the platform's cache folder (cache.rs)."""
+    environ = os.environ if environ is None else environ
+    platform = sys.platform if platform is None else platform
+    if environ.get('JSCPD_CACHE_DIR'):
+        return Path(environ['JSCPD_CACHE_DIR'])
+    if platform.startswith('win'):
+        return Path(environ['LOCALAPPDATA'], 'jscpd', 'cache') if environ.get('LOCALAPPDATA') else None
+    if platform == 'darwin':
+        return Path(environ['HOME'], 'Library', 'Caches', 'jscpd') if environ.get('HOME') else None
+    if environ.get('XDG_CACHE_HOME'):
+        return Path(environ['XDG_CACHE_HOME'], 'jscpd')
+    return Path(environ['HOME'], '.cache', 'jscpd') if environ.get('HOME') else None
+
+
+def model_dir(root):
+    return Path(root, 'models', MODEL_ID.replace('/', '--'), MODEL_REVISION)
+
+
+def model_missing(root):
+    """True when the deep level's model isn't downloaded (and verified) under `root`."""
+    return root is None or not all((model_dir(root) / name).is_file() for name in MODEL_FILES)
+
+
+def run_pass(paths, argv, out, name):
+    """One jscpd run writing `name`.json and .sarif (and any other reporter) into `out`."""
+    for suffix in ('.json', '.sarif', '.html'):
+        (out / (name + suffix)).unlink(missing_ok=True)
+    argv = [*argv, '--output', str(out), '--report-name', name, '.']
     try:
         done = subprocess.run(argv, cwd=paths.root, capture_output=True, text=True, errors='replace')
     except OSError as error:
-        raise DupError(f'cannot run {program}: {error}') from None
-    if done.returncode != 0 or not (out / JSON_REPORT).is_file() or not (out / SARIF_REPORT).is_file():
+        raise DupError(f'cannot run {argv[0]}: {error}') from None
+    if done.returncode != 0 or not (out / (name + '.json')).is_file():
         tail = '\n'.join((done.stderr or done.stdout).strip().splitlines()[-10:])
-        raise DupError(f'jscpd exited {done.returncode} without its reports in {out}:\n{tail}')
+        raise DupError(f'jscpd exited {done.returncode} without {name}.json in {out}:\n{tail}')
+    return done
+
+
+def run_jscpd(paths, level, program, components, log=None):
+    """Every jscpd run of a level into build/dup/<level>/; the folder of its reports.
+
+    The gate is one run. The nightly and deep levels run the gate's settings
+    too (jscpd-gate.*), because their near-miss search merges some exact and
+    renamed copies into bigger similar ones, so the baseline state comes from
+    the gate's own copies; their own run adds the HTML report. Deep also
+    downloads the model when it is missing and runs the gate's settings over
+    recent commits for the trend (jscpd-history.json).
+    """
+    log = log or sys.stdout
+    out = paths.level_dir(level)
+    out.mkdir(parents=True, exist_ok=True)
+    base = jscpd_command(paths, program, components)
+    if level == 'gate':
+        run_pass(paths, [*base, '--reporters', 'json,sarif'], out, REPORT_NAME)
+        return out
+    run_pass(paths, [*base, '--reporters', 'json,sarif'], out, GATE_NAME)
+    extra = []
+    if level == 'deep':
+        root = cache_root()
+        if model_missing(root):
+            where = model_dir(root) if root else 'the jscpd cache folder'
+            print(f'dup deep: downloading the embedding model {MODEL_ID} ({MODEL_MB} MB) into {where}', file=log)
+            extra.append('--semantic-download')
+    run_pass(paths, [*base, '--reporters', 'json,sarif,html', *LEVEL_ARGS[level], *extra], out, REPORT_NAME)
+    html = out / HTML_DIR
+    html.mkdir(exist_ok=True)
+    if (out / (REPORT_NAME + '.html')).is_file():
+        os.replace(out / (REPORT_NAME + '.html'), html / 'index.html')
+    if level == 'deep':
+        (out / (HISTORY_NAME + '.json')).unlink(missing_ok=True)
+        try:
+            run_pass(paths, [*base, '--reporters', 'json', f'--history-limit={HISTORY_LIMIT}', '--history'], out,
+                     HISTORY_NAME)
+        except DupError as error:   # a checkout without history: the reports go without the trend
+            print(f'dup deep: no trend: {error}', file=log)
     return out
 
 
@@ -340,11 +446,11 @@ def sarif_place(location, root):
                  int(region['endLine']))
 
 
-def read_pairs(out, root=None):
+def read_pairs(out, root=None, name=REPORT_NAME):
     """jscpd's JSON duplicates joined with their SARIF keys, by file pair and lines."""
     try:
-        data = json.loads((Path(out) / JSON_REPORT).read_text(encoding='utf-8'))
-        sarif = json.loads((Path(out) / SARIF_REPORT).read_text(encoding='utf-8'))
+        data = json.loads((Path(out) / (name + '.json')).read_text(encoding='utf-8'))
+        sarif = json.loads((Path(out) / (name + '.sarif')).read_text(encoding='utf-8'))
     except (OSError, ValueError) as error:
         raise DupError(f'jscpd reports in {out}: {error}') from None
     keys = {}
@@ -367,9 +473,25 @@ def read_pairs(out, root=None):
         key = found.pop(0) if found else ''
         if not key and kind in GATE_KINDS:
             raise DupError(f'jscpd reports in {out}: no SARIF key for the {kind} copy {a} ~ {b}')
+        similarity = duplicate.get('similarity')
         pairs.append(Pair(kind, int(duplicate.get('tokens', 0)), min(a, b), max(a, b), key,
-                          duplicate.get('format', '')))
+                          duplicate.get('format', ''), float(similarity) if similarity is not None else None,
+                          duplicate.get('method') or ''))
     return pairs
+
+
+def read_history(out):
+    """The deep level's trend: [{commit, date, subject, clones, percentage}], oldest first; [] without one."""
+    try:
+        data = json.loads((Path(out) / (HISTORY_NAME + '.json')).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    points = []
+    for point in (data.get('history') or {}).get('points') or []:
+        points.append({'commit': point.get('short') or str(point.get('commit', ''))[:7],
+                       'date': point.get('date', ''), 'subject': point.get('subject', ''),
+                       'clones': point.get('clones'), 'percentage': round(float(point.get('percentage') or 0), 2)})
+    return points
 
 
 # --- The baseline ------------------------------------------------------------
@@ -606,6 +728,217 @@ def refreshed(entries, matches, stale):
     return [sorted_entry(entry) for entry in rebuilt], notes
 
 
+# --- Co-change history (deep level, design §8, D-30) -----------------------
+
+COCHANGE_TOP = 10
+
+
+def git_text(root, *args):
+    """git's output in `root`, or None when git can't run there."""
+    try:
+        done = subprocess.run(['git', *args], cwd=root, capture_output=True, text=True, errors='replace')
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def place_commits(root, place):
+    """The commits that changed `place`'s lines, following them back with `git log -L`, without the oldest.
+
+    The oldest is the commit that added the lines, so copies added together don't
+    count as changed together. git follows the lines as HEAD has them; a place it
+    can't follow (an untracked file, lines past HEAD's end) has none.
+    """
+    text = git_text(root, 'log', '--no-merges', '-s', '--format=%H', f'-L{place.start},{place.end}:{place.file}')
+    return set((text or '').split()[:-1])
+
+
+def distinct_copies(places):
+    """`places` as copies: places that overlap in one file are one copy, [[place, ...], ...]."""
+    copies = []
+    for place in sorted(places):
+        for copy in copies:
+            if any(place.overlaps(other) for other in copy):
+                copy.append(place)
+                break
+        else:
+            copies.append([place])
+    return copies
+
+
+def cochange_count(group, commits):
+    """Commits that changed two or more of `group`'s copies; copies that overlap in one file count as one."""
+    copies = [set().union(*(commits[place] for place in copy)) for copy in distinct_copies(group.places)]
+    seen = {}
+    for found in copies:
+        for commit in found:
+            seen[commit] = seen.get(commit, 0) + 1
+    return sum(1 for number in seen.values() if number > 1)
+
+
+def add_cochanges(root, groups, jobs=None):
+    """Set each group's co-change count from git's history; '' when set, else why not."""
+    shallow = git_text(root, 'rev-parse', '--is-shallow-repository')
+    if shallow is None:
+        return 'not a git checkout'
+    if shallow.strip() == 'true':
+        return 'the checkout\'s history is shallow'
+    places = sorted({place for group in groups for place in group.places})
+    with ThreadPoolExecutor(jobs or os.cpu_count() or 4) as pool:
+        commits = dict(zip(places, pool.map(lambda place: place_commits(root, place), places)))
+    for group in groups:
+        group.cochanges = cochange_count(group, commits)
+    return ''
+
+
+def cochange_text(count):
+    return f'changed together {count} time{"" if count == 1 else "s"}'
+
+
+# --- The priority score (deep level, design §11, D-31) -----------------------
+
+TEST_RE = re.compile(r'(^|/)tests?/|(^|/)test_[^/]*$|_test\.[a-z]+$')
+BOARD_RE = re.compile(r'^(?:firmware/(platforms|targets)|aux_controller/(targets))/([^/]+)/|/(backend)/([^/]+)/')
+PLATFORM_TARGETS = {'stm32': 'stm32', 'esp_idf': 'esp32'}   # a platform and one of its own targets are not two boards
+LANGUAGES = {'.c': 'C/C++', '.h': 'C/C++', '.cpp': 'C/C++', '.cc': 'C/C++', '.cxx': 'C/C++', '.hpp': 'C/C++',
+             '.hh': 'C/C++', '.hxx': 'C/C++', '.py': 'Python', '.ts': 'TypeScript', '.mts': 'TypeScript',
+             '.cts': 'TypeScript', '.js': 'JavaScript', '.mjs': 'JavaScript', '.cjs': 'JavaScript',
+             '.qml': 'QML', '.astro': 'Astro'}
+SIDES = {'firmware': 'device', 'aux_controller': 'device', 'host': 'host', 'protocol': 'protocol'}
+SCORE_TOP = 10
+
+
+def is_test(path):
+    return bool(TEST_RE.search(path))
+
+
+def board_of(path):
+    """(kind, name) for the platform, target or backend folder a path sits under, or None."""
+    found = BOARD_RE.search(path)
+    if not found:
+        return None
+    return (found.group(1) or found.group(2) or found.group(4), found.group(3) or found.group(5))
+
+
+def boards_of(files):
+    """Distinct board/backend names across `files`, collapsing a platform when one of its own targets is present."""
+    found = {board for path in files if (board := board_of(path))}
+    targets = {name for kind, name in found if kind == 'targets'}
+    out = set()
+    for kind, name in found:
+        if kind == 'platforms':
+            prefix = PLATFORM_TARGETS.get(name)
+            if prefix and any(target.startswith(prefix) for target in targets):
+                continue
+        out.add(name)
+    return sorted(out)
+
+
+INCLUDE_RE = re.compile(r'["</]([\w.-]+)\.(?:h|hpp|hh)\b|\bfrom ([\w.]+) import ([\w, ]+)|\bimport ([\w.]+)'
+                        r'|\b(\w+)\.py\b')
+LOCAL_INCLUDE_RE = re.compile(r'^\s*#\s*include\s+"([^"]+\.(?:h|hpp|hh))"', re.M)
+CPP_IMPL_SUFFIXES = ('.c', '.cpp', '.cc', '.cxx')
+
+
+def own_header_stems(root, path):
+    """Header stems a C/C++ implementation includes from its own folder or sibling include/priv_include."""
+    pure = PurePosixPath(path)
+    if pure.suffix not in CPP_IMPL_SUFFIXES:
+        return set()
+    try:
+        text = (root / path).read_text(encoding='utf-8', errors='replace')[:4000]
+    except OSError:
+        return set()
+    bases = [pure.parent]
+    if 'src' in pure.parts:
+        idx = len(pure.parts) - 1 - pure.parts[::-1].index('src')
+        package = PurePosixPath(*pure.parts[:idx])
+        bases += [package / 'include', package / 'priv_include']
+    stems = set()
+    for header in LOCAL_INCLUDE_RE.findall(text):
+        if any((root / (base / header).as_posix()).is_file() for base in bases):
+            stems.add(PurePosixPath(header).stem)
+    return stems
+
+
+def tested_files(paths, files):
+    """The files of `files` that some test includes, imports, or names (`test_<stem>` / own header)."""
+    names = set()
+    for path in scanned_files(paths):
+        if not is_test(path):
+            continue
+        stem = PurePosixPath(path).stem
+        if stem.startswith('test_') and len(stem) > 5 and stem[5:] != 'main':
+            names.add(stem[5:])
+        if stem.endswith('_test') and len(stem) > 5 and stem[:-5] != 'main':
+            names.add(stem[:-5])
+        try:
+            text = (paths.root / path).read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            continue
+        for header, package, imported, module, script in INCLUDE_RE.findall(text):
+            names.update(part for part in (header, script) if part)
+            names.update(name.rsplit('.', 1)[-1] for name in (package, module) if name)
+            names.update(name.strip() for name in imported.split(',') if name.strip())
+    return {path for path in files
+            if PurePosixPath(path).stem in names or (own_header_stems(paths.root, path) & names)}
+
+
+def group_score(group, critical, tested):
+    """(score, reasons) of one group: the signals of design §11 with their points (D-31)."""
+    copies = distinct_copies(group.places)
+    files = sorted({place.file for place in group.places})
+    source = [path for path in files if not is_test(path)]
+    points, reasons = 0, []
+    if group.cochanges:
+        points += min(group.cochanges, 5)
+        reasons.append(cochange_text(group.cochanges))
+    if group.kind == 'similar' and group.similarity is not None and 0.8 <= group.similarity < 1.0:
+        points += 3 if group.similarity >= 0.9 else 2
+        reasons.append(f'drift ~{group.similarity:.2f}')
+    boards = boards_of(files)
+    if len(boards) > 1:
+        points += 3
+        reasons.append(f'per board ({", ".join(boards)})')
+    sides = {SIDES.get(path.split('/')[0]) for path in source} - {None}
+    languages = {LANGUAGES.get(PurePosixPath(path).suffix, PurePosixPath(path).suffix) for path in source}
+    if 'device' in sides and len(sides) > 1:
+        points += 3
+        reasons.append('device and host' if 'host' in sides else 'device and protocol')
+    elif len(languages) > 1:
+        points += 3
+        reasons.append(f'{" and ".join(sorted(languages))}')
+    if any(path.startswith(critical) for path in files):
+        points += 3
+        reasons.append('critical area')
+    if len(copies) > 2:
+        points += min(len(copies) - 2, 3)
+        reasons.append(f'{len(copies)} copies')
+    if not source:
+        reasons.append('test code only (halved)')
+        return points / 2, tuple(reasons)
+    covered = [path in tested for path in source]
+    if any(covered) and not all(covered):
+        points += 2
+        reasons.append('test gap')
+    return points, tuple(reasons)
+
+
+def score_groups(paths, groups, components):
+    """Set each group's priority score and its reasons (deep level)."""
+    files = {place.file for group in groups for place in group.places if not is_test(place.file)}
+    tested = tested_files(paths, files) if groups else set()
+    for group in groups:
+        group.score, group.reasons = group_score(group, tuple(components.critical), tested)
+
+
+def points_text(group):
+    """`score 9 (reasons)` for a scored group; '' otherwise."""
+    if group.get('score') is None:
+        return ''
+    return f'score {group["score"]:g}' + (f' ({", ".join(group["reasons"])})' if group.get('reasons') else '')
+
+
 # --- Levels ------------------------------------------------------------------
 
 @dataclasses.dataclass
@@ -618,6 +951,8 @@ class Result:
     components: Components
     out: Path = None
     paths: Paths = None
+    trend: list = dataclasses.field(default_factory=list)   # deep: read_history()
+    cochange_note: str = ''   # deep: why the groups have no co-change counts (add_cochanges)
 
     def counts(self):
         counts = {state: 0 for state in (*STATES, 'reported')}
@@ -632,18 +967,34 @@ class Result:
         return self.level == 'gate' and any(counts[state] for state in FAILING)
 
 
+def reported_pairs(pairs):
+    """The level run's near-miss and semantic pairs, without ast copies under AST_MIN_TOKENS."""
+    return [pair for pair in pairs if pair.kind not in GATE_KINDS
+            and not (pair.method == 'ast' and pair.tokens < AST_MIN_TOKENS)]
+
+
 def scan(paths, level, program):
     """Run jscpd for `level` and match its groups against the baseline."""
     components = load_components(paths)
     entries = load_baseline(paths)
     out = run_jscpd(paths, level, program, components)
-    return evaluate(paths, level, read_pairs(out, paths.root), entries, components, out)
+    pairs = read_pairs(out, paths.root)
+    if level != 'gate':   # the gate's kinds from the gate's run, the others from the level's (run_jscpd)
+        pairs = [pair for pair in read_pairs(out, paths.root, GATE_NAME) if pair.kind in GATE_KINDS] + \
+            reported_pairs(pairs)
+    result = evaluate(paths, level, pairs, entries, components, out)
+    result.trend = read_history(out) if level == 'deep' else []
+    if level == 'deep':
+        result.cochange_note = add_cochanges(paths.root, result.groups)
+        score_groups(paths, result.groups, result.components)
+    return result
 
 
 def evaluate(paths, level, pairs, entries, components, out=None):
     gate_pairs = [pair for pair in pairs if pair.kind in GATE_KINDS]
-    other_pairs = [pair for pair in pairs if pair.kind not in GATE_KINDS]
-    groups = groups_from_pairs(gate_pairs) + groups_from_pairs(other_pairs)
+    groups = groups_from_pairs(gate_pairs)
+    for kind in sorted({pair.kind for pair in pairs} - set(GATE_KINDS)):   # near-miss and semantic, apart
+        groups += groups_from_pairs([pair for pair in pairs if pair.kind == kind])
     for group in groups:
         for place in group.places:
             components.of(place.file)   # every copy belongs to a component
@@ -687,8 +1038,29 @@ def summary_line(result):
     text = (f'dup {result.level}: {known} copy groups; {counts["new"]} new, {counts["grown"]} grown, '
             f'{counts["stale"]} stale, {counts["out of date"]} out of date, {counts["known"]} known')
     if counts['reported']:
-        text += f'; {counts["reported"]} near-miss groups reported'
+        text += f'; {reported_text(result)} reported'
     return text
+
+
+def reported_counts(result):
+    """{kind: groups} of the reported (near-miss and semantic) groups."""
+    counts = {}
+    for found in result.matches:
+        if found.state == 'reported':
+            counts[found.group.kind] = counts.get(found.group.kind, 0) + 1
+    return counts
+
+
+def reported_text(result):
+    names = {'similar': 'near-miss', 'semantic': 'semantic'}
+    counts = reported_counts(result)
+    return ' and '.join(f'{counts[kind]} {names.get(kind, kind)}' for kind in sorted(counts, key=kind_order)) + \
+        ' groups'
+
+
+def kind_order(kind):
+    order = (*GATE_KINDS, *REPORTED_KINDS)
+    return (order.index(kind) if kind in order else len(order), kind)
 
 
 def expired(entries, today=None):
@@ -742,19 +1114,33 @@ def report_rows(result):
     return sorted(rows, key=lambda row: (not row[1], row[0], row[2].group.places))
 
 
+def score_text(group):
+    """` ~0.91 gap` for a near-miss or semantic group: its highest similarity and how it was found."""
+    if group.similarity is None:
+        return ''
+    return f' ~{group.similarity:.2f}' + (f' {"+".join(group.methods)}' if group.methods else '')
+
+
 def text_line(found, category):
     group = found.group
     places = ' ~ '.join(f'{place}{"*" if place in found.new_places and found.entries else ""}'
                         for place in group.places)
     tail = f' [{category}]' if category else ''
-    return f'  {places}  {group.kind} {group.tokens}t  {found.state}{tail}'
+    together = f' x{group.cochanges}' if group.cochanges else ''
+    score = f' score {group.score:g}' if group.score is not None else ''
+    return f'  {places}  {group.kind} {group.tokens}t{score_text(group)}{together}{score}  {found.state}{tail}'
 
 
 def render_text(result):
     """The agents' report: one line per group, grouped by component, cross-component first."""
+    together = 'xN commits that changed two or more copies, priority score, ' if result.level == 'deep' else ''
     lines = [summary_line(result),
-             'Each line: places (file:lines, * = a new place of a known copy) ~ ..., kind, tokens, state '
-             '[baseline category]. Cross-component copies usually belong in a shared library.']
+             'Each line: places (file:lines, * = a new place of a known copy) ~ ..., kind, tokens, '
+             f'~similarity and method (near-miss and semantic), {together}'
+             'state [baseline category]. Cross-component copies usually belong in a shared library; reported '
+             'copies are never gated.']
+    if result.cochange_note:
+        lines.append(f'No co-change counts: {result.cochange_note}.')
     section = None
     for names, cross, found in report_rows(result):
         heading = f'## cross-component: {" ~ ".join(names)}' if cross else f'## {names[0]}'
@@ -775,7 +1161,23 @@ def place_json(result, place):
     return {'file': place.file, 'lines': [place.start, place.end], 'component': result.components.of(place.file)}
 
 
-def render_json(result):
+def gate_counts(result, counts=None):
+    """The gate's numbers: groups, baseline entries, `existing` entries, states, and the duplicated share."""
+    totals = result.counts()
+    gate = [found for found in result.matches if found.group.kind in GATE_KINDS]
+    data = {'groups': len(gate), 'baseline': len(result.entries),
+            'existing': sum(1 for entry in result.entries if entry.category == 'existing'),
+            'new': totals['new'], 'grown': totals['grown'], 'stale': totals['stale'],
+            'out_of_date': totals['out of date']}
+    all_lines = sum((counts or {}).values())
+    if all_lines:
+        share = duplicated_lines([place for found in gate for place in found.group.places]) / all_lines
+        data['percentage'] = round(100 * share, 2)
+        data['scanned_lines'] = all_lines
+    return data
+
+
+def render_json(result, counts=None):
     """Every group with kind, tokens, places, components, cross-component flag, state and category."""
     groups = []
     for names, cross, found in report_rows(result):
@@ -789,15 +1191,29 @@ def render_json(result):
             item['new_places'] = [place_json(result, place) for place in found.new_places]
         if entry and entry.reason:
             item['reason'] = entry.reason
+        if found.group.similarity is not None:
+            item['similarity'] = round(found.group.similarity, 3)
+        if found.group.methods:
+            item['methods'] = list(found.group.methods)
+        if found.group.cochanges is not None:
+            item['cochanges'] = found.group.cochanges
+        if found.group.score is not None:
+            item['score'] = found.group.score
+            item['reasons'] = list(found.group.reasons)
         groups.append(item)
     stale = [{'places': [place_json(result, place) for place in item.places], 'whole_entry': item.whole,
               'kind': result.entries[item.entry].kind, 'category': result.entries[item.entry].category}
              for item in result.stale]
-    data = {'level': result.level, 'counts': result.counts(), 'groups': groups, 'stale': stale}
+    data = {'level': result.level, 'counts': result.counts(), 'gate': gate_counts(result, counts),
+            'groups': groups, 'stale': stale}
     if result.level != 'gate':
+        data['reported'] = {kind: number for kind, number in sorted(reported_counts(result).items())}
         data['expired'] = [{'places': [place_json(result, place) for place in entry.places],
-                            'issue': entry.extra.get('issue'), 'expires': entry.extra.get('expires')}
+                            'issue': entry.extra.get('issue'), 'expires': str(entry.extra.get('expires'))}
                            for entry in expired(result.entries)]
+    if result.level == 'deep':
+        data['trend'] = result.trend
+        data['cochange_note'] = result.cochange_note
     return json.dumps(data, indent=1) + '\n'
 
 
@@ -819,7 +1235,7 @@ def render_summary(result, counts):
                  f'{len(gate)} copy groups ({totals["known"]} known, {totals["out of date"]} out of date, '
                  f'{len(result.entries)} in the baseline).')
     if totals['reported']:
-        lines[-1] += f' {totals["reported"]} near-miss groups reported.'
+        lines[-1] += f' {reported_text(result)} reported.'
     all_lines = sum(counts.values())
     if all_lines:
         share = 100 * duplicated_lines([place for found in gate for place in found.group.places]) / all_lines
@@ -873,20 +1289,307 @@ def render_summary(result, counts):
         change = ', '.join(f'{number} {state}' for state, number in sorted(item['change'].items())) or 'none'
         lines.append(f'| {name} | {item["groups"]} | {share} | {item["existing"] or ""} | {change} |')
     if result.level != 'gate':
+        lines += reported_table(result)
         for entry in expired(result.entries):
             lines += ['', f'Expired temporary entry: {entry.places[0]} ({entry.extra.get("issue")}, '
                       f'expires {entry.extra.get("expires")})']
-    lines += ['', 'Details: `dup-report.txt` and `dup-report.json` in the dup reports artifact '
-              '(`build/dup/<level>/` locally).']
+    if result.level == 'deep':
+        lines += priority_table(result) + trend_table(result.trend)
+    files = '`dup-report.txt`, `dup-report.json` and jscpd\'s HTML report (`html/`)' if result.level != 'gate' \
+        else '`dup-report.txt` and `dup-report.json`'
+    lines += ['', f'Details: {files} in the dup reports artifact (`build/dup/<level>/` locally).']
     return '\n'.join(lines) + '\n'
+
+
+def reported_table(result, top=None):
+    """Markdown: the reported (near-miss and semantic) groups per component, cross-component first."""
+    kinds = sorted(reported_counts(result), key=kind_order)
+    found = [(group_components(result, item.group), item.group.kind) for item in result.matches
+             if item.state == 'reported']
+    return [''] + kind_table(found, kinds, top) if kinds else []
+
+
+def priority_rank(groups, score, cross, tokens):
+    """The SCORE_TOP `groups` with the highest score above 0, then cross-component, then largest."""
+    picked = [group for group in groups if score(group)]
+    return sorted(picked, key=lambda group: (-score(group), not cross(group), -tokens(group)))[:SCORE_TOP]
+
+
+def priority_table(result):
+    """Markdown: the copy groups with the highest priority score, with its reasons (deep)."""
+    lines = ['', f'Co-change counts: none ({result.cochange_note}).'] if result.cochange_note else []
+    top = priority_rank([found.group for found in result.matches], lambda group: group.score,
+                        lambda group: len(group_components(result, group)) > 1, lambda group: group.tokens)
+    if not top:
+        return lines + ['', 'Priority: no copy group scored above 0.']
+    lines += ['', f'Highest priority copy groups (score and reasons, design §11; top {len(top)}):', '',
+              '| Score | Reasons | Copies | Kind | Tokens |', '|---:|---|---|---|---:|']
+    for group in top:
+        lines.append(f'| {group.score:g} | {", ".join(group.reasons)} | '
+                     f'{" ~ ".join(f"`{place}`" for place in group.places)} | {group.kind} | {group.tokens} |')
+    return lines
+
+
+def kind_table(found, kinds, top=None):
+    """Markdown: groups of `kinds` per component, cross-component first; `found` holds (components, kind)."""
+    rows = {}
+    for names, kind in found:
+        for name in names + ([CROSS] if len(names) > 1 else []):
+            row = rows.setdefault(name, {})
+            row[kind] = row.get(kind, 0) + 1
+    order = sorted(rows, key=lambda name: (name != CROSS, -sum(rows[name].values()), name))[:top]
+    titles = {'similar': 'Near-miss groups', 'semantic': 'Semantic groups'}
+    lines = ['| Component | ' + ' | '.join(titles.get(kind, kind) for kind in kinds) + ' |',
+             '|---|' + '---:|' * len(kinds)]
+    return lines + [f'| {name} | ' + ' | '.join(str(rows[name].get(kind, '')) for kind in kinds) + ' |'
+                    for name in order]
+
+
+def trend_table(trend, last=10):
+    """Markdown: the duplicated share of the gate's kinds over the newest commits."""
+    if not trend:
+        return []
+    lines = ['', f'Trend (exact and renamed copies, newest {min(last, len(trend))} of {len(trend)} commits):', '',
+             '| Commit | Date | Copies (pairs) | Duplicated lines |', '|---|---|---:|---:|']
+    for point in trend[-last:]:
+        lines.append(f'| {point["commit"]} | {point["date"]} | {point["clones"]} | {point["percentage"]:.2f}% |')
+    first, final = trend[0], trend[-1]
+    change = final['percentage'] - first['percentage']
+    lines += ['', f'Since {first["commit"]} ({first["date"]}): {first["percentage"]:.2f}% to '
+              f'{final["percentage"]:.2f}% ({change:+.2f} points).']
+    return lines
 
 
 def write_reports(result, counts=None):
     """dup-report.txt, dup-report.json and summary.md beside jscpd's JSON and SARIF reports."""
     counts = line_counts(result.paths) if counts is None else counts
-    for name, text in ((TEXT_REPORT, render_text(result)), (JSON_OUT, render_json(result)),
+    for name, text in ((TEXT_REPORT, render_text(result)), (JSON_OUT, render_json(result, counts)),
                        (SUMMARY, render_summary(result, counts))):
         (result.out / name).write_text(text, encoding='utf-8', newline='\n')
+
+
+# --- The tracking issue (design §8, D-27) ------------------------------------
+
+ISSUE_BODY = 'issue-body.md'
+ISSUE_COMMENT = 'issue-comment.md'
+ISSUE_LEVELS = ('nightly', 'deep')
+ISSUE_TOP = 10
+STATE_RE = re.compile(r'<!-- dup:state (\{.*?\}) -->')
+# The gate's counts a comment reports on; out-of-date entries and the share change too often to be news.
+STATE_COUNTS = ('groups', 'baseline', 'existing', 'new', 'grown', 'stale')
+ISSUE_INTRO = ('Duplication reports from `.github/workflows/dup.yml` '
+               '([design §8](../blob/main/plans/code_duplication/design.md#8-scheduled-runs-d-11-d-26-d-27-d-28)). '
+               'Each level\'s run on `main` rewrites its own section. A comment is added only when the gate\'s '
+               'counts or the expired temporary entries change; the rest of the reports are artifacts of each run.')
+ISSUE_TITLES = {'nightly': 'Nightly: near-miss copies', 'deep': 'Deep: priorities, semantic copies and the trend'}
+
+
+def section_marks(level):
+    return f'<!-- dup:{level}:start -->', f'<!-- dup:{level}:end -->'
+
+
+def issue_state(body):
+    """The state block of an issue body: {'gate': {...}, 'expired': [...]}, or None."""
+    found = STATE_RE.search(body or '')
+    if not found:
+        return None
+    try:
+        state = json.loads(found.group(1))
+    except ValueError:
+        return None
+    return state if isinstance(state, dict) else None
+
+
+def state_block(state):
+    # `--` can't end the HTML comment early: inside JSON strings it is written -\u002d.
+    return '<!-- dup:state ' + json.dumps(state, sort_keys=True).replace('--', '-\\u002d') + ' -->'
+
+
+def place_text(place):
+    return f'{place["file"]}:{place["lines"][0]}-{place["lines"][1]}'
+
+
+def group_text(group):
+    score = f' ~{group["similarity"]:.2f}' if group.get('similarity') is not None else ''
+    methods = f' {"+".join(group["methods"])}' if group.get('methods') else ''
+    names = ' ~ '.join(group['components'])
+    points = f'; {points_text(group)}' if group.get('score') is not None else ''
+    return (f'- `{" ~ ".join(place_text(place) for place in group["places"])}`: {group["kind"]}, '
+            f'{group["tokens"]} tokens{score}{methods} ({names}){points}')
+
+
+def expired_text(entry):
+    return f'{place_text(entry["places"][0])} (expires {entry.get("expires")}, {entry.get("issue")})'
+
+
+def gate_text(gate):
+    share = f', {gate["percentage"]:.1f}% of scanned lines' if 'percentage' in gate else ''
+    return (f'Gate: {gate["groups"]} copy groups{share}; {gate["baseline"]} baseline entries, {gate["existing"]} '
+            f'still `existing`; {gate["new"]} new, {gate["grown"]} grown, {gate["stale"]} stale.')
+
+
+def component_table(groups, kinds):
+    found = [(group['components'], group['kind']) for group in groups if group['kind'] in kinds]
+    return kind_table(found, kinds) if found else ['No ' + ' or '.join(kinds) + ' copies.']
+
+
+def top_groups(groups, keep):
+    picked = [group for group in groups if keep(group)]
+    return sorted(picked, key=lambda group: (not group['cross_component'], -group['tokens']))[:ISSUE_TOP]
+
+
+def render_section(level, report, run):
+    """One level's section of the tracking issue, between its markers."""
+    start, end = section_marks(level)
+    groups = report.get('groups', [])
+    where = f'{run.get("date", "")} on `{run.get("commit", "")}`'
+    if run.get('url'):
+        where += f' ([run]({run["url"]}))'
+    lines = [start, f'## {ISSUE_TITLES[level]}', '', f'Last run: {where}.', gate_text(report['gate']), '']
+    if level == 'nightly':
+        lines += component_table(groups, ['similar'])
+        top = top_groups(groups, lambda group: group['kind'] == 'similar')
+        lines += ['', f'Largest near-miss groups (cross-component first, {len(top)} shown):']
+        lines += [group_text(group) for group in top] or ['- none']
+        expired_entries = report.get('expired', [])
+        lines += ['', 'Expired temporary entries:' if expired_entries else 'Expired temporary entries: none.']
+        lines += [f'- {expired_text(entry)}' for entry in expired_entries]
+    else:
+        top = priority_rank(groups, lambda group: group.get('score'), lambda group: group['cross_component'],
+                            lambda group: group['tokens'])
+        lines += [f'Highest priority copy groups (score and reasons, design §11; {len(top)} shown):']
+        lines += [group_text(group) for group in top] or ['- none']
+        if report.get('cochange_note'):
+            lines.append(f'- no co-change counts ({report["cochange_note"]})')
+        lines += [''] + component_table(groups, ['semantic'])
+        top = top_groups(groups, lambda group: group['cross_component'])
+        lines += ['', f'Largest cross-component copies of every kind ({len(top)} shown):']
+        lines += [group_text(group) for group in top] or ['- none']
+        trend = report.get('trend') or []
+        lines += trend_table(trend) if trend else ['', 'Trend: none (the run had no git history).']
+    lines.append(end)
+    return '\n'.join(lines)
+
+
+def issue_update(current, level, report, run):
+    """(body, comment or None): the tracking issue with `level`'s section rewritten.
+
+    The other level's section and anything else in the body stay. The comment
+    says what changed in the gate's counts or the expired list since the state
+    block of `current`; a body without one (a new issue) gets no comment.
+    """
+    if level not in ISSUE_LEVELS:
+        raise DupError(f'issue: the level is one of {", ".join(ISSUE_LEVELS)}')
+    body = (current or '').replace('\r\n', '\n')
+    previous = issue_state(body)
+    body = STATE_RE.sub('', body).rstrip()
+    if not body.strip():
+        body = ISSUE_INTRO
+    section = render_section(level, report, run)
+    start, end = section_marks(level)
+    if start in body and end in body and body.index(start) < body.index(end):
+        body = body[:body.index(start)] + section + body[body.index(end) + len(end):]
+    elif level == 'nightly' and section_marks('deep')[0] in body:
+        at = body.index(section_marks('deep')[0])
+        body = body[:at] + section + '\n\n' + body[at:]
+    else:
+        body = body.rstrip() + '\n\n' + section
+    gate = {name: report['gate'][name] for name in STATE_COUNTS}
+    expired_now = sorted(expired_text(entry) for entry in report.get('expired', [])) if level == 'nightly' \
+        else (previous or {}).get('expired', [])
+    state = {'gate': gate, 'expired': expired_now}
+    body = body.rstrip() + '\n\n' + state_block(state) + '\n'
+    comment = None
+    if previous is not None:
+        changes = []
+        before = previous.get('gate') or {}
+        moved = [f'{name.replace("_", " ")} {before.get(name, "?")} to {gate[name]}' for name in STATE_COUNTS
+                 if before.get(name) != gate[name]]
+        if moved:
+            changes.append('The gate\'s counts changed: ' + ', '.join(moved) + '.')
+        old, new = set(previous.get('expired') or []), set(expired_now)
+        if new - old:
+            changes.append('Newly expired temporary entries:\n' + '\n'.join(f'- {item}' for item in sorted(new - old)))
+        if old - new:
+            changes.append('No longer expired or gone:\n' + '\n'.join(f'- {item}' for item in sorted(old - new)))
+        if changes:
+            where = f'The {level} run on `{run.get("commit", "")}` ({run.get("date", "")})'
+            if run.get('url'):
+                where += f', [run]({run["url"]})'
+            comment = where + ':\n\n' + '\n\n'.join(changes) + '\n'
+    return body, comment
+
+
+def shown(path, root):
+    """`path` relative to the repo when it is inside it."""
+    try:
+        return Path(path).relative_to(root).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def git_commit(root):
+    done = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=root, capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else 'unknown'
+
+
+def write_issue(paths, level, current_file, run_url=''):
+    """issue-body.md, and issue-comment.md when the gate's counts or the expired list changed."""
+    out = paths.level_dir(level)
+    try:
+        report = json.loads((out / JSON_OUT).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise DupError(f'issue: run `python tools/dup.py {level}` first ({out / JSON_OUT}: {error})') from None
+    if report.get('level') != level or 'gate' not in report:
+        raise DupError(f'issue: {out / JSON_OUT} is not a {level} report from this version; run the level again')
+    try:
+        current = Path(current_file).read_text(encoding='utf-8') if current_file else ''
+    except OSError as error:
+        raise DupError(f'issue: {error}') from None
+    run = {'commit': os.environ.get('GITHUB_SHA', '')[:7] or git_commit(paths.root),
+           'date': datetime.date.today().isoformat(), 'url': run_url}
+    body, comment = issue_update(current, level, report, run)
+    (out / ISSUE_BODY).write_text(body, encoding='utf-8', newline='\n')
+    (out / ISSUE_COMMENT).unlink(missing_ok=True)
+    if comment:
+        (out / ISSUE_COMMENT).write_text(comment, encoding='utf-8', newline='\n')
+    return out / ISSUE_BODY, (out / ISSUE_COMMENT) if comment else None
+
+
+# --- Agents: the MCP server and the passthrough (design §9, D-25) -----------
+
+MCP_KINDS = 'exact,renamed'   # the gate's kinds, unless a call names others
+
+
+def mcp_command(paths, program, components):
+    """`jscpd --mcp` on the repo root with the repo's config, looking for the gate's kinds by default."""
+    return jscpd_command(paths, program, components, '--mcp', '--kind', MCP_KINDS, '.')
+
+
+def gives_config(args):
+    """True when jscpd arguments name their own config file."""
+    for arg in args:
+        if arg == '--':
+            break
+        if arg in ('--config', '-c') or arg.startswith('--config=') or (arg.startswith('-c') and len(arg) > 2):
+            return True
+    return False
+
+
+def passthrough_command(paths, program, args):
+    """jscpd with `args`, adding the repo's config unless they give one."""
+    args = list(args)
+    return [str(program), *([] if gives_config(args) else ['--config', str(paths.config)]), *args]
+
+
+def run_attached(argv, cwd=None):
+    """Run a program on this process's stdin, stdout and stderr; its exit code."""
+    try:
+        return subprocess.call(argv, cwd=cwd)
+    except OSError as error:
+        raise DupError(f'cannot run {argv[0]}: {error}') from None
+    except KeyboardInterrupt:
+        return 130
 
 
 # --- Commands ----------------------------------------------------------------
@@ -922,23 +1625,60 @@ def accept(paths, result, where, category, reason, extra):
     return [sorted_entry(entry) for entry in kept]
 
 
+def agent_command(argv):
+    """`mcp` and `jscpd -- ARGS`: jscpd attached to this terminal; its exit code."""
+    command, rest = argv[0], argv[1:]
+    paths = Paths(root=ROOT)
+    program = None
+    if rest[:1] and rest[0].startswith('--jscpd'):   # --jscpd PROGRAM or --jscpd=PROGRAM, as for the levels
+        flag = rest.pop(0)
+        program = flag.split('=', 1)[1] if '=' in flag else (rest.pop(0) if rest else None)
+    try:
+        program = jscpd_program(program)
+        if command == 'mcp':
+            if rest:
+                raise DupError('mcp takes no arguments; use `jscpd -- --mcp ...` for other settings')
+            return run_attached(mcp_command(paths, program, load_components(paths)), cwd=paths.root)
+        if rest[:1] == ['--']:
+            rest = rest[1:]
+        if not rest:
+            raise DupError('jscpd needs arguments after --, for example `jscpd -- --kind ast src/`')
+        return run_attached(passthrough_command(paths, program, rest))
+    except DupError as error:
+        print(f'dup: {error}', file=sys.stderr)
+        return 2
+
+
 def main(argv=None, out=None):
     out = out or sys.stdout
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] in (['mcp'], ['jscpd']):
+        return agent_command(argv)
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=('gate', 'nightly', 'deep', 'update', 'accept'))
-    parser.add_argument('where', nargs='?', help='accept: FILE:LINE of the copy')
+    parser.add_argument('command', choices=('gate', 'nightly', 'deep', 'update', 'accept', 'issue', 'mcp', 'jscpd'))
+    parser.add_argument('where', nargs='?', help='accept: FILE:LINE of the copy; issue: the level')
     parser.add_argument('--init', action='store_true', help="update: record today's copies as existing")
     parser.add_argument('--category', choices=CATEGORIES)
     parser.add_argument('--reason', default='')
     parser.add_argument('--measurement', default='')
     parser.add_argument('--issue', default='')
     parser.add_argument('--expires', default='')
+    parser.add_argument('--current', help='issue: a file holding the issue body now (empty or missing: a new issue)')
+    parser.add_argument('--run-url', default='', help="issue: the workflow run's address")
     parser.add_argument('--jscpd', help='the jscpd program (default: tools/validation/workspace.py finds it)')
     parser.add_argument('--root', type=Path, default=ROOT, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     paths = Paths(root=args.root.resolve())
     try:
+        if args.command == 'issue':
+            if args.where not in ISSUE_LEVELS:
+                raise DupError(f'issue needs the level: {" or ".join(ISSUE_LEVELS)}')
+            current = args.current if args.current and Path(args.current).exists() else None
+            body, comment = write_issue(paths, args.where, current, args.run_url)
+            print(f'dup issue: {shown(body, paths.root)}'
+                  + (f' and {shown(comment, paths.root)}' if comment else ' (no comment: nothing changed)'), file=out)
+            return 0
         if args.command == 'accept' and (not args.where or not args.category):
             raise DupError('accept needs FILE:LINE and --category')
         if args.command == 'update' and args.init and paths.baseline.exists():

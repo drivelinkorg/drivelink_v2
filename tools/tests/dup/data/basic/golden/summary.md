@@ -1,6 +1,6 @@
 ### Duplication (gate)
 
-**Fails**: 1 new, 1 grown, 1 stale; 4 copy groups (1 known, 1 out of date, 4 in the baseline). 1 near-miss groups reported. 13.4% of 625 scanned lines are in copies.
+**Fails**: 1 new, 1 grown, 1 stale; 4 copy groups (1 known, 1 out of date, 4 in the baseline). 1 near-miss and 1 semantic groups reported. 13.4% of 625 scanned lines are in copies.
 
 | Component | Copy groups | Duplicated lines | `existing` | Change against the baseline |
 |---|---:|---:|---:|---|

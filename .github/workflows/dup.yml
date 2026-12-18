@@ -1,0 +1,181 @@
+name: Duplication reports
+
+# The nightly and deep levels of tools/dup.py (plans/code_duplication/design.md
+# §8, D-26 to D-28). They report and never fail on a copy; the PR gate is the
+# dup job in ci.yml. On main each run rewrites its level's section of the
+# tracking issue; on a pull request it prints what it would post. The steps
+# call tools/dup.py; this file holds no report logic.
+
+on:
+  schedule:
+    - cron: '23 1 * * *'   # nightly level, every day
+    - cron: '47 2 * * 0'   # deep level, Sundays
+  workflow_dispatch:
+    inputs:
+      level:
+        description: Level to run
+        type: choice
+        options: [deep, nightly]
+        default: deep
+  pull_request:
+    paths:
+      - '.github/workflows/dup.yml'
+      - 'tools/dup.py'
+      - 'tools/dup/**'
+      - 'tools/tests/dup/**'
+
+permissions:
+  contents: read
+
+# One run at a time per ref, so two runs on main never edit the issue at once;
+# a newer push to a pull request cancels the older run.
+concurrency:
+  group: dup-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ISSUE_LABEL: duplication-report
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  # Posting to the issue happens only for runs on main (schedule or dispatch).
+  POST_ISSUE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+jobs:
+  nightly:
+    name: Nightly level (near-miss copies)
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'schedule' && github.event.schedule == '23 1 * * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.level == 'nightly')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write   # the tracking issue (main only)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/requirements-dev.txt
+      # GitHub drops a cache nobody reads for 7 days, and the deep level reads
+      # its vectors once a week; restoring them here keeps them, so the weekly
+      # run doesn't embed every function again (about 70 min).
+      - name: Keep the deep level's vectors
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.cache/jscpd/embeddings
+          key: dup-vectors-${{ hashFiles('tools/requirements-dev.txt') }}-
+          restore-keys: dup-vectors-${{ hashFiles('tools/requirements-dev.txt') }}-
+      - run: python tools/dup.py nightly
+      - name: Job summary
+        if: always() && hashFiles('build/dup/nightly/summary.md') != ''
+        run: cat build/dup/nightly/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the reports
+        if: always() && hashFiles('build/dup/nightly/dup-report.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: dup-nightly
+          path: build/dup/nightly/
+          if-no-files-found: ignore
+      - name: Tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEVEL: nightly
+        run: |
+          body="build/dup/$LEVEL/issue-body.md"
+          comment="build/dup/$LEVEL/issue-comment.md"
+          if [ "$POST_ISSUE" != true ]; then
+            python tools/dup.py issue "$LEVEL" --run-url "$RUN_URL"
+            {
+              echo "### Tracking issue (dry run: posted only from main)"
+              echo; echo '<details><summary>Body</summary>'; echo; cat "$body"; echo; echo '</details>'
+              if [ -f "$comment" ]; then echo; echo '<details><summary>Comment</summary>'; echo; cat "$comment"; echo; echo '</details>'; fi
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          number=$(gh issue list --label "$ISSUE_LABEL" --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            gh label create "$ISSUE_LABEL" --color BFD4F2 --description "The duplication reports of dup.yml" 2>/dev/null || true
+            url=$(gh issue create --title "Duplication reports" --label "$ISSUE_LABEL" --body "Filled in by the next step of $RUN_URL.")
+            number=${url##*/}
+            : > build/dup/current-issue.md
+          else
+            gh issue view "$number" --json body --jq .body > build/dup/current-issue.md
+          fi
+          python tools/dup.py issue "$LEVEL" --current build/dup/current-issue.md --run-url "$RUN_URL"
+          gh issue edit "$number" --body-file "$body"
+          if [ -f "$comment" ]; then gh issue comment "$number" --body-file "$comment"; fi
+
+  deep:
+    name: Deep level (semantic copies and the trend)
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'schedule' && github.event.schedule == '47 2 * * 0') ||
+      (github.event_name == 'workflow_dispatch' && inputs.level == 'deep')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120   # about 70 min with no saved vectors (design §12), seconds with them
+    permissions:
+      contents: read
+      issues: write   # the tracking issue (main only)
+    env:
+      JSCPD_CACHE_DIR: /home/runner/.cache/jscpd
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the trend and co-change counts (D-30) need full history
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/requirements-dev.txt
+      # The model never changes for one jscpd pin; the vectors change with the
+      # code, so each run saves them anew and restores the newest.
+      - name: Embedding model cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.JSCPD_CACHE_DIR }}/models
+          key: dup-model-${{ hashFiles('tools/requirements-dev.txt') }}-nomic-ai--CodeRankEmbed-3c4b60807d71f79b43f3c4363786d9493691f8b1
+      - name: Vector cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.JSCPD_CACHE_DIR }}/embeddings
+          key: dup-vectors-${{ hashFiles('tools/requirements-dev.txt') }}-${{ github.run_id }}
+          restore-keys: dup-vectors-${{ hashFiles('tools/requirements-dev.txt') }}-
+      - run: python tools/dup.py deep
+      - name: Job summary
+        if: always() && hashFiles('build/dup/deep/summary.md') != ''
+        run: cat build/dup/deep/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the reports
+        if: always() && hashFiles('build/dup/deep/dup-report.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: dup-deep
+          path: build/dup/deep/
+          if-no-files-found: ignore
+      - name: Tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEVEL: deep
+        run: |
+          body="build/dup/$LEVEL/issue-body.md"
+          comment="build/dup/$LEVEL/issue-comment.md"
+          if [ "$POST_ISSUE" != true ]; then
+            python tools/dup.py issue "$LEVEL" --run-url "$RUN_URL"
+            {
+              echo "### Tracking issue (dry run: posted only from main)"
+              echo; echo '<details><summary>Body</summary>'; echo; cat "$body"; echo; echo '</details>'
+              if [ -f "$comment" ]; then echo; echo '<details><summary>Comment</summary>'; echo; cat "$comment"; echo; echo '</details>'; fi
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          number=$(gh issue list --label "$ISSUE_LABEL" --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            gh label create "$ISSUE_LABEL" --color BFD4F2 --description "The duplication reports of dup.yml" 2>/dev/null || true
+            url=$(gh issue create --title "Duplication reports" --label "$ISSUE_LABEL" --body "Filled in by the next step of $RUN_URL.")
+            number=${url##*/}
+            : > build/dup/current-issue.md
+          else
+            gh issue view "$number" --json body --jq .body > build/dup/current-issue.md
+          fi
+          python tools/dup.py issue "$LEVEL" --current build/dup/current-issue.md --run-url "$RUN_URL"
+          gh issue edit "$number" --body-file "$body"
+          if [ -f "$comment" ]; then gh issue comment "$number" --body-file "$comment"; fi
