@@ -9380,8 +9380,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/bench/tests/test_inventory.py, lines: [170, 176]}
-      - {file: host/test/bench/tests/test_inventory.py, lines: [201, 208]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [198, 204]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [229, 236]}
     keys:
       - {key: "a14db3d61ad833f4", places: [0, 1]}
     category: existing
@@ -11194,19 +11194,10 @@ groups:
   - kind: renamed
     tokens: 80
     places:
-      - {file: tools/bench_fw.py, lines: [349, 359]}
-      - {file: tools/bench_fw.py, lines: [469, 479]}
+      - {file: tools/bench_fw.py, lines: [350, 360]}
+      - {file: tools/bench_fw.py, lines: [474, 484]}
     keys:
-      - {key: "1be51dbba5ceb86b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: tools/bench_fw.py, lines: [611, 615]}
-      - {file: tools/bench_fw.py, lines: [860, 864]}
-    keys:
-      - {key: "5963c8309175be53", places: [0, 1]}
+      - {key: "400464baf8e82a04", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -11339,7 +11330,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [340, 346]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1307, 1313]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1318, 1324]}
     keys:
       - {key: "716dcb37b277796e", places: [0, 1]}
     category: existing
@@ -11348,7 +11339,7 @@ groups:
     tokens: 76
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [372, 377]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1347, 1352]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1358, 1363]}
     keys:
       - {key: "2eb0bbcef768109b", places: [0, 1]}
     category: existing
@@ -11357,7 +11348,7 @@ groups:
     tokens: 57
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [377, 381]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1353, 1357]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1364, 1368]}
     keys:
       - {key: "561e28f3754edcb8", places: [0, 1]}
     category: existing
@@ -11395,7 +11386,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/test_bench_fw.py, lines: [39, 43]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1138, 1142]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1317, 1321]}
     keys:
       - {key: "c2637abbf6b66c4c", places: [0, 1]}
     category: existing

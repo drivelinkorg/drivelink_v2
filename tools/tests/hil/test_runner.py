@@ -1282,6 +1282,17 @@ class HilTest(unittest.TestCase):
         collect.assert_not_called()
         device.assert_not_called()
 
+    def test_an_f411_board_is_not_a_hil_board(self):
+        args = Namespace(board='f411', inventory=None)
+        for kind in ('esp32s3', 'h723', 'f411'):
+            board = Namespace(main=Namespace(kind=kind))
+            with self.subTest(kind=kind), patch.object(hil, 'inventory_for_args', return_value=board):
+                if kind == 'f411':
+                    with self.assertRaisesRegex(ValueError, 'bench_fw.py f411'):
+                        hil.selected_kind(args)
+                else:
+                    self.assertEqual(hil.selected_kind(args), kind)
+
     def test_nightly_builds_normal_on_r8_xip_then_runs_normal_cases_on_generic(self):
         self.args.suite = 'nightly'
         self.args.ota_baseline, self.args.ota_candidate = self.run / 'base.bin', self.run / 'cand.bin'

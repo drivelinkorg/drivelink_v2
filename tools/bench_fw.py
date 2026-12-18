@@ -2,7 +2,7 @@
 """Build and flash bench, debug or normal firmware on the bare board (never validation).
 
 Run from any directory. Full command output goes to build/bench_fw/<mode>-<image>.log
-(build/bench_fw/<mode>.log for hil-app, h723 and fixture). The ESP32-S3 modes build
+(build/bench_fw/<mode>.log for hil-app, h723, f411 and fixture). The ESP32-S3 modes build
 the image named by --image (generic, r8-xip or r2-xip; default r8-xip).
 After bench or debug checks, always run `python tools/bench_fw.py normal` from the repo
 root to restore normal firmware. --port defaults to auto: the board's protocol UART
@@ -33,6 +33,7 @@ from validation import config, runner, toolchains, workspace
 
 FIRMWARE = config.ROOT / config.FW_S3
 H723_FIRMWARE = config.ROOT / config.FW_H723
+F411_FIRMWARE = config.ROOT / config.AUX_F411
 FIXTURE_DIR = config.ROOT / config.FIXTURE_DIR
 HIL_APP = config.ROOT / 'firmware/test/uart_comm'
 OUT = config.ROOT / 'build' / 'bench_fw'
@@ -455,18 +456,22 @@ def find_stm32_programmer(explicit=None):
     return str(workspace.require('stm32.programmer', override=explicit))
 
 
-def h723_build_dir(base, startup_test):
+def stm32_build_dir(base, startup_test):
+    """An STM32 target's build folder: `build`, or `build/startup-<mode>` for a bench image."""
     return base / 'build' / f'startup-{startup_test}' if startup_test != 'off' else base / 'build'
 
 
-def h723_build_steps(firmware_dir=None, startup_test='off'):
-    base = Path(firmware_dir) if firmware_dir is not None else H723_FIRMWARE
-    build = h723_build_dir(base, startup_test)
+h723_build_dir = stm32_build_dir
+
+
+def stm32_build_steps(base, startup_option, startup_test='off'):
+    """Configure and build an STM32 target with the Arm toolchain, `startup_option` set to `startup_test`."""
+    build = stm32_build_dir(base, startup_test)
     env = toolchains.arm_toolchain_env()
     cmake = workspace.qt_cmake().as_posix() if config.WINDOWS else 'cmake'
     toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
     configure = [cmake, '-S', base.as_posix(), '-B', build.as_posix(), '-G', 'Ninja',
-                 f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', f'-DDRIVELINK_H723_BENCH_STARTUP={startup_test}']
+                 f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', f'-D{startup_option}={startup_test}']
     if config.WINDOWS:
         configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
     return [
@@ -474,6 +479,11 @@ def h723_build_steps(firmware_dir=None, startup_test='off'):
         config.Step('build', [cmake, '--build', build.as_posix()], cwd=base, env=env,
                     warning_free=True, kind='build'),
     ]
+
+
+def h723_build_steps(firmware_dir=None, startup_test='off'):
+    base = Path(firmware_dir) if firmware_dir is not None else H723_FIRMWARE
+    return stm32_build_steps(base, 'DRIVELINK_H723_BENCH_STARTUP', startup_test)
 
 
 def validate_h723_args(args):
@@ -534,16 +544,34 @@ H723_STARTUP_TESTS = config.H723_STARTUP_TESTS
 H723_DFU_TIMEOUT_S = 15.0
 
 
-def h723_dfu_serial(uid):
-    """The serial the ROM DFU loader reports for a 96-bit UID (its three
+def stm32_dfu_serial(uid):
+    """The serial an STM32 ROM DFU loader reports for a 96-bit UID (its three
     little-endian words): word0 + word2 in 8 hex digits, then the top half of
-    word1 in 4. The same derivation as ST's USB device examples. It gives the
-    DFU SN the M7b run logged for the bench WeAct (357334493035 for UID
-    13003B000251353036343835); a mismatch only makes --via-port refuse."""
+    word1 in 4. The same derivation as ST's USB device examples; AN2606 does not
+    give it. It gives the DFU SN the M7b run logged for the bench WeAct H723
+    (357334493035 for UID 13003B000251353036343835); the F411's is confirmed on
+    the bench (B1). A wrong serial only makes the command refuse."""
     if len(uid) != 12:
         raise ValueError(f'expected a 12-byte STM32 UID, got {len(uid)} bytes')
     word0, word1, word2 = struct.unpack('<3I', uid)
     return f'{(word0 + word2) & 0xFFFFFFFF:08X}{word1 >> 16:04X}'
+
+
+def list_dfu_devices(programmer, log):
+    """(index, serial) of each ROM DFU device `programmer -l usb` lists now."""
+    return parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
+
+
+def wait_dfu_device(programmer, serial, log, *, timeout=10.0, sleep=time.sleep, clock=time.monotonic):
+    """Wait for the ROM DFU device with `serial`; return its port (USBn), or None at the timeout."""
+    deadline = clock() + timeout
+    while True:
+        devices = list_dfu_devices(programmer, log)
+        if any(found.upper() == serial.upper() for _, found in devices):
+            return select_dfu_device(devices, serial)
+        if clock() >= deadline:
+            return None
+        sleep(0.5)
 
 
 def parse_dfu_devices(text):
@@ -603,15 +631,15 @@ def h723_enter_dfu(cli, via_port, programmer, log, sleep=time.sleep, clock=time.
         raise ValueError(f'{via_port} did not report a device ID')
     if expected_uid is not None and device_id.casefold() != expected_uid.casefold():
         raise ValueError(f'{via_port} has UID {device_id}; expected {expected_uid}')
-    serial = h723_dfu_serial(bytes.fromhex(device_id))
-    before = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
+    serial = stm32_dfu_serial(bytes.fromhex(device_id))
+    before = list_dfu_devices(programmer, log)
     if any(found.upper() == serial.upper() for _, found in before):
         raise ValueError(f'a ROM DFU device with serial {serial} is already present; '
                          'unplug it or flash it with --port')
     capture([*endpoint, 'reboot-to-loader'], log, **env)
     deadline = clock() + H723_DFU_TIMEOUT_S
     while True:
-        devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
+        devices = list_dfu_devices(programmer, log)
         if any(found.upper() == serial.upper() for _, found in devices) or clock() >= deadline:
             return select_dfu_device(devices, serial), serial
         sleep(0.5)
@@ -670,20 +698,43 @@ def h723_require_loader(programmer, port, serial, mmap, log, scratch_dir):
     return found
 
 
-def check_h723_build_cache(build_dir, startup_test):
+def check_stm32_build_cache(build_dir, startup_option, startup_test, board):
+    """Refuse a build folder whose CMake cache has another `startup_option` than `startup_test`."""
     cache = build_dir / 'CMakeCache.txt'
     if not cache.is_file():
-        raise ValueError(f'missing H723 build cache: {cache}; rebuild the image')
-    prefix = 'DRIVELINK_H723_BENCH_STARTUP:STRING='
+        raise ValueError(f'missing {board} build cache: {cache}; rebuild the image')
+    prefix = f'{startup_option}:STRING='
     for line in cache.read_text(encoding='utf-8', errors='replace').splitlines():
         if line.startswith(prefix):
             actual = line[len(prefix):].strip()
             if actual != startup_test:
                 raise ValueError(
-                    f'H723 build cache {cache} has DRIVELINK_H723_BENCH_STARTUP={actual!r}, '
+                    f'{board} build cache {cache} has {startup_option}={actual!r}, '
                     f'expected {startup_test!r}')
             return
-    raise ValueError(f'H723 build cache {cache} has no startup mode; rebuild the image')
+    raise ValueError(f'{board} build cache {cache} has no startup mode; rebuild the image')
+
+
+def check_h723_build_cache(build_dir, startup_test):
+    check_stm32_build_cache(build_dir, 'DRIVELINK_H723_BENCH_STARTUP', startup_test, 'H723')
+
+
+def check_stm32_binary(path, max_bytes, board, role='app', startup_test=None):
+    """Refuse a missing, empty or oversized binary; with `startup_test`, also an app its build-mode
+    stamp (`<bin>.mode`, the image's mode and SHA-256) does not name."""
+    if not path.exists():
+        raise ValueError(f'missing {board} {role} binary: {path}')
+    size = path.stat().st_size
+    if size == 0:
+        raise ValueError(f'{board} {role} binary {path} is empty (0 bytes)')
+    if size > max_bytes:
+        raise ValueError(f'{board} {role} binary {path} size {size} exceeds slot limit {max_bytes}')
+    if startup_test is None:
+        return
+    stamp = path.with_suffix('.bin.mode')
+    expected = [startup_test, hashlib.sha256(path.read_bytes()).hexdigest()]
+    if not stamp.is_file() or stamp.read_text(encoding='utf-8').splitlines() != expected:
+        raise ValueError(f'{board} app {path} does not match its startup mode stamp; rebuild the image')
 
 
 def check_h723_binaries(args, mmap, build_dir):
@@ -695,18 +746,7 @@ def check_h723_binaries(args, mmap, build_dir):
     if not args.loader_only:
         checks.append(('app', build_dir / 'drivelink_h723_app.bin', flash_cfg['app']['size_bytes']))
     for role, path, max_bytes in checks:
-        if not path.exists():
-            raise ValueError(f'missing H723 {role} binary: {path}')
-        size = path.stat().st_size
-        if size == 0:
-            raise ValueError(f'H723 {role} binary {path} is empty (0 bytes)')
-        if size > max_bytes:
-            raise ValueError(f'H723 {role} binary {path} size {size} exceeds slot limit {max_bytes}')
-        if role == 'app':
-            stamp = path.with_suffix('.bin.mode')
-            expected = [args.startup_test, hashlib.sha256(path.read_bytes()).hexdigest()]
-            if not stamp.is_file() or stamp.read_text(encoding='utf-8').splitlines() != expected:
-                raise ValueError(f'H723 app {path} does not match its startup mode stamp; rebuild the image')
+        check_stm32_binary(path, max_bytes, 'H723', role, args.startup_test if role == 'app' else None)
 
 
 def h723_app_image(path):
@@ -794,8 +834,8 @@ class H723Flash:
         except PortUnavailable:
             if not self.allow_existing_dfu:
                 raise FlashNotStarted('H723 CDC disappeared before requesting DFU') from None
-            serial = h723_dfu_serial(bytes.fromhex(self.board.device_id))
-            devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
+            serial = stm32_dfu_serial(bytes.fromhex(self.board.device_id))
+            devices = list_dfu_devices(programmer, log)
             if not any(found.upper() == serial.upper() for _, found in devices):
                 raise FlashNotStarted(f'H723 {self.board.device_id} has no CDC port and no ROM DFU device '
                                       f'with serial {serial}, so the loader is probably holding. '
@@ -857,15 +897,8 @@ class H723Flash:
 
 def h723_wait_dfu(programmer, device_id, log, *, timeout=10.0, sleep=time.sleep, clock=time.monotonic):
     """Wait for the ROM DFU device of the H723 with `device_id`; return its port, or None at the timeout."""
-    serial = h723_dfu_serial(bytes.fromhex(device_id))
-    deadline = clock() + timeout
-    while True:
-        devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
-        if any(found.upper() == serial.upper() for _, found in devices):
-            return select_dfu_device(devices, serial)
-        if clock() >= deadline:
-            return None
-        sleep(0.5)
+    return wait_dfu_device(programmer, stm32_dfu_serial(bytes.fromhex(device_id)), log,
+                           timeout=timeout, sleep=sleep, clock=clock)
 
 
 def h723_uses_ota(args):
@@ -930,8 +963,8 @@ def h723_inventory_target():
 
 def h723_target_dfu(target, args, programmer, log):
     """Use an already enumerated ROM device or verify CDC before requesting DFU."""
-    serial = h723_dfu_serial(bytes.fromhex(target.device_id))
-    devices = parse_dfu_devices(capture([programmer, '-l', 'usb'], log))
+    serial = stm32_dfu_serial(bytes.fromhex(target.device_id))
+    devices = list_dfu_devices(programmer, log)
     if any(found.casefold() == serial.casefold() for _, found in devices):
         return select_dfu_device(devices, serial), serial
     via_port = target.protocol.resolve()
@@ -1031,6 +1064,143 @@ def run_h723(args):
     return 0
 
 
+# --- F411 Black Pill (aux_controller/targets/stm32f411, phase 9a) -------------------------------
+# The ROM DFU loader writes the one app region at 0x08000000. The user puts the board in DFU (hold
+# BOOT0, press NRST); the command only selects the DFU device by its serial, never the H723's.
+F411_STARTUP_TESTS = config.F411_STARTUP_TESTS
+F411_STARTUP_OPTION = 'DRIVELINK_F411_BENCH_STARTUP'
+F411_APP_BIN = 'drivelink_f411_app.bin'
+F411_DFU_HELP = ('Put the Black Pill in ROM DFU: hold BOOT0, press and release NRST, then release BOOT0. '
+                 'Its console\'s first line prints its DFU serial; pass it with --serial or record it as '
+                 'dfu_serial in its bench.local.toml entry.')
+
+
+def f411_memory_map(firmware_dir=None):
+    base = Path(firmware_dir) if firmware_dir is not None else F411_FIRMWARE
+    return json.loads((base / 'memory_map.json').read_text(encoding='utf-8'))
+
+
+def f411_build_steps(firmware_dir=None, startup_test='off'):
+    base = Path(firmware_dir) if firmware_dir is not None else F411_FIRMWARE
+    return stm32_build_steps(base, F411_STARTUP_OPTION, startup_test)
+
+
+def f411_lock_path():
+    """The F411's own bench lock (bench-f411.lock beside the bench lock), apart from the S3's and the H723's."""
+    return bench_lock_module().board_lock_path('f411')
+
+
+def f411_check_app(mmap, build_dir, startup_test):
+    check_stm32_build_cache(build_dir, F411_STARTUP_OPTION, startup_test, 'F411')
+    check_stm32_binary(build_dir / F411_APP_BIN, int(mmap['flash']['app']['size_bytes']), 'F411',
+                       startup_test=startup_test)
+
+
+def f411_programmer_args(programmer, port, serial, mmap, build_dir):
+    """Write the app at its origin over ROM DFU, verify it and start it."""
+    origin = mmap['flash']['app']['origin']
+    return [programmer, '-c', f'port={port}', f'sn={serial}',
+            '-w', str(build_dir / F411_APP_BIN), origin, '-v', '-s', origin]
+
+
+def stm32_inventory_boards(kind=None):
+    """The main boards of the configured inventory (of `kind` when given); [] without an inventory."""
+    path = bench_port.inventory_path()
+    if not path.is_file():
+        return []
+    names = bench_port.board_names(path)
+    if not names:
+        raise ValueError(f'{path}: cannot read any [boards.*] inventory entries')
+    boards = [bench_port.load(path, name).main for name in names]
+    return [board for board in boards if kind is None or board.kind == kind]
+
+
+def f411_expected_serial(serial, boards):
+    """The F411's DFU serial and where it came from: --serial, else the inventory's one F411 entry
+    (its dfu_serial, else the serial its UID gives). Refuse a serial an H723 entry's UID gives."""
+    f411 = [board for board in boards if board.kind == 'f411']
+    h723 = {stm32_dfu_serial(bytes.fromhex(board.device_id)): board.name for board in boards if board.kind == 'h723'}
+    if serial is not None:
+        found, source = serial.upper(), '--serial'
+    elif len(f411) > 1:
+        raise ValueError('several F411 boards in the inventory; select one with --serial')
+    elif f411:
+        board = f411[0]
+        found = board.dfu_serial or stm32_dfu_serial(bytes.fromhex(board.device_id))
+        source = f'inventory board {board.name}'
+    else:
+        return None, None
+    if found in h723:
+        raise ValueError(f'DFU serial {found} ({source}) is the H723 {h723[found]!r}\'s; refusing to flash it '
+                         'with the F411 image')
+    return found, source
+
+
+def f411_select_dfu(devices, serial, port=None):
+    """The F411's DFU port: the one listed device with `serial`. Without a serial, refuse and list them."""
+    if serial is None:
+        listed = ', '.join(f'{index} ({found})' for index, found in devices) or 'none'
+        raise ValueError(f'cannot tell the F411 from other ROM DFU devices (listed: {listed}). ' + F411_DFU_HELP)
+    if not any(found.upper() == serial.upper() for _, found in devices):
+        raise ValueError(f'no ROM DFU device with serial {serial} is listed. ' + F411_DFU_HELP)
+    index = select_dfu_device(devices, serial)
+    if port is not None and port.casefold() != index.casefold():
+        raise ValueError(f'--port {port} is not the DFU device with serial {serial} ({index})')
+    return index
+
+
+def run_f411(args):
+    build_dir = stm32_build_dir(F411_FIRMWARE, args.startup_test)
+    try:
+        if args.serial is not None and not re.fullmatch(r'[0-9a-fA-F]{12}', args.serial):
+            raise ValueError('--serial expects the 12 hex characters `STM32_Programmer_CLI -l usb` lists')
+        mmap = f411_memory_map()
+        serial, source = f411_expected_serial(args.serial, stm32_inventory_boards())
+        if args.dry_run:
+            programmer = find_stm32_programmer(args.programmer)
+            print(f'DRY RUN in {F411_FIRMWARE}')
+            if not args.no_build:
+                print(f'cmake -S {F411_FIRMWARE} -B {build_dir} -G Ninja '
+                      f'-DCMAKE_TOOLCHAIN_FILE={config.ROOT / "firmware/platforms/stm32/cmake/arm-none-eabi.cmake"} '
+                      f'-D{F411_STARTUP_OPTION}={args.startup_test}')
+                print(f'cmake --build {build_dir}')
+            print(f'lock: {f411_lock_path()}')
+            print(subprocess.list2cmdline([programmer, '-l', 'usb']) + '; '
+                  + (f'flash the one DFU device with serial {serial} ({source})' if serial
+                     else 'refuses: no --serial and no F411 inventory entry'))
+            port = args.port or '<its DFU port>'
+            print(subprocess.list2cmdline(f411_programmer_args(programmer, port, serial or '<serial>', mmap,
+                                                               build_dir)))
+            return 0
+    except (config.Unavailable, ValueError, OSError) as error:
+        print(f'FAIL f411: {error}')
+        return 1
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / 'f411.log'
+    with path.open('w', encoding='utf-8') as log:
+        try:
+            programmer = find_stm32_programmer(args.programmer)
+            if not args.no_build:
+                for step in f411_build_steps(startup_test=args.startup_test):
+                    runner.run_step('bench_fw', step, log, verbose=False)
+            f411_check_app(mmap, build_dir, args.startup_test)
+            lock = bench_lock_module()
+            with lock.BenchLock(f411_lock_path(), command='bench_fw.py f411'):
+                port = f411_select_dfu(list_dfu_devices(programmer, log), serial, args.port)
+                log.write(f'F411 DFU device {port}, serial {serial} ({source})\n')
+                cmd = f411_programmer_args(programmer, port, serial, mmap, build_dir)
+                runner.run_step('bench_fw', config.Step('flash', cmd, cwd=F411_FIRMWARE, warning_free=False),
+                                log, verbose=False)
+        except (config.Unavailable, config.Failed, OSError, RuntimeError, ValueError,
+                subprocess.SubprocessError) as error:
+            log.write(f'FAIL: {error}\n')
+            print(f'FAIL f411: {error}\nLog: {path}')
+            return 1
+    print(f'PASS f411: {args.startup_test} image written, verified and started on {port} ({serial})\nLog: {path}')
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ['_slot-flash']:
@@ -1084,6 +1254,17 @@ def main(argv=None):
     h723_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
     h723_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
 
+    f411_cmd = sub.add_parser('f411', help='build the F411 Black Pill app and flash it over ROM USB DFU '
+                                           '(put the board in DFU first: hold BOOT0, press NRST)')
+    f411_cmd.add_argument('--serial', help='the ROM DFU serial `STM32_Programmer_CLI -l usb` lists for the F411 '
+                                           '(default: its bench.local.toml entry)')
+    f411_cmd.add_argument('--port', help='STM32_Programmer_CLI port (USBn); must be the device with the serial')
+    f411_cmd.add_argument('--programmer', help='path to STM32_Programmer_CLI executable')
+    f411_cmd.add_argument('--startup-test', choices=F411_STARTUP_TESTS, default='off',
+                          help='hang: the IWDG test image, built in its own folder (B1)')
+    f411_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
+    f411_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
+
     fix_cmd = sub.add_parser('fixture', help='build and flash the RP2350 Pico 2 HIL fixture via picotool')
     fix_cmd.add_argument('--via-port', metavar='COMx',
                          help='send HELLO + REBOOT_TO_BOOTSEL over fixture CDC before flashing')
@@ -1112,6 +1293,8 @@ def main(argv=None):
             print('FAIL fixture: --build-only cannot be combined with --via-port')
             return 1
         return run_fixture(args)
+    if args.mode == 'f411':
+        return run_f411(args)
     if args.mode == 'h723':
         if args.via_port is not None:
             args.via_port = args.via_port.strip()

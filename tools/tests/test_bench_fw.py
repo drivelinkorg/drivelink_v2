@@ -523,7 +523,7 @@ class H723BenchTest(unittest.TestCase):
     def test_hil_h723_flash_uses_existing_rom_dfu_only_after_a_recorded_write(self):
         image = self.h723_app()
         uid = self.UID.hex()
-        serial = bench_fw.h723_dfu_serial(self.UID)
+        serial = bench_fw.stm32_dfu_serial(self.UID)
         board = mock.Mock(device_id=uid)
         # CDC is gone: an interrupted write left the board in ROM DFU.
         from bench.inventory import PortUnavailable
@@ -563,7 +563,7 @@ class H723BenchTest(unittest.TestCase):
 
     def test_hil_h723_erase_app_erases_the_app_span_and_stays_in_rom_dfu(self):
         image = self.h723_app()
-        serial = bench_fw.h723_dfu_serial(self.UID)
+        serial = bench_fw.stm32_dfu_serial(self.UID)
         board = mock.Mock(device_id=self.UID.hex())
         from bench.inventory import PortUnavailable
         board.protocol.resolve.side_effect = PortUnavailable('absent')
@@ -587,7 +587,7 @@ class H723BenchTest(unittest.TestCase):
         self.assertNotIn('-s', command)  # nothing starts the loader; the caller pulses NRST
 
     def test_h723_wait_dfu_returns_the_matching_port_or_none_at_the_timeout(self):
-        serial = bench_fw.h723_dfu_serial(self.UID)
+        serial = bench_fw.stm32_dfu_serial(self.UID)
         listings = [self.dfu_listing(('USB1', 'FFFF00000000')), self.dfu_listing(('USB4', serial))]
         now, slept = [0.0], []
 
@@ -634,13 +634,13 @@ class H723BenchTest(unittest.TestCase):
                       f'  Serial number          : {serial}', '  Device ID              : 0x0483']
         return '\n'.join(lines) + '\n'
 
-    def test_h723_dfu_serial_and_listing(self):
+    def test_stm32_dfu_serial_and_listing(self):
         word0, word1, word2 = 0x0041001F, 0x30335108, 0x34363637
-        self.assertEqual(bench_fw.h723_dfu_serial(self.UID), f'{(word0 + word2) & 0xFFFFFFFF:08X}{word1 >> 16:04X}')
+        self.assertEqual(bench_fw.stm32_dfu_serial(self.UID), f'{(word0 + word2) & 0xFFFFFFFF:08X}{word1 >> 16:04X}')
         # The bench WeAct: CDC UID 13003B00...35 and the DFU SN the M7b run logged.
-        self.assertEqual(bench_fw.h723_dfu_serial(bytes.fromhex('13003B000251353036343835')), '357334493035')
+        self.assertEqual(bench_fw.stm32_dfu_serial(bytes.fromhex('13003B000251353036343835')), '357334493035')
         with self.assertRaises(ValueError):
-            bench_fw.h723_dfu_serial(b'\x00' * 11)
+            bench_fw.stm32_dfu_serial(b'\x00' * 11)
         devices = bench_fw.parse_dfu_devices(self.dfu_listing(('USB1', 'AAAA'), ('USB2', 'bbbb')))
         self.assertEqual(devices, [('USB1', 'AAAA'), ('USB2', 'bbbb')])
         self.assertEqual(bench_fw.select_dfu_device(devices, 'BBBB'), 'USB2')
@@ -675,7 +675,7 @@ class H723BenchTest(unittest.TestCase):
         return rc, out, seen, held
 
     def test_h723_via_port_flashes_only_the_matching_dfu_device_under_one_lock(self):
-        serial = bench_fw.h723_dfu_serial(self.UID)
+        serial = bench_fw.stm32_dfu_serial(self.UID)
         before = self.dfu_listing(('USB1', 'OTHER0000000'))
         after = self.dfu_listing(('USB1', 'OTHER0000000'), ('USB2', serial))
         rc, out, seen, held = self.via_port([before, after], '--app-only', '--dfu')
@@ -687,7 +687,7 @@ class H723BenchTest(unittest.TestCase):
         self.assertTrue(all(held))  # every step ran with the H723 lock held
 
     def test_h723_via_port_refuses_ambiguity_and_a_missing_device(self):
-        serial = bench_fw.h723_dfu_serial(self.UID)
+        serial = bench_fw.stm32_dfu_serial(self.UID)
         # Already in DFU before the reboot: which board is which is unknowable.
         rc, out, seen, _ = self.via_port([self.dfu_listing(('USB1', serial))], '--app-only', '--dfu')
         self.assertEqual(rc, 1)
@@ -736,7 +736,7 @@ class H723BenchTest(unittest.TestCase):
         self.assertIn('already running this image confirmed in slot 0', out)
 
     def test_h723_via_port_falls_back_to_dfu_when_ota_is_unavailable(self):
-        serial = bench_fw.h723_dfu_serial(self.UID)
+        serial = bench_fw.stm32_dfu_serial(self.UID)
         before = self.dfu_listing(('USB1', 'OTHER0000000'))
         after = self.dfu_listing(('USB1', 'OTHER0000000'), ('USB2', serial))
         with mock.patch.object(bench_fw, 'h723_ota_flash', return_value=None) as flash:
@@ -870,7 +870,7 @@ class H723BenchTest(unittest.TestCase):
         inventory = self.root / 'bench.local.toml'
         inventory.write_text(H723_ONLY.replace('0123456789ABCDEF01234567', self.UID.hex()),
                              encoding='utf-8')
-        serial = bench_fw.h723_dfu_serial(self.UID)
+        serial = bench_fw.stm32_dfu_serial(self.UID)
         listing = f'Device Index: USB1\nSerial number: other\nDevice Index: USB3\nSerial number: {serial}'
 
         def enumerate_usb(argv, _log):
@@ -1126,6 +1126,185 @@ class H723BenchTest(unittest.TestCase):
                 with self.assertRaises(config.Unavailable):
                     bench_fw.find_stm32_programmer()
         exists_mock.assert_not_called()
+
+
+class F411BenchTest(unittest.TestCase):
+    H723_UID = bytes.fromhex('13003B000251353036343835')  # the bench WeAct H723 (DFU SN 357334493035)
+    F411_UID = bytes.fromhex('3A0025000F51333131383538')
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.f411 = self.root / 'f411'
+        self.f411.mkdir()
+        (self.f411 / 'memory_map.json').write_text(
+            '{"flash":{"app":{"origin":"0x08000000","size_bytes":524288}}}\n', encoding='utf-8')
+        self.prog = self.root / 'STM32_Programmer_CLI.exe'
+        self.prog.write_text('stub', encoding='utf-8')
+        locks = self.root / 'hil'
+        self.f411_lock = locks / 'bench-f411.lock'
+        self.inventory = self.root / 'bench.local.toml'
+        self.enterContext(mock.patch.object(bench_fw.bench_port, 'inventory_path', lambda: self.inventory))
+        self.enterContext(mock.patch.multiple(bench_fw, F411_FIRMWARE=self.f411, OUT=self.root / 'logs'))
+        variables = {'DRIVELINK_STM32_PROGRAMMER_CLI': str(self.prog)}
+        for board in ('', 'H723_', 'F411_'):  # every board's lock in the temporary folder
+            variables[f'DRIVELINK_{board}BENCH_LOCK'] = str(locks / f'bench{"-" + board[:-1].lower() if board else ""}.lock')
+        self.enterContext(mock.patch.dict('os.environ', variables))
+        self.calls = []
+
+    def write_inventory(self, f411_entry=True, dfu_serial=None):
+        from test_bench_port import H723_ONLY
+        text = H723_ONLY.replace('0123456789ABCDEF01234567', self.H723_UID.hex().upper())
+        if f411_entry:
+            uid = self.F411_UID.hex().upper()
+            text += (f'\n[boards.f411]\nkind = "f411"\ndevice_id = "{uid}"\nprotocol = {{ usb_serial = "{uid}" }}\n'
+                     + (f'dfu_serial = "{dfu_serial}"\n' if dfu_serial else ''))
+        self.inventory.write_text(text, encoding='utf-8')
+
+    def listing(self, *devices):
+        return ''.join(f'Device Index: {index}\nSerial number: {serial}\n' for index, serial in devices)
+
+    def both_in_dfu(self):
+        return self.listing(('USB1', bench_fw.stm32_dfu_serial(self.H723_UID)),
+                            ('USB2', bench_fw.stm32_dfu_serial(self.F411_UID)))
+
+    def fake_run_step(self, name, step, log, verbose):
+        self.calls.append(step)
+        if step.title == 'build':
+            bdir = bench_fw.stm32_build_dir(self.f411, self.mode)
+            bdir.mkdir(parents=True, exist_ok=True)
+            (bdir / 'CMakeCache.txt').write_text(f'DRIVELINK_F411_BENCH_STARTUP:STRING={self.mode}\n',
+                                                 encoding='utf-8')
+            app = bdir / 'drivelink_f411_app.bin'
+            app.write_bytes(b'\x01' * 1024)
+            app.with_suffix('.bin.mode').write_text(
+                f'{self.mode}\n{hashlib.sha256(app.read_bytes()).hexdigest()}\n', encoding='utf-8')
+
+    def run_f411(self, *args, listing=None, mode='off'):
+        self.mode = mode
+
+        def enumerate_usb(argv, _log):
+            self.assertEqual(argv, [str(self.prog), '-l', 'usb'])
+            self.assertTrue(self.f411_lock.is_file())
+            return listing if listing is not None else self.both_in_dfu()
+
+        buf = io.StringIO()
+        with mock.patch.object(toolchains, 'arm_toolchain_env', return_value={'PATH': ''}), \
+                mock.patch.object(runner, 'run_step', side_effect=self.fake_run_step), \
+                mock.patch.object(bench_fw, 'capture', side_effect=enumerate_usb), \
+                contextlib.redirect_stdout(buf):
+            rc = bench_fw.main(['f411', *args])
+        return rc, buf.getvalue()
+
+    def test_shared_dfu_helpers_take_either_board(self):
+        h723, f411 = (bench_fw.stm32_dfu_serial(uid) for uid in (self.H723_UID, self.F411_UID))
+        self.assertEqual(h723, '357334493035')
+        word0, word1, word2 = 0x0025003A, 0x3133510F, 0x38353831
+        self.assertEqual(f411, f'{(word0 + word2) & 0xFFFFFFFF:08X}{word1 >> 16:04X}')
+        listing = self.both_in_dfu()
+        self.assertEqual(bench_fw.parse_dfu_devices(listing), [('USB1', h723), ('USB2', f411)])
+        self.assertEqual([bench_fw.select_dfu_device(bench_fw.parse_dfu_devices(listing), serial)
+                          for serial in (h723, f411)], ['USB1', 'USB2'])
+        log = io.StringIO()
+        with mock.patch.object(bench_fw, 'capture', return_value=listing) as listed:
+            self.assertEqual(bench_fw.wait_dfu_device('cli', f411, log, timeout=0), 'USB2')
+            self.assertEqual(bench_fw.h723_wait_dfu('cli', self.H723_UID.hex(), log, timeout=0), 'USB1')
+            self.assertIsNone(bench_fw.wait_dfu_device('cli', '000000000000', log, timeout=0))
+        self.assertEqual(listed.call_args_list[0].args[0], ['cli', '-l', 'usb'])
+        self.assertEqual((bench_fw.stm32_build_dir(self.f411, 'off'), bench_fw.stm32_build_dir(self.f411, 'hang')),
+                         (self.f411 / 'build', self.f411 / 'build' / 'startup-hang'))
+
+    def test_inventory_f411_flashes_only_its_dfu_device_under_its_lock(self):
+        self.write_inventory()
+        code, output = self.run_f411()
+        self.assertEqual(code, 0, output)
+        serial = bench_fw.stm32_dfu_serial(self.F411_UID)
+        build = self.f411 / 'build'
+        self.assertEqual([step.title for step in self.calls], ['configure', 'build', 'flash'])
+        self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', self.calls[0].argv)
+        self.assertEqual(self.calls[-1].argv, [str(self.prog), '-c', 'port=USB2', f'sn={serial}',
+                                               '-w', str(build / 'drivelink_f411_app.bin'), '0x08000000',
+                                               '-v', '-s', '0x08000000'])
+        self.assertFalse(self.f411_lock.exists())  # released after the write
+
+    def test_selection_prefers_the_recorded_dfu_serial_and_an_explicit_serial(self):
+        self.write_inventory(dfu_serial='0A0B0C0D0E0F')
+        listing = self.listing(('USB1', bench_fw.stm32_dfu_serial(self.H723_UID)), ('USB3', '0A0B0C0D0E0F'))
+        code, output = self.run_f411(listing=listing)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.calls[-1].argv[2:4], ['port=USB3', 'sn=0A0B0C0D0E0F'])
+        self.calls.clear()
+        code, output = self.run_f411('--serial', 'aaaabbbbcccc', '--port', 'USB5', '--startup-test', 'hang',
+                                     listing=self.listing(('USB5', 'AAAABBBBCCCC'), ('USB6', '0A0B0C0D0E0F')),
+                                     mode='hang')
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.calls[-1].argv[2:5], ['port=USB5', 'sn=AAAABBBBCCCC', '-w'])
+        self.assertIn('startup-hang', self.calls[-1].argv[5])
+
+    def test_refuses_when_it_cannot_tell_the_f411_or_would_pick_the_h723(self):
+        h723 = bench_fw.stm32_dfu_serial(self.H723_UID)
+        cases = [
+            # No F411 entry and no --serial: both boards are just DFU devices.
+            (dict(f411_entry=False), (), 'cannot tell the F411'),
+            # An explicit serial that is the H723's.
+            (dict(f411_entry=False), ('--serial', h723), "is the H723 'h723'"),
+            # The F411 is not in DFU, though the H723 is.
+            (dict(), (), 'no ROM DFU device with serial'),
+            (dict(), ('--port', 'USB1'), '--port USB1 is not the DFU device'),
+            (dict(), ('--serial', '12345'), '12 hex characters'),
+        ]
+        listings = {2: self.listing(('USB1', h723))}
+        for index, (inventory, args, message) in enumerate(cases):
+            with self.subTest(args=args, message=message):
+                self.calls.clear()
+                self.write_inventory(**inventory)
+                code, output = self.run_f411(*args, listing=listings.get(index))
+                self.assertEqual(code, 1, output)
+                self.assertIn(message, output)
+                self.assertNotIn('flash', [step.title for step in self.calls])
+
+    def test_f411_dry_run_shows_the_commands_and_runs_nothing(self):
+        self.write_inventory()
+        serial = bench_fw.stm32_dfu_serial(self.F411_UID)
+        with mock.patch.object(toolchains, 'arm_toolchain_env') as env, \
+                mock.patch.object(runner, 'run_step') as run, \
+                mock.patch.object(bench_fw, 'capture') as capture:
+            code, output = self.run_f411('--dry-run', '--startup-test', 'hang')
+            env.assert_not_called()
+            run.assert_not_called()
+            capture.assert_not_called()
+        self.assertEqual(code, 0, output)
+        build = self.f411 / 'build' / 'startup-hang'
+        self.assertIn(f'-B {build} -G Ninja', output)
+        self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=hang', output)
+        self.assertIn(f'lock: {self.f411_lock}', output)
+        self.assertIn(f'serial {serial} (inventory board f411)', output)
+        self.assertIn(f'-c "port=<its DFU port>" sn={serial} -w', output)
+        self.assertIn('0x08000000 -v -s 0x08000000', output)
+        self.assertFalse(bench_fw.OUT.exists())
+        self.write_inventory(f411_entry=False)
+        code, output = self.run_f411('--dry-run', '--no-build')
+        self.assertEqual(code, 0, output)
+        self.assertNotIn('cmake', output)
+        self.assertIn('refuses: no --serial and no F411 inventory entry', output)
+
+    def test_no_build_checks_the_cache_and_the_image_stamp(self):
+        self.write_inventory()
+        code, output = self.run_f411('--no-build')
+        self.assertEqual(code, 1, output)
+        self.assertIn('missing F411 build cache', output)
+        self.mode = 'off'
+        self.fake_run_step('x', config.Step('build', ['b']), None, False)
+        app = self.f411 / 'build' / 'drivelink_f411_app.bin'
+        app.write_bytes(b'\x02' * 1024)
+        self.calls.clear()
+        code, output = self.run_f411('--no-build')
+        self.assertEqual(code, 1, output)
+        self.assertIn('does not match its startup mode stamp', output)
+        code, output = self.run_f411('--no-build', '--startup-test', 'hang')
+        self.assertEqual((code, 'missing F411 build cache' in output), (1, True), output)
+        self.assertEqual(self.calls, [])
 
 
 class FixtureFlashTest(unittest.TestCase):
