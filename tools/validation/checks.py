@@ -10,6 +10,12 @@ VALIDATE_INPUTS = ('tools/validate.py', 'tools/validation')
 AUX_MOTOR_INPUTS = (
     'firmware/components/cascade', 'firmware/components/pid', 'firmware/components/velocity_estimator',
 )
+# The module hardware seams the aux runtime's SeamHal builds against (aux controller 9b).
+AUX_SEAM_INPUTS = (
+    'firmware/components/mod_motor/include/mod_motor/hardware.hpp',
+    'firmware/components/mod_servo/include/mod_servo/hardware.hpp',
+    'firmware/components/core_os/include/core_os/types.hpp',
+)
 HOST_COMMON_INPUTS = (
     'host/superbuild', 'host/cmake', 'host/libdrivelink', 'host/config_yaml', 'host/vdev', 'host/cli', 'host/test',
     'protocol', 'hwcaps', 'firmware/components', 'aux_controller/common', 'firmware/test/uart_comm/protocol.py',
@@ -79,7 +85,7 @@ CHECKS = [
                  toolchain=NATIVE_TOOLS),
     config.Check('aux-native', 'aux firmware native tests (aux_controller/test/native)', plans.plan_aux_native,
                  inputs=('aux_controller', 'protocol', 'firmware/test/native/third_party/doctest',
-                         *AUX_MOTOR_INPUTS,
+                         *AUX_MOTOR_INPUTS, *AUX_SEAM_INPUTS,
                          'hwcaps', 'tools/hwcaps',
                          'cmake/DriveLinkVersion.cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
@@ -171,7 +177,10 @@ CHECKS = [
                  toolchain=IDF_TOOLS),
     config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C at 400/100 kHz), zero warnings', plans.plan_aux_s3,
                  build_dir=config.ROOT / 'aux_controller/targets/esp32s3/build',
-                 inputs=('aux_controller/targets/esp32s3', 'aux_controller/common', 'protocol', *AUX_MOTOR_INPUTS,
+                 inputs=('aux_controller/targets/esp32s3', 'aux_controller/common', 'aux_controller/runtime',
+                         'protocol', *AUX_MOTOR_INPUTS, *AUX_SEAM_INPUTS,
+                         'firmware/components/mod_aux_link/include/mod_aux_link/reset_line.hpp',
+                         'firmware/platforms/esp_idf/module_seams', 'firmware/platforms/esp_idf/module_adapters_idf',
                          'firmware/platforms/esp_idf/motor_hal', 'firmware/platforms/esp_idf/rotary_encoder_hal',
                          'firmware/platforms/esp_idf/servo_hal', 'firmware/components/rtos_util',
                          'firmware/components/core_os/backend/freertos', 'firmware/platforms/esp_idf/rtos_util',

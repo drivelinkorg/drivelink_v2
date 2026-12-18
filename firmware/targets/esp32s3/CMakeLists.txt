@@ -10,6 +10,7 @@ set(EXTRA_COMPONENT_DIRS "${firmware_dir}/../protocol" "${firmware_dir}/../hwcap
                          "${firmware_dir}/platforms/esp_idf/uart_comm"
                          "${firmware_dir}/platforms/esp_idf/bus_master_idf"
                          "${firmware_dir}/platforms/esp_idf/module_adapters_idf"
+                         "${firmware_dir}/platforms/esp_idf/module_seams"
                          "${firmware_dir}/platforms/esp_idf/motor_hal"
                          "${firmware_dir}/platforms/esp_idf/rotary_encoder_hal"
                          "${firmware_dir}/platforms/esp_idf/servo_hal")

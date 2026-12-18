@@ -1,11 +1,11 @@
 #pragma once
 
-/// Pure helpers behind the S3 aux's HELLO identity: the firmware version
-/// from the app description's version string, and the per-boot session id.
+/// Pure helpers behind an aux's HELLO identity: the firmware version from
+/// its version string, and the per-boot session id.
 
 #include <cstdint>
 
-namespace aux_s3 {
+namespace drivelink::aux_common {
 
 struct Version {
     uint16_t major = 0;
@@ -51,7 +51,8 @@ constexpr bool parseVersion(const char *text, Version &out)
 }
 
 /// The session id for this boot: from `random`, never 0 and never
-/// `previous` (the last boot's id, when the RTC memory kept it), so a
+/// `previous` (the last boot's id, when the target kept it across the
+/// reset, 0 otherwise), so a
 /// DriveLink that saw the last boot always sees a new session.
 constexpr uint16_t nextSessionId(uint16_t previous, uint32_t random)
 {
@@ -65,4 +66,4 @@ constexpr uint16_t nextSessionId(uint16_t previous, uint32_t random)
     return id;
 }
 
-} // namespace aux_s3
+} // namespace drivelink::aux_common

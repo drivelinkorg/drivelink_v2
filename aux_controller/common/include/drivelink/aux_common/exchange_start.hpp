@@ -1,8 +1,9 @@
 #pragma once
 
-/// When an exchange started on the wire, from what the S3 slave drivers
-/// timestamp (design §5.6). Pure: the drivers take the timestamps (esp_timer
-/// µs) and these functions turn them into the exchange start.
+/// When an exchange started on the wire, from what a target's slave drivers
+/// timestamp (design §5.6). Pure and MCU-neutral: the drivers take the
+/// timestamps (µs on the target's monotonic clock) and these functions turn
+/// them into the exchange start.
 ///
 /// - SPI: the NSS falling edge. A GPIO interrupt logs every edge in a ring;
 ///   the exchange is the one whose transfer ended at `end`, so its start is
@@ -21,7 +22,7 @@
 #include <cstdint>
 #include <span>
 
-namespace aux_s3 {
+namespace drivelink::aux_common {
 
 /// The latest edge time at or before `end` among the ring's last `count`
 /// pushes (`ring[i % size]` holds push i); false if none is there.
@@ -74,4 +75,4 @@ constexpr I2cStart i2cExchangeStart(const I2cStartInput &in)
     return {fallback, false};
 }
 
-} // namespace aux_s3
+} // namespace drivelink::aux_common

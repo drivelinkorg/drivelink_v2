@@ -137,6 +137,27 @@ the target the next wake time through `nextControlDeadline(now)`.
 Late wakes sample once and advance to the next period on the original
 schedule. Raw encoder channels still sample as part of preparing a reply.
 
+## Shared target helpers
+
+Pure helpers every target uses around the link:
+
+- [identity.hpp](include/drivelink/aux_common/identity.hpp): `parseVersion()`
+  reads "MAJOR.MINOR.PATCH" with an optional `+`/`-` suffix for HELLO;
+  `nextSessionId()` picks the boot's session id, never 0 and never the last
+  boot's.
+- [control_timer.hpp](include/drivelink/aux_common/control_timer.hpp):
+  `ControlTimer` keeps a one-shot wake on the earliest closed-loop deadline
+  and reports a failed timer call, so the periodic poll retries.
+- [exchange_start.hpp](include/drivelink/aux_common/exchange_start.hpp): the
+  exchange start from driver timestamps: the latest NSS edge at or before an
+  SPI transfer's end, and the I2C start from the first request byte checked
+  against the read-address match (±25 % of the request's bit time), with
+  the fallback from the match.
+- [hal_math.hpp](include/drivelink/aux_common/hal_math.hpp): a servo pulse
+  in duty ticks at the backend's resolution (`servoDutyTicks()`), and a
+  motor magnitude and DIR level as the motor seam's signed duty
+  (`motorDuty()`).
+
 ## Transfer framing ([transfer.hpp](include/drivelink/aux_common/transfer.hpp))
 
 The byte geometry and packing for SPI and I2C transfers

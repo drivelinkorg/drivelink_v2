@@ -61,66 +61,84 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 81
+    tokens: 67
     places:
-      - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [58, 67]}
-      - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [35, 44]}
+      - {file: aux_controller/runtime/include/drivelink/aux_runtime/port.hpp, lines: [23, 34]}
+      - {file: firmware/components/core_os/include/core_os/mutex.hpp, lines: [29, 41]}
     keys:
-      - {key: "0dcd2b1aead28faf", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "2185bc2f714cdc7b", places: [0, 1]}
+    category: coincidental
+    reason: "The scoped-guard idiom over a different lock: CriticalGuard holds a portMUX critical section (interrupt-safe), LockGuard a core_os::Mutex; neither type can stand for the other"
+  - kind: renamed
+    tokens: 89
+    places:
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [24, 35]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [141, 153]}
+    keys:
+      - {key: "49e50638209a6c83", places: [0, 1]}
+    category: coincidental
+    reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot, frees the old backend and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
+  - kind: renamed
+    tokens: 57
+    places:
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [46, 53]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [98, 105]}
+    keys:
+      - {key: "27411984d811c988", places: [0, 1]}
+    category: coincidental
+    reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
+  - kind: renamed
+    tokens: 71
+    places:
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [58, 70]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [173, 185]}
+    keys:
+      - {key: "23a419d953a8f065", places: [0, 1]}
+    category: coincidental
+    reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
+  - kind: renamed
+    tokens: 73
+    places:
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [68, 79]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [136, 147]}
+    keys:
+      - {key: "f818f37a83aec970", places: [0, 1]}
+    category: coincidental
+    reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot, frees the old backend and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
+  - kind: renamed
+    tokens: 96
+    places:
+      - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [60, 69]}
+      - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [37, 46]}
+    keys:
+      - {key: "99d3beacd7dbdabb", places: [0, 1]}
+    category: coincidental
+    reason: "Both drivers declare the same aux_runtime::Transport overrides; the declarations are the interface, the implementations differ"
   - kind: renamed
     tokens: 67
     places:
-      - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [117, 124]}
-      - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [76, 83]}
+      - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [119, 126]}
+      - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [78, 85]}
     keys:
-      - {key: "3a610ef031f12805", places: [0, 1]}
+      - {key: "7852f1bb12fd640d", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
     tokens: 136
     places:
-      - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [117, 130]}
-      - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [119, 131]}
+      - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [119, 132]}
+      - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [121, 133]}
     keys:
-      - {key: "f24f0d8196ba8729", places: [0, 1]}
+      - {key: "bdfee8055af4e6cf", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 50
+    tokens: 56
     places:
-      - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [127, 131]}
-      - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [79, 83]}
+      - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [129, 133]}
+      - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [81, 85]}
     keys:
-      - {key: "b77f59652e378849", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: aux_controller/targets/esp32s3/main/s3_hal.cpp, lines: [60, 69]}
-      - {file: aux_controller/targets/esp32s3/main/s3_hal.cpp, lines: [111, 120]}
-    keys:
-      - {key: "dfd2f96b9239db47", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: aux_controller/targets/esp32s3/main/s3_hal.cpp, lines: [63, 72]}
-      - {file: aux_controller/targets/esp32s3/main/s3_hal.cpp, lines: [178, 186]}
-    keys:
-      - {key: "94cfdba455dcc419", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 74
-    places:
-      - {file: aux_controller/targets/esp32s3/main/s3_hal.cpp, lines: [108, 120]}
-      - {file: aux_controller/targets/esp32s3/main/s3_hal.cpp, lines: [172, 184]}
-    keys:
-      - {key: "73eae6d108e01fee", places: [0, 1]}
+      - {key: "172765f72c5857ad", places: [0, 1]}
     category: existing
     reason: ""
   - kind: exact
@@ -569,8 +587,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [238, 243]}
-      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [254, 258]}
+      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [197, 202]}
+      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [213, 217]}
     keys:
       - {key: "76002999f9b8ff3b", places: [0, 1]}
     category: existing
@@ -595,6 +613,15 @@ groups:
       - {key: "c889947c4a7353ab", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 50
+    places:
+      - {file: aux_controller/test/support/src/fake_seams.cpp, lines: [113, 124]}
+      - {file: aux_controller/test/support/src/fake_seams.cpp, lines: [144, 155]}
+    keys:
+      - {key: "df4853f72181ea25", places: [0, 1]}
+    category: test-arrange
+    reason: "The fake seam factories record their call and fail once on request in the same way; each fakes a different seam signature"
   - kind: renamed
     tokens: 105
     places:
@@ -9264,7 +9291,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [882, 889]}
+      - {file: host/test/aux_hil_bench.py, lines: [927, 934]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing
@@ -11548,8 +11575,8 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [210, 218]}
-      - {file: tools/validation/checks.py, lines: [27, 36]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [214, 222]}
+      - {file: tools/validation/checks.py, lines: [33, 42]}
     keys:
       - {key: "38d517e7ba03adf4", places: [0, 1]}
     category: existing
@@ -11557,8 +11584,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [449, 453]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [475, 479]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [473, 477]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [499, 503]}
     keys:
       - {key: "9bd6af1e28497d55", places: [0, 1]}
     category: existing
