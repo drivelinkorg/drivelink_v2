@@ -206,7 +206,7 @@ monthly full CI run and the bench's self-hosted nightly:
 | Nightly on `main` | nightly | rewrites its section |
 | Weekly on `main` | deep | rewrites its section |
 | `workflow_dispatch` (anyone, any branch) | the one chosen, deep by default | on `main` only; elsewhere printed |
-| Pull requests changing `dup.yml`, `tools/dup.py` or `tools/dup/` | nightly and deep | printed (a dry run) |
+| Pull requests changing `dup.yml`, `tools/dup.py`, `tools/dup/jscpd.json`, `tools/dup/components.yaml` or `tools/tests/dup/` | nightly and deep | printed (a dry run) |
 
 GitHub dispatches only workflows already on `main`, so the pull-request
 trigger is what tests a new or changed `dup.yml` before it merges (D-26).

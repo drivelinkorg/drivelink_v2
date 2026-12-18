@@ -21,7 +21,8 @@ on:
     paths:
       - '.github/workflows/dup.yml'
       - 'tools/dup.py'
-      - 'tools/dup/**'
+      - 'tools/dup/jscpd.json'
+      - 'tools/dup/components.yaml'
       - 'tools/tests/dup/**'
 
 permissions:
