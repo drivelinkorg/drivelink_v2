@@ -11,10 +11,11 @@ export default defineConfig({
       description:
         'ESP32-S3 motion control stack — self-describing firmware, desktop app, Linux agent, CLI, and ROS 2 integration.',
       logo: {
-        src: './src/assets/drivelink-logo.svg',
+        light: './src/assets/drivelink-logo-light.png',
+        dark: './src/assets/drivelink-logo-dark.png',
         alt: 'DriveLink',
       },
-      favicon: '/favicon.svg',
+      favicon: '/favicon.png',
       social: [
         {
           icon: 'github',
