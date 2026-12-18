@@ -276,3 +276,68 @@ class AgentCommandTest(Folder):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def git(root, *args):
+    subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@x.test', *args], cwd=root, check=True,
+                   capture_output=True)
+
+
+class CochangeTest(unittest.TestCase):
+    """The deep level's co-change counts (D-30) from a real git history."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        git(self.root, 'init', '-q')
+
+    def commit(self, text, message):
+        (self.root / 'a.c').write_text(''.join(f'{line}\n' for line in text), encoding='utf-8', newline='\n')
+        git(self.root, 'add', 'a.c')
+        git(self.root, 'commit', '-q', '-m', message)
+
+    def group(self, *spans):
+        return dup.Group([dup.Place('a.c', start, end) for start, end in spans], [], 'renamed', 60)
+
+    def test_counts_commits_that_changed_two_copies(self):
+        lines = [f'x{n}' for n in range(1, 13)]
+        self.commit(lines, 'add both copies')   # adding copies together doesn't count
+        lines[1], lines[7] = 'y2', 'y8'
+        self.commit(lines, 'change both')
+        lines[1] = 'z2'
+        self.commit(lines, 'change one')
+        both, overlapping = self.group((1, 4), (7, 10)), self.group((1, 4), (3, 6))
+        self.assertEqual(dup.add_cochanges(self.root, [both, overlapping], jobs=2), '')
+        self.assertEqual(both.cochanges, 1)
+        self.assertEqual(overlapping.cochanges, 0)   # overlapping copies in one file count as one
+
+    def test_a_copy_git_cannot_follow_has_no_commits(self):
+        self.commit(['a', 'b', 'c'], 'add')
+        group = self.group((1, 2), (40, 50))
+        self.assertEqual(dup.add_cochanges(self.root, [group]), '')
+        self.assertEqual(group.cochanges, 0)
+
+    def test_no_counts_without_a_full_history(self):
+        group = self.group((1, 2), (3, 4))
+        with tempfile.TemporaryDirectory() as name:
+            self.assertEqual(dup.add_cochanges(Path(name), [group]), 'not a git checkout')
+        with mock.patch.object(dup, 'git_text', return_value='true\n'):
+            self.assertIn('shallow', dup.add_cochanges(self.root, [group]))
+        self.assertIsNone(group.cochanges)
+
+    def test_reports_show_the_counts(self):
+        group = self.group((1, 4), (7, 10))
+        group.cochanges = 2
+        found = dup.Match(group, [], [False, False], 'new')
+        self.assertIn('60t x2  new', dup.text_line(found, ''))
+        data = dict(report('deep')['groups'][0], cochanges=3)
+        self.assertIn('ast, changed together 3 times (fw/a ~ host/b)', dup.group_text(data))
+        deep = report('deep')
+        deep['groups'][1]['cochanges'] = 1
+        body, _ = dup.issue_update('', 'deep', deep, RUN)
+        self.assertIn('Most often changed together', body)
+        self.assertIn('120 tokens ~0.70, changed together 1 time (fw/a ~ host/b)', body)
+        deep['cochange_note'] = 'the checkout\'s history is shallow'
+        body, _ = dup.issue_update('', 'deep', deep, RUN)
+        self.assertIn('- no counts (the checkout\'s history is shallow)', body)

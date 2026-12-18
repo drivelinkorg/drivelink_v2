@@ -164,6 +164,17 @@ of a step or when stopping.
      the server to an agent without a project file.
 
    Tests: `gen` (the docs links).
+8. **Co-change counts** (D-30, added by the user while building X1b).
+   The deep level counts, per copy group, the commits that changed two or
+   more of its copies, following each copy with `git log -L`, and ranks the
+   groups most often changed together in `summary.md` and the issue's deep
+   section; `dup-report.txt` and `dup-report.json` carry each group's count.
+   Without full history the reports say there are no counts. Docs: the
+   README, `docs/development.md` and design §8 and §12.
+
+   Tests: counts from a real git history (copies added together, one copy
+   changed alone, overlapping copies, a copy git can't follow, no or
+   shallow history) and the counts in each report.
 
 Run `python tools/validate.py --only dup` while iterating, and
 `python tools/validate.py affected` before pushing (Linux).

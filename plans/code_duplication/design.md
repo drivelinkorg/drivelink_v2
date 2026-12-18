@@ -90,7 +90,7 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 |---|---|---|---|
 | PR gate | Every PR whose changes touch scanned code (`validate.py --affected`), and locally | Exact, renamed | Fails on a new or grown copy and on a stale baseline entry. SARIF annotations and a job summary |
 | Nightly | `main`, `dup.yml` | Adds near-miss: similar functions (`similarity` 0.8, 50 tokens or more; D-29) | Reports only; lists expired temporary entries |
-| Deep | Weekly on `main`, or dispatched by anyone | Adds semantic (the embedding model, cached in CI; 0.6 across languages, 0.825 within one, D-29) | Reports only, the trend over time, and an update to the tracking issue |
+| Deep | Weekly on `main`, or dispatched by anyone | Adds semantic (the embedding model, cached in CI; 0.6 across languages, 0.825 within one, D-29) | Reports only, the trend over time, how often each group's copies changed together (D-30), and an update to the tracking issue |
 
 `tools/dup.py gate | nightly | deep` runs a level locally with the same
 settings as CI; `tools/dup.py update` and `accept` change the baseline
@@ -196,7 +196,7 @@ CI artifacts.
     (`--history`, deep run);
   - the tracking issue (§8).
 
-## 8. Scheduled runs (D-11, D-26, D-27, D-28)
+## 8. Scheduled runs (D-11, D-26, D-27, D-28, D-30)
 
 `.github/workflows/dup.yml` runs on GitHub-hosted runners, separate from the
 monthly full CI run and the bench's self-hosted nightly:
@@ -223,14 +223,20 @@ trigger is what tests a new or changed `dup.yml` before it merges (D-26).
   about 70 minutes on a hosted runner (§12), so the deep job's timeout is
   120 minutes; with them it takes seconds. The nightly job restores the
   vectors too, so GitHub never drops them as unused between weekly runs.
-- **History**: the deep level checks out full history for `--history`.
+- **History**: the deep level checks out full history for `--history` and
+  for the co-change counts (D-30). `git log -L` follows each copy's current
+  lines back through history; a group's count is the commits that changed
+  two or more of its copies, leaving out the commit that added each copy
+  (copies added together don't count) and counting copies that overlap in
+  one file as one. A shallow checkout gives no counts, and the reports say
+  so.
 - **The tracking issue** (D-27): one issue, found by a fixed label and
   created when missing. Its body has a section per level, each rewritten by
   that level's run on `main`:
   - nightly: near-miss copies per component, the top near-miss groups and
     the expired temporary entries;
   - deep: semantic copies per component, the top cross-component copies of
-    every kind and the trend.
+    every kind, the groups most often changed together and the trend.
 
   Body edits send no notification. A run adds a comment only when the
   gate's counts or the expired list changed since the body it replaces.
@@ -445,6 +451,10 @@ cores and 15 GB, and on a GitHub `ubuntu-latest` runner with 4 cores, PR
   percentage, per point) to the JSON report, a chart to the HTML report
   and a table to the console. It writes no other file and needs full
   history; 5 commits took 7.3 s and 836 MB.
+- **Co-change counts** (D-30): `git log -L` over each of the 2,822 copies
+  of 1,504 groups (gate, near-miss and semantic, 1,378 commits) took 38 s
+  with 4 processes in parallel. Leaving out each copy's first commit, 219
+  groups have a commit that changed two or more copies; the most is 8.
 - **`jscpd --mcp` reads `--config` and `--kind`**, and answers MCP's
   `initialize` and `tools/list` over stdio with the five tools above.
 - **Project MCP files**: Claude Code reads `.mcp.json`, Codex

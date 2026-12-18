@@ -510,7 +510,7 @@ The matching rules, the report files and the baseline format are in
 python tools/validate.py --only dup     # the tests, then the gate (what CI runs)
 python tools/dup.py gate                # exit 1 on a new, grown or stale copy
 python tools/dup.py nightly             # adds near-miss copies; reports only
-python tools/dup.py deep                # adds semantic copies; reports only
+python tools/dup.py deep                # adds semantic copies and co-change counts; reports only
 python tools/dup.py update              # refresh the baseline after a move, rename or removal
 python tools/dup.py accept FILE:LINE --category CATEGORY --reason "why"
 python tools/dup.py jscpd -- ARGS       # any other jscpd command, with the repo's settings
@@ -573,7 +573,7 @@ The two report levels run on a schedule and never fail on a copy:
 | Level | Adds to the gate's kinds | Runs (UTC) | Timeout |
 |---|---|---|---|
 | `nightly` | near-miss copies: functions with a similar syntax tree (similarity 0.8, 50 tokens or more) | every day at 01:23 | 15 min |
-| `deep` | semantic copies (functions an embedding model finds alike: 0.6 across languages, 0.825 within one) and the trend over the last 30 commits | Sundays at 02:47 | 120 min |
+| `deep` | semantic copies (functions an embedding model finds alike: 0.6 across languages, 0.825 within one), how many commits changed two or more copies of each group, and the trend over the last 30 commits | Sundays at 02:47 | 120 min |
 
 The presets are D-29 ([tools/dup/README.md](../tools/dup/README.md#near-miss-and-semantic-copies)).
 Each run writes its job summary and uploads its reports as `dup-nightly` or
@@ -587,6 +587,12 @@ around them. It adds a comment only when its counts changed or an expired
 `temporary` entry appeared, so the issue's subscribers hear of changes only.
 `python tools/dup.py issue LEVEL --current FILE` renders the same body and
 comment locally from the level's `dup-report.json`.
+
+**Co-change counts.** `deep` counts, per copy group, the commits that
+changed two or more of its copies (`git log -L` on each copy's lines, D-30)
+and lists the groups most often changed together in its summary and the
+issue. It needs full history, so the deep job checks it out; locally, a
+shallow clone gives no counts.
 
 **A deep run by hand.** Actions › Duplication reports › Run workflow, level
 `deep` (the default) or `nightly`, on `main` to update the issue. Locally,

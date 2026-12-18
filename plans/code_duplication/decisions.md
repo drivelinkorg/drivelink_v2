@@ -4,7 +4,7 @@ Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-17 were taken in the planning
 discussion on 2026-12-17 and 2026-12-18, D-18 to D-21 while planning X1a
 on 2026-12-18, D-22 and D-23 while building X1a, D-24 to D-28 while
-planning X1b on 2026-12-18.
+planning X1b on 2026-12-18, and D-29 and D-30 while building X1b.
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -37,3 +37,4 @@ planning X1b on 2026-12-18.
 | D-27 | 2026-12-18 | Tracking issue | One issue, found by a fixed label and created when missing. Its body has a section per level: the nightly run on `main` rewrites the near-miss copies and the expired temporary entries, the deep run on `main` (weekly or dispatched) rewrites the semantic copies, the trend and the top cross-component copies. Body edits send no notification; a comment is added only when the gate's counts or the expired list change. Runs anywhere else print what they would post. Chosen over deep runs alone rewriting the body (D-11) and a comment per run. |
 | D-28 | 2026-12-18 | Embedding model | `python tools/dup.py deep` downloads the 548 MB model itself when it is missing (locally and in CI). CI keeps it, and the vectors, in an Actions cache of `JSCPD_CACHE_DIR` keyed by the jscpd version. If one deep run with an empty cache takes over 45 minutes on a hosted runner, X1b stops and asks the user before going on; the job timeout is set from the measurement. |
 | D-29 | 2026-12-18 | Report presets | Chosen in X1b from counts and samples on this repo. Nightly: near-miss similar functions (jscpd's `ast` method) at similarity 0.8, dropping copies under 50 tokens as the gate does (D-22); no gap merging, because its copies are the gate's own merged (1, 2 and 4 lines gave 62 to 77 groups, none mostly outside gate copies). Deep adds semantic copies at 0.6 across languages and 0.825 within one; jscpd's defaults (0.4125 and 0.6375) gave 784 groups whose low end was noise. In `LEVEL_ARGS` of `tools/dup.py`. |
+| D-30 | 2026-12-18 | Co-change counts | Added to X1b by the user. The deep level counts, for each copy group, the commits that changed two or more of its copies, and ranks the report and the tracking issue's deep section by it. Each copy is followed through history with `git log -L` on its current lines (chosen over `git blame` of the current lines, which misses edits a later commit overwrote, and over counting by file, where big files dominate). The commit that added a copy's lines is left out, so copies added together don't count, and copies that overlap in one file count as one. Measured at 38 s for 2,822 copies on 4 cores. Needs full history; a shallow or missing checkout gives no counts, said in the reports. |

@@ -3,6 +3,7 @@
 
     python tools/dup.py gate                 exact and renamed copies; exit 1 on new, grown or stale
     python tools/dup.py nightly | deep       adds near-miss (and semantic) copies; reports only
+                                             (deep: with each group's co-change count from git)
     python tools/dup.py update [--init]      refresh the baseline (--init: record today's copies)
     python tools/dup.py accept FILE:LINE --category C --reason TEXT [--measurement TEXT]
                                              [--issue URL --expires WHEN]
@@ -31,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parent.parent
 DUP_DIR = 'tools/dup'
@@ -128,6 +130,8 @@ class Group:
     # Near-miss and semantic groups only:
     similarity: float = None   # the highest of its pairs
     methods: tuple = ()        # near-miss: gap, ast
+    # Deep level only (D-30):
+    cochanges: int = None      # commits that changed two or more of its copies
 
 
 def normalize(path, root=None):
@@ -718,6 +722,68 @@ def refreshed(entries, matches, stale):
     return [sorted_entry(entry) for entry in rebuilt], notes
 
 
+# --- Co-change history (deep level, design §8, D-30) -----------------------
+
+COCHANGE_TOP = 10
+
+
+def git_text(root, *args):
+    """git's output in `root`, or None when git can't run there."""
+    try:
+        done = subprocess.run(['git', *args], cwd=root, capture_output=True, text=True, errors='replace')
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def place_commits(root, place):
+    """The commits that changed `place`'s lines, following them back with `git log -L`, without the oldest.
+
+    The oldest is the commit that added the lines, so copies added together don't
+    count as changed together. git follows the lines as HEAD has them; a place it
+    can't follow (an untracked file, lines past HEAD's end) has none.
+    """
+    text = git_text(root, 'log', '--no-merges', '-s', '--format=%H', f'-L{place.start},{place.end}:{place.file}')
+    return set((text or '').split()[:-1])
+
+
+def cochange_count(group, commits):
+    """Commits that changed two or more of `group`'s copies; copies that overlap in one file count as one."""
+    copies = []   # [(places, commits)]
+    for place in sorted(group.places):
+        for places, found in copies:
+            if any(place.overlaps(other) for other in places):
+                places.append(place)
+                found.update(commits[place])
+                break
+        else:
+            copies.append(([place], set(commits[place])))
+    seen = {}
+    for _, found in copies:
+        for commit in found:
+            seen[commit] = seen.get(commit, 0) + 1
+    return sum(1 for number in seen.values() if number > 1)
+
+
+def add_cochanges(root, groups, jobs=None):
+    """Set each group's co-change count from git's history; '' when set, else why not."""
+    shallow = git_text(root, 'rev-parse', '--is-shallow-repository')
+    if shallow is None:
+        return 'not a git checkout'
+    if shallow.strip() == 'true':
+        return 'the checkout\'s history is shallow'
+    places = sorted({place for group in groups for place in group.places})
+    with ThreadPoolExecutor(jobs or os.cpu_count() or 4) as pool:
+        commits = dict(zip(places, pool.map(lambda place: place_commits(root, place), places)))
+    for group in groups:
+        group.cochanges = cochange_count(group, commits)
+    return ''
+
+
+def cochange_text(count):
+    return f'changed together {count} time{"" if count == 1 else "s"}'
+
+
 # --- Levels ------------------------------------------------------------------
 
 @dataclasses.dataclass
@@ -731,6 +797,7 @@ class Result:
     out: Path = None
     paths: Paths = None
     trend: list = dataclasses.field(default_factory=list)   # deep: read_history()
+    cochange_note: str = ''   # deep: why the groups have no co-change counts (add_cochanges)
 
     def counts(self):
         counts = {state: 0 for state in (*STATES, 'reported')}
@@ -762,6 +829,8 @@ def scan(paths, level, program):
             reported_pairs(pairs)
     result = evaluate(paths, level, pairs, entries, components, out)
     result.trend = read_history(out) if level == 'deep' else []
+    if level == 'deep':
+        result.cochange_note = add_cochanges(paths.root, result.groups)
     return result
 
 
@@ -901,15 +970,20 @@ def text_line(found, category):
     places = ' ~ '.join(f'{place}{"*" if place in found.new_places and found.entries else ""}'
                         for place in group.places)
     tail = f' [{category}]' if category else ''
-    return f'  {places}  {group.kind} {group.tokens}t{score_text(group)}  {found.state}{tail}'
+    together = f' x{group.cochanges}' if group.cochanges else ''
+    return f'  {places}  {group.kind} {group.tokens}t{score_text(group)}{together}  {found.state}{tail}'
 
 
 def render_text(result):
     """The agents' report: one line per group, grouped by component, cross-component first."""
+    together = 'xN commits that changed two or more copies, ' if result.level == 'deep' else ''
     lines = [summary_line(result),
              'Each line: places (file:lines, * = a new place of a known copy) ~ ..., kind, tokens, '
-             '~similarity and method (near-miss and semantic), state [baseline category]. Cross-component '
-             'copies usually belong in a shared library; reported copies are never gated.']
+             f'~similarity and method (near-miss and semantic), {together}'
+             'state [baseline category]. Cross-component copies usually belong in a shared library; reported '
+             'copies are never gated.']
+    if result.cochange_note:
+        lines.append(f'No co-change counts: {result.cochange_note}.')
     section = None
     for names, cross, found in report_rows(result):
         heading = f'## cross-component: {" ~ ".join(names)}' if cross else f'## {names[0]}'
@@ -964,6 +1038,8 @@ def render_json(result, counts=None):
             item['similarity'] = round(found.group.similarity, 3)
         if found.group.methods:
             item['methods'] = list(found.group.methods)
+        if found.group.cochanges is not None:
+            item['cochanges'] = found.group.cochanges
         groups.append(item)
     stale = [{'places': [place_json(result, place) for place in item.places], 'whole_entry': item.whole,
               'kind': result.entries[item.entry].kind, 'category': result.entries[item.entry].category}
@@ -977,6 +1053,7 @@ def render_json(result, counts=None):
                            for entry in expired(result.entries)]
     if result.level == 'deep':
         data['trend'] = result.trend
+        data['cochange_note'] = result.cochange_note
     return json.dumps(data, indent=1) + '\n'
 
 
@@ -1057,7 +1134,7 @@ def render_summary(result, counts):
             lines += ['', f'Expired temporary entry: {entry.places[0]} ({entry.extra.get("issue")}, '
                       f'expires {entry.extra.get("expires")})']
     if result.level == 'deep':
-        lines += trend_table(result.trend)
+        lines += cochange_table(result) + trend_table(result.trend)
     files = '`dup-report.txt`, `dup-report.json` and jscpd\'s HTML report (`html/`)' if result.level != 'gate' \
         else '`dup-report.txt` and `dup-report.json`'
     lines += ['', f'Details: {files} in the dup reports artifact (`build/dup/<level>/` locally).']
@@ -1070,6 +1147,28 @@ def reported_table(result, top=None):
     found = [(group_components(result, item.group), item.group.kind) for item in result.matches
              if item.state == 'reported']
     return [''] + kind_table(found, kinds, top) if kinds else []
+
+
+def cochange_rank(groups, count, cross, tokens):
+    """`groups` with a co-change count, most often changed together first, then cross-component, then largest."""
+    picked = [group for group in groups if count(group)]
+    return sorted(picked, key=lambda group: (-count(group), not cross(group), -tokens(group)))[:COCHANGE_TOP]
+
+
+def cochange_table(result):
+    """Markdown: the copy groups most often changed together (deep)."""
+    if result.cochange_note:
+        return ['', f'Changed together: no counts ({result.cochange_note}).']
+    top = cochange_rank([found.group for found in result.matches], lambda group: group.cochanges,
+                        lambda group: len(group_components(result, group)) > 1, lambda group: group.tokens)
+    if not top:
+        return ['', 'Changed together: no copy group had a commit that changed two or more of its copies.']
+    lines = ['', f'Copies most often changed together (commits that changed two or more of a group\'s copies, '
+             f'top {len(top)}):', '', '| Commits | Copies | Kind | Tokens |', '|---:|---|---|---:|']
+    for group in top:
+        lines.append(f'| {group.cochanges} | {" ~ ".join(f"`{place}`" for place in group.places)} | {group.kind} | '
+                     f'{group.tokens} |')
+    return lines
 
 
 def kind_table(found, kinds, top=None):
@@ -1123,7 +1222,7 @@ ISSUE_INTRO = ('Duplication reports from `.github/workflows/dup.yml` '
                '([design §8](../blob/main/plans/code_duplication/design.md#8-scheduled-runs-d-11-d-26-d-27-d-28)). '
                'Each level\'s run on `main` rewrites its own section. A comment is added only when the gate\'s '
                'counts or the expired temporary entries change; the rest of the reports are artifacts of each run.')
-ISSUE_TITLES = {'nightly': 'Nightly: near-miss copies', 'deep': 'Deep: semantic copies and the trend'}
+ISSUE_TITLES = {'nightly': 'Nightly: near-miss copies', 'deep': 'Deep: semantic copies, co-changes and the trend'}
 
 
 def section_marks(level):
@@ -1155,8 +1254,9 @@ def group_text(group):
     score = f' ~{group["similarity"]:.2f}' if group.get('similarity') is not None else ''
     methods = f' {"+".join(group["methods"])}' if group.get('methods') else ''
     names = ' ~ '.join(group['components'])
+    together = f', {cochange_text(group["cochanges"])}' if group.get('cochanges') else ''
     return (f'- `{" ~ ".join(place_text(place) for place in group["places"])}`: {group["kind"]}, '
-            f'{group["tokens"]} tokens{score}{methods} ({names})')
+            f'{group["tokens"]} tokens{score}{methods}{together} ({names})')
 
 
 def expired_text(entry):
@@ -1200,6 +1300,13 @@ def render_section(level, report, run):
         top = top_groups(groups, lambda group: group['cross_component'])
         lines += ['', f'Largest cross-component copies of every kind ({len(top)} shown):']
         lines += [group_text(group) for group in top] or ['- none']
+        lines += ['', 'Most often changed together (commits that changed two or more copies of a group):']
+        if report.get('cochange_note'):
+            lines.append(f'- no counts ({report["cochange_note"]})')
+        else:
+            lines += [group_text(group) for group in cochange_rank(
+                groups, lambda group: group.get('cochanges'), lambda group: group['cross_component'],
+                lambda group: group['tokens'])] or ['- none']
         trend = report.get('trend') or []
         lines += trend_table(trend) if trend else ['', 'Trend: none (the run had no git history).']
     lines.append(end)
