@@ -513,10 +513,13 @@ python tools/dup.py nightly             # adds near-miss copies; reports only
 python tools/dup.py deep                # adds semantic copies; reports only
 python tools/dup.py update              # refresh the baseline after a move, rename or removal
 python tools/dup.py accept FILE:LINE --category CATEGORY --reason "why"
+python tools/dup.py jscpd -- ARGS       # any other jscpd command, with the repo's settings
+python tools/dup.py mcp                 # jscpd's MCP server, for agents
 ```
 
 The reports go to `build/dup/<level>/`: `dup-report.txt` (read this first),
-`dup-report.json`, `summary.md`, and jscpd's JSON and SARIF.
+`dup-report.json`, `summary.md`, and jscpd's JSON and SARIF; `nightly` and
+`deep` add jscpd's HTML report (`html/index.html`).
 
 **The PR gate** covers exact and renamed copies (same tokens, or same
 structure with renamed identifiers). It fails on:
@@ -562,6 +565,62 @@ library; the reports list them first. A pair of folders whose likeness is
 expected (two implementations of one interface, say) can be listed under
 `isolated` in `components.yaml` with a reason, and jscpd then skips copies
 between them.
+
+### Nightly and deep runs (`.github/workflows/dup.yml`)
+
+The two report levels run on a schedule and never fail on a copy:
+
+| Level | Adds to the gate's kinds | Runs (UTC) | Timeout |
+|---|---|---|---|
+| `nightly` | near-miss copies: copies merged across a few changed lines, and functions with the same syntax tree | every day at 01:23 | 15 min |
+| `deep` | semantic copies (functions an embedding model finds alike, across languages too) and the trend over the last 30 commits | Sundays at 02:47 | DEEP_TIMEOUT |
+
+The presets are D-29 ([tools/dup/README.md](../tools/dup/README.md#near-miss-and-semantic-copies)).
+Each run writes its job summary and uploads its reports as `dup-nightly` or
+`dup-deep`. A pull request that changes `tools/dup.py`, `tools/dup/`, its
+tests or the workflow runs both levels, and posts nothing.
+
+**The tracking issue.** On `main`, each run rewrites its own section of the
+one open issue labelled `duplication-report` (it creates the label and the
+issue the first time), and keeps the other level's section and any text
+around them. It adds a comment only when its counts changed or an expired
+`temporary` entry appeared, so the issue's subscribers hear of changes only.
+`python tools/dup.py issue LEVEL --current FILE` renders the same body and
+comment locally from the level's `dup-report.json`.
+
+**A deep run by hand.** Actions › Duplication reports › Run workflow, level
+`deep` (the default) or `nightly`, on `main` to update the issue. Locally,
+`python tools/dup.py deep`.
+
+**The embedding model.** `deep` needs jscpd's CodeRankEmbed model (548 MB).
+When it is missing, `deep` says so and downloads it first, into
+`JSCPD_CACHE_DIR`, or by default `%LOCALAPPDATA%\jscpd\cache` on Windows,
+`~/Library/Caches/jscpd` on macOS, and `$XDG_CACHE_HOME/jscpd` or
+`~/.cache/jscpd` on Linux. jscpd keeps the code's vectors there too, so a
+later run embeds only changed code. In CI the model is cached once per
+jscpd pin and the vectors after each run.
+
+### Agents (`python tools/dup.py mcp` and `jscpd --`)
+
+`python tools/dup.py mcp` runs jscpd's MCP server (`jscpd --mcp`) from the
+repo root with `jscpd.json`, looking for exact and renamed copies unless a
+call names other kinds. The project files start it for Claude Code
+(`.mcp.json`), Codex (`.codex/config.toml`, read only when the project is
+trusted) and Antigravity (`.agents/mcp_config.json`). For an agent without a
+project file, or to add it once for every project, start
+`python <checkout>/tools/dup.py mcp` as a stdio server; it takes no
+arguments or environment. For example,
+`claude mcp add --scope user jscpd -- python <checkout>/tools/dup.py mcp`.
+
+`python tools/dup.py jscpd -- ARGS` runs any other jscpd command with the
+repo's settings and exits with jscpd's code; the jscpd skills
+([agent workflow](agent-workflow.md#duplication)) use it. An `--ignore` in
+ARGS replaces the config's ignore list rather than adding to it.
+
+The project files run `python`. No one name works everywhere: some Linux
+images have only `python3`, and on Windows `python3` can be the Microsoft
+Store stub. Where `python` is missing, add the server yourself with the
+interpreter that works there.
 
 ## Version (`VERSION`)
 
@@ -656,6 +715,7 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
 - `fw-h723` runs `fw-h723` and `fw-h723-package` in the prebuilt `amd64`-only `arm` container (`ubuntu:26.04` + `tools/setup_linux.sh arm`, verified via `--check arm`).
 - `fixture` runs `fixture` in the same prebuilt `amd64`-only `arm` container (with Pico SDK `2.2.0` installed by `tools/setup_linux.sh arm`).
 - `dup` runs `dup` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-dev.txt` (jscpd 5.4.4 from PyPI). It appends `summary.md` to the job summary, uploads jscpd's SARIF to code scanning (`github/codeql-action/upload-sarif`, category `jscpd`; the only job with `security-events: write`) and the reports as `dup-reports`, also when the gate fails.
+- `.github/workflows/dup.yml` runs the duplication tool's nightly and deep levels and keeps their tracking issue ([Nightly and deep runs](#nightly-and-deep-runs-githubworkflowsdupyml)).
 - `release` runs only on a pushed `v*` tag, after every other job (including `ros`, `aux-s3` and `fw-h723`) passed; it
   and `apt-publish` are the only jobs with `contents: write` (see "Version" for what it checks and
   publishes).

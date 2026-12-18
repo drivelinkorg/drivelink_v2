@@ -49,6 +49,19 @@ a finding you can't show.
   locally and what was left to CI. `ci:full` is set where the rules or
   workflow.md say so. A new or changed check was run once locally on
   Windows.
+- **Duplication.** Read the `tools/dup/baseline.yaml` part of the diff
+  (`git diff <base>...<head> -- tools/dup/baseline.yaml`). Report every
+  copy the PR adds to the baseline and every entry whose category changes
+  from `existing`: these are copies the PR keeps on purpose. Check each new or changed entry's
+  category against the table in
+  [Duplication gate](../../../docs/development.md#duplication-gate-toolsduppy)
+  and its fields: `reason` for every category, `measurement` for
+  `per-mcu-hot-path`, the document section for `hardware-sequence`,
+  `issue` and `expires` for `temporary`, and no `existing` on a new entry.
+  A reason that only restates the category is a should-fix. A copy that
+  could be shared at little cost is a should-fix even with a valid
+  category. Entries that only `update` refreshed (lines, files, hashes)
+  need no comment.
 - **Bench.** Runs logged in `plans/hardware-log.md` with evidence paths.
   Deferred checks in the hardware checklist with pass criteria and a named
   phase. Board state left current. Fixes after the bench are named as not
