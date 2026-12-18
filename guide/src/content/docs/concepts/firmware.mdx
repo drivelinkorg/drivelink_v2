@@ -29,9 +29,9 @@ Each application image carries a DriveLink **app descriptor**, a short record th
 The packages target the ESP32-S3 board. DriveLink also supports other boards that are still in development.
 
 <Incomplete>
-**Works today:** a WeAct MiniSTM32H723 board runs the firmware and connects over the MCU’s own USB port, with no USB-to-UART bridge, and takes firmware updates from the app. An **aux controller**, a second ESP32-S3 that the main board drives over SPI or I²C, runs motors, encoders and servos wired to it. See [STM32H723](/drivelink_v2/reference/h723/) and [Aux controller](/drivelink_v2/concepts/aux-controller/).
+**Works today:** a WeAct MiniSTM32H723 board runs the full DriveLink firmware (including motors, encoders, servos, IMU, buses, and aux controllers), connects over USB CDC or a UART, and takes firmware updates from the app. An **aux controller**, a second ESP32-S3 that either main board drives over SPI or I²C, runs motors, encoders and servos wired to it. See [STM32H723](/drivelink_v2/reference/h723/) and [Aux controller](/drivelink_v2/concepts/aux-controller/).
 
-**Not yet:** downloadable firmware for either board, and motor, encoder and IMU module types on the STM32H723.
+**Not yet:** downloadable firmware packages for either board (both build from source today), and powered-motor sign-off on aux controller outputs.
 </Incomplete>
 
 [Espressif’s board guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/) shows the physical ports. Continue to [flash your board](/drivelink_v2/flash/) or [connect the app](/drivelink_v2/pc/connect/).

@@ -11,14 +11,14 @@ Read this when your main board runs out of pins or peripherals and you want to a
 An **aux controller** ("aux") is a second microcontroller that the main board drives over an SPI or I²C bus. The main board stays in charge. It runs your layout, talks to your computer and decides when to arm. Every loop tick it sends the aux the motor and servo commands and reads back encoder counts. Your computer never talks to the aux directly. In the app and the CLI the aux shows up as ordinary instances on the main board.
 
 <Incomplete>
-**Works today:** an ESP32-S3 devkit as the aux, on SPI or I²C, with motor, encoder, servo and closed-loop channels. It passes the bench tests with the motor supply off and nothing connected to its outputs. You can also try the whole setup in [vdev](/drivelink_v2/reference/vdev/#aux-controllers-in-vdev) without hardware.
+**Works today:** an ESP32-S3 devkit as the aux, on SPI or I²C, driven by either an ESP32-S3 or WeAct MiniSTM32H723 main board, with motor, encoder, servo and closed-loop channels. It passes the bench tests with the motor supply off and nothing connected to its outputs. You can also try the whole setup in [vdev](/drivelink_v2/reference/vdev/#aux-controllers-in-vdev) without hardware.
 
 **Not yet:**
 - Aux firmware in the downloads. You build it from source (see [Get the aux firmware](#get-the-aux-firmware)).
 - Tests with a powered motor. Driving a real, powered motor through an aux, open or closed loop, has not been signed off yet. Treat every aux output as untested under load.
 - Other aux boards. The ESP32-S3 is the only aux today. An STM32F411 aux is planned.
 - Updating the aux through the main board. Flash it over its own USB port.
-- A live aux check in `config plan`. Connected planning doesn't read the aux's identity, so it reports every declared aux board as unverified (see [Plan pin and unit assignments](/drivelink_v2/pc/config/)).
+- A live aux identity check in **Layout** or `config plan`. Connected planning doesn't read the aux's live identity, so it warns that a declared aux board is unverified (see [Pins, units, and planning](/drivelink_v2/concepts/pins/#aux-boards-in-layout)).
 </Incomplete>
 
 ## The pieces
@@ -52,12 +52,12 @@ Aux pins and units use the aux's own numbering, not the main board's. Pin `1` me
 
 ## Wire the aux
 
-The aux firmware has two builds, one per bus, each with fixed link pins. The pin tables are in [the SPI aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_spi.md) and [the I²C aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_i2c.md). The main-board pins below are the ones tested on the bench. With both boards unpowered, join each one to the same GPIO on the aux, plus GND.
+The aux firmware has three builds: SPI (default), 400 kHz I²C, and 100 kHz I²C (`sdkconfig.i2c_100khz`). Each bus uses fixed link pins on the aux. The pin tables are in [the SPI aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_spi.md) and [the I²C aux board](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/esp32s3_aux_devkit_i2c.md). The main-board pins below are the ones tested on an ESP32-S3 main board; on a WeAct MiniSTM32H723, pick free pins that reach `SPI1`–`SPI4` or `I2C1`–`I2C5` (for example SPI2 on PB12–PB15 or I2C1 on PB9/PB8 with external pull-ups). With both boards unpowered, join each bus wire to the matching GPIO on the aux, plus GND.
 
-| | SPI build (default) | I²C build |
+| | SPI build (default) | I²C builds (400 kHz or 100 kHz) |
 | --- | --- | --- |
-| Link pins (both boards) | GPIO 10 CS, 11 MOSI, 12 SCLK, 13 MISO | GPIO 4 SDA, 5 SCL |
-| Main board's bus | `bus.spi`: `cs0` 10, `mosi` 11, `sclk` 12, `miso` 13, `unit` 2, `clock_hz` 10000000 | `bus.i2c`: `sda` 4, `scl` 5, `unit` 0, `clock_hz` 400000 (the aux build assumes this clock) |
+| Link pins (ESP32-S3 main and aux) | GPIO 10 CS, 11 MOSI, 12 SCLK, 13 MISO | GPIO 4 SDA, 5 SCL |
+| ESP32-S3 main board's bus | `bus.spi`: `cs0` 10, `mosi` 11, `sclk` 12, `miso` 13, `unit` 2, `clock_hz` 10000000 | `bus.i2c`: `sda` 4, `scl` 5, `unit` 0, `clock_hz` 400000 or 100000 (match the aux build's assumed clock) |
 | Aux `node_id` | `0` (wired to `cs0`) | `0x28` (enter `40`). Tie aux GPIO 15 high to add 1 and GPIO 16 high to add 2, read at boot: `0x28` to `0x2B` |
 | Driver enable | Aux GPIO 14, high enables. Fit a pull-down on it | Aux GPIO 14, the same |
 
@@ -73,7 +73,7 @@ You need the app connected to a disarmed main board, the aux flashed and wired, 
 
 2. Add a `link.aux` on the same loop. In **Wiring**, choose the bus. In **Params**, set `node_id`. Leave `timeout_ms` at `0`.
 
-3. Add the aux channels on the same loop, for example `actuator.aux_pwm_dir` and `feedback.aux_quadrature`, or one `controller.aux_cascade_pid`. In **Wiring**, choose the `link.aux` node. In **Params**, type each aux pin as a plain number, such as `1` for aux GPIO 1. `255` means unset. Set each `unit`, and a low `duty_limit` for a first run.
+3. Add the aux channels on the same loop, for example `actuator.aux_pwm_dir` and `feedback.aux_quadrature`, or one `controller.aux_cascade_pid`. In **Wiring**, choose the `link.aux` node. In **Params**, choose the aux board from **Choose board** above the parameter list so **Layout** can offer board-filtered pin and unit pickers and **Auto-assign…** (see [Aux boards in Layout](/drivelink_v2/concepts/pins/#aux-boards-in-layout)), or type each aux pin and unit as a plain number (`255` means unset). Set a low `duty_limit` for a first run.
 
 4. Use **Review**, then **Save and reboot**. After the app reconnects, select the `link.aux` instance. Its `state` signal should read `cyclic`, and **Faults** should show no `link_aux.LinkDown`.
 
@@ -113,4 +113,4 @@ From here, a first run works as in [First spin](/drivelink_v2/pc/first-spin/), u
 
 ## Get the aux firmware
 
-Aux firmware is built from source only. Build it from the same version as the main board's firmware, or the link refuses it with `VersionMismatch`. The build and flash commands are in the [development guide](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md) and the [ESP32-S3 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/esp32s3/README.md). The SPI build is the default; the I²C build is a separate one.
+Aux firmware is built from source only. Build it from the same version as the main board's firmware, or the link refuses it with `VersionMismatch`. The build and flash commands are in the [development guide](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md) and the [ESP32-S3 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/esp32s3/README.md). The SPI build is the default; separate builds cover 400 kHz and 100 kHz I²C.

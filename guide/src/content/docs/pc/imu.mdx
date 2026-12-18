@@ -22,7 +22,7 @@ You need the Adafruit BNO055 breakout, a drive layout, and the app connected. Ke
 
 1. Unplug USB and wire the breakout using the [IMU pin table](/drivelink_v2/pc/wire/#imu-pins). Check the power and ground before reconnecting USB and opening the app.
 
-2. In **Layout**, choose **Add → Instance** and add `bus.i2c` to the sensor loop. In **Params**, set `unit` to `0`, `sda` to `8` and `scl` to `9` for the wiring above. The bus sets the clock and transfer timeout for every device that uses it.
+2. In **Layout**, choose **Add → Instance** and add `bus.i2c` to the sensor loop. In **Params**, choose `I2C0` for `unit`, `GPIO8` for `sda`, and `GPIO9` for `scl` from the dropdown pickers for the wiring above. The bus sets the clock and transfer timeout for every device that uses it.
 
 3. Add `imu.bno055` to that loop and label it `imu`. In **Wiring**, choose the bus. In **Params**, check that `address` is `40` (hexadecimal `0x28`) for a breakout with its default address. Use **Review**, then **Save and reboot**. When the app reconnects, both instances should be running.
 

@@ -1,9 +1,10 @@
 ---
 title: Pins, units, and planning
-description: Learn why each instance names its pins and hardware units, how the board checks them, and how to let drivelink-cli config plan choose them for you.
+description: Learn why each instance names its pins and hardware units, how the board checks them, and how to pick or auto-assign them in the app or CLI.
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import GuiScreenshot from '../../../components/GuiScreenshot.astro';
 import Incomplete from '../../../components/Incomplete.astro';
 
 Read this page before you choose pins for a new instance, or when the app or the CLI refuses a pin or unit.
@@ -14,21 +15,19 @@ A **pin** is the board pin an instance uses, such as a motor's PWM output. A **u
 
 The board never picks a pin or unit for you. It only checks what you give it. So your layout always means the same wiring, and a clash is refused when you make the change, not later while a motor runs. A pin that only switches on and off, such as `dir_pin`, needs no unit.
 
-| Type | Pins | Unit on the ESP32-S3 |
-| --- | --- | --- |
-| `actuator.pwm_dir` | `pwm_pin`, `dir_pin` | `unit`: MCPWM operator `0`–`5` |
-| `feedback.quadrature` | `pin_a`, `pin_b` | `unit`: pulse counter (PCNT) `0`–`3` |
-| `actuator.servo_pwm` | `pwm_pin` | `unit`: LEDC channel `0`–`7`, and `ledc_timer` `0`–`3` |
-| `bus.i2c` | `sda`, `scl` | `unit`: I²C controller `0`–`1` |
-| `bus.spi` | `sclk`, `mosi`, `miso`, `cs0`–`cs3` | `unit`: SPI controller `2`–`3` |
+| Type | Pins | Unit on the ESP32-S3 | Unit on the STM32H723 |
+| --- | --- | --- | --- |
+| `actuator.pwm_dir` | `pwm_pin`, `dir_pin` | `unit`: MCPWM operator `0`–`5` | `unit`: general-purpose or advanced timer (`TIM`), excluding reserved `TIM5` |
+| `feedback.quadrature` | `pin_a`, `pin_b` | `unit`: pulse counter (PCNT) `0`–`3` | `unit`: encoder-capable timer (`TIM`), excluding reserved `TIM5` |
+| `actuator.servo_pwm` | `pwm_pin` | `unit`: LEDC channel `0`–`7`, and `ledc_timer` `0`–`3` | `unit`: timer (`TIM`), excluding reserved `TIM5` (no `ledc_timer`) |
+| `bus.i2c` | `sda`, `scl` | `unit`: I²C controller `0`–`1` | `unit`: `I2C1`–`I2C5` |
+| `bus.spi` | `sclk`, `mosi`, `miso`, `cs0`–`cs3` | `unit`: SPI controller `2`–`3` | `unit`: `SPI1`–`SPI4` (`SPI5` has no pins on this package; `SPI6` is reserved) |
 
-Each unit serves one instance. Two motors need two MCPWM units, and two encoders need two PCNT units. Servos on the same `ledc_timer` share one `pwm_freq_hz`.
+Each unit serves one instance on the ESP32-S3. Two motors need two MCPWM units, and two encoders need two PCNT units. Servos on the same `ledc_timer` share one `pwm_freq_hz`. On the STM32H723, separate channels of one timer can serve multiple PWM or servo outputs as long as they share the same `pwm_freq_hz`, while an encoder takes the whole timer.
 
-One `bus.i2c` instance can serve several devices, including an IMU and an
-aux. The bus owns SDA, SCL and the controller unit. Each device uses its own
-I²C address.
+One `bus.i2c` instance can serve several devices, including an IMU and an aux. The bus owns SDA, SCL and the controller unit. Each device uses its own I²C address.
 
-On the ESP32-S3, a pin is its GPIO number. Most module pins can reach any unit. On the STM32H723, a pin number packs the port and the pin: `(port − A) × 16 + pin`, so PA8 is `8` and PB0 is `16`. Each STM32 pin reaches only some timers and buses. See [STM32H723](/drivelink_v2/reference/h723/) for what that board runs today.
+On the ESP32-S3, a pin is its GPIO number. Most module pins can reach any unit. The firmware closes PSRAM pin groups at boot (`psram` for GPIO 26, plus `octal` for GPIO 33–37 on octal-PSRAM modules; the generic image also keeps GPIO 26 closed when no PSRAM is found) and reports them as **PSRAM pins** on **Device**; see [Pins used by flash and PSRAM](/drivelink_v2/firmware-images/#pins-used-by-flash-and-psram). On the STM32H723, a pin number packs the port and the pin: `(port − A) × 16 + pin`, so PA8 is `8` and PB0 is `16`. Each STM32 pin reaches only some timers and buses. See [STM32H723](/drivelink_v2/reference/h723/) for its hardware details.
 
 ## How the board checks them
 
@@ -56,19 +55,40 @@ Details `30` and `65`–`71` cover capacity, input-only pins, pin functions, uni
 
 ## Fill pins and units in the app
 
-On **Layout**, select an instance and open **Params**. Type each pin and unit as a number, then press Enter.
+On **Layout**, select an instance and open **Params**. When the app recognizes the connected board, each pin and hardware unit field opens a dropdown filtered to what that board allows:
 
-- Set `unit`, and `ledc_timer` for a servo, before the pins. A pin without its unit is refused with **Name the hardware unit for these pins**.
-- An empty pin reads **No pin**, and an empty unit reads **No unit**. Type `-` or clear the field to unset one.
-- When the board's table gives a pin a label, the app shows it beside the GPIO field, for example **BOOT** beside GPIO 0 or **U0TXD** beside GPIO 43.
+- **Pin pickers** list only pins allowed for that function on the connected board, skipping reserved pins, closed PSRAM pin groups and active UART link pins. Pins with a board label show that label; choose **No pin** to clear a pin.
+- **Unit pickers** name each peripheral (`MCPWM 0`, `PCNT 0`, `LEDC 0`, `LEDC timer 0`, `I2C0`, `SPI2`, or `TIM3` on the STM32H723) rather than a bare number. Choose **No unit** to clear one.
+- Set `unit` (and `ledc_timer` for an ESP32-S3 servo) before picking the pins, or use **Auto-assign…** to fill them together. A pin chosen without its unit is refused with **Name the hardware unit for these pins**.
+- If the board's pin table does not match the app's copy, the fields fall back to plain number inputs.
+
+### Let the app choose: **Auto-assign…**
+
+Instead of picking pins and units one by one, you can ask the app to choose free ones for any instance:
+
+<Steps>
+
+1. Select the instance in **Layout** and open **Params**. For an aux instance, first pick the aux board from **Choose board** above the parameters (see [Aux boards in Layout](#aux-boards-in-layout)).
+
+2. Select **Auto-assign…**. The **Auto-assign hardware** dialog lists the instance's pin and unit fields.
+
+3. Select the fields you want DriveLink to choose. Any field you leave unselected keeps its current value, and fixed assignments elsewhere in the pending layout stay untouched.
+
+4. Select **Review assignment**. The dialog lists each proposed change (`field · old → new`) and any warnings, or tells you **The current values already fit.** Select **Change selection** if you want to adjust which fields are planned.
+
+5. Select **Stage changes**. The app stages the batch as pending edits. If the pending layout changed while you were reviewing, the app refuses the stale proposal so you can run **Auto-assign…** again.
+
+6. Use **Review**, then **Save and reboot** to activate the new layout.
+
+</Steps>
+
+<GuiScreenshot scenario="layout-auto-assign" />
+
+### Aux boards in Layout
+
+For a `link.aux` node or any instance wired to one, **Layout** shows a **Choose board** selector above the parameter list so you can declare which aux board is attached (for example `ESP32-S3-DevKitC-1 (N16R8), aux on SPI` or `ESP32-S3-DevKitC-1 (N16R8), aux on I2C`). Once declared, the app enables board-filtered pin and unit pickers and **Auto-assign…** for that node's instances, and shows **Unverified board for `<label>`** because the app cannot read the aux board's live identity yet. The declaration clears when the device reboots, the connection closes, or the node is removed or rewired to a bus that does not accept that board. If the connected controller already reports an auxiliary board mismatch for that node, the app blocks planning for it.
 
 [Build the layout](/drivelink_v2/pc/layout/) walks through the pins and units for one wheel.
-
-<Incomplete>
-**Works today:** typing pin and unit numbers in the app, board pin labels beside GPIO fields, and the refusal messages above. Automatic assignment works from the CLI with `config plan`.
-
-**Not yet:** the app has no pin picker and no automatic assignment. It shows units as numbers, not as peripheral names.
-</Incomplete>
 
 ## Let the CLI choose: `config plan`
 
@@ -146,7 +166,7 @@ instances:
 `config validate`, `config diff` and `config apply` refuse a file that still holds `auto` or a `planning` section. Always apply the file that `config plan` wrote. To plan offline, leave out `--endpoint` and add `--board esp32s3_devkit`. An offline patch also needs `--baseline` with your last full file.
 
 <Incomplete>
-**Works today:** `config plan` fills `auto` pins, units and timers for the main board and for aux nodes, offline or against a connected board.
+**Works today:** pin/unit pickers and **Auto-assign…** in the app, and `config plan` in the CLI, fill pins, units and timers for both supported main boards and for aux nodes.
 
-**Not yet:** connected planning can't read an aux board's identity. It trusts the board you declare and warns `auxiliary board declaration has no matching live identity`, so check the aux hardware yourself before you rely on the plan. The STM32H723 runs no module types that use pins yet, so a plan for it can't run on a real board.
+**Not yet:** connected planning in the app and CLI can't read an aux board's live identity. It trusts the board you declare and warns that the declaration is unverified, so check the aux hardware yourself before you rely on the plan.
 </Incomplete>

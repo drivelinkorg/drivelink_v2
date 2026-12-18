@@ -53,7 +53,7 @@ You can also write a value as `--flag=value`.
 | Service | `drivelink-agent` runs as the `drivelink` system user, which is in `dialout` for access to serial ports. The service logs to the system journal. |
 | Restarts | If the agent stops with an error, systemd starts it again after 2 seconds. A configuration error exits with status 2, and systemd doesn’t retry it: fix the file, then restart the service. |
 | Token | `/etc/drivelink/token` is readable by root and by members of the `drivelink` group. |
-| USB port names | The package installs `/usr/lib/udev/rules.d/70-drivelink.rules`. It names each USB board port `/dev/drivelink/<USB serial number>`: a CH343 USB-to-UART adapter, the ESP32-S3’s native USB port, and the USB port of an STM32H723 board (in development). It also tells ModemManager to leave these ports alone. |
+| USB port names | The package installs `/usr/lib/udev/rules.d/70-drivelink.rules`. It names each USB board port `/dev/drivelink/<USB serial number>`: a CH343 USB-to-UART adapter, the ESP32-S3’s native USB port, and the USB port of an STM32H723 board. It also tells ModemManager to leave these ports alone. |
 | Clients | The agent accepts up to 64 clients, and up to 16 connections to each device. A client over the limit is refused. |
 | TCP `47620` | Carries device lists and control traffic. The default loopback bind is reachable from the Pi only. |
 | UDP `5353` | Carries discovery for `_drivelink._tcp.local.` on the local network. Type the address manually if discovery is unavailable. |
