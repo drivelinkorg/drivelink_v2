@@ -8,7 +8,7 @@ description: Three-part workflow to improve overall codebase health with jscpd �
 > Copied from [kucherenko/jscpd](https://github.com/kucherenko/jscpd) at tag `v5.4.4`,
 > `skills/codebase-refactoring/SKILL.md`, under the MIT licence in `LICENSE` beside this file.
 > Changed for DriveLink (design D-24):
-> - Commands run `python tools/dup.py jscpd -- ...` in place of the upstream npx command.
+> - Commands run `python tools/dup.py jscpd -- ...` in place of the upstream npx command; `--dashboard` passes `-r console` (the config's json and sarif reporters would apply otherwise).
 > - Added "In this repo": the config, the gate and baseline, acting only when CI flags a copy or the task asks (D-12), agreeing the scope after a measurement, the languages dead-code analysis covers here, and the reduction rules of design §11 and D-17.
 > Update it from the same path when the jscpd pin in `tools/requirements-dev.txt` moves.
 
@@ -47,8 +47,8 @@ than treating it as clean.
 
 For the full picture behind that score — largest duplicated formats, most
 complex files, largest dead-code findings, all in one screen — run `python tools/dup.py
-jscpd -- --dashboard` instead. Its `console` output (the default) is the only
-reporter with that per-file detail; `--reporters ai` on `--dashboard` prints
+jscpd -- --dashboard -r console` instead. Its `console` output (`-r console`, overriding
+`tools/dup/jscpd.json`'s `json,sarif` reporters) is the only reporter with that per-file detail; `--reporters ai` on `--dashboard` prints
 the same one-line summary shown above, not the breakdown, so don't reach for
 it expecting more than the score. Use `--reporters json` on `--dashboard` if
 you need the detail in a parseable form.

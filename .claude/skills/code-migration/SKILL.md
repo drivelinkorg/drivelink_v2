@@ -8,7 +8,7 @@ description: Move code from one implementation to another function by function, 
 > Copied from [kucherenko/jscpd](https://github.com/kucherenko/jscpd) at tag `v5.4.4`,
 > `skills/code-migration/SKILL.md`, under the MIT licence in `LICENSE` beside this file.
 > Changed for DriveLink (design D-24):
-> - Commands run `python tools/dup.py jscpd -- ...` in place of the upstream npx command; plain `--compare` examples pass `-r console` (the config's json and sarif reporters would apply otherwise); report folders are under `build/` in place of `.jscpd-compare/`.
+> - Commands run `python tools/dup.py jscpd -- ...` in place of the upstream npx command; plain `--compare` examples pass `-r console` and `--dead-code` passes `--reporters ai` (the config's json and sarif reporters would apply otherwise); report folders are under `build/` in place of `.jscpd-compare/`.
 > - Added "In this repo": the config and how `--ignore` replaces its list, the gate and baseline, starting a port only when the task asks (D-12), asking before the model download, and the reduction rules of design §11 and D-17.
 > Update it from the same path when the jscpd pin in `tools/requirements-dev.txt` moves.
 
@@ -71,7 +71,7 @@ jscpd skips what `.gitignore` excludes, but only inside a git repository. Before
 3. Until the `.gitignore` works, pass the same folders with `--ignore`, and keep the globs the same for every run:
 
    ```bash
-   python tools/dup.py jscpd -- --compare node-lib/ rust-lib/ --ignore "**/vendor/**,**/target/**,**/node_modules/**"
+   python tools/dup.py jscpd -- --compare node-lib/ rust-lib/ -r console --ignore "**/vendor/**,**/target/**,**/node_modules/**"
    ```
 
 The totals line shows when something slipped through. Suspect vendored or generated code in a path when the target has far more functions than the source, or when a run embeds hundreds of functions after a small change.
@@ -169,7 +169,7 @@ Port the code one function at a time, with its tests already in place.
 7. Run the comparison again with the same paths and options. Check that the function has left `unmatched`, that its pair joins the right function in the target, and its level. A `high` pair is done. A `low` pair to your port usually means the port differs a lot from the source in structure; read both and make sure the behavior matches. A pair to a different function means the port is not recognized, or it resembles the wrong thing; read both before going on.
 8. Report progress to the user with both measures, as the reports print them: tests ported and passing, and functions ported (`functions 73% → 76%, 3 ported: …; tests 41 of 44 ported, 38 passing`), with the functions you decided not to port and why.
 
-Repeat until the source's `unmatched` list holds only functions you decided not to port. Typical reasons: dead code (check with `python tools/dup.py jscpd -- --dead-code` on the source where it supports the language), code the target platform or its libraries provide (a JSON parser, a retry helper), platform glue with no equivalent on the target (an iOS delegate callback, an Android notification channel), and features the user decided not to carry over. List these in a notes file or the PR, one line each, so the remaining percentage is explained.
+Repeat until the source's `unmatched` list holds only functions you decided not to port. Typical reasons: dead code (check with `python tools/dup.py jscpd -- --dead-code --reporters ai` on the source where it supports the language), code the target platform or its libraries provide (a JSON parser, a retry helper), platform glue with no equivalent on the target (an iOS delegate callback, an Android notification channel), and features the user decided not to carry over. List these in a notes file or the PR, one line each, so the remaining percentage is explained.
 
 When the source keeps changing during the port, a function that was paired can come back as unmatched after a rewrite, and new source functions join the list. Rerun the report before each batch of work instead of reusing an old list.
 
@@ -202,7 +202,7 @@ A function listed only in the target that you know is a port of a source functio
 
 ## Options
 
-- `--min-tokens` (30 with `--compare`) and `--min-lines` (5) decide which functions count toward the totals. Smaller functions still pair as partners. Raise them to focus on substantial functions, and keep them fixed across runs so percentages compare.
+- `--min-tokens` (30 with `--compare` upstream; `tools/dup/jscpd.json` sets 50 here) and `--min-lines` (5) decide which functions count toward the totals. Smaller functions still pair as partners. Raise them to focus on substantial functions, and keep them fixed across runs so percentages compare.
 - `--ignore` leaves files out, such as vendored dependencies, build output, generated code or fixtures (see [Keep vendored and generated code out](#keep-vendored-and-generated-code-out)); `--pattern` narrows the comparison to some files, such as the tests of one module. Keep the globs fixed across runs.
 - `--format` narrows the walk to some languages, for example when the source mixes the code being ported with build scripts.
 - `--semantic-model` and `--semantic-url` pick another embedding model or an OpenAI-compatible API (`python tools/dup.py jscpd -- --semantic-models` lists the models with calibrated thresholds). Keep the model fixed across runs, because each model scores on its own scale.

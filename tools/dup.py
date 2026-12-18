@@ -798,10 +798,12 @@ def cochange_text(count):
 # --- The priority score (deep level, design §11, D-31) -----------------------
 
 TEST_RE = re.compile(r'(^|/)tests?/|(^|/)test_[^/]*$|_test\.[a-z]+$')
-BOARD_RE = re.compile(r'^(?:firmware/platforms|firmware/targets|aux_controller/targets)/([^/]+)/|/backend/([^/]+)/')
+BOARD_RE = re.compile(r'^(?:firmware/(platforms|targets)|aux_controller/(targets))/([^/]+)/|/(backend)/([^/]+)/')
+PLATFORM_TARGETS = {'stm32': 'stm32', 'esp_idf': 'esp32'}   # a platform and one of its own targets are not two boards
 LANGUAGES = {'.c': 'C/C++', '.h': 'C/C++', '.cpp': 'C/C++', '.cc': 'C/C++', '.cxx': 'C/C++', '.hpp': 'C/C++',
              '.hh': 'C/C++', '.hxx': 'C/C++', '.py': 'Python', '.ts': 'TypeScript', '.mts': 'TypeScript',
-             '.cts': 'TypeScript'}
+             '.cts': 'TypeScript', '.js': 'JavaScript', '.mjs': 'JavaScript', '.cjs': 'JavaScript',
+             '.qml': 'QML', '.astro': 'Astro'}
 SIDES = {'firmware': 'device', 'aux_controller': 'device', 'host': 'host', 'protocol': 'protocol'}
 SCORE_TOP = 10
 
@@ -811,21 +813,65 @@ def is_test(path):
 
 
 def board_of(path):
-    """The platform, target or backend folder a path sits under, or None."""
+    """(kind, name) for the platform, target or backend folder a path sits under, or None."""
     found = BOARD_RE.search(path)
-    return (found.group(1) or found.group(2)) if found else None
+    if not found:
+        return None
+    return (found.group(1) or found.group(2) or found.group(4), found.group(3) or found.group(5))
+
+
+def boards_of(files):
+    """Distinct board/backend names across `files`, collapsing a platform when one of its own targets is present."""
+    found = {board for path in files if (board := board_of(path))}
+    targets = {name for kind, name in found if kind == 'targets'}
+    out = set()
+    for kind, name in found:
+        if kind == 'platforms':
+            prefix = PLATFORM_TARGETS.get(name)
+            if prefix and any(target.startswith(prefix) for target in targets):
+                continue
+        out.add(name)
+    return sorted(out)
 
 
 INCLUDE_RE = re.compile(r'["</]([\w.-]+)\.(?:h|hpp|hh)\b|\bfrom ([\w.]+) import ([\w, ]+)|\bimport ([\w.]+)'
                         r'|\b(\w+)\.py\b')
+LOCAL_INCLUDE_RE = re.compile(r'^\s*#\s*include\s+"([^"]+\.(?:h|hpp|hh))"', re.M)
+CPP_IMPL_SUFFIXES = ('.c', '.cpp', '.cc', '.cxx')
+
+
+def own_header_stems(root, path):
+    """Header stems a C/C++ implementation includes from its own folder or sibling include/priv_include."""
+    pure = PurePosixPath(path)
+    if pure.suffix not in CPP_IMPL_SUFFIXES:
+        return set()
+    try:
+        text = (root / path).read_text(encoding='utf-8', errors='replace')[:4000]
+    except OSError:
+        return set()
+    bases = [pure.parent]
+    if 'src' in pure.parts:
+        idx = len(pure.parts) - 1 - pure.parts[::-1].index('src')
+        package = PurePosixPath(*pure.parts[:idx])
+        bases += [package / 'include', package / 'priv_include']
+    stems = set()
+    for header in LOCAL_INCLUDE_RE.findall(text):
+        if any((root / (base / header).as_posix()).is_file() for base in bases):
+            stems.add(PurePosixPath(header).stem)
+    return stems
 
 
 def tested_files(paths, files):
-    """The files of `files` that some test includes or imports by name (the test gap's proxy)."""
+    """The files of `files` that some test includes, imports, or names (`test_<stem>` / own header)."""
     names = set()
     for path in scanned_files(paths):
         if not is_test(path):
             continue
+        stem = PurePosixPath(path).stem
+        if stem.startswith('test_') and len(stem) > 5 and stem[5:] != 'main':
+            names.add(stem[5:])
+        if stem.endswith('_test') and len(stem) > 5 and stem[:-5] != 'main':
+            names.add(stem[:-5])
         try:
             text = (paths.root / path).read_text(encoding='utf-8', errors='replace')
         except OSError:
@@ -834,7 +880,8 @@ def tested_files(paths, files):
             names.update(part for part in (header, script) if part)
             names.update(name.rsplit('.', 1)[-1] for name in (package, module) if name)
             names.update(name.strip() for name in imported.split(',') if name.strip())
-    return {path for path in files if PurePosixPath(path).stem in names}
+    return {path for path in files
+            if PurePosixPath(path).stem in names or (own_header_stems(paths.root, path) & names)}
 
 
 def group_score(group, critical, tested):
@@ -849,15 +896,15 @@ def group_score(group, critical, tested):
     if group.kind == 'similar' and group.similarity is not None and group.similarity < 0.99:
         points += 3 if group.similarity >= 0.9 else 2
         reasons.append(f'drift ~{group.similarity:.2f}')
-    boards = sorted({board_of(path) for path in files} - {None})
+    boards = boards_of(files)
     if len(boards) > 1:
         points += 3
         reasons.append(f'per board ({", ".join(boards)})')
     sides = {SIDES.get(path.split('/')[0]) for path in source} - {None}
     languages = {LANGUAGES.get(PurePosixPath(path).suffix, PurePosixPath(path).suffix) for path in source}
-    if len(sides) > 1:
+    if 'device' in sides and len(sides) > 1:
         points += 3
-        reasons.append('device and host')
+        reasons.append('device and host' if 'host' in sides else 'device and protocol')
     elif len(languages) > 1:
         points += 3
         reasons.append(f'{" and ".join(sorted(languages))}')

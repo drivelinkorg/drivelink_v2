@@ -274,10 +274,6 @@ class AgentCommandTest(Folder):
         self.assertEqual(self.run_main('mcp', '--jscpd', 'J', 'extra')[0], 2)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 def git(root, *args):
     subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@x.test', *args], cwd=root, check=True,
                    capture_output=True)
@@ -356,8 +352,19 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(self.score(place('firmware/platforms/esp_idf/x/a.cpp'),
                                     place('firmware/platforms/stm32/x/a.cpp')),
                          (3, ('per board (esp_idf, stm32)',)))
+        self.assertEqual(self.score(place('firmware/platforms/stm32/boot/a.hpp'),
+                                    place('firmware/targets/stm32h723/src/b.hpp')), (0, ()))
+        self.assertEqual(self.score(place('firmware/platforms/esp_idf/x/a.cpp'),
+                                    place('firmware/targets/esp32s3/main/b.cpp')), (0, ()))
+        self.assertEqual(self.score(place('firmware/targets/stm32h723/src/a.cpp'),
+                                    place('firmware/targets/stm32f411/src/b.cpp')),
+                         (3, ('per board (stm32f411, stm32h723)',)))
         self.assertEqual(self.score(place('firmware/components/core/a.cpp'), place('host/cli/a.cpp')),
                          (3, ('device and host',)))
+        self.assertEqual(self.score(place('firmware/components/core/a.cpp'), place('protocol/src/a.cpp')),
+                         (6, ('device and protocol', 'critical area')))
+        self.assertEqual(self.score(place('host/cli/a.cpp'), place('protocol/src/a.cpp')),
+                         (3, ('critical area',)))   # host + protocol alone is not device and host
         self.assertEqual(self.score(place('host/cli/a.cpp'), place('tools/a.py')),
                          (3, ('C/C++ and Python',)))
         self.assertEqual(self.score(place('protocol/src/a.cpp'), place('protocol/src/b.cpp')),
@@ -380,16 +387,28 @@ class ScoreTest(unittest.TestCase):
     def test_tests_that_include_or_import_a_file_cover_it(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
-            for path, text in (('host/test/test_a.cpp', '#include "drivelink/a.hpp"\n'),
+            for path, text in (('host/test/test_a.cpp', '#include "drivelink/a.hpp"\n#include "drivelink/ota.hpp"\n'),
+                               ('host/test/test_agent_wire.cpp', '#include "drivelink/agent.hpp"\n'),
+                               ('host/test/test_main.cpp', ''),
                                ('tools/tests/test_b.py', 'from tools.gen import b\n'),
+                               ('host/lib/include/drivelink/ota.hpp', ''),
+                               ('host/lib/src/ota_update.cpp', '#include "drivelink/ota.hpp"\n'),
+                               ('host/lib/src/agent_wire.cpp', ''),
+                               ('host/cli/src/main.cpp', ''),
                                ('host/a.cpp', ''), ('tools/gen/b.py', ''), ('host/c.cpp', '')):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).write_text(text, encoding='utf-8')
             paths = dup.Paths(root=root, dup_dir=root, out=root / 'out')
-            files = ['host/test/test_a.cpp', 'tools/tests/test_b.py', 'host/a.cpp', 'tools/gen/b.py', 'host/c.cpp']
+            files = ['host/test/test_a.cpp', 'host/test/test_agent_wire.cpp', 'host/test/test_main.cpp',
+                     'tools/tests/test_b.py', 'host/lib/include/drivelink/ota.hpp', 'host/lib/src/ota_update.cpp',
+                     'host/lib/src/agent_wire.cpp', 'host/cli/src/main.cpp', 'host/a.cpp', 'tools/gen/b.py',
+                     'host/c.cpp']
+            checked = ['host/a.cpp', 'tools/gen/b.py', 'host/c.cpp', 'host/lib/src/ota_update.cpp',
+                       'host/lib/src/agent_wire.cpp', 'host/cli/src/main.cpp']
             with mock.patch.object(dup, 'scanned_files', return_value=files):
-                self.assertEqual(dup.tested_files(paths, ['host/a.cpp', 'tools/gen/b.py', 'host/c.cpp']),
-                                 {'host/a.cpp', 'tools/gen/b.py'})
+                self.assertEqual(dup.tested_files(paths, checked),
+                                 {'host/a.cpp', 'tools/gen/b.py', 'host/lib/src/ota_update.cpp',
+                                  'host/lib/src/agent_wire.cpp'})
 
     def test_reports_show_the_score_and_reasons(self):
         deep = report('deep')
@@ -401,3 +420,7 @@ class ScoreTest(unittest.TestCase):
         deep['cochange_note'] = 'the checkout\'s history is shallow'
         body, _ = dup.issue_update('', 'deep', deep, RUN)
         self.assertIn('- no co-change counts (the checkout\'s history is shallow)', body)
+
+
+if __name__ == '__main__':
+    unittest.main()

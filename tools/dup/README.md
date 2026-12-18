@@ -4,7 +4,7 @@
 `tools/dup.py` joins its findings into copy groups, tags them with
 components and compares them with the baseline in this folder. The design
 is in [plans/code_duplication/design.md](../../plans/code_duplication/design.md)
-(§2 to §9); the decisions are D-1 to D-29 in its `decisions.md`.
+(§2 to §9); the decisions are D-1 to D-31 in its `decisions.md`.
 
 ## Commands
 

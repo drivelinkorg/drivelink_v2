@@ -297,11 +297,11 @@ at most). X2's plan commit writes them into the [roadmap](roadmap.md) and
   |---|---|---:|
   | Changed together | commits that changed two or more of its copies (`git log -L`, §8, D-30) | 1 each, up to 5 |
   | Drift | a near-miss copy at similarity 0.80 to 0.99: one copy likely got a fix the other didn't | 2, or 3 at 0.90 and above |
-  | Repeated per board | copies under two or more `firmware/platforms/<p>/`, `firmware/targets/<t>/`, `aux_controller/targets/<t>/` or `.../backend/<b>/` folders: each new board adds one | 3 |
+  | Repeated per board | copies under two or more `firmware/platforms/<p>/`, `firmware/targets/<t>/`, `aux_controller/targets/<t>/` or `.../backend/<b>/` folders (a platform and one of its own targets count as one): each new board adds one | 3 |
   | Must stay in sync | non-test copies on the device (`firmware/`, `aux_controller/`) and the host or `protocol/`, or in two languages | 3 |
   | Critical area | a copy under `critical` in `tools/dup/components.yaml` (the wire, boot and OTA, control loops) | 3 |
   | Copy count | copies past two (overlapping copies in one file count once) | 1 each, up to 3 |
-  | Test gap | some non-test copies' files are included or imported by a test and others not | 2 |
+  | Test gap | some non-test copies' files are included, imported, named (`test_<stem>` / `<stem>_test`), or paired via their own package header with a test, and others not | 2 |
   | Test code only | every copy is under `test/` or `tests/`, or named `test_*` or `*_test.*` | halved |
 
   The test gap is a proxy: a test that reaches a file through another
@@ -483,3 +483,13 @@ cores and 15 GB, and on a GitHub `ubuntu-latest` runner with 4 cores, PR
 - **`--ignore` on the command line replaces the config's whole ignore
   list**, so a passthrough command that sets it scans vendored and
   generated code again.
+- **Windows run (Part 2, 16 logical CPUs, 31.3 GB RAM, 2026-12-18):**
+  `nightly` takes 4.6 s; `deep` with an empty `%LOCALAPPDATA%\jscpd\cache`
+  downloads the model and finishes in 34 min 47 s (about half the 4-core
+  runner's 69 min embedding time); a warm `deep` run takes 159.7 s total
+  (`gate` 0.9 s, warm semantic scan 2.0 s, `--history-limit=30` 109.9 s,
+  co-change counts 37.6 s, scoring 0.6 s), with exact count parity against
+  Linux (1263 gate, 42 near-miss, 195 semantic). Upstream jscpd 5.4.4's
+  `--summary` prints `0.0%` in the per-file `dup%` column on Windows
+  (WSL/Linux prints real shares); `tools/dup.py`'s `summary.md` computes
+  per-component shares from normalized paths and matches Linux identically.
