@@ -35,9 +35,12 @@ sync PRs, plans and `Next:` lines in this file) is in this file's history.
 
 ## Hardware on hand
 
-Two ESP32-S3 devkits, an STM32F411 board, and a DC motor with a quadrature
-encoder. No logic analyzer: bench timing is measured in firmware (timestamps,
-counters, a GPIO toggled per exchange where a scope is not needed).
+Two ESP32-S3 devkits, the WeAct MiniSTM32H723 (the main in the aux bench
+runs since M11), a **WeAct Black Pill F411CEU6** (on the bench since
+2026-12-18: 25 MHz HSE, USB-C on PA11/PA12, flashed through the ROM USB DFU,
+D-1), and a DC motor with a quadrature encoder. No logic analyzer or SWD
+probe: bench timing is measured in firmware (timestamps, counters, a GPIO
+toggled per exchange where a scope is not needed).
 
 ---
 
@@ -54,52 +57,71 @@ earlier phases and in [design.md](design.md).
 
 ### Phase 9 — STM32F411 target
 
-- **Scope:** `aux_controller/targets/stm32f411/`: CMake with arm-none-eabi and
-  STM32 LL; the **SPI2 slave** with double-buffered DMA and NSS resync; the
-  **I2C slave** (interrupt-driven, with the F4 I2C errata in mind, a timer for
-  SCL-low release); timer HAL (encoders, motor PWM, servo PWM, the
-  closed-loop control timer); driver enable; the F411 pin table with unsafe
-  reset pins; board files for SPI and I2C. The phase adds the `aux-f411`
-  check: the pinned Arm GNU Toolchain (a `tools/setup_linux.sh` profile, a
-  version-checked Windows install), ST's LL and CMSIS pinned under `vendor/`
-  with a notices entry, and its CI step in an existing Ubuntu job. Verify the
-  open facts (AF pins, JTAG pulls, no
-  Fast-mode Plus) against the datasheet and RM0383, and route the link on the
-  ROM bootloader's pins (AN2606) for Phase 11. Repeat the Phase 7 and Phase 8
-  disarmed bench checks on the F411 on both buses, and run **two aux on one I2C bus**
-  (an S3 aux and the F411, at different addresses): both cyclic, the bus
-  budget, stuck-bus recovery with both on the bus, a partial read on one
-  while the other keeps its replies whole, and each aux's exchange-start
-  offset against its own exchange (the Phase 2 spike had no breadboard to
-  join the lines, so it could not show one slave disturbing another's
-  transfer). The F411 I2C slave must start each reply at its first byte
-  after a partial read (design §5.7).
-- **From multi-controller planning (2026-12-10,
-  [design](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/design.md)):**
-  - The F411's drivers live in the shared `firmware/platforms/stm32/`. The
-    general-purpose timer is one IP on F4 and H7, so one TIM driver serves
-    both: whichever of this phase and multi-controller M10 comes first
-    writes it. The F411's USART, SPI and I2C are older IPs than the H7's,
-    so they get drivers of their own there.
-  - **Depends on** multi-controller M3 (`hwcaps` board data) and the M4
-    promote (the HELLO below). Neither plan waits for the other otherwise.
-  - The Arm toolchain and `vendor/` (committed untouched with
-    `vendor/MANIFEST`) are added by whichever of this phase and
-    multi-controller M6 lands first; the other builds on them.
-  - The F411 board data is YAML in `hwcaps/defs/boards/`, using the MCU
-    table generated from ST's open pin data. The target sets
-    `aux_common::Board::hardware` to the generated table.
-  - Build on aux link v3 from M4b2. HELLO reports the table's board ID and
-    CRC-32. CONFIGURE carries explicit timer units for the motor, encoder
-    and servo. The F411 sends 0xFF in the servo's LEDC timer field.
-  - Shared timers on the F411 follow the interrupt-masked force rule of
-    multi-controller D-67.
-  - Check names stay `aux-f411`.
-- **Gate:** CI with the `ci:full` label (a new check and toolchain), and
-  `aux-f411` run once locally on Windows, plus the disarmed F411 and
-  shared-bus bench checks. Repeat the powered Phase 8 procedure in Phase 12.
+Split on 2026-12-18 into four sub-phases (D-7): 9a and 9b run in parallel
+(one plan commit opened both, D-8), then 9c, then 9d. Each proves its own
+abstraction on the bench, as Part 2 with `/bench-run` (D-9). The original
+Phase 9 scope (in this file's history) is covered by 9a–9d together; the
+multi-controller items it named are done (M3 `hwcaps`, M4 HELLO with the
+board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
+`firmware/platforms/stm32/` TIM driver, D-67's interrupt-masked force).
+
+#### 9a — STM32 platform for the F4, and the F411 skeleton
+
+- **Scope:** the shared STM32 platform builds for the F4 as well as the H7
+  (a per-target device-header shim, a common GPIO source, an F411 TIM unit
+  table, the IWDG helper shared); shared STM32 CMake functions (CMSIS/LL,
+  FreeRTOS, `rtos_util`, tinyusb, ELF finalize) used by the H723; the
+  H723's USB CDC transport moved into `firmware/platforms/stm32/usb/` with a
+  per-family hook; `bench_fw.py`'s ROM-DFU path shared by `h723` and a new
+  `f411`; ST's F4 CMSIS and LL vendored; the `aux-f411` check with an F411
+  skeleton image (96 MHz clock plan, FreeRTOS, TIM5 µs clock, IWDG, USB CDC
+  console heartbeat). No aux link yet. D-1 to D-4, D-6.
+- **Depends on:** 8c.
+- **Gate:** `ci:full`; `aux-f411` once locally on Windows; Part 2: the H723
+  regression (bare HIL suite, M7a CDC recovery, M7c USB-loss DISARM) and
+  the F411 skeleton flashed over ROM DFU, booting and reporting.
+- **Plan:** [phase-9a.md](phase-9a.md).
+
+#### 9b — Shared aux runtime and the seam Hal
+
+- **Scope:** the S3 aux's pure helpers (identity, control schedule,
+  exchange-start estimates, HAL conversions) into `aux_controller/common/`;
+  a new `aux_controller/runtime/` (link task, transport seam, stats lines,
+  per-platform adapters for the wake timer, task watchdog, line sink and
+  interrupt attribute); an `aux_common::Hal` over the `mod_motor::hw` and
+  `mod_servo::hw` seams with a target `BoardIo`; the S3 aux moved onto
+  them with no behaviour change. D-6.
+- **Depends on:** 8c.
+- **Gate:** the affected set (no `ci:full`); Part 2: the S3 aux regression
+  with the H723 main (M11 cases on SPI and I2C, Phase 8c disarmed
+  closed-loop checks).
+- **Plan:** [phase-9b.md](phase-9b.md).
+
+#### 9c — F411 on SPI
+
+- **Scope:** the F411 board data (`hwcaps/defs/boards/` YAML for an SPI
+  and an I2C build, new board IDs in `hwcaps/defs/registry.yaml`, both
+  builds reserving SPI2 PB12–15, I2C2 PB10/PB3, USB, the crystals, the LED
+  and the driver enable and straps, JTAG/SWD pins flagged unsafe at reset);
+  the target's board files as pure headers under `include/` and `boards/`,
+  tested in `aux-native`; the F411 link on the shared runtime (the STM32
+  adapters: TIM5 `TaskTimer` wake timer, IWDG task watchdog, USB CDC line
+  sink) with the seam Hal over `module_adapters`; the **SPI2 slave**
+  (a driver of its own in `firmware/platforms/stm32/`, since the F4's SPI
+  is an older IP than the H7's) with
+  double-buffered DMA (the buffer in flight is never written) and the SPI
+  and its DMA reset on every NSS edge; HELLO identity (version, build id,
+  UID, a session id that changes every boot without an RNG on the F411).
+  Verify against the datasheet, RM0383 and AN2606: the SPI2 AF and the
+  slave's maximum clock, the ROM bootloader's SPI pins, the JTAG pin pulls
+  at reset. D-4, D-5.
+- **Depends on:** 9a, 9b.
+- **Gate:** the affected set; Part 2 with the H723 main (D-5): the Phase 7
+  and Phase 8 disarmed checks on the F411 over SPI (bare, `steady` at
+  10 MHz / 1 kHz, `hello`, `reset`, `reject`, `link-loss`, `request-cut`,
+  `watchdog`, the closed-loop disarmed checks), and the console's stats.
 - **Notes from earlier phases** (copied from [handoffs.md](handoffs.md) on
-  2026-12-17):
+  2026-12-17; they apply to 9c and 9d):
   - Phases 6 and 9: SPI slave drivers size each queued DMA transfer to at
     least `PreparedReply::rx_capacity` (always a multiple of 4) with TX
     zero-filled past `tx.size()` (LinkSlave's own storage already is, up to
@@ -116,6 +138,32 @@ earlier phases and in [design.md](design.md).
     as pure headers under `include/` and `boards/`, tested in `aux-native`,
     and SDK code under its own directory. The `Hal` allows allocation in
     opens and closes; the F411 needs none.
+  - From multi-controller planning (2026-12-10): HELLO reports the board
+    table's ID and CRC-32; CONFIGURE carries explicit timer units for the
+    motor, encoder and servo; the F411 sends 0xFF in the servo's LEDC timer
+    field; check names stay `aux-f411`.
+
+#### 9d — F411 on I2C, two aux on one bus
+
+- **Scope:** the **I2C2 slave** on PB10 (SCL) / PB3 (SDA) (D-4), a driver
+  of its own in `firmware/platforms/stm32/` (the F4's I2C v1 IP):
+  interrupt-driven, with the F4 I2C errata in mind, a timer that releases
+  the bus and resets the peripheral when SCL stays low (the F411 I2C has
+  no hardware timeout), each reply starting at its first byte whatever the
+  last transfer did (design §5.7), filler past the reply rather than a
+  stretched SCL, exchange start from the shared estimator; the I2C board
+  build. Verify against the datasheet, RM0383 and AN2606: the I2C2 AFs,
+  the ROM bootloader's I2C pins and address (0x39), no Fast-mode Plus,
+  PB3 (JTDO) high-Z at reset.
+- **Depends on:** 9c.
+- **Gate:** the affected set; Part 2 with the H723 main: the Phase 7 and
+  8 disarmed I2C checks on the F411 at 400 and 100 kHz (`steady`,
+  `sda-held`, `sda-release`, `scl-held`, `i2c-abort`, straps), then **two
+  aux on one I2C bus** (the S3 aux and the F411 at different addresses):
+  both cyclic, the bus budget, stuck-bus recovery with both on the bus, a
+  partial read on one while the other keeps its replies whole, and each
+  aux's exchange-start offset against its own exchange. Repeat the powered
+  Phase 8 procedure in Phase 12.
 
 ### Phase 10 — Aux bootloader and updates
 
@@ -140,6 +188,7 @@ earlier phases and in [design.md](design.md).
     descriptor of multi-controller design §8.1. Multi-controller M4 also
     bumps the core version (planned as v13); whichever of the two lands
     second takes the next number.
+- **Depends on:** 9d.
 - **Gate:** CI with the `ci:full` label (it changes the `aux-f411` build and
   `tools/version.py`), and `aux-f411` once locally on Windows; updating the
   F411 aux from the host on the bench over SPI and over I2C, including an
@@ -150,6 +199,13 @@ earlier phases and in [design.md](design.md).
     bootloader of ours), design §13's open point. An IDF build reads its app
     version at configure time, so a local build dir keeps an old `+g<sha>`
     until reconfigured; HELLO's check compares major and minor only.
+  - Phase 9 (2026-12-18): the F411 app is linked at `0x08000000` with no
+    room kept for a bootloader (D-1); this phase lays out the bootloader
+    and app regions in `aux_controller/targets/stm32f411/memory_map.json`.
+    The Cortex-M parts the bootloader needs from `firmware/platforms/stm32/cortex_m7/`
+    (fault trampolines, the vector-table jump, the ROM jump) are M7-only
+    today; split the core-neutral ones into a shared Cortex-M part here
+    rather than copy them. 9a's skeleton uses a reset-only fault handler.
 
 ### Phase 11 — ROM recovery
 
@@ -162,6 +218,7 @@ earlier phases and in [design.md](design.md).
   family, without another version bump (a user decision: nothing ships
   before promote), with its host parts. Verify the ROM bootloader's I2C
   address and pins (AN2606).
+- **Depends on:** 10.
 - **Gate:** as Phase 10; recovering an F411 aux with an erased bootloader
   from the host on the bench over SPI and over I2C, with a second aux on the
   I2C bus held in reset. These bench checks can't be deferred.

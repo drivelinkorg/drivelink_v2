@@ -4,7 +4,7 @@ prefix: ""
 branch_prefix: aux_controller
 base: main
 roadmap: implementation.md
-state: paused
+state: active
 ---
 
 # Auxiliary controller — Workflow
@@ -15,9 +15,9 @@ what the aux controller adds. Phases 0–8 went through the retired
 `aux_controller` feature branch, promoted into `main` on 2026-12-10; from
 Phase 9 on, phases branch from `main` and PR into it.
 
-**Paused:** Phases 9–11 wait for the STM32F411, and Phase 12 also for the
-RP2350 fixture's Phase E. Start one only when the user says the hardware is
-on hand.
+The STM32F411 (a WeAct Black Pill F411CEU6) is on the bench since
+2026-12-18. Phase 12 still waits for the RP2350 fixture's Phase E: start it
+only when the user says the fixture is on hand.
 
 ## Read
 
@@ -56,13 +56,17 @@ table:
 - Every aux check's inputs include `protocol/` and the shared libraries it
   builds from `firmware/components/`.
 - `ci:full` and one local Windows run for a phase that adds or changes a
-  check or a toolchain: Phase 9 (`aux-f411` and the Arm toolchain) and
+  check or a toolchain: Phase 9a (`aux-f411` and the Arm toolchain) and
   Phase 10 (the `aux-f411` build and `tools/version.py`).
 
 ## Bench
 
-- Phases 9 and 11 need their bench checks before the PR; Phase 12 needs its
+- Phases 9a–9d and 11 need their bench checks before the PR is ready, run
+  as Part 2 with `/bench-run` on the bench PC (D-9); Phase 12 needs its
   fixture gate. Phase 10's bench checks may be deferred.
+- The F411 bench main is the WeAct H723 with its M11 aux harness (D-5).
+  The F411 is flashed over the ROM USB DFU with `bench_fw.py f411` (from
+  9a) and reports on its USB CDC console.
 - A deferred check names a later phase or an equipment-dependent follow-up.
 
 ## Related initiatives

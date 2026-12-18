@@ -2,8 +2,9 @@
 
 [Design](design.md) · [Implementation plan](implementation.md). Phases 0–8
 went into the retired `aux_controller` feature branch, promoted into `main`
-on 2026-12-10. Phases 9–12 wait for the STM32F411; each will be a PR into
-`main` from `aux_controller-phase-<N>`, branched from `main`.
+on 2026-12-10. From Phase 9 on, each phase or sub-phase is a PR into
+`main` from `aux_controller-phase-<id>`, branched from `main`. The F411 is
+on the bench since 2026-12-18; Phase 9 is split into 9a–9d (D-7).
 
 This file is the phase table only. The rules are in the
 [agent workflow](../../docs/agent-workflow.md#statusmd) and
@@ -36,8 +37,11 @@ and importance ratings (1–10) of the agent workflow; rows merged before
 | 8b | Closed-loop aux runtime and S3 timing | | | | merged | [#190](https://github.com/taruntom1/drivelink_v2/pull/190) |
 | 8c | DriveLink and host integration | | | | merged | [#193](https://github.com/taruntom1/drivelink_v2/pull/193) |
 | 8c follow-up | Review fixes and disarmed stack checks | | | | merged | [#197](https://github.com/taruntom1/drivelink_v2/pull/197) |
-| 9 | STM32F411 target | 8c | 8 | 8 | paused (no F411 yet) | |
-| 10 | Aux bootloader and updates (the next core version) | 9 | 8 | 9 | paused (no F411 yet) | |
-| 11 | ROM recovery | 10 | 7 | 7 | paused (no F411 yet) | |
-| 12 | Three-microcontroller HIL and powered closed-loop acceptance | 11, hil_automation:E | 7 | 8 | paused (no F411 or RP2350 yet) | |
+| 9a | STM32 platform for the F4, USB CDC and DFU shared, F411 skeleton and `aux-f411` ([plan](phase-9a.md)) | 8c | 6 | 8 | in progress | |
+| 9b | Shared aux runtime and seam Hal, S3 aux moved onto them ([plan](phase-9b.md)) | 8c | 6 | 7 | in progress | |
+| 9c | F411 board data and SPI2 slave link | 9a, 9b | 8 | 8 | planned | |
+| 9d | F411 I2C2 slave, two aux on one I2C bus | 9c | 8 | 7 | planned | |
+| 10 | Aux bootloader and updates (the next core version) | 9d | 8 | 9 | planned | |
+| 11 | ROM recovery | 10 | 7 | 7 | planned | |
+| 12 | Three-microcontroller HIL and powered closed-loop acceptance | 11, hil_automation:E | 7 | 8 | paused (no RP2350 fixture yet) | |
 | Promote | `aux_controller` → `main`, early, after Phase 8 | | | | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |
