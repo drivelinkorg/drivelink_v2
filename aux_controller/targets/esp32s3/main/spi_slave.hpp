@@ -10,7 +10,7 @@
 //   clocks less ends the transfer early (CS rises).
 // - The exchange start is NSS falling: a GPIO interrupt on CS logs every
 //   edge in a ring; the exchange that ended at the post-transaction callback
-//   started at the latest edge at or before it (aux_s3/exchange_start.hpp).
+//   started at the latest edge at or before it (aux_common/exchange_start.hpp).
 // - After a transfer the link task hands the RX bytes to LinkSlave and
 //   queues the next reply. The master must not clock the next exchange
 //   before that (about 18 µs after CS rises plus the reply build, design

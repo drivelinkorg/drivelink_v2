@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-#include "aux_s3/exchange_start.hpp"
+#include "drivelink/aux_common/exchange_start.hpp"
 #include "driver/gpio.h"
 #include "esp_attr.h"
 #include "esp_log.h"
@@ -297,7 +297,7 @@ void I2cSlave::service(int64_t now_us)
     const uint32_t rc = m_req_count.load(std::memory_order_relaxed);
     const bool fresh = rc != m_req_done;
     uint32_t len = 0;
-    I2cStartInput in;
+    drivelink::aux_common::I2cStartInput in;
     if (fresh) {
         m_req_done = rc;
         len = m_req_n;
@@ -316,7 +316,7 @@ void I2cSlave::service(int64_t now_us)
             m_exchanges.fetch_add(1, std::memory_order_relaxed);
             in.request_bytes = len;
             in.clock_hz = m_pins.clock_hz;
-            const I2cStart start = i2cExchangeStart(in);
+            const drivelink::aux_common::I2cStart start = drivelink::aux_common::i2cExchangeStart(in);
             if (!start.from_first_byte) {
                 m_start_fallbacks.fetch_add(1, std::memory_order_relaxed);
             }

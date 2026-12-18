@@ -1,6 +1,7 @@
-// The S3 aux target's pure parts: its board files (against aux_common's
-// checks, the S3 devkit's hwcaps board and the generated aux devkit boards),
-// the identity helpers and the exchange-start estimates of its slave drivers.
+// The S3 aux target's board files, against aux_common's checks, the S3
+// devkit's hwcaps board and the generated aux devkit boards. The shared pure
+// helpers it uses have their own tests (test_identity.cpp,
+// test_control_timer.cpp, test_exchange_start.cpp, test_hal_math.cpp).
 
 #include <algorithm>
 #include <array>
@@ -8,10 +9,6 @@
 
 #include "doctest.h"
 
-#include "aux_s3/control_timer.hpp"
-#include "aux_s3/exchange_start.hpp"
-#include "aux_s3/hal_math.hpp"
-#include "aux_s3/identity.hpp"
 #include "aux_test/fake_hal.hpp"
 #include "aux_test/test_boards.hpp"
 #include "boards/devkit.hpp"
@@ -21,44 +18,6 @@
 using namespace aux_test;
 using aux_s3::S3Board;
 namespace hw = drivelink::hwcaps;
-
-TEST_CASE("S3 control one-shot follows the earliest deadline and retries failed programming")
-{
-    aux_s3::ControlTimer timer;
-    uint32_t delay = 0;
-    unsigned calls = 0;
-    bool succeeds = true;
-    const auto program = [&](uint32_t new_delay) {
-        ++calls;
-        delay = new_delay;
-        return succeeds;
-    };
-
-    CHECK(timer.update(std::nullopt, 0, program));
-    CHECK(calls == 0);
-    CHECK(timer.update(10, 0xFFFFFFFCU, program));
-    CHECK(delay == 14);
-    CHECK(timer.update(10, 0, program));
-    CHECK(calls == 1);
-    CHECK(timer.update(12, 14, program));
-    CHECK(delay == 1);
-
-    succeeds = false;
-    CHECK_FALSE(timer.update(100, 14, program));
-    CHECK(delay == 86);
-    succeeds = true;
-    CHECK(timer.update(100, 15, program));
-    CHECK(delay == 85);
-
-    succeeds = false;
-    CHECK_FALSE(timer.update(std::nullopt, 16, program));
-    CHECK(delay == 0);
-    succeeds = true;
-    CHECK(timer.update(std::nullopt, 17, program));
-    CHECK(calls == 6);
-    CHECK(timer.update(std::nullopt, 18, program));
-    CHECK(calls == 6);
-}
 
 namespace {
 
@@ -257,139 +216,3 @@ TEST_CASE("s3 boards: a full devkit configuration fits the pools")
     CHECK(e.results[4] == link::ConfigResult::OutOfRange);
 }
 
-TEST_CASE("s3 HAL: servo pulses in LEDC ticks and motor magnitudes as speeds")
-{
-    // 1500 µs at 50 Hz is 7.5 % of 16384 ticks.
-    CHECK(aux_s3::servoDutyTicks(1500, 50) == 1229);
-    CHECK(aux_s3::servoDutyTicks(1000, 50) == 819);
-    CHECK(aux_s3::servoDutyTicks(2000, 333) == 10912);
-    CHECK(aux_s3::servoDutyTicks(0, 50) == 0);
-    CHECK(aux_s3::servoDutyTicks(20000, 50) == aux_s3::kServoMaxDutyTicks); // a whole period
-    CHECK(aux_s3::servoDutyTicks(65535, 333) == aux_s3::kServoMaxDutyTicks);
-
-    constexpr auto kFull = static_cast<uint16_t>(link::kDutyFullScale);
-    CHECK(aux_s3::motorSpeed(0, false) == 0.0f);
-    CHECK(aux_s3::motorSpeed(kFull, false) == 1.0f);
-    CHECK(aux_s3::motorSpeed(kFull, true) == -1.0f);
-    CHECK(aux_s3::motorSpeed(0xFFFF, true) == -1.0f); // clamped
-    CHECK(aux_s3::motorSpeed(16384, false) == doctest::Approx(0.5).epsilon(0.001));
-}
-
-TEST_CASE("s3 identity: version strings")
-{
-    aux_s3::Version v;
-    CHECK(aux_s3::parseVersion("0.2.1", v));
-    CHECK(v.major == 0);
-    CHECK(v.minor == 2);
-    CHECK(v.patch == 1);
-    CHECK(aux_s3::parseVersion("12.34.56+gabc1234.dirty", v));
-    CHECK(v.major == 12);
-    CHECK(v.minor == 34);
-    CHECK(v.patch == 56);
-    CHECK(aux_s3::parseVersion("1.0.0-rc1", v));
-
-    const aux_s3::Version keep = v;
-    const std::array<const char *, 9> bad_versions{"", "1", "1.2", "1.2.", "1..3", "a.b.c", "1.2.3x", "1.2.65536",
-                                                   nullptr};
-    for (const char *bad : bad_versions) {
-        CAPTURE(bad == nullptr ? "(null)" : bad);
-        CHECK_FALSE(aux_s3::parseVersion(bad, v));
-        CHECK(v.major == keep.major);
-        CHECK(v.patch == keep.patch);
-    }
-}
-
-TEST_CASE("s3 identity: the session id changes every boot and is never 0")
-{
-    CHECK(aux_s3::nextSessionId(0, 0x00001234U) == 0x1234);
-    CHECK(aux_s3::nextSessionId(0x1234, 0x56781234U) == 0x5678); // same as last boot: the high half
-    CHECK(aux_s3::nextSessionId(0, 0x56780000U) == 0x5678);      // 0: the high half
-    CHECK(aux_s3::nextSessionId(0x1234, 0x12341234U) == 0x1235); // both halves taken: step past
-    CHECK(aux_s3::nextSessionId(0xFFFF, 0xFFFFFFFFU) == 1);      // wraps past 0
-    CHECK(aux_s3::nextSessionId(0, 0) == 1);
-    for (uint32_t r : {0U, 1U, 0xFFFFU, 0x10000U, 0xDEADBEEFU}) {
-        for (uint16_t prev : {uint16_t{0}, uint16_t{1}, uint16_t{0xBEEF}, uint16_t{0xFFFF}}) {
-            const uint16_t id = aux_s3::nextSessionId(prev, r);
-            CHECK(id != 0);
-            CHECK(id != prev);
-        }
-    }
-}
-
-TEST_CASE("s3 SPI: the exchange starts at the latest NSS edge at or before its end")
-{
-    std::array<int64_t, 4> ring{};
-    int64_t out = -1;
-    CHECK_FALSE(aux_s3::latestEdgeAtOrBefore(ring, 0, 100, out));
-
-    // Pushes 0..5 at times 10, 20, ... 60: the ring keeps 30..60.
-    for (uint32_t i = 0; i < 6; ++i) {
-        ring[i % ring.size()] = static_cast<int64_t>(10 * (i + 1));
-    }
-    CHECK(aux_s3::latestEdgeAtOrBefore(ring, 6, 100, out));
-    CHECK(out == 60);
-    CHECK(aux_s3::latestEdgeAtOrBefore(ring, 6, 55, out));
-    CHECK(out == 50);
-    CHECK(aux_s3::latestEdgeAtOrBefore(ring, 6, 50, out)); // at the end itself
-    CHECK(out == 50);
-    CHECK(aux_s3::latestEdgeAtOrBefore(ring, 6, 30, out));
-    CHECK(out == 30);
-    out = -1;
-    CHECK_FALSE(aux_s3::latestEdgeAtOrBefore(ring, 6, 25, out)); // 20 has left the ring
-    CHECK(out == -1);
-    // An edge with no transfer (the master clocked while no reply was
-    // queued) is skipped by time, not by count.
-    CHECK(aux_s3::latestEdgeAtOrBefore(ring, 6, 45, out));
-    CHECK(out == 40);
-}
-
-TEST_CASE("s3 I2C: exchange start from the first request byte, with the fallback")
-{
-    // 29-byte request at 400 kHz: a byte time is 22.5 µs.
-    CHECK(aux_s3::i2cByteTimesUs(1, 400000) == 22);
-    CHECK(aux_s3::i2cByteTimesUs(2, 400000) == 45);
-    CHECK(aux_s3::i2cByteTimesUs(29, 400000) == 652);
-    CHECK(aux_s3::i2cByteTimesUs(31, 400000) == 697);
-
-    aux_s3::I2cStartInput in;
-    in.request_bytes = 29;
-    in.clock_hz = 400000;
-    in.first_byte_us = 10045; // START at 10000
-    in.have_first_byte = true;
-    in.match_us = 10045 + 652;
-    aux_s3::I2cStart s = aux_s3::i2cExchangeStart(in);
-    CHECK(s.from_first_byte);
-    CHECK(s.start_us == 10000);
-
-    // A slower real clock (6 %) still passes the check.
-    in.match_us = 10045 + 691;
-    CHECK(aux_s3::i2cExchangeStart(in).from_first_byte);
-    // 25 % either way is the limit.
-    in.match_us = 10045 + 489; // 652 * 0.75 = 489
-    CHECK(aux_s3::i2cExchangeStart(in).from_first_byte);
-    in.match_us = 10045 + 488;
-    CHECK_FALSE(aux_s3::i2cExchangeStart(in).from_first_byte);
-    in.match_us = 10045 + 815; // 652 * 1.25 = 815
-    CHECK(aux_s3::i2cExchangeStart(in).from_first_byte);
-    in.match_us = 10045 + 816;
-    s = aux_s3::i2cExchangeStart(in);
-    CHECK_FALSE(s.from_first_byte);
-    CHECK(s.start_us == 10045 + 816 - 697); // the match minus 31 byte times
-
-    // A stale first byte (from before a bus fault) falls back.
-    in.first_byte_us = 2000;
-    in.match_us = 10045 + 652;
-    s = aux_s3::i2cExchangeStart(in);
-    CHECK_FALSE(s.from_first_byte);
-    CHECK(s.start_us == 10045 + 652 - 697);
-    // A first byte after the match, or none at all, too.
-    in.first_byte_us = 20000;
-    CHECK_FALSE(aux_s3::i2cExchangeStart(in).from_first_byte);
-    in.first_byte_us = 10045;
-    in.have_first_byte = false;
-    CHECK_FALSE(aux_s3::i2cExchangeStart(in).from_first_byte);
-    // No clock or an empty request can't be judged.
-    in.have_first_byte = true;
-    in.clock_hz = 0;
-    CHECK_FALSE(aux_s3::i2cExchangeStart(in).from_first_byte);
-}

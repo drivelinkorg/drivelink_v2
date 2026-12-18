@@ -14,7 +14,7 @@
 
 #include <cstdint>
 
-#include "aux_s3/control_timer.hpp"
+#include "drivelink/aux_common/control_timer.hpp"
 #include "drivelink/aux_common/link_slave.hpp"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
@@ -67,7 +67,7 @@ private:
     rtos_util::StoppableTask m_task;
     rtos_util::TaskTimer m_poll_timer;
     rtos_util::TaskTimer m_control_timer;
-    ControlTimer m_control_schedule;
+    drivelink::aux_common::ControlTimer m_control_schedule;
     uint32_t m_timer_errors = 0;
 
     mutable portMUX_TYPE m_snapshot_lock = portMUX_INITIALIZER_UNLOCKED;

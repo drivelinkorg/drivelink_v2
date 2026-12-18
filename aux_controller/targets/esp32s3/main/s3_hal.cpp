@@ -1,6 +1,6 @@
 #include "s3_hal.hpp"
 
-#include "aux_s3/hal_math.hpp"
+#include "drivelink/aux_common/hal_math.hpp"
 #include "driver/gpio.h"
 #include "esp_log.h"
 
@@ -95,7 +95,7 @@ bool S3Hal::motorOpen(uint8_t channel, const ac::ResolvedChannel &resolved)
 void S3Hal::motorWrite(uint8_t channel, uint16_t magnitude, bool reverse)
 {
     if (channel < kChannels && m_motors[channel].motor) {
-        countError(m_motors[channel].motor->write(motorSpeed(magnitude, reverse)));
+        countError(m_motors[channel].motor->write(ac::motorDuty(magnitude, reverse)));
     }
 }
 
@@ -206,7 +206,7 @@ void S3Hal::servoWrite(uint8_t channel, uint16_t pulse_us)
     if (pulse_us == 0) {
         countError(slot.servo->stop());
     } else {
-        countError(slot.servo->writeDuty(servoDutyTicks(pulse_us, slot.freq_hz)));
+        countError(slot.servo->writeDuty(ac::servoDutyTicks(pulse_us, slot.freq_hz, slot.servo->resolutionBits())));
     }
 }
 

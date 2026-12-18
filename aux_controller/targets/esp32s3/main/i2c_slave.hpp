@@ -25,7 +25,7 @@
 // - **Exchange start:** the first request byte (the RX FIFO watermark at one
 //   byte) minus two byte times, checked against the read-address match;
 //   otherwise the match minus the request's bit time
-//   (aux_s3/exchange_start.hpp). Counted in `start_fallback`.
+//   (aux_common/exchange_start.hpp). Counted in `start_fallback`.
 // - **Releasing the bus:** the reload waits for the bus to go idle without
 //   blocking the link task; if it stays busy 20 ms (a line held low), or a
 //   request sees no STOP for 20 ms, the controller is reset anyway, which

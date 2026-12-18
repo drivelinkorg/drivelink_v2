@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <cstring>
 
-#include "aux_s3/identity.hpp"
+#include "drivelink/aux_common/identity.hpp"
 #include "boards/devkit.hpp"
 #include "driver/gpio.h"
 #include "esp_app_desc.h"
@@ -52,8 +52,8 @@ ac::SlaveIdentity makeIdentity()
 {
     ac::SlaveIdentity id;
     const esp_app_desc_t *app = esp_app_get_description();
-    aux_s3::Version v;
-    if (!aux_s3::parseVersion(app->version, v)) {
+    ac::Version v;
+    if (!ac::parseVersion(app->version, v)) {
         ESP_LOGW(TAG, "app version '%s' is not MAJOR.MINOR.PATCH", app->version);
     }
     id.fw_major = v.major;
@@ -69,7 +69,7 @@ ac::SlaveIdentity makeIdentity()
         id.unique_id_len = sizeof(mac);
     }
     const uint16_t previous = s_session_magic == kSessionMagic ? s_last_session : 0;
-    id.session_id = aux_s3::nextSessionId(previous, esp_random());
+    id.session_id = ac::nextSessionId(previous, esp_random());
     s_last_session = id.session_id;
     s_session_magic = kSessionMagic;
     // I2C also needs room in each direction for an announced mailbox frame.

@@ -13,7 +13,7 @@ tests its pure parts. Build and flash commands:
 
 | Path | What |
 |---|---|
-| `include/aux_s3/` | Pure headers, built natively too: `S3Board` (a board file's type), the identity helpers (version string, session id), the exchange-start estimates, the HAL value conversions |
+| `include/aux_s3/` | Pure headers, built natively too: `S3Board` (a board file's type). The identity helpers, the control timer, the exchange-start estimates and the HAL value conversions are shared in `aux_common` |
 | `boards/` | Board files (pure): `devkit.hpp` with `devkitSpi()` and `devkitI2c()` |
 | `main/` | The IDF side: `app_main.cpp`, `s3_hal`, `spi_slave`, `i2c_slave`, `link_runner`, `stats` |
 | `sdkconfig.defaults`, `sdkconfig.board_i2c`, `sdkconfig.i2c_100khz` | The configuration; the I2C fragment picks the I2C board, and the 100 kHz fragment sets the assumed master clock for a 100 kHz bus |

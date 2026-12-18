@@ -36,6 +36,10 @@ add_executable(aux_native_tests
     tests/test_channel_bank.cpp
     tests/test_link_slave.cpp
     tests/test_conformance.cpp
+    tests/test_identity.cpp
+    tests/test_control_timer.cpp
+    tests/test_exchange_start.cpp
+    tests/test_hal_math.cpp
     tests/test_s3_target.cpp
 )
 # The S3 target's pure headers and board files, checked against the hwcaps

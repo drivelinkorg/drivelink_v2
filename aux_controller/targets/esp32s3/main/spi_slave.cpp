@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-#include "aux_s3/exchange_start.hpp"
+#include "drivelink/aux_common/exchange_start.hpp"
 #include "driver/gpio.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
@@ -159,7 +159,7 @@ bool SpiSlave::exchangeStart(int64_t end_us, int64_t &start_us)
     edges = m_edges;
     count = m_edge_count;
     portEXIT_CRITICAL(&m_edge_lock);
-    return latestEdgeAtOrBefore(edges, count, end_us, start_us);
+    return drivelink::aux_common::latestEdgeAtOrBefore(edges, count, end_us, start_us);
 }
 
 void SpiSlave::service(int64_t now_us)
