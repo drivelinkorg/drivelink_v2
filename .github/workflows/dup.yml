@@ -141,21 +141,6 @@ jobs:
           key: dup-vectors-${{ hashFiles('tools/requirements-dev.txt') }}-${{ github.run_id }}
           restore-keys: dup-vectors-${{ hashFiles('tools/requirements-dev.txt') }}-
       - run: python tools/dup.py deep
-      # TEMPORARY (X1b step 2): the semantic copies at three thresholds, for
-      # the tuning samples; removed once D-29 is recorded.
-      - name: Semantic settings (temporary)
-        run: |
-          for t in default 0.5 0.6; do
-            if [ "$t" = default ]; then set -- ; else set -- --semantic-threshold "$t"; fi
-            jscpd --config tools/dup/jscpd.json --output "build/facts/$t" --kind semantic --semantic "$@" . > /dev/null
-            python -c '
-          import json, sys
-          for d in json.load(open(sys.argv[2]))["duplicates"]:
-              a, b = d["firstFile"], d["secondFile"]
-              print("SEM", sys.argv[1], d.get("similarity"), d.get("tokens"), d.get("kind"), d.get("method"),
-                    "%s:%s-%s" % (a["name"], a["start"], a["end"]), "%s:%s-%s" % (b["name"], b["start"], b["end"]))
-          ' "$t" "build/facts/$t/jscpd-report.json"
-          done
       - name: Job summary
         if: always() && hashFiles('build/dup/deep/summary.md') != ''
         run: cat build/dup/deep/summary.md >> "$GITHUB_STEP_SUMMARY"
