@@ -13,15 +13,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_dup import Folder, dup  # noqa: E402   (test_dup puts tools/ on the path)
 
 
-def fake_jscpd(calls, fail=()):
+def fake_jscpd(calls, fail=(), error='not a git repository'):
     """subprocess.run for run_pass: records each command line and writes empty reports, except for `fail`."""
     def run(argv, cwd=None, **_):
         calls.append(argv)
         out = Path(argv[argv.index('--output') + 1])
         name = argv[argv.index('--report-name') + 1]
         if name in fail:
-            return subprocess.CompletedProcess(argv, 1, '', 'not a git repository')
+            return subprocess.CompletedProcess(argv, 1, '', error)
         (out / (name + '.json')).write_text('{"duplicates": []}', encoding='utf-8')
+        if 'sarif' in argv[argv.index('--reporters') + 1]:
+            (out / (name + '.sarif')).write_text('{"runs": []}', encoding='utf-8')
         if 'html' in argv[argv.index('--reporters') + 1]:
             (out / (name + '.html')).write_text('<html></html>', encoding='utf-8')
         return subprocess.CompletedProcess(argv, 0, '', '')
@@ -84,6 +86,36 @@ class RunsTest(Folder):
         self.assertIn('dup deep: no trend', log.getvalue())
         self.assertTrue((out / dup.JSON_REPORT).is_file())
         self.assertEqual(dup.read_history(out), [])
+        self.assertEqual(dup.read_history_note(out, []), 'jscpd --history exited 1: not a git repository')
+
+    def test_a_failed_history_pass_gives_the_reason_in_each_report(self):
+        reason = "error: invalid path 'guide/src/content/docs/concepts/aux.mdx'"
+        fake = fake_jscpd([], fail=[dup.HISTORY_NAME], error=f'checking out 1234567\n{reason}\n')
+        with mock.patch.object(dup.subprocess, 'run', side_effect=fake), \
+                mock.patch.object(dup, 'model_missing', return_value=False), \
+                mock.patch.object(dup, 'line_counts', return_value={}), \
+                mock.patch.object(dup, 'add_cochanges', return_value=''), \
+                mock.patch('sys.stdout', io.StringIO()):
+            result = dup.scan(self.paths, 'deep', 'jscpd')
+            dup.write_reports(result)
+        expected = f'jscpd --history exited 1: {reason}'
+        self.assertEqual(result.trend, [])
+        self.assertEqual(result.trend_note, expected)
+        self.assertIn(f'Trend: none ({expected}).', (result.out / dup.TEXT_REPORT).read_text(encoding='utf-8'))
+        self.assertIn(f'Trend: none ({expected}).', (result.out / dup.SUMMARY).read_text(encoding='utf-8'))
+        data = json.loads((result.out / dup.JSON_OUT).read_text(encoding='utf-8'))
+        self.assertEqual(data['trend_note'], expected)
+        body, _ = dup.issue_update('', 'deep', data, RUN)
+        self.assertIn(f'Trend: none ({expected}).', body)
+
+    def test_a_trend_has_no_note(self):
+        with mock.patch.object(dup.subprocess, 'run', side_effect=fake_jscpd([])), \
+                mock.patch.object(dup, 'model_missing', return_value=False):
+            out = dup.run_jscpd(self.paths, 'deep', 'jscpd', self.components, log=io.StringIO())
+        self.assertFalse((out / dup.HISTORY_NOTE).exists())
+        point = [{'commit': 'aaaaaaa', 'date': 'd', 'subject': 's', 'clones': 1, 'percentage': 1.0}]
+        self.assertEqual(dup.read_history_note(out, point), '')
+        self.assertEqual(dup.read_history_note(out, []), 'jscpd --history found no commits')
 
 
 class PresetTest(unittest.TestCase):

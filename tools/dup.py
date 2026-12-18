@@ -48,6 +48,7 @@ SARIF_REPORT = REPORT_NAME + '.sarif'
 HTML_DIR = 'html'
 KEY = 'jscpdCloneHash/v1'
 HISTORY_LIMIT = 30                # commits in the deep level's trend
+HISTORY_NOTE = 'jscpd-history.reason.txt'   # deep: why the history pass gave no trend (run_jscpd)
 
 GATE_KINDS = ('exact', 'renamed')
 REPORTED_KINDS = ('similar', 'semantic')   # near-miss and semantic: reported, never gated
@@ -431,12 +432,24 @@ def run_jscpd(paths, level, program, components, log=None):
         os.replace(out / (REPORT_NAME + '.html'), html / 'index.html')
     if level == 'deep':
         (out / (HISTORY_NAME + '.json')).unlink(missing_ok=True)
+        (out / HISTORY_NOTE).unlink(missing_ok=True)
         try:
             run_pass(paths, [*base, '--reporters', 'json', f'--history-limit={HISTORY_LIMIT}', '--history'], out,
                      HISTORY_NAME)
-        except DupError as error:   # a checkout without history: the reports go without the trend
+        except DupError as error:   # no history, or a commit jscpd can't check out: the reports go without it
             print(f'dup deep: no trend: {error}', file=log)
+            (out / HISTORY_NOTE).write_text(history_reason(error) + '\n', encoding='utf-8', newline='\n')
     return out
+
+
+def history_reason(error):
+    """One line on why the history pass failed: the last line jscpd printed, after its exit code."""
+    text = str(error)
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    code = text.split(' without ', 1)[0].replace('jscpd exited', 'jscpd --history exited', 1) if lines else ''
+    last = lines[-1] if len(lines) > 1 else ''
+    reason = f'{code}: {last}' if last else (lines[0] if lines else 'jscpd --history failed')
+    return reason if len(reason) <= 200 else reason[:197] + '...'
 
 
 def sarif_place(location, root):
@@ -478,6 +491,17 @@ def read_pairs(out, root=None, name=REPORT_NAME):
                           duplicate.get('format', ''), float(similarity) if similarity is not None else None,
                           duplicate.get('method') or ''))
     return pairs
+
+
+def read_history_note(out, trend):
+    """Why the deep level has no trend; '' when it has one."""
+    if trend:
+        return ''
+    try:
+        note = (Path(out) / HISTORY_NOTE).read_text(encoding='utf-8').strip()
+    except OSError:
+        note = ''
+    return note or 'jscpd --history found no commits'
 
 
 def read_history(out):
@@ -952,6 +976,7 @@ class Result:
     out: Path = None
     paths: Paths = None
     trend: list = dataclasses.field(default_factory=list)   # deep: read_history()
+    trend_note: str = ''      # deep: why there is no trend (read_history_note)
     cochange_note: str = ''   # deep: why the groups have no co-change counts (add_cochanges)
 
     def counts(self):
@@ -984,6 +1009,7 @@ def scan(paths, level, program):
             reported_pairs(pairs)
     result = evaluate(paths, level, pairs, entries, components, out)
     result.trend = read_history(out) if level == 'deep' else []
+    result.trend_note = read_history_note(out, result.trend) if level == 'deep' else ''
     if level == 'deep':
         result.cochange_note = add_cochanges(paths.root, result.groups)
         score_groups(paths, result.groups, result.components)
@@ -1141,6 +1167,8 @@ def render_text(result):
              'copies are never gated.']
     if result.cochange_note:
         lines.append(f'No co-change counts: {result.cochange_note}.')
+    if result.trend_note:
+        lines.append(f'Trend: none ({result.trend_note}).')
     section = None
     for names, cross, found in report_rows(result):
         heading = f'## cross-component: {" ~ ".join(names)}' if cross else f'## {names[0]}'
@@ -1214,6 +1242,7 @@ def render_json(result, counts=None):
     if result.level == 'deep':
         data['trend'] = result.trend
         data['cochange_note'] = result.cochange_note
+        data['trend_note'] = result.trend_note
     return json.dumps(data, indent=1) + '\n'
 
 
@@ -1294,7 +1323,8 @@ def render_summary(result, counts):
             lines += ['', f'Expired temporary entry: {entry.places[0]} ({entry.extra.get("issue")}, '
                       f'expires {entry.extra.get("expires")})']
     if result.level == 'deep':
-        lines += priority_table(result) + trend_table(result.trend)
+        lines += priority_table(result) + (trend_table(result.trend) if result.trend else
+                                           ['', f'Trend: none ({result.trend_note or "no reason recorded"}).'])
     files = '`dup-report.txt`, `dup-report.json` and jscpd\'s HTML report (`html/`)' if result.level != 'gate' \
         else '`dup-report.txt` and `dup-report.json`'
     lines += ['', f'Details: {files} in the dup reports artifact (`build/dup/<level>/` locally).']
@@ -1466,7 +1496,8 @@ def render_section(level, report, run):
         lines += ['', f'Largest cross-component copies of every kind ({len(top)} shown):']
         lines += [group_text(group) for group in top] or ['- none']
         trend = report.get('trend') or []
-        lines += trend_table(trend) if trend else ['', 'Trend: none (the run had no git history).']
+        lines += trend_table(trend) if trend else \
+            ['', f'Trend: none ({report.get("trend_note") or "the report gives no reason"}).']
     lines.append(end)
     return '\n'.join(lines)
 
