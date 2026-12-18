@@ -472,9 +472,9 @@ cores and 15 GB, and on a GitHub `ubuntu-latest` runner with 4 cores, PR
   of 1,504 groups (gate, near-miss and semantic, 1,378 commits) took 38 s
   with 4 processes in parallel. Leaving out each copy's first commit, 219
   groups have a commit that changed two or more copies; the most is 8.
-- **Priority score** (D-31): on the same 1,504 groups, 7 scored 8 or more,
-  64 scored 5 to 7 and 431 scored 1 to 4; 749 are test code only. Scoring
-  takes under a second after the counts.
+- **Priority score** (D-31): the proposal's run over the same 1,504 groups
+  gave 7 scoring 8 or more, 64 scoring 5 to 7 and 431 scoring 1 to 4, with
+  749 of test code only. Scoring takes under a second after the counts.
 - **`jscpd --mcp` reads `--config` and `--kind`**, and answers MCP's
   `initialize` and `tools/list` over stdio with the five tools above.
 - **Project MCP files**: Claude Code reads `.mcp.json`, Codex
