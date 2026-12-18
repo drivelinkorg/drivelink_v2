@@ -50,9 +50,9 @@
 #include "stm32_spi/master.hpp"
 #include "stm32_tim/timer.hpp"
 #include "stm32_usart/usart.hpp"
+#include "stm32_usb/usb_cdc.hpp"
 #include "stoppable_task.hpp"
 #include "uart_link.hpp"
-#include "usb_cdc.hpp"
 #include "clocks.hpp"
 #include "drivelink/hwcaps/registry.hpp"
 #include "mpu_config.hpp"
@@ -377,7 +377,7 @@ std::unique_ptr<drivelink::link::ByteTransport> AppRuntime::openTransport(core::
         const core::LinkSettings& running = link.running;
         if (!running.uart()) {
             m_usb_link = true;
-            return target_stm32h723::startUsbCdc({&AppRuntime::onUsbLoss, this});
+            return stm32_usb::startUsbCdc({&AppRuntime::onUsbLoss, this});
         }
         int32_t err = 0;
         auto uart = target_stm32h723::startUartLink(running.tx_pin, running.rx_pin, running.rate(), err);
@@ -505,7 +505,7 @@ void AppRuntime::run() {
     uint32_t last_timer = 0;
     while (core_started && m_reporter->isValid()) {
         const auto link_progress = m_link->workerProgress();
-        const auto usb_progress = target_stm32h723::usbCdcStats().progress;
+        const auto usb_progress = stm32_usb::usbCdcStats().progress;
         const auto timer_progress = os::timerServiceProgress();
         if (link_progress.rx != last_link.rx) { os::beat(rx_watch); }
         if (link_progress.tx != last_link.tx) { os::beat(tx_watch); }
@@ -553,7 +553,7 @@ void AppRuntime::run() {
 #endif
     // A failed KV probe or mount keeps CDC and K1 recovery available.
     auto link_progress = m_link->workerProgress();
-    auto usb_progress = target_stm32h723::usbCdcStats().progress;
+    auto usb_progress = stm32_usb::usbCdcStats().progress;
     auto timer_progress = os::timerServiceProgress();
     TickType_t last_wake = xTaskGetTickCount();
     uint32_t elapsed_ms = 0u;
@@ -562,7 +562,7 @@ void AppRuntime::run() {
 
     while (!m_main_task.stopRequested()) {
         const auto current_link = m_link->workerProgress();
-        const auto usb_diag = target_stm32h723::usbCdcStats();
+        const auto usb_diag = stm32_usb::usbCdcStats();
         const auto current_timer = os::timerServiceProgress();
         if (!inject_starve && current_link.rx != link_progress.rx) {
             os::beat(rx_watch);

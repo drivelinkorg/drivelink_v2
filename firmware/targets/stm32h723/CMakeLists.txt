@@ -179,6 +179,7 @@ add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/octospi" "${CMAKE_C
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/flash" "${CMAKE_CURRENT_BINARY_DIR}/stm32_flash")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/components/fw_update" "${CMAKE_CURRENT_BINARY_DIR}/fw_update")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/cortex_m7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_cm7")
+set(DRIVELINK_STM32_USB_TINYUSB stm32h723_tinyusb)
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usb" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usb")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/gpio" "${CMAKE_CURRENT_BINARY_DIR}/stm32_gpio")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/iwdg" "${CMAKE_CURRENT_BINARY_DIR}/stm32_iwdg")
@@ -365,7 +366,6 @@ add_executable(drivelink_h723_app
     src/device_identity.cpp
     src/platform_hooks.cpp
     src/uart_link.cpp
-    src/usb_cdc.cpp
     src/usb_descriptors.cpp
     "${_stm32_core_os}/src/core_os_stm32.cpp"
     "${_stm32_core_os}/src/crash_report_check.cpp"
@@ -391,6 +391,7 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_diag
     drivelink_stm32_cm7
     drivelink_stm32_boot
+    drivelink_stm32_usb_cdc
     drivelink_stm32_usb
     drivelink_stm32_nor
     drivelink_stm32_octospi

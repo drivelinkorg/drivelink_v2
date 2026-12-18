@@ -824,7 +824,7 @@ groups:
     tokens: 53
     places:
       - {file: firmware/components/core/src/loop.cpp, lines: [178, 182]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [452, 456]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [445, 449]}
     keys:
       - {key: "8e9d560fd53be76b", places: [0, 1]}
     category: existing
@@ -1267,7 +1267,7 @@ groups:
     tokens: 85
     places:
       - {file: firmware/components/link/src/link.cpp, lines: [67, 74]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [123, 130]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [116, 123]}
     keys:
       - {key: "450eef9d9e0e59c1", places: [0, 1]}
     category: existing
@@ -1285,7 +1285,7 @@ groups:
     tokens: 51
     places:
       - {file: firmware/components/link/src/link.cpp, lines: [73, 78]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [126, 131]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [119, 124]}
     keys:
       - {key: "5013451a65787e2e", places: [0, 1]}
     category: existing
@@ -2718,6 +2718,42 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
+    tokens: 51
+    places:
+      - {file: firmware/platforms/stm32/usb/include/stm32_usb/usb_cdc.hpp, lines: [20, 28]}
+      - {file: firmware/targets/stm32h723/src/clocks.hpp, lines: [7, 15]}
+    keys:
+      - {key: "b2a3c81ce6f1b4e5", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
+    tokens: 65
+    places:
+      - {file: firmware/platforms/stm32/usb/src/family/f4/usb_family.hpp, lines: [31, 48]}
+      - {file: firmware/platforms/stm32/usb/src/family/h7/usb_family.hpp, lines: [35, 52]}
+    keys:
+      - {key: "26a815fba7928f02", places: [0, 1]}
+    category: hardware-sequence
+    reason: "OTG core clock enable and reset pulse on each family's own RCC registers: RM0383 RCC registers RCC_AHB2RSTR/RCC_AHB2ENR (OTGFS) vs RM0468 RCC registers RCC_AHB1RSTR/RCC_AHB1ENR (USB1OTGHS); same steps, different registers and bits"
+  - kind: renamed
+    tokens: 96
+    places:
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [446, 453]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [447, 454]}
+    keys:
+      - {key: "b786a1390622a911", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
+    tokens: 66
+    places:
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [520, 537]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [534, 551]}
+    keys:
+      - {key: "66bede343fa8e17b", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
     tokens: 53
     places:
       - {file: firmware/platforms/stm32/usb/src/usb_lifecycle.cpp, lines: [63, 72]}
@@ -3015,39 +3051,12 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 51
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.hpp, lines: [7, 15]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.hpp, lines: [16, 24]}
-    keys:
-      - {key: "b2a3c81ce6f1b4e5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 50
     places:
       - {file: firmware/targets/stm32h723/src/m7b_bench.cpp, lines: [60, 67]}
       - {file: firmware/targets/stm32h723/src/m7b_bench.cpp, lines: [67, 74]}
     keys:
       - {key: "75af94ec9dc52150", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 96
-    places:
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [453, 460]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [454, 461]}
-    keys:
-      - {key: "b786a1390622a911", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 66
-    places:
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [527, 544]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [541, 558]}
-    keys:
-      - {key: "66bede343fa8e17b", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed

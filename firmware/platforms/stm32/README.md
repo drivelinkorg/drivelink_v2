@@ -14,7 +14,7 @@ Shared bare-metal and FreeRTOS platform layer for DriveLink STM32 targets
 | [`flash/`](flash/README.md) | H7 internal flash erase, program, ECC-checked reads and CRC unit for the loader's update engine | H723 loader |
 | `boot/` | Pure C++20 boot contract: versioned SRAM4 `HandoffBlock`, centralized `boot_policy`, app vector checks, the startup-guard reset after an update, `LedCode` patterns, checked `H723ClockPlan` | `native` & Arm targets |
 | `cortex_m7/` | Cortex-M7 bare-metal helpers: table-driven 16-region MPU & I/D-cache setup, D2/AXI/SRAM4 section macros & ECC flush, fault trampolines, vector-table jump | Arm Cortex-M7 targets |
-| [`usb/`](usb/README.md) | Pure C++20 USB connection lifecycle state machine (`UsbLifecycle`) | `native` & Arm targets |
+| [`usb/`](usb/README.md) | Pure C++20 USB connection lifecycle state machine (`UsbLifecycle`), and `UsbCdc`, the tinyusb CDC transport over it with a per-family file | `UsbLifecycle`: `native` & Arm targets; `UsbCdc`: Arm targets |
 | [`gpio/`](gpio/README.md) | Pin setup (alternate function, output, analog release) and BSRR writes by `hwcaps` pin code; per-family port clock | `native` & H723 application |
 | [`tim/`](tim/README.md) | TIM v2 PWM channels (shared timers, interrupt-masked OCxM force) and encoder counters, with per-line unit tables (H72x, F411); pure `tim_math` | `native` & H723 application |
 | [`iwdg/`](iwdg/README.md) | Independent watchdog start and feed over the family's instance; pure `iwdg_math` timeout setting | `native` & H723 application |
@@ -33,8 +33,9 @@ F411); the shared sources include it, never a family header. What differs
 between families sits in small per-family files the target selects by
 setting `DRIVELINK_STM32_FAMILY` (`h7` or `f4`) before adding the
 directories: `gpio/src/family/<family>/` (the port clock register),
-`iwdg/src/family/<family>/` (the IWDG instance) and
-`core_os/src/family/<family>/` (the DWT unlock and TIM5's clock enable).
+`iwdg/src/family/<family>/` (the IWDG instance),
+`core_os/src/family/<family>/` (the DWT unlock and TIM5's clock enable) and
+`usb/src/family/<family>/` (the OTG core, its power, clock, reset and IRQ).
 Per-line tables are named by their own variable (`DRIVELINK_STM32_TIM_UNITS`).
 No shared source has a family `#ifdef`.
 
@@ -45,7 +46,7 @@ memory map, linker scripts, executables and bench modes stay its own.
 
 ## Constraints
 
-- `boot/`, `usb/`, `tim/`'s `tim_math`, `i2c_v2/`'s `timing`, `spi_h7/`'s `spi_math` and `usart/`'s `usart_math` are pure C++20 with zero CMSIS, LL/HAL, FreeRTOS, or OS headers, and are unit-tested in `firmware/test/native/`. The TIM driver, the I2C and SPI masters, the USART driver and the GPIO helper are tested there on register models.
+- `boot/`, `usb/`'s `UsbLifecycle`, `tim/`'s `tim_math`, `i2c_v2/`'s `timing`, `spi_h7/`'s `spi_math` and `usart/`'s `usart_math` are pure C++20 with zero CMSIS, LL/HAL, FreeRTOS, or OS headers, and are unit-tested in `firmware/test/native/`. The TIM driver, the I2C and SPI masters, the USART driver and the GPIO helper are tested there on register models.
 - All first-party targets compile with `-Wall -Wextra -Werror`.
 - Third-party `vendor/` includes are added as `SYSTEM` headers and never patched.
 - Never name any file or directory `aux` (Windows reserves the name).
