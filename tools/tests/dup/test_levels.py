@@ -110,6 +110,18 @@ class ModelTest(unittest.TestCase):
         text = workflow.read_text(encoding='utf-8')
         self.assertIn(dup.MODEL_ID.replace('/', '--') + '-' + dup.MODEL_REVISION, text)
 
+    def test_workflow_pr_paths_skip_baseline_updates(self):
+        workflow = Path(dup.__file__).resolve().parents[1] / '.github' / 'workflows' / 'dup.yml'
+        data = dup.load_yaml(workflow)
+        triggers = data.get('on') or data.get(True) or {}
+        paths = triggers['pull_request']['paths']
+        patterns = [dup.glob_regex(pattern) for pattern in paths]
+        for should_run in ('.github/workflows/dup.yml', 'tools/dup.py', 'tools/dup/jscpd.json',
+                           'tools/dup/components.yaml', 'tools/tests/dup/test_levels.py'):
+            self.assertTrue(any(p.match(should_run) for p in patterns), should_run)
+        for should_skip in ('tools/dup/baseline.yaml', 'tools/dup/README.md'):
+            self.assertFalse(any(p.match(should_skip) for p in patterns), should_skip)
+
     def test_cache_root_follows_jscpd(self):
         cases = [({'JSCPD_CACHE_DIR': '/c', 'HOME': '/h'}, 'linux', Path('/c')),
                  ({'XDG_CACHE_HOME': '/x', 'HOME': '/h'}, 'linux', Path('/x/jscpd')),

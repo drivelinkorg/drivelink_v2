@@ -577,8 +577,10 @@ The two report levels run on a schedule and never fail on a copy:
 
 The presets are D-29 ([tools/dup/README.md](../tools/dup/README.md#near-miss-and-semantic-copies)).
 Each run writes its job summary and uploads its reports as `dup-nightly` or
-`dup-deep`. A pull request that changes `tools/dup.py`, `tools/dup/`, its
-tests or the workflow runs both levels, and posts nothing.
+`dup-deep`. A pull request that changes `tools/dup.py`, `tools/dup/jscpd.json`,
+`tools/dup/components.yaml`, its tests or the workflow runs both levels, and
+posts nothing (PRs that only update `tools/dup/baseline.yaml` run the `dup`
+gate in `ci.yml`, not `dup.yml`).
 
 **The tracking issue.** On `main`, each run rewrites its own section of the
 one open issue labelled `duplication-report` (it creates the label and the
