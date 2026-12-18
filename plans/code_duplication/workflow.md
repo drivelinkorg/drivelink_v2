@@ -47,11 +47,12 @@ yet is deferred to the [hardware checklist](../hardware-checklist.md).
   first (D-17).
 - No shims: every caller of the old copies moves to the shared code in the
   same PR, and the copies are deleted (D-17).
-- `tools/dup/baseline.yaml` changes only through `python tools/dup.py
-  update` (stale and out-of-date entries) and `accept` (a new copy). A new
-  entry has a category from design §6 and its reason; per-MCU hot-path
-  entries carry the measurement or the explicit reasoning, and temporary
-  entries carry an issue and an expiry condition (D-6, D-18).
+- Use `python tools/dup.py update` for stale and out-of-date entries and
+  `accept` for new or grown copies. To classify a known group that stays,
+  edit its category, reason and required category fields. The CLI manages
+  group keys, locations and membership. Per-MCU hot-path entries need a
+  measurement or explicit reasoning. Temporary entries need an issue and an
+  expiry condition (D-6, D-18, D-38).
 - Never edit generated outputs to remove a copy; change the generator or
   its definitions (D-7).
 - Agents act on duplication found by CI in their own task; they don't

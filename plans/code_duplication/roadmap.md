@@ -117,3 +117,20 @@ reduction phase follows.
 
 **Gate:** set per phase in its section. Firmware reductions put their
 bench checks in Part 2.
+
+---
+
+## X3 — Firmware components
+
+**Plan** [phase-x3.md](phase-x3.md).
+
+Firmware components outside `core_os/`. Share local PWM+DIR, quadrature
+and servo setup, aux channel setup and pure logic that agrees across the
+local and aux cascade PID modules. Resolve the other owned groups. X4 owns
+the reset-line adapters (D-37).
+
+Part 1 covers reductions, native tests and firmware size comparisons. Part 2
+covers the affected bare-board checks and ESP32-S3 sizes if still needed.
+
+X3 depends on X1b and can run alongside X2 and X6. Copies touching
+`aux_controller/` wait for aux 9b (#313).
