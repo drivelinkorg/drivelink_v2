@@ -100,6 +100,17 @@ motor = false
 console = { usb_serial = "5A7B000002", role = "aux-console" }
 images = ["aux-spi", "aux-i2c"]
 
+# The aux's motor and encoder pins on the M11 harness (aux_controller D-10, docs/bench.md
+# "H723 main with the S3 aux (M11)"): H723 pins wired to the aux's motor and encoder
+# GPIOs so its closed channels can be checked. The H723 never drives them. Declare them
+# only once wired and checked, on pins in no other table; aux_hil_bench.py --main h723
+# refuses closed-loop and motor until all four are declared.
+# [boards.aux.motor_roles]
+# motor_pwm = "PD0"     # <- aux GPIO1 motor PWM
+# motor_dir = "PD1"     # <- aux GPIO2 motor DIR
+# encoder_a = "PE7"     # <- aux GPIO6 encoder A
+# encoder_b = "PE8"     # <- aux GPIO7 encoder B
+
 [harness]
 # Harness pinout revision (design §12.5), or "none" for a bare board.
 revision = "v1"

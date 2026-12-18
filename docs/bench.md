@@ -1028,10 +1028,38 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --i2c-
 SPI runs at 10 MHz on the 1 kHz loop; I2C at 400 kHz on the 100 Hz loop, or
 at 100 kHz on the 50 Hz loop with the `i2c_100khz` aux image. The H723 runs
 `steady`, `hello`, `reset`, `reject`, `link-loss`, `request-cut`, `watchdog`,
-`sda-held`, `sda-release`, `scl-held` and `i2c-abort`. `link.aux` drives
+`sda-held`, `sda-release`, `scl-held`, `i2c-abort`, `closed-loop` and `motor`. `link.aux` drives
 PD10 open-drain and only holds it released, so when a case asks for an aux
 reset, press the aux EN button. For `i2c-abort`, hold the button across a
 few transfers. Ask before each run that drives pins.
+
+`closed-loop` and `motor` also run with the H723 main (aux_controller
+Phase 9b, D-10), as on the S3 main: `closed-loop` follows the
+[Phase 8c disarmed procedure](../plans/hardware-checklist.md#closed-loop-disarmed-follow-up-phase-8c)
+on SPI (10 MHz / 1 kHz) and on I2C at `--i2c-hz 100000` with the
+`i2c_100khz` aux image, at `--stack-bytes 4096` and `3072`; `motor` runs on
+SPI with `--motor-settings`. Ask before wiring these four lines, with power
+off, and check each for continuity:
+
+| WeAct H723 | S3 aux devkit | Signal |
+|---|---|---|
+| PD0 | GPIO1 | Aux motor PWM (H723 input) |
+| PD1 | GPIO2 | Aux motor DIR (H723 input) |
+| PE7 | GPIO6 | Aux encoder A (H723 input) |
+| PE8 | GPIO7 | Aux encoder B (H723 input) |
+
+Declare them in `[boards.aux.motor_roles]` (the commented block in
+[bench.example.toml](bench.example.toml)), on pins in no other table; the
+H723 never drives them. Both cases are refused until all four are declared,
+and the run's report records them as `motor_roles`. After the run, with the
+layout restored and the aux channels closed, the script asks you to confirm
+with a meter that the four pins read low.
+
+```powershell
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case closed-loop --stack-bytes 3072 --out build/hil/m11-spi-closed-3072
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --i2c-hz 100000 --case closed-loop --out build/hil/m11-i2c100-closed-4096
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case motor --motor-settings <settings.json> --out build/hil/m11-spi-motor
+```
 
 The I2C recovery report records `bus_errors` and `unit_resets` with its
 other I2C counters. SPI reports include `dma_errors`. For `reset` and
