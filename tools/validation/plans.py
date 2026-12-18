@@ -137,6 +137,24 @@ def plan_hil_unit(_jobs):
     ]
 
 
+def plan_dup(_jobs):
+    """The duplication tests, then the gate, with the pinned jscpd (tools/dup/README.md)."""
+    try:
+        program = workspace.require('dup.jscpd')
+    except workspace.WorkspaceError as error:
+        raise config.Unavailable(str(error)) from None
+    version = workspace.jscpd_version(program)
+    if version != workspace.JSCPD_VERSION:
+        raise config.Unavailable(f'{program} reports {version or "no version"}, not jscpd {workspace.JSCPD_VERSION}; '
+                                 f'{workspace.ITEMS["dup.jscpd"].install}')
+    py = config.python()
+    env = dict(os.environ, **{workspace.ITEMS['dup.jscpd'].variable: str(program)})
+    return [
+        config.Step('duplication tool tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/dup'], env=env),
+        config.Step('duplication gate', [py, 'tools/dup.py', 'gate', '--jscpd', str(program)]),
+    ]
+
+
 def plan_gen(jobs):
     toolchains.need_yaml()
     py = config.python()

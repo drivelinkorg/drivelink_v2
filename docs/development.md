@@ -293,6 +293,7 @@ python tools/doctor.py --set bench.inventory=/path/to/bench.local.toml --set stm
 | Arm GDB, OpenOCD and USB probe | `debug.arm_gdb`, `debug.openocd`, `debug.openocd_config`, `debug.probe_serial` | `DRIVELINK_ARM_GDB`, `DRIVELINK_OPENOCD`, `DRIVELINK_OPENOCD_CONFIG`, `DRIVELINK_DEBUG_PROBE_SERIAL` |
 | Inno Setup and WSL | `windows.iscc`, `wsl.distro`, `wsl.usbipd` | `DRIVELINK_ISCC`, `DRIVELINK_WSL_DISTRO`, `DRIVELINK_USBIPD` |
 | Cache overrides | `cache.ccache`, `cache.deps` | `DRIVELINK_CCACHE_BIN`, `DRIVELINK_DEPS_CACHE` |
+| jscpd for the duplication gate | `dup.jscpd` | `DRIVELINK_JSCPD` |
 
 | Launcher profile | Environment |
 |---|---|
@@ -324,6 +325,7 @@ One script holds the list of checks and their commands. CI calls it with `--only
 |---|---|---|
 | `guide` | Guide unit tests (`guide/tests/test_build.py`), `tools/guide.py build` (prepare + Astro/Starlight build + Pagefind), and `tools/guide.py check` (links, anchors, alt text, duplicate IDs including SVG `<defs>`, local assets, apt path collisions) | Python 3 with PyYAML, Node 22 (`node`/`npm`), and `guide/node_modules` (`npm --prefix guide ci`) |
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
+| `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then `tools/dup.py gate`: jscpd's exact and renamed copies against `tools/dup/baseline.yaml` ([Duplication gate](#duplication-gate-toolsduppy)). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`, `DRIVELINK_JSCPD`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
 | `gen` | `gen.py --check`, `vendor.py --check`, `tools/hwcaps/gen.py --check`, `version.py --check` (every consumer names the root `VERSION`), the generator tests (`tools/gen/tests`, `tools/hwcaps/tests`), the script's own tests (`tools/tests`), `protocol.py`, the GUI `Theme` (`gen_theme.py --check` and its tests), the third-party notices (`gen_notices.py --check` for the GUI, the firmware and the CLI and agent packages' `host/notices/`, and its tests) | The Python that runs the script |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: explicitly named MSYS2 UCRT64 GCC 16.2 and Qt CMake/CTest/Ninja, isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake/CTest and Ninja from `PATH` |
 | `aux-native` | Configure, build and ctest of `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, and the S3 target's board files (against the generated aux boards) and pure helpers | The same tools as `native` |
@@ -386,7 +388,7 @@ A change under `.github/`, `tools/validate.py`, `tools/validation/` or `tools/ci
 - Run the check closest to the change with `--only`, using the table below. CI runs the same checks.
 - Before pushing, run `python tools/validate.py affected`: exactly the checks CI will select for the branch, minus what this PC can't run. Checks that already passed on unchanged inputs are reused, so the `--only` runs cost nothing again. `quick` is a fixed set and is no longer the pre-push step.
 
-`gen` always runs in CI; `native` too, unless the change is only docs or guide.
+`gen` always runs in CI; `native` too, unless the change is only docs or guide. `dup` runs for any change to code jscpd scans; a new copy fails it ([Duplication gate](#duplication-gate-toolsduppy)).
 
 | What changes | Checks to iterate with besides `gen` and `native` |
 |---|---|
@@ -494,6 +496,73 @@ physical gate and the recovery procedure are in [bench.md](bench.md#hil-runner-a
   `validate.py` also appends a Markdown table of selected checks and per-step
   timings to `$GITHUB_STEP_SUMMARY`.
 
+## Duplication gate (`tools/dup.py`)
+
+[jscpd](https://github.com/kucherenko/jscpd) 5.4.4 finds copied code at 50
+tokens and 5 lines or more (D-22). `tools/dup.py` joins its pairs into copy
+groups, tags every place with its component (`tools/dup/components.yaml`)
+and compares the groups with `tools/dup/baseline.yaml`, one entry per group.
+The matching rules, the report files and the baseline format are in
+[tools/dup/README.md](../tools/dup/README.md); the design is
+[plans/code_duplication/design.md](../plans/code_duplication/design.md).
+
+```text
+python tools/validate.py --only dup     # the tests, then the gate (what CI runs)
+python tools/dup.py gate                # exit 1 on a new, grown or stale copy
+python tools/dup.py nightly             # adds near-miss copies; reports only
+python tools/dup.py deep                # adds semantic copies; reports only
+python tools/dup.py update              # refresh the baseline after a move, rename or removal
+python tools/dup.py accept FILE:LINE --category CATEGORY --reason "why"
+```
+
+The reports go to `build/dup/<level>/`: `dup-report.txt` (read this first),
+`dup-report.json`, `summary.md`, and jscpd's JSON and SARIF.
+
+**The PR gate** covers exact and renamed copies (same tokens, or same
+structure with renamed identifiers). It fails on:
+
+- **a new copy**, or a new place of a known copy: remove the copy, usually by
+  moving it to a shared function or library, or `accept` it with a category
+  below;
+- **a grown copy** (more tokens than its entry): the same choices;
+- **a stale entry** (a place the baseline holds that is no longer copied): run
+  `update`.
+
+A known copy whose lines moved, whose file was renamed or whose comments
+changed passes as out of date; `update` refreshes it. The failure names each
+place and the command that fixes it.
+
+**How the baseline changes.** Only `tools/dup.py` writes it: `update` after a
+move, rename or removal, `accept` for a copy that stays, and once,
+`update --init`, which recorded the copies the repo had when the gate started
+as `existing`. In a review, a baseline diff that adds an entry is a copy the
+PR keeps on purpose, so its category and reason are part of the review.
+Edit by hand only a group's category and its fields.
+
+**Acceptable duplication.** A copy may stay, as a baseline entry with its
+category, when it is one of these:
+
+| Category | When | Needs |
+|---|---|---|
+| `per-mcu-hot-path` | Per-MCU hot-path code, where sharing it would break a measured performance, memory or build constraint, or where the entry states the reasoning explicitly. "Shared code is slower" is never assumed | `reason` and `measurement` (the measured constraint, or the explicit reasoning) |
+| `test-arrange` | Test arrange blocks that read better inline than behind a helper | `reason` |
+| `coincidental` | Code that looks alike but changes for different reasons and would drift apart again | `reason` |
+| `independent-implementation` | A test oracle or reference model that must not share code with what it checks | `reason` |
+| `hardware-sequence` | Register or bus sequences a datasheet or reference manual dictates | `reason`, naming the document section |
+| `disproportionate-cost` | Sharing would add complexity out of proportion to the copy, or a resource overhead that is verified, or expected and substantial | `reason` |
+| `temporary` | Allowed only until an expiry condition | `reason`, `issue` (the tracking issue URL) and `expires` (a date, `YYYY-MM-DD`, or an event such as "when phase X merges") |
+
+`existing` marks the copies recorded by `update --init` that nobody has
+reviewed yet; `accept` never sets it. The nightly and deep runs list
+`temporary` entries whose date has passed; the gate never fails on a date,
+so a deadline never blocks an unrelated PR.
+
+**Components.** Copies that cross components usually belong in a shared
+library; the reports list them first. A pair of folders whose likeness is
+expected (two implementations of one interface, say) can be listed under
+`isolated` in `components.yaml` with a reason, and jscpd then skips copies
+between them.
+
 ## Version (`VERSION`)
 
 The root `VERSION` (semver) is the one version of the repository.
@@ -542,10 +611,12 @@ upgrades anything.
 | `ros-deb` | `base` plus Bloom, rosdep, Debian packaging tools and the ROS build dependencies (`hardware_interface`, `controller_manager_msgs`, `diagnostic_msgs`, `pluginlib`, `rclcpp_lifecycle`). Any additional Build-Depends from the generated control file are installed on demand | `ros-deb` |
 | `arm` | `base` plus pinned Arm GNU Toolchain `14.3.rel1` in `/opt/arm-gnu-toolchain-14.3.rel1` (`x86_64` and `aarch64`) | `fw-h723` (`amd64`-only in CI) |
 | `guide` | `python3`, `python3-yaml`, `ca-certificates` (plus Node 22 / `npm` check for the Astro 5 + Starlight guide) | `guide` (local and CI) |
+| `dup` | `python3`, `pipx`, `ca-certificates`, then the pinned jscpd 5.4.4 through pipx (in `/opt/pipx`, the program in `/usr/local/bin/jscpd`) | `dup` (local; CI installs jscpd with pip) |
 
 ```bash
 wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh host
 wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh ros    # the ros check (H4a)
+wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh dup    # jscpd for the dup check
 ```
 
 `sh tools/setup_linux.sh --check <profile>` only reports what is missing; `host-linux`
@@ -584,6 +655,7 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
 - `firmware` runs `fw-s3-hil-app` in the `espressif/idf:v5.5.2` container; `aux-s3` (both S3 aux boards) runs in its own job in the same container; `firmware-package` runs `fw-s3-package` in the same container, the zero-warning builds and packages of all three images one after another (git marked safe, so the version has its `+g<sha7>`), with the packager's size check on each app, and uploads `drivelink-firmware` (each image's folder and zip). `guide-preview` and `apt-publish` give the guide's web flasher the generic (`esp32s3`) package. (`fw-s3`, `fw-s3-r8-xip` and `fw-s3-r2-xip`, one image each, remain in `tools/validate.py` for local iteration.)
 - `fw-h723` runs `fw-h723` and `fw-h723-package` in the prebuilt `amd64`-only `arm` container (`ubuntu:26.04` + `tools/setup_linux.sh arm`, verified via `--check arm`).
 - `fixture` runs `fixture` in the same prebuilt `amd64`-only `arm` container (with Pico SDK `2.2.0` installed by `tools/setup_linux.sh arm`).
+- `dup` runs `dup` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-dev.txt` (jscpd 5.4.4 from PyPI). It appends `summary.md` to the job summary, uploads jscpd's SARIF to code scanning (`github/codeql-action/upload-sarif`, category `jscpd`; the only job with `security-events: write`) and the reports as `dup-reports`, also when the gate fails.
 - `release` runs only on a pushed `v*` tag, after every other job (including `ros`, `aux-s3` and `fw-h723`) passed; it
   and `apt-publish` are the only jobs with `contents: write` (see "Version" for what it checks and
   publishes).

@@ -3,8 +3,8 @@
 # (Ubuntu 26.04: the WSL distro, the ubuntu:26.04 CI containers; the `agent`
 # profile also on Ubuntu 24.04, where CI builds the packages without the GUI).
 #
-#   sudo sh tools/setup_linux.sh [base|agent|host|ros|ros-deb|guide|arm] (default: host)
-#   sh tools/setup_linux.sh --check [base|agent|host|ros|ros-deb|guide|arm] report missing packages
+#   sudo sh tools/setup_linux.sh [base|agent|host|ros|ros-deb|guide|arm|dup] (default: host)
+#   sh tools/setup_linux.sh --check [base|agent|host|ros|ros-deb|guide|arm|dup] report missing packages
 #
 #   base  compilers, CMake, Ninja, ccache, Python 3 and PyYAML: the generator and
 #         firmware native tests (CI job native-tests)
@@ -25,6 +25,9 @@
 #   arm   base plus curl/xz-utils, the pinned Arm GNU Toolchain 14.3.rel1
 #         (GCC 14.3.1, arm-none-eabi) in /opt/arm-gnu-toolchain-14.3.rel1, and
 #         the pinned Raspberry Pi Pico SDK 2.2.0 in /opt/pico-sdk-2.2.0.
+#   dup   pipx and the pinned jscpd 5.4.4 for the duplication gate
+#         (validate.py dup, tools/dup.py): pipx installs it for every user,
+#         in /opt/pipx with the program in /usr/local/bin.
 #
 # Packages already installed are skipped; nothing is removed or upgraded.
 # ci.yml holds no package list; tools/ci.Dockerfile and tools/ros.Dockerfile
@@ -74,7 +77,8 @@ ros-$distro-diagnostic-msgs ros-$distro-pluginlib ros-$distro-rclcpp-lifecycle"
         ;;
     guide) wanted="python3 python3-yaml ca-certificates" ;;
     arm) wanted="$base curl xz-utils" ;;
-    *) echo "usage: $0 [base|agent|host|ros|ros-deb|guide|arm]" >&2; exit 2 ;;
+    dup) wanted="python3 pipx ca-certificates" ;;
+    *) echo "usage: $0 [base|agent|host|ros|ros-deb|guide|arm|dup]" >&2; exit 2 ;;
 esac
 
 arm_version="14.3.rel1"
@@ -98,6 +102,14 @@ pico_sdk_ok() {
     grep -q "PICO_SDK_VERSION_REVISION 0" "$pico_dir/pico_sdk_version.cmake"
 }
 
+jscpd_version="5.4.4"
+jscpd_bin="/usr/local/bin/jscpd"
+
+jscpd_ok() {
+    [ -x "$jscpd_bin" ] || return 1
+    [ "$("$jscpd_bin" --version 2>/dev/null)" = "jscpd $jscpd_version" ]
+}
+
 missing=""
 for package in $wanted; do
     if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed'; then
@@ -110,6 +122,12 @@ if [ -z "$missing" ]; then
         if [ "$check" -eq 1 ] || [ "$(id -u)" -ne 0 ]; then
             echo "setup_linux.sh: missing Arm GNU Toolchain $arm_version or Pico SDK $pico_version" >&2
             echo "setup_linux.sh: run as root: sudo sh tools/setup_linux.sh arm" >&2
+            exit 1
+        fi
+    elif [ "$profile" = dup ] && ! jscpd_ok; then
+        if [ "$check" -eq 1 ] || [ "$(id -u)" -ne 0 ]; then
+            echo "setup_linux.sh: missing jscpd $jscpd_version at $jscpd_bin" >&2
+            echo "setup_linux.sh: run as root: sudo sh tools/setup_linux.sh dup" >&2
             exit 1
         fi
     else
@@ -213,6 +231,16 @@ if [ "$profile" = arm ] && ! pico_sdk_ok; then
         exit 1
     fi
     echo "setup_linux.sh: installed Pico SDK $pico_version at $pico_dir"
+fi
+
+if [ "$profile" = dup ] && ! jscpd_ok; then
+    # Every user's install (pipx --global is not in Ubuntu 24.04's pipx).
+    PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install --force "jscpd==$jscpd_version"
+    if ! jscpd_ok; then
+        echo "setup_linux.sh: $jscpd_bin is not jscpd $jscpd_version" >&2
+        exit 1
+    fi
+    echo "setup_linux.sh: installed jscpd $jscpd_version at $jscpd_bin"
 fi
 
 if [ "$profile" = guide ] && { ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; }; then

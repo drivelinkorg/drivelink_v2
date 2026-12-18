@@ -1,0 +1,25 @@
+# Components for tools/dup.py (design §3 of plans/code_duplication).
+#
+# components: a path prefix (ending in /) and its component name. A file
+# belongs to the component of its longest matching prefix. A `*` stands for
+# one folder and makes one component per folder; `*` in the name is that
+# folder. Every scanned file must belong to exactly one component
+# (tools/tests/dup checks it).
+#
+# isolated: folder pairs that cannot share code, each with a reason
+# (design §6). dup.py passes them to jscpd as skipIsolated, so copies
+# between them are not reported.
+components:
+  aux_controller/: aux_controller
+  firmware/components/*/: "*"
+  firmware/platforms/*/: platforms/*
+  firmware/targets/*/: targets/*
+  firmware/test/: firmware/test
+  fixture/: fixture
+  guide/: guide
+  host/*/: host/*
+  hwcaps/: hwcaps
+  protocol/: protocol
+  tools/: tools
+
+isolated: []

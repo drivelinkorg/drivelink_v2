@@ -35,6 +35,7 @@ CI_JOBS = {
                                    inputs=('tools/apt_repo.py', 'tools/package_fw.py', 'guide/screenshots.json'),
                                    pr_checks=False),
     'hil-unit': config.CiJob(('hil-unit',)),
+    'dup': config.CiJob(('dup',)),
     'native-tests': config.CiJob(('gen', 'native', 'aux-native')),
 }
 

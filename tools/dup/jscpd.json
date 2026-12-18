@@ -1,0 +1,26 @@
+{
+  "format": ["c", "c-header", "cpp", "cpp-header", "python", "typescript", "javascript", "astro"],
+  "formatsExts": "javascript:js,mjs,cjs,qml;cpp:cpp,cc,cxx;cpp-header:hpp,hh,hxx;c:c;c-header:h",
+  "mode": "weak",
+  "ignoreIdentifiers": "consistent",
+  "minTokens": 50,
+  "minLines": 5,
+  "ignore": [
+    "vendor/**",
+    "guide/vendor/**",
+    "**/node_modules/**",
+    "**/build/**",
+    "**/dist/**",
+    "firmware/test/native/third_party/**",
+    "protocol/include/drivelink/protocol/gen/**",
+    "hwcaps/include/drivelink/hwcaps/gen/**",
+    "hwcaps/boards/*.cpp",
+    "hwcaps/mcus/*.cpp",
+    "host/gui/theme/Theme.qml",
+    "host/data/planning.json",
+    "tools/tests/dup/data/**"
+  ],
+  "reporters": ["json", "sarif"],
+  "absolute": false,
+  "gitignore": true
+}

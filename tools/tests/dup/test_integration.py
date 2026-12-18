@@ -1,0 +1,123 @@
+"""tools/dup.py with the real jscpd on a small tree (data/tree): one exact and one renamed copy.
+
+The tree is copied to a temporary folder with the repo's jscpd.json. CI and
+`validate.py --only dup` always run this test; elsewhere it is skipped, with
+the install command, when the pinned jscpd is missing.
+"""
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import dup  # noqa: E402
+from validation import workspace  # noqa: E402
+
+TREE = Path(__file__).resolve().parent / 'data' / 'tree'
+CI = bool(os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS'))
+
+
+def find_jscpd():
+    """The pinned jscpd, or the reason it can't be used here."""
+    try:
+        program = dup.jscpd_program()
+    except dup.DupError as error:
+        return None, str(error)
+    version = workspace.jscpd_version(program)
+    if version != workspace.JSCPD_VERSION:
+        return None, (f'{program} reports {version or "no version"}, not jscpd {workspace.JSCPD_VERSION}; '
+                      f'{workspace.ITEMS["dup.jscpd"].install}')
+    return program, ''
+
+
+class RealJscpdTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.program, problem = find_jscpd()
+        if cls.program is None:
+            if CI:
+                raise AssertionError(f'jscpd is required in CI: {problem}')
+            raise unittest.SkipTest(problem)
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        settings = self.root / dup.DUP_DIR
+        settings.mkdir(parents=True)
+        shutil.copy(dup.ROOT / dup.DUP_DIR / dup.CONFIG, settings / dup.CONFIG)
+        shutil.copy(TREE / dup.COMPONENTS, settings / dup.COMPONENTS)
+        self.add('src/alpha/filter.cpp', 'src/beta/filter_copy.cpp')
+
+    def add(self, *files):
+        for name in files:
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(TREE / name, self.root / name)
+
+    def run_dup(self, *argv):
+        out = io.StringIO()
+        with mock.patch('sys.stderr', new_callable=io.StringIO) as err:
+            code = dup.main([*argv, '--root', str(self.root), '--jscpd', str(self.program)], out=out)
+        return code, out.getvalue() + err.getvalue()
+
+    def report(self):
+        return json.loads((self.root / dup.OUT_DIR / 'gate' / dup.JSON_OUT).read_text(encoding='utf-8'))
+
+    def test_exact_and_renamed_copies_against_one_baseline_entry(self):
+        code, text = self.run_dup('update', '--init')
+        self.assertEqual(code, 0, text)
+        entries = dup.load_baseline(dup.Paths(root=self.root))
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].kind, 'exact')
+        self.assertEqual([place.file for place in entries[0].places], ['src/alpha/filter.cpp', 'src/beta/filter_copy.cpp'])
+        self.assertTrue(entries[0].keys[0][0], 'the exact copy has a SARIF key')
+
+        self.add('src/alpha/scale.py', 'src/beta/gain.py')
+        code, text = self.run_dup('gate')
+        self.assertEqual(code, 1, text)
+        self.assertIn('new: a new copy, renamed', text)
+        self.assertIn('src/alpha/scale.py:1-10', text)
+        self.assertIn('src/beta/gain.py:1-10', text)
+        groups = {group['kind']: group for group in self.report()['groups']}
+        self.assertEqual(groups['exact']['state'], 'known')
+        self.assertEqual(groups['renamed']['state'], 'new')
+        self.assertTrue(groups['renamed']['keys'][0]['key'], 'the renamed copy has a SARIF key')
+        self.assertTrue(groups['renamed']['cross_component'])
+        for name in (dup.SARIF_REPORT, dup.TEXT_REPORT, dup.SUMMARY):
+            self.assertTrue((self.root / dup.OUT_DIR / 'gate' / name).is_file(), name)
+
+        code, text = self.run_dup('accept', 'src/beta/gain.py:3', '--category', 'coincidental',
+                                  '--reason', 'two unrelated scalers')
+        self.assertEqual(code, 0, text)
+        code, text = self.run_dup('gate')
+        self.assertEqual(code, 0, text)
+        self.assertIn('0 new, 0 grown, 0 stale, 0 out of date, 2 known', text)
+
+        # A renamed file keeps its key: out of date, and update refreshes the entry.
+        (self.root / 'src/beta/filter_copy.cpp').rename(self.root / 'src/beta/filter_moved.cpp')
+        code, text = self.run_dup('gate')
+        self.assertEqual(code, 0, text)
+        self.assertIn('1 out of date', text)
+        code, text = self.run_dup('update')
+        self.assertEqual(code, 0, text)
+        code, text = self.run_dup('gate')
+        self.assertIn('2 known', text)
+
+        # Deleting one side leaves the entry stale until update.
+        (self.root / 'src/beta/filter_moved.cpp').unlink()
+        code, text = self.run_dup('gate')
+        self.assertEqual(code, 1, text)
+        self.assertIn('1 stale', text)
+        self.assertEqual(self.run_dup('update')[0], 0)
+        code, text = self.run_dup('gate')
+        self.assertEqual(code, 0, text)
+        self.assertIn('1 known', text)
+
+
+if __name__ == '__main__':
+    unittest.main()

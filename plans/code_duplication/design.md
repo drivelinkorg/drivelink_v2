@@ -59,7 +59,7 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 | `tools/dup/components.yaml` | Path prefixes → component names for the cross-component tags, and the isolated folder pairs with their reasons (§3) |
 | `tools/dup/README.md` | The commands and file formats |
 
-## 3. What is scanned and how (D-7, D-8, D-9)
+## 3. What is scanned and how (D-7, D-8, D-9, D-22)
 
 - **Formats**: C, C++ and their headers, Python, TypeScript, JavaScript,
   Astro, and QML (`.qml` mapped to the `javascript` tokenizer, since jscpd
@@ -70,9 +70,8 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
   `docs/protocol/` pages). Generated code changes only through its generator.
 - **Detection**: mode `weak` (whitespace and comments ignored);
   `ignoreIdentifiers: consistent` for renamed copies (a name must map to one
-  name on the other side); minimum size starting at 50 tokens and 5 lines.
-  X1a compares a few sizes on this repo and records the one it picks as a
-  decision with the counts.
+  name on the other side); minimum size 50 tokens and 5 lines (D-22, chosen
+  in X1a over 30 and 80 tokens on this repo's counts).
 - **Components**: `components.yaml` names the components, for example each
   `firmware/components/<name>`, `firmware/platforms/<name>`,
   `firmware/targets/<name>`, `host/<area>`, `protocol`, `aux_controller`,
@@ -96,32 +95,45 @@ settings as CI; `tools/dup.py update` and `accept` change the baseline
 (§5). The baseline covers the gate's kinds only; the near-miss and semantic
 copies of the other levels are reported, not gated.
 
-## 5. The PR gate (D-18, D-20)
+## 5. The PR gate (D-18, D-20, D-23)
 
 jscpd's own baseline stores only token fingerprints and counts, and no
 report exposes them, so a reason can't be tied to its entries. `dup.py`
 keeps its own baseline instead.
 
-- **Baseline**: `tools/dup/baseline.yaml`, one entry per known copy:
-  - the key: jscpd's SARIF `jscpdCloneHash/v1`, a hash of both copies'
-    whole lines, independent of paths and of which copy comes first;
-  - both files and line ranges (forward-slash paths), the kind and the
-    token count;
+- **Groups**: jscpd reports a group of three or more copies as pairs that
+  share one copy (§12). `dup.py` joins the pairs into groups: two places
+  with the same file and lines are one place, and a pair joins its two
+  places. A group of two copies is one pair.
+- **Baseline**: `tools/dup/baseline.yaml`, one entry per known group:
+  - its places: files and line ranges (forward-slash paths);
+  - the keys: jscpd's SARIF `jscpdCloneHash/v1` of each of its pairs (a
+    hash of both copies' whole lines, independent of paths and of which
+    copy comes first), with the two places each pair joins;
+  - the kind and the largest pair's token count;
   - the category (§6) and the reason;
   - a measurement or explicit reasoning for per-MCU hot-path copies, and
     an issue and expiry condition for temporary ones.
-- **Matching** (one jscpd run with the JSON and SARIF reporters):
-  - a scanned copy whose key is in the baseline is known;
-  - a copy with an unknown key that overlaps an entry's file pair and
-    lines, with no more tokens than recorded, is known but out of date:
-    the gate passes and says so (an edit inside a copy changes its key);
-  - anything else is new, or grown when it overlaps an entry with more
-    tokens: the gate fails;
-  - an entry that nothing matches is stale: the gate fails, so a removed
-    copy leaves the baseline in the same PR and can't come back unnoticed.
+- **Matching** (one jscpd run with the JSON and SARIF reporters), place by
+  place:
+  - a scanned place is known when it has an entry place's file and
+    overlapping lines, or when one of its pairs has a key the entry holds
+    (the other place of that pair then moved: a rename or lines added
+    above it);
+  - a group whose places are all known, with no more tokens than
+    recorded, passes: known when its keys and places are unchanged, out of
+    date otherwise (an edit inside a copy changes its key), and the gate
+    says so;
+  - a group with a place the entry doesn't hold is new (a new copy of
+    known code), a group with no entry is new, and a group with more
+    tokens than its entry is grown: the gate fails;
+  - an entry place that nothing matches is stale, and so is an entry
+    with no group: the gate fails, so a removed copy leaves the baseline
+    in the same PR and can't come back unnoticed.
 - **Commands**:
-  - `tools/dup.py update` drops stale entries and refreshes out-of-date
-    ones (key, lines, tokens), keeping their category and reason;
+  - `tools/dup.py update` drops stale places, and an entry left with
+    fewer than two, and refreshes out-of-date ones (places, keys, tokens),
+    keeping their category and reason;
   - `tools/dup.py accept` adds a new copy with its category, reason and
     the fields its category needs. Accepting duplication is therefore a
     visible baseline change that review sees. There are no inline
@@ -295,7 +307,8 @@ From jscpd's source (`rust/crates/cpd-reporter/src/baseline.rs`,
 - **SARIF** gives each copy `partialFingerprints["jscpdCloneHash/v1"]`
   (also `properties.clone_hash`): a 16-hex hash of both copies' whole
   lines, independent of their order. Copy A is the result's location and
-  copy B its `relatedLocations[0]`. This is the key `dup.py` uses (D-18).
+  copy B its `relatedLocations[0]`. This is the key `dup.py` uses (D-18,
+  D-23).
   The codeclimate fingerprint mixes that hash with a path and line, so it
   isn't stable.
 - **Config file**: camelCase keys, unknown keys not rejected. `skipIsolated`
@@ -310,14 +323,44 @@ From jscpd's source (`rust/crates/cpd-reporter/src/baseline.rs`,
   arm64 (manylinux 2.17 and 2.34, musllinux 1.2) and macOS. The wheel
   installs the `jscpd` and `cpd` executables and no Python package.
 
-**Open, for X1a** (a run on this repo; recorded here with the result):
-- whether the SARIF key stays the same when only whitespace or comments
-  change inside a copy (whole lines are hashed);
-- whether the extension mapping works from the config file for `.qml`, and
-  how noisy QML scanned as JavaScript is;
-- that renamed copies get a SARIF key like exact ones;
-- the minimum size;
-- the gate's run time on the whole repo.
+**Settled in X1a** (jscpd 5.4.4 from PyPI on Linux x64, run on `main` at
+`3a69632` with a draft config: §3's formats and exclusions, `mode: weak`,
+`ignoreIdentifiers: consistent`, 50 tokens and 5 lines; and on a scratch
+tree of three copies of one function, 2026-12-17):
+- **Renamed copies get a key.** Every SARIF result has
+  `jscpdCloneHash/v1`, for `jscpd/duplicate-code` (exact) and
+  `jscpd/renamed-code` alike: 1457 results on the repo (227 exact, 1230
+  renamed), each with a key; 1450 distinct keys, so a few copy pairs share
+  one.
+- **The key changes with any whitespace or comment edit inside a copy**,
+  even though the copy is still found with the same token count:
+  re-indenting a line, changing a comment's text, deleting a comment, and
+  adding a blank or comment line each gave a new key. Restoring the text
+  gave the old key back. Moving a copy down the file (lines added above it)
+  and renaming its file kept the key. Two runs give byte-identical SARIF.
+  The gate's "out of date" rule (§5) is what keeps these edits passing.
+- **jscpd reports a group of three or more copies as pairs that share one
+  copy** (the first it finds), not as every pair: copies A, B and C give
+  A–B and A–C. Deleting or renaming A makes jscpd report B–C instead, a
+  pair with a key and file pair the baseline has never seen. On the repo,
+  133 copies are the shared side of more than one pair (up to 27 pairs).
+- **`.qml` maps from the config file**: `"formatsExts":
+  "javascript:js,mjs,cjs,qml;..."` raises the JavaScript sources from 4 to
+  72 files. QML gives 34 copies (29 renamed, 5 exact), mostly real repeats
+  in `host/gui/app/` (plot panels in `TunePage.qml`, a checkbox style in
+  `AgentTab.qml` and `OtaDialog.qml`, popovers in `Shell.qml`); the
+  smallest are runs of property bindings. Not noisy.
+- **Astro** files are split: the frontmatter counts as `astro` and the
+  markup as `html` (19 files each); the 22 Astro copies are in the markup.
+- **Generated outputs outside `gen/` folders**: `hwcaps/boards/*.cpp`,
+  `hwcaps/mcus/*.cpp` (from `tools/hwcaps/gen.py`) and
+  `host/gui/theme/Theme.qml` (from `gen_theme.py`) carry a "do not edit"
+  header and are excluded with the other generated outputs (§3, D-7).
+  `firmware/test/native/third_party/` (doctest) is vendored and excluded.
+- **Run time**: the whole repo (1043 files, 2.0 million tokens) scans in
+  under a second (0.6 s reported, 0.9 s wall, 4 cores).
+- **Minimum size**: 50 tokens and 5 lines (D-22). Pairs at 30, 50 and 80
+  tokens: 4369, 1457 and 403 (14.5%, 5.8% and 2.1% of lines duplicated).
 
 **Open, for X1b**:
 - the run time and memory of the nightly and deep levels on a hosted

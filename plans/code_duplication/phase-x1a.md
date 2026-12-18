@@ -4,7 +4,7 @@ Builds the `dup` PR gate: jscpd 5.4.4 pinned and found on every platform,
 `tools/dup.py` with its own baseline, the reports for agents and the user,
 the `dup` validate check and its CI job, and the first baseline of
 today's copies. Design: [design.md](design.md) §2–§7 and §12. Decisions:
-D-1, D-3, D-6 to D-10, D-18 to D-21 in [decisions.md](decisions.md).
+D-1, D-3, D-6 to D-10, D-18 to D-23 in [decisions.md](decisions.md).
 Agreed with the user on 2026-12-18.
 
 ## Starting
@@ -28,16 +28,20 @@ Agreed with the user on 2026-12-18.
 
 ## The baseline format
 
-`tools/dup/baseline.yaml` (D-18):
+`tools/dup/baseline.yaml` (D-18, D-23):
 
 ```yaml
 version: 1
-copies:
-  - key: 0f3a9c41d2b7e865          # SARIF partialFingerprints["jscpdCloneHash/v1"]
-    kind: renamed                  # exact | renamed
-    tokens: 118
-    a: {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [20, 33]}
-    b: {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [19, 41]}
+groups:
+  - kind: renamed                  # exact | renamed
+    tokens: 118                    # the largest pair's
+    places:
+      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [20, 33]}
+      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [19, 41]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [30, 44]}
+    keys:                          # SARIF partialFingerprints["jscpdCloneHash/v1"]
+      - {key: 0f3a9c41d2b7e865, places: [0, 1]}
+      - {key: 7b6be05c67f50450, places: [0, 2]}
     category: existing
     reason: ""                     # required for every category but existing
     # per-mcu-hot-path: measurement (or explicit reasoning)
@@ -47,19 +51,27 @@ copies:
 - Categories (design §6): `existing`, `per-mcu-hot-path`, `test-arrange`,
   `coincidental`, `independent-implementation`, `hardware-sequence`,
   `disproportionate-cost`, `temporary`.
-- `a`/`b` are ordered by path, forward slashes, repo-relative. Entries are
-  sorted (by `a.file`, `a.lines`, then key) so diffs stay small.
-- Two copy pairs with identical text share a key; matching counts them.
-- Adjust field names if step 1 finds a reason; record any change in the PR.
+- Groups come from jscpd's pairs: places with the same file and lines are
+  one place, and a pair joins its two places (design §5).
+- Paths are repo-relative with forward slashes. Places are sorted by file
+  and lines, keys by key, and groups by their first place, so diffs stay
+  small.
+- Adjust field names if a later step finds a reason; record any change in
+  the PR.
 
-Matching, for the gate's kinds (exact, renamed):
-1. Key match: known.
-2. Unknown key, same file pair, both ranges overlapping an unmatched
-   entry's ranges, tokens ≤ the entry's: known, out of date (passes,
-   reported).
-3. Same overlap with more tokens: grown (fails).
-4. Anything else: new (fails).
-5. An entry left unmatched: stale (fails).
+Matching, for the gate's kinds (exact, renamed), place by place:
+1. A scanned place is known when it has an entry place's file and
+   overlapping lines, or when one of its pairs has a key the entry holds
+   (the pair's other place then moved).
+2. All places known, keys and places unchanged, tokens ≤ the entry's:
+   known.
+3. All places known but a key, a range or a path changed, tokens ≤ the
+   entry's: known, out of date (passes, reported).
+4. Tokens above the entry's: grown (fails).
+5. A place the entry doesn't hold, or a group no entry matches: new
+   (fails).
+6. An entry place nothing matches, or an entry no group matches: stale
+   (fails).
 
 ## Part 1 — cloud session
 
@@ -113,13 +125,15 @@ of a step or when stopping.
    component.
 5. **`tools/dup.py` core.**
    - Run jscpd for a level into `build/dup/<level>/`.
-   - Join JSON duplicates with SARIF results by file pair and lines.
+   - Join JSON duplicates with SARIF results by file pair and lines, then
+     join the pairs into groups (D-23).
    - Tag components.
    - Match against the baseline (above).
    - `gate` exits 1 on new, grown or stale copies, printing each with both
      `file:lines` ranges and the command that fixes it.
-   - `update` drops stale entries and refreshes out-of-date ones (key,
-     lines, tokens), keeping category and reason.
+   - `update` drops stale places (and entries left with fewer than two)
+     and refreshes out-of-date ones (places, keys, tokens), keeping
+     category and reason.
    - `accept <file:line>` adds a new copy with `--category`, `--reason` and
      the fields the category needs; it refuses `existing`.
    - `nightly` and `deep` are presets for X1b: the near-miss and semantic
@@ -129,7 +143,8 @@ of a step or when stopping.
    Tests (`tools/tests/dup/`, canned jscpd JSON and SARIF under a `data/`
    folder):
    - joining and component tags;
-   - each matching outcome: known, out of date, grown, new, stale;
+   - each matching outcome: known, out of date, grown, new, stale,
+     including a renamed file and a removed copy in a group of three;
    - duplicate keys;
    - `update`;
    - `accept`, including its refusals;

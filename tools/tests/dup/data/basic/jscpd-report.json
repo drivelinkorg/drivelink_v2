@@ -1,0 +1,273 @@
+{
+ "duplicates": [
+  {
+   "format": "cpp",
+   "lines": 11,
+   "fragment": "...",
+   "tokens": 80,
+   "firstFile": {
+    "name": "fw/core/a.cpp",
+    "start": 10,
+    "end": 20,
+    "startLoc": {
+     "line": 10,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 20,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "secondFile": {
+    "name": "fw/core/b.cpp",
+    "start": 30,
+    "end": 40,
+    "startLoc": {
+     "line": 30,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 40,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "isNew": false,
+   "kind": "exact"
+  },
+  {
+   "format": "cpp",
+   "lines": 10,
+   "fragment": "...",
+   "tokens": 60,
+   "firstFile": {
+    "name": "fw/core/c.cpp",
+    "start": 1,
+    "end": 10,
+    "startLoc": {
+     "line": 1,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 10,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "secondFile": {
+    "name": "fw/drv/d.cpp",
+    "start": 5,
+    "end": 14,
+    "startLoc": {
+     "line": 5,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 14,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "isNew": false,
+   "kind": "renamed"
+  },
+  {
+   "format": "cpp",
+   "lines": 10,
+   "fragment": "...",
+   "tokens": 70,
+   "firstFile": {
+    "name": "fw/core/c.cpp",
+    "start": 1,
+    "end": 10,
+    "startLoc": {
+     "line": 1,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 10,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "secondFile": {
+    "name": "host/gui/e.qml",
+    "start": 7,
+    "end": 16,
+    "startLoc": {
+     "line": 7,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 16,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "isNew": false,
+   "kind": "renamed"
+  },
+  {
+   "format": "cpp",
+   "lines": 7,
+   "fragment": "...",
+   "tokens": 55,
+   "firstFile": {
+    "name": "fw/drv/g.cpp",
+    "start": 3,
+    "end": 9,
+    "startLoc": {
+     "line": 3,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 9,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "secondFile": {
+    "name": "fw/drv/h.cpp",
+    "start": 3,
+    "end": 9,
+    "startLoc": {
+     "line": 3,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 9,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "isNew": false,
+   "kind": "exact"
+  },
+  {
+   "format": "cpp",
+   "lines": 9,
+   "fragment": "...",
+   "tokens": 52,
+   "firstFile": {
+    "name": "tools\\w.py",
+    "start": 40,
+    "end": 48,
+    "startLoc": {
+     "line": 40,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 48,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "secondFile": {
+    "name": "C:\\repo\\tools\\x.py",
+    "start": 2,
+    "end": 10,
+    "startLoc": {
+     "line": 2,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 10,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "isNew": false,
+   "kind": "renamed"
+  },
+  {
+   "format": "cpp",
+   "lines": 8,
+   "fragment": "...",
+   "tokens": 67,
+   "firstFile": {
+    "name": "tools/self.py",
+    "start": 8,
+    "end": 15,
+    "startLoc": {
+     "line": 8,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 15,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "secondFile": {
+    "name": "tools/self.py",
+    "start": 8,
+    "end": 15,
+    "startLoc": {
+     "line": 8,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 15,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "isNew": false,
+   "kind": "renamed"
+  },
+  {
+   "format": "cpp",
+   "lines": 21,
+   "fragment": "...",
+   "tokens": 90,
+   "firstFile": {
+    "name": "fw/core/a.cpp",
+    "start": 50,
+    "end": 70,
+    "startLoc": {
+     "line": 50,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 70,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "secondFile": {
+    "name": "fw/drv/g.cpp",
+    "start": 20,
+    "end": 41,
+    "startLoc": {
+     "line": 20,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 41,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "isNew": false,
+   "kind": "gap"
+  }
+ ],
+ "statistics": {
+  "total": {}
+ }
+}

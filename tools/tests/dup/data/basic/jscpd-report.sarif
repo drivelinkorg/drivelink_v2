@@ -1,0 +1,296 @@
+{
+ "version": "2.1.0",
+ "runs": [
+  {
+   "tool": {
+    "driver": {
+     "name": "jscpd"
+    }
+   },
+   "results": [
+    {
+     "ruleId": "jscpd/duplicate-code",
+     "level": "warning",
+     "message": {
+      "text": "Duplicated code block (80 tokens)"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "fw/core/a.cpp",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 10,
+         "endLine": 20,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       }
+      }
+     ],
+     "relatedLocations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "fw/core/b.cpp",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 30,
+         "endLine": 40,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       },
+       "id": 0
+      }
+     ],
+     "partialFingerprints": {
+      "jscpdCloneHash/v1": "1111aaaa1111aaaa"
+     },
+     "properties": {
+      "clone_hash": "1111aaaa1111aaaa",
+      "token_count": 80
+     }
+    },
+    {
+     "ruleId": "jscpd/renamed-code",
+     "level": "warning",
+     "message": {
+      "text": "Duplicated code block (60 tokens)"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "fw/core/c.cpp",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 1,
+         "endLine": 10,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       }
+      }
+     ],
+     "relatedLocations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "fw/drv/d.cpp",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 5,
+         "endLine": 14,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       },
+       "id": 0
+      }
+     ],
+     "partialFingerprints": {
+      "jscpdCloneHash/v1": "2222bbbb2222bbbb"
+     },
+     "properties": {
+      "clone_hash": "2222bbbb2222bbbb",
+      "token_count": 60
+     }
+    },
+    {
+     "ruleId": "jscpd/renamed-code",
+     "level": "warning",
+     "message": {
+      "text": "Duplicated code block (70 tokens)"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "host/gui/e.qml",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 7,
+         "endLine": 16,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       }
+      }
+     ],
+     "relatedLocations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "fw/core/c.cpp",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 1,
+         "endLine": 10,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       },
+       "id": 0
+      }
+     ],
+     "partialFingerprints": {
+      "jscpdCloneHash/v1": "3333cccc3333cccc"
+     },
+     "properties": {
+      "clone_hash": "3333cccc3333cccc",
+      "token_count": 70
+     }
+    },
+    {
+     "ruleId": "jscpd/duplicate-code",
+     "level": "warning",
+     "message": {
+      "text": "Duplicated code block (55 tokens)"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "fw/drv/g.cpp",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 3,
+         "endLine": 9,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       }
+      }
+     ],
+     "relatedLocations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "fw/drv/h.cpp",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 3,
+         "endLine": 9,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       },
+       "id": 0
+      }
+     ],
+     "partialFingerprints": {
+      "jscpdCloneHash/v1": "1111aaaa1111aaaa"
+     },
+     "properties": {
+      "clone_hash": "1111aaaa1111aaaa",
+      "token_count": 55
+     }
+    },
+    {
+     "ruleId": "jscpd/renamed-code",
+     "level": "warning",
+     "message": {
+      "text": "Duplicated code block (52 tokens)"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "tools/w.py",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 40,
+         "endLine": 48,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       }
+      }
+     ],
+     "relatedLocations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "tools/x.py",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 2,
+         "endLine": 10,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       },
+       "id": 0
+      }
+     ],
+     "partialFingerprints": {
+      "jscpdCloneHash/v1": "4444dddd4444dddd"
+     },
+     "properties": {
+      "clone_hash": "4444dddd4444dddd",
+      "token_count": 52
+     }
+    },
+    {
+     "ruleId": "jscpd/renamed-code",
+     "level": "warning",
+     "message": {
+      "text": "Duplicated code block (67 tokens)"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "tools/self.py",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 8,
+         "endLine": 15,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       }
+      }
+     ],
+     "relatedLocations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "tools/self.py",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 8,
+         "endLine": 15,
+         "startColumn": 1,
+         "endColumn": 2
+        }
+       },
+       "id": 0
+      }
+     ],
+     "partialFingerprints": {
+      "jscpdCloneHash/v1": "5555eeee5555eeee"
+     },
+     "properties": {
+      "clone_hash": "5555eeee5555eeee",
+      "token_count": 67
+     }
+    }
+   ]
+  }
+ ]
+}
