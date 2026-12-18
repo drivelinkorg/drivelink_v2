@@ -8,28 +8,22 @@
 #include <atomic>
 #include <cmath>
 
+#include "core/local_hardware.hpp"
+
 namespace mod_motor {
 namespace {
 namespace defs = drivelink::protocol::defs;
 namespace d = defs::actuator_pwm_dir;
 namespace codes = defs::diag::codes;
-// actuator_pwm_dir.InitFailed arg0 stages (documented in diag_codes.yaml).
-constexpr uint32_t kStartStagePins = 1;
-constexpr uint32_t kStartStageDriver = 2;
-
 /// The local type's hardware: GPIO pins on the MCPWM backend.
 std::unique_ptr<hw::PwmDirOutput> openLocal(core::InstanceContext &ctx, PwmDirHw &hw) {
     const bool bound = ctx.bindParam(d::kPwmPin, &hw.pwm_pin) && ctx.bindParam(d::kDirPin, &hw.dir_pin) &&
         ctx.bindParam(d::kPwmFreqHz, &hw.pwm_freq_hz) && ctx.bindParam(d::kUnit, &hw.unit);
     if (!bound) { return nullptr; }
-    if (hw.pwm_pin == defs::kNoGpio || hw.dir_pin == defs::kNoGpio || hw.unit == defs::kNoUnit) {
-        ctx.fail(kStartStagePins, -1);
-        return nullptr;
-    }
-    core_os::Err err = core_os::kOk;
-    auto out = hw::openPwmDir(hw.unit, hw.pwm_pin, hw.dir_pin, hw.pwm_freq_hz, err);
-    if (!out) { ctx.fail(kStartStageDriver, err != core_os::kOk ? err : -1); }
-    return out;
+    return core::openLocalHardware(ctx, hw.pwm_pin != defs::kNoGpio && hw.dir_pin != defs::kNoGpio &&
+                                   hw.unit != defs::kNoUnit, [&](core_os::Err &err) {
+        return hw::openPwmDir(hw.unit, hw.pwm_pin, hw.dir_pin, hw.pwm_freq_hz, err);
+    });
 }
 
 /// A controller-owned PWM+DIR output: the logic of actuator.pwm_dir, for any

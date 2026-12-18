@@ -25,7 +25,7 @@ fix it. Use this skill when asked to "clean up", "improve", "refactor" or
 - A health, dashboard or complexity run measures; it starts no change. Show the user what it found and agree the scope before editing code, unless the task already names it.
 - Dead-code findings cover Python, TypeScript and JavaScript only (tools, the guide, host scripts), not the C and C++ firmware and host code. Delete only what the task covers, and list what you left.
 - A change that removes duplication follows the reduction rules ([design §11](../../../plans/code_duplication/design.md#11-reductions-d-16-d-17), D-17): keep behaviour; ask the user before any change to the wire protocol, a safety rule, hot-path timing or board memory; move the shared part to the narrowest common home (a helper in the component, a shared component, `protocol/`, a test support library); move every caller and delete the copies in the same PR, with no shims or forwarding wrappers; never hand-edit generated outputs (change the generator's input and regenerate).
-- Shrink the baseline in the same PR: `python tools/dup.py update` after copies move or go, and `python tools/dup.py accept FILE:LINE --category ... --reason ...` with a real category for a copy you keep on purpose. Then run `python tools/validate.py affected` before pushing.
+- Shrink the baseline in the same PR. Run `python tools/dup.py update` after copies move or go. Use `python tools/dup.py accept FILE:LINE --category ... --reason ...` for new or grown copies. For known copies you keep, edit the category, reason and required category fields. Run `python tools/validate.py affected` before pushing.
 
 ## Start here: measure, then prioritize
 

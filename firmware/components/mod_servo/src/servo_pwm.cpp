@@ -2,6 +2,7 @@
 #include "mod_servo/hardware.hpp"
 #include "mod_servo/shared_logic.hpp"
 #include "core/instance.hpp"
+#include "core/local_hardware.hpp"
 #include "core/ram_estimate.hpp"
 #include "core_os/atomics.hpp"
 #include "core_os/clock.hpp"
@@ -20,10 +21,6 @@ namespace {
 namespace defs = drivelink::protocol::defs;
 namespace d = defs::actuator_servo_pwm;
 namespace codes = defs::diag::codes::actuator_servo_pwm;
-
-// actuator_servo_pwm.InitFailed arg0 stages (documented in diag_codes.yaml).
-constexpr uint32_t kStartStagePin = 1;
-constexpr uint32_t kStartStageDriver = 2;
 
 enum class DisarmMode : uint8_t {
     StopPwm = 0,
@@ -52,20 +49,15 @@ uint32_t pulseUsToTicks(float pulse_us, uint16_t pwm_freq_hz, uint32_t resolutio
 /// The local type's hardware: a GPIO pin on the LEDC backend.
 std::unique_ptr<hw::ServoOutput> openLocal(core::InstanceContext &ctx, ServoHw &hw, uint16_t pwm_freq_hz)
 {
-    if (!ctx.bindParam(d::kPwmPin, &hw.pwm_pin) || !ctx.bindParam(d::kUnit, &hw.unit) ||
-        !ctx.bindParam(d::kLedcTimer, &hw.ledc_timer)) {
+    const bool bound = ctx.bindParam(d::kPwmPin, &hw.pwm_pin) && ctx.bindParam(d::kUnit, &hw.unit) &&
+                       ctx.bindParam(d::kLedcTimer, &hw.ledc_timer);
+    if (!bound) {
         return nullptr;
     }
-    if (hw.pwm_pin == defs::kNoGpio || hw.unit == defs::kNoUnit) {
-        ctx.fail(kStartStagePin, -1);
-        return nullptr;
-    }
-    core_os::Err err = core_os::kOk;
-    auto out = hw::openServoPwm(hw.unit, hw.ledc_timer, hw.pwm_pin, pwm_freq_hz, err);
-    if (!out) {
-        ctx.fail(kStartStageDriver, err != core_os::kOk ? err : -1);
-    }
-    return out;
+    return core::openLocalHardware(ctx, hw.pwm_pin != defs::kNoGpio && hw.unit != defs::kNoUnit,
+                                   [&](core_os::Err &err) {
+        return hw::openServoPwm(hw.unit, hw.ledc_timer, hw.pwm_pin, pwm_freq_hz, err);
+    });
 }
 
 /// A standalone directly-commanded positional RC PWM servo: the logic of

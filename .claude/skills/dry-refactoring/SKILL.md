@@ -22,7 +22,7 @@ Guided workflow to eliminate copy-paste duplication in source code. Use after ru
 - During a task, act on duplication only when CI flags it (a failing gate, a finding on your own PR) or the task asks for a reduction (D-12). Otherwise report what you found and leave the code as it is.
 - An `--ignore` on the command line replaces the config's whole ignore list (checked with jscpd 5.4.4), so vendored and generated code comes back unless you repeat its entries. Narrow a scan with a path or `--pattern` instead.
 - A change that removes duplication follows the reduction rules ([design §11](../../../plans/code_duplication/design.md#11-reductions-d-16-d-17), D-17): keep behaviour; ask the user before any change to the wire protocol, a safety rule, hot-path timing or board memory; move the shared part to the narrowest common home (a helper in the component, a shared component, `protocol/`, a test support library); move every caller and delete the copies in the same PR, with no shims or forwarding wrappers; never hand-edit generated outputs (change the generator's input and regenerate).
-- Shrink the baseline in the same PR: `python tools/dup.py update` after copies move or go, and `python tools/dup.py accept FILE:LINE --category ... --reason ...` with a real category for a copy you keep on purpose. Then run `python tools/validate.py affected` before pushing.
+- Shrink the baseline in the same PR. Run `python tools/dup.py update` after copies move or go. Use `python tools/dup.py accept FILE:LINE --category ... --reason ...` for new or grown copies. For known copies you keep, edit the category, reason and required category fields. Run `python tools/validate.py affected` before pushing.
 
 ## Prerequisites
 
@@ -130,4 +130,4 @@ Always ensure:
 - This repo gates exact and renamed copies through `python tools/dup.py gate`; the near-miss passes are reports only. Use none of jscpd's own gating options
 - `--similarity` covers JavaScript, TypeScript, Python, Java, Kotlin, Scala, C#, Go, Rust, C, C++, PHP, Ruby, Swift and Clojure, also inside Markdown code blocks and Vue, Svelte and Astro scripts; for other languages rely on the exact and `--max-gap-lines` passes
 - Use `--min-lines 10` to filter noise and focus on meaningful duplications
-- The baseline is `tools/dup/baseline.yaml`, kept by `python tools/dup.py update` and `accept`; never edit it by hand or point jscpd's `--baseline` at it
+- The repository gate uses `tools/dup/baseline.yaml`. Edit category metadata for known groups and use `python tools/dup.py update` or `accept` to manage group inventory. Leave jscpd's own `--baseline` unset.

@@ -11,9 +11,8 @@ progress, validation results and handoff live in its PR description, and
 that PR. Each phase branches `code_duplication-phase-<id>` from `main`.
 
 States: planned, in progress, paused, merged. D and I are the difficulty
-and importance ratings (1–10) of the agent workflow. X2's row stands for
-the reduction phases until X2's plan commit replaces it with one row per
-phase (D-16).
+and importance ratings (1–10) of the agent workflow. X2's plan commit adds
+the rows for the remaining reduction phases (D-16).
 
 | Phase | Scope | Depends on | D | I | State | PR |
 |---|---|---|---|---|---|---|

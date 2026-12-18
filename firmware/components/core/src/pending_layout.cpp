@@ -21,16 +21,6 @@ uint16_t key(uint8_t type_id, uint8_t instance)
     return static_cast<uint16_t>((static_cast<uint16_t>(type_id) << 8U) | instance);
 }
 
-size_t itemIndex(const defs::TypeDesc &desc, uint16_t id)
-{
-    for (size_t i = 0; i < desc.items.size(); ++i) {
-        if (desc.items[i].id == id) {
-            return i;
-        }
-    }
-    return detail::kNoItem;
-}
-
 /// True if `label` fits (at most kLabelBytes characters). Emptiness and
 /// uniqueness are validation's.
 bool labelFits(const char *label)
@@ -304,7 +294,7 @@ Status PendingLayout::addInstance(uint8_t type_id, uint8_t loop, const char *lab
             uint8_t lowest = kNoLoop;
             for (const auto &candidate : m_entries) {
                 if (candidate.type_id != defs::kLoopTypeId) { continue; }
-                const size_t flag = itemIndex(*candidate.desc, defs::loop::kRealtime);
+                const size_t flag = detail::descriptorItemIndex(*candidate.desc, defs::loop::kRealtime);
                 const bool realtime = valueAt(candidate, flag) != 0;
                 if (candidate.instance < lowest && defs::runsIn(type->desc,
                         realtime ? defs::LoopClass::Realtime : defs::LoopClass::NonRealtime)) {
@@ -420,22 +410,20 @@ Status PendingLayout::setValues(std::span<const SetEntry> entries, std::span<con
     Status st = run([&](std::vector<uint16_t> &touched) {
         for (size_t k = 0; k < entries.size(); ++k) {
             const Ref &r = entries[k].ref;
-            if (r.type == drivelink::protocol::defs::kSystemTypeId) {
-                const detail::InstanceRecord *system = m_table.find(r.type, r.instance);
-                const size_t item = (system != nullptr) ? itemIndex(*system->desc, r.id) : detail::kNoItem;
-                if (item == detail::kNoItem) {
-                    return Status::fail(Result::InvalidArgument, Detail::UnknownRef, static_cast<uint16_t>(k));
-                }
-                m_system[item] = applied[k];
-                continue;
-            }
-            PendingEntry *e = find(r.type, r.instance);
-            const size_t index = (e != nullptr) ? itemIndex(*e->desc, r.id) : detail::kNoItem;
+            const bool system = r.type == defs::kSystemTypeId;
+            const auto *record = system ? m_table.find(r.type, r.instance) : nullptr;
+            auto *entry = system ? nullptr : find(r.type, r.instance);
+            const auto *desc = record ? record->desc : (entry ? entry->desc : nullptr);
+            const size_t index = desc ? detail::descriptorItemIndex(*desc, r.id) : detail::kNoItem;
             if (index == detail::kNoItem) {
                 return Status::fail(Result::InvalidArgument, Detail::UnknownRef, static_cast<uint16_t>(k));
             }
-            e->values[index] = applied[k];
-            touched.push_back(key(r.type, r.instance));
+            if (system) {
+                m_system[index] = applied[k];
+            } else {
+                entry->values[index] = applied[k];
+                touched.push_back(key(r.type, r.instance));
+            }
         }
         return Status::success();
     }, origin);
@@ -484,7 +472,7 @@ Status PendingLayout::get(std::span<const Ref> refs, std::span<uint32_t> values)
             rec = m_table.find(r.type, r.instance);
         }
         const defs::TypeDesc *desc = (pe != nullptr) ? pe->desc : ((rec != nullptr) ? rec->desc : nullptr);
-        const size_t item = (desc != nullptr) ? itemIndex(*desc, r.id) : detail::kNoItem;
+        const size_t item = (desc != nullptr) ? detail::descriptorItemIndex(*desc, r.id) : detail::kNoItem;
         if (item == detail::kNoItem) {
             return Status::fail(Result::InvalidArgument, Detail::UnknownRef, index);
         }

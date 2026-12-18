@@ -5,10 +5,10 @@ How the [design](design.md) gets built. The phase table is in
 each phase's progress, results and handoff in its PR description. Notes for
 a later phase go in that phase's section below.
 
-Only X1a and X1b are planned now. The reduction phases are planned after
-X1b has merged, from a deep run dispatched on `main` (D-16, design §11).
-X2's plan commit replaces the "X2 onwards" section below with one section
-per reduction phase.
+X1a and X1b establish the duplication gate and reports. The reduction
+phases use the deep report on `main` (D-16, design §11). X2 records the
+shared roadmap in [PR #316](https://github.com/drivelinkorg/drivelink_v2/pull/316).
+The X3 section below records the agreed plan for that phase.
 
 When a phase starts, its detailed plan is made with the user and recorded
 once in `phase-<id>.md` in this folder, linked from its section here, in
