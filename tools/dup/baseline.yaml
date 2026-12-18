@@ -10731,32 +10731,15 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 56
+    tokens: 131
     places:
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [252, 258]}
-      - {file: protocol/src/aux_link/session.cpp, lines: [364, 370]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [252, 270]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [278, 297]}
     keys:
-      - {key: "80508469bc18a2cc", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [279, 286]}
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [287, 294]}
-    keys:
-      - {key: "a6d58b14616f7a80", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 75
-    places:
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [279, 289]}
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [295, 305]}
-    keys:
-      - {key: "f26bf39b768490c2", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "be7909843162df09", places: [0, 1]}
+    category: per-mcu-hot-path
+    reason: "decodeRequest/decodeReplyIntoScratch and decodeState/decodeReply each try the configured image, then the empty one, then copy on success. Sharing them as templates over a decode callable was tried in X2 step 3."
+    measurement: "With the shared templates the ESP32-S3 main image grew by 100 bytes of text and the S3 aux images by 80 (ESP-IDF v5.5.2, -Og, 2026-12-18), so the copies stay."
   - kind: renamed
     tokens: 58
     places:

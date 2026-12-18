@@ -58,35 +58,6 @@ PidTelemetry readPid(wire::Reader &r)
     return {r.readF32Le(), r.readF32Le(), r.readF32Le(), r.readF32Le(), r.readF32Le()};
 }
 
-/// Decode as the configured `layout`, else (when it isn't empty) as the empty
-/// image; `image` says which matched. The error is the configured layout's.
-template <typename Decode>
-FrameError decodeEitherImage(const Layout &layout, Image &image, Decode decode)
-{
-    const FrameError error = decode(layout);
-    if (error == FrameError::None) {
-        image = Image::Configured;
-        return error;
-    }
-    if (!layout.empty() && decode(Layout{}) == FrameError::None) {
-        image = Image::Empty;
-        return FrameError::None;
-    }
-    return error;
-}
-
-/// Decode into a local scratch state and copy it to `state` only on success.
-template <typename Decode>
-FrameError decodeIntoCopy(CyclicState &state, Decode decode)
-{
-    CyclicState scratch;
-    const FrameError error = decode(scratch);
-    if (error == FrameError::None) {
-        state = scratch;
-    }
-    return error;
-}
-
 } // namespace
 
 size_t encodeCommand(const Layout &layout, uint8_t node_id, uint8_t seq, const CyclicCommand &command, uint8_t *out,
@@ -275,33 +246,54 @@ static FrameError decodeStateIntoScratch(const Layout &layout, uint8_t node_id, 
 FrameError decodeState(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
                        CyclicState &state)
 {
-    return decodeIntoCopy(state, [&](CyclicState &scratch) {
-        return decodeStateIntoScratch(layout, node_id, data, len, header, scratch);
-    });
+    CyclicState scratch;
+    const auto error = decodeStateIntoScratch(layout, node_id, data, len, header, scratch);
+    if (error == FrameError::None) {
+        state = scratch;
+    }
+    return error;
 }
 
 FrameError decodeRequest(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
                          CyclicCommand &command, Image &image)
 {
-    return decodeEitherImage(layout, image, [&](const Layout &as) {
-        return decodeCommand(as, node_id, data, len, header, command);
-    });
+    const FrameError error = decodeCommand(layout, node_id, data, len, header, command);
+    if (error == FrameError::None) {
+        image = Image::Configured;
+        return error;
+    }
+    if (!layout.empty() && decodeCommand(Layout{}, node_id, data, len, header, command) == FrameError::None) {
+        image = Image::Empty;
+        return FrameError::None;
+    }
+    return error;
 }
 
 FrameError decodeReply(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len, FrameHeader &header,
                        CyclicState &state, Image &image)
 {
-    return decodeIntoCopy(state, [&](CyclicState &scratch) {
-        return decodeReplyIntoScratch(layout, node_id, data, len, header, scratch, image);
-    });
+    CyclicState scratch;
+    const auto error = decodeReplyIntoScratch(layout, node_id, data, len, header, scratch, image);
+    if (error == FrameError::None) {
+        state = scratch;
+    }
+    return error;
 }
 
 FrameError decodeReplyIntoScratch(const Layout &layout, uint8_t node_id, const uint8_t *data, size_t len,
                                   FrameHeader &header, CyclicState &scratch, Image &image)
 {
-    return decodeEitherImage(layout, image, [&](const Layout &as) {
-        return decodeStateIntoScratch(as, node_id, data, len, header, scratch);
-    });
+    const FrameError error = decodeStateIntoScratch(layout, node_id, data, len, header, scratch);
+    if (error == FrameError::None) {
+        image = Image::Configured;
+        return error;
+    }
+    if (!layout.empty() &&
+        decodeStateIntoScratch(Layout{}, node_id, data, len, header, scratch) == FrameError::None) {
+        image = Image::Empty;
+        return FrameError::None;
+    }
+    return error;
 }
 
 } // namespace drivelink::protocol::aux_link
