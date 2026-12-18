@@ -1,33 +1,22 @@
 ---
 title: STM32H723 (WeAct MiniSTM32H723)
-description: What the DriveLink firmware does today on the WeAct MiniSTM32H723 board, how it connects over USB or a UART, and what is still missing.
+description: How DriveLink runs on the WeAct MiniSTM32H723 board, including USB CDC and UART host links, supported module types, hardware limits, and OTA recovery.
 ---
 
-import Incomplete from '../../../components/Incomplete.astro';
-
-Read this page if you have a WeAct MiniSTM32H723 board and want to know what DriveLink can do on it today.
+Read this page if you have a WeAct MiniSTM32H723 board and want to build, connect, configure, or recover DriveLink on it.
 
 The WeAct MiniSTM32H723 is a main board built around the STM32H723VGT6 MCU. In the tools its board id is `weact_mini_stm32h723`. Its [pin table](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_mini_stm32h723.md) lists the pins DriveLink can use and the parts the board keeps for itself. [Supported boards](/drivelink_v2/reference/boards/) compares it with the other boards.
 
-<Incomplete>
-**Works today:** the USB link, a UART link on PD8 and PD9 instead of USB, connecting with the app, the CLI and the agent, the mock module types and `controller.cascade_pid`, disarming on USB loss, firmware updates in the app with rollback, and rebooting into the ROM loader for flashing.
-
-**Not yet:**
-
-- Motor, encoder, servo and IMU module types. The first three need timer drivers for this MCU, and the IMU needs an I²C bus driver.
-- Buses (`bus.spi`, `bus.i2c`), so no aux controller.
-- Downloadable firmware. You build it from source.
-</Incomplete>
-
 ## Get the firmware
 
-There is no firmware download for this board. Build the firmware from source and flash it with STM32CubeProgrammer over the MCU's USB DFU loader. [Development](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md) has the build and flash commands.
+There is no downloadable release package for this board yet because its USB interface currently uses the shared development USB ID (`1209:0010`). Build the firmware from source and flash it with STM32CubeProgrammer over the MCU's USB DFU loader. [Development](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md) has the build and flash commands.
 
 To put a running board into its ROM DFU loader, use one of these:
 
 - Run `drivelink-cli reboot-to-loader`. The board refuses it while armed.
 - Hold the **K1** key for two seconds. The LED blinks fast while you hold it, and the board resets into DFU when you reach two seconds.
 - Hold **BOOT0** while you reset the board.
+- If the loader is holding on an error blink code, press **RESET** twice within half a second (the LED flashes fast at 10 Hz during the half-second arming window) to enter ROM DFU without touching **K1** or **BOOT0**.
 
 ## Connect
 
@@ -55,16 +44,27 @@ drivelink-cli --endpoint serial:///dev/ttyACM0 info
 
 ## What runs
 
-The board offers these module types:
+The board offers the same 16 hardware, controller, bus, aux, and mock module types as the ESP32-S3:
 
 | Type | Use |
 | --- | --- |
+| `actuator.pwm_dir`, `feedback.quadrature`, `actuator.servo_pwm` | Brushed DC motors, quadrature encoders, and RC PWM servos on STM32 timers |
+| `controller.cascade_pid` | Position/velocity/duty cascade controller wired to local, aux, or mock instances |
+| `bus.spi`, `bus.i2c`, `imu.bno055` | SPI (`SPI1`–`SPI5`) and I²C (`I2C1`–`I2C5`) buses, and the BNO055 IMU wired to `bus.i2c` |
+| `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | [Aux controllers](/drivelink_v2/concepts/aux-controller/) over SPI or I²C |
 | `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock` | Simulated hardware, to try a layout with nothing wired |
-| `controller.cascade_pid` | The motor controller, wired to mock instances |
 
-**Layout** lists only these. [Module types](/drivelink_v2/reference/modules/) describes them.
+**Layout** lists all of these with board-filtered pin and unit pickers and **Auto-assign…**. [Module types](/drivelink_v2/reference/modules/) describes every parameter and signal.
 
 The MCU has one core. Its factory layout runs both the control loop and the sensor loop on `core_0`. Setting a loop's `core` to `core_1` is refused with **This board does not have a second core**.
+
+### Hardware limits
+
+- **Reserved units:** `TIM5` is the board's monotonic system clock and `SPI6` uses BDMA, which the SPI driver does not drive. Both are reserved and refused with `InvalidUnit`.
+- **Shared timers and channels:** Multiple PWM or servo outputs can share one STM32 timer if they use different channels and the same `pwm_freq_hz`; a different frequency is refused with `FrequencyConflict`. Complementary `CHxN` outputs are not supported.
+- **16-bit encoder and servo timers:** Encoder counters extend 16-bit hardware counts in software, so keep fewer than 32,768 counts between loop reads. Servo pulse timing uses 16-bit timer ticks.
+- **Encoder input filter cap:** The STM32 timer filter guarantees rejecting pulses up to about 3.73 µs at 240 MHz. Requesting a longer `glitch_ns` starts the encoder at that maximum filter and reports one `feedback_quadrature.EncoderGlitchCapped` warning.
+- **I²C limits:** Fast-mode Plus (above 400 kHz) is refused. Spurious STM32 master `BERR` flags are cleared and counted as `bus_i2c.BusErrors` while transfers continue.
 
 ## USB link rules
 
@@ -98,12 +98,24 @@ If nothing confirms in time, the board goes back to USB by itself. To go back la
 
 ## Firmware updates
 
-Once the board runs firmware with an update-capable loader, flashed once over DFU, you can update it from **Firmware update** on **Device** or with `drivelink-cli ota-upload`, using the `drivelink_h723_app.bin` file from the build. The update works as on the ESP32-S3: the board keeps running its current firmware while the image uploads, restarts into the new one, and the app or the CLI confirms it once it reconnects.
+Once the board runs firmware with a current update-capable loader (flashed once over DFU with both loader and app), you can update it from **Firmware update** on **Device** or with `drivelink-cli ota-upload`, using the `drivelink_h723_app.bin` file from the build. The update works as on the ESP32-S3: the board keeps running its current firmware while the image uploads, restarts into the new one, and the app or the CLI confirms it once it reconnects.
 
-While the board installs an update after the restart, the LED blinks long on and short off. Don't unplug the board then. If the power goes anyway, the board finishes the install at the next start.
+While the board installs an update after the restart, the LED blinks long on and short off. Don't unplug the board then. If power is cut anyway, the board finishes the install at the next start and reports one `core.OtaLoaderResumed` warning diagnostic.
 
-If the new firmware isn't confirmed, for example after `drivelink-cli ota-upload --no-confirm`, the next reset puts the previous firmware back. The LED then blinks short on and long off while the board restores it.
+If the new firmware isn't confirmed, for example after `drivelink-cli ota-upload --no-confirm`, the next reset puts the previous firmware back. The LED then blinks short on and long off while the board restores it (and reports `core.OtaLoaderResumed` if a reset interrupted the rollback).
 
-If the board has no working firmware, its LED repeats 2 blinks. It repeats 10 blinks when the installed firmware is damaged and couldn't be restored, and 14 blinks when it has no firmware and the external flash chip doesn't answer. In each case, hold **K1** for two seconds to enter DFU and flash it again.
+### Loader LED codes and recovery
+
+| LED pattern | Meaning | What to do |
+| --- | --- | --- |
+| 1 blink / s | Healthy heartbeat | Normal operation. |
+| 2 blinks | No valid app in internal flash | Enter ROM DFU and flash the firmware. |
+| 10 blinks | Installed app failed its check and could not be restored from external flash | Enter ROM DFU and flash the firmware. |
+| 14 blinks | No valid app and the external NOR flash did not answer | Check the board and enter ROM DFU to reflash. |
+| 15 blinks | `LoaderTooOld`: the sector-0 loader is older than the app's boot ABI | Enter ROM DFU and run a full flash of both loader and app (`bench_fw.py h723 --erase`). After an unconfirmed OTA install, a single **RESET** rolls back to the previous app. |
+| Fast 10 Hz | DFU arming window (**K1** held 1.5–2 s, or 0.5 s after **RESET** from a hold) | Keep holding **K1** to 2 s, or press **RESET** a second time inside 0.5 s, to enter ROM DFU. |
+| 2 Hz | **K1** link recovery trial running on USB CDC (120 s) | Connect over USB and confirm the link to stay on USB. |
+
+An older board from before the loader boot ABI or format-2 app descriptors needs one full ROM DFU flash of both loader and app before app-only DFU or OTA updates will run.
 
 The board also reports its tasks and heap for diagnostics. See [Diagnostics and crash records](/drivelink_v2/reference/diagnostics/).

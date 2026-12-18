@@ -104,7 +104,7 @@ export default defineConfig({
           items: [
             { label: 'Reference build', slug: 'reference/bench' },
             { label: 'Supported boards', slug: 'reference/boards' },
-            { label: 'STM32H723', slug: 'reference/h723', badge: { text: 'Incomplete', variant: 'caution' } },
+            { label: 'STM32H723', slug: 'reference/h723' },
             { label: 'Module types and parameters', slug: 'reference/modules' },
             { label: 'Status, fault, and diagnostic codes', slug: 'reference/codes' },
             { label: 'Diagnostics and crash records', slug: 'reference/diagnostics' },
