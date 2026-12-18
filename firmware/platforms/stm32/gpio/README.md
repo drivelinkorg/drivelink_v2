@@ -23,8 +23,12 @@ it atomic against other tasks on a single-core MCU. Call it at setup time
 only.
 
 The register layout is the same on every STM32 since the F2; only the port
-clock differs. `src/gpio_h7.cpp` enables it in RCC `AHB4ENR`. An F4 build
-adds its own source (RCC `AHB1ENR`) and lists it in CMake instead.
+clock differs. `src/gpio.cpp` is common and takes the port clock register
+from `src/family/<family>/gpio_family.hpp`: RCC `AHB4ENR` on the H7, RCC
+`AHB1ENR` on the F4. The target sets `DRIVELINK_STM32_FAMILY` (`h7` or `f4`)
+before adding this directory, and its `config/stm32_device.h` names the CMSIS
+device header.
 
 Native tests: `firmware/test/native/tests/test_stm32_tim_driver.cpp` runs the
-helper on a register shim.
+helper on an H7 register shim, and `test_stm32_f4_tim_driver.cpp` on the F4
+register layout.

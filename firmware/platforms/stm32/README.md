@@ -14,13 +14,28 @@ Shared bare-metal and FreeRTOS platform layer for DriveLink STM32 targets
 | `boot/` | Pure C++20 boot contract: versioned SRAM4 `HandoffBlock`, centralized `boot_policy`, app vector checks, the startup-guard reset after an update, `LedCode` patterns, checked `H723ClockPlan` | `native` & Arm targets |
 | `cortex_m7/` | Cortex-M7 bare-metal helpers: table-driven 16-region MPU & I/D-cache setup, D2/AXI/SRAM4 section macros & ECC flush, fault trampolines, vector-table jump | Arm Cortex-M7 targets |
 | [`usb/`](usb/README.md) | Pure C++20 USB connection lifecycle state machine (`UsbLifecycle`) | `native` & Arm targets |
-| [`gpio/`](gpio/README.md) | Pin setup (alternate function, output, analog release) and BSRR writes by `hwcaps` pin code | H723 application |
-| [`tim/`](tim/README.md) | TIM v2 PWM channels (shared timers, interrupt-masked OCxM force) and encoder counters; pure `tim_math` | `native` & H723 application |
+| [`gpio/`](gpio/README.md) | Pin setup (alternate function, output, analog release) and BSRR writes by `hwcaps` pin code; per-family port clock | `native` & H723 application |
+| [`tim/`](tim/README.md) | TIM v2 PWM channels (shared timers, interrupt-masked OCxM force) and encoder counters, with per-line unit tables (H72x, F411); pure `tim_math` | `native` & H723 application |
+| [`iwdg/`](iwdg/README.md) | Independent watchdog start and feed over the family's instance; pure `iwdg_math` timeout setting | `native` & H723 application |
 | [`i2c_v2/`](i2c_v2/README.md) | I2C v2 interrupt-driven master (RELOAD chunks, NACK/ARLO/timeout handling, BERR counted); pure `i2cTiming()` | `native` & H723 application |
 | [`spi_h7/`](spi_h7/README.md) | H7 SPI DMA master: GPIO chip selects, a four-slot queue completed on EOT, `.dma_bss` buffers; pure `spiDivider()` | `native` & H723 application |
 | [`usart/`](usart/README.md) | USART/UART byte driver with FIFOs and interrupts (no DMA), SPSC rings; pure `usartBaud()`; the H723's UART host link | `native` & H723 application |
 | [`module_adapters/`](module_adapters/README.md) | The `actuator.pwm_dir`, `feedback.quadrature` and `actuator.servo_pwm` backends over `tim/` and `gpio/`, and `link.aux`'s reset line | H723 application |
 | [`bus_master/`](bus_master/README.md) | `bus_master` (`I2cMaster`, `SpiMaster`, `Boot0`) over `i2c_v2/`, `spi_h7/` and `gpio/`, with SPI buffers from a `.dma_bss` pool | H723 application |
+
+## Families
+
+The shared sources name no MCU family. Each target's `config/` provides
+`stm32_device.h`, which includes the family's CMSIS device header and the LL
+headers the platform uses (`stm32h7xx.h` for the H723, `stm32f4xx.h` for the
+F411); the shared sources include it, never a family header. What differs
+between families sits in small per-family files the target selects by
+setting `DRIVELINK_STM32_FAMILY` (`h7` or `f4`) before adding the
+directories: `gpio/src/family/<family>/` (the port clock register),
+`iwdg/src/family/<family>/` (the IWDG instance) and
+`core_os/src/family/<family>/` (the DWT unlock and TIM5's clock enable).
+Per-line tables are named by their own variable (`DRIVELINK_STM32_TIM_UNITS`).
+No shared source has a family `#ifdef`.
 
 ## Constraints
 

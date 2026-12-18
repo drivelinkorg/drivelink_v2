@@ -187,7 +187,9 @@ add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/flash" "${CMAKE_CUR
 add_subdirectory("${DRIVELINK_ROOT}/firmware/components/fw_update" "${CMAKE_CURRENT_BINARY_DIR}/fw_update")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/cortex_m7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_cm7")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usb" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usb")
+set(DRIVELINK_STM32_FAMILY h7)
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/gpio" "${CMAKE_CURRENT_BINARY_DIR}/stm32_gpio")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/iwdg" "${CMAKE_CURRENT_BINARY_DIR}/stm32_iwdg")
 set(DRIVELINK_STM32_TIM_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/tim/src/tim_units_h72x.cpp")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/tim" "${CMAKE_CURRENT_BINARY_DIR}/stm32_tim")
 
@@ -278,6 +280,7 @@ target_include_directories(drivelink_rtos_util PUBLIC
     "${_stm32_core_os}/include"
     "${_components}/core_os/include"
 )
+target_include_directories(drivelink_rtos_util PRIVATE "${_stm32_core_os}/src/family/${DRIVELINK_STM32_FAMILY}")
 target_link_libraries(drivelink_rtos_util PUBLIC stm32h723_freertos PRIVATE drivelink_stm32_boot)
 set(DRIVELINK_STM32_I2C_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/i2c_v2/src/i2c_units_h72x.cpp")
 set(DRIVELINK_STM32_I2C_RTOS drivelink_rtos_util)
@@ -460,6 +463,7 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_stm32_octospi
     drivelink_stm32_tim
     drivelink_stm32_gpio
+    drivelink_stm32_iwdg
     drivelink_stm32_i2c
     drivelink_stm32_spi
     drivelink_stm32_usart

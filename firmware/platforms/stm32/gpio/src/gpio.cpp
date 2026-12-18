@@ -1,12 +1,14 @@
-// STM32H7 GPIO: the common GPIO register layout, port clocks in RCC AHB4ENR.
+// STM32 GPIO on the register layout every STM32 since the F2 shares. The
+// port clock register is the family's (src/family/<family>/gpio_family.hpp).
 #include "stm32_gpio/gpio.hpp"
 
-#include "stm32h7xx.h"
+#include "gpio_family.hpp"
+#include "stm32_device.h"
 
 namespace stm32_gpio {
 namespace {
 
-// RM0468 GPIO registers: two bits per pin in MODER, OSPEEDR and PUPDR.
+// GPIO registers (RM0468, RM0383): two bits per pin in MODER, OSPEEDR and PUPDR.
 constexpr uint32_t kModeOutput = 1U;
 constexpr uint32_t kModeAlternate = 2U;
 constexpr uint32_t kModeAnalog = 3U;
@@ -45,8 +47,10 @@ void enablePort(Pin pin) noexcept
 {
     if (!isValid(pin)) { return; }
     const IrqMask mask;
-    RCC->AHB4ENR = RCC->AHB4ENR | (1U << pin.port);
-    (void)RCC->AHB4ENR;
+    volatile uint32_t &enable = family::portClockEnable();
+    enable = enable | (1U << pin.port);
+    const uint32_t read_back = enable;
+    (void)read_back;
 }
 
 void setAlternate(Pin pin, uint8_t af, Pull pull, Drive drive, Speed speed) noexcept

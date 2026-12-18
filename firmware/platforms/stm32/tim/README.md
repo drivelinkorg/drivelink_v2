@@ -20,10 +20,13 @@ picks a unit itself.
 - `timer` (`include/stm32_tim/timer.hpp`) holds `PwmChannel` and
   `EncoderCounter`, plus the claims on each timer.
 - The unit table (`src/tim_units_<line>.cpp`) lists the MCU line's timers:
-  register base, bus and enable bit, channels, counter width, whether it has
-  a main output (BDTR), and encoder support. The target names the file in
-  `DRIVELINK_STM32_TIM_UNITS`; the H723 uses `tim_units_h72x.cpp`. No
-  `#ifdef` selects it. The table also checks the driver's register bit names
+  register base, bus, its RCC enable and reset registers and bit, channels,
+  counter width, whether it has a main output (BDTR), and encoder support.
+  The driver takes each timer's RCC registers from the table, so it names no
+  family's RCC layout. The target names the file in
+  `DRIVELINK_STM32_TIM_UNITS`; the H723 uses `tim_units_h72x.cpp` and the
+  F411 `tim_units_f411.cpp` (TIM1..TIM5, TIM9..TIM11). No `#ifdef` selects
+  it. The table also checks the driver's register bit names
   (`priv_include/stm32_tim/tim_regs.hpp`) against CMSIS.
 
 ## Sharing and the force (D-67)
@@ -90,3 +93,8 @@ Errors follow the H723's errno-like numbering:
 - `firmware/test/native/tests/test_stm32_tim_math.cpp` covers the math.
 - `test_stm32_tim_driver.cpp` runs the driver and the GPIO helper against a
   register model (`tests/stm32_tim_shim`) with a test unit table.
+- `test_stm32_f4_tim_driver.cpp` runs them on the F4 register layout (ST's
+  `stm32f411xe.h` structs in host memory, `tests/stm32_f4_shim`), and
+  `test_stm32_f411_tim_units.cpp` checks the F411 table against the `hwcaps`
+  `stm32f411ceux` pins: every timer a pin names is in the table with enough
+  channels, and its encoder timers match.

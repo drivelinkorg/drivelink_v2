@@ -2361,27 +2361,16 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 69
-    places:
-      - {file: firmware/platforms/stm32/core_os/src/crash_report_check.cpp, lines: [7, 15]}
-      - {file: firmware/platforms/stm32/tim/src/tim_units_h72x.cpp, lines: [13, 22]}
-    keys:
-      - {key: "00f5004a1f124746", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 57
     places:
       - {file: firmware/platforms/stm32/core_os/src/crash_report_check.cpp, lines: [9, 14]}
       - {file: firmware/platforms/stm32/core_os/src/crash_report_check.cpp, lines: [10, 15]}
       - {file: firmware/platforms/stm32/i2c_v2/src/i2c_units_h72x.cpp, lines: [17, 22]}
-      - {file: firmware/platforms/stm32/tim/src/tim_units_h72x.cpp, lines: [17, 22]}
     keys:
       - {key: "a10c02cd23fc9581", places: [0, 2]}
       - {key: "feadf6d9b03677b4", places: [0, 1]}
-      - {key: "ff5f626e4e110c94", places: [0, 3]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
     tokens: 59
     places:
@@ -2404,7 +2393,7 @@ groups:
     tokens: 55
     places:
       - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [150, 159]}
-      - {file: firmware/platforms/stm32/gpio/src/gpio_h7.cpp, lines: [21, 30]}
+      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [23, 32]}
     keys:
       - {key: "c1719d213e7cdab7", places: [0, 1]}
     category: existing
@@ -2421,7 +2410,7 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/platforms/stm32/gpio/src/gpio_h7.cpp, lines: [19, 30]}
+      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [21, 32]}
       - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [21, 33]}
     keys:
       - {key: "49007cff00ceb346", places: [0, 1]}
@@ -2430,8 +2419,8 @@ groups:
   - kind: renamed
     tokens: 96
     places:
-      - {file: firmware/platforms/stm32/gpio/src/gpio_h7.cpp, lines: [63, 75]}
-      - {file: firmware/platforms/stm32/gpio/src/gpio_h7.cpp, lines: [76, 88]}
+      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [67, 79]}
+      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [80, 92]}
     keys:
       - {key: "32daebbddf2b51d5", places: [0, 1]}
     category: existing
@@ -2479,8 +2468,8 @@ groups:
       - {file: firmware/platforms/stm32/usart/src/usart_units_h72x.cpp, lines: [18, 23]}
     keys:
       - {key: "a919ad0e7e38fc57", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
     tokens: 69
     places:
@@ -2488,8 +2477,8 @@ groups:
       - {file: firmware/platforms/stm32/usart/src/usart_units_h72x.cpp, lines: [17, 21]}
     keys:
       - {key: "a215750c25365cac", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
     tokens: 87
     places:
@@ -2514,7 +2503,7 @@ groups:
     tokens: 107
     places:
       - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [17, 39]}
-      - {file: firmware/platforms/stm32/tim/src/timer.cpp, lines: [24, 46]}
+      - {file: firmware/platforms/stm32/tim/src/timer.cpp, lines: [25, 47]}
     keys:
       - {key: "4ccdb8944cfc4553", places: [0, 1]}
     category: existing
@@ -2541,7 +2530,7 @@ groups:
     tokens: 87
     places:
       - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [58, 77]}
-      - {file: firmware/platforms/stm32/tim/src/timer.cpp, lines: [125, 144]}
+      - {file: firmware/platforms/stm32/tim/src/timer.cpp, lines: [128, 147]}
       - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [47, 66]}
     keys:
       - {key: "bb40ed72aa775e29", places: [1, 2]}
@@ -2686,12 +2675,30 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp, lines: [63, 81]}
-      - {file: firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp, lines: [106, 122]}
+      - {file: firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp, lines: [66, 84]}
+      - {file: firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp, lines: [109, 125]}
     keys:
       - {key: "1ce53b50e7ba8e88", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 78
+    places:
+      - {file: firmware/platforms/stm32/tim/src/tim_units_f411.cpp, lines: [25, 36]}
+      - {file: firmware/platforms/stm32/tim/src/tim_units_h72x.cpp, lines: [19, 30]}
+    keys:
+      - {key: "d64490ca7cb215c0", places: [0, 1]}
+    category: hardware-sequence
+    reason: "Each line's unit table names its RCC timer clock and reset registers and checks reset bit = enable bit: RM0468 RCC_APB1LENR/APB1LRSTR/APB2ENR/APB2RSTR on the H72x, RM0383 RCC_APB1ENR/APB1RSTR/APB2ENR/APB2RSTR on the F411; the names differ per line"
+  - kind: renamed
+    tokens: 283
+    places:
+      - {file: firmware/platforms/stm32/tim/src/tim_units_f411.cpp, lines: [42, 58]}
+      - {file: firmware/platforms/stm32/tim/src/tim_units_h72x.cpp, lines: [40, 56]}
+    keys:
+      - {key: "1e8d4b2efdd3dc42", places: [0, 1]}
+    category: hardware-sequence
+    reason: "Per-line timer tables: TIM1..TIM5 exist on both lines with the same channels and widths but different RCC registers and bit names (RM0468 TIM1/TIM2-TIM5 chapters and RCC, RM0383 TIM1/TIM2-TIM5 chapters and RCC); the table is data checked against CMSIS and hwcaps"
   - kind: renamed
     tokens: 62
     places:
@@ -3214,8 +3221,8 @@ groups:
       - {file: firmware/test/native/tests/stm32_tim_shim/stm32h7xx.h, lines: [52, 62]}
     keys:
       - {key: "0c11b92ce99cb795", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each H7 register shim's extern model state and PRIMASK stand-ins, so its test can count masked sections"
   - kind: renamed
     tokens: 80
     places:
@@ -4822,6 +4829,24 @@ groups:
       - {key: "6e0632f1545b3d44", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 160
+    places:
+      - {file: firmware/test/native/tests/test_stm32_f4_tim_driver.cpp, lines: [38, 56]}
+      - {file: firmware/test/native/tests/test_stm32_tim_driver.cpp, lines: [31, 50]}
+    keys:
+      - {key: "20e7e4ea303d14ea", places: [0, 1]}
+    category: test-arrange
+    reason: "The test unit table builder for the F4 register layout: the same fields as the H7 test's, pointing at the F4 RCC registers"
+  - kind: renamed
+    tokens: 182
+    places:
+      - {file: firmware/test/native/tests/test_stm32_f4_tim_driver.cpp, lines: [62, 76]}
+      - {file: firmware/test/native/tests/test_stm32_tim_driver.cpp, lines: [57, 71]}
+    keys:
+      - {key: "96d6a0f0a52abc67", places: [0, 1]}
+    category: test-arrange
+    reason: "The per-test fixture helpers (pin codes, register fields, fresh state) for the F4 register model, matching the H7 test's"
   - kind: renamed
     tokens: 72
     places:

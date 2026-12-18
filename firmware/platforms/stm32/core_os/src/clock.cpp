@@ -3,8 +3,8 @@
 #include "core_os/clock.hpp"
 #include "stm32_boot/timer_sample.hpp"
 #include "stm32_core_os/timer_service.hpp"
-#include "stm32h7xx.h"
-#include "stm32h7xx_ll_bus.h"
+#include "core_os_family.hpp"
+#include "stm32_device.h"
 
 namespace {
 
@@ -23,13 +23,11 @@ bool stm32_core_os::startClock(uint32_t timer_hz)
     }
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     __DSB();
-    DWT->LAR = 0xC5ACCE55u;
-    __DSB();
+    family::unlockCycleCounter();
     DWT->CYCCNT = 0;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 
-    LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_TIM5);
-    (void)RCC->APB1LENR;
+    family::enableTim5Clock();
     TIM5->CR1 = TIM_CR1_URS;
     TIM5->PSC = timer_hz / 1'000'000 - 1;
     TIM5->ARR = UINT32_MAX;
