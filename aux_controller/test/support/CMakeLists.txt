@@ -19,7 +19,11 @@ endif()
 
 # Fake module hardware seams and a fake BoardIo for the runtime's SeamHal. A
 # library of its own: it defines the seams' free functions, which a test
-# binary must get from one place only.
+# binary must get from one place only. Only where the runtime is built
+# (aux_controller/test/native); firmware/test/native has its own seam fakes.
+if(NOT TARGET drivelink::aux_runtime)
+    return()
+endif()
 add_library(drivelink_aux_seam_fakes STATIC ${CMAKE_CURRENT_LIST_DIR}/src/fake_seams.cpp)
 add_library(drivelink::aux_seam_fakes ALIAS drivelink_aux_seam_fakes)
 target_include_directories(drivelink_aux_seam_fakes PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
