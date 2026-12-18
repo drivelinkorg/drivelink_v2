@@ -226,9 +226,9 @@ endif()
 option(DRIVELINK_H723_RELEASE_ARTIFACT "Build for distribution" OFF)
 if(DRIVELINK_H723_RELEASE_ARTIFACT)
     file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/config/usb_identity.h" _usb_vid
-         REGEX "^#define DRIVELINK_H723_USB_VID 0x[0-9a-fA-F]+$")
+         REGEX "^#define DRIVELINK_USB_VID 0x[0-9a-fA-F]+$")
     file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/config/usb_identity.h" _usb_pid
-         REGEX "^#define DRIVELINK_H723_USB_PID 0x[0-9a-fA-F]+$")
+         REGEX "^#define DRIVELINK_USB_PID 0x[0-9a-fA-F]+$")
     string(REGEX REPLACE "^.+ " "" _usb_vid "${_usb_vid}")
     string(REGEX REPLACE "^.+ " "" _usb_pid "${_usb_pid}")
     math(EXPR _usb_vid "${_usb_vid}")
@@ -339,7 +339,7 @@ add_executable(drivelink_h723_loader
     bootloader/loader_update.cpp
     bootloader/loader_runtime.cpp
     src/board_io.cpp
-    src/syscalls.cpp
+    "${DRIVELINK_ROOT}/firmware/platforms/stm32/core_os/src/syscalls.cpp"
 )
 target_include_directories(drivelink_h723_loader PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -366,7 +366,6 @@ add_executable(drivelink_h723_app
     src/device_identity.cpp
     src/platform_hooks.cpp
     src/uart_link.cpp
-    src/usb_descriptors.cpp
     "${_stm32_core_os}/src/core_os_stm32.cpp"
     "${_stm32_core_os}/src/crash_report_check.cpp"
     "${_stm32_core_os}/src/ota_stm32.cpp"
@@ -379,7 +378,7 @@ add_executable(drivelink_h723_app
     src/mpu_config.cpp
     src/clocks.cpp
     src/board_io.cpp
-    src/syscalls.cpp
+    "${DRIVELINK_ROOT}/firmware/platforms/stm32/core_os/src/syscalls.cpp"
 )
 target_include_directories(drivelink_h723_app PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -448,7 +447,7 @@ elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "crash")
 endif()
 target_link_options(drivelink_h723_app PRIVATE -Wl,--wrap=malloc,--wrap=free,--wrap=dcd_event_handler)
 drivelink_h723_finalize_elf(drivelink_h723_app "${CMAKE_CURRENT_SOURCE_DIR}/linker/app.ld")
-set(_app_stamp_script "${CMAKE_CURRENT_SOURCE_DIR}/config/stamp_bench_image.cmake")
+set(_app_stamp_script "${DRIVELINK_ROOT}/firmware/platforms/stm32/cmake/stamp_bench_image.cmake")
 set_property(TARGET drivelink_h723_app APPEND PROPERTY LINK_DEPENDS "${_app_stamp_script}")
 # Stamp the descriptor (D-116) before the build-mode record hashes the image.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)

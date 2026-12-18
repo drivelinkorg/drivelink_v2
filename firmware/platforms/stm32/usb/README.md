@@ -56,5 +56,10 @@ The family part is `src/family/<family>/usb_family.hpp`, picked by
 D- and D+ are PA11 and PA12 (AF10) on both. A target that builds it names its
 tinyusb library (`drivelink_stm32_tinyusb_library()`) in
 `DRIVELINK_STM32_USB_TINYUSB` before adding this directory, links
-`-Wl,--wrap=dcd_event_handler`, and provides `core_os::deviceIdentity()`, its
-USB descriptors, VID/PID and `tusb_config.h`.
+`-Wl,--wrap=dcd_event_handler`, and provides `core_os::deviceIdentity()`,
+`config/usb_identity.h` (`DRIVELINK_USB_VID`, `DRIVELINK_USB_PID`,
+`DRIVELINK_USB_PRODUCT`) and `tusb_config.h`, which includes the shared
+`firmware/platforms/stm32/config/drivelink_tusb_config.h`. The descriptors
+(`src/usb_descriptors.cpp`: one CDC ACM interface, manufacturer "DriveLink",
+the device ID in hex as the serial number) are shared; they build into the
+executable that links `drivelink_stm32_usb_cdc`, because tinyusb calls them.

@@ -1938,15 +1938,6 @@ groups:
       - {key: "07fbcdd37e4d94b5", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/device_identity.cpp, lines: [23, 27]}
-      - {file: firmware/targets/stm32h723/src/device_identity.cpp, lines: [22, 26]}
-    keys:
-      - {key: "3dbbae3e862ff213", places: [0, 1]}
-    category: existing
-    reason: ""
   - kind: exact
     tokens: 88
     places:
@@ -2150,7 +2141,7 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [155, 164]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [157, 166]}
       - {file: firmware/platforms/stm32/boot/include/stm32_boot/handoff.hpp, lines: [70, 79]}
     keys:
       - {key: "a193ab2277829779", places: [0, 1]}
@@ -2159,8 +2150,8 @@ groups:
   - kind: renamed
     tokens: 91
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [155, 170]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [156, 171]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [157, 172]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [158, 173]}
     keys:
       - {key: "6357941f27d1650f", places: [0, 1]}
     category: existing
@@ -2168,7 +2159,7 @@ groups:
   - kind: renamed
     tokens: 84
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [156, 169]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [158, 171]}
       - {file: firmware/targets/stm32h723/src/clocks.hpp, lines: [8, 21]}
     keys:
       - {key: "5c3cf34cb1cc3581", places: [0, 1]}
@@ -2177,8 +2168,8 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [359, 368]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [364, 373]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [348, 357]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [353, 362]}
     keys:
       - {key: "c4c4e55926496a1d", places: [0, 1]}
     category: existing
@@ -2186,8 +2177,8 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [381, 385]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [382, 386]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [370, 374]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [371, 375]}
     keys:
       - {key: "4ea313a025c9c796", places: [0, 1]}
     category: existing
@@ -2195,8 +2186,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [407, 416]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [414, 423]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [396, 405]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [403, 412]}
     keys:
       - {key: "53d431512ac0358b", places: [0, 1]}
     category: existing
@@ -2204,9 +2195,9 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [436, 441]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [444, 449]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [450, 455]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [425, 430]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [433, 438]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [439, 444]}
     keys:
       - {key: "0e512dec5fb1e184", places: [0, 1]}
       - {key: "460af45bafdc2693", places: [0, 2]}
@@ -2215,8 +2206,8 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [446, 451]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [452, 457]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [435, 440]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [441, 446]}
     keys:
       - {key: "52f86af3f4895819", places: [0, 1]}
     category: existing
@@ -2756,6 +2747,15 @@ groups:
   - kind: renamed
     tokens: 53
     places:
+      - {file: firmware/platforms/stm32/usb/src/usb_descriptors.cpp, lines: [17, 27]}
+      - {file: fixture/src/usb_descriptors.cpp, lines: [25, 35]}
+    keys:
+      - {key: "cf10fdca83ae34c7", places: [0, 1]}
+    category: independent-implementation
+    reason: "The STM32 targets' shared CDC device descriptor and the Pico fixture's own: separate firmware with their own tinyusb configs, IDs and build; both fill tinyusb's tusb_desc_device_t the standard way"
+  - kind: renamed
+    tokens: 53
+    places:
       - {file: firmware/platforms/stm32/usb/src/usb_lifecycle.cpp, lines: [63, 72]}
       - {file: firmware/platforms/stm32/usb/src/usb_lifecycle.cpp, lines: [67, 76]}
     keys:
@@ -3057,15 +3057,6 @@ groups:
       - {file: firmware/targets/stm32h723/src/m7b_bench.cpp, lines: [67, 74]}
     keys:
       - {key: "75af94ec9dc52150", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: firmware/targets/stm32h723/src/usb_descriptors.cpp, lines: [11, 21]}
-      - {file: fixture/src/usb_descriptors.cpp, lines: [25, 35]}
-    keys:
-      - {key: "d8fb6e5457c43125", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed

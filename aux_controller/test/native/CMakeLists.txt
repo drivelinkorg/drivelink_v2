@@ -37,6 +37,7 @@ add_executable(aux_native_tests
     tests/test_link_slave.cpp
     tests/test_conformance.cpp
     tests/test_s3_target.cpp
+    tests/test_f411_target.cpp
 )
 # The S3 target's pure headers and board files, checked against the hwcaps
 # boards (DriveLink's S3 devkit and the generated aux devkits).
@@ -45,6 +46,9 @@ target_include_directories(aux_native_tests PRIVATE
     ${REPO_DIR}/firmware/test/native/third_party/doctest
     ${REPO_DIR}/aux_controller/targets/esp32s3/include
     ${REPO_DIR}/aux_controller/targets/esp32s3
+    # The F411 target's pure headers (clock plan, DFU serial).
+    ${REPO_DIR}/aux_controller/targets/stm32f411/include
+    ${REPO_DIR}/firmware/platforms/stm32/boot/include
 )
 target_link_libraries(aux_native_tests PRIVATE drivelink::aux_test_support drivelink::hwcaps)
 target_compile_options(aux_native_tests PRIVATE -Wall -Wextra -Werror)

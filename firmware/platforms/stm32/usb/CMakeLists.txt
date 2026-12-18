@@ -18,12 +18,16 @@ target_compile_options(drivelink_stm32_usb PRIVATE -Wall -Wextra -Werror)
 # only for a target. The target sets DRIVELINK_STM32_FAMILY (the per-family
 # file in src/family/<family>/) and names its tinyusb library in
 # DRIVELINK_STM32_USB_TINYUSB; it links -Wl,--wrap=dcd_event_handler and
-# provides core_os::deviceIdentity(), its descriptors and tusb_config.h.
+# provides core_os::deviceIdentity(), config/usb_identity.h (VID, PID,
+# product string) and tusb_config.h; the descriptors are shared.
 if(DRIVELINK_STM32_USB_TINYUSB)
     if(NOT DRIVELINK_STM32_FAMILY MATCHES "^(h7|f4)$")
         message(FATAL_ERROR "drivelink_stm32_usb_cdc needs DRIVELINK_STM32_FAMILY (h7 or f4)")
     endif()
     add_library(drivelink_stm32_usb_cdc STATIC src/usb_cdc.cpp)
+    # The descriptor callbacks build into the executable that links this:
+    # tinyusb calls them, and from an archive they would not be linked in.
+    target_sources(drivelink_stm32_usb_cdc INTERFACE "${CMAKE_CURRENT_LIST_DIR}/src/usb_descriptors.cpp")
     target_include_directories(drivelink_stm32_usb_cdc PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/src/family/${DRIVELINK_STM32_FAMILY}")
     set_target_properties(drivelink_stm32_usb_cdc PROPERTIES CXX_EXTENSIONS OFF)

@@ -40,7 +40,8 @@ endfunction()
 # drivelink_stm32_cmsis_library(<name> FAMILY <h7|f4> PART <define>
 #     HSE_VALUE <hz> [INCLUDE_DIRS <dir>...])
 # An INTERFACE library with CMSIS core, the family's device and LL headers
-# (as SYSTEM), the target's own include directories (config/, generated/),
+# (as SYSTEM), the shared config/ headers, the target's own include
+# directories (config/, generated/),
 # the part define, USE_FULL_LL_DRIVER and HSE_VALUE.
 function(drivelink_stm32_cmsis_library name)
     cmake_parse_arguments(ARG "" "FAMILY;PART;HSE_VALUE" "INCLUDE_DIRS" ${ARGN})
@@ -54,6 +55,9 @@ function(drivelink_stm32_cmsis_library name)
         "${_device}/Include"
         "${_ll}/Inc"
     )
+    # The configs the targets share (FreeRTOS, tinyusb), which the target's
+    # own config/ headers include.
+    target_include_directories(${name} INTERFACE "${DRIVELINK_ROOT}/firmware/platforms/stm32/config")
     if(ARG_INCLUDE_DIRS)
         target_include_directories(${name} INTERFACE ${ARG_INCLUDE_DIRS})
     endif()

@@ -4,7 +4,10 @@ The H723 uses the shared FreeRTOS task and synchronization code. The
 single-core task hook accepts core 0 and no affinity. Stacks are specified
 in bytes in shared code and converted to FreeRTOS words at the platform
 boundary. The H723 app links malloc and free to the FreeRTOS heap in AXI
-SRAM, providing a single budget for Link buffers and task stacks.
+SRAM, providing a single budget for Link buffers and task stacks; the F411
+skeleton links `memory.cpp` the same way. `src/syscalls.cpp` (the newlib
+stubs) is built into every STM32 executable: the H723 loader and app and the
+F411 app.
 
 TIM5 provides a 1 MHz timebase and deadline alarm without using board pins.
 The interrupt extends the 32-bit counter. Readers include any pending wrap.

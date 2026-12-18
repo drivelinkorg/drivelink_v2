@@ -1,3 +1,9 @@
+// The USB descriptors of an STM32 target's CDC device: one CDC ACM
+// interface, the manufacturer "DriveLink", the target's product string and
+// VID/PID from its config/usb_identity.h (DRIVELINK_USB_VID,
+// DRIVELINK_USB_PID, DRIVELINK_USB_PRODUCT), and the device ID in hex as the
+// serial number.
+
 #include "tusb.h"
 
 #include <array>
@@ -16,8 +22,8 @@ constexpr tusb_desc_device_t kDevice{
     .bDeviceSubClass = MISC_SUBCLASS_COMMON,
     .bDeviceProtocol = MISC_PROTOCOL_IAD,
     .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
-    .idVendor = DRIVELINK_H723_USB_VID,
-    .idProduct = DRIVELINK_H723_USB_PID,
+    .idVendor = DRIVELINK_USB_VID,
+    .idProduct = DRIVELINK_USB_PID,
     .bcdDevice = 0x0100,
     .iManufacturer = 1,
     .iProduct = 2,
@@ -50,7 +56,7 @@ extern "C" const uint16_t* tud_descriptor_string_cb(uint8_t index, uint16_t lang
         string_desc[1] = 0x0409;
         length = 1;
     } else if (language == 0x0409 && (index == 1 || index == 2)) {
-        const std::string_view name = index == 1 ? "DriveLink" : "DriveLink WeAct MiniSTM32H723";
+        const std::string_view name = index == 1 ? "DriveLink" : DRIVELINK_USB_PRODUCT;
         for (char ch : name) {
             string_desc[++length] = static_cast<uint16_t>(ch);
         }

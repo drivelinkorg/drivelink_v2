@@ -1,0 +1,19 @@
+{
+  "_comment": "STM32F411CEU6 (WeAct Black Pill) memory map. The app is the whole flash: ROM USB DFU writes it at 0x08000000 (AN2606), there is no loader. Sectors per RM0383 Table 4; SRAM1 per RM0383 memory map.",
+  "flash_sector_bytes": [16384, 16384, 16384, 16384, 65536, 131072, 131072, 131072],
+  "flash": {
+    "app": {
+      "origin": "0x08000000",
+      "size_bytes": 524288
+    }
+  },
+  "ram": {
+    "sram": {
+      "origin": "0x20000000",
+      "size_bytes": 131072
+    }
+  },
+  "main_stack": {
+    "app_bytes": 2048
+  }
+}
