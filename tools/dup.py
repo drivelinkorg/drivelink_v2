@@ -49,12 +49,17 @@ HISTORY_LIMIT = 30                # commits in the deep level's trend
 
 GATE_KINDS = ('exact', 'renamed')
 REPORTED_KINDS = ('similar', 'semantic')   # near-miss and semantic: reported, never gated
-# The near-miss and semantic presets (D-29). They report, never fail.
+# The near-miss and semantic presets (D-29). They report, never fail. No gap
+# merging: its copies are the gate's, merged (design §12). Similar functions at
+# 0.8; semantic copies at 0.6 across languages and 0.825 within one.
 LEVEL_ARGS = {
     'gate': [],
-    'nightly': ['--max-gap-lines', '2', '--similarity'],
-    'deep': ['--max-gap-lines', '2', '--similarity', '--semantic'],
+    'nightly': ['--similarity=0.8'],
+    'deep': ['--similarity=0.8', '--semantic', '--semantic-threshold', '0.6', '--semantic-same-threshold', '0.825'],
 }
+# jscpd's ast method sizes functions by syntax nodes, not minTokens; the
+# reports drop its copies under the gate's 50 tokens (D-22, D-29).
+AST_MIN_TOKENS = 50
 # The embedding model of the deep level (jscpd 5.4.4's default, D-28): where
 # jscpd keeps it and the files a finished download leaves (models.rs).
 MODEL_ID = 'nomic-ai/CodeRankEmbed'
@@ -740,6 +745,12 @@ class Result:
         return self.level == 'gate' and any(counts[state] for state in FAILING)
 
 
+def reported_pairs(pairs):
+    """The level run's near-miss and semantic pairs, without ast copies under AST_MIN_TOKENS."""
+    return [pair for pair in pairs if pair.kind not in GATE_KINDS
+            and not (pair.method == 'ast' and pair.tokens < AST_MIN_TOKENS)]
+
+
 def scan(paths, level, program):
     """Run jscpd for `level` and match its groups against the baseline."""
     components = load_components(paths)
@@ -748,7 +759,7 @@ def scan(paths, level, program):
     pairs = read_pairs(out, paths.root)
     if level != 'gate':   # the gate's kinds from the gate's run, the others from the level's (run_jscpd)
         pairs = [pair for pair in read_pairs(out, paths.root, GATE_NAME) if pair.kind in GATE_KINDS] + \
-            [pair for pair in pairs if pair.kind not in GATE_KINDS]
+            reported_pairs(pairs)
     result = evaluate(paths, level, pairs, entries, components, out)
     result.trend = read_history(out) if level == 'deep' else []
     return result

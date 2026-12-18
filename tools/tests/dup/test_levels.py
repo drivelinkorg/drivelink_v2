@@ -86,6 +86,24 @@ class RunsTest(Folder):
         self.assertEqual(dup.read_history(out), [])
 
 
+class PresetTest(unittest.TestCase):
+    def test_small_ast_copies_are_dropped(self):
+        place = dup.Place('a.cpp', 1, 9)
+        other = dup.Place('b.cpp', 1, 9)
+        pairs = [dup.Pair('similar', 49, place, other, method='ast'),
+                 dup.Pair('similar', 50, place, other, method='ast'),
+                 dup.Pair('similar', 30, place, other, method='gap'),
+                 dup.Pair('semantic', 30, place, other),
+                 dup.Pair('exact', 60, place, other)]
+        self.assertEqual([(pair.kind, pair.tokens) for pair in dup.reported_pairs(pairs)],
+                         [('similar', 50), ('similar', 30), ('semantic', 30)])
+
+    def test_presets_follow_d29(self):
+        self.assertNotIn('--max-gap-lines', dup.LEVEL_ARGS['nightly'] + dup.LEVEL_ARGS['deep'])
+        self.assertIn('--similarity=0.8', dup.LEVEL_ARGS['nightly'])
+        self.assertEqual(dup.LEVEL_ARGS['deep'][dup.LEVEL_ARGS['deep'].index('--semantic-threshold') + 1], '0.6')
+
+
 class ModelTest(unittest.TestCase):
     def test_workflow_caches_this_model(self):
         workflow = Path(dup.__file__).resolve().parents[1] / '.github' / 'workflows' / 'dup.yml'

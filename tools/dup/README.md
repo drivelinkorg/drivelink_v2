@@ -115,10 +115,13 @@ the gate never fails on a date.
 
 ## Near-miss and semantic copies
 
-`nightly` adds near-miss copies (jscpd's `similar` kind: copies merged across
-a few changed lines, `gap`, and functions with the same syntax tree, `ast`)
-and `deep` adds semantic ones (functions an embedding model finds alike,
-across languages too), with the presets in `LEVEL_ARGS` (D-29). Each kind is
+`nightly` adds near-miss copies (jscpd's `similar` kind, method `ast`:
+functions with a similar syntax tree, at similarity 0.8) and `deep` adds
+semantic ones (functions an embedding model finds alike, at 0.6 across
+languages and 0.825 within one), with the presets in `LEVEL_ARGS` (D-29).
+`ast` sizes functions by syntax nodes, so `dup.py` drops its copies under
+50 tokens, the gate's minimum. There is no gap merging (`maxGapLines`): its
+copies are the gate's own, merged. Each kind is
 joined into its own groups, reported with its highest similarity and the
 state `reported`; they are never matched against the baseline and never
 fail. The gate's kinds still are, from the gate's own run, so these reports

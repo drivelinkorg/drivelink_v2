@@ -572,8 +572,8 @@ The two report levels run on a schedule and never fail on a copy:
 
 | Level | Adds to the gate's kinds | Runs (UTC) | Timeout |
 |---|---|---|---|
-| `nightly` | near-miss copies: copies merged across a few changed lines, and functions with the same syntax tree | every day at 01:23 | 15 min |
-| `deep` | semantic copies (functions an embedding model finds alike, across languages too) and the trend over the last 30 commits | Sundays at 02:47 | 120 min |
+| `nightly` | near-miss copies: functions with a similar syntax tree (similarity 0.8, 50 tokens or more) | every day at 01:23 | 15 min |
+| `deep` | semantic copies (functions an embedding model finds alike: 0.6 across languages, 0.825 within one) and the trend over the last 30 commits | Sundays at 02:47 | 120 min |
 
 The presets are D-29 ([tools/dup/README.md](../tools/dup/README.md#near-miss-and-semantic-copies)).
 Each run writes its job summary and uploads its reports as `dup-nightly` or
