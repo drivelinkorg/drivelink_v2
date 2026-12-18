@@ -423,6 +423,14 @@ using Event =
 Value decodeValue(ValueType type, uint32_t bits);
 uint32_t valueBits(const Value &value);
 uint32_t parseValue(ValueType type, const std::string &text, std::span<const EnumEntry> enums = {});
+// The range a numeric scalar type can hold; with `pin`, a U8 stops below
+// kNoGpio, which names no pin. Nothing for a bool, enum or other type.
+struct ScalarRange
+{
+    double min = 0;
+    double max = 0;
+};
+std::optional<ScalarRange> scalarRange(ValueType type, bool pin);
 inline uint32_t parseValue(const ItemDescriptor &d, const std::string &text, std::span<const EnumEntry> enums = {})
 {
     return parseValue(d.value_type, text, enums);

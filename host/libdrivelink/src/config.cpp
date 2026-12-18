@@ -254,17 +254,9 @@ std::expected<uint32_t, std::string> encodeScalar(const ModelItem &item, const C
     {
         return std::unexpected(desc.value_type == ValueType::F32 ? "expected a finite number" : "expected an integer");
     }
-    double min = 0, max = 0;
-    switch (desc.value_type)
-    {
-    case ValueType::U8: max = gpio ? defs::kNoGpio - 1 : UINT8_MAX; break;
-    case ValueType::U16: max = UINT16_MAX; break;
-    case ValueType::U32: max = UINT32_MAX; break;
-    case ValueType::I32: min = INT32_MIN; max = INT32_MAX; break;
-    case ValueType::F32: max = std::numeric_limits<float>::max(); min = -max; break;
-    default: return std::unexpected("unsupported parameter type");
-    }
-    if (*numeric < min || *numeric > max) { return std::unexpected("value is outside the scalar type range"); }
+    const auto range = scalarRange(desc.value_type, gpio);
+    if (!range) { return std::unexpected("unsupported parameter type"); }
+    if (*numeric < range->min || *numeric > range->max) { return std::unexpected("value is outside the scalar type range"); }
     const auto bound = [&](uint32_t bits) {
         return std::visit([](auto v) -> double {
             if constexpr (std::is_same_v<decltype(v), EnumValue>) { return v.value; }

@@ -70,6 +70,19 @@ Bytes coreReply(uint8_t seq, uint8_t family, uint8_t op, uint8_t result, uint8_t
     out.insert(out.end(), body.begin(), body.end());
     return out;
 }
+// A device id of all zeros means no device has been seen on this endpoint yet.
+bool knownDevice(const p::DeviceId &id)
+{
+    return std::any_of(id.begin(), id.end(), [](uint8_t b) { return b != 0; });
+}
+
+// Asks the device to confirm its link trial, once more when the reply was lost.
+LinkConfirmation confirmLinkTrialTwice(drivelink::Client &client, const p::DeviceId &expected_id)
+{
+    const auto conf = confirmLinkTrial(client, expected_id);
+    return conf == LinkConfirmation::Unconfirmed ? confirmLinkTrial(client, expected_id) : conf;
+}
+
 uint64_t unixMs()
 {
     return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -568,7 +581,7 @@ void Device::open()
     options.retire_quarantine = std::max(std::chrono::milliseconds(30000), 10 * agent.config.request_timeout);
     options.dispatcher = [io = &agent.io](Task task) { asio::post(*io, std::move(task)); };
     const auto expected_id = device_id;
-    const bool had_device = std::any_of(expected_id.begin(), expected_id.end(), [](uint8_t b) { return b != 0; });
+    const bool had_device = knownDevice(expected_id);
     const std::string alias = config.alias;
     // Opening and setup use the synchronous API, off the agent thread.
     connector = std::thread([this, options, endpoint = config.endpoint, expected_id, had_device, alias, io = &agent.io]() mutable {
@@ -586,8 +599,7 @@ void Device::open()
             client.disarm();
             if (had_device && info.device_id == expected_id && info.link_trial_ms != 0)
             {
-                auto conf = confirmLinkTrial(client, expected_id);
-                if (conf == LinkConfirmation::Unconfirmed) { conf = confirmLinkTrial(client, expected_id); }
+                const auto conf = confirmLinkTrialTwice(client, expected_id);
                 if (conf == LinkConfirmation::Confirmed)
                 {
                     const auto rate = session->baud();
@@ -851,7 +863,7 @@ void Device::refreshIdentity(bool after_boot)
     if (!session) { return; }
     auto *raw = session.get();
     const auto expected_id = device_id;
-    const bool had_device = std::any_of(expected_id.begin(), expected_id.end(), [](uint8_t b) { return b != 0; });
+    const bool had_device = knownDevice(expected_id);
     const std::string alias = config.alias;
     try
     {
@@ -860,8 +872,7 @@ void Device::refreshIdentity(bool after_boot)
             auto info = client.info();
             if (after_boot && had_device && info.device_id == expected_id && info.link_trial_ms != 0)
             {
-                auto conf = confirmLinkTrial(client, expected_id);
-                if (conf == LinkConfirmation::Unconfirmed) { conf = confirmLinkTrial(client, expected_id); }
+                const auto conf = confirmLinkTrialTwice(client, expected_id);
                 if (conf == LinkConfirmation::Confirmed)
                 {
                     log("device " + alias + ": confirmed link trial after reboot");

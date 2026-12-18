@@ -629,8 +629,8 @@ groups:
       - {file: host/libdrivelink/include/drivelink/link.hpp, lines: [21, 27]}
     keys:
       - {key: "c1e2dc0b2dfcd7af", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: independent-implementation
+    reason: "The device and the host each keep their own link settings: firmware can't include libdrivelink, and the two sides time different trials (the device's rate trial, the host's 120 s trial)."
   - kind: renamed
     tokens: 55
     places:
@@ -1135,8 +1135,8 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [110, 116]}
     keys:
       - {key: "15b53e66b720a80b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 96
     places:
@@ -5062,8 +5062,8 @@ groups:
       - {file: protocol/include/drivelink/protocol/defs.hpp, lines: [33, 46]}
     keys:
       - {key: "374ce9eb364f9c53", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of protocol or hardware constants whose values happen to run in the same steps."
   - kind: renamed
     tokens: 155
     places:
@@ -5080,8 +5080,8 @@ groups:
       - {file: protocol/include/drivelink/protocol/defs.hpp, lines: [37, 47]}
     keys:
       - {key: "fa27fa05c8bbaa64", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of protocol or hardware constants whose values happen to run in the same steps."
   - kind: renamed
     tokens: 55
     places:
@@ -5843,8 +5843,8 @@ groups:
       - {file: host/libdrivelink/src/session.cpp, lines: [11, 23]}
     keys:
       - {key: "f86ae9215fbb7c25", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 54
     places:
@@ -5852,71 +5852,53 @@ groups:
       - {file: host/gui/backend/connection.cpp, lines: [10, 22]}
     keys:
       - {key: "61778a1dcfda006a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/agent/src/agent.cpp, lines: [73, 77]}
+      - {file: host/agent/src/agent.cpp, lines: [86, 90]}
       - {file: host/libdrivelink/src/time.cpp, lines: [9, 12]}
     keys:
       - {key: "caabf410edaa9a2b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two clocks: wall-clock milliseconds for the agent's records and steady microseconds for timing; only the chrono boilerplate is alike."
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/agent/src/agent.cpp, lines: [132, 136]}
-      - {file: host/agent/src/agent.cpp, lines: [133, 137]}
+      - {file: host/agent/src/agent.cpp, lines: [145, 149]}
+      - {file: host/agent/src/agent.cpp, lines: [146, 150]}
     keys:
       - {key: "465d052303e7b74f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
     tokens: 103
     places:
-      - {file: host/agent/src/agent.cpp, lines: [264, 274]}
+      - {file: host/agent/src/agent.cpp, lines: [277, 287]}
       - {file: host/vdev/src/main.cpp, lines: [1086, 1100]}
     keys:
       - {key: "4c2fb285dfd35597", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Each feed loop copies socket bytes into its own Scanner, but each exits its own way (closing the connection, stopping on a closed flag, failing a probe with its own error); a shared loop would need a callback for every exit, in code under the threading rules."
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/agent/src/agent.cpp, lines: [509, 518]}
-      - {file: host/agent/src/agent.cpp, lines: [518, 526]}
+      - {file: host/agent/src/agent.cpp, lines: [522, 531]}
+      - {file: host/agent/src/agent.cpp, lines: [531, 539]}
     keys:
       - {key: "e2d2224d03e6532e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 55
-    places:
-      - {file: host/agent/src/agent.cpp, lines: [569, 574]}
-      - {file: host/agent/src/agent.cpp, lines: [852, 856]}
-    keys:
-      - {key: "2f3d68a17cd228b2", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 61
-    places:
-      - {file: host/agent/src/agent.cpp, lines: [587, 592]}
-      - {file: host/agent/src/agent.cpp, lines: [861, 866]}
-    keys:
-      - {key: "21c56529926bfb88", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two route cases, each with its own lease check, refusal detail and forward call; the refusal is already shared in refuse()."
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/agent/src/agent.cpp, lines: [932, 938]}
-      - {file: host/agent/src/agent.cpp, lines: [1206, 1212]}
+      - {file: host/agent/src/agent.cpp, lines: [943, 949]}
+      - {file: host/agent/src/agent.cpp, lines: [1217, 1223]}
     keys:
       - {key: "6d7a9cfdb7f63795", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Both send a CLEAR for each Dirty slot not already being cleared, but the lease end's CLEARs count towards the handoff and check the link and the lease serial (host/agent/CLAUDE.md, lease and teardown rules); a shared loop would put those rules behind a callback."
   - kind: renamed
     tokens: 62
     places:
@@ -5924,8 +5906,8 @@ groups:
       - {file: host/ros/drivelink_hardware/test/harness.hpp, lines: [24, 38]}
     keys:
       - {key: "cf5ba45655136672", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 63
     places:
@@ -5933,8 +5915,8 @@ groups:
       - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [125, 131]}
     keys:
       - {key: "8e2c4aceebf23657", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Case labels over unrelated enums (system ops, value types)."
   - kind: renamed
     tokens: 81
     places:
@@ -5942,8 +5924,8 @@ groups:
       - {file: host/agent/src/groups.cpp, lines: [35, 43]}
     keys:
       - {key: "f0533ae0f1999106", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The classify switch's case lists: each family names its own ops and routes."
   - kind: renamed
     tokens: 50
     places:
@@ -5951,8 +5933,8 @@ groups:
       - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [126, 132]}
     keys:
       - {key: "bf4c6596975a9d70", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Case labels over unrelated enums (system ops, value types)."
   - kind: renamed
     tokens: 57
     places:
@@ -5960,8 +5942,8 @@ groups:
       - {file: host/agent/src/groups.cpp, lines: [51, 58]}
     keys:
       - {key: "dbe1339b5e00ffa0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The classify switch's case lists: each family names its own ops and routes."
   - kind: renamed
     tokens: 53
     places:
@@ -5969,8 +5951,8 @@ groups:
       - {file: host/libdrivelink/src/discovery_net.cpp, lines: [54, 67]}
     keys:
       - {key: "2d88608dbf081f38", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Both build the IPv4 mDNS multicast address; sharing it would put platform socket types in libdrivelink's public API for a five-line helper that the agent's responder and the library's browser each keep private."
   - kind: renamed
     tokens: 52
     places:
@@ -5978,8 +5960,8 @@ groups:
       - {file: host/gui/backend/live_model.hpp, lines: [1, 16]}
     keys:
       - {key: "5e6ed6fe2ee8789a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 54
     places:
@@ -5989,8 +5971,8 @@ groups:
     keys:
       - {key: "e7c880218aad5904", places: [0, 1]}
       - {key: "eca249962608b395", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 53
     places:
@@ -5998,8 +5980,8 @@ groups:
       - {file: host/gui/backend/tune_view.hpp, lines: [14, 25]}
     keys:
       - {key: "eed94b6e3546bf34", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 50
     places:
@@ -6007,8 +5989,8 @@ groups:
       - {file: host/gui/modules/imu.bno055/calibration.hpp, lines: [11, 21]}
     keys:
       - {key: "f584ae7ec02491b0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 69
     places:
@@ -6144,15 +6126,6 @@ groups:
       - {file: host/config_yaml/src/parse.cpp, lines: [434, 441]}
     keys:
       - {key: "097fbdf8b70896fe", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 103
-    places:
-      - {file: host/config_yaml/src/schema.cpp, lines: [81, 89]}
-      - {file: host/libdrivelink/src/config.cpp, lines: [257, 265]}
-    keys:
-      - {key: "585985d9c09b2c1a", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -7243,8 +7216,8 @@ groups:
       - {file: host/libdrivelink/src/allocation.cpp, lines: [186, 190]}
     keys:
       - {key: "a19403d83def4edd", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Both ask whether a bus type has an SPI clock or I2C data pin: the GUI builds its board menu from it and the solver picks a link transport; the shared part is two std::ranges::find calls."
   - kind: renamed
     tokens: 59
     places:
@@ -7299,8 +7272,8 @@ groups:
       - {file: host/libdrivelink/src/config.cpp, lines: [43, 50]}
     keys:
       - {key: "0f39767f457f4cab", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Map lookups that return a pointer or null, over different maps."
   - kind: renamed
     tokens: 65
     places:
@@ -8360,8 +8333,8 @@ groups:
       - {file: host/libdrivelink/src/client.cpp, lines: [485, 491]}
     keys:
       - {key: "fd346d6aee38f9eb", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 157
     places:
@@ -8369,8 +8342,8 @@ groups:
       - {file: host/test/test_allocation_solver.cpp, lines: [17, 25]}
     keys:
       - {key: "3de61b5d19786b36", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: independent-implementation
+    reason: "The test's own oracle for the solver's pin penalty, written apart from the solver on purpose."
   - kind: exact
     tokens: 69
     places:
@@ -8378,8 +8351,8 @@ groups:
       - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [410, 416]}
     keys:
       - {key: "ae7ecbab523575ec", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Both walk every pin need of every instance; the bodies differ (demands, fixed-pin checks)."
   - kind: renamed
     tokens: 53
     places:
@@ -8387,8 +8360,8 @@ groups:
       - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [371, 375]}
     keys:
       - {key: "a607a2b5feffa98d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Copies a need's unit, then its sub-unit, into a demand that has none; a helper over a pair of member pointers would hide which field each line sets."
   - kind: renamed
     tokens: 115
     places:
@@ -8396,8 +8369,8 @@ groups:
       - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [794, 808]}
     keys:
       - {key: "a64636fd9902c798", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The LEDC sub-unit pass and the shared-timer pass differ in the field they read (sub unit or unit), the GPIO-matrix condition and the exclusive rule; a shared pass would take a parameter for each, and the solver's tests cover each path on its own."
   - kind: renamed
     tokens: 55
     places:
@@ -8405,8 +8378,8 @@ groups:
       - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [809, 817]}
     keys:
       - {key: "0c15349f32eafee0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The LEDC sub-unit pass and the shared-timer pass differ in the field they read (sub unit or unit), the GPIO-matrix condition and the exclusive rule; a shared pass would take a parameter for each, and the solver's tests cover each path on its own."
   - kind: renamed
     tokens: 58
     places:
@@ -8414,8 +8387,8 @@ groups:
       - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1193, 1199]}
     keys:
       - {key: "2ebaf9633a9ea40a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two counts of uncovered frequencies over different sets (one pass's own, the remaining-capacity check's)."
   - kind: renamed
     tokens: 59
     places:
@@ -8423,8 +8396,8 @@ groups:
       - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [969, 973]}
     keys:
       - {key: "a96f3283ca79eb9b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two loops over pin needs that skip the same kinds of need; one finds the variable's own need, the other checks other instances' pins."
   - kind: renamed
     tokens: 57
     places:
@@ -8432,8 +8405,8 @@ groups:
       - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1094, 1101]}
     keys:
       - {key: "3ac6c5a2f536ff73", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Declarations of the solver's working sets, one per peripheral."
   - kind: renamed
     tokens: 64
     places:
@@ -8441,8 +8414,8 @@ groups:
       - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1121, 1127]}
     keys:
       - {key: "7757892968d45c69", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The LEDC sub-unit pass and the shared-timer pass differ in the field they read (sub unit or unit), the GPIO-matrix condition and the exclusive rule; a shared pass would take a parameter for each, and the solver's tests cover each path on its own."
   - kind: renamed
     tokens: 66
     places:
@@ -8450,8 +8423,8 @@ groups:
       - {file: host/test/test_allocation_solver.cpp, lines: [68, 73]}
     keys:
       - {key: "c1c753cc289f1021", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: independent-implementation
+    reason: "The test's own oracle for the solver's claims, written apart from the solver on purpose."
   - kind: renamed
     tokens: 61
     places:
@@ -8459,8 +8432,8 @@ groups:
       - {file: host/libdrivelink/src/testgen.cpp, lines: [1, 11]}
     keys:
       - {key: "8fa342e0c1967d85", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "File preambles: includes and using declarations."
   - kind: exact
     tokens: 52
     places:
@@ -8468,8 +8441,8 @@ groups:
       - {file: host/libdrivelink/src/client.cpp, lines: [558, 560]}
     keys:
       - {key: "641febad9a5ebda1", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two lists keyed by loop id (the info reply's loops, the status frame's overruns) with the same count and duplicate-id checks but different entries."
   - kind: renamed
     tokens: 61
     places:
@@ -8477,8 +8450,8 @@ groups:
       - {file: host/libdrivelink/src/client.cpp, lines: [221, 225]}
     keys:
       - {key: "7d15a24041f2ee0c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two system reads with the same request preamble; their bodies differ."
   - kind: exact
     tokens: 62
     places:
@@ -8486,8 +8459,8 @@ groups:
       - {file: host/libdrivelink/src/groups.cpp, lines: [41, 44]}
     keys:
       - {key: "cd40915429f6406e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Two paged list readers; the group list checks its totals against the subscription and command slot counts inside the paging loop, which the generic helper doesn't take."
   - kind: renamed
     tokens: 54
     places:
@@ -8495,8 +8468,8 @@ groups:
       - {file: host/libdrivelink/src/client.cpp, lines: [484, 489]}
     keys:
       - {key: "dfab5b76a2bdf5fe", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 58
     places:
@@ -8504,17 +8477,17 @@ groups:
       - {file: host/libdrivelink/src/client.cpp, lines: [576, 580]}
     keys:
       - {key: "5054fab98749d75c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Event decoders for different message types; each checks its own version and fields."
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/libdrivelink/src/config.cpp, lines: [517, 522]}
-      - {file: host/libdrivelink/src/config.cpp, lines: [1126, 1130]}
+      - {file: host/libdrivelink/src/config.cpp, lines: [509, 514]}
+      - {file: host/libdrivelink/src/config.cpp, lines: [1118, 1122]}
     keys:
       - {key: "9983ac03082b75de", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Both walk a type's writable items and skip link.* off the node; one builds the config inputs, the other emits values."
   - kind: renamed
     tokens: 61
     places:
@@ -8522,8 +8495,8 @@ groups:
       - {file: host/libdrivelink/src/discovery.cpp, lines: [391, 398]}
     keys:
       - {key: "bcac06865b89d9ff", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "TTL add and remove for two record lists (service instances, A records) with different keys and types."
   - kind: renamed
     tokens: 59
     places:
@@ -8531,8 +8504,8 @@ groups:
       - {file: host/libdrivelink/src/model.cpp, lines: [359, 366]}
     keys:
       - {key: "1844b4f2a733c677", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Both start an async load under load_mutex with the same generation capture; the loads differ, and the code follows libdrivelink's threading rules (host/libdrivelink/CLAUDE.md), so the shared prologue stays where it is read."
   - kind: renamed
     tokens: 57
     places:
@@ -8540,8 +8513,8 @@ groups:
       - {file: host/vdev/src/main.cpp, lines: [28, 38]}
     keys:
       - {key: "4d9066ca524d5f05", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: exact
     tokens: 53
     places:
@@ -8549,8 +8522,8 @@ groups:
       - {file: host/libdrivelink/src/session.cpp, lines: [472, 475]}
     keys:
       - {key: "4afb64d706460da0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Each feed loop copies socket bytes into its own Scanner, but each exits its own way (closing the connection, stopping on a closed flag, failing a probe with its own error); a shared loop would need a callback for every exit, in code under the threading rules."
   - kind: renamed
     tokens: 50
     places:
@@ -8558,8 +8531,8 @@ groups:
       - {file: host/libdrivelink/src/session.cpp, lines: [395, 399]}
     keys:
       - {key: "272b58219f6c8067", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "GetCommTimeouts and SetCommTimeouts calls, each with its own error check."
   - kind: renamed
     tokens: 87
     places:
@@ -8567,17 +8540,8 @@ groups:
       - {file: host/libdrivelink/src/session.cpp, lines: [1154, 1158]}
     keys:
       - {key: "42493241440c53a4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    places:
-      - {file: host/libdrivelink/src/values.cpp, lines: [58, 62]}
-      - {file: host/libdrivelink/src/values.cpp, lines: [68, 72]}
-    keys:
-      - {key: "aff2dd7a22f4b54a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Both follow libdrivelink's threading rules (host/libdrivelink/CLAUDE.md): take close_mutex, return if closed, post to the I/O thread. The posted work differs (a buffer is invalidated, a command stopped), and a shared helper would hide the lock and the post that the threading rules ask readers to see."
   - kind: renamed
     tokens: 53
     places:
@@ -10218,8 +10182,8 @@ groups:
       - {file: protocol/include/drivelink/protocol/defs.hpp, lines: [108, 132]}
     keys:
       - {key: "b5bd4e0643b98fc5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two unrelated enums (conflict kinds, pin functions)."
   - kind: renamed
     tokens: 76
     places:
@@ -10236,8 +10200,8 @@ groups:
       - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [19, 26]}
     keys:
       - {key: "d2035961ec319d92", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of protocol or hardware constants whose values happen to run in the same steps."
   - kind: renamed
     tokens: 56
     places:
@@ -10249,8 +10213,8 @@ groups:
       - {key: "1056abf2abdeb8a8", places: [0, 3]}
       - {key: "9e0827e988ad9dce", places: [0, 1]}
       - {key: "c987f7215467d322", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of protocol or hardware constants whose values happen to run in the same steps."
   - kind: renamed
     tokens: 60
     places:
@@ -10386,8 +10350,8 @@ groups:
       - {file: protocol/include/drivelink/protocol/aux_link/cyclic.hpp, lines: [156, 166]}
     keys:
       - {key: "ca2eb5f7ff73223c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
     tokens: 57
     places:
@@ -10395,8 +10359,8 @@ groups:
       - {file: protocol/include/drivelink/protocol/aux_link/cyclic.hpp, lines: [171, 181]}
     keys:
       - {key: "7886b3d2c0f0f5c6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
     tokens: 61
     places:
@@ -10406,8 +10370,8 @@ groups:
     keys:
       - {key: "0376e14414dc9fcc", places: [0, 2]}
       - {key: "ac1639ff7cbe0910", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of protocol or hardware constants whose values happen to run in the same steps."
   - kind: renamed
     tokens: 51
     places:
@@ -10415,8 +10379,8 @@ groups:
       - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [27, 34]}
     keys:
       - {key: "bf7f764aa3bed344", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of protocol or hardware constants whose values happen to run in the same steps."
   - kind: renamed
     tokens: 73
     places:
@@ -10426,8 +10390,8 @@ groups:
     keys:
       - {key: "b2874239625b0871", places: [0, 2]}
       - {key: "cd253d2c6bdcc2d1", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
     tokens: 58
     places:
@@ -10435,8 +10399,8 @@ groups:
       - {file: protocol/include/drivelink/protocol/core_codec.hpp, lines: [24, 30]}
     keys:
       - {key: "ce946f6db30bed6d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two constexpr capacity formulas for different lists (group entries, capture refs), each with its own overhead."
   - kind: renamed
     tokens: 52
     places:
@@ -10444,8 +10408,8 @@ groups:
       - {file: protocol/include/drivelink/protocol/defs.hpp, lines: [327, 331]}
     keys:
       - {key: "dcdd63694e38b59a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Compile-time uniqueness checks over two different tables and keys."
   - kind: renamed
     tokens: 70
     places:
@@ -10453,8 +10417,8 @@ groups:
       - {file: protocol/include/drivelink/protocol/system_diagnostics.hpp, lines: [56, 60]}
     keys:
       - {key: "d6f377e629e9ef60", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 64
     places:
@@ -10462,8 +10426,8 @@ groups:
       - {file: protocol/include/drivelink/protocol/time_codec.hpp, lines: [25, 29]}
     keys:
       - {key: "b162fef230ee98ab", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Request and response codecs of the time ping, each with its own length and fields."
   - kind: renamed
     tokens: 54
     places:
@@ -10471,8 +10435,8 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [71, 79]}
     keys:
       - {key: "cdbb152eac018d99", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 73
     places:
@@ -10480,8 +10444,8 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [76, 84]}
     keys:
       - {key: "e578fab63f2c45f4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 52
     places:
@@ -10489,8 +10453,8 @@ groups:
       - {file: protocol/src/aux_link/cyclic.cpp, lines: [151, 157]}
     keys:
       - {key: "211f7ae470eb2e43", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two encoders' opening lines, each with its own payload size and limit."
   - kind: renamed
     tokens: 56
     places:
@@ -10498,8 +10462,8 @@ groups:
       - {file: protocol/src/aux_link/cyclic.cpp, lines: [200, 206]}
     keys:
       - {key: "e113feaf36c2b36b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two decoders' opening lines: each checks its own frame kind with the shared checkFrame before reading its own fields."
   - kind: renamed
     tokens: 56
     places:
@@ -10507,8 +10471,8 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [364, 370]}
     keys:
       - {key: "80508469bc18a2cc", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 131
     places:
@@ -10526,8 +10490,8 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [71, 78]}
     keys:
       - {key: "c63d0825be9ca91c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 53
     places:
@@ -10535,8 +10499,8 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [221, 229]}
     keys:
       - {key: "d6fa2aab5bff5d01", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 51
     places:
@@ -10544,8 +10508,8 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [147, 152]}
     keys:
       - {key: "6d215dc15466e078", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 54
     places:
@@ -10553,8 +10517,8 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [289, 298]}
     keys:
       - {key: "b9d5c10dc3f8791a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 71
     places:
@@ -10562,8 +10526,8 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [330, 343]}
     keys:
       - {key: "aadd705e28eb3804", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The ends of different decoders: each checks its own validity rule and copies out on success."
   - kind: renamed
     tokens: 52
     places:
@@ -10571,8 +10535,8 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [346, 352]}
     keys:
       - {key: "01239acabc7d9466", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 52
     places:
@@ -10580,8 +10544,8 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [363, 369]}
     keys:
       - {key: "62abbae19e5c7003", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 75
     places:
@@ -10589,8 +10553,8 @@ groups:
       - {file: protocol/src/aux_link/transfer.cpp, lines: [66, 74]}
     keys:
       - {key: "3afac98c9f38c839", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two one-line wrappers over the shared packTransfer, one per direction."
   - kind: renamed
     tokens: 52
     places:

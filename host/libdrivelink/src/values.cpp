@@ -2,6 +2,8 @@
 #include <bit>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 
 namespace drivelink
 {
@@ -10,6 +12,17 @@ namespace
 [[noreturn]] void invalid(const std::string &text)
 {
     throw Error(ErrorKind::Usage, "invalid value: " + text);
+}
+// The whole of `text` as a T; anything left over is invalid.
+template <typename T> T parseWhole(const std::string &text)
+{
+    T value{};
+    const auto r = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (r.ec != std::errc{} || r.ptr != text.data() + text.size())
+    {
+        invalid(text);
+    }
+    return value;
 }
 } // namespace
 uint32_t parseUnsigned(const std::string &text, uint32_t max)
@@ -40,6 +53,18 @@ Ref parseRef(const std::string &text)
             static_cast<uint8_t>(parseUnsigned(text.substr(a + 1, b - a - 1), 254)),
             static_cast<uint16_t>(parseUnsigned(text.substr(b + 1), 65535))};
 }
+std::optional<ScalarRange> scalarRange(ValueType type, bool pin)
+{
+    switch (type)
+    {
+    case ValueType::U8: return ScalarRange{0, static_cast<double>(pin ? protocol::defs::kNoGpio - 1 : UINT8_MAX)};
+    case ValueType::U16: return ScalarRange{0, static_cast<double>(UINT16_MAX)};
+    case ValueType::U32: return ScalarRange{0, static_cast<double>(UINT32_MAX)};
+    case ValueType::I32: return ScalarRange{static_cast<double>(INT32_MIN), static_cast<double>(INT32_MAX)};
+    case ValueType::F32: return ScalarRange{-std::numeric_limits<float>::max(), std::numeric_limits<float>::max()};
+    default: return std::nullopt;
+    }
+}
 uint32_t parseValue(ValueType value_type, const std::string &text, std::span<const EnumEntry> enums)
 {
     const auto type = static_cast<uint8_t>(value_type);
@@ -57,9 +82,8 @@ uint32_t parseValue(ValueType value_type, const std::string &text, std::span<con
     }
     if (type == 5)
     {
-        float value = 0;
-        auto r = std::from_chars(text.data(), text.data() + text.size(), value);
-        if (r.ec != std::errc{} || r.ptr != text.data() + text.size() || !std::isfinite(value))
+        const auto value = parseWhole<float>(text);
+        if (!std::isfinite(value))
         {
             invalid(text);
         }
@@ -67,13 +91,7 @@ uint32_t parseValue(ValueType value_type, const std::string &text, std::span<con
     }
     if (type == 4)
     {
-        int32_t value = 0;
-        auto r = std::from_chars(text.data(), text.data() + text.size(), value);
-        if (r.ec != std::errc{} || r.ptr != text.data() + text.size())
-        {
-            invalid(text);
-        }
-        return std::bit_cast<uint32_t>(value);
+        return std::bit_cast<uint32_t>(parseWhole<int32_t>(text));
     }
     if (type == 6)
     {
