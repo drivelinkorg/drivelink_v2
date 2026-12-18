@@ -6,58 +6,50 @@ namespace drivelink::protocol {
 
 namespace {
 
-constexpr uint16_t kCrc16Polynomial = 0x1021U;
-constexpr uint16_t kCrc16InitialValue = 0xFFFFU;
-constexpr uint8_t kCrc8Polynomial = 0x07U;
-constexpr uint8_t kCrc8InitialValue = 0x00U;
-
-constexpr std::array<uint16_t, 256> makeCrc16Table()
+/// The 256-entry lookup table of an MSB-first (non-reflected) CRC of width
+/// 8 * sizeof(T), built at compile time.
+template <typename T, T Polynomial>
+constexpr std::array<T, 256> makeCrcTable()
 {
-    std::array<uint16_t, 256> table{};
+    constexpr unsigned kTopShift = (sizeof(T) - 1U) * 8U;
+    constexpr T kTopBit = static_cast<T>(T{1} << (sizeof(T) * 8U - 1U));
+    std::array<T, 256> table{};
     for (size_t i = 0; i < table.size(); ++i) {
-        auto crc = static_cast<uint16_t>(i << 8U);
+        auto crc = static_cast<T>(i << kTopShift);
         for (int bit = 0; bit < 8; ++bit) {
-            crc = static_cast<uint16_t>(((crc & 0x8000U) != 0U) ? ((crc << 1U) ^ kCrc16Polynomial) : (crc << 1U));
+            crc = static_cast<T>(((crc & kTopBit) != 0U) ? ((crc << 1U) ^ Polynomial) : (crc << 1U));
         }
         table[i] = crc;
     }
     return table;
 }
 
-constexpr std::array<uint8_t, 256> makeCrc8Table()
+/// One table lookup per byte; for an 8-bit CRC the shifted-out part is zero,
+/// so this is the plain `table[crc ^ byte]` step.
+template <typename T>
+T crcUpdate(const std::array<T, 256> &table, T crc, const uint8_t *data, size_t len)
 {
-    std::array<uint8_t, 256> table{};
-    for (size_t i = 0; i < table.size(); ++i) {
-        auto crc = static_cast<uint8_t>(i);
-        for (int bit = 0; bit < 8; ++bit) {
-            crc = static_cast<uint8_t>(((crc & 0x80U) != 0U) ? ((crc << 1U) ^ kCrc8Polynomial) : (crc << 1U));
-        }
-        table[i] = crc;
+    constexpr unsigned kTopShift = (sizeof(T) - 1U) * 8U;
+    for (size_t i = 0; (data != nullptr) && (i < len); ++i) {
+        const auto index = static_cast<uint8_t>((crc >> kTopShift) ^ data[i]);
+        crc = static_cast<T>((static_cast<uint32_t>(crc) << 8U) ^ table[index]);
     }
-    return table;
+    return crc;
 }
 
-constexpr std::array<uint16_t, 256> kCrc16Table = makeCrc16Table();
-constexpr std::array<uint8_t, 256> kCrc8Table = makeCrc8Table();
+constexpr std::array<uint16_t, 256> kCrc16Table = makeCrcTable<uint16_t, 0x1021U>();
+constexpr std::array<uint8_t, 256> kCrc8Table = makeCrcTable<uint8_t, 0x07U>();
 
 } // namespace
 
 uint16_t crc16Ccitt(const uint8_t *data, size_t len)
 {
-    uint16_t crc = kCrc16InitialValue;
-    for (size_t i = 0; (data != nullptr) && (i < len); ++i) {
-        crc = static_cast<uint16_t>((crc << 8U) ^ kCrc16Table[static_cast<uint8_t>((crc >> 8U) ^ data[i])]);
-    }
-    return crc;
+    return crcUpdate<uint16_t>(kCrc16Table, 0xFFFFU, data, len);
 }
 
 uint8_t crc8(const uint8_t *data, size_t len)
 {
-    uint8_t crc = kCrc8InitialValue;
-    for (size_t i = 0; (data != nullptr) && (i < len); ++i) {
-        crc = kCrc8Table[static_cast<uint8_t>(crc ^ data[i])];
-    }
-    return crc;
+    return crcUpdate<uint8_t>(kCrc8Table, 0x00U, data, len);
 }
 
 } // namespace drivelink::protocol

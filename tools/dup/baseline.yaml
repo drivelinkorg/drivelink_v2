@@ -10715,8 +10715,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [61, 67]}
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [151, 157]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [90, 96]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [180, 186]}
     keys:
       - {key: "211f7ae470eb2e43", places: [0, 1]}
     category: existing
@@ -10724,8 +10724,8 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [107, 113]}
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [200, 206]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [136, 142]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [229, 235]}
     keys:
       - {key: "e113feaf36c2b36b", places: [0, 1]}
     category: existing
@@ -10733,19 +10733,28 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [223, 229]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [252, 258]}
       - {file: protocol/src/aux_link/session.cpp, lines: [364, 370]}
     keys:
       - {key: "80508469bc18a2cc", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 131
+    tokens: 51
     places:
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [252, 270]}
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [278, 297]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [279, 286]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [287, 294]}
     keys:
-      - {key: "be7909843162df09", places: [0, 1]}
+      - {key: "a6d58b14616f7a80", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
+    tokens: 75
+    places:
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [279, 289]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [295, 305]}
+    keys:
+      - {key: "f26bf39b768490c2", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -10809,24 +10818,6 @@ groups:
       - {file: protocol/src/aux_link/transfer.cpp, lines: [66, 74]}
     keys:
       - {key: "3afac98c9f38c839", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: protocol/src/crc.cpp, lines: [14, 18]}
-      - {file: protocol/src/crc.cpp, lines: [27, 31]}
-    keys:
-      - {key: "9a840cb607ad40db", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 83
-    places:
-      - {file: protocol/src/crc.cpp, lines: [18, 27]}
-      - {file: protocol/src/crc.cpp, lines: [31, 40]}
-    keys:
-      - {key: "4f6bd2fcdd702595", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
