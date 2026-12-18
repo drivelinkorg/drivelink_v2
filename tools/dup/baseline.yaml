@@ -3364,7 +3364,7 @@ groups:
     tokens: 56
     places:
       - {file: firmware/test/native/tests/test_aux_link_engine.cpp, lines: [298, 302]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [180, 184]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [181, 185]}
     keys:
       - {key: "3ff4efc2923b56fd", places: [0, 1]}
     category: existing
@@ -4844,7 +4844,7 @@ groups:
     tokens: 67
     places:
       - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [227, 232]}
-      - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [16, 23]}
+      - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [17, 24]}
     keys:
       - {key: "2f74a68ac5b17e51", places: [0, 1]}
     category: existing
@@ -6027,46 +6027,44 @@ groups:
       - {file: host/agent/test/test_config.cpp, lines: [550, 554]}
     keys:
       - {key: "46aa6dd4a0dfcd19", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Two cases of the --device option, each checking its own parsed alias, endpoint and baud."
   - kind: renamed
-    tokens: 51
+    tokens: 50
     places:
-      - {file: host/agent/test/test_groups.cpp, lines: [60, 64]}
-      - {file: host/agent/test/test_groups.cpp, lines: [63, 66]}
+      - {file: host/agent/test/test_groups.cpp, lines: [74, 78]}
+      - {file: host/agent/test/test_groups.cpp, lines: [97, 100]}
     keys:
-      - {key: "06302436b7ecc3f4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: host/agent/test/test_groups.cpp, lines: [66, 70]}
-      - {file: host/agent/test/test_groups.cpp, lines: [73, 76]}
-    keys:
-      - {key: "601a9ee2b0f95592", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 74
-    places:
-      - {file: host/agent/test/test_groups.cpp, lines: [66, 72]}
-      - {file: host/agent/test/test_groups.cpp, lines: [83, 88]}
-      - {file: host/agent/test/test_groups.cpp, lines: [93, 98]}
-    keys:
-      - {key: "74b256ff8f692c71", places: [0, 1]}
-      - {key: "b28cc793a37dbf65", places: [0, 2]}
-    category: existing
-    reason: ""
+      - {key: "f9cc4666360398c3", places: [0, 1]}
+    category: test-arrange
+    reason: "The classify test's route table: each call lists one family's ops and the route they take; the check itself is shared in checkRoutes."
   - kind: renamed
     tokens: 85
     places:
-      - {file: host/agent/test/test_groups.cpp, lines: [72, 76]}
-      - {file: host/agent/test/test_groups.cpp, lines: [82, 86]}
+      - {file: host/agent/test/test_groups.cpp, lines: [74, 80]}
+      - {file: host/agent/test/test_groups.cpp, lines: [89, 93]}
     keys:
-      - {key: "316cd1383174319f", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "678cde01f12b6a24", places: [0, 1]}
+    category: test-arrange
+    reason: "The classify test's route table: each call lists one family's ops and the route they take; the check itself is shared in checkRoutes."
+  - kind: renamed
+    tokens: 77
+    places:
+      - {file: host/agent/test/test_groups.cpp, lines: [75, 81]}
+      - {file: host/agent/test/test_groups.cpp, lines: [94, 97]}
+    keys:
+      - {key: "dd8396314cf05f9e", places: [0, 1]}
+    category: test-arrange
+    reason: "The classify test's route table: each call lists one family's ops and the route they take; the check itself is shared in checkRoutes."
+  - kind: renamed
+    tokens: 62
+    places:
+      - {file: host/agent/test/test_groups.cpp, lines: [78, 82]}
+      - {file: host/agent/test/test_groups.cpp, lines: [87, 90]}
+    keys:
+      - {key: "a6e51831a2afc308", places: [0, 1]}
+    category: test-arrange
+    reason: "The classify test's route table: each call lists one family's ops and the route they take; the check itself is shared in checkRoutes."
   - kind: renamed
     tokens: 56
     places:
@@ -6074,8 +6072,8 @@ groups:
       - {file: host/agent/test/test_lease.cpp, lines: [83, 86]}
     keys:
       - {key: "47c828e723228084", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case drives the lease or its end through its own sequence of takes, leaves and DISARMs and checks every step."
   - kind: renamed
     tokens: 51
     places:
@@ -6083,8 +6081,8 @@ groups:
       - {file: host/agent/test/test_lease.cpp, lines: [221, 232]}
     keys:
       - {key: "fea3a48b696a2389", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case drives the lease or its end through its own sequence of takes, leaves and DISARMs and checks every step."
   - kind: exact
     tokens: 69
     places:
@@ -10596,102 +10594,93 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [16, 21]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [80, 85]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [17, 22]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [81, 86]}
     keys:
       - {key: "0e9d6b2f04da0061", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
   - kind: renamed
     tokens: 66
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [107, 113]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [488, 493]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [108, 114]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [489, 494]}
     keys:
       - {key: "1593107c5d4422af", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
   - kind: renamed
     tokens: 55
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [171, 176]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [227, 232]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [172, 177]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [228, 233]}
     keys:
       - {key: "4e547e0a5eafe07b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
   - kind: renamed
     tokens: 122
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [251, 261]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [283, 293]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [252, 262]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [284, 294]}
     keys:
       - {key: "098dc1c5d115f45c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
   - kind: renamed
     tokens: 59
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [261, 270]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [264, 273]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [262, 271]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [265, 274]}
     keys:
       - {key: "82a0fe6ad0599aaa", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
   - kind: renamed
     tokens: 80
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [332, 337]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [342, 347]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [333, 338]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [343, 348]}
     keys:
       - {key: "0cb1dc92c690d612", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
   - kind: renamed
     tokens: 96
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [412, 417]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [430, 435]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [413, 418]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [431, 436]}
     keys:
       - {key: "b8824f5aee548894", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 71
-    places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [508, 516]}
-      - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [191, 198]}
-    keys:
-      - {key: "29affd16e96eb547", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
   - kind: renamed
     tokens: 141
     places:
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [524, 529]}
-      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [530, 535]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [522, 527]}
+      - {file: protocol/test/test_aux_link_cyclic.cpp, lines: [528, 533]}
     keys:
       - {key: "8c2360356e5f95a6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Command and state cases, each with its own layout, values and expected result; a helper over both message types would hide which encoder and decoder a case runs."
   - kind: renamed
     tokens: 70
     places:
-      - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [49, 55]}
-      - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [56, 62]}
+      - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [50, 56]}
+      - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [57, 63]}
     keys:
       - {key: "f329a3482a3b981e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Request and reply legs, and fragment cases, each with its own kind, sizes and checks."
   - kind: renamed
     tokens: 53
     places:
-      - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [257, 261]}
-      - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [422, 426]}
+      - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [255, 259]}
+      - {file: protocol/test/test_aux_link_mailbox.cpp, lines: [420, 424]}
     keys:
       - {key: "ca1ab2dc3bbc2e2c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Request and reply legs, and fragment cases, each with its own kind, sizes and checks."
   - kind: renamed
     tokens: 54
     places:
@@ -10699,8 +10688,8 @@ groups:
       - {file: protocol/test/test_aux_link_session.cpp, lines: [130, 135]}
     keys:
       - {key: "4632b2fd1d584b59", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The HELLO and CONFIGURE round trips, each with its own message, sizes and corrupted bytes."
   - kind: renamed
     tokens: 58
     places:
@@ -10708,8 +10697,8 @@ groups:
       - {file: protocol/test/test_aux_link_session.cpp, lines: [142, 147]}
     keys:
       - {key: "5957c8e64b381d4c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The HELLO and CONFIGURE round trips, each with its own message, sizes and corrupted bytes."
   - kind: renamed
     tokens: 50
     places:
@@ -10717,8 +10706,8 @@ groups:
       - {file: protocol/test/test_aux_link_session.cpp, lines: [168, 173]}
     keys:
       - {key: "5e48c67318ddb3b5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The HELLO and CONFIGURE round trips, each with its own message, sizes and corrupted bytes."
   - kind: renamed
     tokens: 50
     places:
@@ -10726,8 +10715,8 @@ groups:
       - {file: protocol/test/test_aux_link_transfer.cpp, lines: [28, 37]}
     keys:
       - {key: "5106947e320bb203", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Fixture layouts and buffers, each with its own channel classes and byte pattern."
   - kind: renamed
     tokens: 50
     places:
@@ -10735,8 +10724,8 @@ groups:
       - {file: protocol/test/test_aux_link_transfer.cpp, lines: [167, 172]}
     keys:
       - {key: "17ed58405ec504d0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Fixture layouts and buffers, each with its own channel classes and byte pattern."
   - kind: renamed
     tokens: 59
     places:
@@ -10744,8 +10733,8 @@ groups:
       - {file: protocol/test/test_crc.cpp, lines: [44, 50]}
     keys:
       - {key: "e60e3c954ea815ff", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The CRC-16 and CRC-8 check-value cases, each with its own function and expected values."
   - kind: renamed
     tokens: 71
     places:
@@ -10753,8 +10742,8 @@ groups:
       - {file: protocol/test/test_crc.cpp, lines: [54, 60]}
     keys:
       - {key: "11c8442b31902f64", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The CRC-16 and CRC-8 check-value cases, each with its own function and expected values."
   - kind: renamed
     tokens: 110
     places:
@@ -10762,8 +10751,8 @@ groups:
       - {file: protocol/test/test_defs.cpp, lines: [25, 34]}
     keys:
       - {key: "13f814d508e7c6cf", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Item-by-item checks of the generated descriptors, each against its own expected value."
   - kind: renamed
     tokens: 54
     places:
@@ -10771,8 +10760,8 @@ groups:
       - {file: protocol/test/test_defs.cpp, lines: [196, 203]}
     keys:
       - {key: "0c08eeb550db5aea", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Item-by-item checks of the generated descriptors, each against its own expected value."
   - kind: renamed
     tokens: 52
     places:
@@ -10780,8 +10769,8 @@ groups:
       - {file: protocol/test/test_defs.cpp, lines: [171, 176]}
     keys:
       - {key: "e7dce08a561dede4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Item-by-item checks of the generated descriptors, each against its own expected value."
   - kind: renamed
     tokens: 51
     places:
@@ -10789,8 +10778,8 @@ groups:
       - {file: protocol/test/test_defs.cpp, lines: [180, 185]}
     keys:
       - {key: "684871a90c7b8c62", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Item-by-item checks of the generated descriptors, each against its own expected value."
   - kind: renamed
     tokens: 52
     places:
@@ -10800,8 +10789,8 @@ groups:
     keys:
       - {key: "3d042c692f0a2993", places: [1, 2]}
       - {key: "46d6f82cc3fda431", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Item-by-item checks of the generated descriptors, each against its own expected value."
   - kind: exact
     tokens: 52
     places:
@@ -10809,8 +10798,8 @@ groups:
       - {file: protocol/test/test_framing.cpp, lines: [135, 138]}
     keys:
       - {key: "6005e0254f5729a9", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Frame cases with their own payloads, and the message-type range checks, one value per line."
   - kind: renamed
     tokens: 60
     places:
@@ -10818,8 +10807,8 @@ groups:
       - {file: protocol/test/test_framing.cpp, lines: [153, 159]}
     keys:
       - {key: "25549386a90d71b2", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Frame cases with their own payloads, and the message-type range checks, one value per line."
   - kind: renamed
     tokens: 354
     places:
@@ -10827,8 +10816,8 @@ groups:
       - {file: protocol/test/test_pin_needs.cpp, lines: [28, 44]}
     keys:
       - {key: "51faa8d608d74ac4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Pin-function and pin-need checks, one generated descriptor or enum value per line."
   - kind: renamed
     tokens: 76
     places:
@@ -10836,8 +10825,8 @@ groups:
       - {file: protocol/test/test_pin_needs.cpp, lines: [62, 67]}
     keys:
       - {key: "d145f6c1a6260320", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Pin-function and pin-need checks, one generated descriptor or enum value per line."
   - kind: renamed
     tokens: 50
     places:
@@ -10845,8 +10834,8 @@ groups:
       - {file: protocol/test/test_pin_needs.cpp, lines: [67, 71]}
     keys:
       - {key: "2dddf83daac605b0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Pin-function and pin-need checks, one generated descriptor or enum value per line."
   - kind: renamed
     tokens: 63
     places:
@@ -10854,8 +10843,8 @@ groups:
       - {file: protocol/test/test_pin_needs.cpp, lines: [149, 153]}
     keys:
       - {key: "8213f7cec3eb6e3d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Pin-function and pin-need checks, one generated descriptor or enum value per line."
   - kind: renamed
     tokens: 55
     places:
@@ -10863,8 +10852,8 @@ groups:
       - {file: protocol/test/test_scanner.cpp, lines: [226, 230]}
     keys:
       - {key: "45cba0f5f3322af9", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case feeds its own byte sequence and checks its own frames and counters."
   - kind: renamed
     tokens: 65
     places:
@@ -10874,8 +10863,8 @@ groups:
     keys:
       - {key: "223b564ead38bc03", places: [0, 1]}
       - {key: "e61c434a9ef98e19", places: [1, 2]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case feeds its own byte sequence and checks its own frames and counters."
   - kind: renamed
     tokens: 67
     places:
@@ -10883,8 +10872,8 @@ groups:
       - {file: protocol/test/test_scanner.cpp, lines: [174, 182]}
     keys:
       - {key: "57a14d2682e071a1", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case feeds its own byte sequence and checks its own frames and counters."
   - kind: renamed
     tokens: 52
     places:
@@ -10892,8 +10881,8 @@ groups:
       - {file: protocol/test/test_scanner.cpp, lines: [288, 292]}
     keys:
       - {key: "172bb6fe3a108ad1", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case feeds its own byte sequence and checks its own frames and counters."
   - kind: renamed
     tokens: 50
     places:
@@ -10901,8 +10890,8 @@ groups:
       - {file: protocol/test/test_scanner.cpp, lines: [343, 347]}
     keys:
       - {key: "d958556960905a8c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case feeds its own byte sequence and checks its own frames and counters."
   - kind: exact
     tokens: 50
     places:
@@ -10910,8 +10899,8 @@ groups:
       - {file: protocol/test/test_scanner.cpp, lines: [404, 408]}
     keys:
       - {key: "e81f5adcd350b95f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case feeds its own byte sequence and checks its own frames and counters."
   - kind: renamed
     tokens: 53
     places:
@@ -10919,8 +10908,8 @@ groups:
       - {file: protocol/test/test_wire_codec.cpp, lines: [199, 203]}
     keys:
       - {key: "572800b4b8815dce", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The device id and device name encoder cases, each with its own value and expected bytes."
   - kind: renamed
     tokens: 80
     places:
