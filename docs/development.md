@@ -573,7 +573,7 @@ The two report levels run on a schedule and never fail on a copy:
 | Level | Adds to the gate's kinds | Runs (UTC) | Timeout |
 |---|---|---|---|
 | `nightly` | near-miss copies: copies merged across a few changed lines, and functions with the same syntax tree | every day at 01:23 | 15 min |
-| `deep` | semantic copies (functions an embedding model finds alike, across languages too) and the trend over the last 30 commits | Sundays at 02:47 | DEEP_TIMEOUT |
+| `deep` | semantic copies (functions an embedding model finds alike, across languages too) and the trend over the last 30 commits | Sundays at 02:47 | 120 min |
 
 The presets are D-29 ([tools/dup/README.md](../tools/dup/README.md#near-miss-and-semantic-copies)).
 Each run writes its job summary and uploads its reports as `dup-nightly` or
@@ -597,8 +597,11 @@ When it is missing, `deep` says so and downloads it first, into
 `JSCPD_CACHE_DIR`, or by default `%LOCALAPPDATA%\jscpd\cache` on Windows,
 `~/Library/Caches/jscpd` on macOS, and `$XDG_CACHE_HOME/jscpd` or
 `~/.cache/jscpd` on Linux. jscpd keeps the code's vectors there too, so a
-later run embeds only changed code. In CI the model is cached once per
-jscpd pin and the vectors after each run.
+later run embeds only changed code: a run with no saved vectors embeds
+every function, about 70 minutes on a 4-core runner, and one with them
+takes seconds. In CI the model is cached once per jscpd pin and the vectors
+after each deep run; the nightly job restores the vectors so GitHub doesn't
+drop them between weekly runs.
 
 ### Agents (`python tools/dup.py mcp` and `jscpd --`)
 

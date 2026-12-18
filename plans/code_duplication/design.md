@@ -216,8 +216,11 @@ trigger is what tests a new or changed `dup.yml` before it merges (D-26).
 - **The model** (D-28): the deep level needs the 548 MB embedding model.
   `tools/dup.py deep` downloads it when it is missing. CI caches
   `JSCPD_CACHE_DIR` (the model and the vectors jscpd keeps per project)
-  keyed by the jscpd version. The job's timeout comes from the run time
-  measured in X1b.
+  keyed by the jscpd version: the model once per pin, the vectors after
+  every deep run. Without saved vectors a deep run embeds every function,
+  about 70 minutes on a hosted runner (§12), so the deep job's timeout is
+  120 minutes; with them it takes seconds. The nightly job restores the
+  vectors too, so GitHub never drops them as unused between weekly runs.
 - **History**: the deep level checks out full history for `--history`.
 - **The tracking issue** (D-27): one issue, found by a fixed label and
   created when missing. Its body has a section per level, each rewritten by

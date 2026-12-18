@@ -87,6 +87,11 @@ class RunsTest(Folder):
 
 
 class ModelTest(unittest.TestCase):
+    def test_workflow_caches_this_model(self):
+        workflow = Path(dup.__file__).resolve().parents[1] / '.github' / 'workflows' / 'dup.yml'
+        text = workflow.read_text(encoding='utf-8')
+        self.assertIn(dup.MODEL_ID.replace('/', '--') + '-' + dup.MODEL_REVISION, text)
+
     def test_cache_root_follows_jscpd(self):
         cases = [({'JSCPD_CACHE_DIR': '/c', 'HOME': '/h'}, 'linux', Path('/c')),
                  ({'XDG_CACHE_HOME': '/x', 'HOME': '/h'}, 'linux', Path('/x/jscpd')),
