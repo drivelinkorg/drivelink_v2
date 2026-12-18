@@ -8,6 +8,7 @@ Shared bare-metal and FreeRTOS platform layer for DriveLink STM32 targets
 | Path | Purpose | Build |
 |---|---|---|
 | `cmake/arm-none-eabi.cmake` | Cross-compilation toolchain file (Arm GCC, `--specs=nano.specs`) | Arm targets |
+| `cmake/drivelink_stm32.cmake` | Shared target build pieces: per-family CPU options, the CMSIS/LL interface library, the FreeRTOS kernel (ARM_CM4F, heap_4), `drivelink_rtos_util`, the tinyusb CDC device library (dwc2) and ELF finalize (`.bin`, `.hex`, `.map`, size) | Arm targets |
 | [`core_os/`](core_os/README.md) | FreeRTOS task hook, internal heap, TIM5 timers, KV and IWDG supervision | H723 application |
 | [`nor/`](nor/README.md) and [`octospi/`](octospi/README.md) | W25Q64 commands, partition bounds and the H7 indirect transport | H723 application |
 | [`flash/`](flash/README.md) | H7 internal flash erase, program, ECC-checked reads and CRC unit for the loader's update engine | H723 loader |
@@ -36,6 +37,11 @@ directories: `gpio/src/family/<family>/` (the port clock register),
 `core_os/src/family/<family>/` (the DWT unlock and TIM5's clock enable).
 Per-line tables are named by their own variable (`DRIVELINK_STM32_TIM_UNITS`).
 No shared source has a family `#ifdef`.
+
+A target includes `cmake/drivelink_stm32.cmake` after `project()`, sets
+`DRIVELINK_STM32_FAMILY`, and builds its CMSIS, FreeRTOS, `drivelink_rtos_util`
+and tinyusb libraries and finalizes its ELFs with the module's functions; its
+memory map, linker scripts, executables and bench modes stay its own.
 
 ## Constraints
 
