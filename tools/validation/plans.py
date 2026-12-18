@@ -510,19 +510,21 @@ def plan_aux_s3(jobs):
             for step in idf_build(app, *options)(jobs)]
 
 
-def plan_fw_h723(jobs, modes=config.H723_STARTUP_TESTS):
+def plan_stm32(jobs, source, startup_option, modes):
+    """Configure and build an STM32 target with the Arm toolchain, once per bench startup mode
+    (`build`, then `build/startup-<mode>`), with zero warnings."""
     env = toolchains.arm_toolchain_env()
     cmake = workspace.qt_cmake().as_posix() if config.WINDOWS else 'cmake'
     toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
     steps = []
     for mode in modes:
-        build = f'{config.FW_H723}/build'
+        build = f'{source}/build'
         suffix = ''
         if mode != 'off':
             build += f'/startup-{mode}'
             suffix = f' ({mode})'
-        configure = [cmake, '-S', config.FW_H723, '-B', build, '-G', 'Ninja',
-                     f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', f'-DDRIVELINK_H723_BENCH_STARTUP={mode}']
+        configure = [cmake, '-S', source, '-B', build, '-G', 'Ninja',
+                     f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', f'-D{startup_option}={mode}']
         if config.WINDOWS:
             configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
         steps.extend([
@@ -531,6 +533,15 @@ def plan_fw_h723(jobs, modes=config.H723_STARTUP_TESTS):
                         env=env, warning_free=True, kind='build'),
         ])
     return steps
+
+
+def plan_fw_h723(jobs, modes=config.H723_STARTUP_TESTS):
+    return plan_stm32(jobs, config.FW_H723, 'DRIVELINK_H723_BENCH_STARTUP', modes)
+
+
+def plan_aux_f411(jobs):
+    """The F411 aux image in each bench mode; the normal build also compiles the F4 module_adapters."""
+    return plan_stm32(jobs, config.AUX_F411, 'DRIVELINK_F411_BENCH_STARTUP', config.F411_STARTUP_TESTS)
 
 
 def plan_fw_h723_package(jobs):

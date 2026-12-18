@@ -621,6 +621,35 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
     [plans/hardware-log.md](../plans/hardware-log.md) and
     [plans/hardware-checklist.md](../plans/hardware-checklist.md).
 
+## STM32F411 aux Black Pill
+
+The WeAct Black Pill (STM32F411CEU6, 25 MHz crystal) runs the aux skeleton
+([target README](../aux_controller/targets/stm32f411/README.md)). It is bare:
+USB only, no driver supply or motor, and no pin wired.
+
+- **Inventory:** a `[boards.<name>]` entry with `kind = "f411"` and
+  `flash = "dfu"`, its UID as `device_id`, and optionally `dfu_serial`
+  (12 hex characters). The equipment tags are `["bare"]` only.
+- **Entering ROM DFU:** hold `BOOT0`, press and release `NRST`, then release
+  `BOOT0`. The board has no software DFU request. AN2606 lists 25 MHz among
+  the crystals its USB DFU accepts, but notes that the bootloader measures the
+  crystal against the HSI, so detection can be unreliable at some frequencies.
+  If the DFU device does not enumerate, note it in the hardware log.
+- **Flash:** `python tools/bench_fw.py f411` builds, writes
+  `drivelink_f411_app.bin` at `0x08000000`, verifies and starts it. It selects
+  the DFU device by serial (`--serial`, else the inventory entry's
+  `dfu_serial` or the serial its UID gives) and refuses one that belongs to an
+  H723 entry. `--dry-run` prints the route.
+- **Console:** after the start the board enumerates as a CDC port,
+  `0x1209:0x000F` (Device Manager shows a new COM port). Opening it prints one
+  identity line (version, build ID, UID and `dfu_serial`), then a heartbeat a
+  second; the PC13 LED blinks once a second.
+- **Bench mode:** `python tools/bench_fw.py f411 --startup-test hang` flashes
+  the IWDG test image from `build/startup-hang/`. It stops feeding the
+  watchdog after its third heartbeat (about 3 s after boot), so the board
+  resets at least a second later and the CDC port drops and comes back, over
+  and over. Restore the normal image (`bench_fw.py f411`, from ROM DFU)
+  afterwards.
 
 ## RP2350 HIL fixture and harness v1
 

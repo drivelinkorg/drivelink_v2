@@ -18,13 +18,13 @@ Shared bare-metal and FreeRTOS platform layer for DriveLink STM32 targets
 | `boot/` | Pure C++20 boot contract: versioned SRAM4 `HandoffBlock`, centralized `boot_policy`, app vector checks, the startup-guard reset after an update, `LedCode` patterns, checked `H723ClockPlan` and the divider and timer-clock checks it shares with the F411's plan (`clock_plan_checks.hpp`) | `native` & Arm targets |
 | `cortex_m7/` | Cortex-M7 bare-metal helpers: table-driven 16-region MPU & I/D-cache setup, D2/AXI/SRAM4 section macros & ECC flush, fault trampolines, vector-table jump | Arm Cortex-M7 targets |
 | [`usb/`](usb/README.md) | Pure C++20 USB connection lifecycle state machine (`UsbLifecycle`), and `UsbCdc`, the tinyusb CDC transport over it with a per-family file | `UsbLifecycle`: `native` & Arm targets; `UsbCdc`: Arm targets |
-| [`gpio/`](gpio/README.md) | Pin setup (alternate function, output, analog release) and BSRR writes by `hwcaps` pin code; per-family port clock | `native` & H723 application |
-| [`tim/`](tim/README.md) | TIM v2 PWM channels (shared timers, interrupt-masked OCxM force) and encoder counters, with per-line unit tables (H72x, F411); pure `tim_math` | `native` & H723 application |
-| [`iwdg/`](iwdg/README.md) | Independent watchdog start and feed over the family's instance; pure `iwdg_math` timeout setting | `native` & H723 application |
+| [`gpio/`](gpio/README.md) | Pin setup (alternate function, output, analog release) and BSRR writes by `hwcaps` pin code; per-family port clock | `native`, H723 application & F411 |
+| [`tim/`](tim/README.md) | TIM v2 PWM channels (shared timers, interrupt-masked OCxM force) and encoder counters, with per-line unit tables (H72x, F411); pure `tim_math` | `native` & H723 application; the F411 builds it without linking it |
+| [`iwdg/`](iwdg/README.md) | Independent watchdog start and feed over the family's instance; pure `iwdg_math` timeout setting | `native`, H723 application & F411 |
 | [`i2c_v2/`](i2c_v2/README.md) | I2C v2 interrupt-driven master (RELOAD chunks, NACK/ARLO/timeout handling, BERR counted); pure `i2cTiming()` | `native` & H723 application |
 | [`spi_h7/`](spi_h7/README.md) | H7 SPI DMA master: GPIO chip selects, a four-slot queue completed on EOT, `.dma_bss` buffers; pure `spiDivider()` | `native` & H723 application |
 | [`usart/`](usart/README.md) | USART/UART byte driver with FIFOs and interrupts (no DMA), SPSC rings; pure `usartBaud()`; the H723's UART host link | `native` & H723 application |
-| [`module_adapters/`](module_adapters/README.md) | The `actuator.pwm_dir`, `feedback.quadrature` and `actuator.servo_pwm` backends over `tim/` and `gpio/`, and `link.aux`'s reset line | H723 application |
+| [`module_adapters/`](module_adapters/README.md) | The `actuator.pwm_dir`, `feedback.quadrature` and `actuator.servo_pwm` backends over `tim/` and `gpio/`, and `link.aux`'s reset line | H723 application; the F411 builds it without linking it |
 | [`bus_master/`](bus_master/README.md) | `bus_master` (`I2cMaster`, `SpiMaster`, `Boot0`) over `i2c_v2/`, `spi_h7/` and `gpio/`, with SPI buffers from a `.dma_bss` pool | H723 application |
 
 ## Families
