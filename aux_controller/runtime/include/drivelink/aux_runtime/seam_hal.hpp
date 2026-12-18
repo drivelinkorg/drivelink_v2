@@ -25,6 +25,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 
 #include "core_os/types.hpp"
@@ -117,8 +118,15 @@ private:
             m_write_errors.fetch_add(1, std::memory_order_relaxed);
         }
     }
+    /// Releases the channel's pins, then reports and counts the refusal.
     void refused(BoardIo::Channel kind, uint8_t channel, const drivelink::protocol::aux_link::ChannelConfig &config,
-                 core_os::Err err);
+                 core_os::Err err, std::initializer_list<uint8_t> pins);
+    void releasePins(std::initializer_list<uint8_t> pins)
+    {
+        for (const uint8_t pin : pins) {
+            m_io.releasePin(pin);
+        }
+    }
 
     BoardIo &m_io;
     std::array<MotorSlot, kChannels> m_motors{};

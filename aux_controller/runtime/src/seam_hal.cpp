@@ -13,8 +13,10 @@ core_os::Err orFailure(core_os::Err err) { return err != core_os::kOk ? err : -1
 
 } // namespace
 
-void SeamHal::refused(BoardIo::Channel kind, uint8_t channel, const wire::ChannelConfig &config, core_os::Err err)
+void SeamHal::refused(BoardIo::Channel kind, uint8_t channel, const wire::ChannelConfig &config, core_os::Err err,
+                      std::initializer_list<uint8_t> pins)
 {
+    releasePins(pins);
     m_io.openRefused(kind, channel, config, err);
     m_open_failures.fetch_add(1, std::memory_order_relaxed);
 }
@@ -43,9 +45,7 @@ bool SeamHal::motorOpen(uint8_t channel, const ac::ResolvedChannel &resolved)
     }
     if (err != core_os::kOk) {
         slot.output.reset();
-        m_io.releasePin(cfg.pwm_pin);
-        m_io.releasePin(cfg.dir_pin);
-        refused(BoardIo::Channel::Motor, channel, resolved.config, err);
+        refused(BoardIo::Channel::Motor, channel, resolved.config, err, {cfg.pwm_pin, cfg.dir_pin});
         return false;
     }
     return true;
@@ -66,8 +66,7 @@ void SeamHal::motorClose(uint8_t channel)
     MotorSlot &slot = m_motors[channel];
     (void)slot.output->forceLow();
     slot.output.reset(); // forces low and frees the PWM channel: the pin floats, DIR stays driven
-    m_io.releasePin(slot.pwm_pin);
-    m_io.releasePin(slot.dir_pin);
+    releasePins({slot.pwm_pin, slot.dir_pin});
 }
 
 bool SeamHal::encoderOpen(uint8_t channel, const ac::ResolvedChannel &resolved)
@@ -97,9 +96,7 @@ bool SeamHal::encoderOpen(uint8_t channel, const ac::ResolvedChannel &resolved)
     }
     if (err != core_os::kOk) {
         slot.counter.reset();
-        m_io.releasePin(cfg.pin_a);
-        m_io.releasePin(cfg.pin_b);
-        refused(BoardIo::Channel::Encoder, channel, resolved.config, err);
+        refused(BoardIo::Channel::Encoder, channel, resolved.config, err, {cfg.pin_a, cfg.pin_b});
         return false;
     }
     return true;
@@ -136,8 +133,7 @@ void SeamHal::encoderClose(uint8_t channel)
     }
     EncoderSlot &slot = m_encoders[channel];
     slot.counter.reset();
-    m_io.releasePin(slot.pin_a);
-    m_io.releasePin(slot.pin_b);
+    releasePins({slot.pin_a, slot.pin_b});
 }
 
 bool SeamHal::servoOpen(uint8_t channel, const ac::ResolvedChannel &resolved)
@@ -155,8 +151,7 @@ bool SeamHal::servoOpen(uint8_t channel, const ac::ResolvedChannel &resolved)
     slot.pin = cfg.pwm_pin;
     slot.freq_hz = cfg.pwm_freq_hz;
     if (!slot.output) {
-        m_io.releasePin(cfg.pwm_pin);
-        refused(BoardIo::Channel::Servo, channel, resolved.config, orFailure(err));
+        refused(BoardIo::Channel::Servo, channel, resolved.config, orFailure(err), {cfg.pwm_pin});
         return false;
     }
     return true;
@@ -184,7 +179,7 @@ void SeamHal::servoClose(uint8_t channel)
     ServoSlot &slot = m_servos[channel];
     (void)slot.output->stop();
     slot.output.reset(); // stops the pulses and releases the channel and timer
-    m_io.releasePin(slot.pin);
+    releasePins({slot.pin});
 }
 
 void SeamHal::setDriverEnable(bool on) { countError(m_io.setDriverEnable(on)); }

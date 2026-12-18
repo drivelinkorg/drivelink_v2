@@ -20,15 +20,23 @@ class StoppableTask;
 
 namespace drivelink::aux_runtime {
 
+/// The adapters' common shape: not copyable, and never deleted through the
+/// interface (the target owns each implementation).
+class Adapter {
+public:
+    Adapter(const Adapter &) = delete;
+    Adapter &operator=(const Adapter &) = delete;
+
+protected:
+    Adapter() = default;
+    ~Adapter() = default;
+};
+
 /// A timer whose only job is to wake one task (the link task): periodic for
 /// the poll, one-shot for the next closed-loop deadline. S3: an esp_timer
 /// (`rtos_util::TaskTimer`); STM32: a hardware timer interrupt.
-class WakeTimer {
+class WakeTimer : public Adapter {
 public:
-    WakeTimer() = default;
-    WakeTimer(const WakeTimer &) = delete;
-    WakeTimer &operator=(const WakeTimer &) = delete;
-
     /// The stopped timer, waking `task`. `task` and `name` outlive it.
     virtual core_os::Err create(rtos_util::StoppableTask &task, const char *name) = 0;
     /// Wake every `period_us` (> 0), restarting if it runs.
@@ -49,12 +57,8 @@ protected:
 /// The hardware or RTOS watchdog the link task feeds, so a hung link task
 /// resets the aux (S3: the task watchdog with a panic; STM32: the IWDG).
 /// Called from the link task only.
-class TaskWatchdog {
+class TaskWatchdog : public Adapter {
 public:
-    TaskWatchdog() = default;
-    TaskWatchdog(const TaskWatchdog &) = delete;
-    TaskWatchdog &operator=(const TaskWatchdog &) = delete;
-
     /// Put the calling task on the watchdog. False if it could not.
     virtual bool add() = 0;
     /// The calling task is alive.
@@ -68,12 +72,8 @@ protected:
 
 /// Where the stats lines go (S3: stdout on UART0; STM32: the USB CDC
 /// console). Called from the stats task only, never from the link task.
-class LineSink {
+class LineSink : public Adapter {
 public:
-    LineSink() = default;
-    LineSink(const LineSink &) = delete;
-    LineSink &operator=(const LineSink &) = delete;
-
     /// One whole line, without its line end; the sink adds it.
     virtual void writeLine(std::string_view line) = 0;
 
@@ -83,12 +83,8 @@ protected:
 
 /// The runner's start-up errors and warnings, in the platform's log (S3:
 /// ESP_LOGE / ESP_LOGW with the "aux_link" tag). Never called per exchange.
-class RunnerLog {
+class RunnerLog : public Adapter {
 public:
-    RunnerLog() = default;
-    RunnerLog(const RunnerLog &) = delete;
-    RunnerLog &operator=(const RunnerLog &) = delete;
-
     /// "<what>: <the platform's name for err>".
     virtual void error(const char *what, core_os::Err err) = 0;
     virtual void warning(const char *what) = 0;
