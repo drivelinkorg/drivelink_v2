@@ -35,8 +35,8 @@ x192 = 192 MHz VCO, /2 = 96 MHz SYSCLK and HCLK, /4 = 48 MHz for USB; APB1
 48 MHz (its timers 96 MHz), APB2 96 MHz; voltage scale 1 and 3 flash wait
 states. `initClocks()` raises the wait states before switching to the PLL
 and reads every step back with a bounded wait; if the crystal or the PLL
-does not start, the board stays on the HSI and blinks the LED fast, with no
-USB and no watchdog.
+does not start, or RCC reports rates other than the plan's, the board falls
+back to the HSI and blinks the LED fast, with no USB and no watchdog.
 
 The image fills flash from `0x08000000`, where ROM DFU writes it.
 `SystemInit` points `VTOR` there, since DFU's Go leaves it at the system
@@ -47,8 +47,10 @@ which `malloc` and `free` use.
 ## Console
 
 The board enumerates as a CDC device, `0x1209:0x000F` ("DriveLink WeAct
-BlackPill STM32F411"; the H723 is `0x1209:0x0010`). Each time a host opens
-the port it gets one identity line, then a heartbeat line a second:
+BlackPill STM32F411"; the H723 is `0x1209:0x0010`). Once per USB connection
+(after each enumeration, not each time a terminal reopens the port) it sends
+one identity line; tinyusb keeps it until a host reads it. Then it sends a
+heartbeat line a second:
 
 ```
 DriveLink aux F411 version=0.3.2+g1234567 build=0123456789abcdef uid=<24 hex digits> dfu_serial=<12 hex digits>

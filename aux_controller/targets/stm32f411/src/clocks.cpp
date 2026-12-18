@@ -133,9 +133,13 @@ bool aux_f411::initClocks() noexcept
 
     SystemCoreClockUpdate();
     const auto rates = queryClockRates();
-    return SystemCoreClock == kClocks.hclk_hz && rates.sysclk_hz == kClocks.sysclk_hz &&
-           rates.hclk_hz == kClocks.hclk_hz && rates.pclk1_hz == kClocks.pclk1_hz &&
-           rates.pclk2_hz == kClocks.pclk2_hz;
+    if (SystemCoreClock != kClocks.hclk_hz || rates.sysclk_hz != kClocks.sysclk_hz ||
+        rates.hclk_hz != kClocks.hclk_hz || rates.pclk1_hz != kClocks.pclk1_hz ||
+        rates.pclk2_hz != kClocks.pclk2_hz) {
+        (void)fallBackToHsi(); // every failure leaves the core on the HSI
+        return false;
+    }
+    return true;
 }
 
 aux_f411::ClockRates aux_f411::queryClockRates() noexcept

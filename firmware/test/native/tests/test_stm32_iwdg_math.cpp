@@ -8,7 +8,7 @@ using stm32_iwdg::timeoutUs;
 
 TEST_CASE("stm32 iwdg: the smallest prescaler whose reload holds the timeout")
 {
-    // 2 s at a 47 kHz worst-case LSI (the F411's maximum): /32 counts 1469.
+    // 2 s at a 47 kHz worst-case LSI (the F411's maximum): /32 counts 2938 (reload 2937).
     const auto two_s = settingFor(2'000, 47'000);
     REQUIRE(two_s.has_value());
     CHECK(two_s->prescaler == 3);

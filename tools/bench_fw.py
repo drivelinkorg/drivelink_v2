@@ -1070,6 +1070,7 @@ def run_h723(args):
 F411_STARTUP_TESTS = config.F411_STARTUP_TESTS
 F411_STARTUP_OPTION = 'DRIVELINK_F411_BENCH_STARTUP'
 F411_APP_BIN = 'drivelink_f411_app.bin'
+F411_DEV_ID = 0x431  # DBGMCU_IDCODE DEV_ID of the STM32F411xC/E (RM0383; AN2606's device ID)
 F411_DFU_HELP = ('Put the Black Pill in ROM DFU: hold BOOT0, press and release NRST, then release BOOT0. '
                  'Its console\'s first line prints its DFU serial; pass it with --serial or record it as '
                  'dfu_serial in its bench.local.toml entry.')
@@ -1101,6 +1102,36 @@ def f411_programmer_args(programmer, port, serial, mmap, build_dir):
     origin = mmap['flash']['app']['origin']
     return [programmer, '-c', f'port={port}', f'sn={serial}',
             '-w', str(build_dir / F411_APP_BIN), origin, '-v', '-s', origin]
+
+
+def f411_connect_args(programmer, port, serial):
+    """Connect to the DFU device without writing, so its chip can be checked first."""
+    return [programmer, '-c', f'port={port}', f'sn={serial}']
+
+
+def parse_device_id(text):
+    """The chip's device ID that STM32_Programmer_CLI prints on connect (`Device ID : 0x0431`), or None."""
+    found = None
+    for line in text.splitlines():
+        key, _, value = line.partition(':')
+        if key.strip().lower() == 'device id':
+            try:
+                found = int(value.strip(), 16)
+            except ValueError:
+                return None
+    return found
+
+
+def f411_check_chip(programmer, port, serial, log):
+    """Refuse to write unless the DFU device is an STM32F411, whatever its serial says: without an
+    inventory nothing else tells an H723 (or another STM32) from the F411."""
+    found = parse_device_id(capture(f411_connect_args(programmer, port, serial), log))
+    if found is None:
+        raise ValueError(f'could not read the chip\'s device ID from the DFU device {port} ({serial}); '
+                         'refusing to write it')
+    if found != F411_DEV_ID:
+        raise ValueError(f'the DFU device {port} ({serial}) has device ID 0x{found:03X}, not an STM32F411 '
+                         f'(0x{F411_DEV_ID:03X}); refusing to write the F411 image')
 
 
 def stm32_inventory_boards(kind=None):
@@ -1169,6 +1200,8 @@ def run_f411(args):
                   + (f'flash the one DFU device with serial {serial} ({source})' if serial
                      else 'refuses: no --serial and no F411 inventory entry'))
             port = args.port or '<its DFU port>'
+            print(subprocess.list2cmdline(f411_connect_args(programmer, port, serial or '<serial>'))
+                  + f'; refuses unless the device ID is 0x{F411_DEV_ID:03X} (STM32F411)')
             print(subprocess.list2cmdline(f411_programmer_args(programmer, port, serial or '<serial>', mmap,
                                                                build_dir)))
             return 0
@@ -1189,6 +1222,7 @@ def run_f411(args):
             with lock.BenchLock(f411_lock_path(), command='bench_fw.py f411'):
                 port = f411_select_dfu(list_dfu_devices(programmer, log), serial, args.port)
                 log.write(f'F411 DFU device {port}, serial {serial} ({source})\n')
+                f411_check_chip(programmer, port, serial, log)
                 cmd = f411_programmer_args(programmer, port, serial, mmap, build_dir)
                 runner.run_step('bench_fw', config.Step('flash', cmd, cwd=F411_FIRMWARE, warning_free=False),
                                 log, verbose=False)

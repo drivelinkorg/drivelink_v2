@@ -178,7 +178,8 @@ void consoleTask(void*)
     }
 }
 
-/// No crystal, PLL or voltage scale: blink the LED fast on the HSI forever,
+/// No crystal, PLL or voltage scale, or rates other than the plan's (initClocks
+/// has fallen back to the HSI): blink the LED fast on the HSI forever,
 /// with no USB and no watchdog, so the board shows it is alive but stuck.
 [[noreturn]] void clockFailureLoop()
 {

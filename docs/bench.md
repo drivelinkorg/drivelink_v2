@@ -639,7 +639,9 @@ USB only, no driver supply or motor, and no pin wired.
   `drivelink_f411_app.bin` at `0x08000000`, verifies and starts it. It selects
   the DFU device by serial (`--serial`, else the inventory entry's
   `dfu_serial` or the serial its UID gives) and refuses one that belongs to an
-  H723 entry. `--dry-run` prints the route.
+  H723 entry. Before writing it connects and reads the chip's device ID, and
+  refuses anything but `0x431` (STM32F411), with or without an inventory.
+  `--dry-run` prints the route.
 - **Console:** after the start the board enumerates as a CDC port,
   `0x1209:0x000F` (Device Manager shows a new COM port). Opening it prints one
   identity line (version, build ID, UID and `dfu_serial`), then a heartbeat a

@@ -1181,12 +1181,17 @@ class F411BenchTest(unittest.TestCase):
             app.with_suffix('.bin.mode').write_text(
                 f'{self.mode}\n{hashlib.sha256(app.read_bytes()).hexdigest()}\n', encoding='utf-8')
 
-    def run_f411(self, *args, listing=None, mode='off'):
+    def run_f411(self, *args, listing=None, mode='off', device_id='0x0431'):
         self.mode = mode
+        self.connects = []
 
         def enumerate_usb(argv, _log):
-            self.assertEqual(argv, [str(self.prog), '-l', 'usb'])
             self.assertTrue(self.f411_lock.is_file())
+            if argv[1:2] == ['-c']:  # the connect that checks the chip before any write
+                self.assertEqual(len(argv), 4, argv)
+                self.connects.append(argv)
+                return f'SN          : {argv[3][3:]}\nDevice ID   : {device_id}\nDevice name : chip\n'
+            self.assertEqual(argv, [str(self.prog), '-l', 'usb'])
             return listing if listing is not None else self.both_in_dfu()
 
         buf = io.StringIO()
@@ -1226,7 +1231,25 @@ class F411BenchTest(unittest.TestCase):
         self.assertEqual(self.calls[-1].argv, [str(self.prog), '-c', 'port=USB2', f'sn={serial}',
                                                '-w', str(build / 'drivelink_f411_app.bin'), '0x08000000',
                                                '-v', '-s', '0x08000000'])
+        self.assertEqual(self.connects, [[str(self.prog), '-c', 'port=USB2', f'sn={serial}']])
         self.assertFalse(self.f411_lock.exists())  # released after the write
+
+    def test_refuses_a_chip_that_is_not_an_f411_even_without_an_inventory(self):
+        # No inventory, so nothing names the H723's serial; the chip's device ID still refuses it.
+        h723 = bench_fw.stm32_dfu_serial(self.H723_UID)
+        self.inventory.unlink(missing_ok=True)
+        for device_id, message in (('0x0483', 'device ID 0x483, not an STM32F411'),
+                                   ('unknown', "could not read the chip's device ID")):
+            with self.subTest(device_id=device_id):
+                self.calls.clear()
+                code, output = self.run_f411('--serial', h723, listing=self.listing(('USB1', h723)),
+                                             device_id=device_id)
+                self.assertEqual(code, 1, output)
+                self.assertIn(message, output)
+                self.assertEqual(self.connects, [[str(self.prog), '-c', 'port=USB1', f'sn={h723}']])
+                self.assertNotIn('flash', [step.title for step in self.calls])
+        self.assertEqual(bench_fw.parse_device_id('Device ID   : 0x0431\n'), 0x431)
+        self.assertIsNone(bench_fw.parse_device_id('Device name : STM32F411xC/E\n'))
 
     def test_selection_prefers_the_recorded_dfu_serial_and_an_explicit_serial(self):
         self.write_inventory(dfu_serial='0A0B0C0D0E0F')
@@ -1282,6 +1305,7 @@ class F411BenchTest(unittest.TestCase):
         self.assertIn(f'serial {serial} (inventory board f411)', output)
         self.assertIn(f'-c "port=<its DFU port>" sn={serial} -w', output)
         self.assertIn('0x08000000 -v -s 0x08000000', output)
+        self.assertIn('refuses unless the device ID is 0x431 (STM32F411)', output)
         self.assertFalse(bench_fw.OUT.exists())
         self.write_inventory(f411_entry=False)
         code, output = self.run_f411('--dry-run', '--no-build')
