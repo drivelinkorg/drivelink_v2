@@ -479,7 +479,8 @@ cores and 15 GB, and on a GitHub `ubuntu-latest` runner with 4 cores, PR
   `initialize` and `tools/list` over stdio with the five tools above.
 - **Project MCP files**: Claude Code reads `.mcp.json`, Codex
   `.codex/config.toml` (`[mcp_servers.<name>]`, only in a trusted project)
-  and Antigravity `.agents/mcp_config.json` (`mcpServers`).
+  and Antigravity `.agents/plugins/<name>/mcp_config.json` (`mcpServers`,
+  paired with `plugin.json`; a loose `.agents/mcp_config.json` is ignored).
 - **`--ignore` on the command line replaces the config's whole ignore
   list**, so a passthrough command that sets it scans vendored and
   generated code again.

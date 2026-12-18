@@ -63,8 +63,9 @@ Windows run in Part 2. No bench.
 - Settle the X1b facts in design §12, and tune the near-miss and semantic
   settings with the user (D-29).
 - `tools/dup.py`: the tuned `nightly` and `deep` presets, the model
-  download (D-28), jscpd's HTML report for those levels, the tracking-issue
-  text (D-27), and the `mcp` and `jscpd` subcommands (D-25).
+  download (D-28), jscpd's HTML report for those levels, co-change counts
+  (D-30), priority scores (D-31), the tracking-issue text (D-27), and the
+  `mcp` and `jscpd` subcommands (D-25).
 - `.github/workflows/dup.yml` (design §8): nightly and weekly on `main`,
   `workflow_dispatch`, and pull requests changing the duplication tooling
   (D-26); the model cache; artifacts and job summaries; the tracking-issue
@@ -79,7 +80,7 @@ Windows run in Part 2. No bench.
 - `docs/development.md`: the scheduled levels, the tracking issue, how to
   dispatch a run, the MCP server and the passthrough.
 
-**Part 1 (cloud):** steps 1–7 of the plan, checked on Linux and by the
+**Part 1 (cloud):** steps 1–9 of the plan, checked on Linux and by the
 `dup.yml` run on the PR.
 
 **Part 2 (PC):**

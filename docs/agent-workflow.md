@@ -244,7 +244,7 @@ report near-miss and semantic copies in a tracking issue and never fail.
   ignore list apply. The near-miss and semantic levels and the embedding
   model are in [Duplication gate](development.md#duplication-gate-toolsduppy).
 - Agents with the project's MCP config (`.mcp.json` for Claude Code,
-  `.codex/config.toml` for Codex, `.agents/mcp_config.json` for
+  `.codex/config.toml` for Codex, `.agents/plugins/jscpd/mcp_config.json` for
   Antigravity) also get jscpd's tools as the `jscpd` MCP server, with the
   repo's settings and the gate's kinds.
 

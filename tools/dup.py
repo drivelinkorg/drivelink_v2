@@ -893,7 +893,7 @@ def group_score(group, critical, tested):
     if group.cochanges:
         points += min(group.cochanges, 5)
         reasons.append(cochange_text(group.cochanges))
-    if group.kind == 'similar' and group.similarity is not None and group.similarity < 0.99:
+    if group.kind == 'similar' and group.similarity is not None and 0.8 <= group.similarity < 1.0:
         points += 3 if group.similarity >= 0.9 else 2
         reasons.append(f'drift ~{group.similarity:.2f}')
     boards = boards_of(files)

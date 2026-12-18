@@ -617,7 +617,8 @@ drop them between weekly runs.
 repo root with `jscpd.json`, looking for exact and renamed copies unless a
 call names other kinds. The project files start it for Claude Code
 (`.mcp.json`), Codex (`.codex/config.toml`, read only when the project is
-trusted) and Antigravity (`.agents/mcp_config.json`). For an agent without a
+trusted) and Antigravity (`.agents/plugins/jscpd/mcp_config.json`, packaged
+as a workspace plugin with `plugin.json`). For an agent without a
 project file, or to add it once for every project, start
 `python <checkout>/tools/dup.py mcp` as a stdio server; it takes no
 arguments or environment. For example,

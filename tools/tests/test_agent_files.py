@@ -26,7 +26,9 @@ class McpConfigTest(unittest.TestCase):
         self.assertEqual((server.get('command'), server.get('args')), MCP_COMMAND, where)
 
     def test_json_configs_run_the_server(self):
-        for name in ('.mcp.json', '.agents/mcp_config.json'):   # Claude Code, Antigravity
+        plugin = json.loads((ROOT / '.agents/plugins/jscpd/plugin.json').read_text(encoding='utf-8'))
+        self.assertEqual(plugin.get('name'), 'jscpd')
+        for name in ('.mcp.json', '.agents/plugins/jscpd/mcp_config.json'):   # Claude Code, Antigravity
             with self.subTest(file=name):
                 data = json.loads((ROOT / name).read_text(encoding='utf-8'))
                 self.check(data['mcpServers']['jscpd'], name)

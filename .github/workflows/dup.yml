@@ -122,7 +122,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0   # the trend reads the last 30 commits
+          fetch-depth: 0   # the trend and co-change counts (D-30) need full history
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

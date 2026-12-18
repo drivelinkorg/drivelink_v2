@@ -346,8 +346,10 @@ class ScoreTest(unittest.TestCase):
         a, b = place('host/cli/src/a.cpp'), place('host/cli/src/b.cpp')
         self.assertEqual(self.score(a, b), (0, ()))
         self.assertEqual(self.score(a, b, cochanges=7), (5, ('changed together 7 times',)))
+        self.assertEqual(self.score(a, b, kind='similar', similarity=0.79)[0], 0)   # below 0.80 floor
         self.assertEqual(self.score(a, b, kind='similar', similarity=0.85), (2, ('drift ~0.85',)))
         self.assertEqual(self.score(a, b, kind='similar', similarity=0.93)[0], 3)
+        self.assertEqual(self.score(a, b, kind='similar', similarity=0.99), (3, ('drift ~0.99',)))
         self.assertEqual(self.score(a, b, kind='similar', similarity=1.0)[0], 0)   # same structure: no drift
         self.assertEqual(self.score(place('firmware/platforms/esp_idf/x/a.cpp'),
                                     place('firmware/platforms/stm32/x/a.cpp')),

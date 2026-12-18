@@ -47,7 +47,7 @@ Each level writes under `build/dup/<level>/`:
 | File | Holds |
 |---|---|
 | `jscpd.json` | jscpd's settings: formats (`.qml` read as JavaScript), mode `weak`, `ignoreIdentifiers: consistent`, 50 tokens and 5 lines (D-22), the ignored vendored and generated code and this tool's test data |
-| `components.yaml` | Path prefixes and their component names, and the isolated folder pairs with their reasons (passed to jscpd as `skipIsolated`) |
+| `components.yaml` | Path prefixes and their component names, the isolated folder pairs with their reasons (passed to jscpd as `skipIsolated`), and the `critical` path prefixes used by the deep level's priority score (D-31) |
 | `baseline.yaml` | Every known copy group, its category and reason |
 
 The tests are in `tools/tests/dup/`. The report tests compare with golden
@@ -151,7 +151,7 @@ the critical areas are `critical` in `components.yaml`.
 
 `python tools/dup.py mcp` runs `jscpd --mcp` from the repo root with
 `jscpd.json`, looking for exact and renamed copies unless a call names other
-kinds; `.mcp.json`, `.codex/config.toml` and `.agents/mcp_config.json` start
+kinds; `.mcp.json`, `.codex/config.toml` and `.agents/plugins/jscpd/mcp_config.json` start
 it. `python tools/dup.py jscpd -- ARGS` runs any other jscpd command (the
 jscpd skills in `.claude/skills/` use it) and exits with jscpd's code. An
 `--ignore` in ARGS replaces the config's ignore list rather than adding to it.
