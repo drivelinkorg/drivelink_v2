@@ -5875,48 +5875,26 @@ groups:
   - kind: renamed
     tokens: 103
     places:
-      - {file: host/agent/src/agent.cpp, lines: [263, 273]}
+      - {file: host/agent/src/agent.cpp, lines: [264, 274]}
       - {file: host/vdev/src/main.cpp, lines: [1086, 1100]}
     keys:
       - {key: "4c2fb285dfd35597", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 59
+    tokens: 66
     places:
-      - {file: host/agent/src/agent.cpp, lines: [488, 493]}
-      - {file: host/agent/src/agent.cpp, lines: [504, 510]}
-      - {file: host/agent/src/agent.cpp, lines: [513, 518]}
-      - {file: host/agent/src/agent.cpp, lines: [521, 526]}
+      - {file: host/agent/src/agent.cpp, lines: [509, 518]}
+      - {file: host/agent/src/agent.cpp, lines: [518, 526]}
     keys:
-      - {key: "1db10a9ed8be5d18", places: [0, 2]}
-      - {key: "974fd7f81e11cc63", places: [0, 1]}
-      - {key: "dcf244f5d4329352", places: [0, 3]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    places:
-      - {file: host/agent/src/agent.cpp, lines: [496, 503]}
-      - {file: host/agent/src/agent.cpp, lines: [518, 525]}
-    keys:
-      - {key: "958b152e60fe453c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 78
-    places:
-      - {file: host/agent/src/agent.cpp, lines: [507, 513]}
-      - {file: host/agent/src/agent.cpp, lines: [515, 521]}
-    keys:
-      - {key: "f893da79e2bc52d3", places: [0, 1]}
+      - {key: "e2d2224d03e6532e", places: [0, 1]}
     category: existing
     reason: ""
   - kind: exact
     tokens: 55
     places:
-      - {file: host/agent/src/agent.cpp, lines: [564, 569]}
-      - {file: host/agent/src/agent.cpp, lines: [848, 852]}
+      - {file: host/agent/src/agent.cpp, lines: [569, 574]}
+      - {file: host/agent/src/agent.cpp, lines: [852, 856]}
     keys:
       - {key: "2f3d68a17cd228b2", places: [0, 1]}
     category: existing
@@ -5924,26 +5902,17 @@ groups:
   - kind: exact
     tokens: 61
     places:
-      - {file: host/agent/src/agent.cpp, lines: [582, 587]}
-      - {file: host/agent/src/agent.cpp, lines: [857, 862]}
+      - {file: host/agent/src/agent.cpp, lines: [587, 592]}
+      - {file: host/agent/src/agent.cpp, lines: [861, 866]}
     keys:
       - {key: "21c56529926bfb88", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 56
-    places:
-      - {file: host/agent/src/agent.cpp, lines: [646, 655]}
-      - {file: host/agent/src/agent.cpp, lines: [698, 708]}
-    keys:
-      - {key: "3fe7163ec2605f6f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 50
     places:
-      - {file: host/agent/src/agent.cpp, lines: [928, 934]}
-      - {file: host/agent/src/agent.cpp, lines: [1202, 1208]}
+      - {file: host/agent/src/agent.cpp, lines: [932, 938]}
+      - {file: host/agent/src/agent.cpp, lines: [1206, 1212]}
     keys:
       - {key: "6d7a9cfdb7f63795", places: [0, 1]}
     category: existing

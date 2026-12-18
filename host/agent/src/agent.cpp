@@ -196,6 +196,7 @@ struct Device
     void connected(std::shared_ptr<Session> s, DeviceInfo info, GroupList list, uint64_t observer_id, std::shared_ptr<bool> lost);
     void failed(const std::string &why);
     void offline(const std::string &why);
+    void resetGroupsAndLease(uint8_t subscriptions, uint8_t commands);
     void linkLost();
     void frame(const Frame &f);
     void boot();
@@ -482,12 +483,16 @@ void Connection::deviceFrame(const p::Scanner::Frame &f)
         }
         const uint8_t seq = f.payload[1], family = f.payload[2], op = f.payload[3];
         Bytes body(f.payload + 4, f.payload + f.len);
+        // Answers this command itself, without the device.
+        const auto refuse = [&](defs::Result result, defs::Detail detail) {
+            send(msg::kCoreResponse, coreReply(seq, family, op, u8(result), u8(detail)));
+        };
         switch (classify(f.msg_type, family, op))
         {
         case Route::Disarm:
             if (!body.empty())
             {
-                send(msg::kCoreResponse, coreReply(seq, family, op, u8(defs::Result::InvalidArgument), u8(defs::Detail::None)));
+                refuse(defs::Result::InvalidArgument, defs::Detail::None);
                 return;
             }
             d->disarm(self, seq, family, op);
@@ -498,13 +503,13 @@ void Connection::deviceFrame(const p::Scanner::Frame &f)
         case Route::Arm:
             if (!d->lease.mayCommand(id))
             {
-                send(msg::kCoreResponse, coreReply(seq, family, op, u8(defs::Result::Busy), u8(defs::Detail::LeaseRequired)));
+                refuse(defs::Result::Busy, defs::Detail::LeaseRequired);
                 return;
             }
             if (d->commandSlotsLeft())
             {
                 // An earlier holder's command group would count towards ARM.
-                send(msg::kCoreResponse, coreReply(seq, family, op, u8(defs::Result::Busy), u8(defs::Detail::None)));
+                refuse(defs::Result::Busy, defs::Detail::None);
                 return;
             }
             d->forwardArm(self, seq, family, op, std::move(body));
@@ -512,7 +517,7 @@ void Connection::deviceFrame(const p::Scanner::Frame &f)
         case Route::Exclusive:
             if (!d->lease.mayExclusive(id, d->arm && d->arm->armed()))
             {
-                send(msg::kCoreResponse, coreReply(seq, family, op, u8(defs::Result::Busy), u8(defs::Detail::LeaseRequired)));
+                refuse(defs::Result::Busy, defs::Detail::LeaseRequired);
                 return;
             }
             d->forwardCore(self, seq, family, op, std::move(body));
@@ -520,7 +525,7 @@ void Connection::deviceFrame(const p::Scanner::Frame &f)
         case Route::CmdGroup:
             if (!d->lease.mayCommand(id))
             {
-                send(msg::kCoreResponse, coreReply(seq, family, op, u8(defs::Result::Busy), u8(defs::Detail::LeaseRequired)));
+                refuse(defs::Result::Busy, defs::Detail::LeaseRequired);
                 return;
             }
             d->groupOp(self, seq, op, std::move(body));
@@ -643,15 +648,7 @@ void Device::connected(std::shared_ptr<Session> s, DeviceInfo info, GroupList li
     name = info.name;
     max_payload = info.max_payload ? info.max_payload : p::kMaxPayload;
     generation = session->generation();
-    groups.reset(static_cast<uint8_t>(list.subscription_capacity), static_cast<uint8_t>(list.command_capacity));
-    ++map_generation;
-    for (auto &set : clearing) { set.clear(); }
-    lease.reset();
-    ++lease_serial;
-    end.reset();
-    backstop = false;
-    take_waiter.reset();
-    arm.reset();
+    resetGroupsAndLease(static_cast<uint8_t>(list.subscription_capacity), static_cast<uint8_t>(list.command_capacity));
     clock_sent = {};
     log("device " + config.alias + " online: " + formatDeviceId(device_id) + (name.empty() ? "" : " \"" + name + "\"") +
         (session->baud() ? ", " + std::to_string(session->baud()) + " baud" : std::string{}) +
@@ -664,6 +661,21 @@ void Device::connected(std::shared_ptr<Session> s, DeviceInfo info, GroupList li
     scheduleClock();
     touchLiveness();
     if (*lost) { linkLost(); }
+}
+
+// A new group map (and its generation) and no lease, ARM or waiting Take:
+// on every open and close of the link.
+void Device::resetGroupsAndLease(uint8_t subscriptions, uint8_t commands)
+{
+    groups.reset(subscriptions, commands);
+    ++map_generation;
+    for (auto &set : clearing) { set.clear(); }
+    lease.reset();
+    ++lease_serial;
+    end.reset();
+    backstop = false;
+    take_waiter.reset();
+    arm.reset();
 }
 
 void Device::failed(const std::string &why)
@@ -695,16 +707,8 @@ void Device::offline(const std::string &why)
         session->close();
     }
     session.reset();
-    groups.reset(0, 0);
-    ++map_generation;
-    for (auto &set : clearing) { set.clear(); }
     // Every connection is closed: the lease ends with them.
-    lease.reset();
-    ++lease_serial;
-    end.reset();
-    backstop = false;
-    take_waiter.reset();
-    arm.reset();
+    resetGroupsAndLease(0, 0);
     disarm_inflight = 0;
     disarm_next.clear(); // the agent's own waiters belong to this link's lease serial
     last_failure = why;
