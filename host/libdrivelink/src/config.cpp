@@ -49,20 +49,21 @@ const ModelType *findType(const DeviceSnapshot &snapshot, uint8_t id)
     return it == snapshot.types.end() ? nullptr : &it->second;
 }
 
+// The entry of `map` (types or items) whose descriptor has this name.
+template <typename Map> const typename Map::mapped_type *findNamed(const Map &map, std::string_view name)
+{
+    const auto it = std::ranges::find_if(map, [name](const auto &entry) { return entry.second.descriptor.name == name; });
+    return it == map.end() ? nullptr : &it->second;
+}
+
 const ModelType *findType(const DeviceSnapshot &snapshot, std::string_view name)
 {
-    const auto it = std::ranges::find_if(snapshot.types, [name](const auto &entry) {
-        return entry.second.descriptor.name == name;
-    });
-    return it == snapshot.types.end() ? nullptr : &it->second;
+    return findNamed(snapshot.types, name);
 }
 
 const ModelItem *findItem(const ModelType &type, std::string_view name)
 {
-    const auto it = std::ranges::find_if(type.items, [name](const auto &entry) {
-        return entry.second.descriptor.name == name;
-    });
-    return it == type.items.end() ? nullptr : &it->second;
+    return findNamed(type.items, name);
 }
 
 std::string entryPath(bool loop, std::string_view label)

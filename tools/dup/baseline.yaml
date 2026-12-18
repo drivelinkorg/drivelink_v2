@@ -3640,7 +3640,7 @@ groups:
     places:
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [527, 533]}
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [528, 534]}
-      - {file: host/test/test_agent_wire.cpp, lines: [680, 686]}
+      - {file: host/test/test_agent_wire.cpp, lines: [681, 687]}
     keys:
       - {key: "1d1b185a182e6c33", places: [0, 1]}
       - {key: "eb70967b9589c1b9", places: [1, 2]}
@@ -3650,7 +3650,7 @@ groups:
     tokens: 64
     places:
       - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [528, 533]}
-      - {file: host/test/test_agent_wire.cpp, lines: [683, 688]}
+      - {file: host/test/test_agent_wire.cpp, lines: [684, 689]}
     keys:
       - {key: "e95f60f7bbd0c7a8", places: [0, 1]}
     category: existing
@@ -6183,7 +6183,7 @@ groups:
     tokens: 103
     places:
       - {file: host/config_yaml/src/schema.cpp, lines: [81, 89]}
-      - {file: host/libdrivelink/src/config.cpp, lines: [256, 264]}
+      - {file: host/libdrivelink/src/config.cpp, lines: [257, 265]}
     keys:
       - {key: "585985d9c09b2c1a", places: [0, 1]}
     category: existing
@@ -7326,14 +7326,21 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
+    tokens: 51
+    places:
+      - {file: host/gui/backend/layout_model.cpp, lines: [151, 156]}
+      - {file: host/libdrivelink/src/config.cpp, lines: [43, 50]}
+    keys:
+      - {key: "0f39767f457f4cab", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
     tokens: 65
     places:
       - {file: host/gui/backend/layout_model.cpp, lines: [151, 157]}
       - {file: host/gui/backend/layout_model.cpp, lines: [155, 160]}
-      - {file: host/libdrivelink/src/config.cpp, lines: [43, 52]}
     keys:
       - {key: "3323ee265238178d", places: [0, 1]}
-      - {key: "ec0c687e996e1c29", places: [0, 2]}
     category: existing
     reason: ""
   - kind: renamed
@@ -8380,131 +8387,12 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 53
-    places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [134, 139]}
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [145, 150]}
-    keys:
-      - {key: "71da1c65995e3800", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [136, 145]}
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [149, 158]}
-    keys:
-      - {key: "86a34814fec37140", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 59
-    places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [162, 169]}
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [551, 558]}
-    keys:
-      - {key: "f5f434ba746ac022", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 69
-    places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [162, 171]}
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [192, 201]}
-    keys:
-      - {key: "68a316d76e709bca", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 78
-    places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [176, 183]}
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [191, 198]}
-    keys:
-      - {key: "a3f795d28380c742", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [177, 185]}
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [223, 231]}
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [260, 268]}
-    keys:
-      - {key: "61cdcbeacd5f9347", places: [1, 2]}
-      - {key: "cf8dc40097dc6e05", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 63
-    places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [178, 186]}
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [315, 323]}
-    keys:
-      - {key: "9c2b62ae2283c391", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [184, 189]}
-      - {file: protocol/src/aux_link/session.cpp, lines: [362, 367]}
-    keys:
-      - {key: "6f5f9e31bf2f9d61", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 90
-    places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [222, 232]}
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [421, 431]}
-    keys:
-      - {key: "6374d268b7b1e89f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [290, 298]}
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [365, 373]}
-    keys:
-      - {key: "e6666a8bc6db88d0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [293, 298]}
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [334, 339]}
-    keys:
-      - {key: "ca68af200d7fd8c7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 55
     places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [470, 476]}
-      - {file: host/libdrivelink/src/client.cpp, lines: [484, 490]}
+      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [499, 505]}
+      - {file: host/libdrivelink/src/client.cpp, lines: [485, 491]}
     keys:
       - {key: "fd346d6aee38f9eb", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: host/libdrivelink/src/allocation.cpp, lines: [32, 38]}
-      - {file: host/libdrivelink/src/config.cpp, lines: [49, 55]}
-    keys:
-      - {key: "25c302f91345db01", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 70
-    places:
-      - {file: host/libdrivelink/src/allocation.cpp, lines: [514, 522]}
-      - {file: host/libdrivelink/src/allocation.cpp, lines: [539, 547]}
-    keys:
-      - {key: "dedb743d709f8171", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -8535,50 +8423,10 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 73
-    places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [466, 473]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [527, 534]}
-    keys:
-      - {key: "c7e0943fd3d9efd5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [474, 479]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [481, 486]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [519, 524]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [534, 539]}
-    keys:
-      - {key: "35a3d6d52a9f3169", places: [0, 2]}
-      - {key: "4503afe0b0042d71", places: [0, 1]}
-      - {key: "d349cf2ffa33e8d2", places: [1, 3]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [476, 480]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [536, 540]}
-    keys:
-      - {key: "2e70c4ec67a01635", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 89
-    places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [499, 505]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [542, 549]}
-    keys:
-      - {key: "81ab8131ea10c5b2", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 115
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [763, 777]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [809, 823]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [748, 762]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [794, 808]}
     keys:
       - {key: "a64636fd9902c798", places: [0, 1]}
     category: existing
@@ -8586,8 +8434,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [776, 785]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [824, 832]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [761, 770]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [809, 817]}
     keys:
       - {key: "0c15349f32eafee0", places: [0, 1]}
     category: existing
@@ -8595,8 +8443,8 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [828, 837]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1208, 1214]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [813, 822]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1193, 1199]}
     keys:
       - {key: "2ebaf9633a9ea40a", places: [0, 1]}
     category: existing
@@ -8604,8 +8452,8 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [967, 971]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [984, 988]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [952, 956]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [969, 973]}
     keys:
       - {key: "a96f3283ca79eb9b", places: [0, 1]}
     category: existing
@@ -8613,8 +8461,8 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1107, 1114]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1109, 1116]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1092, 1099]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1094, 1101]}
     keys:
       - {key: "3ac6c5a2f536ff73", places: [0, 1]}
     category: existing
@@ -8622,8 +8470,8 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1123, 1129]}
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1136, 1142]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1108, 1114]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1121, 1127]}
     keys:
       - {key: "7757892968d45c69", places: [0, 1]}
     category: existing
@@ -8631,7 +8479,7 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1282, 1287]}
+      - {file: host/libdrivelink/src/allocation_solver.cpp, lines: [1267, 1272]}
       - {file: host/test/test_allocation_solver.cpp, lines: [68, 73]}
     keys:
       - {key: "c1c753cc289f1021", places: [0, 1]}
@@ -8649,8 +8497,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: host/libdrivelink/src/client.cpp, lines: [149, 155]}
-      - {file: host/libdrivelink/src/client.cpp, lines: [557, 559]}
+      - {file: host/libdrivelink/src/client.cpp, lines: [160, 166]}
+      - {file: host/libdrivelink/src/client.cpp, lines: [558, 560]}
     keys:
       - {key: "641febad9a5ebda1", places: [0, 1]}
     category: existing
@@ -8658,8 +8506,8 @@ groups:
   - kind: renamed
     tokens: 61
     places:
-      - {file: host/libdrivelink/src/client.cpp, lines: [184, 188]}
-      - {file: host/libdrivelink/src/client.cpp, lines: [210, 214]}
+      - {file: host/libdrivelink/src/client.cpp, lines: [195, 199]}
+      - {file: host/libdrivelink/src/client.cpp, lines: [221, 225]}
     keys:
       - {key: "7d15a24041f2ee0c", places: [0, 1]}
     category: existing
@@ -8667,7 +8515,7 @@ groups:
   - kind: exact
     tokens: 62
     places:
-      - {file: host/libdrivelink/src/client.cpp, lines: [231, 235]}
+      - {file: host/libdrivelink/src/client.cpp, lines: [242, 246]}
       - {file: host/libdrivelink/src/groups.cpp, lines: [41, 44]}
     keys:
       - {key: "cd40915429f6406e", places: [0, 1]}
@@ -8676,26 +8524,17 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/libdrivelink/src/client.cpp, lines: [304, 309]}
-      - {file: host/libdrivelink/src/client.cpp, lines: [483, 488]}
+      - {file: host/libdrivelink/src/client.cpp, lines: [315, 320]}
+      - {file: host/libdrivelink/src/client.cpp, lines: [484, 489]}
     keys:
       - {key: "dfab5b76a2bdf5fe", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 55
-    places:
-      - {file: host/libdrivelink/src/client.cpp, lines: [338, 345]}
-      - {file: host/libdrivelink/src/client.cpp, lines: [364, 371]}
-    keys:
-      - {key: "1865687a1d71c578", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
     tokens: 58
     places:
-      - {file: host/libdrivelink/src/client.cpp, lines: [563, 567]}
-      - {file: host/libdrivelink/src/client.cpp, lines: [575, 579]}
+      - {file: host/libdrivelink/src/client.cpp, lines: [564, 568]}
+      - {file: host/libdrivelink/src/client.cpp, lines: [576, 580]}
     keys:
       - {key: "5054fab98749d75c", places: [0, 1]}
     category: existing
@@ -8703,8 +8542,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/libdrivelink/src/config.cpp, lines: [516, 521]}
-      - {file: host/libdrivelink/src/config.cpp, lines: [1125, 1129]}
+      - {file: host/libdrivelink/src/config.cpp, lines: [517, 522]}
+      - {file: host/libdrivelink/src/config.cpp, lines: [1126, 1130]}
     keys:
       - {key: "9983ac03082b75de", places: [0, 1]}
     category: existing
@@ -8719,19 +8558,10 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 137
-    places:
-      - {file: host/libdrivelink/src/model.cpp, lines: [288, 293]}
-      - {file: host/libdrivelink/src/model.cpp, lines: [309, 314]}
-    keys:
-      - {key: "79add83f5941a2e9", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 59
     places:
-      - {file: host/libdrivelink/src/model.cpp, lines: [344, 349]}
-      - {file: host/libdrivelink/src/model.cpp, lines: [360, 367]}
+      - {file: host/libdrivelink/src/model.cpp, lines: [343, 348]}
+      - {file: host/libdrivelink/src/model.cpp, lines: [359, 366]}
     keys:
       - {key: "1844b4f2a733c677", places: [0, 1]}
     category: existing
@@ -8748,8 +8578,8 @@ groups:
   - kind: exact
     tokens: 53
     places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [134, 138]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [471, 474]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [140, 144]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [472, 475]}
     keys:
       - {key: "4afb64d706460da0", places: [0, 1]}
     category: existing
@@ -8757,46 +8587,19 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [380, 384]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [389, 393]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [386, 390]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [395, 399]}
     keys:
       - {key: "272b58219f6c8067", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 57
-    places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [402, 410]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [1204, 1204]}
-    keys:
-      - {key: "386a2570c198d6b8", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 65
-    places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [975, 979]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [989, 993]}
-    keys:
-      - {key: "db4027020efbe8d4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 87
     places:
-      - {file: host/libdrivelink/src/session.cpp, lines: [1125, 1129]}
-      - {file: host/libdrivelink/src/session.cpp, lines: [1142, 1146]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [1137, 1141]}
+      - {file: host/libdrivelink/src/session.cpp, lines: [1154, 1158]}
     keys:
       - {key: "42493241440c53a4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 64
-    places:
-      - {file: host/libdrivelink/src/tuning.cpp, lines: [150, 154]}
-      - {file: host/libdrivelink/src/tuning.cpp, lines: [180, 184]}
-    keys:
-      - {key: "7a423f2f66d97c8b", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -9930,8 +9733,8 @@ groups:
   - kind: renamed
     tokens: 96
     places:
-      - {file: host/test/test_agent_wire.cpp, lines: [70, 77]}
       - {file: host/test/test_agent_wire.cpp, lines: [71, 78]}
+      - {file: host/test/test_agent_wire.cpp, lines: [72, 79]}
     keys:
       - {key: "52b257bb94316a70", places: [0, 1]}
     category: existing
@@ -9939,8 +9742,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/test/test_agent_wire.cpp, lines: [128, 134]}
-      - {file: host/test/test_agent_wire.cpp, lines: [134, 141]}
+      - {file: host/test/test_agent_wire.cpp, lines: [129, 135]}
+      - {file: host/test/test_agent_wire.cpp, lines: [135, 142]}
     keys:
       - {key: "7818c1b5b0e25447", places: [0, 1]}
     category: existing
@@ -9948,8 +9751,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/test_agent_wire.cpp, lines: [166, 172]}
-      - {file: host/test/test_agent_wire.cpp, lines: [463, 468]}
+      - {file: host/test/test_agent_wire.cpp, lines: [167, 173]}
+      - {file: host/test/test_agent_wire.cpp, lines: [464, 469]}
     keys:
       - {key: "68afe42b69836337", places: [0, 1]}
     category: existing
@@ -9957,8 +9760,8 @@ groups:
   - kind: renamed
     tokens: 107
     places:
-      - {file: host/test/test_agent_wire.cpp, lines: [200, 206]}
-      - {file: host/test/test_agent_wire.cpp, lines: [204, 210]}
+      - {file: host/test/test_agent_wire.cpp, lines: [201, 207]}
+      - {file: host/test/test_agent_wire.cpp, lines: [205, 211]}
     keys:
       - {key: "2d252623f3294ab2", places: [0, 1]}
     category: existing
@@ -9966,8 +9769,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/test/test_agent_wire.cpp, lines: [294, 301]}
-      - {file: host/test/test_agent_wire.cpp, lines: [551, 553]}
+      - {file: host/test/test_agent_wire.cpp, lines: [295, 302]}
+      - {file: host/test/test_agent_wire.cpp, lines: [552, 554]}
     keys:
       - {key: "b9e13f9665f343fd", places: [0, 1]}
     category: existing
@@ -9975,8 +9778,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/test/test_agent_wire.cpp, lines: [405, 411]}
-      - {file: host/test/test_agent_wire.cpp, lines: [790, 795]}
+      - {file: host/test/test_agent_wire.cpp, lines: [406, 412]}
+      - {file: host/test/test_agent_wire.cpp, lines: [791, 796]}
     keys:
       - {key: "84c50cd28bcef287", places: [0, 1]}
     category: existing
@@ -10715,8 +10518,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [90, 96]}
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [180, 186]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [61, 67]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [151, 157]}
     keys:
       - {key: "211f7ae470eb2e43", places: [0, 1]}
     category: existing
@@ -10724,10 +10527,19 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [136, 142]}
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [229, 235]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [107, 113]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [200, 206]}
     keys:
       - {key: "e113feaf36c2b36b", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
+    tokens: 56
+    places:
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [223, 229]}
+      - {file: protocol/src/aux_link/session.cpp, lines: [364, 370]}
+    keys:
+      - {key: "80508469bc18a2cc", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -10792,6 +10604,15 @@ groups:
       - {file: protocol/src/aux_link/session.cpp, lines: [346, 352]}
     keys:
       - {key: "01239acabc7d9466", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
+    tokens: 52
+    places:
+      - {file: protocol/src/aux_link/session.cpp, lines: [362, 368]}
+      - {file: protocol/src/aux_link/session.cpp, lines: [363, 369]}
+    keys:
+      - {key: "62abbae19e5c7003", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
