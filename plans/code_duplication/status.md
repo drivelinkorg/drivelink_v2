@@ -11,13 +11,21 @@ progress, validation results and handoff live in its PR description, and
 that PR. Each phase branches `code_duplication-phase-<id>` from `main`.
 
 States: planned, in progress, paused, merged. D and I are the difficulty
-and importance ratings (1–10) of the agent workflow. X2's row stands for
-the reduction phases until X2's plan commit replaces it with one row per
-phase (D-16).
+and importance ratings (1–10) of the agent workflow. The reduction phases
+X2 to X9b were agreed while planning X2 (D-32); their areas are in the
+[roadmap](roadmap.md).
 
 | Phase | Scope | Depends on | D | I | State | PR |
 |---|---|---|---|---|---|---|
 | Plan | Design, decisions, roadmap and status |  | 2 | 6 | merged | [#308](https://github.com/drivelinkorg/drivelink_v2/pull/308) |
 | X1a | jscpd, the `dup` PR gate and its baseline, reports ([plan](phase-x1a.md)) | Plan | 6 | 9 | merged | [#309](https://github.com/drivelinkorg/drivelink_v2/pull/309) |
-| X1b | Nightly and deep runs, tracking issue, MCP, adapted skills ([plan](phase-x1b.md)) | X1a | 5 | 6 | in progress | |
-| X2 | Reduction phases planned from a deep run, then the first reduction | X1b | 5 | 6 | planned | |
+| X1b | Nightly and deep runs, tracking issue, MCP, adapted skills ([plan](phase-x1b.md)) | X1a | 5 | 6 | merged | [#310](https://github.com/drivelinkorg/drivelink_v2/pull/310) |
+| X2 | Host wire and library: `protocol/`, `libdrivelink`, `agent` ([plan](phase-x2.md)) | X1b | 5 | 6 | in progress | |
+| X3 | Firmware components | X1b | 6 | 7 | planned | |
+| X4 | Board seams: `core_os`, `esp_idf`, `esp32s3`, `aux_controller` | X1b, aux 9a, 9b | 7 | 8 | planned | |
+| X5 | STM32 platform and the H723 target | X4, aux 9a | 6 | 6 | planned | |
+| X6 | GUI | X1b | 5 | 5 | planned | |
+| X7 | Host tools, generators, the guide's entries | X2 | 4 | 5 | planned | |
+| X8 | HIL fixture | X1b, HIL D, E | 5 | 5 | planned | |
+| X9a | Firmware and aux tests | X3, X4 | 5 | 5 | planned | |
+| X9b | Host, GUI and tool tests; the gate refuses `existing` | X2–X9a, HIL D, E | 5 | 5 | planned | |
