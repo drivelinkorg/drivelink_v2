@@ -71,7 +71,9 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 - **Detection**: mode `weak` (whitespace and comments ignored);
   `ignoreIdentifiers: consistent` for renamed copies (a name must map to one
   name on the other side); minimum size 50 tokens and 5 lines (D-22, chosen
-  in X1a over 30 and 80 tokens on this repo's counts).
+  in X1a over 30 and 80 tokens on this repo's counts). The report levels
+  (D-29): similar functions at similarity 0.8 and 50 tokens or more, no gap
+  merging, and semantic copies at 0.6 across languages and 0.825 within one.
 - **Components**: `components.yaml` names the components, for example each
   `firmware/components/<name>`, `firmware/platforms/<name>`,
   `firmware/targets/<name>`, `host/<area>`, `protocol`, `aux_controller`,
@@ -87,8 +89,8 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 | Level | Runs | Clone kinds | Effect |
 |---|---|---|---|
 | PR gate | Every PR whose changes touch scanned code (`validate.py --affected`), and locally | Exact, renamed | Fails on a new or grown copy and on a stale baseline entry. SARIF annotations and a job summary |
-| Nightly | `main`, `dup.yml` | Adds near-miss: gapped copies (`maxGapLines`) and similar functions (`similarity`) | Reports only; lists expired temporary entries |
-| Deep | Weekly on `main`, or dispatched by anyone | Adds semantic (the embedding model, cached in CI) | Reports only, the trend over time, and an update to the tracking issue |
+| Nightly | `main`, `dup.yml` | Adds near-miss: similar functions (`similarity` 0.8, 50 tokens or more; D-29) | Reports only; lists expired temporary entries |
+| Deep | Weekly on `main`, or dispatched by anyone | Adds semantic (the embedding model, cached in CI; 0.6 across languages, 0.825 within one, D-29) | Reports only, the trend over time, and an update to the tracking issue |
 
 `tools/dup.py gate | nightly | deep` runs a level locally with the same
 settings as CI; `tools/dup.py update` and `accept` change the baseline
