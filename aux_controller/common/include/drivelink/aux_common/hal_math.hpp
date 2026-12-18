@@ -23,7 +23,8 @@ constexpr uint32_t servoMaxDutyTicks(uint32_t resolution_bits)
 constexpr uint32_t servoDutyTicks(uint16_t pulse_us, uint16_t freq_hz, uint32_t resolution_bits)
 {
     const uint32_t max_ticks = servoMaxDutyTicks(resolution_bits);
-    const uint32_t bits = resolution_bits > 31U ? 31U : resolution_bits;
+    // pulse_us * freq_hz < 2^32, so the product with 2^32 still fits in 64 bits.
+    const uint32_t bits = resolution_bits > 32U ? 32U : resolution_bits;
     const uint64_t scaled = static_cast<uint64_t>(pulse_us) * freq_hz * (uint64_t{1} << bits);
     const uint64_t ticks = (scaled + 500000U) / 1000000U;
     return ticks > max_ticks ? max_ticks : static_cast<uint32_t>(ticks);

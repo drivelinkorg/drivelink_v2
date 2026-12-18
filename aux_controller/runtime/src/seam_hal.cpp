@@ -31,6 +31,7 @@ bool SeamHal::motorOpen(uint8_t channel, const ac::ResolvedChannel &resolved)
     // Forced low while the backend sets up, then released at a zero duty:
     // PWM low until the first nonzero write.
     core_os::Err err = core_os::kOk;
+    slot.output.reset(); // like S3Hal's emplace: the old channel goes before the new one opens
     slot.output = mod_motor::hw::openPwmDir(resolved.pins[0].unit, cfg.pwm_pin, cfg.dir_pin, cfg.pwm_freq_hz, err);
     slot.pwm_pin = cfg.pwm_pin;
     slot.dir_pin = cfg.dir_pin;
@@ -80,6 +81,7 @@ bool SeamHal::encoderOpen(uint8_t channel, const ac::ResolvedChannel &resolved)
     const bool closed = resolved.config.cls == wire::ChannelClass::ClosedLoop;
     const auto &counter = resolved.pins[closed ? 2 : 0];
     core_os::Err err = core_os::kOk;
+    slot.counter.reset();
     slot.counter = mod_motor::hw::openQuadrature(counter.unit, cfg.pin_a, cfg.pin_b, cfg.pullup, cfg.glitch_ns, err);
     slot.pin_a = cfg.pin_a;
     slot.pin_b = cfg.pin_b;
@@ -146,6 +148,7 @@ bool SeamHal::servoOpen(uint8_t channel, const ac::ResolvedChannel &resolved)
     // The plan's channel and timer (its frequency slot) for the pin; the
     // output starts stopped (low).
     core_os::Err err = core_os::kOk;
+    slot.output.reset();
     slot.output =
         mod_servo::hw::openServoPwm(resolved.pins[0].unit, resolved.pins[0].sub_unit, cfg.pwm_pin, cfg.pwm_freq_hz, err);
     slot.pin = cfg.pwm_pin;

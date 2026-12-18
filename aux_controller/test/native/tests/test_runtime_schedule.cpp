@@ -29,6 +29,15 @@ TEST_CASE("runtime schedule: a snapshot a second with the longest service since 
     CHECK(max == 5);
 }
 
+TEST_CASE("runtime schedule: the poll period, refused when it has no whole microsecond")
+{
+    CHECK(pollPeriodUs(1000) == 1000);
+    CHECK(pollPeriodUs(1) == 1000000);
+    CHECK(pollPeriodUs(1000000) == 1);
+    CHECK(pollPeriodUs(0) == 0);
+    CHECK(pollPeriodUs(1000001) == 0);
+}
+
 TEST_CASE("runtime schedule: the link time is the low 32 bits of the clock")
 {
     CHECK(linkTime(0) == 0U);

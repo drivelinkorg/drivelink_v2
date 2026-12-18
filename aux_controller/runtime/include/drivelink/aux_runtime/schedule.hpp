@@ -19,6 +19,13 @@ constexpr drivelink::aux_common::TimeUs linkTime(int64_t us)
     return static_cast<drivelink::aux_common::TimeUs>(static_cast<uint64_t>(us));
 }
 
+/// The poll timer's period for `poll_hz` polls a second, or 0 when the rate
+/// has no whole-microsecond period (0, or above 1 MHz): the runner refuses it.
+constexpr uint32_t pollPeriodUs(uint32_t poll_hz)
+{
+    return poll_hz == 0 || poll_hz > 1000000U ? 0 : 1000000U / poll_hz;
+}
+
 class RunnerSchedule {
 public:
     /// How often the link task copies its counters for the stats task.

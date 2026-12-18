@@ -220,6 +220,23 @@ TEST_CASE_FIXTURE(Fixture, "seam hal: a servo close stops, destroys and releases
     CHECK(hal.openFailures().load() == 1);
 }
 
+TEST_CASE_FIXTURE(Fixture, "seam hal: a reopen frees the old backend before the new one opens, like S3Hal")
+{
+    REQUIRE(hal.motorOpen(0, motorChannel(2)));
+    REQUIRE(hal.encoderOpen(1, encoderChannel()));
+    REQUIRE(hal.servoOpen(2, servoChannel(50)));
+    fakeSeams().take();
+
+    REQUIRE(hal.motorOpen(0, motorChannel(2)));
+    CHECK(fakeSeams().take() ==
+          Lines{"pwm 2 destroy", "pwm 2 open 4 5 20000 forced", "pwm 2 write 0", "pwm 2 releaseForce"});
+    REQUIRE(hal.encoderOpen(1, encoderChannel()));
+    CHECK(fakeSeams().take() == Lines{"quad 2 destroy", "quad 2 open 8 9 nopull 0"});
+    REQUIRE(hal.servoOpen(2, servoChannel(50)));
+    CHECK(fakeSeams().take() == Lines{"servo 5 destroy", "servo 5 open timer 1 pin 10 50 stopped"});
+    CHECK(hal.openFailures().load() == 0);
+}
+
 TEST_CASE_FIXTURE(Fixture, "seam hal: the driver enable and straps go to the board")
 {
     hal.setDriverEnable(true);

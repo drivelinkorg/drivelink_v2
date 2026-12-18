@@ -6,6 +6,12 @@
 #include "tick_util.hpp"
 
 namespace drivelink::aux_runtime {
+namespace {
+
+/// A configuration the runner refuses (the platform names it as a failure).
+constexpr core_os::Err kBadConfig = -1;
+
+} // namespace
 
 LinkRunner::~LinkRunner()
 {
@@ -16,12 +22,17 @@ LinkRunner::~LinkRunner()
 
 core_os::Err LinkRunner::start()
 {
+    const uint32_t poll_period_us = pollPeriodUs(m_config.poll_hz);
+    if (poll_period_us == 0) {
+        m_adapters.log.error("link start: poll_hz must be 1 to 1000000", kBadConfig);
+        return kBadConfig;
+    }
     core_os::Err err = m_adapters.control_timer.create(m_task, "aux_control");
     if (err == core_os::kOk) {
         err = m_adapters.poll_timer.create(m_task, "aux_poll");
     }
     if (err == core_os::kOk) {
-        err = m_adapters.poll_timer.startPeriodic(1000000U / m_config.poll_hz);
+        err = m_adapters.poll_timer.startPeriodic(poll_period_us);
     }
     if (err == core_os::kOk) {
         err = m_task.start("aux_link", m_config.stack_bytes, m_config.priority, [this] { body(); },

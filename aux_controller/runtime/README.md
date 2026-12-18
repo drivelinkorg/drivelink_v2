@@ -76,7 +76,8 @@ under ESP-IDF).
 1. Build the `Board`, the `Hal` (a `SeamHal` over the target's `BoardIo`) and
    `LinkSlave`, and call `LinkSlave::init()`.
 2. Construct the driver (a `Transport`), the adapters, a `LinkRunner` with its
-   `Config` (stack, priority, poll rate, optional core) and `start()` it.
+   `Config` (stack, priority, poll rate of 1 Hz to 1 MHz, optional core) and
+   `start()` it; it refuses another poll rate.
 3. Construct a `StatsTask` over the runner, the transport, the `Hal`'s error
    counters and a `LineSink`, and `start()` it if the target prints stats.
 

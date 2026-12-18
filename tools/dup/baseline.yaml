@@ -70,28 +70,19 @@ groups:
     category: coincidental
     reason: "The scoped-guard idiom over a different lock: CriticalGuard holds a portMUX critical section (interrupt-safe), LockGuard a core_os::Mutex; neither type can stand for the other"
   - kind: renamed
-    tokens: 53
+    tokens: 89
     places:
-      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [21, 30]}
-      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [69, 78]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [24, 35]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [141, 153]}
     keys:
-      - {key: "86317cb12258eb1a", places: [0, 1]}
+      - {key: "49e50638209a6c83", places: [0, 1]}
     category: coincidental
-    reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
-  - kind: renamed
-    tokens: 81
-    places:
-      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [24, 34]}
-      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [139, 150]}
-    keys:
-      - {key: "6e066a345f1130b0", places: [0, 1]}
-    category: coincidental
-    reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
+    reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot, frees the old backend and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
   - kind: renamed
     tokens: 57
     places:
-      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [45, 52]}
-      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [96, 103]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [46, 53]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [98, 105]}
     keys:
       - {key: "27411984d811c988", places: [0, 1]}
     category: coincidental
@@ -99,8 +90,8 @@ groups:
   - kind: renamed
     tokens: 71
     places:
-      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [57, 69]}
-      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [170, 182]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [58, 70]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [173, 185]}
     keys:
       - {key: "23a419d953a8f065", places: [0, 1]}
     category: coincidental
@@ -108,12 +99,12 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [67, 78]}
-      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [134, 145]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [68, 79]}
+      - {file: aux_controller/runtime/src/seam_hal.cpp, lines: [136, 147]}
     keys:
       - {key: "f818f37a83aec970", places: [0, 1]}
     category: coincidental
-    reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
+    reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot, frees the old backend and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
   - kind: renamed
     tokens: 96
     places:
@@ -9300,7 +9291,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [882, 889]}
+      - {file: host/test/aux_hil_bench.py, lines: [927, 934]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing
