@@ -1,0 +1,66 @@
+name: Duplication reports
+
+# EARLY VERSION for X1b step 1: this session can't download the embedding
+# model, so the deep facts (run time and memory with an empty cache, the
+# semantic copies in jscpd's output) come from this workflow's run on the PR.
+# The measurement steps are temporary; step 4 replaces this file.
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/dup.yml'
+      - 'tools/dup.py'
+      - 'tools/dup/**'
+      - 'tools/tests/dup/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deep-facts:
+    name: Deep facts (temporary)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      JSCPD_CACHE_DIR: /home/runner/.cache/jscpd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/requirements-dev.txt
+      - name: Machine
+        run: |
+          nproc
+          free -m
+          command -v /usr/bin/time || sudo apt-get install -y time
+      - name: Model download (timed)
+        run: /usr/bin/time -v jscpd --semantic-download 2>&1 | tail -30
+      - name: Model files
+        run: ls -laR "$JSCPD_CACHE_DIR" | head -40
+      - name: Deep run, empty vector cache (timed)
+        run: |
+          /usr/bin/time -v python tools/dup.py deep --jscpd "$(command -v jscpd)" 2>&1 | tail -40
+          mkdir -p build/facts/default && cp build/dup/deep/*.json build/dup/deep/*.sarif build/dup/deep/*.txt build/facts/default/
+      - name: Deep run again, warm vector cache (timed)
+        run: /usr/bin/time -v python tools/dup.py deep --jscpd "$(command -v jscpd)" 2>&1 | tail -30
+      - name: Stricter semantic thresholds
+        run: |
+          for t in 0.5 0.6; do
+            mkdir -p "build/facts/t$t"
+            /usr/bin/time -v jscpd --config tools/dup/jscpd.json --output "build/facts/t$t" \
+              --kind semantic --semantic --semantic-threshold "$t" . 2>&1 | tail -25
+          done
+          mkdir -p build/facts/same
+          jscpd --config tools/dup/jscpd.json --output build/facts/same --kind semantic --semantic --semantic-scope same . 2>&1 | tail -5
+          du -sh "$JSCPD_CACHE_DIR"/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dup-deep-facts
+          path: build/facts/
+          if-no-files-found: ignore
