@@ -57,38 +57,41 @@ Windows run in Part 2. No bench.
 
 ## X1b — Scheduled runs, tracking issue, MCP and skills
 
-**Scope:**
-- Settle the X1b facts in design §12.
-- Run the `nightly` and `deep` presets of `tools/dup.py` (built in X1a)
-  for real.
-- `.github/workflows/dup.yml` (design §8):
-  - nightly and weekly runs on `main`, plus `workflow_dispatch`;
-  - the nightly level (near-miss) and the deep level (semantic, with the
-    model cached, and `--history`);
-  - the HTML report and the reports as artifacts, and job summaries;
-  - the expired-temporary-entry list;
-  - the tracking-issue update on `main`, and a dry run on branches.
-- The jscpd MCP server in the repo's agent MCP configs (design §9).
-- jscpd's five agent skills, vendored from the 5.4.4 tag into
-  `.claude/skills/` with `.agents/skills/` stubs and the licence notice,
-  reviewed against the repo rules.
-- `docs/agent-workflow.md` and `/review-pr`:
-  - agents act on duplication only when CI flags it in their task;
-  - review reports new and newly accepted copies.
-- `docs/development.md`: the scheduled levels, the tracking issue, and how
-  to dispatch a deep run.
+**Plan:** [phase-x1b.md](phase-x1b.md).
 
-**Part 1 (cloud):** the workflow, configs, skills and docs.
+**Scope:**
+- Settle the X1b facts in design §12, and tune the near-miss and semantic
+  settings with the user (D-29).
+- `tools/dup.py`: the tuned `nightly` and `deep` presets, the model
+  download (D-28), jscpd's HTML report for those levels, the tracking-issue
+  text (D-27), and the `mcp` and `jscpd` subcommands (D-25).
+- `.github/workflows/dup.yml` (design §8): nightly and weekly on `main`,
+  `workflow_dispatch`, and pull requests changing the duplication tooling
+  (D-26); the model cache; artifacts and job summaries; the tracking-issue
+  update on `main` and a printed dry run elsewhere.
+- The MCP server in `.mcp.json` and in every other agent's project-level
+  MCP file (D-25).
+- All five jscpd skills, adapted, in `.claude/skills/` with
+  `.agents/skills/` stubs and jscpd's licence (D-24).
+- `docs/agent-workflow.md` and `/review-pr`: agents act on duplication only
+  when CI flags it in their task; review reports new and newly accepted
+  copies.
+- `docs/development.md`: the scheduled levels, the tracking issue, how to
+  dispatch a run, the MCP server and the passthrough.
+
+**Part 1 (cloud):** steps 1–7 of the plan, checked on Linux and by the
+`dup.yml` run on the PR.
 
 **Part 2 (PC):**
-- `python tools/dup.py nightly` and `deep` once on Windows;
-- the MCP server and the skills tried in a local Claude Code session;
-- dispatch `dup.yml` on the branch and check its artifacts and the issue
-  dry run.
+- `python tools/dup.py nightly` and `deep` once on Windows, the deep one
+  downloading the model;
+- the MCP server and a skill tried in a local Claude Code session;
+- after merge, one dispatch on `main` that creates the tracking issue.
 
 **Depends on:** X1a.
 
-**Gate:** `ci:full` (a new workflow). The Part 2 runs. No bench.
+**Gate:** the PR's affected jobs, the `dup.yml` run on the PR, and the
+Part 2 runs. No `ci:full`, no bench.
 
 ---
 
@@ -96,7 +99,9 @@ Windows run in Part 2. No bench.
 
 **Scope:** decided after X1b has merged. A deep run is dispatched on
 `main`, and X2's planning uses its report to agree the reduction phases
-with the user:
+with the user. It is the first `dup.yml` run on `main`: check that it
+creates the tracking issue with the deep section (D-27), and fix what it
+doesn't in X2's plan commit. The planning covers:
 - the areas, in priority order (cross-component first, then size,
   production before tests);
 - which phases can run in parallel;

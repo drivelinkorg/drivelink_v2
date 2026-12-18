@@ -186,7 +186,7 @@ CI artifacts.
   for details.
 - **For the user**:
   - SARIF annotations on the PR diff (GitHub code scanning; the repo is
-    public, so it is free);
+    public, so it is free), from the gate only (D-26);
   - a Markdown job summary per run: copies and duplicated percentage per
     component, and the change against the baseline or the last run;
   - jscpd's HTML report with side-by-side fragments (nightly and deep);
@@ -194,33 +194,66 @@ CI artifacts.
     (`--history`, deep run);
   - the tracking issue (§8).
 
-## 8. Scheduled runs (D-11)
+## 8. Scheduled runs (D-11, D-26, D-27, D-28)
 
-`.github/workflows/dup.yml` runs on GitHub-hosted runners: nightly and
-weekly on `main`, plus `workflow_dispatch` for anyone wanting a deep run
-now. It is separate from the monthly full CI run and the bench's
-self-hosted nightly. The deep run needs full git history for `--history`
-and caches the embedding model. Deep runs on `main` update one tracking
-issue with the human report: the summary table, the trend, the top
-cross-component copies and the expired temporary entries. A run on a
-branch only prints what it would post.
+`.github/workflows/dup.yml` runs on GitHub-hosted runners, separate from the
+monthly full CI run and the bench's self-hosted nightly:
 
-## 9. Agents (D-12, D-13)
+| Trigger | Levels | Issue |
+|---|---|---|
+| Nightly on `main` | nightly | rewrites its section |
+| Weekly on `main` | deep | rewrites its section |
+| `workflow_dispatch` (anyone, any branch) | the one chosen, deep by default | on `main` only; elsewhere printed |
+| Pull requests changing `dup.yml`, `tools/dup.py` or `tools/dup/` | nightly and deep | printed (a dry run) |
 
-- **MCP**: the jscpd MCP server (`jscpd --mcp <repo>`, over stdio) is
-  added to the repo's agent MCP configs (Claude Code's `.mcp.json`, and the
-  Codex and Antigravity equivalents where they exist). Its tools let an
-  agent check a snippet, list a file's copies or compare two folders.
+GitHub dispatches only workflows already on `main`, so the pull-request
+trigger is what tests a new or changed `dup.yml` before it merges (D-26).
+
+- **Reports**: each level's files (§7) and jscpd's HTML report are an
+  artifact, and `summary.md` is the job summary. These runs upload no SARIF
+  to code scanning: their copies are never gated and would stay open as
+  alerts (D-26).
+- **The model** (D-28): the deep level needs the 548 MB embedding model.
+  `tools/dup.py deep` downloads it when it is missing. CI caches
+  `JSCPD_CACHE_DIR` (the model and the vectors jscpd keeps per project)
+  keyed by the jscpd version. The job's timeout comes from the run time
+  measured in X1b.
+- **History**: the deep level checks out full history for `--history`.
+- **The tracking issue** (D-27): one issue, found by a fixed label and
+  created when missing. Its body has a section per level, each rewritten by
+  that level's run on `main`:
+  - nightly: near-miss copies per component, the top near-miss groups and
+    the expired temporary entries;
+  - deep: semantic copies per component, the top cross-component copies of
+    every kind and the trend.
+
+  Body edits send no notification. A run adds a comment only when the
+  gate's counts or the expired list changed since the body it replaces.
+  `tools/dup.py` renders the issue text; the workflow posts it with `gh`.
+
+## 9. Agents (D-12, D-13, D-24, D-25)
+
+- **Finding jscpd**: `python tools/dup.py jscpd -- ARGS` runs the pinned
+  jscpd (found as in §2) with `tools/dup/jscpd.json` unless ARGS give a
+  config. Skills and docs use it instead of `npx jscpd` or a bare `jscpd`
+  (D-25).
+- **MCP**: `python tools/dup.py mcp` starts `jscpd --mcp` on the repo with
+  that config, over stdio, looking for the gate's kinds (exact, renamed)
+  unless a call names others. Its tools let an agent check a snippet, list
+  a file's copies or compare two folders. Claude Code's `.mcp.json` runs it,
+  and so does every other agent that reads a project-level MCP file; the
+  others get a line in `docs/development.md` (D-25).
 - **No pre-write rule**: nothing forces an agent to check before writing.
   During a task an agent acts on duplication only when CI flags it: a
   failing gate, or a finding on its own PR. `/review-pr` reports new and
-  newly accepted copies.
-- **Skills**: jscpd's published agent skills (`jscpd`, `dry-refactoring`,
+  newly accepted copies from the `baseline.yaml` diff.
+- **Skills** (D-24): all five jscpd skills (`jscpd`, `dry-refactoring`,
   `codebase-refactoring`, `compare-codebases`, `code-migration`) are copied
   from the jscpd 5.4.4 tag into `.claude/skills/`, with `.agents/skills/`
-  stubs. They are reviewed once against the repo rules; a skill that
-  conflicts is adapted, or dropped with the user's approval. They are
-  updated together with the jscpd pin.
+  stubs. Each is adapted: its commands go through `dup.py jscpd`, it is
+  checked against the repo rules, and a skill that edits code adds the
+  reduction rules (§11). A header names the source tag and the changes, and
+  jscpd's MIT licence goes with them. They are updated with the jscpd pin.
 
 ## 10. Phase parts (D-15)
 
@@ -362,9 +395,28 @@ tree of three copies of one function, 2026-12-17):
 - **Minimum size**: 50 tokens and 5 lines (D-22). Pairs at 30, 50 and 80
   tokens: 4369, 1457 and 403 (14.5%, 5.8% and 2.1% of lines duplicated).
 
+**Read while planning X1b** (jscpd's repository at the 5.4.4 tag,
+`skills/`, `docs/ai-ready.md`,
+`rust/crates/cpd-semantic/src/embed/cache.rs`, 2026-12-18):
+- Each skill is one `skills/<name>/SKILL.md` (115 to 276 lines). They call
+  `npx jscpd` with jscpd's defaults. `codebase-refactoring` also uses
+  `--health` and `--dead-code`; `compare-codebases` and `code-migration`
+  use `--compare` and the embedding model. The repository's licence is MIT
+  (`LICENSE` at its root).
+- jscpd keeps the model and its per-project vectors in `$JSCPD_CACHE_DIR`,
+  else the platform cache folder (`%LOCALAPPDATA%\jscpd\cache`,
+  `$XDG_CACHE_HOME/jscpd` or `~/.cache/jscpd`).
+- `jscpd --mcp PATHS` scans in the background as it starts; detection
+  options apply to the scan and to snippet checks, and `--kind` sets the
+  kinds a call gets when it names none. The server never downloads the
+  model; without it a semantic request reports `semantic` as unavailable.
+- The near-miss `ast` method leaves test files out.
+
 **Open, for X1b**:
 - the run time and memory of the nightly and deep levels on a hosted
-  runner;
-- how the embedding model is cached;
-- the exact files and licence notices of the vendored skills;
-- which MCP config files Codex and Antigravity read.
+  runner, the deep one with an empty cache (D-28);
+- what `--history` writes and where;
+- how `tools/dup.py` reads the `similar` and `semantic` copies in jscpd's
+  JSON and SARIF output;
+- whether `jscpd --mcp` reads `--config`;
+- which project-level MCP files Codex and Antigravity read.
