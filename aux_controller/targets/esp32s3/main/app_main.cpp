@@ -1,6 +1,6 @@
 // The ESP32-S3 aux controller (README.md): the board file picked in Kconfig,
-// the S3 Hal, aux_common's LinkSlave, the board's slave driver and the link
-// task. At boot every channel pin is as at reset and the driver enable low;
+// the runtime's seam Hal over the S3 BoardIo, aux_common's LinkSlave, the
+// board's slave driver, and the runtime's link and stats tasks. At boot every channel pin is as at reset and the driver enable low;
 // nothing drives an output before DriveLink's CONFIGURE, START and a command.
 
 #include <algorithm>
@@ -10,6 +10,11 @@
 
 #include "drivelink/aux_common/identity.hpp"
 #include "boards/devkit.hpp"
+#include "core_os/types.hpp"
+#include "drivelink/aux_runtime/idf_adapters.hpp"
+#include "drivelink/aux_runtime/link_runner.hpp"
+#include "drivelink/aux_runtime/seam_hal.hpp"
+#include "drivelink/aux_runtime/stats_task.hpp"
 #include "driver/gpio.h"
 #include "esp_app_desc.h"
 #include "esp_attr.h"
@@ -18,16 +23,15 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "i2c_slave.hpp"
-#include "link_runner.hpp"
-#include "s3_hal.hpp"
+#include "s3_board_io.hpp"
 #include "sdkconfig.h"
 #include "spi_slave.hpp"
-#include "stats.hpp"
 
 namespace {
 
 const char *const TAG = "aux";
 namespace ac = drivelink::aux_common;
+namespace ar = drivelink::aux_runtime;
 namespace link = drivelink::protocol::aux_link;
 
 // The last boot's session id, kept across a software or watchdog reset by
@@ -96,14 +100,15 @@ extern "C" void app_main(void)
         return;
     }
 
-    static aux_s3::S3Hal hal(b);
-    err = hal.init();
+    static aux_s3::S3BoardIo board_io(b);
+    err = board_io.init();
     if (err != ESP_OK) {
         return;
     }
+    static ar::SeamHal hal(board_io);
     static const ac::SlaveIdentity identity = makeIdentity();
     static ac::LinkSlave slave(b.board, identity, hal);
-    const ac::BoardError board_error = slave.init(aux_s3::linkTime(esp_timer_get_time()));
+    const ac::BoardError board_error = slave.init(ar::linkTime(esp_timer_get_time()));
     ESP_LOGI(TAG, "board %s, %s, node id 0x%02x (straps 0x%x), session 0x%04x, fw %u.%u.%u (%s), build %08" PRIx32,
              b.name, spi ? "SPI" : "I2C", slave.nodeId(), hal.readStraps(), identity.session_id, identity.fw_major,
              identity.fw_minor, identity.fw_patch, esp_app_get_description()->version, identity.build_id);
@@ -115,7 +120,7 @@ extern "C" void app_main(void)
 
     static aux_s3::SpiSlave spi_slave(b.spi);
     static aux_s3::I2cSlave i2c_slave(b.i2c);
-    aux_s3::Transport &transport = spi ? static_cast<aux_s3::Transport &>(spi_slave) : i2c_slave;
+    ar::Transport &transport = spi ? static_cast<ar::Transport &>(spi_slave) : i2c_slave;
     if (spi) {
         ESP_LOGI(TAG, "SPI slave: CS %u MOSI %u SCLK %u MISO %u, mode %u", b.spi.cs, b.spi.mosi, b.spi.sclk,
                  b.spi.miso, b.spi.mode);
@@ -130,10 +135,29 @@ extern "C" void app_main(void)
     // the aux watchdog at START. The stats lines use printf.
     esp_log_level_set("*", ESP_LOG_WARN);
 
-    static aux_s3::LinkRunner runner(slave, transport);
+    static ar::idf::IdfWakeTimer poll_timer;
+    static ar::idf::IdfWakeTimer control_timer;
+    static ar::idf::IdfTaskWatchdog watchdog;
+    static ar::idf::IdfRunnerLog runner_log("aux_link");
+    static ar::LinkRunner runner(slave, transport,
+                                 ar::LinkRunner::Config{.stack_bytes = CONFIG_AUX_S3_LINK_TASK_STACK,
+                                                        .priority = CONFIG_AUX_S3_LINK_TASK_PRIORITY,
+                                                        .poll_hz = CONFIG_AUX_S3_POLL_HZ,
+                                                        .core_id = CONFIG_AUX_S3_LINK_TASK_CORE},
+                                 ar::LinkRunner::Adapters{.poll_timer = poll_timer,
+                                                          .control_timer = control_timer,
+                                                          .watchdog = watchdog,
+                                                          .log = runner_log});
     if (runner.start() != ESP_OK) {
         return;
     }
-    static aux_s3::StatsPrinter stats(runner, transport, hal);
-    (void)stats.start();
+#if CONFIG_AUX_S3_STATS_LOG
+    static ar::idf::StdoutLineSink stats_sink;
+    static ar::StatsTask stats(runner, transport, ar::HalCounters{hal.writeErrors(), hal.openFailures()}, stats_sink,
+                               ar::StatsTask::Config{.period_ms = CONFIG_AUX_S3_STATS_PERIOD_MS});
+    err = stats.start();
+    if (err != ESP_OK) {
+        ESP_LOGE("aux_stats", "stats task: %s", esp_err_to_name(err));
+    }
+#endif
 }

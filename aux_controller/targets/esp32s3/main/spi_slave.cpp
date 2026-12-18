@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "drivelink/aux_common/exchange_start.hpp"
+#include "drivelink/aux_runtime/schedule.hpp"
 #include "driver/gpio.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
@@ -17,25 +18,25 @@ constexpr spi_host_device_t kHost = SPI2_HOST;
 
 } // namespace
 
-void IRAM_ATTR SpiSlave::postTrans(spi_slave_transaction_t *trans)
+void DRIVELINK_AUX_ISR SpiSlave::postTrans(spi_slave_transaction_t *trans)
 {
     auto *slot = static_cast<Slot *>(trans->user);
     slot->t_done = esp_timer_get_time();
     slot->owner->m_wake->fromIsr();
 }
 
-void IRAM_ATTR SpiSlave::nssIsr(void *arg)
+void DRIVELINK_AUX_ISR SpiSlave::nssIsr(void *arg)
 {
     auto *self = static_cast<SpiSlave *>(arg);
     const int64_t now = esp_timer_get_time();
-    portENTER_CRITICAL_ISR(&self->m_edge_lock);
+    self->m_edge_lock.enterFromIsr();
     self->m_edges[self->m_edge_count % kEdgeRing] = now;
     ++self->m_edge_count;
-    portEXIT_CRITICAL_ISR(&self->m_edge_lock);
+    self->m_edge_lock.exitFromIsr();
     self->m_nss_falls.fetch_add(1, std::memory_order_relaxed);
 }
 
-esp_err_t SpiSlave::start(drivelink::aux_common::LinkSlave &slave, Wake &wake)
+core_os::Err SpiSlave::start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake)
 {
     m_slave = &slave;
     m_wake = &wake;
@@ -155,10 +156,10 @@ bool SpiSlave::exchangeStart(int64_t end_us, int64_t &start_us)
 {
     std::array<int64_t, kEdgeRing> edges;
     uint32_t count = 0;
-    portENTER_CRITICAL(&m_edge_lock);
+    m_edge_lock.enter();
     edges = m_edges;
     count = m_edge_count;
-    portEXIT_CRITICAL(&m_edge_lock);
+    m_edge_lock.exit();
     return drivelink::aux_common::latestEdgeAtOrBefore(edges, count, end_us, start_us);
 }
 
@@ -175,8 +176,8 @@ void SpiSlave::service(int64_t now_us)
         if (!have_start) {
             m_no_edge.fetch_add(1, std::memory_order_relaxed);
         }
-        m_slave->onTransfer({slot->rx, rx_len > kBufferBytes ? kBufferBytes : rx_len}, linkTime(start), have_start,
-                            linkTime(now_us));
+        m_slave->onTransfer({slot->rx, rx_len > kBufferBytes ? kBufferBytes : rx_len}, drivelink::aux_runtime::linkTime(start), have_start,
+                            drivelink::aux_runtime::linkTime(now_us));
         (void)queueReply();
         done = nullptr;
     }

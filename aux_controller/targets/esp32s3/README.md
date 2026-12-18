@@ -2,8 +2,9 @@
 
 The aux controller firmware for an ESP32-S3 ([design](../../../plans/aux_controller/design.md)
 §5.7, §7): an ESP-IDF 5.5.2 project on the [aux common code](../../common/README.md)
-(`LinkSlave`, `ChannelBank`, the `Hal`), with an SPI and an I2C slave driver,
-the `Hal` over the firmware's own drivers, and build-time board files. The
+(`LinkSlave`, `ChannelBank`, the `Hal`) and the [aux runtime](../../runtime/README.md)
+(the link and stats tasks, the seam `Hal`), with an SPI and an I2C slave
+driver, a `BoardIo` for the seam `Hal`, and build-time board files. The
 `aux-s3` check builds it with zero warnings for each board file; `aux-native`
 tests its pure parts. Build and flash commands:
 [development guide](../../../docs/development.md); the bench devkit:
@@ -15,13 +16,17 @@ tests its pure parts. Build and flash commands:
 |---|---|
 | `include/aux_s3/` | Pure headers, built natively too: `S3Board` (a board file's type). The identity helpers, the control timer, the exchange-start estimates and the HAL value conversions are shared in `aux_common` |
 | `boards/` | Board files (pure): `devkit.hpp` with `devkitSpi()` and `devkitI2c()` |
-| `main/` | The IDF side: `app_main.cpp`, `s3_hal`, `spi_slave`, `i2c_slave`, `link_runner`, `stats` |
+| `main/` | The IDF side: `app_main.cpp` (wires the runtime), `s3_board_io` (the driver enable, straps, pin release and refused-open log), `spi_slave` and `i2c_slave` (the runtime `Transport`s) |
 | `sdkconfig.defaults`, `sdkconfig.board_i2c`, `sdkconfig.i2c_100khz` | The configuration; the I2C fragment picks the I2C board, and the 100 kHz fragment sets the assumed master clock for a 100 kHz bus |
 
-The project adds `protocol/`, `aux_controller/common/` (an IDF component
-under ESP-IDF), the shared `cascade`, `pid` and `velocity_estimator` libraries,
-and the firmware's `motor_hal`, `rotary_encoder_hal`, `servo_hal` and
-`rtos_util` components.
+The project adds `protocol/`, `aux_controller/common/` and
+`aux_controller/runtime/` (IDF components under ESP-IDF), the shared
+`cascade`, `pid` and `velocity_estimator` libraries, the module hardware
+seams (`module_seams`, header-only) with their IDF backends
+(`module_adapters_idf`), and the firmware's `motor_hal`, `rotary_encoder_hal`,
+`servo_hal` and `rtos_util` components. The runtime's IDF adapters
+(`aux_controller/runtime/idf/`) supply the wake timers, the task watchdog,
+stdout for the stats lines, the spinlock and `IRAM_ATTR`.
 
 ## Board files
 
@@ -61,12 +66,13 @@ control 125..1000 Hz per channel.
 
 ## Rules
 
-- **One context.** The link task (`link_runner`, core 1, priority 20) makes
+- **One context.** The link task (the runtime's `LinkRunner`, core 1, priority 20) makes
   every `LinkSlave` and `Hal` call. The slave interrupts only move bytes and
   timestamps and wake it; a 1 kHz `esp_timer` wakes it for
   `LinkSlave::poll()` (the watchdog and due reversals; a reversal's zero may
   last up to one poll period longer than its PWM period). Each driver keeps
-  its interrupt-task state under one spinlock: the I2C interrupt runs on the
+  its interrupt-task state under one spinlock (the runtime's
+  `CriticalSection`, a `portMUX_TYPE` here): the I2C interrupt runs on the
   link task's core, the GPIO interrupts (SPI's NSS edges) on core 0, where
   `app_main` installs their service.
 - **Control timer.** A one-shot `esp_timer` wakes the same link task at the
@@ -76,12 +82,13 @@ control 125..1000 Hz per channel.
   one-shot fails, the periodic poll still serves overdue channels and the
   task tries programming the next deadline again.
 - **Outputs off until commanded.** At boot every channel pin is as at reset
-  and `S3Hal::init` drives the driver enable low; until then (the ROM, the
+  and `S3BoardIo::init` drives the driver enable low; until then (the ROM, the
   bootloader, early `app_main`) the enable pin floats, so the board needs a
   pull-down on it, as on every aux output (design §6.2). A board check
-  error, a failed transport start or a failed HAL init leaves the link
-  stopped. Closing a channel puts its pins back to input with a weak
-  pull-down.
+  error, a failed transport start or a failed board I/O init leaves the
+  link stopped. A channel opens forced low, written zero and released, and
+  closing it forces it low and puts every pin back to input with a weak
+  pull-down (the seam `Hal`'s rule, D-11).
 - **A hung link task.** The link's own watchdog is polled by the link task,
   so it can't trip while that task hangs. The task is on the task watchdog
   with a 1 s timeout (`CONFIG_ESP_TASK_WDT_TIMEOUT_S`, the minimum) and
@@ -93,7 +100,7 @@ control 125..1000 Hz per channel.
   UART console a line costs ~10 ms of the link task at START, past the
   watchdog's timeout. Only a refused open (a warning) still logs there.
 - **Allocation.** Setup allocates (the slave, the DMA buffers). Channel opens
-  and closes create and free the drivers' handles, at START and when a
+  and closes create and free the seam backends' objects, at START and when a
   configuration is dropped only (the `Hal` rule). Nothing allocates, blocks
   or logs per exchange or in an interrupt; interrupt code is in IRAM.
 - **Identity.** HELLO reports the app version (the root `VERSION`), the first

@@ -3,16 +3,20 @@
 #   idf.py -B build/i2c -D SDKCONFIG=build/i2c/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c" build
 cmake_minimum_required(VERSION 3.16)
 
-# The aux link (protocol/), the aux common code, and the firmware's own
-# hardware drivers and task helpers, all pure of DriveLink's core.
+# The aux link (protocol/), the aux common code and runtime, the module
+# hardware seams with their IDF backends, and the firmware's own hardware
+# drivers and task helpers, all pure of DriveLink's core.
 set(DRIVELINK_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../..")
 set(EXTRA_COMPONENT_DIRS
     "${DRIVELINK_ROOT}/protocol"
     "${DRIVELINK_ROOT}/hwcaps"
     "${DRIVELINK_ROOT}/aux_controller/common"
+    "${DRIVELINK_ROOT}/aux_controller/runtime"
     "${DRIVELINK_ROOT}/firmware/components/cascade"
     "${DRIVELINK_ROOT}/firmware/components/pid"
     "${DRIVELINK_ROOT}/firmware/components/velocity_estimator"
+    "${DRIVELINK_ROOT}/firmware/platforms/esp_idf/module_seams"
+    "${DRIVELINK_ROOT}/firmware/platforms/esp_idf/module_adapters_idf"
     "${DRIVELINK_ROOT}/firmware/platforms/esp_idf/motor_hal"
     "${DRIVELINK_ROOT}/firmware/platforms/esp_idf/rotary_encoder_hal"
     "${DRIVELINK_ROOT}/firmware/platforms/esp_idf/servo_hal"
