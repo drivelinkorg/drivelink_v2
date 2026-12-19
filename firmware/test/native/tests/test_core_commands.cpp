@@ -3,9 +3,11 @@
 #include "core/cpu_load.hpp"
 #include "core_os/diag_sink.hpp"
 #include "core_os/native_diag.hpp"
+#include "core_os/native_task.hpp"
 #include "core_os/boot_info.hpp"
 #include "mod_mock/modules.hpp"
 #include "drivelink/protocol/gen/types.hpp"
+#include <atomic>
 #include <vector>
 #include <thread>
 #include <chrono>
@@ -96,25 +98,31 @@ TEST_CASE("Mock actions run through loop and paused handoffs after save and rebo
 TEST_CASE("Action completion events are wake hints, not timeout evidence") {
     Fixture f;uint8_t instance=0;
     REQUIRE(f.core.addInstance(114,1,"imu",instance).ok());REQUIRE(f.core.save().ok());
+    // The loop ticks here, not on its timer: the stale completion always
+    // arrives while the action is still queued, however the scheduler runs
+    // the threads. At 1 Hz, runAction's staging timeout (3 periods) leaves
+    // seconds between that wake and the tick that runs the action.
+    struct Manual {
+        Manual() { core_os::native::setManualScheduling(true); }
+        ~Manual() { core_os::native::setManualScheduling(false); }
+    } manual;
     core::Core c{core::CoreConfig{}};REQUIRE(c.init(mod_mock::kTypes).ok());REQUIRE(c.boot(core::prepareBoot(f.store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
-    const core::SetEntry rate{{drivelink::protocol::defs::kLoopTypeId,1,1},10};uint32_t applied=0;
+    const core::SetEntry rate{{drivelink::protocol::defs::kLoopTypeId,1,1},1};uint32_t applied=0;
     REQUIRE(c.params().set({&rate,1},{&applied,1}).ok());REQUIRE(c.start().ok());
     auto &slot=c.loop(1).actionSlot();
-    std::atomic<bool> waiting{false},finished{false},injected{false};
-    std::thread stale([&] {
-        waiting.store(true);
-        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
-        while(!finished.load() && std::chrono::steady_clock::now()<deadline) {
-            if(slot.state.load(std::memory_order_acquire)==core::ActionState::Ready) {
-                slot.completed.signal();injected.store(true);return;
-            }
-            std::this_thread::yield();
-        }
-    });
-    while(!waiting.load()) { std::this_thread::yield(); }
-    core::ActionOut out;const auto st=c.runAction({114,0,768},{},out);
-    finished.store(true);stale.join();
-    CHECK(st.ok());CHECK(injected.load());
+    std::atomic<bool> done{false};core::Status st;core::ActionOut out;
+    std::thread config([&] { st=c.runAction({114,0,768},{},out);done.store(true,std::memory_order_release); });
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+    while(slot.state.load(std::memory_order_acquire)!=core::ActionState::Ready && std::chrono::steady_clock::now()<deadline) {
+        std::this_thread::yield();
+    }
+    const bool injected=slot.state.load(std::memory_order_acquire)==core::ActionState::Ready;
+    if(injected) { slot.completed.signal(); }
+    while(!done.load(std::memory_order_acquire)) {
+        c.loop(1).runTick(1);std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+    config.join();
+    CHECK(injected);CHECK(st.ok());
 }
 
 TEST_CASE("SET and ACTION envelopes reject wrong counts and trailing bytes") {

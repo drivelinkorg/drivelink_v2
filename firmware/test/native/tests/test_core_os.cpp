@@ -78,6 +78,26 @@ void countTick(void *ctx, uint32_t elapsed)
     }
 }
 
+/// Wait until `done`, for at most 10 s: a hang guard only. A loaded desktop
+/// can leave a task thread without the CPU for a long time, so the
+/// PeriodicTask tests wait for counts and bound them by the time measured.
+template <class Done> bool waitUntil(Done done)
+{
+    const auto until = std::chrono::steady_clock::now() + 10s;
+    while (!done() && std::chrono::steady_clock::now() < until) {
+        std::this_thread::sleep_for(1ms);
+    }
+    return done();
+}
+
+/// Whole periods of `period_us` since `since`: the most a catch-up count can
+/// reach, since it counts each deadline that went by and no more.
+uint32_t periodsSince(std::chrono::steady_clock::time_point since, uint32_t period_us)
+{
+    const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - since);
+    return static_cast<uint32_t>(us.count() / period_us);
+}
+
 } // namespace
 
 TEST_CASE("core_os clock is monotonic")
@@ -142,21 +162,22 @@ TEST_CASE("core_os PeriodicTask: ticks at its period, then stops")
     core_os::PeriodicTask task;
     Counter c;
     CHECK_FALSE(task.isRunning());
+    const auto started = std::chrono::steady_clock::now();
     REQUIRE(task.start("t", 4096, 5, core_os::kNoAffinity, 10000, &countTick, &c) == core_os::kOk);
     CHECK(task.isRunning());
     CHECK(task.periodUs() == 10000);
     // A second start is refused while running.
     CHECK(task.start("t", 4096, 5, core_os::kNoAffinity, 10000, &countTick, &c) != core_os::kOk);
 
-    std::this_thread::sleep_for(200ms);
+    // 20 periods counted, sooner than 50 ms periods could give them. The
+    // catch-up count keeps the total at the wall time even when wake-ups are
+    // late, and never above it.
+    REQUIRE(waitUntil([&] { return c.periods.load() >= 20; }));
+    CHECK(periodsSince(started, 50000) < 20);
     task.stop();
     CHECK_FALSE(task.isRunning());
-    // About 20 periods; loose bounds for a coarse host scheduler. The
-    // catch-up count keeps the period total close to the wall time even when
-    // wake-ups are late.
     const uint32_t periods = c.periods.load();
-    CHECK(periods >= 8);
-    CHECK(periods <= 40);
+    CHECK(periods <= periodsSince(started, 10000));
     CHECK(c.calls.load() <= periods);
 
     const uint32_t after = c.calls.load();
@@ -171,7 +192,7 @@ TEST_CASE("core_os PeriodicTask: a late tick gets the catch-up count")
     Counter c;
     c.block_first_ms = 60; // the first call overruns about 6 periods of 10 ms
     REQUIRE(task.start("t", 4096, 5, core_os::kNoAffinity, 10000, &countTick, &c) == core_os::kOk);
-    std::this_thread::sleep_for(150ms);
+    REQUIRE(waitUntil([&] { return c.calls.load() >= 2; })); // the call after the overrun
     task.stop();
     CHECK(c.max_elapsed.load() >= 3);
 }
@@ -183,18 +204,21 @@ TEST_CASE("core_os PeriodicTask: setPeriod changes the rate")
     CHECK(task.start("t", 4096, 5, core_os::kNoAffinity, 0, &countTick, &c) != core_os::kOk); // zero period
     CHECK(task.start("t", 4096, 5, core_os::kNoAffinity, 1000, nullptr, &c) != core_os::kOk);  // no fn
 
+    const auto started = std::chrono::steady_clock::now();
     REQUIRE(task.start("t", 4096, 5, core_os::kNoAffinity, 100000, &countTick, &c) == core_os::kOk);
     std::this_thread::sleep_for(150ms);
     const uint32_t slow = c.periods.exchange(0);
-    CHECK(slow <= 3);
+    CHECK(slow <= periodsSince(started, 100000));
 
     CHECK(task.setPeriod(0) != core_os::kOk);
     CHECK(task.periodUs() == 100000); // unchanged on an error
+    const auto changed = std::chrono::steady_clock::now();
     REQUIRE(task.setPeriod(5000) == core_os::kOk);
     CHECK(task.periodUs() == 5000);
-    std::this_thread::sleep_for(200ms);
+    // 20 periods: about 100 ms at 5 ms, but 2 s at the old 100 ms.
+    REQUIRE(waitUntil([&] { return c.periods.load() >= 20; }));
+    CHECK(periodsSince(changed, 100000) < 18);
     task.stop();
-    CHECK(c.periods.load() >= 20); // about 40
 }
 
 TEST_CASE("core_os native diag sink records reports and counts")
