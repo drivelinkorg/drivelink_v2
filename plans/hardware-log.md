@@ -4,6 +4,10 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-20 | 9a B1 F411 | Black Pill F411 `4a0026000c51343530373435` (`COM13`, DFU `355A377A3534`) `baccebbc` -> `8155b122` -> `bced5f87` | pass after USB string-overflow (`8155b122`) and IWDG PVU-drain (`bced5f87`) fixes: DFU, 1 Hz LED/CDC, replug, `hang` IWDG, restored normal `81222ba8d63bcba9`. Evidence: `C:/hil/state/aux-9a-bench-20261219/` |
+| 2026-12-19 | HIL bare | 20261219-183951-8155b12, 8155b12, 13003b000251353036343835 on COM10, normal 30c73754be256ddf | pass (1 pass). Normal image and layout restored. Evidence: C:/hil/state/20261219-183951-8155b12/report.json |
+| 2026-12-19 | 9a B0 M7a/M7c | H723 `COM10` at `baccebbc` (`ec10135beb1f424f`): `smoke_h723_cdc --reconnect --leave-partial` & USB-loss DISARM | pass: CDC reconnect 11.1 s (0 unexpected), `UsbLinkLost` disarm without reset; `1000/100 Hz` layout restored disarmed. Evidence: `C:/hil/state/aux-9a-bench-20261219/` |
+| 2026-12-19 | HIL bare | 20261219-173236-baccebb, baccebb, 13003b000251353036343835 on COM10, normal ec10135beb1f424f | fail (1 fail, 6 pass). 1 test needed a rerun. Minimum free stack 1872 B. Normal image and layout restored. Evidence: C:/hil/state/20261219-173236-baccebb/report.json |
 | 2026-12-17 | #153 aux-only link | H723 COM10 on installed `7689440` and I2C aux COM3 `246439ef` | Fail: link stayed down. H723 layout restored and disarm verified. Evidence: `C:/hil/state/issue-153-com3-aux-20261217/h723-link.json` |
 | 2026-12-17 | #153 aux setup | S3 on COM3, `aux-i2c` at `246439ef` (build `0906f45e`) | Pass. Flash hashes and aux startup verified. Evidence: `C:/hil/state/issue-153-com3-aux-20261217/` |
 | 2026-12-17 | M14 B6/B8 recovery & restore | H723 `76894409` (`2bbc0df490f219af`, slot 1) via COM10/COM3; S3 EN released | pass: K1 recovery; H723 left on confirmed USB, disarmed; S3 answering; jumpers off. Evidence: `C:/hil/state/m14-bench-20261217/b6-b8/h723-uart-bench.json` |
