@@ -568,6 +568,14 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-19, X2 Part 2 (`code_duplication-phase-x2`, `5bffa400`) returned the
+main ESP32-S3 (`1cdbd446ff38`, `COM3`, serial `5B5E053328`) to normal
+`esp32s3-r8-xip` (`0.3.2+g5bffa40`, build `32cf2b2317ecc752`, slot 0, protocol
+`v14`, `closed_groups 3`) with the saved `1000/100 Hz` loops-only layout
+(`control`, `sensor`), disarmed (`bench-crash` refused), passing
+`HIL-PROTOCOL` and `HIL-CORE-SMOKE` (`20261219-044512-5bffa40`). See the
+[hardware log](hardware-log.md).
+
 On 2026-12-17, #153 setup repurposed the S3 on COM3 as a 400 kHz I2C aux
 (`246439ef`, build `0906f45e`, address `0x28`) for the H723. Its previous
 flash contents were backed up before programming. The hardware log links
