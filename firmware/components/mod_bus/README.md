@@ -62,6 +62,34 @@ claims once the driver releases their handles. An aborted register transfer with
 both lines released does not open the aux malformed-reply window. That window
 uses aux frame evidence.
 
+### The register client ([`i2c_register_client.hpp`](include/mod_bus/i2c_register_client.hpp))
+
+Shared by any register device on `bus.i2c` (imu_i2c D-26):
+
+- `RegisterDevice` is the blocking register interface a device driver uses:
+  `read(reg, out)`, `write(reg, bytes)` and `delayMs(ms)`. Only a
+  non-real-time module's start, tick and acknowledged paused action may
+  call it. Waits are tick-rounded (10–20 ms requested becomes 20–30 ms
+  per wait at 100 Hz).
+- `I2cRegisterClient` implements it over `I2cRegisters` for one address.
+  A write sends the register byte and up to `kMaxRegisterWriteBytes` (22)
+  payload bytes in one transfer from a fixed buffer; an empty or longer
+  payload is refused with -1 before any bus access. A read sends one
+  register-select byte, then reads after a repeated START.
+- `resolveI2cRegisters(ctx, ref)` returns the `I2cRegisters` behind a
+  `bus.i2c` ref, or null when the ref is unset or the target has none.
+  The module reports `InitFailed` itself.
+- `startRegisterClient(bus, address, sample_bytes, bus_stage, init)` runs
+  the start sequence: attach the address with its per-tick read budget,
+  run `init(stage)`, run it once more if init failed and
+  `recoverStartupFault()` restored the bus, and detach if it still fails.
+  It returns the error with `bus_stage` for an attach failure or the stage
+  init reported. `init` is called in place: no `std::function`, no
+  allocation.
+
+[Native tests](../../test/native/tests/test_i2c_register_client.cpp) cover
+the sequence and the transfers over a scripted `I2cRegisters`.
+
 ## Hardware buses
 
 Both bus modules use the [shared master interfaces](../bus_master/README.md)

@@ -142,6 +142,7 @@ set(TEST_SOURCES
     tests/test_diag_table.cpp
     tests/test_aux_link_engine.cpp
     tests/test_hardware_bus.cpp
+    tests/test_i2c_register_client.cpp
     tests/fake_bus_master.cpp
     tests/test_aux_link_module.cpp
     tests/test_aux_conformance.cpp
