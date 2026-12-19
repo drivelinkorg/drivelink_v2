@@ -575,14 +575,19 @@ loops-only layout (`control`, `sensor`), disarmed (`bench-crash` refused):
   (`0.3.2+gf69cbe1`, build `f86a09e831134f35`, slot 0, protocol `v14`,
   `closed_groups 3`), passing all 10 affected bare cases, including
   `HIL-TESTGEN-MOCK` and `HIL-CAPTURE-MOCK` (`20261219-064920-f69cbe1`).
-- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
-  `stm32h723` (`0.3.2+gf69cbe1`, build `d51253f1418fb765`, slot 1, USB CDC
-  link), passing `HIL-H723-MOTOR`, `HIL-H723-SHARED`, `HIL-H723-CDC` and
-  `HIL-H723-STACK` (`20261219-065325-f69cbe1`, min free stack `1,976 B`;
-  `HIL-H723-STACK` failed its first attempt on `core_cfg`, `4,040 B` free
-  against the `4,456 B` baseline, and passed the rerun). The H723 loader was
-  not reflashed, so the changed boot engine code has run only in native tests
-  and builds. `test_conformance_pinless` was not run.
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): the `f69cbe1e`
+  loader (boot ABI 1, 19,640 B) and confirmed normal `stm32h723`
+  (`0.3.2+g0ab1040`, build `4a8db7339c298f29`, slot 0, USB CDC link), passing
+  `HIL-H723-MOTOR`, `HIL-H723-SHARED`, `HIL-H723-CDC` and `HIL-H723-STACK`
+  (`20261219-072430-0ab1040`, min free stack `1,976 B`). The new loader passed
+  an OTA install, a rollback, a confirmed install and the adoption of an app
+  written over DFU (`C:/hil/state/x3-loader-20261219/`). An install or rollback
+  interrupted by a reset was not run: it needs the fixture.
+  `test_conformance_pinless` was not run.
+- `HIL-H723-STACK` fails its first attempt when it runs in the boot that
+  confirmed an OTA update: the confirm leaves `core_cfg` at `4,040 B` free,
+  below the `4,456 B` baseline less its 256 B allowance. Builds from before X3
+  do the same, and a reboot first gives `4,488 B`.
 
 On 2026-12-19, X3 Part 2 (`code_duplication-phase-x3`, `b291ce43`) left both
 unloaded boards on confirmed normal firmware with the saved `1000/100 Hz`
