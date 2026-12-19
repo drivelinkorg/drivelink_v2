@@ -5915,24 +5915,6 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 143
-    places:
-      - {file: host/gui/app/AgentTab.qml, lines: [291, 310]}
-      - {file: host/gui/app/OtaDialog.qml, lines: [141, 160]}
-    keys:
-      - {key: "70c126ebf7898e31", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: host/gui/app/AgentTab.qml, lines: [298, 303]}
-      - {file: host/gui/style/DLDialog.qml, lines: [103, 110]}
-    keys:
-      - {key: "71bbb5cabe980701", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 66
     places:
       - {file: host/gui/app/Card.qml, lines: [13, 23]}
@@ -5948,42 +5930,6 @@ groups:
       - {file: host/gui/app/MonitorPage.qml, lines: [46, 57]}
     keys:
       - {key: "9469b86b67f53553", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [25, 31]}
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [163, 169]}
-    keys:
-      - {key: "84e4a9b161f97cdd", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    places:
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [35, 42]}
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [173, 180]}
-    keys:
-      - {key: "a8594448c74c0743", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [37, 44]}
-      - {file: host/gui/app/Shell.qml, lines: [555, 562]}
-    keys:
-      - {key: "ca8236886401c223", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [106, 113]}
-      - {file: host/gui/app/Shell.qml, lines: [547, 554]}
-    keys:
-      - {key: "c98d61d9a4f7a3bd", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -6041,66 +5987,12 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 58
+    tokens: 62
     places:
-      - {file: host/gui/app/MonitorPage.qml, lines: [51, 60]}
-      - {file: host/gui/app/Shell.qml, lines: [357, 366]}
+      - {file: host/gui/app/MonitorPage.qml, lines: [606, 615]}
+      - {file: host/gui/app/TunePage.qml, lines: [981, 989]}
     keys:
-      - {key: "7cf8ab240b2dea03", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 76
-    places:
-      - {file: host/gui/app/MonitorPage.qml, lines: [607, 616]}
-      - {file: host/gui/app/TunePage.qml, lines: [1005, 1013]}
-    keys:
-      - {key: "16da765dce1d3f10", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 85
-    places:
-      - {file: host/gui/app/MonitorPage.qml, lines: [674, 692]}
-      - {file: host/gui/app/TunePage.qml, lines: [1050, 1067]}
-    keys:
-      - {key: "d0f03febc35c145b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 72
-    places:
-      - {file: host/gui/app/MonitorPage.qml, lines: [681, 690]}
-      - {file: host/gui/app/TunePage.qml, lines: [1192, 1201]}
-    keys:
-      - {key: "48c4c4e3dbd6c15d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 71
-    places:
-      - {file: host/gui/app/MonitorPage.qml, lines: [699, 708]}
-      - {file: host/gui/app/TunePage.qml, lines: [1205, 1214]}
-    keys:
-      - {key: "42abaceb4ccfbd25", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 95
-    places:
-      - {file: host/gui/app/Shell.qml, lines: [351, 366]}
-      - {file: host/gui/app/Shell.qml, lines: [411, 426]}
-    keys:
-      - {key: "6b11500dd2faf879", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: host/gui/app/Shell.qml, lines: [366, 377]}
-      - {file: host/gui/app/Shell.qml, lines: [426, 437]}
-    keys:
-      - {key: "ce9de118f8058d64", places: [0, 1]}
+      - {key: "34120ef714d335e3", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -6116,7 +6008,7 @@ groups:
     tokens: 55
     places:
       - {file: host/gui/app/TunePage.qml, lines: [706, 713]}
-      - {file: host/gui/app/TunePage.qml, lines: [1271, 1278]}
+      - {file: host/gui/app/TunePage.qml, lines: [1125, 1132]}
     keys:
       - {key: "ba1f414e999cd747", places: [0, 1]}
     category: existing
@@ -6128,42 +6020,6 @@ groups:
       - {file: host/gui/app/TunePage.qml, lines: [790, 799]}
     keys:
       - {key: "6bdb9c3d089e9fac", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 94
-    places:
-      - {file: host/gui/app/TunePage.qml, lines: [989, 999]}
-      - {file: host/gui/app/TunePage.qml, lines: [1124, 1134]}
-    keys:
-      - {key: "830f8debc570c81c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 162
-    places:
-      - {file: host/gui/app/TunePage.qml, lines: [1011, 1031]}
-      - {file: host/gui/app/TunePage.qml, lines: [1147, 1167]}
-    keys:
-      - {key: "1413aa6cbd001b69", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 97
-    places:
-      - {file: host/gui/app/TunePage.qml, lines: [1040, 1055]}
-      - {file: host/gui/app/TunePage.qml, lines: [1176, 1191]}
-    keys:
-      - {key: "0ae0c5b2703928b0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 66
-    places:
-      - {file: host/gui/app/TunePage.qml, lines: [1074, 1080]}
-      - {file: host/gui/app/TunePage.qml, lines: [1208, 1214]}
-    keys:
-      - {key: "0b0c4197613524c2", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -6903,66 +6759,12 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 57
-    places:
-      - {file: host/gui/modules/imu.bno055/calibration_qml.cpp, lines: [156, 161]}
-      - {file: host/gui/modules/imu.bno055/calibration_qml.cpp, lines: [159, 164]}
-    keys:
-      - {key: "cd7a463ac2fdb531", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 64
     places:
       - {file: host/gui/modules/imu.bno055/calibration_qml.hpp, lines: [24, 31]}
       - {file: host/gui/modules/imu.bno055/calibration_qml.hpp, lines: [26, 33]}
     keys:
       - {key: "5233a616d3e12946", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: host/gui/style/DLArmButton.qml, lines: [123, 134]}
-      - {file: host/gui/style/DLButton.qml, lines: [72, 83]}
-    keys:
-      - {key: "d6bdb64594c2fb74", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: host/gui/style/DLArmButton.qml, lines: [123, 135]}
-      - {file: host/gui/style/DLLeaseChip.qml, lines: [67, 79]}
-    keys:
-      - {key: "3b4282bb0e668967", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 70
-    places:
-      - {file: host/gui/style/DLButton.qml, lines: [74, 89]}
-      - {file: host/gui/style/DLIconButton.qml, lines: [39, 54]}
-    keys:
-      - {key: "0bdd4e967af06811", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 72
-    places:
-      - {file: host/gui/style/DLComboBox.qml, lines: [33, 48]}
-      - {file: host/gui/style/DLRefPicker.qml, lines: [66, 81]}
-    keys:
-      - {key: "e7e5bcdc23371b67", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 60
-    places:
-      - {file: host/gui/style/DLComboBox.qml, lines: [71, 85]}
-      - {file: host/gui/style/DLRefPicker.qml, lines: [134, 148]}
-    keys:
-      - {key: "dd8cdf85043edfcc", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -7754,8 +7556,8 @@ groups:
   - kind: exact
     tokens: 83
     places:
-      - {file: host/gui/tests/tst_controls.qml, lines: [559, 566]}
-      - {file: host/gui/tests/tst_controls.qml, lines: [628, 635]}
+      - {file: host/gui/tests/tst_controls.qml, lines: [608, 615]}
+      - {file: host/gui/tests/tst_controls.qml, lines: [677, 684]}
     keys:
       - {key: "c170e176d91ee44e", places: [0, 1]}
     category: existing

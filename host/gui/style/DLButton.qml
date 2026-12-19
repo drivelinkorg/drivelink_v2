@@ -71,15 +71,7 @@ T.Button {
                     : control.kind === DLButton.Danger ? (control.down ? 2 : Theme.borderWidth) : 0
         border.color: control.kind === DLButton.Danger ? Theme.stateFault : Theme.borderDefault
 
-        Rectangle {
-            visible: control.visualFocus
-            anchors.fill: parent
-            anchors.margins: -Theme.borderFocusWidth
-            radius: parent.radius + Theme.borderFocusWidth
-            color: "transparent"
-            border.width: Theme.borderFocusWidth
-            border.color: Theme.borderFocus
-        }
+        DLFocusRing { visible: control.visualFocus }
     }
 
     DLToolTip {

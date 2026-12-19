@@ -70,12 +70,7 @@ T.ComboBox {
         }
     }
 
-    indicator: DLIcon {
-        x: control.width - width - Theme.space12
-        anchors.verticalCenter: parent.verticalCenter
-        name: "chevron-down"
-        color: Theme.textSecondary
-    }
+    indicator: DLComboChevron {}
 
     contentItem: Row {
         spacing: Theme.space8
@@ -123,26 +118,10 @@ T.ComboBox {
                     : control.hovered ? Theme.borderStrong : Theme.borderDefault
     }
 
-    popup: T.Popup {
-        y: control.height + Theme.space4
+    popup: DLComboPopup {
+        combo: control
         width: Math.max(control.width, 320)
-        implicitHeight: Math.min(contentItem.implicitHeight + topPadding + bottomPadding, 400)
-        padding: Theme.space4
-        modal: false
-        dim: false
+        maxHeight: 400
         onAboutToShow: control.aboutToOpen()
-        contentItem: ListView {
-            clip: true
-            implicitHeight: contentHeight
-            model: control.delegateModel
-            currentIndex: control.highlightedIndex
-        }
-        background: Rectangle {
-            color: Theme.bgRaised
-            radius: Theme.radiusMd
-            border.width: Theme.borderWidth
-            border.color: Theme.borderDefault
-            DLShadow { radius: parent.radius }
-        }
     }
 }

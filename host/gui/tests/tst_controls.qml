@@ -11,6 +11,10 @@ TestCase {
     when: windowShown
 
     Component { id: buttonComponent; DLButton { text: "Button" } }
+    Component {
+        id: focusRingComponent
+        Rectangle { width: 96; height: 32; radius: 6; property alias ring: ring; DLFocusRing { id: ring } }
+    }
     Component { id: iconButtonComponent; DLIconButton { iconName: "settings"; toolTipText: "Settings" } }
     Component { id: armComponent; DLArmButton {} }
     Component { id: chipComponent; DLStateChip {} }
@@ -40,6 +44,7 @@ TestCase {
         }
     }
     Component { id: textFieldComponent; DLTextField { width: 300 } }
+    Component { id: checkBoxComponent; DLCheckBox { text: "Remember token" } }
     Component { id: comboComponent; DLComboBox { width: 200; model: [921600, 460800, 115200] } }
     Component { id: checkComponent; DLCheckItem { width: 300; label: "Command keepalives are ready" } }
     Component { id: progressComponent; DLProgressBar { width: 200 } }
@@ -135,6 +140,26 @@ TestCase {
         const clicked = spy(sm, "clicked")
         mouseClick(sm)
         compare(clicked.count, 1)
+    }
+
+    function test_focus_ring_outside_its_background() {
+        const box = createTemporaryObject(focusRingComponent, testCase)
+        const ring = box.ring
+        compare(ring.width, box.width + 2 * Theme.borderFocusWidth)
+        compare(ring.height, box.height + 2 * Theme.borderFocusWidth)
+        compare(ring.x, -Theme.borderFocusWidth)
+        compare(ring.radius, box.radius + Theme.borderFocusWidth)
+        compare(ring.border.width, Theme.borderFocusWidth)
+        compare(ring.border.color, Theme.borderFocus)
+        compare(ring.color, Qt.rgba(0, 0, 0, 0))
+        // A button shows it only with keyboard focus.
+        const button = createTemporaryObject(buttonComponent, testCase)
+        const shown = findChild(button.background, "focusRing")
+        verify(shown)
+        verify(!shown.visible)
+        button.forceActiveFocus(Qt.TabFocusReason)
+        verify(button.visualFocus)
+        verify(shown.visible)
     }
 
     // ArmButton ---------------------------------------------------------------
@@ -491,8 +516,32 @@ TestCase {
         const box = createTemporaryObject(comboComponent, testCase, { x: 20, y: 20 })
         compare(box.displayText, "921600")
         verify(!box.popup.modal, "a modal popup would block DISARM")
+        verify(!box.popup.dim)
+        compare(box.popup.width, box.width)
+        compare(box.popup.maxHeight, 320)
+        compare(box.indicator.x, box.width - box.indicator.width - Theme.space12)
         box.currentIndex = 2
         compare(box.displayText, "115200")
+        box.popup.open()
+        tryCompare(box.popup, "opened", true)
+        compare(box.popup.contentItem.count, 3)
+        verify(box.popup.height <= 320)
+        box.popup.close()
+    }
+
+    function test_check_box_toggles_and_shows_its_check() {
+        const box = createTemporaryObject(checkBoxComponent, testCase, { x: 20, y: 20 })
+        compare(box.implicitHeight, 20)
+        compare(box.indicator.width, Theme.sizeIconSm)
+        compare(box.leftPadding, Theme.sizeIconSm + Theme.space8)
+        compare(box.indicator.color, Theme.bgField)
+        const toggled = spy(box, "toggled")
+        mouseClick(box)
+        verify(box.checked)
+        compare(toggled.count, 1)
+        compare(box.indicator.color, Theme.accentDefault)
+        compare(box.indicator.border.width, 0)
+        verify(box.indicator.children[0].visible)
     }
 
     function test_check_item_states() {

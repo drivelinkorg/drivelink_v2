@@ -973,114 +973,41 @@ Item {
                     color: Theme.bgSurface; radius: Theme.radiusMd
                     border.width: Theme.borderWidth; border.color: Theme.borderDefault
 
-                    Flow {
+                    PlotLegend {
                         id: legend
                         x: Theme.space12; y: Theme.space8
                         width: parent.width - 2 * Theme.space12
-                        spacing: Theme.space8
-                        Text {
-                            height: Theme.sizeControlSm; verticalAlignment: Text.AlignVCenter
-                            text: plotFrame.modelData.title + (plotFrame.modelData.unit.length > 0 ? " (" + plotFrame.modelData.unit + ")" : "")
-                            textFormat: Text.PlainText
-                            font: Theme.fontBodyStrong; color: Theme.textPrimary
-                        }
-                        Repeater {
-                            model: plotFrame.modelData.legend
-                            delegate: Rectangle {
-                                id: legendChip
-                                required property var modelData
-                                height: Theme.sizeControlSm; width: legendRow.implicitWidth + 2 * Theme.space8
-                                radius: Theme.radiusSm; color: Theme.bgSecondary
-                                Row {
-                                    id: legendRow
-                                    x: Theme.space8; height: parent.height; spacing: Theme.space8
-                                    Rectangle {
-                                        anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: 2
-                                        color: page.colorOf(legendChip.modelData.colour); opacity: legendChip.modelData.faded ? 0.5 : 1
-                                    }
-                                    Text { anchors.verticalCenter: parent.verticalCenter; text: legendChip.modelData.text; textFormat: Text.PlainText; font: Theme.fontMonoSmall; color: Theme.textPrimary }
-                                }
-                            }
-                        }
+                        info: plotFrame.modelData
+                        colorOf: c => page.colorOf(c)
                     }
-                    Rectangle {
-                        id: area
-                        anchors.left: parent.left; anchors.leftMargin: 64
+                    PlotArea {
+                        id: tunePlot
+                        anchors.left: parent.left
                         anchors.right: parent.right; anchors.rightMargin: Theme.space12
                         anchors.top: legend.bottom; anchors.topMargin: Theme.space8
                         anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.space12
-                        color: Theme.plotBg
-                        border.width: Theme.borderWidth; border.color: Theme.plotAxis
-                        clip: true
-                        Repeater {
-                            model: plot.ticks
-                            delegate: Rectangle { required property var modelData; y: modelData.y; width: area.width; height: 1; color: Theme.plotGrid }
-                        }
-                        Repeater {
-                            model: 4
-                            delegate: Rectangle { required property int index; x: area.width * (index + 1) / 5; width: 1; height: area.height; color: Theme.plotGrid }
-                        }
+                        plotName: "tunePlotItem_" + plotFrame.index
+                        source: page.tune
+                        keys: plotFrame.modelData.series.map(s => s.key)
+                        colors: plotFrame.modelData.series.map(s => page.seriesColor(s))
                         // The trigger (the signal's start).
-                        Rectangle {
-                            x: (0 - page.tune.plotStartUs) / page.spanUs * area.width
-                            width: 1; height: area.height
-                            color: Theme.plotAxis
-                        }
-                        PlotItem {
-                            id: plot
-                            objectName: "tunePlotItem_" + plotFrame.index
-                            anchors.fill: parent
-                            source: page.tune
-                            keys: plotFrame.modelData.series.map(s => s.key)
-                            colors: plotFrame.modelData.series.map(s => page.seriesColor(s))
-                        }
+                        triggerX: (0 - page.tune.plotStartUs) / page.spanUs * tunePlot.area.width
                         // Where a Stop or a disarm cut a run.
-                        Repeater {
+                        PlotCutMarkers {
                             model: plotFrame.modelData.markers
-                            delegate: Item {
-                                id: marker
-                                required property var modelData
-                                x: (modelData.us - page.tune.plotStartUs) / page.spanUs * area.width
-                                height: area.height
-                                Rectangle { width: 2; height: parent.height; color: Theme.stateArmed }
-                                Text {
-                                    x: Theme.space4; y: Theme.space4
-                                    text: marker.modelData.text
-                                    font: Theme.fontLabelCaps; color: Theme.stateArmed
-                                }
-                            }
-                        }
-                    }
-                    Repeater {
-                        model: plot.ticks
-                        delegate: Text {
-                            required property var modelData
-                            x: 0; width: area.x - Theme.space8
-                            y: area.y + modelData.y - height / 2
-                            visible: modelData.y >= 0 && modelData.y <= area.height
-                            horizontalAlignment: Text.AlignRight
-                            text: modelData.text
-                            font: Theme.fontMonoSmall; color: Theme.textSecondary
+                            area: tunePlot.area
+                            startUs: page.tune.plotStartUs; spanUs: page.spanUs
                         }
                     }
                 }
             }
-            Item {
+            PlotTimeAxis {
                 id: timeAxis
                 objectName: "tuneTimeAxis"
                 visible: page.plots.length > 0
                 x: 64; width: parent.width - 64 - Theme.space12
                 height: visible ? Theme.sizeControlSm : 0
-                Repeater {
-                    model: 6
-                    delegate: Text {
-                        required property int index
-                        x: timeAxis.width * index / 5 - (index === 5 ? width : index === 0 ? 0 : width / 2)
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: page.timeText(page.tune.plotStartUs + page.spanUs * index / 5)
-                        font: Theme.fontMonoSmall; color: Theme.textSecondary
-                    }
-                }
+                textAt: i => page.timeText(page.tune.plotStartUs + page.spanUs * i / 5)
             }
         }
 
@@ -1107,114 +1034,41 @@ Item {
                     : qsTr("Run the step to fit a model")
                 font: Theme.fontBodyDefault; color: Theme.textTertiary
             }
-            Flow {
+            PlotLegend {
                 id: idLegend
                 visible: idPlotFrame.plotInfo !== null
                 x: Theme.space12; y: Theme.space8
                 width: parent.width - 2 * Theme.space12
-                spacing: Theme.space8
-                Text {
-                    height: Theme.sizeControlSm; verticalAlignment: Text.AlignVCenter
-                    text: idPlotFrame.plotInfo ? idPlotFrame.plotInfo.title + (idPlotFrame.plotInfo.unit.length > 0 ? " (" + idPlotFrame.plotInfo.unit + ")" : "") : ""
-                    textFormat: Text.PlainText
-                    font: Theme.fontBodyStrong; color: Theme.textPrimary
-                }
-                Repeater {
-                    model: idPlotFrame.plotInfo ? idPlotFrame.plotInfo.legend : []
-                    delegate: Rectangle {
-                        id: idChip
-                        required property var modelData
-                        height: Theme.sizeControlSm; width: idChipRow.implicitWidth + 2 * Theme.space8
-                        radius: Theme.radiusSm; color: Theme.bgSecondary
-                        Row {
-                            id: idChipRow
-                            x: Theme.space8; height: parent.height; spacing: Theme.space8
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: 2
-                                color: page.colorOf(idChip.modelData.colour)
-                            }
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: idChip.modelData.text; textFormat: Text.PlainText; font: Theme.fontMonoSmall; color: Theme.textPrimary }
-                        }
-                    }
-                }
+                info: idPlotFrame.plotInfo
+                colorOf: c => page.colorOf(c)
             }
-            Rectangle {
+            PlotArea {
                 id: idArea
                 visible: idPlotFrame.plotInfo !== null
-                anchors.left: parent.left; anchors.leftMargin: 64
+                anchors.left: parent.left
                 anchors.right: parent.right; anchors.rightMargin: Theme.space12
                 anchors.top: idLegend.bottom; anchors.topMargin: Theme.space8
                 anchors.bottom: idAxis.top; anchors.bottomMargin: Theme.space4
-                color: Theme.plotBg
-                border.width: Theme.borderWidth; border.color: Theme.plotAxis
-                clip: true
-                Repeater {
-                    model: idPlot.ticks
-                    delegate: Rectangle { required property var modelData; y: modelData.y; width: idArea.width; height: 1; color: Theme.plotGrid }
-                }
-                Repeater {
-                    model: 4
-                    delegate: Rectangle { required property int index; x: idArea.width * (index + 1) / 5; width: 1; height: idArea.height; color: Theme.plotGrid }
-                }
+                plotName: "tuneIdentifyPlotItem"
+                source: page.identify
+                keys: idPlotFrame.plotInfo ? idPlotFrame.plotInfo.series.map(s => s.key) : []
+                colors: idPlotFrame.plotInfo ? idPlotFrame.plotInfo.series.map(s => page.seriesColor(s)) : []
                 // The step's start.
-                Rectangle {
-                    x: (0 - page.identify.plotStartUs) / page.idSpanUs * idArea.width
-                    width: 1; height: idArea.height
-                    color: Theme.plotAxis
-                }
-                PlotItem {
-                    id: idPlot
-                    objectName: "tuneIdentifyPlotItem"
-                    anchors.fill: parent
-                    source: page.identify
-                    keys: idPlotFrame.plotInfo ? idPlotFrame.plotInfo.series.map(s => s.key) : []
-                    colors: idPlotFrame.plotInfo ? idPlotFrame.plotInfo.series.map(s => page.seriesColor(s)) : []
-                }
+                triggerX: (0 - page.identify.plotStartUs) / page.idSpanUs * idArea.area.width
                 // Where a Stop or a disarm cut the step.
-                Repeater {
+                PlotCutMarkers {
                     model: idPlotFrame.plotInfo ? idPlotFrame.plotInfo.markers : []
-                    delegate: Item {
-                        id: idMarker
-                        required property var modelData
-                        x: (modelData.us - page.identify.plotStartUs) / page.idSpanUs * idArea.width
-                        height: idArea.height
-                        Rectangle { width: 2; height: parent.height; color: Theme.stateArmed }
-                        Text {
-                            x: Theme.space4; y: Theme.space4
-                            text: idMarker.modelData.text
-                            font: Theme.fontLabelCaps; color: Theme.stateArmed
-                        }
-                    }
+                    area: idArea.area
+                    startUs: page.identify.plotStartUs; spanUs: page.idSpanUs
                 }
             }
-            Repeater {
-                model: idPlotFrame.plotInfo ? idPlot.ticks : []
-                delegate: Text {
-                    required property var modelData
-                    x: 0; width: idArea.x - Theme.space8
-                    y: idArea.y + modelData.y - height / 2
-                    visible: modelData.y >= 0 && modelData.y <= idArea.height
-                    horizontalAlignment: Text.AlignRight
-                    text: modelData.text
-                    font: Theme.fontMonoSmall; color: Theme.textSecondary
-                }
-            }
-            Item {
+            PlotTimeAxis {
                 id: idAxis
                 visible: idPlotFrame.plotInfo !== null
                 anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.space4
                 x: 64; width: parent.width - 64 - Theme.space12
                 height: Theme.sizeControlSm
-                Repeater {
-                    model: 6
-                    delegate: Text {
-                        required property int index
-                        x: idAxis.width * index / 5 - (index === 5 ? width : index === 0 ? 0 : width / 2)
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: page.timeText(page.identify.plotStartUs + page.idSpanUs * index / 5, page.idSpanUs)
-                        font: Theme.fontMonoSmall; color: Theme.textSecondary
-                    }
-                }
+                textAt: i => page.timeText(page.identify.plotStartUs + page.idSpanUs * i / 5, page.idSpanUs)
             }
         }
 
