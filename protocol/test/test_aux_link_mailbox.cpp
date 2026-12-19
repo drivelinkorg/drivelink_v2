@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "drivelink/protocol/aux_link/mailbox.hpp"
+#include "noise.hpp"
 
 namespace al = drivelink::protocol::aux_link;
 
@@ -190,10 +191,7 @@ TEST_CASE("Aux mailbox frame: random bytes decode only as frames that re-encode 
     std::array<uint8_t, al::kMailboxFrameBytes> again{};
     uint32_t lcg = 7;
     for (int round = 0; round < 20000; ++round) {
-        for (auto &b : buf) {
-            lcg = lcg * 1664525U + 1013904223U;
-            b = static_cast<uint8_t>(lcg >> 24U);
-        }
+        fillNoise(buf, lcg);
         buf[0] = al::kVersion;
         buf[1] = static_cast<uint8_t>(al::Kind::MailboxReply);
         buf[2] = 0;

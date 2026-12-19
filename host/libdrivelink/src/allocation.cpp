@@ -508,17 +508,21 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
         if (countAutomaticFields(domain) == 0) { fixed_domains.push_back(&domain); }
         else { auto_domains.push_back(&domain); }
     }
-    for (auto *domain : fixed_domains)
-    {
-        AllocationBudget fixed_budget{0};
-        auto outcome = solveAllocationDomain(*domain, fixed_budget);
+    // Keeps a domain's diagnostic and status; false once a domain is infeasible.
+    const auto record = [&](auto &&outcome) {
         if (outcome.diagnostic) { result.diagnostics.push_back(std::move(*outcome.diagnostic)); }
         if (outcome.status == AllocationStatus::Infeasible)
         {
             result.status = outcome.status;
-            break;
+            return false;
         }
         result.status = std::max(result.status, outcome.status);
+        return true;
+    };
+    for (auto *domain : fixed_domains)
+    {
+        AllocationBudget fixed_budget{0};
+        if (!record(solveAllocationDomain(*domain, fixed_budget))) { break; }
     }
     if (result.status != AllocationStatus::Infeasible && !auto_domains.empty())
     {
@@ -537,13 +541,7 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
             remaining_budget -= spent;
             result.work_used += spent;
             --remaining_auto;
-            if (outcome.diagnostic) { result.diagnostics.push_back(std::move(*outcome.diagnostic)); }
-            if (outcome.status == AllocationStatus::Infeasible)
-            {
-                result.status = outcome.status;
-                break;
-            }
-            result.status = std::max(result.status, outcome.status);
+            if (!record(std::move(outcome))) { break; }
         }
     }
     for (auto &warning : warnings) { result.diagnostics.push_back(std::move(warning)); }

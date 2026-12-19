@@ -25,6 +25,12 @@ namespace drivelink
 namespace p = protocol;
 namespace msg = protocol::defs::msg;
 namespace {
+// A transport that failed to open, with the OS error where there is one.
+Error openError(const asio::error_code &ec) {
+    Error failure(ErrorKind::Connection,"open: "+ec.message());
+    if(ec.category()==asio::error::get_system_category()) {failure.os_error=ec.value();}
+    return failure;
+}
 std::atomic<uint64_t> next_clock_generation{1};
 constexpr unsigned kDefaultBaud=921600;
 // How long a GET_INFO may take at one rate while the rate is searched.
@@ -401,12 +407,7 @@ struct Session::Impl
         }
         if (ec)
         {
-            Error failure(ErrorKind::Connection, "open: " + ec.message());
-            if (ec.category() == asio::error::get_system_category())
-            {
-                failure.os_error = ec.value();
-            }
-            throw failure;
+            throw openError(ec);
         }
 
         const bool detected=!use_tcp && options.baud==kBaudAuto;
@@ -620,6 +621,17 @@ struct Session::Impl
         return retired[seq];
     }
     uint16_t maxPayload() const { std::lock_guard lock(mutex);return max_payload; }
+    // Submits a request whose raw reply `convert` turns into the completion's
+    // result; the completion then runs through deliver, in reply order.
+    template <typename T,typename Convert>
+    RequestHandle submitConverted(uint8_t kind,uint8_t family,uint8_t op,Bytes body,std::shared_ptr<void> reservation,
+                                  Completion<T> completion,Convert convert) {
+        return submit(kind,family,op,std::move(body),
+            [this,reservation=std::move(reservation),completion=std::move(completion),convert=std::move(convert)](std::expected<Bytes,Error> data) mutable {
+                std::expected<T,Error> result=convert(std::move(data));
+                deliver([reservation=std::move(reservation),completion=std::move(completion),result=std::move(result)]() mutable {completion(std::move(result));});
+            });
+    }
     RequestHandle submit(uint8_t kind,uint8_t family,uint8_t op,Bytes body,Completion<Bytes> finish,
                          std::shared_ptr<detail::Cancellation> owner={},uint64_t generation=0) {
         auto r=std::make_shared<Pending>(io);r->kind=kind;r->family=family;r->op=op;r->body=std::move(body);
@@ -969,11 +981,11 @@ Reply Session::requestInGeneration(uint8_t family,uint8_t op,std::span<const uin
 }
 RequestHandle Session::asyncRequest(uint8_t family,uint8_t op,Bytes body,Completion<Reply> completion) {
     auto reservation=callbackSlot(family==1 && op==3);
-    return m_impl->submit(family==1 && op==3?msg::kDisarm:msg::kCoreCommand,family,op,std::move(body),
-        [this,reservation=std::move(reservation),completion=std::move(completion)](std::expected<Bytes,Error> data) mutable {
+    return m_impl->submitConverted(family==1 && op==3?msg::kDisarm:msg::kCoreCommand,family,op,std::move(body),std::move(reservation),
+        std::move(completion),[this](std::expected<Bytes,Error> data) {
             std::expected<Reply,Error> result=data?std::expected<Reply,Error>(Reply{(*data)[4],(*data)[5],Bytes(data->begin()+6,data->end())}):std::unexpected(data.error());
             if(result) {std::lock_guard lock(m_impl->mutex);result->clock=aged(m_impl->clock);result->generation=m_impl->boot_generation;}
-            m_impl->deliver([reservation=std::move(reservation),completion=std::move(completion),result=std::move(result)]() mutable {completion(std::move(result));});
+            return result;
         });
 }
 Bytes Session::diagRequest(uint8_t op,std::span<const uint8_t> body) {
@@ -981,14 +993,14 @@ Bytes Session::diagRequest(uint8_t op,std::span<const uint8_t> body) {
     if(data[3]) {throw DeviceError("diagnostic query rejected",data[3],0,0,op);}return Bytes(data.begin()+4,data.end());
 }
 RequestHandle Session::asyncDiagRequest(uint8_t op,Bytes body,Completion<Bytes> completion) {
-    auto reservation=callbackSlot();
-    return m_impl->submit(msg::kDiagQuery,0,op,std::move(body),[this,op,reservation=std::move(reservation),completion=std::move(completion)](std::expected<Bytes,Error> data) mutable {
-        if(data) {
-            if((*data)[3]) {data=std::unexpected(DeviceError("diagnostic query rejected",(*data)[3],0,0,op));}
-            else {data=Bytes(data->begin()+4,data->end());}
-        }
-        m_impl->deliver([reservation=std::move(reservation),completion=std::move(completion),data=std::move(data)]() mutable {completion(std::move(data));});
-    });
+    return m_impl->submitConverted(msg::kDiagQuery,0,op,std::move(body),callbackSlot(),std::move(completion),
+        [op](std::expected<Bytes,Error> data) {
+            if(data) {
+                if((*data)[3]) {data=std::unexpected(DeviceError("diagnostic query rejected",(*data)[3],0,0,op));}
+                else {data=Bytes(data->begin()+4,data->end());}
+            }
+            return data;
+        });
 }
 TimeSample Session::timePing() {
     std::lock_guard calls(m_impl->sync_mutex);
@@ -1201,7 +1213,7 @@ std::vector<agent::DeviceRecord> listAgentDevices(const std::string &endpoint,co
     if(timeout.count()<=0 || timeout>std::chrono::seconds(60)) {throw Error(ErrorKind::Usage,"invalid timeout");}
     asio::io_context io;asio::ip::tcp::socket tcp(io);p::Scanner scanner{p::kMaxPayload};asio::error_code ec;
     connectTcp(io,tcp,parseTcpEndpoint(endpoint),timeout,ec);
-    if(ec) {Error e(ErrorKind::Connection,"open: "+ec.message());if(ec.category()==asio::error::get_system_category()) {e.os_error=ec.value();}throw e;}
+    if(ec) {throw openError(ec);}
     performHello(io,tcp,scanner,AgentHello{token,{},client_name,kind},timeout);
     const auto op=static_cast<uint8_t>(p::defs::AgentOp::ListDevices);
     const auto response=agentExchange(io,tcp,scanner,agent::Command{2,op,{}},timeout);

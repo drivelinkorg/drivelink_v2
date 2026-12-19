@@ -15,6 +15,17 @@ namespace
 {
     throw Error(ErrorKind::Protocol, "malformed device response");
 }
+// `a | b | length | name` for add and label; the name is 1..16 non-NUL bytes.
+Bytes labelBody(uint8_t a, uint8_t b, const std::string &name)
+{
+    if (name.empty() || name.size() > 16 || name.find('\0') != std::string::npos)
+    {
+        throw Error(ErrorKind::Usage, "label must have 1..16 non-NUL bytes");
+    }
+    Bytes body{a, b, static_cast<uint8_t>(name.size())};
+    body.insert(body.end(), name.begin(), name.end());
+    return body;
+}
 void exact(const Reader &r)
 {
     if (!r.done())
@@ -338,12 +349,7 @@ std::vector<Instance> Client::instances(bool pending)
 AddedInstance Client::add(uint8_t type, const std::string &name, uint8_t loop)
 try
 {
-    if (name.empty() || name.size() > 16 || name.find('\0') != std::string::npos)
-    {
-        throw Error(ErrorKind::Usage, "label must have 1..16 non-NUL bytes");
-    }
-    Bytes body{type, loop, static_cast<uint8_t>(name.size())};
-    body.insert(body.end(), name.begin(), name.end());
+    const Bytes body = labelBody(type, loop, name);
     auto reply = accepted(2, 2, body);
     if (reply.body.size() != 1)
     {
@@ -364,12 +370,7 @@ try
 LayoutResult Client::label(uint8_t type, uint8_t instance, const std::string &name)
 try
 {
-    if (name.empty() || name.size() > 16 || name.find('\0') != std::string::npos)
-    {
-        throw Error(ErrorKind::Usage, "label must have 1..16 non-NUL bytes");
-    }
-    Bytes body{type, instance, static_cast<uint8_t>(name.size())};
-    body.insert(body.end(), name.begin(), name.end());
+    const Bytes body = labelBody(type, instance, name);
     auto r = accepted(2, 4, body);
     if (!r.body.empty())
     {

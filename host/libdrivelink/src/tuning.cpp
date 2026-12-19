@@ -100,6 +100,32 @@ Best bestT(std::span<const double> tau, std::span<const double> dy, double du, d
     }
     return fc.sse <= fd.sse ? Best{l, std::exp(c), fc} : Best{l, std::exp(d), fd};
 }
+// The least-squares trend of Y against T over [from, to), about `level`, and
+// the noise of the samples around it.
+struct Trend
+{
+    double slope = 0, span = 0, noise = 0, stt = 0;
+};
+Trend fitTrend(const std::vector<double> &T, const std::vector<double> &Y, size_t from, size_t to, double level)
+{
+    const size_t count = to - from;
+    double mean = 0;
+    for (size_t i = from; i < to; ++i) { mean += T[i]; }
+    mean /= double(count);
+    double sty = 0, stt = 0;
+    for (size_t i = from; i < to; ++i) { sty += (T[i] - mean) * (Y[i] - level); stt += (T[i] - mean) * (T[i] - mean); }
+    Trend trend;
+    trend.slope = stt > 0 ? sty / stt : 0.0;
+    trend.span = T[to - 1] - T[from];
+    trend.stt = stt;
+    double rr = 0;
+    for (size_t i = from; i < to; ++i) {
+        const double e = Y[i] - (level + trend.slope * (T[i] - mean));
+        rr += e * e;
+    }
+    trend.noise = count > 2 ? std::sqrt(rr / double(count - 2)) : 0.0;
+    return trend;
+}
 } // namespace
 
 FopdtFit fitFopdt(std::span<const double> t, std::span<const double> input, std::span<const double> response,
@@ -139,19 +165,12 @@ FopdtFit fitFopdt(std::span<const double> t, std::span<const double> input, std:
     for (size_t i = k + 1 - nb; i <= k; ++i) { var += (Y[i] - y0) * (Y[i] - y0); }
     const double sd = std::sqrt(var / double(nb));
     const size_t nt = std::max<size_t>(2, size_t(std::ceil(options.tail * double(m))));
-    double y1 = 0, tm = 0;
-    for (size_t i = n - nt; i < n; ++i) { y1 += Y[i]; tm += T[i]; }
-    y1 /= double(nt); tm /= double(nt);
+    double y1 = 0;
+    for (size_t i = n - nt; i < n; ++i) { y1 += Y[i]; }
+    y1 /= double(nt);
     // The tail's trend and its noise around it.
-    double sty = 0, stt = 0;
-    for (size_t i = n - nt; i < n; ++i) { sty += (T[i] - tm) * (Y[i] - y1); stt += (T[i] - tm) * (T[i] - tm); }
-    const double slope = stt > 0 ? sty / stt : 0.0, span = T[n - 1] - T[n - nt];
-    double rr = 0;
-    for (size_t i = n - nt; i < n; ++i) {
-        const double e = Y[i] - (y1 + slope * (T[i] - tm));
-        rr += e * e;
-    }
-    const double noise = nt > 2 ? std::sqrt(rr / double(nt - 2)) : 0.0;
+    const Trend tail = fitTrend(T, Y, n - nt, n, y1);
+    const double slope = tail.slope, span = tail.span, stt = tail.stt, noise = tail.noise;
     f.noise = noise;
     f.response_from = y0; f.response_to = y1;
     const double dy = y1 - y0;
@@ -170,20 +189,10 @@ FopdtFit fitFopdt(std::span<const double> t, std::span<const double> input, std:
     f.settled = drift <= std::max(options.settled * std::fabs(dy), driftNoise);
     // The same test on the start level: a pre-level still moving biases y0.
     {
-        double bt = 0;
-        for (size_t i = k + 1 - nb; i <= k; ++i) { bt += T[i]; }
-        bt /= double(nb);
-        double bty = 0, btt = 0;
-        for (size_t i = k + 1 - nb; i <= k; ++i) { bty += (T[i] - bt) * (Y[i] - y0); btt += (T[i] - bt) * (T[i] - bt); }
-        const double bslope = btt > 0 ? bty / btt : 0.0, bspan = T[k] - T[k + 1 - nb];
-        double br = 0;
-        for (size_t i = k + 1 - nb; i <= k; ++i) {
-            const double e = Y[i] - (y0 + bslope * (T[i] - bt));
-            br += e * e;
-        }
-        const double bnoise = nb > 2 ? std::sqrt(br / double(nb - 2)) : 0.0;
-        const double ballow = std::max(options.settled * std::fabs(dy), btt > 0 ? 3 * bnoise / std::sqrt(btt) * bspan : 0.0);
-        f.steady_start = std::fabs(bslope) * bspan <= ballow;
+        const Trend start = fitTrend(T, Y, k + 1 - nb, k + 1, y0);
+        const double ballow = std::max(options.settled * std::fabs(dy),
+                                       start.stt > 0 ? 3 * start.noise / std::sqrt(start.stt) * start.span : 0.0);
+        f.steady_start = std::fabs(start.slope) * start.span <= ballow;
     }
 
     // Start values from the 28.3 % and 63.2 % crossings (Smith's two points).
