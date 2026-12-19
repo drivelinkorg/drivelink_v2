@@ -6,6 +6,9 @@ namespace drivelink::hwcaps {
 
 namespace {
 
+// The helpers below are forced inline: the ESP32-S3 images build at -Og, where calls to them
+// would make the firmware bigger than the loops they replaced (code duplication X7, D-41).
+
 using detail::FreqClaim;
 using detail::LayoutState;
 using detail::LocalDelta;
@@ -17,7 +20,7 @@ using detail::UnitClaim;
 /// (`UnitClaim::unit`, `LocalUnitOp::unit`) or a frequency unit (`FreqClaim::sub_unit`,
 /// `LocalFreqOp::sub_unit`).
 template <typename Claim, size_t N>
-const Claim *findClaim(const std::array<Claim, N> &claims, size_t count, PeripheralKind p, uint8_t Claim::*key,
+[[gnu::always_inline]] inline const Claim *findClaim(const std::array<Claim, N> &claims, size_t count, PeripheralKind p, uint8_t Claim::*key,
                        uint8_t k) noexcept
 {
     for (size_t i = 0; i < count; ++i) {
@@ -142,7 +145,7 @@ size_t newUnitsInDelta(const LayoutState &state, const LocalDelta &delta, Periph
 /// Calls `fn(index)` for the claims of pin group `group` from `first` on (each with a pin), or
 /// for `first` alone when it is ungrouped (`kNoGroup`).
 template <typename Fn>
-void forEachGroupMember(const InstanceRequest &req, uint8_t group, size_t first, Fn &&fn) noexcept
+[[gnu::always_inline]] inline void forEachGroupMember(const InstanceRequest &req, uint8_t group, size_t first, Fn &&fn) noexcept
 {
     if (group == kNoGroup) {
         fn(first);
@@ -665,7 +668,7 @@ CheckResult checkInstanceWithState(const Board &board, const LayoutState &state,
 
 /// Adds a unit op to the committed state: a new unit, or the op's exclusivity, frequency,
 /// chip select and channel merged into the unit already there.
-void commitUnitOp(LayoutState &state, const LocalUnitOp &op, uint8_t owner) noexcept
+[[gnu::always_inline]] inline void commitUnitOp(LayoutState &state, const LocalUnitOp &op, uint8_t owner) noexcept
 {
     auto *u = const_cast<UnitClaim *>(findUnit(state, op.peripheral, op.unit));
     if (u == nullptr) {
@@ -688,7 +691,7 @@ void commitUnitOp(LayoutState &state, const LocalUnitOp &op, uint8_t owner) noex
 
 /// Adds a frequency-unit op to the committed state, or sets the frequency of one already
 /// there that has none yet.
-void commitFreqOp(LayoutState &state, const LocalFreqOp &op, uint8_t owner) noexcept
+[[gnu::always_inline]] inline void commitFreqOp(LayoutState &state, const LocalFreqOp &op, uint8_t owner) noexcept
 {
     auto *fc = const_cast<FreqClaim *>(findFreq(state, op.peripheral, op.sub_unit));
     if (fc == nullptr && state.freq_count < state.freqs.size()) {
