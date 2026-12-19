@@ -13,6 +13,9 @@ from typing import Any
 import stm32_xml
 import yaml
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))  # tools/, last, for genlib (shared with the protocol generator)
+from genlib.unique_yaml import UniqueKeyLoader  # noqa: E402
+
 SNAKE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 PERIPHERALS = ("gpio", "timer", "mcpwm", "pcnt", "ledc", "i2c", "spi", "uart", "pwm_slice", "pio", "hrtim", "octospi")
 # Board pin flags, in hwcaps::pin_flag bit order.
@@ -62,34 +65,9 @@ def canonical_crc32(payload: Any) -> int:
     return zlib.crc32(encoded) & 0xFFFFFFFF
 
 
-class _UniqueKeyLoader(yaml.SafeLoader):
-    """SafeLoader that refuses a mapping holding the same key twice (PyYAML keeps the last)."""
-
-
-def _construct_unique_mapping(loader: yaml.SafeLoader, node: yaml.MappingNode, deep: bool = False) -> Any:
-    seen: set[Any] = set()
-    for key_node, _ in node.value:
-        if key_node.tag == "tag:yaml.org,2002:merge":
-            continue
-        key = loader.construct_object(key_node, deep=True)
-        try:
-            duplicate = key in seen
-        except TypeError:
-            continue  # unhashable: construct_mapping reports it
-        if duplicate:
-            raise yaml.constructor.ConstructorError(
-                "while constructing a mapping", node.start_mark, f"found duplicate key {key!r}", key_node.start_mark
-            )
-        seen.add(key)
-    return loader.construct_mapping(node, deep=deep)
-
-
-_UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping)
-
-
 def _load_yaml(path: Path) -> Any:
     try:
-        return yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
+        return yaml.load(path.read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
     except (OSError, yaml.YAMLError) as exc:
         raise SpecError(f"{path.name}: {exc}") from exc
 

@@ -8891,8 +8891,8 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/test/hil/_conformance.py, lines: [619, 625]}
-      - {file: host/test/hil/_conformance.py, lines: [636, 642]}
+      - {file: host/test/hil/_conformance.py, lines: [624, 630]}
+      - {file: host/test/hil/_conformance.py, lines: [641, 647]}
     keys:
       - {key: "242f1a874f1471c4", places: [0, 1]}
     category: existing
@@ -10682,42 +10682,6 @@ groups:
       - {file: tools/doctor.py, lines: [243, 250]}
     keys:
       - {key: "454d9f54f638de7a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 82
-    places:
-      - {file: tools/gen/gen.py, lines: [44, 57]}
-      - {file: tools/hwcaps/gen.py, lines: [31, 44]}
-    keys:
-      - {key: "148998f4ad7b9fb3", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 208
-    places:
-      - {file: tools/gen/gen.py, lines: [96, 127]}
-      - {file: tools/hwcaps/gen.py, lines: [72, 103]}
-    keys:
-      - {key: "04bd0b6188a9c6f2", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 83
-    places:
-      - {file: tools/gen/gen.py, lines: [127, 136]}
-      - {file: tools/hwcaps/gen.py, lines: [103, 112]}
-    keys:
-      - {key: "aecd1021e915c50e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 154
-    places:
-      - {file: tools/gen/model.py, lines: [58, 84]}
-      - {file: tools/hwcaps/model.py, lines: [65, 91]}
-    keys:
-      - {key: "b56da53f33821957", places: [0, 1]}
     category: existing
     reason: ""
   - kind: exact
