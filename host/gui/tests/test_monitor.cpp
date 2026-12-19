@@ -375,11 +375,7 @@ private slots:
     // released off-page, and close clears exactly what it owns.
     void monitorOperations() {
         Fixture fixture;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            cl.add(112,"first",0);cl.add(114,"imu",1);cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
+        fixture.configure([&](Client &cl) {cl.add(112,"first",0);cl.add(114,"imu",1);});
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         c.connectTo(fixture.endpoint);
         QVERIFY2(waitFor([&]{return c.armEnabled() && c.snapshot()->info.loops.size()==2;},15000),
@@ -486,29 +482,15 @@ private slots:
     // The page in the shell: Plot in Monitor from Layout, the plot draws,
     // Space pauses (not while typing), cursors and their readout, snapshot.
     void monitorInShell() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
+        initShellResources();
         Fixture fixture;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            cl.add(112,"left_pwm",0);cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
-        QTemporaryDir dir;LocalConnection connection;connection.setSettingsPath(dir.filePath("gui.ini"));
+        fixture.configure([&](Client &cl) {cl.add(112,"left_pwm",0);});
+        ShellWindow shell(false);auto &dir=shell.dir;auto &connection=shell.connection;
         connection.monitorView().setSnapshotDirectory(dir.filePath("snapshots"));
-        SafetyKeys keys;
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
-        window->resize(1920,1080);
+        QVERIFY(shell.load(1920,1080));auto *window=shell.window;
         connection.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return connection.armEnabled() && connection.snapshot()->configured.contains({112,0});},15000));
-        auto shown=[&](const char *name)->QQuickItem * {
-            auto *item=visualChild(window->contentItem(),name);
-            return item && item->isVisible()?item:nullptr;
-        };
+        auto shown=[&](const QString &name) {return shownItem(window,name);};
         auto click=[&](QQuickItem *item) {
             QTest::qWait(100);
             QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,item->mapToScene({item->width()/2,item->height()/2}).toPoint());
@@ -712,15 +694,10 @@ private slots:
     void commandOperations() {
         Fixture fixture;
         uint8_t freeId=0,drivenId=0,encId=0,driveId=0;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            freeId=cl.add(112,"free",0).instance;drivenId=cl.add(112,"driven",0).instance;
-            encId=cl.add(113,"enc",0).instance;driveId=cl.add(32,"drive",0).instance;
-            const std::array<Ref,3> refs{{{113,encId,1},{32,driveId,1},{32,driveId,2}}};
-            const std::array<uint32_t,3> values{{112u<<8|drivenId,112u<<8|drivenId,113u<<8|encId}};
-            cl.set(refs,values);cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
+        fixture.configure([&](Client &cl) {
+            freeId=cl.add(112,"free",0).instance;
+            const auto p=addPlant(cl);drivenId=p.driven;encId=p.enc;driveId=p.drive;
+        });
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         c.connectTo(fixture.endpoint);
         QVERIFY2(waitFor([&]{return c.armEnabled() && c.snapshot()->configured.contains({32,driveId});},15000),
@@ -831,32 +808,13 @@ private slots:
     // disabled while disarmed, a mouse drag sends and its release ramps to
     // 0, Latch and a typed value, and Esc in the value field disarms.
     void commandInShell() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
+        initShellResources();
         Fixture fixture;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            cl.add(112,"left_pwm",0);cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
-        QTemporaryDir dir;LocalConnection connection;connection.setSettingsPath(dir.filePath("gui.ini"));
-        SafetyKeys keys;
-        QObject::connect(&keys,&SafetyKeys::escapeRequested,&connection,&Connection::disarm);
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
-        window->resize(1920,1080);window->show();QVERIFY(QTest::qWaitForWindowExposed(window));
-        window->requestActivate();
-        connection.connectTo(fixture.endpoint);
-        QVERIFY(waitFor([&]{return connection.armEnabled() && connection.snapshot()->configured.contains({112,0});},15000));
-        auto shown=[&](const QString &name)->QQuickItem * {
-            auto *item=visualChild(window->contentItem(),name);
-            return item && item->isVisible()?item:nullptr;
-        };
-        auto center=[&](QQuickItem *item,double fx=0.5) {return item->mapToScene({item->width()*fx,item->height()/2}).toPoint();};
-        auto click=[&](QQuickItem *item) {QTest::qWait(100);QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,center(item));};
+        fixture.configure([&](Client &cl) {cl.add(112,"left_pwm",0);});
+        ShellWindow shell;QVERIFY(shell.showConnected(fixture.endpoint,{112,0}));
+        auto &connection=shell.connection;auto *window=shell.window;
+        auto shown=[&](const QString &name) {return shownItem(window,name);};
+        auto click=[&](QQuickItem *item) {QTest::qWait(100);QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(item));};
         window->setProperty("page",3);
         QVERIFY(waitFor([&]{return shown("monitorCommand");}));
         auto &cv=connection.commandView();
@@ -872,10 +830,10 @@ private slots:
         QVERIFY(waitFor([&]{return connection.armState()==1 && slider->isEnabled();}));
         const auto at=[&]{return cv.model().inputs()[size_t(cv.model().find({112,0,0x200}))];};
         // A drag with the mouse: held and sending while pressed, a ramp to 0 after.
-        QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,center(slider,0.5));
-        QTest::mouseMove(window,center(slider,0.7));QTest::mouseMove(window,center(slider,0.85));
+        QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(slider,0.5));
+        QTest::mouseMove(window,sceneCenter(slider,0.7));QTest::mouseMove(window,sceneCenter(slider,0.85));
         QVERIFY(waitFor([&]{return at().held && at().value>0.05;}));
-        QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,center(slider,0.85));
+        QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(slider,0.85));
         QVERIFY(waitFor([&]{return !at().held && at().value==0;}));
         // Latch, then a typed value in the field.
         auto *latch=visualChild(control,"commandLatch");QVERIFY(latch);click(latch);
@@ -895,8 +853,7 @@ private slots:
     // 16 series at 1 kHz over a 10 s window: decimation and a frame of the
     // plot item (offscreen, software). Logged; the bounds are loose.
     void plotPerformance() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
+        initShellResources();
         DeviceSnapshot s=sample();
         auto &act=s.types[112];
         for(uint16_t i=0;i<16;++i) {act.items[uint16_t(0x400+i)]=item(uint16_t(0x400+i),"wave",ItemKind::Signal,ValueType::F32);}

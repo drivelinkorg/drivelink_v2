@@ -686,18 +686,8 @@ private slots:
     // plant at 100 Hz.
     void tuneOperations() {
         Fixture fixture;
-        uint8_t driven=0,enc=0,drive=0;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            driven=cl.add(112,"driven",0).instance;enc=cl.add(113,"enc",0).instance;drive=cl.add(32,"drive",0).instance;
-            const std::array<Ref,3> refs{{{113,enc,1},{32,drive,1},{32,drive,2}}};
-            const std::array<uint32_t,3> values{{112u<<8|driven,112u<<8|driven,113u<<8|enc}};
-            cl.set(refs,values);
-            // 100 Hz: a desktop vdev at 1 kHz can stall the loop after ARM.
-            const std::array<Ref,1> rate{{{5,0,1}}};const std::array<uint32_t,1> hz{{100}};cl.set(rate,hz);
-            cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
+        uint8_t drive=0;
+        fixture.configure([&](Client &cl) {drive=addPlant(cl).drive;at100Hz(cl);});
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         QStringList toasts;
         QObject::connect(&c,&Connection::notification,[&](QString text,int){toasts<<text;});
@@ -853,16 +843,12 @@ private slots:
     void tuneAuto() {
         Fixture fixture;
         uint8_t drive=0;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            const auto driven=cl.add(112,"driven",0).instance;const auto enc=cl.add(113,"enc",0).instance;drive=cl.add(32,"drive",0).instance;
-            const std::array<Ref,6> refs{{{113,enc,1},{32,drive,1},{32,drive,2},{32,drive,pid::kMode},{32,drive,pid::kVelKp},{32,drive,pid::kVelKi}}};
-            const std::array<uint32_t,6> values{{112u<<8|driven,112u<<8|driven,113u<<8|enc,1,std::bit_cast<uint32_t>(0.05f),std::bit_cast<uint32_t>(0.5f)}};
-            cl.set(refs,values);
-            const std::array<Ref,1> rate{{{5,0,1}}};const std::array<uint32_t,1> hz{{100}};cl.set(rate,hz);
-            cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
+        fixture.configure([&](Client &cl) {
+            drive=addPlant(cl).drive;
+            setParams(cl,{{{32,drive,pid::kMode},1},{{32,drive,pid::kVelKp},std::bit_cast<uint32_t>(0.05f)},
+                          {{32,drive,pid::kVelKi},std::bit_cast<uint32_t>(0.5f)}});
+            at100Hz(cl);
+        });
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         QStringList toasts;
         QObject::connect(&c,&Connection::notification,[&](QString text,int){toasts<<text;});
@@ -1289,23 +1275,17 @@ private slots:
 
     void identifyOperations() {
         Fixture fixture;
-        uint8_t driven=0,enc=0,drive=0;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            driven=cl.add(112,"driven",0).instance;enc=cl.add(113,"enc",0).instance;drive=cl.add(32,"drive",0).instance;
-            const std::array<Ref,3> refs{{{113,enc,1},{32,drive,1},{32,drive,2}}};
-            const std::array<uint32_t,3> values{{112u<<8|driven,112u<<8|driven,113u<<8|enc}};
-            cl.set(refs,values);
-            const std::array<Ref,1> rate{{{5,0,1}}};const std::array<uint32_t,1> hz{{100}};cl.set(rate,hz);
+        uint8_t drive=0;
+        fixture.configure([&](Client &cl) {
+            const auto p=addPlant(cl);const auto enc=p.enc;drive=p.drive;
+            at100Hz(cl);
             // A fine encoder (as the Tune scenarios use) and a 5 Hz velocity
             // filter: a desktop vdev's irregular ticks alias the velocity
             // into a ±60 % three-sample pattern that a board does not show.
             const std::array<Ref,2> enc2{{{113,enc,2},{113,enc,4}}};
             const std::array<uint32_t,2> encValues{{std::bit_cast<uint32_t>(100000.0f),std::bit_cast<uint32_t>(5.0f)}};
             cl.set(enc2,encValues);
-            cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
+        });
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         QStringList toasts;
         QObject::connect(&c,&Connection::notification,[&](QString text,int){toasts<<text;});
@@ -1449,38 +1429,18 @@ private slots:
     // The page in the shell: Run disabled with "Arm first", F5, a gain drag
     // with the mouse sends, Esc during a run disarms and ends it.
     void tuneInShell() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
+        initShellResources();
         Fixture fixture;
         uint8_t drive=0;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            const auto driven=cl.add(112,"driven",0).instance;const auto enc=cl.add(113,"enc",0).instance;drive=cl.add(32,"drive",0).instance;
+        fixture.configure([&](Client &cl) {
+            drive=addPlant(cl).drive;
             // Velocity mode: its vel.* gains are the open group.
-            const std::array<Ref,5> refs{{{113,enc,1},{32,drive,1},{32,drive,2},{32,drive,pid::kVelKp},{32,drive,pid::kMode}}};
-            const std::array<uint32_t,5> values{{112u<<8|driven,112u<<8|driven,113u<<8|enc,std::bit_cast<uint32_t>(0.5f),1}};
-            cl.set(refs,values);
-            const std::array<Ref,1> rate{{{5,0,1}}};const std::array<uint32_t,1> hz{{100}};cl.set(rate,hz);
-            cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
-        QTemporaryDir dir;LocalConnection connection;connection.setSettingsPath(dir.filePath("gui.ini"));
-        SafetyKeys keys;
-        QObject::connect(&keys,&SafetyKeys::escapeRequested,&connection,&Connection::disarm);
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
-        window->resize(1920,1080);window->show();QVERIFY(QTest::qWaitForWindowExposed(window));
-        window->requestActivate();
-        connection.connectTo(fixture.endpoint);
-        QVERIFY(waitFor([&]{return connection.armEnabled() && connection.snapshot()->configured.contains({32,drive});},15000));
-        auto shown=[&](const QString &name)->QQuickItem * {
-            auto *item=visualChild(window->contentItem(),name);
-            return item && item->isVisible()?item:nullptr;
-        };
-        auto center=[&](QQuickItem *item,double fx=0.5) {return item->mapToScene({item->width()*fx,item->height()/2}).toPoint();};
+            setParams(cl,{{{32,drive,pid::kVelKp},std::bit_cast<uint32_t>(0.5f)},{{32,drive,pid::kMode},1}});
+            at100Hz(cl);
+        });
+        ShellWindow shell;QVERIFY(shell.showConnected(fixture.endpoint,{32,drive}));
+        auto &connection=shell.connection;auto *window=shell.window;
+        auto shown=[&](const QString &name) {return shownItem(window,name);};
         window->setProperty("page",2);
         QVERIFY(waitFor([&]{return shown("tunePage") && shown("tuneRun");}));
         auto &tv=connection.tuneView();
@@ -1490,9 +1450,9 @@ private slots:
         // A gain drag with the mouse: sent live, the slider re-centred after.
         QVERIFY(waitFor([&]{return shown("gain_vel.kp");}));
         auto *slider=visualChild(shown("gain_vel.kp"),"gainSlider");QVERIFY(slider && slider->isEnabled());
-        QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,center(slider,0.5));
-        QTest::mouseMove(window,center(slider,0.7));QTest::mouseMove(window,center(slider,0.9));
-        QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,center(slider,0.9));
+        QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(slider,0.5));
+        QTest::mouseMove(window,sceneCenter(slider,0.7));QTest::mouseMove(window,sceneCenter(slider,0.9));
+        QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(slider,0.9));
         QVERIFY(waitFor([&]{
             const auto v=std::bit_cast<float>(valueBits(connection.snapshot()->configured.at({32,drive}).params.at(pid::kVelKp)));
             return v>0.6f && !tv.gainBusy();}));
@@ -1511,7 +1471,7 @@ private slots:
         // A close attempt during plant identification leaves the window and
         // the step alone. Stop can still finish and restore the previous mode.
         auto *tab=shown("tuneTabIdentify");QVERIFY(tab);
-        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,center(tab));
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(tab));
         auto &identify=tv.identifyView();QVERIFY(identify.shown());
         QVERIFY(waitFor([&]{return connection.armEnabled();}));
         connection.arm();QVERIFY(waitFor([&]{return connection.commandView().enabled();}));
@@ -1522,7 +1482,7 @@ private slots:
         QVERIFY(waitFor([&]{return identify.phase()==IdentifyView::Phase::Running;}));
         auto *departure=shown("navDisconnect");QVERIFY(departure && !departure->isEnabled());
         QVERIFY(shown("disarmButton")->isEnabled());
-        QTest::mouseMove(window,center(departure));
+        QTest::mouseMove(window,sceneCenter(departure));
         QVERIFY(waitFor([&]{return departure->parentItem()->property("showing").toBool();}));
         connection.disconnectDevice();QVERIFY(!connection.closing());
         QVERIFY(!window->close());
@@ -1530,7 +1490,7 @@ private slots:
         QVERIFY(!window->property("quitWhenDisconnected").toBool());
         QVERIFY(window->property("toastCount").toInt()>0);
         auto *stop=shown("identifyStop");QVERIFY(stop && stop->isEnabled());
-        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,center(stop));
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(stop));
         QVERIFY(waitFor([&]{return !tv.identifying();},15000));
         QVERIFY(departure->isEnabled());
         QVERIFY(waitFor([&]{

@@ -538,14 +538,10 @@ private slots:
     // stale; actions with results, blobs, local refusals and a lost reply.
     void liveDataAndActions() {
         Fixture fixture(false,false,true);
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
+        fixture.configure([&](Client &cl) {
             cl.add(112,"left_pwm",0);cl.add(113,"left_enc",0);cl.add(114,"imu",1);cl.add(115,"fusion",1);
-            const std::array<Ref,2> refs{{{113,0,1},{115,0,1}}};
-            const std::array<uint32_t,2> values{{112u<<8,defs::sourceRef(113,0,0x101)}};
-            cl.set(refs,values);cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
+            setParams(cl,{{{113,0,1},112u<<8},{{115,0,1},defs::sourceRef(113,0,0x101)}});
+        });
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         QDir(dir.path()).mkpath("panels/fusion.mock");
         {QFile panel(dir.filePath("panels/fusion.mock/Panel.qml"));QVERIFY(panel.open(QIODevice::WriteOnly));panel.write("import QtQuick\nItem {}\n");}
@@ -1656,15 +1652,9 @@ private slots:
     // The OTA dialog in the real shell: it blocks the page like a dialog,
     // Install starts the update, DISARM in the status bar stays clickable.
     void otaDialogInShell() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
-        Fixture fixture;QTemporaryDir dir;LocalConnection connection;connection.setSettingsPath(dir.filePath("gui.ini"));
-        SafetyKeys keys;connect(&keys,&SafetyKeys::escapeRequested,&connection,&Connection::disarm);
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
+        initShellResources();
+        Fixture fixture;ShellWindow shell;auto &dir=shell.dir;auto &connection=shell.connection;
+        QVERIFY(shell.load());auto *window=shell.window;
         connection.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return connection.armEnabled() && connection.firmware()["known"].toBool();}));
         auto *card=window->findChild<QQuickItem *>("chooseImageButton");QVERIFY(card);QVERIFY(card->isEnabled());
@@ -1956,16 +1946,9 @@ private slots:
             if(!contention.isEmpty()) QFAIL(qPrintable(contention)); // an operator-requested bench run must not pass unrun
         }
         if(endpoint.isEmpty()) {QSKIP("set DRIVELINK_GUI_BENCH_ENDPOINT to run on a device");}
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
-        LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
-        SafetyKeys keys;connect(&keys,&SafetyKeys::escapeRequested,&c,&Connection::disarm);
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&c);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
-        window->resize(2300,1300);
+        initShellResources();
+        ShellWindow shell;QVERIFY(shell.load(2300,1300));
+        auto &c=shell.connection;auto *window=shell.window;
         c.connectTo(endpoint);
         QVERIFY2(waitFor([&]{return c.ready() && c.snapshot()->status.has_value();},30000),qPrintable(c.lastError()["message"].toString()));
         QVERIFY2(!c.unsaved() && !c.pendingReboot() && !c.safeMode() && c.armState()==0,"refusing to run with unsaved, pending, armed or safe-mode state");
@@ -2032,23 +2015,12 @@ private slots:
     // badges, every row note, Esc, the armed locks, the saved-then-discarded
     // notes (card, banner, Discard dialog) and the safe-mode note.
     void deviceSettingsInShell() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
-        Fixture fixture;LocalConnection connection;QTemporaryDir dir;connection.setSettingsPath(dir.filePath("gui.ini"));
-        SafetyKeys keys;
-        connect(&keys,&SafetyKeys::escapeRequested,&connection,&Connection::disarm);
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
-        window->resize(2300,1300);
+        initShellResources();
+        Fixture fixture;ShellWindow shell;QVERIFY(shell.load(2300,1300));
+        auto &connection=shell.connection;auto *window=shell.window;
         connection.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return connection.armEnabled();},15000));
-        auto shown=[&](const char *name)->QQuickItem * {
-            auto *item=visualChild(window->contentItem(),name);
-            return item && item->isVisible()?item:nullptr;
-        };
+        auto shown=[&](const QString &name) {return shownItem(window,name);};
         auto text=[&](const char *name) {auto *item=shown(name);return item?item->property("text").toString():QString();};
         auto note=[&](const char *name) {
             auto *item=shown(name);auto *n=item?visualChild(item,"paramNote"):nullptr;return n?n->property("text").toString():QString("<none>");
@@ -2159,17 +2131,13 @@ private slots:
         connection.disconnectDevice();QVERIFY(waitFor([&]{return !connection.closing();}));
     }
     void layoutLiveInShell() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
+        initShellResources();
         Fixture fixture;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
+        fixture.configure([&](Client &cl) {
             cl.add(113,"left_enc",0);cl.add(114,"imu",1);cl.add(115,"fusion",1);
-            const std::array<Ref,1> refs{{{115,0,1}}};const std::array<uint32_t,1> values{{defs::sourceRef(113,0,0x101)}};
-            cl.set(refs,values);cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
-        QTemporaryDir dir;LocalConnection connection;connection.setSettingsPath(dir.filePath("gui.ini"));
+            setParams(cl,{{{115,0,1},defs::sourceRef(113,0,0x101)}});
+        });
+        ShellWindow shell(false);auto &dir=shell.dir;auto &connection=shell.connection;
         QDir(dir.path()).mkpath("panels/fusion.mock");
         {
             QFile panel(dir.filePath("panels/fusion.mock/Panel.qml"));QVERIFY(panel.open(QIODevice::WriteOnly));
@@ -2177,20 +2145,11 @@ private slots:
                         "  property string title: 'Calibration'\n}\n");
         }
         connection.setPanelRoot(dir.filePath("panels"));
-        SafetyKeys keys;
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
-        window->resize(1600,1000);
+        QVERIFY(shell.load(1600,1000));auto *window=shell.window;
         connection.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return connection.armEnabled() && connection.snapshot()->configured.contains({115,0});},15000));
         window->setProperty("page",1);
-        auto shown=[&](const char *name)->QQuickItem * {
-            auto *item=visualChild(window->contentItem(),name);
-            return item && item->isVisible()?item:nullptr;
-        };
+        auto shown=[&](const QString &name) {return shownItem(window,name);};
         auto text=[&](const char *name) {auto *item=shown(name);return item?item->property("text").toString():QString();};
         connection.selectNode("115:0");
         QVERIFY(waitFor([&]{return shown("signalsCard") && shown("sourcesCard") && shown("actionsCard")==nullptr;}));
@@ -2257,16 +2216,11 @@ private slots:
         connection.disconnectDevice();QVERIFY(waitFor([&]{return !connection.closing();}));
     }
     void keysAndShell() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
+        initShellResources();
         Fixture fixture;LocalConnection connection;SafetyKeys keys;
         connect(&keys,&SafetyKeys::escapeRequested,&connection,&Connection::disarm);
         QSignalSpy escapes(&keys,&SafetyKeys::escapeRequested);
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
+        QQmlApplicationEngine engine;auto *window=loadShell(engine,connection,keys);QVERIFY(window);
         connection.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return connection.armEnabled();}));
         connection.arm();QVERIFY(waitFor([&]{return connection.armState()==1;}));
         QQmlComponent component(&engine);component.setData("import QtQuick\nimport QtQuick.Controls.Basic\nTextField {text: 'before'; width: 300; height: 40}",QUrl());
@@ -2331,22 +2285,11 @@ private slots:
     // (blocking ARM/OTA/link edits) + Confirm link button, and NotReachable
     // recovery overlay.
     void linkTrialUiLocal() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
+        initShellResources();
         Fixture fixture(false,false,false,5000);
-        LocalConnection connection;QTemporaryDir dir;connection.setSettingsPath(dir.filePath("gui.ini"));
-        SafetyKeys keys;
-        connect(&keys,&SafetyKeys::escapeRequested,&connection,&Connection::disarm);
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
-        window->resize(1600,1000);
-        auto shown=[&](const char *name)->QQuickItem * {
-            auto *item=visualChild(window->contentItem(),name);
-            return item && item->isVisible()?item:nullptr;
-        };
+        ShellWindow shell;QVERIFY(shell.load(1600,1000));
+        auto &connection=shell.connection;auto *window=shell.window;
+        auto shown=[&](const QString &name) {return shownItem(window,name);};
         // Connect page: Auto (0) is the default, followed by all 8 firmware rates.
         auto *connectPage=shown("connectPage");QVERIFY(connectPage);
         const auto bauds=connectPage->property("baudOptions").toList();
