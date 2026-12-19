@@ -133,6 +133,7 @@ set(TEST_SOURCES
     tests/test_motor_hardware.cpp
     tests/test_servo_module.cpp
     tests/test_imu_modules.cpp
+    tests/test_imu_sample.cpp
     tests/fake_imu_bus.cpp
     tests/fake_motor_hw.cpp
     tests/fake_servo_hw.cpp

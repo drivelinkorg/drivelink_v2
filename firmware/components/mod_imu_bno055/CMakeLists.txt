@@ -1,4 +1,4 @@
-set(imu_sources "src/state.cpp" "src/driver.cpp" "src/module.cpp")
+set(imu_sources "src/state.cpp" "src/sample_status.cpp" "src/driver.cpp" "src/module.cpp")
 
 if(ESP_PLATFORM)
     idf_component_register(SRCS ${imu_sources}

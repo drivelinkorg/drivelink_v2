@@ -315,6 +315,7 @@ add_library(drivelink_h723_modules STATIC
     "${_components}/mod_motor/src/hardware_types.cpp"
     "${_components}/mod_servo/src/servo_pwm.cpp"
     "${_components}/mod_imu_bno055/src/state.cpp"
+    "${_components}/mod_imu_bno055/src/sample_status.cpp"
     "${_components}/mod_imu_bno055/src/driver.cpp"
     "${_components}/mod_imu_bno055/src/module.cpp"
     "${_components}/mod_bus/src/bus_spi.cpp"
