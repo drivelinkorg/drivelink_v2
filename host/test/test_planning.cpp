@@ -586,6 +586,24 @@ TEST_CASE("allocation applies the pin groups the device reports closed in GET_IN
     CHECK(hw::pinGroup(board, automaticPin(38, kPsram)) == kOctal); // fallback if GPIO38 is occupied
 }
 
+TEST_CASE("a bus type's pins name the transport its auxiliary boards need")
+{
+    const auto bus = [](std::initializer_list<hw::PinFunction> functions) {
+        PlanningType type;
+        for (const auto function : functions)
+        {
+            auto &need = type.pins.emplace_back();
+            need.function = function;
+        }
+        return type;
+    };
+    CHECK(busLinkTransport(bus({hw::PinFunction::SpiMosi, hw::PinFunction::SpiSclk})) == hw::LinkTransport::SpiSlave);
+    CHECK(busLinkTransport(bus({hw::PinFunction::I2cScl, hw::PinFunction::I2cSda})) == hw::LinkTransport::I2cSlave);
+    // Neither (a virtual bus without pin metadata) or both: either transport fits.
+    CHECK_FALSE(busLinkTransport(bus({})));
+    CHECK_FALSE(busLinkTransport(bus({hw::PinFunction::SpiSclk, hw::PinFunction::I2cSda})));
+}
+
 TEST_CASE("planning resolves separate auxiliary board identities")
 {
     const auto &spi = hw::kBoardEsp32s3AuxDevkitSpi;

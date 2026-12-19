@@ -116,7 +116,8 @@ board on success. Discovery remains the source of registered types.
 distinguishes verified boards from declared boards whose HELLO data is
 unavailable. The caller must report the latter as unverified. Use
 `planningBoard` to look up a shipped board by its identifier for offline
-planning.
+planning, and `busLinkTransport` for the link transport an auxiliary board
+needs on a bus type.
 
 ### Allocate a configuration
 

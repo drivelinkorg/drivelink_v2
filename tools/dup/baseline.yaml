@@ -7210,15 +7210,6 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 84
-    places:
-      - {file: host/gui/backend/layout_hardware.cpp, lines: [203, 207]}
-      - {file: host/libdrivelink/src/allocation.cpp, lines: [186, 190]}
-    keys:
-      - {key: "a19403d83def4edd", places: [0, 1]}
-    category: coincidental
-    reason: "Both ask whether a bus type has an SPI clock or I2C data pin: the GUI builds its board menu from it and the solver picks a link transport; the shared part is two std::ranges::find calls."
-  - kind: renamed
     tokens: 59
     places:
       - {file: host/gui/backend/layout_model.cpp, lines: [3, 9]}
@@ -8329,7 +8320,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [499, 505]}
+      - {file: host/libdrivelink/src/agent_wire.cpp, lines: [489, 495]}
       - {file: host/libdrivelink/src/client.cpp, lines: [485, 491]}
     keys:
       - {key: "fd346d6aee38f9eb", places: [0, 1]}
@@ -9878,7 +9869,7 @@ groups:
     tokens: 55
     places:
       - {file: host/test/test_config_yaml.cpp, lines: [69, 75]}
-      - {file: host/test/test_planning.cpp, lines: [623, 629]}
+      - {file: host/test/test_planning.cpp, lines: [641, 647]}
     keys:
       - {key: "8117c90399fcbd4c", places: [0, 1]}
     category: existing
@@ -9995,7 +9986,7 @@ groups:
     tokens: 62
     places:
       - {file: host/test/test_planning.cpp, lines: [315, 319]}
-      - {file: host/test/test_planning.cpp, lines: [672, 676]}
+      - {file: host/test/test_planning.cpp, lines: [690, 694]}
     keys:
       - {key: "048a3ef9b54635b6", places: [0, 1]}
     category: existing
@@ -10014,7 +10005,7 @@ groups:
     places:
       - {file: host/test/test_planning.cpp, lines: [448, 454]}
       - {file: host/test/test_planning.cpp, lines: [502, 508]}
-      - {file: host/test/test_planning.cpp, lines: [609, 615]}
+      - {file: host/test/test_planning.cpp, lines: [627, 633]}
     keys:
       - {key: "71fb6c6693854fc0", places: [0, 1]}
       - {key: "7a594b190fff037d", places: [0, 2]}
@@ -10024,8 +10015,8 @@ groups:
     tokens: 198
     places:
       - {file: host/test/test_planning.cpp, lines: [448, 466]}
-      - {file: host/test/test_planning.cpp, lines: [632, 650]}
-      - {file: host/test/test_planning.cpp, lines: [686, 704]}
+      - {file: host/test/test_planning.cpp, lines: [650, 668]}
+      - {file: host/test/test_planning.cpp, lines: [704, 722]}
     keys:
       - {key: "33658743fdb9fb56", places: [0, 1]}
       - {key: "4bc9546aa2b75f71", places: [0, 2]}
@@ -10044,7 +10035,7 @@ groups:
     tokens: 110
     places:
       - {file: host/test/test_planning.cpp, lines: [476, 483]}
-      - {file: host/test/test_planning.cpp, lines: [651, 658]}
+      - {file: host/test/test_planning.cpp, lines: [669, 676]}
     keys:
       - {key: "cf8ed4b53981c32a", places: [0, 1]}
     category: existing
@@ -10062,7 +10053,7 @@ groups:
     tokens: 69
     places:
       - {file: host/test/test_planning.cpp, lines: [491, 495]}
-      - {file: host/test/test_planning.cpp, lines: [1004, 1008]}
+      - {file: host/test/test_planning.cpp, lines: [1022, 1026]}
     keys:
       - {key: "5d4a99c609073530", places: [0, 1]}
     category: existing
@@ -10071,7 +10062,7 @@ groups:
     tokens: 74
     places:
       - {file: host/test/test_planning.cpp, lines: [491, 496]}
-      - {file: host/test/test_planning.cpp, lines: [940, 946]}
+      - {file: host/test/test_planning.cpp, lines: [958, 964]}
     keys:
       - {key: "5488348e8e49dda5", places: [0, 1]}
     category: existing
@@ -10089,7 +10080,7 @@ groups:
     tokens: 94
     places:
       - {file: host/test/test_planning.cpp, lines: [577, 581]}
-      - {file: host/test/test_planning.cpp, lines: [670, 674]}
+      - {file: host/test/test_planning.cpp, lines: [688, 692]}
     keys:
       - {key: "d939392b9b71c9a4", places: [0, 1]}
     category: existing
@@ -10097,8 +10088,8 @@ groups:
   - kind: renamed
     tokens: 80
     places:
-      - {file: host/test/test_planning.cpp, lines: [647, 652]}
-      - {file: host/test/test_planning.cpp, lines: [742, 747]}
+      - {file: host/test/test_planning.cpp, lines: [665, 670]}
+      - {file: host/test/test_planning.cpp, lines: [760, 765]}
     keys:
       - {key: "51726c0f8e407ab9", places: [0, 1]}
     category: existing
@@ -10106,8 +10097,8 @@ groups:
   - kind: exact
     tokens: 68
     places:
-      - {file: host/test/test_planning.cpp, lines: [755, 760]}
-      - {file: host/test/test_planning.cpp, lines: [808, 813]}
+      - {file: host/test/test_planning.cpp, lines: [773, 778]}
+      - {file: host/test/test_planning.cpp, lines: [826, 831]}
     keys:
       - {key: "4fb03ff3d10ba8ba", places: [0, 1]}
     category: existing
@@ -10115,8 +10106,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/test/test_planning.cpp, lines: [846, 852]}
-      - {file: host/test/test_planning.cpp, lines: [858, 863]}
+      - {file: host/test/test_planning.cpp, lines: [864, 870]}
+      - {file: host/test/test_planning.cpp, lines: [876, 881]}
     keys:
       - {key: "28abe1ca0f5f7079", places: [0, 1]}
     category: existing
@@ -10124,8 +10115,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/test/test_planning.cpp, lines: [1019, 1023]}
-      - {file: host/test/test_planning.cpp, lines: [1032, 1036]}
+      - {file: host/test/test_planning.cpp, lines: [1037, 1041]}
+      - {file: host/test/test_planning.cpp, lines: [1050, 1054]}
     keys:
       - {key: "e960765f0159b85f", places: [0, 1]}
     category: existing
@@ -10480,9 +10471,8 @@ groups:
       - {file: protocol/src/aux_link/cyclic.cpp, lines: [278, 297]}
     keys:
       - {key: "be7909843162df09", places: [0, 1]}
-    category: per-mcu-hot-path
-    reason: "decodeRequest/decodeReplyIntoScratch and decodeState/decodeReply each try the configured image, then the empty one, then copy on success. Sharing them as templates over a decode callable was tried in X2 step 3."
-    measurement: "With the shared templates the ESP32-S3 main image grew by 100 bytes of text and the S3 aux images by 80 (ESP-IDF v5.5.2, -Og, 2026-12-18), so the copies stay."
+    category: disproportionate-cost
+    reason: "decodeRequest and decodeReplyIntoScratch each try the configured image, then the empty one, with their own decoder; decodeState and decodeReply each copy their scratch state out on success. Shared templates for both pairs, measured on their own, add 60 bytes of text to the ESP32-S3 main image and 64 to each S3 aux image, and none to the H723 (ESP-IDF v5.5.2, -Og, and Arm GCC 14.3.1, -Os; 2026-12-19): more flash in every S3 image to save a few short wrappers."
   - kind: renamed
     tokens: 58
     places:

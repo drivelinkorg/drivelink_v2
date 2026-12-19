@@ -49,6 +49,17 @@ const hwcaps::Board *planningBoard(std::string_view name) noexcept
     return nullptr;
 }
 
+std::optional<hwcaps::LinkTransport> busLinkTransport(const PlanningType &bus) noexcept
+{
+    const auto has = [&bus](hw::PinFunction function) {
+        return std::ranges::find(bus.pins, function, &PlanningPinNeed::function) != bus.pins.end();
+    };
+    const bool spi = has(hw::PinFunction::SpiSclk);
+    const bool i2c = has(hw::PinFunction::I2cSda);
+    if (spi == i2c) { return std::nullopt; }
+    return spi ? hw::LinkTransport::SpiSlave : hw::LinkTransport::I2cSlave;
+}
+
 std::expected<PlanningAuxBoard, ConfigValidationIssue> resolvePlanningAuxBoard(
     std::string_view node_label, std::optional<PlanningBoardIdentity> reported,
     std::optional<hwcaps::BoardId> declared)
