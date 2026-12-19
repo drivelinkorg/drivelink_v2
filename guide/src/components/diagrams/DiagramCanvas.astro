@@ -1,0 +1,34 @@
+---
+/**
+ * The start every diagram shares: its <defs> (a dot-grid pattern and one arrowhead marker per
+ * colour) and its dot-grid canvas. Every ID takes the diagram's own prefix, `${prefix}-dots`
+ * and `${prefix}-arr-${colour}`, so diagrams on one page never collide. Renders the same
+ * markup the diagrams wrote out before (code duplication X7, D-41); each marker starts with
+ * the space that sat between the hand-written markers, so the built HTML is unchanged.
+ */
+export interface Props {
+  /** The diagram's ID prefix, such as 'bw'. */
+  prefix: string;
+  /** Arrowhead colours, in order: a `--dg-<colour>-stroke` token, or 'wire' for `--dg-wire`. */
+  arrows: string[];
+  /** The canvas size: the diagram's viewBox. */
+  width: number;
+  height: number;
+}
+
+const { prefix, arrows, width, height } = Astro.props;
+---
+
+<defs>
+  <pattern id={`${prefix}-dots`} width="16" height="16" patternUnits="userSpaceOnUse">
+    <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
+  </pattern>{arrows.map((colour) => (
+    <Fragment>{' '}<marker id={`${prefix}-arr-${colour}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill={colour === 'wire' ? 'var(--dg-wire)' : `var(--dg-${colour}-stroke)`} />
+    </marker></Fragment>
+  ))}
+</defs>
+
+<!-- Dot-grid canvas -->
+<rect x="0" y="0" width={width} height={height} rx="10" fill="var(--dg-canvas)" />
+<rect x="0" y="0" width={width} height={height} rx="10" fill={`url(#${prefix}-dots)`} />

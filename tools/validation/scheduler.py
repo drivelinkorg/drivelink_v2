@@ -166,17 +166,21 @@ def run_scheduled(work, records, report_doc, worktree_state, state_file, passes_
         report._print_check_outcome(line, '')
         done.add(check.name)
 
+    def skip_after_failure(item):
+        """Record and print a check --fail-fast leaves unrun after an earlier failure."""
+        check, _, covered, *_ = item
+        record = records[check.name]
+        record['input_fingerprint'] = covered
+        record['status'] = 'skipped_after_failure'
+        line = report._format_check_line(check.name, 'not run (--fail-fast)', record, '')
+        summary_lines[check.name] = line
+        report._print_check_outcome(line, '')
+        done.add(check.name)
+
     pending = []
     for idx, item in pending_indexed:
         if fail_fast and first_unavailable_idx is not None and idx > first_unavailable_idx:
-            check, _, covered, *_ = item
-            record = records[check.name]
-            record['input_fingerprint'] = covered
-            record['status'] = 'skipped_after_failure'
-            line = report._format_check_line(check.name, 'not run (--fail-fast)', record, '')
-            summary_lines[check.name] = line
-            report._print_check_outcome(line, '')
-            done.add(check.name)
+            skip_after_failure(item)
         else:
             pending.append(item)
 
@@ -248,14 +252,7 @@ def run_scheduled(work, records, report_doc, worktree_state, state_file, passes_
         while pending or running > 0:
             if fail_fast and failed and pending:
                 for item in pending:
-                    check, _, covered, *_ = item
-                    record = records[check.name]
-                    record['input_fingerprint'] = covered
-                    record['status'] = 'skipped_after_failure'
-                    line = report._format_check_line(check.name, 'not run (--fail-fast)', record, '')
-                    summary_lines[check.name] = line
-                    report._print_check_outcome(line, '')
-                    done.add(check.name)
+                    skip_after_failure(item)
                 pending.clear()
                 continue
             dispatched = False

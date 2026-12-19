@@ -1,4 +1,5 @@
 ---
+import DiagramCanvas from './DiagramCanvas.astro';
 ---
 
 <figure class="dl-diagram not-content">
@@ -9,21 +10,7 @@
     role="img"
     aria-label="RC PWM servo wiring between ESP32-S3-DevKitC-1, an external current-limited 5 V supply, and a positional RC servo: ESP GPIO 14 drives the 3.3 V PWM signal wire, the external 5 V supply powers servo V+, and ESP GND, supply GND, and servo GND share a common ground reference"
   >
-    <defs>
-      <pattern id="srv-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
-      </pattern>
-      <marker id="srv-arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-cyan-stroke)" />
-      </marker>
-      <marker id="srv-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-amber-stroke)" />
-      </marker>
-    </defs>
-
-    <!-- Dot-grid canvas -->
-    <rect x="0" y="0" width="760" height="280" rx="10" fill="var(--dg-canvas)" />
-    <rect x="0" y="0" width="760" height="280" rx="10" fill="url(#srv-dots)" />
+    <DiagramCanvas prefix="srv" arrows={['cyan', 'amber']} width={760} height={280} />
 
     <!-- Top header -->
     <text x="18" y="23" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">RC SERVO WIRING — ESP32-S3 + EXTERNAL 5 V SUPPLY</text>

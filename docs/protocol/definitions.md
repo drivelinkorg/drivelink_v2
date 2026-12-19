@@ -33,7 +33,7 @@ python tools/gen/gen.py --check  # exit 1 if a generated file is stale (CI)
 python -m unittest discover -s tools/gen/tests   # the generator's own tests
 ```
 
-It needs Python 3 and PyYAML. `--check` compares with CRLF read as LF, and it also reports generated files that no definition produces any more (a removed type). A plain run rewrites stale files and deletes those.
+It needs Python 3 and PyYAML. `--check` compares with CRLF read as LF, and it also reports generated files that no definition produces any more (a removed type). A plain run rewrites stale files and deletes those. That write-or-check loop and the YAML loader that refuses duplicate keys are shared with the hwcaps generator in [`tools/genlib/`](../../tools/genlib/README.md).
 
 Every validation error names the file and the item. The exit code is 2 for an invalid definition, 1 for a stale file under `--check`.
 

@@ -383,40 +383,38 @@ struct Server
                 p::core_wire::response(w,h,core::Result::Busy,core::Detail::StagingBusy);
                 from.send(msg::kCoreResponse,reply.data(),w.size());return;
             }
-            if(!scenario_file.empty() && frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::System) &&
-               frame.payload[3]==static_cast<uint8_t>(p::defs::SystemOp::Reboot)) {
-                ++reboot_requests;
-                // A lost REBOOT: neither applied nor answered.
-                if(drop_reboot) {--drop_reboot;return;}
-            }
-            const bool run=frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::Action) &&
-                frame.payload[3]==static_cast<uint8_t>(p::defs::ActionOp::Run);
-            if(run && !scenario_file.empty()) {++action_requests;}
-            const bool confirm=!scenario_file.empty() && frame.len>=4 &&
-                frame.payload[2]==static_cast<uint8_t>(p::defs::Family::System) &&
-                frame.payload[3]==static_cast<uint8_t>(p::defs::SystemOp::LinkConfirm);
-            if(confirm) {
-                ++confirm_requests;
-                // A lost LINK_CONFIRM: neither applied nor answered.
-                if(drop_confirm) {--drop_confirm;return;}
-            }
-            const bool set=frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::Param) &&
-                frame.payload[3]==static_cast<uint8_t>(p::defs::ParamOp::Set);
-            if(set && !scenario_file.empty()) {++set_requests;}
+            // Whether the command is `family`'s `op` (its payload's bytes 2 and 3).
+            const auto is=[&](p::defs::Family family, auto op) {
+                return frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(family) &&
+                    frame.payload[3]==static_cast<uint8_t>(op);
+            };
+            // Counts a scenario's request, and loses it (neither applied nor answered) while its drops last.
+            const auto requestLost=[](bool matches, uint64_t &requests, unsigned &drops) {
+                if(!matches) {return false;}
+                ++requests;
+                if(!drops) {return false;}
+                --drops;return true;
+            };
+            if(requestLost(!scenario_file.empty() && is(p::defs::Family::System, p::defs::SystemOp::Reboot),
+                           reboot_requests, drop_reboot)) {return;}
+            // Whether it is `family`'s `op`, counted in `requests` when a scenario runs.
+            const auto counted=[&](p::defs::Family family, auto op, uint64_t &requests) {
+                const bool match=is(family, op);
+                if(match && !scenario_file.empty()) {++requests;}
+                return match;
+            };
+            const bool run=counted(p::defs::Family::Action, p::defs::ActionOp::Run, action_requests);
+            const bool confirm=!scenario_file.empty() && is(p::defs::Family::System, p::defs::SystemOp::LinkConfirm);
+            if(requestLost(confirm, confirm_requests, drop_confirm)) {return;}
+            const bool set=counted(p::defs::Family::Param, p::defs::ParamOp::Set, set_requests);
             const auto n = commands->handle({frame.payload, frame.len}, reply);
-            if(set && drop_set_reply && --drop_set_reply==0) {
-                (void)commands->takeAfterReply();return;
-            }
-            // A trial that was confirmed, with its reply lost.
-            if(confirm && drop_confirm_reply && --drop_confirm_reply==0) {(void)commands->takeAfterReply();return;}
-            // An action that ran, with its reply lost.
-            if(run && drop_action_reply && --drop_action_reply==0) {(void)commands->takeAfterReply();return;}
-            if(drop_arm_reply && frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::System) &&
-               frame.payload[3]==static_cast<uint8_t>(p::defs::SystemOp::Arm) && --drop_arm_reply==0) {
-                (void)commands->takeAfterReply();return;
-            }
-            if(drop_config_reply && frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::Group) &&
-               frame.payload[3]==static_cast<uint8_t>(p::defs::GroupOp::CmdConfig) && --drop_config_reply==0) {
+            // A command that was applied, with its reply lost: the countdown of its kind reaches zero.
+            const auto replyLost=[](bool matches, auto &countdown) {return matches && countdown && --countdown==0;};
+            if(replyLost(set, drop_set_reply) ||
+               replyLost(confirm, drop_confirm_reply) || // a trial that was confirmed
+               replyLost(run, drop_action_reply) ||      // an action that ran
+               replyLost(is(p::defs::Family::System, p::defs::SystemOp::Arm), drop_arm_reply) ||
+               replyLost(is(p::defs::Family::Group, p::defs::GroupOp::CmdConfig), drop_config_reply)) {
                 (void)commands->takeAfterReply();return;
             }
             from.send(msg::kCoreResponse, reply.data(), n, commands->takeAfterReply());

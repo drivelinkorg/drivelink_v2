@@ -198,6 +198,12 @@ aux.
 
 **Gate:** the affected checks; sizes and bench in Part 2.
 
+**Notes from earlier phases:**
+- From X7 planning (D-44): X4 also owns two `existing` groups in
+  `tools/bench_fw.py`, at 349-359 ~ 469-479 and 611-615 ~ 860-864 on
+  `e55c552c`. Aux 9a (#312) changes those lines, so reduce or categorize
+  them once it has merged.
+
 ---
 
 ## X5 — STM32 platform and the H723 target
@@ -247,25 +253,33 @@ MinGW job.
 
 ## X7 — Host tools, generators and the guide's entries
 
+**Plan:** [phase-x7.md](phase-x7.md).
+
 **Area:** `host/ros/`, `host/cli/`, `host/vdev/`, `host/config_yaml/`,
 `hwcaps/`, `tools/` outside its tests, and `guide/`.
 
 **Scope:**
-- `tools/gen/gen.py` and `tools/hwcaps/gen.py`, one generator driver twice;
-- the remaining `existing` entries of the area.
+- `tools/gen/gen.py` and `tools/hwcaps/gen.py` are one generator driver
+  written twice. It moves to a shared `tools/genlib/` package (D-42);
+- the hwcaps C++ lookup loops, which are compiled into every firmware
+  (D-43);
+- the guide's components: X7 makes these edits itself, and the rendered
+  HTML stays identical (D-41);
+- the remaining `existing` entries of the area, apart from the two
+  `tools/bench_fw.py` groups, which go to X4 (D-44).
 
-The guide's copies only get categories in `baseline.yaml`. Its pages
-change only through `/guide`, so the reductions worth making there go to
-the next guide session as a note in its PR.
+**Part 1 (cloud):** the reductions and tests, the guide HTML diff, and the
+image sizes (ESP32-S3, the S3 aux and the H723) before and after.
 
-**Part 1 (cloud):** everything.
-
-**Part 2 (PC):** none planned.
+**Part 2 (PC):** the unloaded layout bench cases if `hwcaps/` sources
+changed, and a Windows `doctor.py` run if the Windows setup or doctor code
+changed.
 
 **Depends on:** X2 (vdev and agent groups it owns). Coordinate `tools/`
 with HIL D and E.
 
-**Gate:** the affected checks.
+**Gate:** the affected checks; the guide diff, the sizes and Part 2 by
+hand.
 
 ---
 
