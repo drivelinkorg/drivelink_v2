@@ -215,11 +215,7 @@ def install_arm(dest=None, *, check=False, force=False,
 
 def _verify_pico_sdk(marker):
     sdk_dir = marker.parent
-    text = marker.read_text(encoding='utf-8', errors='replace')
-    major, minor, patch = config.PICO_SDK_VERSION.split('.')
-    if (f'PICO_SDK_VERSION_MAJOR {major}' not in text
-            or f'PICO_SDK_VERSION_MINOR {minor}' not in text
-            or f'PICO_SDK_VERSION_REVISION {patch}' not in text):
+    if not toolchains.pico_sdk_version_matches(marker.read_text(encoding='utf-8', errors='replace')):
         raise SetupError(f'expected Pico SDK {config.PICO_SDK_VERSION} at {sdk_dir}')
 
 

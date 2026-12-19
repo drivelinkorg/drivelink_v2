@@ -426,6 +426,16 @@ def existing_stages(packages, build_dir):
     return roots
 
 
+def smoke_staged(roots, env, gui):
+    """Smoke-test the staged packages: their programs side by side, as installed in /usr/bin, then the agent."""
+    with tempfile.TemporaryDirectory(prefix='drivelink-smoke-bin-') as scratch:
+        for root in roots.values():
+            for program in (root / 'usr/bin').iterdir():
+                os.symlink(program, Path(scratch) / program.name)
+        smoke(scratch, dict(env, QT_QPA_PLATFORM='offscreen'), gui=gui)
+    smoke_agent(roots['drivelink-agent'], roots['drivelink-cli'], env)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--skip-build', action='store_true', help='reuse the existing release build')
@@ -451,13 +461,7 @@ def main(argv=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith(('QT_', 'QML', 'LD_'))}
         if args.smoke_only:
             roots = existing_stages(packages, build_dir)
-            with tempfile.TemporaryDirectory(prefix='drivelink-smoke-bin-') as scratch:
-                # The staged programs side by side, as installed in /usr/bin.
-                for root in roots.values():
-                    for program in (root / 'usr/bin').iterdir():
-                        os.symlink(program, Path(scratch) / program.name)
-                smoke(scratch, dict(env, QT_QPA_PLATFORM='offscreen'), gui=gui)
-            smoke_agent(roots['drivelink-agent'], roots['drivelink-cli'], env)
+            smoke_staged(roots, env, gui)
             return 0
         if args.pack_only:
             roots = existing_stages(packages, build_dir)
@@ -480,13 +484,7 @@ def main(argv=None):
         check_bundled(roots.values())
         if args.stage_only:
             return 0
-        with tempfile.TemporaryDirectory(prefix='drivelink-smoke-bin-') as scratch:
-            # The staged programs side by side, as installed in /usr/bin.
-            for root in roots.values():
-                for program in (root / 'usr/bin').iterdir():
-                    os.symlink(program, Path(scratch) / program.name)
-            smoke(scratch, dict(env, QT_QPA_PLATFORM='offscreen'), gui=gui)
-        smoke_agent(roots['drivelink-agent'], roots['drivelink-cli'], env)
+        smoke_staged(roots, env, gui)
         for package in packages:
             make_deb(package, roots[package.name], out, pkg_version, arch)
     except Unavailable as error:
