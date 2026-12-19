@@ -568,6 +568,23 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-19, PR #324 Part 2 (`claude/friendly-bell-swv6t4`, `7c8708d0`) left
+both unloaded boards on confirmed normal firmware with the saved `1000/100 Hz`
+loops-only layout (`control`, `sensor`), disarmed (`bench-crash` refused):
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): normal `esp32s3-r8-xip`
+  (`0.3.2+g7c8708d`, build `4fa3161a7a6a98e3`, slot 0, protocol `v14`,
+  `closed_groups 3`), passing all 27 selected `bare-bench` cases with 0 reruns
+  and 0 `Busy`/`StagingBusy` hits (`20261219-091923-7c8708d`; `test_ota_bench`
+  deferred without explicit OTA images; min free stack `1,528 B`). Also ran
+  `test_imu_mock` and `test_imu_missing_sensor`, clearing the M11 deferred S3
+  BNO055 adapter regression.
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g7c8708d`, build `39396bfc495206aa`, slot 1, protocol
+  `v14`, USB CDC link), passing all 7 `bare` cases including
+  `test_conformance_pinless` with 0 reruns and 0 `Busy`/`StagingBusy` hits
+  (`20261219-093839-7c8708d`; min free stack `1,976 B`, `core_cfg 4,488 B`).
+  See the [hardware log](hardware-log.md).
+
 On 2026-12-19, X3 B3 (`code_duplication-phase-x3`, review fixes `f69cbe1e`) left
 both unloaded boards on confirmed normal firmware with the saved `1000/100 Hz`
 loops-only layout (`control`, `sensor`), disarmed (`bench-crash` refused):

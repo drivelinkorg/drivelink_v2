@@ -195,6 +195,7 @@ target_link_libraries(native_tests PRIVATE
 
 target_include_directories(native_tests PRIVATE
     shim
+    ${COMPONENTS_DIR}/core/priv_include
     ${COMPONENTS_DIR}/mod_bus/priv_include
     ${COMPONENTS_DIR}/mod_aux_link/src/native
     ${COMPONENTS_DIR}/diag/include

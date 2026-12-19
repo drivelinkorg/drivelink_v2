@@ -444,7 +444,10 @@ the old loop commits the handoff and relinquishes access before the new loop
 uses the group. The caller waits up to three owning-loop periods plus 5 ms;
 if the loop has not claimed the swap it is withdrawn (`Busy/Withdrawn`), with
 no change. A claimed swap completes definitely. A paused/stalled loop can
-therefore refuse a mutation. Command CONFIG/CLEAR are refused while armed;
+therefore refuse a mutation. A command frame, a loop step or a telemetry read
+holds a group for a moment; a mutation waits a short, bounded time for it, and
+answers `Busy/StagingBusy` with no change only if the group stays held past
+that. Command CONFIG/CLEAR are refused while armed;
 subscription changes are allowed.
 
 LIST starts with the usual `total u16, next u16, count u8` page header.
