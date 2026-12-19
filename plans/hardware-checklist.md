@@ -568,6 +568,22 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-19, X3 B3 (`code_duplication-phase-x3`, review fixes `f69cbe1e`) left
+both unloaded boards on confirmed normal firmware with the saved `1000/100 Hz`
+loops-only layout (`control`, `sensor`), disarmed (`bench-crash` refused):
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): normal `esp32s3-r8-xip`
+  (`0.3.2+gf69cbe1`, build `f86a09e831134f35`, slot 0, protocol `v14`,
+  `closed_groups 3`), passing all 10 affected bare cases, including
+  `HIL-TESTGEN-MOCK` and `HIL-CAPTURE-MOCK` (`20261219-064920-f69cbe1`).
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+gf69cbe1`, build `d51253f1418fb765`, slot 1, USB CDC
+  link), passing `HIL-H723-MOTOR`, `HIL-H723-SHARED`, `HIL-H723-CDC` and
+  `HIL-H723-STACK` (`20261219-065325-f69cbe1`, min free stack `1,976 B`;
+  `HIL-H723-STACK` failed its first attempt on `core_cfg`, `4,040 B` free
+  against the `4,456 B` baseline, and passed the rerun). The H723 loader was
+  not reflashed, so the changed boot engine code has run only in native tests
+  and builds. `test_conformance_pinless` was not run.
+
 On 2026-12-19, X3 Part 2 (`code_duplication-phase-x3`, `b291ce43`) left both
 unloaded boards on confirmed normal firmware with the saved `1000/100 Hz`
 loops-only layout (`control`, `sensor`), disarmed (`bench-crash` refused):

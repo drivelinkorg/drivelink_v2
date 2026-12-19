@@ -4,6 +4,8 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-19 | HIL bare | 20261219-065325-f69cbe1, f69cbe1, 13003b000251353036343835 on COM10, normal d51253f1418fb765 | pass-after-rerun (3 pass, 1 pass-after-rerun): stack case failed once (core_cfg 4040 B free vs baseline 4456, first boot after OTA), passed on rerun (4456), cause open. Min free stack 1976 B. Loader not reflashed. Evidence: C:/hil/state/20261219-065325-f69cbe1/report.json |
+| 2026-12-19 | HIL bare | 20261219-064920-f69cbe1, f69cbe1, 1cdbd446ff38 on COM3, normal f86a09e831134f35 | pass (10 pass). Normal image and layout restored. Evidence: C:/hil/state/20261219-064920-f69cbe1/report.json |
 | 2026-12-19 | HIL bare | 20261219-054132-b291ce4, b291ce4, 13003b000251353036343835 on COM10, normal 50c40df9601a0ed4 | pass (4 pass). Minimum free stack 1976 B. Normal image and layout restored. Evidence: C:/hil/state/20261219-054132-b291ce4/report.json |
 | 2026-12-19 | HIL bare | 20261219-053845-b291ce4, b291ce4, 13003b000251353036343835 on COM10, normal 50c40df9601a0ed4 | fail (1 fail, 4 pass). 1 test needed a rerun. Minimum free stack 1976 B. Normal image and layout restored. Evidence: C:/hil/state/20261219-053845-b291ce4/report.json |
 | 2026-12-19 | HIL bare & recover | 20261219-053510-b291ce4, b291ce4, H723 COM10, normal 50c40df9601a0ed4 | error (QSPI NOR StorageFailed in conformance); reboot + `hil.py recover` restored normal image, layout, disarm. Evidence: C:/hil/state/20261219-053510-b291ce4/report.json |
