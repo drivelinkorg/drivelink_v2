@@ -760,8 +760,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/components/core/src/group_service.cpp, lines: [134, 139]}
-      - {file: firmware/components/core/src/group_service.cpp, lines: [201, 206]}
+      - {file: firmware/components/core/src/group_service.cpp, lines: [141, 146]}
+      - {file: firmware/components/core/src/group_service.cpp, lines: [208, 213]}
     keys:
       - {key: "e2baea915d0460ce", places: [0, 1]}
     category: coincidental
@@ -769,7 +769,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/components/core/src/group_service.cpp, lines: [171, 176]}
+      - {file: firmware/components/core/src/group_service.cpp, lines: [178, 183]}
       - {file: firmware/components/core/src/testgen_service.cpp, lines: [142, 145]}
     keys:
       - {key: "ed9f9086da122935", places: [0, 1]}
@@ -1561,32 +1561,14 @@ groups:
     category: coincidental
     reason: "SPI and I2C use different pins, validation, startup stages, controller resources and module descriptors."
   - kind: renamed
-    tokens: 53
+    tokens: 100
     places:
-      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [7, 15]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [14, 23]}
+      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [20, 24]}
+      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [21, 25]}
     keys:
-      - {key: "b2e773bb963f0330", places: [0, 1]}
+      - {key: "151469e4c4809e09", places: [0, 1]}
     category: coincidental
-    reason: "Module preambles declare distinct generated descriptors and startup or state constants."
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [98, 102]}
-      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [99, 103]}
-    keys:
-      - {key: "ebe9d9ab4f343a39", places: [0, 1]}
-    category: coincidental
-    reason: "Each sensor calibration vector has its own measurement, scale and descriptor entries."
-  - kind: renamed
-    tokens: 84
-    places:
-      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [156, 160]}
-      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [157, 161]}
-    keys:
-      - {key: "27d17f72c3c80909", places: [0, 1]}
-    category: coincidental
-    reason: "Each sensor calibration vector has its own measurement, scale and descriptor entries."
+    reason: "Rows of the one divisor table (imu_i2c I1) that replaced the repeated bind and divide lines; each row names a different sample field and its own three param ids, so the likeness is the table's shape, not logic."
   - kind: renamed
     tokens: 65
     places:
@@ -3478,7 +3460,7 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: firmware/test/native/tests/test_core_bind.cpp, lines: [159, 164]}
+      - {file: firmware/test/native/tests/test_core_bind.cpp, lines: [150, 155]}
       - {file: firmware/test/native/tests/test_core_os.cpp, lines: [229, 234]}
       - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [251, 255]}
       - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [331, 335]}
@@ -3511,7 +3493,7 @@ groups:
     tokens: 82
     places:
       - {file: firmware/test/native/tests/test_core_capture.cpp, lines: [23, 32]}
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [15, 23]}
+      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [16, 24]}
     keys:
       - {key: "5d7c7aa87604885f", places: [0, 1]}
     category: existing
@@ -3528,8 +3510,8 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [272, 276]}
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [301, 305]}
+      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [322, 326]}
+      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [351, 355]}
     keys:
       - {key: "7b158a56a671156c", places: [0, 1]}
     category: existing
@@ -9837,8 +9819,8 @@ groups:
   - kind: exact
     tokens: 62
     places:
-      - {file: tools/tests/test_package_linux.py, lines: [240, 244]}
-      - {file: tools/tests/test_package_linux.py, lines: [258, 262]}
+      - {file: tools/tests/test_package_linux.py, lines: [239, 243]}
+      - {file: tools/tests/test_package_linux.py, lines: [257, 261]}
     keys:
       - {key: "f624cc9a7f955166", places: [0, 1]}
     category: existing

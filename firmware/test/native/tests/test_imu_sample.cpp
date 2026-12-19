@@ -2,13 +2,13 @@
 
 #include "core/instance.hpp"
 #include "drivelink/protocol/gen/type_imu_bno055.hpp"
+#include "instance_record.hpp"
 #include "mod_imu_bno055/divisors.hpp"
 #include "mod_imu_bno055/sample_status.hpp"
 
 #include <array>
 #include <cstdint>
 #include <limits>
-#include <memory>
 
 // The IMU sample status and per-axis divisors shared by the IMU models
 // (imu_i2c D-26).
@@ -20,22 +20,6 @@ namespace d = defs::imu_bno055;
 using mod_imu_bno055::AxisDivisorRow;
 using mod_imu_bno055::AxisDivisors;
 using mod_imu_bno055::SampleStatus;
-
-/// A record for imu.bno055 with its defaults in the shadow, as the core makes one.
-std::unique_ptr<core::detail::InstanceRecord> makeRecord()
-{
-    auto r = std::make_unique<core::detail::InstanceRecord>();
-    r->desc = &d::kDesc;
-    r->type_id = d::kTypeId;
-    r->instance = 0;
-    const size_t n = d::kDesc.items.size();
-    r->bindings = std::make_unique<core::detail::Binding[]>(n);
-    r->shadow = std::make_unique<uint32_t[]>(n);
-    for (size_t i = 0; i < n; ++i) {
-        r->shadow[i] = d::kDesc.items[i].kind == defs::ItemKind::Param ? d::kDesc.items[i].default_bits : 0U;
-    }
-    return r;
-}
 
 void setBoot(core::detail::InstanceRecord &r, uint16_t id, float value)
 {
@@ -50,6 +34,10 @@ const void *boundTo(const core::detail::InstanceRecord &r, uint16_t id)
     REQUIRE(i != core::detail::kNoItem);
     return r.bindings[i].ptr;
 }
+
+constexpr std::array<uint16_t, 3> kAccelIds{d::kCalibrationAccelScaleX, d::kCalibrationAccelScaleY,
+                                            d::kCalibrationAccelScaleZ};
+constexpr std::array<uint16_t, 3> kMagIds{d::kCalibrationMagScaleX, d::kCalibrationMagScaleY, d::kCalibrationMagScaleZ};
 
 struct TwoFields {
     std::array<float, 3> a{}, b{};
@@ -105,7 +93,7 @@ TEST_CASE("Sample status: the read midpoint")
 
 TEST_CASE("Axis divisors: each axis binds its own param and divides its own value")
 {
-    auto rec = makeRecord();
+    auto rec = test_record::make(d::kDesc, 0);
     setBoot(*rec, d::kCalibrationGyroScaleX, 2.0F);
     setBoot(*rec, d::kCalibrationGyroScaleY, 4.0F);
     setBoot(*rec, d::kCalibrationGyroScaleZ, 8.0F);
@@ -125,15 +113,12 @@ TEST_CASE("Axis divisors: each axis binds its own param and divides its own valu
 
 TEST_CASE("Axis divisors: a table binds and applies each row to its own field")
 {
-    auto rec = makeRecord();
+    auto rec = test_record::make(d::kDesc, 0);
     setBoot(*rec, d::kCalibrationAccelScaleX, 10.0F);
     setBoot(*rec, d::kCalibrationMagScaleZ, 0.5F);
     core::InstanceContext ctx(*rec);
 
-    constexpr std::array<AxisDivisorRow<TwoFields>, 2> table{{
-        {&TwoFields::a, {d::kCalibrationAccelScaleX, d::kCalibrationAccelScaleY, d::kCalibrationAccelScaleZ}},
-        {&TwoFields::b, {d::kCalibrationMagScaleX, d::kCalibrationMagScaleY, d::kCalibrationMagScaleZ}},
-    }};
+    constexpr std::array<AxisDivisorRow<TwoFields>, 2> table{{{&TwoFields::a, kAccelIds}, {&TwoFields::b, kMagIds}}};
     std::array<AxisDivisors, 2> divisors;
     REQUIRE(mod_imu_bno055::bindAxisDivisors(ctx, table, divisors));
     CHECK(boundTo(*rec, d::kCalibrationAccelScaleY) == &divisors[0].value[1]);
@@ -148,5 +133,5 @@ TEST_CASE("Axis divisors: a table binds and applies each row to its own field")
 
     // A repeated bind of the same param is refused.
     AxisDivisors again;
-    CHECK_FALSE(again.bind(ctx, {d::kCalibrationAccelScaleX, d::kCalibrationAccelScaleY, d::kCalibrationAccelScaleZ}));
+    CHECK_FALSE(again.bind(ctx, kAccelIds));
 }

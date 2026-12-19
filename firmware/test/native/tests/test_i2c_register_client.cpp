@@ -70,6 +70,22 @@ struct ScriptedInit {
     }
 };
 
+/// A client bound to a scripted bus at `kAddress`.
+struct ClientRig {
+    ScriptedRegisters bus;
+    mod_bus::I2cRegisterClient client;
+    ClientRig() { client.bind(bus, kAddress); }
+
+    /// The bus saw exactly one transfer, to `kAddress`, with this shape.
+    void checkOneTransfer(const std::vector<uint8_t> &tx, size_t rx_bytes) const
+    {
+        REQUIRE(bus.transfers.size() == 1);
+        CHECK(bus.transfers[0].address == kAddress);
+        CHECK(bus.transfers[0].tx == tx);
+        CHECK(bus.transfers[0].rx_bytes == rx_bytes);
+    }
+};
+
 } // namespace
 
 TEST_CASE("Register client start: an attach error reports the bus stage and runs no init")
@@ -151,22 +167,17 @@ TEST_CASE("Register client start: the stage init reports passes through")
 
 TEST_CASE("Register client: a write carries the register byte first")
 {
-    ScriptedRegisters bus;
-    mod_bus::I2cRegisterClient client;
-    client.bind(bus, kAddress);
+    ClientRig rig;
     const std::array<uint8_t, 2> payload{0x11, 0x22};
-    CHECK(client.write(0x3D, payload) == 0);
-    REQUIRE(bus.transfers.size() == 1);
-    CHECK(bus.transfers[0].address == kAddress);
-    CHECK(bus.transfers[0].tx == std::vector<uint8_t>{0x3D, 0x11, 0x22});
-    CHECK(bus.transfers[0].rx_bytes == 0);
+    CHECK(rig.client.write(0x3D, payload) == 0);
+    rig.checkOneTransfer({0x3D, 0x11, 0x22}, 0);
 }
 
 TEST_CASE("Register client: a write takes up to 22 payload bytes")
 {
-    ScriptedRegisters bus;
-    mod_bus::I2cRegisterClient client;
-    client.bind(bus, kAddress);
+    ClientRig rig;
+    auto &bus = rig.bus;
+    auto &client = rig.client;
     std::array<uint8_t, mod_bus::kMaxRegisterWriteBytes + 1> payload{};
     for (size_t i = 0; i < payload.size(); ++i) {
         payload[i] = static_cast<uint8_t>(i + 1);
@@ -186,17 +197,12 @@ TEST_CASE("Register client: a write takes up to 22 payload bytes")
 
 TEST_CASE("Register client: a read sends one select byte and reads after it")
 {
-    ScriptedRegisters bus;
-    mod_bus::I2cRegisterClient client;
-    client.bind(bus, kAddress);
+    ClientRig rig;
     std::array<uint8_t, 3> out{};
-    CHECK(client.read(0x08, out) == 0);
-    REQUIRE(bus.transfers.size() == 1);
-    CHECK(bus.transfers[0].address == kAddress);
-    CHECK(bus.transfers[0].tx == std::vector<uint8_t>{0x08});
-    CHECK(bus.transfers[0].rx_bytes == 3);
+    CHECK(rig.client.read(0x08, out) == 0);
+    rig.checkOneTransfer({0x08}, 3);
     CHECK(out == std::array<uint8_t, 3>{0xA0, 0xA1, 0xA2});
 
-    client.delayMs(7);
-    CHECK(bus.delays == std::vector<uint32_t>{7});
+    rig.client.delayMs(7);
+    CHECK(rig.bus.delays == std::vector<uint32_t>{7});
 }

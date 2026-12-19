@@ -82,6 +82,12 @@ docs.
   drivers and `fake_imu_bus` at `mod_bus::RegisterDevice`. Move
   `sample_status` and `divisors` into `mod_imu_i2c` with the rest of the
   component.
+- From I1: each model driver starts through `mod_bus::startRegisterClient`
+  with its own init callable (the module still calls `ctx.fail`), and
+  declares its divisors as an `AxisDivisorRow` table, bound with
+  `bindAxisDivisors` and applied with `applyAxisDivisors`. The BNO055
+  table's rows are an accepted `coincidental` dup group; a second model's
+  table may need the same.
 
 ---
 
