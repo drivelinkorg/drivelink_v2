@@ -4,6 +4,8 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-19 | HIL bare | 20261219-171720-3fc8a84, 3fc8a84, 13003b000251353036343835 on COM10, normal f15cd2ec7c5fed5f | pass (2 pass). Normal image and layout restored. Evidence: C:/hil/state/20261219-171720-3fc8a84/report.json |
+| 2026-12-19 | HIL bare | 20261219-170646-3fc8a84, 3fc8a84, 1cdbd446ff38 on COM3, normal 46e383680393f095 | pass (3 pass). Normal image and layout restored. Evidence: C:/hil/state/20261219-170646-3fc8a84/report.json |
 | 2026-12-19 | HIL bare | 20261219-093839-7c8708d, 7c8708d, 13003b000251353036343835 on COM10, normal 39396bfc495206aa | pass (7 pass). Minimum free stack 1976 B. Normal image and layout restored. Evidence: C:/hil/state/20261219-093839-7c8708d/report.json |
 | 2026-12-19 | HIL bare-bench | 20261219-091923-7c8708d, 7c8708d, 1cdbd446ff38 on COM3, normal 4fa3161a7a6a98e3, bench fe8029f97aaa6e59 | pass (1 deferred, 27 pass). Minimum free stack 1528 B. Normal image and layout restored. Evidence: C:/hil/state/20261219-091923-7c8708d/report.json |
 | 2026-12-19 | H723 conformance | `h723_conformance.py` on COM10 (`13003b000251353036343835`, installed `50c40df9601a0ed4`) | pass (5 pinless tested, 6 excluded, 5 GPIO skipped, 1 unregistered; layout restored). Evidence: `C:/hil/state/h723-conformance-fix-20261219.json` |
