@@ -1,11 +1,14 @@
-dup gate: 4 copy groups; 1 new, 1 grown, 1 stale, 1 out of date, 1 known; 1 near-miss groups reported
-Each line: places (file:lines, * = a new place of a known copy) ~ ..., kind, tokens, state [baseline category]. Cross-component copies usually belong in a shared library.
+dup gate: 4 copy groups; 1 new, 1 grown, 1 stale, 1 out of date, 1 known; 1 near-miss and 1 semantic groups reported
+Each line: places (file:lines, * = a new place of a known copy) ~ ..., kind, tokens, ~similarity and method (near-miss and semantic), state [baseline category]. Cross-component copies usually belong in a shared library; reported copies are never gated.
 
 ## cross-component: fw/core ~ fw/drv
-  fw/core/a.cpp:50-70 ~ fw/drv/g.cpp:20-41  gap 90t  reported
+  fw/core/a.cpp:50-70 ~ fw/drv/g.cpp:20-41  similar 90t ~0.91 gap  reported
 
 ## cross-component: fw/core ~ fw/drv ~ host/gui
   fw/core/c.cpp:1-10 ~ fw/drv/d.cpp:5-14 ~ host/gui/e.qml:7-16  renamed 95t  grown [existing]
+
+## cross-component: fw/core ~ host/gui
+  fw/core/b.cpp:40-60 ~ host/gui/e.qml:30-55  semantic 140t ~0.72  reported
 
 ## fw/core
   fw/core/a.cpp:10-20 ~ fw/core/b.cpp:30-40  exact 80t  known [coincidental]

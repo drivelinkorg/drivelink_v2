@@ -31,6 +31,7 @@
 // live write, at 0). Boot and close write nothing back (a reboot restores the
 // saved mode; a lost link says the mode may still be set).
 #include "connection_internal.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/registry.hpp>
 #include <QFileInfo>
 #include <QPointer>
@@ -38,11 +39,7 @@
 namespace drivelink::gui {
 namespace {
 namespace defs=protocol::defs;
-const ModelItem *findTuneItem(const DeviceSnapshot &s,const Ref &r) {
-    const auto t=s.types.find(r.type);if(t==s.types.end()) {return nullptr;}
-    const auto i=t->second.items.find(r.item);return i==t->second.items.end()?nullptr:&i->second;
-}
-bool hasFlag(const ItemDescriptor &d,defs::ItemFlag f) {return (d.flags&uint16_t(f))!=0;}
+using util::itemOf, util::flag;
 }
 
 void LocalConnection::setupTune() {
@@ -62,7 +59,7 @@ void LocalConnection::setupTune() {
         if(!refs.empty() && m_snapshot) {
             QStringList parts;
             for(size_t i=0;i<refs.size() && i<bits.size();++i) {
-                const auto *item=findTuneItem(*m_snapshot,refs[i]);
+                const auto *item=itemOf(*m_snapshot,refs[i]);
                 const auto *entry=anyEntry(*m_snapshot,{refs[i].type,refs[i].instance});
                 if(item && entry) {
                     parts<<QStringLiteral("%1.%2 to %3").arg(QString::fromStdString(entry->instance.label),
@@ -82,7 +79,7 @@ void LocalConnection::setupTune() {
     hooks.start=[this] {startTuneRun();};
     hooks.stop=[this] {stopTuneRun();};
     hooks.cancel=[this] {cancelTuneRun();};
-    hooks.armEpoch=[this]()->uint64_t {return m_ownArm && armState()==1?m_armEpoch:0;};
+    hooks.armEpoch=[this] {return ownArmEpoch();};
     hooks.autoBlocked=[this] {return m_page==QLatin1String("tune")?QString():tr("Tune is not shown");};
     m_tune.setHooks(std::move(hooks));
     IdentifyView::Hooks identify;
@@ -94,7 +91,7 @@ void LocalConnection::setupTune() {
     };
     identify.start=[this] {startIdentify();};
     identify.stop=[this] {stopTuneRun();};
-    identify.armEpoch=[this]()->uint64_t {return m_ownArm && armState()==1?m_armEpoch:0;};
+    identify.armEpoch=[this] {return ownArmEpoch();};
     identify.apply=[this](const ResolvedGains &set,const QString &note) {return m_tune.applyGains(set,note);};
     identify.applyBlocked=[this] {return m_tune.applyBlocked();};
     m_tune.identifyView().setHooks(std::move(identify));
@@ -154,15 +151,15 @@ void LocalConnection::tuneWriteEx(std::vector<Ref> refs,std::vector<uint32_t> bi
     if(blocked.isEmpty() && m_expectReboot) {blocked=tr("The device is rebooting");}
     const InstanceKey instance{refs.front().type,refs.front().instance};
     for(const auto &ref:refs) {
-        const auto *item=findTuneItem(*m_snapshot,ref);
+        const auto *item=itemOf(*m_snapshot,ref);
         if(blocked.isEmpty() && (!item || item->descriptor.kind!=ItemKind::Param || InstanceKey{ref.type,ref.instance}!=instance)) {
             blocked=tr("Not a param of this instance");
         }
         if(!blocked.isEmpty()) {break;}
         const auto &d=item->descriptor;
         // Tune writes live values only: never a staged (reboot) param.
-        if(hasFlag(d,defs::ItemFlag::RebootRequired) || hasFlag(d,defs::ItemFlag::ReadOnly)) {blocked=tr("Not a live param");}
-        else if((armState()==1 || m_arming) && hasFlag(d,defs::ItemFlag::LockedWhileArmed)) {blocked=tr("Locked while armed; disarm first");}
+        if(flag(d,defs::ItemFlag::RebootRequired) || flag(d,defs::ItemFlag::ReadOnly)) {blocked=tr("Not a live param");}
+        else if((armState()==1 || m_arming) && flag(d,defs::ItemFlag::LockedWhileArmed)) {blocked=tr("Locked while armed; disarm first");}
     }
     if(!blocked.isEmpty()) {return fail(blocked);}
     auto c=m_context;auto session=c?c->getSession():nullptr;
@@ -171,8 +168,7 @@ void LocalConnection::tuneWriteEx(std::vector<Ref> refs,std::vector<uint32_t> bi
     // The same path as Layout's live writes (user decisions 2026-11-18): an
     // instance this GUI commands goes to 0 for the write, its queued values
     // discarded first, and its group sends a fresh frame when it ends.
-    const bool commanded=m_command.commands(instance.first,instance.second);
-    if(commanded) {discardCommands(instance.first,instance.second);m_command.beginWrite(instance.first,instance.second);}
+    const bool commanded=holdCommands(instance.first,instance.second);
     const QPointer<LocalConnection> self(this);
     try {
         Client(*session).async([refs,bits](Client &client) {return client.set(refs,bits);},
@@ -191,7 +187,7 @@ void LocalConnection::tuneWriteEx(std::vector<Ref> refs,std::vector<uint32_t> bi
                 // One change line per param: a drag replaces its own line.
                 const auto *entry=anyEntry(*snapshot,instance);
                 for(size_t i=0;i<refs.size();++i) {
-                    const auto *item=findTuneItem(*snapshot,refs[i]);
+                    const auto *item=itemOf(*snapshot,refs[i]);
                     if(!entry || !item) {continue;}
                     const auto key=itemKey(refs[i].type,refs[i].instance,refs[i].item);
                     const auto applied=i<result->values.size()?result->values[i]:bits[i];
@@ -243,8 +239,7 @@ void LocalConnection::startTuneRun() {
     run.elapsed.start();
     // The controller takes no manual command during the run; its value group
     // sends 0 for it until the signal ends (then a fresh frame).
-    run.holding=m_command.commands(key.first,key.second);
-    if(run.holding) {discardCommands(key.first,key.second);m_command.beginWrite(key.first,key.second);}
+    run.holding=holdCommands(key.first,key.second);
     m_tuneRun=std::move(run);
     m_tune.setPhase(TuneView::Phase::Starting,tr("Starting run %1").arg(m_tune.run()["next"].toInt()));
     startTuneChain();
@@ -265,8 +260,7 @@ void LocalConnection::startIdentify() {
     run.generation=m_snapshot->generation;run.loop=setup->run.controller.loop;run.serial=++m_tuneSerial;
     run.elapsed.start();
     // The controller stays at 0 from now until the mode is written back.
-    run.holding=m_command.commands(key.first,key.second);
-    if(run.holding) {discardCommands(key.first,key.second);m_command.beginWrite(key.first,key.second);}
+    run.holding=holdCommands(key.first,key.second);
     m_tuneRun=std::move(run);
     m_tune.setIdentifying(true);
     const auto &mode=setup->mode;

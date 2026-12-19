@@ -2,6 +2,7 @@
 #include "device_models.hpp"
 #include "layout_model.hpp"
 #include "monitor_model.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/registry.hpp>
 #include <drivelink/protocol/gen/type_loop.hpp>
 #include <QCoreApplication>
@@ -13,26 +14,12 @@ namespace drivelink::gui {
 namespace defs=protocol::defs;
 namespace loopdefs=protocol::defs::loop;
 namespace {
-QString tr(const char *text) { return QCoreApplication::translate("DriveLink", text); }
-QString str(const std::string &s) { return QString::fromStdString(s); }
-const ModelType *typeOf(const DeviceSnapshot &s, uint8_t type) {
-    const auto it=s.types.find(type);return it==s.types.end()?nullptr:&it->second;
-}
-const LoopInfo *runningLoop(const DeviceSnapshot &s, uint8_t id) {
-    const auto it=std::find_if(s.info.loops.begin(),s.info.loops.end(),[&](const LoopInfo &l){return l.id==id;});
-    return it==s.info.loops.end()?nullptr:&*it;
-}
+using util::tr, util::str, util::typeOf, util::itemsOf, util::runningLoop, util::signalNamed;
 // The loop an instance runs in; a loop instance's statistics belong to its own id.
 std::optional<uint8_t> loopOf(const DeviceSnapshot &s, InstanceKey k) {
     if(k.first==defs::kLoopTypeId) {return k.second;}
     if(const auto *c=configuredEntry(s,k)) {return c->instance.loop;}
     return std::nullopt;
-}
-const ModelItem *signalNamed(const ModelType &type, const std::string &name) {
-    for(const auto &[id,item]:type.items) {
-        if(item.descriptor.kind==ItemKind::Signal && item.descriptor.name==name) {return &item;}
-    }
-    return nullptr;
 }
 // The generated `<source>.value` / `<source>.age_us` signals of a type.
 std::set<uint16_t> generatedSignals(const ModelType &type) {
@@ -275,9 +262,7 @@ QString actionBlock(const DeviceSnapshot &s, InstanceKey k, const ItemDescriptor
 }
 QVariantList actionRows(const DeviceSnapshot &s, InstanceKey k, bool armed, const QString &common, bool anotherRunning) {
     QVariantList rows;
-    const auto *type=typeOf(s,k.first);
-    if(!type) {return rows;}
-    for(const auto &[id,item]:type->items) {
+    for(const auto &[id,item]:itemsOf(s,k.first)) {
         const auto &d=item.descriptor;
         if(d.kind!=ItemKind::Action) {continue;}
         QVariantList args,results;

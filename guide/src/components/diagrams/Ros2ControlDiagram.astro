@@ -1,4 +1,5 @@
 ---
+import DiagramCanvas from './DiagramCanvas.astro';
 ---
 
 <figure class="dl-diagram not-content">
@@ -9,27 +10,7 @@
     role="img"
     aria-label="ROS 2 control and diagnostics integration with DriveLink: Teleop or Nav2 publishes TwistStamped /cmd_vel with 0.25 s timeout to diff_drive_controller (/odom), alongside joint_state_broadcaster (/joint_states) and imu_sensor_broadcaster (/imu) inside controller_manager at 100 Hz; drivelink_hardware/DriveLinkSystem holds the agent control lease (client_kind=Ros) over local TCP port 47620, while drivelink_diagnostics runs in parallel as an observer publishing /diagnostics at 5 Hz and serving ~/ack_fault and ~/recover; drivelink-agent bridges UART0 to the ESP32-S3 running 1000 Hz control and 100 Hz sensor loops"
   >
-    <defs>
-      <pattern id="ros-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
-      </pattern>
-      <marker id="ros-arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-cyan-stroke)" />
-      </marker>
-      <marker id="ros-arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-violet-stroke)" />
-      </marker>
-      <marker id="ros-arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-emerald-stroke)" />
-      </marker>
-      <marker id="ros-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-amber-stroke)" />
-      </marker>
-    </defs>
-
-    <!-- Dot-grid canvas -->
-    <rect x="0" y="0" width="780" height="370" rx="10" fill="var(--dg-canvas)" />
-    <rect x="0" y="0" width="780" height="370" rx="10" fill="url(#ros-dots)" />
+    <DiagramCanvas prefix="ros" arrows={['cyan', 'violet', 'emerald', 'amber']} width={780} height={370} />
 
     <!-- Top header -->
     <text x="20" y="23" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">ROS 2 CONTROL &amp; DIAGNOSTICS STACK</text>

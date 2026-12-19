@@ -248,6 +248,16 @@ class PicoSdkToolchainTest(unittest.TestCase):
                 with self.assertRaisesRegex(config.Unavailable, 'setup_windows.py pico'):
                     toolchains.pico_sdk_env()
 
+    def test_the_version_file_must_name_all_three_pinned_parts(self):
+        major, minor, patch = config.PICO_SDK_VERSION.split('.')
+        lines = [f'set(PICO_SDK_VERSION_MAJOR {major})', f'set(PICO_SDK_VERSION_MINOR {minor})',
+                 f'set(PICO_SDK_VERSION_REVISION {patch})']
+        self.assertTrue(toolchains.pico_sdk_version_matches('\n'.join(lines)))
+        for missing in range(3):
+            with self.subTest(missing=missing):
+                self.assertFalse(toolchains.pico_sdk_version_matches('\n'.join(lines[:missing] + lines[missing + 1:])))
+        self.assertFalse(toolchains.pico_sdk_version_matches(''))
+
 
 class GuideToolchainTest(unittest.TestCase):
     def test_guide_requires_node_npm_and_installed_modules(self):

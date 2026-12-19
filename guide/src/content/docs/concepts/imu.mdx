@@ -7,7 +7,7 @@ If you’re deciding whether to add a sensor, this page explains what an IMU add
 
 An **inertial measurement unit** (IMU) measures motion. The reference BNO055 combines an accelerometer, a gyroscope, and a magnetometer. It uses their readings to estimate its orientation, or which way it faces. A wheel encoder still measures the wheel’s own rotation.
 
-The ESP reads the BNO055 over **I²C**, a two-wire connection with a data wire and a clock wire. How you mount the sensor determines which direction each of its axes points.
+The board reads the BNO055 over **I²C**, a two-wire connection with a data wire and a clock wire. In your layout, a `bus.i2c` instance owns the I²C pins, hardware unit, clock speed, and transfer timeout, and `imu.bno055` wires to that bus with its 7-bit address (`0x28` by default). An I²C [aux controller](/drivelink_v2/concepts/aux-controller/) on the same loop can share the same `bus.i2c` instance at a different address. How you mount the sensor determines which direction each of its axes points.
 
 **Calibration** lets the sensor learn corrections. The app shows system, gyroscope, accelerometer, and magnetometer levels from 0 to 3. The saved profile belongs to that sensor and its mounting. Check the readings again if you move it or change nearby metal or magnetic parts.
 

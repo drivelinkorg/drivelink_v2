@@ -85,41 +85,11 @@ T.Dialog {
             spacing: Theme.space8
             visible: children.length > 0
         }
-        T.CheckBox {
+        DLCheckBox {
             id: confirmation
             objectName: "confirmation"
             visible: control.confirmationText.length > 0
             text: control.confirmationText
-            spacing: Theme.space8
-            padding: 0
-            font: Theme.fontBodyDefault
-            implicitWidth: implicitContentWidth + leftPadding + rightPadding
-            implicitHeight: 20
-            leftPadding: indicator.width + spacing
-
-            indicator: Rectangle {
-                y: (confirmation.height - height) / 2
-                implicitWidth: Theme.sizeIconSm
-                implicitHeight: Theme.sizeIconSm
-                radius: Theme.radiusSm
-                color: confirmation.checked ? Theme.accentDefault : Theme.bgField
-                border.width: confirmation.checked ? 0 : Theme.borderWidth
-                border.color: Theme.borderStrong
-
-                DLIcon {
-                    anchors.centerIn: parent
-                    visible: confirmation.checked
-                    name: "check"
-                    size: 12
-                    color: Theme.textOnAccent
-                }
-            }
-            contentItem: Text {
-                verticalAlignment: Text.AlignVCenter
-                text: confirmation.text
-                font: confirmation.font
-                color: Theme.textPrimary
-            }
         }
         Item {
             width: parent.width

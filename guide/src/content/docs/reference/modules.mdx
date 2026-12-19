@@ -18,18 +18,18 @@ The tables list every type DriveLink defines. A board offers only some of them, 
 | --- | --- | --- | --- |
 | `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock` | Yes | Yes | Yes |
 | `controller.cascade_pid` | Yes | Yes | Yes |
-| `actuator.pwm_dir`, `feedback.quadrature`, `imu.bno055` | Yes | No | No |
-| `actuator.servo_pwm` | Yes | No | Yes |
-| `bus.spi`, `bus.i2c` | Yes | No | No |
-| `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | Yes | No | Yes |
+| `actuator.pwm_dir`, `feedback.quadrature`, `imu.bno055` | Yes | Yes | No |
+| `actuator.servo_pwm` | Yes | Yes | Yes |
+| `bus.spi`, `bus.i2c` | Yes | Yes | No |
+| `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | Yes | Yes | Yes |
 | `bus.sim` | No | No | Yes |
 
 The virtual device offers the same types whatever board its `--board` option names. The two ESP32-S3 aux board variants (aux on SPI, aux on I²C) run the aux controller's own firmware. They talk only to the main board, never to the app, so they have no column here.
 
 <Incomplete>
-**Works today:** the ESP32-S3 offers the bus, `link.aux` and aux types, and drives an ESP32-S3 aux controller over SPI or I²C on the bench. The virtual device simulates aux controllers. See [Aux controller](/drivelink_v2/concepts/aux-controller/).
+**Works today:** both the ESP32-S3 DevKitC-1 and the WeAct MiniSTM32H723 offer all hardware, bus, `link.aux` and aux module types, and drive an ESP32-S3 aux controller over SPI or I²C on the bench. The virtual device simulates aux controllers. See [Aux controller](/drivelink_v2/concepts/aux-controller/) and [STM32H723](/drivelink_v2/reference/h723/).
 
-**Not yet:** aux controller firmware is not in the downloads, and the WeAct MiniSTM32H723 offers only the mock types and `controller.cascade_pid`.
+**Not yet:** downloadable firmware for aux controllers and the WeAct MiniSTM32H723 (both build from source today), and powered-motor sign-off on aux controller outputs.
 </Incomplete>
 
 ## Flags

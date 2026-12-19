@@ -9,8 +9,10 @@
 #include "mod_motor/interfaces.hpp"
 #include "mod_mock/modules.hpp"
 #include "pid_kernel.hpp"
+#include "pid_binding_check.hpp"
 #include "drivelink/protocol/core_codec.hpp"
 #include "drivelink/protocol/gen/type_actuator_mock.hpp"
+#include "drivelink/protocol/gen/type_controller_cascade_pid.hpp"
 #include "drivelink/protocol/gen/type_feedback_mock.hpp"
 #include <cmath>
 #include <cstring>
@@ -96,6 +98,31 @@ TEST_CASE("Cascade PID kernel tracks output without kick and recovers from satur
     CHECK(p.compute(0,0,0,1)==0);
     p.reset(); CHECK(p.i==0); CHECK(p.d==0);
     p.kp=p.ki=p.kd=0; CHECK(p.compute(0,100,.001F,1)==0);
+}
+TEST_CASE("Cascade PID binds each gain and telemetry signal to its own field") {
+    namespace cp = defs::controller_cascade_pid;
+    constexpr auto type = cp::kTypeId;
+    Motor f;
+    const auto check = [&](uint16_t kp, uint16_t error) {
+        const auto *k = static_cast<const pid::Kernel *>(pid_binding::storage(f.c, type, kp));
+        pid_binding::check(f.c, type, kp, {&k->kp, &k->ki, &k->kd, &k->cutoff});
+        // i_term and integrator are one field of the kernel.
+        pid_binding::check(f.c, type, error, {&k->error, &k->p, &k->i, &k->d, &k->i});
+    };
+    check(cp::kVelKp, cp::kVelError);
+    check(cp::kPosKp, cp::kPosError);
+    // Which kernel is velocity's and which is position's shows in a step.
+    f.set(type, cp::kMode, 2); // position
+    f.arm();
+    REQUIRE(f.send(0, 0, 1.5F)); f.tick(3);
+    const float pos_error = f.get(type, cp::kPosError), vel_error = f.get(type, cp::kVelError);
+    REQUIRE(pos_error > 1.F);
+    CHECK(pos_error == doctest::Approx(1.5F - f.get(type, cp::kPosition)));
+    CHECK(vel_error == doctest::Approx(f.get(type, cp::kVelocityTarget) - f.get(type, cp::kVelocity)));
+    CHECK(f.get(type, cp::kPosPTerm) == doctest::Approx(3.F * pos_error));
+    CHECK(f.get(type, cp::kVelPTerm) == doctest::Approx(.12F * vel_error));
+    CHECK(f.get(type, cp::kVelITerm) != 0); CHECK(f.get(type, cp::kVelITerm) == f.get(type, cp::kVelIntegrator));
+    CHECK(f.get(type, cp::kPosITerm) != 0); CHECK(f.get(type, cp::kPosITerm) == f.get(type, cp::kPosIntegrator));
 }
 TEST_CASE("Testgen receipts activate switched controller modes without feeding watchdog") {
     Motor f; f.arm();

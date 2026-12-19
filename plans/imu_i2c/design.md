@@ -1,0 +1,283 @@
+# IMU I2C (MPU6050) — Design
+
+[Roadmap](roadmap.md) · [Status](status.md) · [Decisions](decisions.md) ·
+[Workflow](workflow.md).
+
+DriveLink gains MPU6050 support by turning the BNO055 IMU type into one I2C
+IMU type with a `model` setting (D-3). The MPU6050 driver is our own (D-1).
+Orientation for the MPU6050 comes from a shared software fusion component
+built on x-io Fusion (D-10, D-11). The work also replaces the IMU mock with
+register-level simulated sensors on vdev (D-5, D-23).
+
+Out of scope: the DMP (D-2), the auxiliary I2C master and an external
+magnetometer, data-ready and motion interrupts, low-power modes, other
+InvenSense dies (later `model` values, D-12), an MPU6050 on the aux
+controller (it has no I2C master), and a fixture emulator (D-21).
+
+---
+
+## 1. Where we start (main at 264d07d)
+
+- **The BNO055 module** (`firmware/components/mod_imu_bno055/`, 580 lines):
+  - `driver.cpp` is a pure register driver over the blocking `Bus`
+    interface (`include/mod_imu_bno055/bus.hpp`);
+  - `module.cpp` adapts it to `mod_bus::I2cRegisters`. Its `start()`
+    resolves the `bus` ref, claims the address, initializes, retries once
+    after `recoverStartupFault()`, and rolls back on failure. Its tick
+    ages, reads, scales and publishes, or raises `ReadFailed`;
+  - `state.cpp` holds the sample bookkeeping and the calibration codec,
+    shared with `imu.mock` (`mod_mock/src/modules.cpp`).
+- **The contract** is in [docs/protocol/imu.md](../../docs/protocol/imu.md):
+  - the type is `realtime: forbidden`;
+  - `InitFailed` blocks ARM, `ReadFailed` is a latched warning;
+  - a sensor reset needs a reboot;
+  - calibration and divisors are persistent params.
+- **`bus.i2c`** (`mod_bus/src/bus_i2c.cpp`) owns the unit, pins, clock and
+  timeout, and one address table:
+  - valid addresses are 0x08–0x77 except 0x39
+    (`priv_include/hardware_bus_logic.hpp`);
+  - `attachRegisters(address, bytes)` budgets one 1-byte register selection
+    and `bytes` read per tick;
+  - the bus raises `BusOverloaded`, which blocks ARM, when the attached
+    estimates exceed half the remaining period. An estimate is
+    `9·(tx+rx+2)+3` bits plus 130 µs.
+- **Backends:** the S3 uses the IDF 5.5.2 `i2c_master` driver, with waits
+  rounded up to 10 ms ticks plus one. The H723 uses its own interrupt-driven
+  I2C v2 driver at 100–400 kHz.
+- **Consumers:**
+  - no firmware controller consumes the IMU;
+  - the ROS plugin maps `orientation.*`, `angular_velocity.*` and
+    `linear_acceleration.*` to `quaternion.*`, `gyro.*` and `accel.*` by
+    name (`host/ros/drivelink_hardware/README.md`);
+  - it refuses only items that don't exist.
+- **Saved layouts drop unknown type ids** on the next SAVE
+  (`firmware/components/core/README.md`, boot step 2).
+- **Descriptor overrides** are per board and type, never per instance.
+
+## 2. The combined type `imu.i2c` (D-3, D-4, D-8)
+
+- **Identity.** Type 48 keeps its id and every item id. It is renamed from
+  `imu.bno055` to `imu.i2c`, and its diagnostic source is renamed with it.
+- **New params:**
+  - `model`: an enum, `bno055` (the default) and `mpu6050` from I3,
+    `reboot_required`;
+  - the MPU6050 items: gyro range, accel range, DLPF, sample-rate divider
+    (`reboot_required`, D-15), gyro bias and accel offset (live, D-13).
+
+  New items take free ids: params from 102, signals from 288, actions from
+  774. The exact ids are chosen in I3. Param ids 1, 2, 4, 5 and 7 are
+  retired only in a YAML comment today; I2 adds `retired: true` entries
+  for them so the generator refuses their reuse.
+- **`address`** widens to cover 0x28, 0x29, 0x68 and 0x69. `start()`
+  checks the address against the model and fails `InitFailed` at the bus
+  stage otherwise.
+- **Items of the other model:**
+  - params are stored and ignored;
+  - actions are refused with the new wire Detail `WrongModel` before any
+    bus access;
+  - item descriptions name the model they apply to.
+- **Signals:** unchanged. The MPU6050 fills `accel.*`, `gyro.*`,
+  `temperature` (i32 °C, rounded like the BNO055), `valid`,
+  `sample_age_us`, `sample_count` and `available`.
+- **`available` gains bit 9, "yaw relative":**
+  - set by the MPU6050 model when fusion publishes orientation (I6);
+  - Euler, quaternion, gravity and linear acceleration (bits 0–3) stay
+    unset for the MPU6050 until I6;
+  - magnetometer and calibration-status bits stay unset for the MPU6050.
+- **Frames.** Both models publish in their native sensor frame, documented
+  per model in `imu.md`. Mounting belongs to the host (TF) (D-14).
+
+## 3. Code structure (D-7)
+
+- **I1 moves the parts both models need into one shared pure component**,
+  and the BNO055 module uses it. The name and file split are settled in
+  I1's plan.
+  - The register-bus adapter: a register write prefixed in one fixed
+    buffer, and a register-select read.
+  - The I2C client start sequence: resolve the `bus.i2c` ref, attach the
+    address with its budget, initialize, run one startup recovery and
+    retry, and detach on failure, reporting `InitFailed` with a stage.
+  - The sample bookkeeping: valid, age, count and available; publishing a
+    complete sample at the read's midpoint; raising and clearing
+    `ReadFailed`.
+  - The per-axis divisor binding and application.
+- **The I2 layout.** The component becomes `mod_imu_i2c`, with one driver
+  per model behind a small driver interface, and the module dispatches on
+  `model` at `start()`.
+- **The BNO055 calibration codec** stays BNO055-specific.
+
+## 4. MPU6050 model (D-1, D-9, D-12, D-15, D-16, D-18)
+
+- **`start()`:**
+  - a device reset with its settling delay (only in `start()`);
+  - strict WHO_AM_I = 0x68 (D-12). Otherwise `InitFailed` at the identity
+    stage, with the value read in arg1;
+  - wake with the PLL on the gyro X reference;
+  - write range, DLPF and divider from the params, then read them back.
+    A mismatch fails at the config stage.
+- **One transfer per regular tick** (D-24), as `I2cRegisters` requires
+  until D-17 lands in I7.
+- **Each tick:**
+  - one burst of 15 bytes, INT_STATUS (0x3A) to GYRO_ZOUT_L (0x48);
+  - DATA_RDY says whether a new sample arrived;
+  - the module converts to m/s², rad/s and °C, applies offsets and then
+    divisors, flags saturated raw values (±32767, −32768) and publishes;
+  - the DLPF default sits below half the factory sensor loop's rate.
+- **Recovery (D-16):**
+  - triggers: no DATA_RDY for N ticks, a config readback that doesn't
+    match, or repeated read failures. The readback takes the place of the
+    sample read on one tick about once a second (D-24);
+  - the tick then reinitializes as a state machine, one register write per
+    tick, with no sleeps;
+  - samples stay invalid until a settle time, measured on `nowUs`
+    timestamps, has passed;
+  - `Reinit` counts each attempt, and `Stalled` latches while no fresh
+    data arrives.
+- **Diagnostics (D-18):** `InitFailed` stages, `ReadFailed`,
+  `ActionFailed`, `Reinit`, `FifoOverflow` (I7), `Saturated` and
+  `Stalled`. No new ARM gate (D-19).
+  - Type 48's existing stages keep their meanings: 2 bus reference or
+    address claim, 3 BNO055 identity and config, 4 calibration restore.
+  - The MPU6050 takes new numbers: 5 identity (arg1 the WHO_AM_I value
+    read) and 6 config readback.
+- **Calibration (D-13):**
+  - the existing gyro and accel divisors apply to both models;
+  - the MPU6050 gyro bias and accel offset are params, applied in firmware;
+  - the paused `calibrate_gyro_bias` action (I7) averages while the sensor
+    is stationary, refuses on motion, and stages its result for SAVE like
+    `calibration_read`.
+
+## 5. Sampling and the FIFO (D-9, D-17)
+
+- **I3 reads one point sample per tick.**
+- **I7 adds the FIFO:**
+  - read FIFO_COUNT, then the data, so two transfers per tick;
+  - `attachRegisters` gains a transfer count (D-17);
+  - condense the samples to one published value, or feed fusion per
+    sample;
+  - detect, count and reset on overflow;
+  - reconstruct sample times from the read time and the output rate.
+- **Bus time at 400 kHz** [estimates, repo formula]:
+
+  | Read | Time per tick |
+  |---|---|
+  | 15-byte burst | ≈ 0.55 ms |
+  | BNO055 54-byte burst | ≈ 1.42 ms |
+  | FIFO at a 1 kHz output rate on a 100 Hz loop (120 B) | ≈ 3.2 ms |
+  | FIFO at 200–250 Hz on a 100 Hz loop (24–36 B), with the count read | ≈ 1.0–1.3 ms |
+
+  I7 picks the default output rate against the BusOverloaded threshold. A
+  single read is capped at `kMaxExchangeBytes` = 276.
+
+## 6. Fusion (D-10, D-11)
+
+- **A sensor-independent pure component** wraps x-io Fusion: per-instance
+  state, the 6-axis update, float.
+- **Vendoring:**
+  - x-io Fusion goes in `vendor/` unmodified;
+  - pinned in `vendor/MANIFEST` (tag, commit, SHA-256 per file);
+  - listed in both targets' `notices.json`.
+- **The MPU6050 model** feeds it each sample (each FIFO sample from I7)
+  and publishes quaternion, Euler, gravity and linear acceleration, with
+  `available` bit 9 set.
+- **Yaw** is relative and drifts with residual gyro bias. `imu.md` says
+  so, and the ROS documentation sets the orientation covariance
+  accordingly.
+- **Cost.** Expected to be small next to the I2C read [estimate]; I6
+  measures the sensor loop's `max_run_us` and the size delta.
+
+## 7. Facts and sources
+
+**Verified during planning:**
+
+| Fact | Source |
+|---|---|
+| The MPU-6050 is end-of-life; TDK recommends the ICM-42670-P | [TDK MPU-6050](https://adm.invensense.tdk.com/mpu-6050-six-axis-gyro-accelerometer), [TDK](https://adm.invensense.tdk.com/mpu-6050-not-new-design) |
+| I2C fSCL up to 400 kHz | PS-MPU-6000A-00 rev 3.3 §6.7 |
+| Reset values PWR_MGMT_1 = 0x40 (sleep) and WHO_AM_I = 0x68 | RM-MPU-6000A-00 rev 4.0 §3 (Register Map) |
+| Gyro ±250/500/1000/2000 °/s at 131/65.5/32.8/16.4 LSB/(°/s); a burst read of the sensor registers returns one sampling instant | RM rev 4.0 §4.4 (Register 27) and §4.20 (Registers 67–72) |
+| WHO_AM_I holds bits [6:1], default 0x68, and does not reflect AD0 | RM rev 4.0 §4.34 (Register 117) |
+| DMP, auxiliary I2C master and bypass mux for a third-party magnetometer | PS rev 3.3 §7.6 and §7.13 |
+| eMD 6.12 licence: proprietary, non-sublicensable, InvenSense products only, confidential, indemnity | [License.txt (modm-io copy)](https://github.com/modm-io/Invensense-eMD/blob/master/License.txt) |
+| I2Cdevlib: MIT wrapper, static `I2Cdev::readTimeout`, Arduino transports | [i2cdevlib](https://github.com/jrowberg/i2cdevlib) |
+| Linux `inv_mpu6050` is GPL-2.0-only; Zephyr `mpu6050` is Apache-2.0; esp-bsp `mpu6050` is Apache-2.0 on the legacy `driver/i2c.h` | [Linux](https://github.com/torvalds/linux/blob/master/drivers/iio/imu/inv_mpu6050/inv_mpu_core.c), [Zephyr](https://github.com/zephyrproject-rtos/zephyr/blob/main/drivers/sensor/tdk/mpu6050/mpu6050.c), [esp-bsp](https://github.com/espressif/esp-bsp/blob/master/components/mpu6050/mpu6050.c) |
+| x-io Fusion: MIT; per-instance `FusionAhrs`; 6-axis update; float; v1.3.4 (2026-12-01) | [Fusion](https://github.com/xioTechnologies/Fusion) |
+| The original x-io Madgwick code is GPL | [arduino-libraries/MadgwickAHRS](https://github.com/arduino-libraries/MadgwickAHRS) |
+
+The datasheet rows come from PS rev 3.3 and RM rev 4.0 excerpts bound into a
+third-party course PDF
+([copy](https://www.mech.tohoku-gakuin.ac.jp/rde/contents/sendai/mechatro/archive/DigiSense13/Datasheet.pdf));
+the TDK copies returned HTTP 503. I3 rechecks them against the latest
+revisions.
+
+**To verify** (workflow.md, Facts to check), against the latest revisions
+PS rev 3.4 and RM rev 4.2:
+- accel ±2/4/8/16 g at 16384/8192/4096/2048 LSB/g;
+- temperature = TEMP_OUT/340 + 36.53 °C;
+- sample rate = gyro output rate / (1 + SMPLRT_DIV), with the gyro at 8 kHz
+  with the DLPF off and 1 kHz with it on;
+- the DLPF table;
+- a 1024-byte FIFO;
+- gyro start-up time;
+- whether reading INT_STATUS clears DATA_RDY;
+- the self-test limits.
+
+## 8. Simulation and the mock (D-5, D-23)
+
+- **Why.** The host tests need an IMU on vdev: the GUI calibration panel,
+  the ROS harness and integration tests, `imu_smoke.py`,
+  `installed_gui_smoke.py`, `ros_state_check.py --mock` and conformance.
+  Today that is `imu.mock`, which tests the contract and plumbing but no
+  driver or bus code.
+- **How (I4).** vdev registers the real `bus.i2c` and `imu.i2c`:
+  - `bus_master` is header-only in native builds today, and only the native
+    tests implement it (`fake_bus_master.cpp`). I4 adds a vdev
+    implementation of `bus_master::I2cMaster` (and the pin checks `bus.i2c`
+    needs) that hosts register devices by address;
+  - the register models move out of the tests into a library that vdev and
+    the native tests share: the BNO055 model from
+    `firmware/test/native/tests/fake_imu_bus.cpp` and I3's MPU6050 model;
+  - the models produce plausible motion, and faults (NACK, timeout, a held
+    line, a sensor reset) are injected through vdev-only hooks, not device
+    params;
+  - no descriptor changes. `bus.sim` is not involved: the IMU's `bus` ref
+    accepts only `bus.i2c` (`docs/protocol/definitions.md`, wiring params)
+    and `bus.sim` has no register interface;
+  - conformance moves `bus.i2c` and `imu.i2c` off vdev's unregistered list.
+- **I5 retires `imu.mock`.** Type id 114 stays reserved; its GUI panel
+  alias goes. `fusion.mock`'s IMU source targets any f32 signal and stays.
+  Mock runs on a bare board end; the bare board uses a real sensor.
+
+## 9. Host (D-20)
+
+- **The calibration panel** moves with the type name (`imu.i2c`). It shows
+  its BNO055 content for model `bno055`, and a short note otherwise.
+- **An MPU6050 panel** (bias capture, orientation view) is optional (I8).
+- **libdrivelink, the CLI and the agent need no type-specific code.**
+  `WrongModel` joins the generated detail names.
+- **ROS (D-25, I3).** The hardware plugin reports orientation as unknown
+  (`orientation_covariance[0] = -1`) while `available` bit 1 (quaternion)
+  is clear. This covers the MPU6050 before I6 and BNO055 modes without
+  fusion; until then an `mpu6050` instance would publish the default
+  quaternion with `valid` true.
+
+## 10. Testing and qualification
+
+- **Native:**
+  - shared-component tests;
+  - an MPU6050 register model with fault injection: NACK, timeout, a wrong
+    ID, sleep after reset, saturation, a stalled DATA_RDY and, in I7, FIFO
+    overflow;
+  - driver and module tests over the real `bus.i2c`;
+  - fusion accuracy against synthetic motion: static tilt, a constant
+    rate, a bias step;
+  - the BNO055 tests unchanged through I1 and I2.
+- **Bare board, S3 and H723:** a missing sensor gives `InitFailed` and ARM
+  is refused, for both models.
+- **Real breakout (D-21):**
+  - identity, live samples, recovery after unplugging it, and range and
+    divisor checks;
+  - I7 adds FIFO, the bias action and timing;
+  - no board means a hardware-checklist row.
+- **Size and timing:** firmware size delta and the sensor loop's
+  `max_run_us` in I3, I6 and I7.

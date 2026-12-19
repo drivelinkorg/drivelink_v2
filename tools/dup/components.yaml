@@ -9,6 +9,10 @@
 # isolated: folder pairs that cannot share code, each with a reason
 # (design §6). dup.py passes them to jscpd as skipIsolated, so copies
 # between them are not reported.
+#
+# critical: path prefixes where a bug costs most (the wire, boot and OTA,
+# control loops). The deep level's priority score adds 3 points to a copy
+# group with a copy under one of them (design §11, D-31).
 components:
   aux_controller/: aux_controller
   firmware/components/*/: "*"
@@ -23,3 +27,23 @@ components:
   tools/: tools
 
 isolated: []
+critical:
+  # The wire
+  - protocol/
+  - firmware/components/link/
+  - firmware/components/mod_aux_link/
+  - aux_controller/common/
+  - host/libdrivelink/src/session.cpp
+  - host/libdrivelink/src/link.cpp
+  - host/libdrivelink/src/agent_wire.cpp
+  # Boot and OTA
+  - firmware/components/fw_update/
+  - firmware/platforms/stm32/boot/
+  - firmware/targets/stm32h723/bootloader/
+  - host/libdrivelink/src/ota
+  # Control loops
+  - firmware/components/core/
+  - firmware/components/pid/
+  - firmware/components/cascade/
+  - firmware/components/velocity_estimator/
+  - firmware/components/mod_motor/

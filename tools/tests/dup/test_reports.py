@@ -1,7 +1,7 @@
 """Golden files for tools/dup.py's reports (data/basic/golden), on the canned jscpd reports.
 
 The scenario has one copy of each state: known, out of date, grown, new and
-stale, plus a near-miss group. To refresh the golden files after a deliberate
+stale, plus a near-miss group and a semantic one. To refresh the golden files after a deliberate
 change, run this file with DUP_REGENERATE=1 and review the diff.
 """
 import dataclasses
@@ -51,7 +51,7 @@ class ReportsTest(Folder):
     def test_gate_reports(self):
         result = self.result('gate')
         self.assertEqual(result.counts(), {'new': 1, 'grown': 1, 'stale': 1, 'out of date': 1, 'known': 1,
-                                           'reported': 1})
+                                           'reported': 2})
         for name in (dup.TEXT_REPORT, dup.JSON_OUT, dup.SUMMARY):
             self.check(result, name, name)
 

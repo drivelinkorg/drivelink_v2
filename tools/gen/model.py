@@ -12,10 +12,14 @@ import keyword
 import math
 import re
 import struct
+import sys
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))  # tools/, last, for genlib (shared with the hwcaps generator)
+from genlib.unique_yaml import UniqueKeyLoader  # noqa: E402
 
 REGISTRY_FILE = "registry.yaml"
 DIAG_FILE = "diag_codes.yaml"
@@ -55,35 +59,10 @@ def pascal(snake: str) -> str:
     return "".join(part.capitalize() for part in re.split(r"[._]", snake) if part)
 
 
-class _UniqueKeyLoader(yaml.SafeLoader):
-    """SafeLoader that refuses a mapping holding the same key twice (PyYAML keeps the last)."""
-
-
-def _construct_unique_mapping(loader: yaml.SafeLoader, node: yaml.MappingNode, deep: bool = False) -> Any:
-    seen: set[Any] = set()
-    for key_node, _ in node.value:
-        if key_node.tag == "tag:yaml.org,2002:merge":
-            continue
-        key = loader.construct_object(key_node, deep=True)
-        try:
-            duplicate = key in seen
-        except TypeError:
-            continue  # unhashable: construct_mapping reports it
-        if duplicate:
-            raise yaml.constructor.ConstructorError(
-                "while constructing a mapping", node.start_mark, f"found duplicate key {key!r}", key_node.start_mark
-            )
-        seen.add(key)
-    return loader.construct_mapping(node, deep=deep)
-
-
-_UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping)
-
-
 def load_yaml(path: Path) -> Any:
     try:
         with path.open(encoding="utf-8") as f:
-            return yaml.load(f, Loader=_UniqueKeyLoader)
+            return yaml.load(f, Loader=UniqueKeyLoader)
     except yaml.YAMLError as e:
         raise SpecError(f"{path.name}: invalid YAML: {e}") from e
 

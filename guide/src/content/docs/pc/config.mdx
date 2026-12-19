@@ -74,4 +74,4 @@ Review pin assignments and sensor calibration against the destination board. Set
   Check the destination wiring before using a copied layout. For a motor test, lift the wheels clear of the ground, use a current-limited supply and a low duty cap, and keep a hand on the power switch.
 </Aside>
 
-Serial link settings (`link.baud`, `link.tx_pin`, and `link.rx_pin`) use the [link trial and confirm workflow](/drivelink_v2/pc/settings/). Complete a pending link change before using `config apply --reboot`. If a write times out, run `config diff` before trying again.
+Host link settings (`link.baud`, `link.tx_pin`, `link.rx_pin`, and `link.transport`) use the [link trial and confirm workflow](/drivelink_v2/pc/settings/). Complete a pending link change before using `config apply --reboot`. If a write times out, run `config diff` before trying again.

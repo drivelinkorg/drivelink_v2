@@ -6,6 +6,8 @@ namespace {
 // QML hands JS objects over as maps; a QJSValue holding one is unwrapped too.
 QVariant plain(const QVariant &v) {return v.metaType()==QMetaType::fromType<QJSValue>()?v.value<QJSValue>().toVariant():v;}
 bool absent(const QVariant &v) {const auto p=plain(v);return !p.isValid() || p.isNull();}
+// A QML number, or none when the value is absent.
+std::optional<double> number(const QVariant &v) {return absent(v)?std::nullopt:std::optional<double>(plain(v).toDouble());}
 QVariantMap levelsMap(const Levels &l) {
     QVariantMap m;
     for(size_t i=0;i<4;++i) {m[QLatin1String(kLevelNames[i])]=l[i];}
@@ -156,10 +158,10 @@ QVariantList ImuCalibration::guidance(const QVariant &sensor) const {
     return rows;
 }
 QString ImuCalibration::degText(const QVariant &value) const {
-    return imu_calibration::degText(absent(value)?std::nullopt:std::optional<double>(plain(value).toDouble()));
+    return imu_calibration::degText(number(value));
 }
 QString ImuCalibration::quatText(const QVariant &value) const {
-    return imu_calibration::quatText(absent(value)?std::nullopt:std::optional<double>(plain(value).toDouble()));
+    return imu_calibration::quatText(number(value));
 }
 QString ImuCalibration::ageText(double us) const {return imu_calibration::ageText(us);}
 QVariantList ImuCalibration::axes(const QVariant &quat) const {

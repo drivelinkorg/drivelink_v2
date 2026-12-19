@@ -17,6 +17,13 @@ void appendEventHeader(Writer &w, uint16_t seq, EventKind kind, uint8_t flags)
     w.appendU8(flags);
 }
 
+void appendCodeRef(Writer &w, uint8_t source, uint8_t instance, uint16_t code)
+{
+    w.appendU8(source);
+    w.appendU8(instance);
+    w.appendU16Le(code);
+}
+
 size_t finish(const Writer &w)
 {
     return w.ok() ? w.size() : 0U;
@@ -30,9 +37,7 @@ size_t encodeRecordEvent(uint16_t seq, uint8_t flags, const RecordEvent &ev, uin
     appendEventHeader(w, seq, EventKind::Record, flags);
     w.appendU64Le(ev.timestamp_us);
     w.appendU8(ev.severity);
-    w.appendU8(ev.source);
-    w.appendU8(ev.instance);
-    w.appendU16Le(ev.code);
+    appendCodeRef(w, ev.source, ev.instance, ev.code);
     w.appendU8(static_cast<uint8_t>(ev.error_category));
     w.appendI32Le(ev.raw_error);
     w.appendU32Le(ev.arg0);
@@ -45,9 +50,7 @@ size_t encodeClearedEvent(uint16_t seq, uint8_t flags, const ClearedEvent &ev, u
     Writer w(out, cap);
     appendEventHeader(w, seq, EventKind::Cleared, flags);
     w.appendU64Le(ev.timestamp_us);
-    w.appendU8(ev.source);
-    w.appendU8(ev.instance);
-    w.appendU16Le(ev.code);
+    appendCodeRef(w, ev.source, ev.instance, ev.code);
     return finish(w);
 }
 
@@ -74,9 +77,7 @@ size_t encodeCounterDeltaEvent(uint16_t seq, uint8_t flags, uint64_t timestamp_u
     w.appendU64Le(timestamp_us);
     w.appendU8(static_cast<uint8_t>(n));
     for (size_t i = 0; i < n; ++i) {
-        w.appendU8(entries[i].source);
-        w.appendU8(entries[i].instance);
-        w.appendU16Le(entries[i].code);
+        appendCodeRef(w, entries[i].source, entries[i].instance, entries[i].code);
         w.appendU32Le(entries[i].delta);
         w.appendU32Le(entries[i].total);
     }
@@ -172,9 +173,7 @@ size_t encodeEntriesBody(uint8_t total, uint8_t next, const EntryState *entries,
     w.appendU8(next);
     w.appendU8(static_cast<uint8_t>(n));
     for (size_t i = 0; i < n; ++i) {
-        w.appendU8(entries[i].source);
-        w.appendU8(entries[i].instance);
-        w.appendU16Le(entries[i].code);
+        appendCodeRef(w, entries[i].source, entries[i].instance, entries[i].code);
         w.appendU8(entries[i].state);
         w.appendU32Le(entries[i].count);
     }

@@ -15,62 +15,44 @@ const showResult = section === 'all' || section === 'result';
 const showDetail = section === 'all' || section === 'detail';
 const showDiag = section === 'all' || section === 'diag';
 const includeHeadings = section === 'all';
+
+// The request result and detail tables differ only in their heading, title and rows.
+const codeTables = [
+  { show: showResult, id: 'request-result', heading: 'Request result', label: 'Result', rows: results },
+  { show: showDetail, id: 'request-detail', heading: 'Request detail', label: 'Detail', rows: details },
+];
+const diagColumns = ['Source', 'Code', 'Name', 'Severity', 'Kind', 'Clears', 'Safety', 'arg0', 'arg1', 'Description'];
 ---
 
 {
-  showResult && (
-    <>
-      {includeHeadings && <h2 id="request-result">Request result</h2>}
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Code</th>
-            <th scope="col">Result</th>
-          </tr>
-        </thead>
-        <tbody>
-          {results.map((entry) => (
+  codeTables
+    .filter((table) => table.show)
+    .map((table) => (
+      <>
+        {includeHeadings && <h2 id={table.id}>{table.heading}</h2>}
+        <table>
+          <thead>
             <tr>
-              <td>
-                <code>{entry.code}</code>
-              </td>
-              <td>
-                <code>{entry.name}</code>
-              </td>
+              {['Code', table.label].map((column) => (
+                <th scope="col">{column}</th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
-  )
-}
-
-{
-  showDetail && (
-    <>
-      {includeHeadings && <h2 id="request-detail">Request detail</h2>}
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Code</th>
-            <th scope="col">Detail</th>
-          </tr>
-        </thead>
-        <tbody>
-          {details.map((entry) => (
-            <tr>
-              <td>
-                <code>{entry.code}</code>
-              </td>
-              <td>
-                <code>{entry.name}</code>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
-  )
+          </thead>
+          <tbody>
+            {table.rows.map((entry) => (
+              <tr>
+                <td>
+                  <code>{entry.code}</code>
+                </td>
+                <td>
+                  <code>{entry.name}</code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>
+    ))
 }
 
 {
@@ -80,16 +62,9 @@ const includeHeadings = section === 'all';
       <table class="dl-proto-table--diag">
         <thead>
           <tr>
-            <th scope="col">Source</th>
-            <th scope="col">Code</th>
-            <th scope="col">Name</th>
-            <th scope="col">Severity</th>
-            <th scope="col">Kind</th>
-            <th scope="col">Clears</th>
-            <th scope="col">Safety</th>
-            <th scope="col">arg0</th>
-            <th scope="col">arg1</th>
-            <th scope="col">Description</th>
+            {diagColumns.map((column) => (
+              <th scope="col">{column}</th>
+            ))}
           </tr>
         </thead>
         <tbody>

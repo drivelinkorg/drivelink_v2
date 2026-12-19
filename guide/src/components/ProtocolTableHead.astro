@@ -1,0 +1,18 @@
+---
+/**
+ * The header row of a ProtocolCodes or ProtocolModules table. A column given as `false` is left
+ * out (an optional column the table has no values for). Each column, shown or not, starts with
+ * one space, as the hand-written header rows did, so the built HTML is unchanged.
+ */
+export interface Props {
+  /** Column titles, in order; `false` leaves that column out. */
+  columns: (string | false)[];
+}
+
+const { columns } = Astro.props;
+---
+
+<thead>
+  <tr>{columns.map((column) => <Fragment>{' '}{column && <th scope="col">{column}</th>}</Fragment>)}
+  </tr>
+</thead>

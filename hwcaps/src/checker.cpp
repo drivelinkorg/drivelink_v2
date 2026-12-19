@@ -13,34 +13,33 @@ using detail::LocalFreqOp;
 using detail::LocalUnitOp;
 using detail::UnitClaim;
 
-const UnitClaim *findUnit(const LayoutState &state, PeripheralKind p, uint8_t u) noexcept
+/// The first of `claims[0, count)` on peripheral `p` whose `key` is `k`, or nullptr: a unit
+/// (`UnitClaim::unit`, `LocalUnitOp::unit`) or a frequency unit (`FreqClaim::sub_unit`,
+/// `LocalFreqOp::sub_unit`).
+///
+/// findClaim and forEachGroupMember are forced inline: the ESP32-S3 images build at -Og, where
+/// calls to them would make the firmware bigger than the loops they replaced (code duplication
+/// X7, D-43).
+template <typename Claim, size_t N>
+[[gnu::always_inline]] inline const Claim *findClaim(const std::array<Claim, N> &claims, size_t count,
+                                                     PeripheralKind p, uint8_t Claim::*key, uint8_t k) noexcept
 {
-    for (size_t i = 0; i < state.unit_count; ++i) {
-        if (state.units[i].peripheral == p && state.units[i].unit == u) {
-            return &state.units[i];
+    for (size_t i = 0; i < count; ++i) {
+        if (claims[i].peripheral == p && claims[i].*key == k) {
+            return &claims[i];
         }
     }
     return nullptr;
 }
 
-UnitClaim *findUnitMut(LayoutState &state, PeripheralKind p, uint8_t u) noexcept
+const UnitClaim *findUnit(const LayoutState &state, PeripheralKind p, uint8_t u) noexcept
 {
-    return const_cast<UnitClaim *>(findUnit(state, p, u));
+    return findClaim(state.units, state.unit_count, p, &UnitClaim::unit, u);
 }
 
 const FreqClaim *findFreq(const LayoutState &state, PeripheralKind p, uint8_t sub) noexcept
 {
-    for (size_t i = 0; i < state.freq_count; ++i) {
-        if (state.freqs[i].peripheral == p && state.freqs[i].sub_unit == sub) {
-            return &state.freqs[i];
-        }
-    }
-    return nullptr;
-}
-
-FreqClaim *findFreqMut(LayoutState &state, PeripheralKind p, uint8_t sub) noexcept
-{
-    return const_cast<FreqClaim *>(findFreq(state, p, sub));
+    return findClaim(state.freqs, state.freq_count, p, &FreqClaim::sub_unit, sub);
 }
 
 bool deltaHasPin(const LocalDelta &delta, uint8_t pin) noexcept
@@ -135,17 +134,30 @@ size_t newUnitsInDelta(const LayoutState &state, const LocalDelta &delta, Periph
         if (findUnit(state, op.peripheral, op.unit) != nullptr) {
             continue;
         }
-        bool seen = false;
-        for (size_t j = 0; j < i && !seen; ++j) {
-            seen = delta.units[j].peripheral == op.peripheral && delta.units[j].unit == op.unit;
-        }
-        if (seen) {
-            continue;
+        if (findClaim(delta.units, i, op.peripheral, &LocalUnitOp::unit, op.unit) != nullptr) {
+            continue; // counted at its first op
         }
         ++added;
         already_added = already_added || (op.peripheral == pkind && op.unit == unit);
     }
     return added;
+}
+
+/// Calls `fn(index)` for the claims of pin group `group` from `first` on (each with a pin), or
+/// for `first` alone when it is ungrouped (`kNoGroup`). Forced inline, as findClaim is.
+template <typename Fn>
+[[gnu::always_inline]] inline void forEachGroupMember(const InstanceRequest &req, uint8_t group, size_t first,
+                                                      Fn &&fn) noexcept
+{
+    if (group == kNoGroup) {
+        fn(first);
+        return;
+    }
+    for (size_t i = first; i < req.claims.size(); ++i) {
+        if (req.claims[i].pin != kNoPin && req.claims[i].group == group) {
+            fn(i);
+        }
+    }
 }
 
 bool boardReservesUnit(const Board &board, PeripheralKind pkind, uint8_t unit) noexcept
@@ -227,12 +239,8 @@ size_t newFreqsInDelta(const LayoutState &state, const LocalDelta &delta, Periph
             findFreq(state, op.peripheral, op.sub_unit) != nullptr) {
             continue;
         }
-        bool seen = false;
-        for (size_t j = 0; j < i && !seen; ++j) {
-            seen = delta.freqs[j].peripheral == op.peripheral && delta.freqs[j].sub_unit == op.sub_unit;
-        }
-        if (!seen) {
-            ++added;
+        if (findClaim(delta.freqs, i, op.peripheral, &LocalFreqOp::sub_unit, op.sub_unit) == nullptr) {
+            ++added; // counted at its first op
         }
     }
     return added;
@@ -427,15 +435,7 @@ CheckResult resolveFixedAfGroup(const Board &board, const LayoutState &state, Lo
     // Collect member indices belonging to this group (or just `first_idx` if ungrouped).
     std::array<size_t, kMaxPinsPerInstance> members{};
     size_t member_count = 0;
-    if (group == kNoGroup) {
-        members[member_count++] = first_idx;
-    } else {
-        for (size_t i = first_idx; i < req.claims.size(); ++i) {
-            if (req.claims[i].pin != kNoPin && req.claims[i].group == group) {
-                members[member_count++] = i;
-            }
-        }
-    }
+    forEachGroupMember(req, group, first_idx, [&](size_t i) { members[member_count++] = i; });
 
     // 1. Per-member function + explicit unit validation and common peripheral check.
     PeripheralKind common_pkind = PeripheralKind::None;
@@ -658,15 +658,7 @@ CheckResult checkInstanceWithState(const Board &board, const LayoutState &state,
 
         // Fixed-AF MCU: resolve ungrouped claims singly and grouped claims jointly.
         const uint8_t grp = claim.group;
-        if (grp == kNoGroup) {
-            handled[i] = true;
-        } else {
-            for (size_t j = i; j < req.claims.size(); ++j) {
-                if (req.claims[j].pin != kNoPin && req.claims[j].group == grp) {
-                    handled[j] = true;
-                }
-            }
-        }
+        forEachGroupMember(req, grp, i, [&](size_t j) { handled[j] = true; });
         const CheckResult r = resolveFixedAfGroup(board, state, delta, req, grp, i, opts, resolved);
         if (!r.ok()) {
             return r;
@@ -676,6 +668,41 @@ CheckResult checkInstanceWithState(const Board &board, const LayoutState &state,
     return {};
 }
 
+/// Adds a unit op to the committed state: a new unit, or the op's exclusivity, frequency,
+/// chip select and channel merged into the unit already there.
+void commitUnitOp(LayoutState &state, const LocalUnitOp &op, uint8_t owner) noexcept
+{
+    auto *u = const_cast<UnitClaim *>(findUnit(state, op.peripheral, op.unit));
+    if (u == nullptr) {
+        state.units[state.unit_count++] = UnitClaim{op.peripheral, op.unit, op.exclusive, 0U, op.frequency_hz, owner};
+        u = &state.units[state.unit_count - 1U];
+    } else {
+        u->exclusive = u->exclusive || op.exclusive;
+        if (u->frequency_hz == 0U && op.frequency_hz != 0U) {
+            u->frequency_hz = op.frequency_hz;
+        }
+    }
+    if (op.is_cs) {
+        ++u->cs_count;
+    }
+    if (op.channel != kNoChannel && op.channel < u->channel_owners.size()) {
+        u->channel_mask |= static_cast<uint16_t>(1U << op.channel);
+        u->channel_owners[op.channel] = owner;
+    }
+}
+
+/// Adds a frequency-unit op to the committed state, or sets the frequency of one already
+/// there that has none yet.
+void commitFreqOp(LayoutState &state, const LocalFreqOp &op, uint8_t owner) noexcept
+{
+    auto *fc = const_cast<FreqClaim *>(findFreq(state, op.peripheral, op.sub_unit));
+    if (fc == nullptr && state.freq_count < state.freqs.size()) {
+        state.freqs[state.freq_count++] = FreqClaim{op.peripheral, op.sub_unit, op.frequency_hz, owner};
+    } else if (fc != nullptr && fc->frequency_hz == 0U && op.frequency_hz != 0U) {
+        fc->frequency_hz = op.frequency_hz;
+    }
+}
+
 void commitDelta(LayoutState &state, const LocalDelta &delta, uint8_t owner) noexcept
 {
     for (size_t i = 0; i < delta.pin_count; ++i) {
@@ -683,34 +710,10 @@ void commitDelta(LayoutState &state, const LocalDelta &delta, uint8_t owner) noe
         state.pin_owner[delta.pins[i]] = owner;
     }
     for (size_t i = 0; i < delta.unit_count; ++i) {
-        const LocalUnitOp &op = delta.units[i];
-        UnitClaim *u = findUnitMut(state, op.peripheral, op.unit);
-        if (u == nullptr) {
-            state.units[state.unit_count++] = UnitClaim{op.peripheral, op.unit, op.exclusive, 0U, op.frequency_hz,
-                                                        owner};
-            u = &state.units[state.unit_count - 1U];
-        } else {
-            u->exclusive = u->exclusive || op.exclusive;
-            if (u->frequency_hz == 0U && op.frequency_hz != 0U) {
-                u->frequency_hz = op.frequency_hz;
-            }
-        }
-        if (op.is_cs) {
-            ++u->cs_count;
-        }
-        if (op.channel != kNoChannel && op.channel < u->channel_owners.size()) {
-            u->channel_mask |= static_cast<uint16_t>(1U << op.channel);
-            u->channel_owners[op.channel] = owner;
-        }
+        commitUnitOp(state, delta.units[i], owner);
     }
     for (size_t i = 0; i < delta.freq_count; ++i) {
-        const LocalFreqOp &fop = delta.freqs[i];
-        FreqClaim *fc = findFreqMut(state, fop.peripheral, fop.sub_unit);
-        if (fc == nullptr && state.freq_count < state.freqs.size()) {
-            state.freqs[state.freq_count++] = FreqClaim{fop.peripheral, fop.sub_unit, fop.frequency_hz, owner};
-        } else if (fc != nullptr && fc->frequency_hz == 0U && fop.frequency_hz != 0U) {
-            fc->frequency_hz = fop.frequency_hz;
-        }
+        commitFreqOp(state, delta.freqs[i], owner);
     }
 }
 

@@ -91,14 +91,19 @@ MODULE_CATALOG = frozenset({
     'fusion.mock', 'imu.bno055', 'imu.mock', 'link.aux',
 })
 
-# The H723 registers the pinless types only until M10 (D-117): the four mocks
-# and controller.cascade_pid.
-H723_TYPES = frozenset({'actuator.mock', 'feedback.mock', 'imu.mock', 'fusion.mock', 'controller.cascade_pid'})
+# Pinless types every target registers; guards against discovery itself shrinking.
+CORE_PINLESS_TYPES = frozenset({
+    'actuator.mock', 'feedback.mock', 'imu.mock', 'fusion.mock', 'controller.cascade_pid',
+})
+
+# Physical hardware targets that apply BENCH_EXCLUSIONS (no physical sensor or aux peer
+# attached during bare conformance).
+HARDWARE_TARGETS = frozenset({'bench', 'h723'})
 
 EXPECTED_UNREGISTERED: dict[str, frozenset[str]] = {
     'vdev': frozenset({'actuator.pwm_dir', 'feedback.quadrature', 'bus.spi', 'bus.i2c', 'imu.bno055'}),
     'bench': frozenset({'bus.sim'}),
-    'h723': MODULE_CATALOG - H723_TYPES,
+    'h723': frozenset({'bus.sim'}),
 }
 
 CONFORMANCE_ELIGIBLE_GPIOS = tuple(pin for pin in range(49) if pin not in RESERVED_GPIOS)
@@ -485,7 +490,7 @@ def _pick_companion_type(
             continue
         if not (t['loop_mask'] & loop_bit):
             continue
-        if target == 'bench' and t['name'] in BENCH_EXCLUSIONS:
+        if target in HARDWARE_TARGETS and t['name'] in BENCH_EXCLUSIONS:
             continue
         candidates.append(t)
     if not candidates:
@@ -825,7 +830,7 @@ def run_conformance_suite(
     if mode not in ('all', 'pinless', 'gpio'):
         raise ValueError(f'invalid conformance mode: {mode!r}')
     if target == 'h723' and mode != 'pinless':
-        raise ValueError('the H723 runs pinless conformance only: no output pins until M10')
+        raise ValueError('the H723 runs pinless conformance only: GPIO modules are covered by test_h723_pins.py')
     policy = ACTION_POLICY if action_policy is None else action_policy
 
     info, snapshot = preflight(cli)
@@ -856,7 +861,7 @@ def run_conformance_suite(
     selected: list[dict] = []
     for t in sorted(hostable, key=lambda entry: entry['type']):
         name = t['name']
-        if target == 'bench' and name in BENCH_EXCLUSIONS:
+        if target in HARDWARE_TARGETS and name in BENCH_EXCLUSIONS:
             excluded[name] = BENCH_EXCLUSIONS[name]
             continue
         gpios = gpio_params(items_by_type[t['type']])

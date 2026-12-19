@@ -41,6 +41,7 @@ import argparse
 import json
 import math
 from pathlib import Path
+import statistics
 import sys
 import time
 
@@ -228,7 +229,10 @@ def run(cli_path, endpoint, loop_rate=50, report=None, stack_wait=0, stall_ms=0)
         for _ in range(3):
             io.command(); assert io.sample()[4] is True
         velocity = io.drive([0, 2, 0], 6, bounded)
-        assert abs(sum(s[1] for s in velocity[-5:])/len(velocity[-5:]) - 2) < .3, velocity[-5:]
+        # The mock encoder is read before the mock plant steps, so a late tick on
+        # a busy PC reads about half the speed and the next one up to double it.
+        # The median ignores those samples; a mean of a few does not.
+        assert abs(statistics.median(s[1] for s in velocity[-9:]) - 2) < .3, velocity[-9:]
         assert velocity[-1][4] is False
         if stall_ms:
             stall_check(cli, io, [0, 2, 0], stall_ms, loop_rate)

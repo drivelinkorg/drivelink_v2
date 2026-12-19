@@ -74,7 +74,7 @@ set(GEN_FIXTURE_HEADERS
     ${GEN_FIXTURE_INCLUDE}/type_fixture_wired.hpp
     ${GEN_FIXTURE_INCLUDE}/type_fixture_estop.hpp
 )
-file(GLOB GEN_SOURCES ${GEN_DIR}/*.py)
+file(GLOB GEN_SOURCES ${GEN_DIR}/*.py ${GEN_DIR}/../genlib/*.py)
 file(GLOB GEN_FIXTURE_FILES ${GEN_FIXTURE_DEFS}/*.yaml)
 add_custom_command(
     OUTPUT ${GEN_FIXTURE_HEADERS}
@@ -197,6 +197,7 @@ target_link_libraries(native_tests PRIVATE
 
 target_include_directories(native_tests PRIVATE
     shim
+    ${COMPONENTS_DIR}/core/priv_include
     ${COMPONENTS_DIR}/mod_bus/priv_include
     ${COMPONENTS_DIR}/mod_aux_link/src/native
     ${COMPONENTS_DIR}/diag/include

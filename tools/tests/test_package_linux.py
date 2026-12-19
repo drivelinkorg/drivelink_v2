@@ -1,7 +1,6 @@
 """Hardware-free checks of the .deb packaging helpers (no builds, no dpkg)."""
 import io
 from pathlib import Path
-import os
 import re
 import subprocess
 import sys
@@ -284,6 +283,37 @@ class SplitModeCliTest(unittest.TestCase):
             with self.subTest(bad=bad), mock.patch('sys.stderr', new=io.StringIO()):
                 with self.assertRaises(SystemExit):
                     package_linux.main(bad)
+
+
+class SmokeStagedTest(unittest.TestCase):
+    def test_programs_are_linked_side_by_side_then_the_agent_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roots = {}
+            for name, programs in (('drivelink-cli', ('drivelink-cli',)), ('drivelink-agent', ('drivelink-agent',)),
+                                   ('drivelink', ('drivelink-gui',))):
+                root = Path(tmp) / name
+                (root / 'usr/bin').mkdir(parents=True)
+                for program in programs:
+                    (root / 'usr/bin' / program).write_text('', encoding='utf-8')
+                roots[name] = root
+            seen = {}
+
+            def smoke(scratch, env, gui):
+                seen['links'] = sorted(
+                    (p.name, p.is_symlink(), p.resolve()) for p in Path(scratch).iterdir())
+                seen['smoke'] = (env, gui)
+
+            def smoke_agent(agent_root, cli_root, env):
+                seen['agent'] = (agent_root, cli_root, env)
+
+            with mock.patch.object(package_linux, 'smoke', smoke), \
+                    mock.patch.object(package_linux, 'smoke_agent', smoke_agent):
+                package_linux.smoke_staged(roots, {'PATH': '/bin'}, True)
+            self.assertEqual(seen['links'], sorted(
+                (program.name, True, program.resolve())
+                for root in roots.values() for program in (root / 'usr/bin').iterdir()))
+            self.assertEqual(seen['smoke'], ({'PATH': '/bin', 'QT_QPA_PLATFORM': 'offscreen'}, True))
+            self.assertEqual(seen['agent'], (roots['drivelink-agent'], roots['drivelink-cli'], {'PATH': '/bin'}))
 
 
 if __name__ == '__main__':

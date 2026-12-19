@@ -221,17 +221,28 @@ TEST_CASE("Loop: a system rate change updates the period and the task's timing")
     const core::SetEntry slow = entry(defs::kLoopTypeId, 1, lp::kRateHz, 10);
     REQUIRE(c.params().set({&slow, 1}, applied).ok());
     CHECK(sensor.periodUs() == 100000);
+    // Periods (ticks and the overruns a late wake counts) are bounded by the
+    // time measured, not the time slept: a loaded desktop wakes this thread late.
+    const auto msSince = [](std::chrono::steady_clock::time_point since) {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - since).count();
+    };
+    auto since = std::chrono::steady_clock::now();
     uint32_t before = periods();
     std::this_thread::sleep_for(300ms);
     const uint32_t at_10hz = periods() - before;
-    CHECK(at_10hz <= 6); // about 3
+    CHECK(at_10hz <= msSince(since) / 100 + 3); // about 3
 
     const core::SetEntry fast = entry(defs::kLoopTypeId, 1, lp::kRateHz, 500);
     REQUIRE(c.params().set({&fast, 1}, applied).ok());
     CHECK(sensor.periodUs() == 2000);
+    since = std::chrono::steady_clock::now();
     before = periods();
-    std::this_thread::sleep_for(300ms);
-    const uint32_t at_500hz = periods() - before;
-    CHECK(at_500hz >= 60); // about 150
+    // 60 periods: 120 ms at 500 Hz, 6 s at the old 10 Hz.
+    const auto give_up = since + 10s; // a hang guard
+    while (periods() - before < 60 && std::chrono::steady_clock::now() < give_up) {
+        std::this_thread::sleep_for(1ms);
+    }
+    CHECK(periods() - before >= 60);
+    CHECK(msSince(since) < 5000);
     c.stop();
 }

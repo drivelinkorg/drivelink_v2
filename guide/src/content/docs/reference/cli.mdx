@@ -65,7 +65,7 @@ Parameters, signals, inputs, and actions are addressed as `TYPE:INSTANCE:ITEM`. 
 
 | Command | Arguments | Purpose |
 | --- | --- | --- |
-| `info` | — | Read protocol/firmware version, build ID, descriptor hash, device ID, name, `link_trial_ms`, flags, running loops, and the board identity. The device ID is 1–16 bytes, printed as two lowercase hex digits per byte: 6 bytes (12 digits) on an ESP32-S3, 12 bytes (24 digits) on the STM32H723. The board identity fields are numbers: `mcu_kind` (`1` ESP32-S3, `3` STM32H723), `core_count`, `board_id` (`1` ESP32-S3 DevKitC-1, `4` WeAct MiniSTM32H723), `hwcaps_hash` (the board's pin table) and `link_transport` (`1` UART, `2` USB). |
+| `info` | — | Read protocol/firmware version, build ID, descriptor hash, device ID, name, `link_trial_ms`, flags, running loops, `image`, `closed_groups`, and the board identity. The device ID is 1–16 bytes, printed as two lowercase hex digits per byte: 6 bytes (12 digits) on an ESP32-S3, 12 bytes (24 digits) on the STM32H723. The board identity fields are numbers: `mcu_kind` (`1` ESP32-S3, `3` STM32H723), `core_count`, `board_id` (`1` ESP32-S3 DevKitC-1, `4` WeAct MiniSTM32H723), `hwcaps_hash` (the board's pin table) and `link_transport` (`1` UART, `2` USB). `image` names the running firmware image, and `closed_groups` is the bit mask of pin groups closed at boot (`1` octal PSRAM data pins, `2` PSRAM chip select); `config plan` and `config apply` treat those pins as reserved. |
 | `name` | `[TEXT]` | Read the device name, or set it live (0–16 UTF-8 bytes without C0/C1 control characters; `name ""` clears). `save` persists it; `revert` restores it. |
 | `types` | — | List all module types supported by the board (including built-in system `0` and loop `5`). |
 | `items` | `TYPE` | List every parameter, signal, input, and action descriptor for `TYPE`. |
@@ -176,7 +176,7 @@ Full files replace the layout. Use `--patch` to keep unlisted loops and instance
 | `time-ping` | — | Perform one 4-timestamp time ping (`time v1`). |
 | `time-sync` | `[DURATION_S]` | Sample clock offset and drift (default `180` s, range `1–3600` s; 100 ms warmup for 5 s, then 1 s). |
 | `ota-status` / `ota-abort` / `ota-confirm` | — | Query OTA state, abort an in-progress upload, or confirm a booted image. |
-| `ota-upload` | `IMAGE [--upload-only \| --no-confirm] [--window 1..4]` | Upload `drivelink-app.bin`, verify SHA-256, reboot, reconnect, and confirm (unless `--upload-only` or `--no-confirm` is passed). |
+| `ota-upload` | `IMAGE [--upload-only \| --no-confirm] [--window 1..4]` | Upload an application `.bin` image, verify SHA-256, reboot, reconnect, and confirm (unless `--upload-only` or `--no-confirm` is passed). When the file's image name differs from the device's (for example `esp32s3-r2-xip` on an `esp32s3-r8-xip` board), prints a warning to stderr, adds `image_warning` to the JSON result, and still uploads so an incompatible image fails at boot and rolls back. |
 | `ota-begin` / `ota-write` / `ota-finish` | `SIZE SHA256_HEX` / `OFFSET CHUNK_HEX` / — | Low-level OTA protocol operations. |
 
 ### Agent operations

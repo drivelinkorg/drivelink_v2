@@ -264,7 +264,48 @@
     }
    },
    "isNew": false,
-   "kind": "gap"
+   "kind": "similar",
+   "method": "gap",
+   "similarity": 0.91
+  },
+  {
+   "format": "cpp",
+   "lines": 26,
+   "fragment": "",
+   "tokens": 140,
+   "firstFile": {
+    "name": "fw/core/b.cpp",
+    "start": 40,
+    "end": 60,
+    "startLoc": {
+     "line": 40,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 60,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "secondFile": {
+    "name": "host/gui/e.qml",
+    "start": 30,
+    "end": 55,
+    "startLoc": {
+     "line": 30,
+     "column": 1,
+     "position": 0
+    },
+    "endLoc": {
+     "line": 55,
+     "column": 1,
+     "position": 0
+    }
+   },
+   "isNew": false,
+   "kind": "semantic",
+   "similarity": 0.72
   }
  ],
  "statistics": {

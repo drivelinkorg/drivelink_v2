@@ -47,10 +47,10 @@ In safe mode:
 - No loop runs, every instance is offline, and **ARM** is refused. The app shows **Device is in safe mode**.
 - You can still read the device, edit parameters and the layout, and save them.
 - Reboot-required system settings run at their defaults. Your saved values are kept and used after the next normal boot.
-- On a board with firmware updates, such as the ESP32-S3, you can install new firmware to repair the problem.
+- On a board with firmware updates, such as the ESP32-S3 or STM32H723, you can install new firmware to repair the problem.
 
 Read the crash record (`drivelink-cli crash-record`) to see what crashed. [Diagnostics and crash records](/drivelink_v2/reference/diagnostics/) shows how to read and decode it. When you have fixed the cause, select **Exit safe mode**. The board clears the crash count and reboots normally.
 
 ## When ARM is refused
 
-If **ARM** is refused, read the failed checks before trying again. The board also refuses **ARM** while a serial link trial runs. A trial starts when the board restarts on a newly saved baud rate or link pins, and lasts until you confirm the new link or it reverts. The app shows **No serial link trial active** as a failed check: confirm the serial link on the Device page, or wait for it to revert. After a stop, confirm the app shows the board as disarmed. Resume with the [first-spin checks](/drivelink_v2/pc/first-spin/).
+If **ARM** is refused, read the failed checks before trying again. The board also refuses **ARM** while a serial link trial runs. A trial starts when the board restarts on a newly saved baud rate, link pins, or host link transport (`link.transport`), and lasts until you confirm the new link or it reverts. The app shows **No serial link trial active** as a failed check: confirm the serial link on the Device page, or wait for it to revert. After a stop, confirm the app shows the board as disarmed. Resume with the [first-spin checks](/drivelink_v2/pc/first-spin/).

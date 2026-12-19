@@ -49,20 +49,21 @@ const ModelType *findType(const DeviceSnapshot &snapshot, uint8_t id)
     return it == snapshot.types.end() ? nullptr : &it->second;
 }
 
+// The entry of `map` (types or items) whose descriptor has this name.
+template <typename Map> const typename Map::mapped_type *findNamed(const Map &map, std::string_view name)
+{
+    const auto it = std::ranges::find_if(map, [name](const auto &entry) { return entry.second.descriptor.name == name; });
+    return it == map.end() ? nullptr : &it->second;
+}
+
 const ModelType *findType(const DeviceSnapshot &snapshot, std::string_view name)
 {
-    const auto it = std::ranges::find_if(snapshot.types, [name](const auto &entry) {
-        return entry.second.descriptor.name == name;
-    });
-    return it == snapshot.types.end() ? nullptr : &it->second;
+    return findNamed(snapshot.types, name);
 }
 
 const ModelItem *findItem(const ModelType &type, std::string_view name)
 {
-    const auto it = std::ranges::find_if(type.items, [name](const auto &entry) {
-        return entry.second.descriptor.name == name;
-    });
-    return it == type.items.end() ? nullptr : &it->second;
+    return findNamed(type.items, name);
 }
 
 std::string entryPath(bool loop, std::string_view label)
@@ -253,17 +254,9 @@ std::expected<uint32_t, std::string> encodeScalar(const ModelItem &item, const C
     {
         return std::unexpected(desc.value_type == ValueType::F32 ? "expected a finite number" : "expected an integer");
     }
-    double min = 0, max = 0;
-    switch (desc.value_type)
-    {
-    case ValueType::U8: max = gpio ? defs::kNoGpio - 1 : UINT8_MAX; break;
-    case ValueType::U16: max = UINT16_MAX; break;
-    case ValueType::U32: max = UINT32_MAX; break;
-    case ValueType::I32: min = INT32_MIN; max = INT32_MAX; break;
-    case ValueType::F32: max = std::numeric_limits<float>::max(); min = -max; break;
-    default: return std::unexpected("unsupported parameter type");
-    }
-    if (*numeric < min || *numeric > max) { return std::unexpected("value is outside the scalar type range"); }
+    const auto range = scalarRange(desc.value_type, gpio);
+    if (!range) { return std::unexpected("unsupported parameter type"); }
+    if (*numeric < range->min || *numeric > range->max) { return std::unexpected("value is outside the scalar type range"); }
     const auto bound = [&](uint32_t bits) {
         return std::visit([](auto v) -> double {
             if constexpr (std::is_same_v<decltype(v), EnumValue>) { return v.value; }

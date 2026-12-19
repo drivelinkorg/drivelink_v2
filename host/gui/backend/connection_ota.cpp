@@ -362,18 +362,17 @@ void LocalConnection::otaInterrupted(const QString &why) {
         :tr("%1 keeps running. Reconnect and check the Firmware card for an unfinished upload.").arg(m_ota->previousVersion)));
 }
 
-void LocalConnection::confirmFirmware() {
+bool LocalConnection::unconfirmedBuildChoice() {
     if(const auto why=firmwareActionBlocked();!why.isEmpty() || !m_otaStatus || !m_otaStatus->pending_confirm) {
-        report(Error(ErrorKind::Usage,(why.isEmpty()?tr("No unconfirmed build is running"):why).toStdString()));return;
+        report(Error(ErrorKind::Usage,(why.isEmpty()?tr("No unconfirmed build is running"):why).toStdString()));return false;
     }
-    if(m_ota && m_ota->active()) {return;}
-    otaConfirm(true);
+    return !m_ota || !m_ota->active();
+}
+void LocalConnection::confirmFirmware() {
+    if(unconfirmedBuildChoice()) {otaConfirm(true);}
 }
 void LocalConnection::rollBackFirmware() {
-    if(const auto why=firmwareActionBlocked();!why.isEmpty() || !m_otaStatus || !m_otaStatus->pending_confirm) {
-        report(Error(ErrorKind::Usage,(why.isEmpty()?tr("No unconfirmed build is running"):why).toStdString()));return;
-    }
-    if(m_ota && m_ota->active()) {return;}
+    if(!unconfirmedBuildChoice()) {return;}
     if(m_ota && m_ota->deviceId==deviceId() && m_ota->started) {
         // Classify after the reboot; never confirm after a roll back.
         m_ota->rollback=true;m_ota->confirm=false;m_ota->message.clear();

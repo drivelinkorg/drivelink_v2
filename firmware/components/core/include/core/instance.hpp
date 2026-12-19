@@ -149,6 +149,12 @@ struct InstanceRecord {
 
 inline constexpr size_t kNoItem = static_cast<size_t>(-1);
 
+inline size_t descriptorItemIndex(const defs::TypeDesc &desc, uint16_t id)
+{
+    const auto *item = defs::findItem(desc, id);
+    return item != nullptr ? static_cast<size_t>(item - desc.items.data()) : kNoItem;
+}
+
 } // namespace detail
 
 /// What an instance gets in `start()`: binds, boot values and its wiring.

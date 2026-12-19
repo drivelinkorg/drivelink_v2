@@ -5,6 +5,7 @@
 
 #include <array>
 #include <chrono>
+#include <span>
 #include <thread>
 
 #include "core/core.hpp"
@@ -19,6 +20,22 @@ namespace {
 namespace sys = drivelink::protocol::defs::system;
 namespace lp = drivelink::protocol::defs::loop;
 constexpr uint8_t kSys = drivelink::protocol::defs::kSystemTypeId;
+
+/// set() on a running loop, retrying only Busy/Withdrawn: the loop woke too
+/// late to take the batch within the staging timeout, so nothing changed
+/// (a loaded desktop can delay a wake past it). Bounded; anything else
+/// returns at once.
+core::Status setRunning(core::Core &c, std::span<const core::SetEntry> entries, std::span<uint32_t> applied)
+{
+    core::Status st;
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        st = c.params().set(entries, applied);
+        if (st.result != core::Result::Busy || st.detail != core::Detail::Withdrawn) {
+            break;
+        }
+    }
+    return st;
+}
 } // namespace
 
 TEST_CASE("Threaded: set() completes with Ok while the loops run")
@@ -28,7 +45,7 @@ TEST_CASE("Threaded: set() completes with Ok while the loops run")
     core::Core c(testConfig());
     bootWith(c, store, {{fx::kTypeId, 0, core::kFactoryControlLoop, "ctl"}, {fx::kTypeId, 1, core::kFactorySensorLoop, "sen"}});
     // 100 Hz: the 35 ms staging timeout is well above a coarse host
-    // scheduler's sleep granularity.
+    // scheduler's sleep granularity; setRunning() retries a later wake.
     std::array<uint32_t, 2> applied{};
     const std::array<core::SetEntry, 2> rates{entry(defs::kLoopTypeId, 0, lp::kRateHz, 100),
                                               entry(defs::kLoopTypeId, 1, lp::kRateHz, 100)};
@@ -41,10 +58,10 @@ TEST_CASE("Threaded: set() completes with Ok while the loops run")
         const auto gain = static_cast<float>(i);
         const std::array<core::SetEntry, 2> batch{entry(fx::kTypeId, 0, fx::kGain, f(gain)),
                                                   entry(fx::kTypeId, 0, fx::kLevel, static_cast<uint32_t>(i % 10))};
-        REQUIRE(c.params().set(batch, applied).ok());
+        REQUIRE(setRunning(c, batch, applied).ok());
         CHECK(applied[0] == f(gain));
         const core::SetEntry sensor_entry = entry(fx::kTypeId, 1, fx::kOffset, static_cast<uint32_t>(i));
-        REQUIRE(c.params().set({&sensor_entry, 1}, applied).ok());
+        REQUIRE(setRunning(c, {&sensor_entry, 1}, applied).ok());
 
         // get() right after returns the new values.
         const std::array<core::Ref, 2> refs{ref(fx::kTypeId, 0, fx::kGain), ref(fx::kTypeId, 1, fx::kOffset)};

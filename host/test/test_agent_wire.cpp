@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <string>
+#include <vector>
 
 using namespace drivelink;
 using namespace drivelink::agent;
@@ -855,4 +856,71 @@ TEST_CASE("agent History chunks at a small size and refuses what cannot fit")
     CHECK(manyChunks[0][1] == 255);
     CHECK(manyChunks[1][0] == 1);
     CHECK(manyChunks[1][1] == 45);
+}
+
+namespace
+{
+template <typename Result> std::string protocolText(const Result &result)
+{
+    REQUIRE_FALSE(result.has_value());
+    CHECK(result.error().kind == ErrorKind::Protocol);
+    return result.error().what();
+}
+
+template <typename Fn> std::string usageText(Fn fn)
+{
+    try
+    {
+        fn();
+    }
+    catch (const Error &error)
+    {
+        CHECK(error.kind == ErrorKind::Usage);
+        return error.what();
+    }
+    FAIL("no Usage error");
+    return {};
+}
+} // namespace
+
+TEST_CASE("agent messages keep their own error text through the shared readers and writers")
+{
+    const Bytes none;
+    const Bytes wrongVersion{static_cast<uint8_t>(kVersion + 1), 1, 2};
+    CHECK(protocolText(decodeCommand(Bytes{kVersion, 1})) == "agent_command is shorter than its header");
+    CHECK(protocolText(decodeCommand(wrongVersion)) == "agent_command has an unsupported agent protocol version");
+    CHECK(protocolText(decodeResponse(Bytes{kVersion, 1, 2, 0})) == "agent_response is shorter than its header");
+    CHECK(protocolText(decodeEvent(Bytes{kVersion})) == "agent_event is shorter than its header");
+    CHECK(protocolText(decodeEvent(wrongVersion)) == "agent_event has an unsupported agent protocol version");
+
+    CHECK(protocolText(decodeDeviceList(none)) == "agent device list is empty");
+    CHECK(protocolText(decodeDeviceList(Bytes{1})) == "malformed agent device record");
+    CHECK(protocolText(decodeDeviceList(Bytes{0, 0})) == "agent device list has trailing bytes");
+    CHECK(protocolText(decodeClientList(none)) == "agent client list is empty");
+    CHECK(protocolText(decodeClientList(Bytes{1, 0})) == "malformed agent client record");
+    CHECK(protocolText(decodeClientList(Bytes{0, 0})) == "agent client list has trailing bytes");
+
+    Bytes hello = encodeHello(sampleHello());
+    hello.push_back(0);
+    CHECK(protocolText(decodeHello(hello)) == "malformed agent Hello body");
+    CHECK(protocolText(decodeHello(Bytes{10})) == "malformed agent Hello body");
+    CHECK(protocolText(decodeLease(Bytes{1})) == "malformed agent Lease body");
+    CHECK(protocolText(decodeVersionRefusal(Bytes{1})) == "malformed agent version refusal body");
+    CHECK(protocolText(decodeClosing(Bytes{1, 2})) == "malformed agent Closing body");
+    CHECK(protocolText(decodeTimePing(Bytes{1, 2, 3})) == "malformed agent TimePing body");
+
+    CHECK(usageText([] { encodeDeviceList(std::vector<DeviceRecord>(256)); }) ==
+          "agent device list has more than 255 entries");
+    CHECK(usageText([] { encodeClientList(std::vector<ClientRecord>(256)); }) ==
+          "agent client list has more than 255 entries");
+    CHECK(usageText([] { encodeClientList(std::vector{ClientRecord{1, "n", 200, false}}); }) ==
+          "agent client kind is not an AgentClientKind");
+    LeaseEvent lease;
+    lease.holder_kind = 200;
+    CHECK(usageText([&] { encodeLease(lease); }) == "agent lease holder kind is not an AgentClientKind");
+    DeviceRecord record = sampleRecord();
+    record.holder_kind = 200;
+    Bytes out;
+    CHECK(usageText([&] { appendDeviceRecord(out, record); }) ==
+          "agent device holder kind is not an AgentClientKind");
 }

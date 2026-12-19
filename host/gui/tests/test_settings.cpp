@@ -21,12 +21,6 @@ using drivelink::gui::AppSettings;
 using namespace drivelink::gui;
 using namespace drivelink::gui::test;
 
-// Q_INIT_RESOURCE declares at global scope.
-static void initShellResources() {
-    Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-    Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
-}
-
 namespace {
 // The shell as main.cpp builds it: the connection, the safety keys and the
 // settings, with Theme.dark following the settings.
@@ -42,15 +36,10 @@ struct ShellHarness {
     bool open() {
         initShellResources();
         connection.setSettingsPath(dir.filePath("gui.ini"));
-        if(!installStyle(engine)) {return false;}
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.rootContext()->setContextProperty("appSettings",&settings);
-        engine.loadFromModule("DriveLink.Shell","Shell");
-        if(engine.rootObjects().isEmpty()) {return false;}
+        window=loadShell(engine,connection,keys,{{"appSettings",&settings}});
+        if(!window) {return false;}
         theme=engine.singletonInstance<QObject *>("DriveLink.Style","Theme");
-        window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());
-        if(!theme || !window) {return false;}
+        if(!theme) {return false;}
         auto apply=[this] {theme->setProperty("dark",settings.dark());};
         apply();QObject::connect(&settings,&AppSettings::themeChanged,theme,apply);
         window->resize(1920,1080);

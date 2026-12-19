@@ -23,7 +23,7 @@ auto info = client.info();
 auto types = client.types();
 ```
 
-Call `info()` first to check the peer's core protocol version and negotiate the payload limit. Discover descriptors from the device even when its descriptor hash differs. Use discovered item types and enum entries to interpret raw result slots. SET returns the actual applied values and whether they require reboot.
+Call `info()` first to check the peer's core protocol version and negotiate the payload limit. Discover descriptors from the device even when its descriptor hash differs. Use discovered item types and enum entries to interpret raw result slots: [`decodeValue`, `parseValue` and `scalarRange`](include/drivelink/types.hpp) turn a slot into a value, parse a value from text, and give the range a numeric type can hold. SET returns the actual applied values and whether they require reboot.
 
 A direct Session accepts serial endpoints and numeric IPv4 TCP endpoints. [Port enumeration](include/drivelink/ports.hpp) lists adapters without opening them. A busy port is detected on open.
 
@@ -116,7 +116,8 @@ board on success. Discovery remains the source of registered types.
 distinguishes verified boards from declared boards whose HELLO data is
 unavailable. The caller must report the latter as unverified. Use
 `planningBoard` to look up a shipped board by its identifier for offline
-planning.
+planning, and `busLinkTransport` for the link transport an auxiliary board
+needs on a bus type.
 
 ### Allocate a configuration
 

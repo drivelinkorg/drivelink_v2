@@ -1,4 +1,5 @@
 ---
+import DiagramCanvas from './DiagramCanvas.astro';
 ---
 
 <figure class="dl-diagram not-content">
@@ -9,21 +10,7 @@
     role="img"
     aria-label="I2C wiring between ESP32-S3-DevKitC-1 and Adafruit BNO055 breakout: GPIO 8 connects to SDA, GPIO 9 connects to SCL, 3V3 connects to VIN, and GND connects to GND; runs at 400 kHz I2C with default address 0x28 on the non-RT sensor loop"
   >
-    <defs>
-      <pattern id="imu-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
-      </pattern>
-      <marker id="imu-arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-violet-stroke)" />
-      </marker>
-      <marker id="imu-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-amber-stroke)" />
-      </marker>
-    </defs>
-
-    <!-- Dot-grid canvas -->
-    <rect x="0" y="0" width="760" height="250" rx="10" fill="var(--dg-canvas)" />
-    <rect x="0" y="0" width="760" height="250" rx="10" fill="url(#imu-dots)" />
+    <DiagramCanvas prefix="imu" arrows={['violet', 'amber']} width={760} height={250} />
 
     <!-- Top header -->
     <text x="18" y="23" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">I²C IMU WIRING — ESP32-S3 TO ADAFRUIT BNO055</text>

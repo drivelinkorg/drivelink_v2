@@ -43,6 +43,11 @@ struct PlanningCatalogue
 
 const hwcaps::Board *planningBoard(std::string_view name) noexcept;
 
+// The link transport an auxiliary board needs on this bus type, from its pin
+// functions. Nothing when the pins name neither or both transports, as on a
+// virtual bus without pin metadata: the bus then accepts either.
+std::optional<hwcaps::LinkTransport> busLinkTransport(const PlanningType &bus) noexcept;
+
 struct PlanningBoardIdentity
 {
     hwcaps::BoardId id = hwcaps::BoardId::Unknown;

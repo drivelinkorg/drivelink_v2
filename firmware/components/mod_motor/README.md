@@ -53,6 +53,9 @@ The actuator gates the port's duty with its independent emergency force, which t
 
 The control logic is the [cascade](../cascade/README.md) library; [`controller.cpp`](src/controller.cpp) binds its params, signals and inputs, owns the refs and the actuator claim, and passes `fresh` from the input receipts against the boundary of the last mode change or arm transition.
 
+The [cascade PID binder](include/mod_motor/pid_binding.hpp) binds gains and telemetry in descriptor order for both
+controllers. Each controller supplies its own storage, including the local integrator alias and the aux telemetry values.
+
 - `open_loop`: bounded `duty_sp` to duty.
 - `velocity`: bounded `velocity_sp` through the velocity PID to duty.
 - `position`: position PID through `velocity_limit`, then velocity PID through `duty_limit`. Position feeds velocity, velocity feeds duty.
@@ -71,6 +74,6 @@ The PID kernel is allocation-free and nonlogging, with derivative on measurement
 
 ## Validation
 
-`test_motor_modules.cpp` covers control, six directed mode changes, receipts, ownership, delays, emergency force, count wrap and repeatable noise under the native real-time guard. `test_motor_hardware.cpp` drives the hardware types through the fake backend (and a second, test-only instantiation of each with its own traits; a counter with measured timing, stale samples and sample times that don't advance; a nominal counter's stale ticks): forced from creation, the arm gate, cap, invert, the reversal tick and sign alternation, a monitor stop inside the ARM release, monitor stops concurrent with ticks, DriverFault and ReadFailed, start stages, destruction, the PWM frequency and glitch filter from settings to driver, count scaling, invert and wrap, and velocity and position control on a fake plant.
+`test_motor_modules.cpp` covers control, the field each PID gain and telemetry signal is bound to, six directed mode changes, receipts, ownership, delays, emergency force, count wrap and repeatable noise under the native real-time guard. `test_motor_hardware.cpp` drives the hardware types through the fake backend (and a second, test-only instantiation of each with its own traits; a counter with measured timing, stale samples and sample times that don't advance; a nominal counter's stale ticks): forced from creation, the arm gate, cap, invert, the reversal tick and sign alternation, a monitor stop inside the ARM release, monitor stops concurrent with ticks, DriverFault and ReadFailed, start stages, destruction, the PWM frequency and glitch filter from settings to driver, count scaling, invert and wrap, and velocity and position control on a fake plant.
 
 Host integration runs `host/test/motor_smoke.py` through the CLI on vdev. For bare-board runs, real-module pins and first-run safety, see the [motor controller smoke](../../../host/README.md#motor-controller-smoke-f5a-1) and the [bench instructions](../../../docs/bench.md#pins-for-real-modules).

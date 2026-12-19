@@ -1,4 +1,5 @@
 ---
+import DiagramCanvas from './DiagramCanvas.astro';
 ---
 
 <figure class="dl-diagram not-content">
@@ -9,18 +10,7 @@
     role="img"
     aria-label={`DriveLink binary wire frame layout, channel ranges, and self-description handshake: 3-byte 0xAA preamble, 1-byte MSG_TYPE, 2-byte little-endian LEN (0 to 1024), 1-byte HCRC (CRC-8/SMBUS over MSG_TYPE and LEN), variable payload (core v14, diag v4, time v1, agent v4), and 2-byte CRC16 CCITT-FALSE; channels cover 0x01-0x3F commands, 0x40-0x7F responses, 0x80 status, 0x81-0x9F sub groups, 0xA0-0xBF cmd groups, and 0xC0-0xFE events; GET_INFO returns the board's descriptor hash for GET_TYPES, GET_ITEMS, GET_ENUM, and GET_CODES`}
   >
-    <defs>
-      <pattern id="wire-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
-      </pattern>
-      <marker id="wire-arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-violet-stroke)" />
-      </marker>
-    </defs>
-
-    <!-- Dot-grid canvas -->
-    <rect x="0" y="0" width="780" height="360" rx="10" fill="var(--dg-canvas)" />
-    <rect x="0" y="0" width="780" height="360" rx="10" fill="url(#wire-dots)" />
+    <DiagramCanvas prefix="wire" arrows={['violet']} width={780} height={360} />
 
     <!-- ================================================================ -->
     <!-- Band 1: Binary Frame Layout                                      -->
