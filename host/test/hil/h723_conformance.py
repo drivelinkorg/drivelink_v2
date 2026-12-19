@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Pinless descriptor conformance on the WeAct H723 (M7c, D-122).
 
-The HIL runner drives the S3 bench; this runs the same suite on the H723's
-USB CDC port under the H723 bench lock, with the H723 expectation map: the
-pinless types registered, every other catalog type absent. It drives no
-pins. The layout, params and saved state are restored by the suite.
+The HIL runner drives the S3 bench; this runs the same pinless suite on the
+H723's USB CDC port under the H723 bench lock. Bare-bench exclusions and GPIO
+module types are skipped; only `bus.sim` is expected unregistered. It drives
+no pins. The layout, params and saved state are restored by the suite.
 
   python host/test/hil/h723_conformance.py --port COM7 [--cli PATH] [--out FILE]
 """
@@ -18,7 +18,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from hil._conformance import H723_TYPES, MODULE_CATALOG, check_accounting, run_conformance_suite  # noqa: E402
+from hil._conformance import CORE_PINLESS_TYPES, MODULE_CATALOG, check_accounting, run_conformance_suite  # noqa: E402
 from bench import Device, as_endpoint  # noqa: E402
 from bench.lock import BenchLock, require_recovered  # noqa: E402
 from bench.safety import checked_board  # noqa: E402
@@ -49,11 +49,12 @@ def main(argv=None):
         args.out.write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
     check_accounting(summary)
     tested = {row['name'] for row in summary['tested']}
-    missing = H723_TYPES - tested
+    missing = CORE_PINLESS_TYPES - tested
     if missing:
         raise SystemExit(f'FAIL: pinless types not tested: {sorted(missing)}')
     print(f"PASS h723 conformance: {len(tested)} pinless types; "
-          f"{len(summary['unregistered'])} catalog types absent as expected")
+          f"{len(summary['excluded'])} excluded, {len(summary['not_selected'])} GPIO skipped, "
+          f"{len(summary['unregistered'])} unregistered as expected")
     return 0
 
 

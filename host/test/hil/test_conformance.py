@@ -4,12 +4,9 @@ from __future__ import annotations
 import pytest
 
 from bench import Device, as_endpoint, write_json
-from hil._conformance import CONFORMANCE_ELIGIBLE_GPIOS, MODULE_CATALOG, check_accounting, run_conformance_suite
-
-# Pinless types every target registers; guards against discovery itself shrinking.
-CORE_PINLESS_TYPES = frozenset({
-    'actuator.mock', 'feedback.mock', 'imu.mock', 'fusion.mock', 'controller.cascade_pid',
-})
+from hil._conformance import (
+    CONFORMANCE_ELIGIBLE_GPIOS, CORE_PINLESS_TYPES, MODULE_CATALOG, check_accounting, run_conformance_suite,
+)
 from hil._helpers import endpoint_for
 
 
