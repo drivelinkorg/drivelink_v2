@@ -672,12 +672,16 @@ def run_jscpd(paths, level, program, components, log=None):
 
 
 def history_reason(error):
-    """One line on why the history pass failed: the last line jscpd printed, after its exit code."""
+    """One line on why the history pass failed: git's `error:` line, else the last line jscpd printed.
+
+    git names the cause in `error:` and ends with a general `fatal:` line.
+    """
     text = str(error)
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     code = text.split(' without ', 1)[0].replace('jscpd exited', 'jscpd --history exited', 1) if lines else ''
-    last = lines[-1] if len(lines) > 1 else ''
-    reason = f'{code}: {last}' if last else (lines[0] if lines else 'jscpd --history failed')
+    printed = lines[1:]
+    cause = next((line for line in printed if line.startswith('error: ')), printed[-1] if printed else '')
+    reason = f'{code}: {cause}' if cause else (lines[0] if lines else 'jscpd --history failed')
     return reason if len(reason) <= 200 else reason[:197] + '...'
 
 
