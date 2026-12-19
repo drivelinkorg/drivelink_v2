@@ -2,6 +2,7 @@
 #include "command_model.hpp"
 #include "layout_model.hpp"
 #include "monitor_model.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/type_system.hpp>
 #include <QLocale>
 #include <QTime>
@@ -10,7 +11,7 @@
 namespace drivelink::gui {
 namespace defs=protocol::defs;
 namespace {
-QString str(const std::string &s) { return QString::fromStdString(s); }
+using util::str;
 QString num(double v, int decimals) { return QLocale::c().toString(v,'f',decimals); }
 // "85 ms" below a second, "1.25 s" above.
 QString seconds(double s) {
@@ -27,14 +28,19 @@ QString endNote(RunEnd end) {
 }
 } // namespace
 
+void startWorker(QObject *context,std::unique_ptr<QThread> &thread,std::function<void()> work,std::function<void()> done) {
+    thread.reset(QThread::create(std::move(work)));
+    QThread *raw=thread.get();
+    QObject::connect(raw,&QThread::finished,context,[&thread,raw,done=std::move(done)] {
+        if(thread.get()==raw) {done();}
+    },Qt::QueuedConnection);
+    thread->start();
+}
+
 IdentifyView::IdentifyView(QObject *parent):QObject(parent) {}
 IdentifyView::~IdentifyView() { if(m_fitThread) {m_fitThread->wait();m_fitThread.reset();} }
 
-std::optional<TuneController> IdentifyView::controllerInfo() const {
-    if(!m_snapshot || !m_controller) {return std::nullopt;}
-    for(auto &c:tuneControllers(*m_snapshot)) {if(c.key==*m_controller) {return c;}}
-    return std::nullopt;
-}
+std::optional<TuneController> IdentifyView::controllerInfo() const {return findController(m_snapshot.get(),m_controller);}
 const ItemDescriptor *IdentifyView::inputDescriptor() const {
     const auto c=controllerInfo();
     if(!c || !m_snapshot) {return nullptr;}
@@ -129,14 +135,8 @@ QVariantMap IdentifyView::availability() const {
     return {{"available",true},{"reason",QString()}};
 }
 QVariantList IdentifyView::inputs() const {
-    QVariantList result;
-    if(const auto c=controllerInfo()) {
-        for(const auto &t:stepInputs(*c)) {
-            result<<QVariantMap{{"key",itemKey(t.ref.type,t.ref.instance,t.ref.item)},{"name",str(t.descriptor.name)},
-                {"unit",str(t.descriptor.unit)}};
-        }
-    }
-    return result;
+    const auto c=controllerInfo();
+    return c?targetRows(stepInputs(*c)):QVariantList();
 }
 QStringList IdentifyView::modes() const {
     QStringList result{tr("Leave the mode unchanged")};
@@ -280,18 +280,13 @@ void IdentifyView::addResult(std::shared_ptr<const DeviceSnapshot> snapshot, Run
     // QThread avoids the MinGW emutls/FLS QAdoptedThread teardown crash.
     auto result=std::make_shared<IdentifyResult>();
     m_fitResult=result;
-    m_fitThread.reset(QThread::create([snapshot,record=std::move(record),step=s.step,mode=s.mode,rate,open=s.openLoop,result]() mutable {
+    m_resultController=key;
+    m_result.reset();m_rings.clear();
+    startWorker(this,m_fitThread,[snapshot,record=std::move(record),step=s.step,mode=s.mode,rate,open=s.openLoop,result]() mutable {
         auto r=snapshot?makeIdentify(*snapshot,std::move(record),step,mode,rate):IdentifyResult{};
         r.openLoop=open;
         *result=std::move(r);
-    }));
-    QThread *raw=m_fitThread.get();
-    connect(raw,&QThread::finished,this,[this,raw] {
-        if(m_fitThread.get()==raw) {fitDone();}
-    },Qt::QueuedConnection);
-    m_resultController=key;
-    m_result.reset();m_rings.clear();
-    m_fitThread->start();
+    },[this] {fitDone();});
     emit changed();emit dataChanged();
 }
 void IdentifyView::waitFit() {
@@ -345,20 +340,22 @@ QVariantMap IdentifyView::result() const {
     if(!r) {return {{"available",false},{"fitting",fitting}};}
     QVariantMap m{{"available",true},{"fitting",fitting},{"time",m_resultTime},{"end",endNote(r->run.end)},
         {"response",r->response}};
-    QString inputName;
-    for(size_t i=0;i<r->run.capture.refs.size();++i) {
-        if(r->run.capture.refs[i]==r->step.input && i<r->run.names.size()) {inputName=r->run.names[i];}
-    }
+    // The step input's name or unit as the run captured it.
+    const auto ofInput=[&](const std::vector<QString> &texts) {
+        QString text;
+        for(size_t i=0;i<r->run.capture.refs.size();++i) {
+            if(r->run.capture.refs[i]==r->step.input && i<texts.size()) {text=texts[i];}
+        }
+        return text;
+    };
+    const auto inputName=ofInput(r->run.names);
     m["summary"]=tr("%1 step %2 → %3 · captured %4 s").arg(inputName,num(r->step.from,2),num(r->step.to,2),num(r->step.seconds,1));
     QStringList responses;
     for(const auto &f:r->fits) {responses<<(f.unit.isEmpty()?f.name:QStringLiteral("%1 (%2)").arg(f.name,f.unit));}
     m["responses"]=responses;
     if(r->response<0 || size_t(r->response)>=r->fits.size()) {m["problem"]=tr("Nothing was captured to fit");return m;}
     const auto &f=r->fits[size_t(r->response)];
-    QString inputUnit;
-    for(size_t i=0;i<r->run.capture.refs.size();++i) {
-        if(r->run.capture.refs[i]==r->step.input && i<r->run.units.size()) {inputUnit=r->run.units[i];}
-    }
+    const auto inputUnit=ofInput(r->run.units);
     m["gain"]=f.fit.gain?gainText(*f.fit.gain):QStringLiteral("—");
     m["gainUnit"]=gainUnit(f.unit,inputUnit.isEmpty()?inputName:inputUnit);
     m["timeConstant"]=f.fit.time_constant_s?seconds(*f.fit.time_constant_s):QStringLiteral("—");

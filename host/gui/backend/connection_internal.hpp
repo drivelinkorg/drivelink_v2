@@ -4,6 +4,7 @@
 #include "connection.hpp"
 #include <drivelink/buffers.hpp>
 #include <drivelink/command.hpp>
+#include <drivelink/protocol/gen/registry.hpp>
 #include <QCoreApplication>
 #include <algorithm>
 #include <atomic>
@@ -51,9 +52,38 @@ struct OwnedSub {
     uint16_t divider=1;
     bool statistics() const {return !live && !monitor;}
 };
-inline bool matchesSub(const OwnedSub &o,const Group &g) {
+inline bool matches(const OwnedSub &o,const Group &g) {
     return g.kind==GroupKind::Subscription && g.id==o.id && g.configured &&
         g.loop==o.loop && g.epoch==o.epoch && g.refs==o.refs;
+}
+// The LIST shows exactly what this record configured: the only case in which
+// a slot is cleared or reused as ours.
+template<class Record> bool listed(const GroupList &list,const Record &o) {
+    return std::any_of(list.groups.begin(),list.groups.end(),[&](const Group &g){return matches(o,g);});
+}
+// The same subscription record: kind, boot, slot, epoch and refs.
+inline bool sameSub(const OwnedSub &a,const OwnedSub &b) {
+    return a.live==b.live && a.monitor==b.monitor && a.generation==b.generation && a.id==b.id &&
+        a.epoch==b.epoch && a.refs==b.refs;
+}
+// A subscription slot in a LIST, configured or free (end() when there is none).
+inline std::vector<Group>::const_iterator subSlot(const GroupList &list,uint8_t id) {
+    return std::find_if(list.groups.begin(),list.groups.end(),[&](const Group &g){return g.kind==GroupKind::Subscription && g.id==id;});
+}
+// Busy/Withdrawn: the loop missed its claim window, so the group mutation
+// changed nothing.
+inline bool withdrawn(const Error &e) {
+    return e.kind==ErrorKind::Rejected && e.result==uint8_t(protocol::defs::Result::Busy) &&
+        e.detail==uint8_t(protocol::defs::Detail::Withdrawn);
+}
+// Runs a group mutation, sending it at most twice more while it is
+// Busy/Withdrawn (it changed nothing, so this is not a blind repeat) and the
+// connection has not retired; any other error is the caller's.
+template<class C,class F> auto withRetry(const C &c,F &&f) {
+    for(int attempt=1;;++attempt) {
+        try {return f();}
+        catch(const Error &e) {if(!withdrawn(e) || attempt>=3 || c->retired) {throw;}}
+    }
 }
 } // namespace detail
 using namespace detail;
@@ -82,21 +112,69 @@ struct LocalConnection::Context {
     // that boot so the next setup or close reconciles it.
     void releaseStray(Client &client,const OwnedSub &o) {
         try {
-            const auto list=client.groups();
-            if(std::any_of(list.groups.begin(),list.groups.end(),[&](const auto &g){return matchesSub(o,g);})) {client.groupClear(o.id,false);}
+            if(listed(client.groups(),o)) {client.groupClear(o.id,false);}
             return;
         } catch(const Error &) {}
         std::lock_guard lock(mutex);subs.push_back(o);
     }
-    std::vector<OwnedSub> liveSubs(uint64_t generation) {
+    // The records of one kind (`&OwnedSub::live` or `&OwnedSub::monitor`) on
+    // this boot.
+    std::vector<OwnedSub> subsOf(bool OwnedSub::*kind,uint64_t generation) {
         std::lock_guard lock(mutex);std::vector<OwnedSub> result;
-        for(const auto &o:subs) {if(o.live && o.generation==generation) {result.push_back(o);}}
+        for(const auto &o:subs) {if(o.*kind && o.generation==generation) {result.push_back(o);}}
         return result;
     }
-    std::vector<OwnedSub> monitorSubs(uint64_t generation) {
-        std::lock_guard lock(mutex);std::vector<OwnedSub> result;
-        for(const auto &o:subs) {if(o.monitor && o.generation==generation) {result.push_back(o);}}
+    void forgetSub(const OwnedSub &o) {std::lock_guard lock(mutex);std::erase_if(subs,[&](const OwnedSub &s){return sameSub(s,o);});}
+    // The records of one kind that `list` confirms. A record the device no
+    // longer holds exactly is not ours any more and is forgotten.
+    std::vector<OwnedSub> confirmedSubs(bool OwnedSub::*kind,uint64_t generation,const GroupList &list) {
+        std::vector<OwnedSub> result;
+        for(const auto &o:subsOf(kind,generation)) {
+            if(listed(list,o)) {result.push_back(o);} else {forgetSub(o);}
+        }
         return result;
+    }
+    // The subscription-slot lifecycle of the Layout live group and Monitor's
+    // groups (connection_live.cpp, connection_monitor.cpp), on the serial
+    // service executor, one mutation at a time:
+    // - `intent` (a free slot, or one of ours LIST confirmed, at the slot's
+    //   epoch + 1) is recorded before SUB_CONFIG, so close reconciles an
+    //   unanswered mutation;
+    // - Busy/Withdrawn is sent again at most twice (it changed nothing); a
+    //   refusal changed nothing either, so its record is forgotten, while an
+    //   uncertain outcome keeps it;
+    // - a SUB_CONFIG that lands on a newer boot releases its slot on an exact
+    //   LIST match, or records it under that boot (releaseStray);
+    // - a successful configure drops every other record for that slot on this
+    //   boot, of any kind (a stale unanswered intent included): none can match
+    //   it any more.
+    // `setup` and `owner` name the caller in the errors ("live", "Live").
+    std::shared_ptr<GroupBuffer> configureSub(Session &session,Client &client,const OwnedSub &intent,uint16_t divider,
+                                              size_t depth,const std::string &setup,const std::string &owner) {
+        {std::lock_guard lock(mutex);subs.push_back(intent);}
+        GroupMutation configured;
+        try {configured=withRetry(this,[&]{return client.subConfigure(intent.id,intent.loop,divider,intent.refs);});}
+        catch(const Error &e) {
+            // A refusal changed nothing: the slot keeps what it held.
+            if(!e.outcome_unknown) {forgetSub(intent);}
+            throw;
+        }
+        if(configured.generation!=intent.generation) {
+            auto stray=intent;stray.epoch=configured.epoch;stray.generation=configured.generation;
+            releaseStray(client,stray);
+            throw Error(ErrorKind::Cancelled,"Device rebooted during "+setup+" setup");
+        }
+        auto buffer=session.subscribeBuffer(intent.id,configured.epoch,intent.refs.size(),depth,configured.generation);
+        std::lock_guard lock(mutex);
+        if(retired) {throw Error(ErrorKind::Cancelled,owner+" ownership was invalidated");}
+        const auto record=std::find_if(subs.begin(),subs.end(),[&](const OwnedSub &s){return sameSub(s,intent);});
+        if(record==subs.end()) {throw Error(ErrorKind::Cancelled,owner+" ownership was invalidated");}
+        record->epoch=configured.epoch;record->buffer=buffer;
+        std::erase_if(subs,[&](const OwnedSub &s) {
+            return s.id==intent.id && s.generation==intent.generation &&
+                !(s.live==intent.live && s.monitor==intent.monitor && s.epoch==configured.epoch && s.refs==intent.refs && s.buffer);
+        });
+        return buffer;
     }
     void stopKeepers() {std::lock_guard lock(mutex);for(auto &o:owned) {if(o.keeper) {o.keeper->stop();}}}
     // Remote mode, the lease ended: the agent cleared this window's command
@@ -121,9 +199,7 @@ struct LocalConnection::Context {
         try {
             const auto list=client.groups();
             for(const auto &o:copy) {
-                if(client.session().generation()!=o.generation) {continue;}
-                const auto it=std::find_if(list.groups.begin(),list.groups.end(),[&](const auto &g){return matches(o,g);});
-                if(it!=list.groups.end()) {
+                if(client.session().generation()==o.generation && listed(list,o)) {
                     try {client.groupClear(o.plan.id,true);} catch(const Error &) {}
                 }
             }
@@ -136,10 +212,8 @@ struct LocalConnection::Context {
         {std::lock_guard lock(mutex);copy=owned;}
         stopKeepers();
         for(const auto &o:copy) {
-            if(client.session().generation()!=o.generation) {continue;}
-            const auto list=client.groups();
-            const auto it=std::find_if(list.groups.begin(),list.groups.end(),[&](const auto &g){return matches(o,g);});
-            if(it!=list.groups.end()) {client.groupClear(o.plan.id,true);}
+            // One LIST per record: each clear changes what the next one reads.
+            if(client.session().generation()==o.generation && listed(client.groups(),o)) {client.groupClear(o.plan.id,true);}
         }
         std::lock_guard lock(mutex);owned.clear();
     }
@@ -158,9 +232,7 @@ struct LocalConnection::Context {
         if(copy.empty()) {return;}
         const auto list=client.groups();
         for(const auto &o:copy) {
-            if(client.session().generation()!=o.generation) {continue;}
-            const auto it=std::find_if(list.groups.begin(),list.groups.end(),[&](const auto &g){return matchesSub(o,g);});
-            if(it!=list.groups.end()) {client.groupClear(o.id,false);}
+            if(client.session().generation()==o.generation && listed(list,o)) {client.groupClear(o.id,false);}
         }
         std::lock_guard lock(mutex);subs.clear();
     }

@@ -24,8 +24,8 @@ X2 to X9b were agreed while planning X2 (D-32); their areas are in the
 | X3 | Firmware components ([plan](phase-x3.md)) | X1b | 6 | 7 | in progress | |
 | X4 | Board seams: `core_os`, `esp_idf`, `esp32s3`, `aux_controller` | X1b | 7 | 8 | paused (waits for aux 9a, 9b) | |
 | X5 | STM32 platform and the H723 target | X4 | 6 | 6 | planned | |
-| X6 | GUI | X1b | 5 | 5 | planned | |
+| X6 | GUI, its tests included ([plan](phase-x6.md)) | X1b | 5 | 5 | in progress | [#325](https://github.com/drivelinkorg/drivelink_v2/pull/325) |
 | X7 | Host tools, generators, the guide's entries | X2 | 4 | 5 | planned | |
 | X8 | HIL fixture | X1b, hil_automation:D, hil_automation:E | 5 | 5 | planned | |
 | X9a | Firmware and aux tests | X3, X4 | 5 | 5 | planned | |
-| X9b | Host, GUI and tool tests; the gate refuses `existing` | X2, X3, X4, X5, X6, X7, X8, X9a, hil_automation:D, hil_automation:E | 5 | 5 | planned | |
+| X9b | Host and tool tests; the gate refuses `existing` | X2, X3, X4, X5, X6, X7, X8, X9a, hil_automation:D, hil_automation:E | 5 | 5 | planned | |

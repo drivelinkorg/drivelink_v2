@@ -36,15 +36,7 @@ T.Button {
         radius: Theme.radiusMd
         color: control.down ? Theme.bgPressed : control.enabled && control.hovered ? Theme.bgHover : "transparent"
 
-        Rectangle {
-            visible: control.visualFocus
-            anchors.fill: parent
-            anchors.margins: -Theme.borderFocusWidth
-            radius: parent.radius + Theme.borderFocusWidth
-            color: "transparent"
-            border.width: Theme.borderFocusWidth
-            border.color: Theme.borderFocus
-        }
+        DLFocusRing { visible: control.visualFocus }
     }
 
     DLToolTip {

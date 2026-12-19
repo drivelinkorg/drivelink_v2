@@ -37,12 +37,7 @@ T.ComboBox {
         }
     }
 
-    indicator: DLIcon {
-        x: control.width - width - Theme.space12
-        anchors.verticalCenter: parent.verticalCenter
-        name: "chevron-down"
-        color: Theme.textSecondary
-    }
+    indicator: DLComboChevron {}
 
     contentItem: Text {
         text: control.displayText
@@ -60,26 +55,5 @@ T.ComboBox {
         border.color: control.visualFocus ? Theme.borderFocus : control.hovered ? Theme.borderStrong : Theme.borderDefault
     }
 
-    popup: T.Popup {
-        y: control.height + Theme.space4
-        width: control.width
-        implicitHeight: Math.min(contentItem.implicitHeight + topPadding + bottomPadding, 320)
-        padding: Theme.space4
-        modal: false
-        dim: false
-
-        contentItem: ListView {
-            clip: true
-            implicitHeight: contentHeight
-            model: control.delegateModel
-            currentIndex: control.highlightedIndex
-        }
-        background: Rectangle {
-            color: Theme.bgRaised
-            radius: Theme.radiusMd
-            border.width: Theme.borderWidth
-            border.color: Theme.borderDefault
-            DLShadow { radius: parent.radius }
-        }
-    }
+    popup: DLComboPopup { combo: control }
 }

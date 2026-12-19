@@ -4,6 +4,7 @@
 // card in the shell and the bench check.
 #include "command_model.hpp"
 #include "connection.hpp"
+#include "connection_internal.hpp"
 #include "layout_model.hpp"
 #include "monitor_model.hpp"
 #include "monitor_view.hpp"
@@ -70,6 +71,115 @@ QStringList keys(const QVariantList &rows) {
 class MonitorTests : public QObject {
     Q_OBJECT
 private slots:
+    // The rules the live group and Monitor's groups share
+    // (connection_internal.hpp, D-39): Busy/Withdrawn, and only it, is sent
+    // again at most twice, never once the connection retired; a slot is ours
+    // only while LIST shows exactly what we configured; records are the same
+    // only in kind, boot, slot, epoch and refs.
+    void slotRules() {
+        namespace d=drivelink::gui::detail;
+        const auto busy=[](uint8_t detail) {
+            return Error(ErrorKind::Rejected,"busy",uint8_t(defs::Result::Busy),detail);
+        };
+        const Error withdrawn=busy(uint8_t(defs::Detail::Withdrawn));
+        QVERIFY(d::withdrawn(withdrawn));
+        QVERIFY(!d::withdrawn(busy(0)));
+        QVERIFY(!d::withdrawn(Error(ErrorKind::Timeout,"no reply")));
+        struct Retired {std::atomic<bool> retired{false};} state;
+        auto *c=&state;
+        int calls=0;
+        // Two withdrawn replies, then the third send lands.
+        QCOMPARE(d::withRetry(c,[&]{if(++calls<3) {throw withdrawn;} return 7;}),7);
+        QCOMPARE(calls,3);
+        // A third withdrawn reply is the caller's.
+        calls=0;
+        QVERIFY_THROWS_EXCEPTION(Error,d::withRetry(c,[&]()->int {++calls;throw withdrawn;}));
+        QCOMPARE(calls,3);
+        // Anything else is never sent again.
+        calls=0;
+        QVERIFY_THROWS_EXCEPTION(Error,d::withRetry(c,[&]()->int {++calls;throw Error(ErrorKind::Timeout,"no reply");}));
+        QCOMPARE(calls,1);
+        // Nor once the connection retired.
+        calls=0;state.retired=true;
+        QVERIFY_THROWS_EXCEPTION(Error,d::withRetry(c,[&]()->int {++calls;throw withdrawn;}));
+        QCOMPARE(calls,1);
+
+        const std::vector<Ref> refs{{5,0,1},{5,0,2}};
+        const d::OwnedSub live{3,0,4,9,refs,{},true};
+        Group slot;slot.kind=GroupKind::Subscription;slot.id=3;slot.configured=true;slot.loop=0;slot.epoch=4;slot.refs=refs;
+        GroupList list;list.groups={slot};
+        QVERIFY(d::listed(list,live));
+        QVERIFY(d::subSlot(list,3)!=list.groups.end());
+        QVERIFY(d::subSlot(list,4)==list.groups.end());
+        // A LIST that no longer matches: another epoch, other refs, a free
+        // slot, another loop, a command group of the same id.
+        for(const auto &change:std::initializer_list<std::function<void(Group &)>>{
+                [](Group &g){++g.epoch;},[](Group &g){g.refs.pop_back();},[](Group &g){g.configured=false;},
+                [](Group &g){g.loop=1;},[](Group &g){g.kind=GroupKind::Command;}}) {
+            auto changed=list;change(changed.groups[0]);
+            QVERIFY(!d::listed(changed,live));
+        }
+        auto monitor=live;monitor.live=false;monitor.monitor=true;
+        QVERIFY(d::sameSub(live,live));
+        QVERIFY(!d::sameSub(live,monitor));
+        auto newerBoot=live;newerBoot.generation=10;
+        QVERIFY(!d::sameSub(live,newerBoot));
+        auto nextEpoch=live;nextEpoch.epoch=5;
+        QVERIFY(!d::sameSub(live,nextEpoch));
+    }
+    // The slot lifecycle itself (Context::configureSub) on vdev: a refusal
+    // forgets its intent; a SUB_CONFIG that lands on another boot than its
+    // intent's releases the slot and says so; a configure keeps only its own
+    // record of the slot; a retired connection keeps the record for close.
+    void slotLifecycle() {
+        namespace d=drivelink::gui::detail;
+        Fixture fixture;
+        fixture.configure([&](Client &cl) {cl.add(112,"pwm",0);});
+        Session session(fixture.endpoint.toStdString());Client client(session);client.info();
+        LocalConnection::Context ctx;
+        const auto generation=session.generation();
+        const auto slot=[&](uint8_t id) {const auto list=client.groups();return *d::subSlot(list,id);};
+        const auto groups=client.groups();
+        const auto free=std::find_if(groups.groups.begin(),groups.groups.end(),
+                                     [](const Group &g){return g.kind==GroupKind::Subscription && !g.configured;});
+        QVERIFY(free!=groups.groups.end());
+        const uint8_t id=free->id;
+        const std::vector<Ref> refs{{112,0,256}};
+        const auto intent=[&](uint8_t loop,uint64_t boot,bool live) {
+            d::OwnedSub o{id,loop,uint8_t(slot(id).epoch+1),boot,refs,{}};o.live=live;o.monitor=!live;return o;
+        };
+        const auto configure=[&](const d::OwnedSub &o) {return ctx.configureSub(session,client,o,1,8,"test","Test");};
+        // A refusal (no loop 99) changed nothing, so no record is kept.
+        try {configure(intent(99,generation,true));QFAIL("SUB_CONFIG on loop 99 was accepted");}
+        catch(const Error &e) {QVERIFY(!e.outcome_unknown);QVERIFY(e.kind!=ErrorKind::Cancelled);}
+        QVERIFY(ctx.subs.empty());QVERIFY(!slot(id).configured);
+        // Landed on another boot than the intent's: released on the exact
+        // LIST match. Only the intent stays, under its own boot.
+        const auto earlier=intent(0,generation+1,true);
+        try {configure(earlier);QFAIL("a stray SUB_CONFIG was kept");}
+        catch(const Error &e) {QCOMPARE(e.kind,ErrorKind::Cancelled);QCOMPARE(QString(e.what()),QString("Device rebooted during test setup"));}
+        QCOMPARE(ctx.subs.size(),size_t(1));QVERIFY(d::sameSub(ctx.subs[0],earlier));QVERIFY(!slot(id).configured);
+        // A configure keeps its record, at the slot's epoch with its buffer,
+        // and drops the slot's other records on this boot (here an unanswered
+        // Monitor intent); a record of another slot stays.
+        const auto stale=intent(0,generation,false);
+        auto other=stale;other.id=uint8_t(id+1);
+        ctx.subs={stale,other};
+        const auto mine=intent(0,generation,true);
+        const auto buffer=configure(mine);
+        QVERIFY(buffer);
+        QCOMPARE(ctx.subs.size(),size_t(2));
+        const auto kept=std::find_if(ctx.subs.begin(),ctx.subs.end(),[&](const d::OwnedSub &o){return o.id==id;});
+        QVERIFY(kept!=ctx.subs.end());QVERIFY(kept->live);QCOMPARE(kept->buffer,buffer);
+        QCOMPARE(kept->epoch,slot(id).epoch);QVERIFY(d::listed(client.groups(),*kept));
+        QVERIFY(std::any_of(ctx.subs.begin(),ctx.subs.end(),[&](const d::OwnedSub &o){return d::sameSub(o,other);}));
+        // Retired while it configured: the record stays for close to reconcile.
+        ctx.subs.clear();ctx.retired=true;
+        const auto again=intent(0,generation,true);
+        try {configure(again);QFAIL("a retired connection took the slot");}
+        catch(const Error &e) {QCOMPARE(e.kind,ErrorKind::Cancelled);QCOMPARE(QString(e.what()),QString("Test ownership was invalidated"));}
+        QCOMPARE(ctx.subs.size(),size_t(1));QVERIFY(d::sameSub(ctx.subs[0],again));
+    }
     // Catalogue, values, rates, the link budget (against the architecture
     // table), placement, plans, refusals and their lower rate.
     void monitorLogic() {
@@ -318,11 +428,7 @@ private slots:
     // released off-page, and close clears exactly what it owns.
     void monitorOperations() {
         Fixture fixture;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            cl.add(112,"first",0);cl.add(114,"imu",1);cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
+        fixture.configure([&](Client &cl) {cl.add(112,"first",0);cl.add(114,"imu",1);});
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         c.connectTo(fixture.endpoint);
         QVERIFY2(waitFor([&]{return c.armEnabled() && c.snapshot()->info.loops.size()==2;},15000),
@@ -429,29 +535,15 @@ private slots:
     // The page in the shell: Plot in Monitor from Layout, the plot draws,
     // Space pauses (not while typing), cursors and their readout, snapshot.
     void monitorInShell() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
+        initShellResources();
         Fixture fixture;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            cl.add(112,"left_pwm",0);cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
-        QTemporaryDir dir;LocalConnection connection;connection.setSettingsPath(dir.filePath("gui.ini"));
+        fixture.configure([&](Client &cl) {cl.add(112,"left_pwm",0);});
+        ShellWindow shell(false);auto &dir=shell.dir;auto &connection=shell.connection;
         connection.monitorView().setSnapshotDirectory(dir.filePath("snapshots"));
-        SafetyKeys keys;
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
-        window->resize(1920,1080);
+        QVERIFY(shell.load(1920,1080));auto *window=shell.window;
         connection.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return connection.armEnabled() && connection.snapshot()->configured.contains({112,0});},15000));
-        auto shown=[&](const char *name)->QQuickItem * {
-            auto *item=visualChild(window->contentItem(),name);
-            return item && item->isVisible()?item:nullptr;
-        };
+        auto shown=[&](const QString &name) {return shownItem(window,name);};
         auto click=[&](QQuickItem *item) {
             QTest::qWait(100);
             QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,item->mapToScene({item->width()/2,item->height()/2}).toPoint());
@@ -655,15 +747,10 @@ private slots:
     void commandOperations() {
         Fixture fixture;
         uint8_t freeId=0,drivenId=0,encId=0,driveId=0;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            freeId=cl.add(112,"free",0).instance;drivenId=cl.add(112,"driven",0).instance;
-            encId=cl.add(113,"enc",0).instance;driveId=cl.add(32,"drive",0).instance;
-            const std::array<Ref,3> refs{{{113,encId,1},{32,driveId,1},{32,driveId,2}}};
-            const std::array<uint32_t,3> values{{112u<<8|drivenId,112u<<8|drivenId,113u<<8|encId}};
-            cl.set(refs,values);cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
+        fixture.configure([&](Client &cl) {
+            freeId=cl.add(112,"free",0).instance;
+            const auto p=addPlant(cl);drivenId=p.driven;encId=p.enc;driveId=p.drive;
+        });
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
         c.connectTo(fixture.endpoint);
         QVERIFY2(waitFor([&]{return c.armEnabled() && c.snapshot()->configured.contains({32,driveId});},15000),
@@ -774,32 +861,13 @@ private slots:
     // disabled while disarmed, a mouse drag sends and its release ramps to
     // 0, Latch and a typed value, and Esc in the value field disarms.
     void commandInShell() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
+        initShellResources();
         Fixture fixture;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            cl.add(112,"left_pwm",0);cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
-        QTemporaryDir dir;LocalConnection connection;connection.setSettingsPath(dir.filePath("gui.ini"));
-        SafetyKeys keys;
-        QObject::connect(&keys,&SafetyKeys::escapeRequested,&connection,&Connection::disarm);
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
-        window->resize(1920,1080);window->show();QVERIFY(QTest::qWaitForWindowExposed(window));
-        window->requestActivate();
-        connection.connectTo(fixture.endpoint);
-        QVERIFY(waitFor([&]{return connection.armEnabled() && connection.snapshot()->configured.contains({112,0});},15000));
-        auto shown=[&](const QString &name)->QQuickItem * {
-            auto *item=visualChild(window->contentItem(),name);
-            return item && item->isVisible()?item:nullptr;
-        };
-        auto center=[&](QQuickItem *item,double fx=0.5) {return item->mapToScene({item->width()*fx,item->height()/2}).toPoint();};
-        auto click=[&](QQuickItem *item) {QTest::qWait(100);QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,center(item));};
+        fixture.configure([&](Client &cl) {cl.add(112,"left_pwm",0);});
+        ShellWindow shell;QVERIFY(shell.showConnected(fixture.endpoint,{112,0}));
+        auto &connection=shell.connection;auto *window=shell.window;
+        auto shown=[&](const QString &name) {return shownItem(window,name);};
+        auto click=[&](QQuickItem *item) {QTest::qWait(100);QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(item));};
         window->setProperty("page",3);
         QVERIFY(waitFor([&]{return shown("monitorCommand");}));
         auto &cv=connection.commandView();
@@ -815,10 +883,10 @@ private slots:
         QVERIFY(waitFor([&]{return connection.armState()==1 && slider->isEnabled();}));
         const auto at=[&]{return cv.model().inputs()[size_t(cv.model().find({112,0,0x200}))];};
         // A drag with the mouse: held and sending while pressed, a ramp to 0 after.
-        QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,center(slider,0.5));
-        QTest::mouseMove(window,center(slider,0.7));QTest::mouseMove(window,center(slider,0.85));
+        QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(slider,0.5));
+        QTest::mouseMove(window,sceneCenter(slider,0.7));QTest::mouseMove(window,sceneCenter(slider,0.85));
         QVERIFY(waitFor([&]{return at().held && at().value>0.05;}));
-        QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,center(slider,0.85));
+        QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(slider,0.85));
         QVERIFY(waitFor([&]{return !at().held && at().value==0;}));
         // Latch, then a typed value in the field.
         auto *latch=visualChild(control,"commandLatch");QVERIFY(latch);click(latch);
@@ -838,8 +906,7 @@ private slots:
     // 16 series at 1 kHz over a 10 s window: decimation and a frame of the
     // plot item (offscreen, software). Logged; the bounds are loose.
     void plotPerformance() {
-        Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-        Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);registerShellTypes();
+        initShellResources();
         DeviceSnapshot s=sample();
         auto &act=s.types[112];
         for(uint16_t i=0;i<16;++i) {act.items[uint16_t(0x400+i)]=item(uint16_t(0x400+i),"wave",ItemKind::Signal,ValueType::F32);}

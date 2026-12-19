@@ -1,5 +1,6 @@
 #include "command_view.hpp"
 #include "layout_model.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/registry.hpp>
 #include <QGuiApplication>
 #include <QLocale>
@@ -8,15 +9,7 @@
 
 namespace drivelink::gui {
 namespace defs=protocol::defs;
-namespace {
-std::optional<double> parseNumber(QString text) {
-    text=text.trimmed();
-    if(text.startsWith('+')) {text.remove(0,1);}
-    bool ok=false;const double value=QLocale::c().toDouble(text,&ok);
-    if(!ok || !std::isfinite(value)) {return std::nullopt;}
-    return value;
-}
-}
+using util::parseNumber;
 
 int CommandRows::rowCount(const QModelIndex &p) const {return p.isValid()?0:int(m_view.m_visible.size());}
 QHash<int,QByteArray> CommandRows::roleNames() const {

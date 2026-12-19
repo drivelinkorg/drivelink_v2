@@ -17,29 +17,17 @@ Card {
     function countdownText(ms) { return qsTr("%1 s left").arg(Math.ceil(Math.max(0, ms || 0) / 1000)) }
 
     // A note in the card: info (safe mode), pending, or warning (link change).
-    component Note: Rectangle {
+    component Note: Callout {
         id: note
         property string text
         property bool pending: false
         property bool warning: false
-        width: parent.width
-        height: noteText.implicitHeight + 2 * Theme.space12
-        radius: Theme.radiusMd
         color: warning ? Theme.stateArmedSubtle : pending ? Theme.statePendingSubtle : Theme.bgSelected
-        Rectangle {
-            width: 3; height: parent.height
-            color: note.warning ? Theme.stateArmed : note.pending ? Theme.statePending : Theme.accentDefault
-        }
-        DLIcon {
-            x: Theme.space12 + 3; y: Theme.space12
-            name: note.warning ? "triangle-alert" : note.pending ? "rotate-ccw" : "info"
-            size: Theme.sizeIconMd
-            color: note.warning ? Theme.stateArmed : note.pending ? Theme.statePending : Theme.accentText
-        }
+        tone: warning ? Theme.stateArmed : pending ? Theme.statePending : Theme.accentDefault
+        iconName: warning ? "triangle-alert" : pending ? "rotate-ccw" : "info"
+        iconColor: warning ? Theme.stateArmed : pending ? Theme.statePending : Theme.accentText
         Text {
-            id: noteText
-            x: Theme.space12 + 3 + Theme.sizeIconMd + Theme.space8; y: Theme.space12
-            width: parent.width - x - Theme.space12
+            width: parent.width
             wrapMode: Text.Wrap
             text: note.text
             font: Theme.fontBodyDefault
@@ -101,97 +89,75 @@ Card {
                 .arg(card.trial.runningText || "").arg(card.trial.nextText || "")
     }
     // Active serial link trial banner with live countdown and Confirm link button.
-    Rectangle {
+    Callout {
         objectName: "settingsLinkTrialBanner"
         visible: card.trial.active === true
-        width: parent.width
-        height: trialCol.implicitHeight + 2 * Theme.space12
-        radius: Theme.radiusMd
         color: Theme.stateArmedSubtle
-        Rectangle { width: 3; height: parent.height; color: Theme.stateArmed }
-        Column {
-            id: trialCol
-            x: Theme.space12 + 3; y: Theme.space12
-            width: parent.width - x - Theme.space12
+        tone: Theme.stateArmed
+        spacing: Theme.space8
+        Row {
+            width: parent.width
             spacing: Theme.space8
-            Row {
-                width: parent.width
-                spacing: Theme.space8
-                DLIcon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: "triangle-alert"; size: Theme.sizeIconMd; color: Theme.stateArmed
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Serial link on trial")
-                    font: Theme.fontBodyStrong; color: Theme.textPrimary
-                }
-                DLBadge {
-                    objectName: "settingsLinkTrialCountdown"
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: card.countdownText(card.trial.remainingMs)
-                    tone: DLBadge.Armed
-                    size: DLBadge.Sm
-                }
+            DLIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: "triangle-alert"; size: Theme.sizeIconMd; color: Theme.stateArmed
             }
             Text {
-                width: parent.width; wrapMode: Text.Wrap
-                text: qsTr("Running %1. Reverts to %2 when the timer expires unless confirmed. ARM and firmware updates are paused while the trial runs.")
-                    .arg(card.trial.runningText || "").arg(card.trial.confirmedText || "")
-                font: Theme.fontBodyDefault; color: Theme.textPrimary
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Serial link on trial")
+                font: Theme.fontBodyStrong; color: Theme.textPrimary
             }
-            DLReasonHover {
-                reason: card.trial.confirmBlocked || ""
-                DLButton {
-                    objectName: "confirmLinkButton"
-                    kind: DLButton.Primary
-                    iconName: "check"
-                    text: card.trial.confirmBusy ? qsTr("Confirming…") : qsTr("Confirm link")
-                    enabled: !card.trial.confirmBlocked && !card.trial.confirmBusy
-                    onClicked: card.backend.confirmLink()
-                }
+            DLBadge {
+                objectName: "settingsLinkTrialCountdown"
+                anchors.verticalCenter: parent.verticalCenter
+                text: card.countdownText(card.trial.remainingMs)
+                tone: DLBadge.Armed
+                size: DLBadge.Sm
+            }
+        }
+        Text {
+            width: parent.width; wrapMode: Text.Wrap
+            text: qsTr("Running %1. Reverts to %2 when the timer expires unless confirmed. ARM and firmware updates are paused while the trial runs.")
+                .arg(card.trial.runningText || "").arg(card.trial.confirmedText || "")
+            font: Theme.fontBodyDefault; color: Theme.textPrimary
+        }
+        DLReasonHover {
+            reason: card.trial.confirmBlocked || ""
+            DLButton {
+                objectName: "confirmLinkButton"
+                kind: DLButton.Primary
+                iconName: "check"
+                text: card.trial.confirmBusy ? qsTr("Confirming…") : qsTr("Confirm link")
+                enabled: !card.trial.confirmBlocked && !card.trial.confirmBusy
+                onClicked: card.backend.confirmLink()
             }
         }
     }
     // Dismissible link-trial outcome banner (Confirmed, Reverted, Deferred, etc.).
-    Rectangle {
+    Callout {
         objectName: "settingsLinkOutcomeBanner"
         readonly property string outcome: card.trial.outcome || ""
         readonly property bool isOk: outcome === "confirmed"
         readonly property bool isFault: outcome === "reverted" || outcome === "wrong_device" || outcome === "not_rebooted"
         visible: outcome.length > 0
-        width: parent.width
-        height: outcomeCol.implicitHeight + 2 * Theme.space12
-        radius: Theme.radiusMd
         color: isOk ? Theme.stateOkSubtle : isFault ? Theme.stateFaultSubtle : Theme.bgSelected
-        Rectangle {
-            width: 3; height: parent.height
-            color: parent.isOk ? Theme.stateOk : parent.isFault ? Theme.stateFault : Theme.accentDefault
+        tone: isOk ? Theme.stateOk : isFault ? Theme.stateFault : Theme.accentDefault
+        iconName: isOk ? "check" : isFault ? "triangle-alert" : "info"
+        iconColor: isOk ? Theme.stateOk : isFault ? Theme.stateFault : Theme.accentText
+        trailing: dismissOutcomeBtn.width + Theme.space16
+        spacing: Theme.space4
+        Text {
+            width: parent.width; wrapMode: Text.Wrap
+            text: card.trial.outcomeText || ""
+            font: Theme.fontBodyStrong; color: Theme.textPrimary
         }
-        DLIcon {
-            x: Theme.space12 + 3; y: Theme.space12
-            name: parent.isOk ? "check" : parent.isFault ? "triangle-alert" : "info"
-            size: Theme.sizeIconMd
-            color: parent.isOk ? Theme.stateOk : parent.isFault ? Theme.stateFault : Theme.accentText
+        Text {
+            width: parent.width; wrapMode: Text.Wrap
+            visible: text.length > 0
+            text: card.trial.outcomeDetail || ""
+            font: Theme.fontBodyDefault; color: Theme.textSecondary
         }
-        Column {
-            id: outcomeCol
-            x: Theme.space12 + 3 + Theme.sizeIconMd + Theme.space8; y: Theme.space12
-            width: parent.width - x - dismissOutcomeBtn.width - Theme.space16
-            spacing: Theme.space4
-            Text {
-                width: parent.width; wrapMode: Text.Wrap
-                text: card.trial.outcomeText || ""
-                font: Theme.fontBodyStrong; color: Theme.textPrimary
-            }
-            Text {
-                width: parent.width; wrapMode: Text.Wrap
-                visible: text.length > 0
-                text: card.trial.outcomeDetail || ""
-                font: Theme.fontBodyDefault; color: Theme.textSecondary
-            }
-        }
-        DLIconButton {
+        extras: DLIconButton {
             id: dismissOutcomeBtn
             objectName: "dismissLinkOutcomeButton"
             anchors.right: parent.right; anchors.rightMargin: Theme.space8

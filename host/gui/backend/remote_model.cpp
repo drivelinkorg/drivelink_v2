@@ -4,9 +4,7 @@
 #include <drivelink/protocol/gen/registry.hpp>
 #include <QTimeZone>
 #include <QCoreApplication>
-#include <QDir>
 #include <QSettings>
-#include <QStandardPaths>
 #include <QUrl>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -238,64 +236,29 @@ QVariantMap agentFailure(const Error &e) {
     return m;
 }
 
-RecentAgents::RecentAgents(QString path):m_path(std::move(path)) {
-    if(m_path.isEmpty()) {
-        const auto dir=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-        m_path=QDir(dir).filePath(QStringLiteral("drivelink-gui.ini"));
-    }
-    m_cache=read();
-}
+RecentAgents::RecentAgents(QString path)
+    : RecentList(std::move(path),QStringLiteral("recentAgents"),"address",kLimit,[](const QSettings &settings) {
+          const bool remember=settings.value("rememberToken",false).toBool();
+          return QVariantMap{{"address",settings.value("address").toString()},{"device",settings.value("device").toString()},
+              {"deviceId",settings.value("deviceId").toString()},{"deviceName",settings.value("deviceName").toString()},
+              {"token",remember?settings.value("token").toString():QString()},{"rememberToken",remember},
+              {"lastSeen",settings.value("lastSeen").toDateTime()}};
+      },[](QSettings &settings,const QVariantMap &row) {
+          for(const auto *key:{"address","device","deviceId","deviceName","rememberToken","lastSeen"}) {settings.setValue(key,row.value(key));}
+          // Never written unless asked for; a forgotten one is removed with its row.
+          if(row.value("rememberToken").toBool()) {settings.setValue("token",row.value("token"));}
+      }) {}
 QVariantMap RecentAgents::find(const QString &address) const {
-    for(const auto &row:m_cache) {if(row.toMap().value("address")==address) {return row.toMap();}}
+    for(const auto &row:list()) {if(row.toMap().value("address")==address) {return row.toMap();}}
     return {};
-}
-QVariantList RecentAgents::read() const {
-    QSettings settings(m_path,QSettings::IniFormat);
-    QVariantList result;
-    const int n=settings.beginReadArray(QStringLiteral("recentAgents"));
-    for(int i=0;i<n && result.size()<kLimit;++i) {
-        settings.setArrayIndex(i);
-        const auto address=settings.value("address").toString();
-        if(address.isEmpty()) {continue;}
-        const bool remember=settings.value("rememberToken",false).toBool();
-        result.push_back(QVariantMap{{"address",address},{"device",settings.value("device").toString()},
-            {"deviceId",settings.value("deviceId").toString()},{"deviceName",settings.value("deviceName").toString()},
-            {"token",remember?settings.value("token").toString():QString()},{"rememberToken",remember},
-            {"lastSeen",settings.value("lastSeen").toDateTime()}});
-    }
-    settings.endArray();
-    return result;
-}
-void RecentAgents::write(const QVariantList &rows) {
-    QSettings settings(m_path,QSettings::IniFormat);
-    settings.remove(QStringLiteral("recentAgents"));
-    settings.beginWriteArray(QStringLiteral("recentAgents"),int(rows.size()));
-    for(int i=0;i<rows.size();++i) {
-        settings.setArrayIndex(i);
-        const auto row=rows[i].toMap();
-        for(const auto *key:{"address","device","deviceId","deviceName","rememberToken","lastSeen"}) {settings.setValue(key,row.value(key));}
-        // Never written unless asked for; a forgotten one is removed with its row.
-        if(row.value("rememberToken").toBool()) {settings.setValue("token",row.value("token"));}
-    }
-    settings.endArray();
-    settings.sync();
-    m_cache=read();
 }
 void RecentAgents::remember(const QString &address,const QString &device,const QString &deviceId,const QString &deviceName,
                             const QString &token,bool rememberToken,const QDateTime &when) {
     if(address.isEmpty()) {return;}
-    auto rows=m_cache;
-    rows.erase(std::remove_if(rows.begin(),rows.end(),[&](const QVariant &v){return v.toMap().value("address")==address;}),rows.end());
-    rows.prepend(QVariantMap{{"address",address},{"device",device},{"deviceId",deviceId},{"deviceName",deviceName},
+    put(address,QVariantMap{{"address",address},{"device",device},{"deviceId",deviceId},{"deviceName",deviceName},
         {"token",rememberToken?token:QString()},{"rememberToken",rememberToken},{"lastSeen",when}});
-    while(rows.size()>kLimit) {rows.removeLast();}
-    write(rows);
 }
-void RecentAgents::forget(const QString &address) {
-    auto rows=m_cache;
-    rows.erase(std::remove_if(rows.begin(),rows.end(),[&](const QVariant &v){return v.toMap().value("address")==address;}),rows.end());
-    write(rows);
-}
+void RecentAgents::forget(const QString &address) {put(address);}
 
 QString agentEndpoint(const QString &address) {
     QString text=address.trimmed();

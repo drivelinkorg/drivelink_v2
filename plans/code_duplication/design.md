@@ -329,6 +329,11 @@ reset-line adapter group across the native, ESP32-S3 and STM32 backends
 (D-37). Known baseline groups can be classified through their category
 metadata. `dup.py` manages their keys, locations and membership (D-38).
 
+X6 owns `host/gui/` with its tests (D-33, D-39). It shares the GUI's
+list-model plumbing and subscription-slot lifecycle with every GUI rule
+unchanged, and a pixel diff of the scenario screenshots shows the GUI
+looks the same (D-40).
+
 ## 12. Facts
 
 From jscpd's repository (README, `FORMATS.md`, `docs/rust.md`,
