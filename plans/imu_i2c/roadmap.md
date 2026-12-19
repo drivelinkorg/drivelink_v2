@@ -48,6 +48,8 @@ automation and code duplication roadmaps.
 - Part 2: bare-board `test_imu` and `test_conformance` on the S3 and the
   H723.
 
+**Plan:** [phase-i1.md](phase-i1.md).
+
 ---
 
 ## I2 — `imu.i2c` in place, with a model setting
@@ -74,6 +76,12 @@ docs.
 **Gate:**
 - `ci:full` (wire change).
 - Part 2: bare-board `test_imu`, and `test_conformance` on both MCUs.
+
+**Notes from earlier phases:**
+- From I1 (D-26): remove the `mod_imu_bno055::Bus` alias and point the
+  drivers and `fake_imu_bus` at `mod_bus::RegisterDevice`. Move
+  `sample_status` and `divisors` into `mod_imu_i2c` with the rest of the
+  component.
 
 ---
 

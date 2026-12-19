@@ -89,9 +89,10 @@ controller (it has no I2C master), and a fixture emulator (D-21).
 
 ## 3. Code structure (D-7)
 
-- **I1 moves the parts both models need into one shared pure component**,
-  and the BNO055 module uses it. The name and file split are settled in
-  I1's plan.
+- **I1 moves the parts both models need into shared code**, and the BNO055
+  module uses it. The split (D-26): the I2C register client goes into
+  `mod_bus` (`mod_bus/i2c_register_client.hpp`), and the sample status and
+  divisors go into their own files in `mod_imu_bno055`, which I2 renames.
   - The register-bus adapter: a register write prefixed in one fixed
     buffer, and a register-select read.
   - The I2C client start sequence: resolve the `bus.i2c` ref, attach the
