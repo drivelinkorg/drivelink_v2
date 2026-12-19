@@ -81,7 +81,7 @@ repo, and record each result there with its source.
   `tools/validate.py`, and reduction phases may touch `host/test/hil/` and
   `tools/`. Expect conflicts there with HIL phases D and E. A phase that
   changes what they assume edits their roadmap sections.
-- [Aux controller](../aux_controller/workflow.md) (paused): reduction
+- [Aux controller](../aux_controller/workflow.md): reduction
   phases may touch `aux_controller/` and
   `firmware/components/mod_aux_link/`. Edit the aux implementation plan if
   a shared helper changes what a later aux phase assumes.

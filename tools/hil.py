@@ -535,7 +535,11 @@ def inventory_for_args(args):
 
 
 def selected_kind(args):
-    return inventory_for_args(args).main.kind if getattr(args, 'board', None) else 'esp32s3'
+    kind = inventory_for_args(args).main.kind if getattr(args, 'board', None) else 'esp32s3'
+    if kind not in ('esp32s3', 'h723'):
+        raise ValueError(f'board {args.board!r} is an {kind}; the HIL runner drives the ESP32-S3 and the H723 '
+                         '(flash the F411 with tools/bench_fw.py f411)')
+    return kind
 
 
 def device_for(board, cli, port, transcript):

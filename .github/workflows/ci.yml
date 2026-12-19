@@ -1104,12 +1104,12 @@ jobs:
           toolchain: arm-14.3.rel1
           toolchain-file: tools/setup_linux.sh
           max-size: 300M
-      - name: Configure and build (zero warnings), development package
+      - name: Configure and build (zero warnings), development package, F411 aux image
         shell: bash
         run: |
           set -euo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          python3 tools/validate.py --only fw-h723 fw-h723-package
+          python3 tools/validate.py --only fw-h723 fw-h723-package aux-f411
       - name: Compiler cache stats
         if: ${{ always() && !startsWith(github.ref, 'refs/tags/v') }}
         shell: bash

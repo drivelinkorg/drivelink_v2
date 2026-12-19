@@ -78,6 +78,29 @@ sources:
   - src: Source/Templates/system_stm32h7xx.c
     dst: Source/Templates/system_stm32h7xx.c
     sha256: 29459e922f8c9e99fbee1008c09d5242fcd5ac4ceff4125b0133a73fc5731302
+- name: cmsis_device_f4
+  upstream: https://github.com/STMicroelectronics/cmsis-device-f4
+  ref: v2.6.12
+  commit: 8c79dcf2f1d866d139a5d66240083ae6194b6dd1
+  license: Apache-2.0
+  license_file: LICENSE.md
+  raw_url_template: https://raw.githubusercontent.com/STMicroelectronics/cmsis-device-f4/{commit}/{src}
+  files:
+  - src: LICENSE.md
+    dst: LICENSE.md
+    sha256: 438d3731b7775cf53569ad192b091df1beb9faa1f1722f925b46dc8634ae11cb
+  - src: Include/stm32f4xx.h
+    dst: Include/stm32f4xx.h
+    sha256: 26c7213c428989f2616b8e9850a0673d6d56ff161438b200d7a87316c6809007
+  - src: Include/stm32f411xe.h
+    dst: Include/stm32f411xe.h
+    sha256: ac5ee31aa74d01181b4e869090f231ae290297347ee161e5aeaef56ce148aa1c
+  - src: Include/system_stm32f4xx.h
+    dst: Include/system_stm32f4xx.h
+    sha256: 02c067d5a135f540c03215dc834b1e60a97bbd4e55bfd3994b0c82a15ea3012a
+  - src: Source/Templates/system_stm32f4xx.c
+    dst: Source/Templates/system_stm32f4xx.c
+    sha256: f543c309a2dd0b530ac30c510e993020275a38cace41031a00249a2b305dd2cf
 - name: stm32h7xx_hal_driver
   upstream: https://github.com/STMicroelectronics/stm32h7xx-hal-driver
   ref: v1.11.7
@@ -116,6 +139,44 @@ sources:
   - src: Src/stm32h7xx_ll_rcc.c
     dst: Src/stm32h7xx_ll_rcc.c
     sha256: 87803d7bc18991b7267d46a54d8ce25f0b953334dd7bd73336846acfdaf26292
+- name: stm32f4xx_hal_driver
+  upstream: https://github.com/STMicroelectronics/stm32f4xx-hal-driver
+  ref: v1.8.6
+  commit: 6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90
+  license: BSD-3-Clause
+  license_file: LICENSE.md
+  raw_url_template: https://raw.githubusercontent.com/STMicroelectronics/stm32f4xx-hal-driver/{commit}/{src}
+  files:
+  - src: LICENSE.md
+    dst: LICENSE.md
+    sha256: 1a0c3a2cf55d2d808048d452c6598d441f89890d62d0890147459ec6db61037a
+  - src: Inc/stm32f4xx_ll_bus.h
+    dst: Inc/stm32f4xx_ll_bus.h
+    sha256: 95a518139f74d14a4477519b5172675347990e9fa637bd3948c69bd475bd7c88
+  - src: Inc/stm32f4xx_ll_cortex.h
+    dst: Inc/stm32f4xx_ll_cortex.h
+    sha256: d8b268ca207e51864d1a71ce14fff316c57d09e62a04d0c28310b4a1008e6f17
+  - src: Inc/stm32f4xx_ll_gpio.h
+    dst: Inc/stm32f4xx_ll_gpio.h
+    sha256: e46857f5f9a5f5a2d13ca2d6925dc9e66dfa7fc56a2cc72e54b891bdb88e2f16
+  - src: Inc/stm32f4xx_ll_iwdg.h
+    dst: Inc/stm32f4xx_ll_iwdg.h
+    sha256: 755bdf0e666bc8023fb154734726a681fae718edeb346c60b63534223c57e1ad
+  - src: Inc/stm32f4xx_ll_pwr.h
+    dst: Inc/stm32f4xx_ll_pwr.h
+    sha256: 229af558bfeef8bb88d2224277b083c3b927c5c2612991fdeba00dad56255abc
+  - src: Inc/stm32f4xx_ll_rcc.h
+    dst: Inc/stm32f4xx_ll_rcc.h
+    sha256: 605960f2e8e57a702b912475f9c154bb58711b58c8f2ff27dd4e75b5d767dc4e
+  - src: Inc/stm32f4xx_ll_system.h
+    dst: Inc/stm32f4xx_ll_system.h
+    sha256: d634a419a55e99b4a641fecc055e1f602d8a418bd7d822cf2f812a0965ac9a3e
+  - src: Inc/stm32f4xx_ll_utils.h
+    dst: Inc/stm32f4xx_ll_utils.h
+    sha256: 535cb625cfcd461d6054549bf04d25ef939ec5754f77731a5f9fd92728280ded
+  - src: Src/stm32f4xx_ll_rcc.c
+    dst: Src/stm32f4xx_ll_rcc.c
+    sha256: 9607684c45c306a27a6354563304c8a63467ed52bb1487e1b1ad25748eeb72b0
 - name: freertos_kernel
   upstream: https://github.com/FreeRTOS/FreeRTOS-Kernel
   ref: V11.3.3

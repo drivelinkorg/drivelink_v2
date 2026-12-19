@@ -4,8 +4,8 @@
 
 /// STM32 GPIO pin setup and writes, on the register layout every STM32 since
 /// the F2 shares (MODER, OTYPER, OSPEEDR, PUPDR, IDR, BSRR, AFR). The port clock
-/// is family-specific; this build is the H7 one (`src/gpio_h7.cpp`, RCC
-/// AHB4ENR).
+/// is family-specific: RCC AHB4ENR on the H7, AHB1ENR on the F4
+/// (`src/family/<family>/gpio_family.hpp`).
 ///
 /// Pins use the `hwcaps` STM32 code: port index (A = 0 .. K = 10) in the high
 /// nibble, pin number in the low nibble.

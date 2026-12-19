@@ -45,7 +45,7 @@ IDF_ACTIONS = {'build': ['build'], 'menuconfig': ['menuconfig'], 'size': ['size-
                'fullclean': ['fullclean']}
 NOTICES = [[], *(['--manifest', f'{folder}/notices.json', '--output', f'{folder}/THIRD_PARTY_NOTICES.txt']
                  for folder in (f'{config.FW_S3}/notices', f'{config.FW_H723}/notices',
-                                f'{config.FIXTURE_DIR}/notices', 'host/notices'))]  # []: the GUI's, the script's default
+                                f'{config.AUX_F411}/notices', f'{config.FIXTURE_DIR}/notices', 'host/notices'))]  # []: the GUI's, the script's default
 
 
 class ToolError(Exception):
