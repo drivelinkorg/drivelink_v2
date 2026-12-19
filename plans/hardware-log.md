@@ -4,6 +4,8 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-19 | HIL bare | 20261219-093839-7c8708d, 7c8708d, 13003b000251353036343835 on COM10, normal 39396bfc495206aa | pass (7 pass). Minimum free stack 1976 B. Normal image and layout restored. Evidence: C:/hil/state/20261219-093839-7c8708d/report.json |
+| 2026-12-19 | HIL bare-bench | 20261219-091923-7c8708d, 7c8708d, 1cdbd446ff38 on COM3, normal 4fa3161a7a6a98e3, bench fe8029f97aaa6e59 | pass (1 deferred, 27 pass). Minimum free stack 1528 B. Normal image and layout restored. Evidence: C:/hil/state/20261219-091923-7c8708d/report.json |
 | 2026-12-19 | H723 conformance | `h723_conformance.py` on COM10 (`13003b000251353036343835`, installed `50c40df9601a0ed4`) | pass (5 pinless tested, 6 excluded, 5 GPIO skipped, 1 unregistered; layout restored). Evidence: `C:/hil/state/h723-conformance-fix-20261219.json` |
 | 2026-12-19 | HIL bare | 20261219-072430-0ab1040, 0ab1040, 13003b000251353036343835 on COM10, normal 4a8db7339c298f29 | pass-after-rerun (3 pass, 1 pass-after-rerun): stack case sampled in the boot that confirmed the OTA (core_cfg 4040 B free), 4488 on rerun. Normal image and layout restored. Evidence: C:/hil/state/20261219-072430-0ab1040/report.json |
 | 2026-12-19 | X3 H723 loader | H723 COM10: `f69cbe1e` loader over ROM DFU, then OTA install, rollback, confirm and DFU adoption | pass. The `core_cfg` 4040 B mark follows `ota-confirm` on `3fa183a`, `b291ce4` and `0ab1040` alike. Layout same, disarmed. Evidence: `C:/hil/state/x3-loader-20261219/` |
