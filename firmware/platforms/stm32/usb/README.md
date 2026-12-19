@@ -63,3 +63,6 @@ tinyusb library (`drivelink_stm32_tinyusb_library()`) in
 (`src/usb_descriptors.cpp`: one CDC ACM interface, manufacturer "DriveLink",
 the device ID in hex as the serial number) are shared; they build into the
 executable that links `drivelink_stm32_usb_cdc`, because tinyusb calls them.
+String descriptors encode through the bounds-checked pure helpers in
+`stm32_usb/string_descriptor.hpp` (up to 63 UTF-16LE characters, enforced by
+`static_assert` on `DRIVELINK_USB_PRODUCT`).

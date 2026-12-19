@@ -7,12 +7,23 @@
 #include "tusb.h"
 
 #include <array>
+#include <span>
 #include <string_view>
 
 #include "core_os/device_identity.hpp"
+#include "stm32_usb/string_descriptor.hpp"
 #include "usb_identity.h"
 
 namespace {
+
+constexpr std::string_view kManufacturer = "DriveLink";
+constexpr std::string_view kProduct = DRIVELINK_USB_PRODUCT;
+
+static_assert(TUSB_DESC_STRING == stm32_usb::kUsbDescStringType);
+static_assert(kManufacturer.size() <= stm32_usb::kMaxUsbStringChars,
+              "manufacturer string exceeds USB string descriptor buffer");
+static_assert(kProduct.size() <= stm32_usb::kMaxUsbStringChars,
+              "DRIVELINK_USB_PRODUCT exceeds USB string descriptor buffer");
 
 constexpr tusb_desc_device_t kDevice{
     .bLength = sizeof(tusb_desc_device_t),
@@ -35,7 +46,7 @@ constexpr uint8_t kConfig[]{
     TUD_CONFIG_DESCRIPTOR(1, 2, 0, TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN, 0, 100),
     TUD_CDC_DESCRIPTOR(0, 0, 0x81, 8, 0x02, 0x82, 64),
 };
-std::array<uint16_t, 33> string_desc{};
+std::array<uint16_t, stm32_usb::kMaxUsbStringChars + 1u> string_desc{};
 
 } // namespace
 
@@ -51,26 +62,20 @@ extern "C" const uint8_t* tud_descriptor_configuration_cb(uint8_t index)
 
 extern "C" const uint16_t* tud_descriptor_string_cb(uint8_t index, uint16_t language)
 {
-    size_t length = 0;
     if (index == 0) {
-        string_desc[1] = 0x0409;
-        length = 1;
-    } else if (language == 0x0409 && (index == 1 || index == 2)) {
-        const std::string_view name = index == 1 ? "DriveLink" : DRIVELINK_USB_PRODUCT;
-        for (char ch : name) {
-            string_desc[++length] = static_cast<uint16_t>(ch);
-        }
-    } else if (language == 0x0409 && index == 3) {
-        constexpr std::string_view digits = "0123456789abcdef";
-        const auto& identity = core_os::deviceIdentity();
-        for (size_t i = 0; i < identity.id_size; ++i) {
-            const auto byte = identity.id[i];
-            string_desc[++length] = digits[byte >> 4];
-            string_desc[++length] = digits[byte & 0x0f];
-        }
-    } else {
+        return stm32_usb::encodeLangIdDescriptor(string_desc, 0x0409u);
+    }
+    if (language != 0x0409u) {
         return nullptr;
     }
-    string_desc[0] = (TUSB_DESC_STRING << 8) | static_cast<uint16_t>(2 * (length + 1));
-    return string_desc.data();
+    if (index == 1 || index == 2) {
+        return stm32_usb::encodeAsciiStringDescriptor(string_desc, index == 1 ? kManufacturer : kProduct);
+    }
+    if (index == 3) {
+        const auto& identity = core_os::deviceIdentity();
+        const auto id_bytes = std::span<const uint8_t>(identity.id.data(),
+                                                       std::min<std::size_t>(identity.id_size, identity.id.size()));
+        return stm32_usb::encodeHexStringDescriptor(string_desc, id_bytes);
+    }
+    return nullptr;
 }

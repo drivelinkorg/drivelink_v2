@@ -5,6 +5,11 @@
 // table, so their bases are never dereferenced.
 #include <cstdint>
 
+// doctest.h pulls in <windows.h>/<wingdi.h> on Windows, which defines ERROR as 0
+// and breaks ST's `enum { SUCCESS = 0, ERROR = !SUCCESS } ErrorStatus` in stm32f4xx.h.
+#ifdef ERROR
+#undef ERROR
+#endif
 #include "stm32f4xx.h"
 
 namespace f4_shim {

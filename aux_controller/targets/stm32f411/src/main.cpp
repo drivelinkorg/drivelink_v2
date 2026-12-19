@@ -27,6 +27,7 @@
 #include "stm32_gpio/gpio.hpp"
 #include "stm32_iwdg/iwdg.hpp"
 #include "stm32_usb/usb_cdc.hpp"
+#include "tusb.h"
 
 extern "C" {
 // The FreeRTOS heap (configAPPLICATION_ALLOCATED_HEAP); malloc and free wrap to it.
@@ -143,9 +144,11 @@ void consoleTask(void*)
     if (!transport) {
         auxF411Fault();
     }
-    // An identity line on each new USB connection, so a console opened late
-    // or after a replug still sees it (tinyusb keeps it until the host reads).
+    // An identity line on each new USB connection and whenever a host opens
+    // the CDC port (DTR rising), because Windows' usbser.sys drains CDC IN
+    // frames sent before a terminal opens the port.
     bool identity_sent = false;
+    bool last_dtr = false;
     drivelink::link::Connection identity_connection = 0;
     bool led = true;
     uint32_t heartbeats = 0;
@@ -164,12 +167,15 @@ void consoleTask(void*)
             stm32_gpio::write(kLed, led ? kLedOn : !kLedOn);
         }
         const auto connection = transport->connection();
-        if (transport->isOpen(connection) && (!identity_sent || connection != identity_connection)) {
+        const bool dtr = tud_cdc_connected();
+        if (transport->isOpen(connection) &&
+            (!identity_sent || connection != identity_connection || (dtr && !last_dtr))) {
             Line<160> line;
             identity_sent = transport->writeFor(connection, identityLine(line)) ==
                             drivelink::link::WriteStatus::Accepted;
             identity_connection = connection;
         }
+        last_dtr = dtr;
         if (tick % kTicksPerHeartbeat == kTicksPerHeartbeat - 1u) {
             Line<160> line;
             (void)transport->writeFor(connection, heartbeatLine(line));
