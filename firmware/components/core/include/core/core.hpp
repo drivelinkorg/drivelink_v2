@@ -247,6 +247,10 @@ private:
     void createObject(detail::InstanceRecord &record);
     detail::InstanceRecord &systemRecord() const { return m_table.at(0); }
     Status layoutOpAllowed() const;
+    /// The saved configuration may be read: no update in progress, and the
+    /// store is there. Writing it also needs a disarmed board.
+    Status storeReadAllowed() const;
+    Status storeWriteAllowed() const;
     void initializeLimits(detail::InstanceRecord &record);
     /// A link setting may be staged now (the pending copy's gate).
     static Status linkChangeAllowed(void *ctx);

@@ -595,24 +595,15 @@ groups:
       - {key: "c889947c4a7353ab", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: renamed
-    tokens: 105
-    places:
-      - {file: firmware/components/core/backend/freertos/src/core_link.cpp, lines: [90, 94]}
-      - {file: firmware/components/core/backend/freertos/src/core_link.cpp, lines: [96, 100]}
-    keys:
-      - {key: "96f377f916a358da", places: [0, 1]}
-    category: existing
-    reason: ""
   - kind: exact
     tokens: 86
     places:
-      - {file: firmware/components/core/backend/freertos/src/core_link.cpp, lines: [155, 159]}
-      - {file: firmware/components/core/backend/freertos/src/core_link.cpp, lines: [174, 178]}
+      - {file: firmware/components/core/backend/freertos/src/core_link.cpp, lines: [154, 158]}
+      - {file: firmware/components/core/backend/freertos/src/core_link.cpp, lines: [173, 177]}
     keys:
       - {key: "dd09d4e43a82162c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The receive callbacks keep distinct fast-path dispatch, admission and response handling visible."
   - kind: renamed
     tokens: 128
     places:
@@ -620,8 +611,8 @@ groups:
       - {file: firmware/components/core/include/core/command_service.hpp, lines: [41, 47]}
     keys:
       - {key: "3c50deaf48fba32b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The declarations expose distinct command family handlers with a common service signature."
   - kind: renamed
     tokens: 54
     places:
@@ -638,8 +629,8 @@ groups:
       - {file: firmware/components/core/include/core/loop.hpp, lines: [111, 115]}
     keys:
       - {key: "d9c89cc0c0ed81b5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each boot-time setter assigns a different loop service."
   - kind: renamed
     tokens: 53
     places:
@@ -647,8 +638,8 @@ groups:
       - {file: firmware/platforms/stm32/usart/include/stm32_usart/usart.hpp, lines: [117, 122]}
     keys:
       - {key: "f7a232bc2726c7df", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Loop scheduling and USART or USB transport count different events with separate snapshot types."
   - kind: renamed
     tokens: 131
     places:
@@ -656,62 +647,53 @@ groups:
       - {file: firmware/components/core/include/core/value.hpp, lines: [41, 51]}
     keys:
       - {key: "dc8a52021b02f426", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The compile-time cases map distinct C++ types to the protocol value enumeration."
   - kind: renamed
     tokens: 60
     places:
-      - {file: firmware/components/core/src/command_service.cpp, lines: [112, 117]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [191, 196]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [124, 129]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [203, 208]}
     keys:
       - {key: "f8c1e2c39266a872", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The command cases decode and dispatch different OTA, capture or test generation operations."
   - kind: renamed
     tokens: 100
     places:
-      - {file: firmware/components/core/src/command_service.cpp, lines: [132, 136]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [209, 213]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [144, 148]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [221, 225]}
     keys:
       - {key: "8c8eecd9f973e313", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The command cases decode and dispatch different OTA, capture or test generation operations."
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/components/core/src/command_service.cpp, lines: [146, 153]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [186, 193]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [158, 165]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [198, 205]}
     keys:
       - {key: "443ad2440cc5dbec", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The command cases decode and dispatch different OTA, capture or test generation operations."
   - kind: renamed
     tokens: 72
     places:
-      - {file: firmware/components/core/src/command_service.cpp, lines: [222, 226]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [452, 456]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [234, 238]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [462, 466]}
     keys:
       - {key: "08d1f817d4b364ff", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The response branches return different capture metadata and reference sets."
   - kind: exact
     tokens: 60
     places:
-      - {file: firmware/components/core/src/command_service.cpp, lines: [377, 381]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [515, 518]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [389, 393]}
+      - {file: firmware/components/core/src/command_service.cpp, lines: [521, 524]}
     keys:
       - {key: "095d5ef209ecbf6c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 98
-    places:
-      - {file: firmware/components/core/src/command_service.cpp, lines: [392, 398]}
-      - {file: firmware/components/core/src/command_service.cpp, lines: [532, 537]}
-    keys:
-      - {key: "adebce15984d914e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The per-page loops encode different record layouts and retain their own bounds handling."
   - kind: renamed
     tokens: 50
     places:
@@ -719,8 +701,8 @@ groups:
       - {file: firmware/components/core/src/config_blob.cpp, lines: [99, 104]}
     keys:
       - {key: "04647b6c18c602a1", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Instance and layout blobs keep distinct formats, counts and compatibility checks."
   - kind: renamed
     tokens: 53
     places:
@@ -728,8 +710,8 @@ groups:
       - {file: firmware/components/core/src/config_blob.cpp, lines: [111, 115]}
     keys:
       - {key: "7601df7009ee390a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Instance and layout blobs keep distinct formats, counts and compatibility checks."
   - kind: renamed
     tokens: 63
     places:
@@ -737,8 +719,8 @@ groups:
       - {file: firmware/components/core/src/config_blob.cpp, lines: [116, 125]}
     keys:
       - {key: "abc545c7ffc1f371", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Instance and layout blobs keep distinct formats, counts and compatibility checks."
   - kind: renamed
     tokens: 53
     places:
@@ -746,8 +728,8 @@ groups:
       - {file: firmware/components/core/src/loop_instance.cpp, lines: [18, 22]}
     keys:
       - {key: "7d29521caec2df28", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Separate initialization bindings describe the system and loop boot settings without sharing storage."
   - kind: renamed
     tokens: 50
     places:
@@ -755,8 +737,8 @@ groups:
       - {file: firmware/components/core/src/core.cpp, lines: [110, 114]}
     keys:
       - {key: "23420a4688e650ba", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The limit cases convert different settings to their independently configured bounds."
   - kind: renamed
     tokens: 50
     places:
@@ -764,8 +746,8 @@ groups:
       - {file: firmware/components/core/src/layout_validation.cpp, lines: [196, 200]}
     keys:
       - {key: "19142f0b25c62d58", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "System startup restores persisted settings while layout validation checks typed references."
   - kind: renamed
     tokens: 50
     places:
@@ -773,44 +755,26 @@ groups:
       - {file: firmware/components/core/src/core.cpp, lines: [487, 491]}
     keys:
       - {key: "a2b47fdcde3d93dd", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 72
-    places:
-      - {file: firmware/components/core/src/core.cpp, lines: [667, 676]}
-      - {file: firmware/components/core/src/core.cpp, lines: [731, 740]}
-    keys:
-      - {key: "0d91fd6f5b1efb8e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 97
-    places:
-      - {file: firmware/components/core/src/core.cpp, lines: [668, 679]}
-      - {file: firmware/components/core/src/core.cpp, lines: [789, 800]}
-    keys:
-      - {key: "08e89be5066c4a5b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Overlapping windows describe one loop setup sequence with explicit links to each service."
   - kind: renamed
     tokens: 50
     places:
       - {file: firmware/components/core/src/group_service.cpp, lines: [134, 139]}
-      - {file: firmware/components/core/src/group_service.cpp, lines: [212, 217]}
+      - {file: firmware/components/core/src/group_service.cpp, lines: [201, 206]}
     keys:
       - {key: "e2baea915d0460ce", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Group configuration and clearing enforce different staged operations under their own guards."
   - kind: renamed
-    tokens: 180
+    tokens: 55
     places:
-      - {file: firmware/components/core/src/group_service.cpp, lines: [171, 187]}
-      - {file: firmware/components/core/src/testgen_service.cpp, lines: [141, 155]}
+      - {file: firmware/components/core/src/group_service.cpp, lines: [171, 176]}
+      - {file: firmware/components/core/src/testgen_service.cpp, lines: [142, 145]}
     keys:
-      - {key: "9e68e66d218dfaeb", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "ed9f9086da122935", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Both complete calls check their slot and end in the shared awaitApplied wait. What follows reads each service's own result."
   - kind: renamed
     tokens: 76
     places:
@@ -818,8 +782,8 @@ groups:
       - {file: firmware/components/core/src/layout_validation.cpp, lines: [53, 58]}
     keys:
       - {key: "b2c65f215dba614d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each validation case maps a different hardware constraint to a distinct diagnostic detail."
   - kind: renamed
     tokens: 53
     places:
@@ -827,8 +791,8 @@ groups:
       - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [452, 456]}
     keys:
       - {key: "8e9d560fd53be76b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Loop scheduling and USART or USB transport count different events with separate snapshot types."
   - kind: renamed
     tokens: 54
     places:
@@ -836,8 +800,8 @@ groups:
       - {file: firmware/components/core/src/loop_instance.cpp, lines: [20, 24]}
     keys:
       - {key: "d50988453dfefee3", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Separate initialization bindings describe the system and loop boot settings without sharing storage."
   - kind: renamed
     tokens: 56
     places:
@@ -845,8 +809,8 @@ groups:
       - {file: firmware/components/core/src/ota_service.cpp, lines: [98, 102]}
     keys:
       - {key: "f4489760b867e57c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "OTA finish, commit and abort retain their distinct prerequisites and state transitions."
   - kind: renamed
     tokens: 58
     places:
@@ -854,44 +818,26 @@ groups:
       - {file: firmware/components/core/src/ota_service.cpp, lines: [94, 98]}
     keys:
       - {key: "2dd52dc0b3bbb8d5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: firmware/components/core/src/param_service.cpp, lines: [18, 31]}
-      - {file: firmware/components/core/src/pending_layout.cpp, lines: [21, 36]}
-    keys:
-      - {key: "3941a33a1278f058", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "OTA finish, commit and abort retain their distinct prerequisites and state transitions."
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/components/core/src/param_service.cpp, lines: [169, 178]}
-      - {file: firmware/components/core/src/param_service.cpp, lines: [176, 185]}
+      - {file: firmware/components/core/src/param_service.cpp, lines: [159, 168]}
+      - {file: firmware/components/core/src/param_service.cpp, lines: [166, 175]}
     keys:
       - {key: "1004384003caa528", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Param domains commit to different owners and report separate persistence effects."
   - kind: renamed
     tokens: 99
     places:
-      - {file: firmware/components/core/src/param_service.cpp, lines: [259, 268]}
-      - {file: firmware/components/core/src/param_service.cpp, lines: [291, 299]}
+      - {file: firmware/components/core/src/param_service.cpp, lines: [249, 258]}
+      - {file: firmware/components/core/src/param_service.cpp, lines: [281, 289]}
     keys:
       - {key: "b670c2315d84ae73", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 77
-    places:
-      - {file: firmware/components/core/src/pending_layout.cpp, lines: [424, 428]}
-      - {file: firmware/components/core/src/pending_layout.cpp, lines: [432, 436]}
-    keys:
-      - {key: "262ee1908457220d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Param domains commit to different owners and report separate persistence effects."
   - kind: renamed
     tokens: 53
     places:
@@ -899,17 +845,17 @@ groups:
       - {file: firmware/components/core/src/persistence.cpp, lines: [234, 239]}
     keys:
       - {key: "b954a6af58a87e8e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Loading an NVS record and assembling a saved layout copy identity into different representations."
   - kind: exact
     tokens: 53
     places:
-      - {file: firmware/components/core/src/testgen_service.cpp, lines: [230, 234]}
-      - {file: firmware/components/core/src/testgen_service.cpp, lines: [243, 247]}
+      - {file: firmware/components/core/src/testgen_service.cpp, lines: [220, 224]}
+      - {file: firmware/components/core/src/testgen_service.cpp, lines: [233, 237]}
     keys:
       - {key: "28fca58c7d4925a4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Scheduling counts elapsed repetitions while waveform sampling uses the phase of the active repetition."
   - kind: renamed
     tokens: 56
     places:
@@ -917,8 +863,8 @@ groups:
       - {file: firmware/components/core/src/value.cpp, lines: [51, 55]}
     keys:
       - {key: "9c5c332282ad2349", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Value-type cases keep each width, range check and signedness conversion explicit."
   - kind: renamed
     tokens: 51
     places:
@@ -926,8 +872,8 @@ groups:
       - {file: firmware/components/core/src/value.cpp, lines: [135, 141]}
     keys:
       - {key: "8bf3a6c45b36304b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Value-type cases keep each width, range check and signedness conversion explicit."
   - kind: renamed
     tokens: 54
     places:
@@ -998,8 +944,8 @@ groups:
       - {file: firmware/components/diag/backend/freertos/src/diag.cpp, lines: [112, 118]}
     keys:
       - {key: "00a5580fc8e6f5ca", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: independent-implementation
+    reason: "The native diagnostic sink provides an independent test backend with its own observer lifecycle."
   - kind: renamed
     tokens: 51
     places:
@@ -1034,8 +980,8 @@ groups:
       - {file: firmware/components/diag/backend/freertos/src/diag.cpp, lines: [108, 111]}
     keys:
       - {key: "1e77d0d6a05dcff4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Reporting and raising keep different queue and latched-state effects around the same safety overflow check."
   - kind: renamed
     tokens: 69
     places:
@@ -1043,8 +989,8 @@ groups:
       - {file: host/vdev/src/main.cpp, lines: [631, 636]}
     keys:
       - {key: "57caf0422beef9c2", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: independent-implementation
+    reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
   - kind: renamed
     tokens: 134
     places:
@@ -1052,8 +998,8 @@ groups:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [415, 422]}
     keys:
       - {key: "06735f5cab169138", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each UART counter maps to its own diagnostic code and previous value."
   - kind: renamed
     tokens: 55
     places:
@@ -1061,8 +1007,8 @@ groups:
       - {file: firmware/components/diag/include/diag.hpp, lines: [71, 75]}
     keys:
       - {key: "ef8b319dfb665bf8", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The diagnostic macros enforce different severities at compile time."
   - kind: renamed
     tokens: 75
     places:
@@ -1070,8 +1016,8 @@ groups:
       - {file: firmware/components/diag/include/diag_codes.hpp, lines: [15, 19]}
     keys:
       - {key: "f6e63e8d0af68a49", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Adjacent aliases expose independent generated diagnostic declarations."
   - kind: renamed
     tokens: 52
     places:
@@ -1081,8 +1027,8 @@ groups:
     keys:
       - {key: "e75565ae1c8ed088", places: [0, 2]}
       - {key: "f4305dba48ee3123", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Deleted copy and move members mark different task, timer and reporter owners."
   - kind: renamed
     tokens: 51
     places:
@@ -1090,8 +1036,8 @@ groups:
       - {file: firmware/components/diag/priv_include/diag_protocol.hpp, lines: [82, 87]}
     keys:
       - {key: "c1431f220fb81b7c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Entry and counter capacities follow different wire record sizes and headers."
   - kind: renamed
     tokens: 54
     places:
@@ -1099,8 +1045,8 @@ groups:
       - {file: firmware/components/diag/priv_include/diag_protocol.hpp, lines: [134, 138]}
     keys:
       - {key: "7e8fbefa4ba1f0c7", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Event encoder declarations have distinct body types despite their common buffer arguments."
   - kind: exact
     tokens: 52
     places:
@@ -1108,143 +1054,80 @@ groups:
       - {file: firmware/components/diag/priv_include/diag_table.hpp, lines: [177, 181]}
     keys:
       - {key: "da744463b33e35cd", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The overflow paths keep the armed and disarm safety predicates and their updates explicit."
   - kind: renamed
-    tokens: 74
+    tokens: 54
     places:
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [25, 34]}
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [41, 50]}
+      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [32, 38]}
+      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [46, 52]}
     keys:
-      - {key: "fc27042b9157c9cc", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "13cd6116e965142a", places: [0, 1]}
+    category: coincidental
+    reason: "Diagnostic encoders and decoders preserve distinct event and query bodies around the shared wire primitives."
   - kind: renamed
-    tokens: 51
+    tokens: 57
     places:
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [30, 35]}
+      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [34, 39]}
       - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [57, 62]}
     keys:
-      - {key: "0ec917715e7e9455", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [30, 36]}
-      - {file: protocol/src/aux_link/session.cpp, lines: [110, 116]}
-    keys:
-      - {key: "15b53e66b720a80b", places: [0, 1]}
+      - {key: "20a88264c96b0bd9", places: [0, 1]}
     category: coincidental
-    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
+    reason: "Diagnostic encoders and decoders preserve distinct event and query bodies around the shared wire primitives."
   - kind: renamed
-    tokens: 96
+    tokens: 65
     places:
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [38, 50]}
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [49, 61]}
+      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [44, 52]}
+      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [53, 61]}
     keys:
-      - {key: "ae284f6b881bad23", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "e19286b01905a9c7", places: [0, 1]}
+    category: coincidental
+    reason: "Diagnostic encoders and decoders preserve distinct event and query bodies around the shared wire primitives."
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [66, 72]}
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [164, 170]}
+      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [69, 75]}
+      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [165, 171]}
     keys:
       - {key: "ae034e6327e0b1c6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Diagnostic encoders and decoders preserve distinct event and query bodies around the shared wire primitives."
   - kind: renamed
-    tokens: 71
+    tokens: 61
     places:
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [74, 80]}
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [172, 178]}
+      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [77, 81]}
+      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [173, 177]}
     keys:
-      - {key: "751833bc28ab3e07", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "e76da77abf14160b", places: [0, 1]}
+    category: coincidental
+    reason: "Diagnostic encoders and decoders preserve distinct event and query bodies around the shared wire primitives."
   - kind: renamed
     tokens: 56
     places:
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [113, 123]}
-      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [127, 137]}
+      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [114, 124]}
+      - {file: firmware/components/diag/src/diag_protocol.cpp, lines: [128, 138]}
     keys:
       - {key: "6dc9a14cd9a274e0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [18, 23]}
-      - {file: firmware/components/fw_update/src/journal.cpp, lines: [24, 29]}
-    keys:
-      - {key: "07dbec9d125e1b62", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 69
-    places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [118, 124]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [150, 156]}
-    keys:
-      - {key: "48a89cd0e6210a03", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [119, 128]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [134, 143]}
-    keys:
-      - {key: "316e12e71a468400", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 71
-    places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [133, 139]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [165, 171]}
-    keys:
-      - {key: "b906113f1cc979b9", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [147, 151]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [162, 166]}
-    keys:
-      - {key: "d70c96c1281678ef", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [151, 161]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [166, 176]}
-    keys:
-      - {key: "2f7015e04390a0cc", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Diagnostic encoders and decoders preserve distinct event and query bodies around the shared wire primitives."
   - kind: renamed
     tokens: 97
     places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [389, 394]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [462, 467]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [370, 375]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [443, 448]}
     keys:
       - {key: "d4f20a6e9f38299e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The sector loop and its journal steps are the same, but this is boot recovery code: install and rollback stay separate so that each resume after a power cut reads in one place."
   - kind: renamed
     tokens: 91
     places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [395, 405]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [468, 478]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [376, 386]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [449, 459]}
     keys:
       - {key: "82d20010a9857b20", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The sector loop and its journal steps are the same, but this is boot recovery code: install and rollback stay separate so that each resume after a power cut reads in one place."
   - kind: renamed
     tokens: 55
     places:
@@ -1252,8 +1135,8 @@ groups:
       - {file: firmware/components/link/include/drivelink/link.hpp, lines: [83, 93]}
     keys:
       - {key: "37fc065d759d24f1", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Adjacent counter declarations and snapshots pair distinct link metrics with their own atomic storage."
   - kind: renamed
     tokens: 50
     places:
@@ -1261,8 +1144,8 @@ groups:
       - {file: firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp, lines: [110, 122]}
     keys:
       - {key: "7f547730b3e42ea8", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The host-facing link and cyclic aux engine expose counters for different transport contracts."
   - kind: renamed
     tokens: 85
     places:
@@ -1270,8 +1153,8 @@ groups:
       - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [123, 130]}
     keys:
       - {key: "450eef9d9e0e59c1", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Link frame errors and target USB recovery statistics have separate lifetimes and producers."
   - kind: renamed
     tokens: 120
     places:
@@ -1279,8 +1162,8 @@ groups:
       - {file: firmware/components/link/src/link.cpp, lines: [68, 77]}
     keys:
       - {key: "9e1a6f4a417b7207", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Adjacent counter declarations and snapshots pair distinct link metrics with their own atomic storage."
   - kind: renamed
     tokens: 51
     places:
@@ -1288,8 +1171,8 @@ groups:
       - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [126, 131]}
     keys:
       - {key: "5013451a65787e2e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Link frame errors and target USB recovery statistics have separate lifetimes and producers."
   - kind: renamed
     tokens: 66
     places:
@@ -1297,8 +1180,8 @@ groups:
       - {file: firmware/components/link/src/link.cpp, lines: [210, 214]}
     keys:
       - {key: "c202688fac56f0cf", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Adjacent counter declarations and snapshots pair distinct link metrics with their own atomic storage."
   - kind: renamed
     tokens: 58
     places:
@@ -1306,8 +1189,8 @@ groups:
       - {file: firmware/components/link/src/link.cpp, lines: [503, 512]}
     keys:
       - {key: "c4353aefe86229d4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Command and response overloads carry different receipt or connection information."
   - kind: renamed
     tokens: 58
     places:
@@ -1315,8 +1198,8 @@ groups:
       - {file: firmware/components/link/src/link.cpp, lines: [568, 574]}
     keys:
       - {key: "83e3db8e74afde77", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Link completion and drain waits enforce separate receipt, connection and deadline rules."
   - kind: renamed
     tokens: 57
     places:
@@ -1324,8 +1207,8 @@ groups:
       - {file: firmware/components/link/src/link.cpp, lines: [720, 724]}
     keys:
       - {key: "2dd7f028c90267a7", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Adjacent counter declarations and snapshots pair distinct link metrics with their own atomic storage."
   - kind: renamed
     tokens: 72
     places:
@@ -1333,250 +1216,223 @@ groups:
       - {file: firmware/components/link/src/link.cpp, lines: [714, 719]}
     keys:
       - {key: "ed1088e6393ad97c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Adjacent counter declarations and snapshots pair distinct link metrics with their own atomic storage."
   - kind: renamed
     tokens: 70
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [132, 136]}
       - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [133, 137]}
+      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [134, 138]}
     keys:
       - {key: "d7f66cf9e52c8d00", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Bindings stay next to each module’s descriptor and state while opening shares node lookup and channel registration."
   - kind: renamed
     tokens: 90
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [136, 141]}
       - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [137, 142]}
+      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [138, 143]}
     keys:
       - {key: "bb569e5bdd49f915", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Bindings stay next to each module’s descriptor and state while opening shares node lookup and channel registration."
   - kind: renamed
     tokens: 66
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [144, 148]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [99, 101]}
-      - {file: firmware/components/mod_motor/src/controller.cpp, lines: [32, 35]}
-      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [21, 22]}
+      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [145, 149]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [105, 107]}
+      - {file: firmware/components/mod_motor/src/controller.cpp, lines: [33, 36]}
+      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [19, 20]}
     keys:
       - {key: "4221d8db572fabbb", places: [0, 3]}
       - {key: "63bcc963e7326cba", places: [0, 1]}
       - {key: "c43a8e078ac7b541", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The short-circuit chains describe module-specific descriptor bindings and stay readable beside their storage."
   - kind: renamed
     tokens: 93
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [144, 150]}
-      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [157, 163]}
+      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [145, 151]}
+      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [158, 164]}
     keys:
       - {key: "daa5eff6d5e03549", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Bindings stay next to each module’s descriptor and state while opening shares node lookup and channel registration."
   - kind: renamed
     tokens: 116
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [144, 151]}
       - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [145, 152]}
+      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [146, 153]}
     keys:
       - {key: "748c1f6275f2680f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Bindings stay next to each module’s descriptor and state while opening shares node lookup and channel registration."
   - kind: renamed
     tokens: 78
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [145, 149]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [59, 61]}
+      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [146, 150]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [76, 78]}
     keys:
       - {key: "d60b23197036f3ea", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    places:
-      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [167, 171]}
-      - {file: firmware/components/mod_motor/src/controller.cpp, lines: [71, 73]}
-    keys:
-      - {key: "13aa08c9d31898ec", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 95
-    places:
-      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [173, 185]}
-      - {file: firmware/components/mod_motor/src/controller.cpp, lines: [75, 82]}
-    keys:
-      - {key: "7cbfe9d4c0927f54", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 114
-    places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [52, 61]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [93, 101]}
-    keys:
-      - {key: "eb0bd42262a8098d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 120
-    places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [57, 65]}
-      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [20, 24]}
-    keys:
-      - {key: "c02bd96e5a8a7a57", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 77
-    places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [59, 65]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [143, 148]}
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [22, 25]}
-    keys:
-      - {key: "7c460f754bcf5f79", places: [0, 1]}
-      - {key: "abc4ebeadd2dc9e4", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 157
-    places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [59, 75]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [100, 115]}
-    keys:
-      - {key: "7645bf8f5c133790", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Bindings stay next to each module’s descriptor and state while opening shares node lookup and channel registration."
   - kind: renamed
     tokens: 76
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [65, 75]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [148, 158]}
+      - {file: firmware/components/mod_aux_link/src/aux_controller.cpp, lines: [172, 183]}
+      - {file: firmware/components/mod_motor/src/controller.cpp, lines: [74, 81]}
     keys:
-      - {key: "8d8d4c59f21eb359", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "65af4662aa6ca65a", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "The two mode callbacks keep their distinct freshness and local or remote transition effects explicit."
   - kind: renamed
-    tokens: 71
+    tokens: 115
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [75, 80]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [158, 163]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [69, 78]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [99, 107]}
     keys:
-      - {key: "236c5c6099dd92d6", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "bb1954fe19c8e0dc", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Bindings stay next to each module’s descriptor and state while opening shares node lookup and channel registration."
   - kind: renamed
-    tokens: 135
+    tokens: 99
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [75, 89]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [115, 129]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [74, 82]}
+      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [18, 22]}
     keys:
-      - {key: "b73b91699d5ccfb1", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "d482b1bc4f26cccd", places: [0, 1]}
+    category: coincidental
+    reason: "Local and aux setup bind different descriptor items and apply different unit rules before opening the backend."
   - kind: renamed
-    tokens: 59
+    tokens: 73
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [80, 89]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [163, 172]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [76, 81]}
+      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [20, 22]}
     keys:
-      - {key: "76532b8f50481cbe", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "6d56e81fc80d206e", places: [0, 1]}
+    category: coincidental
+    reason: "Local and aux setup bind different descriptor items and apply different unit rules before opening the backend."
+  - kind: renamed
+    tokens: 98
+    places:
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [76, 84]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [106, 113]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [138, 145]}
+    keys:
+      - {key: "9508555931439255", places: [0, 2]}
+      - {key: "e2e74c97369dcfcb", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Bindings stay next to each module’s descriptor and state while opening shares node lookup and channel registration."
+  - kind: renamed
+    tokens: 105
+    places:
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [84, 95]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [113, 124]}
+    keys:
+      - {key: "a914019b01f75df5", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Bindings stay next to each module’s descriptor and state while opening shares node lookup and channel registration."
   - kind: renamed
     tokens: 56
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [81, 90]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [86, 95]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [146, 155]}
+    keys:
+      - {key: "d128c14125364b0c", places: [0, 1]}
+    category: coincidental
+    reason: "Independent generated parameter and signal IDs populate each aux type’s explicit trait table."
+  - kind: renamed
+    tokens: 56
+    places:
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [87, 96]}
       - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [55, 59]}
     keys:
-      - {key: "69af4ee537265d4f", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "6d4620eef4dee570", places: [0, 1]}
+    category: independent-implementation
+    reason: "Native test traits exercise alternate backend construction, diagnostics and timing independently of production traits."
   - kind: renamed
     tokens: 61
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [84, 93]}
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [161, 169]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [90, 99]}
+      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [155, 163]}
     keys:
       - {key: "ab681ba6c7c984f4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each module trait table and factory name its own descriptor, diagnostics and backend entry point."
   - kind: renamed
     tokens: 80
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [85, 97]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [128, 140]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [91, 103]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [123, 135]}
     keys:
       - {key: "2eb69982839aba54", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Independent generated parameter and signal IDs populate each aux type’s explicit trait table."
   - kind: renamed
     tokens: 69
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [121, 132]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [164, 175]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [116, 127]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [147, 158]}
     keys:
-      - {key: "e5a8163dd9396bc4", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "1cf36e23a96b2bd5", places: [0, 1]}
+    category: coincidental
+    reason: "Independent generated parameter and signal IDs populate each aux type’s explicit trait table."
   - kind: renamed
     tokens: 78
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [124, 133]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [119, 128]}
       - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [60, 63]}
     keys:
       - {key: "49d1eeed3496b594", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: independent-implementation
+    reason: "Native test traits exercise alternate backend construction, diagnostics and timing independently of production traits."
   - kind: renamed
     tokens: 85
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [124, 136]}
-      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [149, 160]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [119, 131]}
+      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [144, 155]}
     keys:
       - {key: "273ac0c196aaa037", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each module trait table and factory name its own descriptor, diagnostics and backend entry point."
   - kind: renamed
     tokens: 51
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [125, 131]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [126, 132]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [120, 126]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [121, 127]}
     keys:
       - {key: "f9e5d2ef3a6eae03", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Independent generated parameter and signal IDs populate each aux type’s explicit trait table."
   - kind: renamed
     tokens: 59
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [125, 132]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [169, 176]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [170, 177]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [171, 178]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [172, 179]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [173, 180]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [174, 181]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [175, 182]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [176, 183]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [177, 184]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [178, 185]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [179, 186]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [180, 187]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [120, 127]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [152, 159]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [153, 160]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [154, 161]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [155, 162]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [156, 163]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [157, 164]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [158, 165]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [159, 166]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [160, 167]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [161, 168]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [162, 169]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [163, 170]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [727, 734]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [728, 735]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [729, 736]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [730, 737]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [731, 738]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [732, 739]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [733, 740]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [734, 741]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [735, 742]}
       - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [736, 743]}
       - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [737, 744]}
       - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [738, 745]}
       - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [739, 746]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [740, 747]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [741, 748]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [742, 749]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [743, 750]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [744, 751]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [745, 752]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [746, 753]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [747, 754]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [748, 755]}
     keys:
       - {key: "13a87558c0c6926c", places: [0, 22]}
       - {key: "243adef90cb14f0a", places: [0, 16]}
@@ -1603,17 +1459,17 @@ groups:
       - {key: "f22cfc0327e67b5e", places: [0, 8]}
       - {key: "f856f21f74285d63", places: [0, 11]}
       - {key: "f864e03055ae9308", places: [0, 24]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each module trait table and factory name its own descriptor, diagnostics and backend entry point."
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [125, 133]}
-      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [181, 189]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [120, 128]}
+      - {file: firmware/components/mod_aux_link/src/aux_types.cpp, lines: [164, 172]}
     keys:
       - {key: "8a437eaa8e8db686", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Independent generated parameter and signal IDs populate each aux type’s explicit trait table."
   - kind: renamed
     tokens: 56
     places:
@@ -1621,8 +1477,8 @@ groups:
       - {file: firmware/components/mod_aux_link/src/backends.cpp, lines: [75, 82]}
     keys:
       - {key: "891ca0798a550df6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Aux backends report rejection beside the distinct motor, encoder and servo state each owns."
   - kind: renamed
     tokens: 60
     places:
@@ -1630,8 +1486,8 @@ groups:
       - {file: firmware/components/mod_aux_link/src/backends.cpp, lines: [117, 129]}
     keys:
       - {key: "9a8437adf07d7ac0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Aux backends report rejection beside the distinct motor, encoder and servo state each owns."
   - kind: renamed
     tokens: 50
     places:
@@ -1639,17 +1495,8 @@ groups:
       - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [908, 914]}
     keys:
       - {key: "483f8f1ec99e6465", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [18, 27]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [17, 26]}
-    keys:
-      - {key: "b9513b4b3509fd2c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "START and cyclic exchanges encode distinct requests and transition the engine to different reply handling."
   - kind: renamed
     tokens: 177
     places:
@@ -1657,8 +1504,8 @@ groups:
       - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [64, 73]}
     keys:
       - {key: "fe09adbeb8749c15", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Adjacent bindings name distinct aux node parameters, health signals and state storage."
   - kind: renamed
     tokens: 98
     places:
@@ -1666,8 +1513,8 @@ groups:
       - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [189, 195]}
     keys:
       - {key: "f01e91997a30691c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each engine counter is folded into its own diagnostic with its own previously reported count."
   - kind: renamed
     tokens: 64
     places:
@@ -1675,8 +1522,8 @@ groups:
       - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [9, 21]}
     keys:
       - {key: "c117187ff37fe7b5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "SPI and I2C use different pins, validation, startup stages, controller resources and module descriptors."
   - kind: renamed
     tokens: 77
     places:
@@ -1684,8 +1531,8 @@ groups:
       - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [34, 40]}
     keys:
       - {key: "b8f8b6679923e814", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "SPI and I2C use different pins, validation, startup stages, controller resources and module descriptors."
   - kind: renamed
     tokens: 85
     places:
@@ -1693,8 +1540,8 @@ groups:
       - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [42, 47]}
     keys:
       - {key: "d45a9440e522ac19", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "SPI and I2C use different pins, validation, startup stages, controller resources and module descriptors."
   - kind: renamed
     tokens: 54
     places:
@@ -1702,8 +1549,8 @@ groups:
       - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [318, 322]}
     keys:
       - {key: "920fea22972560ea", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The I2C failure cases count different outcomes with distinct diagnostic codes."
   - kind: renamed
     tokens: 56
     places:
@@ -1711,17 +1558,17 @@ groups:
       - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [168, 178]}
     keys:
       - {key: "a6a5c32cf61de526", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "SPI and I2C use different pins, validation, startup stages, controller resources and module descriptors."
   - kind: renamed
-    tokens: 57
+    tokens: 53
     places:
-      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [7, 16]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [13, 25]}
+      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [7, 15]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [14, 23]}
     keys:
-      - {key: "6cd2454d2d5268b8", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "b2e773bb963f0330", places: [0, 1]}
+    category: coincidental
+    reason: "Module preambles declare distinct generated descriptors and startup or state constants."
   - kind: renamed
     tokens: 52
     places:
@@ -1729,8 +1576,8 @@ groups:
       - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [99, 103]}
     keys:
       - {key: "ebe9d9ab4f343a39", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each sensor calibration vector has its own measurement, scale and descriptor entries."
   - kind: renamed
     tokens: 84
     places:
@@ -1738,8 +1585,8 @@ groups:
       - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [157, 161]}
     keys:
       - {key: "27d17f72c3c80909", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each sensor calibration vector has its own measurement, scale and descriptor entries."
   - kind: renamed
     tokens: 65
     places:
@@ -1747,170 +1594,143 @@ groups:
       - {file: firmware/components/mod_motor/include/mod_motor/shared_logic.hpp, lines: [71, 84]}
     keys:
       - {key: "519fe1336cb1c8c8", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The motor and encoder expose different signal sets and backend factories through their traits."
   - kind: renamed
-    tokens: 142
+    tokens: 133
     places:
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [9, 23]}
-      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [8, 22]}
+      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [9, 21]}
+      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [8, 20]}
     keys:
-      - {key: "ed9c767d619e9cd0", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "0279e3f04376af96", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Only local hardware opening shares the failure contract. The module declarations and bindings remain type-specific."
   - kind: renamed
-    tokens: 111
+    tokens: 78
     places:
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [23, 30]}
-      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [22, 29]}
+      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [26, 46]}
+      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [36, 49]}
     keys:
-      - {key: "2364451dce9b555d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    places:
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [25, 30]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [59, 64]}
-    keys:
-      - {key: "f51a019021305359", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 83
-    places:
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [31, 52]}
-      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [39, 54]}
-    keys:
-      - {key: "648340a83a299ce0", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "95a58c1ecba5a06e", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Only local hardware opening shares the failure contract. The module declarations and bindings remain type-specific."
   - kind: exact
     tokens: 53
     places:
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [110, 116]}
-      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [125, 131]}
+      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [104, 110]}
+      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [120, 126]}
     keys:
       - {key: "81f4ed6058de4f34", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Motor and encoder expose the same unknown-action response through their own module overrides."
   - kind: renamed
     tokens: 152
     places:
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [124, 149]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [643, 677]}
+      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [118, 143]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [634, 668]}
     keys:
       - {key: "b52ef283e1c3cd40", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Both latch DriverFault the same way, but each output owner keeps its safety path, re-raise flag and stop behaviour together (D-37)."
   - kind: renamed
     tokens: 65
     places:
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [155, 166]}
-      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [143, 154]}
+      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [149, 160]}
+      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [138, 149]}
     keys:
       - {key: "87ec99d63cd59900", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Motor and encoder factories construct different logic objects from their own generated trait IDs."
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [156, 166]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [725, 739]}
+      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [150, 160]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [716, 730]}
     keys:
       - {key: "5ef00e702231e7f2", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each module trait table and factory name its own descriptor, diagnostics and backend entry point."
   - kind: renamed
     tokens: 77
     places:
-      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [163, 171]}
-      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [154, 162]}
+      - {file: firmware/components/mod_motor/src/pwm_dir.cpp, lines: [157, 165]}
+      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [149, 157]}
     keys:
       - {key: "b8511ada01047ffe", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Motor and encoder factories construct different logic objects from their own generated trait IDs."
   - kind: renamed
     tokens: 87
     places:
-      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [144, 157]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [725, 742]}
+      - {file: firmware/components/mod_motor/src/quadrature.cpp, lines: [139, 152]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [716, 733]}
     keys:
       - {key: "5164b03f0e4f41cf", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [53, 58]}
-      - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [44, 49]}
-    keys:
-      - {key: "96317cc3612425e8", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each module trait table and factory name its own descriptor, diagnostics and backend entry point."
   - kind: renamed
     tokens: 157
     places:
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [108, 118]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [109, 119]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [99, 109]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [100, 110]}
     keys:
       - {key: "81e140d6fa6f522a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Servo startup binds distinct configuration hooks and signals to explicit per-field storage."
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [119, 124]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [120, 125]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [110, 115]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [111, 116]}
     keys:
       - {key: "0c2c223f7b901184", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Servo startup binds distinct configuration hooks and signals to explicit per-field storage."
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [205, 210]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [518, 523]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [196, 201]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [509, 514]}
     keys:
       - {key: "1ab60280e1bd7e1b", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The servo tick, park and release paths keep the ordering of the output operation, stop epoch check and fault recovery explicit."
   - kind: renamed
     tokens: 111
     places:
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [206, 225]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [551, 568]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [197, 216]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [542, 559]}
     keys:
       - {key: "d6b01427e32cbaf8", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The servo tick, park and release paths keep the ordering of the output operation, stop epoch check and fault recovery explicit."
   - kind: renamed
     tokens: 76
     places:
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [208, 225]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [585, 600]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [199, 216]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [576, 591]}
     keys:
       - {key: "43affa9515534de4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The servo tick, park and release paths keep the ordering of the output operation, stop epoch check and fault recovery explicit."
   - kind: renamed
     tokens: 60
     places:
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [303, 311]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [582, 591]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [294, 302]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [573, 582]}
     keys:
       - {key: "06d6c5775858e686", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The servo tick, park and release paths keep the ordering of the output operation, stop epoch check and fault recovery explicit."
   - kind: renamed
     tokens: 72
     places:
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [517, 523]}
-      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [549, 555]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [508, 514]}
+      - {file: firmware/components/mod_servo/src/servo_pwm.cpp, lines: [540, 546]}
     keys:
       - {key: "a46eff47056bf7ec", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The servo tick, park and release paths keep the ordering of the output operation, stop epoch check and fault recovery explicit."
   - kind: renamed
     tokens: 59
     places:
@@ -3127,12 +2947,12 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 153
+    tokens: 141
     places:
-      - {file: firmware/test/native/tests/fake_motor_hw.cpp, lines: [87, 98]}
-      - {file: firmware/test/native/tests/fake_motor_hw.cpp, lines: [102, 113]}
+      - {file: firmware/test/native/tests/fake_motor_hw.cpp, lines: [93, 99]}
+      - {file: firmware/test/native/tests/fake_motor_hw.cpp, lines: [108, 114]}
     keys:
-      - {key: "1bee428cff2f1fa6", places: [0, 1]}
+      - {key: "022ec977749f8c63", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -3407,13 +3227,13 @@ groups:
       - {key: "281d3e4db77a2754", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: renamed
-    tokens: 104
+  - kind: exact
+    tokens: 98
     places:
-      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [44, 63]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [60, 79]}
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [44, 60]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [61, 77]}
     keys:
-      - {key: "04259811f330ea8a", places: [0, 1]}
+      - {key: "8b18f5255342337f", places: [0, 1]}
     category: existing
     reason: ""
   - kind: exact
@@ -3429,7 +3249,7 @@ groups:
     tokens: 69
     places:
       - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [128, 132]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [136, 140]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [154, 158]}
     keys:
       - {key: "0f7ad3a975e87877", places: [0, 1]}
     category: existing
@@ -3447,7 +3267,7 @@ groups:
     tokens: 86
     places:
       - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [135, 143]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [150, 158]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [168, 176]}
     keys:
       - {key: "ae22eb6cdb4e6782", places: [0, 1]}
     category: existing
@@ -3465,7 +3285,7 @@ groups:
     tokens: 74
     places:
       - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [146, 154]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [190, 198]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [208, 216]}
     keys:
       - {key: "fbbd4164fd1f4f52", places: [0, 1]}
     category: existing
@@ -3474,7 +3294,7 @@ groups:
     tokens: 103
     places:
       - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [166, 177]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [210, 221]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [228, 239]}
     keys:
       - {key: "3a57c5010e839326", places: [0, 1]}
     category: existing
@@ -3492,7 +3312,7 @@ groups:
     tokens: 53
     places:
       - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [179, 183]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [266, 270]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [284, 288]}
     keys:
       - {key: "68a33a610c7881a7", places: [0, 1]}
     category: existing
@@ -3501,7 +3321,7 @@ groups:
     tokens: 112
     places:
       - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [187, 202]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [236, 252]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [254, 270]}
     keys:
       - {key: "0908df988ebbb0ac", places: [0, 1]}
     category: existing
@@ -3519,7 +3339,7 @@ groups:
     tokens: 72
     places:
       - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [205, 214]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [274, 282]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [292, 300]}
       - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [166, 176]}
     keys:
       - {key: "706dda0d681600d5", places: [0, 1]}
@@ -3559,7 +3379,7 @@ groups:
     tokens: 80
     places:
       - {file: firmware/test/native/tests/test_aux_types.cpp, lines: [28, 36]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [277, 285]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [295, 303]}
     keys:
       - {key: "9b9568f4f28aa1ca", places: [0, 1]}
     category: existing
@@ -3576,8 +3396,8 @@ groups:
   - kind: exact
     tokens: 70
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [137, 141]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [46, 49]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [155, 159]}
+      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [48, 51]}
     keys:
       - {key: "acc6640c4ec9b9fb", places: [0, 1]}
     category: existing
@@ -3585,7 +3405,7 @@ groups:
   - kind: exact
     tokens: 60
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [149, 153]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [167, 171]}
       - {file: firmware/test/native/tests/test_core_ota.cpp, lines: [196, 197]}
     keys:
       - {key: "1c1550b45bbf5c7a", places: [0, 1]}
@@ -3594,8 +3414,8 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [152, 162]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [56, 59]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [170, 180]}
+      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [58, 61]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [132, 142]}
     keys:
       - {key: "961094073f736e9f", places: [0, 2]}
@@ -3605,10 +3425,10 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [254, 258]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [272, 276]}
       - {file: firmware/test/native/tests/test_core_testgen.cpp, lines: [49, 50]}
       - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [160, 161]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [206, 207]}
+      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [233, 234]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [188, 192]}
     keys:
       - {key: "15d19ca3d69c6689", places: [0, 3]}
@@ -3620,8 +3440,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [346, 350]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [586, 590]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [364, 368]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [638, 642]}
     keys:
       - {key: "378c4438d86cc499", places: [0, 1]}
     category: existing
@@ -3629,7 +3449,7 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [370, 377]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [388, 395]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [793, 801]}
     keys:
       - {key: "496b1399b82bd5ac", places: [0, 1]}
@@ -3638,8 +3458,8 @@ groups:
   - kind: renamed
     tokens: 81
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [527, 533]}
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [528, 534]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [547, 553]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [548, 554]}
       - {file: host/test/test_agent_wire.cpp, lines: [681, 687]}
     keys:
       - {key: "1d1b185a182e6c33", places: [0, 1]}
@@ -3649,7 +3469,7 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [528, 533]}
+      - {file: firmware/test/native/tests/test_aux_types_module.cpp, lines: [548, 553]}
       - {file: host/test/test_agent_wire.cpp, lines: [684, 689]}
     keys:
       - {key: "e95f60f7bbd0c7a8", places: [0, 1]}
@@ -3916,7 +3736,7 @@ groups:
     tokens: 79
     places:
       - {file: firmware/test/native/tests/test_core_safety.cpp, lines: [24, 28]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [20, 24]}
+      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [22, 26]}
     keys:
       - {key: "48b9afcfbaf9a0c1", places: [0, 1]}
     category: existing
@@ -4294,7 +4114,7 @@ groups:
     tokens: 91
     places:
       - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [124, 132]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [53, 58]}
+      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [55, 60]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [128, 138]}
     keys:
       - {key: "1beabaef357be481", places: [0, 2]}
@@ -4305,7 +4125,7 @@ groups:
     tokens: 88
     places:
       - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [136, 142]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [58, 62]}
+      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [60, 64]}
     keys:
       - {key: "adacd0a992f9298c", places: [0, 1]}
     category: existing
@@ -4314,7 +4134,7 @@ groups:
     tokens: 75
     places:
       - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [151, 156]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [63, 68]}
+      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [65, 70]}
     keys:
       - {key: "e80e5629e10b91c5", places: [0, 1]}
     category: existing
@@ -4385,8 +4205,8 @@ groups:
   - kind: exact
     tokens: 78
     places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [468, 472]}
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [36, 41]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [473, 477]}
+      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [38, 43]}
     keys:
       - {key: "3b96d978b9bf7607", places: [0, 1]}
     category: existing
@@ -4394,8 +4214,8 @@ groups:
   - kind: exact
     tokens: 172
     places:
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [536, 546]}
-      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [562, 572]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [541, 551]}
+      - {file: firmware/test/native/tests/test_motor_hardware.cpp, lines: [567, 577]}
     keys:
       - {key: "b89837e98620ff85", places: [0, 1]}
     category: existing
@@ -4403,7 +4223,7 @@ groups:
   - kind: renamed
     tokens: 97
     places:
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [53, 59]}
+      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [55, 61]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [128, 142]}
     keys:
       - {key: "de8f207c11474ed0", places: [0, 1]}
@@ -4412,7 +4232,7 @@ groups:
   - kind: exact
     tokens: 101
     places:
-      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [60, 64]}
+      - {file: firmware/test/native/tests/test_motor_modules.cpp, lines: [62, 66]}
       - {file: firmware/test/native/tests/test_servo_module.cpp, lines: [145, 150]}
     keys:
       - {key: "3f1a3a4008412f10", places: [0, 1]}

@@ -1,5 +1,6 @@
 #include "mod_motor/modules.hpp"
 #include "mod_motor/interfaces.hpp"
+#include "mod_motor/pid_binding.hpp"
 #include "cascade.hpp"
 #include "core_os/clock.hpp"
 #include "drivelink/protocol/gen/type_controller_cascade_pid.hpp"
@@ -69,10 +70,8 @@ private:
     static_assert(static_cast<uint8_t>(Mode::Position) == static_cast<uint8_t>(cascade::Mode::Position));
 
     static bool bindPid(core::InstanceContext &ctx, pid::Kernel &p, uint16_t param, uint16_t signal) {
-        return ctx.bindParam(param, &p.kp) && ctx.bindParam(param+1, &p.ki) &&
-            ctx.bindParam(param+2, &p.kd) && ctx.bindParam(param+3, &p.cutoff) &&
-            ctx.bindSignal(signal, &p.error) && ctx.bindSignal(signal+1, &p.p) &&
-            ctx.bindSignal(signal+2, &p.i) && ctx.bindSignal(signal+3, &p.d) && ctx.bindSignal(signal+4, &p.i);
+        return bindCascadePid(ctx, param, signal, {&p.kp, &p.ki, &p.kd, &p.cutoff},
+                              {&p.error, &p.p, &p.i, &p.d, &p.i});
     }
     static void modeChanged(void *self, uint16_t) {
         auto &c = *static_cast<Controller *>(self);

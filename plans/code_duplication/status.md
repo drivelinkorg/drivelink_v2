@@ -20,8 +20,8 @@ X2 to X9b were agreed while planning X2 (D-32); their areas are in the
 | Plan | Design, decisions, roadmap and status |  | 2 | 6 | merged | [#308](https://github.com/drivelinkorg/drivelink_v2/pull/308) |
 | X1a | jscpd, the `dup` PR gate and its baseline, reports ([plan](phase-x1a.md)) | Plan | 6 | 9 | merged | [#309](https://github.com/drivelinkorg/drivelink_v2/pull/309) |
 | X1b | Nightly and deep runs, tracking issue, MCP, adapted skills ([plan](phase-x1b.md)) | X1a | 5 | 6 | merged | [#310](https://github.com/drivelinkorg/drivelink_v2/pull/310) |
-| X2 | Host wire and library: `protocol/`, `libdrivelink`, `agent` ([plan](phase-x2.md)) | X1b | 5 | 6 | in progress | |
-| X3 | Firmware components | X1b | 6 | 7 | planned | |
+| X2 | Host wire and library: `protocol/`, `libdrivelink`, `agent` ([plan](phase-x2.md)) | X1b | 5 | 6 | merged | [#316](https://github.com/drivelinkorg/drivelink_v2/pull/316) |
+| X3 | Firmware components ([plan](phase-x3.md)) | X1b | 6 | 7 | in progress | |
 | X4 | Board seams: `core_os`, `esp_idf`, `esp32s3`, `aux_controller` | X1b | 7 | 8 | paused (waits for aux 9a, 9b) | |
 | X5 | STM32 platform and the H723 target | X4 | 6 | 6 | planned | |
 | X6 | GUI | X1b | 5 | 5 | planned | |
