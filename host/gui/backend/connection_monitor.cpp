@@ -19,9 +19,6 @@ namespace drivelink::gui {
 namespace {
 namespace defs=protocol::defs;
 constexpr int kMonitorRetries=3;
-bool withdrawn(const Error &e) {
-    return e.kind==ErrorKind::Rejected && e.result==uint8_t(defs::Result::Busy) && e.detail==uint8_t(defs::Detail::Withdrawn);
-}
 struct GroupSetup {
     MonitorPlan plan;
     uint8_t id=0;
@@ -40,13 +37,6 @@ QString signature(uint64_t generation,const std::vector<MonitorPlan> &plans) {
         for(const auto &r:p.refs) {text+=QString(":%1.%2.%3").arg(r.type).arg(r.instance).arg(r.item);}
     }
     return text;
-}
-// Retries Busy/Withdrawn twice; anything else is the caller's.
-template<class C,class F> auto withRetry(const C &c,F &&f) {
-    for(int attempt=1;;++attempt) {
-        try {return f();}
-        catch(const Error &e) {if(!withdrawn(e) || attempt>=3 || c->retired) {throw;}}
-    }
 }
 }
 
@@ -74,7 +64,7 @@ void LocalConnection::syncMonitor() {
     const auto attempt=signature(generation,want);
     const bool list=m_monitorListStale && m_page==QLatin1String("monitor");
     if(attempt==m_monitorAttempt && !list) {return;}
-    if(want.empty() && m_monitorGroups.empty() && c->monitorSubs(generation).empty() && !list) {
+    if(want.empty() && m_monitorGroups.empty() && c->subsOf(&OwnedSub::monitor,generation).empty() && !list) {
         m_monitorAttempt=attempt;m_monitor.setNote({});return;
     }
     auto session=c->getSession();if(!session) {return;}
@@ -86,23 +76,8 @@ void LocalConnection::syncMonitor() {
             Client client(*session);
             MonitorSetup result;
             auto groups=client.groups();
-            const auto slotOf=[&](uint8_t id) {
-                return std::find_if(groups.groups.begin(),groups.groups.end(),[&](const Group &g){return g.kind==GroupKind::Subscription && g.id==id;});
-            };
-            const auto same=[](const OwnedSub &a,const OwnedSub &b) {
-                return a.monitor && b.monitor && a.generation==b.generation && a.id==b.id && a.epoch==b.epoch && a.refs==b.refs;
-            };
-            const auto forget=[&](const OwnedSub &o) {
-                std::lock_guard lock(c->mutex);std::erase_if(c->subs,[&](const OwnedSub &s){return same(s,o);});
-            };
-            // Our records that LIST confirms; a record the device no longer
-            // holds exactly is not ours any more.
-            std::vector<OwnedSub> mine;
-            for(const auto &o:c->monitorSubs(generation)) {
-                const auto slot=slotOf(o.id);
-                if(slot==groups.groups.end() || !matchesSub(o,*slot)) {forget(o);continue;}
-                mine.push_back(o);
-            }
+            // Our records that LIST confirms.
+            const auto mine=c->confirmedSubs(&OwnedSub::monitor,generation,groups);
             // Each plotted loop keeps its slot; slots of loops no longer
             // plotted are cleared first, so their slots are free again.
             std::vector<std::optional<OwnedSub>> assigned(want.size());
@@ -114,7 +89,7 @@ void LocalConnection::syncMonitor() {
             bool cleared=false;
             for(const auto &o:mine) {
                 if(taken.contains(o.id)) {continue;}
-                try {withRetry(c,[&]{return client.groupClear(o.id,false);});forget(o);cleared=true;}
+                try {withRetry(c,[&]{return client.groupClear(o.id,false);});c->forgetSub(o);cleared=true;}
                 catch(const Error &e) {
                     // Anything but a definite refusal keeps the record so close reconciles it.
                     if(e.kind==ErrorKind::Cancelled || e.kind==ErrorKind::Connection) {throw;}
@@ -128,7 +103,7 @@ void LocalConnection::syncMonitor() {
                 const auto &owned=assigned[i];
                 // Unchanged: keep streaming into the same buffer.
                 if(owned && owned->buffer && owned->refs==plan.refs && owned->divider==plan.divider &&
-                   slotOf(owned->id)!=groups.groups.end() && slotOf(owned->id)->divider==plan.divider) {
+                   subSlot(groups,owned->id)!=groups.groups.end() && subSlot(groups,owned->id)->divider==plan.divider) {
                     result.groups.push_back({plan,owned->id,owned->buffer});continue;
                 }
                 uint8_t id=0;
@@ -142,35 +117,9 @@ void LocalConnection::syncMonitor() {
                     id=free->id;
                 }
                 taken.insert(id);
-                const OwnedSub intent{id,plan.loop,uint8_t(slotOf(id)->epoch+1),generation,plan.refs,{},false,true,plan.divider};
-                {std::lock_guard lock(c->mutex);c->subs.push_back(intent);}
+                const OwnedSub intent{id,plan.loop,uint8_t(subSlot(groups,id)->epoch+1),generation,plan.refs,{},false,true,plan.divider};
                 try {
-                    GroupMutation configured;
-                    try {configured=withRetry(c,[&]{return client.subConfigure(id,plan.loop,plan.divider,plan.refs);});}
-                    catch(const Error &e) {
-                        // A refusal changed nothing: the slot keeps what it held.
-                        if(!e.outcome_unknown) {forget(intent);}
-                        throw;
-                    }
-                    if(configured.generation!=generation) {
-                        c->releaseStray(client,{id,plan.loop,configured.epoch,configured.generation,plan.refs,{},false,true,plan.divider});
-                        throw Error(ErrorKind::Cancelled,"Device rebooted during Monitor setup");
-                    }
-                    auto buffer=session->subscribeBuffer(id,configured.epoch,plan.refs.size(),2048,configured.generation);
-                    {
-                        std::lock_guard lock(c->mutex);
-                        if(c->retired) {throw Error(ErrorKind::Cancelled,"Monitor ownership was invalidated");}
-                        const auto record=std::find_if(c->subs.begin(),c->subs.end(),[&](const OwnedSub &s){return same(s,intent);});
-                        if(record==c->subs.end()) {throw Error(ErrorKind::Cancelled,"Monitor ownership was invalidated");}
-                        record->epoch=configured.epoch;record->buffer=buffer;
-                        // The slot now holds exactly this configuration: no earlier
-                        // record for it, of any kind (a stale unanswered intent of
-                        // statistics or the live group included), can match it any more.
-                        std::erase_if(c->subs,[&](const OwnedSub &s) {
-                            return s.id==id && s.generation==generation &&
-                                !(s.monitor && s.epoch==configured.epoch && s.refs==plan.refs && s.buffer);
-                        });
-                    }
+                    auto buffer=c->configureSub(*session,client,intent,plan.divider,2048,"Monitor","Monitor");
                     result.groups.push_back({plan,id,std::move(buffer)});
                 } catch(const Error &e) {
                     // One loop's refusal leaves only that loop without plots.

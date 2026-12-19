@@ -4,6 +4,7 @@
 // card in the shell and the bench check.
 #include "command_model.hpp"
 #include "connection.hpp"
+#include "connection_internal.hpp"
 #include "layout_model.hpp"
 #include "monitor_model.hpp"
 #include "monitor_view.hpp"
@@ -70,6 +71,62 @@ QStringList keys(const QVariantList &rows) {
 class MonitorTests : public QObject {
     Q_OBJECT
 private slots:
+    // The rules the live group and Monitor's groups share
+    // (connection_internal.hpp, D-39): Busy/Withdrawn, and only it, is sent
+    // again at most twice, never once the connection retired; a slot is ours
+    // only while LIST shows exactly what we configured; records are the same
+    // only in kind, boot, slot, epoch and refs.
+    void slotRules() {
+        namespace d=drivelink::gui::detail;
+        const auto busy=[](uint8_t detail) {
+            return Error(ErrorKind::Rejected,"busy",uint8_t(defs::Result::Busy),detail);
+        };
+        const Error withdrawn=busy(uint8_t(defs::Detail::Withdrawn));
+        QVERIFY(d::withdrawn(withdrawn));
+        QVERIFY(!d::withdrawn(busy(0)));
+        QVERIFY(!d::withdrawn(Error(ErrorKind::Timeout,"no reply")));
+        struct Retired {std::atomic<bool> retired{false};} state;
+        auto *c=&state;
+        int calls=0;
+        // Two withdrawn replies, then the third send lands.
+        QCOMPARE(d::withRetry(c,[&]{if(++calls<3) {throw withdrawn;} return 7;}),7);
+        QCOMPARE(calls,3);
+        // A third withdrawn reply is the caller's.
+        calls=0;
+        QVERIFY_THROWS_EXCEPTION(Error,d::withRetry(c,[&]()->int {++calls;throw withdrawn;}));
+        QCOMPARE(calls,3);
+        // Anything else is never sent again.
+        calls=0;
+        QVERIFY_THROWS_EXCEPTION(Error,d::withRetry(c,[&]()->int {++calls;throw Error(ErrorKind::Timeout,"no reply");}));
+        QCOMPARE(calls,1);
+        // Nor once the connection retired.
+        calls=0;state.retired=true;
+        QVERIFY_THROWS_EXCEPTION(Error,d::withRetry(c,[&]()->int {++calls;throw withdrawn;}));
+        QCOMPARE(calls,1);
+
+        const std::vector<Ref> refs{{5,0,1},{5,0,2}};
+        const d::OwnedSub live{3,0,4,9,refs,{},true};
+        Group slot;slot.kind=GroupKind::Subscription;slot.id=3;slot.configured=true;slot.loop=0;slot.epoch=4;slot.refs=refs;
+        GroupList list;list.groups={slot};
+        QVERIFY(d::listed(list,live));
+        QVERIFY(d::subSlot(list,3)!=list.groups.end());
+        QVERIFY(d::subSlot(list,4)==list.groups.end());
+        // A LIST that no longer matches: another epoch, other refs, a free
+        // slot, another loop, a command group of the same id.
+        for(const auto &change:std::initializer_list<std::function<void(Group &)>>{
+                [](Group &g){++g.epoch;},[](Group &g){g.refs.pop_back();},[](Group &g){g.configured=false;},
+                [](Group &g){g.loop=1;},[](Group &g){g.kind=GroupKind::Command;}}) {
+            auto changed=list;change(changed.groups[0]);
+            QVERIFY(!d::listed(changed,live));
+        }
+        auto monitor=live;monitor.live=false;monitor.monitor=true;
+        QVERIFY(d::sameSub(live,live));
+        QVERIFY(!d::sameSub(live,monitor));
+        auto newerBoot=live;newerBoot.generation=10;
+        QVERIFY(!d::sameSub(live,newerBoot));
+        auto nextEpoch=live;nextEpoch.epoch=5;
+        QVERIFY(!d::sameSub(live,nextEpoch));
+    }
     // Catalogue, values, rates, the link budget (against the architecture
     // table), placement, plans, refusals and their lower rate.
     void monitorLogic() {

@@ -11,6 +11,7 @@
 // one is reported as uncertain, never repeated. A configuration refresh
 // follows (paused actions can stage params and set Unsaved).
 #include "connection_internal.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/registry.hpp>
 #include <drivelink/protocol/gen/type_system.hpp>
 #include <QPointer>
@@ -18,14 +19,8 @@
 namespace drivelink::gui {
 namespace {
 namespace defs=protocol::defs;
-const ModelItem *findItem(const DeviceSnapshot &s,const Ref &r) {
-    const auto t=s.types.find(r.type);if(t==s.types.end()) {return nullptr;}
-    const auto i=t->second.items.find(r.item);return i==t->second.items.end()?nullptr:&i->second;
-}
+using util::itemOf;
 size_t entryLimit(const DeviceSnapshot &s) {return groupEntryLimit(s);}
-bool withdrawn(const Error &e) {
-    return e.kind==ErrorKind::Rejected && e.result==uint8_t(defs::Result::Busy) && e.detail==uint8_t(defs::Detail::Withdrawn);
-}
 // What the selection's group was set to on the service executor.
 struct LiveSetup {
     uint8_t id=0;
@@ -64,7 +59,7 @@ void LocalConnection::syncLive() {
        m_live->plan.divider==want->divider && m_live->plan.refs==want->refs) {
         m_live->key=m_selected;m_live->plan.hidden=want->hidden;emit liveChanged();return;
     }
-    if(!want && !m_live && c->liveSubs(generation).empty()) {m_liveNote.clear();emit liveChanged();return;}
+    if(!want && !m_live && c->subsOf(&OwnedSub::live,generation).empty()) {m_liveNote.clear();emit liveChanged();return;}
     auto session=c->getSession();if(!session) {return;}
     m_livePending=true;
     const QPointer<LocalConnection> self(this);const auto key=m_selected;
@@ -72,31 +67,13 @@ void LocalConnection::syncLive() {
         session->async<LiveSetup>([c,session,generation,want] {
             if(c->retired || session->generation()!=generation) {throw Error(ErrorKind::Cancelled,"Connection changed during live setup");}
             Client client(*session);
-            auto groups=client.groups();
-            const auto slotOf=[&](uint8_t id) {
-                return std::find_if(groups.groups.begin(),groups.groups.end(),[&](const Group &g){return g.kind==GroupKind::Subscription && g.id==id;});
-            };
-            const auto forget=[&](const OwnedSub &o) {
-                std::lock_guard lock(c->mutex);
-                std::erase_if(c->subs,[&](const OwnedSub &s){return s.live && s.generation==o.generation && s.id==o.id && s.epoch==o.epoch && s.refs==o.refs;});
-            };
+            const auto groups=client.groups();
             // Our previous groups: keep one exact match to reconfigure, clear
-            // the rest; a record the device no longer holds is not ours.
+            // the rest (an error keeps the record so close reconciles it).
             std::optional<OwnedSub> reuse;
-            for(const auto &o:c->liveSubs(generation)) {
-                const auto slot=slotOf(o.id);
-                if(slot==groups.groups.end() || !matchesSub(o,*slot)) {forget(o);continue;}
+            for(const auto &o:c->confirmedSubs(&OwnedSub::live,generation,groups)) {
                 if(want && !reuse) {reuse=o;continue;}
-                for(int attempt=1;;++attempt) {
-                    try {client.groupClear(o.id,false);forget(o);break;}
-                    catch(const Error &e) {
-                        if(e.kind==ErrorKind::Cancelled || e.kind==ErrorKind::Connection) {throw;}
-                        // Busy/Withdrawn guarantees no change; anything else
-                        // keeps the record so close reconciles it.
-                        if(withdrawn(e) && attempt<3 && !c->retired) {continue;}
-                        throw;
-                    }
-                }
+                withRetry(c,[&]{return client.groupClear(o.id,false);});c->forgetSub(o);
             }
             if(!want) {return LiveSetup{};}
             uint8_t id=0;
@@ -108,36 +85,8 @@ void LocalConnection::syncLive() {
                 if(free==groups.groups.end()) {return LiveSetup{0,{},"No free subscription slot"};}
                 id=free->id;
             }
-            const OwnedSub intent{id,want->loop,uint8_t(slotOf(id)->epoch+1),generation,want->refs,{},true};
-            {std::lock_guard lock(c->mutex);c->subs.push_back(intent);}
-            GroupMutation configured;
-            for(int attempt=1;;++attempt) {
-                try {configured=client.subConfigure(id,want->loop,want->divider,want->refs);break;}
-                catch(const Error &e) {
-                    if(withdrawn(e) && attempt<3 && !c->retired) {continue;}
-                    // A refusal changed nothing: the slot keeps what it held.
-                    if(!e.outcome_unknown) {forget(intent);}
-                    throw;
-                }
-            }
-            if(configured.generation!=generation) {
-                c->releaseStray(client,{id,want->loop,configured.epoch,configured.generation,want->refs,{},true});
-                throw Error(ErrorKind::Cancelled,"Device rebooted during live setup");
-            }
-            auto buffer=session->subscribeBuffer(id,configured.epoch,want->refs.size(),8,configured.generation);
-            std::lock_guard lock(c->mutex);
-            if(c->retired) {throw Error(ErrorKind::Cancelled,"Live ownership was invalidated");}
-            const auto owned=std::find_if(c->subs.begin(),c->subs.end(),[&](const OwnedSub &s) {
-                return s.live && s.generation==generation && s.id==id && s.epoch==intent.epoch && s.refs==intent.refs;
-            });
-            if(owned==c->subs.end()) {throw Error(ErrorKind::Cancelled,"Live ownership was invalidated");}
-            owned->epoch=configured.epoch;owned->buffer=buffer;
-            // The slot now holds exactly this configuration: no earlier record
-            // for it, of any kind (a stale unanswered intent of statistics or
-            // Monitor included), can match it any more.
-            std::erase_if(c->subs,[&](const OwnedSub &s) {
-                return s.id==id && s.generation==generation && !(s.live && s.epoch==configured.epoch && s.refs==intent.refs && s.buffer);
-            });
+            const OwnedSub intent{id,want->loop,uint8_t(subSlot(groups,id)->epoch+1),generation,want->refs,{},true};
+            auto buffer=c->configureSub(*session,client,intent,want->divider,8,"live","Live");
             return LiveSetup{id,std::move(buffer),{}};
         },[self,c,generation,key,want](std::expected<LiveSetup,Error> result) {
             if(!self || !self->current(c)) {return;}
@@ -235,7 +184,7 @@ QString LocalConnection::actionCommon() const {
 
 QVariantMap LocalConnection::checkAction(const QString &key,const QStringList &args,const QString &blobHex) const {
     const auto ref=parseItemKey(key);
-    const auto *item=ready() && m_snapshot && ref?findItem(*m_snapshot,*ref):nullptr;
+    const auto *item=ready() && m_snapshot && ref?itemOf(*m_snapshot,*ref):nullptr;
     if(!item || item->descriptor.kind!=ItemKind::Action) {return {{"problem",tr("Unknown action")},{"field",-1}};}
     const auto &d=item->descriptor;
     const bool armed=armState()==1 || m_arming;
@@ -252,7 +201,7 @@ QVariantMap LocalConnection::checkAction(const QString &key,const QStringList &a
 
 void LocalConnection::runAction(const QString &key,const QStringList &args,const QString &blobHex) {
     const auto ref=parseItemKey(key);
-    const auto *item=ready() && m_snapshot && ref?findItem(*m_snapshot,*ref):nullptr;
+    const auto *item=ready() && m_snapshot && ref?itemOf(*m_snapshot,*ref):nullptr;
     if(!item || item->descriptor.kind!=ItemKind::Action) {return;}
     // Refused locally (nothing sent) when blocked or the input does not parse.
     if(const auto check=checkAction(key,args,blobHex);!check["problem"].toString().isEmpty()) {

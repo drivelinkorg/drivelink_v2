@@ -4,6 +4,7 @@
 // an unanswered request. Nothing here is retried, touches command groups or
 // arms.
 #include "connection_internal.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/registry.hpp>
 #include <drivelink/protocol/gen/type_loop.hpp>
 #include <drivelink/protocol/gen/type_system.hpp>
@@ -14,11 +15,7 @@
 namespace drivelink::gui {
 namespace {
 namespace defs=protocol::defs;
-const ModelItem *findItem(const DeviceSnapshot &s,const Ref &r) {
-    const auto t=s.types.find(r.type);if(t==s.types.end()) {return nullptr;}
-    const auto i=t->second.items.find(r.item);return i==t->second.items.end()?nullptr:&i->second;
-}
-bool flag(const ItemDescriptor &d,defs::ItemFlag f) {return (d.flags&uint16_t(f))!=0;}
+using util::itemOf, util::flag;
 QVariantList candidateList(const std::vector<Candidate> &items) {
     QVariantList result;
     for(const auto &c:items) {
@@ -249,7 +246,7 @@ QVariantMap LocalConnection::deviceSettings() const {
 QVariantList LocalConnection::layoutCandidates(const QString &key) const {
     const auto ref=parseItemKey(key);
     if(!ready() || !m_snapshot || !ref) {return {};}
-    const auto *item=findItem(*m_snapshot,*ref);
+    const auto *item=itemOf(*m_snapshot,*ref);
     if(!item) {return {};}
     const InstanceKey consumer{ref->type,ref->instance};
     if(item->descriptor.isSource()) {return candidateList(sourceCandidates(*m_snapshot,consumer,item->descriptor));}
@@ -295,7 +292,7 @@ QVariantList LocalConnection::addLoopFields() const {
 void LocalConnection::setParamText(const QString &key,const QString &text) {
     const auto ref=parseItemKey(key);
     if(!ready() || !m_snapshot || !ref) {return;}
-    const auto *item=findItem(*m_snapshot,*ref);
+    const auto *item=itemOf(*m_snapshot,*ref);
     if(!item || item->descriptor.kind!=ItemKind::Param) {return;}
     const auto parsed=parseValueText(*item,text);
     if(!parsed.bits) {
@@ -306,14 +303,14 @@ void LocalConnection::setParamText(const QString &key,const QString &text) {
 void LocalConnection::setParamValue(const QString &key,quint32 bits) {
     const auto ref=parseItemKey(key);
     if(!ready() || !m_snapshot || !ref) {return;}
-    const auto *item=findItem(*m_snapshot,*ref);
+    const auto *item=itemOf(*m_snapshot,*ref);
     if(!item || item->descriptor.kind!=ItemKind::Param) {return;}
     const auto &d=item->descriptor;
     sendParam(*ref,bits,d.isSource()?sourceText(*m_snapshot,bits):isWiring(d)?wiringText(*m_snapshot,bits):formatValue(*item,bits));
 }
 void LocalConnection::sendParam(const Ref &ref,uint32_t bits,const QString &text) {
     const auto key=itemKey(ref.type,ref.instance,ref.item);
-    const auto *item=findItem(*m_snapshot,ref);
+    const auto *item=itemOf(*m_snapshot,ref);
     const auto &d=item->descriptor;
     // A system param has no instance: only its reboot flag stages it.
     const bool system=ref.type==defs::kSystemTypeId;
@@ -350,7 +347,7 @@ void LocalConnection::sendParam(const Ref &ref,uint32_t bits,const QString &text
     // nothing is sent until then.
     if(holdLiveEdit(key,tr("%1: %2 to %3").arg(subject,before.isEmpty()?tr("(unset)"):before,after),
                     [this,ref,bits,text,generation=m_snapshot->generation] {
-                        if(m_snapshot && m_snapshot->generation==generation && findItem(*m_snapshot,ref)) {sendParam(ref,bits,text);}
+                        if(m_snapshot && m_snapshot->generation==generation && itemOf(*m_snapshot,ref)) {sendParam(ref,bits,text);}
                     },
                     [this,key] {m_edits.remove(key);updateParams();emit changed();})) {
         return;
@@ -365,8 +362,7 @@ void LocalConnection::sendParam(const Ref &ref,uint32_t bits,const QString &text
     // this GUI commands goes to 0 and takes no command while the write is in
     // flight, and its queued values are discarded first; when the write ends,
     // whatever the outcome, its group sends a fresh frame with 0 for it.
-    const bool commanded=!system && m_command.commands(ref.type,ref.instance);
-    if(commanded) {discardCommands(ref.type,ref.instance);m_command.beginWrite(ref.type,ref.instance);}
+    const bool commanded=!system && holdCommands(ref.type,ref.instance);
     try {
         Client(*session).async([ref,bits](Client &client) {
             const std::array refs{ref};const std::array values{bits};
@@ -555,7 +551,7 @@ void LocalConnection::discardPending() {
             // completion, and a live settings row has nothing staged to drop.
             for(auto it=self->m_edits.begin();it!=self->m_edits.end();) {
                 const auto ref=parseItemKey(it.key());
-                const auto *item=ref && self->m_snapshot?findItem(*self->m_snapshot,*ref):nullptr;
+                const auto *item=ref && self->m_snapshot?itemOf(*self->m_snapshot,*ref):nullptr;
                 const bool liveSetting=ref && ref->type==defs::kSystemTypeId && item && !flag(item->descriptor,defs::ItemFlag::RebootRequired);
                 if(it->state!="sending" && !liveSetting) {it=self->m_edits.erase(it);} else {++it;}
             }

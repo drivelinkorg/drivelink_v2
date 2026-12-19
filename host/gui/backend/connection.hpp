@@ -569,6 +569,10 @@ private:
     void otaStop(OtaJob::Phase phase,const QString &message);
     void otaInterrupted(const QString &why);
     QString firmwareActionBlocked() const;
+    // Confirm and Roll back: reports why not and returns false when no
+    // unconfirmed build may be chosen now; false without a report while an
+    // update is active.
+    bool unconfirmedBuildChoice();
     // Layout (connection_layout.cpp).
     LayoutTree m_layoutTree;
     ParamTable m_params,m_systemParams;
@@ -640,6 +644,12 @@ private:
     CommandView m_command;
     void configureCommands();
     void discardCommands(uint8_t type,uint8_t instance);
+    // Takes an instance this GUI commands off manual command (hold rule): its
+    // queued values are discarded and its group sends 0 for it until
+    // m_command.endWrite. False, doing nothing, when it is not commanded.
+    bool holdCommands(uint8_t type,uint8_t instance);
+    // This window's accepted ARM (m_armEpoch), 0 while it is not armed by it.
+    uint64_t ownArmEpoch() const {return m_ownArm && armState()==1?m_armEpoch:0;}
     // Tune (connection_tune.cpp): live gain writes and one run at a time.
     struct TuneRun {
         TuneView::RunSetup setup;
