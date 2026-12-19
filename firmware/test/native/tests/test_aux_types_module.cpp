@@ -34,11 +34,13 @@
 #include "drivelink/protocol/gen/type_feedback_aux_quadrature.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
+#include "aux_module_manual.hpp"
 #include "mod_aux_link/engine.hpp"
 #include "mod_aux_link/module.hpp"
 #include "mod_aux_link/types.hpp"
 #include "mod_motor/modules.hpp"
 #include "pid_binding_check.hpp"
+#include "real_clock.hpp"
 
 namespace {
 
@@ -58,26 +60,8 @@ using mod_bus::sim::SimChannelState;
 constexpr uint8_t kLink = la::kTypeId, kBus = bs::kTypeId, kPwm = pwm::kTypeId, kQuad = quad::kTypeId,
                   kServo = srv::kTypeId, kPid = 0x20;
 constexpr float kTwoPi = 6.28318530717958647692F;
-/// Real time a wait on the simulated aux may take before the test gives up.
-constexpr int kWaitMs = 10000;
 // The simulated aux's channels, in start (layout) order.
 constexpr uint8_t kMotorCh = 0, kEncoderCh = 1, kServoCh = 2;
-
-struct Manual {
-    Manual()
-    {
-        core_os::native::setManualScheduling(true);
-        core_os::native::resetRecordedDiag();
-        core_os::native::resetBootInfo();
-        core_os::native::setFirmwareVersion({0, 7, 1});
-    }
-    ~Manual()
-    {
-        core_os::native::setManualScheduling(false);
-        core_os::native::resetRecordedDiag();
-        core_os::native::setFirmwareVersion({});
-    }
-};
 
 /// The stage of the first `code` (an InitFailed) reported, or -1.
 int64_t stage(defs::diag::Code code)
@@ -198,15 +182,7 @@ struct Fixture {
     /// test asserts a latency in real time.
     bool tickUntilFor(const std::function<bool()> &done)
     {
-        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(kWaitMs);
-        while (std::chrono::steady_clock::now() < until) {
-            if (done()) {
-                return true;
-            }
-            tick();
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-        return done();
+        return real_clock::waitUntil(done, [&] { tick(); });
     }
 
     LinkState linkState() const { return static_cast<LinkState>(bits(kLink, la::kState)); }
@@ -299,6 +275,13 @@ struct Fixture {
         return c.groups().receiveCommand(0, {bytes.data(), w.size()}, core_os::nowUs() + 1);
     }
 
+    /// Arm and drive the motor at `duty` until the aux applies it.
+    bool armAndDrive(float duty)
+    {
+        arm();
+        return send(duty) && tickUntilFor([&] { return simDuty() > duty - .01F; });
+    }
+
     void arm()
     {
         const core::Status st = c.arm();
@@ -381,9 +364,7 @@ TEST_CASE("aux types: the monitor's stop forces the aux motor and holds until re
 {
     Fixture f;
     REQUIRE(f.toCyclic());
-    f.arm();
-    REQUIRE(f.send(.3F));
-    REQUIRE(f.tickUntil([&] { return f.simDuty() > .29F; }, 10));
+    REQUIRE(f.armAndDrive(.3F));
     SUBCASE("a direct emergencyStop")
     {
         {
@@ -397,9 +378,7 @@ TEST_CASE("aux types: the monitor's stop forces the aux motor and holds until re
         CHECK(f.bits(kPwm, pwm::kForced) == 1U);
         f.c.disarm();
         f.tick();
-        f.arm();
-        REQUIRE(f.send(.3F));
-        REQUIRE(f.tickUntil([&] { return f.simDuty() > .29F; }, 10));
+        REQUIRE(f.armAndDrive(.3F));
     }
     SUBCASE("a stalled loop: the monitor forces it, and the aux's watchdog stops it")
     {
@@ -644,11 +623,11 @@ TEST_CASE("aux cascade: each gain and telemetry signal is bound to its own field
     REQUIRE(f.set(type, aux_pid::kMode, 2U).ok());      // position
     REQUIRE(f.set(type, aux_pid::kVelKp, defs::f32Bits(.25F)).ok());
     REQUIRE(f.set(type, aux_pid::kPosKp, defs::f32Bits(2.F)).ok());
-    REQUIRE(f.tickUntilFor([&] { return f.bits(type, aux_pid::kParamsPending) == 0U; }, 1500));
+    REQUIRE(f.tickUntilFor([&] { return f.bits(type, aux_pid::kParamsPending) == 0U; }));
     f.arm();
     f.tickFor(25);
     REQUIRE(f.send(0.F, 0.F, 1.5F)); // the encoder stays at 0
-    REQUIRE(f.tickUntilFor([&] { return f.f32(type, aux_pid::kPosError) == 1.5F; }, 150));
+    REQUIRE(f.tickUntilFor([&] { return f.f32(type, aux_pid::kPosError) == 1.5F; }));
     CHECK(f.f32(type, aux_pid::kPosPTerm) == doctest::Approx(3.F));
     CHECK(f.f32(type, aux_pid::kVelError) == doctest::Approx(f.f32(type, aux_pid::kVelocityTarget)));
     CHECK(f.f32(type, aux_pid::kVelPTerm) == doctest::Approx(.25F * f.f32(type, aux_pid::kVelError)));
@@ -660,9 +639,7 @@ TEST_CASE("aux cascade: the core watchdog sets force before the loop runs")
 {
     Fixture f(Options{.closed_loop = true});
     REQUIRE(f.toCyclic());
-    f.arm();
-    REQUIRE(f.send(.3F));
-    REQUIRE(f.tickUntilFor([&] { return f.simDuty() > .29F; }));
+    REQUIRE(f.armAndDrive(.3F));
     const auto now = core_os::nowUs();
     f.c.monitor(now);
     f.c.monitor(now + 250000);

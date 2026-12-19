@@ -31,7 +31,9 @@
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include "mod_aux_link/module.hpp"
 #include "mod_mock/modules.hpp"
+#include "aux_module_manual.hpp"
 #include "native_reset_line.hpp"
+#include "real_clock.hpp"
 
 namespace {
 
@@ -44,36 +46,6 @@ using mod_aux_link::LinkState;
 
 constexpr uint8_t kLink = la::kTypeId;
 constexpr uint8_t kBus = bs::kTypeId;
-/// Real time a wait on the real clock may take before the test gives up: a
-/// hang guard only, since a busy desktop can wake a 1 ms sleep 100 ms late.
-constexpr int kWaitMs = 10000;
-
-/// Wait without ticking until `done`, for at most kWaitMs.
-bool waitUntil(const std::function<bool()> &done)
-{
-    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(kWaitMs);
-    while (!done() && std::chrono::steady_clock::now() < until) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    return done();
-}
-
-struct Manual {
-    Manual()
-    {
-        core_os::native::setManualScheduling(true);
-        core_os::native::resetRecordedDiag();
-        core_os::native::resetBootInfo();
-        core_os::native::setFirmwareVersion({0, 7, 1});
-    }
-    ~Manual()
-    {
-        core_os::native::setManualScheduling(false);
-        core_os::native::resetRecordedDiag();
-        core_os::native::setFirmwareVersion({});
-    }
-};
-
 struct Options {
     bool realtime = false;
     uint8_t transport = 1; ///< bus.sim: 1 SPI, 2 I2C
@@ -160,19 +132,10 @@ struct Fixture {
         }
     }
 
-    /// Tick about every millisecond until `done`, for at most kWaitMs of
-    /// real time: for what link.aux times on the real clock (its timeout).
+    /// Tick about every millisecond until `done` (real_clock::waitUntil): for what link.aux times on the real clock (its timeout).
     bool tickUntilFor(const std::function<bool()> &done)
     {
-        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(kWaitMs);
-        while (std::chrono::steady_clock::now() < until) {
-            if (done()) {
-                return true;
-            }
-            tick();
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-        return done();
+        return real_clock::waitUntil(done, [&] { tick(); });
     }
 
     bool tickUntil(LinkState state, int max_ticks = 600)
@@ -388,7 +351,7 @@ TEST_CASE("bus.sim: simChannel and setSimEncoder follow present_mask, from anoth
             REQUIRE(f.set(kBus, bs::kPresentMask, (i % 2) != 0 ? 0xFFFFU : 0U).ok());
             f.tick(3);
             const int before = calls.load();
-            met_every_state = met_every_state && waitUntil([&] { return calls.load() > before; });
+            met_every_state = met_every_state && real_clock::waitUntil([&] { return calls.load() > before; });
         }
         stop.store(true);
         plant.join();
