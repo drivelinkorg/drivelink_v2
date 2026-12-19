@@ -39,8 +39,19 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
 
 ## Extra rules
 
-- The wire changes in D-3 and D-4 are approved. Any other wire change, and
-  any change to a safety rule (D-19), needs the user's approval first.
+- These descriptor and wire changes are approved, each in the phase its
+  decision names:
+  - D-3: type 48 renamed to `imu.i2c` with the `model` param, the MPU6050
+    params (ids from 102) and the address range widened for 0x68 (I2, I3);
+  - D-4: the `WrongModel` Detail (I3);
+  - D-10: `available` bit 9, relative yaw (I6);
+  - D-13: the `calibrate_gyro_bias` action (I7);
+  - D-18: the diag codes and the `InitFailed` stages 5 and 6 (I3).
+
+  D-23 needs no descriptor change. Each phase plan settles with the user
+  which versions a change bumps (M14 added Detail 74 without a core version
+  bump). Any other wire change, and any change to a safety rule (D-19),
+  needs the user's approval first.
 - The BNO055 model keeps its behaviour and contract unless a decision says
   otherwise. I1 and I2 must leave the BNO055 native tests passing with
   unchanged expectations; a test change in those phases needs a reason in
@@ -66,17 +77,19 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
 ## Gate
 
 - I2 and I3 change the wire: `ci:full` on their PRs.
-- I6 adds a vendored library: `ci:full`, and `python tools/vendor.py --check`
-  locally.
+- I4 and I5 change the host's simulation and tests: the affected host jobs
+  on Windows and Linux, and `ros`.
+- I6 adds a vendored library and changes the wire (D-10): `ci:full`, and
+  `python tools/vendor.py --check` locally.
 - I3, I6 and I7 record the firmware size delta on both targets and the
   sensor loop's `max_run_us` in the PR.
-- I1, I2, I3 and I7 change device firmware: their Part 2 runs the bare-board
-  IMU checks on the S3 and the H723 (`test_imu`, `test_conformance`).
-  I3 and I7 also run the real breakout.
+- I1, I2, I3, I6 and I7 change device firmware: their Part 2 runs the
+  bare-board IMU checks on the S3 and the H723 (`test_imu`,
+  `test_conformance`). I3, I6 and I7 also run the real breakout.
 
 ## Bench
 
-- I3 and I7 run the real MPU6050 before the PR is ready, unless the board
+- I3, I6 and I7 run the real MPU6050 before the PR is ready, unless the board
   is unavailable; the check is then deferred to the hardware checklist with
   its pass criteria.
 - The BNO055 physical checks stay deferred (#136, #153); I1 and I2 rely on
@@ -85,8 +98,8 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
 ## Related initiatives
 
 - [HIL automation](../hil_automation/workflow.md): D2 (the BNO055 I2C
-  target) sees the type renamed to `imu.i2c` in I2 and the register models
-  move into `bus.sim` in I4. A phase that changes what D2 assumes edits its
+  target) sees the type renamed to `imu.i2c` in I2, the register models
+  move into the vdev simulation library in I4 and `imu.mock` retire in I5. A phase that changes what D2 assumes edits its
   roadmap section.
 - [Code duplication](../code_duplication/workflow.md): I1 removes baseline
   groups in `mod_imu_bno055`; expect conflicts with X9a

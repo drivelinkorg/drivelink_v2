@@ -15,11 +15,11 @@ and importance ratings (1–10) of the agent workflow.
 
 | Phase | Scope | Depends on | D | I | State | PR |
 |---|---|---|---|---|---|---|
-| I0 | Design, decisions, roadmap and status |  | 2 | 7 | in progress | |
+| I0 | Design, decisions, roadmap and status |  | 2 | 7 | in progress | [#328](https://github.com/drivelinkorg/drivelink_v2/pull/328) |
 | I1 | Shared I2C register client and sample state | I0 | 5 | 8 | planned | |
 | I2 | `imu.i2c` in place, with a model setting | I1 | 5 | 7 | planned | |
 | I3 | MPU6050 model (MVP) | I2 | 7 | 10 | planned | |
-| I4 | Simulated I2C sensors on `bus.sim` | I3 | 6 | 7 | planned | |
+| I4 | Register-level IMU simulation on vdev | I3 | 6 | 7 | planned | |
 | I5 | Retire `imu.mock` | I4 | 3 | 5 | planned | |
 | I6 | Fusion | I3, I4 | 6 | 8 | planned | |
 | I7 | FIFO, gyro-bias action and self-test | I3, I6 | 7 | 7 | planned | |

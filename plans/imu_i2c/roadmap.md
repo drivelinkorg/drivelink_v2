@@ -10,12 +10,18 @@ once in `phase-<id>.md`, linked from its section here, in that phase's own
 PR. Part 1 runs in a cloud session; Part 2 runs the bench steps on the bench
 PC ([workflow](workflow.md#parts)).
 
+Each section gives a rough size: changed lines of code, tests and docs,
+excluding generated outputs. Every phase stays under the workflow's limit
+of about 4000; a phase plan that finds more splits the phase.
+
 ---
 
 ## I0 — Plan
 
 **Scope:** this folder, the root `CLAUDE.md` row, and notes in the HIL
 automation and code duplication roadmaps.
+
+**Depends on:** none.
 
 **Gate:** `python tools/validate.py --only gen` (docs links).
 
@@ -33,6 +39,8 @@ automation and code duplication roadmaps.
   unchanged expectations.
 - Duplication baseline groups removed with `tools/dup.py update`.
 
+**Size:** about 600–900 lines.
+
 **Depends on:** I0.
 
 **Gate:**
@@ -48,6 +56,8 @@ automation and code duplication roadmaps.
 - Type 48 is renamed to `imu.i2c` with its diagnostic source, and gains the
   `model` param (`bno055` only for now). The component becomes `mod_imu_i2c`
   with a per-model driver interface (D-3).
+- `retired: true` entries for the old param ids 1, 2, 4, 5 and 7, which
+  today are retired only in a YAML comment.
 - The generated headers and docs, `docs/protocol/imu.md`, the
   conformance lists and the `tools/hil.py` mapping are updated. The Python
   HIL reference is updated if it names the type.
@@ -55,6 +65,9 @@ automation and code duplication roadmaps.
   model-aware (D-20).
 - `host/test/imu_smoke.py`, the hardware checklist rows and the
   READMEs that name the type are updated.
+
+**Size:** about 800–1200 lines, mostly renames across firmware, host and
+docs.
 
 **Depends on:** I1.
 
@@ -77,14 +90,21 @@ automation and code duplication roadmaps.
   - init and readback;
   - the 15-byte burst with DATA_RDY;
   - conversion, offsets, divisors and saturation;
-  - automatic reinit with a settle time (D-9, D-12, D-15, D-16).
-- Diagnostics: the `InitFailed` stages, `Reinit`, `Saturated` and `Stalled`
-  (D-18).
+  - automatic reinit with a settle time (D-9, D-12, D-15, D-16);
+  - one transfer per tick: the reinit writes one register per tick, and a
+    config readback replaces the sample read about once a second (D-24).
+- Diagnostics: `InitFailed` stages 5 (identity) and 6 (config), keeping
+  stages 2–4; `Reinit`, `Saturated` and `Stalled` (D-18).
+- The ROS hardware plugin reports orientation as unknown while
+  `available` bit 1 is clear, with its README and `imu.md` (D-25).
 - A native MPU6050 register model with fault injection, and module tests
   over `bus.i2c`.
 - `docs/protocol/imu.md` (the MPU6050 section, frames, recovery) and the
   module README.
 - Hardware-checklist rows for the real breakout.
+
+**Size:** about 2500–3500 lines, the largest phase. If its plan finds more,
+split the ROS change (D-25) into its own sub-phase.
 
 **Depends on:** I2.
 
@@ -102,18 +122,25 @@ automation and code duplication roadmaps.
 
 ---
 
-## I4 — Simulated I2C sensors on `bus.sim`
+## I4 — Register-level IMU simulation on vdev
 
 **Scope:**
-- `bus.sim` gains I2C register devices from the BNO055 and MPU6050 register
-  models. vdev registers `imu.i2c` (D-6).
+- A vdev implementation of `bus_master::I2cMaster` that hosts register
+  devices by address, with the pin checks `bus.i2c` needs. vdev registers
+  the real `bus.i2c` and `imu.i2c` (D-23, design §8).
+- The BNO055 and MPU6050 register models move from the native tests into a
+  library shared by vdev and the native tests, with plausible motion and
+  vdev-only fault hooks.
 - These move from `imu.mock` to `imu.i2c` on vdev:
   - the GUI panel tests;
   - the ROS harness and integration tests;
   - `imu_smoke.py`;
   - `installed_gui_smoke.py`;
   - `ros_state_check.py --mock`;
-  - conformance.
+  - conformance (`bus.i2c` and `imu.i2c` leave vdev's unregistered list).
+- No descriptor changes.
+
+**Size:** about 1500–2500 lines.
 
 **Depends on:** I3.
 
@@ -127,6 +154,8 @@ automation and code duplication roadmaps.
 - Remove the `imu.mock` type, keeping id 114 reserved, along with its
   `mod_mock` instance, GUI alias, `test_imu_mock` and documentation (D-5).
 - Update the hardware checklist rows that used the mock.
+
+**Size:** about 400–700 lines, mostly removals.
 
 **Depends on:** I4.
 
@@ -148,13 +177,16 @@ automation and code duplication roadmaps.
 - A ROS mapping check on vdev.
 - `imu.md` explains relative yaw.
 
+**Size:** about 1000–1500 lines, excluding the vendored files.
+
 **Depends on:** I3, and I4 for the vdev check.
 
 **Gate:**
 - `ci:full` (new vendored library).
 - `tools/vendor.py --check`.
 - Size and `max_run_us` deltas.
-- Part 2: the real breakout's orientation at rest and through a marked
+- Part 2: bare-board `test_imu` and `test_conformance` on the S3 and the
+  H723, and the real breakout's orientation at rest and through a marked
   tilt.
 
 ---
@@ -170,6 +202,8 @@ automation and code duplication roadmaps.
 - The paused `calibrate_gyro_bias` action (D-13).
 - Optionally, a self-test action with the datasheet limits.
 
+**Size:** about 1500–2500 lines.
+
 **Depends on:** I3, I6.
 
 **Gate:**
@@ -184,6 +218,8 @@ automation and code duplication roadmaps.
 
 **Scope:** a GUI panel for the MPU6050 model: bias capture and an
 orientation view (D-20).
+
+**Size:** about 800–1200 lines.
 
 **Depends on:** I7.
 

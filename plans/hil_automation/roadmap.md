@@ -186,7 +186,9 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   console capture (`COM5`) with DTR/RTS inactive.
 - From imu_i2c I0 (D2): imu_i2c I2 renames type 48 from `imu.bno055` to
   `imu.i2c` with a `model` setting. I4 moves the BNO055 and MPU6050
-  register models into `bus.sim` and retires `imu.mock` in I5. D2's
+  register models into a vdev simulation library (the real `bus.i2c` and
+  `imu.i2c` run on vdev over a simulated I2C master), and I5 retires
+  `imu.mock`. D2's
   fixture register model and tests should target `imu.i2c` and may reuse
   those models ([imu_i2c design](../imu_i2c/design.md) §8).
 
