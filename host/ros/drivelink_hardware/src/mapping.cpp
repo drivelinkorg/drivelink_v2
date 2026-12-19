@@ -40,30 +40,31 @@ std::string sq(const std::string &text)
     return "'" + text + "'";
 }
 
-std::optional<double> parseNumber(const std::string &text)
+// The whole of `text` as a T, or nothing (empty, a partial parse or out of range).
+template <typename T>
+std::optional<T> parseWhole(const std::string &text)
 {
     if (text.empty())
         return std::nullopt;
-    double value = 0;
-    const char *begin = text.data();
-    const char *end = begin + text.size();
-    const auto [ptr, ec] = std::from_chars(begin, end, value);
-    if (ec != std::errc{} || ptr != end || !std::isfinite(value))
+    T value{};
+    const char *end = text.data() + text.size();
+    const auto [ptr, ec] = std::from_chars(text.data(), end, value);
+    if (ec != std::errc{} || ptr != end)
+        return std::nullopt;
+    return value;
+}
+
+std::optional<double> parseNumber(const std::string &text)
+{
+    const auto value = parseWhole<double>(text);
+    if (value && !std::isfinite(*value))
         return std::nullopt;
     return value;
 }
 
 std::optional<int64_t> parseInteger(const std::string &text)
 {
-    if (text.empty())
-        return std::nullopt;
-    int64_t value = 0;
-    const char *begin = text.data();
-    const char *end = begin + text.size();
-    const auto [ptr, ec] = std::from_chars(begin, end, value);
-    if (ec != std::errc{} || ptr != end)
-        return std::nullopt;
-    return value;
+    return parseWhole<int64_t>(text);
 }
 
 [[noreturn]] void failParam(const std::string &name, const std::string &value, const std::string &expected)
@@ -181,6 +182,23 @@ struct ParamSet
     std::optional<std::string> mode_param;      // mode_param
     std::map<std::string, std::string> mode;    // mode.<interface> -> enum entry name
 };
+
+// The item an interface binds to: the `<prefix>.<interface>` param when set, else `fallback`;
+// `origin` says which, for error messages.
+struct ItemChoice
+{
+    std::string name;
+    std::string origin;
+};
+
+ItemChoice chooseItem(const std::map<std::string, std::string> &overrides, const char *prefix,
+                      const std::string &interface_name, const std::string &fallback)
+{
+    const auto it = overrides.find(interface_name);
+    if (it == overrides.end())
+        return {fallback, "default item " + sq(fallback)};
+    return {it->second, "param " + sq(prefix + ("." + interface_name)) + " = " + sq(it->second)};
+}
 
 // The default input item of a command interface.
 const char *defaultInputName(CommandKind kind)
@@ -413,6 +431,24 @@ std::optional<drivelink::Ref> resolveMode(const ComponentSpec &component, const 
         joint.mode_values[static_cast<size_t>(kind)] = entry->value;
     }
     return drivelink::Ref{instance.instance.type, instance.instance.instance, descriptor.id};
+}
+
+// A binding of a component's interface to `instance`'s item `item_name` of `want` kind (see
+// requireItem; `where` names the interface in its errors), with the fields state and command
+// bindings share filled in.
+template <typename Binding>
+Binding bindItem(const drivelink::ModelType &type, const std::string &label, const drivelink::ModelInstance &instance,
+                 const ComponentSpec &component, const std::string &interface_name, const std::string &item_name,
+                 drivelink::ItemKind want, const std::string &where)
+{
+    const auto &descriptor = requireItem(type, label, item_name, want, where).descriptor;
+    Binding binding;
+    binding.component = component.name;
+    binding.interface_name = interface_name;
+    binding.ref = drivelink::Ref{instance.instance.type, instance.instance.instance, descriptor.id};
+    binding.type = descriptor.value_type;
+    binding.loop = instance.instance.loop;
+    return binding;
 }
 
 const drivelink::ModelInstance &findInstance(const drivelink::DeviceSnapshot &snapshot,
@@ -713,25 +749,12 @@ Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<Co
 
         for (const auto &interface_name : component.state_interfaces)
         {
-            const auto override_it = params.state.find(interface_name);
-            const bool overridden = override_it != params.state.end();
-            const std::string item_name = overridden ? override_it->second
-                                          : component.sensor ? sensorItemName(interface_name)
-                                                             : interface_name;
-            const std::string origin = overridden ? "param " + sq("state." + interface_name) + " = " +
-                                                        sq(item_name)
-                                                  : "default item " + sq(item_name);
-            const std::string where = describe(component, interface_name) + " (" + origin + ")";
+            const ItemChoice item = chooseItem(params.state, "state", interface_name,
+                                               component.sensor ? sensorItemName(interface_name) : interface_name);
+            const std::string where = describe(component, interface_name) + " (" + item.origin + ")";
 
-            const auto &descriptor =
-                requireItem(type, label, item_name, drivelink::ItemKind::Signal, where).descriptor;
-
-            StateBinding binding;
-            binding.component = component.name;
-            binding.interface_name = interface_name;
-            binding.ref = drivelink::Ref{instance.instance.type, instance.instance.instance, descriptor.id};
-            binding.type = descriptor.value_type;
-            binding.loop = instance.instance.loop;
+            auto binding = bindItem<StateBinding>(type, label, instance, component, interface_name, item.name,
+                                                  drivelink::ItemKind::Signal, where);
             SignalUse use;
             use.state = resolved.states.size();
             use.ref = binding.ref;
@@ -753,30 +776,18 @@ Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<Co
         for (const auto &interface_name : component.command_interfaces)
         {
             const CommandKind kind = *commandKind(interface_name);
-            const auto override_it = params.command.find(interface_name);
-            const bool overridden = override_it != params.command.end();
-            const std::string item_name = overridden ? override_it->second : defaultInputName(kind);
-            const std::string origin = overridden ? "param " + sq("command." + interface_name) + " = " +
-                                                        sq(item_name)
-                                                  : "default item " + sq(item_name);
-            const std::string where = describe(component, interface_name, "command") + " (" + origin + ")";
+            const ItemChoice item = chooseItem(params.command, "command", interface_name, defaultInputName(kind));
+            const std::string where = describe(component, interface_name, "command") + " (" + item.origin + ")";
 
-            const auto &descriptor =
-                requireItem(type, label, item_name, drivelink::ItemKind::Input, where).descriptor;
-
-            CommandBinding binding;
-            binding.component = component.name;
-            binding.interface_name = interface_name;
+            auto binding = bindItem<CommandBinding>(type, label, instance, component, interface_name, item.name,
+                                                    drivelink::ItemKind::Input, where);
             binding.kind = kind;
-            binding.ref = drivelink::Ref{instance.instance.type, instance.instance.instance, descriptor.id};
-            binding.type = descriptor.value_type;
-            binding.loop = instance.instance.loop;
             binding.joint = joint_index;
 
             for (const auto &owner : owners)
             {
                 if (owner.ref == binding.ref)
-                    throw MappingError(where + ": input " + sq(descriptor.name) + " of instance " + sq(label) +
+                    throw MappingError(where + ": input " + sq(item.name) + " of instance " + sq(label) +
                                        " is already commanded by joint " + owner.what +
                                        "; one input has one command interface");
             }
@@ -791,17 +802,12 @@ Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<Co
 
         if (joint.commands[static_cast<size_t>(CommandKind::Position)])
         {
-            const auto override_it = params.state.find("position");
-            const bool overridden = override_it != params.state.end();
-            const std::string item_name = overridden ? override_it->second : "position";
-            const std::string where = describe(component) + " position command hold (" +
-                                      (overridden ? "param 'state.position' = " + sq(item_name)
-                                                  : "default item " + sq(item_name)) +
-                                      ")";
+            const ItemChoice item = chooseItem(params.state, "state", "position", "position");
+            const std::string where = describe(component) + " position command hold (" + item.origin + ")";
             const drivelink::ItemDescriptor *descriptor = nullptr;
             try
             {
-                descriptor = &requireItem(type, label, item_name, drivelink::ItemKind::Signal, where).descriptor;
+                descriptor = &requireItem(type, label, item.name, drivelink::ItemKind::Signal, where).descriptor;
             }
             catch (const MappingError &e)
             {

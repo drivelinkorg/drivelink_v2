@@ -18,13 +18,6 @@ std::string_view statusName(AllocationStatus status)
     return "unknown";
 }
 
-Json scalarJson(const ConfigScalar &value)
-{
-    return std::visit([](const auto &scalar) -> Json {
-        if constexpr (std::is_same_v<std::decay_t<decltype(scalar)>, std::monostate>) { return nullptr; }
-        else { return scalar; }
-    }, value);
-}
 } // namespace
 
 ConfigCommandResult configPlanReport(const DeviceConfig &input, const AllocationResult &allocation)
