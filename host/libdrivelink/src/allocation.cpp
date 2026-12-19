@@ -183,12 +183,8 @@ SlotsByBus spiSlots(const PlanningCatalogue &catalogue, const DeviceConfig &conf
         if (!bus_type) { continue; }
         if (const auto *aux = lookup(options.aux_boards, label); aux && aux->board)
         {
-            const bool spi = std::ranges::find(bus_type->pins, hw::PinFunction::SpiSclk, &PlanningPinNeed::function)
-                             != bus_type->pins.end();
-            const bool i2c = std::ranges::find(bus_type->pins, hw::PinFunction::I2cSda, &PlanningPinNeed::function)
-                             != bus_type->pins.end();
-            const auto expected = spi ? hw::LinkTransport::SpiSlave : hw::LinkTransport::I2cSlave;
-            if (spi != i2c && aux->board->link_transport != expected)
+            const auto expected = busLinkTransport(*bus_type);
+            if (expected && aux->board->link_transport != *expected)
             {
                 bus_issues.push_back({"planning.aux_boards." + label, "auxiliary board transport differs from its bus"});
             }

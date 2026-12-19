@@ -91,8 +91,12 @@ class RunsTest(Folder):
         self.assertEqual(dup.read_history_note(out, []), 'jscpd --history exited 1: not a git repository')
 
     def test_a_failed_history_pass_gives_the_reason_in_each_report(self):
+        # What jscpd 5.4.4 prints on Windows for a commit holding a reserved file name.
         reason = "error: invalid path 'guide/src/content/docs/concepts/aux.mdx'"
-        fake = fake_jscpd([], fail=[dup.HISTORY_NAME], error=f'checking out 1234567\n{reason}\n')
+        printed = ("Error: --history: could not check out '4766b594c93210b96b8df584733dc70a9ae0b16e': "
+                   'Preparing worktree (detached HEAD 4766b594)\n'
+                   f"{reason}\nfatal: Could not reset index file to revision 'HEAD'.\n")
+        fake = fake_jscpd([], fail=[dup.HISTORY_NAME], error=printed)
         with mock.patch.object(dup.subprocess, 'run', side_effect=fake), \
                 mock.patch.object(dup, 'model_missing', return_value=False), \
                 mock.patch.object(dup, 'line_counts', return_value={}), \
