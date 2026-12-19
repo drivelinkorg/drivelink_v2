@@ -2,7 +2,7 @@
 #include "stm32_core_os/priorities.hpp"
 
 #include "core_os/clock.hpp"
-#include "stm32h7xx.h"
+#include "stm32_device.h"
 #include "stoppable_task.hpp"
 
 namespace stm32_core_os {

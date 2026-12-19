@@ -1,0 +1,15 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "f411",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "toolchainFile": "${sourceDir}/../../../firmware/platforms/stm32/cmake/arm-none-eabi.cmake",
+      "cacheVariables": { "DRIVELINK_F411_BENCH_STARTUP": "off" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "f411", "configurePreset": "f411" }
+  ]
+}

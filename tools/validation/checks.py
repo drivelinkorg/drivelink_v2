@@ -35,6 +35,17 @@ H723_INPUTS = (
     'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake',
     'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
 )
+# What the F411 aux build reads: the platform, the components it builds (link, rtos_util,
+# core_os's interface and FreeRTOS backend) and the module headers module_adapters compiles.
+AUX_F411_INPUTS = (
+    config.AUX_F411, f':(exclude){config.AUX_F411}/notices', 'firmware/platforms/stm32',
+    'firmware/components/core_os', 'firmware/components/link', 'firmware/components/rtos_util',
+    'firmware/components/mod_motor/include', 'firmware/components/mod_servo/include',
+    'firmware/components/mod_aux_link/include', 'protocol', 'hwcaps', 'cmake',
+    'vendor/cmsis_core', 'vendor/cmsis_device_f4', 'vendor/stm32f4xx_hal_driver', 'vendor/freertos_kernel',
+    'vendor/tinyusb',
+    'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
+)
 
 # What the duplication gate scans: every file in a format jscpd reads, less the
 # vendored and generated folders tools/dup/jscpd.json ignores, and its own files.
@@ -75,13 +86,15 @@ CHECKS = [
                          'host/libdrivelink/include', 'host/libdrivelink/src/allocation_solver.cpp',
                          'host/libdrivelink/src/allocation_solver.hpp', 'host/test/test_allocation_solver.cpp',
                          'protocol', 'hwcaps', 'aux_controller/common', 'aux_controller/test/support',
-                         'tools/gen', 'tools/hwcaps', 'tools/genlib', 'vendor/littlefs', 'tools/setup_linux.sh',
-                         *VALIDATE_INPUTS),
+                         'tools/gen', 'tools/hwcaps', 'tools/genlib', 'vendor/littlefs', 'vendor/cmsis_device_f4',
+                         'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
     config.Check('aux-native', 'aux firmware native tests (aux_controller/test/native)', plans.plan_aux_native,
                  inputs=('aux_controller', 'protocol', 'firmware/test/native/third_party/doctest',
                          *AUX_MOTOR_INPUTS,
                          'hwcaps', 'tools/hwcaps', 'tools/genlib',
+                         # the F411 target's clock plan shares the H723's checks
+                         'firmware/platforms/stm32/boot/include/stm32_boot/clock_plan_checks.hpp',
                          'cmake/DriveLinkVersion.cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
@@ -197,6 +210,12 @@ CHECKS = [
                  inputs=(*H723_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_h723.py',
                          'tools/package_common.py', 'tools/version.py'),
                  locks=(f'{config.FW_H723}/build',), toolchain=('qt.tools',)),
+    config.Check('aux-f411', 'STM32F411 aux skeleton builds (normal and IWDG hang image, F4 module_adapters), '
+                 'zero warnings',
+                 plans.plan_aux_f411,
+                 build_dir=config.ROOT / config.AUX_F411 / 'build',
+                 inputs=AUX_F411_INPUTS,
+                 locks=(f'{config.AUX_F411}/build',), toolchain=('qt.tools',)),
     config.Check('fixture', 'RP2350 HIL fixture firmware build, zero warnings',
                  plans.plan_fixture,
                  build_dir=config.ROOT / config.FIXTURE_DIR / 'build',

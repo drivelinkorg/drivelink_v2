@@ -4,6 +4,10 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-20 | 9a B1 F411 | Black Pill F411 `4a0026000c51343530373435` (`COM13`, DFU `355A377A3534`) `baccebbc` -> `8155b122` -> `bced5f87` | pass after USB string-overflow (`8155b122`) and IWDG PVU-drain (`bced5f87`) fixes: DFU, 1 Hz LED/CDC, replug, `hang` IWDG, restored normal `81222ba8d63bcba9`. Evidence: `C:/hil/state/aux-9a-bench-20261219/` |
+| 2026-12-19 | HIL bare | 20261219-183951-8155b12, 8155b12, 13003b000251353036343835 on COM10, normal 30c73754be256ddf | pass (1 pass). Normal image and layout restored. Evidence: C:/hil/state/20261219-183951-8155b12/report.json |
+| 2026-12-19 | 9a B0 M7a/M7c | H723 `COM10` at `baccebbc` (`ec10135beb1f424f`): `smoke_h723_cdc --reconnect --leave-partial` & USB-loss DISARM | pass: CDC reconnect 11.1 s (0 unexpected), `UsbLinkLost` disarm without reset; `1000/100 Hz` layout restored disarmed. Evidence: `C:/hil/state/aux-9a-bench-20261219/` |
+| 2026-12-19 | HIL bare | 20261219-173236-baccebb, baccebb, 13003b000251353036343835 on COM10, normal ec10135beb1f424f | fail (1 fail, 6 pass). 1 test needed a rerun. Minimum free stack 1872 B. Normal image and layout restored. Evidence: C:/hil/state/20261219-173236-baccebb/report.json |
 | 2026-12-19 | HIL bare | 20261219-171720-3fc8a84, 3fc8a84, 13003b000251353036343835 on COM10, normal f15cd2ec7c5fed5f | pass (2 pass). Normal image and layout restored. Evidence: C:/hil/state/20261219-171720-3fc8a84/report.json |
 | 2026-12-19 | HIL bare | 20261219-170646-3fc8a84, 3fc8a84, 1cdbd446ff38 on COM3, normal 46e383680393f095 | pass (3 pass). Normal image and layout restored. Evidence: C:/hil/state/20261219-170646-3fc8a84/report.json |
 | 2026-12-19 | HIL bare | 20261219-093839-7c8708d, 7c8708d, 13003b000251353036343835 on COM10, normal 39396bfc495206aa | pass (7 pass). Minimum free stack 1976 B. Normal image and layout restored. Evidence: C:/hil/state/20261219-093839-7c8708d/report.json |

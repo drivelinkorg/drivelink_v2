@@ -26,7 +26,8 @@ CI_JOBS = {
     'firmware': config.CiJob(('fw-s3-hil-app',)),
     'aux-s3': config.CiJob(('aux-s3',)),
     'firmware-package': config.CiJob(('fw-s3-package',)),
-    'fw-h723': config.CiJob(('fw-h723', 'fw-h723-package')),
+    # The F411 aux image uses the same Arm toolchain, so it builds in this job.
+    'fw-h723': config.CiJob(('fw-h723', 'fw-h723-package', 'aux-f411')),
     'fixture': config.CiJob(('fixture',)),
     # docs.yml is the guide's PR check, so a guide change alone doesn't build the
     # packages this job needs; it runs on PRs when its own inputs change (the

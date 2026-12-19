@@ -69,6 +69,34 @@ class InventoryTest(unittest.TestCase):
                                  + template[template.index('[boards.aux]'):])
         self.assertEqual(load_inventory(legacy).main, s3.main)
 
+    def test_f411_entry(self):
+        base = EXAMPLE_TOML.read_text(encoding='utf-8')
+        f411 = load_inventory(EXAMPLE_TOML, 'f411')
+        self.assertEqual((f411.main.kind, f411.main.flash, f411.main.dfu_serial), ('f411', 'dfu', '0123456789AB'))
+        self.assertEqual(f411.main.protocol.usb_id, (0x1209, 0x000F))
+        self.assertNotEqual(f411.main.protocol.usb_id, load_inventory(EXAMPLE_TOML, 'h723').main.protocol.usb_id)
+        self.assertEqual((f411.equipment.tags, f411.is_powered()), (('bare',), False))
+        self.assertIsNone(f411.fixture)
+        self.assertIsNone(f411.aux)
+        # Its digest covers [bench] and its own entry only.
+        edited = base.replace('dfu_serial = "0123456789AB"', 'dfu_serial = "0123456789AC"')
+        self.assertNotEqual(load_inventory(self.write_toml(edited), 'f411').sha256, f411.sha256)
+        self.assertEqual(load_inventory(self.write_toml(edited), 'h723').sha256,
+                         load_inventory(EXAMPLE_TOML, 'h723').sha256)
+        no_dfu = base.replace('dfu_serial = "0123456789AB"\n', '')
+        self.assertIsNone(load_inventory(self.write_toml(no_dfu), 'f411').main.dfu_serial)
+        f411_uid = '0123456789ABCDEF89ABCDEF'
+        for bad in (base.replace('dfu_serial = "0123456789AB"', 'dfu_serial = "0123"'),
+                    base.replace(f'protocol = {{ usb_serial = "{f411_uid}" }}', 'protocol = { usb_serial = "other" }'),
+                    base.replace(f'protocol = {{ usb_serial = "{f411_uid}" }}',
+                                 'protocol = { usb_serial = "0123456789ABCDEF01234567" }'),
+                    base.replace('kind = "f411"\nflash = "dfu"', 'kind = "f411"\nflash = "esptool"'),
+                    base.replace('[boards.aux]', '[boards.f411.equipment]\ntags = ["bare", "motor"]\n'
+                                 'driver_supply = false\nmotor = true\n\n[boards.aux]'),
+                    base.replace('[boards.h723.harness]', 'dfu_serial = "0123456789AB"\n\n[boards.h723.harness]')):
+            with self.subTest(inventory=bad), self.assertRaises(ValueError):
+                load_inventory(self.write_toml(bad), 'f411')
+
     def test_h723_roles_are_declared_unconnected_pin_names(self):
         template = EXAMPLE_TOML.read_text(encoding='utf-8')
 

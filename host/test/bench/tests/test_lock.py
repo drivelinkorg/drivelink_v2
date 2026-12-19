@@ -182,8 +182,11 @@ class BenchLockTest(unittest.TestCase):
             self.assertEqual(board_lock_path('esp32s3'), self.lock_path.resolve())
             self.assertEqual(board_lock_path('h723'), h723.resolve())
             self.assertEqual(board_lock_path('h723', h723), h723.resolve())
+            os.environ.pop('DRIVELINK_F411_BENCH_LOCK', None)
+            f411 = self.lock_path.with_name('bench-f411.lock')
+            self.assertEqual(board_lock_path('f411'), f411.resolve())
             # A copied S3 command with --board h723, or the reverse, must not share or skip a lock.
-            for kind, wrong in (('h723', self.lock_path), ('esp32s3', h723),
+            for kind, wrong in (('h723', self.lock_path), ('esp32s3', h723), ('f411', h723), ('h723', f411),
                                 ('esp32s3', self.lock_path.with_name('fixture.lock'))):
                 with self.subTest(kind=kind, wrong=wrong.name), self.assertRaisesRegex(ValueError, 'another'):
                     board_lock_path(kind, wrong)

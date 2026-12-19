@@ -642,8 +642,8 @@ so identical boards can share one bus without separate builds. DriveLink's
   written), and the SPI and its DMA are reset on every NSS edge so a clock
   glitch can't shift the frame.
 - On the F411, use **SPI2 (PB12–15)**: SPI1 (PA4–7) collides with TIM2 and TIM3
-  pins, and TIM5's channels exist only on PA0/PA1 (from the datasheet AF
-  tables, to verify).
+  pins, and TIM5's channels exist only on PA0–PA3 (ST's open pin data,
+  checked 2026-12-18; AF numbers to verify in Phase 9c).
 
 **I2C**
 
@@ -707,7 +707,9 @@ so identical boards can share one bus without separate builds. DriveLink's
   never resets in front of the next aux's exchange.
 - **F411 slave:** interrupt-driven, with the I2C errata of the F4 family in
   mind; the I2C pins must also be the ROM bootloader's I2C pins for recovery
-  (§8, AN2606).
+  (§8, AN2606). It uses **I2C2 on PB10 (SCL) / PB3 (SDA)** (D-4): I2C1's
+  PB6/PB7 are TIM4's only encoder pair and I2C3's PA8 is TIM1 CH1. PB3 is
+  JTDO at reset (to verify high-Z, RM0383, Phase 9d).
 - Pull-ups are on the board, sized for 400 kHz; DriveLink's internal pull-ups
   are not enough on their own.
 
@@ -850,13 +852,20 @@ motors and encoders don't run on I2C anyway (§4.2).
 aux_controller/
   common/            pure C++20 (drivelink::aux_common): session, channels,
                      watchdog, reversal rule, pin-table checks, transport and
-                     HAL interfaces
+                     HAL interfaces, identity, control schedule, exchange-start
+                     estimates
+  runtime/           shared by the targets, not pure (FreeRTOS, rtos_util,
+                     core_os clock): the link task, the transport seam, the
+                     stats lines, and the Hal over DriveLink's motor and servo
+                     hardware seams (Phase 9b, D-6)
   bootloader/        pure C++20 part of the aux bootloader: link subset, image checks
   targets/
-    esp32s3/         ESP-IDF project: SPI and I2C slave, MCPWM/PCNT/LEDC HAL
+    esp32s3/         ESP-IDF project: SPI and I2C slave, runtime adapters,
+                     board I/O (the Hal is runtime/'s over module_adapters_idf)
       boards/        board files
-    stm32f411/       CMake + arm-none-eabi, STM32 LL: SPI slave + DMA, I2C slave,
-                     TIM HAL, bootloader build
+    stm32f411/       CMake + arm-none-eabi on firmware/platforms/stm32 (CMSIS,
+                     LL, FreeRTOS, TIM, USB CDC console): SPI slave + DMA,
+                     I2C slave, runtime adapters, bootloader build
       boards/        board files
   test/
     support/         shared test library (drivelink_aux_test_support): FakeBus, FakeHal, test boards
@@ -870,7 +879,15 @@ reserved device name on Windows, and Git for Windows refuses such paths.
   part builds natively for tests and vdev.
 - **Transport interface.** `common/` sees a transport as "a request arrived,
   here is the prepared reply, an exchange started at t". SPI and I2C slave
-  drivers live in the targets; `common/` never knows which one it runs on.
+  drivers live in the targets (the F411's in `firmware/platforms/stm32/`);
+  `common/` never knows which one it runs on.
+- **Shared runtime (D-6).** A target supplies its transports, a board I/O
+  (driver enable, straps) and small adapters (wake timer, task watchdog,
+  console line sink, interrupt attribute); `runtime/` does the rest, so a
+  new MCU adds those and its board files only. The channel outputs go
+  through the same `mod_motor::hw` / `mod_servo::hw` backends as DriveLink's
+  local modules (`module_adapters_idf` on the S3, the STM32
+  `module_adapters` on the F411).
 - **Board files** pick the transport, its pins, the pin table, the node id and
   the address straps, at build time. The aux stores no channel configuration.
 - Each target's **pin table** lists pins, the peripherals and alternate
@@ -1025,7 +1042,7 @@ it runs on SPI or I2C.
 | vdev | The pure aux firmware core behind an in-process bus (a bus type only vdev registers, with no pin params, as vdev has no pins; named in Phase 5), so host, CLI, GUI and ROS workflows can use aux instances without hardware | `host/vdev/` |
 | HIL | Two ESP32-S3 devkits wired for **SPI and I2C at once**, each board file picking the transport. Every check runs on both: lost-cycle rates, watchdog trip, servo fallback, reset recovery, link loss while armed, request-direction cut (MOSI or SDA), I2C stuck-bus recovery, the I2C address straps | bench checks in [the hardware checklist](../hardware-checklist.md) |
 | HIL closed loop | The motor with its encoder under `controller.aux_cascade_pid` on SPI and on I2C: step responses against the same motor under local `controller.cascade_pid`, mode switches, gain changes while running, watchdog trip and link loss while moving, Tune page and ROS by name | bench checks in the hardware checklist |
-| HIL later | The same checks on the F411, both transports and both motor paths; two aux on one I2C bus (an S3 aux and the F411); own-bootloader updates and ROM recovery on each bus | Phases 9–11 |
+| HIL later | The same checks on the F411, both transports and both motor paths, with the H723 as the main (D-5); two aux on one I2C bus (an S3 aux and the F411); own-bootloader updates and ROM recovery on each bus | Phases 9c, 9d, 10, 11 |
 
 Repo checks: `aux_controller/` needs `tools/validate.py` checks and CI jobs (the
 arm-none-eabi toolchain for the F411, ESP-IDF for the S3 target, the native
@@ -1037,12 +1054,15 @@ included.
 - **ESP32-S3 aux:** the same peripherals as DriveLink (6 MCPWM operators, 4 PCNT
   units, 8 LEDC channels, 2 I2C). Good for link bring-up, not as the long-term
   expander.
-- **STM32F411 aux:** encoder mode takes a whole timer. A realistic split is 4
-  encoders (TIM2–5), TIM1 for 4 motor PWMs at one shared 20–25 kHz, and TIM9–11
-  for 2 more PWMs and 2 servos at 50 Hz: about **4 encoder motors + 2 open-loop
-  motors + 2 servos** per SPI aux. An I2C F411 aux carries servos (and later
-  GPIO, ADC or closed-loop motors). Pin conflicts between timers, SPI, I2C
-  and the ROM-bootloader pins narrow the choice (§5.7). No CAN.
+- **STM32F411 aux:** encoder mode takes a whole timer, and TIM5 is the
+  system µs clock (D-4). A realistic split is 3 encoders (of TIM1–4) with
+  the fourth timer for up to 4 motor PWMs at one shared 20–25 kHz, and
+  TIM9–11 for 2 more PWMs and 2 servos at 50 Hz: about **3 encoder motors +
+  2–3 open-loop motors + 2 servos** per aux, or 4 encoders with motor PWM
+  only on TIM9–11. The Black Pill's USB (PA11/PA12) stays reserved for the
+  DFU and the console. An I2C F411 aux carries servos (and later GPIO, ADC
+  or closed-loop motors). Pin conflicts between timers, SPI, I2C and the
+  ROM-bootloader pins narrow the choice (§5.7). No CAN.
 - **Next step up:** an STM32G474 (more timers, HRTIM, FDCAN) as another target,
   with no change to this design.
 
@@ -1097,6 +1117,8 @@ an aux-side high-rate capture (§13).
 - Brake versus coast for aux motors, if the PCB's drivers support it (the local
   twin has no such param today).
 - **Unverified facts:** the F411 ROM bootloader's SPI and I2C pins and its I2C
-  address (AN2606); the F411 JTAG pin pulls at reset (RM0383); the F411 timer,
-  SPI and I2C alternate-function pins (datasheet); that the F411 has no
-  Fast-mode Plus I2C; that the ESP32-S3 ROM loader has no SPI-slave mode.
+  address (AN2606, Phases 9c/9d); the F411 JTAG pin pulls at reset (RM0383,
+  9c/9d); the F411 alternate-function numbers (datasheet, 9c/9d; which pins
+  carry SPI2, I2C2, TIM4 and TIM5 was checked against ST's open pin data on
+  2026-12-18); that the F411 has no Fast-mode Plus I2C (9d); that the
+  ESP32-S3 ROM loader has no SPI-slave mode.

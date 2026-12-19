@@ -3,9 +3,11 @@
 #include <cstdint>
 
 /// TIM register bits the driver uses, from RM0468's TIM1/TIM8 and TIM2..TIM5
-/// register maps (the same on the F4 and G4 TIM v2 IP). Named here, not taken
-/// from CMSIS, so the register-shim tests can use them; `tim_units_h72x.cpp`
-/// checks each against the CMSIS name.
+/// register maps (the same on the F4 and G4 TIM v2 IP, except that the F4's
+/// OCxM has no bit 3: CCMR bit 16/24 is reserved there, and the driver only
+/// writes it as 0). Named here, not taken from CMSIS, so the register-shim
+/// tests can use them; each `tim_units_<line>.cpp` checks them against the
+/// CMSIS names.
 namespace stm32_tim::regs {
 
 inline constexpr uint32_t kCr1Cen = 1U << 0;

@@ -9,9 +9,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 FW_S3 = 'firmware/targets/esp32s3'
 FW_H723 = 'firmware/targets/stm32h723'
+AUX_F411 = 'aux_controller/targets/stm32f411'
 FIXTURE_DIR = 'fixture'
 # The H723 app's build modes: the normal image, then the bare-board test images.
 H723_STARTUP_TESTS = ('off', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall', 'crash', 'variant')
+# The F411 aux skeleton's build modes: the normal image and the IWDG hang image (phase 9a, B1).
+F411_STARTUP_TESTS = ('off', 'hang')
 OUT = ROOT / 'build' / 'validate'  # ignored by .gitignore (build/)
 WINDOWS = os.name == 'nt'
 CI = bool(os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS'))

@@ -3,7 +3,8 @@
 
 extern "C" {
 
-// Minimal newlib syscall stubs replacing libnosys warning-emitting placeholders.
+// Minimal newlib syscall stubs replacing libnosys warning-emitting placeholders,
+// for every STM32 executable (H723 loader and app, F411 app).
 // With -ffunction-sections and --gc-sections, unused stubs are stripped at link time.
 
 int _close(int /*file*/) {

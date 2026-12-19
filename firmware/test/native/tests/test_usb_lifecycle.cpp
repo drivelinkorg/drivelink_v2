@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -10,12 +11,14 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "drivelink/link.hpp"
 #include "drivelink/protocol/framing.hpp"
 #include "drivelink/protocol/scanner.hpp"
+#include "stm32_usb/string_descriptor.hpp"
 #include "stm32_usb/usb_lifecycle.hpp"
 
 namespace {
@@ -771,4 +774,57 @@ TEST_CASE("Repeated USB recovery attempts cannot indefinitely report progress")
     // Healthy idle passes restored a new recovery allowance.
     progress.beginAttempt(1'000'001);
     CHECK(progress.creditAttempt(1'000'002));
+}
+
+TEST_CASE("USB string descriptor encoder handles 35-char F411 product and enforces buffer bounds")
+{
+    std::array<uint16_t, stm32_usb::kMaxUsbStringChars + 2u> storage{};
+    constexpr uint16_t kSentinel = 0xCAFEu;
+    storage.back() = kSentinel;
+    const auto buf = std::span<uint16_t>(storage.data(), stm32_usb::kMaxUsbStringChars + 1u);
+
+    auto checkEncoded = [&](std::span<const uint16_t> dst, std::string_view expected, uint16_t sentinel) {
+        CHECK(dst[0] == static_cast<uint16_t>((stm32_usb::kUsbDescStringType << 8) |
+                                              (2u * (expected.size() + 1u))));
+        for (std::size_t i = 0; i < expected.size(); ++i) {
+            CHECK(dst[i + 1u] == static_cast<uint8_t>(expected[i]));
+        }
+        CHECK(sentinel == kSentinel);
+    };
+
+    // Language ID descriptor.
+    CHECK(stm32_usb::encodeLangIdDescriptor(buf, 0x0409u) == buf.data());
+    CHECK(buf[0] == static_cast<uint16_t>((stm32_usb::kUsbDescStringType << 8) | 4u));
+    CHECK(buf[1] == 0x0409u);
+    CHECK(storage.back() == kSentinel);
+
+    // The F411's 35-character product string previously overflowed a 33-word buffer into `owner`.
+    constexpr std::string_view kF411Product = "DriveLink WeAct BlackPill STM32F411";
+    static_assert(kF411Product.size() == 35u);
+    CHECK(stm32_usb::encodeAsciiStringDescriptor(buf, kF411Product) == buf.data());
+    checkEncoded(buf, kF411Product, storage.back());
+
+    // Oversized ASCII string truncates cleanly without touching the sentinel.
+    std::array<uint16_t, 5> small_buf{};
+    small_buf.back() = kSentinel;
+    const auto small_span = std::span<uint16_t>(small_buf.data(), 4u);
+    CHECK(stm32_usb::encodeAsciiStringDescriptor(small_span, "abcdef") == small_span.data());
+    checkEncoded(small_span, "abc", small_buf.back());
+
+    // 12-byte STM32 UID encodes as 24 lower-case hex digits and respects buffer bounds.
+    constexpr std::array<uint8_t, 12> kUid{0x13, 0x00, 0x3b, 0x00, 0x02, 0x51,
+                                           0x35, 0x30, 0x36, 0x34, 0x38, 0x35};
+    CHECK(stm32_usb::encodeHexStringDescriptor(buf, kUid) == buf.data());
+    checkEncoded(buf, "13003b000251353036343835", storage.back());
+
+    // Oversized hex input stops at (dst.size() - 1) / 2 bytes without overflowing.
+    small_buf.fill(0);
+    small_buf.back() = kSentinel;
+    CHECK(stm32_usb::encodeHexStringDescriptor(small_span, kUid) == small_span.data());
+    checkEncoded(small_span, "13", small_buf.back());
+
+    // Empty spans return nullptr.
+    CHECK(stm32_usb::encodeLangIdDescriptor({}, 0x0409u) == nullptr);
+    CHECK(stm32_usb::encodeAsciiStringDescriptor({}, "x") == nullptr);
+    CHECK(stm32_usb::encodeHexStringDescriptor({}, kUid) == nullptr);
 }

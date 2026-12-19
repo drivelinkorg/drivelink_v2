@@ -28,14 +28,33 @@ using namespace stm32_tim::regs;
 // board), TIM12 (no encoder): the cases the H72x table covers.
 std::array<TIM_TypeDef, 5> tims;
 
+uintptr_t addressOf(uint32_t &reg) { return reinterpret_cast<uintptr_t>(&reg); }
+
+/// A unit on the model, with the H7's RCC registers for its bus.
+UnitInfo unit(uint8_t number, TIM_TypeDef &tim, Bus bus, uint8_t bit, uint8_t channels, bool counter32,
+              bool main_output, bool encoder)
+{
+    const bool apb1 = bus == Bus::Apb1;
+    return {.unit = number,
+            .base = reinterpret_cast<uintptr_t>(&tim),
+            .bus = bus,
+            .enable_bit = bit,
+            .rcc_enable = addressOf(apb1 ? tim_shim::rcc.APB1LENR : tim_shim::rcc.APB2ENR),
+            .rcc_reset = addressOf(apb1 ? tim_shim::rcc.APB1LRSTR : tim_shim::rcc.APB2RSTR),
+            .channels = channels,
+            .counter32 = counter32,
+            .main_output = main_output,
+            .encoder = encoder};
+}
+
 const std::array<UnitInfo, 5> &testUnits()
 {
     static const std::array<UnitInfo, 5> table{{
-        {1, reinterpret_cast<uintptr_t>(&tims[0]), Bus::Apb2, 0, 4, false, true, true},
-        {2, reinterpret_cast<uintptr_t>(&tims[1]), Bus::Apb1, 0, 4, true, false, true},
-        {3, reinterpret_cast<uintptr_t>(&tims[2]), Bus::Apb1, 1, 4, false, false, true},
-        {5, reinterpret_cast<uintptr_t>(&tims[3]), Bus::Apb1, 3, 4, true, false, true},
-        {12, reinterpret_cast<uintptr_t>(&tims[4]), Bus::Apb1, 6, 2, false, false, false},
+        unit(1, tims[0], Bus::Apb2, 0, 4, false, true, true),
+        unit(2, tims[1], Bus::Apb1, 0, 4, true, false, true),
+        unit(3, tims[2], Bus::Apb1, 1, 4, false, false, true),
+        unit(5, tims[3], Bus::Apb1, 3, 4, true, false, true),
+        unit(12, tims[4], Bus::Apb1, 6, 2, false, false, false),
     }};
     return table;
 }

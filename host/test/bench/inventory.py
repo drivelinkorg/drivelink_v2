@@ -24,8 +24,12 @@ DEFAULT_INVENTORY_PATH = Path('bench.local.toml')
 _DEVICE_ID_RE = re.compile(r'^[0-9a-fA-F]{12}$')
 _H723_UID_RE = re.compile(r'^[0-9a-fA-F]{24}$')
 _BOARD_ID_RE = re.compile(r'^[0-9a-fA-F]{16}$')
-FLASH_METHODS = {'esp32s3': 'esptool', 'h723': 'dfu'}
+FLASH_METHODS = {'esp32s3': 'esptool', 'h723': 'dfu', 'f411': 'dfu'}
 H723_USB_ID = (0x1209, 0x0010)
+# The F411 aux skeleton (aux_controller/targets/stm32f411, phase 9a): a pid.codes test PID of its own.
+F411_USB_ID = (0x1209, 0x000F)
+_STM32_USB_IDS = {'h723': H723_USB_ID, 'f411': F411_USB_ID}
+_DFU_SERIAL_RE = re.compile(r'^[0-9a-fA-F]{12}$')
 _MAX_GPIO = 48
 # Mirrors the S3 devkit's board table (hwcaps/defs/boards/esp32s3_devkit.yaml,
 # docs/boards/esp32s3_devkit.md): pins no module may claim (nonexistent 22-25,
@@ -65,6 +69,7 @@ class MainBoard:
     kind: str = 'esp32s3'
     flash: str = 'esptool'
     name: str = 'main'
+    dfu_serial: str | None = None  # the F411's ROM DFU serial as `STM32_Programmer_CLI -l usb` lists it
 
 
 @dataclass(frozen=True)
@@ -227,11 +232,12 @@ def _parse_port_spec(raw: object, default_role: str, ctx: str) -> PortSpec:
 def _selected_digest(data: dict, main_board: MainBoard) -> str:
     """SHA-256 of the selected board's effective inventory, so editing one board leaves the other's unchanged.
 
-    The S3 covers every table except other main boards. The H723 covers `[bench]` and its own entry, plus
-    `[fixture]` when its entry binds the fixture (M9c) and `[boards.aux]` when it declares an aux harness (M11).
+    The S3 covers every table except other main boards. The H723 and the F411 cover `[bench]` and their own
+    entry; the H723 also `[fixture]` when its entry binds the fixture (M9c) and `[boards.aux]` when it declares
+    an aux harness (M11).
     """
     boards = data['boards']
-    if main_board.kind == 'h723':
+    if main_board.kind in ('h723', 'f411'):
         selected = {'bench': data['bench'], 'boards': {main_board.name: boards[main_board.name]}}
         if 'fixture' in boards[main_board.name] and 'fixture' in data:
             selected['fixture'] = data['fixture']
@@ -263,30 +269,37 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
         table = _require_table(boards_tbl, key, 'boards')
         kind = _require_nonempty_str(table.get('kind', 'esp32s3' if key == 'main' else None), f'{ctx}.kind')
         if kind not in FLASH_METHODS:
-            raise ValueError(f'{ctx}.kind: expected esp32s3 or h723')
+            raise ValueError(f'{ctx}.kind: expected {", ".join(FLASH_METHODS)}')
         flash = _require_nonempty_str(table.get('flash', FLASH_METHODS[kind]), f'{ctx}.flash')
         if flash != FLASH_METHODS[kind]:
             raise ValueError(f'{ctx}.flash: {kind} requires {FLASH_METHODS[kind]}')
         if any(other.kind == kind for other in main_boards.values()):
             raise ValueError(f'{ctx}: multiple {kind} boards share one bench resource')
         device_id = _require_nonempty_str(table.get('device_id'), f'{ctx}.device_id')
-        uid_pattern = _H723_UID_RE if kind == 'h723' else _DEVICE_ID_RE
+        stm32 = kind in _STM32_USB_IDS
+        uid_pattern = _H723_UID_RE if stm32 else _DEVICE_ID_RE
         if not uid_pattern.fullmatch(device_id):
-            raise ValueError(f'{ctx}.device_id: expected {24 if kind == "h723" else 12} hex characters')
+            raise ValueError(f'{ctx}.device_id: expected {24 if stm32 else 12} hex characters')
         protocol = _parse_port_spec(table.get('protocol'), key, f'{ctx}.protocol')
-        if kind == 'h723':
+        if stm32:
             if not protocol.usb_serial or protocol.usb_serial.casefold() != device_id.casefold():
-                raise ValueError(f'{ctx}.protocol: H723 CDC USB serial must match device_id')
-            protocol = replace(protocol, usb_id=H723_USB_ID)
-        main_boards[key] = MainBoard(device_id.lower(), protocol, kind, flash, key)
+                raise ValueError(f'{ctx}.protocol: {kind.upper()} CDC USB serial must match device_id')
+            protocol = replace(protocol, usb_id=_STM32_USB_IDS[kind])
+        dfu_serial = table.get('dfu_serial')
+        if dfu_serial is not None:
+            if kind != 'f411' or not isinstance(dfu_serial, str) or not _DFU_SERIAL_RE.fullmatch(dfu_serial):
+                raise ValueError(f'{ctx}.dfu_serial: an F411 entry may give its ROM DFU serial as 12 hex characters')
+            dfu_serial = dfu_serial.upper()
+        main_boards[key] = MainBoard(device_id.lower(), protocol, kind, flash, key, dfu_serial)
 
+    listed = sorted(main_boards.values(), key=lambda item: item.name)
+    for index, first in enumerate(listed):
+        for second in listed[index + 1:]:
+            for attr in ('usb_serial', 'port'):
+                first_value, second_value = getattr(first.protocol, attr), getattr(second.protocol, attr)
+                if first_value and second_value and first_value.casefold() == second_value.casefold():
+                    raise ValueError(f'boards.{first.name} and boards.{second.name}: duplicate protocol {attr}')
     s3 = next((item for item in main_boards.values() if item.kind == 'esp32s3'), None)
-    h723 = next((item for item in main_boards.values() if item.kind == 'h723'), None)
-    if s3 and h723:
-        for attr in ('usb_serial', 'port'):
-            s3_value, h723_value = getattr(s3.protocol, attr), getattr(h723.protocol, attr)
-            if s3_value and h723_value and s3_value.casefold() == h723_value.casefold():
-                raise ValueError(f'boards.{s3.name} and boards.{h723.name}: duplicate protocol {attr}')
     main_board = s3 if board is None else main_boards.get(board)
     if main_board is None:
         raise ValueError(f'no bench board {board or "esp32s3"!r}; choose from {", ".join(sorted(main_boards))}')
@@ -399,6 +412,13 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
                           fixture_roles={role: h723_pins.code(pin) for role, pin in h723_fix_pins.items()},
                           aux_roles={role: h723_pins.code(pin) for role, pin in aux_pins.items()})
         equip_tbl = _require_table(board_table, 'equipment', f'boards.{main_board.name}')
+    elif main_board.kind == 'f411':
+        # The F411 skeleton drives no pin: no harness, and only the "bare" tag (phase 9a).
+        harness = Harness(revision='none')
+        equip_tbl = boards_tbl[main_board.name].get('equipment', {'tags': ['bare'], 'driver_supply': False,
+                                                                     'motor': False})
+        if not isinstance(equip_tbl, dict):
+            raise ValueError(f'boards.{main_board.name}.equipment: expected table')
     else:
         equip_tbl = _require_table(data, 'equipment', str(inv_path))
     tags_raw = equip_tbl.get('tags')
@@ -408,6 +428,9 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
     unknown = [tag for tag in tags if tag not in KNOWN_TAGS]
     if unknown:
         raise ValueError(f'equipment.tags: unknown tag(s): {", ".join(unknown)}')
+    if main_board.kind == 'f411' and (set(tags) != {'bare'} or equip_tbl.get('driver_supply')
+                                      or equip_tbl.get('motor')):
+        raise ValueError(f'boards.{main_board.name}.equipment: the F411 is bare (tags ["bare"], unpowered)')
     if main_board.kind == 'h723' and set(tags) not in ({'bare'}, {'bare', 'fixture'}):
         raise ValueError(f'boards.{main_board.name}.equipment.tags must be ["bare"] or ["bare", "fixture"]')
     h723_fixture = None

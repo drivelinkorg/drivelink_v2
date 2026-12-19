@@ -35,12 +35,15 @@ inline constexpr int32_t kErrInvalidArg = -22; ///< no such unit or channel, a b
 enum class Bus : uint8_t { Apb1, Apb2 };
 
 /// One timer of the MCU line. The table comes from a per-line source chosen
-/// by the CMake source list (`src/tim_units_h72x.cpp`), never by `#ifdef`.
+/// by the CMake source list (`src/tim_units_h72x.cpp`, `src/tim_units_f411.cpp`),
+/// never by `#ifdef`.
 struct UnitInfo {
     uint8_t unit = 0;         ///< TIMn
     uintptr_t base = 0;       ///< register block
-    Bus bus = Bus::Apb1;      ///< for the kernel clock and the enable register
-    uint8_t enable_bit = 0;   ///< in RCC's APB1L or APB2 enable register
+    Bus bus = Bus::Apb1;      ///< for the kernel clock
+    uint8_t enable_bit = 0;   ///< the timer's bit in rcc_enable and rcc_reset
+    uintptr_t rcc_enable = 0; ///< RCC clock enable register (H7 APB1LENR/APB2ENR, F4 APB1ENR/APB2ENR)
+    uintptr_t rcc_reset = 0;  ///< RCC reset register (H7 APB1LRSTR/APB2RSTR, F4 APB1RSTR/APB2RSTR)
     uint8_t channels = 0;     ///< output-compare channels 1..channels
     bool counter32 = false;   ///< 32-bit CNT and ARR
     bool main_output = false; ///< has BDTR (break, MOE): TIM1/8/15/16/17
