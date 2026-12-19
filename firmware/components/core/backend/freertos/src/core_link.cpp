@@ -85,17 +85,16 @@ struct CoreLink::Impl {
                 core_os::reboot();
             }
         }
-        if (const auto n=captureDoneEvent(core,event); n) {
-            // Events are reliable frames: the command pool, retried briefly.
-            auto err=uart.sendEvent(msg::kCoreEvent,event.data(),n);
-            for(unsigned i=0;err==LinkResult::NoMemory && i<100;++i) { rtos_util::delayTicks(1);err=uart.sendEvent(msg::kCoreEvent,event.data(),n); }
+        // Events are reliable frames: the command pool, retried briefly.
+        const auto send_event=[this](size_t size) {
+            auto err=uart.sendEvent(msg::kCoreEvent,event.data(),size);
+            for(unsigned i=0;err==LinkResult::NoMemory && i<100;++i) { rtos_util::delayTicks(1);err=uart.sendEvent(msg::kCoreEvent,event.data(),size); }
             if(err!=LinkResult::Ok) { DIAG_COUNT(diag::codes::core::kResponseDropped); }
-        }
+        };
+        if (const auto n=captureDoneEvent(core,event); n) { send_event(n); }
         for (size_t i=0; i<core.loopCapacity(); ++i) {
             const auto n=testgenDoneEvent(core,event); if (!n) { break; }
-            auto err=uart.sendEvent(msg::kCoreEvent,event.data(),n);
-            for(unsigned retry=0;err==LinkResult::NoMemory && retry<100;++retry) { rtos_util::delayTicks(1);err=uart.sendEvent(msg::kCoreEvent,event.data(),n); }
-            if(err!=LinkResult::Ok) { DIAG_COUNT(diag::codes::core::kResponseDropped); }
+            send_event(n);
         }
         for (size_t i=0;i<core.groups().capacity(GroupKind::Subscription);++i) {
             const auto n=core.groups().takeStream(static_cast<uint8_t>(i),group_stream);

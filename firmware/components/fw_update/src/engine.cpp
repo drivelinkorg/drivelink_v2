@@ -1,5 +1,7 @@
 #include "fw_update/engine.hpp"
 
+#include "byte_load.hpp"
+
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -15,12 +17,15 @@ using drivelink::protocol::Sha256;
 constexpr uint32_t kMaxProgramUnit = 64;
 constexpr int kMaxSteps = 16;
 
-uint32_t le32(const uint8_t* p) {
-    return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
-           (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
-}
-
 uint32_t roundUp(uint32_t value, uint32_t unit) { return (value + unit - 1u) / unit * unit; }
+
+/// An image to check: the one in app flash, or the one at `base` in the store.
+struct ImageSource {
+    bool in_store = false;
+    uint32_t base = 0;
+};
+constexpr ImageSource kAppImage{};
+constexpr ImageSource storeImage(uint32_t base) { return {true, base}; }
 
 class Engine {
 public:
@@ -49,12 +54,14 @@ private:
     BootDecision hold(Hold why, bool changed);
     BootDecision launchIfVector();
 
-    bool appVectorValid();
-    bool storeVectorValid(uint32_t address);
-    bool appDescriptor(AppDescriptor& out);
-    bool storeDescriptor(uint32_t address, uint32_t size, AppDescriptor& out);
-    bool appSha(uint32_t size, Sha256Digest& out);
-    bool storeSha(uint32_t address, uint32_t size, Sha256Digest& out);
+    bool readImage(ImageSource image, uint32_t offset, std::span<uint8_t> out);
+    /// The chunk of [0, size) at `offset`, in the scratch buffer. Empty on a
+    /// read error.
+    std::span<const uint8_t> readChunk(ImageSource image, uint32_t offset, uint32_t size);
+    bool vectorValid(ImageSource image);
+    bool appDescriptor(AppDescriptor& out) { return descriptor(kAppImage, m_app.capacity(), out); }
+    bool descriptor(ImageSource image, uint32_t size, AppDescriptor& out);
+    bool sha(ImageSource image, uint32_t size, Sha256Digest& out);
     bool checkStaged();
     uint32_t sectorsFor(uint32_t size) const {
         return (size + m_app.sectorSize() - 1u) / m_app.sectorSize();
@@ -97,79 +104,53 @@ BootDecision Engine::hold(Hold why, bool changed) {
 }
 
 BootDecision Engine::launchIfVector() {
-    return appVectorValid() ? launch(false) : hold(Hold::NoApp, false);
+    return vectorValid(kAppImage) ? launch(false) : hold(Hold::NoApp, false);
 }
 
-bool Engine::appVectorValid() {
+bool Engine::readImage(ImageSource image, uint32_t offset, std::span<uint8_t> out) {
+    return image.in_store ? m_store.read(image.base + offset, out) : m_app.read(offset, out);
+}
+
+std::span<const uint8_t> Engine::readChunk(ImageSource image, uint32_t offset, uint32_t size) {
+    const auto chunk = m_scratch.first(std::min<size_t>(m_scratch.size(), size - offset));
+    return readImage(image, offset, chunk) ? chunk : std::span<uint8_t>{};
+}
+
+bool Engine::vectorValid(ImageSource image) {
     std::array<uint8_t, 8> vec{};
-    return m_app.read(0, vec) && m_platform.vectorValid(le32(vec.data()), le32(vec.data() + 4));
+    return readImage(image, 0, vec) && m_platform.vectorValid(getU32(vec.data()), getU32(vec.data() + 4));
 }
 
-bool Engine::storeVectorValid(uint32_t address) {
-    std::array<uint8_t, 8> vec{};
-    return m_store.read(address, vec) && m_platform.vectorValid(le32(vec.data()), le32(vec.data() + 4));
-}
-
-bool Engine::appDescriptor(AppDescriptor& out) {
-    AppDescriptorScanner scanner;
-    scanner.reset();
-    const uint32_t limit = std::min<uint32_t>(kAppDescriptorScanBytes, m_app.capacity());
-    for (uint32_t offset = 0; offset < limit;) {
-        const uint32_t n = std::min<uint32_t>(static_cast<uint32_t>(m_scratch.size()), limit - offset);
-        if (!m_app.read(offset, m_scratch.first(n))) {
-            return false;
-        }
-        scanner.update(m_scratch.first(n));
-        offset += n;
-    }
-    return scanner.finish(out);
-}
-
-bool Engine::storeDescriptor(uint32_t address, uint32_t size, AppDescriptor& out) {
+bool Engine::descriptor(ImageSource image, uint32_t size, AppDescriptor& out) {
     AppDescriptorScanner scanner;
     scanner.reset();
     const uint32_t limit = std::min<uint32_t>(kAppDescriptorScanBytes, size);
     for (uint32_t offset = 0; offset < limit;) {
-        const uint32_t n = std::min<uint32_t>(static_cast<uint32_t>(m_scratch.size()), limit - offset);
-        if (!m_store.read(address + offset, m_scratch.first(n))) {
+        const auto chunk = readChunk(image, offset, limit);
+        if (chunk.empty()) {
             return false;
         }
-        scanner.update(m_scratch.first(n));
-        offset += n;
+        scanner.update(chunk);
+        offset += static_cast<uint32_t>(chunk.size());
     }
     return scanner.finish(out);
 }
 
-bool Engine::appSha(uint32_t size, Sha256Digest& out) {
-    if (size > m_app.capacity()) {
+bool Engine::sha(ImageSource image, uint32_t size, Sha256Digest& out) {
+    if (!image.in_store && size > m_app.capacity()) {
         return false;
     }
-    Sha256 sha;
+    Sha256 hash;
     for (uint32_t offset = 0; offset < size;) {
         m_platform.kick();
-        const uint32_t n = std::min<uint32_t>(static_cast<uint32_t>(m_scratch.size()), size - offset);
-        if (!m_app.read(offset, m_scratch.first(n))) {
+        const auto chunk = readChunk(image, offset, size);
+        if (chunk.empty()) {
             return false;
         }
-        sha.update(m_scratch.first(n));
-        offset += n;
+        hash.update(chunk);
+        offset += static_cast<uint32_t>(chunk.size());
     }
-    out = sha.final();
-    return true;
-}
-
-bool Engine::storeSha(uint32_t address, uint32_t size, Sha256Digest& out) {
-    Sha256 sha;
-    for (uint32_t offset = 0; offset < size;) {
-        m_platform.kick();
-        const uint32_t n = std::min<uint32_t>(static_cast<uint32_t>(m_scratch.size()), size - offset);
-        if (!m_store.read(address + offset, m_scratch.first(n))) {
-            return false;
-        }
-        sha.update(m_scratch.first(n));
-        offset += n;
-    }
-    out = sha.final();
+    out = hash.final();
     return true;
 }
 
@@ -177,14 +158,14 @@ bool Engine::checkStaged() {
     const ImageInfo& staged = m_state.staged;
     const uint32_t base = m_config.layout.staging;
     if (!staged.valid || staged.size < 8u || staged.size > m_app.capacity() ||
-        staged.size > m_config.layout.slot_size || !storeVectorValid(base)) {
+        staged.size > m_config.layout.slot_size || !vectorValid(storeImage(base))) {
         return false;
     }
     AppDescriptor desc;
     Sha256Digest digest{};
-    return storeDescriptor(base, staged.size, desc) && desc.mcu_kind == m_config.mcu_kind &&
+    return descriptor(storeImage(base), staged.size, desc) && desc.mcu_kind == m_config.mcu_kind &&
            desc.board_id == m_config.board_id && desc.elf_sha256 == staged.elf_sha256 &&
-           storeSha(base, staged.size, digest) && digest == staged.sha256;
+           sha(storeImage(base), staged.size, digest) && digest == staged.sha256;
 }
 
 bool Engine::copyAppToStore(uint32_t sector, uint32_t image_size) {
@@ -274,11 +255,11 @@ void Engine::makeUnbootable() {
 
 bool Engine::imageMatches(const ImageInfo& image, uint32_t& crc) {
     Sha256Digest digest{};
-    return appSha(image.size, digest) && digest == image.sha256 && m_app.crc32(image.size, crc);
+    return sha(kAppImage, image.size, digest) && digest == image.sha256 && m_app.crc32(image.size, crc);
 }
 
 BootDecision Engine::idle() {
-    if (!appVectorValid()) {
+    if (!vectorValid(kAppImage)) {
         return hold(Hold::NoApp, false);
     }
     AppDescriptor desc;
@@ -328,7 +309,7 @@ void Engine::installRequested() {
     // Describe the running image, which Backup copies to `previous`.
     ImageInfo prev{};
     bool can_backup = false;
-    if (appVectorValid()) {
+    if (vectorValid(kAppImage)) {
         AppDescriptor desc;
         const bool has_desc = appDescriptor(desc);
         uint32_t size = 0;
@@ -339,7 +320,7 @@ void Engine::installRequested() {
         }
         prev.size = size;
         prev.elf_sha256 = has_desc ? desc.elf_sha256 : Sha256Digest{};
-        can_backup = size > 0u && size <= m_config.layout.slot_size && appSha(size, prev.sha256) &&
+        can_backup = size > 0u && size <= m_config.layout.slot_size && sha(kAppImage, size, prev.sha256) &&
                      m_app.crc32(size, prev.crc32);
     }
     next.previous = prev;
@@ -367,7 +348,7 @@ void Engine::backup() {
         }
     }
     Sha256Digest digest{};
-    ok = ok && storeSha(m_config.layout.previous, size, digest) && digest == m_state.previous.sha256;
+    ok = ok && sha(storeImage(m_config.layout.previous), size, digest) && digest == m_state.previous.sha256;
     BootState next = m_state;
     next.progress = 0;
     if (!ok) {
@@ -438,7 +419,7 @@ void Engine::trial() {
     next.progress = 0;
     next.trial_boots = 0;
     AppDescriptor desc;
-    if (appVectorValid() && appDescriptor(desc) && desc.elf_sha256 != m_state.installed.elf_sha256) {
+    if (vectorValid(kAppImage) && appDescriptor(desc) && desc.elf_sha256 != m_state.installed.elf_sha256) {
         // Reflashed by DFU during the trial: Idle adopts the new image.
         next.phase = Phase::Idle;
         commit(next);

@@ -36,12 +36,12 @@ if(ESP_PLATFORM)
         SRCS ${core_sources} ${core_freertos_sources} "${idf_backend}/src/core_config_idf.cpp"
              "${idf_backend}/src/core_link_platform_idf.cpp"
         INCLUDE_DIRS "include"
-        PRIV_INCLUDE_DIRS "backend/freertos/include" "${idf_backend}/include"
+        PRIV_INCLUDE_DIRS "priv_include" "backend/freertos/include" "${idf_backend}/include"
         REQUIRES core_os protocol hwcaps
         PRIV_REQUIRES link diag)
 else()
     add_library(drivelink_core STATIC ${core_sources})
-    target_include_directories(drivelink_core PUBLIC "include")
+    target_include_directories(drivelink_core PUBLIC "include" PRIVATE "priv_include")
     target_link_libraries(drivelink_core PUBLIC drivelink_core_os drivelink::protocol drivelink::hwcaps)
     target_compile_features(drivelink_core PUBLIC cxx_std_23)
     # A FreeRTOS target outside IDF (the H723) adds CoreLink. It links link,

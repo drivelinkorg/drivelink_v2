@@ -380,6 +380,11 @@ TEST_CASE("Start failures report their stage and take no hardware") {
         const auto failures = startFailures(actuatorInit); REQUIRE(failures.size() == 1);
         CHECK(failures[0].arg0 == 2); CHECK(failures[0].err == 0x105);
     }
+    SUBCASE("a driver failure without an error code reports -1") {
+        Hw f(Options{.pwm_open_error = fake_motor_hw::kNoErrorCode});
+        const auto failures = startFailures(actuatorInit); REQUIRE(failures.size() == 1);
+        CHECK(failures[0].arg0 == 2); CHECK(failures[0].err == -1);
+    }
     SUBCASE("an encoder pin left unset") {
         Hw f(Options{.pin_b = defs::kNoGpio});
         CHECK(fake_motor_hw::counter_count == 0);
