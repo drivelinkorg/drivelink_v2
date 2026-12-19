@@ -4,6 +4,7 @@
 #include "core_os/realtime.hpp"
 #include "core_test_modules.hpp"
 #include "drivelink/protocol/core_codec.hpp"
+#include "staged_swap.hpp"
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -185,6 +186,53 @@ TEST_CASE("Group swaps, enables and clears work with autonomous loops and wrap e
     for(int i=0;i<252;++i) { REQUIRE(retryGroupBusy([&] { return f.g().clear(sub,0); }).ok()); }
     CHECK(f.g().info(sub,0)->epoch==0);
     f.c.stop();
+}
+TEST_CASE("The config side's claim waits for a holder and gives up on one that stays") {
+    std::atomic_flag owned=ATOMIC_FLAG_INIT;
+    core_os::Event wait;
+    std::atomic<bool> held{false},calling{false},released{false};
+    // Holds the flag until the caller is about to claim it, then lets go: a
+    // single attempt would be refused, the bounded wait takes it.
+    std::thread holder([&] {
+        CHECK_FALSE(owned.test_and_set(std::memory_order_acquire));
+        held.store(true);
+        while(!calling.load()) { std::this_thread::yield(); }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        released.store(true);
+        owned.clear(std::memory_order_release);
+    });
+    while(!held.load()) { std::this_thread::yield(); }
+    calling.store(true);
+    // A long bound here is only a hang guard (about 10 s).
+    CHECK(core::detail::claimWait(owned,wait,10000));
+    CHECK(released.load());
+    holder.join();
+    // A flag that stays held: give up after the bound, still held.
+    CHECK_FALSE(core::detail::claimWait(owned,wait,2));
+    CHECK(owned.test_and_set());
+}
+TEST_CASE("Group configure and clear wait out command frames that hold the slot") {
+    Groups f;REQUIRE(f.c.start().ok());
+    const core::SetEntry rate{{defs::kLoopTypeId,0,defs::loop::kRateHz},100};uint32_t applied=0;
+    REQUIRE(f.c.params().set({&rate,1},{&applied,1}).ok());
+    const core::Ref input{fx::kTypeId,0,fx::kVelocitySp};
+    std::atomic<bool> done{false};std::atomic<unsigned> frames{0};
+    // Every frame claims the slot, accepted or not (stale epochs included).
+    std::thread rx([&] {
+        const auto payload=frame(1,{testmod::f(6.F)});
+        while(!done.load()) { f.g().receiveCommand(0,payload,101);frames.fetch_add(1);std::this_thread::yield(); }
+    });
+    while(frames.load()==0) { std::this_thread::yield(); }
+    constexpr int kCycles=20;
+    for(int i=0;i<kCycles;++i) {
+        REQUIRE(retryGroupBusy([&] { return f.g().configure(cmd,0,0,1,{&input,1}); }).ok());
+        CHECK(f.g().info(cmd,0)->configured);
+        REQUIRE(retryGroupBusy([&] { return f.g().clear(cmd,0); }).ok());
+        CHECK_FALSE(f.g().info(cmd,0)->configured);
+    }
+    done.store(true);rx.join();f.c.stop();
+    // Each mutation applied exactly once; refusals changed nothing.
+    CHECK(f.g().info(cmd,0)->epoch==2*kCycles);
 }
 TEST_CASE("Group RX and telemetry slots remain coherent under concurrent use") {
     Groups f;

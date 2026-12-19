@@ -5,12 +5,10 @@
 
 #include "core/loop.hpp"
 #include "core_os/capture_memory.hpp"
+#include "staged_swap.hpp"
 
 namespace core {
 namespace {
-constexpr int kClaimSpins = 256;    // the loop holds the claim for one sample (µs)
-constexpr int kClaimSleeps = 10;    // then sleep: a lower-priority loop on this core
-constexpr uint32_t kClaimWaitUs = 1000;
 Status bad(Detail detail) { return Status::fail(Result::InvalidArgument, detail); }
 Status wrongState() { return bad(Detail::WrongState); }
 bool active(CaptureState s) { return s == CaptureState::Armed || s == CaptureState::Triggered; }
@@ -47,17 +45,8 @@ void CaptureService::freeRing()
 
 bool CaptureService::claimWait()
 {
-    // The loop holds the claim only while it records one sample. Spin first;
-    // sleep only if it was preempted while holding it (a lower-priority loop
-    // on this core), which costs whole FreeRTOS ticks.
-    for (int i = 0; i < kClaimSpins; ++i) {
-        if (claim()) { return true; }
-    }
-    for (int i = 0; i < kClaimSleeps; ++i) {
-        (void)m_wait.wait(kClaimWaitUs);
-        if (claim()) { return true; }
-    }
-    return false;
+    // The loop holds the claim only while it records one sample.
+    return detail::claimWait(m_owned, m_wait);
 }
 
 Status CaptureService::configure(uint8_t loop, uint16_t divider, uint32_t samples, uint32_t pre_trigger,

@@ -15,7 +15,9 @@ struct Config {
     std::array<BoundSignal, kMaxGroupEntries> bindings{};
 };
 struct Slot {
-    // Each accessor makes one claim. No accessor waits while owning a slot.
+    // Each accessor makes one claim; loops, RX and the stream reader make one
+    // attempt and never wait for it. Only the config caller waits, a bounded
+    // time and before claiming (claimWait). No accessor waits while owning it.
     std::atomic_flag owned = ATOMIC_FLAG_INIT;
     std::atomic<uint8_t> route{kNoLoop};
     std::atomic<Swap> swap{Swap::Idle};
@@ -74,6 +76,7 @@ struct GroupService::Impl {
     // one contiguous block of up to 120 KB.
     std::vector<std::unique_ptr<Slot>> subs, cmds;
     Config candidate; // fixed config-caller scratch; never on a task stack
+    core_os::Event claim_wait; // config caller's bounded sleep in claimWait, never signalled
     Impl(const detail::InstanceTable &t, std::span<Loop *> l, uint8_t s, uint8_t c, uint8_t e)
         : table(t), loops(l),
           sub_count(std::min<uint8_t>(s, defs::kSubGroupChannelCount)),
@@ -98,8 +101,12 @@ struct GroupService::Impl {
         const auto *l = loop(s.route.load(std::memory_order_acquire));
         return l ? ParamService::stagingTimeoutUs(l->periodUs()) : 0;
     }
+    // Config caller only: waits out a loop step, a command frame or a stream
+    // read that holds the slot. StagingBusy then means a swap still pending,
+    // or a slot that stayed held past the bound.
+    bool claim(Slot &s) { return detail::claimWait(s.owned, claim_wait); }
     Status publish(Slot &s, const ConnectionGuard &origin = {}) {
-        if (!s.claim()) { return busy(); }
+        if (!claim(s)) { return busy(); }
         if (s.swap.load(std::memory_order_acquire) != Swap::Idle) { s.release(); return busy(); }
         candidate.info.epoch = static_cast<uint8_t>(s.shadow.epoch + 1U);
         s.staged = candidate;
@@ -191,7 +198,7 @@ Status GroupService::enable(uint8_t id, bool enabled)
     auto &d = *m_impl;
     auto *s = d.slot(GroupKind::Subscription, id);
     if (!s || !s->shadow.configured) { return bad(Detail::UnknownRef); }
-    if (!s->claim()) { return busy(); }
+    if (!d.claim(*s)) { return busy(); }
     d.candidate = s->active;
     s->release();
     d.candidate.info.enabled = enabled;
