@@ -1,4 +1,5 @@
 ---
+import DiagramCanvas from './DiagramCanvas.astro';
 ---
 
 <figure class="dl-diagram not-content">
@@ -9,21 +10,7 @@
     role="img"
     aria-label="Raspberry Pi 5 40-pin header to ESP32-S3-DevKitC-1 UART0 wiring: with dtoverlay=uart0-pi5 on /dev/ttyAMA0, Pi Pin 8 (GPIO 14 TX) crosses to ESP32-S3 GPIO 44 (RX), Pi Pin 10 (GPIO 15 RX) crosses to ESP32-S3 GPIO 43 (TX), and Pi Pin 6 (GND) connects to ESP32-S3 GND at 3.3 V logic and 921,600 baud 8N1; warning: isolate the on-board USB-to-UART bridge TX from GPIO 44 before connecting Pi TX, or connect via the USB bridge port instead"
   >
-    <defs>
-      <pattern id="piu-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
-      </pattern>
-      <marker id="piu-arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-cyan-stroke)" />
-      </marker>
-      <marker id="piu-arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-emerald-stroke)" />
-      </marker>
-    </defs>
-
-    <!-- Dot-grid canvas -->
-    <rect x="0" y="0" width="760" height="280" rx="10" fill="var(--dg-canvas)" />
-    <rect x="0" y="0" width="760" height="280" rx="10" fill="url(#piu-dots)" />
+    <DiagramCanvas prefix="piu" arrows={['cyan', 'emerald']} width={760} height={280} />
 
     <!-- Top header -->
     <text x="18" y="23" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">RASPBERRY PI 5 TO ESP32-S3 UART0 HARNESS</text>

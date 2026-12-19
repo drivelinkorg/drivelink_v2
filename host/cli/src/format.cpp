@@ -217,17 +217,23 @@ Json toJson(const CapturePage &v)
 {
     return {{"first", v.first}, {"count", v.count}, {"samples", v.samples}};
 }
+// `out` with the signal fields TestgenConfig and TestgenStatus share.
+template <class Testgen>
+Json withSignal(Json out, const Testgen &v)
+{
+    out["target"] = toJson(v.target);
+    out["waveform"] = wave(v.waveform);
+    out["offset"] = v.offset;
+    out["amplitude"] = v.amplitude;
+    out["frequency_start"] = v.frequency_start;
+    out["frequency_end"] = v.frequency_end;
+    out["duration_ms"] = v.duration_ms;
+    out["repeat"] = v.repeat;
+    return out;
+}
 Json toJson(const TestgenConfig &v)
 {
-    return {{"loop", v.loop},
-            {"target", toJson(v.target)},
-            {"waveform", wave(v.waveform)},
-            {"offset", v.offset},
-            {"amplitude", v.amplitude},
-            {"frequency_start", v.frequency_start},
-            {"frequency_end", v.frequency_end},
-            {"duration_ms", v.duration_ms},
-            {"repeat", v.repeat}};
+    return withSignal({{"loop", v.loop}}, v);
 }
 Json toJson(const TestgenStarted &v)
 {
@@ -235,21 +241,14 @@ Json toJson(const TestgenStarted &v)
 }
 Json toJson(const TestgenStatus &v)
 {
-    return {{"loop", v.loop},
-            {"state", testgenState(v.state)},
-            {"reason", reason(v.reason)},
-            {"run", v.run},
-            {"elapsed_ms", v.elapsed_ms},
-            {"repetitions", v.repetitions},
-            {"value", v.value},
-            {"target", toJson(v.target)},
-            {"waveform", wave(v.waveform)},
-            {"offset", v.offset},
-            {"amplitude", v.amplitude},
-            {"frequency_start", v.frequency_start},
-            {"frequency_end", v.frequency_end},
-            {"duration_ms", v.duration_ms},
-            {"repeat", v.repeat}};
+    return withSignal({{"loop", v.loop},
+                       {"state", testgenState(v.state)},
+                       {"reason", reason(v.reason)},
+                       {"run", v.run},
+                       {"elapsed_ms", v.elapsed_ms},
+                       {"repetitions", v.repetitions},
+                       {"value", v.value}},
+                      v);
 }
 Json toJson(const OtaStatus &v)
 {
@@ -430,14 +429,6 @@ std::string browseLine(const discovery::FoundAgent &v)
 
 namespace
 {
-Json scalarJson(const ConfigScalar &value)
-{
-    return std::visit([](const auto &scalar) -> Json {
-        if constexpr (std::is_same_v<std::decay_t<decltype(scalar)>, std::monostate>) { return nullptr; }
-        else { return scalar; }
-    }, value);
-}
-
 const char *actionName(ConfigLayoutAction action)
 {
     switch (action)

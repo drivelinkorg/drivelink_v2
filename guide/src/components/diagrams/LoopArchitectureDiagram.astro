@@ -1,4 +1,5 @@
 ---
+import DiagramCanvas from './DiagramCanvas.astro';
 ---
 
 <figure class="dl-diagram not-content">
@@ -9,27 +10,7 @@
     role="img"
     aria-label="ESP32-S3 dual-core runtime architecture: Core 1 runs the 1000 Hz priority 20 real-time control loop with feedback.quadrature PCNT 4x, controller.cascade_pid, and actuator.pwm_dir 25 kHz MCPWM; Core 0 runs the 100 Hz priority 10 non-RT sensor loop with imu.bno055 over bus.i2c at 400 kHz feeding lock-free cross-loop source snapshots; an independent 10 ms esp_timer Safety Monitor supervises heartbeats and the 200 ms watchdog and forces outputs low; bottom services handle UART0 RX/TX, Core Config task, and NVS A/B config storage"
   >
-    <defs>
-      <pattern id="loop-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
-      </pattern>
-      <marker id="loop-arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-emerald-stroke)" />
-      </marker>
-      <marker id="loop-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-amber-stroke)" />
-      </marker>
-      <marker id="loop-arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-cyan-stroke)" />
-      </marker>
-      <marker id="loop-arr-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-rose-stroke)" />
-      </marker>
-    </defs>
-
-    <!-- Dot-grid canvas -->
-    <rect x="0" y="0" width="780" height="380" rx="10" fill="var(--dg-canvas)" />
-    <rect x="0" y="0" width="780" height="380" rx="10" fill="url(#loop-dots)" />
+    <DiagramCanvas prefix="loop" arrows={['emerald', 'amber', 'cyan', 'rose']} width={780} height={380} />
 
     <!-- Top header -->
     <text x="20" y="23" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">ESP32-S3 DUAL-CORE EXECUTION MODEL</text>

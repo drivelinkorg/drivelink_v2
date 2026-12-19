@@ -17,6 +17,7 @@ on:
       - 'guide/**'
       - 'protocol/defs/**'
       - 'tools/gen/**'
+      - 'tools/genlib/**'
       - 'tools/guide.py'
       - 'tools/s3_images.py'
       - 'tools/version.py'

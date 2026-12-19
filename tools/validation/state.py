@@ -219,19 +219,8 @@ def _after_artifacts_fresh(check, worktree_state):
 
 
 def _write_json_atomic(path, payload, *, prefix, indent=2):
-    """Write `payload` as JSON to `path` via a same-directory temp file and os.replace."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
-                                         prefix=prefix, suffix='.tmp', delete=False) as stream:
-            temporary = Path(stream.name)
-            json.dump(payload, stream, indent=indent)
-            stream.write('\n')
-        _replace_atomic(temporary, path)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+    """Write `payload` as JSON, and a newline, to `path` via a same-directory temp file and os.replace."""
+    _write_text_atomic(path, json.dumps(payload, indent=indent) + '\n', prefix=prefix)
 
 
 def _write_text_atomic(path, text, *, prefix):

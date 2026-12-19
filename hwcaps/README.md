@@ -71,6 +71,10 @@ python tools/hwcaps/gen.py            # regenerate registry, MCU and board table
 python tools/hwcaps/gen.py --check    # verify generated files are current (runs in `gen`)
 ```
 
+It shares its write-or-check loop (stale and orphan files) and its
+duplicate-key YAML loader with the protocol generator, in
+[`tools/genlib/`](../tools/genlib/README.md).
+
 A module type's pin needs (the function of each `gpio` param, its group,
 its unit and sub-unit params and its frequency param) live in the type
 descriptor, `protocol::defs::TypeDesc::pin_needs`, generated from

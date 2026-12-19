@@ -329,6 +329,14 @@ reset-line adapter group across the native, ESP32-S3 and STM32 backends
 (D-37). Known baseline groups can be classified through their category
 metadata. `dup.py` manages their keys, locations and membership (D-38).
 
+X7 edits the guide's components itself, and their rendered HTML stays
+identical (D-39). The two generators share `tools/genlib/` (D-40). X7 may
+change hwcaps C++, which every firmware compiles, if it records the image
+sizes and runs the layout cases on the bench (D-41). An owned group whose
+lines an open PR of another initiative is changing goes to a later phase
+that waits for that PR. X7 sends its `tools/bench_fw.py` groups to X4 this
+way (D-42).
+
 ## 12. Facts
 
 From jscpd's repository (README, `FORMATS.md`, `docs/rust.md`,

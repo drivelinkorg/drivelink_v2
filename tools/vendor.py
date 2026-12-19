@@ -241,6 +241,15 @@ def _raw_url(source: dict[str, Any], src_path: str) -> str:
     return source["raw_url_template"].format(commit=source["commit"], src=quoted_src)
 
 
+def _downloads(sources: list[dict], downloader: Callable[[str], bytes]):
+    """Download every file of `sources`, in manifest order, yielding (source, file entry, URL, bytes, SHA-256)."""
+    for src in sources:
+        for entry in src["files"]:
+            url = _raw_url(src, entry["src"])
+            data = downloader(url)
+            yield src, entry, url, data, sha256_bytes(data)
+
+
 def fetch_sources(
     manifest_path: Path,
     vendor_dir: Path,
@@ -254,24 +263,19 @@ def fetch_sources(
     written: list[Path] = []
     changed_manifest = False
 
-    for src in selected:
-        sdir = vendor_dir / src["name"]
-        for entry in src["files"]:
-            url = _raw_url(src, entry["src"])
-            data = downloader(url)
-            actual = sha256_bytes(data)
-            if actual != entry["sha256"]:
-                if update_hashes:
-                    entry["sha256"] = actual
-                    changed_manifest = True
-                else:
-                    raise VerifyError(
-                        f"SHA-256 mismatch fetching {url}: expected {entry['sha256']}, got {actual}"
-                    )
-            dst_path = sdir / entry["dst"]
-            dst_path.parent.mkdir(parents=True, exist_ok=True)
-            dst_path.write_bytes(data)
-            written.append(dst_path)
+    for src, entry, url, data, actual in _downloads(selected, downloader):
+        if actual != entry["sha256"]:
+            if update_hashes:
+                entry["sha256"] = actual
+                changed_manifest = True
+            else:
+                raise VerifyError(
+                    f"SHA-256 mismatch fetching {url}: expected {entry['sha256']}, got {actual}"
+                )
+        dst_path = vendor_dir / src["name"] / entry["dst"]
+        dst_path.parent.mkdir(parents=True, exist_ok=True)
+        dst_path.write_bytes(data)
+        written.append(dst_path)
 
     if changed_manifest:
         text = yaml.safe_dump(manifest, sort_keys=False, default_flow_style=False, width=120)
@@ -290,27 +294,22 @@ def verify_upstream(
     selected = _select_sources(manifest, names)
     errors: list[str] = []
 
-    for src in selected:
-        sdir = vendor_dir / src["name"]
-        for entry in src["files"]:
-            url = _raw_url(src, entry["src"])
-            remote_data = downloader(url)
-            remote_sha = sha256_bytes(remote_data)
-            if remote_sha != entry["sha256"]:
-                errors.append(
-                    f"upstream mismatch for {src['name']}/{entry['src']}: "
-                    f"manifest {entry['sha256']}, upstream {remote_sha}"
-                )
-                continue
-            disk_path = sdir / entry["dst"]
-            if not disk_path.is_file():
-                errors.append(f"missing local file: vendor/{src['name']}/{entry['dst']}")
-                continue
-            disk_data = disk_path.read_bytes()
-            if disk_data != remote_data:
-                errors.append(
-                    f"local bytes differ from upstream for vendor/{src['name']}/{entry['dst']}"
-                )
+    for src, entry, _url, remote_data, remote_sha in _downloads(selected, downloader):
+        if remote_sha != entry["sha256"]:
+            errors.append(
+                f"upstream mismatch for {src['name']}/{entry['src']}: "
+                f"manifest {entry['sha256']}, upstream {remote_sha}"
+            )
+            continue
+        disk_path = vendor_dir / src["name"] / entry["dst"]
+        if not disk_path.is_file():
+            errors.append(f"missing local file: vendor/{src['name']}/{entry['dst']}")
+            continue
+        disk_data = disk_path.read_bytes()
+        if disk_data != remote_data:
+            errors.append(
+                f"local bytes differ from upstream for vendor/{src['name']}/{entry['dst']}"
+            )
 
     return errors
 
