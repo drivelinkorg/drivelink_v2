@@ -5,8 +5,8 @@
 // comes from the discovered descriptors (kinds, generated source signals,
 // action placement and blob direction); pure functions are tested without a
 // device.
+#include "rows.hpp"
 #include <drivelink/model.hpp>
-#include <QAbstractListModel>
 #include <QByteArray>
 #include <QString>
 #include <QStringList>
@@ -103,18 +103,14 @@ QVariantList actionRows(const DeviceSnapshot &, InstanceKey, bool armed, const Q
 // the same order update in place, so an open action form keeps its text
 // while state (blocked, running, the last outcome) changes; another node
 // resets the rows. Roles: the actionRows fields plus running and result.
-class ActionTable final : public QAbstractListModel {
-    Q_OBJECT
+class ActionTable final : public ListRows<QVariantMap> {
 public:
-    explicit ActionTable(QObject *parent=nullptr) : QAbstractListModel(parent) {}
+    using ListRows::ListRows;
     enum Role { Key=Qt::UserRole+1, Name, Description, Placement, Args, Results, Blob, Blocked, Running, Result };
-    int rowCount(const QModelIndex &p={}) const override { return p.isValid()?0:int(m_rows.size()); }
     QVariant data(const QModelIndex &,int) const override;
     QHash<int,QByteArray> roleNames() const override;
     void update(const QVariantList &rows);
     // The row for an item key, as a map of role names (tests).
     QVariantMap row(const QString &key) const;
-private:
-    std::vector<QVariantMap> m_rows;
 };
 } // namespace drivelink::gui

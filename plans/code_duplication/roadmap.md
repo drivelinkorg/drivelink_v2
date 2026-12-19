@@ -221,21 +221,27 @@ H7 one); X4 for groups X4 owns.
 
 ## X6 — GUI
 
-**Area:** `host/gui/` except `host/gui/tests/`.
+**Plan:** [phase-x6.md](phase-x6.md).
+
+**Area:** `host/gui/`, its tests included. `host/gui/tests/` moved here
+from X9b by D-33, as X2 took `protocol/test/` and `host/agent/test/`
+(D-39).
 
 **Scope:** the backend's `connection_*.cpp`, `*_view.cpp`,
-`device_models.cpp` and `remote_model.cpp`; the QML repeats (plot panels in
-`TunePage.qml`, checkbox styles, popovers); style and theme.
+`device_models.cpp` and `remote_model.cpp`; the list-model row classes
+and the subscription-slot lifecycle shared, rules unchanged (D-39); the
+QML repeats (plot panels in `TunePage.qml`, checkbox styles, popovers);
+style and theme; the GUI tests' shared setup. A before/after pixel diff of
+every scenario screenshot shows the GUI looks the same (D-40).
 
 **Part 1 (cloud):** everything; the host checks run on Linux and CI's
 MinGW job.
 
-**Part 2 (PC):** none planned, unless a change needs a look at the GUI on
-Windows.
+**Part 2 (PC):** none (D-40).
 
 **Depends on:** X1b. Can run alongside X2 and X3.
 
-**Gate:** the affected checks.
+**Gate:** the affected checks; the pixel diff by hand.
 
 ---
 
@@ -296,10 +302,12 @@ support moves.
 
 ---
 
-## X9b — Host, GUI and tool tests; the gate refuses `existing`
+## X9b — Host and tool tests; the gate refuses `existing`
 
-**Area:** `host/test/`, `host/gui/tests/`, `tools/tests/`, the other test
-folders no earlier phase owns. About 250 groups.
+**Area:** `host/test/`, `tools/tests/`, the other test folders no earlier
+phase owns. About 170 groups. `host/gui/tests/` went to X6 (D-39); a
+group of test copies spanning `host/gui/tests/` and other test folders
+stays here.
 
 **Scope:**
 - as X9a, for the host side;

@@ -63,6 +63,21 @@ Window {
         }
 
         Section {
+            title: "CHECK BOX"
+            DLCheckBox { text: "Remember token" }
+            DLCheckBox { text: "Checked"; checked: true }
+            DLCheckBox { text: "Disabled"; enabled: false }
+        }
+
+        Section {
+            title: "FOCUS RING"
+            Rectangle {
+                width: 96; height: 32; radius: Theme.radiusMd; color: Theme.bgRaised
+                DLFocusRing {}
+            }
+        }
+
+        Section {
             title: "ARM BUTTON"
             DLArmButton { mode: DLArmButton.Arm }
             DLArmButton { mode: DLArmButton.Arm; enabled: false }

@@ -1,4 +1,5 @@
 #include "device_models.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/registry.hpp>
 #include <drivelink/protocol/gen/type_loop.hpp>
 #include <QCoreApplication>
@@ -11,7 +12,7 @@ namespace drivelink::gui {
 namespace defs=protocol::defs;
 namespace loopdefs=protocol::defs::loop;
 namespace {
-QString tr(const char *text) { return QCoreApplication::translate("DriveLink", text); }
+using util::tr;
 }
 
 QString refusalText(uint8_t result,uint8_t detail) {
@@ -235,56 +236,58 @@ QVariant FaultList::data(const QModelIndex &i,int role) const {
     }
 }
 
-RecentDevices::RecentDevices(QString path):m_path(std::move(path)) {
+RecentList::RecentList(QString path,QString array,const char *key,int limit,ReadRow readRow,WriteRow writeRow)
+    : m_path(std::move(path)),m_array(std::move(array)),m_key(key),m_limit(limit),
+      m_readRow(std::move(readRow)),m_writeRow(std::move(writeRow)) {
     if(m_path.isEmpty()) {
         const auto dir=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
         m_path=QDir(dir).filePath(QStringLiteral("drivelink-gui.ini"));
     }
     m_cache=read();
 }
-QVariantList RecentDevices::list() const {return m_cache;}
-QVariantList RecentDevices::read() const {
+QVariantList RecentList::read() const {
     QSettings settings(m_path,QSettings::IniFormat);
     QVariantList result;
-    const int n=settings.beginReadArray(QStringLiteral("recentDevices"));
-    for(int i=0;i<n && result.size()<kLimit;++i) {
+    const int n=settings.beginReadArray(m_array);
+    for(int i=0;i<n && result.size()<m_limit;++i) {
         settings.setArrayIndex(i);
-        const auto id=settings.value("id").toString();
-        if(id.isEmpty()) { continue; }
-        result.push_back(QVariantMap{{"id",id},{"name",settings.value("name").toString()},
-            {"endpoint",settings.value("endpoint").toString()},{"baud",settings.value("baud",921600).toInt()},
-            {"firmware",settings.value("firmware").toString()},{"lastSeen",settings.value("lastSeen").toDateTime()}});
+        if(settings.value(m_key).toString().isEmpty()) { continue; }
+        result.push_back(m_readRow(settings));
     }
     settings.endArray();
     return result;
 }
-void RecentDevices::write(const QVariantList &rows) {
+void RecentList::put(const QString &key,const QVariantMap &row) {
+    auto rows=m_cache;
+    rows.erase(std::remove_if(rows.begin(),rows.end(),[&](const QVariant &v){return v.toMap().value(m_key)==key;}),rows.end());
+    if(!row.isEmpty()) { rows.prepend(row); }
+    while(rows.size()>m_limit) { rows.removeLast(); }
     QSettings settings(m_path,QSettings::IniFormat);
-    settings.remove(QStringLiteral("recentDevices"));
-    settings.beginWriteArray(QStringLiteral("recentDevices"),int(rows.size()));
+    settings.remove(m_array);
+    settings.beginWriteArray(m_array,int(rows.size()));
     for(int i=0;i<rows.size();++i) {
         settings.setArrayIndex(i);
-        const auto row=rows[i].toMap();
-        for(const auto *key:{"id","name","endpoint","baud","firmware","lastSeen"}) { settings.setValue(key,row.value(key)); }
+        m_writeRow(settings,rows[i].toMap());
     }
     settings.endArray();
     settings.sync();
     m_cache=read();
 }
+
+RecentDevices::RecentDevices(QString path)
+    : RecentList(std::move(path),QStringLiteral("recentDevices"),"id",kLimit,[](const QSettings &settings) {
+          return QVariantMap{{"id",settings.value("id").toString()},{"name",settings.value("name").toString()},
+              {"endpoint",settings.value("endpoint").toString()},{"baud",settings.value("baud",921600).toInt()},
+              {"firmware",settings.value("firmware").toString()},{"lastSeen",settings.value("lastSeen").toDateTime()}};
+      },[](QSettings &settings,const QVariantMap &row) {
+          for(const auto *key:{"id","name","endpoint","baud","firmware","lastSeen"}) { settings.setValue(key,row.value(key)); }
+      }) {}
 void RecentDevices::remember(const QString &id,const QString &name,const QString &endpoint,int baud,
                              const QString &firmware,const QDateTime &when) {
     if(id.isEmpty()) { return; }
-    auto rows=list();
-    rows.erase(std::remove_if(rows.begin(),rows.end(),[&](const QVariant &v){return v.toMap().value("id")==id;}),rows.end());
-    rows.prepend(QVariantMap{{"id",id},{"name",name},{"endpoint",endpoint},{"baud",baud},{"firmware",firmware},{"lastSeen",when}});
-    while(rows.size()>kLimit) { rows.removeLast(); }
-    write(rows);
+    put(id,QVariantMap{{"id",id},{"name",name},{"endpoint",endpoint},{"baud",baud},{"firmware",firmware},{"lastSeen",when}});
 }
-void RecentDevices::forget(const QString &id) {
-    auto rows=list();
-    rows.erase(std::remove_if(rows.begin(),rows.end(),[&](const QVariant &v){return v.toMap().value("id")==id;}),rows.end());
-    write(rows);
-}
+void RecentDevices::forget(const QString &id) { put(id); }
 QVariantMap RecentDevices::onEndpoint(const QString &endpoint) const {
     for(const auto &row:list()) { if(row.toMap().value("endpoint")==endpoint) { return row.toMap(); } }
     return {};

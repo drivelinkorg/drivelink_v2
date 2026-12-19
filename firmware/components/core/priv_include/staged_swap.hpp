@@ -16,6 +16,32 @@ namespace core::detail {
 enum class Swap : uint8_t { Idle, Ready, Applying, Applied };
 static_assert(core_os::lockFreeAtomic<Swap>());
 
+/// Config caller only. Takes an ownership flag that a loop tick, the link RX
+/// path or the stream reader holds for a moment, waiting a bounded time for
+/// it: those holders make one attempt and never wait, so only the config side
+/// may. Spins first; then sleeps on `wait` (never signalled), which lets a
+/// holder that was preempted on this core run again. On a single core, or a
+/// holder of lower priority, only the sleeps help. `sleeps` is the bound. On
+/// the device each 1 ms sleep rounds up to two ticks, so the default gives up
+/// after about 20 ticks (200 ms at 100 Hz); the caller's task does nothing
+/// else meanwhile (core_cfg also forwards the subscription streams).
+/// @return true with the flag taken, false if it stayed held.
+inline constexpr int kClaimSpins = 256;    // a holder keeps the flag for microseconds
+inline constexpr int kClaimSleeps = 10;
+inline constexpr uint32_t kClaimWaitUs = 1000;
+inline bool claimWait(std::atomic_flag &owned, core_os::Event &wait, int sleeps = kClaimSleeps)
+{
+    const auto claim = [&owned] { return !owned.test_and_set(std::memory_order_acquire); };
+    for (int i = 0; i < kClaimSpins; ++i) {
+        if (claim()) { return true; }
+    }
+    for (int i = 0; i < sleeps; ++i) {
+        (void)wait.wait(kClaimWaitUs);
+        if (claim()) { return true; }
+    }
+    return false;
+}
+
 /// Config caller only. Waits until the loop has applied the staged data; the
 /// caller then reads the result and stores Idle. Fails `Busy`/`StagingBusy`
 /// when nothing is staged, and `Busy`/`Withdrawn` when the loop has not

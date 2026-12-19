@@ -25,6 +25,11 @@ set_target_properties(gui_backend_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_link_libraries(gui_backend_tests PRIVATE drivelink_gui_test_paths)
 target_link_libraries(gui_backend_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test Qt6::Network)
 add_dependencies(gui_backend_tests drivelink-vdev)
+# One translation unit of many lambdas: past the default COFF section count.
+if(MINGW)
+  target_compile_options(gui_backend_tests PRIVATE -Wa,-mbig-obj)
+endif()
+
 # Monitor (H2d): pure rules, the view, groups on vdev, the page and the plot item.
 qt_add_executable(gui_monitor_tests test_monitor.cpp test_support.hpp)
 set_target_properties(gui_monitor_tests PROPERTIES WIN32_EXECUTABLE FALSE)
@@ -38,12 +43,9 @@ set_target_properties(gui_tune_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_link_libraries(gui_tune_tests PRIVATE drivelink_gui_test_paths)
 target_link_libraries(gui_tune_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test)
 add_dependencies(gui_tune_tests drivelink-vdev)
-
-# These large QtTest translation units exceed the default COFF section count.
+# Past the default COFF section count too, with the Shell helpers of test_support.hpp.
 if(MINGW)
-  foreach(target IN ITEMS gui_backend_tests gui_tune_tests)
-    target_compile_options(${target} PRIVATE -Wa,-mbig-obj)
-  endforeach()
+  target_compile_options(gui_tune_tests PRIVATE -Wa,-mbig-obj)
 endif()
 
 # Custom panels (H2f): the generic panel surface and the IMU calibration

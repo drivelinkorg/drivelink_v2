@@ -6,14 +6,15 @@ Use the host superbuild for builds and the published guide for operator workflow
 
 | Area | QML entry | C++ owner | CTest |
 |---|---|---|---|
-| Shell, direct connection, Device and faults | [Shell](app/Shell.qml), [Connect](app/ConnectPage.qml), [Device](app/DevicePage.qml) | [Connection](backend/connection.cpp), [device models](backend/device_models.cpp), [safety keys](backend/safety_keys.cpp) | `gui-backend` |
+| Shell, direct connection, Device and faults | [Shell](app/Shell.qml), [Connect](app/ConnectPage.qml), [Device](app/DevicePage.qml), [popover](app/Popover.qml), [callout](app/Callout.qml) | [Connection](backend/connection.cpp), [device models](backend/device_models.cpp), [safety keys](backend/safety_keys.cpp) | `gui-backend` |
 | Agent connection and lease | [Agent tab](app/AgentTab.qml), [lease dialogs](app/LeaseDialogs.qml) | [Remote connection](backend/connection_remote.cpp), [remote state](backend/remote_model.cpp) | `gui-remote` |
 | Firmware update | [OTA dialog](app/OtaDialog.qml) | [OTA connection](backend/connection_ota.cpp), [OTA model](backend/ota_model.cpp) | `gui-backend` |
 | Layout, live values and actions | [Layout](app/LayoutPage.qml), [action row](app/ActionRow.qml) | [Layout operations](backend/connection_layout.cpp), [live operations](backend/connection_live.cpp) | `gui-backend`, QML layout tests |
-| Monitoring and manual command | [Monitor](app/MonitorPage.qml), [command control](style/DLCommandControl.qml) | [Monitor connection](backend/connection_monitor.cpp), [command planning](backend/command_model.cpp), [plot rendering](app/plot_item.cpp) | `gui-monitor` |
-| Tune and plant identification | [Tune](app/TunePage.qml), [identification cards](app/IdentifyCards.qml) | [Tune operations](backend/connection_tune.cpp), [session files](backend/tune_session.cpp), [identification](backend/identify_model.cpp) | `gui-tune` |
+| Monitoring and manual command | [Monitor](app/MonitorPage.qml), [command control](style/DLCommandControl.qml), [plot area](app/PlotArea.qml) | [Monitor connection](backend/connection_monitor.cpp), [command planning](backend/command_model.cpp), [plot rendering](app/plot_item.cpp) | `gui-monitor` |
+| Tune and plant identification | [Tune](app/TunePage.qml), [identification cards](app/IdentifyCards.qml), [plot legend](app/PlotLegend.qml), [time axis](app/PlotTimeAxis.qml), [cut markers](app/PlotCutMarkers.qml) | [Tune operations](backend/connection_tune.cpp), [session files](backend/tune_session.cpp), [identification](backend/identify_model.cpp) | `gui-tune` |
 | Module panels | Layout panel tab | [Panel registration](modules/register.cpp), [BNO055 panel](modules/imu.bno055/README.md) | `gui-panels` |
 | Settings and components | [Settings](app/SettingsPage.qml), [gallery](gallery/Gallery.qml) | [Settings storage](backend/app_settings.cpp), [style registration](style/style.cpp) | `gui-settings`, QML component tests |
+| Shared model and test code | — | [List-model bases](backend/rows.hpp), [snapshot lookups](backend/snapshot_util.hpp), [subscription-slot rules](backend/connection_internal.hpp) | [Test helpers](tests/test_support.hpp) for every C++ GUI test |
 
 ## Workflow boundaries
 

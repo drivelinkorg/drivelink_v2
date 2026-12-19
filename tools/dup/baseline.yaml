@@ -760,8 +760,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/components/core/src/group_service.cpp, lines: [134, 139]}
-      - {file: firmware/components/core/src/group_service.cpp, lines: [201, 206]}
+      - {file: firmware/components/core/src/group_service.cpp, lines: [141, 146]}
+      - {file: firmware/components/core/src/group_service.cpp, lines: [208, 213]}
     keys:
       - {key: "e2baea915d0460ce", places: [0, 1]}
     category: coincidental
@@ -769,7 +769,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/components/core/src/group_service.cpp, lines: [171, 176]}
+      - {file: firmware/components/core/src/group_service.cpp, lines: [178, 183]}
       - {file: firmware/components/core/src/testgen_service.cpp, lines: [142, 145]}
     keys:
       - {key: "ed9f9086da122935", places: [0, 1]}
@@ -2968,11 +2968,11 @@ groups:
     tokens: 50
     places:
       - {file: firmware/test/native/tests/fake_servo_hw.hpp, lines: [43, 47]}
-      - {file: host/gui/backend/connection_internal.hpp, lines: [67, 75]}
+      - {file: host/gui/backend/connection_internal.hpp, lines: [97, 105]}
     keys:
       - {key: "2d49cd462026d3cf", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Atomic counters in a firmware test fake and in the GUI connection context: unrelated code with the same shape."
   - kind: renamed
     tokens: 130
     places:
@@ -3511,7 +3511,7 @@ groups:
     tokens: 82
     places:
       - {file: firmware/test/native/tests/test_core_capture.cpp, lines: [23, 32]}
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [15, 23]}
+      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [16, 24]}
     keys:
       - {key: "5d7c7aa87604885f", places: [0, 1]}
     category: existing
@@ -3528,8 +3528,8 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [272, 276]}
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [301, 305]}
+      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [322, 326]}
+      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [351, 355]}
     keys:
       - {key: "7b158a56a671156c", places: [0, 1]}
     category: existing
@@ -3804,8 +3804,8 @@ groups:
     keys:
       - {key: "7a97d278ca6a96a3", places: [0, 2]}
       - {key: "952fa45bfa6af4fb", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 60
     places:
@@ -3825,8 +3825,8 @@ groups:
       - {key: "b2abe48e60c2b804", places: [0, 1]}
       - {key: "cd72bead61dbde19", places: [0, 6]}
       - {key: "d8faddde84077115", places: [2, 5]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 62
     places:
@@ -3854,8 +3854,8 @@ groups:
       - {key: "c09430f0f4620729", places: [0, 2]}
       - {key: "d1f7241299bc98dd", places: [0, 5]}
       - {key: "e63bdb4278f6db8e", places: [0, 7]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 51
     places:
@@ -5747,22 +5747,13 @@ groups:
     category: disproportionate-cost
     reason: "Both build the IPv4 mDNS multicast address; sharing it would put platform socket types in libdrivelink's public API for a five-line helper that the agent's responder and the library's browser each keep private."
   - kind: renamed
-    tokens: 52
-    places:
-      - {file: host/agent/src/mdns.hpp, lines: [1, 14]}
-      - {file: host/gui/backend/live_model.hpp, lines: [1, 16]}
-    keys:
-      - {key: "5e6ed6fe2ee8789a", places: [0, 1]}
-    category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: renamed
     tokens: 54
     places:
       - {file: host/agent/src/mdns.hpp, lines: [6, 15]}
-      - {file: host/gui/tests/test_support.hpp, lines: [8, 17]}
+      - {file: host/gui/tests/test_support.hpp, lines: [10, 19]}
       - {file: host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp, lines: [11, 20]}
     keys:
-      - {key: "ac48f9997593b0a1", places: [0, 1]}
+      - {key: "8361952c056ee04b", places: [0, 1]}
       - {key: "eca249962608b395", places: [0, 2]}
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
@@ -5771,7 +5762,9 @@ groups:
     places:
       - {file: host/agent/src/mdns.hpp, lines: [6, 18]}
       - {file: host/gui/backend/tune_view.hpp, lines: [14, 25]}
+      - {file: host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp, lines: [12, 23]}
     keys:
+      - {key: "9a05446cf968e766", places: [1, 2]}
       - {key: "eed94b6e3546bf34", places: [0, 1]}
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
@@ -5922,32 +5915,14 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 143
-    places:
-      - {file: host/gui/app/AgentTab.qml, lines: [291, 310]}
-      - {file: host/gui/app/OtaDialog.qml, lines: [141, 160]}
-    keys:
-      - {key: "70c126ebf7898e31", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: host/gui/app/AgentTab.qml, lines: [298, 303]}
-      - {file: host/gui/style/DLDialog.qml, lines: [103, 110]}
-    keys:
-      - {key: "71bbb5cabe980701", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 66
     places:
       - {file: host/gui/app/Card.qml, lines: [13, 23]}
       - {file: host/gui/style/DLGainControl.qml, lines: [39, 49]}
     keys:
       - {key: "bee597632074d8a7", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Surface frame properties from Theme (colour, radius, border) and a padded column; each card or panel lays out different content."
   - kind: renamed
     tokens: 60
     places:
@@ -5955,44 +5930,8 @@ groups:
       - {file: host/gui/app/MonitorPage.qml, lines: [46, 57]}
     keys:
       - {key: "9469b86b67f53553", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [25, 31]}
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [163, 169]}
-    keys:
-      - {key: "84e4a9b161f97cdd", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    places:
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [35, 42]}
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [173, 180]}
-    keys:
-      - {key: "a8594448c74c0743", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [37, 44]}
-      - {file: host/gui/app/Shell.qml, lines: [555, 562]}
-    keys:
-      - {key: "ca8236886401c223", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: host/gui/app/DeviceSettingsCard.qml, lines: [106, 113]}
-      - {file: host/gui/app/Shell.qml, lines: [547, 554]}
-    keys:
-      - {key: "c98d61d9a4f7a3bd", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Surface frame properties from Theme (colour, radius, border) and a padded column; each card or panel lays out different content."
   - kind: renamed
     tokens: 51
     places:
@@ -6000,8 +5939,8 @@ groups:
       - {file: host/gui/app/MonitorPage.qml, lines: [496, 505]}
     keys:
       - {key: "e7d89029872f70de", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Surface frame properties from Theme (colour, radius, border) and a padded column; each card or panel lays out different content."
   - kind: renamed
     tokens: 61
     places:
@@ -6009,8 +5948,8 @@ groups:
       - {file: host/gui/app/IdentifyCards.qml, lines: [14, 18]}
     keys:
       - {key: "201fc8ba7a590321", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each page reads the fields of its own backend map as readonly properties; the same names on different objects."
   - kind: renamed
     tokens: 58
     places:
@@ -6018,8 +5957,8 @@ groups:
       - {file: host/gui/app/TunePage.qml, lines: [24, 28]}
     keys:
       - {key: "8dd91490b3096cb8", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each page reads the fields of its own backend map as readonly properties; the same names on different objects."
   - kind: renamed
     tokens: 54
     places:
@@ -6027,8 +5966,8 @@ groups:
       - {file: host/gui/app/IdentifyCards.qml, lines: [315, 322]}
     keys:
       - {key: "d3d493d887ad9045", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Caption texts with their own visibility, text and objectName; a part would take as many properties as it saves lines."
   - kind: renamed
     tokens: 50
     places:
@@ -6036,8 +5975,8 @@ groups:
       - {file: host/gui/app/RemoteCards.qml, lines: [18, 23]}
     keys:
       - {key: "ed7a40510dd5e0e5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each page reads the fields of its own backend map as readonly properties; the same names on different objects."
   - kind: renamed
     tokens: 65
     places:
@@ -6045,71 +5984,17 @@ groups:
       - {file: host/gui/app/MonitorPage.qml, lines: [493, 504]}
     keys:
       - {key: "dbe5fb9747e43ee0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Surface frame properties from Theme (colour, radius, border) and a padded column; each card or panel lays out different content."
   - kind: renamed
-    tokens: 58
+    tokens: 62
     places:
-      - {file: host/gui/app/MonitorPage.qml, lines: [51, 60]}
-      - {file: host/gui/app/Shell.qml, lines: [357, 366]}
+      - {file: host/gui/app/MonitorPage.qml, lines: [606, 615]}
+      - {file: host/gui/app/TunePage.qml, lines: [981, 989]}
     keys:
-      - {key: "7cf8ab240b2dea03", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 76
-    places:
-      - {file: host/gui/app/MonitorPage.qml, lines: [607, 616]}
-      - {file: host/gui/app/TunePage.qml, lines: [1005, 1013]}
-    keys:
-      - {key: "16da765dce1d3f10", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 85
-    places:
-      - {file: host/gui/app/MonitorPage.qml, lines: [674, 692]}
-      - {file: host/gui/app/TunePage.qml, lines: [1050, 1067]}
-    keys:
-      - {key: "d0f03febc35c145b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 72
-    places:
-      - {file: host/gui/app/MonitorPage.qml, lines: [681, 690]}
-      - {file: host/gui/app/TunePage.qml, lines: [1192, 1201]}
-    keys:
-      - {key: "48c4c4e3dbd6c15d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 71
-    places:
-      - {file: host/gui/app/MonitorPage.qml, lines: [699, 708]}
-      - {file: host/gui/app/TunePage.qml, lines: [1205, 1214]}
-    keys:
-      - {key: "42abaceb4ccfbd25", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 95
-    places:
-      - {file: host/gui/app/Shell.qml, lines: [351, 366]}
-      - {file: host/gui/app/Shell.qml, lines: [411, 426]}
-    keys:
-      - {key: "6b11500dd2faf879", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: host/gui/app/Shell.qml, lines: [366, 377]}
-      - {file: host/gui/app/Shell.qml, lines: [426, 437]}
-    keys:
-      - {key: "ce9de118f8058d64", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "34120ef714d335e3", places: [0, 1]}
+    category: coincidental
+    reason: "Each page anchors the shared PlotArea inside its own frame; the anchors are the page's layout."
   - kind: renamed
     tokens: 61
     places:
@@ -6117,17 +6002,17 @@ groups:
       - {file: host/gui/app/TunePage.qml, lines: [35, 39]}
     keys:
       - {key: "858aee67d380029f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each page reads the fields of its own backend map as readonly properties; the same names on different objects."
   - kind: renamed
     tokens: 55
     places:
       - {file: host/gui/app/TunePage.qml, lines: [706, 713]}
-      - {file: host/gui/app/TunePage.qml, lines: [1271, 1278]}
+      - {file: host/gui/app/TunePage.qml, lines: [1125, 1132]}
     keys:
       - {key: "ba1f414e999cd747", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Caption texts with their own visibility, text and objectName; a part would take as many properties as it saves lines."
   - kind: renamed
     tokens: 81
     places:
@@ -6135,44 +6020,8 @@ groups:
       - {file: host/gui/app/TunePage.qml, lines: [790, 799]}
     keys:
       - {key: "6bdb9c3d089e9fac", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 94
-    places:
-      - {file: host/gui/app/TunePage.qml, lines: [989, 999]}
-      - {file: host/gui/app/TunePage.qml, lines: [1124, 1134]}
-    keys:
-      - {key: "830f8debc570c81c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 162
-    places:
-      - {file: host/gui/app/TunePage.qml, lines: [1011, 1031]}
-      - {file: host/gui/app/TunePage.qml, lines: [1147, 1167]}
-    keys:
-      - {key: "1413aa6cbd001b69", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 97
-    places:
-      - {file: host/gui/app/TunePage.qml, lines: [1040, 1055]}
-      - {file: host/gui/app/TunePage.qml, lines: [1176, 1191]}
-    keys:
-      - {key: "0ae0c5b2703928b0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 66
-    places:
-      - {file: host/gui/app/TunePage.qml, lines: [1074, 1080]}
-      - {file: host/gui/app/TunePage.qml, lines: [1208, 1214]}
-    keys:
-      - {key: "0b0c4197613524c2", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two inline boxes (session recovery, open confirmation) with different tone, text and buttons; a part would only wrap a padded Column."
   - kind: renamed
     tokens: 56
     places:
@@ -6180,93 +6029,64 @@ groups:
       - {file: host/gui/backend/command_model.cpp, lines: [176, 181]}
     keys:
       - {key: "55c77267bd523d26", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: host/gui/backend/command_view.cpp, lines: [3, 12]}
-      - {file: host/gui/backend/monitor_model.cpp, lines: [6, 15]}
-    keys:
-      - {key: "195ccff695d15d4e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 92
-    places:
-      - {file: host/gui/backend/command_view.cpp, lines: [12, 18]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [21, 27]}
-    keys:
-      - {key: "66ef1418c63bd85f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 68
-    places:
-      - {file: host/gui/backend/command_view.cpp, lines: [17, 23]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [59, 65]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [129, 135]}
-    keys:
-      - {key: "85d5808c8ee0a54b", places: [1, 2]}
-      - {key: "f10e04cfd15dd757", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two loops over the command inputs that set different flags."
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/backend/command_view.cpp, lines: [36, 44]}
-      - {file: host/gui/backend/command_view.cpp, lines: [37, 45]}
+      - {file: host/gui/backend/command_view.cpp, lines: [29, 37]}
+      - {file: host/gui/backend/command_view.cpp, lines: [30, 38]}
     keys:
       - {key: "08b1437876d48b78", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "A model's data() guard and role switch: the guard is each model's own preamble, kept as it was, and the roles differ."
   - kind: renamed
     tokens: 62
     places:
-      - {file: host/gui/backend/command_view.cpp, lines: [143, 147]}
-      - {file: host/gui/backend/command_view.cpp, lines: [145, 148]}
+      - {file: host/gui/backend/command_view.cpp, lines: [136, 140]}
+      - {file: host/gui/backend/command_view.cpp, lines: [138, 141]}
     keys:
       - {key: "42abaa52516b5e1a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One-line forwarders, each to its own operation."
   - kind: renamed
-    tokens: 84
+    tokens: 85
     places:
-      - {file: host/gui/backend/command_view.hpp, lines: [9, 23]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [18, 32]}
+      - {file: host/gui/backend/command_view.hpp, lines: [10, 22]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [19, 31]}
     keys:
-      - {key: "b0742429547c459e", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "bd19d1730dcbe9a1", places: [0, 1]}
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
-    tokens: 52
+    tokens: 54
     places:
-      - {file: host/gui/backend/command_view.hpp, lines: [18, 23]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [27, 32]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [41, 47]}
+      - {file: host/gui/backend/command_view.hpp, lines: [18, 22]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [27, 31]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [37, 42]}
     keys:
-      - {key: "adbce9fc71f263b4", places: [0, 2]}
-      - {key: "c716c23beb72fa94", places: [1, 2]}
-    category: existing
-    reason: ""
+      - {key: "ae29931676608353", places: [1, 2]}
+      - {key: "c377f52898fd339c", places: [0, 2]}
+    category: coincidental
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
-    tokens: 88
+    tokens: 70
     places:
-      - {file: host/gui/backend/command_view.hpp, lines: [22, 30]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [61, 69]}
+      - {file: host/gui/backend/command_view.hpp, lines: [21, 26]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [52, 57]}
     keys:
-      - {key: "c50f6a58c1abda0f", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "760f0849d9a23eb7", places: [0, 1]}
+    category: coincidental
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
-    tokens: 95
+    tokens: 81
     places:
-      - {file: host/gui/backend/command_view.hpp, lines: [22, 33]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [31, 43]}
+      - {file: host/gui/backend/command_view.hpp, lines: [21, 29]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [30, 39]}
     keys:
-      - {key: "86e24fc06a951df2", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "8c1dd6f8c9d302c0", places: [0, 1]}
+    category: coincidental
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 97
     places:
@@ -6274,8 +6094,8 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [11, 25]}
     keys:
       - {key: "536b29e05c67d315", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 51
     places:
@@ -6283,59 +6103,59 @@ groups:
       - {file: host/ros/drivelink_bringup/src/diagnostics.cpp, lines: [11, 20]}
     keys:
       - {key: "40c06cea0bf6791a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 56
     places:
       - {file: host/gui/backend/connection.cpp, lines: [7, 16]}
-      - {file: host/gui/backend/tune_session.cpp, lines: [3, 12]}
+      - {file: host/gui/backend/remote_model.cpp, lines: [4, 13]}
+      - {file: host/gui/backend/tune_session.cpp, lines: [4, 13]}
     keys:
-      - {key: "703220a10b7e355b", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "703220a10b7e355b", places: [0, 2]}
+      - {key: "d23df3eca6b60a6d", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
-    tokens: 55
+    tokens: 58
     places:
       - {file: host/gui/backend/connection.cpp, lines: [7, 17]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [6, 16]}
       - {file: host/ros/drivelink_hardware/test/test_mapping.cpp, lines: [2, 12]}
     keys:
-      - {key: "1244f178f41c3b3f", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "1244f178f41c3b3f", places: [0, 2]}
+      - {key: "2d7a2e68363ffe91", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
-    tokens: 64
+    tokens: 63
     places:
       - {file: host/gui/backend/connection.cpp, lines: [7, 20]}
-      - {file: host/gui/backend/remote_model.cpp, lines: [4, 17]}
       - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [15, 29]}
       - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [37, 50]}
     keys:
-      - {key: "912cec5f6fb91687", places: [0, 1]}
-      - {key: "9302fbf343f9f5fe", places: [0, 2]}
-      - {key: "e7419d6251432123", places: [0, 3]}
-    category: existing
-    reason: ""
+      - {key: "9302fbf343f9f5fe", places: [0, 1]}
+      - {key: "e7419d6251432123", places: [0, 2]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
-    tokens: 59
+    tokens: 56
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [8, 21]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [5, 18]}
+      - {file: host/gui/backend/connection.cpp, lines: [9, 21]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [7, 19]}
     keys:
-      - {key: "d230253b58b66349", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "9a1da043c95ca1da", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
-    tokens: 73
+    tokens: 68
     places:
       - {file: host/gui/backend/connection.cpp, lines: [9, 26]}
-      - {file: host/gui/backend/remote_model.cpp, lines: [6, 20]}
-      - {file: host/gui/backend/tune_session.cpp, lines: [3, 17]}
+      - {file: host/gui/backend/remote_model.cpp, lines: [4, 18]}
     keys:
-      - {key: "3ecb8ae0f4b9799a", places: [0, 2]}
-      - {key: "5ac3711bee639db2", places: [1, 2]}
-    category: existing
-    reason: ""
+      - {key: "0c1735080f4e3a8a", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 53
     places:
@@ -6343,80 +6163,71 @@ groups:
       - {file: host/gui/style/style.cpp, lines: [3, 15]}
     keys:
       - {key: "51493b9cf401ec6e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 62
     places:
       - {file: host/gui/backend/connection.cpp, lines: [546, 550]}
-      - {file: host/gui/backend/connection.cpp, lines: [703, 708]}
+      - {file: host/gui/backend/connection.cpp, lines: [698, 703]}
     keys:
       - {key: "680de3ace2eddc6f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 64
+    category: disproportionate-cost
+    reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
+  - kind: renamed
+    tokens: 59
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [600, 606]}
-      - {file: host/gui/backend/connection.cpp, lines: [731, 737]}
+      - {file: host/gui/backend/connection.cpp, lines: [601, 605]}
+      - {file: host/gui/backend/connection.cpp, lines: [727, 732]}
     keys:
-      - {key: "eea24c05e87d139e", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "9f38b5822308adf1", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [697, 702]}
-      - {file: host/gui/backend/connection.cpp, lines: [818, 823]}
+      - {file: host/gui/backend/connection.cpp, lines: [692, 697]}
+      - {file: host/gui/backend/connection.cpp, lines: [811, 816]}
     keys:
       - {key: "c076fa4f5e271bc1", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
   - kind: renamed
     tokens: 84
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [917, 921]}
+      - {file: host/gui/backend/connection.cpp, lines: [910, 914]}
       - {file: host/gui/backend/connection_ota.cpp, lines: [100, 106]}
     keys:
       - {key: "c8b6583244f8af46", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: exact
     tokens: 51
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [965, 969]}
-      - {file: host/gui/backend/connection_tune.cpp, lines: [460, 463]}
+      - {file: host/gui/backend/connection.cpp, lines: [958, 962]}
+      - {file: host/gui/backend/connection_tune.cpp, lines: [454, 457]}
     keys:
       - {key: "d5a058016425238f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: renamed
     tokens: 93
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [1275, 1282]}
-      - {file: host/gui/backend/connection.cpp, lines: [1277, 1283]}
+      - {file: host/gui/backend/connection.cpp, lines: [1268, 1275]}
+      - {file: host/gui/backend/connection.cpp, lines: [1270, 1276]}
     keys:
       - {key: "166fd866c8b92405", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One-line forwarders, each to its own operation."
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [1450, 1455]}
-      - {file: host/gui/backend/connection.cpp, lines: [1468, 1473]}
+      - {file: host/gui/backend/connection.cpp, lines: [1443, 1448]}
+      - {file: host/gui/backend/connection.cpp, lines: [1461, 1466]}
     keys:
       - {key: "37f467c8d4783f33", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 60
-    places:
-      - {file: host/gui/backend/connection.cpp, lines: [1566, 1571]}
-      - {file: host/gui/backend/connection.cpp, lines: [1581, 1587]}
-    keys:
-      - {key: "03883f734ccc60e3", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Reports the running and the next link settings field by field; the fields are the protocol's."
   - kind: renamed
     tokens: 53
     places:
@@ -6424,8 +6235,17 @@ groups:
       - {file: host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp, lines: [10, 18]}
     keys:
       - {key: "6e45b64f6eb479bd", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+  - kind: renamed
+    tokens: 50
+    places:
+      - {file: host/gui/backend/connection.hpp, lines: [13, 22]}
+      - {file: host/gui/backend/live_model.hpp, lines: [9, 18]}
+    keys:
+      - {key: "9438753b120fb071", places: [0, 1]}
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 53
     places:
@@ -6433,8 +6253,8 @@ groups:
       - {file: host/gui/backend/connection.hpp, lines: [37, 43]}
     keys:
       - {key: "014d159e23bb50b9", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
     tokens: 60
     places:
@@ -6442,17 +6262,17 @@ groups:
       - {file: host/gui/backend/connection.hpp, lines: [30, 36]}
     keys:
       - {key: "c8b22293d8494dbf", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
     tokens: 57
     places:
       - {file: host/gui/backend/connection.hpp, lines: [98, 117]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [94, 105]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [84, 95]}
     keys:
       - {key: "5a54d3778b8ca9fe", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
     tokens: 53
     places:
@@ -6460,8 +6280,8 @@ groups:
       - {file: host/gui/backend/connection.hpp, lines: [139, 145]}
     keys:
       - {key: "dd35496c652ab8bb", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
     tokens: 61
     places:
@@ -6469,8 +6289,8 @@ groups:
       - {file: host/gui/backend/connection.hpp, lines: [132, 138]}
     keys:
       - {key: "ea7ef71a7eec33b7", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
     tokens: 50
     places:
@@ -6478,8 +6298,8 @@ groups:
       - {file: host/gui/backend/connection.hpp, lines: [282, 290]}
     keys:
       - {key: "33d5f6a017f4581c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
     tokens: 63
     places:
@@ -6487,8 +6307,8 @@ groups:
       - {file: host/gui/backend/connection.hpp, lines: [206, 217]}
     keys:
       - {key: "3af4d6980f791fa1", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
     tokens: 78
     places:
@@ -6498,8 +6318,8 @@ groups:
     keys:
       - {key: "043ddfc6aba955c7", places: [0, 1]}
       - {key: "cbedd9f747a62e07", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
     tokens: 50
     places:
@@ -6507,8 +6327,8 @@ groups:
       - {file: host/gui/backend/connection.hpp, lines: [261, 266]}
     keys:
       - {key: "fa1b8f1446600cbe", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
     tokens: 60
     places:
@@ -6516,156 +6336,55 @@ groups:
       - {file: host/gui/backend/connection.hpp, lines: [360, 364]}
     keys:
       - {key: "4172f8eb6e351d37", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
-    tokens: 71
+    tokens: 57
     places:
-      - {file: host/gui/backend/connection_internal.hpp, lines: [89, 95]}
-      - {file: host/gui/backend/connection_internal.hpp, lines: [94, 100]}
+      - {file: host/gui/backend/connection_layout.cpp, lines: [7, 13]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [3, 9]}
+      - {file: host/gui/backend/monitor_model.cpp, lines: [4, 10]}
     keys:
-      - {key: "4360079c0fa81ac4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 101
-    places:
-      - {file: host/gui/backend/connection_internal.hpp, lines: [122, 126]}
-      - {file: host/gui/backend/connection_internal.hpp, lines: [159, 163]}
-    keys:
-      - {key: "e69703cab5d05c98", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "110b8c5364a5c9b0", places: [0, 1]}
+      - {key: "110b8c5364a5c9b0", places: [0, 2]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/gui/backend/connection_layout.cpp, lines: [7, 12]}
-      - {file: host/gui/backend/layout_model.cpp, lines: [3, 8]}
-      - {file: host/gui/backend/monitor_model.cpp, lines: [4, 9]}
+      - {file: host/gui/backend/connection_layout.cpp, lines: [8, 13]}
       - {file: host/gui/tests/test_tune.cpp, lines: [19, 24]}
     keys:
-      - {key: "3baab5410ee9ee74", places: [0, 1]}
-      - {key: "3baab5410ee9ee74", places: [0, 2]}
-      - {key: "597620dc3300c21f", places: [0, 3]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 150
-    places:
-      - {file: host/gui/backend/connection_layout.cpp, lines: [10, 21]}
-      - {file: host/gui/backend/connection_tune.cpp, lines: [34, 45]}
-    keys:
-      - {key: "c351383cfc64079f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 118
-    places:
-      - {file: host/gui/backend/connection_layout.cpp, lines: [11, 21]}
-      - {file: host/gui/backend/connection_live.cpp, lines: [15, 25]}
-    keys:
-      - {key: "c4341103ed5b49ca", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: host/gui/backend/connection_layout.cpp, lines: [295, 300]}
-      - {file: host/gui/backend/connection_layout.cpp, lines: [306, 311]}
-    keys:
-      - {key: "2e81100d32f7fe2c", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "597620dc3300c21f", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 64
     places:
-      - {file: host/gui/backend/connection_layout.cpp, lines: [374, 379]}
-      - {file: host/gui/backend/connection_tune.cpp, lines: [179, 182]}
+      - {file: host/gui/backend/connection_layout.cpp, lines: [376, 381]}
+      - {file: host/gui/backend/connection_tune.cpp, lines: [175, 178]}
     keys:
       - {key: "91e7422ba491d951", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: host/gui/backend/connection_live.cpp, lines: [26, 30]}
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [22, 25]}
-    keys:
-      - {key: "a2283bf9d6cc8b04", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 85
-    places:
-      - {file: host/gui/backend/connection_live.cpp, lines: [46, 56]}
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [65, 73]}
-    keys:
-      - {key: "5b4a22e68382030e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 83
-    places:
-      - {file: host/gui/backend/connection_live.cpp, lines: [74, 79]}
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [87, 92]}
-    keys:
-      - {key: "b256b02a496efcba", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 50
-    places:
-      - {file: host/gui/backend/connection_live.cpp, lines: [77, 81]}
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [93, 96]}
-    keys:
-      - {key: "9eb21b67e1442081", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 74
-    places:
-      - {file: host/gui/backend/connection_live.cpp, lines: [81, 88]}
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [96, 103]}
-    keys:
-      - {key: "28a31cf7a8de399c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 78
-    places:
-      - {file: host/gui/backend/connection_live.cpp, lines: [134, 140]}
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [165, 172]}
-    keys:
-      - {key: "d2abec338d8b9e58", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: renamed
     tokens: 82
     places:
-      - {file: host/gui/backend/connection_live.cpp, lines: [142, 146]}
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [183, 187]}
+      - {file: host/gui/backend/connection_live.cpp, lines: [97, 101]}
+      - {file: host/gui/backend/connection_monitor.cpp, lines: [131, 135]}
     keys:
       - {key: "3275e37ed5bfe680", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: exact
     tokens: 53
     places:
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [117, 123]}
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [174, 180]}
+      - {file: host/gui/backend/connection_monitor.cpp, lines: [91, 97]}
+      - {file: host/gui/backend/connection_monitor.cpp, lines: [122, 128]}
     keys:
-      - {key: "02fc7093e994f094", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 89
-    places:
-      - {file: host/gui/backend/connection_ota.cpp, lines: [362, 369]}
-      - {file: host/gui/backend/connection_ota.cpp, lines: [370, 376]}
-    keys:
-      - {key: "87d51405385318fe", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "d9be85f25b6a2504", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Two clear passes over owned groups with different records and outcomes; the match and slot rules are already shared in connection_internal.hpp."
   - kind: renamed
     tokens: 92
     places:
@@ -6673,614 +6392,345 @@ groups:
       - {file: host/gui/backend/connection_remote.cpp, lines: [205, 211]}
     keys:
       - {key: "8b4e96eea8de5a67", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: renamed
-    tokens: 71
+    tokens: 56
     places:
-      - {file: host/gui/backend/connection_tune.cpp, lines: [82, 86]}
-      - {file: host/gui/backend/connection_tune.cpp, lines: [93, 98]}
+      - {file: host/gui/backend/connection_tune.cpp, lines: [79, 83]}
+      - {file: host/gui/backend/connection_tune.cpp, lines: [90, 95]}
     keys:
-      - {key: "f7230a060898ea56", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 73
-    places:
-      - {file: host/gui/backend/connection_tune.cpp, lines: [242, 249]}
-      - {file: host/gui/backend/connection_tune.cpp, lines: [265, 271]}
-    keys:
-      - {key: "e8e722760617c50e", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "38c7fc8afa7dd066", places: [0, 1]}
+    category: coincidental
+    reason: "Hook lambdas, each forwarding to its own operation."
   - kind: renamed
     tokens: 81
     places:
-      - {file: host/gui/backend/connection_tune.cpp, lines: [527, 532]}
-      - {file: host/gui/backend/connection_tune.cpp, lines: [725, 733]}
+      - {file: host/gui/backend/connection_tune.cpp, lines: [521, 526]}
+      - {file: host/gui/backend/connection_tune.cpp, lines: [719, 727]}
     keys:
       - {key: "1d23397959d000cd", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
+  - kind: renamed
+    tokens: 54
+    places:
+      - {file: host/gui/backend/device_models.cpp, lines: [2, 9]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [4, 11]}
+    keys:
+      - {key: "0019ad526ca784be", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/gui/backend/device_models.cpp, lines: [2, 8]}
-      - {file: host/gui/backend/layout_model.cpp, lines: [4, 10]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [4, 10]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [14, 20]}
+      - {file: host/gui/backend/device_models.cpp, lines: [3, 9]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [5, 11]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [15, 21]}
     keys:
-      - {key: "5861d23855345c41", places: [0, 3]}
-      - {key: "6a0979a16e7d31fa", places: [0, 2]}
+      - {key: "5861d23855345c41", places: [0, 2]}
       - {key: "a2747ce6e80e7249", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/gui/backend/device_models.cpp, lines: [2, 11]}
-      - {file: host/gui/backend/tune_model.cpp, lines: [4, 13]}
+      - {file: host/gui/backend/device_models.cpp, lines: [3, 12]}
+      - {file: host/gui/backend/tune_model.cpp, lines: [5, 14]}
     keys:
       - {key: "12157fd82fc0d61a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
-    tokens: 59
-    places:
-      - {file: host/gui/backend/device_models.cpp, lines: [3, 14]}
-      - {file: host/gui/backend/layout_model.cpp, lines: [6, 19]}
-    keys:
-      - {key: "4c881f2aa511489c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 59
+    tokens: 54
     places:
       - {file: host/gui/backend/device_models.cpp, lines: [4, 14]}
-      - {file: host/gui/backend/live_model.cpp, lines: [6, 16]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [7, 17]}
     keys:
-      - {key: "d1141725d2e4b390", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "68aae36402c1bff8", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+  - kind: renamed
+    tokens: 54
+    places:
+      - {file: host/gui/backend/device_models.cpp, lines: [5, 15]}
+      - {file: host/gui/backend/live_model.cpp, lines: [7, 17]}
+    keys:
+      - {key: "4f82d28fdb421f24", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 75
     places:
-      - {file: host/gui/backend/device_models.cpp, lines: [174, 179]}
-      - {file: host/gui/backend/device_models.cpp, lines: [223, 228]}
+      - {file: host/gui/backend/device_models.cpp, lines: [175, 180]}
+      - {file: host/gui/backend/device_models.cpp, lines: [224, 229]}
     keys:
       - {key: "7a52baf3a7171d18", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "A model's data() guard and role switch: the guard is each model's own preamble, kept as it was, and the roles differ."
   - kind: renamed
     tokens: 112
     places:
-      - {file: host/gui/backend/device_models.cpp, lines: [176, 181]}
-      - {file: host/gui/backend/layout_model.cpp, lines: [496, 501]}
+      - {file: host/gui/backend/device_models.cpp, lines: [177, 182]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [474, 479]}
     keys:
       - {key: "913ba5dc1adee641", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "A model's data() guard and role switch: the guard is each model's own preamble, kept as it was, and the roles differ."
   - kind: renamed
-    tokens: 74
+    tokens: 58
     places:
-      - {file: host/gui/backend/device_models.cpp, lines: [236, 245]}
-      - {file: host/gui/backend/remote_model.cpp, lines: [239, 248]}
+      - {file: host/gui/backend/device_models.hpp, lines: [29, 35]}
+      - {file: host/gui/backend/layout_model.hpp, lines: [117, 122]}
+      - {file: host/gui/backend/models.hpp, lines: [36, 41]}
     keys:
-      - {key: "ffbe2ebaeb5924b7", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "562f8a59aae360ff", places: [0, 1]}
+      - {key: "be3e96b466d9e0e9", places: [1, 2]}
+      - {key: "e004dc6e4ab71e91", places: [0, 2]}
+    category: coincidental
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
-    tokens: 59
+    tokens: 100
     places:
-      - {file: host/gui/backend/device_models.cpp, lines: [256, 263]}
-      - {file: host/gui/backend/remote_model.cpp, lines: [263, 271]}
+      - {file: host/gui/backend/device_models.hpp, lines: [29, 38]}
+      - {file: host/gui/backend/device_models.hpp, lines: [48, 56]}
+      - {file: host/gui/backend/layout_model.hpp, lines: [93, 101]}
     keys:
-      - {key: "93a4edfb5805e959", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 60
-    places:
-      - {file: host/gui/backend/device_models.cpp, lines: [264, 268]}
-      - {file: host/gui/backend/remote_model.cpp, lines: [272, 276]}
-    keys:
-      - {key: "c882874d1ef55250", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: host/gui/backend/device_models.cpp, lines: [279, 284]}
-      - {file: host/gui/backend/remote_model.cpp, lines: [290, 295]}
-    keys:
-      - {key: "825a7b7bd3effc52", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 67
-    places:
-      - {file: host/gui/backend/device_models.hpp, lines: [21, 30]}
-      - {file: host/gui/backend/layout_model.hpp, lines: [113, 122]}
-      - {file: host/gui/backend/models.hpp, lines: [32, 40]}
-    keys:
-      - {key: "92f217bd359fa464", places: [1, 2]}
-      - {key: "c09e9a0296f68ce1", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 138
-    places:
-      - {file: host/gui/backend/device_models.hpp, lines: [21, 34]}
-      - {file: host/gui/backend/device_models.hpp, lines: [45, 58]}
-    keys:
-      - {key: "80eea513494f6a4f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 140
-    places:
-      - {file: host/gui/backend/device_models.hpp, lines: [21, 35]}
-      - {file: host/gui/backend/layout_model.hpp, lines: [88, 103]}
-    keys:
-      - {key: "f0c6ccc2a41aa912", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 96
-    places:
-      - {file: host/gui/backend/device_models.hpp, lines: [29, 34]}
-      - {file: host/gui/backend/layout_model.hpp, lines: [122, 129]}
-      - {file: host/gui/backend/live_model.hpp, lines: [110, 114]}
-      - {file: host/gui/backend/models.hpp, lines: [39, 44]}
-    keys:
-      - {key: "13e31ae0b0ffeb24", places: [0, 2]}
-      - {key: "42461fc69a41a0c0", places: [0, 1]}
-      - {key: "4b300d1b7f61ade9", places: [1, 3]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 93
-    places:
-      - {file: host/gui/backend/identify_model.cpp, lines: [11, 16]}
-      - {file: host/gui/backend/live_model.cpp, lines: [15, 20]}
-      - {file: host/gui/backend/monitor_model.cpp, lines: [14, 19]}
-    keys:
-      - {key: "d92567557588b130", places: [0, 1]}
-      - {key: "d92567557588b130", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 91
-    places:
-      - {file: host/gui/backend/identify_model.cpp, lines: [12, 16]}
-      - {file: host/gui/backend/tune_model.cpp, lines: [15, 19]}
-    keys:
-      - {key: "5fa48f54cfc4cc49", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: host/gui/backend/identify_model.cpp, lines: [15, 20]}
-      - {file: host/gui/backend/tune_model.cpp, lines: [24, 29]}
-    keys:
-      - {key: "32d8fb5ad4356bee", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: host/gui/backend/identify_model.cpp, lines: [22, 27]}
-      - {file: host/gui/backend/identify_model.cpp, lines: [54, 59]}
-    keys:
-      - {key: "61f256aff7ced27c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 64
-    places:
-      - {file: host/gui/backend/identify_model.cpp, lines: [28, 32]}
-      - {file: host/gui/backend/tune_model.cpp, lines: [68, 72]}
-    keys:
-      - {key: "da94812062218f64", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: host/gui/backend/identify_model.cpp, lines: [53, 59]}
-      - {file: host/gui/backend/identify_model.cpp, lines: [95, 100]}
-    keys:
-      - {key: "5dd07954aa1fb735", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "2fb644ff34288474", places: [1, 2]}
+      - {key: "d05c5ecc1a39ed51", places: [0, 1]}
+    category: coincidental
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 63
     places:
-      - {file: host/gui/backend/identify_model.cpp, lines: [57, 62]}
-      - {file: host/gui/backend/live_model.cpp, lines: [277, 282]}
+      - {file: host/gui/backend/device_models.hpp, lines: [34, 38]}
+      - {file: host/gui/backend/layout_model.hpp, lines: [122, 128]}
+      - {file: host/gui/backend/models.hpp, lines: [40, 44]}
     keys:
-      - {key: "1a8204f721fc9d7d", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "2516dbf122377b28", places: [0, 1]}
+      - {key: "37393ea5bb66438d", places: [1, 2]}
+    category: coincidental
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
-    tokens: 59
+    tokens: 53
     places:
-      - {file: host/gui/backend/identify_model.cpp, lines: [77, 81]}
-      - {file: host/gui/backend/layout_model.cpp, lines: [27, 31]}
+      - {file: host/gui/backend/device_models.hpp, lines: [35, 39]}
+      - {file: host/gui/backend/layout_model.hpp, lines: [98, 103]}
     keys:
-      - {key: "85eb04d1d85641b4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 78
-    places:
-      - {file: host/gui/backend/identify_model.cpp, lines: [139, 148]}
-      - {file: host/gui/backend/tune_model.cpp, lines: [236, 244]}
-    keys:
-      - {key: "39eb81cf66efeb77", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [5, 13]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [12, 20]}
-    keys:
-      - {key: "b67dfed397fcb597", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 77
-    places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [31, 38]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [228, 235]}
-    keys:
-      - {key: "47dffe6c7e42413f", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "32b0c234bdf800af", places: [0, 1]}
+    category: coincidental
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [45, 50]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [263, 269]}
+      - {file: host/gui/backend/identify_view.cpp, lines: [51, 56]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [253, 259]}
     keys:
       - {key: "4c78fc3674c89b9f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 75
-    places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [134, 142]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [315, 323]}
-    keys:
-      - {key: "735e3b83c38fa0bc", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "IdentifyView and TuneView each check their own controller and capture setup; the shared lookups are already in tune_model (findController, fitCapture)."
   - kind: renamed
     tokens: 75
     places:
       - {file: host/gui/backend/identify_view.cpp, lines: [191, 196]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [389, 394]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [373, 378]}
     keys:
       - {key: "d048aac80655f699", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 59
-    places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [286, 291]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [1470, 1475]}
-    keys:
-      - {key: "b21ba20523cbf9c8", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 84
-    places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [347, 352]}
-      - {file: host/gui/backend/identify_view.cpp, lines: [357, 362]}
-    keys:
-      - {key: "bbd6cf95c45f1792", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "IdentifyView and TuneView each check their own controller and capture setup; the shared lookups are already in tune_model (findController, fitCapture)."
   - kind: renamed
     tokens: 56
     places:
-      - {file: host/gui/backend/identify_view.hpp, lines: [66, 73]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [131, 139]}
+      - {file: host/gui/backend/identify_view.hpp, lines: [71, 78]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [121, 129]}
     keys:
       - {key: "efd6ae4459ea5288", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 82
     places:
-      - {file: host/gui/backend/identify_view.hpp, lines: [85, 94]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [154, 163]}
+      - {file: host/gui/backend/identify_view.hpp, lines: [90, 99]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [144, 153]}
     keys:
       - {key: "05ba5f4e44f215d0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
-    tokens: 59
+    tokens: 62
     places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [3, 9]}
-      - {file: host/gui/backend/monitor_model.cpp, lines: [4, 10]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [3, 10]}
+      - {file: host/gui/backend/monitor_model.cpp, lines: [4, 11]}
     keys:
-      - {key: "63fd96032629babd", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "659c44c26d4389f3", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 69
     places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [3, 11]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [4, 12]}
       - {file: host/gui/tests/test_tune.cpp, lines: [19, 27]}
     keys:
       - {key: "6a7277efcc22388a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 56
     places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [4, 11]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [4, 11]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [14, 21]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [5, 12]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [5, 12]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [15, 22]}
     keys:
       - {key: "2a7b07e25011b75a", places: [0, 1]}
       - {key: "bb7bcddfa0ab7da6", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [30, 35]}
-      - {file: host/gui/backend/live_model.cpp, lines: [17, 21]}
-    keys:
-      - {key: "663a4449dd6afd35", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [43, 49]}
-      - {file: host/gui/backend/live_model.cpp, lines: [32, 38]}
-    keys:
-      - {key: "57672d88ae94115c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [151, 156]}
-      - {file: host/libdrivelink/src/config.cpp, lines: [43, 50]}
-    keys:
-      - {key: "0f39767f457f4cab", places: [0, 1]}
     category: coincidental
-    reason: "Map lookups that return a pointer or null, over different maps."
-  - kind: renamed
-    tokens: 65
-    places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [151, 157]}
-      - {file: host/gui/backend/layout_model.cpp, lines: [155, 160]}
-    keys:
-      - {key: "3323ee265238178d", places: [0, 1]}
-    category: existing
-    reason: ""
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [242, 246]}
-      - {file: host/gui/backend/layout_model.cpp, lines: [282, 286]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [220, 224]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [260, 264]}
     keys:
       - {key: "509a6a8edf11d8d5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Two passes over the same snapshot data that collect different things."
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [407, 411]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [385, 389]}
       - {file: host/gui/backend/models.cpp, lines: [147, 151]}
     keys:
       - {key: "e2bb1ecad9615c99", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "A model's data() guard and role switch: the guard is each model's own preamble, kept as it was, and the roles differ."
   - kind: renamed
     tokens: 91
     places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [407, 413]}
-      - {file: host/gui/backend/layout_model.cpp, lines: [493, 499]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [385, 391]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [471, 477]}
     keys:
       - {key: "562ad1b5cbfcb8bb", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "A model's data() guard and role switch: the guard is each model's own preamble, kept as it was, and the roles differ."
   - kind: renamed
     tokens: 107
     places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [499, 503]}
-      - {file: host/gui/backend/layout_model.cpp, lines: [499, 504]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [477, 481]}
+      - {file: host/gui/backend/layout_model.cpp, lines: [477, 482]}
     keys:
       - {key: "f2a3983d44de878d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 136
-    places:
-      - {file: host/gui/backend/layout_model.cpp, lines: [559, 568]}
-      - {file: host/gui/backend/layout_model.cpp, lines: [603, 612]}
-    keys:
-      - {key: "d71273496f7e1822", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: host/gui/backend/layout_model.hpp, lines: [88, 96]}
-      - {file: host/gui/backend/models.hpp, lines: [15, 21]}
-    keys:
-      - {key: "cceaf40b904d2d99", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    places:
-      - {file: host/gui/backend/layout_model.hpp, lines: [88, 97]}
-      - {file: host/gui/backend/live_model.hpp, lines: [100, 110]}
-    keys:
-      - {key: "7c3dabe5b753a054", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "A model's data() guard and role switch: the guard is each model's own preamble, kept as it was, and the roles differ."
   - kind: renamed
     tokens: 61
     places:
-      - {file: host/gui/backend/live_model.cpp, lines: [5, 14]}
-      - {file: host/gui/backend/monitor_model.cpp, lines: [5, 14]}
+      - {file: host/gui/backend/live_model.cpp, lines: [6, 15]}
+      - {file: host/gui/backend/monitor_model.cpp, lines: [6, 15]}
     keys:
       - {key: "4bcc5635aad5877e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 94
-    places:
-      - {file: host/gui/backend/live_model.cpp, lines: [14, 20]}
-      - {file: host/gui/backend/monitor_model.cpp, lines: [13, 19]}
-    keys:
-      - {key: "f00621d3bd33cd4c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: exact
     tokens: 55
     places:
-      - {file: host/gui/backend/live_model.cpp, lines: [111, 115]}
-      - {file: host/gui/backend/live_model.cpp, lines: [126, 129]}
+      - {file: host/gui/backend/live_model.cpp, lines: [98, 102]}
+      - {file: host/gui/backend/live_model.cpp, lines: [113, 116]}
     keys:
       - {key: "850dab88d4ace0de", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 76
-    places:
-      - {file: host/gui/backend/remote_model.cpp, lines: [3, 14]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [4, 15]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [20, 31]}
-    keys:
-      - {key: "37294385a2bb9331", places: [1, 2]}
-      - {key: "38e6b0c55564a70b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: host/gui/backend/remote_model.cpp, lines: [10, 20]}
-      - {file: host/gui/backend/tune_model.cpp, lines: [5, 15]}
-      - {file: host/gui/backend/tune_session.cpp, lines: [7, 17]}
-    keys:
-      - {key: "033ba096396b6180", places: [0, 1]}
-      - {key: "458a1a172d1ead75", places: [1, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: host/gui/backend/tune_session.cpp, lines: [62, 67]}
-      - {file: host/gui/backend/tune_session.cpp, lines: [72, 77]}
-    keys:
-      - {key: "ce919ef7ca444a84", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Two passes over the same snapshot data that collect different things."
   - kind: renamed
     tokens: 71
     places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [4, 14]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [14, 24]}
+      - {file: host/gui/backend/remote_model.cpp, lines: [3, 13]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [5, 15]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [15, 25]}
     keys:
-      - {key: "4721429bc01c168a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 64
-    places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [69, 73]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [137, 142]}
-    keys:
-      - {key: "edda1745a6683ba3", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [904, 908]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [944, 948]}
-    keys:
-      - {key: "b5a9cd26131b95d9", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 76
-    places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [1337, 1342]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [1342, 1348]}
-    keys:
-      - {key: "8bfd497bf448d8cb", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: host/gui/backend/tune_view.hpp, lines: [13, 22]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [14, 23]}
-    keys:
-      - {key: "691ad13fb7bc10f2", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: host/gui/backend/tune_view.hpp, lines: [13, 23]}
-      - {file: host/gui/tests/test_support.hpp, lines: [8, 18]}
-      - {file: host/gui/tests/test_support.hpp, lines: [9, 19]}
-      - {file: host/gui/tests/test_support.hpp, lines: [10, 20]}
-      - {file: host/gui/tests/test_support.hpp, lines: [11, 21]}
-      - {file: host/gui/tests/test_support.hpp, lines: [12, 22]}
-      - {file: host/gui/tests/test_support.hpp, lines: [13, 23]}
-      - {file: host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp, lines: [11, 21]}
-    keys:
-      - {key: "3c007aa9768fa69d", places: [0, 6]}
-      - {key: "3e3e60cf4f5f879e", places: [0, 1]}
-      - {key: "599cd51996084e98", places: [1, 7]}
-      - {key: "5a824a1163b5a43d", places: [0, 3]}
-      - {key: "5c9db863a6f7c849", places: [0, 2]}
-      - {key: "aa90125450fcb56c", places: [0, 5]}
-      - {key: "c323464a66be3886", places: [0, 4]}
-    category: existing
-    reason: ""
+      - {key: "2ecfb02dea46f497", places: [0, 1]}
+      - {key: "4721429bc01c168a", places: [1, 2]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/gui/backend/tune_view.hpp, lines: [13, 25]}
-      - {file: host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp, lines: [11, 23]}
+      - {file: host/gui/backend/remote_model.cpp, lines: [4, 15]}
+      - {file: host/gui/backend/tune_session.cpp, lines: [4, 15]}
     keys:
-      - {key: "8460c839535e2841", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "88901e046cc6b1d1", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
-    tokens: 118
+    tokens: 53
     places:
-      - {file: host/gui/backend/tune_view.hpp, lines: [31, 46]}
-      - {file: host/gui/backend/tune_view.hpp, lines: [46, 61]}
+      - {file: host/gui/backend/tune_model.cpp, lines: [6, 16]}
+      - {file: host/gui/backend/tune_session.cpp, lines: [8, 18]}
     keys:
-      - {key: "7c6cb261e6e554db", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "d24f4d5d2fd7bd31", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
-    tokens: 57
+    tokens: 76
     places:
-      - {file: host/gui/modules/imu.bno055/calibration_qml.cpp, lines: [156, 161]}
-      - {file: host/gui/modules/imu.bno055/calibration_qml.cpp, lines: [159, 164]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [5, 16]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [20, 31]}
     keys:
-      - {key: "cd7a463ac2fdb531", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "37294385a2bb9331", places: [0, 1]}
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+  - kind: renamed
+    tokens: 59
+    places:
+      - {file: host/gui/backend/tune_view.cpp, lines: [53, 59]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [123, 129]}
+    keys:
+      - {key: "85d5808c8ee0a54b", places: [0, 1]}
+    category: coincidental
+    reason: "A model's data() guard and role switch: the guard is each model's own preamble, kept as it was, and the roles differ."
+  - kind: renamed
+    tokens: 64
+    places:
+      - {file: host/gui/backend/tune_view.cpp, lines: [63, 67]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [131, 136]}
+    keys:
+      - {key: "edda1745a6683ba3", places: [0, 1]}
+    category: coincidental
+    reason: "A model's data() guard and role switch: the guard is each model's own preamble, kept as it was, and the roles differ."
+  - kind: renamed
+    tokens: 52
+    places:
+      - {file: host/gui/backend/tune_view.cpp, lines: [888, 892]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [928, 932]}
+    keys:
+      - {key: "b5a9cd26131b95d9", places: [0, 1]}
+    category: coincidental
+    reason: "Short sequences in TuneView with different fields and checks; a helper would take as many arguments as it saves."
+  - kind: renamed
+    tokens: 76
+    places:
+      - {file: host/gui/backend/tune_view.cpp, lines: [1321, 1326]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [1326, 1332]}
+    keys:
+      - {key: "8bfd497bf448d8cb", places: [0, 1]}
+    category: coincidental
+    reason: "Short sequences in TuneView with different fields and checks; a helper would take as many arguments as it saves."
+  - kind: renamed
+    tokens: 50
+    places:
+      - {file: host/gui/backend/tune_view.hpp, lines: [14, 23]}
+      - {file: host/gui/tests/test_support.hpp, lines: [11, 20]}
+    keys:
+      - {key: "400bb4d9b0ea7852", places: [0, 1]}
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 102
+    places:
+      - {file: host/gui/backend/tune_view.hpp, lines: [30, 41]}
+      - {file: host/gui/backend/tune_view.hpp, lines: [41, 52]}
+    keys:
+      - {key: "3d25d59d086a7c4d", places: [0, 1]}
+    category: coincidental
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 64
     places:
@@ -7288,53 +6738,8 @@ groups:
       - {file: host/gui/modules/imu.bno055/calibration_qml.hpp, lines: [26, 33]}
     keys:
       - {key: "5233a616d3e12946", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: host/gui/style/DLArmButton.qml, lines: [123, 134]}
-      - {file: host/gui/style/DLButton.qml, lines: [72, 83]}
-    keys:
-      - {key: "d6bdb64594c2fb74", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: host/gui/style/DLArmButton.qml, lines: [123, 135]}
-      - {file: host/gui/style/DLLeaseChip.qml, lines: [67, 79]}
-    keys:
-      - {key: "3b4282bb0e668967", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 70
-    places:
-      - {file: host/gui/style/DLButton.qml, lines: [74, 89]}
-      - {file: host/gui/style/DLIconButton.qml, lines: [39, 54]}
-    keys:
-      - {key: "0bdd4e967af06811", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 72
-    places:
-      - {file: host/gui/style/DLComboBox.qml, lines: [33, 48]}
-      - {file: host/gui/style/DLRefPicker.qml, lines: [66, 81]}
-    keys:
-      - {key: "e7e5bcdc23371b67", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 60
-    places:
-      - {file: host/gui/style/DLComboBox.qml, lines: [71, 85]}
-      - {file: host/gui/style/DLRefPicker.qml, lines: [134, 148]}
-    keys:
-      - {key: "dd8cdf85043edfcc", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Paired declarations of each type's toVariant and From conversion."
   - kind: renamed
     tokens: 59
     places:
@@ -7342,8 +6747,8 @@ groups:
       - {file: host/gui/tests/remote_scenarios.py, lines: [126, 134]}
     keys:
       - {key: "a90fd48ac89f8235", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The screenshot scripts each start their own threads and vdev processes, with the waits their scenario needs; each script runs alone, so they share no module."
   - kind: renamed
     tokens: 56
     places:
@@ -7351,8 +6756,8 @@ groups:
       - {file: host/gui/tests/scenarios.py, lines: [179, 186]}
     keys:
       - {key: "70c19f975ac17979", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "The screenshot scripts each start their own threads and vdev processes, with the waits their scenario needs; each script runs alone, so they share no module."
   - kind: renamed
     tokens: 54
     places:
@@ -7360,8 +6765,8 @@ groups:
       - {file: host/gui/tests/scenarios.py, lines: [204, 210]}
     keys:
       - {key: "0ff288f606e44c8e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Two provisioning passes of the scenario script (before and after the layout fixtures); each keeps its own commands and comment."
   - kind: renamed
     tokens: 73
     places:
@@ -7380,8 +6785,8 @@ groups:
     keys:
       - {key: "526d1b4e51ecc672", places: [0, 2]}
       - {key: "fbf5952a1c5f76cb", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 82
     places:
@@ -7389,8 +6794,8 @@ groups:
       - {file: host/gui/tests/test_panels.cpp, lines: [13, 30]}
     keys:
       - {key: "762d2534ba5c31f0", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 73
     places:
@@ -7398,8 +6803,8 @@ groups:
       - {file: host/gui/tests/test_tune.cpp, lines: [22, 37]}
     keys:
       - {key: "6647d3ef4a1e9f5a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 56
     places:
@@ -7407,8 +6812,8 @@ groups:
       - {file: host/gui/tests/test_settings.cpp, lines: [8, 20]}
     keys:
       - {key: "2641a1900cfdbd65", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 57
     places:
@@ -7422,11 +6827,11 @@ groups:
     tokens: 58
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [24, 36]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [15, 27]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [16, 28]}
     keys:
       - {key: "7c94bda7f86a3d48", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: exact
     tokens: 75
     places:
@@ -7434,444 +6839,277 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [406, 410]}
     keys:
       - {key: "488442ff70cd379f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [545, 549]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2173, 2177]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [663, 667]}
-    keys:
-      - {key: "3e99544507e89e11", places: [0, 1]}
-      - {key: "d5f73e7a64ce6588", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 171
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [555, 565]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [332, 342]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [552, 562]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [438, 448]}
     keys:
       - {key: "8cab44e2c35fe1dc", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 78
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [667, 671]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [419, 423]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [664, 668]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [525, 529]}
     keys:
       - {key: "6b03aa264767eb47", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 82
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [841, 847]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [856, 862]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [838, 844]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [853, 859]}
     keys:
       - {key: "030541246a3dd05e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 103
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [871, 880]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1814, 1825]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [868, 877]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1805, 1816]}
     keys:
       - {key: "7420f17276852db6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 61
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [993, 997]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1130, 1134]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [990, 994]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1127, 1131]}
     keys:
       - {key: "c3fa8c4e363e1a69", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1079, 1083]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1279, 1281]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1076, 1080]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1276, 1278]}
     keys:
       - {key: "ea9dd39046d4c603", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 62
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1168, 1172]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1241, 1243]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2274, 2277]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1165, 1169]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1238, 1240]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2229, 2232]}
     keys:
       - {key: "42435019e322f8a5", places: [0, 1]}
-      - {key: "8ce7ed1d9b211698", places: [0, 2]}
-    category: existing
-    reason: ""
+      - {key: "b752c9af35517047", places: [0, 2]}
+    category: test-arrange
+    reason: "Each case connects, arms and waits for its own state before what it checks; reads better inline."
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1203, 1208]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1260, 1265]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1200, 1205]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1257, 1262]}
     keys:
       - {key: "c4a02297415d3436", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 98
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1203, 1209]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1224, 1229]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1200, 1206]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1221, 1226]}
     keys:
       - {key: "f670c7ae2b30d1dc", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1204, 1209]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1306, 1311]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1201, 1206]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1303, 1308]}
     keys:
       - {key: "cd9c21971cdbc426", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1391, 1397]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1443, 1449]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1388, 1394]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1446]}
     keys:
       - {key: "ca1d9cdc768a6826", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 105
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1443, 1450]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1475, 1483]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1447]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1472, 1480]}
     keys:
       - {key: "4c733e01a60a731e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 89
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1514, 1528]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1535, 1563]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1511, 1525]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1521, 1549]}
     keys:
       - {key: "9e2b9a4258d51034", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 75
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1515, 1527]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1568, 1579]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1952, 1962]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [882, 898]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [513, 527]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1512, 1524]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1565, 1576]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1943, 1953]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [949, 965]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [505, 519]}
     keys:
       - {key: "414a9d25b4eef7ad", places: [0, 2]}
       - {key: "92db9ab04b64bcc0", places: [0, 3]}
       - {key: "a69068d94b9ab225", places: [2, 4]}
       - {key: "e484eb4eceb0fe03", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1515, 1528]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [1003, 1021]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1691, 1707]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1512, 1525]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [1070, 1088]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1677, 1693]}
     keys:
       - {key: "498e8a81a10f1690", places: [0, 2]}
       - {key: "972f3ae850932d4a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 59
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1522, 1527]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2468, 2473]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1519, 1524]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2412, 2417]}
     keys:
       - {key: "d741e5f2f60df2d5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1523, 1528]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [523, 528]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1520, 1525]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [515, 520]}
     keys:
       - {key: "1019ab772b8a6449", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 56
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1575, 1580]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2469, 2474]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1572, 1577]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2413, 2418]}
     keys:
       - {key: "a425e7635bbf18f5", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1575, 1581]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1958, 1964]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [894, 900]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1572, 1578]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1949, 1955]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [961, 967]}
     keys:
-      - {key: "9fbe6bcdbca7fedf", places: [0, 1]}
+      - {key: "7f7f500ca7ca2e04", places: [0, 1]}
       - {key: "bb381cf8188e92ca", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 127
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1666, 1672]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1966, 1972]}
-    keys:
-      - {key: "0aaa108992aac9dd", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 111
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1667, 1672]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2185, 2190]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [787, 792]}
-    keys:
-      - {key: "6ba631b5ac872665", places: [0, 1]}
-      - {key: "ea7221747ff52e99", places: [0, 2]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 121
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1667, 1674]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2269, 2275]}
-    keys:
-      - {key: "60900395255a61ac", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1693, 1697]}
-      - {file: host/gui/tests/test_remote.cpp, lines: [377, 381]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1684, 1688]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [371, 375]}
     keys:
       - {key: "ae48de50f08bcc90", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1921, 1925]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1929, 1932]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1912, 1916]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1920, 1923]}
     keys:
       - {key: "33a543ec80677fc8", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 139
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1965, 1973]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2341, 2350]}
-    keys:
-      - {key: "5b535560923335c2", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 148
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1965, 1974]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2042, 2051]}
-    keys:
-      - {key: "eeb5a7e57b74355a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2033, 2042]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2163, 2169]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2261, 2267]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2331, 2341]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [835, 843]}
-    keys:
-      - {key: "2fb8cafdf9ed7e4e", places: [2, 4]}
-      - {key: "5d3397c33ce57334", places: [0, 2]}
-      - {key: "627bfb55a802ec6a", places: [0, 1]}
-      - {key: "73c24124e15f4ad0", places: [0, 3]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 95
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2052, 2057]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2194, 2199]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2350, 2356]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [450, 455]}
-    keys:
-      - {key: "607191b6b72ea172", places: [0, 2]}
-      - {key: "7445b53935cf7d8f", places: [0, 1]}
-      - {key: "d8dda31beee6ba6e", places: [0, 3]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2165, 2172]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [428, 437]}
-    keys:
-      - {key: "2a62bcc4edb710f4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 101
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2184, 2191]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [441, 448]}
-    keys:
-      - {key: "69458a85a47dd50f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 100
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2484, 2489]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2493, 2498]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2428, 2433]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2437, 2442]}
     keys:
       - {key: "703278419a104a64", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 69
     places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [15, 29]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [16, 30]}
       - {file: host/gui/tests/test_tune.cpp, lines: [25, 39]}
     keys:
       - {key: "81f2a5ff87d58028", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: exact
     tokens: 52
     places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [36, 40]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [53, 57]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [37, 41]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [84, 88]}
     keys:
       - {key: "051433631a36523e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 78
-    places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [323, 328]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [664, 669]}
-    keys:
-      - {key: "291ffc5c7c213d86", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 104
-    places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [426, 440]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [771, 785]}
-    keys:
-      - {key: "70f1d1e64b716ed1", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
-    tokens: 101
+    tokens: 61
     places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [442, 448]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [787, 793]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [545, 549]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [868, 870]}
     keys:
-      - {key: "56b784364f600162", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [451, 455]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [797, 801]}
-    keys:
-      - {key: "092b9f588c07632f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 133
-    places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [660, 664]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [683, 687]}
-    keys:
-      - {key: "4567f0783f755fa6", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 75
-    places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [667, 671]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [694, 698]}
-    keys:
-      - {key: "2e6e647596315e83", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "c078dfbadb1c1b15", places: [0, 1]}
+    category: test-arrange
+    reason: "Both Shell cases lay out one mock PWM, open the Shell and connect before what they check; the shared parts are already Fixture::configure and ShellWindow."
   - kind: renamed
     tokens: 95
     places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [707, 712]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [1041, 1046]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [735, 740]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [874, 879]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [794, 799]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [1108, 1113]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [755, 760]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [890, 895]}
     keys:
       - {key: "655605a554501942", places: [0, 1]}
       - {key: "88b74fbccaa2625a", places: [2, 3]}
       - {key: "c89d56aad23dce1c", places: [0, 2]}
       - {key: "fc8f8fcac5fc70d8", places: [0, 3]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 61
     places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [725, 729]}
-      - {file: host/gui/tests/test_monitor.cpp, lines: [738, 741]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [812, 816]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [825, 828]}
     keys:
       - {key: "3c6fd6fa94d9b594", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 191
-    places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [785, 796]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1459, 1470]}
-    keys:
-      - {key: "04d18198d7b47dd9", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 109
-    places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [796, 801]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1470, 1475]}
-    keys:
-      - {key: "935bd90bbce5bb33", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 132
     places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [1039, 1046]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1629, 1635]}
+      - {file: host/gui/tests/test_monitor.cpp, lines: [1106, 1113]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1615, 1621]}
     keys:
       - {key: "3012adab42c491df", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 64
     places:
@@ -7879,217 +7117,172 @@ groups:
       - {file: host/gui/tests/test_settings.cpp, lines: [5, 18]}
     keys:
       - {key: "c27d0876a783629a", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 62
     places:
-      - {file: host/gui/tests/test_remote.cpp, lines: [114, 119]}
-      - {file: host/gui/tests/test_remote.cpp, lines: [941, 944]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [108, 113]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [930, 933]}
     keys:
       - {key: "cee98aaa46e5fc7d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 56
     places:
-      - {file: host/gui/tests/test_remote.cpp, lines: [222, 226]}
-      - {file: host/gui/tests/test_remote.cpp, lines: [227, 232]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [216, 220]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [221, 226]}
     keys:
       - {key: "928332fecace81b8", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 69
     places:
-      - {file: host/gui/tests/test_remote.cpp, lines: [363, 370]}
-      - {file: host/gui/tests/test_remote.cpp, lines: [464, 471]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [357, 364]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [458, 465]}
     keys:
       - {key: "316cb1960bcd2dfc", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 75
     places:
-      - {file: host/gui/tests/test_remote.cpp, lines: [376, 380]}
-      - {file: host/gui/tests/test_settings.cpp, lines: [64, 68]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [370, 374]}
+      - {file: host/gui/tests/test_settings.cpp, lines: [53, 57]}
     keys:
       - {key: "d6755a3dd4993b02", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/gui/tests/test_remote.cpp, lines: [581, 585]}
-      - {file: host/gui/tests/test_remote.cpp, lines: [679, 683]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [575, 579]}
+      - {file: host/gui/tests/test_remote.cpp, lines: [673, 677]}
     keys:
       - {key: "79553c41915cb150", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/tests/test_settings.cpp, lines: [161, 165]}
-      - {file: host/gui/tests/test_settings.cpp, lines: [247, 250]}
+      - {file: host/gui/tests/test_settings.cpp, lines: [150, 154]}
+      - {file: host/gui/tests/test_settings.cpp, lines: [236, 239]}
     keys:
       - {key: "510f1512716af52d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
+    tokens: 56
+    places:
+      - {file: host/gui/tests/test_support.hpp, lines: [10, 20]}
+      - {file: host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp, lines: [11, 21]}
+    keys:
+      - {key: "719bf3287151bf03", places: [0, 1]}
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 93
+    places:
+      - {file: host/gui/tests/test_support.hpp, lines: [10, 29]}
+      - {file: host/gui/tests/test_support.hpp, lines: [11, 30]}
+    keys:
+      - {key: "2950887032158f8b", places: [0, 1]}
+    category: coincidental
+    reason: "The #include block of the shared test header; each test includes what it uses (D-39: no shared include header)."
   - kind: exact
     tokens: 114
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [82, 88]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [253, 261]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [113, 119]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [292, 300]}
     keys:
       - {key: "740c46e57413c542", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 67
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [88, 92]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [261, 265]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [119, 123]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [300, 304]}
     keys:
       - {key: "490f6b70df0ac441", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [301, 307]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [531, 537]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [340, 346]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [570, 576]}
     keys:
       - {key: "b89b138f12bd3126", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 230
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [674, 689]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1280, 1292]}
-    keys:
-      - {key: "fd711d533601f797", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 82
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [686, 692]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1453, 1458]}
-    keys:
-      - {key: "0d2c8a73f1b6355f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 155
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [686, 696]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [853, 862]}
-    keys:
-      - {key: "4bb68061b4076d51", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 94
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [689, 696]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1199, 1210]}
-    keys:
-      - {key: "d8822dbc25ed77e7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 142
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [689, 698]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1297, 1307]}
-    keys:
-      - {key: "5141ced63e0581e3", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [713, 717]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1312, 1315]}
-    keys:
-      - {key: "d632292921895c15", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [736, 740]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1327, 1331]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [756, 760]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1330, 1334]}
     keys:
       - {key: "e32729b1c9b8858f", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [759, 763]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [795, 797]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [780, 784]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [816, 818]}
     keys:
       - {key: "cc4f67ef2be36758", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 90
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [847, 852]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1446, 1452]}
-    keys:
-      - {key: "a0adf34429068a18", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 94
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [873, 879]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1324, 1331]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1751, 1757]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [889, 895]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1327, 1334]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1737, 1743]}
     keys:
       - {key: "9ba00b2c961008cc", places: [0, 1]}
       - {key: "af5ec9366de646a0", places: [0, 2]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 95
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1595, 1600]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1719, 1724]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1581, 1586]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1705, 1710]}
     keys:
       - {key: "f33658efde35d73d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
     tokens: 84
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1607, 1613]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1723, 1729]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1593, 1599]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1709, 1715]}
     keys:
       - {key: "a8080daf3bb29673", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 62
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1654, 1658]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1674, 1678]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1640, 1644]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1660, 1664]}
     keys:
       - {key: "8a1dae15b441d3e1", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 83
     places:
-      - {file: host/gui/tests/tst_controls.qml, lines: [559, 566]}
-      - {file: host/gui/tests/tst_controls.qml, lines: [628, 635]}
+      - {file: host/gui/tests/tst_controls.qml, lines: [608, 615]}
+      - {file: host/gui/tests/tst_controls.qml, lines: [677, 684]}
     keys:
       - {key: "c170e176d91ee44e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each slider case presses, moves and checks its own signals; the steps are the test."
   - kind: renamed
     tokens: 55
     places:
@@ -8439,8 +7632,8 @@ groups:
       - {file: host/vdev/src/main.cpp, lines: [29, 41]}
     keys:
       - {key: "661408a9214cecc7", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
   - kind: renamed
     tokens: 126
     places:

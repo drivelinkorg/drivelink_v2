@@ -8,9 +8,9 @@
 // test signal and capture (connection_tune.cpp) and reports back here. Runs
 // and history are kept per device in memory and in a recovery file.
 #include "identify_view.hpp"
+#include "rows.hpp"
 #include "tune_model.hpp"
 #include "tune_session.hpp"
-#include <QAbstractListModel>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QHash>
@@ -25,48 +25,38 @@
 namespace drivelink::gui {
 
 class TuneView;
-class GainRows final : public QAbstractListModel {
-    Q_OBJECT
+class GainRows final : public ViewRows<TuneView> {
 public:
     enum Role { Key=Qt::UserRole+1, Name, Description, Unit, Value, Text, Min, Max, WindowLo, WindowHi, Position,
                 Saved, HasSaved, Ticks, Zero, Negative, Dragging, Sending, Problem, Group, GroupTitle, GroupFirst,
                 GroupOpen, GroupNote, Header };
-    explicit GainRows(TuneView &view) : m_view(view) {}
+    using ViewRows::ViewRows;
     int rowCount(const QModelIndex &p={}) const override;
     QVariant data(const QModelIndex &, int) const override;
     QHash<int,QByteArray> roleNames() const override;
-private:
-    friend class TuneView;
-    TuneView &m_view;
 };
 
-class RunRows final : public QAbstractListModel {
-    Q_OBJECT
+class RunRows final : public ViewRows<TuneView> {
 public:
     enum Role { Number=Qt::UserRole+1, Colour, Time, Changed, Legend, End, Pinned, Shown, Faded, Rise, Overshoot,
                 Settling, SteadyError, MetricsNote, Response, Irregular };
-    explicit RunRows(TuneView &view) : m_view(view) {}
+    using ViewRows::ViewRows;
     int rowCount(const QModelIndex &p={}) const override;
     QVariant data(const QModelIndex &, int) const override;
     QHash<int,QByteArray> roleNames() const override;
-private:
-    friend class TuneView;
-    TuneView &m_view;
 };
 
 // The gain history of the selected controller, newest first.
-class HistoryRows final : public QAbstractListModel {
-    Q_OBJECT
+class HistoryRows final : public ViewRows<TuneView> {
 public:
     enum Role { Id=Qt::UserRole+1, Time, Change, Note, Run, RunColour, Current, Mark, CanRestore, RestoreReason,
                 CanCompare, CompareReason, Foreign };
-    explicit HistoryRows(TuneView &view) : m_view(view) {}
+    using ViewRows::ViewRows;
     int rowCount(const QModelIndex &p={}) const override;
     QVariant data(const QModelIndex &, int) const override;
     QHash<int,QByteArray> roleNames() const override;
 private:
     friend class TuneView;
-    TuneView &m_view;
     std::vector<size_t> m_rows; // indices into the history
 };
 

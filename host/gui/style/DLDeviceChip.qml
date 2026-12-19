@@ -73,14 +73,6 @@ T.AbstractButton {
         border.width: Theme.borderWidth
         border.color: Theme.borderDefault
 
-        Rectangle {
-            visible: control.visualFocus
-            anchors.fill: parent
-            anchors.margins: -Theme.borderFocusWidth
-            radius: parent.radius + Theme.borderFocusWidth
-            color: "transparent"
-            border.width: Theme.borderFocusWidth
-            border.color: Theme.borderFocus
-        }
+        DLFocusRing { visible: control.visualFocus }
     }
 }
