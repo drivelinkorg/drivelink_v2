@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-19 | H723 conformance | `h723_conformance.py` on COM10 (`13003b000251353036343835`, installed `50c40df9601a0ed4`) | pass (5 pinless tested, 6 excluded, 5 GPIO skipped, 1 unregistered; layout restored). Evidence: `C:/hil/state/h723-conformance-fix-20261219.json` |
 | 2026-12-19 | HIL bare | 20261219-044512-5bffa40, 5bffa40, 1cdbd446ff38 on COM3, normal 32cf2b2317ecc752 | pass (2 pass). Normal image and layout restored. Evidence: C:/hil/state/20261219-044512-5bffa40/report.json |
 | 2026-12-17 | #153 aux-only link | H723 COM10 on installed `7689440` and I2C aux COM3 `246439ef` | Fail: link stayed down. H723 layout restored and disarm verified. Evidence: `C:/hil/state/issue-153-com3-aux-20261217/h723-link.json` |
 | 2026-12-17 | #153 aux setup | S3 on COM3, `aux-i2c` at `246439ef` (build `0906f45e`) | Pass. Flash hashes and aux startup verified. Evidence: `C:/hil/state/issue-153-com3-aux-20261217/` |
