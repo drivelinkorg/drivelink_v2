@@ -34,6 +34,15 @@ struct Capture {
     void tick(unsigned n = 1) { for (unsigned i = 0; i < n; ++i) { c.loop(0).runTick(1); } }
     // Tick with the module's raw input set to `values[i]` before each tick.
     void feed(std::initializer_list<uint32_t> values) { for (auto v : values) { m().raw = v; tick(); } }
+    // Loop 0 at 1 Hz, for a test that expects evenly spaced ticks. runTick
+    // stamps the real clock, and the capture marks a tick more than 1.5
+    // periods late irregular: at the default 1 kHz, one 1.5 ms preemption
+    // between two back-to-back ticks would; at 1 Hz it takes 1.5 s.
+    void slowLoop() {
+        const core::SetEntry rate = entry(defs::kLoopTypeId, 0, defs::loop::kRateHz, 1);
+        std::array<uint32_t, 1> applied{};
+        REQUIRE(c.params().set({&rate, 1}, applied).ok());
+    }
     std::vector<uint32_t> readAll() {
         const auto s = cap().snapshot();
         std::vector<uint32_t> out(static_cast<size_t>(s.recorded) * cap().info().count);
@@ -194,6 +203,7 @@ TEST_CASE("Threshold triggers compare in the item's type on either edge") {
 
 TEST_CASE("Capture dividers, wraparound and irregular spacing") {
     Capture f;
+    f.slowLoop();
     auto &cap = f.cap();
     const std::array<core::Ref, 2> refs{kRaw, {defs::kLoopTypeId, 0, defs::loop::kTicks}};
     REQUIRE(cap.configure(0, 3, 4, 3, manual(), refs).ok());
@@ -211,15 +221,15 @@ TEST_CASE("Capture dividers, wraparound and irregular spacing") {
     // A late tick (more than 1.5 periods) marks the capture irregular.
     REQUIRE(cap.arm().ok());
     f.tick();
-    { core_os::RealtimeScope guard(true); cap.sample(0, core_os::nowUs() + 100000, 1000); }
+    { core_os::RealtimeScope guard(true); cap.sample(0, core_os::nowUs() + 2000000, 1000000); }
     CHECK(cap.snapshot().irregular);
     REQUIRE(cap.abort().ok());
     REQUIRE(cap.arm().ok());
     CHECK_FALSE(cap.snapshot().irregular);
-    cap.sample(0, core_os::nowUs(), 500); // a rate change
+    cap.sample(0, core_os::nowUs(), 500000); // a rate change
     CHECK(cap.snapshot().irregular);
     REQUIRE(cap.abort().ok());
-    cap.sample(1, core_os::nowUs(), 1000); // another loop never records
+    cap.sample(1, core_os::nowUs(), 1000000); // another loop never records
     CHECK(cap.snapshot().recorded == 0);
 }
 
@@ -278,6 +288,7 @@ TEST_CASE("ABORT is definite against a recording loop thread") {
 
 TEST_CASE("Capture wire ops, STATUS, READ paging and the done event") {
     Capture f;
+    f.slowLoop();
     core::CommandService service(f.c, {});
     std::array<uint8_t, 1024> out{};
     auto run = [&](const std::vector<uint8_t> &req) { return service.handle(req, out); };
@@ -308,7 +319,7 @@ TEST_CASE("Capture wire ops, STATUS, READ paging and the done event") {
     CHECK(r.readU8() == static_cast<uint8_t>(CaptureState::Done));CHECK(r.readU8() == 1);
     CHECK(r.readU8() == 0);CHECK(r.readU16Le() == 1);CHECK(r.readU32Le() == 300);CHECK(r.readU32Le() == 2);
     CHECK(r.readU8() == 0);CHECK(r.readU32Le() == 0);CHECK(r.readU8() == 0);CHECK(r.readU32Le() == 0);
-    CHECK(r.readU32Le() == 300);CHECK(r.readU32Le() == 2);CHECK(r.readU32Le() == 1000);CHECK(r.readU64Le() > 0);
+    CHECK(r.readU32Le() == 300);CHECK(r.readU32Le() == 2);CHECK(r.readU32Le() == 1000000);CHECK(r.readU64Le() > 0);
     CHECK(r.readU8() == 2);CHECK(r.readU8() == kRaw.type);r.readU8();CHECK(r.readU16Le() == kRaw.id);
     r.readU32Le();CHECK(r.done());
     // READ: at most 512 bytes of values per reply.

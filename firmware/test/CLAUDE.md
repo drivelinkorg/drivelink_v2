@@ -14,8 +14,11 @@ Commands/toolchains, check selection, logs and CI behavior are in
   on the same store. Use an isolated file store when testing file persistence.
   Reuse generator fixture types
   and the existing layout/boot helpers.
-- Threaded timing bounds must tolerate desktop scheduler delays (about 15 ms).
-  Preallocate real-time fixture observations. The native guard fails unexpected
+- Never assert a real-time latency or a fixed-time outcome: a loaded desktop
+  wakes a 1 ms sleep 100 ms late or more. Wait for the condition (tick until
+  it holds), bounding the wait only as a hang guard (about 10 s); wait for
+  another thread's progress rather than assume it ran; bound counts by the
+  time measured, not the time slept. Preallocate real-time fixture observations. The native guard fails unexpected
   allocation/blocking; suppress its sink only for deliberate violation tests.
   Capture concurrency tests sample directly: a scheduler-delayed whole `runTick`
   can count an overrun and allocate through the native diagnostic sink.

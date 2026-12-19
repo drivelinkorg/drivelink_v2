@@ -31,10 +31,12 @@ struct Groups {
 };
 // With loops running autonomously, a config call may meet the owning loop
 // holding the slot (StagingBusy) or a late loop wake (Withdrawn). Both are
-// definite no-effect refusals the caller retries; retry only those, bounded.
+// definite no-effect refusals the caller retries; retry only those, for at
+// most 10 s (a loaded desktop can keep waking the loop late).
 template <class Op> core::Status retryGroupBusy(Op op) {
     core::Status st;
-    for (int attempt=0; attempt<10; ++attempt) {
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+    for (int attempt=0; attempt==0 || std::chrono::steady_clock::now()<deadline; ++attempt) {
         st=op();
         const bool retry=st.result==core::Result::Busy &&
             (st.detail==core::Detail::StagingBusy || st.detail==core::Detail::Withdrawn);
@@ -218,7 +220,9 @@ TEST_CASE("Subscription samples retain config and epoch coherence during concurr
     std::thread first(run,0),second(run,1);
     std::array<uint8_t,core::kGroupStreamBytes> bytes{};
     unsigned swaps=0,samples=0;
-    for(unsigned attempt=0;attempt<10000 && swaps<100;++attempt) {
+    // Hang guards only: the loop threads may wait long for the CPU.
+    const auto give_up=std::chrono::steady_clock::now()+std::chrono::seconds(20);
+    while(swaps<100 && std::chrono::steady_clock::now()<give_up) {
         const auto loop=static_cast<uint8_t>(swaps%2);
         const core::Ref signal{fx::kTypeId,loop,fx::kPosition};
         const auto status=f.g().configure(sub,0,loop,1,{&signal,1});
@@ -231,7 +235,7 @@ TEST_CASE("Subscription samples retain config and epoch coherence during concurr
         // a sample. Give the owning loop time to run before reconfiguring it
         // again; an immediate read can miss every sample on a CI scheduler.
         const auto epoch=f.g().info(sub,0)->epoch;
-        const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(100);
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
         bool sampled=false;
         do {
             if(const auto n=f.g().takeStream(0,bytes)) {

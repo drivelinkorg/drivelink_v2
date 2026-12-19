@@ -451,8 +451,13 @@ TEST_CASE("Firmware link recovers from bounded backpressure, preserves FIFO orde
     REQUIRE(rig.comm.sendResponse(rig.io.connection(), protocol::defs::msg::kTimeResponse, time_reply.data(),
                                   time_reply.size(), true, &r2) == link::Result::Ok);
 
-    // Wait briefly so TX worker hits WouldBlock at least once before host reads resume.
-    std::this_thread::sleep_for(30ms);
+    // Wait until the TX worker hits WouldBlock at least once before host
+    // reads resume (a hang guard bounds it: a loaded desktop runs it late).
+    const auto blocked_by = std::chrono::steady_clock::now() + 10s;
+    while (rig.comm.getErrorCounters().tx_backpressure < 1 && std::chrono::steady_clock::now() < blocked_by) {
+        std::this_thread::sleep_for(1ms);
+    }
+    REQUIRE(rig.comm.getErrorCounters().tx_backpressure >= 1);
     const auto blocked_at = static_cast<uint64_t>(core_os::nowUs());
     rig.io.setWouldBlock(false);
 
@@ -491,7 +496,7 @@ TEST_CASE("Firmware link publishes progress from both idle workers")
     Rig rig;
     REQUIRE(rig.comm.isValid());
     const auto before = rig.comm.workerProgress();
-    const auto deadline = std::chrono::steady_clock::now() + 600ms;
+    const auto deadline = std::chrono::steady_clock::now() + 10s; // a hang guard
     while (std::chrono::steady_clock::now() < deadline) {
         const auto current = rig.comm.workerProgress();
         if (current.rx != before.rx && current.tx != before.tx) {
@@ -709,7 +714,7 @@ TEST_CASE("Firmware link does not return Ok for an evicted failed frame when a n
     io.setFailWrites(true);
     link::TxReceipt r_fail_1{};
     REQUIRE(comm.sendResponse(conn, kResponse, p1.data(), p1.size(), false, &r_fail_1) == link::Result::Ok);
-    const auto deadline1 = std::chrono::steady_clock::now() + 1s;
+    const auto deadline1 = std::chrono::steady_clock::now() + 10s; // a hang guard
     while (comm.getErrorCounters().tx_io_errors < 1 && std::chrono::steady_clock::now() < deadline1) {
         std::this_thread::sleep_for(1ms);
     }
