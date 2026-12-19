@@ -952,6 +952,12 @@ private slots:
         QCOMPARE(candidates,(std::vector<Ref>{{32,0,0x100},{32,0,0x101}})); // not the unitless duty
         const auto modes=modeChoices(s,{32,0});
         QCOMPARE(modes.size(),size_t(3));QCOMPARE(modes[1].label,QString("mode: velocity"));
+        // A type the snapshot lacks, or an empty snapshot: nothing to offer.
+        for(const auto &missing:{std::pair<DeviceSnapshot,InstanceKey>{s,{99,0}},{DeviceSnapshot{},{32,0}}}) {
+            QVERIFY(pidGroups(missing.first,missing.second).empty());
+            QVERIFY(responseCandidates(missing.first,missing.second).empty());
+            QVERIFY(modeChoices(missing.first,missing.second).empty());
+        }
         QCOMPARE(defaultMode(s,{32,0})->value,0u);
         QCOMPARE(*enumValue(s,{32,0},16),1u);
         const auto controllers=tuneControllers(s);

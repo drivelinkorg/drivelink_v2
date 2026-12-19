@@ -41,13 +41,19 @@ void LocalConnection::resetLive() {
     m_liveAttempt.clear();m_liveNote.clear();
 }
 
+// Live and Monitor change subscription groups one at a time, on a ready
+// device with status, and only after command setup and the statistics
+// groups of this boot, so group mutations never interleave and the Device
+// page keeps its run-time columns.
+bool LocalConnection::subsMutable() const {
+    if(!m_context || m_closing || m_livePending || m_monitorPending || !m_snapshot || !ready() || !m_snapshot->status) {return false;}
+    return m_subsAttempted && !m_subsPending && m_subsGeneration==m_snapshot->generation && !m_setupPending;
+}
+
 void LocalConnection::syncLive() {
     auto c=m_context;
-    if(!c || m_closing || m_livePending || m_monitorPending || !m_snapshot || !ready() || !m_snapshot->status) {return;}
+    if(!subsMutable()) {return;}
     const auto generation=m_snapshot->generation;
-    // After command setup and the statistics groups, so group mutations
-    // never interleave and the Device page keeps its run-time columns.
-    if(!m_subsAttempted || m_subsPending || m_subsGeneration!=generation || m_setupPending) {return;}
     const auto node=parseNodeKey(m_selected);
     // Only while Layout is shown, so Monitor can use the slot.
     std::optional<LivePlan> want;

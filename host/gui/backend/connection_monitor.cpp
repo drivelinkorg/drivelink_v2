@@ -57,9 +57,8 @@ void LocalConnection::resetMonitorGroups() {
 
 void LocalConnection::syncMonitor() {
     auto c=m_context;
-    if(!c || m_closing || m_monitorPending || m_livePending || !m_snapshot || !ready() || !m_snapshot->status) {return;}
+    if(!subsMutable()) {return;}
     const auto generation=m_snapshot->generation;
-    if(!m_subsAttempted || m_subsPending || m_subsGeneration!=generation || m_setupPending) {return;}
     const auto want=m_monitor.plans();
     const auto attempt=signature(generation,want);
     const bool list=m_monitorListStale && m_page==QLatin1String("monitor");

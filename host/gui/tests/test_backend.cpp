@@ -527,6 +527,7 @@ private slots:
         auto removing=s;removing.pending.erase({112,0});
         QVERIFY(actionBlock(removing,{112,0},drive.descriptor,false,{},false).contains("Removed"));
         const auto actions=actionRows(s,{112,0},true,{},false);QCOMPARE(actions.size(),2);
+        QVERIFY(actionRows(s,{99,0},false,{},false).isEmpty());QVERIFY(actionRows(DeviceSnapshot{},{112,0},false,{},false).isEmpty());
         QCOMPARE(actions[0].toMap()["placement"].toString(),QString("loop"));QCOMPARE(actions[1].toMap()["blob"].toString(),QString("both"));
         QVERIFY(actions[0].toMap()["blocked"].toString().isEmpty());QVERIFY(!actions[1].toMap()["blocked"].toString().isEmpty());
         QCOMPARE(actions[0].toMap()["args"].toList()[0].toMap()["type"].toString(),QString("f32"));

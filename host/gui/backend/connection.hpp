@@ -500,8 +500,10 @@ public:
     // service executor; `done` receives the error text (empty on success) on
     // the GUI thread. Returns false without a session.
     bool runOnDevice(std::function<void(Client &)> operation,std::function<void(QString)> done);
-private:
+    // The state the service executor shares with this window (defined in
+    // connection_internal.hpp); tests drive its subscription-slot rules.
     struct Context;
+private:
     // Remote mode (connection_remote.cpp).
     struct AgentTarget {QString address,endpoint,token,device;bool rememberToken=true;};
     std::optional<AgentTarget> m_agent; // set for a remote connection, kept for Retry
@@ -591,6 +593,8 @@ private:
     QHash<QString,QSet<QString>> m_changedParams;
     void rebuildLayout(bool metadata);
     void updateParams();
+    // The Param item a QML key names while the device is ready, with its ref; null otherwise.
+    const ModelItem *paramAt(const QString &itemKey,Ref &ref) const;
     void sendParam(const Ref &,uint32_t bits,const QString &text);
     void refreshConfig();
     void runLayoutOp(const QString &op,std::function<int(Client &)> work,std::function<QString(int)> done,
@@ -730,6 +734,7 @@ private:
     void holdUntilStopped(bool quiet=false);
     void pollTuneRelease();
     void syncLive();
+    bool subsMutable() const;
     void pollLive();
     void resetLive();
     QString actionCommon() const;

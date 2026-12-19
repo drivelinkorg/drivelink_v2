@@ -289,24 +289,30 @@ QVariantList LocalConnection::addLoopFields() const {
     return result;
 }
 
+const ModelItem *LocalConnection::paramAt(const QString &key,Ref &ref) const {
+    const auto parsed=parseItemKey(key);
+    if(!ready() || !m_snapshot || !parsed) {return nullptr;}
+    const auto *item=itemOf(*m_snapshot,*parsed);
+    if(!item || item->descriptor.kind!=ItemKind::Param) {return nullptr;}
+    ref=*parsed;
+    return item;
+}
 void LocalConnection::setParamText(const QString &key,const QString &text) {
-    const auto ref=parseItemKey(key);
-    if(!ready() || !m_snapshot || !ref) {return;}
-    const auto *item=itemOf(*m_snapshot,*ref);
-    if(!item || item->descriptor.kind!=ItemKind::Param) {return;}
+    Ref ref{};
+    const auto *item=paramAt(key,ref);
+    if(!item) {return;}
     const auto parsed=parseValueText(*item,text);
     if(!parsed.bits) {
         m_edits[key]={"rejected",parsed.problem,text};updateParams();emit changed();return;
     }
-    sendParam(*ref,*parsed.bits,text);
+    sendParam(ref,*parsed.bits,text);
 }
 void LocalConnection::setParamValue(const QString &key,quint32 bits) {
-    const auto ref=parseItemKey(key);
-    if(!ready() || !m_snapshot || !ref) {return;}
-    const auto *item=itemOf(*m_snapshot,*ref);
-    if(!item || item->descriptor.kind!=ItemKind::Param) {return;}
+    Ref ref{};
+    const auto *item=paramAt(key,ref);
+    if(!item) {return;}
     const auto &d=item->descriptor;
-    sendParam(*ref,bits,d.isSource()?sourceText(*m_snapshot,bits):isWiring(d)?wiringText(*m_snapshot,bits):formatValue(*item,bits));
+    sendParam(ref,bits,d.isSource()?sourceText(*m_snapshot,bits):isWiring(d)?wiringText(*m_snapshot,bits):formatValue(*item,bits));
 }
 void LocalConnection::sendParam(const Ref &ref,uint32_t bits,const QString &text) {
     const auto key=itemKey(ref.type,ref.instance,ref.item);

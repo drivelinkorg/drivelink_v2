@@ -1499,12 +1499,16 @@ void LocalConnection::settlePendingLinkTrial() {
             auto reload=[&] {
                 if(auto model=c->getModel()) {try {model->reloadAsync();} catch(const Error &) {}}
             };
+            // Asks again in 0.5 s, on the same connection, while the trial is still expected.
+            auto retryLater=[self,serial] {
+                QTimer::singleShot(500,self,[self,serial] {
+                    if(self && self->m_connectionSerial==serial && self->m_linkExpectation) {self->settlePendingLinkTrial();}
+                });
+            };
             if(!result) {
                 const auto &e=result.error();
                 if((e.kind==ErrorKind::Timeout || e.kind==ErrorKind::Connection || e.boot_changed) && withinWindow) {
-                    QTimer::singleShot(500,self,[self,serial] {
-                        if(self && self->m_connectionSerial==serial && self->m_linkExpectation) {self->settlePendingLinkTrial();}
-                    });
+                    retryLater();
                     emit self->changed();return;
                 }
                 self->m_linkExpectation.reset();
@@ -1557,9 +1561,7 @@ void LocalConnection::settlePendingLinkTrial() {
                 break;
             case LinkOutcome::NotRebooted:
                 if(self->m_linkWaitElapsed.isValid() && self->m_linkWaitElapsed.elapsed()<10000) {
-                    QTimer::singleShot(500,self,[self,serial] {
-                        if(self && self->m_connectionSerial==serial && self->m_linkExpectation) {self->settlePendingLinkTrial();}
-                    });
+                    retryLater();
                 } else {
                     self->m_linkExpectation.reset();
                     self->m_linkOutcome={{"outcome",QStringLiteral("not_rebooted")},
@@ -1573,9 +1575,7 @@ void LocalConnection::settlePendingLinkTrial() {
                     reload();
                 } else if(withinWindow) {
                     // Lost confirm request, or expired trial waiting ~0.5 s to reboot and revert.
-                    QTimer::singleShot(500,self,[self,serial] {
-                        if(self && self->m_connectionSerial==serial && self->m_linkExpectation) {self->settlePendingLinkTrial();}
-                    });
+                    retryLater();
                 } else {
                     self->m_linkExpectation.reset();
                     reload();

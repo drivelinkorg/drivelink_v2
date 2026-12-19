@@ -127,6 +127,59 @@ private slots:
         auto nextEpoch=live;nextEpoch.epoch=5;
         QVERIFY(!d::sameSub(live,nextEpoch));
     }
+    // The slot lifecycle itself (Context::configureSub) on vdev: a refusal
+    // forgets its intent; a SUB_CONFIG that lands on another boot than its
+    // intent's releases the slot and says so; a configure keeps only its own
+    // record of the slot; a retired connection keeps the record for close.
+    void slotLifecycle() {
+        namespace d=drivelink::gui::detail;
+        Fixture fixture;
+        fixture.configure([&](Client &cl) {cl.add(112,"pwm",0);});
+        Session session(fixture.endpoint.toStdString());Client client(session);client.info();
+        LocalConnection::Context ctx;
+        const auto generation=session.generation();
+        const auto slot=[&](uint8_t id) {const auto list=client.groups();return *d::subSlot(list,id);};
+        const auto groups=client.groups();
+        const auto free=std::find_if(groups.groups.begin(),groups.groups.end(),
+                                     [](const Group &g){return g.kind==GroupKind::Subscription && !g.configured;});
+        QVERIFY(free!=groups.groups.end());
+        const uint8_t id=free->id;
+        const std::vector<Ref> refs{{112,0,256}};
+        const auto intent=[&](uint8_t loop,uint64_t boot,bool live) {
+            d::OwnedSub o{id,loop,uint8_t(slot(id).epoch+1),boot,refs,{}};o.live=live;o.monitor=!live;return o;
+        };
+        const auto configure=[&](const d::OwnedSub &o) {return ctx.configureSub(session,client,o,1,8,"test","Test");};
+        // A refusal (no loop 99) changed nothing, so no record is kept.
+        try {configure(intent(99,generation,true));QFAIL("SUB_CONFIG on loop 99 was accepted");}
+        catch(const Error &e) {QVERIFY(!e.outcome_unknown);QVERIFY(e.kind!=ErrorKind::Cancelled);}
+        QVERIFY(ctx.subs.empty());QVERIFY(!slot(id).configured);
+        // Landed on another boot than the intent's: released on the exact
+        // LIST match. Only the intent stays, under its own boot.
+        const auto earlier=intent(0,generation+1,true);
+        try {configure(earlier);QFAIL("a stray SUB_CONFIG was kept");}
+        catch(const Error &e) {QCOMPARE(e.kind,ErrorKind::Cancelled);QCOMPARE(QString(e.what()),QString("Device rebooted during test setup"));}
+        QCOMPARE(ctx.subs.size(),size_t(1));QVERIFY(d::sameSub(ctx.subs[0],earlier));QVERIFY(!slot(id).configured);
+        // A configure keeps its record, at the slot's epoch with its buffer,
+        // and drops the slot's other records on this boot (here an unanswered
+        // Monitor intent); a record of another slot stays.
+        const auto stale=intent(0,generation,false);
+        auto other=stale;other.id=uint8_t(id+1);
+        ctx.subs={stale,other};
+        const auto mine=intent(0,generation,true);
+        const auto buffer=configure(mine);
+        QVERIFY(buffer);
+        QCOMPARE(ctx.subs.size(),size_t(2));
+        const auto kept=std::find_if(ctx.subs.begin(),ctx.subs.end(),[&](const d::OwnedSub &o){return o.id==id;});
+        QVERIFY(kept!=ctx.subs.end());QVERIFY(kept->live);QCOMPARE(kept->buffer,buffer);
+        QCOMPARE(kept->epoch,slot(id).epoch);QVERIFY(d::listed(client.groups(),*kept));
+        QVERIFY(std::any_of(ctx.subs.begin(),ctx.subs.end(),[&](const d::OwnedSub &o){return d::sameSub(o,other);}));
+        // Retired while it configured: the record stays for close to reconcile.
+        ctx.subs.clear();ctx.retired=true;
+        const auto again=intent(0,generation,true);
+        try {configure(again);QFAIL("a retired connection took the slot");}
+        catch(const Error &e) {QCOMPARE(e.kind,ErrorKind::Cancelled);QCOMPARE(QString(e.what()),QString("Test ownership was invalidated"));}
+        QCOMPARE(ctx.subs.size(),size_t(1));QVERIFY(d::sameSub(ctx.subs[0],again));
+    }
     // Catalogue, values, rates, the link budget (against the architecture
     // table), placement, plans, refusals and their lower rate.
     void monitorLogic() {
