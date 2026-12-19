@@ -1,7 +1,5 @@
 #include "mod_imu_bno055/state.hpp"
 #include "drivelink/protocol/wire_codec.hpp"
-#include <algorithm>
-#include <limits>
 
 namespace mod_imu_bno055 {
 namespace wire = drivelink::protocol::wire;
@@ -67,22 +65,17 @@ bool State::bind(core::InstanceContext &ctx)
     }
     ok = ctx.bindSignal(id++, &sample.temperature) && ok;
     for (const auto &v : sample.calibration) { ok = ctx.bindSignal(id++, &v) && ok; }
-    ok = ctx.bindSignal(id++, &valid) && ok;
-    ok = ctx.bindSignal(id++, &age_us) && ok;
-    ok = ctx.bindSignal(id++, &count) && ok;
-    ok = ctx.bindSignal(id++, &available) && ok;
+    ok = ctx.bindSignal(id++, &status.valid) && ok;
+    ok = ctx.bindSignal(id++, &status.age_us) && ok;
+    ok = ctx.bindSignal(id++, &status.count) && ok;
+    ok = ctx.bindSignal(id++, &status.available) && ok;
     return ctx.bindSignal(id, &actual_mode) && ok;
-}
-
-void State::age(int64_t now_us)
-{
-    age_us = last_sample_us < 0 ? UINT32_MAX : static_cast<uint32_t>(std::min<int64_t>(UINT32_MAX, std::max<int64_t>(0, now_us-last_sample_us)));
 }
 
 void State::publish(const Sample &value, int64_t now_us)
 {
-    sample = value; valid = actual_mode != 0 && actual_mode <= 12;
-    available = modeAvailability(actual_mode); ++count; last_sample_us = now_us; age_us = 0;
+    sample = value;
+    status.publish(actual_mode != 0 && actual_mode <= 12, modeAvailability(actual_mode), now_us);
 }
 
 uint16_t modeAvailability(uint8_t mode)

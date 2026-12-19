@@ -126,7 +126,7 @@ public:
         return true;
     }
     void tick(const core::TickContext &t) override {
-        if (!state.actual_mode) { state.valid = false; state.available = 0; state.age(t.now_us); return; }
+        if (!state.actual_mode) { state.status.invalidate(t.now_us); state.status.available = 0; return; }
         auto sample = state.sample;
         sample.yaw = std::remainder(sample.yaw + rate*t.dt_s,6.283185307F);
         sample.quaternion = {std::cos(sample.yaw/2), 0, 0, std::sin(sample.yaw/2)};
@@ -153,7 +153,7 @@ public:
         } else if (id == imu::kSetMode) {
             if (in.values[0] > 12) { return imu::badCalibration(); }
             state.actual_mode = static_cast<uint8_t>(in.values[0]);
-            state.available = imu::modeAvailability(state.actual_mode); state.valid = false;
+            state.status.available = imu::modeAvailability(state.actual_mode); state.status.valid = false;
         }
         else { return core::Status::fail(core::Result::InvalidArgument,core::Detail::UnknownRef); }
         return {};
