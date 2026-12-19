@@ -23,6 +23,7 @@ Python 3 and PyYAML only. Exit 0 when the gate passes, 1 when it fails, 2 when
 it cannot run.
 """
 import argparse
+import ctypes
 import dataclasses
 import datetime
 import json
@@ -30,8 +31,10 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import struct
 import subprocess
 import sys
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -376,6 +379,229 @@ def cache_root(environ=None, platform=None):
     return Path(environ['HOME'], '.cache', 'jscpd') if environ.get('HOME') else None
 
 
+CACHE_MAGIC = b'JSCPDEM1'
+_MASK64 = (1 << 64) - 1
+_P32_1, _P32_2, _P32_3 = 0x9E3779B1, 0x85EBCA77, 0xC2B2AE3D
+_P64_1, _P64_2, _P64_3 = 0x9E3779B185EBCA87, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9
+_P64_4, _P64_5 = 0x85EBCA77C2B2AE63, 0x27D4EB2F165667C5
+_P_MX1, _P_MX2 = 0x165667919E3779F9, 0x9FB21C651E98DF25
+_XXH3_SECRET = bytes((
+    0xB8, 0xFE, 0x6C, 0x39, 0x23, 0xA4, 0x4B, 0xBE, 0x7C, 0x01, 0x81, 0x2C, 0xF7, 0x21, 0xAD, 0x1C,
+    0xDE, 0xD4, 0x6D, 0xE9, 0x83, 0x90, 0x97, 0xDB, 0x72, 0x40, 0xA4, 0xA4, 0xB7, 0xB3, 0x67, 0x1F,
+    0xCB, 0x79, 0xE6, 0x4E, 0xCC, 0xC0, 0xE5, 0x78, 0x82, 0x5A, 0xD0, 0x7D, 0xCC, 0xFF, 0x72, 0x21,
+    0xB8, 0x08, 0x46, 0x74, 0xF7, 0x43, 0x24, 0x8E, 0xE0, 0x35, 0x90, 0xE6, 0x81, 0x3A, 0x26, 0x4C,
+    0x3C, 0x28, 0x52, 0xBB, 0x91, 0xC3, 0x00, 0xCB, 0x88, 0xD0, 0x65, 0x8B, 0x1B, 0x53, 0x2E, 0xA3,
+    0x71, 0x64, 0x48, 0x97, 0xA2, 0x0D, 0xF9, 0x4E, 0x38, 0x19, 0xEF, 0x46, 0xA9, 0xDE, 0xAC, 0xD8,
+    0xA8, 0xFA, 0x76, 0x3F, 0xE3, 0x9C, 0x34, 0x3F, 0xF9, 0xDC, 0xBB, 0xC7, 0xC7, 0x0B, 0x4F, 0x1D,
+    0x8A, 0x51, 0xE0, 0x4B, 0xCD, 0xB4, 0x59, 0x31, 0xC8, 0x9F, 0x7E, 0xC9, 0xD9, 0x78, 0x73, 0x64,
+    0xEA, 0xC5, 0xAC, 0x83, 0x34, 0xD3, 0xEB, 0xC3, 0xC5, 0x81, 0xA0, 0xFF, 0xFA, 0x13, 0x63, 0xEB,
+    0x17, 0x0D, 0xDD, 0x51, 0xB7, 0xF0, 0xDA, 0x49, 0xD3, 0x16, 0x55, 0x26, 0x29, 0xD4, 0x68, 0x9E,
+    0x2B, 0x16, 0xBE, 0x58, 0x7D, 0x47, 0xA1, 0xFC, 0x8F, 0xF8, 0xB8, 0xD1, 0x7A, 0xD0, 0x31, 0xCE,
+    0x45, 0xCB, 0x3A, 0x8F, 0x95, 0x16, 0x04, 0x28, 0xAF, 0xD7, 0xFB, 0xCA, 0xBB, 0x4B, 0x40, 0x7E,
+))
+
+
+def xxh3_64(data):
+    """XXH3 64-bit hash (default secret, seed 0), matching jscpd's xxhash_rust::xxh3::xxh3_64."""
+    u32 = lambda buf, off: struct.unpack_from('<I', buf, off)[0]
+    u64 = lambda buf, off: struct.unpack_from('<Q', buf, off)[0]
+    mul_fold = lambda a, b: ((a * b) ^ ((a * b) >> 64)) & _MASK64
+    mix16 = lambda doff, soff: mul_fold((u64(data, doff) ^ u64(_XXH3_SECRET, soff)) & _MASK64,
+                                        (u64(data, doff + 8) ^ u64(_XXH3_SECRET, soff + 8)) & _MASK64)
+
+    def avalanche(h):
+        h = ((h ^ (h >> 37)) * _P_MX1) & _MASK64
+        return (h ^ (h >> 32)) & _MASK64
+
+    def xxh64_avalanche(h):
+        h = ((h ^ (h >> 33)) * _P64_2) & _MASK64
+        h = ((h ^ (h >> 29)) * _P64_3) & _MASK64
+        return (h ^ (h >> 32)) & _MASK64
+
+    def accum(acc, doff, soff):
+        for i in range(8):
+            val = u64(data, doff + i * 8)
+            key = val ^ u64(_XXH3_SECRET, soff + i * 8)
+            acc[i ^ 1] = (acc[i ^ 1] + val) & _MASK64
+            acc[i] = (acc[i] + (key & 0xFFFFFFFF) * (key >> 32)) & _MASK64
+
+    n = len(data)
+    if n == 0:
+        return xxh64_avalanche(u64(_XXH3_SECRET, 56) ^ u64(_XXH3_SECRET, 64))
+    if n <= 3:
+        combined = (data[0] << 16) | (data[n >> 1] << 24) | data[n - 1] | (n << 8)
+        return xxh64_avalanche(combined ^ (u32(_XXH3_SECRET, 0) ^ u32(_XXH3_SECRET, 4)))
+    if n <= 8:
+        inp = (u32(data, n - 4) | (u32(data, 0) << 32)) ^ (u64(_XXH3_SECRET, 8) ^ u64(_XXH3_SECRET, 16))
+        h = inp ^ (((inp << 49) | (inp >> 15)) & _MASK64) ^ (((inp << 24) | (inp >> 40)) & _MASK64)
+        h = (h * _P_MX2) & _MASK64
+        h = ((h ^ (((h >> 35) + n) & _MASK64)) * _P_MX2) & _MASK64
+        return (h ^ (h >> 28)) & _MASK64
+    if n <= 16:
+        lo = u64(data, 0) ^ (u64(_XXH3_SECRET, 24) ^ u64(_XXH3_SECRET, 32))
+        hi = u64(data, n - 8) ^ (u64(_XXH3_SECRET, 40) ^ u64(_XXH3_SECRET, 48))
+        swapped = int.from_bytes(lo.to_bytes(8, 'little'), 'big')
+        return avalanche((n + swapped + hi + mul_fold(lo, hi)) & _MASK64)
+    if n <= 128:
+        acc = (n * _P64_1) & _MASK64
+        for limit, off in ((96, 48), (64, 32), (32, 16), (0, 0)):
+            if n > limit:
+                acc = (acc + mix16(off, off * 2) + mix16(n - off - 16, off * 2 + 16)) & _MASK64
+        return avalanche(acc)
+    if n <= 240:
+        acc = (n * _P64_1) & _MASK64
+        for i in range(8):
+            acc = (acc + mix16(16 * i, 16 * i)) & _MASK64
+        acc = avalanche(acc)
+        for i in range(8, n // 16):
+            acc = (acc + mix16(16 * i, 16 * (i - 8) + 3)) & _MASK64
+        return avalanche((acc + mix16(n - 16, 119)) & _MASK64)
+    acc = [_P32_3, _P64_1, _P64_2, _P64_3, _P64_4, _P32_2, _P64_5, _P32_1]
+    stripes_per_block = (len(_XXH3_SECRET) - 64) // 8
+    block_len = 64 * stripes_per_block
+    nb_blocks = (n - 1) // block_len
+    for block in range(nb_blocks):
+        for stripe in range(stripes_per_block):
+            accum(acc, block * block_len + stripe * 64, stripe * 8)
+        for i in range(8):
+            acc[i] = ((acc[i] ^ (acc[i] >> 47) ^ u64(_XXH3_SECRET, len(_XXH3_SECRET) - 64 + i * 8)) * _P32_1) & _MASK64
+    for stripe in range(((n - 1) - block_len * nb_blocks) // 64):
+        accum(acc, nb_blocks * block_len + stripe * 64, stripe * 8)
+    accum(acc, n - 64, len(_XXH3_SECRET) - 71)
+    result = (n * _P64_1) & _MASK64
+    for i in range(4):
+        result = (result + mul_fold(acc[2 * i] ^ u64(_XXH3_SECRET, 11 + 16 * i),
+                                    acc[2 * i + 1] ^ u64(_XXH3_SECRET, 19 + 16 * i))) & _MASK64
+    return avalanche(result)
+
+
+def canonical_path(path, platform=None):
+    """Match Rust's std::fs::canonicalize for jscpd's per-project cache key (cache.rs)."""
+    platform = sys.platform if platform is None else platform
+    if platform.startswith('win'):
+        kernel32 = ctypes.windll.kernel32
+        kernel32.CreateFileW.restype = ctypes.c_void_p
+        kernel32.GetFinalPathNameByHandleW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32]
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = kernel32.CreateFileW(str(path), 0, 7, None, 3, 0x02000000, None)
+        if handle and handle != ctypes.c_void_p(-1).value:
+            try:
+                size = kernel32.GetFinalPathNameByHandleW(handle, None, 0, 0)
+                if size:
+                    buf = ctypes.create_unicode_buffer(size)
+                    if kernel32.GetFinalPathNameByHandleW(handle, buf, size, 0):
+                        return buf.value
+            finally:
+                kernel32.CloseHandle(handle)
+    return os.path.realpath(path)
+
+
+def embeddings_dir(cache, root, canonical=None):
+    """jscpd's vector cache folder for scanning `root`: <cache>/embeddings/<slug>-<xxh3_64> (cache.rs)."""
+    canon = canonical_path(root) if canonical is None else canonical
+    name = re.split(r'[\\/]', canon.rstrip('/\\'))[-1] or 'project'
+    slug = ''.join(c if c.isascii() and (c.isalnum() or c in '.-') else '_' for c in name)[:40]
+    return Path(cache, 'embeddings', f'{slug}-{xxh3_64(canon.encode("utf-8")):016x}')
+
+
+def worktree_roots(root):
+    """Git worktree roots of `root`'s repository, primary checkout first; [] outside git."""
+    if not (Path(root) / '.git').exists():
+        return []
+    text = git_text(root, 'worktree', 'list', '--porcelain')
+    if not text:
+        return []
+    return [Path(line[9:]) for line in text.splitlines() if line.startswith('worktree ')]
+
+
+def is_valid_cache_file(path):
+    """True when `path` starts with jscpd's JSCPDEM1 header and a non-zero dimension count."""
+    try:
+        with open(path, 'rb') as handle:
+            header = handle.read(12)
+    except OSError:
+        return False
+    return len(header) == 12 and header[:8] == CACHE_MAGIC and struct.unpack_from('<I', header, 8)[0] > 0
+
+
+def copy_cache_atomic(src, dst):
+    """Copy a vector cache file atomically, preserving its mtime."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.parent / f'.{dst.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp'
+    try:
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dst)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def seed_embeddings_cache(root, cache, worktrees=None, log=None):
+    """Seed missing vector cache files for `root` from sibling git worktrees of the same repo."""
+    if cache is None:
+        return []
+    worktrees = worktree_roots(root) if worktrees is None else list(worktrees)
+    if len(worktrees) < 2:
+        return []
+    target = embeddings_dir(cache, root)
+    candidates = {}
+    for wt in worktrees:
+        if not Path(wt).is_dir():
+            continue
+        folder = embeddings_dir(cache, wt)
+        if folder == target or not folder.is_dir():
+            continue
+        for src in folder.glob('*.bin'):
+            if not is_valid_cache_file(src):
+                continue
+            try:
+                stat = src.stat()
+            except OSError:
+                continue
+            rank = (stat.st_mtime_ns, stat.st_size)
+            if src.name not in candidates or rank > candidates[src.name][0]:
+                candidates[src.name] = (rank, src)
+    seeded = []
+    for name, (_, src) in sorted(candidates.items()):
+        dst = target / name
+        if is_valid_cache_file(dst):
+            continue
+        try:
+            copy_cache_atomic(src, dst)
+        except OSError:
+            continue
+        seeded.append(dst)
+        if log is not None:
+            print(f'dup deep: seeded {name} from {src.parent.name}', file=log)
+    return seeded
+
+
+def sync_embeddings_cache(root, cache, worktrees=None):
+    """Refresh the primary checkout's vector cache from this worktree after a deep run."""
+    if cache is None:
+        return []
+    worktrees = worktree_roots(root) if worktrees is None else list(worktrees)
+    if len(worktrees) < 2 or not Path(worktrees[0]).is_dir():
+        return []
+    target = embeddings_dir(cache, root)
+    primary = embeddings_dir(cache, worktrees[0])
+    if target == primary or not target.is_dir():
+        return []
+    synced = []
+    for src in sorted(target.glob('*.bin')):
+        if not is_valid_cache_file(src):
+            continue
+        dst = primary / src.name
+        try:
+            if is_valid_cache_file(dst) and dst.stat().st_mtime_ns >= src.stat().st_mtime_ns:
+                continue
+            copy_cache_atomic(src, dst)
+            synced.append(dst)
+        except OSError:
+            continue
+    return synced
+
+
 def model_dir(root):
     return Path(root, 'models', MODEL_ID.replace('/', '--'), MODEL_REVISION)
 
@@ -419,13 +645,16 @@ def run_jscpd(paths, level, program, components, log=None):
         return out
     run_pass(paths, [*base, '--reporters', 'json,sarif'], out, GATE_NAME)
     extra = []
+    cache = cache_root() if level == 'deep' else None
     if level == 'deep':
-        root = cache_root()
-        if model_missing(root):
-            where = model_dir(root) if root else 'the jscpd cache folder'
+        if model_missing(cache):
+            where = model_dir(cache) if cache else 'the jscpd cache folder'
             print(f'dup deep: downloading the embedding model {MODEL_ID} ({MODEL_MB} MB) into {where}', file=log)
             extra.append('--semantic-download')
+        seed_embeddings_cache(paths.root, cache, log=log)
     run_pass(paths, [*base, '--reporters', 'json,sarif,html', *LEVEL_ARGS[level], *extra], out, REPORT_NAME)
+    if level == 'deep':
+        sync_embeddings_cache(paths.root, cache)
     html = out / HTML_DIR
     html.mkdir(exist_ok=True)
     if (out / (REPORT_NAME + '.html')).is_file():

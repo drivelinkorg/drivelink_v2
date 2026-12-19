@@ -132,7 +132,10 @@ show the gate state too.
 says so and downloads it first (`--semantic-download`) into
 `JSCPD_CACHE_DIR`, or the platform's cache folder (`%LOCALAPPDATA%\jscpd\cache`,
 `~/Library/Caches/jscpd`, `$XDG_CACHE_HOME/jscpd` or `~/.cache/jscpd`), where
-jscpd also keeps the vectors so a later run embeds only changed code.
+jscpd also keeps the vectors so a later run embeds only changed code. Because
+jscpd keys its vector folder by the canonical checkout path, `deep` seeds a
+missing vector cache in a git worktree from the newest sibling worktree of the
+same repository and refreshes the primary checkout's cache afterwards.
 
 `deep` also counts, for each group, the commits that changed two or more of
 its copies (D-30), shown as `xN` in `dup-report.txt` and `cochanges` in

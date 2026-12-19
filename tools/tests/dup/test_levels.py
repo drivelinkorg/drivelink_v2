@@ -2,7 +2,9 @@
 the tracking issue, the MCP server and the passthrough (design §7-§9)."""
 import io
 import json
+import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -175,6 +177,95 @@ class ModelTest(unittest.TestCase):
             (folder / '.verified').write_text('', encoding='utf-8')
             self.assertFalse(dup.model_missing(Path(name)))
         self.assertTrue(dup.model_missing(None))
+
+
+class WorktreeCacheTest(unittest.TestCase):
+    """Cross-worktree vector cache seeding and syncing (cache.rs compatibility)."""
+
+    def valid_bin(self, tag=b'1'):
+        return dup.CACHE_MAGIC + struct.pack('<I', 2) + (tag * 24)
+
+    def test_xxh3_64_matches_reference_vectors(self):
+        cases = [
+            (b'', 0x2D06800538D394C2),
+            (b'A ', 0x5C6A1EA8D9CB8149),
+            (b'A Cyph', 0x2E9B94E88582FEE2),
+            (b'A Cypherpunk', 0x84532F19DB728959),
+            (b"A Cypherpunk's Manifesto\nby Eric Hughes\n\nPrivacy i", 0x122FE0818124C681),
+            (rb'\\?\C:\Users\tarun\.gemini\antigravity\worktrees\drivelink_v2\code_duplication_phase_x1b',
+             0x27B2A2CECC32B4BC),
+            (rb'\\?\E:\drivelink_v2\.claude\worktrees\phase-x2-planning-23eea6', 0xD57FB35BD5822551),
+        ]
+        for data, expected in cases:
+            with self.subTest(length=len(data)):
+                self.assertEqual(dup.xxh3_64(data), expected)
+        # Mid-size (129..240) and long (>240) paths run cleanly and return 64-bit hashes.
+        for length in (150, 300, 1200):
+            digest = dup.xxh3_64(b'/repo/' + b'a' * length)
+            self.assertTrue(0 <= digest < (1 << 64))
+
+    def test_embeddings_dir_matches_jscpd_naming(self):
+        cache = Path('/cache')
+        folder = dup.embeddings_dir(
+            cache, Path('ignored'),
+            canonical=r'\\?\E:\drivelink_v2\.claude\worktrees\phase-x2-planning-23eea6',
+        )
+        self.assertEqual(folder, cache / 'embeddings' / 'phase-x2-planning-23eea6-d57fb35bd5822551')
+
+    def test_seed_copies_newest_valid_sibling_and_preserves_existing(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            cache = root / 'cache'
+            primary, old_wt, new_wt, cur_wt = (root / part for part in ('primary', 'old', 'new', 'cur'))
+            for wt in (primary, old_wt, new_wt, cur_wt):
+                wt.mkdir()
+            older = dup.embeddings_dir(cache, old_wt) / 'm-1.bin'
+            newer = dup.embeddings_dir(cache, new_wt) / 'm-1.bin'
+            broken = dup.embeddings_dir(cache, primary) / 'm-1.bin'
+            for path, payload, mtime in ((older, self.valid_bin(b'a'), 1000),
+                                         (newer, self.valid_bin(b'b'), 2000),
+                                         (broken, b'corrupt', 3000)):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(payload)
+                os.utime(path, (mtime, mtime))
+
+            log = io.StringIO()
+            seeded = dup.seed_embeddings_cache(cur_wt, cache, worktrees=[primary, old_wt, new_wt, cur_wt], log=log)
+            target = dup.embeddings_dir(cache, cur_wt) / 'm-1.bin'
+            self.assertEqual(seeded, [target])
+            self.assertEqual(target.read_bytes(), self.valid_bin(b'b'))
+            self.assertIn('seeded m-1.bin', log.getvalue())
+
+            # Existing valid target cache is never overwritten.
+            target.write_bytes(self.valid_bin(b'c'))
+            self.assertEqual(dup.seed_embeddings_cache(cur_wt, cache, worktrees=[primary, new_wt, cur_wt]), [])
+            self.assertEqual(target.read_bytes(), self.valid_bin(b'c'))
+            # Single checkout is a no-op.
+            self.assertEqual(dup.seed_embeddings_cache(cur_wt, cache, worktrees=[cur_wt]), [])
+
+    def test_sync_refreshes_primary_checkout_without_clobbering_newer(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            cache = root / 'cache'
+            primary, wt = root / 'primary', root / 'wt'
+            primary.mkdir()
+            wt.mkdir()
+            wt_file = dup.embeddings_dir(cache, wt) / 'm-1.bin'
+            wt_file.parent.mkdir(parents=True, exist_ok=True)
+            wt_file.write_bytes(self.valid_bin(b'w'))
+            os.utime(wt_file, (2000, 2000))
+
+            primary_file = dup.embeddings_dir(cache, primary) / 'm-1.bin'
+            self.assertEqual(dup.sync_embeddings_cache(wt, cache, worktrees=[primary, wt]), [primary_file])
+            self.assertEqual(primary_file.read_bytes(), self.valid_bin(b'w'))
+
+            # A newer primary cache is kept.
+            primary_file.write_bytes(self.valid_bin(b'p'))
+            os.utime(primary_file, (3000, 3000))
+            self.assertEqual(dup.sync_embeddings_cache(wt, cache, worktrees=[primary, wt]), [])
+            self.assertEqual(primary_file.read_bytes(), self.valid_bin(b'p'))
+            # Running in the primary checkout itself is a no-op.
+            self.assertEqual(dup.sync_embeddings_cache(primary, cache, worktrees=[primary, wt]), [])
 
 
 class HistoryTest(Folder):
