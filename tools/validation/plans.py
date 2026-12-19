@@ -165,6 +165,7 @@ def plan_gen(jobs):
         config.Step('versions match VERSION', [py, 'tools/version.py', '--check']),
         config.Step('generator tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/gen/tests']),
         config.Step('hwcaps generator tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/hwcaps/tests']),
+        config.Step('shared generator driver tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/genlib/tests']),
         config.Step('validate.py tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests'], env=unit_test_env()),
         config.Step('Python frame reference', [py, 'firmware/test/uart_comm/protocol.py']),
         config.Step('GUI Theme is current', [py, 'host/gui/theme/gen_theme.py', '--check']),

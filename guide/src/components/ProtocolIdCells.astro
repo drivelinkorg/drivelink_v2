@@ -1,0 +1,22 @@
+---
+/**
+ * The first two cells of a ProtocolModules item or action row: its ID and its name, as code.
+ * Rendered from an expression, with the spaces the hand-written cells had, because two bare
+ * top-level <td> elements do not survive the template parser outside a table.
+ */
+export interface Props {
+  idHex: string;
+  name: string;
+}
+
+const { idHex, name } = Astro.props;
+---
+
+{
+  [idHex, name].map((value, index) => (
+    <Fragment>
+      {index > 0 && ' '}
+      <td>{' '}<code>{value}</code>{' '}</td>
+    </Fragment>
+  ))
+}

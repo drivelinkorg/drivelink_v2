@@ -483,6 +483,64 @@ TEST_CASE("hwcaps checker: a full frequency table is refused, not dropped")
     // A timer already in the table still takes another channel.
     servos[kMaxFreqClaims][0].sub_unit = 0U;
     CHECK(checkLayout(kWideBoard, insts, out) == 0U);
+
+    // Two channels on the last new timer count it once; a third on one more timer is refused there.
+    constexpr uint8_t kLast = kMaxFreqClaims - 1U;
+    const PinClaimRequest on_last{40U, PinFunction::ServoPwm, 0U, PeripheralKind::None, 40U, kLast, 50U};
+    std::array<PinClaimRequest, 3> last{on_last, on_last, on_last};
+    last[1].pin = last[1].unit = 41U;
+    last[2].pin = last[2].unit = 42U;
+    last[2].sub_unit = kLast + 1U;
+    insts[kLast] = InstanceRequest{kLast, std::span(last).first(2)};
+    CHECK(checkLayout(kWideBoard, insts, out) == 0U);
+    insts[kLast] = InstanceRequest{kLast, last};
+    CHECK(checkLayout(kWideBoard, insts, out) == 1U);
+    CHECK(out[kLast].unit == kLast + 1U);
+    CHECK(out[kLast].conflict == ConflictKind::TooManyClaims);
+    CHECK(out[kLast].claim_index == 2U);
+}
+
+TEST_CASE("hwcaps checker: fixed-AF groups resolve jointly when their claims interleave")
+{
+    // Encoder on TIM3 (group 1: PA6, PA7) and I2C1 (group 2: PB9, PB8), claims interleaved.
+    const std::array mixed{PinClaimRequest{stm32Pin('A', 6), PinFunction::EncoderA, 1U},
+                           PinClaimRequest{stm32Pin('B', 9), PinFunction::I2cSda, 2U},
+                           PinClaimRequest{stm32Pin('A', 7), PinFunction::EncoderB, 1U},
+                           PinClaimRequest{stm32Pin('B', 8), PinFunction::I2cScl, 2U},
+                           PinClaimRequest{stm32Pin('B', 0), PinFunction::GpioOut}};
+    std::array<ResolvedPin, 5> resolved{};
+    REQUIRE(checkInstance(kTestH7Board, {0U, mixed}, {}, resolved).ok());
+    const std::array<PeripheralKind, 5> kinds{PeripheralKind::Timer, PeripheralKind::I2c, PeripheralKind::Timer,
+                                              PeripheralKind::I2c, PeripheralKind::Gpio};
+    const std::array<uint8_t, 4> units{3U, 1U, 3U, 1U};
+    for (size_t i = 0; i < resolved.size(); ++i) {
+        CHECK(resolved[i].peripheral == kinds[i]);
+        CHECK((i >= units.size() || resolved[i].unit == units[i]));
+    }
+
+    // The second group can't share a timer (PA8 is TIM1, PB3 TIM2): reported at its last claim.
+    const std::array bad{PinClaimRequest{stm32Pin('B', 0), PinFunction::GpioOut},
+                         PinClaimRequest{stm32Pin('A', 6), PinFunction::EncoderA, 1U},
+                         PinClaimRequest{stm32Pin('A', 8), PinFunction::EncoderA, 2U},
+                         PinClaimRequest{stm32Pin('A', 7), PinFunction::EncoderB, 1U},
+                         PinClaimRequest{stm32Pin('B', 3), PinFunction::EncoderB, 2U}};
+    const CheckResult r = checkInstance(kTestH7Board, {0U, bad});
+    CHECK(r.conflict == ConflictKind::GroupMismatch);
+    CHECK(r.claim_index == 4U);
+}
+
+TEST_CASE("hwcaps checker: pool and overlay lookups return the first match or nothing")
+{
+    REQUIRE(findPool(*kTestS3Board.mcu, PeripheralKind::Pcnt) != nullptr);
+    CHECK(findPool(*kTestS3Board.mcu, PeripheralKind::Pcnt)->peripheral == PeripheralKind::Pcnt);
+    CHECK(findPool(*kTestS3Board.mcu, PeripheralKind::Timer) == nullptr);
+    CHECK(findPool(*kTestH7Board.mcu, PeripheralKind::Timer) == nullptr); // fixed-AF: no pools
+    CHECK(findPool(kWideMcu, PeripheralKind::Ledc) == &kWidePools[1]);
+
+    CHECK(findOverlay(kTestS3Board, 19U) == &kTestS3Overlays[0]);
+    CHECK(findOverlay(kTestS3Board, 0U) == &kTestS3Overlays[16]);
+    CHECK(findOverlay(kTestS3Board, 1U) == nullptr);
+    CHECK(findOverlay(kWideBoard, 0U) == nullptr);
 }
 
 TEST_CASE("hwcaps checker: explicit units are required when asked (D-87)")

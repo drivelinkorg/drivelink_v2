@@ -219,6 +219,25 @@ bool withdrawn(const drivelink::Error &e)
            e.detail == uint8_t(defs::Detail::Withdrawn);
 }
 
+// The result of `call`, made again (three attempts in all) while the device answers that the
+// group was withdrawn; any other error, or a third withdrawal, propagates.
+template <typename Call>
+auto retryWithdrawn(Call &&call)
+{
+    for (int attempt = 1;; ++attempt)
+    {
+        try
+        {
+            return call();
+        }
+        catch (const drivelink::Error &e)
+        {
+            if (withdrawn(e) && attempt < 3) { continue; }
+            throw;
+        }
+    }
+}
+
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 } // namespace
 
@@ -276,6 +295,13 @@ struct DriveLinkSystem::Impl
     // write()'s own: the last command read per binding and the claim epoch it was read under.
     std::vector<double> last_command;
     std::vector<uint32_t> last_epoch;
+
+    /// Forget the command and epoch last sent for every command interface.
+    void clearLastCommands()
+    {
+        last_command.assign(resolved.commands.size(), kNaN);
+        last_epoch.assign(resolved.commands.size(), std::numeric_limits<uint32_t>::max());
+    }
     struct Slot
     {
         std::array<size_t, kCommandKinds> bindings{}; // indexes into resolved.commands (one joint)
@@ -822,8 +848,7 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_configure(const rclcpp_li
             m.command_names.push_back(command.component + "/" + command.interface_name);
             m.command_handles.push_back(get_command_interface_handle(m.command_names.back()));
         }
-        m.last_command.assign(m.resolved.commands.size(), kNaN);
-        m.last_epoch.assign(m.resolved.commands.size(), std::numeric_limits<uint32_t>::max());
+        m.clearLastCommands();
         m.reset_pending = std::make_unique<std::atomic<bool>[]>(m.resolved.commands.size());
         m.joint_count = m.resolved.joints.size();
         m.joints = std::make_unique<Impl::JointState[]>(m.joint_count);
@@ -933,20 +958,8 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_activate(const rclcpp_lif
             run.id = free[i];
             run.loop = group.loop;
             run.stale_us = group.stale_timeout_us;
-            drivelink::GroupMutation configured;
-            for (int attempt = 1;; ++attempt)
-            {
-                try
-                {
-                    configured = m.client->subConfigure(run.id, group.loop, group.divider, group.refs);
-                    break;
-                }
-                catch (const drivelink::Error &e)
-                {
-                    if (withdrawn(e) && attempt < 3) { continue; }
-                    throw;
-                }
-            }
+            const drivelink::GroupMutation configured = retryWithdrawn(
+                [&] { return m.client->subConfigure(run.id, group.loop, group.divider, group.refs); });
             m.runs.push_back(std::move(run));
             auto &added = m.runs.back();
             // The refs were resolved on configure's boot; on another they may name other signals.
@@ -1000,19 +1013,8 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_activate(const rclcpp_lif
             run.loop = group.loop;
             run.slots.resize(group.refs.size());
             const std::vector<uint32_t> zeros(group.refs.size(), 0);
-            for (int attempt = 1;; ++attempt)
-            {
-                try
-                {
-                    run.group = m.client->managedCommand(run.id, group.loop, group.refs, zeros, false);
-                    break;
-                }
-                catch (const drivelink::Error &e)
-                {
-                    if (withdrawn(e) && attempt < 3) { continue; }
-                    throw;
-                }
-            }
+            run.group = retryWithdrawn(
+                [&] { return m.client->managedCommand(run.id, group.loop, group.refs, zeros, false); });
             m.command_runs.push_back(std::move(run));
             if (m.session->generation() != m.generation)
             {
@@ -1025,8 +1027,7 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_activate(const rclcpp_lif
             auto &slot = m.command_runs[command.group].slots[command.slot];
             slot.bindings[slot.count++] = c;
         }
-        m.last_command.assign(m.resolved.commands.size(), kNaN);
-        m.last_epoch.assign(m.resolved.commands.size(), std::numeric_limits<uint32_t>::max());
+        m.clearLastCommands();
         for (size_t j = 0; j < m.joint_count; ++j)
         {
             m.joints[j].claim = CommandKind::None;

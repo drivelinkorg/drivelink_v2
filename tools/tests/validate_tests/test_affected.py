@@ -490,6 +490,14 @@ class AffectedTest(unittest.TestCase):
         plain, _ = self.run_cli('base')
         self.assertFalse(any(plain['jobs'].values()))
 
+    def test_checks_that_read_a_generator_also_read_its_shared_driver(self):
+        # tools/gen and tools/hwcaps import tools/genlib (D-42).
+        for check in checks.CHECKS:
+            inputs = check.inputs or ()
+            if 'tools/gen' in inputs or 'tools/hwcaps' in inputs:
+                with self.subTest(check=check.name):
+                    self.assertIn('tools/genlib', inputs)
+
 
 class CiJobsTest(unittest.TestCase):
     """CI_JOBS and CI_MATRICES against .github/workflows/ci.yml, so they cannot drift."""

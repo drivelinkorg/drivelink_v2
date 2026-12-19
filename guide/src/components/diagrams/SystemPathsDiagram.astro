@@ -1,4 +1,5 @@
 ---
+import DiagramCanvas from './DiagramCanvas.astro';
 ---
 
 <figure class="dl-diagram not-content">
@@ -9,24 +10,7 @@
     role="img"
     aria-label="Three DriveLink deployment paths sharing the same ESP32-S3 firmware: PC Bench over direct USB-UART at 921,600 baud, Pi Robot over LAN TCP port 47620 and mDNS through drivelink-agent to 3.3 V UART0, and ROS 2 Robot running ros2_control DriveLinkSystem and drivelink_diagnostics over local TCP port 47620 to drivelink-agent and ESP32-S3"
   >
-    <defs>
-      <pattern id="paths-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
-      </pattern>
-      <marker id="paths-arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-cyan-stroke)" />
-      </marker>
-      <marker id="paths-arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-violet-stroke)" />
-      </marker>
-      <marker id="paths-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-amber-stroke)" />
-      </marker>
-    </defs>
-
-    <!-- Dot-grid canvas -->
-    <rect x="0" y="0" width="780" height="360" rx="10" fill="var(--dg-canvas)" />
-    <rect x="0" y="0" width="780" height="360" rx="10" fill="url(#paths-dots)" />
+    <DiagramCanvas prefix="paths" arrows={['cyan', 'violet', 'amber']} width={780} height={360} />
 
     <!-- Top header -->
     <text x="20" y="23" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">DRIVELINK DEPLOYMENT TOPOLOGIES</text>

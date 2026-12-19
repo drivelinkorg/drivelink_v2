@@ -1,4 +1,5 @@
 ---
+import DiagramCanvas from './DiagramCanvas.astro';
 ---
 
 <figure class="dl-diagram not-content">
@@ -9,24 +10,7 @@
     role="img"
     aria-label="PC bench motor and encoder wiring schematic for Channel 1: ESP32-S3-DevKitC-1 connects GPIO 4 to Pololu G2 18v17 md31c PWM, GPIO 5 to DIR, and shared GND (optional Channel 2 uses GPIO 10, 11, 12, and 13); SLP defaults enabled and 3V3 is left unconnected; a fused and switched 12 V supply feeds driver VIN and GND with a polarity-checked bulk capacitor; driver OUTA and OUTB power the 12 V gear motor on dedicated motor-rated wires; the quadrature encoder sends 3.3 V logic A and B to GPIO 6 and GPIO 7 with shared signal ground"
   >
-    <defs>
-      <pattern id="bw-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
-      </pattern>
-      <marker id="bw-arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-cyan-stroke)" />
-      </marker>
-      <marker id="bw-arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-emerald-stroke)" />
-      </marker>
-      <marker id="bw-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-amber-stroke)" />
-      </marker>
-    </defs>
-
-    <!-- Dot-grid canvas -->
-    <rect x="0" y="0" width="780" height="380" rx="10" fill="var(--dg-canvas)" />
-    <rect x="0" y="0" width="780" height="380" rx="10" fill="url(#bw-dots)" />
+    <DiagramCanvas prefix="bw" arrows={['cyan', 'emerald', 'amber']} width={780} height={380} />
 
     <!-- Top header -->
     <text x="18" y="23" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">PC BENCH MOTOR &amp; ENCODER WIRING (CHANNEL 1)</text>

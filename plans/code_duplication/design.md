@@ -334,6 +334,14 @@ list-model plumbing and subscription-slot lifecycle with every GUI rule
 unchanged, and a pixel diff of the scenario screenshots shows the GUI
 looks the same (D-40).
 
+X7 edits the guide's components itself, and their rendered HTML stays
+identical (D-41). The two generators share `tools/genlib/` (D-42). X7 may
+change hwcaps C++, which every firmware compiles, if it records the image
+sizes and runs the layout cases on the bench (D-43). An owned group whose
+lines an open PR of another initiative is changing goes to a later phase
+that waits for that PR. X7 sends its `tools/bench_fw.py` groups to X4 this
+way (D-44).
+
 ## 12. Facts
 
 From jscpd's repository (README, `FORMATS.md`, `docs/rust.md`,

@@ -950,9 +950,9 @@ groups:
     tokens: 51
     places:
       - {file: firmware/components/core_os/backend/native/src/native_file.cpp, lines: [4, 15]}
-      - {file: host/cli/src/main.cpp, lines: [11, 22]}
+      - {file: host/cli/src/main.cpp, lines: [12, 23]}
     keys:
-      - {key: "64011539c4f55831", places: [0, 1]}
+      - {key: "14c414f7066fc8e6", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -986,7 +986,7 @@ groups:
     tokens: 69
     places:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [281, 288]}
-      - {file: host/vdev/src/main.cpp, lines: [662, 667]}
+      - {file: host/vdev/src/main.cpp, lines: [664, 669]}
     keys:
       - {key: "57caf0422beef9c2", places: [0, 1]}
     category: independent-implementation
@@ -5459,167 +5459,50 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 137
-    places:
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [23, 51]}
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [51, 79]}
-    keys:
-      - {key: "36e2cb7194ab4c85", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    places:
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [26, 35]}
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [90, 99]}
-    keys:
-      - {key: "1803f83b102edf0d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [80, 86]}
-      - {file: guide/src/components/ProtocolModules.astro, lines: [77, 83]}
-    keys:
-      - {key: "402ccd9491723f70", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 101
-    places:
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [82, 92]}
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [83, 93]}
-    keys:
-      - {key: "e981d6e179bd9825", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: guide/src/components/ProtocolModules.astro, lines: [80, 84]}
-      - {file: guide/src/components/ProtocolModules.astro, lines: [133, 137]}
-    keys:
-      - {key: "cb35a6c36f3dd689", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: guide/src/components/ProtocolModules.astro, lines: [91, 99]}
-      - {file: guide/src/components/ProtocolModules.astro, lines: [141, 149]}
-    keys:
-      - {key: "bf3a52940e39f2b7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: guide/src/components/ProtocolModules.astro, lines: [92, 100]}
-      - {file: guide/src/components/ProtocolModules.astro, lines: [145, 153]}
-    keys:
-      - {key: "b0d35c3b303527a0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 164
     places:
-      - {file: guide/src/components/diagrams/AgentLeaseDiagram.astro, lines: [77, 82]}
-      - {file: guide/src/components/diagrams/AgentLeaseDiagram.astro, lines: [102, 107]}
+      - {file: guide/src/components/diagrams/AgentLeaseDiagram.astro, lines: [55, 60]}
+      - {file: guide/src/components/diagrams/AgentLeaseDiagram.astro, lines: [80, 85]}
     keys:
       - {key: "6f1fd076bed632e5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 61
-    places:
-      - {file: guide/src/components/diagrams/BenchWiringDiagram.astro, lines: [22, 28]}
-      - {file: guide/src/components/diagrams/ImuWiringDiagram.astro, lines: [19, 25]}
-      - {file: guide/src/components/diagrams/Ros2ControlDiagram.astro, lines: [25, 31]}
-      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [19, 25]}
-      - {file: guide/src/components/diagrams/SystemPathsDiagram.astro, lines: [22, 28]}
-    keys:
-      - {key: "437d98f0f7eacef7", places: [0, 2]}
-      - {key: "5d288ef0281dafa6", places: [0, 4]}
-      - {key: "60664313a75aaaef", places: [1, 3]}
-      - {key: "93af6a232794352f", places: [0, 3]}
-      - {key: "d2667b46f2220fee", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    places:
-      - {file: guide/src/components/diagrams/BenchWiringDiagram.astro, lines: [23, 29]}
-      - {file: guide/src/components/diagrams/LoopArchitectureDiagram.astro, lines: [26, 32]}
-    keys:
-      - {key: "48a4b63b05f48a9c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Section banner comments followed by each section's first SVG shape, at its own position and colour; drawing markup with nothing to share."
   - kind: renamed
     tokens: 175
     places:
-      - {file: guide/src/components/diagrams/BenchWiringDiagram.astro, lines: [33, 38]}
-      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [30, 35]}
+      - {file: guide/src/components/diagrams/BenchWiringDiagram.astro, lines: [17, 22]}
+      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [17, 22]}
     keys:
       - {key: "7a08467a22f03516", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Section banner comments followed by each diagram's first SVG shape, at its own position and colour; drawing markup with nothing to share."
   - kind: renamed
     tokens: 177
     places:
-      - {file: guide/src/components/diagrams/ImuWiringDiagram.astro, lines: [57, 62]}
-      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [63, 68]}
+      - {file: guide/src/components/diagrams/ImuWiringDiagram.astro, lines: [44, 49]}
+      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [50, 55]}
     keys:
       - {key: "41041ec8d74a0737", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 61
-    places:
-      - {file: guide/src/components/diagrams/LoopArchitectureDiagram.astro, lines: [25, 31]}
-      - {file: guide/src/components/diagrams/OtaLifecycleDiagram.astro, lines: [28, 34]}
-      - {file: guide/src/components/diagrams/SafetyStateDiagram.astro, lines: [22, 28]}
-    keys:
-      - {key: "38a93c4972dfa3e9", places: [0, 2]}
-      - {key: "3a1276759db8dd34", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Section banner comments followed by each diagram's own SVG shape, at its own position and colour; drawing markup with nothing to share."
   - kind: renamed
     tokens: 160
     places:
-      - {file: guide/src/components/diagrams/LoopArchitectureDiagram.astro, lines: [36, 41]}
-      - {file: guide/src/components/diagrams/WireFrameDiagram.astro, lines: [23, 28]}
+      - {file: guide/src/components/diagrams/LoopArchitectureDiagram.astro, lines: [17, 22]}
+      - {file: guide/src/components/diagrams/WireFrameDiagram.astro, lines: [13, 18]}
     keys:
-      - {key: "c1ee580bcd1d0f61", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    places:
-      - {file: guide/src/components/diagrams/PiUartWiringDiagram.astro, lines: [20, 26]}
-      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [20, 26]}
-    keys:
-      - {key: "05e19dd38a4b99ba", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "1c4dc406a585bfce", places: [0, 1]}
+    category: coincidental
+    reason: "Section banner comments and the first box of two diagrams; SVG drawing markup at different places and sizes, with nothing to share."
   - kind: renamed
     tokens: 161
     places:
-      - {file: guide/src/components/diagrams/PiUartWiringDiagram.astro, lines: [47, 52]}
-      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [56, 61]}
+      - {file: guide/src/components/diagrams/PiUartWiringDiagram.astro, lines: [34, 39]}
+      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [43, 48]}
     keys:
       - {key: "30db38479984c642", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    places:
-      - {file: guide/src/components/diagrams/SystemPathsDiagram.astro, lines: [23, 29]}
-      - {file: guide/src/components/diagrams/WireFrameDiagram.astro, lines: [17, 23]}
-    keys:
-      - {key: "98c09562692a5cd6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Section banner comments followed by each diagram's own SVG shape, at its own position and colour; drawing markup with nothing to share."
   - kind: renamed
     tokens: 50
     places:
@@ -5669,7 +5552,7 @@ groups:
     tokens: 103
     places:
       - {file: host/agent/src/agent.cpp, lines: [277, 287]}
-      - {file: host/vdev/src/main.cpp, lines: [1117, 1131]}
+      - {file: host/vdev/src/main.cpp, lines: [1119, 1133]}
     keys:
       - {key: "4c2fb285dfd35597", places: [0, 1]}
     category: disproportionate-cost
@@ -5705,7 +5588,7 @@ groups:
     tokens: 63
     places:
       - {file: host/agent/src/groups.cpp, lines: [34, 40]}
-      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [125, 131]}
+      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [126, 132]}
     keys:
       - {key: "8e2c4aceebf23657", places: [0, 1]}
     category: coincidental
@@ -5723,7 +5606,7 @@ groups:
     tokens: 50
     places:
       - {file: host/agent/src/groups.cpp, lines: [38, 43]}
-      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [126, 132]}
+      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [127, 133]}
     keys:
       - {key: "bf4c6596975a9d70", places: [0, 1]}
     category: coincidental
@@ -5851,60 +5734,15 @@ groups:
       - {key: "fea3a48b696a2389", places: [0, 1]}
     category: test-arrange
     reason: "Each case drives the lease or its end through its own sequence of takes, leaves and DISARMs and checks every step."
-  - kind: exact
-    tokens: 69
-    places:
-      - {file: host/cli/src/config_plan_report.cpp, lines: [21, 27]}
-      - {file: host/cli/src/format.cpp, lines: [433, 439]}
-    keys:
-      - {key: "a75ebcd4a9c9e623", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 86
-    places:
-      - {file: host/cli/src/format.cpp, lines: [222, 234]}
-      - {file: host/cli/src/format.cpp, lines: [244, 256]}
-    keys:
-      - {key: "cfe6397040926eb3", places: [0, 1]}
-    category: existing
-    reason: ""
   - kind: renamed
     tokens: 406
     places:
-      - {file: host/cli/src/format.hpp, lines: [10, 55]}
-      - {file: host/cli/src/format.hpp, lines: [11, 56]}
+      - {file: host/cli/src/format.hpp, lines: [12, 57]}
+      - {file: host/cli/src/format.hpp, lines: [13, 58]}
     keys:
       - {key: "f67e320dbc7f0a10", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 59
-    places:
-      - {file: host/cli/src/main.cpp, lines: [172, 176]}
-      - {file: host/cli/src/main.cpp, lines: [1162, 1169]}
-    keys:
-      - {key: "c82c47c2f6c5aa24", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: host/cli/src/main.cpp, lines: [631, 635]}
-      - {file: host/cli/src/main.cpp, lines: [873, 877]}
-    keys:
-      - {key: "a4c43a0ccbcb6581", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 86
-    places:
-      - {file: host/cli/src/main.cpp, lines: [636, 640]}
-      - {file: host/cli/src/main.cpp, lines: [895, 902]}
-    keys:
-      - {key: "10aa841a58d1e29e", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The toJson overload set: one declaration per wire type, so neighbouring declarations look alike. Each has its own definition."
   - kind: renamed
     tokens: 62
     places:
@@ -5912,8 +5750,8 @@ groups:
       - {file: host/config_yaml/src/parse.cpp, lines: [434, 441]}
     keys:
       - {key: "097fbdf8b70896fe", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "readDevice and readPlanning walk different YAML sections through the shared forMap; only the visitor's shape repeats, and their keys differ."
   - kind: renamed
     tokens: 66
     places:
@@ -7506,8 +7344,8 @@ groups:
       - {file: host/ros/drivelink_bringup/src/diagnostics.cpp, lines: [450, 454]}
     keys:
       - {key: "afcadaf2cabd9dd8", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The node's member declarations: one ROS client per controller_manager service, each of its own type."
   - kind: renamed
     tokens: 56
     places:
@@ -7515,8 +7353,8 @@ groups:
       - {file: host/ros/drivelink_bringup/src/recovery.hpp, lines: [31, 36]}
     keys:
       - {key: "e19e9dda32b8946d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "controllersToActivate and activeSwitchTargets share a template signature and a result vector; one filters wanted names, the other the controllers that are active."
   - kind: renamed
     tokens: 68
     places:
@@ -7524,8 +7362,8 @@ groups:
       - {file: host/ros/drivelink_hardware/include/drivelink_hardware/system.hpp, lines: [35, 40]}
     keys:
       - {key: "9713bd6dd38baf64", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The lifecycle overrides ros2_control's SystemInterface requires, one per transition, with the signature it dictates."
   - kind: renamed
     tokens: 50
     places:
@@ -7533,98 +7371,44 @@ groups:
       - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [19, 32]}
     keys:
       - {key: "1b97a5479a7ae530", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 100
-    places:
-      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [40, 51]}
-      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [53, 64]}
-    keys:
-      - {key: "d24d389f9e25cd7d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 72
-    places:
-      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [398, 405]}
-      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [752, 759]}
-    keys:
-      - {key: "bf2985f7e53b1156", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [724, 732]}
-      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [762, 770]}
-    keys:
-      - {key: "013b8730127439e6", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    places:
-      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [730, 734]}
-      - {file: host/ros/drivelink_hardware/src/mapping.cpp, lines: [769, 773]}
-    keys:
-      - {key: "d58faace3e508d25", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Standard-library #include lists and the namespace opening of two files; each includes what it uses."
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [701, 710]}
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [855, 864]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [727, 736]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [880, 889]}
     keys:
       - {key: "6d3545731cfbf526", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 51
-    places:
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [823, 827]}
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [1026, 1030]}
-    keys:
-      - {key: "9d6900c372b66fb3", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The end of one lifecycle callback (its catch and return) and the start of the next (lock and reset); each transition logs, cleans up and returns its own result."
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [854, 863]}
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [1063, 1072]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [879, 888]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [1064, 1073]}
     keys:
       - {key: "adaef8387a2a1745", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The end of one lifecycle callback and the start of the next: configure returns FAILURE and activate ERROR, each with its own message and cleanup."
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [927, 935]}
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [989, 1001]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [952, 960]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [1002, 1014]}
     keys:
       - {key: "ae40f27a0be26948", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [941, 950]}
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [1007, 1016]}
-    keys:
-      - {key: "dd76016451b3f469", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Setting up a state group and a command group: the loops look alike, but they fill different run types (a subscription with its stale timeout, a managed command group with its slots) through different device calls, now sharing retryWithdrawn."
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [1106, 1117]}
-      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [1113, 1124]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [1107, 1118]}
+      - {file: host/ros/drivelink_hardware/src/system.cpp, lines: [1114, 1125]}
     keys:
       - {key: "fa9ccdb118935517", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "on_cleanup and on_shutdown are separate ros2_control transitions that both disconnect today; a shared body would hide that either can change on its own."
   - kind: renamed
     tokens: 60
     places:
@@ -7633,7 +7417,7 @@ groups:
     keys:
       - {key: "661408a9214cecc7", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "Standard-library #include lists of a test harness and the vdev program; each file includes what it uses."
   - kind: renamed
     tokens: 126
     places:
@@ -9112,8 +8896,8 @@ groups:
       - {file: hwcaps/include/drivelink/hwcaps/types.hpp, lines: [46, 64]}
     keys:
       - {key: "f476cc1673e8a430", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "ConflictKind and PinFunction are two numbered enums of different things (checker verdicts, pin roles); their values are fixed by the checker's API and the generated pin needs, and only the enum syntax repeats."
   - kind: renamed
     tokens: 59
     places:
@@ -9143,8 +8927,8 @@ groups:
       - {file: hwcaps/include/drivelink/hwcaps/types.hpp, lines: [115, 132]}
     keys:
       - {key: "0ebf38e0fbd0862d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "PinFunction and PeripheralKind are numbered enums of different things (a pin's role, a peripheral block); they change for different reasons and share only the enum syntax."
   - kind: renamed
     tokens: 60
     places:
@@ -9152,8 +8936,8 @@ groups:
       - {file: hwcaps/include/drivelink/hwcaps/types.hpp, lines: [70, 79]}
     keys:
       - {key: "251cce938993ba56", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "isOutputFunction lists every PinFunction in an exhaustive switch (-Wswitch catches a new one); the repeat is the run of case labels, each switch sorting them by a different property."
   - kind: renamed
     tokens: 66
     places:
@@ -9161,8 +8945,8 @@ groups:
       - {file: hwcaps/include/drivelink/hwcaps/types.hpp, lines: [100, 110]}
     keys:
       - {key: "bf8fae253e594086", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "isOutputFunction and isPeripheralFunction are exhaustive switches over PinFunction that split it by different properties; the shared part is the case labels, which -Wswitch keeps complete in each."
   - kind: renamed
     tokens: 64
     places:
@@ -9170,53 +8954,8 @@ groups:
       - {file: hwcaps/include/drivelink/hwcaps/types.hpp, lines: [102, 113]}
     keys:
       - {key: "09b3aade779febaa", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 113
-    places:
-      - {file: hwcaps/src/checker.cpp, lines: [16, 29]}
-      - {file: hwcaps/src/checker.cpp, lines: [31, 44]}
-    keys:
-      - {key: "cd3b1d62bed85c56", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 79
-    places:
-      - {file: hwcaps/src/checker.cpp, lines: [135, 142]}
-      - {file: hwcaps/src/checker.cpp, lines: [227, 234]}
-    keys:
-      - {key: "901809fc9184704f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: hwcaps/src/checker.cpp, lines: [431, 435]}
-      - {file: hwcaps/src/checker.cpp, lines: [662, 666]}
-    keys:
-      - {key: "4f6859f77d4fd66e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: hwcaps/src/checker.cpp, lines: [684, 688]}
-      - {file: hwcaps/src/checker.cpp, lines: [705, 709]}
-    keys:
-      - {key: "97610e02a30d030b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: hwcaps/src/mcu.cpp, lines: [21, 34]}
-      - {file: hwcaps/src/mcu.cpp, lines: [97, 110]}
-    keys:
-      - {key: "ec1aa1c539296762", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "isOutputFunction and isPeripheralFunction are exhaustive switches over PinFunction that split it by different properties; the shared part is the case labels, which -Wswitch keeps complete in each."
   - kind: renamed
     tokens: 85
     places:
@@ -9819,44 +9558,8 @@ groups:
       - {file: tools/doctor.py, lines: [243, 250]}
     keys:
       - {key: "454d9f54f638de7a", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 82
-    places:
-      - {file: tools/gen/gen.py, lines: [44, 57]}
-      - {file: tools/hwcaps/gen.py, lines: [31, 44]}
-    keys:
-      - {key: "148998f4ad7b9fb3", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 208
-    places:
-      - {file: tools/gen/gen.py, lines: [96, 127]}
-      - {file: tools/hwcaps/gen.py, lines: [72, 103]}
-    keys:
-      - {key: "04bd0b6188a9c6f2", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 83
-    places:
-      - {file: tools/gen/gen.py, lines: [127, 136]}
-      - {file: tools/hwcaps/gen.py, lines: [103, 112]}
-    keys:
-      - {key: "aecd1021e915c50e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 154
-    places:
-      - {file: tools/gen/model.py, lines: [58, 84]}
-      - {file: tools/hwcaps/model.py, lines: [65, 91]}
-    keys:
-      - {key: "b56da53f33821957", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The jscpd and ESP-IDF doctor lines check different tools against their own pins, with their own messages and fixes; only the resolve-then-compare shape repeats."
   - kind: exact
     tokens: 57
     places:
@@ -9900,26 +9603,8 @@ groups:
       - {file: tools/package_win.py, lines: [15, 26]}
     keys:
       - {key: "ca0de16f5b06c08f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 80
-    places:
-      - {file: tools/package_linux.py, lines: [454, 460]}
-      - {file: tools/package_linux.py, lines: [483, 489]}
-    keys:
-      - {key: "86f9c43d5d0da494", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: tools/setup_windows.py, lines: [218, 223]}
-      - {file: tools/validation/toolchains.py, lines: [213, 218]}
-    keys:
-      - {key: "f7cedfbed5dcbdef", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "The import header of two packaging scripts run on their own (tools/ on sys.path, version and package_common); each imports what it uses."
   - kind: renamed
     tokens: 53
     places:
@@ -9927,8 +9612,8 @@ groups:
       - {file: tools/stamp_h723_descriptor.py, lines: [56, 67]}
     keys:
       - {key: "a6d487f8ccce77f2", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "Each stamper's write-if-changed and error exit is five lines; sharing them needs a third module that the ESP-IDF and H723 post-build steps and both firmware checks' inputs would have to list."
   - kind: renamed
     tokens: 52
     places:
@@ -10098,19 +9783,10 @@ groups:
   - kind: exact
     tokens: 62
     places:
-      - {file: tools/tests/test_package_linux.py, lines: [240, 244]}
-      - {file: tools/tests/test_package_linux.py, lines: [258, 262]}
+      - {file: tools/tests/test_package_linux.py, lines: [239, 243]}
+      - {file: tools/tests/test_package_linux.py, lines: [257, 261]}
     keys:
       - {key: "f624cc9a7f955166", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: tools/tests/test_package_linux.py, lines: [283, 290]}
-      - {file: tools/tests/test_package_win.py, lines: [237, 244]}
-    keys:
-      - {key: "7245b7a6d92e6513", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -10189,8 +9865,8 @@ groups:
       - {file: tools/validation/checks.py, lines: [27, 36]}
     keys:
       - {key: "38d517e7ba03adf4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: independent-implementation
+    reason: "The test spells out the H723 build's inputs on purpose, as the oracle checks.py's H723_INPUTS must match."
   - kind: exact
     tokens: 52
     places:
@@ -10360,32 +10036,5 @@ groups:
       - {file: tools/tests/validate_tests/test_toolchains.py, lines: [190, 194]}
     keys:
       - {key: "7f0b9a5d97f21caa", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 72
-    places:
-      - {file: tools/validation/scheduler.py, lines: [171, 179]}
-      - {file: tools/validation/scheduler.py, lines: [250, 258]}
-    keys:
-      - {key: "2914afd77a832cf1", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    places:
-      - {file: tools/validation/state.py, lines: [222, 228]}
-      - {file: tools/validation/state.py, lines: [238, 244]}
-    keys:
-      - {key: "736753d94d68c131", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: tools/vendor.py, lines: [257, 263]}
-      - {file: tools/vendor.py, lines: [293, 299]}
-    keys:
-      - {key: "e4ad98203a933322", places: [0, 1]}
     category: existing
     reason: ""
