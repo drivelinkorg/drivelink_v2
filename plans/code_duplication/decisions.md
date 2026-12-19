@@ -5,8 +5,8 @@ the old one "superseded by D-n". D-1 to D-17 were taken in the planning
 discussion on 2026-12-17 and 2026-12-18, D-18 to D-21 while planning X1a
 on 2026-12-18, D-22 and D-23 while building X1a, D-24 to D-28 while
 planning X1b on 2026-12-18, D-29 to D-31 while building X1b, D-32 to D-36 while
-planning X2 on 2026-12-18, and D-37 to D-38 while planning and building X3 on
-2026-12-18.
+planning X2 on 2026-12-18, D-37 to D-38 while planning and building X3 on
+2026-12-18, and D-39 to D-40 while planning X6 on 2026-12-19.
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -48,3 +48,5 @@ planning X2 on 2026-12-18, and D-37 to D-38 while planning and building X3 on
 | D-36 | 2026-12-18 | Parts | Amends D-15 for the reduction phases: Part 1 runs in a cloud session and needs nothing from the user's PC; a Part 2 exists only when the phase needs the PC (a Windows run, a firmware size the cloud can't build, the bench). A phase whose Part 1 needs nothing else goes ready from the cloud. |
 | D-37 | 2026-12-18 | X3 scope | Share setup and pure logic in firmware components. Local and aux controllers keep separate runtime control and output paths. X4 owns the native, ESP32-S3 and STM32 reset-line adapter group. |
 | D-38 | 2026-12-18 | Baseline categories | For known groups, allow edits to the category, reason and required category fields as documented in the duplication README. The duplication CLI manages group keys, locations and membership. |
+| D-39 | 2026-12-19 | X6 scope | X6 owns `host/gui/` with its tests: the 80 groups of test copies only in `host/gui/tests/` go to X6 by D-33, as X2 took `protocol/test/` and `host/agent/test/`; the roadmap had left them to X9b. The list-model row classes share a small template base without `Q_OBJECT`. The `#include` block groups get `coincidental`, not a shared include header that would couple unrelated files. The subscription-slot lifecycle of `connection_live.cpp` and `connection_monitor.cpp` and the match-then-clear loops of `connection_internal.hpp` become shared helpers with every GUI rule unchanged (`host/gui/CLAUDE.md`), covered by the GUI tests. Chosen over leaving the GUI tests to X9b, categorizing all boilerplate, and sharing only the pure helpers. |
+| D-40 | 2026-12-19 | X6 check | X6 shows the GUI looks the same with a pixel diff of every `host/gui/tests/scenarios.py` render, on `origin/main` and on the branch, in the cloud. Two renders of `main` find the live regions to mask. The diff script and renders stay out of the repo, and the results go in the PR. X6 has no Part 2. Chosen over a look on Windows in a Part 2, tests only, and a committed compare mode (a changed check needing a Windows run). |

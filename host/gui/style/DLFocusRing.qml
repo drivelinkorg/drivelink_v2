@@ -1,0 +1,14 @@
+import QtQuick
+
+// The keyboard focus ring: drawn just outside its parent background (a
+// Rectangle), following its corner radius. A control binds `visible` to its
+// visualFocus. Colour and width come from Theme.
+Rectangle {
+    objectName: "focusRing"
+    anchors.fill: parent
+    anchors.margins: -Theme.borderFocusWidth
+    radius: parent.radius + Theme.borderFocusWidth
+    color: "transparent"
+    border.width: Theme.borderFocusWidth
+    border.color: Theme.borderFocus
+}

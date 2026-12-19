@@ -341,106 +341,65 @@ Basic.ApplicationWindow {
         }
         // G3 "ARM refused": under the status bar's Arm button, with a fix
         // link per failed check.
-        Rectangle {
+        Popover {
             id: armPopover
             objectName: "armPopover"
             anchors.right: parent.right; anchors.rightMargin: Theme.space24
             y: Theme.space8; z: 5
             width: 440
-            height: popoverColumn.implicitHeight + 2 * Theme.space16
             visible: shell.armPopoverOpen && connection.ready && !shell.modalOpen
-            color: Theme.bgRaised
-            radius: Theme.radiusLg
-            border.width: Theme.borderWidth
             border.color: Theme.stateFault
-            DLShadow { radius: parent.radius }
-            Column {
-                id: popoverColumn
-                x: Theme.space16; y: Theme.space16
-                width: parent.width - 2 * Theme.space16
-                spacing: Theme.space12
-                Item {
-                    width: parent.width; height: Theme.sizeControlSm
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("ARM refused")
-                        font: Theme.fontBodyStrong; color: Theme.stateFault
-                    }
-                    DLIconButton {
-                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        size: DLIconButton.Sm; iconName: "x"; toolTipText: qsTr("Close")
-                        onClicked: shell.armPopoverOpen = false
-                    }
+            title: qsTr("ARM refused")
+            titleColor: Theme.stateFault
+            spacing: Theme.space12
+            onCloseRequested: shell.armPopoverOpen = false
+            Text {
+                width: parent.width; wrapMode: Text.Wrap
+                text: shell.armRefusal
+                font: Theme.fontBodyDefault; color: Theme.textPrimary
+            }
+            Repeater {
+                model: connection.armChecks.filter(c => c.state === "fail")
+                DLCheckItem {
+                    required property var modelData
+                    width: parent.width
+                    status: DLCheckItem.Fail
+                    label: modelData.label
+                    detail: modelData.detail
                 }
-                Text {
-                    width: parent.width; wrapMode: Text.Wrap
-                    text: shell.armRefusal
-                    font: Theme.fontBodyDefault; color: Theme.textPrimary
+            }
+            Row {
+                spacing: Theme.space8
+                DLButton {
+                    text: qsTr("Open faults")
+                    onClicked: { shell.armPopoverOpen = false; shell.drawerOpen = true }
                 }
-                Repeater {
-                    model: connection.armChecks.filter(c => c.state === "fail")
-                    DLCheckItem {
-                        required property var modelData
-                        width: parent.width
-                        status: DLCheckItem.Fail
-                        label: modelData.label
-                        detail: modelData.detail
-                    }
-                }
-                Row {
-                    spacing: Theme.space8
-                    DLButton {
-                        text: qsTr("Open faults")
-                        onClicked: { shell.armPopoverOpen = false; shell.drawerOpen = true }
-                    }
-                    DLButton {
-                        text: qsTr("Device page")
-                        onClicked: { shell.armPopoverOpen = false; shell.page = 0 }
-                    }
+                DLButton {
+                    text: qsTr("Device page")
+                    onClicked: { shell.armPopoverOpen = false; shell.page = 0 }
                 }
             }
         }
         // G4 "Review pending changes": every staged change, old -> new.
-        Rectangle {
+        Popover {
             id: reviewPopover
             objectName: "reviewPopover"
             anchors.right: parent.right; anchors.rightMargin: Theme.space24
             y: banner.height + Theme.space8; z: 5
             width: 560
-            height: reviewColumn.implicitHeight + 2 * Theme.space16
             visible: shell.reviewOpen && connection.ready && banner.visible && shell.pendingChanges.length > 0 && !shell.modalOpen
-            color: Theme.bgRaised
-            radius: Theme.radiusLg
-            border.width: Theme.borderWidth
             border.color: Theme.statePending
-            DLShadow { radius: parent.radius }
-            Column {
-                id: reviewColumn
-                x: Theme.space16; y: Theme.space16
-                width: parent.width - 2 * Theme.space16
-                spacing: Theme.space8
-                Item {
-                    width: parent.width; height: Theme.sizeControlSm
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("Pending changes")
-                        font: Theme.fontBodyStrong; color: Theme.textPrimary
-                    }
-                    DLIconButton {
-                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        size: DLIconButton.Sm; iconName: "x"; toolTipText: qsTr("Close")
-                        onClicked: shell.reviewOpen = false
-                    }
-                }
-                Text {
-                    width: parent.width; wrapMode: Text.Wrap
-                    text: qsTr("Applied by Save and a reboot. Discard all drops every one; there is no per-change undo.")
-                    font: Theme.fontCaption; color: Theme.textSecondary
-                }
-                Repeater {
-                    model: shell.pendingChanges
-                    delegate: PendingChangeText { width: reviewColumn.width }
-                }
+            title: qsTr("Pending changes")
+            spacing: Theme.space8
+            onCloseRequested: shell.reviewOpen = false
+            Text {
+                width: parent.width; wrapMode: Text.Wrap
+                text: qsTr("Applied by Save and a reboot. Discard all drops every one; there is no per-change undo.")
+                font: Theme.fontCaption; color: Theme.textSecondary
+            }
+            Repeater {
+                model: shell.pendingChanges
+                delegate: PendingChangeText { width: reviewPopover.contentWidth }
             }
         }
         Rectangle {
@@ -542,22 +501,14 @@ Basic.ApplicationWindow {
                 label: qsTr("Trial link")
                 value: reconnectOverlay.trial.newText || ""
             }
-            Rectangle {
+            Callout {
                 objectName: "moveWiresCallout"
                 visible: reconnectOverlay.linkWait && reconnectOverlay.trial.pinsChanged === true
-                width: parent.width
-                height: moveWiresText.implicitHeight + 2 * Theme.space12
-                radius: Theme.radiusMd
                 color: Theme.stateArmedSubtle
-                Rectangle { width: 3; height: parent.height; color: Theme.stateArmed }
-                DLIcon {
-                    x: Theme.space12 + 3; y: Theme.space12
-                    name: "triangle-alert"; size: Theme.sizeIconMd; color: Theme.stateArmed
-                }
+                tone: Theme.stateArmed
+                iconName: "triangle-alert"
                 Text {
-                    id: moveWiresText
-                    x: Theme.space12 + 3 + Theme.sizeIconMd + Theme.space8; y: Theme.space12
-                    width: parent.width - x - Theme.space12
+                    width: parent.width
                     wrapMode: Text.Wrap
                     text: qsTr("Move the UART wires to TX %1 / RX %2 now so DriveLink can confirm the trial before it reverts.")
                         .arg(reconnectOverlay.trial.nextTx || 0).arg(reconnectOverlay.trial.nextRx || 0)

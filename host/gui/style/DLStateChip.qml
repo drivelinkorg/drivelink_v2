@@ -62,14 +62,6 @@ T.AbstractButton {
         border.width: control.borders[control.status] ? Theme.borderWidth : 0
         border.color: control.borders[control.status] || "transparent"
 
-        Rectangle {
-            visible: control.visualFocus
-            anchors.fill: parent
-            anchors.margins: -Theme.borderFocusWidth
-            radius: height / 2
-            color: "transparent"
-            border.width: Theme.borderFocusWidth
-            border.color: Theme.borderFocus
-        }
+        DLFocusRing { visible: control.visualFocus; radius: height / 2 }
     }
 }

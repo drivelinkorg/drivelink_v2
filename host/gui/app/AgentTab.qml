@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Templates as T
 import DriveLink.Style
 
 // G6 Connect > Agent (remote): the agent's address and token, the device list
@@ -282,31 +281,12 @@ Column {
             error: tab.failureState === "token"
             onAccepted: tab.listDevices()
         }
-        T.CheckBox {
+        DLCheckBox {
             id: remember
             objectName: "rememberToken"
             text: qsTr("Remember token")
             checked: tab.rememberToken
             onToggled: tab.rememberToken = checked
-            spacing: Theme.space8
-            padding: 0
-            leftPadding: indicator.width + spacing
-            implicitWidth: implicitContentWidth + leftPadding
-            implicitHeight: 20
-            indicator: Rectangle {
-                y: (remember.height - height) / 2
-                implicitWidth: Theme.sizeIconSm; implicitHeight: Theme.sizeIconSm
-                radius: Theme.radiusSm
-                color: remember.checked ? Theme.accentDefault : Theme.bgField
-                border.width: remember.checked ? 0 : Theme.borderWidth
-                border.color: Theme.borderStrong
-                DLIcon { anchors.centerIn: parent; visible: remember.checked; name: "check"; size: 12; color: Theme.textOnAccent }
-            }
-            contentItem: Text {
-                verticalAlignment: Text.AlignVCenter
-                text: remember.text
-                font: Theme.fontBodyDefault; color: Theme.textPrimary
-            }
         }
     }
 

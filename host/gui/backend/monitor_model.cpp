@@ -1,6 +1,7 @@
 #include "monitor_model.hpp"
 #include "layout_model.hpp"
 #include "live_model.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/registry.hpp>
 #include <drivelink/protocol/gen/type_loop.hpp>
 #include <drivelink/protocol/gen/type_system.hpp>
@@ -12,18 +13,13 @@
 namespace drivelink::gui {
 namespace defs=protocol::defs;
 namespace {
-QString tr(const char *text) { return QCoreApplication::translate("DriveLink", text); }
-QString str(const std::string &s) { return QString::fromStdString(s); }
-const ModelType *typeOf(const DeviceSnapshot &s, uint8_t type) {
-    const auto it=s.types.find(type);return it==s.types.end()?nullptr:&it->second;
-}
+using util::tr, util::str, util::typeOf, util::itemsOf;
 // The items of an entry Monitor can plot: signals, then inputs, in id order.
 std::vector<MonitorSignal> plottable(const DeviceSnapshot &s, InstanceKey k, uint8_t loop, const QString &owner) {
     std::vector<MonitorSignal> result;
-    const auto *type=typeOf(s,k.first);
-    if(!type) {return result;}
+    const auto &items=itemsOf(s,k.first);
     for(const auto kind:{ItemKind::Signal,ItemKind::Input}) {
-        for(const auto &[id,item]:type->items) {
+        for(const auto &[id,item]:items) {
             const auto &d=item.descriptor;
             if(d.kind!=kind || d.value_type==ValueType::None) {continue;}
             result.push_back({{k.first,k.second,id},loop,item,itemKey(k.first,k.second,id),str(d.name),str(d.unit),owner,

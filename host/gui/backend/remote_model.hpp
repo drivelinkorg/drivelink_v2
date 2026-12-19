@@ -3,6 +3,7 @@
 // (docs/protocol/agent.md). The lease as this window sees it, the
 // exclusive-operation rule, the rows the Connect, Device and faults views
 // show, and the recent agents. No I/O; tested in gui-backend.
+#include "device_models.hpp"
 #include <drivelink/agent.hpp>
 #include <drivelink/discovery.hpp>
 #include <drivelink/model.hpp>
@@ -110,22 +111,15 @@ QVariantMap agentFailure(const Error &error);
 
 // Recent agents, newest first, in the GUI's INI file (beside the recent
 // devices). The token is stored only when the user asked to remember it.
-class RecentAgents final {
+class RecentAgents final : public RecentList {
 public:
     static constexpr int kLimit=8;
     explicit RecentAgents(QString path={});
-    // {address, device, deviceId, deviceName, token, rememberToken, lastSeen}
-    QVariantList list() const {return m_cache;}
+    // list(): {address, device, deviceId, deviceName, token, rememberToken, lastSeen}
     QVariantMap find(const QString &address) const;
     void remember(const QString &address,const QString &device,const QString &deviceId,const QString &deviceName,
                   const QString &token,bool rememberToken,const QDateTime &when=QDateTime::currentDateTimeUtc());
     void forget(const QString &address);
-    QString path() const {return m_path;}
-private:
-    QString m_path;
-    QVariantList m_cache;
-    QVariantList read() const;
-    void write(const QVariantList &);
 };
 
 // Agents found on the network as the Agent tab lists them (H3b-2). Keyed by
