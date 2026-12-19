@@ -22,7 +22,7 @@ import sys
 import time
 
 from bench import Device, Vdev, is_vdev, preflight, preserve_layout, wait_until
-from motor_smoke import Groups, MOTOR_RESTORED, set_rates, track_velocity
+from motor_smoke import Groups, MOTOR_RESTORED, VDEV_LOOP_HZ, set_rates, track_velocity
 
 PID, BUS_SIM, LINK, MOTOR, ENCODER, SERVO = 0x20, 0x42, 0x48, 0x24, 0x25, 0x26
 AUX_PID = 0x27
@@ -62,7 +62,7 @@ def diag_active(cli, source, code, instance):
     return False
 
 
-def run(cli_path, endpoint, loop_rate):
+def run(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ):
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
     assert is_vdev(info), 'aux_smoke.py runs on vdev only (bus.sim)'
@@ -83,7 +83,7 @@ def run(cli_path, endpoint, loop_rate):
         set_rates(cli, info, loop_rate)
         # The desktop plant publishes counts on its own thread. Filter the
         # count bursts before the PID turns that scheduling jitter into reversals.
-        cli('set', f'{ENCODER}:{encoder}:6=5', f'{PID}:{pid}:32=0.12', f'{PID}:{pid}:33=0.8',
+        cli('set', f'{ENCODER}:{encoder}:6=5', f'{PID}:{pid}:32=0.02', f'{PID}:{pid}:33=0.3',
             f'{PID}:{pid}:17=0.6', f'{PID}:{pid}:18=8')
         cli.reboot()
         states = {(r['type'], r['instance']): r['state'] for r in cli('instances')}
@@ -143,7 +143,7 @@ def run(cli_path, endpoint, loop_rate):
         print('PASS aux gone: LinkLost disarmed, LinkDown blocked ARM; back: cyclic and ARM again', flush=True)
 
 
-def run_closed_loop(cli_path, endpoint, loop_rate):
+def run_closed_loop(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ):
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
     assert is_vdev(info)
@@ -203,7 +203,8 @@ def main():
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', help='a running vdev (tcp://...)')
     ap.add_argument('--vdev', help='spawn an isolated drivelink-vdev binary for this run')
-    ap.add_argument('--loop-rate', type=int, default=50, help='loop 0 rate in Hz (default 50)')
+    ap.add_argument('--loop-rate', type=int, default=VDEV_LOOP_HZ,
+                    help='loop 0 rate in Hz (default %(default)s)')
     args = ap.parse_args()
     if bool(args.endpoint) == bool(args.vdev):
         ap.error('supply exactly one of --endpoint or --vdev')

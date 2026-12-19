@@ -118,7 +118,7 @@ FINISH only prepares; an explicit SYSTEM REBOOT commits after its reply is writt
 
 On Windows, vdev requests 1 ms timer resolution before starting the core and releases it after all core threads stop; startup fails if Windows refuses. This keeps coarse default waits from dominating short loop periods but does not make scheduling real-time. Period accounting, overruns and all control and safety rules are unchanged.
 
-Native scheduling jitters more than a board. Use slower loop rates for desktop arming tests (for example 100 Hz); host integration runs testgen at 50 Hz, and deterministic native tests cover exact timing.
+Native scheduling jitters more than a board. The safety monitor disarms when a loop misses three periods plus 5 ms, and a busy PC can pause vdev for over 100 ms. Tests that stay armed for seconds therefore run every loop at 10 Hz (a 305 ms limit); host integration runs testgen at 50 Hz, and deterministic native tests cover exact timing.
 
 ## Limits
 

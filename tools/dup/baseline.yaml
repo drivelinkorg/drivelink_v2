@@ -7748,7 +7748,7 @@ groups:
     tokens: 53
     places:
       - {file: host/test/aux_smoke.py, lines: [151, 155]}
-      - {file: host/test/motor_smoke.py, lines: [245, 249]}
+      - {file: host/test/motor_smoke.py, lines: [249, 253]}
     keys:
       - {key: "51fda88d717447bc", places: [0, 1]}
     category: existing
@@ -7864,12 +7864,12 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 67
+    tokens: 63
     places:
       - {file: host/test/hil/test_aux.py, lines: [10, 15]}
       - {file: host/test/hil/test_aux.py, lines: [15, 22]}
     keys:
-      - {key: "638686ec85d6508a", places: [0, 1]}
+      - {key: "7741df295bd5caf5", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -8179,7 +8179,7 @@ groups:
     tokens: 68
     places:
       - {file: host/test/hil/test_h723_pins.py, lines: [43, 47]}
-      - {file: host/test/hil/test_motor.py, lines: [72, 89]}
+      - {file: host/test/hil/test_motor.py, lines: [69, 86]}
     keys:
       - {key: "6983bf5a0e78f909", places: [0, 1]}
     category: existing
@@ -8223,7 +8223,7 @@ groups:
   - kind: exact
     tokens: 63
     places:
-      - {file: host/test/motor_smoke.py, lines: [246, 252]}
+      - {file: host/test/motor_smoke.py, lines: [250, 256]}
       - {file: host/test/testgen_smoke.py, lines: [32, 38]}
     keys:
       - {key: "2dba326a7868230b", places: [0, 1]}

@@ -63,10 +63,13 @@ PWM_FREQS = [5000, 10000, 20000, 33000, 50000, 100000]
 # A controller that settles at the wrong speed or position passes through the
 # right one on its way: let the speed settle, then require the result to last.
 SETTLE_S, HOLD_S = 5, 1
+# A busy PC can pause vdev for longer than the 65 ms that a 50 Hz loop may miss
+# before the safety monitor disarms. 10 Hz allows 305 ms on every loop.
+VDEV_LOOP_HZ = 10
 
 
 def set_rates(cli, info, loop_rate):
-    rates = [f"5:{loop['id']}:1={loop_rate if loop['id'] == 0 else (25 if cli.endpoint.startswith('tcp://') else loop['rate_hz'])}"
+    rates = [f"5:{loop['id']}:1={loop_rate if loop['id'] == 0 else VDEV_LOOP_HZ if is_vdev(info) else loop['rate_hz']}"
              for loop in info['loops']]
     cli('set', *rates, '0:0:4=1000')
 
@@ -238,9 +241,10 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
           'zero duty after it, ACK_FAULT and re-arm')
 
 
-def run(cli_path, endpoint, loop_rate=50, report=None, stack_wait=0, stall_ms=0):
+def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0):
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli, stall_ms=stall_ms)
+    loop_rate = loop_rate or (VDEV_LOOP_HZ if is_vdev(info) else 50)
     snapshot.temporary = list(MOCK_MOTOR_LAYOUT)
     created, trace = [], []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
@@ -253,10 +257,11 @@ def run(cli_path, endpoint, loop_rate=50, report=None, stack_wait=0, stall_ms=0)
         cli.reboot()
         assert cli('get', f'{pid}:1', f'{pid}:2')['typed_values'] == [(MOCK_ACT << 8) | motor, (MOCK_FB << 8) | encoder]
         set_rates(cli, info, loop_rate)
-        cli('set', f'{pid}:32=0.12', f'{pid}:33=0.8', f'{pid}:48=3', f'{pid}:49=2',
+        # Gains that are stable at VDEV_LOOP_HZ too.
+        cli('set', f'{pid}:32=0.02', f'{pid}:33=0.3', f'{pid}:48=1.5', f'{pid}:49=0.5',
             f'{pid}:17=0.4', f'{pid}:18=4')
         cli.reboot()
-        assert cli('get', f'{pid}:32', f'{pid}:49')['typed_values'][1] == 2
+        assert cli('get', f'{pid}:32', f'{pid}:49')['typed_values'][1] == .5
         descriptors = {x['name']: x for x in cli('items', PID)}
         assert descriptors['waiting_for_command']['value_type'] == 0
         io = Stream(cli, pid, [f'{MOCK_ACT}:{motor}:258'], loop_rate, trace)
@@ -541,7 +546,7 @@ def main():
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', default='serial://COM3')
     ap.add_argument('--modules', choices=['mock', 'real'], default='mock')
-    ap.add_argument('--loop-rate', type=int, default=None, help='control loop rate (mock 50, real 1000)')
+    ap.add_argument('--loop-rate', type=int, default=None, help=f'control loop rate (mock 50, or {VDEV_LOOP_HZ} on vdev; real 1000)')
     ap.add_argument('--report')
     ap.add_argument('--stack-wait', type=float, default=0)
     ap.add_argument('--stall', action='store_true',
@@ -581,7 +586,7 @@ def main():
     if not 500 <= args.stall_ms <= 4000:
         ap.error('--stall-ms must be 500-4000')
     if args.modules == 'mock':
-        run(args.cli, args.endpoint, args.loop_rate or 50, args.report, args.stack_wait,
+        run(args.cli, args.endpoint, args.loop_rate, args.report, args.stack_wait,
             args.stall_ms if args.stall else 0)
         return
     # Refuse before any connection or configuration change.
