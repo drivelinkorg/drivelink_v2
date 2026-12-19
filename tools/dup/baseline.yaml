@@ -986,7 +986,7 @@ groups:
     tokens: 69
     places:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [281, 288]}
-      - {file: host/vdev/src/main.cpp, lines: [664, 669]}
+      - {file: host/vdev/src/main.cpp, lines: [691, 696]}
     keys:
       - {key: "57caf0422beef9c2", places: [0, 1]}
     category: independent-implementation
@@ -5552,7 +5552,7 @@ groups:
     tokens: 103
     places:
       - {file: host/agent/src/agent.cpp, lines: [277, 287]}
-      - {file: host/vdev/src/main.cpp, lines: [1119, 1133]}
+      - {file: host/vdev/src/main.cpp, lines: [1146, 1160]}
     keys:
       - {key: "4c2fb285dfd35597", places: [0, 1]}
     category: disproportionate-cost
@@ -7410,12 +7410,12 @@ groups:
     category: coincidental
     reason: "on_cleanup and on_shutdown are separate ros2_control transitions that both disconnect today; a shared body would hide that either can change on its own."
   - kind: renamed
-    tokens: 60
+    tokens: 65
     places:
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 25]}
-      - {file: host/vdev/src/main.cpp, lines: [29, 41]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 26]}
+      - {file: host/vdev/src/main.cpp, lines: [29, 42]}
     keys:
-      - {key: "661408a9214cecc7", places: [0, 1]}
+      - {key: "d3366585438f5d8c", places: [0, 1]}
     category: coincidental
     reason: "Standard-library #include lists of a test harness and the vdev program; each file includes what it uses."
   - kind: renamed
@@ -7748,7 +7748,7 @@ groups:
     tokens: 53
     places:
       - {file: host/test/aux_smoke.py, lines: [151, 155]}
-      - {file: host/test/motor_smoke.py, lines: [232, 236]}
+      - {file: host/test/motor_smoke.py, lines: [245, 249]}
     keys:
       - {key: "51fda88d717447bc", places: [0, 1]}
     category: existing
@@ -7857,8 +7857,8 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/test/hil/conftest.py, lines: [433, 440]}
-      - {file: host/test/hil/conftest.py, lines: [481, 488]}
+      - {file: host/test/hil/conftest.py, lines: [440, 447]}
+      - {file: host/test/hil/conftest.py, lines: [488, 495]}
     keys:
       - {key: "22233b9316456709", places: [0, 1]}
     category: existing
@@ -8223,7 +8223,7 @@ groups:
   - kind: exact
     tokens: 63
     places:
-      - {file: host/test/motor_smoke.py, lines: [233, 239]}
+      - {file: host/test/motor_smoke.py, lines: [246, 252]}
       - {file: host/test/testgen_smoke.py, lines: [32, 38]}
     keys:
       - {key: "2dba326a7868230b", places: [0, 1]}

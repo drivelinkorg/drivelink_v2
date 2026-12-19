@@ -38,6 +38,7 @@
 #include <optional>
 #include <sstream>
 #include <string_view>
+#include <utility>
 #ifdef _WIN32
 #include <windows.h>
 #include <timeapi.h>
@@ -284,15 +285,22 @@ struct Server
     std::string image;
     core_os::PsramMode psram = core_os::PsramMode::Octal;
     bool trace_tests = false;
-    bool reported_fault = false;
+    core::ArmStatus traced_arm = core::ArmStatus::Disarmed;
+    int64_t traced_tick_us = 0, longest_tick_gap_us = 0;
 
     explicit Server(bool bench) : crash_enabled(bench) {}
 
-    void reportTestState(const char *event, int64_t save_us = -1) const
+    // One stderr line per event. `max_tick_gap_us` is the longest time since
+    // the last line that this thread, which also reads requests, did not tick:
+    // a request can have waited that long before its dispatch.
+    void reportTestState(const char *event, int64_t save_us = -1)
     {
+        const auto now = core_os::nowUs();
         std::ostringstream out;
-        out << "vdev " << event;
+        out << "vdev " << event << " t_us=" << now;
         if (save_us >= 0) { out << " dispatch_us=" << save_us; }
+        out << " max_tick_gap_us=" << std::max(longest_tick_gap_us, now - traced_tick_us);
+        longest_tick_gap_us = 0;
         out << " arm_state=" << static_cast<unsigned>(core->armStatus())
             << " disarm_reason=" << static_cast<unsigned>(core->lastDisarmReason()) << " overruns";
         for (size_t i = 0; i < core->loopCapacity(); ++i) {
@@ -302,6 +310,24 @@ struct Server
         }
         out << '\n';
         std::cerr << out.str();
+    }
+    // Called from each tick and after each command, so a short ARM is seen too.
+    void traceArmState()
+    {
+        if (!trace_tests) { return; }
+        const auto status = core->armStatus();
+        if (status == traced_arm) { return; }
+        const auto previous = std::exchange(traced_arm, status);
+        if (status == core::ArmStatus::Fault) { reportTestState("fault"); }
+        else if (previous == core::ArmStatus::Armed) { reportTestState("disarm"); }
+    }
+    void traceTick()
+    {
+        if (!trace_tests) { return; }
+        const auto now = core_os::nowUs();
+        if (traced_tick_us != 0) { longest_tick_gap_us = std::max(longest_tick_gap_us, now - traced_tick_us); }
+        traced_tick_us = now;
+        traceArmState();
     }
     ~Server()
     {
@@ -398,6 +424,7 @@ struct Server
             if(drop_disarm) {--drop_disarm;return;}
             const auto n = core::fastDisarm(*core, {frame.payload, frame.len}, reply);
             from.send(msg::kCoreResponse, reply.data(), n);
+            traceArmState();
         }
         else if (frame.msg_type == msg::kCoreCommand)
         {
@@ -434,6 +461,9 @@ struct Server
             if(requestLost(confirm, confirm_requests, drop_confirm)) {return;}
             const bool set=counted(p::defs::Family::Param, p::defs::ParamOp::Set, set_requests);
             const bool trace_save = trace_tests && is(p::defs::Family::System, p::defs::SystemOp::Save);
+            // Reported before the dispatch too: a test that times out kills vdev,
+            // and a SAVE still running then has no end line.
+            if (trace_save) { reportTestState("SAVE start"); }
             const auto started = trace_save ? core_os::nowUs() : 0;
             const auto n = commands->handle({frame.payload, frame.len}, reply);
             const auto save_us = trace_save ? core_os::nowUs() - started : 0;
@@ -447,7 +477,8 @@ struct Server
                 (void)commands->takeAfterReply();return;
             }
             from.send(msg::kCoreResponse, reply.data(), n, commands->takeAfterReply());
-            if (trace_save) { reportTestState("SAVE", save_us); }
+            if (trace_save) { reportTestState("SAVE end", save_us); }
+            traceArmState();
         }
         else if (frame.msg_type >= p::defs::kCmdGroupChannelFirst &&
                  frame.msg_type < p::defs::kCmdGroupChannelFirst + p::defs::kCmdGroupChannelCount)
@@ -608,11 +639,7 @@ struct Server
         {
             throw std::runtime_error("crash state persistence failed");
         }
-        if (trace_tests) {
-            const bool fault = core->armStatus() == core::ArmStatus::Fault;
-            if (fault && !reported_fault) { reportTestState("fault"); }
-            reported_fault = fault;
-        }
+        traceTick();
         if (peer && !peer->closed)
         {
             if (const auto n = core::captureDoneEvent(*core, reply); n) { peer->send(msg::kCoreEvent, reply.data(), n); }

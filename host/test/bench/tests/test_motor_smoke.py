@@ -1,0 +1,79 @@
+"""motor_smoke's tracking checks against simulated shafts, on a fake clock."""
+import contextlib
+import io
+import math
+import unittest
+from unittest.mock import patch
+
+import motor_smoke
+
+PERIOD = .2  # one command and sample through the CLI
+
+
+class Clock:
+    now = 0.
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class TrackingTest(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.enterContext(patch('motor_smoke.time', self.clock))
+        self.enterContext(patch('bench.wait.time', self.clock))
+
+    def groups(self, position, waiting=lambda t: False):
+        """A command group whose shaft is at `position(t)`, t seconds from now."""
+        start = self.clock.now
+
+        def cli(command, *_):
+            self.clock.sleep(PERIOD / 2)
+            now = self.clock.now - start
+            speed = (position(now) - position(now - .001)) / .001
+            return {'epoch': 1, 'typed_values': [position(now), speed, .1, 2., waiting(now), .1]}
+
+        return motor_smoke.Groups(cli, [], [], 50, [])
+
+    def track(self, position, **kw):
+        with contextlib.redirect_stdout(io.StringIO()):
+            motor_smoke.track_velocity(self.groups(position, **kw), [0, 2, 0], 2, .4, waiting_index=4)
+
+    @staticmethod
+    def settling(speed, tau):
+        return lambda t: speed * (t - tau * (1 - math.exp(-t / tau)))
+
+    def test_accepts_the_target_speed(self):
+        for tau in (.05, .6, 1):
+            self.track(self.settling(2, tau))
+
+    def test_accepts_late_samples_around_the_target_speed(self):
+        # The plant steps late: positions arrive up to 100 ms old.
+        self.track(lambda t: 2 * (t - .1 * (math.sin(40 * t) + 1) / 2))
+
+    def test_rejects_a_wrong_settled_speed(self):
+        # Each of these averages 2 rad/s for a second while it speeds up.
+        for speed, tau in ((2.6, .6), (3, .6), (3, 1), (4, 1)):
+            with self.subTest(speed=speed, tau=tau), self.assertRaisesRegex(AssertionError, 'velocity tracking'):
+                self.track(self.settling(speed, tau))
+
+    def test_rejects_a_command_that_becomes_stale(self):
+        with self.assertRaisesRegex(AssertionError, 'became stale'):
+            self.track(lambda t: 2 * t, waiting=lambda t: not 1 < t < 3)
+
+    def position(self, shaft, target=1, tolerance=.15):
+        # The real motor's condition in run_motor.
+        reached = motor_smoke.sustained(lambda s: abs(s[0] - target) < tolerance, motor_smoke.HOLD_S)
+        self.groups(shaft).drive_until([0, 0, target], None, reached, 'position')
+
+    def test_position_must_stay_at_the_target(self):
+        self.position(lambda t: 1 - math.exp(-t))
+        with self.assertRaisesRegex(AssertionError, 'position'):
+            self.position(lambda t: .5 * t)  # runs on through the target
+
+
+if __name__ == '__main__':
+    unittest.main()

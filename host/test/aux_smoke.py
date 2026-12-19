@@ -190,7 +190,8 @@ def run_closed_loop(cli_path, endpoint, loop_rate):
             assert cli('testgen-status', 0)['state'] == 'idle'
             assert cli('status')['arm_state'] == 0
         cli('set', f'{mask}=65535')
-        wait_until(ready, 'the returning aux to acknowledge its gains')
+        # The aux is usually still negotiating when the CLI asks, but not always
+        # on a busy PC. host-cli-replay proves the CLI waits for it.
         result = cli(*run_step)
         assert result['status']['reason'] == 'completed', result
         assert cli('status')['arm_state'] == 0

@@ -1,7 +1,8 @@
 """Launch the production virtual device with isolated persistent state."""
+from collections import deque
+import os
 from pathlib import Path
 import queue
-import os
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,11 @@ def _read_stdout(stream, lines):
         lines.put(None)
 
 
+def _read_stderr(stream, tail):
+    for line in stream:
+        tail.append(line)
+
+
 class Vdev:
     def __init__(self, path, *extra, state=None):
         self.path = path
@@ -27,6 +33,12 @@ class Vdev:
         self._temporary = None
         self._process = None
         self._endpoint = None
+        self._stderr_lines = deque(maxlen=40)
+
+    @property
+    def stderr_tail(self):
+        """The last stderr lines, also while vdev runs."""
+        return ''.join(self._stderr_lines.copy())
 
     @property
     def endpoint(self):
@@ -71,17 +83,15 @@ class Vdev:
 
     def _start(self, *extra):
         self._lines = queue.Queue()
-        self._stderr = tempfile.TemporaryFile()
-        try:
-            self._process = subprocess.Popen(
-                self.argv(*extra), stdout=subprocess.PIPE, stderr=self._stderr,
-                encoding='utf-8', errors='replace')
-        except BaseException:
-            self._stderr.close()
-            raise
-        self._reader = threading.Thread(target=_read_stdout,
-                                        args=(self._process.stdout, self._lines), daemon=True)
-        self._reader.start()
+        self._stderr_lines = deque(maxlen=40)
+        self._process = subprocess.Popen(
+            self.argv(*extra), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            encoding='utf-8', errors='replace')
+        self._readers = [
+            threading.Thread(target=_read_stdout, args=(self._process.stdout, self._lines), daemon=True),
+            threading.Thread(target=_read_stderr, args=(self._process.stderr, self._stderr_lines), daemon=True)]
+        for reader in self._readers:
+            reader.start()
         try:
             line = self.read_line(timeout=15)
         except queue.Empty:
@@ -90,7 +100,7 @@ class Vdev:
             self._endpoint = line[6:]
             return self.endpoint
         self.stop()
-        raise AssertionError(('expected vdev READY', line, self._stderr_tail))
+        raise AssertionError(('expected vdev READY', line, self.stderr_tail))
 
     def stop(self, *, graceful=False):
         if self._process is None:
@@ -108,14 +118,12 @@ class Vdev:
             process.wait(timeout=10)
             raise
         finally:
-            self._reader.join(timeout=2)
+            for reader in self._readers:
+                reader.join(timeout=2)
             process.stdout.close()
-            size = self._stderr.seek(0, 2)
-            self._stderr.seek(max(0, size - 4000))
-            self._stderr_tail = self._stderr.read().decode('utf-8', errors='replace')
-            self._stderr.close()
-            if self._stderr_tail and os.environ.get('DRIVELINK_VDEV_TEST_TRACE') == '1':
-                print(self._stderr_tail, file=sys.stderr, end='')
+            process.stderr.close()
+            if self._stderr_lines and os.environ.get('DRIVELINK_VDEV_TEST_TRACE') == '1':
+                print(self.stderr_tail, file=sys.stderr, end='')
             self._process = self._endpoint = None
         return process.returncode
 

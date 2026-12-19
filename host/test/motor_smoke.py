@@ -45,7 +45,7 @@ from pathlib import Path
 import sys
 import time
 
-from bench import Device, is_vdev, preflight, preserve_layout, wait_until, wait_watchdog
+from bench import Device, is_vdev, preflight, preserve_layout, sustained, wait_until, wait_watchdog
 
 PID, MOCK_ACT, MOCK_FB, PWM_DIR, QUAD = 0x20, 112, 113, 0x21, 0x22
 PWM_DIR_UNIT, QUAD_UNIT = 6, 9  # the MCPWM and PCNT unit params (D-87)
@@ -60,6 +60,9 @@ POOL_PINS = [1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42, 47, 6
 # One per MCPWM operator: the ends of the range, frequencies the default timer
 # divides exactly and one it rounds (33 kHz).
 PWM_FREQS = [5000, 10000, 20000, 33000, 50000, 100000]
+# A controller that settles at the wrong speed or position passes through the
+# right one on its way: let the speed settle, then require the result to last.
+SETTLE_S, HOLD_S = 5, 1
 
 
 def set_rates(cli, info, loop_rate):
@@ -99,12 +102,12 @@ class Groups:
             time.sleep(.02)
         return samples
 
-    def drive_until(self, values, check, ready, what):
+    def drive_until(self, values, check, ready, what, timeout=15):
         def step():
             sample = self.drive_sample(values, check)
             return sample if ready(sample) else None
 
-        return wait_until(step, what, timeout=15, interval=.02)
+        return wait_until(step, what, timeout=timeout, interval=.02)
 
 
 class Stream(Groups):
@@ -116,15 +119,25 @@ class Stream(Groups):
 
 
 def track_velocity(io, values, target, tolerance, check=None, waiting_index=None):
+    """Drive `values` until the settled average speed stays at `target`.
+
+    The average is the position change over at least one second of host time.
+    Measuring starts SETTLE_S after the controller accepts the command, and
+    every average must then be within `tolerance` for HOLD_S.
+    """
     window = deque()
-    mean = None
+    accepted = mean = None
 
     def tracking(sample):
-        nonlocal mean
+        nonlocal accepted, mean
         now = time.monotonic()
         if waiting_index is not None and sample[waiting_index]:
-            if window:
+            if accepted is not None:
                 raise AssertionError(('velocity command became stale', sample))
+            return False
+        if accepted is None:
+            accepted = now
+        if now - accepted < SETTLE_S:
             return False
 
         window.append((now, sample[0]))
@@ -139,7 +152,7 @@ def track_velocity(io, values, target, tolerance, check=None, waiting_index=None
         return abs(mean - target) < tolerance
 
     try:
-        io.drive_until(values, check, tracking, 'velocity tracking')
+        io.drive_until(values, check, sustained(tracking, HOLD_S), 'velocity tracking', timeout=SETTLE_S + 15)
     except AssertionError as error:
         error.add_note(f'Mean velocity {mean!r}, target {target} ± {tolerance}, '
                        f'last samples={io.trace[-5:]}')
@@ -269,7 +282,7 @@ def run(cli_path, endpoint, loop_rate=50, report=None, stack_wait=0, stall_ms=0)
         # a >1 s gap between UART command receipts and correctly trip safety.
         target = held[0] + .5
         io.drive_until([0, 0, target], bounded,
-                       lambda s: not s[4] and abs(s[0] - target) < .12 and abs(s[1]) < .3,
+                       sustained(lambda s: not s[4] and abs(s[0] - target) < .12 and abs(s[1]) < .3, HOLD_S),
                        'the mock controller to settle at the position target')
         wait_watchdog(cli)
         stopped = io.sample(); assert stopped[2] == 0 and stopped[5] == 0, stopped
@@ -416,8 +429,10 @@ def run_motor(cli, io, a, pid, bounded):
     cli('set', f'{pid}:16=2')
     io.command(); held = io.sample(); assert held[4] is True
     target = held[0] + a.position_step
+    # Staying within the tolerance also bounds the speed; the measured speed
+    # of a coarse encoder at rest is too noisy for a limit of its own.
     io.drive_until([0, 0, target], bounded,
-                   lambda s: not s[4] and abs(s[0] - target) < a.position_tolerance,
+                   sustained(lambda s: not s[4] and abs(s[0] - target) < a.position_tolerance, HOLD_S),
                    'the real controller to reach the position target')
 
 

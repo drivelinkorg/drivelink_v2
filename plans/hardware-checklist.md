@@ -155,9 +155,11 @@ Use one wiring setup for the base motor tests, sweep, capture and GUI checks. Th
 
 - **Deferred after #321.** Rerun the powered motor form above in the next F5
   motor/encoder session. The controller must accept a fresh velocity command.
-  Position change over at least 1 s of host monotonic time must give an average
-  within `--velocity-tolerance` of `--velocity-target` (default 2 ± 0.5 rad/s).
-  The position, watchdog and restoration criteria above still apply.
+  From 5 s after that, position change over at least 1 s of host monotonic time
+  must give averages that stay within `--velocity-tolerance` of
+  `--velocity-target` (default 2 ± 0.5 rad/s) for 1 s. The position must stay
+  within `--position-tolerance` of its target (default 0.15 rad) for 1 s.
+  The watchdog and restoration criteria above still apply.
 
 ### PWM and encoder filter sweep (Runtime settings 3)
 
