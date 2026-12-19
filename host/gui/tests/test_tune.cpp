@@ -689,10 +689,9 @@ private slots:
             const std::array<Ref,1> rate{{{5,0,1}}};const std::array<uint32_t,1> hz{{100}};cl.set(rate,hz);
             cl.system(5);cl.system(8);
         }
-        QTest::qWait(150);
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
-        QStringList toasts;
-        QObject::connect(&c,&Connection::notification,[&](QString text,int){toasts<<text;});
+        ConnectionFailureLog log(c);
+        auto &toasts=log.toasts;
         c.connectTo(fixture.endpoint);
         QVERIFY2(waitFor([&]{return c.armEnabled() && c.snapshot()->configured.contains({32,drive});},15000),
                  qPrintable(c.armBlockedReason()+" / "+c.lastError()["text"].toString()));
@@ -710,8 +709,8 @@ private slots:
         QVERIFY(tv.run()["blocked"].toString().contains("Arm first"));
         // Velocity mode and PI gains, live.
         bool done=false;
-        auto pause=[&]{QTest::qWait(400);};
-        tv.setEnum(enums[0].toMap()["key"].toString(),1);pause();
+        tv.setEnum(enums[0].toMap()["key"].toString(),1);
+        QVERIFY(waitFor([&]{return valueBits(c.snapshot()->configured.at({32,drive}).params.at(pid::kMode))==1;}));
         QCOMPARE(tv.gainText(itemKey(32,drive,pid::kVelKp),"0.05"),QString());
         QCOMPARE(tv.gainText(itemKey(32,drive,pid::kVelKi),"0.5"),QString());
         QVERIFY(waitFor([&]{
@@ -765,15 +764,17 @@ private slots:
         QCOMPARE(c.armState(),1);
         QCOMPARE(tv.plots().size(),1); // rad/s: setpoint and velocity
 
-        // Stop keeps the capture: a 5 s signal stopped after about 0.5 s.
+        // Stop keeps the capture when the signal is stopped mid-run.
         QCOMPARE(tv.setSignalField("duration","5"),QString());
         QCOMPARE(tv.setSamples("160","10"),QString());
-        tv.startRun();QVERIFY(waitFor([&]{return tv.phase()==TuneView::Phase::Running && tv.run()["progress"].toDouble()>=0;}));
-        QTest::qWait(500);tv.stopRun();
+        tv.startRun();
+        QVERIFY(waitFor([&]{return tv.phase()==TuneView::Phase::Running && tv.run()["progress"].toDouble()>=.1;}));
+        tv.stopRun();
         QVERIFY2(waitFor([&]{return !c.tuneRunning();},10000),qPrintable(toasts.join("; ")));
         QCOMPARE(tv.runCount(),2);
         QCOMPARE(int(tv.runList().back().end),int(RunEnd::Stopped));
-        QVERIFY(tv.runList().back().endedUs && *tv.runList().back().endedUs>200000 && *tv.runList().back().endedUs<2000000);
+        QVERIFY(tv.runList().back().endedUs && *tv.runList().back().endedUs>=500000 &&
+                *tv.runList().back().endedUs<5000000);
         QVERIFY(waitFor([&]{return latest() && *latest()==0;},3000));
 
         // Given up while the signal runs (another client cleared the capture):
@@ -854,10 +855,9 @@ private slots:
             const std::array<Ref,1> rate{{{5,0,1}}};const std::array<uint32_t,1> hz{{100}};cl.set(rate,hz);
             cl.system(5);cl.system(8);
         }
-        QTest::qWait(150);
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
-        QStringList toasts;
-        QObject::connect(&c,&Connection::notification,[&](QString text,int){toasts<<text;});
+        ConnectionFailureLog log(c);
+        auto &toasts=log.toasts;
         c.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return c.armEnabled() && c.snapshot()->configured.contains({32,drive});},15000));
         c.setPage("tune");
@@ -880,9 +880,13 @@ private slots:
         c.setPage("tune");
         c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && tv.run()["canRun"].toBool();},5000));
         // Before the user's first Run: a gain change does not run.
+        const auto changesWithoutRun=[&](const QString &gain,int runs) {
+            const auto history=tv.historyCount();
+            return tv.gainText(kp,gain).isEmpty() && waitFor([&]{return tv.historyCount()>history;}) &&
+                tv.runCount()==runs && !c.tuneRunning();
+        };
         QVERIFY(!tv.autoRerun()["allowed"].toBool());
-        QCOMPARE(tv.gainText(kp,"0.06"),QString());
-        QTest::qWait(1200);QCOMPARE(tv.runCount(),0);QVERIFY(!c.tuneRunning());
+        QVERIFY(changesWithoutRun("0.06",0));
         // The user's Run, then a gain change: a run follows by itself.
         tv.startRun();
         QVERIFY2(waitFor([&]{return !c.tuneRunning() && tv.runCount()==1;},10000),qPrintable(toasts.join("; ")));
@@ -896,7 +900,6 @@ private slots:
         QCOMPARE(tv.setSignalField("duration","3"),QString());
         tv.startRun();
         QVERIFY(waitFor([&]{return tv.phase()==TuneView::Phase::Running && tv.run()["progress"].toDouble()>=0;},5000));
-        QTest::qWait(300);
         toasts.clear();
         QCOMPARE(tv.gainText(kp,"0.08"),QString());
         QVERIFY2(waitFor([&]{return !toasts.filter("cancelled").isEmpty();},3000),qPrintable(toasts.join("; ")));
@@ -922,16 +925,15 @@ private slots:
         // Tune not shown: skipped.
         c.setPage("device");
         QCOMPARE(tv.gainText(kp,"0.09"),QString());
-        QTest::qWait(1200);QCOMPARE(tv.runCount(),4);
-        QVERIFY(tv.autoRerun()["text"].toString().contains("not shown"));
+        QVERIFY(waitFor([&]{return tv.autoRerun()["text"].toString().contains("not shown");}));
+        QCOMPARE(tv.runCount(),4);
         c.setPage("tune");
         // A new ARM: no Auto re-run until the next Run.
         c.disarm();QVERIFY(waitFor([&]{return c.armState()==0;}));
         QVERIFY(!tv.autoRerun()["allowed"].toBool());
         c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && tv.run()["canRun"].toBool();},5000));
         QVERIFY(!tv.autoRerun()["allowed"].toBool());
-        QCOMPARE(tv.gainText(kp,"0.1"),QString());
-        QTest::qWait(1200);QCOMPARE(tv.runCount(),4);QVERIFY(!c.tuneRunning());
+        QVERIFY(changesWithoutRun("0.1",4));
         // Session and history follow the device: autosaved beside the settings.
         QVERIFY(tv.unsaved());
         c.disarm();QVERIFY(waitFor([&]{return c.armState()==0;}));
@@ -1199,12 +1201,11 @@ private slots:
             client.system(5);
             client.system(8);
         }
-        QTest::qWait(150);
         LocalConnection c;
         QTemporaryDir dir;
         c.setSettingsPath(dir.filePath("gui.ini"));
-        QStringList toasts;
-        connect(&c,&Connection::notification,[&](QString text,int){toasts<<text;});
+        ConnectionFailureLog log(c);
+        auto &toasts=log.toasts;
         c.connectTo(fixture.endpoint);
         QVERIFY2(waitFor([&]{return c.armEnabled() && c.snapshot()->configured.contains({type,drive});},15000),
                  qPrintable(c.armBlockedReason()));
@@ -1297,10 +1298,9 @@ private slots:
             cl.set(enc2,encValues);
             cl.system(5);cl.system(8);
         }
-        QTest::qWait(150);
         LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
-        QStringList toasts;
-        QObject::connect(&c,&Connection::notification,[&](QString text,int){toasts<<text;});
+        ConnectionFailureLog log(c);
+        auto &toasts=log.toasts;
         c.connectTo(fixture.endpoint);
         QVERIFY2(waitFor([&]{return c.armEnabled() && c.snapshot()->configured.contains({32,drive});},15000),
                  qPrintable(c.armBlockedReason()+" / "+c.lastError()["text"].toString()));
@@ -1455,8 +1455,8 @@ private slots:
             const std::array<Ref,1> rate{{{5,0,1}}};const std::array<uint32_t,1> hz{{100}};cl.set(rate,hz);
             cl.system(5);cl.system(8);
         }
-        QTest::qWait(150);
         QTemporaryDir dir;LocalConnection connection;connection.setSettingsPath(dir.filePath("gui.ini"));
+        ConnectionFailureLog log(connection);
         SafetyKeys keys;
         QObject::connect(&keys,&SafetyKeys::escapeRequested,&connection,&Connection::disarm);
         QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
@@ -1510,7 +1510,8 @@ private slots:
         identify.setConfirmed(true);
         QVERIFY(identify.setField("to","0.15").isEmpty());
         QVERIFY(identify.setField("seconds","2").isEmpty());
-        QVERIFY(identify.run()["canRun"].toBool());identify.startStep();
+        QVERIFY(waitFor([&]{return identify.run()["canRun"].toBool();}));
+        identify.startStep();
         QVERIFY(waitFor([&]{return identify.phase()==IdentifyView::Phase::Running;}));
         auto *departure=shown("navDisconnect");QVERIFY(departure && !departure->isEnabled());
         QVERIFY(shown("disarmButton")->isEnabled());

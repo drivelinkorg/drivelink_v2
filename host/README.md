@@ -67,7 +67,7 @@ For a clean loops-only device with idle groups, run:
 python host/test/motor_smoke.py --cli host/superbuild/build/windows-mingw/cli/drivelink-cli.exe --endpoint serial://COM3 --loop-rate 1000
 ```
 
-Replace the endpoint with the vdev TCP URL to exercise the identical controller. The script checks SAVE/reload, velocity and position tracking, mode freshness, watchdog stop and re-arm, then restores layout and settings. `--report` writes sample traces and `--stack-wait 35` pauses before teardown while holding the mock layout (`GetTaskStats` / external inspection).
+Replace the endpoint with the vdev TCP URL to exercise the identical controller. The script checks SAVE/reload, velocity and position tracking, mode freshness, watchdog stop and re-arm, then restores layout and settings. Both mock and real motor paths check average velocity from position change over at least one second of host-measured time. `--report` writes sample traces and `--stack-wait 35` pauses before teardown while holding the mock layout (`GetTaskStats` / external inspection).
 
 `--modules real` uses `actuator.pwm_dir` and `feedback.quadrature` over serial only (the vdev has no pins), with `--pwm-pin`, `--dir-pin`, `--enc-a`, `--enc-b`, scaling (`--cpr`, `--gear`), polarity (`--invert-motor`, `--invert-encoder`, `--no-pullup`), `--duty-cap` (default 0.2), `--pwm-freq`, `--glitch-ns` and tuning, target and tolerance options. On the bare bench board:
 

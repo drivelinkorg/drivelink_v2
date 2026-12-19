@@ -153,6 +153,12 @@ Use one wiring setup for the base motor tests, sweep, capture and GUI checks. Th
 - **Verify.** Follow the first-run procedure. Check encoder polarity in open loop before entering closed loop, then verify velocity and position tracking, watchdog force and longest tick. The `--stall` run stalls the control loop for 2 s in velocity mode.
 - **Pass.** Polarity is positive, tracking is within the specified tolerances and the normal run has zero overruns. The watchdog trip sets `forced` and zero applied duty, and the encoder moves at most 2 counts in 0.5 s. The stall raises Fault/LoopStalled and the encoder moves at most 25% of its free run at the pre-stall speed. After the stall, `forced` is set and duty is zero. The stall counts toward overruns.
 
+- **Deferred after #321.** Rerun the powered motor form above in the next F5
+  motor/encoder session. The controller must accept a fresh velocity command.
+  Position change over at least 1 s of host monotonic time must give an average
+  within `--velocity-tolerance` of `--velocity-target` (default 2 ± 0.5 rad/s).
+  The position, watchdog and restoration criteria above still apply.
+
 ### PWM and encoder filter sweep (Runtime settings 3)
 
 - **Run.** Use the default motor smoke command above with `--pwm-freq F --glitch-ns N` on normal firmware. Cover F 5000, 20000 and 100000 Hz within the driver's rating, and N 0, 1000 and 10000 ns. Each sweep run covers the F5 motor-path criteria at those settings. Then, with the motor supply off and a scope on PWM and DIR, use the same real pin arguments with `--loop-rate 2000 --pwm-freq 5000 --no-motor` for reversal, and separately with `--no-motor --freq-check`. These workflows passed on the bare board using the chip's own frequency counter.

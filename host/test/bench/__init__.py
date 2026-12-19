@@ -22,4 +22,4 @@ from .lock import (BenchLock, BenchLockError, DEFAULT_LOCK_PATH, FIXTURE_LOCK_EN
                    resource_lock_path)
 from .stacks import STACK_MIN, parse, require_free
 from .vdev import Vdev
-from .wait import wait_until
+from .wait import wait_until, wait_watchdog

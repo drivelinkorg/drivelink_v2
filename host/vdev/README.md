@@ -97,6 +97,13 @@ Only one process can own a state directory; an OS-level lock is released on exit
 
 Without a state directory attached, native unit tests keep the in-memory store with its deterministic failed and torn-write injection.
 
+CTest also enables `DRIVELINK_VDEV_TEST_TRACE=1`. The test process logs SAVE
+dispatch time and arm state, disarm reason and per-loop overrun counts on SAVE
+and entry to Fault. The test fixtures include stderr in failure output.
+Windows CTest sets `DRIVELINK_VDEV_TEST_PRIORITY=1` to move its normal-priority
+vdev processes to above-normal priority. This gives the vdev loop and request
+threads earlier CPU time under load while they use the core's usual deadlines.
+
 ## OTA simulation
 
 The real core OTA service runs on a native two-slot backend. `ota.bin` in the state directory stores checked slot and build identities and boot state. A fresh baseline uses the compiled source build ID, zero-extended to the simulated full hash. A candidate's descriptor supplies its simulated identity and version, while GET_INFO keeps the `-vdev` suffix so hardware-only preflights still refuse.

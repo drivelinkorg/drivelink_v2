@@ -37,6 +37,7 @@
 #include <mutex>
 #include <optional>
 #include <sstream>
+#include <string_view>
 #ifdef _WIN32
 #include <windows.h>
 #include <timeapi.h>
@@ -53,6 +54,12 @@ namespace p = drivelink::protocol;
 namespace msg = p::defs::msg;
 namespace dp = diag::protocol;
 using drivelink::Bytes;
+
+bool environmentFlag(const char *name)
+{
+    const auto *value = std::getenv(name);
+    return value != nullptr && std::string_view(value) == "1";
+}
 #ifdef _WIN32
 // Native loops wait on steady-clock deadlines. Request process-local 1 ms
 // waits rather than relying on the desktop/runner's coarse default quantum.
@@ -276,7 +283,26 @@ struct Server
     // the PSRAM the simulated board has (--psram), which closes pin groups.
     std::string image;
     core_os::PsramMode psram = core_os::PsramMode::Octal;
+    bool trace_tests = false;
+    bool reported_fault = false;
+
     explicit Server(bool bench) : crash_enabled(bench) {}
+
+    void reportTestState(const char *event, int64_t save_us = -1) const
+    {
+        std::ostringstream out;
+        out << "vdev " << event;
+        if (save_us >= 0) { out << " dispatch_us=" << save_us; }
+        out << " arm_state=" << static_cast<unsigned>(core->armStatus())
+            << " disarm_reason=" << static_cast<unsigned>(core->lastDisarmReason()) << " overruns";
+        for (size_t i = 0; i < core->loopCapacity(); ++i) {
+            if (const auto *loop = core->loopAt(i)) {
+                out << ' ' << unsigned(loop->id()) << '=' << loop->stats().overruns;
+            }
+        }
+        out << '\n';
+        std::cerr << out.str();
+    }
     ~Server()
     {
         commands.reset();
@@ -383,43 +409,43 @@ struct Server
                 p::core_wire::response(w,h,core::Result::Busy,core::Detail::StagingBusy);
                 from.send(msg::kCoreResponse,reply.data(),w.size());return;
             }
-            if(!scenario_file.empty() && frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::System) &&
-               frame.payload[3]==static_cast<uint8_t>(p::defs::SystemOp::Reboot)) {
-                ++reboot_requests;
-                // A lost REBOOT: neither applied nor answered.
-                if(drop_reboot) {--drop_reboot;return;}
+            const auto is_command = [&](p::defs::Family family, auto op) {
+                return frame.len >= 4 && frame.payload[2] == static_cast<uint8_t>(family) &&
+                    frame.payload[3] == static_cast<uint8_t>(op);
+            };
+            const bool scenario = !scenario_file.empty();
+            const bool run = is_command(p::defs::Family::Action, p::defs::ActionOp::Run);
+            const bool set = is_command(p::defs::Family::Param, p::defs::ParamOp::Set);
+            const bool confirm = scenario && is_command(p::defs::Family::System, p::defs::SystemOp::LinkConfirm);
+            if (scenario) {
+                // These two injections drop the request before it can run.
+                if (is_command(p::defs::Family::System, p::defs::SystemOp::Reboot)) {
+                    ++reboot_requests;
+                    if (drop_reboot) {--drop_reboot;return;}
+                }
+                if (run) {++action_requests;}
+                if (confirm) {
+                    ++confirm_requests;
+                    if (drop_confirm) {--drop_confirm;return;}
+                }
+                if (set) {++set_requests;}
             }
-            const bool run=frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::Action) &&
-                frame.payload[3]==static_cast<uint8_t>(p::defs::ActionOp::Run);
-            if(run && !scenario_file.empty()) {++action_requests;}
-            const bool confirm=!scenario_file.empty() && frame.len>=4 &&
-                frame.payload[2]==static_cast<uint8_t>(p::defs::Family::System) &&
-                frame.payload[3]==static_cast<uint8_t>(p::defs::SystemOp::LinkConfirm);
-            if(confirm) {
-                ++confirm_requests;
-                // A lost LINK_CONFIRM: neither applied nor answered.
-                if(drop_confirm) {--drop_confirm;return;}
-            }
-            const bool set=frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::Param) &&
-                frame.payload[3]==static_cast<uint8_t>(p::defs::ParamOp::Set);
-            if(set && !scenario_file.empty()) {++set_requests;}
+            const bool trace_save = trace_tests && is_command(p::defs::Family::System, p::defs::SystemOp::Save);
+            const auto started = trace_save ? core_os::nowUs() : 0;
             const auto n = commands->handle({frame.payload, frame.len}, reply);
-            if(set && drop_set_reply && --drop_set_reply==0) {
-                (void)commands->takeAfterReply();return;
-            }
-            // A trial that was confirmed, with its reply lost.
-            if(confirm && drop_confirm_reply && --drop_confirm_reply==0) {(void)commands->takeAfterReply();return;}
-            // An action that ran, with its reply lost.
-            if(run && drop_action_reply && --drop_action_reply==0) {(void)commands->takeAfterReply();return;}
-            if(drop_arm_reply && frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::System) &&
-               frame.payload[3]==static_cast<uint8_t>(p::defs::SystemOp::Arm) && --drop_arm_reply==0) {
-                (void)commands->takeAfterReply();return;
-            }
-            if(drop_config_reply && frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::Group) &&
-               frame.payload[3]==static_cast<uint8_t>(p::defs::GroupOp::CmdConfig) && --drop_config_reply==0) {
-                (void)commands->takeAfterReply();return;
+            const auto save_us = trace_save ? core_os::nowUs() - started : 0;
+            const auto drop_reply = [](bool matches, unsigned &remaining) {
+                return matches && remaining && --remaining == 0;
+            };
+            if (drop_reply(set, drop_set_reply) || drop_reply(confirm, drop_confirm_reply) ||
+                drop_reply(run, drop_action_reply) ||
+                drop_reply(is_command(p::defs::Family::System, p::defs::SystemOp::Arm), drop_arm_reply) ||
+                drop_reply(is_command(p::defs::Family::Group, p::defs::GroupOp::CmdConfig), drop_config_reply)) {
+                (void)commands->takeAfterReply();
+                return;
             }
             from.send(msg::kCoreResponse, reply.data(), n, commands->takeAfterReply());
+            if (trace_save) { reportTestState("SAVE", save_us); }
         }
         else if (frame.msg_type >= p::defs::kCmdGroupChannelFirst &&
                  frame.msg_type < p::defs::kCmdGroupChannelFirst + p::defs::kCmdGroupChannelCount)
@@ -579,6 +605,11 @@ struct Server
         if (!core_os::native::bootFileHealthy())
         {
             throw std::runtime_error("crash state persistence failed");
+        }
+        if (trace_tests) {
+            const bool fault = core->armStatus() == core::ArmStatus::Fault;
+            if (fault && !reported_fault) { reportTestState("fault"); }
+            reported_fault = fault;
         }
         if (peer && !peer->closed)
         {
@@ -1228,7 +1259,7 @@ int main(int argc, char **argv)
         }
         // Test runs set DRIVELINK_VDEV_NO_SYNC=1: a flush per blob made SAVE
         // outlast the host's 1.5 s request deadline on Windows CI runners.
-        if (const char *no_sync = std::getenv("DRIVELINK_VDEV_NO_SYNC"); no_sync != nullptr && std::string(no_sync) == "1")
+        if (environmentFlag("DRIVELINK_VDEV_NO_SYNC"))
         {
             core_os::native::setDurableWrites(false);
         }
@@ -1241,8 +1272,16 @@ int main(int argc, char **argv)
         core_os::native::setOtaDirectory(state);
 #ifdef _WIN32
         TimerResolution timer_resolution;
+        // Keep the simulated device responsive among normal-priority test work.
+        if (environmentFlag("DRIVELINK_VDEV_TEST_PRIORITY") &&
+            GetPriorityClass(GetCurrentProcess()) == NORMAL_PRIORITY_CLASS &&
+            !SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS))
+        {
+            throw std::runtime_error("cannot set Windows vdev test priority: " + std::to_string(GetLastError()));
+        }
 #endif
         Server s(bench);
+        s.trace_tests = environmentFlag("DRIVELINK_VDEV_TEST_TRACE");
         s.scenario_file=scenario_file;
         s.test_setting=test_setting;
         s.link_trial_ms=link_trial_ms;
