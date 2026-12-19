@@ -21,8 +21,10 @@ static_assert(core_os::lockFreeAtomic<Swap>());
 /// it: those holders make one attempt and never wait, so only the config side
 /// may. Spins first; then sleeps on `wait` (never signalled), which lets a
 /// holder that was preempted on this core run again. On a single core, or a
-/// holder of lower priority, only the sleeps help. `sleeps` is the bound; the
-/// default gives up after about ten FreeRTOS ticks on the device.
+/// holder of lower priority, only the sleeps help. `sleeps` is the bound. On
+/// the device each 1 ms sleep rounds up to two ticks, so the default gives up
+/// after about 20 ticks (200 ms at 100 Hz); the caller's task does nothing
+/// else meanwhile (core_cfg also forwards the subscription streams).
 /// @return true with the flag taken, false if it stayed held.
 inline constexpr int kClaimSpins = 256;    // a holder keeps the flag for microseconds
 inline constexpr int kClaimSleeps = 10;
