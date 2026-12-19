@@ -43,6 +43,10 @@ set_target_properties(gui_tune_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_link_libraries(gui_tune_tests PRIVATE drivelink_gui_test_paths)
 target_link_libraries(gui_tune_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test)
 add_dependencies(gui_tune_tests drivelink-vdev)
+# Past the default COFF section count too, with the Shell helpers of test_support.hpp.
+if(MINGW)
+  target_compile_options(gui_tune_tests PRIVATE -Wa,-mbig-obj)
+endif()
 
 # Custom panels (H2f): the generic panel surface and the IMU calibration
 # panel in the shell on vdev's imu.mock; benchCalibration for a device.
