@@ -1,5 +1,7 @@
 ---
 import generated from '../data/generated.json';
+import ProtocolIdCells from './ProtocolIdCells.astro';
+import ProtocolTableHead from './ProtocolTableHead.astro';
 
 export interface Props {
   /** Optional allowlist of module type names (e.g. ['controller.cascade_pid']). Defaults to all types. */
@@ -75,27 +77,22 @@ function itemSections(mod: ModuleEntry): ItemSection[] {
               <>
                 <h3 id={`${modSlug}-${section.key}`}>{section.title}</h3>
                 <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Id</th>
-                      <th scope="col">Name</th>
-                      <th scope="col">Type</th>
-                      <th scope="col">Unit</th>
-                      {hasRange && <th scope="col">Range</th>}
-                      {hasDefault && <th scope="col">Default</th>}
-                      {hasFlags && <th scope="col">Flags</th>}
-                      {hasDesc && <th scope="col">Description</th>}
-                    </tr>
-                  </thead>
+                  <ProtocolTableHead
+                    columns={[
+                      'Id',
+                      'Name',
+                      'Type',
+                      'Unit',
+                      hasRange && 'Range',
+                      hasDefault && 'Default',
+                      hasFlags && 'Flags',
+                      hasDesc && 'Description',
+                    ]}
+                  />
                   <tbody>
                     {section.items.map((item) => (
                       <tr>
-                        <td>
-                          <code>{item.idHex}</code>
-                        </td>
-                        <td>
-                          <code>{item.name}</code>
-                        </td>
+                        <ProtocolIdCells idHex={item.idHex} name={item.name} />
                         <td>{item.typeDisplay}</td>
                         <td>{item.unit || '—'}</td>
                         {hasRange && <td>{item.range || '—'}</td>}
@@ -126,26 +123,13 @@ function itemSections(mod: ModuleEntry): ItemSection[] {
             <>
               <h3 id={`${modSlug}-actions`}>Actions</h3>
               <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Id</th>
-                    <th scope="col">Name</th>
-                    <th scope="col">Runs in</th>
-                    <th scope="col">Args</th>
-                    <th scope="col">Results</th>
-                    <th scope="col">Blob</th>
-                    {hasActionDesc && <th scope="col">Description</th>}
-                  </tr>
-                </thead>
+                <ProtocolTableHead
+                  columns={['Id', 'Name', 'Runs in', 'Args', 'Results', 'Blob', hasActionDesc && 'Description']}
+                />
                 <tbody>
                   {mod.actions.map((action) => (
                     <tr>
-                      <td>
-                        <code>{action.idHex}</code>
-                      </td>
-                      <td>
-                        <code>{action.name}</code>
-                      </td>
+                      <ProtocolIdCells idHex={action.idHex} name={action.name} />
                       <td>
                         <code>{action.runsIn}</code>
                       </td>

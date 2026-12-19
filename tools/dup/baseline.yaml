@@ -5459,167 +5459,50 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 137
-    places:
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [23, 51]}
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [51, 79]}
-    keys:
-      - {key: "36e2cb7194ab4c85", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    places:
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [26, 35]}
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [90, 99]}
-    keys:
-      - {key: "1803f83b102edf0d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [80, 86]}
-      - {file: guide/src/components/ProtocolModules.astro, lines: [77, 83]}
-    keys:
-      - {key: "402ccd9491723f70", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 101
-    places:
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [82, 92]}
-      - {file: guide/src/components/ProtocolCodes.astro, lines: [83, 93]}
-    keys:
-      - {key: "e981d6e179bd9825", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: guide/src/components/ProtocolModules.astro, lines: [80, 84]}
-      - {file: guide/src/components/ProtocolModules.astro, lines: [133, 137]}
-    keys:
-      - {key: "cb35a6c36f3dd689", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: guide/src/components/ProtocolModules.astro, lines: [91, 99]}
-      - {file: guide/src/components/ProtocolModules.astro, lines: [141, 149]}
-    keys:
-      - {key: "bf3a52940e39f2b7", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: guide/src/components/ProtocolModules.astro, lines: [92, 100]}
-      - {file: guide/src/components/ProtocolModules.astro, lines: [145, 153]}
-    keys:
-      - {key: "b0d35c3b303527a0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 164
     places:
-      - {file: guide/src/components/diagrams/AgentLeaseDiagram.astro, lines: [77, 82]}
-      - {file: guide/src/components/diagrams/AgentLeaseDiagram.astro, lines: [102, 107]}
+      - {file: guide/src/components/diagrams/AgentLeaseDiagram.astro, lines: [55, 60]}
+      - {file: guide/src/components/diagrams/AgentLeaseDiagram.astro, lines: [80, 85]}
     keys:
       - {key: "6f1fd076bed632e5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 61
-    places:
-      - {file: guide/src/components/diagrams/BenchWiringDiagram.astro, lines: [22, 28]}
-      - {file: guide/src/components/diagrams/ImuWiringDiagram.astro, lines: [19, 25]}
-      - {file: guide/src/components/diagrams/Ros2ControlDiagram.astro, lines: [25, 31]}
-      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [19, 25]}
-      - {file: guide/src/components/diagrams/SystemPathsDiagram.astro, lines: [22, 28]}
-    keys:
-      - {key: "437d98f0f7eacef7", places: [0, 2]}
-      - {key: "5d288ef0281dafa6", places: [0, 4]}
-      - {key: "60664313a75aaaef", places: [1, 3]}
-      - {key: "93af6a232794352f", places: [0, 3]}
-      - {key: "d2667b46f2220fee", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    places:
-      - {file: guide/src/components/diagrams/BenchWiringDiagram.astro, lines: [23, 29]}
-      - {file: guide/src/components/diagrams/LoopArchitectureDiagram.astro, lines: [26, 32]}
-    keys:
-      - {key: "48a4b63b05f48a9c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Section banner comments followed by each section's first SVG shape, at its own position and colour; drawing markup with nothing to share."
   - kind: renamed
     tokens: 175
     places:
-      - {file: guide/src/components/diagrams/BenchWiringDiagram.astro, lines: [33, 38]}
-      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [30, 35]}
+      - {file: guide/src/components/diagrams/BenchWiringDiagram.astro, lines: [17, 22]}
+      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [17, 22]}
     keys:
       - {key: "7a08467a22f03516", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Section banner comments followed by each diagram's first SVG shape, at its own position and colour; drawing markup with nothing to share."
   - kind: renamed
     tokens: 177
     places:
-      - {file: guide/src/components/diagrams/ImuWiringDiagram.astro, lines: [57, 62]}
-      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [63, 68]}
+      - {file: guide/src/components/diagrams/ImuWiringDiagram.astro, lines: [44, 49]}
+      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [50, 55]}
     keys:
       - {key: "41041ec8d74a0737", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 61
-    places:
-      - {file: guide/src/components/diagrams/LoopArchitectureDiagram.astro, lines: [25, 31]}
-      - {file: guide/src/components/diagrams/OtaLifecycleDiagram.astro, lines: [28, 34]}
-      - {file: guide/src/components/diagrams/SafetyStateDiagram.astro, lines: [22, 28]}
-    keys:
-      - {key: "38a93c4972dfa3e9", places: [0, 2]}
-      - {key: "3a1276759db8dd34", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Section banner comments followed by each diagram's own SVG shape, at its own position and colour; drawing markup with nothing to share."
   - kind: renamed
     tokens: 160
     places:
-      - {file: guide/src/components/diagrams/LoopArchitectureDiagram.astro, lines: [36, 41]}
-      - {file: guide/src/components/diagrams/WireFrameDiagram.astro, lines: [23, 28]}
+      - {file: guide/src/components/diagrams/LoopArchitectureDiagram.astro, lines: [17, 22]}
+      - {file: guide/src/components/diagrams/WireFrameDiagram.astro, lines: [13, 18]}
     keys:
-      - {key: "c1ee580bcd1d0f61", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    places:
-      - {file: guide/src/components/diagrams/PiUartWiringDiagram.astro, lines: [20, 26]}
-      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [20, 26]}
-    keys:
-      - {key: "05e19dd38a4b99ba", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "1c4dc406a585bfce", places: [0, 1]}
+    category: coincidental
+    reason: "Section banner comments and the first box of two diagrams; SVG drawing markup at different places and sizes, with nothing to share."
   - kind: renamed
     tokens: 161
     places:
-      - {file: guide/src/components/diagrams/PiUartWiringDiagram.astro, lines: [47, 52]}
-      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [56, 61]}
+      - {file: guide/src/components/diagrams/PiUartWiringDiagram.astro, lines: [34, 39]}
+      - {file: guide/src/components/diagrams/ServoWiringDiagram.astro, lines: [43, 48]}
     keys:
       - {key: "30db38479984c642", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 62
-    places:
-      - {file: guide/src/components/diagrams/SystemPathsDiagram.astro, lines: [23, 29]}
-      - {file: guide/src/components/diagrams/WireFrameDiagram.astro, lines: [17, 23]}
-    keys:
-      - {key: "98c09562692a5cd6", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Section banner comments followed by each diagram's own SVG shape, at its own position and colour; drawing markup with nothing to share."
   - kind: renamed
     tokens: 50
     places:
