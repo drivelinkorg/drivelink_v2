@@ -117,6 +117,17 @@ DeviceSnapshot load(Client &client)
     snapshot.diagnostics=client.diagEntries();
     return snapshot;
 }
+// The entry for (source, instance, code), added with `added` when there is
+// none; a full list (254) drops its oldest entry first.
+std::pair<std::vector<DiagEntry>::iterator,bool> findOrAddDiagnostic(std::vector<DiagEntry> &list,const DiagEntry &added) {
+    auto it=std::find_if(list.begin(),list.end(),[&](const auto &d) {
+        return d.source==added.source && d.instance==added.instance && d.code==added.code;
+    });
+    if(it!=list.end()) {return {it,false};}
+    if(list.size()==254) {list.erase(list.begin());}
+    list.push_back(added);
+    return {std::prev(list.end()),true};
+}
 } // namespace
 
 void detail::requireConfigGeneration(Client &client, uint64_t generation)
@@ -285,14 +296,7 @@ DeviceModel::DeviceModel(Client &client) : m_session(client.session()),m_state(s
                     else if constexpr(std::is_same_v<T,BootEvent>) {boot=true;}
                     else if constexpr(std::is_same_v<T,DiagRecord>) {
                         change=Change::Diagnostic;
-                        auto it=std::find_if(next->diagnostics.begin(),next->diagnostics.end(),[&](const auto &d) {
-                            return d.source==item.source && d.instance==item.instance && d.code==item.code;
-                        });
-                        if(it==next->diagnostics.end()) {
-                            if(next->diagnostics.size()==254) {next->diagnostics.erase(next->diagnostics.begin());}
-                            next->diagnostics.push_back({item.source,item.instance,item.code,0,1});
-                            it=std::prev(next->diagnostics.end());
-                        }
+                        const auto it=findOrAddDiagnostic(next->diagnostics,{item.source,item.instance,item.code,0,1}).first;
                         it->state|=1;
                         const auto code=std::find_if(next->codes.begin(),next->codes.end(),[&](const auto &c) {
                             return c.source==item.source && c.code==item.code;
@@ -306,13 +310,8 @@ DeviceModel::DeviceModel(Client &client) : m_session(client.session()),m_state(s
                     } else if constexpr(std::is_same_v<T,DiagCounters>) {
                         change=Change::Diagnostic;
                         for(const auto &counter:item.entries) {
-                            auto it=std::find_if(next->diagnostics.begin(),next->diagnostics.end(),[&](const auto &d) {
-                                return d.source==counter.source && d.instance==counter.instance && d.code==counter.code;
-                            });
-                            if(it==next->diagnostics.end()) {
-                                if(next->diagnostics.size()==254) {next->diagnostics.erase(next->diagnostics.begin());}
-                                next->diagnostics.push_back({counter.source,counter.instance,counter.code,1,counter.total});
-                            } else {it->count=counter.total;it->state|=1;}
+                            const auto [it,added]=findOrAddDiagnostic(next->diagnostics,{counter.source,counter.instance,counter.code,1,counter.total});
+                            if(!added) {it->count=counter.total;it->state|=1;}
                         }
                     }
                 },event);

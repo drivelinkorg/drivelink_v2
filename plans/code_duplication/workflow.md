@@ -28,14 +28,15 @@ what this initiative adds. Each phase branches
 
 ## Parts
 
-Every phase has two parts (D-15). Its plan lists the steps of each.
-- **Part 1** runs in a cloud Claude Code session or on the PC: code, Linux
-  checks, docs, CI workflow changes.
+Every phase has a Part 1 and, when it needs the user's PC, a Part 2 (D-15,
+D-36). Its plan lists the steps of each.
+- **Part 1** runs in a cloud Claude Code session: code, Linux checks, docs,
+  CI workflow changes. From X2 on it needs nothing from the PC (D-36).
 - **Part 2** runs on the user's PC: the one-time Windows run of a new or
   changed check, Windows setup and `tools/doctor.py`, trying the MCP server
   and skills in local agent sessions, and the bench.
 
-The PR stays a draft until Part 2 is done. The session on the PC resumes
+A phase with a Part 2 keeps its PR a draft until Part 2 is done. The session on the PC resumes
 from the first unticked step of the PR description. Bench steps in Part 2
 follow [docs/bench.md](../../docs/bench.md); a check the bench can't run
 yet is deferred to the [hardware checklist](../hardware-checklist.md).

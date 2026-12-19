@@ -69,3 +69,38 @@ TEST_CASE("crc8 catches every single-bit error in a 3-byte header")
         }
     }
 }
+
+namespace {
+
+// Bit-by-bit MSB-first CRC: the oracle for the table-driven code.
+template <typename T>
+T bitwiseCrc(T polynomial, T initial, const uint8_t *data, size_t len)
+{
+    constexpr unsigned kWidth = sizeof(T) * 8U;
+    T crc = initial;
+    for (size_t i = 0; i < len; ++i) {
+        crc = static_cast<T>(crc ^ static_cast<T>(static_cast<T>(data[i]) << (kWidth - 8U)));
+        for (int bit = 0; bit < 8; ++bit) {
+            const bool top = ((crc >> (kWidth - 1U)) & 1U) != 0U;
+            crc = static_cast<T>(top ? ((crc << 1U) ^ polynomial) : (crc << 1U));
+        }
+    }
+    return crc;
+}
+
+} // namespace
+
+TEST_CASE("crc16Ccitt and crc8 match a bitwise CRC for every byte value and a long buffer")
+{
+    std::array<uint8_t, 300> data{};
+    for (size_t i = 0; i < data.size(); ++i) {
+        data[i] = static_cast<uint8_t>((i * 37U + 11U) & 0xFFU);
+    }
+    for (unsigned value = 0; value < 256U; ++value) {
+        const auto byte = static_cast<uint8_t>(value);
+        CHECK(crc16Ccitt(&byte, 1) == bitwiseCrc<uint16_t>(0x1021U, 0xFFFFU, &byte, 1));
+        CHECK(crc8(&byte, 1) == bitwiseCrc<uint8_t>(0x07U, 0x00U, &byte, 1));
+    }
+    CHECK(crc16Ccitt(data.data(), data.size()) == bitwiseCrc<uint16_t>(0x1021U, 0xFFFFU, data.data(), data.size()));
+    CHECK(crc8(data.data(), data.size()) == bitwiseCrc<uint8_t>(0x07U, 0x00U, data.data(), data.size()));
+}

@@ -269,7 +269,8 @@ trigger is what tests a new or changed `dup.yml` before it merges (D-26).
 
 ## 10. Phase parts (D-15)
 
-Every phase has two parts, both recorded in its plan and PR:
+Every phase has a Part 1 and, when it needs the user's PC, a Part 2, both
+recorded in its plan and PR (D-36 for the reduction phases):
 - **Part 1** holds what a cloud Claude Code session can do: code, Linux
   checks, docs, CI workflow changes.
 - **Part 2** holds what needs the user's PC: the one-time Windows run of
@@ -277,8 +278,8 @@ Every phase has two parts, both recorded in its plan and PR:
   server and skills in local agent sessions, and bench checks for firmware
   reductions.
 
-The PR stays a draft until Part 2 is done. A session on the PC resumes the
-phase from the first unticked step.
+A phase with a Part 2 keeps its PR a draft until Part 2 is done. A session
+on the PC resumes the phase from the first unticked step.
 
 ## 11. Reductions (D-16, D-17)
 
@@ -306,6 +307,13 @@ at most). X2's plan commit writes them into the [roadmap](roadmap.md) and
 
   The test gap is a proxy: a test that reaches a file through another
   header doesn't count, so it can flag a gap that isn't there.
+- **Phases and ownership** (D-32, D-33): the phases X2 to X9b each own
+  an area ([roadmap](roadmap.md)). A copy group belongs to the earliest
+  phase among the areas of its non-test copies; a group of test copies only
+  goes with a component's phase when every copy is in that component's own
+  tests, else to X9a or X9b. A phase is done when no `existing` entry is
+  left among the groups it owns, and acts on its reported groups scoring 5
+  or more (D-34).
 - **Each reduction phase**:
   - moves the shared part to the narrowest common home: a helper in the
     component, a shared component, `protocol/`, or a test support library;
@@ -500,3 +508,17 @@ cores and 15 GB, and on a GitHub `ubuntu-latest` runner with 4 cores, PR
   `--summary` prints `0.0%` in the per-file `dup%` column on Windows
   (WSL/Linux prints real shares); `tools/dup.py`'s `summary.md` computes
   per-component shares from normalized paths and matches Linux identically.
+
+**Checked while planning X2** (2026-12-18):
+- **The first deep run on `main`** (run 50289610627 on `01d386d`,
+  dispatched, no saved vectors) created the tracking issue
+  [#315](https://github.com/drivelinkorg/drivelink_v2/issues/315) with the
+  `duplication-report` label and the deep section (priorities, semantic
+  copies per component, the largest cross-component copies and a 31-commit
+  trend), as §8 describes. It found 1,263 gate groups (all `existing`,
+  7.8% of 231,993 scanned lines), 42 near-miss and 195 semantic groups.
+- **The trend fails on Windows.** jscpd's `--history` checks out older
+  commits, and Windows refuses `guide/src/content/docs/concepts/aux.mdx`
+  (`AUX` is a reserved device name; renamed in `67c5b017`), so `dup.py
+  deep` on Windows printed the error and wrote reports without a trend,
+  with nothing in the summary. X2 makes the summary say why.

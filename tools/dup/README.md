@@ -40,6 +40,7 @@ Each level writes under `build/dup/<level>/`:
 | `jscpd-gate.json`, `jscpd-gate.sarif` | Nightly and deep: jscpd's reports of the gate's settings, where the baseline state comes from (the near-miss run merges some exact and renamed copies into bigger similar ones) |
 | `html/index.html` | Nightly and deep: jscpd's HTML report |
 | `jscpd-history.json` | Deep: the gate's settings over the last 30 commits (`--history`), the trend in the reports; missing without git history |
+| `jscpd-history.reason.txt` | Deep: why the `--history` pass failed (jscpd's exit code and last line); the reports and the tracking issue then say `Trend: none (<reason>)` |
 | `issue-body.md`, `issue-comment.md` | Written by `issue`: the tracking issue's new body, and a comment only when the gate's counts or the expired entries changed (design §8) |
 
 ## Files
@@ -131,7 +132,10 @@ show the gate state too.
 says so and downloads it first (`--semantic-download`) into
 `JSCPD_CACHE_DIR`, or the platform's cache folder (`%LOCALAPPDATA%\jscpd\cache`,
 `~/Library/Caches/jscpd`, `$XDG_CACHE_HOME/jscpd` or `~/.cache/jscpd`), where
-jscpd also keeps the vectors so a later run embeds only changed code.
+jscpd also keeps the vectors so a later run embeds only changed code. Because
+jscpd keys its vector folder by the canonical checkout path, `deep` seeds a
+missing vector cache in a git worktree from the newest sibling worktree of the
+same repository and refreshes the primary checkout's cache afterwards.
 
 `deep` also counts, for each group, the commits that changed two or more of
 its copies (D-30), shown as `xN` in `dup-report.txt` and `cochanges` in
@@ -146,6 +150,14 @@ to a copy's file give no count or a wrong one.
 and the top 10 in `summary.md` and the tracking issue. The signals and their
 points are in [design §11](../../plans/code_duplication/design.md#11-reductions-d-16-d-17);
 the critical areas are `critical` in `components.yaml`.
+
+When the trend's `--history` pass fails, `deep` keeps its other reports
+and says why in `dup-report.txt`, `dup-report.json` (`trend_note`),
+`summary.md` and the issue: `Trend: none (<reason>)`. A known limit: on
+Windows jscpd can't check out an old commit holding a file with a reserved
+name (such as `guide/src/content/docs/concepts/aux.mdx`, `aux` being a
+reserved device name), so a deep run there has no trend. The Linux runs in
+CI have one.
 
 ## Agents
 
