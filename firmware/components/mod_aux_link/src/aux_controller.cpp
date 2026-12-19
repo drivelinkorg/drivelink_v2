@@ -9,6 +9,7 @@
 #include "drivelink/protocol/gen/type_controller_aux_cascade_pid.hpp"
 #include "mod_aux_link/module.hpp"
 #include "mod_aux_link/types.hpp"
+#include "mod_motor/pid_binding.hpp"
 
 namespace mod_aux_link {
 namespace {
@@ -167,11 +168,8 @@ private:
     static bool bindPid(core::InstanceContext &ctx, link::ClosedLoopGains &g, link::PidTelemetry &p,
                         uint16_t param, uint16_t signal)
     {
-        return ctx.bindParam(param, &g.kp) && ctx.bindParam(param + 1, &g.ki) &&
-            ctx.bindParam(param + 2, &g.kd) && ctx.bindParam(param + 3, &g.d_cutoff) &&
-            ctx.bindSignal(signal, &p.error) && ctx.bindSignal(signal + 1, &p.p_term) &&
-            ctx.bindSignal(signal + 2, &p.i_term) && ctx.bindSignal(signal + 3, &p.d_term) &&
-            ctx.bindSignal(signal + 4, &p.integrator);
+        return mod_motor::bindCascadePid(ctx, param, signal, {&g.kp, &g.ki, &g.kd, &g.d_cutoff},
+                                         {&p.error, &p.p_term, &p.i_term, &p.d_term, &p.integrator});
     }
 
     static void modeChanged(void *self, uint16_t)

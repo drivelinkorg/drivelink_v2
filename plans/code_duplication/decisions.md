@@ -4,7 +4,8 @@ Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n". D-1 to D-17 were taken in the planning
 discussion on 2026-12-17 and 2026-12-18, D-18 to D-21 while planning X1a
 on 2026-12-18, D-22 and D-23 while building X1a, D-24 to D-28 while
-planning X1b on 2026-12-18, D-29 to D-31 while building X1b, and D-32 to D-36 while planning X2 on
+planning X1b on 2026-12-18, D-29 to D-31 while building X1b, D-32 to D-36 while
+planning X2 on 2026-12-18, and D-37 to D-38 while planning and building X3 on
 2026-12-18.
 
 | Id | Date | Area | Decision |
@@ -45,3 +46,5 @@ planning X1b on 2026-12-18, D-29 to D-31 while building X1b, and D-32 to D-36 wh
 | D-34 | 2026-12-18 | Reported groups | Each reduction phase also reduces, or says in its PR why not, every near-miss or semantic group it owns that scores 5 or more in the latest deep report (D-31), not only the gate's baseline entries. |
 | D-35 | 2026-12-18 | Shared code in firmware | `protocol/` is compiled into the ESP32-S3, H723 and aux firmware. A reduction there keeps the wire bytes (protocol and firmware native tests) and shows the firmware sizes before and after in its PR; growth needs the user's approval. Its Part 2 runs a bench smoke of the link (HIL-PROTOCOL and HIL-CORE-SMOKE on the ESP32-S3, the H723 with the S3 aux when the aux link code changed). Chosen over a size diff alone and over leaving `protocol/src` copies unshared. |
 | D-36 | 2026-12-18 | Parts | Amends D-15 for the reduction phases: Part 1 runs in a cloud session and needs nothing from the user's PC; a Part 2 exists only when the phase needs the PC (a Windows run, a firmware size the cloud can't build, the bench). A phase whose Part 1 needs nothing else goes ready from the cloud. |
+| D-37 | 2026-12-18 | X3 scope | Share setup and pure logic in firmware components. Local and aux controllers keep separate runtime control and output paths. X4 owns the native, ESP32-S3 and STM32 reset-line adapter group. |
+| D-38 | 2026-12-18 | Baseline categories | For known groups, allow edits to the category, reason and required category fields as documented in the duplication README. The duplication CLI manages group keys, locations and membership. |

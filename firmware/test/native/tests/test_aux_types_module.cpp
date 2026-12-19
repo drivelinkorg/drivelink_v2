@@ -38,6 +38,7 @@
 #include "mod_aux_link/module.hpp"
 #include "mod_aux_link/types.hpp"
 #include "mod_motor/modules.hpp"
+#include "pid_binding_check.hpp"
 
 namespace {
 
@@ -78,6 +79,17 @@ struct Manual {
     }
 };
 
+/// The stage of the first `code` (an InitFailed) reported, or -1.
+int64_t stage(defs::diag::Code code)
+{
+    for (const auto &r : core_os::native::recordedReports()) {
+        if (r.code.source == code.source && r.code.code == code.code) {
+            return static_cast<int64_t>(r.arg0);
+        }
+    }
+    return -1;
+}
+
 struct Options {
     uint8_t transport = 1; ///< bus.sim: 1 SPI, 2 I2C
     uint8_t servo_pin = 5;
@@ -85,6 +97,7 @@ struct Options {
     uint32_t motor_node = defs::wiringRef(la::kTypeId, 0); ///< 0: unwired
     bool expect_failed = false; ///< some instance fails start: no command group
     bool closed_loop = false;
+    uint8_t extra_encoders = 0; ///< more aux_quadrature instances, 1.., after the layout
 };
 
 /// Loop 0 (100 Hz, real-time): bus.sim, link.aux (node 0, or 0x08 on I2C;
@@ -95,7 +108,7 @@ struct Options {
 struct Fixture {
     Manual manual;
     core_os::KvStore store;
-    core::Core c{core::CoreConfig{}};
+    core::Core c{[] { core::CoreConfig cfg; cfg.max_instances = 32; return cfg; }()};
     std::array<const core::ModuleType *, 7> types{&mod_bus::sim::kBusSimType, &mod_aux_link::kAuxLinkType,
                                                   mod_aux_link::kAuxTypes[0], mod_aux_link::kAuxTypes[1],
                                                   mod_aux_link::kAuxTypes[2], mod_motor::kTypes[0],
@@ -130,6 +143,11 @@ struct Fixture {
         layout[4].pairs.insert(layout[4].pairs.end(), o.quad_extra.begin(), o.quad_extra.end());
         layout[5].pairs.insert(layout[5].pairs.end(), o.servo_extra.begin(), o.servo_extra.end());
         layout[6].pairs.insert(layout[6].pairs.end(), o.pid_extra.begin(), o.pid_extra.end());
+        for (uint8_t i = 1; i <= o.extra_encoders; ++i) {
+            auto &extra = layout.emplace_back(layout[4]);
+            extra.instance = i;
+            std::snprintf(extra.label, sizeof(extra.label), "enc%u", static_cast<unsigned>(i));
+        }
         if (closed_loop) {
             layout.resize(4);
             layout[0].pairs = {{lp::kRateHz, 100}, {lp::kRealtime, o.transport == 1 ? 1U : 0U}};
@@ -479,17 +497,19 @@ TEST_CASE("aux types: a channel the aux refuses raises ConfigRejected and blocks
     CHECK(active(codes::actuator_aux_servo_pwm::kConfigRejected));
 }
 
+TEST_CASE("aux types: a channel past the node's 16 fails start with stage 3")
+{
+    // Motor, encoder and servo take channels 0..2, then 13 encoders fit.
+    Fixture f(Options{.expect_failed = true, .extra_encoders = 14});
+    CHECK(f.c.instancesFailed() == 1);
+    CHECK(stage(codes::feedback_aux_quadrature::kInitFailed) == 3);
+    CHECK(f.c.findRecord(kQuad, 13)->state == core::InstanceState::Running);
+    CHECK(f.c.findRecord(kQuad, 14)->state == core::InstanceState::Failed);
+}
+
 TEST_CASE("aux types: an unwired node or an unset pin fails start with its stage")
 {
     Fixture f(Options{.servo_pin = defs::kNoGpio, .motor_node = 0, .expect_failed = true});
-    const auto stage = [](defs::diag::Code code) {
-        for (const auto &r : core_os::native::recordedReports()) {
-            if (r.code.source == code.source && r.code.code == code.code) {
-                return static_cast<int64_t>(r.arg0);
-            }
-        }
-        return int64_t{-1};
-    };
     CHECK(stage(codes::actuator_aux_servo_pwm::kInitFailed) == 1);
     CHECK(stage(codes::actuator_aux_pwm_dir::kInitFailed) == 2);
     CHECK(f.c.findRecord(kQuad, 0)->state == core::InstanceState::Running);
@@ -602,6 +622,38 @@ TEST_CASE("aux cascade: fresh receipts, gain acknowledgement and a live disarmed
         REQUIRE(f.send(0.F, 1.F));
         REQUIRE(f.tickUntilFor([&] { return f.f32(type, aux_pid::kVelPTerm) == .25F; }));
     }
+}
+
+TEST_CASE("aux cascade: each gain and telemetry signal is bound to its own field")
+{
+    constexpr auto type = aux_pid::kTypeId;
+    Fixture f(Options{.closed_loop = true});
+    const auto check = [&](uint16_t gains, uint16_t telemetry) {
+        const auto *g = static_cast<const mod_aux_link::link::ClosedLoopGains *>(
+            pid_binding::storage(f.c, type, gains));
+        const auto *t = static_cast<const mod_aux_link::link::PidTelemetry *>(
+            pid_binding::storage(f.c, type, telemetry));
+        pid_binding::check(f.c, type, gains, {&g->kp, &g->ki, &g->kd, &g->d_cutoff});
+        pid_binding::check(f.c, type, telemetry, {&t->error, &t->p_term, &t->i_term, &t->d_term, &t->integrator});
+    };
+    check(aux_pid::kVelKp, aux_pid::kVelError);
+    check(aux_pid::kPosKp, aux_pid::kPosError);
+
+    // Which fields are velocity's and which are position's shows in a step.
+    REQUIRE(f.set(type, aux_pid::kTelemetry, 1U).ok()); // full
+    REQUIRE(f.set(type, aux_pid::kMode, 2U).ok());      // position
+    REQUIRE(f.set(type, aux_pid::kVelKp, defs::f32Bits(.25F)).ok());
+    REQUIRE(f.set(type, aux_pid::kPosKp, defs::f32Bits(2.F)).ok());
+    REQUIRE(f.tickUntilFor([&] { return f.bits(type, aux_pid::kParamsPending) == 0U; }, 1500));
+    f.arm();
+    f.tickFor(25);
+    REQUIRE(f.send(0.F, 0.F, 1.5F)); // the encoder stays at 0
+    REQUIRE(f.tickUntilFor([&] { return f.f32(type, aux_pid::kPosError) == 1.5F; }, 150));
+    CHECK(f.f32(type, aux_pid::kPosPTerm) == doctest::Approx(3.F));
+    CHECK(f.f32(type, aux_pid::kVelError) == doctest::Approx(f.f32(type, aux_pid::kVelocityTarget)));
+    CHECK(f.f32(type, aux_pid::kVelPTerm) == doctest::Approx(.25F * f.f32(type, aux_pid::kVelError)));
+    CHECK(f.f32(type, aux_pid::kVelITerm) == f.f32(type, aux_pid::kVelIntegrator));
+    CHECK(f.f32(type, aux_pid::kPosITerm) == f.f32(type, aux_pid::kPosIntegrator));
 }
 
 TEST_CASE("aux cascade: the core watchdog sets force before the loop runs")

@@ -10,13 +10,14 @@ set(DRIVELINK_FW_UPDATE_SOURCES
 )
 
 if(ESP_PLATFORM)
-    idf_component_register(SRCS ${DRIVELINK_FW_UPDATE_SOURCES} INCLUDE_DIRS "include" REQUIRES protocol)
+    idf_component_register(SRCS ${DRIVELINK_FW_UPDATE_SOURCES} INCLUDE_DIRS "include"
+        PRIV_INCLUDE_DIRS "priv_include" REQUIRES protocol)
     return()
 endif()
 
 add_library(drivelink_fw_update STATIC ${DRIVELINK_FW_UPDATE_SOURCES})
 add_library(drivelink::fw_update ALIAS drivelink_fw_update)
-target_include_directories(drivelink_fw_update PUBLIC include)
+target_include_directories(drivelink_fw_update PUBLIC include PRIVATE priv_include)
 target_compile_features(drivelink_fw_update PUBLIC cxx_std_20)
 set_target_properties(drivelink_fw_update PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(drivelink_fw_update PUBLIC drivelink::protocol)
