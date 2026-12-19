@@ -668,7 +668,7 @@ CheckResult checkInstanceWithState(const Board &board, const LayoutState &state,
 
 /// Adds a unit op to the committed state: a new unit, or the op's exclusivity, frequency,
 /// chip select and channel merged into the unit already there.
-[[gnu::always_inline]] inline void commitUnitOp(LayoutState &state, const LocalUnitOp &op, uint8_t owner) noexcept
+void commitUnitOp(LayoutState &state, const LocalUnitOp &op, uint8_t owner) noexcept
 {
     auto *u = const_cast<UnitClaim *>(findUnit(state, op.peripheral, op.unit));
     if (u == nullptr) {
@@ -691,7 +691,7 @@ CheckResult checkInstanceWithState(const Board &board, const LayoutState &state,
 
 /// Adds a frequency-unit op to the committed state, or sets the frequency of one already
 /// there that has none yet.
-[[gnu::always_inline]] inline void commitFreqOp(LayoutState &state, const LocalFreqOp &op, uint8_t owner) noexcept
+void commitFreqOp(LayoutState &state, const LocalFreqOp &op, uint8_t owner) noexcept
 {
     auto *fc = const_cast<FreqClaim *>(findFreq(state, op.peripheral, op.sub_unit));
     if (fc == nullptr && state.freq_count < state.freqs.size()) {
