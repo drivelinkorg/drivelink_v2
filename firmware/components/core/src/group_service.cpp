@@ -2,14 +2,14 @@
 
 #include <algorithm>
 #include <vector>
-#include "core_os/clock.hpp"
 #include "core_os/diag_sink.hpp"
 #include "drivelink/protocol/core_codec.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
+#include "staged_swap.hpp"
 
 namespace core {
 namespace {
-enum class Swap : uint8_t { Idle, Ready, Applying, Applied };
+using detail::Swap;
 struct Config {
     GroupInfo info;
     std::array<BoundSignal, kMaxGroupEntries> bindings{};
@@ -170,18 +170,7 @@ Status GroupService::complete(GroupKind kind, uint8_t id, uint32_t timeout_us)
 {
     auto *s = m_impl->slot(kind, id);
     if (!s) { return bad(Detail::Capacity); }
-    if (s->swap.load(std::memory_order_acquire) == Swap::Idle) { return busy(); }
-    const auto deadline = core_os::nowUs() + timeout_us;
-    while (s->swap.load(std::memory_order_acquire) != Swap::Applied) {
-        const auto now = core_os::nowUs();
-        if (now >= deadline) {
-            auto expected = Swap::Ready;
-            if (s->swap.compare_exchange_strong(expected, Swap::Idle, std::memory_order_acq_rel)) {
-                return Status::fail(Result::Busy, Detail::Withdrawn);
-            }
-        }
-        (void)s->applied.wait(now < deadline ? static_cast<uint32_t>(deadline - now) : 1000U);
-    }
+    if (const auto st = detail::awaitApplied(s->swap, s->applied, timeout_us); !st.ok()) { return st; }
     // Applied releases the staged configuration; only this caller can write it
     // again, after resetting Idle. Loop/RX never access shadow.
     const bool accepted = s->accepted;

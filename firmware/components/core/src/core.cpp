@@ -668,15 +668,27 @@ Status Core::setName(std::string_view name)
     return Status::success();
 }
 
-Status Core::save()
+Status Core::storeReadAllowed() const
 {
     if (m_ota.transaction()) { return Status::fail(Result::Busy,Detail::OtaActive); }
     if (m_store == nullptr) {
         return Status::fail(Result::Busy, Detail::NotAtBoot);
     }
+    return Status::success();
+}
+
+Status Core::storeWriteAllowed() const
+{
+    if (const auto st = storeReadAllowed(); !st.ok()) { return st; }
     if (m_params.armed()) {
         return Status::fail(Result::Armed, Detail::None);
     }
+    return Status::success();
+}
+
+Status Core::save()
+{
+    if (const auto st = storeWriteAllowed(); !st.ok()) { return st; }
 
     std::vector<persist::StoredInstance> items;
     auto add = [&](uint8_t type_id, uint8_t instance, uint8_t loop_id, const char *label,
@@ -734,10 +746,7 @@ Status Core::save()
 
 Status Core::revert()
 {
-    if (m_ota.transaction()) { return Status::fail(Result::Busy,Detail::OtaActive); }
-    if (m_store == nullptr) {
-        return Status::fail(Result::Busy, Detail::NotAtBoot);
-    }
+    if (const auto st = storeReadAllowed(); !st.ok()) { return st; }
     const persist::LoadedConfig cfg = persist::loadConfig(*m_store);
     if (!cfg.complete) {
         return Status::fail(Result::NotFound, Detail::NoSavedConfig);
@@ -791,14 +800,11 @@ Status Core::revert()
 
 Status Core::factoryReset()
 {
-    if (m_ota.transaction()) { return Status::fail(Result::Busy,Detail::OtaActive); }
-    if (m_store == nullptr) {
-        return Status::fail(Result::Busy, Detail::NotAtBoot);
+    Status st = storeWriteAllowed();
+    if (!st.ok()) {
+        return st;
     }
-    if (m_params.armed()) {
-        return Status::fail(Result::Armed, Detail::None);
-    }
-    Status st = drivelink::hwcaps::offersUartLink(board()) ? m_link.dropSaved() : Status::success();
+    st = drivelink::hwcaps::offersUartLink(board()) ? m_link.dropSaved() : Status::success();
     if (st.ok()) {
         st = persist::eraseAll(*m_store);
     }

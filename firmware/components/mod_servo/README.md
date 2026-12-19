@@ -68,5 +68,6 @@ None. All servo settings are module parameters in [`protocol/defs/actuator.servo
 
 ## Rules
 
+- The [local backend setup](../core/include/core/local_hardware.hpp) handles unset pin or unit values and backend failure. Servo configuration, actions and output remain in `src/servo_pwm.cpp`.
 - Keep `src/servo_pwm.cpp` pure (no IDF/FreeRTOS headers, no `esp_err_t`).
 - Only `trim` and `max_speed` are live while armed; `pwm_pin` and `pwm_freq_hz` are `reboot_required`; all calibration, limit, `invert`, `disarm_mode`, and `park_position` params are `locked_while_armed`.

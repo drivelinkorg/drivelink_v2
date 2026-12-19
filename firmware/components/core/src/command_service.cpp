@@ -34,6 +34,18 @@ bool label(wire::Reader &r, char (&s)[kLabelBytes+1]) {
 }
 void page(wire::Writer &w,uint16_t total,uint16_t next,uint8_t n) { w.appendU16Le(total);w.appendU16Le(next);w.appendU8(n); }
 
+Status finishPage(wire::Writer &w, size_t total, uint16_t next, uint8_t count)
+{
+    if (next < total && count == 0) {
+        return bad(Detail::BufferTooSmall);
+    }
+    const uint16_t cursor = next < total ? next : cw::kEnd;
+    w.patchU8(2, static_cast<uint8_t>(cursor));
+    w.patchU8(3, static_cast<uint8_t>(cursor >> 8));
+    w.patchU8(4, count);
+    return {};
+}
+
 uint32_t hashDescriptorOverride(const defs::TypeDesc &type, uint32_t hash)
 {
     // Generated descriptors use their canonical hashes. Native fixtures can
@@ -391,9 +403,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
                 w.appendU8(entry?entry->loop:rec->loop);
                 w.appendU8(entry?0xFF:static_cast<uint8_t>(rec->state));cw::string(w,name);++count;
             }
-            if(next<total && count==0) { return bad(Detail::BufferTooSmall); }
-            w.patchU8(2,static_cast<uint8_t>(next<total?next:0xFF));
-            w.patchU8(3,static_cast<uint8_t>(next<total?next>>8:0xFF));w.patchU8(4,count);return {};
+            return finishPage(w, total, next, count);
         }
         case defs::LayoutOp::AddInstance: {
             const auto type=r.readU8();auto loop=r.readU8();char name[kLabelBytes+1]{};
@@ -455,11 +465,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
                 }
                 ++count;
             }
-            if (next < total && count == 0) { return bad(Detail::BufferTooSmall); }
-            const auto cursor = next < total ? next : cw::kEnd;
-            w.patchU8(2, static_cast<uint8_t>(cursor)); w.patchU8(3, static_cast<uint8_t>(cursor >> 8));
-            w.patchU8(4, count);
-            return {};
+            return finishPage(w, total, next, count);
         }
         const auto id = r.readU8();
         const auto kind = op == defs::GroupOp::CmdConfig || op == defs::GroupOp::CmdClear ?
@@ -531,8 +537,7 @@ Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
             }
             ++count;
         }
-        if(next<total && count==0) { return bad(Detail::BufferTooSmall); }
-        w.patchU8(2,static_cast<uint8_t>(next<total?next:0xFF));w.patchU8(3,static_cast<uint8_t>(next<total?next>>8:0xFF));w.patchU8(4,count);return {};
+        return finishPage(w, total, next, count);
     }
     case defs::Family::Capture: return capture(h,r,w);
     case defs::Family::Testgen: return testgen(h,r,w);
