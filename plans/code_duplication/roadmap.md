@@ -314,6 +314,12 @@ support moves.
 
 **Gate:** the affected checks.
 
+**Notes from earlier phases:**
+- From imu_i2c I0: imu_i2c I1 removes the `mod_imu_bno055` groups, and I1,
+  I3 and I4 rewrite `firmware/test/native/tests/test_imu_modules.cpp` and
+  `fake_imu_bus.cpp` (the register models move into `bus.sim` in I4). Check
+  the IMU test groups against `main` before planning.
+
 ---
 
 ## X9b — Host and tool tests; the gate refuses `existing`

@@ -184,6 +184,11 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   queue up on the CH343, so never time anything with host clocks; opening
   native USB with DTR/RTS active can trigger `ESP_RST_USB`, so open any aux
   console capture (`COM5`) with DTR/RTS inactive.
+- From imu_i2c I0 (D2): imu_i2c I2 renames type 48 from `imu.bno055` to
+  `imu.i2c` with a `model` setting. I4 moves the BNO055 and MPU6050
+  register models into `bus.sim` and retires `imu.mock` in I5. D2's
+  fixture register model and tests should target `imu.i2c` and may reuse
+  those models ([imu_i2c design](../imu_i2c/design.md) §8).
 
 ## Phase E — Aux bus tap and fault injection (F8)
 
