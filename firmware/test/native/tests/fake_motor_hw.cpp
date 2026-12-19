@@ -89,6 +89,7 @@ std::unique_ptr<PwmDirOutput> openPwmDir(uint8_t unit, uint8_t pwm_pin, uint8_t 
 {
     using namespace fake_motor_hw;
     err = fail_next_pwm_open; fail_next_pwm_open = 0;
+    if (err == kNoErrorCode) { err = 0; return nullptr; }
     if (err == 0 && unit >= kPwmUnits) { err = kErrInvalidArg; }
     for (size_t i = 0; err == 0 && i < output_count; ++i) {
         if (outputs[i].open.load() && outputs[i].unit == unit) { err = kErrBusy; }

@@ -568,6 +568,40 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-19, X3 B3 (`code_duplication-phase-x3`, review fixes `f69cbe1e`) left
+both unloaded boards on confirmed normal firmware with the saved `1000/100 Hz`
+loops-only layout (`control`, `sensor`), disarmed (`bench-crash` refused):
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): normal `esp32s3-r8-xip`
+  (`0.3.2+gf69cbe1`, build `f86a09e831134f35`, slot 0, protocol `v14`,
+  `closed_groups 3`), passing all 10 affected bare cases, including
+  `HIL-TESTGEN-MOCK` and `HIL-CAPTURE-MOCK` (`20261219-064920-f69cbe1`).
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): the `f69cbe1e`
+  loader (boot ABI 1, 19,640 B) and confirmed normal `stm32h723`
+  (`0.3.2+g0ab1040`, build `4a8db7339c298f29`, slot 0, USB CDC link), passing
+  `HIL-H723-MOTOR`, `HIL-H723-SHARED`, `HIL-H723-CDC` and `HIL-H723-STACK`
+  (`20261219-072430-0ab1040`, min free stack `1,976 B`). The new loader passed
+  an OTA install, a rollback, a confirmed install and the adoption of an app
+  written over DFU (`C:/hil/state/x3-loader-20261219/`). An install or rollback
+  interrupted by a reset was not run: it needs the fixture.
+  `test_conformance_pinless` was not run.
+- `HIL-H723-STACK` fails its first attempt when it runs in the boot that
+  confirmed an OTA update: the confirm leaves `core_cfg` at `4,040 B` free,
+  below the `4,456 B` baseline less its 256 B allowance. Builds from before X3
+  do the same, and a reboot first gives `4,488 B`.
+
+On 2026-12-19, X3 Part 2 (`code_duplication-phase-x3`, `b291ce43`) left both
+unloaded boards on confirmed normal firmware with the saved `1000/100 Hz`
+loops-only layout (`control`, `sensor`), disarmed (`bench-crash` refused):
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`, serial `5B5E053328`): normal
+  `esp32s3-r8-xip` (`0.3.2+gb291ce4`, build `84d0bf58714b2001`, slot 0,
+  protocol `v14`, `closed_groups 3`), passing all 8 affected bare cases
+  (`20261219-053459-b291ce4`, 7 pass + 1 pass-after-rerun on `S5-1-FUNCTION`).
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+gb291ce4`, build `50c40df9601a0ed4`, slot 0, protocol
+  `v14`, USB CDC link), passing `HIL-H723-MOTOR`, `HIL-H723-SHARED`,
+  `HIL-H723-CDC` and `HIL-H723-STACK` (`20261219-054132-b291ce4`, min free
+  stack `1,976 B`). See the [hardware log](hardware-log.md).
+
 On 2026-12-19, X2 Part 2 (`code_duplication-phase-x2`, `5bffa400`) returned the
 main ESP32-S3 (`1cdbd446ff38`, `COM3`, serial `5B5E053328`) to normal
 `esp32s3-r8-xip` (`0.3.2+g5bffa40`, build `32cf2b2317ecc752`, slot 0, protocol

@@ -2,6 +2,7 @@
 #include "core/capture_service.hpp"
 #include "core/loop.hpp"
 #include "core_os/clock.hpp"
+#include "staged_swap.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -9,8 +10,8 @@
 namespace core {
 namespace {
 constexpr double kTau = 6.2831853071795864769;
-enum class Swap : uint8_t { Idle, Ready, Applying, Applied };
-static_assert(core_os::lockFreeAtomic<Swap>() && core_os::lockFreeAtomic<bool>());
+using detail::Swap;
+static_assert(core_os::lockFreeAtomic<bool>());
 Status bad(Detail d = Detail::BadValue) { return Status::fail(Result::InvalidArgument, d); }
 Status busy() { return Status::fail(Result::Busy, Detail::StagingBusy); }
 bool armed(uint32_t w) { return (w & (ArmState::kArmed | ArmState::kFault | ArmState::kStopping)) == ArmState::kArmed; }
@@ -140,18 +141,7 @@ Status TestgenService::complete(uint8_t loop, uint32_t timeout_us)
 {
     auto *s = m_impl->slot(loop);
     if (!s) { return bad(Detail::LoopMismatch); }
-    if (s->swap.load(std::memory_order_acquire) == Swap::Idle) { return busy(); }
-    const auto deadline = core_os::nowUs() + timeout_us;
-    while (s->swap.load(std::memory_order_acquire) != Swap::Applied) {
-        const auto now = core_os::nowUs();
-        if (now >= deadline) {
-            auto expected = Swap::Ready;
-            if (s->swap.compare_exchange_strong(expected, Swap::Idle, std::memory_order_acq_rel)) {
-                return Status::fail(Result::Busy, Detail::Withdrawn);
-            }
-        }
-        (void)s->applied.wait(now < deadline ? static_cast<uint32_t>(deadline - now) : 1000U);
-    }
+    if (const auto st = detail::awaitApplied(s->swap, s->applied, timeout_us); !st.ok()) { return st; }
     const auto result = s->result;
     if (result.ok() && !s->stopping) { s->shadow = s->staged; }
     s->swap.store(Swap::Idle, std::memory_order_release);

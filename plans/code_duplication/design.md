@@ -323,6 +323,12 @@ at most). X2's plan commit writes them into the [roadmap](roadmap.md) and
   - shrinks the baseline in the same PR, and gives any
     `existing` entry it keeps a real category.
 
+X3 shares setup and pure logic in firmware components. The local and aux
+controllers keep their own live control and output paths. X4 owns the
+reset-line adapter group across the native, ESP32-S3 and STM32 backends
+(D-37). Known baseline groups can be classified through their category
+metadata. `dup.py` manages their keys, locations and membership (D-38).
+
 ## 12. Facts
 
 From jscpd's repository (README, `FORMATS.md`, `docs/rust.md`,

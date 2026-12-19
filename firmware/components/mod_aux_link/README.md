@@ -143,9 +143,9 @@ them and their explicit units against the board reported by HELLO. The motor and
 `realtime: required`, so their node's bus must be real-time; the servo runs on
 any.
 
-- **Start.** `open` binds the pins and the `node` ref, adds the channel
-  (`addChannel`, its CONFIGURE record: pins, `pwm_freq_hz`, `pullup`,
-  `glitch_ns`), then opens the backend. `InitFailed` stages: 1 a pin unset, 2
+- **Start.** Each type binds its own pins and `node` ref. The shared setup
+  resolves the node and registers the channel's CONFIGURE record before
+  opening the backend. `InitFailed` stages: 1 a pin unset, 2
   the node unwired or not a `link.aux`, 3 the node refused the channel (16
   already). Channels are numbered in start order, which is layout order. A
   missing, silent or refusing aux never fails start.

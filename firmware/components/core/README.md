@@ -34,6 +34,10 @@ The steps of `boot()` and after:
 4. Establish tick order separately from creation order. A reference normally places its target first. A reference marked `RefTicksAfter` can put the actuator after its controller. Resolve sources and allocate cross-loop storage before enabling ticks.
 5. Call `start()` to release the gates. Repeated starts while running are idempotent. Construct a new Core after `stop()`.
 
+Motor, encoder and servo modules share [local backend setup](include/core/local_hardware.hpp)
+after binding their own descriptor fields. It reports unset hardware and backend failures
+using the stages defined by each module's `InitFailed` contract.
+
 ## Loop execution and safety
 
 Each loop owns its modules' bound scalar storage. The configuration caller owns layout, shadows and command scratch. On device, the single `core_cfg` worker serializes configuration calls. UART RX hands off ordinary commands through a preallocated queue. Time pings use the RX task directly, including in safe mode. [Timestamp contract](../../../docs/protocol/time.md)

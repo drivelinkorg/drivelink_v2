@@ -150,9 +150,11 @@ the bench smoke (D-35), and the deep run on Windows.
 
 ## X3 — Firmware components
 
+**Plan:** [phase-x3.md](phase-x3.md).
+
 **Area:** `firmware/components/*/` except `core_os/` (`core`, `mod_motor`,
 `mod_servo`, `mod_aux_link`, `diag`, `fw_update`, `link`, `mod_bus`, the
-other modules). About 120 groups.
+other modules). About 120 groups. X4 owns the reset-line adapters (D-37).
 
 **Scope:** the `openLocal` and logic shells of `pwm_dir.cpp`,
 `quadrature.cpp` and `servo_pwm.cpp`; `mod_aux_link`'s

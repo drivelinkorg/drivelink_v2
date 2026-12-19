@@ -2,10 +2,11 @@
 #include "drivelink/protocol/wire_codec.hpp"
 #include <algorithm>
 #include <array>
-#include <initializer_list>
 #include <bit>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <initializer_list>
 #include <limits>
 
 namespace drivelink::agent
@@ -251,17 +252,6 @@ double getF64(Reader &reader)
 constexpr size_t kClockModelSize = 69;
 constexpr size_t kHistoryHeader = 2;
 constexpr size_t kHistoryEntryFixed = 1 + 8 + 1;
-
-int hexValue(char c)
-{
-    if (c >= '0' && c <= '9')
-        return c - '0';
-    if (c >= 'a' && c <= 'f')
-        return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F')
-        return c - 'A' + 10;
-    return -1;
-}
 } // namespace
 
 Bytes encodeCommand(const Command &command)
@@ -629,10 +619,10 @@ bool parseDeviceId(std::string_view text, protocol::DeviceId &id)
     const size_t size = text.size() / 2;
     for (size_t i = 0; i < size; ++i)
     {
-        const int high = hexValue(text[2 * i]), low = hexValue(text[2 * i + 1]);
-        if (high < 0 || low < 0)
+        const char *const digits = text.data() + 2 * i;
+        const auto [end, error] = std::from_chars(digits, digits + 2, parsed[i], 16);
+        if (error != std::errc{} || end != digits + 2)
             return false;
-        parsed[i] = static_cast<uint8_t>(high << 4 | low);
     }
     return id.assign(std::span{parsed}.first(size));
 }
