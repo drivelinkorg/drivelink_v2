@@ -9975,8 +9975,8 @@ groups:
       - {file: hwcaps/include/drivelink/hwcaps/types.hpp, lines: [46, 64]}
     keys:
       - {key: "f476cc1673e8a430", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "ConflictKind and PinFunction are two numbered enums of different things (checker verdicts, pin roles); their values are fixed by the checker's API and the generated pin needs, and only the enum syntax repeats."
   - kind: renamed
     tokens: 59
     places:
@@ -10006,8 +10006,8 @@ groups:
       - {file: hwcaps/include/drivelink/hwcaps/types.hpp, lines: [115, 132]}
     keys:
       - {key: "0ebf38e0fbd0862d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "PinFunction and PeripheralKind are numbered enums of different things (a pin's role, a peripheral block); they change for different reasons and share only the enum syntax."
   - kind: renamed
     tokens: 60
     places:
@@ -10015,8 +10015,8 @@ groups:
       - {file: hwcaps/include/drivelink/hwcaps/types.hpp, lines: [70, 79]}
     keys:
       - {key: "251cce938993ba56", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "isOutputFunction lists every PinFunction in an exhaustive switch (-Wswitch catches a new one); the repeat is the run of case labels, each switch sorting them by a different property."
   - kind: renamed
     tokens: 66
     places:
@@ -10024,8 +10024,8 @@ groups:
       - {file: hwcaps/include/drivelink/hwcaps/types.hpp, lines: [100, 110]}
     keys:
       - {key: "bf8fae253e594086", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "isOutputFunction and isPeripheralFunction are exhaustive switches over PinFunction that split it by different properties; the shared part is the case labels, which -Wswitch keeps complete in each."
   - kind: renamed
     tokens: 64
     places:
@@ -10033,53 +10033,8 @@ groups:
       - {file: hwcaps/include/drivelink/hwcaps/types.hpp, lines: [102, 113]}
     keys:
       - {key: "09b3aade779febaa", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 113
-    places:
-      - {file: hwcaps/src/checker.cpp, lines: [16, 29]}
-      - {file: hwcaps/src/checker.cpp, lines: [31, 44]}
-    keys:
-      - {key: "cd3b1d62bed85c56", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 79
-    places:
-      - {file: hwcaps/src/checker.cpp, lines: [135, 142]}
-      - {file: hwcaps/src/checker.cpp, lines: [227, 234]}
-    keys:
-      - {key: "901809fc9184704f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: hwcaps/src/checker.cpp, lines: [431, 435]}
-      - {file: hwcaps/src/checker.cpp, lines: [662, 666]}
-    keys:
-      - {key: "4f6859f77d4fd66e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: hwcaps/src/checker.cpp, lines: [684, 688]}
-      - {file: hwcaps/src/checker.cpp, lines: [705, 709]}
-    keys:
-      - {key: "97610e02a30d030b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 58
-    places:
-      - {file: hwcaps/src/mcu.cpp, lines: [21, 34]}
-      - {file: hwcaps/src/mcu.cpp, lines: [97, 110]}
-    keys:
-      - {key: "ec1aa1c539296762", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "isOutputFunction and isPeripheralFunction are exhaustive switches over PinFunction that split it by different properties; the shared part is the case labels, which -Wswitch keeps complete in each."
   - kind: renamed
     tokens: 85
     places:
