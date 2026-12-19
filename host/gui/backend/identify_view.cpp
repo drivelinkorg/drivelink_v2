@@ -2,6 +2,7 @@
 #include "command_model.hpp"
 #include "layout_model.hpp"
 #include "monitor_model.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/type_system.hpp>
 #include <QLocale>
 #include <QTime>
@@ -10,7 +11,7 @@
 namespace drivelink::gui {
 namespace defs=protocol::defs;
 namespace {
-QString str(const std::string &s) { return QString::fromStdString(s); }
+using util::str;
 QString num(double v, int decimals) { return QLocale::c().toString(v,'f',decimals); }
 // "85 ms" below a second, "1.25 s" above.
 QString seconds(double s) {

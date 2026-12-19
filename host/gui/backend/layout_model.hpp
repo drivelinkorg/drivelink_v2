@@ -4,7 +4,7 @@
 // categories, generated source signals), never from a module table. Pure
 // functions are tested without a device.
 #include <drivelink/model.hpp>
-#include <QAbstractListModel>
+#include "rows.hpp"
 #include <QHash>
 #include <QSet>
 #include <QVariantList>
@@ -89,13 +89,13 @@ QString layoutRefusal(const DeviceSnapshot &, const Error &, std::optional<Ref> 
 
 // The Layout tree: one flat row per loop (depth 0) and module (depth 1, or 2
 // under the instance wired to it), from both layout views.
-class LayoutTree final : public QAbstractListModel {
-    Q_OBJECT
+struct LayoutTreeRow { QString key, label, type, health, pending; uint8_t loop=0, state=0; int depth=0;
+                      bool isLoop=false, realtime=false; uint32_t rate=0; };
+class LayoutTree final : public ListRows<LayoutTreeRow> {
 public:
-    explicit LayoutTree(QObject *parent=nullptr) : QAbstractListModel(parent) {}
+    using ListRows::ListRows;
     enum Role { Key=Qt::UserRole+1, IsLoop, Depth, Label, TypeName, LoopId, Health, HealthText,
                 Pending, RateHz, Realtime, Budget, HasBudget };
-    int rowCount(const QModelIndex &p={}) const override { return p.isValid()?0:int(m_rows.size()); }
     QVariant data(const QModelIndex &,int) const override;
     QHash<int,QByteArray> roleNames() const override;
     void reset(const std::shared_ptr<const DeviceSnapshot> &);
@@ -103,9 +103,6 @@ public:
     void setBudgets(const QHash<int,double> &);
     QStringList keys() const;
 private:
-    struct Row { QString key, label, type, health, pending; uint8_t loop=0, state=0; int depth=0;
-                 bool isLoop=false, realtime=false; uint32_t rate=0; };
-    std::vector<Row> m_rows;
     QHash<int,double> m_budgets;
 };
 
@@ -114,14 +111,16 @@ struct ParamEdit { QString state; QString note; QString text; };
 
 // The param table of one instance or loop. Wiring and source params are
 // listed by their own cards, not here.
-class ParamTable final : public QAbstractListModel {
-    Q_OBJECT
+struct ParamTableRow { QString key, name, group, unit, description, editor, value, pendingValue, range, pinName,
+                       editState, editNote, editText, safeNote; QVariantList enums; uint32_t bits=0; int valueType=0;
+                       QVariant minimum, maximum;
+                       bool pending=false, unsaved=false, locked=false, readOnly=false, reboot=false; };
+class ParamTable final : public ListRows<ParamTableRow> {
 public:
-    explicit ParamTable(QObject *parent=nullptr) : QAbstractListModel(parent) {}
+    using ListRows::ListRows;
     enum Role { Key=Qt::UserRole+1, Name, Group, Unit, Description, Editor, ValueText, PendingText,
                 IsPending, Unsaved, Locked, ReadOnly, RebootRequired, RangeText, Enums, ValueBits,
                 EditState, EditNote, EditText, Minimum, Maximum, ValueType, SafeNote, GroupStart, PinName };
-    int rowCount(const QModelIndex &p={}) const override { return p.isValid()?0:int(m_rows.size()); }
     QVariant data(const QModelIndex &,int) const override;
     QHash<int,QByteArray> roleNames() const override;
     // filter: 0 All, 1 Changed (pending or changed by this GUI since SAVE),
@@ -142,15 +141,12 @@ public:
     int pendingCount() const { return m_pending; }
     int unsavedCount() const { return m_unsaved; }
 private:
-    struct Row { QString key, name, group, unit, description, editor, value, pendingValue, range, pinName,
-                 editState, editNote, editText, safeNote; QVariantList enums; uint32_t bits=0; int valueType=0;
-                 QVariant minimum, maximum;
-                 bool pending=false, unsaved=false, locked=false, readOnly=false, reboot=false; };
     // The descriptor-derived fields, shared by both tables.
     static Row describe(const ModelItem &, const QString &key);
     static void groupRows(std::vector<Row> &);
+    // The row's pin name, unsaved mark and open edit, counted for the chips.
+    void count(Row &, const ItemDescriptor &, const DeviceInfo &, const QHash<QString,ParamEdit> &, const QSet<QString> &changed);
     void publish(std::vector<Row> next);
-    std::vector<Row> m_rows;
     int m_total=0, m_changed=0, m_pending=0, m_unsaved=0;
 };
 } // namespace drivelink::gui

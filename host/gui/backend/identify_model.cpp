@@ -1,6 +1,7 @@
 #include "identify_model.hpp"
 #include "command_model.hpp"
 #include "layout_model.hpp"
+#include "snapshot_util.hpp"
 #include <QCoreApplication>
 #include <QLocale>
 #include <algorithm>
@@ -9,25 +10,16 @@
 
 namespace drivelink::gui {
 namespace {
-QString tr(const char *text) { return QCoreApplication::translate("DriveLink", text); }
-QString str(const std::string &s) { return QString::fromStdString(s); }
-const ModelType *typeOf(const DeviceSnapshot &s, uint8_t type) {
-    const auto it=s.types.find(type);return it==s.types.end()?nullptr:&it->second;
-}
-QString prefixOf(const std::string &name) {
-    const auto dot=name.find('.');
-    return dot==std::string::npos?QString():str(name.substr(0,dot));
-}
+using util::tr, util::str, util::typeOf, util::itemsOf, util::prefixOf;
 QString number(double v) { return QLocale::c().toString(v,'g',6); }
 } // namespace
 
 std::vector<PidGroup> pidGroups(const DeviceSnapshot &s, InstanceKey k) {
     std::vector<PidGroup> result;
-    const auto *type=typeOf(s,k.first);
-    if(!type) {return result;}
+    const auto &items=itemsOf(s,k.first);
     std::map<QString,PidGroup> groups;
     std::vector<QString> order;
-    for(const auto &[id,item]:type->items) {
+    for(const auto &[id,item]:items) {
         const auto &d=item.descriptor;
         if(d.kind!=ItemKind::Param || !tuneFlagged(d) || d.value_type==ValueType::Enum || d.value_type==ValueType::Bool) {continue;}
         const auto prefix=prefixOf(d.name);
@@ -55,9 +47,7 @@ std::optional<PidGroup> groupFor(const std::vector<PidGroup> &groups, const QStr
 
 std::vector<ModeChoice> modeChoices(const DeviceSnapshot &s, InstanceKey k) {
     std::vector<ModeChoice> result;
-    const auto *type=typeOf(s,k.first);
-    if(!type) {return result;}
-    for(const auto &[id,item]:type->items) {
+    for(const auto &[id,item]:itemsOf(s,k.first)) {
         const auto &d=item.descriptor;
         if(d.kind!=ItemKind::Param || !tuneFlagged(d) || d.value_type!=ValueType::Enum) {continue;}
         for(const auto &e:item.enums) {
@@ -73,11 +63,7 @@ std::optional<ModeChoice> defaultMode(const DeviceSnapshot &s, InstanceKey k) {
     return std::nullopt;
 }
 std::optional<uint32_t> enumValue(const DeviceSnapshot &s, InstanceKey k, uint16_t item) {
-    const auto *entry=configuredEntry(s,k);
-    if(!entry) {return std::nullopt;}
-    const auto it=entry->params.find(item);
-    if(it==entry->params.end()) {return std::nullopt;}
-    return valueBits(it->second);
+    return util::paramBits(configuredEntry(s,k),item);
 }
 
 std::vector<TuneTarget> stepInputs(const TuneController &c) {
@@ -96,10 +82,9 @@ std::optional<TuneTarget> defaultStepInput(const TuneController &c) {
 }
 std::vector<Ref> responseCandidates(const DeviceSnapshot &s, InstanceKey k) {
     std::vector<Ref> result;
-    const auto *type=typeOf(s,k.first);
-    if(!type) {return result;}
+    const auto &items=itemsOf(s,k.first);
     const auto groups=pidGroups(s,k);
-    for(const auto &[id,item]:type->items) {
+    for(const auto &[id,item]:items) {
         const auto &d=item.descriptor;
         if(d.kind!=ItemKind::Signal || d.value_type!=ValueType::F32 || d.unit.empty()) {continue;}
         if(groupFor(groups,str(d.name))) {result.push_back({k.first,k.second,id});}
@@ -135,14 +120,7 @@ CaptureSetup identifyCapture(const IdentifyStep &step, const std::vector<Ref> &c
         if(maxRefs && c.refs.size()>=maxRefs) {break;}
         if(r!=step.input) {c.refs.push_back(r);}
     }
-    const double seconds=signalSeconds(identifySignal(step));
-    c.divider=1;
-    c=resizeCapture(c,rate,seconds);
-    while(captureBytes(c)>capacity && c.divider<10000) {
-        c.divider=uint16_t(c.divider<5?c.divider+1:c.divider*2);
-        c=resizeCapture(c,rate,seconds);
-    }
-    return c;
+    return fitCapture(std::move(c),rate,signalSeconds(identifySignal(step)),capacity);
 }
 
 IdentifyResult makeIdentify(const DeviceSnapshot &s, RunRecord run, const IdentifyStep &step,

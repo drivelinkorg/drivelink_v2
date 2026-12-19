@@ -245,6 +245,14 @@ private slots:
         QVERIFY(captureProblem(s,cap,0,100,16).contains("Needs"));
         auto small=defaultCapture(s,ctrl,ctrl.targets[0],100,1.5,600); // 2 refs × 4 B: at most 75 samples
         QVERIFY(small.divider>1);QVERIFY(captureBytes(small)<=600);
+        // fitCapture (shared with plant identification): divider 1 when it
+        // fits; else 2, 3, 4, 5, then doubling, until it fits or reaches 10000.
+        CaptureSetup two;two.refs={{32,0,0x200},{32,0,0x101}};two.divider=7;
+        QCOMPARE(fitCapture(two,100,1.5,s.info.capture_capacity).divider,uint16_t(1));
+        const auto fitted=fitCapture(two,100,1.5,600);
+        QCOMPARE(fitted.divider,uint16_t(3));QCOMPARE(fitted.samples,uint32_t(50+3));QVERIFY(captureBytes(fitted)<=600);
+        QCOMPARE(fitCapture(two,100,1.5,200).divider,uint16_t(10));
+        QCOMPARE(fitCapture(two,100,1.5,0).divider,uint16_t(10240));
         auto dup=cap;dup.refs.push_back(dup.refs[0]);QVERIFY(captureProblem(s,dup,0,s.info.capture_capacity,16).contains("twice"));
         auto foreign=cap;foreign.refs.push_back({112,0,0x200});QCOMPARE(captureProblem(s,foreign,0,s.info.capture_capacity,16),QString());
         auto failed=cap;failed.refs.push_back({32,1,0x101});QVERIFY(captureProblem(s,failed,0,s.info.capture_capacity,16).contains("not running"));

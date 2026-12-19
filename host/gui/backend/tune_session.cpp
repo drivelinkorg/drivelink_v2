@@ -1,5 +1,6 @@
 #include "tune_session.hpp"
 #include "command_model.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/defs.hpp>
 #include <QCoreApplication>
 #include <QJsonArray>
@@ -14,8 +15,7 @@
 namespace drivelink::gui {
 namespace {
 namespace defs=protocol::defs;
-QString tr(const char *text) { return QCoreApplication::translate("DriveLink", text); }
-QString str(const std::string &s) { return QString::fromStdString(s); }
+using util::tr, util::str;
 float f32(double v) { return float(v); }
 
 // ---- writing --------------------------------------------------------------

@@ -1,6 +1,7 @@
 #include "tune_view.hpp"
 #include "command_model.hpp"
 #include "layout_model.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/registry.hpp>
 #include <drivelink/protocol/gen/type_system.hpp>
 #include <QDir>
@@ -17,7 +18,7 @@
 namespace drivelink::gui {
 namespace defs=protocol::defs;
 namespace {
-QString str(const std::string &s) { return QString::fromStdString(s); }
+using util::str;
 std::optional<double> parseNumber(QString text) {
     text=text.trimmed();
     if(text.startsWith('+')) {text.remove(0,1);}
