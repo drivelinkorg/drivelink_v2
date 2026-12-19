@@ -6,9 +6,6 @@ namespace drivelink::hwcaps {
 
 namespace {
 
-// The helpers below are forced inline: the ESP32-S3 images build at -Og, where calls to them
-// would make the firmware bigger than the loops they replaced (code duplication X7, D-41).
-
 using detail::FreqClaim;
 using detail::LayoutState;
 using detail::LocalDelta;
@@ -19,9 +16,13 @@ using detail::UnitClaim;
 /// The first of `claims[0, count)` on peripheral `p` whose `key` is `k`, or nullptr: a unit
 /// (`UnitClaim::unit`, `LocalUnitOp::unit`) or a frequency unit (`FreqClaim::sub_unit`,
 /// `LocalFreqOp::sub_unit`).
+///
+/// findClaim and forEachGroupMember are forced inline: the ESP32-S3 images build at -Og, where
+/// calls to them would make the firmware bigger than the loops they replaced (code duplication
+/// X7, D-41).
 template <typename Claim, size_t N>
-[[gnu::always_inline]] inline const Claim *findClaim(const std::array<Claim, N> &claims, size_t count, PeripheralKind p, uint8_t Claim::*key,
-                       uint8_t k) noexcept
+[[gnu::always_inline]] inline const Claim *findClaim(const std::array<Claim, N> &claims, size_t count,
+                                                     PeripheralKind p, uint8_t Claim::*key, uint8_t k) noexcept
 {
     for (size_t i = 0; i < count; ++i) {
         if (claims[i].peripheral == p && claims[i].*key == k) {
@@ -143,9 +144,10 @@ size_t newUnitsInDelta(const LayoutState &state, const LocalDelta &delta, Periph
 }
 
 /// Calls `fn(index)` for the claims of pin group `group` from `first` on (each with a pin), or
-/// for `first` alone when it is ungrouped (`kNoGroup`).
+/// for `first` alone when it is ungrouped (`kNoGroup`). Forced inline, as findClaim is.
 template <typename Fn>
-[[gnu::always_inline]] inline void forEachGroupMember(const InstanceRequest &req, uint8_t group, size_t first, Fn &&fn) noexcept
+[[gnu::always_inline]] inline void forEachGroupMember(const InstanceRequest &req, uint8_t group, size_t first,
+                                                      Fn &&fn) noexcept
 {
     if (group == kNoGroup) {
         fn(first);

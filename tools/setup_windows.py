@@ -157,14 +157,19 @@ def _install_pinned_zip(
     return exe
 
 
-def _verify_arm_gcc(exe):
+def _query_version(exe, arg, tool):
+    """Run `exe arg` and return its stripped output, or raise SetupError naming tool."""
     try:
-        found = subprocess.run(
-            [str(exe), '-dumpfullversion'],
+        return subprocess.run(
+            [str(exe), arg],
             capture_output=True, text=True, check=True,
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError) as error:
-        raise SetupError(f'cannot query Arm GCC at {exe}: {error}') from error
+        raise SetupError(f'cannot query {tool} at {exe}: {error}') from error
+
+
+def _verify_arm_gcc(exe):
+    found = _query_version(exe, '-dumpfullversion', 'Arm GCC')
     if found != config.ARM_GCC_VERSION:
         raise SetupError(
             f'expected Arm GCC {config.ARM_GCC_VERSION} at {exe}, found {found!r}'
@@ -220,13 +225,7 @@ def _verify_pico_sdk(marker):
 
 
 def _verify_picotool(exe):
-    try:
-        found = subprocess.run(
-            [str(exe), 'version'],
-            capture_output=True, text=True, check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError) as error:
-        raise SetupError(f'cannot query picotool at {exe}: {error}') from error
+    found = _query_version(exe, 'version', 'picotool')
     if config.PICOTOOL_WIN_VERSION not in found:
         raise SetupError(
             f'expected picotool {config.PICOTOOL_WIN_VERSION} at {exe}, found {found!r}'

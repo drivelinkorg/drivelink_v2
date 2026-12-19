@@ -286,7 +286,6 @@ class SplitModeCliTest(unittest.TestCase):
                     package_linux.main(bad)
 
 
-
 class SmokeStagedTest(unittest.TestCase):
     def test_programs_are_linked_side_by_side_then_the_agent_runs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -314,6 +313,7 @@ class SmokeStagedTest(unittest.TestCase):
                 (program.name, str(program)) for root in roots.values() for program in (root / 'usr/bin').iterdir()))
             self.assertEqual(seen['smoke'], ({'PATH': '/bin', 'QT_QPA_PLATFORM': 'offscreen'}, True))
             self.assertEqual(seen['agent'], (roots['drivelink-agent'], roots['drivelink-cli'], {'PATH': '/bin'}))
+
 
 if __name__ == '__main__':
     unittest.main()

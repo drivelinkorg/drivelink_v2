@@ -429,7 +429,6 @@ std::string browseLine(const discovery::FoundAgent &v)
 
 namespace
 {
-
 const char *actionName(ConfigLayoutAction action)
 {
     switch (action)

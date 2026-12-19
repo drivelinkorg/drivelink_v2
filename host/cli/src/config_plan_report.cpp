@@ -17,7 +17,6 @@ std::string_view statusName(AllocationStatus status)
     }
     return "unknown";
 }
-
 } // namespace
 
 ConfigCommandResult configPlanReport(const DeviceConfig &input, const AllocationResult &allocation)
