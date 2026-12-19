@@ -1,7 +1,6 @@
 """Hardware-free checks of the .deb packaging helpers (no builds, no dpkg)."""
 import io
 from pathlib import Path
-import os
 import re
 import subprocess
 import sys
@@ -300,7 +299,8 @@ class SmokeStagedTest(unittest.TestCase):
             seen = {}
 
             def smoke(scratch, env, gui):
-                seen['links'] = sorted((p.name, os.readlink(p)) for p in Path(scratch).iterdir())
+                seen['links'] = sorted(
+                    (p.name, p.is_symlink(), p.resolve()) for p in Path(scratch).iterdir())
                 seen['smoke'] = (env, gui)
 
             def smoke_agent(agent_root, cli_root, env):
@@ -310,7 +310,8 @@ class SmokeStagedTest(unittest.TestCase):
                     mock.patch.object(package_linux, 'smoke_agent', smoke_agent):
                 package_linux.smoke_staged(roots, {'PATH': '/bin'}, True)
             self.assertEqual(seen['links'], sorted(
-                (program.name, str(program)) for root in roots.values() for program in (root / 'usr/bin').iterdir()))
+                (program.name, True, program.resolve())
+                for root in roots.values() for program in (root / 'usr/bin').iterdir()))
             self.assertEqual(seen['smoke'], ({'PATH': '/bin', 'QT_QPA_PLATFORM': 'offscreen'}, True))
             self.assertEqual(seen['agent'], (roots['drivelink-agent'], roots['drivelink-cli'], {'PATH': '/bin'}))
 
