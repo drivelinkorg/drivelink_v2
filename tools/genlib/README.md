@@ -3,7 +3,7 @@
 The protocol generator ([`tools/gen/gen.py`](../gen/gen.py), see
 [definitions](../../docs/protocol/definitions.md)) and the hwcaps generator
 ([`tools/hwcaps/gen.py`](../hwcaps/gen.py), see [hwcaps](../../hwcaps/README.md))
-share this package (code duplication D-40). It holds only code that behaves the
+share this package (code duplication D-42). It holds only code that behaves the
 same for both; each generator keeps its own loading, validation and emitters.
 
 | Module | Holds |

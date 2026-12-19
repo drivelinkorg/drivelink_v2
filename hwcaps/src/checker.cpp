@@ -19,7 +19,7 @@ using detail::UnitClaim;
 ///
 /// findClaim and forEachGroupMember are forced inline: the ESP32-S3 images build at -Og, where
 /// calls to them would make the firmware bigger than the loops they replaced (code duplication
-/// X7, D-41).
+/// X7, D-43).
 template <typename Claim, size_t N>
 [[gnu::always_inline]] inline const Claim *findClaim(const std::array<Claim, N> &claims, size_t count,
                                                      PeripheralKind p, uint8_t Claim::*key, uint8_t k) noexcept

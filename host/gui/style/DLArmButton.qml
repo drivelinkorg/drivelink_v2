@@ -122,14 +122,6 @@ T.Button {
         border.color: control.mode === DLArmButton.AckFault ? Theme.stateFault
                     : control.mode === DLArmButton.Arm && !control.enabled ? Theme.borderDefault : Theme.stateArmed
 
-        Rectangle {
-            visible: control.visualFocus
-            anchors.fill: parent
-            anchors.margins: -Theme.borderFocusWidth
-            radius: parent.radius + Theme.borderFocusWidth
-            color: "transparent"
-            border.width: Theme.borderFocusWidth
-            border.color: Theme.borderFocus
-        }
+        DLFocusRing { visible: control.visualFocus }
     }
 }

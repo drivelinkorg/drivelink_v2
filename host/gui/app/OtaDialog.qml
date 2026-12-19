@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Templates as T
 import DriveLink.Style
 
 // G3 "Update firmware" (writing, waiting to confirm, rolled back). Like
@@ -133,30 +132,11 @@ Rectangle {
             text: dialog.choosing ? (dialog.choice.imageWarning || "") : ""
             font: Theme.fontBodyStrong; color: Theme.stateFault
         }
-        T.CheckBox {
+        DLCheckBox {
             id: unconfirmed
             objectName: "otaNoConfirm"
             visible: dialog.choosing && dialog.choice.ok === true
             text: qsTr("Install without confirming (a reset rolls back)")
-            spacing: Theme.space8
-            padding: 0
-            leftPadding: indicator.width + spacing
-            implicitWidth: implicitContentWidth + leftPadding
-            implicitHeight: 20
-            indicator: Rectangle {
-                y: (unconfirmed.height - height) / 2
-                implicitWidth: Theme.sizeIconSm; implicitHeight: Theme.sizeIconSm
-                radius: Theme.radiusSm
-                color: unconfirmed.checked ? Theme.accentDefault : Theme.bgField
-                border.width: unconfirmed.checked ? 0 : Theme.borderWidth
-                border.color: Theme.borderStrong
-                DLIcon { anchors.centerIn: parent; visible: unconfirmed.checked; name: "check"; size: 12; color: Theme.textOnAccent }
-            }
-            contentItem: Text {
-                verticalAlignment: Text.AlignVCenter
-                text: unconfirmed.text
-                font: Theme.fontBodyDefault; color: Theme.textPrimary
-            }
         }
         // The update: one row per step (G3 CheckItems).
         Column {

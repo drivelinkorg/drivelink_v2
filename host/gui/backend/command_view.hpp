@@ -6,7 +6,7 @@
 // the 20 ms pump that writes frames through the connection, and the limits
 // remembered per input in the app settings.
 #include "command_model.hpp"
-#include <QAbstractListModel>
+#include "rows.hpp"
 #include <QElapsedTimer>
 #include <QTimer>
 #include <functional>
@@ -16,18 +16,14 @@
 namespace drivelink::gui {
 
 class CommandView;
-class CommandRows final : public QAbstractListModel {
-    Q_OBJECT
+class CommandRows final : public ViewRows<CommandView> {
 public:
     enum Role { Key=Qt::UserRole+1, Name, Owner, Unit, From, To, Limit, Bound, Value, Step, Decimals,
                 Latched, Held, Ramping, Writing };
-    explicit CommandRows(CommandView &view) : m_view(view) {}
+    using ViewRows::ViewRows;
     int rowCount(const QModelIndex &p={}) const override;
     QVariant data(const QModelIndex &, int) const override;
     QHash<int,QByteArray> roleNames() const override;
-private:
-    friend class CommandView;
-    CommandView &m_view;
 };
 
 class CommandView final : public QObject {

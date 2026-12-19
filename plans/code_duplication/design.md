@@ -329,13 +329,18 @@ reset-line adapter group across the native, ESP32-S3 and STM32 backends
 (D-37). Known baseline groups can be classified through their category
 metadata. `dup.py` manages their keys, locations and membership (D-38).
 
+X6 owns `host/gui/` with its tests (D-33, D-39). It shares the GUI's
+list-model plumbing and subscription-slot lifecycle with every GUI rule
+unchanged, and a pixel diff of the scenario screenshots shows the GUI
+looks the same (D-40).
+
 X7 edits the guide's components itself, and their rendered HTML stays
-identical (D-39). The two generators share `tools/genlib/` (D-40). X7 may
+identical (D-41). The two generators share `tools/genlib/` (D-42). X7 may
 change hwcaps C++, which every firmware compiles, if it records the image
-sizes and runs the layout cases on the bench (D-41). An owned group whose
+sizes and runs the layout cases on the bench (D-43). An owned group whose
 lines an open PR of another initiative is changing goes to a later phase
 that waits for that PR. X7 sends its `tools/bench_fw.py` groups to X4 this
-way (D-42).
+way (D-44).
 
 ## 12. Facts
 

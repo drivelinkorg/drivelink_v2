@@ -34,6 +34,11 @@ struct TuneController {
     std::vector<TuneTarget> targets;
 };
 std::vector<TuneController> tuneControllers(const DeviceSnapshot &);
+// The tunable controller `key` names (nullopt without a snapshot or key, or
+// when it is not tunable now).
+std::optional<TuneController> findController(const DeviceSnapshot *, const std::optional<InstanceKey> &key);
+// {key, name, unit} per target, as the Tune and identification pickers list them.
+QVariantList targetRows(const std::vector<TuneTarget> &);
 
 struct GainGroup {
     QString prefix;      // "" for undotted names
@@ -100,6 +105,9 @@ CaptureSetup defaultCapture(const DeviceSnapshot &, const TuneController &, cons
                             double seconds, uint32_t capacity);
 // The samples after the trigger that cover `seconds` at this divider, plus pre.
 CaptureSetup resizeCapture(CaptureSetup, double loopRateHz, double seconds);
+// The capture resized from divider 1, the divider raised (2, 3, 4, 5, then
+// doubled) until the ring fits the capacity or the divider reaches 10000.
+CaptureSetup fitCapture(CaptureSetup, double loopRateHz, double seconds, uint32_t capacity);
 // "18 KB of 4 MB".
 QString bytesText(uint64_t bytes);
 

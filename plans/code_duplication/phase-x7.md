@@ -15,9 +15,9 @@ the gate holds 1,209 groups, and X7 owns 67 `existing` groups: 17 in
 SVG `<defs>` copied into five guide diagrams, and a semantic pair between
 `host/config_yaml/src/planning_data.cpp` and `tools/gen/model.py`.
 
-Decisions taken while planning: D-39 (X7 edits the guide's components, and
-the rendered HTML must stay identical), D-40 (`tools/genlib/`), D-41 (hwcaps
-reductions, with sizes and a bench run) and D-42 (the `bench_fw.py` groups
+Decisions taken while planning: D-41 (X7 edits the guide's components, and
+the rendered HTML must stay identical), D-42 (`tools/genlib/`), D-43 (hwcaps
+reductions, with sizes and a bench run) and D-44 (the `bench_fw.py` groups
 move to X4).
 
 Difficulty 5, importance 5. One PR, an estimated 1,000–2,000 changed lines
@@ -36,9 +36,9 @@ Difficulty 5, importance 5. One PR, an estimated 1,000–2,000 changed lines
   in `tools/dup/baseline.yaml` under D-38. Don't use `temporary`.
 - Two groups go to X4 and keep `existing`: `tools/bench_fw.py` 349-359 ~
   469-479 and 611-615 ~ 860-864. Aux 9a (#312) changes those lines, and X4
-  starts only after it merges (D-42).
+  starts only after it merges (D-44).
 - The guide: only the components under `guide/src/components/` change
-  (D-39). Pages, the sidebar, `screenshots.json`, images and
+  (D-41). Pages, the sidebar, `screenshots.json`, images and
   `guide/synced.json` stay as they are. Diagrams follow `guide/CLAUDE.md`:
   every `<defs>` ID keeps a component-unique prefix, and colours stay bound
   to `var(--dg-*)`.
@@ -58,7 +58,7 @@ Difficulty 5, importance 5. One PR, an estimated 1,000–2,000 changed lines
    `aux-s3-i2c-100khz`), the H723 app and the H723 loader. Every one of
    them links `hwcaps/`. If the cloud can't build an image, stop and ask the
    user: Part 2 doesn't cover sizes.
-2. **`tools/genlib/`: one generator driver** (D-40). Make a new Python
+2. **`tools/genlib/`: one generator driver** (D-42). Make a new Python
    package `tools/genlib/` with a README. It holds the code both generators
    repeat: `normalize` and `read_text`, the write-or-check loop with its
    owned-folder orphan sweep and its `stale`/`updated`/`orphan`/`removed`
@@ -88,7 +88,7 @@ Difficulty 5, importance 5. One PR, an estimated 1,000–2,000 changed lines
    near-miss and semantic copies. Explain the `planning_data.cpp` ~
    `model.py` semantic pair in the PR (a C++ loader on the host against the
    generator's validation).
-3. **hwcaps C++** (D-41). Share the lookup loops where one helper reads
+3. **hwcaps C++** (D-43). Share the lookup loops where one helper reads
    better: the const and mutable `findUnit`/`findFreq` pairs and the
    claim-counting loops in `hwcaps/src/checker.cpp`, `findPool` and
    `findOverlay` in `hwcaps/src/mcu.cpp`, and `checker.cpp` 431-435 ~
@@ -118,11 +118,11 @@ Difficulty 5, importance 5. One PR, an estimated 1,000–2,000 changed lines
    copies (160-171 ~ 226-237, and 194-213 ~ 240-259 ~ 262-281) and the
    three-copy semantic groups (`apt_repo.py` ~ `setup_windows.py` ~
    `validation/state.py`, and `guide_sync.py` ~ `release.py` ~
-   `version.py`). Leave the two `bench_fw.py` groups alone (D-42). Tests:
+   `version.py`). Leave the two `bench_fw.py` groups alone (D-44). Tests:
    `tools/tests/`, with a unit test for each new helper. Record whether
    `setup_windows.py`, `doctor.py` or `validation/toolchains.py` changed:
    that decides B2.
-6. **Guide components** (D-39). Reduce the repeats in
+6. **Guide components** (D-41). Reduce the repeats in
    `guide/src/components/ProtocolCodes.astro` and `ProtocolModules.astro`,
    and the SVG `<defs>` copies across `guide/src/components/diagrams/*.astro`
    (`BenchWiring`, `ImuWiring`, `Ros2Control`, `ServoWiring`, `SystemPaths`,

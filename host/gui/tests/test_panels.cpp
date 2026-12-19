@@ -61,12 +61,8 @@ struct PanelShell {
     bool open(const QString &endpoint,const QString &node,const QString &settings,int timeout=15000) {
         registerShellTypes();
         connection.setSettingsPath(settings);
-        if(!installStyle(engine)) {return false;}
-        engine.rootContext()->setContextProperty("connection",&connection);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.loadFromModule("DriveLink.Shell","Shell");
-        if(engine.rootObjects().isEmpty()) {return false;}
-        window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());
+        window=loadShell(engine,connection,keys);
+        if(!window) {return false;}
         window->resize(1920,1080);
         connection.connectTo(endpoint);
         if(!waitFor([&]{return connection.ready() && connection.layoutTree()->rowCount()>0;},timeout)) {return false;}
@@ -396,11 +392,7 @@ private slots:
     // imu.mock on vdev: levels are 0 until a calibration is applied, then 3.
     void calibrationPanel() {
         Fixture fixture;
-        {
-            Session s(fixture.endpoint.toStdString());Client cl(s);cl.info();
-            cl.add(kImuMock,"imu",1);cl.system(5);cl.system(8);
-        }
-        QTest::qWait(150);
+        fixture.configure([&](Client &cl) {cl.add(kImuMock,"imu",1);});
         QTemporaryDir dir;PanelShell shell;
         QVERIFY(shell.open(fixture.endpoint,"114:0",dir.filePath("gui.ini")));
         auto *panel=shell.panel;auto &c=shell.connection;

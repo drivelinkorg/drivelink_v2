@@ -596,20 +596,15 @@ void LocalConnection::setupLoopStats() {
                 // the exact configuration even if this reply never arrives.
                 {std::lock_guard lock(c->mutex);c->subs.push_back({id,loop.id,uint8_t(slot->epoch+1),snapshot->generation,refs,{}});}
                 GroupMutation configured;
-                for(int attempt=1;;++attempt) {
-                    try {configured=client.subConfigure(id,loop.id,divider,refs);break;}
-                    catch(const Error &e) {
-                        // Busy/Withdrawn guarantees no change (the loop missed
-                        // its claim window), so these informative groups retry.
-                        const bool withdrawn=e.kind==ErrorKind::Rejected && e.result==uint8_t(defs::Result::Busy) &&
-                            e.detail==uint8_t(defs::Detail::Withdrawn);
-                        if(withdrawn && attempt<3 && !c->retired) {continue;}
-                        if(!e.outcome_unknown) {
-                            std::lock_guard lock(c->mutex);
-                            std::erase_if(c->subs,[&](const auto &o){return o.statistics() && o.generation==snapshot->generation && o.id==id;});
-                        }
-                        throw;
+                // Busy/Withdrawn guarantees no change (the loop missed its
+                // claim window), so these informative groups retry.
+                try {configured=withRetry(c,[&]{return client.subConfigure(id,loop.id,divider,refs);});}
+                catch(const Error &e) {
+                    if(!e.outcome_unknown) {
+                        std::lock_guard lock(c->mutex);
+                        std::erase_if(c->subs,[&](const auto &o){return o.statistics() && o.generation==snapshot->generation && o.id==id;});
                     }
+                    throw;
                 }
                 if(configured.generation!=snapshot->generation) {
                     c->releaseStray(client,{id,loop.id,configured.epoch,configured.generation,refs,{}});
@@ -727,16 +722,9 @@ void LocalConnection::setupGroups() {
                     {std::lock_guard lock(c->mutex);c->owned.push_back(owned);}
                     GroupMutation configured;
                     try {
-                        for(int attempt=1;;++attempt) {
-                            try {configured=client.cmdConfigure(plan.id,plan.loop,plan.refs);break;}
-                            catch(const Error &e) {
-                                // Busy/Withdrawn guarantees no change (the loop
-                                // missed its claim window): not a blind repeat.
-                                const bool withdrawn=e.kind==ErrorKind::Rejected && e.result==uint8_t(defs::Result::Busy) &&
-                                    e.detail==uint8_t(defs::Detail::Withdrawn);
-                                if(!withdrawn || attempt>=3 || c->retired) {throw;}
-                            }
-                        }
+                        // Busy/Withdrawn guarantees no change (the loop missed
+                        // its claim window): not a blind repeat.
+                        configured=withRetry(c,[&]{return client.cmdConfigure(plan.id,plan.loop,plan.refs);});
                     }
                     catch(const Error &e) {
                         if(!e.outcome_unknown) {
@@ -805,6 +793,11 @@ void LocalConnection::configureCommands() {
     }
     m_command.setSnapshot(m_snapshot,deviceId());
     m_command.configure(groups);
+}
+bool LocalConnection::holdCommands(uint8_t type,uint8_t instance) {
+    if(!m_command.commands(type,instance)) {return false;}
+    discardCommands(type,instance);m_command.beginWrite(type,instance);
+    return true;
 }
 void LocalConnection::discardCommands(uint8_t type,uint8_t instance) {
     if(!m_context) {return;}
@@ -1506,12 +1499,16 @@ void LocalConnection::settlePendingLinkTrial() {
             auto reload=[&] {
                 if(auto model=c->getModel()) {try {model->reloadAsync();} catch(const Error &) {}}
             };
+            // Asks again in 0.5 s, on the same connection, while the trial is still expected.
+            auto retryLater=[self,serial] {
+                QTimer::singleShot(500,self,[self,serial] {
+                    if(self && self->m_connectionSerial==serial && self->m_linkExpectation) {self->settlePendingLinkTrial();}
+                });
+            };
             if(!result) {
                 const auto &e=result.error();
                 if((e.kind==ErrorKind::Timeout || e.kind==ErrorKind::Connection || e.boot_changed) && withinWindow) {
-                    QTimer::singleShot(500,self,[self,serial] {
-                        if(self && self->m_connectionSerial==serial && self->m_linkExpectation) {self->settlePendingLinkTrial();}
-                    });
+                    retryLater();
                     emit self->changed();return;
                 }
                 self->m_linkExpectation.reset();
@@ -1564,9 +1561,7 @@ void LocalConnection::settlePendingLinkTrial() {
                 break;
             case LinkOutcome::NotRebooted:
                 if(self->m_linkWaitElapsed.isValid() && self->m_linkWaitElapsed.elapsed()<10000) {
-                    QTimer::singleShot(500,self,[self,serial] {
-                        if(self && self->m_connectionSerial==serial && self->m_linkExpectation) {self->settlePendingLinkTrial();}
-                    });
+                    retryLater();
                 } else {
                     self->m_linkExpectation.reset();
                     self->m_linkOutcome={{"outcome",QStringLiteral("not_rebooted")},
@@ -1580,9 +1575,7 @@ void LocalConnection::settlePendingLinkTrial() {
                     reload();
                 } else if(withinWindow) {
                     // Lost confirm request, or expired trial waiting ~0.5 s to reboot and revert.
-                    QTimer::singleShot(500,self,[self,serial] {
-                        if(self && self->m_connectionSerial==serial && self->m_linkExpectation) {self->settlePendingLinkTrial();}
-                    });
+                    retryLater();
                 } else {
                     self->m_linkExpectation.reset();
                     reload();

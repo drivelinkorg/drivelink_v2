@@ -199,7 +199,7 @@ aux.
 **Gate:** the affected checks; sizes and bench in Part 2.
 
 **Notes from earlier phases:**
-- From X7 planning (D-42): X4 also owns two `existing` groups in
+- From X7 planning (D-44): X4 also owns two `existing` groups in
   `tools/bench_fw.py`, at 349-359 ~ 469-479 and 611-615 ~ 860-864 on
   `e55c552c`. Aux 9a (#312) changes those lines, so reduce or categorize
   them once it has merged.
@@ -227,21 +227,27 @@ H7 one); X4 for groups X4 owns.
 
 ## X6 — GUI
 
-**Area:** `host/gui/` except `host/gui/tests/`.
+**Plan:** [phase-x6.md](phase-x6.md).
+
+**Area:** `host/gui/`, its tests included. `host/gui/tests/` moved here
+from X9b by D-33, as X2 took `protocol/test/` and `host/agent/test/`
+(D-39).
 
 **Scope:** the backend's `connection_*.cpp`, `*_view.cpp`,
-`device_models.cpp` and `remote_model.cpp`; the QML repeats (plot panels in
-`TunePage.qml`, checkbox styles, popovers); style and theme.
+`device_models.cpp` and `remote_model.cpp`; the list-model row classes
+and the subscription-slot lifecycle shared, rules unchanged (D-39); the
+QML repeats (plot panels in `TunePage.qml`, checkbox styles, popovers);
+style and theme; the GUI tests' shared setup. A before/after pixel diff of
+every scenario screenshot shows the GUI looks the same (D-40).
 
 **Part 1 (cloud):** everything; the host checks run on Linux and CI's
 MinGW job.
 
-**Part 2 (PC):** none planned, unless a change needs a look at the GUI on
-Windows.
+**Part 2 (PC):** none (D-40).
 
 **Depends on:** X1b. Can run alongside X2 and X3.
 
-**Gate:** the affected checks.
+**Gate:** the affected checks; the pixel diff by hand.
 
 ---
 
@@ -254,13 +260,13 @@ Windows.
 
 **Scope:**
 - `tools/gen/gen.py` and `tools/hwcaps/gen.py` are one generator driver
-  written twice. It moves to a shared `tools/genlib/` package (D-40);
+  written twice. It moves to a shared `tools/genlib/` package (D-42);
 - the hwcaps C++ lookup loops, which are compiled into every firmware
-  (D-41);
+  (D-43);
 - the guide's components: X7 makes these edits itself, and the rendered
-  HTML stays identical (D-39);
+  HTML stays identical (D-41);
 - the remaining `existing` entries of the area, apart from the two
-  `tools/bench_fw.py` groups, which go to X4 (D-42).
+  `tools/bench_fw.py` groups, which go to X4 (D-44).
 
 **Part 1 (cloud):** the reductions and tests, the guide HTML diff, and the
 image sizes (ESP32-S3, the S3 aux and the H723) before and after.
@@ -310,10 +316,12 @@ support moves.
 
 ---
 
-## X9b — Host, GUI and tool tests; the gate refuses `existing`
+## X9b — Host and tool tests; the gate refuses `existing`
 
-**Area:** `host/test/`, `host/gui/tests/`, `tools/tests/`, the other test
-folders no earlier phase owns. About 250 groups.
+**Area:** `host/test/`, `tools/tests/`, the other test folders no earlier
+phase owns. About 170 groups. `host/gui/tests/` went to X6 (D-39); a
+group of test copies spanning `host/gui/tests/` and other test folders
+stays here.
 
 **Scope:**
 - as X9a, for the host side;
