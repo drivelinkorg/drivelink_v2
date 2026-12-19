@@ -18,14 +18,7 @@
 namespace drivelink::gui {
 namespace defs=protocol::defs;
 namespace {
-using util::str;
-std::optional<double> parseNumber(QString text) {
-    text=text.trimmed();
-    if(text.startsWith('+')) {text.remove(0,1);}
-    bool ok=false;const double value=QLocale::c().toDouble(text,&ok);
-    if(!ok || !std::isfinite(value)) {return std::nullopt;}
-    return value;
-}
+using util::str, util::parseNumber;
 QString runKey(int number, size_t index) { return QStringLiteral("r%1:%2").arg(number).arg(index); }
 // The magnitude window the slider shows when not dragging.
 std::optional<GainWindow> shownWindow(double value, const std::optional<GainWindow> &typed, double min, double max) {
@@ -228,11 +221,7 @@ TuneView::~TuneView() {
     waitAutosave();
 }
 
-std::optional<TuneController> TuneView::currentController() const {
-    if(!m_snapshot || !m_controller) {return std::nullopt;}
-    for(auto &c:tuneControllers(*m_snapshot)) {if(c.key==*m_controller) {return c;}}
-    return std::nullopt;
-}
+std::optional<TuneController> TuneView::currentController() const {return findController(m_snapshot.get(),m_controller);}
 const ModelItem *TuneView::itemOf(uint16_t id) const {
     if(!m_snapshot || !m_controller) {return nullptr;}
     const auto t=m_snapshot->types.find(m_controller->first);
@@ -311,14 +300,8 @@ QVariantMap TuneView::revert() const {
     return {{"enabled",true},{"reason",QString()}};
 }
 QVariantList TuneView::targets() const {
-    QVariantList result;
-    if(const auto c=currentController()) {
-        for(const auto &t:c->targets) {
-            result<<QVariantMap{{"key",itemKey(t.ref.type,t.ref.instance,t.ref.item)},{"name",str(t.descriptor.name)},
-                {"unit",str(t.descriptor.unit)}};
-        }
-    }
-    return result;
+    const auto c=currentController();
+    return c?targetRows(c->targets):QVariantList();
 }
 QStringList TuneView::waveforms() const {
     QStringList names;
@@ -1467,14 +1450,7 @@ void TuneView::writeAutosave(bool now) {
     // when QSaveFile adopts a non-QThread.
     auto result=std::make_shared<QString>();
     m_autosaveResult=result;
-    m_autosaveThread.reset(QThread::create([write=std::move(write),result]() {
-        *result=write();
-    }));
-    QThread *raw=m_autosaveThread.get();
-    connect(raw,&QThread::finished,this,[this,raw] {
-        if(m_autosaveThread.get()==raw) {autosaveDone();}
-    },Qt::QueuedConnection);
-    m_autosaveThread->start();
+    startWorker(this,m_autosaveThread,[write=std::move(write),result] {*result=write();},[this] {autosaveDone();});
 }
 void TuneView::autosaveDone() {
     if(!m_autosaveThread || m_autosaveThread->isRunning()) {return;}

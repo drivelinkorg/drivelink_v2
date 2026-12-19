@@ -57,20 +57,21 @@ QJsonValue field(const QJsonObject &o, const char *name, const QString &where) {
     if(v.isUndefined()) {bad(tr("%1: \"%2\" is missing").arg(where,QLatin1String(name)));}
     return v;
 }
-QJsonObject object(const QJsonObject &o, const char *name, const QString &where) {
+// The field when `is` holds for it; else `problem` ("%1: \"%2\" is not ...").
+QJsonValue typed(const QJsonObject &o, const char *name, const QString &where, bool (QJsonValue::*is)() const,
+                 const char *problem) {
     const auto v=field(o,name,where);
-    if(!v.isObject()) {bad(tr("%1: \"%2\" is not an object").arg(where,QLatin1String(name)));}
-    return v.toObject();
+    if(!(v.*is)()) {bad(tr(problem).arg(where,QLatin1String(name)));}
+    return v;
+}
+QJsonObject object(const QJsonObject &o, const char *name, const QString &where) {
+    return typed(o,name,where,&QJsonValue::isObject,QT_TRANSLATE_NOOP("DriveLink","%1: \"%2\" is not an object")).toObject();
 }
 QJsonArray array(const QJsonObject &o, const char *name, const QString &where) {
-    const auto v=field(o,name,where);
-    if(!v.isArray()) {bad(tr("%1: \"%2\" is not a list").arg(where,QLatin1String(name)));}
-    return v.toArray();
+    return typed(o,name,where,&QJsonValue::isArray,QT_TRANSLATE_NOOP("DriveLink","%1: \"%2\" is not a list")).toArray();
 }
 QString text(const QJsonObject &o, const char *name, const QString &where) {
-    const auto v=field(o,name,where);
-    if(!v.isString()) {bad(tr("%1: \"%2\" is not text").arg(where,QLatin1String(name)));}
-    return v.toString();
+    return typed(o,name,where,&QJsonValue::isString,QT_TRANSLATE_NOOP("DriveLink","%1: \"%2\" is not text")).toString();
 }
 double number(const QJsonObject &o, const char *name, const QString &where) {
     const auto v=field(o,name,where);

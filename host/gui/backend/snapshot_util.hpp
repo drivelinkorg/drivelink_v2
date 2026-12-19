@@ -5,11 +5,9 @@
 #include <drivelink/model.hpp>
 #include <drivelink/protocol/defs.hpp>
 #include <QCoreApplication>
-#include <QString>
+#include <QLocale>
 #include <algorithm>
-#include <map>
-#include <optional>
-#include <string>
+#include <cmath>
 
 namespace drivelink::gui::util {
 // Text in the shared "DriveLink" translation context.
@@ -51,6 +49,15 @@ inline std::optional<uint32_t> paramBits(const ModelInstance *e,uint16_t id) {
 inline const LoopInfo *runningLoop(const DeviceSnapshot &s,uint8_t id) {
     const auto it=std::find_if(s.info.loops.begin(),s.info.loops.end(),[&](const LoopInfo &l){return l.id==id;});
     return it==s.info.loops.end()?nullptr:&*it;
+}
+// A typed number in the C locale: a leading '+' is allowed; nullopt for
+// anything else that is not a finite number.
+inline std::optional<double> parseNumber(QString text) {
+    text=text.trimmed();
+    if(text.startsWith('+')) {text.remove(0,1);}
+    bool ok=false;const double value=QLocale::c().toDouble(text,&ok);
+    if(!ok || !std::isfinite(value)) {return std::nullopt;}
+    return value;
 }
 // The part of an item name before its first dot ("" when it has none).
 inline QString prefixOf(const std::string &name) {

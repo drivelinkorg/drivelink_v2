@@ -34,6 +34,11 @@ struct TuneController {
     std::vector<TuneTarget> targets;
 };
 std::vector<TuneController> tuneControllers(const DeviceSnapshot &);
+// The tunable controller `key` names (nullopt without a snapshot or key, or
+// when it is not tunable now).
+std::optional<TuneController> findController(const DeviceSnapshot *, const std::optional<InstanceKey> &key);
+// {key, name, unit} per target, as the Tune and identification pickers list them.
+QVariantList targetRows(const std::vector<TuneTarget> &);
 
 struct GainGroup {
     QString prefix;      // "" for undotted names

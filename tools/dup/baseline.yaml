@@ -6175,31 +6175,11 @@ groups:
       - {key: "55c77267bd523d26", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: exact
-    tokens: 92
-    places:
-      - {file: host/gui/backend/command_view.cpp, lines: [12, 18]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [22, 28]}
-    keys:
-      - {key: "66ef1418c63bd85f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 68
-    places:
-      - {file: host/gui/backend/command_view.cpp, lines: [17, 23]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [60, 66]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [130, 136]}
-    keys:
-      - {key: "85d5808c8ee0a54b", places: [1, 2]}
-      - {key: "f10e04cfd15dd757", places: [0, 1]}
-    category: existing
-    reason: ""
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/backend/command_view.cpp, lines: [36, 44]}
-      - {file: host/gui/backend/command_view.cpp, lines: [37, 45]}
+      - {file: host/gui/backend/command_view.cpp, lines: [29, 37]}
+      - {file: host/gui/backend/command_view.cpp, lines: [30, 38]}
     keys:
       - {key: "08b1437876d48b78", places: [0, 1]}
     category: existing
@@ -6207,8 +6187,8 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: host/gui/backend/command_view.cpp, lines: [143, 147]}
-      - {file: host/gui/backend/command_view.cpp, lines: [145, 148]}
+      - {file: host/gui/backend/command_view.cpp, lines: [136, 140]}
+      - {file: host/gui/backend/command_view.cpp, lines: [138, 141]}
     keys:
       - {key: "42abaa52516b5e1a", places: [0, 1]}
     category: existing
@@ -6712,19 +6692,10 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 77
-    places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [32, 39]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [229, 236]}
-    keys:
-      - {key: "47dffe6c7e42413f", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 50
     places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [46, 51]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [264, 270]}
+      - {file: host/gui/backend/identify_view.cpp, lines: [51, 56]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [253, 259]}
     keys:
       - {key: "4c78fc3674c89b9f", places: [0, 1]}
     category: existing
@@ -6732,43 +6703,16 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [135, 143]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [316, 324]}
-    keys:
-      - {key: "735e3b83c38fa0bc", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 75
-    places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [192, 197]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [390, 395]}
+      - {file: host/gui/backend/identify_view.cpp, lines: [191, 196]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [373, 378]}
     keys:
       - {key: "d048aac80655f699", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 59
-    places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [287, 292]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [1471, 1476]}
-    keys:
-      - {key: "b21ba20523cbf9c8", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 84
-    places:
-      - {file: host/gui/backend/identify_view.cpp, lines: [348, 353]}
-      - {file: host/gui/backend/identify_view.cpp, lines: [358, 363]}
-    keys:
-      - {key: "bbd6cf95c45f1792", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 56
     places:
-      - {file: host/gui/backend/identify_view.hpp, lines: [66, 73]}
+      - {file: host/gui/backend/identify_view.hpp, lines: [71, 78]}
       - {file: host/gui/backend/tune_view.hpp, lines: [121, 129]}
     keys:
       - {key: "efd6ae4459ea5288", places: [0, 1]}
@@ -6777,7 +6721,7 @@ groups:
   - kind: renamed
     tokens: 82
     places:
-      - {file: host/gui/backend/identify_view.hpp, lines: [85, 94]}
+      - {file: host/gui/backend/identify_view.hpp, lines: [90, 99]}
       - {file: host/gui/backend/tune_view.hpp, lines: [144, 153]}
     keys:
       - {key: "05ba5f4e44f215d0", places: [0, 1]}
@@ -6896,15 +6840,6 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 62
-    places:
-      - {file: host/gui/backend/tune_session.cpp, lines: [62, 67]}
-      - {file: host/gui/backend/tune_session.cpp, lines: [72, 77]}
-    keys:
-      - {key: "ce919ef7ca444a84", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 76
     places:
       - {file: host/gui/backend/tune_view.cpp, lines: [5, 16]}
@@ -6914,10 +6849,19 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
+    tokens: 59
+    places:
+      - {file: host/gui/backend/tune_view.cpp, lines: [53, 59]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [123, 129]}
+    keys:
+      - {key: "85d5808c8ee0a54b", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
     tokens: 64
     places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [70, 74]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [138, 143]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [63, 67]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [131, 136]}
     keys:
       - {key: "edda1745a6683ba3", places: [0, 1]}
     category: existing
@@ -6925,8 +6869,8 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [905, 909]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [945, 949]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [888, 892]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [928, 932]}
     keys:
       - {key: "b5a9cd26131b95d9", places: [0, 1]}
     category: existing
@@ -6934,8 +6878,8 @@ groups:
   - kind: renamed
     tokens: 76
     places:
-      - {file: host/gui/backend/tune_view.cpp, lines: [1338, 1343]}
-      - {file: host/gui/backend/tune_view.cpp, lines: [1343, 1349]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [1321, 1326]}
+      - {file: host/gui/backend/tune_view.cpp, lines: [1326, 1332]}
     keys:
       - {key: "8bfd497bf448d8cb", places: [0, 1]}
     category: existing

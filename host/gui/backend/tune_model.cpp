@@ -48,6 +48,19 @@ std::vector<TuneController> tuneControllers(const DeviceSnapshot &s) {
     }
     return result;
 }
+std::optional<TuneController> findController(const DeviceSnapshot *s, const std::optional<InstanceKey> &key) {
+    if(!s || !key) {return std::nullopt;}
+    for(auto &c:tuneControllers(*s)) {if(c.key==*key) {return c;}}
+    return std::nullopt;
+}
+QVariantList targetRows(const std::vector<TuneTarget> &targets) {
+    QVariantList result;
+    for(const auto &t:targets) {
+        result<<QVariantMap{{"key",itemKey(t.ref.type,t.ref.instance,t.ref.item)},{"name",str(t.descriptor.name)},
+            {"unit",str(t.descriptor.unit)}};
+    }
+    return result;
+}
 
 GainLayout gainLayout(const DeviceSnapshot &s, InstanceKey k) {
     GainLayout layout;
