@@ -11,8 +11,10 @@ both families.
   counts at the fastest LSI the datasheet allows, so the real timeout is
   never shorter than asked; `timeoutUs()` gives the timeout at any LSI.
   A target checks its setting at compile time.
-- `start(setting)` enables the IWDG, writes the prescaler and reload, waits
-  (bounded) for them to reach the IWDG and reloads the counter. Once
+- `start(setting)` enables the IWDG, waits (bounded) for any pending
+  bootloader register update (`PVU`/`RVU`, such as F4 ROM DFU's `/256`
+  prescaler write) to clear once LSI runs, writes the prescaler and reload,
+  waits (bounded) for them to reach the IWDG and reloads the counter. Once
   started, only a reset stops it.
 - `feed()` reloads the counter; safe from any context.
 
