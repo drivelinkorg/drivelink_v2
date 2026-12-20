@@ -576,6 +576,19 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-20, `aux_controller` Phase 9b Part 2 (`aux_controller-phase-9b`,
+`52446f72`) left both boards disconnected, unloaded, and disarmed on their
+`1000/100 Hz` loops-only layout (`control`, `sensor`, `0` errors/overruns):
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`, used temporarily as S3 aux during 9b):
+  restored to normal `esp32s3-r8-xip` (`0.3.2+g52446f7`, build
+  `4f239e3381923c5b`, protocol `v14`, `closed_groups 3`).
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g7e0c7bf`, build `872925d5a34551d0`, USB CDC link).
+- `C:\hil\bench.local.toml` was left untouched (runs used temporary
+  `C:\hil\state\aux-9b-bench-20261220\bench-9b.toml`). S3 aux devkit
+  (`5B5E080134`), Pico 2 fixture and F411 were absent. See the
+  [hardware log](hardware-log.md).
+
 On 2026-12-20, `aux_controller` Phase 9a Part 2 (`aux_controller-phase-9a`,
 `8155b122` / `bced5f87`) left the bench as follows:
 - WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
@@ -1272,3 +1285,48 @@ on `desk-1` (evidence in `C:\hil\state\aux-9a-bench-20261219\` and HIL runs
   and the branch is merged onto `main` (pass criteria: all H723 bare,
   conformance, fixture and recovery tests pass and restore normal confirmed
   firmware disarmed).
+
+## Aux controller 9b (shared runtime & seam Hal)
+
+Part 2 of [Phase 9b](aux_controller/phase-9b.md) ran on 2026-12-20 on `desk-1`
+using the WeAct H723 (`COM10`, `872925d5a34551d0`) and the S3 on `COM3`
+(`5B5E053328`) temporarily flashed as the S3 aux (evidence in
+`C:\hil\state\aux-9b-bench-20261220\`; see [hardware log](hardware-log.md)):
+
+- **9b-B0 bare: PASS.** `aux_hil_bench.py --main h723 --case bare` on the
+  disconnected H723 passed `bus.spi` (`[2977, 0, 17, 49]`, `core_loop_0`
+  `3116 B`), `bus.i2c` (`[1212, 0, 49, 77]`, `core_loop_1` `2964 B`), and
+  missing `imu.bno055` (`InitFailed`, ARM refused); min free stack `1976 B`
+  (`main`), layout restored.
+- **9b-B0 steady & I2C transitions: PASS.**
+  - SPI (`e19b9de3`, 10 MHz / 1 kHz): `cyc_good=22106`, `crc=0`, `mbx_good=10`,
+    `trips=0`, `max_service_us=57`, `dma_err=0`, `link=3724 B`, `stats=1772 B`.
+  - I2C 400 kHz (`18aab5d8`, 100 Hz): `cyc_good=10929`, `crc=0`, `mbx_good=9`,
+    `trips=0`, `leftover=0`, `start_fallback=0`, `max_service_us=25`,
+    `link=3836 B`, `stats=1764 B`.
+  - I2C 100 kHz (`e2d3a94e`, 50 Hz): `cyc_good=10493`, `crc=0`, `mbx_good=9`,
+    `trips=0`, `leftover=0`, `start_fallback=0`, `max_service_us=25`,
+    `link=3964 B`, `stats=1732 B`.
+  - I2C 100 kHz `hello` (`max_run_us=8861`, device checks complete, waveform
+    pending without scope) and `reset` (2/2 records, `dropped=0`,
+    `max_run_us=8857`, `record_tick_us=2645`, `-6216 µs` vs baseline).
+- **9b-B1 closed-loop (disarmed): PASS.** Both SPI (`e19b9de3`) and I2C
+  100 kHz (`e2d3a94e`) passed all device checks at `4096` and `3072 B` loop
+  stacks (`0` missed ticks, `0` timer errors, `0` CRC, `duty=0.0`,
+  `waiting=True`, `params_pending=False`; SPI `core_loop_0` `3116`/`2092 B`,
+  I2C `core_loop_1` `2924`/`1900 B`, `link` `≥ 3676 B`, `stats` `≥ 1732 B`),
+  and the user confirmed with a meter that `PD0/GPIO1`, `PD1/GPIO2`,
+  `PE7/GPIO6` and `PE8/GPIO7` all read low after channel close. (Cumulative
+  across layout reboots, I2C 100 kHz `closed-4096` recorded `leftover=2` and
+  `closed-3072` recorded `busy_timeouts=1`, `leftover=5`.)
+- **Deferred (by user decision / equipment):**
+  - `reset` on SPI (and its `hello` baseline), plus `link-loss` and `watchdog`
+    on SPI and I2C (deferred during 9b bench session; run with
+    `aux_hil_bench.py --main h723` interactively on the M11 harness).
+  - B1 `motor` on `--main h723` (no motor/driver/encoder on hand; run with
+    measured `--motor-settings` during Phase 12 powered acceptance).
+  - Main S3 `bare-bench` selected by `hil.py affected origin/main` (`COM3` was
+    repurposed as aux during this session; run once `COM3` is back on normal
+    firmware with bare harness verified unconnected).
+  - `[boards.aux.motor_roles]` remains to be added permanently to
+    `C:\hil\bench.local.toml` once the motor/encoder harness stays wired.
