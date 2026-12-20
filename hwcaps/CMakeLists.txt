@@ -14,6 +14,8 @@ set(DRIVELINK_HWCAPS_SOURCES
     boards/board_esp32s3_aux_devkit_spi.cpp
     boards/board_esp32s3_aux_devkit_i2c.cpp
     boards/board_weact_mini_stm32h723.cpp
+    boards/board_weact_blackpill_f411_aux_spi.cpp
+    boards/board_weact_blackpill_f411_aux_i2c.cpp
 )
 
 if(ESP_PLATFORM)

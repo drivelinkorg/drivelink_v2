@@ -120,8 +120,10 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
 - **Depends on:** 9a, 9b.
 - **Gate:** the affected set; Part 2 with the H723 main (D-5): the Phase 7
   and Phase 8 disarmed checks on the F411 over SPI (bare, `steady` at
-  10 MHz / 1 kHz, `hello`, `reset`, `reject`, `link-loss`, `request-cut`,
-  `watchdog`, the closed-loop disarmed checks), and the console's stats.
+  10 MHz / 1 kHz, `hello`, `reset`, `link-loss`, `watchdog`, the
+  closed-loop disarmed checks), and the console's stats; `reject` and
+  `request-cut` on the F411 are deferred to Phase 12 (D-16).
+- **Plan:** [phase-9c.md](phase-9c.md).
 - **Notes from earlier phases** (copied from [handoffs.md](handoffs.md) on
   2026-12-17; they apply to 9c and 9d):
   - Phases 6 and 9: SPI slave drivers size each queued DMA transfer to at
@@ -177,6 +179,15 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
   partial read on one while the other keeps its replies whole, and each
   aux's exchange-start offset against its own exchange. Repeat the powered
   Phase 8 procedure in Phase 12.
+- **Notes from earlier phases:**
+  - From 9c planning (2026-12-20): the F411's I2C board is 0x30 plus
+    straps PB0 (+1) and PB1 (+2), 0x30–0x33 (D-14), and its board file
+    and hwcaps table exist from 9c; 9d builds its image. After 9c the
+    H723's SPI2 and PD10 reach the F411 and the S3 aux is wired on I2C
+    only (D-12): for two aux on one bus, wire the F411's PB10/PB3 to the
+    same I2C1 lines and give the S3 its own reset (press its EN). The
+    F411 SPI driver's register-model shim (`stm32_f4_shim`) and the
+    `aux_hil_bench.py` F411 aux selection are there to extend.
 
 ### Phase 10 — Aux bootloader and updates
 
@@ -270,6 +281,10 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
   on the S3 and F411 before promotion. Record stack margins, control
   timing, step and mode responses, live gains, watchdog and link-loss
   output traces, and physical Tune and ROS teardown.
+- **Notes from earlier phases:**
+  - From 9c planning (2026-12-20, D-16): `reject` and `request-cut` on
+    the F411 over SPI were deferred here from 9c's bench; run them with
+    the fixture's captures.
 
 ### Promote
 

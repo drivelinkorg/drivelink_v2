@@ -1,6 +1,7 @@
 // STM32 GPIO on the register layout every STM32 since the F2 shares. The
 // port clock register is the family's (src/family/<family>/gpio_family.hpp).
 #include "stm32_gpio/gpio.hpp"
+#include "stm32_gpio/irq_mask.hpp"
 
 #include "gpio_family.hpp"
 #include "stm32_device.h"
@@ -17,17 +18,6 @@ GPIO_TypeDef &port(Pin pin) noexcept
 {
     return *reinterpret_cast<GPIO_TypeDef *>(GPIOA_BASE + pin.port * (GPIOB_BASE - GPIOA_BASE));
 }
-
-class IrqMask {
-public:
-    IrqMask() noexcept : m_primask(__get_PRIMASK()) { __disable_irq(); }
-    ~IrqMask() { __set_PRIMASK(m_primask); }
-    IrqMask(const IrqMask &) = delete;
-    IrqMask &operator=(const IrqMask &) = delete;
-
-private:
-    uint32_t m_primask;
-};
 
 void setField2(volatile uint32_t &reg, uint8_t number, uint32_t value) noexcept
 {

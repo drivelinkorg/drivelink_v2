@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "fw_update/crc32.hpp"
+#include "stm32_gpio/irq_mask.hpp"
 #include "stm32h7xx.h"
 
 // Register sequences follow RM0468 section 4 and the STM32CubeH7 HAL
@@ -145,16 +146,7 @@ bool guardedRead(uint32_t address, uint8_t* out, uint32_t size) {
     return guard.clean();
 }
 
-class IrqMask {
-public:
-    IrqMask() : m_primask(__get_PRIMASK()) { __disable_irq(); }
-    ~IrqMask() { __set_PRIMASK(m_primask); }
-    IrqMask(const IrqMask&) = delete;
-    IrqMask& operator=(const IrqMask&) = delete;
-
-private:
-    uint32_t m_primask;
-};
+using stm32_gpio::IrqMask;
 
 void crcStart() {
     RCC->AHB4ENR = RCC->AHB4ENR | RCC_AHB4ENR_CRCEN;

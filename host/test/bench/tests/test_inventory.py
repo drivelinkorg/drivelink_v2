@@ -11,6 +11,12 @@ ROOT = Path(__file__).resolve().parents[4]
 EXAMPLE_TOML = ROOT / 'docs' / 'bench.example.toml'
 
 
+def aux_harness(template):
+    """The example's commented H723 aux harness and the same lines declared."""
+    commented = template[template.index('# [boards.h723.harness.aux_roles]'):template.index('[boards.h723.equipment]')]
+    return commented, '\n'.join(line[2:] for line in commented.splitlines()) + '\n'
+
+
 class InventoryTest(unittest.TestCase):
     def write_toml(self, text: str) -> Path:
         folder = tempfile.TemporaryDirectory()
@@ -128,8 +134,7 @@ class InventoryTest(unittest.TestCase):
 
     def test_h723_aux_harness(self):
         template = EXAMPLE_TOML.read_text(encoding='utf-8')
-        commented = template[template.index('# [boards.h723.harness.aux_roles]'):template.index('[boards.h723.equipment]')]
-        declared = '\n'.join(line[2:] for line in commented.splitlines()) + '\n'
+        commented, declared = aux_harness(template)
 
         def h723(harness=declared, text=template):
             return self.write_toml(text.replace(commented, harness))
@@ -167,6 +172,33 @@ class InventoryTest(unittest.TestCase):
                 'missing aux_nrst')
         no_aux = template[:template.index('[boards.aux]')] + template[template.index('\n[harness]') + 1:]
         refused(declared, r'requires a \[boards.aux\] table', no_aux)
+
+    def test_f411_aux(self):
+        """`[boards.aux] board` names the F411 entry: the H723's aux, with its CDC port as the console (9c)."""
+        template = EXAMPLE_TOML.read_text(encoding='utf-8')
+        commented, declared = aux_harness(template)
+        s3_console = 'console = { usb_serial = "5A7B000002", role = "aux-console" }\n# board = "f411"\n'
+        harnessed = template.replace(commented, declared)
+
+        def aux(table, text=harnessed):
+            return self.write_toml(text.replace(s3_console, table))
+
+        inv = load_inventory(aux('board = "f411"\n'), 'h723')
+        self.assertEqual((inv.aux.kind, inv.aux.board, inv.aux.images), ('f411', 'f411', ('aux-spi', 'aux-i2c')))
+        self.assertEqual(inv.aux.console, PortSpec(role='aux-console', usb_serial='0123456789ABCDEF89ABCDEF',
+                                                   usb_id=(0x1209, 0x000F)))
+        # The S3 aux stays the default, and the S3 main keeps it: an F411 aux is the H723's only.
+        self.assertEqual(load_inventory(self.write_toml(harnessed), 'h723').aux.kind, 'esp32s3')
+        self.assertIsNone(load_inventory(aux('board = "f411"\n'), 'main').aux)
+        # The H723's digest covers the F411 entry it names.
+        reflashed = aux('board = "f411"\n', harnessed.replace('dfu_serial = "0123456789AB"',
+                                                              'dfu_serial = "0123456789AC"'))
+        self.assertNotEqual(load_inventory(reflashed, 'h723').sha256, inv.sha256)
+        for table, message in (('board = "h723"\n', 'not an F411 entry'), ('board = "f412"\n', 'not an F411 entry'),
+                               ('board = ""\n', 'non-empty string'),
+                               (s3_console.replace('# board', 'board'), 'remove console')):
+            with self.subTest(table=table), self.assertRaisesRegex(ValueError, message):
+                load_inventory(aux(table), 'h723')
 
     def test_digest_covers_only_the_selected_board(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')

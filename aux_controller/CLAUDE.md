@@ -28,13 +28,15 @@ contract is [docs/protocol/aux-link.md](../docs/protocol/aux-link.md).
   the S3 target below. Everything platform-specific (wake timer, critical
   section, task watchdog, line sink, interrupt attribute, `BoardIo`) goes
   through its adapters ([runtime README](runtime/README.md)): no IDF or
-  STM32 HAL header outside `runtime/idf/` and the targets. Its pure parts
+  STM32 platform header outside `runtime/idf/`, `runtime/stm32/` and the
+  targets. Its pure parts
   (the stats formatter, the schedule, the seam Hal) stay testable natively.
 - The S3 target (`targets/esp32s3/`, the `aux-s3` check) follows the
   firmware's real-time rules ([firmware/CLAUDE.md](../firmware/CLAUDE.md)):
   no heap, logging or blocking per exchange or in interrupts (channel opens
   and closes at START are the exception the `Hal` allows), interrupt
   code in IRAM, `rtos_util` tasks, committed sdkconfig fragments only.
-- The F411 target (`targets/stm32f411/`, the `aux-f411` check) is a
-  skeleton on the shared STM32 platform: its pure parts are in
+- The F411 target (`targets/stm32f411/`, the `aux-f411` check) runs the
+  aux link over SPI2 on the shared STM32 platform and the runtime's STM32
+  adapters, with the S3 target's real-time rules: its pure parts are in
   `include/aux_f411/`, its rules in its [README](targets/stm32f411/README.md).

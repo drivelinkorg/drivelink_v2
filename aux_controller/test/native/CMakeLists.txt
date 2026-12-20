@@ -32,6 +32,9 @@ target_compile_options(drivelink_aux_test_support PRIVATE -Werror)
 target_compile_options(drivelink_aux_seam_fakes PRIVATE -Werror)
 
 add_executable(aux_native_tests
+    # The STM32 TIM driver's pure math: the F411 board limits are checked
+    # against it.
+    ${REPO_DIR}/firmware/platforms/stm32/tim/src/tim_math.cpp
     tests/test_main.cpp
     tests/test_board.cpp
     tests/test_configure_check.cpp
@@ -45,6 +48,7 @@ add_executable(aux_native_tests
     tests/test_hal_math.cpp
     tests/test_runtime_stats.cpp
     tests/test_runtime_schedule.cpp
+    tests/test_runtime_handover.cpp
     tests/test_seam_hal.cpp
     tests/test_s3_target.cpp
     tests/test_f411_target.cpp
@@ -56,9 +60,12 @@ target_include_directories(aux_native_tests PRIVATE
     ${REPO_DIR}/firmware/test/native/third_party/doctest
     ${REPO_DIR}/aux_controller/targets/esp32s3/include
     ${REPO_DIR}/aux_controller/targets/esp32s3
-    # The F411 target's pure headers (clock plan, DFU serial).
+    # The F411 target's pure headers (clock plan, DFU serial, board type)
+    # and board files.
     ${REPO_DIR}/aux_controller/targets/stm32f411/include
+    ${REPO_DIR}/aux_controller/targets/stm32f411
     ${REPO_DIR}/firmware/platforms/stm32/boot/include
+    ${REPO_DIR}/firmware/platforms/stm32/tim/include
 )
 target_link_libraries(aux_native_tests PRIVATE drivelink::aux_test_support drivelink::aux_seam_fakes drivelink::aux_runtime drivelink::hwcaps)
 target_compile_options(aux_native_tests PRIVATE -Wall -Wextra -Werror)

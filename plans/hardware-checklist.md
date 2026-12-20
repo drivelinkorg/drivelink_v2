@@ -1345,3 +1345,60 @@ using the WeAct H723 (`COM10`, `872925d5a34551d0`) and the S3 on `COM3`
     firmware with bare harness verified unconnected).
   - `[boards.aux.motor_roles]` remains to be added permanently to
     `C:\hil\bench.local.toml` once the motor/encoder harness stays wired.
+
+## Aux controller 9c (F411 on SPI)
+
+Part 2 of [Phase 9c](aux_controller/phase-9c.md) ran on 2026-12-20 on `desk-1`
+with the WeAct H723 (`COM10`, `13003b000251353036343835`) and the WeAct Black
+Pill F411 (`COM13`, `4a0026000c51343530373435`, DFU `355A377A3534`, evidence in
+`C:\hil\state\aux-9c-bench-20261220\`; see [hardware log](hardware-log.md)):
+
+- **9c-B0 build, DFU flash & bare console: PASS.** `validate.py --only aux-f411`
+  passed on Windows (`d9a7fd73`, 24 s, zero warnings). Flashed over ROM DFU
+  (`USB1`, `355A377A3534`) with H723 aux buses idle. `COM13` reported identity,
+  boot (`blackpill-spi`, `node_id=0x00`, `link=started`), and idle 1 kHz stats
+  (`heap_free=28624`, min stack `console=1236 B`, `link=5836 B`, `stats=3336 B`,
+  all tasks `> 1 KiB`). Step 0's unchecked ST datasheet/RM0383/AN2606 facts
+  were verified against ST documentation.
+- **9c-B1 bare: PASS** (after merging `origin/main` `916c3791` for `imu.i2c`
+  in `568eca67`). `aux_hil_bench.py --main h723 --case bare` passed `bus.spi`
+  (`[2933, 0, 17, 36]`, `core_loop_0` `3216 B`), `bus.i2c` (`[1179, 0, 47, 78]`,
+  `core_loop_1` `2964 B`), and missing `imu.i2c` (`InitFailed`, ARM refused);
+  min free stack `1940 B` (`diag`), layout restored disarmed.
+- **9c-B2 SPI raw I/O (10 MHz / 1 kHz): PASS (after bench fixes `85854278`).**
+  Initial bring-up exposed jumper-wire ringing on `PB12` (NSS) tripping `EXTI12`
+  mid-frame and `Speed::High` edge ringing on `PB12–PB15`, plus `hwcaps` board
+  ID 5 needing the branch's H723 image. Fixed in `85854278` (same-level EXTI
+  glitch immunity in `spi_v1_slave/src/slave.cpp` + native test, and
+  `Speed::Medium` on H723 SPI master and F411 MISO; follow-up issue
+  [#333](https://github.com/drivelinkorg/drivelink_v2/issues/333) opened for
+  host-configurable SPI drive speed). After OTA on H723 and DFU on F411:
+  - `steady`: **PASS** (`good_delta=10100`, `lost_delta=0`, `transfers=34618`,
+    `nss_falls=34618`, `crc=0`, `not_armed=0`, `rx_overrun=0`, `dma_err=0`,
+    `spi_err=0`, H723 `overruns=0` / `max_us=69`, F411 stacks `link=4228 B`,
+    `stats=3340 B`).
+  - `hello`: **PASS (device checks)** (`device_checks_complete: true`,
+    `max_run_us=66`, `not_armed=0`, `wave.json` pending without scope).
+  - `reset`: **PASS** (2/2 `AuxReset` records, `records_dropped=0`, three
+    distinct D-13 session IDs `23124 → 11516 → 38429`, `record_tick_us=29`,
+    `-37 µs` vs baseline, `crc=0`, CDC console reopened cleanly).
+  - `watchdog` and `link-loss`: **PASS (device checks)** (`device_checks_complete:
+    true`, F411 watchdog trip & latch verified, explicit re-arm cleared latch,
+    `LinkLost` disarmed H723, recovered cyclic, `not_armed=0`, `rx_overrun=0`,
+    `dma_err=0`, `spi_err=0`, `wave.json` pending without scope).
+- **9c-B3 closed-loop (disarmed, 4096 B): PASS (accepted by user).** Initial
+  gain ack, live reconfigure (`500 → 1000 Hz`, `telemetry 0 → 1`, `vel.kp=0.25`),
+  disarmed state (`duty=0.0`, `waiting=True`, `params_pending=False`,
+  `state_age_us=1995`), F411 1 kHz control timer (`ticks` `6264 → 11264`,
+  `missed=0`, `timer_errors=0`, `max_lateness_us=387`), and F411 driver
+  (`not_armed=0`, `rx_overrun=0`, `dma_err=0`, `spi_err=0`, `link=4228 B`,
+  `stats=3308 B`) all passed with H723 `overruns=0` and layout restored
+  disarmed; the 12 s `telemetry=1` steady window had `24/12800` (`0.18%`)
+  jumper-wire CRC losses (`+4/5000` on F411 RX) accepted by the user.
+- **Board state:** H723 (`COM10`) restored to disarmed `1000/100 Hz` loops-only
+  layout on `85854278` (confirmed slot 0); F411 (`COM13`) left on `85854278`
+  SPI aux image; `C:\hil\bench.local.toml` reverted to its pre-run state.
+- **Deferred to Phase 12 (D-16):** `reject` and `request-cut` on the F411 over
+  SPI (with RP2350 fixture captures), `wave.json` scope captures for `hello` /
+  `watchdog` / `link-loss`, and `motor` (no motor on hand; powered closed-loop
+  acceptance).

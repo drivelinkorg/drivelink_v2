@@ -12,10 +12,15 @@ inline void sealOtaFixture(std::vector<uint8_t> &bytes,size_t segment_bytes) {
     std::copy(digest.begin(),digest.end(),bytes.begin()+end);
 }
 
+// The S3 devkit's hwcaps table hash (hwcaps/include/drivelink/hwcaps/gen/boards.hpp),
+// which a native core reports; it changes whenever the hwcaps registry does, and
+// host/test/test_ota.cpp checks it against the generated value.
+inline constexpr uint32_t kOtaFixtureHwcapsHash=0x542F1FADU;
+
 // Structurally valid unsigned app for native simulation; contains no executable
 // firmware and must never be flashed. Real hardware uses an IDF-built .bin.
 inline std::vector<uint8_t> otaFixture(size_t data_bytes=4096,uint8_t seed=1,
-                                       uint16_t board_id=1,uint32_t hwcaps_hash=0xBAD5DBE9,
+                                       uint16_t board_id=1,uint32_t hwcaps_hash=kOtaFixtureHwcapsHash,
                                        std::string_view image="esp32s3") {
     namespace p=drivelink::protocol;
     data_bytes=std::max<size_t>(256+p::kAppDescriptorBytes,(data_bytes+3)&~size_t(3));

@@ -1,12 +1,16 @@
 # STM32F411 aux target (WeAct Black Pill)
 
-The F411 skeleton for the aux controller ([design](../../../plans/aux_controller/design.md);
-Phase 9a): a FreeRTOS image on the [shared STM32 platform](../../../firmware/platforms/stm32/README.md)
+The F411 aux controller ([design](../../../plans/aux_controller/design.md);
+Phases 9a and 9c): a FreeRTOS image on the [shared STM32 platform](../../../firmware/platforms/stm32/README.md)
 for the WeAct Black Pill (STM32F411CEU6, 25 MHz crystal). It brings up the
 clocks, the TIM5 microsecond clock and timer service, the IWDG and the shared
-USB CDC, and runs one console task. It does not run the aux link yet: no
-`Hal`, `LinkSlave` or bus slave. The `aux-f411` check builds it with zero
-warnings; `aux-native` tests its pure parts. Build and flash commands:
+USB CDC, and runs the aux link over SPI2 on the shared
+[runtime](../../runtime/README.md): `LinkSlave` with the seam `Hal` over the
+platform's `module_adapters`, the [SPI v1 slave](../../../firmware/platforms/stm32/spi_v1_slave/README.md),
+the link and stats tasks, and the 9a console task. The image is the SPI
+board (`blackpillSpi()`); the I2C board's image comes in Phase 9d. The
+`aux-f411` check builds it with zero warnings; `aux-native` tests its pure
+parts. Build and flash commands:
 [development guide](../../../docs/development.md); the bench board:
 [bench](../../../docs/bench.md).
 
@@ -14,19 +18,21 @@ warnings; `aux-native` tests its pure parts. Build and flash commands:
 
 | Path | What |
 |---|---|
-| `include/aux_f411/` | Pure headers, built natively too: `clock_plan.hpp` (the PLL, bus dividers, voltage scale and flash wait states, checked at compile time with the H723's shared checks in `stm32_boot/clock_plan_checks.hpp`) and `dfu_serial.hpp` (the serial ROM DFU reports, from the UID) |
-| `src/` | `startup.s` (vector table and reset), `main.cpp`, `clocks.cpp` (applies the clock plan), `device_identity.cpp`, `faults.cpp` |
+| `include/aux_f411/` | Pure headers, built natively too: `clock_plan.hpp` (the PLL, bus dividers, voltage scale and flash wait states, checked at compile time with the H723's shared checks in `stm32_boot/clock_plan_checks.hpp`), `dfu_serial.hpp` (the serial ROM DFU reports, from the UID), `session_seed.hpp` (the session id's noise mix, D-13) and `f411_board.hpp` (`F411Board`: the common `Board` plus the SPI and I2C pins) |
+| `boards/` | `blackpill.hpp`: `blackpillSpi()` (SPI2 on PB12-PB15, node id 0) and `blackpillI2c()` (I2C2 on PB10/PB3, 0x30 plus straps PB0/PB1, D-14), both with the driver enable on PA10 and the limits the STM32 TIM driver serves; pure, tested in `aux-native` against the generated hwcaps boards |
+| `src/` | `startup.s` (vector table and reset), `main.cpp` (the wiring, identity and console), `clocks.cpp` (applies the clock plan), `device_identity.cpp`, `faults.cpp`, `f411_board_io.cpp` (`F411BoardIo`: the driver enable, straps, pin release and refused-open line), `spi_transport.cpp` (the runtime's `Transport` over the SPI v1 slave, and SPI2's vectors), `session_noise.cpp` (the ADC noise for the session id) |
 | `config/` | `stm32_device.h`, `FreeRTOSConfig.h` and `tusb_config.h` (each includes the platform's shared config in `firmware/platforms/stm32/config/`), `usb_identity.h` |
 | `memory_map.json` | The app region (all 512 KB of flash from `0x08000000`), the 128 KB SRAM and the main stack; CMake checks it and generates `stm32f411_memory.ld` |
 | `linker/` | `stm32f411_memory.ld.in` (the generated memory regions) and `app.ld` |
 | `notices/` | The licence notices of the F4 vendor sources the image builds |
 
-The build adds `protocol/`, `hwcaps/`, the platform's `boot/`, `usb/`, `gpio/`,
-`iwdg/` and `core_os/` (`memory.cpp`, `syscalls.cpp`), the `link` and
-`rtos_util` components, and the vendored F4 CMSIS, LL RCC, FreeRTOS and
-tinyusb. It also builds, without linking them, the platform's `tim/` (with
-`tim_units_f411.cpp`) and `module_adapters/`, so the F4 keeps compiling the
-pin types' backends.
+The build adds `protocol/`, `hwcaps/`, `aux_controller/common/` and
+`runtime/` (with its STM32 adapters), the platform's `boot/`, `usb/`,
+`gpio/`, `iwdg/`, `tim/` (with `tim_units_f411.cpp`), `module_adapters/`,
+`spi_v1_slave/` (with `units_f411.cpp`) and `core_os/` (`memory.cpp`,
+`syscalls.cpp`), the `link` and `rtos_util` components, and the vendored F4
+CMSIS, LL RCC, FreeRTOS and tinyusb. Since 9c the image links `tim/` and
+`module_adapters/`: the channels run on them.
 
 ## Clocks and memory
 
@@ -42,39 +48,86 @@ The image fills flash from `0x08000000`, where ROM DFU writes it.
 `SystemInit` points `VTOR` there, since DFU's Go leaves it at the system
 memory. The main stack sits at the bottom of SRAM (an overflow faults rather
 than corrupting `.data`), then `.data`, `.bss` and the 48 KiB FreeRTOS heap,
-which `malloc` and `free` use.
+which `malloc` and `free` use. A `.noinit` section after `.bss` keeps the
+last session id across resets.
 
 ## Console
 
 The board enumerates as a CDC device, `0x1209:0x000F` ("DriveLink WeAct
-BlackPill STM32F411"; the H723 is `0x1209:0x0010`). Once per USB connection
-(after each enumeration, not each time a terminal reopens the port) it sends
-one identity line; tinyusb keeps it until a host reads it. Then it sends a
-heartbeat line a second:
+BlackPill STM32F411"; the H723 is `0x1209:0x0010`). On each USB connection and whenever a host opens the port (DTR rising) it
+sends the identity line and the boot line, then any start-up error the link
+had; tinyusb keeps them until a host reads them. Then a heartbeat line a
+second, and the runtime's three stats lines every 5 s
+([stats.hpp](../../runtime/include/drivelink/aux_runtime/stats.hpp)):
 
 ```
 DriveLink aux F411 version=0.3.2+g1234567 build=0123456789abcdef uid=<24 hex digits> dfu_serial=<12 hex digits>
+aux boot board=blackpill-spi transport=spi node_id=0x00 straps=0x0 session=0x1a2b version=0.3.2 build_id=01234567 link=started
 heartbeat up_ms=4000 heap_free=... stack_free console=... usb_cdc=... timer_service=... idle=...
+aux link: cyc_good=... crc=... header=... ... wakes=... max_service_us=...
+aux control: ticks=... missed=... max_lateness_us=... timer_errors=...
+aux driver: transfers=... nss_falls=... not_armed=... rx_overrun=... dma_err=... spi_err=... no_edge=... reply_busy=... hal_write_err=... hal_open_fail=... stack_free link=... stats=...
 ```
+
+`link=` is `started`, `board_check_failed` (the board file failed
+`checkBoard()`; no link) or `runner_failed`. A start-up error prints as
+`aux error: <what>: err=<n>`, a refused channel open at START as
+`aux hal: motor 0 (PWM 0x06, DIR 0x05, 25000 Hz) refused: err=-16`. The
+console task and the stats task write whole lines under one lock, so their
+lines never interleave; a line that finds the port closed or its buffer
+full is dropped.
 
 `dfu_serial` is the serial ROM DFU reports for the same chip, which
 `bench_fw.py f411` uses to pick the board. The PC13 LED (lit low) blinks
 once a second (on and off for half a second each). Any fault, stack
 overflow or failed allocation resets the MCU.
 
+## The aux link
+
+- **Pins.** SPI2 on PB12 (NSS), PB13 (SCK), PB14 (MISO), PB15 (MOSI), AF5,
+  mode 0, node id 0; the driver enable on PA10 (high enables, driven low at
+  boot; the motor driver board needs a pull-down on it, design §6.2). PB0,
+  PB1 (the I2C board's straps), PB10 and PB3 (the I2C board's bus) stay
+  reserved. Channels take the module pins of
+  [the board table](../../../docs/boards/weact_blackpill_f411_aux_spi.md)
+  on the timers CONFIGURE resolved; TIM5 is the system clock.
+- **Identity (HELLO).** The repo version, the first four bytes of the ELF
+  build id, `McuKind::Stm32f411`, the 12-byte UID and a session id that
+  changes every boot (D-13: ADC noise of the temperature sensor and
+  VREFINT, the clock start-up's cycle count, the TIM5 count at USB start
+  and the UID, hashed, with the last boot's id from `.noinit`). The frame
+  limits are the link's own ceilings.
+- **Tasks.** The link task (`aux_link`): 6 KiB stack, priority 25 (below
+  USB and the timer service), a 1 kHz poll. The stats task (`aux_stats`):
+  4 KiB, priority 2, every 5 s. The console task: 3 KiB, priority 2.
+- **Watchdog.** The link task feeds the IWDG from its start; until then, or
+  when the link does not start, the console task does. So a hung link task
+  resets the board within about a second (1 s at the fastest LSI, up to
+  about 2.8 s at the slowest), and every output returns to its reset state.
+
 ## Watchdog and bench mode
 
-The console task feeds the IWDG every 250 ms, with a timeout of at least
-1 s (1 s at the datasheet's fastest LSI). `DRIVELINK_F411_BENCH_STARTUP=hang`,
-built only in `build/startup-hang` (the normal `build` refuses it), stops
-feeding after three heartbeats so the bench sees the IWDG reset (B1).
+The IWDG times out after at least 1 s (1 s at the datasheet's fastest
+LSI). The link task feeds it on every wake once it runs; before that the
+console task feeds it every 250 ms. `DRIVELINK_F411_BENCH_STARTUP=hang`,
+built only in `build/startup-hang` (the normal `build` refuses it), starts
+no link and stops feeding after three heartbeats so the bench sees the
+IWDG reset (9a's B1).
 `bench_fw.py f411` stamps and checks the mode next to the binary
 (`drivelink_f411_app.bin.mode`).
 
 ## Rules
 
-- Pins: only PC13 (the LED) and PA11/PA12 (USB). The KEY on PA0, BOOT1 on
-  PB2 and everything else stay at reset until a later phase gives them a job.
+- Outputs stay off until DriveLink commands them: every channel pin is at
+  reset until START opens it, opens are forced low, and the driver enable
+  stays low until a channel needs it (the [common README](../../common/README.md)'s
+  safety rules; ask before changing one).
+- A closed channel's pins go back to analog, the STM32 reset state (D-11).
+- No allocation, logging or blocking per exchange or in an interrupt; the
+  `Hal`'s channel opens and closes at START are the exception, as on the S3.
+- Pins at boot: PC13 (the LED), PA11/PA12 (USB), PA10 (the driver enable,
+  low), and SPI2's four pins. The KEY on PA0, BOOT1 on PB2 and every
+  channel pin stay at reset.
 - Its pure parts stay in `include/aux_f411/` so `aux-native` tests them.
 - No family `#ifdef` in shared sources: what is F4-only lives here or in the
   platform's `family/f4/` files.

@@ -118,17 +118,38 @@ target_include_directories(drivelink_core_os INTERFACE "${_components}/core_os/i
 target_link_libraries(drivelink_core_os INTERFACE drivelink::protocol)
 add_subdirectory("${_platform}/module_adapters" "${CMAKE_CURRENT_BINARY_DIR}/stm32_module_adapters")
 
+# The aux link: aux_common (pure) and the runtime's pure parts, tasks and
+# STM32 adapters (runtime/stm32/).
+add_subdirectory("${DRIVELINK_ROOT}/aux_controller/common" "${CMAKE_CURRENT_BINARY_DIR}/aux_common")
+target_compile_options(drivelink_aux_common PRIVATE -Werror)
+target_compile_options(drivelink_motor_control PRIVATE -Wall -Wextra -Werror)
+set(DRIVELINK_STM32_SPI_SLAVE_UNITS "${_platform}/spi_v1_slave/src/units_f411.cpp")
+add_subdirectory("${_platform}/spi_v1_slave" "${CMAKE_CURRENT_BINARY_DIR}/stm32_spi_slave")
+set(DRIVELINK_AUX_RUNTIME_PLATFORM stm32)
+add_subdirectory("${DRIVELINK_ROOT}/aux_controller/runtime" "${CMAKE_CURRENT_BINARY_DIR}/aux_runtime")
+target_compile_options(drivelink_aux_runtime PRIVATE -Werror)
+
 add_executable(drivelink_f411_app
     src/startup.s
     src/main.cpp
     src/clocks.cpp
     src/device_identity.cpp
     src/faults.cpp
+    src/f411_board_io.cpp
+    src/session_noise.cpp
+    src/spi_transport.cpp
     "${_platform}/core_os/src/memory.cpp"
     "${_platform}/core_os/src/syscalls.cpp"
 )
-target_include_directories(drivelink_f411_app PRIVATE src include)
+target_include_directories(drivelink_f411_app PRIVATE src include .)
+target_compile_options(drivelink_f411_app PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(drivelink_f411_app PRIVATE
+    drivelink_aux_runtime_stm32
+    drivelink_aux_runtime
+    drivelink_aux_common
+    drivelink_stm32_spi_slave
+    drivelink_stm32_module_adapters
+    drivelink_stm32_tim
     drivelink_core_os
     drivelink_stm32_boot
     drivelink_stm32_usb_cdc

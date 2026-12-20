@@ -9,11 +9,15 @@
 #include "core/persistence.hpp"
 #include "core_os/native_ota.hpp"
 #include "mod_mock/modules.hpp"
+#include "drivelink/hwcaps/gen/boards.hpp"
 #include "../../protocol/test/ota_fixture.hpp"
 #include <asio.hpp>
 #include <atomic>
 #include <future>
 #include <thread>
+
+static_assert(kOtaFixtureHwcapsHash==drivelink::hwcaps::kBoardEsp32s3DevkitHash,
+              "protocol/test/ota_fixture.hpp: the fixture's hwcaps hash must be the S3 devkit's");
 
 namespace {
 using namespace drivelink;
@@ -230,7 +234,7 @@ TEST_CASE("OTA image description rejects an S3 format-1 app descriptor") {
                         "expected a complete DriveLink application image with a format-2 app descriptor",Error);
 }
 TEST_CASE("OTA image check warns when the file's image name differs from the device's") {
-    const auto image=describeOtaImage(otaFixture(4096,5,1,0xBAD5DBE9,"esp32s3-r2-xip"));
+    const auto image=describeOtaImage(otaFixture(4096,5,1,kOtaFixtureHwcapsHash,"esp32s3-r2-xip"));
     CHECK(image.image=="esp32s3-r2-xip");
     DeviceInfo info;
     CHECK(otaImageWarning(image,info).empty()); // an old device reports no image

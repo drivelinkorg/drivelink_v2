@@ -5,7 +5,7 @@
 
 namespace drivelink::hwcaps {
 
-inline constexpr uint32_t kRegistryHash = 0x93A6E612U;
+inline constexpr uint32_t kRegistryHash = 0x2A113733U;
 
 enum class McuKind : uint8_t {
     Unknown = 0,
@@ -43,6 +43,8 @@ enum class BoardId : uint16_t {
     Esp32s3AuxDevkitSpi = 2,
     Esp32s3AuxDevkitI2c = 3,
     WeactMiniStm32h723 = 4,
+    WeactBlackpillF411AuxSpi = 5,
+    WeactBlackpillF411AuxI2c = 6,
 };
 
 constexpr bool isKnown(BoardId value) noexcept
@@ -53,6 +55,8 @@ constexpr bool isKnown(BoardId value) noexcept
         case BoardId::Esp32s3AuxDevkitSpi:
         case BoardId::Esp32s3AuxDevkitI2c:
         case BoardId::WeactMiniStm32h723:
+        case BoardId::WeactBlackpillF411AuxSpi:
+        case BoardId::WeactBlackpillF411AuxI2c:
             return true;
     }
     return false;
@@ -66,6 +70,8 @@ constexpr const char *nameOf(BoardId value) noexcept
         case BoardId::Esp32s3AuxDevkitSpi: return "esp32s3_aux_devkit_spi";
         case BoardId::Esp32s3AuxDevkitI2c: return "esp32s3_aux_devkit_i2c";
         case BoardId::WeactMiniStm32h723: return "weact_mini_stm32h723";
+        case BoardId::WeactBlackpillF411AuxSpi: return "weact_blackpill_f411_aux_spi";
+        case BoardId::WeactBlackpillF411AuxI2c: return "weact_blackpill_f411_aux_i2c";
     }
     return "unknown";
 }

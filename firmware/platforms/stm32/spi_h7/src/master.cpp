@@ -221,7 +221,7 @@ int32_t Master::addSlot(size_t index, uint8_t cs_pin, uint8_t mode, uint8_t *tx,
     }
     const stm32_gpio::Pin pin = stm32_gpio::fromCode(cs_pin);
     stm32_gpio::enablePort(pin);
-    stm32_gpio::setOutput(pin, true, stm32_gpio::Speed::High);
+    stm32_gpio::setOutput(pin, true, stm32_gpio::Speed::Medium);
     Slot &slot = m_slots[index];
     slot.tx = tx;
     slot.rx = rx;

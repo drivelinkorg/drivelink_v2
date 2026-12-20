@@ -46,6 +46,8 @@ class AffectedTest(unittest.TestCase):
              'tools/dup/baseline.yaml', 'host/gui/qml/Main.qml',
              'aux_controller/targets/stm32f411/src/main.cpp',
              'aux_controller/targets/stm32f411/notices/notices.json',
+             'aux_controller/common/src/link_slave.cpp', 'aux_controller/runtime/stm32/src/stm32_adapters.cpp',
+             'firmware/platforms/stm32/tim/src/tim_math.cpp', 'firmware/platforms/stm32/spi_v1_slave/src/slave.cpp',
              'firmware/components/mod_aux_link/include/mod_aux_link/reset_line.hpp',
              'vendor/stm32h7xx_hal_driver/Src/stm32h7xx_ll_rcc.c',
              *AUX_MOTOR_FILES, *AUX_SEAM_FILES)
@@ -232,6 +234,26 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('aux-f411', selected_checks)
         self.assertIn('fw-h723', selected_checks)
 
+        # The image links the aux link (9c): aux_common, its motor control and
+        # the runtime with its STM32 adapters.
+        for path in ('aux_controller/common/src/link_slave.cpp', 'aux_controller/runtime/stm32/src/stm32_adapters.cpp',
+                     'aux_controller/runtime/src/link_runner.cpp', 'firmware/components/cascade/src/cascade.cpp'):
+            self.git('reset', '-q', '--hard', 'base')
+            selected_checks, _, _ = self.change(path)
+            self.assertIn('aux-f411', selected_checks, path)
+
+        # aux-native checks the F411 board limits against the TIM math.
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, _, _ = self.change('firmware/platforms/stm32/tim/src/tim_math.cpp')
+        self.assertIn('aux-native', selected_checks)
+        self.assertIn('native', selected_checks)
+
+        # The SPI slave driver: its tests are native, its image the F411's.
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, _, _ = self.change('firmware/platforms/stm32/spi_v1_slave/src/slave.cpp')
+        self.assertIn('native', selected_checks)
+        self.assertIn('aux-f411', selected_checks)
+
     def test_native_and_fw_h723_declare_expected_inputs(self):
         by_name = {c.name: c for c in checks.CHECKS}
         self.assertIn('firmware/platforms/stm32', by_name['native'].inputs)
@@ -287,9 +309,9 @@ class AffectedTest(unittest.TestCase):
                 self.assertTrue(jobs['aux-s3'])
 
     def test_aux_runtime_selects_both_aux_checks(self):
-        # The S3 aux builds the runtime; aux-native tests its pure parts.
+        # The S3 and F411 aux build the runtime; aux-native tests its pure parts.
         selected_checks, jobs, _ = self.change('aux_controller/runtime/src/link_runner.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'aux-native', 'aux-s3'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'aux-native', 'aux-s3', 'aux-f411'])
         self.assertTrue(jobs['aux-s3'])
 
     def test_seam_headers_also_select_the_main_s3_build(self):
@@ -318,11 +340,11 @@ class AffectedTest(unittest.TestCase):
 
     def test_aux_common_also_selects_the_checks_that_build_vdev(self):
         # vdev's bus.sim builds the aux common code (aux controller Phase 5b),
-        # and the S3 aux target and the H723's link.aux (M11) build it too.
+        # and the S3 and F411 aux targets and the H723's link.aux (M11) build it too.
         selected_checks, jobs, _ = self.change('aux_controller/common/src/channel_bank.cpp')
         self.assertEqual(selected_checks, ['gen', 'dup', 'native', 'aux-native', 'host-win', 'installer', 'host-linux',
                                            'agent', 'deb', 'apt-repo', 'ros', 'ros-jazzy', 'ros-deb-install', 'aux-s3',
-                                           'fw-h723', 'fw-h723-package'])
+                                           'fw-h723', 'fw-h723-package', 'aux-f411'])
         self.assertNotIn('fw-s3', selected_checks)
         self.assertIn('native-tests', self.running(jobs))
         self.assertIn('host-windows-tests', self.running(jobs))
