@@ -173,7 +173,7 @@ def arm_toolchain_env():
         ninja = qt_dirs[2] / 'ninja.exe'
         missing = [str(tool) for tool in (cmake, ninja) if not tool.is_file()]
         if missing:
-            raise config.Unavailable('fw-h723 needs Qt CMake and Ninja; missing: ' + ', '.join(missing))
+            raise config.Unavailable('the Arm builds (fw-h723, aux-f411) need Qt CMake and Ninja; missing: ' + ', '.join(missing))
         prepend = [str(arm_bin), str(qt_dirs[1]), str(qt_dirs[2])]
         env['PATH'] = ';'.join([*prepend, env.get('PATH', '')])
         fix = 'run: python tools/setup_windows.py arm --force'
@@ -187,11 +187,19 @@ def arm_toolchain_env():
         raise config.Unavailable(f'cannot query Arm GCC {gcc}: {error}') from error
     if version != config.ARM_GCC_VERSION:
         raise config.Unavailable(
-            f'fw-h723 requires Arm GCC {config.ARM_GCC_VERSION} ({config.ARM_TOOLCHAIN_VERSION}), '
+            f'the Arm builds (fw-h723, aux-f411) require Arm GCC {config.ARM_GCC_VERSION} ({config.ARM_TOOLCHAIN_VERSION}), '
             f'found {version!r} at {gcc}; {fix}'
         )
     env['DRIVELINK_ARM_TOOLCHAIN_BIN'] = str(arm_bin)
     return ccache_env(env)
+
+
+def pico_sdk_version_matches(text):
+    """Whether `text`, an SDK's pico_sdk_version.cmake, names the pinned config.PICO_SDK_VERSION."""
+    major, minor, patch = config.PICO_SDK_VERSION.split('.')
+    return (f'PICO_SDK_VERSION_MAJOR {major}' in text
+            and f'PICO_SDK_VERSION_MINOR {minor}' in text
+            and f'PICO_SDK_VERSION_REVISION {patch}' in text)
 
 
 def pico_sdk_env():
@@ -210,11 +218,7 @@ def pico_sdk_env():
     version_cmake = sdk_dir / 'pico_sdk_version.cmake' if sdk_dir is not None else None
     if version_cmake is None or not version_cmake.is_file():
         raise config.Unavailable(f'Pico SDK {config.PICO_SDK_VERSION} not found at {sdk_dir}; {fix}')
-    text = version_cmake.read_text(encoding='utf-8', errors='replace')
-    major, minor, patch = config.PICO_SDK_VERSION.split('.')
-    if (f'PICO_SDK_VERSION_MAJOR {major}' not in text
-            or f'PICO_SDK_VERSION_MINOR {minor}' not in text
-            or f'PICO_SDK_VERSION_REVISION {patch}' not in text):
+    if not pico_sdk_version_matches(version_cmake.read_text(encoding='utf-8', errors='replace')):
         raise config.Unavailable(
             f'fixture requires Pico SDK {config.PICO_SDK_VERSION} at {sdk_dir}; {fix}'
         )

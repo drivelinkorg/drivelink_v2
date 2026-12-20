@@ -29,7 +29,8 @@ PACKAGE_XML = ['protocol/package.xml', 'hwcaps/package.xml', 'host/libdrivelink/
 # CMake projects that must take their version from cmake/DriveLinkVersion.cmake.
 CMAKE_PROJECTS = ['protocol/CMakeLists.txt', 'hwcaps/CMakeLists.txt', 'host/libdrivelink/CMakeLists.txt',
                   'host/superbuild/CMakeLists.txt', 'host/ros/drivelink_hardware/CMakeLists.txt',
-                  'host/ros/drivelink_bringup/CMakeLists.txt', 'fixture/CMakeLists.txt']
+                  'host/ros/drivelink_bringup/CMakeLists.txt', 'fixture/CMakeLists.txt',
+                  'aux_controller/targets/stm32f411/CMakeLists.txt']
 CMAKE_PROJECT_VER = ['firmware/targets/esp32s3/CMakeLists.txt', 'firmware/test/uart_comm/CMakeLists.txt',
                      'aux_controller/targets/esp32s3/CMakeLists.txt']
 

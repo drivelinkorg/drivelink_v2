@@ -200,16 +200,13 @@ QVariantList auxBoardChoices(const PlanningCatalogue &catalogue, const DeviceSna
     const auto bus = wiredTo(*aux, aux_type->spi_attachment->bus_param_id);
     const auto *bus_type = bus && pendingEntry(snapshot, *bus) ? typeFor(catalogue, bus->first) : nullptr;
     if (!bus_type) { return {}; }
-    const bool bus_spi = std::ranges::find(bus_type->pins, hw::PinFunction::SpiSclk,
-                                          &PlanningPinNeed::function) != bus_type->pins.end();
-    const bool bus_i2c = std::ranges::find(bus_type->pins, hw::PinFunction::I2cSda,
-                                          &PlanningPinNeed::function) != bus_type->pins.end();
+    const auto expected = busLinkTransport(*bus_type);
     QVariantList options{QVariantMap{{"value", 0}, {"name", tr("Choose board")}}};
     for (const auto *board : hw::kAllBoards) {
-        const bool spi = board->link_transport == hw::LinkTransport::SpiSlave;
-        const bool i2c = board->link_transport == hw::LinkTransport::I2cSlave;
-        // A virtual bus has no hardware pin metadata for its transport.
-        if ((spi && (bus_spi || !bus_i2c)) || (i2c && (bus_i2c || !bus_spi))) {
+        const bool aux = board->link_transport == hw::LinkTransport::SpiSlave ||
+                         board->link_transport == hw::LinkTransport::I2cSlave;
+        // Without `expected` (a virtual bus) the bus takes either transport.
+        if (aux && (!expected || board->link_transport == *expected)) {
             options << QVariantMap{{"value", int(board->id)}, {"name", QString::fromUtf8(board->name)}};
         }
     }

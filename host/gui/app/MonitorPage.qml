@@ -606,42 +606,16 @@ Item {
                         onClicked: page.monitor.removePlot(plotFrame.index)
                     }
 
-                    Rectangle {
-                        id: area
-                        anchors.left: parent.left; anchors.leftMargin: 64
+                    PlotArea {
+                        id: monitorPlot
+                        anchors.left: parent.left
                         anchors.right: parent.right; anchors.rightMargin: Theme.space12
                         anchors.top: legend.bottom; anchors.topMargin: Theme.space8
                         anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.space12
-                        color: Theme.plotBg
-                        border.width: Theme.borderWidth
-                        border.color: Theme.plotAxis
-                        clip: true
-
-                        // Grid: the Y ticks and the time axis divisions.
-                        Repeater {
-                            model: plot.ticks
-                            delegate: Rectangle {
-                                required property var modelData
-                                y: modelData.y; width: area.width; height: 1
-                                color: Theme.plotGrid
-                            }
-                        }
-                        Repeater {
-                            model: 4
-                            delegate: Rectangle {
-                                required property int index
-                                x: area.width * (index + 1) / 5; width: 1; height: area.height
-                                color: Theme.plotGrid
-                            }
-                        }
-                        PlotItem {
-                            id: plot
-                            objectName: "monitorPlotItem_" + plotFrame.index
-                            anchors.fill: parent
-                            source: page.monitor
-                            keys: plotFrame.series.map(s => s.key)
-                            colors: plotFrame.series.map(s => page.colorOf(s.color))
-                        }
+                        plotName: "monitorPlotItem_" + plotFrame.index
+                        source: page.monitor
+                        keys: plotFrame.series.map(s => s.key)
+                        colors: plotFrame.series.map(s => page.colorOf(s.color))
                         Text {
                             anchors.centerIn: parent
                             visible: plotFrame.series.length === 0
@@ -655,8 +629,8 @@ Item {
                                 id: cursor
                                 required property int index
                                 readonly property real at: index === 0 ? page.monitor.cursorA : page.monitor.cursorB
-                                x: page.xOf(at, area.width) - width / 2
-                                width: 11; height: area.height
+                                x: page.xOf(at, monitorPlot.area.width) - width / 2
+                                width: 11; height: monitorPlot.area.height
                                 Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 1; height: parent.height; color: Theme.plotCursor }
                                 Text {
                                     x: parent.width / 2 + Theme.space4; y: Theme.space4
@@ -668,24 +642,11 @@ Item {
                                     cursorShape: Qt.SizeHorCursor
                                     onPositionChanged: function(mouse) {
                                         if (!pressed) return
-                                        const x = cursor.mapToItem(area, mouse.x, 0).x
-                                        page.monitor.setCursor(cursor.index, page.startUs + x / area.width * page.spanUs)
+                                        const x = cursor.mapToItem(monitorPlot.area, mouse.x, 0).x
+                                        page.monitor.setCursor(cursor.index, page.startUs + x / monitorPlot.area.width * page.spanUs)
                                     }
                                 }
                             }
-                        }
-                    }
-                    // Y labels beside the area.
-                    Repeater {
-                        model: plot.ticks
-                        delegate: Text {
-                            required property var modelData
-                            x: 0; width: area.x - Theme.space8
-                            y: area.y + modelData.y - height / 2
-                            visible: modelData.y >= 0 && modelData.y <= area.height
-                            horizontalAlignment: Text.AlignRight
-                            text: modelData.text
-                            font: Theme.fontMonoSmall; color: Theme.textSecondary
                         }
                     }
                 }
@@ -693,23 +654,14 @@ Item {
         }
 
         // One time axis for every plot: device time, now at the right.
-        Item {
+        PlotTimeAxis {
             id: timeAxis
             objectName: "monitorTimeAxis"
             anchors.bottom: parent.bottom
             x: 64; width: parent.width - 64 - Theme.space12
             height: Theme.sizeControlSm
-            Repeater {
-                model: 6
-                delegate: Text {
-                    required property int index
-                    x: timeAxis.width * index / 5 - (index === 5 ? width : index === 0 ? 0 : width / 2)
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: index === 5 ? (page.monitor.paused ? qsTr("paused") : qsTr("now"))
-                                      : qsTr("−%1 s").arg(Number(page.monitor.windowSeconds * (5 - index) / 5).toLocaleString(Qt.locale("C"), "f", page.monitor.windowSeconds < 5 ? 1 : 0))
-                    font: Theme.fontMonoSmall; color: Theme.textSecondary
-                }
-            }
+            textAt: index => index === 5 ? (page.monitor.paused ? qsTr("paused") : qsTr("now"))
+                : qsTr("−%1 s").arg(Number(page.monitor.windowSeconds * (5 - index) / 5).toLocaleString(Qt.locale("C"), "f", page.monitor.windowSeconds < 5 ? 1 : 0))
         }
     }
 }

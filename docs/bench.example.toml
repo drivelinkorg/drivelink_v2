@@ -96,6 +96,17 @@ motor = false
 # reset_target = 2
 # led = 26
 
+# The WeAct Black Pill F411 aux skeleton (phase 9a; docs/bench.md "F411 Black Pill").
+# The console's first line prints its UID (device_id and the CDC USB serial) and its
+# ROM DFU serial; bench_fw.py f411 flashes the DFU device with dfu_serial (as
+# `STM32_Programmer_CLI -l usb` lists it) and never another. It drives no pin.
+[boards.f411]
+kind = "f411"
+flash = "dfu"
+device_id = "0123456789ABCDEF89ABCDEF"
+protocol = { usb_serial = "0123456789ABCDEF89ABCDEF" }
+dfu_serial = "0123456789AB"
+
 [boards.aux]
 console = { usb_serial = "5A7B000002", role = "aux-console" }
 images = ["aux-spi", "aux-i2c"]

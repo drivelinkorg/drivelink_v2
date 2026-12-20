@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "stm32_boot/clock_plan_checks.hpp"
+
 namespace stm32_boot {
 
 enum class SupplyConfig : uint8_t {
@@ -174,15 +176,6 @@ struct ClockValidationResult {
 
 namespace detail {
 
-constexpr bool isValidCoreOrAhbDivider(uint16_t div) {
-    return div == 1u || div == 2u || div == 4u || div == 8u || div == 16u ||
-           div == 64u || div == 128u || div == 256u || div == 512u;
-}
-
-constexpr bool isValidApbDivider(uint8_t div) {
-    return div == 1u || div == 2u || div == 4u || div == 8u || div == 16u;
-}
-
 constexpr bool inputMatchesRange(uint32_t ref_hz, PllInputRange range) {
     switch (range) {
         case PllInputRange::Range1To2MHz:
@@ -289,10 +282,6 @@ constexpr PllEval evaluatePll(uint32_t hse_hz, const PllConfig& pll, bool allow_
     res.q_hz = pll.q_en ? static_cast<uint32_t>(vco_hz / pll.q) : 0u;
     res.r_hz = pll.r_en ? static_cast<uint32_t>(vco_hz / pll.r) : 0u;
     return res;
-}
-
-constexpr uint32_t timerClockFromApb(uint32_t axi_hz, uint32_t apb_hz, uint8_t apb_div) {
-    return (apb_div == 1u) ? apb_hz : ((apb_hz * 2u <= axi_hz) ? (apb_hz * 2u) : axi_hz);
 }
 
 // The H7 internal oscillators at their reset trim (HSIDIV = 1).

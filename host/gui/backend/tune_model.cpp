@@ -1,6 +1,7 @@
 #include "tune_model.hpp"
 #include "command_model.hpp"
 #include "layout_model.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/defs.hpp>
 #include <drivelink/protocol/gen/registry.hpp>
 #include <QCoreApplication>
@@ -12,20 +13,9 @@
 namespace drivelink::gui {
 namespace {
 namespace defs=protocol::defs;
-QString tr(const char *text) { return QCoreApplication::translate("DriveLink", text); }
-QString str(const std::string &s) { return QString::fromStdString(s); }
-const ModelType *typeOf(const DeviceSnapshot &s, uint8_t type) {
-    const auto it=s.types.find(type);return it==s.types.end()?nullptr:&it->second;
-}
-bool loopRunning(const DeviceSnapshot &s, uint8_t loop) {
-    return std::any_of(s.info.loops.begin(),s.info.loops.end(),[&](const LoopInfo &l){return l.id==loop;});
-}
+using util::tr, util::str, util::typeOf, util::prefixOf, util::runningLoop;
 bool numeric(ValueType t) {
     return t==ValueType::U8 || t==ValueType::U16 || t==ValueType::U32 || t==ValueType::I32 || t==ValueType::F32;
-}
-QString prefixOf(const std::string &name) {
-    const auto dot=name.find('.');
-    return dot==std::string::npos?QString():str(name.substr(0,dot));
 }
 double rangeMin(const ItemDescriptor &d) {
     return d.has_min?bitsToNumber(d.value_type,d.min_bits):(d.value_type==ValueType::F32?-std::numeric_limits<float>::max():
@@ -46,7 +36,7 @@ bool testgenFlagged(const ItemDescriptor &d) { return (d.flags&uint16_t(defs::It
 std::vector<TuneController> tuneControllers(const DeviceSnapshot &s) {
     std::vector<TuneController> result;
     for(const auto &[k,entry]:s.configured) {
-        if(k.first==defs::kLoopTypeId || entry.instance.state!=0 || !loopRunning(s,entry.instance.loop)) {continue;}
+        if(k.first==defs::kLoopTypeId || entry.instance.state!=0 || !runningLoop(s,entry.instance.loop)) {continue;}
         const auto *type=typeOf(s,k.first);
         if(!type) {continue;}
         TuneController c{k,str(entry.instance.label),str(type->descriptor.name),entry.instance.loop,{}};
@@ -55,6 +45,19 @@ std::vector<TuneController> tuneControllers(const DeviceSnapshot &s) {
             if(d.kind==ItemKind::Input && d.value_type==ValueType::F32 && testgenFlagged(d)) {c.targets.push_back({{k.first,k.second,id},d});}
         }
         if(!c.targets.empty()) {result.push_back(std::move(c));}
+    }
+    return result;
+}
+std::optional<TuneController> findController(const DeviceSnapshot *s, const std::optional<InstanceKey> &key) {
+    if(!s || !key) {return std::nullopt;}
+    for(auto &c:tuneControllers(*s)) {if(c.key==*key) {return c;}}
+    return std::nullopt;
+}
+QVariantList targetRows(const std::vector<TuneTarget> &targets) {
+    QVariantList result;
+    for(const auto &t:targets) {
+        result<<QVariantMap{{"key",itemKey(t.ref.type,t.ref.instance,t.ref.item)},{"name",str(t.descriptor.name)},
+            {"unit",str(t.descriptor.unit)}};
     }
     return result;
 }
@@ -233,6 +236,9 @@ CaptureSetup defaultCapture(const DeviceSnapshot &s, const TuneController &contr
             }
         }
     }
+    return fitCapture(std::move(c),rate,seconds,capacity);
+}
+CaptureSetup fitCapture(CaptureSetup c, double rate, double seconds, uint32_t capacity) {
     c.divider=1;
     c=resizeCapture(c,rate,seconds);
     while(captureBytes(c)>capacity && c.divider<10000) {

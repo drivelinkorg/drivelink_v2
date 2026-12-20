@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/instance.hpp"
+#include "mod_imu_bno055/sample_status.hpp"
 #include <array>
 
 namespace mod_imu_bno055 {
@@ -38,13 +39,10 @@ struct Sample {
 struct State {
     Calibration staged;
     Sample sample;
-    bool valid = false;
-    uint32_t age_us = UINT32_MAX, count = 0;
-    uint16_t available = 0;
+    SampleStatus status;
     uint8_t actual_mode = 255, startup_mode = 12;
-    int64_t last_sample_us = -1;
     bool bind(core::InstanceContext &ctx);
-    void age(int64_t now_us);
+    // Valid in modes 1-12, with that mode's availability.
     void publish(const Sample &value, int64_t now_us);
 };
 

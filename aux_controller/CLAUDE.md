@@ -35,3 +35,6 @@ contract is [docs/protocol/aux-link.md](../docs/protocol/aux-link.md).
   no heap, logging or blocking per exchange or in interrupts (channel opens
   and closes at START are the exception the `Hal` allows), interrupt
   code in IRAM, `rtos_util` tasks, committed sdkconfig fragments only.
+- The F411 target (`targets/stm32f411/`, the `aux-f411` check) is a
+  skeleton on the shared STM32 platform: its pure parts are in
+  `include/aux_f411/`, its rules in its [README](targets/stm32f411/README.md).

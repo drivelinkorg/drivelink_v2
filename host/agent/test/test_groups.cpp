@@ -2,6 +2,7 @@
 #include "groups.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include <doctest.h>
+#include <initializer_list>
 
 using namespace drivelink::agent;
 namespace defs = drivelink::protocol::defs;
@@ -21,6 +22,15 @@ std::vector<uint8_t> listBody(uint16_t total, uint16_t next, std::vector<GroupEn
         for (const auto &r : e.refs) { b.insert(b.end(), r.begin(), r.end()); }
     }
     return b;
+}
+// Every op in `ops` of `family` routes as `expected`.
+template <typename Op> void checkRoutes(defs::Family family, std::initializer_list<Op> ops, Route expected)
+{
+    for (const auto op : ops)
+    {
+        INFO("family " << static_cast<int>(family) << " op " << static_cast<int>(op));
+        CHECK(classify(msg::kCoreCommand, static_cast<uint8_t>(family), static_cast<uint8_t>(op)) == expected);
+    }
 }
 GroupEntry configured(uint8_t group, uint8_t epoch, size_t refs = 1)
 {
@@ -57,43 +67,35 @@ TEST_CASE("classify: lease routes, DISARM paths and virtualized group ops")
 TEST_CASE("classify: every core op is open or exclusive (agent.md, \"The lease\")")
 {
     using defs::Family;
-    auto route = [](Family f, auto op) { return classify(msg::kCoreCommand, static_cast<uint8_t>(f), static_cast<uint8_t>(op)); };
     // System
-    CHECK(route(Family::System, defs::SystemOp::GetInfo) == Route::Forward);
-    CHECK(route(Family::System, defs::SystemOp::AckFault) == Route::Forward);
-    CHECK(route(Family::System, defs::SystemOp::BenchStall) == Route::Exclusive);
-    CHECK(route(Family::System, defs::SystemOp::BenchCrash) == Route::Exclusive);
-    for (auto op : {defs::SystemOp::Save, defs::SystemOp::Revert, defs::SystemOp::FactoryReset, defs::SystemOp::Reboot,
-                    defs::SystemOp::ExitSafeMode, defs::SystemOp::SetName, defs::SystemOp::LinkConfirm})
-    {
-        CHECK(route(Family::System, op) == Route::Exclusive);
-    }
+    checkRoutes(Family::System, {defs::SystemOp::GetInfo, defs::SystemOp::AckFault}, Route::Forward);
+    checkRoutes(Family::System,
+                {defs::SystemOp::BenchStall, defs::SystemOp::BenchCrash, defs::SystemOp::Save, defs::SystemOp::Revert,
+                 defs::SystemOp::FactoryReset, defs::SystemOp::Reboot, defs::SystemOp::ExitSafeMode,
+                 defs::SystemOp::SetName, defs::SystemOp::LinkConfirm},
+                Route::Exclusive);
     // Layout
-    CHECK(route(Family::Layout, defs::LayoutOp::ListInstances) == Route::Forward);
-    for (auto op : {defs::LayoutOp::AddInstance, defs::LayoutOp::RemoveInstance, defs::LayoutOp::SetLabel, defs::LayoutOp::DiscardPending})
-    {
-        CHECK(route(Family::Layout, op) == Route::Exclusive);
-    }
+    checkRoutes(Family::Layout, {defs::LayoutOp::ListInstances}, Route::Forward);
+    checkRoutes(Family::Layout,
+                {defs::LayoutOp::AddInstance, defs::LayoutOp::RemoveInstance, defs::LayoutOp::SetLabel,
+                 defs::LayoutOp::DiscardPending},
+                Route::Exclusive);
     // Describe and param: open (live and staged SET alike)
     for (uint8_t op = 1; op <= 4; ++op) { CHECK(classify(msg::kCoreCommand, static_cast<uint8_t>(Family::Describe), op) == Route::Forward); }
     for (uint8_t op = 1; op <= 3; ++op) { CHECK(classify(msg::kCoreCommand, kParam, op) == Route::Forward); }
     // Capture
-    CHECK(route(Family::Capture, defs::CaptureOp::Status) == Route::Forward);
-    CHECK(route(Family::Capture, defs::CaptureOp::Read) == Route::Forward);
-    for (auto op : {defs::CaptureOp::Config, defs::CaptureOp::Arm, defs::CaptureOp::Abort, defs::CaptureOp::Trigger})
-    {
-        CHECK(route(Family::Capture, op) == Route::Exclusive);
-    }
+    checkRoutes(Family::Capture, {defs::CaptureOp::Status, defs::CaptureOp::Read}, Route::Forward);
+    checkRoutes(Family::Capture,
+                {defs::CaptureOp::Config, defs::CaptureOp::Arm, defs::CaptureOp::Abort, defs::CaptureOp::Trigger},
+                Route::Exclusive);
     // Testgen, action, OTA
-    CHECK(route(Family::Testgen, defs::TestgenOp::Status) == Route::Forward);
-    CHECK(route(Family::Testgen, defs::TestgenOp::Start) == Route::Exclusive);
-    CHECK(route(Family::Testgen, defs::TestgenOp::Stop) == Route::Exclusive);
-    CHECK(route(Family::Action, defs::ActionOp::Run) == Route::Exclusive);
-    CHECK(route(Family::Ota, defs::OtaOp::Status) == Route::Forward);
-    for (auto op : {defs::OtaOp::Begin, defs::OtaOp::Write, defs::OtaOp::Finish, defs::OtaOp::Abort, defs::OtaOp::Confirm})
-    {
-        CHECK(route(Family::Ota, op) == Route::Exclusive);
-    }
+    checkRoutes(Family::Testgen, {defs::TestgenOp::Status}, Route::Forward);
+    checkRoutes(Family::Testgen, {defs::TestgenOp::Start, defs::TestgenOp::Stop}, Route::Exclusive);
+    checkRoutes(Family::Action, {defs::ActionOp::Run}, Route::Exclusive);
+    checkRoutes(Family::Ota, {defs::OtaOp::Status}, Route::Forward);
+    checkRoutes(Family::Ota,
+                {defs::OtaOp::Begin, defs::OtaOp::Write, defs::OtaOp::Finish, defs::OtaOp::Abort, defs::OtaOp::Confirm},
+                Route::Exclusive);
     // An unknown op of a lease-checked family needs the lease; an unknown family is the device's to refuse.
     CHECK(classify(msg::kCoreCommand, static_cast<uint8_t>(Family::Ota), 99) == Route::Exclusive);
     CHECK(classify(msg::kCoreCommand, 99, 1) == Route::Forward);

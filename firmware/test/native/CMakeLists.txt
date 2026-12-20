@@ -74,7 +74,7 @@ set(GEN_FIXTURE_HEADERS
     ${GEN_FIXTURE_INCLUDE}/type_fixture_wired.hpp
     ${GEN_FIXTURE_INCLUDE}/type_fixture_estop.hpp
 )
-file(GLOB GEN_SOURCES ${GEN_DIR}/*.py)
+file(GLOB GEN_SOURCES ${GEN_DIR}/*.py ${GEN_DIR}/../genlib/*.py)
 file(GLOB GEN_FIXTURE_FILES ${GEN_FIXTURE_DEFS}/*.yaml)
 add_custom_command(
     OUTPUT ${GEN_FIXTURE_HEADERS}
@@ -133,6 +133,7 @@ set(TEST_SOURCES
     tests/test_motor_hardware.cpp
     tests/test_servo_module.cpp
     tests/test_imu_modules.cpp
+    tests/test_imu_sample.cpp
     tests/fake_imu_bus.cpp
     tests/fake_motor_hw.cpp
     tests/fake_servo_hw.cpp
@@ -142,6 +143,7 @@ set(TEST_SOURCES
     tests/test_diag_table.cpp
     tests/test_aux_link_engine.cpp
     tests/test_hardware_bus.cpp
+    tests/test_i2c_register_client.cpp
     tests/fake_bus_master.cpp
     tests/test_aux_link_module.cpp
     tests/test_aux_conformance.cpp
@@ -154,6 +156,7 @@ set(TEST_SOURCES
     tests/test_stm32_nor.cpp
     tests/test_stm32_timing.cpp
     tests/test_stm32_tim_math.cpp
+    tests/test_stm32_iwdg_math.cpp
     tests/test_stm32_i2c_timing.cpp
     tests/test_stm32_spi_math.cpp
     tests/test_stm32_usart_math.cpp
@@ -173,6 +176,7 @@ add_subdirectory(${STM32_PLATFORM_DIR}/boot ${CMAKE_CURRENT_BINARY_DIR}/stm32_bo
 add_subdirectory(${STM32_PLATFORM_DIR}/nor ${CMAKE_CURRENT_BINARY_DIR}/stm32_nor)
 add_subdirectory(${STM32_PLATFORM_DIR}/usb ${CMAKE_CURRENT_BINARY_DIR}/stm32_usb)
 add_subdirectory(${STM32_PLATFORM_DIR}/tim ${CMAKE_CURRENT_BINARY_DIR}/stm32_tim)
+add_subdirectory(${STM32_PLATFORM_DIR}/iwdg ${CMAKE_CURRENT_BINARY_DIR}/stm32_iwdg)
 add_subdirectory(${STM32_PLATFORM_DIR}/i2c_v2 ${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c)
 add_subdirectory(${STM32_PLATFORM_DIR}/spi_h7 ${CMAKE_CURRENT_BINARY_DIR}/stm32_spi)
 add_subdirectory(${STM32_PLATFORM_DIR}/usart ${CMAKE_CURRENT_BINARY_DIR}/stm32_usart)
@@ -190,11 +194,12 @@ target_link_libraries(native_tests PRIVATE
     drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_bno055 drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_link drivelink_rtos_util
-    drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_usart_math
+    drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_iwdg_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_usart_math
     drivelink_lfs_kv drivelink::fixture_common)
 
 target_include_directories(native_tests PRIVATE
     shim
+    ${COMPONENTS_DIR}/core/priv_include
     ${COMPONENTS_DIR}/mod_bus/priv_include
     ${COMPONENTS_DIR}/mod_aux_link/src/native
     ${COMPONENTS_DIR}/diag/include
@@ -254,18 +259,59 @@ set_tests_properties(stm32_timer_service_tests PROPERTIES TIMEOUT 20)
 # table in place of the H72x one.
 add_executable(stm32_tim_driver_tests
     tests/test_stm32_tim_driver.cpp
-    ${STM32_PLATFORM_DIR}/gpio/src/gpio_h7.cpp
+    ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
 )
 target_include_directories(stm32_tim_driver_tests PRIVATE
     tests/stm32_tim_shim
     ${STM32_PLATFORM_DIR}/gpio/include
+    ${STM32_PLATFORM_DIR}/gpio/src/family/h7
     ${STM32_PLATFORM_DIR}/tim/priv_include
 )
 target_include_directories(stm32_tim_driver_tests SYSTEM PRIVATE third_party/doctest)
 target_link_libraries(stm32_tim_driver_tests PRIVATE drivelink_stm32_tim_math)
 target_compile_options(stm32_tim_driver_tests PRIVATE -Wall -Wextra -Werror)
 add_test(NAME stm32_tim_driver_tests COMMAND stm32_tim_driver_tests)
+
+# The same GPIO helper and TIM driver on the F4 register layout: ST's
+# stm32f411xe.h structs in host memory (tests/stm32_f4_shim, with a host
+# core_cm4.h), the F4 port clock file and a test unit table with F4 RCC bits.
+set(STM32_F4_VENDOR_INCLUDE ${CMAKE_CURRENT_LIST_DIR}/../../../vendor/cmsis_device_f4/Include)
+add_executable(stm32_f4_tim_driver_tests
+    tests/test_stm32_f4_tim_driver.cpp
+    ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
+    ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
+)
+target_include_directories(stm32_f4_tim_driver_tests PRIVATE
+    tests/stm32_f4_shim
+    ${STM32_PLATFORM_DIR}/gpio/include
+    ${STM32_PLATFORM_DIR}/gpio/src/family/f4
+    ${STM32_PLATFORM_DIR}/tim/priv_include
+)
+target_include_directories(stm32_f4_tim_driver_tests SYSTEM PRIVATE third_party/doctest ${STM32_F4_VENDOR_INCLUDE})
+target_compile_definitions(stm32_f4_tim_driver_tests PRIVATE STM32F411xE)
+target_link_libraries(stm32_f4_tim_driver_tests PRIVATE drivelink_stm32_tim_math)
+target_compile_options(stm32_f4_tim_driver_tests PRIVATE -Wall -Wextra -Werror)
+add_test(NAME stm32_f4_tim_driver_tests COMMAND stm32_f4_tim_driver_tests)
+
+# The F411 unit table against the hwcaps stm32f411ceux pins.
+add_executable(stm32_f411_tim_units_tests
+    tests/test_stm32_f411_tim_units.cpp
+    ${STM32_PLATFORM_DIR}/tim/src/tim_units_f411.cpp
+    ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
+    ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
+)
+target_include_directories(stm32_f411_tim_units_tests PRIVATE
+    tests/stm32_f4_shim
+    ${STM32_PLATFORM_DIR}/gpio/include
+    ${STM32_PLATFORM_DIR}/gpio/src/family/f4
+    ${STM32_PLATFORM_DIR}/tim/priv_include
+)
+target_include_directories(stm32_f411_tim_units_tests SYSTEM PRIVATE third_party/doctest ${STM32_F4_VENDOR_INCLUDE})
+target_compile_definitions(stm32_f411_tim_units_tests PRIVATE STM32F411xE)
+target_link_libraries(stm32_f411_tim_units_tests PRIVATE drivelink_stm32_tim_math drivelink::hwcaps)
+target_compile_options(stm32_f411_tim_units_tests PRIVATE -Wall -Wextra -Werror)
+add_test(NAME stm32_f411_tim_units_tests COMMAND stm32_f411_tim_units_tests)
 
 # The STM32 I2C v2 master on its own register and bus model (M11).
 add_executable(stm32_i2c_driver_tests
@@ -285,12 +331,13 @@ add_test(NAME stm32_i2c_driver_tests COMMAND stm32_i2c_driver_tests)
 # The STM32 SPI DMA master and the GPIO helper on their register model (M11).
 add_executable(stm32_spi_driver_tests
     tests/test_stm32_spi_driver.cpp
-    ${STM32_PLATFORM_DIR}/gpio/src/gpio_h7.cpp
+    ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/spi_h7/src/master.cpp
 )
 target_include_directories(stm32_spi_driver_tests PRIVATE
     tests/stm32_spi_shim
     ${STM32_PLATFORM_DIR}/gpio/include
+    ${STM32_PLATFORM_DIR}/gpio/src/family/h7
     ${STM32_PLATFORM_DIR}/spi_h7/priv_include
 )
 target_include_directories(stm32_spi_driver_tests SYSTEM PRIVATE third_party/doctest)

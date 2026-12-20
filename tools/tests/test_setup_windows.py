@@ -203,5 +203,17 @@ class SetupWindowsTest(unittest.TestCase):
         self.assertIn('ok at', out.getvalue())
 
 
+class QueryVersionTest(unittest.TestCase):
+    def test_returns_stripped_output_and_names_the_tool_on_failure(self):
+        ok = mock.Mock(stdout='  14.3.1\n')
+        with mock.patch.object(setup_windows.subprocess, 'run', return_value=ok) as run:
+            self.assertEqual(setup_windows._query_version(Path('gcc.exe'), '-dumpfullversion', 'Arm GCC'), '14.3.1')
+        self.assertEqual(run.call_args.args[0], ['gcc.exe', '-dumpfullversion'])
+        for error in (OSError('missing'), setup_windows.subprocess.CalledProcessError(1, 'picotool')):
+            with mock.patch.object(setup_windows.subprocess, 'run', side_effect=error), \
+                    self.assertRaisesRegex(setup_windows.SetupError, r'^cannot query picotool at picotool\.exe: '):
+                setup_windows._query_version(Path('picotool.exe'), 'version', 'picotool')
+
+
 if __name__ == '__main__':
     unittest.main()

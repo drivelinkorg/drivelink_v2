@@ -13,9 +13,11 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     add_compile_options(-Os -g3)
 endif()
 
+include("${DRIVELINK_ROOT}/firmware/platforms/stm32/cmake/drivelink_stm32.cmake")
+set(DRIVELINK_STM32_FAMILY h7)
+
 # Enforce single Cortex-M7 hard-float ABI across all vendored and first-party targets.
-add_compile_options(-mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -mthumb)
-add_link_options(-mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -mthumb)
+drivelink_stm32_cpu_options(${DRIVELINK_STM32_FAMILY})
 
 # Parse single-source flash & RAM layout (D-85).
 set(_mm_json_path "${CMAKE_CURRENT_SOURCE_DIR}/memory_map.json")
@@ -161,20 +163,11 @@ configure_file(
     @ONLY
 )
 
-add_library(drivelink_stm32_cmsis INTERFACE)
-target_include_directories(drivelink_stm32_cmsis SYSTEM INTERFACE
-    "${DRIVELINK_ROOT}/vendor/cmsis_core/Include"
-    "${DRIVELINK_ROOT}/vendor/cmsis_device_h7/Include"
-    "${DRIVELINK_ROOT}/vendor/stm32h7xx_hal_driver/Inc"
-)
-target_include_directories(drivelink_stm32_cmsis INTERFACE
-    "${CMAKE_CURRENT_SOURCE_DIR}/config"
-    "${_gen_dir}/include"
-)
-target_compile_definitions(drivelink_stm32_cmsis INTERFACE
-    STM32H723xx
-    USE_FULL_LL_DRIVER
-    HSE_VALUE=25000000U
+drivelink_stm32_cmsis_library(drivelink_stm32_cmsis
+    FAMILY ${DRIVELINK_STM32_FAMILY}
+    PART STM32H723xx
+    HSE_VALUE 25000000U
+    INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/config" "${_gen_dir}/include"
 )
 
 add_subdirectory("${DRIVELINK_ROOT}/hwcaps" "${CMAKE_CURRENT_BINARY_DIR}/hwcaps" EXCLUDE_FROM_ALL)
@@ -186,8 +179,10 @@ add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/octospi" "${CMAKE_C
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/flash" "${CMAKE_CURRENT_BINARY_DIR}/stm32_flash")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/components/fw_update" "${CMAKE_CURRENT_BINARY_DIR}/fw_update")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/cortex_m7" "${CMAKE_CURRENT_BINARY_DIR}/stm32_cm7")
+set(DRIVELINK_STM32_USB_TINYUSB stm32h723_tinyusb)
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usb" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usb")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/gpio" "${CMAKE_CURRENT_BINARY_DIR}/stm32_gpio")
+add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/iwdg" "${CMAKE_CURRENT_BINARY_DIR}/stm32_iwdg")
 set(DRIVELINK_STM32_TIM_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/tim/src/tim_units_h72x.cpp")
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/tim" "${CMAKE_CURRENT_BINARY_DIR}/stm32_tim")
 
@@ -215,18 +210,7 @@ target_compile_definitions(stm32h723_sys_app PRIVATE
 target_link_libraries(stm32h723_sys_app PUBLIC drivelink_stm32_cmsis)
 
 # Vendored FreeRTOS-Kernel (ARM_CM4F port for Cortex-M7 r1p2, heap_4 in AXI SRAM).
-add_library(stm32h723_freertos STATIC
-    "${DRIVELINK_ROOT}/vendor/freertos_kernel/list.c"
-    "${DRIVELINK_ROOT}/vendor/freertos_kernel/queue.c"
-    "${DRIVELINK_ROOT}/vendor/freertos_kernel/tasks.c"
-    "${DRIVELINK_ROOT}/vendor/freertos_kernel/portable/GCC/ARM_CM4F/port.c"
-    "${DRIVELINK_ROOT}/vendor/freertos_kernel/portable/MemMang/heap_4.c"
-)
-target_include_directories(stm32h723_freertos SYSTEM PUBLIC
-    "${DRIVELINK_ROOT}/vendor/freertos_kernel/include"
-    "${DRIVELINK_ROOT}/vendor/freertos_kernel/portable/GCC/ARM_CM4F"
-)
-target_link_libraries(stm32h723_freertos PUBLIC drivelink_stm32_cmsis)
+drivelink_stm32_freertos_library(stm32h723_freertos CMSIS drivelink_stm32_cmsis)
 
 set(DRIVELINK_H723_BENCH_STARTUP "off" CACHE STRING "Select a bare-board test image")
 set_property(CACHE DRIVELINK_H723_BENCH_STARTUP PROPERTY STRINGS off fault hang selftest starve late-start tim5-stall crash variant)
@@ -242,9 +226,9 @@ endif()
 option(DRIVELINK_H723_RELEASE_ARTIFACT "Build for distribution" OFF)
 if(DRIVELINK_H723_RELEASE_ARTIFACT)
     file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/config/usb_identity.h" _usb_vid
-         REGEX "^#define DRIVELINK_H723_USB_VID 0x[0-9a-fA-F]+$")
+         REGEX "^#define DRIVELINK_USB_VID 0x[0-9a-fA-F]+$")
     file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/config/usb_identity.h" _usb_pid
-         REGEX "^#define DRIVELINK_H723_USB_PID 0x[0-9a-fA-F]+$")
+         REGEX "^#define DRIVELINK_USB_PID 0x[0-9a-fA-F]+$")
     string(REGEX REPLACE "^.+ " "" _usb_vid "${_usb_vid}")
     string(REGEX REPLACE "^.+ " "" _usb_pid "${_usb_pid}")
     math(EXPR _usb_vid "${_usb_vid}")
@@ -261,24 +245,7 @@ set(_freertos_os "${_components}/core_os/backend/freertos")
 add_subdirectory("${_components}/core_os/backend/littlefs" "${CMAKE_CURRENT_BINARY_DIR}/lfs_kv")
 add_subdirectory("${DRIVELINK_ROOT}/protocol" "${CMAKE_CURRENT_BINARY_DIR}/protocol" EXCLUDE_FROM_ALL)
 set_target_properties(drivelink_protocol PROPERTIES POSITION_INDEPENDENT_CODE OFF)
-add_library(drivelink_rtos_util STATIC
-    "${_freertos_os}/src/rtos_sync.cpp"
-    "${_freertos_os}/src/stoppable_task.cpp"
-    "${_freertos_os}/src/sync.cpp"
-    "${_stm32_core_os}/src/clock.cpp"
-    "${_stm32_core_os}/src/timer_service.cpp"
-    "${_stm32_core_os}/src/task_timer.cpp"
-    "${_stm32_core_os}/src/task_platform.cpp"
-)
-target_compile_features(drivelink_rtos_util PUBLIC cxx_std_20)
-target_compile_options(drivelink_rtos_util PRIVATE -Wall -Wextra -Werror)
-target_include_directories(drivelink_rtos_util PUBLIC
-    "${_components}/rtos_util/include"
-    "${_freertos_os}/include"
-    "${_stm32_core_os}/include"
-    "${_components}/core_os/include"
-)
-target_link_libraries(drivelink_rtos_util PUBLIC stm32h723_freertos PRIVATE drivelink_stm32_boot)
+drivelink_stm32_rtos_util_library(FAMILY ${DRIVELINK_STM32_FAMILY} FREERTOS stm32h723_freertos)
 set(DRIVELINK_STM32_I2C_UNITS "${DRIVELINK_ROOT}/firmware/platforms/stm32/i2c_v2/src/i2c_units_h72x.cpp")
 set(DRIVELINK_STM32_I2C_RTOS drivelink_rtos_util)
 add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/i2c_v2" "${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c")
@@ -315,10 +282,12 @@ add_library(drivelink_h723_modules STATIC
     "${_components}/mod_motor/src/hardware_types.cpp"
     "${_components}/mod_servo/src/servo_pwm.cpp"
     "${_components}/mod_imu_bno055/src/state.cpp"
+    "${_components}/mod_imu_bno055/src/sample_status.cpp"
     "${_components}/mod_imu_bno055/src/driver.cpp"
     "${_components}/mod_imu_bno055/src/module.cpp"
     "${_components}/mod_bus/src/bus_spi.cpp"
     "${_components}/mod_bus/src/bus_i2c.cpp"
+    "${_components}/mod_bus/src/i2c_register_client.cpp"
     "${_components}/mod_aux_link/src/engine.cpp"
     "${_components}/mod_aux_link/src/module.cpp"
     "${_components}/mod_aux_link/src/backends.cpp"
@@ -358,41 +327,11 @@ foreach(_lib IN ITEMS drivelink_diag drivelink_core drivelink_h723_modules)
     target_compile_options(${_lib} PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare)
 endforeach()
 
-set(_tinyusb "${DRIVELINK_ROOT}/vendor/tinyusb/src")
-add_library(stm32h723_tinyusb STATIC
-    "${_tinyusb}/tusb.c"
-    "${_tinyusb}/common/tusb_fifo.c"
-    "${_tinyusb}/device/usbd.c"
-    "${_tinyusb}/class/cdc/cdc_device.c"
-    "${_tinyusb}/portable/synopsys/dwc2/dcd_dwc2.c"
-    "${_tinyusb}/portable/synopsys/dwc2/dwc2_common.c"
-)
-target_include_directories(stm32h723_tinyusb SYSTEM PUBLIC "${_tinyusb}")
-target_link_libraries(stm32h723_tinyusb PUBLIC stm32h723_freertos)
+drivelink_stm32_tinyusb_library(stm32h723_tinyusb FREERTOS stm32h723_freertos)
 
 function(drivelink_h723_finalize_elf target_name linker_script)
-    set_target_properties(${target_name} PROPERTIES
-        OUTPUT_NAME "${target_name}"
-        SUFFIX ".elf"
-        CXX_EXTENSIONS OFF
-        LINK_DEPENDS "${linker_script};${_gen_ld}"
-    )
-    target_compile_features(${target_name} PRIVATE cxx_std_20)
-    target_compile_options(${target_name} PRIVATE
-        $<$<OR:$<COMPILE_LANGUAGE:C>,$<COMPILE_LANGUAGE:CXX>>:-Wall;-Wextra;-Werror>
-    )
-    target_link_options(${target_name} PRIVATE
-        "-L${_gen_dir}"
-        "-T${linker_script}"
-        "-Wl,-Map=$<TARGET_FILE_DIR:${target_name}>/${target_name}.map"
-        "-Wl,--no-warn-rwx-segments"
-    )
-    add_custom_command(TARGET ${target_name} POST_BUILD
-        COMMAND "${CMAKE_OBJCOPY}" -O binary "$<TARGET_FILE:${target_name}>" "$<TARGET_FILE_DIR:${target_name}>/${target_name}.bin"
-        COMMAND "${CMAKE_OBJCOPY}" -O ihex "$<TARGET_FILE:${target_name}>" "$<TARGET_FILE_DIR:${target_name}>/${target_name}.hex"
-        COMMAND "${CMAKE_SIZE}" "$<TARGET_FILE:${target_name}>"
-        COMMENT "Generating .bin/.hex and reporting size for ${target_name}"
-    )
+    drivelink_stm32_finalize_elf(${target_name}
+        LINKER_SCRIPT "${linker_script}" LINK_DIR "${_gen_dir}" LINK_DEPENDS "${_gen_ld}")
 endfunction()
 
 # Sector-0 minimal loader
@@ -402,7 +341,7 @@ add_executable(drivelink_h723_loader
     bootloader/loader_update.cpp
     bootloader/loader_runtime.cpp
     src/board_io.cpp
-    src/syscalls.cpp
+    "${DRIVELINK_ROOT}/firmware/platforms/stm32/core_os/src/syscalls.cpp"
 )
 target_include_directories(drivelink_h723_loader PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -429,8 +368,6 @@ add_executable(drivelink_h723_app
     src/device_identity.cpp
     src/platform_hooks.cpp
     src/uart_link.cpp
-    src/usb_cdc.cpp
-    src/usb_descriptors.cpp
     "${_stm32_core_os}/src/core_os_stm32.cpp"
     "${_stm32_core_os}/src/crash_report_check.cpp"
     "${_stm32_core_os}/src/ota_stm32.cpp"
@@ -443,7 +380,7 @@ add_executable(drivelink_h723_app
     src/mpu_config.cpp
     src/clocks.cpp
     src/board_io.cpp
-    src/syscalls.cpp
+    "${DRIVELINK_ROOT}/firmware/platforms/stm32/core_os/src/syscalls.cpp"
 )
 target_include_directories(drivelink_h723_app PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -455,11 +392,13 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_diag
     drivelink_stm32_cm7
     drivelink_stm32_boot
+    drivelink_stm32_usb_cdc
     drivelink_stm32_usb
     drivelink_stm32_nor
     drivelink_stm32_octospi
     drivelink_stm32_tim
     drivelink_stm32_gpio
+    drivelink_stm32_iwdg
     drivelink_stm32_i2c
     drivelink_stm32_spi
     drivelink_stm32_usart
@@ -510,7 +449,7 @@ elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "crash")
 endif()
 target_link_options(drivelink_h723_app PRIVATE -Wl,--wrap=malloc,--wrap=free,--wrap=dcd_event_handler)
 drivelink_h723_finalize_elf(drivelink_h723_app "${CMAKE_CURRENT_SOURCE_DIR}/linker/app.ld")
-set(_app_stamp_script "${CMAKE_CURRENT_SOURCE_DIR}/config/stamp_bench_image.cmake")
+set(_app_stamp_script "${DRIVELINK_ROOT}/firmware/platforms/stm32/cmake/stamp_bench_image.cmake")
 set_property(TARGET drivelink_h723_app APPEND PROPERTY LINK_DEPENDS "${_app_stamp_script}")
 # Stamp the descriptor (D-116) before the build-mode record hashes the image.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)

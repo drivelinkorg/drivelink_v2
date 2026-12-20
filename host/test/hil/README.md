@@ -34,11 +34,13 @@ Every instance a run may add is planned before the recovery record is
 written, so a killed run can be restored from that record.
 
 `tools/hil.py run --board h723 --suite bare` uses the same conformance logic
-under `bench-h723.lock`. The H723's `EXPECTED_UNREGISTERED` row accounts for
-every catalog type except the four mocks and `controller.cascade_pid`
-(D-117, D-122). The suite also records USB CDC pings, time sync at idle and
-under traffic, and stack and heap data. `h723_conformance.py --port COMn`
-remains available for direct pinless conformance.
+under `bench-h723.lock`. After M10 and M11 the H723 registers the same
+hardware module catalog as the S3 (`EXPECTED_UNREGISTERED['h723']` holds only
+`bus.sim`); pinless conformance applies `BENCH_EXCLUSIONS` and skips GPIO
+module types, which `test_h723_pins.py` and `test_h723_fixture.py` cover. The
+suite also records USB CDC pings, time sync at idle and under traffic, and
+stack and heap data. `h723_conformance.py --port COMn` remains available for
+direct pinless conformance.
 
 `tools/hil.py run --board h723 --suite recovery` adds `test_h723_recovery.py`
 (M9c): the fixture resets the WeAct through its NRST and reads the loader LED

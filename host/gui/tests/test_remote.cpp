@@ -16,12 +16,6 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 
-// Q_INIT_RESOURCE declares at global scope.
-static void initShellResources() {
-    Q_INIT_RESOURCE(qmake_DriveLink_Shell);
-    Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);drivelink::gui::test::registerShellTypes();
-}
-
 // The backend surface LeaseDialogs uses. A held live edit can be re-held by
 // the Apply itself, as Tune's gain writes are when a write is refused.
 class LeaseBackend final : public QObject {
@@ -727,12 +721,7 @@ Window { width: 800; height: 1200; visible: true
         QVERIFY(driver.open(f));QVERIFY(viewer.open(f));
         AppSettings settings(viewer.dir.filePath("app.ini"));
         SafetyKeys keys;
-        QQmlApplicationEngine engine;QVERIFY(installStyle(engine));
-        engine.rootContext()->setContextProperty("connection",&viewer.c);
-        engine.rootContext()->setContextProperty("safetyKeys",&keys);
-        engine.rootContext()->setContextProperty("appSettings",&settings);
-        engine.loadFromModule("DriveLink.Shell","Shell");QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().front());QVERIFY(window);
+        QQmlApplicationEngine engine;auto *window=test::loadShell(engine,viewer.c,keys,{{"appSettings",&settings}});QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowExposed(window));
         const auto click=[&](QQuickItem *item) {
             QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,item->mapToScene({item->width()/2,item->height()/2}).toPoint());

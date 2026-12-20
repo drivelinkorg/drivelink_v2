@@ -18,16 +18,6 @@ bool sameRef(const Ref &a, const Ref &b)
     return a.type == b.type && a.instance == b.instance && a.id == b.id;
 }
 
-size_t itemIndex(const defs::TypeDesc &desc, uint16_t id)
-{
-    for (size_t i = 0; i < desc.items.size(); ++i) {
-        if (desc.items[i].id == id) {
-            return i;
-        }
-    }
-    return detail::kNoItem;
-}
-
 bool isPersist(const defs::ItemDesc &item)
 {
     return defs::hasFlag(item, defs::ItemFlag::Persist);
@@ -69,7 +59,7 @@ ParamService::Target ParamService::lookup(const Ref &ref) const
     }
     const PendingEntry *added = (m_pending != nullptr) ? m_pending->findAdded(ref.type, ref.instance) : nullptr;
     if (added != nullptr) {
-        t.index = itemIndex(*added->desc, ref.id);
+        t.index = detail::descriptorItemIndex(*added->desc, ref.id);
         if (t.index != detail::kNoItem) {
             t.item = &added->desc->items[t.index];
             t.domain = ParamDomain::Pending;

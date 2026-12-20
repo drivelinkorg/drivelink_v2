@@ -1,4 +1,4 @@
-set(bus_sources "src/bus_spi.cpp" "src/bus_i2c.cpp")
+set(bus_sources "src/bus_spi.cpp" "src/bus_i2c.cpp" "src/i2c_register_client.cpp")
 
 if(ESP_PLATFORM)
     idf_component_register(SRCS ${bus_sources}

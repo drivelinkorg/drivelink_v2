@@ -1,0 +1,8 @@
+/* Generated from aux_controller/targets/stm32f411/memory_map.json; do not edit by hand. */
+MEMORY
+{
+  FLASH_APP (rx) : ORIGIN = @MM_FLASH_APP_ORIGIN@, LENGTH = @MM_FLASH_APP_SIZE@
+  SRAM (rwx)     : ORIGIN = @MM_RAM_SRAM_ORIGIN@, LENGTH = @MM_RAM_SRAM_SIZE@
+}
+
+__APP_STACK_SIZE = @MM_APP_STACK_BYTES@;

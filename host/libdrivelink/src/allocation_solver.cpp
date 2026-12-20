@@ -455,6 +455,24 @@ bool Search::validateFixedFields()
     };
     std::map<std::pair<Peripheral, uint8_t>, FixedUnitUse> fixed_units;
     std::map<std::pair<Peripheral, uint8_t>, std::pair<uint32_t, std::string>> fixed_freqs;
+    const auto failUnit = [&](const std::string &path, hw::ConflictKind kind, Peripheral peripheral, uint8_t unit,
+                              std::string competing = {}, uint8_t other_inst = hw::kNoInstance) {
+        setRootDiagnostic(path, std::string(conflictMessage(kind)), std::move(competing),
+                          {kind, 0, hw::kNoPin, peripheral, unit, other_inst});
+        return false;
+    };
+    // A fixed unit runs at one frequency: false when another fixed field asked
+    // for a different one.
+    const auto claimFrequency = [&](const std::string &path, Peripheral peripheral, uint8_t unit, uint32_t frequency_hz) {
+        const auto key = std::pair{peripheral, unit};
+        const auto it = fixed_freqs.find(key);
+        if (it != fixed_freqs.end() && it->second.first != frequency_hz)
+        {
+            return failUnit(path, hw::ConflictKind::FrequencyConflict, peripheral, unit, it->second.second);
+        }
+        fixed_freqs.try_emplace(key, frequency_hz, path);
+        return true;
+    };
     for (const auto &d : demands)
     {
         const auto &instance = domain.instances[d.instance];
@@ -466,46 +484,29 @@ bool Search::validateFixedFields()
             {
                 if (unit.value == hw::kNoUnit)
                 {
-                    setRootDiagnostic(unit.path, std::string(conflictMessage(hw::ConflictKind::UnitRequired)), {},
-                                      {hw::ConflictKind::UnitRequired, 0, hw::kNoPin, d.peripheral, hw::kNoUnit});
-                    return false;
+                    return failUnit(unit.path, hw::ConflictKind::UnitRequired, d.peripheral, hw::kNoUnit);
                 }
                 if (isBoardReservedUnit(domain.board, d.peripheral, unit.value) ||
                     (pool && (unit.value < pool->first_unit || unit.value >= pool->first_unit + pool->unit_count)))
                 {
-                    setRootDiagnostic(unit.path, std::string(conflictMessage(hw::ConflictKind::InvalidUnit)), {},
-                                      {hw::ConflictKind::InvalidUnit, 0, hw::kNoPin, d.peripheral, unit.value});
-                    return false;
+                    return failUnit(unit.path, hw::ConflictKind::InvalidUnit, d.peripheral, unit.value);
                 }
                 if (const uint8_t limit = spiCsLimit(mcu, d.peripheral, unit.value);
                     limit > 0 && d.cs_count > limit)
                 {
-                    setRootDiagnostic(unit.path, std::string(conflictMessage(hw::ConflictKind::CsLimit)), {},
-                                      {hw::ConflictKind::CsLimit, 0, hw::kNoPin, d.peripheral, unit.value});
-                    return false;
+                    return failUnit(unit.path, hw::ConflictKind::CsLimit, d.peripheral, unit.value);
                 }
                 const auto [uit, uinserted] =
                     fixed_units.try_emplace(std::pair{d.peripheral, unit.value}, FixedUnitUse{d.instance, d.exclusive, unit.path});
                 if (!uinserted && (d.exclusive || uit->second.exclusive))
                 {
-                    setRootDiagnostic(unit.path, std::string(conflictMessage(hw::ConflictKind::UnitBusy)),
-                                      uit->second.path,
-                                      {hw::ConflictKind::UnitBusy, 0, hw::kNoPin, d.peripheral, unit.value,
-                                       static_cast<uint8_t>(uit->second.instance)});
-                    return false;
+                    return failUnit(unit.path, hw::ConflictKind::UnitBusy, d.peripheral, unit.value, uit->second.path,
+                                    static_cast<uint8_t>(uit->second.instance));
                 }
-                if (!mcu.gpio_matrix && d.peripheral == Peripheral::Timer && !d.exclusive && d.frequency_hz != 0)
+                if (!mcu.gpio_matrix && d.peripheral == Peripheral::Timer && !d.exclusive && d.frequency_hz != 0 &&
+                    !claimFrequency(unit.path, Peripheral::Timer, unit.value, d.frequency_hz))
                 {
-                    const auto key = std::pair{Peripheral::Timer, unit.value};
-                    const auto it = fixed_freqs.find(key);
-                    if (it != fixed_freqs.end() && it->second.first != d.frequency_hz)
-                    {
-                        setRootDiagnostic(unit.path, std::string(conflictMessage(hw::ConflictKind::FrequencyConflict)),
-                                          it->second.second,
-                                          {hw::ConflictKind::FrequencyConflict, 0, hw::kNoPin, Peripheral::Timer, unit.value});
-                        return false;
-                    }
-                    fixed_freqs.try_emplace(key, d.frequency_hz, unit.path);
+                    return false;
                 }
             }
         }
@@ -518,38 +519,22 @@ bool Search::validateFixedFields()
                 {
                     if (sub.value != hw::kNoUnit)
                     {
-                        setRootDiagnostic(sub.path, std::string(conflictMessage(hw::ConflictKind::InvalidUnit)), {},
-                                          {hw::ConflictKind::InvalidUnit, 0, hw::kNoPin, d.peripheral, sub.value});
-                        return false;
+                        return failUnit(sub.path, hw::ConflictKind::InvalidUnit, d.peripheral, sub.value);
                     }
                 }
                 else
                 {
                     if (sub.value == hw::kNoUnit)
                     {
-                        setRootDiagnostic(sub.path, std::string(conflictMessage(hw::ConflictKind::UnitRequired)), {},
-                                          {hw::ConflictKind::UnitRequired, 0, hw::kNoPin, d.peripheral, hw::kNoUnit});
-                        return false;
+                        return failUnit(sub.path, hw::ConflictKind::UnitRequired, d.peripheral, hw::kNoUnit);
                     }
                     if (sub.value < pool->freq_first_unit || sub.value >= pool->freq_first_unit + pool->freq_unit_count)
                     {
-                        setRootDiagnostic(sub.path, std::string(conflictMessage(hw::ConflictKind::InvalidUnit)), {},
-                                          {hw::ConflictKind::InvalidUnit, 0, hw::kNoPin, d.peripheral, sub.value});
-                        return false;
+                        return failUnit(sub.path, hw::ConflictKind::InvalidUnit, d.peripheral, sub.value);
                     }
-                    if (d.frequency_hz != 0)
+                    if (d.frequency_hz != 0 && !claimFrequency(sub.path, d.peripheral, sub.value, d.frequency_hz))
                     {
-                        const auto key = std::pair{d.peripheral, sub.value};
-                        const auto it = fixed_freqs.find(key);
-                        if (it != fixed_freqs.end() && it->second.first != d.frequency_hz)
-                        {
-                            setRootDiagnostic(sub.path,
-                                              std::string(conflictMessage(hw::ConflictKind::FrequencyConflict)),
-                                              it->second.second,
-                                              {hw::ConflictKind::FrequencyConflict, 0, hw::kNoPin, d.peripheral, sub.value});
-                            return false;
-                        }
-                        fixed_freqs.try_emplace(key, d.frequency_hz, sub.path);
+                        return false;
                     }
                 }
             }

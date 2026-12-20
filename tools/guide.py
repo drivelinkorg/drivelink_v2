@@ -49,6 +49,8 @@ FIGURES = {
                             'Choose a module type and the loop it will run on.'),
     'layout-review': ('The Layout review lists staged changes with their old and new values.',
                       'Review pending changes before saving and rebooting.'),
+    'layout-auto-assign': ('The Auto-assign hardware dialog lists proposed pin and unit assignments with their old and new values and an unverified auxiliary board warning.',
+                           'Review proposed pin and unit assignments before staging them.'),
     'monitor-command-disarmed': ('The Manual command card shows duty_sp and velocity_sp while disarmed.',
                                  'Set up the duty input while disarmed. The example uses a simulated drive.'),
     'monitor': ('The Monitor plots show live traces beside the signal list and Manual command card.',

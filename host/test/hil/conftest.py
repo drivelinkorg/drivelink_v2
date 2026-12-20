@@ -52,6 +52,7 @@ VALID_TARGETS = ('vdev', 'bench')
 # The S3 images of tools/s3_images.py (IMAGES; a hil-unit test keeps them equal);
 # the HIL runner passes the one it built.
 VALID_FIRMWARE = ('generic', 'r8-xip', 'r2-xip')
+VDEV_KEY = pytest.StashKey[Vdev]()  # on the module whose `vdev` fixture runs
 _HIL_KWARGS = frozenset({'needs', 'image', 'drives', 'checklist', 'targets', 'pool', 'boards'})
 
 
@@ -357,6 +358,12 @@ def pytest_collection_finish(session):
 def pytest_runtest_makereport(item, call):
     result = yield
     report = result.get_result()
+    module = item.getparent(pytest.Module)
+    vdev = module.stash.get(VDEV_KEY, None) if module else None
+    if report.failed and vdev is not None:
+        # The module's vdev stops after its last test, so pytest would show
+        # its stderr with that test, or not at all if that one passed.
+        report.sections.append(('module vdev stderr', vdev.stderr_tail))
     item.config._hil_results.setdefault(item.nodeid, []).append({
         'phase': report.when, 'outcome': report.outcome, 'duration_s': report.duration,
         'detail': report.longreprtext[-6000:] if report.longrepr else '',
@@ -498,11 +505,12 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
 
 
 @pytest.fixture(scope='module')
-def vdev(bench: BenchContext):
+def vdev(request: pytest.FixtureRequest, bench: BenchContext):
     if bench.target != 'vdev':
         pytest.skip('vdev fixture is only available for --target vdev')
     assert bench.vdev_path is not None
     with Vdev(bench.vdev_path) as process:
+        request.node.stash[VDEV_KEY] = process
         yield process
 
 

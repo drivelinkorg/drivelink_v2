@@ -547,12 +547,43 @@ def test_accounting_rejects_unexpected_and_stale_unregistered_types() -> None:
         conf.check_accounting(tampered, {'bench': frozenset({'actuator.mock'})})
 
 
-def test_h723_map_expects_only_the_pinless_types_registered() -> None:
-    assert conf.H723_TYPES <= conf.MODULE_CATALOG
-    assert conf.EXPECTED_UNREGISTERED['h723'] == conf.MODULE_CATALOG - conf.H723_TYPES
-    assert 'controller.cascade_pid' not in conf.EXPECTED_UNREGISTERED['h723']
-    # The S3 maps are unchanged by the H723 entry.
+def test_h723_map_matches_hardware_catalog_and_applies_bench_exclusions() -> None:
+    assert conf.CORE_PINLESS_TYPES <= conf.MODULE_CATALOG
+    assert conf.EXPECTED_UNREGISTERED['h723'] == frozenset({'bus.sim'})
     assert conf.EXPECTED_UNREGISTERED['bench'] == frozenset({'bus.sim'})
+
+    # Full post-M11 H723 catalog: mocks, cascade_pid, local GPIO types, aux/bus types, no bus.sim.
+    types, items, enums = _sample_catalog()
+    h723_types = [t for t in types if t['name'] != 'bus.sim'] + [
+        {'type': 0x40, 'loop_mask': 1, 'name': 'bus.spi'},
+    ]
+    h723_items = dict(items)
+    h723_items[0x40] = [
+        _item(1, 'sclk_pin', conf.TYPE_U8, flags=conf.FLAG_REBOOT | conf.FLAG_PERSIST | conf.FLAG_GPIO, default_bits=255),
+        _item(2, 'mosi_pin', conf.TYPE_U8, flags=conf.FLAG_REBOOT | conf.FLAG_PERSIST | conf.FLAG_GPIO, default_bits=255),
+        _item(3, 'miso_pin', conf.TYPE_U8, flags=conf.FLAG_REBOOT | conf.FLAG_PERSIST | conf.FLAG_GPIO, default_bits=255),
+    ]
+    dev = FakeDevice(h723_types, h723_items, enums, is_vdev=False)
+    catalog = {t['name'] for t in h723_types if t['type'] not in (0, 5)} | {'bus.sim'}
+
+    summary = conf.run_conformance_suite(dev, target='h723', mode='pinless', action_policy=TEST_POLICY,
+                                         catalog=catalog)
+    assert {row['name'] for row in summary['tested']} == {
+        'actuator.mock', 'feedback.mock', 'controller.cascade_pid', 'fusion.mock',
+    }
+    assert set(summary['excluded']) == {'imu.bno055', 'link.aux', 'actuator.aux_pwm_dir'}
+    assert set(summary['not_selected']) == {'actuator.pwm_dir', 'bus.spi'}
+    assert set(summary['unregistered']) == {'bus.sim'}
+    conf.check_accounting(summary)
+
+    # Companion selection on h723 also skips BENCH_EXCLUSIONS (never picks link.aux or imu.bno055).
+    with pytest.raises(RuntimeError, match='no compatible companion type'):
+        conf._pick_companion_type(
+            'link', 0x24, True,
+            {0x48: {'type': 0x48, 'name': 'link.aux', 'loop_mask': 3}},
+            {0x48: h723_items[0x48]},
+            target='h723',
+        )
 
 
 def test_h723_runs_pinless_conformance_only() -> None:

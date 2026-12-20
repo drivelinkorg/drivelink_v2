@@ -49,10 +49,14 @@ qt_add_qml_module(drivelink_gui_style
     DLDialog.qml
     DLToast.qml
     DLToolTip.qml
+    DLFocusRing.qml
     DLReasonHover.qml
     DLTextField.qml
     DLComboBox.qml
+    DLComboPopup.qml
+    DLComboChevron.qml
     DLCheckItem.qml
+    DLCheckBox.qml
     DLProgressBar.qml
     DLCalibrationLevel.qml
     DLOrientationPreview.qml

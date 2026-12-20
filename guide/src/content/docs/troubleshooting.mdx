@@ -12,7 +12,7 @@ Start with what you see in the app, agent, or ROS terminal. Keep motor power off
 
 - **No serial port.** Try a known data cable in the board’s USB-to-UART connector. The native USB connector is for JTAG and flashing, not the DriveLink protocol port. Close anything already using the port. In Ubuntu, check your serial permissions in [Connect and tour](/drivelink_v2/pc/connect/). On the Pi, see the [UART checks](#the-pi-uart-does-not-work).
 - **Protocol mismatch.** Compare the app, firmware, and agent releases. Use a matched set from [Downloads](/drivelink_v2/downloads/). When the GUI can still connect for an update, follow [Update firmware](/drivelink_v2/pc/update/). For a first flash or incompatible firmware, follow [Flash in the browser](/drivelink_v2/flash/) and read the erase warning.
-- **Unreachable after a serial link change.** These steps apply to a board linked by UART, such as the ESP32-S3 through its USB-to-UART connector. A board linked by its own USB port has no baud rate or link pins to change. Press **Reset** or power-cycle the board once so any unconfirmed baud or pin trial reverts to the previous link, then connect with **Baud** set to **Auto**. If a confirmed link is unreachable, erase the NVS partition over USB with `esptool` to return to **921600** on **GPIO 43/44** (warning: erasing NVS clears all saved settings, layout, and device name). Firmware older than core v12 ignores stored link settings and always starts at **921600** on **GPIO 43/44**.
+- **Unreachable after a serial link change.** Press **Reset** or power-cycle the board once so any unconfirmed baud, pin or transport trial reverts to the previous link, then connect with **Baud** set to **Auto**. If a confirmed link is unreachable on an ESP32-S3, erase the NVS partition over USB with `esptool` to return to **921600** on **GPIO 43/44** (warning: erasing NVS clears all saved settings, layout, and device name). On a WeAct MiniSTM32H723 switched to UART, hold **K1**, press and release **RESET**, and let go of **K1** within 1.5 seconds to start a 120-second USB CDC recovery trial without erasing settings, then confirm the link over USB (see [Switch to the UART link](/drivelink_v2/reference/h723/#switch-to-the-uart-link)). Firmware older than core v12 ignores stored link settings and always starts at **921600** on **GPIO 43/44**.
 
 ## Arm is refused
 
@@ -68,10 +68,10 @@ If **Add** on **Layout** is unavailable and says something like **4 of 4 loops: 
 | **These pins must be on one hardware unit** (`GroupMismatch`) | Pins that work together, such as an encoder’s A and B or a bus’s lines, must share one unit. |
 | **Another pin already uses that channel of the unit** (`ChannelConflict`) | Choose a pin on a free channel of that unit. |
 | **Another instance already uses that hardware unit** (`UnitBusy`) | Choose a free unit. Each unit serves one instance. |
-| **That timer already runs at another frequency** (`FrequencyConflict`) | Servos on one `ledc_timer` share one `pwm_freq_hz`. Match the frequency, or use another timer. |
+| **That timer already runs at another frequency** (`FrequencyConflict`) | Servos on one `ledc_timer` (ESP32-S3) or motors and servos sharing one `TIM` timer (STM32H723) must use the same `pwm_freq_hz`. Match the frequency, or use another timer. |
 | **The device has no capacity left for this** (`Capacity`) | The layout uses more pins, shared frequencies or SPI chip selects than the board has. Remove an instance or free a pin. |
 
-The app shows unit numbers and doesn’t pick units for you. To let DriveLink choose free pins and units, [preview automatic pin assignments](/drivelink_v2/pc/config/#preview-automatic-pin-assignments) with `drivelink-cli config plan`. [Pins, units, and planning](/drivelink_v2/concepts/pins/) explains how the board checks them.
+In **Layout**, the pin and unit dropdowns filter out pins and units the board cannot use for that function, and **Auto-assign…** proposes free assignments for an instance before staging them. For YAML files, [preview automatic pin assignments](/drivelink_v2/pc/config/#preview-automatic-pin-assignments) with `drivelink-cli config plan`. [Pins, units, and planning](/drivelink_v2/concepts/pins/) explains both tools and how the board checks every pin and unit.
 
 ## A wheel or encoder runs backwards
 

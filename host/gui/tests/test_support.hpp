@@ -1,9 +1,11 @@
 #pragma once
-// Shared by the GUI backend and Monitor tests: waiting on the event loop,
-// finding QML items by objectName, and an isolated vdev with a scenario
-// control file.
+// Shared by the GUI tests: waiting on the event loop, finding QML items by
+// objectName, the Shell window, an isolated vdev with a scenario control
+// file, and the layouts the cases build on it.
 #include "connection.hpp"
 #include "register.hpp"
+#include "safety_keys.hpp"
+#include "style.hpp"
 #include "test_paths.hpp"
 #include <drivelink/protocol/gen/type_system.hpp>
 #include <QDir>
@@ -11,14 +13,20 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -30,6 +38,7 @@
 #undef near
 #undef far
 #endif
+#include <QDebug>
 
 // The static DriveLink.Shell module's C++ types (PlotItem).
 void qml_register_types_DriveLink_Shell();
@@ -64,11 +73,112 @@ inline bool waitFor(const std::function<bool()> &condition,int timeout=8000) {
     while(!condition() && elapsed.elapsed()<timeout) {QCoreApplication::processEvents();QTest::qWait(10);}
     return condition();
 }
+class ConnectionFailureLog {
+public:
+    explicit ConnectionFailureLog(LocalConnection &connection)
+        : m_connection(connection), m_subscription(QObject::connect(&connection, &Connection::notification,
+              [&list=toasts](const QString &text, int) {list << text;})) {}
+    ~ConnectionFailureLog() {
+        QObject::disconnect(m_subscription);
+        if (!QTest::currentTestFailed()) {return;}
+        const auto snapshot = m_connection.snapshot();
+        const auto status = snapshot ? snapshot->status : std::nullopt;
+        QStringList overruns;
+        if (status) {
+            for (const auto &loop : status->overruns) {
+                overruns << QString("%1=%2").arg(unsigned(loop.loop_id)).arg(loop.overruns);
+            }
+        }
+        qWarning().noquote() << "arm state" << m_connection.armState()
+            << "disarm reason" << (status ? int(status->last_disarm_reason) : -1)
+            << m_connection.reason() << "loop overruns" << overruns.join(", ")
+            << "arm blocked reason" << m_connection.armBlockedReason()
+            << "last error" << m_connection.lastError()["text"].toString()
+            << "toasts" << toasts.join(" | ");
+    }
+    ConnectionFailureLog(const ConnectionFailureLog &) = delete;
+    ConnectionFailureLog &operator=(const ConnectionFailureLog &) = delete;
+    QStringList toasts;
+
+private:
+    LocalConnection &m_connection;
+    QMetaObject::Connection m_subscription;
+};
 inline QQuickItem *visualChild(QQuickItem *parent,const QString &name) {
     if(parent->objectName()==name) {return parent;}
     for(auto *child:parent->childItems()) {if(auto *found=visualChild(child,name)) {return found;}}
     return nullptr;
 }
+// The visible item with this objectName in the window, or nullptr.
+inline QQuickItem *shownItem(QQuickWindow *window,const QString &name) {
+    auto *item=visualChild(window->contentItem(),name);
+    return item && item->isVisible()?item:nullptr;
+}
+// An item's point in the scene, fx of the way across and half way down.
+inline QPoint sceneCenter(QQuickItem *item,double fx=0.5) {return item->mapToScene({item->width()*fx,item->height()/2}).toPoint();}
+// The Shell as main.cpp loads it: the style, then `connection`, `safetyKeys`
+// and any more context objects, then the module. The window, or nullptr
+// when the style or the Shell did not load.
+inline QQuickWindow *loadShell(QQmlApplicationEngine &engine,Connection &connection,SafetyKeys &keys,
+                               std::initializer_list<std::pair<const char *,QObject *>> more={}) {
+    if(!installStyle(engine)) {return nullptr;}
+    engine.rootContext()->setContextProperty("connection",&connection);
+    engine.rootContext()->setContextProperty("safetyKeys",&keys);
+    for(const auto &[name,object]:more) {engine.rootContext()->setContextProperty(name,object);}
+    engine.loadFromModule("DriveLink.Shell","Shell");
+    return engine.rootObjects().isEmpty()?nullptr:qobject_cast<QQuickWindow *>(engine.rootObjects().front());
+}
+// The Shell on a LocalConnection with its own settings file, with Esc wired
+// to DISARM as main.cpp wires it unless asked not to.
+struct ShellWindow {
+    QTemporaryDir dir;
+    LocalConnection connection;
+    SafetyKeys keys;
+    QQmlApplicationEngine engine;
+    QQuickWindow *window=nullptr;
+    explicit ShellWindow(bool escapeDisarms=true) {
+        connection.setSettingsPath(dir.filePath("gui.ini"));
+        if(escapeDisarms) {QObject::connect(&keys,&SafetyKeys::escapeRequested,&connection,&Connection::disarm);}
+    }
+    // Loads the Shell, at this size when one is given; false when it did not load.
+    bool load(int width=0,int height=0) {
+        window=loadShell(engine,connection,keys);
+        if(window && width>0) {window->resize(width,height);}
+        return window!=nullptr;
+    }
+    // Loads, shows and activates it, for real key and mouse input.
+    bool show(int width,int height) {
+        if(!load(width,height)) {return false;}
+        window->show();
+        if(!QTest::qWaitForWindowExposed(window)) {return false;}
+        window->requestActivate();
+        return true;
+    }
+    // Shows it at 1920 x 1080, connects to the endpoint and waits (15 s)
+    // until ARM is enabled with this instance configured.
+    bool showConnected(const QString &endpoint,InstanceKey instance) {
+        if(!show(1920,1080)) {return false;}
+        connection.connectTo(endpoint);
+        return waitFor([&]{return connection.armEnabled() && connection.snapshot()->configured.contains(instance);},15000);
+    }
+};
+// One SET of the given parameters.
+inline void setParams(Client &c,std::initializer_list<std::pair<Ref,uint32_t>> params) {
+    std::vector<Ref> refs;std::vector<uint32_t> values;
+    for(const auto &[ref,value]:params) {refs.push_back(ref);values.push_back(value);}
+    c.set(refs,values);
+}
+// The velocity plant the Tune and Command cases drive: `driven` (mock PWM),
+// `enc` (an encoder on it) and `drive` (cascade_pid on both).
+struct Plant { uint8_t driven=0,enc=0,drive=0; };
+inline Plant addPlant(Client &c) {
+    Plant p;
+    p.driven=c.add(112,"driven",0).instance;p.enc=c.add(113,"enc",0).instance;p.drive=c.add(32,"drive",0).instance;
+    setParams(c,{{{113,p.enc,1},112u<<8|p.driven},{{32,p.drive,1},112u<<8|p.driven},{{32,p.drive,2},113u<<8|p.enc}});
+    return p;
+}
+// Loop 0 at 100 Hz: a desktop vdev at 1 kHz can stall the loop after ARM.
+inline void at100Hz(Client &c) {setParams(c,{{{5,0,1},100}});}
 struct Fixture {
     QTemporaryDir directory;
     QProcess process;
@@ -112,7 +222,13 @@ struct Fixture {
             throw;
         }
     }
-    ~Fixture() {process.kill();process.waitForFinished(10000);}
+    ~Fixture() {
+        process.kill();process.waitForFinished(10000);
+        if (QTest::currentTestFailed()) {
+            const auto diagnostics = process.readAllStandardError();
+            if (!diagnostics.isEmpty()) { qWarning().noquote() << QString::fromUtf8(diagnostics); }
+        }
+    }
     void command(const QString &action) {
         const auto temp=directory.path()+"/next";QFile file(temp);
         if(!file.open(QIODevice::WriteOnly)) {throw std::runtime_error("cannot write control");}
@@ -169,6 +285,15 @@ struct Fixture {
             QTest::qWait(25);
         }
     }
+    // Lays the device out through its own session, saves and requests REBOOT.
+    // Callers can then wait for the configured device through their connection.
+    void configureAndReboot(const std::function<void(Client &)> &setup) {
+        Session s(endpoint.toStdString());Client c(s);c.info();setup(c);c.system(5);c.system(8);
+    }
+    void configure(const std::function<void(Client &)> &setup) {
+        configureAndReboot(setup);
+        QTest::qWait(150);
+    }
     void multiLoop() {
         {Session s(endpoint.toStdString());Client c(s);c.info();const auto extra=c.add(5,"extra").instance;
          const std::array<Ref,2> refs{{{5,extra,1},{5,extra,2}}};const std::array<uint32_t,2> values{{10,1}};
@@ -223,3 +348,9 @@ private:
 };
 
 } // namespace drivelink::gui::test
+
+// The Shell module's resources and C++ types, for a test that loads it.
+inline void initShellResources() {
+    Q_INIT_RESOURCE(qmake_DriveLink_Shell);
+    Q_INIT_RESOURCE(drivelink_gui_shell_raw_qml_0);drivelink::gui::test::registerShellTypes();
+}

@@ -30,26 +30,43 @@ constexpr uint32_t kStagePins = 1;
 constexpr uint32_t kStageNode = 2;
 constexpr uint32_t kStageChannel = 3;
 
-/// The node through the `node` ref, or nullptr (stage 2 reported).
-Node *nodeOf(core::InstanceContext &ctx, uint16_t node_item)
+struct RegisteredChannel {
+    Node *node{};
+    size_t index{};
+};
+
+RegisteredChannel registerChannel(core::InstanceContext &ctx, bool pins_set, uint16_t node_item,
+                                  const link::ChannelConfig &config)
 {
+    if (!pins_set) {
+        ctx.fail(kStagePins, -1);
+        return {};
+    }
     core::Instance *ref = ctx.ref(node_item);
     auto *node = ref != nullptr ? static_cast<Node *>(ref->queryInterface(kNodeInterface)) : nullptr;
     if (node == nullptr) {
         ctx.fail(kStageNode, -1);
+        return {};
     }
-    return node;
-}
 
-/// Add the channel; its index, or -1 (stage 3 reported).
-int addChannel(core::InstanceContext &ctx, AuxLinkEngine &engine, const link::ChannelConfig &config)
-{
     const auto owner = static_cast<uint16_t>((static_cast<uint32_t>(ctx.typeId()) << 8U) | ctx.instanceId());
-    const int channel = engine.addChannel(config, owner);
+    const int channel = node->engine().addChannel(config, owner);
     if (channel < 0) {
         ctx.fail(kStageChannel, -1);
+        return {};
     }
-    return channel;
+    return {node, static_cast<size_t>(channel)};
+}
+
+template <typename Backend, typename... Args>
+std::unique_ptr<Backend> openChannel(core::InstanceContext &ctx, bool pins_set, uint16_t node_item,
+                                     const link::ChannelConfig &config, const Args &...args)
+{
+    const auto [node, channel] = registerChannel(ctx, pins_set, node_item, config);
+    if (node == nullptr) {
+        return nullptr;
+    }
+    return std::make_unique<Backend>(node->engine(), node->lifetime(), channel, args..., ctx.instanceId());
 }
 
 // ---- actuator.aux_pwm_dir ---------------------------------------------------
@@ -62,23 +79,12 @@ std::unique_ptr<mod_motor::hw::PwmDirOutput> openMotor(core::InstanceContext &ct
     if (!bound) {
         return nullptr;
     }
-    if (hw.pwm_pin == defs::kNoGpio || hw.dir_pin == defs::kNoGpio) {
-        ctx.fail(kStagePins, -1);
-        return nullptr;
-    }
-    Node *node = nodeOf(ctx, pwm::kNode);
-    if (node == nullptr) {
-        return nullptr;
-    }
     link::ChannelConfig config;
     config.cls = link::ChannelClass::Motor;
     config.motor = {hw.pwm_pin, hw.dir_pin, hw.pwm_freq_hz, hw.unit};
-    const int channel = addChannel(ctx, node->engine(), config);
-    if (channel < 0) {
-        return nullptr;
-    }
-    return std::make_unique<AuxPwmDirOutput>(node->engine(), node->lifetime(), static_cast<size_t>(channel),
-                                             codes::actuator_aux_pwm_dir::kConfigRejected, ctx.instanceId());
+    const bool pins_set = hw.pwm_pin != defs::kNoGpio && hw.dir_pin != defs::kNoGpio;
+    return openChannel<AuxPwmDirOutput>(ctx, pins_set, pwm::kNode, config,
+                                      codes::actuator_aux_pwm_dir::kConfigRejected);
 }
 
 const mod_motor::PwmDirTraits kMotorTraits{
@@ -102,23 +108,12 @@ std::unique_ptr<mod_motor::hw::QuadratureCounter> openEncoder(core::InstanceCont
     if (!bound) {
         return nullptr;
     }
-    if (hw.pin_a == defs::kNoGpio || hw.pin_b == defs::kNoGpio) {
-        ctx.fail(kStagePins, -1);
-        return nullptr;
-    }
-    Node *node = nodeOf(ctx, quad::kNode);
-    if (node == nullptr) {
-        return nullptr;
-    }
     link::ChannelConfig config;
     config.cls = link::ChannelClass::Encoder;
     config.encoder = {hw.pin_a, hw.pin_b, hw.pullup, hw.glitch_ns, hw.unit};
-    const int channel = addChannel(ctx, node->engine(), config);
-    if (channel < 0) {
-        return nullptr;
-    }
-    return std::make_unique<AuxQuadratureCounter>(node->engine(), node->lifetime(), static_cast<size_t>(channel),
-                                                  codes::feedback_aux_quadrature::kConfigRejected, ctx.instanceId());
+    const bool pins_set = hw.pin_a != defs::kNoGpio && hw.pin_b != defs::kNoGpio;
+    return openChannel<AuxQuadratureCounter>(ctx, pins_set, quad::kNode, config,
+                                            codes::feedback_aux_quadrature::kConfigRejected);
 }
 
 const mod_motor::QuadratureTraits kEncoderTraits{
@@ -145,23 +140,11 @@ std::unique_ptr<mod_servo::hw::ServoOutput> openServo(core::InstanceContext &ctx
     if (!bound) {
         return nullptr;
     }
-    if (hw.pwm_pin == defs::kNoGpio) {
-        ctx.fail(kStagePins, -1);
-        return nullptr;
-    }
-    Node *node = nodeOf(ctx, srv::kNode);
-    if (node == nullptr) {
-        return nullptr;
-    }
     link::ChannelConfig config;
     config.cls = link::ChannelClass::Servo;
     config.servo = {hw.pwm_pin, pwm_freq_hz, hw.unit, hw.ledc_timer};
-    const int channel = addChannel(ctx, node->engine(), config);
-    if (channel < 0) {
-        return nullptr;
-    }
-    return std::make_unique<AuxServoOutput>(node->engine(), node->lifetime(), static_cast<size_t>(channel), pwm_freq_hz,
-                                            codes::actuator_aux_servo_pwm::kConfigRejected, ctx.instanceId());
+    return openChannel<AuxServoOutput>(ctx, hw.pwm_pin != defs::kNoGpio, srv::kNode, config, pwm_freq_hz,
+                                       codes::actuator_aux_servo_pwm::kConfigRejected);
 }
 
 const mod_servo::ServoTraits kServoTraits{

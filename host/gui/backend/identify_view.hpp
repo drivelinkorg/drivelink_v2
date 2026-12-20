@@ -19,6 +19,11 @@
 #include <memory>
 
 namespace drivelink::gui {
+// Starts `work` on a new QThread held in `thread` (QThread, not std::async:
+// it tears down cleanly on Windows MinGW). `done` runs on `context`'s thread
+// once the thread finished, unless `thread` holds another one by then. The
+// owner waits for `thread` before it goes.
+void startWorker(QObject *context,std::unique_ptr<QThread> &thread,std::function<void()> work,std::function<void()> done);
 
 class IdentifyView final : public QObject, public PlotSource {
     Q_OBJECT

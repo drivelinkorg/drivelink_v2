@@ -1,4 +1,5 @@
 ---
+import DiagramCanvas from './DiagramCanvas.astro';
 ---
 
 <figure class="dl-diagram not-content">
@@ -9,24 +10,7 @@
     role="img"
     aria-label="DriveLink safety and arming state machine: Disarmed transitions to Armed only when all ARM preconditions pass (valid layout, at least one command group, no fault, pending reboot, OTA gate, link trial, or safe mode); Armed returns to Disarmed via fast DISARM 0x03, unlatched WatchdogTimeout (200 ms default), or a lost USB link; LoopStalled (>3 periods + 5 ms), DriverFault, ReadFailed, or a lost aux link (link_aux.LinkLost) latch Fault with outputs forced low until cleared via ACK_FAULT when disarmed and condition clear; 3 consecutive crash resets within 30 s enter Safe Mode with zero loops running while params and the layout stay editable, until EXIT_SAFE_MODE reboots"
   >
-    <defs>
-      <pattern id="safe-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
-      </pattern>
-      <marker id="safe-arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-emerald-stroke)" />
-      </marker>
-      <marker id="safe-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-amber-stroke)" />
-      </marker>
-      <marker id="safe-arr-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-rose-stroke)" />
-      </marker>
-    </defs>
-
-    <!-- Dot-grid canvas -->
-    <rect x="0" y="0" width="780" height="340" rx="10" fill="var(--dg-canvas)" />
-    <rect x="0" y="0" width="780" height="340" rx="10" fill="url(#safe-dots)" />
+    <DiagramCanvas prefix="safe" arrows={['emerald', 'amber', 'rose']} width={780} height={340} />
 
     <!-- Top header -->
     <text x="20" y="23" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">ARMING INTERLOCK &amp; FAULT STATE MACHINE</text>

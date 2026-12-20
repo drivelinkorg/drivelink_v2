@@ -61,6 +61,8 @@ inline constexpr core_os::Err kErrBusy = 0x103;       // ESP_ERR_INVALID_STATE
 extern std::array<Output, kMax> outputs;
 extern std::array<Counter, kMax> counters;
 extern size_t output_count, counter_count;
+/// As fail_next_pwm_open: the open fails, but leaves its error unset.
+inline constexpr core_os::Err kNoErrorCode = INT32_MIN;
 /// The error the next openPwmDir / openQuadrature returns (0: succeed).
 extern core_os::Err fail_next_pwm_open, fail_next_quadrature_open;
 /// The next openQuadrature gives a counter with measured timing (one-shot).

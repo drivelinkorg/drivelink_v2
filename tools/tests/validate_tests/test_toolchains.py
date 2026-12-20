@@ -195,6 +195,19 @@ class ArmToolchainTest(unittest.TestCase):
                 with self.assertRaisesRegex(config.Unavailable, config.ARM_GCC_VERSION):
                     toolchains.arm_toolchain_env()
 
+    def test_aux_f411_builds_the_normal_and_hang_images_with_zero_warnings(self):
+        env = {'PATH': '/opt/arm/bin'}
+        with mock.patch.object(config, 'WINDOWS', False), \
+                mock.patch.object(toolchains, 'arm_toolchain_env', return_value=env):
+            steps = plans.plan_aux_f411('4')
+        self.assertEqual([step.title for step in steps],
+                         ['configure', 'build', 'configure (hang)', 'build (hang)'])
+        self.assertTrue(all(step.warning_free and step.env is env for step in steps))
+        self.assertEqual(steps[0].argv[1:5], ['-S', config.AUX_F411, '-B', f'{config.AUX_F411}/build'])
+        self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', steps[0].argv)
+        self.assertEqual(steps[2].argv[4], f'{config.AUX_F411}/build/startup-hang')
+        self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=hang', steps[2].argv)
+
     def test_linux_requires_pinned_arm_toolchain(self):
         with mock.patch.object(config, 'WINDOWS', False), \
                 mock.patch.object(toolchains, 'need') as need, \
@@ -234,6 +247,16 @@ class PicoSdkToolchainTest(unittest.TestCase):
                     mock.patch.dict(os.environ, {'LOCALAPPDATA': str(local)}, clear=True):
                 with self.assertRaisesRegex(config.Unavailable, 'setup_windows.py pico'):
                     toolchains.pico_sdk_env()
+
+    def test_the_version_file_must_name_all_three_pinned_parts(self):
+        major, minor, patch = config.PICO_SDK_VERSION.split('.')
+        lines = [f'set(PICO_SDK_VERSION_MAJOR {major})', f'set(PICO_SDK_VERSION_MINOR {minor})',
+                 f'set(PICO_SDK_VERSION_REVISION {patch})']
+        self.assertTrue(toolchains.pico_sdk_version_matches('\n'.join(lines)))
+        for missing in range(3):
+            with self.subTest(missing=missing):
+                self.assertFalse(toolchains.pico_sdk_version_matches('\n'.join(lines[:missing] + lines[missing + 1:])))
+        self.assertFalse(toolchains.pico_sdk_version_matches(''))
 
 
 class GuideToolchainTest(unittest.TestCase):

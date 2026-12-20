@@ -1,6 +1,25 @@
 #include "drivelink/hwcaps/board.hpp"
 
+#include <span>
+
 namespace drivelink::hwcaps {
+
+namespace {
+
+/// The first of `items` whose `key` member equals `value`, or nullptr. Forced inline: the
+/// ESP32-S3 images build at -Og, where a call would cost more than the loop it replaced.
+template <typename T, typename Key>
+[[gnu::always_inline]] inline const T *findFirst(std::span<const T> items, Key T::*key, Key value) noexcept
+{
+    for (const T &item : items) {
+        if (item.*key == value) {
+            return &item;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
 
 const PinDesc *findPin(const Mcu &mcu, uint8_t code) noexcept
 {
@@ -23,12 +42,7 @@ const PinDesc *findPin(const Mcu &mcu, uint8_t code) noexcept
 
 const PeripheralPool *findPool(const Mcu &mcu, PeripheralKind peripheral) noexcept
 {
-    for (const PeripheralPool &pool : mcu.pools) {
-        if (pool.peripheral == peripheral) {
-            return &pool;
-        }
-    }
-    return nullptr;
+    return findFirst(mcu.pools, &PeripheralPool::peripheral, peripheral);
 }
 
 PeripheralKind defaultPeripheralFor(const Mcu &mcu, PinFunction fn) noexcept
@@ -99,12 +113,7 @@ bool pinSupportsFunction(const Mcu &mcu, const PinDesc &pin, PinFunction fn) noe
 
 const PinOverlay *findOverlay(const Board &board, uint8_t code) noexcept
 {
-    for (const PinOverlay &ov : board.overlays) {
-        if (ov.code == code) {
-            return &ov;
-        }
-    }
-    return nullptr;
+    return findFirst(board.overlays, &PinOverlay::code, code);
 }
 
 uint8_t pinGroup(const Board &board, uint8_t code) noexcept

@@ -10,7 +10,7 @@ target_link_libraries(host_tests PRIVATE drivelink drivelink_asio drivelink_nati
   drivelink_config_yaml nlohmann_json::nlohmann_json)
 add_test(NAME host-unit COMMAND host_tests)
 set_property(TEST host-unit APPEND PROPERTY ENVIRONMENT "DRIVELINK_TEST_PLANNING=$<TARGET_FILE_DIR:drivelink-cli>/planning.json")
-set_tests_properties(host-unit PROPERTIES TIMEOUT 30)
+set_tests_properties(host-unit PROPERTIES TIMEOUT 90)
 add_test(NAME host-bench-lib COMMAND ${Python3_EXECUTABLE} -m unittest discover -s bench/tests -t .)
 set_tests_properties(host-bench-lib PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 30)
 add_test(NAME host-hil-harness-unit
@@ -19,7 +19,7 @@ add_test(NAME host-hil-harness-unit
     ${CMAKE_CURRENT_SOURCE_DIR}/hil/tests)
 set_tests_properties(host-hil-harness-unit PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
 add_test(NAME host-integration COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/integration.py --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
-set_tests_properties(host-integration PROPERTIES TIMEOUT 180 COST 85
+set_tests_properties(host-integration PROPERTIES TIMEOUT 300 COST 85
   ENVIRONMENT "DRIVELINK_EXPECTED_VDEV_VERSION=${DRIVELINK_VERSION}-vdev;DRIVELINK_EXPECTED_VDEV_BUILD_ID=${DRIVELINK_VDEV_RESOLVED_BUILD_ID}")
 
 add_test(NAME host-aux-bus-bench-script COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_aux_bus_bench.py)
@@ -69,7 +69,7 @@ add_test(NAME host-hil-vdev
     --vdev $<TARGET_FILE:drivelink-vdev>
     --probe-async $<TARGET_FILE:async_probe>
     --probe-link $<TARGET_FILE:link_probe>)
-set_tests_properties(host-hil-vdev PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 300
+set_tests_properties(host-hil-vdev PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 420
   COST 150) # the longest host test: CTest starts it first in a new build folder
 add_executable(host_concurrency_tests test_async.cpp)
 target_compile_definitions(host_concurrency_tests PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
@@ -77,7 +77,7 @@ target_include_directories(host_concurrency_tests SYSTEM PRIVATE ../../firmware/
 target_link_libraries(host_concurrency_tests PRIVATE drivelink drivelink_asio)
 add_test(NAME host-concurrency COMMAND host_concurrency_tests)
 set_tests_properties(host-concurrency PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
-drivelink_tests_skip_vdev_flushes()
+drivelink_tests_configure_vdev()
 option(DRIVELINK_TSAN "Instrument the host library and concurrency tests with ThreadSanitizer" OFF)
 
 if(DRIVELINK_TSAN)

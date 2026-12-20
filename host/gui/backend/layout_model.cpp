@@ -1,5 +1,6 @@
 #include "layout_model.hpp"
 #include "device_models.hpp"
+#include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/registry.hpp>
 #include <drivelink/protocol/gen/type_loop.hpp>
 #include <drivelink/protocol/gen/type_system.hpp>
@@ -20,41 +21,17 @@ bool uartLinkOffered(const DeviceInfo &info) {
     const auto *board=info.matchingBoard();
     return board ? hwcaps::offersUartLink(*board) : !info.usbLink();
 }
-QString tr(const char *text) { return QCoreApplication::translate("DriveLink", text); }
-QString str(const std::string &s) { return QString::fromStdString(s); }
-bool flag(const ItemDescriptor &d, defs::ItemFlag f) { return (d.flags & uint16_t(f))!=0; }
-std::optional<uint32_t> paramBits(const ModelInstance *e, uint16_t id) {
-    if(!e) {return std::nullopt;}
-    const auto it=e->params.find(id);
-    if(it==e->params.end()) {return std::nullopt;}
-    return valueBits(it->second);
-}
-const ModelType *typeOf(const DeviceSnapshot &s, uint8_t type) {
-    const auto it=s.types.find(type);return it==s.types.end()?nullptr:&it->second;
-}
-const ModelItem *itemOf(const DeviceSnapshot &s, uint8_t type, uint16_t id) {
-    const auto *t=typeOf(s,type);if(!t) {return nullptr;}
-    const auto it=t->items.find(id);return it==t->items.end()?nullptr:&it->second;
-}
+using util::tr, util::str, util::flag, util::typeOf, util::itemOf, util::paramBits, util::paramBitsOf, util::signalNamed;
 QString label(const ModelInstance &e) { return str(e.instance.label); }
 // The generated `<name>.value` signal of a source param.
 const ModelItem *sourceValue(const ModelType &type, const ItemDescriptor &param) {
-    const auto name=param.name+".value";
-    for(const auto &[id,item]:type.items) {
-        if(item.descriptor.kind==ItemKind::Signal && item.descriptor.name==name) {return &item;}
-    }
-    return nullptr;
+    return signalNamed(type,param.name+".value");
 }
 // Wiring/source values render as their target; everything else as a value.
 QString displayValue(const DeviceSnapshot &s, const ModelItem &item, uint32_t bits) {
     if(item.descriptor.isSource()) {return sourceText(s,bits);}
     if(isWiring(item.descriptor)) {return wiringText(s,bits);}
     return formatValue(item,bits);
-}
-std::optional<uint32_t> paramBitsOf(const std::map<uint16_t,Value> &params, uint16_t id) {
-    const auto it=params.find(id);
-    if(it==params.end()) {return std::nullopt;}
-    return valueBits(it->second);
 }
 // A limit as the device checks layout ops against it: the pending value, else
 // the running one.
@@ -151,12 +128,13 @@ QString rangeText(const ModelItem &item) {
     return lo+QString::fromUtf8(" … ")+hi+unit;
 }
 
-const ModelInstance *pendingEntry(const DeviceSnapshot &s,InstanceKey k) {
-    const auto it=s.pending.find(k);return it==s.pending.end()?nullptr:&it->second;
+namespace {
+template<class Map> const ModelInstance *entryIn(const Map &entries,InstanceKey k) {
+    const auto it=entries.find(k);return it==entries.end()?nullptr:&it->second;
 }
-const ModelInstance *configuredEntry(const DeviceSnapshot &s,InstanceKey k) {
-    const auto it=s.configured.find(k);return it==s.configured.end()?nullptr:&it->second;
 }
+const ModelInstance *pendingEntry(const DeviceSnapshot &s,InstanceKey k) {return entryIn(s.pending,k);}
+const ModelInstance *configuredEntry(const DeviceSnapshot &s,InstanceKey k) {return entryIn(s.configured,k);}
 const ModelInstance *anyEntry(const DeviceSnapshot &s,InstanceKey k) {
     if(const auto *p=pendingEntry(s,k)) {return p;}
     return configuredEntry(s,k);
@@ -557,15 +535,7 @@ void ParamTable::reset(const std::shared_ptr<const DeviceSnapshot> &snapshot,std
                     r.bits=staged.value_or(d.default_bits);r.value=formatValue(item,r.bits);r.pending=true;
                     r.pendingValue=r.value;
                 }
-                if(isGpio(d)) {r.pinName=boardPinName(s.info,r.bits);}
-                r.unsaved=changed.contains(r.key);
-                if(const auto it=edits.find(r.key);it!=edits.end()) {
-                    r.editState=it->state;r.editNote=it->note;r.editText=it->text;
-                }
-                ++m_total;
-                if(r.pending) {++m_pending;}
-                if(r.unsaved) {++m_unsaved;}
-                if(r.pending || r.unsaved) {++m_changed;}
+                count(r,d,s.info,edits,changed);
                 if(filter==1 && !(r.pending || r.unsaved)) {continue;}
                 if(filter==2 && !r.pending) {continue;}
                 if(!text.isEmpty() && !r.name.contains(text,Qt::CaseInsensitive)) {continue;}
@@ -575,6 +545,18 @@ void ParamTable::reset(const std::shared_ptr<const DeviceSnapshot> &snapshot,std
         }
     }
     publish(std::move(next));
+}
+void ParamTable::count(Row &r,const ItemDescriptor &d,const DeviceInfo &info,const QHash<QString,ParamEdit> &edits,
+                       const QSet<QString> &changed) {
+    if(isGpio(d)) {r.pinName=boardPinName(info,r.bits);}
+    r.unsaved=changed.contains(r.key);
+    if(const auto it=edits.find(r.key);it!=edits.end()) {
+        r.editState=it->state;r.editNote=it->note;r.editText=it->text;
+    }
+    ++m_total;
+    if(r.pending) {++m_pending;}
+    if(r.unsaved) {++m_unsaved;}
+    if(r.pending || r.unsaved) {++m_changed;}
 }
 void ParamTable::resetSystem(const std::shared_ptr<const DeviceSnapshot> &snapshot,bool armed,const QHash<QString,ParamEdit> &edits,
                              const QSet<QString> &changed,bool safeMode,bool pendingReboot) {
@@ -601,15 +583,7 @@ void ParamTable::resetSystem(const std::shared_ptr<const DeviceSnapshot> &snapsh
                     if(safeMode && !pendingReboot) {r.value=savedText;}
                     else {r.pending=true;r.pendingValue=savedText;}
                 }
-                if(isGpio(d)) {r.pinName=boardPinName(s.info,r.bits);}
-                r.unsaved=changed.contains(r.key);
-                if(const auto it=edits.find(r.key);it!=edits.end()) {
-                    r.editState=it->state;r.editNote=it->note;r.editText=it->text;
-                }
-                ++m_total;
-                if(r.pending) {++m_pending;}
-                if(r.unsaved) {++m_unsaved;}
-                if(r.pending || r.unsaved) {++m_changed;}
+                count(r,d,s.info,edits,changed);
                 next.push_back(std::move(r));
             }
             groupRows(next);

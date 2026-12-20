@@ -1,16 +1,8 @@
 #pragma once
-#include "core_os/types.hpp"
-#include <span>
+#include "mod_bus/i2c_register_client.hpp"
 
 namespace mod_imu_bno055 {
-// Blocking interface; only a non-real-time module's boot, tick and paused
-// action may use it. Driver waits use a bounded tick-rounded timeout; see
-// the backend (10..20 ms requested becomes 20..30 ms per wait at 100 Hz).
-class Bus {
-public:
-    virtual ~Bus() = default;
-    virtual core_os::Err read(uint8_t reg, std::span<uint8_t> out) = 0;
-    virtual core_os::Err write(uint8_t reg, std::span<const uint8_t> bytes) = 0;
-    virtual void delayMs(uint32_t ms) = 0; // minimum settling time
-};
+// The blocking register interface the driver uses, now shared in mod_bus.
+// I2 removes this alias (imu_i2c D-26); it keeps the IMU test files unchanged in I1.
+using Bus = mod_bus::RegisterDevice;
 } // namespace mod_imu_bno055

@@ -28,14 +28,15 @@ what this initiative adds. Each phase branches
 
 ## Parts
 
-Every phase has two parts (D-15). Its plan lists the steps of each.
-- **Part 1** runs in a cloud Claude Code session or on the PC: code, Linux
-  checks, docs, CI workflow changes.
+Every phase has a Part 1 and, when it needs the user's PC, a Part 2 (D-15,
+D-36). Its plan lists the steps of each.
+- **Part 1** runs in a cloud Claude Code session: code, Linux checks, docs,
+  CI workflow changes. From X2 on it needs nothing from the PC (D-36).
 - **Part 2** runs on the user's PC: the one-time Windows run of a new or
   changed check, Windows setup and `tools/doctor.py`, trying the MCP server
   and skills in local agent sessions, and the bench.
 
-The PR stays a draft until Part 2 is done. The session on the PC resumes
+A phase with a Part 2 keeps its PR a draft until Part 2 is done. The session on the PC resumes
 from the first unticked step of the PR description. Bench steps in Part 2
 follow [docs/bench.md](../../docs/bench.md); a check the bench can't run
 yet is deferred to the [hardware checklist](../hardware-checklist.md).
@@ -47,11 +48,12 @@ yet is deferred to the [hardware checklist](../hardware-checklist.md).
   first (D-17).
 - No shims: every caller of the old copies moves to the shared code in the
   same PR, and the copies are deleted (D-17).
-- `tools/dup/baseline.yaml` changes only through `python tools/dup.py
-  update` (stale and out-of-date entries) and `accept` (a new copy). A new
-  entry has a category from design §6 and its reason; per-MCU hot-path
-  entries carry the measurement or the explicit reasoning, and temporary
-  entries carry an issue and an expiry condition (D-6, D-18).
+- Use `python tools/dup.py update` for stale and out-of-date entries and
+  `accept` for new or grown copies. To classify a known group that stays,
+  edit its category, reason and required category fields. The CLI manages
+  group keys, locations and membership. Per-MCU hot-path entries need a
+  measurement or explicit reasoning. Temporary entries need an issue and an
+  expiry condition (D-6, D-18, D-38).
 - Never edit generated outputs to remove a copy; change the generator or
   its definitions (D-7).
 - Agents act on duplication found by CI in their own task; they don't
@@ -64,8 +66,11 @@ repo, and record each result there with its source.
 
 ## Gate
 
-- X1a and X1b each add or change a check or workflow: `ci:full` on the PR,
-  and a one-time local Windows run of the new level in Part 2.
+- X1a added a check, a CI job and setup changes: `ci:full` on its PR, and
+  a one-time local Windows run in Part 2.
+- X1b adds `dup.yml`: the PR's affected jobs (a `.github` change selects
+  every job's amd64 cell), the `dup.yml` run its pull-request trigger
+  starts, and the Windows runs in Part 2. No `ci:full`.
 - Reduction phases: the affected checks only. The `dup` gate is selected
   for every change to scanned code, so CI confirms the smaller baseline.
 - A reduction phase that touches firmware names the bench checks for the

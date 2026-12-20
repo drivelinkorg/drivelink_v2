@@ -1,4 +1,5 @@
 ---
+import DiagramCanvas from './DiagramCanvas.astro';
 ---
 
 <figure class="dl-diagram not-content">
@@ -9,30 +10,7 @@
     role="img"
     aria-label="drivelink-agent TCP port 47620 arbitration and control lease: authenticates clients with /etc/drivelink/token and advertises _drivelink._tcp.local. via mDNS; grants exclusive ARM, CMD_CONFIG, and 0xA0-0xBF command groups to one lease holder (ROS 2 or GUI) while streaming telemetry and permitting universal fast DISARM 0x03 to multiple observers (GUI Monitor, drivelink_diagnostics, drivelink-cli); preemption runs LeaseTake, fast DISARM, CMD_CLEAR, and lease transfer"
   >
-    <defs>
-      <pattern id="lease-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
-      </pattern>
-      <marker id="lease-arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-emerald-stroke)" />
-      </marker>
-      <marker id="lease-arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-cyan-stroke)" />
-      </marker>
-      <marker id="lease-arr-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-rose-stroke)" />
-      </marker>
-      <marker id="lease-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-amber-stroke)" />
-      </marker>
-      <marker id="lease-arr-wire" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--dg-wire)" />
-      </marker>
-    </defs>
-
-    <!-- Dot-grid canvas -->
-    <rect x="0" y="0" width="780" height="350" rx="10" fill="var(--dg-canvas)" />
-    <rect x="0" y="0" width="780" height="350" rx="10" fill="url(#lease-dots)" />
+    <DiagramCanvas prefix="lease" arrows={['emerald', 'cyan', 'rose', 'amber', 'wire']} width={780} height={350} />
 
     <!-- Top header -->
     <text x="20" y="23" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">AGENT ARBITRATION &amp; CONTROL LEASE</text>

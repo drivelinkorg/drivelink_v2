@@ -7,7 +7,7 @@
 #include "core_os/clock.hpp"
 #include "stm32_boot/boot_policy.hpp"
 #include "stm32_cm7/sram_retention.hpp"
-#include "stm32h7xx_ll_iwdg.h"
+#include "stm32_iwdg/iwdg.hpp"
 #include "stoppable_task.hpp"
 #include "target/memory_map.hpp"
 
@@ -56,7 +56,7 @@ void supervise()
         if (!healthy) {
             return;
         }
-        LL_IWDG_ReloadCounter(IWDG1);
+        stm32_iwdg::feed();
         task.sleepFor(pdMS_TO_TICKS(100));
     }
 }

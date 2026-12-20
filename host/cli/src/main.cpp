@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <map>
+#include <span>
 #include <thread>
 #include <csignal>
 #ifdef _WIN32
@@ -160,6 +161,13 @@ int exitCode(const Error &error)
     return 6;
 }
 
+// The JSON error envelope: what failed, the exit code and the device's result and detail.
+Json errorJson(const Error &error, int code)
+{
+    return {{"ok", false}, {"error", error.what()}, {"exit_code", code}, {"result", error.result},
+            {"detail", error.detail}};
+}
+
 int emitConfig(const cli::ConfigCommandResult &result, bool json)
 {
     if (!result.error)
@@ -172,9 +180,10 @@ int emitConfig(const cli::ConfigCommandResult &result, bool json)
     const int code = exitCode(error);
     if (json)
     {
-        std::cout << Json{{"ok", false}, {"error", error.what()}, {"exit_code", code},
-                          {"result", error.result}, {"detail", error.detail}, {"outcome_unknown", error.outcome_unknown},
-                          {"data", result.data}}.dump() << '\n';
+        auto out = errorJson(error, code);
+        out["outcome_unknown"] = error.outcome_unknown;
+        out["data"] = result.data;
+        std::cout << out.dump() << '\n';
     }
     else { std::cerr << "error: " << error.what() << '\n' << result.text; }
     return code;
@@ -195,6 +204,26 @@ const char *linkConfirmationName(LinkConfirmation c)
     }
     return "unknown";
 }
+// The CSV header: `columns`, then one TYPE:INSTANCE:ITEM column per ref.
+void printCsvHeader(const char *columns, std::span<const Ref> refs)
+{
+    std::cout << columns;
+    for (const auto &ref : refs) {
+        std::cout << ',' << unsigned(ref.type) << ':' << unsigned(ref.instance) << ':' << unsigned(ref.item);
+    }
+    std::cout << '\n';
+}
+
+// The session's next frame, waiting until `deadline`; a Timeout error saying `what` when none comes.
+Frame nextFrame(Session &session, std::chrono::steady_clock::time_point deadline, const char *what)
+{
+    Frame frame;
+    const auto remaining =
+        std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+    if (remaining.count() <= 0 || !session.nextEvent(frame, remaining)) { throw Error(ErrorKind::Timeout, what); }
+    return frame;
+}
+
 Json run(Client &client, Session &session, const std::vector<std::string> &args, bool json, const CliContext &ctx)
 {
     const auto &cmd = args[0];
@@ -627,17 +656,11 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
         }
         const auto n = args.size() == 3 ? id(2, 1000000) : 1;
         if (csv) {
-            std::cout << "timestamp_us,counter";
-            for (const auto &ref : group.refs) {
-                std::cout << ',' << unsigned(ref.type) << ':' << unsigned(ref.instance) << ':' << unsigned(ref.item);
-            }
-            std::cout << '\n';
+            printCsvHeader("timestamp_us,counter", group.refs);
         }
         auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         for (uint32_t i = 0; i < n;) {
-            Frame frame;
-            const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
-            if (remaining.count() <= 0 || !session.nextEvent(frame, remaining)) { throw Error(ErrorKind::Timeout, "no subscription sample received"); }
+            const Frame frame = nextFrame(session, deadline, "no subscription sample received");
             if (frame.type != group.channel) { continue; }
             auto sample = decodeSubscription(frame, group, descriptors);
             if (!sample) { continue; }
@@ -869,11 +892,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
         }
         if (args.size() == 2)
         {
-            std::cout << "index,time_us";
-            for (const auto &ref : data.status.refs) {
-                std::cout << ',' << unsigned(ref.type) << ':' << unsigned(ref.instance) << ':' << unsigned(ref.item);
-            }
-            std::cout << '\n';
+            printCsvHeader("index,time_us", data.status.refs);
             for (const auto &row : rows)
             {
                 std::cout << row["index"] << ',' << row["time_us"];
@@ -895,12 +914,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
         auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);
         for (uint32_t i = 0; i < n;)
         {
-            Frame frame;
-            const auto remaining=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-std::chrono::steady_clock::now());
-            if (remaining.count()<=0 || !session.nextEvent(frame, remaining))
-            {
-                throw Error(ErrorKind::Timeout, "no stream/event received");
-            }
+            const Frame frame = nextFrame(session, deadline, "no stream/event received");
             if (cmd == "status" && frame.type != protocol::defs::msg::kStatusStream)
             {
                 continue;
@@ -1162,13 +1176,7 @@ int main(int argc, char **argv)
         const int code = exitCode(e);
         if (json)
         {
-            std::cout << Json{{"ok", false},
-                              {"error", e.what()},
-                              {"exit_code", code},
-                              {"result", e.result},
-                              {"detail", e.detail}}
-                             .dump()
-                      << '\n';
+            std::cout << errorJson(e, code).dump() << '\n';
         }
         else
         {

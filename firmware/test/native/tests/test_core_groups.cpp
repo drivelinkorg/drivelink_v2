@@ -4,6 +4,7 @@
 #include "core_os/realtime.hpp"
 #include "core_test_modules.hpp"
 #include "drivelink/protocol/core_codec.hpp"
+#include "staged_swap.hpp"
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -21,6 +22,13 @@ struct Groups {
         bootWith(c,store,{{fx::kTypeId,0,0,"a"},{fx::kTypeId,1,1,"b"}});
     }
     core::GroupService &g() { return c.groups(); }
+    // Starts the loops, loop 0 at 100 Hz: looser loop periods make desktop
+    // scheduling independent of a 1 ms tick.
+    void startSlowLoops() {
+        REQUIRE(c.start().ok());
+        const core::SetEntry rate{{defs::kLoopTypeId,0,defs::loop::kRateHz},100};uint32_t applied=0;
+        REQUIRE(c.params().set({&rate,1},{&applied,1}).ok());
+    }
     core::Status install(GroupKind kind, uint8_t id, uint8_t loop, std::span<const core::Ref> refs, uint16_t divider=1) {
         auto st=g().stageConfig(kind,id,loop,divider,refs);
         if (!st.ok()) { return st; }
@@ -31,10 +39,12 @@ struct Groups {
 };
 // With loops running autonomously, a config call may meet the owning loop
 // holding the slot (StagingBusy) or a late loop wake (Withdrawn). Both are
-// definite no-effect refusals the caller retries; retry only those, bounded.
+// definite no-effect refusals the caller retries; retry only those, for at
+// most 10 s (a loaded desktop can keep waking the loop late).
 template <class Op> core::Status retryGroupBusy(Op op) {
     core::Status st;
-    for (int attempt=0; attempt<10; ++attempt) {
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+    for (int attempt=0; attempt==0 || std::chrono::steady_clock::now()<deadline; ++attempt) {
         st=op();
         const bool retry=st.result==core::Result::Busy &&
             (st.detail==core::Detail::StagingBusy || st.detail==core::Detail::Withdrawn);
@@ -170,11 +180,8 @@ TEST_CASE("Command frames are atomic, typed, epoch checked and disarmed by defau
     CHECK_FALSE(f.g().receiveCommand(0,good,111));
 }
 TEST_CASE("Group swaps, enables and clears work with autonomous loops and wrap epochs") {
-    Groups f;REQUIRE(f.c.start().ok());
+    Groups f;f.startSlowLoops();
     const core::Ref signal{fx::kTypeId,0,fx::kPosition};
-    // Looser loop periods make desktop scheduling independent of a 1 ms tick.
-    const core::SetEntry rate{{defs::kLoopTypeId,0,defs::loop::kRateHz},100};uint32_t applied=0;
-    REQUIRE(f.c.params().set({&rate,1},{&applied,1}).ok());
     REQUIRE(retryGroupBusy([&] { return f.g().configure(sub,0,0,1,{&signal,1}); }).ok());
     REQUIRE(retryGroupBusy([&] { return f.g().enable(0,false); }).ok());CHECK_FALSE(f.g().info(sub,0)->enabled);
     REQUIRE(retryGroupBusy([&] { return f.g().enable(0,true); }).ok());
@@ -183,6 +190,51 @@ TEST_CASE("Group swaps, enables and clears work with autonomous loops and wrap e
     for(int i=0;i<252;++i) { REQUIRE(retryGroupBusy([&] { return f.g().clear(sub,0); }).ok()); }
     CHECK(f.g().info(sub,0)->epoch==0);
     f.c.stop();
+}
+TEST_CASE("The config side's claim waits for a holder and gives up on one that stays") {
+    std::atomic_flag owned=ATOMIC_FLAG_INIT;
+    core_os::Event wait;
+    std::atomic<bool> held{false},calling{false},released{false};
+    // Holds the flag until the caller is about to claim it, then lets go: a
+    // single attempt would be refused, the bounded wait takes it.
+    std::thread holder([&] {
+        CHECK_FALSE(owned.test_and_set(std::memory_order_acquire));
+        held.store(true);
+        while(!calling.load()) { std::this_thread::yield(); }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        released.store(true);
+        owned.clear(std::memory_order_release);
+    });
+    while(!held.load()) { std::this_thread::yield(); }
+    calling.store(true);
+    // A long bound here is only a hang guard (about 10 s).
+    CHECK(core::detail::claimWait(owned,wait,10000));
+    CHECK(released.load());
+    holder.join();
+    // A flag that stays held: give up after the bound, still held.
+    CHECK_FALSE(core::detail::claimWait(owned,wait,2));
+    CHECK(owned.test_and_set());
+}
+TEST_CASE("Group configure and clear wait out command frames that hold the slot") {
+    Groups f;f.startSlowLoops();
+    const core::Ref input{fx::kTypeId,0,fx::kVelocitySp};
+    std::atomic<bool> done{false};std::atomic<unsigned> frames{0};
+    // Every frame claims the slot, accepted or not (stale epochs included).
+    std::thread rx([&] {
+        const auto payload=frame(1,{testmod::f(6.F)});
+        while(!done.load()) { f.g().receiveCommand(0,payload,101);frames.fetch_add(1);std::this_thread::yield(); }
+    });
+    while(frames.load()==0) { std::this_thread::yield(); }
+    constexpr int kCycles=20;
+    for(int i=0;i<kCycles;++i) {
+        REQUIRE(retryGroupBusy([&] { return f.g().configure(cmd,0,0,1,{&input,1}); }).ok());
+        CHECK(f.g().info(cmd,0)->configured);
+        REQUIRE(retryGroupBusy([&] { return f.g().clear(cmd,0); }).ok());
+        CHECK_FALSE(f.g().info(cmd,0)->configured);
+    }
+    done.store(true);rx.join();f.c.stop();
+    // Each mutation applied exactly once; refusals changed nothing.
+    CHECK(f.g().info(cmd,0)->epoch==2*kCycles);
 }
 TEST_CASE("Group RX and telemetry slots remain coherent under concurrent use") {
     Groups f;
@@ -218,7 +270,9 @@ TEST_CASE("Subscription samples retain config and epoch coherence during concurr
     std::thread first(run,0),second(run,1);
     std::array<uint8_t,core::kGroupStreamBytes> bytes{};
     unsigned swaps=0,samples=0;
-    for(unsigned attempt=0;attempt<10000 && swaps<100;++attempt) {
+    // Hang guards only: the loop threads may wait long for the CPU.
+    const auto give_up=std::chrono::steady_clock::now()+std::chrono::seconds(20);
+    while(swaps<100 && std::chrono::steady_clock::now()<give_up) {
         const auto loop=static_cast<uint8_t>(swaps%2);
         const core::Ref signal{fx::kTypeId,loop,fx::kPosition};
         const auto status=f.g().configure(sub,0,loop,1,{&signal,1});
@@ -231,7 +285,7 @@ TEST_CASE("Subscription samples retain config and epoch coherence during concurr
         // a sample. Give the owning loop time to run before reconfiguring it
         // again; an immediate read can miss every sample on a CI scheduler.
         const auto epoch=f.g().info(sub,0)->epoch;
-        const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(100);
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
         bool sampled=false;
         do {
             if(const auto n=f.g().takeStream(0,bytes)) {

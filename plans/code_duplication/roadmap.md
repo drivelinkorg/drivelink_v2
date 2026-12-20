@@ -5,10 +5,11 @@ How the [design](design.md) gets built. The phase table is in
 each phase's progress, results and handoff in its PR description. Notes for
 a later phase go in that phase's section below.
 
-Only X1a and X1b are planned now. The reduction phases are planned after
-X1b has merged, from a deep run dispatched on `main` (D-16, design §11).
-X2's plan commit replaces the "X2 onwards" section below with one section
-per reduction phase.
+The reduction phases X2 to X9b were agreed while planning X2, from the
+first deep run on `main` (run 50289610627 on `01d386d`, tracking issue
+[#315](https://github.com/drivelinkorg/drivelink_v2/issues/315); D-16,
+D-32). Each owns an area, and the groups it owns follow the ownership rule
+in design §11 (D-33).
 
 When a phase starts, its detailed plan is made with the user and recorded
 once in `phase-<id>.md` in this folder, linked from its section here, in
@@ -57,57 +58,286 @@ Windows run in Part 2. No bench.
 
 ## X1b — Scheduled runs, tracking issue, MCP and skills
 
-**Scope:**
-- Settle the X1b facts in design §12.
-- Run the `nightly` and `deep` presets of `tools/dup.py` (built in X1a)
-  for real.
-- `.github/workflows/dup.yml` (design §8):
-  - nightly and weekly runs on `main`, plus `workflow_dispatch`;
-  - the nightly level (near-miss) and the deep level (semantic, with the
-    model cached, and `--history`);
-  - the HTML report and the reports as artifacts, and job summaries;
-  - the expired-temporary-entry list;
-  - the tracking-issue update on `main`, and a dry run on branches.
-- The jscpd MCP server in the repo's agent MCP configs (design §9).
-- jscpd's five agent skills, vendored from the 5.4.4 tag into
-  `.claude/skills/` with `.agents/skills/` stubs and the licence notice,
-  reviewed against the repo rules.
-- `docs/agent-workflow.md` and `/review-pr`:
-  - agents act on duplication only when CI flags it in their task;
-  - review reports new and newly accepted copies.
-- `docs/development.md`: the scheduled levels, the tracking issue, and how
-  to dispatch a deep run.
+**Plan:** [phase-x1b.md](phase-x1b.md).
 
-**Part 1 (cloud):** the workflow, configs, skills and docs.
+**Scope:**
+- Settle the X1b facts in design §12, and tune the near-miss and semantic
+  settings with the user (D-29).
+- `tools/dup.py`: the tuned `nightly` and `deep` presets, the model
+  download (D-28), jscpd's HTML report for those levels, co-change counts
+  (D-30), priority scores (D-31), the tracking-issue text (D-27), and the
+  `mcp` and `jscpd` subcommands (D-25).
+- `.github/workflows/dup.yml` (design §8): nightly and weekly on `main`,
+  `workflow_dispatch`, and pull requests changing the duplication tooling
+  (D-26); the model cache; artifacts and job summaries; the tracking-issue
+  update on `main` and a printed dry run elsewhere.
+- The MCP server in `.mcp.json` and in every other agent's project-level
+  MCP file (D-25).
+- All five jscpd skills, adapted, in `.claude/skills/` with
+  `.agents/skills/` stubs and jscpd's licence (D-24).
+- `docs/agent-workflow.md` and `/review-pr`: agents act on duplication only
+  when CI flags it in their task; review reports new and newly accepted
+  copies.
+- `docs/development.md`: the scheduled levels, the tracking issue, how to
+  dispatch a run, the MCP server and the passthrough.
+
+**Part 1 (cloud):** steps 1–9 of the plan, checked on Linux and by the
+`dup.yml` run on the PR.
 
 **Part 2 (PC):**
-- `python tools/dup.py nightly` and `deep` once on Windows;
-- the MCP server and the skills tried in a local Claude Code session;
-- dispatch `dup.yml` on the branch and check its artifacts and the issue
-  dry run.
+- `python tools/dup.py nightly` and `deep` once on Windows, the deep one
+  downloading the model;
+- the MCP server and a skill tried in a local Claude Code session;
+- after merge, one dispatch on `main` that creates the tracking issue.
 
 **Depends on:** X1a.
 
-**Gate:** `ci:full` (a new workflow). The Part 2 runs. No bench.
+**Gate:** the PR's affected jobs, the `dup.yml` run on the PR, and the
+Part 2 runs. No `ci:full`, no bench.
 
 ---
 
-## X2 onwards — Reductions, planned after X1b
+## Every reduction phase
 
-**Scope:** decided after X1b has merged. A deep run is dispatched on
-`main`, and X2's planning uses its report to agree the reduction phases
-with the user:
-- the areas, in priority order (cross-component first, then size,
-  production before tests);
-- which phases can run in parallel;
-- their sizes (about 4000 changed lines each at most), their parts and
-  their gates.
+These apply to X2 to X9b, on top of design §11 and the workflow's Extra
+rules:
+- **Done means no `existing` left** (D-32): every baseline group the phase
+  owns is removed, made smaller, or given a real category (design §6) and
+  its reason. The gate's summary shows the `existing` count falling.
+- **Reported groups** (D-34): every near-miss or semantic group the phase
+  owns that scores 5 or more in the latest deep report is reduced, or the
+  PR says why not.
+- **Ownership** (D-33, design §11): a group belongs to the earliest phase
+  among the areas of its non-test copies. A group of test copies only
+  goes with a component's phase when every copy is in that component's
+  own tests; otherwise to X9a or X9b. A phase reads the groups it owns
+  from the latest deep report's `dup-report.json`.
+- **Open PRs**: a phase leaves a group with a copy in files an open PR of
+  another initiative is changing to the next phase owning that area, and
+  says so in its PR.
+- **Parts** (D-15): Part 1 runs in a cloud session and needs nothing from
+  the user's PC. Part 2 exists only when the phase needs the PC: a Windows
+  run, a firmware size not measurable in the cloud, or the bench.
 
-X2's plan commit writes one section here per reduction phase and their
-rows in status.md, then plans X2 itself. Design §11 holds the rules every
-reduction phase follows.
+---
+
+## X2 — Host wire and library
+
+**Plan:** [phase-x2.md](phase-x2.md).
+
+**Area:** `protocol/`, `host/libdrivelink/`, `host/agent/`.
+
+**Scope:**
+- `tools/dup.py deep` says why the trend is missing (found while planning:
+  on Windows jscpd's `--history` can't check out commits holding
+  `guide/src/content/docs/concepts/aux.mdx`, a reserved name).
+- The groups it owns: about 124 inside the area (81 with production
+  copies) and about 25 shared with other areas; the drift groups in
+  `agent_wire.cpp` and `crc.cpp`.
+- `protocol/` is compiled into every firmware: its reductions keep the
+  wire bytes and show the firmware sizes before and after (D-35).
+
+**Part 1 (cloud):** steps 1–8 of the plan.
+
+**Part 2 (PC):** the ESP32-S3 sizes if the cloud couldn't measure them,
+the bench smoke (D-35), and the deep run on Windows.
 
 **Depends on:** X1b.
 
-**Gate:** set per phase in its section. Firmware reductions put their
-bench checks in Part 2.
+**Gate:** the affected checks; the size table and the bench steps by hand.
+
+---
+
+## X3 — Firmware components
+
+**Plan:** [phase-x3.md](phase-x3.md).
+
+**Area:** `firmware/components/*/` except `core_os/` (`core`, `mod_motor`,
+`mod_servo`, `mod_aux_link`, `diag`, `fw_update`, `link`, `mod_bus`, the
+other modules). About 120 groups. X4 owns the reset-line adapters (D-37).
+
+**Scope:** the `openLocal` and logic shells of `pwm_dir.cpp`,
+`quadrature.cpp` and `servo_pwm.cpp`; `mod_aux_link`'s
+`aux_controller.cpp` against `mod_motor`'s `controller.cpp`; the
+`aux_types.cpp` drift (0.90); the remaining `existing` entries.
+
+**Part 1 (cloud):** the reductions, native tests, and the H723 sizes
+(`setup_linux.sh arm`).
+
+**Part 2 (PC):** the ESP32-S3 sizes if not measured in the cloud, and the
+bare-board checks of the modules whose behaviour it could change
+(docs/bench.md).
+
+**Depends on:** X1b. Can run alongside X2 and X6. Copies in
+`aux_controller/` wait for aux 9b (#313) to merge.
+
+**Gate:** the affected checks; sizes and bench in Part 2.
+
+---
+
+## X4 — Board seams
+
+**Area:** `firmware/components/core_os/`, `firmware/platforms/esp_idf/`,
+`firmware/targets/esp32s3/`, and `aux_controller/` outside its tests.
+
+**Scope:** the highest-scoring groups of the first deep run:
+- `core_os`'s periodic task and task timer, repeated in the native,
+  `esp_idf` and `stm32` backends;
+- the `servo_hw` and `reset_line` module adapters;
+- the UART transports;
+- the targets' `app_descriptor.cpp`;
+- groups shared by `platforms/esp_idf` and `platforms/stm32`, which X4
+  owns as the earlier phase.
+
+**Part 1 (cloud):** the reductions and native tests.
+
+**Part 2 (PC):** sizes and the bare-board checks of both boards and the S3
+aux.
+
+**Depends on:** aux 9a (#312) and 9b (#313) merged; they move these files.
+
+**Gate:** the affected checks; sizes and bench in Part 2.
+
+**Notes from earlier phases:**
+- From X7 planning (D-44): X4 also owns two `existing` groups in
+  `tools/bench_fw.py`, at 349-359 ~ 469-479 and 611-615 ~ 860-864 on
+  `e55c552c`. Aux 9a (#312) changes those lines, so reduce or categorize
+  them once it has merged.
+
+---
+
+## X5 — STM32 platform and the H723 target
+
+**Area:** `firmware/platforms/stm32/`, `firmware/targets/stm32h723/`.
+
+**Scope:** the transfer and interrupt scaffolding shared by the I2C, SPI
+and USART drivers, and the target's own repeats. Hardware-mandated
+register sequences get that category (design §6).
+
+**Part 1 (cloud):** the reductions, native tests, H723 sizes.
+
+**Part 2 (PC):** the H723 bare-board checks of the drivers it touches.
+
+**Depends on:** aux 9a (#312) merged (it adds the F4 platform beside the
+H7 one); X4 for groups X4 owns.
+
+**Gate:** the affected checks; bench in Part 2.
+
+---
+
+## X6 — GUI
+
+**Plan:** [phase-x6.md](phase-x6.md).
+
+**Area:** `host/gui/`, its tests included. `host/gui/tests/` moved here
+from X9b by D-33, as X2 took `protocol/test/` and `host/agent/test/`
+(D-39).
+
+**Scope:** the backend's `connection_*.cpp`, `*_view.cpp`,
+`device_models.cpp` and `remote_model.cpp`; the list-model row classes
+and the subscription-slot lifecycle shared, rules unchanged (D-39); the
+QML repeats (plot panels in `TunePage.qml`, checkbox styles, popovers);
+style and theme; the GUI tests' shared setup. A before/after pixel diff of
+every scenario screenshot shows the GUI looks the same (D-40).
+
+**Part 1 (cloud):** everything; the host checks run on Linux and CI's
+MinGW job.
+
+**Part 2 (PC):** none (D-40).
+
+**Depends on:** X1b. Can run alongside X2 and X3.
+
+**Gate:** the affected checks; the pixel diff by hand.
+
+---
+
+## X7 — Host tools, generators and the guide's entries
+
+**Plan:** [phase-x7.md](phase-x7.md).
+
+**Area:** `host/ros/`, `host/cli/`, `host/vdev/`, `host/config_yaml/`,
+`hwcaps/`, `tools/` outside its tests, and `guide/`.
+
+**Scope:**
+- `tools/gen/gen.py` and `tools/hwcaps/gen.py` are one generator driver
+  written twice. It moves to a shared `tools/genlib/` package (D-42);
+- the hwcaps C++ lookup loops, which are compiled into every firmware
+  (D-43);
+- the guide's components: X7 makes these edits itself, and the rendered
+  HTML stays identical (D-41);
+- the remaining `existing` entries of the area, apart from the two
+  `tools/bench_fw.py` groups, which go to X4 (D-44).
+
+**Part 1 (cloud):** the reductions and tests, the guide HTML diff, and the
+image sizes (ESP32-S3, the S3 aux and the H723) before and after.
+
+**Part 2 (PC):** the unloaded layout bench cases if `hwcaps/` sources
+changed, and a Windows `doctor.py` run if the Windows setup or doctor code
+changed.
+
+**Depends on:** X2 (vdev and agent groups it owns). Coordinate `tools/`
+with HIL D and E.
+
+**Gate:** the affected checks; the guide diff, the sizes and Part 2 by
+hand.
+
+---
+
+## X8 — HIL fixture
+
+**Area:** `fixture/`.
+
+**Part 1 (cloud):** the reductions and the fixture build.
+
+**Part 2 (PC):** the fixture's HIL checks on the bench.
+
+**Depends on:** HIL D and E merged (they add the emulators and the bus
+tap to the fixture).
+
+**Gate:** the affected checks; bench in Part 2.
+
+---
+
+## X9a — Firmware and aux tests
+
+**Area:** `firmware/test/`, `aux_controller/test/`. About 240 groups.
+
+**Scope:** shared test support for the repeated arrange blocks, and test
+arrange categories (design §6) for what reads better inline.
+
+**Part 1 (cloud):** everything.
+
+**Part 2 (PC):** the one-time Windows native and aux native runs if test
+support moves.
+
+**Depends on:** X3 and X4; aux 9a and 9b merged.
+
+**Gate:** the affected checks.
+
+**Notes from earlier phases:**
+- From imu_i2c I0: imu_i2c I1 removes the `mod_imu_bno055` groups, and I1,
+  I3 and I4 rewrite `firmware/test/native/tests/test_imu_modules.cpp` and
+  `fake_imu_bus.cpp` (the register models move into the vdev simulation library in I4). Check
+  the IMU test groups against `main` before planning.
+
+---
+
+## X9b — Host and tool tests; the gate refuses `existing`
+
+**Area:** `host/test/`, `tools/tests/`, the other test folders no earlier
+phase owns. About 170 groups. `host/gui/tests/` went to X6 (D-39); a
+group of test copies spanning `host/gui/tests/` and other test folders
+stays here.
+
+**Scope:**
+- as X9a, for the host side;
+- once no `existing` entry is left, `tools/dup.py` refuses `existing`:
+  the gate fails on any such entry (D-32).
+
+**Part 1 (cloud):** everything.
+
+**Part 2 (PC):** the one-time Windows run of the changed `dup` check.
+
+**Depends on:** every other reduction phase; HIL D and E merged.
+
+**Gate:** the affected checks; the Windows run in Part 2.

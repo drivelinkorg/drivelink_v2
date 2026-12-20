@@ -8,6 +8,7 @@
 #include "core/instance.hpp"
 #include "core_os/native_diag.hpp"
 #include "core_test_modules.hpp"
+#include "instance_record.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
 
 using namespace testmod;
@@ -21,18 +22,8 @@ namespace codes = drivelink::protocol::defs::diag::codes;
 /// A record for fixture.full, as the core makes one (defaults in the shadow).
 std::unique_ptr<core::detail::InstanceRecord> makeRecord()
 {
-    auto r = std::make_unique<core::detail::InstanceRecord>();
-    r->desc = &fx::kDesc;
-    r->type_id = fx::kTypeId;
-    r->instance = 3;
-    r->loop = core::kFactoryControlLoop;
-    const size_t n = fx::kDesc.items.size();
-    r->bindings = std::make_unique<core::detail::Binding[]>(n);
-    r->shadow = std::make_unique<uint32_t[]>(n);
-    for (size_t i = 0; i < n; ++i) {
-        r->shadow[i] = fx::kDesc.items[i].kind == defs::ItemKind::Param ? fx::kDesc.items[i].default_bits : 0U;
-    }
-    return r;
+    static_assert(fx::kDesc.type_id == fx::kTypeId);
+    return test_record::make(fx::kDesc, 3);
 }
 
 } // namespace

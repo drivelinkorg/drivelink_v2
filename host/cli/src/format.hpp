@@ -4,6 +4,8 @@
 #include "drivelink/config.hpp"
 #include "drivelink/discovery.hpp"
 #include <nlohmann/json.hpp>
+#include <type_traits>
+#include <variant>
 namespace cli
 {
 using Json = nlohmann::json;
@@ -79,6 +81,14 @@ Json toJson(const discovery::FoundAgent &v);
 // "INSTANCE ADDRESS protocol N|? DriveLink VERSION|? HOST"
 std::string browseLine(const discovery::FoundAgent &v);
 Json valueJson(ValueType type, uint32_t bits);
+// A config scalar as JSON: null when unset (inline: the host tests build config_plan_report.cpp alone).
+inline Json scalarJson(const ConfigScalar &value)
+{
+    return std::visit([](const auto &scalar) -> Json {
+        if constexpr (std::is_same_v<std::decay_t<decltype(scalar)>, std::monostate>) { return nullptr; }
+        else { return scalar; }
+    }, value);
+}
 template<class T> Json toJson(const std::optional<T> &value) {
     return value ? toJson(*value) : Json(nullptr);
 }

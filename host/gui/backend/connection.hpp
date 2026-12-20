@@ -500,8 +500,10 @@ public:
     // service executor; `done` receives the error text (empty on success) on
     // the GUI thread. Returns false without a session.
     bool runOnDevice(std::function<void(Client &)> operation,std::function<void(QString)> done);
-private:
+    // The state the service executor shares with this window (defined in
+    // connection_internal.hpp); tests drive its subscription-slot rules.
     struct Context;
+private:
     // Remote mode (connection_remote.cpp).
     struct AgentTarget {QString address,endpoint,token,device;bool rememberToken=true;};
     std::optional<AgentTarget> m_agent; // set for a remote connection, kept for Retry
@@ -569,6 +571,10 @@ private:
     void otaStop(OtaJob::Phase phase,const QString &message);
     void otaInterrupted(const QString &why);
     QString firmwareActionBlocked() const;
+    // Confirm and Roll back: reports why not and returns false when no
+    // unconfirmed build may be chosen now; false without a report while an
+    // update is active.
+    bool unconfirmedBuildChoice();
     // Layout (connection_layout.cpp).
     LayoutTree m_layoutTree;
     ParamTable m_params,m_systemParams;
@@ -587,6 +593,8 @@ private:
     QHash<QString,QSet<QString>> m_changedParams;
     void rebuildLayout(bool metadata);
     void updateParams();
+    // The Param item a QML key names while the device is ready, with its ref; null otherwise.
+    const ModelItem *paramAt(const QString &itemKey,Ref &ref) const;
     void sendParam(const Ref &,uint32_t bits,const QString &text);
     void refreshConfig();
     void runLayoutOp(const QString &op,std::function<int(Client &)> work,std::function<QString(int)> done,
@@ -640,6 +648,12 @@ private:
     CommandView m_command;
     void configureCommands();
     void discardCommands(uint8_t type,uint8_t instance);
+    // Takes an instance this GUI commands off manual command (hold rule): its
+    // queued values are discarded and its group sends 0 for it until
+    // m_command.endWrite. False, doing nothing, when it is not commanded.
+    bool holdCommands(uint8_t type,uint8_t instance);
+    // This window's accepted ARM (m_armEpoch), 0 while it is not armed by it.
+    uint64_t ownArmEpoch() const {return m_ownArm && armState()==1?m_armEpoch:0;}
     // Tune (connection_tune.cpp): live gain writes and one run at a time.
     struct TuneRun {
         TuneView::RunSetup setup;
@@ -720,6 +734,7 @@ private:
     void holdUntilStopped(bool quiet=false);
     void pollTuneRelease();
     void syncLive();
+    bool subsMutable() const;
     void pollLive();
     void resetLive();
     QString actionCommon() const;

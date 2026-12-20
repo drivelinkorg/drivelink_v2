@@ -2,7 +2,8 @@
 // signals and diag codes, NRST, the rate-limited records, the paused-action
 // rule, and a simulated aux coming, going and losing exchanges. Ticks run
 // through Loop::runTick, so the real-time guard covers a real-time loop.
-// The clock is the real one: timeouts are waited out with short sleeps.
+// The clock is the real one: timeouts are waited out with short sleeps,
+// until what they lead to is seen, never for a fixed time.
 
 #include "doctest.h"
 
@@ -10,6 +11,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <functional>
 #include <thread>
 #include <vector>
 
@@ -29,7 +31,9 @@
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include "mod_aux_link/module.hpp"
 #include "mod_mock/modules.hpp"
+#include "aux_module_manual.hpp"
 #include "native_reset_line.hpp"
+#include "real_clock.hpp"
 
 namespace {
 
@@ -42,23 +46,6 @@ using mod_aux_link::LinkState;
 
 constexpr uint8_t kLink = la::kTypeId;
 constexpr uint8_t kBus = bs::kTypeId;
-
-struct Manual {
-    Manual()
-    {
-        core_os::native::setManualScheduling(true);
-        core_os::native::resetRecordedDiag();
-        core_os::native::resetBootInfo();
-        core_os::native::setFirmwareVersion({0, 7, 1});
-    }
-    ~Manual()
-    {
-        core_os::native::setManualScheduling(false);
-        core_os::native::resetRecordedDiag();
-        core_os::native::setFirmwareVersion({});
-    }
-};
-
 struct Options {
     bool realtime = false;
     uint8_t transport = 1; ///< bus.sim: 1 SPI, 2 I2C
@@ -145,14 +132,10 @@ struct Fixture {
         }
     }
 
-    /// Tick for `ms` of real time (a tick about every millisecond).
-    void tickFor(int ms)
+    /// Tick about every millisecond until `done` (real_clock::waitUntil): for what link.aux times on the real clock (its timeout).
+    bool tickUntilFor(const std::function<bool()> &done)
     {
-        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-        while (std::chrono::steady_clock::now() < until) {
-            tick();
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
+        return real_clock::waitUntil(done, [&] { tick(); });
     }
 
     bool tickUntil(LinkState state, int max_ticks = 600)
@@ -312,8 +295,7 @@ TEST_CASE("link.aux: an aux vanishing while armed disarms; LinkLost clears after
     f.tick();
     REQUIRE(f.set(kBus, bs::kPresentMask, 0).ok());
     // Lost cycles count until the effective timeout passes.
-    f.tickFor(80);
-    CHECK(f.c.armStatus() == core::ArmStatus::Fault);
+    REQUIRE(f.tickUntilFor([&] { return f.c.armStatus() == core::ArmStatus::Fault; }));
     CHECK(active(codes::kLinkDown));
     f.tick(2);
     // The core disarmed; the node saw it and cleared LinkLost, so the Fault
@@ -351,7 +333,9 @@ TEST_CASE("bus.sim: simChannel and setSimEncoder follow present_mask, from anoth
         CHECK_FALSE(mod_bus::sim::simChannel(1, 0, state)); // no node attached there
 
         // A plant thread reads and writes while the loop removes and boots
-        // the aux.
+        // the aux, concurrently with the set's tick and the ticks after it.
+        // Each step then waits for the plant's next calls, so they meet every
+        // state however late the scheduler starts or runs the thread.
         std::atomic<bool> stop{false};
         std::atomic<int> calls{0};
         std::thread plant([&] {
@@ -362,13 +346,16 @@ TEST_CASE("bus.sim: simChannel and setSimEncoder follow present_mask, from anoth
                 calls.fetch_add(1);
             }
         });
+        bool met_every_state = true;
         for (int i = 0; i < 20; ++i) {
             REQUIRE(f.set(kBus, bs::kPresentMask, (i % 2) != 0 ? 0xFFFFU : 0U).ok());
             f.tick(3);
+            const int before = calls.load();
+            met_every_state = met_every_state && real_clock::waitUntil([&] { return calls.load() > before; });
         }
         stop.store(true);
         plant.join();
-        CHECK(calls.load() > 0);
+        CHECK(met_every_state);
         REQUIRE(f.set(kBus, bs::kPresentMask, 0).ok());
         f.tick();
         CHECK_FALSE(mod_bus::sim::simChannel(0, 0, state));

@@ -9,12 +9,12 @@ import aux_smoke
 
 @pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev',))
 def test_aux_vdev(bench, vdev):
-    aux_smoke.run(bench.cli_path, vdev.endpoint, loop_rate=50)
+    aux_smoke.run(bench.cli_path, vdev.endpoint)
 
 
 @pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev',))
 def test_aux_closed_loop_vdev(bench, vdev):
-    aux_smoke.run_closed_loop(bench.cli_path, vdev.endpoint, loop_rate=50)
+    aux_smoke.run_closed_loop(bench.cli_path, vdev.endpoint)
 
 
 @pytest.mark.hil(

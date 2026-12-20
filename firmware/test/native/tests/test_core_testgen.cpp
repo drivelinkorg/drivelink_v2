@@ -225,13 +225,15 @@ TEST_CASE("Testgen terminal event cannot be replaced by a concurrent restart") {
     });
     bool valid=true;
     for (unsigned i=0; i<100; ++i) {
+        CAPTURE(i);
         uint32_t run=0;
         auto status=f.g().start(f.cfg,run);
-        if (!status.ok()) { valid=false; break; }
+        if (!status.ok()) { MESSAGE("start refused"); valid=false; break; }
         uint8_t loop=255; core::TestgenSnapshot s;
-        const auto deadline=core_os::nowUs()+1000000;
+        // A hang guard only: the writer thread may wait long for the CPU.
+        const auto deadline=core_os::nowUs()+10000000;
         while (!f.g().takeDone(loop,s) && core_os::nowUs()<deadline) { std::this_thread::yield(); }
-        if (loop!=0 || s.run!=run || s.reason!=Reason::Completed) { valid=false; break; }
+        if (loop!=0 || s.run!=run || s.reason!=Reason::Completed) { MESSAGE("terminal event"); valid=false; break; }
         // takeDone may observe the terminal mailbox just before live Done.
         core::TestgenSnapshot live;
         while ((!f.g().snapshot(0,live).ok() || live.state==State::Running) && core_os::nowUs()<deadline) {

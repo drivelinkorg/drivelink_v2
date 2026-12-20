@@ -7,6 +7,7 @@
 #include <limits>
 
 #include "drivelink/protocol/aux_link/cyclic.hpp"
+#include "noise.hpp"
 
 namespace al = drivelink::protocol::aux_link;
 
@@ -507,10 +508,7 @@ TEST_CASE("Aux cyclic: random bytes decode only as frames that re-encode exactly
     std::array<uint8_t, al::kMaxStateFrameBytes> buf{};
     uint32_t lcg = 99;
     for (int round = 0; round < 20000; ++round) {
-        for (auto &b : buf) {
-            lcg = lcg * 1664525U + 1013904223U;
-            b = static_cast<uint8_t>(lcg >> 24U);
-        }
+        fillNoise(buf, lcg);
         // Give the header a fair chance so the CRC and field checks run.
         buf[0] = al::kVersion;
         buf[1] = static_cast<uint8_t>((round % 2) != 0 ? al::Kind::CyclicReply : al::Kind::CyclicRequest);

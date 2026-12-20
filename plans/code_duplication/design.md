@@ -71,7 +71,9 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 - **Detection**: mode `weak` (whitespace and comments ignored);
   `ignoreIdentifiers: consistent` for renamed copies (a name must map to one
   name on the other side); minimum size 50 tokens and 5 lines (D-22, chosen
-  in X1a over 30 and 80 tokens on this repo's counts).
+  in X1a over 30 and 80 tokens on this repo's counts). The report levels
+  (D-29): similar functions at similarity 0.8 and 50 tokens or more, no gap
+  merging, and semantic copies at 0.6 across languages and 0.825 within one.
 - **Components**: `components.yaml` names the components, for example each
   `firmware/components/<name>`, `firmware/platforms/<name>`,
   `firmware/targets/<name>`, `host/<area>`, `protocol`, `aux_controller`,
@@ -87,8 +89,8 @@ Everything lives in `tools/dup/` and is driven by `tools/dup.py`:
 | Level | Runs | Clone kinds | Effect |
 |---|---|---|---|
 | PR gate | Every PR whose changes touch scanned code (`validate.py --affected`), and locally | Exact, renamed | Fails on a new or grown copy and on a stale baseline entry. SARIF annotations and a job summary |
-| Nightly | `main`, `dup.yml` | Adds near-miss: gapped copies (`maxGapLines`) and similar functions (`similarity`) | Reports only; lists expired temporary entries |
-| Deep | Weekly on `main`, or dispatched by anyone | Adds semantic (the embedding model, cached in CI) | Reports only, the trend over time, and an update to the tracking issue |
+| Nightly | `main`, `dup.yml` | Adds near-miss: similar functions (`similarity` 0.8, 50 tokens or more; D-29) | Reports only; lists expired temporary entries |
+| Deep | Weekly on `main`, or dispatched by anyone | Adds semantic (the embedding model, cached in CI; 0.6 across languages, 0.825 within one, D-29) | Reports only, the trend over time, a priority score per group (D-30, D-31), and an update to the tracking issue |
 
 `tools/dup.py gate | nightly | deep` runs a level locally with the same
 settings as CI; `tools/dup.py update` and `accept` change the baseline
@@ -186,7 +188,7 @@ CI artifacts.
   for details.
 - **For the user**:
   - SARIF annotations on the PR diff (GitHub code scanning; the repo is
-    public, so it is free);
+    public, so it is free), from the gate only (D-26);
   - a Markdown job summary per run: copies and duplicated percentage per
     component, and the change against the baseline or the last run;
   - jscpd's HTML report with side-by-side fragments (nightly and deep);
@@ -194,37 +196,81 @@ CI artifacts.
     (`--history`, deep run);
   - the tracking issue (§8).
 
-## 8. Scheduled runs (D-11)
+## 8. Scheduled runs (D-11, D-26, D-27, D-28)
 
-`.github/workflows/dup.yml` runs on GitHub-hosted runners: nightly and
-weekly on `main`, plus `workflow_dispatch` for anyone wanting a deep run
-now. It is separate from the monthly full CI run and the bench's
-self-hosted nightly. The deep run needs full git history for `--history`
-and caches the embedding model. Deep runs on `main` update one tracking
-issue with the human report: the summary table, the trend, the top
-cross-component copies and the expired temporary entries. A run on a
-branch only prints what it would post.
+`.github/workflows/dup.yml` runs on GitHub-hosted runners, separate from the
+monthly full CI run and the bench's self-hosted nightly:
 
-## 9. Agents (D-12, D-13)
+| Trigger | Levels | Issue |
+|---|---|---|
+| Nightly on `main` | nightly | rewrites its section |
+| Weekly on `main` | deep | rewrites its section |
+| `workflow_dispatch` (anyone, any branch) | the one chosen, deep by default | on `main` only; elsewhere printed |
+| Pull requests changing `dup.yml`, `tools/dup.py`, `tools/dup/jscpd.json`, `tools/dup/components.yaml` or `tools/tests/dup/` | nightly and deep | printed (a dry run) |
 
-- **MCP**: the jscpd MCP server (`jscpd --mcp <repo>`, over stdio) is
-  added to the repo's agent MCP configs (Claude Code's `.mcp.json`, and the
-  Codex and Antigravity equivalents where they exist). Its tools let an
-  agent check a snippet, list a file's copies or compare two folders.
+GitHub dispatches only workflows already on `main`, so the pull-request
+trigger is what tests a new or changed `dup.yml` before it merges (D-26).
+
+- **Reports**: each level's files (§7) and jscpd's HTML report are an
+  artifact, and `summary.md` is the job summary. These runs upload no SARIF
+  to code scanning: their copies are never gated and would stay open as
+  alerts (D-26).
+- **The model** (D-28): the deep level needs the 548 MB embedding model.
+  `tools/dup.py deep` downloads it when it is missing. CI caches
+  `JSCPD_CACHE_DIR` (the model and the vectors jscpd keeps per project)
+  keyed by the jscpd version: the model once per pin, the vectors after
+  every deep run. Without saved vectors a deep run embeds every function,
+  about 70 minutes on a hosted runner (§12), so the deep job's timeout is
+  120 minutes; with them it takes seconds. The nightly job restores the
+  vectors too, so GitHub never drops them as unused between weekly runs.
+- **History**: the deep level checks out full history for `--history` and
+  for the co-change counts (D-30). `git log -L` follows each copy's current
+  lines back through history; a group's count is the commits that changed
+  two or more of its copies, leaving out the commit that added each copy
+  (copies added together don't count) and counting copies that overlap in
+  one file as one. A shallow checkout gives no counts, and the reports say
+  so.
+- **The tracking issue** (D-27): one issue, found by a fixed label and
+  created when missing. Its body has a section per level, each rewritten by
+  that level's run on `main`:
+  - nightly: near-miss copies per component, the top near-miss groups and
+    the expired temporary entries;
+  - deep: the highest priority groups with their scores and reasons
+    (§11), semantic copies per component, the top cross-component copies
+    of every kind and the trend.
+
+  Body edits send no notification. A run adds a comment only when the
+  gate's counts or the expired list changed since the body it replaces.
+  `tools/dup.py` renders the issue text; the workflow posts it with `gh`.
+
+## 9. Agents (D-12, D-13, D-24, D-25)
+
+- **Finding jscpd**: `python tools/dup.py jscpd -- ARGS` runs the pinned
+  jscpd (found as in §2) with `tools/dup/jscpd.json` unless ARGS give a
+  config. Skills and docs use it instead of `npx jscpd` or a bare `jscpd`
+  (D-25).
+- **MCP**: `python tools/dup.py mcp` starts `jscpd --mcp` on the repo with
+  that config, over stdio, looking for the gate's kinds (exact, renamed)
+  unless a call names others. Its tools let an agent check a snippet, list
+  a file's copies or compare two folders. Claude Code's `.mcp.json` runs it,
+  and so does every other agent that reads a project-level MCP file; the
+  others get a line in `docs/development.md` (D-25).
 - **No pre-write rule**: nothing forces an agent to check before writing.
   During a task an agent acts on duplication only when CI flags it: a
   failing gate, or a finding on its own PR. `/review-pr` reports new and
-  newly accepted copies.
-- **Skills**: jscpd's published agent skills (`jscpd`, `dry-refactoring`,
+  newly accepted copies from the `baseline.yaml` diff.
+- **Skills** (D-24): all five jscpd skills (`jscpd`, `dry-refactoring`,
   `codebase-refactoring`, `compare-codebases`, `code-migration`) are copied
   from the jscpd 5.4.4 tag into `.claude/skills/`, with `.agents/skills/`
-  stubs. They are reviewed once against the repo rules; a skill that
-  conflicts is adapted, or dropped with the user's approval. They are
-  updated together with the jscpd pin.
+  stubs. Each is adapted: its commands go through `dup.py jscpd`, it is
+  checked against the repo rules, and a skill that edits code adds the
+  reduction rules (§11). A header names the source tag and the changes, and
+  jscpd's MIT licence goes with them. They are updated with the jscpd pin.
 
 ## 10. Phase parts (D-15)
 
-Every phase has two parts, both recorded in its plan and PR:
+Every phase has a Part 1 and, when it needs the user's PC, a Part 2, both
+recorded in its plan and PR (D-36 for the reduction phases):
 - **Part 1** holds what a cloud Claude Code session can do: code, Linux
   checks, docs, CI workflow changes.
 - **Part 2** holds what needs the user's PC: the one-time Windows run of
@@ -232,8 +278,8 @@ Every phase has two parts, both recorded in its plan and PR:
   server and skills in local agent sessions, and bench checks for firmware
   reductions.
 
-The PR stays a draft until Part 2 is done. A session on the PC resumes the
-phase from the first unticked step.
+A phase with a Part 2 keeps its PR a draft until Part 2 is done. A session
+on the PC resumes the phase from the first unticked step.
 
 ## 11. Reductions (D-16, D-17)
 
@@ -243,8 +289,31 @@ order, which can run in parallel, and sizes (about 4000 changed lines each
 at most). X2's plan commit writes them into the [roadmap](roadmap.md) and
 [status](status.md).
 
-- **Priority**: cross-component copies first, then the largest groups,
-  production before tests on a tie.
+- **Priority** (D-31): the deep level's score per copy group, highest
+  first; ties go to cross-component groups, then the larger copy. A group
+  scores for each signal it shows, and the reports list them as its
+  reasons:
+
+  | Signal | Detected by | Points |
+  |---|---|---:|
+  | Changed together | commits that changed two or more of its copies (`git log -L`, §8, D-30) | 1 each, up to 5 |
+  | Drift | a near-miss copy at similarity 0.80 to 0.99: one copy likely got a fix the other didn't | 2, or 3 at 0.90 and above |
+  | Repeated per board | copies under two or more `firmware/platforms/<p>/`, `firmware/targets/<t>/`, `aux_controller/targets/<t>/` or `.../backend/<b>/` folders (a platform and one of its own targets count as one): each new board adds one | 3 |
+  | Must stay in sync | non-test copies on the device (`firmware/`, `aux_controller/`) and the host or `protocol/`, or in two languages | 3 |
+  | Critical area | a copy under `critical` in `tools/dup/components.yaml` (the wire, boot and OTA, control loops) | 3 |
+  | Copy count | copies past two (overlapping copies in one file count once) | 1 each, up to 3 |
+  | Test gap | some non-test copies' files are included, imported, named (`test_<stem>` / `<stem>_test`), or paired via their own package header with a test, and others not | 2 |
+  | Test code only | every copy is under `test/` or `tests/`, or named `test_*` or `*_test.*` | halved |
+
+  The test gap is a proxy: a test that reaches a file through another
+  header doesn't count, so it can flag a gap that isn't there.
+- **Phases and ownership** (D-32, D-33): the phases X2 to X9b each own
+  an area ([roadmap](roadmap.md)). A copy group belongs to the earliest
+  phase among the areas of its non-test copies; a group of test copies only
+  goes with a component's phase when every copy is in that component's own
+  tests, else to X9a or X9b. A phase is done when no `existing` entry is
+  left among the groups it owns, and acts on its reported groups scoring 5
+  or more (D-34).
 - **Each reduction phase**:
   - moves the shared part to the narrowest common home: a helper in the
     component, a shared component, `protocol/`, or a test support library;
@@ -253,6 +322,25 @@ at most). X2's plan commit writes them into the [roadmap](roadmap.md) and
     or board memory without the user's approval;
   - shrinks the baseline in the same PR, and gives any
     `existing` entry it keeps a real category.
+
+X3 shares setup and pure logic in firmware components. The local and aux
+controllers keep their own live control and output paths. X4 owns the
+reset-line adapter group across the native, ESP32-S3 and STM32 backends
+(D-37). Known baseline groups can be classified through their category
+metadata. `dup.py` manages their keys, locations and membership (D-38).
+
+X6 owns `host/gui/` with its tests (D-33, D-39). It shares the GUI's
+list-model plumbing and subscription-slot lifecycle with every GUI rule
+unchanged, and a pixel diff of the scenario screenshots shows the GUI
+looks the same (D-40).
+
+X7 edits the guide's components itself, and their rendered HTML stays
+identical (D-41). The two generators share `tools/genlib/` (D-42). X7 may
+change hwcaps C++, which every firmware compiles, if it records the image
+sizes and runs the layout cases on the bench (D-43). An owned group whose
+lines an open PR of another initiative is changing goes to a later phase
+that waits for that PR. X7 sends its `tools/bench_fw.py` groups to X4 this
+way (D-44).
 
 ## 12. Facts
 
@@ -362,9 +450,88 @@ tree of three copies of one function, 2026-12-17):
 - **Minimum size**: 50 tokens and 5 lines (D-22). Pairs at 30, 50 and 80
   tokens: 4369, 1457 and 403 (14.5%, 5.8% and 2.1% of lines duplicated).
 
-**Open, for X1b**:
-- the run time and memory of the nightly and deep levels on a hosted
-  runner;
-- how the embedding model is cached;
-- the exact files and licence notices of the vendored skills;
-- which MCP config files Codex and Antigravity read.
+**Read while planning X1b** (jscpd's repository at the 5.4.4 tag,
+`skills/`, `docs/ai-ready.md`,
+`rust/crates/cpd-semantic/src/embed/cache.rs`, 2026-12-18):
+- Each skill is one `skills/<name>/SKILL.md` (115 to 276 lines). They call
+  `npx jscpd` with jscpd's defaults. `codebase-refactoring` also uses
+  `--health` and `--dead-code`; `compare-codebases` and `code-migration`
+  use `--compare` and the embedding model. The repository's licence is MIT
+  (`LICENSE` at its root).
+- jscpd keeps the model and its per-project vectors in `$JSCPD_CACHE_DIR`,
+  else the platform cache folder (`%LOCALAPPDATA%\jscpd\cache`,
+  `$XDG_CACHE_HOME/jscpd` or `~/.cache/jscpd`).
+- `jscpd --mcp PATHS` scans in the background as it starts; detection
+  options apply to the scan and to snippet checks, and `--kind` sets the
+  kinds a call gets when it names none. The server never downloads the
+  model; without it a semantic request reports `semantic` as unavailable.
+- The near-miss `ast` method leaves test files out.
+
+**Settled in X1b** (jscpd 5.4.4 from PyPI; locally on Linux x64 with 4
+cores and 15 GB, and on a GitHub `ubuntu-latest` runner with 4 cores, PR
+#310's first workflow run, 2026-12-18):
+- **Run time and memory.** Locally the gate takes 2.6 s (425 MB peak) and
+  the nightly level 4.6 s with its own gate pass. On the runner the model
+  download takes 4.5 s (523 MB on disk). A deep run with no saved vectors
+  embeds 6203 functions on the CPU: 68 min 43 s wall, about 2 cores busy,
+  1.5 GB peak. The same run with the vectors saved takes 5.3 s (541 MB),
+  and a semantic-only scan 2.7 s. The vectors take 19 MB. So the deep job
+  caches the model and the vectors, and its timeout covers a run without
+  them (120 min, §8).
+- **Near-miss copies** have kind `similar`, `method` `gap` or `ast` and a
+  `similarity` in the JSON report; SARIF names them `jscpd/similar-code`
+  (gap) and `jscpd/similar-function` (ast), with `jscpdCloneHash/v1` as for
+  the gate kinds. Semantic copies have kind `semantic` and a `similarity`;
+  `--semantic-threshold` (default 0.4125) applies across languages and
+  `--semantic-same-threshold` (default 0.6375, or the first plus 0.225)
+  within one, and `--semantic-scope` takes `all`, `same` or `cross`.
+- **Gap merging changes the gate kinds.** With `maxGapLines`, jscpd merges
+  neighbouring exact and renamed copies into one `similar` copy, so a
+  nightly or deep run that reads the gate kinds from its own scan saw 1136
+  groups and 137 stale entries where the gate sees 1263 and none. The
+  nightly and deep levels therefore read the gate kinds from a gate pass of
+  their own, then run the level's presets for the reported kinds.
+- **`--history`** adds a `history` list (commit, date, subject, clones,
+  percentage, per point) to the JSON report, a chart to the HTML report
+  and a table to the console. It writes no other file and needs full
+  history; 5 commits took 7.3 s and 836 MB.
+- **Co-change counts** (D-30): `git log -L` over each of the 2,822 copies
+  of 1,504 groups (gate, near-miss and semantic, 1,378 commits) took 38 s
+  with 4 processes in parallel. Leaving out each copy's first commit, 219
+  groups have a commit that changed two or more copies; the most is 8.
+- **Priority score** (D-31): the proposal's run over the same 1,504 groups
+  gave 7 scoring 8 or more, 64 scoring 5 to 7 and 431 scoring 1 to 4, with
+  749 of test code only. Scoring takes under a second after the counts.
+- **`jscpd --mcp` reads `--config` and `--kind`**, and answers MCP's
+  `initialize` and `tools/list` over stdio with the five tools above.
+- **Project MCP files**: Claude Code reads `.mcp.json`, Codex
+  `.codex/config.toml` (`[mcp_servers.<name>]`, only in a trusted project)
+  and Antigravity `.agents/plugins/<name>/mcp_config.json` (`mcpServers`,
+  paired with `plugin.json`; a loose `.agents/mcp_config.json` is ignored).
+- **`--ignore` on the command line replaces the config's whole ignore
+  list**, so a passthrough command that sets it scans vendored and
+  generated code again.
+- **Windows run (Part 2, 16 logical CPUs, 31.3 GB RAM, 2026-12-18):**
+  `nightly` takes 4.6 s; `deep` with an empty `%LOCALAPPDATA%\jscpd\cache`
+  downloads the model and finishes in 34 min 47 s (about half the 4-core
+  runner's 69 min embedding time); a warm `deep` run takes 159.7 s total
+  (`gate` 0.9 s, warm semantic scan 2.0 s, `--history-limit=30` 109.9 s,
+  co-change counts 37.6 s, scoring 0.6 s), with exact count parity against
+  Linux (1263 gate, 42 near-miss, 195 semantic). Upstream jscpd 5.4.4's
+  `--summary` prints `0.0%` in the per-file `dup%` column on Windows
+  (WSL/Linux prints real shares); `tools/dup.py`'s `summary.md` computes
+  per-component shares from normalized paths and matches Linux identically.
+
+**Checked while planning X2** (2026-12-18):
+- **The first deep run on `main`** (run 50289610627 on `01d386d`,
+  dispatched, no saved vectors) created the tracking issue
+  [#315](https://github.com/drivelinkorg/drivelink_v2/issues/315) with the
+  `duplication-report` label and the deep section (priorities, semantic
+  copies per component, the largest cross-component copies and a 31-commit
+  trend), as §8 describes. It found 1,263 gate groups (all `existing`,
+  7.8% of 231,993 scanned lines), 42 near-miss and 195 semantic groups.
+- **The trend fails on Windows.** jscpd's `--history` checks out older
+  commits, and Windows refuses `guide/src/content/docs/concepts/aux.mdx`
+  (`AUX` is a reserved device name; renamed in `67c5b017`), so `dup.py
+  deep` on Windows printed the error and wrote reports without a trend,
+  with nothing in the summary. X2 makes the summary say why.

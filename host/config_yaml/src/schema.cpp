@@ -77,17 +77,10 @@ void numericSchema(const EmitTree &out, Node node, const ItemDescriptor &item)
 {
     const bool gpio = flag(item, defs::ItemFlag::Gpio) || flag(item, defs::ItemFlag::HwUnit); // null names none
     const bool floating = item.value_type == ValueType::F32;
-    double min = 0;
-    double max = 0;
-    switch (item.value_type)
-    {
-    case ValueType::U8: max = gpio ? defs::kNoGpio - 1 : UINT8_MAX; break;
-    case ValueType::U16: max = UINT16_MAX; break;
-    case ValueType::U32: max = UINT32_MAX; break;
-    case ValueType::I32: min = INT32_MIN; max = INT32_MAX; break;
-    case ValueType::F32: max = std::numeric_limits<float>::max(); min = -max; break;
-    default: return;
-    }
+    const auto range = scalarRange(item.value_type, gpio);
+    if (!range) { return; }
+    double min = range->min;
+    double max = range->max;
     const auto descriptor_min = item.has_min ? bound(item, item.min_bits) : min;
     const auto descriptor_max = item.has_max ? bound(item, item.max_bits) : max;
     if (std::isfinite(descriptor_min)) { min = std::max(min, descriptor_min); }

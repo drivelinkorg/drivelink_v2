@@ -230,7 +230,9 @@ as the serial. A release package would have to opt into
 `DRIVELINK_H723_RELEASE_ARTIFACT`, which currently rejects distribution;
 `tools/package_h723.py` builds only the development package (D-105). See [the pid.codes terms](https://pid.codes/1209/0010/).
 
-The USB service task owns enumeration and serializes access to TinyUSB.
+The USB service task (the shared `stm32_usb` UsbCdc in
+`firmware/platforms/stm32/usb/`, with the H7 part in its `src/family/h7/`)
+owns enumeration and serializes access to TinyUSB.
 The USB lifecycle state machine (`stm32_usb::UsbLifecycle`) tracks
 `Unconfigured`, `Configuring`, `Active`, `Invalidated`, and `Restarting` states
 and observes events in both `OTG_HS_IRQHandler` and TinyUSB's
