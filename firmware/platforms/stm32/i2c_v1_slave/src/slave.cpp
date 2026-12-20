@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include "stm32_device.h"
+#include "stm32_gpio/irq_enable.hpp"
 #include "stm32_gpio/irq_mask.hpp"
 #include "stm32_i2c_slave/i2c_v1_bits.hpp"
 #include "stm32_i2c_slave/i2c_v1_regs.hpp"
@@ -27,14 +28,6 @@ constexpr uint8_t kMaxAddress = 0x77;
 volatile uint32_t &reg(uintptr_t address) { return *reinterpret_cast<volatile uint32_t *>(address); }
 
 regs::Regs &regsOf(const UnitInfo &u) { return *reinterpret_cast<regs::Regs *>(u.base); }
-
-void enableIrq(int16_t irq, uint8_t priority)
-{
-    const auto n = static_cast<IRQn_Type>(irq);
-    NVIC_SetPriority(n, priority);
-    NVIC_ClearPendingIRQ(n);
-    NVIC_EnableIRQ(n);
-}
 
 bool validBuffers(const Config &c)
 {
@@ -94,8 +87,8 @@ int Slave::open(const Config &config)
     stm32_gpio::setAlternate(config.sda, config.sda_af, stm32_gpio::Pull::None, stm32_gpio::Drive::OpenDrain);
 
     m_open = true;
-    enableIrq(u->ev_irq, kIrqPriority);
-    enableIrq(u->er_irq, kIrqPriority);
+    stm32_gpio::enableIrq(u->ev_irq, kIrqPriority);
+    stm32_gpio::enableIrq(u->er_irq, kIrqPriority);
     return 0;
 }
 

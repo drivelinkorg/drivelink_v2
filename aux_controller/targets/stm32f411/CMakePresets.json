@@ -6,10 +6,24 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "toolchainFile": "${sourceDir}/../../../firmware/platforms/stm32/cmake/arm-none-eabi.cmake",
-      "cacheVariables": { "DRIVELINK_F411_BENCH_STARTUP": "off" }
+      "cacheVariables": { "DRIVELINK_F411_BENCH_STARTUP": "off", "DRIVELINK_F411_LINK": "spi" }
+    },
+    {
+      "name": "f411-i2c",
+      "inherits": "f411",
+      "binaryDir": "${sourceDir}/build/i2c",
+      "cacheVariables": { "DRIVELINK_F411_LINK": "i2c" }
+    },
+    {
+      "name": "f411-i2c-100khz",
+      "inherits": "f411",
+      "binaryDir": "${sourceDir}/build/i2c-100khz",
+      "cacheVariables": { "DRIVELINK_F411_LINK": "i2c_100khz" }
     }
   ],
   "buildPresets": [
-    { "name": "f411", "configurePreset": "f411" }
+    { "name": "f411", "configurePreset": "f411" },
+    { "name": "f411-i2c", "configurePreset": "f411-i2c" },
+    { "name": "f411-i2c-100khz", "configurePreset": "f411-i2c-100khz" }
   ]
 }

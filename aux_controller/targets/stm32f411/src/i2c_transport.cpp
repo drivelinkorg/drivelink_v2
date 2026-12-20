@@ -13,25 +13,11 @@ namespace ac = drivelink::aux_common;
 std::array<std::array<uint8_t, I2cTransport::kBufferBytes>, 2> s_tx{};
 std::array<std::array<uint8_t, I2cTransport::kBufferBytes>, 2> s_rx{};
 
-/// The one transport the vector handlers serve (set by start()).
-std::atomic<I2cTransport *> s_active{nullptr};
-stm32_i2c_slave::Slave *s_driver = nullptr;
+using Active = ActiveDriver<stm32_i2c_slave::Slave>;
 
 int64_t nowUs() { return core_os::nowUs(); }
 
 } // namespace
-
-std::array<drivelink::aux_runtime::NamedCounter, I2cTransport::kCounters> I2cTransport::namedCounters() const
-{
-    using stm32_i2c_slave::Counter;
-    std::array<drivelink::aux_runtime::NamedCounter, kCounters> named{};
-    for (size_t i = 0; i < kDriverCounters; ++i) {
-        named[i] = {stm32_i2c_slave::kCounterNames[i], &m_driver.counter(static_cast<Counter>(i))};
-    }
-    named[kDriverCounters] = {"start_fallback", &m_start_fallback};
-    named[kDriverCounters + 1U] = {"reply_busy", &m_reply_busy};
-    return named;
-}
 
 void I2cTransport::requestReady(void *ctx)
 {
@@ -41,7 +27,7 @@ void I2cTransport::requestReady(void *ctx)
 core_os::Err I2cTransport::start(ac::LinkSlave &slave, drivelink::aux_runtime::Wake &wake)
 {
     const stm32_i2c_slave::UnitInfo *unit = stm32_i2c_slave::findUnit(m_pins.unit);
-    if (unit == nullptr || s_active.load(std::memory_order_acquire) != nullptr) {
+    if (unit == nullptr || !Active::claim(m_driver)) {
         return stm32_i2c_slave::kErrInvalidArg;
     }
     m_slave = &slave;
@@ -59,12 +45,9 @@ core_os::Err I2cTransport::start(ac::LinkSlave &slave, drivelink::aux_runtime::W
     config.now_us = nowUs;
     config.on_request = requestReady;
     config.ctx = this;
-    s_driver = &m_driver;
-    s_active.store(this, std::memory_order_release);
     const int err = m_driver.open(config);
     if (err != 0) {
-        s_active.store(nullptr, std::memory_order_release);
-        s_driver = nullptr;
+        Active::release();
         return err;
     }
     loadReply(); // the first reply turns I2C2 on
@@ -111,17 +94,10 @@ void I2cTransport::service(int64_t now_us)
 
 void I2cTransport::replyChanged(int64_t /*now_us*/) { loadReply(); }
 
-void I2cTransport::onIrq(void (stm32_i2c_slave::Slave::*entry)())
-{
-    if (s_driver != nullptr) {
-        (s_driver->*entry)();
-    }
-}
-
 } // namespace aux_f411
 
 // I2C2's vectors (startup.s names them weak).
-using aux_f411::I2cTransport;
+using I2cActive = aux_f411::ActiveDriver<stm32_i2c_slave::Slave>;
 using stm32_i2c_slave::Slave;
-extern "C" void I2C2_EV_IRQHandler() { I2cTransport::onIrq(&Slave::onEventInterrupt); }
-extern "C" void I2C2_ER_IRQHandler() { I2cTransport::onIrq(&Slave::onErrorInterrupt); }
+extern "C" void I2C2_EV_IRQHandler() { I2cActive::call(&Slave::onEventInterrupt); }
+extern "C" void I2C2_ER_IRQHandler() { I2cActive::call(&Slave::onErrorInterrupt); }

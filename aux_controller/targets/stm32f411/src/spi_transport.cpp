@@ -11,25 +11,11 @@ namespace {
 alignas(4) std::array<std::array<uint8_t, SpiTransport::kBufferBytes>, 2> s_tx{};
 alignas(4) std::array<std::array<uint8_t, SpiTransport::kBufferBytes>, 2> s_rx{};
 
-/// The one transport the vector handlers serve (set by start()).
-std::atomic<SpiTransport *> s_active{nullptr};
-stm32_spi_slave::Slave *s_driver = nullptr;
+using Active = ActiveDriver<stm32_spi_slave::Slave>;
 
 int64_t nowUs() { return core_os::nowUs(); }
 
 } // namespace
-
-std::array<drivelink::aux_runtime::NamedCounter, 8> SpiTransport::namedCounters() const
-{
-    using stm32_spi_slave::Counter;
-    std::array<drivelink::aux_runtime::NamedCounter, 8> named{};
-    for (size_t i = 0; i < stm32_spi_slave::kCounterNames.size(); ++i) {
-        named[i] = {stm32_spi_slave::kCounterNames[i], &m_driver.counter(static_cast<Counter>(i))};
-    }
-    named[6] = {"no_edge", &m_no_edge};
-    named[7] = {"reply_busy", &m_reply_busy};
-    return named;
-}
 
 void SpiTransport::frameReady(void *ctx)
 {
@@ -39,7 +25,7 @@ void SpiTransport::frameReady(void *ctx)
 core_os::Err SpiTransport::start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake)
 {
     const stm32_spi_slave::UnitInfo *unit = stm32_spi_slave::findUnit(m_pins.unit);
-    if (unit == nullptr || s_active.load(std::memory_order_acquire) != nullptr) {
+    if (unit == nullptr || !Active::claim(m_driver)) {
         return stm32_spi_slave::kErrInvalidArg;
     }
     m_slave = &slave;
@@ -57,12 +43,9 @@ core_os::Err SpiTransport::start(drivelink::aux_common::LinkSlave &slave, drivel
     config.now_us = nowUs;
     config.on_frame = frameReady;
     config.ctx = this;
-    s_driver = &m_driver;
-    s_active.store(this, std::memory_order_release);
     const int err = m_driver.open(config);
     if (err != 0) {
-        s_active.store(nullptr, std::memory_order_release);
-        s_driver = nullptr;
+        Active::release();
         return err;
     }
     loadReply(); // the first reply arms the slave
@@ -104,20 +87,13 @@ void SpiTransport::service(int64_t now_us)
 
 void SpiTransport::replyChanged(int64_t /*now_us*/) { loadReply(); }
 
-void SpiTransport::onIrq(void (stm32_spi_slave::Slave::*entry)())
-{
-    if (s_driver != nullptr) {
-        (s_driver->*entry)();
-    }
-}
-
 } // namespace aux_f411
 
 // SPI2's vectors (startup.s names them weak). Lines 10-15 share EXTI15_10;
 // only NSS (line 12) is enabled there.
-using aux_f411::SpiTransport;
+using SpiActive = aux_f411::ActiveDriver<stm32_spi_slave::Slave>;
 using stm32_spi_slave::Slave;
-extern "C" void EXTI15_10_IRQHandler() { SpiTransport::onIrq(&Slave::onNssInterrupt); }
-extern "C" void DMA1_Stream3_IRQHandler() { SpiTransport::onIrq(&Slave::onDmaInterrupt); }
-extern "C" void DMA1_Stream4_IRQHandler() { SpiTransport::onIrq(&Slave::onDmaInterrupt); }
-extern "C" void SPI2_IRQHandler() { SpiTransport::onIrq(&Slave::onSpiInterrupt); }
+extern "C" void EXTI15_10_IRQHandler() { SpiActive::call(&Slave::onNssInterrupt); }
+extern "C" void DMA1_Stream3_IRQHandler() { SpiActive::call(&Slave::onDmaInterrupt); }
+extern "C" void DMA1_Stream4_IRQHandler() { SpiActive::call(&Slave::onDmaInterrupt); }
+extern "C" void SPI2_IRQHandler() { SpiActive::call(&Slave::onSpiInterrupt); }

@@ -22,7 +22,7 @@ received requests.
   base, its RCC enable and reset bit and its event and error interrupts, and
   checks the register layout and bits against CMSIS at compile time. The
   target names it in `DRIVELINK_STM32_I2C_SLAVE_UNITS`; the F411 uses
-  `units_f411.cpp` (I2C1 to I2C3).
+  `units_f411.cpp` (I2C2).
 
 ## An exchange
 

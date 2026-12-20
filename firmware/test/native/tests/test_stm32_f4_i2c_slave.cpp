@@ -115,29 +115,26 @@ void setScl(bool high)
 
 Config config()
 {
-    Config c;
-    c.unit = &testUnit();
-    c.scl = {1, kSclPin};
-    c.sda = {1, 3};
-    c.scl_af = 4;
-    c.sda_af = 9;
-    c.address = kAddress;
-    c.pclk_hz = 48'000'000;
-    c.tx = {std::span<uint8_t>(tx0), std::span<uint8_t>(tx1)};
-    c.rx = {std::span<uint8_t>(rx0), std::span<uint8_t>(rx1)};
-    c.now_us = [] { return now; };
-    c.on_request = [](void *) { ++requests_woken; };
-    return c;
+    return Config{.unit = &testUnit(),
+                  .scl = {1, kSclPin},
+                  .sda = {1, 3},
+                  .scl_af = 4,
+                  .sda_af = 9,
+                  .address = kAddress,
+                  .pclk_hz = 48'000'000,
+                  .tx = {std::span<uint8_t>(tx0), std::span<uint8_t>(tx1)},
+                  .rx = {std::span<uint8_t>(rx0), std::span<uint8_t>(rx1)},
+                  .now_us = [] { return now; },
+                  .on_request = [](void *) { ++requests_woken; },
+                  .ctx = nullptr};
 }
-
-template <typename T> void clear(T &regs) { std::memset(const_cast<void *>(static_cast<const volatile void *>(&regs)), 0, sizeof regs); }
 
 struct Fixture {
     Fixture()
     {
         m = Model{};
-        clear(f4_shim::rcc);
-        for (auto &g : f4_shim::gpio) { clear(g); }
+        f4_shim::rcc = RCC_TypeDef{};
+        std::fill(std::begin(f4_shim::gpio), std::end(f4_shim::gpio), GPIO_TypeDef{});
         f4_shim::nvic_priority.clear();
         f4_shim::nvic_enabled.clear();
         now = 0;
@@ -258,6 +255,16 @@ struct Fixture {
     }
 
     uint32_t count(Counter c) const { return slave.counter(c).load(); }
+
+    /// The next handed request's bytes (taken and released).
+    std::vector<uint8_t> takenBytes()
+    {
+        Request request;
+        REQUIRE(slave.takeRequest(request));
+        std::vector<uint8_t> bytes(request.data.begin(), request.data.end());
+        slave.releaseRequest();
+        return bytes;
+    }
 
     Slave slave;
 };
@@ -467,9 +474,7 @@ TEST_CASE("i2c slave partial read: reset at the early NACK, the next read starts
     CHECK(m.got == std::vector<uint8_t>{1, 2});
     CHECK(fx.count(Counter::Partial) == 1U);
     CHECK(fx.count(Counter::Resets) == 1U);
-    Request req;
-    REQUIRE(fx.slave.takeRequest(req));
-    fx.slave.releaseRequest();
+    CHECK(fx.takenBytes() == std::vector<uint8_t>{0x20});
 
     fx.reply({9, 8, 7});
     fx.exchange({0x21}, 3, 1000);
@@ -502,8 +507,7 @@ TEST_CASE("i2c slave write-only transfer: reset at STOPF, nothing handed, the re
 
     fx.exchange({0x42}, 2, 500);
     CHECK(m.got == std::vector<uint8_t>{0x31, 0x32});
-    REQUIRE(fx.slave.takeRequest(req));
-    CHECK(std::vector<uint8_t>(req.data.begin(), req.data.end()) == std::vector<uint8_t>{0x42}); // the write-only bytes are gone
+    CHECK(fx.takenBytes() == std::vector<uint8_t>{0x42}); // the write-only bytes are gone
 }
 
 TEST_CASE("i2c slave bus errors on its transfer: counted, reset and recovered")
@@ -544,9 +548,7 @@ TEST_CASE("i2c slave reply committed between exchanges goes out next; the newest
     fx.reply({0x01});
     fx.exchange({0xF0}, 1, 0);
     CHECK(m.got == std::vector<uint8_t>{0x01});
-    Request req;
-    REQUIRE(fx.slave.takeRequest(req));
-    fx.slave.releaseRequest();
+    CHECK(fx.takenBytes() == std::vector<uint8_t>{0xF0});
     fx.reply({0x02});
     fx.reply({0x03}); // replaces the ready 0x02
     fx.exchange({0xF1}, 1, 1000);
@@ -563,9 +565,7 @@ TEST_CASE("i2c slave request too long or not taken: rx_overflow and rx_overrun")
     CHECK(fx.count(Counter::RxOverflow) == 2U);
     fx.exchange({0x11}, 1, 1000); // the first not taken yet: replaced
     CHECK(fx.count(Counter::RxOverrun) == 1U);
-    Request req;
-    REQUIRE(fx.slave.takeRequest(req));
-    CHECK(std::vector<uint8_t>(req.data.begin(), req.data.end()) == std::vector<uint8_t>{0x11});
+    CHECK(fx.takenBytes() == std::vector<uint8_t>{0x11});
 }
 
 TEST_CASE("i2c slave stuck bus: released after 20 ms of BUSY with no progress, not at 19 ms or with bytes moving")

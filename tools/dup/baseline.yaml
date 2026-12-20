@@ -124,19 +124,19 @@ groups:
     category: coincidental
     reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot, frees the old backend and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
   - kind: renamed
-    tokens: 73
+    tokens: 66
     places:
-      - {file: aux_controller/targets/esp32s3/boards/devkit.hpp, lines: [48, 63]}
-      - {file: aux_controller/targets/stm32f411/boards/blackpill.hpp, lines: [58, 73]}
+      - {file: aux_controller/targets/esp32s3/boards/devkit.hpp, lines: [49, 63]}
+      - {file: aux_controller/targets/stm32f411/boards/blackpill.hpp, lines: [63, 77]}
     keys:
-      - {key: "594810f63e96714b", places: [0, 1]}
+      - {key: "2af1a924a5cabd6a", places: [0, 1]}
     category: independent-implementation
     reason: "Each aux target's board files fill the common Board in the same shape with their own pins, node ids, hwcaps boards and limits (aux_controller 9c step 2 models the F411's on the S3's); the per-board values are what the tests check."
   - kind: renamed
     tokens: 76
     places:
       - {file: aux_controller/targets/esp32s3/boards/devkit.hpp, lines: [63, 69]}
-      - {file: aux_controller/targets/stm32f411/boards/blackpill.hpp, lines: [73, 79]}
+      - {file: aux_controller/targets/stm32f411/boards/blackpill.hpp, lines: [77, 83]}
     keys:
       - {key: "04cf8c3246ab2384", places: [0, 1]}
     category: independent-implementation
@@ -145,7 +145,7 @@ groups:
     tokens: 64
     places:
       - {file: aux_controller/targets/esp32s3/boards/devkit.hpp, lines: [78, 85]}
-      - {file: aux_controller/targets/stm32f411/boards/blackpill.hpp, lines: [87, 94]}
+      - {file: aux_controller/targets/stm32f411/boards/blackpill.hpp, lines: [91, 98]}
     keys:
       - {key: "38d1d5874c21940e", places: [0, 1]}
     category: independent-implementation
@@ -195,6 +195,60 @@ groups:
       - {key: "3c645d51ab6b0849", places: [0, 1]}
     category: independent-implementation
     reason: "Two BoardIo implementations: the F411's and the native tests' fake; the override list is the interface's."
+  - kind: renamed
+    tokens: 92
+    places:
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [14, 27]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [12, 25]}
+    keys:
+      - {key: "d4f9ef6ab85db3ef", places: [0, 1]}
+    category: independent-implementation
+    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
+  - kind: renamed
+    tokens: 115
+    places:
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [27, 39]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [25, 37]}
+    keys:
+      - {key: "9ce22ba21c02de3d", places: [0, 1]}
+    category: independent-implementation
+    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
+  - kind: renamed
+    tokens: 142
+    places:
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [42, 59]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [40, 57]}
+    keys:
+      - {key: "e2bd09c8cc5df48c", places: [0, 1]}
+    category: independent-implementation
+    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
+  - kind: renamed
+    tokens: 53
+    places:
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [59, 64]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [57, 62]}
+    keys:
+      - {key: "11d2c57344f39399", places: [0, 1]}
+    category: independent-implementation
+    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
+  - kind: renamed
+    tokens: 76
+    places:
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [93, 103]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [86, 97]}
+    keys:
+      - {key: "81d022e36b9c1256", places: [0, 1]}
+    category: independent-implementation
+    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
+  - kind: renamed
+    tokens: 76
+    places:
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.hpp, lines: [41, 49]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.hpp, lines: [41, 48]}
+    keys:
+      - {key: "c9185d7bb5037b1f", places: [0, 1]}
+    category: independent-implementation
+    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
   - kind: exact
     tokens: 76
     places:
@@ -480,7 +534,7 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: aux_controller/test/native/tests/test_f411_target.cpp, lines: [150, 155]}
+      - {file: aux_controller/test/native/tests/test_f411_target.cpp, lines: [151, 156]}
       - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [90, 95]}
     keys:
       - {key: "e45739f12ef65bef", places: [0, 1]}
@@ -2291,6 +2345,69 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
+    tokens: 73
+    places:
+      - {file: firmware/platforms/stm32/i2c_v1_slave/include/stm32_i2c_slave/slave.hpp, lines: [1, 32]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/include/stm32_spi_slave/slave.hpp, lines: [1, 32]}
+    keys:
+      - {key: "0e149a7541e9e0ae", places: [0, 1]}
+    category: independent-implementation
+    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+  - kind: renamed
+    tokens: 74
+    places:
+      - {file: firmware/platforms/stm32/i2c_v1_slave/include/stm32_i2c_slave/slave.hpp, lines: [58, 72]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/include/stm32_spi_slave/slave.hpp, lines: [69, 82]}
+    keys:
+      - {key: "6cc7cf2e45a10407", places: [0, 1]}
+    category: independent-implementation
+    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+  - kind: renamed
+    tokens: 74
+    places:
+      - {file: firmware/platforms/stm32/i2c_v1_slave/include/stm32_i2c_slave/slave.hpp, lines: [108, 134]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/include/stm32_spi_slave/slave.hpp, lines: [101, 129]}
+    keys:
+      - {key: "70b08667409b12e6", places: [0, 1]}
+    category: independent-implementation
+    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+  - kind: exact
+    tokens: 61
+    places:
+      - {file: firmware/platforms/stm32/i2c_v1_slave/include/stm32_i2c_slave/slave.hpp, lines: [188, 193]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/include/stm32_spi_slave/slave.hpp, lines: [174, 180]}
+    keys:
+      - {key: "780475d8d7b792ac", places: [0, 1]}
+    category: independent-implementation
+    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+  - kind: renamed
+    tokens: 102
+    places:
+      - {file: firmware/platforms/stm32/i2c_v1_slave/src/slave.cpp, lines: [77, 86]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [116, 123]}
+    keys:
+      - {key: "aca337fe7bfed43b", places: [0, 1]}
+    category: independent-implementation
+    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+  - kind: renamed
+    tokens: 101
+    places:
+      - {file: firmware/platforms/stm32/i2c_v1_slave/src/slave.cpp, lines: [120, 142]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [162, 183]}
+    keys:
+      - {key: "ed13add20bb608ab", places: [0, 1]}
+    category: independent-implementation
+    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+  - kind: renamed
+    tokens: 50
+    places:
+      - {file: firmware/platforms/stm32/i2c_v1_slave/src/slave.cpp, lines: [173, 187]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [233, 247]}
+    keys:
+      - {key: "9c781d32c7c1afd9", places: [0, 1]}
+    category: independent-implementation
+    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+  - kind: renamed
     tokens: 54
     places:
       - {file: firmware/platforms/stm32/i2c_v2/include/stm32_i2c/master.hpp, lines: [1, 30]}
@@ -2538,12 +2655,12 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 56
+    tokens: 53
     places:
-      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [77, 83]}
-      - {file: protocol/src/aux_link/cyclic.cpp, lines: [31, 37]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [71, 76]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [32, 37]}
     keys:
-      - {key: "fa8cdaa850f70115", places: [0, 1]}
+      - {key: "913e268ee9210061", places: [0, 1]}
     category: coincidental
     reason: "Unrelated validity checks that chain four calls with &&."
   - kind: renamed
@@ -3088,6 +3205,15 @@ groups:
       - {key: "ac40d209e557d084", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 108
+    places:
+      - {file: firmware/test/native/tests/stm32_i2c_v1_shim/stm32_i2c_slave/i2c_v1_regs.hpp, lines: [36, 44]}
+      - {file: firmware/test/native/tests/stm32_i2c_v1_shim/stm32_i2c_slave/i2c_v1_regs.hpp, lines: [37, 45]}
+    keys:
+      - {key: "6335ce5d41c75c3c", places: [0, 1]}
+    category: test-arrange
+    reason: "Register-model test arrangement: fixtures, peripheral model and per-case exchanges that read best spelled out."
   - kind: renamed
     tokens: 75
     places:
@@ -4551,15 +4677,6 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 70
-    places:
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [233, 246]}
-      - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [234, 247]}
-    keys:
-      - {key: "313b0fb237e2e6d9", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 84
     places:
       - {file: firmware/test/native/tests/test_stm32_boot.cpp, lines: [260, 266]}
@@ -4705,6 +4822,24 @@ groups:
       - {key: "6e0632f1545b3d44", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 72
+    places:
+      - {file: firmware/test/native/tests/test_stm32_f4_i2c_slave.cpp, lines: [280, 286]}
+      - {file: firmware/test/native/tests/test_stm32_f4_i2c_slave.cpp, lines: [281, 287]}
+    keys:
+      - {key: "cba2e1e83b928930", places: [0, 1]}
+    category: test-arrange
+    reason: "Register-model test arrangement: fixtures, peripheral model and per-case exchanges that read best spelled out."
+  - kind: renamed
+    tokens: 82
+    places:
+      - {file: firmware/test/native/tests/test_stm32_f4_i2c_slave.cpp, lines: [326, 333]}
+      - {file: firmware/test/native/tests/test_stm32_f4_i2c_slave.cpp, lines: [328, 334]}
+    keys:
+      - {key: "1eca5bc7aed5c567", places: [0, 1]}
+    category: test-arrange
+    reason: "Register-model test arrangement: fixtures, peripheral model and per-case exchanges that read best spelled out."
   - kind: renamed
     tokens: 160
     places:
@@ -9645,9 +9780,9 @@ groups:
     tokens: 80
     places:
       - {file: tools/bench_fw.py, lines: [350, 360]}
-      - {file: tools/bench_fw.py, lines: [474, 484]}
+      - {file: tools/bench_fw.py, lines: [476, 486]}
     keys:
-      - {key: "400464baf8e82a04", places: [0, 1]}
+      - {key: "555d9ac797348616", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -9782,7 +9917,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/test_bench_fw.py, lines: [39, 43]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1341, 1345]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1407, 1411]}
     keys:
       - {key: "c2637abbf6b66c4c", places: [0, 1]}
     category: existing

@@ -28,6 +28,7 @@
 #include "drivelink/aux_common/transfer.hpp"
 #include "drivelink/aux_runtime/transport.hpp"
 #include "stm32_i2c_slave/slave.hpp"
+#include "transport_glue.hpp"
 
 namespace aux_f411 {
 
@@ -39,33 +40,30 @@ public:
     /// `pclk_hz`: I2C2's APB1 clock (CR2.FREQ).
     I2cTransport(const I2cPins &pins, uint32_t pclk_hz) : m_pins(pins), m_pclk_hz(pclk_hz) {}
 
+    std::span<const drivelink::aux_runtime::NamedCounter> counters() const override { return m_named; }
     core_os::Err start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake) override;
+    /// Also the stuck-bus check (D-19), at every wake.
     void service(int64_t now_us) override;
     void replyChanged(int64_t now_us) override;
-    std::span<const drivelink::aux_runtime::NamedCounter> counters() const override { return m_named; }
-
-    /// The vector handlers' target (src/i2c_transport.cpp): one of the
-    /// driver's interrupt entries on the transport that started.
-    static void onIrq(void (stm32_i2c_slave::Slave::*entry)());
 
 private:
-    static constexpr size_t kDriverCounters = stm32_i2c_slave::kCounterNames.size();
-    static constexpr size_t kCounters = kDriverCounters + 2U;
-
-    void loadReply();
     static void requestReady(void *ctx);
+    void loadReply();
 
-    I2cPins m_pins;
-    uint32_t m_pclk_hz;
     drivelink::aux_common::LinkSlave *m_slave = nullptr;
     drivelink::aux_runtime::Wake *m_wake = nullptr;
+    I2cPins m_pins;
+    uint32_t m_pclk_hz;
     stm32_i2c_slave::Slave m_driver;
 
-    std::atomic<uint32_t> m_start_fallback{0};
     std::atomic<uint32_t> m_reply_busy{0};
+    std::atomic<uint32_t> m_start_fallback{0};
     /// The driver's counters in its order, then the transport's two.
-    std::array<drivelink::aux_runtime::NamedCounter, kCounters> m_named = namedCounters();
-    std::array<drivelink::aux_runtime::NamedCounter, kCounters> namedCounters() const;
+    std::array<drivelink::aux_runtime::NamedCounter, stm32_i2c_slave::kCounterNames.size() + 2U> m_named =
+        namedCounters<stm32_i2c_slave::Counter>(m_driver, stm32_i2c_slave::kCounterNames,
+                                                std::array<drivelink::aux_runtime::NamedCounter, 2>{
+                                                    {{"start_fallback", &m_start_fallback},
+                                                     {"reply_busy", &m_reply_busy}}});
 };
 
 } // namespace aux_f411

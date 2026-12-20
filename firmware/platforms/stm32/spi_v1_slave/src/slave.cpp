@@ -1,6 +1,7 @@
 #include "stm32_spi_slave/slave.hpp"
 
 #include "stm32_device.h"
+#include "stm32_gpio/irq_enable.hpp"
 #include "stm32_gpio/irq_mask.hpp"
 
 namespace stm32_spi_slave {
@@ -67,14 +68,6 @@ void streamOff(DMA_Stream_TypeDef *s)
     s->CR = s->CR & ~DMA_SxCR_EN;
     for (unsigned i = 0; i < kStreamOffSpins && (s->CR & DMA_SxCR_EN) != 0U; ++i) {
     }
-}
-
-void enableIrq(int16_t irq, uint8_t priority)
-{
-    const auto n = static_cast<IRQn_Type>(irq);
-    NVIC_SetPriority(n, priority);
-    NVIC_ClearPendingIRQ(n);
-    NVIC_EnableIRQ(n);
 }
 
 bool validPins(const Config &c)
@@ -159,10 +152,10 @@ int Slave::open(const Config &config)
     // runs the handler as soon as its line is enabled, and only an open
     // slave clears PR (a closed one would re-enter forever).
     m_open = true;
-    enableIrq(u->rx_irq, kErrorIrqPriority);
-    enableIrq(u->tx_irq, kErrorIrqPriority);
-    enableIrq(u->spi_irq, kErrorIrqPriority);
-    enableIrq(extiIrq(line), kNssIrqPriority);
+    stm32_gpio::enableIrq(u->rx_irq, kErrorIrqPriority);
+    stm32_gpio::enableIrq(u->tx_irq, kErrorIrqPriority);
+    stm32_gpio::enableIrq(u->spi_irq, kErrorIrqPriority);
+    stm32_gpio::enableIrq(extiIrq(line), kNssIrqPriority);
     return 0;
 }
 
