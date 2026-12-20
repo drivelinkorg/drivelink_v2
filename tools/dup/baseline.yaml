@@ -124,6 +124,15 @@ groups:
     category: coincidental
     reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot, frees the old backend and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
   - kind: renamed
+    tokens: 73
+    places:
+      - {file: aux_controller/targets/esp32s3/boards/devkit.hpp, lines: [48, 63]}
+      - {file: aux_controller/targets/stm32f411/boards/blackpill.hpp, lines: [58, 73]}
+    keys:
+      - {key: "594810f63e96714b", places: [0, 1]}
+    category: independent-implementation
+    reason: "Each aux target's board files fill the common Board in the same shape with their own pins, node ids, hwcaps boards and limits (aux_controller 9c step 2 models the F411's on the S3's); the per-board values are what the tests check."
+  - kind: renamed
     tokens: 76
     places:
       - {file: aux_controller/targets/esp32s3/boards/devkit.hpp, lines: [63, 69]}
@@ -2273,6 +2282,15 @@ groups:
     category: disproportionate-cost
     reason: "A five-line PRIMASK scope guard private to each driver; sharing it would add a cross-library header for one class."
   - kind: renamed
+    tokens: 55
+    places:
+      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [150, 159]}
+      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [23, 32]}
+    keys:
+      - {key: "c1719d213e7cdab7", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "A five-line PRIMASK scope guard private to each driver; sharing it would add a cross-library header for one class."
+  - kind: renamed
     tokens: 58
     places:
       - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [180, 184]}
@@ -3725,7 +3743,7 @@ groups:
     tokens: 101
     places:
       - {file: firmware/test/native/tests/test_core_ota.cpp, lines: [189, 193]}
-      - {file: host/test/test_ota.cpp, lines: [318, 322]}
+      - {file: host/test/test_ota.cpp, lines: [322, 326]}
     keys:
       - {key: "e3c36e00800ce320", places: [0, 1]}
     category: existing
@@ -7838,7 +7856,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [927, 934]}
+      - {file: host/test/aux_hil_bench.py, lines: [989, 996]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing
@@ -7920,8 +7938,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/bench/tests/test_inventory.py, lines: [198, 204]}
-      - {file: host/test/bench/tests/test_inventory.py, lines: [229, 236]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [230, 236]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [261, 268]}
     keys:
       - {key: "a14db3d61ad833f4", places: [0, 1]}
     category: existing
@@ -8741,20 +8759,11 @@ groups:
       - {key: "06555e876312a167", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: host/test/test_model.cpp, lines: [7, 16]}
-      - {file: host/test/test_ota.cpp, lines: [13, 21]}
-    keys:
-      - {key: "29fad525fba9520b", places: [0, 1]}
-    category: existing
-    reason: ""
   - kind: exact
     tokens: 127
     places:
-      - {file: host/test/test_ota.cpp, lines: [134, 138]}
-      - {file: host/test/test_ota.cpp, lines: [144, 149]}
+      - {file: host/test/test_ota.cpp, lines: [138, 142]}
+      - {file: host/test/test_ota.cpp, lines: [148, 153]}
     keys:
       - {key: "94c770e8aee06b32", places: [0, 1]}
     category: existing
@@ -8762,8 +8771,8 @@ groups:
   - kind: renamed
     tokens: 111
     places:
-      - {file: host/test/test_ota.cpp, lines: [136, 140]}
-      - {file: host/test/test_ota.cpp, lines: [392, 396]}
+      - {file: host/test/test_ota.cpp, lines: [140, 144]}
+      - {file: host/test/test_ota.cpp, lines: [396, 400]}
     keys:
       - {key: "10842d861074ca48", places: [0, 1]}
     category: existing
@@ -8771,8 +8780,8 @@ groups:
   - kind: exact
     tokens: 66
     places:
-      - {file: host/test/test_ota.cpp, lines: [150, 155]}
-      - {file: host/test/test_ota.cpp, lines: [190, 195]}
+      - {file: host/test/test_ota.cpp, lines: [154, 159]}
+      - {file: host/test/test_ota.cpp, lines: [194, 199]}
     keys:
       - {key: "f6be4d0119d97879", places: [0, 1]}
     category: existing
@@ -8780,8 +8789,8 @@ groups:
   - kind: renamed
     tokens: 149
     places:
-      - {file: host/test/test_ota.cpp, lines: [162, 169]}
-      - {file: host/test/test_ota.cpp, lines: [182, 189]}
+      - {file: host/test/test_ota.cpp, lines: [166, 173]}
+      - {file: host/test/test_ota.cpp, lines: [186, 193]}
     keys:
       - {key: "417b59a4cac95597", places: [0, 1]}
     category: existing
@@ -8789,8 +8798,8 @@ groups:
   - kind: renamed
     tokens: 86
     places:
-      - {file: host/test/test_ota.cpp, lines: [243, 247]}
-      - {file: host/test/test_ota.cpp, lines: [407, 411]}
+      - {file: host/test/test_ota.cpp, lines: [247, 251]}
+      - {file: host/test/test_ota.cpp, lines: [411, 415]}
     keys:
       - {key: "2a4991e652450902", places: [0, 1]}
     category: existing
@@ -8798,8 +8807,8 @@ groups:
   - kind: renamed
     tokens: 117
     places:
-      - {file: host/test/test_ota.cpp, lines: [276, 281]}
-      - {file: host/test/test_ota.cpp, lines: [298, 302]}
+      - {file: host/test/test_ota.cpp, lines: [280, 285]}
+      - {file: host/test/test_ota.cpp, lines: [302, 306]}
     keys:
       - {key: "cb0a4857b489309b", places: [0, 1]}
     category: existing
@@ -8807,8 +8816,8 @@ groups:
   - kind: exact
     tokens: 115
     places:
-      - {file: host/test/test_ota.cpp, lines: [300, 307]}
-      - {file: host/test/test_ota.cpp, lines: [338, 348]}
+      - {file: host/test/test_ota.cpp, lines: [304, 311]}
+      - {file: host/test/test_ota.cpp, lines: [342, 352]}
     keys:
       - {key: "da56f7f848f0b6bf", places: [0, 1]}
     category: existing
@@ -9951,7 +9960,7 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [240, 248]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [262, 270]}
       - {file: tools/validation/checks.py, lines: [33, 42]}
     keys:
       - {key: "38d517e7ba03adf4", places: [0, 1]}
@@ -9960,8 +9969,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [499, 503]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [525, 529]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [521, 525]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [547, 551]}
     keys:
       - {key: "9bd6af1e28497d55", places: [0, 1]}
     category: existing

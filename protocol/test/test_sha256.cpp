@@ -54,12 +54,12 @@ TEST_CASE("app descriptor is unique and wholly contained in the first 4 KiB") {
 }
 
 TEST_CASE("app descriptor format 2 carries a NUL-padded image name") {
-    const auto image=otaFixture(4096,1,1,0xBAD5DBE9,"esp32s3-r8-xip");
+    const auto image=otaFixture(4096,1,1,kOtaFixtureHwcapsHash,"esp32s3-r8-xip");
     const auto bytes=std::span(image).subspan(288,p::kAppDescriptorBytes);
     p::AppDescriptor desc;
     REQUIRE(p::readAppDescriptor(bytes,desc));
     CHECK(desc.imageName()=="esp32s3-r8-xip");
-    const auto full=otaFixture(4096,1,1,0xBAD5DBE9,"0123456789abcdef");
+    const auto full=otaFixture(4096,1,1,kOtaFixtureHwcapsHash,"0123456789abcdef");
     CHECK(p::readAppDescriptor(std::span(full).subspan(288,104),desc));
     CHECK(desc.imageName()=="0123456789abcdef");
     auto change=[&](size_t offset,uint8_t value) {
