@@ -6,6 +6,7 @@ import argparse
 import pytest
 
 from bench import as_endpoint
+from motor_smoke import VDEV_LOOP_HZ
 import servo_smoke
 
 
@@ -22,7 +23,7 @@ def test_servo_vdev(bench, vdev, evidence):
         pwm_freq=50,
         min_us=1000,
         max_us=2000,
-        loop_rate=50,
+        loop_rate=VDEV_LOOP_HZ,
         pool_check=True,
         report=str(evidence.path('servo_vdev.json')),
         stack_wait=0.0,

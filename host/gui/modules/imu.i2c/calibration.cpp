@@ -135,7 +135,7 @@ std::expected<ParsedFile,QString> parseFile(const QString &text,const Target &ta
     }
     const auto model=data.value(QLatin1String("model"));
     if(!model.isUndefined() && model.toString()!=QLatin1String(kBno055)) {
-        const auto shown=model.isString()?model.toString():QStringLiteral("(not a name)");
+        const auto shown=model.isString() && !model.toString().isEmpty()?model.toString():QStringLiteral("(not a name)");
         return std::unexpected(QStringLiteral("The file is for model %1; this instance is model %2").arg(shown,QLatin1String(kBno055)));
     }
     const auto invalid=[](const QString &why) {return std::unexpected(QStringLiteral("Incomplete or invalid calibration: ")+why);};

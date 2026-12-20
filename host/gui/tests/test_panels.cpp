@@ -192,6 +192,7 @@ private slots:
         QCOMPARE(refuse([](QJsonObject &o){o["type"]="imu.mock";}),QString("The file is for imu.mock; this instance is imu.i2c"));
         QCOMPARE(refuse([](QJsonObject &o){o["model"]="mpu6050";}),QString("The file is for model mpu6050; this instance is model bno055"));
         QCOMPARE(refuse([](QJsonObject &o){o["model"]=3;}),QString("The file is for model (not a name); this instance is model bno055"));
+        QCOMPARE(refuse([](QJsonObject &o){o["model"]="";}),QString("The file is for model (not a name); this instance is model bno055"));
         QCOMPARE(refuse([](QJsonObject &o){o.remove("mag");}),QString("Incomplete or invalid calibration: mag is missing"));
         QCOMPARE(refuse([](QJsonObject &o){auto g=o["gyro"].toObject();g.remove("y");o["gyro"]=g;}),
                  QString("Incomplete or invalid calibration: gyro.y is missing"));

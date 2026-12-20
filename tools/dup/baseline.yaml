@@ -6877,7 +6877,7 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [1565, 1576]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1943, 1953]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [949, 965]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [542, 556]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [543, 557]}
     keys:
       - {key: "414a9d25b4eef7ad", places: [0, 2]}
       - {key: "92db9ab04b64bcc0", places: [0, 3]}
@@ -6909,7 +6909,7 @@ groups:
     tokens: 55
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1520, 1525]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [552, 557]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [553, 558]}
     keys:
       - {key: "1019ab772b8a6449", places: [0, 1]}
     category: test-arrange

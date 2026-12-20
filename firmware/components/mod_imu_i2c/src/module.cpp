@@ -80,7 +80,8 @@ public:
             applyAxisDivisors(kDivisors, m_divisors, sample);
             sample.temperature = static_cast<int32_t>(std::lround(
                 static_cast<float>(sample.temperature) / m_temperature_scale));
-            m_state.publish(sample, sample_us);
+            m_state.sample = sample;
+            status.publish(m_model->sampling(), status.available, sample_us);
             SampleStatus::readSucceeded(codes::kReadFailed, m_instance);
         }
     }
