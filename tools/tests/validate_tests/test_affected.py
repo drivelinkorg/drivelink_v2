@@ -18,6 +18,8 @@ class AffectedTest(unittest.TestCase):
     AUX_MOTOR_FILES = ('firmware/components/cascade/src/cascade.cpp',
                        'firmware/components/pid/include/pid_kernel.hpp',
                        'firmware/components/velocity_estimator/src/velocity_estimator.cpp')
+    AUX_SEAM_FILES = ('firmware/components/mod_motor/include/mod_motor/hardware.hpp',
+                      'firmware/components/core_os/include/core_os/types.hpp')
     FILES = ('firmware/targets/esp32s3/main/app.cpp', 'firmware/components/core/core.cpp', 'protocol/frame.h',
              'firmware/targets/esp32s3/notices/notices.json', 'firmware/targets/esp32s3/partitions.csv',
              'firmware/test/uart_comm/main/test_uart_comm_main.cpp',
@@ -29,6 +31,8 @@ class AffectedTest(unittest.TestCase):
              'README.md', 'host/test/installed_packages_smoke.py',
              'aux_controller/common/src/channel_bank.cpp', 'aux_controller/test/native/test_x.cpp',
              'aux_controller/test/support/src/fake_bus.cpp', 'aux_controller/targets/esp32s3/main/app_main.cpp',
+             'aux_controller/runtime/src/link_runner.cpp',
+             'firmware/platforms/esp_idf/module_seams/CMakeLists.txt',
              'firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp', 'firmware/components/core/src/core.cpp',
              'firmware/components/core_os/include/core_os/clock.hpp', 'hwcaps/src/checker.cpp',
              'hwcaps/defs/boards/esp32s3_devkit.yaml',
@@ -44,7 +48,7 @@ class AffectedTest(unittest.TestCase):
              'aux_controller/targets/stm32f411/notices/notices.json',
              'firmware/components/mod_aux_link/include/mod_aux_link/reset_line.hpp',
              'vendor/stm32h7xx_hal_driver/Src/stm32h7xx_ll_rcc.c',
-             *AUX_MOTOR_FILES)
+             *AUX_MOTOR_FILES, *AUX_SEAM_FILES)
     EVERYTHING = [check.name for check in checks.CHECKS]
 
     @classmethod
@@ -273,7 +277,7 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('fw-s3', selected_checks)
 
     def test_motor_control_dependencies_select_both_aux_checks(self):
-        for path in self.AUX_MOTOR_FILES:
+        for path in self.AUX_MOTOR_FILES + self.AUX_SEAM_FILES:
             with self.subTest(path=path):
                 self.git('switch', '--detach', 'base')
                 selected_checks, jobs, _ = self.change(path)
@@ -281,6 +285,26 @@ class AffectedTest(unittest.TestCase):
                 self.assertIn('aux-s3', selected_checks)
                 self.assertTrue(jobs['native-tests'])
                 self.assertTrue(jobs['aux-s3'])
+
+    def test_aux_runtime_selects_both_aux_checks(self):
+        # The S3 aux builds the runtime; aux-native tests its pure parts.
+        selected_checks, jobs, _ = self.change('aux_controller/runtime/src/link_runner.cpp')
+        self.assertEqual(selected_checks, ['gen', 'dup', 'aux-native', 'aux-s3'])
+        self.assertTrue(jobs['aux-s3'])
+
+    def test_seam_headers_also_select_the_main_s3_build(self):
+        # The runtime's SeamHal builds against the seam headers and core_os types (AUX_SEAM_FILES).
+        for path in self.AUX_SEAM_FILES:
+            with self.subTest(path=path):
+                self.git('switch', '--detach', 'base')
+                selected_checks, _, _ = self.change(path)
+                self.assertIn('fw-s3', selected_checks)
+
+    def test_seam_component_selects_the_s3_builds(self):
+        selected_checks, _, _ = self.change('firmware/platforms/esp_idf/module_seams/CMakeLists.txt')
+        self.assertIn('aux-s3', selected_checks)
+        self.assertIn('fw-s3', selected_checks)
+        self.assertNotIn('aux-native', selected_checks)
 
     def test_clock_header_selects_the_aux_s3_build(self):
         selected_checks, jobs, _ = self.change('firmware/components/core_os/include/core_os/clock.hpp')

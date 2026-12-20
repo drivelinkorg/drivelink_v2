@@ -25,8 +25,11 @@ add_subdirectory(${REPO_DIR}/hwcaps ${CMAKE_CURRENT_BINARY_DIR}/hwcaps)
 target_compile_options(drivelink_hwcaps PRIVATE -Werror -pedantic-errors)
 add_subdirectory(${REPO_DIR}/aux_controller/common ${CMAKE_CURRENT_BINARY_DIR}/common)
 target_compile_options(drivelink_aux_common PRIVATE -Werror)
+add_subdirectory(${REPO_DIR}/aux_controller/runtime ${CMAKE_CURRENT_BINARY_DIR}/runtime)
+target_compile_options(drivelink_aux_runtime PRIVATE -Werror)
 add_subdirectory(${REPO_DIR}/aux_controller/test/support ${CMAKE_CURRENT_BINARY_DIR}/support)
 target_compile_options(drivelink_aux_test_support PRIVATE -Werror)
+target_compile_options(drivelink_aux_seam_fakes PRIVATE -Werror)
 
 add_executable(aux_native_tests
     tests/test_main.cpp
@@ -36,6 +39,13 @@ add_executable(aux_native_tests
     tests/test_channel_bank.cpp
     tests/test_link_slave.cpp
     tests/test_conformance.cpp
+    tests/test_identity.cpp
+    tests/test_control_timer.cpp
+    tests/test_exchange_start.cpp
+    tests/test_hal_math.cpp
+    tests/test_runtime_stats.cpp
+    tests/test_runtime_schedule.cpp
+    tests/test_seam_hal.cpp
     tests/test_s3_target.cpp
     tests/test_f411_target.cpp
 )
@@ -50,7 +60,7 @@ target_include_directories(aux_native_tests PRIVATE
     ${REPO_DIR}/aux_controller/targets/stm32f411/include
     ${REPO_DIR}/firmware/platforms/stm32/boot/include
 )
-target_link_libraries(aux_native_tests PRIVATE drivelink::aux_test_support drivelink::hwcaps)
+target_link_libraries(aux_native_tests PRIVATE drivelink::aux_test_support drivelink::aux_seam_fakes drivelink::aux_runtime drivelink::hwcaps)
 target_compile_options(aux_native_tests PRIVATE -Wall -Wextra -Werror)
 
 enable_testing()

@@ -10,7 +10,7 @@
 //   clocks less ends the transfer early (CS rises).
 // - The exchange start is NSS falling: a GPIO interrupt on CS logs every
 //   edge in a ring; the exchange that ended at the post-transaction callback
-//   started at the latest edge at or before it (aux_s3/exchange_start.hpp).
+//   started at the latest edge at or before it (aux_common/exchange_start.hpp).
 // - After a transfer the link task hands the RX bytes to LinkSlave and
 //   queues the next reply. The master must not clock the next exchange
 //   before that (about 18 µs after CS rises plus the reply build, design
@@ -26,19 +26,21 @@
 #include "aux_s3/s3_board.hpp"
 #include "driver/spi_slave.h"
 #include "freertos/FreeRTOS.h"
-#include "transport.hpp"
+#include "core_os/types.hpp"
+#include "drivelink/aux_runtime/port.hpp"
+#include "drivelink/aux_runtime/transport.hpp"
 
 namespace aux_s3 {
 
-class SpiSlave final : public Transport {
+class SpiSlave final : public drivelink::aux_runtime::Transport {
 public:
     explicit SpiSlave(const SpiPins &pins) : m_pins(pins) {}
     ~SpiSlave() override;
 
-    esp_err_t start(drivelink::aux_common::LinkSlave &slave, Wake &wake) override;
+    core_os::Err start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake) override;
     void service(int64_t now_us) override;
     void replyChanged(int64_t now_us) override;
-    std::span<const NamedCounter> counters() const override { return m_named; }
+    std::span<const drivelink::aux_runtime::NamedCounter> counters() const override { return m_named; }
 
 private:
     static constexpr size_t kBufferBytes = drivelink::aux_common::kMaxTransferBytes;
@@ -62,7 +64,7 @@ private:
 
     SpiPins m_pins;
     drivelink::aux_common::LinkSlave *m_slave = nullptr;
-    Wake *m_wake = nullptr;
+    drivelink::aux_runtime::Wake *m_wake = nullptr;
     std::array<Slot, kSlots> m_slots{};
     uint32_t m_next_slot = 0;
     bool m_bus_ready = false;
@@ -71,7 +73,7 @@ private:
 
     // NSS edges, written by the GPIO ISR (on core 0, where app_main installed
     // the GPIO interrupt service) under m_edge_lock.
-    portMUX_TYPE m_edge_lock = portMUX_INITIALIZER_UNLOCKED;
+    drivelink::aux_runtime::CriticalSection m_edge_lock;
     std::array<int64_t, kEdgeRing> m_edges{};
     uint32_t m_edge_count = 0;
 
@@ -80,7 +82,7 @@ private:
     std::atomic<uint32_t> m_queue_errors{0};
     std::atomic<uint32_t> m_stale_replies{0};
     std::atomic<uint32_t> m_nss_falls{0};
-    std::array<NamedCounter, 5> m_named{{
+    std::array<drivelink::aux_runtime::NamedCounter, 5> m_named{{
         {"transfers", &m_transfers},
         {"nss_falls", &m_nss_falls},
         {"no_edge", &m_no_edge},
