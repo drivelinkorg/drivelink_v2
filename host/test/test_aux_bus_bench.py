@@ -28,7 +28,7 @@ def h723_inventory(directory):
 class H723Cli(BenchCli):
     def __call__(self, op, *args):
         if op == 'types':
-            return [*super().__call__(op, *args), {'type': bench.IMU, 'name': 'imu.bno055'}]
+            return [*super().__call__(op, *args), {'type': bench.IMU, 'name': 'imu.i2c'}]
         return super().__call__(op, *args)
 
 

@@ -1557,14 +1557,14 @@ groups:
       - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [366, 376]}
       - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [168, 178]}
     keys:
-      - {key: "a6a5c32cf61de526", places: [0, 1]}
+      - {key: "dc30878e597b8c18", places: [0, 1]}
     category: coincidental
     reason: "SPI and I2C use different pins, validation, startup stages, controller resources and module descriptors."
   - kind: renamed
     tokens: 100
     places:
-      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [20, 24]}
-      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [21, 25]}
+      - {file: firmware/components/mod_imu_i2c/src/module.cpp, lines: [22, 26]}
+      - {file: firmware/components/mod_imu_i2c/src/module.cpp, lines: [23, 27]}
     keys:
       - {key: "151469e4c4809e09", places: [0, 1]}
     category: coincidental
@@ -2549,7 +2549,7 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/platforms/stm32/usb/src/usb_descriptors.cpp, lines: [17, 27]}
+      - {file: firmware/platforms/stm32/usb/src/usb_descriptors.cpp, lines: [28, 38]}
       - {file: fixture/src/usb_descriptors.cpp, lines: [25, 35]}
     keys:
       - {key: "cf10fdca83ae34c7", places: [0, 1]}
@@ -2615,7 +2615,7 @@ groups:
       - {file: firmware/targets/esp32s3/main/main.cpp, lines: [44, 48]}
       - {file: firmware/targets/stm32h723/src/core_config.cpp, lines: [36, 42]}
     keys:
-      - {key: "a19d9abe60c806cf", places: [0, 1]}
+      - {key: "6cd8db671a6fffb1", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -3788,9 +3788,9 @@ groups:
     tokens: 65
     places:
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [1, 16]}
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [1, 16]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [1, 15]}
     keys:
-      - {key: "13958b42453e90cf", places: [0, 1]}
+      - {key: "769b43cef9230a4c", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -3829,6 +3829,7 @@ groups:
     tokens: 62
     places:
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [3, 16]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [5, 18]}
       - {file: host/gui/app/main.cpp, lines: [6, 18]}
       - {file: host/gui/tests/test_backend.cpp, lines: [16, 28]}
       - {file: host/gui/tests/test_backend.cpp, lines: [18, 30]}
@@ -3841,24 +3842,25 @@ groups:
       - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [22, 34]}
       - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [24, 36]}
     keys:
-      - {key: "18cee3f7a6d91990", places: [0, 3]}
-      - {key: "7834ccbfd674f113", places: [0, 11]}
-      - {key: "837155de55759e9a", places: [0, 8]}
-      - {key: "8509c7e0479f1a33", places: [0, 9]}
-      - {key: "937596818ce644b2", places: [0, 6]}
-      - {key: "98c4b3753d8cb7e0", places: [0, 10]}
-      - {key: "9d5006efd58ac2b5", places: [0, 1]}
-      - {key: "b7407d9c1a97f8e6", places: [0, 4]}
-      - {key: "c09430f0f4620729", places: [0, 2]}
-      - {key: "d1f7241299bc98dd", places: [0, 5]}
-      - {key: "e63bdb4278f6db8e", places: [0, 7]}
-    category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+      - {key: "18cee3f7a6d91990", places: [0, 4]}
+      - {key: "7834ccbfd674f113", places: [0, 12]}
+      - {key: "837155de55759e9a", places: [0, 9]}
+      - {key: "8509c7e0479f1a33", places: [0, 10]}
+      - {key: "937596818ce644b2", places: [0, 7]}
+      - {key: "98c4b3753d8cb7e0", places: [0, 11]}
+      - {key: "9d5006efd58ac2b5", places: [0, 2]}
+      - {key: "b7407d9c1a97f8e6", places: [0, 5]}
+      - {key: "c09430f0f4620729", places: [0, 3]}
+      - {key: "d1f7241299bc98dd", places: [0, 6]}
+      - {key: "e5df388c8cb3c8dc", places: [0, 1]}
+      - {key: "e63bdb4278f6db8e", places: [0, 8]}
+    category: existing
+    reason: ""
   - kind: renamed
     tokens: 51
     places:
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [30, 35]}
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [452, 457]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [455, 460]}
     keys:
       - {key: "aa3cfdabeead583d", places: [0, 1]}
     category: existing
@@ -3867,7 +3869,7 @@ groups:
     tokens: 58
     places:
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [98, 106]}
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [76, 84]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [79, 87]}
     keys:
       - {key: "b7496a4a364d1b01", places: [0, 1]}
     category: existing
@@ -3876,7 +3878,7 @@ groups:
     tokens: 54
     places:
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [109, 113]}
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [87, 91]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [90, 94]}
     keys:
       - {key: "c87b8a3ed21a006d", places: [0, 1]}
     category: existing
@@ -3885,7 +3887,7 @@ groups:
     tokens: 63
     places:
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [115, 124]}
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [95, 104]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [98, 107]}
     keys:
       - {key: "b9d814360e431aab", places: [0, 1]}
     category: existing
@@ -3894,7 +3896,7 @@ groups:
     tokens: 65
     places:
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [153, 171]}
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [172, 190]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [175, 193]}
     keys:
       - {key: "487b3ebc64a22c81", places: [0, 1]}
     category: existing
@@ -4708,8 +4710,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [228, 235]}
       - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [231, 238]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [234, 241]}
     keys:
       - {key: "53958144bd86f887", places: [0, 1]}
     category: existing
@@ -4717,8 +4719,8 @@ groups:
   - kind: renamed
     tokens: 58
     places:
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [546, 554]}
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [745, 750]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [549, 557]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [748, 753]}
     keys:
       - {key: "34a07d87d1c2e1ca", places: [0, 1]}
     category: existing
@@ -4726,8 +4728,8 @@ groups:
   - kind: renamed
     tokens: 130
     places:
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [677, 694]}
-      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [712, 728]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [680, 697]}
+      - {file: firmware/test/native/tests/test_usb_lifecycle.cpp, lines: [715, 731]}
     keys:
       - {key: "fd2eabdcbe0df078", places: [0, 1]}
     category: existing
@@ -9699,7 +9701,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/test_bench_fw.py, lines: [39, 43]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1317, 1321]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1341, 1345]}
     keys:
       - {key: "c2637abbf6b66c4c", places: [0, 1]}
     category: existing
@@ -9877,17 +9879,17 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [210, 218]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [236, 244]}
       - {file: tools/validation/checks.py, lines: [27, 36]}
     keys:
-      - {key: "38d517e7ba03adf4", places: [0, 1]}
+      - {key: "7e281c5038d970a1", places: [0, 1]}
     category: independent-implementation
     reason: "The test spells out the H723 build's inputs on purpose, as the oracle checks.py's H723_INPUTS must match."
   - kind: exact
     tokens: 52
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [449, 453]}
       - {file: tools/tests/validate_tests/test_affected.py, lines: [475, 479]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [501, 505]}
     keys:
       - {key: "9bd6af1e28497d55", places: [0, 1]}
     category: existing

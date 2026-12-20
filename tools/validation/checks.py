@@ -28,7 +28,7 @@ H723_INPUTS = (
     config.FW_H723, 'firmware/platforms/stm32', 'firmware/components/core_os', 'firmware/components/fw_update',
     'firmware/components/link', 'firmware/components/rtos_util', 'firmware/components/core',
     'firmware/components/diag', 'firmware/components/mod_mock', 'firmware/components/mod_motor',
-    'firmware/components/mod_servo', 'firmware/components/mod_imu_bno055', 'firmware/components/cascade',
+    'firmware/components/mod_servo', 'firmware/components/mod_imu_i2c', 'firmware/components/cascade',
     'firmware/components/pid', 'firmware/components/velocity_estimator',
     # the bus types, the aux link and its claim table (M11)
     'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
