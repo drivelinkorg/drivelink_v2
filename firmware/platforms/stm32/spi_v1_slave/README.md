@@ -44,8 +44,11 @@ edges (the pin's input stage stays on in AF mode).
   low again is counted `not_armed` and dropped at its end.
 - Resetting at the rise, not the fall, is deliberate: the master clocks one
   SCK period after lowering CS, too soon for a reset at the falling edge.
-- Each interrupt is one edge or more; the NSS level when it runs settles how
-  many (a short frame's fall and rise, or a rise and the next fall).
+- Same-level EXTI glitches (falling-edge bounce or SCK crosstalk while NSS is
+  still low, or an idle/rising-edge bounce with zero bytes clocked while NSS is
+  high) are ignored rather than resetting SPI2 mid-frame; a short frame whose
+  fall and rise both ran before the interrupt is still served when RX NDTR shows
+  clocked bytes.
 - **Errors:** a DMA transfer or direct-mode error (`dma_err`) or an SPI
   overrun or mode fault (`spi_err`) marks the frame bad: it is not handed
   over, and the next rise resets and re-arms everything. The SPI error

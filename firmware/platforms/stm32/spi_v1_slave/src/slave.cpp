@@ -132,13 +132,13 @@ int Slave::open(const Config &config)
     clearStreamFlags(*u, u->rx_stream, kFlagsAll);
     clearStreamFlags(*u, u->tx_stream, kFlagsAll);
 
-    // A pull-up on NSS, so a floating line starts no exchange; MISO fast for
-    // 10 MHz edges.
+    // A pull-up on NSS, so a floating line starts no exchange; MISO medium speed
+    // keeps 10 MHz edges clean without excessive ringing on wire harnesses.
     stm32_gpio::setAlternate(config.nss, config.af, stm32_gpio::Pull::Up);
     stm32_gpio::setAlternate(config.sck, config.af, stm32_gpio::Pull::None);
     stm32_gpio::setAlternate(config.mosi, config.af, stm32_gpio::Pull::None);
     stm32_gpio::setAlternate(config.miso, config.af, stm32_gpio::Pull::None, stm32_gpio::Drive::PushPull,
-                             stm32_gpio::Speed::High);
+                             stm32_gpio::Speed::Medium);
 
     // NSS on its EXTI line, both edges. The input stage stays on in AF mode.
     const uint8_t line = config.nss.number;
@@ -266,18 +266,26 @@ void Slave::onNssInterrupt()
     at<EXTI_TypeDef>(m_cfg.unit->exti)->PR = 1U << m_cfg.nss.number;
     const int64_t now = m_cfg.now_us();
     const bool low = !nssHigh();
-    // Each interrupt is at least one edge; the level settles how many.
     if (!m_in_frame) {
-        fall(now);
-        if (!low) {
-            rise(now); // a short frame: both edges before this interrupt ran
-        }
-    } else {
-        rise(now);
         if (low) {
-            fall(now); // the next frame began before this interrupt ran
+            fall(now);
+            return;
         }
+        // NSS is high: either an idle/rising-edge glitch (no bytes clocked) or
+        // a short frame whose fall and rise both happened before this ISR ran.
+        const uint32_t left = streamOf(*m_cfg.unit, m_cfg.unit->rx_stream)->NDTR & 0xFFFFU;
+        if (m_armed && left < m_armed_length) {
+            fall(now);
+            rise(now);
+        }
+        return;
     }
+    if (!low) {
+        rise(now);
+    }
+    // If m_in_frame && low, NSS is still low: a falling-edge bounce or SCK
+    // crosstalk triggered EXTI mid-frame. Leave the active transfer alone and
+    // wait for the real rising edge.
 }
 
 void Slave::fall(int64_t now)
