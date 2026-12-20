@@ -13,7 +13,7 @@
 #include "core_os/native_task.hpp"
 #include "core_os/native_diag.hpp"
 #include "core_os/native_kv.hpp"
-#include "drivelink/protocol/gen/type_imu_bno055.hpp"
+#include "drivelink/protocol/gen/type_imu_i2c.hpp"
 #include "drivelink/protocol/gen/type_bus_i2c.hpp"
 #include "drivelink/protocol/gen/type_fusion_mock.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
@@ -46,7 +46,7 @@ struct Fixture {
     explicit Fixture(bool real = false, std::vector<core::ParamPair> extra = {}, uint8_t sys_error = 0,
                      bool aux = false, bool legacy = false) : type(real ? 48 : 114) {
         namespace bus = defs::bus_i2c;
-        namespace imu = defs::imu_bno055;
+        namespace imu = defs::imu_i2c;
         namespace link = defs::link_aux;
         namespace fusion = defs::fusion_mock;
         std::vector<core::persist::StoredInstance> layout(2);
@@ -189,7 +189,7 @@ TEST_CASE("IMU real module stale values recovery and restore failure") {
 }
 
 TEST_CASE("BNO055 measurement divisors apply per axis and persist through SAVE and REVERT") {
-    namespace d = defs::imu_bno055;
+    namespace d = defs::imu_i2c;
     Fixture f(true);
     REQUIRE(f.c->instancesFailed() == 0);
     auto &device = fake_imu_bus::devices[0];
@@ -404,7 +404,7 @@ TEST_CASE("IMU initialization health errors gate ARM and readiness waits are bou
 }
 
 TEST_CASE("IMU saved before the shared bus can be repaired in place") {
-    namespace imu = defs::imu_bno055;
+    namespace imu = defs::imu_i2c;
     namespace bus = defs::bus_i2c;
     Fixture f(true, {{1, 8}, {2, 9}, {4, 400'000}, {5, 10}, {7, 0}, {imu::kAddress, 0x29},
                      {imu::kStartupMode, 8}, {imu::kCalibrationValid, 1}, {imu::kCalibrationAccelX, 123}},
@@ -437,7 +437,7 @@ TEST_CASE("IMU saved before the shared bus can be repaired in place") {
 TEST_CASE("BNO055 startup services a stuck I2C bus before the first tick") {
     using namespace fake_bus_master;
     using enum I2cOperation;
-    namespace imu = defs::imu_bno055;
+    namespace imu = defs::imu_i2c;
     Fixture f(true, {}, 0, true);
     i2c.calls.clear();
     i2c.low_lines = bus_master::kSdaLow;

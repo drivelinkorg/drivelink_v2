@@ -18,7 +18,7 @@
 #include "type_feedback_aux_quadrature.hpp"
 #include "type_actuator_aux_servo_pwm.hpp"
 #include "type_controller_aux_cascade_pid.hpp"
-#include "type_imu_bno055.hpp"
+#include "type_imu_i2c.hpp"
 #include "type_bus_spi.hpp"
 #include "type_bus_i2c.hpp"
 #include "type_bus_sim.hpp"
@@ -42,7 +42,7 @@ inline constexpr std::array<const TypeDesc *, 19> kTypeTable{{
     &feedback_aux_quadrature::kDesc,
     &actuator_aux_servo_pwm::kDesc,
     &controller_aux_cascade_pid::kDesc,
-    &imu_bno055::kDesc,
+    &imu_i2c::kDesc,
     &bus_spi::kDesc,
     &bus_i2c::kDesc,
     &bus_sim::kDesc,
@@ -69,7 +69,7 @@ constexpr uint32_t descriptorTypeHash(uint8_t type_id)
     case 0x25: return 0x1963C274U;
     case 0x26: return 0x6D02BDE4U;
     case 0x27: return 0xD0829FBAU;
-    case 0x30: return 0x5CD89D72U;
+    case 0x30: return 0x29011ACCU;
     case 0x40: return 0x28BF6A33U;
     case 0x41: return 0x7CE02312U;
     case 0x42: return 0x2F64BFA4U;

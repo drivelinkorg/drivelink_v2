@@ -3,7 +3,7 @@
 `imu.bno055` (type `0x30`) runs in a non-real-time loop, normally the factory
 sensor loop at 100 Hz. `imu.mock` (`0x72`) provides the same calibration and
 signal contract on vdev and the bare board. Discover items through the ordinary
-core describe family; the generated [BNO055](types/imu.bno055.md) and
+core describe family; the generated [`imu.i2c`](types/imu.i2c.md) and
 [mock](types/imu.mock.md) tables hold their IDs. IMU diagnostic records use the
 portable category and raw code from [diag v4](diag.md).
 

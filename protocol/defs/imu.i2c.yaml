@@ -1,17 +1,29 @@
-type: imu.bno055
+type: imu.i2c
 type_id: 48
 realtime: forbidden
 items:
-# IDs 1, 2, 4, 5 and 7 were the IMU's controller settings. They are retired.
+- id: 1
+  name: sda_pin
+  retired: true
+- id: 2
+  name: scl_pin
+  retired: true
 - id: 3
   kind: param
   name: address
   type: u8
   min: 40
-  max: 41
+  max: 105
   default: 40
   flags:
   - reboot_required
+  description: 7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29).
+- id: 4
+  name: bus_hz
+  retired: true
+- id: 5
+  name: timeout_ms
+  retired: true
 - id: 6
   kind: param
   name: startup_mode
@@ -21,6 +33,10 @@ items:
   default: 12
   flags:
   - reboot_required
+  description: Operating mode set at start. BNO055 only.
+- id: 7
+  name: unit
+  retired: true
 - id: 8
   kind: param
   name: bus
@@ -33,130 +49,152 @@ items:
   kind: param
   name: calibration.valid
   type: bool
+  description: BNO055 only.
 - id: 65
   kind: param
   name: calibration.has_sic
   type: bool
+  description: BNO055 only.
 - id: 66
   kind: param
   name: calibration.accel_x
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 67
   kind: param
   name: calibration.accel_y
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 68
   kind: param
   name: calibration.accel_z
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 69
   kind: param
   name: calibration.accel_radius
   type: i32
   min: 0
   max: 32767
+  description: BNO055 only.
 - id: 70
   kind: param
   name: calibration.gyro_x
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 71
   kind: param
   name: calibration.gyro_y
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 72
   kind: param
   name: calibration.gyro_z
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 73
   kind: param
   name: calibration.mag_x
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 74
   kind: param
   name: calibration.mag_y
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 75
   kind: param
   name: calibration.mag_z
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 76
   kind: param
   name: calibration.mag_radius
   type: i32
   min: 0
   max: 32767
+  description: BNO055 only.
 - id: 77
   kind: param
   name: calibration.sic_0
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 78
   kind: param
   name: calibration.sic_1
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 79
   kind: param
   name: calibration.sic_2
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 80
   kind: param
   name: calibration.sic_3
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 81
   kind: param
   name: calibration.sic_4
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 82
   kind: param
   name: calibration.sic_5
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 83
   kind: param
   name: calibration.sic_6
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 84
   kind: param
   name: calibration.sic_7
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 85
   kind: param
   name: calibration.sic_8
   type: i32
   min: -32768
   max: 32767
+  description: BNO055 only.
 - id: 86
   kind: param
   name: calibration.gyro_scale_x
@@ -285,67 +323,90 @@ items:
   max: 10.0
   default: 1.0
   description: Divisor for published temperature.
+- id: 102
+  kind: param
+  name: model
+  type: enum
+  values:
+    bno055: 0
+  default: bno055
+  flags:
+  - reboot_required
+  description: Sensor model. Selects the driver and which items apply.
 - id: 256
   kind: signal
   name: yaw
   type: f32
   unit: rad
+  description: BNO055 only.
 - id: 257
   kind: signal
   name: roll
   type: f32
   unit: rad
+  description: BNO055 only.
 - id: 258
   kind: signal
   name: pitch
   type: f32
   unit: rad
+  description: BNO055 only.
 - id: 259
   kind: signal
   name: quaternion.w
   type: f32
+  description: BNO055 only.
 - id: 260
   kind: signal
   name: quaternion.x
   type: f32
+  description: BNO055 only.
 - id: 261
   kind: signal
   name: quaternion.y
   type: f32
+  description: BNO055 only.
 - id: 262
   kind: signal
   name: quaternion.z
   type: f32
+  description: BNO055 only.
 - id: 263
   kind: signal
   name: linear_accel.x
   type: f32
   unit: m/s2
+  description: BNO055 only.
 - id: 264
   kind: signal
   name: linear_accel.y
   type: f32
   unit: m/s2
+  description: BNO055 only.
 - id: 265
   kind: signal
   name: linear_accel.z
   type: f32
   unit: m/s2
+  description: BNO055 only.
 - id: 266
   kind: signal
   name: gravity.x
   type: f32
   unit: m/s2
+  description: BNO055 only.
 - id: 267
   kind: signal
   name: gravity.y
   type: f32
   unit: m/s2
+  description: BNO055 only.
 - id: 268
   kind: signal
   name: gravity.z
   type: f32
   unit: m/s2
+  description: BNO055 only.
 - id: 269
   kind: signal
   name: accel.x
@@ -381,16 +442,19 @@ items:
   name: mag.x
   type: f32
   unit: uT
+  description: BNO055 only.
 - id: 276
   kind: signal
   name: mag.y
   type: f32
   unit: uT
+  description: BNO055 only.
 - id: 277
   kind: signal
   name: mag.z
   type: f32
   unit: uT
+  description: BNO055 only.
 - id: 278
   kind: signal
   name: temperature
@@ -400,18 +464,22 @@ items:
   kind: signal
   name: calibration_status.sys
   type: u8
+  description: BNO055 only.
 - id: 280
   kind: signal
   name: calibration_status.gyro
   type: u8
+  description: BNO055 only.
 - id: 281
   kind: signal
   name: calibration_status.accel
   type: u8
+  description: BNO055 only.
 - id: 282
   kind: signal
   name: calibration_status.mag
   type: u8
+  description: BNO055 only.
 - id: 283
   kind: signal
   name: valid
@@ -433,24 +501,29 @@ items:
   kind: signal
   name: actual_mode
   type: u8
+  description: BNO055 only.
 - id: 770
   kind: action
   name: calibration_read
   runs_in: paused
   blob: out
+  description: BNO055 only.
 - id: 771
   kind: action
   name: calibration_write
   runs_in: paused
   blob: in
+  description: BNO055 only.
 - id: 772
   kind: action
   name: calibration_apply
   runs_in: paused
+  description: BNO055 only.
 - id: 773
   kind: action
   name: set_mode
   runs_in: paused
+  description: BNO055 only.
   args:
   - name: mode
     type: u8

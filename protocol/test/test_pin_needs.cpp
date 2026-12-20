@@ -80,7 +80,7 @@ TEST_CASE("pin needs: generated into the type descriptors")
     CHECK(b->unit_param_id == quad::kUnit);
     CHECK(quad::kDesc.frequency_param_id == defs::kNoParam);
 
-    namespace imu = defs::imu_bno055;
+    namespace imu = defs::imu_i2c;
     CHECK(imu::kDesc.pin_needs.empty());
 
     namespace i2c = defs::bus_i2c;

@@ -1,7 +1,7 @@
 #include "doctest.h"
 
 #include "core/instance.hpp"
-#include "drivelink/protocol/gen/type_imu_bno055.hpp"
+#include "drivelink/protocol/gen/type_imu_i2c.hpp"
 #include "instance_record.hpp"
 #include "mod_imu_bno055/divisors.hpp"
 #include "mod_imu_bno055/sample_status.hpp"
@@ -16,7 +16,7 @@
 namespace {
 
 namespace defs = drivelink::protocol::defs;
-namespace d = defs::imu_bno055;
+namespace d = defs::imu_i2c;
 using mod_imu_bno055::AxisDivisorRow;
 using mod_imu_bno055::AxisDivisors;
 using mod_imu_bno055::SampleStatus;

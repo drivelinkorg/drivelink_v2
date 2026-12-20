@@ -4,16 +4,17 @@
 #include "mod_bus/i2c_register_client.hpp"
 #include "core_os/clock.hpp"
 #include "core_os/diag_sink.hpp"
-#include "drivelink/protocol/gen/type_imu_bno055.hpp"
+#include "drivelink/protocol/gen/type_imu_i2c.hpp"
 #include <array>
 #include <cmath>
 
 namespace mod_imu_bno055 {
 namespace {
 namespace defs = drivelink::protocol::defs;
-namespace d = defs::imu_bno055;
-namespace codes = defs::diag::codes::imu_bno055;
+namespace d = defs::imu_i2c;
+namespace codes = defs::diag::codes::imu_i2c;
 constexpr uint32_t kBus = 2, kInit = 3, kRestore = 4;
+enum class ModelId : uint8_t { Bno055 = 0 }; // the `model` param's values
 
 // The live measurement divisors, in bind order (the temperature divisor is separate).
 constexpr std::array<AxisDivisorRow<Sample>, 5> kDivisors{{
@@ -30,7 +31,7 @@ public:
     bool start(core::InstanceContext &ctx) override {
         m_instance = ctx.instanceId();
         if (!m_state.bind(ctx) || !ctx.bindParam(d::kBus, &m_bus_ref) ||
-            !ctx.bindParam(d::kAddress, &m_address) || !bindAxisDivisors(ctx, kDivisors, m_divisors) ||
+            !ctx.bindParam(d::kAddress, &m_address) || !ctx.bindParam(d::kModel, &m_model) || !bindAxisDivisors(ctx, kDivisors, m_divisors) ||
             !ctx.bindParam(d::kCalibrationTemperatureScale, &m_temperature_scale)) {
             return false;
         }
@@ -122,6 +123,7 @@ private:
     uint32_t m_bus_ref = 0;
     uint8_t m_instance = 255;
     uint8_t m_address = 0;
+    ModelId m_model = ModelId::Bno055;
     mod_bus::I2cRegisterClient m_bus;
     Driver m_driver{m_bus};
 };
