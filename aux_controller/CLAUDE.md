@@ -28,7 +28,8 @@ contract is [docs/protocol/aux-link.md](../docs/protocol/aux-link.md).
   the S3 target below. Everything platform-specific (wake timer, critical
   section, task watchdog, line sink, interrupt attribute, `BoardIo`) goes
   through its adapters ([runtime README](runtime/README.md)): no IDF or
-  STM32 HAL header outside `runtime/idf/` and the targets. Its pure parts
+  STM32 platform header outside `runtime/idf/`, `runtime/stm32/` and the
+  targets. Its pure parts
   (the stats formatter, the schedule, the seam Hal) stay testable natively.
 - The S3 target (`targets/esp32s3/`, the `aux-s3` check) follows the
   firmware's real-time rules ([firmware/CLAUDE.md](../firmware/CLAUDE.md)):

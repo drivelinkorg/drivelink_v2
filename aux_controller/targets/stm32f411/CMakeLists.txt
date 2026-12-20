@@ -118,6 +118,15 @@ target_include_directories(drivelink_core_os INTERFACE "${_components}/core_os/i
 target_link_libraries(drivelink_core_os INTERFACE drivelink::protocol)
 add_subdirectory("${_platform}/module_adapters" "${CMAKE_CURRENT_BINARY_DIR}/stm32_module_adapters")
 
+# The aux link: aux_common (pure) and the runtime's pure parts, tasks and
+# STM32 adapters (runtime/stm32/).
+add_subdirectory("${DRIVELINK_ROOT}/aux_controller/common" "${CMAKE_CURRENT_BINARY_DIR}/aux_common")
+target_compile_options(drivelink_aux_common PRIVATE -Werror)
+target_compile_options(drivelink_motor_control PRIVATE -Wall -Wextra -Werror)
+set(DRIVELINK_AUX_RUNTIME_PLATFORM stm32)
+add_subdirectory("${DRIVELINK_ROOT}/aux_controller/runtime" "${CMAKE_CURRENT_BINARY_DIR}/aux_runtime")
+target_compile_options(drivelink_aux_runtime PRIVATE -Werror)
+
 add_executable(drivelink_f411_app
     src/startup.s
     src/main.cpp

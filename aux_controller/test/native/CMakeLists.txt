@@ -48,6 +48,7 @@ add_executable(aux_native_tests
     tests/test_hal_math.cpp
     tests/test_runtime_stats.cpp
     tests/test_runtime_schedule.cpp
+    tests/test_runtime_handover.cpp
     tests/test_seam_hal.cpp
     tests/test_s3_target.cpp
     tests/test_f411_target.cpp

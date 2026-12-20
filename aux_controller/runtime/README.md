@@ -4,7 +4,10 @@ The target-shared part of the aux controller firmware that is not pure:
 namespace `drivelink::aux_runtime`, CMake target `drivelink_aux_runtime` (on
 `drivelink_aux_common`). Under ESP-IDF this directory is the `runtime`
 component; elsewhere it is a plain CMake library of its pure parts for the
-native tests (`../test/native/`, the `aux-native` check). A target supplies
+native tests (`../test/native/`, the `aux-native` check). An STM32 target
+sets `DRIVELINK_AUX_RUNTIME_PLATFORM=stm32` before adding it and also gets
+`drivelink_aux_runtime_stm32`: the tasks and the STM32 adapters, on the
+target's FreeRTOS, `rtos_util`, `core_os` and the IWDG helper. A target supplies
 the transport (its slave driver), the board and the platform adapters, and
 wires the parts together in its `main`.
 
@@ -20,7 +23,9 @@ wires the parts together in its `main`.
 | `SeamHal`, `BoardIo`: aux_common's `Hal` over the module hardware seams | [seam_hal.hpp](include/drivelink/aux_runtime/seam_hal.hpp) | yes |
 | `StatsTask`: writes them every period | [stats_task.hpp](include/drivelink/aux_runtime/stats_task.hpp) | no |
 | The adapter interfaces | [adapters.hpp](include/drivelink/aux_runtime/adapters.hpp), [port.hpp](include/drivelink/aux_runtime/port.hpp) | yes |
+| `WatchdogHandover`: who feeds a single hardware watchdog | [watchdog_handover.hpp](include/drivelink/aux_runtime/watchdog_handover.hpp) | yes |
 | The ESP-IDF adapters | [idf/](idf/include/drivelink/aux_runtime/idf_adapters.hpp) | no |
+| The STM32 adapters | [stm32/](stm32/include/drivelink/aux_runtime/stm32_adapters.hpp) | no |
 
 ## One context
 
@@ -41,17 +46,24 @@ the exception), interrupt code marked with `DRIVELINK_AUX_ISR`, tasks from
 
 ## Adapters
 
-One interface here, one implementation per platform; Phase 9c adds the
+One interface here, one implementation per platform; Phase 9c added the
 STM32 ones without touching the rest.
 
-| Adapter | Interface | ESP-IDF |
-|---|---|---|
-| Wake timer, periodic and one-shot | `WakeTimer` | `IdfWakeTimer` (`rtos_util::TaskTimer`, an esp_timer) |
-| Task watchdog | `TaskWatchdog` | `IdfTaskWatchdog` (`esp_task_wdt`) |
-| Line sink for the stats | `LineSink` | `StdoutLineSink` |
-| The runner's start-up errors | `RunnerLog` | `IdfRunnerLog` (`ESP_LOGE`/`ESP_LOGW` with the target's tag) |
-| Critical section (task and interrupt) | `CriticalSection` in `port_impl.hpp` | a `portMUX_TYPE` spinlock |
-| Interrupt-code attribute | `DRIVELINK_AUX_ISR` in `port_impl.hpp` | `IRAM_ATTR` |
+| Adapter | Interface | ESP-IDF | STM32 |
+|---|---|---|---|
+| Wake timer, periodic and one-shot | `WakeTimer` | `IdfWakeTimer` (`rtos_util::TaskTimer`, an esp_timer) | `Stm32WakeTimer` (`rtos_util::TaskTimer`, a TIM5 timer-service slot; one-shot to 1 µs, periodic from 500 µs) |
+| Task watchdog | `TaskWatchdog` | `IdfTaskWatchdog` (`esp_task_wdt`) | `IwdgTaskWatchdog` (the IWDG, handed over: the link task feeds it from `add()` to `remove()`, the console task before and after) |
+| Line sink for the stats | `LineSink` | `StdoutLineSink` | `CdcLineSink` (the USB CDC console, one whole line at a time under one lock shared with the console task; a line that can't go at once is dropped and counted) |
+| The runner's start-up errors | `RunnerLog` | `IdfRunnerLog` (`ESP_LOGE`/`ESP_LOGW` with the target's tag) | `Stm32RunnerLog` (`aux error:` / `aux warning:` lines, kept and written again on each USB connection) |
+| Critical section (task and interrupt) | `CriticalSection` in `port_impl.hpp` | a `portMUX_TYPE` spinlock | `taskENTER_CRITICAL()` and `taskENTER_CRITICAL_FROM_ISR()`, the saved mask kept for the exit |
+| Interrupt-code attribute | `DRIVELINK_AUX_ISR` in `port_impl.hpp` | `IRAM_ATTR` | empty (flash code runs in interrupts) |
+
+The STM32 `TaskTimer` binds its task's handle when it is created, and
+`LinkRunner::start()` creates and starts the poll timer before the link
+task exists: `Stm32WakeTimer` records that start and the target calls
+`startDeferred()` once `start()` returned (until then the link task's
+10 ms sleep bound wakes it). The control timer binds on its first call
+from the running task.
 
 The critical section and the interrupt attribute are compile-time (the
 platform's `drivelink/aux_runtime/port_impl.hpp` on the include path), since
@@ -87,7 +99,7 @@ The stats lines' fields, order and spelling are a contract with
 ## Tests
 
 `../test/native/` covers the pure parts: the stats lines against golden
-text (`test_runtime_stats.cpp`), the schedule (`test_runtime_schedule.cpp`)
-and the seam Hal against fake seams and a fake `BoardIo`
+text (`test_runtime_stats.cpp`), the schedule (`test_runtime_schedule.cpp`),
+the watchdog hand-over (`test_runtime_handover.cpp`) and the seam Hal against fake seams and a fake `BoardIo`
 (`test_seam_hal.cpp`, fakes in `../test/support/`). The tasks run only on a
 target and are checked on the bench.
