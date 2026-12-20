@@ -302,4 +302,22 @@ private:
     bool m_saved_differs = false; ///< the last SAVE wrote the pending copy
 };
 
+/// What the diag Boot event says about the core: its instance counts and
+/// safe mode, all zero without a core. The targets fill `diag::ReporterConfig`
+/// from it.
+struct BootSummary {
+    uint8_t instances_ok = 0;
+    uint8_t instances_failed = 0;
+    bool safe_mode = false;
+};
+// Always inlined: each target calls it once, and a call costs more than its body.
+[[gnu::always_inline]] inline BootSummary bootSummary(const Core *core)
+{
+    if (!core) {
+        return {};
+    }
+    return {static_cast<uint8_t>(core->instanceCount()), static_cast<uint8_t>(core->instancesFailed()),
+            core->safeMode()};
+}
+
 } // namespace core

@@ -22,6 +22,15 @@ struct ReporterConfig {
     uint32_t task_stack_size = defaultStackSize();
     uint32_t task_priority = defaultPriority();
 
+    /// The Boot event's instance counts and safe-mode flag (the targets pass
+    /// `core::bootSummary()`'s fields).
+    void setBoot(uint8_t ok, uint8_t failed, bool safe) noexcept
+    {
+        instances_ok = ok;
+        instances_failed = failed;
+        safe_mode = safe ? 1 : 0;
+    }
+
 private:
     static uint32_t defaultStackSize();
     static uint32_t defaultPriority();

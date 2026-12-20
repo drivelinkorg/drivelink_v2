@@ -6,46 +6,25 @@
 // (core.InitFailed) and left out; the link and diag keep running, so the host
 // can still connect and ask what went wrong. app_main never returns.
 
-#include <array>
 #include <memory>
-#include <optional>
-#include <span>
 #include <utility>
 
+#include "core/boot.hpp"
 #include "core/core.hpp"
-#include "core/core_link.hpp"
-#include "mod_mock/modules.hpp"
-#include "mod_aux_link/module.hpp"
-#include "mod_aux_link/types.hpp"
-#include "mod_bus/modules.hpp"
-#include "mod_motor/modules.hpp"
-#include "mod_servo/modules.hpp"
 #include "core/core_config.hpp"
-#include "core/module_type.hpp"
-#include "core/registry.hpp"
+#include "core/core_link.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/clock.hpp"
 #include "core_os/crash_capture.hpp"
 #include "core_os/kv_store.hpp"
 #include "diag.hpp"
 #include "diag_reporter.hpp"
-#include "drivelink/protocol/gen/registry.hpp"
-#include "drivelink/protocol/gen/type_system.hpp"
-#include "drivelink/protocol/gen/types.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "mod_imu_i2c/modules.hpp"
+#include "module_catalog/module_types.hpp"
 #include "uart_transport.hpp"
 
 namespace {
-
-/// The module types the core can instantiate. F3b adds the first ones. Each
-/// desc must be its generated kTypeTable entry (checked in startCore()).
-const std::array<const core::ModuleType *, 16> kModuleTypes{
-    mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2], mod_mock::kTypes[3], mod_motor::kTypes[0],
-    mod_motor::kHardwareTypes[0], mod_motor::kHardwareTypes[1], &mod_imu_i2c::kType, &mod_servo::kServoPwmType,
-    mod_aux_link::kAuxTypes[0], mod_aux_link::kAuxTypes[1], mod_aux_link::kAuxTypes[2], &mod_aux_link::kAuxCascadePidType,
-    &mod_bus::kSpiType, &mod_bus::kI2cType, &mod_aux_link::kAuxLinkType};
 
 /// `core.NvsInitFailed` arg0 values. Part of the diag contract
 /// (protocol/defs/diag_codes.yaml): never renumber.
@@ -92,39 +71,6 @@ std::unique_ptr<drivelink::link::Link> openLink(core::LinkBoot &link)
     return nullptr;
 }
 
-/// Build, boot and start the core: the registry, the layout and params from
-/// the plan (or the defaults), the instances and the configured loops. The Core lives on the heap: app_main's stack is small. On
-/// failure it reports core.InitFailed and returns nullptr; the rest of the
-/// firmware keeps running.
-std::unique_ptr<core::Core> startCore(core::BootPlan plan)
-{
-    const std::span<const core::ModuleType *const> types(kModuleTypes);
-    for (size_t i = 0; i < types.size(); ++i) {
-        if (!core::descIsInTable(*types[i], drivelink::protocol::defs::kTypeTable)) {
-            DIAG_ERROR(diag::codes::core::kInitFailed, ESP_ERR_INVALID_ARG, core::kInitStageRegistry, i);
-            return nullptr;
-        }
-    }
-
-    core::BringUp up = core::bringUp(std::move(plan), core::coreConfigFromKconfig(), types);
-    core::Status st = up.status;
-    if (!st.ok() && up.stage == core::kInitStageRegistry) {
-        DIAG_ERROR(diag::codes::core::kInitFailed, ESP_ERR_INVALID_ARG, core::kInitStageRegistry, st.index);
-        return nullptr;
-    }
-    if (!st.ok()) {
-        DIAG_ERROR(diag::codes::core::kInitFailed, ESP_ERR_INVALID_STATE, core::kInitStageBoot, 0);
-        return nullptr;
-    }
-    std::unique_ptr<core::Core> c = std::move(up.core);
-    st = c->start();
-    if (!st.ok()) {
-        DIAG_ERROR(diag::codes::core::kInitFailed, ESP_ERR_INVALID_STATE, core::kInitStageBoot, 0);
-        return nullptr;
-    }
-    return c;
-}
-
 /// A trial that no config task can end goes back to the confirmed link
 /// (`core::linkTrialAbandoned()`).
 void guardLinkTrial(const core::Core *core, bool trial)
@@ -164,8 +110,11 @@ extern "C" void app_main(void)
     drivelink::link::Link &uart = *uart_obj;
     const bool trial = plan.link.trial;
 
-    // Core owns every protocol-facing service.
-    std::unique_ptr<core::Core> core_obj = startCore(std::move(plan));
+    // Core owns every protocol-facing service. The Core lives on the heap: app_main's stack is small. On
+    // failure startCore() reports core.InitFailed and returns nullptr; the rest of the firmware keeps running.
+    std::unique_ptr<core::Core> core_obj =
+        core::startCore(std::move(plan), core::coreConfigFromKconfig(), module_catalog::kModuleTypes,
+                        {.invalid_argument = ESP_ERR_INVALID_ARG, .invalid_state = ESP_ERR_INVALID_STATE});
     std::unique_ptr<core::CoreLink> core_link;
     if (core_obj) {
         core_link = std::make_unique<core::CoreLink>(*core_obj, uart);
@@ -173,10 +122,9 @@ extern "C" void app_main(void)
 
     // Last, so Boot carries the final instance counts. Records from above are
     // waiting in the diag queue and go out right after Boot.
+    const core::BootSummary boot = core::bootSummary(core_obj.get());
     diag::ReporterConfig diag_cfg{};
-    diag_cfg.instances_ok=core_obj?static_cast<uint8_t>(core_obj->instanceCount()):0;
-    diag_cfg.instances_failed=core_obj?static_cast<uint8_t>(core_obj->instancesFailed()):0;
-    diag_cfg.safe_mode=core_obj && core_obj->safeMode();
+    diag_cfg.setBoot(boot.instances_ok, boot.instances_failed, boot.safe_mode);
     diag::Reporter reporter(uart, diag_cfg);
     core_os::cacheFixedTaskHandles();
 

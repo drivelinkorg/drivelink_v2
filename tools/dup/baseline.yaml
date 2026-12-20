@@ -1111,7 +1111,7 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: firmware/components/diag/include/diag_reporter.hpp, lines: [46, 55]}
+      - {file: firmware/components/diag/include/diag_reporter.hpp, lines: [55, 64]}
       - {file: firmware/components/rtos_util/include/stoppable_task.hpp, lines: [33, 46]}
       - {file: firmware/platforms/esp_idf/rtos_util/include/task_timer.hpp, lines: [32, 43]}
     keys:
@@ -2165,7 +2165,7 @@ groups:
     places:
       - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [226, 234]}
       - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [227, 235]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [591, 599]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [573, 581]}
     keys:
       - {key: "a52d00098cc2b7f3", places: [0, 1]}
       - {key: "d90d4210118f933b", places: [1, 2]}
@@ -2673,55 +2673,19 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 172
+    tokens: 55
     places:
-      - {file: firmware/targets/esp32s3/main/app_descriptor.cpp, lines: [9, 25]}
-      - {file: firmware/targets/stm32h723/src/app_descriptor.cpp, lines: [20, 35]}
+      - {file: firmware/targets/esp32s3/main/app_descriptor.cpp, lines: [19, 23]}
+      - {file: firmware/targets/stm32h723/src/app_descriptor.cpp, lines: [25, 29]}
     keys:
-      - {key: "d32a282ee8a63211", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 59
-    places:
-      - {file: firmware/targets/esp32s3/main/app_descriptor.cpp, lines: [25, 37]}
-      - {file: firmware/targets/stm32h723/src/app_descriptor.cpp, lines: [36, 46]}
-    keys:
-      - {key: "914a1f9851b36b6c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 134
-    places:
-      - {file: firmware/targets/esp32s3/main/main.cpp, lines: [44, 48]}
-      - {file: firmware/targets/stm32h723/src/core_config.cpp, lines: [36, 42]}
-    keys:
-      - {key: "6cd8db671a6fffb1", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 73
-    places:
-      - {file: firmware/targets/esp32s3/main/main.cpp, lines: [101, 105]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [342, 346]}
-    keys:
-      - {key: "310c80143361f1fb", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 64
-    places:
-      - {file: firmware/targets/esp32s3/main/main.cpp, lines: [176, 180]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [493, 497]}
-    keys:
-      - {key: "4ba29695a5ac1bde", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "4c1790ba00abab85", places: [0, 1]}
+    category: coincidental
+    reason: "Each target's call to protocol::appDescriptorPlaceholder() with its own MCU, board, capability hash and image name: board data that changes with each board, not shared logic (X4)."
   - kind: renamed
     tokens: 60
     places:
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [185, 196]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [617, 628]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [183, 194]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [599, 610]}
     keys:
       - {key: "2d4116c053c31a3e", places: [0, 1]}
     category: existing
@@ -2729,8 +2693,8 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [698, 706]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [702, 708]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [680, 688]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [684, 690]}
     keys:
       - {key: "faf4cd3c46d6796b", places: [0, 1]}
     category: existing
