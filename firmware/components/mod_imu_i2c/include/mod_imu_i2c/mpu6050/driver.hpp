@@ -14,25 +14,23 @@
 // design §7 lists the sources and what is left unchecked against rev 4.2).
 namespace mod_imu_i2c::mpu6050 {
 
+/// Register addresses (RM rev 4.0): SMPLRT_DIV 25 §4.2, CONFIG 26 §4.3,
+/// GYRO_CONFIG 27 §4.4, ACCEL_CONFIG 28 §4.5, INT_ENABLE 56 §4.16,
+/// INT_STATUS 58 §4.17, ACCEL_*OUT 59–64 §4.18, TEMP_OUT 65–66 §4.19,
+/// GYRO_*OUT 67–72 §4.20, PWR_MGMT_1 107 §4.30 and WHO_AM_I 117 §4.34.
 namespace reg {
-inline constexpr uint8_t kSmplrtDiv = 0x19;   ///< Register 25, RM §4.2
-inline constexpr uint8_t kConfig = 0x1A;      ///< Register 26, RM §4.3
-inline constexpr uint8_t kGyroConfig = 0x1B;  ///< Register 27, RM §4.4
-inline constexpr uint8_t kAccelConfig = 0x1C; ///< Register 28, RM §4.5
-inline constexpr uint8_t kIntEnable = 0x38;   ///< Register 56, RM §4.16
-inline constexpr uint8_t kIntStatus = 0x3A;   ///< Register 58, RM §4.17
-inline constexpr uint8_t kAccelXoutH = 0x3B;  ///< Registers 59–64, RM §4.18
-inline constexpr uint8_t kTempOutH = 0x41;    ///< Registers 65–66, RM §4.19
-inline constexpr uint8_t kGyroXoutH = 0x43;   ///< Registers 67–72, RM §4.20
-inline constexpr uint8_t kPwrMgmt1 = 0x6B;    ///< Register 107, RM §4.30
-inline constexpr uint8_t kWhoAmI = 0x75;      ///< Register 117, RM §4.34
+inline constexpr uint8_t kSmplrtDiv = 0x19, kConfig = 0x1A, kGyroConfig = 0x1B, kAccelConfig = 0x1C;
+inline constexpr uint8_t kIntEnable = 0x38, kIntStatus = 0x3A, kAccelXoutH = 0x3B, kTempOutH = 0x41;
+inline constexpr uint8_t kGyroXoutH = 0x43, kPwrMgmt1 = 0x6B, kWhoAmI = 0x75;
 } // namespace reg
 
-inline constexpr uint8_t kWhoAmIValue = 0x68;    ///< the only identity that starts (D-12)
-inline constexpr uint8_t kPwrDeviceReset = 0x80; ///< PWR_MGMT_1.DEVICE_RESET
-inline constexpr uint8_t kPwrSleep = 0x40;       ///< PWR_MGMT_1's reset value: asleep
-inline constexpr uint8_t kPwrWakePllX = 0x01;    ///< awake, CLKSEL 1: PLL with the X gyro
-inline constexpr uint8_t kIntDataReady = 0x01;   ///< INT_ENABLE.DATA_RDY_EN and INT_STATUS.DATA_RDY_INT (D-38)
+/// WHO_AM_I's value, the only identity that starts (D-12).
+inline constexpr uint8_t kWhoAmIValue = 0x68;
+/// PWR_MGMT_1: DEVICE_RESET; the reset value (asleep); awake on the PLL with
+/// the X gyro (CLKSEL 1).
+inline constexpr uint8_t kPwrDeviceReset = 0x80, kPwrSleep = 0x40, kPwrWakePllX = 0x01;
+/// INT_ENABLE.DATA_RDY_EN and INT_STATUS.DATA_RDY_INT (D-38).
+inline constexpr uint8_t kIntDataReady = 0x01;
 
 /// The tick's burst: INT_STATUS (0x3A) through GYRO_ZOUT_L (0x48) (D-9).
 inline constexpr size_t kSampleBytes = 15;

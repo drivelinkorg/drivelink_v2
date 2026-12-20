@@ -49,6 +49,8 @@ public:
     core::Status runAction(uint16_t id, const core::ActionArgs &in, core::ActionOut &out) override;
 
     Phase phase() const { return m_phase; }
+    /// Whether `Stalled` is raised.
+    bool stalled() const { return m_stalled; }
 
 private:
     const Config &config() const { return m_state.mpu6050.config; }

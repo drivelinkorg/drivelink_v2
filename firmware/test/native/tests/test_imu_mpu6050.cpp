@@ -2,9 +2,9 @@
 // and the register model in fake_mpu6050: start, samples, saturation,
 // recovery with the derived stall time (D-34) and WrongModel (D-4).
 #include "doctest.h"
-#include "diag_active.hpp"
 #include "fake_bus_master.hpp"
 #include "fake_mpu6050.hpp"
+#include "imu_test_support.hpp"
 #include "mod_bus/i2c_register_client.hpp"
 #include "mod_bus/i2c_registers.hpp"
 #include "mod_bus/modules.hpp"
@@ -13,56 +13,33 @@
 #include "core/core.hpp"
 #include "core/persistence.hpp"
 #include "core_os/clock.hpp"
-#include "core_os/native_boot.hpp"
-#include "core_os/native_diag.hpp"
-#include "core_os/native_task.hpp"
-#include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/type_bus_i2c.hpp"
 #include "drivelink/protocol/gen/type_imu_i2c.hpp"
 #include <algorithm>
 #include <atomic>
 #include <bit>
 #include <chrono>
-#include <cmath>
-#include <memory>
 #include <numbers>
 #include <random>
 #include <thread>
-#include <vector>
 
 namespace {
+using namespace mod_imu_i2c::mpu6050;
+using mod_imu_i2c::ReadOutcome;
+using Kind = ReadOutcome::Kind;
 namespace defs = drivelink::protocol::defs;
 namespace imu = defs::imu_i2c;
 namespace bus = defs::bus_i2c;
 namespace codes = defs::diag::codes::imu_i2c;
-using namespace mod_imu_i2c::mpu6050;
-using mod_imu_i2c::ReadOutcome;
-using Kind = ReadOutcome::Kind;
 constexpr uint8_t kMpuModel = static_cast<uint8_t>(mod_imu_i2c::ModelId::Mpu6050);
 
-struct Manual {
-    Manual()
-    {
-        core_os::native::setManualScheduling(true);
-        core_os::native::resetBootInfo();
-        core_os::native::resetRecordedDiag();
-        fake_mpu6050::install();
-    }
-    ~Manual() { core_os::native::setManualScheduling(false); }
+struct Manual : imu_test::ManualScheduling {
+    Manual() : imu_test::ManualScheduling(fake_mpu6050::install) {}
 };
 
 uint32_t f32(float v) { return std::bit_cast<uint32_t>(v); }
 
-std::vector<core_os::native::RecordedReport> initFailed()
-{
-    std::vector<core_os::native::RecordedReport> out;
-    for (const auto &r : core_os::native::recordedReports()) {
-        if (r.code.source == codes::kInitFailed.source && r.code.code == codes::kInitFailed.code) {
-            out.push_back(r);
-        }
-    }
-    return out;
-}
+using imu_test::initFailed;
 
 uint64_t reinits() { return core_os::native::counterTotal(codes::kReinit, 0); }
 
@@ -313,9 +290,10 @@ TEST_CASE("mpu6050: a saturated axis counts Saturated and the sample stays valid
 
 TEST_CASE("mpu6050: BNO055 actions answer WrongModel with no bus transfer")
 {
+    constexpr std::array<uint16_t, 4> kBno055Actions{imu::kCalibrationRead, imu::kCalibrationWrite, imu::kCalibrationApply, imu::kSetMode};
     {
         CoreFixture f;
-        for (const uint16_t id : {imu::kCalibrationRead, imu::kCalibrationWrite, imu::kCalibrationApply, imu::kSetMode}) {
+        for (const uint16_t id : kBno055Actions) {
             CAPTURE(id);
             core::ActionArgs in;
             core::ActionOut out;
@@ -338,13 +316,11 @@ TEST_CASE("mpu6050: BNO055 actions answer WrongModel with no bus transfer")
     // On the model itself: no transfer at all.
     SimFixture sim;
     const auto before = sim.device.transfers();
-    for (const uint16_t id : {imu::kCalibrationRead, imu::kCalibrationWrite, imu::kCalibrationApply, imu::kSetMode}) {
-        core::ActionArgs in;
-        core::ActionOut out;
-        CHECK(sim.model->runAction(id, in, out).detail == core::Detail::WrongModel);
-    }
     core::ActionArgs in;
     core::ActionOut out;
+    for (const uint16_t id : kBno055Actions) {
+        CHECK(sim.model->runAction(id, in, out).detail == core::Detail::WrongModel);
+    }
     CHECK(sim.model->runAction(774, in, out).detail == core::Detail::UnknownRef);
     CHECK(sim.device.transfers() == before);
 }
@@ -448,7 +424,7 @@ TEST_CASE("mpu6050: a stall latches Stalled, reinitializes and recovers")
     REQUIRE(f.until(Kind::Fresh));
     f.device.stall_data_ready = true;
     REQUIRE(f.until(Kind::NotReady));
-    CHECK(diag_active::active(codes::kStalled));
+    CHECK(f.model->stalled());
     CHECK(reinits() == 1U);
     CHECK(f.model->phase() == Mpu6050::Phase::Reset);
     f.device.stall_data_ready = false;
@@ -459,7 +435,7 @@ TEST_CASE("mpu6050: a stall latches Stalled, reinitializes and recovers")
     CHECK(f.device.early() == 0U);                 // the 100 ms wait
     CHECK(f.now - reinit_at >= 150'000);           // reset 100 ms + settle 50 ms
     CHECK(f.device.reg(0x38) == kIntDataReady);    // re-enabled (D-38)
-    CHECK_FALSE(diag_active::active(codes::kStalled));
+    CHECK_FALSE(f.model->stalled());
     CHECK(reinits() == 1U);
 }
 
@@ -499,7 +475,7 @@ TEST_CASE("mpu6050: a runtime readback mismatch on either turn reinitializes")
         }
         CHECK(reinit);
         CHECK(reinits() == 1U);
-        CHECK_FALSE(diag_active::active(codes::kStalled));
+        CHECK_FALSE(f.model->stalled());
         REQUIRE(f.until(Kind::Fresh));
         CHECK(f.device.reg(reg) == (reg == 0x6B ? kPwrWakePllX : 0x03));
     }
@@ -511,11 +487,11 @@ TEST_CASE("mpu6050: a spontaneous reset is caught by the stall and recovers")
     REQUIRE(f.until(Kind::Fresh));
     f.device.spontaneousReset();
     REQUIRE(f.until(Kind::NotReady));
-    CHECK(diag_active::active(codes::kStalled));
+    CHECK(f.model->stalled());
     CHECK(reinits() == 1U);
     REQUIRE(f.until(Kind::Fresh));
     CHECK_FALSE(f.device.asleep());
-    CHECK_FALSE(diag_active::active(codes::kStalled));
+    CHECK_FALSE(f.model->stalled());
 }
 
 TEST_CASE("mpu6050: a failed reinit retries after 1 s and counts each attempt; unplug and replug recover")

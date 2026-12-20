@@ -3,6 +3,7 @@
 #include "diag_active.hpp"
 #include "fake_bus_master.hpp"
 #include "fake_imu_bus.hpp"
+#include "imu_test_support.hpp"
 #include "mod_bus/modules.hpp"
 #include "mod_imu_i2c/model.hpp"
 #include "mod_imu_i2c/modules.hpp"
@@ -29,17 +30,12 @@ namespace imu = defs::imu_i2c;
 namespace bus = defs::bus_i2c;
 namespace codes = defs::diag::codes::imu_i2c;
 
-// Manual scheduling for the fixture's lifetime, the core included.
-struct ManualScheduling {
-    ManualScheduling()
-    {
-        core_os::native::setManualScheduling(true);
-        core_os::native::resetBootInfo();
-        core_os::native::resetRecordedDiag();
+// Manual scheduling with the BNO055 fake bus.
+struct ManualScheduling : imu_test::ManualScheduling {
+    ManualScheduling() : imu_test::ManualScheduling([] {
         fake_imu_bus::reset();
         fake_bus_master::i2c.calls.clear();
-    }
-    ~ManualScheduling() { core_os::native::setManualScheduling(false); }
+    }) {}
 };
 
 // A sensor loop with one bus.i2c and one imu.i2c at `address`, the model
@@ -77,16 +73,7 @@ struct ModelFixture {
     }
 };
 
-std::vector<core_os::native::RecordedReport> initFailed()
-{
-    std::vector<core_os::native::RecordedReport> out;
-    for (const auto &r : core_os::native::recordedReports()) {
-        if (r.code.source == codes::kInitFailed.source && r.code.code == codes::kInitFailed.code) {
-            out.push_back(r);
-        }
-    }
-    return out;
-}
+using imu_test::initFailed;
 } // namespace
 
 TEST_CASE("imu.i2c: model defaults to bno055 and the BNO055 starts at 0x28 and 0x29")
@@ -208,19 +195,19 @@ TEST_CASE("imu.i2c: the publisher keeps the sample on NoNewData and invalidates 
     tick();
     CHECK_FALSE(state.status.valid);
     CHECK(state.status.count == 1U);
-    CHECK_FALSE(diag_active::active(codes::kReadFailed));
+    CHECK(diag_active::active(codes::kReadFailed).value_or(false) == false);
     CHECK(state.sample.accel[0] == doctest::Approx(1.5F));
 
     // Failed raises ReadFailed; the next fresh sample clears it.
     model.next = mod_imu_i2c::ReadOutcome::failed(-1);
     tick();
     CHECK_FALSE(state.status.valid);
-    CHECK(diag_active::active(codes::kReadFailed));
+    CHECK(diag_active::active(codes::kReadFailed).value_or(true));
     model.next = mod_imu_i2c::ReadOutcome::fresh();
     model.accel_x = 2.0F;
     tick();
     CHECK(state.status.valid);
     CHECK(state.status.count == 2U);
     CHECK(state.sample.accel[0] == doctest::Approx(2.0F));
-    CHECK_FALSE(diag_active::active(codes::kReadFailed));
+    CHECK(diag_active::active(codes::kReadFailed).value_or(false) == false);
 }
