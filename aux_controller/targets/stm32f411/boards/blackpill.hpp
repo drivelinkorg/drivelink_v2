@@ -91,7 +91,7 @@ inline F411Board blackpillI2c(uint32_t clock_hz = kI2cDefaultClockHz)
     s.board.node_id_base = kI2cAddressBase;
     s.board.strap_pins = kI2cStraps;
     s.board.transport_pins = kI2cPins;
-    s.i2c = {kI2cPins[0], kI2cPins[1], kI2cSclAf, kI2cSdaAf, kI2cUnit, clock_hz};
+    s.i2c = {clock_hz, kI2cUnit, kI2cPins[0], kI2cPins[1], kI2cSclAf, kI2cSdaAf};
     return s;
 }
 

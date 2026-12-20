@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 #include "doctest.h"
@@ -87,6 +88,12 @@ namespace hw = drivelink::hwcaps;
 namespace link = drivelink::protocol::aux_link;
 using aux_f411::F411Board;
 
+/// The board's transport pins, in the slave driver's order.
+bool transportPinsAre(const F411Board &b, std::span<const uint8_t> pins)
+{
+    return std::ranges::equal(b.board.transport_pins, pins);
+}
+
 const hw::PinAltFunc *altFunc(uint8_t code, hw::PinFunction fn, hw::PeripheralKind peripheral, uint8_t unit)
 {
     const hw::PinDesc *pin = hw::findPin(hw::kMcuStm32f411ceux, code);
@@ -126,8 +133,18 @@ void checkF411Board(const F411Board &s, const hw::Board &hb, hw::LinkTransport t
 
 TEST_CASE("F411 boards: both Black Pill boards pass the board checks and match their hwcaps boards")
 {
-    checkF411Board(aux_f411::blackpill::blackpillSpi(), hw::kBoardWeactBlackpillF411AuxSpi, hw::LinkTransport::SpiSlave);
-    checkF411Board(aux_f411::blackpill::blackpillI2c(), hw::kBoardWeactBlackpillF411AuxI2c, hw::LinkTransport::I2cSlave);
+    struct Case {
+        F411Board board;
+        const hw::Board *hardware;
+        hw::LinkTransport transport;
+    };
+    const std::array cases{
+        Case{aux_f411::blackpill::blackpillSpi(), &hw::kBoardWeactBlackpillF411AuxSpi, hw::LinkTransport::SpiSlave},
+        Case{aux_f411::blackpill::blackpillI2c(), &hw::kBoardWeactBlackpillF411AuxI2c, hw::LinkTransport::I2cSlave},
+    };
+    for (const Case &c : cases) {
+        checkF411Board(c.board, *c.hardware, c.transport);
+    }
 }
 
 TEST_CASE("F411 boards: transport pins match the slave driver pins")
@@ -135,7 +152,7 @@ TEST_CASE("F411 boards: transport pins match the slave driver pins")
     const F411Board spi = aux_f411::blackpill::blackpillSpi();
     CHECK(spi.board.transport == link::Transport::Spi);
     const std::array<uint8_t, 4> spi_pins{spi.spi.nss, spi.spi.sck, spi.spi.miso, spi.spi.mosi};
-    CHECK(std::equal(spi_pins.begin(), spi_pins.end(), spi.board.transport_pins.begin(), spi.board.transport_pins.end()));
+    CHECK(transportPinsAre(spi, spi_pins));
     CHECK(spi.spi.nss == hw::stm32Pin('B', 12));
     CHECK(spi.spi.sck == hw::stm32Pin('B', 13));
     CHECK(spi.spi.miso == hw::stm32Pin('B', 14));
@@ -155,7 +172,7 @@ TEST_CASE("F411 boards: transport pins match the slave driver pins")
     const F411Board i2c = aux_f411::blackpill::blackpillI2c();
     CHECK(i2c.board.transport == link::Transport::I2c);
     const std::array<uint8_t, 2> i2c_pins{i2c.i2c.scl, i2c.i2c.sda};
-    CHECK(std::equal(i2c_pins.begin(), i2c_pins.end(), i2c.board.transport_pins.begin(), i2c.board.transport_pins.end()));
+    CHECK(transportPinsAre(i2c, i2c_pins));
     CHECK(i2c.i2c.unit == 2);
     const hw::PinAltFunc *scl = altFunc(i2c.i2c.scl, hw::PinFunction::I2cScl, hw::PeripheralKind::I2c, i2c.i2c.unit);
     const hw::PinAltFunc *sda = altFunc(i2c.i2c.sda, hw::PinFunction::I2cSda, hw::PeripheralKind::I2c, i2c.i2c.unit);

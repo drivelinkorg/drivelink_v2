@@ -61,6 +61,15 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
+    tokens: 78
+    places:
+      - {file: aux_controller/runtime/idf/include/drivelink/aux_runtime/idf_adapters.hpp, lines: [7, 18]}
+      - {file: aux_controller/runtime/stm32/include/drivelink/aux_runtime/stm32_adapters.hpp, lines: [19, 36]}
+    keys:
+      - {key: "6ff9768196e1d0dd", places: [0, 1]}
+    category: independent-implementation
+    reason: "The ESP-IDF and STM32 implementations of the runtime's adapter interfaces (adapters.hpp): their override lists match by design, the bodies are each platform's."
+  - kind: renamed
     tokens: 67
     places:
       - {file: aux_controller/runtime/include/drivelink/aux_runtime/port.hpp, lines: [23, 34]}
@@ -115,6 +124,24 @@ groups:
     category: coincidental
     reason: "Each channel kind (motor, encoder, servo) checks the channel, looks up its slot, frees the old backend and calls its own seam with its own failure handling; the same shape as S3Hal's per-kind methods it replaces"
   - kind: renamed
+    tokens: 76
+    places:
+      - {file: aux_controller/targets/esp32s3/boards/devkit.hpp, lines: [63, 69]}
+      - {file: aux_controller/targets/stm32f411/boards/blackpill.hpp, lines: [73, 79]}
+    keys:
+      - {key: "04cf8c3246ab2384", places: [0, 1]}
+    category: independent-implementation
+    reason: "Each aux target's board files fill the common Board in the same shape with their own pins, node ids, hwcaps boards and limits (aux_controller 9c step 2 models the F411's on the S3's); the per-board values are what the tests check."
+  - kind: renamed
+    tokens: 64
+    places:
+      - {file: aux_controller/targets/esp32s3/boards/devkit.hpp, lines: [78, 85]}
+      - {file: aux_controller/targets/stm32f411/boards/blackpill.hpp, lines: [87, 94]}
+    keys:
+      - {key: "38d1d5874c21940e", places: [0, 1]}
+    category: independent-implementation
+    reason: "Each aux target's board files fill the common Board in the same shape with their own pins, node ids, hwcaps boards and limits (aux_controller 9c step 2 models the F411's on the S3's); the per-board values are what the tests check."
+  - kind: renamed
     tokens: 96
     places:
       - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [60, 69]}
@@ -150,6 +177,15 @@ groups:
       - {key: "172765f72c5857ad", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 60
+    places:
+      - {file: aux_controller/targets/stm32f411/src/f411_board_io.hpp, lines: [31, 37]}
+      - {file: aux_controller/test/support/include/aux_test/fake_seams.hpp, lines: [47, 51]}
+    keys:
+      - {key: "3c645d51ab6b0849", places: [0, 1]}
+    category: independent-implementation
+    reason: "Two BoardIo implementations: the F411's and the native tests' fake; the override list is the interface's."
   - kind: exact
     tokens: 76
     places:
@@ -432,6 +468,15 @@ groups:
       - {key: "c20efc4e19177ea5", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 73
+    places:
+      - {file: aux_controller/test/native/tests/test_f411_target.cpp, lines: [150, 155]}
+      - {file: aux_controller/test/native/tests/test_s3_target.cpp, lines: [90, 95]}
+    keys:
+      - {key: "e45739f12ef65bef", places: [0, 1]}
+    category: test-arrange
+    reason: "The S3 and F411 board-file tests check the same properties (transport pins, node ids) on each target's boards."
   - kind: exact
     tokens: 73
     places:
@@ -2219,14 +2264,14 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 55
+    tokens: 60
     places:
-      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [150, 159]}
-      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [23, 32]}
+      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [148, 157]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [10, 19]}
     keys:
-      - {key: "c1719d213e7cdab7", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "1e2f345dde09499a", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "A five-line PRIMASK scope guard private to each driver; sharing it would add a cross-library header for one class."
   - kind: renamed
     tokens: 58
     places:
@@ -2501,6 +2546,15 @@ groups:
       - {key: "10b5598739a1d3d2", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 56
+    places:
+      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [85, 91]}
+      - {file: protocol/src/aux_link/cyclic.cpp, lines: [31, 37]}
+    keys:
+      - {key: "fa8cdaa850f70115", places: [0, 1]}
+    category: coincidental
+    reason: "Unrelated validity checks that chain four calls with &&."
   - kind: renamed
     tokens: 57
     places:

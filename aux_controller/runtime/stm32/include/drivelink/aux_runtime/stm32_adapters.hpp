@@ -44,6 +44,8 @@ private:
 
     /// Binds the TaskTimer once the task runs: true when bound.
     bool bind();
+    /// Start now, or record the start while the task isn't running.
+    core_os::Err start(Pending kind, uint32_t us);
 
     rtos_util::TaskTimer m_timer;
     rtos_util::StoppableTask *m_task = nullptr;

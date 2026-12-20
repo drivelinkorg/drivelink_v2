@@ -28,15 +28,15 @@ struct SpiPins {
 /// The I2C slave (Phase 9d): SCL and SDA take different alternate functions
 /// on the F411 (I2C2 SCL on PB10 is AF4, SDA on PB3 AF9).
 struct I2cPins {
+    /// DriveLink's `bus.i2c` `clock_hz`: the exchange-start estimate counts
+    /// bit times at this clock.
+    uint32_t clock_hz = 400000;
+    /// The I2C peripheral number (I2C2 is 2).
+    uint8_t unit = 0;
     uint8_t scl = 0;
     uint8_t sda = 0;
     uint8_t scl_af = 0;
     uint8_t sda_af = 0;
-    /// The I2C peripheral number (I2C2 is 2).
-    uint8_t unit = 0;
-    /// DriveLink's `bus.i2c` `clock_hz`: the exchange-start estimate counts
-    /// bit times at this clock.
-    uint32_t clock_hz = 400000;
 };
 
 struct F411Board {

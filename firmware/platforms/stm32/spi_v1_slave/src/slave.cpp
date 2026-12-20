@@ -33,10 +33,9 @@ constexpr uint32_t kFlagsAll = 0x3DU; // FEIF, DMEIF, TEIF, HTIF, TCIF
 
 volatile uint32_t &reg(uintptr_t address) { return *reinterpret_cast<volatile uint32_t *>(address); }
 
-SPI_TypeDef *spiOf(const UnitInfo &u) { return reinterpret_cast<SPI_TypeDef *>(u.spi); }
-DMA_TypeDef *dmaOf(const UnitInfo &u) { return reinterpret_cast<DMA_TypeDef *>(u.dma); }
-EXTI_TypeDef *extiOf(const UnitInfo &u) { return reinterpret_cast<EXTI_TypeDef *>(u.exti); }
-SYSCFG_TypeDef *syscfgOf(const UnitInfo &u) { return reinterpret_cast<SYSCFG_TypeDef *>(u.syscfg); }
+template <typename Regs> Regs *at(uintptr_t base) { return reinterpret_cast<Regs *>(base); }
+SPI_TypeDef *spiOf(const UnitInfo &u) { return at<SPI_TypeDef>(u.spi); }
+DMA_TypeDef *dmaOf(const UnitInfo &u) { return at<DMA_TypeDef>(u.dma); }
 
 DMA_Stream_TypeDef *streamOf(const UnitInfo &u, uint8_t stream)
 {
@@ -59,6 +58,16 @@ void clearStreamFlags(const UnitInfo &u, uint8_t stream, uint32_t flags)
     } else {
         dma->HIFCR = bits;
     }
+}
+
+/// A stream's buffer, length and control word (EN still clear), direct mode.
+void program(DMA_Stream_TypeDef *s, volatile uint32_t &dr, const uint8_t *buffer, uint16_t length, uint32_t cr)
+{
+    s->FCR = 0U;
+    s->PAR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&dr));
+    s->M0AR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(buffer));
+    s->NDTR = length;
+    s->CR = cr;
 }
 
 void streamOff(DMA_Stream_TypeDef *s)
@@ -143,11 +152,11 @@ int Slave::open(const Config &config)
     const uint8_t line = config.nss.number;
     {
         Masked masked;
-        SYSCFG_TypeDef *syscfg = syscfgOf(*u);
+        SYSCFG_TypeDef *syscfg = at<SYSCFG_TypeDef>(u->syscfg);
         const uint32_t shift = 4U * (line % 4U);
         syscfg->EXTICR[line / 4U] = (syscfg->EXTICR[line / 4U] & ~(0xFU << shift)) |
                                     (static_cast<uint32_t>(config.nss.port) << shift);
-        EXTI_TypeDef *exti = extiOf(*u);
+        EXTI_TypeDef *exti = at<EXTI_TypeDef>(u->exti);
         exti->RTSR = exti->RTSR | (1U << line);
         exti->FTSR = exti->FTSR | (1U << line);
         exti->PR = 1U << line;
@@ -236,7 +245,7 @@ void Slave::onNssInterrupt()
     if (!m_open) {
         return;
     }
-    extiOf(*m_cfg.unit)->PR = 1U << m_cfg.nss.number;
+    at<EXTI_TypeDef>(m_cfg.unit->exti)->PR = 1U << m_cfg.nss.number;
     const int64_t now = m_cfg.now_us();
     const bool low = !nssHigh();
     // Each interrupt is at least one edge; the level settles how many.
@@ -258,11 +267,11 @@ void Slave::fall(int64_t now)
     m_in_frame = true;
     m_falls[m_fall_count % kFallRing] = now;
     ++m_fall_count;
-    m_nss_falls.fetch_add(1, std::memory_order_relaxed);
+    count(Counter::NssFalls);
     if (!m_armed) {
         // Nothing to clock out or into: a lost cycle (no reply yet, or the
         // re-arm after the last exchange hasn't run).
-        m_not_armed.fetch_add(1, std::memory_order_relaxed);
+        count(Counter::NotArmed);
         m_frame_valid = false;
     }
 }
@@ -282,10 +291,10 @@ void Slave::rise(int64_t now)
     const SlaveBuffers::Finish f = m_buffers.finish(received, now, valid);
     m_armed = false;
     if (valid && received > 0U) {
-        m_transfers.fetch_add(1, std::memory_order_relaxed);
+        count(Counter::Transfers);
     }
     if (f.overrun) {
-        m_rx_overrun.fetch_add(1, std::memory_order_relaxed);
+        count(Counter::RxOverrun);
     }
     if (f.next.tx != kNoBuffer) {
         armWith(f.next);
@@ -331,16 +340,8 @@ void Slave::armWith(const SlaveBuffers::Armed &a)
     streamOff(tx);
     clearStreamFlags(u, u.rx_stream, kFlagsAll);
     clearStreamFlags(u, u.tx_stream, kFlagsAll);
-    rx->FCR = 0U; // direct mode
-    rx->PAR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&spi->DR));
-    rx->M0AR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(m_cfg.rx[a.rx].data()));
-    rx->NDTR = a.length;
-    rx->CR = common; // peripheral to memory
-    tx->FCR = 0U;
-    tx->PAR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&spi->DR));
-    tx->M0AR = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(m_cfg.tx[a.tx].data()));
-    tx->NDTR = a.length;
-    tx->CR = common | DMA_SxCR_DIR_0; // memory to peripheral
+    program(rx, spi->DR, m_cfg.rx[a.rx].data(), a.length, common);                  // peripheral to memory
+    program(tx, spi->DR, m_cfg.tx[a.tx].data(), a.length, common | DMA_SxCR_DIR_0); // memory to peripheral
 
     // RM0383 SPI with DMA: RXDMAEN, the streams, TXDMAEN (TXE pulls the first
     // byte into DR at once), then SPE. Slave, 8-bit, hardware NSS.
@@ -354,7 +355,7 @@ void Slave::armWith(const SlaveBuffers::Armed &a)
     m_frame_valid = true;
     if (!nssHigh()) {
         // The master clocked before the arm finished: this frame is lost.
-        m_not_armed.fetch_add(1, std::memory_order_relaxed);
+        count(Counter::NotArmed);
         m_frame_valid = false;
     }
 }
@@ -369,7 +370,7 @@ void Slave::onDmaInterrupt()
     for (const uint8_t stream : {u.rx_stream, u.tx_stream}) {
         const uint32_t flags = streamFlags(u, stream);
         if ((flags & (kFlagTe | kFlagDme)) != 0U) {
-            m_dma_err.fetch_add(1, std::memory_order_relaxed);
+            count(Counter::DmaErr);
             m_frame_valid = false; // the next rise re-arms everything
         }
         clearStreamFlags(u, stream, flags & (kFlagTe | kFlagDme | kFlagFe));
@@ -394,7 +395,7 @@ void Slave::onSpiInterrupt()
         spi->CR1 = spi->CR1; // SR then a CR1 write clears MODF
     }
     if ((sr & (SPI_SR_OVR | SPI_SR_MODF)) != 0U) {
-        m_spi_err.fetch_add(1, std::memory_order_relaxed);
+        count(Counter::SpiErr);
         m_frame_valid = false;
         // One count per exchange: the next rise resets the SPI.
         spi->CR2 = spi->CR2 & ~SPI_CR2_ERRIE;

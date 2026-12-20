@@ -41,36 +41,26 @@ bool Stm32WakeTimer::bind()
 
 core_os::Err Stm32WakeTimer::startPeriodic(uint32_t period_us)
 {
-    if (m_task == nullptr || period_us == 0U) {
-        return -1;
-    }
-    if (!bind()) {
-        if (m_task->isRunning()) {
-            return -1; // no free timer slot
-        }
-        m_pending = Pending::Periodic;
-        m_pending_us = period_us;
-        return core_os::kOk;
-    }
-    m_pending = Pending::None;
-    return m_timer.start(period_us);
+    return period_us == 0U ? -1 : start(Pending::Periodic, period_us);
 }
 
-core_os::Err Stm32WakeTimer::startOnce(uint32_t delay_us)
+core_os::Err Stm32WakeTimer::startOnce(uint32_t delay_us) { return start(Pending::Once, delay_us); }
+
+core_os::Err Stm32WakeTimer::start(Pending kind, uint32_t us)
 {
     if (m_task == nullptr) {
         return -1;
     }
     if (!bind()) {
         if (m_task->isRunning()) {
-            return -1;
+            return -1; // no free timer slot
         }
-        m_pending = Pending::Once;
-        m_pending_us = delay_us;
+        m_pending = kind; // the task isn't running yet: startDeferred() applies it
+        m_pending_us = us;
         return core_os::kOk;
     }
     m_pending = Pending::None;
-    return m_timer.startOnce(delay_us);
+    return kind == Pending::Periodic ? m_timer.start(us) : m_timer.startOnce(us);
 }
 
 core_os::Err Stm32WakeTimer::stop()
@@ -93,15 +83,7 @@ core_os::Err Stm32WakeTimer::startDeferred()
     }
     const Pending pending = m_pending;
     m_pending = Pending::None;
-    switch (pending) {
-    case Pending::Periodic:
-        return m_timer.start(m_pending_us);
-    case Pending::Once:
-        return m_timer.startOnce(m_pending_us);
-    case Pending::None:
-        break;
-    }
-    return core_os::kOk;
+    return pending == Pending::None ? core_os::kOk : start(pending, m_pending_us);
 }
 
 // --- IwdgTaskWatchdog ---

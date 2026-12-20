@@ -45,6 +45,8 @@ H723_INPUTS = (
 # core_os's interface and FreeRTOS backend) and the module headers module_adapters compiles.
 AUX_F411_INPUTS = (
     config.AUX_F411, f':(exclude){config.AUX_F411}/notices', 'firmware/platforms/stm32',
+    # the aux link (9c): aux_common with its motor control and the runtime
+    'aux_controller/common', 'aux_controller/runtime', *AUX_MOTOR_INPUTS,
     'firmware/components/core_os', 'firmware/components/link', 'firmware/components/rtos_util',
     'firmware/components/mod_motor/include', 'firmware/components/mod_servo/include',
     'firmware/components/mod_aux_link/include', 'protocol', 'hwcaps', 'cmake',
@@ -101,6 +103,9 @@ CHECKS = [
                          'hwcaps', 'tools/hwcaps', 'tools/genlib',
                          # the F411 target's clock plan shares the H723's checks
                          'firmware/platforms/stm32/boot/include/stm32_boot/clock_plan_checks.hpp',
+                         # the F411 board limits are checked against the TIM driver's math
+                         'firmware/platforms/stm32/tim/include/stm32_tim/tim_math.hpp',
+                         'firmware/platforms/stm32/tim/src/tim_math.cpp',
                          'cmake/DriveLinkVersion.cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
@@ -219,8 +224,7 @@ CHECKS = [
                  inputs=(*H723_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_h723.py',
                          'tools/package_common.py', 'tools/version.py'),
                  locks=(f'{config.FW_H723}/build',), toolchain=('qt.tools',)),
-    config.Check('aux-f411', 'STM32F411 aux skeleton builds (normal and IWDG hang image, F4 module_adapters), '
-                 'zero warnings',
+    config.Check('aux-f411', 'STM32F411 aux builds (the SPI aux image and the IWDG hang image), zero warnings',
                  plans.plan_aux_f411,
                  build_dir=config.ROOT / config.AUX_F411 / 'build',
                  inputs=AUX_F411_INPUTS,

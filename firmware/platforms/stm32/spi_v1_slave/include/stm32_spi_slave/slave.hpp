@@ -88,6 +88,12 @@ inline constexpr uint8_t kErrorIrqPriority = 6;
 /// The fall timestamps kept for the exchange-start match.
 inline constexpr size_t kFallRing = 16;
 
+/// The driver's counters, in the order the aux's `aux driver:` line prints
+/// them (README "Counters").
+enum class Counter : uint8_t { Transfers, NssFalls, NotArmed, RxOverrun, DmaErr, SpiErr, Count };
+inline constexpr std::array<const char *, static_cast<size_t>(Counter::Count)> kCounterNames{
+    "transfers", "nss_falls", "not_armed", "rx_overrun", "dma_err", "spi_err"};
+
 class Slave {
 public:
     Slave() = default;
@@ -124,13 +130,7 @@ public:
     /// SPI: overrun and mode fault.
     void onSpiInterrupt();
 
-    // --- Counters, in the stats line's order ---
-    const std::atomic<uint32_t> &transfers() const { return m_transfers; }
-    const std::atomic<uint32_t> &nssFalls() const { return m_nss_falls; }
-    const std::atomic<uint32_t> &notArmed() const { return m_not_armed; }
-    const std::atomic<uint32_t> &rxOverrun() const { return m_rx_overrun; }
-    const std::atomic<uint32_t> &dmaErrors() const { return m_dma_err; }
-    const std::atomic<uint32_t> &spiErrors() const { return m_spi_err; }
+    const std::atomic<uint32_t> &counter(Counter c) const { return m_counters[static_cast<size_t>(c)]; }
 
     /// SPI resets through RCC since open() (one per finished exchange).
     uint32_t spiResets() const { return m_resets; }
@@ -158,13 +158,9 @@ private:
     std::array<int64_t, kFallRing> m_falls{};
     uint32_t m_fall_count = 0;
     uint32_t m_resets = 0;
+    void count(Counter c) { m_counters[static_cast<size_t>(c)].fetch_add(1, std::memory_order_relaxed); }
 
-    std::atomic<uint32_t> m_transfers{0};
-    std::atomic<uint32_t> m_nss_falls{0};
-    std::atomic<uint32_t> m_not_armed{0};
-    std::atomic<uint32_t> m_rx_overrun{0};
-    std::atomic<uint32_t> m_dma_err{0};
-    std::atomic<uint32_t> m_spi_err{0};
+    std::array<std::atomic<uint32_t>, static_cast<size_t>(Counter::Count)> m_counters{};
 };
 
 } // namespace stm32_spi_slave

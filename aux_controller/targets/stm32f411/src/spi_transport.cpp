@@ -19,6 +19,18 @@ int64_t nowUs() { return core_os::nowUs(); }
 
 } // namespace
 
+std::array<drivelink::aux_runtime::NamedCounter, 8> SpiTransport::namedCounters() const
+{
+    using stm32_spi_slave::Counter;
+    std::array<drivelink::aux_runtime::NamedCounter, 8> named{};
+    for (size_t i = 0; i < stm32_spi_slave::kCounterNames.size(); ++i) {
+        named[i] = {stm32_spi_slave::kCounterNames[i], &m_driver.counter(static_cast<Counter>(i))};
+    }
+    named[6] = {"no_edge", &m_no_edge};
+    named[7] = {"reply_busy", &m_reply_busy};
+    return named;
+}
+
 void SpiTransport::frameReady(void *ctx)
 {
     static_cast<SpiTransport *>(ctx)->m_wake->fromIsr();
@@ -92,24 +104,10 @@ void SpiTransport::service(int64_t now_us)
 
 void SpiTransport::replyChanged(int64_t /*now_us*/) { loadReply(); }
 
-void SpiTransport::nssIrq()
+void SpiTransport::onIrq(void (stm32_spi_slave::Slave::*entry)())
 {
     if (s_driver != nullptr) {
-        s_driver->onNssInterrupt();
-    }
-}
-
-void SpiTransport::dmaIrq()
-{
-    if (s_driver != nullptr) {
-        s_driver->onDmaInterrupt();
-    }
-}
-
-void SpiTransport::spiIrq()
-{
-    if (s_driver != nullptr) {
-        s_driver->onSpiInterrupt();
+        (s_driver->*entry)();
     }
 }
 
@@ -117,7 +115,9 @@ void SpiTransport::spiIrq()
 
 // SPI2's vectors (startup.s names them weak). Lines 10-15 share EXTI15_10;
 // only NSS (line 12) is enabled there.
-extern "C" void EXTI15_10_IRQHandler() { aux_f411::SpiTransport::nssIrq(); }
-extern "C" void DMA1_Stream3_IRQHandler() { aux_f411::SpiTransport::dmaIrq(); }
-extern "C" void DMA1_Stream4_IRQHandler() { aux_f411::SpiTransport::dmaIrq(); }
-extern "C" void SPI2_IRQHandler() { aux_f411::SpiTransport::spiIrq(); }
+using aux_f411::SpiTransport;
+using stm32_spi_slave::Slave;
+extern "C" void EXTI15_10_IRQHandler() { SpiTransport::onIrq(&Slave::onNssInterrupt); }
+extern "C" void DMA1_Stream3_IRQHandler() { SpiTransport::onIrq(&Slave::onDmaInterrupt); }
+extern "C" void DMA1_Stream4_IRQHandler() { SpiTransport::onIrq(&Slave::onDmaInterrupt); }
+extern "C" void SPI2_IRQHandler() { SpiTransport::onIrq(&Slave::onSpiInterrupt); }

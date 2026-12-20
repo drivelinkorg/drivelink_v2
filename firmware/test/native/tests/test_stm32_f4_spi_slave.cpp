@@ -262,8 +262,8 @@ TEST_CASE("spi slave rise: NDTR gives the length, SPI2 resets, the newest reply 
     fx.exchange(13, 1000, 1015);
     CHECK(fx.slave.spiResets() == 1U);
     CHECK((f4_shim::rcc.APB1RSTR & RCC_APB1RSTR_SPI2RST) == 0U);
-    CHECK(fx.slave.transfers() == 1U);
-    CHECK(fx.slave.nssFalls() == 1U);
+    CHECK(fx.slave.counter(Counter::Transfers) == 1U);
+    CHECK(fx.slave.counter(Counter::NssFalls) == 1U);
     CHECK(frames_woken == 1U);
     // Re-armed with the newer reply and its length.
     REQUIRE(fx.slave.armed());
@@ -295,9 +295,9 @@ TEST_CASE("spi slave: a fall with nothing armed counts not_armed and loses that 
     Fixture fx;
     // No reply yet: the master clocks anyway.
     fx.exchange(0, 100, 110);
-    CHECK(fx.slave.notArmed() == 1U);
-    CHECK(fx.slave.nssFalls() == 1U);
-    CHECK(fx.slave.transfers() == 0U);
+    CHECK(fx.slave.counter(Counter::NotArmed) == 1U);
+    CHECK(fx.slave.counter(Counter::NssFalls) == 1U);
+    CHECK(fx.slave.counter(Counter::Transfers) == 0U);
     CHECK(frames_woken == 0U);
 
     // A reply committed while NSS is low doesn't arm mid-frame.
@@ -316,7 +316,7 @@ TEST_CASE("spi slave: a fall with nothing armed counts not_armed and loses that 
     setNss(true);
     fz.slave.onNssInterrupt(); // the rise arms it
     CHECK(fz.slave.armed());
-    CHECK(fz.slave.notArmed() == 1U);
+    CHECK(fz.slave.counter(Counter::NotArmed) == 1U);
 }
 
 TEST_CASE("spi slave: a frame that starts while the re-arm runs is counted and dropped")
@@ -332,14 +332,14 @@ TEST_CASE("spi slave: a frame that starts while the re-arm runs is counted and d
     now = 1020;
     // Rise and next fall both happened before the interrupt ran.
     fx.slave.onNssInterrupt();
-    CHECK(fx.slave.transfers() == 1U);
-    CHECK(fx.slave.nssFalls() == 2U);
-    CHECK(fx.slave.notArmed() == 1U); // re-armed with NSS already low
+    CHECK(fx.slave.counter(Counter::Transfers) == 1U);
+    CHECK(fx.slave.counter(Counter::NssFalls) == 2U);
+    CHECK(fx.slave.counter(Counter::NotArmed) == 1U); // re-armed with NSS already low
     // That frame is not handed at its end.
     rxStream().NDTR = rxStream().NDTR - 16U;
     setNss(true);
     fx.slave.onNssInterrupt();
-    CHECK(fx.slave.transfers() == 1U);
+    CHECK(fx.slave.counter(Counter::Transfers) == 1U);
     Frame frame;
     REQUIRE(fx.slave.takeFrame(frame)); // the first one only
     fx.slave.releaseFrame();
@@ -353,8 +353,8 @@ TEST_CASE("spi slave: a short frame whose both edges came before the interrupt")
     now = 500;
     rxStream().NDTR = rxStream().NDTR - 4U;
     fx.slave.onNssInterrupt(); // NSS already back high
-    CHECK(fx.slave.nssFalls() == 1U);
-    CHECK(fx.slave.transfers() == 1U);
+    CHECK(fx.slave.counter(Counter::NssFalls) == 1U);
+    CHECK(fx.slave.counter(Counter::Transfers) == 1U);
 }
 
 TEST_CASE("spi slave: DMA and SPI errors are counted, the frame dropped, the next exchange recovers")
@@ -367,19 +367,19 @@ TEST_CASE("spi slave: DMA and SPI errors are counted, the frame dropped, the nex
     // A transfer error on the RX stream (stream 3: LISR bits 22..27).
     dma.regs.LISR = DMA_LISR_TEIF3;
     fx.slave.onDmaInterrupt();
-    CHECK(fx.slave.dmaErrors() == 1U);
+    CHECK(fx.slave.counter(Counter::DmaErr) == 1U);
     CHECK(dma.regs.LIFCR == (DMA_LIFCR_CTEIF3 >> 0)); // cleared (write-1 to clear)
     // And a direct-mode error on the TX stream (stream 4: HISR bits 0..5).
     dma.regs.LISR = 0;
     dma.regs.HISR = DMA_HISR_DMEIF4;
     fx.slave.onDmaInterrupt();
-    CHECK(fx.slave.dmaErrors() == 2U);
+    CHECK(fx.slave.counter(Counter::DmaErr) == 2U);
     CHECK(dma.regs.HIFCR == DMA_HIFCR_CDMEIF4);
     dma.regs.HISR = 0;
     // An SPI overrun.
     spi.SR = SPI_SR_OVR;
     fx.slave.onSpiInterrupt();
-    CHECK(fx.slave.spiErrors() == 1U);
+    CHECK(fx.slave.counter(Counter::SpiErr) == 1U);
     CHECK((spi.CR2 & SPI_CR2_ERRIE) == 0U); // one count per exchange
     rxStream().NDTR = rxStream().NDTR - 16U;
     now = 120;
@@ -387,12 +387,12 @@ TEST_CASE("spi slave: DMA and SPI errors are counted, the frame dropped, the nex
     fx.slave.onNssInterrupt();
     Frame frame;
     CHECK_FALSE(fx.slave.takeFrame(frame)); // the broken frame isn't handed
-    CHECK(fx.slave.transfers() == 0U);
+    CHECK(fx.slave.counter(Counter::Transfers) == 0U);
     // Re-armed from reset: errors on again, and the next exchange is good.
     CHECK((spi.CR2 & SPI_CR2_ERRIE) != 0U);
     spi.SR = 0;
     fx.exchange(16, 200, 220);
-    CHECK(fx.slave.transfers() == 1U);
+    CHECK(fx.slave.counter(Counter::Transfers) == 1U);
     CHECK(fx.slave.takeFrame(frame));
 }
 
@@ -402,15 +402,15 @@ TEST_CASE("spi slave: a frame the task hasn't taken is replaced and counted")
     fx.reply(0x11, 16);
     fx.exchange(10, 100, 110);
     fx.exchange(12, 200, 212);
-    CHECK(fx.slave.rxOverrun() == 1U);
-    CHECK(fx.slave.transfers() == 2U);
+    CHECK(fx.slave.counter(Counter::RxOverrun) == 1U);
+    CHECK(fx.slave.counter(Counter::Transfers) == 2U);
     Frame frame;
     REQUIRE(fx.slave.takeFrame(frame));
     CHECK(frame.data.size() == 12U);
     CHECK(frame.end_us == 212);
     // While the task holds a frame, the newest one is dropped instead.
     fx.exchange(14, 300, 314);
-    CHECK(fx.slave.rxOverrun() == 2U);
+    CHECK(fx.slave.counter(Counter::RxOverrun) == 2U);
     fx.slave.releaseFrame();
     CHECK_FALSE(fx.slave.takeFrame(frame));
 }
