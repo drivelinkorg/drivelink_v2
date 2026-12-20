@@ -200,6 +200,35 @@ class InventoryTest(unittest.TestCase):
             with self.subTest(table=table), self.assertRaisesRegex(ValueError, message):
                 load_inventory(aux(table), 'h723')
 
+    def test_f411_aux_peer(self):
+        """`peer_console` and `peer_node`: the S3 aux beside the F411 on one I2C bus (aux_controller 9d, D-22)."""
+        template = EXAMPLE_TOML.read_text(encoding='utf-8')
+        commented, declared = aux_harness(template)
+        s3_console = 'console = { usb_serial = "5A7B000002", role = "aux-console" }\n# board = "f411"\n'
+        peer = ('# peer_console = { usb_serial = "5A7B000002", role = "aux-peer-console" }\n'
+                '# peer_node = 0x28\n')
+        harnessed = template.replace(commented, declared)
+        self.assertIn(peer, harnessed)
+
+        def aux(table, keys=peer.replace('# ', '')):
+            return self.write_toml(harnessed.replace(s3_console, table).replace(peer, keys))
+
+        inv = load_inventory(aux('board = "f411"\n'), 'h723')
+        self.assertEqual((inv.aux.peer_console, inv.aux.peer_node),
+                         (PortSpec(role='aux-peer-console', usb_serial='5A7B000002'), 0x28))
+        self.assertEqual(load_inventory(aux('board = "f411"\n', peer), 'h723').aux.peer_node, None)
+        self.assertEqual(load_inventory(aux('board = "f411"\n', 'peer_console = { usb_serial = "X" }\n'
+                                                                  'peer_node = 0x29\n'), 'h723').aux.peer_node, 0x29)
+        for table, keys, message in (
+                (s3_console, peer.replace('# ', ''), 'go with an F411 aux'),
+                ('board = "f411"\n', 'peer_node = 0x28\n', 'go together'),
+                ('board = "f411"\n', 'peer_console = { usb_serial = "X" }\n', 'go together'),
+                ('board = "f411"\n', 'peer_console = { usb_serial = "X" }\npeer_node = 0x30\n', '0x28 or 0x29'),
+                ('board = "f411"\n', 'peer_console = { usb_serial = "X" }\npeer_node = "0x28"\n', '0x28 or 0x29'),
+                ('board = "f411"\n', 'peer_console = "COM5"\npeer_node = 0x28\n', 'peer_console')):
+            with self.subTest(table=table, keys=keys), self.assertRaisesRegex(ValueError, message):
+                load_inventory(aux(table, keys), 'h723')
+
     def test_digest_covers_only_the_selected_board(self):
         base = EXAMPLE_TOML.read_text(encoding='utf-8')
         s3_edit = base.replace('pwm = 39\ndir = 40\nservo = 16\n', 'pwm = 39\ndir = 40\n')

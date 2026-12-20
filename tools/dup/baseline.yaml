@@ -7991,7 +7991,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [1008, 1015]}
+      - {file: host/test/aux_hil_bench.py, lines: [1218, 1225]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing
@@ -8073,8 +8073,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/bench/tests/test_inventory.py, lines: [230, 236]}
-      - {file: host/test/bench/tests/test_inventory.py, lines: [261, 268]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [259, 265]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [290, 297]}
     keys:
       - {key: "a14db3d61ad833f4", places: [0, 1]}
     category: existing

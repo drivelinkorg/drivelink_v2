@@ -1,5 +1,6 @@
 """Phase 7 two-devkit aux bench, with the S3 or (M11) the H723 as main, and with the H723 the S3 or (aux_controller 9c)
-the F411 as aux. See docs/bench.md before connecting outputs."""
+the F411 as aux, on SPI or (9d) I2C, and (9d `pair`) the F411 and the S3 aux on one I2C bus. See docs/bench.md before
+connecting outputs."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -20,7 +21,7 @@ from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LI
                        PID, SERVO, wiring)
 from bench import (DEFAULT_INVENTORY_PATH, Device, capture, h723_pins, is_vdev, load_inventory, read_json,
                    run_json, stacks, wait_until, write_json)
-from bench.inventory import PortUnavailable
+from bench.inventory import F411_I2C_NODES, S3_I2C_NODES, PortUnavailable
 from bench.cli import CdcDevice
 from bench.layout import RECOVERY_SCRIPT, Snapshot, preflight, preserve_layout, recovery_instruction, restore
 from bench.lock import BenchLock, require_recovered, resource_lock_path
@@ -37,7 +38,7 @@ S3_ENDPOINT, S3_DEVICE_ID, S3_AUX_CONSOLE = 'serial://COM3', '1cdbd446ff38', 'CO
 H723_SPI_HZ = 10_000_000
 H723_I2C_RATES = {400_000: 100, 100_000: 50}
 H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss', 'request-cut', 'watchdog',
-                        'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'closed-loop', 'motor'})
+                        'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair', 'closed-loop', 'motor'})
 # The aux's motor PWM and DIR and its encoder A/B (D-10, Phase 9b), wired to H723 pins declared in
 # `[boards.aux.motor_roles]`; the H723 never drives them. closed-loop and motor are refused until declared.
 H723_MOTOR_WIRING = (('motor_pwm', 'GPIO1 PWM'), ('motor_dir', 'GPIO2 DIR'),
@@ -46,9 +47,11 @@ H723_MOTOR_CASES = frozenset({'closed-loop', 'motor'})
 H723_WIRING = (('aux_cs0', 'GPIO10 CS'), ('aux_mosi', 'GPIO11 MOSI'), ('aux_sclk', 'GPIO12 SCLK'),
                ('aux_miso', 'GPIO13 MISO'), ('aux_sda', 'GPIO4 SDA'), ('aux_scl', 'GPIO5 SCL'), ('aux_nrst', 'EN'))
 # The F411 aux (aux_controller 9c, D-12): the H723's SPI2 harness and PD10 moved from the S3 to these pins, and the
-# motor roles to PA6 (TIM3 CH1), PA5, PB6/PB7 (TIM4 CH1/CH2). Its I2C build comes in 9d, so it runs SPI cases only.
+# motor roles to PA6 (TIM3 CH1), PA5, PB6/PB7 (TIM4 CH1/CH2). On I2C (9d) the H723's I2C1 lines also reach its
+# I2C2, beside the S3 aux.
 F411_WIRING = (('aux_cs0', 'PB12 NSS'), ('aux_sclk', 'PB13 SCK'), ('aux_miso', 'PB14 MISO'),
                ('aux_mosi', 'PB15 MOSI'), ('aux_nrst', 'NRST'))
+F411_I2C_WIRING = (('aux_scl', 'PB10 SCL'), ('aux_sda', 'PB3 SDA'), ('aux_nrst', 'NRST'))
 F411_MOTOR_WIRING = (('motor_pwm', 'PA6 PWM'), ('motor_dir', 'PA5 DIR'),
                      ('encoder_a', 'PB6 encoder A'), ('encoder_b', 'PB7 encoder B'))
 # The aux's own pins and units in CONFIGURE, as its board names them: the S3 devkit's GPIOs with LEDC/PCNT unit 0,
@@ -63,12 +66,26 @@ AUX_LAYOUTS = {
 }
 # The F411's CDC port drops at its reset and re-enumerates; the S3's UART bridge stays open.
 F411_CONSOLE_RETURN_S = 10
-# The F411 driver counters that stay put through a clean steady window (aux_controller 9c B2).
+# The F411 driver counters that stay put through a clean steady window (aux_controller 9c B2; on I2C 9d, its I2C
+# target's line and the transport's start_fallback).
 F411_CLEAN_COUNTERS = ('not_armed', 'rx_overrun', 'dma_err', 'spi_err')
+F411_I2C_CLEAN_COUNTERS = ('partial', 'rx_overflow', 'rx_overrun', 'bus_release', 'berr', 'arlo', 'ovr',
+                           'start_fallback')
+# The S3 aux's I2C driver counters that stay put while it shares a clean bus with the F411 (9d pair, D-22).
+S3_I2C_CLEAN_COUNTERS = ('start_fallback', 'timeout_reloads', 'busy_timeouts', 'leftover', 'tx_empty',
+                         'rx_overflow')
+# The `aux boot` line's fields (the F411's console, aux_controller 9d: the I2C images add i2c_hz).
+BOOT_LINE = re.compile(r'aux boot board=(\S+) transport=(\w+) node_id=0x([0-9a-f]+) straps=0x([0-9a-f]+)'
+                       r'(?: i2c_hz=(\d+))? ')
+PAIR_CYCLES = 10_000
+# The partial-read window's clean tail (9d pair step 5): exchanges each node runs with no malformed reply.
+PAIR_CLEAN_TAIL = 500
 CASES = ('bare', 'steady', 'closed-loop', 'hello', 'reset', 'reject', 'motor', 'servo', 'link-loss',
          'request-cut', 'watchdog', 'reversal', 'sda-held', 'sda-release', 'scl-held',
-         'i2c-abort', 'peer', 'agent', 'ros')
-I2C_ONLY = {'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer'}
+         'i2c-abort', 'peer', 'pair', 'agent', 'ros')
+I2C_ONLY = {'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair'}
+# The line faults of a recovery case (pair runs the first two with both aux on the bus).
+BUS_CLEAR_CASES = ('sda-held', 'scl-held', 'sda-release')
 SPI_ONLY = {'motor', 'reversal', 'ros'}
 MOTION = {'motor', 'ros'}
 FAULTS = {
@@ -96,8 +113,21 @@ def aux_kind(args):
 def aux_wiring(args):
     """The H723's aux harness and the aux's motor roles, as (role, aux pin) pairs for the aux in use."""
     if aux_kind(args) == 'f411':
-        return F411_WIRING, F411_MOTOR_WIRING
+        return (F411_I2C_WIRING if getattr(args, 'transport', None) == 'i2c' else F411_WIRING), F411_MOTOR_WIRING
     return H723_WIRING, H723_MOTOR_WIRING
+
+
+def f411_i2c(args):
+    """The F411 aux on I2C (aux_controller 9d)."""
+    return aux_kind(args) == 'f411' and getattr(args, 'transport', None) == 'i2c'
+
+
+def absent_node(args):
+    """The address `peer` configures with no aux behind it: the S3's other strap address, or for the F411 the
+    next of its strap addresses (0x30-0x33), which nothing else on the bench takes."""
+    if aux_kind(args) == 'f411':
+        return F411_I2C_NODES.start + (args.node - F411_I2C_NODES.start + 1) % len(F411_I2C_NODES)
+    return S3_I2C_NODES[1 - S3_I2C_NODES.index(args.node)]
 
 
 def loop_rate(args):
@@ -233,6 +263,33 @@ def console_sample(args, path):
     return parse_console(aux_capture(args, seconds=12, path=path))
 
 
+def peer_sample(args, path):
+    """The S3 aux's console beside the F411 (pair): its stats lines over the same span."""
+    return parse_console(capture(args.peer_spec.resolve(), seconds=12, path=path))
+
+
+def parse_boot_line(raw):
+    """The last `aux boot` line's fields: board, transport, node id, straps and (I2C images) i2c_hz."""
+    found = [match for row in raw.splitlines() if (match := BOOT_LINE.match(row))]
+    if not found:
+        raise Pending('the aux console capture lacks the aux boot line')
+    board, transport, node, straps, clock = found[-1].groups()
+    return dict(board=board, transport=transport, node_id=int(node, 16), straps=int(straps, 16),
+                i2c_hz=int(clock) if clock else None)
+
+
+def check_f411_boot(args, report):
+    """The F411's boot line (sent when its console opens) names the image the run expects: I2C, the node
+    the run uses and the clock of --i2c-hz (aux_controller 9d, D-20)."""
+    boot = parse_boot_line(aux_capture(args, seconds=4, path=args.out / 'aux-boot.log'))
+    report['aux_boot'] = boot
+    require(boot['transport'] == 'i2c' and boot['i2c_hz'] == args.i2c_hz,
+            f'flash the F411 I2C image for {args.i2c_hz} Hz (bench_fw.py f411 --image '
+            f'{"i2c" if args.i2c_hz == 400_000 else "i2c_100khz"}): its boot line reports {boot}')
+    require(boot['node_id'] == args.node, f'the F411 answers at 0x{boot["node_id"]:02x}, not --node '
+                                          f'0x{args.node:02x}: check its straps (PB0 +1, PB1 +2)')
+
+
 def parse_console(raw):
     stats = {'link': [], 'driver': [], 'control': []}
     timing = r'aux control: ticks=(\d+) missed=(\d+) max_lateness_us=(\d+) timer_errors=(\d+)'
@@ -335,6 +392,9 @@ def modules(transport, case):
     if case == 'closed-loop':
         return [(TRANSPORTS[transport][0], 'hil_bus'), (LINK, 'hil_node'), (AUX_PID, 'hil_closed')]
     result = [(TRANSPORTS[transport][0], 'hil_bus'), (LINK, 'hil_node'), (SERVO, 'hil_servo')]
+    if case == 'pair':
+        # The S3 aux at its own address on the same bus, with its servo on its own unwired pin (D-22).
+        return [*result, (LINK, 'hil_peer'), (SERVO, 'hil_peer_servo')]
     if transport == 'spi':
         result += [(MOTOR, 'hil_motor'), (ENCODER, 'hil_encoder'), (PID, 'hil_pid')]
     if case == 'peer':
@@ -383,8 +443,11 @@ class Bench:
             config += self.assign('hil_servo', node=node, **servo, pwm_freq_hz=50,
                                   disarm_mode=int(park_mode), park_position=0)
         if args.case == 'peer':
-            alternate = 0x29 if args.node == 0x28 else 0x28
-            config += self.assign('hil_absent', bus=bus, node_id=alternate, timeout_ms=0)
+            config += self.assign('hil_absent', bus=bus, node_id=absent_node(args), timeout_ms=0)
+        if args.case == 'pair':
+            config += self.assign('hil_peer', bus=bus, node_id=args.peer_node, timeout_ms=0)
+            config += self.assign('hil_peer_servo', node=self.wire('hil_peer'), **AUX_LAYOUTS['esp32s3']['servo'],
+                                  pwm_freq_hz=50, disarm_mode=int(park_mode), park_position=0)
         if args.transport == 'spi' and args.case != 'closed-loop':
             m = motor_settings(args.motor_settings)
             if args.case == 'ros':
@@ -424,6 +487,9 @@ class Bench:
                  *(self.ref('hil_node', i) for i in range(256, 269)),
                  *telemetry,
                  *(f'5:{self.loop}:{i}' for i in range(256, 260)))
+        if self.args.case == 'pair':
+            self.cli('sub-config', 1, self.loop, max(1, self.rate // 20),
+                     *(self.ref('hil_peer', i) for i in range(256, 269)))
 
     def assign(self, label, **params):
         return assignments(self.cli, *self.instances[label], **params)
@@ -442,14 +508,25 @@ class Bench:
         values = self.cli('sub-stream', 0)['typed_values'][:len(fields)]
         return dict(zip(fields, values, strict=True))
 
-    def cycle(self):
+    def peer_link(self):
+        """The S3 aux's node beside the F411 (pair): the same fields as link(), from its own subscription."""
+        values = self.cli('sub-stream', 1)['typed_values'][:13]
+        fields = ('state', 'good_cycles', 'lost_cycles', 'reply_age_us', 'effective_timeout_ms',
+                  'link_version', 'fw_version', 'build_id', 'mcu', 'transport', 'program',
+                  'reset_count', 'last_refusal')
+        return dict(zip(fields, values, strict=True))
+
+    def cycle(self, peer=False):
+        """The aux node (or with `peer`, the pair's S3 node) once cyclic, with the HELLO it expects."""
+        link, mcu = (self.peer_link, AUX_LAYOUTS['esp32s3']['mcu']) if peer else (self.link, self.layout['mcu'])
+
         def ready():
-            state = self.link()
+            state = link()
             return state if state['state'] == CYCLIC else None
 
-        state = wait_until(ready, 'cyclic link', timeout=15)
+        state = wait_until(ready, 'cyclic link' + (' of the peer' if peer else ''), timeout=15)
         transport = 1 if self.args.transport == 'spi' else 2
-        require(state['mcu'] == self.layout['mcu'] and state['transport'] == transport and state['program'] == 0,
+        require(state['mcu'] == mcu and state['transport'] == transport and state['program'] == 0,
                 f'unexpected aux HELLO: {state}')
         return state
 
@@ -680,35 +757,42 @@ class Bench:
 
     def recovery(self):
         before = self.cycle()
+        self.report['i2c'] = dict(before=before, **self.bus_fault(self.args.case, self.cycle))
+        require(not self.active('hil_bus', 3), 'BusFault stayed active after cyclic recovery')
+
+    def bus_fault(self, case, settle, name='events.ndjson'):
+        """One operator line fault (FAULTS[case]) under an event stream; `settle` waits for the node(s) to be back
+        to cyclic. An abort must count an abort or timeout; a clear must count a clear and a reopen and leave a
+        BusRecovered record with the held line and then both released."""
         counters_before = self.i2c_counts()
-        path = self.args.out / 'events.ndjson'
+        path = self.args.out / name
         with event_stream(self.cli, path):
-            fault = FAULTS[self.args.case]
-            if self.reset_line and self.args.case == 'i2c-abort':
-                fault = ('hold the aux EN button across a few transfers so they abort with both lines released, '
-                         'then release the button')
+            fault = FAULTS[case]
+            if self.reset_line and case == 'i2c-abort':
+                button = "F411's NRST" if aux_kind(self.args) == 'f411' else 'aux EN'
+                fault = (f'hold the {button} button across a few transfers so they abort with both lines '
+                         'released, then release the button')
             checkpoint(f'Start the wire capture, {fault}, then save the waveform')
-        after = self.cycle()
+        after = settle()
         counters_after = self.i2c_counts()
-        self.report['i2c'] = dict(before=before, after=after, counters_before=counters_before,
-                                   counters_after=counters_after, events=path.name)
-        if self.args.case == 'i2c-abort':
+        result = dict(after=after, counters_before=counters_before, counters_after=counters_after, events=path.name)
+        if case == 'i2c-abort':
             require(counters_after['aborted'] > counters_before['aborted'] or
                     counters_after['timeouts'] > counters_before['timeouts'], 'no transfer abort or timeout recorded')
-        else:
-            require(counters_after['clears'] > counters_before['clears'], 'no bus clear recorded')
-            require(counters_after['reopened'] > counters_before['reopened'], 'controller did not reopen')
-            records = [r for r in read_events(path) if r.get('kind') == 1 and
-                       (r.get('source'), r.get('instance'), r.get('code')) ==
-                       (I2C, self.instances['hil_bus'][1], 4)]
-            if not records:
-                raise Pending('missing BusRecovered events for the I2C clear')
-            low_mask = 2 if self.args.case == 'scl-held' else 1
-            require(any(row['arg0'] & low_mask for row in records) and
-                    any(row['arg1'] == 0 and row['error'] == 0 for row in records),
-                    'missing BusRecovered record showing both lines released')
-            self.report['i2c']['records'] = records
-        require(not self.active('hil_bus', 3), 'BusFault stayed active after cyclic recovery')
+            return result
+        require(counters_after['clears'] > counters_before['clears'], 'no bus clear recorded')
+        require(counters_after['reopened'] > counters_before['reopened'], 'controller did not reopen')
+        records = [r for r in read_events(path) if r.get('kind') == 1 and
+                   (r.get('source'), r.get('instance'), r.get('code')) ==
+                   (I2C, self.instances['hil_bus'][1], 4)]
+        if not records:
+            raise Pending('missing BusRecovered events for the I2C clear')
+        low_mask = 2 if case == 'scl-held' else 1
+        require(any(row['arg0'] & low_mask for row in records) and
+                any(row['arg1'] == 0 and row['error'] == 0 for row in records),
+                'missing BusRecovered record showing both lines released')
+        result['records'] = records
+        return result
 
     def i2c_counts(self):
         diagnostics = self.diagnostics()
@@ -737,6 +821,9 @@ class Bench:
         require(self.active('hil_absent', LINK_DOWN) and not self.active('hil_bus', 3),
                 'expected only the absent node to be down')
         require(start_loop[1] == end_loop[1], 'absent peer caused a loop overrun during the reply window')
+        if getattr(self.args, 'skip_malformed', False):
+            self.report['peer']['malformed'] = 'skipped'  # deferred to Phase 12's fixture on the F411 (D-21)
+            return
         malformed_before = self.count('hil_node', 10) + self.count('hil_node', 11)
         path = self.args.out / 'events.ndjson'
         with event_stream(self.cli, path):
@@ -752,6 +839,97 @@ class Bench:
                 'no malformed reply reached the reply-decision window')
         require(stable['good_cycles'] > after['good_cycles'] and final['reopened'] == last['reopened'],
                 'healthy reply did not suppress controller re-creation')
+
+    def pair_window(self, cycles, overruns=True):
+        """Both nodes over `cycles` exchanges each (pair): no lost cycles or non-cyclic state on either, and each
+        reply age sampled on the way (the second address's exchange starts later, D-22)."""
+        before, peer_before = self.cycle(), self.cycle(peer=True)
+        start_loop = self.loop_stats()
+        noncyclic, ages = set(), []
+
+        def enough():
+            f411, s3 = self.link(), self.peer_link()
+            noncyclic.update((name, state['state']) for name, state in (('f411', f411), ('peer', s3))
+                             if state['state'] != CYCLIC)
+            ages.append((f411['reply_age_us'], s3['reply_age_us']))
+            done = min(f411['good_cycles'] - before['good_cycles'],
+                       s3['good_cycles'] - peer_before['good_cycles']) >= cycles
+            return (f411, s3) if done else None
+
+        after, peer_after = wait_until(enough, f'{cycles:,} exchanges on each aux', timeout=cycles / self.rate + 20)
+        end_loop = self.loop_stats()
+        window = dict(before=before, after=after, peer_before=peer_before, peer_after=peer_after,
+                      start_loop=start_loop, end_loop=end_loop, noncyclic_states=sorted(noncyclic),
+                      reply_age_us=dict(f411=max(age for age, _ in ages), peer=max(age for _, age in ages)))
+        lost = (after['lost_cycles'] - before['lost_cycles'], peer_after['lost_cycles'] - peer_before['lost_cycles'])
+        require(not noncyclic and lost == (0, 0), f'lost cycles (F411, S3) {lost} or non-cyclic {sorted(noncyclic)}')
+        require(not overruns or start_loop[1] == end_loop[1], 'overrun with both aux on the bus')
+        return window
+
+    def malformed(self):
+        """Malformed replies (link node codes 10 and 11) of each pair node."""
+        diagnostics = self.diagnostics()
+        return {label: self.count(label, 10, diagnostics) + self.count(label, 11, diagnostics)
+                for label in ('hil_node', 'hil_peer')}
+
+    def pair(self):
+        """Two aux on one bus (aux_controller 9d, D-22): the F411 at --node with the main's reset line, the S3 at
+        peer_node with none, each with a servo on its own unwired pin; sub-checks 1-5 of the plan's step 4."""
+        args = self.args
+        result = self.report['pair'] = {}
+        # 1-3. Both cyclic, clean and overrun-free; the budget's inputs; each reply within one loop period.
+        self.report['aux_before'] = console_sample(args, args.out / 'aux-before.log')
+        self.report['peer_before'] = peer_sample(args, args.out / 'peer-before.log')
+        overloaded = self.count('hil_bus', 2)
+        window = result['window'] = self.pair_window(PAIR_CYCLES)
+        self.report['aux_stats'] = console_sample(args, args.out / 'aux-console.log')
+        self.report['peer_stats'] = peer_sample(args, args.out / 'peer-console.log')
+        require(self.count('hil_bus', 2) == overloaded and not self.active('hil_bus', 2),
+                'BusOverloaded with both aux on the bus')
+        pair_counters_clean(self.report)
+        period_us = 1_000_000 // self.rate
+        result['budget'] = {name: dict(effective_timeout_ms=state['effective_timeout_ms'],
+                                       packed_estimate_max_us=packed_estimate_max_us(state, self.rate))
+                            for name, state in (('f411', window['after']), ('peer', window['peer_after']))}
+        require(max(window['reply_age_us'].values()) <= period_us,
+                f'a reply aged past one loop period: {window["reply_age_us"]}')
+        # 4. Stuck bus with both on it.
+        def both():
+            return self.cycle(), self.cycle(peer=True)
+
+        result['bus_clear'] = {case: self.bus_fault(case, both, f'events-{case}.ndjson')
+                               for case in ('sda-held', 'scl-held')}
+        require(not self.active('hil_bus', 3), 'BusFault stayed active after both aux recovered')
+        # 5. Partial read: one aux in reset at a time, the other losing nothing, then SDA taps during traffic.
+        result['partial'] = partial = {}
+        peer_start = self.cycle(peer=True)
+        checkpoint("Hold the F411's NRST button across a few transfers, then release it")
+        self.cycle()
+        peer_end = self.cycle(peer=True)
+        partial['f411_reset'] = dict(peer_before=peer_start, peer_after=peer_end)
+        require(peer_end['lost_cycles'] == peer_start['lost_cycles'] and
+                peer_end['good_cycles'] > peer_start['good_cycles'], 'the S3 node lost cycles while the F411 was held')
+        # The F411's counters restart at its reset: the partial count is taken from here.
+        partial['f411_console_before'] = console_sample(args, args.out / 'aux-partial-before.log')
+        start = self.cycle()
+        checkpoint("Hold the S3 aux's EN button across a few transfers, then release it")
+        self.cycle(peer=True)
+        end = self.cycle()
+        partial['peer_reset'] = dict(f411_before=start, f411_after=end)
+        require(end['lost_cycles'] == start['lost_cycles'] and end['good_cycles'] > start['good_cycles'],
+                'the F411 node lost cycles while the S3 was held')
+        checkpoint('Tap SDA to GND a few times during traffic, then leave it released')
+        both()
+        malformed_before = self.malformed()
+        partial['tail'] = self.pair_window(PAIR_CLEAN_TAIL, overruns=False)
+        malformed_after = self.malformed()
+        partial.update(malformed_before=malformed_before, malformed_after=malformed_after,
+                       f411_console_after=console_sample(args, args.out / 'aux-partial-after.log'))
+        require(malformed_after == malformed_before, f'malformed replies after the window: {malformed_after}')
+        grown = (partial['f411_console_after']['driver'][-1].get('partial', 0) -
+                 partial['f411_console_before']['driver'][-1].get('partial', 0))
+        require(grown > 0, "the F411's partial count did not grow across the resets and SDA taps")
+        require(not self.active('hil_bus', 3), 'BusFault stayed active after the partial-read window')
 
     def remote(self):
         if self.args.case == 'ros':
@@ -856,8 +1034,17 @@ def measure_waveform(args, report):
         zero, lost = get('zero_before_dir_us', 'lost_zero_commands')
         require(zero >= 1_000_000 / PWM_HZ and lost >= 1, 'reversal interval or lost zero command failed')
     elif case == 'peer':
+        if getattr(args, 'skip_malformed', False):
+            return
         corrupted, healthy = get('corrupted_complete_replies', 'healthy_replies_before_deadline')
         require(corrupted >= 1 and healthy >= 1, 'no waveform evidence of malformed and then healthy replies')
+    elif case == 'pair':
+        f411, peer = get('f411_exchange_us', 'peer_exchange_us')
+        half = 500_000 / loop_rate(args)
+        report.setdefault('pair', {})['measured_exchange_us'] = dict(f411=f411, peer=peer, sum=f411 + peer,
+                                                                     half_period_us=half)
+        require(0 < f411 and 0 < peer and f411 + peer <= half,
+                f'the two exchanges ({f411} + {peer} us) do not fit half the loop period ({half} us)')
     elif case in I2C_ONLY - {'peer'}:
         pulse, stop, recovery, longest = get('clear_pulses', 'stop_seen', 'release_to_cyclic_us', 'longest_attempt_us')
         limit = 30_000 if case == 'i2c-abort' else 1000
@@ -871,16 +1058,34 @@ def measure_waveform(args, report):
             require(pulse == 0, 'unexpected clear clocks during held SCL or idle-line abort')
 
 
-def f411_counters_clean(report):
-    """The F411's not_armed, rx_overrun, dma_err and spi_err did not grow from before the steady window to the
-    final console sample (aux_controller 9c B2); the S3's driver line has none of them."""
-    before, after = report['aux_before']['driver'][-1], report['aux_stats']['driver'][-1]
-    missing = [name for name in F411_CLEAN_COUNTERS if name not in before or name not in after]
-    require(not missing, f'F411 driver line lacks {", ".join(missing)}')
-    grown = {name: after[name] - before[name] for name in F411_CLEAN_COUNTERS if after[name] != before[name]}
-    report['f411_counters'] = dict(before={name: before[name] for name in F411_CLEAN_COUNTERS},
-                                   after={name: after[name] for name in F411_CLEAN_COUNTERS})
-    require(not grown, f'F411 driver counters grew across the steady window: {grown}')
+def counters_clean(report, names, before, after, key, who):
+    """`names` on the driver line did not grow from the `before` console sample to the `after` one."""
+    before, after = report[before]['driver'][-1], report[after]['driver'][-1]
+    missing = [name for name in names if name not in before or name not in after]
+    require(not missing, f'{who} driver line lacks {", ".join(missing)}')
+    grown = {name: after[name] - before[name] for name in names if after[name] != before[name]}
+    report[key] = dict(before={name: before[name] for name in names}, after={name: after[name] for name in names})
+    require(not grown, f'{who} driver counters grew across the steady window: {grown}')
+
+
+def f411_counters_clean(report, transport='spi'):
+    """The F411's not_armed, rx_overrun, dma_err and spi_err (aux_controller 9c B2), or on I2C its target's error
+    counters and start_fallback (9d), did not grow from before the steady window to the final console sample;
+    the S3's driver line has none of them."""
+    names = F411_I2C_CLEAN_COUNTERS if transport == 'i2c' else F411_CLEAN_COUNTERS
+    counters_clean(report, names, 'aux_before', 'aux_stats', 'f411_counters', 'F411')
+
+
+def pair_counters_clean(report):
+    """Both consoles' driver counters across the pair's window (9d pair, sub-checks 1 and 3)."""
+    f411_counters_clean(report, 'i2c')
+    counters_clean(report, S3_I2C_CLEAN_COUNTERS, 'peer_before', 'peer_stats', 'peer_counters', 'S3')
+
+
+def packed_estimate_max_us(state, rate):
+    """The most a node's packed-exchange estimate can be, given its automatic timeout: DriveLink sets it to
+    ceil((3 periods + 5 ms + the estimate) / 1 ms), so the estimate is at most that less 3 periods and 5 ms."""
+    return state['effective_timeout_ms'] * 1000 - 3 * 1_000_000 // rate - 5000
 
 
 def verify_wiring(args, report):
@@ -896,8 +1101,10 @@ def verify_wiring(args, report):
                                      for role, aux in motor_wiring)
             if f411:
                 pins += ', the 10 kohm pull-downs to GND on those four motor lines'
-        if not f411:
+        if not f411 or args.transport == 'i2c':
             pins += ', the 2 kohm pull-ups on SDA and SCL to 3V3'
+        if args.case == 'pair':
+            pins += ", the S3 aux's GPIO4 SDA and GPIO5 SCL on the same two lines"
         pins += ', and GND'
     checkpoint(f'With boards unpowered, confirm end-to-end continuity in both directions and '
                f'no cross-shorts for {pins}. Confirm the verified fixture pin map and safe supply state')
@@ -945,6 +1152,8 @@ def run(args, report):
         report['restored'] = True
         return
     verify_wiring(args, report)
+    if f411_i2c(args):
+        check_f411_boot(args, report)
     if args.case in ('hello', 'reject'):
         checkpoint('Keep the active aux bus isolated until the capture is armed')
     closed = args.case == 'closed-loop'
@@ -972,7 +1181,7 @@ def run(args, report):
             'motor': bench.motor, 'servo': bench.servo, 'link-loss': bench.arm_fault, 'request-cut': bench.arm_fault,
             'watchdog': bench.arm_fault, 'reversal': bench.reversal, 'sda-held': bench.recovery,
             'sda-release': bench.recovery, 'scl-held': bench.recovery, 'i2c-abort': bench.recovery,
-            'peer': bench.peer, 'agent': bench.remote, 'ros': bench.remote,
+            'peer': bench.peer, 'pair': bench.pair, 'agent': bench.remote, 'ros': bench.remote,
         }[args.case]
         if closed:
             with aux_console_capture(args) as aux_log:
@@ -988,10 +1197,11 @@ def run(args, report):
         report['aux_final'] = bench.link()
         if args.case == 'hello':
             report['aux'] = report['aux_final']
-        report['aux_stats'] = (parse_console(aux_log.read_text(encoding='utf-8', errors='replace')) if closed else
-                               console_sample(args, args.out / 'aux-console.log'))
+        if args.case != 'pair':  # pair samples both consoles itself
+            report['aux_stats'] = (parse_console(aux_log.read_text(encoding='utf-8', errors='replace')) if closed
+                                   else console_sample(args, args.out / 'aux-console.log'))
         if args.case == 'steady' and aux_kind(args) == 'f411':
-            f411_counters_clean(report)
+            f411_counters_clean(report, args.transport)
         report['device_checks_complete'] = True
     if h723 and args.case in H723_MOTOR_CASES:
         confirm_closed_pins(args, report)
@@ -1024,10 +1234,15 @@ def h723_args(parser, args):
     if args.case == 'closed-loop' and args.transport == 'i2c' and args.i2c_hz != 100_000:
         parser.error('--main h723 runs closed-loop on I2C at --i2c-hz 100000, with the i2c_100khz aux image')
     args.aux_kind = inventory.aux.kind if inventory.aux else 'esp32s3'
-    args.aux_spec = args.aux_console = None
+    args.aux_spec = args.aux_console = args.peer_spec = args.peer_node = None
+    if args.case == 'pair':
+        if args.transport != 'i2c' or args.i2c_hz != 400_000:
+            parser.error('pair runs on --transport i2c at --i2c-hz 400000')
+        if args.aux_kind != 'f411' or inventory.aux.peer_console is None:
+            parser.error('pair needs the F411 aux ([boards.aux] board) with the S3 beside it '
+                         '([boards.aux] peer_console and peer_node)')
+        args.peer_spec, args.peer_node = inventory.aux.peer_console, inventory.aux.peer_node
     if args.aux_kind == 'f411' and args.case not in (None, 'bare'):
-        if args.transport == 'i2c':
-            parser.error('the F411 aux runs SPI cases only; its I2C build comes in aux_controller 9d')
         args.aux_spec = inventory.aux.console  # found again after each aux reset (aux_capture)
     elif inventory.aux and args.case not in (None, 'bare'):
         args.aux_console = inventory.aux.console.resolve()
@@ -1039,7 +1254,7 @@ def parse_args(argv=None):
     parser.add_argument('--main', choices=('s3', 'h723'), default='s3',
                         help='the main board; h723 takes its endpoint, device id, aux console and aux harness '
                              'pins from the bench inventory (M11), and the aux: the S3, or the F411 entry that '
-                             '[boards.aux] board names (aux_controller 9c, SPI only)')
+                             '[boards.aux] board names (aux_controller 9c, and on I2C 9d)')
     parser.add_argument('--inventory', type=Path, default=DEFAULT_INVENTORY_PATH,
                         help='bench inventory for --main h723')
     parser.add_argument('--board', default='h723', help='the inventory entry of the H723 main')
@@ -1054,6 +1269,8 @@ def parse_args(argv=None):
     parser.add_argument('--transport', choices=TRANSPORTS)
     parser.add_argument('--case', choices=CASES)
     parser.add_argument('--node', type=lambda text: int(text, 0))
+    parser.add_argument('--skip-malformed', action='store_true',
+                        help='peer: leave out the malformed-reply part (deferred on the F411 to Phase 12, D-21)')
     parser.add_argument('--servo-mode', choices=('hold_park', 'stop_pwm'), default='hold_park')
     parser.add_argument('--motor-settings', type=Path)
     parser.add_argument('--baseline', type=Path, help='device-complete HELLO capture for reset or reject timing')
@@ -1075,6 +1292,8 @@ def parse_args(argv=None):
     else:
         if args.i2c_hz != 400_000:
             parser.error('--i2c-hz applies only to --main h723')
+        if args.case == 'pair':
+            parser.error('pair runs only with --main h723 and the F411 aux')
         args.endpoint = args.endpoint or S3_ENDPOINT
         args.device_id = args.device_id or S3_DEVICE_ID
         args.aux_console = args.aux_console or S3_AUX_CONSOLE
@@ -1101,10 +1320,14 @@ def parse_args(argv=None):
         parser.error('--transport is required')
     if args.case in I2C_ONLY and args.transport != 'i2c' or args.case in SPI_ONLY and args.transport != 'spi':
         parser.error('case and transport do not match')
+    if args.skip_malformed and args.case != 'peer':
+        parser.error('--skip-malformed applies only to --case peer')
+    nodes = (0,) if args.transport == 'spi' else F411_I2C_NODES if f411_i2c(args) else S3_I2C_NODES
     if args.node is None:
-        args.node = 0 if args.transport == 'spi' else 0x28
-    if args.node not in ((0,) if args.transport == 'spi' else (0x28, 0x29)):
-        parser.error('expected SPI slot 0 or I2C address 0x28/0x29')
+        args.node = nodes[0]
+    if args.node not in nodes:
+        parser.error('expected SPI slot 0' if args.transport == 'spi' else
+                     'expected the aux\'s I2C address ' + '/'.join(f'0x{node:02x}' for node in nodes))
     if args.case in MOTION and args.motor_settings is None:
         parser.error('supply the measured motor settings before commanding motion')
     if args.case in ('reset', 'reject') and args.baseline is None:
@@ -1125,6 +1348,7 @@ def main(argv=None):
         for key in ('case', 'transport', 'node', 'servo_mode'):
             setattr(args, key, report[key])
         args.main, args.i2c_hz = report.get('main', 's3'), report.get('i2c_hz', 400_000)
+        args.skip_malformed = report.get('skip_malformed', False)
         try:
             measure_waveform(args, report)
         except Pending as exc:
@@ -1148,6 +1372,8 @@ def main(argv=None):
     args.out.mkdir(parents=True, exist_ok=False)
     report = dict(date=datetime.now(timezone.utc).isoformat(), transport=args.transport,
                   case=args.case, node=args.node, servo_mode=args.servo_mode, verdict='pending')
+    if args.skip_malformed:
+        report['skip_malformed'] = True
     if args.main == 'h723':
         report.update(main='h723', board=args.inventory.main.name, inventory_sha=args.inventory.sha256,
                       i2c_hz=args.i2c_hz if args.transport == 'i2c' else None)
@@ -1158,7 +1384,9 @@ def main(argv=None):
                                        motor_pins={role: aux.split()[0] for role, aux in F411_MOTOR_WIRING})
             if args.case != 'bare':
                 report['aux_board']['wiring'] = {h723_pins.name(args.h723_pins[role]): aux.split()[0]
-                                                 for role, aux in F411_WIRING}
+                                                 for role, aux in aux_wiring(args)[0]}
+            if args.case == 'pair':
+                report['aux_board']['peer'] = dict(node=args.peer_node, console=args.peer_spec.role)
     path = args.out / 'report.json'
     write_json(path, report)
     try:
