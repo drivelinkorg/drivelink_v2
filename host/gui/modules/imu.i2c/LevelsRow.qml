@@ -1,6 +1,6 @@
 import QtQuick
 import DriveLink.Style
-import DriveLink.Modules.ImuBno055
+import DriveLink.Modules.ImuI2c
 
 // The four calibration levels across the panel (System, Gyroscope,
 // Accelerometer, Magnetometer), from the live signals.

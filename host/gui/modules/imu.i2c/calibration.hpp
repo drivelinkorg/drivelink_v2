@@ -1,8 +1,8 @@
 #pragma once
-// The imu.bno055 calibration panel's logic (H2f), shared by imu.mock: the F6
+// The imu.i2c calibration panel's logic (H2f), shared by imu.mock: the F6
 // action blob, the PC calibration file, the import review, the sensor state
-// read from Layout's live signals, guidance, the orientation projection and
-// the write → apply sequence. Pure functions, no device calls; the QML side
+// read from Layout's live signals, guidance, the orientation projection, the
+// write → apply sequence and which content the panel shows for the model. Pure functions, no device calls; the QML side
 // is imu_calibration_qml.hpp. Tested by gui_panel_tests (calibrationLogic).
 //
 // Blob (docs/protocol/imu.md): 42 bytes, little-endian,
@@ -34,6 +34,26 @@ inline constexpr double kNoSample=4294967295.0;
 // After the apply reply, how long to wait for new samples before saying none
 // arrived (the sequence keeps watching).
 inline constexpr qint64 kConfirmMs=3000;
+
+// ---- The model (imu_i2c D-20, D-29) -------------------------------------------------
+
+// The calibration on this panel is the BNO055's. imu.i2c's `model` param
+// names the sensor; imu.mock has no such param and the BNO055 contract.
+inline constexpr const char *kModelParam="model";
+inline constexpr const char *kBno055="bno055";
+inline constexpr const char *kTypeI2c="imu.i2c";
+// Files written before imu_i2c I2 name the type imu.bno055: read as imu.i2c, model bno055.
+inline constexpr const char *kLegacyType="imu.bno055";
+struct PanelContent {
+    bool calibration=false; // the BNO055 calibration content
+    QString note;           // shown instead when calibration is false
+    bool operator==(const PanelContent &) const=default;
+};
+// What the panel shows for an instance of `typeName` whose running `model`
+// param reads `model` ("" when the instance has no model row, as imu.mock):
+// the calibration for model bno055 or none, a short note for any other model.
+// The panel sends nothing while it shows the note.
+PanelContent panelContent(const QString &typeName,const QString &model);
 
 // ---- Blob and calibration values ------------------------------------------------
 
@@ -74,7 +94,8 @@ struct Provenance {
 // "2026-11-18T09:05:03Z".
 QString utcText(const QDateTime &);
 // Version-1 file text (indented JSON, decoded fields only: the blob is
-// rebuilt from them, so the two can never disagree).
+// rebuilt from them, so the two can never disagree). It names the read's
+// type and model bno055, the model this calibration belongs to.
 QString buildFile(const Calibration &, const Provenance &read, const QString &note);
 // <device>-<instance>-<yyyymmdd-hhmmss>.imucal.json.
 QString suggestedName(const Provenance &read);
@@ -88,7 +109,9 @@ struct ParsedFile {
     QStringList warnings;
 };
 // Refusals (the error): not JSON, another format or version, no type,
-// another module type than the target's, a missing or out-of-range value.
+// another module type than the target's, a model other than bno055, a
+// missing or out-of-range value. A legacy imu.bno055 file reads as imu.i2c
+// model bno055; a file with no model is model bno055.
 // Warnings: no device id, another device, another instance label, levels
 // below 3 when read. Unknown keys are ignored.
 std::expected<ParsedFile,QString> parseFile(const QString &text, const Target &);

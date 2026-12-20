@@ -1,6 +1,6 @@
 import QtQuick
 import DriveLink.Style
-import DriveLink.Modules.ImuBno055
+import DriveLink.Modules.ImuI2c
 
 // The banner across the top of the calibration panel: what the live data is
 // doing, or that a local file is loaded and not applied. Informational only.

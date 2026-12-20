@@ -69,13 +69,22 @@ std::expected<Calibration,QString> decodeBlob(const QString &hex) {
     return c;
 }
 
+// ---- The model ----------------------------------------------------------------------
+
+PanelContent panelContent(const QString &typeName,const QString &model) {
+    if(typeName==QLatin1String(kTypeI2c) && !model.isEmpty() && model!=QLatin1String(kBno055)) {
+        return {false,QStringLiteral("Calibration for this model is not in this panel yet; use Params and Actions.")};
+    }
+    return {true,{}};
+}
+
 // ---- The PC file ------------------------------------------------------------------
 
 QString utcText(const QDateTime &t) {return t.toUTC().toString(QStringLiteral("yyyy-MM-dd'T'HH:mm:ss'Z'"));}
 
 QString buildFile(const Calibration &c,const Provenance &read,const QString &note) {
     QJsonObject file{
-        {"format",QLatin1String(kFileFormat)},{"version",kFileVersion},{"type",read.type},{"created_utc",read.created_utc},
+        {"format",QLatin1String(kFileFormat)},{"version",kFileVersion},{"type",read.type},{"model",QLatin1String(kBno055)},{"created_utc",read.created_utc},
         {"source",QJsonObject{{"device_id",read.device_id},{"device_name",read.device_name},{"instance",read.instance},
                               {"firmware",read.firmware},{"gui",read.gui}}},
         {"actual_mode",read.actual_mode},{"has_sic",c.has_sic},{"note",note}};
@@ -120,8 +129,14 @@ std::expected<ParsedFile,QString> parseFile(const QString &text,const Target &ta
     }
     const auto type=data.value(QLatin1String("type")).toString();
     if(type.isEmpty()) {return std::unexpected(QStringLiteral("The file names no module type"));}
-    if(!target.type.isEmpty() && type!=target.type) {
+    const auto fileType=type==QLatin1String(kLegacyType)?QString::fromLatin1(kTypeI2c):type;
+    if(!target.type.isEmpty() && fileType!=target.type) {
         return std::unexpected(QStringLiteral("The file is for %1; this instance is %2").arg(type,target.type));
+    }
+    const auto model=data.value(QLatin1String("model"));
+    if(!model.isUndefined() && model.toString()!=QLatin1String(kBno055)) {
+        const auto shown=model.isString()?model.toString():QStringLiteral("(not a name)");
+        return std::unexpected(QStringLiteral("The file is for model %1; this instance is model %2").arg(shown,QLatin1String(kBno055)));
     }
     const auto invalid=[](const QString &why) {return std::unexpected(QStringLiteral("Incomplete or invalid calibration: ")+why);};
     ParsedFile out;

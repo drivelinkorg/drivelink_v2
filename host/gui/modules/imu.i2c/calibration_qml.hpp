@@ -1,5 +1,5 @@
 #pragma once
-// The QML singleton `ImuCalibration` (import DriveLink.Modules.ImuBno055): the
+// The QML singleton `ImuCalibration` (import DriveLink.Modules.ImuI2c): the
 // panel's view of calibration.hpp. Values cross as plain maps with the field
 // names the panel's QML reads; every rule is in calibration.cpp. One instance
 // per engine, which also keeps the panel's per-instance memory (imported file,
@@ -38,6 +38,7 @@ class ImuCalibration final : public QObject {
     Q_PROPERTY(QString actionWrite READ actionWrite CONSTANT)
     Q_PROPERTY(QString actionApply READ actionApply CONSTANT)
     Q_PROPERTY(QString fileSuffix READ fileSuffix CONSTANT)
+    Q_PROPERTY(QString modelParam READ modelParam CONSTANT)
     // ["sys", "gyro", "accel", "mag"] and their titles.
     Q_PROPERTY(QStringList levels READ levels CONSTANT)
     Q_PROPERTY(QVariantMap levelTitles READ levelTitles CONSTANT)
@@ -47,9 +48,13 @@ public:
     QString actionWrite() const {return QString::fromLatin1(kActionWrite);}
     QString actionApply() const {return QString::fromLatin1(kActionApply);}
     QString fileSuffix() const {return QString::fromLatin1(kFileSuffix);}
+    QString modelParam() const {return QString::fromLatin1(kModelParam);}
     QStringList levels() const;
     QVariantMap levelTitles() const;
 
+    // {calibration, note}: what the panel shows for the type and its running
+    // model value ("" when the instance has no model row).
+    Q_INVOKABLE QVariantMap panelContent(const QString &typeName,const QString &model) const;
     // The blob as hex text for runAction; {ok, cal | error}.
     Q_INVOKABLE QString encodeBlob(const QVariantMap &cal) const;
     Q_INVOKABLE QVariantMap decodeBlob(const QString &hex) const;

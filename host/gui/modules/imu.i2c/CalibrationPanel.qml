@@ -3,10 +3,11 @@ import QtCore
 import QtQml.Models
 import QtQuick.Dialogs
 import DriveLink.Style
-import DriveLink.Modules.ImuBno055
+import DriveLink.Modules.ImuI2c
 
-// The imu.bno055 calibration panel (G7, H2f); imu.mock loads it too (the same
-// F6 contract). Layout gives it `backend` (the Connection), `nodeKey` (the
+// The imu.i2c calibration panel (G7, H2f); imu.mock loads it too (the same
+// F6 contract). It shows the BNO055 calibration for model bno055 (or no model
+// param, as on imu.mock) and only a note for any other model (imu_i2c D-20). Layout gives it `backend` (the Connection), `nodeKey` (the
 // selected instance, "type:instance") and `dialogParent`; `dialogOpen` dims
 // the page while its Apply review is open.
 //
@@ -24,6 +25,7 @@ import DriveLink.Modules.ImuBno055
 //   applyReason   why Apply is disabled ("" when enabled)
 //   applying      an Apply or Read is in flight (buttons wait)
 //   target        {deviceId, deviceName, instance, type}
+//   content       ImuCalibration.panelContent(type, model): {calibration, note}
 // Functions: openImport(), openExport(), read(), requestApply() (opens the
 // review), confirmApply(), cancelApply(), discardImport().
 Item {
@@ -40,6 +42,35 @@ Item {
     readonly property var nodeInfo: backend && backend.layout.node ? backend.layout.node : ({})
     readonly property var target: ({deviceId: backend ? backend.deviceId : "", deviceName: backend ? backend.deviceName : "",
                                      instance: nodeInfo.label || "", type: nodeInfo.typeName || ""})
+    // The instance's running model, from the generic params rows ("" without
+    // a model row, as on imu.mock), and what the panel shows for it.
+    property string modelValue: ""
+    Instantiator {
+        id: paramList
+        model: panel.backend && panel.backend.params ? panel.backend.params : null
+        delegate: QtObject {
+            required property string name
+            required property string valueText
+        }
+        onObjectAdded: function(index, object) { panel.findModel() }
+        onObjectRemoved: function(index, object) { panel.findModel() }
+    }
+    Connections {
+        target: panel.backend && panel.backend.params ? panel.backend.params : null
+        ignoreUnknownSignals: true
+        function onDataChanged() { panel.findModel() }
+        function onModelReset() { panel.findModel() }
+    }
+    function findModel() {
+        var found = ""
+        for (var i = 0; i < paramList.count; ++i) {
+            var o = paramList.objectAt(i)
+            if (o && o.name === ImuCalibration.modelParam) found = o.valueText
+        }
+        modelValue = found
+    }
+    readonly property var content: ImuCalibration.panelContent(target.type, modelValue)
+
     // The last device id seen: it reads empty while the link is lost, and
     // the panel's memory must not switch away mid-operation.
     property string deviceKey: ""
@@ -85,9 +116,11 @@ Item {
     property var sequence: null      // the Apply in flight or last finished
     property var readStep: null      // {key, read (provenance)} while Read runs
     readonly property bool applying: ImuCalibration.busy(sequence) || readStep !== null
-    readonly property string readReason: applying ? qsTr("Wait for the current operation")
+    readonly property string readReason: !content.calibration ? content.note
+                                       : applying ? qsTr("Wait for the current operation")
                                                   : ImuCalibration.readBlock(sensor, blockOf(ImuCalibration.actionRead))
     readonly property string applyReason: {
+        if (!content.calibration) return content.note
         if (applying) return qsTr("Wait for the current operation")
         if (!imported) return qsTr("Import a file first")
         var write = blockOf(ImuCalibration.actionWrite, ImuCalibration.encodeBlob(imported.cal))
@@ -287,13 +320,22 @@ Item {
 
     // ---- Layout (G7): levels across the top; orientation and guidance on
     // the left; calibration on this PC and the last operation on the right.
+    // Another model: only the note; nothing above sends while it shows.
+    Text {
+        objectName: "modelNote"
+        visible: !panel.content.calibration
+        width: parent.width; wrapMode: Text.Wrap
+        text: panel.content.note
+        font: Theme.fontBodyDefault; color: Theme.textSecondary
+    }
     Flickable {
+        visible: panel.content.calibration
         anchors.fill: parent
-        contentHeight: content.height
+        contentHeight: cards.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         Column {
-            id: content
+            id: cards
             width: parent.width
             spacing: Theme.space24
             StatusBanner { width: parent.width; panel: panel }

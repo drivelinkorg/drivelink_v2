@@ -1,7 +1,7 @@
 import QtQuick
 import DriveLink.Style
 import DriveLink.Shell
-import DriveLink.Modules.ImuBno055
+import DriveLink.Modules.ImuI2c
 
 // Live orientation: the isometric preview with the Euler angles and the
 // quaternion beside it. Nothing here is sent anywhere.

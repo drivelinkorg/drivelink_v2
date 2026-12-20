@@ -1,7 +1,7 @@
 import QtQuick
 import DriveLink.Style
 import DriveLink.Shell
-import DriveLink.Modules.ImuBno055
+import DriveLink.Modules.ImuI2c
 
 // Calibration on this PC: the file loaded locally, the last read, and the
 // four calibration buttons. Every device call is the panel's; this card only

@@ -126,6 +126,10 @@ QVariantMap ImuCalibration::levelTitles() const {
     return out;
 }
 
+QVariantMap ImuCalibration::panelContent(const QString &typeName,const QString &model) const {
+    const auto c=imu_calibration::panelContent(typeName,model);
+    return {{"calibration",c.calibration},{"note",c.note}};
+}
 QString ImuCalibration::encodeBlob(const QVariantMap &cal) const {return imu_calibration::encodeBlob(calibrationFrom(cal));}
 QVariantMap ImuCalibration::decodeBlob(const QString &hex) const {
     const auto c=imu_calibration::decodeBlob(hex);

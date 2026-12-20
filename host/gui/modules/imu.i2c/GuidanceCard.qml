@@ -1,7 +1,7 @@
 import QtQuick
 import DriveLink.Style
 import DriveLink.Shell
-import DriveLink.Modules.ImuBno055
+import DriveLink.Modules.ImuI2c
 
 // Calibration guidance: what each sensor needs, with a Calibrated tag once
 // its level is 3.

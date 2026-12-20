@@ -1,11 +1,11 @@
 // Custom panels (H2f): the generic backend surface a panel uses (numeric live
-// values, action outcomes, small text files) and the imu.bno055 calibration
+// values, action outcomes, small text files) and the imu.i2c calibration
 // panel in the shell on vdev's imu.mock (the same F6 contract): import,
 // review, write → apply, a new valid sample, read, export. benchCalibration
 // runs the same path on a device (a real BNO055: the deferred HW check).
 #include "connection.hpp"
-#include "imu.bno055/calibration.hpp"
-#include "imu.bno055/calibration_qml.hpp"
+#include "imu.i2c/calibration.hpp"
+#include "imu.i2c/calibration_qml.hpp"
 #include "layout_model.hpp"
 #include "safety_keys.hpp"
 #include "style.hpp"
@@ -98,11 +98,11 @@ imu_calibration::Calibration sampleCalibration() {
 }
 imu_calibration::Provenance sampleProvenance() {
     imu_calibration::Provenance p;
-    p.type="imu.bno055";p.created_utc="2026-11-18T09:05:03Z";p.device_id="1cdbd446ff38";p.device_name="bench-rig";
+    p.type="imu.i2c";p.created_utc="2026-11-18T09:05:03Z";p.device_id="1cdbd446ff38";p.device_name="bench-rig";
     p.instance="imu";p.firmware="2.0.0";p.gui="drivelink-gui 0.1";p.levels={3,3,3,3};p.actual_mode=12;
     return p;
 }
-imu_calibration::Target sampleTarget() {return {"imu.bno055","1cdbd446ff38","imu"};}
+imu_calibration::Target sampleTarget() {return {"imu.i2c","1cdbd446ff38","imu"};}
 // Connection.live with these signal numbers.
 QVariantMap live(const QVariantMap &values,bool telemetry) {
     QVariantList rows;
@@ -139,12 +139,12 @@ private slots:
 
     // The custom panels are compiled in under the device's type names.
     void panelsInResources() {
-        QVERIFY(QFile::exists(":/qt/qml/DriveLink/Modules/imu.bno055/Panel.qml"));
+        QVERIFY(QFile::exists(":/qt/qml/DriveLink/Modules/imu.i2c/Panel.qml"));
         QVERIFY(QFile::exists(":/qt/qml/DriveLink/Modules/imu.mock/Panel.qml"));
 
     }
 
-    // The calibration panel's pure logic (imu.bno055/calibration.hpp).
+    // The calibration panel's pure logic (imu.i2c/calibration.hpp).
     void calibrationBlob() {
         using namespace imu_calibration;
         const auto cal=sampleCalibration();
@@ -170,7 +170,7 @@ private slots:
         const auto text=buildFile(sampleCalibration(),sampleProvenance(),"left bracket, cable down");
         const auto data=QJsonDocument::fromJson(text.toUtf8()).object();
         QCOMPARE(data["format"].toString(),QString("drivelink.imu-calibration"));QCOMPARE(data["version"].toInt(),1);
-        QCOMPARE(data["type"].toString(),QString("imu.bno055"));
+        QCOMPARE(data["type"].toString(),QString("imu.i2c"));QCOMPARE(data["model"].toString(),QString("bno055"));
         QCOMPARE(data["source"].toObject()["device_id"].toString(),QString("1cdbd446ff38"));
         QCOMPARE(data["levels"].toObject()["mag"].toInt(),3);QCOMPARE(data["sic"].toArray().size(),9);
         QCOMPARE(data["mag"].toObject()["x"].toInt(),-32768);QVERIFY(!data.contains("blob")); // decoded fields only
@@ -189,7 +189,9 @@ private slots:
         QCOMPARE(parseFile("[]",sampleTarget()).error(),QString("Not a DriveLink IMU calibration file"));
         QCOMPARE(refuse([](QJsonObject &o){o["version"]=2;}),QString("File version 2 is not supported (this GUI reads version 1)"));
         QCOMPARE(refuse([](QJsonObject &o){o.remove("type");}),QString("The file names no module type"));
-        QCOMPARE(refuse([](QJsonObject &o){o["type"]="imu.mock";}),QString("The file is for imu.mock; this instance is imu.bno055"));
+        QCOMPARE(refuse([](QJsonObject &o){o["type"]="imu.mock";}),QString("The file is for imu.mock; this instance is imu.i2c"));
+        QCOMPARE(refuse([](QJsonObject &o){o["model"]="mpu6050";}),QString("The file is for model mpu6050; this instance is model bno055"));
+        QCOMPARE(refuse([](QJsonObject &o){o["model"]=3;}),QString("The file is for model (not a name); this instance is model bno055"));
         QCOMPARE(refuse([](QJsonObject &o){o.remove("mag");}),QString("Incomplete or invalid calibration: mag is missing"));
         QCOMPARE(refuse([](QJsonObject &o){auto g=o["gyro"].toObject();g.remove("y");o["gyro"]=g;}),
                  QString("Incomplete or invalid calibration: gyro.y is missing"));
@@ -220,6 +222,41 @@ private slots:
         p=sampleProvenance();p.device_name.clear();p.instance="a/b";
         QCOMPARE(suggestedName(p),QString("1cdbd446ff38-a_b-20261118-090503.imucal.json"));
         QCOMPARE(utcText(QDateTime(QDate(2026,1,2),QTime(3,4,5),QTimeZone::UTC)),QString("2026-01-02T03:04:05Z"));
+    }
+
+    // The model (imu_i2c D-20, D-29): which content the panel shows, and the
+    // file's type and model on import.
+    void calibrationModel() {
+        using namespace imu_calibration;
+        QCOMPARE(panelContent("imu.i2c","bno055"),(PanelContent{true,{}}));
+        QCOMPARE(panelContent("imu.i2c",""),(PanelContent{true,{}})); // no model row: bno055
+        QCOMPARE(panelContent("imu.mock",""),(PanelContent{true,{}}));
+        const auto other=panelContent("imu.i2c","mpu6050");
+        QVERIFY(!other.calibration);
+        QCOMPARE(other.note,QString("Calibration for this model is not in this panel yet; use Params and Actions."));
+        ImuCalibration q;
+        QCOMPARE(q.panelContent("imu.i2c","mpu6050")["calibration"].toBool(),false);
+        QCOMPARE(q.panelContent("imu.i2c","bno055")["calibration"].toBool(),true);
+        QCOMPARE(q.modelParam(),QString("model"));
+        // A legacy imu.bno055 file (no model) imports into imu.i2c as model bno055.
+        const auto legacy=QString::fromUtf8(QJsonDocument(calibrationFile("imu.bno055","1cdbd446ff38","imu")).toJson());
+        const auto parsed=parseFile(legacy,sampleTarget());
+        QVERIFY2(parsed,qPrintable(parsed?QString():parsed.error()));
+        QCOMPARE(parsed->source.type,QString("imu.bno055"));QVERIFY(parsed->warnings.isEmpty());
+        // An imu.i2c file with no model is model bno055.
+        QVERIFY(parseFile(QString::fromUtf8(QJsonDocument(calibrationFile("imu.i2c","1cdbd446ff38","imu")).toJson()),sampleTarget()));
+        // imu.mock keeps refusing imu.i2c files, legacy ones too, and imu.i2c refuses imu.mock files.
+        const Target mock{"imu.mock","1cdbd446ff38","imu"};
+        QCOMPARE(parseFile(QString::fromUtf8(QJsonDocument(calibrationFile("imu.i2c","1cdbd446ff38","imu")).toJson()),mock).error(),
+                 QString("The file is for imu.i2c; this instance is imu.mock"));
+        QCOMPARE(parseFile(legacy,mock).error(),QString("The file is for imu.bno055; this instance is imu.mock"));
+        QCOMPARE(parseFile(QString::fromUtf8(QJsonDocument(calibrationFile("imu.mock","1cdbd446ff38","imu")).toJson()),sampleTarget()).error(),
+                 QString("The file is for imu.mock; this instance is imu.i2c"));
+        // An export from imu.mock names its type and model bno055, and imports back.
+        auto p=sampleProvenance();p.type="imu.mock";
+        const auto fromMock=buildFile(sampleCalibration(),p,{});
+        QCOMPARE(QJsonDocument::fromJson(fromMock.toUtf8()).object()["model"].toString(),QString("bno055"));
+        QVERIFY(parseFile(fromMock,mock));
     }
 
     void calibrationSensor() {
@@ -354,7 +391,7 @@ private slots:
         QCOMPARE(q.encodeBlob(cal),QString(kSampleHex));
         QCOMPARE(q.decodeBlob(kSampleHex)["cal"].toMap(),cal);
         QCOMPARE(sequenceFrom(toVariant(advance(newApply("k","w","a","b","l"),{}).seq)),advance(newApply("k","w","a","b","l"),{}).seq);
-        const auto parsed=q.parseFile(q.buildFile(cal,toVariant(sampleProvenance()),"n"),{{"type","imu.bno055"},{"deviceId","x"}});
+        const auto parsed=q.parseFile(q.buildFile(cal,toVariant(sampleProvenance()),"n"),{{"type","imu.i2c"},{"deviceId","x"}});
         QVERIFY(parsed["ok"].toBool());QCOMPARE(parsed["warnings"].toStringList().size(),1);
         QCOMPARE(q.parseFile("{",{})["error"].toString(),QString("The file is not JSON"));
         const auto sensor=q.sensorState(live(fullSample({3,3,3,3}),true));

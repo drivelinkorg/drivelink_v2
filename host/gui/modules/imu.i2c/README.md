@@ -1,16 +1,16 @@
-# imu.bno055 calibration panel
+# imu.i2c calibration panel
 
-The GUI's custom **Calibration** tab for `imu.bno055`, shown next to Params on Layout. `imu.mock` loads the same panel through [`../imu.mock/Panel.qml`](../imu.mock/Panel.qml) because it has the same calibration contract. Layout finds a panel by the device's type name (`DriveLink/Modules/<type name>/Panel.qml`, compiled in by [`../CMakeLists.txt`](../CMakeLists.txt)). The panel uses only the generic backend surface; see the [GUI rules](../../CLAUDE.md) for custom panels. The blob, the three calibration actions and persistence are defined in [Calibration actions and persistence](../../../../docs/protocol/imu.md#calibration-actions-and-persistence).
+The GUI's custom **Calibration** tab for `imu.i2c`, shown next to Params on Layout. `imu.mock` loads the same panel through [`../imu.mock/Panel.qml`](../imu.mock/Panel.qml) because it has the same calibration contract. The panel is model-aware (imu_i2c D-20): it shows the BNO055 calibration for model `bno055`, or when the instance has no `model` param (as on `imu.mock`), and only a short note for any other model, while it sends nothing. It reads the running `model` from the generic params rows. Layout finds a panel by the device's type name (`DriveLink/Modules/<type name>/Panel.qml`, compiled in by [`../CMakeLists.txt`](../CMakeLists.txt)). The panel uses only the generic backend surface; see the [GUI rules](../../CLAUDE.md) for custom panels. The blob, the three calibration actions and persistence are defined in [Calibration actions and persistence](../../../../docs/protocol/imu.md#calibration-actions-and-persistence).
 
 | File | Role |
 |---|---|
-| `calibration.hpp/.cpp` | Typed logic (Qt Core): the blob, the PC file, the import review, sensor state from live signals, guidance, the orientation projection and the write → apply sequence |
-| `calibration_qml.hpp/.cpp` | QML singleton `ImuCalibration` (`import DriveLink.Modules.ImuBno055`): converts maps at the boundary and keeps the per-instance memory, one per engine. Registered by [`../register.cpp`](../register.cpp) (`calibrationQml`) |
+| `calibration.hpp/.cpp` | Typed logic (Qt Core): which content the panel shows for the model (`panelContent`), the blob, the PC file, the import review, sensor state from live signals, guidance, the orientation projection and the write → apply sequence |
+| `calibration_qml.hpp/.cpp` | QML singleton `ImuCalibration` (`import DriveLink.Modules.ImuI2c`): converts maps at the boundary and keeps the per-instance memory, one per engine. Registered by [`../register.cpp`](../register.cpp) (`calibrationQml`) |
 | `CalibrationPanel.qml` | Owns state and every device call through the backend; its header is the cards' contract |
 | `ApplyDialog.qml` | The Apply review; accepting it calls `CalibrationPanel.confirmApply()` |
 | `StatusBanner`, `LevelsRow`, `OrientationCard`, `GuidanceCard`, `FileCard`, `OperationCard` | Drawing only |
 
-CTest `gui-panels` (`gui_panel_tests` in [`../../tests/test_panels.cpp`](../../tests/test_panels.cpp)) covers the logic (`calibrationBlob`, `calibrationFileFormat`, `calibrationSensor`, `calibrationAxes`, `calibrationSequence`), the singleton (`calibrationQml`) and the panel against vdev (`calibrationPanel`).
+CTest `gui-panels` (`gui_panel_tests` in [`../../tests/test_panels.cpp`](../../tests/test_panels.cpp)) covers the logic (`calibrationBlob`, `calibrationFileFormat`, `calibrationModel`, `calibrationSensor`, `calibrationAxes`, `calibrationSequence`), the singleton (`calibrationQml`) and the panel against vdev (`calibrationPanel`).
 
 ## Behavior
 
@@ -30,7 +30,8 @@ UTF-8 JSON, suggested name `<device>-<instance>-<yyyymmdd-hhmmss>.imucal.json`:
 {
   "format": "drivelink.imu-calibration",
   "version": 1,
-  "type": "imu.bno055",
+  "type": "imu.i2c",
+  "model": "bno055",
   "created_utc": "2026-11-18T09:05:03Z",
   "source": {"device_id": "1cdbd446ff38", "device_name": "bench-rig", "instance": "imu",
              "firmware": "2.0.0", "gui": "drivelink-gui"},
@@ -48,6 +49,7 @@ UTF-8 JSON, suggested name `<device>-<instance>-<yyyymmdd-hhmmss>.imucal.json`:
 - The file holds the blob's decoded fields with the blob's units and ranges; the blob is rebuilt from them, so the two never disagree.
 - `source`, `levels` (at read time), `actual_mode` and `created_utc` are provenance. `note` is the operator's text, such as mounting or robot.
 - The file holds no orientation, so no Euler convention applies to it.
-- **Refused on import**, so nothing can be applied: not JSON, another `format` or `version`, a missing or out-of-range value, `sic` not nine values, or `type` not the target's type name. Unknown keys are ignored.
+- `type` is the instance's type name, and `model` the model the calibration belongs to: always `bno055` (imu_i2c D-29). A file with no `model` is model `bno055`, and a file from before imu_i2c I2 with `"type": "imu.bno055"` reads as `imu.i2c` model `bno055`, so saved profiles still apply.
+- **Refused on import**, so nothing can be applied: not JSON, another `format` or `version`, a missing or out-of-range value, `sic` not nine values, `type` not the target's type name, or a `model` other than `bno055`. `imu.mock` refuses `imu.i2c` (and `imu.bno055`) files and the reverse. Unknown keys are ignored.
 - **Warnings** in the review, with Apply still possible: another device id (offsets belong to one physical sensor and its mounting), another instance label, levels below 3 when read, or no device id.
 - A format change takes a new `version` number; this GUI reads version 1 only.
