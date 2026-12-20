@@ -641,10 +641,14 @@ so identical boards can share one bus without separate builds. DriveLink's
 - **F411 slave:** double-buffered replies (the buffer in flight is never
   written). The SPI and its DMA are reset at every rising NSS edge (the
   exchange's end) and re-armed with the newest prepared reply, so a clock
-  glitch can't shift the next frame; the falling edge only records the
-  exchange start, since the master clocks one SCK period after CS. A frame
-  that starts before the re-arm finished is a counted lost cycle (D-15,
-  Phase 9c).
+  glitch can't shift the next frame; when the link task then commits the
+  reply to that exchange, with nothing clocked yet, they are reset and
+  re-armed again with it, so each reply goes out in the next exchange. The
+  falling edge only records the exchange start, since the master clocks one
+  SCK period after CS. Like the S3, it needs the task's processing and the
+  re-arm (tens of µs) between exchanges; a frame that starts before the
+  re-arm finished is a counted lost cycle (D-17, superseding D-15; Phase
+  9c).
 - On the F411, use **SPI2 (PB12–15)**: SPI1 (PA4–7) collides with TIM2 and TIM3
   pins, and TIM5's channels exist only on PA0–PA3 (ST's open pin data,
   checked 2026-12-18; AF numbers to verify in Phase 9c).

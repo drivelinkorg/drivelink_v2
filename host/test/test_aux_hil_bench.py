@@ -303,6 +303,27 @@ class F411AuxTest(H723Inventory):
         bench.measure_waveform(args, report)
         self.assertEqual(report['waveform']['watchdog_flag_lag_exchanges'], 0)
 
+    def test_steady_gates_the_f411_driver_counters(self):
+        clean = dict(transfers=10, nss_falls=10, not_armed=1, rx_overrun=0, dma_err=0, spi_err=0, link=2000,
+                     stats=2000, hal_open_fail=0)
+        report = dict(aux_before=dict(driver=[clean]), aux_stats=dict(driver=[{**clean, 'transfers': 99}]))
+        bench.f411_counters_clean(report)
+        self.assertEqual(report['f411_counters']['after']['not_armed'], 1)
+        for grown in (dict(not_armed=2), dict(rx_overrun=1), dict(dma_err=1), dict(spi_err=3)):
+            with self.subTest(grown=grown), self.assertRaisesRegex(RuntimeError, 'grew across the steady window'):
+                bench.f411_counters_clean(dict(aux_before=dict(driver=[clean]),
+                                               aux_stats=dict(driver=[{**clean, **grown}])))
+        s3_line = {key: value for key, value in clean.items() if key not in bench.F411_CLEAN_COUNTERS}
+        with self.assertRaisesRegex(RuntimeError, 'lacks not_armed'):
+            bench.f411_counters_clean(dict(aux_before=dict(driver=[s3_line]), aux_stats=dict(driver=[s3_line])))
+        # steady samples the counters before its window with an F411 aux only.
+        runner = bench.Bench(Mock(), SimpleNamespace(transport='spi', case='steady', aux_kind='f411', out=self.out), {})
+        with patch.object(bench, 'console_sample', return_value='sample') as sample, \
+                patch.object(runner, 'cycle', side_effect=bench.Pending('stop')), self.assertRaises(bench.Pending):
+            runner.steady()
+        sample.assert_called_once_with(runner.args, self.out / 'aux-before.log')
+        self.assertEqual(runner.report['aux_before'], 'sample')
+
     def test_hello_expects_the_f411(self):
         runner = bench.Bench(Mock(), SimpleNamespace(transport='spi', case='steady', aux_kind='f411'), {})
         for mcu, ok in ((2, True), (1, False)):

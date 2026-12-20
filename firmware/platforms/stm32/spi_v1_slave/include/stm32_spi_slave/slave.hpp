@@ -11,7 +11,8 @@
 
 /// An SPI slave on the STM32 "v1" SPI IP with the F2/F4/F7 DMA streams
 /// (README.md): double-buffered DMA, hardware NSS, and the peripheral and
-/// both streams reset at every rising NSS edge (aux_controller D-15).
+/// both streams reset at every rising NSS edge and whenever a newer reply is
+/// committed between exchanges (aux_controller D-17).
 /// Knows nothing of the aux link: the caller gives it reply bytes and takes
 /// received frames.
 namespace stm32_spi_slave {
@@ -112,7 +113,11 @@ public:
     std::span<uint8_t> beginReply();
     /// The buffer from beginReply() holds the next reply; both streams run
     /// `length` bytes (<= capacity, the caller zero-fills past the reply).
-    /// Arms the slave if nothing is armed and NSS is high.
+    /// Between exchanges (NSS high) it goes out in the next one: armed now
+    /// if nothing is armed, or swapped in for the reply the last rising edge
+    /// armed (the peripheral and streams reset and re-armed, as at that
+    /// edge) while nothing has been clocked. During an exchange, the next
+    /// rising edge arms it.
     void commitReply(size_t length);
     /// The oldest received frame not taken yet.
     bool takeFrame(Frame &out);
@@ -132,7 +137,8 @@ public:
 
     const std::atomic<uint32_t> &counter(Counter c) const { return m_counters[static_cast<size_t>(c)]; }
 
-    /// SPI resets through RCC since open() (one per finished exchange).
+    /// SPI resets through RCC since open(): one per finished exchange and
+    /// one per reply swapped in between exchanges.
     uint32_t spiResets() const { return m_resets; }
     bool armed() const { return m_armed; }
     const SlaveBuffers &buffers() const { return m_buffers; }
@@ -144,6 +150,9 @@ private:
     void armWith(const SlaveBuffers::Armed &a);
     /// SPI off, both streams off, the received length, the SPI reset.
     uint16_t stop();
+    /// Armed, no NSS edge pending and no byte received since the arm.
+    /// Interrupts masked.
+    bool idleSinceArm();
     bool nssHigh() const;
 
     Config m_cfg;

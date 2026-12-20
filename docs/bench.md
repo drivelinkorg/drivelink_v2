@@ -1168,8 +1168,8 @@ When `reset` asks for an aux reset, press the F411's NRST button; the CDC
 port drops and comes back. The script reads the `aux link:`, `aux control:`
 and `aux driver:` lines. The F411's driver line counts `transfers`,
 `nss_falls`, `not_armed`, `rx_overrun`, `dma_err`, `spi_err`, `no_edge` and
-`reply_busy`, and has no `stale_reply`: the F411 arms the newest reply at
-every NSS rise (D-15).
+`reply_busy`, and has no `stale_reply`: the F411 swaps the newest reply in
+between exchanges (D-17).
 
 For `closed-loop`, move the motor roles with power off:
 

@@ -6,16 +6,17 @@
 #include <span>
 
 /// Who owns each buffer of the SPI slave's double-buffered DMA (Phase 9c,
-/// D-15). Pure: no registers, tested natively. The driver calls it from its
+/// D-17). Pure: no registers, tested natively. The driver calls it from its
 /// interrupts and, with interrupts masked, from the task; it never blocks or
 /// allocates.
 ///
 /// - TX: two buffers. One is in flight (the DMA's), never written. The task
 ///   writes the other (`beginWrite()`), then marks it ready
-///   (`commitWrite()`); the next arm sends the ready one and frees the old.
-///   With nothing new ready, the in-flight reply goes out again. A ready
-///   buffer the next arm hasn't taken yet may be written again (the newest
-///   reply wins).
+///   (`commitWrite()`); the next arm sends the ready one and frees the old,
+///   whether that arm is an exchange's end or a re-arm between exchanges
+///   (`swapTx()`). With nothing new ready, the in-flight reply goes out
+///   again. A ready buffer the next arm hasn't taken yet may be written
+///   again (the newest reply wins).
 /// - RX: two buffers. One is in flight; at the end of an exchange it is
 ///   handed to the task, which takes it, reads it and releases it. A frame
 ///   the task hasn't taken by the next exchange's end is replaced (an
@@ -81,6 +82,10 @@ public:
     /// `valid` false (it started before the arm finished, or a DMA or SPI
     /// error hit it): the frame is dropped and its buffer re-armed.
     Finish finish(uint16_t received, int64_t end_us, bool valid);
+    /// Armed between exchanges with nothing clocked: re-arm with the ready
+    /// reply (the old in-flight one freed) and the same RX buffer.
+    /// `tx == kNoBuffer` when nothing is armed or no reply is ready.
+    Armed swapTx();
 
     Tx tx(uint8_t i) const { return m_tx[i]; }
     Rx rx(uint8_t i) const { return m_rx[i]; }

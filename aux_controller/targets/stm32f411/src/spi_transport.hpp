@@ -1,6 +1,6 @@
 #pragma once
 
-// The F411 aux's SPI transport (design §5.7, D-15): the runtime's Transport
+// The F411 aux's SPI transport (design §5.7, D-17): the runtime's Transport
 // over the platform's SPI v1 slave (firmware/platforms/stm32/spi_v1_slave/)
 // on SPI2 with DMA1 streams 3 (RX) and 4 (TX).
 //
@@ -9,7 +9,8 @@
 //   every rising NSS edge with the newest reply the link task prepared.
 // - service(): each finished frame to LinkSlave::onTransfer() with its
 //   exchange start (the latest NSS fall at or before its end, aux_common's
-//   match), then the next reply into the TX buffer not in flight.
+//   match), then the next reply into the TX buffer not in flight; the slave
+//   swaps it in between exchanges, so it goes out in the next exchange.
 // - replyChanged(): the same reply load between exchanges, so the watchdog
 //   latch goes out at the next exchange (no stale reply, unlike the S3's
 //   queued transaction).

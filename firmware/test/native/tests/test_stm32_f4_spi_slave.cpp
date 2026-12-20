@@ -29,7 +29,14 @@ void disableIrq()
 std::map<int, uint32_t> nvic_priority;
 std::map<int, bool> nvic_enabled;
 void nvicSetPriority(int irq, uint32_t priority) { nvic_priority[irq] = priority; }
-void nvicEnable(int irq) { nvic_enabled[irq] = true; }
+void (*on_enable)(int irq) = nullptr; ///< runs as the interrupt is enabled (one pending then runs at once)
+void nvicEnable(int irq)
+{
+    nvic_enabled[irq] = true;
+    if (on_enable != nullptr) {
+        on_enable(irq);
+    }
+}
 void nvicClearPending(int) {}
 } // namespace f4_shim
 
@@ -88,6 +95,18 @@ const UnitInfo &testUnit()
 
 template <typename T> void clear(T &regs) { std::memset(const_cast<void *>(static_cast<const volatile void *>(&regs)), 0, sizeof regs); }
 
+/// The test buffer a stream's M0AR points at (its low 32 bits, as the register holds).
+uint8_t *bufferAt(uint32_t m0ar)
+{
+    for (auto *b : {&tx0, &tx1, &rx0, &rx1}) {
+        if (addr32(b->data()) == m0ar) {
+            return b->data();
+        }
+    }
+    FAIL("M0AR points at no test buffer");
+    return nullptr;
+}
+
 GPIO_TypeDef &portB() { return f4_shim::gpio[1]; }
 DMA_Stream_TypeDef &rxStream() { return dma.streams[kRx]; }
 DMA_Stream_TypeDef &txStream() { return dma.streams[kTx]; }
@@ -134,6 +153,14 @@ struct Fixture {
         frames_woken = 0;
         setNss(true);
         REQUIRE(slave.open(config()) == 0);
+        exti.PR = 0; // write-1-to-clear on the chip; the model keeps plain memory
+    }
+
+    /// The NSS interrupt, and its write that cleared EXTI PR.
+    void nss()
+    {
+        slave.onNssInterrupt();
+        exti.PR = 0;
     }
 
     /// Write a reply of `fill` bytes (pattern `value`) and commit `length`.
@@ -150,11 +177,11 @@ struct Fixture {
     {
         now = start;
         setNss(false);
-        slave.onNssInterrupt();
+        nss();
         rxStream().NDTR = rxStream().NDTR - bytes;
         now = end;
         setNss(true);
-        slave.onNssInterrupt();
+        nss();
     }
 
     Slave slave;
@@ -195,6 +222,32 @@ TEST_CASE("spi slave open: clocks, pins, EXTI on both edges and interrupt priori
     CHECK_FALSE(fx.slave.armed());
     CHECK((spi.CR1 & SPI_CR1_SPE) == 0U);
     CHECK(fx.slave.open(config()) == kErrBusy);
+}
+
+namespace {
+Slave *g_opening = nullptr;
+bool g_served_open = false;
+} // namespace
+
+TEST_CASE("spi slave open: an NSS edge pending as its interrupt is enabled is served, not re-entered")
+{
+    // The edge came after open() cleared PR: the handler runs as soon as the
+    // line is enabled and must clear PR, or it would re-enter forever.
+    Fixture fx;
+    Slave other;
+    g_opening = &other;
+    g_served_open = false;
+    f4_shim::on_enable = [](int irq) {
+        if (irq == kExtiIrq) {
+            exti.PR = 0;
+            g_opening->onNssInterrupt();
+            g_served_open = (exti.PR & (1U << 12)) != 0U; // the handler's clearing write
+        }
+    };
+    const int err = other.open(config());
+    f4_shim::on_enable = nullptr;
+    REQUIRE(err == 0);
+    CHECK(g_served_open);
 }
 
 TEST_CASE("spi slave open: bad arguments are refused")
@@ -255,19 +308,38 @@ TEST_CASE("spi slave rise: NDTR gives the length, SPI2 resets, the newest reply 
     Fixture fx;
     fx.reply(0x11, 16);
     const uint32_t first_tx = txStream().M0AR;
-    // The task's next reply goes into the other buffer while the first is armed.
+    // A newer reply while nothing is clocked is swapped in at once (D-15):
+    // SPI2 reset and re-armed with it, the same RX buffer.
+    const uint32_t first_rx = rxStream().M0AR;
     fx.reply(0x22, 20);
-    CHECK(txStream().M0AR == first_tx); // still the first until the exchange ends
+    CHECK(txStream().M0AR != first_tx);
+    CHECK(rxStream().M0AR == first_rx);
+    CHECK(fx.slave.spiResets() == 1U);
+    CHECK(fx.slave.counter(Counter::NotArmed) == 0U);
+    // Committed during an exchange, a reply waits for its end.
+    const uint32_t second_tx = txStream().M0AR;
+    now = 900;
+    setNss(false);
+    fx.nss();
+    fx.reply(0x33, 20);
+    CHECK(txStream().M0AR == second_tx);
+    setNss(true);
+    fx.nss(); // nothing clocked: an empty exchange, re-armed with 0x33
+    CHECK(txStream().M0AR == first_tx);
+    CHECK(fx.slave.spiResets() == 2U);
+    fx.reply(0x22, 20);
+    CHECK(txStream().M0AR == second_tx);
+    CHECK(fx.slave.spiResets() == 3U);
 
     fx.exchange(13, 1000, 1015);
-    CHECK(fx.slave.spiResets() == 1U);
+    CHECK(fx.slave.spiResets() == 4U);
     CHECK((f4_shim::rcc.APB1RSTR & RCC_APB1RSTR_SPI2RST) == 0U);
     CHECK(fx.slave.counter(Counter::Transfers) == 1U);
-    CHECK(fx.slave.counter(Counter::NssFalls) == 1U);
+    CHECK(fx.slave.counter(Counter::NssFalls) == 2U); // with the empty exchange at 900
     CHECK(frames_woken == 1U);
-    // Re-armed with the newer reply and its length.
+    // Re-armed with the newest reply again (nothing newer) and its length.
     REQUIRE(fx.slave.armed());
-    CHECK(txStream().M0AR != first_tx);
+    CHECK(txStream().M0AR == second_tx);
     CHECK(txStream().NDTR == 20U);
     CHECK(rxStream().NDTR == 20U);
     CHECK((spi.CR1 & SPI_CR1_SPE) != 0U);
@@ -280,14 +352,61 @@ TEST_CASE("spi slave rise: NDTR gives the length, SPI2 resets, the newest reply 
     fx.slave.releaseFrame();
 
     std::array<int64_t, kFallRing> falls{};
-    CHECK(fx.slave.copyFalls(falls) == 1U);
-    CHECK(falls[0] == 1000);
+    CHECK(fx.slave.copyFalls(falls) == 2U);
+    CHECK(falls[0] == 900);
+    CHECK(falls[1] == 1000);
 
     // With no newer reply, the same one goes out again.
-    const uint32_t second_tx = txStream().M0AR;
     fx.exchange(20, 2000, 2020);
     CHECK(txStream().M0AR == second_tx);
-    CHECK(fx.slave.spiResets() == 2U);
+    CHECK(fx.slave.spiResets() == 5U);
+}
+
+TEST_CASE("spi slave: each reply goes out in the exchange after the request it answers")
+{
+    // The link task's order (SpiTransport::service()): the rise hands the
+    // frame and re-arms with the reply it has, then the task takes the
+    // frame and commits the reply to it. That reply must go out in the next
+    // exchange, so a reply echoes the previous request's SEQ (aux-link.md).
+    Fixture fx;
+    fx.reply(0x00, 16); // the first reply, before any request
+    for (uint8_t seq = 1; seq <= 4; ++seq) {
+        CAPTURE(seq);
+        CHECK(bufferAt(txStream().M0AR)[0] == static_cast<uint8_t>(seq - 1U)); // answers the previous request
+        // The master's request: its SEQ in byte 0.
+        bufferAt(rxStream().M0AR)[0] = seq;
+        fx.exchange(16, seq * 1000, seq * 1000 + 16);
+        Frame frame;
+        REQUIRE(fx.slave.takeFrame(frame));
+        const uint8_t request_seq = frame.data[0];
+        fx.slave.releaseFrame();
+        fx.reply(request_seq, 16);
+    }
+    CHECK(fx.slave.counter(Counter::NotArmed) == 0U);
+    CHECK(fx.slave.counter(Counter::Transfers) == 4U);
+}
+
+TEST_CASE("spi slave: a reply is not swapped in over a pending edge or clocked bytes")
+{
+    Fixture fx;
+    fx.reply(0x11, 16);
+    const uint32_t first_tx = txStream().M0AR;
+    // An edge whose interrupt hasn't run (PR set): its rise arms the new reply.
+    exti.PR = 1U << 12;
+    fx.reply(0x22, 16);
+    CHECK(txStream().M0AR == first_tx);
+    CHECK(fx.slave.spiResets() == 0U);
+    now = 100;
+    rxStream().NDTR = rxStream().NDTR - 8U;
+    fx.nss(); // a short frame: both edges before the interrupt
+    CHECK(fx.slave.counter(Counter::Transfers) == 1U);
+    CHECK(txStream().M0AR != first_tx);
+    const uint32_t second_tx = txStream().M0AR;
+    // Bytes clocked but no edge seen yet: left to that exchange's rise too.
+    rxStream().NDTR = rxStream().NDTR - 4U;
+    fx.reply(0x33, 16);
+    CHECK(txStream().M0AR == second_tx);
+    CHECK(fx.slave.spiResets() == 1U);
 }
 
 TEST_CASE("spi slave: a fall with nothing armed counts not_armed and loses that frame")
@@ -305,16 +424,16 @@ TEST_CASE("spi slave: a fall with nothing armed counts not_armed and loses that 
     CHECK(fx.slave.armed());
     now = 200;
     setNss(false);
-    fx.slave.onNssInterrupt();
+    fx.nss();
     setNss(true);
     Fixture fz;
     now = 300;
     setNss(false);
-    fz.slave.onNssInterrupt(); // falls before any reply
+    fz.nss(); // falls before any reply
     fz.reply(0x44, 16);
     CHECK_FALSE(fz.slave.armed()); // not while NSS is low
     setNss(true);
-    fz.slave.onNssInterrupt(); // the rise arms it
+    fz.nss(); // the rise arms it
     CHECK(fz.slave.armed());
     CHECK(fz.slave.counter(Counter::NotArmed) == 1U);
 }
@@ -327,18 +446,18 @@ TEST_CASE("spi slave: a frame that starts while the re-arm runs is counted and d
     // the interrupt sees the line low after the rise.
     now = 1000;
     setNss(false);
-    fx.slave.onNssInterrupt();
+    fx.nss();
     rxStream().NDTR = rxStream().NDTR - 16U;
     now = 1020;
     // Rise and next fall both happened before the interrupt ran.
-    fx.slave.onNssInterrupt();
+    fx.nss();
     CHECK(fx.slave.counter(Counter::Transfers) == 1U);
     CHECK(fx.slave.counter(Counter::NssFalls) == 2U);
     CHECK(fx.slave.counter(Counter::NotArmed) == 1U); // re-armed with NSS already low
     // That frame is not handed at its end.
     rxStream().NDTR = rxStream().NDTR - 16U;
     setNss(true);
-    fx.slave.onNssInterrupt();
+    fx.nss();
     CHECK(fx.slave.counter(Counter::Transfers) == 1U);
     Frame frame;
     REQUIRE(fx.slave.takeFrame(frame)); // the first one only
@@ -352,7 +471,7 @@ TEST_CASE("spi slave: a short frame whose both edges came before the interrupt")
     fx.reply(0x11, 16);
     now = 500;
     rxStream().NDTR = rxStream().NDTR - 4U;
-    fx.slave.onNssInterrupt(); // NSS already back high
+    fx.nss(); // NSS already back high
     CHECK(fx.slave.counter(Counter::NssFalls) == 1U);
     CHECK(fx.slave.counter(Counter::Transfers) == 1U);
 }
@@ -363,7 +482,7 @@ TEST_CASE("spi slave: DMA and SPI errors are counted, the frame dropped, the nex
     fx.reply(0x11, 16);
     now = 100;
     setNss(false);
-    fx.slave.onNssInterrupt();
+    fx.nss();
     // A transfer error on the RX stream (stream 3: LISR bits 22..27).
     dma.regs.LISR = DMA_LISR_TEIF3;
     fx.slave.onDmaInterrupt();
@@ -384,7 +503,7 @@ TEST_CASE("spi slave: DMA and SPI errors are counted, the frame dropped, the nex
     rxStream().NDTR = rxStream().NDTR - 16U;
     now = 120;
     setNss(true);
-    fx.slave.onNssInterrupt();
+    fx.nss();
     Frame frame;
     CHECK_FALSE(fx.slave.takeFrame(frame)); // the broken frame isn't handed
     CHECK(fx.slave.counter(Counter::Transfers) == 0U);

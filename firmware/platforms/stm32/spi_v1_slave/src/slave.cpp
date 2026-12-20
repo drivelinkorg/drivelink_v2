@@ -1,22 +1,14 @@
 #include "stm32_spi_slave/slave.hpp"
 
 #include "stm32_device.h"
+#include "stm32_gpio/irq_mask.hpp"
 
 namespace stm32_spi_slave {
 namespace {
 
 /// PRIMASK for a few dozen cycles: the task's buffer hand-offs and the error
 /// interrupts, against the NSS interrupt.
-class Masked {
-public:
-    Masked() : m_saved(__get_PRIMASK()) { __disable_irq(); }
-    ~Masked() { __set_PRIMASK(m_saved); }
-    Masked(const Masked &) = delete;
-    Masked &operator=(const Masked &) = delete;
-
-private:
-    uint32_t m_saved;
-};
+using Masked = stm32_gpio::IrqMask;
 
 /// A stream's EN reads 0 within a few AHB cycles of being cleared (RM0383
 /// DMA stream disable); a bound keeps a stuck stream from hanging the
@@ -163,11 +155,14 @@ int Slave::open(const Config &config)
         exti->IMR = exti->IMR | (1U << line);
         m_in_frame = !nssHigh();
     }
+    // Open before the interrupts run: an NSS edge since PR was cleared above
+    // runs the handler as soon as its line is enabled, and only an open
+    // slave clears PR (a closed one would re-enter forever).
+    m_open = true;
     enableIrq(u->rx_irq, kErrorIrqPriority);
     enableIrq(u->tx_irq, kErrorIrqPriority);
     enableIrq(u->spi_irq, kErrorIrqPriority);
     enableIrq(extiIrq(line), kNssIrqPriority);
-    m_open = true;
     return 0;
 }
 
@@ -197,12 +192,35 @@ void Slave::commitReply(size_t length)
     Masked masked;
     m_buffers.commitWrite(m_writing, len);
     m_writing = kNoBuffer;
-    if (!m_armed && !m_in_frame && nssHigh()) {
+    if (m_in_frame || !nssHigh()) {
+        return; // the exchange's end arms the newest reply
+    }
+    if (!m_armed) {
         const SlaveBuffers::Armed a = m_buffers.arm();
         if (a.tx != kNoBuffer) {
             armWith(a);
         }
+        return;
     }
+    // The exchange's end re-armed before the task built this reply (the
+    // reply to that exchange), so swap it in now (D-17): the same reset and
+    // arm as at a rising edge, while nothing is clocked. An edge whose
+    // interrupt hasn't run yet, or bytes already clocked, leave it to that
+    // rise, which arms this newest reply.
+    if (idleSinceArm()) {
+        const SlaveBuffers::Armed a = m_buffers.swapTx();
+        if (a.tx != kNoBuffer) {
+            (void)stop();
+            armWith(a);
+        }
+    }
+}
+
+bool Slave::idleSinceArm()
+{
+    const UnitInfo &u = *m_cfg.unit;
+    const bool edge_pending = (at<EXTI_TypeDef>(u.exti)->PR & (1U << m_cfg.nss.number)) != 0U;
+    return !edge_pending && (streamOf(u, u.rx_stream)->NDTR & 0xFFFFU) == m_armed_length;
 }
 
 bool Slave::takeFrame(Frame &out)

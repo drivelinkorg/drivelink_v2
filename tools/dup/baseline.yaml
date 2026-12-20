@@ -2273,46 +2273,19 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 60
-    places:
-      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [148, 157]}
-      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [10, 19]}
-    keys:
-      - {key: "1e2f345dde09499a", places: [0, 1]}
-    category: disproportionate-cost
-    reason: "A five-line PRIMASK scope guard private to each driver; sharing it would add a cross-library header for one class."
-  - kind: renamed
-    tokens: 55
-    places:
-      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [150, 159]}
-      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [23, 32]}
-    keys:
-      - {key: "c1719d213e7cdab7", places: [0, 1]}
-    category: disproportionate-cost
-    reason: "A five-line PRIMASK scope guard private to each driver; sharing it would add a cross-library header for one class."
-  - kind: renamed
     tokens: 58
     places:
-      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [180, 184]}
-      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [207, 212]}
+      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [172, 176]}
+      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [199, 204]}
     keys:
       - {key: "fa8ed5b2e60f7b4f", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 64
-    places:
-      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [21, 32]}
-      - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [21, 33]}
-    keys:
-      - {key: "49007cff00ceb346", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 96
     places:
-      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [67, 79]}
-      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [80, 92]}
+      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [57, 69]}
+      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [70, 82]}
     keys:
       - {key: "32daebbddf2b51d5", places: [0, 1]}
     category: existing
@@ -2567,7 +2540,7 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [85, 91]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [77, 83]}
       - {file: protocol/src/aux_link/cyclic.cpp, lines: [31, 37]}
     keys:
       - {key: "fa8cdaa850f70115", places: [0, 1]}
@@ -7856,7 +7829,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [989, 996]}
+      - {file: host/test/aux_hil_bench.py, lines: [1008, 1015]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing

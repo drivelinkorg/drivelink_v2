@@ -101,6 +101,17 @@ SlaveBuffers::Armed SlaveBuffers::arm()
     return a;
 }
 
+SlaveBuffers::Armed SlaveBuffers::swapTx()
+{
+    const uint8_t rx = rxInFlight();
+    if (rx == kNoBuffer || find(m_tx, Tx::Ready) == kNoBuffer) {
+        return {};
+    }
+    Armed a = pickTx();
+    a.rx = rx;
+    return a;
+}
+
 SlaveBuffers::Finish SlaveBuffers::finish(uint16_t received, int64_t end_us, bool valid)
 {
     Finish f;

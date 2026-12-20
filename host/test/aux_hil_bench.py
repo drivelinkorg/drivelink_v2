@@ -63,6 +63,8 @@ AUX_LAYOUTS = {
 }
 # The F411's CDC port drops at its reset and re-enumerates; the S3's UART bridge stays open.
 F411_CONSOLE_RETURN_S = 10
+# The F411 driver counters that stay put through a clean steady window (aux_controller 9c B2).
+F411_CLEAN_COUNTERS = ('not_armed', 'rx_overrun', 'dma_err', 'spi_err')
 CASES = ('bare', 'steady', 'closed-loop', 'hello', 'reset', 'reject', 'motor', 'servo', 'link-loss',
          'request-cut', 'watchdog', 'reversal', 'sda-held', 'sda-release', 'scl-held',
          'i2c-abort', 'peer', 'agent', 'ros')
@@ -247,7 +249,7 @@ def parse_console(raw):
             if re.search(rf'\b{last}=\d+$', match[2]) and required <= fields.keys():
                 stats[match[1]].append(fields)
     if not stats['link'] or not stats['driver']:
-        raise Pending('COM5 capture lacks complete aux link and driver samples')
+        raise Pending('the aux console capture lacks complete aux link and driver samples')
     for row in stats['driver']:
         require(min(row['link'], row['stats']) > stacks.STACK_MIN, f'aux stack below gate: {row}')
     return stats
@@ -468,6 +470,9 @@ class Bench:
         return self.cli('sub-stream', 0)['typed_values'][-4:]
 
     def steady(self, cycles=CYCLE_COUNT, min_seconds=0):
+        if self.args.case == 'steady' and aux_kind(self.args) == 'f411':
+            # The driver counters before the window; run() compares the final sample (f411_counters_clean).
+            self.report['aux_before'] = console_sample(self.args, self.args.out / 'aux-before.log')
         before = self.cycle()
         before_status = self.cli('status')
         start_loop = self.loop_stats()
@@ -518,7 +523,7 @@ class Bench:
         complete = data[data.find(b'\n') + 1:data.rfind(b'\n') + 1]
         timing = parse_console(complete.decode(errors='replace'))['control']
         if len(timing) < 2:
-            raise Pending('COM5 capture lacks two complete control timing samples in the steady window')
+            raise Pending('the aux console capture lacks two complete control timing samples in the steady window')
         self.report['steady_control_timing'] = timing
         require(timing[-1]['ticks'] > timing[0]['ticks'], 'aux control ticks did not advance')
         require(all(row['missed'] == timing[0]['missed'] and row['timer_errors'] == timing[0]['timer_errors']
@@ -541,7 +546,7 @@ class Bench:
         events_path = self.args.out / 'events.ndjson'
         with event_stream(self.cli, events_path):
             if case == 'reset':
-                aux, line = ('the F411 aux', 'NRST') if aux_kind(self.args) == 'f411' else ('COM5', 'EN')
+                aux, line = ('the F411 aux', 'NRST') if aux_kind(self.args) == 'f411' else (self.args.aux_console, 'EN')
                 checkpoint(f'Reset {aux} at its reset button while DriveLink is disarmed'
                            + (f' (its {line} is on PD10, which the node holds released)' if self.reset_line else ''))
                 checkpoint(f'After the aux has returned to cyclic, reset {aux} once more to test the record rate')
@@ -645,7 +650,7 @@ class Bench:
         tripped = console_sample(self.args, self.args.out / 'aux-cut.log')
         self.report['aux_while_cut'] = tripped
         require(tripped['link'][-1]['trips'] > initial_stats['link'][-1]['trips'] and
-                tripped['link'][-1]['latched'] == 1, 'aux watchdog trip/latch absent from COM5')
+                tripped['link'][-1]['latched'] == 1, 'aux watchdog trip/latch absent from the aux console')
         checkpoint('Remove the cut and keep the motor supply off')
         self.report['recovered'] = self.cycle()
         require(cli('status')['arm_state'] == 0, 'link return must leave DriveLink disarmed')
@@ -839,8 +844,8 @@ def measure_waveform(args, report):
                 'watchdog trip time or park pulse mismatch')
         if spi:
             off, enable, lag, *rearm = spi
-            # The S3 counts a reply it could not recall (one exchange late); the F411 re-arms the newest reply at
-            # every NSS rise (D-15), so its driver line has no such counter.
+            # The S3 counts a reply it could not recall (one exchange late); the F411 swaps a newer reply in
+            # between exchanges (D-17), so its driver line has no such counter.
             old = report['aux_before']['driver'][-1].get('stale_reply', 0)
             new = report['aux_stats']['driver'][-1].get('stale_reply', 0)
             require(0 < off <= limit + 1100 and 0 < enable <= limit + 1100 and lag in (0, 1) and 0 <= new - old <= 1,
@@ -864,6 +869,18 @@ def measure_waveform(args, report):
             require(stop == 0, 'unexpected clear STOP during the held-line or idle-line abort interval')
         if case in ('scl-held', 'i2c-abort'):
             require(pulse == 0, 'unexpected clear clocks during held SCL or idle-line abort')
+
+
+def f411_counters_clean(report):
+    """The F411's not_armed, rx_overrun, dma_err and spi_err did not grow from before the steady window to the
+    final console sample (aux_controller 9c B2); the S3's driver line has none of them."""
+    before, after = report['aux_before']['driver'][-1], report['aux_stats']['driver'][-1]
+    missing = [name for name in F411_CLEAN_COUNTERS if name not in before or name not in after]
+    require(not missing, f'F411 driver line lacks {", ".join(missing)}')
+    grown = {name: after[name] - before[name] for name in F411_CLEAN_COUNTERS if after[name] != before[name]}
+    report['f411_counters'] = dict(before={name: before[name] for name in F411_CLEAN_COUNTERS},
+                                   after={name: after[name] for name in F411_CLEAN_COUNTERS})
+    require(not grown, f'F411 driver counters grew across the steady window: {grown}')
 
 
 def verify_wiring(args, report):
@@ -973,6 +990,8 @@ def run(args, report):
             report['aux'] = report['aux_final']
         report['aux_stats'] = (parse_console(aux_log.read_text(encoding='utf-8', errors='replace')) if closed else
                                console_sample(args, args.out / 'aux-console.log'))
+        if args.case == 'steady' and aux_kind(args) == 'f411':
+            f411_counters_clean(report)
         report['device_checks_complete'] = True
     if h723 and args.case in H723_MOTOR_CASES:
         confirm_closed_pins(args, report)

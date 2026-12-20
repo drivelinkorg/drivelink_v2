@@ -22,6 +22,11 @@ so each call masks interrupts (PRIMASK) for a few dozen cycles. That makes
 it atomic against other tasks on a single-core MCU. Call it at setup time
 only.
 
+`stm32_gpio/irq_mask.hpp` holds that PRIMASK scope guard, `IrqMask`
+(restores the previous mask, so it nests). The flash driver and the SPI v1
+slave use it too; it lives here because the STM32 drivers already link this
+library.
+
 The register layout is the same on every STM32 since the F2; only the port
 clock differs. `src/gpio.cpp` is common and takes the port clock register
 from `src/family/<family>/gpio_family.hpp`: RCC `AHB4ENR` on the H7, RCC

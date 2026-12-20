@@ -1,4 +1,4 @@
-// The STM32 SPI slave's buffer ownership (spi_v1_slave, D-15): the TX buffer
+// The STM32 SPI slave's buffer ownership (spi_v1_slave, D-17): the TX buffer
 // in flight is never written, the newest reply goes out next, a frame the
 // task hasn't taken is replaced and counted.
 #include "doctest.h"
@@ -78,6 +78,25 @@ TEST_CASE("spi slave buffers: with no newer reply the in-flight one goes out aga
     CHECK(f.next.tx == first);
     CHECK(f.next.repeat);
     CHECK(f.next.length == 16);
+}
+
+TEST_CASE("spi slave buffers: a reply committed between exchanges is swapped in with the same RX buffer")
+{
+    SlaveBuffers b;
+    CHECK(b.swapTx().tx == kNoBuffer); // nothing armed
+    const uint8_t first = reply(b, 16);
+    const SlaveBuffers::Armed armed = b.arm();
+    CHECK(b.swapTx().tx == kNoBuffer); // armed, but nothing newer ready
+    const uint8_t second = reply(b, 20);
+    const SlaveBuffers::Armed swapped = b.swapTx();
+    CHECK(swapped.tx == second);
+    CHECK(swapped.rx == armed.rx);
+    CHECK(swapped.length == 20);
+    CHECK_FALSE(swapped.repeat);
+    CHECK(b.tx(first) == Tx::Free);
+    CHECK(b.tx(second) == Tx::InFlight);
+    CHECK(b.rx(armed.rx) == Rx::InFlight);
+    CHECK(b.beginWrite() == first); // the freed buffer takes the next reply
 }
 
 TEST_CASE("spi slave buffers: a frame goes to the task, which takes and releases it")

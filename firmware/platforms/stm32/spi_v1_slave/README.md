@@ -3,7 +3,7 @@
 `stm32_spi_slave` runs the older STM32 SPI IP (the F1/F2/F4/F7/L1 "v1" SPI:
 CR1, CR2, SR, DR) as a full-duplex DMA slave with hardware NSS, on the F2,
 F4 and F7 DMA controllers' streams. The F411 aux runs its link on it (SPI2,
-aux_controller D-15); the H7's SPI is another IP ([`spi_h7/`](../spi_h7/README.md)).
+aux_controller D-17); the H7's SPI is another IP ([`spi_h7/`](../spi_h7/README.md)).
 It knows nothing of the aux link: the caller gives it reply bytes and takes
 received frames.
 
@@ -52,10 +52,16 @@ edges (the pin's input stage stays on in AF mode).
   interrupt is turned off until then, so one bad exchange counts once.
 - **The task:** `takeFrame()` gives the oldest handed frame until
   `releaseFrame()`; `beginReply()` gives the TX buffer not in flight and
-  `commitReply()` marks it ready (and arms the slave if nothing is armed and
-  NSS is high, so the first reply arms it). A frame the task hasn't taken by
-  the next rise is replaced, or, while the task holds the other buffer, the
-  newest is dropped: both count `rx_overrun`.
+  `commitReply()` marks it ready. Between exchanges (NSS high) the reply goes
+  out in the next one: it arms the slave if nothing is armed (the first
+  reply), or, since the rise re-armed before the task built the reply to
+  that exchange, swaps it in: the same reset and arm as at a rise, the same
+  RX buffer. It swaps only while nothing is clocked (no NSS edge pending in
+  EXTI, RX NDTR still the armed length); otherwise, and during an exchange,
+  the next rise arms it. So the reply to request n goes out in exchange
+  n+1. A frame the task hasn't taken by the next rise is replaced, or, while
+  the task holds the other buffer, the newest is dropped: both count
+  `rx_overrun`.
 
 ## Timing and limits
 
@@ -63,9 +69,11 @@ edges (the pin's input stage stays on in AF mode).
   (as TIM5 and USB); the DMA and SPI error interrupts at 6. The rise's work
   is bounded: two stream disables with a bounded wait, an RCC reset pulse
   and about twenty register writes.
-- The master must leave the slave its re-arm time between exchanges (a few
-  microseconds at 96 MHz) plus the caller's reply build; an exchange that
-  starts sooner is a lost cycle (`not_armed`).
+- The master must leave the slave the caller's reply build plus its re-arm
+  time between exchanges (a few microseconds at 96 MHz, under PRIMASK on the
+  task side); an exchange that starts during the re-arm is a lost cycle
+  (`not_armed`), and one that starts before the reply was committed gets the
+  reply before it (a sequence miss at the master).
 - Buffers: two TX and two RX of one capacity, a multiple of 4 up to 65,535,
   owned by the caller. On the F4 every SRAM is reachable by DMA1 and nothing
   is cached.
@@ -77,8 +85,8 @@ edges (the pin's input stage stays on in AF mode).
 `counter(Counter)` reads `transfers` (finished exchanges handed or dropped
 as overruns), `nss_falls`, `not_armed`, `rx_overrun`, `dma_err` and
 `spi_err`; `kCounterNames` gives their names in that order, the order the
-aux's `aux driver:` stats line prints them. `spiResets()` counts the D-15
-resets.
+aux's `aux driver:` stats line prints them. `spiResets()` counts the
+resets: one per rise and one per reply swapped in.
 
 ## Tests
 
