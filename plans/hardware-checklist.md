@@ -153,6 +153,14 @@ Use one wiring setup for the base motor tests, sweep, capture and GUI checks. Th
 - **Verify.** Follow the first-run procedure. Check encoder polarity in open loop before entering closed loop, then verify velocity and position tracking, watchdog force and longest tick. The `--stall` run stalls the control loop for 2 s in velocity mode.
 - **Pass.** Polarity is positive, tracking is within the specified tolerances and the normal run has zero overruns. The watchdog trip sets `forced` and zero applied duty, and the encoder moves at most 2 counts in 0.5 s. The stall raises Fault/LoopStalled and the encoder moves at most 25% of its free run at the pre-stall speed. After the stall, `forced` is set and duty is zero. The stall counts toward overruns.
 
+- **Deferred after #321.** Rerun the powered motor form above in the next F5
+  motor/encoder session. The controller must accept a fresh velocity command.
+  From 5 s after that, position change over at least 1 s of host monotonic time
+  must give averages that stay within `--velocity-tolerance` of
+  `--velocity-target` (default 2 ± 0.5 rad/s) for 1 s. The position must stay
+  within `--position-tolerance` of its target (default 0.15 rad) for 1 s.
+  The watchdog and restoration criteria above still apply.
+
 ### PWM and encoder filter sweep (Runtime settings 3)
 
 - **Run.** Use the default motor smoke command above with `--pwm-freq F --glitch-ns N` on normal firmware. Cover F 5000, 20000 and 100000 Hz within the driver's rating, and N 0, 1000 and 10000 ns. Each sweep run covers the F5 motor-path criteria at those settings. Then, with the motor supply off and a scope on PWM and DIR, use the same real pin arguments with `--loop-rate 2000 --pwm-freq 5000 --no-motor` for reversal, and separately with `--no-motor --freq-check`. These workflows passed on the bare board using the chip's own frequency counter.
@@ -567,6 +575,23 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-20, `aux_controller` Phase 9a Part 2 (`aux_controller-phase-9a`,
+`8155b122` / `bced5f87`) left the bench as follows:
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g8155b12`, build `30c73754be256ddf`, slot 0,
+  `pending_confirm false`), confirmed USB link (`link_transport 2`), saved
+  `1000/100 Hz` loops-only layout (`control`, `sensor`), `watchdog_ms 200`,
+  disarmed (`arm_state 0`, `active_errors 0`, `0` overruns).
+- WeAct Black Pill STM32F411CEU6 (`4a0026000c51343530373435`, `COM13`,
+  `USB 1209:000F`, ROM DFU serial `355A377A3534`): added `[boards.f411]` to
+  `C:\hil\bench.local.toml`, running normal F411 skeleton (`0.3.2+gbced5f8`,
+  build `81222ba8d63bcba9`), 1 Hz `PC13` LED blink and 1 Hz CDC heartbeat.
+- RP2350 Raspberry Pi Pico 2 (`4bda4c051b115dbb`, `COM12`, `2E8A:000C`):
+  temporarily flashed with `debugprobe_on_pico2.uf2` (v2.3.1) for F411 SWD
+  diagnosis and left on `debugprobe` per user request (SWD jumpers removed;
+  reflash fixture firmware before the next Pico HIL fixture run). Main S3 and
+  S3 aux devkit were absent. See the [hardware log](hardware-log.md).
 
 On 2026-12-19, PR #324 Part 2 (`claude/friendly-bell-swv6t4`, `7c8708d0`) left
 both unloaded boards on confirmed normal firmware with the saved `1000/100 Hz`
@@ -1202,3 +1227,48 @@ H723 unloaded with motor and driver supply off) and evidence archived in
   `/dev/serial0`. Pass: every deploy phase prints PASS with `link uart`, and
   both F8 runs meet the F8 criteria (`≥ 95%` pings, mature drift fit,
   `≤ 100 µs` p95 residual idle and with traffic).
+
+
+## Aux controller 9a (STM32 platform & F411 skeleton)
+
+Part 2 of [Phase 9a](aux_controller/phase-9a.md) completed on 2026-12-19/20
+on `desk-1` (evidence in `C:\hil\state\aux-9a-bench-20261219\` and HIL runs
+`20261219-173236-baccebb` / `20261219-183951-8155b12`; see the
+[hardware log](hardware-log.md)):
+
+- **9a-B0 H723 regression: PASS (bare + M7a + M7c).** `bench_fw.py h723`
+  flashed `baccebbc` (`ec10135beb1f424f`) and post-fix `8155b122`
+  (`30c73754be256ddf`). Bare HIL passed all 6 H723-specific tests on the first
+  attempt (`test_h723_cdc`, `test_h723_time[idle]` `80.3 µs` p95,
+  `test_h723_time[traffic]` `84.9 µs` p95 / `0` overruns, `test_h723_stack`
+  min `main` `1,872 B`, `test_h723_motor_no_motor`, `test_h723_shared_timer`).
+  M7a physical USB unplug/replug (`smoke_h723_cdc.py --reconnect
+  --leave-partial`) reconnected in `11.099 s` with `0` unexpected frames
+  (`204.0 µs` median, `387 µs` p95). M7c USB disable/re-enable disarmed cleanly
+  with `core.UsbLinkLost` (`source 4, code 264`), `last_disarm_reason 2`,
+  continuous `timestamp_us` (no reset). Post-fix `test_h723_cdc` at `8155b122`
+  passed and restored `1000/100 Hz` loops-only disarmed.
+- **9a-B1 F411 Black Pill skeleton: PASS (after two bench fixes).** Confirmed
+  25 MHz HSE ROM DFU (`0x0431`, `USB1`) and `dfuSerial(uid)` on F411 silicon
+  (`4a0026000c51343530373435` -> `355A377A3534`). Initial `baccebbc` image
+  faulted in USB descriptor handling (`CFSR=0x00008200`, `BFAR=0x00310035`)
+  because the 35-char F411 product string overflowed the 32-char UTF-16LE
+  buffer in `usb_descriptors.cpp` into adjacent `UsbCdc* owner`; fixed in
+  `8155b122` (63-char bounds-checked helper + native tests + DTR identity-line
+  resend + Windows F4 shim `#undef ERROR`). The `hang` test then revealed that
+  F4 ROM DFU leaves `IWDG->PR=/256` with `PVU=1` across `Go`, causing boot #1
+  to take `21.46 s` instead of `1.35 s`; draining `PVU`/`RVU` in
+  `stm32_iwdg::start()` (`bced5f87`) brought boot #1 to `4.34 s` (`1.34 s`
+  after heartbeat #3, matching boots #2–#3 at `4.35 s`). Normal `bced5f87`
+  image (`81222ba8d63bcba9`) restored and verified past `8 s` (`heap_free
+  40112`, min stack `console 1380 B`, all tasks `> 1 KiB`), 1 Hz `PC13` LED
+  blink and USB replug (`1.59 s`) verified.
+- **Deferred: H723 measured fixture & recovery regression (`test_h723_fixture`,
+  `test_h723_recovery`) and post-#318 `test_conformance_pinless`.** The Pico 2
+  fixture was absent during B0 (and is currently on `debugprobe` firmware), and
+  `aux_controller-phase-9a` branched before PR #318 (`f94d6057`) merged into
+  `main`. Run `python tools/hil.py run --board h723 --suite bare` and the
+  `fixture`/`recovery` suites once the Pico 2 is back on HIL fixture firmware
+  and the branch is merged onto `main` (pass criteria: all H723 bare,
+  conformance, fixture and recovery tests pass and restore normal confirmed
+  firmware disarmed).

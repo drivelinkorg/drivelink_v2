@@ -1,7 +1,12 @@
-# STM32 GPIO helper. The source names the family (its port clock register);
-# the H7 build is the only one so far.
-add_library(drivelink_stm32_gpio STATIC src/gpio_h7.cpp)
-target_include_directories(drivelink_stm32_gpio PUBLIC include)
+# STM32 GPIO helper. The register code is common; the port clock register is
+# the family's, from src/family/${DRIVELINK_STM32_FAMILY} (h7 or f4), which
+# the target sets.
+if(NOT DRIVELINK_STM32_FAMILY MATCHES "^(h7|f4)$")
+    message(FATAL_ERROR "stm32/gpio: set DRIVELINK_STM32_FAMILY to h7 or f4")
+endif()
+add_library(drivelink_stm32_gpio STATIC src/gpio.cpp)
+target_include_directories(drivelink_stm32_gpio PUBLIC include
+    PRIVATE "src/family/${DRIVELINK_STM32_FAMILY}")
 target_compile_features(drivelink_stm32_gpio PUBLIC cxx_std_20)
 set_target_properties(drivelink_stm32_gpio PROPERTIES CXX_EXTENSIONS OFF)
 target_compile_options(drivelink_stm32_gpio PRIVATE -Wall -Wextra -Werror)

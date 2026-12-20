@@ -38,6 +38,7 @@
 #undef near
 #undef far
 #endif
+#include <QDebug>
 
 // The static DriveLink.Shell module's C++ types (PlotItem).
 void qml_register_types_DriveLink_Shell();
@@ -72,6 +73,37 @@ inline bool waitFor(const std::function<bool()> &condition,int timeout=8000) {
     while(!condition() && elapsed.elapsed()<timeout) {QCoreApplication::processEvents();QTest::qWait(10);}
     return condition();
 }
+class ConnectionFailureLog {
+public:
+    explicit ConnectionFailureLog(LocalConnection &connection)
+        : m_connection(connection), m_subscription(QObject::connect(&connection, &Connection::notification,
+              [&list=toasts](const QString &text, int) {list << text;})) {}
+    ~ConnectionFailureLog() {
+        QObject::disconnect(m_subscription);
+        if (!QTest::currentTestFailed()) {return;}
+        const auto snapshot = m_connection.snapshot();
+        const auto status = snapshot ? snapshot->status : std::nullopt;
+        QStringList overruns;
+        if (status) {
+            for (const auto &loop : status->overruns) {
+                overruns << QString("%1=%2").arg(unsigned(loop.loop_id)).arg(loop.overruns);
+            }
+        }
+        qWarning().noquote() << "arm state" << m_connection.armState()
+            << "disarm reason" << (status ? int(status->last_disarm_reason) : -1)
+            << m_connection.reason() << "loop overruns" << overruns.join(", ")
+            << "arm blocked reason" << m_connection.armBlockedReason()
+            << "last error" << m_connection.lastError()["text"].toString()
+            << "toasts" << toasts.join(" | ");
+    }
+    ConnectionFailureLog(const ConnectionFailureLog &) = delete;
+    ConnectionFailureLog &operator=(const ConnectionFailureLog &) = delete;
+    QStringList toasts;
+
+private:
+    LocalConnection &m_connection;
+    QMetaObject::Connection m_subscription;
+};
 inline QQuickItem *visualChild(QQuickItem *parent,const QString &name) {
     if(parent->objectName()==name) {return parent;}
     for(auto *child:parent->childItems()) {if(auto *found=visualChild(child,name)) {return found;}}
@@ -190,7 +222,13 @@ struct Fixture {
             throw;
         }
     }
-    ~Fixture() {process.kill();process.waitForFinished(10000);}
+    ~Fixture() {
+        process.kill();process.waitForFinished(10000);
+        if (QTest::currentTestFailed()) {
+            const auto diagnostics = process.readAllStandardError();
+            if (!diagnostics.isEmpty()) { qWarning().noquote() << QString::fromUtf8(diagnostics); }
+        }
+    }
     void command(const QString &action) {
         const auto temp=directory.path()+"/next";QFile file(temp);
         if(!file.open(QIODevice::WriteOnly)) {throw std::runtime_error("cannot write control");}
@@ -247,10 +285,13 @@ struct Fixture {
             QTest::qWait(25);
         }
     }
-    // Lays the device out through a session of its own (setup gets the
-    // client after INFO), saves, reboots and gives the reboot 150 ms.
+    // Lays the device out through its own session, saves and requests REBOOT.
+    // Callers can then wait for the configured device through their connection.
+    void configureAndReboot(const std::function<void(Client &)> &setup) {
+        Session s(endpoint.toStdString());Client c(s);c.info();setup(c);c.system(5);c.system(8);
+    }
     void configure(const std::function<void(Client &)> &setup) {
-        {Session s(endpoint.toStdString());Client c(s);c.info();setup(c);c.system(5);c.system(8);}
+        configureAndReboot(setup);
         QTest::qWait(150);
     }
     void multiLoop() {

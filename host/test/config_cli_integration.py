@@ -5,17 +5,15 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import time
 
+from bench import Vdev
 from config_apply_integration import vdev
 
 
-def command(args, endpoint, *words, code=0, json_output=True, timeout_ms=None, agent_lease=False):
+def command(args, endpoint, *words, code=0, json_output=True, agent_lease=False):
     argv = [args.cli, '--endpoint', endpoint]
     if json_output:
         argv.append('--json')
-    if timeout_ms is not None:
-        argv.extend(['--timeout-ms', str(timeout_ms)])
     if agent_lease:
         argv.extend(['--device', 'config-test', '--token', 'unused', '--lease'])
     process = subprocess.run([*argv, *map(str, words)], capture_output=True, encoding='utf-8', timeout=23)
@@ -224,23 +222,15 @@ def verify_reboot_failure(run, root):
     assert [entry['label'] for entry in non_running] == ['failed-servo'], failed
 
 
-def reboot_timeout(run, root, control):
+def reboot_timeout(run, root, process, control):
     config = file(root / 'timeout.json', system={'limits.loops': 5})
-    control.write_text('1 drop-reboot 2\n', encoding='ascii')
-    # The simulator observes the local control file on its polling cycle.
-    time.sleep(0.25)
-    failure = run('config', 'apply', config, '--patch', '--reboot', '--wait', '--wait-timeout-ms', '750',
-                  code=4, timeout_ms=250)
+    process.scenario(control, 1, 'drop-reboot 2')
+    # Keep the normal request deadline for the preceding SAVE.
+    failure = run('config', 'apply', config, '--patch', '--reboot', '--wait', '--wait-timeout-ms', '750', code=4)
     assert failure['outcome_unknown'] and failure['data']['saved'] and not failure['data']['rebooted'], failure
-    control.write_text('2 stats\n', encoding='ascii')
-    stats = control.with_suffix(control.suffix + '.stats')
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
-        if stats.exists() and 'reboots 1\n' in stats.read_text(encoding='ascii'):
-            break
-        time.sleep(0.02)
-    else:
-        raise AssertionError(stats.read_text(encoding='ascii') if stats.exists() else 'vdev did not report stats')
+    process.scenario(control, 2, 'stats')
+    stats = control.with_suffix(control.suffix + '.stats').read_text(encoding='ascii').splitlines()
+    assert 'reboots 1' in stats, stats
     assert setting(run, '0:0:16') == 4
     assert not run('config', 'diff', config, '--patch')['data']['has_changes']
 
@@ -269,8 +259,8 @@ def main():
             with vdev(args, root / workflow.__name__) as endpoint:
                 workflow(lambda *words, **kw: command(args, endpoint, *words, **kw), root)
         control = root / 'control.txt'
-        with vdev(args, root / 'timeout', '--scenario-file', str(control)) as endpoint:
-            reboot_timeout(lambda *words, **kw: command(args, endpoint, *words, **kw), root, control)
+        with Vdev(args.vdev, '--scenario-file', control, state=root / 'timeout') as process:
+            reboot_timeout(lambda *words, **kw: command(args, process.endpoint, *words, **kw), root, process, control)
     print('PASS config CLI file, layout, guard, rollback and reboot checks')
 
 

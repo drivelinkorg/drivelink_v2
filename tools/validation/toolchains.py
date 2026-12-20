@@ -173,7 +173,7 @@ def arm_toolchain_env():
         ninja = qt_dirs[2] / 'ninja.exe'
         missing = [str(tool) for tool in (cmake, ninja) if not tool.is_file()]
         if missing:
-            raise config.Unavailable('fw-h723 needs Qt CMake and Ninja; missing: ' + ', '.join(missing))
+            raise config.Unavailable('the Arm builds (fw-h723, aux-f411) need Qt CMake and Ninja; missing: ' + ', '.join(missing))
         prepend = [str(arm_bin), str(qt_dirs[1]), str(qt_dirs[2])]
         env['PATH'] = ';'.join([*prepend, env.get('PATH', '')])
         fix = 'run: python tools/setup_windows.py arm --force'
@@ -187,7 +187,7 @@ def arm_toolchain_env():
         raise config.Unavailable(f'cannot query Arm GCC {gcc}: {error}') from error
     if version != config.ARM_GCC_VERSION:
         raise config.Unavailable(
-            f'fw-h723 requires Arm GCC {config.ARM_GCC_VERSION} ({config.ARM_TOOLCHAIN_VERSION}), '
+            f'the Arm builds (fw-h723, aux-f411) require Arm GCC {config.ARM_GCC_VERSION} ({config.ARM_TOOLCHAIN_VERSION}), '
             f'found {version!r} at {gcc}; {fix}'
         )
     env['DRIVELINK_ARM_TOOLCHAIN_BIN'] = str(arm_bin)

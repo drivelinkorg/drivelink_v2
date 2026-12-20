@@ -788,7 +788,7 @@ groups:
     tokens: 53
     places:
       - {file: firmware/components/core/src/loop.cpp, lines: [178, 182]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [452, 456]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [445, 449]}
     keys:
       - {key: "8e9d560fd53be76b", places: [0, 1]}
     category: coincidental
@@ -986,7 +986,7 @@ groups:
     tokens: 69
     places:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [281, 288]}
-      - {file: host/vdev/src/main.cpp, lines: [629, 634]}
+      - {file: host/vdev/src/main.cpp, lines: [691, 696]}
     keys:
       - {key: "57caf0422beef9c2", places: [0, 1]}
     category: independent-implementation
@@ -1150,7 +1150,7 @@ groups:
     tokens: 85
     places:
       - {file: firmware/components/link/src/link.cpp, lines: [67, 74]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [123, 130]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [116, 123]}
     keys:
       - {key: "450eef9d9e0e59c1", places: [0, 1]}
     category: coincidental
@@ -1168,7 +1168,7 @@ groups:
     tokens: 51
     places:
       - {file: firmware/components/link/src/link.cpp, lines: [73, 78]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [126, 131]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [119, 124]}
     keys:
       - {key: "5013451a65787e2e", places: [0, 1]}
     category: coincidental
@@ -1740,15 +1740,6 @@ groups:
       - {key: "07fbcdd37e4d94b5", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/device_identity.cpp, lines: [23, 27]}
-      - {file: firmware/targets/stm32h723/src/device_identity.cpp, lines: [22, 26]}
-    keys:
-      - {key: "3dbbae3e862ff213", places: [0, 1]}
-    category: existing
-    reason: ""
   - kind: exact
     tokens: 88
     places:
@@ -1952,7 +1943,7 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [155, 164]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [157, 166]}
       - {file: firmware/platforms/stm32/boot/include/stm32_boot/handoff.hpp, lines: [70, 79]}
     keys:
       - {key: "a193ab2277829779", places: [0, 1]}
@@ -1961,8 +1952,8 @@ groups:
   - kind: renamed
     tokens: 91
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [155, 170]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [156, 171]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [157, 172]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [158, 173]}
     keys:
       - {key: "6357941f27d1650f", places: [0, 1]}
     category: existing
@@ -1970,7 +1961,7 @@ groups:
   - kind: renamed
     tokens: 84
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [156, 169]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [158, 171]}
       - {file: firmware/targets/stm32h723/src/clocks.hpp, lines: [8, 21]}
     keys:
       - {key: "5c3cf34cb1cc3581", places: [0, 1]}
@@ -1979,8 +1970,8 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [359, 368]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [364, 373]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [348, 357]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [353, 362]}
     keys:
       - {key: "c4c4e55926496a1d", places: [0, 1]}
     category: existing
@@ -1988,8 +1979,8 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [381, 385]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [382, 386]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [370, 374]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [371, 375]}
     keys:
       - {key: "4ea313a025c9c796", places: [0, 1]}
     category: existing
@@ -1997,8 +1988,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [407, 416]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [414, 423]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [396, 405]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [403, 412]}
     keys:
       - {key: "53d431512ac0358b", places: [0, 1]}
     category: existing
@@ -2006,9 +1997,9 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [436, 441]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [444, 449]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [450, 455]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [425, 430]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [433, 438]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [439, 444]}
     keys:
       - {key: "0e512dec5fb1e184", places: [0, 1]}
       - {key: "460af45bafdc2693", places: [0, 2]}
@@ -2017,8 +2008,8 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [446, 451]}
-      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [452, 457]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [435, 440]}
+      - {file: firmware/platforms/stm32/boot/include/stm32_boot/clock_plan.hpp, lines: [441, 446]}
     keys:
       - {key: "52f86af3f4895819", places: [0, 1]}
     category: existing
@@ -2163,27 +2154,16 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 69
-    places:
-      - {file: firmware/platforms/stm32/core_os/src/crash_report_check.cpp, lines: [7, 15]}
-      - {file: firmware/platforms/stm32/tim/src/tim_units_h72x.cpp, lines: [13, 22]}
-    keys:
-      - {key: "00f5004a1f124746", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 57
     places:
       - {file: firmware/platforms/stm32/core_os/src/crash_report_check.cpp, lines: [9, 14]}
       - {file: firmware/platforms/stm32/core_os/src/crash_report_check.cpp, lines: [10, 15]}
       - {file: firmware/platforms/stm32/i2c_v2/src/i2c_units_h72x.cpp, lines: [17, 22]}
-      - {file: firmware/platforms/stm32/tim/src/tim_units_h72x.cpp, lines: [17, 22]}
     keys:
       - {key: "a10c02cd23fc9581", places: [0, 2]}
       - {key: "feadf6d9b03677b4", places: [0, 1]}
-      - {key: "ff5f626e4e110c94", places: [0, 3]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
     tokens: 59
     places:
@@ -2206,7 +2186,7 @@ groups:
     tokens: 55
     places:
       - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [150, 159]}
-      - {file: firmware/platforms/stm32/gpio/src/gpio_h7.cpp, lines: [21, 30]}
+      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [23, 32]}
     keys:
       - {key: "c1719d213e7cdab7", places: [0, 1]}
     category: existing
@@ -2223,7 +2203,7 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/platforms/stm32/gpio/src/gpio_h7.cpp, lines: [19, 30]}
+      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [21, 32]}
       - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [21, 33]}
     keys:
       - {key: "49007cff00ceb346", places: [0, 1]}
@@ -2232,8 +2212,8 @@ groups:
   - kind: renamed
     tokens: 96
     places:
-      - {file: firmware/platforms/stm32/gpio/src/gpio_h7.cpp, lines: [63, 75]}
-      - {file: firmware/platforms/stm32/gpio/src/gpio_h7.cpp, lines: [76, 88]}
+      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [67, 79]}
+      - {file: firmware/platforms/stm32/gpio/src/gpio.cpp, lines: [80, 92]}
     keys:
       - {key: "32daebbddf2b51d5", places: [0, 1]}
     category: existing
@@ -2281,8 +2261,8 @@ groups:
       - {file: firmware/platforms/stm32/usart/src/usart_units_h72x.cpp, lines: [18, 23]}
     keys:
       - {key: "a919ad0e7e38fc57", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
     tokens: 69
     places:
@@ -2290,8 +2270,8 @@ groups:
       - {file: firmware/platforms/stm32/usart/src/usart_units_h72x.cpp, lines: [17, 21]}
     keys:
       - {key: "a215750c25365cac", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Lists of static_asserts that check a pure header's constants against CMSIS names; each list checks different registers"
   - kind: renamed
     tokens: 87
     places:
@@ -2316,7 +2296,7 @@ groups:
     tokens: 107
     places:
       - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [17, 39]}
-      - {file: firmware/platforms/stm32/tim/src/timer.cpp, lines: [24, 46]}
+      - {file: firmware/platforms/stm32/tim/src/timer.cpp, lines: [25, 47]}
     keys:
       - {key: "4ccdb8944cfc4553", places: [0, 1]}
     category: existing
@@ -2343,7 +2323,7 @@ groups:
     tokens: 87
     places:
       - {file: firmware/platforms/stm32/i2c_v2/src/master.cpp, lines: [58, 77]}
-      - {file: firmware/platforms/stm32/tim/src/timer.cpp, lines: [125, 144]}
+      - {file: firmware/platforms/stm32/tim/src/timer.cpp, lines: [128, 147]}
       - {file: firmware/platforms/stm32/usart/src/usart.cpp, lines: [47, 66]}
     keys:
       - {key: "bb40ed72aa775e29", places: [1, 2]}
@@ -2488,12 +2468,30 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp, lines: [63, 81]}
-      - {file: firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp, lines: [106, 122]}
+      - {file: firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp, lines: [66, 84]}
+      - {file: firmware/platforms/stm32/tim/include/stm32_tim/timer.hpp, lines: [109, 125]}
     keys:
       - {key: "1ce53b50e7ba8e88", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 78
+    places:
+      - {file: firmware/platforms/stm32/tim/src/tim_units_f411.cpp, lines: [25, 36]}
+      - {file: firmware/platforms/stm32/tim/src/tim_units_h72x.cpp, lines: [19, 30]}
+    keys:
+      - {key: "d64490ca7cb215c0", places: [0, 1]}
+    category: hardware-sequence
+    reason: "Each line's unit table names its RCC timer clock and reset registers and checks reset bit = enable bit: RM0468 RCC_APB1LENR/APB1LRSTR/APB2ENR/APB2RSTR on the H72x, RM0383 RCC_APB1ENR/APB1RSTR/APB2ENR/APB2RSTR on the F411; the names differ per line"
+  - kind: renamed
+    tokens: 283
+    places:
+      - {file: firmware/platforms/stm32/tim/src/tim_units_f411.cpp, lines: [42, 58]}
+      - {file: firmware/platforms/stm32/tim/src/tim_units_h72x.cpp, lines: [40, 56]}
+    keys:
+      - {key: "1e8d4b2efdd3dc42", places: [0, 1]}
+    category: hardware-sequence
+    reason: "Per-line timer tables: TIM1..TIM5 exist on both lines with the same channels and widths but different RCC registers and bit names (RM0468 TIM1/TIM2-TIM5 chapters and RCC, RM0383 TIM1/TIM2-TIM5 chapters and RCC); the table is data checked against CMSIS and hwcaps"
   - kind: renamed
     tokens: 62
     places:
@@ -2512,6 +2510,51 @@ groups:
       - {key: "c8dd002edda25293", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 51
+    places:
+      - {file: firmware/platforms/stm32/usb/include/stm32_usb/usb_cdc.hpp, lines: [20, 28]}
+      - {file: firmware/targets/stm32h723/src/clocks.hpp, lines: [7, 15]}
+    keys:
+      - {key: "b2a3c81ce6f1b4e5", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
+    tokens: 65
+    places:
+      - {file: firmware/platforms/stm32/usb/src/family/f4/usb_family.hpp, lines: [31, 48]}
+      - {file: firmware/platforms/stm32/usb/src/family/h7/usb_family.hpp, lines: [35, 52]}
+    keys:
+      - {key: "26a815fba7928f02", places: [0, 1]}
+    category: hardware-sequence
+    reason: "OTG core clock enable and reset pulse on each family's own RCC registers: RM0383 RCC registers RCC_AHB2RSTR/RCC_AHB2ENR (OTGFS) vs RM0468 RCC registers RCC_AHB1RSTR/RCC_AHB1ENR (USB1OTGHS); same steps, different registers and bits"
+  - kind: renamed
+    tokens: 96
+    places:
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [446, 453]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [447, 454]}
+    keys:
+      - {key: "b786a1390622a911", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
+    tokens: 66
+    places:
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [520, 537]}
+      - {file: firmware/platforms/stm32/usb/src/usb_cdc.cpp, lines: [534, 551]}
+    keys:
+      - {key: "66bede343fa8e17b", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
+    tokens: 53
+    places:
+      - {file: firmware/platforms/stm32/usb/src/usb_descriptors.cpp, lines: [17, 27]}
+      - {file: fixture/src/usb_descriptors.cpp, lines: [25, 35]}
+    keys:
+      - {key: "cf10fdca83ae34c7", places: [0, 1]}
+    category: independent-implementation
+    reason: "The STM32 targets' shared CDC device descriptor and the Pico fixture's own: separate firmware with their own tinyusb configs, IDs and build; both fill tinyusb's tusb_desc_device_t the standard way"
   - kind: renamed
     tokens: 53
     places:
@@ -2810,48 +2853,12 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 51
-    places:
-      - {file: firmware/targets/stm32h723/src/clocks.hpp, lines: [7, 15]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.hpp, lines: [16, 24]}
-    keys:
-      - {key: "b2a3c81ce6f1b4e5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 50
     places:
       - {file: firmware/targets/stm32h723/src/m7b_bench.cpp, lines: [60, 67]}
       - {file: firmware/targets/stm32h723/src/m7b_bench.cpp, lines: [67, 74]}
     keys:
       - {key: "75af94ec9dc52150", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 96
-    places:
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [453, 460]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [454, 461]}
-    keys:
-      - {key: "b786a1390622a911", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 66
-    places:
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [527, 544]}
-      - {file: firmware/targets/stm32h723/src/usb_cdc.cpp, lines: [541, 558]}
-    keys:
-      - {key: "66bede343fa8e17b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: firmware/targets/stm32h723/src/usb_descriptors.cpp, lines: [11, 21]}
-      - {file: fixture/src/usb_descriptors.cpp, lines: [25, 35]}
-    keys:
-      - {key: "d8fb6e5457c43125", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -3016,8 +3023,8 @@ groups:
       - {file: firmware/test/native/tests/stm32_tim_shim/stm32h7xx.h, lines: [52, 62]}
     keys:
       - {key: "0c11b92ce99cb795", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: test-arrange
+    reason: "Each H7 register shim's extern model state and PRIMASK stand-ins, so its test can count masked sections"
   - kind: renamed
     tokens: 80
     places:
@@ -4598,6 +4605,24 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
+    tokens: 160
+    places:
+      - {file: firmware/test/native/tests/test_stm32_f4_tim_driver.cpp, lines: [38, 56]}
+      - {file: firmware/test/native/tests/test_stm32_tim_driver.cpp, lines: [31, 50]}
+    keys:
+      - {key: "20e7e4ea303d14ea", places: [0, 1]}
+    category: test-arrange
+    reason: "The test unit table builder for the F4 register layout: the same fields as the H7 test's, pointing at the F4 RCC registers"
+  - kind: renamed
+    tokens: 182
+    places:
+      - {file: firmware/test/native/tests/test_stm32_f4_tim_driver.cpp, lines: [62, 76]}
+      - {file: firmware/test/native/tests/test_stm32_tim_driver.cpp, lines: [57, 71]}
+    keys:
+      - {key: "96d6a0f0a52abc67", places: [0, 1]}
+    category: test-arrange
+    reason: "The per-test fixture helpers (pin codes, register fields, fresh state) for the F4 register model, matching the H7 test's"
+  - kind: renamed
     tokens: 72
     places:
       - {file: firmware/test/native/tests/test_stm32_i2c_driver.cpp, lines: [207, 215]}
@@ -5534,7 +5559,7 @@ groups:
     tokens: 103
     places:
       - {file: host/agent/src/agent.cpp, lines: [277, 287]}
-      - {file: host/vdev/src/main.cpp, lines: [1084, 1098]}
+      - {file: host/vdev/src/main.cpp, lines: [1146, 1160]}
     keys:
       - {key: "4c2fb285dfd35597", places: [0, 1]}
     category: disproportionate-cost
@@ -6692,7 +6717,7 @@ groups:
     tokens: 103
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [868, 877]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1800, 1811]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1805, 1816]}
     keys:
       - {key: "7420f17276852db6", places: [0, 1]}
     category: test-arrange
@@ -6710,7 +6735,7 @@ groups:
     tokens: 55
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1076, 1080]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1271, 1273]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1276, 1278]}
     keys:
       - {key: "ea9dd39046d4c603", places: [0, 1]}
     category: test-arrange
@@ -6720,7 +6745,7 @@ groups:
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1165, 1169]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1238, 1240]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2224, 2227]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2229, 2232]}
     keys:
       - {key: "42435019e322f8a5", places: [0, 1]}
       - {key: "b752c9af35517047", places: [0, 2]}
@@ -6748,7 +6773,7 @@ groups:
     tokens: 72
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1201, 1206]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1298, 1303]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1303, 1308]}
     keys:
       - {key: "cd9c21971cdbc426", places: [0, 1]}
     category: test-arrange
@@ -6756,8 +6781,8 @@ groups:
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1383, 1389]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1435, 1441]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1388, 1394]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1446]}
     keys:
       - {key: "ca1d9cdc768a6826", places: [0, 1]}
     category: test-arrange
@@ -6765,8 +6790,8 @@ groups:
   - kind: renamed
     tokens: 105
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1435, 1442]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1467, 1475]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1447]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1472, 1480]}
     keys:
       - {key: "4c733e01a60a731e", places: [0, 1]}
     category: test-arrange
@@ -6774,8 +6799,8 @@ groups:
   - kind: renamed
     tokens: 89
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1506, 1520]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1508, 1536]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1511, 1525]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1521, 1549]}
     keys:
       - {key: "9e2b9a4258d51034", places: [0, 1]}
     category: test-arrange
@@ -6783,9 +6808,9 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1507, 1519]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1560, 1571]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1938, 1948]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1512, 1524]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1565, 1576]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1943, 1953]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [949, 965]}
       - {file: host/gui/tests/test_panels.cpp, lines: [505, 519]}
     keys:
@@ -6798,9 +6823,9 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1507, 1520]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1512, 1525]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [1070, 1088]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1664, 1680]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1677, 1693]}
     keys:
       - {key: "498e8a81a10f1690", places: [0, 2]}
       - {key: "972f3ae850932d4a", places: [0, 1]}
@@ -6809,8 +6834,8 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1514, 1519]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2407, 2412]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1519, 1524]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2412, 2417]}
     keys:
       - {key: "d741e5f2f60df2d5", places: [0, 1]}
     category: test-arrange
@@ -6818,7 +6843,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1515, 1520]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1520, 1525]}
       - {file: host/gui/tests/test_panels.cpp, lines: [515, 520]}
     keys:
       - {key: "1019ab772b8a6449", places: [0, 1]}
@@ -6827,8 +6852,8 @@ groups:
   - kind: exact
     tokens: 56
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1567, 1572]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2408, 2413]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1572, 1577]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2413, 2418]}
     keys:
       - {key: "a425e7635bbf18f5", places: [0, 1]}
     category: test-arrange
@@ -6836,8 +6861,8 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1567, 1573]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1944, 1950]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1572, 1578]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1949, 1955]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [961, 967]}
     keys:
       - {key: "7f7f500ca7ca2e04", places: [0, 1]}
@@ -6847,7 +6872,7 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1679, 1683]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1684, 1688]}
       - {file: host/gui/tests/test_remote.cpp, lines: [371, 375]}
     keys:
       - {key: "ae48de50f08bcc90", places: [0, 1]}
@@ -6856,8 +6881,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1907, 1911]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1915, 1918]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1912, 1916]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1920, 1923]}
     keys:
       - {key: "33a543ec80677fc8", places: [0, 1]}
     category: test-arrange
@@ -6865,8 +6890,8 @@ groups:
   - kind: exact
     tokens: 100
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2423, 2428]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2432, 2437]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2428, 2433]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2437, 2442]}
     keys:
       - {key: "703278419a104a64", places: [0, 1]}
     category: test-arrange
@@ -6884,7 +6909,7 @@ groups:
     tokens: 52
     places:
       - {file: host/gui/tests/test_monitor.cpp, lines: [37, 41]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [53, 57]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [84, 88]}
     keys:
       - {key: "051433631a36523e", places: [0, 1]}
     category: test-arrange
@@ -6899,21 +6924,12 @@ groups:
     category: test-arrange
     reason: "Both Shell cases lay out one mock PWM, open the Shell and connect before what they check; the shared parts are already Fixture::configure and ShellWindow."
   - kind: renamed
-    tokens: 76
-    places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [754, 758]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [693, 697]}
-    keys:
-      - {key: "01cd5da37a925118", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
     tokens: 95
     places:
       - {file: host/gui/tests/test_monitor.cpp, lines: [794, 799]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [1108, 1113]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [734, 739]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [868, 873]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [755, 760]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [890, 895]}
     keys:
       - {key: "655605a554501942", places: [0, 1]}
       - {key: "88b74fbccaa2625a", places: [2, 3]}
@@ -6934,7 +6950,7 @@ groups:
     tokens: 132
     places:
       - {file: host/gui/tests/test_monitor.cpp, lines: [1106, 1113]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1602, 1608]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1615, 1621]}
     keys:
       - {key: "3012adab42c491df", places: [0, 1]}
     category: test-arrange
@@ -7023,8 +7039,8 @@ groups:
   - kind: exact
     tokens: 114
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [82, 88]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [261, 269]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [113, 119]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [292, 300]}
     keys:
       - {key: "740c46e57413c542", places: [0, 1]}
     category: test-arrange
@@ -7032,8 +7048,8 @@ groups:
   - kind: exact
     tokens: 67
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [88, 92]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [269, 273]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [119, 123]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [300, 304]}
     keys:
       - {key: "490f6b70df0ac441", places: [0, 1]}
     category: test-arrange
@@ -7041,44 +7057,17 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [309, 315]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [539, 545]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [340, 346]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [570, 576]}
     keys:
       - {key: "b89b138f12bd3126", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
-    tokens: 109
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [690, 695]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [849, 856]}
-    keys:
-      - {key: "9d29b5bac1f813c5", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
-    tokens: 142
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [690, 697]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1293, 1301]}
-    keys:
-      - {key: "682443c0cb35a07e", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: exact
-    tokens: 62
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [712, 716]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1306, 1309]}
-    keys:
-      - {key: "cc2080b52186841c", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [735, 739]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1321, 1325]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [756, 760]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1330, 1334]}
     keys:
       - {key: "e32729b1c9b8858f", places: [0, 1]}
     category: test-arrange
@@ -7086,8 +7075,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [758, 762]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [792, 794]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [780, 784]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [816, 818]}
     keys:
       - {key: "cc4f67ef2be36758", places: [0, 1]}
     category: test-arrange
@@ -7095,28 +7084,19 @@ groups:
   - kind: renamed
     tokens: 94
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [867, 873]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1318, 1325]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1724, 1730]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [889, 895]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1327, 1334]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1737, 1743]}
     keys:
       - {key: "9ba00b2c961008cc", places: [0, 1]}
       - {key: "af5ec9366de646a0", places: [0, 2]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
-    tokens: 71
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [874, 878]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [924, 927]}
-    keys:
-      - {key: "6791ba78ab99f796", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: exact
     tokens: 95
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1568, 1573]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1692, 1697]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1581, 1586]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1705, 1710]}
     keys:
       - {key: "f33658efde35d73d", places: [0, 1]}
     category: test-arrange
@@ -7124,8 +7104,8 @@ groups:
   - kind: renamed
     tokens: 84
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1580, 1586]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1696, 1702]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1593, 1599]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1709, 1715]}
     keys:
       - {key: "a8080daf3bb29673", places: [0, 1]}
     category: test-arrange
@@ -7133,8 +7113,8 @@ groups:
   - kind: exact
     tokens: 62
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1627, 1631]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1647, 1651]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1640, 1644]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1660, 1664]}
     keys:
       - {key: "8a1dae15b441d3e1", places: [0, 1]}
     category: test-arrange
@@ -7437,12 +7417,12 @@ groups:
     category: coincidental
     reason: "on_cleanup and on_shutdown are separate ros2_control transitions that both disconnect today; a shared body would hide that either can change on its own."
   - kind: renamed
-    tokens: 55
+    tokens: 65
     places:
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 24]}
-      - {file: host/vdev/src/main.cpp, lines: [29, 40]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 26]}
+      - {file: host/vdev/src/main.cpp, lines: [29, 42]}
     keys:
-      - {key: "46a656f019c1d379", places: [0, 1]}
+      - {key: "d3366585438f5d8c", places: [0, 1]}
     category: coincidental
     reason: "Standard-library #include lists of a test harness and the vdev program; each file includes what it uses."
   - kind: renamed
@@ -7775,7 +7755,7 @@ groups:
     tokens: 53
     places:
       - {file: host/test/aux_smoke.py, lines: [151, 155]}
-      - {file: host/test/motor_smoke.py, lines: [201, 205]}
+      - {file: host/test/motor_smoke.py, lines: [249, 253]}
     keys:
       - {key: "51fda88d717447bc", places: [0, 1]}
     category: existing
@@ -7848,8 +7828,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/test/bench/tests/test_inventory.py, lines: [170, 176]}
-      - {file: host/test/bench/tests/test_inventory.py, lines: [201, 208]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [198, 204]}
+      - {file: host/test/bench/tests/test_inventory.py, lines: [229, 236]}
     keys:
       - {key: "a14db3d61ad833f4", places: [0, 1]}
     category: existing
@@ -7884,19 +7864,19 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/test/hil/conftest.py, lines: [433, 440]}
-      - {file: host/test/hil/conftest.py, lines: [481, 488]}
+      - {file: host/test/hil/conftest.py, lines: [440, 447]}
+      - {file: host/test/hil/conftest.py, lines: [488, 495]}
     keys:
       - {key: "22233b9316456709", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 67
+    tokens: 63
     places:
       - {file: host/test/hil/test_aux.py, lines: [10, 15]}
       - {file: host/test/hil/test_aux.py, lines: [15, 22]}
     keys:
-      - {key: "638686ec85d6508a", places: [0, 1]}
+      - {key: "7741df295bd5caf5", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -8206,7 +8186,7 @@ groups:
     tokens: 68
     places:
       - {file: host/test/hil/test_h723_pins.py, lines: [43, 47]}
-      - {file: host/test/hil/test_motor.py, lines: [72, 89]}
+      - {file: host/test/hil/test_motor.py, lines: [69, 86]}
     keys:
       - {key: "6983bf5a0e78f909", places: [0, 1]}
     category: existing
@@ -8248,18 +8228,9 @@ groups:
     category: existing
     reason: ""
   - kind: exact
-    tokens: 66
-    places:
-      - {file: host/test/motor_smoke.py, lines: [106, 111]}
-      - {file: host/test/servo_smoke.py, lines: [128, 133]}
-    keys:
-      - {key: "4aa8c187ce7ebb06", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
     tokens: 63
     places:
-      - {file: host/test/motor_smoke.py, lines: [202, 208]}
+      - {file: host/test/motor_smoke.py, lines: [250, 256]}
       - {file: host/test/testgen_smoke.py, lines: [32, 38]}
     keys:
       - {key: "2dba326a7868230b", places: [0, 1]}
@@ -9572,19 +9543,10 @@ groups:
   - kind: renamed
     tokens: 80
     places:
-      - {file: tools/bench_fw.py, lines: [349, 359]}
-      - {file: tools/bench_fw.py, lines: [469, 479]}
+      - {file: tools/bench_fw.py, lines: [350, 360]}
+      - {file: tools/bench_fw.py, lines: [474, 484]}
     keys:
-      - {key: "1be51dbba5ceb86b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: tools/bench_fw.py, lines: [611, 615]}
-      - {file: tools/bench_fw.py, lines: [860, 864]}
-    keys:
-      - {key: "5963c8309175be53", places: [0, 1]}
+      - {key: "400464baf8e82a04", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -9663,7 +9625,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [340, 346]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1307, 1313]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1318, 1324]}
     keys:
       - {key: "716dcb37b277796e", places: [0, 1]}
     category: existing
@@ -9672,7 +9634,7 @@ groups:
     tokens: 76
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [372, 377]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1347, 1352]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1358, 1363]}
     keys:
       - {key: "2eb0bbcef768109b", places: [0, 1]}
     category: existing
@@ -9681,7 +9643,7 @@ groups:
     tokens: 57
     places:
       - {file: tools/tests/hil/test_runner.py, lines: [377, 381]}
-      - {file: tools/tests/hil/test_runner.py, lines: [1353, 1357]}
+      - {file: tools/tests/hil/test_runner.py, lines: [1364, 1368]}
     keys:
       - {key: "561e28f3754edcb8", places: [0, 1]}
     category: existing
@@ -9719,7 +9681,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/test_bench_fw.py, lines: [39, 43]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1138, 1142]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1317, 1321]}
     keys:
       - {key: "c2637abbf6b66c4c", places: [0, 1]}
     category: existing

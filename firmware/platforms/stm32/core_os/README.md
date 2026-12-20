@@ -4,13 +4,20 @@ The H723 uses the shared FreeRTOS task and synchronization code. The
 single-core task hook accepts core 0 and no affinity. Stacks are specified
 in bytes in shared code and converted to FreeRTOS words at the platform
 boundary. The H723 app links malloc and free to the FreeRTOS heap in AXI
-SRAM, providing a single budget for Link buffers and task stacks.
+SRAM, providing a single budget for Link buffers and task stacks; the F411
+skeleton links `memory.cpp` the same way. `src/syscalls.cpp` (the newlib
+stubs) is built into every STM32 executable: the H723 loader and app and the
+F411 app.
 
 TIM5 provides a 1 MHz timebase and deadline alarm without using board pins.
 The interrupt extends the 32-bit counter. Readers include any pending wrap.
 Service updates at least once per counter turn (about 72 minutes).
 `clockDiagnostics()` reports wrap count and maximum overflow and alarm ISR
 latency in microseconds. DWT remains enabled for fine measurements.
+`clock.cpp` and `timer_service.cpp` are shared by the STM32 families; the
+DWT unlock (H7 only) and TIM5's RCC clock enable come from
+`src/family/<family>/core_os_family.hpp`, which the target puts on the
+include path for `DRIVELINK_STM32_FAMILY`.
 
 The 32 timer slots serve periodic tasks and callback timers. Task timers
 notify from TIM5's interrupt and count coalesced periods. Callback timers run
@@ -29,7 +36,7 @@ of the currently executing service callback.
 
 KV mounts littlefs over the board's OCTOSPI1 NOR partition. Flash calls
 belong on setup or configuration paths. The loader starts IWDG1, and the
-app's watchdog task feeds it every 100 ms while supervised tasks make
+app's watchdog task feeds it (`stm32_iwdg::feed()`, `iwdg/`) every 100 ms while supervised tasks make
 progress. It validates TIM5 advancement against the independent FreeRTOS tick.
 Expiration is terminal until reset, including when a participant unregisters
 after its deadline but before the next supervision pass. Startup can publish

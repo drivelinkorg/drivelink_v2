@@ -1,0 +1,88 @@
+{
+  "components": [
+    {
+      "name": "CMSIS_5 Core (STMicroelectronics cmsis-core)",
+      "version": "v5.9.0_20250520",
+      "license": "Apache-2.0",
+      "copyright": "Copyright (c) 2009-2022 ARM Limited\nModifications Copyright (c) 2024-2025 STMicroelectronics",
+      "url": "https://github.com/STMicroelectronics/cmsis-core/tree/b7487de1303e2eb77c402432e368691e9dcfb5f0",
+      "license_files": [
+        "../../../../host/gui/notices/licenses/Apache-2.0.txt"
+      ],
+      "note": "Cortex-M core headers and cache/MPU helpers (vendor/cmsis_core).",
+      "dll_patterns": []
+    },
+    {
+      "name": "STM32F4 CMSIS Device Headers",
+      "version": "v2.6.12",
+      "license": "Apache-2.0",
+      "copyright": "Copyright (c) 2017 STMicroelectronics",
+      "url": "https://github.com/STMicroelectronics/cmsis-device-f4/tree/8c79dcf2f1d866d139a5d66240083ae6194b6dd1",
+      "license_files": [
+        "../../../../host/gui/notices/licenses/Apache-2.0.txt"
+      ],
+      "note": "STM32F411xE CMSIS device headers and system_stm32f4xx.c (vendor/cmsis_device_f4).",
+      "dll_patterns": []
+    },
+    {
+      "name": "STM32F4xx LL Drivers (stm32f4xx-hal-driver)",
+      "version": "v1.8.6",
+      "license": "BSD-3-Clause",
+      "copyright": "Copyright (c) 2017 STMicroelectronics",
+      "url": "https://github.com/STMicroelectronics/stm32f4xx-hal-driver/tree/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90",
+      "license_files": [
+        "../../../../host/gui/notices/licenses/BSD-3-Clause.txt"
+      ],
+      "note": "STM32F4 Low-Layer (LL) peripheral headers and RCC query driver (vendor/stm32f4xx_hal_driver).",
+      "dll_patterns": []
+    },
+    {
+      "name": "FreeRTOS Kernel",
+      "version": "V11.3.3",
+      "license": "MIT",
+      "copyright": "Copyright (C) 2021 Amazon.com, Inc. or its affiliates. All Rights Reserved.\nCopyright 2026 Arm Limited and/or its affiliates",
+      "url": "https://github.com/FreeRTOS/FreeRTOS-Kernel/tree/89592801dd8b73329a7583719b7e3567b50910e5",
+      "license_files": [
+        "../../../../host/gui/notices/licenses/MIT.txt"
+      ],
+      "note": "FreeRTOS kernel, heap_4 allocator, and ARM_CM4F port (vendor/freertos_kernel).",
+      "dll_patterns": []
+    },
+    {
+      "name": "TinyUSB",
+      "version": "0.21.0",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2012-2026, hathach (tinyusb.org)",
+      "url": "https://github.com/hathach/tinyusb/tree/dae3f9a366bfcddbf9dcf1b48d7500286a849539",
+      "license_files": [
+        "../../../../vendor/tinyusb/LICENSE"
+      ],
+      "note": "Full-speed USB CDC device stack and Synopsys DWC2 driver.",
+      "dll_patterns": []
+    },
+    {
+      "name": "Newlib / newlib-nano C library (libc, libm)",
+      "version": "Arm GNU Toolchain 14.3.rel1",
+      "license": "BSD and similar permissive licenses (see the newlib text)",
+      "copyright": "Copyright of various parties, as described in COPYING.NEWLIB",
+      "url": "https://sourceware.org/newlib/",
+      "license_files": [
+        "../../../../firmware/targets/stm32h723/notices/licenses/newlib.txt"
+      ],
+      "dll_patterns": []
+    },
+    {
+      "name": "GCC runtime (libgcc, libstdc++)",
+      "version": "14.3.1 (Arm GNU Toolchain 14.3.rel1)",
+      "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+      "copyright": "Copyright (C) Free Software Foundation, Inc.",
+      "url": "https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads",
+      "license_files": [
+        "../../../../host/gui/notices/licenses/GPL-3.0-only.txt",
+        "../../../../host/gui/notices/licenses/GCC-exception-3.1.txt"
+      ],
+      "note": "Compiler runtime of the Arm GNU Toolchain, linked into the firmware. The GCC Runtime Library Exception permits distribution with software under other licenses.",
+      "dll_patterns": []
+    }
+  ]
+}

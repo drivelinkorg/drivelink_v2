@@ -1260,14 +1260,19 @@ private slots:
     void observeAlreadyArmed() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client c(s);c.info();auto g=c.cmdConfigure(0,0,{});
-         c.command(0,g.epoch,0);c.arm();c.command(0,g.epoch,1);}
-        LocalConnection connection;connection.connectTo(fixture.endpoint);
-        QVERIFY(waitFor([&]{return connection.ready() && connection.snapshot()->status.has_value();}));
-        QCOMPARE(connection.armState(),1);QVERIFY(!connection.armEnabled());
+         c.command(0,g.epoch,0);c.arm();c.command(0,g.epoch,1);c.info();}
+        LocalConnection connection;
+        ConnectionFailureLog log(connection);
+        connection.connectTo(fixture.endpoint);
+        // Discovery may finish after the watchdog disarms. Wait for proof that
+        // the GUI observed the original ARM and gated command ownership.
+        QVERIFY(waitFor([&]{return connection.ready() && connection.armBlockedReason().contains("DISARM");}));
+        QVERIFY(!connection.armEnabled());
         // Observing must not send keepalives for the old owner's group.
         QVERIFY(waitFor([&]{return connection.armState()==0 && connection.reason()=="Command watchdog";},3000));
         QVERIFY(!connection.armEnabled());
         const auto stats=fixture.stats();QVERIFY(!stats.contains("group 1 "));
+        QVERIFY(stats.contains("prefix 2\n")); // just the two frames sent by the original owner
         connection.disarm();QVERIFY(waitFor([&]{return connection.armEnabled();}));
         connection.disconnectDevice();QVERIFY(waitFor([&]{return !connection.closing();}));
         Session s(fixture.endpoint.toStdString());Client c(s);c.info();const auto groups=c.groups();

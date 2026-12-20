@@ -1,11 +1,12 @@
 // STM32 TIM v2 PWM channels and encoder counters (see stm32_tim/timer.hpp).
-// Register bits are from RM0468 (TIM1/TIM8 and TIM2..TIM5 register maps);
-// tim_units_h72x.cpp checks them against the CMSIS names.
+// Register bits are from RM0468 and RM0383 (TIM1/TIM8 and TIM2..TIM5 register
+// maps); each line's unit table checks them against its CMSIS names and names
+// each timer's RCC registers.
 #include "stm32_tim/timer.hpp"
 
+#include "stm32_device.h"
 #include "stm32_gpio/gpio.hpp"
 #include "stm32_tim/tim_regs.hpp"
-#include "stm32h7xx.h"
 
 namespace stm32_tim {
 namespace {
@@ -45,6 +46,8 @@ void readBack(const volatile uint32_t &reg) noexcept
 
 TIM_TypeDef &regsOf(uintptr_t base) noexcept { return *reinterpret_cast<TIM_TypeDef *>(base); }
 
+volatile uint32_t &rccWord(uintptr_t address) noexcept { return *reinterpret_cast<volatile uint32_t *>(address); }
+
 volatile uint32_t &ccmrOf(TIM_TypeDef &tim, uint8_t channel) noexcept
 {
     return channel <= 2U ? tim.CCMR1 : tim.CCMR2;
@@ -69,8 +72,8 @@ void setOutputMode(TIM_TypeDef &tim, uint8_t channel, uint32_t mode) noexcept
 /// Enable the clock, reset the timer to its reset values and return it.
 TIM_TypeDef &powerUp(const UnitInfo &info) noexcept
 {
-    volatile uint32_t &enable = info.bus == Bus::Apb1 ? RCC->APB1LENR : RCC->APB2ENR;
-    volatile uint32_t &reset = info.bus == Bus::Apb1 ? RCC->APB1LRSTR : RCC->APB2RSTR;
+    volatile uint32_t &enable = rccWord(info.rcc_enable);
+    volatile uint32_t &reset = rccWord(info.rcc_reset);
     const uint32_t bit = 1U << info.enable_bit;
     enable = enable | bit;
     readBack(enable);
@@ -88,7 +91,7 @@ void powerDown(const UnitInfo &info) noexcept
     tim.SMCR = 0;
     tim.CCER = 0;
     if (info.main_output) { tim.BDTR = 0; }
-    volatile uint32_t &enable = info.bus == Bus::Apb1 ? RCC->APB1LENR : RCC->APB2ENR;
+    volatile uint32_t &enable = rccWord(info.rcc_enable);
     enable = enable & ~(1U << info.enable_bit);
 }
 

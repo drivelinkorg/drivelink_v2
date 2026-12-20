@@ -1,4 +1,4 @@
-#include "usb_cdc.hpp"
+#include "stm32_usb/usb_cdc.hpp"
 
 #include <atomic>
 #include <memory>
@@ -13,11 +13,10 @@
 #include "device/dcd.h"
 #include "device/usbd_pvt.h"
 #include "rtos_sync.hpp"
-#include "stm32h7xx.h"
-#include "stm32h7xx_ll_bus.h"
-#include "stm32h7xx_ll_gpio.h"
+#include "stm32_device.h"
 #include "stoppable_task.hpp"
 #include "tusb.h"
+#include "usb_family.hpp"
 
 namespace {
 
@@ -26,37 +25,31 @@ constexpr uint8_t kPort = 0;
 constexpr uint8_t kCdcIn = 0x82;
 constexpr TickType_t kIoWait = 2;
 constexpr int64_t kDisconnectMinUs = 30'000;
+namespace family = stm32_usb::family;
 auto* const usb_device = reinterpret_cast<volatile USB_OTG_DeviceTypeDef*>(
-    USB1_OTG_HS_PERIPH_BASE + USB_OTG_DEVICE_BASE);
+    family::kBase + USB_OTG_DEVICE_BASE);
 auto* const usb_pcgcctl = reinterpret_cast<volatile uint32_t*>(
-    USB1_OTG_HS_PERIPH_BASE + USB_OTG_PCGCCTL_BASE);
+    family::kBase + USB_OTG_PCGCCTL_BASE);
+auto* const usb_global = reinterpret_cast<USB_OTG_GlobalTypeDef*>(family::kBase);
 
 bool resetUsbPeripheral()
 {
-    PWR->CR3 |= PWR_CR3_USB33DEN;
-    const auto start = core_os::nowUs();
-    while ((PWR->CR3 & PWR_CR3_USB33RDY) == 0) {
-        if (core_os::nowUs() - start > 100'000) {
-            return false;
-        }
+    if (!family::powerUp()) {
+        return false;
     }
-    LL_AHB1_GRP1_EnableClock(LL_AHB1_GRP1_PERIPH_USB1OTGHS);
-    (void)RCC->AHB1ENR;
+    family::enableClock();
     *usb_pcgcctl &= ~(USB_OTG_PCGCCTL_STOPCLK | USB_OTG_PCGCCTL_GATECLK | USB_OTG_PCGCCTL_PHYSUSP);
     __DSB();
-    RCC->AHB1RSTR |= RCC_AHB1RSTR_USB1OTGHSRST;
-    (void)RCC->AHB1RSTR;
-    RCC->AHB1RSTR &= ~RCC_AHB1RSTR_USB1OTGHSRST;
-    (void)RCC->AHB1RSTR;
-    NVIC_ClearPendingIRQ(OTG_HS_IRQn);
-    NVIC_SetPriority(OTG_HS_IRQn, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY);
+    family::pulseReset();
+    NVIC_ClearPendingIRQ(family::kIrq);
+    NVIC_SetPriority(family::kIrq, configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY);
     return true;
 }
 
+// D- and D+ are PA11 and PA12, AF10, on both families.
 bool configureUsb()
 {
-    LL_AHB4_GRP1_EnableClock(LL_AHB4_GRP1_PERIPH_GPIOA);
-    (void)RCC->AHB4ENR;
+    family::enablePinClock();
     for (const auto pin : {LL_GPIO_PIN_11, LL_GPIO_PIN_12}) {
         LL_GPIO_SetAFPin_8_15(GPIOA, pin, LL_GPIO_AF_10);
         LL_GPIO_SetPinSpeed(GPIOA, pin, LL_GPIO_SPEED_FREQ_VERY_HIGH);
@@ -68,7 +61,7 @@ bool configureUsb()
 
 class UsbCdc final : public ByteTransport {
 public:
-    bool start(const target_stm32h723::UsbCdcConfig& config);
+    bool start(const stm32_usb::UsbCdcConfig& config);
     ~UsbCdc() override;
 
     Connection connection() const override { return m_lifecycle.connection(); }
@@ -99,7 +92,7 @@ public:
     void wakeRx() { xSemaphoreGive(m_rx_event); }
     void notifyTxReady();
     uint32_t stackFreeBytes() const { return m_task.stackHighWaterMark(); }
-    target_stm32h723::UsbCdcStats stats() const;
+    stm32_usb::UsbCdcStats stats() const;
 
 private:
     bool open(Connection token) const { return m_lifecycle.isOpen(token); }
@@ -133,7 +126,7 @@ private:
 UsbCdc* owner = nullptr;
 const tusb_rhport_init_t kUsbInit{.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_FULL};
 
-bool UsbCdc::start(const target_stm32h723::UsbCdcConfig& config)
+bool UsbCdc::start(const stm32_usb::UsbCdcConfig& config)
 {
     if (owner || !configureUsb()) {
         return false;
@@ -152,7 +145,7 @@ UsbCdc::~UsbCdc()
     m_task.stop();
     setTxReadyCallback(nullptr, nullptr);
     if (owner == this) {
-        NVIC_DisableIRQ(OTG_HS_IRQn);
+        NVIC_DisableIRQ(family::kIrq);
         (void)tusb_deinit(kPort);
         owner = nullptr;
     }
@@ -282,10 +275,10 @@ void UsbCdc::performRestart()
     m_restarts_attempted.fetch_add(1u, std::memory_order_relaxed);
 
     usb_device->DCTL = usb_device->DCTL | USB_OTG_DCTL_SDIS;
-    NVIC_DisableIRQ(OTG_HS_IRQn);
+    NVIC_DisableIRQ(family::kIrq);
     __DSB();
     __ISB();
-    NVIC_ClearPendingIRQ(OTG_HS_IRQn);
+    NVIC_ClearPendingIRQ(family::kIrq);
 
     (void)tusb_deinit(kPort);
     const bool reset_ok = resetUsbPeripheral();
@@ -447,7 +440,7 @@ Result UsbCdc::drain(uint32_t timeout_ms)
     return Result::Io;
 }
 
-target_stm32h723::UsbCdcStats UsbCdc::stats() const
+stm32_usb::UsbCdcStats UsbCdc::stats() const
 {
     return {
         .progress = m_progress.load(std::memory_order_relaxed),
@@ -464,27 +457,27 @@ target_stm32h723::UsbCdcStats UsbCdc::stats() const
 
 } // namespace
 
-std::unique_ptr<ByteTransport> target_stm32h723::startUsbCdc(const UsbCdcConfig& config)
+std::unique_ptr<ByteTransport> stm32_usb::startUsbCdc(const UsbCdcConfig& config)
 {
     (void)core_os::deviceIdentity();
     auto usb = std::make_unique<UsbCdc>();
     return usb->start(config) ? std::move(usb) : nullptr;
 }
 
-uint32_t target_stm32h723::usbStackFreeBytes()
+uint32_t stm32_usb::usbStackFreeBytes()
 {
     return owner ? owner->stackFreeBytes() : 0;
 }
 
-target_stm32h723::UsbCdcStats target_stm32h723::usbCdcStats()
+stm32_usb::UsbCdcStats stm32_usb::usbCdcStats()
 {
     return owner ? owner->stats() : UsbCdcStats{};
 }
 
-extern "C" void OTG_HS_IRQHandler()
+extern "C" void DRIVELINK_STM32_USB_IRQ_HANDLER()
 {
     const bool before_addr = (usb_device->DCFG & USB_OTG_DCFG_DAD) != 0;
-    const auto pending = USB1_OTG_HS->GINTSTS & USB1_OTG_HS->GINTMSK;
+    const auto pending = usb_global->GINTSTS & usb_global->GINTMSK;
     if (owner) {
         if ((pending & (USB_OTG_GINTSTS_USBRST | USB_OTG_GINTSTS_DISCINT)) != 0) {
             owner->onBusResetIrq(stm32_usb::LossReason::BusReset, true);

@@ -119,7 +119,7 @@ add_test(NAME gui-screenshots COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
   --gui $<TARGET_FILE:drivelink-gui> --vdev $<TARGET_FILE:drivelink-vdev>
   --out ${CMAKE_CURRENT_BINARY_DIR}/screenshots --smoke)
 set_tests_properties(gui-screenshots PROPERTIES TIMEOUT 120 ENVIRONMENT_MODIFICATION "${gui_test_env}")
-drivelink_tests_skip_vdev_flushes()
+drivelink_tests_configure_vdev()
 # Start the longest tests first in a new build folder (seconds measured on
 # Windows, 2026-12); later runs use CTest's own timings.
 set_tests_properties(gui-backend PROPERTIES COST 120)

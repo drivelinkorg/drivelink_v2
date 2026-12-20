@@ -38,14 +38,14 @@ Every form refuses pending edits or configured groups, and restores the
 original loops-only layout and settings.
 """
 import argparse
+from collections import deque
 import json
 import math
 from pathlib import Path
-import statistics
 import sys
 import time
 
-from bench import Device, is_vdev, preflight, preserve_layout
+from bench import Device, is_vdev, preflight, preserve_layout, sustained, wait_until, wait_watchdog
 
 PID, MOCK_ACT, MOCK_FB, PWM_DIR, QUAD = 0x20, 112, 113, 0x21, 0x22
 PWM_DIR_UNIT, QUAD_UNIT = 6, 9  # the MCPWM and PCNT unit params (D-87)
@@ -60,10 +60,16 @@ POOL_PINS = [1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42, 47, 6
 # One per MCPWM operator: the ends of the range, frequencies the default timer
 # divides exactly and one it rounds (33 kHz).
 PWM_FREQS = [5000, 10000, 20000, 33000, 50000, 100000]
+# A controller that settles at the wrong speed or position passes through the
+# right one on its way: let the speed settle, then require the result to last.
+SETTLE_S, HOLD_S = 5, 1
+# A busy PC can pause vdev for longer than the 65 ms that a 50 Hz loop may miss
+# before the safety monitor disarms. 10 Hz allows 305 ms on every loop.
+VDEV_LOOP_HZ = 10
 
 
 def set_rates(cli, info, loop_rate):
-    rates = [f"5:{loop['id']}:1={loop_rate if loop['id'] == 0 else (25 if cli.endpoint.startswith('tcp://') else loop['rate_hz'])}"
+    rates = [f"5:{loop['id']}:1={loop_rate if loop['id'] == 0 else VDEV_LOOP_HZ if is_vdev(info) else loop['rate_hz']}"
              for loop in info['loops']]
     cli('set', *rates, '0:0:4=1000')
 
@@ -84,31 +90,27 @@ class Groups:
         self.trace.append(s)
         return s
 
+    def drive_sample(self, values, check):
+        self.command(values)
+        sample = self.sample()
+        if check is not None:
+            check(sample)
+        return sample
+
     def drive(self, values, duration, check=None):
         end = time.monotonic() + duration
         samples = []
         while time.monotonic() < end:
-            self.command(values); s = self.sample(); samples.append(s)
-            if check:
-                check(s)
+            samples.append(self.drive_sample(values, check))
             time.sleep(.02)
         return samples
 
-    def wait_watchdog(self):
-        # No receipt, including a keepalive, follows: the watchdog must stop.
-        time.sleep(1.2)
-        deadline = time.monotonic() + 2
-        observed = []
-        # Linux integration retains a PTY with buffered status across CLI
-        # sessions. Its first frame can predate the deadline; native tests
-        # verify timing, while this smoke waits for the actual state/reason.
-        while True:
-            status = self.cli('status'); observed.append(status)
-            if status['arm_state'] != 1 or time.monotonic() >= deadline:
-                break
-            time.sleep(.05)
-        assert status['arm_state'] == 0 and status['last_disarm_reason'] == 2, {
-            'count': len(observed), 'last_frames': observed[-3:]}
+    def drive_until(self, values, check, ready, what, timeout=15):
+        def step():
+            sample = self.drive_sample(values, check)
+            return sample if ready(sample) else None
+
+        return wait_until(step, what, timeout=timeout, interval=.02)
 
 
 class Stream(Groups):
@@ -117,6 +119,51 @@ class Stream(Groups):
     def __init__(self, cli, pid, extra, loop_rate, trace):
         super().__init__(cli, [f'{pid}:514', f'{pid}:512', f'{pid}:513'],
                          [*(f'{pid}:{i}' for i in range(256, 261)), *extra], loop_rate, trace)
+
+
+def track_velocity(io, values, target, tolerance, check=None, waiting_index=None):
+    """Drive `values` until the settled average speed stays at `target`.
+
+    The average is the position change over at least one second of host time.
+    Measuring starts SETTLE_S after the controller accepts the command, and
+    every average must then be within `tolerance` for HOLD_S.
+    """
+    window = deque()
+    accepted = mean = None
+
+    def tracking(sample):
+        nonlocal accepted, mean
+        now = time.monotonic()
+        if waiting_index is not None and sample[waiting_index]:
+            if accepted is not None:
+                raise AssertionError(('velocity command became stale', sample))
+            return False
+        if accepted is None:
+            accepted = now
+        if now - accepted < SETTLE_S:
+            return False
+
+        window.append((now, sample[0]))
+        # Use the shortest trailing interval of at least one measured second.
+        # A CLI stream sample can land on either side of a late plant tick.
+        while len(window) > 1 and now - window[1][0] >= 1:
+            window.popleft()
+        elapsed = now - window[0][0]
+        if elapsed < 1:
+            return False
+        mean = (sample[0] - window[0][1]) / elapsed
+        return abs(mean - target) < tolerance
+
+    try:
+        io.drive_until(values, check, sustained(tracking, HOLD_S), 'velocity tracking', timeout=SETTLE_S + 15)
+    except AssertionError as error:
+        error.add_note(f'Mean velocity {mean!r}, target {target} ± {tolerance}, '
+                       f'last samples={io.trace[-5:]}')
+        if waiting_index is not None and io.trace:
+            error.add_note(f'waiting_for_command={io.trace[-1][waiting_index]}')
+        raise
+    elapsed = window[-1][0] - window[0][0]
+    print(f'Average velocity {mean:.3f} rad/s over {elapsed:.3f} s (target {target} rad/s)')
 
 
 def loop0_overruns(status):
@@ -194,9 +241,10 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
           'zero duty after it, ACK_FAULT and re-arm')
 
 
-def run(cli_path, endpoint, loop_rate=50, report=None, stack_wait=0, stall_ms=0):
+def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0):
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli, stall_ms=stall_ms)
+    loop_rate = loop_rate or (VDEV_LOOP_HZ if is_vdev(info) else 50)
     snapshot.temporary = list(MOCK_MOTOR_LAYOUT)
     created, trace = [], []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
@@ -209,10 +257,11 @@ def run(cli_path, endpoint, loop_rate=50, report=None, stack_wait=0, stall_ms=0)
         cli.reboot()
         assert cli('get', f'{pid}:1', f'{pid}:2')['typed_values'] == [(MOCK_ACT << 8) | motor, (MOCK_FB << 8) | encoder]
         set_rates(cli, info, loop_rate)
-        cli('set', f'{pid}:32=0.12', f'{pid}:33=0.8', f'{pid}:48=3', f'{pid}:49=2',
+        # Gains that are stable at VDEV_LOOP_HZ too.
+        cli('set', f'{pid}:32=0.02', f'{pid}:33=0.3', f'{pid}:48=1.5', f'{pid}:49=0.5',
             f'{pid}:17=0.4', f'{pid}:18=4')
         cli.reboot()
-        assert cli('get', f'{pid}:32', f'{pid}:49')['typed_values'][1] == 2
+        assert cli('get', f'{pid}:32', f'{pid}:49')['typed_values'][1] == .5
         descriptors = {x['name']: x for x in cli('items', PID)}
         assert descriptors['waiting_for_command']['value_type'] == 0
         io = Stream(cli, pid, [f'{MOCK_ACT}:{motor}:258'], loop_rate, trace)
@@ -228,12 +277,7 @@ def run(cli_path, endpoint, loop_rate=50, report=None, stack_wait=0, stall_ms=0)
         # cannot turn it into a new-mode command.
         for _ in range(3):
             io.command(); assert io.sample()[4] is True
-        velocity = io.drive([0, 2, 0], 6, bounded)
-        # The mock encoder is read before the mock plant steps, so a late tick on
-        # a busy PC reads about half the speed and the next one up to double it.
-        # The median ignores those samples; a mean of a few does not.
-        assert abs(statistics.median(s[1] for s in velocity[-9:]) - 2) < .3, velocity[-9:]
-        assert velocity[-1][4] is False
+        track_velocity(io, [0, 2, 0], 2, .3, bounded, waiting_index=4)
         if stall_ms:
             stall_check(cli, io, [0, 2, 0], stall_ms, loop_rate)
         io.command()
@@ -242,10 +286,10 @@ def run(cli_path, endpoint, loop_rate=50, report=None, stack_wait=0, stall_ms=0)
         # Reuse the sample: another CLI discovery/stream round trip can leave
         # a >1 s gap between UART command receipts and correctly trip safety.
         target = held[0] + .5
-        position = io.drive([0, 0, target], 8, bounded)
-        assert abs(position[-1][0] - target) < .12, (target, position[-5:])
-        assert abs(position[-1][1]) < .3, position[-5:]
-        io.wait_watchdog()
+        io.drive_until([0, 0, target], bounded,
+                       sustained(lambda s: not s[4] and abs(s[0] - target) < .12 and abs(s[1]) < .3, HOLD_S),
+                       'the mock controller to settle at the position target')
+        wait_watchdog(cli)
         stopped = io.sample(); assert stopped[2] == 0 and stopped[5] == 0, stopped
         # Re-arm in position mode holds the measured position (no replay of
         # the old target) until a fresh command. The 50 Hz mock plant can
@@ -329,7 +373,7 @@ def run_real(cli_path, endpoint, a, cli=None):
             run_no_motor(cli, io, a, bounded)
         else:
             run_motor(cli, io, a, pid, bounded)
-        io.wait_watchdog()
+        wait_watchdog(cli)
         stopped = io.sample()
         assert stopped[6] is True and stopped[5] == 0 and stopped[2] == 0, ('watchdog force', stopped)
         if not a.no_motor:
@@ -381,9 +425,8 @@ def run_motor(cli, io, a, pid, bounded):
     cli('set', f'{pid}:16=1')
     for _ in range(3):
         io.command(); assert io.sample()[4] is True
-    velocity = io.drive([0, a.velocity_target, 0], 6, bounded)
-    mean = sum(s[1] for s in velocity[-5:]) / len(velocity[-5:])
-    assert abs(mean - a.velocity_target) < a.velocity_tolerance, velocity[-5:]
+    track_velocity(io, [0, a.velocity_target, 0], a.velocity_target, a.velocity_tolerance,
+                   bounded, waiting_index=4)
     if a.stall:
         stall_check(cli, io, [0, a.velocity_target, 0], a.stall_ms, a.loop_rate, real=True,
                     motor=a.cpr * a.gear / (2 * math.pi))
@@ -391,8 +434,11 @@ def run_motor(cli, io, a, pid, bounded):
     cli('set', f'{pid}:16=2')
     io.command(); held = io.sample(); assert held[4] is True
     target = held[0] + a.position_step
-    position = io.drive([0, 0, target], 8, bounded)
-    assert abs(position[-1][0] - target) < a.position_tolerance, (target, position[-5:])
+    # Staying within the tolerance also bounds the speed; the measured speed
+    # of a coarse encoder at rest is too noisy for a limit of its own.
+    io.drive_until([0, 0, target], bounded,
+                   sustained(lambda s: not s[4] and abs(s[0] - target) < a.position_tolerance, HOLD_S),
+                   'the real controller to reach the position target')
 
 
 def pool_check(cli, a, *, pins=POOL_PINS):
@@ -487,7 +533,7 @@ def freq_check(cli, a, trace):
         cli('arm'); io.command()
         check(io.sample(), zero, False)  # re-arm holds zero until a fresh command
         check(io.drive(duties, 1)[-1], duties, False)
-        io.wait_watchdog()
+        wait_watchdog(cli)
         check(io.sample(), zero, True)
         print(f'PASS PWM frequencies {PWM_FREQS} Hz: six actuators start, run, reverse, and stop on disarm and '
               f'on the watchdog; {loop0_overruns(cli("status"))} overruns')
@@ -500,7 +546,7 @@ def main():
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', default='serial://COM3')
     ap.add_argument('--modules', choices=['mock', 'real'], default='mock')
-    ap.add_argument('--loop-rate', type=int, default=None, help='control loop rate (mock 50, real 1000)')
+    ap.add_argument('--loop-rate', type=int, default=None, help=f'control loop rate (mock 50, or {VDEV_LOOP_HZ} on vdev; real 1000)')
     ap.add_argument('--report')
     ap.add_argument('--stack-wait', type=float, default=0)
     ap.add_argument('--stall', action='store_true',
@@ -540,7 +586,7 @@ def main():
     if not 500 <= args.stall_ms <= 4000:
         ap.error('--stall-ms must be 500-4000')
     if args.modules == 'mock':
-        run(args.cli, args.endpoint, args.loop_rate or 50, args.report, args.stack_wait,
+        run(args.cli, args.endpoint, args.loop_rate, args.report, args.stack_wait,
             args.stall_ms if args.stall else 0)
         return
     # Refuse before any connection or configuration change.

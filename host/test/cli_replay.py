@@ -85,7 +85,10 @@ def descriptor(action, readiness=False, params=False):
     return pack('HHB', 1, 65535, 1) + data
 
 
-def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False, reject=None, expect=0):
+def run_case(cli, command, json_mode, interrupt_readiness=None, *, pending_readiness=None, params=False,
+             reject=None, expect=0):
+    """`pending_readiness`: answer params_ready with 0 that many times, then 1."""
+    readiness = interrupt_readiness is not None or pending_readiness is not None
     listener = socket.socket()
     listener.bind(('127.0.0.1', 0))
     listener.listen(1)
@@ -95,6 +98,7 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False,
     child_ready = threading.Event()
     cli_done = threading.Event()
     disarmed = threading.Event()
+    started = threading.Event()
     gain = [100]  # the parameter's default, then the last value set
 
     def connect():
@@ -132,8 +136,7 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False,
                     elif (family, op) == (3, 1):
                         body = TYPES
                     elif (family, op) == (3, 2):
-                        body = descriptor(command[0] == 'action' or interrupt_readiness is not None,
-                                          readiness=interrupt_readiness is not None, params=params)
+                        body = descriptor(command[0] == 'action' or readiness, readiness=readiness, params=params)
                     elif reject and (family, op) == reject[:2]:
                         # A refused request: result and detail in the reply header.
                         peer.sendall(encode_frame(65, bytes([V, data[1], family, op, reject[2], reject[3]])))
@@ -145,10 +148,11 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False,
                             gain[0] = int.from_bytes(data[9:13], 'little')
                         body = pack('B', count) + b''.join(data[9 + 8 * i:13 + 8 * i] for i in range(count))
                     elif (family, op) == (8, 1):
-                        if interrupt_readiness:
+                        if readiness:
                             assert data[4:8] == pack('BBH', 112, 0, 2), data.hex()
                             readiness_calls += 1
-                            body = pack('IIIIH', int(readiness_calls == 1), 0, 0, 0, 0)
+                            ready = readiness_calls == 1 if interrupt_readiness else readiness_calls > pending_readiness
+                            body = pack('IIIIH', int(ready), 0, 0, 0, 0)
                             if readiness_calls == 2 and interrupt_readiness == 'boot':
                                 # Boot invalidates the pending readiness request.
                                 peer.sendall(encode_frame(192, pack('BHBBQI', D, 0, 4, 0, 0, 123)))
@@ -176,6 +180,11 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False,
                             disarmed.set()
                     elif (family, op) == (7, 1):
                         assert not interrupt_readiness, 'testgen started after cancellation'
+                        if pending_readiness is not None:
+                            assert readiness_calls > pending_readiness, 'testgen started before readiness'
+                            started.set()
+                            peer.sendall(encode_frame(65, bytes([V, data[1], family, op, 0, 0]) + pack('I', 99)))
+                            continue
                         # START is in flight, and no STATUS has been read.
                         child_ready.wait(timeout=5)
                         os.kill(process.pid, signal.SIGINT)
@@ -214,6 +223,7 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, params=False,
         listener.close()
     assert not worker.is_alive(), 'replay worker did not stop'
     assert not errors, errors
+    assert started.is_set() == (pending_readiness is not None), 'testgen START'
     if command[0] == 'testgen-run':
         assert disarmed.is_set(), 'interrupted START did not send DISARM'
     assert result.returncode == (6 if interrupt_readiness else expect), (command, result.stdout, result.stderr)
@@ -349,6 +359,8 @@ def main():
         result = run_case(args.cli, run, True, interrupt_readiness=interruption)
         assert len(result['stdout']) == 1, result
         assert result['stdout'][0]['error'] == 'testgen start cancelled while waiting for parameters', result
+    waited = run_case(args.cli, ['testgen-start', *run[4:]], True, pending_readiness=2)
+    assert waited['stdout'] == [{'ok': True, 'data': {'loop': 0, 'run': 99}}], waited
     if os.name != 'nt':
         # POSIX allows deterministic SIGINT to just this process. Assert the
         # established pre-refactor null-status contract and successful DISARM.

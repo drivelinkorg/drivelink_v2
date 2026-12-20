@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from bench import Vdev
+from bench import Vdev, wait_until
 
 
 FAKE = """\
@@ -23,6 +23,7 @@ else:
         assert (state / 'marker').read_text() == 'saved'
     else:
         (state / 'marker').write_text('saved')
+    print('running diagnostic', file=sys.stderr, flush=True)
     print('READY tcp://127.0.0.1:1234', flush=True)
 time.sleep(30)
 """
@@ -54,6 +55,12 @@ class VdevTest(unittest.TestCase):
             self.assertEqual(self.launch.call_args.args[0][1:], ['--port', '0', '--state', str(state), '--restart'])
         self.assertIsNotNone(self.children[1].poll())
         self.assertFalse(state.exists())
+
+    def test_stderr_is_readable_while_running_and_after_exit(self):
+        with Vdev(self.script) as vdev:
+            wait_until(lambda: vdev.stderr_tail == 'running diagnostic\n', 'the stderr line', timeout=10)
+            self.assertIsNone(self.children[0].poll())
+        self.assertEqual(vdev.stderr_tail, 'running diagnostic\n')
 
     def test_bad_ready_includes_stderr_and_stops_process(self):
         with self.assertRaisesRegex(AssertionError, 'BOGUS.*startup diagnostic'):

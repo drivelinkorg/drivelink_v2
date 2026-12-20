@@ -195,6 +195,19 @@ class ArmToolchainTest(unittest.TestCase):
                 with self.assertRaisesRegex(config.Unavailable, config.ARM_GCC_VERSION):
                     toolchains.arm_toolchain_env()
 
+    def test_aux_f411_builds_the_normal_and_hang_images_with_zero_warnings(self):
+        env = {'PATH': '/opt/arm/bin'}
+        with mock.patch.object(config, 'WINDOWS', False), \
+                mock.patch.object(toolchains, 'arm_toolchain_env', return_value=env):
+            steps = plans.plan_aux_f411('4')
+        self.assertEqual([step.title for step in steps],
+                         ['configure', 'build', 'configure (hang)', 'build (hang)'])
+        self.assertTrue(all(step.warning_free and step.env is env for step in steps))
+        self.assertEqual(steps[0].argv[1:5], ['-S', config.AUX_F411, '-B', f'{config.AUX_F411}/build'])
+        self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', steps[0].argv)
+        self.assertEqual(steps[2].argv[4], f'{config.AUX_F411}/build/startup-hang')
+        self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=hang', steps[2].argv)
+
     def test_linux_requires_pinned_arm_toolchain(self):
         with mock.patch.object(config, 'WINDOWS', False), \
                 mock.patch.object(toolchains, 'need') as need, \

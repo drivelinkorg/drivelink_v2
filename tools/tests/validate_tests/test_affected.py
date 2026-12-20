@@ -40,6 +40,10 @@ class AffectedTest(unittest.TestCase):
              'vendor/tinyusb/src/tusb.c', 'fixture/common/src/cobs.cpp',
              'fixture/src/main.cpp', 'fixture/notices/notices.json', 'tools/bin2uf2.py',
              'tools/dup/baseline.yaml', 'host/gui/qml/Main.qml',
+             'aux_controller/targets/stm32f411/src/main.cpp',
+             'aux_controller/targets/stm32f411/notices/notices.json',
+             'firmware/components/mod_aux_link/include/mod_aux_link/reset_line.hpp',
+             'vendor/stm32h7xx_hal_driver/Src/stm32h7xx_ll_rcc.c',
              *AUX_MOTOR_FILES)
     EVERYTHING = [check.name for check in checks.CHECKS]
 
@@ -173,7 +177,7 @@ class AffectedTest(unittest.TestCase):
 
     def test_stm32_platform_h723_target_and_vendor_select_expected_checks(self):
         selected_checks, jobs, _ = self.change('firmware/platforms/stm32/boot/src/handoff.cpp')
-        self.assertEqual(selected_checks, ['gen', 'dup', 'native', 'fw-h723', 'fw-h723-package'])
+        self.assertEqual(selected_checks, ['gen', 'dup', 'native', 'fw-h723', 'fw-h723-package', 'aux-f411'])
         self.assertTrue(jobs['native-tests'])
         self.assertTrue(jobs['fw-h723'])
 
@@ -199,8 +203,30 @@ class AffectedTest(unittest.TestCase):
 
         self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('vendor/cmsis_core/Include/core_cm7.h')
-        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package'])
+        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package', 'aux-f411'])
         self.assertTrue(jobs['fw-h723'])
+
+        # The H7 drivers are the H723's alone.
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, jobs, _ = self.change('vendor/stm32h7xx_hal_driver/Src/stm32h7xx_ll_rcc.c')
+        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package'])
+
+    def test_f411_target_selects_aux_f411_and_aux_native_in_the_fw_h723_job(self):
+        # aux-native tests the F411 clock plan; the image builds in the H723's job (same toolchain).
+        selected_checks, jobs, _ = self.change('aux_controller/targets/stm32f411/src/main.cpp')
+        self.assertEqual(selected_checks, ['gen', 'dup', 'aux-native', 'aux-f411'])
+        self.assertEqual(self.running(jobs), {'native-tests', 'dup', 'fw-h723'})
+
+        # Its notices are not built.
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, _, _ = self.change('aux_controller/targets/stm32f411/notices/notices.json')
+        self.assertNotIn('aux-f411', selected_checks)
+
+        # module_adapters compiles the aux link's reset-line seam.
+        self.git('reset', '-q', '--hard', 'base')
+        selected_checks, _, _ = self.change('firmware/components/mod_aux_link/include/mod_aux_link/reset_line.hpp')
+        self.assertIn('aux-f411', selected_checks)
+        self.assertIn('fw-h723', selected_checks)
 
     def test_native_and_fw_h723_declare_expected_inputs(self):
         by_name = {c.name: c for c in checks.CHECKS}
@@ -301,7 +327,7 @@ class AffectedTest(unittest.TestCase):
 
         self.git('reset', '-q', '--hard', 'base')
         selected_checks, jobs, _ = self.change('vendor/tinyusb/src/tusb.c')
-        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package', 'fixture'])
+        self.assertEqual(selected_checks, ['gen', 'fw-h723', 'fw-h723-package', 'aux-f411', 'fixture'])
         self.assertTrue(jobs['fw-h723'])
         self.assertTrue(jobs['fixture'])
 

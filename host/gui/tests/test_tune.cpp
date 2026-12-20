@@ -40,6 +40,37 @@ namespace pid=protocol::defs::controller_cascade_pid;
 namespace {
 constexpr uint16_t kTune=uint16_t(protocol::defs::ItemFlag::Tune);
 constexpr uint16_t kTestgen=uint16_t(protocol::defs::ItemFlag::Testgen);
+struct TuneTestConnection {
+    QTemporaryDir dir;
+    LocalConnection connection;
+    ConnectionFailureLog log{connection};
+
+    explicit TuneTestConnection(const QString &endpoint) {
+        connection.setSettingsPath(dir.filePath("gui.ini"));
+        connection.connectTo(endpoint);
+    }
+    bool ready(InstanceKey instance) {
+        return waitFor([&]{return connection.armEnabled() && connection.snapshot()->configured.contains(instance);},15000);
+    }
+    bool setVelocityGains(uint8_t drive,const QString &modeKey) {
+        auto &view=connection.tuneView();
+        const InstanceKey instance{32,drive};
+        view.setEnum(modeKey,1);
+        if(!waitFor([&]{return valueBits(connection.snapshot()->configured.at(instance).params.at(pid::kMode))==1;})) {
+            return false;
+        }
+        if(!view.gainText(itemKey(32,drive,pid::kVelKp),"0.05").isEmpty() ||
+           !view.gainText(itemKey(32,drive,pid::kVelKi),"0.5").isEmpty()) {
+            return false;
+        }
+        return waitFor([&]{
+            const auto &params=connection.snapshot()->configured.at(instance).params;
+            return valueBits(params.at(pid::kMode))==1 &&
+                std::abs(std::bit_cast<float>(valueBits(params.at(pid::kVelKp)))-0.05f)<1e-6 &&
+                std::abs(std::bit_cast<float>(valueBits(params.at(pid::kVelKi)))-0.5f)<1e-6;
+        });
+    }
+};
 ModelItem item(uint16_t id,const char *name,ItemKind kind,ValueType type,const char *unit="",uint16_t flags=0) {
     ModelItem i;i.descriptor.id=id;i.descriptor.name=name;i.descriptor.kind=kind;i.descriptor.value_type=type;
     i.descriptor.unit=unit;i.descriptor.flags=flags;return i;
@@ -687,13 +718,10 @@ private slots:
     void tuneOperations() {
         Fixture fixture;
         uint8_t drive=0;
-        fixture.configure([&](Client &cl) {drive=addPlant(cl).drive;at100Hz(cl);});
-        LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
-        QStringList toasts;
-        QObject::connect(&c,&Connection::notification,[&](QString text,int){toasts<<text;});
-        c.connectTo(fixture.endpoint);
-        QVERIFY2(waitFor([&]{return c.armEnabled() && c.snapshot()->configured.contains({32,drive});},15000),
-                 qPrintable(c.armBlockedReason()+" / "+c.lastError()["text"].toString()));
+        fixture.configureAndReboot([&](Client &cl) {drive=addPlant(cl).drive;at100Hz(cl);});
+        TuneTestConnection device(fixture.endpoint);
+        QVERIFY(device.ready({32,drive}));
+        auto &c=device.connection;
         auto &tv=c.tuneView();
         const auto ctrl=nodeKey(32,drive);
         tv.selectController(ctrl);
@@ -708,14 +736,7 @@ private slots:
         QVERIFY(tv.run()["blocked"].toString().contains("Arm first"));
         // Velocity mode and PI gains, live.
         bool done=false;
-        auto pause=[&]{QTest::qWait(400);};
-        tv.setEnum(enums[0].toMap()["key"].toString(),1);pause();
-        QCOMPARE(tv.gainText(itemKey(32,drive,pid::kVelKp),"0.05"),QString());
-        QCOMPARE(tv.gainText(itemKey(32,drive,pid::kVelKi),"0.5"),QString());
-        QVERIFY(waitFor([&]{
-            const auto &p=c.snapshot()->configured.at({32,drive}).params;
-            return valueBits(p.at(pid::kMode))==1 && std::abs(std::bit_cast<float>(valueBits(p.at(pid::kVelKp)))-0.05f)<1e-6 &&
-                   std::abs(std::bit_cast<float>(valueBits(p.at(pid::kVelKi)))-0.5f)<1e-6;}));
+        QVERIFY(device.setVelocityGains(drive,enums[0].toMap()["key"].toString()));
         // The change list has one line per param, however many writes.
         tv.gainText(itemKey(32,drive,pid::kVelKp),"0.06");tv.gainText(itemKey(32,drive,pid::kVelKp),"0.05");
         QVERIFY(waitFor([&]{return !tv.gainBusy();}));
@@ -747,6 +768,7 @@ private slots:
         QCOMPARE(duty().value,0.0);QVERIFY(!duty().latched);QVERIFY(duty().writes>0);
         QVERIFY(!tv.run()["canRun"].toBool());
         QVERIFY(waitFor([&]{return latest() && std::abs(*latest()-2.0)<1e-6;},5000));
+        auto &toasts=device.log.toasts;
         QVERIFY2(waitFor([&]{return !c.tuneRunning();},10000),qPrintable(toasts.join("; ")));
         QCOMPARE(tv.runCount(),1);
         const auto &run=tv.runList().back();
@@ -763,15 +785,17 @@ private slots:
         QCOMPARE(c.armState(),1);
         QCOMPARE(tv.plots().size(),1); // rad/s: setpoint and velocity
 
-        // Stop keeps the capture: a 5 s signal stopped after about 0.5 s.
+        // Stop keeps the capture when the signal is stopped mid-run.
         QCOMPARE(tv.setSignalField("duration","5"),QString());
         QCOMPARE(tv.setSamples("160","10"),QString());
-        tv.startRun();QVERIFY(waitFor([&]{return tv.phase()==TuneView::Phase::Running && tv.run()["progress"].toDouble()>=0;}));
-        QTest::qWait(500);tv.stopRun();
+        tv.startRun();
+        QVERIFY(waitFor([&]{return tv.phase()==TuneView::Phase::Running && tv.run()["progress"].toDouble()>=.1;}));
+        tv.stopRun();
         QVERIFY2(waitFor([&]{return !c.tuneRunning();},10000),qPrintable(toasts.join("; ")));
         QCOMPARE(tv.runCount(),2);
         QCOMPARE(int(tv.runList().back().end),int(RunEnd::Stopped));
-        QVERIFY(tv.runList().back().endedUs && *tv.runList().back().endedUs>200000 && *tv.runList().back().endedUs<2000000);
+        QVERIFY(tv.runList().back().endedUs && *tv.runList().back().endedUs>=500000 &&
+                *tv.runList().back().endedUs<5000000);
         QVERIFY(waitFor([&]{return latest() && *latest()==0;},3000));
 
         // Given up while the signal runs (another client cleared the capture):
@@ -843,17 +867,15 @@ private slots:
     void tuneAuto() {
         Fixture fixture;
         uint8_t drive=0;
-        fixture.configure([&](Client &cl) {
+        fixture.configureAndReboot([&](Client &cl) {
             drive=addPlant(cl).drive;
             setParams(cl,{{{32,drive,pid::kMode},1},{{32,drive,pid::kVelKp},std::bit_cast<uint32_t>(0.05f)},
                           {{32,drive,pid::kVelKi},std::bit_cast<uint32_t>(0.5f)}});
             at100Hz(cl);
         });
-        LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
-        QStringList toasts;
-        QObject::connect(&c,&Connection::notification,[&](QString text,int){toasts<<text;});
-        c.connectTo(fixture.endpoint);
-        QVERIFY(waitFor([&]{return c.armEnabled() && c.snapshot()->configured.contains({32,drive});},15000));
+        TuneTestConnection device(fixture.endpoint);
+        QVERIFY(device.ready({32,drive}));
+        auto &c=device.connection;
         c.setPage("tune");
         auto &tv=c.tuneView();
         tv.selectController(nodeKey(32,drive));
@@ -874,10 +896,15 @@ private slots:
         c.setPage("tune");
         c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && tv.run()["canRun"].toBool();},5000));
         // Before the user's first Run: a gain change does not run.
+        const auto changesWithoutRun=[&](const QString &gain,int runs) {
+            const auto history=tv.historyCount();
+            return tv.gainText(kp,gain).isEmpty() && waitFor([&]{return tv.historyCount()>history;}) &&
+                tv.runCount()==runs && !c.tuneRunning();
+        };
         QVERIFY(!tv.autoRerun()["allowed"].toBool());
-        QCOMPARE(tv.gainText(kp,"0.06"),QString());
-        QTest::qWait(1200);QCOMPARE(tv.runCount(),0);QVERIFY(!c.tuneRunning());
+        QVERIFY(changesWithoutRun("0.06",0));
         // The user's Run, then a gain change: a run follows by itself.
+        auto &toasts=device.log.toasts;
         tv.startRun();
         QVERIFY2(waitFor([&]{return !c.tuneRunning() && tv.runCount()==1;},10000),qPrintable(toasts.join("; ")));
         QVERIFY(tv.autoRerun()["allowed"].toBool());
@@ -890,7 +917,6 @@ private slots:
         QCOMPARE(tv.setSignalField("duration","3"),QString());
         tv.startRun();
         QVERIFY(waitFor([&]{return tv.phase()==TuneView::Phase::Running && tv.run()["progress"].toDouble()>=0;},5000));
-        QTest::qWait(300);
         toasts.clear();
         QCOMPARE(tv.gainText(kp,"0.08"),QString());
         QVERIFY2(waitFor([&]{return !toasts.filter("cancelled").isEmpty();},3000),qPrintable(toasts.join("; ")));
@@ -916,21 +942,20 @@ private slots:
         // Tune not shown: skipped.
         c.setPage("device");
         QCOMPARE(tv.gainText(kp,"0.09"),QString());
-        QTest::qWait(1200);QCOMPARE(tv.runCount(),4);
-        QVERIFY(tv.autoRerun()["text"].toString().contains("not shown"));
+        QVERIFY(waitFor([&]{return tv.autoRerun()["text"].toString().contains("not shown");}));
+        QCOMPARE(tv.runCount(),4);
         c.setPage("tune");
         // A new ARM: no Auto re-run until the next Run.
         c.disarm();QVERIFY(waitFor([&]{return c.armState()==0;}));
         QVERIFY(!tv.autoRerun()["allowed"].toBool());
         c.arm();QVERIFY(waitFor([&]{return c.armState()==1 && tv.run()["canRun"].toBool();},5000));
         QVERIFY(!tv.autoRerun()["allowed"].toBool());
-        QCOMPARE(tv.gainText(kp,"0.1"),QString());
-        QTest::qWait(1200);QCOMPARE(tv.runCount(),4);QVERIFY(!c.tuneRunning());
+        QVERIFY(changesWithoutRun("0.1",4));
         // Session and history follow the device: autosaved beside the settings.
         QVERIFY(tv.unsaved());
         c.disarm();QVERIFY(waitFor([&]{return c.armState()==0;}));
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
-        QVERIFY(QDir(dir.filePath("tune-recovery")).entryList({"*.tune.json"}).size()==1);
+        QVERIFY(QDir(device.dir.filePath("tune-recovery")).entryList({"*.tune.json"}).size()==1);
     }
 
     // H2e-3, pure: the naming conventions (PID groups, responses, the
@@ -1178,10 +1203,7 @@ private slots:
         const uint8_t type=aux::kTypeId, busType=0x42, nodeType=0x48;
         Fixture fixture;
         uint8_t drive=0;
-        {
-            Session session(fixture.endpoint.toStdString());
-            Client client(session);
-            client.info();
+        fixture.configureAndReboot([&](Client &client) {
             const auto bus=client.add(busType,"bus",0).instance;
             const auto node=client.add(nodeType,"node",0).instance;
             drive=client.add(type,"aux_drive",0).instance;
@@ -1196,18 +1218,10 @@ private slots:
             const std::array<uint32_t,1> rate{{50}}, timeout{{500}};
             client.set(loopRate,rate);
             client.set(nodeTimeout,timeout);
-            client.system(5);
-            client.system(8);
-        }
-        QTest::qWait(150);
-        LocalConnection c;
-        QTemporaryDir dir;
-        c.setSettingsPath(dir.filePath("gui.ini"));
-        QStringList toasts;
-        connect(&c,&Connection::notification,[&](QString text,int){toasts<<text;});
-        c.connectTo(fixture.endpoint);
-        QVERIFY2(waitFor([&]{return c.armEnabled() && c.snapshot()->configured.contains({type,drive});},15000),
-                 qPrintable(c.armBlockedReason()));
+        });
+        TuneTestConnection device(fixture.endpoint);
+        QVERIFY(device.ready({type,drive}));
+        auto &c=device.connection;
         c.setPage("tune");
         auto &tune=c.tuneView();
         tune.selectController(nodeKey(type,drive));
@@ -1256,6 +1270,7 @@ private slots:
         QVERIFY2(problem.isEmpty(),qPrintable(problem));
         tune.startRun();
         QVERIFY(waitFor([&]{return tune.phase()==TuneView::Phase::Running;}));
+        auto &toasts=device.log.toasts;
         QVERIFY2(waitFor([&]{return !c.tuneRunning();},15000),qPrintable(toasts.join("; ")));
         QCOMPARE(tune.runCount(),1);
         QCOMPARE(tune.runList().back().capture.refs.front(),(Ref{type,drive,aux::kDutySp}));
@@ -1282,7 +1297,7 @@ private slots:
     void identifyOperations() {
         Fixture fixture;
         uint8_t drive=0;
-        fixture.configure([&](Client &cl) {
+        fixture.configureAndReboot([&](Client &cl) {
             const auto p=addPlant(cl);const auto enc=p.enc;drive=p.drive;
             at100Hz(cl);
             // A fine encoder (as the Tune scenarios use) and a 5 Hz velocity
@@ -1292,21 +1307,15 @@ private slots:
             const std::array<uint32_t,2> encValues{{std::bit_cast<uint32_t>(100000.0f),std::bit_cast<uint32_t>(5.0f)}};
             cl.set(enc2,encValues);
         });
-        LocalConnection c;QTemporaryDir dir;c.setSettingsPath(dir.filePath("gui.ini"));
-        QStringList toasts;
-        QObject::connect(&c,&Connection::notification,[&](QString text,int){toasts<<text;});
-        c.connectTo(fixture.endpoint);
-        QVERIFY2(waitFor([&]{return c.armEnabled() && c.snapshot()->configured.contains({32,drive});},15000),
-                 qPrintable(c.armBlockedReason()+" / "+c.lastError()["text"].toString()));
+        TuneTestConnection device(fixture.endpoint);
+        QVERIFY(device.ready({32,drive}));
+        auto &c=device.connection;
         auto &tv=c.tuneView();auto &iv=tv.identifyView();
         tv.selectController(nodeKey(32,drive));
         const auto mode=[&]{return valueBits(c.snapshot()->configured.at({32,drive}).params.at(pid::kMode));};
         const auto param=[&](uint16_t id){return std::bit_cast<float>(valueBits(c.snapshot()->configured.at({32,drive}).params.at(id)));};
         // Velocity mode with small PI gains, as a user would have it.
-        tv.setEnum(tv.enums()[0].toMap()["key"].toString(),1);QTest::qWait(400);
-        QCOMPARE(tv.gainText(itemKey(32,drive,pid::kVelKp),"0.05"),QString());
-        QCOMPARE(tv.gainText(itemKey(32,drive,pid::kVelKi),"0.5"),QString());
-        QVERIFY(waitFor([&]{return mode()==1 && std::abs(param(pid::kVelKp)-0.05f)<1e-6 && std::abs(param(pid::kVelKi)-0.5f)<1e-6;}));
+        QVERIFY(device.setVelocityGains(drive,tv.enums()[0].toMap()["key"].toString()));
         QVERIFY(waitFor([&]{return !tv.gainBusy();}));
         iv.setShown(true);
         QVERIFY(iv.availability()["available"].toBool());
@@ -1345,6 +1354,7 @@ private slots:
         QVERIFY(c.actionBlocked()["update"].toString().contains("plant identification"));
         QVERIFY2(c.firmware()["updateBlocked"].toString().contains("plant identification"),
                  qPrintable(c.firmware()["updateBlocked"].toString()));
+        auto &toasts=device.log.toasts;
         QVERIFY2(waitFor([&]{watch();return !tv.identifying();},15000),qPrintable(toasts.join("; ")));
         QVERIFY(sawOpenLoop);QVERIFY(sawStep);
         QVERIFY(waitFor([&]{return mode()==1;},3000));
@@ -1438,13 +1448,15 @@ private slots:
         initShellResources();
         Fixture fixture;
         uint8_t drive=0;
-        fixture.configure([&](Client &cl) {
+        fixture.configureAndReboot([&](Client &cl) {
             drive=addPlant(cl).drive;
             // Velocity mode: its vel.* gains are the open group.
             setParams(cl,{{{32,drive,pid::kVelKp},std::bit_cast<uint32_t>(0.5f)},{{32,drive,pid::kMode},1}});
             at100Hz(cl);
         });
-        ShellWindow shell;QVERIFY(shell.showConnected(fixture.endpoint,{32,drive}));
+        ShellWindow shell;
+        ConnectionFailureLog log(shell.connection);
+        QVERIFY(shell.showConnected(fixture.endpoint,{32,drive}));
         auto &connection=shell.connection;auto *window=shell.window;
         auto shown=[&](const QString &name) {return shownItem(window,name);};
         window->setProperty("page",2);
@@ -1484,7 +1496,8 @@ private slots:
         identify.setConfirmed(true);
         QVERIFY(identify.setField("to","0.15").isEmpty());
         QVERIFY(identify.setField("seconds","2").isEmpty());
-        QVERIFY(identify.run()["canRun"].toBool());identify.startStep();
+        QVERIFY(waitFor([&]{return identify.run()["canRun"].toBool();}));
+        identify.startStep();
         QVERIFY(waitFor([&]{return identify.phase()==IdentifyView::Phase::Running;}));
         auto *departure=shown("navDisconnect");QVERIFY(departure && !departure->isEnabled());
         QVERIFY(shown("disarmButton")->isEnabled());
