@@ -87,9 +87,9 @@ core_os::Err SpiMaster::open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t m
     using stm32_gpio::Drive;
     using stm32_gpio::Pull;
     using stm32_gpio::Speed;
-    stm32_gpio::setAlternate(stm32_gpio::fromCode(sclk), sclk_af, Pull::None, Drive::PushPull, Speed::High);
-    stm32_gpio::setAlternate(stm32_gpio::fromCode(mosi), mosi_af, Pull::None, Drive::PushPull, Speed::High);
-    stm32_gpio::setAlternate(stm32_gpio::fromCode(miso), miso_af, Pull::None, Drive::PushPull, Speed::High);
+    stm32_gpio::setAlternate(stm32_gpio::fromCode(sclk), sclk_af, Pull::None, Drive::PushPull, Speed::Medium);
+    stm32_gpio::setAlternate(stm32_gpio::fromCode(mosi), mosi_af, Pull::None, Drive::PushPull, Speed::Medium);
+    stm32_gpio::setAlternate(stm32_gpio::fromCode(miso), miso_af, Pull::None, Drive::PushPull, Speed::Medium);
     m_host = static_cast<int>(free - g_units.begin());
     m_clock_hz = hz;
     m_actual_hz = free->driver.actualHz();

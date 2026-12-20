@@ -209,7 +209,7 @@ TEST_CASE("spi slave open: clocks, pins, EXTI on both edges and interrupt priori
     }
     CHECK(field(portB().PUPDR, 12, 2) == 1U); // NSS pulled up
     CHECK(field(portB().PUPDR, 13, 2) == 0U);
-    CHECK(field(portB().OSPEEDR, 14, 2) == 2U); // MISO high speed
+    CHECK(field(portB().OSPEEDR, 14, 2) == 1U); // MISO medium speed
     CHECK(((syscfg.EXTICR[3] >> 0) & 0xFU) == 1U); // line 12 on port B
     CHECK((exti.RTSR & (1U << 12)) != 0U);
     CHECK((exti.FTSR & (1U << 12)) != 0U);
@@ -438,31 +438,43 @@ TEST_CASE("spi slave: a fall with nothing armed counts not_armed and loses that 
     CHECK(fz.slave.counter(Counter::NotArmed) == 1U);
 }
 
-TEST_CASE("spi slave: a frame that starts while the re-arm runs is counted and dropped")
+TEST_CASE("spi slave: same-level NSS glitches mid-frame and while idle are ignored")
 {
     Fixture fx;
     fx.reply(0x11, 16);
-    // The master lowers NSS again before the rise's interrupt has re-armed:
-    // the interrupt sees the line low after the rise.
+    // Idle glitch while NSS is high and 0 bytes clocked: ignored completely.
+    now = 900;
+    setNss(true);
+    fx.nss();
+    CHECK(fx.slave.counter(Counter::NssFalls) == 0U);
+    CHECK(fx.slave.counter(Counter::Transfers) == 0U);
+    CHECK(fx.slave.counter(Counter::NotArmed) == 0U);
+
+    // Real fall, then a mid-frame EXTI glitch while NSS stays low: must not
+    // reset SPI2 or truncate the transfer.
     now = 1000;
     setNss(false);
     fx.nss();
-    rxStream().NDTR = rxStream().NDTR - 16U;
+    rxStream().NDTR = rxStream().NDTR - 4U;
+    now = 1004;
+    fx.nss(); // spurious edge while NSS is still low
+    CHECK(fx.slave.counter(Counter::Transfers) == 0U);
+    CHECK(fx.slave.counter(Counter::NssFalls) == 1U);
+    CHECK(fx.slave.counter(Counter::NotArmed) == 0U);
+    CHECK(fx.slave.armed());
+
+    // Remaining bytes clock in and the real rise finishes the whole frame.
+    rxStream().NDTR = rxStream().NDTR - 12U;
     now = 1020;
-    // Rise and next fall both happened before the interrupt ran.
-    fx.nss();
-    CHECK(fx.slave.counter(Counter::Transfers) == 1U);
-    CHECK(fx.slave.counter(Counter::NssFalls) == 2U);
-    CHECK(fx.slave.counter(Counter::NotArmed) == 1U); // re-armed with NSS already low
-    // That frame is not handed at its end.
-    rxStream().NDTR = rxStream().NDTR - 16U;
     setNss(true);
     fx.nss();
     CHECK(fx.slave.counter(Counter::Transfers) == 1U);
+    CHECK(fx.slave.counter(Counter::NssFalls) == 1U);
+    CHECK(fx.slave.counter(Counter::NotArmed) == 0U);
     Frame frame;
-    REQUIRE(fx.slave.takeFrame(frame)); // the first one only
+    REQUIRE(fx.slave.takeFrame(frame));
+    CHECK(frame.data.size() == 16U);
     fx.slave.releaseFrame();
-    CHECK_FALSE(fx.slave.takeFrame(frame));
 }
 
 TEST_CASE("spi slave: a short frame whose both edges came before the interrupt")
