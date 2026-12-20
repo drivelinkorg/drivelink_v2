@@ -232,6 +232,12 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
     (fault trampolines, the vector-table jump, the ROM jump) are M7-only
     today; split the core-neutral ones into a shared Cortex-M part here
     rather than copy them. 9a's skeleton uses a reset-only fault handler.
+  - From 9d (2026-12-20): the F411's link and its I2C clock are build-time
+    images (D-20: `spi`, `i2c`, `i2c_100khz`), so an update must write the
+    image of the bus it came over, at that bus's clock. The bootloader's
+    link on I2C can reuse the platform's I2C v1 target
+    (`firmware/platforms/stm32/i2c_v1_slave/`, D-18's reset after every
+    own transfer and D-19's 20 ms release) and `aux_common::i2cExchangeStart()`.
 
 ### Phase 11 — ROM recovery
 
@@ -250,6 +256,12 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
   I2C bus held in reset. These bench checks can't be deferred.
 - **Notes from earlier phases:** Phase 10's notes (S3 USB flashing, the
   app version in IDF builds) apply here too.
+  - From 9d (2026-12-20, AN2606 Rev 71 Table 84): the F411's ROM
+    bootloader is an I2C2 target on PB10/PB3 at 0x39 (7-bit; analog
+    filter on, up to 400 kHz) and an SPI2 slave on PB12–PB15 (mode 0, up
+    to 8 MHz), the link's own pins; it also listens on USART1, USART2,
+    I2C1 (PB6/PB7), I2C3 (PA8/PB4), SPI1 and SPI3. The straps (0x30–0x33)
+    never reach 0x39.
 
 ### Phase 12 — Three-microcontroller HIL
 
