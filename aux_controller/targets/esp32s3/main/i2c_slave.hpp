@@ -25,7 +25,7 @@
 // - **Exchange start:** the first request byte (the RX FIFO watermark at one
 //   byte) minus two byte times, checked against the read-address match;
 //   otherwise the match minus the request's bit time
-//   (aux_s3/exchange_start.hpp). Counted in `start_fallback`.
+//   (aux_common/exchange_start.hpp). Counted in `start_fallback`.
 // - **Releasing the bus:** the reload waits for the bus to go idle without
 //   blocking the link task; if it stays busy 20 ms (a line held low), or a
 //   request sees no STOP for 20 ms, the controller is reset anyway, which
@@ -47,21 +47,23 @@
 #include "hal/i2c_types.h"
 #include "soc/i2c_struct.h"
 #include "soc/soc_caps.h"
-#include "transport.hpp"
+#include "core_os/types.hpp"
+#include "drivelink/aux_runtime/port.hpp"
+#include "drivelink/aux_runtime/transport.hpp"
 
 namespace aux_s3 {
 
-class I2cSlave final : public Transport {
+class I2cSlave final : public drivelink::aux_runtime::Transport {
 public:
     static constexpr size_t kBufferBytes = 192;
 
     explicit I2cSlave(const I2cPins &pins) : m_pins(pins) {}
     ~I2cSlave() override;
 
-    esp_err_t start(drivelink::aux_common::LinkSlave &slave, Wake &wake) override;
+    core_os::Err start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake) override;
     void service(int64_t now_us) override;
     void replyChanged(int64_t now_us) override;
-    std::span<const NamedCounter> counters() const override { return m_named; }
+    std::span<const drivelink::aux_runtime::NamedCounter> counters() const override { return m_named; }
 
 private:
     static constexpr uint32_t kFifo = SOC_I2C_FIFO_LEN;
@@ -76,12 +78,12 @@ private:
 
     I2cPins m_pins;
     drivelink::aux_common::LinkSlave *m_slave = nullptr;
-    Wake *m_wake = nullptr;
+    drivelink::aux_runtime::Wake *m_wake = nullptr;
     i2c_dev_t *m_hw = nullptr;
     intr_handle_t m_intr = nullptr;
     uint16_t m_address = 0;
 
-    portMUX_TYPE m_lock = portMUX_INITIALIZER_UNLOCKED;
+    drivelink::aux_runtime::CriticalSection m_lock;
 
     // Interrupt state, under m_lock.
     bool m_addressed = false;   // a request byte or our read-address match since the last reload
@@ -128,7 +130,7 @@ private:
     std::atomic<uint32_t> m_touched_stops{0};
     std::atomic<uint32_t> m_tx_empty{0};
     std::atomic<uint32_t> m_rx_overflow{0};
-    std::array<NamedCounter, 12> m_named{{
+    std::array<drivelink::aux_runtime::NamedCounter, 12> m_named{{
         {"exchanges", &m_exchanges},
         {"empty_req", &m_empty_requests},
         {"start_fallback", &m_start_fallbacks},

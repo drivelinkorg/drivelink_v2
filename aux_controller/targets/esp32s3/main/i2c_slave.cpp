@@ -2,7 +2,8 @@
 
 #include <cstring>
 
-#include "aux_s3/exchange_start.hpp"
+#include "drivelink/aux_common/exchange_start.hpp"
+#include "drivelink/aux_runtime/schedule.hpp"
 #include "driver/gpio.h"
 #include "esp_attr.h"
 #include "esp_log.h"
@@ -20,7 +21,7 @@ constexpr uint32_t kEvents = I2C_INTR_SLV_RXFIFO_WM | I2C_INTR_SLV_COMPLETE | I2
 
 } // namespace
 
-void IRAM_ATTR I2cSlave::drainRx()
+void DRIVELINK_AUX_ISR I2cSlave::drainRx()
 {
     uint32_t n = 0;
     i2c_ll_get_rxfifo_cnt(m_hw, &n);
@@ -38,7 +39,7 @@ void IRAM_ATTR I2cSlave::drainRx()
     }
 }
 
-void IRAM_ATTR I2cSlave::refillTx()
+void DRIVELINK_AUX_ISR I2cSlave::refillTx()
 {
     uint32_t space = 0;
     i2c_ll_get_txfifo_len(m_hw, &space);
@@ -55,10 +56,10 @@ void IRAM_ATTR I2cSlave::refillTx()
     }
 }
 
-void IRAM_ATTR I2cSlave::isr(void *arg)
+void DRIVELINK_AUX_ISR I2cSlave::isr(void *arg)
 {
     auto *self = static_cast<I2cSlave *>(arg);
-    portENTER_CRITICAL_ISR(&self->m_lock);
+    self->m_lock.enterFromIsr();
     i2c_dev_t *hw = self->m_hw;
     uint32_t st = 0;
     i2c_ll_get_intr_mask(hw, &st);
@@ -129,7 +130,7 @@ void IRAM_ATTR I2cSlave::isr(void *arg)
             self->m_other_stops.fetch_add(1, std::memory_order_relaxed);
         }
     }
-    portEXIT_CRITICAL_ISR(&self->m_lock);
+    self->m_lock.exitFromIsr();
     if (notify) {
         self->m_wake->fromIsr();
     }
@@ -185,7 +186,7 @@ void I2cSlave::stageReply()
     m_staging_n = static_cast<uint32_t>(n);
 }
 
-esp_err_t I2cSlave::start(drivelink::aux_common::LinkSlave &slave, Wake &wake)
+core_os::Err I2cSlave::start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake)
 {
     m_slave = &slave;
     m_wake = &wake;
@@ -230,9 +231,9 @@ esp_err_t I2cSlave::start(drivelink::aux_common::LinkSlave &slave, Wake &wake)
         return err;
     }
     stageReply();
-    portENTER_CRITICAL(&m_lock);
+    m_lock.enter();
     configure();
-    portEXIT_CRITICAL(&m_lock);
+    m_lock.exit();
     return ESP_OK;
 }
 
@@ -240,9 +241,9 @@ I2cSlave::~I2cSlave()
 {
     // The interrupt before the controller and the pins.
     if (m_hw != nullptr) {
-        portENTER_CRITICAL(&m_lock);
+        m_lock.enter();
         i2c_ll_disable_intr_mask(m_hw, I2C_LL_INTR_MASK);
-        portEXIT_CRITICAL(&m_lock);
+        m_lock.exit();
     }
     if (m_intr != nullptr) {
         (void)esp_intr_free(m_intr);
@@ -268,7 +269,7 @@ void I2cSlave::reload(int64_t now_us)
         m_busy_timeouts.fetch_add(1, std::memory_order_relaxed);
     }
     stageReply();
-    portENTER_CRITICAL(&m_lock);
+    m_lock.enter();
     // The master read less than the whole reply (a partial read, or none):
     // what left the TX FIFO is what was written to it less what is still in it.
     const uint32_t in_fifo = m_hw->sr.txfifo_cnt;
@@ -283,7 +284,7 @@ void I2cSlave::reload(int64_t now_us)
     }
     configure();
     m_dirty = busy; // reload again at the next STOP, whoever it ends
-    portEXIT_CRITICAL(&m_lock);
+    m_lock.exit();
     m_reloads.fetch_add(1, std::memory_order_relaxed);
     m_reload_due = false;
     m_awaiting_stop = false;
@@ -293,11 +294,11 @@ void I2cSlave::service(int64_t now_us)
 {
     // The count is read with the request under the lock, so a request the
     // interrupt takes meanwhile is never handed over twice.
-    portENTER_CRITICAL(&m_lock);
+    m_lock.enter();
     const uint32_t rc = m_req_count.load(std::memory_order_relaxed);
     const bool fresh = rc != m_req_done;
     uint32_t len = 0;
-    I2cStartInput in;
+    drivelink::aux_common::I2cStartInput in;
     if (fresh) {
         m_req_done = rc;
         len = m_req_n;
@@ -306,7 +307,7 @@ void I2cSlave::service(int64_t now_us)
         in.have_first_byte = m_req_first_ok;
         in.match_us = m_req_t_match;
     }
-    portEXIT_CRITICAL(&m_lock);
+    m_lock.exit();
     if (fresh) {
         m_awaiting_stop = true;
         m_request_at = now_us;
@@ -316,11 +317,11 @@ void I2cSlave::service(int64_t now_us)
             m_exchanges.fetch_add(1, std::memory_order_relaxed);
             in.request_bytes = len;
             in.clock_hz = m_pins.clock_hz;
-            const I2cStart start = i2cExchangeStart(in);
+            const drivelink::aux_common::I2cStart start = drivelink::aux_common::i2cExchangeStart(in);
             if (!start.from_first_byte) {
                 m_start_fallbacks.fetch_add(1, std::memory_order_relaxed);
             }
-            m_slave->onTransfer({m_treq.data(), len}, linkTime(start.start_us), true, linkTime(now_us));
+            m_slave->onTransfer({m_treq.data(), len}, drivelink::aux_runtime::linkTime(start.start_us), true, drivelink::aux_runtime::linkTime(now_us));
         }
     }
     const uint32_t sc = m_stop_count.load(std::memory_order_acquire);

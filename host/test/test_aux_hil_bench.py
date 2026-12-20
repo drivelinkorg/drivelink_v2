@@ -106,7 +106,8 @@ class H723ArgsTest(unittest.TestCase):
                                  '--out', str(self.out), *extra])
 
     def refused(self, *extra):
-        with self.subTest(extra=extra), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+        with self.subTest(extra=extra), redirect_stderr(StringIO()), self.assertRaises(SystemExit), \
+                patch.object(PortSpec, 'resolve', return_value='COM7'):
             self.parse(*extra)
 
     def test_bare_case_takes_the_device_id_from_the_inventory(self):
@@ -135,6 +136,68 @@ class H723ArgsTest(unittest.TestCase):
         self.refused('--case', 'bare', '--board', 'main')
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             bench.parse_args(['--cli', 'cli', '--case', 'bare', '--out', str(self.out), '--i2c-hz', '100000'])
+
+    def declare_motor_roles(self, **pins):
+        """Uncomment the example's [boards.aux.motor_roles], with any pins replaced."""
+        text = self.inventory.read_text(encoding='utf-8')
+        start = text.index('# [boards.aux.motor_roles]')
+        commented = text[start:text.index('\n\n', start)]
+        lines = [line[2:].split('#')[0].rstrip() for line in commented.splitlines()]
+        lines = [next((f'{role} = "{pin}"' for role, pin in pins.items() if line.startswith(f'{role} ')), line)
+                 for line in lines if not any(line.startswith(f'{role} ') and pin is None
+                                              for role, pin in pins.items())]
+        self.inventory.write_text(text.replace(commented, '\n'.join(lines)), encoding='utf-8')
+
+    def test_motion_cases_need_the_declared_motor_roles(self):
+        settings = self.out.parent / 'motor.json'
+        settings.write_text('{}', encoding='utf-8')
+        self.refused('--case', 'closed-loop', '--transport', 'spi')
+        self.refused('--case', 'motor', '--transport', 'spi', '--motor-settings', str(settings))
+        self.declare_motor_roles()
+        with patch.object(PortSpec, 'resolve', return_value='COM7'):
+            args = self.parse('--case', 'closed-loop', '--transport', 'spi')
+            self.assertEqual(args.h723_motor_pins, dict(motor_pwm=0x30, motor_dir=0x31, encoder_a=0x47,
+                                                        encoder_b=0x48))
+            self.assertEqual(args.stack_bytes, 4096)
+            args = self.parse('--case', 'closed-loop', '--transport', 'i2c', '--i2c-hz', '100000',
+                              '--stack-bytes', '3072')
+            self.assertEqual((bench.loop_rate(args), args.stack_bytes), (50, 3072))
+            args = self.parse('--case', 'motor', '--transport', 'spi', '--motor-settings', str(settings))
+            self.assertEqual(args.h723_motor_pins['encoder_b'], 0x48)
+        # The I2C closed loop runs on the matched 100 kHz aux image; motor stays SPI only.
+        self.refused('--case', 'closed-loop', '--transport', 'i2c')
+        self.refused('--case', 'motor', '--transport', 'i2c', '--motor-settings', str(settings))
+
+    def test_motor_roles_are_refused_until_valid(self):
+        for pins in (dict(encoder_b=None), dict(motor_pwm='PE10'), dict(motor_dir='PB13'),
+                     dict(encoder_a='PD0'), dict(encoder_b='P9')):
+            with self.subTest(pins=pins):
+                self.inventory = h723_inventory(self.out.parent)
+                self.declare_motor_roles(**pins)
+                self.refused('--case', 'closed-loop', '--transport', 'spi')
+
+    def test_motion_reports_record_the_motor_roles_and_closed_pins(self):
+        self.declare_motor_roles()
+        with patch.object(PortSpec, 'resolve', return_value='COM7'):
+            args = self.parse('--case', 'closed-loop', '--transport', 'spi')
+        report = {}
+        with patch.object(bench, 'checkpoint') as checkpoint:
+            bench.verify_wiring(args, report)
+            self.assertIn('PD0 to aux GPIO1 PWM', report['wiring_confirmed'])
+            self.assertIn('PE8 to aux GPIO7 encoder B', report['wiring_confirmed'])
+            bench.confirm_closed_pins(args, report)
+        self.assertIn('PD0 (aux GPIO1)', checkpoint.call_args.args[0])
+        self.assertEqual(report['closed_pins_low'],
+                         'PD0 (aux GPIO1), PD1 (aux GPIO2), PE7 (aux GPIO6), PE8 (aux GPIO7)')
+        with patch.object(bench, 'BenchLock'), patch.object(bench, 'require_recovered'), \
+                patch.object(bench, 'resource_lock_path'), \
+                patch.object(PortSpec, 'resolve', return_value='COM7'), \
+                patch.object(bench, 'run', side_effect=bench.Pending('stop')), redirect_stdout(StringIO()):
+            self.assertEqual(bench.main(['--cli', 'cli', '--main', 'h723', '--inventory', str(self.inventory),
+                                         '--out', str(self.out), '--case', 'closed-loop', '--transport', 'spi']),
+                             2)
+        self.assertEqual(bench.read_json(self.out / 'report.json')['motor_roles'],
+                         dict(motor_pwm='PD0', motor_dir='PD1', encoder_a='PE7', encoder_b='PE8'))
 
     def test_s3_defaults_stay(self):
         args = bench.parse_args(['--cli', 'cli', '--case', 'bare', '--out', str(self.out)])

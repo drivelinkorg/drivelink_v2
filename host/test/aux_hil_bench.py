@@ -1,6 +1,7 @@
 """Phase 7 two-devkit aux bench, with the S3 or (M11) the H723 as main. See docs/bench.md before connecting outputs."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 import json
@@ -11,6 +12,7 @@ import subprocess
 import sys
 from threading import Event
 import time
+import tomllib
 
 from aux_bus_bench import I2C, SPI, assignments, run as bare_board
 from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LINK_LOST, MOTOR,
@@ -33,7 +35,12 @@ S3_ENDPOINT, S3_DEVICE_ID, S3_AUX_CONSOLE = 'serial://COM3', '1cdbd446ff38', 'CO
 H723_SPI_HZ = 10_000_000
 H723_I2C_RATES = {400_000: 100, 100_000: 50}
 H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss', 'request-cut', 'watchdog',
-                        'sda-held', 'sda-release', 'scl-held', 'i2c-abort'})
+                        'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'closed-loop', 'motor'})
+# The aux's motor PWM and DIR and its encoder A/B (D-10, Phase 9b), wired to H723 pins declared in
+# `[boards.aux.motor_roles]`; the H723 never drives them. closed-loop and motor are refused until declared.
+H723_MOTOR_WIRING = (('motor_pwm', 'GPIO1 PWM'), ('motor_dir', 'GPIO2 DIR'),
+                     ('encoder_a', 'GPIO6 encoder A'), ('encoder_b', 'GPIO7 encoder B'))
+H723_MOTOR_CASES = frozenset({'closed-loop', 'motor'})
 H723_WIRING = (('aux_cs0', 'GPIO10 CS'), ('aux_mosi', 'GPIO11 MOSI'), ('aux_sclk', 'GPIO12 SCLK'),
                ('aux_miso', 'GPIO13 MISO'), ('aux_sda', 'GPIO4 SDA'), ('aux_scl', 'GPIO5 SCL'), ('aux_nrst', 'EN'))
 CASES = ('bare', 'steady', 'closed-loop', 'hello', 'reset', 'reject', 'motor', 'servo', 'link-loss',
@@ -81,6 +88,31 @@ def h723_buses(inventory, i2c_hz):
         'i2c': dict(unit=i2c_unit, sda=pins['aux_sda'], scl=pins['aux_scl'], clock_hz=i2c_hz),
     }
     return buses, pins
+
+
+def h723_motor_pins(inventory):
+    """`[boards.aux.motor_roles]` as `hwcaps` codes: every role, on distinct H723 pins that are not the
+    board's own and not in the harness's other tables."""
+    ctx = 'boards.aux.motor_roles'
+    data = tomllib.loads(Path(inventory.path).read_text(encoding='utf-8'))
+    raw = data.get('boards', {}).get('aux', {}).get('motor_roles')
+    roles = [role for role, _ in H723_MOTOR_WIRING]
+    if not isinstance(raw, dict) or set(raw) != set(roles):
+        raise RuntimeError(f'declare the wired aux motor harness: {ctx} needs {", ".join(roles)}')
+    harness = inventory.harness
+    taken = {*harness.unconnected, *harness.roles.values(), *harness.fixture_roles.values(),
+             *harness.aux_roles.values()}
+    pins = {}
+    for role in roles:
+        pin = raw[role]
+        if not isinstance(pin, str) or not h723_pins.PIN_RE.fullmatch(pin):
+            raise RuntimeError(f'{ctx}.{role}: invalid STM32 pin {pin!r}')
+        if pin in h723_pins.BOARD_PINS:
+            raise RuntimeError(f'{ctx}.{role}: {pin} is wired on the WeAct board')
+        if h723_pins.code(pin) in taken or h723_pins.code(pin) in pins.values():
+            raise RuntimeError(f'{ctx}.{role}: {pin} is already declared in the inventory')
+        pins[role] = h723_pins.code(pin)
+    return pins
 
 
 class Pending(RuntimeError):
@@ -784,10 +816,21 @@ def verify_wiring(args, report):
     pins = '10 CS, 11 MOSI, 12 SCLK, 13 MISO, 4 SDA, 5 SCL, and GND'
     if getattr(args, 'main', 's3') == 'h723':
         pins = ', '.join(f'{h723_pins.name(args.h723_pins[role])} to aux {aux}' for role, aux in H723_WIRING)
+        if args.case in H723_MOTOR_CASES:
+            pins += ', ' + ', '.join(f'{h723_pins.name(args.h723_motor_pins[role])} to aux {aux}'
+                                     for role, aux in H723_MOTOR_WIRING)
         pins += ', the 2 kohm pull-ups on SDA and SCL to 3V3, and GND'
     checkpoint(f'With boards unpowered, confirm end-to-end continuity in both directions and '
                f'no cross-shorts for {pins}. Confirm the verified fixture pin map and safe supply state')
     report['wiring_confirmed'] = pins
+
+
+def confirm_closed_pins(args, report):
+    """After the layout is restored the aux has closed its channels: their pins read low (pull-down, D-11)."""
+    pins = ', '.join(f'{h723_pins.name(args.h723_motor_pins[role])} (aux {aux.split()[0]})'
+                     for role, aux in H723_MOTOR_WIRING)
+    checkpoint(f'With the channels closed, confirm with a meter that {pins} read low')
+    report['closed_pins_low'] = pins
 
 
 def main_device(args):
@@ -869,6 +912,8 @@ def run(args, report):
         report['aux_stats'] = (parse_console(aux_log.read_text(encoding='utf-8', errors='replace')) if closed else
                                console_sample(args.aux_console, args.out / 'aux-console.log'))
         report['device_checks_complete'] = True
+    if h723 and args.case in H723_MOTOR_CASES:
+        confirm_closed_pins(args, report)
     measure_waveform(args, report)
 
 
@@ -888,12 +933,16 @@ def h723_args(parser, args):
         parser.error(f'{args.board} is not an H723 board in {args.inventory}')
     args.inventory = inventory
     args.device_id = inventory.main.device_id
-    args.aux_console = inventory.aux.console.resolve() if inventory.aux and args.case not in (None, 'bare') else None
     if args.case not in (None, 'bare'):
         try:
             args.h723_buses, args.h723_pins = h723_buses(inventory, args.i2c_hz)
+            if args.case in H723_MOTOR_CASES:
+                args.h723_motor_pins = h723_motor_pins(inventory)
         except RuntimeError as error:
             parser.error(str(error))
+    if args.case == 'closed-loop' and args.transport == 'i2c' and args.i2c_hz != 100_000:
+        parser.error('--main h723 runs closed-loop on I2C at --i2c-hz 100000, with the i2c_100khz aux image')
+    args.aux_console = inventory.aux.console.resolve() if inventory.aux and args.case not in (None, 'bare') else None
 
 
 def parse_args(argv=None):
@@ -1012,6 +1061,8 @@ def main(argv=None):
     if args.main == 'h723':
         report.update(main='h723', board=args.inventory.main.name, inventory_sha=args.inventory.sha256,
                       i2c_hz=args.i2c_hz if args.transport == 'i2c' else None)
+        if args.case in H723_MOTOR_CASES:
+            report['motor_roles'] = {role: h723_pins.name(pin) for role, pin in args.h723_motor_pins.items()}
     path = args.out / 'report.json'
     write_json(path, report)
     try:

@@ -23,6 +23,13 @@ contract is [docs/protocol/aux-link.md](../docs/protocol/aux-link.md).
   Ask before changing one.
 - Tests live in `test/native/` (the `aux-native` check). New common sources
   join `common/CMakeLists.txt`, new tests `test/native/CMakeLists.txt`.
+- `runtime/` is target-shared but not pure: FreeRTOS, `rtos_util` and
+  `core_os::nowUs()` are allowed, and it follows the same real-time rules as
+  the S3 target below. Everything platform-specific (wake timer, critical
+  section, task watchdog, line sink, interrupt attribute, `BoardIo`) goes
+  through its adapters ([runtime README](runtime/README.md)): no IDF or
+  STM32 HAL header outside `runtime/idf/` and the targets. Its pure parts
+  (the stats formatter, the schedule, the seam Hal) stay testable natively.
 - The S3 target (`targets/esp32s3/`, the `aux-s3` check) follows the
   firmware's real-time rules ([firmware/CLAUDE.md](../firmware/CLAUDE.md)):
   no heap, logging or blocking per exchange or in interrupts (channel opens
