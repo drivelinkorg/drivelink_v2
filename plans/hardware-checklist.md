@@ -461,6 +461,19 @@ or injected faults. Keep the raw digital traces and measured resolution.
 | I2C recovery waveforms | Capture SDA held, SDA released during clear, SCL held, and an abort with both lines high. Verify bounded waits, at most nine clear clocks, STOP when the lines permit it, and resumed cyclic traffic. Record clear/reopen counts and recovery times. |
 | Malformed peer reply | With each strap, show a malformed completed reply and a healthy reply in the same recreation window. Verify the healthy reply suppresses reopens and retains cyclic traffic. |
 
+The F411 aux on I2C (aux_controller D-21): Phase 9d ran the F411's I2C
+`steady`, the four recovery cases, the straps without the malformed part
+and two aux on one bus. These wait for the fixture, with the F411 at 0x30
+on the H723's I2C1 (`aux_hil_bench.py --main h723 --transport i2c`, the
+F411 I2C image matching `--i2c-hz`):
+
+| Check | Pass evidence |
+|---|---|
+| F411 I2C link timing | `hello`, `reset`, `watchdog` and `link-loss` with the criteria of the S3 rows above: HELLO duration, the last valid request to safe outputs and the watchdog flag, the servo's stop or park. |
+| F411 I2C closed loop, disarmed | `closed-loop` at `--i2c-hz 100000` on the `i2c_100khz` image, as the [Phase 8c follow-up](#closed-loop-disarmed-follow-up-phase-8c) asks of the S3, with the F411's console timing. |
+| Malformed peer reply at each F411 strap | As the row above, at 0x30, 0x31, 0x32 and 0x33 (`peer` with its malformed part). |
+| Mid-reply cut on the shared bus | With the F411 and the S3 on one bus (`pair`), cut a read part-way with the fixture. The F411's `partial` grows, its next reply starts at its first byte, both nodes return to clean cyclic and the other node loses no cycles. |
+
 ### M2b relocated bus backends
 
 **Status.** Deferred. The [M2b validation](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m2b.md#validation)

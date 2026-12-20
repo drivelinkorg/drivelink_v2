@@ -1,16 +1,17 @@
 # STM32F411 aux target (WeAct Black Pill)
 
 The F411 aux controller ([design](../../../plans/aux_controller/design.md);
-Phases 9a and 9c): a FreeRTOS image on the [shared STM32 platform](../../../firmware/platforms/stm32/README.md)
+Phases 9a, 9c and 9d): a FreeRTOS image on the [shared STM32 platform](../../../firmware/platforms/stm32/README.md)
 for the WeAct Black Pill (STM32F411CEU6, 25 MHz crystal). It brings up the
 clocks, the TIM5 microsecond clock and timer service, the IWDG and the shared
-USB CDC, and runs the aux link over SPI2 on the shared
+USB CDC, and runs the aux link over SPI2 or I2C2 on the shared
 [runtime](../../runtime/README.md): `LinkSlave` with the seam `Hal` over the
-platform's `module_adapters`, the [SPI v1 slave](../../../firmware/platforms/stm32/spi_v1_slave/README.md),
-the link and stats tasks, and the 9a console task. The image is the SPI
-board (`blackpillSpi()`); the I2C board's image comes in Phase 9d. The
-`aux-f411` check builds it with zero warnings; `aux-native` tests its pure
-parts. Build and flash commands:
+platform's `module_adapters`, the [SPI v1 slave](../../../firmware/platforms/stm32/spi_v1_slave/README.md)
+or the [I2C v1 target](../../../firmware/platforms/stm32/i2c_v1_slave/README.md),
+the link and stats tasks, and the 9a console task. Each image runs one
+board, chosen when it is built (D-20, [below](#the-images)). The
+`aux-f411` check builds every image with zero warnings; `aux-native` tests
+its pure parts. Build and flash commands:
 [development guide](../../../docs/development.md); the bench board:
 [bench](../../../docs/bench.md).
 
@@ -19,8 +20,8 @@ parts. Build and flash commands:
 | Path | What |
 |---|---|
 | `include/aux_f411/` | Pure headers, built natively too: `clock_plan.hpp` (the PLL, bus dividers, voltage scale and flash wait states, checked at compile time with the H723's shared checks in `stm32_boot/clock_plan_checks.hpp`), `dfu_serial.hpp` (the serial ROM DFU reports, from the UID), `session_seed.hpp` (the session id's noise mix, D-13) and `f411_board.hpp` (`F411Board`: the common `Board` plus the SPI and I2C pins) |
-| `boards/` | `blackpill.hpp`: `blackpillSpi()` (SPI2 on PB12-PB15, node id 0) and `blackpillI2c()` (I2C2 on PB10/PB3, 0x30 plus straps PB0/PB1, D-14), both with the driver enable on PA10 and the limits the STM32 TIM driver serves; pure, tested in `aux-native` against the generated hwcaps boards |
-| `src/` | `startup.s` (vector table and reset), `main.cpp` (the wiring, identity and console), `clocks.cpp` (applies the clock plan), `device_identity.cpp`, `faults.cpp`, `f411_board_io.cpp` (`F411BoardIo`: the driver enable, straps, pin release and refused-open line), `spi_transport.cpp` (the runtime's `Transport` over the SPI v1 slave, and SPI2's vectors), `session_noise.cpp` (the ADC noise for the session id) |
+| `boards/` | `blackpill.hpp`: `blackpillSpi()` (SPI2 on PB12-PB15, node id 0), `blackpillI2c(clock_hz)` (I2C2 on PB10/PB3, 0x30 plus straps PB0/PB1, D-14) and `boardFor()` (the image's board, D-20), all with the driver enable on PA10 and the limits the STM32 TIM driver serves; pure, tested in `aux-native` against the generated hwcaps boards |
+| `src/` | `startup.s` (vector table and reset), `main.cpp` (the wiring, identity and console), `clocks.cpp` (applies the clock plan), `device_identity.cpp`, `faults.cpp`, `f411_board_io.cpp` (`F411BoardIo`: the driver enable, straps, pin release and refused-open line), `spi_transport.cpp` (the runtime's `Transport` over the SPI v1 slave, and SPI2's vectors), `i2c_transport.cpp` (the same over the I2C v1 target, and I2C2's vectors), `transport_glue.hpp` (what the two share: the driver a vector serves, and the counters' names), `session_noise.cpp` (the ADC noise for the session id) |
 | `config/` | `stm32_device.h`, `FreeRTOSConfig.h` and `tusb_config.h` (each includes the platform's shared config in `firmware/platforms/stm32/config/`), `usb_identity.h` |
 | `memory_map.json` | The app region (all 512 KB of flash from `0x08000000`), the 128 KB SRAM and the main stack; CMake checks it and generates `stm32f411_memory.ld` |
 | `linker/` | `stm32f411_memory.ld.in` (the generated memory regions) and `app.ld` |
@@ -29,7 +30,8 @@ parts. Build and flash commands:
 The build adds `protocol/`, `hwcaps/`, `aux_controller/common/` and
 `runtime/` (with its STM32 adapters), the platform's `boot/`, `usb/`,
 `gpio/`, `iwdg/`, `tim/` (with `tim_units_f411.cpp`), `module_adapters/`,
-`spi_v1_slave/` (with `units_f411.cpp`) and `core_os/` (`memory.cpp`,
+`slave_buffers/`, the image's link driver (`spi_v1_slave/` or `i2c_v1_slave/`, each with
+its `units_f411.cpp`) and `core_os/` (`memory.cpp`,
 `syscalls.cpp`), the `link` and `rtos_util` components, and the vendored F4
 CMSIS, LL RCC, FreeRTOS and tinyusb. Since 9c the image links `tim/` and
 `module_adapters/`: the channels run on them.
@@ -55,7 +57,8 @@ last session id across resets.
 
 The board enumerates as a CDC device, `0x1209:0x000F` ("DriveLink WeAct
 BlackPill STM32F411"; the H723 is `0x1209:0x0010`). On each USB connection and whenever a host opens the port (DTR rising) it
-sends the identity line and the boot line, then any start-up error the link
+sends the identity line and the boot line (an I2C image adds `i2c_hz=`,
+the clock its exchange starts assume, D-20), then any start-up error the link
 had; tinyusb keeps them until a host reads them. Then a heartbeat line a
 second, and the runtime's three stats lines every 5 s
 ([stats.hpp](../../runtime/include/drivelink/aux_runtime/stats.hpp)):
@@ -67,6 +70,13 @@ heartbeat up_ms=4000 heap_free=... stack_free console=... usb_cdc=... timer_serv
 aux link: cyc_good=... crc=... header=... ... wakes=... max_service_us=...
 aux control: ticks=... missed=... max_lateness_us=... timer_errors=...
 aux driver: transfers=... nss_falls=... not_armed=... rx_overrun=... dma_err=... spi_err=... no_edge=... reply_busy=... hal_write_err=... hal_open_fail=... stack_free link=... stats=...
+```
+
+On an I2C image the boot and driver lines read:
+
+```
+aux boot board=blackpill-i2c transport=i2c node_id=0x30 straps=0x0 i2c_hz=400000 session=0x1a2b version=0.3.2 build_id=01234567 link=started
+aux driver: requests=... partial=... rx_overflow=... rx_overrun=... bus_release=... berr=... arlo=... ovr=... resets=... start_fallback=... reply_busy=... hal_write_err=... hal_open_fail=... stack_free link=... stats=...
 ```
 
 `link=` is `started`, `board_check_failed` (the board file failed
@@ -84,11 +94,15 @@ overflow or failed allocation resets the MCU.
 
 ## The aux link
 
-- **Pins.** SPI2 on PB12 (NSS), PB13 (SCK), PB14 (MISO), PB15 (MOSI), AF5,
-  mode 0, node id 0; the driver enable on PA10 (high enables, driven low at
-  boot; the motor driver board needs a pull-down on it, design §6.2). PB0,
-  PB1 (the I2C board's straps), PB10 and PB3 (the I2C board's bus) stay
-  reserved. Channels take the module pins of
+- **Pins.** The SPI image: SPI2 on PB12 (NSS), PB13 (SCK), PB14 (MISO),
+  PB15 (MOSI), AF5, mode 0, node id 0. The I2C images: I2C2 on PB10 (SCL,
+  AF4) and PB3 (SDA, AF9), open-drain with no pull (the bus has its
+  pull-ups), at 0x30 plus the straps PB0 (+1) and PB1 (+2), read once at
+  boot with their pull-downs and then left analog (D-14; a jumper to 3V3
+  sets one, with the power off). Each image
+  keeps the other's pins reserved. Both: the driver enable on PA10 (high
+  enables, driven low at boot; the motor driver board needs a pull-down on
+  it, design §6.2). Channels take the module pins of
   [the board table](../../../docs/boards/weact_blackpill_f411_aux_spi.md)
   on the timers CONFIGURE resolved; TIM5 is the system clock.
 - **Identity (HELLO).** The repo version, the first four bytes of the ELF
@@ -104,6 +118,45 @@ overflow or failed allocation resets the MCU.
   when the link does not start, the console task does. So a hung link task
   resets the board within about a second (1 s at the fastest LSI, up to
   about 2.8 s at the slowest), and every output returns to its reset state.
+
+## The images
+
+`DRIVELINK_F411_LINK` (a CMake cache value) picks the board (D-20): `spi`
+(the default, in `build/`), `i2c` (400 kHz, in `build/i2c/`) or
+`i2c_100khz` (100 kHz, in `build/i2c-100khz/`). The presets `f411`,
+`f411-i2c` and `f411-i2c-100khz` set it; `bench_fw.py f411 --image` builds
+and flashes one. The normal `build/` refuses an I2C link, and the hang
+image (below) is SPI only. The stamp beside the binary names the link, so
+`bench_fw.py` refuses to flash an image other than the one asked for.
+
+On I2C (design §5.7, D-18, D-19):
+
+- **The exchange start.** The transport takes the time of the request's
+  first byte and of the read-address match and hands
+  `aux_common::i2cExchangeStart()` the image's clock, as the S3 aux does. A
+  start it cannot place falls back to the match and counts
+  `start_fallback`. So DriveLink's `bus.i2c` must run at the image's clock:
+  `i2c_hz=` in the boot line says which.
+- **Every transfer ends in a reset.** The target resets I2C2 through SWRST
+  at the end of every transfer addressed to it (the NACK of the read's last
+  byte, a STOP, or a bus error), so the next read starts at the newest
+  reply's first byte whatever the last one did. `resets` grows by one per
+  exchange.
+- **Stuck bus.** The link task's every wake (1 kHz) checks the bus: BUSY
+  with no byte moving, or SCL low, for 20 ms resets the unit and lets go of
+  SDA (`bus_release`).
+- **Clock stretching** only from the read-address match until the reply's
+  first byte is in DR; a read longer than the reply gets zeros.
+- **Counters.** `requests` (requests handed to the link), `partial` (reads
+  that took fewer bytes than the reply), `rx_overflow`, `rx_overrun`,
+  `bus_release`, `berr`, `arlo`, `ovr`, `resets`, then the transport's
+  `start_fallback` and `reply_busy` (a reply that found both TX buffers
+  busy). On a clean bus only `requests` and `resets` grow; the bench's
+  `steady` on I2C fails if `partial`, `rx_overflow`, `rx_overrun`,
+  `bus_release`, `berr`, `arlo`, `ovr` or `start_fallback` grow.
+- **Flashing on the bus.** The ROM bootloader is also an I2C2 target on
+  PB10/PB3, at 0x39 (AN2606); the straps never reach it. Flash with the
+  main's aux buses idle ([bench](../../../docs/bench.md#stm32f411-aux-black-pill)).
 
 ## Watchdog and bench mode
 
@@ -126,7 +179,10 @@ IWDG reset (9a's B1).
 - No allocation, logging or blocking per exchange or in an interrupt; the
   `Hal`'s channel opens and closes at START are the exception, as on the S3.
 - Pins at boot: PC13 (the LED), PA11/PA12 (USB), PA10 (the driver enable,
-  low), and SPI2's four pins. The KEY on PA0, BOOT1 on PB2 and every
+  low), and the link's pins: SPI2's four, or on I2C PB10/PB3 (with the unit
+  off, its address not acknowledged, until the link commits its first
+  reply) and the straps PB0/PB1 (read once with their pull-downs, then
+  back to analog). The KEY on PA0, BOOT1 on PB2 and every
   channel pin stay at reset.
 - Its pure parts stay in `include/aux_f411/` so `aux-native` tests them.
 - No family `#ifdef` in shared sources: what is F4-only lives here or in the

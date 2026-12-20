@@ -655,8 +655,8 @@ so identical boards can share one bus without separate builds. DriveLink's
 
 **I2C**
 
-- DriveLink is master at **400 kHz** (Fast mode). The F411 has, as far as we
-  know, no Fast-mode Plus I2C (to verify), so 400 kHz is the design target;
+- DriveLink is master at **400 kHz** (Fast mode). The F411 has no
+  Fast-mode Plus I2C (DS10314, RM0383; Phase 9d), so 400 kHz is the design target;
   S3-only buses may run faster, and the budget check uses the real clock.
 - One exchange = write the request, repeated start, read the reply; in a
   tick with a mailbox exchange the mailbox request follows the command in
@@ -717,7 +717,7 @@ so identical boards can share one bus without separate builds. DriveLink's
   mind; the I2C pins must also be the ROM bootloader's I2C pins for recovery
   (§8, AN2606). It uses **I2C2 on PB10 (SCL) / PB3 (SDA)** (D-4): I2C1's
   PB6/PB7 are TIM4's only encoder pair and I2C3's PA8 is TIM1 CH1. PB3 is
-  JTDO at reset (to verify high-Z, RM0383, Phase 9d). Clock stretching
+  JTDO at reset (AF0, no pull, RM0383; Phase 9d) until the link takes it. Clock stretching
   stays on: it holds SCL only while its interrupt clears the address match
   and loads the reply's first byte, or when an interrupt is late, and sends
   zeros past the reply. At the end of every transfer addressed to it (the
