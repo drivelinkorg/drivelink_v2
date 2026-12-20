@@ -288,6 +288,7 @@ add_library(drivelink_h723_modules STATIC
     "${_components}/mod_imu_i2c/src/bno055/driver.cpp"
     "${_components}/mod_imu_i2c/src/bno055/model.cpp"
     "${_components}/mod_imu_i2c/src/mpu6050/config.cpp"
+    "${_components}/mod_imu_i2c/src/mpu6050/driver.cpp"
     "${_components}/mod_bus/src/bus_spi.cpp"
     "${_components}/mod_bus/src/bus_i2c.cpp"
     "${_components}/mod_bus/src/i2c_register_client.cpp"
