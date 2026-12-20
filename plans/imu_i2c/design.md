@@ -125,8 +125,9 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   - strict WHO_AM_I = 0x68 (D-12). Otherwise `InitFailed` at the identity
     stage, with the value read in arg1;
   - wake with the PLL on the gyro X reference;
-  - write range, DLPF and divider from the params, then read them back.
-    A mismatch fails at the config stage.
+  - write range, DLPF and divider from the params, enable the Data Ready
+    interrupt (INT_ENABLE = 0x01, D-38), then read them back. A mismatch
+    fails at the config stage.
 - **One transfer per regular tick** (D-24), as `I2cRegisters` requires
   until D-17 lands in I7.
 - **Each tick:**
@@ -147,7 +148,7 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   - the tick then reinitializes as a state machine, one register write per
     tick, with no sleeps;
   - the steps are reset, 100 ms, wake with PLL X, a 4-byte config write,
-    readback, and a 50 ms settle; samples stay invalid until the settle,
+    the Data Ready enable (D-38), readback, and a 50 ms settle; samples stay invalid until the settle,
     measured on `nowUs` timestamps, has passed, and a failed attempt
     retries after 1 s;
   - `Reinit` counts each attempt, and `Stalled` latches while no fresh
@@ -234,17 +235,39 @@ third-party course PDF
 the TDK copies returned HTTP 503. I3 rechecks them against the latest
 revisions.
 
-**To verify** (workflow.md, Facts to check), against the latest revisions
-PS rev 3.4 and RM rev 4.2:
-- accel ±2/4/8/16 g at 16384/8192/4096/2048 LSB/g;
-- temperature = TEMP_OUT/340 + 36.53 °C;
-- sample rate = gyro output rate / (1 + SMPLRT_DIV), with the gyro at 8 kHz
-  with the DLPF off and 1 kHz with it on;
-- the DLPF table;
-- a 1024-byte FIFO;
-- gyro start-up time;
-- whether reading INT_STATUS clears DATA_RDY;
-- the self-test limits.
+**Checked in I3** (workflow.md, Facts to check, and phase-i3.md step 0).
+TDK's own copies can't be fetched from the cloud session. PS rev 3.4 was
+read from a third-party copy
+([mikrocontroller.net](https://www.mikrocontroller.net/attachment/236856/MPU-6050.pdf),
+PS-MPU-6000A-00 rev 3.4, 08/19/2013). No copy of RM rev 4.2 could be
+fetched; the register rows below come from RM rev 4.0
+([parallax copy](https://forums.parallax.com/uploads/attachments/65170/100077.pdf),
+RM-MPU-6000A-00 rev 4.0, 03/09/2012), with rev 3.2 for one sentence.
+
+| Fact | Source |
+|---|---|
+| Accel ±2/4/8/16 g at 16384/8192/4096/2048 LSB/g | PS 3.4 §6.2; RM 4.0 §4.18 (Registers 59–64) |
+| Gyro ±250/500/1000/2000 °/s (FS_SEL 0–3), AFS_SEL 0–3 = ±2/4/8/16 g | RM 4.0 §4.4, §4.5 |
+| Temperature °C = TEMP_OUT/340 + 36.53 (340 LSB/°C, −521 LSB at 35 °C) | RM 4.0 §4.19 (Registers 65–66); PS 3.4 §6.3 |
+| Sample rate = gyro output rate / (1 + SMPLRT_DIV); gyro output 8 kHz with DLPF_CFG 0 or 7, 1 kHz otherwise; accel output 1 kHz | RM 4.0 §4.2 (Register 25); PS 3.4 §6.6 |
+| DLPF (DLPF_CFG 0–6): accel 260/184/94/44/21/10/5 Hz, delay 0/2.0/3.0/4.9/8.5/13.8/19.0 ms; gyro 256/188/98/42/20/10/5 Hz, delay 0.98/1.9/2.8/4.8/8.3/13.4/18.6 ms; 7 reserved (8 kHz) | RM 4.0 §4.3 (Register 26) |
+| 1024-byte FIFO | PS 3.4 §7.17 |
+| Gyro start-up: ZRO settles to ±1 °/s of final within 30 ms from power-on (DLPF_CFG 0); no figure from sleep | PS 3.4 §6.1 |
+| INT_STATUS bits clear only when INT_STATUS is read while INT_RD_CLEAR = 0; reset value 0x00 | RM 4.0 §4.15 (Register 55), §3 |
+| DATA_RDY_INT "sets to 1 when a Data Ready interrupt is generated" and clears after INT_STATUS is read; DATA_RDY_EN "enables the Data Ready interrupt, which occurs each time a write operation to all of the sensor registers has been completed" | RM 4.0 §4.16, §4.17 (Registers 56, 58); RM 3.2 §4.22 |
+| A burst read of the sensor registers reads one sampling instant | RM 4.0 §4.18–§4.20 |
+| DEVICE_RESET resets every register to its default and clears itself when the reset is done; registers reset to 0x00 except PWR_MGMT_1 0x40 (sleep) and WHO_AM_I 0x68 | RM 4.0 §4.30 (Register 107), §3 |
+| A gyro PLL clock is "highly recommended" over the internal oscillator (CLKSEL 1 = PLL with X gyro) | RM 4.0 §4.30 |
+| Burst writes auto-increment the register address | PS 3.4 §9.3 |
+| Self-test response: −14 % to +14 % relative to factory trim, gyro and accel | PS 3.4 §6.1, §6.2 |
+| Axes of sensitivity and polarity of rotation: a figure with the pin 1 mark, no text | PS 3.4 §7.1, §11.1 |
+
+**Left unchecked in I3:**
+- the 100 ms wait after DEVICE_RESET: rev 4.0 gives no time (the bit
+  clears itself when done); rev 4.2 couldn't be fetched;
+- the axes figure, which the text copy can't show: B0 checks it against
+  the breakout's silkscreen and a tilt at rest;
+- any rev 4.2 change to the rows above.
 
 ## 8. Simulation and the mock (D-5, D-23)
 

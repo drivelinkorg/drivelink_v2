@@ -1,10 +1,11 @@
 # I3 — MPU6050 model (MVP)
 
 The plan for phase I3 of [IMU I2C](roadmap.md#i3--mpu6050-model-mvp),
-agreed on 2026-12-20. Progress, results and the handoff are in the PR
+agreed on 2026-12-20, with D-38 (the Data Ready enable) added in step 0.
+Progress, results and the handoff are in the PR
 description. It implements design §2 (the `mpu6050` value and its items),
 §4 (the model), §5 (one point sample per tick) and §9 (ROS) with D-4, D-8,
-D-9, D-12, D-14 to D-16, D-18, D-19, D-24 and D-31 to D-37.
+D-9, D-12, D-14 to D-16, D-18, D-19, D-24 and D-31 to D-38.
 
 **Goal:** `imu.i2c` with `model: mpu6050` runs a real MPU6050 at 0x68 or
 0x69, from our own register driver. It publishes `accel.*`, `gyro.*` and
@@ -149,9 +150,11 @@ and `host/ros/drivelink_hardware/CLAUDE.md`.
         a bus error, fails stage 5 with the value read (0 on a bus error)
         in arg1;
      3. wake with PLL X (PWR_MGMT_1 = 0x01);
-     4. burst-write 0x19–0x1C;
-     5. read back 0x19–0x1C and PWR_MGMT_1. A mismatch fails stage 6
-        with `esp_err` -1, and a bus error fails stage 6 with that error.
+     4. burst-write 0x19–0x1C, then INT_ENABLE = 0x01 (DATA_RDY_EN,
+        D-38);
+     5. read back 0x19–0x1C, PWR_MGMT_1 and INT_ENABLE. A mismatch fails
+        stage 6 with `esp_err` -1, and a bus error fails stage 6 with that
+        error.
    - Decoding the 15-byte burst from 0x3A (INT_STATUS, then accel, temp
      and gyro, big-endian):
      - DATA_RDY is INT_STATUS bit 0;
@@ -170,9 +173,9 @@ and `host/ros/drivelink_hardware/CLAUDE.md`.
 4. **Register model for tests**
    (`firmware/test/native/tests/fake_mpu6050.hpp/.cpp`).
    - It implements the register map the driver uses, with a reset back to
-     sleep (0x40), auto-increment and DATA_RDY. DATA_RDY is set at the
-     configured output rate in simulated time and cleared by reading
-     INT_STATUS.
+     sleep (0x40), auto-increment and DATA_RDY. While DATA_RDY_EN is on
+     (D-38), DATA_RDY is set at the configured output rate in simulated
+     time, and reading INT_STATUS clears it.
    - Fault hooks:
      - NACK and timeout on the next N transfers;
      - a wrong WHO_AM_I;
@@ -218,8 +221,9 @@ and `host/ros/drivelink_hardware/CLAUDE.md`.
      2. wait 100 ms;
      3. wake with PLL X;
      4. a 4-byte config burst write;
-     5. a readback of 0x19–0x1C;
-     6. a 50 ms settle. Each wait is measured on `now_us`.
+     5. INT_ENABLE = 0x01 (DATA_RDY_EN, D-38);
+     6. a readback of 0x19–0x1C;
+     7. a 50 ms settle. Each wait is measured on `now_us`.
 
      Every tick until the settle ends returns `NotReady`. The first
      `Fresh` sample after that clears `Stalled`. A failed transfer or
