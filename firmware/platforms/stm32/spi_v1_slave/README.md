@@ -1,0 +1,91 @@
+# STM32 SPI v1 slave
+
+`stm32_spi_slave` runs the older STM32 SPI IP (the F1/F2/F4/F7/L1 "v1" SPI:
+CR1, CR2, SR, DR) as a full-duplex DMA slave with hardware NSS, on the F2,
+F4 and F7 DMA controllers' streams. The F411 aux runs its link on it (SPI2,
+aux_controller D-15); the H7's SPI is another IP ([`spi_h7/`](../spi_h7/README.md)).
+It knows nothing of the aux link: the caller gives it reply bytes and takes
+received frames.
+
+## Parts
+
+- `slave_buffers` (`include/stm32_spi_slave/slave_buffers.hpp`) is pure,
+  with native tests: who owns each of the two TX and two RX buffers (in
+  flight, ready, being written, handed to the task, taken), and `fillTx()`,
+  which copies a reply and zero-fills the buffer to the length both streams
+  run.
+- `slave` (`include/stm32_spi_slave/slave.hpp`) is the register driver.
+- The unit table (`src/units_<line>.cpp`) gives each SPI unit's register
+  base, its fixed DMA streams and channel, its RCC enable and reset bit, its
+  interrupts, and the EXTI and SYSCFG bases. The target names the file in
+  `DRIVELINK_STM32_SPI_SLAVE_UNITS`; the F411 uses `units_f411.cpp` (SPI2
+  on DMA1 stream 3 RX and stream 4 TX, channel 0). It checks the stream
+  addresses and RCC bits against CMSIS at compile time.
+
+## An exchange
+
+The master's NSS edges drive everything; NSS is also an EXTI input on both
+edges (the pin's input stage stays on in AF mode).
+
+- **Armed:** SPI reset, 8-bit, slave, the board's mode, hardware NSS. The RX
+  stream (peripheral to memory) and the TX stream (memory to peripheral)
+  run the length of the TX buffer they send, direct mode, very high
+  priority, transfer and direct-mode error interrupts on. RM0383's order:
+  RXDMAEN, both streams on, TXDMAEN (TXE pulls the first byte into DR at
+  once), SPE. So the first byte is in DR before NSS can fall.
+- **NSS falls:** the timestamp goes into a 16-entry ring (`copyFalls()`),
+  for the caller's exchange-start match. With nothing armed (no reply yet,
+  or the re-arm still running) the frame is lost and counted `not_armed`.
+- **NSS rises:** SPE off, both streams off, the received length from the RX
+  stream's NDTR, the SPI reset through RCC (nothing carries over: no half
+  byte, flag or queued byte), both streams' flags cleared, the finished RX
+  buffer handed to the task, and the SPI armed again with the newest ready
+  reply (or the same one again). A frame that arrived while NSS was already
+  low again is counted `not_armed` and dropped at its end.
+- Resetting at the rise, not the fall, is deliberate: the master clocks one
+  SCK period after lowering CS, too soon for a reset at the falling edge.
+- Each interrupt is one edge or more; the NSS level when it runs settles how
+  many (a short frame's fall and rise, or a rise and the next fall).
+- **Errors:** a DMA transfer or direct-mode error (`dma_err`) or an SPI
+  overrun or mode fault (`spi_err`) marks the frame bad: it is not handed
+  over, and the next rise resets and re-arms everything. The SPI error
+  interrupt is turned off until then, so one bad exchange counts once.
+- **The task:** `takeFrame()` gives the oldest handed frame until
+  `releaseFrame()`; `beginReply()` gives the TX buffer not in flight and
+  `commitReply()` marks it ready (and arms the slave if nothing is armed and
+  NSS is high, so the first reply arms it). A frame the task hasn't taken by
+  the next rise is replaced, or, while the task holds the other buffer, the
+  newest is dropped: both count `rx_overrun`.
+
+## Timing and limits
+
+- Interrupts: NSS (EXTI) at priority 5, the highest that may call FreeRTOS
+  (as TIM5 and USB); the DMA and SPI error interrupts at 6. The rise's work
+  is bounded: two stream disables with a bounded wait, an RCC reset pulse
+  and about twenty register writes.
+- The master must leave the slave its re-arm time between exchanges (a few
+  microseconds at 96 MHz) plus the caller's reply build; an exchange that
+  starts sooner is a lost cycle (`not_armed`).
+- Buffers: two TX and two RX of one capacity, a multiple of 4 up to 65,535,
+  owned by the caller. On the F4 every SRAM is reachable by DMA1 and nothing
+  is cached.
+- No allocation, logging or blocking anywhere; the task side masks
+  interrupts (PRIMASK) for a few dozen cycles at each hand-off.
+
+## Counters
+
+`transfers` (finished exchanges handed or dropped as overruns), `nss_falls`,
+`not_armed`, `rx_overrun`, `dma_err`, `spi_err`, in the order the aux's
+`aux driver:` stats line prints them, and `spiResets()`.
+
+## Tests
+
+- `firmware/test/native/tests/test_stm32_spi_slave_buffers.cpp`: the buffer
+  ownership and `fillTx()`.
+- `firmware/test/native/tests/test_stm32_f4_spi_slave.cpp`: the driver on the
+  F4 register layout (ST's `stm32f411xe.h` structs in host memory,
+  `tests/stm32_f4_shim`) with a test unit: the open (clocks, pins, EXTI,
+  priorities), the armed registers, a rise that resets SPI2 and re-arms with
+  the newest reply, NDTR to length, falls with nothing armed, a frame that
+  starts during the re-arm, DMA and SPI errors counted and recovered, and an
+  unread frame replaced.
