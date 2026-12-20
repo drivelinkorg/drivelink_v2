@@ -623,13 +623,16 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
 
 ## STM32F411 aux Black Pill
 
-The WeAct Black Pill (STM32F411CEU6, 25 MHz crystal) runs the aux skeleton
-([target README](../aux_controller/targets/stm32f411/README.md)). It is bare:
-USB only, no driver supply or motor, and no pin wired.
+The WeAct Black Pill (STM32F411CEU6, 25 MHz crystal) runs the aux
+controller over SPI2 since aux_controller Phase 9c
+([target README](../aux_controller/targets/stm32f411/README.md)). On its
+own it is bare: USB only, no driver supply or motor. As the H723's aux it is
+wired to the M11 harness ([below](#m11-h723-main-with-the-f411-aux)).
 
 - **Inventory:** a `[boards.<name>]` entry with `kind = "f411"` and
   `flash = "dfu"`, its UID as `device_id`, and optionally `dfu_serial`
-  (12 hex characters). The equipment tags are `["bare"]` only.
+  (12 hex characters). Selected as a board, its equipment tags are
+  `["bare"]` only. As the aux, `[boards.aux]` names it with `board`.
 - **Entering ROM DFU:** hold `BOOT0`, press and release `NRST`, then release
   `BOOT0`. The board has no software DFU request. AN2606 lists 25 MHz among
   the crystals its USB DFU accepts, but notes that the bootloader measures the
@@ -642,16 +645,28 @@ USB only, no driver supply or motor, and no pin wired.
   H723 entry. Before writing it connects and reads the chip's device ID, and
   refuses anything but `0x431` (STM32F411), with or without an inventory.
   `--dry-run` prints the route.
+- **Flashing on the harness:** while the F411 is wired to the H723, flash
+  it only with the H723 on a layout without `link.aux`, so SPI2 (PB12–PB15)
+  and PD10 are idle. In ROM DFU the bootloader may also listen on SPI2 and
+  on other buses the board's pins reach (AN2606 lists them per device); the
+  9c plan's step 0 could not reach AN2606, so this stays the rule until the
+  bench check confirms which buses the F411's bootloader scans. PD10 idle
+  leaves NRST to the board's pull-up.
 - **Console:** after the start the board enumerates as a CDC port,
-  `0x1209:0x000F` (Device Manager shows a new COM port). Opening it prints one
-  identity line (version, build ID, UID and `dfu_serial`), then a heartbeat a
-  second; the PC13 LED blinks once a second.
+  `0x1209:0x000F` (Device Manager shows a new COM port). Opening it prints the
+  identity line (version, build ID, UID and `dfu_serial`) and the boot line
+  (board, transport, node id, straps, session id, link state), then a
+  heartbeat a second and the aux stats lines every 5 s
+  ([target README](../aux_controller/targets/stm32f411/README.md#console));
+  the PC13 LED blinks once a second. With no main clocking SPI2 the `aux link:`
+  line shows no good cycles. An F411 reset drops the port; it comes back
+  under the same serial.
 - **Bench mode:** `python tools/bench_fw.py f411 --startup-test hang` flashes
   the IWDG test image from `build/startup-hang/`. It stops feeding the
   watchdog after its third heartbeat (about 3 s after boot), so the board
   resets at least a second later and the CDC port drops and comes back, over
-  and over. Restore the normal image (`bench_fw.py f411`, from ROM DFU)
-  afterwards.
+  and over. It starts no aux link. Restore the normal image
+  (`bench_fw.py f411`, from ROM DFU) afterwards.
 
 ## RP2350 HIL fixture and harness v1
 
@@ -1097,6 +1112,84 @@ other I2C counters. SPI reports include `dma_errors`. For `reset` and
 `reject`, `transition.baseline.verdict` records the HELLO baseline's
 verdict. A device-complete baseline awaiting waveform evidence has verdict
 `pending`.
+
+### M11 H723 main with the F411 aux
+
+For aux_controller Phase 9c (D-12) the F411 Black Pill takes the S3 aux's
+place on the H723's SPI2 harness and its reset line; the S3 aux keeps its
+I2C wires (PB8/PB9) for Phase 9d. The rules of the S3 setup above hold: the
+board unloaded, the motor and driver supply off, the shared lock held, and
+an ask before every rewiring, every flash and every run that drives pins.
+
+Build and flash the F411 (with the H723's aux buses idle, as
+[above](#stm32f411-aux-black-pill)), then run the bare case before rewiring:
+
+```powershell
+python tools/validate.py --only aux-f411
+python tools/bench_fw.py f411
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --case bare --out build/hil/9c-bare
+```
+
+Then, with power off, move these lines from the S3 aux to the F411, and
+check each for continuity, with no shorts between signals:
+
+| WeAct H723 | F411 Black Pill | Signal |
+|---|---|---|
+| PB12 | PB12 | SPI NSS |
+| PB13 | PB13 | SPI SCK |
+| PB14 | PB14 | SPI MISO (F411 output) |
+| PB15 | PB15 | SPI MOSI |
+| PD10 | NRST | Aux reset, open-drain |
+| GND | GND | Reference |
+
+The H723's `aux_roles` stay as they are. In `[boards.aux]` replace `console`
+with `board = "f411"`, the F411 entry (the commented line in
+[bench.example.toml](bench.example.toml)). `aux_hil_bench.py --main h723` then:
+
+- reads the aux console on the F411's CDC port, found from its UID serial,
+  and finds it again after each aux reset;
+- sends the F411's pins and timers in CONFIGURE (motor PA6/PA5 on TIM3,
+  encoder PB6/PB7 on TIM4, servo PA8 on TIM1, unwired) and expects the F411
+  in HELLO;
+- names the F411 pins in its wiring prompts and records them in the report
+  (`aux_board`);
+- runs SPI cases only, at 10 MHz on the 1 kHz loop: the F411's I2C image
+  comes in Phase 9d.
+
+```powershell
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case steady --out build/hil/9c-spi-steady
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case hello --out build/hil/9c-spi-hello
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case reset --baseline build/hil/9c-spi-hello --out build/hil/9c-spi-reset
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case watchdog --out build/hil/9c-spi-watchdog
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case link-loss --out build/hil/9c-spi-link-loss
+```
+
+When `reset` asks for an aux reset, press the F411's NRST button; the CDC
+port drops and comes back. The script reads the `aux link:`, `aux control:`
+and `aux driver:` lines. The F411's driver line counts `transfers`,
+`nss_falls`, `not_armed`, `rx_overrun`, `dma_err`, `spi_err`, `no_edge` and
+`reply_busy`, and has no `stale_reply`: the F411 arms the newest reply at
+every NSS rise (D-15).
+
+For `closed-loop`, move the motor roles with power off:
+
+| WeAct H723 | F411 Black Pill | Signal |
+|---|---|---|
+| PD0 | PA6 | Aux motor PWM, TIM3 CH1 (H723 input) |
+| PD1 | PA5 | Aux motor DIR (H723 input) |
+| PE7 | PB6 | Aux encoder A, TIM4 CH1 (H723 input) |
+| PE8 | PB7 | Aux encoder B, TIM4 CH2 (H723 input) |
+
+Fit a 10 kΩ pull-down to GND on each of the four lines (the Black Pill has
+none; design §6.2). `[boards.aux.motor_roles]` keeps the H723 pins. After
+the run the script asks for a meter check that the four lines read low.
+
+```powershell
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case closed-loop --stack-bytes 4096 --out build/hil/9c-spi-closed-4096
+```
+
+`reject`, `request-cut` and `motor` on the F411 are deferred to Phase 12
+([hardware checklist](../plans/hardware-checklist.md)).
 
 ### M14 H723 UART host link
 

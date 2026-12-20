@@ -74,9 +74,11 @@ edges (the pin's input stage stays on in AF mode).
 
 ## Counters
 
-`transfers` (finished exchanges handed or dropped as overruns), `nss_falls`,
-`not_armed`, `rx_overrun`, `dma_err`, `spi_err`, in the order the aux's
-`aux driver:` stats line prints them, and `spiResets()`.
+`counter(Counter)` reads `transfers` (finished exchanges handed or dropped
+as overruns), `nss_falls`, `not_armed`, `rx_overrun`, `dma_err` and
+`spi_err`; `kCounterNames` gives their names in that order, the order the
+aux's `aux driver:` stats line prints them. `spiResets()` counts the D-15
+resets.
 
 ## Tests
 
