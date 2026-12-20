@@ -5,12 +5,13 @@
 # The hand-written index of the agent docs (D-26).
 index: docs/README.md
 
-# Markdown that is not an agent doc: the human guide (D-14) and third-party
-# files inside vendored libraries. Every CLAUDE.md is an agent doc wherever it
+# Markdown that is not an agent doc: the human guide (D-14), third-party
+# files inside vendored libraries and test data. Every CLAUDE.md is an agent doc wherever it
 # is, guide/ included.
 not_agent_docs:
   - 'guide/**'
   - 'vendor/*/**'
+  - 'tools/tests/**/data/**'
 
 # Frozen records: their links are not checked, because they never change
 # (D-23). They still need an index entry, through their folder.
