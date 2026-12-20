@@ -1,4 +1,5 @@
-"""Phase 7 two-devkit aux bench, with the S3 or (M11) the H723 as main. See docs/bench.md before connecting outputs."""
+"""Phase 7 two-devkit aux bench, with the S3 or (M11) the H723 as main, and with the H723 the S3 or (aux_controller 9c)
+the F411 as aux. See docs/bench.md before connecting outputs."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +20,7 @@ from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LI
                        PID, SERVO, wiring)
 from bench import (DEFAULT_INVENTORY_PATH, Device, capture, h723_pins, is_vdev, load_inventory, read_json,
                    run_json, stacks, wait_until, write_json)
+from bench.inventory import PortUnavailable
 from bench.cli import CdcDevice
 from bench.layout import RECOVERY_SCRIPT, Snapshot, preflight, preserve_layout, recovery_instruction, restore
 from bench.lock import BenchLock, require_recovered, resource_lock_path
@@ -43,6 +45,24 @@ H723_MOTOR_WIRING = (('motor_pwm', 'GPIO1 PWM'), ('motor_dir', 'GPIO2 DIR'),
 H723_MOTOR_CASES = frozenset({'closed-loop', 'motor'})
 H723_WIRING = (('aux_cs0', 'GPIO10 CS'), ('aux_mosi', 'GPIO11 MOSI'), ('aux_sclk', 'GPIO12 SCLK'),
                ('aux_miso', 'GPIO13 MISO'), ('aux_sda', 'GPIO4 SDA'), ('aux_scl', 'GPIO5 SCL'), ('aux_nrst', 'EN'))
+# The F411 aux (aux_controller 9c, D-12): the H723's SPI2 harness and PD10 moved from the S3 to these pins, and the
+# motor roles to PA6 (TIM3 CH1), PA5, PB6/PB7 (TIM4 CH1/CH2). Its I2C build comes in 9d, so it runs SPI cases only.
+F411_WIRING = (('aux_cs0', 'PB12 NSS'), ('aux_sclk', 'PB13 SCK'), ('aux_miso', 'PB14 MISO'),
+               ('aux_mosi', 'PB15 MOSI'), ('aux_nrst', 'NRST'))
+F411_MOTOR_WIRING = (('motor_pwm', 'PA6 PWM'), ('motor_dir', 'PA5 DIR'),
+                     ('encoder_a', 'PB6 encoder A'), ('encoder_b', 'PB7 encoder B'))
+# The aux's own pins and units in CONFIGURE, as its board names them: the S3 devkit's GPIOs with LEDC/PCNT unit 0,
+# or the F411's hwcaps codes with the timer (TIMn) as the unit; its servo is PA8 on TIM1 CH1, its own frequency
+# timer (no LEDC timer), and PB12 (NSS) is its link pin for the reject case.
+AUX_LAYOUTS = {
+    'esp32s3': dict(mcu=1, motor=dict(pwm_pin=1, dir_pin=2, unit=0), encoder=dict(pin_a=6, pin_b=7, unit=0),
+                    servo=dict(pwm_pin=8, unit=0, ledc_timer=0), link_pin=4),
+    'f411': dict(mcu=2, motor=dict(pwm_pin=h723_pins.code('PA6'), dir_pin=h723_pins.code('PA5'), unit=3),
+                 encoder=dict(pin_a=h723_pins.code('PB6'), pin_b=h723_pins.code('PB7'), unit=4),
+                 servo=dict(pwm_pin=h723_pins.code('PA8'), unit=1, ledc_timer=0xFF), link_pin=h723_pins.code('PB12')),
+}
+# The F411's CDC port drops at its reset and re-enumerates; the S3's UART bridge stays open.
+F411_CONSOLE_RETURN_S = 10
 CASES = ('bare', 'steady', 'closed-loop', 'hello', 'reset', 'reject', 'motor', 'servo', 'link-loss',
          'request-cut', 'watchdog', 'reversal', 'sda-held', 'sda-release', 'scl-held',
          'i2c-abort', 'peer', 'agent', 'ros')
@@ -63,8 +83,19 @@ DUTY_LIMIT = 0.2
 PWM_HZ = 25_000
 FAULT_REASON = 3
 STATUS_FAULT = 2
-SERVO_PIN = 8
 SETTINGS = {'counts_per_rev', 'gear_ratio', 'vel_kp', 'vel_ki', 'pos_kp'}
+
+
+def aux_kind(args):
+    """The aux's MCU: the F411 when the H723's inventory names one in `[boards.aux] board`, else the S3."""
+    return getattr(args, 'aux_kind', 'esp32s3')
+
+
+def aux_wiring(args):
+    """The H723's aux harness and the aux's motor roles, as (role, aux pin) pairs for the aux in use."""
+    if aux_kind(args) == 'f411':
+        return F411_WIRING, F411_MOTOR_WIRING
+    return H723_WIRING, H723_MOTOR_WIRING
 
 
 def loop_rate(args):
@@ -162,12 +193,30 @@ def event_stream(cli, path):
             process.wait(timeout=5)
 
 
+def aux_capture(args, **kwargs):
+    """`capture` on the aux console. An F411's CDC port is found from its USB serial on each capture and opened
+    once it is back, since it drops at the aux's reset; the S3's port is fixed."""
+    spec = getattr(args, 'aux_spec', None)
+    if spec is None:
+        return capture(args.aux_console, **kwargs)
+    path = kwargs.get('path')
+    deadline = time.monotonic() + F411_CONSOLE_RETURN_S
+    while True:
+        try:
+            return capture(spec.resolve(), **kwargs)
+        except (PortUnavailable, OSError):
+            # Retry only an open that failed: once the capture has started its log, a drop is a failure.
+            if path is not None and Path(path).exists() or time.monotonic() >= deadline:
+                raise
+            time.sleep(.2)
+
+
 @contextmanager
 def aux_console_capture(args):
     stop = Event()
     log = args.out / 'aux-console.log'
     with ThreadPoolExecutor(max_workers=1) as threads:
-        pending = threads.submit(capture, args.aux_console, path=log, stop=stop)
+        pending = threads.submit(aux_capture, args, path=log, stop=stop)
         try:
             wait_until(lambda: log.exists() or pending.done(), 'aux timing console to open')
             if pending.done():
@@ -178,8 +227,8 @@ def aux_console_capture(args):
         pending.result()
 
 
-def console_sample(port, path):
-    return parse_console(capture(port, seconds=12, path=path))
+def console_sample(args, path):
+    return parse_console(aux_capture(args, seconds=12, path=path))
 
 
 def parse_console(raw):
@@ -296,6 +345,7 @@ class Bench:
         self.cli, self.args, self.report = cli, args, report
         self.bus_type, self.rate, self.realtime, self.bus_config = TRANSPORTS[args.transport]
         self.reset_line = {}
+        self.layout = AUX_LAYOUTS[aux_kind(args)]
         if getattr(args, 'main', 's3') == 'h723':
             self.rate = loop_rate(args)
             self.bus_config = args.h723_buses[args.transport]
@@ -315,17 +365,20 @@ class Bench:
         bus = self.wire('hil_bus')
         node = self.wire('hil_node')
         park_mode = args.servo_mode == 'hold_park'
-        # Pin 4 is reserved for the link on both board files and never driven as servo PWM.
-        servo_pin = 4 if args.case == 'reject' else SERVO_PIN
+        # The aux's link pin (S3 GPIO4 on both its board files, F411 PB12) is never driven as servo PWM.
+        layout = self.layout
+        servo = {**layout['servo'], **({'pwm_pin': layout['link_pin']} if args.case == 'reject' else {})}
         live_config = [f'5:{self.loop}:1={self.rate}', '0:0:4=1000']
         config = [*self.assign('hil_bus', **self.bus_config),
                   *self.assign('hil_node', bus=bus, node_id=args.node, timeout_ms=0, **self.reset_line)]
         if args.case == 'closed-loop':
-            config += self.assign('hil_closed', node=node, pwm_pin=1, dir_pin=2, pin_a=6, pin_b=7,
-                                  motor_unit=0, encoder_unit=0,
+            motor, encoder = layout['motor'], layout['encoder']
+            config += self.assign('hil_closed', node=node, pwm_pin=motor['pwm_pin'], dir_pin=motor['dir_pin'],
+                                  pin_a=encoder['pin_a'], pin_b=encoder['pin_b'],
+                                  motor_unit=motor['unit'], encoder_unit=encoder['unit'],
                                   pwm_freq_hz=PWM_HZ, control_hz=500, telemetry=0)
         else:
-            config += self.assign('hil_servo', node=node, pwm_pin=servo_pin, pwm_freq_hz=50, unit=0, ledc_timer=0,
+            config += self.assign('hil_servo', node=node, **servo, pwm_freq_hz=50,
                                   disarm_mode=int(park_mode), park_position=0)
         if args.case == 'peer':
             alternate = 0x29 if args.node == 0x28 else 0x28
@@ -334,9 +387,9 @@ class Bench:
             m = motor_settings(args.motor_settings)
             if args.case == 'ros':
                 require(m['pos_kp'] > 0, 'the ROS position tracking check needs a commissioned pos_kp')
-            config += self.assign('hil_motor', node=node, pwm_pin=1, dir_pin=2, pwm_freq_hz=PWM_HZ, unit=0,
+            config += self.assign('hil_motor', node=node, **layout['motor'], pwm_freq_hz=PWM_HZ,
                                   duty_limit=DUTY_LIMIT)
-            config += self.assign('hil_encoder', node=node, pin_a=6, pin_b=7, unit=0,
+            config += self.assign('hil_encoder', node=node, **layout['encoder'],
                                   counts_per_rev=m['counts_per_rev'], gear_ratio=m['gear_ratio'])
             config += self.assign('hil_pid', actuator=self.wire('hil_motor'), feedback=self.wire('hil_encoder'),
                                   duty_limit=DUTY_LIMIT, velocity_limit=2,
@@ -394,7 +447,7 @@ class Bench:
 
         state = wait_until(ready, 'cyclic link', timeout=15)
         transport = 1 if self.args.transport == 'spi' else 2
-        require(state['mcu'] == 1 and state['transport'] == transport and state['program'] == 0,
+        require(state['mcu'] == self.layout['mcu'] and state['transport'] == transport and state['program'] == 0,
                 f'unexpected aux HELLO: {state}')
         return state
 
@@ -488,9 +541,10 @@ class Bench:
         events_path = self.args.out / 'events.ndjson'
         with event_stream(self.cli, events_path):
             if case == 'reset':
-                checkpoint('Reset COM5 at its reset button while DriveLink is disarmed'
-                           + (' (its EN is on PD10, which the node holds released)' if self.reset_line else ''))
-                checkpoint('After the aux has returned to cyclic, reset COM5 once more to test the record rate')
+                aux, line = ('the F411 aux', 'NRST') if aux_kind(self.args) == 'f411' else ('COM5', 'EN')
+                checkpoint(f'Reset {aux} at its reset button while DriveLink is disarmed'
+                           + (f' (its {line} is on PD10, which the node holds released)' if self.reset_line else ''))
+                checkpoint(f'After the aux has returned to cyclic, reset {aux} once more to test the record rate')
             else:
                 checkpoint('Reconnect the active aux transport and start the wire capture')
             # Keep the watcher connected across HELLO, CONFIGURE and the capture tail.
@@ -562,7 +616,7 @@ class Bench:
 
     def arm_fault(self):
         case, cli = self.args.case, self.cli
-        initial_stats = console_sample(self.args.aux_console, self.args.out / 'aux-before.log')
+        initial_stats = console_sample(self.args, self.args.out / 'aux-before.log')
         self.report['aux_before'] = initial_stats
         checkpoint(f'Prepare to {FAULTS[case]}. Keep motor power off. Apply the cut on GO and keep it in place')
         refs, values = [self.ref('hil_servo', 512)], [.5]
@@ -588,7 +642,7 @@ class Bench:
         require(cli('arm', code=5)['detail'] == BLOCKS_ARM, 'ARM must remain interlocked with link down')
         self.report['cut'] = dict(before=before, after=after, status=status, seq_before=seq_before,
                                   seq_after=seq_after, diagnostics=self.diagnostics())
-        tripped = console_sample(self.args.aux_console, self.args.out / 'aux-cut.log')
+        tripped = console_sample(self.args, self.args.out / 'aux-cut.log')
         self.report['aux_while_cut'] = tripped
         require(tripped['link'][-1]['trips'] > initial_stats['link'][-1]['trips'] and
                 tripped['link'][-1]['latched'] == 1, 'aux watchdog trip/latch absent from COM5')
@@ -815,11 +869,17 @@ def verify_wiring(args, report):
     # Reuse its one-wire-at-a-time, both-directions check with unpowered continuity.
     pins = '10 CS, 11 MOSI, 12 SCLK, 13 MISO, 4 SDA, 5 SCL, and GND'
     if getattr(args, 'main', 's3') == 'h723':
-        pins = ', '.join(f'{h723_pins.name(args.h723_pins[role])} to aux {aux}' for role, aux in H723_WIRING)
+        wiring, motor_wiring = aux_wiring(args)
+        f411 = aux_kind(args) == 'f411'
+        pins = ', '.join(f'{h723_pins.name(args.h723_pins[role])} to aux {aux}' for role, aux in wiring)
         if args.case in H723_MOTOR_CASES:
             pins += ', ' + ', '.join(f'{h723_pins.name(args.h723_motor_pins[role])} to aux {aux}'
-                                     for role, aux in H723_MOTOR_WIRING)
-        pins += ', the 2 kohm pull-ups on SDA and SCL to 3V3, and GND'
+                                     for role, aux in motor_wiring)
+            if f411:
+                pins += ', the 10 kohm pull-downs to GND on those four motor lines'
+        if not f411:
+            pins += ', the 2 kohm pull-ups on SDA and SCL to 3V3'
+        pins += ', and GND'
     checkpoint(f'With boards unpowered, confirm end-to-end continuity in both directions and '
                f'no cross-shorts for {pins}. Confirm the verified fixture pin map and safe supply state')
     report['wiring_confirmed'] = pins
@@ -828,7 +888,7 @@ def verify_wiring(args, report):
 def confirm_closed_pins(args, report):
     """After the layout is restored the aux has closed its channels: their pins read low (pull-down, D-11)."""
     pins = ', '.join(f'{h723_pins.name(args.h723_motor_pins[role])} (aux {aux.split()[0]})'
-                     for role, aux in H723_MOTOR_WIRING)
+                     for role, aux in aux_wiring(args)[1])
     checkpoint(f'With the channels closed, confirm with a meter that {pins} read low')
     report['closed_pins_low'] = pins
 
@@ -910,7 +970,7 @@ def run(args, report):
         if args.case == 'hello':
             report['aux'] = report['aux_final']
         report['aux_stats'] = (parse_console(aux_log.read_text(encoding='utf-8', errors='replace')) if closed else
-                               console_sample(args.aux_console, args.out / 'aux-console.log'))
+                               console_sample(args, args.out / 'aux-console.log'))
         report['device_checks_complete'] = True
     if h723 and args.case in H723_MOTOR_CASES:
         confirm_closed_pins(args, report)
@@ -942,7 +1002,14 @@ def h723_args(parser, args):
             parser.error(str(error))
     if args.case == 'closed-loop' and args.transport == 'i2c' and args.i2c_hz != 100_000:
         parser.error('--main h723 runs closed-loop on I2C at --i2c-hz 100000, with the i2c_100khz aux image')
-    args.aux_console = inventory.aux.console.resolve() if inventory.aux and args.case not in (None, 'bare') else None
+    args.aux_kind = inventory.aux.kind if inventory.aux else 'esp32s3'
+    args.aux_spec = args.aux_console = None
+    if args.aux_kind == 'f411' and args.case not in (None, 'bare'):
+        if args.transport == 'i2c':
+            parser.error('the F411 aux runs SPI cases only; its I2C build comes in aux_controller 9d')
+        args.aux_spec = inventory.aux.console  # found again after each aux reset (aux_capture)
+    elif inventory.aux and args.case not in (None, 'bare'):
+        args.aux_console = inventory.aux.console.resolve()
 
 
 def parse_args(argv=None):
@@ -950,7 +1017,8 @@ def parse_args(argv=None):
     parser.add_argument('--cli', type=Path)
     parser.add_argument('--main', choices=('s3', 'h723'), default='s3',
                         help='the main board; h723 takes its endpoint, device id, aux console and aux harness '
-                             'pins from the bench inventory (M11)')
+                             'pins from the bench inventory (M11), and the aux: the S3, or the F411 entry that '
+                             '[boards.aux] board names (aux_controller 9c, SPI only)')
     parser.add_argument('--inventory', type=Path, default=DEFAULT_INVENTORY_PATH,
                         help='bench inventory for --main h723')
     parser.add_argument('--board', default='h723', help='the inventory entry of the H723 main')
@@ -989,6 +1057,7 @@ def parse_args(argv=None):
         args.endpoint = args.endpoint or S3_ENDPOINT
         args.device_id = args.device_id or S3_DEVICE_ID
         args.aux_console = args.aux_console or S3_AUX_CONSOLE
+        args.aux_kind, args.aux_spec = 'esp32s3', None
         if not args.endpoint.startswith('serial://'):
             parser.error('a direct serial endpoint is required')
     if args.restore:
@@ -1063,6 +1132,12 @@ def main(argv=None):
                       i2c_hz=args.i2c_hz if args.transport == 'i2c' else None)
         if args.case in H723_MOTOR_CASES:
             report['motor_roles'] = {role: h723_pins.name(pin) for role, pin in args.h723_motor_pins.items()}
+        if aux_kind(args) == 'f411':
+            report['aux_board'] = dict(kind='f411', board=args.inventory.aux.board,
+                                       motor_pins={role: aux.split()[0] for role, aux in F411_MOTOR_WIRING})
+            if args.case != 'bare':
+                report['aux_board']['wiring'] = {h723_pins.name(args.h723_pins[role]): aux.split()[0]
+                                                 for role, aux in F411_WIRING}
     path = args.out / 'report.json'
     write_json(path, report)
     try:

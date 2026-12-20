@@ -96,10 +96,11 @@ motor = false
 # reset_target = 2
 # led = 26
 
-# The WeAct Black Pill F411 aux skeleton (phase 9a; docs/bench.md "F411 Black Pill").
+# The WeAct Black Pill F411 aux (phase 9a, its link in 9c; docs/bench.md "F411 Black Pill").
 # The console's first line prints its UID (device_id and the CDC USB serial) and its
 # ROM DFU serial; bench_fw.py f411 flashes the DFU device with dfu_serial (as
-# `STM32_Programmer_CLI -l usb` lists it) and never another. It drives no pin.
+# `STM32_Programmer_CLI -l usb` lists it) and never another. Selected as a board it
+# drives no pin; as the aux it is named by the aux table's board key (9c).
 [boards.f411]
 kind = "f411"
 flash = "dfu"
@@ -107,8 +108,14 @@ device_id = "0123456789ABCDEF89ABCDEF"
 protocol = { usb_serial = "0123456789ABCDEF89ABCDEF" }
 dfu_serial = "0123456789AB"
 
+# The aux. Today the S3 aux devkit, with its UART console. For the F411 aux on the
+# H723's SPI2 harness (aux_controller 9c, D-12; docs/bench.md "H723 main with the
+# F411 aux"), replace console with board = "f411", the F411 entry above: its CDC
+# port is the console, and aux_hil_bench.py --main h723 then uses the F411's pins
+# and runs SPI cases only. The S3 main keeps the S3 aux.
 [boards.aux]
 console = { usb_serial = "5A7B000002", role = "aux-console" }
+# board = "f411"
 images = ["aux-spi", "aux-i2c"]
 
 # The aux's motor and encoder pins on the M11 harness (aux_controller D-10, docs/bench.md

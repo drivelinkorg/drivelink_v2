@@ -95,7 +95,9 @@ class EvidenceTest(unittest.TestCase):
                 bench.main(['--review', directory])
 
 
-class H723ArgsTest(unittest.TestCase):
+class H723Inventory(unittest.TestCase):
+    """`--main h723` against the example inventory with the aux harness declared."""
+
     def setUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         self.inventory = h723_inventory(directory)
@@ -104,6 +106,31 @@ class H723ArgsTest(unittest.TestCase):
     def parse(self, *extra):
         return bench.parse_args(['--cli', 'cli', '--main', 'h723', '--inventory', str(self.inventory),
                                  '--out', str(self.out), *extra])
+
+    def declare_motor_roles(self, **pins):
+        """Uncomment the example's [boards.aux.motor_roles], with any pins replaced."""
+        text = self.inventory.read_text(encoding='utf-8')
+        start = text.index('# [boards.aux.motor_roles]')
+        commented = text[start:text.index('\n\n', start)]
+        lines = [line[2:].split('#')[0].rstrip() for line in commented.splitlines()]
+        lines = [next((f'{role} = "{pin}"' for role, pin in pins.items() if line.startswith(f'{role} ')), line)
+                 for line in lines if not any(line.startswith(f'{role} ') and pin is None
+                                              for role, pin in pins.items())]
+        self.inventory.write_text(text.replace(commented, '\n'.join(lines)), encoding='utf-8')
+
+    def run_closed_loop_report(self):
+        """main() up to its first device step, for the report it writes."""
+        with patch.object(bench, 'BenchLock'), patch.object(bench, 'require_recovered'), \
+                patch.object(bench, 'resource_lock_path'), \
+                patch.object(PortSpec, 'resolve', return_value='COM7'), \
+                patch.object(bench, 'run', side_effect=bench.Pending('stop')), redirect_stdout(StringIO()):
+            self.assertEqual(bench.main(['--cli', 'cli', '--main', 'h723', '--inventory', str(self.inventory),
+                                         '--out', str(self.out), '--case', 'closed-loop', '--transport', 'spi']),
+                             2)
+        return bench.read_json(self.out / 'report.json')
+
+
+class H723ArgsTest(H723Inventory):
 
     def refused(self, *extra):
         with self.subTest(extra=extra), redirect_stderr(StringIO()), self.assertRaises(SystemExit), \
@@ -136,17 +163,6 @@ class H723ArgsTest(unittest.TestCase):
         self.refused('--case', 'bare', '--board', 'main')
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             bench.parse_args(['--cli', 'cli', '--case', 'bare', '--out', str(self.out), '--i2c-hz', '100000'])
-
-    def declare_motor_roles(self, **pins):
-        """Uncomment the example's [boards.aux.motor_roles], with any pins replaced."""
-        text = self.inventory.read_text(encoding='utf-8')
-        start = text.index('# [boards.aux.motor_roles]')
-        commented = text[start:text.index('\n\n', start)]
-        lines = [line[2:].split('#')[0].rstrip() for line in commented.splitlines()]
-        lines = [next((f'{role} = "{pin}"' for role, pin in pins.items() if line.startswith(f'{role} ')), line)
-                 for line in lines if not any(line.startswith(f'{role} ') and pin is None
-                                              for role, pin in pins.items())]
-        self.inventory.write_text(text.replace(commented, '\n'.join(lines)), encoding='utf-8')
 
     def test_motion_cases_need_the_declared_motor_roles(self):
         settings = self.out.parent / 'motor.json'
@@ -189,19 +205,130 @@ class H723ArgsTest(unittest.TestCase):
         self.assertIn('PD0 (aux GPIO1)', checkpoint.call_args.args[0])
         self.assertEqual(report['closed_pins_low'],
                          'PD0 (aux GPIO1), PD1 (aux GPIO2), PE7 (aux GPIO6), PE8 (aux GPIO7)')
-        with patch.object(bench, 'BenchLock'), patch.object(bench, 'require_recovered'), \
-                patch.object(bench, 'resource_lock_path'), \
-                patch.object(PortSpec, 'resolve', return_value='COM7'), \
-                patch.object(bench, 'run', side_effect=bench.Pending('stop')), redirect_stdout(StringIO()):
-            self.assertEqual(bench.main(['--cli', 'cli', '--main', 'h723', '--inventory', str(self.inventory),
-                                         '--out', str(self.out), '--case', 'closed-loop', '--transport', 'spi']),
-                             2)
-        self.assertEqual(bench.read_json(self.out / 'report.json')['motor_roles'],
+        self.assertEqual(self.run_closed_loop_report()['motor_roles'],
                          dict(motor_pwm='PD0', motor_dir='PD1', encoder_a='PE7', encoder_b='PE8'))
 
     def test_s3_defaults_stay(self):
         args = bench.parse_args(['--cli', 'cli', '--case', 'bare', '--out', str(self.out)])
         self.assertEqual((args.main, args.endpoint, args.device_id), ('s3', bench.S3_ENDPOINT, bench.S3_DEVICE_ID))
+
+
+class F411AuxTest(H723Inventory):
+    """The F411 aux on the H723's SPI2 harness (aux_controller 9c, D-12)."""
+
+    def setUp(self):
+        super().setUp()
+        text = self.inventory.read_text(encoding='utf-8')
+        s3_console = 'console = { usb_serial = "5A7B000002", role = "aux-console" }\n# board = "f411"\n'
+        self.assertIn(s3_console, text)
+        self.inventory.write_text(text.replace(s3_console, 'board = "f411"\n'), encoding='utf-8')
+
+    def test_the_f411_aux_runs_spi_cases_only(self):
+        args = self.parse('--case', 'steady', '--transport', 'spi')
+        self.assertEqual((args.aux_kind, args.aux_console), ('f411', None))
+        self.assertEqual(args.aux_spec.usb_serial, '0123456789ABCDEF89ABCDEF')
+        self.assertEqual(args.aux_spec.usb_id, (0x1209, 0x000F))
+        self.assertEqual(self.parse('--case', 'bare').aux_kind, 'f411')
+        for case in ('steady', 'sda-held', 'i2c-abort'):
+            with self.subTest(case=case), redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
+                self.parse('--case', case, '--transport', 'i2c')
+            self.assertIn('SPI cases only', errors.getvalue())
+
+    def test_the_console_reopens_after_the_aux_resets(self):
+        args = self.parse('--case', 'reset', '--transport', 'spi', '--baseline', str(self.out))
+        log = self.out.parent / 'aux.log'
+        # The CDC port is gone, then back but not yet openable, then captured.
+        with patch.object(PortSpec, 'resolve', side_effect=[bench.PortUnavailable('gone'), 'COM13', 'COM13']), \
+                patch.object(bench, 'capture', side_effect=[OSError('busy'), 'console text']) as capture, \
+                patch.object(bench.time, 'sleep'):
+            self.assertEqual(bench.aux_capture(args, seconds=12, path=log), 'console text')
+        self.assertEqual(capture.call_args_list, [call('COM13', seconds=12, path=log)] * 2)
+        # A drop after the capture has started its log is a failure, not a reopen.
+        log.write_bytes(b'aux link: ')
+        with patch.object(PortSpec, 'resolve', return_value='COM13'), \
+                patch.object(bench, 'capture', side_effect=OSError('dropped')), self.assertRaises(OSError):
+            bench.aux_capture(args, seconds=12, path=log)
+        # The S3's fixed port is captured as given.
+        with patch.object(bench, 'capture', return_value='s3') as capture:
+            self.assertEqual(bench.aux_capture(SimpleNamespace(aux_console='COM5'), seconds=1), 's3')
+        capture.assert_called_once_with('COM5', seconds=1)
+
+    def test_prompts_and_reports_name_the_f411_wiring_and_motor_pins(self):
+        self.declare_motor_roles()
+        args = self.parse('--case', 'closed-loop', '--transport', 'spi')
+        report = {}
+        with patch.object(bench, 'checkpoint') as checkpoint:
+            bench.verify_wiring(args, report)
+            bench.confirm_closed_pins(args, report)
+        wiring = report['wiring_confirmed']
+        for pair in ('PB12 to aux PB12 NSS', 'PB13 to aux PB13 SCK', 'PB14 to aux PB14 MISO',
+                     'PB15 to aux PB15 MOSI', 'PD10 to aux NRST', 'PD0 to aux PA6 PWM', 'PD1 to aux PA5 DIR',
+                     'PE7 to aux PB6 encoder A', 'PE8 to aux PB7 encoder B', '10 kohm pull-downs', 'GND'):
+            self.assertIn(pair, wiring)
+        self.assertNotIn('SDA', wiring)
+        self.assertEqual(report['closed_pins_low'], 'PD0 (aux PA6), PD1 (aux PA5), PE7 (aux PB6), PE8 (aux PB7)')
+        self.assertIn('PD0 (aux PA6)', checkpoint.call_args.args[0])
+        self.assertEqual(self.run_closed_loop_report()['aux_board'], dict(
+            kind='f411', board='f411',
+            motor_pins=dict(motor_pwm='PA6', motor_dir='PA5', encoder_a='PB6', encoder_b='PB7'),
+            wiring=dict(PB12='PB12', PB13='PB13', PB14='PB14', PB15='PB15', PD10='NRST')))
+
+    def test_configure_sends_the_f411_pins_and_timers(self):
+        def configured(case):
+            args = SimpleNamespace(transport='spi', case=case, node=0, servo_mode='hold_park', aux_kind='f411',
+                                   motor_settings=None, stack_bytes=4096)
+            return {item.replace(':0:', ':', 1) for item in configure(args)[1][0]}
+
+        steady = configured('steady')
+        for setting in ('38:pwm_pin=8', '38:unit=1', '38:ledc_timer=255', '36:pwm_pin=6', '36:dir_pin=5',
+                        '36:unit=3', '37:pin_a=22', '37:pin_b=23', '37:unit=4'):
+            self.assertIn(setting, steady)
+        self.assertIn('38:pwm_pin=28', configured('reject'))  # PB12, the F411's link pin
+        closed = configured('closed-loop')
+        for setting in ('39:pwm_pin=6', '39:dir_pin=5', '39:pin_a=22', '39:pin_b=23', '39:motor_unit=3',
+                        '39:encoder_unit=4'):
+            self.assertIn(setting, closed)
+
+    def test_hello_expects_the_f411(self):
+        runner = bench.Bench(Mock(), SimpleNamespace(transport='spi', case='steady', aux_kind='f411'), {})
+        for mcu, ok in ((2, True), (1, False)):
+            runner.link = lambda mcu=mcu: dict(state=bench.CYCLIC, mcu=mcu, transport=1, program=0)
+            with self.subTest(mcu=mcu):
+                if ok:
+                    self.assertEqual(runner.cycle()['mcu'], 2)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'unexpected aux HELLO'):
+                        runner.cycle()
+
+
+def configure(args):
+    """Bench.configure against a CLI that accepts every module; the CLI mock and its setting writes."""
+    writes, instances = [], []
+
+    def command(op, *rest):
+        if op == 'add':
+            kind, label, loop = rest
+            instances.append(dict(type=kind, instance=0, label=label, loop=loop, state=0))
+            return {'instance': 0}
+        if op == 'set':
+            writes.append(rest)
+        elif op in ('get-pending', 'get'):
+            return {'typed_values': [0] * len(rest)}
+        elif op == 'instances':
+            return instances
+        elif op == 'items':
+            return [{'name': name, 'id': 256 + i} for i, name in enumerate(
+                ('duty', 'waiting_for_command', 'params_pending', 'state_age_us', 'params_ready'))]
+
+    def assignments(_cli, kind, instance, **params):
+        return [f'{kind}:{instance}:{name}={value}' for name, value in params.items()]
+
+    cli = Mock(side_effect=command)
+    info = HilCli().info
+    cli.reboot.return_value = info
+    with patch.object(bench, 'assignments', assignments):
+        bench.Bench(cli, args, {}).configure(info)
+    return cli, writes
 
 
 class RecoveryTest(unittest.TestCase):
@@ -222,29 +349,8 @@ class RecoveryTest(unittest.TestCase):
         ])
 
     def test_pair_setup_separates_pending_modules_and_live_settings(self):
-        writes, instances = [], []
-
-        def command(op, *args):
-            if op == 'add':
-                kind, label, loop = args
-                instances.append(dict(type=kind, instance=0, label=label, loop=loop, state=0))
-                return {'instance': 0}
-            if op == 'set':
-                writes.append(args)
-            elif op in ('get-pending', 'get'):
-                return {'typed_values': [0] * len(args)}
-            elif op == 'instances':
-                return instances
-
-        def assignments(_cli, kind, instance, **params):
-            return [f'{kind}:{instance}:{name}={value}' for name, value in params.items()]
-
-        cli = Mock(side_effect=command)
-        info = HilCli().info
-        cli.reboot.return_value = info
         args = SimpleNamespace(transport='i2c', case='steady', node=0x28, servo_mode='hold_park')
-        with patch.object(bench, 'assignments', assignments):
-            bench.Bench(cli, args, {}).configure(info)
+        cli, writes = configure(args)
         self.assertEqual(len(writes), 2)
         self.assertEqual({item.split(':')[0] for item in writes[0]}, {'65', '72', '38'})
         self.assertEqual(writes[1], ('5:1:1=100', '0:0:4=1000'))

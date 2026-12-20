@@ -76,6 +76,8 @@ class MainBoard:
 class AuxBoard:
     console: PortSpec
     images: tuple[str, ...] = ()
+    kind: str = 'esp32s3'  # the aux's MCU: the S3 devkit, or an inventory F411 entry (aux_controller 9c)
+    board: str | None = None  # `[boards.aux] board`: the F411 entry whose CDC port is the console
 
 
 @dataclass(frozen=True)
@@ -234,7 +236,7 @@ def _selected_digest(data: dict, main_board: MainBoard) -> str:
 
     The S3 covers every table except other main boards. The H723 and the F411 cover `[bench]` and their own
     entry; the H723 also `[fixture]` when its entry binds the fixture (M9c) and `[boards.aux]` when it declares
-    an aux harness (M11).
+    an aux harness (M11), with the F411 entry `[boards.aux] board` names (aux_controller 9c).
     """
     boards = data['boards']
     if main_board.kind in ('h723', 'f411'):
@@ -243,6 +245,9 @@ def _selected_digest(data: dict, main_board: MainBoard) -> str:
             selected['fixture'] = data['fixture']
         if boards[main_board.name].get('harness', {}).get('aux_roles') and 'aux' in boards:
             selected['boards']['aux'] = boards['aux']
+            aux_entry = boards['aux'].get('board')
+            if aux_entry in boards:
+                selected['boards'][aux_entry] = boards[aux_entry]
     else:
         selected = dict(data, boards={key: value for key, value in boards.items()
                                       if key in (main_board.name, 'aux')})
@@ -307,11 +312,15 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
     aux_board = None
     if 'aux' in boards_tbl:
         aux_tbl = _require_table(boards_tbl, 'aux', 'boards')
-        aux_console = _parse_port_spec(aux_tbl.get('console'), 'aux-console', 'boards.aux.console')
         images_raw = aux_tbl.get('images', [])
         if not isinstance(images_raw, list) or not all(isinstance(i, str) and i.strip() for i in images_raw):
             raise ValueError('boards.aux.images: expected list of non-empty strings')
-        aux_board = AuxBoard(console=aux_console, images=tuple(i.strip() for i in images_raw))
+        images = tuple(i.strip() for i in images_raw)
+        if 'board' in aux_tbl:
+            aux_board = _parse_f411_aux(aux_tbl, main_boards, images)
+        else:
+            aux_console = _parse_port_spec(aux_tbl.get('console'), 'aux-console', 'boards.aux.console')
+            aux_board = AuxBoard(console=aux_console, images=images)
 
     harness_tbl = _require_table(data, 'harness', str(inv_path)) if s3 else {'revision': 'none'}
     revision = _require_nonempty_str(harness_tbl.get('revision'), 'harness.revision')
@@ -500,11 +509,25 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
         path=inv_path.resolve(),
         sha256=_selected_digest(data, main_board),
         main=main_board,
-        aux=aux_board if main_board.kind == 'esp32s3' or harness.aux_roles else None,
+        # An F411 aux is wired only to the H723's aux harness (D-12); the S3 main keeps the S3 aux.
+        aux=aux_board if (main_board.kind == 'esp32s3' and aux_board is not None and aux_board.kind == 'esp32s3'
+                          or harness.aux_roles) else None,
         harness=harness,
         equipment=equipment,
         fixture=fixture_spec if main_board.kind == 'esp32s3' or h723_fixture is not None else None,
     )
+
+
+def _parse_f411_aux(aux_tbl: dict, main_boards: dict[str, MainBoard], images: tuple[str, ...]) -> AuxBoard:
+    """`[boards.aux] board = "<name>"` (aux_controller 9c): the aux is that F411 entry, and its console is the
+    entry's CDC port (found from its UID serial, so it is found again after the aux resets)."""
+    name = _require_nonempty_str(aux_tbl['board'], 'boards.aux.board')
+    entry = main_boards.get(name)
+    if entry is None or entry.kind != 'f411':
+        raise ValueError(f'boards.aux.board: {name!r} is not an F411 entry of this inventory')
+    if 'console' in aux_tbl:
+        raise ValueError('boards.aux: an F411 aux (board) uses its entry\'s CDC port; remove console')
+    return AuxBoard(console=replace(entry.protocol, role='aux-console'), images=images, kind='f411', board=name)
 
 
 def _parse_h723_aux_roles(h723_harness: dict, name: str, taken: Iterable[str]) -> dict[str, str]:
