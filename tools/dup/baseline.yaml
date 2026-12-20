@@ -10,7 +10,7 @@ groups:
     keys:
       - {key: "baadcd7ba751cd2d", places: [0, 1]}
     category: disproportionate-cost
-    reason: "processCyclic()'s two decodes of the empty image, in the per-exchange path: one runs during a pending switch and keeps its error only without a wire layout, the other when no layout was ever started. A shared helper would add a call per exchange for two lines of decode (X4)."
+    reason: "processCyclic()'s two decodes of the empty image: one runs during a pending switch and keeps its error only without a wire layout, the other when no layout was ever started and always keeps it. A helper would need a flag for that difference and an out-parameter for the match, more than the four lines it would replace (X4)."
   - kind: renamed
     tokens: 78
     places:
@@ -1709,8 +1709,8 @@ groups:
     keys:
       - {key: "2422b243c246c7d9", places: [0, 1]}
       - {key: "578d20f453215833", places: [0, 2]}
-    category: coincidental
-    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are the seam's own, and each body is one core_os::openOrNull() call with that adapter's own device class and setup (X4, D-46)."
+    category: disproportionate-cost
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
   - kind: renamed
     tokens: 76
     places:
@@ -1718,8 +1718,8 @@ groups:
       - {file: firmware/platforms/esp_idf/module_adapters_idf/src/servo_hw_idf.cpp, lines: [29, 38]}
     keys:
       - {key: "471023975988e36a", places: [0, 1]}
-    category: coincidental
-    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are the seam's own, and each body is one core_os::openOrNull() call with that adapter's own device class and setup (X4, D-46)."
+    category: disproportionate-cost
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
   - kind: renamed
     tokens: 52
     places:
@@ -1727,8 +1727,8 @@ groups:
       - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [102, 108]}
     keys:
       - {key: "bd687d2aef2f8ceb", places: [0, 1]}
-    category: coincidental
-    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are the seam's own, and each body is one core_os::openOrNull() call with that adapter's own device class and setup (X4, D-46)."
+    category: disproportionate-cost
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
   - kind: renamed
     tokens: 61
     places:
@@ -2180,8 +2180,8 @@ groups:
       - {file: firmware/platforms/stm32/module_adapters/src/servo_hw_stm32.cpp, lines: [40, 53]}
     keys:
       - {key: "63883f0888651e40", places: [0, 1]}
-    category: coincidental
-    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are the seam's own, and each body is one core_os::openOrNull() call with that adapter's own device class and setup (X4, D-46)."
+    category: disproportionate-cost
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
   - kind: renamed
     tokens: 50
     places:
@@ -2189,8 +2189,8 @@ groups:
       - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [105, 109]}
     keys:
       - {key: "a6e8a86da1ea9b2a", places: [0, 1]}
-    category: coincidental
-    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are the seam's own, and each body is one core_os::openOrNull() call with that adapter's own device class and setup (X4, D-46)."
+    category: disproportionate-cost
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
   - kind: renamed
     tokens: 98
     places:

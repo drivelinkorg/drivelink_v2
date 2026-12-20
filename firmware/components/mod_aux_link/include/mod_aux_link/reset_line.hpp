@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <memory>
 
-#include "core_os/hardware_open.hpp" // core_os::openOrNull(), for the adapters
 #include "core_os/types.hpp"
 
 namespace mod_aux_link::hw {
