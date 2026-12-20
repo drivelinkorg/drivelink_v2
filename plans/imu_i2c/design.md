@@ -65,7 +65,10 @@ controller (it has no I2C master), and a fixture emulator (D-21).
     (`reboot_required`, D-15), gyro bias and accel offset (live, D-13).
 
   New items take free ids: params from 103 (102 is `model`), signals from
-  288, actions from 774. The MPU6050's exact ids are chosen in I3. Param ids 1, 2, 4, 5 and 7 are
+  288, actions from 774. The MPU6050's params (D-32) are 103
+  `mpu6050.gyro_range`, 104 `mpu6050.accel_range`, 105 `mpu6050.dlpf`,
+  106 `mpu6050.sample_rate_div`, 107–109 `mpu6050.gyro_bias_x/y/z` and
+  110–112 `mpu6050.accel_offset_x/y/z`. Param ids 1, 2, 4, 5 and 7 are
   retired only in a YAML comment today; I2 adds `retired: true` entries
   for them so the generator refuses their reuse.
 - **`address`** widens to 40–105 (0x28–0x69) in I2 (D-28). `start()`
@@ -132,16 +135,28 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   - the module converts to m/s², rad/s and °C, applies offsets and then
     divisors, flags saturated raw values (±32767, −32768) and publishes;
   - the DLPF default sits below half the factory sensor loop's rate.
-- **Recovery (D-16):**
-  - triggers: no DATA_RDY for N ticks, a config readback that doesn't
-    match, or repeated read failures. The readback takes the place of the
-    sample read on one tick about once a second (D-24);
+- **Recovery (D-16, D-34):**
+  - triggers: a stall, a config readback that doesn't match, or 3
+    consecutive failed transfers. The readback takes the place of the
+    sample read on one tick about once a second, alternating 0x19–0x1C
+    and PWR_MGMT_1 (D-24);
+  - the stall time is derived from the configuration and the loop:
+    T_stall = max(50 ms, 3·max(T_sample, T_tick) + 2·T_tick), judged only
+    on a tick that read DATA_RDY clear. DATA_RDY stays latched until
+    INT_STATUS is read, so late or readback ticks raise no false stall;
   - the tick then reinitializes as a state machine, one register write per
     tick, with no sleeps;
-  - samples stay invalid until a settle time, measured on `nowUs`
-    timestamps, has passed;
+  - the steps are reset, 100 ms, wake with PLL X, a 4-byte config write,
+    readback, and a 50 ms settle; samples stay invalid until the settle,
+    measured on `nowUs` timestamps, has passed, and a failed attempt
+    retries after 1 s;
   - `Reinit` counts each attempt, and `Stalled` latches while no fresh
     data arrives.
+- **Saturation (D-35):** a raw axis at +32767 or −32768 counts
+  `Saturated` once per sample; the sample stays valid.
+- **The model interface in I3:** `readSample` gets the tick's time and
+  period and returns `Fresh`, `NoNewData`, `NotReady` or `Failed`; `init`
+  reports arg1 with the stage (the WHO_AM_I value for stage 5).
 - **Diagnostics (D-18):** `InitFailed` stages, `ReadFailed`,
   `ActionFailed`, `Reinit`, `FifoOverflow` (I7), `Saturated` and
   `Stalled`. No new ARM gate (D-19).
@@ -268,11 +283,15 @@ PS rev 3.4 and RM rev 4.2:
 - **An MPU6050 panel** (bias capture, orientation view) is optional (I8).
 - **libdrivelink, the CLI and the agent need no type-specific code.**
   `WrongModel` joins the generated detail names.
-- **ROS (D-25, I3).** The hardware plugin reports orientation as unknown
-  (`orientation_covariance[0] = -1`) while `available` bit 1 (quaternion)
-  is clear. This covers the MPU6050 before I6 and BNO055 modes without
-  fusion; until then an `mpu6050` instance would publish the default
-  quaternion with `valid` true.
+- **ROS (D-31, I3).** `imu_sensor_broadcaster` takes its orientation
+  covariance only from a static param, so orientation is declared per
+  sensor and checked. The plugin's sensor param `orientation` is
+  `required` (the default: activation and `read()` fail on a valid sample
+  without `available` bit 1) or `unknown` (the identity quaternion).
+  Bringup's `imu_orientation:=false` sets `unknown` and the broadcaster's
+  `static_covariance_orientation[0] = -1`. This covers the MPU6050 before
+  I6 and BNO055 modes without fusion, which would otherwise publish the
+  default quaternion with `valid` true.
 
 ## 10. Testing and qualification
 

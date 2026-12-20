@@ -116,16 +116,19 @@ docs.
     config readback replaces the sample read about once a second (D-24).
 - Diagnostics: `InitFailed` stages 5 (identity) and 6 (config), keeping
   stages 2–4; `Reinit`, `Saturated` and `Stalled` (D-18).
-- The ROS hardware plugin reports orientation as unknown while
-  `available` bit 1 is clear, with its README and `imu.md` (D-25).
+- ROS: orientation is declared per sensor (`orientation` `required` or
+  `unknown`) and checked against `available` bit 1, with bringup's
+  `imu_orientation` argument setting the static covariance, its READMEs
+  and `imu.md` (D-31, replacing D-25).
+- The GUI panel reads `model` from a source the Params filter doesn't
+  touch (the I2 note below).
 - A native MPU6050 register model with fault injection, and module tests
   over `bus.i2c`.
 - `docs/protocol/imu.md` (the MPU6050 section, frames, recovery) and the
   module README.
 - Hardware-checklist rows for the real breakout.
 
-**Size:** about 2500–3500 lines, the largest phase. If its plan finds more,
-split the ROS change (D-25) into its own sub-phase.
+**Size:** about 3000–3600 lines, the largest phase, kept as one PR (D-36).
 
 **Depends on:** I2.
 
@@ -134,8 +137,11 @@ split the ROS change (D-25) into its own sub-phase.
 - Size and `max_run_us` deltas.
 - Part 2:
   - a bare-board missing sensor on S3 and H723 for model `mpu6050`;
-  - the real breakout on the S3 (and the H723 if wired): identity, live
-    samples, unplug and replug recovery, divisors, SAVE and reboot.
+  - the real breakout on the S3 (D-37): identity, live samples, unplug
+    and replug recovery, divisors, SAVE and reboot.
+
+**Plan:** [phase-i3.md](phase-i3.md). Branches from X4 (#332) and retargets
+`main` once #332 merges (D-36).
 
 **Notes from earlier phases:**
 - From I0: confirm the breakout's pins and its WHO_AM_I value before Part 2.
@@ -210,11 +216,18 @@ split the ROS change (D-25) into its own sub-phase.
   acceleration, with `available` bit 9 (D-10).
 - Synthetic-motion accuracy tests.
 - A ROS mapping check on vdev.
+- The H723 MPU6050 breakout run deferred from I3 (D-37), if it is wired.
 - `imu.md` explains relative yaw.
 
 **Size:** about 1000–1500 lines, excluding the vendored files.
 
 **Depends on:** I3, and I4 for the vdev check.
+
+**Notes from earlier phases:**
+- From I3 planning (D-31): with fusion, an `mpu6050` instance sets
+  `available` bit 1, so it runs under the ROS default `orientation`
+  `required`. Update `imu.md`, the plugin README and the bringup docs that
+  tell MPU6050 users to pass `imu_orientation:=false`.
 
 **Gate:**
 - `ci:full` (new vendored library).
@@ -240,6 +253,11 @@ split the ROS change (D-25) into its own sub-phase.
 **Size:** about 1500–2500 lines.
 
 **Depends on:** I3, I6.
+
+**Notes from earlier phases:**
+- From I3 planning (D-34): the stall time is derived from the sample
+  period and the tick; with the FIFO, re-derive it from the FIFO count
+  rather than DATA_RDY.
 
 **Gate:**
 - The affected checks.
