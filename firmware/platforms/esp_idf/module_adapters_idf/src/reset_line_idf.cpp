@@ -13,9 +13,6 @@ public:
     explicit IdfResetLine(gpio_num_t pin) : m_pin(pin) {}
     ~IdfResetLine() override { (void)gpio_reset_pin(m_pin); }
 
-    IdfResetLine(const IdfResetLine &) = delete;
-    IdfResetLine &operator=(const IdfResetLine &) = delete;
-
     core_os::Err hold(bool in_reset) override { return gpio_set_level(m_pin, in_reset ? 0U : 1U); }
 
 private:

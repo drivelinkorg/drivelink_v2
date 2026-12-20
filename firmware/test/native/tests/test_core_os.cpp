@@ -20,6 +20,7 @@
 #include "core_os/detail/periodic_checks.hpp"
 #include "core_os/diag_sink.hpp"
 #include "core_os/event.hpp"
+#include "core_os/hardware_open.hpp"
 #include "core_os/mutex.hpp"
 #include "core_os/kv_store.hpp"
 #include "core_os/native_boot.hpp"
@@ -433,4 +434,28 @@ TEST_CASE("Fixed RTOS queue: the storage precondition")
     CHECK_FALSE(rtos_util::queueStorageFits(8, 0));
     CHECK_FALSE(rtos_util::queueStorageFits(2, 4));
     CHECK_FALSE(rtos_util::queueStorageFits(10, 4));
+}
+
+// The hardware seams' open (code duplication X4, D-46).
+TEST_CASE("core_os openOrNull: hands the object out only when its setup succeeds")
+{
+    struct Device {
+        explicit Device(int &alive) : m_alive(alive) { ++m_alive; }
+        ~Device() { --m_alive; }
+        core_os::Err open(core_os::Err result) const { return result; }
+        int &m_alive;
+    };
+    int alive = 0;
+    core_os::Err err = 99;
+    auto ok = core_os::openOrNull(std::make_unique<Device>(alive), err,
+                                  [](const Device &device) { return device.open(core_os::kOk); });
+    CHECK(ok != nullptr);
+    CHECK(err == core_os::kOk);
+    CHECK(alive == 1);
+
+    auto failed = core_os::openOrNull(std::make_unique<Device>(alive), err,
+                                      [](const Device &device) { return device.open(-22); });
+    CHECK(failed == nullptr);
+    CHECK(err == -22);
+    CHECK(alive == 1); // the failed one is destroyed, releasing what it claimed
 }

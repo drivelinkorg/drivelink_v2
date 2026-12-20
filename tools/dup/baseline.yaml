@@ -1750,34 +1750,34 @@ groups:
     category: coincidental
     reason: "One switch mapping each esp_err_t to its error category: the overlapping lines are different cases that share only the case syntax (X4)."
   - kind: renamed
-    tokens: 53
+    tokens: 56
     places:
       - {file: firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp, lines: [31, 42]}
       - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [89, 101]}
       - {file: firmware/platforms/stm32/module_adapters/src/servo_hw_stm32.cpp, lines: [40, 51]}
     keys:
-      - {key: "19753f7ef74e92db", places: [0, 2]}
-      - {key: "98c166ae7f99ee49", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "2422b243c246c7d9", places: [0, 1]}
+      - {key: "578d20f453215833", places: [0, 2]}
+    category: coincidental
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are the seam's own, and each body is one core_os::openOrNull() call with that adapter's own device class and setup (X4, D-46)."
   - kind: renamed
     tokens: 76
     places:
-      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp, lines: [35, 46]}
-      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/servo_hw_idf.cpp, lines: [29, 42]}
+      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp, lines: [35, 44]}
+      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/servo_hw_idf.cpp, lines: [29, 38]}
     keys:
-      - {key: "80f6f5b147f33adb", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "471023975988e36a", places: [0, 1]}
+    category: coincidental
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are the seam's own, and each body is one core_os::openOrNull() call with that adapter's own device class and setup (X4, D-46)."
   - kind: renamed
-    tokens: 54
+    tokens: 52
     places:
-      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp, lines: [44, 51]}
-      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [103, 110]}
+      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp, lines: [43, 49]}
+      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [102, 108]}
     keys:
-      - {key: "e0dc4f6becdcedc5", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "bd687d2aef2f8ceb", places: [0, 1]}
+    category: coincidental
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are the seam's own, and each body is one core_os::openOrNull() call with that adapter's own device class and setup (X4, D-46)."
   - kind: renamed
     tokens: 61
     places:
@@ -2223,14 +2223,23 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 90
+    tokens: 87
     places:
-      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [89, 105]}
-      - {file: firmware/platforms/stm32/module_adapters/src/servo_hw_stm32.cpp, lines: [40, 55]}
+      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [89, 103]}
+      - {file: firmware/platforms/stm32/module_adapters/src/servo_hw_stm32.cpp, lines: [40, 53]}
     keys:
-      - {key: "6920e80356e33bca", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "63883f0888651e40", places: [0, 1]}
+    category: coincidental
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are the seam's own, and each body is one core_os::openOrNull() call with that adapter's own device class and setup (X4, D-46)."
+  - kind: renamed
+    tokens: 50
+    places:
+      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [98, 102]}
+      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [105, 109]}
+    keys:
+      - {key: "a6e8a86da1ea9b2a", places: [0, 1]}
+    category: coincidental
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are the seam's own, and each body is one core_os::openOrNull() call with that adapter's own device class and setup (X4, D-46)."
   - kind: renamed
     tokens: 98
     places:
