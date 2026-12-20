@@ -9341,15 +9341,6 @@ groups:
     category: test-arrange
     reason: "The device id and device name encoder cases, each with its own value and expected bytes."
   - kind: renamed
-    tokens: 80
-    places:
-      - {file: tools/bench_fw.py, lines: [350, 360]}
-      - {file: tools/bench_fw.py, lines: [474, 484]}
-    keys:
-      - {key: "400464baf8e82a04", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 55
     places:
       - {file: tools/doctor.py, lines: [146, 153]}
