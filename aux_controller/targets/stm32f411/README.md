@@ -14,7 +14,8 @@ warnings; `aux-native` tests its pure parts. Build and flash commands:
 
 | Path | What |
 |---|---|
-| `include/aux_f411/` | Pure headers, built natively too: `clock_plan.hpp` (the PLL, bus dividers, voltage scale and flash wait states, checked at compile time with the H723's shared checks in `stm32_boot/clock_plan_checks.hpp`) and `dfu_serial.hpp` (the serial ROM DFU reports, from the UID) |
+| `include/aux_f411/` | Pure headers, built natively too: `clock_plan.hpp` (the PLL, bus dividers, voltage scale and flash wait states, checked at compile time with the H723's shared checks in `stm32_boot/clock_plan_checks.hpp`), `dfu_serial.hpp` (the serial ROM DFU reports, from the UID) and `f411_board.hpp` (`F411Board`: the common `Board` plus the SPI and I2C pins) |
+| `boards/` | `blackpill.hpp`: `blackpillSpi()` (SPI2 on PB12-PB15, node id 0) and `blackpillI2c()` (I2C2 on PB10/PB3, 0x30 plus straps PB0/PB1, D-14), both with the driver enable on PA10 and the limits the STM32 TIM driver serves; pure, tested in `aux-native` against the generated hwcaps boards |
 | `src/` | `startup.s` (vector table and reset), `main.cpp`, `clocks.cpp` (applies the clock plan), `device_identity.cpp`, `faults.cpp` |
 | `config/` | `stm32_device.h`, `FreeRTOSConfig.h` and `tusb_config.h` (each includes the platform's shared config in `firmware/platforms/stm32/config/`), `usb_identity.h` |
 | `memory_map.json` | The app region (all 512 KB of flash from `0x08000000`), the 128 KB SRAM and the main stack; CMake checks it and generates `stm32f411_memory.ld` |

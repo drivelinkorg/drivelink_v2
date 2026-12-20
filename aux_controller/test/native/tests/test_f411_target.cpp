@@ -1,6 +1,8 @@
-// The F411 aux target's pure parts: the clock plan's checks and the ROM DFU
-// serial the console prints.
+// The F411 aux target's pure parts: the clock plan's checks, the ROM DFU
+// serial the console prints, and the board files against aux_common's
+// checks, the generated F411 aux boards and the STM32 TIM driver's limits.
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string_view>
@@ -9,6 +11,12 @@
 
 #include "aux_f411/clock_plan.hpp"
 #include "aux_f411/dfu_serial.hpp"
+#include "aux_test/fake_hal.hpp"
+#include "aux_test/test_boards.hpp"
+#include "boards/blackpill.hpp"
+#include "drivelink/aux_common/link_slave.hpp"
+#include "drivelink/hwcaps/registry.hpp"
+#include "stm32_tim/tim_math.hpp"
 
 using aux_f411::ClockError;
 using aux_f411::ClockPlan;
@@ -70,4 +78,139 @@ TEST_CASE("F411 DFU serial matches the derivation bench_fw.py uses")
     const auto serial = aux_f411::dfuSerial(uid);
     CHECK(std::string_view(serial.data()) == "357334493035");
     CHECK(serial.back() == '\0');
+}
+
+namespace {
+
+namespace hw = drivelink::hwcaps;
+namespace link = drivelink::protocol::aux_link;
+using aux_f411::F411Board;
+
+const hw::PinAltFunc *altFunc(uint8_t code, hw::PinFunction fn, hw::PeripheralKind peripheral, uint8_t unit)
+{
+    const hw::PinDesc *pin = hw::findPin(hw::kMcuStm32f411ceux, code);
+    return pin == nullptr ? nullptr : hw::findAltFunc(*pin, fn, unit, peripheral);
+}
+
+void checkF411Board(const F411Board &s, const hw::Board &hb, hw::LinkTransport transport)
+{
+    CAPTURE(s.name);
+    const drivelink::aux_common::Board &b = s.board;
+    CHECK(checkBoard(b) == drivelink::aux_common::BoardError::None);
+    CHECK(b.hardware == &hb);
+    CHECK(hb.link_transport == transport);
+    CHECK(hb.mcu == &hw::kMcuStm32f411ceux);
+    CHECK(b.driver_enable_pin == hw::stm32Pin('A', 10));
+    CHECK(b.max_channels == link::kMaxChannels);
+    // The transport pins are the board table's link-only pins, all of them.
+    size_t link_only = 0;
+    for (const hw::PinOverlay &ov : hb.overlays) {
+        if ((ov.flags & hw::pin_flag::kLinkOnly) != 0U) {
+            ++link_only;
+            CHECK(std::find(b.transport_pins.begin(), b.transport_pins.end(), ov.code) != b.transport_pins.end());
+        }
+    }
+    CHECK(link_only == b.transport_pins.size());
+    // Pulled up at reset (RM0383): outputs refused.
+    for (uint8_t pin : {hw::stm32Pin('A', 15), hw::stm32Pin('B', 4)}) {
+        CHECK((hw::pinFlags(hb, pin) & hw::pin_flag::kUnsafeAtReset) != 0U);
+    }
+    // Driver enable and both straps stay out of the pin table on both builds.
+    for (uint8_t pin : {hw::stm32Pin('A', 10), hw::stm32Pin('B', 0), hw::stm32Pin('B', 1)}) {
+        CHECK_FALSE(hw::isModulePinAllowed(hb, pin));
+    }
+}
+
+} // namespace
+
+TEST_CASE("F411 boards: both Black Pill boards pass the board checks and match their hwcaps boards")
+{
+    checkF411Board(aux_f411::blackpill::blackpillSpi(), hw::kBoardWeactBlackpillF411AuxSpi, hw::LinkTransport::SpiSlave);
+    checkF411Board(aux_f411::blackpill::blackpillI2c(), hw::kBoardWeactBlackpillF411AuxI2c, hw::LinkTransport::I2cSlave);
+}
+
+TEST_CASE("F411 boards: transport pins match the slave driver pins")
+{
+    const F411Board spi = aux_f411::blackpill::blackpillSpi();
+    CHECK(spi.board.transport == link::Transport::Spi);
+    const std::array<uint8_t, 4> spi_pins{spi.spi.nss, spi.spi.sck, spi.spi.miso, spi.spi.mosi};
+    CHECK(std::equal(spi_pins.begin(), spi_pins.end(), spi.board.transport_pins.begin(), spi.board.transport_pins.end()));
+    CHECK(spi.spi.nss == hw::stm32Pin('B', 12));
+    CHECK(spi.spi.sck == hw::stm32Pin('B', 13));
+    CHECK(spi.spi.miso == hw::stm32Pin('B', 14));
+    CHECK(spi.spi.mosi == hw::stm32Pin('B', 15));
+    CHECK(spi.spi.unit == 2);
+    CHECK(spi.spi.mode == 0);
+    // Each pin's AF for SPI2 in the MCU table (ST's open pin data).
+    const std::array functions{hw::PinFunction::SpiNss, hw::PinFunction::SpiSclk, hw::PinFunction::SpiMiso,
+                               hw::PinFunction::SpiMosi};
+    for (size_t i = 0; i < spi_pins.size(); ++i) {
+        CAPTURE(i);
+        const hw::PinAltFunc *af = altFunc(spi_pins[i], functions[i], hw::PeripheralKind::Spi, spi.spi.unit);
+        REQUIRE(af != nullptr);
+        CHECK(af->alt_func == spi.spi.af);
+    }
+
+    const F411Board i2c = aux_f411::blackpill::blackpillI2c();
+    CHECK(i2c.board.transport == link::Transport::I2c);
+    const std::array<uint8_t, 2> i2c_pins{i2c.i2c.scl, i2c.i2c.sda};
+    CHECK(std::equal(i2c_pins.begin(), i2c_pins.end(), i2c.board.transport_pins.begin(), i2c.board.transport_pins.end()));
+    CHECK(i2c.i2c.unit == 2);
+    const hw::PinAltFunc *scl = altFunc(i2c.i2c.scl, hw::PinFunction::I2cScl, hw::PeripheralKind::I2c, i2c.i2c.unit);
+    const hw::PinAltFunc *sda = altFunc(i2c.i2c.sda, hw::PinFunction::I2cSda, hw::PeripheralKind::I2c, i2c.i2c.unit);
+    REQUIRE(scl != nullptr);
+    REQUIRE(sda != nullptr);
+    CHECK(scl->alt_func == i2c.i2c.scl_af);
+    CHECK(sda->alt_func == i2c.i2c.sda_af);
+    CHECK(i2c.i2c.clock_hz == 400000);
+    CHECK(aux_f411::blackpill::blackpillI2c(100000).i2c.clock_hz == 100000);
+}
+
+TEST_CASE("F411 boards: node ids for every strap setting, never the ROM bootloader's 0x39")
+{
+    const F411Board spi = aux_f411::blackpill::blackpillSpi();
+    CHECK(spi.board.strap_pins.empty());
+    CHECK(nodeId(spi.board, 0) == 0);
+    CHECK(nodeId(spi.board, 0xFF) == 0);
+
+    const F411Board i2c = aux_f411::blackpill::blackpillI2c();
+    const std::array<uint8_t, 4> expected{0x30, 0x31, 0x32, 0x33};
+    for (uint8_t straps = 0; straps < 4; ++straps) {
+        CAPTURE(straps);
+        CHECK(nodeId(i2c.board, straps) == expected[straps]);
+        CHECK(nodeId(i2c.board, straps) != aux_f411::blackpill::kRomBootloaderI2cAddress);
+        // Clear of the S3 aux's 0x28..0x2B.
+        CHECK((nodeId(i2c.board, straps) < 0x28 || nodeId(i2c.board, straps) > 0x2B));
+    }
+    CHECK(nodeId(i2c.board, 0xFF) == 0x33);
+
+    aux_test::FakeHal hal;
+    hal.straps = 0b11;
+    drivelink::aux_common::SlaveIdentity id;
+    drivelink::aux_common::LinkSlave slave(i2c.board, id, hal);
+    CHECK(slave.init(0) == drivelink::aux_common::BoardError::None);
+    CHECK(slave.nodeId() == 0x33);
+}
+
+TEST_CASE("F411 boards: the limits are what the STM32 TIM driver serves at 96 MHz")
+{
+    const auto &limits = aux_f411::blackpill::kLimits;
+    const uint32_t timer_hz = aux_f411::kClocks.apb1_tim_hz;
+    CHECK(timer_hz == aux_f411::kClocks.apb2_tim_hz); // every F411 timer at one clock
+    // The longest glitch is the longest filter, not capped; one more is.
+    const stm32_tim::InputFilter longest = stm32_tim::inputFilterFor(timer_hz, limits.glitch_max_ns);
+    CHECK_FALSE(longest.capped);
+    CHECK(longest.applied_ns >= limits.glitch_max_ns);
+    CHECK(stm32_tim::inputFilterFor(timer_hz, limits.glitch_max_ns + 1U).capped);
+    // Motor PWM: both ends make a 16-bit time base; 100 kHz keeps 960 steps.
+    const auto fast = stm32_tim::timeBaseFor(timer_hz, limits.motor_freq_max_hz, 0xFFFF);
+    REQUIRE(fast.has_value());
+    CHECK(fast->prescaler == 0U);
+    CHECK(fast->period() == 960U);
+    CHECK(stm32_tim::timeBaseFor(timer_hz, limits.motor_freq_min_hz, 0xFFFF).has_value());
+    // Servo: 50..333 Hz on a 16-bit timer.
+    CHECK(stm32_tim::timeBaseFor(timer_hz, limits.servo_freq_min_hz, 0xFFFF).has_value());
+    CHECK(stm32_tim::timeBaseFor(timer_hz, limits.servo_freq_max_hz, 0xFFFF).has_value());
+    CHECK(limits.control_min_hz == 125);
+    CHECK(limits.control_max_hz == 1000);
 }
