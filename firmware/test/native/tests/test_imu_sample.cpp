@@ -1,10 +1,10 @@
 #include "doctest.h"
 
 #include "core/instance.hpp"
-#include "drivelink/protocol/gen/type_imu_bno055.hpp"
+#include "drivelink/protocol/gen/type_imu_i2c.hpp"
 #include "instance_record.hpp"
-#include "mod_imu_bno055/divisors.hpp"
-#include "mod_imu_bno055/sample_status.hpp"
+#include "mod_imu_i2c/divisors.hpp"
+#include "mod_imu_i2c/sample_status.hpp"
 
 #include <array>
 #include <cstdint>
@@ -16,10 +16,10 @@
 namespace {
 
 namespace defs = drivelink::protocol::defs;
-namespace d = defs::imu_bno055;
-using mod_imu_bno055::AxisDivisorRow;
-using mod_imu_bno055::AxisDivisors;
-using mod_imu_bno055::SampleStatus;
+namespace d = defs::imu_i2c;
+using mod_imu_i2c::AxisDivisorRow;
+using mod_imu_i2c::AxisDivisors;
+using mod_imu_i2c::SampleStatus;
 
 void setBoot(core::detail::InstanceRecord &r, uint16_t id, float value)
 {
@@ -120,12 +120,12 @@ TEST_CASE("Axis divisors: a table binds and applies each row to its own field")
 
     constexpr std::array<AxisDivisorRow<TwoFields>, 2> table{{{&TwoFields::a, kAccelIds}, {&TwoFields::b, kMagIds}}};
     std::array<AxisDivisors, 2> divisors;
-    REQUIRE(mod_imu_bno055::bindAxisDivisors(ctx, table, divisors));
+    REQUIRE(mod_imu_i2c::bindAxisDivisors(ctx, table, divisors));
     CHECK(boundTo(*rec, d::kCalibrationAccelScaleY) == &divisors[0].value[1]);
     CHECK(boundTo(*rec, d::kCalibrationMagScaleZ) == &divisors[1].value[2]);
 
     TwoFields sample{{20.0F, 3.0F, 3.0F}, {7.0F, 7.0F, 1.0F}};
-    mod_imu_bno055::applyAxisDivisors(table, divisors, sample);
+    mod_imu_i2c::applyAxisDivisors(table, divisors, sample);
     CHECK(sample.a[0] == doctest::Approx(2.0F));
     CHECK(sample.a[1] == doctest::Approx(3.0F / divisors[0].value[1]));
     CHECK(sample.b[0] == doctest::Approx(7.0F / divisors[1].value[0]));

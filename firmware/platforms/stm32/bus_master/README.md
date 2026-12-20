@@ -1,7 +1,7 @@
 # bus_master on STM32
 
 The STM32 implementation of [`bus_master`](../../../components/bus_master/README.md)
-(M11, D-163 and D-164). The bus modules (`bus.i2c`, `bus.spi`, `imu.bno055` and
+(M11, D-163 and D-164). The bus modules (`bus.i2c`, `bus.spi`, `imu.i2c` and
 `link.aux`) call it on the H723; on the ESP32-S3 the same interface is
 [`bus_master_idf`](../../esp_idf/bus_master_idf/).
 

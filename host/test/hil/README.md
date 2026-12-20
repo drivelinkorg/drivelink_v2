@@ -26,7 +26,7 @@ The tables in `_conformance.py`:
 
 | Table | Holds |
 |---|---|
-| `BENCH_EXCLUSIONS` | Types skipped on a bare bench (`imu.bno055`, `link.aux` and `*.aux_*`), with reasons |
+| `BENCH_EXCLUSIONS` | Types skipped on a bare bench (`imu.i2c`, `link.aux` and `*.aux_*`), with reasons |
 | `EXPECTED_UNREGISTERED` | Types each target doesn't register. `check_accounting()` fails on any other `UnknownType`, and on any hostable type the summary doesn't account for exactly once |
 | `ACTION_POLICY` | Every 0-arg action without a blob: `Run` (Ok plus the listed refusals) or `Skip` with a reason. An unclassified action fails before any change |
 

@@ -1009,7 +1009,7 @@ class HilTest(unittest.TestCase):
         self.assertEqual(motor['suite'], 'bare-bench')
         self.assertEqual(motor['only'], 'test_motor or test_hardware_smoke or test_conformance')
 
-        imu = hil.select_affected('origin/main', files=['firmware/components/mod_imu_bno055/src/module.cpp'])
+        imu = hil.select_affected('origin/main', files=['firmware/components/mod_imu_i2c/src/module.cpp'])
         self.assertEqual(imu['suite'], 'bare')
         self.assertEqual(imu['only'], 'test_imu or test_hardware_smoke or test_conformance')
 
@@ -1145,7 +1145,7 @@ class HilTest(unittest.TestCase):
         responses = [
             b'docs/notes.md\x00',
             b'firmware/components/mod_servo/a.cpp\x00',
-            b'firmware/components/mod_imu_bno055/b.cpp\x00',
+            b'firmware/components/mod_imu_i2c/b.cpp\x00',
             b'host/test/hil/test_conformance.py\x00',
         ]
         with patch.object(hil.state, 'git', side_effect=responses) as git_mock:
@@ -1153,7 +1153,7 @@ class HilTest(unittest.TestCase):
         self.assertEqual(git_mock.call_count, 4)
         self.assertEqual(paths, [
             'docs/notes.md',
-            'firmware/components/mod_imu_bno055/b.cpp',
+            'firmware/components/mod_imu_i2c/b.cpp',
             'firmware/components/mod_servo/a.cpp',
             'host/test/hil/test_conformance.py',
         ])

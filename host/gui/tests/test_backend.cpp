@@ -234,7 +234,7 @@ private slots:
     }
     void exactWiringTarget() {
         DeviceSnapshot s;
-        s.types[0x30].descriptor={0x30,2,"imu.bno055"};
+        s.types[0x30].descriptor={0x30,2,"imu.i2c"};
         s.types[0x40].descriptor={0x40,1,"bus.spi"};
         s.types[0x41].descriptor={0x41,2,"bus.i2c"};
         s.types[0x42].descriptor={0x42,3,"bus.sim"};
