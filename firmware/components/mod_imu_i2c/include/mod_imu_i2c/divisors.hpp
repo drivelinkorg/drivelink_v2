@@ -5,10 +5,10 @@
 
 #include "core/instance.hpp"
 
-namespace mod_imu_bno055 {
+namespace mod_imu_i2c {
 
 // Live per-axis measurement divisors (imu_i2c D-26): three params bound to
-// one 3-vector field of a sample. I2 moves it into mod_imu_i2c.
+// one 3-vector field of a sample.
 struct AxisDivisors {
     std::array<float, 3> value{};
 
@@ -59,4 +59,4 @@ void applyAxisDivisors(const std::array<AxisDivisorRow<Sample>, N> &table,
     }
 }
 
-} // namespace mod_imu_bno055
+} // namespace mod_imu_i2c

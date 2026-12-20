@@ -591,7 +591,7 @@ TEST_CASE("Layout validation: the WeAct refuses SPI6, which only BDMA serves (M1
     CHECK(detailsOn(weact, {makeSpi(6, pa5, pa7, pa6)}) == V{Detail::InvalidUnit});
 }
 
-TEST_CASE("Layout validation: imu.bno055 references the WeAct I2C bus and claims no pins")
+TEST_CASE("Layout validation: imu.i2c references the WeAct I2C bus and claims no pins")
 {
     namespace i2c = pd::bus_i2c;
     namespace imu = pd::imu_i2c;

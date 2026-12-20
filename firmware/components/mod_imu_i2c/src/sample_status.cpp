@@ -1,8 +1,8 @@
-#include "mod_imu_bno055/sample_status.hpp"
+#include "mod_imu_i2c/sample_status.hpp"
 
 #include <algorithm>
 
-namespace mod_imu_bno055 {
+namespace mod_imu_i2c {
 
 void SampleStatus::age(int64_t now_us)
 {
@@ -31,4 +31,4 @@ void SampleStatus::readSucceeded(core_os::DiagCode code, uint8_t instance)
     core_os::clearDiag(code, instance);
 }
 
-} // namespace mod_imu_bno055
+} // namespace mod_imu_i2c

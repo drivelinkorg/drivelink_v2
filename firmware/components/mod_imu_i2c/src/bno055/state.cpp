@@ -1,7 +1,7 @@
-#include "mod_imu_bno055/state.hpp"
+#include "mod_imu_i2c/bno055/state.hpp"
 #include "drivelink/protocol/wire_codec.hpp"
 
-namespace mod_imu_bno055 {
+namespace mod_imu_i2c::bno055 {
 namespace wire = drivelink::protocol::wire;
 
 core::Status badCalibration() { return core::Status::fail(core::Result::InvalidArgument, core::Detail::BadValue); }
@@ -89,4 +89,4 @@ uint16_t modeAvailability(uint8_t mode)
     // temperature when this mode suspends the accelerometer.
     return status | sensors[mode] | (mode >= 8 ? fusion : 0) | ((sensors[mode] & accel) ? 128 : 0);
 }
-} // namespace mod_imu_bno055
+} // namespace mod_imu_i2c::bno055

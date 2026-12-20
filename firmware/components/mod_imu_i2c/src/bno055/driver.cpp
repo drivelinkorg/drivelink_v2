@@ -1,8 +1,8 @@
-#include "mod_imu_bno055/driver.hpp"
+#include "mod_imu_i2c/bno055/driver.hpp"
 #include "drivelink/protocol/wire_codec.hpp"
 #include <array>
 
-namespace mod_imu_bno055 {
+namespace mod_imu_i2c::bno055 {
 namespace {
 constexpr core_os::Err kInvalid = -1;
 int32_t signed16(const uint8_t *p) {
@@ -168,4 +168,4 @@ core_os::Err Driver::applyCalibration(const Calibration &cal)
     auto next = cal;
     return calibration(next, true);
 }
-} // namespace mod_imu_bno055
+} // namespace mod_imu_i2c::bno055

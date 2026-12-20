@@ -10,6 +10,6 @@ directly.
   rules. Each open passes the unit the layout names (and a servo's LEDC
   timer) to the HAL, whose pool keeps it as an owned slot (D-87); a pool
   never picks a unit.
-- [`mod_imu_bno055`](../../../components/mod_imu_bno055/README.md) uses the
+- [`mod_imu_i2c`](../../../components/mod_imu_i2c/README.md) uses the
   `bus.i2c` instance, which owns the [I2C master](../bus_master_idf/README.md).
 - `reset_line_idf.cpp` implements the optional open-drain auxiliary reset line.

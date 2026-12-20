@@ -3347,6 +3347,15 @@ groups:
     category: existing
     reason: ""
   - kind: exact
+    tokens: 81
+    places:
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [511, 515]}
+      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [55, 59]}
+    keys:
+      - {key: "042a60be6bdb9ef6", places: [0, 1]}
+    category: test-arrange
+    reason: "The imu.i2c model tests boot their own core with the standard save, init, boot and start sequence; test_imu_modules.cpp keeps its fixture unchanged through imu_i2c I2 (renames only), so they can't share it there."
+  - kind: exact
     tokens: 80
     places:
       - {file: firmware/test/native/tests/test_aux_types.cpp, lines: [28, 36]}
@@ -4045,6 +4054,15 @@ groups:
       - {key: "c425dbba70f87fb6", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 53
+    places:
+      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [26, 35]}
+      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [29, 31]}
+    keys:
+      - {key: "a5e104952353da43", places: [0, 1]}
+    category: test-arrange
+    reason: "Manual scheduling set-up for the imu.i2c model tests; test_imu_modules.cpp keeps its Manual fixture unchanged through imu_i2c I2 (renames only), so they can't share it."
   - kind: renamed
     tokens: 152
     places:

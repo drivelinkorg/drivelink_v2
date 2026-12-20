@@ -4,11 +4,11 @@
 
 #include "core_os/diag_sink.hpp"
 
-namespace mod_imu_bno055 {
+namespace mod_imu_i2c {
 
 // The model-independent state of an IMU's published sample (imu_i2c D-26):
 // validity, age, count and availability bits, each bound to its signal by
-// the owning State. I2 moves it into mod_imu_i2c.
+// the owning State.
 struct SampleStatus {
     bool valid = false;
     uint32_t age_us = UINT32_MAX, count = 0;
@@ -33,4 +33,4 @@ struct SampleStatus {
     }
 };
 
-} // namespace mod_imu_bno055
+} // namespace mod_imu_i2c

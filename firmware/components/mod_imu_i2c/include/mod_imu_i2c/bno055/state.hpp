@@ -1,12 +1,12 @@
 #pragma once
 
 #include "core/instance.hpp"
-#include "mod_imu_bno055/sample_status.hpp"
+#include "mod_imu_i2c/sample_status.hpp"
 #include <array>
 
-namespace mod_imu_bno055 {
+namespace mod_imu_i2c::bno055 {
 
-// Shared item IDs in imu.bno055.yaml and imu.mock.yaml. These remain stable
+// Shared item IDs in imu.i2c.yaml and imu.mock.yaml. These remain stable
 // within each type; the host discovers them rather than compiling this table.
 inline constexpr uint16_t kCalibrationValid = 64, kCalibrationHasSic = 65;
 inline constexpr uint16_t kCalibrationFirst = 66, kSignalFirst = 256;
@@ -49,4 +49,4 @@ struct State {
 uint16_t modeAvailability(uint8_t mode);
 core::Status badCalibration();
 
-} // namespace mod_imu_bno055
+} // namespace mod_imu_i2c::bno055

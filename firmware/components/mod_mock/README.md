@@ -35,7 +35,7 @@ Simulated encoder feedback implementing the `mod_motor` feedback interface.
 
 ## imu.mock
 
-Constant-rate yaw wrapped to ±π, with a matching quaternion and representative gyro, accel, gravity, magnetometer and temperature signals, plus `sample` and paused `reset` actions. It uses the [`mod_imu_bno055`](../mod_imu_bno055/README.md) state, modes and calibration codec, so calibration actions behave as in the [IMU contract](../../../docs/protocol/imu.md#calibration-actions-and-persistence). Mode 0 (CONFIG) publishes no valid samples.
+Constant-rate yaw wrapped to ±π, with a matching quaternion and representative gyro, accel, gravity, magnetometer and temperature signals, plus `sample` and paused `reset` actions. It uses the [`mod_imu_i2c`](../mod_imu_i2c/README.md) BNO055 state, modes and calibration codec, so calibration actions behave as in the [IMU contract](../../../docs/protocol/imu.md#calibration-actions-and-persistence). Mode 0 (CONFIG) publishes no valid samples.
 
 All four calibration levels report 3 only while a valid calibration is applied, and 0 otherwise. A saved calibration applies at start. On a fresh device, write and apply (or save and reboot with) a calibration before a check that needs levels at 3, such as the GUI's Read.
 

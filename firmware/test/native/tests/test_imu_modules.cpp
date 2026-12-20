@@ -3,8 +3,8 @@
 #include "fake_imu_bus.hpp"
 #include "mod_aux_link/module.hpp"
 #include "mod_bus/modules.hpp"
-#include "mod_imu_bno055/driver.hpp"
-#include "mod_imu_bno055/modules.hpp"
+#include "mod_imu_i2c/bno055/driver.hpp"
+#include "mod_imu_i2c/modules.hpp"
 #include "mod_mock/modules.hpp"
 #include "core/core.hpp"
 #include "core/persistence.hpp"
@@ -25,7 +25,7 @@
 #include <chrono>
 
 namespace {
-using namespace mod_imu_bno055;
+using namespace mod_imu_i2c::bno055;
 namespace defs = drivelink::protocol::defs;
 struct Manual {
     Manual() { core_os::native::setManualScheduling(true); core_os::native::resetBootInfo(); core_os::native::resetRecordedDiag(); fake_imu_bus::reset(); }
@@ -40,7 +40,7 @@ struct Fixture {
     Manual manual;
     core_os::KvStore store;
     const std::array<const core::ModuleType *, 5> types{
-        mod_mock::kTypes[2], mod_mock::kTypes[3], &mod_imu_bno055::kType, &mod_bus::kI2cType, &mod_aux_link::kAuxLinkType};
+        mod_mock::kTypes[2], mod_mock::kTypes[3], &mod_imu_i2c::kType, &mod_bus::kI2cType, &mod_aux_link::kAuxLinkType};
     std::unique_ptr<core::Core> c;
     uint8_t type = 114;
     explicit Fixture(bool real = false, std::vector<core::ParamPair> extra = {}, uint8_t sys_error = 0,
