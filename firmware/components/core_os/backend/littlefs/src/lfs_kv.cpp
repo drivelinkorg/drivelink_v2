@@ -85,6 +85,28 @@ bool isKey(const lfs_info& info)
     return info.type == LFS_TYPE_REG && decode(info.name, key);
 }
 
+// Pass each entry of the root directory to `visit(info)`, which returns 0 to
+// go on, an error to stop with it, or 1 to stop with 1. The directory is
+// closed; a close error wins over 0 and 1.
+template <class Visit>
+int visitRoot(lfs_t& fs, Visit&& visit)
+{
+    lfs_dir_t root{};
+    int result = lfs_dir_open(&fs, &root, "/");
+    if (result < 0) {
+        return result;
+    }
+    lfs_info info{};
+    while ((result = lfs_dir_read(&fs, &root, &info)) > 0) {
+        result = visit(static_cast<const lfs_info&>(info));
+        if (result != 0) {
+            break;
+        }
+    }
+    const auto closed = lfs_dir_close(&fs, &root);
+    return result < 0 ? result : (closed < 0 ? closed : result);
+}
+
 // Returns 1 for a nonempty namespace, 0 for an empty one, or an error.
 int scanNamespace(lfs_t& fs, const char* path)
 {
@@ -189,21 +211,15 @@ int LfsKv::checkBlank()
 
 int LfsKv::findEmptyNamespace(Name& empty)
 {
-    lfs_dir_t root{};
-    auto result = lfs_dir_open(&m_fs, &root, "/");
-    if (result < 0) {
-        return result;
-    }
-    lfs_info info{};
-    while ((result = lfs_dir_read(&m_fs, &root, &info)) > 0) {
+    return visitRoot(m_fs, [&](const lfs_info& info) {
         Name decoded{};
         if (info.type != LFS_TYPE_DIR || !decode(info.name, decoded)) {
-            continue;
+            return 0;
         }
         lfs_dir_t dir{};
-        result = lfs_dir_open(&m_fs, &dir, info.name);
+        auto result = lfs_dir_open(&m_fs, &dir, info.name);
         if (result < 0) {
-            break;
+            return result;
         }
         // The names "." and ".." are synthetic. Any other entry keeps it alive.
         lfs_info member{};
@@ -212,16 +228,14 @@ int LfsKv::findEmptyNamespace(Name& empty)
         } while (result > 0 && isDotEntry(member));
         const auto close = closeDir(m_fs, dir, result);
         if (close < 0) {
-            result = close;
-            break;
+            return close;
         }
         if (result == 0) {
             empty = decoded;
-            const auto closed = lfs_dir_close(&m_fs, &root);
-            return closed < 0 ? closed : 1;
+            return 1;
         }
-    }
-    return closeDir(m_fs, root, result);
+        return 0;
+    });
 }
 
 int LfsKv::prepareMutation()
@@ -450,34 +464,24 @@ int LfsKv::snapshot(Names& names)
     if (!usable()) {
         return LFS_ERR_IO;
     }
-    lfs_dir_t root{};
-    int result = lfs_dir_open(&m_fs, &root, "/");
-    if (result < 0) {
-        return result;
-    }
-    lfs_info info{};
-    while ((result = lfs_dir_read(&m_fs, &root, &info)) > 0) {
+    return visitRoot(m_fs, [&](const lfs_info& info) {
         Name name{};
         if (!decode(info.name, name)) {
-            continue;
+            return 0;
         }
         if (info.type != LFS_TYPE_DIR) {
-            result = LFS_ERR_CORRUPT;
-            break;
+            return static_cast<int>(LFS_ERR_CORRUPT);
         }
-        result = scanNamespace(m_fs, info.name);
-        if (result < 0) {
-            break;
+        const int scanned = scanNamespace(m_fs, info.name);
+        if (scanned <= 0) {
+            return scanned; // an error, or an empty namespace
         }
-        if (result > 0) {
-            if (names.count == names.entries.size()) {
-                result = LFS_ERR_NOSPC;
-                break;
-            }
-            names.entries[names.count++] = name;
+        if (names.count == names.entries.size()) {
+            return static_cast<int>(LFS_ERR_NOSPC);
         }
-    }
-    return closeDir(m_fs, root, result);
+        names.entries[names.count++] = name;
+        return 0;
+    });
 }
 
 }  // namespace core_os::littlefs

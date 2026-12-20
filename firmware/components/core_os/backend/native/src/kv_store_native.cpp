@@ -13,6 +13,7 @@
 #include "core_os/native_boot.hpp"
 #include "core_os/native_kv.hpp"
 #include "core_os/one_shot.hpp"
+#include "native_thread.hpp"
 #include "core_os/native_file.hpp"
 #include <filesystem>
 #include "core_os/realtime.hpp"
@@ -345,14 +346,7 @@ Err OneShotTimer::start(const char *name, uint32_t delay_us, OneShotFn fn, void 
 
 void OneShotTimer::cancel()
 {
-    {
-        std::lock_guard<std::mutex> lock(m_state.mutex);
-        m_state.cancel = true;
-    }
-    m_state.cv.notify_one();
-    if (m_state.thread.joinable()) {
-        m_state.thread.join();
-    }
+    native_backend::endThread(m_state.mutex, m_state.cv, m_state.cancel, m_state.thread);
 }
 
 } // namespace core_os

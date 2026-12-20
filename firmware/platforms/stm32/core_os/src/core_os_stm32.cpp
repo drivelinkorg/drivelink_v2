@@ -1,5 +1,5 @@
-// The H723's core_os boot info, capture memory, diag sink, realtime stubs and
-// system diagnostics (D-115, D-120).
+// The H723's core_os boot info, capture memory, realtime stubs and system
+// diagnostics (D-115, D-120). The diag sink is backend/freertos's.
 
 #include <algorithm>
 #include <array>
@@ -11,10 +11,9 @@
 
 #include "core_os/boot_info.hpp"
 #include "core_os/capture_memory.hpp"
-#include "core_os/diag_sink.hpp"
+#include "core_os/detail/fixed_tasks.hpp"
 #include "core_os/realtime.hpp"
 #include "core_os/system_diagnostics.hpp"
-#include "diag.hpp"
 #include "stm32_core_os/core_os_stm32.hpp"
 
 namespace stm32_core_os {
@@ -38,9 +37,7 @@ constexpr std::array<p::FixedTaskName, 8> kFixedTasks{{
     {p::TaskKind::UsbService, "usb_cdc"},
     {p::TaskKind::Watchdog, "watchdog"},
 }};
-static_assert(kFixedTasks.size() <= p::kMaxFixedTaskStats);
-std::array<std::atomic<TaskHandle_t>, kFixedTasks.size()> s_handles{};
-std::atomic<bool> s_handles_cached{false};
+core_os::detail::FixedTasks<kFixedTasks> s_fixed_tasks;
 
 } // namespace
 
@@ -50,10 +47,7 @@ const BootReport &bootReport() { return s_config.boot; }
 
 void cacheFixedTaskHandles()
 {
-    for (size_t i = 0; i < kFixedTasks.size(); ++i) {
-        s_handles[i].store(xTaskGetHandle(kFixedTasks[i].name), std::memory_order_relaxed);
-    }
-    s_handles_cached.store(true, std::memory_order_release);
+    s_fixed_tasks.cacheHandles();
 }
 
 } // namespace stm32_core_os
@@ -124,26 +118,6 @@ void captureFree(void *ring)
     }
 }
 
-// -- Diag sink -----------------------------------------------------------------
-
-void reportDiag(DiagCode code, Err err, uint32_t arg0, uint32_t arg1, uint8_t instance)
-{
-    diag::report(code, err, arg0, arg1, instance);
-}
-void countDiag(DiagCode code, uint32_t n, uint8_t instance) { diag::count(code, n, instance); }
-void raiseDiag(DiagCode code, uint8_t instance) { diag::raise(code, instance); }
-void clearDiag(DiagCode code, uint8_t instance) { diag::clear(code, instance); }
-void setDiagTiming(DiagTiming which, uint32_t value)
-{
-    switch (which) {
-        case DiagTiming::CounterPeriodMs: diag::setCounterPeriodMs(value); break;
-        case DiagTiming::PollMs: diag::setPollMs(value); break;
-    }
-}
-bool diagBlocksArm() { return diag::blocksArm(); }
-bool diagDisarmsActive() { return diag::disarmsActive(); }
-void setDiagDisarmHandler(void *ctx, DiagDisarmFn fn) { diag::setDisarmHandler(ctx, fn); }
-
 // -- Realtime guard ------------------------------------------------------------
 // The guarded real-time checks run natively only, as on the S3.
 
@@ -168,20 +142,7 @@ drivelink::protocol::HeapStats heapStats()
 
 size_t fixedTaskStats(std::span<drivelink::protocol::TaskStats> rows)
 {
-    using stm32_core_os::kFixedTasks;
-    const bool cached = stm32_core_os::s_handles_cached.load(std::memory_order_acquire);
-    size_t count = 0;
-    for (size_t i = 0; i < kFixedTasks.size() && count < rows.size(); ++i) {
-        const auto task = cached ? stm32_core_os::s_handles[i].load(std::memory_order_relaxed)
-                                 : xTaskGetHandle(kFixedTasks[i].name);
-        if (task) {
-            auto &row = rows[count++];
-            row = {};
-            row.kind = kFixedTasks[i].kind;
-            row.free_stack = static_cast<uint32_t>(uxTaskGetStackHighWaterMark(task) * sizeof(StackType_t));
-        }
-    }
-    return count;
+    return stm32_core_os::s_fixed_tasks.stats(rows);
 }
 
 } // namespace core_os

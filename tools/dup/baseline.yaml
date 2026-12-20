@@ -965,72 +965,18 @@ groups:
     category: coincidental
     reason: "Value-type cases keep each width, range check and signedness conversion explicit."
   - kind: renamed
-    tokens: 54
-    places:
-      - {file: firmware/components/core_os/backend/freertos/src/rtos_sync.cpp, lines: [19, 24]}
-      - {file: firmware/components/core_os/backend/native/src/rtos_native.cpp, lines: [23, 28]}
-    keys:
-      - {key: "369d37265726a63e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: firmware/components/core_os/backend/freertos/src/sync.cpp, lines: [9, 22]}
-      - {file: firmware/components/core_os/backend/freertos/src/sync.cpp, lines: [37, 50]}
-    keys:
-      - {key: "ba5d632979972f80", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 72
     places:
-      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [118, 127]}
+      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [140, 149]}
       - {file: firmware/test/native/tests/test_lfs_kv.cpp, lines: [205, 214]}
     keys:
       - {key: "3892d1dd00f08d05", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: independent-implementation
+    reason: "The test mounts the image with its own littlefs configuration, outside the adapter, to plant a directory layout the adapter must refuse; it must not reuse the adapter's setup it is checking (X4)."
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [192, 200]}
-      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [453, 461]}
-    keys:
-      - {key: "3253008501b401ae", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 54
-    places:
-      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [143, 155]}
-      - {file: firmware/platforms/stm32/core_os/src/periodic_task_stm32.cpp, lines: [16, 22]}
-    keys:
-      - {key: "d275cbff22439087", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 57
-    places:
-      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [143, 156]}
-      - {file: firmware/platforms/esp_idf/core_os/src/periodic_task_idf.cpp, lines: [30, 41]}
-    keys:
-      - {key: "69420a5337e4a97b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [232, 239]}
-      - {file: firmware/components/core_os/backend/native/src/kv_store_native.cpp, lines: [348, 355]}
-    keys:
-      - {key: "63782bf1ed666e22", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 63
-    places:
-      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [340, 345]}
+      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [335, 340]}
       - {file: firmware/components/diag/backend/freertos/src/diag.cpp, lines: [112, 118]}
     keys:
       - {key: "00a5580fc8e6f5ca", places: [0, 1]}
@@ -1043,26 +989,8 @@ groups:
       - {file: host/cli/src/main.cpp, lines: [12, 23]}
     keys:
       - {key: "14c414f7066fc8e6", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: firmware/components/core_os/include/core_os/one_shot.hpp, lines: [8, 27]}
-      - {file: firmware/components/core_os/include/core_os/periodic_task.hpp, lines: [9, 34]}
-    keys:
-      - {key: "0940976144431a17", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: firmware/components/core_os/include/core_os/one_shot.hpp, lines: [18, 38]}
-      - {file: firmware/components/core_os/include/core_os/periodic_timer.hpp, lines: [9, 18]}
-    keys:
-      - {key: "c748910407504674", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
   - kind: exact
     tokens: 67
     places:
@@ -1819,51 +1747,6 @@ groups:
       - {file: firmware/platforms/stm32/bus_master/src/i2c.cpp, lines: [148, 156]}
     keys:
       - {key: "aea84654f7907f0c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 176
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/core_os_idf.cpp, lines: [82, 100]}
-      - {file: firmware/platforms/stm32/core_os/src/core_os_stm32.cpp, lines: [131, 145]}
-    keys:
-      - {key: "07fbcdd37e4d94b5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 88
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/periodic_task_idf.cpp, lines: [153, 173]}
-      - {file: firmware/platforms/stm32/core_os/src/periodic_task_stm32.cpp, lines: [79, 88]}
-    keys:
-      - {key: "ed617138b4cdbc1b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/system_diagnostics_idf.cpp, lines: [33, 38]}
-      - {file: firmware/platforms/stm32/core_os/src/core_os_stm32.cpp, lines: [40, 45]}
-    keys:
-      - {key: "a5846aed1a2b5624", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 64
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/system_diagnostics_idf.cpp, lines: [93, 101]}
-      - {file: firmware/platforms/stm32/core_os/src/core_os_stm32.cpp, lines: [49, 57]}
-    keys:
-      - {key: "a74e72a0959c9339", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 68
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/system_diagnostics_idf.cpp, lines: [108, 114]}
-      - {file: firmware/platforms/stm32/core_os/src/core_os_stm32.cpp, lines: [175, 181]}
-    keys:
-      - {key: "e34b1cf81d2427bb", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -3522,7 +3405,7 @@ groups:
     tokens: 62
     places:
       - {file: firmware/test/native/tests/test_core_bind.cpp, lines: [150, 155]}
-      - {file: firmware/test/native/tests/test_core_os.cpp, lines: [229, 234]}
+      - {file: firmware/test/native/tests/test_core_os.cpp, lines: [232, 237]}
       - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [251, 255]}
       - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [331, 335]}
     keys:

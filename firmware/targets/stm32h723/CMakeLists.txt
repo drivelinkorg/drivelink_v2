@@ -377,6 +377,8 @@ add_executable(drivelink_h723_app
     "${_stm32_core_os}/src/memory.cpp"
     "${_stm32_core_os}/src/kv_store_stm32.cpp"
     "${_stm32_core_os}/src/periodic_task_stm32.cpp"
+    "${_freertos_os}/src/periodic_task_freertos.cpp"
+    "${_freertos_os}/src/diag_sink_freertos.cpp"
     "${_stm32_core_os}/src/callback_timers.cpp"
     "${_stm32_core_os}/src/watchdog.cpp"
     src/startup_init.cpp

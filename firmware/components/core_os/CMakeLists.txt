@@ -25,6 +25,8 @@ idf_component_register(
          "${idf_backend}/src/periodic_timer_idf.cpp"
          "${idf_backend}/src/system_diagnostics_idf.cpp"
          "backend/freertos/src/sync.cpp"
+         "backend/freertos/src/periodic_task_freertos.cpp"
+         "backend/freertos/src/diag_sink_freertos.cpp"
     INCLUDE_DIRS "include" "backend/freertos/include" "${idf_backend}/include"
     REQUIRES freertos rtos_util protocol esp_timer
     # esp_psram: the capture ring (F7a). Required here so the minimal firmware
