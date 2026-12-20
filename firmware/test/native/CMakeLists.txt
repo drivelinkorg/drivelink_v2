@@ -160,7 +160,7 @@ set(TEST_SOURCES
     tests/test_stm32_iwdg_math.cpp
     tests/test_stm32_i2c_timing.cpp
     tests/test_stm32_spi_math.cpp
-    tests/test_stm32_spi_slave_buffers.cpp
+    tests/test_stm32_slave_buffers.cpp
     tests/test_stm32_usart_math.cpp
     tests/test_lfs_kv.cpp
     tests/test_usb_lifecycle.cpp
@@ -181,7 +181,9 @@ add_subdirectory(${STM32_PLATFORM_DIR}/tim ${CMAKE_CURRENT_BINARY_DIR}/stm32_tim
 add_subdirectory(${STM32_PLATFORM_DIR}/iwdg ${CMAKE_CURRENT_BINARY_DIR}/stm32_iwdg)
 add_subdirectory(${STM32_PLATFORM_DIR}/i2c_v2 ${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c)
 add_subdirectory(${STM32_PLATFORM_DIR}/spi_h7 ${CMAKE_CURRENT_BINARY_DIR}/stm32_spi)
+add_subdirectory(${STM32_PLATFORM_DIR}/slave_buffers ${CMAKE_CURRENT_BINARY_DIR}/stm32_slave_buffers)
 add_subdirectory(${STM32_PLATFORM_DIR}/spi_v1_slave ${CMAKE_CURRENT_BINARY_DIR}/stm32_spi_slave)
+add_subdirectory(${STM32_PLATFORM_DIR}/i2c_v1_slave ${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c_slave)
 add_subdirectory(${STM32_PLATFORM_DIR}/usart ${CMAKE_CURRENT_BINARY_DIR}/stm32_usart)
 
 add_subdirectory(${COMPONENTS_DIR}/rtos_util ${CMAKE_CURRENT_BINARY_DIR}/rtos_util)
@@ -197,7 +199,7 @@ target_link_libraries(native_tests PRIVATE
     drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_i2c drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_link drivelink_rtos_util
-    drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_iwdg_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_spi_slave_buffers drivelink_stm32_usart_math
+    drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_iwdg_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_slave_buffers drivelink_stm32_usart_math
     drivelink_lfs_kv drivelink::fixture_common)
 
 target_include_directories(native_tests PRIVATE
@@ -325,14 +327,37 @@ add_executable(stm32_f4_spi_slave_tests
 )
 target_include_directories(stm32_f4_spi_slave_tests PRIVATE
     tests/stm32_f4_shim
+    ${STM32_PLATFORM_DIR}/spi_v1_slave/include
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/gpio/src/family/f4
 )
 target_include_directories(stm32_f4_spi_slave_tests SYSTEM PRIVATE third_party/doctest ${STM32_F4_VENDOR_INCLUDE})
 target_compile_definitions(stm32_f4_spi_slave_tests PRIVATE STM32F411xE)
-target_link_libraries(stm32_f4_spi_slave_tests PRIVATE drivelink_stm32_spi_slave_buffers)
+target_link_libraries(stm32_f4_spi_slave_tests PRIVATE drivelink_stm32_slave_buffers)
 target_compile_options(stm32_f4_spi_slave_tests PRIVATE -Wall -Wextra -Werror)
 add_test(NAME stm32_f4_spi_slave_tests COMMAND stm32_f4_spi_slave_tests)
+
+# The STM32 I2C v1 target (the F411 aux's I2C2, D-18, D-19) on a register
+# model of its own (tests/stm32_i2c_v1_shim, first on the include path in
+# place of the driver's regs/ layout) and the GPIO helper on the F4 layout.
+add_executable(stm32_f4_i2c_slave_tests
+    tests/test_stm32_f4_i2c_slave.cpp
+    ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
+    ${STM32_PLATFORM_DIR}/i2c_v1_slave/src/slave.cpp
+)
+target_include_directories(stm32_f4_i2c_slave_tests PRIVATE
+    tests/stm32_i2c_v1_shim
+    tests/stm32_f4_shim
+    ${STM32_PLATFORM_DIR}/gpio/include
+    ${STM32_PLATFORM_DIR}/gpio/src/family/f4
+    ${STM32_PLATFORM_DIR}/i2c_v1_slave/include
+    ${STM32_PLATFORM_DIR}/i2c_v1_slave/priv_include
+)
+target_include_directories(stm32_f4_i2c_slave_tests SYSTEM PRIVATE third_party/doctest ${STM32_F4_VENDOR_INCLUDE})
+target_compile_definitions(stm32_f4_i2c_slave_tests PRIVATE STM32F411xE)
+target_link_libraries(stm32_f4_i2c_slave_tests PRIVATE drivelink_stm32_slave_buffers)
+target_compile_options(stm32_f4_i2c_slave_tests PRIVATE -Wall -Wextra -Werror)
+add_test(NAME stm32_f4_i2c_slave_tests COMMAND stm32_f4_i2c_slave_tests)
 
 # The STM32 I2C v2 master on its own register and bus model (M11).
 add_executable(stm32_i2c_driver_tests
