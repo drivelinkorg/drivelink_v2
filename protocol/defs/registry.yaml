@@ -145,6 +145,8 @@ wire_enums:
     FrequencyConflict: 73
     # A link.transport the board does not offer (M14, D-169).
     TransportUnavailable: 74
+    # imu.i2c: an action of the other sensor model (imu_i2c I3, D-4, D-33).
+    WrongModel: 75
   ErrorCategory:
     Ok: 0
     Fail: 1

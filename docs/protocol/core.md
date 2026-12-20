@@ -663,6 +663,12 @@ claimed the caller waits for definite completion. Paused actions in any real-tim
 are refused while armed. Modules must keep loop actions bounded and avoid
 allocation, blocking and logging.
 
+A type whose instances run one of several sensor models (`imu.i2c`'s
+`model`) refuses an action of the other model with
+`InvalidArgument/WrongModel` (detail 75) before touching the bus. Detail 75
+changes the descriptor and registry hashes only; core stays v14 (imu_i2c
+D-33).
+
 ## Status (MSG_TYPE 0x80)
 
 `version u8 | epoch u8 | counter u16 | monotonic_timestamp_us u64 |

@@ -15,7 +15,7 @@ namespace drivelink::protocol::defs::imu_i2c {
 /// Module type id of imu.i2c.
 inline constexpr uint8_t kTypeId = 0x30;
 
-/// param address: 7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29).
+/// param address: 7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29; MPU6050 0x68 or 0x69).
 inline constexpr uint16_t kAddress = 0x0003;
 /// param startup_mode: Operating mode set at start. BNO055 only.
 inline constexpr uint16_t kStartupMode = 0x0006;
@@ -99,6 +99,26 @@ inline constexpr uint16_t kCalibrationMagScaleZ = 0x0064;
 inline constexpr uint16_t kCalibrationTemperatureScale = 0x0065;
 /// param model: Sensor model. Selects the driver and which items apply.
 inline constexpr uint16_t kModel = 0x0066;
+/// param mpu6050.gyro_range: Gyro full scale in degrees per second (GYRO_CONFIG FS_SEL). MPU6050 only.
+inline constexpr uint16_t kMpu6050GyroRange = 0x0067;
+/// param mpu6050.accel_range: Accel full scale in g (ACCEL_CONFIG AFS_SEL). MPU6050 only.
+inline constexpr uint16_t kMpu6050AccelRange = 0x0068;
+/// param mpu6050.dlpf: Digital low-pass filter, the accel bandwidth (CONFIG DLPF_CFG). hz_260 runs the gyro at 8 kHz, the others at 1 kHz. MPU6050 only.
+inline constexpr uint16_t kMpu6050Dlpf = 0x0069;
+/// param mpu6050.sample_rate_div: Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV). MPU6050 only.
+inline constexpr uint16_t kMpu6050SampleRateDiv = 0x006A;
+/// param mpu6050.gyro_bias_x: Subtracted from gyro.x before its divisor. MPU6050 only.
+inline constexpr uint16_t kMpu6050GyroBiasX = 0x006B;
+/// param mpu6050.gyro_bias_y: Subtracted from gyro.y before its divisor. MPU6050 only.
+inline constexpr uint16_t kMpu6050GyroBiasY = 0x006C;
+/// param mpu6050.gyro_bias_z: Subtracted from gyro.z before its divisor. MPU6050 only.
+inline constexpr uint16_t kMpu6050GyroBiasZ = 0x006D;
+/// param mpu6050.accel_offset_x: Subtracted from accel.x before its divisor. MPU6050 only.
+inline constexpr uint16_t kMpu6050AccelOffsetX = 0x006E;
+/// param mpu6050.accel_offset_y: Subtracted from accel.y before its divisor. MPU6050 only.
+inline constexpr uint16_t kMpu6050AccelOffsetY = 0x006F;
+/// param mpu6050.accel_offset_z: Subtracted from accel.z before its divisor. MPU6050 only.
+inline constexpr uint16_t kMpu6050AccelOffsetZ = 0x0070;
 /// signal yaw: BNO055 only.
 inline constexpr uint16_t kYaw = 0x0100;
 /// signal roll: BNO055 only.
@@ -159,7 +179,7 @@ inline constexpr uint16_t kValid = 0x011B;
 inline constexpr uint16_t kSampleAgeUs = 0x011C;
 /// signal sample_count
 inline constexpr uint16_t kSampleCount = 0x011D;
-/// signal available
+/// signal available: Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative, set from I6 when MPU6050 fusion publishes orientation.
 inline constexpr uint16_t kAvailable = 0x011E;
 /// signal actual_mode: BNO055 only.
 inline constexpr uint16_t kActualMode = 0x011F;
@@ -175,15 +195,37 @@ inline constexpr uint16_t kSetMode = 0x0305;
 // Retired ids, never reused: 0x0001 sda_pin, 0x0002 scl_pin, 0x0004 bus_hz, 0x0005 timeout_ms, 0x0007 unit
 
 namespace detail {
-inline constexpr std::array<EnumValue, 1> kValues0066{{
+inline constexpr std::array<EnumValue, 2> kValues0066{{
     {"bno055", 0},
+    {"mpu6050", 1},
+}};
+inline constexpr std::array<EnumValue, 4> kValues0067{{
+    {"dps_250", 0},
+    {"dps_500", 1},
+    {"dps_1000", 2},
+    {"dps_2000", 3},
+}};
+inline constexpr std::array<EnumValue, 4> kValues0068{{
+    {"g_2", 0},
+    {"g_4", 1},
+    {"g_8", 2},
+    {"g_16", 3},
+}};
+inline constexpr std::array<EnumValue, 7> kValues0069{{
+    {"hz_260", 0},
+    {"hz_184", 1},
+    {"hz_94", 2},
+    {"hz_44", 3},
+    {"hz_21", 4},
+    {"hz_10", 5},
+    {"hz_5", 6},
 }};
 inline constexpr std::array<ActionArg, 1> kArgs0305{{
     {"mode", ValueType::U8, ""},
 }};
 } // namespace detail
 
-inline constexpr std::array<ItemDesc, 78> kItems{{
+inline constexpr std::array<ItemDesc, 88> kItems{{
     ItemDesc{
         .id = 0x0003,
         .kind = ItemKind::Param,
@@ -191,7 +233,7 @@ inline constexpr std::array<ItemDesc, 78> kItems{{
         .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
         .name = "address",
         .unit = "",
-        .description = "7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29).",
+        .description = "7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29; MPU6050 0x68 or 0x69).",
         .min_bits = 0x00000028,
         .max_bits = 0x00000069,
         .default_bits = 0x00000028,
@@ -1025,6 +1067,206 @@ inline constexpr std::array<ItemDesc, 78> kItems{{
         .blob = BlobDir::None,
     },
     ItemDesc{
+        .id = 0x0067,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
+        .name = "mpu6050.gyro_range",
+        .unit = "",
+        .description = "Gyro full scale in degrees per second (GYRO_CONFIG FS_SEL). MPU6050 only.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000001,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0067,
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0068,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
+        .name = "mpu6050.accel_range",
+        .unit = "",
+        .description = "Accel full scale in g (ACCEL_CONFIG AFS_SEL). MPU6050 only.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000001,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0068,
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0069,
+        .kind = ItemKind::Param,
+        .type = ValueType::Enum,
+        .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
+        .name = "mpu6050.dlpf",
+        .unit = "",
+        .description = "Digital low-pass filter, the accel bandwidth (CONFIG DLPF_CFG). hz_260 runs the gyro at 8 kHz, the others at 1 kHz. MPU6050 only.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x00000000,
+        .default_bits = 0x00000003,
+        .has_min = false,
+        .has_max = false,
+        .enum_values = detail::kValues0069,
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x006A,
+        .kind = ItemKind::Param,
+        .type = ValueType::U8,
+        .flags = flagBits(ItemFlag::RebootRequired, ItemFlag::Persist),
+        .name = "mpu6050.sample_rate_div",
+        .unit = "",
+        .description = "Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV). MPU6050 only.",
+        .min_bits = 0x00000000,
+        .max_bits = 0x000000FF,
+        .default_bits = 0x00000000,
+        .has_min = true,
+        .has_max = true,
+        .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x006B,
+        .kind = ItemKind::Param,
+        .type = ValueType::F32,
+        .flags = flagBits(ItemFlag::Persist),
+        .name = "mpu6050.gyro_bias_x",
+        .unit = "rad/s",
+        .description = "Subtracted from gyro.x before its divisor. MPU6050 only.",
+        .min_bits = 0xC1200000 /* -10 */,
+        .max_bits = 0x41200000 /* 10 */,
+        .default_bits = 0x00000000 /* 0 */,
+        .has_min = true,
+        .has_max = true,
+        .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x006C,
+        .kind = ItemKind::Param,
+        .type = ValueType::F32,
+        .flags = flagBits(ItemFlag::Persist),
+        .name = "mpu6050.gyro_bias_y",
+        .unit = "rad/s",
+        .description = "Subtracted from gyro.y before its divisor. MPU6050 only.",
+        .min_bits = 0xC1200000 /* -10 */,
+        .max_bits = 0x41200000 /* 10 */,
+        .default_bits = 0x00000000 /* 0 */,
+        .has_min = true,
+        .has_max = true,
+        .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x006D,
+        .kind = ItemKind::Param,
+        .type = ValueType::F32,
+        .flags = flagBits(ItemFlag::Persist),
+        .name = "mpu6050.gyro_bias_z",
+        .unit = "rad/s",
+        .description = "Subtracted from gyro.z before its divisor. MPU6050 only.",
+        .min_bits = 0xC1200000 /* -10 */,
+        .max_bits = 0x41200000 /* 10 */,
+        .default_bits = 0x00000000 /* 0 */,
+        .has_min = true,
+        .has_max = true,
+        .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x006E,
+        .kind = ItemKind::Param,
+        .type = ValueType::F32,
+        .flags = flagBits(ItemFlag::Persist),
+        .name = "mpu6050.accel_offset_x",
+        .unit = "m/s2",
+        .description = "Subtracted from accel.x before its divisor. MPU6050 only.",
+        .min_bits = 0xC2480000 /* -50 */,
+        .max_bits = 0x42480000 /* 50 */,
+        .default_bits = 0x00000000 /* 0 */,
+        .has_min = true,
+        .has_max = true,
+        .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x006F,
+        .kind = ItemKind::Param,
+        .type = ValueType::F32,
+        .flags = flagBits(ItemFlag::Persist),
+        .name = "mpu6050.accel_offset_y",
+        .unit = "m/s2",
+        .description = "Subtracted from accel.y before its divisor. MPU6050 only.",
+        .min_bits = 0xC2480000 /* -50 */,
+        .max_bits = 0x42480000 /* 50 */,
+        .default_bits = 0x00000000 /* 0 */,
+        .has_min = true,
+        .has_max = true,
+        .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
+        .id = 0x0070,
+        .kind = ItemKind::Param,
+        .type = ValueType::F32,
+        .flags = flagBits(ItemFlag::Persist),
+        .name = "mpu6050.accel_offset_z",
+        .unit = "m/s2",
+        .description = "Subtracted from accel.z before its divisor. MPU6050 only.",
+        .min_bits = 0xC2480000 /* -50 */,
+        .max_bits = 0x42480000 /* 50 */,
+        .default_bits = 0x00000000 /* 0 */,
+        .has_min = true,
+        .has_max = true,
+        .enum_values = {},
+        .ref = nullptr,
+        .runs_in = ActionPlacement::None,
+        .args = {},
+        .results = {},
+        .blob = BlobDir::None,
+    },
+    ItemDesc{
         .id = 0x0100,
         .kind = ItemKind::Signal,
         .type = ValueType::F32,
@@ -1631,7 +1873,7 @@ inline constexpr std::array<ItemDesc, 78> kItems{{
         .flags = flagBits(),
         .name = "available",
         .unit = "",
-        .description = "",
+        .description = "Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative, set from I6 when MPU6050 fusion publishes orientation.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

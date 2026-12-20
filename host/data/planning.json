@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "common_hash": 3439957886,
+  "common_hash": 417104252,
   "types": [
     {
       "id": 0,
@@ -2697,7 +2697,7 @@
       "loops": [
         "non_realtime"
       ],
-      "hash": 687938252,
+      "hash": 2862291688,
       "items": [
         {
           "id": 3,
@@ -3326,9 +3326,224 @@
             {
               "name": "bno055",
               "value": 0
+            },
+            {
+              "name": "mpu6050",
+              "value": 1
             }
           ],
           "default_bits": 0
+        },
+        {
+          "id": 103,
+          "name": "mpu6050.gyro_range",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "dps_250",
+              "value": 0
+            },
+            {
+              "name": "dps_500",
+              "value": 1
+            },
+            {
+              "name": "dps_1000",
+              "value": 2
+            },
+            {
+              "name": "dps_2000",
+              "value": 3
+            }
+          ],
+          "default_bits": 1
+        },
+        {
+          "id": 104,
+          "name": "mpu6050.accel_range",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "g_2",
+              "value": 0
+            },
+            {
+              "name": "g_4",
+              "value": 1
+            },
+            {
+              "name": "g_8",
+              "value": 2
+            },
+            {
+              "name": "g_16",
+              "value": 3
+            }
+          ],
+          "default_bits": 1
+        },
+        {
+          "id": 105,
+          "name": "mpu6050.dlpf",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "hz_260",
+              "value": 0
+            },
+            {
+              "name": "hz_184",
+              "value": 1
+            },
+            {
+              "name": "hz_94",
+              "value": 2
+            },
+            {
+              "name": "hz_44",
+              "value": 3
+            },
+            {
+              "name": "hz_21",
+              "value": 4
+            },
+            {
+              "name": "hz_10",
+              "value": 5
+            },
+            {
+              "name": "hz_5",
+              "value": 6
+            }
+          ],
+          "default_bits": 3
+        },
+        {
+          "id": 106,
+          "name": "mpu6050.sample_rate_div",
+          "kind": "param",
+          "type": "u8",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 0,
+          "max_bits": 255
+        },
+        {
+          "id": 107,
+          "name": "mpu6050.gyro_bias_x",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "rad/s",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 3240099840,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 108,
+          "name": "mpu6050.gyro_bias_y",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "rad/s",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 3240099840,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 109,
+          "name": "mpu6050.gyro_bias_z",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "rad/s",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 3240099840,
+          "max_bits": 1092616192
+        },
+        {
+          "id": 110,
+          "name": "mpu6050.accel_offset_x",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "m/s2",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 3259498496,
+          "max_bits": 1112014848
+        },
+        {
+          "id": 111,
+          "name": "mpu6050.accel_offset_y",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "m/s2",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 3259498496,
+          "max_bits": 1112014848
+        },
+        {
+          "id": 112,
+          "name": "mpu6050.accel_offset_z",
+          "kind": "param",
+          "type": "f32",
+          "flags": [
+            "persist"
+          ],
+          "unit": "m/s2",
+          "ref": null,
+          "values": [],
+          "default_bits": 0,
+          "min_bits": 3259498496,
+          "max_bits": 1112014848
         },
         {
           "id": 256,
