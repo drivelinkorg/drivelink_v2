@@ -289,6 +289,20 @@ class F411AuxTest(H723Inventory):
                         '39:encoder_unit=4'):
             self.assertIn(setting, closed)
 
+    def test_the_spi_watchdog_waveform_needs_no_stale_reply_counter(self):
+        directory = self.out.parent / 'wave'
+        directory.mkdir()
+        args = SimpleNamespace(out=directory, case='link-loss', transport='spi', node=0, servo_mode='hold_park')
+        driver = dict(transfers=10, not_armed=0, reply_busy=0, link=2000, stats=2000, hal_open_fail=0)
+        report = dict(cut=dict(before=dict(effective_timeout_ms=20)), aux_before=dict(driver=[driver]),
+                      aux_stats=dict(driver=[driver]))
+        (directory / 'trace.csv').write_text('time_us,pwm\n1,0\n', encoding='utf-8')
+        bench.write_json(directory / 'wave.json', dict(
+            case='link-loss', transport='spi', node=0, trace='trace.csv', last_valid_to_fallback_us=21_000,
+            fallback_us=1500, pwm_off_us=20_500, enable_off_us=20_500, watchdog_flag_lag_exchanges=0))
+        bench.measure_waveform(args, report)
+        self.assertEqual(report['waveform']['watchdog_flag_lag_exchanges'], 0)
+
     def test_hello_expects_the_f411(self):
         runner = bench.Bench(Mock(), SimpleNamespace(transport='spi', case='steady', aux_kind='f411'), {})
         for mcu, ok in ((2, True), (1, False)):

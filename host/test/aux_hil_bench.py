@@ -839,8 +839,10 @@ def measure_waveform(args, report):
                 'watchdog trip time or park pulse mismatch')
         if spi:
             off, enable, lag, *rearm = spi
-            old = report['aux_before']['driver'][-1]['stale_reply']
-            new = report['aux_stats']['driver'][-1]['stale_reply']
+            # The S3 counts a reply it could not recall (one exchange late); the F411 re-arms the newest reply at
+            # every NSS rise (D-15), so its driver line has no such counter.
+            old = report['aux_before']['driver'][-1].get('stale_reply', 0)
+            new = report['aux_stats']['driver'][-1].get('stale_reply', 0)
             require(0 < off <= limit + 1100 and 0 < enable <= limit + 1100 and lag in (0, 1) and 0 <= new - old <= 1,
                     'SPI watchdog did not remove effort or queued reply lag exceeded one exchange')
             if rearm:
