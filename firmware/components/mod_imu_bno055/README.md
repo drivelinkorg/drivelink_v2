@@ -2,10 +2,10 @@
 
 | Source | Responsibility |
 |---|---|
-| [Module lifecycle](src/module.cpp) | Binds instance storage, restores calibration, publishes samples and dispatches paused actions. |
-| [Register driver](src/driver.cpp) | Implements sensor initialization, mode transitions, burst reads and calibration over the [bus interface](include/mod_imu_bno055/bus.hpp). |
-| [Sample state and calibration codec](src/state.cpp) | Shared by the physical module and the virtual device’s [mock IMU](../mod_mock/src/modules.cpp). |
-| [Register bus adapter](src/module.cpp) | Adapts the register driver to the same-loop [`bus.i2c` register interface](../mod_bus/include/mod_bus/i2c_registers.hpp) on the S3 and H723. Native tests run the real bus over a fake master and [sensor registers](../../test/native/tests/fake_imu_bus.cpp). |
+| [Module lifecycle](src/module.cpp) | Binds instance storage, restores calibration, publishes samples and dispatches paused actions. Its table of [axis divisors](include/mod_imu_bno055/divisors.hpp) binds and applies the per-axis measurement divisors. |
+| [Register driver](src/driver.cpp) | Implements sensor initialization, mode transitions, burst reads and calibration over the [bus interface](include/mod_imu_bno055/bus.hpp), an alias of `mod_bus::RegisterDevice` until I2. |
+| [Sample state and calibration codec](src/state.cpp) | Shared by the physical module and the virtual device’s [mock IMU](../mod_mock/src/modules.cpp). The state composes the model-independent [sample status](include/mod_imu_bno055/sample_status.hpp): validity, age, count, availability, the read midpoint and `ReadFailed`. |
+| [Register client](../mod_bus/include/mod_bus/i2c_register_client.hpp) | In `mod_bus`: adapts the register driver to the same-loop [`bus.i2c` register interface](../mod_bus/include/mod_bus/i2c_registers.hpp) on the S3 and H723, and runs the start sequence. Native tests run the real bus over a fake master and [sensor registers](../../test/native/tests/fake_imu_bus.cpp). |
 
 ## Bus ownership and timing
 

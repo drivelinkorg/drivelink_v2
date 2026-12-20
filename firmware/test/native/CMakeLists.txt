@@ -133,6 +133,7 @@ set(TEST_SOURCES
     tests/test_motor_hardware.cpp
     tests/test_servo_module.cpp
     tests/test_imu_modules.cpp
+    tests/test_imu_sample.cpp
     tests/fake_imu_bus.cpp
     tests/fake_motor_hw.cpp
     tests/fake_servo_hw.cpp
@@ -142,6 +143,7 @@ set(TEST_SOURCES
     tests/test_diag_table.cpp
     tests/test_aux_link_engine.cpp
     tests/test_hardware_bus.cpp
+    tests/test_i2c_register_client.cpp
     tests/fake_bus_master.cpp
     tests/test_aux_link_module.cpp
     tests/test_aux_conformance.cpp

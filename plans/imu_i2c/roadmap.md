@@ -48,6 +48,8 @@ automation and code duplication roadmaps.
 - Part 2: bare-board `test_imu` and `test_conformance` on the S3 and the
   H723.
 
+**Plan:** [phase-i1.md](phase-i1.md).
+
 ---
 
 ## I2 — `imu.i2c` in place, with a model setting
@@ -74,6 +76,18 @@ docs.
 **Gate:**
 - `ci:full` (wire change).
 - Part 2: bare-board `test_imu`, and `test_conformance` on both MCUs.
+
+**Notes from earlier phases:**
+- From I1 (D-26): remove the `mod_imu_bno055::Bus` alias and point the
+  drivers and `fake_imu_bus` at `mod_bus::RegisterDevice`. Move
+  `sample_status` and `divisors` into `mod_imu_i2c` with the rest of the
+  component.
+- From I1: each model driver starts through `mod_bus::startRegisterClient`
+  with its own init callable (the module still calls `ctx.fail`), and
+  declares its divisors as an `AxisDivisorRow` table, bound with
+  `bindAxisDivisors` and applied with `applyAxisDivisors`. The BNO055
+  table's rows are an accepted `coincidental` dup group; a second model's
+  table may need the same.
 
 ---
 

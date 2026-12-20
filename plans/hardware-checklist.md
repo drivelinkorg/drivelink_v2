@@ -1134,10 +1134,10 @@ in `C:\hil\state\m11-bench-20261217\` ([hardware log](hardware-log.md)):
 - **Deferred: BNO055 reads on the H723.** See the
   [shared I2C criteria](#shared-bno055-and-aux-i2c-bus-153) and F6 for
   calibration and SAVE/reboot persistence.
-- **Deferred: S3 BNO055 adapter regression.** The main S3 (`5B5E053328`) was
-  absent during B6. Run `python tools/hil.py run --suite bare --only test_imu`
-  on the main S3 at the next S3 bare run (pass criteria: `test_imu_mock` and
-  `test_imu_missing_sensor` pass with normal image and saved layout restored).
+- **S3 BNO055 adapter regression: PASS (I1 B0, 2026-12-20).** Both
+  `test_imu_mock` and `test_imu_missing_sensor` passed on the main S3 (`COM3`,
+  run `20261220-034658-7e0c7bf`, `7e0c7bf`, normal `064cb765292e1863`, slot 0)
+  with the normal image and saved layout restored disarmed.
 - **Deferred: oscilloscope/logic-analyzer waveforms (`wave.json`).** No scope
   was attached during M11 Session B; `hello`, `link-loss`, `watchdog` and
   `i2c-abort` passed all device checks (`device_checks_complete: true`) and
