@@ -9,57 +9,8 @@ groups:
       - {file: aux_controller/common/src/link_slave.cpp, lines: [258, 262]}
     keys:
       - {key: "baadcd7ba751cd2d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 65
-    places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [409, 417]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [576, 583]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [585, 592]}
-    keys:
-      - {key: "06b3087d71eceb16", places: [0, 2]}
-      - {key: "1b7fa90f40cdca53", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 71
-    places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [411, 417]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [444, 450]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [594, 600]}
-    keys:
-      - {key: "202ae39cc39552e5", places: [0, 2]}
-      - {key: "a32a5241e7d27cce", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [423, 430]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [453, 460]}
-    keys:
-      - {key: "89d4318a17af224b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [442, 448]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [491, 498]}
-    keys:
-      - {key: "17d8b568b06e2f6d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [577, 583]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [586, 592]}
-    keys:
-      - {key: "40a9df17f06854e4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "processCyclic()'s two decodes of the empty image, in the per-exchange path: one runs during a pending switch and keeps its error only without a wire layout, the other when no layout was ever started. A shared helper would add a call per exchange for two lines of decode (X4)."
   - kind: renamed
     tokens: 78
     places:
@@ -166,8 +117,8 @@ groups:
       - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [78, 85]}
     keys:
       - {key: "7852f1bb12fd640d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each S3 aux slave's own diagnostic counters and the console names it lists them under: the lines share only the declaration syntax (X4)."
   - kind: renamed
     tokens: 136
     places:
@@ -175,8 +126,8 @@ groups:
       - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [121, 133]}
     keys:
       - {key: "bdfee8055af4e6cf", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each S3 aux slave's own diagnostic counters and the console names it lists them under: the lines share only the declaration syntax (X4)."
   - kind: renamed
     tokens: 56
     places:
@@ -184,8 +135,8 @@ groups:
       - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [81, 85]}
     keys:
       - {key: "172765f72c5857ad", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each S3 aux slave's own diagnostic counters and the console names it lists them under: the lines share only the declaration syntax (X4)."
   - kind: renamed
     tokens: 60
     places:
@@ -3306,7 +3257,7 @@ groups:
     tokens: 62
     places:
       - {file: firmware/test/native/tests/test_core_bind.cpp, lines: [150, 155]}
-      - {file: firmware/test/native/tests/test_core_os.cpp, lines: [232, 237]}
+      - {file: firmware/test/native/tests/test_core_os.cpp, lines: [233, 238]}
       - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [251, 255]}
       - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [331, 335]}
     keys:
