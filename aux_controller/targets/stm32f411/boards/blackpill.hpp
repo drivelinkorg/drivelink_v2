@@ -10,8 +10,10 @@
 ///   (AF5), hardware NSS, mode 0, node id 0 (DriveLink's first CS slot).
 /// - `blackpillI2c()`: I2C2 slave, SCL PB10 (AF4), SDA PB3 (AF9), address
 ///   0x30 plus two straps (PB0 adds 1, PB1 adds 2): 0x30..0x33 (D-14), clear
-///   of the S3 aux's 0x28..0x2B and the ROM bootloader's 0x39. Phase 9d
-///   builds its image.
+///   of the S3 aux's 0x28..0x2B and the ROM bootloader's 0x39, at the
+///   clock DriveLink's `bus.i2c` runs (Phase 9d).
+/// - `boardFor()`: the board an image is built for (D-20): the CMake cache
+///   variable `DRIVELINK_F411_LINK` (`spi`, `i2c`, `i2c_100khz`) picks it.
 ///
 /// Both: the motor drivers' enable on PA10 (high enables). It floats until
 /// the board IO drives it low at boot, so the motor driver board needs a
@@ -57,6 +59,8 @@ inline constexpr uint8_t kI2cAddressBase = 0x30;
 /// reach it.
 inline constexpr uint8_t kRomBootloaderI2cAddress = 0x39;
 inline constexpr uint32_t kI2cDefaultClockHz = 400000;
+/// The `i2c_100khz` image's clock (as the S3 aux's image of that name).
+inline constexpr uint32_t kI2cSlowClockHz = 100000;
 
 inline drivelink::aux_common::Board baseBoard()
 {
@@ -93,6 +97,24 @@ inline F411Board blackpillI2c(uint32_t clock_hz = kI2cDefaultClockHz)
     s.board.transport_pins = kI2cPins;
     s.i2c = {clock_hz, kI2cUnit, kI2cPins[0], kI2cPins[1], kI2cSclAf, kI2cSdaAf};
     return s;
+}
+
+/// The aux link an F411 image runs (D-20), by `DRIVELINK_F411_LINK`'s value:
+/// 0 `spi`, 1 `i2c` (400 kHz), 2 `i2c_100khz`. CMake passes the number as
+/// `DRIVELINK_F411_LINK_IMAGE`.
+enum class LinkImage : uint8_t { Spi = 0, I2c = 1, I2c100kHz = 2 };
+
+inline F411Board boardFor(LinkImage image)
+{
+    switch (image) {
+    case LinkImage::I2c:
+        return blackpillI2c(kI2cDefaultClockHz);
+    case LinkImage::I2c100kHz:
+        return blackpillI2c(kI2cSlowClockHz);
+    case LinkImage::Spi:
+        break;
+    }
+    return blackpillSpi();
 }
 
 } // namespace aux_f411::blackpill
