@@ -126,6 +126,8 @@ drivelink::DeviceSnapshot makeDevice()
                 {8, "accel.y", ItemKind::Signal, ValueType::F32},
                 {9, "accel.z", ItemKind::Signal, ValueType::F32},
                 {10, "calibrated", ItemKind::Signal, ValueType::Bool},
+                {11, "valid", ItemKind::Signal, ValueType::Bool},
+                {12, "available", ItemKind::Signal, ValueType::U16},
             });
     addLoop(snap, 0, 1000);
     addLoop(snap, 1, 100);
@@ -148,6 +150,14 @@ ComponentSpec sensor(const char *name, const char *instance, std::vector<std::st
 {
     ComponentSpec spec = joint(name, instance, std::move(states));
     spec.sensor = true;
+    return spec;
+}
+
+// A sensor with `orientation` = unknown (D-31).
+ComponentSpec unknownOrientation(const char *name, std::vector<std::string> states)
+{
+    auto spec = sensor(name, "imu", std::move(states));
+    spec.params["orientation"] = "unknown";
     return spec;
 }
 
@@ -516,6 +526,112 @@ TEST(Resolve, SensorOtherNameMapsToItself)
     EXPECT_EQ(r.states[2].ref, ref(kImu, 0, 4));
 }
 
+TEST(Resolve, SensorOrientationRequiredByDefaultAddsTheCheck)
+{
+    // D-31: orientation.* under the default `required` subscribe the
+    // instance's valid and available as hidden slots after the state refs.
+    const auto r = resolve(makeDevice(),
+                           {sensor("imu_sensor", "imu", {"orientation.w", "orientation.x", "angular_velocity.z"})},
+                           config());
+    ASSERT_EQ(r.states.size(), 3u);
+    ASSERT_EQ(r.orientation_checks.size(), 1u);
+    const auto &check = r.orientation_checks[0];
+    EXPECT_EQ(check.component, "imu_sensor");
+    EXPECT_EQ(check.instance, "imu");
+    ASSERT_EQ(r.groups.size(), 1u);
+    EXPECT_EQ(check.group, 0u);
+    EXPECT_EQ(r.groups[0].refs, (std::vector<drivelink::Ref>{ref(kImu, 0, 0), ref(kImu, 0, 1), ref(kImu, 0, 6),
+                                                             ref(kImu, 0, 11), ref(kImu, 0, 12)}));
+    EXPECT_EQ(check.valid_slot, 3u);
+    EXPECT_EQ(check.available_slot, 4u);
+    EXPECT_EQ(check.valid_type, ValueType::Bool);
+    EXPECT_EQ(check.available_type, ValueType::U16);
+    for (const auto &state : r.states) { EXPECT_FALSE(state.constant) << state.interface_name; }
+
+    auto spec = sensor("explicit", "imu", {"orientation.w"});
+    spec.params["orientation"] = "required";
+    EXPECT_EQ(resolve(makeDevice(), {spec}, config()).orientation_checks.size(), 1u);
+}
+
+TEST(Resolve, SensorWithoutOrientationInterfacesHasNoCheck)
+{
+    const auto r = resolve(makeDevice(), {sensor("s", "imu", {"angular_velocity.x", "linear_acceleration.z"})}, config());
+    EXPECT_TRUE(r.orientation_checks.empty());
+    EXPECT_EQ(r.groups[0].refs, (std::vector<drivelink::Ref>{ref(kImu, 0, 4), ref(kImu, 0, 9)}));
+}
+
+TEST(Resolve, SensorOrientationUnknownExportsTheIdentity)
+{
+    const auto r = resolve(
+        makeDevice(),
+        {unknownOrientation("s", {"orientation.x", "orientation.y", "orientation.z", "orientation.w", "angular_velocity.x"})},
+        config());
+    EXPECT_TRUE(r.orientation_checks.empty());
+    ASSERT_EQ(r.states.size(), 5u);
+    for (size_t i = 0; i < 4; ++i)
+    {
+        ASSERT_TRUE(r.states[i].constant) << r.states[i].interface_name;
+        EXPECT_EQ(*r.states[i].constant, r.states[i].interface_name == "orientation.w" ? 1.0 : 0.0)
+            << r.states[i].interface_name;
+    }
+    EXPECT_FALSE(r.states[4].constant);
+    ASSERT_EQ(r.groups.size(), 1u);
+    EXPECT_EQ(r.groups[0].refs, (std::vector<drivelink::Ref>{ref(kImu, 0, 4)})); // no quaternion subscribed
+    EXPECT_EQ(r.states[4].slot, 0u);
+
+    // Only orientation interfaces: no group at all.
+    const auto r2 = resolve(makeDevice(), {unknownOrientation("o", {"orientation.w"})}, config());
+    EXPECT_TRUE(r2.groups.empty());
+    ASSERT_EQ(r2.states.size(), 1u);
+    EXPECT_EQ(*r2.states[0].constant, 1.0);
+}
+
+TEST(Resolve, SensorOrientationRefusals)
+{
+    auto bad = sensor("s", "imu", {"orientation.w"});
+    bad.params["orientation"] = "maybe";
+    expectRefused([&] { resolve(makeDevice(), {bad}, config()); },
+                  {"sensor 's'", "'orientation'", "'maybe'", "required", "unknown"});
+
+    auto override_unknown = unknownOrientation("s", {"orientation.w", "orientation.x"});
+    override_unknown.params["state.orientation.x"] = "gyro.z";
+    expectRefused([&] { resolve(makeDevice(), {override_unknown}, config()); },
+                  {"'orientation.x'", "state.orientation.x", "unknown"});
+
+    auto on_joint = joint("j", "left", {"position"});
+    on_joint.params["orientation"] = "unknown";
+    expectRefused([&] { resolve(makeDevice(), {on_joint}, config()); }, {"joint 'j'", "unknown param", "'orientation'"});
+
+    // A required orientation on an instance without valid/available names the fix.
+    auto no_flags = sensor("s", "left", {"orientation.w"});
+    no_flags.params["state.orientation.w"] = "position";
+    expectRefused([&] { resolve(makeDevice(), {no_flags}, config()); },
+                  {"sensor 's'", "'valid'", "'available'", "orientation", "unknown"});
+    no_flags.params["orientation"] = "unknown";
+    no_flags.params.erase("state.orientation.w");
+    EXPECT_NO_THROW(resolve(makeDevice(), {no_flags}, config()));
+}
+
+TEST(Orientation, MissingOnlyOnAValidSampleWithoutBit1)
+{
+    EXPECT_FALSE(orientationMissing(0, 0));      // invalid: claims nothing
+    EXPECT_FALSE(orientationMissing(0, 0x30));
+    EXPECT_TRUE(orientationMissing(1, 0));
+    EXPECT_TRUE(orientationMissing(1, 0xB0));    // MPU6050 before I6: accel, gyro, temperature
+    EXPECT_FALSE(orientationMissing(1, 0x1FF));  // a BNO055 fusion mode
+    EXPECT_FALSE(orientationMissing(1, 0x2));
+    EXPECT_TRUE(orientationMissing(1, 0x170));   // a BNO055 non-fusion mode (AMG)
+    OrientationCheck check;
+    check.component = "imu_sensor";
+    check.instance = "imu";
+    const auto message = orientationRefusal(check);
+    for (const char *part : {"sensor 'imu_sensor'", "instance 'imu'", "available bit 1", "orientation",
+                             "unknown", "imu_orientation:=false", "fusion mode"})
+    {
+        EXPECT_NE(message.find(part), std::string::npos) << part << " in " << message;
+    }
+}
+
 TEST(Resolve, SensorConventionOnlyForKnownSuffixes)
 {
     // orientation.v is not w/x/y/z: mapped to itself, which the device lacks.
@@ -773,7 +889,10 @@ TEST(Resolve, GroupsAscendingByLoopAndRefsInFirstUseOrder)
     EXPECT_EQ(r.groups[1].loop, 1);
     EXPECT_EQ(r.groups[2].loop, 2);
     EXPECT_EQ(r.groups[0].refs, (std::vector<drivelink::Ref>{ref(kPid, 0, 3), ref(kPid, 1, 2), ref(kPid, 1, 3)}));
-    EXPECT_EQ(r.groups[1].refs, (std::vector<drivelink::Ref>{ref(kImu, 0, 0), ref(kImu, 0, 4), ref(kImu, 0, 9)}));
+    // The sensor "imu" maps orientation.w, so its orientation check's valid and
+    // available (D-31) follow its state refs as hidden slots.
+    EXPECT_EQ(r.groups[1].refs, (std::vector<drivelink::Ref>{ref(kImu, 0, 0), ref(kImu, 0, 4), ref(kImu, 0, 11),
+                                                             ref(kImu, 0, 12), ref(kImu, 0, 9)}));
     EXPECT_EQ(r.groups[2].refs, (std::vector<drivelink::Ref>{ref(kPid, 3, 4), ref(kPid, 3, 2)}));
 
     ASSERT_EQ(r.states.size(), 9u);
@@ -787,7 +906,7 @@ TEST(Resolve, GroupsAscendingByLoopAndRefsInFirstUseOrder)
     const Expected expected[] = {
         {"imu", "orientation.w", 1, 0},       {"imu", "angular_velocity.x", 1, 1}, {"slow_j", "duty", 2, 0},
         {"slow_j", "position", 2, 1},         {"left_j", "velocity", 0, 0},        {"right_j", "position", 0, 1},
-        {"right_j", "velocity", 0, 2},        {"imu2", "angular_velocity.x", 1, 1}, {"imu2", "linear_acceleration.z", 1, 2},
+        {"right_j", "velocity", 0, 2},        {"imu2", "angular_velocity.x", 1, 1}, {"imu2", "linear_acceleration.z", 1, 4},
     };
     for (size_t i = 0; i < 9; ++i)
     {
