@@ -185,6 +185,22 @@ docs.
 
 **Depends on:** I3.
 
+**Notes from earlier phases:**
+- From I3: the MPU6050 register model is
+  `firmware/test/native/tests/fake_mpu6050.hpp/.cpp`, installed on
+  `fake_bus_master` at 0x68 and 0x69 (other addresses NACK). It runs on a
+  simulated or the real clock, latches DATA_RDY only while DATA_RDY_EN is
+  set, and has the fault hooks the model tests use (failed transfers, a
+  wrong WHO_AM_I, a spontaneous reset, a stalled Data Ready, corrupted
+  config, a stuck sample, unplug and replug, a transfer trace). Move it into
+  the shared library with the BNO055 model. `imu_test_support.hpp` holds the
+  tests' shared scheduling arrangement.
+- From I3: the GUI panel reads `model` from the layout node's `enumParams`.
+  Its live shell test still runs on `imu.mock`; once vdev hosts `imu.i2c`,
+  add an `mpu6050` instance with the Params filter hiding `model`.
+  `imu_smoke.py --model mpu6050` refuses `--modules mock`; on vdev it can
+  run the start, sample, `WrongModel`, divisor and SAVE/reboot checks.
+
 **Gate:** the affected checks (the host jobs on Windows and Linux, `ros`).
 
 ---
@@ -228,6 +244,12 @@ docs.
   `available` bit 1, so it runs under the ROS default `orientation`
   `required`. Update `imu.md`, the plugin README and the bringup docs that
   tell MPU6050 users to pass `imu_orientation:=false`.
+- From I3: the MPU6050 model's `available` is the constant `kAvailable`
+  (bits 4, 5 and 7) in `mpu6050/model.hpp`; fusion makes it depend on
+  whether fusion has converged, adding bits 0–3 and 9. `imu.md`'s Model
+  mpu6050 section says "no orientation until I6", and
+  `ros_bringup_check.py` was not extended for `imu_orientation:=false` in
+  I3: cover both settings there if the mapping check needs it.
 
 **Gate:**
 - `ci:full` (new vendored library).
@@ -258,6 +280,12 @@ docs.
 - From I3 planning (D-34): the stall time is derived from the sample
   period and the tick; with the FIFO, re-derive it from the FIFO count
   rather than DATA_RDY.
+- From I3 (D-38): `start()` and the reinit write INT_ENABLE = 0x01 (Data
+  Ready) and `start()` reads it back at stage 6; the 1 s readback leaves it
+  out. With the FIFO, decide which INT_ENABLE bits to set (FIFO_OFLOW_EN for
+  `FifoOverflow`) and keep `start()`'s readback, the reinit's write and the
+  fake's latch in step. With D-17's transfer count, the readback no longer
+  has to take the sample read's place.
 
 **Gate:**
 - The affected checks.

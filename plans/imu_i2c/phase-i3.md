@@ -355,7 +355,7 @@ and `host/ros/drivelink_hardware/CLAUDE.md`.
    - `python tools/dup.py update` if the gate needs it. Share or accept
      any new copy with a reason, such as the MPU6050 divisor table or
      the panel.
-   - If the code differs from design §2, §4 or §9, or from D-31 to D-35,
+   - If the code differs from design §2, §4 or §9, or from D-31 to D-35 (and D-38),
      update them here. Notes for I4, I6 and I7 go in their roadmap
      sections: the register model's place, the stall formula with a FIFO,
      and bit 1 with fusion.

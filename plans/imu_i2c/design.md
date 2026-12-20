@@ -110,12 +110,17 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   abstract `Model` interface (read budget, accepted addresses, init with
   its stage, whether the tick samples, sample read, availability, actions)
   is built from `model` once in `start()` by `makeModel`, which also takes
-  the instance id for the model's diagnostics. The published sample and the
-  signal state keep the BNO055's layout (`mod_imu_i2c::Sample` and `State`
-  alias `bno055::Sample` and `bno055::State`), which holds every signal of
-  the type. The module keeps the bus client, `SampleStatus`, the
-  divisors, publishing and `ReadFailed`. The BNO055 lives in `bno055/`
-  (`mod_imu_i2c::bno055`); I3 adds the MPU6050 beside it.
+  the instance id for the model's diagnostics. The published sample keeps
+  the BNO055's layout (`mod_imu_i2c::Sample` aliases `bno055::Sample`),
+  which holds every signal of the type. The module keeps the bus client,
+  `SampleStatus`, the divisors, publishing and `ReadFailed`. The BNO055
+  lives in `bno055/` (`mod_imu_i2c::bno055`); I3 adds the MPU6050 beside
+  it in `mpu6050/`.
+- **I3.** The publishing moves out of `module.cpp` into
+  `SamplePublisher` (`publisher.hpp`), which turns the model's
+  `ReadOutcome` into a published, kept or invalidated sample and owns the
+  divisors. `State` derives from `bno055::State` and adds the MPU6050's
+  params, so every instance binds both models' params.
 - **The BNO055 calibration codec** stays BNO055-specific.
 
 ## 4. MPU6050 model (D-1, D-9, D-12, D-15, D-16, D-18)
@@ -139,8 +144,8 @@ controller (it has no I2C master), and a fixture emulator (D-21).
 - **Recovery (D-16, D-34):**
   - triggers: a stall, a config readback that doesn't match, or 3
     consecutive failed transfers. The readback takes the place of the
-    sample read on one tick about once a second, alternating 0x19–0x1C
-    and PWR_MGMT_1 (D-24);
+    sample read on one tick about once a second, the tick right after a
+    fresh sample, alternating 0x19–0x1C and PWR_MGMT_1 (D-24);
   - the stall time is derived from the configuration and the loop:
     T_stall = max(50 ms, 3·max(T_sample, T_tick) + 2·T_tick), judged only
     on a tick that read DATA_RDY clear. DATA_RDY stays latched until

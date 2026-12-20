@@ -6058,7 +6058,7 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: host/gui/backend/connection_layout.cpp, lines: [376, 381]}
+      - {file: host/gui/backend/connection_layout.cpp, lines: [390, 395]}
       - {file: host/gui/backend/connection_tune.cpp, lines: [175, 178]}
     keys:
       - {key: "91e7422ba491d951", places: [0, 1]}
@@ -6429,15 +6429,6 @@ groups:
     category: coincidental
     reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
-    tokens: 51
-    places:
-      - {file: host/gui/modules/imu.i2c/CalibrationPanel.qml, lines: [50, 56]}
-      - {file: host/gui/modules/imu.i2c/CalibrationPanel.qml, lines: [84, 90]}
-    keys:
-      - {key: "8c5165cbe5b3b5db", places: [0, 1]}
-    category: coincidental
-    reason: "Two Instantiators over different backend models (params by valueText, actions by key): the same QML shape, but a delegate's required properties name each model's roles, so they don't share."
-  - kind: renamed
     tokens: 64
     places:
       - {file: host/gui/modules/imu.i2c/calibration_qml.hpp, lines: [24, 31]}
@@ -6673,7 +6664,7 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [1565, 1576]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1943, 1953]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [949, 965]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [543, 557]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [558, 572]}
     keys:
       - {key: "414a9d25b4eef7ad", places: [0, 2]}
       - {key: "92db9ab04b64bcc0", places: [0, 3]}
@@ -6705,7 +6696,7 @@ groups:
     tokens: 55
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1520, 1525]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [553, 558]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [568, 573]}
     keys:
       - {key: "1019ab772b8a6449", places: [0, 1]}
     category: test-arrange
