@@ -17,7 +17,6 @@ def test_motor_mock(request, bench, evidence):
     motor_smoke.run(
         bench.cli_path,
         endpoint,
-        loop_rate=50,
         report=str(evidence.path('motor_mock.json')),
     )
 
@@ -31,7 +30,6 @@ def test_motor_mock_stall(bench, evidence):
             motor_smoke.run(
                 bench.cli_path,
                 proc.endpoint,
-                loop_rate=50,
                 report=str(evidence.path('motor_stall.json')),
                 stall_ms=2000,
             )
@@ -41,7 +39,6 @@ def test_motor_mock_stall(bench, evidence):
     motor_smoke.run(
         bench.cli_path,
         as_endpoint(bench.protocol_port),
-        loop_rate=50,
         report=str(evidence.path('motor_stall.json')),
         stall_ms=2000,
     )

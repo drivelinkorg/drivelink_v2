@@ -41,18 +41,7 @@ class LinkScenario:
 
     def inject(self, action):
         self.sequence += 1
-        replacement = self.scenario.with_suffix('.new')
-        replacement.write_text(f'{self.sequence} {action}\n')
-        replacement.replace(self.scenario)
-        expected = f'SCENARIO {self.sequence} {action.split()[0]}'
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
-            line = self.vdev.read_line(timeout=5)
-            if line is None:
-                break
-            if line == expected:
-                return
-        raise AssertionError(f'no {expected}')
+        self.vdev.scenario(self.scenario, self.sequence, action)
 
     def confirms(self):
         self.inject('stats')

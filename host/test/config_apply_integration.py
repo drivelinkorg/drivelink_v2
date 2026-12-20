@@ -2,44 +2,25 @@
 import argparse
 from contextlib import contextmanager
 from pathlib import Path
-import queue
 import subprocess
 import sys
 import tempfile
-import threading
 import time
+
+from bench import Vdev
 
 
 @contextmanager
 def vdev(args, state, *options, pty=False):
-    transport = ['--pty'] if pty else ['--port', '0']
-    with subprocess.Popen([args.vdev, '--state', str(state), *transport, *options],
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
-        lines = queue.Queue()
-
-        def collect():
-            for line in process.stdout:
-                lines.put(line.strip())
-            lines.put(None)
-
-        reader = threading.Thread(target=collect, daemon=True)
-        reader.start()
-        try:
-            ready = lines.get(timeout=15)
-            assert ready and ready.startswith('READY '), (ready, process.poll())
-            yield ready[6:]
-        finally:
-            if process.poll() is None:
-                process.kill()
-            process.wait(timeout=10)
-            reader.join(timeout=5)
+    transport = ('--pty',) if pty else ()
+    with Vdev(args.vdev, *transport, *options, state=state) as process:
+        yield process.endpoint
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--probe', required=True)
-    parser.add_argument('--cli', required=True)
-    parser.add_argument('--vdev', required=True)
+    for option in ('--probe', '--cli', '--vdev'):
+        parser.add_argument(option, required=True)
     args = parser.parse_args()
 
     def probe(endpoint, scenario):

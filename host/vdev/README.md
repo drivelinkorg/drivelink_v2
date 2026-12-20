@@ -97,6 +97,17 @@ Only one process can own a state directory; an OS-level lock is released on exit
 
 Without a state directory attached, native unit tests keep the in-memory store with its deterministic failed and torn-write injection.
 
+CTest also enables `DRIVELINK_VDEV_TEST_TRACE=1`. vdev then writes a stderr line
+when a SAVE starts and ends, and when it disarms or enters Fault. Each line has
+the device time, arm state, disarm reason, per-loop overrun counts and
+`max_tick_gap_us`, the longest time since the previous line that the thread
+serving requests did not run. A SAVE that a test gave up on is a start line
+without an end line; one that waited before its dispatch shows a long gap. The
+test fixtures include stderr in failure output.
+Windows CTest sets `DRIVELINK_VDEV_TEST_PRIORITY=1` to move its normal-priority
+vdev processes to above-normal priority. This gives the vdev loop and request
+threads earlier CPU time under load while they use the core's usual deadlines.
+
 ## OTA simulation
 
 The real core OTA service runs on a native two-slot backend. `ota.bin` in the state directory stores checked slot and build identities and boot state. A fresh baseline uses the compiled source build ID, zero-extended to the simulated full hash. A candidate's descriptor supplies its simulated identity and version, while GET_INFO keeps the `-vdev` suffix so hardware-only preflights still refuse.
@@ -107,7 +118,7 @@ FINISH only prepares; an explicit SYSTEM REBOOT commits after its reply is writt
 
 On Windows, vdev requests 1 ms timer resolution before starting the core and releases it after all core threads stop; startup fails if Windows refuses. This keeps coarse default waits from dominating short loop periods but does not make scheduling real-time. Period accounting, overruns and all control and safety rules are unchanged.
 
-Native scheduling jitters more than a board. Use slower loop rates for desktop arming tests (for example 100 Hz); host integration runs testgen at 50 Hz, and deterministic native tests cover exact timing.
+Native scheduling jitters more than a board. The safety monitor disarms when a loop misses three periods plus 5 ms, and a busy PC can pause vdev for over 100 ms. Tests that stay armed for seconds therefore run every loop at 10 Hz (a 305 ms limit); host integration runs testgen at 50 Hz, and deterministic native tests cover exact timing.
 
 ## Limits
 

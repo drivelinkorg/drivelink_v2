@@ -19,6 +19,16 @@ When editing shared tests in `host/test/` or changing another subsystem's integr
 - Command producers supply finite holds. Flush queued values and pending TX generations before changing modes. Boot, clear and close invalidate traffic. Never replay values or arm automatically.
 - Keep dependencies version/SHA256-pinned and vendored source untouched.
 
+## Host tests
+
+- Wait for device or GUI state and bound the wait only as a hang guard. Desktop
+  scheduling can delay a tick, a request, or an event-loop callback. Check
+  rates over measured intervals and wait for another thread's progress before
+  acting on it.
+- Retry a mutation in a test only when its explicit rejection guarantees no
+  effect, such as Withdrawn or group-only StagingBusy. Keep assertions for
+  expected refusals and report uncertain outcomes.
+
 ## Tools and distribution
 
 - vdev uses actual core/mock modules, one config caller, fixed scratch/bounded diagnostics and firmware real-time rules. Native storage defaults to in-memory. Keep the `-vdev` version marker after simulated OTA so physical preflights refuse it.

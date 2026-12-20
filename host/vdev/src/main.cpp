@@ -37,6 +37,8 @@
 #include <mutex>
 #include <optional>
 #include <sstream>
+#include <string_view>
+#include <utility>
 #ifdef _WIN32
 #include <windows.h>
 #include <timeapi.h>
@@ -53,6 +55,12 @@ namespace p = drivelink::protocol;
 namespace msg = p::defs::msg;
 namespace dp = diag::protocol;
 using drivelink::Bytes;
+
+bool environmentFlag(const char *name)
+{
+    const auto *value = std::getenv(name);
+    return value != nullptr && std::string_view(value) == "1";
+}
 #ifdef _WIN32
 // Native loops wait on steady-clock deadlines. Request process-local 1 ms
 // waits rather than relying on the desktop/runner's coarse default quantum.
@@ -276,7 +284,51 @@ struct Server
     // the PSRAM the simulated board has (--psram), which closes pin groups.
     std::string image;
     core_os::PsramMode psram = core_os::PsramMode::Octal;
+    bool trace_tests = false;
+    core::ArmStatus traced_arm = core::ArmStatus::Disarmed;
+    int64_t traced_tick_us = 0, longest_tick_gap_us = 0;
+
     explicit Server(bool bench) : crash_enabled(bench) {}
+
+    // One stderr line per event. `max_tick_gap_us` is the longest time since
+    // the last line that this thread, which also reads requests, did not tick:
+    // a request can have waited that long before its dispatch.
+    void reportTestState(const char *event, int64_t save_us = -1)
+    {
+        const auto now = core_os::nowUs();
+        std::ostringstream out;
+        out << "vdev " << event << " t_us=" << now;
+        if (save_us >= 0) { out << " dispatch_us=" << save_us; }
+        out << " max_tick_gap_us=" << std::max(longest_tick_gap_us, now - traced_tick_us);
+        longest_tick_gap_us = 0;
+        out << " arm_state=" << static_cast<unsigned>(core->armStatus())
+            << " disarm_reason=" << static_cast<unsigned>(core->lastDisarmReason()) << " overruns";
+        for (size_t i = 0; i < core->loopCapacity(); ++i) {
+            if (const auto *loop = core->loopAt(i)) {
+                out << ' ' << unsigned(loop->id()) << '=' << loop->stats().overruns;
+            }
+        }
+        out << '\n';
+        std::cerr << out.str();
+    }
+    // Called from each tick and after each command, so a short ARM is seen too.
+    void traceArmState()
+    {
+        if (!trace_tests) { return; }
+        const auto status = core->armStatus();
+        if (status == traced_arm) { return; }
+        const auto previous = std::exchange(traced_arm, status);
+        if (status == core::ArmStatus::Fault) { reportTestState("fault"); }
+        else if (previous == core::ArmStatus::Armed) { reportTestState("disarm"); }
+    }
+    void traceTick()
+    {
+        if (!trace_tests) { return; }
+        const auto now = core_os::nowUs();
+        if (traced_tick_us != 0) { longest_tick_gap_us = std::max(longest_tick_gap_us, now - traced_tick_us); }
+        traced_tick_us = now;
+        traceArmState();
+    }
     ~Server()
     {
         commands.reset();
@@ -372,6 +424,7 @@ struct Server
             if(drop_disarm) {--drop_disarm;return;}
             const auto n = core::fastDisarm(*core, {frame.payload, frame.len}, reply);
             from.send(msg::kCoreResponse, reply.data(), n);
+            traceArmState();
         }
         else if (frame.msg_type == msg::kCoreCommand)
         {
@@ -407,7 +460,13 @@ struct Server
             const bool confirm=!scenario_file.empty() && is(p::defs::Family::System, p::defs::SystemOp::LinkConfirm);
             if(requestLost(confirm, confirm_requests, drop_confirm)) {return;}
             const bool set=counted(p::defs::Family::Param, p::defs::ParamOp::Set, set_requests);
+            const bool trace_save = trace_tests && is(p::defs::Family::System, p::defs::SystemOp::Save);
+            // Reported before the dispatch too: a test that times out kills vdev,
+            // and a SAVE still running then has no end line.
+            if (trace_save) { reportTestState("SAVE start"); }
+            const auto started = trace_save ? core_os::nowUs() : 0;
             const auto n = commands->handle({frame.payload, frame.len}, reply);
+            const auto save_us = trace_save ? core_os::nowUs() - started : 0;
             // A command that was applied, with its reply lost: the countdown of its kind reaches zero.
             const auto replyLost=[](bool matches, auto &countdown) {return matches && countdown && --countdown==0;};
             if(replyLost(set, drop_set_reply) ||
@@ -418,6 +477,8 @@ struct Server
                 (void)commands->takeAfterReply();return;
             }
             from.send(msg::kCoreResponse, reply.data(), n, commands->takeAfterReply());
+            if (trace_save) { reportTestState("SAVE end", save_us); }
+            traceArmState();
         }
         else if (frame.msg_type >= p::defs::kCmdGroupChannelFirst &&
                  frame.msg_type < p::defs::kCmdGroupChannelFirst + p::defs::kCmdGroupChannelCount)
@@ -578,6 +639,7 @@ struct Server
         {
             throw std::runtime_error("crash state persistence failed");
         }
+        traceTick();
         if (peer && !peer->closed)
         {
             if (const auto n = core::captureDoneEvent(*core, reply); n) { peer->send(msg::kCoreEvent, reply.data(), n); }
@@ -1226,7 +1288,7 @@ int main(int argc, char **argv)
         }
         // Test runs set DRIVELINK_VDEV_NO_SYNC=1: a flush per blob made SAVE
         // outlast the host's 1.5 s request deadline on Windows CI runners.
-        if (const char *no_sync = std::getenv("DRIVELINK_VDEV_NO_SYNC"); no_sync != nullptr && std::string(no_sync) == "1")
+        if (environmentFlag("DRIVELINK_VDEV_NO_SYNC"))
         {
             core_os::native::setDurableWrites(false);
         }
@@ -1239,8 +1301,16 @@ int main(int argc, char **argv)
         core_os::native::setOtaDirectory(state);
 #ifdef _WIN32
         TimerResolution timer_resolution;
+        // Keep the simulated device responsive among normal-priority test work.
+        if (environmentFlag("DRIVELINK_VDEV_TEST_PRIORITY") &&
+            GetPriorityClass(GetCurrentProcess()) == NORMAL_PRIORITY_CLASS &&
+            !SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS))
+        {
+            throw std::runtime_error("cannot set Windows vdev test priority: " + std::to_string(GetLastError()));
+        }
 #endif
         Server s(bench);
+        s.trace_tests = environmentFlag("DRIVELINK_VDEV_TEST_TRACE");
         s.scenario_file=scenario_file;
         s.test_setting=test_setting;
         s.link_trial_ms=link_trial_ms;

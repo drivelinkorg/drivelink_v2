@@ -760,8 +760,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/components/core/src/group_service.cpp, lines: [134, 139]}
-      - {file: firmware/components/core/src/group_service.cpp, lines: [201, 206]}
+      - {file: firmware/components/core/src/group_service.cpp, lines: [141, 146]}
+      - {file: firmware/components/core/src/group_service.cpp, lines: [208, 213]}
     keys:
       - {key: "e2baea915d0460ce", places: [0, 1]}
     category: coincidental
@@ -769,7 +769,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: firmware/components/core/src/group_service.cpp, lines: [171, 176]}
+      - {file: firmware/components/core/src/group_service.cpp, lines: [178, 183]}
       - {file: firmware/components/core/src/testgen_service.cpp, lines: [142, 145]}
     keys:
       - {key: "ed9f9086da122935", places: [0, 1]}
@@ -986,7 +986,7 @@ groups:
     tokens: 69
     places:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [281, 288]}
-      - {file: host/vdev/src/main.cpp, lines: [629, 634]}
+      - {file: host/vdev/src/main.cpp, lines: [691, 696]}
     keys:
       - {key: "57caf0422beef9c2", places: [0, 1]}
     category: independent-implementation
@@ -3518,7 +3518,7 @@ groups:
     tokens: 82
     places:
       - {file: firmware/test/native/tests/test_core_capture.cpp, lines: [23, 32]}
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [15, 23]}
+      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [16, 24]}
     keys:
       - {key: "5d7c7aa87604885f", places: [0, 1]}
     category: existing
@@ -3535,8 +3535,8 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [272, 276]}
-      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [301, 305]}
+      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [322, 326]}
+      - {file: firmware/test/native/tests/test_core_groups.cpp, lines: [351, 355]}
     keys:
       - {key: "7b158a56a671156c", places: [0, 1]}
     category: existing
@@ -5577,7 +5577,7 @@ groups:
     tokens: 103
     places:
       - {file: host/agent/src/agent.cpp, lines: [277, 287]}
-      - {file: host/vdev/src/main.cpp, lines: [1084, 1098]}
+      - {file: host/vdev/src/main.cpp, lines: [1146, 1160]}
     keys:
       - {key: "4c2fb285dfd35597", places: [0, 1]}
     category: disproportionate-cost
@@ -6735,7 +6735,7 @@ groups:
     tokens: 103
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [868, 877]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1800, 1811]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1805, 1816]}
     keys:
       - {key: "7420f17276852db6", places: [0, 1]}
     category: test-arrange
@@ -6753,7 +6753,7 @@ groups:
     tokens: 55
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1076, 1080]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1271, 1273]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1276, 1278]}
     keys:
       - {key: "ea9dd39046d4c603", places: [0, 1]}
     category: test-arrange
@@ -6763,7 +6763,7 @@ groups:
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1165, 1169]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1238, 1240]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2224, 2227]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2229, 2232]}
     keys:
       - {key: "42435019e322f8a5", places: [0, 1]}
       - {key: "b752c9af35517047", places: [0, 2]}
@@ -6791,7 +6791,7 @@ groups:
     tokens: 72
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1201, 1206]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1298, 1303]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1303, 1308]}
     keys:
       - {key: "cd9c21971cdbc426", places: [0, 1]}
     category: test-arrange
@@ -6799,8 +6799,8 @@ groups:
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1383, 1389]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1435, 1441]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1388, 1394]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1446]}
     keys:
       - {key: "ca1d9cdc768a6826", places: [0, 1]}
     category: test-arrange
@@ -6808,8 +6808,8 @@ groups:
   - kind: renamed
     tokens: 105
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1435, 1442]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1467, 1475]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1447]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1472, 1480]}
     keys:
       - {key: "4c733e01a60a731e", places: [0, 1]}
     category: test-arrange
@@ -6817,8 +6817,8 @@ groups:
   - kind: renamed
     tokens: 89
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1506, 1520]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1508, 1536]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1511, 1525]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1521, 1549]}
     keys:
       - {key: "9e2b9a4258d51034", places: [0, 1]}
     category: test-arrange
@@ -6826,9 +6826,9 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1507, 1519]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1560, 1571]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1938, 1948]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1512, 1524]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1565, 1576]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1943, 1953]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [949, 965]}
       - {file: host/gui/tests/test_panels.cpp, lines: [505, 519]}
     keys:
@@ -6841,9 +6841,9 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1507, 1520]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1512, 1525]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [1070, 1088]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1664, 1680]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1677, 1693]}
     keys:
       - {key: "498e8a81a10f1690", places: [0, 2]}
       - {key: "972f3ae850932d4a", places: [0, 1]}
@@ -6852,8 +6852,8 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1514, 1519]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2407, 2412]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1519, 1524]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2412, 2417]}
     keys:
       - {key: "d741e5f2f60df2d5", places: [0, 1]}
     category: test-arrange
@@ -6861,7 +6861,7 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1515, 1520]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1520, 1525]}
       - {file: host/gui/tests/test_panels.cpp, lines: [515, 520]}
     keys:
       - {key: "1019ab772b8a6449", places: [0, 1]}
@@ -6870,8 +6870,8 @@ groups:
   - kind: exact
     tokens: 56
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1567, 1572]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2408, 2413]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1572, 1577]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2413, 2418]}
     keys:
       - {key: "a425e7635bbf18f5", places: [0, 1]}
     category: test-arrange
@@ -6879,8 +6879,8 @@ groups:
   - kind: renamed
     tokens: 66
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1567, 1573]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1944, 1950]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1572, 1578]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1949, 1955]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [961, 967]}
     keys:
       - {key: "7f7f500ca7ca2e04", places: [0, 1]}
@@ -6890,7 +6890,7 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1679, 1683]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1684, 1688]}
       - {file: host/gui/tests/test_remote.cpp, lines: [371, 375]}
     keys:
       - {key: "ae48de50f08bcc90", places: [0, 1]}
@@ -6899,8 +6899,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1907, 1911]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1915, 1918]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1912, 1916]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1920, 1923]}
     keys:
       - {key: "33a543ec80677fc8", places: [0, 1]}
     category: test-arrange
@@ -6908,8 +6908,8 @@ groups:
   - kind: exact
     tokens: 100
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2423, 2428]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2432, 2437]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2428, 2433]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2437, 2442]}
     keys:
       - {key: "703278419a104a64", places: [0, 1]}
     category: test-arrange
@@ -6927,7 +6927,7 @@ groups:
     tokens: 52
     places:
       - {file: host/gui/tests/test_monitor.cpp, lines: [37, 41]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [53, 57]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [84, 88]}
     keys:
       - {key: "051433631a36523e", places: [0, 1]}
     category: test-arrange
@@ -6942,21 +6942,12 @@ groups:
     category: test-arrange
     reason: "Both Shell cases lay out one mock PWM, open the Shell and connect before what they check; the shared parts are already Fixture::configure and ShellWindow."
   - kind: renamed
-    tokens: 76
-    places:
-      - {file: host/gui/tests/test_monitor.cpp, lines: [754, 758]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [693, 697]}
-    keys:
-      - {key: "01cd5da37a925118", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
     tokens: 95
     places:
       - {file: host/gui/tests/test_monitor.cpp, lines: [794, 799]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [1108, 1113]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [734, 739]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [868, 873]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [755, 760]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [890, 895]}
     keys:
       - {key: "655605a554501942", places: [0, 1]}
       - {key: "88b74fbccaa2625a", places: [2, 3]}
@@ -6977,7 +6968,7 @@ groups:
     tokens: 132
     places:
       - {file: host/gui/tests/test_monitor.cpp, lines: [1106, 1113]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1602, 1608]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1615, 1621]}
     keys:
       - {key: "3012adab42c491df", places: [0, 1]}
     category: test-arrange
@@ -7066,8 +7057,8 @@ groups:
   - kind: exact
     tokens: 114
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [82, 88]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [261, 269]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [113, 119]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [292, 300]}
     keys:
       - {key: "740c46e57413c542", places: [0, 1]}
     category: test-arrange
@@ -7075,8 +7066,8 @@ groups:
   - kind: exact
     tokens: 67
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [88, 92]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [269, 273]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [119, 123]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [300, 304]}
     keys:
       - {key: "490f6b70df0ac441", places: [0, 1]}
     category: test-arrange
@@ -7084,44 +7075,17 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [309, 315]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [539, 545]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [340, 346]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [570, 576]}
     keys:
       - {key: "b89b138f12bd3126", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
-    tokens: 109
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [690, 695]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [849, 856]}
-    keys:
-      - {key: "9d29b5bac1f813c5", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
-    tokens: 142
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [690, 697]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1293, 1301]}
-    keys:
-      - {key: "682443c0cb35a07e", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: exact
-    tokens: 62
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [712, 716]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1306, 1309]}
-    keys:
-      - {key: "cc2080b52186841c", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
     tokens: 52
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [735, 739]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1321, 1325]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [756, 760]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1330, 1334]}
     keys:
       - {key: "e32729b1c9b8858f", places: [0, 1]}
     category: test-arrange
@@ -7129,8 +7093,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [758, 762]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [792, 794]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [780, 784]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [816, 818]}
     keys:
       - {key: "cc4f67ef2be36758", places: [0, 1]}
     category: test-arrange
@@ -7138,28 +7102,19 @@ groups:
   - kind: renamed
     tokens: 94
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [867, 873]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1318, 1325]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1724, 1730]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [889, 895]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1327, 1334]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1737, 1743]}
     keys:
       - {key: "9ba00b2c961008cc", places: [0, 1]}
       - {key: "af5ec9366de646a0", places: [0, 2]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
-    tokens: 71
-    places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [874, 878]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [924, 927]}
-    keys:
-      - {key: "6791ba78ab99f796", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: exact
     tokens: 95
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1568, 1573]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1692, 1697]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1581, 1586]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1705, 1710]}
     keys:
       - {key: "f33658efde35d73d", places: [0, 1]}
     category: test-arrange
@@ -7167,8 +7122,8 @@ groups:
   - kind: renamed
     tokens: 84
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1580, 1586]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1696, 1702]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1593, 1599]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1709, 1715]}
     keys:
       - {key: "a8080daf3bb29673", places: [0, 1]}
     category: test-arrange
@@ -7176,8 +7131,8 @@ groups:
   - kind: exact
     tokens: 62
     places:
-      - {file: host/gui/tests/test_tune.cpp, lines: [1627, 1631]}
-      - {file: host/gui/tests/test_tune.cpp, lines: [1647, 1651]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1640, 1644]}
+      - {file: host/gui/tests/test_tune.cpp, lines: [1660, 1664]}
     keys:
       - {key: "8a1dae15b441d3e1", places: [0, 1]}
     category: test-arrange
@@ -7480,12 +7435,12 @@ groups:
     category: coincidental
     reason: "on_cleanup and on_shutdown are separate ros2_control transitions that both disconnect today; a shared body would hide that either can change on its own."
   - kind: renamed
-    tokens: 55
+    tokens: 65
     places:
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 24]}
-      - {file: host/vdev/src/main.cpp, lines: [29, 40]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 26]}
+      - {file: host/vdev/src/main.cpp, lines: [29, 42]}
     keys:
-      - {key: "46a656f019c1d379", places: [0, 1]}
+      - {key: "d3366585438f5d8c", places: [0, 1]}
     category: coincidental
     reason: "Standard-library #include lists of a test harness and the vdev program; each file includes what it uses."
   - kind: renamed
@@ -7818,7 +7773,7 @@ groups:
     tokens: 53
     places:
       - {file: host/test/aux_smoke.py, lines: [151, 155]}
-      - {file: host/test/motor_smoke.py, lines: [201, 205]}
+      - {file: host/test/motor_smoke.py, lines: [249, 253]}
     keys:
       - {key: "51fda88d717447bc", places: [0, 1]}
     category: existing
@@ -7927,19 +7882,19 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/test/hil/conftest.py, lines: [433, 440]}
-      - {file: host/test/hil/conftest.py, lines: [481, 488]}
+      - {file: host/test/hil/conftest.py, lines: [440, 447]}
+      - {file: host/test/hil/conftest.py, lines: [488, 495]}
     keys:
       - {key: "22233b9316456709", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 67
+    tokens: 63
     places:
       - {file: host/test/hil/test_aux.py, lines: [10, 15]}
       - {file: host/test/hil/test_aux.py, lines: [15, 22]}
     keys:
-      - {key: "638686ec85d6508a", places: [0, 1]}
+      - {key: "7741df295bd5caf5", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -8249,7 +8204,7 @@ groups:
     tokens: 68
     places:
       - {file: host/test/hil/test_h723_pins.py, lines: [43, 47]}
-      - {file: host/test/hil/test_motor.py, lines: [72, 89]}
+      - {file: host/test/hil/test_motor.py, lines: [69, 86]}
     keys:
       - {key: "6983bf5a0e78f909", places: [0, 1]}
     category: existing
@@ -8291,18 +8246,9 @@ groups:
     category: existing
     reason: ""
   - kind: exact
-    tokens: 66
-    places:
-      - {file: host/test/motor_smoke.py, lines: [106, 111]}
-      - {file: host/test/servo_smoke.py, lines: [128, 133]}
-    keys:
-      - {key: "4aa8c187ce7ebb06", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
     tokens: 63
     places:
-      - {file: host/test/motor_smoke.py, lines: [202, 208]}
+      - {file: host/test/motor_smoke.py, lines: [250, 256]}
       - {file: host/test/testgen_smoke.py, lines: [32, 38]}
     keys:
       - {key: "2dba326a7868230b", places: [0, 1]}
@@ -9853,8 +9799,8 @@ groups:
   - kind: exact
     tokens: 62
     places:
-      - {file: tools/tests/test_package_linux.py, lines: [240, 244]}
-      - {file: tools/tests/test_package_linux.py, lines: [258, 262]}
+      - {file: tools/tests/test_package_linux.py, lines: [239, 243]}
+      - {file: tools/tests/test_package_linux.py, lines: [257, 261]}
     keys:
       - {key: "f624cc9a7f955166", places: [0, 1]}
     category: existing

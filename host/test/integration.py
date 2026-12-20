@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from bench import Device, Vdev
+from bench import Device, Vdev, wait_watchdog
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart_comm'))
 from protocol import CORE_PROTOCOL_VERSION
@@ -149,7 +149,7 @@ def main():
         assert cli('get', '0:0:16', '0:0:17', '0:0:18', '0:0:19', '0:0:20')['typed_values'] == [4,16,8,8,64]
         assert cli('set', '0:0:16=1', code=5)['detail'] == 30  # Capacity: the layout has more loops
         # Desktop scheduling needs a wider stall window than a 1 kHz board.
-        cli('set', '5:0:1=100', '0:0:4=1000')
+        cli('set', '5:0:1=50', '5:1:1=50', '0:0:4=1000')
         assert cli('cmd-run', '0', '20', '8', '0.6')['sent'] == 8
         assert cli('status')['arm_state'] == 0
         assert cli('sub-stream', '0')['typed_values'][0] > 0
@@ -161,9 +161,13 @@ def main():
         assert cli('arm', code=5)['detail'] == 39
         cli('action', f'112:{motor}:770', 'false', 'false')
         cli('arm')
-        cli('save', code=5); cli('cmd-clear', '0', code=5)
-        cli('set', '0:0:4=50', code=5)
-        cli('action', f'112:{motor}:769', code=5)
+        guarded = [('save',), ('cmd-clear', '0'), ('set', '0:0:4=50'), ('action', f'112:{motor}:769')]
+        for counter, command in enumerate(guarded, 1):
+            # The CLI calls are separate processes. Feed only a prefix between
+            # refusals so the command watchdog does not expire during the checks.
+            cli('cmd-send', 0, counter)
+            refusal = cli(*command, code=5)
+            assert refusal['result'] == 6, (command, refusal)  # Armed
         cli('action', f'112:{motor}:770', 'true', 'true')
         assert cli('status')['arm_state'] == 2
         assert cli('arm', code=5)['detail'] == 38
@@ -174,11 +178,10 @@ def main():
         assert cli('arm', code=5)['detail'] == 38
         cli('ack-fault'); cli('arm'); cli('disarm')
         assert cli('status')['arm_state'] == 0
-        cli('set', '0:0:4=50'); cli('arm'); time.sleep(.15)
-        arm_status = cli('status')
-        assert arm_status['arm_state'] == 0 and arm_status['last_disarm_reason'] == 2
+        cli('set', '0:0:4=50'); cli('arm')
+        wait_watchdog(cli)
         cli('arm'); cli('disarm')  # no ACK is needed after the watchdog
-        cli('set', '5:0:1=500', '0:0:4=200')
+        cli('set', '5:0:1=500', '5:1:1=100', '0:0:4=200')
         cli('bench-stall', '0', '10', code=5)
         assert cli('sub-enable', '0', 'false')['epoch'] == 2
         assert cli('sub-enable', '0', 'true')['epoch'] == 3
