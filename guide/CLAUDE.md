@@ -7,6 +7,13 @@ work leaves the guide alone, apart from the generated
 `src/data/generated.json` and the smallest fix that keeps the guide
 building.
 
+Other sessions don't read the human content (`src/content/`,
+`src/components/diagrams/`, `screenshots.json`); see the root rules. The
+root `.rgignore` hides `src/content/` from ripgrep searches, so a guide
+session searches the pages by explicit path (Grep with `guide/src/content`
+as its path, or `rg <pattern> guide/src/content`) or with
+`rg --no-ignore-dot`. Glob is not affected.
+
 Write for someone with the released packages and no prior embedded or ROS experience. Use plain English, second person and short sentences. Give each walkthrough one task, its prerequisites and an observable outcome. Organize reference pages by subject and troubleshooting pages by symptom.
 
 - Give each step an observable result. Copy labels and messages from the

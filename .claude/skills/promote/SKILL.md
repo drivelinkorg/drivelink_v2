@@ -13,6 +13,11 @@ Branches, Checks, Review, PR description).
 Never push to `main` or to the integration branch: both changes go through a
 PR the user merges.
 
+Don't read the guide's human content (`guide/src/content/`, its
+diagrams, `guide/screenshots.json`): the code and the
+[agent docs](../../../docs/README.md) are the sources
+(docs/agent-workflow.md, Hard rules), except to resolve a merge conflict in it.
+
 ## 1. Orient
 
 1. `git fetch origin`. Read the initiative's `workflow.md`; its `base` is

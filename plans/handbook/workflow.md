@@ -48,7 +48,7 @@ This file holds only what this initiative adds. Each phase branches
 ## Extra rules
 
 - **Access** (D-16): implementation phases do not read handbook or Guide
-  pages, except E4 and E5 for their tooling and E1 to test the `.ignore`
+  pages, except E4 and E5 for their tooling and E1 to test the `.rgignore`
   entry. Guide phases read the agent docs and the code as their sources.
 - **Two systems** (D-14): no useful technical information leaves an agent
   doc because the handbook has it. The handbook restates in its own words
@@ -70,7 +70,7 @@ This file holds only what this initiative adds. Each phase branches
 
 ## Facts to check
 
-- E1: what a root `.ignore` entry hides from Claude Code's Grep and Glob
+- E1: what a root `.rgignore` entry hides from Claude Code's Grep and Glob
   and from Codex's search, recorded in the PR.
 - E3: the Kconfig subset in use (types, `range`, `depends on`, `choice`)
   for the parser; how each target registers its types.

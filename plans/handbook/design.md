@@ -139,16 +139,20 @@ readable record of the decisions; no current-versus-in-progress view.
   disagrees with them is fixed in the next `/guide` run (or a `/guide` run
   started for it). An agent doc that disagrees with the code is a bug,
   fixed with `/change` or in the phase that finds it.
-- **Agents stay out of `guide/`** (D-16). The root `CLAUDE.md`, the
-  `/phase`, `/change`, `/review-pr`, `/bench-run` and `/promote` skills and
-  `docs/agent-workflow.md` say: do not read `guide/` during development,
-  implementation, debugging or review; read it only to create, maintain or
-  validate it, or when the user asks for human-facing documentation work.
-  A root `.ignore` lists `guide/src/content/` so ripgrep-based searches
-  (Claude Code's Grep, Codex) skip human pages; `/guide` searches there
-  with `--no-ignore-dot` or an explicit path. E1 tests what the entry hides
-  from each tool and records it; if a tool ignores it, the rule still
-  holds.
+- **Agents stay out of the guide's human content** (D-16, D-28). The root
+  `CLAUDE.md`, the `/phase`, `/change`, `/review-pr`, `/bench-run` and
+  `/promote` skills and `docs/agent-workflow.md` say: do not read
+  `guide/src/content/`, `guide/src/components/diagrams/` or
+  `guide/screenshots.json` during development, implementation, debugging
+  or review; read them only to create, maintain or validate the guide, or
+  when the user asks for human-facing documentation work. Guide code, tests
+  and generated data stay readable for build fixes. A root `.rgignore`
+  (D-24) lists `guide/src/content/` so ripgrep-based searches skip human
+  pages; `/guide` searches there with `rg --no-ignore-dot` or an explicit
+  path. E1 records what the entry hides from each tool (Claude Code's Grep
+  skips the pages in a search from the repository root but not from
+  `guide/` or deeper; Glob ignores the file); where a tool ignores it, the
+  rule still holds.
 - **Information hierarchy of the agent docs** (E1 writes it down, E6
   applies it):
   1. Root `CLAUDE.md`: repository rules and the "Read for the task" table.
@@ -414,15 +418,21 @@ phases are deleted (D-18) after checking that `plans/hardware-log.md` and
 - **`docs` check** (new in `tools/validate.py`, Python only, seconds):
   - links and `#anchors` in tracked Markdown outside `guide/` and
     `vendor/` resolve (GitHub anchor rules);
-  - every `CLAUDE.md` has an `AGENTS.md` symlink (shares
-    `tools/doctor.py`'s reader);
-  - every component directory has a README (the list of component roots is
-    the check's data);
+  - `blob/main` and `tree/main` links to this repository name existing
+    paths (D-27); frozen records are skipped (D-23);
+  - every `CLAUDE.md` has an `AGENTS.md` symlink, read from the git index;
+  - every component directory has a README, is exempt with a reason, or is
+    pending with the E6 phase that writes it (D-25; data in
+    `tools/agent_docs.yaml`);
   - `docs/README.md` lists every agent doc;
   - (E2) no bare decision ID outside `plans/`, and qualified IDs resolve.
-  Its inputs are all tracked Markdown outside `guide/` plus the decision
-  sources, so `--affected` selects it for any doc change; it runs in CI on
-  Linux, and once locally on Windows (D-12).
+  Its inputs are all tracked Markdown outside `guide/` and vendored
+  libraries, `plans/` and the skills included (the check's
+  `reads_agent_files` flag), plus the decision sources, so `--affected`
+  selects it for any doc change: a plans-only push runs the light `docs`
+  CI job (D-22). Component code trees are not inputs; a new component
+  without a README fails the check's repository test in `gen`. It runs in
+  CI on Linux, and once locally on Windows (D-12).
 - **`gen`**: the new generated outputs (§3) join `--check`.
 - **`guide`**: handbook front matter is valid; `sources:` paths exist;
   links resolve (existing audit); Mermaid renders without errors; every
@@ -455,7 +465,7 @@ phases are deleted (D-18) after checking that `plans/hardware-log.md` and
 | Generators | under `tools/gen/` or `tools/genlib/` users (E3 settles) |
 | Checks | `tools/validation/` (`docs`), `tools/guide.py check`, `tools/guide_sync.py` |
 | CI | `docs.yml` (browser, artifact), `ci.yml` guide jobs (browser), release job (zip) |
-| Agent instructions | root `CLAUDE.md` (rule, table row), workflow skills, `docs/agent-workflow.md`, `guide/CLAUDE.md`, `.ignore` |
+| Agent instructions | root `CLAUDE.md` (rule, table row), workflow skills, `docs/agent-workflow.md`, `guide/CLAUDE.md`, `.rgignore` |
 
 - **Dependencies**: a Mermaid build-time renderer and a headless Chromium
   in the guide build (E4/E5 pick and pin); possibly a Kconfig parser (E3).
@@ -485,7 +495,7 @@ The initiative is complete when:
    included.
 4. Every agent-doc area (E6a–E6e) is cleaned, with before/after word
    counts recorded in its PR and no contract lost (review).
-5. The rule and `.ignore` keep agents out of `guide/`, verified per tool
+5. The rule and `.rgignore` keep agents out of `guide/`, verified per tool
    (E1).
 6. `/guide` covers the handbook, and `guide_sync` lists stale handbook
    pages.
@@ -508,8 +518,8 @@ The initiative is complete when:
 - **Mermaid renderer**: a build-time browser adds CI time and a toolchain;
   if it cannot follow the themes or costs too much, E4 stops and asks
   (client-side rendering or hand-drawn SVG would be a new decision).
-- **Search exclusion**: `.ignore` also hides `guide/src/content/` from a
-  human's `rg`; E1 documents it.
+- **Search exclusion**: `.rgignore` also hides `guide/src/content/` from a
+  human's `rg`; `guide/CLAUDE.md` says how to search the pages.
 - **Starlight upgrades**: a sidebar plugin pins Starlight's version range.
 - **One marker for two sites** (D-9): a `/guide` run grows; it may limit
   itself to a topic (`/guide <topic>`) as today.
@@ -518,7 +528,8 @@ The initiative is complete when:
 
 ## 15. Questions for phase plans
 
-- E1: how Claude Code's Grep and Glob, and Codex, treat `.ignore`.
+- E1: how Claude Code's Grep and Glob, and Codex, treat `.rgignore`
+  (answered in the E1 PR).
 - E2: which finished initiatives' decisions are cited (inventory), and
   how each bare ID is assigned to its initiative (by file and by matching
   the row's text).

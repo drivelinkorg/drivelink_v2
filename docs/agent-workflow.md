@@ -62,6 +62,12 @@ These hold in every skill.
   `guide/src/data/generated.json` with a `protocol/defs/` change, and they
   may make the smallest fix that keeps the guide building when their change
   breaks it. Everything else waits for [`/guide`](#guide).
+- **Agents don't read the guide's human content** (`guide/src/content/`,
+  `guide/src/components/diagrams/`, `guide/screenshots.json`) during
+  development, implementation, debugging or review: the code and the agent
+  docs ([index](README.md)) are the sources. Only guide work (`/guide`, or
+  planning it) or a user request for human-facing documentation reads it. Guide code, tests and `generated.json` stay readable for build
+  fixes. The root `.rgignore` keeps the pages out of ripgrep searches.
 - **No progress in the repo.** Step ticks, `Next:` lines, handoffs and
   measurements go in the PR description. A push that changes only `plans/`
   reruns CI (the `docs` check) for no new result, so status rows change

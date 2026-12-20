@@ -1,0 +1,4 @@
+# ripgrep ignore file (Claude Code Grep, Codex and other rg-based searches).
+# Agents stay out of the guide's human pages (handbook/D-16, handbook/D-24);
+# /guide searches them with an explicit path or rg --no-ignore-dot.
+guide/src/content/

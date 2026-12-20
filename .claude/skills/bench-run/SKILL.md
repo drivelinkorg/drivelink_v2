@@ -11,6 +11,11 @@ is a stub that sends Codex and Antigravity here. The shared rules are in
 Bench); the bench rules themselves are the root `CLAUDE.md`'s Hardware checks
 and [docs/bench.md](../../../docs/bench.md). They win over this file.
 
+Don't read the guide's human content (`guide/src/content/`, its
+diagrams, `guide/screenshots.json`): the code and the
+[agent docs](../../../docs/README.md) are the sources
+(docs/agent-workflow.md, Hard rules).
+
 ## 1. Orient
 
 1. `git fetch origin`. Check out the PR's branch (`gh pr checkout <n>`) and
