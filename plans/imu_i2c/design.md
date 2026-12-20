@@ -105,8 +105,12 @@ controller (it has no I2C master), and a fixture emulator (D-21).
   - The per-axis divisor binding and application.
 - **The I2 layout (D-27).** The component becomes `mod_imu_i2c`. One
   abstract `Model` interface (read budget, accepted addresses, init with
-  its stage, sample read, availability, actions) is built from `model`
-  once in `start()`. The module keeps the bus client, `SampleStatus`, the
+  its stage, whether the tick samples, sample read, availability, actions)
+  is built from `model` once in `start()` by `makeModel`, which also takes
+  the instance id for the model's diagnostics. The published sample and the
+  signal state keep the BNO055's layout (`mod_imu_i2c::Sample` and `State`
+  alias `bno055::Sample` and `bno055::State`), which holds every signal of
+  the type. The module keeps the bus client, `SampleStatus`, the
   divisors, publishing and `ReadFailed`. The BNO055 lives in `bno055/`
   (`mod_imu_i2c::bno055`); I3 adds the MPU6050 beside it.
 - **The BNO055 calibration codec** stays BNO055-specific.

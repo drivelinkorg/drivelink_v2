@@ -140,6 +140,20 @@ split the ROS change (D-25) into its own sub-phase.
 **Notes from earlier phases:**
 - From I0: confirm the breakout's pins and its WHO_AM_I value before Part 2.
   Verify the datasheet facts in design §7.
+- From I2 (D-27, D-28): add `mpu6050` to `model` in `imu.i2c.yaml`, to
+  `ModelId` and to `makeModel`, put the model in `mod_imu_i2c/mpu6050/`
+  ([mod_imu_i2c README](../../firmware/components/mod_imu_i2c/README.md),
+  Adding a model), and make its `addressValid` accept 0x68 and 0x69. The
+  `address` description names only the BNO055's addresses: add the
+  MPU6050's. `sampling()` is the model's "the tick reads" check (BNO055:
+  not in CONFIG). `Sample` and `State` are the BNO055's types; the MPU6050
+  fills `accel`, `gyro` and `temperature` and leaves the rest at their
+  defaults, or I3 moves them out of `bno055/`.
+- From I2 (D-20): the GUI panel reads `model` from the Layout params rows,
+  which the Params filter can hide; a hidden row reads as `bno055`. Before an
+  `mpu6050` instance can be shown, read the model from a source the filter
+  doesn't touch (the layout node or live descriptors) so the panel never
+  shows BNO055 content for it.
 
 ---
 

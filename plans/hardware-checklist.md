@@ -256,7 +256,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   installed firmware never reached cyclic and restored the saved layout.
 - **Run.** Verify the sensor by itself on `bus.i2c` using F6. Then, under
   the bench lock and with the motor and driver supply off, use one
-  `bus.i2c` for `link.aux` and `imu.bno055` on the same non-real-time
+  `bus.i2c` for `link.aux` and `imu.i2c` (model `bno055`) on the same non-real-time
   loop. Use distinct addresses and the clock the aux image expects. Follow
   the [bench rules](../docs/bench.md#hil-pin-approval).
 - **Pass.** Record fresh finite IMU samples, advancing aux good-cycle
@@ -273,7 +273,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
 
 ### GUI calibration and orientation (H2f)
 
-- **Run.** In PowerShell, substitute the binary path and hardware-specific values. Use normal firmware and the real `imu.bno055` on the sensor loop in NDOF with no unsaved changes. Substitute its ref if different from `48:0`. The dry run passed on vdev with a calibrated `imu.mock` (`_IMU=114:0`, `_CAL_WAIT=30`).
+- **Run.** In PowerShell, substitute the binary path and hardware-specific values. Use normal firmware and the real `imu.i2c` (model `bno055`) on the sensor loop in NDOF with no unsaved changes. Substitute its ref if different from `48:0`. The dry run passed on vdev with a calibrated `imu.mock` (`_IMU=114:0`, `_CAL_WAIT=30`).
 
    ```powershell
    $env:DRIVELINK_GUI_BENCH_ENDPOINT = 'serial://COM3'
