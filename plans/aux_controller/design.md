@@ -717,7 +717,17 @@ so identical boards can share one bus without separate builds. DriveLink's
   mind; the I2C pins must also be the ROM bootloader's I2C pins for recovery
   (§8, AN2606). It uses **I2C2 on PB10 (SCL) / PB3 (SDA)** (D-4): I2C1's
   PB6/PB7 are TIM4's only encoder pair and I2C3's PA8 is TIM1 CH1. PB3 is
-  JTDO at reset (to verify high-Z, RM0383, Phase 9d).
+  JTDO at reset (to verify high-Z, RM0383, Phase 9d). Clock stretching
+  stays on: it holds SCL only while its interrupt clears the address match
+  and loads the reply's first byte, or when an interrupt is late, and sends
+  zeros past the reply. At the end of every transfer addressed to it (the
+  master's NACK after a read, STOP after a write, or a bus, arbitration or
+  overrun error) its interrupt resets I2C2, reconfigures it and preloads the
+  newest reply, as the S3 does; another aux's transfers never reset it
+  (D-18). Without a hardware timeout, the link task resets I2C2, releasing
+  the bus, when it has been busy with no byte progress or SCL has read low
+  for 20 ms (D-19). The link and the I2C clock are build-time images (D-20;
+  Phase 9d).
 - Pull-ups are on the board, sized for 400 kHz; DriveLink's internal pull-ups
   are not enough on their own.
 

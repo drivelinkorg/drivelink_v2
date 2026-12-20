@@ -179,6 +179,8 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
   partial read on one while the other keeps its replies whole, and each
   aux's exchange-start offset against its own exchange. Repeat the powered
   Phase 8 procedure in Phase 12.
+- **Plan:** [phase-9d.md](phase-9d.md). Its bench runs the set above only
+  (D-21); the rest moved to Phase 12.
 - **Notes from earlier phases:**
   - From 9c planning (2026-12-20): the F411's I2C board is 0x30 plus
     straps PB0 (+1) and PB1 (+2), 0x30–0x33 (D-14), and its board file
@@ -285,6 +287,12 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
   - From 9c planning (2026-12-20, D-16): `reject` and `request-cut` on
     the F411 over SPI were deferred here from 9c's bench; run them with
     the fixture's captures.
+  - From 9d planning (2026-12-20, D-21): I2C `hello`, `reset`,
+    `watchdog`, `link-loss` and the disarmed `closed-loop` on the F411,
+    the malformed peer reply at each F411 strap (0x30–0x33), and a
+    captured mid-reply cut on the shared bus with the S3 and the F411
+    (9d's bench shows the partial read only by reset holds and an SDA tap,
+    D-22) were deferred here from 9d's bench.
 
 ### Promote
 
