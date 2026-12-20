@@ -83,6 +83,13 @@ CHECKS = [
                          'vendor/stm32_open_pin_data')),
     config.Check('dup', 'duplication gate: jscpd against tools/dup/baseline.yaml, and its tests', plans.plan_dup,
                  inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),
+    # Every Markdown file but the guide's. gen covers the rest: it discovers tools/tests, whose
+    # test_agent_docs runs this check on the tree (guide/CLAUDE.md, a new component without a README).
+    config.Check('docs', 'agent docs: links and anchors, AGENTS.md symlinks, component READMEs, the index',
+                 plans.plan_docs, reads_docs=True, reads_agent_files=True,
+                 inputs=(':(glob)**/*.md', ':(exclude)guide', ':(exclude,glob)vendor/*/**',
+                         'tools/agent_docs.py', 'tools/agent_docs.yaml',
+                         'tools/tests/test_agent_docs.py', *VALIDATE_INPUTS)),
     config.Check('guide', 'user guide build, search, links and unit tests', plans.plan_guide, reads_docs=True,
                  inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/genlib', 'tools/guide.py', 'tools/s3_images.py',
                          'tools/version.py',
@@ -242,7 +249,8 @@ CHECKS = [
 def check_pathspec(check):
     """The git pathspecs of the files a check covers (as `fingerprint` hashes them)."""
     roots = list(check.inputs) if check.inputs is not None else ['.']
-    return [*roots, *(f':(exclude){path}' for path in config.NOT_CODE),
+    not_code = [path for path in config.NOT_CODE if not (check.reads_agent_files and path in config.AGENT_FILES)]
+    return [*roots, *(f':(exclude){path}' for path in not_code),
             *([] if check.reads_docs else config.DOCS)]
 
 

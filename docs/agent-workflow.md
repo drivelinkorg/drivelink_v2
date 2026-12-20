@@ -64,8 +64,8 @@ These hold in every skill.
   breaks it. Everything else waits for [`/guide`](#guide).
 - **No progress in the repo.** Step ticks, `Next:` lines, handoffs and
   measurements go in the PR description. A push that changes only `plans/`
-  reruns CI for nothing, so status rows change only with other work (see
-  [Phase state](#phase-state)).
+  reruns CI (the `docs` check) for no new result, so status rows change
+  only with other work (see [Phase state](#phase-state)).
 - **Never claim a check passed** without its result
   (`build/validate/summary.json`, a CI run, an evidence file).
 - **Stop** when the PR is ready for review. The next phase starts only when

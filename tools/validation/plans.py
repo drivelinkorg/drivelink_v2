@@ -492,6 +492,18 @@ def plan_ros_deb_install(jobs):
     ]
 
 
+def plan_docs(_jobs):
+    """The agent-doc check (tools/agent_docs.py, plans/handbook/design.md §10) and its tests."""
+    toolchains.need_yaml()
+    py = config.python()
+    return [
+        config.Step('agent-doc check unit tests', [py, '-m', 'unittest', 'tools/tests/test_agent_docs.py'],
+                    env=unit_test_env()),
+        config.Step('agent docs: links, AGENTS.md symlinks, component READMEs, index',
+                    [py, 'tools/agent_docs.py', 'check']),
+    ]
+
+
 def plan_guide(jobs):
     toolchains.need_yaml()
     toolchains.need('node', 'npm')

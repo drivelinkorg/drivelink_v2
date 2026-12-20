@@ -102,10 +102,10 @@ class AffectedTest(unittest.TestCase):
     def running(self, jobs):
         return {job for job, on in jobs.items() if on}
 
-    def test_plans_and_skills_select_nothing(self):
+    def test_plans_and_skills_select_only_the_docs_check(self):
         selected_checks, jobs, _ = self.change('plans/status.md', '.claude/skill.md')
-        self.assertEqual(selected_checks, [])
-        self.assertEqual(self.running(jobs), set())
+        self.assertEqual(selected_checks, ['docs'])
+        self.assertEqual(self.running(jobs), {'docs'})
 
     def test_a_file_moved_out_of_a_check_s_inputs_still_selects_it(self):
         self.git('mv', 'firmware/targets/stm32h723/app/main.cpp', 'plans/main.cpp')
@@ -114,10 +114,10 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('fw-h723', selected_checks)
         self.assertTrue(ci_affected.ci_jobs(selected_checks, own, pr=True)['fw-h723'])
 
-    def test_docs_select_only_gen(self):
+    def test_docs_select_gen_and_the_docs_check(self):
         selected_checks, jobs, _ = self.change('docs/development.md', 'README.md')
-        self.assertEqual(selected_checks, ['gen'])
-        self.assertEqual(self.running(jobs), {'native-tests'})
+        self.assertEqual(selected_checks, ['gen', 'docs'])
+        self.assertEqual(self.running(jobs), {'native-tests', 'docs'})
 
     def test_code_selects_the_duplication_gate_and_docs_do_not(self):
         # Docs, YAML definitions and vendored code (which jscpd.json ignores) don't.
@@ -384,12 +384,13 @@ class AffectedTest(unittest.TestCase):
 
     def test_protocol_selects_everything_but_the_guide(self):
         selected_checks, _, _ = self.change('protocol/frame.h')
-        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name not in ('guide', 'fixture')])
+        self.assertEqual(selected_checks,
+                         [name for name in self.EVERYTHING if name not in ('docs', 'guide', 'fixture')])
 
     def test_protocol_definitions_also_select_the_guide(self):
         selected_checks, _, _ = self.change('protocol/defs/core.yaml')
         # The definitions are YAML, which the duplication gate doesn't scan.
-        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name not in ('fixture', 'dup')])
+        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name not in ('fixture', 'dup', 'docs')])
 
     def test_gui_selects_the_host_builds_and_packages_only(self):
         selected_checks, jobs, _ = self.change('host/gui/main.cpp')
@@ -492,7 +493,7 @@ class AffectedTest(unittest.TestCase):
 
     def test_the_local_run_counts_uncommitted_and_untracked_files(self):
         (self.root / 'docs/development.md').write_text('uncommitted')
-        self.assertEqual(ci_affected.affected('base', local=True)[0], ['gen'])
+        self.assertEqual(ci_affected.affected('base', local=True)[0], ['gen', 'docs'])
         (self.root / 'aux_controller/common/src/new_file.cpp').write_text('untracked')
         self.assertIn('aux-native', ci_affected.affected('base', local=True)[0])
 
@@ -508,7 +509,7 @@ class AffectedTest(unittest.TestCase):
         self.git('checkout', '-q', '-B', 'main', 'base')
         self.change('firmware/targets/esp32s3/main/app.cpp')
         self.git('checkout', '-q', 'topic')
-        self.assertEqual(ci_affected.affected('main')[0], ['gen'])
+        self.assertEqual(ci_affected.affected('main')[0], ['gen', 'docs'])
 
     def test_no_revision_or_a_git_error_selects_everything(self):
         self.assertEqual(ci_affected.affected(None)[0], self.EVERYTHING)

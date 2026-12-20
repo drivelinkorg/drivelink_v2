@@ -1,0 +1,251 @@
+"""tools/agent_docs.py: the `docs` check (plans/handbook/phase-e1.md)."""
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import agent_docs  # noqa: E402
+
+CONFIG = {
+    'index': 'docs/README.md',
+    'not_agent_docs': ['guide/**', 'vendor/*/**'],
+    'frozen': ['plans/*/handoffs.md', 'plans/*/phase-*.md'],
+    'components': ['comp/*'],
+    'exempt': {},
+    'pending': {},
+}
+
+
+class Tree:
+    """A throwaway git repository: files are added to the index, symlinks as mode 120000 blobs."""
+
+    def __init__(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.git('init', '-q')
+
+    def git(self, *args, stdin=None):
+        return subprocess.run(['git', '-C', str(self.root), *args], input=stdin, capture_output=True,
+                              check=True).stdout.decode().strip()
+
+    def write(self, path, text=''):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(textwrap.dedent(text), encoding='utf-8')
+        self.git('add', path)
+
+    def symlink(self, path, to):
+        sha = self.git('hash-object', '-w', '--stdin', stdin=to.encode())
+        self.git('update-index', '--add', '--cacheinfo', f'120000,{sha},{path}')
+
+    def problems(self, **overrides):
+        config = dict(CONFIG, **overrides)
+        return [str(p) for p in agent_docs.Checker(agent_docs.Repo.load(self.root), config).run()]
+
+    def close(self):
+        self.tmp.cleanup()
+
+
+class AgentDocsTest(unittest.TestCase):
+    def setUp(self):
+        self.tree = Tree()
+        self.addCleanup(self.tree.close)
+        self.index()
+
+    def index(self, *folders):
+        """Write the index: the docs folder and `folders`, linked from docs/README.md."""
+        self.tree.write('docs/README.md', ' '.join(f'[{f}]({f})' for f in ('./', *folders)) + '\n')
+
+    def assertOnly(self, expected, **overrides):
+        self.assertEqual(self.tree.problems(**overrides), expected)
+
+
+class LinkTest(AgentDocsTest):
+    def test_relative_links_to_files_and_folders_resolve(self):
+        self.tree.write('docs/a.md', '[b](b.md) [up](../docs/) ![img](pic.png) [self](#top)\n# Top\n')
+        self.tree.write('docs/b.md')
+        self.tree.write('docs/pic.png')
+        self.assertOnly([])
+
+    def test_a_missing_target_is_reported_with_its_line(self):
+        self.tree.write('docs/a.md', 'intro\n\nsee [gone](gone.md)\n')
+        self.assertOnly(['docs/a.md:3: link target does not exist: gone.md'])
+
+    def test_untracked_files_do_not_count(self):
+        self.tree.write('docs/a.md', '[x](x.md)\n')
+        (self.tree.root / 'docs/x.md').write_text('untracked')
+        self.assertOnly(['docs/a.md:1: link target does not exist: x.md'])
+
+    def test_case_must_match_the_tracked_name(self):
+        self.tree.write('docs/a.md', '[b](B.md)\n')
+        self.tree.write('docs/b.md')
+        self.assertOnly(['docs/a.md:1: link target does not exist: B.md'])
+
+    def test_links_inside_code_and_comments_are_ignored(self):
+        self.tree.write('docs/a.md', '`[x](x.md)` <!-- [y](y.md) -->\n```\n[z](z.md)\n```\n~~~~\n[w](w.md)\n~~~~\n')
+        self.assertOnly([])
+
+    def test_reference_definitions_and_html_links_are_checked(self):
+        self.tree.write('docs/a.md', '[r]: missing.md\n<a href="also-missing.md">x</a>\n')
+        self.assertOnly(['docs/a.md:1: link target does not exist: missing.md',
+                         'docs/a.md:2: link target does not exist: also-missing.md'])
+
+    def test_external_links_are_skipped(self):
+        self.tree.write('docs/a.md', '[w](https://example.com/x) [m](mailto:a@b.c) <https://example.org>\n')
+        self.assertOnly([])
+
+    def test_a_link_out_of_the_repository_is_reported(self):
+        self.tree.write('docs/a.md', '[out](../../elsewhere.md)\n')
+        self.assertOnly(['docs/a.md:1: link leaves the repository: ../../elsewhere.md'])
+
+    def test_angle_brackets_and_escapes_in_targets(self):
+        self.tree.write('docs/a.md', '[s](<b c.md>) [e](b%20c.md) [t](b%20c.md "title")\n')
+        self.tree.write('docs/b c.md')
+        self.assertOnly([])
+
+
+class AnchorTest(AgentDocsTest):
+    def test_heading_slugs_follow_github(self):
+        self.tree.write('docs/b.md', textwrap.dedent('''\
+            # CI (`.github/workflows/ci.yml` and docs)
+            ## Checks before a PR
+            ## Checks before a PR
+            ### The [linked](x.md) heading, *emphasised*!
+            ## Toolchain_locations
+            <a id="custom"></a>
+            '''))
+        self.tree.write('docs/x.md')
+        self.tree.write('docs/a.md', '[a](b.md#ci-githubworkflowsciyml-and-docs) [b](b.md#checks-before-a-pr) '
+                                     '[c](b.md#checks-before-a-pr-1) [d](b.md#the-linked-heading-emphasised) '
+                                     '[e](b.md#toolchain_locations) [f](b.md#custom)\n')
+        self.assertOnly([])
+
+    def test_a_missing_anchor_is_reported(self):
+        self.tree.write('docs/b.md', '# Only\n')
+        self.tree.write('docs/a.md', '[x](b.md#nope)\n')
+        self.assertOnly(['docs/a.md:1: no heading or anchor #nope in docs/b.md: b.md#nope'])
+
+    def test_headings_in_fences_are_not_anchors(self):
+        self.tree.write('docs/b.md', '```\n# Hidden\n```\n')
+        self.tree.write('docs/a.md', '[x](b.md#hidden)\n')
+        self.assertOnly(['docs/a.md:1: no heading or anchor #hidden in docs/b.md: b.md#hidden'])
+
+    def test_line_anchors_into_code_and_folder_anchors(self):
+        self.tree.write('src/x.cpp')
+        self.tree.write('docs/a.md', '[l](../src/x.cpp#L10-L12) [bad](../src/x.cpp#intro)\n')
+        self.assertOnly(['docs/a.md:1: anchor #intro into a file that is not Markdown: ../src/x.cpp#intro'])
+
+
+class MainLinkTest(AgentDocsTest):
+    URL = 'https://github.com/drivelinkorg/drivelink_v2/'
+
+    def test_main_links_must_resolve(self):
+        self.tree.write('docs/b.md', '# Here\n')
+        self.tree.write('docs/a.md', f'[ok]({self.URL}blob/main/docs/b.md#here) {self.URL}tree/main/docs\n'
+                                     f'[gone]({self.URL}blob/main/docs/gone.md)\n')
+        self.assertOnly([f'docs/a.md:2: link target does not exist: {self.URL}blob/main/docs/gone.md'])
+
+    def test_pinned_links_are_skipped(self):
+        self.tree.write('docs/a.md', f'[old]({self.URL}blob/f0c5c8e3/plans/gone.md)\n')
+        self.assertOnly([])
+
+
+class FrozenAndScopeTest(AgentDocsTest):
+    def test_frozen_records_keep_their_links(self):
+        self.index('../plans/')
+        self.tree.write('plans/x/handoffs.md', '[gone](gone.md)\n')
+        self.tree.write('plans/x/phase-a.md', '[later](phase-b.md)\n')
+        self.assertOnly([])
+
+    def test_guide_pages_and_vendored_files_are_not_agent_docs(self):
+        self.tree.write('guide/src/content/docs/page.md', '[gone](gone.md)\n')
+        self.tree.write('vendor/lib/README.md', '[gone](gone.md)\n')
+        self.assertOnly([])
+
+    def test_claude_md_is_an_agent_doc_even_in_the_guide(self):
+        self.tree.write('guide/CLAUDE.md', '[gone](gone.md)\n')
+        self.tree.symlink('guide/AGENTS.md', 'CLAUDE.md')
+        self.assertOnly(['guide/CLAUDE.md:1: link target does not exist: gone.md',
+                         'docs/README.md: does not list guide/CLAUDE.md (add a line, or link a folder that holds it)'])
+
+
+class SymlinkTest(AgentDocsTest):
+    def setUp(self):
+        super().setUp()
+        self.tree.write('docs/README.md', '[docs](./) [rules](../CLAUDE.md)\n')
+        self.tree.write('CLAUDE.md', '# Rules\n')
+
+    def test_a_symlink_to_claude_md_passes(self):
+        self.tree.symlink('AGENTS.md', 'CLAUDE.md')
+        self.assertOnly([])
+
+    def test_a_missing_agents_md_is_reported(self):
+        self.assertOnly(['AGENTS.md: missing: add AGENTS.md as a symlink to CLAUDE.md beside CLAUDE.md'])
+
+    def test_a_plain_file_is_reported(self):
+        self.tree.write('AGENTS.md', '# Rules\n')
+        self.assertOnly(['AGENTS.md: tracked as a plain file: it must be a symlink to CLAUDE.md',
+                         'docs/README.md: does not list AGENTS.md (add a line, or link a folder that holds it)'])
+
+    def test_a_symlink_elsewhere_is_reported(self):
+        self.tree.symlink('AGENTS.md', 'README.md')
+        self.assertOnly(['AGENTS.md: points at README.md, not CLAUDE.md'])
+
+
+class ComponentTest(AgentDocsTest):
+    def setUp(self):
+        super().setUp()
+        self.index('../comp/')
+
+    def test_a_component_needs_a_readme(self):
+        self.tree.write('comp/a/src.cpp')
+        self.tree.write('comp/b/README.md')
+        self.tree.write('comp/b/src.cpp')
+        self.assertOnly(['comp/a: component without a README.md (or list it in tools/agent_docs.yaml as exempt '
+                         'with a reason)'])
+
+    def test_exempt_and_pending_components_pass(self):
+        self.tree.write('comp/a/src.cpp')
+        self.tree.write('comp/b/src.cpp')
+        self.assertOnly([], exempt={'comp/a': 'build files'}, pending={'comp/b': 'E6a'})
+
+    def test_stale_entries_are_reported(self):
+        self.tree.write('comp/a/README.md')
+        self.tree.write('comp/b/README.md')
+        self.assertOnly(['tools/agent_docs.yaml: comp/a has a README now: remove it from pending',
+                         'tools/agent_docs.yaml: exempt entry comp/gone is not a component directory: remove it'],
+                        exempt={'comp/gone': 'removed'}, pending={'comp/a': 'E6a'})
+
+    def test_patterns_match_only_their_own_depth(self):
+        self.tree.write('comp/a/README.md')
+        self.tree.write('comp/a/deep/src.cpp')
+        self.assertOnly([])
+
+
+class IndexTest(AgentDocsTest):
+    def test_a_doc_outside_every_listed_folder_is_reported(self):
+        self.tree.write('notes/x.md')
+        self.assertOnly(['docs/README.md: does not list notes/x.md (add a line, or link a folder that holds it)'])
+
+    def test_a_file_link_lists_it(self):
+        self.tree.write('notes/x.md')
+        self.tree.write('docs/README.md', '[docs](./) [x](../notes/x.md#intro)\n')
+        self.tree.write('notes/x.md', '# Intro\n')
+        self.assertOnly([])
+
+    def test_a_missing_index_is_reported(self):
+        self.tree.git('rm', '-q', '--cached', 'docs/README.md')
+        self.assertOnly(['docs/README.md: the agent-doc index is missing'])
+
+
+class RepoTest(unittest.TestCase):
+    def test_the_repository_passes(self):
+        """The real tree: the check CI runs (tools/agent_docs.py check)."""
+        self.assertEqual([str(p) for p in agent_docs.check()], [])
+
+
+if __name__ == '__main__':
+    unittest.main()
