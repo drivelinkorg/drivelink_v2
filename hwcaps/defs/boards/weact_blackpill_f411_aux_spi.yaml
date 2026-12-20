@@ -1,0 +1,54 @@
+# WeAct Black Pill (MiniF4x1Cx V3.1, STM32F411CEU6) as an aux on SPI2
+# (PB12-PB15). Checked against WeAct's schematic (WeActStudio.MiniSTM32F4x1,
+# `Hardware/`). Both F411 aux boards keep both buses' pins (SPI2 here, I2C2
+# on PB10/PB3 in the I2C build), the driver enable (PA10) and the address
+# straps (PB0/PB1) out of the module pins (D-14), so one board can be
+# reflashed to switch. The aux firmware uses this table for CONFIGURE and
+# publishes its ID and hash in HELLO.
+#
+# Reserved: the crystals, USB, SWD, the LED (PC13, lit low), the key (PA0)
+# and BOOT1 (PB2, 10 kOhm to GND). PA15 (JTDI) and PB4 (NJTRST) are pulled
+# up at reset (RM0383 GPIO reset values), so outputs there are flagged;
+# PB3 (JTDO) floats in AF0 and is the I2C build's SDA.
+# Regenerate after editing:
+#   python tools/hwcaps/gen.py
+
+name: weact_blackpill_f411_aux_spi
+title: WeAct Black Pill F411, aux on SPI
+mcu: stm32f411ceux
+
+link:
+  transport: spi_slave
+
+reserved_units:
+  - {peripheral: timer, unit: 5, label: system_timer}
+  - {peripheral: spi, unit: 2, label: aux_link}
+
+pins:
+  # Crystals: HSE 25 MHz, LSE 32.768 kHz.
+  PH0: {flags: [reserved], label: HSE_IN}
+  PH1: {flags: [reserved], label: HSE_OUT}
+  PC14: {flags: [reserved], label: LSE_IN}
+  PC15: {flags: [reserved], label: LSE_OUT}
+  # USB (the console) and SWD.
+  PA11: {flags: [reserved], label: USB_DM}
+  PA12: {flags: [reserved], label: USB_DP}
+  PA13: {flags: [reserved], label: SWDIO}
+  PA14: {flags: [reserved], label: SWCLK}
+  PA15: {flags: [unsafe_at_reset], label: JTDI}
+  PB4: {flags: [unsafe_at_reset], label: NJTRST}
+  # LED (lit low), key (to GND), BOOT1.
+  PC13: {flags: [reserved], label: LED}
+  PA0: {flags: [reserved], label: KEY}
+  PB2: {flags: [reserved], label: BOOT1}
+  # Driver enable and address straps (D-14).
+  PA10: {flags: [reserved], label: DRIVER_EN}
+  PB0: {flags: [reserved], label: I2C_ADDR_STRAP0}
+  PB1: {flags: [reserved], label: I2C_ADDR_STRAP1}
+  # The link: SPI2, AF5.
+  PB12: {flags: [link_only], label: SPI_NSS}
+  PB13: {flags: [link_only], label: SPI_SCK}
+  PB14: {flags: [link_only], label: SPI_MISO}
+  PB15: {flags: [link_only], label: SPI_MOSI}
+  PB10: {flags: [reserved], label: I2C_SCL (I2C build)}
+  PB3: {flags: [reserved], label: I2C_SDA (I2C build)}

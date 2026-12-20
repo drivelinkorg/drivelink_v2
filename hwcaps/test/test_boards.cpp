@@ -45,7 +45,7 @@ std::set<uint8_t> range(uint8_t first, uint8_t last)
 
 TEST_CASE("hwcaps boards: every registry board has one table")
 {
-    CHECK(kAllBoards.size() == 4U);
+    CHECK(kAllBoards.size() == 6U);
     for (const Board *b : kAllBoards) {
         REQUIRE(b != nullptr);
         CHECK(findBoard(b->id) == b);
@@ -179,6 +179,69 @@ TEST_CASE("hwcaps boards: the S3 aux devkits keep both buses, straps and enable 
     CHECK_FALSE(offersUartLink(kBoardEsp32s3AuxDevkitSpi));
     CHECK_FALSE(offersTransport(kBoardEsp32s3AuxDevkitI2c, LinkTransport::Uart));
     CHECK(offersTransport(kBoardEsp32s3AuxDevkitI2c, LinkTransport::I2cSlave));
+}
+
+TEST_CASE("hwcaps boards: the F411 aux boards keep both buses, straps and enable out (D-14)")
+{
+    // Module pins: PA1-PA9, PA15 and PB4-PB9. PA15 (JTDI) and PB4 (NJTRST)
+    // are pulled up at reset, so they stay module pins flagged unsafe.
+    std::set<uint8_t> expected = range(stm32Pin('A', 1), stm32Pin('A', 9));
+    expected.insert(stm32Pin('A', 15));
+    const std::set<uint8_t> port_b = range(stm32Pin('B', 4), stm32Pin('B', 9));
+    expected.insert(port_b.begin(), port_b.end());
+    const std::set<uint8_t> spi{stm32Pin('B', 12), stm32Pin('B', 13), stm32Pin('B', 14), stm32Pin('B', 15)};
+    const std::set<uint8_t> i2c{stm32Pin('B', 10), stm32Pin('B', 3)};
+    const std::pair<char, uint8_t> reserved[] = {
+        {'H', 0}, {'H', 1}, {'C', 14}, {'C', 15}, {'A', 11}, {'A', 12}, {'A', 13}, {'A', 14},
+        {'C', 13}, {'A', 0}, {'B', 2}, {'A', 10}, {'B', 0}, {'B', 1},
+    };
+    struct Case {
+        const Board *board;
+        LinkTransport transport;
+        const std::set<uint8_t> *link;
+        const std::set<uint8_t> *other;
+        PeripheralKind link_unit;
+    };
+    const Case cases[] = {
+        {&kBoardWeactBlackpillF411AuxSpi, LinkTransport::SpiSlave, &spi, &i2c, PeripheralKind::Spi},
+        {&kBoardWeactBlackpillF411AuxI2c, LinkTransport::I2cSlave, &i2c, &spi, PeripheralKind::I2c},
+    };
+    for (const Case &c : cases) {
+        const Board &b = *c.board;
+        CAPTURE(b.name);
+        CHECK(findBoard(b.id) == &b);
+        CHECK(b.mcu == &kMcuStm32f411ceux);
+        CHECK(b.link_transport == c.transport);
+        CHECK(offersTransport(b, c.transport));
+        CHECK_FALSE(offersUartLink(b));
+        CHECK(b.default_layout.empty());
+        // Every pin the F411's table offers to modules is outside the
+        // reserved pins and both buses.
+        CHECK(modulePins(b) == expected);
+        CHECK(linkPins(b).empty()); // no UART link to place
+        for (uint8_t pin : *c.link) {
+            CHECK((pinFlags(b, pin) & pin_flag::kLinkOnly) != 0U);
+            CHECK_FALSE(isModulePinAllowed(b, pin));
+        }
+        for (uint8_t pin : *c.other) {
+            CHECK(pinFlags(b, pin) == pin_flag::kReserved);
+        }
+        for (const auto &[port, pin] : reserved) {
+            CAPTURE(port);
+            CAPTURE(pin);
+            CHECK(pinFlags(b, stm32Pin(port, pin)) == pin_flag::kReserved);
+        }
+        CHECK((pinFlags(b, stm32Pin('A', 15)) & pin_flag::kUnsafeAtReset) != 0U);
+        CHECK((pinFlags(b, stm32Pin('B', 4)) & pin_flag::kUnsafeAtReset) != 0U);
+        bool timer5 = false;
+        bool link_unit = false;
+        for (const auto &r : b.reserved_units) {
+            timer5 = timer5 || (r.peripheral == PeripheralKind::Timer && r.unit == 5U);
+            link_unit = link_unit || (r.peripheral == c.link_unit && r.unit == 2U);
+        }
+        CHECK(timer5);
+        CHECK(link_unit);
+    }
 }
 
 TEST_CASE("hwcaps boards: WeAct MiniSTM32H723 overlay")

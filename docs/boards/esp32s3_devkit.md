@@ -12,7 +12,7 @@ Source: [`hwcaps/defs/boards/esp32s3_devkit.yaml`](../../hwcaps/defs/boards/esp3
 | LED | none |
 | External flash | none |
 | Module pins | 29 of 45 (35 with every group open) |
-| Table hash | `0xBAD5DBE9` |
+| Table hash | `0x542F1FAD` |
 
 ## Pins
 

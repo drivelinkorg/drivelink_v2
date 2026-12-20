@@ -170,6 +170,9 @@ class SyntheticXmlAndGenTest(unittest.TestCase):
 
 S3_MODULE_PINS = set(range(0, 49)) - {19, 20, 22, 23, 24, 25, 43, 44} - set(range(26, 38))
 AUX_MODULE_PINS = {0, 1, 2, 3, 6, 7, 8, 9, 17, 18, 21, 39, 40, 41, 42, 45, 46, 47}
+# The F411 aux boards (D-14): PA1-PA9, PA15, PB4-PB9. PA15 and PB4 stay module
+# pins, flagged unsafe at reset.
+F411_AUX_MODULE_PINS = set(range(0x01, 0x0A)) | {0x0F} | set(range(0x14, 0x1A))
 
 
 def _module_pins(board, mcu, *, groups_open=False):
@@ -192,7 +195,8 @@ class BoardsTest(unittest.TestCase):
     def test_real_boards(self):
         self.assertEqual(
             list(self.boards),
-            ["esp32s3_devkit", "esp32s3_aux_devkit_spi", "esp32s3_aux_devkit_i2c", "weact_mini_stm32h723"],
+            ["esp32s3_devkit", "esp32s3_aux_devkit_spi", "esp32s3_aux_devkit_i2c", "weact_mini_stm32h723",
+             "weact_blackpill_f411_aux_spi", "weact_blackpill_f411_aux_i2c"],
         )
         s3 = self.boards["esp32s3_devkit"]
         self.assertEqual(_module_pins(s3, self.mcus["esp32s3"]), S3_MODULE_PINS)
@@ -208,14 +212,28 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(weact["reserved_units"], [{"peripheral": "spi", "unit": 6, "label": "spi6_bdma"},
                                                    {"peripheral": "timer", "unit": 5, "label": "system_timer"}])
         self.assertEqual(s3["reserved_units"], [])
-        self.assertEqual(len({b["hash"] for b in self.boards.values()}), 4)
+        f411 = self.mcus["stm32f411ceux"]
+        for name, transport, link, unit in (
+                ("weact_blackpill_f411_aux_spi", "spi_slave", {0x1C, 0x1D, 0x1E, 0x1F}, "spi"),
+                ("weact_blackpill_f411_aux_i2c", "i2c_slave", {0x1A, 0x13}, "i2c")):
+            board = self.boards[name]
+            self.assertEqual(board["link_transport"], transport, name)
+            self.assertEqual(_module_pins(board, f411), F411_AUX_MODULE_PINS, name)
+            linked = {o["code"] for o in board["overlays"] if o["flags"] & model.PIN_FLAGS["link_only"]}
+            self.assertEqual(linked, link, name)
+            unsafe = {o["code"] for o in board["overlays"] if o["flags"] & model.PIN_FLAGS["unsafe_at_reset"]}
+            self.assertEqual(unsafe, {0x0F, 0x14}, name)
+            self.assertEqual(board["reserved_units"], [{"peripheral": unit, "unit": 2, "label": "aux_link"},
+                                                       {"peripheral": "timer", "unit": 5, "label": "system_timer"}])
+        self.assertEqual(len({b["hash"] for b in self.boards.values()}), 6)
 
     def test_pin_groups(self):
         s3 = self.boards["esp32s3_devkit"]
         groups = {o["code"]: o["group"] for o in s3["overlays"] if "group" in o}
         self.assertEqual(groups, {26: "psram", 33: "octal", 34: "octal", 35: "octal", 36: "octal", 37: "octal"})
         self.assertEqual(_module_pins(s3, self.mcus["esp32s3"], groups_open=True), S3_MODULE_PINS | {26, 33, 34, 35, 36, 37})
-        for name in ("esp32s3_aux_devkit_spi", "esp32s3_aux_devkit_i2c", "weact_mini_stm32h723"):
+        for name in ("esp32s3_aux_devkit_spi", "esp32s3_aux_devkit_i2c", "weact_mini_stm32h723",
+                     "weact_blackpill_f411_aux_spi", "weact_blackpill_f411_aux_i2c"):
             self.assertFalse(any("group" in o for o in self.boards[name]["overlays"]), name)
 
     def test_pin_groups_keep_the_board_hash(self):

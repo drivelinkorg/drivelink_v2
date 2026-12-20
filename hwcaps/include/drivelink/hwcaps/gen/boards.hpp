@@ -8,15 +8,19 @@
 namespace drivelink::hwcaps {
 
 extern const Board kBoardEsp32s3Devkit;
-inline constexpr uint32_t kBoardEsp32s3DevkitHash = 0xBAD5DBE9U;
+inline constexpr uint32_t kBoardEsp32s3DevkitHash = 0x542F1FADU;
 extern const Board kBoardEsp32s3AuxDevkitSpi;
-inline constexpr uint32_t kBoardEsp32s3AuxDevkitSpiHash = 0xA65FFEFFU;
+inline constexpr uint32_t kBoardEsp32s3AuxDevkitSpiHash = 0xB26B6BFCU;
 extern const Board kBoardEsp32s3AuxDevkitI2c;
-inline constexpr uint32_t kBoardEsp32s3AuxDevkitI2cHash = 0x0C69323BU;
+inline constexpr uint32_t kBoardEsp32s3AuxDevkitI2cHash = 0x8EEBF092U;
 extern const Board kBoardWeactMiniStm32h723;
-inline constexpr uint32_t kBoardWeactMiniStm32h723Hash = 0x776DF0FBU;
+inline constexpr uint32_t kBoardWeactMiniStm32h723Hash = 0x3B029E58U;
+extern const Board kBoardWeactBlackpillF411AuxSpi;
+inline constexpr uint32_t kBoardWeactBlackpillF411AuxSpiHash = 0x57146906U;
+extern const Board kBoardWeactBlackpillF411AuxI2c;
+inline constexpr uint32_t kBoardWeactBlackpillF411AuxI2cHash = 0xD4FD03C7U;
 
-inline constexpr std::array<const Board *, 4> kAllBoards{&kBoardEsp32s3Devkit, &kBoardEsp32s3AuxDevkitSpi, &kBoardEsp32s3AuxDevkitI2c, &kBoardWeactMiniStm32h723};
+inline constexpr std::array<const Board *, 6> kAllBoards{&kBoardEsp32s3Devkit, &kBoardEsp32s3AuxDevkitSpi, &kBoardEsp32s3AuxDevkitI2c, &kBoardWeactMiniStm32h723, &kBoardWeactBlackpillF411AuxSpi, &kBoardWeactBlackpillF411AuxI2c};
 
 inline const Board *findBoard(BoardId id) noexcept
 {
