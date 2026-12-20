@@ -134,6 +134,7 @@ set(TEST_SOURCES
     tests/test_servo_module.cpp
     tests/test_imu_modules.cpp
     tests/test_imu_sample.cpp
+    tests/test_imu_i2c_model.cpp
     tests/fake_imu_bus.cpp
     tests/fake_motor_hw.cpp
     tests/fake_servo_hw.cpp
@@ -194,7 +195,7 @@ add_executable(native_tests ${TEST_SOURCES} ${GEN_FIXTURE_HEADERS}
     ${COMPONENTS_DIR}/mod_aux_link/src/native/reset_line_native.cpp)
 target_link_libraries(native_tests PRIVATE
     drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock
-    drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_bno055 drivelink_mod_aux_link
+    drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_i2c drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_link drivelink_rtos_util
     drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_iwdg_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_spi_slave_buffers drivelink_stm32_usart_math
     drivelink_lfs_kv drivelink::fixture_common)

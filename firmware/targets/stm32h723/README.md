@@ -258,7 +258,7 @@ and, since M10a, the pin types `actuator.pwm_dir`, `feedback.quadrature` and
 [`platforms/stm32/module_adapters`](../../platforms/stm32/module_adapters/README.md)
 over the [TIM driver](../../platforms/stm32/tim/README.md). Since M11 it also
 registers `bus.spi`, `bus.i2c`, `link.aux`, the three aux types,
-`controller.aux_cascade_pid` and `imu.bno055` (16 types), on
+`controller.aux_cascade_pid` and `imu.i2c` (16 types), on
 [`platforms/stm32/bus_master`](../../platforms/stm32/bus_master/README.md) over
 the [I2C](../../platforms/stm32/i2c_v2/README.md) and
 [SPI](../../platforms/stm32/spi_h7/README.md) drivers. Before Core starts,

@@ -27,7 +27,7 @@ enum class Source : uint8_t {
     FeedbackAuxQuadrature = 0x25,
     ActuatorAuxServoPwm = 0x26,
     ControllerAuxCascadePid = 0x27,
-    ImuBno055 = 0x30,
+    ImuI2c = 0x30,
     BusSpi = 0x40,
     BusI2c = 0x41,
     BusSim = 0x42,
@@ -219,16 +219,16 @@ inline constexpr Code kDriverFault{91, Source::ControllerAuxCascadePid, 0x0002, 
 inline constexpr Code kConfigRejected{92, Source::ControllerAuxCascadePid, 0x0003, Severity::Error, CodeKind::Latched, true, "ConfigRejected", true, false};
 } // namespace controller_aux_cascade_pid
 
-namespace imu_bno055 {
+namespace imu_i2c {
 /// Instance failed to start; esp_err carries the underlying bus or driver error.
-/// arg0: stage: 2 bus reference or address claim, 3 identity/config, 4 calibration restore; core stages 0x100 through 0x103 retain their meaning. arg1: the requested 7-bit address in stage 2; otherwise unused.
-inline constexpr Code kInitFailed{41, Source::ImuBno055, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
+/// arg0: stage: 2 bus reference, address claim, or an address the model doesn't accept; 3 BNO055 identity and config; 4 BNO055 calibration restore; core stages 0x100 through 0x103 retain their meaning. arg1: the requested 7-bit address in stage 2 (the model value for an unknown model); otherwise unused.
+inline constexpr Code kInitFailed{41, Source::ImuI2c, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// The latest sensor read failed; numeric values are retained and valid is false. Clears after a complete successful sample.
-inline constexpr Code kReadFailed{42, Source::ImuBno055, 0x0002, Severity::Warning, CodeKind::Latched, true, "ReadFailed", false, false};
+inline constexpr Code kReadFailed{42, Source::ImuI2c, 0x0002, Severity::Warning, CodeKind::Latched, true, "ReadFailed", false, false};
 /// A mode or calibration bus operation failed. esp_err carries the first bus error.
 /// arg0: action id. arg1: actual mode (255 when mode restoration failed).
-inline constexpr Code kActionFailed{43, Source::ImuBno055, 0x0003, Severity::Error, CodeKind::Record, false, "ActionFailed", false, false};
-} // namespace imu_bno055
+inline constexpr Code kActionFailed{43, Source::ImuI2c, 0x0003, Severity::Error, CodeKind::Record, false, "ActionFailed", false, false};
+} // namespace imu_i2c
 
 namespace bus_spi {
 /// The SPI master failed to start. esp_err gives the driver error.
@@ -384,9 +384,9 @@ inline constexpr std::array<Code, kSlotCount> kCodeTable = {{
     codes::core::kOtaFailed,
     codes::core::kUsbLinkLost,
     codes::core::kOtaLoaderResumed,
-    codes::imu_bno055::kInitFailed,
-    codes::imu_bno055::kReadFailed,
-    codes::imu_bno055::kActionFailed,
+    codes::imu_i2c::kInitFailed,
+    codes::imu_i2c::kReadFailed,
+    codes::imu_i2c::kActionFailed,
     codes::actuator_servo_pwm::kInitFailed,
     codes::actuator_servo_pwm::kDriverFault,
     codes::actuator_servo_pwm::kConfigInvalid,

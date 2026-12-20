@@ -9,7 +9,7 @@ add_library(drivelink_native_core INTERFACE)
 target_include_directories(drivelink_native_core INTERFACE ${COMPONENTS}/diag/priv_include)
 target_link_options(drivelink_native_core INTERFACE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
 target_link_libraries(drivelink_native_core INTERFACE
-    drivelink_core drivelink_diag drivelink_mod_mock drivelink_mod_motor drivelink_mod_imu_bno055)
+    drivelink_core drivelink_diag drivelink_mod_mock drivelink_mod_motor drivelink_mod_imu_i2c)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(drivelink_native_core INTERFACE -Wno-unused-parameter -Wno-sign-compare)
 endif()

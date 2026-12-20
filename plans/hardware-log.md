@@ -4,6 +4,9 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-20 | I2 B1 aux_bus | H723 `COM10` (`9a0fa52`, normal `1837c1d94418b8fe`, bare): `aux_bus_bench --main h723 --confirm-bare-board` | pass (SPI `[3071,0,17,50]`, I2C `[1259,0,46,77]`, missing `imu.i2c` `InitFailed`, ARM refused); layout restored. Evidence: `C:/hil/state/imu-i2c-i2-20261220/h723-aux-bus-bench.json` |
+| 2026-12-20 | HIL bare | 20261220-065932-9a0fa52, 9a0fa52, 13003b000251353036343835 on COM10, normal 1837c1d94418b8fe | pass (7 pass). Minimum free stack 1976 B. Normal image and layout restored. Evidence: C:/hil/state/20261220-065932-9a0fa52/report.json |
+| 2026-12-20 | HIL bare-bench | 20261220-063116-9a0fa52, 9a0fa52, 1cdbd446ff38 on COM3, normal 6bef900860c2c4ae, bench 14a8683c306b2b96 | pass (1 deferred, 27 pass). Minimum free stack 1520 B. Normal image and layout restored. Evidence: C:/hil/state/20261220-063116-9a0fa52/report.json |
 | 2026-12-20 | 9b B0 bare | H723 `COM10` (`872925d5a34551d0`, disconnected): `aux_hil_bench --main h723 --case bare` | pass (SPI `[2977,0,17,49]`, I2C `[1212,0,49,77]`, missing BNO055 `InitFailed`, min stack `1976 B`); layout restored. Evidence: `C:/hil/state/aux-9b-bench-20261220/b0-bare-2/report.json` |
 | 2026-12-20 | 9b B1 closed-loop | H723 `COM10` + `COM3` S3 aux (`52446f72`, I2C 100 kHz `e2d3a94e`): `closed-loop` at 4096 & 3072 B | pass (device + user meter check low; 0 misses/timer_err/CRC, `core_loop_1` `2924`/`1900 B` free). Evidence: `C:/hil/state/aux-9b-bench-20261220/b1-i2c100-closed-{4096,3072}/` |
 | 2026-12-20 | 9b B0 I2C | H723 `COM10` + `COM3` S3 aux (`52446f72`): `steady` 400k (`18aab5d8`) & 100k (`e2d3a94e`), 100k `hello`/`reset` | pass (`steady` 10929/10493 cyc, 0 err; `hello` pending wave, `reset` 2/2 dropped 0); `link-loss`/`watchdog` deferred. Evidence: `C:/hil/state/aux-9b-bench-20261220/` |

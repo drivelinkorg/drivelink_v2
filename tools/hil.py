@@ -103,7 +103,7 @@ AFFECTED_RULES = (
     (('firmware/components/mod_servo/', 'firmware/platforms/esp_idf/servo_hal/',
       'firmware/platforms/esp_idf/module_adapters_idf/src/servo_hw_idf.cpp'), 'bare',
      ('test_servo', 'test_hardware_smoke', 'test_conformance')),
-    (('firmware/components/mod_imu_bno055/',), 'bare',
+    (('firmware/components/mod_imu_i2c/',), 'bare',
      ('test_imu', 'test_hardware_smoke', 'test_conformance')),
     (('firmware/components/mod_bus/', 'firmware/components/bus_master/',
       'firmware/platforms/esp_idf/bus_master_idf/'), 'bare',

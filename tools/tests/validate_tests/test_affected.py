@@ -263,7 +263,7 @@ class AffectedTest(unittest.TestCase):
              'firmware/components/fw_update', 'firmware/components/link', 'firmware/components/rtos_util',
              'firmware/components/core', 'firmware/components/diag', 'firmware/components/mod_mock',
              'firmware/components/mod_motor', 'firmware/components/mod_servo',
-             'firmware/components/mod_imu_bno055', 'firmware/components/cascade', 'firmware/components/pid',
+             'firmware/components/mod_imu_i2c', 'firmware/components/cascade', 'firmware/components/pid',
              'firmware/components/velocity_estimator',
              'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
              'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/stamp_h723_descriptor.py',

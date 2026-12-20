@@ -1647,14 +1647,14 @@ groups:
       - {file: firmware/components/mod_bus/src/bus_i2c.cpp, lines: [366, 376]}
       - {file: firmware/components/mod_bus/src/bus_spi.cpp, lines: [168, 178]}
     keys:
-      - {key: "a6a5c32cf61de526", places: [0, 1]}
+      - {key: "dc30878e597b8c18", places: [0, 1]}
     category: coincidental
     reason: "SPI and I2C use different pins, validation, startup stages, controller resources and module descriptors."
   - kind: renamed
     tokens: 100
     places:
-      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [20, 24]}
-      - {file: firmware/components/mod_imu_bno055/src/module.cpp, lines: [21, 25]}
+      - {file: firmware/components/mod_imu_i2c/src/module.cpp, lines: [22, 26]}
+      - {file: firmware/components/mod_imu_i2c/src/module.cpp, lines: [23, 27]}
     keys:
       - {key: "151469e4c4809e09", places: [0, 1]}
     category: coincidental
@@ -2696,7 +2696,7 @@ groups:
       - {file: firmware/targets/esp32s3/main/main.cpp, lines: [44, 48]}
       - {file: firmware/targets/stm32h723/src/core_config.cpp, lines: [36, 42]}
     keys:
-      - {key: "a19d9abe60c806cf", places: [0, 1]}
+      - {key: "6cd8db671a6fffb1", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
@@ -3428,6 +3428,15 @@ groups:
     category: existing
     reason: ""
   - kind: exact
+    tokens: 81
+    places:
+      - {file: firmware/test/native/tests/test_aux_link_module.cpp, lines: [511, 515]}
+      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [55, 59]}
+    keys:
+      - {key: "042a60be6bdb9ef6", places: [0, 1]}
+    category: test-arrange
+    reason: "The imu.i2c model tests boot their own core with the standard save, init, boot and start sequence; test_imu_modules.cpp keeps its fixture unchanged through imu_i2c I2 (renames only), so they can't share it there."
+  - kind: exact
     tokens: 80
     places:
       - {file: firmware/test/native/tests/test_aux_types.cpp, lines: [28, 36]}
@@ -4128,6 +4137,15 @@ groups:
       - {key: "c425dbba70f87fb6", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 53
+    places:
+      - {file: firmware/test/native/tests/test_imu_i2c_model.cpp, lines: [26, 35]}
+      - {file: firmware/test/native/tests/test_imu_modules.cpp, lines: [29, 31]}
+    keys:
+      - {key: "a5e104952353da43", places: [0, 1]}
+    category: test-arrange
+    reason: "Manual scheduling set-up for the imu.i2c model tests; test_imu_modules.cpp keeps its Manual fixture unchanged through imu_i2c I2 (renames only), so they can't share it."
   - kind: renamed
     tokens: 152
     places:
@@ -5745,7 +5763,7 @@ groups:
     tokens: 50
     places:
       - {file: host/agent/src/mdns.hpp, lines: [7, 17]}
-      - {file: host/gui/modules/imu.bno055/calibration.hpp, lines: [11, 21]}
+      - {file: host/gui/modules/imu.i2c/calibration.hpp, lines: [11, 21]}
     keys:
       - {key: "f584ae7ec02491b0", places: [0, 1]}
     category: coincidental
@@ -6660,10 +6678,19 @@ groups:
     category: coincidental
     reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
   - kind: renamed
+    tokens: 51
+    places:
+      - {file: host/gui/modules/imu.i2c/CalibrationPanel.qml, lines: [50, 56]}
+      - {file: host/gui/modules/imu.i2c/CalibrationPanel.qml, lines: [84, 90]}
+    keys:
+      - {key: "8c5165cbe5b3b5db", places: [0, 1]}
+    category: coincidental
+    reason: "Two Instantiators over different backend models (params by valueText, actions by key): the same QML shape, but a delegate's required properties name each model's roles, so they don't share."
+  - kind: renamed
     tokens: 64
     places:
-      - {file: host/gui/modules/imu.bno055/calibration_qml.hpp, lines: [24, 31]}
-      - {file: host/gui/modules/imu.bno055/calibration_qml.hpp, lines: [26, 33]}
+      - {file: host/gui/modules/imu.i2c/calibration_qml.hpp, lines: [24, 31]}
+      - {file: host/gui/modules/imu.i2c/calibration_qml.hpp, lines: [26, 33]}
     keys:
       - {key: "5233a616d3e12946", places: [0, 1]}
     category: coincidental
@@ -6895,7 +6922,7 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [1565, 1576]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1943, 1953]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [949, 965]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [505, 519]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [543, 557]}
     keys:
       - {key: "414a9d25b4eef7ad", places: [0, 2]}
       - {key: "92db9ab04b64bcc0", places: [0, 3]}
@@ -6927,7 +6954,7 @@ groups:
     tokens: 55
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1520, 1525]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [515, 520]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [553, 558]}
     keys:
       - {key: "1019ab772b8a6449", places: [0, 1]}
     category: test-arrange
@@ -9936,7 +9963,7 @@ groups:
       - {file: tools/tests/validate_tests/test_affected.py, lines: [262, 270]}
       - {file: tools/validation/checks.py, lines: [33, 42]}
     keys:
-      - {key: "38d517e7ba03adf4", places: [0, 1]}
+      - {key: "7e281c5038d970a1", places: [0, 1]}
     category: independent-implementation
     reason: "The test spells out the H723 build's inputs on purpose, as the oracle checks.py's H723_INPUTS must match."
   - kind: exact

@@ -52,7 +52,7 @@ result is ready at the next `poll`.
 ## I²C register devices
 
 [`I2cRegisters`](include/mod_bus/i2c_registers.hpp) is the synchronous
-interface for `imu.bno055`. It supports standalone writes and writes followed
+interface for `imu.i2c`. It supports standalone writes and writes followed
 by repeated-start reads, with the bus clock and timeout. The bus owns the
 address table and rejects the same 7-bit address across both interfaces.
 Acquisition and rollback happen during client startup. A client can service a

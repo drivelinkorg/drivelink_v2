@@ -372,7 +372,7 @@ core::Instance *make(const core::InstanceConfig &) { return new I2cBus(); }
 } // namespace
 
 // The platform controller, queues and object. Peer storage and device
-// handles are covered by each link.aux or imu.bno055 instance's RAM allowance.
+// handles are covered by each link.aux or imu.i2c instance's RAM allowance.
 const core::ModuleType kI2cType{d::kDesc, make, sizeof(I2cBus) + 4096U};
 
 } // namespace mod_bus

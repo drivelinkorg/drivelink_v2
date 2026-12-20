@@ -7,7 +7,7 @@
 #include "drivelink/protocol/gen/type_actuator_mock.hpp"
 #include "drivelink/protocol/gen/type_feedback_mock.hpp"
 #include "drivelink/protocol/gen/type_imu_mock.hpp"
-#include "mod_imu_bno055/state.hpp"
+#include "mod_imu_i2c/bno055/state.hpp"
 #include "drivelink/protocol/gen/type_fusion_mock.hpp"
 #include <algorithm>
 #include <cmath>
@@ -136,7 +136,7 @@ public:
         state.publish(sample, t.now_us);
     }
     core::Status runAction(uint16_t id, const core::ActionArgs &in, core::ActionOut &out) override {
-        namespace imu = mod_imu_bno055;
+        namespace imu = mod_imu_i2c::bno055;
         if (id == 769) { state.sample.yaw = 0; }
         else if (id == 768) { out.values[0] = defs::f32Bits(state.sample.yaw); }
         else if (id == imu::kCalibrationRead) {
@@ -160,8 +160,8 @@ public:
     }
 private:
     float rate = .1F;
-    mod_imu_bno055::State state;
-    mod_imu_bno055::Calibration applied;
+    mod_imu_i2c::bno055::State state;
+    mod_imu_i2c::bno055::Calibration applied;
 };
 class Fusion final : public core::Instance {
 public:

@@ -341,7 +341,7 @@ def _sample_catalog():
         {'type': 0x71, 'loop_mask': 1, 'name': 'feedback.mock'},
         {'type': 0x20, 'loop_mask': 1, 'name': 'controller.cascade_pid'},
         {'type': 0x21, 'loop_mask': 1, 'name': 'actuator.pwm_dir'},
-        {'type': 0x30, 'loop_mask': 2, 'name': 'imu.bno055'},
+        {'type': 0x30, 'loop_mask': 2, 'name': 'imu.i2c'},
         {'type': 0x42, 'loop_mask': 3, 'name': 'bus.sim'},
         {'type': 0x48, 'loop_mask': 3, 'name': 'link.aux'},
         {'type': 0x24, 'loop_mask': 1, 'name': 'actuator.aux_pwm_dir'},
@@ -483,7 +483,7 @@ def test_vdev_conformance_covers_all_types_chunks_batches_and_recursive_companio
     assert summary['excluded'] == {}
     assert set(tested_names) == {
         'actuator.mock', 'feedback.mock', 'controller.cascade_pid',
-        'actuator.pwm_dir', 'imu.bno055', 'bus.sim', 'link.aux',
+        'actuator.pwm_dir', 'imu.i2c', 'bus.sim', 'link.aux',
         'actuator.aux_pwm_dir', 'fusion.mock',
     }
     assert summary['hostable'] == sorted(tested_names)
@@ -506,7 +506,7 @@ def test_bench_pinless_and_gpio_modes_respect_exclusions_and_pin_budget() -> Non
     pinless = conf.run_conformance_suite(dev, target='bench', mode='pinless', action_policy=TEST_POLICY)
     pinless_names = {row['name'] for row in pinless['tested']}
     assert pinless_names == {'actuator.mock', 'feedback.mock', 'controller.cascade_pid', 'bus.sim', 'fusion.mock'}
-    assert 'imu.bno055' in pinless['excluded']
+    assert 'imu.i2c' in pinless['excluded']
     assert 'link.aux' in pinless['excluded']
     assert 'actuator.aux_pwm_dir' in pinless['excluded']
     assert set(pinless['not_selected']) == {'actuator.pwm_dir'}
@@ -571,12 +571,12 @@ def test_h723_map_matches_hardware_catalog_and_applies_bench_exclusions() -> Non
     assert {row['name'] for row in summary['tested']} == {
         'actuator.mock', 'feedback.mock', 'controller.cascade_pid', 'fusion.mock',
     }
-    assert set(summary['excluded']) == {'imu.bno055', 'link.aux', 'actuator.aux_pwm_dir'}
+    assert set(summary['excluded']) == {'imu.i2c', 'link.aux', 'actuator.aux_pwm_dir'}
     assert set(summary['not_selected']) == {'actuator.pwm_dir', 'bus.spi'}
     assert set(summary['unregistered']) == {'bus.sim'}
     conf.check_accounting(summary)
 
-    # Companion selection on h723 also skips BENCH_EXCLUSIONS (never picks link.aux or imu.bno055).
+    # Companion selection on h723 also skips BENCH_EXCLUSIONS (never picks link.aux or imu.i2c).
     with pytest.raises(RuntimeError, match='no compatible companion type'):
         conf._pick_companion_type(
             'link', 0x24, True,
@@ -735,7 +735,7 @@ def test_gpio_test_defers_when_any_type_lacks_pins(monkeypatch) -> None:
 
     dev = FakeDevice(*_catalog_subset((0x70, 0x21, 0x30)), is_vdev=False)
     monkeypatch.setattr(test_conformance, 'Device', lambda *_args: dev)
-    monkeypatch.setattr(test_conformance, 'MODULE_CATALOG', {'actuator.pwm_dir', 'imu.bno055', 'bus.sim'})
+    monkeypatch.setattr(test_conformance, 'MODULE_CATALOG', {'actuator.pwm_dir', 'imu.i2c', 'bus.sim'})
     monkeypatch.setattr(conf, 'ACTION_POLICY', TEST_POLICY)
     written = {}
     monkeypatch.setattr(test_conformance, 'write_json', lambda path, data: written.setdefault(path, data))
@@ -749,7 +749,7 @@ def test_gpio_test_defers_when_any_type_lacks_pins(monkeypatch) -> None:
     evidence = SimpleNamespace(path=lambda name: name, metric=lambda *_args: None, defer=defer)
     bench_env = SimpleNamespace(protocol_port='COM99', cli_path='fake-cli',
                                 inventory=SimpleNamespace(pool_pins=lambda _eligible: (39, 40, 41)))
-    # imu.bno055 is excluded on bench; pwm_dir (2 pins) runs; a 4-pin type would not.
+    # imu.i2c is excluded on bench; pwm_dir (2 pins) runs; a 4-pin type would not.
     items = dev._items
     items[0x21] = [*items[0x21], *(
         _item(i, f'pin_{i}', conf.TYPE_U8,
