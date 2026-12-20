@@ -58,6 +58,8 @@ each once the cleanup phase of its area has merged. E9 closes.
 D-12). Changes under `tools/validation/` select every CI job in `amd64`;
 no `ci:full`.
 
+**Plan:** [phase-e1.md](phase-e1.md).
+
 ---
 
 ## E2 — Decision logs, qualified IDs and the index (implementation)

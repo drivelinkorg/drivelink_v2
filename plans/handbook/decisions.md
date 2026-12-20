@@ -2,7 +2,8 @@
 
 Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n" (wholly or in the part named). D-1 to D-21
-were taken in the planning discussion on 2026-12-20. The evidence is in
+were taken in the planning discussion on 2026-12-20, D-22 to D-28 in the
+planning of E1 the same day. The evidence is in
 [design.md](design.md).
 
 | Id | Date | Area | Decision |
@@ -28,3 +29,10 @@ were taken in the planning discussion on 2026-12-20. The evidence is in
 | D-19 | 2026-12-20 | Checks | A new check for agent docs: every relative link and `#anchor` in tracked Markdown outside `guide/` and `vendor/` resolves; every `CLAUDE.md` has its `AGENTS.md` symlink; every component directory has a README; the agent-doc index lists every agent doc. No size budgets. Chosen from links, bare IDs, size budgets and completeness; bare IDs follow in D-20. |
 | D-20 | 2026-12-20 | Bare IDs | CI refuses a bare decision ID outside `plans/`: a citation must be qualified (`<initiative>/D-<n>`) and resolve to a row of the decision index. Added in E2 with the rewrite. Chosen over relying on review. |
 | D-21 | 2026-12-20 | Types per target | The module types each target offers (ESP32-S3, STM32H723, vdev) become a declarative list that the generators read, and a test fails when a target's registered types differ from its list. Built in E3. Chosen over a hand-written column in the handbook. |
+| D-22 | 2026-12-20 | CI | The `docs` check runs in a new light CI job `docs` (checkout and setup-python, no container), selected through `--affected`. Chosen over a step in `native-tests` and over a step of `gen`. |
+| D-23 | 2026-12-20 | Frozen records | The link check skips frozen records: `plans/*/handoffs.md`, `plans/*/phase-*.md` (written once) and, from E2, `docs/decisions/*.md`. Chosen over link-only fixes to frozen files and over skipping `plans/` entirely. |
+| D-24 | 2026-12-20 | Search exclusion | The search exclusion of D-16 is a root `.rgignore` listing `guide/src/content/`, read by ripgrep (Claude Code's Grep; Codex if it uses ripgrep) but not by editors' default search. Chosen over `.ignore` (VS Code honours it, so people would lose the guide from search) and over no file. Refines D-16. |
+| D-25 | 2026-12-20 | Component READMEs | The check's data names component roots by pattern, an exempt list (build and data folders) and a pending list of today's README gaps, each entry naming the E6 phase that writes the README and removes it; a pending entry whose README exists fails as stale. Chosen over writing the READMEs in E1 and over a build-file rule. |
+| D-26 | 2026-12-20 | Index | `docs/README.md` is a hand-written index, one line per agent doc grouped by the hierarchy (design §2), with generated families and each `plans/<initiative>/` as folder entries; the check fails on a doc neither listed nor under a listed folder. Chosen over a generated index. |
+| D-27 | 2026-12-20 | Absolute links | Absolute links to `blob/main` and `tree/main` of this repository must resolve in the working tree; commit-pinned links are skipped. Chosen over checking pinned links (needs full history in CI) and over relative links only. |
+| D-28 | 2026-12-20 | Rule scope | The access rule (D-16) covers the human content: `guide/src/content/`, `guide/src/components/diagrams/` and `guide/screenshots.json`. Guide code, tests and generated data stay readable for build fixes. Chosen over all of `guide/`. Refines D-16. |
