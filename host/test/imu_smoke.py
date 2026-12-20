@@ -1,14 +1,19 @@
 """IMU signals and persistent calibration through the descriptor-driven CLI.
 
 Default: imu.mock on vdev or the bare board. --modules real requires a UART
-endpoint and a BNO055 on --sda/--scl. --missing-sensor checks clean failure on
-the bare board instead. Requires a clean loops-only layout and idle groups;
-restores the original saved layout/settings. Real calibration quality and
-movement accuracy must be checked with the attached sensor in the HW campaign.
+endpoint and the --model sensor (BNO055 by default, or an MPU6050) on
+--sda/--scl; the default address follows the model. --missing-sensor checks
+clean failure on the bare board instead. --recovery (MPU6050) asks the operator
+to unplug and replug the breakout. Requires a clean loops-only layout and idle
+groups; restores the original saved layout/settings. Real calibration quality
+and movement accuracy must be checked with the attached sensor in the HW
+campaign.
 """
 import argparse
+import json
 import math
 import struct
+import subprocess
 import sys
 import time
 
@@ -17,10 +22,53 @@ from aux_smoke import wiring
 
 
 I2C = 0x41
+# imu.i2c models (imu_i2c D-27, I3): the default address and the InitFailed
+# stages that a missing sensor reports.
+DEFAULT_ADDRESS = {'bno055': 0x28, 'mpu6050': 0x68}
+MISSING_STAGES = {'bno055': (2, 3), 'mpu6050': (5,)}
+INIT_FAILED, READ_FAILED, REINIT, STALLED = 1, 2, 4, 6  # imu_i2c diag codes
+MPU6050_AVAILABLE = (1 << 4) | (1 << 5) | (1 << 7)  # accel, gyro, temperature
+INVALID_ARGUMENT, WRONG_MODEL = 1, 75  # action result and detail
+STANDARD_GRAVITY = 9.80665
+# Non-default MPU6050 params for the SAVE/reboot readback: (CLI text, value).
+MPU6050_PARAMS = {'mpu6050.gyro_range': ('dps_1000', 2), 'mpu6050.accel_range': ('g_8', 2),
+                  'mpu6050.dlpf': ('hz_21', 4), 'mpu6050.sample_rate_div': ('9', 9),
+                  'mpu6050.gyro_bias_z': ('0.001', 0.001)}
 
 
-def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, address=0x28, stack_wait=0,
-        calibration_wait=0, skip_calibration=False, unit=0):
+def boot_stages(cli, type_, instance, frames=100):
+    """InitFailed stages in the records that reach the host right after REBOOT.
+
+    The record is sent at boot, so a link that only answers after the boot may
+    carry none; the caller then says the stage went unobserved."""
+    try:
+        done = subprocess.run(cli.argv('events', frames), capture_output=True, encoding='utf-8',
+                              env=cli.env, timeout=frames + 30)
+    except subprocess.TimeoutExpired:
+        return []
+    stages = []
+    for line in done.stdout.splitlines():
+        try:
+            frame = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        data = frame.get('data') if isinstance(frame, dict) else None
+        if (isinstance(data, dict) and data.get('kind') == 1 and
+                (data.get('source'), data.get('instance'), data.get('code')) == (type_, instance, INIT_FAILED)):
+            stages.append(data.get('arg0'))
+    return stages
+
+
+def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, address=None, stack_wait=0,
+        calibration_wait=0, skip_calibration=False, unit=0, model='bno055', recovery=False):
+    if model not in DEFAULT_ADDRESS:
+        raise RuntimeError(f'unknown model {model}; no configuration was changed')
+    if model != 'bno055' and modules != 'real':
+        raise RuntimeError('--model mpu6050 requires --modules real; no configuration was changed')
+    if recovery and (model != 'mpu6050' or missing_sensor):
+        raise RuntimeError('--recovery requires --model mpu6050 with the sensor attached; no configuration was changed')
+    if address is None:
+        address = DEFAULT_ADDRESS[model]
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
     if modules == 'real' and is_vdev(info):
@@ -39,6 +87,8 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
     if modules == 'real':
         if 'bus' not in items or not any(t['type'] == I2C for t in types):
             raise RuntimeError('shared I2C IMU descriptors unavailable; no configuration was changed')
+        if model != 'bno055' and not all(n in items for n in ('model', *MPU6050_PARAMS)):
+            raise RuntimeError(f'model {model} unavailable on this firmware; no configuration was changed')
         bus_items = {i['name']: i['id'] for i in cli('items', I2C)}
     instance = None
     def ref(name):
@@ -71,19 +121,30 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
             cli('set', *(f'{I2C}:{bus}:{bus_items[name]}={value}'
                          for name, value in {'sda': sda, 'scl': scl, 'unit': unit}.items()),
                 f'{ref("bus")}={wiring(I2C, bus)}',
-                f'{ref("address")}={address}')
+                f'{ref("address")}={address}',
+                *([f'{ref("model")}={model}'] if model != 'bno055' else []))
         else:
             instance = cli('add', type_, 'imu_smoke', sensor['id'])['instance']
-        cli.reboot()
         if missing_sensor:
+            cli('save')
+            cli('reboot')
+            stages = boot_stages(cli, type_, instance)
+            cli.connect()
             records = cli('instances')
             assert any(r['type'] == I2C and r['instance'] == bus and r['state'] == 0 for r in records), records
             assert next(r for r in records if r['type'] == type_)['state'] != 0, records
             cli('cmd-config', 0, 0)
             assert cli('arm', code=5)['detail'] == 32
             entries = cli('diag-entries')
-            assert any(e['source'] == type_ and e['code'] == 1 for e in entries), entries
-            print('PASS real IMU missing sensor: failed instance, InitFailed and ARM refused')
+            assert any(e['source'] == type_ and e['code'] == INIT_FAILED for e in entries), entries
+            assert all(stage in MISSING_STAGES[model] for stage in stages), (model, stages)
+            seen = f'stage {stages[-1]}' if stages else 'stage not observed (the boot record left before the link)'
+            print(f'PASS real IMU missing sensor ({model}): failed instance, InitFailed {seen} and ARM refused')
+            if stack_wait: time.sleep(stack_wait)
+            return
+        cli.reboot()
+        if model == 'mpu6050':
+            mpu6050_checks(cli, instance, items, ref, action, stream, recovery)
             if stack_wait: time.sleep(stack_wait)
             return
         names = ['valid','sample_count','quaternion.w','gyro.z','gravity.z','temperature','sample_age_us']
@@ -143,6 +204,69 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
         if stack_wait: time.sleep(stack_wait)
 
 
+def mpu6050_checks(cli, instance, items, ref, action, stream, recovery):
+    """The real MPU6050 at rest (imu_i2c I3 step 8)."""
+    records = cli('instances')
+    assert next(r for r in records if r['type'] == 48 and r['instance'] == instance)['state'] == 0, records
+    names = ['valid', 'sample_count', 'available', 'accel.x', 'accel.y', 'accel.z',
+             'gyro.x', 'gyro.y', 'gyro.z', 'temperature', 'sample_age_us']
+    first = stream(names)
+    second = wait_until(lambda: (v := stream(names))[1] > first[1] and v, 'MPU6050 sample_count advancing')
+    for values in (first, second):
+        assert values[0] and values[1] > 0 and values[10] < 1000000, values
+        assert values[2] == MPU6050_AVAILABLE, ('available', values[2])
+        accel, gyro = math.hypot(*values[3:6]), math.hypot(*values[6:9])
+        assert abs(accel - STANDARD_GRAVITY) <= 1.0, ('|accel| at rest', accel, values)
+        assert gyro < 0.1, ('|gyro| at rest', gyro, values)
+        assert 0 <= values[9] <= 60, ('temperature', values[9])
+    print('PASS MPU6050 started: valid fresh samples, |accel| {:.2f} m/s², |gyro| {:.3f} rad/s, {:.1f} °C, available 0x{:02X}'
+          .format(math.hypot(*second[3:6]), math.hypot(*second[6:9]), second[9], second[2]), flush=True)
+    # A BNO055 action on another model answers WrongModel, with nothing sent.
+    refused = action('set_mode', 0, code=5)
+    assert (refused['result'], refused['detail']) == (INVALID_ARGUMENT, WRONG_MODEL), refused
+    # Divisors apply to the published value: accel_scale_z 2 halves accel.z.
+    before = sum(stream(['accel.z'])[0] for _ in range(5)) / 5
+    cli('set', f'{ref("calibration.accel_scale_z")}=2')
+    halved = sum(stream(['accel.z'])[0] for _ in range(5)) / 5
+    cli('set', f'{ref("calibration.accel_scale_z")}=1')
+    assert abs(halved - before / 2) <= max(0.2, abs(before) * .05), ('accel_scale_z 2', before, halved)
+    print(f'PASS MPU6050 refuses a BNO055 action (WrongModel); accel_scale_z 2: accel.z {before:.2f} -> {halved:.2f}')
+    # SAVE, reboot and readback of the MPU6050 params.
+    refs = [ref(n) for n in MPU6050_PARAMS]
+    cli('set', *(f'{r}={text}' for r, (text, _) in zip(refs, MPU6050_PARAMS.values())))
+    cli.reboot()
+    read = cli('get', *refs)['typed_values']
+    expected = [value for _, value in MPU6050_PARAMS.values()]
+    assert all(v in (text, value) or (isinstance(v, (int, float)) and math.isclose(v, value, rel_tol=1e-6))
+               for v, (text, value) in zip(read, MPU6050_PARAMS.values())), (read, expected)
+    assert stream(['valid'])[0], 'MPU6050 samples after the reboot'
+    print('PASS MPU6050 params saved, rebooted and read back; samples valid with them')
+    if recovery:
+        mpu6050_recovery(cli, instance, stream)
+
+
+def mpu6050_recovery(cli, instance, stream):
+    """Operator-guided unplug and replug: a fault, a counted reinit, then valid samples."""
+    def entry(code):
+        return next((e for e in cli('diag-entries') if (e['source'], e['instance'], e['code']) == (48, instance, code)),
+                    {'state': 0, 'count': 0})
+    reinits = entry(REINIT)['count']
+    print('Recovery: unplug the MPU6050 breakout now and leave it out until asked to replug (up to 120 s).', flush=True)
+    wait_until(lambda: not stream(['valid'])[0] and any(entry(c)['state'] & 2 for c in (READ_FAILED, STALLED)),
+               'ReadFailed or Stalled after the unplug', timeout=120, interval=.5)
+    faults = [name for name, code in (('ReadFailed', READ_FAILED), ('Stalled', STALLED)) if entry(code)['state'] & 2]
+    print(f'Recovery: {" and ".join(faults)} active. Plug the breakout back in now (up to 120 s).', flush=True)
+    def recovered():
+        first = stream(['valid', 'sample_count'])
+        time.sleep(.3)
+        second = stream(['valid', 'sample_count'])
+        return first[0] and second[0] and second[1] > first[1]
+    wait_until(recovered, 'valid samples after the replug', timeout=120, interval=.5)
+    counted = entry(REINIT)['count']
+    assert counted > reinits, ('Reinit not counted', reinits, counted)
+    print(f'PASS MPU6050 recovery: {" and ".join(faults)}, Reinit {reinits} -> {counted}, valid samples again')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cli', required=True)
@@ -152,7 +276,12 @@ if __name__ == '__main__':
     parser.add_argument('--sda', type=int, default=8)
     parser.add_argument('--scl', type=int, default=9)
     parser.add_argument('--unit', type=int, default=0, help='main MCU I2C unit serving SDA and SCL')
-    parser.add_argument('--address', type=lambda s:int(s,0), default=0x28)
+    parser.add_argument('--model', choices=sorted(DEFAULT_ADDRESS), default='bno055',
+                        help='imu.i2c model (real modules); the default address follows it')
+    parser.add_argument('--address', type=lambda s:int(s,0), default=None,
+                        help='7-bit address (default 0x28 for bno055, 0x68 for mpu6050)')
+    parser.add_argument('--recovery', action='store_true',
+                        help='mpu6050: operator-guided unplug and replug of the breakout')
     parser.add_argument('--stack-wait', type=float, default=0, help='hold the test layout for stack observation')
     parser.add_argument('--skip-calibration', action='store_true', help='real sensor: skip the 3/3/3/3 gate; the profile, reboot and mode checks still run')
     parser.add_argument('--calibration-wait', type=float, default=0, help='seconds allowed for physical calibration to reach 3/3/3/3 (real sensor only)')
@@ -161,6 +290,6 @@ if __name__ == '__main__':
         if any(not math.isfinite(v) or not 0 <= v <= 3600 for v in (args.stack_wait,args.calibration_wait)):
             parser.error('waits must be finite and between 0 and 3600 seconds')
         run(args.cli,args.endpoint,args.modules,args.missing_sensor,args.sda,args.scl,args.address,args.stack_wait,
-            args.calibration_wait,args.skip_calibration,unit=args.unit)
+            args.calibration_wait,args.skip_calibration,unit=args.unit,model=args.model,recovery=args.recovery)
     except (AssertionError,RuntimeError) as exc:
         sys.exit(f'imu_smoke.py: {exc}')
