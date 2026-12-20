@@ -202,8 +202,8 @@ groups:
       - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [12, 25]}
     keys:
       - {key: "d4f9ef6ab85db3ef", places: [0, 1]}
-    category: independent-implementation
-    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
+    category: coincidental
+    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
   - kind: renamed
     tokens: 115
     places:
@@ -211,35 +211,26 @@ groups:
       - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [25, 37]}
     keys:
       - {key: "9ce22ba21c02de3d", places: [0, 1]}
-    category: independent-implementation
-    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
+    category: coincidental
+    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
   - kind: renamed
-    tokens: 142
+    tokens: 137
     places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [42, 59]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [40, 57]}
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [42, 58]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [40, 56]}
     keys:
-      - {key: "e2bd09c8cc5df48c", places: [0, 1]}
-    category: independent-implementation
-    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [59, 64]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [57, 62]}
-    keys:
-      - {key: "11d2c57344f39399", places: [0, 1]}
-    category: independent-implementation
-    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
+      - {key: "bd5e3de0216a8a19", places: [0, 1]}
+    category: coincidental
+    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
   - kind: renamed
     tokens: 76
     places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [93, 103]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [86, 97]}
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [87, 97]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [81, 92]}
     keys:
       - {key: "81d022e36b9c1256", places: [0, 1]}
-    category: independent-implementation
-    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
+    category: coincidental
+    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
   - kind: renamed
     tokens: 76
     places:
@@ -247,8 +238,8 @@ groups:
       - {file: aux_controller/targets/stm32f411/src/spi_transport.hpp, lines: [41, 48]}
     keys:
       - {key: "c9185d7bb5037b1f", places: [0, 1]}
-    category: independent-implementation
-    reason: "The F411's SPI and I2C transports (and the S3's I2C and SPI slaves) each implement the runtime's Transport over a different slave driver; the shared glue (the active driver, the counter list) is in transport_glue.hpp, the rest is each driver's own setup and hand-off."
+    category: coincidental
+    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
   - kind: exact
     tokens: 76
     places:
@@ -2351,8 +2342,8 @@ groups:
       - {file: firmware/platforms/stm32/spi_v1_slave/include/stm32_spi_slave/slave.hpp, lines: [1, 32]}
     keys:
       - {key: "0e149a7541e9e0ae", places: [0, 1]}
-    category: independent-implementation
-    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+    category: coincidental
+    reason: "The same task-side calls around the shared SlaveBuffers (slave_buffers/), each wrapping its own peripheral's work under its own PRIMASK sections: the SPI slave re-arms DMA at NSS, the I2C target resets through SWRST and reconfigures. A fix to one peripheral's arm or reset doesn't apply to the other; the buffer logic and the RCC and NVIC setup are already shared."
   - kind: renamed
     tokens: 74
     places:
@@ -2360,8 +2351,8 @@ groups:
       - {file: firmware/platforms/stm32/spi_v1_slave/include/stm32_spi_slave/slave.hpp, lines: [69, 82]}
     keys:
       - {key: "6cc7cf2e45a10407", places: [0, 1]}
-    category: independent-implementation
-    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+    category: coincidental
+    reason: "The same task-side calls around the shared SlaveBuffers (slave_buffers/), each wrapping its own peripheral's work under its own PRIMASK sections: the SPI slave re-arms DMA at NSS, the I2C target resets through SWRST and reconfigures. A fix to one peripheral's arm or reset doesn't apply to the other; the buffer logic and the RCC and NVIC setup are already shared."
   - kind: renamed
     tokens: 74
     places:
@@ -2369,8 +2360,8 @@ groups:
       - {file: firmware/platforms/stm32/spi_v1_slave/include/stm32_spi_slave/slave.hpp, lines: [101, 129]}
     keys:
       - {key: "70b08667409b12e6", places: [0, 1]}
-    category: independent-implementation
-    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+    category: coincidental
+    reason: "The same task-side calls around the shared SlaveBuffers (slave_buffers/), each wrapping its own peripheral's work under its own PRIMASK sections: the SPI slave re-arms DMA at NSS, the I2C target resets through SWRST and reconfigures. A fix to one peripheral's arm or reset doesn't apply to the other; the buffer logic and the RCC and NVIC setup are already shared."
   - kind: exact
     tokens: 61
     places:
@@ -2378,35 +2369,26 @@ groups:
       - {file: firmware/platforms/stm32/spi_v1_slave/include/stm32_spi_slave/slave.hpp, lines: [174, 180]}
     keys:
       - {key: "780475d8d7b792ac", places: [0, 1]}
-    category: independent-implementation
-    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
-  - kind: renamed
-    tokens: 102
-    places:
-      - {file: firmware/platforms/stm32/i2c_v1_slave/src/slave.cpp, lines: [77, 86]}
-      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [116, 123]}
-    keys:
-      - {key: "aca337fe7bfed43b", places: [0, 1]}
-    category: independent-implementation
-    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+    category: coincidental
+    reason: "The same task-side calls around the shared SlaveBuffers (slave_buffers/), each wrapping its own peripheral's work under its own PRIMASK sections: the SPI slave re-arms DMA at NSS, the I2C target resets through SWRST and reconfigures. A fix to one peripheral's arm or reset doesn't apply to the other; the buffer logic and the RCC and NVIC setup are already shared."
   - kind: renamed
     tokens: 101
     places:
-      - {file: firmware/platforms/stm32/i2c_v1_slave/src/slave.cpp, lines: [120, 142]}
-      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [162, 183]}
+      - {file: firmware/platforms/stm32/i2c_v1_slave/src/slave.cpp, lines: [115, 137]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [157, 178]}
     keys:
       - {key: "ed13add20bb608ab", places: [0, 1]}
-    category: independent-implementation
-    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+    category: coincidental
+    reason: "The same task-side calls around the shared SlaveBuffers (slave_buffers/), each wrapping its own peripheral's work under its own PRIMASK sections: the SPI slave re-arms DMA at NSS, the I2C target resets through SWRST and reconfigures. A fix to one peripheral's arm or reset doesn't apply to the other; the buffer logic and the RCC and NVIC setup are already shared."
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/platforms/stm32/i2c_v1_slave/src/slave.cpp, lines: [173, 187]}
-      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [233, 247]}
+      - {file: firmware/platforms/stm32/i2c_v1_slave/src/slave.cpp, lines: [168, 182]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [228, 242]}
     keys:
       - {key: "9c781d32c7c1afd9", places: [0, 1]}
-    category: independent-implementation
-    reason: "The I2C v1 target and the SPI v1 slave drive different peripherals with the same task-side shape around the shared SlaveBuffers (slave_buffers/); their configuration, register work and counters differ."
+    category: coincidental
+    reason: "The same task-side calls around the shared SlaveBuffers (slave_buffers/), each wrapping its own peripheral's work under its own PRIMASK sections: the SPI slave re-arms DMA at NSS, the I2C target resets through SWRST and reconfigures. A fix to one peripheral's arm or reset doesn't apply to the other; the buffer logic and the RCC and NVIC setup are already shared."
   - kind: renamed
     tokens: 54
     places:
@@ -2657,7 +2639,7 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [71, 76]}
+      - {file: firmware/platforms/stm32/spi_v1_slave/src/slave.cpp, lines: [70, 75]}
       - {file: protocol/src/aux_link/cyclic.cpp, lines: [32, 37]}
     keys:
       - {key: "913e268ee9210061", places: [0, 1]}
@@ -7991,7 +7973,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [1218, 1225]}
+      - {file: host/test/aux_hil_bench.py, lines: [1229, 1236]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing

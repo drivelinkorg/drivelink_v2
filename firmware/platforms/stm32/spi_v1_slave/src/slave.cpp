@@ -3,6 +3,7 @@
 #include "stm32_device.h"
 #include "stm32_gpio/irq_enable.hpp"
 #include "stm32_gpio/irq_mask.hpp"
+#include "stm32_gpio/unit_clock.hpp"
 
 namespace stm32_spi_slave {
 namespace {
@@ -23,8 +24,6 @@ constexpr uint32_t kFlagFe = 1U << 0;
 constexpr uint32_t kFlagDme = 1U << 2;
 constexpr uint32_t kFlagTe = 1U << 3;
 constexpr uint32_t kFlagsAll = 0x3DU; // FEIF, DMEIF, TEIF, HTIF, TCIF
-
-volatile uint32_t &reg(uintptr_t address) { return *reinterpret_cast<volatile uint32_t *>(address); }
 
 template <typename Regs> Regs *at(uintptr_t base) { return reinterpret_cast<Regs *>(base); }
 SPI_TypeDef *spiOf(const UnitInfo &u) { return at<SPI_TypeDef>(u.spi); }
@@ -112,13 +111,9 @@ int Slave::open(const Config &config)
 
     {
         Masked masked;
-        reg(u->rcc_dma_enable) = reg(u->rcc_dma_enable) | (1U << u->rcc_dma_bit);
-        reg(u->rcc_syscfg_enable) = reg(u->rcc_syscfg_enable) | (1U << u->rcc_syscfg_bit);
-        reg(u->rcc_enable) = reg(u->rcc_enable) | (1U << u->rcc_bit);
-        const uint32_t on = reg(u->rcc_enable); // read back: the clock is on before the first access
-        (void)on;
-        reg(u->rcc_reset) = reg(u->rcc_reset) | (1U << u->rcc_bit);
-        reg(u->rcc_reset) = reg(u->rcc_reset) & ~(1U << u->rcc_bit);
+        stm32_gpio::reg(u->rcc_dma_enable) = stm32_gpio::reg(u->rcc_dma_enable) | (1U << u->rcc_dma_bit);
+        stm32_gpio::reg(u->rcc_syscfg_enable) = stm32_gpio::reg(u->rcc_syscfg_enable) | (1U << u->rcc_syscfg_bit);
+        stm32_gpio::enableAndReset(u->rcc_enable, u->rcc_reset, u->rcc_bit);
     }
     streamOff(streamOf(*u, u->rx_stream));
     streamOff(streamOf(*u, u->tx_stream));
@@ -335,8 +330,7 @@ uint16_t Slave::stop()
     const uint32_t left = rx->NDTR & 0xFFFFU;
     const uint16_t received = left >= m_armed_length ? 0U : static_cast<uint16_t>(m_armed_length - left);
     // Everything back to reset: no half byte, flag or FIFO byte carries over.
-    reg(u.rcc_reset) = reg(u.rcc_reset) | (1U << u.rcc_bit);
-    reg(u.rcc_reset) = reg(u.rcc_reset) & ~(1U << u.rcc_bit);
+    stm32_gpio::resetPulse(u.rcc_reset, u.rcc_bit);
     ++m_resets;
     clearStreamFlags(u, u.rx_stream, kFlagsAll);
     clearStreamFlags(u, u.tx_stream, kFlagsAll);

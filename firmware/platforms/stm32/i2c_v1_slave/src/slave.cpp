@@ -8,6 +8,7 @@
 #include "stm32_device.h"
 #include "stm32_gpio/irq_enable.hpp"
 #include "stm32_gpio/irq_mask.hpp"
+#include "stm32_gpio/unit_clock.hpp"
 #include "stm32_i2c_slave/i2c_v1_bits.hpp"
 #include "stm32_i2c_slave/i2c_v1_regs.hpp"
 
@@ -24,8 +25,6 @@ constexpr uint32_t kMinFastModeMhz = 4;  // RM0383 §18.3.2
 constexpr uint32_t kMaxFreqMhz = 50;     // RM0383 §18.6.2
 constexpr uint8_t kMinAddress = 0x08;    // 0x00..0x07 and 0x78..0x7F are reserved by the I2C spec
 constexpr uint8_t kMaxAddress = 0x77;
-
-volatile uint32_t &reg(uintptr_t address) { return *reinterpret_cast<volatile uint32_t *>(address); }
 
 regs::Regs &regsOf(const UnitInfo &u) { return *reinterpret_cast<regs::Regs *>(u.base); }
 
@@ -75,11 +74,7 @@ int Slave::open(const Config &config)
 
     {
         Masked masked;
-        reg(u->rcc_enable) = reg(u->rcc_enable) | (1U << u->rcc_bit);
-        const uint32_t on = reg(u->rcc_enable); // read back: the clock is on before the first access
-        (void)on;
-        reg(u->rcc_reset) = reg(u->rcc_reset) | (1U << u->rcc_bit);
-        reg(u->rcc_reset) = reg(u->rcc_reset) & ~(1U << u->rcc_bit);
+        stm32_gpio::enableAndReset(u->rcc_enable, u->rcc_reset, u->rcc_bit);
     }
     // Open-drain, no pull (the bus has its pull-ups). The unit is off (PE=0)
     // after its reset, so it drives neither line as the pins switch to AF.
@@ -208,11 +203,13 @@ bool Slave::checkBus(int64_t now_us)
         return false;
     }
     count(Counter::BusRelease);
-    if (m_addressed) {
-        endTransfer(true);
-    } else {
-        resetUnit();
+    if (m_addressed && m_sending && m_tx_sel != kNoBuffer) {
+        // The release cuts the read, whatever bytes went out: the master never
+        // NACKed its end. (A count from m_tx_pos would miss a cut during the
+        // reply's last byte, still in the shift register with the next in DR.)
+        count(Counter::Partial);
     }
+    resetUnit();
     m_watching = false;
     m_seen_progress = m_progress.load(std::memory_order_relaxed);
     return true;

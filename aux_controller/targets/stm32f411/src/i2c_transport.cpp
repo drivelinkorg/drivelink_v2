@@ -56,14 +56,8 @@ core_os::Err I2cTransport::start(ac::LinkSlave &slave, drivelink::aux_runtime::W
 
 void I2cTransport::loadReply()
 {
-    const ac::PreparedReply reply = m_slave->preparedReply();
-    const std::span<uint8_t> buffer = m_driver.beginReply();
-    if (buffer.empty()) {
-        m_reply_busy.fetch_add(1, std::memory_order_relaxed);
-        return;
-    }
-    (void)stm32_i2c_slave::fillTx(buffer, reply.tx, 0); // the reply, zeros after it
-    m_driver.commitReply(reply.tx.size());
+    // The reply, zeros after it; `partial` counts against the reply's length.
+    aux_f411::loadReply(m_driver, m_slave->preparedReply(), 0, true, m_reply_busy);
 }
 
 void I2cTransport::service(int64_t now_us)

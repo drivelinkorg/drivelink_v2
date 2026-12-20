@@ -1303,9 +1303,11 @@ In order, it checks:
    cyclic, no `BusFault` left.
 5. **Partial read:** hold the F411's NRST across a few transfers (the S3
    node loses no cycles), then the S3's EN (the F411 node loses none), then
-   tap SDA to GND a few times during traffic. Both return to cyclic with no
-   malformed reply over the next 500 exchanges each, and the F411's
-   `partial` has grown.
+   tap SDA to GND a few times during traffic. A tap counts only in the
+   F411's read phase, so the script asks for more taps, up to three rounds,
+   until the F411's `partial` has grown; if it never does, the run is left
+   pending. Both return to cyclic with no malformed reply over the next 500
+   exchanges each.
 
 A captured mid-reply cut waits for Phase 12's fixture
 ([hardware checklist](../plans/hardware-checklist.md#three-microcontroller-digital-fixture-phase-12)).

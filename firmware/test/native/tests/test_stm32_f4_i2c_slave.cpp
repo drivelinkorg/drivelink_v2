@@ -609,17 +609,26 @@ TEST_CASE("i2c slave stuck bus: released after 20 ms of BUSY with no progress, n
 
 TEST_CASE("i2c slave stuck bus mid-read: released and counted as a partial read")
 {
-    Fixture fx;
-    fx.reply({1, 2, 3, 4});
-    REQUIRE(fx.address(kAddress, false));
-    fx.write(0x05);
-    REQUIRE(fx.address(kAddress, true));
-    fx.read(true); // one byte, then the master holds SCL
-    setScl(false);
-    CHECK(!fx.slave.checkBus(0));
-    CHECK(fx.slave.checkBus(kReleaseUs));
-    CHECK(fx.count(Counter::Partial) == 1U);
-    setScl(true);
+    // After one byte the next is in the shift register and DR holds the one
+    // after: with a two-byte reply that is the reply's last byte, still cut.
+    for (const bool two_bytes : {false, true}) {
+        CAPTURE(two_bytes);
+        Fixture fx;
+        if (two_bytes) {
+            fx.reply({1, 2});
+        } else {
+            fx.reply({1, 2, 3, 4});
+        }
+        REQUIRE(fx.address(kAddress, false));
+        fx.write(0x05);
+        REQUIRE(fx.address(kAddress, true));
+        fx.read(true); // one byte, then the master holds SCL
+        setScl(false);
+        CHECK(!fx.slave.checkBus(0));
+        CHECK(fx.slave.checkBus(kReleaseUs));
+        CHECK(fx.count(Counter::Partial) == 1U);
+        setScl(true);
+    }
 }
 
 TEST_CASE("i2c slave another target's traffic touches nothing")

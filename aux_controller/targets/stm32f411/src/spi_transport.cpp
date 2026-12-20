@@ -55,12 +55,7 @@ core_os::Err SpiTransport::start(drivelink::aux_common::LinkSlave &slave, drivel
 void SpiTransport::loadReply()
 {
     const drivelink::aux_common::PreparedReply reply = m_slave->preparedReply();
-    const std::span<uint8_t> buffer = m_driver.beginReply();
-    if (buffer.empty()) {
-        m_reply_busy.fetch_add(1, std::memory_order_relaxed);
-        return;
-    }
-    m_driver.commitReply(stm32_spi_slave::fillTx(buffer, reply.tx, reply.rx_capacity));
+    aux_f411::loadReply(m_driver, reply, reply.rx_capacity, false, m_reply_busy);
 }
 
 void SpiTransport::service(int64_t now_us)

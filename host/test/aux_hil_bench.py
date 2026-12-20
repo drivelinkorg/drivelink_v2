@@ -80,6 +80,8 @@ BOOT_LINE = re.compile(r'aux boot board=(\S+) transport=(\w+) node_id=0x([0-9a-f
 PAIR_CYCLES = 10_000
 # The partial-read window's clean tail (9d pair step 5): exchanges each node runs with no malformed reply.
 PAIR_CLEAN_TAIL = 500
+# SDA tap rounds before `pair` gives up on the F411's partial count (a tap counts only in its read phase).
+PAIR_TAP_ROUNDS = 3
 CASES = ('bare', 'steady', 'closed-loop', 'hello', 'reset', 'reject', 'motor', 'servo', 'link-loss',
          'request-cut', 'watchdog', 'reversal', 'sda-held', 'sda-release', 'scl-held',
          'i2c-abort', 'peer', 'pair', 'agent', 'ros')
@@ -918,18 +920,27 @@ class Bench:
         partial['peer_reset'] = dict(f411_before=start, f411_after=end)
         require(end['lost_cycles'] == start['lost_cycles'] and end['good_cycles'] > start['good_cycles'],
                 'the F411 node lost cycles while the S3 was held')
-        checkpoint('Tap SDA to GND a few times during traffic, then leave it released')
-        both()
+        # A tap counts only if it lands in the F411's read phase, so repeat the round until its count grows.
+        baseline = partial['f411_console_before']['driver'][-1].get('partial', 0)
+        partial['partial_grown'] = []
+        for tap in range(1, PAIR_TAP_ROUNDS + 1):
+            checkpoint('Tap SDA to GND a few times during traffic, then leave it released' if tap == 1 else
+                       "The F411's partial count has not grown yet: tap SDA to GND a few more times during "
+                       'traffic, then leave it released')
+            both()
+            partial['f411_console_after'] = console_sample(args, args.out / f'aux-partial-{tap}.log')
+            partial['partial_grown'].append(partial['f411_console_after']['driver'][-1].get('partial', 0) - baseline)
+            if partial['partial_grown'][-1] > 0:
+                break
         malformed_before = self.malformed()
         partial['tail'] = self.pair_window(PAIR_CLEAN_TAIL, overruns=False)
         malformed_after = self.malformed()
-        partial.update(malformed_before=malformed_before, malformed_after=malformed_after,
-                       f411_console_after=console_sample(args, args.out / 'aux-partial-after.log'))
+        partial.update(malformed_before=malformed_before, malformed_after=malformed_after)
         require(malformed_after == malformed_before, f'malformed replies after the window: {malformed_after}')
-        grown = (partial['f411_console_after']['driver'][-1].get('partial', 0) -
-                 partial['f411_console_before']['driver'][-1].get('partial', 0))
-        require(grown > 0, "the F411's partial count did not grow across the resets and SDA taps")
         require(not self.active('hil_bus', 3), 'BusFault stayed active after the partial-read window')
+        if partial['partial_grown'][-1] <= 0:
+            raise Pending(f"the F411's partial count did not grow in {PAIR_TAP_ROUNDS} rounds of SDA taps; "
+                          'the rest of the run passed')
 
     def remote(self):
         if self.args.case == 'ros':

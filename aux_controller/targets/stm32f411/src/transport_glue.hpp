@@ -1,14 +1,19 @@
 #pragma once
 
 // What the F411's two transports share (spi_transport.*, i2c_transport.*):
-// the one started driver the vector handlers call, and the `aux driver:`
-// counter list (the driver's counters in its order, then the transport's).
+// the one started driver the vector handlers call, the reply load, and the
+// `aux driver:` counter list (the driver's counters in its order, then the
+// transport's).
 
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
+#include <span>
 
+#include "drivelink/aux_common/transfer.hpp"
 #include "drivelink/aux_runtime/snapshot.hpp"
+#include "stm32_slave_buffers/slave_buffers.hpp"
 
 namespace aux_f411 {
 
@@ -36,6 +41,24 @@ public:
 private:
     static inline std::atomic<Driver *> s_driver{nullptr};
 };
+
+/// The link's prepared reply into the driver's TX buffer not in flight, zeros
+/// after it (up to `rx_capacity` on SPI, where the transfer's length is the
+/// longer of the two frames), and committed: on SPI the filled length, on I2C
+/// (`commit_reply_only`) the reply's own, which `partial` counts against.
+/// `reply_busy` counts a reply that found both TX buffers busy.
+template <typename Driver>
+void loadReply(Driver &driver, const drivelink::aux_common::PreparedReply &reply, size_t rx_capacity,
+               bool commit_reply_only, std::atomic<uint32_t> &reply_busy)
+{
+    const std::span<uint8_t> buffer = driver.beginReply();
+    if (buffer.empty()) {
+        reply_busy.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    const size_t filled = stm32_slave_buffers::fillTx(buffer, reply.tx, rx_capacity);
+    driver.commitReply(commit_reply_only ? reply.tx.size() : filled);
+}
 
 /// The driver's counters by `names` (its `kCounterNames`, in `Counter`
 /// order), then `extra`.

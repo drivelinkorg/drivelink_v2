@@ -543,7 +543,7 @@ class PairTest(H723Inventory):
         with self.assertRaisesRegex(RuntimeError, 'S3 driver counters grew'):
             bench.pair_counters_clean(report)
 
-    def run_pair(self, peer_loses=False, partial_after=2):
+    def run_pair(self, peer_loses=False, partial_after=lambda tap: 2):
         """Bench.pair with every bench step stubbed: the prompts it gave and the report it kept."""
         args = SimpleNamespace(transport='i2c', case='pair', aux_kind='f411', out=self.out)
         runner = bench.Bench(Mock(), args, {})
@@ -562,7 +562,9 @@ class PairTest(H723Inventory):
                   link=2000, stats=2000, hal_open_fail=0)
 
         def console(_args, path):
-            return dict(driver=[{**clean, 'partial': partial_after if path.name == 'aux-partial-after.log' else 0}])
+            tap = path.stem.removeprefix('aux-partial-')
+            grown = partial_after(int(tap)) if tap.isdigit() else 0
+            return dict(driver=[{**clean, 'partial': grown}])
 
         state = dict(effective_timeout_ms=36)
         window = dict(after=state, peer_after=state, reply_age_us=dict(f411=900, peer=4000))
@@ -588,8 +590,15 @@ class PairTest(H723Inventory):
         for prompt, words in zip(self.prompts, ("F411's NRST", "S3 aux's EN", 'Tap SDA to GND')):
             self.assertIn(words, prompt)
         self.assertEqual(report['pair']['partial']['malformed_after'], dict(hil_node=3, hil_peer=1))
-        with self.assertRaisesRegex(RuntimeError, 'did not grow'):
-            self.run_pair(partial_after=0)
+        self.assertEqual(report['pair']['partial']['partial_grown'], [2])
+        # A tap round that misses the F411's reads is repeated; a second that hits passes.
+        report = self.run_pair(partial_after=lambda tap: 0 if tap == 1 else 1)
+        self.assertEqual(report['pair']['partial']['partial_grown'], [0, 1])
+        self.assertIn('has not grown yet', self.prompts[3])
+        # Every round missing leaves the run pending, its evidence kept.
+        with self.assertRaisesRegex(bench.Pending, 'did not grow in 3 rounds'):
+            self.run_pair(partial_after=lambda tap: 0)
+        self.assertEqual(len(self.prompts), 2 + bench.PAIR_TAP_ROUNDS)
         with self.assertRaisesRegex(RuntimeError, 'S3 node lost cycles'):
             self.run_pair(peer_loses=True)
 
