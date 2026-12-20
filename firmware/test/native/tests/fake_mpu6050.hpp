@@ -59,6 +59,12 @@ public:
     bool stall_data_ready = false;
     /// The sensor changes `reg` to `value` on its own.
     void corrupt(uint8_t reg, uint8_t value) { m_regs[reg] = value; }
+    /// `reg` reads back `value` whatever is written to it (-1: none).
+    void stick(int reg, uint8_t value)
+    {
+        m_stuck_reg = reg;
+        m_stuck_value = value;
+    }
     /// Unplugged: every transfer NACKs. Replugging powers the sensor on again.
     void unplug() { m_attached = false; }
     void replug();
@@ -73,6 +79,7 @@ public:
     bool asleep() const { return (m_regs[kPwrMgmt1] & 0x40) != 0; }
     size_t transfers() const { return m_transfers; }
     const Transfer &transfer(size_t i) const { return m_trace[i % m_trace.size()]; }
+    size_t trace_capacity() const { return m_trace.size(); }
     unsigned samples() const { return m_samples; }    ///< samples generated
     unsigned early() const { return m_early; }        ///< transfers within 100 ms of a DEVICE_RESET write
     unsigned resets() const { return m_resets; }      ///< DEVICE_RESET writes
@@ -93,6 +100,8 @@ private:
     size_t m_transfers = 0;
     unsigned m_fail_count = 0, m_samples = 0, m_early = 0, m_resets = 0;
     core_os::Err m_fail_err = 0;
+    int m_stuck_reg = -1;
+    uint8_t m_stuck_value = 0;
     bool m_attached = true;
     int64_t m_sim_us = 0, m_slept_us = 0, m_reset_at_us = INT64_MIN / 2, m_next_sample_us = 0;
     int64_t (*m_clock)() = nullptr;

@@ -1,4 +1,5 @@
 #include "mod_imu_i2c/bno055/model.hpp"
+#include "mod_imu_i2c/mpu6050/model.hpp"
 
 #include "core_os/clock.hpp"
 #include "core_os/diag_sink.hpp"
@@ -74,7 +75,7 @@ Model *makeModel(uint8_t model, uint8_t instance, mod_bus::RegisterDevice &devic
 {
     switch (static_cast<ModelId>(model)) {
     case ModelId::Bno055: return new bno055::Bno055(instance, device, state);
-    case ModelId::Mpu6050: break; // step 5
+    case ModelId::Mpu6050: return new mpu6050::Mpu6050(instance, device, state);
     }
     return nullptr;
 }

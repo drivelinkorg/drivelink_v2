@@ -153,7 +153,7 @@ core_os::Err Device::write(uint8_t reg, std::span<const uint8_t> data)
             continue; // read-only
         }
         const bool waking = r == kPwrMgmt1 && asleep() && !(data[i] & 0x40U);
-        m_regs[r] = data[i];
+        m_regs[r] = r == m_stuck_reg ? m_stuck_value : data[i];
         if (waking) {
             restartSampling();
         }

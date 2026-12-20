@@ -132,7 +132,8 @@ TEST_CASE("imu.i2c: the BNO055 model accepts only its two addresses")
         CHECK(model->addressValid(static_cast<uint8_t>(address)) == (address == 0x28 || address == 0x29));
     }
     CHECK(model->sampleBytes() == 54U);
-    CHECK(mod_imu_i2c::makeModel(1, 0, fake_imu_bus::devices[0], state) == nullptr);
+    CHECK(std::unique_ptr<mod_imu_i2c::Model>(mod_imu_i2c::makeModel(1, 0, fake_imu_bus::devices[0], state)) != nullptr);
+    CHECK(mod_imu_i2c::makeModel(2, 0, fake_imu_bus::devices[0], state) == nullptr);
 }
 
 TEST_CASE("imu.i2c: the retired param ids stay out of the descriptor")
