@@ -59,18 +59,19 @@ controller (it has no I2C master), and a fixture emulator (D-21).
 - **Identity.** Type 48 keeps its id and every item id. It is renamed from
   `imu.bno055` to `imu.i2c`, and its diagnostic source is renamed with it.
 - **New params:**
-  - `model`: an enum, `bno055` (the default) and `mpu6050` from I3,
-    `reboot_required`;
+  - `model` (param id 102, I2): an enum, `bno055` (the default) and
+    `mpu6050` from I3, `reboot_required`;
   - the MPU6050 items: gyro range, accel range, DLPF, sample-rate divider
     (`reboot_required`, D-15), gyro bias and accel offset (live, D-13).
 
-  New items take free ids: params from 102, signals from 288, actions from
-  774. The exact ids are chosen in I3. Param ids 1, 2, 4, 5 and 7 are
+  New items take free ids: params from 103 (102 is `model`), signals from
+  288, actions from 774. The MPU6050's exact ids are chosen in I3. Param ids 1, 2, 4, 5 and 7 are
   retired only in a YAML comment today; I2 adds `retired: true` entries
   for them so the generator refuses their reuse.
-- **`address`** widens to cover 0x28, 0x29, 0x68 and 0x69. `start()`
-  checks the address against the model and fails `InitFailed` at the bus
-  stage otherwise.
+- **`address`** widens to 40–105 (0x28–0x69) in I2 (D-28). `start()`
+  checks it against the model before any bus access and fails
+  `InitFailed` at the bus stage (2, the address in arg1) otherwise: the
+  BNO055 accepts 0x28 and 0x29, the MPU6050 (I3) 0x68 and 0x69.
 - **Items of the other model:**
   - params are stored and ignored;
   - actions are refused with the new wire Detail `WrongModel` before any
@@ -102,9 +103,12 @@ controller (it has no I2C master), and a fixture emulator (D-21).
     complete sample at the read's midpoint; raising and clearing
     `ReadFailed`.
   - The per-axis divisor binding and application.
-- **The I2 layout.** The component becomes `mod_imu_i2c`, with one driver
-  per model behind a small driver interface, and the module dispatches on
-  `model` at `start()`.
+- **The I2 layout (D-27).** The component becomes `mod_imu_i2c`. One
+  abstract `Model` interface (read budget, accepted addresses, init with
+  its stage, sample read, availability, actions) is built from `model`
+  once in `start()`. The module keeps the bus client, `SampleStatus`, the
+  divisors, publishing and `ReadFailed`. The BNO055 lives in `bno055/`
+  (`mod_imu_i2c::bno055`); I3 adds the MPU6050 beside it.
 - **The BNO055 calibration codec** stays BNO055-specific.
 
 ## 4. MPU6050 model (D-1, D-9, D-12, D-15, D-16, D-18)
@@ -252,7 +256,11 @@ PS rev 3.4 and RM rev 4.2:
 ## 9. Host (D-20)
 
 - **The calibration panel** moves with the type name (`imu.i2c`). It shows
-  its BNO055 content for model `bno055`, and a short note otherwise.
+  its BNO055 content for model `bno055` (or no `model` param, as on
+  `imu.mock`), and a short note otherwise.
+- **The calibration file (D-29)** stays version 1: export writes `"type":
+  "imu.i2c"` and `"model": "bno055"`, and import also accepts a legacy
+  `"type": "imu.bno055"` file as model `bno055`.
 - **An MPU6050 panel** (bias capture, orientation view) is optional (I8).
 - **libdrivelink, the CLI and the agent need no type-specific code.**
   `WrongModel` joins the generated detail names.
