@@ -177,6 +177,8 @@ bare-board checks of the modules whose behaviour it could change
 
 ## X4 — Board seams
 
+**Plan:** [phase-x4.md](phase-x4.md).
+
 **Area:** `firmware/components/core_os/`, `firmware/platforms/esp_idf/`,
 `firmware/targets/esp32s3/`, and `aux_controller/` outside its tests.
 
@@ -187,14 +189,21 @@ bare-board checks of the modules whose behaviour it could change
 - the UART transports;
 - the targets' `app_descriptor.cpp`;
 - groups shared by `platforms/esp_idf` and `platforms/stm32`, which X4
-  owns as the earlier phase.
+  owns as the earlier phase;
+- every motor, servo and reset-line module adapter group, the STM32-only
+  motor ~ servo group included (D-46);
+- aux 9c's (#331) `runtime/stm32` and F411 target code, which X4 branches
+  on (D-45).
 
-**Part 1 (cloud):** the reductions and native tests.
+**Part 1 (cloud):** the reductions, native tests, and the S3, H723, S3 aux
+and F411 image sizes.
 
-**Part 2 (PC):** sizes and the bare-board checks of both boards and the S3
-aux.
+**Part 2 (PC):** the bare-board checks of the ESP32-S3 and the H723, and
+the wired aux cases with the S3 aux and the F411 aux (D-49).
 
-**Depends on:** aux 9a (#312) and 9b (#313) merged; they move these files.
+**Depends on:** aux 9a (#312) and 9b (#313) merged; aux 9c (#331), whose
+head the branch starts from, with its PR into `aux_controller-phase-9c`
+until #331 merges (D-45).
 
 **Gate:** the affected checks; sizes and bench in Part 2.
 
@@ -222,6 +231,12 @@ register sequences get that category (design §6).
 H7 one); X4 for groups X4 owns.
 
 **Gate:** the affected checks; bench in Part 2.
+
+**Notes from earlier phases:**
+- From X4 planning (D-46): X4 takes the STM32-only `motor_hw_stm32.cpp` ~
+  `servo_hw_stm32.cpp` group with the other module adapters. X4's shared
+  open-or-null helper and FreeRTOS `core_os` pieces
+  (`core_os/backend/freertos/`) are there for X5's own STM32 groups.
 
 ---
 
