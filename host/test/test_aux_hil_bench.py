@@ -190,6 +190,7 @@ class H723ArgsTest(unittest.TestCase):
         self.assertEqual(report['closed_pins_low'],
                          'PD0 (aux GPIO1), PD1 (aux GPIO2), PE7 (aux GPIO6), PE8 (aux GPIO7)')
         with patch.object(bench, 'BenchLock'), patch.object(bench, 'require_recovered'), \
+                patch.object(bench, 'resource_lock_path'), \
                 patch.object(PortSpec, 'resolve', return_value='COM7'), \
                 patch.object(bench, 'run', side_effect=bench.Pending('stop')), redirect_stdout(StringIO()):
             self.assertEqual(bench.main(['--cli', 'cli', '--main', 'h723', '--inventory', str(self.inventory),
