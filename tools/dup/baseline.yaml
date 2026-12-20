@@ -1732,23 +1732,14 @@ groups:
     category: disproportionate-cost
     reason: "The servo tick, park and release paths keep the ordering of the output operation, stop epoch check and fault recovery explicit."
   - kind: renamed
-    tokens: 59
-    places:
-      - {file: firmware/platforms/esp_idf/bus_master_idf/src/gpio.cpp, lines: [14, 27]}
-      - {file: firmware/platforms/stm32/bus_master/src/gpio.cpp, lines: [20, 33]}
-    keys:
-      - {key: "f544f065fb9bd3c4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 63
     places:
       - {file: firmware/platforms/esp_idf/bus_master_idf/src/i2c.cpp, lines: [112, 121]}
       - {file: firmware/platforms/stm32/bus_master/src/i2c.cpp, lines: [148, 156]}
     keys:
       - {key: "aea84654f7907f0c", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two drivers behind one bus_master I2C interface (ESP-IDF's i2c_master driver, the STM32 I2C v2 registers): only the declared signature and the counts reset at the top match; the transfers differ (X4)."
   - kind: renamed
     tokens: 66
     places:
@@ -1756,8 +1747,8 @@ groups:
       - {file: firmware/platforms/esp_idf/diag/include/diag_error_category.hpp, lines: [13, 20]}
     keys:
       - {key: "40069b5eef189dba", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One switch mapping each esp_err_t to its error category: the overlapping lines are different cases that share only the case syntax (X4)."
   - kind: renamed
     tokens: 53
     places:
@@ -1788,131 +1779,32 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 72
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/include/esp_motor.hpp, lines: [43, 63]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/include/encoder.hpp, lines: [46, 62]}
-    keys:
-      - {key: "762d2fb34f150f93", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/include/esp_motor.hpp, lines: [44, 68]}
-      - {file: firmware/platforms/esp_idf/servo_hal/include/esp_servo.hpp, lines: [37, 62]}
-    keys:
-      - {key: "922a6190303687e0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 61
     places:
       - {file: firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp, lines: [18, 25]}
       - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/encoder.cpp, lines: [17, 23]}
     keys:
       - {key: "2ebb073b7fb59593", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The delegating constructor that adds the default Options, in two ESP-IDF HALs (MCPWM motor, PCNT encoder) that share no component. A default argument can't name the nested Options with its member initializers, and a common base for four lines would tie the HALs together (X4)."
   - kind: renamed
-    tokens: 51
+    tokens: 53
     places:
       - {file: firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp, lines: [55, 67]}
-      - {file: firmware/platforms/esp_idf/servo_hal/src/esp_servo.cpp, lines: [22, 34]}
+      - {file: firmware/platforms/esp_idf/servo_hal/src/esp_servo.cpp, lines: [31, 42]}
     keys:
-      - {key: "6b292846c13bccdf", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "095f12c2579b44aa", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "The end of the constructor and the hardware release of two ESP-IDF HALs (MCPWM motor, LEDC servo): each records its pool result and returns its own unit to its own pool. Their destructor and move code is now each one's unique_ptr deleter; a shared base would tie HALs that share no component together for a few lines (X4)."
   - kind: renamed
-    tokens: 96
+    tokens: 50
     places:
-      - {file: firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp, lines: [67, 85]}
-      - {file: firmware/platforms/esp_idf/servo_hal/src/esp_servo.cpp, lines: [34, 52]}
+      - {file: firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp, lines: [67, 79]}
+      - {file: firmware/platforms/esp_idf/servo_hal/src/esp_servo.cpp, lines: [42, 55]}
     keys:
-      - {key: "5f3cf09669628b81", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 89
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp, lines: [68, 84]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/encoder.cpp, lines: [67, 83]}
-    keys:
-      - {key: "df7adf6419a45ccc", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp, lines: [85, 101]}
-      - {file: firmware/platforms/esp_idf/servo_hal/src/esp_servo.cpp, lines: [52, 69]}
-    keys:
-      - {key: "0171417fb1915ced", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/src/mcpwm_pool.cpp, lines: [8, 21]}
-      - {file: firmware/platforms/esp_idf/servo_hal/src/ledc_pool.cpp, lines: [9, 21]}
-    keys:
-      - {key: "f0f72209407cb7ef", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/src/mcpwm_pool.cpp, lines: [8, 23]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [13, 28]}
-    keys:
-      - {key: "3f999a962961b38e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [72, 85]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [82, 95]}
-    keys:
-      - {key: "f597719a98dd1397", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 80
-    places:
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [104, 121]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [115, 133]}
-    keys:
-      - {key: "b39ddb9654c46c35", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [122, 134]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [133, 143]}
-    keys:
-      - {key: "5d477d8878ec7fc0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [144, 154]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [156, 166]}
-    keys:
-      - {key: "085e46c3a70b5052", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 120
-    places:
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [155, 175]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [168, 188]}
-    keys:
-      - {key: "b0a02eeb72a06a5e", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "d0b6ab7a316b717d", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "The end of the constructor and the hardware release of two ESP-IDF HALs (MCPWM motor, LEDC servo): each records its pool result and returns its own unit to its own pool. Their destructor and move code is now each one's unique_ptr deleter; a shared base would tie HALs that share no component together for a few lines (X4)."
   - kind: renamed
     tokens: 62
     places:

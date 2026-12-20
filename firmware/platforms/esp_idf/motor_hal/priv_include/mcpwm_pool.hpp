@@ -60,7 +60,6 @@ private:
 
     static bool s_taken[kNumUnits];
 
-    static SemaphoreHandle_t poolMutex();
     static esp_err_t create(int pwm_gpio, bool start_forced, McpwmChannel &ch);
     static esp_err_t createTimer(McpwmChannel &ch);
     static void destroy(McpwmChannel &ch);

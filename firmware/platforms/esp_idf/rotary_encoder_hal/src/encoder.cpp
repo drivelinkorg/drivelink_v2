@@ -60,34 +60,12 @@ Encoder::Encoder(uint8_t unit, gpio_num_t pin_a, gpio_num_t pin_b, uint32_t glit
     m_impl->valid = true;
 }
 
-Encoder::~Encoder()
+void Encoder::Release::operator()(detail::EncoderImpl *impl) const
 {
-    if (m_impl) {
-        if (m_impl->valid) {
-            detail::PcntPool::deallocate(m_impl->pcnt);
-        }
-        delete m_impl;
-        m_impl = nullptr;
+    if (impl->valid) {
+        detail::PcntPool::deallocate(impl->pcnt);
     }
-}
-
-Encoder::Encoder(Encoder &&other) noexcept
-    : m_impl(std::exchange(other.m_impl, nullptr))
-{
-}
-
-Encoder &Encoder::operator=(Encoder &&other) noexcept
-{
-    if (this != &other) {
-        if (m_impl) {
-            if (m_impl->valid) {
-                detail::PcntPool::deallocate(m_impl->pcnt);
-            }
-            delete m_impl;
-        }
-        m_impl = std::exchange(other.m_impl, nullptr);
-    }
-    return *this;
+    delete impl;
 }
 
 esp_err_t Encoder::readCount(int32_t &count) const

@@ -68,7 +68,6 @@ private:
     static ChannelSlot s_channels[kMaxChannels];
     static TimerSlot s_timers[kMaxTimers];
 
-    static SemaphoreHandle_t poolMutex();
     static void releaseGpio(gpio_num_t pwm_gpio);
     static void releaseTimerLocked(size_t timer_idx);
 };
