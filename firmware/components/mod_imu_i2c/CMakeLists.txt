@@ -1,5 +1,6 @@
-set(imu_sources "src/sample_status.cpp" "src/module.cpp"
-    "src/bno055/state.cpp" "src/bno055/driver.cpp" "src/bno055/model.cpp")
+set(imu_sources "src/sample_status.cpp" "src/publisher.cpp" "src/module.cpp"
+    "src/bno055/state.cpp" "src/bno055/driver.cpp" "src/bno055/model.cpp"
+    "src/mpu6050/config.cpp")
 
 if(ESP_PLATFORM)
     idf_component_register(SRCS ${imu_sources}

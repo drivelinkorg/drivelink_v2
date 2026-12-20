@@ -1,10 +1,12 @@
 // imu.i2c's model setting and its address check (imu_i2c I2, D-3, D-27, D-28).
 #include "doctest.h"
+#include "diag_active.hpp"
 #include "fake_bus_master.hpp"
 #include "fake_imu_bus.hpp"
 #include "mod_bus/modules.hpp"
 #include "mod_imu_i2c/model.hpp"
 #include "mod_imu_i2c/modules.hpp"
+#include "mod_imu_i2c/publisher.hpp"
 #include "core/core.hpp"
 #include "core/persistence.hpp"
 #include "core_os/native_boot.hpp"
@@ -16,7 +18,9 @@
 #include "drivelink/protocol/gen/type_imu_i2c.hpp"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <memory>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -142,4 +146,80 @@ TEST_CASE("imu.i2c: the retired param ids stay out of the descriptor")
     CHECK(address->has_min);
     CHECK(address->min_bits == 40U);
     CHECK(address->max_bits == 105U);
+}
+
+namespace {
+// A model whose next read outcome the test sets (imu_i2c I3, step 2).
+struct StubModel final : mod_imu_i2c::Model {
+    mod_imu_i2c::ReadOutcome next;
+    float accel_x = 0;
+    mod_imu_i2c::TickInfo last_tick;
+    size_t sampleBytes() const override { return 15; }
+    bool addressValid(uint8_t) const override { return true; }
+    core_os::Err init(mod_imu_i2c::InitFailure &) override { return 0; }
+    bool sampling() const override { return true; }
+    mod_imu_i2c::ReadOutcome readSample(const mod_imu_i2c::TickInfo &tick, mod_imu_i2c::Sample &out) override
+    {
+        last_tick = tick;
+        out.accel[0] = accel_x;
+        return next;
+    }
+    uint16_t availability() const override { return 0xB0; }
+    core::Status runAction(uint16_t, const core::ActionArgs &, core::ActionOut &) override { return {}; }
+};
+} // namespace
+
+TEST_CASE("imu.i2c: the publisher keeps the sample on NoNewData and invalidates it on NotReady")
+{
+    ManualScheduling manual;
+    StubModel model;
+    mod_imu_i2c::State state;
+    mod_imu_i2c::SamplePublisher publisher;
+    publisher.setDivisors(1.0F);
+    const auto tick = [&] { publisher.tick(model, state, {1234, 10'000}, 0); };
+    const auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(2)); };
+
+    model.accel_x = 1.5F;
+    tick();
+    CHECK(model.last_tick.now_us == 1234);
+    CHECK(model.last_tick.period_us == 10'000U);
+    CHECK(state.status.valid);
+    CHECK(state.status.count == 1U);
+    CHECK(state.status.available == 0xB0);
+    CHECK(state.sample.accel[0] == doctest::Approx(1.5F));
+
+    // NoNewData: the last sample stays, valid and count unchanged, age advancing.
+    model.next = mod_imu_i2c::ReadOutcome::noNewData();
+    model.accel_x = 9.0F;
+    wait();
+    tick();
+    CHECK(state.status.valid);
+    CHECK(state.status.count == 1U);
+    CHECK(state.status.age_us > 0U);
+    CHECK(state.sample.accel[0] == doctest::Approx(1.5F));
+    const auto aged = state.status.age_us;
+    wait();
+    tick();
+    CHECK(state.status.age_us > aged);
+
+    // NotReady: valid false, no ReadFailed, the count kept.
+    model.next = mod_imu_i2c::ReadOutcome::notReady();
+    tick();
+    CHECK_FALSE(state.status.valid);
+    CHECK(state.status.count == 1U);
+    CHECK_FALSE(diag_active::active(codes::kReadFailed));
+    CHECK(state.sample.accel[0] == doctest::Approx(1.5F));
+
+    // Failed raises ReadFailed; the next fresh sample clears it.
+    model.next = mod_imu_i2c::ReadOutcome::failed(-1);
+    tick();
+    CHECK_FALSE(state.status.valid);
+    CHECK(diag_active::active(codes::kReadFailed));
+    model.next = mod_imu_i2c::ReadOutcome::fresh();
+    model.accel_x = 2.0F;
+    tick();
+    CHECK(state.status.valid);
+    CHECK(state.status.count == 2U);
+    CHECK(state.sample.accel[0] == doctest::Approx(2.0F));
+    CHECK_FALSE(diag_active::active(codes::kReadFailed));
 }

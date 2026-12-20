@@ -11,9 +11,10 @@ namespace codes = drivelink::protocol::defs::diag::codes::imu_i2c;
 constexpr uint32_t kInit = 3, kRestore = 4;
 }
 
-core_os::Err Bno055::init(uint32_t &stage)
+core_os::Err Bno055::init(InitFailure &failure)
 {
     // A retry after recovery reestablishes CONFIG first: a failed write may have reached the sensor.
+    auto &stage = failure.stage;
     stage = kInit;
     auto err = m_driver.init();
     if (err) { return err; }
@@ -26,11 +27,11 @@ core_os::Err Bno055::init(uint32_t &stage)
     return err;
 }
 
-core_os::Err Bno055::readSample(Sample &out)
+ReadOutcome Bno055::readSample(const TickInfo &, Sample &out)
 {
     const auto err = m_driver.readSample(out);
     m_state.actual_mode = m_driver.mode();
-    return err;
+    return ReadOutcome::fromErr(err);
 }
 
 core::Status Bno055::runAction(uint16_t id, const core::ActionArgs &in, core::ActionOut &out)
@@ -73,6 +74,7 @@ Model *makeModel(uint8_t model, uint8_t instance, mod_bus::RegisterDevice &devic
 {
     switch (static_cast<ModelId>(model)) {
     case ModelId::Bno055: return new bno055::Bno055(instance, device, state);
+    case ModelId::Mpu6050: break; // step 5
     }
     return nullptr;
 }

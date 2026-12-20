@@ -1,12 +1,8 @@
 #include "mod_imu_i2c/modules.hpp"
-#include "mod_imu_i2c/divisors.hpp"
 #include "mod_imu_i2c/model.hpp"
+#include "mod_imu_i2c/publisher.hpp"
 #include "mod_bus/i2c_register_client.hpp"
-#include "core_os/clock.hpp"
-#include "core_os/diag_sink.hpp"
 #include "drivelink/protocol/gen/type_imu_i2c.hpp"
-#include <array>
-#include <cmath>
 #include <memory>
 
 namespace mod_imu_i2c {
@@ -15,17 +11,6 @@ namespace {
 constexpr uint32_t kBus = 2;
 namespace defs = drivelink::protocol::defs;
 namespace d = defs::imu_i2c;
-namespace codes = defs::diag::codes::imu_i2c;
-
-// The live measurement divisors, in bind order (the temperature divisor is separate).
-constexpr std::array<AxisDivisorRow<Sample>, 5> kDivisors{{
-    {&Sample::gyro, {d::kCalibrationGyroScaleX, d::kCalibrationGyroScaleY, d::kCalibrationGyroScaleZ}},
-    {&Sample::accel, {d::kCalibrationAccelScaleX, d::kCalibrationAccelScaleY, d::kCalibrationAccelScaleZ}},
-    {&Sample::linear_accel, {d::kCalibrationLinearAccelScaleX, d::kCalibrationLinearAccelScaleY,
-                             d::kCalibrationLinearAccelScaleZ}},
-    {&Sample::gravity, {d::kCalibrationGravityScaleX, d::kCalibrationGravityScaleY, d::kCalibrationGravityScaleZ}},
-    {&Sample::mag, {d::kCalibrationMagScaleX, d::kCalibrationMagScaleY, d::kCalibrationMagScaleZ}},
-}};
 
 class Imu final : public core::Instance {
 public:
@@ -33,8 +18,7 @@ public:
         m_instance = ctx.instanceId();
         if (!m_state.bind(ctx) || !ctx.bindParam(d::kBus, &m_bus_ref) ||
             !ctx.bindParam(d::kAddress, &m_address) || !ctx.bindParam(d::kModel, &m_model_id) ||
-            !bindAxisDivisors(ctx, kDivisors, m_divisors) ||
-            !ctx.bindParam(d::kCalibrationTemperatureScale, &m_temperature_scale)) {
+            !m_publisher.bind(ctx)) {
             return false;
         }
         const auto model = static_cast<uint8_t>(m_model_id);
@@ -53,45 +37,33 @@ public:
             return false;
         }
         m_bus.bind(*bus, m_address);
+        InitFailure failure;
         const auto started = mod_bus::startRegisterClient(*bus, m_address, m_model->sampleBytes(), kBus,
-            [this](uint32_t &stage) { return m_model->init(stage); });
+            [this, &failure](uint32_t &stage) {
+                failure = {};
+                const auto err = m_model->init(failure);
+                stage = failure.stage;
+                return err;
+            });
         if (!started) {
             if (started.stage == kBus) { // a model's init never reports kBus
                 ctx.fail(kBus, started.err, m_address);
             } else {
-                ctx.fail(started.stage, started.err);
+                ctx.fail(started.stage, started.err, failure.arg1);
             }
             return false;
         }
         return true;
     }
-    void tick(const core::TickContext &) override {
-        auto &status = m_state.status;
-        const auto before = core_os::nowUs();
-        status.age(before);
-        if (!m_model->sampling()) { status.valid = false; status.available = 0; return; }
-        Sample sample;
-        const auto err = m_model->readSample(sample);
-        status.available = m_model->availability();
-        if (err) {
-            status.readFailed(core_os::nowUs(), codes::kReadFailed, m_instance);
-        } else {
-            const auto sample_us = SampleStatus::readMidpointUs(before, core_os::nowUs());
-            applyAxisDivisors(kDivisors, m_divisors, sample);
-            sample.temperature = static_cast<int32_t>(std::lround(
-                static_cast<float>(sample.temperature) / m_temperature_scale));
-            m_state.sample = sample;
-            status.publish(m_model->sampling(), status.available, sample_us);
-            SampleStatus::readSucceeded(codes::kReadFailed, m_instance);
-        }
+    void tick(const core::TickContext &t) override {
+        m_publisher.tick(*m_model, m_state, {t.now_us, t.period_us}, m_instance);
     }
     core::Status runAction(uint16_t id, const core::ActionArgs &in, core::ActionOut &out) override {
         return m_model->runAction(id, in, out);
     }
 private:
     State m_state;
-    std::array<AxisDivisors, kDivisors.size()> m_divisors{};
-    float m_temperature_scale{};
+    SamplePublisher m_publisher;
     uint32_t m_bus_ref = 0;
     uint8_t m_instance = 255;
     uint8_t m_address = 0;
