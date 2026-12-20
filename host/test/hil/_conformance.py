@@ -79,7 +79,7 @@ ACTION_POLICY: dict[tuple[str, str], Run | Skip] = {
     ('imu.mock', 'sample'): Run(),
     ('imu.mock', 'reset'): Run(),
     ('imu.mock', 'calibration_apply'): Run(),
-    ('imu.bno055', 'calibration_apply'): Skip('writes calibration to the sensor; full IMU checks are Phase D2'),
+    ('imu.i2c', 'calibration_apply'): Skip('writes calibration to the sensor; full IMU checks are Phase D2'),
 }
 
 # Catalog for the real targets. Describe only reports registered types, so check
@@ -88,7 +88,7 @@ MODULE_CATALOG = frozenset({
     'actuator.aux_pwm_dir', 'actuator.aux_servo_pwm', 'actuator.mock', 'actuator.pwm_dir',
     'actuator.servo_pwm', 'bus.i2c', 'bus.sim', 'bus.spi', 'controller.aux_cascade_pid',
     'controller.cascade_pid', 'feedback.aux_quadrature', 'feedback.mock', 'feedback.quadrature',
-    'fusion.mock', 'imu.bno055', 'imu.mock', 'link.aux',
+    'fusion.mock', 'imu.i2c', 'imu.mock', 'link.aux',
 })
 
 # Pinless types every target registers; guards against discovery itself shrinking.
@@ -101,7 +101,7 @@ CORE_PINLESS_TYPES = frozenset({
 HARDWARE_TARGETS = frozenset({'bench', 'h723'})
 
 EXPECTED_UNREGISTERED: dict[str, frozenset[str]] = {
-    'vdev': frozenset({'actuator.pwm_dir', 'feedback.quadrature', 'bus.spi', 'bus.i2c', 'imu.bno055'}),
+    'vdev': frozenset({'actuator.pwm_dir', 'feedback.quadrature', 'bus.spi', 'bus.i2c', 'imu.i2c'}),
     'bench': frozenset({'bus.sim'}),
     'h723': frozenset({'bus.sim'}),
 }
@@ -120,8 +120,8 @@ def staged_unit(type_name: str, item: dict) -> int:
     return UNIT_OVERRIDES.get((type_name, item['name']), 0)
 
 BENCH_EXCLUSIONS: dict[str, str] = {
-    'imu.bno055': (
-        'requires a physical BNO055 sensor on I2C (start() fails InitFailed without hardware; '
+    'imu.i2c': (
+        'requires a physical sensor on I2C, such as a BNO055 (start() fails InitFailed without hardware; '
         'missing-sensor path covered by test_imu_missing_sensor, full IMU in Phase D2)'
     ),
     'link.aux': 'requires an aux bus peer (aux-pair / Phase E); covered on vdev via bus.sim',

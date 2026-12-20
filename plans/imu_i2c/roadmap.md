@@ -67,6 +67,10 @@ automation and code duplication roadmaps.
   model-aware (D-20).
 - `host/test/imu_smoke.py`, the hardware checklist rows and the
   READMEs that name the type are updated.
+- Also (D-27 to D-30): the `Model` interface with the BNO055 as its
+  first implementation, `address` widened to 40–105 with a per-model
+  check, the calibration file writing `imu.i2c` and accepting legacy
+  `imu.bno055` files, and no version bump beyond the descriptor hash.
 
 **Size:** about 800–1200 lines, mostly renames across firmware, host and
 docs.
@@ -76,6 +80,8 @@ docs.
 **Gate:**
 - `ci:full` (wire change).
 - Part 2: bare-board `test_imu`, and `test_conformance` on both MCUs.
+
+**Plan:** [phase-i2.md](phase-i2.md).
 
 **Notes from earlier phases:**
 - From I1 (D-26): remove the `mod_imu_bno055::Bus` alias and point the
@@ -95,8 +101,9 @@ docs.
 
 **Scope:**
 - The `mpu6050` model value and its items: ranges, DLPF, divider, bias and
-  offsets, the address range, and `available` bit 9 reserved for I6
-  (design §2).
+  offsets, 0x68 and 0x69 in the model's address check (I2 widened the
+  range, D-28), and `available` bit 9 reserved for I6 (design §2).
+- A second `Model` implementation beside the BNO055 (D-27).
 - The new `WrongModel` Detail (D-4), in firmware, host, docs and the Python
   HIL reference.
 - The pure driver:
@@ -133,6 +140,20 @@ split the ROS change (D-25) into its own sub-phase.
 **Notes from earlier phases:**
 - From I0: confirm the breakout's pins and its WHO_AM_I value before Part 2.
   Verify the datasheet facts in design §7.
+- From I2 (D-27, D-28): add `mpu6050` to `model` in `imu.i2c.yaml`, to
+  `ModelId` and to `makeModel`, put the model in `mod_imu_i2c/mpu6050/`
+  ([mod_imu_i2c README](../../firmware/components/mod_imu_i2c/README.md),
+  Adding a model), and make its `addressValid` accept 0x68 and 0x69. The
+  `address` description names only the BNO055's addresses: add the
+  MPU6050's. `sampling()` is the model's "the tick reads" check (BNO055:
+  not in CONFIG). `Sample` and `State` are the BNO055's types; the MPU6050
+  fills `accel`, `gyro` and `temperature` and leaves the rest at their
+  defaults, or I3 moves them out of `bno055/`.
+- From I2 (D-20): the GUI panel reads `model` from the Layout params rows,
+  which the Params filter can hide; a hidden row reads as `bno055`. Before an
+  `mpu6050` instance can be shown, read the model from a source the filter
+  doesn't touch (the layout node or live descriptors) so the panel never
+  shows BNO055 content for it.
 
 ---
 

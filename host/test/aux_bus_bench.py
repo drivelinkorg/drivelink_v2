@@ -22,7 +22,7 @@ LAYOUTS = (
 )
 
 
-# The H723 bare case (M11): imu.bno055 on the I2C harness pins with no sensor fitted.
+# The H723 bare case (M11): imu.i2c (model bno055) on the I2C harness pins with no sensor fitted.
 IMU = 0x30
 INIT_FAILED = 1
 BNO055_ADDRESS = 0x28
@@ -114,13 +114,13 @@ def imu_missing(cli, loop, i2c):
     cli.reboot()
     states = {(row['type'], row['instance']): row['state'] for row in cli('instances')}
     assert states.get((I2C, bus)) == 0, ('bus.i2c did not start', states)
-    assert states.get((IMU, instance)) not in (None, 0), ('imu.bno055 started with no sensor', states)
+    assert states.get((IMU, instance)) not in (None, 0), ('imu.i2c started with no sensor', states)
     entry = next((row for row in cli('diag-entries')
                   if (row['source'], row['code'], row['instance']) == (IMU, INIT_FAILED, instance)), None)
     assert entry is not None and entry['count'] > 0, ('expected InitFailed', cli('diag-entries'))
     assert cli('arm', code=5)['detail'] != 0
     assert cli('status')['arm_state'] == 0
-    print('PASS bus.i2c running, imu.bno055 missing sensor: InitFailed, ARM refused', flush=True)
+    print('PASS bus.i2c running, imu.i2c missing sensor: InitFailed, ARM refused', flush=True)
     return {'bus': bus, 'instance': instance, 'state': states[(IMU, instance)], 'init_failed': entry}
 
 
@@ -166,7 +166,7 @@ def run(cli, report, recovery_file, *, observe_stacks=None, pins=None, main='s3'
     types = {item['type']: item['name'] for item in cli('types')}
     required = [(SPI, 'bus.spi'), (I2C, 'bus.i2c'), (LINK, 'link.aux'), (SERVO, 'actuator.aux_servo_pwm')]
     if h723:
-        required.append((IMU, 'imu.bno055'))
+        required.append((IMU, 'imu.i2c'))
     assert all(types.get(type_id) == name for type_id, name in required), types
     loops = {realtime: next((loop['id'] for loop in info['loops'] if loop['realtime'] == realtime), None)
              for realtime in (True, False)}

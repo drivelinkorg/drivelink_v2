@@ -167,13 +167,13 @@ armed (the node learns the arm state from `onArmTransition`).
 - A node's `node_id` is the index of its CS slot.
 
 **`bus.i2c`** — one I2C master, a general bus. `realtime: forbidden` (blocking
-transfers, as `imu.bno055` already does; see `mod_imu_bno055/README.md`).
+transfers, as `imu.i2c` already does; see `mod_imu_i2c/README.md`).
 
 - **Params:** `unit`, `sda`, `scl`, optional `boot0`, `clock_hz` (default
   400 kHz), the transfer timeout, all `reboot_required` except the timeout.
 - A node's `node_id` is its 7-bit address (0x08–0x77, never the ROM
   bootloader's address, §8).
-- `imu.bno055` uses the same controller, clock and timeout through its
+- `imu.i2c` uses the same controller, clock and timeout through its
   same-loop `bus` ref. The bus gives it synchronous register reads and
   writes. Address claims are shared between sensors and aux nodes, while
   malformed-frame reply checks apply to aux nodes.
@@ -300,7 +300,7 @@ so transfers continue while flash writes stall the cores. An interrupt
 transaction costs about 26 µs of overhead. The device is used only from the
 loop task in normal operation; aux updates hand it over while disarmed (§8).
 
-**ESP-IDF I2C master** (`i2c_master`, as `mod_imu_bno055` uses it): one
+**ESP-IDF I2C master** (`i2c_master`, as `mod_imu_i2c` uses it): one
 `i2c_master_transmit_receive` per exchange (write, repeated start, read), with
 the same bounded-timeout rule as the IMU.
 
@@ -674,7 +674,7 @@ so identical boards can share one bus without separate builds. DriveLink's
   which rounds down to 10 ms ticks, so a timeout under two ticks expires
   anywhere from 0 to 10 ms early: Phase 2 saw failed transfers and 2–4 ms
   stalls that changed from boot to boot. `bus.i2c` passes at least two ticks
-  (`msToTicksCeil(timeout) + 1`, as `imu.bno055` does).
+  (`msToTicksCeil(timeout) + 1`, as `imu.i2c` does).
 - **Stuck bus:** DriveLink's transfers are bounded by the bus timeout. When
   SDA or SCL stays low, `bus.i2c` closes the driver, retains the port claim and
   uses open-drain GPIO to clock up to nine SCL pulses and issue STOP if the

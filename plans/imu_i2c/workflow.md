@@ -18,14 +18,13 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
 
 - [design.md](design.md), all of it, in every phase.
 - The IMU contract [docs/protocol/imu.md](../../docs/protocol/imu.md), the
-  [IMU module README](../../firmware/components/mod_imu_bno055/README.md)
-  (its path moves in I2) and the
+  [IMU module README](../../firmware/components/mod_imu_i2c/README.md) and the
   [bus modules README](../../firmware/components/mod_bus/README.md).
 - For I2 and I3 (wire changes):
   [docs/protocol/definitions.md](../../docs/protocol/definitions.md) and
   the Python HIL reference rule in [protocol/CLAUDE.md](../../protocol/CLAUDE.md).
 - For I2, I4, I5 and I8: [host/gui/CLAUDE.md](../../host/gui/CLAUDE.md) and
-  the [calibration panel README](../../host/gui/modules/imu.bno055/README.md).
+  the [calibration panel README](../../host/gui/modules/imu.i2c/README.md).
 - For I6: [vendor/README.md](../../vendor/README.md) and the notices rule in
   [firmware/CLAUDE.md](../../firmware/CLAUDE.md).
 

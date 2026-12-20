@@ -256,7 +256,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
   installed firmware never reached cyclic and restored the saved layout.
 - **Run.** Verify the sensor by itself on `bus.i2c` using F6. Then, under
   the bench lock and with the motor and driver supply off, use one
-  `bus.i2c` for `link.aux` and `imu.bno055` on the same non-real-time
+  `bus.i2c` for `link.aux` and `imu.i2c` (model `bno055`) on the same non-real-time
   loop. Use distinct addresses and the clock the aux image expects. Follow
   the [bench rules](../docs/bench.md#hil-pin-approval).
 - **Pass.** Record fresh finite IMU samples, advancing aux good-cycle
@@ -273,7 +273,7 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
 
 ### GUI calibration and orientation (H2f)
 
-- **Run.** In PowerShell, substitute the binary path and hardware-specific values. Use normal firmware and the real `imu.bno055` on the sensor loop in NDOF with no unsaved changes. Substitute its ref if different from `48:0`. The dry run passed on vdev with a calibrated `imu.mock` (`_IMU=114:0`, `_CAL_WAIT=30`).
+- **Run.** In PowerShell, substitute the binary path and hardware-specific values. Use normal firmware and the real `imu.i2c` (model `bno055`) on the sensor loop in NDOF with no unsaved changes. Substitute its ref if different from `48:0`. The dry run passed on vdev with a calibrated `imu.mock` (`_IMU=114:0`, `_CAL_WAIT=30`).
 
    ```powershell
    $env:DRIVELINK_GUI_BENCH_ENDPOINT = 'serial://COM3'
@@ -575,6 +575,21 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-20, `imu_i2c` Phase I2 Part 2 (`imu_i2c-phase-i2`, `9a0fa52f`,
+merged with `origin/main` at `15eb471d`) left both boards bare, unloaded, and
+disarmed on their `1000/100 Hz` loops-only layout (`control`, `sensor`, `0`
+errors/overruns):
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): restored to normal
+  `esp32s3-r8-xip` (`0.3.2+g9a0fa52`, ELF
+  `6bef900860c2c4ae8ad70b869281a0989748bc5d459485775d7cb3de3cb92fd3`, slot `0`,
+  `bench-crash` refused); type `48` verified as `imu.i2c` (`78` items, `model`
+  id `102`, `address` `40–105`, retired ids `1, 2, 4, 5, 7` absent).
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g9a0fa52`, build `1837c1d94418b8fe`, slot `0`, USB CDC
+  link, `descriptor_hash 602931357`).
+- S3 aux devkit (`5B5E080134`), Pico 2 fixture and F411 were absent. See the
+  [hardware log](hardware-log.md).
 
 On 2026-12-20, `aux_controller` Phase 9b Part 2 (`aux_controller-phase-9b`,
 `52446f72`) left both boards disconnected, unloaded, and disarmed on their

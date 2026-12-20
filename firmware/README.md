@@ -27,7 +27,7 @@ Adding a target is documented in [docs/adding-a-target.md](../docs/adding-a-targ
 | [pid](components/pid/README.md) | Header-only PID kernel used by the controller. |
 | [cascade](components/cascade/README.md) | Cascade control logic of `controller.cascade_pid`, shared with the aux controller. |
 | [velocity_estimator](components/velocity_estimator/README.md) | Encoder velocity estimator, shared with the aux controller. |
-| [mod_imu_bno055](components/mod_imu_bno055/README.md) | BNO055 sensor integration and calibration. |
+| [mod_imu_i2c](components/mod_imu_i2c/README.md) | I2C IMU (`imu.i2c`) with one driver per sensor model: the BNO055 and its calibration. |
 | [mod_mock](components/mod_mock/README.md) | Mock module types shared with the virtual device. |
 
 ## Configuration

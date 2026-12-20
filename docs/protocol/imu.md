@@ -1,27 +1,45 @@
 # IMU modules (F6)
 
-`imu.bno055` (type `0x30`) runs in a non-real-time loop, normally the factory
+`imu.i2c` (type `0x30`) is an I2C IMU whose `model` param selects the sensor
+(see [Models](#models)). It runs in a non-real-time loop, normally the factory
 sensor loop at 100 Hz. `imu.mock` (`0x72`) provides the same calibration and
 signal contract on vdev and the bare board. Discover items through the ordinary
-core describe family; the generated [BNO055](types/imu.bno055.md) and
+core describe family; the generated [`imu.i2c`](types/imu.i2c.md) and
 [mock](types/imu.mock.md) tables hold their IDs. IMU diagnostic records use the
 portable category and raw code from [diag v4](diag.md).
+
+## Models
+
+`model` (param `0x66`, an enum, `reboot_required`) selects the sensor driver
+and which items apply. Its only value is `bno055` (0, the default); the
+MPU6050 joins as `mpu6050` in imu_i2c I3. Every item exists for every model,
+and its description names the model it applies to. The BNO055 sections below
+apply to model `bno055`. Type 48 was `imu.bno055` until imu_i2c I2: its id and
+every item id are kept, so saved layouts keep their IMU instances, calibration
+and divisors. Param ids 1, 2, 4, 5 and 7 are retired and never reused.
 
 ## Configuration and signals
 
 The real type needs a [`bus.i2c`](types/bus.i2c.md) instance on its loop.
-Set the IMU's `bus` ref and its sensor address, `0x28` (default) or `0x29`.
+Set the IMU's `bus` ref and its sensor address. `address` takes 0x28–0x69,
+and `start()` accepts only the model's addresses, before any bus access: the
+BNO055 answers at `0x28` (default) or `0x29`. Another address fails startup
+with `InitFailed` at stage 2 with the address in arg1.
 Set SDA, SCL, the I2C unit, the clock and the transfer timeout on the bus.
 Auxes and IMUs on one bus use distinct 7-bit addresses. Layout validation
 rejects references to another loop or a bus type other than `bus.i2c`.
 An unset ref, a duplicate address or a missing sensor fails startup with
-`imu_bno055.InitFailed` and prevents ARM. Use the mock on vdev.
+`imu_i2c.InitFailed` and prevents ARM: stage 2 the bus reference, the address
+claim or an address the model doesn't accept; 3 BNO055 identity and config; 4
+BNO055 calibration restore. Use the mock on vdev.
 
 To upgrade a saved layout with an IMU, keep the IMU instance and add or
 select a `bus.i2c` on its loop. If adding a bus, enter the previous SDA/SCL
 pins, unit, clock and timeout there. Assign the bus in the IMU's Wiring
 settings, save and reboot. The IMU's address, startup mode, calibration
 profile and measurement divisors stay on the existing instance.
+
+The rest of this page describes model `bno055`.
 
 `startup_mode` persists and requires SAVE/reboot. Modes are 0 CONFIG, 1 ACCONLY,
 2 MAGONLY, 3 GYROONLY, 4 ACCMAG, 5 ACCGYRO, 6 MAGGYRO, 7 AMG, 8 IMU, 9 COMPASS,
@@ -73,8 +91,8 @@ for initialization readiness with bounded polling; internal errors fail them.
 
 ## Measurement scaling
 
-Each `imu.bno055` instance has live, persistent `f32` divisors for its
-published measurements. The board divides decoded values before publishing.
+Each `imu.i2c` instance has live, persistent `f32` divisors for its
+published measurements, whatever its model. The board divides decoded values before publishing.
 Euler angles and quaternions continue to report the BNO055's fused orientation.
 
 | Parameters | Published measurements |
@@ -127,7 +145,9 @@ Wrong versions, lengths, flags or negative radii are rejected before mutation.
 The GUI's calibration panel keeps profiles on the PC in a versioned JSON file
 of the decoded fields with provenance (device, instance, levels at read
 time); the format is in
-[host/gui/modules/imu.bno055/README.md](../../host/gui/modules/imu.bno055/README.md).
+[host/gui/modules/imu.i2c/README.md](../../host/gui/modules/imu.i2c/README.md).
+The file names the type and model `bno055`; a file written before imu_i2c I2
+(`"type": "imu.bno055"`) still imports into an `imu.i2c` instance.
 
 `calibration.valid` records blob presence. Physical calibration quality is
 reported by the four calibration-status levels. The BNO055 profile should be

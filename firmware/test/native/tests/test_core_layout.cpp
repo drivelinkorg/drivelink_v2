@@ -19,7 +19,7 @@
 #include "drivelink/protocol/gen/type_bus_sim.hpp"
 #include "drivelink/protocol/gen/type_bus_spi.hpp"
 #include "drivelink/protocol/gen/type_feedback_quadrature.hpp"
-#include "drivelink/protocol/gen/type_imu_bno055.hpp"
+#include "drivelink/protocol/gen/type_imu_i2c.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
@@ -591,10 +591,10 @@ TEST_CASE("Layout validation: the WeAct refuses SPI6, which only BDMA serves (M1
     CHECK(detailsOn(weact, {makeSpi(6, pa5, pa7, pa6)}) == V{Detail::InvalidUnit});
 }
 
-TEST_CASE("Layout validation: imu.bno055 references the WeAct I2C bus and claims no pins")
+TEST_CASE("Layout validation: imu.i2c references the WeAct I2C bus and claims no pins")
 {
     namespace i2c = pd::bus_i2c;
-    namespace imu = pd::imu_bno055;
+    namespace imu = pd::imu_i2c;
     namespace sim = pd::bus_sim;
     const hw::Board &weact = hw::kBoardWeactMiniStm32h723;
     using V = std::vector<Detail>;

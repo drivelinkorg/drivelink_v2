@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "common_hash": 1108838990,
+  "common_hash": 3439957886,
   "types": [
     {
       "id": 0,
@@ -2693,11 +2693,11 @@
     },
     {
       "id": 48,
-      "name": "imu.bno055",
+      "name": "imu.i2c",
       "loops": [
         "non_realtime"
       ],
-      "hash": 1557699954,
+      "hash": 687938252,
       "items": [
         {
           "id": 3,
@@ -2713,7 +2713,7 @@
           "values": [],
           "default_bits": 40,
           "min_bits": 40,
-          "max_bits": 41
+          "max_bits": 105
         },
         {
           "id": 6,
@@ -3310,6 +3310,25 @@
           "default_bits": 1065353216,
           "min_bits": 1036831949,
           "max_bits": 1092616192
+        },
+        {
+          "id": 102,
+          "name": "model",
+          "kind": "param",
+          "type": "enum",
+          "flags": [
+            "reboot_required",
+            "persist"
+          ],
+          "unit": "",
+          "ref": null,
+          "values": [
+            {
+              "name": "bno055",
+              "value": 0
+            }
+          ],
+          "default_bits": 0
         },
         {
           "id": 256,

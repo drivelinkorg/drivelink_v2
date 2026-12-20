@@ -1,9 +1,9 @@
 #pragma once
-#include "mod_imu_bno055/bus.hpp"
+#include "mod_bus/i2c_register_client.hpp"
 #include <array>
 namespace fake_imu_bus {
 struct Transfer { bool write; uint8_t reg; size_t length; uint64_t at_ms; };
-struct Device final : mod_imu_bno055::Bus {
+struct Device final : mod_bus::RegisterDevice {
     std::array<uint8_t,128> regs{};
     std::array<Transfer,512> trace{};
     size_t transfers = 0;
