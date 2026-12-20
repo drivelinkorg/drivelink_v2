@@ -576,6 +576,21 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-20, `imu_i2c` Phase I2 Part 2 (`imu_i2c-phase-i2`, `9a0fa52f`,
+merged with `origin/main` at `15eb471d`) left both boards bare, unloaded, and
+disarmed on their `1000/100 Hz` loops-only layout (`control`, `sensor`, `0`
+errors/overruns):
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): restored to normal
+  `esp32s3-r8-xip` (`0.3.2+g9a0fa52`, ELF
+  `6bef900860c2c4ae8ad70b869281a0989748bc5d459485775d7cb3de3cb92fd3`, slot `0`,
+  `bench-crash` refused); type `48` verified as `imu.i2c` (`78` items, `model`
+  id `102`, `address` `40–105`, retired ids `1, 2, 4, 5, 7` absent).
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g9a0fa52`, build `1837c1d94418b8fe`, slot `0`, USB CDC
+  link, `descriptor_hash 602931357`).
+- S3 aux devkit (`5B5E080134`), Pico 2 fixture and F411 were absent. See the
+  [hardware log](hardware-log.md).
+
 On 2026-12-20, `aux_controller` Phase 9b Part 2 (`aux_controller-phase-9b`,
 `52446f72`) left both boards disconnected, unloaded, and disarmed on their
 `1000/100 Hz` loops-only layout (`control`, `sensor`, `0` errors/overruns):
