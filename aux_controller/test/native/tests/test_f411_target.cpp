@@ -1,5 +1,5 @@
 // The F411 aux target's pure parts: the clock plan's checks, the ROM DFU
-// serial the console prints, and the board files against aux_common's
+// serial the console prints, the session id's noise mix, and the board files against aux_common's
 // checks, the generated F411 aux boards and the STM32 TIM driver's limits.
 
 #include <algorithm>
@@ -11,6 +11,7 @@
 
 #include "aux_f411/clock_plan.hpp"
 #include "aux_f411/dfu_serial.hpp"
+#include "aux_f411/session_seed.hpp"
 #include "aux_test/fake_hal.hpp"
 #include "aux_test/test_boards.hpp"
 #include "boards/blackpill.hpp"
@@ -213,4 +214,40 @@ TEST_CASE("F411 boards: the limits are what the STM32 TIM driver serves at 96 MH
     CHECK(stm32_tim::timeBaseFor(timer_hz, limits.servo_freq_max_hz, 0xFFFF).has_value());
     CHECK(limits.control_min_hz == 125);
     CHECK(limits.control_max_hz == 1000);
+}
+
+TEST_CASE("F411 session id: every noise source and the UID change it; never 0, never the last one")
+{
+    using aux_f411::SessionNoise;
+    const std::array<uint16_t, 8> adc{0x3A1, 0x3A3, 0x3A0, 0x3A2, 0x5F1, 0x5F0, 0x5F2, 0x5F1};
+    const std::array<uint8_t, 12> uid{0x4A, 0x00, 0x26, 0x00, 0x0C, 0x51, 0x34, 0x35, 0x30, 0x37, 0x34, 0x35};
+    const SessionNoise base{adc, 123456U, 789U, uid};
+    const uint32_t h = aux_f411::mixSessionNoise(base);
+    CHECK(h == aux_f411::mixSessionNoise(base)); // deterministic
+
+    // One ADC LSB, one clock cycle, one microsecond or one UID bit: a
+    // different hash, in both 16-bit halves.
+    auto adc2 = adc;
+    adc2[3] ^= 1U;
+    auto uid2 = uid;
+    uid2[11] ^= 1U;
+    const std::array changed{
+        aux_f411::mixSessionNoise({adc2, 123456U, 789U, uid}),
+        aux_f411::mixSessionNoise({adc, 123457U, 789U, uid}),
+        aux_f411::mixSessionNoise({adc, 123456U, 790U, uid}),
+        aux_f411::mixSessionNoise({adc, 123456U, 789U, uid2}),
+    };
+    for (const uint32_t c : changed) {
+        CHECK(c != h);
+        CHECK((c & 0xFFFFU) != (h & 0xFFFFU));
+        CHECK((c >> 16U) != (h >> 16U));
+    }
+
+    // The id itself: never 0 and never the previous boot's.
+    const uint16_t id = aux_f411::sessionId(0, base);
+    CHECK(id != 0U);
+    CHECK(aux_f411::sessionId(id, base) != id);
+    // The previous id counts only behind its magic (garbage after power-on).
+    CHECK(aux_f411::previousSession(aux_f411::kSessionMagic, 0x1234U) == 0x1234U);
+    CHECK(aux_f411::previousSession(0xDEADBEEFU, 0x1234U) == 0U);
 }

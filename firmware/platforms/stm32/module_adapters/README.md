@@ -11,8 +11,8 @@ These backends implement the pin module seams on the STM32 TIM driver
   (high-Z) when closed. A pin outside the MCU's table gives `kErrInvalidArg`.
 
 The H723 registers `actuator.pwm_dir`, `feedback.quadrature` and
-`actuator.servo_pwm` on them. The F411 skeleton builds the library with the
-F4 family's files (`aux-f411`) but links none of it yet.
+`actuator.servo_pwm` on them. The F411 aux links them under the runtime's
+seam `Hal` (`aux_controller/runtime/`, Phase 9c), reserving TIM5.
 
 A layout's `unit` names the timer (TIMn). The backend looks up each pin's
 channel and alternate function on that timer in the MCU's `hwcaps` pin table

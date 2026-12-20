@@ -1,14 +1,19 @@
-// The F411 skeleton's entry point: clocks, the TIM5 microsecond clock and
-// timer service, the IWDG, the FreeRTOS scheduler and the shared USB CDC,
-// with one console task that prints the identity line and a heartbeat and
-// blinks the PC13 LED. The console task feeds the IWDG, so a task that hangs
-// the scheduler (or the bench `hang` image) resets the board. No pin but the
-// LED and USB (PA11, PA12) is touched.
+// The F411 aux controller (README.md): the SPI board file, the runtime's seam
+// Hal over the F411 BoardIo, aux_common's LinkSlave, the SPI2 slave
+// transport, and the runtime's link and stats tasks, beside the 9a console
+// (identity and heartbeat lines on the USB CDC, the PC13 LED).
+//
+// At boot every channel pin is as at reset and the driver enable (PA10) is
+// driven low; nothing drives an output before DriveLink's CONFIGURE, START
+// and a command. The link task feeds the IWDG once it runs; until then (and
+// in an image whose link does not start) the console task does, so a hung
+// link task resets the board within about a second.
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
+#include <cstdio>
 #include <span>
 
 #include "FreeRTOS.h"
@@ -16,16 +21,28 @@
 
 #include "aux_f411/clock_plan.hpp"
 #include "aux_f411/dfu_serial.hpp"
+#include "aux_f411/session_seed.hpp"
+#include "boards/blackpill.hpp"
 #include "clocks.hpp"
 #include "core_os/clock.hpp"
 #include "core_os/device_identity.hpp"
+#include "drivelink/aux_common/identity.hpp"
+#include "drivelink/aux_runtime/link_runner.hpp"
+#include "drivelink/aux_runtime/seam_hal.hpp"
+#include "drivelink/aux_runtime/stats_task.hpp"
+#include "drivelink/aux_runtime/stm32_adapters.hpp"
 #include "drivelink/link.hpp"
+#include "f411_board_io.hpp"
+#include "session_noise.hpp"
+#include "spi_transport.hpp"
 #include "stm32_core_os/clock.hpp"
 #include "stm32_core_os/priorities.hpp"
 #include "stm32_core_os/timer_service.hpp"
 #include "stm32_device.h"
 #include "stm32_gpio/gpio.hpp"
 #include "stm32_iwdg/iwdg.hpp"
+#include "stm32_module_adapters/adapters.hpp"
+#include "stm32_tim/timer.hpp"
 #include "stm32_usb/usb_cdc.hpp"
 #include "tusb.h"
 
@@ -37,13 +54,19 @@ alignas(8) uint8_t ucHeap[configTOTAL_HEAP_SIZE];
 
 namespace {
 
+namespace ac = drivelink::aux_common;
+namespace ar = drivelink::aux_runtime;
+namespace link = drivelink::protocol::aux_link;
+namespace hw = drivelink::hwcaps;
+
 /// The Black Pill's user LED: PC13, lit when driven low (WeAct schematic).
 constexpr stm32_gpio::Pin kLed{2, 13};
 constexpr bool kLedOn = false;
 
 /// The IWDG's timeout at the fastest LSI the datasheet allows (DS10314 fLSI
 /// max 47 kHz): the real timeout is 1 s or longer (about 2.8 s at the
-/// slowest, 17 kHz). The console task feeds it every 250 ms.
+/// slowest, 17 kHz). The link task feeds it on every wake (1 kHz); the
+/// console task every 250 ms while the link task doesn't.
 constexpr uint32_t kIwdgTimeoutMs = 1000u;
 constexpr uint32_t kLsiMaxHz = 47'000u;
 constexpr auto kIwdgSetting = stm32_iwdg::settingFor(kIwdgTimeoutMs, kLsiMaxHz);
@@ -51,9 +74,68 @@ static_assert(kIwdgSetting.has_value());
 
 constexpr uint32_t kTickMs = 250u;
 constexpr uint32_t kTicksPerHeartbeat = 4u; // one line a second
-constexpr uint32_t kConsoleStackBytes = 2048u;
-/// The bench `hang` image stops feeding the IWDG after this many heartbeats.
+/// snprintf for the boot line and the 9a lines; 2 KiB left about 1.3 KiB
+/// free in 9a without the boot line.
+constexpr uint32_t kConsoleStackBytes = 3072u;
+/// The bench `hang` image stops feeding the IWDG after this many heartbeats
+/// and starts no link.
 [[maybe_unused]] constexpr uint32_t kHangAfterHeartbeats = 3u;
+
+/// The link task (aux_runtime::LinkRunner):
+/// - stack: LinkSlave's frame handling and the Hal's channel opens at START
+///   run on it; 6 KiB as on the S3 (where 4 KiB closed-loop START left
+///   about 1.5 KiB), checked in the stats line (`stack_free link=`).
+/// - priority: the H723's link priority (25), below USB (26) and the timer
+///   service (30), above everything else here, so an exchange is serviced
+///   before the next one.
+/// - poll: 1 kHz, the watchdog and reversal resolution between exchanges;
+///   the TIM5 timer service's periodic floor is 500 µs.
+constexpr ar::LinkRunner::Config kLinkConfig{
+    .stack_bytes = 6144, .priority = stm32_core_os::priority::kLink, .poll_hz = 1000, .core_id = 0};
+/// The stats task: every 5 s, vsnprintf with many arguments (4 KiB as on
+/// the S3), at the console's priority.
+constexpr ar::StatsTask::Config kStatsConfig{
+    .period_ms = 5000, .stack_bytes = 4096, .priority = stm32_core_os::priority::kMain, .core_id = 0};
+/// ADC conversions hashed into the session id (D-13).
+constexpr size_t kNoiseSamples = 16;
+
+// The last boot's session id, kept across NRST, IWDG and software resets in
+// SRAM the startup code doesn't clear (garbage after power-on: the magic
+// tells).
+__attribute__((section(".noinit"))) uint32_t s_session_magic;
+__attribute__((section(".noinit"))) uint32_t s_last_session;
+/// DWT cycles from reset through the crystal and PLL start-up.
+uint32_t s_clock_cycles = 0;
+
+const aux_f411::F411Board &board()
+{
+    static const aux_f411::F411Board b = aux_f411::blackpill::blackpillSpi();
+    return b;
+}
+
+ar::stm32::CdcLineSink &sink()
+{
+    static ar::stm32::CdcLineSink s;
+    return s;
+}
+
+aux_f411::F411BoardIo &boardIo()
+{
+    static aux_f411::F411BoardIo io(board(), sink());
+    return io;
+}
+
+ar::stm32::IwdgTaskWatchdog &watchdog()
+{
+    static ar::stm32::IwdgTaskWatchdog w;
+    return w;
+}
+
+ar::stm32::Stm32RunnerLog &runnerLog()
+{
+    static ar::stm32::Stm32RunnerLog log(sink());
+    return log;
+}
 
 template <std::size_t N>
 class Line {
@@ -97,14 +179,23 @@ private:
     std::size_t m_len = 0;
 };
 
-std::span<const uint8_t> identityLine(Line<160>& line) noexcept
+std::array<uint8_t, aux_f411::kUidBytes> uidBytes()
 {
     const auto& id = core_os::deviceIdentity();
     std::array<uint8_t, aux_f411::kUidBytes> uid{};
+    for (std::size_t i = 0; i < uid.size(); ++i) {
+        uid[i] = id.id[i];
+    }
+    return uid;
+}
+
+std::span<const uint8_t> identityLine(Line<160>& line) noexcept
+{
+    const auto& id = core_os::deviceIdentity();
+    const auto uid = uidBytes();
     std::array<char, 2 * aux_f411::kUidBytes + 1> uid_hex{};
     constexpr char hex[] = "0123456789abcdef";
     for (std::size_t i = 0; i < uid.size(); ++i) {
-        uid[i] = id.id[i];
         uid_hex[2 * i] = hex[uid[i] >> 4];
         uid_hex[2 * i + 1] = hex[uid[i] & 15];
     }
@@ -138,15 +229,154 @@ std::span<const uint8_t> heartbeatLine(Line<160>& line) noexcept
     return line.end();
 }
 
+/// What the boot line prints (set once the link is up, or why not).
+struct BootState {
+    bool link_started = false;
+    const char *link_note = "not started";
+    uint8_t node_id = 0;
+    uint8_t straps = 0;
+    uint16_t session_id = 0;
+    ac::SlaveIdentity identity;
+};
+
+BootState &bootState()
+{
+    static BootState s;
+    return s;
+}
+
+std::span<const uint8_t> bootLine(std::array<char, 200> &buf)
+{
+    const BootState &s = bootState();
+    const aux_f411::F411Board &b = board();
+    const bool spi = b.board.transport == link::Transport::Spi;
+    const int n = std::snprintf(buf.data(), buf.size() - 2U,
+                                "aux boot board=%s transport=%s node_id=0x%02x straps=0x%x session=0x%04x "
+                                "version=%u.%u.%u build_id=%08lx link=%s",
+                                b.name, spi ? "spi" : "i2c", s.node_id, s.straps, s.session_id, s.identity.fw_major,
+                                s.identity.fw_minor, s.identity.fw_patch,
+                                static_cast<unsigned long>(s.identity.build_id), s.link_note);
+    std::size_t len = n < 0 ? 0U : std::min(static_cast<std::size_t>(n), buf.size() - 3U);
+    buf[len++] = '\r';
+    buf[len++] = '\n';
+    return {reinterpret_cast<const uint8_t *>(buf.data()), len};
+}
+
+/// The build id's first four bytes (the GNU build ID note, 9a's `build=`).
+uint32_t buildId32()
+{
+    const auto &id = core_os::deviceIdentity();
+    uint32_t value = 0;
+    for (std::size_t i = 0; i < 8; ++i) {
+        const char c = id.build_id[i];
+        const uint32_t digit = c >= '0' && c <= '9' ? static_cast<uint32_t>(c - '0')
+                               : c >= 'a' && c <= 'f' ? static_cast<uint32_t>(c - 'a' + 10)
+                                                      : 0U;
+        value = (value << 4U) | digit;
+    }
+    return value;
+}
+
+ac::SlaveIdentity makeIdentity(uint32_t usb_start_us)
+{
+    ac::SlaveIdentity id;
+    const auto &device = core_os::deviceIdentity();
+    ac::Version v;
+    if (!ac::parseVersion(device.firmware_version, v)) {
+        runnerLog().warning("firmware version is not MAJOR.MINOR.PATCH");
+    }
+    id.fw_major = v.major;
+    id.fw_minor = v.minor;
+    id.fw_patch = v.patch;
+    id.build_id = buildId32();
+    id.mcu = link::McuKind::Stm32f411;
+    const auto uid = uidBytes();
+    std::copy(uid.begin(), uid.end(), id.unique_id.begin());
+    id.unique_id_len = static_cast<uint8_t>(uid.size());
+
+    std::array<uint16_t, kNoiseSamples> noise{};
+    const std::size_t sampled = aux_f411::sampleAdcNoise(noise);
+    const uint16_t previous = aux_f411::previousSession(s_session_magic, s_last_session);
+    id.session_id = aux_f411::sessionId(
+        previous, {std::span<const uint16_t>(noise.data(), sampled), s_clock_cycles, usb_start_us, uid});
+    s_last_session = id.session_id;
+    s_session_magic = aux_f411::kSessionMagic;
+    // The SPI transport's buffers hold the link's longest frames.
+    id.max_command_bytes = static_cast<uint16_t>(link::kMaxCommandFrameBytes);
+    id.max_state_bytes = static_cast<uint16_t>(link::kMaxStateFrameBytes);
+    return id;
+}
+
+/// The Hal, LinkSlave, the transport, the link and stats tasks. Called once
+/// from the console task after USB started (its start time is noise for
+/// the session id). Returns false when the link does not run.
+[[maybe_unused]] bool startLink(uint32_t usb_start_us)
+{
+    BootState &state = bootState();
+    const aux_f411::F411Board &b = board();
+    stm32_tim::setClocks(aux_f411::kClocks.apb1_tim_hz, aux_f411::kClocks.apb2_tim_hz);
+    stm32_module_adapters::setMcu(*b.board.hardware->mcu);
+    for (const auto &reserved : b.board.hardware->reserved_units) {
+        if (reserved.peripheral == hw::PeripheralKind::Timer) {
+            stm32_tim::reserve(reserved.unit); // TIM5, the system clock
+        }
+    }
+
+    static ar::SeamHal hal(boardIo());
+    state.identity = makeIdentity(usb_start_us);
+    static ac::LinkSlave slave(b.board, state.identity, hal);
+    const ac::BoardError board_error = slave.init(ar::linkTime(core_os::nowUs()));
+    state.node_id = slave.nodeId();
+    state.straps = hal.readStraps();
+    state.session_id = state.identity.session_id;
+    if (board_error != ac::BoardError::None) {
+        // No link: every output stays off, the console keeps the IWDG fed.
+        state.link_note = "board_check_failed";
+        runnerLog().error("board check failed: the link does not start", static_cast<core_os::Err>(board_error));
+        return false;
+    }
+
+    static aux_f411::SpiTransport transport(b.spi);
+    static ar::stm32::Stm32WakeTimer poll_timer;
+    static ar::stm32::Stm32WakeTimer control_timer;
+    static ar::LinkRunner runner(slave, transport, kLinkConfig,
+                                 ar::LinkRunner::Adapters{.poll_timer = poll_timer,
+                                                          .control_timer = control_timer,
+                                                          .watchdog = watchdog(),
+                                                          .log = runnerLog()});
+    if (runner.start() != core_os::kOk) {
+        state.link_note = "runner_failed";
+        return false;
+    }
+    // The STM32 TaskTimer binds its task once it runs (runtime README).
+    if (poll_timer.startDeferred() != core_os::kOk) {
+        runnerLog().error("poll timer", -1);
+    }
+    state.link_started = true;
+    state.link_note = "started";
+    static ar::StatsTask stats(runner, transport, ar::HalCounters{hal.writeErrors(), hal.openFailures()}, sink(),
+                               kStatsConfig);
+    const core_os::Err err = stats.start();
+    if (err != core_os::kOk) {
+        runnerLog().error("stats task", err);
+    }
+    return true;
+}
+
 void consoleTask(void*)
 {
     const auto transport = stm32_usb::startUsbCdc();
     if (!transport) {
         auxF411Fault();
     }
+    sink().attach(*transport);
+#if !defined(DRIVELINK_F411_BENCH_HANG)
+    (void)startLink(static_cast<uint32_t>(core_os::nowUs()));
+#endif
     // An identity line on each new USB connection and whenever a host opens
     // the CDC port (DTR rising), because Windows' usbser.sys drains CDC IN
-    // frames sent before a terminal opens the port.
+    // frames sent before a terminal opens the port; the boot line and any
+    // start-up error follow it.
     bool identity_sent = false;
     bool last_dtr = false;
     drivelink::link::Connection identity_connection = 0;
@@ -160,7 +390,7 @@ void consoleTask(void*)
             stm32_iwdg::feed();
         }
 #else
-        stm32_iwdg::feed();
+        watchdog().feedFallback();
 #endif
         if (tick % 2u == 0u) {
             led = !led;
@@ -171,14 +401,18 @@ void consoleTask(void*)
         if (transport->isOpen(connection) &&
             (!identity_sent || connection != identity_connection || (dtr && !last_dtr))) {
             Line<160> line;
-            identity_sent = transport->writeFor(connection, identityLine(line)) ==
-                            drivelink::link::WriteStatus::Accepted;
+            identity_sent = sink().writeRaw(connection, identityLine(line)) == drivelink::link::WriteStatus::Accepted;
             identity_connection = connection;
+            if (identity_sent) {
+                std::array<char, 200> boot{};
+                (void)sink().writeRaw(connection, bootLine(boot));
+                runnerLog().replay();
+            }
         }
         last_dtr = dtr;
         if (tick % kTicksPerHeartbeat == kTicksPerHeartbeat - 1u) {
             Line<160> line;
-            (void)transport->writeFor(connection, heartbeatLine(line));
+            (void)sink().writeRaw(connection, heartbeatLine(line));
             ++heartbeats;
         }
     }
@@ -212,14 +446,27 @@ void quietCore()
     __enable_irq();
 }
 
+/// The cycle counter from here through initClocks(): the crystal's and the
+/// PLL's start-up times vary from boot to boot (D-13).
+void startCycleCount()
+{
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CYCCNT = 0;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+}
+
 } // namespace
 
 int main()
 {
     quietCore();
+    startCycleCount();
     if (!aux_f411::initClocks()) {
         clockFailureLoop();
     }
+    s_clock_cycles = DWT->CYCCNT;
+    // The driver enable low and the straps read before anything else runs.
+    boardIo().init();
     (void)core_os::deviceIdentity(); // before USB asks for its serial string
     stm32_gpio::setOutput(kLed, !kLedOn);
     if (!stm32_iwdg::start(*kIwdgSetting) ||

@@ -140,10 +140,14 @@ void CdcLineSink::attach(drivelink::link::ByteTransport &transport)
     m_transport.store(&transport, std::memory_order_release);
 }
 
-void CdcLineSink::writeLine(std::string_view line)
+void CdcLineSink::writeLine(std::string_view line) { write(line, kLockWaitTicks); }
+
+void CdcLineSink::writeLineNoWait(std::string_view line) { write(line, 0); }
+
+void CdcLineSink::write(std::string_view line, rtos_util::Tick wait)
 {
     drivelink::link::ByteTransport *transport = m_transport.load(std::memory_order_acquire);
-    if (transport == nullptr || !m_lock.tryLock(kLockWaitTicks)) {
+    if (transport == nullptr || !m_lock.tryLock(wait)) {
         m_dropped.fetch_add(1, std::memory_order_relaxed);
         return;
     }

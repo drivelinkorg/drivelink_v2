@@ -81,14 +81,19 @@ public:
 
     /// The started USB CDC transport (from the console task, once).
     void attach(drivelink::link::ByteTransport &transport);
-    /// One line, CR LF added. From any task.
+    /// One line, CR LF added. From any task; waits up to two ticks for the
+    /// other writer.
     void writeLine(std::string_view line) override;
+    /// The same without waiting (the link task: a refused open's line).
+    void writeLineNoWait(std::string_view line);
     /// Bytes that already end in CR LF, for `connection` (the console's
     /// identity line for one connection). From any task.
     drivelink::link::WriteStatus writeRaw(drivelink::link::Connection connection, std::span<const uint8_t> bytes);
     uint32_t dropped() const { return m_dropped.load(std::memory_order_relaxed); }
 
 private:
+    void write(std::string_view line, rtos_util::Tick wait);
+
     std::atomic<drivelink::link::ByteTransport *> m_transport{nullptr};
     rtos_util::TimedMutex m_lock;
     std::array<uint8_t, kLineBytes> m_buf{};
