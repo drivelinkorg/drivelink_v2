@@ -13,9 +13,9 @@ public:
         : m_state(state), m_driver(device), m_instance(instance) {}
     size_t sampleBytes() const override { return kSampleBytes; }
     bool addressValid(uint8_t address) const override { return address == 0x28 || address == 0x29; }
-    core_os::Err init(uint32_t &stage) override;
+    core_os::Err init(InitFailure &failure) override;
     bool sampling() const override { return m_driver.mode() != 0; }
-    core_os::Err readSample(Sample &out) override;
+    ReadOutcome readSample(const TickInfo &tick, Sample &out) override;
     uint16_t availability() const override { return modeAvailability(m_state.actual_mode); }
     core::Status runAction(uint16_t id, const core::ActionArgs &in, core::ActionOut &out) override;
 

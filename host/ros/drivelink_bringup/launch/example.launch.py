@@ -1,4 +1,5 @@
 import math
+import tempfile
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
@@ -13,6 +14,34 @@ import yaml
 
 
 IMU_BROADCASTER = 'imu_sensor_broadcaster'
+# sensor_msgs/Imu's "orientation unknown" (REP-145): imu_sensor_broadcaster
+# takes its covariance only from this static param (imu_i2c D-31).
+UNKNOWN_ORIENTATION_COVARIANCE = [-1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+
+def flag(name, value):
+    """A launch argument's true or false."""
+    lowered = value.strip().lower()
+    if lowered in ('true', '1'):
+        return True
+    if lowered in ('false', '0'):
+        return False
+    raise ValueError(f'{name} must be true or false, not {value!r}')
+
+
+def broadcaster_params(config, has_orientation):
+    """The controllers file for the broadcasters' spawner: `config`, or without
+    orientation a copy whose IMU broadcaster declares the orientation unknown."""
+    if has_orientation:
+        return config
+    with open(config, encoding='utf-8') as stream:
+        params = yaml.safe_load(stream)
+    imu = params.setdefault(IMU_BROADCASTER, {}).setdefault('ros__parameters', {})
+    imu['static_covariance_orientation'] = UNKNOWN_ORIENTATION_COVARIANCE
+    with tempfile.NamedTemporaryFile('w', suffix='.yaml', prefix='drivelink_controllers_', delete=False,
+                                     encoding='utf-8') as out:
+        yaml.safe_dump(params, out)
+        return out.name
 
 
 def launch_robot(context, share):
@@ -26,6 +55,8 @@ def launch_robot(context, share):
     if mapping['imu_label'] == "''":
         mapping['imu_label'] = ''
     has_imu = bool(mapping['imu_label'])
+    has_orientation = flag('imu_orientation', arg('imu_orientation'))
+    mapping['imu_orientation'] = 'true' if has_orientation else 'false'
     config = arg('controllers_file')
     with open(config, encoding='utf-8') as stream:
         params = yaml.safe_load(stream)['diff_drive_controller']['ros__parameters']
@@ -50,7 +81,7 @@ def launch_robot(context, share):
     if has_imu:
         state_args += [IMU_BROADCASTER, '--controller-ros-args', f'--ros-args -r /{IMU_BROADCASTER}/imu:=/imu']
     state = Node(package='controller_manager', executable='spawner', output='screen',
-                 arguments=[*state_args, '--param-file', config,
+                 arguments=[*state_args, '--param-file', broadcaster_params(config, has_orientation),
                             '--controller-manager-timeout', '30'])
     drive = Node(package='controller_manager', executable='spawner', output='screen',
                  arguments=['diff_drive_controller', '--inactive', '--controller-manager-timeout', '30',
@@ -67,7 +98,7 @@ def generate_launch_description():
     share = Path(get_package_share_directory('drivelink_bringup'))
     defaults = {
         'agent': 'tcp://127.0.0.1:47620', 'device': 'dev', 'token_file': '/etc/drivelink/token', 'token': '',
-        'left_label': 'left', 'right_label': 'right', 'imu_label': 'imu',
+        'left_label': 'left', 'right_label': 'right', 'imu_label': 'imu', 'imu_orientation': 'true',
         'controllers_file': str(share / 'config' / 'controllers.yaml'),
         'recovery_controllers': f'joint_state_broadcaster,{IMU_BROADCASTER},diff_drive_controller',
     }

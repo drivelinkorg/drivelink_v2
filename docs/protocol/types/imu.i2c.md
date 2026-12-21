@@ -8,7 +8,7 @@ Type id `0x30`. Loops: non_realtime.
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0003 | `address` | u8 |  | 40 .. 105 | 40 | reboot_required, persist | 7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29). |
+| 0x0003 | `address` | u8 |  | 40 .. 105 | 40 | reboot_required, persist | 7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29; MPU6050 0x68 or 0x69). |
 | 0x0006 | `startup_mode` | u8 |  | 0 .. 12 | 12 | reboot_required, persist | Operating mode set at start. BNO055 only. |
 | 0x0008 | `bus` | u32 |  |  |  | reboot_required, persist, ref:bus.i2c | The bus.i2c instance on this loop. Required. |
 | 0x0040 | `calibration.valid` | bool |  |  |  | persist | BNO055 only. |
@@ -49,7 +49,17 @@ Type id `0x30`. Loops: non_realtime.
 | 0x0063 | `calibration.mag_scale_y` | f32 |  | 0.100000001 .. 10 | 1 | persist | Divisor for published mag.y. |
 | 0x0064 | `calibration.mag_scale_z` | f32 |  | 0.100000001 .. 10 | 1 | persist | Divisor for published mag.z. |
 | 0x0065 | `calibration.temperature_scale` | f32 |  | 0.100000001 .. 10 | 1 | persist | Divisor for published temperature. |
-| 0x0066 | `model` | enum (bno055=0) |  |  | bno055 | reboot_required, persist | Sensor model. Selects the driver and which items apply. |
+| 0x0066 | `model` | enum (bno055=0, mpu6050=1) |  |  | bno055 | reboot_required, persist | Sensor model. Selects the driver and which items apply. |
+| 0x0067 | `mpu6050.gyro_range` | enum (dps_250=0, dps_500=1, dps_1000=2, dps_2000=3) |  |  | dps_500 | reboot_required, persist | Gyro full scale in degrees per second (GYRO_CONFIG FS_SEL). MPU6050 only. |
+| 0x0068 | `mpu6050.accel_range` | enum (g_2=0, g_4=1, g_8=2, g_16=3) |  |  | g_4 | reboot_required, persist | Accel full scale in g (ACCEL_CONFIG AFS_SEL). MPU6050 only. |
+| 0x0069 | `mpu6050.dlpf` | enum (hz_260=0, hz_184=1, hz_94=2, hz_44=3, hz_21=4, hz_10=5, hz_5=6) |  |  | hz_44 | reboot_required, persist | Digital low-pass filter, the accel bandwidth (CONFIG DLPF_CFG). hz_260 runs the gyro at 8 kHz, the others at 1 kHz. MPU6050 only. |
+| 0x006A | `mpu6050.sample_rate_div` | u8 |  | 0 .. 255 | 0 | reboot_required, persist | Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV). MPU6050 only. |
+| 0x006B | `mpu6050.gyro_bias_x` | f32 | rad/s | -10 .. 10 | 0 | persist | Subtracted from gyro.x before its divisor. MPU6050 only. |
+| 0x006C | `mpu6050.gyro_bias_y` | f32 | rad/s | -10 .. 10 | 0 | persist | Subtracted from gyro.y before its divisor. MPU6050 only. |
+| 0x006D | `mpu6050.gyro_bias_z` | f32 | rad/s | -10 .. 10 | 0 | persist | Subtracted from gyro.z before its divisor. MPU6050 only. |
+| 0x006E | `mpu6050.accel_offset_x` | f32 | m/s2 | -50 .. 50 | 0 | persist | Subtracted from accel.x before its divisor. MPU6050 only. |
+| 0x006F | `mpu6050.accel_offset_y` | f32 | m/s2 | -50 .. 50 | 0 | persist | Subtracted from accel.y before its divisor. MPU6050 only. |
+| 0x0070 | `mpu6050.accel_offset_z` | f32 | m/s2 | -50 .. 50 | 0 | persist | Subtracted from accel.z before its divisor. MPU6050 only. |
 
 ## Signals
 
@@ -85,7 +95,7 @@ Type id `0x30`. Loops: non_realtime.
 | 0x011B | `valid` | bool |  |  |  |  |  |
 | 0x011C | `sample_age_us` | u32 | us |  |  |  |  |
 | 0x011D | `sample_count` | u32 |  |  |  |  |  |
-| 0x011E | `available` | u16 |  |  |  |  |  |
+| 0x011E | `available` | u16 |  |  |  |  | Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative, set from I6 when MPU6050 fusion publishes orientation. |
 | 0x011F | `actual_mode` | u8 |  |  |  |  | BNO055 only. |
 
 ## Actions

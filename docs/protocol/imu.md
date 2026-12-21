@@ -11,10 +11,12 @@ portable category and raw code from [diag v4](diag.md).
 ## Models
 
 `model` (param `0x66`, an enum, `reboot_required`) selects the sensor driver
-and which items apply. Its only value is `bno055` (0, the default); the
-MPU6050 joins as `mpu6050` in imu_i2c I3. Every item exists for every model,
-and its description names the model it applies to. The BNO055 sections below
-apply to model `bno055`. Type 48 was `imu.bno055` until imu_i2c I2: its id and
+and which items apply: `bno055` (0, the default) or `mpu6050` (1, from
+imu_i2c I3). Every item exists for every model, and its description names the
+model it applies to. Params of the other model are stored and ignored; its
+actions are refused with `InvalidArgument/WrongModel` (detail 75) before any
+bus access. The BNO055 sections below apply to model `bno055`;
+[Model mpu6050](#model-mpu6050) covers the MPU6050. Type 48 was `imu.bno055` until imu_i2c I2: its id and
 every item id are kept, so saved layouts keep their IMU instances, calibration
 and divisors. Param ids 1, 2, 4, 5 and 7 are retired and never reused.
 
@@ -23,7 +25,8 @@ and divisors. Param ids 1, 2, 4, 5 and 7 are retired and never reused.
 The real type needs a [`bus.i2c`](types/bus.i2c.md) instance on its loop.
 Set the IMU's `bus` ref and its sensor address. `address` takes 0x28–0x69,
 and `start()` accepts only the model's addresses, before any bus access: the
-BNO055 answers at `0x28` (default) or `0x29`. Another address fails startup
+BNO055 answers at `0x28` (default) or `0x29`, the MPU6050 at `0x68` (AD0
+low) or `0x69` (AD0 high). Another address fails startup
 with `InitFailed` at stage 2 with the address in arg1.
 Set SDA, SCL, the I2C unit, the clock and the transfer timeout on the bus.
 Auxes and IMUs on one bus use distinct 7-bit addresses. Layout validation
@@ -31,7 +34,8 @@ rejects references to another loop or a bus type other than `bus.i2c`.
 An unset ref, a duplicate address or a missing sensor fails startup with
 `imu_i2c.InitFailed` and prevents ARM: stage 2 the bus reference, the address
 claim or an address the model doesn't accept; 3 BNO055 identity and config; 4
-BNO055 calibration restore. Use the mock on vdev.
+BNO055 calibration restore; 5 MPU6050 identity (arg1 the WHO_AM_I value read,
+0 on a bus error); 6 MPU6050 config readback. Use the mock on vdev.
 
 To upgrade a saved layout with an IMU, keep the IMU instance and add or
 select a `bus.i2c` on its loop. If adding a bus, enter the previous SDA/SCL
@@ -70,6 +74,7 @@ The future ROS adapter must account for the sensor frame and convention.
 | 6 | Magnetometer |
 | 7 | Temperature (accelerometer source, only with accelerometer enabled) |
 | 8 | Calibration status |
+| 9 | Yaw relative (the MPU6050 with fusion, from imu_i2c I6) |
 
 `valid` requires a complete successful burst, matching mode and units,
 and running SYS_STATUS (5 for fusion, 6 for raw modes). SYS_ERR is read only
@@ -114,6 +119,86 @@ restore the saved value. Downstream consumers receive the scaled signals.
 
 The ordinary parameter transaction stores the divisors. The sensor calibration
 actions and exported profile handle the BNO055's offsets, radii, and SIC matrix.
+
+## Model mpu6050
+
+The MPU6050 (InvenSense, now TDK; end of life) is a 6-axis accelerometer and
+gyro. Set `model` to `mpu6050` and `address` to `0x68` or `0x69`, then SAVE and
+reboot.
+
+| Param | Values (default first) | Applies |
+|---|---|---|
+| `mpu6050.gyro_range` (103) | `dps_500`, `dps_250`, `dps_1000`, `dps_2000` | reboot |
+| `mpu6050.accel_range` (104) | `g_4`, `g_2`, `g_8`, `g_16` | reboot |
+| `mpu6050.dlpf` (105) | `hz_44`, `hz_260`, `hz_184`, `hz_94`, `hz_21`, `hz_10`, `hz_5` (accel bandwidth) | reboot |
+| `mpu6050.sample_rate_div` (106) | 0–255, default 0 | reboot |
+| `mpu6050.gyro_bias_x/y/z` (107–109) | rad/s, ±10, default 0 | next sample |
+| `mpu6050.accel_offset_x/y/z` (110–112) | m/s², ±50, default 0 | next sample |
+
+The sensor samples at its gyro output rate divided by `1 + sample_rate_div`:
+8 kHz with `hz_260`, 1 kHz otherwise. The defaults (`hz_44`, divider 0) give
+1 kHz, with the filter below half the 100 Hz sensor loop's rate.
+
+**Signals.** `accel.x/y/z` (m/s², raw / LSB per g × 9.80665), `gyro.x/y/z`
+(rad/s), `temperature` (raw / 340 + 36.53 °C, then rounded as above),
+`valid`, `sample_age_us`, `sample_count` and `available`, which is exactly
+bits 4, 5 and 7. The model publishes no orientation, gravity, linear
+acceleration, magnetometer or calibration levels until fusion in imu_i2c I6;
+those signals keep their defaults and `available` leaves their bits clear.
+The values are in the sensor's native frame, the axes of the datasheet's
+orientation figure (PS-MPU-6000A §7.1): X and Y in the package plane, Z out of
+the top, positive rotation by the right-hand rule. Face up and at rest,
+`accel.z` reads about +9.81 m/s². Mounting belongs to the host (TF).
+
+**Offsets, then divisors.** Each published sample subtracts
+`mpu6050.gyro_bias_*` and `mpu6050.accel_offset_*`, then divides by the
+`calibration.*_scale_*` divisors in [Measurement scaling](#measurement-scaling).
+Bias and offset are live params: the next sample uses them, and SAVE keeps
+them.
+
+**Saturation.** A raw axis at +32767 or −32768 counts `Saturated` (code 5)
+once per sample. The sample stays valid; choose a wider range if it counts.
+
+**Sampling.** Each tick makes at most one bus transfer. A 15-byte burst from
+INT_STATUS (0x3A) to GYRO_ZOUT_L (0x48) reads one sampling instant. Start-up
+enables the Data Ready interrupt bit (INT_ENABLE = 0x01) so DATA_RDY marks a
+new sample; it stays latched until INT_STATUS is read. A tick that reads it
+clear publishes nothing new: the previous sample and its `sample_count` stay.
+
+**Readback.** About once a second, on the tick after a fresh sample, a
+readback takes the sample read's place, alternating the config registers
+(0x19–0x1C) and PWR_MGMT_1. A value that differs from the configuration
+starts a reinit.
+
+**Recovery.** Three things start a reinit: a stall, a readback mismatch, or
+three failed transfers in a row. The stall time is
+
+T_stall = max(50 ms, 3 · max(T_sample, T_tick) + 2 · T_tick),
+
+judged only on a tick that read DATA_RDY clear, so a late tick or a readback
+never raises a false stall. A stall raises `Stalled` (code 6, latched until
+the next published sample). The reinit runs one step per tick with no sleep:
+reset, a 100 ms wait, wake with the gyro X PLL clock, the 4-byte config
+write, the Data Ready enable, a config readback, then a 50 ms settle.
+Samples are invalid until the settle has passed. A failed step ends the
+attempt, and the next attempt starts after 1 s. `Reinit` (code 4) counts every
+attempt. Failed transfers raise `ReadFailed`, which a published sample
+clears. None of these gates ARM.
+
+**Actions.** The MPU6050 has none yet; the BNO055's four answer `WrongModel`.
+
+**ROS.** The `drivelink_hardware` plugin exports orientation only when a
+sensor says it has it. Its sensor param `orientation` is `required` (the
+default: activation, and `read()` on a valid sample, fail when `available`
+lacks bit 1) or `unknown` (the identity quaternion, with no orientation
+interfaces read from the device). Bringup's `imu_orientation:=false` sets
+`unknown` and marks the broadcaster's orientation covariance unknown
+(`static_covariance_orientation[0] = -1`). Use it for the MPU6050 until I6,
+and for BNO055 modes without fusion.
+
+References: MPU-6000/MPU-6050 Product Specification PS-MPU-6000A-00 rev 3.4
+and Register Map RM-MPU-6000A-00 rev 4.0 (TDK InvenSense); the sources used
+are listed in [the imu_i2c design, §7](../../plans/imu_i2c/design.md#7-facts-and-sources).
 
 ## Calibration actions and persistence
 

@@ -186,7 +186,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0xBB784796",
+    "descriptorHash": "0x47E28E6F",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -661,6 +661,10 @@
       {
         "code": 74,
         "name": "TransportUnavailable"
+      },
+      {
+        "code": 75,
+        "name": "WrongModel"
       }
     ],
     "diagnostics": [
@@ -1850,8 +1854,8 @@
         "blocksArm": false,
         "disarms": false,
         "retired": false,
-        "arg0": "stage: 2 bus reference, address claim, or an address the model doesn't accept; 3 BNO055 identity and config; 4 BNO055 calibration restore; core stages 0x100 through 0x103 retain their meaning",
-        "arg1": "the requested 7-bit address in stage 2 (the model value for an unknown model); otherwise unused",
+        "arg0": "stage: 2 bus reference, address claim, or an address the model doesn't accept; 3 BNO055 identity and config; 4 BNO055 calibration restore; 5 MPU6050 identity; 6 MPU6050 config readback; core stages 0x100 through 0x103 retain their meaning",
+        "arg1": "the requested 7-bit address in stage 2 (the model value for an unknown model); the WHO_AM_I value read in stage 5 (0 on a bus error); otherwise unused",
         "description": "Instance failed to start; esp_err carries the underlying bus or driver error."
       },
       {
@@ -1887,6 +1891,57 @@
         "arg0": "action id",
         "arg1": "actual mode (255 when mode restoration failed)",
         "description": "A mode or calibration bus operation failed. esp_err carries the first bus error."
+      },
+      {
+        "source": "imu_i2c",
+        "sourceId": 48,
+        "sourceIdHex": "0x30",
+        "code": 4,
+        "codeHex": "0x0004",
+        "name": "Reinit",
+        "severity": "warning",
+        "kind": "counter",
+        "clears": false,
+        "blocksArm": false,
+        "disarms": false,
+        "retired": false,
+        "arg0": "-",
+        "arg1": "-",
+        "description": "An MPU6050 reinit attempt started (stall, readback mismatch or read failures)."
+      },
+      {
+        "source": "imu_i2c",
+        "sourceId": 48,
+        "sourceIdHex": "0x30",
+        "code": 5,
+        "codeHex": "0x0005",
+        "name": "Saturated",
+        "severity": "warning",
+        "kind": "counter",
+        "clears": false,
+        "blocksArm": false,
+        "disarms": false,
+        "retired": false,
+        "arg0": "-",
+        "arg1": "-",
+        "description": "A published MPU6050 sample had a raw axis at full scale."
+      },
+      {
+        "source": "imu_i2c",
+        "sourceId": 48,
+        "sourceIdHex": "0x30",
+        "code": 6,
+        "codeHex": "0x0006",
+        "name": "Stalled",
+        "severity": "warning",
+        "kind": "latched",
+        "clears": true,
+        "blocksArm": false,
+        "disarms": false,
+        "retired": false,
+        "arg0": "-",
+        "arg1": "-",
+        "description": "No new MPU6050 sample within the stall time; clears on the next published sample."
       },
       {
         "source": "actuator_servo_pwm",
@@ -6197,7 +6252,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": "7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29)."
+            "description": "7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29; MPU6050 0x68 or 0x69)."
           },
           {
             "id": 6,
@@ -6847,7 +6902,7 @@
             "idHex": "0x0066",
             "name": "model",
             "type": "enum",
-            "typeDisplay": "enum (bno055=0)",
+            "typeDisplay": "enum (bno055=0, mpu6050=1)",
             "unit": "",
             "range": "",
             "default": "bno055",
@@ -6860,9 +6915,240 @@
               {
                 "name": "bno055",
                 "value": 0
+              },
+              {
+                "name": "mpu6050",
+                "value": 1
               }
             ],
             "description": "Sensor model. Selects the driver and which items apply."
+          },
+          {
+            "id": 103,
+            "idHex": "0x0067",
+            "name": "mpu6050.gyro_range",
+            "type": "enum",
+            "typeDisplay": "enum (dps_250=0, dps_500=1, dps_1000=2, dps_2000=3)",
+            "unit": "",
+            "range": "",
+            "default": "dps_500",
+            "flags": [
+              "reboot_required",
+              "persist"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "dps_250",
+                "value": 0
+              },
+              {
+                "name": "dps_500",
+                "value": 1
+              },
+              {
+                "name": "dps_1000",
+                "value": 2
+              },
+              {
+                "name": "dps_2000",
+                "value": 3
+              }
+            ],
+            "description": "Gyro full scale in degrees per second (GYRO_CONFIG FS_SEL). MPU6050 only."
+          },
+          {
+            "id": 104,
+            "idHex": "0x0068",
+            "name": "mpu6050.accel_range",
+            "type": "enum",
+            "typeDisplay": "enum (g_2=0, g_4=1, g_8=2, g_16=3)",
+            "unit": "",
+            "range": "",
+            "default": "g_4",
+            "flags": [
+              "reboot_required",
+              "persist"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "g_2",
+                "value": 0
+              },
+              {
+                "name": "g_4",
+                "value": 1
+              },
+              {
+                "name": "g_8",
+                "value": 2
+              },
+              {
+                "name": "g_16",
+                "value": 3
+              }
+            ],
+            "description": "Accel full scale in g (ACCEL_CONFIG AFS_SEL). MPU6050 only."
+          },
+          {
+            "id": 105,
+            "idHex": "0x0069",
+            "name": "mpu6050.dlpf",
+            "type": "enum",
+            "typeDisplay": "enum (hz_260=0, hz_184=1, hz_94=2, hz_44=3, hz_21=4, hz_10=5, hz_5=6)",
+            "unit": "",
+            "range": "",
+            "default": "hz_44",
+            "flags": [
+              "reboot_required",
+              "persist"
+            ],
+            "ref": null,
+            "values": [
+              {
+                "name": "hz_260",
+                "value": 0
+              },
+              {
+                "name": "hz_184",
+                "value": 1
+              },
+              {
+                "name": "hz_94",
+                "value": 2
+              },
+              {
+                "name": "hz_44",
+                "value": 3
+              },
+              {
+                "name": "hz_21",
+                "value": 4
+              },
+              {
+                "name": "hz_10",
+                "value": 5
+              },
+              {
+                "name": "hz_5",
+                "value": 6
+              }
+            ],
+            "description": "Digital low-pass filter, the accel bandwidth (CONFIG DLPF_CFG). hz_260 runs the gyro at 8 kHz, the others at 1 kHz. MPU6050 only."
+          },
+          {
+            "id": 106,
+            "idHex": "0x006A",
+            "name": "mpu6050.sample_rate_div",
+            "type": "u8",
+            "typeDisplay": "u8",
+            "unit": "",
+            "range": "0 .. 255",
+            "default": "0",
+            "flags": [
+              "reboot_required",
+              "persist"
+            ],
+            "ref": null,
+            "values": [],
+            "description": "Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV). MPU6050 only."
+          },
+          {
+            "id": 107,
+            "idHex": "0x006B",
+            "name": "mpu6050.gyro_bias_x",
+            "type": "f32",
+            "typeDisplay": "f32",
+            "unit": "rad/s",
+            "range": "-10 .. 10",
+            "default": "0",
+            "flags": [
+              "persist"
+            ],
+            "ref": null,
+            "values": [],
+            "description": "Subtracted from gyro.x before its divisor. MPU6050 only."
+          },
+          {
+            "id": 108,
+            "idHex": "0x006C",
+            "name": "mpu6050.gyro_bias_y",
+            "type": "f32",
+            "typeDisplay": "f32",
+            "unit": "rad/s",
+            "range": "-10 .. 10",
+            "default": "0",
+            "flags": [
+              "persist"
+            ],
+            "ref": null,
+            "values": [],
+            "description": "Subtracted from gyro.y before its divisor. MPU6050 only."
+          },
+          {
+            "id": 109,
+            "idHex": "0x006D",
+            "name": "mpu6050.gyro_bias_z",
+            "type": "f32",
+            "typeDisplay": "f32",
+            "unit": "rad/s",
+            "range": "-10 .. 10",
+            "default": "0",
+            "flags": [
+              "persist"
+            ],
+            "ref": null,
+            "values": [],
+            "description": "Subtracted from gyro.z before its divisor. MPU6050 only."
+          },
+          {
+            "id": 110,
+            "idHex": "0x006E",
+            "name": "mpu6050.accel_offset_x",
+            "type": "f32",
+            "typeDisplay": "f32",
+            "unit": "m/s2",
+            "range": "-50 .. 50",
+            "default": "0",
+            "flags": [
+              "persist"
+            ],
+            "ref": null,
+            "values": [],
+            "description": "Subtracted from accel.x before its divisor. MPU6050 only."
+          },
+          {
+            "id": 111,
+            "idHex": "0x006F",
+            "name": "mpu6050.accel_offset_y",
+            "type": "f32",
+            "typeDisplay": "f32",
+            "unit": "m/s2",
+            "range": "-50 .. 50",
+            "default": "0",
+            "flags": [
+              "persist"
+            ],
+            "ref": null,
+            "values": [],
+            "description": "Subtracted from accel.y before its divisor. MPU6050 only."
+          },
+          {
+            "id": 112,
+            "idHex": "0x0070",
+            "name": "mpu6050.accel_offset_z",
+            "type": "f32",
+            "typeDisplay": "f32",
+            "unit": "m/s2",
+            "range": "-50 .. 50",
+            "default": "0",
+            "flags": [
+              "persist"
+            ],
+            "ref": null,
+            "values": [],
+            "description": "Subtracted from accel.z before its divisor. MPU6050 only."
           }
         ],
         "signals": [
@@ -7298,7 +7584,7 @@
             "flags": [],
             "ref": null,
             "values": [],
-            "description": ""
+            "description": "Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative, set from I6 when MPU6050 fusion publishes orientation."
           },
           {
             "id": 287,

@@ -130,6 +130,7 @@ QVariantMap ImuCalibration::panelContent(const QString &typeName,const QString &
     const auto c=imu_calibration::panelContent(typeName,model);
     return {{"calibration",c.calibration},{"note",c.note}};
 }
+QString ImuCalibration::runningModel(const QVariant &node) const {return imu_calibration::runningModel(node.toMap());}
 QString ImuCalibration::encodeBlob(const QVariantMap &cal) const {return imu_calibration::encodeBlob(calibrationFrom(cal));}
 QVariantMap ImuCalibration::decodeBlob(const QString &hex) const {
     const auto c=imu_calibration::decodeBlob(hex);

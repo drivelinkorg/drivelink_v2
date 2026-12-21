@@ -54,6 +54,10 @@ struct PanelContent {
 // the calibration for model bno055 or none, a short note for any other model.
 // The panel sends nothing while it shows the note.
 PanelContent panelContent(const QString &typeName,const QString &model);
+// The running `model` of the selected instance from Layout's node map
+// (`backend.layout.node`): its `enumParams`, which the Params filter doesn't
+// touch (imu_i2c I3). "" when the instance has no model param (imu.mock).
+QString runningModel(const QVariantMap &node);
 
 // ---- Blob and calibration values ------------------------------------------------
 
