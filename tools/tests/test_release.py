@@ -43,6 +43,10 @@ class ReleaseRepoTest(unittest.TestCase):
             self.write(rel, 'include(DriveLinkVersion.cmake)\nproject(x VERSION ${DRIVELINK_VERSION})\n')
         for rel in dl_version.CMAKE_PROJECT_VER:
             self.write(rel, 'include(DriveLinkVersion.cmake)\nset(PROJECT_VER "${DRIVELINK_VERSION_FULL}")\n')
+        for rel, (define, sources) in dl_version.VERSION_SOURCES.items():
+            text = (self.root / rel).read_text(encoding='utf-8')
+            self.write(rel, text + f'set_source_files_properties({" ".join(sources)}\n'
+                       f'    PROPERTIES COMPILE_DEFINITIONS "{define}=\\"${{DRIVELINK_VERSION_FULL}}\\"")\n')
 
         run_git(self.root, 'add', '-A')
         run_git(self.root, 'commit', '-m', 'Initial commit')
