@@ -1,0 +1,358 @@
+# Engineering Handbook — Roadmap
+
+How the [design](design.md) gets built. The phase table is in
+[status.md](status.md), the decisions in [decisions.md](decisions.md), and
+each phase's progress, results and handoff in its PR description. Notes for
+a later phase go in that phase's section below.
+
+When a phase starts, its detailed plan is made with the user and recorded
+once in `phase-<id>.md`, linked from its section here, in that phase's own
+PR. A phase is implementation work (`/phase handbook <id>`) or guide work
+(run with `/guide`, which keeps the plan record, status row and PR), never
+both ([workflow](workflow.md)).
+
+Each section gives a rough size: changed lines of code, tests and docs,
+excluding generated outputs and the verbatim restored logs. A phase plan
+that finds more than about 4000 splits the phase.
+
+Order: E1 and E3 start in parallel. E2 follows E1, E4 follows E3, and E5
+follows both E3 and E4. After E2 the five cleanup phases (E6a–E6e) run in
+parallel. After E5 the content phases (E7a–E7h) and E8 run in parallel,
+each once the cleanup phase of its area has merged. E9 closes.
+
+---
+
+## E0 — Plan
+
+**Scope:** this folder and the root `CLAUDE.md` row.
+
+**Depends on:** none.
+
+**Gate:** `python tools/validate.py --only gen`.
+
+---
+
+## E1 — Agent-doc checks, index and access rule (implementation)
+
+**Scope:**
+- The `docs` check in `tools/validate.py` (design §10): links and anchors
+  in tracked Markdown outside `guide/` and `vendor/`; `AGENTS.md` symlinks;
+  a README per component directory; `docs/README.md` lists every agent
+  doc. Unit tests; `--affected` inputs; the CI job or its place in an
+  existing job; `docs/development.md` rows.
+- `docs/README.md`, the agent-doc index, with the information hierarchy
+  (design §2).
+- The `AGENTS.md` symlinks for `aux_controller/` and `fixture/`.
+- Fixes for the broken links and anchors the check finds (no other
+  rewording; that is E6).
+- The access rule (D-16) in the root `CLAUDE.md`, `docs/agent-workflow.md`
+  and the `/phase`, `/change`, `/review-pr`, `/bench-run` and `/promote`
+  skills; the root `.ignore` entry for `guide/src/content/`, with its
+  effect on Claude Code's Grep and Glob and on Codex tested and recorded.
+
+**Size:** about 1000–1800 lines, depending on the broken links found.
+
+**Depends on:** E0.
+
+**Gate:** the new check runs once locally on Windows (local session,
+D-12). Changes under `tools/validation/` select every CI job in `amd64`;
+no `ci:full`.
+
+---
+
+## E2 — Decision logs, qualified IDs and the index (implementation)
+
+**Scope:**
+- Inventory of the decision IDs cited outside `plans/` and the log each
+  belongs to (design §15).
+- Restore the finished logs verbatim to `docs/decisions/<initiative>.md`
+  (D-13), with a header saying they are frozen.
+- Rewrite every bare citation outside `plans/` (597 occurrences in
+  Markdown, YAML and code comments at dc859c5) to `<initiative>/D-<n>`.
+- The generator: `docs/decisions/README.md` (the index, agent-facing) and
+  the `decisions` section of `generated.json`; the `initiatives` section
+  from `tools/phases.py` (design §3); both under `gen --check`.
+- The bare-ID part of the `docs` check (D-20).
+- `docs/agent-workflow.md`: qualified citations outside `plans/`; a
+  finished initiative's log moves to `docs/decisions/`.
+
+**Size:** about 1500–2200 lines (the rewrite is mechanical but touches
+many files).
+
+**Depends on:** E1.
+
+**Gate:** the changed check runs once on Windows. Code comments change in
+firmware and host files, so their build checks run as selected; no
+behaviour change, no bench.
+
+---
+
+## E3 — Generated settings and platform references (implementation)
+
+**Scope:**
+- The settings generator (design §3): system, loop and module params,
+  Kconfig options and S3 image options → `docs/settings.md` and the
+  `settings` section of `generated.json`.
+- The per-target list of offered module types and its test (D-21) for the
+  ESP32-S3, the STM32H723 and vdev.
+- The platform generator → `docs/platforms.md` and the `platforms` section.
+- Both under `gen --check`, with generator tests; `docs/README.md` lists
+  the new files.
+
+**Size:** about 2000–3000 lines.
+
+**Depends on:** E0.
+
+**Gate:** `gen`, `native`, and the firmware and host builds the type-list
+change selects. If the registration code changes, the plan decides with
+the user whether the bare-board conformance checks run (Part 2) or the
+change is shown to be behaviour-free.
+
+---
+
+## E4 — Handbook tooling and CI (implementation)
+
+**Scope:**
+- `tools/guide_sync.py status`: the "Handbook pages to review" list from
+  `sources:` (D-11).
+- `tools/guide.py check`: handbook front matter, `sources:` paths, diagram
+  titles and descriptions.
+- The Mermaid build prerequisites (headless browser) in
+  `tools/setup_linux.sh guide`, `docs.yml` and the `ci.yml` guide jobs,
+  with the build time measured (design §12).
+- `docs.yml` uploads the built site as a PR artifact; the release job
+  attaches the offline zip (design §11).
+- The `/guide` skill and `docs/agent-workflow.md` (Guide section) cover the
+  handbook (D-9); `guide/CLAUDE.md` points to the handbook's rules file,
+  which E5 writes.
+
+**Size:** about 1000–1800 lines.
+
+**Depends on:** E3 (both change `tools/guide.py`).
+
+**Gate:** workflow changes select every CI job in `amd64`; a toolchain
+change in the guide build: `ci:full` if the plan finds the browser setup
+differs on `arm64`. The changed `guide` check runs once on Windows.
+
+---
+
+## E5 — Handbook skeleton (guide)
+
+**Scope:**
+- The `handbook/` section, its sidebar and the switch between Guide and
+  Handbook; Pagefind labels.
+- The Mermaid integration with light and dark theming bound to `--dg-*`.
+- The front-matter schema (`sources:`, `kind:`) and the sources box.
+- Components: `<SettingsTable>`, `<PlatformMatrix>`, `<DecisionIndex>`,
+  `<WorkInProgress>`.
+- The handbook's rules file `guide/src/content/docs/handbook/CLAUDE.md`
+  (design §6) and one example page per template; the landing page, the
+  work-in-progress page.
+
+**Size:** about 1500–2500 lines.
+
+**Depends on:** E3, E4.
+
+**Gate:** the `guide` check; run with `/guide`.
+
+---
+
+## E6a — Agent docs cleanup: firmware (implementation)
+
+**Scope:** design §9 for the firmware components, ESP-IDF platforms, the
+S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
+`docs/adding-a-target.md`.
+
+**Size:** about 2500–3500 lines.
+
+**Depends on:** E2.
+
+**Gate:** `docs`; no code change.
+
+---
+
+## E6b — Agent docs cleanup: STM32, aux controller, fixture (implementation)
+
+**Scope:** design §9 for `firmware/platforms/stm32/`, the H723 target,
+`aux_controller/` and `fixture/`.
+
+**Size:** about 2500–3500 lines.
+
+**Depends on:** E2.
+
+**Gate:** `docs`. Starts when aux_controller has no open phase PR touching
+these READMEs, or rebases on it.
+
+---
+
+## E6c — Agent docs cleanup: protocol specs, protocol, hwcaps (implementation)
+
+**Scope:** design §9 for the hand-written specs in `docs/protocol/`,
+`protocol/` and `hwcaps/`. Generated blocks are changed only through their
+generators. The specs' contracts are kept to the letter where wording
+carries the rule.
+
+**Size:** about 3000–4000 lines; the plan splits it if needed.
+
+**Depends on:** E2.
+
+**Gate:** `docs`, `gen`.
+
+---
+
+## E6d — Agent docs cleanup: host (implementation)
+
+**Scope:** design §9 for `host/` (READMEs and `CLAUDE.md` files).
+
+**Size:** about 3000–4000 lines; the plan splits it if needed.
+
+**Depends on:** E2.
+
+**Gate:** `docs`.
+
+---
+
+## E6e — Agent docs cleanup: workflow and development docs (implementation)
+
+**Scope:** design §9 for `docs/bench.md`, `docs/development.md`,
+`docs/setup.md`, `docs/pi-setup.md`, `docs/architecture.md`,
+`docs/agent-workflow.md`, the root `README.md` and `CLAUDE.md`, tools
+READMEs, and the skills (token efficiency only; no workflow change without
+the user).
+
+**Size:** about 3000–4000 lines; the plan splits it if needed.
+
+**Depends on:** E2.
+
+**Gate:** `docs`; skill changes keep `tools/tests/test_agent_files.py`
+passing.
+
+---
+
+## E7a — Handbook: overview (guide)
+
+**Scope:** the Start and Overview sections (design §5): system context,
+architecture and component map, a command end to end, repository map,
+glossary.
+
+**Size:** about 1500–2500 lines.
+
+**Depends on:** E5.
+
+**Gate:** the `guide` check; run with `/guide`.
+
+---
+
+## E7b — Handbook: firmware (guide)
+
+**Scope:** the Firmware section (design §5).
+
+**Size:** about 2500–3500 lines.
+
+**Depends on:** E5, E6a.
+
+**Gate:** the `guide` check; run with `/guide`.
+
+---
+
+## E7c — Handbook: platforms (guide)
+
+**Scope:** the Platforms section (design §5), with hand-drawn pinout
+figures from `hwcaps` data; photos are optional (`<PhotoSlot>`, a local
+session, D-12).
+
+**Size:** about 2500–3500 lines.
+
+**Depends on:** E5, E6a, E6b.
+
+**Gate:** the `guide` check; run with `/guide`.
+
+---
+
+## E7d — Handbook: communication (guide)
+
+**Scope:** the Communication section (design §5).
+
+**Size:** about 2000–3000 lines.
+
+**Depends on:** E5, E6c.
+
+**Gate:** the `guide` check; run with `/guide`.
+
+---
+
+## E7e — Handbook: configuration (guide)
+
+**Scope:** the Configuration section (design §5), including the host
+settings inventory.
+
+**Size:** about 2000–3000 lines.
+
+**Depends on:** E5, E6a, E6c.
+
+**Gate:** the `guide` check; run with `/guide`.
+
+---
+
+## E7f — Handbook: safety and diagnostics (guide)
+
+**Scope:** the Safety and diagnostics section (design §5).
+
+**Size:** about 2000–3000 lines.
+
+**Depends on:** E5, E6a, E6c.
+
+**Gate:** the `guide` check; run with `/guide`. Safety statements are
+checked against the agent docs and the code, never inferred.
+
+---
+
+## E7g — Handbook: host software (guide)
+
+**Scope:** the Host software section (design §5).
+
+**Size:** about 2000–3000 lines.
+
+**Depends on:** E5, E6d.
+
+**Gate:** the `guide` check; run with `/guide`.
+
+---
+
+## E7h — Handbook: testing and delivery (guide)
+
+**Scope:** the Testing and delivery section (design §5).
+
+**Size:** about 2000–3000 lines.
+
+**Depends on:** E5, E6e.
+
+**Gate:** the `guide` check; run with `/guide`.
+
+---
+
+## E8 — Handbook: decisions (guide)
+
+**Scope:** the decision index page and 20–30 decision pages (design §7),
+the list agreed in the plan.
+
+**Size:** about 2500–3500 lines.
+
+**Depends on:** E2, E5.
+
+**Gate:** the `guide` check; run with `/guide`.
+
+---
+
+## E9 — Completion audit (guide)
+
+**Scope:** the coverage audit against design §5; cross-links between the
+Guide's concept pages and the handbook; accessibility review; the offline
+zip served and checked; the marker moved; the completion criteria (design
+§13) recorded in the PR.
+
+**Size:** about 500–1500 lines.
+
+**Depends on:** E1–E8.
+
+**Gate:** the `guide` check; run with `/guide`.

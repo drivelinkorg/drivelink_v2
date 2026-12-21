@@ -1,7 +1,9 @@
 // core_os::PeriodicTask, ESP-IDF backend: a StoppableTask woken by a
-// TaskTimer (periodic esp_timer, task dispatch).
+// TaskTimer (periodic esp_timer, task dispatch). The constructor, destructor
+// and accessors are shared with STM32 (backend/freertos/src/periodic_task_freertos.cpp).
 
 #include "core_os/periodic_task.hpp"
+#include "core_os/detail/periodic_checks.hpp"
 #include "esp_err.h"
 #include "tick_util.hpp"
 #include "esp_task_wdt.h"
@@ -29,21 +31,13 @@ int32_t affinityOfSelf()
 
 } // namespace
 
-PeriodicTask::PeriodicTask() = default;
-
-PeriodicTask::~PeriodicTask()
-{
-    stop();
-}
-
 Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority, int8_t core, uint32_t period_us,
                         TickFn fn, void *ctx, bool realtime)
 {
-    if (m_state.task.isRunning()) {
-        return ESP_ERR_INVALID_STATE;
-    }
-    if (fn == nullptr || period_us == 0U) {
-        return ESP_ERR_INVALID_ARG;
+    switch (detail::checkPeriodicStart(m_state.task.isRunning(), fn, period_us)) {
+        case detail::PeriodicRefusal::Running: return ESP_ERR_INVALID_STATE;
+        case detail::PeriodicRefusal::BadArgument: return ESP_ERR_INVALID_ARG;
+        case detail::PeriodicRefusal::None: break;
     }
     m_state.fn = fn;
     m_state.ctx = ctx;
@@ -128,7 +122,7 @@ Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority
 
 Err PeriodicTask::setPeriod(uint32_t period_us)
 {
-    if (period_us == 0U) {
+    if (!detail::periodAccepted(period_us)) {
         return ESP_ERR_INVALID_ARG;
     }
     if (m_state.task.isRunning()) {
@@ -151,21 +145,6 @@ void PeriodicTask::stop()
 }
 
 void PeriodicTask::setSupervised(bool) {}
-
-bool PeriodicTask::isRunning() const
-{
-    return m_state.task.isRunning();
-}
-
-uint32_t PeriodicTask::periodUs() const
-{
-    return m_state.period_us.load(std::memory_order_relaxed);
-}
-
-uint32_t PeriodicTask::stackHighWaterMark() const
-{
-    return m_state.task.stackHighWaterMark();
-}
 
 drivelink::protocol::TaskPlacement PeriodicTask::placement() const
 {

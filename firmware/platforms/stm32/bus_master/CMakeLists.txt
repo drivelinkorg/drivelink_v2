@@ -11,6 +11,7 @@ add_library(drivelink_stm32_bus_master STATIC
     src/gpio.cpp
     src/i2c.cpp
     src/spi.cpp
+    "${_stm32_bus_components}/bus_master/backend/freertos/src/sleep_freertos.cpp"
 )
 target_include_directories(drivelink_stm32_bus_master PRIVATE src)
 target_compile_features(drivelink_stm32_bus_master PUBLIC cxx_std_20)

@@ -4,12 +4,10 @@
 namespace core_os {
 // A callback on esp_timer's task (not a loop task). Setup/stop are owned by
 // the config caller. stop() fences callbacks before releasing their context.
-class PeriodicTimer {
+class PeriodicTimer : NonCopyable {
 public:
     PeriodicTimer() = default;
     ~PeriodicTimer();
-    PeriodicTimer(const PeriodicTimer&) = delete;
-    PeriodicTimer& operator=(const PeriodicTimer&) = delete;
     Err start(const char *name, uint32_t period_us, OneShotFn fn, void *ctx);
     void stop();
 private:

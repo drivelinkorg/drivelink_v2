@@ -5,8 +5,6 @@
 
 #include "app_descriptor.hpp"
 
-#include <algorithm>
-#include <cstring>
 #include <string_view>
 
 #include "drivelink/hwcaps/gen/boards.hpp"
@@ -19,31 +17,17 @@ namespace protocol = drivelink::protocol;
 constexpr std::string_view kImageName = "stm32h723";
 static_assert(protocol::validImageName(kImageName));
 
-constexpr auto descriptorPlaceholder()
-{
-    std::array<uint8_t, protocol::kAppDescriptorBytes> bytes{};
-    std::ranges::copy(protocol::kAppMagic, bytes.begin());
-    bytes[8] = protocol::kAppDescriptorVersion;
-    bytes[9] = static_cast<uint8_t>(hw::McuKind::Stm32h723);
-    constexpr auto board = static_cast<uint16_t>(hw::BoardId::WeactMiniStm32h723);
-    bytes[10] = static_cast<uint8_t>(board);
-    bytes[11] = static_cast<uint8_t>(board >> 8);
-    for (size_t i = 0; i < 4; ++i) {
-        bytes[12 + i] = static_cast<uint8_t>(hw::kBoardWeactMiniStm32h723Hash >> (8 * i));
-    }
-    constexpr std::string_view version = DRIVELINK_H723_VERSION;
-    static_assert(!version.empty() && version.size() < 32, "the descriptor holds a 31-byte version");
-    std::ranges::copy(version, bytes.begin() + 16);
-    (void)protocol::writeImageNameField(
-        std::span<uint8_t, protocol::kAppImageNameBytes>(bytes.data() + protocol::kAppImageNameOffset,
-                                                         protocol::kAppImageNameBytes),
-        kImageName);
-    return bytes;
-}
+constexpr std::string_view kVersion = DRIVELINK_H723_VERSION;
+static_assert(!kVersion.empty() && kVersion.size() < 32, "the descriptor holds a 31-byte version");
 } // namespace
 
 extern "C" constinit const auto drivelink_app_descriptor
-    __attribute__((section(".app_descriptor"), used)) = descriptorPlaceholder();
+    __attribute__((section(".app_descriptor"), used)) =
+        protocol::appDescriptorPlaceholder({.mcu_kind = static_cast<uint8_t>(hw::McuKind::Stm32h723),
+                                            .board_id = static_cast<uint16_t>(hw::BoardId::WeactMiniStm32h723),
+                                            .hwcaps_hash = hw::kBoardWeactMiniStm32h723Hash,
+                                            .version = kVersion,
+                                            .image = kImageName});
 
 namespace target_stm32h723 {
 

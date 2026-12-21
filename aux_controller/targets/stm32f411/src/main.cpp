@@ -1,7 +1,8 @@
-// The F411 aux controller (README.md): the SPI board file, the runtime's seam
-// Hal over the F411 BoardIo, aux_common's LinkSlave, the SPI2 slave
-// transport, and the runtime's link and stats tasks, beside the 9a console
-// (identity and heartbeat lines on the USB CDC, the PC13 LED).
+// The F411 aux controller (README.md): the board file of the link the image
+// is built for (D-20: SPI2, or I2C2 at 400 or 100 kHz), the runtime's seam
+// Hal over the F411 BoardIo, aux_common's LinkSlave, the SPI2 slave or I2C2
+// target transport, and the runtime's link and stats tasks, beside the 9a
+// console (identity and heartbeat lines on the USB CDC, the PC13 LED).
 //
 // At boot every channel pin is as at reset and the driver enable (PA10) is
 // driven low; nothing drives an output before DriveLink's CONFIGURE, START
@@ -34,7 +35,13 @@
 #include "drivelink/link.hpp"
 #include "f411_board_io.hpp"
 #include "session_noise.hpp"
+#if !defined(DRIVELINK_F411_LINK_IMAGE)
+#error "DRIVELINK_F411_LINK_IMAGE names the image's link (CMakeLists.txt, DRIVELINK_F411_LINK)"
+#elif DRIVELINK_F411_LINK_IMAGE == 0
 #include "spi_transport.hpp"
+#else
+#include "i2c_transport.hpp"
+#endif
 #include "stm32_core_os/clock.hpp"
 #include "stm32_core_os/priorities.hpp"
 #include "stm32_core_os/timer_service.hpp"
@@ -62,6 +69,10 @@ namespace hw = drivelink::hwcaps;
 /// The Black Pill's user LED: PC13, lit when driven low (WeAct schematic).
 constexpr stm32_gpio::Pin kLed{2, 13};
 constexpr bool kLedOn = false;
+
+/// The link this image runs (D-20), from the CMake cache variable
+/// DRIVELINK_F411_LINK.
+constexpr auto kLinkImage = static_cast<aux_f411::blackpill::LinkImage>(DRIVELINK_F411_LINK_IMAGE);
 
 /// The IWDG's timeout at the fastest LSI the datasheet allows (DS10314 fLSI
 /// max 47 kHz): the real timeout is 1 s or longer (about 2.8 s at the
@@ -109,7 +120,7 @@ uint32_t s_clock_cycles = 0;
 
 const aux_f411::F411Board &board()
 {
-    static const aux_f411::F411Board b = aux_f411::blackpill::blackpillSpi();
+    static const aux_f411::F411Board b = aux_f411::blackpill::boardFor(kLinkImage);
     return b;
 }
 
@@ -250,11 +261,17 @@ std::span<const uint8_t> bootLine(std::array<char, 200> &buf)
     const BootState &s = bootState();
     const aux_f411::F411Board &b = board();
     const bool spi = b.board.transport == link::Transport::Spi;
+    // The I2C images add the clock they assume (DriveLink's `bus.i2c`
+    // clock_hz); the SPI image's line is as in 9c.
+    std::array<char, 24> clock{};
+    if (!spi) {
+        (void)std::snprintf(clock.data(), clock.size(), " i2c_hz=%lu", static_cast<unsigned long>(b.i2c.clock_hz));
+    }
     const int n = std::snprintf(buf.data(), buf.size() - 2U,
-                                "aux boot board=%s transport=%s node_id=0x%02x straps=0x%x session=0x%04x "
+                                "aux boot board=%s transport=%s node_id=0x%02x straps=0x%x%s session=0x%04x "
                                 "version=%u.%u.%u build_id=%08lx link=%s",
-                                b.name, spi ? "spi" : "i2c", s.node_id, s.straps, s.session_id, s.identity.fw_major,
-                                s.identity.fw_minor, s.identity.fw_patch,
+                                b.name, spi ? "spi" : "i2c", s.node_id, s.straps, clock.data(), s.session_id,
+                                s.identity.fw_major, s.identity.fw_minor, s.identity.fw_patch,
                                 static_cast<unsigned long>(s.identity.build_id), s.link_note);
     std::size_t len = n < 0 ? 0U : std::min(static_cast<std::size_t>(n), buf.size() - 3U);
     buf[len++] = '\r';
@@ -301,7 +318,7 @@ ac::SlaveIdentity makeIdentity(uint32_t usb_start_us)
         previous, {std::span<const uint16_t>(noise.data(), sampled), s_clock_cycles, usb_start_us, uid});
     s_last_session = id.session_id;
     s_session_magic = aux_f411::kSessionMagic;
-    // The SPI transport's buffers hold the link's longest frames.
+    // Both transports' buffers hold the link's longest frames.
     id.max_command_bytes = static_cast<uint16_t>(link::kMaxCommandFrameBytes);
     id.max_state_bytes = static_cast<uint16_t>(link::kMaxStateFrameBytes);
     return id;
@@ -336,7 +353,11 @@ ac::SlaveIdentity makeIdentity(uint32_t usb_start_us)
         return false;
     }
 
+#if DRIVELINK_F411_LINK_IMAGE == 0
     static aux_f411::SpiTransport transport(b.spi);
+#else
+    static aux_f411::I2cTransport transport(b.i2c, aux_f411::kClocks.pclk1_hz);
+#endif
     static ar::stm32::Stm32WakeTimer poll_timer;
     static ar::stm32::Stm32WakeTimer control_timer;
     static ar::LinkRunner runner(slave, transport, kLinkConfig,

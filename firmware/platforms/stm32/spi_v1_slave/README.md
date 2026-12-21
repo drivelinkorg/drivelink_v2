@@ -9,11 +9,11 @@ received frames.
 
 ## Parts
 
-- `slave_buffers` (`include/stm32_spi_slave/slave_buffers.hpp`) is pure,
-  with native tests: who owns each of the two TX and two RX buffers (in
-  flight, ready, being written, handed to the task, taken), and `fillTx()`,
-  which copies a reply and zero-fills the buffer to the length both streams
-  run.
+- The buffer ownership is the shared [`slave_buffers/`](../slave_buffers/README.md)
+  library (pure, with native tests; the I2C v1 target uses it too): who owns
+  each of the two TX and two RX buffers (in flight, ready, being written,
+  handed to the task, taken), and `fillTx()`, which copies a reply and
+  zero-fills the buffer to the length both streams run.
 - `slave` (`include/stm32_spi_slave/slave.hpp`) is the register driver.
 - The unit table (`src/units_<line>.cpp`) gives each SPI unit's register
   base, its fixed DMA streams and channel, its RCC enable and reset bit, its
@@ -93,7 +93,7 @@ resets: one per rise and one per reply swapped in.
 
 ## Tests
 
-- `firmware/test/native/tests/test_stm32_spi_slave_buffers.cpp`: the buffer
+- `firmware/test/native/tests/test_stm32_slave_buffers.cpp`: the buffer
   ownership and `fillTx()`.
 - `firmware/test/native/tests/test_stm32_f4_spi_slave.cpp`: the driver on the
   F4 register layout (ST's `stm32f411xe.h` structs in host memory,

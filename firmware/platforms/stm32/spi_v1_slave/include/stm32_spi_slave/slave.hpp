@@ -7,7 +7,7 @@
 #include <span>
 
 #include "stm32_gpio/gpio.hpp"
-#include "stm32_spi_slave/slave_buffers.hpp"
+#include "stm32_slave_buffers/slave_buffers.hpp"
 
 /// An SPI slave on the STM32 "v1" SPI IP with the F2/F4/F7 DMA streams
 /// (README.md): double-buffered DMA, hardware NSS, and the peripheral and
@@ -16,6 +16,11 @@
 /// Knows nothing of the aux link: the caller gives it reply bytes and takes
 /// received frames.
 namespace stm32_spi_slave {
+
+// The buffer ownership it shares with the I2C v1 slave (slave_buffers/).
+using stm32_slave_buffers::fillTx;
+using stm32_slave_buffers::kNoBuffer;
+using stm32_slave_buffers::SlaveBuffers;
 
 /// One SPI unit with its fixed DMA streams and the EXTI line its NSS pin
 /// uses. Addresses are register bases (host memory in the tests); the RCC

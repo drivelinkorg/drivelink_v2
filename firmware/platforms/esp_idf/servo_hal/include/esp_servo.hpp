@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include "driver/gpio.h"
 #include "esp_err.h"
 
@@ -36,15 +37,7 @@ public:
     /// emit pulses. Setup only: acquires from the mutex-guarded LEDC pool.
     Servo(gpio_num_t pwm_gpio, uint8_t channel, uint8_t timer, uint16_t pwm_freq_hz);
 
-    /// Destructor. Forces the PWM output low, releases the GPIO, and returns
-    /// the LEDC channel (and timer when unreferenced) to the pool.
-    ~Servo();
-
-    Servo(const Servo &) = delete;
-    Servo &operator=(const Servo &) = delete;
-
-    Servo(Servo &&other) noexcept;
-    Servo &operator=(Servo &&other) noexcept;
+    // Move-only: m_impl releases the hardware when the object goes (see Release).
 
     /// Write a 14-bit duty tick count in `[0, kMaxDutyTicks]` and enable PWM
     /// output (cleanly resumes pulses after `stop()`). Non-blocking,
@@ -76,7 +69,13 @@ public:
 
 private:
     struct Impl;
-    Impl *m_impl;
+    /// Forces the output low and returns the LEDC channel (and the timer when
+    /// unreferenced) to the pool when the hardware was allocated, then frees
+    /// the state.
+    struct Release {
+        void operator()(Impl *impl) const;
+    };
+    std::unique_ptr<Impl, Release> m_impl;
 };
 
 } // namespace servo_hal

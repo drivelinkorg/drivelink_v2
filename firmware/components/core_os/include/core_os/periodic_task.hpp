@@ -19,13 +19,10 @@ namespace core_os {
 ///
 /// `start()` allocates the task; nothing is allocated after it. Not
 /// thread-safe: the owner serializes `start`, `setPeriod` and `stop`.
-class PeriodicTask {
+class PeriodicTask : NonCopyable {
 public:
     PeriodicTask();
     ~PeriodicTask(); ///< stop()
-
-    PeriodicTask(const PeriodicTask &) = delete;
-    PeriodicTask &operator=(const PeriodicTask &) = delete;
 
     /// Start the task. `name` must outlive it. `core` is 0, 1 or
     /// `kNoAffinity`, and `priority` a FreeRTOS priority (ignored natively).

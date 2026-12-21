@@ -19,9 +19,11 @@
 #include "core_os/mutex.hpp"
 #include "core_os/native_diag.hpp"
 #include "core_os/periodic_task.hpp"
+#include "core_os/detail/periodic_checks.hpp"
 #include "core_os/system_diagnostics.hpp"
 #include "core_os/realtime.hpp"
 #include "diag_table.hpp"
+#include "native_thread.hpp"
 #include "diag_observer.hpp"
 
 namespace core_os {
@@ -160,7 +162,7 @@ Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority
     (void)name;
     (void)stack_bytes;
     (void)core;
-    if (m_state.running.load() || fn == nullptr || period_us == 0U) {
+    if (detail::checkPeriodicStart(m_state.running.load(), fn, period_us) != detail::PeriodicRefusal::None) {
         return kNativeError;
     }
     if (s_periodic_start_observer) { s_periodic_start_observer(name, core, priority); }
@@ -212,7 +214,7 @@ Err PeriodicTask::setPeriod(uint32_t period_us)
 {
     if (s_period_after.load() == 0) { s_period_after.store(-1); return kNativeError; }
     if (s_period_after.load() > 0) { --s_period_after; }
-    if (period_us == 0U) {
+    if (!detail::periodAccepted(period_us)) {
         return kNativeError;
     }
     {
@@ -229,14 +231,7 @@ void PeriodicTask::stop()
     if (!m_state.running.load()) {
         return;
     }
-    {
-        std::lock_guard<std::mutex> lock(m_state.mutex);
-        m_state.stop = true;
-    }
-    m_state.cv.notify_one();
-    if (m_state.thread.joinable()) {
-        m_state.thread.join();
-    }
+    native_backend::endThread(m_state.mutex, m_state.cv, m_state.stop, m_state.thread);
     m_state.running.store(false);
 }
 

@@ -21,9 +21,6 @@ public:
         stm32_gpio::setAnalog(m_pin);
     }
 
-    Stm32ResetLine(const Stm32ResetLine &) = delete;
-    Stm32ResetLine &operator=(const Stm32ResetLine &) = delete;
-
     core_os::Err hold(bool in_reset) override
     {
         stm32_gpio::write(m_pin, !in_reset);

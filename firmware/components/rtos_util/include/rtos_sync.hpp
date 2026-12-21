@@ -17,6 +17,13 @@ Tick ticksForMs(uint32_t ms);
 uint32_t msForTicks(Tick ticks);
 void delayTicks(Tick ticks);
 
+/// Whether `storage_bytes` holds a whole number of `item_size` items, at
+/// least one: the precondition of `Queue`'s constructor on every backend.
+constexpr bool queueStorageFits(size_t storage_bytes, size_t item_size)
+{
+    return item_size > 0 && storage_bytes >= item_size && storage_bytes % item_size == 0;
+}
+
 /// A fixed-capacity FIFO that copies trivially copyable items to caller-owned
 /// storage. Supply a positive item size and a whole number of items. Destroy
 /// the queue after its producers and consumers have stopped.

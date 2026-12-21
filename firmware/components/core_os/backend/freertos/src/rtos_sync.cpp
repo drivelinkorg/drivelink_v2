@@ -20,7 +20,7 @@ void delayTicks(Tick ticks) { vTaskDelay(ticks); }
 
 Queue::Queue(std::span<uint8_t> storage, size_t item_size)
 {
-    assert(item_size > 0 && storage.size() >= item_size && storage.size() % item_size == 0);
+    assert(queueStorageFits(storage.size(), item_size));
     m_state.handle = xQueueCreateStatic(storage.size() / item_size, item_size,
                                         storage.data(), &m_state.storage);
 }

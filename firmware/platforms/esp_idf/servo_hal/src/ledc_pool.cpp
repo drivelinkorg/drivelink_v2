@@ -1,4 +1,5 @@
 #include "ledc_pool.hpp"
+#include "pool_mutex.hpp"
 #include "esp_servo.hpp"
 #include <cassert>
 
@@ -7,18 +8,6 @@ namespace detail {
 
 LedcPool::ChannelSlot LedcPool::s_channels[kMaxChannels] = {};
 LedcPool::TimerSlot LedcPool::s_timers[kMaxTimers] = {};
-
-SemaphoreHandle_t LedcPool::poolMutex()
-{
-    // Function-local static: C++ guarantees one-time, thread-safe
-    // initialization so concurrent first allocations share one mutex.
-    static const SemaphoreHandle_t mutex = [] {
-        SemaphoreHandle_t m = xSemaphoreCreateMutex();
-        assert(m != nullptr);
-        return m;
-    }();
-    return mutex;
-}
 
 void LedcPool::releaseGpio(gpio_num_t pwm_gpio)
 {
@@ -68,7 +57,7 @@ esp_err_t LedcPool::allocate(gpio_num_t pwm_gpio, uint8_t channel_idx, uint8_t t
         return ESP_ERR_INVALID_ARG;
     }
 
-    const SemaphoreHandle_t mtx = poolMutex();
+    const SemaphoreHandle_t mtx = rtos_util::poolMutex<LedcPool>();
     xSemaphoreTake(mtx, portMAX_DELAY);
 
     // Reject duplicate GPIO claims across active servo channels.
@@ -157,7 +146,7 @@ esp_err_t LedcPool::allocate(gpio_num_t pwm_gpio, uint8_t channel_idx, uint8_t t
 
 void LedcPool::deallocate(LedcChannel &ch)
 {
-    const SemaphoreHandle_t mtx = poolMutex();
+    const SemaphoreHandle_t mtx = rtos_util::poolMutex<LedcPool>();
     xSemaphoreTake(mtx, portMAX_DELAY);
 
     const auto ch_idx = static_cast<size_t>(ch.channel);

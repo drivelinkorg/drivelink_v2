@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include "driver/gpio.h"
 #include "esp_err.h"
 
@@ -46,14 +47,7 @@ public:
     };
     Encoder(uint8_t unit, gpio_num_t pin_a, gpio_num_t pin_b, uint32_t glitch_ns, const Options &options);
 
-    /// Destructor. Releases the PCNT unit back to the pool.
-    ~Encoder();
-
-    Encoder(const Encoder &) = delete;
-    Encoder &operator=(const Encoder &) = delete;
-
-    Encoder(Encoder &&other) noexcept;
-    Encoder &operator=(Encoder &&other) noexcept;
+    // Move-only: m_impl releases the hardware when the object goes (see Release).
 
     /// Read the accumulated count (the PCNT accumulator, so not limited to
     /// 16 bits), reporting the driver result. ISR-safe driver call under the
@@ -70,7 +64,12 @@ public:
     esp_err_t initError() const;
 
 private:
-    detail::EncoderImpl *m_impl;
+    /// Returns the PCNT unit to the pool when it was allocated, then frees the
+    /// state.
+    struct Release {
+        void operator()(detail::EncoderImpl *impl) const;
+    };
+    std::unique_ptr<detail::EncoderImpl, Release> m_impl;
 };
 
 } // namespace rotary_encoder_hal

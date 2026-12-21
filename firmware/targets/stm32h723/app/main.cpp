@@ -26,15 +26,12 @@
 #include "core/core.hpp"
 #include "core/core_link.hpp"
 #include "core/link_settings.hpp"
-#include "core/registry.hpp"
 #include "core_config.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/clock.hpp"
 #include "core_os/kv_store.hpp"
 #include "diag.hpp"
 #include "diag_reporter.hpp"
-#include "drivelink/protocol/gen/registry.hpp"
-#include "drivelink/protocol/gen/types.hpp"
 #include "platform_hooks.hpp"
 #include "drivelink/link.hpp"
 #include "drivelink/protocol/framing.hpp"
@@ -55,6 +52,7 @@
 #include "uart_link.hpp"
 #include "clocks.hpp"
 #include "drivelink/hwcaps/registry.hpp"
+#include "module_catalog/module_types.hpp"
 #include "mpu_config.hpp"
 #include "stm32_boot/boot_policy.hpp"
 #include "stm32_boot/handoff.hpp"
@@ -339,26 +337,11 @@ core_os::KvStore& kvStore() {
 /// already registered, so the core is published to it before CoreLink can
 /// accept an ARM (D-114). Failure keeps the startup guard pending.
 bool AppRuntime::startCore(core::BootPlan plan) {
-    const auto types = target_stm32h723::moduleTypes();
-    for (size_t i = 0; i < types.size(); ++i) {
-        if (!core::descIsInTable(*types[i], drivelink::protocol::defs::kTypeTable)) {
-            DIAG_ERROR(diag::codes::core::kInitFailed, kErrInvalidArgument, core::kInitStageRegistry, i);
-            return false;
-        }
-    }
-    core::BringUp up = core::bringUp(std::move(plan), target_stm32h723::coreConfig(), types);
-    if (!up.status.ok()) {
-        const bool registry = up.stage == core::kInitStageRegistry;
-        DIAG_ERROR(diag::codes::core::kInitFailed, registry ? kErrInvalidArgument : kErrInvalidState,
-                   registry ? core::kInitStageRegistry : core::kInitStageBoot,
-                   registry ? up.status.index : 0u);
+    m_core_obj = core::startCore(std::move(plan), target_stm32h723::coreConfig(), module_catalog::kModuleTypes,
+                                 {.invalid_argument = kErrInvalidArgument, .invalid_state = kErrInvalidState});
+    if (!m_core_obj) {
         return false;
     }
-    if (!up.core->start().ok()) {
-        DIAG_ERROR(diag::codes::core::kInitFailed, kErrInvalidState, core::kInitStageBoot, 0);
-        return false;
-    }
-    m_core_obj = std::move(up.core);
     m_core.store(m_core_obj.get(), std::memory_order_release);
     m_core_link = std::make_unique<core::CoreLink>(*m_core_obj, *m_link);
     if (!m_core_link->isValid()) {
@@ -490,10 +473,9 @@ void AppRuntime::run() {
     os::beat(main_watch);
     // Last, so Boot carries the final instance counts. Records from above wait
     // in the diag queue and go out right after Boot.
+    const core::BootSummary boot = core::bootSummary(m_core_obj.get());
     diag::ReporterConfig diag_cfg{};
-    diag_cfg.instances_ok = m_core_obj ? static_cast<uint8_t>(m_core_obj->instanceCount()) : 0;
-    diag_cfg.instances_failed = m_core_obj ? static_cast<uint8_t>(m_core_obj->instancesFailed()) : 0;
-    diag_cfg.safe_mode = m_core_obj && m_core_obj->safeMode();
+    diag_cfg.setBoot(boot.instances_ok, boot.instances_failed, boot.safe_mode);
     m_reporter = std::make_unique<diag::Reporter>(*m_link, diag_cfg);
     stm32_core_os::cacheFixedTaskHandles();
     // An allocated task handle does not establish that its body is working.

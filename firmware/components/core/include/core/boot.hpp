@@ -95,4 +95,20 @@ BringUp bringUp(BootPlan plan, const CoreConfig &base, std::span<const ModuleTyp
 /// Stages (a) to (c).
 BringUp bringUp(core_os::KvStore &store, const CoreConfig &base, std::span<const ModuleType *const> types);
 
+/// The platform's error values that `startCore()` reports in `core.InitFailed`.
+struct InitErrors {
+    core_os::Err invalid_argument = 0; ///< a module type outside the table, or a failed registry
+    core_os::Err invalid_state = 0;    ///< a failed boot or start
+};
+
+/// A target's startup: check that each of `types` is its generated
+/// `defs::kTypeTable` entry, then `bringUp()` and `Core::start()`. A failure
+/// reports `core.InitFailed` once and returns null:
+///   - a type outside the table: (`invalid_argument`, `kInitStageRegistry`, its index);
+///   - a failed registry: (`invalid_argument`, `kInitStageRegistry`, `Status::index`);
+///   - a failed boot or start: (`invalid_state`, `kInitStageBoot`, 0).
+std::unique_ptr<Core> startCore(BootPlan &&plan, const CoreConfig &base, std::span<const ModuleType *const> types,
+                                InitErrors errors);
+
+
 } // namespace core

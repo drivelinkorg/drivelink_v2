@@ -27,6 +27,12 @@ only.
 slave use it too; it lives here because the STM32 drivers already link this
 library.
 
+Two more headers serve the slave drivers (`spi_v1_slave/`, `i2c_v1_slave/`)
+for the same reason: `stm32_gpio/irq_enable.hpp` sets an interrupt's
+priority, clears it and enables it, and `stm32_gpio/unit_clock.hpp` turns a
+unit's RCC clock on (read back) and pulses its reset, from the addresses in
+the drivers' unit tables.
+
 The register layout is the same on every STM32 since the F2; only the port
 clock differs. `src/gpio.cpp` is common and takes the port clock register
 from `src/family/<family>/gpio_family.hpp`: RCC `AHB4ENR` on the H7, RCC

@@ -1,4 +1,10 @@
+// core_os::PeriodicTask, STM32 backend: a StoppableTask woken by a TaskTimer
+// on the timer service, under the watchdog supervisor. The constructor,
+// destructor and accessors are shared with ESP-IDF
+// (core_os/backend/freertos/src/periodic_task_freertos.cpp).
+
 #include "core_os/periodic_task.hpp"
+#include "core_os/detail/periodic_checks.hpp"
 
 #include <algorithm>
 
@@ -15,14 +21,12 @@ uint64_t deadlineFor(uint32_t period)
 
 }  // namespace
 
-PeriodicTask::PeriodicTask() = default;
-PeriodicTask::~PeriodicTask() { stop(); }
-
 Err PeriodicTask::start(const char* name, uint32_t stack_bytes, uint8_t priority, int8_t core,
                         uint32_t period_us, TickFn fn, void* ctx, bool)
 {
-    if (isRunning() || period_us < stm32_core_os::kMinPeriodicUs || !fn || (core != 0 && core != kNoAffinity) ||
-        priority == 0 || priority > stm32_core_os::priority::kMaxPeriodic) {
+    if (detail::checkPeriodicStart(isRunning(), fn, period_us, stm32_core_os::kMinPeriodicUs) !=
+            detail::PeriodicRefusal::None ||
+        (core != 0 && core != kNoAffinity) || priority == 0 || priority > stm32_core_os::priority::kMaxPeriodic) {
         return -1;
     }
     if (m_state.supervised) {
@@ -55,7 +59,8 @@ Err PeriodicTask::start(const char* name, uint32_t stack_bytes, uint8_t priority
 
 Err PeriodicTask::setPeriod(uint32_t period_us)
 {
-    if (period_us < stm32_core_os::kMinPeriodicUs || (isRunning() && m_state.timer.start(period_us) != kOk)) {
+    if (!detail::periodAccepted(period_us, stm32_core_os::kMinPeriodicUs) ||
+        (isRunning() && m_state.timer.start(period_us) != kOk)) {
         return -1;
     }
     m_state.period_us.store(period_us, std::memory_order_relaxed);
@@ -78,9 +83,6 @@ void PeriodicTask::stop()
 
 void PeriodicTask::setSupervised(bool supervised) { m_state.supervised = supervised; }
 
-bool PeriodicTask::isRunning() const { return m_state.task.isRunning(); }
-uint32_t PeriodicTask::periodUs() const { return m_state.period_us.load(std::memory_order_relaxed); }
-uint32_t PeriodicTask::stackHighWaterMark() const { return m_state.task.stackHighWaterMark(); }
 
 drivelink::protocol::TaskPlacement PeriodicTask::placement() const
 {
