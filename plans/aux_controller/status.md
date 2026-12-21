@@ -40,8 +40,9 @@ and importance ratings (1–10) of the agent workflow; rows merged before
 | 9a | STM32 platform for the F4, USB CDC and DFU shared, F411 skeleton and `aux-f411` ([plan](phase-9a.md)) | 8c | 6 | 8 | merged | [#312](https://github.com/drivelinkorg/drivelink_v2/pull/312) |
 | 9b | Shared aux runtime and seam Hal, S3 aux moved onto them, H723 closed-loop bench cases ([plan](phase-9b.md)) | 8c | 6 | 7 | merged | [#313](https://github.com/drivelinkorg/drivelink_v2/pull/313) |
 | 9c | F411 board data, STM32 runtime adapters and SPI2 slave link ([plan](phase-9c.md)) | 9a, 9b | 8 | 8 | merged | [#331](https://github.com/drivelinkorg/drivelink_v2/pull/331) |
-| 9d | F411 I2C2 slave, I2C images, two aux on one I2C bus ([plan](phase-9d.md)) | 9c | 8 | 7 | in progress | |
-| 10 | Aux bootloader and updates (the next core version) | 9d | 8 | 9 | planned | |
-| 11 | ROM recovery | 10 | 7 | 7 | planned | |
+| 9d | F411 I2C2 slave, I2C images, two aux on one I2C bus ([plan](phase-9d.md)) | 9c | 8 | 7 | merged | [#334](https://github.com/drivelinkorg/drivelink_v2/pull/334) |
+| 10a | F411 aux bootloader, layout and aux link v4 update messages ([plan](phase-10a.md)) | 9d | 8 | 9 | in progress | |
+| 10b | Aux updates from the host: core v15 family, node update job, host stack | 10a | 8 | 9 | planned | |
+| 11 | ROM recovery | 10b | 7 | 7 | planned | |
 | 12 | Three-microcontroller HIL and powered closed-loop acceptance | 11, hil_automation:E | 7 | 8 | paused (no RP2350 fixture yet) | |
 | Promote | `aux_controller` → `main`, early, after Phase 8 | | | | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |

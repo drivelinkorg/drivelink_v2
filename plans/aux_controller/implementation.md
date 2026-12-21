@@ -193,6 +193,10 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
 
 ### Phase 10 — Aux bootloader and updates
 
+Split on 2026-12-21 into 10a (the aux side) and 10b (the core family, the
+node's update job and the host stack), D-23. The scope below is the whole
+phase; each sub-phase names its part.
+
 - **Scope:**
   - **our own aux bootloader** on the F411: its own flash sectors, the link
     subset (HELLO with the bootloader flag, mailbox exchanges) on the board's
@@ -200,25 +204,19 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
     entry by mailbox request and by NRST with a wait window; the pure part in
     `aux_controller/bootloader/` with native tests, its build in the F411
     target, and `tools/version.py` covering it;
-  - the **aux-update core family** (**the next core version**, a wire change,
-    asked about before it starts; the feature branch bumps it once, here):
-    BEGIN, WRITE, FINISH, ABORT, STATUS; the node's background job with the
-    bus handoff while disarmed, pausing every aux on that bus; `VersionMismatch`
+  - the **aux-update core family** (**the next core version**, v15, a wire
+    change, asked about before it starts; bumped once, in 10b): BEGIN,
+    WRITE, FINISH, ABORT, STATUS; the node's background job with the bus
+    handoff while disarmed, pausing every aux on that bus; `VersionMismatch`
     recovery;
   - firmware, host library, CLI, agent, GUI, ROS, vdev, the Python HIL
     reference and `docs/protocol/` changed together.
   - From multi-controller planning (2026-12-10): the bootloader's pure part
-    (image checks, slot state machine) is one shared library with the
-    STM32H723 main bootloader (multi-controller M9, design §8.3);
-    whichever phase comes first writes it. Images carry the DriveLink app
-    descriptor of multi-controller design §8.1. Multi-controller M4 also
-    bumps the core version (planned as v13); whichever of the two lands
-    second takes the next number.
+    shares what fits with the H723 main bootloader (multi-controller M9,
+    `firmware/components/fw_update`); images carry the DriveLink app
+    descriptor (format 2). Multi-controller M4 took core v13 and the S3's
+    V6 images v14, so 10b takes v15.
 - **Depends on:** 9d.
-- **Gate:** CI with the `ci:full` label (it changes the `aux-f411` build and
-  `tools/version.py`), and `aux-f411` once locally on Windows; updating the
-  F411 aux from the host on the bench over SPI and over I2C, including an
-  interrupted update. These bench checks may be deferred.
 - **Notes from earlier phases** (copied from [handoffs.md](handoffs.md) on
   2026-12-17):
   - Phases 10 and 11: the S3 aux keeps USB flashing (single-app table, no
@@ -239,6 +237,52 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
     (`firmware/platforms/stm32/i2c_v1_slave/`, D-18's reset after every
     own transfer and D-19's 20 ms release) and `aux_common::i2cExchangeStart()`.
 
+
+#### 10a — Aux bootloader on the F411
+
+- **Scope:** aux link v4 with the update messages (D-27); the shared
+  Cortex-M library and the F4 flash driver; the bootloader's pure part in
+  `aux_controller/bootloader/`; the F411 relaid out (D-25) with the
+  `boot_spi` and `boot_i2c` images (D-29), the entry request and the pin-reset
+  window (D-26), the app descriptor and the handoff on the app's boot line;
+  `link.aux`'s `AuxInBootloader` (D-28); `aux-f411`, `tools/version.py`,
+  `bench_fw.py f411` and the `boot` and `hold` bench cases.
+- **Depends on:** 9d.
+- **Gate:** the affected set with `ci:full`, `aux-f411` once locally on
+  Windows; Part 2 on the bench: boot, window, hold and the 9c/9d
+  regression over SPI and I2C.
+- **Plan:** [phase-10a.md](phase-10a.md).
+
+#### 10b — Aux updates from the host (core v15)
+
+- **Scope:** the aux-update core family (core v15): BEGIN (node, size,
+  SHA-256), WRITE, FINISH, ABORT, STATUS, all mutations disarmed; the
+  main-side update driver over aux link v4 (pure, in `mod_aux_link`, with
+  conformance tests against 10a's bootloader core over `FakeBus`); the
+  node's background job, handed the bus while disarmed, pausing every aux
+  on that bus with `LinkDown` blocking ARM until they are back; a hung app
+  reached by NRST and ENTER_BOOTLOADER within the window; recovery from
+  `VersionMismatch` and `AuxInBootloader`; the image check against the aux
+  (its HELLO board ID) and the bus (the image name against the bus clock);
+  host library, CLI, agent, GUI, ROS, vdev, the Python HIL reference and
+  `docs/protocol/` together.
+- **Depends on:** 10a.
+- **Gate:** CI with `ci:full`; Part 2 on the bench: updating the F411 aux
+  from the host over SPI and over I2C, an interrupted update (host cut
+  mid-WRITE, NRST mid-erase) and its recovery, a hung app updated through
+  the window, and the S3 aux paused and resumed on the shared I2C bus.
+  These bench checks may be deferred.
+- **Notes from earlier phases:**
+  - From 10a planning (2026-12-21): every update request is answered at
+    once and long work is polled through UPDATE_STATUS (D-27), so the
+    driver keeps the session's 16-exchange stall rule; an erase of the
+    whole app region takes up to 7.6 s (DS10314 Table 45). The S3 aux
+    answers the update requests UNSUPPORTED, so BEGIN for it is refused
+    as unsupported. The F411 has one bootloader per bus (`boot_spi`,
+    `boot_i2c`) but three app images (`spi`, `i2c`, `i2c_100khz`) whose
+    board IDs don't tell the two I2C clocks apart: the clock check is the
+    main's or the host's.
+
 ### Phase 11 — ROM recovery
 
 - **Scope:** DriveLink-driven recovery of an aux through the STM32 ROM
@@ -250,8 +294,8 @@ board ID and CRC-32, M6 Arm toolchain and `vendor/`, the shared
   family, without another version bump (a user decision: nothing ships
   before promote), with its host parts. Verify the ROM bootloader's I2C
   address and pins (AN2606).
-- **Depends on:** 10.
-- **Gate:** as Phase 10; recovering an F411 aux with an erased bootloader
+- **Depends on:** 10b.
+- **Gate:** as Phase 10b; recovering an F411 aux with an erased bootloader
   from the host on the bench over SPI and over I2C, with a second aux on the
   I2C bus held in reset. These bench checks can't be deferred.
 - **Notes from earlier phases:** Phase 10's notes (S3 USB flashing, the
