@@ -67,7 +67,7 @@ These hold in every skill.
   development, implementation, debugging or review: the code and the agent
   docs ([index](README.md)) are the sources. Only guide work (`/guide`, or
   planning it) or a user request for human-facing documentation reads it. Guide code, tests and `generated.json` stay readable for build
-  fixes. The root `.rgignore` keeps the pages out of ripgrep searches.
+  fixes.
 - **No progress in the repo.** Step ticks, `Next:` lines, handoffs and
   measurements go in the PR description. A push that changes only `plans/`
   reruns CI (the `docs` check) for no new result, so status rows change

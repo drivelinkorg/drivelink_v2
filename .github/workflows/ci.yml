@@ -1485,10 +1485,7 @@ jobs:
           max-size: 400M
 
       - name: Generated files, generator tests, Python frame reference, native and aux native tests
-        run: |
-          # The agent-doc tests read the index of the runner-owned checkout.
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          python3 tools/validate.py --only gen native aux-native
+        run: python3 tools/validate.py --only gen native aux-native
       - name: Compiler cache stats
         if: ${{ always() && !startsWith(github.ref, 'refs/tags/v') }}
         shell: bash

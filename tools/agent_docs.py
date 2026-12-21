@@ -44,11 +44,11 @@ REPO_URL = 'https://github.com/drivelinkorg/drivelink_v2/'
 SYMLINK_MODE = '120000'
 
 FENCE = re.compile(r'^\s{0,3}(`{3,}|~{3,})')
-INLINE_CODE = re.compile(r'(`+)(?:(?!\1).)+?\1')
-COMMENT = re.compile(r'<!--.*?-->')
+INLINE_CODE = re.compile(r'(`+)(?:(?!\1).)+?\1', re.DOTALL)
+COMMENT = re.compile(r'<!--.*?-->', re.DOTALL)
 # [text](target "title") and ![alt](target): the text may hold one level of brackets.
 INLINE_LINK = re.compile(r'!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\s*\)')
-REFERENCE = re.compile(r'^\s{0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)')
+REFERENCE = re.compile(r'^\s{0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)', re.MULTILINE)
 HREF = re.compile(r'<a\s[^>]*\bhref="([^"]+)"', re.IGNORECASE)
 AUTOLINK = re.compile(r'<(https?://[^>\s]+)>')
 BARE_URL = re.compile(r'(?<![(<\w])(https?://[^\s)>\]"\'`]+)')
@@ -76,9 +76,16 @@ class Repo:
     modes: dict
     dirs: set = field(default_factory=set)
 
+    @staticmethod
+    def _git(root: Path, *args: str) -> bytes:
+        return subprocess.run(
+            ['git', '-c', f'safe.directory={root.resolve().as_posix()}', '-C', str(root), *args],
+            capture_output=True, check=True,
+        ).stdout
+
     @classmethod
     def load(cls, root: Path) -> 'Repo':
-        out = subprocess.run(['git', '-C', str(root), 'ls-files', '-s', '-z'], capture_output=True, check=True).stdout
+        out = cls._git(root, 'ls-files', '-s', '-z')
         modes = {}
         for entry in out.decode('utf-8', 'surrogateescape').split('\0'):
             if '\t' in entry:
@@ -103,8 +110,7 @@ class Repo:
 
     def symlink_target(self, path: str) -> str:
         """What a tracked symlink points at, from git (the same with or without OS symlinks)."""
-        out = subprocess.run(['git', '-C', str(self.root), 'cat-file', '-p', f':{path}'],
-                             capture_output=True, check=True).stdout
+        out = self._git(self.root, 'cat-file', '-p', f':{path}')
         return out.decode('utf-8').strip()
 
 
@@ -145,12 +151,16 @@ def lines_outside_fences(text: str):
     for number, line in enumerate(text.splitlines(), 1):
         opening = FENCE.match(line)
         if fence:
-            if opening and opening.group(1)[0] == fence[0] and len(opening.group(1)) >= len(fence):
+            if (opening and opening.group(1)[0] == fence[0]
+                    and len(opening.group(1)) >= len(fence)
+                    and not line[opening.end():].strip()):
                 fence = None
             continue
         if opening:
-            fence = opening.group(1)
-            continue
+            marker = opening.group(1)
+            if marker[0] == '~' or '`' not in line[opening.end():]:
+                fence = marker
+                continue
         yield number, line
 
 
@@ -177,23 +187,45 @@ def anchors(text: str) -> set:
     return found
 
 
+def _keep_newlines(match: re.Match) -> str:
+    return '\n' * match.group(0).count('\n')
+
+
+def _paragraphs(text: str):
+    """Groups of consecutive non-blank lines outside fences, as [(line_number, line), ...]."""
+    group, prev = [], None
+    for number, line in lines_outside_fences(text):
+        if not line.strip() or (prev is not None and number != prev + 1):
+            if group:
+                yield group
+                group = []
+            if not line.strip():
+                prev = None
+                continue
+        group.append((number, line))
+        prev = number
+    if group:
+        yield group
+
+
 def links(text: str):
     """(line number, target) of every link in the prose of a Markdown file."""
-    for number, line in lines_outside_fences(text):
-        line = COMMENT.sub('', INLINE_CODE.sub('', line))
-        targets = [m.group(1) for m in INLINE_LINK.finditer(line)]
-        reference = REFERENCE.match(line)
-        if reference:
-            targets.append(reference.group(1))
-        targets += HREF.findall(line)
-        targets += AUTOLINK.findall(line)
+    for group in _paragraphs(text):
+        para = '\n'.join(line for _, line in group)
+        cleaned = COMMENT.sub(_keep_newlines, INLINE_CODE.sub(_keep_newlines, para))
+        matches_found = [(m.start(), m.group(1)) for m in INLINE_LINK.finditer(cleaned)]
+        matches_found += [(m.start(), m.group(1)) for m in REFERENCE.finditer(cleaned)]
+        matches_found += [(m.start(), m.group(1)) for m in HREF.finditer(cleaned)]
+        matches_found += [(m.start(), m.group(1)) for m in AUTOLINK.finditer(cleaned)]
         # A bare URL matters only when it names a file on this repository's main.
-        bare = AUTOLINK.sub('', HREF.sub('', INLINE_LINK.sub('', line)))
-        targets += [url.rstrip('.,;:') for url in BARE_URL.findall(bare) if url.startswith(REPO_URL)]
-        for target in targets:
+        bare = AUTOLINK.sub(_keep_newlines, HREF.sub(_keep_newlines, INLINE_LINK.sub(_keep_newlines, cleaned)))
+        matches_found += [(m.start(), m.group(1).rstrip('.,;:'))
+                          for m in BARE_URL.finditer(bare) if m.group(1).startswith(REPO_URL)]
+        matches_found.sort(key=lambda item: item[0])
+        for pos, target in matches_found:
             if target.startswith('<') and target.endswith('>'):
                 target = target[1:-1]
-            yield number, target
+            yield group[cleaned.count('\n', 0, pos)][0], target
 
 
 # --- The checks ---------------------------------------------------------------
@@ -211,14 +243,25 @@ class Checker:
 
     def anchors_of(self, path: str) -> set:
         if path not in self._anchors:
-            self._anchors[path] = anchors(self.repo.text(path))
+            real = path
+            for _ in range(10):
+                if not self.repo.is_symlink(real):
+                    break
+                real = self.resolve(real, self.repo.symlink_target(real))
+                if real is None or real not in self.repo.modes:
+                    self._anchors[path] = set()
+                    return self._anchors[path]
+            self._anchors[path] = anchors(self.repo.text(real)) if not self.repo.is_symlink(real) else set()
         return self._anchors[path]
 
     def resolve(self, source: str, target: str):
         """The repo-relative path a relative link names, or None if it leaves the repo."""
+        unquoted = unquote(target)
+        if unquoted.startswith('/'):
+            return None
         base = PurePosixPath(source).parent
         parts = []
-        for part in (base / unquote(target)).parts:
+        for part in (base / unquoted).parts:
             if part in ('', '.'):
                 continue
             if part == '..':
@@ -256,6 +299,9 @@ class Checker:
                 path, _, anchor = target.partition('#')
                 if not path:
                     self.check_target(doc, line, doc, anchor, target)
+                    continue
+                if path.startswith('/'):
+                    self.report(doc, line, f'link must be relative, not root-relative: {target}')
                     continue
                 resolved = self.resolve(doc, path.split('?', 1)[0])
                 if resolved is None:
@@ -297,8 +343,9 @@ class Checker:
             for directory in self.config[key]:
                 if directory not in components:
                     self.report(CONFIG, 0, f'{key} entry {directory} is not a component directory: remove it')
-                elif directory in exempt and directory in pending:
-                    self.report(CONFIG, 0, f'{directory} is both exempt and pending')
+        for directory in sorted(set(exempt) & set(pending)):
+            if directory in components:
+                self.report(CONFIG, 0, f'{directory} is both exempt and pending')
 
     def check_index(self):
         index = self.config['index']

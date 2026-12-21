@@ -106,6 +106,27 @@ class LinkTest(AgentDocsTest):
         self.tree.write('docs/b c.md')
         self.assertOnly([])
 
+    def test_multiline_links_are_checked_at_their_starting_line(self):
+        self.tree.write('docs/b.md', '# Top\n')
+        self.tree.write('docs/a.md', 'intro\n\n[good\nlink](b.md#top)\n\n[bad\nlink](gone.md)\n')
+        self.assertOnly(['docs/a.md:6: link target does not exist: gone.md'])
+
+    def test_root_relative_links_are_reported(self):
+        self.tree.write('docs/b.md')
+        self.tree.write('docs/a.md', '[abs](/docs/b.md) [up](/../outside.md)\n')
+        self.assertOnly(['docs/a.md:1: link must be relative, not root-relative: /docs/b.md',
+                         'docs/a.md:1: link must be relative, not root-relative: /../outside.md'])
+
+    def test_inline_triple_backticks_and_nested_fence_info_strings(self):
+        self.tree.write('docs/a.md',
+                        '```inline``` text\n'
+                        '[caught](gone.md)\n'
+                        '```markdown\n'
+                        '```python\n'
+                        '[inside-fence](ignored.md)\n'
+                        '```\n')
+        self.assertOnly(['docs/a.md:2: link target does not exist: gone.md'])
+
 
 class AnchorTest(AgentDocsTest):
     def test_heading_slugs_follow_github(self):
@@ -135,8 +156,17 @@ class AnchorTest(AgentDocsTest):
 
     def test_line_anchors_into_code_and_folder_anchors(self):
         self.tree.write('src/x.cpp')
-        self.tree.write('docs/a.md', '[l](../src/x.cpp#L10-L12) [bad](../src/x.cpp#intro)\n')
+        self.tree.write('docs/a.md', '[l](../src/x.cpp#L10-L12) [dir](../src/#readme) [bad](../src/x.cpp#intro)\n')
         self.assertOnly(['docs/a.md:1: anchor #intro into a file that is not Markdown: ../src/x.cpp#intro'])
+
+    def test_anchors_into_tracked_symlinks_resolve_without_os_symlinks(self):
+        self.tree.write('docs/README.md', '[docs](./) [rules](../CLAUDE.md)\n')
+        self.tree.write('CLAUDE.md', '# Hardware checks\n')
+        self.tree.symlink('AGENTS.md', 'CLAUDE.md')
+        # Simulate a core.symlinks=false checkout on Windows.
+        (self.tree.root / 'AGENTS.md').write_text('CLAUDE.md', encoding='utf-8')
+        self.tree.write('docs/a.md', '[ok](../AGENTS.md#hardware-checks) [bad](../AGENTS.md#nope)\n')
+        self.assertOnly(['docs/a.md:1: no heading or anchor #nope in AGENTS.md: ../AGENTS.md#nope'])
 
 
 class MainLinkTest(AgentDocsTest):
@@ -218,6 +248,11 @@ class ComponentTest(AgentDocsTest):
         self.assertOnly(['tools/agent_docs.yaml: comp/a has a README now: remove it from pending',
                          'tools/agent_docs.yaml: exempt entry comp/gone is not a component directory: remove it'],
                         exempt={'comp/gone': 'removed'}, pending={'comp/a': 'E6a'})
+
+    def test_exempt_and_pending_collision_is_reported_once(self):
+        self.tree.write('comp/a/src.cpp')
+        self.assertOnly(['tools/agent_docs.yaml: comp/a is both exempt and pending'],
+                        exempt={'comp/a': 'build files'}, pending={'comp/a': 'E6a'})
 
     def test_patterns_match_only_their_own_depth(self):
         self.tree.write('comp/a/README.md')

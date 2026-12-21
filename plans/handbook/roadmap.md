@@ -45,11 +45,10 @@ each once the cleanup phase of its area has merged. E9 closes.
 - The `AGENTS.md` symlinks for `aux_controller/` and `fixture/`.
 - Fixes for the broken links and anchors the check finds (no other
   rewording; that is E6).
-- The access rule (D-16) in the root `CLAUDE.md`, `docs/agent-workflow.md`
-  and the `/phase`, `/change`, `/review-pr`, `/bench-run` and `/promote`
-  skills; the root `.rgignore` entry for `guide/src/content/` (D-24), with
-  its effect on Claude Code's Grep and Glob and on Codex tested and
-  recorded.
+- The access rule (D-16, D-28, D-29) in the root `CLAUDE.md`,
+  `docs/agent-workflow.md`, `guide/CLAUDE.md` and the `/phase`, `/change`,
+  `/review-pr`, `/bench-run` and `/promote` skills (no `.rgignore` after
+  testing VS Code search; D-29).
 
 **Size:** about 1000–1800 lines, depending on the broken links found.
 

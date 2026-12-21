@@ -139,20 +139,17 @@ readable record of the decisions; no current-versus-in-progress view.
   disagrees with them is fixed in the next `/guide` run (or a `/guide` run
   started for it). An agent doc that disagrees with the code is a bug,
   fixed with `/change` or in the phase that finds it.
-- **Agents stay out of the guide's human content** (D-16, D-28). The root
-  `CLAUDE.md`, the `/phase`, `/change`, `/review-pr`, `/bench-run` and
+- **Agents stay out of the guide's human content** (D-16, D-28, D-29). The
+  root `CLAUDE.md`, the `/phase`, `/change`, `/review-pr`, `/bench-run` and
   `/promote` skills and `docs/agent-workflow.md` say: do not read
   `guide/src/content/`, `guide/src/components/diagrams/` or
   `guide/screenshots.json` during development, implementation, debugging
   or review; read them only to create, maintain or validate the guide, or
   when the user asks for human-facing documentation work. Guide code, tests
-  and generated data stay readable for build fixes. A root `.rgignore`
-  (D-24) lists `guide/src/content/` so ripgrep-based searches skip human
-  pages; `/guide` searches there with `rg --no-ignore-dot` or an explicit
-  path. E1 records what the entry hides from each tool (Claude Code's Grep
-  skips the pages in a search from the repository root but not from
-  `guide/` or deeper; Glob ignores the file); where a tool ignores it, the
-  rule still holds.
+  and generated data stay readable for build fixes. No root `.rgignore` or
+  `.ignore` file is committed (D-29): VS Code desktop Search and Quick Open
+  run ripgrep without `--no-ignore-dot`, so either file hides
+  `guide/src/content/` from VS Code's default search.
 - **Information hierarchy of the agent docs** (E1 writes it down, E6
   applies it):
   1. Root `CLAUDE.md`: repository rules and the "Read for the task" table.
@@ -465,7 +462,7 @@ phases are deleted (D-18) after checking that `plans/hardware-log.md` and
 | Generators | under `tools/gen/` or `tools/genlib/` users (E3 settles) |
 | Checks | `tools/validation/` (`docs`), `tools/guide.py check`, `tools/guide_sync.py` |
 | CI | `docs.yml` (browser, artifact), `ci.yml` guide jobs (browser), release job (zip) |
-| Agent instructions | root `CLAUDE.md` (rule, table row), workflow skills, `docs/agent-workflow.md`, `guide/CLAUDE.md`, `.rgignore` |
+| Agent instructions | root `CLAUDE.md` (rule, table row), workflow skills, `docs/agent-workflow.md`, `guide/CLAUDE.md` |
 
 - **Dependencies**: a Mermaid build-time renderer and a headless Chromium
   in the guide build (E4/E5 pick and pin); possibly a Kconfig parser (E3).
@@ -495,8 +492,9 @@ The initiative is complete when:
    included.
 4. Every agent-doc area (E6a–E6e) is cleaned, with before/after word
    counts recorded in its PR and no contract lost (review).
-5. The rule and `.rgignore` keep agents out of `guide/`, verified per tool
-   (E1).
+5. The access rule in `CLAUDE.md`, `docs/agent-workflow.md` and the
+   workflow skills keeps agents out of the guide's human content (E1,
+   D-29).
 6. `/guide` covers the handbook, and `guide_sync` lists stale handbook
    pages.
 7. A release (or a dry run of the release job) attaches the offline zip,
@@ -518,8 +516,9 @@ The initiative is complete when:
 - **Mermaid renderer**: a build-time browser adds CI time and a toolchain;
   if it cannot follow the themes or costs too much, E4 stops and asks
   (client-side rendering or hand-drawn SVG would be a new decision).
-- **Search exclusion**: `.rgignore` also hides `guide/src/content/` from a
-  human's `rg`; `guide/CLAUDE.md` says how to search the pages.
+- **Search exclusion**: no ripgrep ignore file is committed (D-29), so
+  keeping agents out of `guide/src/content/` relies on the rule in
+  `CLAUDE.md`, `docs/agent-workflow.md` and the workflow skills.
 - **Starlight upgrades**: a sidebar plugin pins Starlight's version range.
 - **One marker for two sites** (D-9): a `/guide` run grows; it may limit
   itself to a topic (`/guide <topic>`) as today.
@@ -528,8 +527,9 @@ The initiative is complete when:
 
 ## 15. Questions for phase plans
 
-- E1: how Claude Code's Grep and Glob, and Codex, treat `.rgignore`
-  (answered in the E1 PR).
+- E1: how Claude Code's Grep and Glob, Codex and VS Code treat `.rgignore`
+  (answered in the E1 PR; dropped in D-29 because VS Code desktop honours
+  it).
 - E2: which finished initiatives' decisions are cited (inventory), and
   how each bare ID is assigned to its initiative (by file and by matching
   the row's text).
