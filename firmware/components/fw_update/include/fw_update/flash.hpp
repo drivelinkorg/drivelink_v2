@@ -26,6 +26,37 @@ public:
     virtual bool crc32(uint32_t size, uint32_t& out);
 };
 
+/// Internal flash whose sectors differ in size and whose erase runs while the
+/// caller keeps working (the STM32F4: 16, 64 and 128 KB sectors, an erase of
+/// up to 2 s). The aux bootloader starts an erase, then polls it between
+/// link exchanges. Offsets are relative to the region's start;
+/// AppFlash::eraseSector() starts and waits.
+class SectoredFlash : public AppFlash {
+public:
+    enum class EraseState : uint8_t {
+        Idle,   ///< no erase started since the last result was read
+        Busy,   ///< still erasing
+        Done,   ///< finished without an error
+        Failed, ///< finished with an error: errorFlags() holds it
+    };
+
+    virtual uint32_t sectorCount() const = 0;
+    /// The offset of sector `index` in the region, and its size.
+    virtual uint32_t sectorStart(uint32_t index) const = 0;
+    virtual uint32_t sectorBytes(uint32_t index) const = 0;
+    /// Start erasing sector `index`; false if it can't start (range, busy, locked).
+    virtual bool startErase(uint32_t index) = 0;
+    /// Where the erase started last stands. Done and Failed are reported
+    /// once, then Idle.
+    virtual EraseState pollErase() = 0;
+    /// The flash status error bits of the last failed erase or program, 0 if none.
+    virtual uint32_t errorFlags() const = 0;
+
+    /// AppFlash's sector size: sector 0's; use sectorBytes() for the others.
+    uint32_t sectorSize() const override { return sectorBytes(0); }
+    bool eraseSector(uint32_t index) override;
+};
+
 /// External NOR flash: 256-byte pages, 4 KiB erase sectors. Absolute
 /// addresses; the engine uses the regions in StoreLayout.
 class Store {

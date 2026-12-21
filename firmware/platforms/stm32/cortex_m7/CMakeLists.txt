@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 
+# The core-neutral parts (vector jump, fault trampolines) are cortex_m/'s.
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../cortex_m ${CMAKE_CURRENT_BINARY_DIR}/../stm32_cm)
+
 add_library(drivelink_stm32_cm7 STATIC
     src/fault_handlers.cpp
     src/mpu_cache.cpp
@@ -12,6 +15,7 @@ target_include_directories(drivelink_stm32_cm7 PUBLIC
 )
 
 target_link_libraries(drivelink_stm32_cm7 PUBLIC
+    drivelink_stm32_cm
     drivelink_stm32_boot
     drivelink_stm32_cmsis
 )

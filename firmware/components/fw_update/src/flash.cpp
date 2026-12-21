@@ -25,4 +25,15 @@ bool AppFlash::crc32(uint32_t size, uint32_t& out) {
     return true;
 }
 
+bool SectoredFlash::eraseSector(uint32_t index) {
+    if (!startErase(index)) {
+        return false;
+    }
+    EraseState state = EraseState::Busy;
+    while (state == EraseState::Busy) {
+        state = pollErase();
+    }
+    return state == EraseState::Done;
+}
+
 }  // namespace fw_update

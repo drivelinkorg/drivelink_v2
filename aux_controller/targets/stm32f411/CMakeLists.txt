@@ -144,6 +144,11 @@ add_subdirectory("${_platform}/usb" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usb")
 # H723 does; the app that links them reserves it with stm32_tim::reserve(5).
 set(DRIVELINK_STM32_TIM_UNITS "${_platform}/tim/src/tim_units_f411.cpp")
 add_subdirectory("${_platform}/tim" "${CMAKE_CURRENT_BINARY_DIR}/stm32_tim")
+# The F4 flash driver and the shared Cortex-M library (D-30), which the
+# bootloader images link.
+add_subdirectory("${_components}/fw_update" "${CMAKE_CURRENT_BINARY_DIR}/fw_update")
+add_subdirectory("${_platform}/flash" "${CMAKE_CURRENT_BINARY_DIR}/stm32_flash")
+add_subdirectory("${_platform}/cortex_m" "${CMAKE_CURRENT_BINARY_DIR}/stm32_cm")
 add_library(drivelink_core_os INTERFACE)
 target_include_directories(drivelink_core_os INTERFACE "${_components}/core_os/include")
 target_link_libraries(drivelink_core_os INTERFACE drivelink::protocol)

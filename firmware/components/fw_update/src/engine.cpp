@@ -1,6 +1,7 @@
 #include "fw_update/engine.hpp"
 
 #include "byte_load.hpp"
+#include "fw_update/descriptor_check.hpp"
 
 #include <algorithm>
 #include <array>
@@ -10,8 +11,6 @@ namespace fw_update {
 namespace {
 
 using drivelink::protocol::AppDescriptor;
-using drivelink::protocol::AppDescriptorScanner;
-using drivelink::protocol::kAppDescriptorScanBytes;
 using drivelink::protocol::Sha256;
 
 constexpr uint32_t kMaxProgramUnit = 64;
@@ -37,6 +36,17 @@ public:
     BootDecision run();
 
 private:
+    /// One image as the shared descriptor check's reader.
+    class SourceReader final : public ImageReader {
+    public:
+        SourceReader(Engine& engine, ImageSource image) : m_engine(engine), m_image(image) {}
+        bool read(uint32_t offset, std::span<uint8_t> out) override { return m_engine.readImage(m_image, offset, out); }
+
+    private:
+        Engine& m_engine;
+        ImageSource m_image;
+    };
+
     // Steps. Each returns a decision when the boot ends there.
     BootDecision idle();
     void installRequested();
@@ -122,18 +132,8 @@ bool Engine::vectorValid(ImageSource image) {
 }
 
 bool Engine::descriptor(ImageSource image, uint32_t size, AppDescriptor& out) {
-    AppDescriptorScanner scanner;
-    scanner.reset();
-    const uint32_t limit = std::min<uint32_t>(kAppDescriptorScanBytes, size);
-    for (uint32_t offset = 0; offset < limit;) {
-        const auto chunk = readChunk(image, offset, limit);
-        if (chunk.empty()) {
-            return false;
-        }
-        scanner.update(chunk);
-        offset += static_cast<uint32_t>(chunk.size());
-    }
-    return scanner.finish(out);
+    SourceReader reader(*this, image);
+    return scanDescriptor(reader, size, m_scratch, out);
 }
 
 bool Engine::sha(ImageSource image, uint32_t size, Sha256Digest& out) {
@@ -163,9 +163,11 @@ bool Engine::checkStaged() {
     }
     AppDescriptor desc;
     Sha256Digest digest{};
-    return descriptor(storeImage(base), staged.size, desc) && desc.mcu_kind == m_config.mcu_kind &&
-           desc.board_id == m_config.board_id && desc.elf_sha256 == staged.elf_sha256 &&
-           sha(storeImage(base), staged.size, digest) && digest == staged.sha256;
+    SourceReader reader(*this, storeImage(base));
+    return checkTarget(reader, staged.size, m_scratch, m_config.mcu_kind, m_config.board_id, desc) ==
+               TargetCheck::Ok &&
+           desc.elf_sha256 == staged.elf_sha256 && sha(storeImage(base), staged.size, digest) &&
+           digest == staged.sha256;
 }
 
 bool Engine::copyAppToStore(uint32_t sector, uint32_t image_size) {

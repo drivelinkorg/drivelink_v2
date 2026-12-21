@@ -4,7 +4,8 @@
 boot-state journal, the image checks and the install and rollback engine.
 The H723 sector-0 loader runs it at every boot, and the H723 app uses the
 journal to request an install and to confirm one. The aux F411 bootloader
-(aux Phase 10) can use it too. It is pure C++20 with no platform, RTOS,
+(aux Phase 10a, D-30) keeps its own single-image state machine but builds
+on `SectoredFlash`, the CRC-32 and the shared descriptor check. It is pure C++20 with no platform, RTOS,
 HAL or allocation; it depends only on `protocol/` (SHA-256 and the app
 descriptor). Namespace `fw_update`.
 
@@ -19,7 +20,13 @@ rolls back (D-141).
   region of the running app (sector erase, program units, ECC-aware reads,
   an overridable CRC-32), and `Store`, the external NOR (256-byte pages,
   4 KiB sectors). `StoreLayout` names the staging slot, the previous-image
-  slot and the two journal sectors.
+  slot and the two journal sectors. `SectoredFlash` extends `AppFlash` for a
+  flash whose sectors differ in size and whose erase the caller starts and
+  polls (the F411's, which the aux bootloader erases between link exchanges).
+- [`descriptor_check.hpp`](include/fw_update/descriptor_check.hpp): the app
+  descriptor target check both loaders run: `scanDescriptor()` finds the
+  one descriptor in an image's first 4 KB through an `ImageReader`, and
+  `checkTarget()` also checks its MCU kind and board ID.
 - [`journal.hpp`](include/fw_update/journal.hpp): `BootState` (phase,
   progress, the logical slot's generation bit, the installed, staged and
   previous images, the last result) and `Journal`, which loads the newest

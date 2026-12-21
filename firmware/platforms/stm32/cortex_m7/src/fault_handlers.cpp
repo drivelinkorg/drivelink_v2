@@ -1,6 +1,7 @@
 #include "stm32_cm7/fault_handlers.hpp"
 
 #include "stm32_boot/boot_policy.hpp"
+#include "stm32_cm/fault_trampolines.hpp"
 #include "stm32_cm7/sram_retention.hpp"
 #include "stm32h7xx.h"
 
@@ -21,6 +22,7 @@ void configureFaultHandlers(
     g_fault_flush_word = ecc_flush_word;
     __DMB();
     g_fault_magic = kFaultHandlersArmedMagic;
+    stm32_cm::linkFaultTrampolines();
     SCB->SHCSR |= (SCB_SHCSR_MEMFAULTENA_Msk | SCB_SHCSR_BUSFAULTENA_Msk | SCB_SHCSR_USGFAULTENA_Msk);
     __DSB();
     __ISB();
@@ -71,72 +73,6 @@ extern "C" {
     NVIC_SystemReset();
     for (;;) {
     }
-}
-
-__attribute__((naked)) void HardFault_Handler(void) {
-    __asm volatile(
-        "tst lr, #4              \n"
-        "ite eq                  \n"
-        "mrseq r0, msp           \n"
-        "mrsne r0, psp           \n"
-        "mov r1, #1              \n"
-        "mov r2, lr              \n"
-        "b drivelinkStm32FaultHandler \n");
-}
-
-__attribute__((naked)) void MemManage_Handler(void) {
-    __asm volatile(
-        "tst lr, #4              \n"
-        "ite eq                  \n"
-        "mrseq r0, msp           \n"
-        "mrsne r0, psp           \n"
-        "mov r1, #2              \n"
-        "mov r2, lr              \n"
-        "b drivelinkStm32FaultHandler \n");
-}
-
-__attribute__((naked)) void BusFault_Handler(void) {
-    __asm volatile(
-        "tst lr, #4              \n"
-        "ite eq                  \n"
-        "mrseq r0, msp           \n"
-        "mrsne r0, psp           \n"
-        "mov r1, #3              \n"
-        "mov r2, lr              \n"
-        "b drivelinkStm32FaultHandler \n");
-}
-
-__attribute__((naked)) void UsageFault_Handler(void) {
-    __asm volatile(
-        "tst lr, #4              \n"
-        "ite eq                  \n"
-        "mrseq r0, msp           \n"
-        "mrsne r0, psp           \n"
-        "mov r1, #4              \n"
-        "mov r2, lr              \n"
-        "b drivelinkStm32FaultHandler \n");
-}
-
-__attribute__((naked)) void NMI_Handler(void) {
-    __asm volatile(
-        "tst lr, #4              \n"
-        "ite eq                  \n"
-        "mrseq r0, msp           \n"
-        "mrsne r0, psp           \n"
-        "mov r1, #8              \n"
-        "mov r2, lr              \n"
-        "b drivelinkStm32FaultHandler \n");
-}
-
-__attribute__((naked)) void Default_Handler(void) {
-    __asm volatile(
-        "tst lr, #4              \n"
-        "ite eq                  \n"
-        "mrseq r0, msp           \n"
-        "mrsne r0, psp           \n"
-        "mov r1, #8              \n"
-        "mov r2, lr              \n"
-        "b drivelinkStm32FaultHandler \n");
 }
 
 }  // extern "C"

@@ -1127,8 +1127,8 @@ groups:
   - kind: renamed
     tokens: 97
     places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [370, 375]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [443, 448]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [372, 377]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [445, 450]}
     keys:
       - {key: "d4f20a6e9f38299e", places: [0, 1]}
     category: disproportionate-cost
@@ -1136,8 +1136,8 @@ groups:
   - kind: renamed
     tokens: 91
     places:
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [376, 386]}
-      - {file: firmware/components/fw_update/src/engine.cpp, lines: [449, 459]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [378, 388]}
+      - {file: firmware/components/fw_update/src/engine.cpp, lines: [451, 461]}
     keys:
       - {key: "82d20010a9857b20", places: [0, 1]}
     category: disproportionate-cost
@@ -2037,12 +2037,57 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: firmware/platforms/stm32/cortex_m7/src/rom_jump.cpp, lines: [14, 21]}
+      - {file: firmware/platforms/stm32/cortex_m/src/vector_jump.cpp, lines: [13, 20]}
       - {file: firmware/targets/stm32h723/bootloader/main.cpp, lines: [214, 219]}
     keys:
       - {key: "a77085cc0b9922b8", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: renamed
+    tokens: 59
+    places:
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/f4_flash.hpp, lines: [6, 30]}
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/internal_flash.hpp, lines: [6, 26]}
+    keys:
+      - {key: "ded7417b28a16fc6", places: [0, 1]}
+    category: coincidental
+    reason: "The F4 range (variable sectors) and the H7 region (equal sectors) answer the same questions over different maps and change with their own family (aux_controller 10a)."
+  - kind: renamed
+    tokens: 72
+    places:
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/f4_geometry.hpp, lines: [59, 69]}
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/geometry.hpp, lines: [31, 42]}
+    keys:
+      - {key: "2a0cbf0648dac880", places: [0, 1]}
+    category: coincidental
+    reason: "The F4 range (variable sectors) and the H7 region (equal sectors) answer the same questions over different maps and change with their own family (aux_controller 10a)."
+  - kind: renamed
+    tokens: 52
+    places:
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/f4_geometry.hpp, lines: [69, 74]}
+      - {file: firmware/platforms/stm32/flash/include/stm32_flash/geometry.hpp, lines: [42, 45]}
+    keys:
+      - {key: "4d9df1a15bbb8be6", places: [0, 1]}
+    category: coincidental
+    reason: "The F4 range (variable sectors) and the H7 region (equal sectors) answer the same questions over different maps and change with their own family (aux_controller 10a)."
+  - kind: renamed
+    tokens: 80
+    places:
+      - {file: firmware/platforms/stm32/flash/src/f4_flash.cpp, lines: [25, 39]}
+      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [33, 49]}
+    keys:
+      - {key: "b080057af733e63a", places: [0, 1]}
+    category: hardware-sequence
+    reason: "The same unlock, wait and program steps on each family's own flash registers (FLASH_SR/CR on the F4, SR1/CR1 on the H7), from RM0383 §3.5 and RM0468 §4; the family's device header decides which compiles (aux_controller 10a)."
+  - kind: renamed
+    tokens: 103
+    places:
+      - {file: firmware/platforms/stm32/flash/src/f4_flash.cpp, lines: [46, 64]}
+      - {file: firmware/platforms/stm32/flash/src/internal_flash.cpp, lines: [73, 90]}
+    keys:
+      - {key: "8d99820d1212e0e1", places: [0, 1]}
+    category: hardware-sequence
+    reason: "The same unlock, wait and program steps on each family's own flash registers (FLASH_SR/CR on the F4, SR1/CR1 on the H7), from RM0383 §3.5 and RM0468 §4; the family's device header decides which compiles (aux_controller 10a)."
   - kind: renamed
     tokens: 58
     places:

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "drivelink/protocol/app_descriptor.hpp"
+#include "fw_update/descriptor_check.hpp"
 #include "fw_update/flash.hpp"
 #include "fw_update/journal.hpp"
 
