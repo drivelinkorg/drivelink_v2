@@ -33,12 +33,8 @@ static_assert(sizeof(IdfServoOutput) <= 64, "IdfServoOutput exceeds expected RAM
 std::unique_ptr<ServoOutput> openServoPwm(uint8_t unit, uint8_t ledc_timer, uint8_t pwm_pin, uint16_t pwm_freq_hz,
                                           core_os::Err &err)
 {
-    auto out = std::make_unique<IdfServoOutput>(unit, ledc_timer, pwm_pin, pwm_freq_hz);
-    err = out->initError();
-    if (err != ESP_OK) {
-        return nullptr;
-    }
-    return out;
+    return core_os::openOrNull(std::make_unique<IdfServoOutput>(unit, ledc_timer, pwm_pin, pwm_freq_hz), err,
+                               [](const IdfServoOutput &out) { return out.initError(); });
 }
 
 } // namespace mod_servo::hw

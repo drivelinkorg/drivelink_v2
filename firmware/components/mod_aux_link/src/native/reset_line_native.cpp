@@ -17,9 +17,6 @@ public:
     explicit NativeResetLine(uint8_t pin) : m_pin(pin) { s_lines[m_pin].store(native::ResetLineState::Released); }
     ~NativeResetLine() override { s_lines[m_pin].store(native::ResetLineState::Closed); }
 
-    NativeResetLine(const NativeResetLine &) = delete;
-    NativeResetLine &operator=(const NativeResetLine &) = delete;
-
     core_os::Err hold(bool in_reset) override
     {
         s_lines[m_pin].store(in_reset ? native::ResetLineState::Held : native::ResetLineState::Released);

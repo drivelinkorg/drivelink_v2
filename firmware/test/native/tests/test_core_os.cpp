@@ -1,6 +1,7 @@
 // core_os, native backend: Mutex, Event, PeriodicTask, the clock, the
 // recording diag sink, the in-memory KvStore with its fault injection, the
-// boot info fakes and the one-shot timer.
+// boot info fakes, the one-shot timer, and the pure checks and fixed-task rows
+// the backends share.
 
 #include "doctest.h"
 
@@ -15,8 +16,11 @@
 
 #include "core_os/boot_info.hpp"
 #include "core_os/clock.hpp"
+#include "core_os/detail/fixed_task_rows.hpp"
+#include "core_os/detail/periodic_checks.hpp"
 #include "core_os/diag_sink.hpp"
 #include "core_os/event.hpp"
+#include "core_os/hardware_open.hpp"
 #include "core_os/mutex.hpp"
 #include "core_os/kv_store.hpp"
 #include "core_os/native_boot.hpp"
@@ -372,4 +376,86 @@ TEST_CASE("OneShotTimer: fires once after the delay, and cancel stops it")
         REQUIRE(t.start("t", 300000, fn, &calls) == core_os::kOk);
     } // the destructor cancels
     CHECK(calls.load() == 1);
+}
+
+// The argument checks every PeriodicTask backend shares (code duplication X4).
+TEST_CASE("core_os PeriodicTask checks: a running task, a null body and a short period are refused")
+{
+    using core_os::detail::checkPeriodicStart;
+    using core_os::detail::PeriodicRefusal;
+    const core_os::TickFn fn = [](void *, uint32_t) {};
+    CHECK(checkPeriodicStart(false, fn, 1) == PeriodicRefusal::None);
+    CHECK(checkPeriodicStart(true, fn, 1) == PeriodicRefusal::Running);
+    CHECK(checkPeriodicStart(true, nullptr, 0) == PeriodicRefusal::Running); // running is told first
+    CHECK(checkPeriodicStart(false, nullptr, 1000) == PeriodicRefusal::BadArgument);
+    CHECK(checkPeriodicStart(false, fn, 0) == PeriodicRefusal::BadArgument);
+    // A backend minimum (STM32's kMinPeriodicUs).
+    CHECK(checkPeriodicStart(false, fn, 99, 100) == PeriodicRefusal::BadArgument);
+    CHECK(checkPeriodicStart(false, fn, 100, 100) == PeriodicRefusal::None);
+    CHECK_FALSE(core_os::detail::periodAccepted(0));
+    CHECK(core_os::detail::periodAccepted(1));
+    CHECK_FALSE(core_os::detail::periodAccepted(99, 100));
+    CHECK(core_os::detail::periodAccepted(100, 100));
+}
+
+// The fixed-task rows the ESP-IDF and STM32 backends fill (code duplication X4).
+TEST_CASE("core_os fixed-task rows: existing tasks in table order, until the rows are full")
+{
+    namespace p = drivelink::protocol;
+    constexpr std::array<p::FixedTaskName, 4> names{{{p::TaskKind::Main, "main"},
+                                                      {p::TaskKind::LinkRx, "rx"},
+                                                      {p::TaskKind::LinkTx, "tx"},
+                                                      {p::TaskKind::Diag, "diag"}}};
+    // Task 1 ("rx") doesn't exist; each handle is its index plus one, and its
+    // free stack ten times that.
+    const auto handle_of = [](size_t i) -> uintptr_t { return i == 1 ? 0 : i + 1; };
+    const auto free_bytes = [](uintptr_t handle) { return static_cast<uint32_t>(handle * 10); };
+
+    std::array<p::TaskStats, 4> rows{};
+    rows[0].loop = 3; // reset by the fill
+    REQUIRE(core_os::detail::fillFixedTaskRows(names, rows, handle_of, free_bytes) == 3);
+    CHECK(rows[0].kind == p::TaskKind::Main);
+    CHECK(rows[0].free_stack == 10);
+    CHECK(rows[0].loop == 255);
+    CHECK(rows[1].kind == p::TaskKind::LinkTx);
+    CHECK(rows[1].free_stack == 30);
+    CHECK(rows[2].kind == p::TaskKind::Diag);
+    CHECK(rows[2].free_stack == 40);
+
+    std::array<p::TaskStats, 2> two{};
+    REQUIRE(core_os::detail::fillFixedTaskRows(names, two, handle_of, free_bytes) == 2);
+    CHECK(two[1].kind == p::TaskKind::LinkTx);
+}
+
+TEST_CASE("Fixed RTOS queue: the storage precondition")
+{
+    CHECK(rtos_util::queueStorageFits(8, 4));
+    CHECK(rtos_util::queueStorageFits(4, 4));
+    CHECK_FALSE(rtos_util::queueStorageFits(8, 0));
+    CHECK_FALSE(rtos_util::queueStorageFits(2, 4));
+    CHECK_FALSE(rtos_util::queueStorageFits(10, 4));
+}
+
+// The hardware seams' open (code duplication X4, D-46).
+TEST_CASE("core_os openOrNull: hands the object out only when its setup succeeds")
+{
+    struct Device {
+        explicit Device(int &alive) : m_alive(alive) { ++m_alive; }
+        ~Device() { --m_alive; }
+        core_os::Err open(core_os::Err result) const { return result; }
+        int &m_alive;
+    };
+    int alive = 0;
+    core_os::Err err = 99;
+    auto ok = core_os::openOrNull(std::make_unique<Device>(alive), err,
+                                  [](const Device &device) { return device.open(core_os::kOk); });
+    CHECK(ok != nullptr);
+    CHECK(err == core_os::kOk);
+    CHECK(alive == 1);
+
+    auto failed = core_os::openOrNull(std::make_unique<Device>(alive), err,
+                                      [](const Device &device) { return device.open(-22); });
+    CHECK(failed == nullptr);
+    CHECK(err == -22);
+    CHECK(alive == 1); // the failed one is destroyed, releasing what it claimed
 }

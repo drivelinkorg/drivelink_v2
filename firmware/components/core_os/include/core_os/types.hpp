@@ -22,4 +22,16 @@ using OneShotFn = void (*)(void *ctx);
 /// "No core affinity" for `PeriodicTask::start`.
 inline constexpr int8_t kNoAffinity = -1;
 
+/// A base for the task and timer owners, which hold a backend handle and are
+/// never copied or moved. Empty, so it adds nothing to their size.
+class NonCopyable {
+protected:
+    NonCopyable() = default;
+    ~NonCopyable() = default;
+
+public:
+    NonCopyable(const NonCopyable &) = delete;
+    NonCopyable &operator=(const NonCopyable &) = delete;
+};
+
 } // namespace core_os

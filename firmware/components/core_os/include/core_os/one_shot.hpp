@@ -13,13 +13,10 @@ namespace core_os {
 /// `start()` allocates (the timer on the device, the thread natively), so it
 /// belongs to setup. Not thread-safe: the owner serializes `start` and
 /// `cancel`. The destructor cancels.
-class OneShotTimer {
+class OneShotTimer : NonCopyable {
 public:
     OneShotTimer();
     ~OneShotTimer();
-
-    OneShotTimer(const OneShotTimer &) = delete;
-    OneShotTimer &operator=(const OneShotTimer &) = delete;
 
     /// Call `fn(ctx)` once, `delay_us` from now. A timer that is still pending
     /// is cancelled first. `name` must outlive the timer. @return kOk, or an

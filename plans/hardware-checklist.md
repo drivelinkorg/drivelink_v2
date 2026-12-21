@@ -589,6 +589,25 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-21, X4 Part 2 (PR #332, `claude/nifty-euler-892q1a`, `1e2420bf`)
+left the bench as follows (`C:\hil\bench.local.toml` restored from backup):
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+gdc859c5`, device `build_id` `90d47dc6efe7ed37`, ELF
+  `fe45488e060abb28`, slot `1`, USB CDC link), saved `1000/100 Hz` loops-only
+  layout (`control`, `sensor`), disarmed, `bench-crash` refused.
+- WeAct Black Pill STM32F411CEU6 (`4a0026000c51343530373435`, `COM13`,
+  ROM DFU `355A377A3534`): flashed with `1e2420b` SPI aux image (`aux_fw_version`
+  `770`, `build_id` `1643084508`).
+- RP2350 Raspberry Pi Pico 2 (`4bda4c051b115dbb`, `COM11`, `1209:0011`):
+  reflashed from `debugprobe` back to HIL Fixture Protocol v4 (`1e2420b`), idle.
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): confirmed normal `esp32s3-r8-xip`
+  (`1e2420b`, build `6005a7014ea84cf4`, slot `0`), saved `1000/100 Hz`
+  loops-only layout, disarmed, `bench-crash` refused (unplugged during B3/B4).
+- S3 aux devkit (`1cdbd446eba8`, `5B5E080134`, `COM5`): unplugged before
+  `build/spi` could be restored, so it is currently left on `1e2420b`
+  `build/i2c_100khz` (reflash `aux-spi` on next connection). See the
+  [hardware log](hardware-log.md).
+
 On 2026-12-20, `imu_i2c` Phase I2 Part 2 (`imu_i2c-phase-i2`, `9a0fa52f`,
 merged with `origin/main` at `15eb471d`) left both boards bare, unloaded, and
 disarmed on their `1000/100 Hz` loops-only layout (`control`, `sensor`, `0`
@@ -1415,3 +1434,60 @@ Pill F411 (`COM13`, `4a0026000c51343530373435`, DFU `355A377A3534`, evidence in
   SPI (with RP2350 fixture captures), `wave.json` scope captures for `hello` /
   `watchdog` / `link-loss`, and `motor` (no motor on hand; powered closed-loop
   acceptance).
+
+## X4 board seams (PR #332)
+
+Part 2 of [X4](code_duplication/phase-x4.md) ran on 2026-12-20–21 on `desk-1`
+at clean `1e2420bf` (after merging #331 `dc859c51` into `claude/nifty-euler-892q1a`;
+see [hardware log](hardware-log.md)):
+
+- **B0 image sizes:** completed in Part 1 (all 8 images measured; none grew).
+- **B1 ESP32-S3 bare: PASS.**
+  - `bare-bench --generic` (`20261220-191344-1e2420b`): 48 pass, 2 deferred
+    (`test_ota_bench`), 1 transient fail (`test_motor_mock_stall`: host/CH343
+    scheduling delay on `fault_overruns`; no X4 blocking/affinity change).
+    All 22 `normal` (`r8-xip`) and 22 `generic` bare cases passed on attempt 1
+    (min free stack: `normal` `1488 B`, `bench` `1552 B`, `generic` `1564 B`).
+  - `test_motor_mock_stall` rerun (`20261220-195230-1e2420b`): **PASS** (1/1, 0
+    reruns).
+  - `HIL-OTA` (`20261220-195532-1e2420b`, explicit `build_ota_r8-xip`): **PASS**
+    (1/1, 0 reruns). Restore verified (`normal` slot `0`, disarmed, `bench-crash`
+    refused).
+- **B2 H723 bare & recovery: PASS.**
+  - `bare` (`20261220-190126-1e2420b`): **PASS** (7/7, 0 reruns, min free stack
+    `1872 B`).
+  - `recovery` (`20261220-192550-1e2420b`, after fixing `NRST` pull-up wiring):
+    **PASS** (5/5, 0 reruns: `fixture_qual`, `install_reset[early/middle/late]`,
+    `unconfirmed_rollback`). Restore verified (`normal` slot `1`, disarmed,
+    `bench-crash` refused).
+- **B3 H723 + S3 aux (`COM5`, `5B5E080134`): `bare` & `steady` PASS; `closed-loop` deferred.**
+  - `bare` (`C:/hil/state/x4-bench-20261221/bare/report.json`): **PASS** (SPI
+    `[5190,0,18,50]`, I2C `[1641,0,46,77]`, missing `imu.i2c` `InitFailed`, min
+    stack `1976 B`).
+  - `steady` SPI 10 MHz (`10200` good, `0` lost, loop `34/67 µs`), I2C 400 kHz
+    (`10010` good, `0` lost, loop `826/2334 µs`), I2C 100 kHz (`10016` good, `0`
+    lost, loop `3007/8848 µs`): **PASS** (`0` overruns/errors/CRC).
+  - Note: `COM5` was unplugged before `build/spi` could be restored (left on
+    `build/i2c_100khz`).
+- **B4 H723 + F411 aux (`COM13`, SPI 10 MHz): `bare`, `steady`, `hello`, `reset` PASS; `closed-loop` deferred.**
+  - `steady` (`C:/hil/state/x4-bench-20261221/b4-spi-steady/report.json`): **PASS**
+    (`10300` good, `0` lost, loop `33/93 µs`, `transfers=nss_falls=36288`, `0`
+    `not_armed`/`rx_overrun`/`dma_err`/`spi_err`/`crc`).
+  - `hello` (`C:/hil/state/x4-bench-20261221/b4-spi-hello/report.json`): **PASS
+    (device checks)** (`max_run_us=66`, `0` errors; `wave.json` pending without
+    scope).
+  - `reset` (`C:/hil/state/x4-bench-20261221/b4-spi-reset/report.json`): **PASS**
+    (`3/3` `AuxReset` records, `0` dropped, `record_tick_us=29`, `-37 µs` vs
+    baseline, `epoch=4`, `0` errors).
+- **Deferred (with pass criteria):**
+  - B3 `closed-loop` on H723 + S3 aux (SPI 10 MHz & I2C 100 kHz at `4096` and
+    `3072` B): wire `PD0/PD1/PE7/PE8 ↔ GPIO1/2/6/7`, declare
+    `[boards.aux.motor_roles]`, pass [Phase 8c criteria](#closed-loop-disarmed-follow-up-phase-8c)
+    (`> 1 KiB` free, `0` misses/timer_err/CRC) plus meter check low.
+  - B4 `closed-loop` on H723 + F411 aux (SPI 10 MHz at `4096` B): wire
+    `PD0/PD1/PE7/PE8 ↔ PA6/PA5/PB6/PB7` with `10 kΩ` pull-downs, declare
+    `[boards.aux.motor_roles]`, pass `aux_hil_bench.py --main h723 --transport spi --case closed-loop --stack-bytes 4096`
+    (`0` misses/timer_err/driver errors) plus meter check low.
+  - `wave.json` scope capture for B4 `hello` (no scope on hand).
+  - Reflash S3 aux devkit `COM5` (`5B5E080134`) from `build/i2c_100khz` back to
+    production `aux-spi` on next connection.

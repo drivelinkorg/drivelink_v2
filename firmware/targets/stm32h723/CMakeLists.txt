@@ -294,6 +294,7 @@ add_library(drivelink_h723_modules STATIC
     "${_components}/mod_aux_link/src/backends.cpp"
     "${_components}/mod_aux_link/src/aux_types.cpp"
     "${_components}/mod_aux_link/src/aux_controller.cpp"
+    "${_components}/module_catalog/src/module_types.cpp"
     "${_components}/cascade/src/cascade.cpp"
     "${_components}/velocity_estimator/src/velocity_estimator.cpp"
 )
@@ -304,6 +305,7 @@ target_include_directories(drivelink_h723_modules PUBLIC
     "${_components}/mod_imu_i2c/include"
     "${_components}/mod_bus/include"
     "${_components}/mod_aux_link/include"
+    "${_components}/module_catalog/include"
     "${_components}/cascade/include"
     "${_components}/pid/include"
     "${_components}/velocity_estimator/include"
@@ -375,6 +377,8 @@ add_executable(drivelink_h723_app
     "${_stm32_core_os}/src/memory.cpp"
     "${_stm32_core_os}/src/kv_store_stm32.cpp"
     "${_stm32_core_os}/src/periodic_task_stm32.cpp"
+    "${_freertos_os}/src/periodic_task_freertos.cpp"
+    "${_freertos_os}/src/diag_sink_freertos.cpp"
     "${_stm32_core_os}/src/callback_timers.cpp"
     "${_stm32_core_os}/src/watchdog.cpp"
     src/startup_init.cpp

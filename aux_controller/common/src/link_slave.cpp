@@ -408,10 +408,7 @@ void LinkSlave::handleHello()
     h.board_id = static_cast<uint16_t>(m_board.hardware->id);
     h.hwcaps_hash = m_board.hardware->hash;
 
-    const size_t n = link::encodeHello(h, m_resp_buf.data(), m_resp_buf.size());
-    if (n > 0U) {
-        (void)m_mailbox.send(link::msg::kHelloResponse, m_resp_buf.data(), n);
-    }
+    sendResponse(link::msg::kHelloResponse, link::encodeHello(h, m_resp_buf.data(), m_resp_buf.size()));
 }
 
 void LinkSlave::handleConfigure(const uint8_t *body, size_t len)
@@ -420,12 +417,8 @@ void LinkSlave::handleConfigure(const uint8_t *body, size_t len)
     // drops the one held.
     m_has_staged_plan = false;
     m_staged_param_mask = 0;
-    if (!link::decodeConfigureRequest(body, len, m_scratch_configure) || !configureNodeValid(m_scratch_configure)) {
-        sendRejected(link::msg::kConfigureRequest, link::RejectReason::Malformed);
-        return;
-    }
-    if (m_bank.anyMotorReleased()) {
-        sendRejected(link::msg::kConfigureRequest, link::RejectReason::WrongState);
+    if (!admit(link::msg::kConfigureRequest,
+               link::decodeConfigureRequest(body, len, m_scratch_configure) && configureNodeValid(m_scratch_configure))) {
         return;
     }
     // Frames carry no length: the epoch alone tells an old layout's commands
@@ -441,21 +434,14 @@ void LinkSlave::handleConfigure(const uint8_t *body, size_t len)
         m_staged_plan = m_scratch_plan;
         m_has_staged_plan = true;
     }
-    const size_t n = link::encodeConfigureResponse(resp, m_resp_buf.data(), m_resp_buf.size());
-    if (n > 0U) {
-        (void)m_mailbox.send(link::msg::kConfigureResponse, m_resp_buf.data(), n);
-    }
+    sendResponse(link::msg::kConfigureResponse,
+                 link::encodeConfigureResponse(resp, m_resp_buf.data(), m_resp_buf.size()));
 }
 
 void LinkSlave::handleStart(const uint8_t *body, size_t len, TimeUs now)
 {
     link::StartRequest req;
-    if (!link::decodeStartRequest(body, len, req)) {
-        sendRejected(link::msg::kStartRequest, link::RejectReason::Malformed);
-        return;
-    }
-    if (m_bank.anyMotorReleased()) {
-        sendRejected(link::msg::kStartRequest, link::RejectReason::WrongState);
+    if (!admit(link::msg::kStartRequest, link::decodeStartRequest(body, len, req))) {
         return;
     }
 
@@ -491,10 +477,7 @@ void LinkSlave::handleStart(const uint8_t *body, size_t len, TimeUs now)
         resp.result = link::StartResult::NotConfigured;
     }
 
-    const size_t n = link::encodeStartResponse(resp, m_resp_buf.data(), m_resp_buf.size());
-    if (n > 0U) {
-        (void)m_mailbox.send(link::msg::kStartResponse, m_resp_buf.data(), n);
-    }
+    sendResponse(link::msg::kStartResponse, link::encodeStartResponse(resp, m_resp_buf.data(), m_resp_buf.size()));
 }
 
 bool LinkSlave::haveStagedParams() const
@@ -574,27 +557,39 @@ bool LinkSlave::serviceControl(TimeUs now)
 void LinkSlave::handleCounters()
 {
     const link::Counters c = counters();
-    const size_t n = link::encodeCounters(c, m_resp_buf.data(), m_resp_buf.size());
-    if (n > 0U) {
-        (void)m_mailbox.send(link::msg::kCountersResponse, m_resp_buf.data(), n);
-    }
+    sendResponse(link::msg::kCountersResponse, link::encodeCounters(c, m_resp_buf.data(), m_resp_buf.size()));
 }
 
 void LinkSlave::sendRejected(uint8_t request_id, link::RejectReason reason)
 {
     const link::Rejected rej{request_id, reason};
-    const size_t n = link::encodeRejected(rej, m_resp_buf.data(), m_resp_buf.size());
+    sendResponse(link::msg::kRejected, link::encodeRejected(rej, m_resp_buf.data(), m_resp_buf.size()));
+}
+
+bool LinkSlave::admit(uint8_t request_id, bool decoded)
+{
+    if (!decoded) {
+        sendRejected(request_id, link::RejectReason::Malformed);
+        return false;
+    }
+    if (m_bank.anyMotorReleased()) {
+        sendRejected(request_id, link::RejectReason::WrongState);
+        return false;
+    }
+    return true;
+}
+
+void LinkSlave::sendResponse(uint8_t message_id, size_t n)
+{
     if (n > 0U) {
-        (void)m_mailbox.send(link::msg::kRejected, m_resp_buf.data(), n);
+        (void)m_mailbox.send(message_id, m_resp_buf.data(), n);
     }
 }
 
 void LinkSlave::sendUnsupported(uint8_t request_id)
 {
-    const size_t n = link::encodeUnsupported(request_id, m_resp_buf.data(), m_resp_buf.size());
-    if (n > 0U) {
-        (void)m_mailbox.send(link::msg::kUnsupported, m_resp_buf.data(), n);
-    }
+    sendResponse(link::msg::kUnsupported,
+                 link::encodeUnsupported(request_id, m_resp_buf.data(), m_resp_buf.size()));
 }
 
 void LinkSlave::dropConfig()

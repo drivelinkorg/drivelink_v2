@@ -1,4 +1,5 @@
 #include "pcnt_pool.hpp"
+#include "pool_mutex.hpp"
 #include "sdkconfig.h"
 #include "driver/pulse_cnt.h"
 #include <algorithm>
@@ -12,191 +13,115 @@ static constexpr uint32_t kMinGlitchNs = 13;
 
 bool PcntPool::s_taken[kMaxUnits] = {};
 
-SemaphoreHandle_t PcntPool::poolMutex()
+namespace {
+
+/// How far a unit's setup got. A failure undoes every stage reached, in
+/// reverse order (unwind()).
+enum class Built : uint8_t { Nothing, Unit, ChannelA, ChannelB, HighWatch, LowWatch, Enabled };
+
+/// One quadrature channel of `unit`: edges on `edge_pin`, the direction from
+/// `level_pin`'s level (kept when high, inverted when low). `built` becomes
+/// `stage` once the channel exists.
+esp_err_t addChannel(pcnt_unit_handle_t unit, pcnt_channel_handle_t &channel, gpio_num_t edge_pin, gpio_num_t level_pin,
+                     pcnt_channel_edge_action_t on_rise, pcnt_channel_edge_action_t on_fall, Built &built, Built stage)
 {
-    // Function-local static: C++ guarantees one-time, thread-safe
-    // initialisation (ESP-IDF implements the guard with FreeRTOS), so two
-    // tasks creating their first encoder at once can't create two mutexes.
-    static const SemaphoreHandle_t mutex = [] {
-        SemaphoreHandle_t m = xSemaphoreCreateMutex();
-        assert(m != nullptr);
-        return m;
-    }();
-    return mutex;
+    pcnt_chan_config_t cfg = {};
+    cfg.edge_gpio_num = edge_pin;
+    cfg.level_gpio_num = level_pin;
+    esp_err_t ret = pcnt_new_channel(unit, &cfg, &channel);
+    if (ret != ESP_OK) { return ret; }
+    built = stage;
+    ret = pcnt_channel_set_edge_action(channel, on_rise, on_fall);
+    return ret == ESP_OK
+               ? pcnt_channel_set_level_action(channel, PCNT_CHANNEL_LEVEL_ACTION_KEEP, PCNT_CHANNEL_LEVEL_ACTION_INVERSE)
+               : ret;
 }
+
+/// Set up `out` on the PCNT driver, recording each finished stage in `built`:
+/// the unit with its accumulator, the glitch filter, channel A (edge on A,
+/// level from B), channel B (edge on B, level from A), the two watch points
+/// for accumulator overflow, then enable, clear and start.
+esp_err_t build(gpio_num_t pin_a, gpio_num_t pin_b, uint32_t glitch_ns, PcntUnit &out, Built &built)
+{
+    pcnt_unit_config_t unit_cfg = {};
+    unit_cfg.high_limit = CONFIG_ENCODER_HAL_PCNT_HIGH_LIMIT;
+    unit_cfg.low_limit = CONFIG_ENCODER_HAL_PCNT_LOW_LIMIT;
+    unit_cfg.flags.accum_count = true;
+    esp_err_t ret = pcnt_new_unit(&unit_cfg, &out.unit);
+    if (ret != ESP_OK) { return ret; }
+    built = Built::Unit;
+
+    // A new unit starts with the glitch filter off.
+    if (glitch_ns > 0) {
+        pcnt_glitch_filter_config_t filter_cfg = {};
+        filter_cfg.max_glitch_ns = std::max(glitch_ns, kMinGlitchNs);
+        ret = pcnt_unit_set_glitch_filter(out.unit, &filter_cfg);
+        if (ret != ESP_OK) { return ret; }
+    }
+
+    // Channel A counts edges on A with the level from B; channel B the reverse.
+    ret = addChannel(out.unit, out.channel_a, pin_a, pin_b, PCNT_CHANNEL_EDGE_ACTION_DECREASE,
+                     PCNT_CHANNEL_EDGE_ACTION_INCREASE, built, Built::ChannelA);
+    if (ret != ESP_OK) { return ret; }
+    ret = addChannel(out.unit, out.channel_b, pin_b, pin_a, PCNT_CHANNEL_EDGE_ACTION_INCREASE,
+                     PCNT_CHANNEL_EDGE_ACTION_DECREASE, built, Built::ChannelB);
+    if (ret != ESP_OK) { return ret; }
+
+    ret = pcnt_unit_add_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_HIGH_LIMIT);
+    if (ret != ESP_OK) { return ret; }
+    built = Built::HighWatch;
+    ret = pcnt_unit_add_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_LOW_LIMIT);
+    if (ret != ESP_OK) { return ret; }
+    built = Built::LowWatch;
+
+    // INIT -> ENABLED, count from zero, ENABLED -> RUNNING.
+    ret = pcnt_unit_enable(out.unit);
+    if (ret != ESP_OK) { return ret; }
+    built = Built::Enabled;
+    ret = pcnt_unit_clear_count(out.unit);
+    return ret == ESP_OK ? pcnt_unit_start(out.unit) : ret;
+}
+
+/// Undo the stages `build()` finished, last first.
+void unwind(const PcntUnit &out, Built built)
+{
+    if (built >= Built::Enabled) { pcnt_unit_disable(out.unit); }
+    if (built >= Built::LowWatch) { pcnt_unit_remove_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_LOW_LIMIT); }
+    if (built >= Built::HighWatch) { pcnt_unit_remove_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_HIGH_LIMIT); }
+    if (built >= Built::ChannelB) { pcnt_del_channel(out.channel_b); }
+    if (built >= Built::ChannelA) { pcnt_del_channel(out.channel_a); }
+    if (built >= Built::Unit) { pcnt_del_unit(out.unit); }
+}
+
+} // namespace
 
 esp_err_t PcntPool::allocate(int slot, gpio_num_t pin_a, gpio_num_t pin_b, uint32_t glitch_ns, PcntUnit &out)
 {
     if (slot < 0 || slot >= kMaxUnits) {
         return ESP_ERR_INVALID_ARG;
     }
-    const SemaphoreHandle_t mtx = poolMutex();
+    const SemaphoreHandle_t mtx = rtos_util::poolMutex<PcntPool>();
     xSemaphoreTake(mtx, portMAX_DELAY);
 
     if (s_taken[slot]) {
         xSemaphoreGive(mtx);
         return ESP_ERR_INVALID_STATE;
     }
-
-    // Create PCNT unit with accumulator enabled
-    pcnt_unit_config_t unit_cfg = {};
-    unit_cfg.high_limit = CONFIG_ENCODER_HAL_PCNT_HIGH_LIMIT;
-    unit_cfg.low_limit = CONFIG_ENCODER_HAL_PCNT_LOW_LIMIT;
-    unit_cfg.flags.accum_count = true;
-
-    esp_err_t ret = pcnt_new_unit(&unit_cfg, &out.unit);
+    Built built = Built::Nothing;
+    const esp_err_t ret = build(pin_a, pin_b, glitch_ns, out, built);
     if (ret != ESP_OK) {
-        xSemaphoreGive(mtx);
-        return ret;
+        unwind(out, built);
+    } else {
+        s_taken[slot] = true;
+        out.slot = slot;
     }
-
-    // Apply the glitch filter; a new unit starts with it off
-    if (glitch_ns > 0) {
-        pcnt_glitch_filter_config_t filter_cfg = {};
-        filter_cfg.max_glitch_ns = std::max(glitch_ns, kMinGlitchNs);
-        ret = pcnt_unit_set_glitch_filter(out.unit, &filter_cfg);
-        if (ret != ESP_OK) {
-            pcnt_del_unit(out.unit);
-            xSemaphoreGive(mtx);
-            return ret;
-        }
-    }
-
-    // Create Channel A: edge on pin_a, level from pin_b
-    pcnt_chan_config_t chan_a_cfg = {};
-    chan_a_cfg.edge_gpio_num = pin_a;
-    chan_a_cfg.level_gpio_num = pin_b;
-
-    ret = pcnt_new_channel(out.unit, &chan_a_cfg, &out.channel_a);
-    if (ret != ESP_OK) {
-        pcnt_del_unit(out.unit);
-        xSemaphoreGive(mtx);
-        return ret;
-    }
-
-    ret = pcnt_channel_set_edge_action(out.channel_a,
-        PCNT_CHANNEL_EDGE_ACTION_DECREASE,
-        PCNT_CHANNEL_EDGE_ACTION_INCREASE);
-    if (ret != ESP_OK) {
-        pcnt_del_channel(out.channel_a);
-        pcnt_del_unit(out.unit);
-        xSemaphoreGive(mtx);
-        return ret;
-    }
-
-    ret = pcnt_channel_set_level_action(out.channel_a,
-        PCNT_CHANNEL_LEVEL_ACTION_KEEP,
-        PCNT_CHANNEL_LEVEL_ACTION_INVERSE);
-    if (ret != ESP_OK) {
-        pcnt_del_channel(out.channel_a);
-        pcnt_del_unit(out.unit);
-        xSemaphoreGive(mtx);
-        return ret;
-    }
-
-    // Create Channel B: edge on pin_b, level from pin_a
-    pcnt_chan_config_t chan_b_cfg = {};
-    chan_b_cfg.edge_gpio_num = pin_b;
-    chan_b_cfg.level_gpio_num = pin_a;
-
-    ret = pcnt_new_channel(out.unit, &chan_b_cfg, &out.channel_b);
-    if (ret != ESP_OK) {
-        pcnt_del_channel(out.channel_a);
-        pcnt_del_unit(out.unit);
-        xSemaphoreGive(mtx);
-        return ret;
-    }
-
-    ret = pcnt_channel_set_edge_action(out.channel_b,
-        PCNT_CHANNEL_EDGE_ACTION_INCREASE,
-        PCNT_CHANNEL_EDGE_ACTION_DECREASE);
-    if (ret != ESP_OK) {
-        pcnt_del_channel(out.channel_b);
-        pcnt_del_channel(out.channel_a);
-        pcnt_del_unit(out.unit);
-        xSemaphoreGive(mtx);
-        return ret;
-    }
-
-    ret = pcnt_channel_set_level_action(out.channel_b,
-        PCNT_CHANNEL_LEVEL_ACTION_KEEP,
-        PCNT_CHANNEL_LEVEL_ACTION_INVERSE);
-    if (ret != ESP_OK) {
-        pcnt_del_channel(out.channel_b);
-        pcnt_del_channel(out.channel_a);
-        pcnt_del_unit(out.unit);
-        xSemaphoreGive(mtx);
-        return ret;
-    }
-
-    // Add watch points for accumulator overflow tracking
-    ret = pcnt_unit_add_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_HIGH_LIMIT);
-    if (ret != ESP_OK) {
-        pcnt_del_channel(out.channel_b);
-        pcnt_del_channel(out.channel_a);
-        pcnt_del_unit(out.unit);
-        xSemaphoreGive(mtx);
-        return ret;
-    }
-
-    ret = pcnt_unit_add_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_LOW_LIMIT);
-    if (ret != ESP_OK) {
-        pcnt_unit_remove_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_HIGH_LIMIT);
-        pcnt_del_channel(out.channel_b);
-        pcnt_del_channel(out.channel_a);
-        pcnt_del_unit(out.unit);
-        xSemaphoreGive(mtx);
-        return ret;
-    }
-
-    // Enable unit (INIT -> ENABLED)
-    ret = pcnt_unit_enable(out.unit);
-    if (ret != ESP_OK) {
-        pcnt_unit_remove_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_LOW_LIMIT);
-        pcnt_unit_remove_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_HIGH_LIMIT);
-        pcnt_del_channel(out.channel_b);
-        pcnt_del_channel(out.channel_a);
-        pcnt_del_unit(out.unit);
-        xSemaphoreGive(mtx);
-        return ret;
-    }
-
-    // Clear count to start from zero
-    ret = pcnt_unit_clear_count(out.unit);
-    if (ret != ESP_OK) {
-        pcnt_unit_disable(out.unit);
-        pcnt_unit_remove_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_LOW_LIMIT);
-        pcnt_unit_remove_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_HIGH_LIMIT);
-        pcnt_del_channel(out.channel_b);
-        pcnt_del_channel(out.channel_a);
-        pcnt_del_unit(out.unit);
-        xSemaphoreGive(mtx);
-        return ret;
-    }
-
-    // Start unit (ENABLED -> RUNNING)
-    ret = pcnt_unit_start(out.unit);
-    if (ret != ESP_OK) {
-        pcnt_unit_disable(out.unit);
-        pcnt_unit_remove_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_LOW_LIMIT);
-        pcnt_unit_remove_watch_point(out.unit, CONFIG_ENCODER_HAL_PCNT_HIGH_LIMIT);
-        pcnt_del_channel(out.channel_b);
-        pcnt_del_channel(out.channel_a);
-        pcnt_del_unit(out.unit);
-        xSemaphoreGive(mtx);
-        return ret;
-    }
-
-    s_taken[slot] = true;
-    out.slot = slot;
-
     xSemaphoreGive(mtx);
-    return ESP_OK;
+    return ret;
 }
 
 esp_err_t PcntPool::deallocate(const PcntUnit &unit)
 {
-    const SemaphoreHandle_t mtx = poolMutex();
+    const SemaphoreHandle_t mtx = rtos_util::poolMutex<PcntPool>();
     xSemaphoreTake(mtx, portMAX_DELAY);
 
     pcnt_unit_stop(unit.unit);

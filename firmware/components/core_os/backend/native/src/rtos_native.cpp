@@ -24,7 +24,7 @@ void delayTicks(Tick ticks) { std::this_thread::sleep_for(Milliseconds(ticks)); 
 
 Queue::Queue(std::span<uint8_t> storage, size_t item_size)
 {
-    assert(item_size > 0 && storage.size() >= item_size && storage.size() % item_size == 0);
+    assert(queueStorageFits(storage.size(), item_size));
     m_state.storage = storage;
     m_state.item_size = item_size;
 }

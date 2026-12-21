@@ -19,7 +19,8 @@ register addressing and settling through that bus.
 - `Boot0` holds the optional output low until reset or destruction. Pin
   checks and electrical operations are supplied by the platform.
 - Each platform also supplies `sleepMs()` (a bounded task sleep for the
-  BNO055's settling waits) and `kI2cCallToRequestUs`, the time from an I2C
+  BNO055's settling waits; both mains build the shared FreeRTOS one,
+  [`sleep_freertos.cpp`](backend/freertos/src/sleep_freertos.cpp)) and `kI2cCallToRequestUs`, the time from an I2C
   transfer call to its START, which `bus.i2c` adds to the call time.
 
 See the [ESP-IDF implementation](../../platforms/esp_idf/bus_master_idf/README.md),

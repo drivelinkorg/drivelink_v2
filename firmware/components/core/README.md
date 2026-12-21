@@ -34,6 +34,8 @@ The steps of `boot()` and after:
 4. Establish tick order separately from creation order. A reference normally places its target first. A reference marked `RefTicksAfter` can put the actuator after its controller. Resolve sources and allocate cross-loop storage before enabling ticks.
 5. Call `start()` to release the gates. Repeated starts while running are idempotent. Construct a new Core after `stop()`.
 
+Both targets start the same way: [`startCore()`](include/core/boot.hpp) checks that each entry of the target's module list ([module_catalog](../module_catalog/README.md)) is its generated type-table entry, then runs `bringUp()` and `start()`. A failure reports `core.InitFailed` once, with the target's own error values (`InitErrors`) and the registry or boot stage, and returns null. `bootSummary()` ([core.hpp](include/core/core.hpp)) gives the counts and safe-mode flag of the diag Boot event (`diag::ReporterConfig::setBoot()`); a null core gives zeros.
+
 Motor, encoder and servo modules share [local backend setup](include/core/local_hardware.hpp)
 after binding their own descriptor fields. It reports unset hardware and backend failures
 using the stages defined by each module's `InitFailed` contract.
