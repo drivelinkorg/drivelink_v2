@@ -10,6 +10,7 @@
 #include "lfs_kv.hpp"
 #include "nor_bus.hpp"
 #include "stm32_core_os/storage.hpp"
+#include "stm32_nor/error_code.hpp"
 #include "stm32_nor/partition.hpp"
 #include "target/memory_map.hpp"
 
@@ -17,6 +18,7 @@ namespace {
 
 namespace mem = target_stm32h723::mem::nor;
 using stm32_nor::NorFlash;
+using stm32_nor::Operation;
 using stm32_nor::Partition;
 using stm32_nor::Result;
 using core_os::littlefs::LfsKv;
@@ -90,23 +92,42 @@ struct Storage {
             if (!dev.withinInitBudget()) {
                 return int{LFS_ERR_IO};
             }
-            return lfsResult(single ? dev.kv.readSingle(off, buf) : dev.kv.read(off, buf));
+            return dev.note(Operation::Read, single ? dev.kv.readSingle(off, buf) : dev.kv.read(off, buf));
         },
         [](void* ctx, uint32_t off, std::span<const uint8_t> buf) {
             auto& dev = *static_cast<Storage*>(ctx);
-            return dev.withinInitBudget() ? lfsResult(dev.kv.program(off, buf)) : int{LFS_ERR_IO};
+            return dev.withinInitBudget() ? dev.note(Operation::Program, dev.kv.program(off, buf)) : int{LFS_ERR_IO};
         },
         [](void* ctx, uint32_t off) {
             auto& dev = *static_cast<Storage*>(ctx);
-            return dev.withinInitBudget() ? lfsResult(dev.kv.eraseSector(off)) : int{LFS_ERR_IO};
+            return dev.withinInitBudget() ? dev.note(Operation::Erase, dev.kv.eraseSector(off)) : int{LFS_ERR_IO};
         },
         [](void* ctx) {
             auto& dev = *static_cast<Storage*>(ctx);
-            return dev.withinInitBudget() ? lfsResult(dev.flash.verifyIdentity()) : int{LFS_ERR_IO};
+            return dev.withinInitBudget() ? dev.note(Operation::Verify, dev.flash.verifyIdentity()) : int{LFS_ERR_IO};
         },
     }};
     bool init_attempted = false;
     uint64_t init_deadline = 0;
+    // The first NOR failure of the current KV call, as stm32_nor::errorCode().
+    int32_t nor_error = 0;
+
+    int note(Operation operation, Result result) {
+        if (result != Result::Ok && nor_error == 0) {
+            nor_error = stm32_nor::errorCode(operation, result);
+        }
+        return lfsResult(result);
+    }
+
+    // A KV call that failed after a NOR failure reports that failure, so
+    // NvsWriteFailed and NvsInitFailed name the operation and its result in
+    // place of littlefs's LFS_ERR_IO. A later call refused by the latched
+    // store (no NOR access) still reports LFS_ERR_IO.
+    core_os::Err finish(core_os::Err err) {
+        const auto nor = nor_error;
+        nor_error = 0;
+        return err < 0 && nor != 0 ? nor : err;
+    }
 
     bool withinInitBudget() const {
         return init_deadline == 0 || clockUs() < init_deadline;
@@ -212,11 +233,12 @@ KvInitResult kvInit()
     dev.init_attempted = true;
     const auto probe = dev.probe();
     if (probe != Result::Ok) {
-        const auto error = -100 - static_cast<Err>(probe);
+        const auto error = stm32_nor::errorCode(Operation::Probe, probe);
         return {error, error, false};
     }
+    dev.nor_error = 0;
     if (!allow_format) {
-        const auto error = dev.fs.remount();
+        const auto error = dev.finish(dev.fs.remount());
         return {error, error, false};
     }
     // Account for the probe separately (a sector erase still in progress can
@@ -224,7 +246,8 @@ KvInitResult kvInit()
     dev.init_deadline = clockUs() + 3'500'000;
     const auto result = dev.fs.init();
     dev.init_deadline = 0;
-    return {result.error, result.first_error, result.erased};
+    const auto error = dev.finish(result.error);
+    return {error, result.first_error, result.erased};
 }
 
 KvStore::KvStore() = default;
@@ -234,21 +257,24 @@ Err KvStore::get(const char* ns, const char* key, void* buf, size_t& len)
 {
     auto& dev = storage();
     LockGuard lock(dev.lock);
-    return dev.fs.get(ns, key, buf, len);
+    dev.nor_error = 0;
+    return dev.finish(dev.fs.get(ns, key, buf, len));
 }
 
 Err KvStore::set(const char* ns, const char* key, const void* data, size_t len)
 {
     auto& dev = storage();
     LockGuard lock(dev.lock);
-    return dev.fs.set(ns, key, data, len);
+    dev.nor_error = 0;
+    return dev.finish(dev.fs.set(ns, key, data, len));
 }
 
 Err KvStore::eraseNamespace(const char* ns)
 {
     auto& dev = storage();
     LockGuard lock(dev.lock);
-    return dev.fs.eraseNamespace(ns);
+    dev.nor_error = 0;
+    return dev.finish(dev.fs.eraseNamespace(ns));
 }
 
 Err KvStore::listNamespaces(NamespaceFn fn, void* ctx)
@@ -260,7 +286,8 @@ Err KvStore::listNamespaces(NamespaceFn fn, void* ctx)
     auto& dev = storage();
     {
         LockGuard lock(dev.lock);
-        const auto error = dev.fs.snapshot(*names);
+        dev.nor_error = 0;
+        const auto error = dev.finish(dev.fs.snapshot(*names));
         if (error != kOk) {
             return error;
         }
