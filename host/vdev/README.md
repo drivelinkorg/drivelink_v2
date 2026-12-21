@@ -26,6 +26,10 @@ None of these options affect hardware firmware.
 
 ## What runs
 
+The [target manifest](../../tools/handbook/target_types.yaml) records the
+expected factory list. The host integration test checks the full list through
+`cli types` under both main-board profiles.
+
 - The real core services, generated mock definitions and loop threads, including the factory layout, safe mode, arming, heartbeat and command monitor, mock emergency force, capture, the per-loop test generator and core events. There is no host-specific module table.
 - `mod_mock` modules: `actuator.mock` and `feedback.mock` with plant parameters (deadband, saturation, optional one-tick delay, seeded encoder noise), `imu.mock` on the shared IMU state and calibration codec, `fusion.mock`, the real `controller.cascade_pid`, and `actuator.servo_pwm` over a simulated 8-channel / 4-timer LEDC backend. vdev does not register `imu.i2c`, `actuator.pwm_dir` or `feedback.quadrature`.
 - Aux controllers (see [Aux controllers](#aux-controllers)): `bus.sim`, `link.aux` and the aux raw-I/O types `actuator.aux_pwm_dir`, `feedback.aux_quadrature` and `actuator.aux_servo_pwm`.

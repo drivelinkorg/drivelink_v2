@@ -71,6 +71,8 @@ over all of them.
   target.
 - [bench.md](bench.md): bench setup, ports, wiring and recovery.
 - [pi-setup.md](pi-setup.md): Raspberry Pi development notes.
+- [settings.md](settings.md): generated build, boot and runtime settings.
+- [platforms.md](platforms.md): generated platform capabilities, images and module catalog.
 - [boards/](boards/): one page per board configuration (pins and
   resources), with an index.
 

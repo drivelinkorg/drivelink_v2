@@ -18,7 +18,7 @@ and importance ratings (1–10) of the agent workflow.
 | E0 | Design, decisions, roadmap and status |  | 3 | 8 | merged | [#336](https://github.com/drivelinkorg/drivelink_v2/pull/336) |
 | E1 | Agent-doc checks, index and access rule | E0 | 4 | 8 | merged | [#337](https://github.com/drivelinkorg/drivelink_v2/pull/337) |
 | E2 | Decision logs, qualified IDs and the index | E1 | 5 | 7 | planned | |
-| E3 | Generated settings and platform references | E0 | 6 | 8 | in progress | |
+| E3 | Generated settings and platform references | E0 | 6 | 8 | in progress | [#341](https://github.com/drivelinkorg/drivelink_v2/pull/341) |
 | E4 | Handbook tooling and CI | E3 | 5 | 7 | planned | |
 | E5 | Handbook skeleton (guide) | E3, E4 | 6 | 9 | planned | |
 | E6a | Agent docs cleanup: firmware | E2 | 5 | 7 | planned | |

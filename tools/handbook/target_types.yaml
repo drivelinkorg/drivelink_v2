@@ -1,0 +1,35 @@
+targets:
+  esp32s3: physical
+  stm32h723: physical
+  vdev: virtual
+catalogs:
+  physical:
+    - actuator.mock
+    - feedback.mock
+    - imu.mock
+    - fusion.mock
+    - controller.cascade_pid
+    - actuator.pwm_dir
+    - feedback.quadrature
+    - imu.i2c
+    - actuator.servo_pwm
+    - actuator.aux_pwm_dir
+    - feedback.aux_quadrature
+    - actuator.aux_servo_pwm
+    - controller.aux_cascade_pid
+    - bus.spi
+    - bus.i2c
+    - link.aux
+  virtual:
+    - actuator.mock
+    - feedback.mock
+    - imu.mock
+    - fusion.mock
+    - controller.cascade_pid
+    - actuator.servo_pwm
+    - bus.sim
+    - link.aux
+    - actuator.aux_pwm_dir
+    - feedback.aux_quadrature
+    - actuator.aux_servo_pwm
+    - controller.aux_cascade_pid

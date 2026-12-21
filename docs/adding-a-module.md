@@ -81,9 +81,11 @@ never renumber or reuse it.
       The core counts it when checking pending layouts.
 - [ ] Export its `core::ModuleType` and add it to `kModuleTypes` in
       [module_catalog](../firmware/components/module_catalog/README.md), the list the
-      ESP32-S3 and the STM32H723 share, and its expected name in
-      `firmware/test/native/tests/test_module_catalog.cpp`. A pure type may also be
-      registered by the vdev (`host/vdev/src/main.cpp`).
+      ESP32-S3 and the STM32H723 share. A pure type may also be registered by
+      vdev (`host/vdev/src/main.cpp`). Update the applicable lists in the
+      [target manifest](../tools/handbook/target_types.yaml) and run
+      `python tools/handbook/reference.py`. Native and host integration tests
+      compare the manifest with the actual registrations.
 - [ ] Add native tests for its pure logic under `firmware/test/native/`, and
       list any new pure source there ([test/CLAUDE.md](../firmware/test/CLAUDE.md)).
 - [ ] Give the component a README: purpose, the type's behaviour, Kconfig

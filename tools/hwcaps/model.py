@@ -10,8 +10,12 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-import stm32_xml
 import yaml
+
+if __package__:
+    from . import stm32_xml
+else:
+    import stm32_xml
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # tools/, last, for genlib (shared with the protocol generator)
 from genlib.unique_yaml import UniqueKeyLoader  # noqa: E402

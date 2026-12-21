@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "drivelink/hwcaps/registry.hpp"
+#include "platform_limits.hpp"
 #include "stm32_boot/clock_plan.hpp"
 
 namespace target_stm32h723 {
@@ -86,7 +87,7 @@ inline constexpr stm32_boot::H723ClockPlan kClockPlan = {
 
 inline constexpr auto kClockSummary = stm32_boot::validateH723ClockPlan(kClockPlan);
 static_assert(kClockSummary.valid, "Invalid STM32H723 clock plan");
-static_assert(kClockSummary.cpu_hz == 480'000'000u);
+static_assert(kClockSummary.cpu_hz == kReferenceCpuHz);
 static_assert(kClockSummary.axi_hz == 240'000'000u);
 static_assert(kClockSummary.apb1_hz == 120'000'000u);
 static_assert(kClockSummary.apb1_tim_hz == 240'000'000u);

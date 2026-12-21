@@ -19,6 +19,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 
 import s3_images
 import version
+from handbook import reference as handbook_reference
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -529,6 +530,11 @@ def prepare_astro(args, *, public_dir=None, output=None):
         firmware_dir, info = published_firmware_info(published)
     settings = esptool_settings(release, info)
 
+    try:
+        reference = handbook_reference.sections(ROOT)
+    except handbook_reference.ReferenceError as exc:
+        raise GuideError(f'handbook reference: {exc}') from exc
+
     target_public = Path(public_dir) if public_dir is not None else GUIDE / 'public'
     sync_public_vendor(target_public)
     flasher = stage_public_firmware(target_public, firmware_dir, info)
@@ -556,6 +562,7 @@ def prepare_astro(args, *, public_dir=None, output=None):
         'flasher': flasher,
         'screenshots': screenshots,
         'protocol': protocol_data(),
+        **reference,
     }
     target_output = Path(output) if output is not None else GUIDE / 'src/data/generated.json'
     write(target_output, json.dumps(data, indent=2, ensure_ascii=False) + '\n')

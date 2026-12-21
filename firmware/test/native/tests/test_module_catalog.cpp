@@ -15,6 +15,7 @@
 #include "core_test_modules.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/types.hpp"
+#include "handbook_module_types.hpp"
 #include "mod_mock/modules.hpp"
 #include "module_catalog/module_types.hpp"
 
@@ -46,20 +47,17 @@ std::unique_ptr<core::Core> start(core_os::KvStore &store, std::span<const core:
 
 } // namespace
 
-TEST_CASE("module_catalog: the targets' 16 module types, in registration order")
+TEST_CASE("module_catalog: the targets' declared module types, in registration order")
 {
-    constexpr std::array<std::string_view, 16> names{
-        "actuator.mock",          "feedback.mock",     "imu.mock",       "fusion.mock",
-        "controller.cascade_pid", "actuator.pwm_dir",  "feedback.quadrature", "imu.i2c",
-        "actuator.servo_pwm",     "actuator.aux_pwm_dir", "feedback.aux_quadrature", "actuator.aux_servo_pwm",
-        "controller.aux_cascade_pid", "bus.spi",       "bus.i2c",        "link.aux",
-    };
-    REQUIRE(module_catalog::kModuleTypes.size() == names.size());
-    for (size_t i = 0; i < names.size(); ++i) {
+    const auto &expected = handbook_test::kPhysicalModuleTypes;
+    REQUIRE(module_catalog::kModuleTypes.size() == expected.size());
+    for (size_t i = 0; i < expected.size(); ++i) {
         CAPTURE(i);
-        REQUIRE(module_catalog::kModuleTypes[i] != nullptr);
-        CHECK(std::string_view(module_catalog::kModuleTypes[i]->desc.name) == names[i]);
-        CHECK(core::descIsInTable(*module_catalog::kModuleTypes[i], drivelink::protocol::defs::kTypeTable));
+        const auto *type = module_catalog::kModuleTypes[i];
+        REQUIRE(type != nullptr);
+        CHECK(type->desc.type_id == expected[i].id);
+        CHECK(std::string_view(type->desc.name) == expected[i].name);
+        CHECK(core::descIsInTable(*type, drivelink::protocol::defs::kTypeTable));
     }
 }
 
