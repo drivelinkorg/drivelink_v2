@@ -153,6 +153,12 @@ private:
     void handleCounters();
     void sendRejected(uint8_t request_id, link::RejectReason reason);
     void sendUnsupported(uint8_t request_id);
+    /// A configuration request's first checks: its body decoded, and no
+    /// motor is released. Otherwise sends Malformed or WrongState and returns false.
+    bool admit(uint8_t request_id, bool decoded);
+    /// Send the `n` bytes an encoder wrote to m_resp_buf as `message_id`;
+    /// nothing when it wrote none.
+    void sendResponse(uint8_t message_id, size_t n);
     void dropConfig();
     void buildCyclicReply(TimeUs now);
     void buildMailboxReply();

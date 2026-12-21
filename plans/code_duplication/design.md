@@ -326,8 +326,11 @@ at most). X2's plan commit writes them into the [roadmap](roadmap.md) and
 X3 shares setup and pure logic in firmware components. The local and aux
 controllers keep their own live control and output paths. X4 owns the
 reset-line adapter group across the native, ESP32-S3 and STM32 backends
-(D-37). Known baseline groups can be classified through their category
-metadata. `dup.py` manages their keys, locations and membership (D-38).
+(D-37). X4 takes every module adapter group, branches on aux 9c (#331),
+and keeps one `PeriodicTask` tick loop per backend while sharing its
+lifecycle (D-45 to D-49). Known baseline groups can be classified through
+their category metadata. `dup.py` manages their keys, locations and
+membership (D-38).
 
 X6 owns `host/gui/` with its tests (D-33, D-39). It shares the GUI's
 list-model plumbing and subscription-slot lifecycle with every GUI rule

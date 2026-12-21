@@ -98,19 +98,16 @@ private:
 std::unique_ptr<PwmDirOutput> openPwmDir(uint8_t unit, uint8_t pwm_pin, uint8_t dir_pin, uint32_t pwm_freq_hz,
                                          core_os::Err &err)
 {
-    auto out = std::make_unique<Stm32PwmDir>();
-    err = out->open(unit, pwm_pin, dir_pin, pwm_freq_hz);
-    if (err != core_os::kOk) { return nullptr; }
-    return out;
+    return core_os::openOrNull(std::make_unique<Stm32PwmDir>(), err,
+                               [&](Stm32PwmDir &out) { return out.open(unit, pwm_pin, dir_pin, pwm_freq_hz); });
 }
 
 std::unique_ptr<QuadratureCounter> openQuadrature(uint8_t unit, uint8_t pin_a, uint8_t pin_b, bool pullup,
                                                   uint16_t glitch_ns, core_os::Err &err)
 {
-    auto counter = std::make_unique<Stm32Quadrature>();
-    err = counter->open(unit, pin_a, pin_b, pullup, glitch_ns);
-    if (err != core_os::kOk) { return nullptr; }
-    return counter;
+    return core_os::openOrNull(std::make_unique<Stm32Quadrature>(), err, [&](Stm32Quadrature &counter) {
+        return counter.open(unit, pin_a, pin_b, pullup, glitch_ns);
+    });
 }
 
 } // namespace mod_motor::hw

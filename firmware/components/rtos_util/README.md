@@ -34,6 +34,12 @@ uses the same lifecycle with TIM5 interrupts and `core_os::Err` results.
 Its `takeElapsed()` returns the coalesced period count after a notification.
 Destroy it before stopping the task whose handle it uses.
 
+## Queue storage and pool mutexes
+
+`queueStorageFits(storage_bytes, item_size)` ([`rtos_sync.hpp`](include/rtos_sync.hpp)) is `Queue`'s precondition on every backend: the storage holds a whole number of items, at least one. The FreeRTOS and native queues assert it.
+
+[`poolMutex<Pool>()`](../../platforms/esp_idf/rtos_util/include/pool_mutex.hpp) is the ESP-IDF HALs' pool mutex (MCPWM in [motor_hal](../../platforms/esp_idf/motor_hal/README.md), LEDC in [servo_hal](../../platforms/esp_idf/servo_hal/README.md), PCNT in [rotary_encoder_hal](../../platforms/esp_idf/rotary_encoder_hal/README.md)): one mutex per pool type, made on first use by a function-local static, so two first allocations can't race.
+
 ## Ticks ([`tick_util.hpp`](../core_os/backend/freertos/include/tick_util.hpp))
 
 `msToTicksCeil(ms)` rounds up, so any `ms > 0` waits at least one tick. `pdMS_TO_TICKS` rounds down, and with the 10 ms tick any value below 10 ms becomes no wait at all.

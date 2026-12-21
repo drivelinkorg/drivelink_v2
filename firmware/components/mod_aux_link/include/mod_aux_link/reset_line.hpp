@@ -12,7 +12,7 @@
 
 namespace mod_aux_link::hw {
 
-class ResetLine {
+class ResetLine : core_os::NonCopyable {
 public:
     virtual ~ResetLine() = default; ///< leaves the pin released (high-Z)
     /// Drive the line low (`in_reset`) or release it.

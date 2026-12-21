@@ -342,12 +342,11 @@ def find_picotool(explicit=None):
     return str(workspace.require('pico.picotool', override=explicit))
 
 
-def fixture_build_steps(fixture_dir=None):
-    base = Path(fixture_dir) if fixture_dir is not None else FIXTURE_DIR
-    build = base / 'build'
-    env = toolchains.pico_sdk_env()
+def cmake_build_steps(base, build, env, extra_configure=()):
+    """Configure `base` into `build` with Ninja (`extra_configure` added to the configure
+    command), then build it: the two warning-free build steps of a firmware target."""
     cmake = workspace.qt_cmake().as_posix() if config.WINDOWS else 'cmake'
-    configure = [cmake, '-S', base.as_posix(), '-B', build.as_posix(), '-G', 'Ninja']
+    configure = [cmake, '-S', base.as_posix(), '-B', build.as_posix(), '-G', 'Ninja', *extra_configure]
     if config.WINDOWS:
         configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
     return [
@@ -355,6 +354,11 @@ def fixture_build_steps(fixture_dir=None):
         config.Step('build', [cmake, '--build', build.as_posix()], cwd=base, env=env,
                     warning_free=True, kind='build'),
     ]
+
+
+def fixture_build_steps(fixture_dir=None):
+    base = Path(fixture_dir) if fixture_dir is not None else FIXTURE_DIR
+    return cmake_build_steps(base, base / 'build', toolchains.pico_sdk_env())
 
 
 def fixture_picotool_args(picotool, uf2_path, *, serial):
@@ -466,19 +470,9 @@ h723_build_dir = stm32_build_dir
 
 def stm32_build_steps(base, startup_option, startup_test='off'):
     """Configure and build an STM32 target with the Arm toolchain, `startup_option` set to `startup_test`."""
-    build = stm32_build_dir(base, startup_test)
-    env = toolchains.arm_toolchain_env()
-    cmake = workspace.qt_cmake().as_posix() if config.WINDOWS else 'cmake'
     toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
-    configure = [cmake, '-S', base.as_posix(), '-B', build.as_posix(), '-G', 'Ninja',
-                 f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', f'-D{startup_option}={startup_test}']
-    if config.WINDOWS:
-        configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
-    return [
-        config.Step('configure', configure, cwd=base, env=env, warning_free=True, kind='build'),
-        config.Step('build', [cmake, '--build', build.as_posix()], cwd=base, env=env,
-                    warning_free=True, kind='build'),
-    ]
+    return cmake_build_steps(base, stm32_build_dir(base, startup_test), toolchains.arm_toolchain_env(),
+                             [f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', f'-D{startup_option}={startup_test}'])
 
 
 def h723_build_steps(firmware_dir=None, startup_test='off'):

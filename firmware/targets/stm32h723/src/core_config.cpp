@@ -1,10 +1,8 @@
-// The H723's CoreConfig and module types (D-117, D-120). The limits keep
-// their protocol defaults; the RAM estimate refuses a layout the heap cannot
-// hold.
+// The H723's CoreConfig (D-117, D-120). The limits keep their protocol
+// defaults; the RAM estimate refuses a layout the heap cannot hold. Its module
+// types are module_catalog's, shared with the S3.
 
 #include "core_config.hpp"
-
-#include <array>
 
 #include "core/capture_service.hpp"
 #include "core/core_link.hpp"
@@ -15,13 +13,6 @@
 #include "drivelink/link.hpp"
 #include "drivelink/protocol/core_codec.hpp"
 #include "drivelink/protocol/framing.hpp"
-#include "mod_aux_link/module.hpp"
-#include "mod_aux_link/types.hpp"
-#include "mod_bus/modules.hpp"
-#include "mod_imu_i2c/modules.hpp"
-#include "mod_mock/modules.hpp"
-#include "mod_motor/modules.hpp"
-#include "mod_servo/modules.hpp"
 
 namespace target_stm32h723 {
 namespace {
@@ -29,17 +20,6 @@ namespace {
 /// Task control blocks, timers and small driver state of what comes after
 /// Core, as on the S3.
 constexpr size_t kAfterCoreExtra = 4096;
-
-// The pin types (M10a) run on the STM32 TIM backends
-// (firmware/platforms/stm32/module_adapters); the bus types, the aux link
-// and the IMU (M11) on bus_master (firmware/platforms/stm32/bus_master).
-const std::array<const core::ModuleType *, 16> kModuleTypes{
-    mod_mock::kTypes[0],          mod_mock::kTypes[1],          mod_mock::kTypes[2],
-    mod_mock::kTypes[3],          mod_motor::kTypes[0],         mod_motor::kHardwareTypes[0],
-    mod_motor::kHardwareTypes[1], &mod_imu_i2c::kType,       &mod_servo::kServoPwmType,
-    mod_aux_link::kAuxTypes[0],   mod_aux_link::kAuxTypes[1],   mod_aux_link::kAuxTypes[2],
-    &mod_aux_link::kAuxCascadePidType, &mod_bus::kSpiType,      &mod_bus::kI2cType,
-    &mod_aux_link::kAuxLinkType};
 
 } // namespace
 
@@ -58,7 +38,5 @@ core::CoreConfig coreConfig()
     cfg.ram.after_core_bytes = core::CoreLink::ramBytes() + diag::Reporter::ramBytes() + kAfterCoreExtra;
     return cfg;
 }
-
-std::span<const core::ModuleType *const> moduleTypes() { return kModuleTypes; }
 
 } // namespace target_stm32h723

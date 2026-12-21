@@ -9,57 +9,8 @@ groups:
       - {file: aux_controller/common/src/link_slave.cpp, lines: [258, 262]}
     keys:
       - {key: "baadcd7ba751cd2d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 65
-    places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [409, 417]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [576, 583]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [585, 592]}
-    keys:
-      - {key: "06b3087d71eceb16", places: [0, 2]}
-      - {key: "1b7fa90f40cdca53", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 71
-    places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [411, 417]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [444, 450]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [594, 600]}
-    keys:
-      - {key: "202ae39cc39552e5", places: [0, 2]}
-      - {key: "a32a5241e7d27cce", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 57
-    places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [423, 430]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [453, 460]}
-    keys:
-      - {key: "89d4318a17af224b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [442, 448]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [491, 498]}
-    keys:
-      - {key: "17d8b568b06e2f6d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 51
-    places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [577, 583]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [586, 592]}
-    keys:
-      - {key: "40a9df17f06854e4", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "processCyclic()'s two decodes of the empty image: one runs during a pending switch and keeps its error only without a wire layout, the other when no layout was ever started and always keeps it. A helper would need a flag for that difference and an out-parameter for the match, more than the four lines it would replace (X4)."
   - kind: renamed
     tokens: 78
     places:
@@ -166,8 +117,8 @@ groups:
       - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [78, 85]}
     keys:
       - {key: "7852f1bb12fd640d", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each S3 aux slave's own diagnostic counters and the console names it lists them under: the lines share only the declaration syntax (X4)."
   - kind: renamed
     tokens: 136
     places:
@@ -175,8 +126,8 @@ groups:
       - {file: aux_controller/targets/esp32s3/main/i2c_slave.hpp, lines: [121, 133]}
     keys:
       - {key: "bdfee8055af4e6cf", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each S3 aux slave's own diagnostic counters and the console names it lists them under: the lines share only the declaration syntax (X4)."
   - kind: renamed
     tokens: 56
     places:
@@ -184,8 +135,8 @@ groups:
       - {file: aux_controller/targets/esp32s3/main/spi_slave.hpp, lines: [81, 85]}
     keys:
       - {key: "172765f72c5857ad", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each S3 aux slave's own diagnostic counters and the console names it lists them under: the lines share only the declaration syntax (X4)."
   - kind: renamed
     tokens: 60
     places:
@@ -965,72 +916,18 @@ groups:
     category: coincidental
     reason: "Value-type cases keep each width, range check and signedness conversion explicit."
   - kind: renamed
-    tokens: 54
-    places:
-      - {file: firmware/components/core_os/backend/freertos/src/rtos_sync.cpp, lines: [19, 24]}
-      - {file: firmware/components/core_os/backend/native/src/rtos_native.cpp, lines: [23, 28]}
-    keys:
-      - {key: "369d37265726a63e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: firmware/components/core_os/backend/freertos/src/sync.cpp, lines: [9, 22]}
-      - {file: firmware/components/core_os/backend/freertos/src/sync.cpp, lines: [37, 50]}
-    keys:
-      - {key: "ba5d632979972f80", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 72
     places:
-      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [118, 127]}
+      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [140, 149]}
       - {file: firmware/test/native/tests/test_lfs_kv.cpp, lines: [205, 214]}
     keys:
       - {key: "3892d1dd00f08d05", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: independent-implementation
+    reason: "The test mounts the image with its own littlefs configuration, outside the adapter, to plant a directory layout the adapter must refuse; it must not reuse the adapter's setup it is checking (X4)."
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [192, 200]}
-      - {file: firmware/components/core_os/backend/littlefs/src/lfs_kv.cpp, lines: [453, 461]}
-    keys:
-      - {key: "3253008501b401ae", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 54
-    places:
-      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [143, 155]}
-      - {file: firmware/platforms/stm32/core_os/src/periodic_task_stm32.cpp, lines: [16, 22]}
-    keys:
-      - {key: "d275cbff22439087", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 57
-    places:
-      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [143, 156]}
-      - {file: firmware/platforms/esp_idf/core_os/src/periodic_task_idf.cpp, lines: [30, 41]}
-    keys:
-      - {key: "69420a5337e4a97b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [232, 239]}
-      - {file: firmware/components/core_os/backend/native/src/kv_store_native.cpp, lines: [348, 355]}
-    keys:
-      - {key: "63782bf1ed666e22", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 63
-    places:
-      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [340, 345]}
+      - {file: firmware/components/core_os/backend/native/src/core_os_native.cpp, lines: [335, 340]}
       - {file: firmware/components/diag/backend/freertos/src/diag.cpp, lines: [112, 118]}
     keys:
       - {key: "00a5580fc8e6f5ca", places: [0, 1]}
@@ -1043,26 +940,8 @@ groups:
       - {file: host/cli/src/main.cpp, lines: [12, 23]}
     keys:
       - {key: "14c414f7066fc8e6", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 50
-    places:
-      - {file: firmware/components/core_os/include/core_os/one_shot.hpp, lines: [8, 27]}
-      - {file: firmware/components/core_os/include/core_os/periodic_task.hpp, lines: [9, 34]}
-    keys:
-      - {key: "0940976144431a17", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: firmware/components/core_os/include/core_os/one_shot.hpp, lines: [18, 38]}
-      - {file: firmware/components/core_os/include/core_os/periodic_timer.hpp, lines: [9, 18]}
-    keys:
-      - {key: "c748910407504674", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
   - kind: exact
     tokens: 67
     places:
@@ -1111,7 +990,7 @@ groups:
   - kind: renamed
     tokens: 52
     places:
-      - {file: firmware/components/diag/include/diag_reporter.hpp, lines: [46, 55]}
+      - {file: firmware/components/diag/include/diag_reporter.hpp, lines: [55, 64]}
       - {file: firmware/components/rtos_util/include/stoppable_task.hpp, lines: [33, 46]}
       - {file: firmware/platforms/esp_idf/rtos_util/include/task_timer.hpp, lines: [32, 43]}
     keys:
@@ -1804,68 +1683,14 @@ groups:
     category: disproportionate-cost
     reason: "The servo tick, park and release paths keep the ordering of the output operation, stop epoch check and fault recovery explicit."
   - kind: renamed
-    tokens: 59
-    places:
-      - {file: firmware/platforms/esp_idf/bus_master_idf/src/gpio.cpp, lines: [14, 27]}
-      - {file: firmware/platforms/stm32/bus_master/src/gpio.cpp, lines: [20, 33]}
-    keys:
-      - {key: "f544f065fb9bd3c4", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 63
     places:
       - {file: firmware/platforms/esp_idf/bus_master_idf/src/i2c.cpp, lines: [112, 121]}
       - {file: firmware/platforms/stm32/bus_master/src/i2c.cpp, lines: [148, 156]}
     keys:
       - {key: "aea84654f7907f0c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 176
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/core_os_idf.cpp, lines: [82, 100]}
-      - {file: firmware/platforms/stm32/core_os/src/core_os_stm32.cpp, lines: [131, 145]}
-    keys:
-      - {key: "07fbcdd37e4d94b5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 88
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/periodic_task_idf.cpp, lines: [153, 173]}
-      - {file: firmware/platforms/stm32/core_os/src/periodic_task_stm32.cpp, lines: [79, 88]}
-    keys:
-      - {key: "ed617138b4cdbc1b", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/system_diagnostics_idf.cpp, lines: [33, 38]}
-      - {file: firmware/platforms/stm32/core_os/src/core_os_stm32.cpp, lines: [40, 45]}
-    keys:
-      - {key: "a5846aed1a2b5624", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 64
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/system_diagnostics_idf.cpp, lines: [93, 101]}
-      - {file: firmware/platforms/stm32/core_os/src/core_os_stm32.cpp, lines: [49, 57]}
-    keys:
-      - {key: "a74e72a0959c9339", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 68
-    places:
-      - {file: firmware/platforms/esp_idf/core_os/src/system_diagnostics_idf.cpp, lines: [108, 114]}
-      - {file: firmware/platforms/stm32/core_os/src/core_os_stm32.cpp, lines: [175, 181]}
-    keys:
-      - {key: "e34b1cf81d2427bb", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two drivers behind one bus_master I2C interface (ESP-IDF's i2c_master driver, the STM32 I2C v2 registers): only the declared signature and the counts reset at the top match; the transfers differ (X4)."
   - kind: renamed
     tokens: 66
     places:
@@ -1873,55 +1698,37 @@ groups:
       - {file: firmware/platforms/esp_idf/diag/include/diag_error_category.hpp, lines: [13, 20]}
     keys:
       - {key: "40069b5eef189dba", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "One switch mapping each esp_err_t to its error category: the overlapping lines are different cases that share only the case syntax (X4)."
   - kind: renamed
-    tokens: 53
+    tokens: 56
     places:
       - {file: firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp, lines: [31, 42]}
       - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [89, 101]}
       - {file: firmware/platforms/stm32/module_adapters/src/servo_hw_stm32.cpp, lines: [40, 51]}
     keys:
-      - {key: "19753f7ef74e92db", places: [0, 2]}
-      - {key: "98c166ae7f99ee49", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "2422b243c246c7d9", places: [0, 1]}
+      - {key: "578d20f453215833", places: [0, 2]}
+    category: disproportionate-cost
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
   - kind: renamed
     tokens: 76
     places:
-      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp, lines: [35, 46]}
-      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/servo_hw_idf.cpp, lines: [29, 42]}
+      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp, lines: [35, 44]}
+      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/servo_hw_idf.cpp, lines: [29, 38]}
     keys:
-      - {key: "80f6f5b147f33adb", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "471023975988e36a", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
   - kind: renamed
-    tokens: 54
+    tokens: 52
     places:
-      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp, lines: [44, 51]}
-      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [103, 110]}
+      - {file: firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp, lines: [43, 49]}
+      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [102, 108]}
     keys:
-      - {key: "e0dc4f6becdcedc5", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 72
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/include/esp_motor.hpp, lines: [43, 63]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/include/encoder.hpp, lines: [46, 62]}
-    keys:
-      - {key: "762d2fb34f150f93", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/include/esp_motor.hpp, lines: [44, 68]}
-      - {file: firmware/platforms/esp_idf/servo_hal/include/esp_servo.hpp, lines: [37, 62]}
-    keys:
-      - {key: "922a6190303687e0", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "bd687d2aef2f8ceb", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
   - kind: renamed
     tokens: 61
     places:
@@ -1929,107 +1736,26 @@ groups:
       - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/encoder.cpp, lines: [17, 23]}
     keys:
       - {key: "2ebb073b7fb59593", places: [0, 1]}
-    category: existing
-    reason: ""
+    category: disproportionate-cost
+    reason: "The delegating constructor that adds the default Options, in two ESP-IDF HALs (MCPWM motor, PCNT encoder) that share no component. A default argument can't name the nested Options with its member initializers, and a common base for four lines would tie the HALs together (X4)."
   - kind: renamed
-    tokens: 51
+    tokens: 53
     places:
       - {file: firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp, lines: [55, 67]}
-      - {file: firmware/platforms/esp_idf/servo_hal/src/esp_servo.cpp, lines: [22, 34]}
+      - {file: firmware/platforms/esp_idf/servo_hal/src/esp_servo.cpp, lines: [31, 42]}
     keys:
-      - {key: "6b292846c13bccdf", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "095f12c2579b44aa", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "The end of the constructor and the hardware release of two ESP-IDF HALs (MCPWM motor, LEDC servo): each records its pool result and returns its own unit to its own pool. Their destructor and move code is now each one's unique_ptr deleter; a shared base would tie HALs that share no component together for a few lines (X4)."
   - kind: renamed
-    tokens: 96
+    tokens: 50
     places:
-      - {file: firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp, lines: [67, 85]}
-      - {file: firmware/platforms/esp_idf/servo_hal/src/esp_servo.cpp, lines: [34, 52]}
+      - {file: firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp, lines: [67, 79]}
+      - {file: firmware/platforms/esp_idf/servo_hal/src/esp_servo.cpp, lines: [42, 55]}
     keys:
-      - {key: "5f3cf09669628b81", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 89
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp, lines: [68, 84]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/encoder.cpp, lines: [67, 83]}
-    keys:
-      - {key: "df7adf6419a45ccc", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 70
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp, lines: [85, 101]}
-      - {file: firmware/platforms/esp_idf/servo_hal/src/esp_servo.cpp, lines: [52, 69]}
-    keys:
-      - {key: "0171417fb1915ced", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 54
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/src/mcpwm_pool.cpp, lines: [8, 21]}
-      - {file: firmware/platforms/esp_idf/servo_hal/src/ledc_pool.cpp, lines: [9, 21]}
-    keys:
-      - {key: "f0f72209407cb7ef", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 61
-    places:
-      - {file: firmware/platforms/esp_idf/motor_hal/src/mcpwm_pool.cpp, lines: [8, 23]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [13, 28]}
-    keys:
-      - {key: "3f999a962961b38e", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 60
-    places:
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [72, 85]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [82, 95]}
-    keys:
-      - {key: "f597719a98dd1397", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 80
-    places:
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [104, 121]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [115, 133]}
-    keys:
-      - {key: "b39ddb9654c46c35", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 62
-    places:
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [122, 134]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [133, 143]}
-    keys:
-      - {key: "5d477d8878ec7fc0", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 56
-    places:
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [144, 154]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [156, 166]}
-    keys:
-      - {key: "085e46c3a70b5052", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 120
-    places:
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [155, 175]}
-      - {file: firmware/platforms/esp_idf/rotary_encoder_hal/src/pcnt_pool.cpp, lines: [168, 188]}
-    keys:
-      - {key: "b0a02eeb72a06a5e", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "d0b6ab7a316b717d", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "The end of the constructor and the hardware release of two ESP-IDF HALs (MCPWM motor, LEDC servo): each records its pool result and returns its own unit to its own pool. Their destructor and move code is now each one's unique_ptr deleter; a shared base would tie HALs that share no component together for a few lines (X4)."
   - kind: renamed
     tokens: 62
     places:
@@ -2165,7 +1891,7 @@ groups:
     places:
       - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [226, 234]}
       - {file: firmware/platforms/stm32/boot/src/handoff.cpp, lines: [227, 235]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [591, 599]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [573, 581]}
     keys:
       - {key: "a52d00098cc2b7f3", places: [0, 1]}
       - {key: "d90d4210118f933b", places: [1, 2]}
@@ -2448,14 +2174,23 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 90
+    tokens: 87
     places:
-      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [89, 105]}
-      - {file: firmware/platforms/stm32/module_adapters/src/servo_hw_stm32.cpp, lines: [40, 55]}
+      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [89, 103]}
+      - {file: firmware/platforms/stm32/module_adapters/src/servo_hw_stm32.cpp, lines: [40, 53]}
     keys:
-      - {key: "6920e80356e33bca", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "63883f0888651e40", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
+  - kind: renamed
+    tokens: 50
+    places:
+      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [98, 102]}
+      - {file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp, lines: [105, 109]}
+    keys:
+      - {key: "a6e8a86da1ea9b2a", places: [0, 1]}
+    category: disproportionate-cost
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
   - kind: renamed
     tokens: 98
     places:
@@ -2673,55 +2408,19 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 172
+    tokens: 55
     places:
-      - {file: firmware/targets/esp32s3/main/app_descriptor.cpp, lines: [9, 25]}
-      - {file: firmware/targets/stm32h723/src/app_descriptor.cpp, lines: [20, 35]}
+      - {file: firmware/targets/esp32s3/main/app_descriptor.cpp, lines: [19, 23]}
+      - {file: firmware/targets/stm32h723/src/app_descriptor.cpp, lines: [25, 29]}
     keys:
-      - {key: "d32a282ee8a63211", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 59
-    places:
-      - {file: firmware/targets/esp32s3/main/app_descriptor.cpp, lines: [25, 37]}
-      - {file: firmware/targets/stm32h723/src/app_descriptor.cpp, lines: [36, 46]}
-    keys:
-      - {key: "914a1f9851b36b6c", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: exact
-    tokens: 134
-    places:
-      - {file: firmware/targets/esp32s3/main/main.cpp, lines: [44, 48]}
-      - {file: firmware/targets/stm32h723/src/core_config.cpp, lines: [36, 42]}
-    keys:
-      - {key: "6cd8db671a6fffb1", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 73
-    places:
-      - {file: firmware/targets/esp32s3/main/main.cpp, lines: [101, 105]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [342, 346]}
-    keys:
-      - {key: "310c80143361f1fb", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 64
-    places:
-      - {file: firmware/targets/esp32s3/main/main.cpp, lines: [176, 180]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [493, 497]}
-    keys:
-      - {key: "4ba29695a5ac1bde", places: [0, 1]}
-    category: existing
-    reason: ""
+      - {key: "4c1790ba00abab85", places: [0, 1]}
+    category: coincidental
+    reason: "Each target's call to protocol::appDescriptorPlaceholder() with its own MCU, board, capability hash and image name: board data that changes with each board, not shared logic (X4)."
   - kind: renamed
     tokens: 60
     places:
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [185, 196]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [617, 628]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [183, 194]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [599, 610]}
     keys:
       - {key: "2d4116c053c31a3e", places: [0, 1]}
     category: existing
@@ -2729,8 +2428,8 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [698, 706]}
-      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [702, 708]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [680, 688]}
+      - {file: firmware/targets/stm32h723/app/main.cpp, lines: [684, 690]}
     keys:
       - {key: "faf4cd3c46d6796b", places: [0, 1]}
     category: existing
@@ -3558,7 +3257,7 @@ groups:
     tokens: 62
     places:
       - {file: firmware/test/native/tests/test_core_bind.cpp, lines: [150, 155]}
-      - {file: firmware/test/native/tests/test_core_os.cpp, lines: [229, 234]}
+      - {file: firmware/test/native/tests/test_core_os.cpp, lines: [233, 238]}
       - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [251, 255]}
       - {file: firmware/test/native/tests/test_core_persistence.cpp, lines: [331, 335]}
     keys:
@@ -9641,15 +9340,6 @@ groups:
       - {key: "572800b4b8815dce", places: [0, 1]}
     category: test-arrange
     reason: "The device id and device name encoder cases, each with its own value and expected bytes."
-  - kind: renamed
-    tokens: 80
-    places:
-      - {file: tools/bench_fw.py, lines: [350, 360]}
-      - {file: tools/bench_fw.py, lines: [474, 484]}
-    keys:
-      - {key: "400464baf8e82a04", places: [0, 1]}
-    category: existing
-    reason: ""
   - kind: renamed
     tokens: 55
     places:

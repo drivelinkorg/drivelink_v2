@@ -208,6 +208,10 @@ periodic timer:
   and resets acknowledge after the addressed channel's due tick. The latest
   completion per operation and channel covers retries without a second
   update or reset. A dropped session clears in-flight operations.
+- **Mailbox replies:** every response goes out through one helper that sends
+  what its encoder wrote, or nothing when the encoder wrote nothing; CONFIGURE
+  and START share their first checks (body decoded, else `Malformed`; no
+  motor released, else `WrongState`).
 - **Session & deferred START switch:** serves `HELLO`, `CONFIGURE` (through
   `configureNodeValid()`, `checkConfigure()` and `checkFrameLimits()` against
   the identity's frame limits), `START`, `COUNTERS`, `REJECTED` and

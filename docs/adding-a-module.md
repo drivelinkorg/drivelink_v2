@@ -80,8 +80,10 @@ never renumber or reuse it.
       [ModuleType](../firmware/components/core/include/core/module_type.hpp).
       The core counts it when checking pending layouts.
 - [ ] Export its `core::ModuleType` and add it to `kModuleTypes` in
-      `firmware/targets/esp32s3/main/main.cpp`. A pure type may also be registered by the vdev
-      (`host/vdev/src/main.cpp`).
+      [module_catalog](../firmware/components/module_catalog/README.md), the list the
+      ESP32-S3 and the STM32H723 share, and its expected name in
+      `firmware/test/native/tests/test_module_catalog.cpp`. A pure type may also be
+      registered by the vdev (`host/vdev/src/main.cpp`).
 - [ ] Add native tests for its pure logic under `firmware/test/native/`, and
       list any new pure source there ([test/CLAUDE.md](../firmware/test/CLAUDE.md)).
 - [ ] Give the component a README: purpose, the type's behaviour, Kconfig

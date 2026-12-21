@@ -1,4 +1,5 @@
 #include "mcpwm_pool.hpp"
+#include "pool_mutex.hpp"
 #include "sdkconfig.h"
 #include "driver/mcpwm_prelude.h"
 
@@ -6,19 +7,6 @@ namespace motor_hal {
 namespace detail {
 
 bool McpwmPool::s_taken[kNumUnits] = {};
-
-SemaphoreHandle_t McpwmPool::poolMutex()
-{
-    // Function-local static: C++ guarantees one-time, thread-safe
-    // initialisation (ESP-IDF implements the guard with FreeRTOS), so two
-    // tasks creating their first motor at once can't create two mutexes.
-    static const SemaphoreHandle_t mutex = [] {
-        SemaphoreHandle_t m = xSemaphoreCreateMutex();
-        assert(m != nullptr);
-        return m;
-    }();
-    return mutex;
-}
 
 esp_err_t McpwmPool::createTimer(McpwmChannel &ch)
 {
@@ -142,7 +130,7 @@ esp_err_t McpwmPool::allocate(int unit, int pwm_gpio, uint32_t pwm_freq_hz, Mcpw
         return ESP_ERR_INVALID_ARG;
     }
 
-    const SemaphoreHandle_t mtx = poolMutex();
+    const SemaphoreHandle_t mtx = rtos_util::poolMutex<McpwmPool>();
     xSemaphoreTake(mtx, portMAX_DELAY);
 
     if (s_taken[unit]) {
@@ -168,7 +156,7 @@ esp_err_t McpwmPool::allocate(int unit, int pwm_gpio, uint32_t pwm_freq_hz, Mcpw
 
 void McpwmPool::deallocate(McpwmChannel &ch)
 {
-    const SemaphoreHandle_t mtx = poolMutex();
+    const SemaphoreHandle_t mtx = rtos_util::poolMutex<McpwmPool>();
     xSemaphoreTake(mtx, portMAX_DELAY);
 
     const int unit = ch.unit;

@@ -60,36 +60,14 @@ Motor::Motor(uint8_t unit, gpio_num_t pwm_gpio, gpio_num_t dir_gpio, uint32_t pw
     m_impl->valid = true;
 }
 
-Motor::~Motor()
+void Motor::Release::operator()(Impl *impl) const
 {
-    if (m_impl) {
-        if (m_impl->valid) {
-            (void)write(0.0f);
-            detail::McpwmPool::deallocate(m_impl->channel);
-        }
-        delete m_impl;
-        m_impl = nullptr;
+    if (impl->valid) {
+        // What write(0.0f) does: a zero compare value, DIR left alone.
+        (void)mcpwm_comparator_set_compare_value(impl->channel.comparator, 0);
+        detail::McpwmPool::deallocate(impl->channel);
     }
-}
-
-Motor::Motor(Motor &&other) noexcept
-    : m_impl(std::exchange(other.m_impl, nullptr))
-{
-}
-
-Motor &Motor::operator=(Motor &&other) noexcept
-{
-    if (this != &other) {
-        if (m_impl) {
-            if (m_impl->valid) {
-                (void)write(0.0f);
-                detail::McpwmPool::deallocate(m_impl->channel);
-            }
-            delete m_impl;
-        }
-        m_impl = std::exchange(other.m_impl, nullptr);
-    }
-    return *this;
+    delete impl;
 }
 
 esp_err_t Motor::write(float speed)

@@ -93,6 +93,7 @@ set(TEST_SOURCES
     ${PROTOCOL_DIR}/test/test_time_codec.cpp
     ${PROTOCOL_DIR}/test/test_system_diagnostics.cpp
     ${PROTOCOL_DIR}/test/test_sha256.cpp
+    ${PROTOCOL_DIR}/test/test_app_descriptor.cpp
     ${PROTOCOL_DIR}/test/test_defs.cpp
     ${PROTOCOL_DIR}/test/test_pin_needs.cpp
     ${PROTOCOL_DIR}/test/test_link.cpp
@@ -126,6 +127,7 @@ set(TEST_SOURCES
     tests/test_core_persistence.cpp
     tests/test_core_layout.cpp
     tests/test_core_boot.cpp
+    tests/test_module_catalog.cpp
     tests/test_core_safe_mode.cpp
     tests/test_core_system_settings.cpp
     tests/test_pid.cpp
@@ -194,7 +196,7 @@ add_subdirectory(${FIXTURE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR}/fixture_commo
 add_executable(native_tests ${TEST_SOURCES} ${GEN_FIXTURE_HEADERS}
     ${COMPONENTS_DIR}/mod_aux_link/src/native/reset_line_native.cpp)
 target_link_libraries(native_tests PRIVATE
-    drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock
+    drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock drivelink_module_catalog
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_i2c drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_link drivelink_rtos_util
     drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_iwdg_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_spi_slave_buffers drivelink_stm32_usart_math

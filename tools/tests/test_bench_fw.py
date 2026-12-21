@@ -1431,5 +1431,48 @@ class FixtureFlashTest(unittest.TestCase):
         self.assertFalse(self.fix_lock.exists())
 
 
+class CmakeBuildStepsTest(unittest.TestCase):
+    """The shared configure and build steps of the fixture and STM32 targets (code duplication X4, D-44)."""
+
+    def steps(self, make):
+        with mock.patch.object(config, 'WINDOWS', False), \
+                mock.patch.object(toolchains, 'pico_sdk_env', return_value={'PICO_SDK_PATH': '/sdk'}), \
+                mock.patch.object(toolchains, 'arm_toolchain_env', return_value={'PATH': '/arm'}):
+            return make()
+
+    def test_fixture_configures_with_ninja_and_builds(self):
+        base = Path('/repo/fixture')
+        configure, build = self.steps(lambda: bench_fw.fixture_build_steps(base))
+        self.assertEqual((configure.title, build.title), ('configure', 'build'))
+        self.assertEqual(configure.argv, ['cmake', '-S', base.as_posix(), '-B', (base / 'build').as_posix(), '-G', 'Ninja'])
+        self.assertEqual(build.argv, ['cmake', '--build', (base / 'build').as_posix()])
+        for step in (configure, build):
+            self.assertEqual(step.cwd, base)
+            self.assertEqual(step.env, {'PICO_SDK_PATH': '/sdk'})
+            self.assertTrue(step.warning_free)
+            self.assertEqual(step.kind, 'build')
+
+    def test_stm32_adds_the_toolchain_and_its_startup_option(self):
+        base = Path('/repo/target')
+        configure, build = self.steps(lambda: bench_fw.stm32_build_steps(base, 'DRIVELINK_X_STARTUP', 'hang'))
+        build_dir = (base / 'build' / 'startup-hang').as_posix()
+        toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
+        self.assertEqual(configure.argv, ['cmake', '-S', base.as_posix(), '-B', build_dir, '-G', 'Ninja',
+                                          f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', '-DDRIVELINK_X_STARTUP=hang'])
+        self.assertEqual(build.argv, ['cmake', '--build', build_dir])
+        self.assertEqual(configure.env, {'PATH': '/arm'})
+
+    def test_windows_names_the_qt_ninja(self):
+        base = Path('/repo/fixture')
+        with mock.patch.object(config, 'WINDOWS', True), \
+                mock.patch.object(toolchains, 'pico_sdk_env', return_value={}), \
+                mock.patch.object(bench_fw.workspace, 'qt_cmake', return_value=Path('/qt/cmake')), \
+                mock.patch.object(bench_fw.workspace, 'qt_ninja', return_value=Path('/qt/ninja')):
+            configure, build = bench_fw.fixture_build_steps(base)
+        self.assertEqual(configure.argv[0], '/qt/cmake')
+        self.assertEqual(configure.argv[-1], '-DCMAKE_MAKE_PROGRAM=/qt/ninja')
+        self.assertEqual(build.argv[0], '/qt/cmake')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include "driver/gpio.h"
 #include "esp_err.h"
 
@@ -43,14 +44,7 @@ public:
     Motor(uint8_t unit, gpio_num_t pwm_gpio, gpio_num_t dir_gpio, uint32_t pwm_freq_hz);
     Motor(uint8_t unit, gpio_num_t pwm_gpio, gpio_num_t dir_gpio, uint32_t pwm_freq_hz, const Options &options);
 
-    /// Destructor. Releases the MCPWM channel back to the pool.
-    ~Motor();
-
-    Motor(const Motor &) = delete;
-    Motor &operator=(const Motor &) = delete;
-
-    Motor(Motor &&other) noexcept;
-    Motor &operator=(Motor &&other) noexcept;
+    // Move-only: m_impl releases the hardware when the object goes (see Release).
 
     /// Set the speed in [-1, 1] (clamped; positive is forward). Writes the DIR
     /// level, then the compare value, which takes effect at the next PWM
@@ -80,7 +74,12 @@ public:
 
 private:
     struct Impl;
-    Impl *m_impl;
+    /// Writes a zero compare value and returns the MCPWM channel to the pool
+    /// when the hardware was allocated, then frees the state.
+    struct Release {
+        void operator()(Impl *impl) const;
+    };
+    std::unique_ptr<Impl, Release> m_impl;
 };
 
 } // namespace motor_hal
