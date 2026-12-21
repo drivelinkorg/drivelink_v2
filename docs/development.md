@@ -140,6 +140,14 @@ python -m unittest discover -s tools/genlib/tests   # the write-or-check driver 
 python tools/vendor.py --check     # verify vendored files against vendor/MANIFEST
 ```
 
+**Decision index** (after adding or removing a citation `<initiative>/D-<n>` outside `plans/`, or changing a decision log; cite decisions that way everywhere but in an initiative's own folder, see [agent workflow](agent-workflow.md#decision-citations)):
+
+```bash
+python tools/decisions.py          # regenerate docs/decisions/README.md
+python tools/decisions.py --check  # stale? (the docs check fails the same way)
+python -m unittest tools/tests/test_decisions.py
+```
+
 **Hardware-in-the-loop and smoke tests** (from `firmware/test/uart_comm/`, after `pip install -r requirements.txt`; the board and its ports are in [bench.md](bench.md)):
 
 ```bash
@@ -341,7 +349,7 @@ One script holds the list of checks and their commands. CI calls it with `--only
 |---|---|---|
 | `guide` | Guide unit tests (`guide/tests/test_build.py`), `tools/guide.py build` (prepare + Astro/Starlight build + Pagefind), and `tools/guide.py check` (links, anchors, alt text, duplicate IDs including SVG `<defs>`, local assets, apt path collisions) | Python 3 with PyYAML, Node 22 (`node`/`npm`), and `guide/node_modules` (`npm --prefix guide ci`) |
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
-| `docs` | `tools/agent_docs.py check` and its tests: in every agent doc (tracked Markdown outside `guide/`, vendored libraries and test data, and every `CLAUDE.md`), relative links and `#anchors` resolve and `blob/main`/`tree/main` links to this repository exist; every `CLAUDE.md` has its `AGENTS.md` symlink; every component directory has a README or is exempt or pending in `tools/agent_docs.yaml`; the index [docs/README.md](README.md) lists every agent doc. Frozen records (`handoffs.md`, `phase-*.md`) are not link-checked. Selected by any agent doc, `plans/` and the skills included | Python with PyYAML |
+| `docs` | `tools/agent_docs.py check` and its tests: in every agent doc (tracked Markdown outside `guide/`, vendored libraries and test data, and every `CLAUDE.md`), relative links and `#anchors` resolve and `blob/main`/`tree/main` links to this repository exist; every `CLAUDE.md` has its `AGENTS.md` symlink; every component directory has a README or is exempt or pending in `tools/agent_docs.yaml`; the index [docs/README.md](README.md) lists every agent doc. Frozen records (`handoffs.md`, `phase-*.md`, `docs/decisions/`) are not link-checked. In every tracked text file outside `decision_scan_exclude` (`plans/`, vendored libraries, the guide's human content and data, the decision logs), code and YAML comments included, no bare decision ID `D-<n>`, and every `<initiative>/D-<n>` names a row of a log; the decision index [docs/decisions/README.md](decisions/README.md) is current (`tools/decisions.py` and its tests). Selected by any agent doc, `plans/` and the skills included, and by the decision tool; for a code-only change the `gen` run of `test_agent_docs` covers the decision IDs | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then `tools/dup.py gate`: jscpd's exact and renamed copies against `tools/dup/baseline.yaml` ([Duplication gate](#duplication-gate-toolsduppy)). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`, `DRIVELINK_JSCPD`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
 | `gen` | `gen.py --check`, `vendor.py --check`, `tools/hwcaps/gen.py --check`, `version.py --check` (every consumer names the root `VERSION`), the generator tests (`tools/gen/tests`, `tools/hwcaps/tests`, and `tools/genlib/tests` for the driver both share), the script's own tests (`tools/tests`), `protocol.py`, the GUI `Theme` (`gen_theme.py --check` and its tests), the third-party notices (`gen_notices.py --check` for the GUI, the firmware and the CLI and agent packages' `host/notices/`, and its tests) | The Python that runs the script |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: explicitly named MSYS2 UCRT64 GCC 16.2 and Qt CMake/CTest/Ninja, isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake/CTest and Ninja from `PATH` |
@@ -749,7 +757,7 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
 - `fw-h723` runs `fw-h723`, `fw-h723-package` and `aux-f411` in the prebuilt `amd64`-only `arm` container (`ubuntu:26.04` + `tools/setup_linux.sh arm`, verified via `--check arm`).
 - `fixture` runs `fixture` in the same prebuilt `amd64`-only `arm` container (with Pico SDK `2.2.0` installed by `tools/setup_linux.sh arm`).
 - `dup` runs `dup` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-dev.txt` (jscpd 5.4.4 from PyPI). It appends `summary.md` to the job summary, uploads jscpd's SARIF to code scanning (`github/codeql-action/upload-sarif`, category `jscpd`; the only job with `security-events: write`) and the reports as `dup-reports`, also when the gate fails.
-- `docs` runs `docs` on `ubuntu-latest` with Python 3.12 and PyYAML; the `gen` run in `native-tests` also runs its tests, including the check on the whole tree, so a new component without a README fails there too.
+- `docs` runs `docs` on `ubuntu-latest` with Python 3.12 and PyYAML; the `gen` run in `native-tests` also runs its tests, including the check on the whole tree, so a new component without a README, or a bare decision ID in code, fails there too.
 - `.github/workflows/dup.yml` runs the duplication tool's nightly and deep levels and keeps their tracking issue ([Nightly and deep runs](#nightly-and-deep-runs-githubworkflowsdupyml)).
 - `release` runs only on a pushed `v*` tag, after every other job (including `ros`, `aux-s3` and `fw-h723`) passed; it
   and `apt-publish` are the only jobs with `contents: write` (see "Version" for what it checks and

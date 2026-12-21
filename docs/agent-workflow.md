@@ -184,6 +184,24 @@ A row changes only in commits that carry other work:
    whose PR has merged to `merged` and fills in PR links.
 2. Nothing else. The PR going ready or merging needs no commit.
 
+### Decision citations
+
+Inside `plans/<initiative>/` a decision is cited by its bare ID, `D-<n>`.
+Everywhere else (code and YAML comments, READMEs, `docs/`, skills, tests)
+it is cited by its qualified ID, `<initiative>/D-<n>`
+(`multi_controller/D-169`), which names the log. The `docs` check refuses
+a bare ID there and a qualified ID with no row, and fails when the index
+[docs/decisions/README.md](decisions/README.md) is stale: a PR that adds
+or removes such a citation, or changes a `decisions.md`, runs
+`python tools/decisions.py` and commits the index.
+
+When an initiative finishes, its `decisions.md` moves to
+`docs/decisions/<initiative>.md` before its folder is deleted: unchanged,
+below a short frozen header like the one in
+[docs/decisions/multi_controller.md](decisions/multi_controller.md) (where
+the log came from, that it is never edited, how to cite it). Then the index
+is regenerated. A frozen log is never edited again.
+
 ## Branches
 
 - **`main` model:** a phase branches `<branch_prefix>-phase-<id>` from

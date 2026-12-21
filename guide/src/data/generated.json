@@ -13214,6 +13214,7 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
+            "docs/agent-workflow.md",
             "docs/bench.md",
             "docs/protocol/core.md",
             "firmware/components/core/README.md",
