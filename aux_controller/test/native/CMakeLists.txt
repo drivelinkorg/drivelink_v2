@@ -27,6 +27,9 @@ add_subdirectory(${REPO_DIR}/aux_controller/common ${CMAKE_CURRENT_BINARY_DIR}/c
 target_compile_options(drivelink_aux_common PRIVATE -Werror)
 add_subdirectory(${REPO_DIR}/aux_controller/runtime ${CMAKE_CURRENT_BINARY_DIR}/runtime)
 target_compile_options(drivelink_aux_runtime PRIVATE -Werror)
+add_subdirectory(${REPO_DIR}/firmware/components/fw_update ${CMAKE_CURRENT_BINARY_DIR}/fw_update)
+add_subdirectory(${REPO_DIR}/aux_controller/bootloader ${CMAKE_CURRENT_BINARY_DIR}/bootloader)
+target_compile_options(drivelink_aux_bootloader PRIVATE -Werror)
 add_subdirectory(${REPO_DIR}/aux_controller/test/support ${CMAKE_CURRENT_BINARY_DIR}/support)
 target_compile_options(drivelink_aux_test_support PRIVATE -Werror)
 target_compile_options(drivelink_aux_seam_fakes PRIVATE -Werror)
@@ -52,6 +55,7 @@ add_executable(aux_native_tests
     tests/test_seam_hal.cpp
     tests/test_s3_target.cpp
     tests/test_f411_target.cpp
+    tests/test_bootloader.cpp
 )
 # The S3 target's pure headers and board files, checked against the hwcaps
 # boards (DriveLink's S3 devkit and the generated aux devkits).
@@ -67,7 +71,8 @@ target_include_directories(aux_native_tests PRIVATE
     ${REPO_DIR}/firmware/platforms/stm32/boot/include
     ${REPO_DIR}/firmware/platforms/stm32/tim/include
 )
-target_link_libraries(aux_native_tests PRIVATE drivelink::aux_test_support drivelink::aux_seam_fakes drivelink::aux_runtime drivelink::hwcaps)
+target_link_libraries(aux_native_tests PRIVATE drivelink::aux_test_support drivelink::aux_seam_fakes drivelink::aux_runtime drivelink::hwcaps
+    drivelink::aux_bootloader)
 target_compile_options(aux_native_tests PRIVATE -Wall -Wextra -Werror)
 
 enable_testing()

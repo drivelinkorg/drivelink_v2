@@ -1413,3 +1413,77 @@ TEST_CASE("LinkSlave v4: a bootloader's handler reports program 1, runs no chann
     (void)slave.poll(m.clock);
     CHECK(boot.polls == polls + 1);
 }
+
+// The bootloader's update handler over the link, end to end.
+#include "bootloader_fakes.hpp"
+
+namespace {
+
+/// An UPDATE_BEGIN or UPDATE_WRITE through `m`, asked again while the
+/// bootloader answers Busy (as DriveLink does).
+link::UpdateAck updateAck(DirectMaster &m, uint8_t id, std::span<const uint8_t> body)
+{
+    for (int tries = 0; tries < 50; ++tries) {
+        std::vector<uint8_t> out;
+        REQUIRE(ask(m, id, body, out) == link::msg::responseTo(id));
+        link::UpdateAck ack;
+        REQUIRE(link::decodeUpdateAck(out.data(), out.size(), ack));
+        if (ack.status != link::UpdateStatus::Busy) {
+            return ack;
+        }
+    }
+    FAIL("still busy");
+    return {};
+}
+
+} // namespace
+
+TEST_CASE("LinkSlave v4: a whole update through the bootloader's handler, then BOOT_APP restarts once acked")
+{
+    FakeHal hal;
+    FakeSectoredFlash app{{1024, 4096, 8192}};
+    FakeSectoredFlash records{{16384}};
+    FakeActions actions;
+    drivelink::aux_bootloader::Updater updater(app, records, {kMcu, kBoard}, actions);
+    REQUIRE(updater.checkImage() == link::HoldReason::NoRecord);
+    updater.hold(link::HoldReason::NoRecord, 0);
+    LinkSlave slave(stmBoard(), testIdentity(), hal, &updater);
+    REQUIRE(slave.init(100) == BoardError::None);
+    DirectMaster m(slave);
+    m.run_control_timer = true; // the bootloader's loop polls between exchanges
+    CHECK(askHello(m).program == link::Program::Bootloader);
+
+    const auto image = makeImage(2600, 30);
+    std::array<uint8_t, link::kUpdateBeginBytes> begin{};
+    REQUIRE(link::encodeUpdateBegin({2600, drivelink::protocol::sha256(image)}, begin.data(), begin.size()) ==
+            begin.size());
+    CHECK(updateAck(m, link::msg::kUpdateBeginRequest, begin).status == link::UpdateStatus::Accepted);
+    for (uint32_t off = 0; off < 2600U; off += link::kMaxUpdateWriteBytes) {
+        const size_t n = std::min<size_t>(link::kMaxUpdateWriteBytes, 2600U - off);
+        std::vector<uint8_t> body(4U + n);
+        REQUIRE(link::encodeUpdateWrite(off, image.data() + off, n, body.data(), body.size()) == body.size());
+        const link::UpdateAck ack = updateAck(m, link::msg::kUpdateWriteRequest, body);
+        CHECK(ack.status == link::UpdateStatus::Accepted);
+        CHECK(ack.next_offset == off + n);
+    }
+    std::vector<uint8_t> out;
+    link::UpdateStatus status = link::UpdateStatus::Busy;
+    while (status == link::UpdateStatus::Busy) {
+        REQUIRE(ask(m, link::msg::kUpdateFinishRequest, {}, out) == link::msg::kUpdateFinishResponse);
+        REQUIRE(link::decodeUpdateResult(out.data(), out.size(), status));
+    }
+    CHECK(status == link::UpdateStatus::Accepted);
+    link::UpdateReport report;
+    for (int polls = 0; updater.busy() && polls < 1000; ++polls) {
+        (void)slave.poll(m.clock);
+    }
+    REQUIRE(ask(m, link::msg::kUpdateStatusRequest, {}, out) == link::msg::kUpdateStatusResponse);
+    REQUIRE(link::decodeUpdateReport(out.data(), out.size(), report));
+    CHECK(report.state == link::UpdateState::Installed);
+    CHECK(report.hold_reason == link::HoldReason::NoRecord);
+
+    CHECK(actions.restarts == 0);
+    REQUIRE(ask(m, link::msg::kBootAppRequest, {}, out) == link::msg::kBootAppResponse);
+    CHECK(actions.restarts == 1); // after the master acknowledged the answer
+    CHECK(updater.checkImage() == link::HoldReason::None);
+}
