@@ -39,6 +39,9 @@ SIM_RATE = 0.1  # vdev's default yaw rate, rad/s (imu_i2c/D-40)
 MPU6050_PARAMS = {'mpu6050.gyro_range': ('dps_1000', 2), 'mpu6050.accel_range': ('g_8', 2),
                   'mpu6050.dlpf': ('hz_21', 4), 'mpu6050.sample_rate_div': ('9', 9),
                   'mpu6050.gyro_bias_z': ('0.001', 0.001)}
+# The live one of them: a set batch stays in one domain (CrossLoopBatch), so it
+# goes in its own set, after the reboot-required ones.
+MPU6050_LIVE = {'mpu6050.gyro_bias_z'}
 
 
 def boot_stages(cli, type_, instance, frames=100):
@@ -330,7 +333,9 @@ def mpu6050_checks(cli, instance, items, ref, action, stream, recovery, sim_reco
     print(f'PASS MPU6050 refuses a BNO055 action (WrongModel); accel_scale_z 2: accel.z {before:.2f} -> {halved:.2f}')
     # SAVE, reboot and readback of the MPU6050 params.
     refs = [ref(n) for n in MPU6050_PARAMS]
-    cli('set', *(f'{r}={text}' for r, (text, _) in zip(refs, MPU6050_PARAMS.values())))
+    for live in (False, True):
+        cli('set', *(f'{ref(name)}={text}' for name, (text, _) in MPU6050_PARAMS.items()
+                     if (name in MPU6050_LIVE) == live))
     cli.reboot()
     read = cli('get', *refs)['typed_values']
     expected = [value for _, value in MPU6050_PARAMS.values()]
