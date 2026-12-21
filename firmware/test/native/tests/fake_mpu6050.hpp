@@ -3,7 +3,7 @@
 // A register-level MPU6050 for the native tests (imu_i2c I3, step 4): the
 // registers the driver uses, a reset back to sleep, auto-increment, and
 // DATA_RDY at the configured output rate in simulated time, which reading
-// INT_STATUS clears (RM rev 4.0 §4.17, D-38). Fault hooks: failed transfers,
+// INT_STATUS clears (RM rev 4.0 §4.17, imu_i2c/D-38). Fault hooks: failed transfers,
 // a wrong WHO_AM_I, a spontaneous reset, a stalled DATA_RDY, a register that
 // changes on its own, saturated axes, and unplugging. No test framework
 // inside, so I4 can move it into the shared simulation library.

@@ -600,7 +600,7 @@ codes:
     arg1: actual mode (255 when mode restoration failed)
     description: A mode or calibration bus operation failed. esp_err carries the first
       bus error.
-  # MPU6050 runtime recovery (imu_i2c I3, D-18, D-34, D-35). Code 7 is left for
+  # MPU6050 runtime recovery (imu_i2c I3, imu_i2c/D-18, imu_i2c/D-34, imu_i2c/D-35). Code 7 is left for
   # FifoOverflow (I7).
   - source: imu_i2c
     code: 4

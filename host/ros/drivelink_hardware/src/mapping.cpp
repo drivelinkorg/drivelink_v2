@@ -159,7 +159,7 @@ std::string sensorItemName(const std::string &interface_name)
     return interface_name;
 }
 
-// orientation.{w,x,y,z}: a sensor's quaternion interfaces (D-31).
+// orientation.{w,x,y,z}: a sensor's quaternion interfaces (imu_i2c/D-31).
 bool isOrientation(const std::string &interface_name)
 {
     constexpr std::string_view prefix = "orientation.";
@@ -189,7 +189,7 @@ struct ParamSet
     std::map<std::string, std::string> command; // command.<interface> -> input name
     std::optional<std::string> mode_param;      // mode_param
     std::map<std::string, std::string> mode;    // mode.<interface> -> enum entry name
-    Orientation orientation = Orientation::Required; // sensors only (D-31)
+    Orientation orientation = Orientation::Required; // sensors only (imu_i2c/D-31)
 };
 
 // The item an interface binds to: the `<prefix>.<interface>` param when set, else `fallback`;
@@ -706,7 +706,7 @@ Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<Co
     {
         std::optional<size_t> state; // index into Resolved::states
         std::optional<size_t> joint; // index into Resolved::joints (a position hold)
-        std::optional<size_t> check; // index into Resolved::orientation_checks (D-31)
+        std::optional<size_t> check; // index into Resolved::orientation_checks (imu_i2c/D-31)
         bool available = false;      // with `check`: the `available` slot, else `valid`
         drivelink::Ref ref;
         drivelink::ValueType type = drivelink::ValueType::F32;
@@ -839,7 +839,7 @@ Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<Co
 
         if (exports_orientation && params.orientation == Orientation::Required)
         {
-            // D-31: the instance's `valid` and `available` signals, as hidden slots.
+            // imu_i2c/D-31: the instance's `valid` and `available` signals, as hidden slots.
             OrientationCheck check;
             check.component = component.name;
             check.instance = label;

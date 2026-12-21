@@ -560,7 +560,7 @@ TEST_F(Integration, ConfigureActivateAndReadFiniteValues)
     EXPECT_NEAR(std::sqrt(norm2), 1.0, 0.05) << "the IMU quaternion is not a unit quaternion";
 }
 
-// D-31: imu.mock in AMG (BNO055 mode 7) publishes valid samples without
+// imu_i2c/D-31: imu.mock in AMG (BNO055 mode 7) publishes valid samples without
 // available bit 1 (quaternion), as an MPU6050 does before I6.
 TEST_F(Integration, OrientationRequiredRefusesASampleWithoutQuaternion)
 {

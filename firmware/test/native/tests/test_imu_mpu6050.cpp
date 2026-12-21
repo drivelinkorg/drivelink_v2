@@ -1,6 +1,6 @@
 // The MPU6050 model of imu.i2c (imu_i2c I3, step 5), over the real bus.i2c
 // and the register model in fake_mpu6050: start, samples, saturation,
-// recovery with the derived stall time (D-34) and WrongModel (D-4).
+// recovery with the derived stall time (imu_i2c/D-34) and WrongModel (imu_i2c/D-4).
 #include "doctest.h"
 #include "fake_bus_master.hpp"
 #include "fake_mpu6050.hpp"
@@ -138,7 +138,7 @@ struct SimFixture {
         const auto before = device.transfers();
         const auto outcome = model->readSample({now, period}, sample);
         const auto transfers = device.transfers() - before;
-        CHECK(transfers <= 1U); // one register transfer per tick at most (D-24)
+        CHECK(transfers <= 1U); // one register transfer per tick at most (imu_i2c/D-24)
         if (model->phase() == Mpu6050::Phase::Sampling && outcome.kind != Kind::NotReady) {
             CHECK(transfers == 1U);
         }
@@ -263,7 +263,7 @@ TEST_CASE("mpu6050: samples in SI units, offsets then divisors, live bias")
     CHECK(f.signal(imu::kAvailable) == kAvailable);
     CHECK(f.f(imu::kQuaternionW) == 1.0F); // no orientation until I6
 
-    // gyro_bias_z is live (D-13): staged, it applies on the next sample.
+    // gyro_bias_z is live (imu_i2c/D-13): staged, it applies on the next sample.
     core::SetEntry bias{{imu::kTypeId, 0, imu::kMpu6050GyroBiasZ}, f32(1.0F)};
     uint32_t applied = 0;
     core::PendingSet pending;
@@ -434,7 +434,7 @@ TEST_CASE("mpu6050: a stall latches Stalled, reinitializes and recovers")
     CHECK(f.device.resets() == resets + 1U);
     CHECK(f.device.early() == 0U);                 // the 100 ms wait
     CHECK(f.now - reinit_at >= 150'000);           // reset 100 ms + settle 50 ms
-    CHECK(f.device.reg(0x38) == kIntDataReady);    // re-enabled (D-38)
+    CHECK(f.device.reg(0x38) == kIntDataReady);    // re-enabled (imu_i2c/D-38)
     CHECK_FALSE(f.model->stalled());
     CHECK(reinits() == 1U);
 }

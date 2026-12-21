@@ -11161,7 +11161,9 @@
           "text": "Our own register-level MPU6050 driver, written from the datasheet in the shape of the BNO055 driver: pure, per instance, over the `Bus` interface. Zephyr's driver (Apache-2.0) and I2Cdevlib's non-DMP class (MIT) are references only, with a notice if any code is taken; the Linux driver (GPL-2.0-only) is read for behaviour only. Chosen over porting Zephyr (tied to its device model), porting I2Cdevlib (Arduino transport, a static process-wide timeout) and InvenSense eMD 6.12 (proprietary licence).",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp"
+          ]
         },
         {
           "id": "imu_i2c/D-2",
@@ -11190,7 +11192,13 @@
           "text": "Every item exists for both models, and its description names the model it applies to. Params of the other model are stored and ignored. Actions of the other model are refused with a new wire Detail `WrongModel` and touch no bus. A wire enum change, approved by the user. Chosen over the existing InvalidArgument/WrongState refusal and a shared-items-only surface.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/model.hpp",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/config.hpp",
+            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
+            "firmware/test/native/tests/test_imu_mpu6050.cpp",
+            "protocol/defs/registry.yaml"
+          ]
         },
         {
           "id": "imu_i2c/D-5",
@@ -11231,7 +11239,9 @@
           "text": "The MPU6050 model publishes into the existing `accel.*`, `gyro.*`, `temperature` (i32 °C, rounded as today), `valid`, `sample_age_us`, `sample_count` and `available` signals. Chosen over an extra f32 temperature signal and changing `temperature` to f32.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp"
+          ]
         },
         {
           "id": "imu_i2c/D-9",
@@ -11240,7 +11250,9 @@
           "text": "The first delivery reads one 15-byte burst per tick, INT_STATUS (0x3A) to GYRO_ZOUT_L (0x48), using DATA_RDY as the freshness check, with the DLPF below half the loop rate. The FIFO follows in a later phase. Chosen over FIFO from the start and over never adding the FIFO.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp"
+          ]
         },
         {
           "id": "imu_i2c/D-10",
@@ -11267,7 +11279,9 @@
           "text": "Strict WHO_AM_I: only 0x68 starts. Any other value fails `InitFailed` at an identity stage with the value read in arg1. Other dies become new `model` values later, each with verified handling. Chosen over accepting known compatible IDs and a param to allow any.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp"
+          ]
         },
         {
           "id": "imu_i2c/D-13",
@@ -11276,7 +11290,10 @@
           "text": "Software calibration: the existing gyro and accel divisor params apply to both models; MPU6050 gyro-bias and accel-offset params are applied in firmware; a paused `calibrate_gyro_bias` action averages while stationary, refuses on motion and stages the result for SAVE. Six-face accel calibration is deferred. The hardware offset registers are not used.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/config.hpp",
+            "firmware/test/native/tests/test_imu_mpu6050.cpp"
+          ]
         },
         {
           "id": "imu_i2c/D-14",
@@ -11294,7 +11311,9 @@
           "text": "The MPU6050 gyro range, accel range, DLPF and sample-rate divider are `reboot_required`; divisors and offsets stay live. Chosen over live changes in the tick and a paused apply action.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/config.hpp"
+          ]
         },
         {
           "id": "imu_i2c/D-16",
@@ -11303,7 +11322,9 @@
           "text": "The MPU6050 model reinitializes itself at runtime: a stall (DATA_RDY missing for N ticks, or a config readback mismatch) or repeated read failures start a reinit in the tick with bounded writes and no sleeps, samples stay invalid until a settle time measured on timestamps has passed, and each reinit is counted. The BNO055 keeps reboot-to-recover. Chosen over reboot-only parity and runtime recovery for both models.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp"
+          ]
         },
         {
           "id": "imu_i2c/D-17",
@@ -11321,7 +11342,10 @@
           "text": "`InitFailed` gains identity and config stages (arg1 the ID read for identity); `ReadFailed` and `ActionFailed` are reused; new counters `Reinit`, `FifoOverflow` and `Saturated`, and a latched `Stalled` warning. Chosen over reusing the three existing codes with causes in args.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp",
+            "protocol/defs/diag_codes.yaml"
+          ]
         },
         {
           "id": "imu_i2c/D-19",
@@ -11341,6 +11365,7 @@
           "superseded_by": [],
           "cited_by": [
             "host/gui/modules/imu.i2c/CalibrationPanel.qml",
+            "host/gui/modules/imu.i2c/README.md",
             "host/gui/modules/imu.i2c/calibration.hpp",
             "host/gui/tests/test_panels.cpp"
           ]
@@ -11379,7 +11404,12 @@
           "text": "In I3 the MPU6050 makes one transfer per regular tick, as `I2cRegisters` requires until D-17 lands in I7: the 15-byte burst of D-9; a reinit is a state machine with one register write per tick; a config readback takes the place of the sample read on one tick about once a second. A reset is caught first by the DATA_RDY stall. Chosen over a 48-byte burst of 0x19–0x48 every tick and over moving D-17 into I3. Refines D-16.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/README.md",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
+            "firmware/test/native/tests/test_imu_mpu6050.cpp"
+          ]
         },
         {
           "id": "imu_i2c/D-25",
@@ -11418,7 +11448,11 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
-            "firmware/test/native/tests/test_imu_i2c_model.cpp"
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/model.hpp",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/publisher.hpp",
+            "firmware/test/native/tests/test_imu_i2c_model.cpp",
+            "host/test/imu_smoke.py",
+            "tools/dup/baseline.yaml"
           ]
         },
         {
@@ -11441,6 +11475,7 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
+            "host/gui/modules/imu.i2c/README.md",
             "host/gui/modules/imu.i2c/calibration.hpp",
             "host/gui/tests/test_panels.cpp"
           ]
@@ -11461,7 +11496,18 @@
           "text": "An IMU sensor's orientation is declared, then checked. The plugin's sensor param `orientation` is `required` (the default) or `unknown`. Under `required`, activation fails when the first valid sample lacks `available` bit 1 (quaternion), and `read()` returns ERROR on a later valid sample without it; each error names the fix. Under `unknown`, `orientation.*` export the identity quaternion. Bringup's `imu_orientation` argument (default true), when false, sets `orientation=unknown` and the broadcaster's `static_covariance_orientation` to `[-1, 0, ...]` (REP-145). Checked against ros2_controllers humble, jazzy and master: `imu_sensor_broadcaster` copies the covariance once at configure from that static param, requires all 10 interfaces and has no per-sample way to mark orientation unknown, so D-25 can't be built as written. Chosen over NaN on `orientation.*`, an activation check with no opt-out, and moving the change to I6. Supersedes D-25.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "host/ros/drivelink_bringup/README.md",
+            "host/ros/drivelink_bringup/launch/example.launch.py",
+            "host/ros/drivelink_bringup/urdf/drivelink.ros2_control.xacro",
+            "host/ros/drivelink_hardware/README.md",
+            "host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp",
+            "host/ros/drivelink_hardware/src/mapping.cpp",
+            "host/ros/drivelink_hardware/src/system.cpp",
+            "host/ros/drivelink_hardware/test/harness.hpp",
+            "host/ros/drivelink_hardware/test/test_integration.cpp",
+            "host/ros/drivelink_hardware/test/test_mapping.cpp"
+          ]
         },
         {
           "id": "imu_i2c/D-32",
@@ -11470,7 +11516,10 @@
           "text": "Params 103 `mpu6050.gyro_range` (enum dps_250/500/1000/2000, default dps_500), 104 `mpu6050.accel_range` (enum g_2/4/8/16, default g_4), 105 `mpu6050.dlpf` (enum hz_260/184/94/44/21/10/5 = DLPF_CFG, default hz_44) and 106 `mpu6050.sample_rate_div` (u8, default 0: 1 kHz), all `reboot_required` (D-15); 107–109 `mpu6050.gyro_bias_x/y/z` (f32 rad/s) and 110–112 `mpu6050.accel_offset_x/y/z` (f32 m/s²), live, subtracted before the divisors. A wire change, approved by the user. Chosen over wider default ranges and a sample rate in Hz.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/config.hpp",
+            "firmware/test/native/tests/test_imu_mpu6050_driver.cpp"
+          ]
         },
         {
           "id": "imu_i2c/D-33",
@@ -11479,7 +11528,11 @@
           "text": "Detail `WrongModel` = 75, sent as `InvalidArgument/WrongModel`. I3 bumps no version: the descriptor and registry hashes change, and `protocol_version` and `VERSION` stay, as for M14's Detail 74 and D-30. Chosen over Result `Fault` and a `protocol_version` bump.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "docs/protocol/core.md",
+            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
+            "protocol/defs/registry.yaml"
+          ]
         },
         {
           "id": "imu_i2c/D-34",
@@ -11488,7 +11541,13 @@
           "text": "The MPU6050's recovery constants are fixed, with no new param: reinit after a stall, a readback mismatch or 3 consecutive failed transfers; a 1 s readback alternating 0x19–0x1C and PWR_MGMT_1; a reinit of reset, 100 ms, wake, config write, readback and a 50 ms settle; a failed attempt retries after 1 s. The stall time is derived: T_stall = max(50 ms, 3·max(T_sample, T_tick) + 2·T_tick), judged only on a tick that read DATA_RDY clear. Tests sweep every DLPF and divider value against several tick periods with jitter and the readback running, and cover slow sampling, genuine stalls, read failures, mismatches and failed retries. Chosen over a fixed 50 ms stall and a `stall_ms` param. Refines D-16 and D-24.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/README.md",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
+            "firmware/test/native/tests/test_imu_mpu6050.cpp",
+            "protocol/defs/diag_codes.yaml"
+          ]
         },
         {
           "id": "imu_i2c/D-35",
@@ -11497,7 +11556,10 @@
           "text": "`Saturated` is a counter that goes up once per published sample with any raw axis at +32767 or −32768. The sample stays valid. Chosen over invalidating saturated samples.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/src/mpu6050/model.cpp",
+            "protocol/defs/diag_codes.yaml"
+          ]
         },
         {
           "id": "imu_i2c/D-36",
@@ -11524,7 +11586,13 @@
           "text": "The MPU6050 model enables the Data Ready interrupt (INT_ENABLE 0x38 = 0x01, DATA_RDY_EN): the register map says DATA_RDY_INT sets when a Data Ready interrupt is generated, and DATA_RDY_EN enables that interrupt (RM rev 4.0 §4.16, §4.17). `start()` writes it after the config burst and reads it back with stage 6; the reinit writes it as one more one-register step after the config burst. The 1 s readback stays 0x19–0x1C and PWR_MGMT_1; a lost enable shows as a stall and reinitializes. The INT pin pulses 50 µs per sample (LATCH_INT_EN 0) and is not wired. Found in I3's step 0 and agreed by the user. Chosen over relying on DATA_RDY_INT setting without the enable and leaving it to the bench. Refines D-9 and D-34.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp",
+            "firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/model.hpp",
+            "firmware/test/native/tests/fake_mpu6050.cpp",
+            "firmware/test/native/tests/fake_mpu6050.hpp",
+            "firmware/test/native/tests/test_imu_mpu6050.cpp"
+          ]
         }
       ]
     },

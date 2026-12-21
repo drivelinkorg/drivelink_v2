@@ -1584,7 +1584,7 @@ groups:
     keys:
       - {key: "1db72100c9d86ddd", places: [0, 1]}
     category: independent-implementation
-    reason: "Each sensor model overrides the same Model interface (imu_i2c D-27); the bodies differ"
+    reason: "Each sensor model overrides the same Model interface (imu_i2c/D-27); the bodies differ"
   - kind: renamed
     tokens: 100
     places:
