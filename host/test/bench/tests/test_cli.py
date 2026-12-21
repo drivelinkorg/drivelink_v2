@@ -1,5 +1,7 @@
 import json
+from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -51,6 +53,36 @@ class CliTest(unittest.TestCase):
         run.return_value = completed(5, result=5, detail=14)
         with self.assertRaises(CliError):
             self.device('action', '112:0:770')
+        run.assert_called_once()
+
+    def test_failed_save_keeps_its_diag_beside_the_transcript(self, run):
+        with tempfile.TemporaryDirectory() as folder:
+            transcript = Path(folder) / 'cli.jsonl'
+            device = Device('cli', 'tcp://127.0.0.1:1234', transcript=transcript)
+            record = {'source': 4, 'code': 8, 'error': -137, 'arg0': 0xFFFF, 'arg1': 1}
+            run.side_effect = [completed(5, result=9, detail=34, diag=[record]),
+                               completed(data={'uptime_us': 5}), completed(data=[{'source': 4, 'code': 8}])]
+            with self.assertRaises(CliError):
+                device('save')
+            self.assertEqual([call.args[0][-1] for call in run.call_args_list], ['save', 'diag-info', 'diag-entries'])
+            [entry] = [json.loads(line) for line in (Path(folder) / 'save-failures.jsonl').read_text().splitlines()]
+            self.assertEqual(json.loads(entry['stdout'])['diag'], [record])
+            self.assertEqual(entry['diag-info']['data'], {'uptime_us': 5})
+            self.assertEqual(entry['diag-entries']['data'], [{'source': 4, 'code': 8}])
+            self.assertEqual(len(transcript.read_text().splitlines()), 3)
+
+            run.reset_mock(side_effect=True)
+            run.return_value = completed(5, result=1, detail=25)
+            with self.assertRaises(CliError):
+                device('set', '0:0:4=1')
+            run.assert_called_once()
+
+    def test_failed_save_without_a_transcript_reads_nothing_more(self, run):
+        run.return_value = completed(5, result=9, detail=34)
+        with patch.dict('os.environ', {}, clear=False) as environ:
+            environ.pop('DRIVELINK_HIL_CLI_LOG', None)
+            with self.assertRaises(CliError):
+                self.device('save')
         run.assert_called_once()
 
     def test_timeout_is_uncertain(self, run):

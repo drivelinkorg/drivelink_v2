@@ -200,7 +200,11 @@ def main():
         # Commit one new-generation instance blob, then interrupt SAVE.
         # Reopening must still load the previous complete generation.
         cli.endpoint = vdev.restart('--fail-writes-after', '1')
-        cli('set', '5:0:1=600'); cli('save', code=5)
+        cli('set', '5:0:1=600')
+        # The failed SAVE's envelope carries the core.NvsWriteFailed record (a blob write).
+        failed = cli('save', code=5)
+        assert any(record['source'] == 4 and record['code'] == 8 and record['arg1'] == 1
+                   for record in failed.get('diag', [])), failed
         # Three consecutive unclean exits enter safe mode. Nothing is created.
         cli.endpoint = vdev.restart()
         assert cli('info')['flags'] & 8
