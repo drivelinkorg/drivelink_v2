@@ -512,7 +512,8 @@ def plan_guide(jobs):
     toolchains.need_yaml()
     toolchains.need('node', 'npm')
     if not (config.ROOT / 'guide/node_modules').is_dir():
-        raise config.Unavailable('guide npm dependencies missing; run: npm --prefix guide ci')
+        raise config.Unavailable(f'guide npm dependencies missing; run: {toolchains.GUIDE_SETUP}')
+    toolchains.need_guide_chromium()  # renders Mermaid (handbook/D-37)
     py = config.python()
     return [
         config.Step('guide unit tests', [py, '-m', 'unittest', 'discover', '-s', 'guide/tests'], kind='test'),

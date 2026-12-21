@@ -216,13 +216,22 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
 ## Build and preview the user guide
 
 The user guide under `guide/` is built with Astro 5 + Starlight and requires
-Python 3 (with PyYAML) plus Node.js 22 (`node` and `npm`).
+Python 3 (with PyYAML), Node.js 22 (`node`, `npm` and `npx`) and the Chromium
+of Playwright, which renders Mermaid diagrams to inline SVG at build time
+(`rehype-mermaid`, handbook/D-37). `python tools/dev.py guide setup` runs
+`npm --prefix guide ci` and then `npx --prefix guide playwright install
+chromium`, which puts the browser in Playwright's cache for your user
+(`~/.cache/ms-playwright` on Linux, `%LOCALAPPDATA%\ms-playwright` on
+Windows; `PLAYWRIGHT_BROWSERS_PATH` moves it). Run it again after
+`guide/package-lock.json` changes Playwright's version.
+`python tools/doctor.py --for guide` checks all of it.
 
-From the repository root on Ubuntu:
+From the repository root on Ubuntu (`setup_linux.sh guide` adds the
+browser's libraries and fonts):
 
 ~~~sh
 sudo sh tools/setup_linux.sh guide
-npm --prefix guide ci
+python3 tools/dev.py guide setup
 python3 tools/guide.py build
 python3 tools/guide.py serve
 ~~~
@@ -230,7 +239,7 @@ python3 tools/guide.py serve
 On Windows (with Python 3 + PyYAML and Node 22 on `PATH`):
 
 ~~~powershell
-npm --prefix guide ci
+python tools/dev.py guide setup
 python tools/guide.py build
 python tools/guide.py serve
 ~~~
@@ -346,7 +355,9 @@ python tools/doctor.py --set bench.inventory=/path/to/bench.local.toml --set stm
 | `bench` | Host CLI environment and resolved flash utilities |
 | `debug` | Arm GDB and the configured OpenOCD installation |
 
-Run `python tools/doctor.py --for setup|quick|fw|host|bench|debug|all` with one goal.
+Run `python tools/doctor.py --for setup|quick|fw|host|bench|debug|guide|all` with one goal
+(`guide`: Node 22, PyYAML, the guide's npm dependencies and Chromium; `all` only
+informs about those).
 `--json` reports each result and its fix. `--for bench` expects a connected
 bench. `--probe` explicitly checks whether the configured probe USB serial
 enumerates. The Arm probe configuration is optional until that debug setup
@@ -364,7 +375,7 @@ One script holds the list of checks and their commands. CI calls it with `--only
 
 | Check | What it runs | Toolchain it sets up |
 |---|---|---|
-| `guide` | Guide unit tests (`guide/tests/test_build.py`), `tools/guide.py build` (prepare + Astro/Starlight build + Pagefind), and `tools/guide.py check` (links, anchors, alt text, duplicate IDs including SVG `<defs>`, local assets, apt path collisions) | Python 3 with PyYAML, Node 22 (`node`/`npm`), and `guide/node_modules` (`npm --prefix guide ci`) |
+| `guide` | Guide unit tests (`guide/tests/test_build.py`, which runs the Mermaid renderer test `guide/tests/mermaid.test.mjs` in Chromium), `tools/guide.py build` (prepare + Astro/Starlight build with Mermaid rendering + Pagefind), and `tools/guide.py check` (links, anchors, alt text, duplicate IDs including SVG `<defs>`, local assets, apt path collisions) | Python 3 with PyYAML, Node 22 (`node`/`npm`), `guide/node_modules` and Playwright's Chromium (`python tools/dev.py guide setup`; on Linux also `sudo sh tools/setup_linux.sh guide`) |
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
 | `docs` | `tools/agent_docs.py check` and its tests: in every agent doc (tracked Markdown outside `guide/`, vendored libraries and test data, and every `CLAUDE.md`), relative links and `#anchors` resolve and `blob/main`/`tree/main` links to this repository exist; every `CLAUDE.md` has its `AGENTS.md` symlink; every component directory has a README or is exempt or pending in `tools/agent_docs.yaml`; the index [docs/README.md](README.md) lists every agent doc. Frozen records (`handoffs.md`, `phase-*.md`, the logs in `docs/decisions/` but not its generated index) are not link-checked. In every tracked text file outside `decision_scan_exclude` (`plans/`, vendored libraries, the guide's human content and data, the decision logs), code and YAML comments included, every decision ID is cited as `<initiative>/D-<n>` (no bare `D-<n>`, none after another `/`), and every `<initiative>/D-<n>` names a row of a log; the decision index [docs/decisions/README.md](decisions/README.md) is current (`tools/decisions.py` and its tests). Selected by any agent doc, `plans/` and the skills included, and by the decision tool; for a code-only change the `gen` run of `test_agent_docs` covers the decision IDs | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then `tools/dup.py gate`: jscpd's exact and renamed copies against `tools/dup/baseline.yaml` ([Duplication gate](#duplication-gate-toolsduppy)). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`, `DRIVELINK_JSCPD`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
@@ -728,7 +739,7 @@ upgrades anything.
 | `ros` | `base` plus ROS 2 (Lyrical on 26.04, Jazzy on 24.04), with `ros-base`, `ros2-control`, `ros2-controllers`, `ament-cmake-gtest`, `xacro`, `robot-state-publisher` and `ros-dev-tools` (colcon, rosdep). The setup script adds the ROS apt source when needed and checks the key fingerprint | `ros` (WSL and CI), `ros-jazzy` (its image) |
 | `ros-deb` | `base` plus Bloom, rosdep, Debian packaging tools and the ROS build dependencies (`hardware_interface`, `controller_manager_msgs`, `diagnostic_msgs`, `pluginlib`, `rclcpp_lifecycle`). Any additional Build-Depends from the generated control file are installed on demand | `ros-deb` |
 | `arm` | `base` plus pinned Arm GNU Toolchain `14.3.rel1` in `/opt/arm-gnu-toolchain-14.3.rel1` (`x86_64` and `aarch64`) | `fw-h723`, `aux-f411` (`amd64`-only in CI) |
-| `guide` | `python3`, `python3-yaml`, `ca-certificates` (plus Node 22 / `npm` check for the Astro 5 + Starlight guide) | `guide` (local and CI) |
+| `guide` | `python3`, `python3-yaml`, `ca-certificates`, and the libraries and fonts Playwright's Chromium needs (its `install-deps chromium` list for Ubuntu 24.04 and 26.04, `fonts-liberation`); a note when Node 22 is missing. The browser itself comes from `python tools/dev.py guide setup`, as the user | `guide` (local and CI) |
 | `dup` | `python3`, `pipx`, `ca-certificates`, then the pinned jscpd 5.4.4 through pipx (in `/opt/pipx`, the program in `/usr/local/bin/jscpd`) | `dup` (local; CI installs jscpd with pip) |
 
 ```bash

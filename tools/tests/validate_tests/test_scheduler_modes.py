@@ -54,6 +54,7 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
         with mock.patch.object(toolchains, 'need_yaml'), \
                 mock.patch.object(toolchains, 'need'), \
                 mock.patch.object(toolchains, 'need_docker'), \
+                mock.patch.object(toolchains, 'need_guide_chromium'), \
                 mock.patch.object(config, 'WINDOWS', False), \
                 mock.patch.object(config, 'CI', False), \
                 mock.patch.object(toolchains, 'linux_probe', return_value=None), \

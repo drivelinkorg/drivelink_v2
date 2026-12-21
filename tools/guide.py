@@ -581,7 +581,7 @@ def build_site(out, args):
     if not npm:
         raise GuideError('npm is not on PATH; install Node.js 22 to build the guide')
     if not (GUIDE / 'node_modules').is_dir():
-        raise GuideError('guide dependencies are not installed; run: npm --prefix guide ci')
+        raise GuideError('guide dependencies are not installed; run: python tools/dev.py guide setup')
 
     build_root = OUT.parent
     build_root.mkdir(parents=True, exist_ok=True)

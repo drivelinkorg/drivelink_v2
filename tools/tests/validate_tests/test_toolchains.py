@@ -271,6 +271,7 @@ class GuideToolchainTest(unittest.TestCase):
     def test_guide_requires_node_npm_and_installed_modules(self):
         with mock.patch.object(toolchains, 'need_yaml'), \
                 mock.patch.object(toolchains, 'need') as need, \
+                mock.patch.object(toolchains, 'guide_chromium', return_value=Path('chrome')), \
                 mock.patch.object(Path, 'is_dir', return_value=True):
             steps = plans.plan_guide('2')
         need.assert_called_once_with('node', 'npm')
@@ -284,8 +285,41 @@ class GuideToolchainTest(unittest.TestCase):
         with mock.patch.object(toolchains, 'need_yaml'), \
                 mock.patch.object(toolchains, 'need'), \
                 mock.patch.object(Path, 'is_dir', return_value=False):
-            with self.assertRaisesRegex(config.Unavailable, 'npm --prefix guide ci'):
+            with self.assertRaisesRegex(config.Unavailable, 'run: python tools/dev.py guide setup$'):
                 plans.plan_guide('2')
+
+    def test_guide_reports_unavailable_without_chromium_with_the_doctor_fix(self):
+        for windows, fix in ((True, 'python tools/dev.py guide setup$'),
+                             (False, 'guide setup, and sudo sh tools/setup_linux.sh guide for its libraries$')):
+            with self.subTest(windows=windows), \
+                    mock.patch.object(config, 'WINDOWS', windows), \
+                    mock.patch.object(toolchains, 'need_yaml'), \
+                    mock.patch.object(toolchains, 'need'), \
+                    mock.patch.object(toolchains, 'guide_chromium', return_value=None), \
+                    mock.patch.object(Path, 'is_dir', return_value=True):
+                with self.assertRaisesRegex(config.Unavailable, "Chromium .*" + fix):
+                    plans.plan_guide('2')
+
+    def test_guide_chromium_asks_playwright_for_its_browser(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            chrome = root / 'chrome'
+            done = mock.Mock(returncode=0, stdout=str(chrome))
+            with mock.patch.object(config, 'ROOT', root), \
+                    mock.patch.object(toolchains.shutil, 'which', return_value='/usr/bin/node'), \
+                    mock.patch.object(toolchains.subprocess, 'run', return_value=done) as run:
+                self.assertIsNone(toolchains.guide_chromium())  # no guide/node_modules/playwright
+                run.assert_not_called()
+                (root / 'guide/node_modules/playwright').mkdir(parents=True)
+                self.assertIsNone(toolchains.guide_chromium())  # the browser isn't there
+                chrome.write_text('')
+                self.assertEqual(toolchains.guide_chromium(), chrome)
+                self.assertEqual(run.call_args.kwargs['cwd'], root / 'guide')
+                self.assertIn('chromium.executablePath()', run.call_args.args[0][2])
+                run.return_value = mock.Mock(returncode=1, stdout='')
+                self.assertIsNone(toolchains.guide_chromium())
+            with mock.patch.object(toolchains.shutil, 'which', return_value=None):
+                self.assertIsNone(toolchains.guide_chromium())
 
 
 class AptRepoPlanTest(unittest.TestCase):

@@ -61,19 +61,37 @@ class CommandTest(unittest.TestCase):
             checked = [' '.join(step.argv[1:]) for step in plans.plan_gen('1') if 'gen_notices' in step.argv[1]]
         self.assertEqual(written, checked)
 
-    def test_guide_installs_npm_dependencies_once(self):
+    def test_guide_installs_npm_dependencies_and_chromium_once(self):
+        setup = [['npm', '--prefix', 'guide', 'ci'], ['npx', '--prefix', 'guide', 'playwright', 'install', 'chromium']]
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(toolchains, 'need_yaml'), \
-                mock.patch.object(toolchains, 'need'), \
+                mock.patch.object(toolchains, 'need') as need, \
+                mock.patch.object(toolchains, 'guide_chromium', return_value=Path('chrome')) as chromium, \
                 mock.patch.object(dev, 'GUIDE_NODE_MODULES', Path(folder) / 'node_modules'):
             dev.guide(dev.arguments(['guide', 'build']))
+            need.assert_called_with('node', 'npm', 'npx')
             self.assertEqual([call.args[0] for call in self.run_mock.call_args_list],
-                             [['npm', '--prefix', 'guide', 'ci'], [dev.sys.executable, 'tools/guide.py', 'build']])
+                             [*setup, [dev.sys.executable, 'tools/guide.py', 'build']])
             self.run_mock.reset_mock()
             dev.GUIDE_NODE_MODULES.mkdir()
             dev.guide(dev.arguments(['guide', 'serve']))
             self.assertEqual([call.args[0] for call in self.run_mock.call_args_list],
                              [[dev.sys.executable, 'tools/guide.py', 'serve']])
+            # Without the browser, build sets up first; setup always runs both and stops there.
+            self.run_mock.reset_mock()
+            chromium.return_value = None
+            dev.guide(dev.arguments(['guide', 'build']))
+            self.assertEqual([call.args[0] for call in self.run_mock.call_args_list],
+                             [*setup, [dev.sys.executable, 'tools/guide.py', 'build']])
+            self.run_mock.reset_mock()
+            chromium.return_value = Path('chrome')
+            self.assertEqual(dev.guide(dev.arguments(['guide', 'setup'])), 0)
+            self.assertEqual([call.args[0] for call in self.run_mock.call_args_list], setup)
+            # A failed npm ci stops before the browser.
+            self.run_mock.reset_mock()
+            self.run_mock.return_value = 1
+            self.assertEqual(dev.guide(dev.arguments(['guide', 'setup'])), 1)
+            self.assertEqual([call.args[0] for call in self.run_mock.call_args_list], setup[:1])
 
     def test_errors_are_messages(self):
         for error, code in ((config.Unavailable('x'), 2), (dev.ToolError('x'), 1)):
