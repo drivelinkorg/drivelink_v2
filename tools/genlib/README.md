@@ -1,10 +1,8 @@
 # Shared generator code (`tools/genlib/`)
 
-The protocol generator ([`tools/gen/gen.py`](../gen/gen.py), see
-[definitions](../../docs/protocol/definitions.md)) and the hwcaps generator
-([`tools/hwcaps/gen.py`](../hwcaps/gen.py), see [hwcaps](../../hwcaps/README.md))
-share this package (code duplication D-42). It holds only code that behaves the
-same for both; each generator keeps its own loading, validation and emitters.
+The [protocol](../gen/gen.py), [hwcaps](../hwcaps/gen.py) and
+[handbook](../handbook/reference.py) generators share this package.
+Each generator keeps its own loading, validation and emitters.
 
 | Module | Holds |
 |---|---|
@@ -58,7 +56,7 @@ a name with a generator module (`model`, `emit_cpp`, `emit_docs`, ...).
 python -m unittest discover -s tools/genlib/tests
 ```
 
-They run in the `gen` check with both generators' `--check` and tests. Every
+They run in the `gen` check with the generators' `--check` commands and tests. Every
 check that lists `tools/gen` or `tools/hwcaps` as an input also lists
 `tools/genlib` (`tools/validation/checks.py`), and the native tests rebuild
 the generator fixtures when a file here changes.

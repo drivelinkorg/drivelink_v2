@@ -19,7 +19,6 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 
 import s3_images
 import version
-from handbook import reference as handbook_reference
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -508,6 +507,8 @@ def stage_public_screenshots(public_dir, shots, strict, published=None):
 
 def prepare_astro(args, *, public_dir=None, output=None):
     """Generate guide/src/data/generated.json and sync static vendor/firmware/screenshot inputs."""
+    from handbook import reference as handbook_reference
+
     release = version.base()
     published = getattr(args, 'from_published', None)
     if args.release and published is not None:

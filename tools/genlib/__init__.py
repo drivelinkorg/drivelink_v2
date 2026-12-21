@@ -1,4 +1,4 @@
-"""Code the two generators share (tools/gen/gen.py and tools/hwcaps/gen.py).
+"""Shared code for the protocol, hwcaps and handbook generators.
 
 - driver: the write-or-check loop with its owned-folder orphan sweep, and the
   text helpers it uses (normalize, read_text);
