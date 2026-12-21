@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -11,6 +12,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import guide
 import release as dl_release
+from validation import toolchains
 
 
 def png_bytes(width, height):
@@ -466,6 +468,30 @@ class GuideTest(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_mermaid_renderer(self):
+        # Renders Mermaid fixtures in Playwright's Chromium (guide/tests/mermaid.test.mjs).
+        # The guide check needs the browser; DRIVELINK_REQUIRE_CHROMIUM makes a missing one
+        # fail here too, as docs.yml sets it.
+        node = shutil.which('node')
+        required = os.environ.get('DRIVELINK_REQUIRE_CHROMIUM') == '1'
+        if not node or toolchains.guide_chromium() is None:
+            message = f"the guide's Chromium is not installed: {toolchains.guide_chromium_fix()}"
+            if required:
+                self.fail(message)
+            self.skipTest(message)
+        result = subprocess.run(
+            [node, '--test', str(guide.GUIDE / 'tests/mermaid.test.mjs')],
+            cwd=guide.GUIDE,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # The render times, fonts and colour lists, for the log.
+        for line in result.stdout.splitlines():
+            if 'mermaid:' in line:
+                print(line.lstrip('# '))
 
 
 if __name__ == '__main__':

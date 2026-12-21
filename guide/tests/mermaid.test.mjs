@@ -1,0 +1,375 @@
+// The build-time Mermaid renderer (handbook/D-37): rehype-mermaid's inline-svg strategy
+// in Playwright's Chromium. Run by guide/tests/test_build.py when Chromium is installed
+// (python tools/dev.py guide setup); the guide check requires it.
+//
+// It proves three things the handbook's diagrams rely on:
+// - each fence becomes an inline <svg> with a <title> and a <desc> from accTitle and
+//   accDescr (handbook/D-38 asks the built page for role="img", which the handbook's
+//   theming adds: Mermaid itself emits role="graphics-document document");
+// - with theme 'base' and placeholder colours, every fill, stroke and text colour is a
+//   placeholder, so the handbook can swap them for var(--dg-*); DERIVED and HARDCODED
+//   list what it must set or replace besides the base inputs;
+// - how long rendering takes, and which fonts Chromium used.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { chromium } from 'playwright';
+import rehypeMermaid from 'rehype-mermaid';
+
+export const FIXTURES = {
+  flowchart: `flowchart LR
+  accTitle: Command path
+  accDescr: A command travels from the host over the link to the firmware.
+  host[Host] -->|frame| link{Link}
+  link --> fw([Firmware])
+  link -. retry .-> host
+  subgraph device [Device]
+    fw
+  end`,
+  sequence: `sequenceDiagram
+  accTitle: Save handshake
+  accDescr: The host asks the device to save, and the device answers once the settings are stored.
+  autonumber
+  participant H as Host
+  participant D as Device
+  H->>+D: SAVE
+  Note right of D: Writes the next generation
+  D-->>-H: OK
+  loop Status
+    D-)H: status frame
+  end`,
+  state: `stateDiagram-v2
+  accTitle: Arming
+  accDescr: The device starts disarmed, arms on request and returns to disarmed on a fault.
+  [*] --> Disarmed
+  Disarmed --> Armed: arm
+  Armed --> Disarmed: disarm
+  state Armed {
+    [*] --> Idle
+    Idle --> Running: command
+  }
+  Armed --> Fault: fault
+  Fault --> Disarmed: clear
+  note right of Fault: Latched until cleared`,
+  class: `classDiagram
+  accTitle: Module parts
+  accDescr: A module has parameters and signals and runs in one loop.
+  class Module {
+    +String type
+    +start() bool
+  }
+  class Loop {
+    <<interface>>
+    +tick()
+  }
+  Module "1" --> "*" Param : owns
+  Module ..|> Loop
+  Module o-- Signal`,
+};
+
+// The theme 'base' inputs the handbook binds to its --dg-* tokens, each with a placeholder.
+export const BASE_INPUTS = {
+  primaryColor: '#a00001',
+  primaryTextColor: '#a00002',
+  primaryBorderColor: '#a00003',
+  secondaryColor: '#a00004',
+  secondaryTextColor: '#a00005',
+  secondaryBorderColor: '#a00006',
+  tertiaryColor: '#a00007',
+  tertiaryTextColor: '#a00008',
+  tertiaryBorderColor: '#a00009',
+  lineColor: '#a0000a',
+  textColor: '#a0000b',
+  mainBkg: '#a0000c',
+  background: '#a0000d',
+  noteBkgColor: '#a0000e',
+  noteTextColor: '#a0000f',
+  noteBorderColor: '#a00010',
+};
+
+// Colours Mermaid derives on its own from the base inputs (darker, lighter or inverted)
+// and that these four diagram types use: the handbook sets each of these variables too.
+// Predicted from Mermaid 11's style functions without a browser; the render below is
+// the authority, and its failure message names any variable missing here.
+export const DERIVED = [
+  'arrowheadColor', // flowchart: .arrowheadPath fill
+  'sequenceNumberColor', // sequence: .sequenceNumber fill (autonumber)
+  'activationBorderColor', // sequence: .activation0-2 stroke
+];
+
+// Colours written into Mermaid's own CSS that no theme variable sets; the handbook
+// replaces these literals (or overrides their rules) as it does the placeholders.
+export const HARDCODED = {
+  '#000000': 'flowchart: .node .katex path fill and stroke (KaTeX labels only)',
+  '#e0e0e0': 'state: .stateGroup .alt-composit fill',
+  red: 'state: .statediagram .edgeLabel color',
+};
+
+const KEYWORDS = new Set(['none', 'transparent', 'currentcolor', 'inherit', 'initial', 'unset', 'revert',
+  'context-fill', 'context-stroke', '!important', 'important']);
+const COLOUR_PROPERTIES = ['fill', 'stroke', 'color', 'stop-color', 'flood-color', 'lighting-color',
+  'background-color', 'background', 'border-color', 'outline-color'];
+// hast property names of the colour attributes on SVG elements.
+const COLOUR_ATTRIBUTES = { fill: 'fill', stroke: 'stroke', color: 'color', stopColor: 'stop-color',
+  floodColor: 'flood-color', lightingColor: 'lighting-color' };
+const DECLARATION = new RegExp(`(?<![\\w/-])(${COLOUR_PROPERTIES.join('|')})\\s*:\\s*([^;{}]+)`, 'gi');
+
+/** Split a CSS value into top-level tokens (parentheses kept together). */
+function tokens(value) {
+  const out = [];
+  let depth = 0;
+  let current = '';
+  for (const char of value) {
+    if (char === '(') depth += 1;
+    if (char === ')') depth -= 1;
+    if (depth === 0 && /[\s,]/.test(char)) {
+      if (current) out.push(current);
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  if (current) out.push(current);
+  return out;
+}
+
+function hslToRgb(h, s, l) {
+  const k = (n) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [f(0), f(8), f(4)].map((x) => Math.round(x * 255));
+}
+
+/**
+ * A colour token as { key, rgb, alpha }: key is a lower-case hex (#rrggbb), a colour name
+ * or the function as written; rgb is null when it isn't a plain colour.
+ */
+export function parseColour(token) {
+  const text = token.trim().toLowerCase();
+  let match = /^#([0-9a-f]{3,8})$/.exec(text);
+  if (match) {
+    let hex = match[1];
+    if (hex.length === 3 || hex.length === 4) hex = [...hex].map((c) => c + c).join('');
+    const rgb = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const alpha = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+    return { key: '#' + hex.slice(0, 6), rgb, alpha };
+  }
+  match = /^(rgba?|hsla?)\((.*)\)$/.exec(text);
+  if (match) {
+    const parts = match[2].split(/[\s,/]+/).filter(Boolean);
+    const number = (part, scale) => (part.endsWith('%') ? (parseFloat(part) / 100) * scale : parseFloat(part));
+    const alpha = parts.length > 3 ? number(parts[3], 1) : 1;
+    let rgb;
+    if (match[1].startsWith('rgb')) {
+      rgb = parts.slice(0, 3).map((part) => Math.round(number(part, 255)));
+    } else {
+      rgb = hslToRgb(parseFloat(parts[0]), number(parts[1], 1), number(parts[2], 1));
+    }
+    const key = '#' + rgb.map((x) => x.toString(16).padStart(2, '0')).join('');
+    return { key, rgb, alpha };
+  }
+  return { key: text, rgb: null, alpha: 1 };
+}
+
+function property(node, name) {
+  const value = node.properties?.[name];
+  return Array.isArray(value) ? value.join(' ') : value;
+}
+
+function textOf(node) {
+  if (node.type === 'text') return node.value;
+  return (node.children ?? []).map(textOf).join('');
+}
+
+function* walk(node, path = []) {
+  yield [node, path];
+  for (const child of node.children ?? []) {
+    yield* walk(child, [...path, node]);
+  }
+}
+
+/** Every colour in an SVG's attributes, inline styles and <style> sheets, with where it is. */
+export function colours(svg) {
+  const found = [];
+  const fromCss = (css, where) => {
+    for (const [, name, value] of css.matchAll(DECLARATION)) {
+      for (const token of tokens(value)) {
+        if (KEYWORDS.has(token.toLowerCase()) || /^url\(/i.test(token) || /^var\(/i.test(token)) continue;
+        if (/^[\d.]+(px|em|%)?$/.test(token)) continue; // a width inside a `background` shorthand
+        found.push({ ...parseColour(token), token, where: `${where} ${name.toLowerCase()}` });
+      }
+    }
+  };
+  for (const [node] of walk(svg)) {
+    if (node.type !== 'element') continue;
+    if (node.tagName === 'style') {
+      // Report the selector before each declaration.
+      for (const rule of textOf(node).split('}')) {
+        const [selector, body] = rule.split('{').length > 1 ? [rule.slice(0, rule.lastIndexOf('{')), rule.slice(rule.lastIndexOf('{') + 1)] : ['', rule];
+        fromCss(body, `<style> ${selector.trim().slice(-60)}`);
+      }
+      continue;
+    }
+    for (const [name, cssName] of Object.entries(COLOUR_ATTRIBUTES)) {
+      const value = property(node, name);
+      if (value) fromCss(`${cssName}: ${value}`, `<${node.tagName}> attribute`);
+    }
+    const style = property(node, 'style');
+    if (style) fromCss(style, `<${node.tagName}> style`);
+  }
+  return found;
+}
+
+/** Render `diagrams` (name -> Mermaid text) through the rehype plugin; name -> hast <svg>. */
+export async function render(diagrams, options = {}) {
+  const names = Object.keys(diagrams);
+  const tree = {
+    type: 'root',
+    children: names.map((name) => ({
+      type: 'element',
+      tagName: 'pre',
+      properties: {},
+      children: [{
+        type: 'element',
+        tagName: 'code',
+        properties: { className: ['language-mermaid'] },
+        children: [{ type: 'text', value: diagrams[name] }],
+      }],
+    })),
+  };
+  const file = {
+    message(reason) {
+      return reason instanceof Error ? reason : new Error(String(reason));
+    },
+  };
+  await rehypeMermaid({ strategy: 'inline-svg', ...options })(tree, file);
+  return Object.fromEntries(names.map((name, index) => [name, tree.children[index]]));
+}
+
+function accessibleText(svg, attribute, tagName) {
+  const ids = (property(svg, attribute) ?? '').split(/\s+/).filter(Boolean);
+  const texts = [];
+  for (const [node] of walk(svg)) {
+    if (node.type === 'element' && node.tagName === tagName && ids.includes(property(node, 'id'))) {
+      texts.push(textOf(node));
+    }
+  }
+  return texts.join(' ');
+}
+
+function accValue(diagram, key) {
+  return new RegExp(`^\\s*${key}:\\s*(.+)$`, 'm').exec(diagram)[1].trim();
+}
+
+async function platformFonts(family) {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`<p id="sample" style="font-family:${family}">Host Device Firmware 0123</p>`);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#sample' });
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+    return fonts.map((font) => `${font.familyName} (${font.glyphCount} glyphs)`).join(', ');
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Theme variables whose computed value is `key`, for the failure message. */
+async function variablesWith(key, themeVariables) {
+  try {
+    const { default: mermaid } = await import('mermaid');
+    mermaid.initialize({ theme: 'base', themeVariables });
+    const computed = mermaid.mermaidAPI.getConfig().themeVariables;
+    return Object.entries(computed)
+      .filter(([, value]) => typeof value === 'string' && parseColour(value).key === key)
+      .map(([name]) => name);
+  } catch {
+    return [];
+  }
+}
+
+test('colour parsing and collection', () => {
+  assert.deepEqual(parseColour('#A00001'), { key: '#a00001', rgb: [160, 0, 1], alpha: 1 });
+  assert.equal(parseColour('#000').key, '#000000');
+  assert.deepEqual(parseColour('rgba(160, 0, 4, 0.5)'), { key: '#a00004', rgb: [160, 0, 4], alpha: 0.5 });
+  assert.equal(parseColour('rgb(0 0 0 / 0.4)').alpha, 0.4);
+  assert.equal(parseColour('hsl(0, 100%, 50%)').key, '#ff0000');
+  assert.equal(parseColour('Red').key, 'red');
+  const svg = {
+    type: 'element', tagName: 'svg', properties: { fill: '#a00001' }, children: [
+      { type: 'element', tagName: 'style', properties: {}, children: [{ type: 'text',
+        value: '#m .a{fill:#a00002;stroke:none;}#m .b{//stroke:#decc93;color:red;filter:drop-shadow(1px 2px rgba(1,2,3,1));}' }] },
+      { type: 'element', tagName: 'path', properties: { style: 'stroke: rgba(160,0,3,0.5) !important', fill: 'url(#m-arrow)' }, children: [] },
+    ],
+  };
+  assert.deepEqual(colours(svg).map((c) => [c.key, c.alpha]),
+    [['#a00001', 1], ['#a00002', 1], ['red', 1], ['#a00003', 0.5]]);
+});
+
+test('fences render to inline SVG with a title and a description', async () => {
+  const start = performance.now();
+  const svgs = await render(FIXTURES);
+  const fixtures = performance.now() - start;
+
+  for (const [name, svg] of Object.entries(svgs)) {
+    assert.equal(svg.type, 'element', name);
+    assert.equal(svg.tagName, 'svg', name);
+    assert.equal(property(svg, 'role'), 'graphics-document document', `${name}: Mermaid's role`);
+    assert.equal(accessibleText(svg, 'ariaLabelledBy', 'title'), accValue(FIXTURES[name], 'accTitle'), `${name} <title>`);
+    assert.equal(accessibleText(svg, 'ariaDescribedBy', 'desc'), accValue(FIXTURES[name], 'accDescr'), `${name} <desc>`);
+  }
+
+  // Ten copies of each fixture in one render, as one build renders a page's diagrams.
+  const many = {};
+  for (let copy = 0; copy < 10; copy += 1) {
+    for (const [name, text] of Object.entries(FIXTURES)) many[`${name}-${copy}`] = text;
+  }
+  const manyStart = performance.now();
+  await render(many);
+  const manyTime = performance.now() - manyStart;
+  const count = Object.keys(many).length;
+  const perDiagram = Math.max(0, (manyTime - fixtures) / (count - Object.keys(FIXTURES).length));
+  console.log(`mermaid: ${Object.keys(FIXTURES).length} fixtures in ${fixtures.toFixed(0)} ms (browser start included)`);
+  console.log(`mermaid: ${count} diagrams in ${manyTime.toFixed(0)} ms, about ${perDiagram.toFixed(0)} ms per diagram, `
+    + `${((perDiagram * 150) / 1000).toFixed(1)} s for 150`);
+  try {
+    console.log(`mermaid: Chromium's fonts for arial,sans-serif: ${await platformFonts('arial,sans-serif')}`);
+  } catch (error) {
+    console.log(`mermaid: Chromium's fonts unknown (${error.message})`);
+  }
+});
+
+test('theme base with placeholder colours leaves only placeholders', async () => {
+  const placeholders = { ...BASE_INPUTS };
+  DERIVED.forEach((name, index) => {
+    placeholders[name] = `#b000${(index + 1).toString(16).padStart(2, '0')}`;
+  });
+  const keys = new Set(Object.values(placeholders));
+  const svgs = await render(FIXTURES, { mermaidConfig: { theme: 'base', themeVariables: placeholders } });
+
+  const unexpected = [];
+  const seen = new Set();
+  for (const [name, svg] of Object.entries(svgs)) {
+    for (const colour of colours(svg)) {
+      seen.add(colour.key);
+      if (!keys.has(colour.key) && !(colour.key in HARDCODED)) unexpected.push({ name, ...colour });
+    }
+  }
+  const lines = [];
+  for (const colour of unexpected) {
+    const derivedFrom = await variablesWith(colour.key, BASE_INPUTS);
+    lines.push(`${colour.name}: ${colour.token} at ${colour.where}`
+      + (derivedFrom.length ? ` (theme 'base' derives ${derivedFrom.join(', ')} to it)` : ' (not a theme variable)'));
+  }
+  assert.deepEqual(lines, [], 'colours that are no placeholder: add the variable to DERIVED or the literal to HARDCODED');
+
+  const unused = [...DERIVED.filter((name) => !seen.has(placeholders[name])),
+    ...Object.keys(HARDCODED).filter((key) => !seen.has(key))];
+  assert.deepEqual(unused, [], 'DERIVED or HARDCODED entries that no fixture uses');
+  console.log(`mermaid: derived variables to set: ${DERIVED.join(', ')}`);
+  console.log(`mermaid: literal colours to replace: ${Object.keys(HARDCODED).join(', ')}`);
+});
