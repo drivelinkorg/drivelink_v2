@@ -794,8 +794,13 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
 - Host tests and host packages are separate jobs, so a test failure never hides
   the package's result and each job finishes sooner.
 - `host-linux-tests` runs `host-linux` in the prebuilt `host` container (`ubuntu:26.04` + `tools/setup_linux.sh host` with Ubuntu's Qt 6.10, the GUI's API floor, verified via `--check host`). It also covers the installed CMake packages and the Linux PTY serial path. Both host checks run the CLI replay and device-model CTest cases; Linux additionally checks SIGINT during testgen START. The installed consumer uses typed model headers with JSON package discovery disabled.
+- The guide jobs (`docs.yml`, `guide-preview`, `apt-publish`) all run on `amd64`
+  and get Chromium the same way: `.github/actions/guide-browser` restores and
+  saves `~/.cache/ms-playwright` with `actions/cache`, keyed on the
+  `playwright-core` version in `guide/package-lock.json`, and
+  `tools/dev.py guide setup` then installs the browser only on a cache miss.
 - `host-linux-tests` renders the guide’s scenario list against vdev and
-  uploads `guide-screenshots`. `guide-preview` runs on stock `ubuntu-24.04` (faster than pulling a container since `setup_linux.sh guide` takes <1 s), installs Node 22 + `npm ci`,
+  uploads `guide-screenshots`. `guide-preview` runs on stock `ubuntu-24.04` (faster than pulling a container since `setup_linux.sh guide` takes <1 s), installs Node 22, then `npm ci` and Playwright's Chromium through `tools/dev.py guide setup`,
   runs `validate.py --only guide`, builds the Astro guide with CI-built
   firmware and screenshots, combines it with the test-signed apt tree, and
   uploads `guide-preview`. Tag builds sign and deploy the combined release via
@@ -804,10 +809,15 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
   guide/protocol/version files, pull requests touching any input of the `guide`
   check, and `workflow_dispatch`. Pull requests get their own concurrency group;
   deploys from `main` share `pages`. It installs Node 22
-  (cached on `guide/package-lock.json`), runs the guide and GUI Theme generator
-  tests (the Theme tests with `DRIVELINK_REQUIRE_NODE=1`, so the
+  (cached on `guide/package-lock.json`), Chromium's libraries
+  (`setup_linux.sh guide`) and `npm ci` and Playwright's Chromium
+  (`tools/dev.py guide setup`), runs the guide and GUI Theme generator
+  tests (the guide tests with `DRIVELINK_REQUIRE_CHROMIUM=1`, so the Mermaid
+  renderer test can't skip, and the Theme tests with `DRIVELINK_REQUIRE_NODE=1`, so the
   `export_tokens.js` hash parity test can't skip), checks out `gh-pages` (when present),
-  runs `npm ci` and `tools/guide.py build --out guide/dist`. When `gh-pages`
+  and runs `tools/guide.py build --out guide/dist`. On a pull request it uploads
+  that site as the `guide-site` artifact, kept 14 days: download it and run
+  `python tools/guide.py serve --site <folder>` to review it (handbook/D-39). When `gh-pages`
   exists, `--from-published build/gh-pages` reuses published light/dark GUI
   screenshots and Web Flasher firmware. On non-PR events it combines the
   freshly built site with any existing `dists/`, `pool/`, and

@@ -1,0 +1,30 @@
+name: Guide browser cache
+description: >-
+  Restore and save Playwright's Chromium, which renders the guide's Mermaid
+  diagrams (handbook/D-37), keyed on the Playwright version in
+  guide/package-lock.json. After it, `python3 tools/dev.py guide setup` installs
+  the npm dependencies and the browser, a no-op for a cached browser.
+outputs:
+  version:
+    description: The Playwright version the cache is keyed on
+    value: ${{ steps.playwright.outputs.version }}
+  cache-hit:
+    description: Whether the browser came from the cache
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Read the Playwright version
+      id: playwright
+      shell: bash
+      run: |
+        set -eu
+        version=$(jq -r '.packages["node_modules/playwright-core"].version // empty' guide/package-lock.json)
+        if [ -z "$version" ]; then echo "guide/package-lock.json names no playwright-core" >&2; exit 1; fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - name: Restore Playwright's Chromium
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}

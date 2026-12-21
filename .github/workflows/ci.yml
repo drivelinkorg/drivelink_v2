@@ -1222,11 +1222,14 @@ jobs:
         with:
           name: apt-repo-test
           path: apt-artifact
-      - name: Install and validate the guide tooling
-        run: |
-          sudo sh tools/setup_linux.sh guide
-          npm --prefix guide ci
-          python3 tools/validate.py --only guide
+      - name: Install guide Python dependencies and Chromium's libraries
+        run: sudo sh tools/setup_linux.sh guide
+      - uses: ./.github/actions/guide-browser
+      # npm ci and Playwright's Chromium, which renders Mermaid (handbook/D-37).
+      - name: Install the guide's npm dependencies and Chromium
+        run: python3 tools/dev.py guide setup
+      - name: Validate the guide tooling
+        run: python3 tools/validate.py --only guide
       - name: Build the preview with packaged firmware and the test signing key
         run: |
           set -eu
@@ -1333,10 +1336,12 @@ jobs:
         with:
           name: drivelink-firmware
           path: firmware-artifact
-      - name: Install guide Python and Node dependencies
-        run: |
-          sudo sh tools/setup_linux.sh guide
-          npm --prefix guide ci
+      - name: Install guide Python dependencies and Chromium's libraries
+        run: sudo sh tools/setup_linux.sh guide
+      - uses: ./.github/actions/guide-browser
+      # npm ci and Playwright's Chromium, which renders Mermaid (handbook/D-37).
+      - name: Install the guide's npm dependencies and Chromium
+        run: python3 tools/dev.py guide setup
       - name: Sign with the repository key (its fingerprint must be the committed one)
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
