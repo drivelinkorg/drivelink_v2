@@ -576,6 +576,14 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-21, the H723 SAVE diagnostics change (issue 319, `077fbcdd`) left the
+bench as follows:
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed running
+  `stm32h723` (`0.3.2+g077fbcd`, build `90e087bf161c623a`, slot 0,
+  `pending_confirm false`), disarmed on the `1000/100 Hz` loops-only layout
+  (`control`, `sensor`, `0:0:4` back at `200`, `0` errors/overruns). See the
+  [hardware log](hardware-log.md).
+
 On 2026-12-20, `imu_i2c` Phase I2 Part 2 (`imu_i2c-phase-i2`, `9a0fa52f`,
 merged with `origin/main` at `15eb471d`) left both boards bare, unloaded, and
 disarmed on their `1000/100 Hz` loops-only layout (`control`, `sensor`, `0`
