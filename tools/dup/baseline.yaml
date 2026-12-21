@@ -9810,10 +9810,10 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [262, 270]}
-      - {file: tools/validation/checks.py, lines: [33, 42]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [278, 286]}
+      - {file: tools/validation/checks.py, lines: [34, 43]}
     keys:
-      - {key: "7e281c5038d970a1", places: [0, 1]}
+      - {key: "683e9d268c8ccc02", places: [0, 1]}
     category: independent-implementation
     reason: "The test spells out the H723 build's inputs on purpose, as the oracle checks.py's H723_INPUTS must match."
   - kind: exact
