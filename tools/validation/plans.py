@@ -523,12 +523,26 @@ def plan_aux_s3(jobs):
             for step in idf_build(app, *options)(jobs)]
 
 
-def plan_stm32(jobs, source, startup_option, modes):
-    """Configure and build an STM32 target with the Arm toolchain, once per bench startup mode
-    (`build`, then `build/startup-<mode>`), with zero warnings."""
+def stm32_build_plan(jobs, source, build, defines, suffix=''):
+    """Configure and build one STM32 image in `build` with the Arm toolchain and `defines`
+    (`NAME=value` cache entries), with zero warnings."""
     env = toolchains.arm_toolchain_env()
     cmake = workspace.qt_cmake().as_posix() if config.WINDOWS else 'cmake'
     toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
+    configure = [cmake, '-S', source, '-B', build, '-G', 'Ninja', f'-DCMAKE_TOOLCHAIN_FILE={toolchain}',
+                 *(f'-D{define}' for define in defines)]
+    if config.WINDOWS:
+        configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
+    return [
+        config.Step('configure' + suffix, configure, env=env, warning_free=True, kind='build'),
+        config.Step('build' + suffix, [cmake, '--build', build, '--parallel', jobs],
+                    env=env, warning_free=True, kind='build'),
+    ]
+
+
+def plan_stm32(jobs, source, startup_option, modes, defines=()):
+    """Configure and build an STM32 target with the Arm toolchain, once per bench startup mode
+    (`build`, then `build/startup-<mode>`), with zero warnings."""
     steps = []
     for mode in modes:
         build = f'{source}/build'
@@ -536,15 +550,7 @@ def plan_stm32(jobs, source, startup_option, modes):
         if mode != 'off':
             build += f'/startup-{mode}'
             suffix = f' ({mode})'
-        configure = [cmake, '-S', source, '-B', build, '-G', 'Ninja',
-                     f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', f'-D{startup_option}={mode}']
-        if config.WINDOWS:
-            configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
-        steps.extend([
-            config.Step('configure' + suffix, configure, env=env, warning_free=True, kind='build'),
-            config.Step('build' + suffix, [cmake, '--build', build, '--parallel', jobs],
-                        env=env, warning_free=True, kind='build'),
-        ])
+        steps.extend(stm32_build_plan(jobs, source, build, (f'{startup_option}={mode}', *defines), suffix))
     return steps
 
 
@@ -553,8 +559,15 @@ def plan_fw_h723(jobs, modes=config.H723_STARTUP_TESTS):
 
 
 def plan_aux_f411(jobs):
-    """The F411 aux image in each bench mode: the SPI aux image (9c) and the IWDG hang image."""
-    return plan_stm32(jobs, config.AUX_F411, 'DRIVELINK_F411_BENCH_STARTUP', config.F411_STARTUP_TESTS)
+    """The F411 aux images: the SPI aux image (9c) and the IWDG hang image, then the I2C images at
+    400 and 100 kHz in their own folders (9d, D-20)."""
+    steps = plan_stm32(jobs, config.AUX_F411, 'DRIVELINK_F411_BENCH_STARTUP', config.F411_STARTUP_TESTS,
+                       ('DRIVELINK_F411_LINK=spi',))
+    for link, folder in config.F411_I2C_BUILD_DIRS.items():
+        steps.extend(stm32_build_plan(jobs, config.AUX_F411, f'{config.AUX_F411}/{folder}',
+                                      ('DRIVELINK_F411_BENCH_STARTUP=off', f'DRIVELINK_F411_LINK={link}'),
+                                      f' ({link})'))
+    return steps
 
 
 def plan_fw_h723_package(jobs):

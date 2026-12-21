@@ -24,6 +24,45 @@ constexpr bool writeImageNameField(std::span<uint8_t, kAppImageNameBytes> field,
     return true;
 }
 
+/// What a firmware build compiles into its app descriptor; the rest is
+/// stamped into the .bin after the build (the build ID, the ELF SHA-256, and
+/// the version when it is empty here).
+struct AppDescriptorFields {
+    uint8_t mcu_kind = 0;
+    uint16_t board_id = 0;
+    uint32_t hwcaps_hash = 0;
+    /// At most 31 bytes; empty leaves the field for the stamping tool.
+    std::string_view version{};
+    /// 1 to 16 printable ASCII bytes (`validImageName`).
+    std::string_view image{};
+};
+
+/// The compiled-in descriptor of a firmware image (format 2): magic, format,
+/// MCU, board and capability hash (little-endian), the version and the
+/// NUL-padded image name, every other byte zero. Callers check the version
+/// length and the image name with a `static_assert` (`validImageName`); a
+/// version over 31 bytes or an invalid name leaves its field zero.
+constexpr std::array<uint8_t, kAppDescriptorBytes> appDescriptorPlaceholder(const AppDescriptorFields &fields)
+{
+    constexpr size_t kVersionOffset = 16;
+    constexpr size_t kVersionMax = 31;
+    std::array<uint8_t, kAppDescriptorBytes> bytes{};
+    std::ranges::copy(kAppMagic, bytes.begin());
+    bytes[8] = kAppDescriptorVersion;
+    bytes[9] = fields.mcu_kind;
+    bytes[10] = static_cast<uint8_t>(fields.board_id);
+    bytes[11] = static_cast<uint8_t>(fields.board_id >> 8);
+    for (size_t i = 0; i < 4; ++i) { bytes[12 + i] = static_cast<uint8_t>(fields.hwcaps_hash >> (8 * i)); }
+    if (fields.version.size() <= kVersionMax) {
+        for (size_t i = 0; i < fields.version.size(); ++i) {
+            bytes[kVersionOffset + i] = static_cast<uint8_t>(fields.version[i]);
+        }
+    }
+    (void)writeImageNameField(std::span<uint8_t, kAppImageNameBytes>(bytes.data() + kAppImageNameOffset, kAppImageNameBytes),
+                              fields.image);
+    return bytes;
+}
+
 struct AppDescriptor {
     uint8_t mcu_kind = 0;
     uint16_t board_id = 0;

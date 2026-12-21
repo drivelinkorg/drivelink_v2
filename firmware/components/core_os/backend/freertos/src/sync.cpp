@@ -6,16 +6,8 @@ namespace core_os {
 
 // -- Mutex ---------------------------------------------------------------------
 
-Mutex::Mutex() : m_state{}
-{
-    // Static storage: cannot fail.
-    m_state.handle = xSemaphoreCreateMutexStatic(&m_state.storage);
-}
-
-Mutex::~Mutex()
-{
-    vSemaphoreDelete(m_state.handle);
-}
+Mutex::Mutex() : m_state(detail::SemaphoreState::Kind::Mutex) {}
+Mutex::~Mutex() = default; // the state deletes the semaphore
 
 void Mutex::lock()
 {
@@ -34,15 +26,8 @@ void Mutex::unlock()
 
 // -- Event ---------------------------------------------------------------------
 
-Event::Event() : m_state{}
-{
-    m_state.handle = xSemaphoreCreateBinaryStatic(&m_state.storage);
-}
-
-Event::~Event()
-{
-    vSemaphoreDelete(m_state.handle);
-}
+Event::Event() : m_state(detail::SemaphoreState::Kind::Binary) {}
+Event::~Event() = default; // the state deletes the semaphore
 
 void Event::signal()
 {

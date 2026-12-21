@@ -20,7 +20,8 @@ Calls on an invalid or moved-from object return `ESP_ERR_INVALID_STATE`.
 - Each `Motor` owns one MCPWM operator (six on the ESP32-S3) with one comparator and generator. An operator's two generators share a read-modify-write force register, so operators are never shared: one motor's release must not undo another's force.
 - Each `Motor` also owns one MCPWM timer, so motors run at their own PWM frequencies. A group has three timers and three operators, so timers never run out first. All timers use one resolution: the timers of a group share its clock prescaler.
 - The caller names the unit (D-87): the pool never picks one. Units 0..5 are owned slots, three per MCPWM group, so `unit / 3` is the group. IDF picks the operator and timer inside the group, so its operator index may differ from the unit; with three slots per group it always has one free.
-- A FreeRTOS mutex guards the pool, and limits are enforced in the allocation path. A failed allocation releases what it took, in reverse order.
+- A FreeRTOS mutex guards the pool ([`rtos_util::poolMutex`](../rtos_util/include/pool_mutex.hpp)), and limits are enforced in the allocation path. A failed allocation releases what it took, in reverse order.
+- `Motor` holds its state in a `std::unique_ptr` with a `Release` deleter, which writes a zero compare value and returns the channel to the pool. The class is move-only and its destructor and moves are the defaults.
 
 ## Kconfig
 

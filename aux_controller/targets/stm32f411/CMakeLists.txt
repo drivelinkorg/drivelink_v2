@@ -71,11 +71,42 @@ set_property(CACHE DRIVELINK_F411_BENCH_STARTUP PROPERTY STRINGS off hang)
 if(NOT DRIVELINK_F411_BENCH_STARTUP MATCHES "^(off|hang)$")
     message(FATAL_ERROR "DRIVELINK_F411_BENCH_STARTUP has an unsupported mode")
 endif()
+# The aux link the image runs (D-20): SPI2, or I2C2 at 400 or 100 kHz, which
+# must match DriveLink's bus.i2c clock_hz. Each I2C image builds in its own
+# folder (build/i2c, build/i2c-100khz); the normal build stays the SPI image.
+set(DRIVELINK_F411_LINK "spi" CACHE STRING "The aux link the image runs: spi, i2c (400 kHz) or i2c_100khz")
+set_property(CACHE DRIVELINK_F411_LINK PROPERTY STRINGS spi i2c i2c_100khz)
+if(DRIVELINK_F411_LINK STREQUAL "spi")
+    set(_f411_link_image 0)
+    set(_f411_transport_src src/spi_transport.cpp)
+elseif(DRIVELINK_F411_LINK STREQUAL "i2c")
+    set(_f411_link_image 1)
+    set(_f411_transport_src src/i2c_transport.cpp)
+elseif(DRIVELINK_F411_LINK STREQUAL "i2c_100khz")
+    set(_f411_link_image 2)
+    set(_f411_transport_src src/i2c_transport.cpp)
+else()
+    message(FATAL_ERROR "DRIVELINK_F411_LINK has an unsupported link")
+endif()
+if(NOT DRIVELINK_F411_BENCH_STARTUP STREQUAL "off" AND NOT DRIVELINK_F411_LINK STREQUAL "spi")
+    message(FATAL_ERROR "The ${DRIVELINK_F411_BENCH_STARTUP} image starts no link: build it with DRIVELINK_F411_LINK=spi")
+endif()
+# The name tools/bench_fw.py checks in the image's stamp: the bench startup
+# mode for the SPI images (as in 9a-9c), the link for the I2C ones.
+if(DRIVELINK_F411_LINK STREQUAL "spi")
+    set(_f411_image_name "${DRIVELINK_F411_BENCH_STARTUP}")
+else()
+    set(_f411_image_name "${DRIVELINK_F411_LINK}")
+endif()
 get_filename_component(_f411_bin_real "${CMAKE_BINARY_DIR}" REALPATH)
 get_filename_component(_f411_normal_real "${CMAKE_CURRENT_SOURCE_DIR}/build" REALPATH)
 if(_f411_bin_real STREQUAL _f411_normal_real AND NOT DRIVELINK_F411_BENCH_STARTUP STREQUAL "off")
     message(FATAL_ERROR
         "Normal build directory cannot be configured with DRIVELINK_F411_BENCH_STARTUP=${DRIVELINK_F411_BENCH_STARTUP}; use a separate build directory")
+endif()
+if(_f411_bin_real STREQUAL _f411_normal_real AND NOT DRIVELINK_F411_LINK STREQUAL "spi")
+    message(FATAL_ERROR
+        "Normal build directory cannot be configured with DRIVELINK_F411_LINK=${DRIVELINK_F411_LINK}; use a separate build directory")
 endif()
 
 set(_platform "${DRIVELINK_ROOT}/firmware/platforms/stm32")
@@ -125,6 +156,8 @@ target_compile_options(drivelink_aux_common PRIVATE -Werror)
 target_compile_options(drivelink_motor_control PRIVATE -Wall -Wextra -Werror)
 set(DRIVELINK_STM32_SPI_SLAVE_UNITS "${_platform}/spi_v1_slave/src/units_f411.cpp")
 add_subdirectory("${_platform}/spi_v1_slave" "${CMAKE_CURRENT_BINARY_DIR}/stm32_spi_slave")
+set(DRIVELINK_STM32_I2C_SLAVE_UNITS "${_platform}/i2c_v1_slave/src/units_f411.cpp")
+add_subdirectory("${_platform}/i2c_v1_slave" "${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c_slave")
 set(DRIVELINK_AUX_RUNTIME_PLATFORM stm32)
 add_subdirectory("${DRIVELINK_ROOT}/aux_controller/runtime" "${CMAKE_CURRENT_BINARY_DIR}/aux_runtime")
 target_compile_options(drivelink_aux_runtime PRIVATE -Werror)
@@ -137,7 +170,7 @@ add_executable(drivelink_f411_app
     src/faults.cpp
     src/f411_board_io.cpp
     src/session_noise.cpp
-    src/spi_transport.cpp
+    ${_f411_transport_src}
     "${_platform}/core_os/src/memory.cpp"
     "${_platform}/core_os/src/syscalls.cpp"
 )
@@ -148,6 +181,7 @@ target_link_libraries(drivelink_f411_app PRIVATE
     drivelink_aux_runtime
     drivelink_aux_common
     drivelink_stm32_spi_slave
+    drivelink_stm32_i2c_slave
     drivelink_stm32_module_adapters
     drivelink_stm32_tim
     drivelink_core_os
@@ -167,6 +201,7 @@ target_link_libraries(drivelink_f411_app PRIVATE
 # Only the file that reads the version gets it (it names the commit).
 set_source_files_properties(src/device_identity.cpp
     PROPERTIES COMPILE_DEFINITIONS "DRIVELINK_F411_VERSION=\"${DRIVELINK_VERSION_FULL}\"")
+target_compile_definitions(drivelink_f411_app PRIVATE DRIVELINK_F411_LINK_IMAGE=${_f411_link_image})
 if(DRIVELINK_F411_BENCH_STARTUP STREQUAL "hang")
     target_compile_definitions(drivelink_f411_app PRIVATE DRIVELINK_F411_BENCH_HANG)
 endif()
@@ -184,7 +219,7 @@ add_custom_command(TARGET drivelink_f411_app POST_BUILD
     BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/drivelink_f411_app.bin.mode"
     COMMAND "${CMAKE_COMMAND}"
         "-DIMAGE=$<TARGET_FILE_DIR:drivelink_f411_app>/drivelink_f411_app.bin"
-        "-DMODE=${DRIVELINK_F411_BENCH_STARTUP}"
+        "-DMODE=${_f411_image_name}"
         -P "${_app_stamp_script}"
     VERBATIM
 )

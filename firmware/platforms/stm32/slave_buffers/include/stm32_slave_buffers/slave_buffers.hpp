@@ -5,12 +5,14 @@
 #include <cstdint>
 #include <span>
 
-/// Who owns each buffer of the SPI slave's double-buffered DMA (Phase 9c,
-/// D-17). Pure: no registers, tested natively. The driver calls it from its
+/// Who owns each buffer of a double-buffered STM32 slave: the SPI v1 slave's
+/// DMA (Phase 9c, D-17) and the I2C v1 slave's interrupts (Phase 9d, D-18).
+/// Pure: no registers, tested natively. A driver calls it from its
 /// interrupts and, with interrupts masked, from the task; it never blocks or
-/// allocates.
+/// allocates. An "exchange's end" is where the driver hands the request
+/// over: the rising NSS edge on SPI, the read-address match on I2C.
 ///
-/// - TX: two buffers. One is in flight (the DMA's), never written. The task
+/// - TX: two buffers. One is in flight (the driver's), never written. The task
 ///   writes the other (`beginWrite()`), then marks it ready
 ///   (`commitWrite()`); the next arm sends the ready one and frees the old,
 ///   whether that arm is an exchange's end or a re-arm between exchanges
@@ -22,7 +24,7 @@
 ///   the task hasn't taken by the next exchange's end is replaced (an
 ///   overrun); if the task still holds the other buffer, the newest frame is
 ///   dropped instead (also an overrun).
-namespace stm32_spi_slave {
+namespace stm32_slave_buffers {
 
 inline constexpr uint8_t kNoBuffer = 0xFF;
 
@@ -109,4 +111,4 @@ private:
     std::array<int64_t, 2> m_rx_end{};
 };
 
-} // namespace stm32_spi_slave
+} // namespace stm32_slave_buffers

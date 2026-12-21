@@ -5,11 +5,13 @@
 #include <utility>
 
 #include "core/core.hpp"
+#include "core/registry.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/diag_sink.hpp"
 #include "core_os/memory.hpp"
 #include "core_os/ota.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
+#include "drivelink/protocol/gen/types.hpp"
 
 namespace core {
 
@@ -110,6 +112,30 @@ BringUp bringUp(BootPlan plan, const CoreConfig &base, std::span<const ModuleTyp
 BringUp bringUp(core_os::KvStore &store, const CoreConfig &base, std::span<const ModuleType *const> types)
 {
     return bringUp(prepareBoot(store, *base.board), base, types);
+}
+
+std::unique_ptr<Core> startCore(BootPlan &&plan, const CoreConfig &base, std::span<const ModuleType *const> types,
+                                InitErrors errors)
+{
+    constexpr auto kInitFailed = drivelink::protocol::defs::diag::codes::core::kInitFailed;
+    for (size_t i = 0; i < types.size(); ++i) {
+        if (!descIsInTable(*types[i], drivelink::protocol::defs::kTypeTable)) {
+            core_os::reportDiag(kInitFailed, errors.invalid_argument, kInitStageRegistry, static_cast<uint32_t>(i));
+            return nullptr;
+        }
+    }
+    BringUp up = bringUp(std::move(plan), base, types);
+    if (!up.status.ok()) {
+        const bool registry = up.stage == kInitStageRegistry;
+        core_os::reportDiag(kInitFailed, registry ? errors.invalid_argument : errors.invalid_state,
+                            registry ? kInitStageRegistry : kInitStageBoot, registry ? up.status.index : 0U);
+        return nullptr;
+    }
+    if (!up.core->start().ok()) {
+        core_os::reportDiag(kInitFailed, errors.invalid_state, kInitStageBoot, 0);
+        return nullptr;
+    }
+    return std::move(up.core);
 }
 
 } // namespace core

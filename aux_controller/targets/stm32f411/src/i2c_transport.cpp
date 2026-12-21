@@ -1,0 +1,97 @@
+#include "i2c_transport.hpp"
+
+#include "core_os/clock.hpp"
+#include "drivelink/aux_common/exchange_start.hpp"
+#include "drivelink/aux_runtime/schedule.hpp"
+
+namespace aux_f411 {
+namespace {
+
+namespace ac = drivelink::aux_common;
+
+/// The driver's buffers: static, owned by it for the image's life.
+std::array<std::array<uint8_t, I2cTransport::kBufferBytes>, 2> s_tx{};
+std::array<std::array<uint8_t, I2cTransport::kBufferBytes>, 2> s_rx{};
+
+using Active = ActiveDriver<stm32_i2c_slave::Slave>;
+
+int64_t nowUs() { return core_os::nowUs(); }
+
+} // namespace
+
+void I2cTransport::requestReady(void *ctx)
+{
+    static_cast<I2cTransport *>(ctx)->m_wake->fromIsr();
+}
+
+core_os::Err I2cTransport::start(ac::LinkSlave &slave, drivelink::aux_runtime::Wake &wake)
+{
+    const stm32_i2c_slave::UnitInfo *unit = stm32_i2c_slave::findUnit(m_pins.unit);
+    if (unit == nullptr || !Active::claim(m_driver)) {
+        return stm32_i2c_slave::kErrInvalidArg;
+    }
+    m_slave = &slave;
+    m_wake = &wake;
+    stm32_i2c_slave::Config config;
+    config.unit = unit;
+    config.scl = stm32_gpio::fromCode(m_pins.scl);
+    config.sda = stm32_gpio::fromCode(m_pins.sda);
+    config.scl_af = m_pins.scl_af;
+    config.sda_af = m_pins.sda_af;
+    config.address = slave.nodeId();
+    config.pclk_hz = m_pclk_hz;
+    config.tx = {std::span<uint8_t>(s_tx[0]), std::span<uint8_t>(s_tx[1])};
+    config.rx = {std::span<uint8_t>(s_rx[0]), std::span<uint8_t>(s_rx[1])};
+    config.now_us = nowUs;
+    config.on_request = requestReady;
+    config.ctx = this;
+    const int err = m_driver.open(config);
+    if (err != 0) {
+        Active::release();
+        return err;
+    }
+    loadReply(); // the first reply turns I2C2 on
+    return core_os::kOk;
+}
+
+void I2cTransport::loadReply()
+{
+    // The reply, zeros after it; `partial` counts against the reply's length.
+    aux_f411::loadReply(m_driver, m_slave->preparedReply(), 0, true, m_reply_busy);
+}
+
+void I2cTransport::service(int64_t now_us)
+{
+    stm32_i2c_slave::Request request;
+    bool any = false;
+    while (m_driver.takeRequest(request)) {
+        any = true;
+        ac::I2cStartInput in;
+        in.first_byte_us = request.first_byte_us;
+        in.have_first_byte = request.have_first_byte;
+        in.match_us = request.match_us;
+        in.request_bytes = request.data.size();
+        in.clock_hz = m_pins.clock_hz;
+        const ac::I2cStart start = ac::i2cExchangeStart(in);
+        if (!start.from_first_byte) {
+            m_start_fallback.fetch_add(1, std::memory_order_relaxed);
+        }
+        m_slave->onTransfer(request.data, drivelink::aux_runtime::linkTime(start.start_us), true,
+                            drivelink::aux_runtime::linkTime(now_us));
+        m_driver.releaseRequest();
+    }
+    if (any) {
+        loadReply();
+    }
+    (void)m_driver.checkBus(now_us);
+}
+
+void I2cTransport::replyChanged(int64_t /*now_us*/) { loadReply(); }
+
+} // namespace aux_f411
+
+// I2C2's vectors (startup.s names them weak).
+using I2cActive = aux_f411::ActiveDriver<stm32_i2c_slave::Slave>;
+using stm32_i2c_slave::Slave;
+extern "C" void I2C2_EV_IRQHandler() { I2cActive::call(&Slave::onEventInterrupt); }
+extern "C" void I2C2_ER_IRQHandler() { I2cActive::call(&Slave::onErrorInterrupt); }

@@ -53,7 +53,6 @@ private:
 
     static bool s_taken[kMaxUnits];
 
-    static SemaphoreHandle_t poolMutex();
 };
 
 } // namespace detail

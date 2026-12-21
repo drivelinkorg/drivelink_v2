@@ -342,12 +342,11 @@ def find_picotool(explicit=None):
     return str(workspace.require('pico.picotool', override=explicit))
 
 
-def fixture_build_steps(fixture_dir=None):
-    base = Path(fixture_dir) if fixture_dir is not None else FIXTURE_DIR
-    build = base / 'build'
-    env = toolchains.pico_sdk_env()
+def cmake_build_steps(base, build, env, extra_configure=()):
+    """Configure `base` into `build` with Ninja (`extra_configure` added to the configure
+    command), then build it: the two warning-free build steps of a firmware target."""
     cmake = workspace.qt_cmake().as_posix() if config.WINDOWS else 'cmake'
-    configure = [cmake, '-S', base.as_posix(), '-B', build.as_posix(), '-G', 'Ninja']
+    configure = [cmake, '-S', base.as_posix(), '-B', build.as_posix(), '-G', 'Ninja', *extra_configure]
     if config.WINDOWS:
         configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
     return [
@@ -355,6 +354,11 @@ def fixture_build_steps(fixture_dir=None):
         config.Step('build', [cmake, '--build', build.as_posix()], cwd=base, env=env,
                     warning_free=True, kind='build'),
     ]
+
+
+def fixture_build_steps(fixture_dir=None):
+    base = Path(fixture_dir) if fixture_dir is not None else FIXTURE_DIR
+    return cmake_build_steps(base, base / 'build', toolchains.pico_sdk_env())
 
 
 def fixture_picotool_args(picotool, uf2_path, *, serial):
@@ -464,21 +468,14 @@ def stm32_build_dir(base, startup_test):
 h723_build_dir = stm32_build_dir
 
 
-def stm32_build_steps(base, startup_option, startup_test='off'):
-    """Configure and build an STM32 target with the Arm toolchain, `startup_option` set to `startup_test`."""
-    build = stm32_build_dir(base, startup_test)
-    env = toolchains.arm_toolchain_env()
-    cmake = workspace.qt_cmake().as_posix() if config.WINDOWS else 'cmake'
+def stm32_build_steps(base, startup_option, startup_test='off', build=None, defines=()):
+    """Configure and build an STM32 target with the Arm toolchain, `startup_option` set to `startup_test`
+    and `defines` (`NAME=value`), in `build` (default: the startup mode's folder)."""
+    build = stm32_build_dir(base, startup_test) if build is None else build
     toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
-    configure = [cmake, '-S', base.as_posix(), '-B', build.as_posix(), '-G', 'Ninja',
-                 f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', f'-D{startup_option}={startup_test}']
-    if config.WINDOWS:
-        configure.append(f'-DCMAKE_MAKE_PROGRAM={workspace.qt_ninja().as_posix()}')
-    return [
-        config.Step('configure', configure, cwd=base, env=env, warning_free=True, kind='build'),
-        config.Step('build', [cmake, '--build', build.as_posix()], cwd=base, env=env,
-                    warning_free=True, kind='build'),
-    ]
+    return cmake_build_steps(base, build, toolchains.arm_toolchain_env(),
+                             [f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', f'-D{startup_option}={startup_test}',
+                              *(f'-D{define}' for define in defines)])
 
 
 def h723_build_steps(firmware_dir=None, startup_test='off'):
@@ -698,7 +695,7 @@ def h723_require_loader(programmer, port, serial, mmap, log, scratch_dir):
     return found
 
 
-def check_stm32_build_cache(build_dir, startup_option, startup_test, board):
+def check_stm32_build_cache(build_dir, startup_option, startup_test, board, what='startup mode'):
     """Refuse a build folder whose CMake cache has another `startup_option` than `startup_test`."""
     cache = build_dir / 'CMakeCache.txt'
     if not cache.is_file():
@@ -712,7 +709,7 @@ def check_stm32_build_cache(build_dir, startup_option, startup_test, board):
                     f'{board} build cache {cache} has {startup_option}={actual!r}, '
                     f'expected {startup_test!r}')
             return
-    raise ValueError(f'{board} build cache {cache} has no startup mode; rebuild the image')
+    raise ValueError(f'{board} build cache {cache} has no {what}; rebuild the image')
 
 
 def check_h723_build_cache(build_dir, startup_test):
@@ -1069,6 +1066,8 @@ def run_h723(args):
 # BOOT0, press NRST); the command only selects the DFU device by its serial, never the H723's.
 F411_STARTUP_TESTS = config.F411_STARTUP_TESTS
 F411_STARTUP_OPTION = 'DRIVELINK_F411_BENCH_STARTUP'
+F411_LINK_IMAGES = config.F411_LINK_IMAGES
+F411_LINK_OPTION = 'DRIVELINK_F411_LINK'
 F411_APP_BIN = 'drivelink_f411_app.bin'
 F411_DEV_ID = 0x431  # DBGMCU_IDCODE DEV_ID of the STM32F411xC/E (RM0383; AN2606's device ID)
 F411_DFU_HELP = ('Put the Black Pill in ROM DFU: hold BOOT0, press and release NRST, then release BOOT0. '
@@ -1081,9 +1080,23 @@ def f411_memory_map(firmware_dir=None):
     return json.loads((base / 'memory_map.json').read_text(encoding='utf-8'))
 
 
-def f411_build_steps(firmware_dir=None, startup_test='off'):
+def f411_build_dir(base, startup_test='off', image='spi'):
+    """The F411 image's folder (D-20): the SPI image's `build` (or its bench mode's
+    `build/startup-<mode>`), or the I2C image's own (`build/i2c`, `build/i2c-100khz`)."""
+    if image == 'spi':
+        return stm32_build_dir(base, startup_test)
+    return base / config.F411_I2C_BUILD_DIRS[image]
+
+
+def f411_image_name(startup_test='off', image='spi'):
+    """What the F411 image's stamp names: the bench mode for the SPI images, the link for the I2C ones."""
+    return startup_test if image == 'spi' else image
+
+
+def f411_build_steps(firmware_dir=None, startup_test='off', image='spi'):
     base = Path(firmware_dir) if firmware_dir is not None else F411_FIRMWARE
-    return stm32_build_steps(base, F411_STARTUP_OPTION, startup_test)
+    return stm32_build_steps(base, F411_STARTUP_OPTION, startup_test, f411_build_dir(base, startup_test, image),
+                             (f'{F411_LINK_OPTION}={image}',))
 
 
 def f411_lock_path():
@@ -1091,10 +1104,13 @@ def f411_lock_path():
     return bench_lock_module().board_lock_path('f411')
 
 
-def f411_check_app(mmap, build_dir, startup_test):
+def f411_check_app(mmap, build_dir, startup_test, image='spi'):
+    """Refuse a build folder configured for another bench mode or another link, or a binary its stamp
+    does not name."""
     check_stm32_build_cache(build_dir, F411_STARTUP_OPTION, startup_test, 'F411')
+    check_stm32_build_cache(build_dir, F411_LINK_OPTION, image, 'F411', 'link')
     check_stm32_binary(build_dir / F411_APP_BIN, int(mmap['flash']['app']['size_bytes']), 'F411',
-                       startup_test=startup_test)
+                       startup_test=f411_image_name(startup_test, image))
 
 
 def f411_programmer_args(programmer, port, serial, mmap, build_dir):
@@ -1181,8 +1197,11 @@ def f411_select_dfu(devices, serial, port=None):
 
 
 def run_f411(args):
-    build_dir = stm32_build_dir(F411_FIRMWARE, args.startup_test)
+    image = getattr(args, 'image', 'spi')
+    build_dir = f411_build_dir(F411_FIRMWARE, args.startup_test, image)
     try:
+        if args.startup_test != 'off' and image != 'spi':
+            raise ValueError(f'--startup-test {args.startup_test} starts no link: use it with --image spi')
         if args.serial is not None and not re.fullmatch(r'[0-9a-fA-F]{12}', args.serial):
             raise ValueError('--serial expects the 12 hex characters `STM32_Programmer_CLI -l usb` lists')
         mmap = f411_memory_map()
@@ -1193,7 +1212,7 @@ def run_f411(args):
             if not args.no_build:
                 print(f'cmake -S {F411_FIRMWARE} -B {build_dir} -G Ninja '
                       f'-DCMAKE_TOOLCHAIN_FILE={config.ROOT / "firmware/platforms/stm32/cmake/arm-none-eabi.cmake"} '
-                      f'-D{F411_STARTUP_OPTION}={args.startup_test}')
+                      f'-D{F411_STARTUP_OPTION}={args.startup_test} -D{F411_LINK_OPTION}={image}')
                 print(f'cmake --build {build_dir}')
             print(f'lock: {f411_lock_path()}')
             print(subprocess.list2cmdline([programmer, '-l', 'usb']) + '; '
@@ -1215,9 +1234,9 @@ def run_f411(args):
         try:
             programmer = find_stm32_programmer(args.programmer)
             if not args.no_build:
-                for step in f411_build_steps(startup_test=args.startup_test):
+                for step in f411_build_steps(startup_test=args.startup_test, image=image):
                     runner.run_step('bench_fw', step, log, verbose=False)
-            f411_check_app(mmap, build_dir, args.startup_test)
+            f411_check_app(mmap, build_dir, args.startup_test, image)
             lock = bench_lock_module()
             with lock.BenchLock(f411_lock_path(), command='bench_fw.py f411'):
                 port = f411_select_dfu(list_dfu_devices(programmer, log), serial, args.port)
@@ -1231,7 +1250,8 @@ def run_f411(args):
             log.write(f'FAIL: {error}\n')
             print(f'FAIL f411: {error}\nLog: {path}')
             return 1
-    print(f'PASS f411: {args.startup_test} image written, verified and started on {port} ({serial})\nLog: {path}')
+    print(f'PASS f411: {f411_image_name(args.startup_test, image)} image written, verified and started on {port} '
+          f'({serial})\nLog: {path}')
     return 0
 
 
@@ -1294,8 +1314,11 @@ def main(argv=None):
                                            '(default: its bench.local.toml entry)')
     f411_cmd.add_argument('--port', help='STM32_Programmer_CLI port (USBn); must be the device with the serial')
     f411_cmd.add_argument('--programmer', help='path to STM32_Programmer_CLI executable')
+    f411_cmd.add_argument('--image', choices=F411_LINK_IMAGES, default='spi',
+                          help='the aux link the image runs (default: spi): i2c at 400 kHz or i2c_100khz, '
+                               'each built in its own folder (build/i2c, build/i2c-100khz)')
     f411_cmd.add_argument('--startup-test', choices=F411_STARTUP_TESTS, default='off',
-                          help='hang: the IWDG test image, built in its own folder (B1)')
+                          help='hang: the IWDG test image, built in its own folder (B1); SPI image only')
     f411_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
     f411_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
 

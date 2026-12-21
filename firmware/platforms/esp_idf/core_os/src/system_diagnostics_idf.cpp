@@ -1,4 +1,5 @@
 #include "core_os/crash_capture.hpp"
+#include "core_os/detail/fixed_tasks.hpp"
 #include "core_os/system_diagnostics.hpp"
 
 #include "esp_app_desc.h"
@@ -31,9 +32,7 @@ p::CrashRecord last;
 constexpr std::array<p::FixedTaskName, 6> kFixedTasks{{
     {p::TaskKind::Main, "main"}, {p::TaskKind::LinkRx, "uart_rx"}, {p::TaskKind::LinkTx, "uart_tx"},
     {p::TaskKind::Diag, "diag"}, {p::TaskKind::Timer, "esp_timer"}, {p::TaskKind::Config, "core_cfg"}}};
-static_assert(kFixedTasks.size() <= p::kMaxFixedTaskStats);
-std::array<std::atomic<TaskHandle_t>, kFixedTasks.size()> cached_handles{};
-std::atomic<bool> handles_cached{false};
+core_os::detail::FixedTasks<kFixedTasks> fixed_tasks;
 
 uint32_t IRAM_ATTR faultChecksum(const RetainedFault &fault)
 {
@@ -94,27 +93,12 @@ p::HeapStats heapStats() { return {}; } // the S3 does not report its heap (D-12
 
 void cacheFixedTaskHandles()
 {
-    for (size_t i=0;i<kFixedTasks.size();++i) {
-        cached_handles[i].store(xTaskGetHandle(kFixedTasks[i].name), std::memory_order_relaxed);
-    }
-    handles_cached.store(true, std::memory_order_release);
+    fixed_tasks.cacheHandles();
 }
 
 size_t fixedTaskStats(std::span<p::TaskStats> rows)
 {
-    const bool cached = handles_cached.load(std::memory_order_acquire);
-    size_t count = 0;
-    for (size_t i=0;i<kFixedTasks.size() && count<rows.size();++i) {
-        const auto task = cached ? cached_handles[i].load(std::memory_order_relaxed)
-                                 : xTaskGetHandle(kFixedTasks[i].name);
-        if (task) {
-            auto &row = rows[count++];
-            row = {};
-            row.kind = kFixedTasks[i].kind;
-            row.free_stack = static_cast<uint32_t>(uxTaskGetStackHighWaterMark(task));
-        }
-    }
-    return count;
+    return fixed_tasks.stats(rows);
 }
 
 } // namespace core_os

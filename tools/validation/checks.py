@@ -231,7 +231,8 @@ CHECKS = [
                  inputs=(*H723_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_h723.py',
                          'tools/package_common.py', 'tools/version.py'),
                  locks=(f'{config.FW_H723}/build',), toolchain=('qt.tools',)),
-    config.Check('aux-f411', 'STM32F411 aux builds (the SPI aux image and the IWDG hang image), zero warnings',
+    config.Check('aux-f411', 'STM32F411 aux builds (the SPI aux, IWDG hang, I2C 400 kHz and I2C 100 kHz images), '
+                 'zero warnings',
                  plans.plan_aux_f411,
                  build_dir=config.ROOT / config.AUX_F411 / 'build',
                  inputs=AUX_F411_INPUTS,

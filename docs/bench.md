@@ -624,8 +624,9 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
 ## STM32F411 aux Black Pill
 
 The WeAct Black Pill (STM32F411CEU6, 25 MHz crystal) runs the aux
-controller over SPI2 since aux_controller Phase 9c
-([target README](../aux_controller/targets/stm32f411/README.md)). On its
+controller over SPI2 since aux_controller Phase 9c, or over I2C2 since 9d,
+one link per image
+([target README](../aux_controller/targets/stm32f411/README.md#the-images)). On its
 own it is bare: USB only, no driver supply or motor. As the H723's aux it is
 wired to the M11 harness ([below](#m11-h723-main-with-the-f411-aux)).
 
@@ -644,18 +645,22 @@ wired to the M11 harness ([below](#m11-h723-main-with-the-f411-aux)).
   `dfu_serial` or the serial its UID gives) and refuses one that belongs to an
   H723 entry. Before writing it connects and reads the chip's device ID, and
   refuses anything but `0x431` (STM32F411), with or without an inventory.
-  `--dry-run` prints the route.
+  `--dry-run` prints the route. `--image i2c` (400 kHz) or `--image
+  i2c_100khz` builds and flashes an I2C image from its own folder
+  (`build/i2c/`, `build/i2c-100khz/`); `spi` is the default. The script
+  refuses a folder whose stamp names another link.
 - **Flashing on the harness:** while the F411 is wired to the H723, flash
-  it only with the H723 on a layout without `link.aux`, so SPI2 (PB12–PB15)
-  and PD10 are idle. In ROM DFU the bootloader may also listen on SPI2 and
-  on other buses the board's pins reach (AN2606 lists them per device); the
-  9c plan's step 0 could not reach AN2606, so this stays the rule until the
-  bench check confirms which buses the F411's bootloader scans. PD10 idle
-  leaves NRST to the board's pull-up.
+  it only with the H723 on a layout without `link.aux`, so SPI2 (PB12–PB15),
+  I2C1 (PB8/PB9) and PD10 are idle. In ROM DFU the bootloader also listens
+  as a target on SPI2 (PB12–PB15) and on I2C2 (PB10/PB3, address 0x39), as
+  well as on USART1, USART2, I2C1, I2C3, SPI1 and SPI3 (AN2606 Rev 71,
+  Table 84), so traffic on the harness could reach it. PD10 idle leaves NRST
+  to the board's pull-up.
 - **Console:** after the start the board enumerates as a CDC port,
   `0x1209:0x000F` (Device Manager shows a new COM port). Opening it prints the
   identity line (version, build ID, UID and `dfu_serial`) and the boot line
-  (board, transport, node id, straps, session id, link state), then a
+  (board, transport, node id, straps, on an I2C image the clock `i2c_hz`,
+  session id, link state), then a
   heartbeat a second and the aux stats lines every 5 s
   ([target README](../aux_controller/targets/stm32f411/README.md#console));
   the PC13 LED blinks once a second. With no main clocking SPI2 the `aux link:`
@@ -1153,8 +1158,8 @@ with `board = "f411"`, the F411 entry (the commented line in
   in HELLO;
 - names the F411 pins in its wiring prompts and records them in the report
   (`aux_board`);
-- runs SPI cases only, at 10 MHz on the 1 kHz loop: the F411's I2C image
-  comes in Phase 9d.
+- runs SPI cases at 10 MHz on the 1 kHz loop, and I2C cases on the F411's
+  I2C image ([below](#m11-f411-aux-on-i2c)).
 
 ```powershell
 python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case steady --out build/hil/9c-spi-steady
@@ -1190,6 +1195,122 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case
 
 `reject`, `request-cut` and `motor` on the F411 are deferred to Phase 12
 ([hardware checklist](../plans/hardware-checklist.md)).
+
+### M11 F411 aux on I2C
+
+For aux_controller Phase 9d the F411 also runs the aux link on I2C2 (PB10
+SCL, PB3 SDA; D-18 to D-22), on the H723's I2C1 lines beside the S3 aux.
+Each link is its own image (D-20): `spi`, `i2c` (400 kHz) and `i2c_100khz`.
+The rules above hold: unloaded, supply off, the shared lock, an ask before
+every rewiring, every flash and every run that drives pins.
+
+Build every image, then flash the 400 kHz I2C image with the H723 on a
+layout without `link.aux` (its aux buses idle):
+
+```powershell
+python tools/validate.py --only aux-f411
+python tools/bench_fw.py f411 --image i2c
+```
+
+Opened, the console's boot line reads `transport=i2c node_id=0x30
+straps=0x0 i2c_hz=400000`. Then, with power off, add these lines beside the
+S3 aux, keeping the F411's SPI wires and its reset line from 9c, and check
+each for continuity, with no shorts between signals. The S3 stays powered
+whenever it is wired, since an unpowered S3 clamps the lines.
+
+| WeAct H723 | F411 Black Pill | Signal |
+|---|---|---|
+| PB8 | PB10 | I2C SCL (2 kΩ to 3V3, shared with S3 GPIO5) |
+| PB9 | PB3 | I2C SDA (2 kΩ to 3V3, shared with S3 GPIO4) |
+| PD10 | NRST | Aux reset, open-drain (from 9c) |
+| GND | GND | Reference |
+
+**Straps.** The F411 answers at 0x30 plus PB0 (+1) and PB1 (+2): 0x30 with
+both open, a jumper to 3V3 for each, set with the power off. The ROM
+bootloader's 0x39 and the S3's 0x28/0x29 are clear of them.
+
+With `[boards.aux] board = "f411"`, `aux_hil_bench.py --main h723
+--transport i2c` takes the F411 at 0x30 by default (`--node` 0x30–0x33),
+checks the boot line against the node and `--i2c-hz` before the run (a
+100 kHz run needs the `i2c_100khz` image), names PB10, PB3 and NRST in its
+wiring prompt and report, and asks for the F411's NRST button in
+`i2c-abort`. The S3 stays on the bus, not configured on the main.
+
+```powershell
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --case bare --out build/hil/9d-bare
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --case steady --out build/hil/9d-i2c-steady
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --case sda-held --out build/hil/9d-i2c-sda-held
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --case sda-release --out build/hil/9d-i2c-sda-release
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --case scl-held --out build/hil/9d-i2c-scl-held
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --case i2c-abort --out build/hil/9d-i2c-abort
+```
+
+At 100 kHz on the 50 Hz loop, flash `bench_fw.py f411 --image i2c_100khz`
+(aux buses idle) and run `steady` and the four recovery cases with
+`--i2c-hz 100000`; then flash the 400 kHz image again. For each strap
+setting, run `peer` without its malformed part, which waits for Phase 12's
+fixture (D-21); its absent address is the next strap address:
+
+```powershell
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --i2c-hz 100000 --case steady --out build/hil/9d-i2c100-steady
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --case peer --node 0x31 --skip-malformed --out build/hil/9d-peer-31
+```
+
+The F411's driver line on I2C counts `requests`, `partial`, `rx_overflow`,
+`rx_overrun`, `bus_release`, `berr`, `arlo`, `ovr`, `resets`,
+`start_fallback` and `reply_busy`. On a clean bus `resets` grows by one per
+exchange (the target resets I2C2 after each of its transfers, D-18) and
+only `requests` with it; `steady` fails if `partial`, `rx_overflow`,
+`rx_overrun`, `bus_release`, `berr`, `arlo`, `ovr` or `start_fallback`
+grow. `bus_release` counts the 20 ms stuck-bus release (D-19).
+
+### M11 two aux on one I2C bus
+
+The `pair` case (D-22) runs the F411 and the S3 aux on the H723's one
+`bus.i2c` at 400 kHz on the 100 Hz loop: the F411 at its node with PD10 as
+its reset, the S3 at `peer_node` with none, each with a servo on its own
+unwired pin (F411 PA8, S3 GPIO8). The wiring is the table above with the
+S3 on its I2C image at 0x28, and the F411 at 0x30. Name the S3 beside the
+F411 in `[boards.aux]` (the commented lines in
+[bench.example.toml](bench.example.toml)):
+
+```toml
+[boards.aux]
+board = "f411"
+peer_console = { usb_serial = "5A7B000002", role = "aux-peer-console" }
+peer_node = 0x28
+```
+
+```powershell
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --case pair --out build/hil/9d-pair
+```
+
+In order, it checks:
+
+1. **Both cyclic:** 10,000 exchanges on each node with no lost cycles, no
+   `BusOverloaded`, no H723 overrun, and both consoles' driver counters
+   clean (the F411's as in `steady`; the S3's `start_fallback`,
+   `timeout_reloads`, `busy_timeouts`, `leftover`, `tx_empty` and
+   `rx_overflow`).
+2. **The bus budget:** the report records each node's automatic timeout and
+   the packed estimate it allows; the waveform gives each node's measured
+   exchange time (`f411_exchange_us`, `peer_exchange_us`), and their sum
+   must fit half the loop period.
+3. **Exchange starts:** `start_fallback` stays put on both aux, and each
+   node's reply age stays within one loop period.
+4. **Stuck bus with both on it:** the `sda-held` then the `scl-held`
+   prompts; `BusRecovered` and a reopen each time, both nodes back to
+   cyclic, no `BusFault` left.
+5. **Partial read:** hold the F411's NRST across a few transfers (the S3
+   node loses no cycles), then the S3's EN (the F411 node loses none), then
+   tap SDA to GND a few times during traffic. A tap counts only in the
+   F411's read phase, so the script asks for more taps, up to three rounds,
+   until the F411's `partial` has grown; if it never does, the run is left
+   pending. Both return to cyclic with no malformed reply over the next 500
+   exchanges each.
+
+A captured mid-reply cut waits for Phase 12's fixture
+([hardware checklist](../plans/hardware-checklist.md#three-microcontroller-digital-fixture-phase-12)).
 
 ### M14 H723 UART host link
 

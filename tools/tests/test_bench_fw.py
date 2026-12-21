@@ -1172,17 +1172,20 @@ class F411BenchTest(unittest.TestCase):
     def fake_run_step(self, name, step, log, verbose):
         self.calls.append(step)
         if step.title == 'build':
-            bdir = bench_fw.stm32_build_dir(self.f411, self.mode)
+            image = getattr(self, 'image', 'spi')
+            bdir = bench_fw.f411_build_dir(self.f411, self.mode, image)
             bdir.mkdir(parents=True, exist_ok=True)
-            (bdir / 'CMakeCache.txt').write_text(f'DRIVELINK_F411_BENCH_STARTUP:STRING={self.mode}\n',
-                                                 encoding='utf-8')
+            (bdir / 'CMakeCache.txt').write_text(f'DRIVELINK_F411_BENCH_STARTUP:STRING={self.mode}\n'
+                                                 f'DRIVELINK_F411_LINK:STRING={image}\n', encoding='utf-8')
             app = bdir / 'drivelink_f411_app.bin'
             app.write_bytes(b'\x01' * 1024)
             app.with_suffix('.bin.mode').write_text(
-                f'{self.mode}\n{hashlib.sha256(app.read_bytes()).hexdigest()}\n', encoding='utf-8')
+                f'{bench_fw.f411_image_name(self.mode, image)}\n{hashlib.sha256(app.read_bytes()).hexdigest()}\n',
+                encoding='utf-8')
 
-    def run_f411(self, *args, listing=None, mode='off', device_id='0x0431'):
+    def run_f411(self, *args, listing=None, mode='off', device_id='0x0431', image='spi'):
         self.mode = mode
+        self.image = image
         self.connects = []
 
         def enumerate_usb(argv, _log):
@@ -1313,6 +1316,69 @@ class F411BenchTest(unittest.TestCase):
         self.assertNotIn('cmake', output)
         self.assertIn('refuses: no --serial and no F411 inventory entry', output)
 
+    def test_image_option_builds_and_flashes_each_link_in_its_own_folder(self):
+        self.write_inventory()
+        for image, folder in (('i2c', 'i2c'), ('i2c_100khz', 'i2c-100khz')):
+            with self.subTest(image=image):
+                self.calls.clear()
+                code, output = self.run_f411('--image', image, image=image)
+                self.assertEqual(code, 0, output)
+                build = self.f411 / 'build' / folder
+                configure = self.calls[0].argv
+                self.assertEqual(configure[configure.index('-B') + 1], build.as_posix())
+                self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', configure)
+                self.assertIn(f'-DDRIVELINK_F411_LINK={image}', configure)
+                self.assertEqual(self.calls[-1].argv[4:6], ['-w', str(build / 'drivelink_f411_app.bin')])
+                self.assertIn(f'PASS f411: {image} image', output)
+        # The default is the SPI image in `build`, configured for SPI.
+        self.calls.clear()
+        code, output = self.run_f411()
+        self.assertEqual(code, 0, output)
+        self.assertIn('-DDRIVELINK_F411_LINK=spi', self.calls[0].argv)
+        self.assertEqual(self.calls[-1].argv[5], str(self.f411 / 'build' / 'drivelink_f411_app.bin'))
+
+    def test_image_option_refuses_the_hang_image_and_a_folder_built_for_another_link(self):
+        self.write_inventory()
+        code, output = self.run_f411('--image', 'i2c', '--startup-test', 'hang', mode='hang', image='i2c')
+        self.assertEqual(code, 1, output)
+        self.assertIn('starts no link: use it with --image spi', output)
+        self.assertEqual(self.calls, [])
+        # A cache configured for another link, or one from before the link option, is refused.
+        build = self.f411 / 'build' / 'i2c'
+        self.mode, self.image = 'off', 'i2c'
+        self.fake_run_step('x', config.Step('build', ['b']), None, False)
+        cache = build / 'CMakeCache.txt'
+        cache.write_text('DRIVELINK_F411_BENCH_STARTUP:STRING=off\nDRIVELINK_F411_LINK:STRING=i2c_100khz\n',
+                         encoding='utf-8')
+        self.calls.clear()
+        code, output = self.run_f411('--no-build', '--image', 'i2c', image='i2c')
+        self.assertEqual(code, 1, output)
+        self.assertIn("has DRIVELINK_F411_LINK='i2c_100khz', expected 'i2c'", output)
+        cache.write_text('DRIVELINK_F411_BENCH_STARTUP:STRING=off\n', encoding='utf-8')
+        code, output = self.run_f411('--no-build', '--image', 'i2c', image='i2c')
+        self.assertEqual(code, 1, output)
+        self.assertIn('has no link; rebuild the image', output)
+        # The stamp names the link: an SPI binary copied in is refused.
+        cache.write_text('DRIVELINK_F411_BENCH_STARTUP:STRING=off\nDRIVELINK_F411_LINK:STRING=i2c\n',
+                         encoding='utf-8')
+        app = build / 'drivelink_f411_app.bin'
+        app.with_suffix('.bin.mode').write_text(f'off\n{hashlib.sha256(app.read_bytes()).hexdigest()}\n',
+                                                encoding='utf-8')
+        code, output = self.run_f411('--no-build', '--image', 'i2c', image='i2c')
+        self.assertEqual(code, 1, output)
+        self.assertIn('does not match its startup mode stamp', output)
+
+    def test_f411_dry_run_names_the_link(self):
+        self.write_inventory()
+        with mock.patch.object(runner, 'run_step') as run:
+            code, output = self.run_f411('--dry-run', '--image', 'i2c_100khz')
+            run.assert_not_called()
+        self.assertEqual(code, 0, output)
+        build = self.f411 / 'build' / 'i2c-100khz'
+        self.assertIn(f'-B {build} -G Ninja', output)
+        self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off -DDRIVELINK_F411_LINK=i2c_100khz', output)
+        self.assertIn(str(build / 'drivelink_f411_app.bin'), output)
+
     def test_no_build_checks_the_cache_and_the_image_stamp(self):
         self.write_inventory()
         code, output = self.run_f411('--no-build')
@@ -1429,6 +1495,49 @@ class FixtureFlashTest(unittest.TestCase):
         self.assertEqual(calls[0].argv, ['picotool.exe', 'load', '-u', '-v', '-x', '--ser', '4BDA4C051B115DBB', str(uf2)])
         self.assertEqual(seen_locks[0].command, 'bench_fw.py fixture')
         self.assertFalse(self.fix_lock.exists())
+
+
+class CmakeBuildStepsTest(unittest.TestCase):
+    """The shared configure and build steps of the fixture and STM32 targets (code duplication X4, D-44)."""
+
+    def steps(self, make):
+        with mock.patch.object(config, 'WINDOWS', False), \
+                mock.patch.object(toolchains, 'pico_sdk_env', return_value={'PICO_SDK_PATH': '/sdk'}), \
+                mock.patch.object(toolchains, 'arm_toolchain_env', return_value={'PATH': '/arm'}):
+            return make()
+
+    def test_fixture_configures_with_ninja_and_builds(self):
+        base = Path('/repo/fixture')
+        configure, build = self.steps(lambda: bench_fw.fixture_build_steps(base))
+        self.assertEqual((configure.title, build.title), ('configure', 'build'))
+        self.assertEqual(configure.argv, ['cmake', '-S', base.as_posix(), '-B', (base / 'build').as_posix(), '-G', 'Ninja'])
+        self.assertEqual(build.argv, ['cmake', '--build', (base / 'build').as_posix()])
+        for step in (configure, build):
+            self.assertEqual(step.cwd, base)
+            self.assertEqual(step.env, {'PICO_SDK_PATH': '/sdk'})
+            self.assertTrue(step.warning_free)
+            self.assertEqual(step.kind, 'build')
+
+    def test_stm32_adds_the_toolchain_and_its_startup_option(self):
+        base = Path('/repo/target')
+        configure, build = self.steps(lambda: bench_fw.stm32_build_steps(base, 'DRIVELINK_X_STARTUP', 'hang'))
+        build_dir = (base / 'build' / 'startup-hang').as_posix()
+        toolchain = (config.ROOT / 'firmware/platforms/stm32/cmake/arm-none-eabi.cmake').as_posix()
+        self.assertEqual(configure.argv, ['cmake', '-S', base.as_posix(), '-B', build_dir, '-G', 'Ninja',
+                                          f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', '-DDRIVELINK_X_STARTUP=hang'])
+        self.assertEqual(build.argv, ['cmake', '--build', build_dir])
+        self.assertEqual(configure.env, {'PATH': '/arm'})
+
+    def test_windows_names_the_qt_ninja(self):
+        base = Path('/repo/fixture')
+        with mock.patch.object(config, 'WINDOWS', True), \
+                mock.patch.object(toolchains, 'pico_sdk_env', return_value={}), \
+                mock.patch.object(bench_fw.workspace, 'qt_cmake', return_value=Path('/qt/cmake')), \
+                mock.patch.object(bench_fw.workspace, 'qt_ninja', return_value=Path('/qt/ninja')):
+            configure, build = bench_fw.fixture_build_steps(base)
+        self.assertEqual(configure.argv[0], '/qt/cmake')
+        self.assertEqual(configure.argv[-1], '-DCMAKE_MAKE_PROGRAM=/qt/ninja')
+        self.assertEqual(build.argv[0], '/qt/cmake')
 
 
 if __name__ == '__main__':

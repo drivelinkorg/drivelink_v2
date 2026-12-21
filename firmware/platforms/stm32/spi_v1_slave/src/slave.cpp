@@ -1,7 +1,9 @@
 #include "stm32_spi_slave/slave.hpp"
 
 #include "stm32_device.h"
+#include "stm32_gpio/irq_enable.hpp"
 #include "stm32_gpio/irq_mask.hpp"
+#include "stm32_gpio/unit_clock.hpp"
 
 namespace stm32_spi_slave {
 namespace {
@@ -22,8 +24,6 @@ constexpr uint32_t kFlagFe = 1U << 0;
 constexpr uint32_t kFlagDme = 1U << 2;
 constexpr uint32_t kFlagTe = 1U << 3;
 constexpr uint32_t kFlagsAll = 0x3DU; // FEIF, DMEIF, TEIF, HTIF, TCIF
-
-volatile uint32_t &reg(uintptr_t address) { return *reinterpret_cast<volatile uint32_t *>(address); }
 
 template <typename Regs> Regs *at(uintptr_t base) { return reinterpret_cast<Regs *>(base); }
 SPI_TypeDef *spiOf(const UnitInfo &u) { return at<SPI_TypeDef>(u.spi); }
@@ -69,14 +69,6 @@ void streamOff(DMA_Stream_TypeDef *s)
     }
 }
 
-void enableIrq(int16_t irq, uint8_t priority)
-{
-    const auto n = static_cast<IRQn_Type>(irq);
-    NVIC_SetPriority(n, priority);
-    NVIC_ClearPendingIRQ(n);
-    NVIC_EnableIRQ(n);
-}
-
 bool validPins(const Config &c)
 {
     return stm32_gpio::isValid(c.nss) && stm32_gpio::isValid(c.sck) && stm32_gpio::isValid(c.miso) &&
@@ -119,13 +111,9 @@ int Slave::open(const Config &config)
 
     {
         Masked masked;
-        reg(u->rcc_dma_enable) = reg(u->rcc_dma_enable) | (1U << u->rcc_dma_bit);
-        reg(u->rcc_syscfg_enable) = reg(u->rcc_syscfg_enable) | (1U << u->rcc_syscfg_bit);
-        reg(u->rcc_enable) = reg(u->rcc_enable) | (1U << u->rcc_bit);
-        const uint32_t on = reg(u->rcc_enable); // read back: the clock is on before the first access
-        (void)on;
-        reg(u->rcc_reset) = reg(u->rcc_reset) | (1U << u->rcc_bit);
-        reg(u->rcc_reset) = reg(u->rcc_reset) & ~(1U << u->rcc_bit);
+        stm32_gpio::reg(u->rcc_dma_enable) = stm32_gpio::reg(u->rcc_dma_enable) | (1U << u->rcc_dma_bit);
+        stm32_gpio::reg(u->rcc_syscfg_enable) = stm32_gpio::reg(u->rcc_syscfg_enable) | (1U << u->rcc_syscfg_bit);
+        stm32_gpio::enableAndReset(u->rcc_enable, u->rcc_reset, u->rcc_bit);
     }
     streamOff(streamOf(*u, u->rx_stream));
     streamOff(streamOf(*u, u->tx_stream));
@@ -159,10 +147,10 @@ int Slave::open(const Config &config)
     // runs the handler as soon as its line is enabled, and only an open
     // slave clears PR (a closed one would re-enter forever).
     m_open = true;
-    enableIrq(u->rx_irq, kErrorIrqPriority);
-    enableIrq(u->tx_irq, kErrorIrqPriority);
-    enableIrq(u->spi_irq, kErrorIrqPriority);
-    enableIrq(extiIrq(line), kNssIrqPriority);
+    stm32_gpio::enableIrq(u->rx_irq, kErrorIrqPriority);
+    stm32_gpio::enableIrq(u->tx_irq, kErrorIrqPriority);
+    stm32_gpio::enableIrq(u->spi_irq, kErrorIrqPriority);
+    stm32_gpio::enableIrq(extiIrq(line), kNssIrqPriority);
     return 0;
 }
 
@@ -342,8 +330,7 @@ uint16_t Slave::stop()
     const uint32_t left = rx->NDTR & 0xFFFFU;
     const uint16_t received = left >= m_armed_length ? 0U : static_cast<uint16_t>(m_armed_length - left);
     // Everything back to reset: no half byte, flag or FIFO byte carries over.
-    reg(u.rcc_reset) = reg(u.rcc_reset) | (1U << u.rcc_bit);
-    reg(u.rcc_reset) = reg(u.rcc_reset) & ~(1U << u.rcc_bit);
+    stm32_gpio::resetPulse(u.rcc_reset, u.rcc_bit);
     ++m_resets;
     clearStreamFlags(u, u.rx_stream, kFlagsAll);
     clearStreamFlags(u, u.tx_stream, kFlagsAll);

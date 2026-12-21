@@ -1,16 +1,14 @@
-// bus_master's pin checks, error values, task sleep and BOOT0 output on the
-// STM32. Pins are hwcaps codes, checked against the MCU table the target set
+// bus_master's pin checks, error values and BOOT0 output on the STM32 (the
+// task sleep is backend/freertos's). Pins are hwcaps codes, checked against
+// the MCU table the target set
 // with stm32_module_adapters::setMcu().
 
 #include "bus_master/gpio.hpp"
 
 #include "drivelink/protocol/defs.hpp"
 #include "errors.hpp"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 #include "stm32_gpio/gpio.hpp"
 #include "stm32_module_adapters/adapters.hpp"
-#include "tick_util.hpp"
 
 namespace bus_master {
 
@@ -18,13 +16,6 @@ bool validInputPin(uint8_t pin) { return stm32_module_adapters::isMcuPin(pin); }
 bool validOutputPin(uint8_t pin) { return stm32_module_adapters::isMcuPin(pin); }
 core_os::Err invalidPinError() { return stm32_bus::kErrInvalidArg; }
 core_os::Err unavailablePortError() { return stm32_bus::kErrBusy; }
-
-void sleepMs(uint32_t ms)
-{
-    if (ms != 0U) {
-        vTaskDelay(rtos_util::msToTicksCeil(ms) + 1U);
-    }
-}
 
 Boot0::~Boot0() { reset(); }
 

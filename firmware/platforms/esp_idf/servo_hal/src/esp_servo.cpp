@@ -11,6 +11,15 @@ struct Servo::Impl {
     portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
     esp_err_t init_error = ESP_ERR_INVALID_ARG;
     bool valid = false;
+
+    /// Force the output idle-low under the channel's spinlock (stop()).
+    esp_err_t stopOutput()
+    {
+        portENTER_CRITICAL(&mux);
+        const esp_err_t ret = ledc_stop(detail::LedcPool::kSpeedMode, channel.channel, 0);
+        portEXIT_CRITICAL(&mux);
+        return ret;
+    }
 };
 
 Servo::Servo(gpio_num_t pwm_gpio, uint8_t channel, uint8_t timer, uint16_t pwm_freq_hz)
@@ -27,36 +36,13 @@ Servo::Servo(gpio_num_t pwm_gpio, uint8_t channel, uint8_t timer, uint16_t pwm_f
     m_impl->valid = true;
 }
 
-Servo::~Servo()
+void Servo::Release::operator()(Impl *impl) const
 {
-    if (m_impl) {
-        if (m_impl->valid) {
-            (void)stop();
-            detail::LedcPool::deallocate(m_impl->channel);
-        }
-        delete m_impl;
-        m_impl = nullptr;
+    if (impl->valid) {
+        (void)impl->stopOutput();
+        detail::LedcPool::deallocate(impl->channel);
     }
-}
-
-Servo::Servo(Servo &&other) noexcept
-    : m_impl(std::exchange(other.m_impl, nullptr))
-{
-}
-
-Servo &Servo::operator=(Servo &&other) noexcept
-{
-    if (this != &other) {
-        if (m_impl) {
-            if (m_impl->valid) {
-                (void)stop();
-                detail::LedcPool::deallocate(m_impl->channel);
-            }
-            delete m_impl;
-        }
-        m_impl = std::exchange(other.m_impl, nullptr);
-    }
-    return *this;
+    delete impl;
 }
 
 esp_err_t Servo::writeDuty(uint32_t duty_ticks)
@@ -90,11 +76,7 @@ esp_err_t Servo::stop()
         return ESP_ERR_INVALID_STATE;
     }
 
-    const ledc_channel_t ch = m_impl->channel.channel;
-    portENTER_CRITICAL(&m_impl->mux);
-    const esp_err_t ret = ledc_stop(detail::LedcPool::kSpeedMode, ch, 0);
-    portEXIT_CRITICAL(&m_impl->mux);
-    return ret;
+    return m_impl->stopOutput();
 }
 
 bool Servo::isValid() const
