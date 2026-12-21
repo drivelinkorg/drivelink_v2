@@ -274,6 +274,25 @@ RM-MPU-6000A-00 rev 4.0, 03/09/2012), with rev 3.2 for one sentence.
   the breakout's silkscreen and a tilt at rest;
 - any rev 4.2 change to the rows above.
 
+**Added in I4** for the BNO055 register model in `i2c_sim` (the driver
+already relied on the rest). Bosch's own PDF wasn't fetched; the rows come
+from the text of BST-BNO055-DS000-12 (rev 1.2, November 2014) as
+[DigiKey hosts it](https://www.digikey.ch/fr/htmldatasheets/production/1833949/0/0/1/bno055-datasheet.html),
+whose register descriptions from §4.3.54 on are cut off.
+
+| Fact | Source |
+|---|---|
+| UNIT_SEL bit 0 accel m/s² or mg, bit 1 gyro dps or rps, bit 2 Euler degrees or radians, bit 4 temperature °C or °F, bit 7 Windows or Android orientation | DS000-12 §3.6.1 (Table 3-11), §3.6.2 |
+| Accel 1 m/s² = 100 LSB or 1 mg = 1 LSB; magnetometer 1 µT = 16 LSB; gyro 1 dps = 16 LSB or 1 rps = 900 LSB; Euler 1° = 16 LSB or 1 rad = 900 LSB; quaternion 1 = 2^14 LSB; temperature 1 °C = 1 LSB, and 2 °F = 1 LSB as the text extraction reads it | DS000-12 Tables 3-17, 3-19, 3-22, 3-29, 3-31, 3-37 |
+| Sensors per operating mode (CONFIG none; ACCONLY, MAGONLY, GYROONLY, ACCMAG, ACCGYRO, MAGGYRO, AMG; fusion IMU, COMPASS, M4G, NDOF_FMC_OFF, NDOF) | DS000-12 Table 3-3; the model follows the driver's `modeAvailability`, which has M4G on accel and magnetometer |
+| Start-up to CONFIG 400 ms; reset to normal mode 650 ms; CONFIG to a mode 7 ms, back 19 ms | DS000-12 Table 0-2, Table 3-6 |
+| A reset by POR, nRESET or RST_SYS in SYS_TRIGGER starts in CONFIG with the registers at their defaults, on page 0 | DS000-12 §3.2, §4.2 |
+| RST_SYS is SYS_TRIGGER (0x3F) bit 5 (0x20) | not in the extracted text; the `bno055` Rust crate's `regs.rs` ([docs.rs](https://docs.rs/crate/bno055/0.3.4/source/src/regs.rs)) |
+
+**Not checked in I4:** the register reset values (the model powers on with
+every register 0 except CHIP_ID, as the native tests' fake did) and the
+CALIB_STAT bit layout (the model sets all four fields, 0xFF).
+
 ## 8. Simulation and the mock (D-5, D-23)
 
 - **Why.** The host tests need an IMU on vdev: the GUI calibration panel,

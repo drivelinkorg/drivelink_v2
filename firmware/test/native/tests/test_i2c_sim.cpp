@@ -1,0 +1,344 @@
+// The simulated I2C sensors (imu_i2c I4, D-39 to D-42): the register bus and
+// its fault hooks, the motion source, the BNO055's outputs per mode and
+// unit, CALIB_STAT, resets, and the MPU6050's samples from the motion.
+#include "doctest.h"
+#include "i2c_sim/bno055.hpp"
+#include "i2c_sim/bus.hpp"
+#include "i2c_sim/motion.hpp"
+#include "i2c_sim/mpu6050.hpp"
+#include <array>
+#include <cmath>
+#include <numbers>
+
+namespace {
+using i2c_sim::kNack;
+using i2c_sim::kTimeout;
+constexpr float kPi = std::numbers::pi_v<float>;
+
+int16_t le16(const uint8_t *p) { return static_cast<int16_t>(p[0] | (p[1] << 8)); }
+int16_t be16(const uint8_t *p) { return static_cast<int16_t>((p[0] << 8) | p[1]); }
+
+core_os::Err writeReg(i2c_sim::Bus &bus, uint8_t address, uint8_t reg, uint8_t value)
+{
+    const std::array<uint8_t, 2> tx{reg, value};
+    return bus.transfer(address, tx, {});
+}
+
+core_os::Err readRegs(i2c_sim::Bus &bus, uint8_t address, uint8_t reg, std::span<uint8_t> out)
+{
+    const std::array<uint8_t, 1> tx{reg};
+    return bus.transfer(address, tx, out);
+}
+
+// One bus with a BNO055 at 0x28 and an MPU6050 at 0x68, both on the motion,
+// in simulated time.
+struct Rig {
+    i2c_sim::Motion motion;
+    i2c_sim::Bno055 bno;
+    i2c_sim::Mpu6050 mpu;
+    i2c_sim::Bus bus;
+    Rig()
+    {
+        bno.motion = &motion;
+        mpu.motion = &motion;
+        mpu.powerOn();
+        REQUIRE(bus.attach(0x28, bno));
+        REQUIRE(bus.attach(0x68, mpu));
+    }
+    /// The BNO055 in `mode` with UNIT_SEL `units`, settled.
+    void bnoMode(uint8_t mode, uint8_t units = 0x06)
+    {
+        REQUIRE(writeReg(bus, 0x28, 0x3B, units) == core_os::kOk);
+        REQUIRE(writeReg(bus, 0x28, 0x3D, mode) == core_os::kOk);
+        bus.sleep(7);
+    }
+    std::array<uint8_t, 54> block()
+    {
+        std::array<uint8_t, 54> out{};
+        REQUIRE(readRegs(bus, 0x28, 0x08, out) == core_os::kOk);
+        return out;
+    }
+};
+} // namespace
+
+TEST_CASE("i2c_sim bus: absent addresses NACK, attach refuses duplicates and full")
+{
+    Rig r;
+    std::array<uint8_t, 1> out{};
+    CHECK(readRegs(r.bus, 0x29, 0x00, out) == kNack);
+    CHECK(readRegs(r.bus, 0x69, 0x75, out) == kNack);
+    CHECK(r.bus.transfer(0x28, {}, {}) == kNack);
+    CHECK_FALSE(r.bus.attach(0x28, r.bno));
+    CHECK_FALSE(r.bus.attach(0x07, r.bno));
+    CHECK(readRegs(r.bus, 0x28, 0x00, out) == core_os::kOk);
+    CHECK(out[0] == 0xA0);
+    CHECK(readRegs(r.bus, 0x68, 0x75, out) == core_os::kOk);
+    CHECK(out[0] == 0x68);
+    i2c_sim::Bus full;
+    std::array<i2c_sim::Bno055, i2c_sim::Bus::kMaxDevices + 1> many;
+    for (size_t i = 0; i < i2c_sim::Bus::kMaxDevices; ++i) {
+        CHECK(full.attach(static_cast<uint8_t>(0x10 + i), many[i]));
+    }
+    CHECK_FALSE(full.attach(0x50, many.back()));
+    CHECK(full.find(0x10) == &many[0]);
+    CHECK(full.find(0x50) == nullptr);
+}
+
+TEST_CASE("i2c_sim bus: failures, unplug, replug, reset and a held line")
+{
+    Rig r;
+    std::array<uint8_t, 1> out{};
+    SUBCASE("the next N transfers fail, then the device answers")
+    {
+        CHECK(r.bus.failNext(0x68, 2, kTimeout));
+        CHECK(readRegs(r.bus, 0x68, 0x75, out) == kTimeout);
+        CHECK(readRegs(r.bus, 0x68, 0x75, out) == kTimeout);
+        CHECK(readRegs(r.bus, 0x28, 0x00, out) == core_os::kOk); // other addresses unaffected
+        CHECK(readRegs(r.bus, 0x68, 0x75, out) == core_os::kOk);
+        CHECK(r.bus.failNext(0x28, 5000, kNack));
+        unsigned failed = 0;
+        while (readRegs(r.bus, 0x28, 0x00, out) == kNack) { ++failed; }
+        CHECK(failed == i2c_sim::Bus::kMaxFailures);
+        CHECK_FALSE(r.bus.failNext(0x30, 1, kNack));
+    }
+    SUBCASE("unplug NACKs until replug, which powers the device on")
+    {
+        REQUIRE(writeReg(r.bus, 0x68, 0x6B, 0x01) == core_os::kOk); // awake
+        CHECK_FALSE(r.mpu.asleep());
+        CHECK(r.bus.unplug(0x68));
+        CHECK(readRegs(r.bus, 0x68, 0x75, out) == kNack);
+        CHECK(writeReg(r.bus, 0x68, 0x6B, 0x01) == kNack);
+        CHECK(r.bus.replug(0x68));
+        CHECK(r.mpu.asleep());
+        CHECK(readRegs(r.bus, 0x68, 0x75, out) == core_os::kOk);
+        CHECK(r.bus.replug(0x68)); // a plugged device stays as it is
+        CHECK_FALSE(r.bus.unplug(0x30));
+        CHECK_FALSE(r.bus.replug(0x30));
+    }
+    SUBCASE("a spontaneous reset")
+    {
+        REQUIRE(writeReg(r.bus, 0x68, 0x6B, 0x01) == core_os::kOk);
+        CHECK(r.bus.reset(0x68));
+        CHECK(r.mpu.asleep());
+        CHECK_FALSE(r.bus.reset(0x30));
+    }
+    SUBCASE("a held line times out every transfer until the lines are cleared")
+    {
+        r.bus.hold(true);
+        CHECK(r.bus.held());
+        CHECK(readRegs(r.bus, 0x28, 0x00, out) == kTimeout);
+        CHECK(readRegs(r.bus, 0x30, 0x00, out) == kTimeout);
+        r.bus.clearLines();
+        CHECK_FALSE(r.bus.held());
+        CHECK(readRegs(r.bus, 0x28, 0x00, out) == core_os::kOk);
+    }
+    SUBCASE("a device's own error reaches the master as a NACK")
+    {
+        r.bno.fail_read_reg = 0x00; // the model's own fault code
+        CHECK(readRegs(r.bus, 0x28, 0x00, out) == kNack);
+        r.bno.fail_read_reg = -1;
+        CHECK(writeReg(r.bus, 0x28, 0x3D, 13) == kNack); // the model refuses the mode
+    }
+}
+
+TEST_CASE("i2c_sim motion: yaw at the set rate, continuous across rate changes, gravity on +z")
+{
+    i2c_sim::Motion m;
+    CHECK(m.rate() == doctest::Approx(0.1F));
+    CHECK(m.yaw(0) == doctest::Approx(0.F));
+    CHECK(m.yaw(10'000'000) == doctest::Approx(1.F));
+    CHECK(m.yaw(100'000'000) == doctest::Approx(std::fmod(10.F, 2 * kPi)).epsilon(1e-4));
+    m.setRate(0.F, 10'000'000);
+    CHECK(m.yaw(20'000'000) == doctest::Approx(1.F));
+    m.setRate(-0.5F, 20'000'000);
+    CHECK(m.yaw(24'000'000) == doctest::Approx(2 * kPi - 1.F).epsilon(1e-4)); // wrapped below 0
+    CHECK(m.gyro() == std::array<float, 3>{0.F, 0.F, -0.5F});
+    CHECK(m.accel()[2] == doctest::Approx(9.80665F));
+    CHECK(m.accel()[0] == 0.F);
+}
+
+TEST_CASE("i2c_sim BNO055: the outputs per mode, in the units UNIT_SEL selects")
+{
+    Rig r;
+    r.bus.sleep(9'993); // yaw 1 rad once bnoMode has waited its 7 ms
+    SUBCASE("NDOF (fusion) in m/s², rad/s and radians")
+    {
+        r.bnoMode(12);
+        const auto b = r.block();
+        CHECK(le16(&b[4]) == 981);                      // accel z, 100 LSB per m/s²
+        CHECK(le16(&b[6]) == std::lround(20 * std::cos(1.F) * 16)); // mag x, 16 LSB per µT
+        CHECK(le16(&b[10]) == -640);                    // mag z
+        CHECK(le16(&b[16]) == 90);                      // gyro z, 900 LSB per rad/s
+        CHECK(le16(&b[18]) == 900);                     // heading 1 rad
+        CHECK(le16(&b[24]) == std::lround(std::cos(0.5F) * 16384)); // quaternion w
+        CHECK(le16(&b[30]) == std::lround(std::sin(0.5F) * 16384)); // quaternion z
+        CHECK(le16(&b[36]) == 0);                       // linear acceleration z
+        CHECK(le16(&b[42]) == 981);                     // gravity z
+        CHECK(b[44] == 25);                             // °C
+        CHECK(b[45] == 0);                              // CALIB_STAT before any offsets
+        CHECK(b[49] == 5);                              // SYS_STATUS fusion
+        CHECK(b[51] == 0x06);
+        CHECK(b[53] == 12);
+        r.bus.sleep(5'000);
+        CHECK(le16(&r.block()[18]) == 1350);            // the heading follows the yaw
+    }
+    SUBCASE("AMG (non-fusion): sensors only")
+    {
+        r.bnoMode(7);
+        const auto b = r.block();
+        CHECK(le16(&b[4]) == 981);
+        CHECK(le16(&b[10]) == -640);
+        CHECK(le16(&b[16]) == 90);
+        CHECK(le16(&b[18]) == 0);
+        CHECK(le16(&b[24]) == 0);
+        CHECK(le16(&b[42]) == 0);
+        CHECK(b[49] == 6);
+    }
+    SUBCASE("IMU (fusion without the magnetometer)")
+    {
+        r.bnoMode(8);
+        const auto b = r.block();
+        CHECK(le16(&b[10]) == 0);
+        CHECK(le16(&b[16]) == 90);
+        CHECK(le16(&b[18]) == 900);
+    }
+    SUBCASE("ACCONLY: no gyro, no fusion")
+    {
+        r.bnoMode(1);
+        const auto b = r.block();
+        CHECK(le16(&b[4]) == 981);
+        CHECK(le16(&b[16]) == 0);
+        CHECK(le16(&b[18]) == 0);
+    }
+    SUBCASE("mg, °/s, degrees and °F")
+    {
+        r.bnoMode(12, 0x11);
+        const auto b = r.block();
+        CHECK(le16(&b[4]) == 1000);                     // 1 g in mg
+        CHECK(le16(&b[16]) == std::lround(0.1F * 180.F / kPi * 16)); // 16 LSB per °/s
+        CHECK(le16(&b[18]) == std::lround(180.F / kPi * 16));        // 16 LSB per degree
+        CHECK(b[44] == 38);                                          // 77 °F at 2 °F per LSB
+    }
+    SUBCASE("CONFIG holds the last outputs")
+    {
+        r.bnoMode(12);
+        const auto before = r.block();
+        REQUIRE(writeReg(r.bus, 0x28, 0x3D, 0) == core_os::kOk);
+        r.bus.sleep(19);
+        r.bus.sleep(5'000);
+        const auto after = r.block();
+        CHECK(le16(&after[18]) == le16(&before[18]));
+        CHECK(after[49] == 0);
+    }
+}
+
+TEST_CASE("i2c_sim BNO055: CALIB_STAT after offsets in CONFIG, offsets and SIC read back, resets")
+{
+    Rig r;
+    std::array<uint8_t, 23> offsets{0x55};
+    for (size_t i = 1; i < offsets.size(); ++i) { offsets[i] = static_cast<uint8_t>(i); }
+    std::array<uint8_t, 19> sic{0x43};
+    for (size_t i = 1; i < sic.size(); ++i) { sic[i] = static_cast<uint8_t>(100 + i); }
+    std::array<uint8_t, 22> back{};
+    std::array<uint8_t, 18> sic_back{};
+    std::array<uint8_t, 1> calib{};
+
+    // Outside CONFIG the offsets are refused and nothing changes.
+    r.bnoMode(12);
+    CHECK(r.bus.transfer(0x28, offsets, {}) == kNack);
+    CHECK(r.block()[45] == 0);
+    REQUIRE(writeReg(r.bus, 0x28, 0x3D, 0) == core_os::kOk);
+    r.bus.sleep(19);
+    REQUIRE(r.bus.transfer(0x28, offsets, {}) == core_os::kOk);
+    REQUIRE(r.bus.transfer(0x28, sic, {}) == core_os::kOk);
+    REQUIRE(readRegs(r.bus, 0x28, 0x55, back) == core_os::kOk);
+    REQUIRE(readRegs(r.bus, 0x28, 0x43, sic_back) == core_os::kOk);
+    CHECK(std::equal(back.begin(), back.end(), offsets.begin() + 1));
+    CHECK(std::equal(sic_back.begin(), sic_back.end(), sic.begin() + 1));
+    REQUIRE(readRegs(r.bus, 0x28, 0x35, calib) == core_os::kOk);
+    CHECK(calib[0] == 0xFF);
+    r.bnoMode(12);
+    CHECK(r.block()[45] == 0xFF);
+
+    SUBCASE("SYS_TRIGGER reset")
+    {
+        REQUIRE(writeReg(r.bus, 0x28, 0x3F, 0x20) == core_os::kOk);
+    }
+    SUBCASE("spontaneous reset")
+    {
+        CHECK(r.bus.reset(0x28));
+    }
+    // Back to CONFIG with CALIB_STAT 0, answering again after 650 ms.
+    CHECK(readRegs(r.bus, 0x28, 0x35, calib) == kNack);
+    r.bus.sleep(649);
+    CHECK(readRegs(r.bus, 0x28, 0x35, calib) == kNack);
+    r.bus.sleep(1);
+    REQUIRE(readRegs(r.bus, 0x28, 0x35, calib) == core_os::kOk);
+    CHECK(calib[0] == 0);
+    std::array<uint8_t, 1> mode{};
+    REQUIRE(readRegs(r.bus, 0x28, 0x3D, mode) == core_os::kOk);
+    CHECK(mode[0] == 0);
+    REQUIRE(readRegs(r.bus, 0x28, 0x55, back) == core_os::kOk);
+    CHECK(back[0] == 0);
+}
+
+TEST_CASE("i2c_sim BNO055: a real clock adds to the bus sleeps")
+{
+    static int64_t clock_us = 0;
+    i2c_sim::Bno055 bno;
+    bno.useClock([] { return clock_us; });
+    clock_us = 3'000'000;
+    bno.sleep(5);
+    CHECK(bno.nowMs() == 3005);
+    const std::array<uint8_t, 1> mode{12};
+    REQUIRE(bno.write(0x3D, mode) == core_os::kOk);
+    std::array<uint8_t, 1> out{};
+    CHECK(bno.read(0x3D, out) == i2c_sim::Bno055::kBadTiming);
+    clock_us += 7'000;
+    CHECK(bno.read(0x3D, out) == core_os::kOk);
+}
+
+TEST_CASE("i2c_sim MPU6050: samples follow the motion at the configured ranges")
+{
+    Rig r;
+    std::array<uint8_t, 15> burst{};
+    const auto configure = [&](uint8_t gyro_cfg, uint8_t accel_cfg) {
+        REQUIRE(writeReg(r.bus, 0x68, 0x6B, 0x01) == core_os::kOk); // wake, PLL X
+        REQUIRE(writeReg(r.bus, 0x68, 0x1B, gyro_cfg) == core_os::kOk);
+        REQUIRE(writeReg(r.bus, 0x68, 0x1C, accel_cfg) == core_os::kOk);
+        REQUIRE(writeReg(r.bus, 0x68, 0x38, 0x01) == core_os::kOk); // DATA_RDY_EN
+        r.mpu.advance(10'000);
+        REQUIRE(readRegs(r.bus, 0x68, 0x3A, burst) == core_os::kOk);
+        CHECK((burst[0] & 1U) == 1U);
+    };
+    SUBCASE("±250 °/s and ±2 g")
+    {
+        configure(0x00, 0x00);
+        CHECK(be16(&burst[5]) == 16384);
+        CHECK(be16(&burst[1]) == 0);
+        CHECK(be16(&burst[13]) == std::lround(0.1F * 180.F / kPi * 131.F));
+        CHECK(be16(&burst[7]) == std::lround((25.F - 36.53F) * 340.F));
+    }
+    SUBCASE("±2000 °/s and ±16 g")
+    {
+        configure(0x18, 0x18);
+        CHECK(be16(&burst[5]) == 2048);
+        CHECK(be16(&burst[13]) == std::lround(0.1F * 180.F / kPi * 16.375F));
+    }
+    SUBCASE("at rest")
+    {
+        r.motion.setRate(0.F, 0);
+        configure(0x00, 0x08);
+        CHECK(be16(&burst[5]) == 8192);
+        CHECK(be16(&burst[13]) == 0);
+    }
+    SUBCASE("without a motion, the raw values")
+    {
+        r.mpu.motion = nullptr;
+        r.mpu.gyro = {1, 2, 3};
+        configure(0x00, 0x00);
+        CHECK(be16(&burst[5]) == 8192);
+        CHECK(be16(&burst[13]) == 3);
+        CHECK(be16(&burst[7]) == -521);
+    }
+}

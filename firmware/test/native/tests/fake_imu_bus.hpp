@@ -1,24 +1,16 @@
 #pragma once
+// The BNO055 register model of i2c_sim (imu_i2c D-39) as the BNO055 tests
+// use it: a mod_bus::RegisterDevice for the driver tests, and two sensors at
+// 0x28 and 0x29 behind the native fake bus master for the module tests.
+#include "i2c_sim/bno055.hpp"
 #include "mod_bus/i2c_register_client.hpp"
 #include <array>
 namespace fake_imu_bus {
-struct Transfer { bool write; uint8_t reg; size_t length; uint64_t at_ms; };
-struct Device final : mod_bus::RegisterDevice {
-    std::array<uint8_t,128> regs{};
-    std::array<Transfer,512> trace{};
-    size_t transfers = 0;
-    int fail_read_reg = -1, fail_write_reg = -1;
-    size_t fail_transfer = 0;
-    core_os::Err error = -107; // a bus timeout, distinguishable from validation
-    uint64_t now_ms = 0, ready_at_ms = 0;
-    unsigned bad_timing = 0;
-
-    core_os::Err read(uint8_t reg, std::span<uint8_t> out) override;
-    core_os::Err write(uint8_t reg, std::span<const uint8_t> in) override;
-    void delayMs(uint32_t ms) override { now_ms += ms; }
-
-private:
-    core_os::Err transfer(bool write, uint8_t reg, size_t length);
+using Transfer = i2c_sim::Bno055::Transfer;
+struct Device final : i2c_sim::Bno055, mod_bus::RegisterDevice {
+    core_os::Err read(uint8_t reg, std::span<uint8_t> out) override { return Bno055::read(reg, out); }
+    core_os::Err write(uint8_t reg, std::span<const uint8_t> in) override { return Bno055::write(reg, in); }
+    void delayMs(uint32_t ms) override { sleep(ms); }
 };
 extern std::array<Device,2> devices;
 void reset();

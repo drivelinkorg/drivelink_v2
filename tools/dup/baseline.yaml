@@ -1143,6 +1143,15 @@ groups:
     category: disproportionate-cost
     reason: "The sector loop and its journal steps are the same, but this is boot recovery code: install and rollback stay separate so that each resume after a power cut reads in one place."
   - kind: renamed
+    tokens: 54
+    places:
+      - {file: firmware/components/i2c_sim/include/i2c_sim/bno055.hpp, lines: [18, 35]}
+      - {file: firmware/components/i2c_sim/include/i2c_sim/mpu6050.hpp, lines: [11, 28]}
+    keys:
+      - {key: "45aab24e3679939f", places: [0, 1]}
+    category: coincidental
+    reason: "Each register model's header opens the same way: the device and motion includes, the class on i2c_sim::Device and its own transfer-trace record (ms for the BNO055, µs for the MPU6050, as the native tests read them)."
+  - kind: renamed
     tokens: 55
     places:
       - {file: firmware/components/link/include/drivelink/link.hpp, lines: [82, 92]}
