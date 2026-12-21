@@ -12,7 +12,7 @@ struct BoardTargetConfig {
     uint32_t hse_hz;
 };
 
-// Crystal frequency is board data (D-7), never hard-coded inside clocks.cpp.
+// Crystal frequency is board data (multi_controller/D-7), never hard-coded inside clocks.cpp.
 constexpr BoardTargetConfig boardConfigFor(drivelink::hwcaps::BoardId id) {
     switch (id) {
         case drivelink::hwcaps::BoardId::WeactMiniStm32h723:
@@ -50,7 +50,7 @@ inline constexpr stm32_boot::H723ClockPlan kClockPlan = {
         .input_range = stm32_boot::PllInputRange::Range4To8MHz,
         .vco_range = stm32_boot::PllVcoRange::Wide192To836MHz,
     },
-    // D-163: PLL2 runs the SPI kernel clocks at 80 MHz (5 MHz ref x 160 =
+    // multi_controller/D-163: PLL2 runs the SPI kernel clocks at 80 MHz (5 MHz ref x 160 =
     // 800 MHz VCO, P = Q = /10), so SPI1-5 reach 10 MHz at /8 and 40 MHz at /2.
     .pll2 = {
         .enabled = true,

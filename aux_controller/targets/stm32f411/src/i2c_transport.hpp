@@ -1,6 +1,6 @@
 #pragma once
 
-// The F411 aux's I2C transport (design §5.7, D-18, D-19): the runtime's
+// The F411 aux's I2C transport (design §5.7, aux_controller/D-18, aux_controller/D-19): the runtime's
 // Transport over the platform's I2C v1 target (firmware/platforms/stm32/
 // i2c_v1_slave/) on I2C2, PB10 SCL and PB3 SDA, at the board's node id.
 //
@@ -12,7 +12,7 @@
 //   exchange start (aux_common::i2cExchangeStart() from the first request
 //   byte and the match, at the board's clock; `start_fallback` when it falls
 //   back to the match), then the next reply into the TX buffer not in flight,
-//   then the stuck-bus check (D-19, at every wake).
+//   then the stuck-bus check (aux_controller/D-19, at every wake).
 // - replyChanged(): the same reply load, so the watchdog latch goes out at the
 //   next read.
 // - Counters for `aux driver:`: requests, partial, rx_overflow, rx_overrun,
@@ -42,7 +42,7 @@ public:
 
     std::span<const drivelink::aux_runtime::NamedCounter> counters() const override { return m_named; }
     core_os::Err start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake) override;
-    /// Also the stuck-bus check (D-19), at every wake.
+    /// Also the stuck-bus check (aux_controller/D-19), at every wake.
     void service(int64_t now_us) override;
     void replyChanged(int64_t now_us) override;
 

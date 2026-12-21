@@ -7,7 +7,7 @@
 /// its own. The target supplies a BoardIo for what the seams don't cover.
 /// Pure: the native tests run it against fake seams.
 ///
-/// Its behaviour is the S3 aux's (D-11, a safety rule; ask before changing
+/// Its behaviour is the S3 aux's (aux_controller/D-11, a safety rule; ask before changing
 /// it):
 /// - Open: the seam object (created forced low), a zero write, then the
 ///   force released: the output is off until a nonzero command. A refused

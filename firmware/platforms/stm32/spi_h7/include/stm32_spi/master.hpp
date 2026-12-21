@@ -4,11 +4,11 @@
 #include <cstdint>
 #include <span>
 
-/// STM32 SPI (H7 IP) DMA master with software chip selects (D-164). One
+/// STM32 SPI (H7 IP) DMA master with software chip selects (multi_controller/D-164). One
 /// `Master` owns one unit and its fixed pair of DMA streams.
 ///
 /// Up to `kMaxSlots` slots share the unit, each with its own chip-select
-/// GPIO, SPI mode and DMA buffers (which must lie in `.dma_bss`, D-46).
+/// GPIO, SPI mode and DMA buffers (which must lie in `.dma_bss`, multi_controller/D-46).
 /// `queue()` puts a slot on the unit's FIFO and returns at once; the EOT
 /// interrupt (priority 6) ends a transfer and starts the next queued slot.
 /// `poll()` reads a slot's state. Neither waits nor allocates.
@@ -169,7 +169,7 @@ namespace os {
 int64_t nowUs() noexcept;
 /// Busy-wait at least one period of `sck_hz` (safe in an interrupt).
 void waitSckPeriod(uint32_t sck_hz) noexcept;
-/// True when [p, p + len) lies in `.dma_bss` (D-46).
+/// True when [p, p + len) lies in `.dma_bss` (multi_controller/D-46).
 bool inDmaRegion(const void *p, size_t len) noexcept;
 void sleepTick() noexcept;
 } // namespace os

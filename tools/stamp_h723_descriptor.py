@@ -1,4 +1,4 @@
-"""Complete the DriveLink descriptor in an STM32H723 application binary (D-116).
+"""Complete the DriveLink descriptor in an STM32H723 application binary (multi_controller/D-116).
 
 The app carries a 104-byte format 2 placeholder right after its vector table,
 with the magic, format, MCU, board, capability hash, version and image name

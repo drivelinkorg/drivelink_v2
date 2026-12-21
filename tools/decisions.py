@@ -4,11 +4,12 @@
 The logs are `plans/*/decisions.md` (live) and `docs/decisions/*.md` other than
 README.md (frozen, restored from finished initiatives). A log's initiative is
 its folder or file name. A row is a table row whose first cell is an ID,
-`D-<n>` with an optional letter (`D-0a`); its columns are read by header name
-(Id, Date, Area, Decision), and a table without a Date column takes the date
-from the heading above it. A row is superseded when its text says "superseded by D-<n>",
-partly so when it says "in part", "in the part" or "partly" or names the part
-that went ("*Timer superseded by D-<n> and D-<m>*").
+`D-<n>` with an optional letter after the number; its columns are read by
+header name (Id, Date, Area, Decision), and a table without a Date column takes
+the date from the heading above it. A row is superseded when its text says
+"superseded by D-<n>", partly so when it says "in part", "in the part" or
+"partly" or names the part that went ("*Timer superseded by D-<n> and
+D-<m>*").
 
 Outside `plans/`, a decision is cited by its qualified ID
 `<initiative>/D-<n>` (`multi_controller/D-169`). The citations are read from

@@ -1,5 +1,5 @@
 // The H723's reset reason and crash record, from the loader's handoff block
-// (D-115, D-116).
+// (multi_controller/D-115, multi_controller/D-116).
 
 #include "doctest.h"
 
@@ -119,7 +119,7 @@ TEST_CASE("stm32 diagnostics: a crash from an earlier boot is never reported as 
     CHECK(report.record.kind == p::CrashKind::Reset);
 }
 
-TEST_CASE("stm32 diagnostics: the boot report names the step the loader resumed (D-154)") {
+TEST_CASE("stm32 diagnostics: the boot report names the step the loader resumed (multi_controller/D-154)") {
     auto block = launched(rsr::kPor | rsr::kPin);
     CHECK(bootReportFrom(block, true).loader_resume_phase == 0u);
 

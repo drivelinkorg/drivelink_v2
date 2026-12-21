@@ -14,7 +14,7 @@ from .endpoints import find_port
 
 KNOWN_TAGS = frozenset({'bare', 'aux-pair', 'fixture', 'imu', 'motor', 'servo'})
 # Fixture `RESET_TARGET` ids per bound board (Fixture Protocol v4): the S3 main and aux EN lines and the
-# WeAct H723 NRST (M9c, D-149).
+# WeAct H723 NRST (M9c, multi_controller/D-149).
 FIXTURE_RESET_TARGETS = {'main': 0, 'aux': 1, 'h723': 2}
 H723_FIXTURE_LED_PIN = 26
 H723_FIXTURE_ROLE_PINS = {
@@ -38,8 +38,8 @@ RESERVED_GPIOS = frozenset({19, 20, *range(22, 38), 43, 44})
 HARNESS_V1_SIGNAL_PINS = {'pwm': 39, 'dir': 40, 'servo': 16, 'enc_a': 17, 'enc_b': 18}
 
 
-# `[boards.aux]` keys for the S3 aux beside an F411 aux (D-22). The I2C addresses: the S3 aux's two (its strap)
-# and the F411's four, 0x30 plus its straps PB0 (+1) and PB1 (+2) (D-14), clear of each other and of the F411's
+# `[boards.aux]` keys for the S3 aux beside an F411 aux (aux_controller/D-22). The I2C addresses: the S3 aux's two (its strap)
+# and the F411's four, 0x30 plus its straps PB0 (+1) and PB1 (+2) (aux_controller/D-14), clear of each other and of the F411's
 # ROM bootloader at 0x39 (AN2606).
 PEER_KEYS = frozenset({'peer_console', 'peer_node'})
 S3_I2C_NODES = (0x28, 0x29)
@@ -86,7 +86,7 @@ class AuxBoard:
     images: tuple[str, ...] = ()
     kind: str = 'esp32s3'  # the aux's MCU: the S3 devkit, or an inventory F411 entry (aux_controller 9c)
     board: str | None = None  # `[boards.aux] board`: the F411 entry whose CDC port is the console
-    # With an F411 aux, the S3 aux beside it on the H723's I2C bus (aux_controller 9d, D-22): its console and
+    # With an F411 aux, the S3 aux beside it on the H723's I2C bus (aux_controller 9d, aux_controller/D-22): its console and
     # its I2C address, read only by aux_hil_bench.py --case pair.
     peer_console: PortSpec | None = None
     peer_node: int | None = None
@@ -99,7 +99,7 @@ class Harness:
     roles: dict[str, int] = field(default_factory=dict)
     fixture_roles: dict[str, int] = field(default_factory=dict)
     stm32_unconnected: tuple[str, ...] = ()  # the H723: pin names (`unconnected` and `roles` hold codes)
-    aux_roles: dict[str, int] = field(default_factory=dict)  # the H723's aux harness (M11, D-166), pin codes
+    aux_roles: dict[str, int] = field(default_factory=dict)  # the H723's aux harness (M11, multi_controller/D-166), pin codes
 
 
 @dataclass(frozen=True)
@@ -384,7 +384,7 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
         if wired:
             raise ValueError(f'boards.{main_board.name}.harness.unconnected: {", ".join(wired)} are wired on '
                              'the WeAct board (reserved or board-used), not unconnected')
-        # Bare roles (D-159) name STM32 pins too, each one declared unconnected; they are
+        # Bare roles (multi_controller/D-159) name STM32 pins too, each one declared unconnected; they are
         # held as hwcaps pin codes, so the drive checks compare them like the S3's GPIOs.
         h723_roles = h723_harness.get('roles', {})
         if not isinstance(h723_roles, dict):
@@ -523,7 +523,7 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
         path=inv_path.resolve(),
         sha256=_selected_digest(data, main_board),
         main=main_board,
-        # An F411 aux is wired only to the H723's aux harness (D-12); the S3 main keeps the S3 aux.
+        # An F411 aux is wired only to the H723's aux harness (aux_controller/D-12); the S3 main keeps the S3 aux.
         aux=aux_board if (main_board.kind == 'esp32s3' and aux_board is not None and aux_board.kind == 'esp32s3'
                           or harness.aux_roles) else None,
         harness=harness,
@@ -547,7 +547,7 @@ def _parse_f411_aux(aux_tbl: dict, main_boards: dict[str, MainBoard], images: tu
 
 
 def _parse_aux_peer(aux_tbl: dict) -> tuple[PortSpec | None, int | None]:
-    """`peer_console` and `peer_node` (aux_controller 9d, D-22): the S3 aux on the F411's I2C bus, both or
+    """`peer_console` and `peer_node` (aux_controller 9d, aux_controller/D-22): the S3 aux on the F411's I2C bus, both or
     neither, at one of the S3's own addresses."""
     present = aux_tbl.keys() & PEER_KEYS
     if not present:
@@ -562,7 +562,7 @@ def _parse_aux_peer(aux_tbl: dict) -> tuple[PortSpec | None, int | None]:
 
 
 def _parse_h723_aux_roles(h723_harness: dict, name: str, taken: Iterable[str]) -> dict[str, str]:
-    """`[boards.<h723>.harness.aux_roles]` (M11, D-166): distinct STM32 pins for the aux harness, none of them
+    """`[boards.<h723>.harness.aux_roles]` (M11, multi_controller/D-166): distinct STM32 pins for the aux harness, none of them
     in `unconnected`, `roles` or `fixture_roles` and none the board's own, except the camera header's PB8/PB9."""
     ctx = f'boards.{name}.harness.aux_roles'
     raw = h723_harness.get('aux_roles', {})
@@ -589,7 +589,7 @@ def _parse_h723_aux_roles(h723_harness: dict, name: str, taken: Iterable[str]) -
 
 
 def _parse_h723_fixture(board_table: dict, name: str) -> tuple[int, int] | None:
-    """`[boards.<h723>.fixture]`: the NRST reset target (2) and the Pico GPIO reading PE3 (26), D-149."""
+    """`[boards.<h723>.fixture]`: the NRST reset target (2) and the Pico GPIO reading PE3 (26), multi_controller/D-149."""
     if 'fixture' not in board_table:
         return None
     table = _require_table(board_table, 'fixture', f'boards.{name}')

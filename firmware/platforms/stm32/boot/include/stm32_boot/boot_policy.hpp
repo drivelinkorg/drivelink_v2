@@ -70,7 +70,7 @@ constexpr bool isExternalPinReset(const ResetCause& cause) {
 }
 
 /// How long the loader shows the DFU arming pattern after a pin reset out of
-/// a hold; a second pin reset inside it jumps to ROM DFU (M9c, D-150).
+/// a hold; a second pin reset inside it jumps to ROM DFU (M9c, multi_controller/D-150).
 inline constexpr uint32_t kDfuWindowMs = 500u;
 
 /// Marks that the loader is entering its recovery hold (no valid app, image
@@ -89,7 +89,7 @@ bool openDfuWindow(HandoffBlock& block, const ResetCause& cause);
 void closeDfuWindow(HandoffBlock& block);
 
 /// Records what this boot's update engine resumed: the fw_update::Phase value
-/// (0 for nothing, the low three bits kept) and the 128 KB sector (D-154).
+/// (0 for nothing, the low three bits kept) and the 128 KB sector (multi_controller/D-154).
 void setLoaderResume(HandoffBlock& block, uint8_t phase, uint8_t sector);
 
 struct LoaderResume {

@@ -1,6 +1,6 @@
 // STM32 backend of mod_motor/hardware.hpp over stm32_tim and stm32_gpio.
 // PWM outputs of one timer share it at one frequency; each output's force is
-// its own channel's OCxM, changed with interrupts masked (D-67).
+// its own channel's OCxM, changed with interrupts masked (multi_controller/D-67).
 #include "mod_motor/hardware.hpp"
 
 #include "stm32_gpio/gpio.hpp"

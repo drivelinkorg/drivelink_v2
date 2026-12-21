@@ -110,7 +110,7 @@ struct ItemDesc {
 
 /// The hardware function a pin param serves (its YAML `function` key). The
 /// values equal `drivelink::hwcaps::PinFunction`, which this header can't
-/// include (D-96); a native test checks every value.
+/// include (multi_controller/D-96); a native test checks every value.
 enum class PinFunction : uint8_t {
     None = 0,
     GpioIn = 1,
@@ -137,7 +137,7 @@ inline constexpr uint16_t kNoParam = 0xFFFF;
 /// One pin param's hardware need: the function its pin serves, its group
 /// (pins of one group share one peripheral unit; 0 none), the unit param that
 /// names that unit (directly or through the group), and the sub-unit param
-/// (the S3's LEDC timer, D-70), or `kNoParam`.
+/// (the S3's LEDC timer, multi_controller/D-70), or `kNoParam`.
 struct PinNeed {
     uint16_t param_id;
     PinFunction function;
@@ -156,7 +156,7 @@ struct TypeDesc {
     /// `actuator.*` type, and any type whose YAML sets `emergency_stop`.
     /// Firmware-internal: not on the wire, not in the descriptor hash.
     bool emergency_stop = false;
-    /// One entry per gpio param, for the hardware checker (D-96).
+    /// One entry per gpio param, for the hardware checker (multi_controller/D-96).
     /// Firmware-internal: not on the wire, but in the descriptor hash.
     std::span<const PinNeed> pin_needs{};
     /// The param that sets the type's PWM frequency, or `kNoParam`.
@@ -196,7 +196,7 @@ constexpr bool runsIn(const TypeDesc &type, LoopClass loop)
 inline constexpr uint8_t kNoGpio = 0xFF;
 
 /// The value of a `hw_unit` param that names no unit. It is the default;
-/// layout validation refuses it where a pin needs its unit (D-87).
+/// layout validation refuses it where a pin needs its unit (multi_controller/D-87).
 inline constexpr uint8_t kNoUnit = 0xFF;
 
 /// The value of an unwired `ref` param.

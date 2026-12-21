@@ -22,7 +22,7 @@ void LinkService::initialize(core_os::KvStore &store, const LinkBoot &boot, cons
     m_store = &store;
     m_boot = boot;
     m_expired = false;
-    // A recovery boot (D-170) or a new transport or pin moves the host: the long trial.
+    // A recovery boot (multi_controller/D-170) or a new transport or pin moves the host: the long trial.
     const bool rate_only = !boot.recovery && boot.running.sameWiring(boot.records.confirmed);
     const uint32_t ms = rate_only ? times.baud_ms : times.pins_ms;
     m_deadline_us = now_us + (static_cast<int64_t>(ms) * 1000);

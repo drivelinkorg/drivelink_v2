@@ -242,7 +242,7 @@ report near-miss and semantic copies in a tracking issue and never fail.
   Never edit `tools/dup/baseline.yaml` by hand beyond a group's category and
   fields.
 - The five jscpd skills come from jscpd's own repository, changed for this
-  repo (design D-24). Use `dry-refactoring` to remove a flagged copy,
+  repo (code_duplication/D-24). Use `dry-refactoring` to remove a flagged copy,
   `jscpd` to look at copies yourself, `codebase-refactoring` only when the
   task asks for a wider clean-up, and `compare-codebases` or
   `code-migration` for two implementations or a port. Each one runs jscpd

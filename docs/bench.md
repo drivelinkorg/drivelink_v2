@@ -160,7 +160,7 @@ still require per-run approval. Wired harness approval starts with Phase C
 qualification. During A3 validation, obtain per-run pin approval before
 driving any outputs.
 
-The same standing approval covers the WeAct MiniSTM32H723 (D-55), qualified by
+The same standing approval covers the WeAct MiniSTM32H723 (multi_controller/D-55), qualified by
 two clean bare runs under per-run approval on 2026-12-16 (M10a): the runner may
 drive the STM32 pins its entry declares in `[boards.h723.harness] unconnected`,
 and the `roles` drawn from them, under the same conditions (shared lock held,
@@ -234,7 +234,7 @@ It uses `bench-h723.lock` and `bench-h723-recovery.json`. The default lock
 lives beside the S3 lock. Set `DRIVELINK_H723_BENCH_LOCK` to the same absolute
 path for manual tools and the service when overriding it. The H723 runner
 verifies the CDC identity and updates the app over OTA when the board answers
-with an idle engine, a confirmed app and enough capacity (D-146). It follows
+with an idle engine, a confirmed app and enough capacity (multi_controller/D-146). It follows
 the slot the update lands in and records it in the recovery record. A board
 that refuses the preflight stops the run with nothing written. A board whose
 CDC port does not answer, or whose app reports capacity 0 (an app from before
@@ -573,13 +573,13 @@ target ([target README](../firmware/targets/stm32h723/README.md)):
 - **Programmer & lock:** Set `DRIVELINK_STM32_PROGRAMMER_CLI` (or pass
   `--programmer`) if `stm32.programmer` in the machine config and normal
   detection do not find it. `tools/bench_fw.py h723` holds a separate
-  `bench-h723.lock` so ESP32-S3 HIL runs are not blocked (D-53).
+  `bench-h723.lock` so ESP32-S3 HIL runs are not blocked (multi_controller/D-53).
 - **Target selection:** With a configured H723 inventory, plain
   `bench_fw.py h723` selects its matching ROM DFU serial or checks the
   running board's CDC UID before requesting DFU. An explicit `--port`
   selects the manual ROM DFU route. `--dry-run` checks the programmer
   location and prints the route without opening the port.
-- **Option bytes (D-77):** Read-only check via
+- **Option bytes (multi_controller/D-77):** Read-only check via
   `python tools/bench_fw.py h723 --read-option-bytes`. Never write option bytes
   without explicit user approval. Expected defaults: `RDP=0xAA` (Level 0),
   `TCM_AXI_SHARED=0x0` (64 KB ITCM / 320 KB AXI), `CPU_FREQ_BOOST=0x0`,
@@ -682,13 +682,13 @@ The dedicated HIL fixture is a Raspberry Pi Pico 2 (`RP2350A`,
 [fixture/README.md](../fixture/README.md)), speaking
 [Fixture Protocol v4](../fixture/docs/protocol.md) over USB CDC
 (`1209:0011`, unique 16-hex serial). It is never used as an SWD `debugprobe`
-(D-39).
+(multi_controller/D-39).
 
 - **Flashing & lock:** `python tools/bench_fw.py fixture` builds and flashes
   `fixture/build/drivelink_fixture.uf2` via `picotool` over PICOBOOT USB
   (`2E8A:000F`, bound automatically to `WINUSB` on Windows). It holds its own
   `build/hil/fixture.lock` (`DRIVELINK_FIXTURE_LOCK`), independent of the main
-  S3 `bench.lock` and H723 `bench-h723.lock` (D-53). Pass `--via-port COMx` to
+  S3 `bench.lock` and H723 `bench-h723.lock` (multi_controller/D-53). Pass `--via-port COMx` to
   reboot a running v4 fixture into BOOTSEL via `REBOOT_TO_BOOTSEL`. Supply
   its 16-hex `--serial`; the command verifies that the CDC board matches it.
   To migrate an older v3 or v2 fixture, enter BOOTSEL on the Pico and flash with `--serial`.
@@ -828,18 +828,18 @@ params and build mode first, and restore them at the end.
    and FACTORY_RESET, checking each across a reboot. Then run pinless
    conformance:
    `python host/test/hil/h723_conformance.py --port COMn --out <file>`.
-4. USB-loss DISARM (D-114): stage a mock actuator with `watchdog_ms` set to
+4. USB-loss DISARM (multi_controller/D-114): stage a mock actuator with `watchdog_ms` set to
    `1000` and a command group, close any process holding `COMn` open (so
    Windows PnP does not veto `pnputil /disable-device` with a pending
    reboot), then run `arm` and `pnputil` disable/enable back-to-back (asking
-   first, D-73) so the detach completes inside the command watchdog window.
+   first, multi_controller/D-73) so the detach completes inside the command watchdog window.
    After re-enumeration, STATUS shows disarmed, `last_disarm_reason` Watchdog,
    one `core.UsbLinkLost` record (code 264) and zero `WatchdogTimeout`
    (code 261), with no reset. A watchdog expiry would show `WatchdogTimeout`
    or a reset instead. If Windows sends neither a suspend nor a bus reset,
    stop and ask.
 5. Time: run `host/test/time_smoke.py` idle and under traffic, and keep the
-   raw reports. If it misses its criteria, stop and ask (D-77). Then run
+   raw reports. If it misses its criteria, stop and ask (multi_controller/D-77). Then run
    the CDC smoke (100 pings) and its `--reconnect` variant. Status
    heartbeats and diag events between replies are expected and counted;
    any other unrequested frame fails the run.
@@ -998,7 +998,7 @@ differs), the `fault` and `hang` images, and runs, in order:
   shows 2 blinks and no CDC port appears. Two NRSTs 0.8 s apart, the second
   after the 0.5 s window, leave the loader holding with no ROM DFU device. A
   double NRST (two pulses 0.2 s apart) brings the loader into ROM DFU
-  (D-150) and DFU restores A.
+  (multi_controller/D-150) and DFU restores A.
 - `startup_hold[fault, hang]`: the `fault` or `hang` image over DFU; after
   the third failed start the LED shows 7 blinks (usage fault) or 8
   (watchdog). One NRST shows the window and holds again; for `hang` the
@@ -1030,7 +1030,7 @@ M7 leftovers in the hardware checklist.
 The WeAct H723 runs `bus.spi`, `bus.i2c` and `link.aux` with the S3 aux
 devkit on COM5 ([plan](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m11.md), Session B).
 The board stays unloaded with the motor and driver supply off; hold the shared
-lock. This is a wired harness (D-74): ask before every run that drives pins
+lock. This is a wired harness (multi_controller/D-74): ask before every run that drives pins
 and before every flash, and never write option bytes.
 
 Build the H723 app, the CLI and three aux images, each in its own directory,
@@ -1088,7 +1088,7 @@ reset, press the aux EN button. For `i2c-abort`, hold the button across a
 few transfers. Ask before each run that drives pins.
 
 `closed-loop` and `motor` also run with the H723 main (aux_controller
-Phase 9b, D-10), as on the S3 main: `closed-loop` follows the
+Phase 9b, aux_controller/D-10), as on the S3 main: `closed-loop` follows the
 [Phase 8c disarmed procedure](../plans/hardware-checklist.md#closed-loop-disarmed-follow-up-phase-8c)
 on SPI (10 MHz / 1 kHz) and on I2C at `--i2c-hz 100000` with the
 `i2c_100khz` aux image, at `--stack-bytes 4096` and `3072`; `motor` runs on
@@ -1123,7 +1123,7 @@ verdict. A device-complete baseline awaiting waveform evidence has verdict
 
 ### M11 H723 main with the F411 aux
 
-For aux_controller Phase 9c (D-12) the F411 Black Pill takes the S3 aux's
+For aux_controller Phase 9c (aux_controller/D-12) the F411 Black Pill takes the S3 aux's
 place on the H723's SPI2 harness and its reset line; the S3 aux keeps its
 I2C wires (PB8/PB9) for Phase 9d. The rules of the S3 setup above hold: the
 board unloaded, the motor and driver supply off, the shared lock held, and
@@ -1177,7 +1177,7 @@ port drops and comes back. The script reads the `aux link:`, `aux control:`
 and `aux driver:` lines. The F411's driver line counts `transfers`,
 `nss_falls`, `not_armed`, `rx_overrun`, `dma_err`, `spi_err`, `no_edge` and
 `reply_busy`, and has no `stale_reply`: the F411 swaps the newest reply in
-between exchanges (D-17).
+between exchanges (aux_controller/D-17).
 
 For `closed-loop`, move the motor roles with power off:
 
@@ -1202,8 +1202,8 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case
 ### M11 F411 aux on I2C
 
 For aux_controller Phase 9d the F411 also runs the aux link on I2C2 (PB10
-SCL, PB3 SDA; D-18 to D-22), on the H723's I2C1 lines beside the S3 aux.
-Each link is its own image (D-20): `spi`, `i2c` (400 kHz) and `i2c_100khz`.
+SCL, PB3 SDA; aux_controller/D-18 to aux_controller/D-22), on the H723's I2C1 lines beside the S3 aux.
+Each link is its own image (aux_controller/D-20): `spi`, `i2c` (400 kHz) and `i2c_100khz`.
 The rules above hold: unloaded, supply off, the shared lock, an ask before
 every rewiring, every flash and every run that drives pins.
 
@@ -1252,7 +1252,7 @@ At 100 kHz on the 50 Hz loop, flash `bench_fw.py f411 --image i2c_100khz`
 (aux buses idle) and run `steady` and the four recovery cases with
 `--i2c-hz 100000`; then flash the 400 kHz image again. For each strap
 setting, run `peer` without its malformed part, which waits for Phase 12's
-fixture (D-21); its absent address is the next strap address:
+fixture (aux_controller/D-21); its absent address is the next strap address:
 
 ```powershell
 python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --i2c-hz 100000 --case steady --out build/hil/9d-i2c100-steady
@@ -1262,14 +1262,14 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport i2c --case
 The F411's driver line on I2C counts `requests`, `partial`, `rx_overflow`,
 `rx_overrun`, `bus_release`, `berr`, `arlo`, `ovr`, `resets`,
 `start_fallback` and `reply_busy`. On a clean bus `resets` grows by one per
-exchange (the target resets I2C2 after each of its transfers, D-18) and
+exchange (the target resets I2C2 after each of its transfers, aux_controller/D-18) and
 only `requests` with it; `steady` fails if `partial`, `rx_overflow`,
 `rx_overrun`, `bus_release`, `berr`, `arlo`, `ovr` or `start_fallback`
-grow. `bus_release` counts the 20 ms stuck-bus release (D-19).
+grow. `bus_release` counts the 20 ms stuck-bus release (aux_controller/D-19).
 
 ### M11 two aux on one I2C bus
 
-The `pair` case (D-22) runs the F411 and the S3 aux on the H723's one
+The `pair` case (aux_controller/D-22) runs the F411 and the S3 aux on the H723's one
 `bus.i2c` at 400 kHz on the 100 Hz loop: the F411 at its node with PD10 as
 its reset, the S3 at `peer_node` with none, each with a servo on its own
 unwired pin (F411 PA8, S3 GPIO8). The wiring is the table above with the
@@ -1317,7 +1317,7 @@ A captured mid-reply cut waits for Phase 12's fixture
 
 ### M14 H723 UART host link
 
-The WeAct H723's UART host link (D-169) runs on PD8 TX / PD9 RX (USART3)
+The WeAct H723's UART host link (multi_controller/D-169) runs on PD8 TX / PD9 RX (USART3)
 through the main S3 devkit's CH343 port (COM3) while the fixture holds the
 S3's EN low, so the S3 stays off the line ([plan](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m14.md),
 Part 2). The H723 stays unloaded with the motor and driver supply off; hold the

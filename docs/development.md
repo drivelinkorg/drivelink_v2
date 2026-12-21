@@ -59,7 +59,7 @@ python tools/validate.py --only fw-h723
 python tools/bench_fw.py h723 --start
 ```
 
-**STM32F411 aux target** (`aux_controller/targets/stm32f411`, [README](../aux_controller/targets/stm32f411/README.md)): the WeAct Black Pill aux on the shared STM32 platform (the aux link over SPI2 since Phase 9c, over I2C2 since 9d), built with the same toolchain, CMake and Ninja. The cache variable `DRIVELINK_F411_LINK` picks the image's link (aux_controller D-20): `spi` (the default, in `build/`), `i2c` at 400 kHz (`build/i2c/`) or `i2c_100khz` (`build/i2c-100khz/`); the normal `build/` refuses an I2C link. The `aux-f411` check builds the SPI aux image in `build/`, the IWDG hang image in `build/startup-hang/` and both I2C images. To build by hand, or to flash over ROM USB DFU ([bench](bench.md#stm32f411-aux-black-pill)):
+**STM32F411 aux target** (`aux_controller/targets/stm32f411`, [README](../aux_controller/targets/stm32f411/README.md)): the WeAct Black Pill aux on the shared STM32 platform (the aux link over SPI2 since Phase 9c, over I2C2 since 9d), built with the same toolchain, CMake and Ninja. The cache variable `DRIVELINK_F411_LINK` picks the image's link (aux_controller/D-20): `spi` (the default, in `build/`), `i2c` at 400 kHz (`build/i2c/`) or `i2c_100khz` (`build/i2c-100khz/`); the normal `build/` refuses an I2C link. The `aux-f411` check builds the SPI aux image in `build/`, the IWDG hang image in `build/startup-hang/` and both I2C images. To build by hand, or to flash over ROM USB DFU ([bench](bench.md#stm32f411-aux-black-pill)):
 
 ```powershell
 python tools/validate.py --only aux-f411
@@ -361,7 +361,7 @@ One script holds the list of checks and their commands. CI calls it with `--only
 | `aux-s3` | ESP32-S3 aux builds for SPI, 400 kHz I2C and 100 kHz I2C (`build/spi`, `build/i2c` and `build/i2c_100khz` inside the target), failing on any `warning:` | As `fw-s3` |
 | `fw-s3-package` | Builds and packages each of the three images in turn (generic in `build/`, r8-xip and r2-xip in `build_<image>/`, each XiP sdkconfig started fresh): `idf.py reconfigure build` (the version is read at configure time) failing on any `warning:`, `tools/s3_images.py check`, then `tools/package_fw.py --image <image>`. The packager checks the build's settings against the image, the 4 MB flash size, the app image's embedded version and project name, and the app's size: it fails when the app passes 75 % of the smallest app slot in the build's partition table (0x1F0000 in the 4 MB table), so local and CI runs agree. It then writes `build/firmware/drivelink-firmware-<version>-<name>/` (a merged image for 0x0, the parts at their offsets, the OTA app, the ELF, `flash_args.json` with the image name, `README.txt` naming the image and its boards, `LICENSE.txt`, `NOTICE.txt`, `firmware/targets/esp32s3/notices/THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`) and the same files in `drivelink-firmware-<version>-<name>.zip`, the release asset. `<name>` is the image's release name: `esp32s3`, `esp32s3-r8-xip` or `esp32s3-r2-xip` | As `fw-s3` (esptool comes with ESP-IDF) |
 | `fw-h723` | Configures and builds `firmware/targets/stm32h723` (`drivelink_h723_loader` and `drivelink_h723_app`) with Ninja and `arm-none-eabi-gcc`, failing on any `warning:` | Arm GNU Toolchain `14.3.rel1` (`tools/setup_windows.py arm` / `tools/setup_linux.sh arm`), CMake and Ninja |
-| `fw-h723-package` | Configures (the version is read at configure time) and builds the normal H723 app, then `tools/package_h723.py`: checks the normal-image record, the stamped descriptor's board, version and ELF SHA-256, the loader descriptor's boot ABI against `memory_map.json` and the slot sizes, and writes the development package `build/firmware-h723/drivelink-h723-firmware-<version>/` (loader and app `.bin` and `.elf`, `memory_map.json`, `flash_args.json`, `README.txt`, `LICENSE.txt`, `NOTICE.txt`, the H723 `THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`). Not uploaded or released (shared USB IDs, D-105) | As `fw-h723` |
+| `fw-h723-package` | Configures (the version is read at configure time) and builds the normal H723 app, then `tools/package_h723.py`: checks the normal-image record, the stamped descriptor's board, version and ELF SHA-256, the loader descriptor's boot ABI against `memory_map.json` and the slot sizes, and writes the development package `build/firmware-h723/drivelink-h723-firmware-<version>/` (loader and app `.bin` and `.elf`, `memory_map.json`, `flash_args.json`, `README.txt`, `LICENSE.txt`, `NOTICE.txt`, the H723 `THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`). Not uploaded or released (shared USB IDs, multi_controller/D-105) | As `fw-h723` |
 | `aux-f411` | Configures and builds `aux_controller/targets/stm32f411` (`drivelink_f411_app`, the SPI aux image on the shared runtime and its STM32 adapters, the F4 `module_adapters`, SPI v1 slave and I2C v1 target) in `build/`, then the IWDG hang image (`DRIVELINK_F411_BENCH_STARTUP=hang`) in `build/startup-hang/`, then the I2C images (`DRIVELINK_F411_LINK=i2c`, `i2c_100khz`) in `build/i2c/` and `build/i2c-100khz/`, failing on any `warning:` | As `fw-h723` |
 | `fixture` | Configures and builds `fixture/` (`drivelink_fixture.elf/.bin/.uf2`) with Ninja, `arm-none-eabi-gcc`, and Pico SDK `2.2.0`, failing on any `warning:` | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico` / `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
 
@@ -519,7 +519,7 @@ physical gate and the recovery procedure are in [bench.md](bench.md#hil-runner-a
 ## Duplication gate (`tools/dup.py`)
 
 [jscpd](https://github.com/kucherenko/jscpd) 5.4.4 finds copied code at 50
-tokens and 5 lines or more (D-22). `tools/dup.py` joins its pairs into copy
+tokens and 5 lines or more (code_duplication/D-22). `tools/dup.py` joins its pairs into copy
 groups, tags every place with its component (`tools/dup/components.yaml`)
 and compares the groups with `tools/dup/baseline.yaml`, one entry per group.
 The matching rules, the report files and the baseline format are in
@@ -595,7 +595,7 @@ The two report levels run on a schedule and never fail on a copy:
 | `nightly` | near-miss copies: functions with a similar syntax tree (similarity 0.8, 50 tokens or more) | every day at 01:23 | 15 min |
 | `deep` | semantic copies (functions an embedding model finds alike: 0.6 across languages, 0.825 within one), a priority score per group, and the trend over the last 30 commits | Sundays at 02:47 | 120 min |
 
-The presets are D-29 ([tools/dup/README.md](../tools/dup/README.md#near-miss-and-semantic-copies)).
+The presets are code_duplication/D-29 ([tools/dup/README.md](../tools/dup/README.md#near-miss-and-semantic-copies)).
 Each run writes its job summary and uploads its reports as `dup-nightly` or
 `dup-deep`. A pull request that changes `tools/dup.py`, `tools/dup/jscpd.json`,
 `tools/dup/components.yaml`, its tests or the workflow runs both levels, and
@@ -614,7 +614,7 @@ comment locally from the level's `dup-report.json`.
 [design §11](../plans/code_duplication/design.md#11-reductions-d-16-d-17)
 and lists the highest, with their reasons, in its summary and the issue.
 One signal counts the commits that changed two or more of a group's copies
-(`git log -L` on each copy's lines, D-30); it needs full history, so the
+(`git log -L` on each copy's lines, code_duplication/D-30); it needs full history, so the
 deep job checks it out, and locally a shallow clone gives no counts. The
 critical areas are `critical` in `tools/dup/components.yaml`.
 

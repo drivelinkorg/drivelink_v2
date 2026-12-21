@@ -1,5 +1,5 @@
 // The runtime's SeamHal against fake seam backends and a fake BoardIo: the
-// S3 aux's open, close, pin-release and write behaviour (D-11).
+// S3 aux's open, close, pin-release and write behaviour (aux_controller/D-11).
 
 #include <cstdint>
 #include <string>

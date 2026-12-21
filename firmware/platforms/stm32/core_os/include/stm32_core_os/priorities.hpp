@@ -1,6 +1,6 @@
 #pragma once
 
-// The H723's FreeRTOS task priorities (D-119). Loops take 1..20 one to one,
+// The H723's FreeRTOS task priorities (multi_controller/D-119). Loops take 1..20 one to one,
 // as the loop `priority` param allows; the infrastructure sits above them and
 // the setup and service tasks below most of them.
 

@@ -1,4 +1,4 @@
-// ESP-IDF hooks of the shared diag backend (D-118).
+// ESP-IDF hooks of the shared diag backend (multi_controller/D-118).
 
 #include "diag_platform.hpp"
 

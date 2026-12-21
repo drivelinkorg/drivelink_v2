@@ -419,7 +419,7 @@ def git(root, *args):
 
 
 class CochangeTest(unittest.TestCase):
-    """The deep level's co-change counts (D-30) from a real git history."""
+    """The deep level's co-change counts (code_duplication/D-30) from a real git history."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -473,7 +473,7 @@ def place(path, start=1, end=10):
 
 
 class ScoreTest(unittest.TestCase):
-    """The deep level's priority score (design §11, D-31)."""
+    """The deep level's priority score (design §11, code_duplication/D-31)."""
 
     CRITICAL = ('protocol/', 'firmware/components/link/')
 

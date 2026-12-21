@@ -327,7 +327,7 @@ Status Core::boot(BootPlan plan)
     }
 
     if (!cfg.complete) {
-        // The board's factory layout (D-89). A build with fewer loops than the
+        // The board's factory layout (multi_controller/D-89). A build with fewer loops than the
         // board lists keeps the first ones, and the modules that run in them.
         static_assert(drivelink::hwcaps::kNoLoop == kNoLoop);
         std::bitset<256> kept_loops;

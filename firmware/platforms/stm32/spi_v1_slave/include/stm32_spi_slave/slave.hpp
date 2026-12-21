@@ -12,7 +12,7 @@
 /// An SPI slave on the STM32 "v1" SPI IP with the F2/F4/F7 DMA streams
 /// (README.md): double-buffered DMA, hardware NSS, and the peripheral and
 /// both streams reset at every rising NSS edge and whenever a newer reply is
-/// committed between exchanges (aux_controller D-17).
+/// committed between exchanges (aux_controller/D-17).
 /// Knows nothing of the aux link: the caller gives it reply bytes and takes
 /// received frames.
 namespace stm32_spi_slave {

@@ -27,7 +27,7 @@ set(core_sources
 )
 
 # CoreLink is shared FreeRTOS code; each platform supplies the hooks in
-# core_link_platform.hpp and its core_link_platform_config.hpp (D-118).
+# core_link_platform.hpp and its core_link_platform_config.hpp (multi_controller/D-118).
 set(core_freertos_sources "backend/freertos/src/core_link.cpp")
 
 if(ESP_PLATFORM)
@@ -46,7 +46,7 @@ else()
     target_compile_features(drivelink_core PUBLIC cxx_std_23)
     # A FreeRTOS target outside IDF (the H723) adds CoreLink. It links link,
     # diag and rtos_util, and supplies the hooks and
-    # core_link_platform_config.hpp (D-118).
+    # core_link_platform_config.hpp (multi_controller/D-118).
     if(DRIVELINK_CORE_FREERTOS)
         target_sources(drivelink_core PRIVATE ${core_freertos_sources})
         target_include_directories(drivelink_core PUBLIC "backend/freertos/include")

@@ -48,7 +48,7 @@ import time
 from bench import Device, is_vdev, preflight, preserve_layout, sustained, wait_until, wait_watchdog
 
 PID, MOCK_ACT, MOCK_FB, PWM_DIR, QUAD = 0x20, 112, 113, 0x21, 0x22
-PWM_DIR_UNIT, QUAD_UNIT = 6, 9  # the MCPWM and PCNT unit params (D-87)
+PWM_DIR_UNIT, QUAD_UNIT = 6, 9  # the MCPWM and PCNT unit params (multi_controller/D-87)
 RESULT_INVALID_ARGUMENT, DETAIL_INVALID_UNIT, DETAIL_UNIT_BUSY = 1, 68, 72
 MOCK_MOTOR_LAYOUT = ((MOCK_ACT, 'motor_smoke'), (MOCK_FB, 'encoder_smoke'), (PID, 'pid_smoke'))
 REAL_MOTOR_LAYOUT = ((PWM_DIR, 'motor_real'), (QUAD, 'encoder_real'), (PID, 'pid_real'))
@@ -443,7 +443,7 @@ def run_motor(cli, io, a, pid, bounded):
 
 def pool_check(cli, a, *, pins=POOL_PINS):
     """Encoders on PCNT units 0..3 and actuators on MCPWM units 0..5 start; a unit past
-    those and a taken unit are refused at SET, before any start (D-87).
+    those and a taken unit are refused at SET, before any start (multi_controller/D-87).
 
     The real modules of the main run are removed by then, so every pool pin
     is free (7 actuators need 14 of them).

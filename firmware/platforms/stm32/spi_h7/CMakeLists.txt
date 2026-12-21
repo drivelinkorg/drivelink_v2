@@ -1,4 +1,4 @@
-# STM32 SPI (H7 IP) DMA master (D-164). The divider math builds everywhere;
+# STM32 SPI (H7 IP) DMA master (multi_controller/D-164). The divider math builds everywhere;
 # the driver needs CMSIS, the GPIO helper, the MCU line's unit table (the
 # target names it in DRIVELINK_STM32_SPI_UNITS, for the H723
 # src/spi_units_h72x.cpp) and, in DRIVELINK_STM32_SPI_RTOS, a library that

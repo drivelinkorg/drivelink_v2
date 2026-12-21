@@ -1,4 +1,4 @@
-// The STM32 slaves' buffer ownership (slave_buffers, D-17, D-18): the TX buffer
+// The STM32 slaves' buffer ownership (slave_buffers, aux_controller/D-17, aux_controller/D-18): the TX buffer
 // in flight is never written, the newest reply goes out next, a frame the
 // task hasn't taken is replaced and counted.
 #include "doctest.h"

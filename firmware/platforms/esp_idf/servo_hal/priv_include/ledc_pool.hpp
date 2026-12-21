@@ -23,7 +23,7 @@ struct LedcChannel {
 ///
 /// Setup/teardown paths are guarded by a FreeRTOS mutex; never acquired on
 /// real-time paths (`writeDuty()` / `stop()`). The layout names each servo's
-/// channel and timer (D-87, D-70): a channel is an owned slot, and a timer is
+/// channel and timer (multi_controller/D-87, multi_controller/D-70): a channel is an owned slot, and a timer is
 /// shared, reference-counted, by the channels that name it at its frequency.
 /// The pool passes both indices to IDF as they are.
 class LedcPool {

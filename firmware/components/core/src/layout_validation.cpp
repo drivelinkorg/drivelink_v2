@@ -39,7 +39,7 @@ Status invalid(Detail detail)
     return Status::fail(Result::InvalidArgument, detail);
 }
 
-/// The validation detail of a checker conflict (D-91).
+/// The validation detail of a checker conflict (multi_controller/D-91).
 Status conflictStatus(drivelink::hwcaps::ConflictKind kind)
 {
     using K = drivelink::hwcaps::ConflictKind;
@@ -65,7 +65,7 @@ Status conflictStatus(drivelink::hwcaps::ConflictKind kind)
     return invalid(Detail::BadValue);
 }
 
-/// Entry `e`'s pins and units (its type's pin needs, D-96) through the checker,
+/// Entry `e`'s pins and units (its type's pin needs, multi_controller/D-96) through the checker,
 /// against the board, the closed pins and the entries committed before it.
 /// On success the claims stay pending in the checker until the entry passes.
 Status checkHardware(const LayoutEntry &e, uint8_t caller, const ValidationConfig &config)
@@ -219,8 +219,8 @@ size_t validateLayout(std::span<const LayoutEntry> entries, const ValidationConf
     drivelink::hwcaps::CheckOptions opts;
     opts.extra_reserved_pins = config.closed_pins;
     opts.closed_groups = config.closed_pin_groups;
-    opts.enforce_unsafe_at_reset = true; // on every board (D-93)
-    opts.require_explicit_units = true;  // the device never picks a unit (D-87)
+    opts.enforce_unsafe_at_reset = true; // on every board (multi_controller/D-93)
+    opts.require_explicit_units = true;  // the device never picks a unit (multi_controller/D-87)
     config.checker->reset(*config.board, opts);
     size_t loops = 0, modules = 0;
 

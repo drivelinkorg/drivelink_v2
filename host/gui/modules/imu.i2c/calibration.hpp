@@ -35,7 +35,7 @@ inline constexpr double kNoSample=4294967295.0;
 // arrived (the sequence keeps watching).
 inline constexpr qint64 kConfirmMs=3000;
 
-// ---- The model (imu_i2c D-20, D-29) -------------------------------------------------
+// ---- The model (imu_i2c/D-20, imu_i2c/D-29) -------------------------------------------------
 
 // The calibration on this panel is the BNO055's. imu.i2c's `model` param
 // names the sensor; imu.mock has no such param and the BNO055 contract.

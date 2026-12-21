@@ -186,7 +186,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0xBB784796",
+    "descriptorHash": "0xEDFA485E",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -1002,7 +1002,7 @@
         "retired": false,
         "arg0": "the namespace, type id << 8 | instance id (0xFFFF for the layout namespace `core`, 0xFFFE for the link namespace `link`)",
         "arg1": "operation (1 write a blob, 2 erase a namespace)",
-        "description": "An NVS write or erase failed during SAVE, FACTORY_RESET or LINK_CONFIRM. A failed SAVE answers Fault and leaves the previous generation intact. esp_err gives the reason."
+        "description": "An NVS write or erase failed during SAVE, FACTORY_RESET or LINK_CONFIRM. A failed SAVE answers Fault and leaves the previous generation intact. esp_err gives the reason. It is an esp_err_t on the ESP32-S3. On the H723 it is a littlefs error, or -(100 + 16 × operation + NOR result) when a NOR operation failed (operation 1 read, 2 program, 3 erase, 4 verify, as the STM32 core_os README describes)."
       },
       {
         "source": "core",
@@ -1036,7 +1036,7 @@
         "retired": false,
         "arg0": "what happened (1 the partition was full or from a newer NVS version, so it was erased and re-initialised and the stored configuration is lost; 2 NVS could not be initialised and nothing will be saved)",
         "arg1": "unused",
-        "description": "Reported by main at boot. esp_err is the error that nvs_flash_init returned (stage 1) or the final error (stage 2)."
+        "description": "Reported by main at boot. esp_err is the error that nvs_flash_init returned (stage 1) or the final error (stage 2). On the H723 it is the KV store's error, coded as for NvsWriteFailed (operation 0 is the NOR probe)."
       },
       {
         "source": "motor_manager",
@@ -1784,7 +1784,7 @@
         "retired": false,
         "arg0": "glitch_ns asked",
         "arg1": "the filter applied, ns",
-        "description": "Reported once at start: the counter's longest input filter is shorter than glitch_ns (an STM32 timer's filter always rejects at most about 3.73 us at 240 MHz, D-156). The instance starts with that filter; pulses between the two lengths are counted."
+        "description": "Reported once at start: the counter's longest input filter is shorter than glitch_ns (an STM32 timer's filter always rejects at most about 3.73 us at 240 MHz, multi_controller/D-156). The instance starts with that filter; pulses between the two lengths are counted."
       },
       {
         "source": "core",
@@ -1835,7 +1835,7 @@
         "retired": false,
         "arg0": "1 install, 2 rollback",
         "arg1": "(journal phase << 8) | 128 KB sector the loader resumed at (phase 2 backup, 3 program, 5 rollback)",
-        "description": "Reported once at boot: the H723 loader found an install or rollback unfinished in its journal and finished it before this boot (D-154). Usually a reset or power cut during the copy or its final checks; also after a finished install whose Trial record the loader failed to write twice, which shows as phase 3 with the sector past the image."
+        "description": "Reported once at boot: the H723 loader found an install or rollback unfinished in its journal and finished it before this boot (multi_controller/D-154). Usually a reset or power cut during the copy or its final checks; also after a finished install whose Trial record the loader failed to write twice, which shows as phase 3 with the sector past the image."
       },
       {
         "source": "imu_i2c",

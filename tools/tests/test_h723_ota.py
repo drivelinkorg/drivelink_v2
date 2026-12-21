@@ -1,4 +1,4 @@
-"""Hardware-free checks of the H723 OTA writer and its DFU fallback (D-146)."""
+"""Hardware-free checks of the H723 OTA writer and its DFU fallback (multi_controller/D-146)."""
 import hashlib
 import io
 from pathlib import Path

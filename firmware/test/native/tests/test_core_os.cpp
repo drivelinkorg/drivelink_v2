@@ -436,7 +436,7 @@ TEST_CASE("Fixed RTOS queue: the storage precondition")
     CHECK_FALSE(rtos_util::queueStorageFits(10, 4));
 }
 
-// The hardware seams' open (code duplication X4, D-46).
+// The hardware seams' open (code duplication X4, code_duplication/D-46).
 TEST_CASE("core_os openOrNull: hands the object out only when its setup succeeds")
 {
     struct Device {

@@ -2,14 +2,14 @@
 # (PB10 SCL, PB3 SDA). Checked against WeAct's schematic
 # (WeActStudio.MiniSTM32F4x1, `Hardware/`). Both F411 aux boards keep both
 # buses' pins (I2C2 here, SPI2 on PB12-PB15 in the SPI build), the driver enable (PA10) and the address
-# straps (PB0/PB1) out of the module pins (D-14), so one board can be
+# straps (PB0/PB1) out of the module pins (aux_controller/D-14), so one board can be
 # reflashed to switch. The aux firmware uses this table for CONFIGURE and
 # publishes its ID and hash in HELLO.
 #
 # Reserved: the crystals, USB, SWD, the LED (PC13, lit low), the key (PA0)
 # and BOOT1 (PB2, 10 kOhm to GND). PA15 (JTDI) and PB4 (NJTRST) are pulled
 # up at reset (RM0383 GPIO reset values), so outputs there are flagged;
-# PB3 (JTDO) floats in AF0. The address is 0x30 plus the straps (D-14).
+# PB3 (JTDO) floats in AF0. The address is 0x30 plus the straps (aux_controller/D-14).
 # Regenerate after editing:
 #   python tools/hwcaps/gen.py
 
@@ -41,7 +41,7 @@ pins:
   PC13: {flags: [reserved], label: LED}
   PA0: {flags: [reserved], label: KEY}
   PB2: {flags: [reserved], label: BOOT1}
-  # Driver enable and address straps (D-14).
+  # Driver enable and address straps (aux_controller/D-14).
   PA10: {flags: [reserved], label: DRIVER_EN}
   PB0: {flags: [reserved], label: I2C_ADDR_STRAP0}
   PB1: {flags: [reserved], label: I2C_ADDR_STRAP1}

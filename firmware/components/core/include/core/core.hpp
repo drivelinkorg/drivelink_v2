@@ -169,10 +169,10 @@ public:
 
     Status runAction(Ref ref, const ActionArgs &args, ActionOut &out);
     /// ARM, if `origin` (the command's link connection) is still open at the
-    /// commit (D-114).
+    /// commit (multi_controller/D-114).
     Status arm(const ConnectionGuard &origin = {});
     /// True when it disarmed an armed core. Lock-free: any context, a
-    /// transport's loss interrupt included (D-114).
+    /// transport's loss interrupt included (multi_controller/D-114).
     bool disarm(DisarmReason reason = DisarmReason::Explicit) { return m_arm.disarm(reason); }
     Status acknowledgeFault(const ConnectionGuard &origin = {});
     ArmStatus armStatus() const { return m_arm.status(); }
@@ -270,7 +270,7 @@ private:
     TestgenService m_testgen;
     OtaService m_ota;
     SourceService m_sources;
-    /// The layout checker's workspace (D-88, about 2.3 KB), allocated here so no
+    /// The layout checker's workspace (multi_controller/D-88, about 2.3 KB), allocated here so no
     /// task stack holds it; boot and the config task use it in turn.
     std::unique_ptr<drivelink::hwcaps::LayoutChecker> m_checker;
     PendingLayout m_pending;

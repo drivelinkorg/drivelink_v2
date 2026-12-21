@@ -166,7 +166,7 @@ private:
     uint8_t m_miso = core::defs::kNoGpio;
     uint8_t m_boot0_pin = core::defs::kNoGpio;
     uint8_t m_mode = 0;
-    uint8_t m_unit = core::defs::kNoUnit; ///< the SPI host (D-87), validated by the core
+    uint8_t m_unit = core::defs::kNoUnit; ///< the SPI host (multi_controller/D-87), validated by the core
 };
 
 core::Instance *make(const core::InstanceConfig &) { return new SpiBus(); }

@@ -1,4 +1,4 @@
-// The STM32 I2C v1 target (i2c_v1_slave, aux_controller D-18, D-19) on a
+// The STM32 I2C v1 target (i2c_v1_slave, aux_controller/D-18, aux_controller/D-19) on a
 // register model (tests/stm32_i2c_v1_shim) acting as the peripheral and a
 // master on its bus, with the GPIO helper on the F4 layout
 // (tests/stm32_f4_shim): the open, the configured registers, a write then
@@ -408,7 +408,7 @@ TEST_CASE("i2c slave first reply: the configured registers")
     CHECK(m.fltr == kDigitalFilter);
     CHECK((m.fltr & kFltrAnoff) == 0U); // the analog filter stays on
     CHECK(m.cr1 == (kCr1Pe | kCr1Ack));
-    CHECK((m.cr1 & (kCr1Nostretch | kCr1Engc)) == 0U); // D-18: stretching on, no general call
+    CHECK((m.cr1 & (kCr1Nostretch | kCr1Engc)) == 0U); // aux_controller/D-18: stretching on, no general call
     CHECK(m.swrst == 0U);
     CHECK(fx.count(Counter::Resets) == 0U);
     // The filter is written before PE (RM0383 §18.6.10).

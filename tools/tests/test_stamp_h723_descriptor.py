@@ -1,4 +1,4 @@
-"""Hardware-free checks of the H723 app descriptor stamper (D-116)."""
+"""Hardware-free checks of the H723 app descriptor stamper (multi_controller/D-116)."""
 import hashlib
 from pathlib import Path
 import struct

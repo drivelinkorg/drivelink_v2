@@ -225,7 +225,7 @@ private slots:
         QCOMPARE(utcText(QDateTime(QDate(2026,1,2),QTime(3,4,5),QTimeZone::UTC)),QString("2026-01-02T03:04:05Z"));
     }
 
-    // The model (imu_i2c D-20, D-29): which content the panel shows, and the
+    // The model (imu_i2c/D-20, imu_i2c/D-29): which content the panel shows, and the
     // file's type and model on import.
     void calibrationModel() {
         using namespace imu_calibration;

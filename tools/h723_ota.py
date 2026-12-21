@@ -1,9 +1,9 @@
-"""Update a running WeAct MiniSTM32H723 app over OTA, with ROM DFU as the fallback (D-146).
+"""Update a running WeAct MiniSTM32H723 app over OTA, with ROM DFU as the fallback (multi_controller/D-146).
 
 `ota_update` uploads a checked app image through `drivelink-cli ota-upload`,
 which reboots the board and confirms the new image, then verifies that the
 board runs it, confirmed, and returns the new logical slot (the loader flips
-the generation bit on every finished install, D-140).
+the generation bit on every finished install, multi_controller/D-140).
 
 It refuses to start when the board cannot take an update:
 

@@ -1,7 +1,7 @@
-// The H723 app's entry point. Startup order (D-114, D-117): diag, the K1
-// recovery gesture (D-170), the crash counter (safe mode), littlefs and what
+// The H723 app's entry point. Startup order (multi_controller/D-114, multi_controller/D-117): diag, the K1
+// recovery gesture (multi_controller/D-170), the crash counter (safe mode), littlefs and what
 // it holds, the host link this boot runs (USB with its loss hook, or a UART;
-// D-169), the core (CoreConfig, construct, boot, start) and its CoreLink, then
+// multi_controller/D-169), the core (CoreConfig, construct, boot, start) and its CoreLink, then
 // the diag Reporter. Startup health is committed only after all of them. A
 // core that fails to start is reported (core.InitFailed) and left out; the
 // link, diag and the K1 DFU hold keep working.
@@ -68,7 +68,7 @@
 
 extern "C" {
 
-// FreeRTOS heap placed explicitly in AXI SRAM rather than DTCM .bss (D-85 / M7 DMA readiness).
+// FreeRTOS heap placed explicitly in AXI SRAM rather than DTCM .bss (multi_controller/D-85 / M7 DMA readiness).
 alignas(8) uint8_t ucHeap[configTOTAL_HEAP_SIZE] DRIVELINK_AXISRAM_BSS;
 
 void vApplicationStackOverflowHook(TaskHandle_t /*xTask*/, char* /*pcTaskName*/) {
@@ -87,7 +87,7 @@ void vApplicationMallocFailedHook(void) {
 
 namespace {
 
-// The capture ring: its own AXI SRAM region beside the heap (D-120).
+// The capture ring: its own AXI SRAM region beside the heap (multi_controller/D-120).
 constexpr size_t kCaptureRingBytes = 64u * 1024u;
 alignas(8) uint8_t g_capture_ring[kCaptureRingBytes] DRIVELINK_AXISRAM_BSS;
 
@@ -110,7 +110,7 @@ constexpr uint32_t kDfuHoldMs = 2000u;
 volatile uint32_t g_clock_fail_ticks_ms = 0u;
 
 /// Read this boot's handoff: the LED code, the reset reason and crash record
-/// (D-115), and publish this image's ELF SHA so a crash names it (D-116).
+/// (multi_controller/D-115), and publish this image's ELF SHA so a crash names it (multi_controller/D-116).
 /// Configures core_os before anything uses it.
 stm32_boot::LedCode prepareBoot() noexcept {
     namespace mem = target_stm32h723::mem;
@@ -258,7 +258,7 @@ bool armWatchdogTest(stm32_boot::LedCode& led, uint32_t marker, const stm32_boot
 #endif
 
 // Read over JTAG. Task stacks and the heap are on the link: GET_TASK_STATS
-// (D-115, D-123).
+// (multi_controller/D-115, multi_controller/D-123).
 struct RuntimeStats {
     uint32_t idle_stack;
     uint32_t tim5_max_overflow_latency_us;
@@ -293,7 +293,7 @@ public:
     }
 
 private:
-    /// The USB loss hook (D-114), from the USB interrupt or service task. The
+    /// The USB loss hook (multi_controller/D-114), from the USB interrupt or service task. The
     /// lifecycle has already closed the lost connection, so no queued command
     /// of it runs; this disarms whatever armed through it. Lock-free.
     static void onUsbLoss(void* ctx, uint32_t /*lost_connection*/, stm32_usb::LossReason /*reason*/,
@@ -335,7 +335,7 @@ core_os::KvStore& kvStore() {
 
 /// Build, boot and start the core, then its CoreLink. The loss hook is
 /// already registered, so the core is published to it before CoreLink can
-/// accept an ARM (D-114). Failure keeps the startup guard pending.
+/// accept an ARM (multi_controller/D-114). Failure keeps the startup guard pending.
 bool AppRuntime::startCore(core::BootPlan plan) {
     m_core_obj = core::startCore(std::move(plan), target_stm32h723::coreConfig(), module_catalog::kModuleTypes,
                                  {.invalid_argument = kErrInvalidArgument, .invalid_state = kErrInvalidState});
@@ -351,10 +351,10 @@ bool AppRuntime::startCore(core::BootPlan plan) {
     return true;
 }
 
-/// Open this boot's host link (D-169): a trial, else the confirmed link, else
+/// Open this boot's host link (multi_controller/D-169): a trial, else the confirmed link, else
 /// the board's factory USB link, with `core.LinkReverted` for each one that
 /// failed (`core::fallBackLink()`). USB starts only when it is the link, with
-/// the loss hook registered before the core exists (D-114).
+/// the loss hook registered before the core exists (multi_controller/D-114).
 std::unique_ptr<drivelink::link::ByteTransport> AppRuntime::openTransport(core::LinkBoot& link) {
     for (;;) {
         const core::LinkSettings& running = link.running;
@@ -370,7 +370,7 @@ std::unique_ptr<drivelink::link::ByteTransport> AppRuntime::openTransport(core::
     }
 }
 
-/// K1 down at reset (D-170): let go within kShortPressMaxMs, it asks for the
+/// K1 down at reset (multi_controller/D-170): let go within kShortPressMaxMs, it asks for the
 /// recovery boot, a trial of the factory USB link; held to kDfuHoldMs, it is
 /// the ROM DFU request as ever. Runs before anything a saved setting decides.
 bool recoveryKeyAtReset(stm32_core_os::Participant main_watch) {
@@ -410,7 +410,7 @@ void AppRuntime::run() {
     // First, so that anything below can report.
     diag::init();
     const bool recovery = recoveryKeyAtReset(main_watch);
-    // The loader finished an install or rollback that a reset had cut short (D-154).
+    // The loader finished an install or rollback that a reset had cut short (multi_controller/D-154).
     if (const auto& boot = os::bootReport(); boot.loader_resume_phase != 0u) {
         const bool rollback = boot.loader_resume_phase == static_cast<uint8_t>(fw_update::Phase::Rollback);
         DIAG_WARN(diag::codes::core::kOtaLoaderResumed, 0, rollback ? kOtaResumedRollback : kOtaResumedInstall,
@@ -561,7 +561,7 @@ void AppRuntime::run() {
         link_progress = current_link;
         usb_progress = usb_diag.progress;
         timer_progress = current_timer;
-        // One record per loss that disarmed an armed core (D-114).
+        // One record per loss that disarmed an armed core (multi_controller/D-114).
         if (m_pending_usb_losses.load(std::memory_order_relaxed) != 0 &&
             diag::tryReport(diag::codes::core::kUsbLinkLost, 0, 0, 0)) {
             m_pending_usb_losses.fetch_sub(1, std::memory_order_relaxed);

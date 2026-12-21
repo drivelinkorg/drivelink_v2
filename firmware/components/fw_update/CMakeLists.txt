@@ -1,4 +1,4 @@
-# Pure C++20 update library (D-42, D-142): the boot-state journal, image checks
+# Pure C++20 update library (multi_controller/D-42, multi_controller/D-142): the boot-state journal, image checks
 # and the install and rollback engine. No platform, RTOS or HAL dependency.
 # The H723 loader and app use it; the aux F411 bootloader can too.
 set(DRIVELINK_FW_UPDATE_SOURCES

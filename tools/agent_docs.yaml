@@ -1,11 +1,11 @@
 # The data of tools/agent_docs.py: what the `docs` check treats as agent docs,
 # which records are frozen, and which directories are components that need a
-# README (plans/handbook/design.md §10, decisions D-19 and D-22 to D-28).
+# README (plans/handbook/design.md §10, handbook/D-19 and handbook/D-22 to handbook/D-28).
 
-# The hand-written index of the agent docs (D-26).
+# The hand-written index of the agent docs (handbook/D-26).
 index: docs/README.md
 
-# Markdown that is not an agent doc: the human guide (D-14), third-party
+# Markdown that is not an agent doc: the human guide (handbook/D-14), third-party
 # files inside vendored libraries and test data. Every CLAUDE.md is an agent doc wherever it
 # is, guide/ included.
 not_agent_docs:
@@ -14,14 +14,14 @@ not_agent_docs:
   - 'tools/tests/**/data/**'
 
 # Frozen records: their links are not checked, because they never change
-# (D-23). They still need an index entry, through their folder.
+# (handbook/D-23). They still need an index entry, through their folder.
 frozen:
   - 'plans/*/handoffs.md'
   - 'plans/*/phase-*.md'
   - 'docs/decisions/*.md'
 
 # Component directories: each match of a pattern (at the pattern's own depth)
-# needs a README.md, unless it is exempt or pending (D-25).
+# needs a README.md, unless it is exempt or pending (handbook/D-25).
 components:
   - 'firmware/components/*'
   - 'firmware/platforms/*'
@@ -55,7 +55,7 @@ exempt:
   tools/tests: the tests of the tools
 
 # Components without a README yet: each entry names the cleanup phase of the
-# handbook initiative that writes it and removes the entry (D-25).
+# handbook initiative that writes it and removes the entry (handbook/D-25).
 pending:
   firmware/platforms/esp_idf: E6a
   firmware/platforms/esp_idf/core: E6a

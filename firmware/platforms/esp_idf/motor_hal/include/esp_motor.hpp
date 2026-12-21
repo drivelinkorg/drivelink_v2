@@ -14,7 +14,7 @@ struct McpwmChannel;
 /// Motor control class for PWM+DIR type DC motor drivers.
 ///
 /// Each Motor instance takes the MCPWM unit its caller names (0..5 on the
-/// ESP32-S3, three per group; D-87) and that unit's operator of its own, with
+/// ESP32-S3, three per group; multi_controller/D-87) and that unit's operator of its own, with
 /// one comparator and one generator. The two generators of an
 /// operator share one force register, updated read-modify-write, so sharing
 /// it would let one motor's releaseForce() undo another's forceLow(). It also

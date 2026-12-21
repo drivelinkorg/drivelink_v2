@@ -1,4 +1,4 @@
-# STM32 TIM driver (D-6). The pure math builds everywhere; the driver needs
+# STM32 TIM driver (multi_controller/D-6). The pure math builds everywhere; the driver needs
 # CMSIS and the MCU line's unit table, which the target names in
 # DRIVELINK_STM32_TIM_UNITS (for the H723: src/tim_units_h72x.cpp).
 add_library(drivelink_stm32_tim_math STATIC src/tim_math.cpp)

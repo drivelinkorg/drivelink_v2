@@ -564,7 +564,7 @@ class AffectedTest(unittest.TestCase):
         self.assertFalse(any(plain['jobs'].values()))
 
     def test_checks_that_read_a_generator_also_read_its_shared_driver(self):
-        # tools/gen and tools/hwcaps import tools/genlib (D-42).
+        # tools/gen and tools/hwcaps import tools/genlib (code_duplication/D-42).
         for check in checks.CHECKS:
             inputs = check.inputs or ()
             if 'tools/gen' in inputs or 'tools/hwcaps' in inputs:

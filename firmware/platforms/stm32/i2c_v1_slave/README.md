@@ -2,8 +2,8 @@
 
 `stm32_i2c_slave` runs the older STM32 I2C IP (the F1/F2/F4/L1 "v1" I2C:
 CR1, CR2, OAR1, DR, SR1, SR2) as an interrupt-driven 7-bit target (slave).
-The F411 aux runs its I2C link on it (I2C2 on PB10/PB3, aux_controller
-D-18, D-19); the H7's I2C is another IP ([`i2c_v2/`](../i2c_v2/README.md)).
+The F411 aux runs its I2C link on it (I2C2 on PB10/PB3,
+aux_controller/D-18, aux_controller/D-19); the H7's I2C is another IP ([`i2c_v2/`](../i2c_v2/README.md)).
 It knows nothing of the aux link: the caller gives it reply bytes and takes
 received requests.
 
@@ -33,7 +33,7 @@ The master writes the request, repeats START and reads the reply.
   for Fast mode) and the event, buffer and error interrupt enables; OAR1 the
   7-bit address (with bit 14 set, as RM0383 asks); FLTR the analog filter
   and a digital filter of 3 APB clocks; CR1 PE, then ACK. Clock stretching
-  stays on (NOSTRETCH=0, D-18, which is also the workaround of ES0287
+  stays on (NOSTRETCH=0, aux_controller/D-18, which is also the workaround of ES0287
   §2.9.5); general call stays off.
 - **Write phase:** ADDR with TRA=0 (cleared by reading SR1 then SR2) starts
   a request in the RX buffer in flight. Each RxNE adds a byte; the first one
@@ -60,7 +60,7 @@ The master writes the request, repeats START and reads the reply.
 - **Other targets:** a transfer to another address raises no interrupt, so
   it never resets the unit; a bus error during one is counted and nothing
   else.
-- **Stuck bus (D-19):** the unit has no hardware timeout. `checkBus()`,
+- **Stuck bus (aux_controller/D-19):** the unit has no hardware timeout. `checkBus()`,
   which the link task calls at every wake (1 kHz), resets it when SR2.BUSY
   has been set with no byte interrupt, or SCL has read low, for 20 ms
   (`kReleaseUs`, the S3's release time). The reset lets go of SDA. Counted

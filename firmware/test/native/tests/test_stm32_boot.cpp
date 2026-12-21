@@ -385,7 +385,7 @@ TEST_CASE("stm32_boot: H723ClockPlan derives and checks the SPI, I2C and USART k
     static_assert(reset.usart16910_hz == 120'000'000u); // PCLK2 (M14)
     static_assert(reset.usart234578_hz == 120'000'000u); // PCLK1
 
-    // D-163: PLL2 at 800 MHz VCO, P = Q = 80 MHz for SPI1-3 and SPI4/5.
+    // multi_controller/D-163: PLL2 at 800 MHz VCO, P = Q = 80 MHz for SPI1-3 and SPI4/5.
     auto pll2 = makeValidWeAct480Plan();
     pll2.pll2 = {
         .enabled = true,
@@ -817,7 +817,7 @@ TEST_CASE("stm32_boot: the loader skips an update engine that faults two boots i
     }
 }
 
-TEST_CASE("stm32_boot: a double pin reset out of a loader hold requests ROM DFU (D-150)") {
+TEST_CASE("stm32_boot: a double pin reset out of a loader hold requests ROM DFU (multi_controller/D-150)") {
     HandoffBlock block{};
     constexpr ResetCause kPor{.por_or_bor = true, .pin_reset = true, .raw_rsr = 0x00020001u};
     constexpr ResetCause kSoftReset{.pin_reset = true, .software_reset = true, .raw_rsr = 0x01400000u};

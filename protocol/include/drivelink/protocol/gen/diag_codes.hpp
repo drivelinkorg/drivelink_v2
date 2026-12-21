@@ -143,7 +143,7 @@ inline constexpr Code kOtaFailed{38, Source::Core, 0x0107, Severity::Error, Code
 /// The USB host link was lost during detach, bus reset or suspend.
 /// arg0: unused. arg1: unused.
 inline constexpr Code kUsbLinkLost{39, Source::Core, 0x0108, Severity::Warning, CodeKind::Record, false, "UsbLinkLost", false, false};
-/// Reported once at boot: the H723 loader found an install or rollback unfinished in its journal and finished it before this boot (D-154). Usually a reset or power cut during the copy or its final checks; also after a finished install whose Trial record the loader failed to write twice, which shows as phase 3 with the sector past the image.
+/// Reported once at boot: the H723 loader found an install or rollback unfinished in its journal and finished it before this boot (multi_controller/D-154). Usually a reset or power cut during the copy or its final checks; also after a finished install whose Trial record the loader failed to write twice, which shows as phase 3 with the sector past the image.
 /// arg0: 1 install, 2 rollback. arg1: (journal phase << 8) | 128 KB sector the loader resumed at (phase 2 backup, 3 program, 5 rollback).
 inline constexpr Code kOtaLoaderResumed{40, Source::Core, 0x0109, Severity::Warning, CodeKind::Record, false, "OtaLoaderResumed", false, false};
 } // namespace core
@@ -162,7 +162,7 @@ namespace feedback_quadrature {
 inline constexpr Code kInitFailed{24, Source::FeedbackQuadrature, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// Reading the encoder count failed; position and velocity are NaN until a read succeeds. Recovery clears active; ACK_FAULT is still required.
 inline constexpr Code kReadFailed{36, Source::FeedbackQuadrature, 0x0002, Severity::Error, CodeKind::Latched, true, "ReadFailed", false, true};
-/// Reported once at start: the counter's longest input filter is shorter than glitch_ns (an STM32 timer's filter always rejects at most about 3.73 us at 240 MHz, D-156). The instance starts with that filter; pulses between the two lengths are counted.
+/// Reported once at start: the counter's longest input filter is shorter than glitch_ns (an STM32 timer's filter always rejects at most about 3.73 us at 240 MHz, multi_controller/D-156). The instance starts with that filter; pulses between the two lengths are counted.
 /// arg0: glitch_ns asked. arg1: the filter applied, ns.
 inline constexpr Code kEncoderGlitchCapped{37, Source::FeedbackQuadrature, 0x0003, Severity::Warning, CodeKind::Record, false, "EncoderGlitchCapped", false, false};
 } // namespace feedback_quadrature

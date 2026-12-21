@@ -1,5 +1,5 @@
 // The SPI master's platform hooks on the H723: the TIM5 microsecond clock,
-// a DWT cycle-count spin for one SCK period, the .dma_bss bounds (D-46) and
+// a DWT cycle-count spin for one SCK period, the .dma_bss bounds (multi_controller/D-46) and
 // a FreeRTOS sleep for drain().
 #include "core_os/clock.hpp"
 #include "freertos/FreeRTOS.h"

@@ -288,7 +288,7 @@ def check_pins(device):
 
 
 def check_transport(device):
-    """TCP, the WeAct H723 (D-169): USB CDC by default, a UART option on PD8/PD9 (56/57)."""
+    """TCP, the WeAct H723 (multi_controller/D-169): USB CDC by default, a UART option on PD8/PD9 (56/57)."""
     out = device.state()
     assert out.text('RUNNING_TRANSPORT') == out.text('NEXT_TRANSPORT') == 'usb_cdc', out.all
     assert out.text('RUNNING') == '921600 56 57', out.all

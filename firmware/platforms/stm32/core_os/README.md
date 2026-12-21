@@ -52,7 +52,7 @@ health only through the supervisor. Period changes permit one watchdog transitio
 interval per completed callback. Repeated USB restarts receive progress credit
 for at most 500 ms until service has stayed stable for 100 ms.
 
-Task priorities come from `stm32_core_os/priorities.hpp` (D-119): the
+Task priorities come from `stm32_core_os/priorities.hpp` (multi_controller/D-119): the
 supervisor 31, the timer service 30, USB 26, Link RX and TX 25, loops 1..20
 (their `priority` param, one to one), `core_cfg` 4, diag 3 and main 2.
 `PeriodicTask` refuses anything outside 1..20. A periodic task is a watchdog
@@ -76,7 +76,7 @@ registration order is named.
 The diag sink forwards to the shared diag backend. `GET_TASK_STATS` reports
 the eight fixed tasks by name (main, Link RX and TX, diag, timer service,
 `core_cfg`, USB and the supervisor) and the FreeRTOS heap's free, minimum
-and largest block (D-123). The idle task's run-time counter on TIM5's microseconds gives the
+and largest block (multi_controller/D-123). The idle task's run-time counter on TIM5's microseconds gives the
 CPU load in STATUS.
 
 `ota_stm32.cpp` is the app's OTA backend over `fw_update::AppUpdate`
@@ -92,7 +92,7 @@ trial as confirmed. STATUS reports capacity 917,504, the logical running and
 boot slots from the journal's generation bit, and pending confirmation.
 `otaImageUnconfirmed()` reads the journal and answers true when it cannot.
 When the NOR has never answered a probe since boot, `info()` reports
-capacity 0 (D-121) so ARM is not gated. Once it has answered, a NOR or
+capacity 0 (multi_controller/D-121) so ARM is not gated. Once it has answered, a NOR or
 journal failure is returned as an error (`Io`), because the update state is
 then unknown.
 

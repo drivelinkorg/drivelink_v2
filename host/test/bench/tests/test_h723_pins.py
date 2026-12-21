@@ -93,7 +93,7 @@ class H723PinsTest(unittest.TestCase):
         pins = h723_pins.AUX_HARNESS
         self.assertEqual(h723_pins.bus_unit('spi', sclk=pins['aux_sclk'], mosi=pins['aux_mosi'],
                                             miso=pins['aux_miso']), 2)
-        # PB8/PB9 reach I2C1 and I2C4: the lowest, I2C1 (D-166).
+        # PB8/PB9 reach I2C1 and I2C4: the lowest, I2C1 (multi_controller/D-166).
         self.assertEqual(h723_pins.bus_unit('i2c', sda='PB9', scl=h723_pins.code('PB8')), 1)
         with self.assertRaises(ValueError):
             h723_pins.bus_unit('i2c', sda='PB8', scl='PB9')  # swapped

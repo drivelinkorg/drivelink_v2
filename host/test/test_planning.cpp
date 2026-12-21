@@ -721,7 +721,7 @@ TEST_CASE("allocation SDK covers online success, USB link non-reservation, and u
         snapshot.info.platform.hwcaps_hash = board.hash;
         snapshot.info.platform.link_transport = static_cast<uint8_t>(hw::LinkTransport::UsbCdc);
         loadDefaults(snapshot.types.at(defs::kSystemTypeId), snapshot.system_params);
-        // The board's USB link: the UART option's pins stay module pins (D-169).
+        // The board's USB link: the UART option's pins stay module pins (multi_controller/D-169).
         const auto &transport = snapshot.types.at(defs::kSystemTypeId).items.at(defs::system::kLinkTransport).descriptor;
         snapshot.system_params[defs::system::kLinkTransport] =
             decodeValue(transport.value_type, static_cast<uint32_t>(hw::LinkTransport::UsbCdc));

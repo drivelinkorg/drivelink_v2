@@ -1,4 +1,4 @@
-# bus_master on STM32 (M11, D-163/D-164): I2cMaster on the I2C v2 driver,
+# bus_master on STM32 (M11, multi_controller/D-163/D-164): I2cMaster on the I2C v2 driver,
 # SpiMaster on the H7 SPI DMA driver and Boot0 on a GPIO. The target links it
 # after the module sources that call it, with drivelink_core_os,
 # drivelink_rtos_util, the bus drivers and the module adapters (the pin table

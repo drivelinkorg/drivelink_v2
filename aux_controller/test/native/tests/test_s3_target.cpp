@@ -106,7 +106,7 @@ TEST_CASE("s3 boards: transport pins match the slave driver pins")
                      i2c.board.transport_pins.end()));
     CHECK(i2c.i2c.port <= 1);
     CHECK(i2c.i2c.clock_hz == 400000);
-    // The assumed master clock comes from Kconfig (D-167).
+    // The assumed master clock comes from Kconfig (multi_controller/D-167).
     CHECK(aux_s3::devkit::devkitI2c(100000).i2c.clock_hz == 100000);
     CHECK(aux_s3::devkit::kI2cDefaultClockHz == 400000);
     CHECK(aux_s3::devkit::kI2cMinClockHz == 100000);
@@ -145,7 +145,7 @@ TEST_CASE("s3 boards: a full devkit configuration fits the pools")
     Plan plan;
     const link::ConfigureResponse r = checkConfigure(s.board, full, plan);
     CHECK(r.accepted());
-    // The S3 HAL opens each driver on the unit the plan resolved (D-68): the
+    // The S3 HAL opens each driver on the unit the plan resolved (multi_controller/D-68): the
     // MCPWM units 0..5, PCNT 0..3 and LEDC channels 0..7, each once, and a
     // servo's LEDC timer is its frequency slot.
     REQUIRE(plan.count == 10U);

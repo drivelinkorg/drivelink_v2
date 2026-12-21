@@ -30,7 +30,7 @@ IMU_MISSING = ((I2C, 'ab_imu_bus'), (IMU, 'ab_imu_missing'))
 
 
 def h723_layouts(pins):
-    """The S3's two layouts on the H723's aux harness pins (D-166, `hwcaps` codes by role): SPI2 and
+    """The S3's two layouts on the H723's aux harness pins (multi_controller/D-166, `hwcaps` codes by role): SPI2 and
     I2C1, units from the pins, the node's reset line on `aux_nrst`, no BOOT0."""
     spi_unit = h723_pins.bus_unit('spi', sclk=pins['aux_sclk'], mosi=pins['aux_mosi'], miso=pins['aux_miso'])
     i2c_unit = h723_pins.bus_unit('i2c', sda=pins['aux_sda'], scl=pins['aux_scl'])
@@ -147,7 +147,7 @@ def isolated(cli, snapshot, recovery_file):
 
 def run(cli, report, recovery_file, *, observe_stacks=None, pins=None, main='s3'):
     """`pins`: the S3's harness GPIOs by role, or the H723's aux harness pin codes by role
-    (`h723_pins.AUX_ROLES`; D-166's wiring when omitted)."""
+    (`h723_pins.AUX_ROLES`; multi_controller/D-166's wiring when omitted)."""
     h723 = main == 'h723'
     layouts = LAYOUTS
     if h723:

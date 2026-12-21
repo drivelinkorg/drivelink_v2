@@ -160,7 +160,7 @@ public:
         return receiveStorage(&frame, Capacity, timeout_ms);
     }
 
-    /// Whether a frame's connection is still the transport's open one (D-114).
+    /// Whether a frame's connection is still the transport's open one (multi_controller/D-114).
     /// Any task; permanent links are always open on token zero.
     bool connectionOpen(Connection connection) const;
 

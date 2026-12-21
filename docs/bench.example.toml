@@ -56,7 +56,7 @@ unconnected = []
 # enc_a = "PE9"         # TIM1 CH1 (16-bit) <- Pico GP14 (quad A)
 # enc_b = "PA9"         # TIM1 CH2 (16-bit) <- Pico GP15 (quad B)
 
-# M11 aux harness (D-166, docs/bench.md "H723 main with the S3 aux (M11)"): the S3
+# M11 aux harness (multi_controller/D-166, docs/bench.md "H723 main with the S3 aux (M11)"): the S3
 # aux on SPI2 and I2C1, with its EN on PD10. Declare these only once the harness is
 # wired and checked; the pins stay out of unconnected, roles and fixture_roles, and
 # need the boards.aux table below. PB8/PB9 are the camera header (no camera fitted)
@@ -109,20 +109,20 @@ protocol = { usb_serial = "0123456789ABCDEF89ABCDEF" }
 dfu_serial = "0123456789AB"
 
 # The aux. Today the S3 aux devkit, with its UART console. For the F411 aux on the
-# H723's SPI2 harness (aux_controller 9c, D-12; docs/bench.md "H723 main with the
+# H723's SPI2 harness (aux_controller 9c, aux_controller/D-12; docs/bench.md "H723 main with the
 # F411 aux"), replace console with board = "f411", the F411 entry above: its CDC
 # port is the console, and aux_hil_bench.py --main h723 then uses the F411's pins
 # and runs SPI cases only. The S3 main keeps the S3 aux.
 [boards.aux]
 console = { usb_serial = "5A7B000002", role = "aux-console" }
 # board = "f411"
-# With board = "f411": the S3 aux beside the F411 on the H723's I2C1 (aux_controller D-22),
+# With board = "f411": the S3 aux beside the F411 on the H723's I2C1 (aux_controller/D-22),
 # its console and I2C address, read only by aux_hil_bench.py --case pair.
 # peer_console = { usb_serial = "5A7B000002", role = "aux-peer-console" }
 # peer_node = 0x28
 images = ["aux-spi", "aux-i2c"]
 
-# The aux's motor and encoder pins on the M11 harness (aux_controller D-10, docs/bench.md
+# The aux's motor and encoder pins on the M11 harness (aux_controller/D-10, docs/bench.md
 # "H723 main with the S3 aux (M11)"): H723 pins wired to the aux's motor and encoder
 # GPIOs so its closed channels can be checked. The H723 never drives them. Declare them
 # only once wired and checked, on pins in no other table; aux_hil_bench.py --main h723

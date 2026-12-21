@@ -23,7 +23,7 @@ menu "DriveLink aux (ESP32-S3)"
             The SCL clock of DriveLink's bus.i2c master, which the slave
             cannot measure: the exchange-start estimate counts byte times
             at this clock. Set it to the bus.i2c clock_hz, for example
-            100000 with sdkconfig.i2c_100khz for a 100 kHz bus (D-167).
+            100000 with sdkconfig.i2c_100khz for a 100 kHz bus (multi_controller/D-167).
 
     config AUX_S3_LINK_TASK_PRIORITY
         int "Link task priority"

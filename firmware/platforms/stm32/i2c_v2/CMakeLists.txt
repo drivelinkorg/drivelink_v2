@@ -1,4 +1,4 @@
-# STM32 I2C v2 interrupt-driven master (D-164). The timing math builds
+# STM32 I2C v2 interrupt-driven master (multi_controller/D-164). The timing math builds
 # everywhere; the driver needs CMSIS, the MCU line's unit table (the target
 # names it in DRIVELINK_STM32_I2C_UNITS, for the H723
 # src/i2c_units_h72x.cpp) and FreeRTOS for the wait: the target names, in

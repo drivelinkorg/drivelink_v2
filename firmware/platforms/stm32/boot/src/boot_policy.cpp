@@ -20,7 +20,7 @@ EarlyBootAction evaluateEarlyBoot(
 
     upgradeHandoffToBootPolicy(block);
     const bool dfu_requested = isDfuRequested(block);
-    // The DFU window lasts one boot at most: only a pin reset during it counts (D-150).
+    // The DFU window lasts one boot at most: only a pin reset during it counts (multi_controller/D-150).
     const bool window_reset =
         (block.boot_flags & kBootFlagDfuWindow) != 0u && isExternalPinReset(cause);
     block.boot_flags &= ~kBootFlagDfuWindow;
@@ -130,7 +130,7 @@ LoaderDecision evaluateLoaderBoot(
     if (!hold && app_valid) {
         // The launched image publishes its own ELF SHA (setAppElf() upgrades
         // the block to v5); until then a crash records zero rather than the
-        // previous image's (D-116).
+        // previous image's (multi_controller/D-116).
         clearAppElf(block);
         block.boot_seq = (block.boot_seq == 0xFFFFFFFFu) ? 1u : (block.boot_seq + 1u);
         if (block.crash_boot_seq == block.boot_seq) {

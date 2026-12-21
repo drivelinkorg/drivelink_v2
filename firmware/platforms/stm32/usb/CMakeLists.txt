@@ -14,7 +14,7 @@ set_target_properties(drivelink_stm32_usb PROPERTIES
 )
 target_compile_options(drivelink_stm32_usb PRIVATE -Wall -Wextra -Werror)
 
-# UsbCdc (D-36, M7c): the USB CDC device transport over UsbLifecycle, built
+# UsbCdc (multi_controller/D-36, M7c): the USB CDC device transport over UsbLifecycle, built
 # only for a target. The target sets DRIVELINK_STM32_FAMILY (the per-family
 # file in src/family/<family>/) and names its tinyusb library in
 # DRIVELINK_STM32_USB_TINYUSB; it links -Wl,--wrap=dcd_event_handler and

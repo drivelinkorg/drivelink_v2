@@ -1,7 +1,7 @@
 // Simulated ESP32-S3 LEDC backend for drivelink-vdev.
 // Mirrors servo_hal::detail::LedcPool: 8 channels and 4 frequency timers
 // (50..333 Hz, 14-bit resolution). An open takes the channel and timer it
-// names (D-87, D-70); channels naming one timer share it, reference-counted,
+// names (multi_controller/D-87, multi_controller/D-70); channels naming one timer share it, reference-counted,
 // at one frequency.
 // writeDuty() and stop() use only lock-free atomics so they are safe under
 // both the native real-time allocation guard and ThreadSanitizer.

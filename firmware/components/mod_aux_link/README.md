@@ -33,7 +33,7 @@ Diagnostic codes, stages and arguments are in [diag codes](../../../docs/protoco
 - The NRST seam ([`reset_line.hpp`](include/mod_aux_link/reset_line.hpp)): an
   open-drain GPIO on the [ESP32-S3](../../platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp)
   and, since M11, the [STM32H723](../../platforms/stm32/module_adapters/src/reset_line_stm32.cpp)
-  (the WeAct bench wires PD10 to the S3 aux's EN, D-166), a fake natively (`src/native/`).
+  (the WeAct bench wires PD10 to the S3 aux's EN, multi_controller/D-166), a fake natively (`src/native/`).
   `ResetLine` is not copyable (`core_os::NonCopyable`). Each open sets up its
   pin before it makes the object, so it doesn't use `core_os::openOrNull()`.
   The node rides `bus.spi` or `bus.i2c` on either main; nothing here is

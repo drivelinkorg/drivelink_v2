@@ -63,7 +63,7 @@ std::optional<Ref> parseItemKey(const QString &key) {
 
 bool isWiring(const ItemDescriptor &d) { return d.kind==ItemKind::Param && !d.ref.empty(); }
 bool isGpio(const ItemDescriptor &d) { return d.kind==ItemKind::Param && flag(d,defs::ItemFlag::Gpio); }
-// A peripheral unit (D-87). The descriptor does not say which peripheral it
+// A peripheral unit (multi_controller/D-87). The descriptor does not say which peripheral it
 // names, so it shows as a number.
 bool isUnit(const ItemDescriptor &d) { return d.kind==ItemKind::Param && flag(d,defs::ItemFlag::HwUnit); }
 
@@ -568,7 +568,7 @@ void ParamTable::resetSystem(const std::shared_ptr<const DeviceSnapshot> &snapsh
                 const auto &d=item.descriptor;
                 const auto running=paramBitsOf(s.system_params,id);
                 if(d.kind!=ItemKind::Param || flag(d,defs::ItemFlag::ReadOnly) || !running) {continue;}
-                // A board with no UART link has no link settings to offer (D-169).
+                // A board with no UART link has no link settings to offer (multi_controller/D-169).
                 if(d.name.starts_with("link.") && !uartLinkOffered(s.info)) {continue;}
                 Row r=describe(item,itemKey(defs::kSystemTypeId,0,id));
                 r.locked=armed && (r.reboot || flag(d,defs::ItemFlag::LockedWhileArmed));

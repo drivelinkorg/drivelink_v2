@@ -560,7 +560,7 @@ def plan_fw_h723(jobs, modes=config.H723_STARTUP_TESTS):
 
 def plan_aux_f411(jobs):
     """The F411 aux images: the SPI aux image (9c) and the IWDG hang image, then the I2C images at
-    400 and 100 kHz in their own folders (9d, D-20)."""
+    400 and 100 kHz in their own folders (9d, aux_controller/D-20)."""
     steps = plan_stm32(jobs, config.AUX_F411, 'DRIVELINK_F411_BENCH_STARTUP', config.F411_STARTUP_TESTS,
                        ('DRIVELINK_F411_LINK=spi',))
     for link, folder in config.F411_I2C_BUILD_DIRS.items():

@@ -28,7 +28,7 @@ uint32_t drivelinkRunTimeCounter(void);
 #define configCPU_CLOCK_HZ                      (SystemCoreClock)
 #define configTICK_RATE_HZ                      ((TickType_t)100)
 #define configTICK_TYPE_WIDTH_IN_BITS           TICK_TYPE_WIDTH_32_BITS
-#define configMAX_PRIORITIES                    32 /* D-119: loops take 1..20 */
+#define configMAX_PRIORITIES                    32 /* multi_controller/D-119: loops take 1..20 */
 #define configMINIMAL_STACK_SIZE                ((configSTACK_DEPTH_TYPE)512)
 #define configMAX_TASK_NAME_LEN                 16
 #define configIDLE_SHOULD_YIELD                 1
