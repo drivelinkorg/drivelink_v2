@@ -15,7 +15,13 @@ The check reports, as `path:line: problem`:
 - a component directory without a README.md that is neither exempt nor
   pending, and a stale exempt or pending entry;
 - an agent doc that the index (docs/README.md) neither links nor covers with a
-  linked folder.
+  linked folder;
+- a bare decision ID (`D-<n>`) in any tracked text file outside the scan
+  exclusions (`decision_scan_exclude`: plans/, vendored libraries, the guide's
+  human content and the decision logs), a qualified ID
+  (`<initiative>/D-<n>`) whose log or row does not exist, and a stale decision
+  index docs/decisions/README.md (tools/decisions.py; handbook/D-20,
+  handbook/D-30, handbook/D-31).
 
 Frozen records (plans/*/handoffs.md, plans/*/phase-*.md, docs/decisions/) keep
 their links as written and are not link-checked. Files come from
@@ -54,6 +60,7 @@ AUTOLINK = re.compile(r'<(https?://[^>\s]+)>')
 BARE_URL = re.compile(r'(?<![(<\w])(https?://[^\s)>\]"\'`]+)')
 HEADING = re.compile(r'^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$')
 HTML_ANCHOR = re.compile(r'<a\s[^>]*\b(?:id|name)="([^"]+)"', re.IGNORECASE)
+BARE_ID = re.compile(r'(?<![A-Za-z0-9_/-])D-\d+[a-z]?\b')
 LINE_ANCHOR = re.compile(r'^L\d+(-L\d+)?$')
 SCHEME = re.compile(r'^[a-zA-Z][a-zA-Z0-9+.-]*:')
 MAIN_LINK = re.compile(re.escape(REPO_URL) + r'(?:blob|tree)/main/([^?#]*)(?:#(.*))?$')
@@ -366,11 +373,42 @@ class Checker:
                 continue
             self.report(index, 0, f'does not list {doc} (add a line, or link a folder that holds it)')
 
+    def check_decisions(self):
+        """Bare and unresolved decision IDs, and the decision index (only when the config has its exclusions)."""
+        if 'decision_scan_exclude' not in self.config:
+            return
+        import decisions
+        logs = decisions.load_logs(self.repo.root)
+        logs_with = {}
+        for name, log in logs.items():
+            for row in log.rows:
+                logs_with.setdefault(row.id, []).append(name)
+        cited = {}
+        for path, text in decisions.scan_files(self.repo, self.config):
+            for number, line in enumerate(text.splitlines(), 1):
+                for match in BARE_ID.finditer(line):
+                    ident = match.group(0)
+                    found = logs_with.get(ident)
+                    where = f'in {", ".join(found)}' if found else 'in no log'
+                    self.report(path, number, f'bare decision ID {ident} ({where}): cite it as <initiative>/{ident}')
+            for number, initiative, ident in decisions.find_citations(text):
+                if initiative not in logs:
+                    self.report(path, number, f'{initiative}/{ident}: no decision log for {initiative}')
+                elif logs[initiative].row(ident) is None:
+                    self.report(path, number, f'{initiative}/{ident}: no row {ident} in {logs[initiative].path}')
+                cited.setdefault(f'{initiative}/{ident}', set()).add(path)
+        expected = decisions.index_markdown(logs, {key: sorted(paths) for key, paths in sorted(cited.items())})
+        current = self.repo.root / decisions.INDEX
+        if decisions.INDEX not in self.repo.modes or not current.is_file() or \
+                current.read_text(encoding='utf-8').replace('\r\n', '\n') != expected:
+            self.report(decisions.INDEX, 0, f'stale or missing: run `{decisions.COMMAND}` and commit the result')
+
     def run(self) -> list:
         self.check_links()
         self.check_symlinks()
         self.check_components()
         self.check_index()
+        self.check_decisions()
         return self.problems
 
 
@@ -388,7 +426,7 @@ def main(argv=None) -> int:
     if problems:
         print(f'agent docs: {len(problems)} problem(s)', file=sys.stderr)
         return 1
-    print('agent docs: links, symlinks, component READMEs and the index are in order')
+    print('agent docs: links, symlinks, component READMEs, the index and decision IDs are in order')
     return 0
 
 
