@@ -472,6 +472,66 @@ def test_exact_wiring_selector_chooses_the_declared_bus_type() -> None:
     assert chosen['type'] == 0x41
 
 
+def _i2c_imu_catalog():
+    gpio = conf.FLAG_REBOOT | conf.FLAG_PERSIST | conf.FLAG_GPIO
+    types = [
+        {'type': 0, 'loop_mask': 0, 'name': 'system'},
+        {'type': 5, 'loop_mask': 0, 'name': 'loop'},
+        {'type': 0x30, 'loop_mask': 2, 'name': 'imu.i2c'},
+        {'type': 0x31, 'loop_mask': 2, 'name': 'bus.i2c'},
+    ]
+    items = {
+        0x30: [
+            _item(3, 'address', conf.TYPE_U8, flags=conf.FLAG_REBOOT | conf.FLAG_PERSIST, default_bits=40,
+                  min_bits=40, max_bits=105, has_min=True, has_max=True),
+            _item(8, 'bus', conf.TYPE_U32, flags=conf.FLAG_REBOOT | conf.FLAG_PERSIST, ref='bus.i2c'),
+            _item(102, 'model', conf.TYPE_ENUM, flags=conf.FLAG_REBOOT | conf.FLAG_PERSIST, default_bits=0),
+        ],
+        0x31: [
+            _item(2, 'sda', conf.TYPE_U8, flags=gpio, default_bits=255),
+            _item(3, 'scl', conf.TYPE_U8, flags=gpio, default_bits=255),
+            _item(4, 'boot0', conf.TYPE_U8, flags=gpio, default_bits=255),
+        ],
+    }
+    enums = {(0x30, 102): [{'value': 0, 'name': 'bno055'}, {'value': 1, 'name': 'mpu6050'}]}
+    return types, items, enums
+
+
+def test_vdev_i2c_imu_gets_bus_pins_and_the_staged_models_address() -> None:
+    dev = FakeDevice(*_i2c_imu_catalog(), is_vdev=True)
+    staged = []
+
+    def hook(command):
+        if command[0] == 'set':
+            staged.extend(command[1:])
+
+    dev.hook = hook
+    summary = conf.run_conformance_suite(dev, target='vdev', mode='all', action_policy={})
+    assert {row['name'] for row in summary['tested']} == {'imu.i2c', 'bus.i2c'}
+    imu_row = next(row for row in summary['tested'] if row['name'] == 'imu.i2c')
+    assert len(imu_row['companions']) == 1
+    # The companion bus.i2c takes its two required pins from the end of the
+    # synthetic GPIOs; its optional boot0 stays unset.
+    bus_values = {expr.split(':', 2)[2] for expr in staged if expr.startswith('49:')}
+    assert {'2=9', '3=8'} <= bus_values
+    assert '4=7' not in bus_values
+    # imu.i2c stages model mpu6050 and that model's address.
+    assert any(expr.startswith('48:') and expr.endswith(':102=1') for expr in staged)
+    assert any(expr.startswith('48:') and expr.endswith(':3=104') for expr in staged)
+    conf.check_accounting(summary, {'vdev': frozenset()})
+
+
+def test_companions_get_no_pins_on_hardware_targets() -> None:
+    types, items, _enums = _i2c_imu_catalog()
+    by_id = {t['type']: t for t in types if t['type'] not in (0, 5)}
+    plan = conf.plan_type(by_id[0x30], loops=[{'id': 1, 'realtime': False, 'flags': 0, 'rate_hz': 100}],
+                          types_by_id=by_id, items_by_type=items, target='bench', counter=[0])
+    assert [c.gpio_pins for c in plan.companions] == [{}]
+    plan = conf.plan_type(by_id[0x30], loops=[{'id': 1, 'realtime': False, 'flags': 0, 'rate_hz': 100}],
+                          types_by_id=by_id, items_by_type=items, target='vdev', counter=[0])
+    assert [c.gpio_pins for c in plan.companions] == [{2: 9, 3: 8}]
+
+
 def test_vdev_conformance_covers_all_types_chunks_batches_and_recursive_companions() -> None:
     types, items, enums = _sample_catalog()
     dev = FakeDevice(types, items, enums, is_vdev=True)
