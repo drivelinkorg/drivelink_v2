@@ -92,6 +92,11 @@ over all of them.
 - [agent.md](protocol/agent.md): the agent protocol.
 - [types/](protocol/types/): one page per module type (generated).
 
+### Decision logs (`docs/decisions/`)
+
+- [decisions/](decisions/): the frozen decision logs of finished
+  initiatives, restored verbatim (`multi_controller.md`).
+
 ## Firmware
 
 - [firmware/README.md](../firmware/README.md): targets and layout.
