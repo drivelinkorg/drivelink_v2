@@ -13,6 +13,11 @@ The review is read-only: don't commit, push, comment or edit the PR unless
 the user asks. Report the findings; the author session fixes them with the
 user's agreement.
 
+Don't read the guide's human content (`guide/src/content/`, its
+diagrams, `guide/screenshots.json`): the code and the
+[agent docs](../../../docs/README.md) are the sources
+(docs/agent-workflow.md, Hard rules), unless the PR changes the guide.
+
 ## 1. Gather
 
 1. `gh pr view <n> --json number,title,body,baseRefName,headRefName,isDraft,files,commits`

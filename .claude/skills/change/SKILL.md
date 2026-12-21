@@ -13,8 +13,10 @@ differs, `CLAUDE.md` wins.
 
 If the work is a phase of an initiative, use `/phase`. If it will take
 several PRs, propose `/initiative` instead. If it is a guide update, use
-`/guide`; otherwise leave the guide's pages alone (docs/agent-workflow.md,
-Hard rules).
+`/guide`; otherwise leave the guide's pages alone and don't read its human
+content (`guide/src/content/`, its diagrams, `guide/screenshots.json`): the
+code and the [agent docs](../../../docs/README.md) are the sources
+(docs/agent-workflow.md, Hard rules).
 
 ## 1. Orient
 

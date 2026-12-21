@@ -45,10 +45,10 @@ each once the cleanup phase of its area has merged. E9 closes.
 - The `AGENTS.md` symlinks for `aux_controller/` and `fixture/`.
 - Fixes for the broken links and anchors the check finds (no other
   rewording; that is E6).
-- The access rule (D-16) in the root `CLAUDE.md`, `docs/agent-workflow.md`
-  and the `/phase`, `/change`, `/review-pr`, `/bench-run` and `/promote`
-  skills; the root `.ignore` entry for `guide/src/content/`, with its
-  effect on Claude Code's Grep and Glob and on Codex tested and recorded.
+- The access rule (D-16, D-28, D-29) in the root `CLAUDE.md`,
+  `docs/agent-workflow.md`, `guide/CLAUDE.md` and the `/phase`, `/change`,
+  `/review-pr`, `/bench-run` and `/promote` skills (no `.rgignore` after
+  testing VS Code search; D-29).
 
 **Size:** about 1000–1800 lines, depending on the broken links found.
 
@@ -57,6 +57,8 @@ each once the cleanup phase of its area has merged. E9 closes.
 **Gate:** the new check runs once locally on Windows (local session,
 D-12). Changes under `tools/validation/` select every CI job in `amd64`;
 no `ci:full`.
+
+**Plan:** [phase-e1.md](phase-e1.md).
 
 ---
 
@@ -169,6 +171,15 @@ S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
 
 **Gate:** `docs`; no code change.
 
+**Notes from earlier phases:**
+- From E1 (#337): component directories without a README —
+  `firmware/platforms/esp_idf/` itself, its `core/`, `core_os/`, `diag/`
+  and `rtos_util/`, and `firmware/targets/esp32s3/`.
+  `tools/agent_docs.yaml` lists them as pending for this phase. Write each
+  README (or move the entry to `exempt` with a reason) and delete the
+  pending entry; the `docs` check reports a pending entry whose README
+  exists.
+
 ---
 
 ## E6b — Agent docs cleanup: STM32, aux controller, fixture (implementation)
@@ -182,6 +193,14 @@ S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
 
 **Gate:** `docs`. Starts when aux_controller has no open phase PR touching
 these READMEs, or rebases on it.
+
+**Notes from earlier phases:**
+- From E1 (#337): component directories without a README —
+  `firmware/platforms/stm32/boot/` and `firmware/platforms/stm32/cortex_m7/`.
+  `tools/agent_docs.yaml` lists them as pending for this phase. Write each
+  README (or move the entry to `exempt` with a reason) and delete the
+  pending entry; the `docs` check reports a pending entry whose README
+  exists.
 
 ---
 
@@ -210,6 +229,14 @@ carries the rule.
 
 **Gate:** `docs`.
 
+**Notes from earlier phases:**
+- From E1 (#337): `host/test/` has no README (the `bench/` and `hil/`
+  READMEs exist below it).
+  `tools/agent_docs.yaml` lists it as pending for this phase. Write each
+  README (or move the entry to `exempt` with a reason) and delete the
+  pending entry; the `docs` check reports a pending entry whose README
+  exists.
+
 ---
 
 ## E6e — Agent docs cleanup: workflow and development docs (implementation)
@@ -226,6 +253,14 @@ the user).
 
 **Gate:** `docs`; skill changes keep `tools/tests/test_agent_files.py`
 passing.
+
+**Notes from earlier phases:**
+- From E1 (#337): `tools/gen/`, `tools/hwcaps/` and `tools/validation/`
+  have no README.
+  `tools/agent_docs.yaml` lists them as pending for this phase. Write each
+  README (or move the entry to `exempt` with a reason) and delete the
+  pending entry; the `docs` check reports a pending entry whose README
+  exists.
 
 ---
 
