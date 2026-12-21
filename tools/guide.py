@@ -584,10 +584,14 @@ def prepare_astro(args, *, public_dir=None, output=None):
 
 def front_matter(path):
     """The YAML front matter of a Markdown or MDX page, as a dict."""
+    return parse_front_matter(read(path))
+
+
+def parse_front_matter(text):
+    """The YAML front matter at the top of a page's text, as a dict."""
     import yaml
 
-    text = read(path).lstrip('\ufeff')
-    lines = text.splitlines()
+    lines = text.lstrip('\ufeff').splitlines()
     if not lines or lines[0].strip() != '---':
         raise GuideError('no front matter')
     try:
