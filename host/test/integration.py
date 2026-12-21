@@ -1,6 +1,7 @@
 """Drive the shipped CLI against a separate vdev process; no hardware needed."""
 import argparse
 import binascii
+import itertools
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 from bench import Device, Vdev, wait_watchdog
@@ -303,8 +305,6 @@ def main():
         from motor_smoke import run as motor_smoke
         from loop_affinity_smoke import run as loop_affinity_smoke
         loop_affinity_smoke(args.cli, cli.endpoint)
-        from imu_smoke import run as imu_smoke
-        imu_smoke(args.cli, cli.endpoint)
         from capture_smoke import run as capture_smoke
         capture_smoke(args.cli, cli.endpoint, loop_rate=200)
         from testgen_smoke import run as testgen_smoke
@@ -354,6 +354,23 @@ def main():
         assert 'Traceback' not in refused.stderr and 'PASS' not in refused.stdout, refused
         assert cli('types') and len(cli('instances')) == 2
         print('PASS CLI discovery, typed params, actions, status, diag, persistence, failed SAVE, crash recovery, locking and transports')
+    # The real imu.i2c on vdev's simulated sensors (imu_i2c I4), driven through
+    # the scenario file: both models, MPU6050 recovery and a missing sensor.
+    from imu_smoke import run as imu_smoke
+    with tempfile.TemporaryDirectory(prefix='drivelink-imu-') as tmp:
+        control = Path(tmp) / 'scenario'
+        control.write_text('', encoding='ascii')
+        with Vdev(args.vdev, '--scenario-file', control) as vdev:
+            sequence = itertools.count(1)
+
+            def scenario(action):
+                vdev.scenario(control, next(sequence), action)
+
+            imu_smoke(args.cli, vdev.endpoint, modules='sim', scenario=scenario)
+            imu_smoke(args.cli, vdev.endpoint, modules='sim', model='mpu6050', recovery=True, scenario=scenario)
+            for model in ('bno055', 'mpu6050'):
+                imu_smoke(args.cli, vdev.endpoint, modules='sim', model=model, missing_sensor=True, scenario=scenario)
+    print('PASS imu.i2c on the simulated sensors: both models, recovery and a missing sensor')
     # GET_INFO reports the image name and the pin groups PSRAM keeps closed.
     for psram, image, closed in (('quad', 'esp32s3-r8-xip', 2), ('none', 'esp32s3-r2-xip', 0),
                                  ('not-found', 'esp32s3', 2)):
