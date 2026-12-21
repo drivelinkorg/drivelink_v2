@@ -109,5 +109,12 @@ register sequencing and fault injection, the
 setting, the address check and the publisher, the MPU6050
 [driver](../../test/native/tests/test_imu_mpu6050_driver.cpp) and
 [model](../../test/native/tests/test_imu_mpu6050.cpp) tests (start, samples,
-the stall sweep and recovery over the [register model](../../test/native/tests/fake_mpu6050.hpp)), and the
+the stall sweep and recovery), and the
 [host smoke procedure](../../../host/README.md#imu-smoke-f6) for hardware checks.
+
+The BNO055 and MPU6050 register models these tests run against live in
+[i2c_sim](../i2c_sim/README.md) (imu_i2c I4, D-39), with their fault hooks;
+the tests install them through `fake_imu_bus` and `fake_mpu6050`. The
+[virtual device](../../../host/vdev/README.md) runs this module over the same
+models, so the host's GUI, ROS, smoke and conformance tests exercise the real
+driver and bus code.

@@ -35,6 +35,12 @@ Simulated encoder feedback implementing the `mod_motor` feedback interface.
 
 ## imu.mock
 
+The virtual device's host tests (the GUI calibration panel, ROS, `imu_smoke.py`,
+the installed GUI smoke and conformance) run on the real `imu.i2c` over its
+simulated sensors since imu_i2c I4; `imu.mock` stays for the guide's screenshot
+scenarios, the HIL `test_imu_mock`, a physical device's installed GUI smoke and
+synthetic snapshots in unit tests until I5 retires it.
+
 Constant-rate yaw wrapped to ±π, with a matching quaternion and representative gyro, accel, gravity, magnetometer and temperature signals, plus `sample` and paused `reset` actions. It uses the [`mod_imu_i2c`](../mod_imu_i2c/README.md) BNO055 state, modes and calibration codec, so calibration actions behave as in the [IMU contract](../../../docs/protocol/imu.md#calibration-actions-and-persistence). Mode 0 (CONFIG) publishes no valid samples.
 
 All four calibration levels report 3 only while a valid calibration is applied, and 0 otherwise. A saved calibration applies at start. On a fresh device, write and apply (or save and reboot with) a calibration before a check that needs levels at 3, such as the GUI's Read.

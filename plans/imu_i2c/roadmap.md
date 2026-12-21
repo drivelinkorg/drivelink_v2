@@ -231,6 +231,17 @@ I5 (D-43).
 
 **Depends on:** I4.
 
+**Notes from earlier phases:**
+- From I4: two more `imu.mock` users stay until I5. `installed_gui_smoke.py`
+  uses `bus.i2c` + `imu.i2c` only with `--vdev`; against a physical device
+  it keeps `imu.mock`, because a `bus.i2c` there would drive SDA and SCL
+  on a board that may have no sensor (decide with the user what it uses
+  once the mock is gone). `imu_smoke.py`'s default `--modules mock` (the
+  HIL `test_imu_mock`) goes with the mock; `--modules sim` covers vdev.
+- From I4: vdev's simulated sensors and their scenario hooks are in
+  [host/vdev/README.md](../../host/vdev/README.md#simulated-i2c-sensors);
+  `test_imu_mock`'s vdev run can move to `imu_smoke.py --modules sim`.
+
 **Gate:**
 - The affected checks.
 - Part 2: bare-board `test_conformance` on both MCUs.

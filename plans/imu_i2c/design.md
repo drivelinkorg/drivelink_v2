@@ -329,6 +329,12 @@ CALIB_STAT bit layout (the model sets all four fields, 0xFF).
   - The faults and the motion are `--scenario-file` actions: `i2c-fail`,
     `i2c-unplug`, `i2c-replug`, `imu-reset`, `i2c-hold` and `imu-motion`
     (D-42).
+  - As built in I4: the sensors run on a monotonic process clock, not the
+    core's `nowUs`, because the boot clock restarts at REBOOT and the
+    sensors keep running through it. vdev's sleeps are real, so it
+    doesn't forward them to the models (in the native tests the fake bus
+    master still does, on simulated time). A model's own error other than
+    a timeout reaches `bus.i2c` as a NACK.
   - I4 moves the GUI calibration panel's live test, the ROS harness and
     integration tests, `imu_smoke.py`, `installed_gui_smoke.py`,
     `ros_state_check.py --mock` and conformance. The guide's screenshot

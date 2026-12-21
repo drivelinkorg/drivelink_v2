@@ -109,6 +109,8 @@ over all of them.
   diagnostics.
 - [firmware/components/fw_update/README.md](../firmware/components/fw_update/README.md):
   the firmware update library.
+- [firmware/components/i2c_sim/README.md](../firmware/components/i2c_sim/README.md):
+  simulated I2C sensors (native only).
 - [firmware/components/link/README.md](../firmware/components/link/README.md):
   the device link.
 - [firmware/components/mod_aux_link/README.md](../firmware/components/mod_aux_link/README.md):

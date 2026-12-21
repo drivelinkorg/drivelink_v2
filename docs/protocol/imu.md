@@ -2,8 +2,11 @@
 
 `imu.i2c` (type `0x30`) is an I2C IMU whose `model` param selects the sensor
 (see [Models](#models)). It runs in a non-real-time loop, normally the factory
-sensor loop at 100 Hz. `imu.mock` (`0x72`) provides the same calibration and
-signal contract on vdev and the bare board. Discover items through the ordinary
+sensor loop at 100 Hz. vdev runs the real type over simulated BNO055 and
+MPU6050 sensors on every `bus.i2c` unit (imu_i2c I4; see the
+[virtual device](../../host/vdev/README.md#simulated-i2c-sensors)).
+`imu.mock` (`0x72`) provides the same calibration and signal contract on vdev
+and the bare board until imu_i2c I5 retires it. Discover items through the ordinary
 core describe family; the generated [`imu.i2c`](types/imu.i2c.md) and
 [mock](types/imu.mock.md) tables hold their IDs. IMU diagnostic records use the
 portable category and raw code from [diag v4](diag.md).
