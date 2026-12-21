@@ -5,9 +5,11 @@
 /// VREFINT, the cycles the crystal and PLL took to start, the TIM5
 /// microsecond count when USB started) and the UID, fed to
 /// aux_common::nextSessionId() with the last boot's id. That id lives in a
-/// magic-checked `.noinit` word, which survives NRST, IWDG and software
-/// resets (as the S3's RTC_NOINIT); after power-on its magic is garbage and
-/// the previous id counts as none. Pure: tested natively.
+/// magic-checked word of the block the app and the bootloader share at the
+/// top of SRAM (src/shared_region.hpp), which survives NRST, IWDG and
+/// software resets (as the S3's RTC_NOINIT); after power-on its magic is
+/// garbage and the previous id counts as none. The bootloader takes a new id
+/// too when it holds (no ADC noise there). Pure: tested natively.
 
 #include <cstddef>
 #include <cstdint>
@@ -69,7 +71,7 @@ constexpr uint32_t mixSessionNoise(const SessionNoise &noise)
     return detail::fmix(h);
 }
 
-/// The `.noinit` word's magic: a valid previous id sits beside it.
+/// The shared session word's magic: a valid previous id sits beside it.
 inline constexpr uint32_t kSessionMagic = 0xA5E5F411U;
 
 /// The previous boot's id, or 0 when the magic says the word is garbage.

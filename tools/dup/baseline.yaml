@@ -147,50 +147,41 @@ groups:
     category: independent-implementation
     reason: "Two BoardIo implementations: the F411's and the native tests' fake; the override list is the interface's."
   - kind: renamed
-    tokens: 92
+    tokens: 105
     places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [14, 27]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [12, 25]}
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [19, 30]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [17, 28]}
     keys:
-      - {key: "d4f9ef6ab85db3ef", places: [0, 1]}
+      - {key: "2167bc2d45c1d8a3", places: [0, 1]}
     category: coincidental
     reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
   - kind: renamed
-    tokens: 115
+    tokens: 140
     places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [27, 39]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [25, 37]}
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [33, 49]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [31, 47]}
     keys:
-      - {key: "9ce22ba21c02de3d", places: [0, 1]}
+      - {key: "7042293606f6422f", places: [0, 1]}
     category: coincidental
-    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
-  - kind: renamed
-    tokens: 137
-    places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [42, 58]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [40, 56]}
-    keys:
-      - {key: "bd5e3de0216a8a19", places: [0, 1]}
-    category: coincidental
-    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
+    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the hooks, the active driver, the reply load, the counter list) is shared in transport_glue.hpp, and the runtime adapter in runtime_transport.hpp."
   - kind: renamed
     tokens: 76
     places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [87, 97]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [81, 92]}
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.cpp, lines: [78, 88]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.cpp, lines: [72, 83]}
     keys:
       - {key: "81d022e36b9c1256", places: [0, 1]}
     category: coincidental
     reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
   - kind: renamed
-    tokens: 76
+    tokens: 90
     places:
-      - {file: aux_controller/targets/stm32f411/src/i2c_transport.hpp, lines: [41, 49]}
-      - {file: aux_controller/targets/stm32f411/src/spi_transport.hpp, lines: [41, 48]}
+      - {file: aux_controller/targets/stm32f411/src/i2c_transport.hpp, lines: [41, 56]}
+      - {file: aux_controller/targets/stm32f411/src/spi_transport.hpp, lines: [41, 54]}
     keys:
-      - {key: "c9185d7bb5037b1f", places: [0, 1]}
+      - {key: "1c5789e02a3a90b3", places: [0, 1]}
     category: coincidental
-    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the active driver, the reply load, the counter list) is shared in transport_glue.hpp."
+    reason: "The same Transport outline over two drivers whose APIs differ (SPI frames with DMA lengths and an NSS edge; I2C requests with two timestamps and the exchange-start estimate at the image's clock), so each changes with its own driver. What doesn't differ (the hooks, the active driver, the reply load, the counter list) is shared in transport_glue.hpp, and the runtime adapter in runtime_transport.hpp."
   - kind: exact
     tokens: 76
     places:
@@ -9619,15 +9610,6 @@ groups:
       - {key: "ca0de16f5b06c08f", places: [0, 1]}
     category: coincidental
     reason: "The import header of two packaging scripts run on their own (tools/ on sys.path, version and package_common); each imports what it uses."
-  - kind: renamed
-    tokens: 53
-    places:
-      - {file: tools/stamp_app_descriptor.py, lines: [76, 87]}
-      - {file: tools/stamp_h723_descriptor.py, lines: [56, 67]}
-    keys:
-      - {key: "a6d487f8ccce77f2", places: [0, 1]}
-    category: disproportionate-cost
-    reason: "Each stamper's write-if-changed and error exit is five lines; sharing them needs a third module that the ESP-IDF and H723 post-build steps and both firmware checks' inputs would have to list."
   - kind: renamed
     tokens: 52
     places:

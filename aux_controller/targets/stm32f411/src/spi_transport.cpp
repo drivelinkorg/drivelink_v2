@@ -1,6 +1,5 @@
 #include "spi_transport.hpp"
 
-#include "core_os/clock.hpp"
 #include "drivelink/aux_common/exchange_start.hpp"
 #include "drivelink/aux_runtime/schedule.hpp"
 
@@ -13,23 +12,15 @@ alignas(4) std::array<std::array<uint8_t, SpiTransport::kBufferBytes>, 2> s_rx{}
 
 using Active = ActiveDriver<stm32_spi_slave::Slave>;
 
-int64_t nowUs() { return core_os::nowUs(); }
-
 } // namespace
 
-void SpiTransport::frameReady(void *ctx)
-{
-    static_cast<SpiTransport *>(ctx)->m_wake->fromIsr();
-}
-
-core_os::Err SpiTransport::start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake)
+int SpiTransport::start(drivelink::aux_common::LinkSlave &slave, const LinkHooks &hooks)
 {
     const stm32_spi_slave::UnitInfo *unit = stm32_spi_slave::findUnit(m_pins.unit);
     if (unit == nullptr || !Active::claim(m_driver)) {
         return stm32_spi_slave::kErrInvalidArg;
     }
     m_slave = &slave;
-    m_wake = &wake;
     stm32_spi_slave::Config config;
     config.unit = unit;
     config.nss = stm32_gpio::fromCode(m_pins.nss);
@@ -40,16 +31,16 @@ core_os::Err SpiTransport::start(drivelink::aux_common::LinkSlave &slave, drivel
     config.mode = m_pins.mode;
     config.tx = {std::span<uint8_t>(s_tx[0]), std::span<uint8_t>(s_tx[1])};
     config.rx = {std::span<uint8_t>(s_rx[0]), std::span<uint8_t>(s_rx[1])};
-    config.now_us = nowUs;
-    config.on_frame = frameReady;
-    config.ctx = this;
+    config.now_us = hooks.now_us;
+    config.on_frame = hooks.ready;
+    config.ctx = hooks.ctx;
     const int err = m_driver.open(config);
     if (err != 0) {
         Active::release();
         return err;
     }
     loadReply(); // the first reply arms the slave
-    return core_os::kOk;
+    return 0;
 }
 
 void SpiTransport::loadReply()

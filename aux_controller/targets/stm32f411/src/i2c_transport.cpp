@@ -1,6 +1,5 @@
 #include "i2c_transport.hpp"
 
-#include "core_os/clock.hpp"
 #include "drivelink/aux_common/exchange_start.hpp"
 #include "drivelink/aux_runtime/schedule.hpp"
 
@@ -15,23 +14,15 @@ std::array<std::array<uint8_t, I2cTransport::kBufferBytes>, 2> s_rx{};
 
 using Active = ActiveDriver<stm32_i2c_slave::Slave>;
 
-int64_t nowUs() { return core_os::nowUs(); }
-
 } // namespace
 
-void I2cTransport::requestReady(void *ctx)
-{
-    static_cast<I2cTransport *>(ctx)->m_wake->fromIsr();
-}
-
-core_os::Err I2cTransport::start(ac::LinkSlave &slave, drivelink::aux_runtime::Wake &wake)
+int I2cTransport::start(ac::LinkSlave &slave, const LinkHooks &hooks)
 {
     const stm32_i2c_slave::UnitInfo *unit = stm32_i2c_slave::findUnit(m_pins.unit);
     if (unit == nullptr || !Active::claim(m_driver)) {
         return stm32_i2c_slave::kErrInvalidArg;
     }
     m_slave = &slave;
-    m_wake = &wake;
     stm32_i2c_slave::Config config;
     config.unit = unit;
     config.scl = stm32_gpio::fromCode(m_pins.scl);
@@ -42,16 +33,16 @@ core_os::Err I2cTransport::start(ac::LinkSlave &slave, drivelink::aux_runtime::W
     config.pclk_hz = m_pclk_hz;
     config.tx = {std::span<uint8_t>(s_tx[0]), std::span<uint8_t>(s_tx[1])};
     config.rx = {std::span<uint8_t>(s_rx[0]), std::span<uint8_t>(s_rx[1])};
-    config.now_us = nowUs;
-    config.on_request = requestReady;
-    config.ctx = this;
+    config.now_us = hooks.now_us;
+    config.on_request = hooks.ready;
+    config.ctx = hooks.ctx;
     const int err = m_driver.open(config);
     if (err != 0) {
         Active::release();
         return err;
     }
     loadReply(); // the first reply turns I2C2 on
-    return core_os::kOk;
+    return 0;
 }
 
 void I2cTransport::loadReply()

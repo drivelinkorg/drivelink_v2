@@ -1,19 +1,38 @@
 {
-  "_comment": "STM32F411CEU6 (WeAct Black Pill) memory map. The app is the whole flash: ROM USB DFU writes it at 0x08000000 (AN2606), there is no loader. Sectors per RM0383 Table 4; SRAM1 per RM0383 memory map.",
+  "_comment": "STM32F411CEU6 (WeAct Black Pill) memory map (D-25). The aux bootloader fills sectors 0-1, the installed-image record sector 2 and the app sectors 3-7; ROM USB DFU writes each at its own address (AN2606). Both images leave the shared block at the top of SRAM alone: the request word, the bootloader's handoff and the session words (D-13). Sectors per RM0383 Table 4; SRAM1 per RM0383 memory map.",
   "flash_sector_bytes": [16384, 16384, 16384, 16384, 65536, 131072, 131072, 131072],
   "flash": {
-    "app": {
+    "boot": {
       "origin": "0x08000000",
-      "size_bytes": 524288
+      "size_bytes": 32768,
+      "first_sector": 0,
+      "sectors": 2
+    },
+    "record": {
+      "origin": "0x08008000",
+      "size_bytes": 16384,
+      "first_sector": 2,
+      "sectors": 1
+    },
+    "app": {
+      "origin": "0x0800C000",
+      "size_bytes": 475136,
+      "first_sector": 3,
+      "sectors": 5
     }
   },
   "ram": {
     "sram": {
       "origin": "0x20000000",
-      "size_bytes": 131072
+      "size_bytes": 131008
+    },
+    "shared": {
+      "origin": "0x2001FFC0",
+      "size_bytes": 64
     }
   },
   "main_stack": {
-    "app_bytes": 2048
+    "app_bytes": 2048,
+    "boot_bytes": 12288
   }
 }
