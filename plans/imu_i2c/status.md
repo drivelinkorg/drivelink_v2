@@ -18,8 +18,8 @@ and importance ratings (1–10) of the agent workflow.
 | I0 | Design, decisions, roadmap and status |  | 2 | 7 | merged | [#328](https://github.com/drivelinkorg/drivelink_v2/pull/328) |
 | I1 | Shared I2C register client and sample state | I0 | 4 | 8 | merged | [#329](https://github.com/drivelinkorg/drivelink_v2/pull/329) |
 | I2 | `imu.i2c` in place, with a model setting | I1 | 5 | 7 | merged | [#330](https://github.com/drivelinkorg/drivelink_v2/pull/330) |
-| I3 | MPU6050 model (MVP) | I2 | 7 | 10 | in progress | [#335](https://github.com/drivelinkorg/drivelink_v2/pull/335) |
-| I4 | Register-level IMU simulation on vdev | I3 | 6 | 7 | planned | |
+| I3 | MPU6050 model (MVP) | I2 | 7 | 10 | merged | [#335](https://github.com/drivelinkorg/drivelink_v2/pull/335) |
+| I4 | Register-level IMU simulation on vdev | I3 | 6 | 7 | in progress | |
 | I5 | Retire `imu.mock` | I4 | 3 | 5 | planned | |
 | I6 | Fusion | I3, I4 | 6 | 8 | planned | |
 | I7 | FIFO, gyro-bias action and self-test | I3, I6 | 7 | 7 | planned | |

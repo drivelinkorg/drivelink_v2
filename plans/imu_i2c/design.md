@@ -296,6 +296,26 @@ RM-MPU-6000A-00 rev 4.0, 03/09/2012), with rev 3.2 for one sentence.
     accepts only `bus.i2c` (`docs/protocol/definitions.md`, wiring params)
     and `bus.sim` has no register interface;
   - conformance moves `bus.i2c` and `imu.i2c` off vdev's unregistered list.
+- **The I4 layout (D-39 to D-43).**
+  - The models, an address-keyed register bus with its fault hooks and one
+    motion source live in `firmware/components/i2c_sim/`, a native-only
+    component. vdev's `bus_master` I2C implementation is in
+    `host/vdev/src/`; the native tests keep `fake_bus_master` and install
+    the same models through thin adapters (D-39).
+  - Every unit vdev opens hosts a BNO055 at 0x28 and 0x29 and an MPU6050
+    at 0x68 and 0x69. They follow a deterministic yaw of 0.1 rad/s about
+    +z with gravity on +z, and keep their state across REBOOT (D-40).
+  - The BNO055 model's CALIB_STAT is 0 until its offsets are written in
+    CONFIG mode, then 0xFF (D-41).
+  - The faults and the motion are `--scenario-file` actions: `i2c-fail`,
+    `i2c-unplug`, `i2c-replug`, `imu-reset`, `i2c-hold` and `imu-motion`
+    (D-42).
+  - I4 moves the GUI calibration panel's live test, the ROS harness and
+    integration tests, `imu_smoke.py`, `installed_gui_smoke.py`,
+    `ros_state_check.py --mock` and conformance. The guide's screenshot
+    scenarios, the HIL `test_imu_mock` and the synthetic `imu.mock`
+    snapshots wait for I5; an `mpu6050` GUI shell test is I8's, an
+    `mpu6050` ROS check on vdev I6's (D-43).
 - **I5 retires `imu.mock`.** Type id 114 stays reserved; its GUI panel
   alias goes. `fusion.mock`'s IMU source targets any f32 signal and stays.
   Mock runs on a bare board end; the bare board uses a real sensor.

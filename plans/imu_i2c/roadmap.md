@@ -201,7 +201,16 @@ docs.
   `imu_smoke.py --model mpu6050` refuses `--modules mock`; on vdev it can
   run the start, sample, `WrongModel`, divisor and SAVE/reboot checks.
 
-**Gate:** the affected checks (the host jobs on Windows and Linux, `ros`).
+**Gate:**
+- The affected checks (the host jobs on Windows and Linux, `ros`).
+- Part 2 on the user's PC (D-44): the local Windows and WSL host checks,
+  and the GUI on vdev by hand. Bare boards only if device firmware
+  changed.
+
+**Plan:** [phase-i4.md](phase-i4.md) (D-39 to D-44). An `mpu6050` GUI
+shell test moves to I8, an `mpu6050` ROS check on vdev to I6, and
+`scenarios.py`, `test_imu_mock` and the synthetic `imu.mock` snapshots to
+I5 (D-43).
 
 ---
 
@@ -211,6 +220,12 @@ docs.
 - Remove the `imu.mock` type, keeping id 114 reserved, along with its
   `mod_mock` instance, GUI alias, `test_imu_mock` and documentation (D-5).
 - Update the hardware checklist rows that used the mock.
+- Move the `imu.mock` users I4 left (D-43): the guide's screenshot
+  scenarios in `host/gui/tests/scenarios.py` (the guide's screenshots
+  change; `/guide` catches up), the HIL `test_imu_mock` on vdev and the
+  bare board, and the synthetic type 114 snapshots in
+  `host/gui/tests/test_backend.cpp`, `test_monitor.cpp`, the pure cases
+  of `test_panels.cpp` and the ROS `test_mapping.cpp`.
 
 **Size:** about 400–700 lines, mostly removals.
 
@@ -231,7 +246,8 @@ docs.
 - The MPU6050 model publishes orientation, gravity and linear
   acceleration, with `available` bit 9 (D-10).
 - Synthetic-motion accuracy tests.
-- A ROS mapping check on vdev.
+- A ROS mapping check on vdev, with an `mpu6050` sensor on the simulated
+  bus (D-43).
 - The H723 MPU6050 breakout run deferred from I3 (D-37), if it is wired.
 - `imu.md` explains relative yaw.
 
@@ -298,7 +314,9 @@ docs.
 ## I8 — MPU6050 GUI panel (optional)
 
 **Scope:** a GUI panel for the MPU6050 model: bias capture and an
-orientation view (D-20).
+orientation view (D-20), with a live shell test on an `mpu6050` instance
+on vdev's simulated bus, the Params filter hiding `model` (D-43; the I3
+note under I4).
 
 **Size:** about 800–1200 lines.
 
