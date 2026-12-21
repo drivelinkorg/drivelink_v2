@@ -127,9 +127,10 @@ class AffectedTest(unittest.TestCase):
                 self.assertIn('docs', selected_checks)
                 self.assertTrue(jobs['docs'])
 
-    def test_the_decision_index_selects_gen_and_the_docs_check(self):
+    def test_the_decision_index_selects_gen_docs_and_the_guide(self):
+        # The guide's generated data has a decisions section (docs.yml builds it on a PR).
         selected_checks, jobs, _ = self.change('docs/decisions/README.md')
-        self.assertEqual(selected_checks, ['gen', 'docs'])
+        self.assertEqual(selected_checks, ['gen', 'docs', 'guide'])
         self.assertEqual(self.running(jobs), {'native-tests', 'docs'})
 
     def test_code_selects_the_duplication_gate_and_docs_do_not(self):

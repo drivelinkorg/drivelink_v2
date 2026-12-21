@@ -17,6 +17,7 @@ import sys
 import tempfile
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
+import decisions
 import s3_images
 import version
 
@@ -556,6 +557,10 @@ def prepare_astro(args, *, public_dir=None, output=None):
         'flasher': flasher,
         'screenshots': screenshots,
         'protocol': protocol_data(),
+        # Every decision log's rows with their status and citing files, and each initiative's
+        # phase table from its status.md (plans/handbook/design.md §3, handbook/D-32).
+        'decisions': decisions.site_decisions(),
+        'initiatives': decisions.site_initiatives(),
     }
     target_output = Path(output) if output is not None else GUIDE / 'src/data/generated.json'
     write(target_output, json.dumps(data, indent=2, ensure_ascii=False) + '\n')
