@@ -5,8 +5,8 @@ groups:
   - kind: renamed
     tokens: 63
     places:
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [229, 234]}
-      - {file: aux_controller/common/src/link_slave.cpp, lines: [258, 262]}
+      - {file: aux_controller/common/src/link_slave.cpp, lines: [233, 238]}
+      - {file: aux_controller/common/src/link_slave.cpp, lines: [262, 266]}
     keys:
       - {key: "baadcd7ba751cd2d", places: [0, 1]}
     category: disproportionate-cost
@@ -8968,14 +8968,23 @@ groups:
   - kind: renamed
     tokens: 73
     places:
-      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [125, 139]}
-      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [170, 180]}
-      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [192, 203]}
+      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [126, 140]}
+      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [171, 181]}
+      - {file: protocol/include/drivelink/protocol/aux_link/session.hpp, lines: [193, 204]}
     keys:
       - {key: "b2874239625b0871", places: [0, 2]}
       - {key: "cd253d2c6bdcc2d1", places: [0, 1]}
     category: coincidental
     reason: "Declarations of different functions with the same parameter shapes."
+  - kind: renamed
+    tokens: 83
+    places:
+      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [39, 61]}
+      - {file: protocol/include/drivelink/protocol/aux_link/update.hpp, lines: [52, 75]}
+    keys:
+      - {key: "807f5c02511f2bce", places: [0, 1]}
+    category: coincidental
+    reason: "Wire enums and their range checks: each names different values (aux link v4)."
   - kind: renamed
     tokens: 58
     places:
@@ -9273,6 +9282,60 @@ groups:
       - {key: "17ed58405ec504d0", places: [0, 1]}
     category: test-arrange
     reason: "Fixture layouts and buffers, each with its own channel classes and byte pattern."
+  - kind: renamed
+    tokens: 90
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [31, 36]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [32, 37]}
+    keys:
+      - {key: "192d8df641141dac", places: [0, 1]}
+    category: test-arrange
+    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
+  - kind: renamed
+    tokens: 69
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [50, 54]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [138, 142]}
+    keys:
+      - {key: "6c89477f706e14fc", places: [0, 1]}
+    category: test-arrange
+    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
+  - kind: renamed
+    tokens: 51
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [57, 62]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [108, 112]}
+    keys:
+      - {key: "108e30846951779f", places: [0, 1]}
+    category: test-arrange
+    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
+  - kind: renamed
+    tokens: 84
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [59, 63]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [146, 150]}
+    keys:
+      - {key: "6802469ee5b17a44", places: [0, 1]}
+    category: test-arrange
+    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
+  - kind: renamed
+    tokens: 51
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [78, 82]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [107, 110]}
+    keys:
+      - {key: "9c38259e00b27b1c", places: [0, 1]}
+    category: test-arrange
+    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
+  - kind: renamed
+    tokens: 84
+    places:
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [107, 112]}
+      - {file: protocol/test/test_aux_link_update.cpp, lines: [143, 149]}
+    keys:
+      - {key: "e25bfbcf11f1a5f6", places: [0, 1]}
+    category: test-arrange
+    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
   - kind: renamed
     tokens: 59
     places:

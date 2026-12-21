@@ -47,7 +47,8 @@ inline constexpr uint32_t kRequestStallExchanges = 16;
 /// session.
 inline constexpr uint32_t kRequestAttempts = 3;
 
-/// Bodies of HELLO and COUNTERS requests are empty.
+/// Bodies of HELLO, COUNTERS, ENTER_BOOTLOADER, UPDATE_FINISH, UPDATE_STATUS
+/// and BOOT_APP requests are empty.
 constexpr bool decodeEmptyRequest(const uint8_t * /*data*/, size_t len) { return len == 0U; }
 
 // ---- HELLO ---------------------------------------------------------------
@@ -221,7 +222,7 @@ bool decodeUnsupported(const uint8_t *data, size_t len, uint8_t &request_id);
 /// Why the aux refused a known request. Wire values; never renumber.
 enum class RejectReason : uint8_t {
     Malformed = 1,  ///< the body does not decode
-    WrongState = 2, ///< not now (for example CONFIGURE while running the bootloader)
+    WrongState = 2, ///< not now (CONFIGURE in the bootloader, an update request in the app)
 };
 
 constexpr bool isRejectReason(uint8_t value) { return value == 1U || value == 2U; }

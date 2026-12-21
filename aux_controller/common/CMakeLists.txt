@@ -12,6 +12,7 @@ set(DRIVELINK_AUX_COMMON_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/closed_loop.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/configure_check.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/link_slave.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/program_handler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/watchdog.cpp
 )
 

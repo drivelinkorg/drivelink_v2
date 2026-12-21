@@ -1,4 +1,4 @@
-# Aux link protocol v3
+# Aux link protocol v4
 
 The aux link connects DriveLink to an auxiliary controller ("aux") on the same
 board. It is **board-internal**: the host never sees it, and it has its own
@@ -58,7 +58,7 @@ VERSION u8 | KIND u8 | NODE_ID u8 | SEQ u8 | payload | CRC16 u16
 
 | Field | Meaning |
 |---|---|
-| `VERSION` | 3 |
+| `VERSION` | 4 |
 | `KIND` | `0x01` cyclic request, `0x81` cyclic reply, `0x02` mailbox request, `0x82` mailbox reply. Bit 7 marks a reply, so a frame looped back by a miswired bus is refused. |
 | `NODE_ID` | the aux's node id (I2C address or SPI CS slot), in both directions |
 | `SEQ` | a request: DriveLink's counter for that kind, +1 per exchange. A reply: the `SEQ` of the last good request of its kind. |
@@ -259,12 +259,20 @@ length. DriveLink has one request outstanding at a time.
 | COUNTERS | `0x04` | COUNTERS | `0x84` |
 | SET_CLOSED_LOOP_PARAMS | `0x05` | SET_CLOSED_LOOP_PARAMS | `0x85` |
 | RESET_INTEGRATORS | `0x06` | RESET_INTEGRATORS | `0x86` |
+| ENTER_BOOTLOADER | `0x07` | ENTER_BOOTLOADER | `0x87` |
+| UPDATE_BEGIN | `0x08` | UPDATE_BEGIN | `0x88` |
+| UPDATE_WRITE | `0x09` | UPDATE_WRITE | `0x89` |
+| UPDATE_FINISH | `0x0A` | UPDATE_FINISH | `0x8A` |
+| UPDATE_STATUS | `0x0B` | UPDATE_STATUS | `0x8B` |
+| BOOT_APP | `0x0C` | BOOT_APP | `0x8C` |
 | a known id with a body it refuses | | REJECTED: `request_id u8, reason u8` | `0xFE` |
 | any other id | | UNSUPPORTED: `request_id u8` | `0xFF` |
 
 REJECTED reasons: 1 malformed (the body does not decode), 2 wrong state (for
-example CONFIGURE while it runs its bootloader). DriveLink raises `LinkDown`
-and records the reason.
+example CONFIGURE while it runs its bootloader, or an update request to an
+app). DriveLink raises `LinkDown` and records the reason. The six requests
+from `0x07` are in "Bootloader and updates"; an aux without a bootloader
+(the S3) answers them UNSUPPORTED.
 
 **Timeout and retries.** DriveLink allows 16 mailbox exchanges without
 progress (no fragment accepted or acked). Once the aux acknowledges the final
@@ -295,14 +303,14 @@ The request body is empty. The response:
 
 | Field | Meaning |
 |---|---|
-| `link_version u8` | the aux link version; anything but 3 is malformed |
+| `link_version u8` | the aux link version; anything but 4 is malformed |
 | `fw_major u16, fw_minor u16, fw_patch u16` | the repo `VERSION` it was built from |
 | `build_id u32` | its build identity |
 | `mcu u8` | 1 ESP32-S3, 2 STM32F411 |
 | `unique_id_len u8`, `unique_id[len]` | the MCU's unique id, at most 16 bytes |
 | `transport u8` | 1 SPI, 2 I2C |
-| `program u8` | 0 app, 1 bootloader |
-| `max_channels u8` | the most channels it serves, at most 16 |
+| `program u8` | 0 app, 1 bootloader (see "Bootloader and updates") |
+| `max_channels u8` | the most channels it serves, at most 16; 0 from a bootloader |
 | `max_command_bytes u16, max_state_bytes u16` | the longest cyclic frames it handles (13..157, 13..241); CONFIGURE refuses a layout past them |
 | `board_id u16, hwcaps_hash u32` | the generated hwcaps board ID and board table CRC-32 |
 
@@ -427,6 +435,107 @@ aux's boot: cyclic good, cyclic CRC errors, cyclic header errors (length,
 version, kind, node id, malformed), cyclic epoch mismatches, mailbox good,
 mailbox errors, mailbox duplicates, watchdog trips.
 
+## Bootloader and updates
+
+An aux with a bootloader of its own (the F411, design §8) runs one of two
+programs, which HELLO's `program` names. The **app** runs the channels. The
+**bootloader** runs none: it answers HELLO with `program = 1` and
+`max_channels = 0`, keeps the empty cyclic image (epoch 0, no watchdog) and
+refuses CONFIGURE, START, SET_CLOSED_LOOP_PARAMS and RESET_INTEGRATORS
+(REJECTED, wrong state). The cyclic exchanges, the mailbox, the new-session
+rule and COUNTERS work as in the app, so DriveLink talks to both the same
+way, and a new `SESSION_ID` tells it the aux changed program.
+
+| Request | App | Bootloader |
+|---|---|---|
+| ENTER_BOOTLOADER | answers, then resets into the bootloader; REJECTED (wrong state) while a started configuration has a motor released | answers and stays (ends the reset window) |
+| UPDATE_BEGIN, UPDATE_WRITE, UPDATE_FINISH, UPDATE_STATUS, BOOT_APP | REJECTED (wrong state) | as below |
+
+### ENTER_BOOTLOADER
+
+The request and the response bodies are empty. The app answers only while no
+started configuration has a motor released (the CONFIGURE rule), and resets
+once DriveLink has acked the response's last fragment, so the answer always
+arrives. Its outputs go to their reset state through the reset. The
+bootloader then holds with the reason Requested. A bootloader that is in its
+reset window (below) answers too and stays.
+
+### Updates
+
+Every update request is **answered at once**, in the mailbox exchange after
+it arrives: the bootloader erases, programs and checks between exchanges and
+reports its progress in UPDATE_STATUS, which DriveLink polls. No answer
+waits past the request stall limit, though the whole app region of the F411
+takes 3.8 s to erase (7.6 s at most). A request that arrives while earlier
+work still runs is answered Busy and changes nothing; DriveLink polls
+UPDATE_STATUS and sends it again.
+
+Every answer but ENTER_BOOTLOADER's starts with `status u8`:
+
+| Status | Value | Meaning |
+|---|---|---|
+| Accepted | 0 | done, or the work started |
+| Busy | 1 | earlier work still runs |
+| Offset | 2 | not at `next_offset`, or past the image's size; the answer carries `next_offset` |
+| Hash | 3 | the image does not match its SHA-256 |
+| Image | 4 | a size the aux can't hold, or an image it can't run |
+| State | 5 | not now: no update begun, or no valid image for BOOT_APP |
+| Flash | 6 | the flash reported an error |
+
+| Request | Body | Answer |
+|---|---|---|
+| UPDATE_BEGIN `0x08` | `size u32, sha256[32]` (36 bytes); size 0 is malformed | `status u8, next_offset u32` |
+| UPDATE_WRITE `0x09` | `offset u32, bytes[1..1020]` | `status u8, next_offset u32` |
+| UPDATE_FINISH `0x0A` | empty | `status u8` |
+| UPDATE_STATUS `0x0B` | empty | the report below (18 bytes) |
+| BOOT_APP `0x0C` | empty | `status u8` |
+
+- **UPDATE_BEGIN** takes 1 ≤ `size` ≤ the app region (otherwise Image). It
+  first marks the installed image invalid, so an update cut short leaves the
+  aux in its bootloader (hold reason Interrupted), then erases the sectors
+  `size` needs, one at a time (state Erasing, then Receiving). A BEGIN that
+  repeats the active `size` and `sha256` **resumes**: it changes nothing and
+  answers the `next_offset` to go on from. Any other BEGIN starts over.
+- **UPDATE_WRITE** carries up to 1020 bytes, a multiple of 4 except the one
+  that ends the image (the bootloader pads that one with `0xFF`). It is taken
+  only at `next_offset`; it answers Accepted with the new `next_offset` and
+  programs the bytes (state Programming, then Receiving). A WRITE wholly
+  below `next_offset` is a resend: Accepted if its bytes match the flash,
+  Offset otherwise. Any other offset, or bytes past `size`, answers Offset
+  with `next_offset`.
+- **UPDATE_FINISH**, with every byte written (otherwise Offset), starts the
+  checks (state Verifying): the read-back's SHA-256 against BEGIN's, then
+  the app descriptor (its MCU and board must be the bootloader's own). If
+  both pass, the bootloader records the image (state Installed); otherwise
+  the state is Error with the reason, and the image stays invalid.
+- **BOOT_APP** starts the installed image: refused with State unless an
+  image is recorded and nothing runs. Once DriveLink has acked the answer,
+  the bootloader resets, checks the image again and starts it.
+
+UPDATE_STATUS's report:
+
+| Field | Meaning |
+|---|---|
+| `status u8` | 0 (Accepted) |
+| `state u8` | 0 Idle, 1 Erasing, 2 Receiving, 3 Programming, 4 Verifying, 5 Installed, 6 Error |
+| `hold_reason u8` | why it holds: 1 Requested (ENTER_BOOTLOADER), 2 Window (its reset window, below), 3 NoRecord (no installed image), 4 BadImage (the image fails its SHA-256), 5 Interrupted (an update began and did not finish); 0 None is never sent by a bootloader |
+| `size u32` | BEGIN's size, 0 before one |
+| `next_offset u32` | where the next UPDATE_WRITE goes: the bytes taken so far |
+| `erase_done u8, erase_total u8` | sectors erased of those BEGIN's size needs |
+| `error u8` | why the state is Error: 0 none, 1 offset (the image ended short), 2 hash, 3 image (no descriptor, or another MCU or board), 4 flash |
+| `flash_sr u32` | the flash status register's error bits at the last flash error, else 0 |
+
+The hold reason is also the argument of DriveLink's `AuxInBootloader`.
+
+### Reset window
+
+A bootloader that a pin reset (NRST) started, with no other reset source,
+answers as `program = 1` with the hold reason Window for about 200 ms and
+then starts the app, unless ENTER_BOOTLOADER arrived: that is how DriveLink
+reaches an app that no longer answers. Power-up, software and watchdog
+resets start a valid app at once. DriveLink raises nothing for a bootloader
+in its window.
+
 ## DriveLink's side
 
 DriveLink's `link.aux` node
@@ -469,7 +578,17 @@ Checked by the [protocol tests](../../protocol/test/).
 
 | Frame | Bytes |
 |---|---|
-| Empty cyclic request, node 0, seq 0 | `03 01 00 00 00 00 00 00 00 00 00 B0 C3` |
-| Empty cyclic reply of a reset aux, session 0x0042 | `03 81 00 00 42 00 00 00 02 00 00 EB F4` |
-| Cyclic request, node 0, seq 5, arm gen 2, a mailbox exchange with the next cyclic one, epoch 1; motor at duty -0.5, servo output and fallback 1500 µs | `03 01 00 05 02 00 01 00 00 01 00 00 C0 DC 05 DC 05 E0 F2` |
-| Idle mailbox request, node 0, seq 1, acking `FSEQ` 7 | `03 02 00 01 00 07`, 24 bytes of `00`, `C2 1D` |
+| Empty cyclic request, node 0, seq 0 | `04 01 00 00 00 00 00 00 00 00 00 0D EA` |
+| Empty cyclic reply of a reset aux, session 0x0042 | `04 81 00 00 42 00 00 00 02 00 00 56 DD` |
+| Cyclic request, node 0, seq 5, arm gen 2, a mailbox exchange with the next cyclic one, epoch 1; motor at duty -0.5, servo output and fallback 1500 µs | `04 01 00 05 02 00 01 00 00 01 00 00 C0 DC 05 DC 05 4E 80` |
+| Idle mailbox request, node 0, seq 1, acking `FSEQ` 7 | `04 02 00 01 00 07`, 24 bytes of `00`, `9F 22` |
+| UPDATE_STATUS request, node 0, mailbox seq 1, `FSEQ` 1, one last fragment | `04 02 00 01 01 00 0B 80 00`, 21 bytes of `00`, `7E 24` |
+
+And message bodies:
+
+| Body | Bytes |
+|---|---|
+| UPDATE_BEGIN, size 0x12345, SHA-256 bytes `10`..`2F` | `45 23 01 00 10 11 12` … `2E 2F` (36 bytes) |
+| UPDATE_WRITE at 0x400 of `DE AD BE EF` | `00 04 00 00 DE AD BE EF` |
+| UPDATE_WRITE answer: Offset, next 0x400 | `02 00 04 00 00` |
+| UPDATE_STATUS report: Receiving, NoRecord, size 0x12345, next 0x400, 5 of 5 sectors erased | `00 02 03 45 23 01 00 00 04 00 00 05 05 00 00 00 00 00` |

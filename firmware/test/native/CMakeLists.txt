@@ -102,6 +102,7 @@ set(TEST_SOURCES
     ${PROTOCOL_DIR}/test/test_aux_link_mailbox.cpp
     ${PROTOCOL_DIR}/test/test_aux_link_session.cpp
     ${PROTOCOL_DIR}/test/test_aux_link_transfer.cpp
+    ${PROTOCOL_DIR}/test/test_aux_link_update.cpp
     ${HWCAPS_DIR}/test/test_registry.cpp
     ${HWCAPS_DIR}/test/test_mcus.cpp
     ${HWCAPS_DIR}/test/test_checker.cpp
