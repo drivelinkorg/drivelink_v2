@@ -16,19 +16,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart
 from protocol import CORE_PROTOCOL_VERSION
 
 
+def check_module_types(cli, expected):
+    types = cli('types')
+    services = {'system', 'loop'}
+    builtins = [item['name'] for item in types if item['name'] in services]
+    assert sorted(builtins) == sorted(services), types
+    actual = sorted((item['type'], item['name']) for item in types if item['name'] not in services)
+    assert actual == expected, (actual, expected)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--cli', required=True)
     ap.add_argument('--vdev', required=True)
     args = ap.parse_args()
+    fixture = Path(__file__).with_name('handbook_module_types.json')
+    expected_types = sorted((item['id'], item['name']) for item in json.loads(fixture.read_text(encoding='utf-8')))
     with Vdev(args.vdev, '--board', 'weact_mini_stm32h723') as vdev:
         cli = Device(args.cli, vdev.endpoint)
         info = cli('info')
         assert (info['mcu_kind'], info['board_id'], info['core_count'], info['link_transport']) == (3, 4, 1, 2)
         assert (info['image'], info['closed_groups']) == ('stm32h723', 0)
         assert info['hwcaps_hash'] and len(info['device_id']) == 24
-        advertised = {item['name'] for item in cli('types')}
-        assert {'system', 'loop', 'actuator.mock'} <= advertised and 'bus.i2c' not in advertised
+        check_module_types(cli, expected_types)
         assert cli('get', '5:0:3')['typed_values'] == [0]
         assert cli('set', '5:0:3=1', code=5)['detail'] == 62
         # The WeAct offers a UART link beside USB (multi_controller/D-169): its settings stage over USB.
@@ -65,6 +75,7 @@ def main():
         assert (info['mcu_kind'], info['board_id'], info['core_count'], info['link_transport']) == (1, 1, 2, 1)
         assert (info['image'], info['closed_groups']) == ('esp32s3', 3)  # octal PSRAM: both groups closed
         assert len(info['device_id']) == 12
+        check_module_types(cli, expected_types)
         expected_version = os.environ.get('DRIVELINK_EXPECTED_VDEV_VERSION')
         if expected_version:
             assert info['firmware_version'] == expected_version, (info['firmware_version'], expected_version)
@@ -107,7 +118,6 @@ def main():
             '--report', str(vdev.state/'time-dry-run.json')], capture_output=True, text=True, timeout=25)
         assert time_check.returncode == 0, (time_check.stdout, time_check.stderr)
         print(time_check.stdout, end='')
-        assert len(cli('types')) >= 4
         for type_ in ('0', '112', '113', '114'):
             assert cli('items', type_)
         assert cli('codes')

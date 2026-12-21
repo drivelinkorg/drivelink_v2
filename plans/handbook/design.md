@@ -178,7 +178,7 @@ outputs fails.
 | `hwcaps/defs/` (exists) | `docs/boards/` | — | — |
 | System, loop and module params; Kconfig; S3 image fragments | `docs/settings.md` | `settings` | E3 |
 | Boards, MCUs, peripheral pools, link transports, images, limits, offered types per target (D-21) | `docs/platforms.md` | `platforms` | E3 |
-| Decision logs (`plans/*/decisions.md`, `docs/decisions/*.md`), via `tools/decisions.py` (D-32) | `docs/decisions/README.md` index | `decisions` | E2 |
+| Decision logs (`plans/*/decisions.md`, `docs/decisions/*.md`), via `tools/decisions.py` (D-36) | `docs/decisions/README.md` index | `decisions` | E2 |
 | Initiative status (`plans/*/status.md`, via `tools/phases.py`) | — | `initiatives` | E2 |
 
 - **Generated vs hand-written.** Generated: anything a definition file
@@ -191,16 +191,16 @@ outputs fails.
   with its layer (build: Kconfig and image; boot: `reboot_required`;
   runtime: live), type, unit, range, default, flags, where it is stored,
   which targets have it, and a link to its definition. Kconfig is parsed
-  from the `Kconfig` files (the parser choice is E3's; §15).
+  from first-party `Kconfig` files with a small declaration parser (D-30).
 - **Platform matrix** (`docs/platforms.md`, `platforms`): per target and
   vdev: MCU, cores, clock, memory, external flash, peripheral pools, link
   transports, images, offered module types, and the limits that differ.
   The offered types come from a per-target list with a test that compares
-  it with the registered factories (D-21); E3's plan settles where the list
-  lives and how the test reaches each target's registration.
+  it with the registered factories (D-21, D-31). Platform facts used by
+  firmware come from shared target data (D-32).
 - **Decision index**: one row per decision of every log, qualified ID,
   date, area, text, status (active, superseded by …), and the files that
-  cite it (D-31: files, not lines; a PR that adds or removes a citation
+  cite it (D-35: files, not lines; a PR that adds or removes a citation
   regenerates the index).
 - **Work in progress**: active initiatives with their phase table, so the
   handbook can show what is current, in progress and planned without
@@ -427,7 +427,7 @@ phases are deleted (D-18) after checking that `plans/hardware-log.md` and
     the decision index is current. This part scans every tracked text
     file, code and YAML comments included, outside `plans/`, vendored
     libraries, the guide's human content and the logs; for code-only
-    changes it runs through `test_agent_docs.RepoTest` in `gen` (D-30).
+    changes it runs through `test_agent_docs.RepoTest` in `gen` (D-34).
   Its inputs are all tracked Markdown outside `guide/` and vendored
   libraries, `plans/` and the skills included (the check's
   `reads_agent_files` flag), plus the decision sources, so `--affected`
@@ -464,7 +464,7 @@ phases are deleted (D-18) after checking that `plans/hardware-log.md` and
 | Handbook pages, rules, components | `guide/src/content/docs/handbook/`, `guide/src/components/` |
 | Generated site data | `guide/src/data/generated.json` (new sections) |
 | Generated agent references | `docs/settings.md`, `docs/platforms.md`, `docs/decisions/` |
-| Generators | `tools/decisions.py` (E2, D-32); settings and platforms under `tools/gen/` or `tools/genlib/` users (E3 settles) |
+| Generators | `tools/decisions.py` (E2, D-36); `tools/handbook/reference.py` (E3, D-33) |
 | Checks | `tools/validation/` (`docs`), `tools/guide.py check`, `tools/guide_sync.py` |
 | CI | `docs.yml` (browser, artifact), `ci.yml` guide jobs (browser), release job (zip) |
 | Agent instructions | root `CLAUDE.md` (rule, table row), workflow skills, `docs/agent-workflow.md`, `guide/CLAUDE.md` |
@@ -539,10 +539,9 @@ The initiative is complete when:
   how each bare ID is assigned to its initiative (by file and by matching
   the row's text). Answered in [phase-e2.md](phase-e2.md): only
   multi_controller needs restoring; the assignment rules are its step 3.
-- E3: the Kconfig parser (a small parser for the subset used, or a pinned
-  library); where the per-target type list lives and how its test reaches
-  the S3, H723 and vdev registration (D-21); whether that touches firmware
-  behaviour (bench).
+- E3: see the [phase plan](phase-e3.md) for the parser, factory tests, shared
+  target data, section ownership in `generated.json` and firmware parity
+  (D-30–D-33).
 - E4/E5: the Mermaid renderer and its theming in light and dark; the
   sidebar switch (plugin compatible with Starlight 0.34, or a component);
   the offline zip layout.

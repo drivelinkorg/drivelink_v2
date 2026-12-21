@@ -40,7 +40,7 @@ std::atomic<int32_t> s_start_after{-1};
 std::atomic<int32_t> s_period_after{-1};
 std::atomic<bool> s_manual_scheduling{false};
 native::PeriodicStartObserver s_periodic_start_observer = nullptr;
-std::atomic<size_t> s_capture_capacity{4U * 1024U * 1024U};
+std::atomic<size_t> s_capture_capacity{kNativeCaptureBytes};
 std::atomic<bool> s_capture_fail_next{false};
 std::atomic<size_t> s_free_internal{SIZE_MAX};
 std::atomic<PsramMode> s_psram_mode{PsramMode::None};
@@ -48,7 +48,7 @@ std::array<std::atomic<uint32_t>, 2> s_diag_timing{};
 
 } // namespace
 
-// The native device has 4 MiB of "PSRAM" unless a test says otherwise.
+// Tests may override the native capture budget.
 size_t captureCapacity(size_t limit_bytes)
 {
     const size_t available = s_capture_capacity.load();

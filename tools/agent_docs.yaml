@@ -75,7 +75,7 @@ pending:
   tools/hwcaps: E6e
   tools/validation: E6e
 
-# Files the decision tools do not scan for decision IDs (handbook/D-30):
+# Files the decision tools do not scan for decision IDs (handbook/D-34):
 # plans/, where an initiative's own bare IDs stay; vendored libraries; the
 # guide's human content (handbook/D-28) and its generated data (which repeats
 # every row of the index); and the decision logs and their index. Read by tools/decisions.py

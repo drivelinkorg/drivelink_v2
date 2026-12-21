@@ -88,7 +88,7 @@ void vApplicationMallocFailedHook(void) {
 namespace {
 
 // The capture ring: its own AXI SRAM region beside the heap (multi_controller/D-120).
-constexpr size_t kCaptureRingBytes = 64u * 1024u;
+constexpr size_t kCaptureRingBytes = target_stm32h723::mem::kCaptureRingBytes;
 alignas(8) uint8_t g_capture_ring[kCaptureRingBytes] DRIVELINK_AXISRAM_BSS;
 
 /// `core.InitFailed` and `core.NvsInitFailed` errors, in the littlefs

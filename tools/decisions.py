@@ -15,7 +15,7 @@ Outside `plans/`, a decision is cited by its qualified ID
 `<initiative>/D-<n>` (`multi_controller/D-169`). The citations are read from
 every tracked text file outside the scan exclusions in tools/agent_docs.yaml.
 The generated index docs/decisions/README.md lists every row of every log
-with the files that cite it (handbook/D-20, handbook/D-31 and handbook/D-32).
+with the files that cite it (handbook/D-20, handbook/D-35 and handbook/D-36).
 
 Usage:
   python tools/decisions.py           write docs/decisions/README.md

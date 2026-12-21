@@ -148,6 +148,21 @@ python tools/decisions.py --check  # stale? (the docs check fails the same way)
 python -m unittest tools/tests/test_decisions.py
 ```
 
+**Handbook references.** After changing parameter definitions, first-party
+Kconfig, S3 release image fragments, board capabilities, or a target's module
+list or shared platform limits, run:
+
+```bash
+python tools/handbook/reference.py
+python tools/handbook/reference.py --check
+python -m unittest discover -s tools/handbook/tests
+```
+
+Commit the generated [settings](settings.md), [platforms](platforms.md), and
+`settings` and `platforms` sections of `guide/src/data/generated.json` with
+their sources. The same command updates the test expectations and shared
+constants it owns. The `gen` check runs the freshness check and tests without
+staging Guide assets. Guide preparation uses the same reference builders.
 **Hardware-in-the-loop and smoke tests** (from `firmware/test/uart_comm/`, after `pip install -r requirements.txt`; the board and its ports are in [bench.md](bench.md)):
 
 ```bash
@@ -232,9 +247,11 @@ The guide’s writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
   `packaging/apt/FINGERPRINT`, `guide/screenshots.json` and `protocol/defs/`,
   and syncs vendored `esp-web-tools` scripts and third-party license notices
   into `guide/public/`.
-- `build` runs `prepare`, executes `npm run build` in `guide/` (which also
-  generates the Pagefind search index), stages `guide/dist/` atomically into
-  `build/guide/` (override with `--out DIR`) and runs `check`. Sidebar entries
+- `build` prepares a temporary JSON file for Astro and syncs the public
+  assets. The tracked snapshot stays available to `gen --check`. It executes
+  `npm run build` in `guide/` to generate the site and Pagefind index. It
+  stages `guide/dist/` atomically into `build/guide/` (override with
+  `--out DIR`) and runs `check`. Sidebar entries
   live in `guide/astro.config.mjs`, pages in `guide/src/content/docs/`, and
   synced GUI color tokens in `guide/src/styles/gui-tokens.css` (run
   `python host/gui/theme/gen_theme.py` after updating Figma tokens).
@@ -351,7 +368,7 @@ One script holds the list of checks and their commands. CI calls it with `--only
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
 | `docs` | `tools/agent_docs.py check` and its tests: in every agent doc (tracked Markdown outside `guide/`, vendored libraries and test data, and every `CLAUDE.md`), relative links and `#anchors` resolve and `blob/main`/`tree/main` links to this repository exist; every `CLAUDE.md` has its `AGENTS.md` symlink; every component directory has a README or is exempt or pending in `tools/agent_docs.yaml`; the index [docs/README.md](README.md) lists every agent doc. Frozen records (`handoffs.md`, `phase-*.md`, the logs in `docs/decisions/` but not its generated index) are not link-checked. In every tracked text file outside `decision_scan_exclude` (`plans/`, vendored libraries, the guide's human content and data, the decision logs), code and YAML comments included, every decision ID is cited as `<initiative>/D-<n>` (no bare `D-<n>`, none after another `/`), and every `<initiative>/D-<n>` names a row of a log; the decision index [docs/decisions/README.md](decisions/README.md) is current (`tools/decisions.py` and its tests). Selected by any agent doc, `plans/` and the skills included, and by the decision tool; for a code-only change the `gen` run of `test_agent_docs` covers the decision IDs | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then `tools/dup.py gate`: jscpd's exact and renamed copies against `tools/dup/baseline.yaml` ([Duplication gate](#duplication-gate-toolsduppy)). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`, `DRIVELINK_JSCPD`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
-| `gen` | `gen.py --check`, `vendor.py --check`, `tools/hwcaps/gen.py --check`, `version.py --check` (every consumer names the root `VERSION`), the generator tests (`tools/gen/tests`, `tools/hwcaps/tests`, and `tools/genlib/tests` for the driver both share), the script's own tests (`tools/tests`), `protocol.py`, the GUI `Theme` (`gen_theme.py --check` and its tests), the third-party notices (`gen_notices.py --check` for the GUI, the firmware and the CLI and agent packages' `host/notices/`, and its tests) | The Python that runs the script |
+| `gen` | `gen.py --check`, `vendor.py --check`, `tools/hwcaps/gen.py --check`, `tools/handbook/reference.py --check`, `version.py --check` (every consumer names the root `VERSION`), the generator tests (`tools/gen/tests`, `tools/hwcaps/tests`, and `tools/genlib/tests` for the driver both share), the script's own tests (`tools/tests`), `protocol.py`, the GUI `Theme` (`gen_theme.py --check` and its tests), the third-party notices (`gen_notices.py --check` for the GUI, the firmware and the CLI and agent packages' `host/notices/`, and its tests) | The Python that runs the script |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: explicitly named MSYS2 UCRT64 GCC 16.2 and Qt CMake/CTest/Ninja, isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake/CTest and Ninja from `PATH` |
 | `aux-native` | Configure, build and ctest of `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, the S3 and F411 targets' board files (against the generated aux boards) and pure helpers, the F411 target's clock plan, DFU serial and session-id mix, and the runtime's pure parts | The same tools as `native` |
 | `host-win` | The `windows-mingw` preset: build, ctest (including the offscreen GUI tests), `install_smoke.py`. Windows only | Qt's MinGW GCC 13.1.0 (version checked), CMake and Ninja, first on `PATH`; Qt 6.12.0 from `C:/Qt/6.12.0/mingw_64` or where [Toolchain locations](#toolchain-locations) points. Links with MSYS2's lld when found (`pacman -S mingw-w64-ucrt-x86_64-lld` in the UCRT64 shell; `qt.lld`), else GNU ld: GNU ld takes one to two minutes per GUI test program, lld about a second. The installer's Release build always links with GNU ld |
@@ -779,9 +796,9 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
   (cached on `guide/package-lock.json`), runs the guide and GUI Theme generator
   tests (the Theme tests with `DRIVELINK_REQUIRE_NODE=1`, so the
   `export_tokens.js` hash parity test can't skip), checks out `gh-pages` (when present),
-  runs `tools/guide.py prepare --from-published build/gh-pages` (reusing the
-  published light/dark GUI screenshots and Web Flasher firmware), `npm ci`,
-  `npm run build`, and `tools/guide.py check`. On non-PR events it combines the
+  runs `npm ci` and `tools/guide.py build --out guide/dist`. When `gh-pages`
+  exists, `--from-published build/gh-pages` reuses published light/dark GUI
+  screenshots and Web Flasher firmware. On non-PR events it combines the
   freshly built site with any existing `dists/`, `pool/`, and
   `drivelink-archive-keyring.asc` via `tools/guide.py combine` (verified with
   `tools/apt_repo.py verify`), and deploys to GitHub Pages without disturbing

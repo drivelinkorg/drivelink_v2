@@ -108,9 +108,10 @@ behaviour change, no bench.
 **Depends on:** E0.
 
 **Gate:** `gen`, `native`, and the firmware and host builds the type-list
-change selects. If the registration code changes, the plan decides with
-the user whether the bare-board conformance checks run (Part 2) or the
-change is shown to be behaviour-free.
+and platform data changes select. The plan covers comparison against the
+baseline and when to run bare-board conformance.
+
+**Plan:** [phase-e3.md](phase-e3.md).
 
 ---
 
@@ -424,6 +425,6 @@ zip served and checked; the marker moved; the completion criteria (design
 
 **Notes from earlier phases:**
 - E2: the bare-ID rule does not scan the guide's human content (D-28,
-  D-30). One bare decision ID sits in `guide/src/components/diagrams/`
+  D-34). One bare decision ID sits in `guide/src/components/diagrams/`
   (found by count, not read); qualify it, and any other in the guide's
   pages, against the index `docs/decisions/README.md`.

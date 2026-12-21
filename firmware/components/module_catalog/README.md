@@ -2,7 +2,7 @@
 
 The module types a main-controller target registers with the core, in one
 list that the ESP32-S3 (`firmware/targets/esp32s3/main/main.cpp`) and the
-STM32H723 (`firmware/targets/stm32h723/src/core_config.cpp`) share.
+STM32H723 (`firmware/targets/stm32h723/app/main.cpp`) share.
 
 ```cpp
 #include "module_catalog/module_types.hpp"
@@ -23,8 +23,9 @@ core::startCore(std::move(plan), config, module_catalog::kModuleTypes, errors);
   `drivelink_h723_modules`.
 - The virtual device (`host/vdev`) registers its own types and doesn't use
   this list.
-- Tests: `firmware/test/native/tests/test_module_catalog.cpp` checks the
-  list's contents and order against the generated table.
+- The [target manifest](../../../tools/handbook/target_types.yaml) feeds
+  the generated platform reference and the expected IDs and order in
+  `firmware/test/native/tests/test_module_catalog.cpp`.
 
 A new module type that both targets offer joins this list (see
 [adding a module](../../../docs/adding-a-module.md)).

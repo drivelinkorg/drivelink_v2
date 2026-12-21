@@ -22,7 +22,7 @@ The check reports, as `path:line: problem`:
   human content and the decision logs), a qualified ID
   (`<initiative>/D-<n>`) whose log or row does not exist, and a stale decision
   index docs/decisions/README.md (tools/decisions.py; handbook/D-20,
-  handbook/D-30, handbook/D-31).
+  handbook/D-34, handbook/D-35).
 
 Frozen records (plans/*/handoffs.md, plans/*/phase-*.md, docs/decisions/
 except its generated index README.md) keep their links as written and are
