@@ -13525,7 +13525,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -13551,7 +13552,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -13578,7 +13580,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -13603,7 +13606,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13628,7 +13632,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13653,7 +13658,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13678,7 +13684,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13703,7 +13710,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13728,7 +13736,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13753,7 +13762,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13778,7 +13788,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13803,7 +13814,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13828,7 +13840,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13853,7 +13866,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13878,7 +13892,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13903,7 +13918,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13928,7 +13944,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13953,7 +13970,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -13978,7 +13996,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14003,7 +14022,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14028,7 +14048,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14053,7 +14074,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14078,7 +14100,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14103,7 +14126,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14128,7 +14152,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14153,7 +14178,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14178,7 +14204,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14203,7 +14230,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14228,7 +14256,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14253,7 +14282,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14278,7 +14308,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14303,7 +14334,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14328,7 +14360,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14353,7 +14386,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14378,7 +14412,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14403,7 +14438,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14428,7 +14464,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14453,7 +14490,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14478,7 +14516,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14503,7 +14542,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14528,7 +14568,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14563,7 +14604,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -14606,7 +14648,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -14649,7 +14692,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -14704,7 +14748,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -14730,7 +14775,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -14755,7 +14801,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14780,7 +14827,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14805,7 +14853,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14830,7 +14879,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14855,7 +14905,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -14880,7 +14931,8 @@
         "moduleType": "imu.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15202,7 +15254,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15229,7 +15282,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15256,7 +15310,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15283,7 +15338,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15309,7 +15365,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15334,7 +15391,8 @@
         "moduleType": "bus.i2c",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -18195,8 +18253,16 @@
             "name": "actuator.servo_pwm"
           },
           {
+            "id": 48,
+            "name": "imu.i2c"
+          },
+          {
             "id": 66,
             "name": "bus.sim"
+          },
+          {
+            "id": 65,
+            "name": "bus.i2c"
           },
           {
             "id": 72,
