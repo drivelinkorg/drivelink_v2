@@ -18,8 +18,8 @@ inline constexpr uint8_t kSystemTypeId = 0x00;
 inline constexpr uint8_t kLoopTypeId = 0x05;
 
 /// CRC-32 over all definitions (registry, diag codes, module types); see docs/protocol/definitions.md.
-inline constexpr uint32_t kDescriptorHash = 0xEDFA485E;
-inline constexpr uint32_t kDescriptorCommonHash = 0xA8A0021C;
+inline constexpr uint32_t kDescriptorHash = 0x8808D66A;
+inline constexpr uint32_t kDescriptorCommonHash = 0x53F0A1B9;
 
 enum class Result : uint8_t {
     Ok = 0,
@@ -110,6 +110,7 @@ enum class Detail : uint8_t {
     UnitBusy = 72,
     FrequencyConflict = 73,
     TransportUnavailable = 74,
+    WrongModel = 75,
 };
 
 enum class ErrorCategory : uint8_t {
@@ -321,7 +322,7 @@ enum class HistoryKind : uint8_t {
     Offline = 5,
 };
 
-inline constexpr size_t kDescriptorMinPayload = 255;
+inline constexpr size_t kDescriptorMinPayload = 271;
 namespace msg {
 /// command, host to ESP. Core command (family, op). Not used until F3.
 inline constexpr uint8_t kCoreCommand = 0x01;

@@ -239,6 +239,15 @@ private slots:
         QCOMPARE(q.panelContent("imu.i2c","mpu6050")["calibration"].toBool(),false);
         QCOMPARE(q.panelContent("imu.i2c","bno055")["calibration"].toBool(),true);
         QCOMPARE(q.modelParam(),QString("model"));
+        // The running model comes from Layout's node map, which the Params
+        // filter doesn't touch (imu_i2c I3): an mpu6050 instance shows the note.
+        const QVariantMap mpu{{"typeName","imu.i2c"},{"enumParams",QVariantMap{{"model","mpu6050"},{"mpu6050.dlpf","hz_44"}}}};
+        QCOMPARE(runningModel(mpu),QString("mpu6050"));
+        QVERIFY(!panelContent("imu.i2c",runningModel(mpu)).calibration);
+        QCOMPARE(q.runningModel(QVariant(mpu)),QString("mpu6050"));
+        QCOMPARE(q.runningModel(QVariant()),QString()); // before the backend is set
+        QCOMPARE(runningModel(QVariantMap{{"typeName","imu.mock"},{"enumParams",QVariantMap{}}}),QString());
+        QVERIFY(panelContent("imu.mock",runningModel(QVariantMap{{"typeName","imu.mock"}})).calibration);
         // A legacy imu.bno055 file (no model) imports into imu.i2c as model bno055.
         const auto legacy=QString::fromUtf8(QJsonDocument(calibrationFile("imu.bno055","1cdbd446ff38","imu")).toJson());
         const auto parsed=parseFile(legacy,sampleTarget());
@@ -434,6 +443,12 @@ private slots:
         QTemporaryDir dir;PanelShell shell;
         QVERIFY(shell.open(fixture.endpoint,"114:0",dir.filePath("gui.ini")));
         auto *panel=shell.panel;auto &c=shell.connection;
+        // The node map carries the enum params whatever the Params filter
+        // shows (imu_i2c I3; imu.mock has none, so the panel shows its calibration).
+        c.setParamFilter(0,QStringLiteral("no such param"));
+        QVERIFY(c.layout()["node"].toMap().contains("enumParams"));
+        QVERIFY(prop(panel,"content")["calibration"].toBool());
+        c.setParamFilter(0,QString());
         // Live: numbers on the signal rows, levels 0, Read blocked.
         QVERIFY2(waitFor([&]{return shell.sensor()["state"]=="live";}),qPrintable(shell.sensor()["note"].toString()));
         const auto rows=c.live()["signals"].toList();

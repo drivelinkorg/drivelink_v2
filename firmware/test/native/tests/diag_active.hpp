@@ -1,0 +1,24 @@
+#pragma once
+
+// Whether a latched module diagnostic is active, for the native tests. Sparse
+// slots can run out across the test binary (firmware/test/CLAUDE.md).
+#include <optional>
+
+#include "core_os/native_diag.hpp"
+#include "diag_table.hpp"
+#include "drivelink/protocol/gen/diag_codes.hpp"
+
+namespace diag_active {
+
+/// Whether `code` of `instance` is active, or nothing when the binary's
+/// slots ran out before it got one: a non-disarming code then leaves no
+/// trace to check, so the caller skips the check.
+inline std::optional<bool> active(const drivelink::protocol::defs::diag::Code &code, uint8_t instance = 0)
+{
+    auto &table = core_os::native::diagTable();
+    const auto slot = table.resolve(code.slot, instance);
+    if (slot >= diag::detail::kRuntimeSlots) { return std::nullopt; }
+    return (table.read(slot).state & diag::protocol::kStateActive) != 0;
+}
+
+} // namespace diag_active

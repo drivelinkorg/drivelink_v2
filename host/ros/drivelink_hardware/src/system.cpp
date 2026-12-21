@@ -53,6 +53,7 @@ enum class Fault : uint8_t
     SwitchMismatch,
     ModeUncertain,
     DisarmFailed,
+    OrientationMissing,
     Internal
 };
 
@@ -78,6 +79,8 @@ const char *describe(Fault fault)
         return "perform_command_mode_switch claimed other interfaces than prepare_command_mode_switch planned";
     case Fault::ModeUncertain: return "a mode write while armed got no answer, so a joint's mode is unknown";
     case Fault::DisarmFailed: return "the DISARM after the last release failed";
+    case Fault::OrientationMissing:
+        return "a valid IMU sample carried no quaternion (available bit 1) under orientation=required";
     case Fault::Internal: return "internal error in read() or write()";
     }
     return "unknown fault";
@@ -156,6 +159,7 @@ struct Watch
     std::atomic<uint64_t> dropped{0};    // the observer drops counted when leased was armed
     std::atomic<Fault> fault{Fault::None};
     std::atomic<uint8_t> stale_loop{0};
+    std::atomic<size_t> orientation_check{0}; // Resolved::orientation_checks index of OrientationMissing
 
     // The status stream (H4b). last_arm: the newest arm_state processed.
     // arm_stage, for confirming our ARM: 1 = waiting for a disarmed status
@@ -264,6 +268,19 @@ struct DriveLinkSystem::Impl
         size_t slot = 0;
         drivelink::ValueType type = drivelink::ValueType::F32;
     };
+    // A required orientation (D-31): where the check's valid and available live in the group.
+    struct Check
+    {
+        size_t index = 0; // into Resolved::orientation_checks
+        size_t valid_slot = 0, available_slot = 0;
+        drivelink::ValueType valid_type = drivelink::ValueType::Bool;
+        drivelink::ValueType available_type = drivelink::ValueType::U16;
+        bool missing(const drivelink::GroupSample &sample) const noexcept
+        {
+            return orientationMissing(toDouble(valid_type, sample.values[valid_slot]),
+                                      toDouble(available_type, sample.values[available_slot]));
+        }
+    };
     struct Run
     {
         uint8_t id = 0, loop = 0;
@@ -272,6 +289,7 @@ struct DriveLinkSystem::Impl
         uint16_t counter = 0;
         uint64_t seen_us = 0; // host time read() first saw `counter`
         std::vector<Copy> copies;
+        std::vector<Check> checks;
     };
     std::vector<Run> runs;
     std::vector<hardware_interface::StateInterface::SharedPtr> handles; // parallel to resolved.states
@@ -972,7 +990,19 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_activate(const rclcpp_lif
         for (size_t s = 0; s < m.resolved.states.size(); ++s)
         {
             const auto &state = m.resolved.states[s];
+            if (state.constant)
+            {
+                // orientation=unknown (D-31): the identity quaternion, set once.
+                std::ignore = set_state(m.handles[s], *state.constant, true);
+                continue;
+            }
             m.runs[state.group].copies.push_back({m.handles[s], state.slot, state.type});
+        }
+        for (size_t c = 0; c < m.resolved.orientation_checks.size(); ++c)
+        {
+            const auto &check = m.resolved.orientation_checks[c];
+            m.runs[check.group].checks.push_back(
+                {c, check.valid_slot, check.available_slot, check.valid_type, check.available_type});
         }
         // The first sample of every group, so read() and every state interface start fresh.
         const auto deadline = std::chrono::steady_clock::now() + m.config.timeout;
@@ -998,6 +1028,13 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_activate(const rclcpp_lif
             for (const auto &copy : run.copies)
             {
                 std::ignore = set_state(copy.handle, toDouble(copy.type, m.sample.values[copy.slot]), true);
+            }
+            for (const auto &check : run.checks)
+            {
+                if (check.missing(m.sample))
+                {
+                    throw std::runtime_error(orientationRefusal(m.resolved.orientation_checks[check.index]));
+                }
             }
         }
         // H4b: one command group per loop with a command input, without
@@ -1139,6 +1176,12 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_error(const rclcpp_lifecy
         RCLCPP_ERROR(get_logger(), "%s (loop %u); disconnected, the component is unconfigured", describe(fault),
                      unsigned(m.watch->stale_loop.load()));
     }
+    else if (fault == Fault::OrientationMissing &&
+             m.watch->orientation_check.load() < m.resolved.orientation_checks.size())
+    {
+        RCLCPP_ERROR(get_logger(), "%s: %s; disconnected, the component is unconfigured", describe(fault),
+                     orientationRefusal(m.resolved.orientation_checks[m.watch->orientation_check.load()]).c_str());
+    }
     else if (fault == Fault::Disarmed)
     {
         RCLCPP_ERROR(get_logger(), "%s (%s); disconnected, the component is unconfigured", describe(fault),
@@ -1227,6 +1270,15 @@ return_type DriveLinkSystem::read(const rclcpp::Time &, const rclcpp::Duration &
             {
                 // try_lock: a reader holding the handle keeps last cycle's value.
                 std::ignore = set_state(copy.handle, toDouble(copy.type, m.sample.values[copy.slot]), false);
+            }
+            for (const auto &check : run.checks)
+            {
+                if (check.missing(m.sample))
+                {
+                    m.watch->orientation_check = check.index;
+                    m.watch->raise(Fault::OrientationMissing);
+                    return return_type::ERROR;
+                }
             }
         }
     }

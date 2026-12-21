@@ -17,7 +17,7 @@ items:
   default: 40
   flags:
   - reboot_required
-  description: 7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29).
+  description: 7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29; MPU6050 0x68 or 0x69).
 - id: 4
   name: bus_hz
   retired: true
@@ -329,10 +329,117 @@ items:
   type: enum
   values:
     bno055: 0
+    mpu6050: 1
   default: bno055
   flags:
   - reboot_required
   description: Sensor model. Selects the driver and which items apply.
+- id: 103
+  kind: param
+  name: mpu6050.gyro_range
+  type: enum
+  values:
+    dps_250: 0
+    dps_500: 1
+    dps_1000: 2
+    dps_2000: 3
+  default: dps_500
+  flags:
+  - reboot_required
+  description: Gyro full scale in degrees per second (GYRO_CONFIG FS_SEL). MPU6050 only.
+- id: 104
+  kind: param
+  name: mpu6050.accel_range
+  type: enum
+  values:
+    g_2: 0
+    g_4: 1
+    g_8: 2
+    g_16: 3
+  default: g_4
+  flags:
+  - reboot_required
+  description: Accel full scale in g (ACCEL_CONFIG AFS_SEL). MPU6050 only.
+- id: 105
+  kind: param
+  name: mpu6050.dlpf
+  type: enum
+  values:
+    hz_260: 0
+    hz_184: 1
+    hz_94: 2
+    hz_44: 3
+    hz_21: 4
+    hz_10: 5
+    hz_5: 6
+  default: hz_44
+  flags:
+  - reboot_required
+  description: Digital low-pass filter, the accel bandwidth (CONFIG DLPF_CFG). hz_260 runs the gyro at 8 kHz, the others at 1 kHz. MPU6050 only.
+- id: 106
+  kind: param
+  name: mpu6050.sample_rate_div
+  type: u8
+  min: 0
+  max: 255
+  default: 0
+  flags:
+  - reboot_required
+  description: Sample rate = gyro output rate / (1 + this) (SMPLRT_DIV). MPU6050 only.
+- id: 107
+  kind: param
+  name: mpu6050.gyro_bias_x
+  type: f32
+  unit: rad/s
+  min: -10.0
+  max: 10.0
+  default: 0.0
+  description: Subtracted from gyro.x before its divisor. MPU6050 only.
+- id: 108
+  kind: param
+  name: mpu6050.gyro_bias_y
+  type: f32
+  unit: rad/s
+  min: -10.0
+  max: 10.0
+  default: 0.0
+  description: Subtracted from gyro.y before its divisor. MPU6050 only.
+- id: 109
+  kind: param
+  name: mpu6050.gyro_bias_z
+  type: f32
+  unit: rad/s
+  min: -10.0
+  max: 10.0
+  default: 0.0
+  description: Subtracted from gyro.z before its divisor. MPU6050 only.
+- id: 110
+  kind: param
+  name: mpu6050.accel_offset_x
+  type: f32
+  unit: m/s2
+  min: -50.0
+  max: 50.0
+  default: 0.0
+  description: Subtracted from accel.x before its divisor. MPU6050 only.
+- id: 111
+  kind: param
+  name: mpu6050.accel_offset_y
+  type: f32
+  unit: m/s2
+  min: -50.0
+  max: 50.0
+  default: 0.0
+  description: Subtracted from accel.y before its divisor. MPU6050 only.
+- id: 112
+  kind: param
+  name: mpu6050.accel_offset_z
+  type: f32
+  unit: m/s2
+  min: -50.0
+  max: 50.0
+  default: 0.0
+  description: Subtracted from accel.z before its divisor. MPU6050 only.
 - id: 256
   kind: signal
   name: yaw
@@ -497,6 +604,7 @@ items:
   kind: signal
   name: available
   type: u16
+  description: "Bits of the signals this sample fills: 0 Euler, 1 quaternion, 2 linear_accel, 3 gravity, 4 accel, 5 gyro, 6 mag, 7 temperature, 8 calibration_status; 9 yaw relative, set from I6 when MPU6050 fusion publishes orientation."
 - id: 287
   kind: signal
   name: actual_mode

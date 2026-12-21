@@ -78,6 +78,10 @@ PanelContent panelContent(const QString &typeName,const QString &model) {
     return {true,{}};
 }
 
+QString runningModel(const QVariantMap &node) {
+    return node.value(QStringLiteral("enumParams")).toMap().value(QLatin1String(kModelParam)).toString();
+}
+
 // ---- The PC file ------------------------------------------------------------------
 
 QString utcText(const QDateTime &t) {return t.toUTC().toString(QStringLiteral("yyyy-MM-dd'T'HH:mm:ss'Z'"));}
