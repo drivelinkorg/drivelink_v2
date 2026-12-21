@@ -191,6 +191,20 @@ session.
   `sources:`. The release attaches `drivelink-docs-<version>.zip`; the
   how-to-read page or the Guide's Downloads page can mention it. E4's PR
   handoff has the measured build times.
+- E4: Mermaid emits `role="graphics-document document"` on its `<svg>`, not
+  `role="img"`, so E5's theming step sets `role="img"` (D-38's check wants
+  it). `guide/tests/mermaid.test.mjs` holds the placeholders: `BASE_INPUTS`
+  (16 base variables), `DERIVED` (variables Mermaid derives on its own that
+  these diagram types use: `arrowheadColor`, `sequenceNumberColor`,
+  `activationBorderColor`) and `HARDCODED` (literals in Mermaid's own CSS:
+  `#000` for KaTeX labels, `#e0e0e0` and `red` in the state diagram); the
+  flowchart's edge-label background is `secondaryColor` at 50% alpha. The
+  lists were predicted without a browser; the test's first run with
+  Chromium confirms them or names the difference. The D-38 check covers the
+  `<svg>` elements a screen reader meets in a page's `<main>`: not
+  `aria-hidden` and not inside another `<svg>`. `rehype-mermaid` runs before
+  Starlight's Expressive Code, so a `mermaid` fence never becomes a code
+  block.
 
 ---
 
