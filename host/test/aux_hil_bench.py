@@ -1,6 +1,6 @@
 """Phase 7 two-devkit aux bench, with the S3 or (M11) the H723 as main, and with the H723 the S3 or (aux_controller 9c)
-the F411 as aux, on SPI or (9d) I2C, and (9d `pair`) the F411 and the S3 aux on one I2C bus. See docs/bench.md before
-connecting outputs."""
+the F411 as aux, on SPI or (9d) I2C, (9d `pair`) the F411 and the S3 aux on one I2C bus, and (10a `boot`, `hold`) the
+F411's bootloader. See docs/bench.md before connecting outputs."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -38,7 +38,10 @@ S3_ENDPOINT, S3_DEVICE_ID, S3_AUX_CONSOLE = 'serial://COM3', '1cdbd446ff38', 'CO
 H723_SPI_HZ = 10_000_000
 H723_I2C_RATES = {400_000: 100, 100_000: 50}
 H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss', 'request-cut', 'watchdog',
-                        'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair', 'closed-loop', 'motor'})
+                        'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair', 'closed-loop', 'motor',
+                        'boot', 'hold'})
+# The F411's bootloader (aux_controller 10a): the handoff on its app's boot line, and the hold link.aux reports.
+F411_CASES = frozenset({'boot', 'hold'})
 # The aux's motor PWM and DIR and its encoder A/B (D-10, Phase 9b), wired to H723 pins declared in
 # `[boards.aux.motor_roles]`; the H723 never drives them. closed-loop and motor are refused until declared.
 H723_MOTOR_WIRING = (('motor_pwm', 'GPIO1 PWM'), ('motor_dir', 'GPIO2 DIR'),
@@ -77,6 +80,14 @@ S3_I2C_CLEAN_COUNTERS = ('start_fallback', 'timeout_reloads', 'busy_timeouts', '
 # The `aux boot` line's fields (the F411's console, aux_controller 9d: the I2C images add i2c_hz).
 BOOT_LINE = re.compile(r'aux boot board=(\S+) transport=(\w+) node_id=0x([0-9a-f]+) straps=0x([0-9a-f]+)'
                        r'(?: i2c_hz=(\d+))? ')
+# The bootloader's handoff on the F411 app's boot line (10a, D-29): the raw RCC_CSR of the boot that checked the app,
+# how it came (the reset window, a hold, an install), the SHA-256 check's time and size, and the bootloader's version.
+HANDOFF = re.compile(r' boot_csr=0x([0-9a-f]{8}) window=([01]) requested=([01]) installed=([01]) sha_us=(\d+) '
+                     r'image_bytes=(\d+) bootloader=(\d+\.\d+\.\d+)')
+# RCC_CSR's reset flags (RM0383 §6.3.18): BORRSTF 25 .. LPWRRSTF 31.
+RCC_PINRSTF, RCC_PORRSTF, RCC_RESET_FLAGS = 1 << 26, 1 << 27, 0x7F << 25
+# link.aux AuxInBootloader (latched) and BootloaderHold (record, arg0 the hold reason; 3 is no record).
+AUX_IN_BOOTLOADER, BOOTLOADER_HOLD, HOLD_NO_RECORD = 17, 18, 3
 PAIR_CYCLES = 10_000
 # The partial-read window's clean tail (9d pair step 5): exchanges each node runs with no malformed reply.
 PAIR_CLEAN_TAIL = 500
@@ -84,7 +95,7 @@ PAIR_CLEAN_TAIL = 500
 PAIR_TAP_ROUNDS = 3
 CASES = ('bare', 'steady', 'closed-loop', 'hello', 'reset', 'reject', 'motor', 'servo', 'link-loss',
          'request-cut', 'watchdog', 'reversal', 'sda-held', 'sda-release', 'scl-held',
-         'i2c-abort', 'peer', 'pair', 'agent', 'ros')
+         'i2c-abort', 'peer', 'pair', 'agent', 'ros', 'boot', 'hold')
 I2C_ONLY = {'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair'}
 # The line faults of a recovery case (pair runs the first two with both aux on the bus).
 BUS_CLEAR_CASES = ('sda-held', 'scl-held', 'sda-release')
@@ -117,6 +128,13 @@ def aux_wiring(args):
     if aux_kind(args) == 'f411':
         return (F411_I2C_WIRING if getattr(args, 'transport', None) == 'i2c' else F411_WIRING), F411_MOTOR_WIRING
     return H723_WIRING, H723_MOTOR_WIRING
+
+
+def flash_image(args):
+    """The bench_fw.py f411 --image the run's transport and I2C clock need."""
+    if args.transport == 'spi':
+        return 'spi'
+    return 'i2c' if args.i2c_hz == 400_000 else 'i2c_100khz'
 
 
 def f411_i2c(args):
@@ -278,6 +296,34 @@ def parse_boot_line(raw):
     board, transport, node, straps, clock = found[-1].groups()
     return dict(board=board, transport=transport, node_id=int(node, 16), straps=int(straps, 16),
                 i2c_hz=int(clock) if clock else None)
+
+
+def parse_handoff(raw):
+    """The bootloader's handoff on the last `aux boot` line, or None when it reports bootloader=none."""
+    rows = [row for row in raw.splitlines() if BOOT_LINE.match(row)]
+    if not rows:
+        raise Pending('the aux console capture lacks the aux boot line')
+    match = HANDOFF.search(rows[-1])
+    if match is None:
+        if ' bootloader=none' in rows[-1]:
+            return None
+        raise Pending('the aux boot line lacks the bootloader handoff')
+    csr, window, requested, installed, sha_us, size, version = match.groups()
+    return dict(rcc_csr=int(csr, 16), window=window == '1', requested=requested == '1', installed=installed == '1',
+                sha_us=int(sha_us), image_bytes=int(size), bootloader=version)
+
+
+def check_handoff(event, handoff):
+    """What a reset source leaves in the handoff (D-26): a power-up starts the app at once (PORRSTF set, no
+    window); an NRST pulse alone (PINRSTF and no other flag) opens the reset window first."""
+    require(handoff is not None, 'the F411 app reports bootloader=none: flash it with python tools/bench_fw.py f411 '
+                                 '(its bootloader, the app and its record)')
+    flags = handoff['rcc_csr'] & RCC_RESET_FLAGS
+    require(handoff['image_bytes'] > 0 and handoff['sha_us'] > 0, f'no image check in the handoff: {handoff}')
+    if event == 'power-up':
+        require(flags & RCC_PORRSTF and not handoff['window'], f'a power-up must start the app at once: {handoff}')
+    else:
+        require(flags == RCC_PINRSTF and handoff['window'], f'an NRST pulse alone must open the window: {handoff}')
 
 
 def check_f411_boot(args, report):
@@ -670,6 +716,47 @@ class Bench:
                             for r in chosen), f'unexpected CONFIGURE refusal: {chosen}')
         else:
             self.cycle()
+
+    def boot(self):
+        """aux_controller 10a B1/B2: the F411 app's boot line after a power-up and after an NRST pulse carries the
+        bootloader's handoff, and DriveLink reaches cyclic again each time."""
+        events = (('power-up', 'Power-cycle the F411: unplug its USB, wait 2 s and plug it back in'),
+                  ('nrst', "Press and release the F411's NRST button once"))
+        found = {}
+        for event, prompt in events:
+            checkpoint(prompt)
+            raw = aux_capture(self.args, seconds=6, path=self.args.out / f'aux-boot-{event}.log', dtr=True)
+            handoff = parse_handoff(raw)
+            check_handoff(event, handoff)
+            found[event] = dict(handoff=handoff, link=self.cycle())
+        self.report['boot'] = found
+
+    def hold(self):
+        """aux_controller 10a B3: with no record the F411 holds in its bootloader; link.aux raises AuxInBootloader with
+        a BootloaderHold record (no record), ARM is refused, and a full flash clears it."""
+        image = flash_image(self.args)
+        events_path = self.args.out / 'events.ndjson'
+        with event_stream(self.cli, events_path):
+            checkpoint(f'Flash the F411 without a record: python tools/bench_fw.py f411 --image {image} --no-record '
+                       '(BOOT0 released after the write, so its bootloader runs)')
+
+            def held():
+                state = self.link()
+                return state if state['program'] == 1 and self.active('hil_node', AUX_IN_BOOTLOADER) else None
+
+            state = wait_until(held, 'AuxInBootloader', timeout=30)
+            require(state['state'] != CYCLIC, f'a held aux must keep the link down: {state}')
+            require(self.cli('arm', code=5)['detail'] == BLOCKS_ARM, 'ARM must be refused while the aux holds')
+            checkpoint(f'Flash the F411 in full: python tools/bench_fw.py f411 --image {image}')
+            cleared = self.cycle()
+            require(not self.active('hil_node', AUX_IN_BOOTLOADER), 'the app\'s HELLO must clear AuxInBootloader')
+        instance = self.instances['hil_node'][1]
+        records = [event for event in read_events(events_path) if event.get('kind') == 1 and
+                   (event.get('source'), event.get('instance'), event.get('code')) == (LINK, instance, BOOTLOADER_HOLD)]
+        if not records:
+            raise Pending('the hold capture lacks the BootloaderHold record')
+        require(records[0]['arg0'] == HOLD_NO_RECORD, f'expected the no-record hold reason: {records[0]}')
+        self.report['hold'] = dict(held=state, cleared=cleared, records=records, events='events.ndjson')
 
     def drive(self, refs, values, seconds):
         self.cli('cmd-config', 0, self.loop, *refs)
@@ -1193,6 +1280,7 @@ def run(args, report):
             'watchdog': bench.arm_fault, 'reversal': bench.reversal, 'sda-held': bench.recovery,
             'sda-release': bench.recovery, 'scl-held': bench.recovery, 'i2c-abort': bench.recovery,
             'peer': bench.peer, 'pair': bench.pair, 'agent': bench.remote, 'ros': bench.remote,
+            'boot': bench.boot, 'hold': bench.hold,
         }[args.case]
         if closed:
             with aux_console_capture(args) as aux_log:
@@ -1245,6 +1333,8 @@ def h723_args(parser, args):
     if args.case == 'closed-loop' and args.transport == 'i2c' and args.i2c_hz != 100_000:
         parser.error('--main h723 runs closed-loop on I2C at --i2c-hz 100000, with the i2c_100khz aux image')
     args.aux_kind = inventory.aux.kind if inventory.aux else 'esp32s3'
+    if args.case in F411_CASES and args.aux_kind != 'f411':
+        parser.error(f'{args.case} runs only with the F411 aux ([boards.aux] board)')
     args.aux_spec = args.aux_console = args.peer_spec = args.peer_node = None
     if args.case == 'pair':
         if args.transport != 'i2c' or args.i2c_hz != 400_000:
@@ -1305,6 +1395,8 @@ def parse_args(argv=None):
             parser.error('--i2c-hz applies only to --main h723')
         if args.case == 'pair':
             parser.error('pair runs only with --main h723 and the F411 aux')
+        if args.case in F411_CASES:
+            parser.error(f'{args.case} runs only with --main h723 and the F411 aux')
         args.endpoint = args.endpoint or S3_ENDPOINT
         args.device_id = args.device_id or S3_DEVICE_ID
         args.aux_console = args.aux_console or S3_AUX_CONSOLE

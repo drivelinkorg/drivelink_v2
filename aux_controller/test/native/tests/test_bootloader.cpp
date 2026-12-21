@@ -215,6 +215,19 @@ TEST_CASE("Bootloader record: encoding, damaged slots, newest wins, the next slo
     free.fill(0xFF);
     CHECK_FALSE(decodeRecord(free, back));
 
+    // The same bytes tools/bench_fw.py writes for an app flashed over ROM DFU
+    // (test_bench_fw.py's golden record).
+    std::vector<uint8_t> app(1024);
+    for (size_t i = 0; i < app.size(); ++i) {
+        app[i] = static_cast<uint8_t>(i);
+    }
+    const auto golden = encodeRecord(ImageRecord{1024, protocol::sha256(app)});
+    const std::array<uint8_t, kRecordBytes> expected{
+        0x44, 0x4c, 0x49, 0x52, 0x01, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x78, 0x5b, 0x07, 0x51,
+        0xfc, 0x2c, 0x53, 0xdc, 0x14, 0xa4, 0xce, 0x3d, 0x80, 0x0e, 0x69, 0xef, 0x9c, 0xe1, 0x00, 0x9e,
+        0xb3, 0x27, 0xcc, 0xf4, 0x58, 0xaf, 0xe0, 0x9c, 0x24, 0x2c, 0x26, 0xc9, 0x59, 0x73, 0x2d, 0xce};
+    CHECK(golden == expected);
+
     FakeSectoredFlash flash({kRecordBytes * 6U});
     RecordLog log(flash);
     ImageRecord newest;

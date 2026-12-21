@@ -7708,7 +7708,7 @@ groups:
     tokens: 50
     places:
       - {file: host/test/aux_bus_bench.py, lines: [231, 238]}
-      - {file: host/test/aux_hil_bench.py, lines: [1229, 1236]}
+      - {file: host/test/aux_hil_bench.py, lines: [1317, 1324]}
     keys:
       - {key: "0b58022f811c8c7d", places: [0, 1]}
     category: existing
@@ -9679,7 +9679,7 @@ groups:
     tokens: 54
     places:
       - {file: tools/tests/test_bench_fw.py, lines: [39, 43]}
-      - {file: tools/tests/test_bench_fw.py, lines: [1407, 1411]}
+      - {file: tools/tests/test_bench_fw.py, lines: [1467, 1471]}
     keys:
       - {key: "c2637abbf6b66c4c", places: [0, 1]}
     category: existing
@@ -9857,7 +9857,7 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [262, 270]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [276, 284]}
       - {file: tools/validation/checks.py, lines: [33, 42]}
     keys:
       - {key: "7e281c5038d970a1", places: [0, 1]}
@@ -9866,8 +9866,8 @@ groups:
   - kind: exact
     tokens: 52
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [521, 525]}
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [547, 551]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [535, 539]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [561, 565]}
     keys:
       - {key: "9bd6af1e28497d55", places: [0, 1]}
     category: existing

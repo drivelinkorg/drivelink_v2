@@ -215,8 +215,8 @@ class H723ArgsTest(H723Inventory):
         self.assertEqual((args.main, args.endpoint, args.device_id), ('s3', bench.S3_ENDPOINT, bench.S3_DEVICE_ID))
 
 
-class F411AuxTest(H723Inventory):
-    """The F411 aux on the H723's SPI2 harness (aux_controller 9c, D-12)."""
+class F411Inventory(H723Inventory):
+    """The example inventory with the F411 as its aux."""
 
     def setUp(self):
         super().setUp()
@@ -229,6 +229,10 @@ class F411AuxTest(H723Inventory):
         with self.subTest(extra=extra), redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
             self.parse(*extra)
         self.assertIn(message, errors.getvalue())
+
+
+class F411AuxTest(F411Inventory):
+    """The F411 aux on the H723's SPI2 harness (aux_controller 9c, D-12)."""
 
     def test_the_f411_aux_runs_spi_and_i2c_cases(self):
         args = self.parse('--case', 'steady', '--transport', 'spi')
@@ -427,6 +431,101 @@ class F411AuxTest(H723Inventory):
                 else:
                     with self.assertRaisesRegex(RuntimeError, 'unexpected aux HELLO'):
                         runner.cycle()
+
+
+class F411BootloaderTest(F411Inventory):
+    """aux_controller 10a: the boot and hold cases (B1-B3)."""
+
+    LINE = ('aux boot board=blackpill-f411 transport=spi node_id=0x00 straps=0x0 session=0x1234 version=0.10.0 '
+            'build_id=0badc0de link=started{handoff}\r\n')
+    HANDOFF = (' boot_csr=0x{csr:08x} window={window} requested=0 installed=0 sha_us=31000 image_bytes=76848 '
+               'bootloader=0.10.0')
+
+    def line(self, csr, window):
+        return self.LINE.format(handoff=self.HANDOFF.format(csr=csr, window=window))
+
+    def test_the_cases_run_only_with_the_f411_aux(self):
+        for case in ('boot', 'hold'):
+            with self.subTest(case=case):
+                self.assertEqual(self.parse('--case', case, '--transport', 'spi').case, case)
+                with redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
+                    bench.parse_args(['--cli', 'cli', '--case', case, '--transport', 'spi', '--out', str(self.out)])
+                self.assertIn('only with --main h723 and the F411 aux', errors.getvalue())
+        # The S3 aux has no bootloader.
+        text = self.inventory.read_text(encoding='utf-8')
+        self.inventory.write_text(text.replace('board = "f411"\n', 'console = { usb_serial = "5A7B000002", '
+                                               'role = "aux-console" }\n'), encoding='utf-8')
+        self.refused('runs only with the F411 aux', '--case', 'hold', '--transport', 'spi')
+
+    def test_the_handoff_on_the_boot_line_and_what_each_reset_leaves(self):
+        power_up = bench.parse_handoff('noise\n' + self.line(0x0E000000, 0))
+        self.assertEqual(power_up, dict(rcc_csr=0x0E000000, window=False, requested=False, installed=False,
+                                        sha_us=31000, image_bytes=76848, bootloader='0.10.0'))
+        bench.check_handoff('power-up', power_up)
+        nrst = bench.parse_handoff(self.line(0x04000000, 1))
+        bench.check_handoff('nrst', nrst)
+        for event, handoff, message in (
+                ('power-up', nrst, 'must start the app at once'),
+                ('nrst', power_up, 'must open the window'),
+                ('nrst', {**nrst, 'rcc_csr': 0x14000000}, 'must open the window'),  # a software reset beside it
+                ('nrst', {**nrst, 'sha_us': 0}, 'no image check'),
+                ('nrst', None, 'bootloader=none')):
+            with self.subTest(event=event, message=message), self.assertRaisesRegex(RuntimeError, message):
+                bench.check_handoff(event, handoff)
+        self.assertIsNone(bench.parse_handoff(self.LINE.format(handoff=' bootloader=none')))
+        with self.assertRaisesRegex(bench.Pending, 'lacks the bootloader handoff'):
+            bench.parse_handoff(self.LINE.format(handoff=''))
+        with self.assertRaisesRegex(bench.Pending, 'lacks the aux boot line'):
+            bench.parse_handoff('aux link: cyc_good=1\n')
+
+    def test_boot_reads_the_handoff_after_a_power_up_and_an_nrst_pulse(self):
+        args = self.parse('--case', 'boot', '--transport', 'spi')
+        runner = bench.Bench(Mock(), args, {})
+        lines = [self.line(0x0E000000, 0), self.line(0x04000000, 1)]
+        with patch.object(bench, 'aux_capture', side_effect=lines) as capture, \
+                patch.object(bench, 'checkpoint') as checkpoint, \
+                patch.object(runner, 'cycle', return_value=dict(state=bench.CYCLIC)):
+            runner.boot()
+        self.assertEqual(checkpoint.call_count, 2)
+        self.assertIn('Power-cycle', checkpoint.call_args_list[0].args[0])
+        self.assertIn('NRST', checkpoint.call_args_list[1].args[0])
+        self.assertEqual(capture.call_args_list[1], call(args, seconds=6, path=self.out / 'aux-boot-nrst.log', dtr=True))
+        self.assertTrue(runner.report['boot']['nrst']['handoff']['window'])
+        # A window after a power-up fails.
+        runner = bench.Bench(Mock(), args, {})
+        with patch.object(bench, 'aux_capture', return_value=self.line(0x0C000000, 1)), \
+                patch.object(bench, 'checkpoint'), self.assertRaisesRegex(RuntimeError, 'at once'):
+            runner.boot()
+
+    def test_hold_reports_the_reason_refuses_arm_and_clears(self):
+        args = self.parse('--case', 'hold', '--transport', 'i2c', '--i2c-hz', '100000')
+        self.assertEqual(bench.flash_image(args), 'i2c_100khz')
+        cli = Mock(return_value=dict(detail=bench.BLOCKS_ARM))
+        runner = bench.Bench(cli, args, {})
+        runner.instances = dict(hil_node=(bench.LINK, 1))
+        held = dict(state=0, program=1)
+        active = iter([True, False])
+        record = dict(kind=1, source=bench.LINK, instance=1, code=bench.BOOTLOADER_HOLD, arg0=bench.HOLD_NO_RECORD)
+        with patch.object(bench, 'event_stream'), patch.object(bench, 'checkpoint') as checkpoint, \
+                patch.object(bench, 'read_events', return_value=[record]), \
+                patch.object(runner, 'link', return_value=held), \
+                patch.object(runner, 'active', side_effect=lambda label, code: next(active)), \
+                patch.object(runner, 'cycle', return_value=dict(state=bench.CYCLIC)):
+            runner.hold()
+        self.assertIn('--image i2c_100khz --no-record', checkpoint.call_args_list[0].args[0])
+        cli.assert_called_once_with('arm', code=5)
+        self.assertEqual(runner.report['hold']['records'], [record])
+        # Another reason, or none recorded.
+        for events, message in (([{**record, 'arg0': 4}], 'no-record hold reason'), ([], 'lacks the BootloaderHold')):
+            runner = bench.Bench(cli, args, {})
+            runner.instances = dict(hil_node=(bench.LINK, 1))
+            active = iter([True, False])
+            with self.subTest(message=message), patch.object(bench, 'event_stream'), \
+                    patch.object(bench, 'checkpoint'), patch.object(bench, 'read_events', return_value=events), \
+                    patch.object(runner, 'link', return_value=held), \
+                    patch.object(runner, 'active', side_effect=lambda label, code: next(active)), \
+                    patch.object(runner, 'cycle', return_value={}), self.assertRaisesRegex(RuntimeError, message):
+                runner.hold()
 
 
 class PairTest(H723Inventory):
