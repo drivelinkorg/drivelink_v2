@@ -295,8 +295,8 @@ phase; each sub-phase names its part.
     (Requested), so the driver's first request may be UPDATE_BEGIN. BOOT_APP
     is refused (State) unless an image is recorded. A power cut during the
     record sector's erase at UPDATE_BEGIN leaves NoRecord, which a new
-    update recovers. The bootloaders take about 29.3 KB (SPI) and 29.6 KB
-    (I2C) of their 32 KB, so 10b adds nothing to them without measuring.
+    update recovers. The bootloaders take 29,744 bytes (SPI) and 30,012
+    bytes (I2C) of their 32,768, so 10b adds nothing to them without measuring.
 
 ### Phase 11 — ROM recovery
 

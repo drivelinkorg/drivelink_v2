@@ -179,7 +179,7 @@ On I2C (design §5.7, D-18, D-19):
 Two bare-metal bootloader images, one per bus (D-29):
 `drivelink_f411_boot_spi` (built in the SPI folders) and
 `drivelink_f411_boot_i2c` (the I2C ones; it serves 100 and 400 kHz). Each
-must fit sectors 0–1; today they take about 29.3 and 29.6 KB of the 32 KB.
+must fit sectors 0–1; today they take 29,744 and 30,012 bytes of its 32,768.
 
 | Region | Sectors | Address | Size |
 |---|---|---|---|
