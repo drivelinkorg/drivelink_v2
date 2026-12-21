@@ -204,7 +204,7 @@ codes:
     clears: false
     arg0: the namespace, type id << 8 | instance id (0xFFFF for the layout namespace `core`, 0xFFFE for the link namespace `link`)
     arg1: operation (1 write a blob, 2 erase a namespace)
-    description: An NVS write or erase failed during SAVE, FACTORY_RESET or LINK_CONFIRM. A failed SAVE answers Fault and leaves the previous generation intact. esp_err gives the reason.
+    description: An NVS write or erase failed during SAVE, FACTORY_RESET or LINK_CONFIRM. A failed SAVE answers Fault and leaves the previous generation intact. esp_err gives the reason. It is an esp_err_t on the ESP32-S3. On the H723 it is a littlefs error, or -(100 + 16 × operation + NOR result) when a NOR operation failed (operation 1 read, 2 program, 3 erase, 4 verify, as the STM32 core_os README describes).
 
   - source: core
     code: 0x000A
@@ -224,7 +224,7 @@ codes:
     clears: false
     arg0: what happened (1 the partition was full or from a newer NVS version, so it was erased and re-initialised and the stored configuration is lost; 2 NVS could not be initialised and nothing will be saved)
     arg1: unused
-    description: Reported by main at boot. esp_err is the error that nvs_flash_init returned (stage 1) or the final error (stage 2).
+    description: Reported by main at boot. esp_err is the error that nvs_flash_init returned (stage 1) or the final error (stage 2). On the H723 it is the KV store's error, coded as for NvsWriteFailed (operation 0 is the NOR probe).
 
   # ── motor_manager (retired in F5b with the manager) ──────────────────
   - source: motor_manager

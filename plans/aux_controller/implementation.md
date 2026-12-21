@@ -10,7 +10,7 @@ This file gives each phase its **scope**. From Phase 9 on, a phase's plan
 is written once in `phase-<id>.md` and linked from its section.
 
 **Promoted early, 2026-12-10.** `aux_controller` was promoted into `main`
-after Phase 8 and retired (user decision; see [status.md](status.md#notes-for-later-phases)).
+after Phase 8 and retired (user decision; see [handoffs.md](handoffs.md#notes-for-later-phases)).
 From Phase 9 on, read "the `aux_controller` feature branch" below as `main`:
 a phase branches `aux_controller-phase-<N>` from `main` and opens its PR into
 `main`, with no sync PR first.

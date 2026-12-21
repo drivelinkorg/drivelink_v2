@@ -270,7 +270,10 @@ Run folders sit beside the lock, in the primary checkout’s
 `build/hil/<run-id>/`, so removing a worktree does not remove them. Retain
 the run folders referenced by the hardware log. The report holds every attempt
 and points to pytest output, JUnit XML, stack captures, and bounded CLI
-transcripts. The run's summary line and drafted log row count the tests that
+transcripts. When a `save` fails, the bench `Device` reads `diag-info` and
+`diag-entries` before anything recovers the board and appends them, with the
+failed command's envelope and its `diag` records, as one line of
+`save-failures.jsonl` beside the transcript. The run's summary line and drafted log row count the tests that
 passed only after a rerun; such a run still exits 0.
 Nightly includes the nine qualified Harness v1 fixture cases (`test_fixture.py`,
 covering `normal` and `bench` `bench-stall` `EN` recovery) when the inventory

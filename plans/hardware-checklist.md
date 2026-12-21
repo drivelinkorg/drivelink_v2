@@ -639,6 +639,14 @@ layout (`control`, `sensor`, `0` errors/overruns), running `0.3.2+g06faee8`
 - Pico 2 fixture (`COM11`) present; F411 and S3 aux devkit (`5B5E080134`)
   absent. See the [hardware log](hardware-log.md).
 
+On 2026-12-21, the H723 SAVE diagnostics change (issue 319, `077fbcdd`) left the
+bench as follows:
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed running
+  `stm32h723` (`0.3.2+g077fbcd`, build `90e087bf161c623a`, slot 0,
+  `pending_confirm false`), disarmed on the `1000/100 Hz` loops-only layout
+  (`control`, `sensor`, `0:0:4` back at `200`, `0` errors/overruns). See the
+  [hardware log](hardware-log.md).
+
 On 2026-12-21, `aux_controller` Phase 9d Part 2 (`aux_controller-phase-9d`,
 `bf45306b`) left the bench as follows (`C:\hil\bench.local.toml` untouched;
 runs used `C:\hil\state\aux-9d-bench-20261221\bench-9d.toml`):

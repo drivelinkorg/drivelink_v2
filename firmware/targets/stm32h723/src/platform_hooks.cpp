@@ -17,6 +17,7 @@
 #include "stm32_boot/handoff.hpp"
 #include "stm32_cm7/sram_retention.hpp"
 #include "stm32_core_os/core_os_stm32.hpp"
+#include "stm32_nor/error_code.hpp"
 #include "stm32h7xx.h"
 #include "target/memory_map.hpp"
 
@@ -113,8 +114,12 @@ std::string_view firmwareVersion() { return DRIVELINK_H723_VERSION; }
 drivelink::protocol::defs::ErrorCategory errorCategory(int32_t raw)
 {
     // The H723's errors are errno-like: littlefs codes (storage), the TIM
-    // driver's -16 and -22 (stm32_tim), or -1 (everything else).
+    // driver's -16 and -22 (stm32_tim), or -1 (everything else). A failed NOR
+    // operation in the KV store is -100 or below (stm32_nor::errorCode()).
     using Category = drivelink::protocol::defs::ErrorCategory;
+    if (stm32_nor::isErrorCode(raw)) {
+        return Category::Io;
+    }
     switch (raw) {
         case 0: return Category::Ok;
         case -2: return Category::NotFound;      // LFS_ERR_NOENT

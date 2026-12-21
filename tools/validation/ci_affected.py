@@ -38,6 +38,7 @@ CI_JOBS = {
     'hil-unit': config.CiJob(('hil-unit',)),
     'dup': config.CiJob(('dup',)),
     'native-tests': config.CiJob(('gen', 'native', 'aux-native')),
+    'docs': config.CiJob(('docs',)),
 }
 
 # Architecture matrices in .github/workflows/ci.yml. PRs run amd64; pushes,

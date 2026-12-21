@@ -114,13 +114,13 @@ inline constexpr Code kDependencyMissing{15, Source::Core, 0x0006, Severity::Err
 /// NVS holds a configuration but no complete generation of it could be loaded, so the device booted with the factory layout. config_loaded_from_nvs is false. Not reported on a blank NVS.
 /// arg0: the newest layout generation that passed its checks (0 when none did). arg1: cause (1 no layout blob passed its checks, 2 no generation had every instance blob).
 inline constexpr Code kConfigLoadFailed{16, Source::Core, 0x0007, Severity::Error, CodeKind::Record, false, "ConfigLoadFailed", false, false};
-/// An NVS write or erase failed during SAVE, FACTORY_RESET or LINK_CONFIRM. A failed SAVE answers Fault and leaves the previous generation intact. esp_err gives the reason.
+/// An NVS write or erase failed during SAVE, FACTORY_RESET or LINK_CONFIRM. A failed SAVE answers Fault and leaves the previous generation intact. esp_err gives the reason. It is an esp_err_t on the ESP32-S3. On the H723 it is a littlefs error, or -(100 + 16 × operation + NOR result) when a NOR operation failed (operation 1 read, 2 program, 3 erase, 4 verify, as the STM32 core_os README describes).
 /// arg0: the namespace, type id << 8 | instance id (0xFFFF for the layout namespace `core`, 0xFFFE for the link namespace `link`). arg1: operation (1 write a blob, 2 erase a namespace).
 inline constexpr Code kNvsWriteFailed{17, Source::Core, 0x0008, Severity::Error, CodeKind::Record, false, "NvsWriteFailed", false, false};
 /// The device left a host link for an older one. Causes 1 to 4 go back to the confirmed link; cause 3 on the confirmed link itself goes to the factory link. esp_err gives the reason for causes 3 and 4.
 /// arg0: the link that was given up: for a UART link baud rate / 100 << 16 | TX pin << 8 | RX pin, 0 for a USB link. arg1: why: 1 the trial ended unconfirmed (reported on the trial link, the device reboots); 2 the device reset before a trial was confirmed; 3 its transport failed to open; 4 the start of the trial could not be stored, so it did not run.
 inline constexpr Code kLinkReverted{18, Source::Core, 0x000A, Severity::Error, CodeKind::Record, false, "LinkReverted", false, false};
-/// Reported by main at boot. esp_err is the error that nvs_flash_init returned (stage 1) or the final error (stage 2).
+/// Reported by main at boot. esp_err is the error that nvs_flash_init returned (stage 1) or the final error (stage 2). On the H723 it is the KV store's error, coded as for NvsWriteFailed (operation 0 is the NOR probe).
 /// arg0: what happened (1 the partition was full or from a newer NVS version, so it was erased and re-initialised and the stored configuration is lost; 2 NVS could not be initialised and nothing will be saved). arg1: unused.
 inline constexpr Code kNvsInitFailed{19, Source::Core, 0x0009, Severity::Error, CodeKind::Record, false, "NvsInitFailed", false, false};
 /// A time ping was dropped because its exact length or independent protocol version was invalid.
