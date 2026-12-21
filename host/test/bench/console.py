@@ -4,24 +4,24 @@ from pathlib import Path
 import time
 
 
-def open_console(port, baud=115200):
+def open_console(port, baud=115200, *, dtr=False):
     import serial
 
     console = serial.Serial(baudrate=baud, timeout=.2)
     console.port = port
-    console.dtr = False
+    console.dtr = dtr
     console.rts = False
     console.open()
     return console
 
 
-def capture(port, *, seconds=None, stop=None, path=None):
+def capture(port, *, seconds=None, stop=None, path=None, dtr=False):
     """Return the console text and stream the raw bytes to a new file if given."""
     if seconds is None and stop is None:
         raise ValueError('console capture needs a duration or a stop event')
     if path is not None:
         path = Path(path)
-    with open_console(port) as console:
+    with open_console(port, dtr=dtr) as console:
         with (BytesIO() if path is None else path.open('xb')) as output:
             deadline = time.monotonic() + seconds if seconds is not None else float('inf')
             while time.monotonic() < deadline and (stop is None or not stop.is_set()):

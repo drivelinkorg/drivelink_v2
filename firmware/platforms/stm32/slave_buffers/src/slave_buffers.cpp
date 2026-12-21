@@ -1,8 +1,8 @@
-#include "stm32_spi_slave/slave_buffers.hpp"
+#include "stm32_slave_buffers/slave_buffers.hpp"
 
 #include <algorithm>
 
-namespace stm32_spi_slave {
+namespace stm32_slave_buffers {
 
 size_t fillTx(std::span<uint8_t> buffer, std::span<const uint8_t> reply, size_t rx_capacity) noexcept
 {
@@ -155,4 +155,4 @@ SlaveBuffers::Finish SlaveBuffers::finish(uint16_t received, int64_t end_us, boo
     return f;
 }
 
-} // namespace stm32_spi_slave
+} // namespace stm32_slave_buffers

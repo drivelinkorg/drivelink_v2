@@ -195,18 +195,26 @@ class ArmToolchainTest(unittest.TestCase):
                 with self.assertRaisesRegex(config.Unavailable, config.ARM_GCC_VERSION):
                     toolchains.arm_toolchain_env()
 
-    def test_aux_f411_builds_the_normal_and_hang_images_with_zero_warnings(self):
+    def test_aux_f411_builds_the_spi_hang_and_i2c_images_with_zero_warnings(self):
         env = {'PATH': '/opt/arm/bin'}
         with mock.patch.object(config, 'WINDOWS', False), \
                 mock.patch.object(toolchains, 'arm_toolchain_env', return_value=env):
             steps = plans.plan_aux_f411('4')
         self.assertEqual([step.title for step in steps],
-                         ['configure', 'build', 'configure (hang)', 'build (hang)'])
+                         ['configure', 'build', 'configure (hang)', 'build (hang)',
+                          'configure (i2c)', 'build (i2c)', 'configure (i2c_100khz)', 'build (i2c_100khz)'])
         self.assertTrue(all(step.warning_free and step.env is env for step in steps))
         self.assertEqual(steps[0].argv[1:5], ['-S', config.AUX_F411, '-B', f'{config.AUX_F411}/build'])
         self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', steps[0].argv)
+        self.assertIn('-DDRIVELINK_F411_LINK=spi', steps[0].argv)
         self.assertEqual(steps[2].argv[4], f'{config.AUX_F411}/build/startup-hang')
         self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=hang', steps[2].argv)
+        self.assertIn('-DDRIVELINK_F411_LINK=spi', steps[2].argv)
+        for index, link, folder in ((4, 'i2c', 'i2c'), (6, 'i2c_100khz', 'i2c-100khz')):
+            self.assertEqual(steps[index].argv[4], f'{config.AUX_F411}/build/{folder}')
+            self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', steps[index].argv)
+            self.assertIn(f'-DDRIVELINK_F411_LINK={link}', steps[index].argv)
+            self.assertEqual(steps[index + 1].argv[2], f'{config.AUX_F411}/build/{folder}')
 
     def test_linux_requires_pinned_arm_toolchain(self):
         with mock.patch.object(config, 'WINDOWS', False), \

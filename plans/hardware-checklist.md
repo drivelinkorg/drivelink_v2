@@ -461,6 +461,19 @@ or injected faults. Keep the raw digital traces and measured resolution.
 | I2C recovery waveforms | Capture SDA held, SDA released during clear, SCL held, and an abort with both lines high. Verify bounded waits, at most nine clear clocks, STOP when the lines permit it, and resumed cyclic traffic. Record clear/reopen counts and recovery times. |
 | Malformed peer reply | With each strap, show a malformed completed reply and a healthy reply in the same recreation window. Verify the healthy reply suppresses reopens and retains cyclic traffic. |
 
+The F411 aux on I2C (aux_controller D-21): Phase 9d ran the F411's I2C
+`steady`, the four recovery cases, the straps without the malformed part
+and two aux on one bus. These wait for the fixture, with the F411 at 0x30
+on the H723's I2C1 (`aux_hil_bench.py --main h723 --transport i2c`, the
+F411 I2C image matching `--i2c-hz`):
+
+| Check | Pass evidence |
+|---|---|
+| F411 I2C link timing | `hello`, `reset`, `watchdog` and `link-loss` with the criteria of the S3 rows above: HELLO duration, the last valid request to safe outputs and the watchdog flag, the servo's stop or park. |
+| F411 I2C closed loop, disarmed | `closed-loop` at `--i2c-hz 100000` on the `i2c_100khz` image, as the [Phase 8c follow-up](#closed-loop-disarmed-follow-up-phase-8c) asks of the S3, with the F411's console timing. |
+| Malformed peer reply at each F411 strap | As the row above, at 0x30, 0x31, 0x32 and 0x33 (`peer` with its malformed part). |
+| Mid-reply cut on the shared bus | With the F411 and the S3 on one bus (`pair`), cut a read part-way with the fixture. The F411's `partial` grows, its next reply starts at its first byte, both nodes return to clean cyclic and the other node loses no cycles. |
+
 ### M2b relocated bus backends
 
 **Status.** Deferred. The [M2b validation](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m2b.md#validation)
@@ -575,6 +588,24 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-21, `aux_controller` Phase 9d Part 2 (`aux_controller-phase-9d`,
+`bf45306b`) left the bench as follows (`C:\hil\bench.local.toml` untouched;
+runs used `C:\hil\state\aux-9d-bench-20261221\bench-9d.toml`):
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+gdc859c5`, build `90d47dc6efe7ed37`, USB CDC link), saved
+  `1000/100 Hz` loops-only layout (`control`, `sensor`), disarmed
+  (`active_errors 0`, `overruns 0/0`).
+- WeAct Black Pill STM32F411CEU6 (`4a0026000c51343530373435`, `COM13`,
+  ROM DFU `355A377A3534`): running `bf45306b` I2C 400 kHz aux image
+  (`build ea151f6d6f067281`, `node_id=0x30`, `straps=0x0`, `i2c_hz=400000`),
+  both SPI2 and I2C2 wires connected, `PB0`/`PB1` open.
+- S3 aux devkit (`1cdbd446eba8`, `5B5E080134`, `COM5`): running `bf45306b`
+  I2C 400 kHz aux image (`build c5c22ba2`, `node_id=0x28`, `straps=0x0`,
+  `400000 Hz assumed`), shared I2C1 wires connected.
+- RP2350 Pico 2 (`4bda4c051b115dbb`, `COM11`): idle on Fixture Protocol v4.
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): absent. See the
+  [hardware log](hardware-log.md).
 
 On 2026-12-21, X4 Part 2 (PR #332, `claude/nifty-euler-892q1a`, `1e2420bf`)
 left the bench as follows (`C:\hil\bench.local.toml` restored from backup):
@@ -1478,3 +1509,56 @@ see [hardware log](hardware-log.md)):
   - `wave.json` scope capture for B4 `hello` (no scope on hand).
   - Reflash S3 aux devkit `COM5` (`5B5E080134`) from `build/i2c_100khz` back to
     production `aux-spi` on next connection.
+
+## Aux controller 9d (F411 on I2C, two aux on one bus)
+
+Part 2 of [Phase 9d](aux_controller/phase-9d.md) ran on 2026-12-21 on `desk-1`
+at `bf45306b` (after merging `origin/main` `000fc08f`) with H723 (`COM10`,
+`90d47dc6efe7ed37`), F411 (`COM13`, `355A377A3534`), and S3 aux (`COM5`,
+`5B5E080134`, `i2c` 400 kHz `c5c22ba2`); evidence in
+`C:\hil\state\aux-9d-bench-20261221\` ([hardware log](hardware-log.md)):
+
+- **9d-B0 build, DFU flash & bare console: PASS.** `validate.py --only aux-f411`
+  passed on Windows (`bf45306b`, 27 s, all 4 images, zero warnings). Flashed
+  `i2c` (400 kHz, `ea151f6d6f067281`) over ROM DFU (`USB1`). `COM13` reported
+  `transport=i2c node_id=0x30 straps=0x0 i2c_hz=400000 link=started`,
+  `heap_free=28624`, min stack `console=1228 B`, `link=5860 B`, `stats=3772 B`.
+- **9d-B1 bare:** H723 harness was already wired; `bare` was already passed on
+  the same H723 image (`90d47dc6efe7ed37`) during X4 B3/B4
+  (`C:/hil/state/x4-bench-20261221/bare/report.json`).
+- **9d-B2 F411 I2C 400 kHz / 100 Hz: PASS (device checks).**
+  - `steady`: **PASS** (`10,015` good, `0` lost, H723 `overruns=0/0`, loop
+    `800/2322 µs`, `requests=resets=12,660` confirming SWRST at AF before Stop
+    on silicon, all error counters `0`, `max_service_us=285 µs`, `link=4316 B`,
+    `stats=3300 B`).
+  - `i2c-abort`, `sda-held`, `sda-release`, `scl-held`: **PASS (device checks;
+    `wave.json` pending without scope)**. D-19 20 ms release fired and
+    recovered cleanly (`bus_release=373..878`, `partial=5` on `scl-held`).
+- **9d-B3 F411 I2C 100 kHz / 50 Hz: PASS (device checks).** Flashed
+  `i2c_100khz` (`b4b7ee89d6293f6e`): `steady` passed (`10,002` good, `0` lost,
+  H723 `overruns=0/0`, loop `2982/8826 µs`, `requests=resets=11,330`, all error
+  counters `0`, `max_service_us=218 µs`, `link=4316 B`, `stats=3336 B`); all four
+  recovery cases passed device checks (`wave.json` pending without scope).
+  Reflashed `i2c` (400 kHz, `ea151f6d6f067281`) afterward.
+- **9d-B4 straps (`0x30`–`0x33`, `--skip-malformed`): PASS (4/4).** Zero
+  healthy-node losses, zero clears/reopens, absent-address aborts `+272..+274`
+  at each strap.
+- **9d-B5 `pair` (F411 `0x30` + S3 `0x28`, 400 kHz / 100 Hz): PASS sub-checks
+  1–5; manual SDA tap pending.**
+  - 10k exchanges: F411 `+10,044` (`0` lost, `link=4316 B`, `stats=3300 B`),
+    S3 `+10,041` (`0` lost, `link=3836 B`, `stats=1732 B`), H723 loop
+    `1622/4640 µs` (`0` overruns), `reply_age_us = 0/0`, budget `3000 µs / 38 ms`.
+  - Stuck bus with both: `sda-held` (`clears=176`, `reopened=2`, `6` records)
+    and `scl-held` (`clears=+120`, `reopened=+1`, `4` records) recovered clean.
+  - Resets & tail: F411 `NRST` hold → S3 `0` lost; S3 `EN` hold → F411 `0`
+    lost; 500-exchange tail → `0` malformed on both. Manual SDA taps missed
+    the ~1 ms F411 read phase across 3 rounds (`partial_grown=[0,0,0]`;
+    `b2-scl-held` observed `partial=5`).
+- **Bench fix:** `host/test/bench/console.py` (`dtr=False` option) and
+  `host/test/aux_hil_bench.py` (`check_f411_boot()` passes `dtr=True` so the
+  F411 resends its `aux boot` line on Windows USB CDC; regression assertion
+  added in `host/test/test_aux_hil_bench.py`).
+- **Deferred:** D-21 Phase 12 items (above), `wave.json` scope captures for
+  B2/B3 recovery cases, and the captured mid-reply cut on the shared bus.
+  Also noted: `bench/layout.py:recovery_instruction()` fails with `NoneType`
+  if a `CdcDevice` has `endpoint=None` when a leftover recovery file exists.

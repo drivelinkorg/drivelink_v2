@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 
 #include "doctest.h"
@@ -182,6 +183,27 @@ TEST_CASE("F411 boards: transport pins match the slave driver pins")
     CHECK(sda->alt_func == i2c.i2c.sda_af);
     CHECK(i2c.i2c.clock_hz == 400000);
     CHECK(aux_f411::blackpill::blackpillI2c(100000).i2c.clock_hz == 100000);
+}
+
+TEST_CASE("F411 images: each link image builds its board at its clock (D-20)")
+{
+    using aux_f411::blackpill::LinkImage;
+    const F411Board spi = aux_f411::blackpill::boardFor(LinkImage::Spi);
+    CHECK(spi.board.transport == link::Transport::Spi);
+    CHECK(std::string(spi.name) == "blackpill-spi");
+    const F411Board i2c = aux_f411::blackpill::boardFor(LinkImage::I2c);
+    CHECK(i2c.board.transport == link::Transport::I2c);
+    CHECK(std::string(i2c.name) == "blackpill-i2c");
+    CHECK(i2c.i2c.clock_hz == 400000);
+    CHECK(i2c.board.node_id_base == 0x30);
+    const F411Board slow = aux_f411::blackpill::boardFor(LinkImage::I2c100kHz);
+    CHECK(slow.board.transport == link::Transport::I2c);
+    CHECK(slow.i2c.clock_hz == 100000);
+    CHECK(slow.board.node_id_base == 0x30);
+    // CMake passes the enumerator as a number (DRIVELINK_F411_LINK_IMAGE).
+    CHECK(static_cast<int>(LinkImage::Spi) == 0);
+    CHECK(static_cast<int>(LinkImage::I2c) == 1);
+    CHECK(static_cast<int>(LinkImage::I2c100kHz) == 2);
 }
 
 TEST_CASE("F411 boards: node ids for every strap setting, never the ROM bootloader's 0x39")

@@ -1,4 +1,4 @@
-// The STM32 SPI slave's buffer ownership (spi_v1_slave, D-17): the TX buffer
+// The STM32 slaves' buffer ownership (slave_buffers, D-17, D-18): the TX buffer
 // in flight is never written, the newest reply goes out next, a frame the
 // task hasn't taken is replaced and counted.
 #include "doctest.h"
@@ -6,10 +6,10 @@
 #include <array>
 #include <cstdint>
 
-#include "stm32_spi_slave/slave_buffers.hpp"
+#include "stm32_slave_buffers/slave_buffers.hpp"
 
-using stm32_spi_slave::kNoBuffer;
-using stm32_spi_slave::SlaveBuffers;
+using stm32_slave_buffers::kNoBuffer;
+using stm32_slave_buffers::SlaveBuffers;
 using Tx = SlaveBuffers::Tx;
 using Rx = SlaveBuffers::Rx;
 
@@ -26,7 +26,7 @@ uint8_t reply(SlaveBuffers &b, uint16_t length)
 
 } // namespace
 
-TEST_CASE("spi slave buffers: nothing arms before the first reply")
+TEST_CASE("slave buffers: nothing arms before the first reply")
 {
     SlaveBuffers b;
     CHECK(b.arm().tx == kNoBuffer);
@@ -43,7 +43,7 @@ TEST_CASE("spi slave buffers: nothing arms before the first reply")
     CHECK(b.arm().tx == kNoBuffer);
 }
 
-TEST_CASE("spi slave buffers: the in-flight TX is never handed out for writing")
+TEST_CASE("slave buffers: the in-flight TX is never handed out for writing")
 {
     SlaveBuffers b;
     const uint8_t first = reply(b, 16);
@@ -69,7 +69,7 @@ TEST_CASE("spi slave buffers: the in-flight TX is never handed out for writing")
     CHECK(b.tx(w) == Tx::InFlight);
 }
 
-TEST_CASE("spi slave buffers: with no newer reply the in-flight one goes out again")
+TEST_CASE("slave buffers: with no newer reply the in-flight one goes out again")
 {
     SlaveBuffers b;
     const uint8_t first = reply(b, 16);
@@ -80,7 +80,7 @@ TEST_CASE("spi slave buffers: with no newer reply the in-flight one goes out aga
     CHECK(f.next.length == 16);
 }
 
-TEST_CASE("spi slave buffers: a reply committed between exchanges is swapped in with the same RX buffer")
+TEST_CASE("slave buffers: a reply committed between exchanges is swapped in with the same RX buffer")
 {
     SlaveBuffers b;
     CHECK(b.swapTx().tx == kNoBuffer); // nothing armed
@@ -99,7 +99,7 @@ TEST_CASE("spi slave buffers: a reply committed between exchanges is swapped in 
     CHECK(b.beginWrite() == first); // the freed buffer takes the next reply
 }
 
-TEST_CASE("spi slave buffers: a frame goes to the task, which takes and releases it")
+TEST_CASE("slave buffers: a frame goes to the task, which takes and releases it")
 {
     SlaveBuffers b;
     (void)reply(b, 16);
@@ -120,7 +120,7 @@ TEST_CASE("spi slave buffers: a frame goes to the task, which takes and releases
     CHECK(b.rx(a.rx) == Rx::Free);
 }
 
-TEST_CASE("spi slave buffers: an unread frame is replaced and counted")
+TEST_CASE("slave buffers: an unread frame is replaced and counted")
 {
     SlaveBuffers b;
     (void)reply(b, 16);
@@ -137,7 +137,7 @@ TEST_CASE("spi slave buffers: an unread frame is replaced and counted")
     CHECK(frame.end_us == 2000); // the newest frame
 }
 
-TEST_CASE("spi slave buffers: while the task reads a frame, the newest one is dropped")
+TEST_CASE("slave buffers: while the task reads a frame, the newest one is dropped")
 {
     SlaveBuffers b;
     (void)reply(b, 16);
@@ -157,7 +157,7 @@ TEST_CASE("spi slave buffers: while the task reads a frame, the newest one is dr
     CHECK_FALSE(g.overrun);
 }
 
-TEST_CASE("spi slave buffers: an invalid or empty frame is not handed and re-arms its buffer")
+TEST_CASE("slave buffers: an invalid or empty frame is not handed and re-arms its buffer")
 {
     SlaveBuffers b;
     (void)reply(b, 16);
@@ -172,7 +172,7 @@ TEST_CASE("spi slave buffers: an invalid or empty frame is not handed and re-arm
     }
 }
 
-TEST_CASE("spi slave buffers: two replies before the first arm keep the newer")
+TEST_CASE("slave buffers: two replies before the first arm keep the newer")
 {
     SlaveBuffers b;
     const uint8_t older = reply(b, 16);
@@ -182,18 +182,18 @@ TEST_CASE("spi slave buffers: two replies before the first arm keep the newer")
     CHECK(b.arm().length == 32);
 }
 
-TEST_CASE("spi slave buffers: a TX buffer runs the rx capacity, zero past the reply")
+TEST_CASE("slave buffers: a TX buffer runs the rx capacity, zero past the reply")
 {
     std::array<uint8_t, 64> buffer;
     buffer.fill(0xEE);
     const std::array<uint8_t, 13> frame{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
     // The capacity a layout switch needs exceeds the reply: both streams run it.
-    CHECK(stm32_spi_slave::fillTx(buffer, frame, 40) == 40);
+    CHECK(stm32_slave_buffers::fillTx(buffer, frame, 40) == 40);
     for (size_t i = 0; i < buffer.size(); ++i) {
         CAPTURE(i);
         CHECK(buffer[i] == (i < frame.size() ? frame[i] : 0));
     }
     // A reply longer than the capacity rounds up to 4; the buffer bounds it.
-    CHECK(stm32_spi_slave::fillTx(buffer, frame, 0) == 16);
-    CHECK(stm32_spi_slave::fillTx(std::span<uint8_t>(buffer).first(12), frame, 40) == 12);
+    CHECK(stm32_slave_buffers::fillTx(buffer, frame, 0) == 16);
+    CHECK(stm32_slave_buffers::fillTx(std::span<uint8_t>(buffer).first(12), frame, 40) == 12);
 }

@@ -27,6 +27,7 @@
 #include "drivelink/aux_common/transfer.hpp"
 #include "drivelink/aux_runtime/transport.hpp"
 #include "stm32_spi_slave/slave.hpp"
+#include "transport_glue.hpp"
 
 namespace aux_f411 {
 
@@ -39,14 +40,10 @@ public:
 
     explicit SpiTransport(const SpiPins &pins) : m_pins(pins) {}
 
+    std::span<const drivelink::aux_runtime::NamedCounter> counters() const override { return m_named; }
     core_os::Err start(drivelink::aux_common::LinkSlave &slave, drivelink::aux_runtime::Wake &wake) override;
     void service(int64_t now_us) override;
     void replyChanged(int64_t now_us) override;
-    std::span<const drivelink::aux_runtime::NamedCounter> counters() const override { return m_named; }
-
-    /// The vector handlers' target (src/spi_transport.cpp): one of the
-    /// driver's interrupt entries on the transport that started.
-    static void onIrq(void (stm32_spi_slave::Slave::*entry)());
 
 private:
     void loadReply();
@@ -60,8 +57,10 @@ private:
     std::atomic<uint32_t> m_no_edge{0};
     std::atomic<uint32_t> m_reply_busy{0};
     /// The driver's six counters in its order, then the transport's two.
-    std::array<drivelink::aux_runtime::NamedCounter, 8> m_named = namedCounters();
-    std::array<drivelink::aux_runtime::NamedCounter, 8> namedCounters() const;
+    std::array<drivelink::aux_runtime::NamedCounter, 8> m_named =
+        namedCounters<stm32_spi_slave::Counter>(m_driver, stm32_spi_slave::kCounterNames,
+                                                std::array<drivelink::aux_runtime::NamedCounter, 2>{
+                                                    {{"no_edge", &m_no_edge}, {"reply_busy", &m_reply_busy}}});
 };
 
 } // namespace aux_f411
