@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare, build, check, serve or combine the Astro DriveLink guide with the signed apt tree."""
+"""Prepare, build, check, serve, zip or combine the Astro DriveLink guide with the signed apt tree."""
 from __future__ import annotations
 
 import argparse
@@ -15,6 +15,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import zipfile
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
 import decisions
@@ -934,6 +936,70 @@ def combine(site, apt, out):
     check_site(out, allow_apt=True)
 
 
+ZIP_README = """DriveLink documentation {version}: the user guide and the Engineering
+Handbook, to read without a network.
+
+The pages expect to be served under /drivelink_v2/. In this folder run
+
+    python -m http.server 8000
+
+and open http://localhost:8000/drivelink_v2/ in a browser (the root page
+redirects there). Opening the files directly does not work.
+"""
+ZIP_REDIRECT = ('<!doctype html><html lang="en"><meta charset="utf-8">'
+                '<meta http-equiv="refresh" content="0; url=drivelink_v2/">'
+                '<title>DriveLink documentation</title>'
+                '<body><p><a href="drivelink_v2/">Open the DriveLink documentation</a></p></body></html>\n')
+ZIP_EPOCH = 315532800  # 1980-01-01, the earliest time a zip entry holds
+
+
+def zip_entries(site, release):
+    """[(name, bytes)] of the offline docs zip, sorted: drivelink-docs-<release>/ holds the
+    site under drivelink_v2/, a root index.html that redirects there and README.txt."""
+    folder = f'drivelink-docs-{release}'
+    entries = [(f'{folder}/README.txt', ZIP_README.format(version=release).encode('utf-8')),
+               (f'{folder}/index.html', ZIP_REDIRECT.encode('utf-8'))]
+    for path in sorted(Path(site).rglob('*')):
+        if path.is_symlink():
+            raise GuideError(f'refusing symlink in the site: {path}')
+        if path.is_file():
+            entries.append((f'{folder}{BASE}{path.relative_to(site).as_posix()}', path.read_bytes()))
+    return sorted(entries)
+
+
+def zip_site(site, out, release=None):
+    """Write the offline docs zip (handbook/D-39) of the checked guide at `site` to `out`.
+    Entries are sorted and stamped with SOURCE_DATE_EPOCH (or 1980-01-01), so a rebuild
+    of the same site gives the same bytes."""
+    site = Path(site).resolve()
+    out = Path(out).resolve()
+    check_site(site, allow_apt=False)  # refuses the apt repository's paths too
+    if out.is_relative_to(site):
+        raise GuideError(f'the zip cannot go inside the site: {out}')
+    release = release or version.base()
+    try:
+        epoch = max(int(os.environ.get('SOURCE_DATE_EPOCH', ZIP_EPOCH)), ZIP_EPOCH)
+    except ValueError:
+        raise GuideError('SOURCE_DATE_EPOCH must be a number of seconds') from None
+    stamp = time.gmtime(epoch)[:6]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=out.parent, prefix=out.name, suffix='.tmp', delete=False) as staging:
+        temporary = Path(staging.name)
+    try:
+        with zipfile.ZipFile(temporary, 'w') as archive:
+            for name, data in zip_entries(site, release):
+                info = zipfile.ZipInfo(name, date_time=stamp)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                info.create_system = 3  # Unix, so the mode means the same everywhere
+                archive.writestr(info, data, compresslevel=9)
+        temporary.chmod(0o644)
+        temporary.replace(out)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return out
+
+
 def serve(out, port):
     out = Path(out).resolve()
     check_site(out, allow_apt=True)
@@ -987,6 +1053,9 @@ def main(argv=None):
     local = sub.add_parser('serve')
     local.add_argument('--site', type=Path, default=OUT)
     local.add_argument('--port', type=int, default=8000)
+    pack = sub.add_parser('zip', help='pack a built guide into the offline docs zip')
+    pack.add_argument('--site', type=Path, default=OUT)
+    pack.add_argument('--out', type=Path, required=True)
     merge = sub.add_parser('combine')
     merge.add_argument('--site', type=Path, default=OUT)
     merge.add_argument('--apt', type=Path, required=True)
@@ -1005,6 +1074,8 @@ def main(argv=None):
             print('Guide pages, links, SVG IDs, handbook front matter and diagrams, and search index passed')
         elif args.action == 'serve':
             serve(args.site, args.port)
+        elif args.action == 'zip':
+            print(f'Wrote {zip_site(args.site, args.out)}')
         else:
             combine(args.site, args.apt, args.out)
             print(f'Combined guide and verified apt paths in {args.out}')

@@ -306,6 +306,14 @@ The guide’s writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
   result. Use `serve --site NEW_DIR` for a downloaded combined preview.
   CI previews use a temporary signing key. Try their apt instructions in a
   disposable Ubuntu environment.
+- `zip --site DIR --out FILE` packs a built guide (default `build/guide/`) for
+  reading offline (handbook/D-39): `drivelink-docs-<VERSION>/` holds the site
+  under `drivelink_v2/`, a root `index.html` that redirects there and a
+  `README.txt`. It runs `check` on the site first and refuses the apt
+  repository's paths, and writes sorted entries stamped with
+  `SOURCE_DATE_EPOCH` (or 1980-01-01), so the same site gives the same bytes.
+  To read it, unzip it, run `python -m http.server 8000` in
+  `drivelink-docs-<VERSION>/` and open `http://localhost:8000/drivelink_v2/`.
 
 ## Toolchain locations
 
@@ -863,7 +871,11 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
   `apt-repo` that holds the signing key (`APT_SIGNING_KEY`; only `v*` tags
   may deploy to it, so no other job can read the key). It signs, checks the
   key against `packaging/apt/FINGERPRINT`, verifies with the committed public
-  key and force-pushes one commit to `gh-pages`.
+  key and force-pushes one commit to `gh-pages`. Before that it packs the
+  release guide it built into `drivelink-docs-<VERSION>.zip`
+  (`tools/guide.py zip`, stamped with the tag commit's time), uploads it to the
+  tag's release and adds its line to the release's `SHA256SUMS` (download,
+  replace the zip's line, upload with `--clobber`).
 - `host-windows-tests` and `host-windows-package` run on `windows-2025` with
   Python 3.12. Both use `.github/actions/windows-qt`, which caches Qt 6.12.0
   `win64_mingw`, Qt's MinGW 13.1.0, CMake and Ninja under `C:/Qt` and verifies

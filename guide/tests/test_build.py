@@ -8,6 +8,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import guide
@@ -443,6 +445,53 @@ class GuideTest(unittest.TestCase):
         self.page('handbook/firmware', '<main>' + compliant.replace('aria-labelledby="t1"', 'aria-label="Boot"')
                   .replace('<title id="t1">Boot</title>', '') + '</main>')
         guide.check_site(self.site, expected_slugs=slugs)
+
+    def test_offline_zip_serves_under_the_mount_and_rebuilds_byte_for_byte(self):
+        self.minimal_site()
+        self.page('downloads', '<h1 id="files">Files</h1>')
+        with mock.patch.dict(guide.os.environ, {'SOURCE_DATE_EPOCH': '1766300000'}):
+            first = guide.zip_site(self.site, self.root / 'one/docs.zip', release='1.2.3')
+            second = guide.zip_site(self.site, self.root / 'two/docs.zip', release='1.2.3')
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+
+        with zipfile.ZipFile(first) as archive:
+            names = archive.namelist()
+            self.assertEqual(names, sorted(names))
+            self.assertTrue(all(name.startswith('drivelink-docs-1.2.3/') for name in names))
+            self.assertEqual({info.date_time for info in archive.infolist()}, {(2025, 12, 21, 6, 53, 20)})
+            archive.extractall(self.root / 'unzipped')
+        top = self.root / 'unzipped/drivelink-docs-1.2.3'
+        self.assertEqual(sorted(path.name for path in top.iterdir()), ['README.txt', 'drivelink_v2', 'index.html'])
+        guide.check_site(top / 'drivelink_v2')
+        self.assertIn('url=drivelink_v2/', guide.read(top / 'index.html'))
+        self.assertIn('href="drivelink_v2/"', guide.read(top / 'index.html'))
+        readme = guide.read(top / 'README.txt')
+        self.assertIn('python -m http.server 8000', readme)
+        self.assertIn('http://localhost:8000/drivelink_v2/', readme)
+        self.assertIn('1.2.3', readme)
+
+        # Without SOURCE_DATE_EPOCH the entries carry 1980-01-01, so the bytes still repeat.
+        with mock.patch.dict(guide.os.environ, {}, clear=True):
+            third = guide.zip_site(self.site, self.root / 'three.zip', release='1.2.3')
+            self.assertEqual(third.read_bytes(), guide.zip_site(self.site, self.root / 'four.zip',
+                                                                 release='1.2.3').read_bytes())
+        with zipfile.ZipFile(third) as archive:
+            self.assertEqual({info.date_time for info in archive.infolist()}, {(1980, 1, 1, 0, 0, 0)})
+
+    def test_offline_zip_refuses_a_bad_site_or_an_apt_tree(self):
+        self.minimal_site()
+        with self.assertRaisesRegex(guide.GuideError, 'inside the site'):
+            guide.zip_site(self.site, self.site / 'docs.zip', release='1.2.3')
+        guide.write(self.site / 'dists/stable/InRelease', 'signed')
+        with self.assertRaisesRegex(guide.GuideError, 'protected apt path'):
+            guide.zip_site(self.site, self.root / 'docs.zip', release='1.2.3')
+        (self.site / 'dists/stable/InRelease').unlink()
+        (self.site / 'dists/stable').rmdir()
+        (self.site / 'dists').rmdir()
+        (self.site / 'pagefind/pagefind-entry.json').unlink()
+        with self.assertRaisesRegex(guide.GuideError, 'search index'):
+            guide.zip_site(self.site, self.root / 'docs.zip', release='1.2.3')
+        self.assertFalse((self.root / 'docs.zip').exists())
 
     def test_combining_preserves_every_apt_file_sha256(self):
         self.minimal_site()

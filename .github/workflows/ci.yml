@@ -1358,6 +1358,22 @@ jobs:
           python3 tools/guide.py build --release --screenshots screenshots --firmware "$(dirname "$args")"
           python3 tools/guide.py combine --apt build/apt-publish --out build/guide-publish
           python3 tools/apt_repo.py verify --repo build/guide-publish --key packaging/apt/drivelink-archive-keyring.asc
+      # The release guide (Guide and Handbook) for reading offline: one zip on the
+      # release with its line in SHA256SUMS (handbook/D-39). Re-runnable: both
+      # uploads replace, and the zip's old line is dropped before it is added.
+      - name: Attach the offline docs zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version=$(tr -d '[:space:]' < VERSION)
+          name="drivelink-docs-$version.zip"
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python3 tools/guide.py zip --site build/guide --out "build/release-docs/$name"
+          gh release upload "$GITHUB_REF_NAME" "build/release-docs/$name" --clobber
+          gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS --dir build/release-sums
+          grep -v "  $name\$" build/release-sums/SHA256SUMS > build/release-docs/SHA256SUMS || true
+          (cd build/release-docs && sha256sum -- "$name") >> build/release-docs/SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" build/release-docs/SHA256SUMS --clobber
       - name: Replace gh-pages
         env:
           GH_TOKEN: ${{ github.token }}
