@@ -1562,3 +1562,31 @@ at `bf45306b` (after merging `origin/main` `000fc08f`) with H723 (`COM10`,
   B2/B3 recovery cases, and the captured mid-reply cut on the shared bus.
   Also noted: `bench/layout.py:recovery_instruction()` fails with `NoneType`
   if a `CdcDevice` has `endpoint=None` when a leftover recovery file exists.
+
+## Aux controller 10a and 10b (F411 bootloader)
+
+[Phase 10a](aux_controller/phase-10a.md) Part 1 (the code) is in PR #338; its
+Part 2 (B0–B5) runs with `/bench-run 338`. Open facts for 10a's B0/B1:
+
+- **Reset flags:** the raw RCC_CSR the bootloader reads after a power-up, an
+  NRST pulse, a software reset and an IWDG reset (the `boot` case's handoff);
+  whether internal resets also set PINRSTF (D-26 assumes they may).
+- **SRAM retention:** the shared block survives pin, software and watchdog
+  resets (the handoff and the session id show it).
+- **Flashing:** `bench_fw.py f411` writes the bootloader, the record and the
+  app as three files; check each write leaves the others' sectors intact
+  (CubeProgrammer erases only the sectors a write touches).
+
+Deferred to [Phase 10b](aux_controller/implementation.md) (its Part 2; may be
+deferred again by its gate):
+
+- **Update over SPI and over I2C:** the host updates the F411 aux on each
+  bus (`boot_spi` with the `spi` app, `boot_i2c` with the `i2c` app), then
+  the new app's HELLO and cyclic return.
+- **Interrupted update:** the host cut mid-WRITE, then a resumed update; an
+  NRST pulse mid-erase, then the bootloader holds (Interrupted) and a new
+  update recovers.
+- **Hung app:** the `hang` image updated through the 200 ms window (NRST,
+  then ENTER_BOOTLOADER or UPDATE_BEGIN within it).
+- **Shared bus:** the S3 aux at 0x28 paused (`LinkDown`, ARM refused) and
+  resumed while the F411 at 0x30 updates on the same I2C bus.

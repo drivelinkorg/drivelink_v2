@@ -501,8 +501,9 @@ Every answer but ENTER_BOOTLOADER's starts with `status u8`:
   only at `next_offset`; it answers Accepted with the new `next_offset` and
   programs the bytes (state Programming, then Receiving). A WRITE wholly
   below `next_offset` is a resend: Accepted if its bytes match the flash,
-  Offset otherwise. Any other offset, or bytes past `size`, answers Offset
-  with `next_offset`.
+  Offset otherwise. Any other offset, bytes past `size`, or a length that
+  is not a multiple of 4 short of the image's end, answers Offset with
+  `next_offset`.
 - **UPDATE_FINISH**, with every byte written (otherwise Offset), starts the
   checks (state Verifying): the read-back's SHA-256 against BEGIN's, then
   the app descriptor (its MCU and board must be the bootloader's own). If
@@ -525,14 +526,17 @@ UPDATE_STATUS's report:
 | `error u8` | why the state is Error: 0 none, 1 offset (the image ended short), 2 hash, 3 image (no descriptor, or another MCU or board), 4 flash |
 | `flash_sr u32` | the flash status register's error bits at the last flash error, else 0 |
 
-The hold reason is also the argument of DriveLink's `AuxInBootloader`.
+DriveLink reports a holding bootloader as `AuxInBootloader` (latched, blocks
+ARM) and its hold reason as the argument of a `BootloaderHold` record.
 
 ### Reset window
 
 A bootloader that a pin reset (NRST) started, with no other reset source,
 answers as `program = 1` with the hold reason Window for about 200 ms and
-then starts the app, unless ENTER_BOOTLOADER arrived: that is how DriveLink
-reaches an app that no longer answers. Power-up, software and watchdog
+then starts the app, unless a request other than UPDATE_STATUS arrives
+(ENTER_BOOTLOADER, or an update request): it then holds with the reason
+Requested until BOOT_APP. That is how DriveLink reaches an app that no
+longer answers. Power-up, software and watchdog
 resets start a valid app at once. DriveLink raises nothing for a bootloader
 in its window.
 
@@ -568,6 +572,12 @@ master. Where the rules above leave a choice, it does this:
   going back on its own, and the stall still counts as an attempt.
 - **No channels.** A node no aux instance uses skips CONFIGURE and START: it
   runs on the empty image after HELLO (epoch 0, no watchdog on the aux).
+- **Bootloader.** A HELLO with `program = 1` is a bootloader: its version
+  is not compared, no CONFIGURE or START goes out, and DriveLink polls
+  UPDATE_STATUS. Outside the window it raises `AuxInBootloader` and records
+  `BootloaderHold` with the reason; ARM stays refused until an app
+  answers HELLO. It sends HELLO again every second, so the app that a
+  BOOT_APP, a window's end or a reflash starts is seen.
 - **Timeout.** The CONFIGURE timeout is the node's `timeout_ms`, or the floor
   of 3 loop periods + 5 ms + one cyclic and one mailbox exchange; a new value
   goes out by a new CONFIGURE, only while disarmed.

@@ -11,6 +11,11 @@ logging; time comes in as a `TimeUs`; every call is bounded. The native tests
 are `test_bootloader.cpp` and the end-to-end update in `test_link_slave.cpp`
 ([`../test/native/`](../test/native/), the `aux-native` check).
 
+The F411 target builds it into two bare-metal images, `boot_spi` and
+`boot_i2c`, which run from SRAM and serve the link from a polling loop; the
+start-up, the window, the launch and the handoff the app prints are in the
+[F411 target README](../targets/stm32f411/README.md#the-bootloader).
+
 ## Flash (D-25)
 
 | Region | F411 sectors | Address | Size |
