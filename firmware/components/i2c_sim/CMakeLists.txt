@@ -1,4 +1,4 @@
-# Simulated I2C sensors (imu_i2c D-39): native only. The virtual device and
+# Simulated I2C sensors (imu_i2c/D-39): native only. The virtual device and
 # the native tests link it; no target build does. IDF finds this folder
 # through EXTRA_COMPONENT_DIRS, so it registers an empty component there.
 set(i2c_sim_sources "src/bus.cpp" "src/motion.cpp" "src/bno055.cpp" "src/mpu6050.cpp")

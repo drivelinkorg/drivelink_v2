@@ -438,7 +438,7 @@ def test_loop_selection_and_value_codec() -> None:
     )))
     assert chosen > -1.5707964
 
-    # A unit param stages the named unit, never default±1 (D-87).
+    # A unit param stages the named unit, never default±1 (multi_controller/D-87).
     unit = _item(11, 'unit', conf.TYPE_U8, flags=conf.FLAG_REBOOT | conf.FLAG_PERSIST | conf.FLAG_HW_UNIT,
                  default_bits=255, min_bits=0, max_bits=254, has_min=True, has_max=True)
     assert conf.staged_unit('bus.spi', unit) == 2

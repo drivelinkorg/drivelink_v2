@@ -9,7 +9,7 @@
 
 namespace mod_imu_i2c {
 
-/// The module's tick over any model (imu_i2c D-27, I3): it ages the sample,
+/// The module's tick over any model (imu_i2c/D-27, I3): it ages the sample,
 /// asks the model for the tick's read and acts on its outcome. A `Fresh`
 /// sample gets the live divisors and is published at the read's midpoint;
 /// `NoNewData` keeps the last sample; `NotReady` clears `valid`; `Failed`

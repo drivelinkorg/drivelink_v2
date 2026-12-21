@@ -1,4 +1,6 @@
-"""tools/agent_docs.py: the `docs` check (plans/handbook/phase-e1.md)."""
+"""tools/agent_docs.py: the `docs` check (plans/handbook/phase-e1.md, phase-e2.md)."""
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
@@ -8,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import agent_docs  # noqa: E402
+import decisions  # noqa: E402
 
 CONFIG = {
     'index': 'docs/README.md',
@@ -274,6 +277,97 @@ class IndexTest(AgentDocsTest):
     def test_a_missing_index_is_reported(self):
         self.tree.git('rm', '-q', '--cached', 'docs/README.md')
         self.assertOnly(['docs/README.md: the agent-doc index is missing'])
+
+
+def ident(number):
+    """A decision ID such as `D-<n>`, built at run time so that this file holds no bare ID."""
+    return 'D' + f'-{number}'
+
+
+class DecisionTest(AgentDocsTest):
+    """The bare-ID rule and the decision index (plans/handbook/phase-e2.md, step 4)."""
+    EXCLUDE = ['plans/**', 'vendor/*/**', 'guide/src/content/**', 'docs/decisions/*.md']
+
+    def setUp(self):
+        super().setUp()
+        self.index('../plans/')
+        # tools/decisions.py, which writes the index, reads the exclusions from here.
+        self.tree.write('tools/agent_docs.yaml', f'decision_scan_exclude: {self.EXCLUDE}\n')
+        self.tree.write('plans/alpha/decisions.md', '| Id | Date | Area | Decision |\n|---|---|---|---|\n'
+                        f'| {ident(1)} | 2026-12-21 | Wire | One. |\n| {ident(2)} | 2026-12-21 | Wire | Two. |\n')
+        self.tree.write('plans/beta/decisions.md', '| Id | Date | Area | Decision |\n|---|---|---|---|\n'
+                        f'| {ident(1)} | 2026-12-21 | Gate | Uno. |\n')
+
+    def problems(self):
+        return self.tree.problems(decision_scan_exclude=self.EXCLUDE)
+
+    def write_index(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            decisions.main(['--root', str(self.tree.root)])
+        self.tree.git('add', decisions.INDEX)
+
+    def test_qualified_ids_that_resolve_pass_with_a_current_index(self):
+        self.tree.write('src/a.cpp', f'// alpha/{ident(2)} and beta/{ident(1)}\n')
+        self.write_index()
+        self.assertEqual(self.problems(), [])
+
+    def test_a_bare_id_names_the_logs_that_have_it(self):
+        self.tree.write('src/a.cpp', f'// one\n// see {ident(1)}, then {ident(9)}\n')
+        self.write_index()
+        self.assertEqual(self.problems(), [
+            f'src/a.cpp:2: bare decision ID {ident(1)} (in alpha, beta): cite it as <initiative>/{ident(1)}',
+            f'src/a.cpp:2: bare decision ID {ident(9)} (in no log): cite it as <initiative>/{ident(9)}'])
+
+    def test_a_qualified_id_must_resolve(self):
+        self.tree.write('docs/a.md', f'gamma/{ident(1)} and alpha/{ident(7)}\n')
+        self.write_index()
+        self.assertEqual(self.problems(), [
+            f'docs/a.md:1: gamma/{ident(1)}: no decision log for gamma',
+            f'docs/a.md:1: alpha/{ident(7)}: no row {ident(7)} in plans/alpha/decisions.md'])
+
+    def test_excluded_and_binary_files_are_not_scanned(self):
+        for path in ('plans/alpha/design.md', 'vendor/lib/a.c', 'guide/src/content/docs/a.mdx', 'docs/decisions/old.md'):
+            self.tree.write(path, f'{ident(1)}\n')
+        (self.tree.root / 'pic.bin').write_bytes(b'\0' + ident(1).encode())
+        self.tree.git('add', 'pic.bin')
+        self.write_index()
+        self.assertEqual(self.problems(), [])
+
+    def test_ids_inside_words_are_not_decision_ids(self):
+        self.tree.write('src/a.py', f'X{ident(1)} UID-{ident(1)[2:]} kD-1x\n')
+        self.write_index()
+        self.assertEqual(self.problems(), [])
+
+    def test_an_id_after_another_slash_is_not_qualified(self):
+        self.tree.write('src/a.py', f'# alpha/{ident(1)}/{ident(2)} and plans/alpha/{ident(1)}\n')
+        self.write_index()
+        self.assertEqual(self.problems(), [
+            f'src/a.py:1: bare decision ID {ident(2)} (in alpha): cite it as <initiative>/{ident(2)}',
+            f'src/a.py:1: bare decision ID {ident(1)} (in alpha, beta): cite it as <initiative>/{ident(1)}'])
+
+    def test_the_index_is_link_checked_though_its_folder_is_frozen(self):
+        self.tree.write('src/a.cpp', f'// alpha/{ident(2)}\n')
+        self.write_index()
+        self.tree.git('rm', '-q', '--cached', 'src/a.cpp')
+        self.assertEqual(self.tree.problems(decision_scan_exclude=self.EXCLUDE, frozen=['docs/decisions/*.md'],
+                                            not_frozen=[decisions.INDEX]), [
+            f'{decisions.INDEX}:{self.index_line("src/a.cpp")}: link target does not exist: ../../src/a.cpp',
+            f'{decisions.INDEX}: stale or missing: run `python tools/decisions.py` and commit the result'])
+
+    def index_line(self, text):
+        lines = (self.tree.root / decisions.INDEX).read_text(encoding='utf-8').splitlines()
+        return next(number for number, line in enumerate(lines, 1) if text in line)
+
+    def test_a_stale_or_missing_index_is_reported(self):
+        stale = f'{decisions.INDEX}: stale or missing: run `python tools/decisions.py` and commit the result'
+        self.assertEqual(self.problems(), [stale])
+        self.write_index()
+        self.tree.write('src/a.cpp', f'// alpha/{ident(1)}\n')
+        self.assertEqual(self.problems(), [stale])
+
+    def test_without_its_exclusions_the_rule_is_off(self):
+        self.tree.write('src/a.cpp', f'// {ident(1)}\n')
+        self.assertOnly([])
 
 
 class RepoTest(unittest.TestCase):

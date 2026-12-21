@@ -1,4 +1,4 @@
-"""Bare pin cases on the WeAct H723 (M10a, D-159): the STM32 TIM backends on
+"""Bare pin cases on the WeAct H723 (M10a, multi_controller/D-159): the STM32 TIM backends on
 declared-unconnected header pins, checked through the device's own signals.
 Nothing is measured on the pins; the fixture harness does that in M10b.
 
@@ -54,10 +54,10 @@ def test_h723_motor_no_motor(device, bench, evidence):
                          'pwm_freq', 'pwm_busy', 'pwm_reserved'),
                  checklist=('HIL-H723-SHARED',))
 def test_h723_shared_timer(device, bench, evidence):
-    """Two PWM+DIR outputs on one timer, a servo on an advanced timer (MOE, D-158) and an
+    """Two PWM+DIR outputs on one timer, a servo on an advanced timer (MOE, multi_controller/D-158) and an
     encoder start together; both outputs report forced while disarmed and released when
     armed, and forced again at DISARM. These are the modules' own signals: that one
-    channel's force leaves the other's output mode alone (D-67) is covered by the native
+    channel's force leaves the other's output mode alone (multi_controller/D-67) is covered by the native
     register test here and measured on the pins in M10b. SET refuses another frequency on
     the shared timer, a PWM on the encoder's timer and the reserved TIM5."""
     inv = bench.inventory

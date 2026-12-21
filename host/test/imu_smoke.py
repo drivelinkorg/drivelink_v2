@@ -26,7 +26,7 @@ from aux_smoke import wiring
 
 
 I2C = 0x41
-# imu.i2c models (imu_i2c D-27, I3): the default address and the InitFailed
+# imu.i2c models (imu_i2c/D-27, I3): the default address and the InitFailed
 # stages that a missing sensor reports.
 DEFAULT_ADDRESS = {'bno055': 0x28, 'mpu6050': 0x68}
 MISSING_STAGES = {'bno055': (2, 3), 'mpu6050': (5,)}
@@ -35,7 +35,7 @@ MPU6050_AVAILABLE = (1 << 4) | (1 << 5) | (1 << 7)  # accel, gyro, temperature
 INVALID_ARGUMENT, WRONG_MODEL = 1, 75  # action result and detail
 STANDARD_GRAVITY = 9.80665
 # Non-default MPU6050 params for the SAVE/reboot readback: (CLI text, value).
-SIM_RATE = 0.1  # vdev's default yaw rate, rad/s (imu_i2c D-40)
+SIM_RATE = 0.1  # vdev's default yaw rate, rad/s (imu_i2c/D-40)
 MPU6050_PARAMS = {'mpu6050.gyro_range': ('dps_1000', 2), 'mpu6050.accel_range': ('g_8', 2),
                   'mpu6050.dlpf': ('hz_21', 4), 'mpu6050.sample_rate_div': ('9', 9),
                   'mpu6050.gyro_bias_z': ('0.001', 0.001)}
@@ -156,7 +156,7 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
     with preserve_layout(cli, info, snapshot, message='PASS IMU smoke restored original layout and settings'):
         if modules == 'sim':
             # A freshly reset sensor on the default motion: the BNO055's
-            # levels read 0 until calibration is applied (D-41).
+            # levels read 0 until calibration is applied (imu_i2c/D-41).
             scenario(f'imu-motion {SIM_RATE}')
             scenario(f'imu-reset {unit} {address:#x}')
         if i2c:
@@ -265,7 +265,7 @@ def run(cli_path, endpoint, modules='mock', missing_sensor=False, sda=8, scl=9, 
 
 
 def motion_checks(cli, model, stream_frame, scenario):
-    """vdev's simulated motion (D-40): gyro.z at the rate, the BNO055's yaw turning
+    """vdev's simulated motion (imu_i2c/D-40): gyro.z at the rate, the BNO055's yaw turning
     at it over device time, and a stopped gyro at rate 0."""
     names = ['valid', 'gyro.z', 'yaw', 'accel.z']
     first = wait_until(lambda: (f := stream_frame(names))['typed_values'][0] and f, 'valid simulated samples', timeout=10)

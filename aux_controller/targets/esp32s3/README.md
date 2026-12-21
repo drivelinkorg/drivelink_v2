@@ -60,7 +60,7 @@ switch), the straps, the enable and the RGB LED pins 38 and 48. The
 strapping pins 0, 3, 45 and 46 are flagged unsafe at reset: CONFIGURE refuses
 outputs on them. Pools: 6 MCPWM operators (each motor its own timer and
 frequency), 8 LEDC channels on 4 frequencies, 4 PCNT units. Each open takes
-the explicit unit verified by CONFIGURE. A servo also takes the verified LEDC timer (D-68). Limits: motor PWM
+the explicit unit verified by CONFIGURE. A servo also takes the verified LEDC timer (multi_controller/D-68). Limits: motor PWM
 5..100 kHz, servo 50..333 Hz, glitch filter up to 12787 ns and closed-loop
 control 125..1000 Hz per channel.
 
@@ -88,7 +88,7 @@ control 125..1000 Hz per channel.
   error, a failed transport start or a failed board I/O init leaves the
   link stopped. A channel opens forced low, written zero and released, and
   closing it forces it low and puts every pin back to input with a weak
-  pull-down (the seam `Hal`'s rule, D-11).
+  pull-down (the seam `Hal`'s rule, aux_controller/D-11).
 - **A hung link task.** The link's own watchdog is polled by the link task,
   so it can't trip while that task hangs. The task is on the task watchdog
   with a 1 s timeout (`CONFIG_ESP_TASK_WDT_TIMEOUT_S`, the minimum) and
@@ -147,7 +147,7 @@ controller and preloads the next reply.
   byte) minus two byte times when the read-address match follows it by the
   request's byte times ±25 %; otherwise the match minus the whole request's
   bit time (`start_fallback`). Bit times use the assumed master clock,
-  `CONFIG_AUX_S3_I2C_CLOCK_HZ` (100..400 kHz, default 400 kHz, D-167), so
+  `CONFIG_AUX_S3_I2C_CLOCK_HZ` (100..400 kHz, default 400 kHz, multi_controller/D-167), so
   it must match DriveLink's `bus.i2c` `clock_hz`. For a 100 kHz bus, add
   `sdkconfig.i2c_100khz` after `sdkconfig.board_i2c`:
   `idf.py -B build/i2c_100khz -D SDKCONFIG=build/i2c_100khz/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c;sdkconfig.i2c_100khz" build`.

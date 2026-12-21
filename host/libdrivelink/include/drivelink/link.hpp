@@ -8,7 +8,7 @@
 // The host link settings and their trial ([core.md](../../../../docs/protocol/core.md)):
 // a saved link change runs once after a reboot and reverts unless a host
 // confirms it in time. A change of transport (USB CDC and UART on a board that
-// offers both, D-169) is confirmed by a host on the new transport. An open connection (the GUI's or the agent's) uses
+// offers both, multi_controller/D-169) is confirmed by a host on the new transport. An open connection (the GUI's or the agent's) uses
 // linkState(), settleLinkTrial() and confirmLinkTrial(); followLinkTrial() is
 // the whole wait on sessions of its own.
 namespace drivelink {
@@ -110,7 +110,7 @@ struct LinkFollowOptions
 };
 // After the REBOOT, with every session on the endpoint closed: reconnect until
 // the trial is settled or the window ends. For a change of transport,
-// `endpoint` is the new transport's (D-169): a reverted device does not answer
+// `endpoint` is the new transport's (multi_controller/D-169): a reverted device does not answer
 // there, so a revert ends as NotReachable. A serial endpoint is opened with
 // auto-detection, the trial's rate first, whatever `options.baud` says. Throws
 // Cancelled when `cancelled` (asked between attempts) says so, and errors that

@@ -1,4 +1,4 @@
-# Cross-compilation CMake toolchain for DriveLink Arm Cortex-M targets (D-6).
+# Cross-compilation CMake toolchain for DriveLink Arm Cortex-M targets (multi_controller/D-6).
 set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR arm)
 

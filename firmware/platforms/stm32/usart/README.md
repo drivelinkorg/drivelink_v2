@@ -1,7 +1,7 @@
 # STM32 USART driver
 
 `stm32_usart` is a byte driver for the STM32 USART/UART IP with its 16-byte
-FIFOs and interrupts, no DMA (D-172). The H723's UART host link
+FIFOs and interrupts, no DMA (multi_controller/D-172). The H723's UART host link
 (`firmware/targets/stm32h723/src/uart_link.cpp`, M14) is its one user. One
 `Usart` owns one unit at 8N1 with 16x oversampling. The caller owns the pins.
 

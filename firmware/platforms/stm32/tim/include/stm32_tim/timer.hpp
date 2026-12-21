@@ -6,18 +6,18 @@
 #include "stm32_tim/tim_math.hpp"
 
 /// STM32 general-purpose and advanced timers (TIM IP v2, shared by F4, G4
-/// and H7, D-6) as PWM channels and encoder counters, with explicit units:
+/// and H7, multi_controller/D-6) as PWM channels and encoder counters, with explicit units:
 /// the caller names the timer, channel and pin alternate function (from
 /// `hwcaps`), and the driver never picks one.
 ///
-/// Sharing (D-67): PWM channels of one timer share it at one frequency; an
+/// Sharing (multi_controller/D-67): PWM channels of one timer share it at one frequency; an
 /// encoder owns its timer. A channel's force changes OCxM with a CCMRx
 /// read-modify-write done with interrupts masked, so on a single-core MCU no
 /// other channel's force or release can interleave, and `setCompare()`
 /// touches only CCRx, so a force holds whatever it writes. OCxM is never
 /// preloaded: CCPC stays 0 (RM0468 TIMx_CR2: CCPC = 0 leaves CCxE, CCxNE and
 /// OCxM unbuffered). Advanced timers get MOE once, when the timer starts,
-/// with break inputs off (D-158); MOE is never used as a force.
+/// with break inputs off (multi_controller/D-158); MOE is never used as a force.
 ///
 /// `open()` and `close()` are setup-time calls, never for real-time paths.
 /// They claim the timer with interrupts masked, so any task may call them, and
@@ -58,7 +58,7 @@ void setClocks(uint32_t apb1_timer_hz, uint32_t apb2_timer_hz) noexcept;
 uint32_t clockHz(const UnitInfo &unit) noexcept;
 
 /// Keep `unit` from every open() (kErrBusy): a timer the board reserves,
-/// such as the H723's TIM5 system clock (D-110). Set once at startup.
+/// such as the H723's TIM5 system clock (multi_controller/D-110). Set once at startup.
 void reserve(uint8_t unit) noexcept;
 
 /// A pin and its alternate function for a timer channel.
@@ -121,13 +121,13 @@ public:
 
     /// Claim TIM`unit` whole. `ch1` and `ch2` are the pins on CH1 and CH2;
     /// `swapped` when A is on CH2, which negates the count. `glitch_ns`
-    /// picks the input filter (D-156).
+    /// picks the input filter (multi_controller/D-156).
     int32_t open(uint8_t unit, PinAf ch1, PinAf ch2, bool swapped, bool pullup, uint16_t glitch_ns) noexcept;
     void close() noexcept;
     bool isOpen() const noexcept { return m_base != 0; }
 
     /// The accumulated count, 0 at open. 16-bit timers extend it by the
-    /// difference since the previous read (D-157). One reader.
+    /// difference since the previous read (multi_controller/D-157). One reader.
     int32_t read() noexcept;
     /// The filter open() chose.
     const InputFilter &filter() const noexcept { return m_filter; }

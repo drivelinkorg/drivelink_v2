@@ -24,8 +24,8 @@ struct PinClaimRequest {
     PinFunction fn = PinFunction::None;
     uint8_t group = kNoGroup; ///< non-zero: pins with same group share one peripheral unit
     PeripheralKind peripheral = PeripheralKind::None; ///< None: infer from fn + MCU
-    uint8_t unit = kNoUnit;     ///< explicit unit (D-23), or kNoUnit if unassigned / GPIO
-    uint8_t sub_unit = kNoUnit; ///< secondary unit (e.g. ESP32-S3 LEDC timer, D-70)
+    uint8_t unit = kNoUnit;     ///< explicit unit (multi_controller/D-23), or kNoUnit if unassigned / GPIO
+    uint8_t sub_unit = kNoUnit; ///< secondary unit (e.g. ESP32-S3 LEDC timer, multi_controller/D-70)
     uint32_t frequency_hz = 0;  ///< 0: no frequency constraint
 };
 
@@ -82,7 +82,7 @@ struct CheckOptions {
     bool enforce_unsafe_at_reset = true;
     bool check_link_pins = false;
     /// Refuse a peripheral claim without its unit, or a frequency-unit pool claim
-    /// (LEDC) without its sub-unit, as `UnitRequired`, instead of picking one (D-87).
+    /// (LEDC) without its sub-unit, as `UnitRequired`, instead of picking one (multi_controller/D-87).
     bool require_explicit_units = false;
 };
 
@@ -162,7 +162,7 @@ struct LocalDelta {
 
 } // namespace detail
 
-/// An incremental layout check (D-88): a layout is checked one instance at a time,
+/// An incremental layout check (multi_controller/D-88): a layout is checked one instance at a time,
 /// and only the instances the caller commits reserve their pins and units. It holds
 /// about 2.3 KB, so a caller on a small task stack keeps one in setup-time storage
 /// and reuses it with `reset()`. Bounded and allocation-free; not thread-safe.

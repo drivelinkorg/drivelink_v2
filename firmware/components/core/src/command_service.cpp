@@ -86,7 +86,7 @@ void CommandService::prepareDescriptors()
     m_descriptor_hash = defs::kDescriptorCommonHash;
     for (const auto *type : m_types) {
         // The board's link defaults in the system type are no override: the
-        // board id and hwcaps hash in GET_INFO fix them (D-173).
+        // board id and hwcaps hash in GET_INFO fix them (multi_controller/D-173).
         const bool overridden = type != defs::findType(defs::kTypeTable, type->type_id) &&
                                 !(type->type_id == defs::kSystemTypeId && isBoardSystemType(*type, m_core.board()));
         std::array<uint8_t, 6> bytes{};
@@ -259,7 +259,7 @@ size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t
     m_after=AfterReply::None;
     // A command from a closed connection executes nothing and gets no reply:
     // none could reach anyone, and a lost link must not ARM, clear or mutate
-    // anything (D-114).
+    // anything (multi_controller/D-114).
     if (!origin.isOpen()) { return 0; }
     m_origin=origin;
     const size_t cap=std::min<size_t>(response.size(),m_info.max_payload);

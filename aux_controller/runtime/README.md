@@ -78,7 +78,7 @@ seams (`mod_motor::hw::openPwmDir`, `openQuadrature`,
 `module_adapters_idf`, STM32 (Phase 9c) its own. A target adds a `BoardIo`
 for the driver enable, the straps, releasing a channel pin to its reset
 state with a pull-down, and logging a refused open. Its open, close,
-pin-release and write behaviour is the S3 aux's (D-11, a safety rule; the
+pin-release and write behaviour is the S3 aux's (aux_controller/D-11, a safety rule; the
 header lists it): ask before changing any of it. It builds against the seam
 headers only ([module_seams](../../firmware/platforms/esp_idf/module_seams/README.md)
 under ESP-IDF).

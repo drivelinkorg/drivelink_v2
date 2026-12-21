@@ -46,7 +46,7 @@ Each joint or sensor names a configured, running device instance by its `instanc
 | sensor | `linear_acceleration.x/y/z` | `accel.x/y/z` (m/s², gravity included, as `sensor_msgs/Imu` expects) |
 | sensor | any other name | the signal of the same name |
 
-A sensor's `orientation` param declares whether its IMU gives orientation (imu_i2c D-31):
+A sensor's `orientation` param declares whether its IMU gives orientation (imu_i2c/D-31):
 
 | `orientation` | Meaning |
 |---|---|

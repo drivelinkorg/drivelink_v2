@@ -162,9 +162,11 @@ def plan_gen(jobs):
         config.Step('generated files are current', [py, 'tools/gen/gen.py', '--check']),
         config.Step('vendor manifest is valid', [py, 'tools/vendor.py', '--check']),
         config.Step('hwcaps generated files are current', [py, 'tools/hwcaps/gen.py', '--check']),
+        config.Step('handbook references are current', [py, 'tools/handbook/reference.py', '--check']),
         config.Step('versions match VERSION', [py, 'tools/version.py', '--check']),
         config.Step('generator tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/gen/tests']),
         config.Step('hwcaps generator tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/hwcaps/tests']),
+        config.Step('handbook reference tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/handbook/tests']),
         config.Step('shared generator driver tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/genlib/tests']),
         config.Step('validate.py tests', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests'], env=unit_test_env()),
         config.Step('Python frame reference', [py, 'firmware/test/uart_comm/protocol.py']),
@@ -493,13 +495,15 @@ def plan_ros_deb_install(jobs):
 
 
 def plan_docs(_jobs):
-    """The agent-doc check (tools/agent_docs.py, plans/handbook/design.md §10) and its tests."""
+    """The agent-doc check (tools/agent_docs.py, plans/handbook/design.md §10) and its tests, with the
+    decision tool's (tools/decisions.py)."""
     toolchains.need_yaml()
     py = config.python()
     return [
-        config.Step('agent-doc check unit tests', [py, '-m', 'unittest', 'tools/tests/test_agent_docs.py'],
+        config.Step('agent-doc check and decision tool unit tests',
+                    [py, '-m', 'unittest', 'tools/tests/test_agent_docs.py', 'tools/tests/test_decisions.py'],
                     env=unit_test_env()),
-        config.Step('agent docs: links, AGENTS.md symlinks, component READMEs, index',
+        config.Step('agent docs: links, AGENTS.md symlinks, component READMEs, index, decision IDs',
                     [py, 'tools/agent_docs.py', 'check']),
     ]
 
@@ -560,7 +564,7 @@ def plan_fw_h723(jobs, modes=config.H723_STARTUP_TESTS):
 
 def plan_aux_f411(jobs):
     """The F411 aux images: the SPI aux image (9c) and the IWDG hang image, then the I2C images at
-    400 and 100 kHz in their own folders (9d, D-20)."""
+    400 and 100 kHz in their own folders (9d, aux_controller/D-20)."""
     steps = plan_stm32(jobs, config.AUX_F411, 'DRIVELINK_F411_BENCH_STARTUP', config.F411_STARTUP_TESTS,
                        ('DRIVELINK_F411_LINK=spi',))
     for link, folder in config.F411_I2C_BUILD_DIRS.items():

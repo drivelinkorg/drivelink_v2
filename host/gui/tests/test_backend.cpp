@@ -751,7 +751,7 @@ private slots:
         const auto offered=[](const QVariantList &choices,int value) {
             return std::ranges::any_of(choices,[&](const auto &choice) {return choice.toMap().value("value").toInt()==value;});
         };
-        // Only a UART link holds its pins: the running set's transport decides (D-169).
+        // Only a UART link holds its pins: the running set's transport decides (multi_controller/D-169).
         const auto transport=[&](hwcaps::LinkTransport t) {
             uart.system_params[defs::system::kLinkTransport]=
                 decodeValue(system.at(defs::system::kLinkTransport).descriptor.value_type,uint32_t(t));

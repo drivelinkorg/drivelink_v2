@@ -64,7 +64,7 @@ uses aux frame evidence.
 
 ### The register client ([`i2c_register_client.hpp`](include/mod_bus/i2c_register_client.hpp))
 
-Shared by any register device on `bus.i2c` (imu_i2c D-26):
+Shared by any register device on `bus.i2c` (imu_i2c/D-26):
 
 - `RegisterDevice` is the blocking register interface a device driver uses:
   `read(reg, out)`, `write(reg, bytes)` and `delayMs(ms)`. Only a
@@ -107,7 +107,7 @@ budget check. Excess time, such as clock stretching, still reduces the time
 left for that bus. Startup and paused-action transfers are outside this check.
 
 - **SPI** uses the unit its `unit` names (2 or 3 on the S3: SPI2 or
-  SPI3; D-87), one hardware CS per configured slot, with mode 0 at 10 MHz
+  SPI3; multi_controller/D-87), one hardware CS per configured slot, with mode 0 at 10 MHz
   by default. SPI3 provides up to three CS slots; a fourth fails the
   controller stage. The S3 driver clocks full-duplex into allocated internal DMA
   buffers, with the existing aligned packed geometry. The loop queues and
@@ -121,7 +121,7 @@ left for that bus. Startup and paused-action transfers are outside this check.
   slots per unit, and the start timestamp is taken as CS falls. The H723
   reports DMA transfer errors and incomplete RX drains in `DmaErrors`.
 - **I2C** owns the I2C unit its `unit` names (0 or 1 on the S3, 1 to 5 on
-  the H723; `port` before D-87). The conflicting bus starter reports the
+  the H723; `port` before multi_controller/D-87). The conflicting bus starter reports the
   unit and current owner's type and instance in `InitFailed`. The blocking
   driver transfers at the configured clock, 400 kHz by default.
   The transfer wait is rounded up with an added tick. The timestamp is call

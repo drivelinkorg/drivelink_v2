@@ -3,7 +3,7 @@
 // A register-level MPU6050 (imu_i2c I3, moved here in I4): the registers the
 // driver uses, a reset back to sleep, auto-increment, and DATA_RDY at the
 // configured output rate, which reading INT_STATUS clears (RM rev 4.0
-// §4.17, D-38). Its samples come from the raw values below, or from a
+// §4.17, imu_i2c/D-38). Its samples come from the raw values below, or from a
 // Motion when one is set. Fault hooks: failed transfers, a wrong WHO_AM_I,
 // a spontaneous reset, a stalled DATA_RDY, a register that changes on its
 // own, a stuck register, and unplugging. Errors are kNack and kTimeout.

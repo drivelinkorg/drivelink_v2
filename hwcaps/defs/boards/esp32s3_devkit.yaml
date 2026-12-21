@@ -40,7 +40,7 @@ pins:
   GPIO46: {flags: [strap, unsafe_at_reset], label: ROM_LOG_STRAP}
   GPIO48: {flags: [board_used], label: RGB_LED (v1.0)}
 
-# The factory layout (D-89): what the board runs with no saved configuration.
+# The factory layout (multi_controller/D-89): what the board runs with no saved configuration.
 # The control loop runs real-time on core 1, beside the sensor loop's core 0.
 default_layout:
   - {type: loop, instance: 0, label: control, params: {rate_hz: 1000, realtime: true, core: core_1, priority: 20}}

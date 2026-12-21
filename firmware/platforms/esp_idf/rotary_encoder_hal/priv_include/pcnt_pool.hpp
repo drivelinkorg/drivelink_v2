@@ -21,7 +21,7 @@ struct PcntUnit {
 
 /// Static resource manager for PCNT hardware allocation.
 /// Wraps the multi-step PCNT setup/teardown sequence for quadrature encoders.
-/// The layout names each encoder's unit (D-87), an owned slot 0..3. IDF
+/// The layout names each encoder's unit (multi_controller/D-87), an owned slot 0..3. IDF
 /// picks the hardware unit, so its index may differ from the slot; with as
 /// many slots as units it always has one free.
 /// Thread-safe via FreeRTOS mutex (same pattern as McpwmPool).

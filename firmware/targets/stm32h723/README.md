@@ -8,7 +8,8 @@ Builds two images from [memory_map.json](memory_map.json):
 
 ## Flash & RAM Partition
 
-Defined once in [memory_map.json](memory_map.json); CMake generates
+Defined once in [memory_map.json](memory_map.json), including the capture ring
+budget. CMake generates
 `stm32h723_memory.ld` and `target/memory_map.hpp`, and `tools/bench_fw.py h723`
 reads the same JSON.
 
@@ -32,7 +33,7 @@ The 8 MiB OCTOSPI1 device is separate from internal flash. The
 |---|---|---|---|
 | `staging` | `0x000000` | 1 MiB | OTA upload target, written by the app |
 | `previous` | `0x100000` | 1 MiB | The loader's backup of the running app, used for rollback |
-| `boot_state` | `0x200000` | 64 KiB | Update journal: two 4 KiB sectors used ping-pong (D-145) |
+| `boot_state` | `0x200000` | 64 KiB | Update journal: two 4 KiB sectors used ping-pong (multi_controller/D-145) |
 | `bench_scratch` | `0x6F0000` | 64 KiB | Bench images |
 | `kv` | `0x700000` | 1 MiB | littlefs KV | CMake checks sector alignment, region boundaries
 and image capacity before generating `target/memory_map.hpp`.
@@ -69,7 +70,7 @@ Defined in [target_config.hpp](config/target_config.hpp) as `constexpr` `kClockP
 - **HSE:** `25 MHz` (from board config), `PLL1`: `M=5` (5 MHz ref, `Range4To8MHz`), `N=96` (480 MHz VCO, `Wide192To836MHz`), `P=1` (`480 MHz` SYSCLK/CPU), `Q=10` (`48 MHz` USB).
 - **Bus dividers:** `D1CPRE=/1` (480 MHz CPU), `HPRE=/2` (240 MHz AXI/AHB & timers), `D1PPRE/D2PPRE1/D2PPRE2/D3PPRE=/2` (120 MHz APB1–4).
 - **Flash:** `3` wait states (`FLASH_LATENCY_3`) and `WRHIGHFREQ = 3`.
-- **PLL2 (M11, D-163):** `M=5`, `N=160` (800 MHz VCO), `P=Q=10`: the `80 MHz` kernel clock of `SPI1/2/3` (`PLL2P`) and `SPI4/5` (`PLL2Q`), so a `bus.spi` reaches 10 MHz at /8 and 40 MHz at /2. I2C1/2/3/5 keep `PCLK1` and I2C4 `PCLK4` (`120 MHz`). The USARTs keep their reset kernel clocks (M14): USART2/3 and UART4/5/7/8 on `PCLK1` (USART234578SEL) and USART1/6/10 and UART9 on `PCLK2` (USART16910SEL), both `120 MHz`, where every link rate from 115200 to 3 Mbaud is exact or under 0.01 % off. `initClocks()` checks every kernel clock against RCC, and `app/main.cpp` hands them to the SPI, I2C and USART drivers. `PLL3` stays off; the external NOR is on OCTOSPI1 and keeps its own clock.
+- **PLL2 (M11, multi_controller/D-163):** `M=5`, `N=160` (800 MHz VCO), `P=Q=10`: the `80 MHz` kernel clock of `SPI1/2/3` (`PLL2P`) and `SPI4/5` (`PLL2Q`), so a `bus.spi` reaches 10 MHz at /8 and 40 MHz at /2. I2C1/2/3/5 keep `PCLK1` and I2C4 `PCLK4` (`120 MHz`). The USARTs keep their reset kernel clocks (M14): USART2/3 and UART4/5/7/8 on `PCLK1` (USART234578SEL) and USART1/6/10 and UART9 on `PCLK2` (USART16910SEL), both `120 MHz`, where every link rate from 115200 to 3 Mbaud is exact or under 0.01 % off. `initClocks()` checks every kernel clock against RCC, and `app/main.cpp` hands them to the SPI, I2C and USART drivers. `PLL3` stays off; the external NOR is on OCTOSPI1 and keeps its own clock.
 - **Monotonic clock and timer alarm:** TIM5 runs at 1 MHz with a 32-bit
   counter. The board reserves TIM5, and TIM6 is available for a later backend.
 
@@ -85,7 +86,7 @@ placed in static DTCM `.bss` outside the MSP region.
 |---|---|---|
 | Internal flash (`FLASH_LOADER` + `FLASH_APP`) | `128 KB` + `896 KB` | Sector-0 loader with the update engine (`~32 KB`, link-checked under 96 KB) + app with Core (`~325 KB`, ~35% of app slot) |
 | DTCM (`128 KB`) | `8 KB` MSP + `.data`/`.bss` | `8 KB` main/ISR stack at bottom + static runtime control (`AppRuntime`), `4 KB` TinyUSB CDC FIFOs (`.bss`, PIO mode), `.data`, `.bss` |
-| AXI SRAM (`320 KB`) | `240 KB` heap + `64 KB` capture ring | FreeRTOS heap (`ucHeap`, D-120; 224 KB until M11 added 16 KB for the bus layout): task stacks, Link workspaces and pools, Core and its group slots, CoreLink and diag; the capture ring has its own region. Measured `cli heap-stats`: `58,112 B` free/min/largest (factory loops-only), `55,688 B` free/min (`55,656 B` largest) with 3 saved mock modules (`53,592 B` min across REVERT), `57,424 B` steady across USB restarts, `50,688 B` min during `selftest` (all measured at 224 KB) |
+| AXI SRAM (`320 KB`) | `240 KB` heap + `64 KB` capture ring | FreeRTOS heap (`ucHeap`, multi_controller/D-120; 224 KB until M11 added 16 KB for the bus layout): task stacks, Link workspaces and pools, Core and its group slots, CoreLink and diag; the capture ring has its own region. Measured `cli heap-stats`: `58,112 B` free/min/largest (factory loops-only), `55,688 B` free/min (`55,656 B` largest) with 3 saved mock modules (`53,592 B` min across REVERT), `57,424 B` steady across USB restarts, `50,688 B` min during `selftest` (all measured at 224 KB) |
 | D2 SRAM (`32 KB`) | `32 KB` Non-Cacheable | `96 B` TinyUSB `CFG_TUD_MEM_SECTION` control/endpoint buffers (`.dma_bss`; DWC2 DMA disabled), and `4,608 B` of SPI DMA buffers for two open `bus.spi` masters (`.dma_bss`, M11) |
 | SRAM4 (`16 KB`) | `4 KB` retained + `12 KB` BDMA | `256 B` versioned `HandoffBlock`, ECC flush word, backup block, then the `16 B` safe-mode crash counter at offset 544 |
 
@@ -110,26 +111,26 @@ placed in static DTCM `.bss` outside the MSP region.
 | Steady `400 ms` on, `100 ms` off | `UpdateInstalling` (the loader is copying an update into internal flash) |
 | Steady `100 ms` on, `400 ms` off | `UpdateRollingBack` (the loader is restoring the previous app) |
 | 2 Hz (`250 ms` on/off) | `LinkRecovery`: a K1 recovery trial runs on USB (see [Host link](#host-link-usb-cdc-or-uart)) |
-| Fast 10 Hz (`50 ms` on/off) | `DfuArming` (K1 held `1.5–2.0 s`; hold `>= 2.0 s` requests ROM DFU + resets). Also the `0.5 s` window after an NRST that ends a hold: a second NRST inside it requests ROM DFU (D-150) |
+| Fast 10 Hz (`50 ms` on/off) | `DfuArming` (K1 held `1.5–2.0 s`; hold `>= 2.0 s` requests ROM DFU + resets). Also the `0.5 s` window after an NRST that ends a hold: a second NRST inside it requests ROM DFU (multi_controller/D-150) |
 
 Self-test images also use 11 to 13 blinks for their pass and fail results.
 
 ## Updates and recovery
 
-The loader runs the shared update engine (`fw_update`, D-142) before the
+The loader runs the shared update engine (`fw_update`, multi_controller/D-142) before the
 startup guard. It reads the boot-state journal from the NOR on HSI 64 MHz
 (NOR prescaler 2) and acts on it:
 
-- **Idle:** launches the app after the hardware CRC check (D-143).
+- **Idle:** launches the app after the hardware CRC check (multi_controller/D-143).
 - **Install requested** (the app journalled an OTA commit): copies the
   running app to `previous`, programs the staged image into sectors 1–7,
   checks it, flips the generation bit (the logical slot) and starts it once,
-  pending confirmation (D-141). CONFIRM in the app makes it the baseline.
+  pending confirmation (multi_controller/D-141). CONFIRM in the app makes it the baseline.
 - **Trial without confirmation** (the reset after an unconfirmed boot):
   restores `previous`, flips the bit back and launches the old app.
 - **Interrupted install or rollback** (a power cut): resumes from the last
   journalled 128 KB sector. A NOR copy is used only while the journal shows
-  one of these in progress (D-144); otherwise a damaged internal app holds.
+  one of these in progress (multi_controller/D-144); otherwise a damaged internal app holds.
 
 An image the engine changed starts with a clear startup guard. A rejected
 staged image (wrong board, failed SHA-256 or vector table) is journalled and
@@ -145,7 +146,7 @@ and program waits are bounded, so a wedged flash interface fails the step
 instead of hanging. ROM DFU (K1 for two seconds, or BOOT0) recovers an erased
 or damaged app.
 
-**Double NRST into ROM DFU (D-150).** Before any hold (2, 7, 8, 10 or 14
+**Double NRST into ROM DFU (multi_controller/D-150).** Before any hold (2, 7, 8, 10 or 14
 blinks, the 3-fault and 3-hang holds included) the loader marks the hold in
 the SRAM4 handoff record. A pin reset that finds the mark opens a `0.5 s`
 window showing the DFU arming pattern. A second pin reset inside it enters
@@ -154,7 +155,7 @@ Power-on, software, watchdog and low-power resets ignore the mark. The RP2350 fi
 sends the two pulses `0.2 s` apart on the bench; by hand, two quick NRST
 presses do the same.
 
-**Resumed step (D-154).** When the loader resumed an interrupted install or
+**Resumed step (multi_controller/D-154).** When the loader resumed an interrupted install or
 rollback, it records the journal phase and the 128 KB sector in the handoff
 record, and the app reports the warning diag `OtaLoaderResumed` once at boot
 (arg0 1 install or 2 rollback, arg1 the phase and sector). The journal cannot
@@ -163,9 +164,9 @@ to write twice also resumes, in phase 3 with the sector past the image.
 
 `bench_fw.py h723 --app-only --via-port` and the H723 HIL runner update the
 app over OTA when the board allows it and fall back to ROM DFU otherwise
-(D-146). DFU keeps the logical slot. `tools/package_h723.py` builds the
+(multi_controller/D-146). DFU keeps the logical slot. `tools/package_h723.py` builds the
 development package; it uses the shared test VID/PID, so it is not a
-release artifact (D-105).
+release artifact (multi_controller/D-105).
 
 ## Loader and app pairing
 
@@ -228,7 +229,7 @@ for private development. The descriptors say `DriveLink` and
 `DriveLink WeAct MiniSTM32H723` and use 24 lowercase hex digits of the MCU UID
 as the serial. A release package would have to opt into
 `DRIVELINK_H723_RELEASE_ARTIFACT`, which currently rejects distribution;
-`tools/package_h723.py` builds only the development package (D-105). See [the pid.codes terms](https://pid.codes/1209/0010/).
+`tools/package_h723.py` builds only the development package (multi_controller/D-105). See [the pid.codes terms](https://pid.codes/1209/0010/).
 
 The USB service task (the shared `stm32_usb` UsbCdc in
 `firmware/platforms/stm32/usb/`, with the H7 part in its `src/family/h7/`)
@@ -247,7 +248,7 @@ input. The link observes bus events and ignores DTR. M7a serves the time
 protocol on the shared Link. The app mounts littlefs KV and supervises the
 main, USB, Link, timer service and periodic workers with IWDG.
 
-M7c runs the real Core, CoreLink and diag (D-117, D-118). Startup order in
+M7c runs the real Core, CoreLink and diag (multi_controller/D-117, multi_controller/D-118). Startup order in
 `app/main.cpp`: diag, the crash counter, littlefs, the boot plan, the USB
 link with its loss hook, Core (`bringUp()`, `start()`), CoreLink (which owns
 the time responder), the diag Reporter, then the startup health commit. A
@@ -271,11 +272,11 @@ streams 0–1, and every USART/UART (for the UART link, priority 5) to the
 drivers. The drivers enable each line at priority 6 when
 a unit opens (numerically at least `configMAX_SYSCALL_INTERRUPT_PRIORITY`,
 5) and disable it when the unit closes; TIM5 and USB stay at 5. SPI6 (BDMA)
-is refused, and the WeAct board file reserves it too (D-164).
+is refused, and the WeAct board file reserves it too (multi_controller/D-164).
 
 ## Host link: USB CDC or UART
 
-The board offers two host links (M14, D-169): its USB CDC (the default) and
+The board offers two host links (M14, multi_controller/D-169): its USB CDC (the default) and
 a UART on PD8 TX / PD9 RX (USART3, AF7), for a Pi's GPIO UART. The saved
 system setting `link.transport` (`uart` or `usb_cdc`) picks one at boot, with
 `link.baud` (UART only) and `link.tx_pin`/`link.rx_pin`. Their defaults come
@@ -294,12 +295,12 @@ from the board file: Core builds the running system descriptor with them
   USB CDC, its loss hook and its watchdog participant exist only while USB
   is the link.
 - **UART driver:** [`platforms/stm32/usart`](../../platforms/stm32/usart/README.md),
-  FIFOs and interrupts at priority 5, no DMA (D-172), with 4 KiB RX and TX
+  FIFOs and interrupts at priority 5, no DMA (multi_controller/D-172), with 4 KiB RX and TX
   rings. `src/uart_link.cpp` is the `ByteTransport` over it. It finds the
   unit and alternate function from the MCU pin table, so any USART pin pair
   the board accepts works. Overruns, ring overflows and line errors count
   in the runtime statistics; the shared scanner keeps the bytes it has.
-- **K1 recovery (D-170):** K1 pressed at reset and released within 1.5 s
+- **K1 recovery (multi_controller/D-170):** K1 pressed at reset and released within 1.5 s
   starts a factory-link trial: USB CDC runs for 120 s whatever is saved, and
   the LED shows `LinkRecovery`. LINK_CONFIRM on USB makes USB the confirmed
   link. Without it the board reboots to its confirmed link. Nothing else is
@@ -312,7 +313,7 @@ from the board file: Core builds the running system descriptor with them
   S3).
 
 A USB loss (bus reset, suspend, unplug, unmount, event-queue overflow)
-closes the connection first and then disarms from the loss hook (D-114).
+closes the connection first and then disarms from the loss hook (multi_controller/D-114).
 Each loss that disarmed an armed core reports one `core.UsbLinkLost`.
 REBOOT_TO_LOADER reboots through the handoff's DFU request into ROM DFU;
 `tools/bench_fw.py h723 --via-port COMx` uses it. The `crash` bench image
@@ -322,7 +323,7 @@ The app descriptor in the first 4 KB of the app (`src/app_descriptor.cpp`)
 is stamped after the link with the ELF's SHA-256 and build id
 (`tools/stamp_h723_descriptor.py`), before the build-mode record hashes the
 image. The app publishes that SHA to the handoff at boot, so a crash record
-names the image that crashed (D-116), and `tools/jtag.py decode` finds its
+names the image that crashed (multi_controller/D-116), and `tools/jtag.py decode` finds its
 ELF.
 
 To move a board from app descriptor format 1 to format 2, enter USB ROM DFU
@@ -363,7 +364,7 @@ python tools/bench_fw.py h723 --app-only --erase --startup-test variant
 python tools/hil.py run --board h723 --suite recovery
 ```
 
-Task priorities (D-119, `stm32_core_os/priorities.hpp`): supervisor 31,
+Task priorities (multi_controller/D-119, `stm32_core_os/priorities.hpp`): supervisor 31,
 timer service 30, USB 26, Link RX/TX 25, loops 1..20 as their `priority`
 param, `core_cfg` 4, diag 3, `h723_main` 2. `cli task-stats` prints the
 platform-neutral fixed names `main` (`h723_main`), `link_rx`, `link_tx`,

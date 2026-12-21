@@ -12,7 +12,7 @@ The [code registry](../../../protocol/defs/diag_codes.yaml) defines each diagnos
 
 ## Reporter and backpressure
 
-The [reporter](backend/freertos/src/diag_reporter.cpp), shared FreeRTOS code behind [platform hooks](backend/freertos/include/diag_platform.hpp) (D-118), sends startup and diagnostic events, answers host queries, and folds UART error counters into periodic updates. Message formats and query semantics live in the [diagnostic wire contract](../../../docs/protocol/diag.md).
+The [reporter](backend/freertos/src/diag_reporter.cpp), shared FreeRTOS code behind [platform hooks](backend/freertos/include/diag_platform.hpp) (multi_controller/D-118), sends startup and diagnostic events, answers host queries, and folds UART error counters into periodic updates. Message formats and query semantics live in the [diagnostic wire contract](../../../docs/protocol/diag.md).
 
 The [encoder](src/diag_protocol.cpp) uses the same source, instance and code encoding for records, clears, counter deltas and entry queries.
 

@@ -1,5 +1,5 @@
-// vdev's implementation of the bus_master symbols bus.i2c links (imu_i2c
-// D-39): an I2C master whose units each reach their own i2c_sim bus with the
+// vdev's implementation of the bus_master symbols bus.i2c links
+// (imu_i2c/D-39): an I2C master whose units each reach their own i2c_sim bus with the
 // four simulated sensors, the pin checks for vdev's board, and real sleeps.
 // The error codes are the ESP32-S3 backend's, as vdev reports that board's
 // numbers elsewhere.

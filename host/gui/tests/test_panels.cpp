@@ -226,7 +226,7 @@ private slots:
         QCOMPARE(utcText(QDateTime(QDate(2026,1,2),QTime(3,4,5),QTimeZone::UTC)),QString("2026-01-02T03:04:05Z"));
     }
 
-    // The model (imu_i2c D-20, D-29): which content the panel shows, and the
+    // The model (imu_i2c/D-20, imu_i2c/D-29): which content the panel shows, and the
     // file's type and model on import.
     void calibrationModel() {
         using namespace imu_calibration;
@@ -438,7 +438,7 @@ private slots:
     }
 
     // imu.i2c (model bno055) on vdev's simulated sensor at 0x28: levels are 0
-    // until a calibration is applied, then 3 (imu_i2c D-41).
+    // until a calibration is applied, then 3 (imu_i2c/D-41).
     void calibrationPanel() {
         Fixture fixture;
         fixture.configure([&](Client &cl) {

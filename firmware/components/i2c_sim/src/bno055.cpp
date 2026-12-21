@@ -74,7 +74,7 @@ core_os::Err Bno055::write(uint8_t reg, std::span<const uint8_t> in)
         return core_os::kOk;
     }
     if ((regs[kOprMode] & 15) == 0 && reg <= kOffsets + kOffsetBytes - 1 && reg + in.size() > kOffsets) {
-        m_calibrated = true; // offsets written in CONFIG (D-41)
+        m_calibrated = true; // offsets written in CONFIG (imu_i2c/D-41)
     }
     std::copy(in.begin(), in.end(), regs.begin() + reg);
     return core_os::kOk;

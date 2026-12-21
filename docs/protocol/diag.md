@@ -23,7 +23,7 @@ flags: power-on 1 (`PORRSTF` without a later cause), NRST 2 (`PINRSTF` alone),
 software 3 (`SFTRSTF` without a crash record), panic 4 (a fault record from
 this reset), task watchdog 6 (`IWDG1RSTF` with the supervisor's named record),
 other watchdog 7 (`IWDG1RSTF` or `WWDG1RSTF` otherwise) and brownout 9
-(`BORRSTF` without `PORRSTF`) (D-115). vdev reports 0, or 1 after a
+(`BORRSTF` without `PORRSTF`) (multi_controller/D-115). vdev reports 0, or 1 after a
 simulated crash reset. Instance 0xFF means no instance. Source/code definitions are in diag-codes.md;
 module source IDs match module type IDs. The two args retain their documented
 per-code meanings. Module InitFailed uses arg0 stage, arg1 unused, with the

@@ -1,4 +1,4 @@
-// imu.i2c's model setting and its address check (imu_i2c I2, D-3, D-27, D-28).
+// imu.i2c's model setting and its address check (imu_i2c I2, imu_i2c/D-3, imu_i2c/D-27, imu_i2c/D-28).
 #include "doctest.h"
 #include "diag_active.hpp"
 #include "fake_bus_master.hpp"

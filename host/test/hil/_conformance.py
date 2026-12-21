@@ -109,13 +109,13 @@ EXPECTED_UNREGISTERED: dict[str, frozenset[str]] = {
 CONFORMANCE_ELIGIBLE_GPIOS = tuple(pin for pin in range(49) if pin not in RESERVED_GPIOS)
 VDEV_SYNTHETIC_GPIOS = (1, 2, 4, 5, 6, 7, 8, 9)
 REQUIRED_GPIO_OVERRIDES = {'bus.spi': 3, 'bus.i2c': 2, 'link.aux': 0}
-# Units are explicit (D-87): the staged configuration names each one. The
+# Units are explicit (multi_controller/D-87): the staged configuration names each one. The
 # descriptor does not say which peripheral a unit names, so the units the
 # S3 lacks at 0 are listed here; every other unit param stages 0.
 UNIT_OVERRIDES: dict[tuple[str, str], int] = {('bus.spi', 'unit'): 2}
 # Staged values that must match another staged choice. imu.i2c stages the
 # first non-default `model`, mpu6050, whose sensors answer at 0x68 and 0x69
-# (vdev hosts one at 0x68 on every bus.i2c unit, imu_i2c D-40).
+# (vdev hosts one at 0x68 on every bus.i2c unit, imu_i2c/D-40).
 STAGED_OVERRIDES: dict[tuple[str, str], int] = {('imu.i2c', 'address'): 0x68}
 
 

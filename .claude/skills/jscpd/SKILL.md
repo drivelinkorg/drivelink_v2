@@ -7,10 +7,10 @@ description: Copy-paste detector for 220+ languages. Detect exact, renamed and n
 
 > Copied from [kucherenko/jscpd](https://github.com/kucherenko/jscpd) at tag `v5.4.4`,
 > `skills/jscpd/SKILL.md`, under the MIT licence in `LICENSE` beside this file.
-> Changed for DriveLink (design D-24):
+> Changed for DriveLink (code_duplication/D-24):
 > - Commands run `python tools/dup.py jscpd -- ...` in place of the upstream npx command, without the options `tools/dup/jscpd.json` sets (the Quick Start's `--ignore`, `--format` and `--ignore-identifiers --min-tokens 70` examples are gone; a `--ignore-literals` example takes the renamed pass's place).
-> - Added "In this repo": the config and how `--ignore` replaces its list, the gate and baseline in place of jscpd's gating, acting only when CI flags a copy or the task asks (D-12), the MCP server, and asking before the model download.
-> - The renamed-clone notes say the config already reports renamed copies; the conservative settings drop `--min-tokens 70` (the repo uses 50, D-22) and point at D-29; the gating advice points at `python tools/dup.py gate`; the `--baseline` advice points at `tools/dup/baseline.yaml`.
+> - Added "In this repo": the config and how `--ignore` replaces its list, the gate and baseline in place of jscpd's gating, acting only when CI flags a copy or the task asks (code_duplication/D-12), the MCP server, and asking before the model download.
+> - The renamed-clone notes say the config already reports renamed copies; the conservative settings drop `--min-tokens 70` (the repo uses 50, code_duplication/D-22) and point at code_duplication/D-29; the gating advice points at `python tools/dup.py gate`; the `--baseline` advice points at `tools/dup/baseline.yaml`.
 > - The configuration section points at `tools/dup/jscpd.json` instead of a new `.jscpd.json`.
 > - The `--compare` examples pass a reporter (the config's json and sarif would apply otherwise) and write under `build/`.
 > - The lines that installed the other skills with npx became links to the skills beside this one.
@@ -22,7 +22,7 @@ Copy-paste detector for programming source code, supports 220+ languages. Use th
 
 - Run jscpd as `python tools/dup.py jscpd -- ARGS`, never through npx or a bare `jscpd`. It finds the pinned jscpd 5.4.4 and adds the repo's settings, `tools/dup/jscpd.json` (formats, ignored vendored and generated code, 50 tokens, 5 lines, `ignoreIdentifiers: consistent`, json and sarif reporters), unless ARGS give `--config`. Leave those settings alone on the command line, so what you see matches the gate; pass `--reporters` for other output and a path for a narrower scan. Write reports under `build/` (ignored by Git).
 - The repo's own duplication check is `python tools/dup.py gate` against `tools/dup/baseline.yaml` (exact and renamed copies); `nightly` and `deep` add near-miss and semantic copies as reports only ([tools/dup/README.md](../../../tools/dup/README.md), [design](../../../plans/code_duplication/design.md)). Use none of jscpd's own gating (`--threshold`, `--fail-on-new-clones`, `--baseline`).
-- During a task, act on duplication only when CI flags it (a failing gate, a finding on your own PR) or the task asks for a reduction (D-12). Otherwise report what you found and leave the code as it is.
+- During a task, act on duplication only when CI flags it (a failing gate, a finding on your own PR) or the task asks for a reduction (code_duplication/D-12). Otherwise report what you found and leave the code as it is.
 - An `--ignore` on the command line replaces the config's whole ignore list (checked with jscpd 5.4.4), so vendored and generated code comes back unless you repeat its entries. Narrow a scan with a path or `--pattern` instead.
 - The `jscpd` MCP server (`.mcp.json`, `python tools/dup.py mcp`) answers the same questions inside an agent session: `check_duplication` for a snippet, `get_file_clones` for a file, `get_statistics`, `compare_folders`. It looks for exact and renamed copies unless a call names other kinds.
 - The embedding model is 548 MB. Ask the user before the first download (`python tools/dup.py jscpd -- --semantic-download`); jscpd keeps it, and the vectors, in `JSCPD_CACHE_DIR` or the platform's cache folder, where `python tools/dup.py deep` finds it too.
@@ -130,7 +130,7 @@ By default jscpd reports **exact** clones only: the token sequences are identica
 Rules that keep the noise manageable:
 
 - Run them **after** the exact clones are handled, one family at a time, so every hit is attributable to one flag.
-- Start conservative: the config's identifiers alone (add `--ignore-literals` only when constants are the known problem), `--max-gap-lines 1` or `2` and `--similarity 0.85` or higher. Widen only when the tight run comes back empty. The repo's nightly and deep levels use the settings recorded as D-29.
+- Start conservative: the config's identifiers alone (add `--ignore-literals` only when constants are the known problem), `--max-gap-lines 1` or `2` and `--similarity 0.85` or higher. Widen only when the tight run comes back empty. The repo's nightly and deep levels use the settings recorded as code_duplication/D-29.
 - Treat every `[~…]` line, and a `(renamed)` line from `--ignore-literals`, as a lead to read, not a defect to fix. This repo gates exact and renamed copies through `python tools/dup.py gate` and reports near-miss copies only; use none of jscpd's own gating options.
 - Never claim "N duplicates found" from a normalized run without saying which flags produced them.
 

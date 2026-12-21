@@ -326,7 +326,7 @@ def check_bench_access(mode, image=DEFAULT_IMAGE):
 
 
 def h723_lock_path():
-    """Return a lock file separate from the ESP32-S3 bench lock (D-53)."""
+    """Return a lock file separate from the ESP32-S3 bench lock (multi_controller/D-53)."""
     return bench_lock_module().board_lock_path('h723')
 
 
@@ -852,7 +852,7 @@ class H723Flash:
 
     def write(self, slot, image):
         # DFU rewrites the one internal app region; the loader adopts the image
-        # and keeps the logical slot (D-140), so any recorded slot is accepted.
+        # and keeps the logical slot (multi_controller/D-140), so any recorded slot is accepted.
         self._require_lock(slot)
         # Split the bytes that passed the check, so a later change to the file cannot be written.
         data = image.path.read_bytes()
@@ -1081,7 +1081,7 @@ def f411_memory_map(firmware_dir=None):
 
 
 def f411_build_dir(base, startup_test='off', image='spi'):
-    """The F411 image's folder (D-20): the SPI image's `build` (or its bench mode's
+    """The F411 image's folder (aux_controller/D-20): the SPI image's `build` (or its bench mode's
     `build/startup-<mode>`), or the I2C image's own (`build/i2c`, `build/i2c-100khz`)."""
     if image == 'spi':
         return stm32_build_dir(base, startup_test)

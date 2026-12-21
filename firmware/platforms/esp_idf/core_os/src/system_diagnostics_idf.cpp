@@ -28,7 +28,7 @@ RTC_NOINIT_ATTR RetainedFault retained;
 RTC_NOINIT_ATTR volatile uint32_t retained_checksum;
 DRAM_ATTR uint8_t running_elf[32];
 p::CrashRecord last;
-// The S3's fixed tasks by kind (D-115). The names are the FreeRTOS task names.
+// The S3's fixed tasks by kind (multi_controller/D-115). The names are the FreeRTOS task names.
 constexpr std::array<p::FixedTaskName, 6> kFixedTasks{{
     {p::TaskKind::Main, "main"}, {p::TaskKind::LinkRx, "uart_rx"}, {p::TaskKind::LinkTx, "uart_tx"},
     {p::TaskKind::Diag, "diag"}, {p::TaskKind::Timer, "esp_timer"}, {p::TaskKind::Config, "core_cfg"}}};
@@ -89,7 +89,7 @@ void initializeCrashCapture()
 
 p::CrashRecord lastCrashRecord() { return last; }
 
-p::HeapStats heapStats() { return {}; } // the S3 does not report its heap (D-123)
+p::HeapStats heapStats() { return {}; } // the S3 does not report its heap (multi_controller/D-123)
 
 void cacheFixedTaskHandles()
 {

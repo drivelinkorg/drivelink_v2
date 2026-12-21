@@ -1,6 +1,6 @@
 #pragma once
 
-/// The F411 aux's session id without an RNG (D-13): a hash of start-up noise
+/// The F411 aux's session id without an RNG (aux_controller/D-13): a hash of start-up noise
 /// (the low bits of several ADC conversions of the temperature sensor and
 /// VREFINT, the cycles the crystal and PLL took to start, the TIM5
 /// microsecond count when USB started) and the UID, fed to

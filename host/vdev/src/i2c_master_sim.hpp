@@ -1,6 +1,6 @@
 #pragma once
 
-// vdev's simulated I2C sensors (imu_i2c D-40, D-42): every bus.i2c unit
+// vdev's simulated I2C sensors (imu_i2c/D-40, imu_i2c/D-42): every bus.i2c unit
 // hosts a BNO055 at 0x28 and 0x29 and an MPU6050 at 0x68 and 0x69 from the
 // i2c_sim library, on one motion. They power on when vdev starts and keep
 // their state across REBOOT. The functions below are the scenario hooks;

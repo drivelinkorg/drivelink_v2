@@ -9,7 +9,7 @@
 ///   MISO 13), mode 0, node id 0 (DriveLink's first CS slot).
 /// - `devkitI2c()`: I2C0 slave on SDA 4 / SCL 5, address 0x28 plus two
 ///   straps (GPIO 15 adds 1, GPIO 16 adds 2): 0x28..0x2B. It assumes the
-///   master's clock it is given (`CONFIG_AUX_S3_I2C_CLOCK_HZ`, D-167),
+///   master's clock it is given (`CONFIG_AUX_S3_I2C_CLOCK_HZ`, multi_controller/D-167),
 ///   400 kHz unless the image sets 100..400 kHz.
 ///
 /// Both: the motor drivers' enable on GPIO 14 (high enables). It floats
@@ -43,7 +43,7 @@ inline constexpr std::array<uint8_t, 2> kI2cPins{4, 5};
 inline constexpr std::array<uint8_t, 2> kI2cStraps{15, 16};
 inline constexpr uint8_t kI2cAddressBase = 0x28;
 /// The master clock the I2C board assumes for its exchange-start estimate
-/// (D-167): the Kconfig default and its range.
+/// (multi_controller/D-167): the Kconfig default and its range.
 inline constexpr uint32_t kI2cDefaultClockHz = 400000;
 inline constexpr uint32_t kI2cMinClockHz = 100000;
 inline constexpr uint32_t kI2cMaxClockHz = 400000;

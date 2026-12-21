@@ -93,7 +93,7 @@ struct Safety {
 };
 }
 
-TEST_CASE("DISARM reports whether it cleared the armed bit (D-114)") {
+TEST_CASE("DISARM reports whether it cleared the armed bit (multi_controller/D-114)") {
     core::ArmState arm;
     CHECK_FALSE(arm.disarm(core::DisarmReason::Watchdog));
     REQUIRE(arm.commit(arm.ticket(), 1));
@@ -118,7 +118,7 @@ TEST_CASE("ARM tickets lose to every intervening disarm, even while disarmed") {
     }
 }
 namespace {
-// A session-aware link as the USB lifecycle runs it (D-114): a loss closes
+// A session-aware link as the USB lifecycle runs it (multi_controller/D-114): a loss closes
 // the connection (a new token), and only then disarms.
 struct LossModel {
     core::Core *core = nullptr;
@@ -137,7 +137,7 @@ std::array<uint8_t, 4> systemRequest(defs::SystemOp op) {
     return {cw::kVersion, 7, static_cast<uint8_t>(defs::Family::System), static_cast<uint8_t>(op)};
 }
 }
-TEST_CASE("ARM commits only while its command's connection is open, whenever the loss lands (D-114)") {
+TEST_CASE("ARM commits only while its command's connection is open, whenever the loss lands (multi_controller/D-114)") {
     Safety s; LossModel link; link.core = &s.c;
     // Loss before the command is handled: the stale connection cannot ARM.
     const uint32_t first = link.current.load();
@@ -163,7 +163,7 @@ TEST_CASE("ARM commits only while its command's connection is open, whenever the
     // A default guard is a permanent link: always open.
     REQUIRE(s.c.arm().ok()); s.c.disarm();
 }
-TEST_CASE("Commands from a closed connection execute nothing and get no reply (D-114)") {
+TEST_CASE("Commands from a closed connection execute nothing and get no reply (multi_controller/D-114)") {
     Safety s; LossModel link; link.core = &s.c;
     core::CommandService service(s.c, {});
     std::array<uint8_t, 64> response{};

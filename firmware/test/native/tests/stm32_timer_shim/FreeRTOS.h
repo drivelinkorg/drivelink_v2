@@ -8,7 +8,7 @@ using TaskHandle_t = const void*;
 inline constexpr int pdFALSE = 0;
 inline constexpr int pdTRUE = 1;
 inline constexpr int tskIDLE_PRIORITY = 0;
-#define configMAX_PRIORITIES 32  // as the H723's FreeRTOSConfig.h (D-119)
+#define configMAX_PRIORITIES 32  // as the H723's FreeRTOSConfig.h (multi_controller/D-119)
 inline constexpr unsigned configMAX_SYSCALL_INTERRUPT_PRIORITY = 0x50;
 constexpr TickType_t pdMS_TO_TICKS(unsigned ms) { return ms / 10; }
 

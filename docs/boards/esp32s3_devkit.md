@@ -75,7 +75,7 @@ Flags:
 - `input_only`: the pin can't drive an output.
 
 `reserved` and `link_only` refuse a pin for a module. `unsafe_at_reset` and
-`input_only` refuse it as an output (D-93); `board_used` and `strap` are for
+`input_only` refuse it as an output (multi_controller/D-93); `board_used` and `strap` are for
 information.
 
 Groups:
@@ -90,7 +90,7 @@ learns which groups the device closed, it treats every group as closed.
 
 ## Default layout
 
-What the board runs with no saved configuration (D-89). Params not
+What the board runs with no saved configuration (multi_controller/D-89). Params not
 listed keep their defaults.
 
 | Type | Instance | Loop | Label | Params |

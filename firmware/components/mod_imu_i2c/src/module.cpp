@@ -27,7 +27,7 @@ public:
             ctx.fail(kBus, -1, model);
             return false;
         }
-        if (!m_model->addressValid(m_address)) { // before any bus access (D-28)
+        if (!m_model->addressValid(m_address)) { // before any bus access (imu_i2c/D-28)
             ctx.fail(kBus, -1, m_address);
             return false;
         }

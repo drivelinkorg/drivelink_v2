@@ -30,7 +30,7 @@ public:
     CommandService(Core &core, DeviceInfo info) : m_core(core), m_info(info) {}
     CommandService(const CommandService &) = delete;
     CommandService &operator=(const CommandService &) = delete;
-    /// `origin` is the request's link connection (D-114). From a closed one the
+    /// `origin` is the request's link connection (multi_controller/D-114). From a closed one the
     /// request executes nothing and the result is 0 bytes (no reply); ARM
     /// commits only while it is still open.
     size_t handle(std::span<const uint8_t> request, std::span<uint8_t> response, const ConnectionGuard &origin = {});

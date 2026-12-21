@@ -1,6 +1,6 @@
 #pragma once
 
-// One deterministic motion for the simulated sensors (imu_i2c D-40): a
+// One deterministic motion for the simulated sensors (imu_i2c/D-40): a
 // constant yaw rate about +z, gravity on +z, no noise. The models read it
 // at their own time.
 #include <array>

@@ -41,7 +41,7 @@ const BootReport &bootReport();
 /// SHA-256 and version), before Core starts.
 void setRunningImage(const drivelink::protocol::Sha256Digest &elf, const char *version);
 
-/// Look up the fixed tasks' handles once they all exist (D-115): after the
+/// Look up the fixed tasks' handles once they all exist (multi_controller/D-115): after the
 /// Reporter starts. Before it, GetTaskStats looks them up by name.
 void cacheFixedTaskHandles();
 

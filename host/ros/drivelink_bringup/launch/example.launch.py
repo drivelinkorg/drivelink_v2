@@ -15,7 +15,7 @@ import yaml
 
 IMU_BROADCASTER = 'imu_sensor_broadcaster'
 # sensor_msgs/Imu's "orientation unknown" (REP-145): imu_sensor_broadcaster
-# takes its covariance only from this static param (imu_i2c D-31).
+# takes its covariance only from this static param (imu_i2c/D-31).
 UNKNOWN_ORIENTATION_COVARIANCE = [-1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
 

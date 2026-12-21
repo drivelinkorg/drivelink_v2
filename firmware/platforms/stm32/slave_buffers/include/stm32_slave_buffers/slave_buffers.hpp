@@ -6,7 +6,7 @@
 #include <span>
 
 /// Who owns each buffer of a double-buffered STM32 slave: the SPI v1 slave's
-/// DMA (Phase 9c, D-17) and the I2C v1 slave's interrupts (Phase 9d, D-18).
+/// DMA (Phase 9c, aux_controller/D-17) and the I2C v1 slave's interrupts (Phase 9d, aux_controller/D-18).
 /// Pure: no registers, tested natively. A driver calls it from its
 /// interrupts and, with interrupts masked, from the task; it never blocks or
 /// allocates. An "exchange's end" is where the driver hands the request

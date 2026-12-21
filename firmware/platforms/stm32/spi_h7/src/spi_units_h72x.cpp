@@ -2,7 +2,7 @@
 // stream pairs: SPI1-4 on DMA1 streams 0-7 (RX on the even stream), SPI5 on
 // DMA2 streams 0-1. DMAMUX1 request ids are RM0468's DMAMUX1 table (checked
 // against ST's stm32h7xx_hal_dma.h, design §19). SPI6 sits on the BDMA in
-// D3 and isn't listed, so the driver refuses it (D-164).
+// D3 and isn't listed, so the driver refuses it (multi_controller/D-164).
 #include "stm32_spi/master.hpp"
 #include "stm32_spi/spi_regs.hpp"
 #include "stm32h7xx.h"

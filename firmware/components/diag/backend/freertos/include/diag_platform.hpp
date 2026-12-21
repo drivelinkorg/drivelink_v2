@@ -1,7 +1,7 @@
 #pragma once
 
 // What the shared FreeRTOS diag backend (diag.cpp, diag_reporter.cpp) needs
-// from its platform (D-118). Each platform implements these functions and
+// from its platform (multi_controller/D-118). Each platform implements these functions and
 // supplies `diag_platform_config.hpp` with its build sizes:
 //
 //   namespace diag::platform {

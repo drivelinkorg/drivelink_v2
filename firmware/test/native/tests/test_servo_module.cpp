@@ -83,7 +83,7 @@ struct Manual {
 
 struct ServoOptions {
     uint8_t pwm_pin = 4;
-    uint8_t unit = 0, ledc_timer = 0; ///< the LEDC channel and timer (D-87, D-70)
+    uint8_t unit = 0, ledc_timer = 0; ///< the LEDC channel and timer (multi_controller/D-87, multi_controller/D-70)
     uint32_t loop_rate_hz = 100; // 10 ms tick period by default for readable slew math
     bool loop_realtime = true;
     core_os::Err open_error = 0;
@@ -288,7 +288,7 @@ TEST_CASE("Servo LEDC pool: 8 channels, 4 shared frequency timers, and clean rel
 {
     namespace core_codes = defs::diag::codes::core;
     // The S3's LEDC channels 0..7 and timers 0..3 are named in the layout
-    // (D-87, D-70): validation refuses what the pool can't hold.
+    // (multi_controller/D-87, multi_controller/D-70): validation refuses what the pool can't hold.
     const auto servoLayout = [](std::span<const uint8_t> units, std::span<const uint8_t> ledc,
                                 std::span<const uint16_t> freqs) {
         std::vector<core::persist::StoredInstance> layout(units.size() + 1U);
@@ -1375,7 +1375,7 @@ TEST_CASE("Servo real-time guard: zero heap allocations or blocking across tick,
     CHECK(core_os::realtimeViolations() == violations_before);
 }
 
-TEST_CASE("The servo backend takes the channel and timer it is given and no other (D-87, D-70)")
+TEST_CASE("The servo backend takes the channel and timer it is given and no other (multi_controller/D-87, multi_controller/D-70)")
 {
     fake_servo_hw::reset();
     core_os::Err err = 0;

@@ -1,4 +1,4 @@
-// The simulated I2C sensors (imu_i2c I4, D-39 to D-42): the register bus and
+// The simulated I2C sensors (I4, imu_i2c/D-39 to imu_i2c/D-42): the register bus and
 // its fault hooks, the motion source, the BNO055's outputs per mode and
 // unit, CALIB_STAT, resets, and the MPU6050's samples from the motion.
 #include "doctest.h"

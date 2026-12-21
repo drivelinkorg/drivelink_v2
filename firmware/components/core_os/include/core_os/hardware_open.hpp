@@ -1,7 +1,7 @@
 #pragma once
 
 // How a module's hardware seam hands out a device object (mod_motor,
-// mod_servo and mod_aux_link hardware seams; code duplication D-46, D-48).
+// mod_servo and mod_aux_link hardware seams; code_duplication/D-46, code_duplication/D-48).
 
 #include <memory>
 #include <utility>

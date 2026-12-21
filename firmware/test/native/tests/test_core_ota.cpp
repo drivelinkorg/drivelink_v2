@@ -80,7 +80,7 @@ TEST_CASE("OTA malformed wire and short response buffers never mutate storage") 
     request[8]=0;request[9]=0;CHECK(f.service.handle({request.data(),w.size()},response)==6);CHECK(f.core.ota().offset()==0);
 }
 TEST_CASE("A backend without an OTA slot refuses BEGIN and keeps ARM available") {
-    // D-121: capacity 0 is "unsupported", never an Error that gates ARM.
+    // multi_controller/D-121: capacity 0 is "unsupported", never an Error that gates ARM.
     core_os::native::setOtaUnsupported(true);Fixture f;auto &ota=f.core.ota();
     CHECK(ota.state()==p::defs::OtaState::Idle);CHECK(ota.bootInfo().capacity==0);CHECK_FALSE(ota.blocksArm());
     const auto st=ota.begin(static_cast<uint32_t>(f.image.size()),p::sha256(f.image));

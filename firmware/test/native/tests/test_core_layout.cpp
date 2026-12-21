@@ -460,7 +460,7 @@ std::vector<Detail> detailsOn(const hw::Board &board, const std::vector<HwSpec> 
 
 } // namespace
 
-TEST_CASE("Layout validation: the checker refuses pins and units on the S3 (D-87, D-91, D-93)")
+TEST_CASE("Layout validation: the checker refuses pins and units on the S3 (multi_controller/D-87, multi_controller/D-91, multi_controller/D-93)")
 {
     const hw::Board &s3 = hw::kBoardEsp32s3Devkit;
     using V = std::vector<Detail>;
@@ -558,7 +558,7 @@ TEST_CASE("Layout validation: aux pins and units do not claim the main board's r
     CHECK(detailsOn(s3, {link, remoteMotor(0, pd::kNoUnit)}) == V{Detail::None, Detail::UnitRequired});
 }
 
-TEST_CASE("Layout validation: the checker refuses fixed-AF pins and units on the WeAct (D-91)")
+TEST_CASE("Layout validation: the checker refuses fixed-AF pins and units on the WeAct (multi_controller/D-91)")
 {
     const hw::Board &weact = hw::kBoardWeactMiniStm32h723;
     using V = std::vector<Detail>;
@@ -574,7 +574,7 @@ TEST_CASE("Layout validation: the checker refuses fixed-AF pins and units on the
     CHECK(detailsOn(weact, {motor(hw::stm32Pin('A', 15), pb0, 2)}) == V{Detail::PinUnsafeAtReset});
 }
 
-TEST_CASE("Layout validation: the WeAct refuses SPI6, which only BDMA serves (M11, D-164)")
+TEST_CASE("Layout validation: the WeAct refuses SPI6, which only BDMA serves (M11, multi_controller/D-164)")
 {
     namespace spi = pd::bus_spi;
     const hw::Board &weact = hw::kBoardWeactMiniStm32h723;

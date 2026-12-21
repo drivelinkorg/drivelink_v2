@@ -1,5 +1,5 @@
 // The STM32F411's I2C unit for the target driver: I2C2 on APB1 (the aux's
-// PB10/PB3, D-12), with its RCC bit and event and error interrupts (RM0383
+// PB10/PB3, aux_controller/D-4), with its RCC bit and event and error interrupts (RM0383
 // §6.3.7, §6.3.11, Table 37), and the driver's register layout and bit names
 // checked against CMSIS.
 #include <array>

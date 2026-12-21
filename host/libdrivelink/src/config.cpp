@@ -20,7 +20,7 @@ bool hasFlag(const ItemDescriptor &item, defs::ItemFlag flag)
     return (item.flags & static_cast<uint16_t>(flag)) != 0;
 }
 
-// A GPIO or a peripheral unit (D-87): a u8 whose 0xFF names none, written
+// A GPIO or a peripheral unit (multi_controller/D-87): a u8 whose 0xFF names none, written
 // `null` in a config file.
 static_assert(defs::kNoGpio == defs::kNoUnit);
 bool noneable(const ItemDescriptor &item)
@@ -635,7 +635,7 @@ void Planner::checkLayout()
     checkCount(defs::system::kLimitsLoops, static_cast<size_t>(loops), "loops");
     checkCount(defs::system::kLimitsInstances, nodes.size() - static_cast<size_t>(loops), "instances");
     std::map<uint32_t, std::string> pins;
-    // A USB link's pins stay module pins (D-169).
+    // A USB link's pins stay module pins (multi_controller/D-169).
     for (const auto pin : uartLinkPins(snapshot)) { pins.emplace(pin, "the serial link"); }
     Graph refs, ticks;
     const auto *board = snapshot.info.matchingBoard();
@@ -892,7 +892,7 @@ void Planner::makeOperations()
         // A unit that changes on a main-board peripheral entry (one with Gpio
         // params) is cleared first with the entry's pins: the device refuses a
         // pin without its unit (UnitRequired), and another entry may take the
-        // old unit (D-87). Aux channel types carry no Gpio-flagged params (their
+        // old unit (multi_controller/D-87). Aux channel types carry no Gpio-flagged params (their
         // pins are checked per node against the aux board), so their unit
         // changes stage directly without clearing.
         const bool has_gpio = std::ranges::any_of(node.params, [&](const auto &entry) {

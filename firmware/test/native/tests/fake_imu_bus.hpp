@@ -1,5 +1,5 @@
 #pragma once
-// The BNO055 register model of i2c_sim (imu_i2c D-39) as the BNO055 tests
+// The BNO055 register model of i2c_sim (imu_i2c/D-39) as the BNO055 tests
 // use it: a mod_bus::RegisterDevice for the driver tests, and two sensors at
 // 0x28 and 0x29 behind the native fake bus master for the module tests.
 #include "i2c_sim/bno055.hpp"

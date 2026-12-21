@@ -1,7 +1,7 @@
 # Vendored third-party sources
 
 Third-party files that DriveLink pins and ships directly live under
-`vendor/<name>/`, copied **unmodified** from upstream (D-50).
+`vendor/<name>/`, copied **unmodified** from upstream (multi_controller/D-50).
 
 ## Rules
 

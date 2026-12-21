@@ -10,7 +10,7 @@
 // (accel, mag, gyro, Euler, quaternion, linear acceleration, gravity,
 // temperature, CALIB_STAT) follows the motion in the units UNIT_SEL selects,
 // with only what OPR_MODE produces. CALIB_STAT reads 0 after power-on or a
-// reset and 0xFF once the offsets have been written in CONFIG (D-41). Without
+// reset and 0xFF once the offsets have been written in CONFIG (imu_i2c/D-41). Without
 // a Motion, the registers hold what the test wrote.
 //
 // Errors: `error` (a timeout) from the fault fields, and its own codes for a

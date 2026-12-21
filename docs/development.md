@@ -59,7 +59,7 @@ python tools/validate.py --only fw-h723
 python tools/bench_fw.py h723 --start
 ```
 
-**STM32F411 aux target** (`aux_controller/targets/stm32f411`, [README](../aux_controller/targets/stm32f411/README.md)): the WeAct Black Pill aux on the shared STM32 platform (the aux link over SPI2 since Phase 9c, over I2C2 since 9d), built with the same toolchain, CMake and Ninja. The cache variable `DRIVELINK_F411_LINK` picks the image's link (aux_controller D-20): `spi` (the default, in `build/`), `i2c` at 400 kHz (`build/i2c/`) or `i2c_100khz` (`build/i2c-100khz/`); the normal `build/` refuses an I2C link. The `aux-f411` check builds the SPI aux image in `build/`, the IWDG hang image in `build/startup-hang/` and both I2C images. To build by hand, or to flash over ROM USB DFU ([bench](bench.md#stm32f411-aux-black-pill)):
+**STM32F411 aux target** (`aux_controller/targets/stm32f411`, [README](../aux_controller/targets/stm32f411/README.md)): the WeAct Black Pill aux on the shared STM32 platform (the aux link over SPI2 since Phase 9c, over I2C2 since 9d), built with the same toolchain, CMake and Ninja. The cache variable `DRIVELINK_F411_LINK` picks the image's link (aux_controller/D-20): `spi` (the default, in `build/`), `i2c` at 400 kHz (`build/i2c/`) or `i2c_100khz` (`build/i2c-100khz/`); the normal `build/` refuses an I2C link. The `aux-f411` check builds the SPI aux image in `build/`, the IWDG hang image in `build/startup-hang/` and both I2C images. To build by hand, or to flash over ROM USB DFU ([bench](bench.md#stm32f411-aux-black-pill)):
 
 ```powershell
 python tools/validate.py --only aux-f411
@@ -140,6 +140,29 @@ python -m unittest discover -s tools/genlib/tests   # the write-or-check driver 
 python tools/vendor.py --check     # verify vendored files against vendor/MANIFEST
 ```
 
+**Decision index** (after adding or removing a citation `<initiative>/D-<n>` outside `plans/`, or changing a decision log; cite decisions that way everywhere but in an initiative's own folder, see [agent workflow](agent-workflow.md#decision-citations)):
+
+```bash
+python tools/decisions.py          # regenerate docs/decisions/README.md
+python tools/decisions.py --check  # stale? (the docs check fails the same way)
+python -m unittest tools/tests/test_decisions.py
+```
+
+**Handbook references.** After changing parameter definitions, first-party
+Kconfig, S3 release image fragments, board capabilities, or a target's module
+list or shared platform limits, run:
+
+```bash
+python tools/handbook/reference.py
+python tools/handbook/reference.py --check
+python -m unittest discover -s tools/handbook/tests
+```
+
+Commit the generated [settings](settings.md), [platforms](platforms.md), and
+`settings` and `platforms` sections of `guide/src/data/generated.json` with
+their sources. The same command updates the test expectations and shared
+constants it owns. The `gen` check runs the freshness check and tests without
+staging Guide assets. Guide preparation uses the same reference builders.
 **Hardware-in-the-loop and smoke tests** (from `firmware/test/uart_comm/`, after `pip install -r requirements.txt`; the board and its ports are in [bench.md](bench.md)):
 
 ```bash
@@ -224,9 +247,11 @@ The guide’s writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
   `packaging/apt/FINGERPRINT`, `guide/screenshots.json` and `protocol/defs/`,
   and syncs vendored `esp-web-tools` scripts and third-party license notices
   into `guide/public/`.
-- `build` runs `prepare`, executes `npm run build` in `guide/` (which also
-  generates the Pagefind search index), stages `guide/dist/` atomically into
-  `build/guide/` (override with `--out DIR`) and runs `check`. Sidebar entries
+- `build` prepares a temporary JSON file for Astro and syncs the public
+  assets. The tracked snapshot stays available to `gen --check`. It executes
+  `npm run build` in `guide/` to generate the site and Pagefind index. It
+  stages `guide/dist/` atomically into `build/guide/` (override with
+  `--out DIR`) and runs `check`. Sidebar entries
   live in `guide/astro.config.mjs`, pages in `guide/src/content/docs/`, and
   synced GUI color tokens in `guide/src/styles/gui-tokens.css` (run
   `python host/gui/theme/gen_theme.py` after updating Figma tokens).
@@ -341,9 +366,9 @@ One script holds the list of checks and their commands. CI calls it with `--only
 |---|---|---|
 | `guide` | Guide unit tests (`guide/tests/test_build.py`), `tools/guide.py build` (prepare + Astro/Starlight build + Pagefind), and `tools/guide.py check` (links, anchors, alt text, duplicate IDs including SVG `<defs>`, local assets, apt path collisions) | Python 3 with PyYAML, Node 22 (`node`/`npm`), and `guide/node_modules` (`npm --prefix guide ci`) |
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
-| `docs` | `tools/agent_docs.py check` and its tests: in every agent doc (tracked Markdown outside `guide/`, vendored libraries and test data, and every `CLAUDE.md`), relative links and `#anchors` resolve and `blob/main`/`tree/main` links to this repository exist; every `CLAUDE.md` has its `AGENTS.md` symlink; every component directory has a README or is exempt or pending in `tools/agent_docs.yaml`; the index [docs/README.md](README.md) lists every agent doc. Frozen records (`handoffs.md`, `phase-*.md`) are not link-checked. Selected by any agent doc, `plans/` and the skills included | Python with PyYAML |
+| `docs` | `tools/agent_docs.py check` and its tests: in every agent doc (tracked Markdown outside `guide/`, vendored libraries and test data, and every `CLAUDE.md`), relative links and `#anchors` resolve and `blob/main`/`tree/main` links to this repository exist; every `CLAUDE.md` has its `AGENTS.md` symlink; every component directory has a README or is exempt or pending in `tools/agent_docs.yaml`; the index [docs/README.md](README.md) lists every agent doc. Frozen records (`handoffs.md`, `phase-*.md`, the logs in `docs/decisions/` but not its generated index) are not link-checked. In every tracked text file outside `decision_scan_exclude` (`plans/`, vendored libraries, the guide's human content and data, the decision logs), code and YAML comments included, every decision ID is cited as `<initiative>/D-<n>` (no bare `D-<n>`, none after another `/`), and every `<initiative>/D-<n>` names a row of a log; the decision index [docs/decisions/README.md](decisions/README.md) is current (`tools/decisions.py` and its tests). Selected by any agent doc, `plans/` and the skills included, and by the decision tool; for a code-only change the `gen` run of `test_agent_docs` covers the decision IDs | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then `tools/dup.py gate`: jscpd's exact and renamed copies against `tools/dup/baseline.yaml` ([Duplication gate](#duplication-gate-toolsduppy)). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`, `DRIVELINK_JSCPD`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
-| `gen` | `gen.py --check`, `vendor.py --check`, `tools/hwcaps/gen.py --check`, `version.py --check` (every consumer names the root `VERSION`), the generator tests (`tools/gen/tests`, `tools/hwcaps/tests`, and `tools/genlib/tests` for the driver both share), the script's own tests (`tools/tests`), `protocol.py`, the GUI `Theme` (`gen_theme.py --check` and its tests), the third-party notices (`gen_notices.py --check` for the GUI, the firmware and the CLI and agent packages' `host/notices/`, and its tests) | The Python that runs the script |
+| `gen` | `gen.py --check`, `vendor.py --check`, `tools/hwcaps/gen.py --check`, `tools/handbook/reference.py --check`, `version.py --check` (every consumer names the root `VERSION`), the generator tests (`tools/gen/tests`, `tools/hwcaps/tests`, and `tools/genlib/tests` for the driver both share), the script's own tests (`tools/tests`), `protocol.py`, the GUI `Theme` (`gen_theme.py --check` and its tests), the third-party notices (`gen_notices.py --check` for the GUI, the firmware and the CLI and agent packages' `host/notices/`, and its tests) | The Python that runs the script |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: explicitly named MSYS2 UCRT64 GCC 16.2 and Qt CMake/CTest/Ninja, isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake/CTest and Ninja from `PATH` |
 | `aux-native` | Configure, build and ctest of `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, the S3 and F411 targets' board files (against the generated aux boards) and pure helpers, the F411 target's clock plan, DFU serial and session-id mix, and the runtime's pure parts | The same tools as `native` |
 | `host-win` | The `windows-mingw` preset: build, ctest (including the offscreen GUI tests), `install_smoke.py`. Windows only | Qt's MinGW GCC 13.1.0 (version checked), CMake and Ninja, first on `PATH`; Qt 6.12.0 from `C:/Qt/6.12.0/mingw_64` or where [Toolchain locations](#toolchain-locations) points. Links with MSYS2's lld when found (`pacman -S mingw-w64-ucrt-x86_64-lld` in the UCRT64 shell; `qt.lld`), else GNU ld: GNU ld takes one to two minutes per GUI test program, lld about a second. The installer's Release build always links with GNU ld |
@@ -361,7 +386,7 @@ One script holds the list of checks and their commands. CI calls it with `--only
 | `aux-s3` | ESP32-S3 aux builds for SPI, 400 kHz I2C and 100 kHz I2C (`build/spi`, `build/i2c` and `build/i2c_100khz` inside the target), failing on any `warning:` | As `fw-s3` |
 | `fw-s3-package` | Builds and packages each of the three images in turn (generic in `build/`, r8-xip and r2-xip in `build_<image>/`, each XiP sdkconfig started fresh): `idf.py reconfigure build` (the version is read at configure time) failing on any `warning:`, `tools/s3_images.py check`, then `tools/package_fw.py --image <image>`. The packager checks the build's settings against the image, the 4 MB flash size, the app image's embedded version and project name, and the app's size: it fails when the app passes 75 % of the smallest app slot in the build's partition table (0x1F0000 in the 4 MB table), so local and CI runs agree. It then writes `build/firmware/drivelink-firmware-<version>-<name>/` (a merged image for 0x0, the parts at their offsets, the OTA app, the ELF, `flash_args.json` with the image name, `README.txt` naming the image and its boards, `LICENSE.txt`, `NOTICE.txt`, `firmware/targets/esp32s3/notices/THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`) and the same files in `drivelink-firmware-<version>-<name>.zip`, the release asset. `<name>` is the image's release name: `esp32s3`, `esp32s3-r8-xip` or `esp32s3-r2-xip` | As `fw-s3` (esptool comes with ESP-IDF) |
 | `fw-h723` | Configures and builds `firmware/targets/stm32h723` (`drivelink_h723_loader` and `drivelink_h723_app`) with Ninja and `arm-none-eabi-gcc`, failing on any `warning:` | Arm GNU Toolchain `14.3.rel1` (`tools/setup_windows.py arm` / `tools/setup_linux.sh arm`), CMake and Ninja |
-| `fw-h723-package` | Configures (the version is read at configure time) and builds the normal H723 app, then `tools/package_h723.py`: checks the normal-image record, the stamped descriptor's board, version and ELF SHA-256, the loader descriptor's boot ABI against `memory_map.json` and the slot sizes, and writes the development package `build/firmware-h723/drivelink-h723-firmware-<version>/` (loader and app `.bin` and `.elf`, `memory_map.json`, `flash_args.json`, `README.txt`, `LICENSE.txt`, `NOTICE.txt`, the H723 `THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`). Not uploaded or released (shared USB IDs, D-105) | As `fw-h723` |
+| `fw-h723-package` | Configures (the version is read at configure time) and builds the normal H723 app, then `tools/package_h723.py`: checks the normal-image record, the stamped descriptor's board, version and ELF SHA-256, the loader descriptor's boot ABI against `memory_map.json` and the slot sizes, and writes the development package `build/firmware-h723/drivelink-h723-firmware-<version>/` (loader and app `.bin` and `.elf`, `memory_map.json`, `flash_args.json`, `README.txt`, `LICENSE.txt`, `NOTICE.txt`, the H723 `THIRD_PARTY_NOTICES.txt`, `SHA256SUMS`). Not uploaded or released (shared USB IDs, multi_controller/D-105) | As `fw-h723` |
 | `aux-f411` | Configures and builds `aux_controller/targets/stm32f411` (`drivelink_f411_app`, the SPI aux image on the shared runtime and its STM32 adapters, the F4 `module_adapters`, SPI v1 slave and I2C v1 target) in `build/`, then the IWDG hang image (`DRIVELINK_F411_BENCH_STARTUP=hang`) in `build/startup-hang/`, then the I2C images (`DRIVELINK_F411_LINK=i2c`, `i2c_100khz`) in `build/i2c/` and `build/i2c-100khz/`, failing on any `warning:` | As `fw-h723` |
 | `fixture` | Configures and builds `fixture/` (`drivelink_fixture.elf/.bin/.uf2`) with Ninja, `arm-none-eabi-gcc`, and Pico SDK `2.2.0`, failing on any `warning:` | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico` / `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
 
@@ -519,7 +544,7 @@ physical gate and the recovery procedure are in [bench.md](bench.md#hil-runner-a
 ## Duplication gate (`tools/dup.py`)
 
 [jscpd](https://github.com/kucherenko/jscpd) 5.4.4 finds copied code at 50
-tokens and 5 lines or more (D-22). `tools/dup.py` joins its pairs into copy
+tokens and 5 lines or more (code_duplication/D-22). `tools/dup.py` joins its pairs into copy
 groups, tags every place with its component (`tools/dup/components.yaml`)
 and compares the groups with `tools/dup/baseline.yaml`, one entry per group.
 The matching rules, the report files and the baseline format are in
@@ -595,7 +620,7 @@ The two report levels run on a schedule and never fail on a copy:
 | `nightly` | near-miss copies: functions with a similar syntax tree (similarity 0.8, 50 tokens or more) | every day at 01:23 | 15 min |
 | `deep` | semantic copies (functions an embedding model finds alike: 0.6 across languages, 0.825 within one), a priority score per group, and the trend over the last 30 commits | Sundays at 02:47 | 120 min |
 
-The presets are D-29 ([tools/dup/README.md](../tools/dup/README.md#near-miss-and-semantic-copies)).
+The presets are code_duplication/D-29 ([tools/dup/README.md](../tools/dup/README.md#near-miss-and-semantic-copies)).
 Each run writes its job summary and uploads its reports as `dup-nightly` or
 `dup-deep`. A pull request that changes `tools/dup.py`, `tools/dup/jscpd.json`,
 `tools/dup/components.yaml`, its tests or the workflow runs both levels, and
@@ -614,7 +639,7 @@ comment locally from the level's `dup-report.json`.
 [design §11](../plans/code_duplication/design.md#11-reductions-d-16-d-17)
 and lists the highest, with their reasons, in its summary and the issue.
 One signal counts the commits that changed two or more of a group's copies
-(`git log -L` on each copy's lines, D-30); it needs full history, so the
+(`git log -L` on each copy's lines, code_duplication/D-30); it needs full history, so the
 deep job checks it out, and locally a shallow clone gives no counts. The
 critical areas are `critical` in `tools/dup/components.yaml`.
 
@@ -749,7 +774,7 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
 - `fw-h723` runs `fw-h723`, `fw-h723-package` and `aux-f411` in the prebuilt `amd64`-only `arm` container (`ubuntu:26.04` + `tools/setup_linux.sh arm`, verified via `--check arm`).
 - `fixture` runs `fixture` in the same prebuilt `amd64`-only `arm` container (with Pico SDK `2.2.0` installed by `tools/setup_linux.sh arm`).
 - `dup` runs `dup` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-dev.txt` (jscpd 5.4.4 from PyPI). It appends `summary.md` to the job summary, uploads jscpd's SARIF to code scanning (`github/codeql-action/upload-sarif`, category `jscpd`; the only job with `security-events: write`) and the reports as `dup-reports`, also when the gate fails.
-- `docs` runs `docs` on `ubuntu-latest` with Python 3.12 and PyYAML; the `gen` run in `native-tests` also runs its tests, including the check on the whole tree, so a new component without a README fails there too.
+- `docs` runs `docs` on `ubuntu-latest` with Python 3.12 and PyYAML; the `gen` run in `native-tests` also runs its tests, including the check on the whole tree, so a new component without a README, or a bare decision ID in code, fails there too.
 - `.github/workflows/dup.yml` runs the duplication tool's nightly and deep levels and keeps their tracking issue ([Nightly and deep runs](#nightly-and-deep-runs-githubworkflowsdupyml)).
 - `release` runs only on a pushed `v*` tag, after every other job (including `ros`, `aux-s3` and `fw-h723`) passed; it
   and `apt-publish` are the only jobs with `contents: write` (see "Version" for what it checks and
@@ -771,9 +796,9 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
   (cached on `guide/package-lock.json`), runs the guide and GUI Theme generator
   tests (the Theme tests with `DRIVELINK_REQUIRE_NODE=1`, so the
   `export_tokens.js` hash parity test can't skip), checks out `gh-pages` (when present),
-  runs `tools/guide.py prepare --from-published build/gh-pages` (reusing the
-  published light/dark GUI screenshots and Web Flasher firmware), `npm ci`,
-  `npm run build`, and `tools/guide.py check`. On non-PR events it combines the
+  runs `npm ci` and `tools/guide.py build --out guide/dist`. When `gh-pages`
+  exists, `--from-published build/gh-pages` reuses published light/dark GUI
+  screenshots and Web Flasher firmware. On non-PR events it combines the
   freshly built site with any existing `dists/`, `pool/`, and
   `drivelink-archive-keyring.asc` via `tools/guide.py combine` (verified with
   `tools/apt_repo.py verify`), and deploys to GitHub Pages without disturbing

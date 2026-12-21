@@ -7,7 +7,7 @@
 
 namespace mod_imu_i2c::mpu6050 {
 
-// The MPU6050 params of imu.i2c (imu_i2c D-32). The enum values are the
+// The MPU6050 params of imu.i2c (imu_i2c/D-32). The enum values are the
 // register fields they set (design §7, RM rev 4.0 §4.3–§4.5).
 
 /// GYRO_CONFIG FS_SEL: ±250/500/1000/2000 °/s.
@@ -18,7 +18,7 @@ enum class AccelRange : uint8_t { G2 = 0, G4 = 1, G8 = 2, G16 = 3 };
 /// 8 kHz, the others at 1 kHz; 7 is reserved and not offered.
 enum class Dlpf : uint8_t { Hz260 = 0, Hz184 = 1, Hz94 = 2, Hz44 = 3, Hz21 = 4, Hz10 = 5, Hz5 = 6 };
 
-/// The `reboot_required` configuration (D-15), applied once at start and by
+/// The `reboot_required` configuration (imu_i2c/D-15), applied once at start and by
 /// each reinit.
 struct Config {
     GyroRange gyro_range = GyroRange::Dps500;
@@ -40,7 +40,7 @@ struct Config {
     uint32_t samplePeriodUs() const;
 };
 
-/// The live calibration (D-13, D-32): subtracted from the converted sample,
+/// The live calibration (imu_i2c/D-13, imu_i2c/D-32): subtracted from the converted sample,
 /// before the module's divisors.
 struct Offsets {
     std::array<float, 3> gyro_bias{};    ///< rad/s
@@ -48,7 +48,7 @@ struct Offsets {
 };
 
 /// Every MPU6050 param of an instance. Every instance binds them, whatever
-/// its model; the BNO055 stores and ignores them (D-4).
+/// its model; the BNO055 stores and ignores them (imu_i2c/D-4).
 struct Params {
     Config config;
     Offsets offsets;

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <span>
 
-/// STM32 I2C v2 interrupt-driven master (D-164). One `Master` owns one unit.
+/// STM32 I2C v2 interrupt-driven master (multi_controller/D-164). One `Master` owns one unit.
 ///
 /// `transfer()` blocks its calling task on a task notification, bounded by
 /// the timeout, while the event and error interrupts (priority 6) move the

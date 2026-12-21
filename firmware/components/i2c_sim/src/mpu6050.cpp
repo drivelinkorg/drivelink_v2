@@ -93,7 +93,7 @@ void Mpu6050::latchSample()
     }
     put(m_regs, kTempOut, t);
     if (m_regs[kIntEnable] & 1U) {
-        m_regs[kIntStatus] |= 1U; // DATA_RDY_INT, only with DATA_RDY_EN (D-38)
+        m_regs[kIntStatus] |= 1U; // DATA_RDY_INT, only with DATA_RDY_EN (imu_i2c/D-38)
     }
 }
 

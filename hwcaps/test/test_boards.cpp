@@ -181,7 +181,7 @@ TEST_CASE("hwcaps boards: the S3 aux devkits keep both buses, straps and enable 
     CHECK(offersTransport(kBoardEsp32s3AuxDevkitI2c, LinkTransport::I2cSlave));
 }
 
-TEST_CASE("hwcaps boards: the F411 aux boards keep both buses, straps and enable out (D-14)")
+TEST_CASE("hwcaps boards: the F411 aux boards keep both buses, straps and enable out (aux_controller/D-14)")
 {
     // Module pins: PA1-PA9, PA15 and PB4-PB9. PA15 (JTDI) and PB4 (NJTRST)
     // are pulled up at reset, so they stay module pins flagged unsafe.
@@ -249,7 +249,7 @@ TEST_CASE("hwcaps boards: WeAct MiniSTM32H723 overlay")
     const Board &b = kBoardWeactMiniStm32h723;
     CHECK(b.mcu == &kMcuStm32h723vgtx);
     CHECK(b.link_transport == LinkTransport::UsbCdc);
-    // The UART option (D-169, D-171): USART3 on PD8/PD9, still module pins.
+    // The UART option (multi_controller/D-169, multi_controller/D-171): USART3 on PD8/PD9, still module pins.
     CHECK(b.link_tx_pin == stm32Pin('D', 8));
     CHECK(b.link_rx_pin == stm32Pin('D', 9));
     CHECK(offersUartLink(b));
@@ -291,7 +291,7 @@ TEST_CASE("hwcaps boards: WeAct MiniSTM32H723 overlay")
     CHECK(std::strcmp(pinLabel(b, stm32Pin('B', 9)), "CAM_SDA") == 0);
 }
 
-TEST_CASE("hwcaps boards: main boards carry their default layout (D-89)")
+TEST_CASE("hwcaps boards: main boards carry their default layout (multi_controller/D-89)")
 {
     // Loop params by protocol item id: rate_hz 1, realtime 2, core 3, priority 4.
     const auto param = [](const DefaultInstance &e, uint16_t id) -> uint32_t {

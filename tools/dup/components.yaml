@@ -12,7 +12,7 @@
 #
 # critical: path prefixes where a bug costs most (the wire, boot and OTA,
 # control loops). The deep level's priority score adds 3 points to a copy
-# group with a copy under one of them (design §11, D-31).
+# group with a copy under one of them (design §11, code_duplication/D-31).
 components:
   aux_controller/: aux_controller
   firmware/components/*/: "*"

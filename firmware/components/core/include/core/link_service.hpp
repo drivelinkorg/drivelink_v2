@@ -32,7 +32,7 @@ public:
     /// `initialize()` ran.
     bool initialized() const { return m_store != nullptr; }
     const LinkSettings &running() const { return m_boot.running; }
-    /// The trial is a recovery boot's factory link (D-170).
+    /// The trial is a recovery boot's factory link (multi_controller/D-170).
     bool recoveryTrial() const { return trialActive() && m_boot.recovery; }
     const LinkSettings &confirmed() const { return m_boot.records.confirmed; }
     /// The link of the next boot if nothing is saved.

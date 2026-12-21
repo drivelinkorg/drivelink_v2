@@ -4,7 +4,7 @@
 `tools/dup.py` joins its findings into copy groups, tags them with
 components and compares them with the baseline in this folder. The design
 is in [plans/code_duplication/design.md](../../plans/code_duplication/design.md)
-(§2 to §9); the decisions are D-1 to D-31 in its `decisions.md`.
+(§2 to §9); the decisions are code_duplication/D-1 to code_duplication/D-31 in its `decisions.md`.
 
 ## Commands
 
@@ -47,8 +47,8 @@ Each level writes under `build/dup/<level>/`:
 
 | File | Holds |
 |---|---|
-| `jscpd.json` | jscpd's settings: formats (`.qml` read as JavaScript), mode `weak`, `ignoreIdentifiers: consistent`, 50 tokens and 5 lines (D-22), the ignored vendored and generated code and this tool's test data |
-| `components.yaml` | Path prefixes and their component names, the isolated folder pairs with their reasons (passed to jscpd as `skipIsolated`), and the `critical` path prefixes used by the deep level's priority score (D-31) |
+| `jscpd.json` | jscpd's settings: formats (`.qml` read as JavaScript), mode `weak`, `ignoreIdentifiers: consistent`, 50 tokens and 5 lines (code_duplication/D-22), the ignored vendored and generated code and this tool's test data |
+| `components.yaml` | Path prefixes and their component names, the isolated folder pairs with their reasons (passed to jscpd as `skipIsolated`), and the `critical` path prefixes used by the deep level's priority score (code_duplication/D-31) |
 | `baseline.yaml` | Every known copy group, its category and reason |
 
 The tests are in `tools/tests/dup/`. The report tests compare with golden
@@ -119,7 +119,7 @@ the gate never fails on a date.
 `nightly` adds near-miss copies (jscpd's `similar` kind, method `ast`:
 functions with a similar syntax tree, at similarity 0.8) and `deep` adds
 semantic ones (functions an embedding model finds alike, at 0.6 across
-languages and 0.825 within one), with the presets in `LEVEL_ARGS` (D-29).
+languages and 0.825 within one), with the presets in `LEVEL_ARGS` (code_duplication/D-29).
 `ast` sizes functions by syntax nodes, so `dup.py` drops its copies under
 50 tokens, the gate's minimum. There is no gap merging (`maxGapLines`): its
 copies are the gate's own, merged. Each kind is
@@ -138,14 +138,14 @@ missing vector cache in a git worktree from the newest sibling worktree of the
 same repository and refreshes the primary checkout's cache afterwards.
 
 `deep` also counts, for each group, the commits that changed two or more of
-its copies (D-30), shown as `xN` in `dup-report.txt` and `cochanges` in
+its copies (code_duplication/D-30), shown as `xN` in `dup-report.txt` and `cochanges` in
 `dup-report.json`.
 `git log -L` follows each copy's current lines back; the commit that added a
 copy is left out, and copies overlapping in one file count once. It needs a
 full clone (about 40 s on 4 cores); a shallow clone or uncommitted changes
 to a copy's file give no count or a wrong one.
 
-`deep` then gives each group a priority score with its reasons (D-31):
+`deep` then gives each group a priority score with its reasons (code_duplication/D-31):
 `score N` in `dup-report.txt`, `score` and `reasons` in `dup-report.json`,
 and the top 10 in `summary.md` and the tracking issue. The signals and their
 points are in [design §11](../../plans/code_duplication/design.md#11-reductions-d-16-d-17);

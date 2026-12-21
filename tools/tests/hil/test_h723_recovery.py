@@ -55,7 +55,7 @@ class FakeBoard:
         self.mode, self.since, self.until, self.after = 'app', self.now, None, None
         self.boot_us = self.now - 60 * US
         self.resumed = 0
-        self.hold = False  # the loader's hold mark (D-150)
+        self.hold = False  # the loader's hold mark (multi_controller/D-150)
         self.failures = 0
         self.pulses = []
         self.log = []

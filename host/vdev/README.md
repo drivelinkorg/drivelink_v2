@@ -26,6 +26,10 @@ None of these options affect hardware firmware.
 
 ## What runs
 
+The [target manifest](../../tools/handbook/target_types.yaml) records the
+expected factory list. The host integration test checks the full list through
+`cli types` under both main-board profiles.
+
 - The real core services, generated mock definitions and loop threads, including the factory layout, safe mode, arming, heartbeat and command monitor, mock emergency force, capture, the per-loop test generator and core events. There is no host-specific module table.
 - `mod_mock` modules: `actuator.mock` and `feedback.mock` with plant parameters (deadband, saturation, optional one-tick delay, seeded encoder noise), `imu.mock` on the shared IMU state and calibration codec, `fusion.mock`, the real `controller.cascade_pid`, and `actuator.servo_pwm` over a simulated 8-channel / 4-timer LEDC backend. vdev does not register `actuator.pwm_dir` or `feedback.quadrature`.
 - The real `bus.i2c` and `imu.i2c` (see [Simulated I2C sensors](#simulated-i2c-sensors)).
@@ -55,13 +59,13 @@ vdev links the shared motor logic for the aux types, so it also has `actuator.pw
 
 ## Simulated I2C sensors
 
-vdev registers the real `bus.i2c` ([mod_bus](../../firmware/components/mod_bus/README.md)) and `imu.i2c` ([mod_imu_i2c](../../firmware/components/mod_imu_i2c/README.md)) over its own I2C master (`src/i2c_master_sim.cpp`, imu_i2c D-39). Every `bus.i2c` unit it opens (units 0 to 7) hosts four sensors from [i2c_sim](../../firmware/components/i2c_sim/README.md), each with its own registers (D-40):
+vdev registers the real `bus.i2c` ([mod_bus](../../firmware/components/mod_bus/README.md)) and `imu.i2c` ([mod_imu_i2c](../../firmware/components/mod_imu_i2c/README.md)) over its own I2C master (`src/i2c_master_sim.cpp`, imu_i2c/D-39). Every `bus.i2c` unit it opens (units 0 to 7) hosts four sensors from [i2c_sim](../../firmware/components/i2c_sim/README.md), each with its own registers (imu_i2c/D-40):
 
 - a BNO055 at 0x28 and at 0x29;
 - an MPU6050 at 0x68 and at 0x69;
 - any other address NACKs.
 
-All of them follow one motion: a constant yaw of 0.1 rad/s about +z (as `imu.mock` turned) with gravity on +z and no noise; `imu-motion` changes the rate. The BNO055's calibration levels read 0 until its offsets are written, as `calibration_apply` or a saved calibration at start does, then 3 (D-41). The sensors power on when vdev starts and keep their state across REBOOT, as sensors do when the MCU resets; a new process powers them on again. A missing sensor is made with `i2c-unplug`.
+All of them follow one motion: a constant yaw of 0.1 rad/s about +z (as `imu.mock` turned) with gravity on +z and no noise; `imu-motion` changes the rate. The BNO055's calibration levels read 0 until its offsets are written, as `calibration_apply` or a saved calibration at start does, then 3 (imu_i2c/D-41). The sensors power on when vdev starts and keep their state across REBOOT, as sensors do when the MCU resets; a new process powers them on again. A missing sensor is made with `i2c-unplug`.
 
 The pins `bus.i2c` opens are checked against vdev's board (`--board`), like the core's own pin checks. A NACK reaches `bus.i2c` as a transfer abort and a timeout as a timeout, with the ESP32-S3 backend's error codes; a simulated timeout returns at once. `bus_master::sleepMs` sleeps for real, and the sensors run on a monotonic process clock (the core's boot clock restarts at REBOOT). So the BNO055 driver's 400 ms start wait and its mode switches (19 ms into CONFIG, 7 ms out) take real time: each BNO055 instance adds about half a second to a boot.
 

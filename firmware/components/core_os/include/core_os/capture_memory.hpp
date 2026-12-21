@@ -2,10 +2,9 @@
 
 #include <cstddef>
 
-namespace core_os {
+#include "core_os/gen/capture_limits.hpp"
 
-/// The internal ring a board without PSRAM falls back to.
-inline constexpr size_t kCaptureFallbackBytes = 32768;
+namespace core_os {
 
 /// The largest capture ring this device can allocate, at most `limit_bytes`:
 /// the largest free PSRAM block when PSRAM was found, else the internal

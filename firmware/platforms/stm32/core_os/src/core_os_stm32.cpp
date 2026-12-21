@@ -1,5 +1,5 @@
 // The H723's core_os boot info, capture memory, realtime stubs and system
-// diagnostics (D-115, D-120). The diag sink is backend/freertos's.
+// diagnostics (multi_controller/D-115, multi_controller/D-120). The diag sink is backend/freertos's.
 
 #include <algorithm>
 #include <array>
@@ -26,7 +26,7 @@ constexpr uint32_t kCrashMagic = 0x43525348U; // "CRSH"
 CoreOsConfig s_config{};
 std::atomic<bool> s_capture_taken{false};
 
-// The H723's fixed tasks by kind (D-115): the FreeRTOS task names.
+// The H723's fixed tasks by kind (multi_controller/D-115): the FreeRTOS task names.
 constexpr std::array<p::FixedTaskName, 8> kFixedTasks{{
     {p::TaskKind::Main, "h723_main"},
     {p::TaskKind::LinkRx, "link_rx"},
@@ -97,7 +97,7 @@ void reboot()
 FirmwareVersion firmwareVersion() { return s_config.version; }
 
 // -- Capture memory ------------------------------------------------------------
-// One dedicated ring outside the FreeRTOS heap (D-120), handed out whole.
+// One dedicated ring outside the FreeRTOS heap (multi_controller/D-120), handed out whole.
 
 size_t captureCapacity(size_t limit_bytes) { return std::min(s_config.capture_ring.size(), limit_bytes); }
 

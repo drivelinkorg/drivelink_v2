@@ -71,5 +71,5 @@ Flags:
 - `input_only`: the pin can't drive an output.
 
 `reserved` and `link_only` refuse a pin for a module. `unsafe_at_reset` and
-`input_only` refuse it as an output (D-93); `board_used` and `strap` are for
+`input_only` refuse it as an output (multi_controller/D-93); `board_used` and `strap` are for
 information.

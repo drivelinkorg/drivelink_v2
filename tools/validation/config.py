@@ -15,7 +15,7 @@ FIXTURE_DIR = 'fixture'
 H723_STARTUP_TESTS = ('off', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall', 'crash', 'variant')
 # The F411 aux skeleton's build modes: the normal image and the IWDG hang image (phase 9a, B1).
 F411_STARTUP_TESTS = ('off', 'hang')
-# The F411 aux's links (DRIVELINK_F411_LINK, aux_controller D-20): the SPI image builds in `build`
+# The F411 aux's links (DRIVELINK_F411_LINK, aux_controller/D-20): the SPI image builds in `build`
 # (and its bench modes in `build/startup-<mode>`), each I2C image in its own folder.
 F411_LINK_IMAGES = ('spi', 'i2c', 'i2c_100khz')
 F411_I2C_BUILD_DIRS = {'i2c': 'build/i2c', 'i2c_100khz': 'build/i2c-100khz'}

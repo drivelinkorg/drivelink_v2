@@ -19,7 +19,7 @@ using detail::UnitClaim;
 ///
 /// findClaim and forEachGroupMember are forced inline: the ESP32-S3 images build at -Og, where
 /// calls to them would make the firmware bigger than the loops they replaced (code duplication
-/// X7, D-43).
+/// X7, code_duplication/D-43).
 template <typename Claim, size_t N>
 [[gnu::always_inline]] inline const Claim *findClaim(const std::array<Claim, N> &claims, size_t count,
                                                      PeripheralKind p, uint8_t Claim::*key, uint8_t k) noexcept
@@ -185,7 +185,7 @@ CheckResult checkUnitAvailable(const Board &board, const LayoutState &state, con
         if (exclusive || existing->exclusive) {
             return fail(ConflictKind::UnitBusy, claim_idx, pin, pkind, unit, existing->owner);
         }
-        // Shared timer (D-67): distinct channel and matching frequency.
+        // Shared timer (multi_controller/D-67): distinct channel and matching frequency.
         if (channel != kNoChannel && channel < existing->channel_owners.size()) {
             const uint16_t bit = static_cast<uint16_t>(1U << channel);
             if ((existing->channel_mask & bit) != 0U) {
@@ -455,7 +455,7 @@ CheckResult resolveFixedAfGroup(const Board &board, const LayoutState &state, Lo
             af_anchor_pos = m;
         }
         if (c.sub_unit != kNoUnit) {
-            // Fixed-AF peripherals have no frequency sub-units (D-70 is the S3's LEDC).
+            // Fixed-AF peripherals have no frequency sub-units (multi_controller/D-70 is the S3's LEDC).
             return fail(ConflictKind::InvalidUnit, idx, c.pin, pkind, c.sub_unit);
         }
         if (common_pkind == PeripheralKind::None) {

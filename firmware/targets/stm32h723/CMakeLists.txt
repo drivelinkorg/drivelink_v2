@@ -19,7 +19,7 @@ set(DRIVELINK_STM32_FAMILY h7)
 # Enforce single Cortex-M7 hard-float ABI across all vendored and first-party targets.
 drivelink_stm32_cpu_options(${DRIVELINK_STM32_FAMILY})
 
-# Parse single-source flash & RAM layout (D-85).
+# Parse single-source flash & RAM layout (multi_controller/D-85).
 set(_mm_json_path "${CMAKE_CURRENT_SOURCE_DIR}/memory_map.json")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_mm_json_path}")
 file(READ "${_mm_json_path}" _mm_json)
@@ -74,13 +74,14 @@ string(JSON MM_RAM_SRAM4_BDMA_SIZE   GET "${_mm_json}" "ram" "sram4_bdma" "size_
 
 string(JSON MM_LOADER_STACK_BYTES GET "${_mm_json}" "main_stack" "loader_bytes")
 string(JSON MM_APP_STACK_BYTES    GET "${_mm_json}" "main_stack" "app_bytes")
+string(JSON MM_CAPTURE_RING_BYTES GET "${_mm_json}" "capture_ring_bytes")
 string(JSON MM_HANDOFF_OFFSET     GET "${_mm_json}" "handoff_offset")
 string(JSON MM_ECC_FLUSH_OFFSET   GET "${_mm_json}" "ecc_flush_offset")
 string(JSON MM_CRASH_COUNTER_OFFSET GET "${_mm_json}" "crash_counter_offset")
 string(JSON MM_LOADER_DESCRIPTOR_OFFSET GET "${_mm_json}" "loader_descriptor" "offset")
 string(JSON MM_BOOT_ABI GET "${_mm_json}" "loader_descriptor" "boot_abi")
 
-# Validate memory_map.json layout invariants at configure time (D-85).
+# Validate memory_map.json layout invariants at configure time (multi_controller/D-85).
 if(NOT MM_FLASH_SECTOR_BYTES EQUAL 131072)
     message(FATAL_ERROR "Expected STM32H723 128 KB flash_sector_bytes, got ${MM_FLASH_SECTOR_BYTES}")
 endif()
@@ -257,7 +258,7 @@ add_subdirectory("${DRIVELINK_ROOT}/firmware/platforms/stm32/usart" "${CMAKE_CUR
 add_subdirectory("${_components}/link" "${CMAKE_CURRENT_BINARY_DIR}/link")
 target_compile_options(drivelink_link PRIVATE -Wall -Wextra -Werror)
 
-# Core, diag and the pinless module types (D-117, D-118). The STM32 core_os
+# Core, diag and the pinless module types (multi_controller/D-117, multi_controller/D-118). The STM32 core_os
 # backend builds into the app, so drivelink_core_os carries its headers only.
 add_library(drivelink_core_os INTERFACE)
 target_include_directories(drivelink_core_os INTERFACE
@@ -424,7 +425,7 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_rtos_util
     drivelink::protocol
 )
-# The recovery suite's image B (M9c, D-153) is the normal app under another
+# The recovery suite's image B (M9c, multi_controller/D-153) is the normal app under another
 # version, so it links to another ELF and the board can tell A and B apart.
 set(_h723_app_version "${DRIVELINK_VERSION_FULL}")
 if(DRIVELINK_H723_BENCH_STARTUP STREQUAL "variant")
@@ -453,14 +454,14 @@ elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "tim5-stall")
     target_compile_definitions(drivelink_h723_app PRIVATE DRIVELINK_H723_BENCH_TIM5_STALL)
 elseif(DRIVELINK_H723_BENCH_STARTUP STREQUAL "crash")
     # BenchCrash and BenchStall: a fault from a known PC, and one loop
-    # participant starved until the supervisor names it (D-116, D-119).
+    # participant starved until the supervisor names it (multi_controller/D-116, multi_controller/D-119).
     target_compile_definitions(drivelink_core PRIVATE DRIVELINK_H723_BENCH_CRASH)
 endif()
 target_link_options(drivelink_h723_app PRIVATE -Wl,--wrap=malloc,--wrap=free,--wrap=dcd_event_handler)
 drivelink_h723_finalize_elf(drivelink_h723_app "${CMAKE_CURRENT_SOURCE_DIR}/linker/app.ld")
 set(_app_stamp_script "${DRIVELINK_ROOT}/firmware/platforms/stm32/cmake/stamp_bench_image.cmake")
 set_property(TARGET drivelink_h723_app APPEND PROPERTY LINK_DEPENDS "${_app_stamp_script}")
-# Stamp the descriptor (D-116) before the build-mode record hashes the image.
+# Stamp the descriptor (multi_controller/D-116) before the build-mode record hashes the image.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(_descriptor_stamper "${DRIVELINK_ROOT}/tools/stamp_h723_descriptor.py")
 set_property(TARGET drivelink_h723_app APPEND PROPERTY LINK_DEPENDS "${_descriptor_stamper}")

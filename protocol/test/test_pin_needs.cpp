@@ -19,7 +19,7 @@ const defs::PinNeed *findPin(const defs::TypeDesc &t, uint16_t param_id)
     return nullptr;
 }
 
-// protocol::defs::PinFunction mirrors hwcaps::PinFunction value for value (D-96).
+// protocol::defs::PinFunction mirrors hwcaps::PinFunction value for value (multi_controller/D-96).
 constexpr bool sameFunction(defs::PinFunction p, hw::PinFunction h)
 {
     return static_cast<uint8_t>(p) == static_cast<uint8_t>(h);

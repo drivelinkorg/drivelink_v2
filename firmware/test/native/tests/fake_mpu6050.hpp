@@ -1,6 +1,6 @@
 #pragma once
 
-// The MPU6050 register model of i2c_sim (imu_i2c D-39) as the MPU6050 tests
+// The MPU6050 register model of i2c_sim (imu_i2c/D-39) as the MPU6050 tests
 // use it: two sensors at 0x68 and 0x69 behind the native fake bus master
 // (`fake_bus_master::i2c.transfer`); any other address NACKs.
 #include <array>

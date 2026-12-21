@@ -8,22 +8,22 @@ namespace mod_imu_i2c::mpu6050 {
 /// The published `available` bits: accel (4), gyro (5) and temperature (7).
 /// Bit 9 (yaw relative) waits for fusion (I6).
 inline constexpr uint16_t kAvailable = (1U << 4U) | (1U << 5U) | (1U << 7U);
-/// The readback period (D-24, D-34).
+/// The readback period (imu_i2c/D-24, imu_i2c/D-34).
 inline constexpr int64_t kReadbackUs = 1'000'000;
-/// A failed reinit attempt waits this long before the next (D-34).
+/// A failed reinit attempt waits this long before the next (imu_i2c/D-34).
 inline constexpr int64_t kRetryUs = 1'000'000;
-/// Consecutive failed transfers that start a reinit (D-16, D-34).
+/// Consecutive failed transfers that start a reinit (imu_i2c/D-16, imu_i2c/D-34).
 inline constexpr unsigned kFailuresForReinit = 3;
-/// The shortest stall time (D-34).
+/// The shortest stall time (imu_i2c/D-34).
 inline constexpr uint32_t kMinStallUs = 50'000;
 
-/// T_stall = max(50 ms, 3·max(T_sample, T_tick) + 2·T_tick) (D-34).
+/// T_stall = max(50 ms, 3·max(T_sample, T_tick) + 2·T_tick) (imu_i2c/D-34).
 uint32_t stallTimeUs(uint32_t sample_us, uint32_t tick_us);
 
 /// The MPU6050 model (imu_i2c I3): 0x68 or 0x69, one 15-byte burst per
 /// regular tick with DATA_RDY as the freshness check, a config readback
 /// about once a second, and a reinit after a stall, a readback mismatch or
-/// three failed transfers, one register transfer per tick (D-24, D-34).
+/// three failed transfers, one register transfer per tick (imu_i2c/D-24, imu_i2c/D-34).
 class Mpu6050 final : public Model {
 public:
     /// Where the tick state machine stands.
@@ -32,7 +32,7 @@ public:
         Reset,      ///< reinit: write DEVICE_RESET
         ResetWait,  ///< reinit: 100 ms, then wake with PLL X
         Config,     ///< reinit: the 4-byte config write
-        DataReady,  ///< reinit: INT_ENABLE = DATA_RDY_EN (D-38)
+        DataReady,  ///< reinit: INT_ENABLE = DATA_RDY_EN (imu_i2c/D-38)
         Readback,   ///< reinit: read back 0x19–0x1C
         Settle,     ///< reinit: 50 ms before samples count again
         RetryWait,  ///< a failed attempt: 1 s, then the next one

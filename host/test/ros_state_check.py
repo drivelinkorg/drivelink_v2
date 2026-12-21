@@ -74,7 +74,7 @@ IMU_INTERFACES = ['orientation.x', 'orientation.y', 'orientation.z', 'orientatio
                   'linear_acceleration.x', 'linear_acceleration.y', 'linear_acceleration.z']
 GRAVITY = 9.81
 I2C_BUS, IMU_I2C = 0x41, 48  # bus.i2c, imu.i2c
-SIM_RATE = 0.1  # vdev's simulated yaw rate, rad/s (imu_i2c D-40)
+SIM_RATE = 0.1  # vdev's simulated yaw rate, rad/s (imu_i2c/D-40)
 PROCS = []
 RESULTS = []
 
@@ -219,7 +219,7 @@ def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True)
     # Example layout: per side an actuator.mock (112), a feedback.mock (113) and a
     # controller.cascade_pid (32) on the control loop; optionally on the sensor
     # loop a bus.i2c (0x41) and an imu.i2c (48): vdev's simulated BNO055 at 0x28
-    # (the default model and address), turning at 0.1 rad/s (imu_i2c D-40).
+    # (the default model and address), turning at 0.1 rad/s (imu_i2c/D-40).
     act, fb, pid = 112, 113, 32
     made = {}
     for side in ('left', 'right'):

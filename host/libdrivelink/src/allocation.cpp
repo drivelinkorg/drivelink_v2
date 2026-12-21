@@ -428,7 +428,7 @@ std::expected<AllocationResult, ConfigIssues> allocateConfig(
     // The UART link's pins: online those of the running and the next link,
     // each where it is a UART link; offline the board's default link, or the
     // pins `offline_link_pins` names (a UART link). A USB link's stay module
-    // pins (D-169).
+    // pins (multi_controller/D-169).
     if (hw::offersUartLink(*board))
     {
         if (options.snapshot)

@@ -699,7 +699,7 @@ TEST_CASE("GET_TASK_STATS accepts every fixed kind and full replies, and rejects
         loops.resize(9);
         answer(socket,readFrame(socket),body(loops));
         answer(socket,readFrame(socket),body(full,static_cast<int>(full.size())-1));
-        answer(socket,readFrame(socket),body(full,-1,0));   // no heap block (D-123)
+        answer(socket,readFrame(socket),body(full,-1,0));   // no heap block (multi_controller/D-123)
         answer(socket,readFrame(socket),body(full,-1,11));  // a short heap block
     });
     Session session(device.endpoint(),testOptions());Client client(session);

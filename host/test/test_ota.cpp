@@ -103,7 +103,7 @@ TEST_CASE("OTA status parser rejects invalid states limits and truncated payload
     for (unsigned i=0;i<4;++i) { CHECK_THROWS_AS(client.otaStatus(),Error); }
 }
 TEST_CASE("OTA status accepts an idle device without an update slot and upload refuses it") {
-    // D-121: Idle with capacity 0 means unsupported; capacity 0 while busy is malformed.
+    // multi_controller/D-121: Idle with capacity 0 means unsupported; capacity 0 while busy is malformed.
     Device device([](Socket &s) {
         for (unsigned mode=0;mode<4;++mode) {
             const auto req=readFrame(s);Bytes out{p::core_wire::kVersion,req[1],9,6,0,0};Bytes b(89);
@@ -406,7 +406,7 @@ TEST_CASE("OTA accepts an STM32H723 image by its descriptor and uploads it to an
     session.close();
 }
 TEST_CASE("OTA boot classification follows the H723 logical slot flip") {
-    // D-140: the loader flips the generation bit after an install, so the
+    // multi_controller/D-140: the loader flips the generation bit after an install, so the
     // running slot moves 0 to 1 like an ESP partition switch, and back on rollback.
     const auto image=describeOtaImage(h723Fixture(8192,21));
     const OtaCandidate candidate{image.elf_sha256,0,image.platform};

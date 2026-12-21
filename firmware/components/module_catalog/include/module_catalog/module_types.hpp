@@ -2,7 +2,7 @@
 
 // The module types a main-controller target offers: the ESP32-S3 and the
 // STM32H723 register the same list. A component of its own, because `core`
-// can't depend on the modules (code duplication D-48).
+// can't depend on the modules (code_duplication/D-48).
 
 #include <array>
 

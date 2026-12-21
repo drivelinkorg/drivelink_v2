@@ -1,4 +1,4 @@
-"""WeAct MiniSTM32H723 pins for the bare pin cases (M10a, D-159).
+"""WeAct MiniSTM32H723 pins for the bare pin cases (M10a, multi_controller/D-159).
 
 The inventory names H723 pins as STM32 pins ("PB0"); the device takes the
 `hwcaps` pin code, port index in the high nibble and pin number in the low.
@@ -26,13 +26,13 @@ BOARD_PINS = frozenset({
     'PC6', 'PC7', 'PE0', 'PE1', 'PE4', 'PD3', 'PE5', 'PE6', 'PB7', 'PA4', 'PA6', 'PA8', 'PB8', 'PB9', 'PA7',
 })
 
-# The camera header's I2C pair (no camera fitted). The aux harness (M11, D-166) may use
+# The camera header's I2C pair (no camera fitted). The aux harness (M11, multi_controller/D-166) may use
 # them, though the board wires them to its camera connector.
 CAMERA_I2C_PINS = frozenset({'PB8', 'PB9'})
 
-# The aux harness roles (M11, D-166), `[boards.<h723>.harness.aux_roles]`. CS0 and NRST are GPIO.
+# The aux harness roles (M11, multi_controller/D-166), `[boards.<h723>.harness.aux_roles]`. CS0 and NRST are GPIO.
 AUX_ROLES = ('aux_sclk', 'aux_mosi', 'aux_miso', 'aux_cs0', 'aux_sda', 'aux_scl', 'aux_nrst')
-# D-166's wiring, used by the bare case before the harness is declared.
+# multi_controller/D-166's wiring, used by the bare case before the harness is declared.
 AUX_HARNESS = {'aux_sclk': 'PB13', 'aux_mosi': 'PB15', 'aux_miso': 'PB14', 'aux_cs0': 'PB12',
                'aux_sda': 'PB9', 'aux_scl': 'PB8', 'aux_nrst': 'PD10'}
 
@@ -119,7 +119,7 @@ def encoder_timer(pin_a, pin_b) -> int:
 def bus_unit(peripheral: str, **pins) -> int:
     """The lowest `peripheral` unit serving every pin in its named function
     (`sclk=`, `mosi=`, `miso=` for SPI; `sda=`, `scl=` for I2C). PB8/PB9 reach
-    I2C1 and I2C4, so the harness takes I2C1 (D-166)."""
+    I2C1 and I2C4, so the harness takes I2C1 (multi_controller/D-166)."""
     units = None
     for function, pin in pins.items():
         pin = name(pin) if isinstance(pin, int) else pin

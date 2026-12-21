@@ -3,8 +3,10 @@
 Every decision taken with the user, in order. A change adds a row and marks
 the old one "superseded by D-n" (wholly or in the part named). D-1 to D-21
 were taken in the planning discussion on 2026-12-20, D-22 to D-28 in the
-planning of E1 the same day, and D-29 during the PR review of E1 on
-2026-12-21. The evidence is in
+planning of E1 the same day, D-29 during the PR review of E1 on
+2026-12-21, D-30 to D-33 in the planning of E3 on 2026-12-21, and D-34 to
+D-36 in the planning of E2 the same day (originally D-30 to D-32 in
+`phase-e2.md` before E3 merged first). The evidence is in
 [design.md](design.md).
 
 | Id | Date | Area | Decision |
@@ -38,3 +40,10 @@ planning of E1 the same day, and D-29 during the PR review of E1 on
 | D-27 | 2026-12-20 | Absolute links | Absolute links to `blob/main` and `tree/main` of this repository must resolve in the working tree; commit-pinned links are skipped. Chosen over checking pinned links (needs full history in CI) and over relative links only. |
 | D-28 | 2026-12-20 | Rule scope | The access rule (D-16) covers the human content: `guide/src/content/`, `guide/src/components/diagrams/` and `guide/screenshots.json`. Guide code, tests and generated data stay readable for build fixes. Chosen over all of `guide/`. Refines D-16. |
 | D-29 | 2026-12-21 | Search exclusion | No root `.rgignore` or `.ignore` file: the access rule (D-16, D-28) holds through `CLAUDE.md`, `docs/agent-workflow.md` and the workflow skills alone. VS Code 1.151.1 desktop Search and Quick Open run ripgrep without `--no-ignore-dot`, so `.rgignore` hides `guide/src/content/` from VS Code's default search (and from `files to include: guide/**`). Chosen over keeping `.rgignore`. Supersedes D-24 and the ignore-file part of D-16. |
+| D-30 | 2026-12-21 | Kconfig | E3 uses a small parser for first-party Kconfig declarations. It preserves the conditions and choices in those files and reports unsupported syntax. |
+| D-31 | 2026-12-21 | Type registration | The manifest declares the expected module types. C++ owns registration, and the native catalog test and vdev integration test compare actual types with the manifest. Refines D-21. |
+| D-32 | 2026-12-21 | Platform facts | Platform facts used by firmware and documentation move to shared data. Reuse existing target inputs and validate the derived clock frequency with a compile-time assertion. |
+| D-33 | 2026-12-21 | Handbook data | E3 checks and refreshes only its two sections of the tracked `generated.json`. Guide preparation calls the same builders when assembling the full file. |
+| D-34 | 2026-12-21 | Bare-ID scope | The bare-ID rule (D-20) runs in `tools/agent_docs.py check` over every tracked text file outside `plans/`, vendored libraries, the guide's human content (D-28) and the decision logs, code and YAML comments included. The `docs` CI job runs it for Markdown and plans changes; `test_agent_docs.RepoTest`, which runs the whole check inside `gen` on every code change, covers the rest. The `docs` check's inputs stay Markdown. Chosen over making the whole repository an input of the `docs` check. |
+| D-35 | 2026-12-21 | Cited by | The generated index `docs/decisions/README.md` lists, for each decision, the files (not lines) that cite it. A PR that adds or removes a citation regenerates it; a stale index fails the `docs` check with the command to run. Chosen over keeping the citing files only in the site data. |
+| D-36 | 2026-12-21 | Decision tool | The decision-log parser and index generator is `tools/decisions.py`, a standalone module like `tools/phases.py`, with `--check` through `genlib.driver.sync`; `tools/agent_docs.py` (resolution, staleness) and `tools/guide.py prepare` (the `decisions` and `initiatives` sections) import it. Chosen over an emitter inside the protocol generator `tools/gen/`. |

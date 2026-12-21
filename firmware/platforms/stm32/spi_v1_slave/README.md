@@ -3,7 +3,7 @@
 `stm32_spi_slave` runs the older STM32 SPI IP (the F1/F2/F4/F7/L1 "v1" SPI:
 CR1, CR2, SR, DR) as a full-duplex DMA slave with hardware NSS, on the F2,
 F4 and F7 DMA controllers' streams. The F411 aux runs its link on it (SPI2,
-aux_controller D-17); the H7's SPI is another IP ([`spi_h7/`](../spi_h7/README.md)).
+aux_controller/D-17); the H7's SPI is another IP ([`spi_h7/`](../spi_h7/README.md)).
 It knows nothing of the aux link: the caller gives it reply bytes and takes
 received frames.
 

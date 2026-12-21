@@ -12,7 +12,7 @@
 namespace mod_imu_i2c {
 
 // The published sample and the signal state of type 48. They keep the
-// BNO055's layout, which holds every signal of the type (D-4); a model fills
+// BNO055's layout, which holds every signal of the type (imu_i2c/D-4); a model fills
 // the parts it measures. Every instance also binds the MPU6050's params,
 // whatever its model (I3).
 using Sample = bno055::Sample;
@@ -57,7 +57,7 @@ struct InitFailure {
     uint32_t arg1 = 0;
 };
 
-/// One sensor model of `imu.i2c` (imu_i2c D-27). The module builds it once in
+/// One sensor model of `imu.i2c` (imu_i2c/D-27). The module builds it once in
 /// `start()` from the `model` param and keeps the shared parts: the bus
 /// client, `SampleStatus`, the divisors, publishing and `ReadFailed`. No call
 /// allocates.

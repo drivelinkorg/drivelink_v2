@@ -7,7 +7,7 @@ import DriveLink.Modules.ImuI2c
 
 // The imu.i2c calibration panel (G7, H2f); imu.mock loads it too (the same
 // F6 contract). It shows the BNO055 calibration for model bno055 (or no model
-// param, as on imu.mock) and only a note for any other model (imu_i2c D-20). Layout gives it `backend` (the Connection), `nodeKey` (the
+// param, as on imu.mock) and only a note for any other model (imu_i2c/D-20). Layout gives it `backend` (the Connection), `nodeKey` (the
 // selected instance, "type:instance") and `dialogParent`; `dialogOpen` dims
 // the page while its Apply review is open.
 //

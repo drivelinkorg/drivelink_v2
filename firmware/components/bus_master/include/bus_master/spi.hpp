@@ -27,7 +27,7 @@ public:
     SpiMaster(const SpiMaster &) = delete;
     SpiMaster &operator=(const SpiMaster &) = delete;
 
-    /// Open SPI unit `unit` as the layout names it (D-87; on the S3 2 or 3,
+    /// Open SPI unit `unit` as the layout names it (multi_controller/D-87; on the S3 2 or 3,
     /// SPI2 or SPI3) with `slots` chip selects. On the device: ESP_ERR_INVALID_ARG
     /// for no such unit or more chip selects than it has, ESP_ERR_INVALID_STATE
     /// when the unit is taken.

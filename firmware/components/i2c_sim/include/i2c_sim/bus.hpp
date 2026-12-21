@@ -1,6 +1,6 @@
 #pragma once
 
-// An address-keyed simulated I2C bus with fault hooks (imu_i2c D-39, D-42).
+// An address-keyed simulated I2C bus with fault hooks (imu_i2c/D-39, imu_i2c/D-42).
 // A host routes its master's transfers here; the bus finds the device by
 // its 7-bit address, applies the hooks and returns kOk, kNack or kTimeout.
 #include <array>

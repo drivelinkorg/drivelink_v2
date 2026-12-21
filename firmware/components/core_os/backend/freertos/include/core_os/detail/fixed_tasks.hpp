@@ -1,6 +1,6 @@
 #pragma once
 
-// The fixed tasks' stack rows on a FreeRTOS device (D-115): the handles are
+// The fixed tasks' stack rows on a FreeRTOS device (multi_controller/D-115): the handles are
 // looked up by task name, once cacheHandles() has run after startup, else on
 // every read. The ESP-IDF and STM32 backends each give their own table. Each
 // backend calls the methods once, so they are always inlined there, as the

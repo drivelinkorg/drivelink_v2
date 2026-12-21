@@ -76,14 +76,14 @@ waits, so that value cannot serve as a deadline for the whole tick.
 
 ### MPU6050 timing and budget
 
-The MPU6050 makes at most one transfer per tick (D-24): the 15-byte burst
+The MPU6050 makes at most one transfer per tick (imu_i2c/D-24): the 15-byte burst
 from INT_STATUS, or once a second a readback of 4 config bytes or
 PWR_MGMT_1 in its place, or one reinit step (a 1- to 4-byte write or the
 4-byte readback). At 400 kHz the burst takes about 0.5 ms on the wire. It
 never sleeps in the tick: start-up's 100 ms reset wait happens in `start()`,
 while reinit waits its 100 ms and 50 ms across ticks on `nowUs` timestamps.
 The stall time `max(50 ms, 3·max(T_sample, T_tick) + 2·T_tick)` is judged
-only on a tick that read DATA_RDY clear (D-34). `max_run_us` of the sensor
+only on a tick that read DATA_RDY clear (imu_i2c/D-34). `max_run_us` of the sensor
 loop with the real breakout is measured in I3's B3.
 
 ## Sample publication
@@ -113,7 +113,7 @@ the stall sweep and recovery), and the
 [host smoke procedure](../../../host/README.md#imu-smoke-f6) for hardware checks.
 
 The BNO055 and MPU6050 register models these tests run against live in
-[i2c_sim](../i2c_sim/README.md) (imu_i2c I4, D-39), with their fault hooks;
+[i2c_sim](../i2c_sim/README.md) (I4, imu_i2c/D-39), with their fault hooks;
 the tests install them through `fake_imu_bus` and `fake_mpu6050`. The
 [virtual device](../../../host/vdev/README.md) runs this module over the same
 models, so the host's GUI, ROS, smoke and conformance tests exercise the real

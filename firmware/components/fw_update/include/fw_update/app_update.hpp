@@ -18,7 +18,7 @@ enum class UpdateStatus : uint8_t {
     BadImage,      ///< The read-back differs from what was written, or has no descriptor.
 };
 
-/// What the app reports as the OTA slots (D-140): the logical slot is the
+/// What the app reports as the OTA slots (multi_controller/D-140): the logical slot is the
 /// journal's generation bit.
 struct SlotInfo {
     uint8_t running = 0;   ///< The generation that runs now.

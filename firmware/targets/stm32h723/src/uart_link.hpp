@@ -17,7 +17,7 @@ struct UartLinkStats {
 /// the H723 uses): the pins name no common UART, or the driver refused.
 inline constexpr int32_t kUartLinkNoUnit = -22;
 
-/// The host link on a UART (M14, D-169): TX on `tx_pin`, RX on `rx_pin`
+/// The host link on a UART (M14, multi_controller/D-169): TX on `tx_pin`, RX on `rx_pin`
 /// (hwcaps codes, joined by one USART/UART unit, as `isValidUartLink()`
 /// checked), 8N1 at `baud` bit/s. nullptr with `err` set when the pins share
 /// no unit or the driver refuses the unit or the rate. One link at a time;
