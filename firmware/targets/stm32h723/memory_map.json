@@ -52,6 +52,7 @@
     "loader_bytes": 4096,
     "app_bytes": 8192
   },
+  "capture_ring_bytes": 65536,
   "loader_descriptor": {
     "offset": 1024,
     "boot_abi": 1

@@ -74,6 +74,7 @@ string(JSON MM_RAM_SRAM4_BDMA_SIZE   GET "${_mm_json}" "ram" "sram4_bdma" "size_
 
 string(JSON MM_LOADER_STACK_BYTES GET "${_mm_json}" "main_stack" "loader_bytes")
 string(JSON MM_APP_STACK_BYTES    GET "${_mm_json}" "main_stack" "app_bytes")
+string(JSON MM_CAPTURE_RING_BYTES GET "${_mm_json}" "capture_ring_bytes")
 string(JSON MM_HANDOFF_OFFSET     GET "${_mm_json}" "handoff_offset")
 string(JSON MM_ECC_FLUSH_OFFSET   GET "${_mm_json}" "ecc_flush_offset")
 string(JSON MM_CRASH_COUNTER_OFFSET GET "${_mm_json}" "crash_counter_offset")

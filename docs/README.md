@@ -71,6 +71,8 @@ over all of them.
   target.
 - [bench.md](bench.md): bench setup, ports, wiring and recovery.
 - [pi-setup.md](pi-setup.md): Raspberry Pi development notes.
+- [settings.md](settings.md): generated build, boot and runtime settings.
+- [platforms.md](platforms.md): generated platform capabilities, images and module catalog.
 - [boards/](boards/): one page per board configuration (pins and
   resources), with an index.
 
@@ -247,6 +249,8 @@ over all of them.
 - [tools/dup/README.md](../tools/dup/README.md): the duplication gate.
 - [tools/genlib/README.md](../tools/genlib/README.md): shared generator
   code.
+- [tools/handbook/README.md](../tools/handbook/README.md): settings and
+  platform generation and source ownership.
 - [packaging/apt/README.md](../packaging/apt/README.md): the apt
   repository.
 - [vendor/README.md](../vendor/README.md): vendored third-party sources.

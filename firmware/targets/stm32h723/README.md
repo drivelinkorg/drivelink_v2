@@ -8,7 +8,8 @@ Builds two images from [memory_map.json](memory_map.json):
 
 ## Flash & RAM Partition
 
-Defined once in [memory_map.json](memory_map.json); CMake generates
+Defined once in [memory_map.json](memory_map.json), including the capture ring
+budget. CMake generates
 `stm32h723_memory.ld` and `target/memory_map.hpp`, and `tools/bench_fw.py h723`
 reads the same JSON.
 

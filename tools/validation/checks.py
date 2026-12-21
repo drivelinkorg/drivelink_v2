@@ -1,6 +1,7 @@
 """Check registry, input pathspecs, and check selection."""
 import dup
 import s3_images
+from handbook.settings import KCONFIG_TARGETS
 
 from . import config, plans
 
@@ -40,6 +41,7 @@ H723_INPUTS = (
     'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
     'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake',
     'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
+    'firmware/components/module_catalog',
 )
 # What the F411 aux build reads: the platform, the components it builds (link, rtos_util,
 # core_os's interface and FreeRTOS backend) and the module headers module_adapters compiles.
@@ -69,6 +71,14 @@ HOST_WIN_TOOLS = (*QT_KIT, 'qt.lld')  # the linker joins the fingerprint: lld or
 NATIVE_TOOLS = ('qt.tools', 'msys2.ucrt_bin')
 IDF_TOOLS = ('esp_idf.path', 'esp_idf.tools_path', 'esp_idf.python')
 
+# Inputs read when Guide preparation generates the two handbook sections.
+HANDBOOK_GUIDE_INPUTS = (
+    'tools/handbook', 'tools/hwcaps', 'hwcaps/defs', 'vendor/stm32_open_pin_data', *KCONFIG_TARGETS,
+    *(f'{config.FW_S3}/{path}' for path in ('sdkconfig.defaults', *filter(None, s3_images.IMAGES.values()))),
+    f'{config.FW_H723}/memory_map.json', f'{config.FW_H723}/platform.json',
+    'firmware/components/core_os/capture_limits.json',
+)
+
 CHECKS = [
     config.Check('gen', 'generated files and Theme, generator tests, Python frame reference',
                  plans.plan_gen, reads_docs=True),
@@ -94,7 +104,7 @@ CHECKS = [
                  inputs=('guide', 'protocol/defs', 'tools/gen', 'tools/genlib', 'tools/guide.py', 'tools/s3_images.py',
                          'tools/version.py',
                          'tools/setup_linux.sh', *VALIDATE_INPUTS, 'host/gui/theme', 'packaging/apt',
-                         'VERSION', 'LICENSE', 'NOTICE')),
+                         'VERSION', 'LICENSE', 'NOTICE', *HANDBOOK_GUIDE_INPUTS)),
     config.Check('native', 'native unit tests (firmware/test/native)', plans.plan_native,
                  inputs=('firmware/test/native', 'firmware/components', 'firmware/platforms/stm32',
                          'fixture/common', 'fixture/test/native',

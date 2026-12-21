@@ -191,13 +191,13 @@ outputs fails.
   with its layer (build: Kconfig and image; boot: `reboot_required`;
   runtime: live), type, unit, range, default, flags, where it is stored,
   which targets have it, and a link to its definition. Kconfig is parsed
-  from the `Kconfig` files (the parser choice is E3's; §15).
+  from first-party `Kconfig` files with a small declaration parser (D-30).
 - **Platform matrix** (`docs/platforms.md`, `platforms`): per target and
   vdev: MCU, cores, clock, memory, external flash, peripheral pools, link
   transports, images, offered module types, and the limits that differ.
   The offered types come from a per-target list with a test that compares
-  it with the registered factories (D-21); E3's plan settles where the list
-  lives and how the test reaches each target's registration.
+  it with the registered factories (D-21, D-31). Platform facts used by
+  firmware come from shared target data (D-32).
 - **Decision index**: one row per decision of every log, qualified ID,
   date, area, text, status (active, superseded by …), and the agent docs
   that cite it.
@@ -533,10 +533,9 @@ The initiative is complete when:
 - E2: which finished initiatives' decisions are cited (inventory), and
   how each bare ID is assigned to its initiative (by file and by matching
   the row's text).
-- E3: the Kconfig parser (a small parser for the subset used, or a pinned
-  library); where the per-target type list lives and how its test reaches
-  the S3, H723 and vdev registration (D-21); whether that touches firmware
-  behaviour (bench).
+- E3: see the [phase plan](phase-e3.md) for the parser, factory tests, shared
+  target data, section ownership in `generated.json` and firmware parity
+  (D-30–D-33).
 - E4/E5: the Mermaid renderer and its theming in light and dark; the
   sidebar switch (plugin compatible with Starlight 0.34, or a component);
   the offline zip layout.

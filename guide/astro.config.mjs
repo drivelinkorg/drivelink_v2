@@ -1,10 +1,19 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
+const buildData = process.env.DRIVELINK_GUIDE_BUILD_DATA;
+
 export default defineConfig({
   site: 'https://drivelinkorg.github.io',
   base: '/drivelink_v2',
   trailingSlash: 'always',
+  vite: {
+    resolve: {
+      alias: buildData
+        ? [{ find: /^(?:\.{1,2}\/)+data\/generated\.json$/, replacement: buildData }]
+        : [],
+    },
+  },
   integrations: [
     starlight({
       title: 'DriveLink',

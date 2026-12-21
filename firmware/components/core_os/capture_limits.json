@@ -1,0 +1,4 @@
+{
+  "esp32s3_fallback_bytes": 32768,
+  "native_default_bytes": 4194304
+}
