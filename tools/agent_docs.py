@@ -139,8 +139,8 @@ def agent_docs(repo: Repo, config: dict) -> list:
 
 # --- Markdown reading ---------------------------------------------------------
 
-def prose_lines(text: str):
-    """(line number, text) of the lines outside fenced code, with inline code and comments blanked."""
+def lines_outside_fences(text: str):
+    """Yield line numbers and original text outside fenced code blocks."""
     fence = None
     for number, line in enumerate(text.splitlines(), 1):
         opening = FENCE.match(line)
@@ -151,7 +151,7 @@ def prose_lines(text: str):
         if opening:
             fence = opening.group(1)
             continue
-        yield number, COMMENT.sub('', INLINE_CODE.sub('', line))
+        yield number, line
 
 
 def slug(heading: str) -> str:
@@ -166,16 +166,7 @@ def slug(heading: str) -> str:
 def anchors(text: str) -> set:
     """Every anchor a Markdown file offers: its headings (with -1, -2 for repeats) and HTML ids and names."""
     found, seen = set(), {}
-    fence = None
-    for line in text.splitlines():
-        opening = FENCE.match(line)
-        if fence:
-            if opening and opening.group(1)[0] == fence[0] and len(opening.group(1)) >= len(fence):
-                fence = None
-            continue
-        if opening:
-            fence = opening.group(1)
-            continue
+    for _, line in lines_outside_fences(text):
         heading = HEADING.match(line)
         if heading:
             base = slug(heading.group(2))
@@ -188,7 +179,8 @@ def anchors(text: str) -> set:
 
 def links(text: str):
     """(line number, target) of every link in the prose of a Markdown file."""
-    for number, line in prose_lines(text):
+    for number, line in lines_outside_fences(text):
+        line = COMMENT.sub('', INLINE_CODE.sub('', line))
         targets = [m.group(1) for m in INLINE_LINK.finditer(line)]
         reference = REFERENCE.match(line)
         if reference:
