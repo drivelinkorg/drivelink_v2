@@ -249,6 +249,8 @@ over all of them.
 - [tools/dup/README.md](../tools/dup/README.md): the duplication gate.
 - [tools/genlib/README.md](../tools/genlib/README.md): shared generator
   code.
+- [tools/handbook/README.md](../tools/handbook/README.md): settings and
+  platform generation and source ownership.
 - [packaging/apt/README.md](../packaging/apt/README.md): the apt
   repository.
 - [vendor/README.md](../vendor/README.md): vendored third-party sources.
