@@ -175,6 +175,17 @@ Storage& storage()
     return device;
 }
 
+// One KV call under the storage lock, reporting its first NOR failure (see
+// Storage::finish).
+template <typename Call>
+core_os::Err kvCall(Call call)
+{
+    auto& dev = storage();
+    core_os::LockGuard lock(dev.lock);
+    dev.nor_error = 0;
+    return dev.finish(call(dev));
+}
+
 }  // namespace
 
 fw_update::StoreLayout stm32_core_os::updateLayout()
@@ -255,26 +266,17 @@ KvStore::~KvStore() = default;
 
 Err KvStore::get(const char* ns, const char* key, void* buf, size_t& len)
 {
-    auto& dev = storage();
-    LockGuard lock(dev.lock);
-    dev.nor_error = 0;
-    return dev.finish(dev.fs.get(ns, key, buf, len));
+    return kvCall([&](Storage& dev) { return dev.fs.get(ns, key, buf, len); });
 }
 
 Err KvStore::set(const char* ns, const char* key, const void* data, size_t len)
 {
-    auto& dev = storage();
-    LockGuard lock(dev.lock);
-    dev.nor_error = 0;
-    return dev.finish(dev.fs.set(ns, key, data, len));
+    return kvCall([&](Storage& dev) { return dev.fs.set(ns, key, data, len); });
 }
 
 Err KvStore::eraseNamespace(const char* ns)
 {
-    auto& dev = storage();
-    LockGuard lock(dev.lock);
-    dev.nor_error = 0;
-    return dev.finish(dev.fs.eraseNamespace(ns));
+    return kvCall([&](Storage& dev) { return dev.fs.eraseNamespace(ns); });
 }
 
 Err KvStore::listNamespaces(NamespaceFn fn, void* ctx)
@@ -283,14 +285,9 @@ Err KvStore::listNamespaces(NamespaceFn fn, void* ctx)
         return LFS_ERR_INVAL;
     }
     auto names = std::make_unique<littlefs::Names>();
-    auto& dev = storage();
-    {
-        LockGuard lock(dev.lock);
-        dev.nor_error = 0;
-        const auto error = dev.finish(dev.fs.snapshot(*names));
-        if (error != kOk) {
-            return error;
-        }
+    const auto error = kvCall([&](Storage& dev) { return dev.fs.snapshot(*names); });
+    if (error != kOk) {
+        return error;
     }
     for (size_t i = 0; i < names->count; ++i) {
         fn(ctx, names->entries[i].data());
