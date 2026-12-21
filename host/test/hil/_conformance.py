@@ -169,6 +169,7 @@ class PlannedInstance:
     refs: dict[int, int] = field(default_factory=dict)  # item id -> index of a planned companion
     aux_pins: dict[int, int] = field(default_factory=dict)  # item id -> aux pin number
     gpio_pins: dict[int, int] = field(default_factory=dict)  # item id -> GPIO (vdev companions)
+    units: dict[int, int] = field(default_factory=dict)  # item id -> unit serving those GPIOs
 
 
 @dataclass
@@ -528,7 +529,8 @@ def _plan_refs(
 
     Returns item id -> index in `plan` of the companion the ref points at. On vdev a
     companion's required GPIO params (such as bus.i2c's sda and scl for imu.i2c) take
-    synthetic GPIOs from the end of VDEV_SYNTHETIC_GPIOS, apart from the target's own.
+    synthetic GPIOs from the end of VDEV_SYNTHETIC_GPIOS, apart from the target's own,
+    and its unit params the staged unit, since a set peripheral pin needs its unit.
     """
     # feedback.mock's actuator ref is optional (ref_order: after); as a companion it
     # needs no actuator of its own, which keeps cascade_pid's companion set small.
@@ -554,12 +556,20 @@ def _plan_refs(
                 if citem['id'] not in comp_refs and is_aux_pin_param(citem):
                     aux_pins[citem['id']] = next(pins)
         gpio_pins: dict[int, int] = {}
+        units: dict[int, int] = {}
         if companion_pins is not None:
             needed = required_gpio_count(comp_type['name'], comp_items)
             for citem in gpio_params(comp_items)[:needed]:
                 gpio_pins[citem['id']] = next(companion_pins)
+            if gpio_pins:
+                units = {
+                    citem['id']: staged_unit(comp_type['name'], citem) for citem in comp_items
+                    if citem['kind'] == KIND_PARAM and citem['flags'] & FLAG_HW_UNIT
+                }
         counter[0] += 1
-        plan.append(PlannedInstance(comp_type['type'], f'conf_dep_{counter[0]}', comp_refs, aux_pins, gpio_pins))
+        plan.append(PlannedInstance(
+            comp_type['type'], f'conf_dep_{counter[0]}', comp_refs, aux_pins, gpio_pins, units,
+        ))
         refs[item['id']] = len(plan) - 1
     return refs
 
@@ -601,12 +611,11 @@ def provision_companions(cli, plan: TypePlan, created: list[CreatedInstance]) ->
     for planned in plan.companions:
         inst = cli('add', planned.type_id, planned.label, plan.loop_id)['instance']
         created.append(CreatedInstance(planned.type_id, inst, planned.label, plan.loop_id))
-        assignments = [
-            (f'{planned.type_id}:{inst}:{item_id}', str(_wiring_ref(created[index])))
-            for item_id, index in planned.refs.items()
-        ]
-        assignments += [(f'{planned.type_id}:{inst}:{item_id}', str(pin)) for item_id, pin in planned.aux_pins.items()]
-        assignments += [(f'{planned.type_id}:{inst}:{item_id}', str(pin)) for item_id, pin in planned.gpio_pins.items()]
+        values = {item_id: _wiring_ref(created[index]) for item_id, index in planned.refs.items()}
+        # Units before the pins they serve: a set peripheral pin needs its unit.
+        for chosen in (planned.aux_pins, planned.units, planned.gpio_pins):
+            values.update(chosen)
+        assignments = [(f'{planned.type_id}:{inst}:{item_id}', str(value)) for item_id, value in values.items()]
         if assignments:
             chunked_set(cli, assignments)
     return {item_id: _wiring_ref(created[index]) for item_id, index in plan.root_refs.items()}

@@ -500,6 +500,8 @@ def _i2c_imu_catalog():
             _item(102, 'model', conf.TYPE_ENUM, flags=conf.FLAG_REBOOT | conf.FLAG_PERSIST, default_bits=0),
         ],
         0x31: [
+            _item(1, 'unit', conf.TYPE_U8, flags=conf.FLAG_REBOOT | conf.FLAG_PERSIST | conf.FLAG_HW_UNIT,
+                  default_bits=255),
             _item(2, 'sda', conf.TYPE_U8, flags=gpio, default_bits=255),
             _item(3, 'scl', conf.TYPE_U8, flags=gpio, default_bits=255),
             _item(4, 'boot0', conf.TYPE_U8, flags=gpio, default_bits=255),
@@ -517,9 +519,10 @@ def test_vdev_i2c_imu_gets_bus_pins_and_the_staged_models_address() -> None:
     imu_row = next(row for row in summary['tested'] if row['name'] == 'imu.i2c')
     assert len(imu_row['companions']) == 1
     # The companion bus.i2c takes its two required pins from the end of the
-    # synthetic GPIOs; its optional boot0 stays unset.
+    # synthetic GPIOs, and unit 0 with them (a set pin needs its unit); its
+    # optional boot0 stays unset.
     bus_values = {expr.split(':', 2)[2] for expr in staged if expr.startswith('49:')}
-    assert {'2=9', '3=8'} <= bus_values
+    assert {'1=0', '2=9', '3=8'} <= bus_values
     assert '4=7' not in bus_values
     # imu.i2c stages model mpu6050 and that model's address.
     assert any(expr.startswith('48:') and expr.endswith(':102=1') for expr in staged)
@@ -533,6 +536,7 @@ def test_companions_get_no_pins_on_hardware_targets() -> None:
     plan = conf.plan_type(by_id[0x30], loops=[{'id': 1, 'realtime': False, 'flags': 0, 'rate_hz': 100}],
                           types_by_id=by_id, items_by_type=items, target='bench', counter=[0])
     assert [c.gpio_pins for c in plan.companions] == [{}]
+    assert [c.units for c in plan.companions] == [{}]
     plan = conf.plan_type(by_id[0x30], loops=[{'id': 1, 'realtime': False, 'flags': 0, 'rate_hz': 100}],
                           types_by_id=by_id, items_by_type=items, target='vdev', counter=[0])
     assert [c.gpio_pins for c in plan.companions] == [{2: 9, 3: 8}]

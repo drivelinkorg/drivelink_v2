@@ -235,8 +235,9 @@ def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True)
     if include_imu:
         bus = mock_cli(args.cli, endpoint, 'add', I2C_BUS, 'imu_bus', sensor['id'])['instance']
         imu = mock_cli(args.cli, endpoint, 'add', IMU_I2C, 'imu', sensor['id'])['instance']
-        # bus.i2c sda (2) 8 and scl (3) 9 on unit 0; imu.i2c's bus ref (8).
-        sets += [f'{I2C_BUS}:{bus}:2=8', f'{I2C_BUS}:{bus}:3=9', f'{IMU_I2C}:{imu}:8={(I2C_BUS << 8) | bus}']
+        # bus.i2c unit (1) 0, sda (2) 8 and scl (3) 9; imu.i2c's bus ref (8).
+        sets += [f'{I2C_BUS}:{bus}:1=0', f'{I2C_BUS}:{bus}:2=8', f'{I2C_BUS}:{bus}:3=9',
+                 f'{IMU_I2C}:{imu}:8={(I2C_BUS << 8) | bus}']
     mock_cli(args.cli, endpoint, 'set', *sets)
     rate = max(1000, int(args.state_rate))
     mock_cli(args.cli, endpoint, 'set', f'5:{control["id"]}:1={rate}',

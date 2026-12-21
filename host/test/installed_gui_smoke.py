@@ -227,9 +227,9 @@ def main():
                 f'32:{ids["controller"]}:2={(113 << 8) | ids["encoder"]}')
             cli('set', f'113:{ids["encoder"]}:1={(112 << 8) | ids["actuator"]}')
             if args.vdev:
-                # bus.i2c: sda 8, scl 9 (unit 0); imu.i2c: the bus ref (model bno055 at 0x28 by default).
-                cli('set', f'{I2C_BUS}:{ids["imu_bus"]}:2=8', f'{I2C_BUS}:{ids["imu_bus"]}:3=9',
-                    f'{IMU_I2C}:{ids["imu"]}:8={(I2C_BUS << 8) | ids["imu_bus"]}')
+                # bus.i2c: unit 0, sda 8, scl 9; imu.i2c: the bus ref (model bno055 at 0x28 by default).
+                cli('set', f'{I2C_BUS}:{ids["imu_bus"]}:1=0', f'{I2C_BUS}:{ids["imu_bus"]}:2=8',
+                    f'{I2C_BUS}:{ids["imu_bus"]}:3=9', f'{IMU_I2C}:{ids["imu"]}:8={(I2C_BUS << 8) | ids["imu_bus"]}')
             cli('save')
             cli.reboot()
             assert len(cli('instances')) == len(original) + len(created), 'the mock layout did not load'

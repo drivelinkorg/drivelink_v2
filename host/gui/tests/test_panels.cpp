@@ -443,8 +443,8 @@ private slots:
         Fixture fixture;
         fixture.configure([&](Client &cl) {
             const auto bus=cl.add(kBusI2c,"bus",1).instance;const auto imu=cl.add(kImuI2c,"imu",1).instance;
-            // bus.i2c sda 8 and scl 9 (unit 0); imu.i2c's bus ref and model bno055 (its default address 0x28).
-            setParams(cl,{{{kBusI2c,bus,2},8},{{kBusI2c,bus,3},9},{{kImuI2c,imu,8},uint32_t(kBusI2c)<<8|bus},
+            // bus.i2c unit 0, sda 8 and scl 9; imu.i2c's bus ref and model bno055 (its default address 0x28).
+            setParams(cl,{{{kBusI2c,bus,1},0},{{kBusI2c,bus,2},8},{{kBusI2c,bus,3},9},{{kImuI2c,imu,8},uint32_t(kBusI2c)<<8|bus},
                           {{kImuI2c,imu,102},0}});
         });
         QTemporaryDir dir;PanelShell shell;

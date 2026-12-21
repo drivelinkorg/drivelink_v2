@@ -481,6 +481,7 @@ struct Harness::Impl
         // and address) on bus.i2c unit 0, SDA 8 and SCL 9 (imu_i2c I4).
         const auto &i2c_items = look.items.at(i2c_t);
         const auto &imu_items = look.items.at(imu_t);
+        set.push_back(ref(i2c_t, imu_bus, item(i2c_items, "unit")) + "=0");
         set.push_back(ref(i2c_t, imu_bus, item(i2c_items, "sda")) + "=8");
         set.push_back(ref(i2c_t, imu_bus, item(i2c_items, "scl")) + "=9");
         set.push_back(ref(imu_t, imu, item(imu_items, "bus")) + "=" + inst_ref(i2c_t, imu_bus));
