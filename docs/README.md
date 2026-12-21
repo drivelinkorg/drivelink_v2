@@ -123,6 +123,8 @@ over all of them.
   motor module types.
 - [firmware/components/mod_servo/README.md](../firmware/components/mod_servo/README.md):
   the servo type.
+- [firmware/components/module_catalog/README.md](../firmware/components/module_catalog/README.md):
+  the module types registered by the ESP32-S3 and STM32H723.
 - [firmware/components/pid/README.md](../firmware/components/pid/README.md):
   PID math.
 - [firmware/components/rtos_util/README.md](../firmware/components/rtos_util/README.md):
@@ -159,6 +161,8 @@ over all of them.
   internal flash.
 - [gpio/README.md](../firmware/platforms/stm32/gpio/README.md): the GPIO
   helper.
+- [i2c_v1_slave/README.md](../firmware/platforms/stm32/i2c_v1_slave/README.md):
+  the interrupt-driven I2C v1 target.
 - [i2c_v2/README.md](../firmware/platforms/stm32/i2c_v2/README.md): the
   I2C v2 master.
 - [iwdg/README.md](../firmware/platforms/stm32/iwdg/README.md): the
@@ -169,6 +173,8 @@ over all of them.
   NOR.
 - [octospi/README.md](../firmware/platforms/stm32/octospi/README.md):
   OCTOSPI indirect transport.
+- [slave_buffers/README.md](../firmware/platforms/stm32/slave_buffers/README.md):
+  buffer ownership shared by the SPI v1 and I2C v1 target drivers.
 - [spi_h7/README.md](../firmware/platforms/stm32/spi_h7/README.md): the H7
   SPI master.
 - [spi_v1_slave/README.md](../firmware/platforms/stm32/spi_v1_slave/README.md):
