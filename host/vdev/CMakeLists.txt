@@ -19,11 +19,12 @@ add_executable(drivelink-vdev
     src/servo_hw_sim.cpp
     src/motor_hw_sim.cpp
     src/aux_plant.cpp
+    src/i2c_master_sim.cpp
     ${COMPONENTS}/mod_aux_link/src/native/reset_line_native.cpp)
 target_include_directories(drivelink-vdev PRIVATE
     src ${COMPONENTS}/mod_aux_link/src/native)
 target_link_libraries(drivelink-vdev PRIVATE drivelink_native_core
-    drivelink_mod_aux_link drivelink_bus_sim drivelink_asio drivelink)
+    drivelink_mod_aux_link drivelink_bus_sim drivelink_mod_bus drivelink_bus_master drivelink_i2c_sim drivelink_asio drivelink)
 if(WIN32)
   target_link_libraries(drivelink-vdev PRIVATE winmm)
 endif()
