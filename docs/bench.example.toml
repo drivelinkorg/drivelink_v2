@@ -116,6 +116,10 @@ dfu_serial = "0123456789AB"
 [boards.aux]
 console = { usb_serial = "5A7B000002", role = "aux-console" }
 # board = "f411"
+# With board = "f411": the S3 aux beside the F411 on the H723's I2C1 (aux_controller D-22),
+# its console and I2C address, read only by aux_hil_bench.py --case pair.
+# peer_console = { usb_serial = "5A7B000002", role = "aux-peer-console" }
+# peer_node = 0x28
 images = ["aux-spi", "aux-i2c"]
 
 # The aux's motor and encoder pins on the M11 harness (aux_controller D-10, docs/bench.md

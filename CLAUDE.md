@@ -37,6 +37,7 @@ the repository root through the file's containing directory.
 | HIL automation (bench harness, runner, fixture) | [status](plans/hil_automation/status.md), [workflow](plans/hil_automation/workflow.md), [design](plans/hil_automation/design.md), [roadmap](plans/hil_automation/roadmap.md), [decisions](plans/hil_automation/decisions.md) |
 | Code duplication (the `dup` check and reductions) | [status](plans/code_duplication/status.md), [workflow](plans/code_duplication/workflow.md), [design](plans/code_duplication/design.md), [roadmap](plans/code_duplication/roadmap.md), [decisions](plans/code_duplication/decisions.md) |
 | IMU I2C (MPU6050 and the combined `imu.i2c` type) | [status](plans/imu_i2c/status.md), [workflow](plans/imu_i2c/workflow.md), [design](plans/imu_i2c/design.md), [roadmap](plans/imu_i2c/roadmap.md), [decisions](plans/imu_i2c/decisions.md) |
+| Engineering Handbook and agent docs (planning the handbook, the agent-doc cleanup and checks; not a reading source for other tasks) | [status](plans/handbook/status.md), [workflow](plans/handbook/workflow.md), [design](plans/handbook/design.md), [roadmap](plans/handbook/roadmap.md), [decisions](plans/handbook/decisions.md) |
 | Aux controller plans (paused until the F411) | [status](plans/aux_controller/status.md), [workflow](plans/aux_controller/workflow.md), [design](plans/aux_controller/design.md), [roadmap](plans/aux_controller/implementation.md) |
 
 ## Plans and phase records

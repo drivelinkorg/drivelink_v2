@@ -1172,17 +1172,20 @@ class F411BenchTest(unittest.TestCase):
     def fake_run_step(self, name, step, log, verbose):
         self.calls.append(step)
         if step.title == 'build':
-            bdir = bench_fw.stm32_build_dir(self.f411, self.mode)
+            image = getattr(self, 'image', 'spi')
+            bdir = bench_fw.f411_build_dir(self.f411, self.mode, image)
             bdir.mkdir(parents=True, exist_ok=True)
-            (bdir / 'CMakeCache.txt').write_text(f'DRIVELINK_F411_BENCH_STARTUP:STRING={self.mode}\n',
-                                                 encoding='utf-8')
+            (bdir / 'CMakeCache.txt').write_text(f'DRIVELINK_F411_BENCH_STARTUP:STRING={self.mode}\n'
+                                                 f'DRIVELINK_F411_LINK:STRING={image}\n', encoding='utf-8')
             app = bdir / 'drivelink_f411_app.bin'
             app.write_bytes(b'\x01' * 1024)
             app.with_suffix('.bin.mode').write_text(
-                f'{self.mode}\n{hashlib.sha256(app.read_bytes()).hexdigest()}\n', encoding='utf-8')
+                f'{bench_fw.f411_image_name(self.mode, image)}\n{hashlib.sha256(app.read_bytes()).hexdigest()}\n',
+                encoding='utf-8')
 
-    def run_f411(self, *args, listing=None, mode='off', device_id='0x0431'):
+    def run_f411(self, *args, listing=None, mode='off', device_id='0x0431', image='spi'):
         self.mode = mode
+        self.image = image
         self.connects = []
 
         def enumerate_usb(argv, _log):
@@ -1312,6 +1315,69 @@ class F411BenchTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertNotIn('cmake', output)
         self.assertIn('refuses: no --serial and no F411 inventory entry', output)
+
+    def test_image_option_builds_and_flashes_each_link_in_its_own_folder(self):
+        self.write_inventory()
+        for image, folder in (('i2c', 'i2c'), ('i2c_100khz', 'i2c-100khz')):
+            with self.subTest(image=image):
+                self.calls.clear()
+                code, output = self.run_f411('--image', image, image=image)
+                self.assertEqual(code, 0, output)
+                build = self.f411 / 'build' / folder
+                configure = self.calls[0].argv
+                self.assertEqual(configure[configure.index('-B') + 1], build.as_posix())
+                self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', configure)
+                self.assertIn(f'-DDRIVELINK_F411_LINK={image}', configure)
+                self.assertEqual(self.calls[-1].argv[4:6], ['-w', str(build / 'drivelink_f411_app.bin')])
+                self.assertIn(f'PASS f411: {image} image', output)
+        # The default is the SPI image in `build`, configured for SPI.
+        self.calls.clear()
+        code, output = self.run_f411()
+        self.assertEqual(code, 0, output)
+        self.assertIn('-DDRIVELINK_F411_LINK=spi', self.calls[0].argv)
+        self.assertEqual(self.calls[-1].argv[5], str(self.f411 / 'build' / 'drivelink_f411_app.bin'))
+
+    def test_image_option_refuses_the_hang_image_and_a_folder_built_for_another_link(self):
+        self.write_inventory()
+        code, output = self.run_f411('--image', 'i2c', '--startup-test', 'hang', mode='hang', image='i2c')
+        self.assertEqual(code, 1, output)
+        self.assertIn('starts no link: use it with --image spi', output)
+        self.assertEqual(self.calls, [])
+        # A cache configured for another link, or one from before the link option, is refused.
+        build = self.f411 / 'build' / 'i2c'
+        self.mode, self.image = 'off', 'i2c'
+        self.fake_run_step('x', config.Step('build', ['b']), None, False)
+        cache = build / 'CMakeCache.txt'
+        cache.write_text('DRIVELINK_F411_BENCH_STARTUP:STRING=off\nDRIVELINK_F411_LINK:STRING=i2c_100khz\n',
+                         encoding='utf-8')
+        self.calls.clear()
+        code, output = self.run_f411('--no-build', '--image', 'i2c', image='i2c')
+        self.assertEqual(code, 1, output)
+        self.assertIn("has DRIVELINK_F411_LINK='i2c_100khz', expected 'i2c'", output)
+        cache.write_text('DRIVELINK_F411_BENCH_STARTUP:STRING=off\n', encoding='utf-8')
+        code, output = self.run_f411('--no-build', '--image', 'i2c', image='i2c')
+        self.assertEqual(code, 1, output)
+        self.assertIn('has no link; rebuild the image', output)
+        # The stamp names the link: an SPI binary copied in is refused.
+        cache.write_text('DRIVELINK_F411_BENCH_STARTUP:STRING=off\nDRIVELINK_F411_LINK:STRING=i2c\n',
+                         encoding='utf-8')
+        app = build / 'drivelink_f411_app.bin'
+        app.with_suffix('.bin.mode').write_text(f'off\n{hashlib.sha256(app.read_bytes()).hexdigest()}\n',
+                                                encoding='utf-8')
+        code, output = self.run_f411('--no-build', '--image', 'i2c', image='i2c')
+        self.assertEqual(code, 1, output)
+        self.assertIn('does not match its startup mode stamp', output)
+
+    def test_f411_dry_run_names_the_link(self):
+        self.write_inventory()
+        with mock.patch.object(runner, 'run_step') as run:
+            code, output = self.run_f411('--dry-run', '--image', 'i2c_100khz')
+            run.assert_not_called()
+        self.assertEqual(code, 0, output)
+        build = self.f411 / 'build' / 'i2c-100khz'
+        self.assertIn(f'-B {build} -G Ninja', output)
+        self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off -DDRIVELINK_F411_LINK=i2c_100khz', output)
+        self.assertIn(str(build / 'drivelink_f411_app.bin'), output)
 
     def test_no_build_checks_the_cache_and_the_image_stamp(self):
         self.write_inventory()

@@ -38,6 +38,14 @@ RESERVED_GPIOS = frozenset({19, 20, *range(22, 38), 43, 44})
 HARNESS_V1_SIGNAL_PINS = {'pwm': 39, 'dir': 40, 'servo': 16, 'enc_a': 17, 'enc_b': 18}
 
 
+# `[boards.aux]` keys for the S3 aux beside an F411 aux (D-22). The I2C addresses: the S3 aux's two (its strap)
+# and the F411's four, 0x30 plus its straps PB0 (+1) and PB1 (+2) (D-14), clear of each other and of the F411's
+# ROM bootloader at 0x39 (AN2606).
+PEER_KEYS = frozenset({'peer_console', 'peer_node'})
+S3_I2C_NODES = (0x28, 0x29)
+F411_I2C_NODES = range(0x30, 0x34)
+
+
 class PortUnavailable(RuntimeError):
     """The USB endpoint is absent and may be re-enumerating."""
 
@@ -78,6 +86,10 @@ class AuxBoard:
     images: tuple[str, ...] = ()
     kind: str = 'esp32s3'  # the aux's MCU: the S3 devkit, or an inventory F411 entry (aux_controller 9c)
     board: str | None = None  # `[boards.aux] board`: the F411 entry whose CDC port is the console
+    # With an F411 aux, the S3 aux beside it on the H723's I2C bus (aux_controller 9d, D-22): its console and
+    # its I2C address, read only by aux_hil_bench.py --case pair.
+    peer_console: PortSpec | None = None
+    peer_node: int | None = None
 
 
 @dataclass(frozen=True)
@@ -318,6 +330,8 @@ def load_inventory(path: Path | str = DEFAULT_INVENTORY_PATH, board: str | None 
         images = tuple(i.strip() for i in images_raw)
         if 'board' in aux_tbl:
             aux_board = _parse_f411_aux(aux_tbl, main_boards, images)
+        elif aux_tbl.keys() & PEER_KEYS:
+            raise ValueError('boards.aux: peer_console and peer_node go with an F411 aux (board)')
         else:
             aux_console = _parse_port_spec(aux_tbl.get('console'), 'aux-console', 'boards.aux.console')
             aux_board = AuxBoard(console=aux_console, images=images)
@@ -527,7 +541,24 @@ def _parse_f411_aux(aux_tbl: dict, main_boards: dict[str, MainBoard], images: tu
         raise ValueError(f'boards.aux.board: {name!r} is not an F411 entry of this inventory')
     if 'console' in aux_tbl:
         raise ValueError('boards.aux: an F411 aux (board) uses its entry\'s CDC port; remove console')
-    return AuxBoard(console=replace(entry.protocol, role='aux-console'), images=images, kind='f411', board=name)
+    peer_console, peer_node = _parse_aux_peer(aux_tbl)
+    return AuxBoard(console=replace(entry.protocol, role='aux-console'), images=images, kind='f411', board=name,
+                    peer_console=peer_console, peer_node=peer_node)
+
+
+def _parse_aux_peer(aux_tbl: dict) -> tuple[PortSpec | None, int | None]:
+    """`peer_console` and `peer_node` (aux_controller 9d, D-22): the S3 aux on the F411's I2C bus, both or
+    neither, at one of the S3's own addresses."""
+    present = aux_tbl.keys() & PEER_KEYS
+    if not present:
+        return None, None
+    if present != PEER_KEYS:
+        raise ValueError('boards.aux: peer_console and peer_node go together')
+    console = _parse_port_spec(aux_tbl['peer_console'], 'aux-peer-console', 'boards.aux.peer_console')
+    node = aux_tbl['peer_node']
+    if type(node) is not int or node not in S3_I2C_NODES:
+        raise ValueError('boards.aux.peer_node: expected the S3 aux\'s I2C address, 0x28 or 0x29')
+    return console, node
 
 
 def _parse_h723_aux_roles(h723_harness: dict, name: str, taken: Iterable[str]) -> dict[str, str]:

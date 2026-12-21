@@ -118,16 +118,18 @@ class H723Inventory(unittest.TestCase):
                                               for role, pin in pins.items())]
         self.inventory.write_text(text.replace(commented, '\n'.join(lines)), encoding='utf-8')
 
-    def run_closed_loop_report(self):
+    def run_report(self, *extra):
         """main() up to its first device step, for the report it writes."""
         with patch.object(bench, 'BenchLock'), patch.object(bench, 'require_recovered'), \
                 patch.object(bench, 'resource_lock_path'), \
                 patch.object(PortSpec, 'resolve', return_value='COM7'), \
                 patch.object(bench, 'run', side_effect=bench.Pending('stop')), redirect_stdout(StringIO()):
             self.assertEqual(bench.main(['--cli', 'cli', '--main', 'h723', '--inventory', str(self.inventory),
-                                         '--out', str(self.out), '--case', 'closed-loop', '--transport', 'spi']),
-                             2)
+                                         '--out', str(self.out), *extra]), 2)
         return bench.read_json(self.out / 'report.json')
+
+    def run_closed_loop_report(self):
+        return self.run_report('--case', 'closed-loop', '--transport', 'spi')
 
 
 class H723ArgsTest(H723Inventory):
@@ -223,16 +225,107 @@ class F411AuxTest(H723Inventory):
         self.assertIn(s3_console, text)
         self.inventory.write_text(text.replace(s3_console, 'board = "f411"\n'), encoding='utf-8')
 
-    def test_the_f411_aux_runs_spi_cases_only(self):
+    def refused(self, message, *extra):
+        with self.subTest(extra=extra), redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
+            self.parse(*extra)
+        self.assertIn(message, errors.getvalue())
+
+    def test_the_f411_aux_runs_spi_and_i2c_cases(self):
         args = self.parse('--case', 'steady', '--transport', 'spi')
-        self.assertEqual((args.aux_kind, args.aux_console), ('f411', None))
+        self.assertEqual((args.aux_kind, args.aux_console, args.node), ('f411', None, 0))
         self.assertEqual(args.aux_spec.usb_serial, '0123456789ABCDEF89ABCDEF')
         self.assertEqual(args.aux_spec.usb_id, (0x1209, 0x000F))
         self.assertEqual(self.parse('--case', 'bare').aux_kind, 'f411')
-        for case in ('steady', 'sda-held', 'i2c-abort'):
-            with self.subTest(case=case), redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
-                self.parse('--case', case, '--transport', 'i2c')
-            self.assertIn('SPI cases only', errors.getvalue())
+        # On I2C (aux_controller 9d) the F411 answers at 0x30 plus its straps (D-14), never the S3's 0x28/0x29.
+        for case in ('steady', 'sda-held', 'i2c-abort', 'peer'):
+            with self.subTest(case=case):
+                args = self.parse('--case', case, '--transport', 'i2c')
+                self.assertEqual((args.aux_kind, args.node, args.aux_spec.usb_serial),
+                                 ('f411', 0x30, '0123456789ABCDEF89ABCDEF'))
+        self.assertEqual(self.parse('--case', 'peer', '--transport', 'i2c', '--node', '0x33').node, 0x33)
+        self.refused('0x30/0x31/0x32/0x33', '--case', 'steady', '--transport', 'i2c', '--node', '0x28')
+        self.refused('SPI slot 0', '--case', 'steady', '--transport', 'spi', '--node', '0x30')
+        self.assertEqual(self.parse('--case', 'steady', '--transport', 'i2c', '--i2c-hz', '100000').i2c_hz, 100_000)
+
+    def test_peer_absent_address_and_skippable_malformed_part(self):
+        # The absent address is the next strap address: 0x31 for 0x30, back to 0x30 for 0x33; the S3's other one.
+        for node, absent in ((0x30, 0x31), (0x32, 0x33), (0x33, 0x30)):
+            self.assertEqual(bench.absent_node(SimpleNamespace(aux_kind='f411', node=node)), absent)
+        for node, absent in ((0x28, 0x29), (0x29, 0x28)):
+            self.assertEqual(bench.absent_node(SimpleNamespace(node=node)), absent)
+        args = self.parse('--case', 'peer', '--transport', 'i2c', '--node', '0x32', '--skip-malformed')
+        self.assertTrue(args.skip_malformed)
+        self.assertIn('72:1:node_id=51', configure(SimpleNamespace(
+            transport='i2c', case='peer', node=0x32, servo_mode='hold_park', aux_kind='f411'))[1][0])
+        self.refused('only to --case peer', '--case', 'steady', '--transport', 'i2c', '--skip-malformed')
+        # The absent-peer part runs; the malformed part and its waveform are left out.
+        runner = bench.Bench(Mock(), args, {})
+        state = dict(state=bench.CYCLIC, good_cycles=10, lost_cycles=0)
+        counts = iter([dict(aborted=0, reopened=1), dict(aborted=5, reopened=1)])
+        with patch.object(runner, 'cycle', side_effect=[state, {**state, 'good_cycles': 99}]), \
+                patch.object(runner, 'i2c_counts', side_effect=lambda: next(counts)), \
+                patch.object(runner, 'loop_stats', return_value=[0, 0, 0, 0]), \
+                patch.object(runner, 'active', side_effect=lambda label, code: label == 'hil_absent'), \
+                patch.object(bench, 'checkpoint') as checkpoint, patch.object(bench.time, 'sleep'):
+            runner.peer()
+        checkpoint.assert_not_called()
+        self.assertEqual(runner.report['peer']['malformed'], 'skipped')
+        bench.measure_waveform(SimpleNamespace(case='peer', skip_malformed=True), {})  # no wave.json needed
+
+    def test_the_boot_line_names_the_image(self):
+        args = self.parse('--case', 'steady', '--transport', 'i2c', '--i2c-hz', '100000')
+        line = ('aux boot board=blackpill-f411 transport=i2c node_id=0x30 straps=0x0{clock} session=0x1234 '
+                'version=0.9.4 build_id=0badc0de link=ok\r\n')
+
+        def check(text, **changes):
+            for key, value in changes.items():
+                setattr(args, key, value)
+            report = {}
+            with patch.object(bench, 'aux_capture', return_value='noise\n' + text) as capture:
+                bench.check_f411_boot(args, report)
+            capture.assert_called_once_with(args, seconds=4, path=args.out / 'aux-boot.log', dtr=True)
+            return report['aux_boot']
+
+        self.assertEqual(check(line.format(clock=' i2c_hz=100000')), dict(
+            board='blackpill-f411', transport='i2c', node_id=0x30, straps=0, i2c_hz=100_000))
+        for text, changes, message in ((line.format(clock=' i2c_hz=400000'), {}, 'i2c_100khz'),
+                                       (line.format(clock='').replace('=i2c', '=spi'), {}, 'flash the F411 I2C'),
+                                       (line.format(clock=' i2c_hz=400000'), dict(i2c_hz=400_000, node=0x31),
+                                        'check its straps')):
+            with self.subTest(text=text), self.assertRaisesRegex(RuntimeError, message):
+                check(text, **changes)
+        with self.assertRaisesRegex(bench.Pending, 'lacks the aux boot line'):
+            check('aux link: cyc_good=1\n')
+
+    def test_i2c_steady_gates_the_target_counters(self):
+        clean = dict(requests=10, partial=0, rx_overflow=0, rx_overrun=0, bus_release=0, berr=0, arlo=0, ovr=0,
+                     resets=10, start_fallback=0, reply_busy=0, link=2000, stats=2000, hal_open_fail=0)
+        report = dict(aux_before=dict(driver=[clean]),
+                      aux_stats=dict(driver=[{**clean, 'requests': 99, 'resets': 99, 'reply_busy': 3}]))
+        bench.f411_counters_clean(report, 'i2c')
+        self.assertEqual(set(report['f411_counters']['after']), set(bench.F411_I2C_CLEAN_COUNTERS))
+        for name in bench.F411_I2C_CLEAN_COUNTERS:
+            with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, 'grew across the steady window'):
+                bench.f411_counters_clean(dict(aux_before=dict(driver=[clean]),
+                                               aux_stats=dict(driver=[{**clean, name: 1}])), 'i2c')
+
+    def test_i2c_prompts_and_reports_name_the_f411_i2c_wiring(self):
+        args = self.parse('--case', 'i2c-abort', '--transport', 'i2c')
+        report = {}
+        with patch.object(bench, 'checkpoint'):
+            bench.verify_wiring(args, report)
+        for pair in ('PB8 to aux PB10 SCL', 'PB9 to aux PB3 SDA', 'PD10 to aux NRST', '2 kohm pull-ups', 'GND'):
+            self.assertIn(pair, report['wiring_confirmed'])
+        self.assertNotIn('MOSI', report['wiring_confirmed'])
+        runner = bench.Bench(Mock(), args, {})
+        runner.instances = {'hil_bus': (bench.I2C, 0)}
+        counts = iter([dict(aborted=0, timeouts=0), dict(aborted=2, timeouts=0)])
+        with patch.object(runner, 'i2c_counts', side_effect=lambda: next(counts)), \
+                patch.object(bench, 'event_stream'), patch.object(bench, 'checkpoint') as checkpoint:
+            self.assertEqual(runner.bus_fault('i2c-abort', lambda: 'cyclic')['after'], 'cyclic')
+        self.assertIn("hold the F411's NRST button", checkpoint.call_args.args[0])
+        self.assertEqual(self.run_report('--case', 'steady', '--transport', 'i2c')['aux_board']['wiring'],
+                         dict(PB8='PB10', PB9='PB3', PD10='NRST'))
 
     def test_the_console_reopens_after_the_aux_resets(self):
         args = self.parse('--case', 'reset', '--transport', 'spi', '--baseline', str(self.out))
@@ -336,6 +429,181 @@ class F411AuxTest(H723Inventory):
                         runner.cycle()
 
 
+class PairTest(H723Inventory):
+    """Two aux on the H723's I2C1: the F411 and the S3 beside it (aux_controller 9d, D-22)."""
+
+    def setUp(self):
+        super().setUp()
+        text = self.inventory.read_text(encoding='utf-8')
+        s3_console = 'console = { usb_serial = "5A7B000002", role = "aux-console" }\n# board = "f411"\n'
+        self.f411_only = text.replace(s3_console, 'board = "f411"\n')
+        self.inventory.write_text(self.f411_only.replace('# peer_console', 'peer_console')
+                                  .replace('# peer_node', 'peer_node'), encoding='utf-8')
+
+    def refused(self, message, *extra, main=('--main', 'h723')):
+        with self.subTest(extra=extra), redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
+            bench.parse_args(['--cli', 'cli', *main, '--inventory', str(self.inventory), '--out', str(self.out),
+                              *extra])
+        self.assertIn(message, errors.getvalue())
+
+    def test_pair_args_and_report(self):
+        args = self.parse('--case', 'pair', '--transport', 'i2c')
+        self.assertEqual((args.node, args.peer_node, args.peer_spec.role, args.peer_spec.usb_serial),
+                         (0x30, 0x28, 'aux-peer-console', '5A7B000002'))
+        self.refused('on --transport i2c', '--case', 'pair', '--transport', 'spi')
+        self.refused('only with --main h723', '--case', 'pair', '--transport', 'i2c', main=())
+        self.refused('--i2c-hz 400000', '--case', 'pair', '--transport', 'i2c', '--i2c-hz', '100000')
+        self.inventory.write_text(self.f411_only, encoding='utf-8')
+        self.refused('peer_console and peer_node', '--case', 'pair', '--transport', 'i2c')
+        self.inventory.write_text(h723_inventory(self.out.parent).read_text(encoding='utf-8'), encoding='utf-8')
+        self.refused('needs the F411 aux', '--case', 'pair', '--transport', 'i2c')
+
+    def test_pair_wiring_and_report(self):
+        args = self.parse('--case', 'pair', '--transport', 'i2c')
+        report = {}
+        with patch.object(bench, 'checkpoint'):
+            bench.verify_wiring(args, report)
+        self.assertIn("the S3 aux's GPIO4 SDA and GPIO5 SCL", report['wiring_confirmed'])
+        self.assertEqual(self.run_report('--case', 'pair', '--transport', 'i2c')['aux_board']['peer'],
+                         dict(node=0x28, console='aux-peer-console'))
+
+    def test_pair_layout_has_two_nodes_on_one_bus(self):
+        args = SimpleNamespace(transport='i2c', case='pair', node=0x30, peer_node=0x28, servo_mode='hold_park',
+                               aux_kind='f411', h723_buses=None)
+        self.assertEqual(bench.modules('i2c', 'pair'), [
+            (bench.I2C, 'hil_bus'), (bench.LINK, 'hil_node'), (bench.SERVO, 'hil_servo'),
+            (bench.LINK, 'hil_peer'), (bench.SERVO, 'hil_peer_servo')])
+        cli, writes = configure(args)
+        settings = writes[0]
+        for setting in ('72:0:node_id=48', '72:1:node_id=40', '72:1:bus=16640', '38:0:pwm_pin=8', '38:0:unit=1',
+                        '38:1:node=18433', '38:1:pwm_pin=8', '38:1:unit=0', '38:1:ledc_timer=0'):
+            self.assertIn(setting, settings)
+        self.assertNotIn('72:1:nrst', ' '.join(settings))  # the S3 has no reset line there (D-22)
+        groups = {row.args[1]: row.args for row in cli.call_args_list if row.args[0] == 'sub-config'}
+        self.assertIn('72:0:256', groups[0])
+        self.assertEqual(groups[1][4:], tuple(f'72:1:{item}' for item in range(256, 269)))
+
+    def test_pair_window_on_recorded_samples(self):
+        runner = bench.Bench(Mock(), SimpleNamespace(transport='i2c', case='pair', aux_kind='f411'), {})
+        runner.rate = 100
+
+        def samples(rows):
+            return [dict(state=state, good_cycles=good, lost_cycles=lost, reply_age_us=age, mcu=mcu, transport=2,
+                         program=0) for state, good, lost, age, mcu in rows]
+
+        def window(f411, peer, loops=([0, 0, 0, 0], [0, 0, 0, 0])):
+            runner.link = Mock(side_effect=samples(f411))
+            runner.peer_link = Mock(side_effect=samples(peer))
+            with patch.object(runner, 'loop_stats', side_effect=list(loops)), patch.object(bench.time, 'sleep'):
+                return runner.pair_window(5)
+
+        c = bench.CYCLIC
+        result = window([(c, 0, 0, 900, 2), (c, 3, 0, 1200, 2), (c, 6, 0, 900, 2)],
+                        [(c, 0, 0, 4000, 1), (c, 2, 0, 9000, 1), (c, 5, 0, 4100, 1)])
+        self.assertEqual(result['reply_age_us'], dict(f411=1200, peer=9000))
+        self.assertEqual((result['after']['good_cycles'], result['peer_after']['good_cycles']), (6, 5))
+        with self.assertRaisesRegex(RuntimeError, r'lost cycles \(F411, S3\) \(0, 1\)'):
+            window([(c, 0, 0, 900, 2), (c, 6, 0, 900, 2)], [(c, 0, 0, 4000, 1), (c, 5, 1, 4000, 1)])
+        with self.assertRaisesRegex(RuntimeError, 'non-cyclic'):
+            window([(c, 0, 0, 900, 2), (c - 1, 2, 0, 900, 2), (c, 6, 0, 900, 2)],
+                   [(c, 0, 0, 4000, 1), (c, 2, 0, 4000, 1), (c, 5, 0, 4000, 1)])
+        with self.assertRaisesRegex(RuntimeError, 'overrun'):
+            window([(c, 0, 0, 900, 2), (c, 6, 0, 900, 2)], [(c, 0, 0, 4000, 1), (c, 5, 0, 4000, 1)],
+                   loops=([0, 0, 0, 0], [0, 1, 0, 0]))
+
+    def test_pair_budget(self):
+        # 36 ms at 100 Hz: three periods and the 5 ms margin leave at most 1 ms of packed estimate.
+        self.assertEqual(bench.packed_estimate_max_us(dict(effective_timeout_ms=36), 100), 1000)
+        directory = self.out.parent / 'wave'
+        directory.mkdir()
+        (directory / 'trace.csv').write_text('t\n', encoding='utf-8')
+        args = SimpleNamespace(out=directory, case='pair', transport='i2c', node=0x30, main='h723', i2c_hz=400_000)
+        for f411, peer, ok in ((1800, 2900, True), (2500, 2600, False)):
+            with self.subTest(f411=f411, peer=peer):
+                bench.write_json(directory / 'wave.json', dict(case='pair', transport='i2c', node=0x30,
+                                                               trace='trace.csv', f411_exchange_us=f411,
+                                                               peer_exchange_us=peer))
+                report = {}
+                if ok:
+                    bench.measure_waveform(args, report)
+                    self.assertEqual(report['pair']['measured_exchange_us']['sum'], 4700)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'half the loop period'):
+                        bench.measure_waveform(args, report)
+
+    def test_pair_counters_on_both_consoles(self):
+        f411 = dict(partial=0, rx_overflow=0, rx_overrun=0, bus_release=0, berr=0, arlo=0, ovr=0, start_fallback=0,
+                    requests=5, link=2000, stats=2000, hal_open_fail=0)
+        s3 = dict(exchanges=5, start_fallback=0, timeout_reloads=0, busy_timeouts=0, leftover=0, tx_empty=0,
+                  rx_overflow=0, link=2000, stats=2000, hal_open_fail=0)
+        report = dict(aux_before=dict(driver=[f411]), aux_stats=dict(driver=[{**f411, 'requests': 9}]),
+                      peer_before=dict(driver=[s3]), peer_stats=dict(driver=[{**s3, 'exchanges': 9}]))
+        bench.pair_counters_clean(report)
+        self.assertEqual(report['peer_counters']['after']['start_fallback'], 0)
+        report['peer_stats'] = dict(driver=[{**s3, 'start_fallback': 1}])
+        with self.assertRaisesRegex(RuntimeError, 'S3 driver counters grew'):
+            bench.pair_counters_clean(report)
+
+    def run_pair(self, peer_loses=False, partial_after=lambda tap: 2):
+        """Bench.pair with every bench step stubbed: the prompts it gave and the report it kept."""
+        args = SimpleNamespace(transport='i2c', case='pair', aux_kind='f411', out=self.out)
+        runner = bench.Bench(Mock(), args, {})
+        runner.rate = 100
+        calls = dict(f411=0, peer=0)
+
+        def cycle(peer=False):
+            name = 'peer' if peer else 'f411'
+            calls[name] += 1
+            lost = 1 if peer and peer_loses and calls['peer'] == 2 else 0
+            return dict(state=bench.CYCLIC, good_cycles=calls[name] * 100, lost_cycles=lost)
+
+        clean = dict(partial=0, rx_overflow=0, rx_overrun=0, bus_release=0, berr=0, arlo=0, ovr=0,
+                     start_fallback=0, link=2000, stats=2000, hal_open_fail=0)
+        s3 = dict(start_fallback=0, timeout_reloads=0, busy_timeouts=0, leftover=0, tx_empty=0, rx_overflow=0,
+                  link=2000, stats=2000, hal_open_fail=0)
+
+        def console(_args, path):
+            tap = path.stem.removeprefix('aux-partial-')
+            grown = partial_after(int(tap)) if tap.isdigit() else 0
+            return dict(driver=[{**clean, 'partial': grown}])
+
+        state = dict(effective_timeout_ms=36)
+        window = dict(after=state, peer_after=state, reply_age_us=dict(f411=900, peer=4000))
+        with patch.object(runner, 'cycle', side_effect=cycle), \
+                patch.object(runner, 'pair_window', return_value=window), \
+                patch.object(runner, 'count', return_value=0), patch.object(runner, 'active', return_value=False), \
+                patch.object(runner, 'malformed', return_value=dict(hil_node=3, hil_peer=1)), \
+                patch.object(runner, 'bus_fault', return_value={}) as fault, \
+                patch.object(bench, 'console_sample', side_effect=console), \
+                patch.object(bench, 'peer_sample', return_value=dict(driver=[s3])), \
+                patch.object(bench, 'checkpoint') as checkpoint:
+            try:
+                runner.pair()
+            finally:
+                self.prompts = [row.args[0] for row in checkpoint.call_args_list]
+        self.assertEqual([row.args[0] for row in fault.call_args_list], ['sda-held', 'scl-held'])
+        return runner.report
+
+    def test_pair_runs_its_sub_checks_in_order(self):
+        report = self.run_pair()
+        self.assertEqual(report['pair']['budget']['peer'], dict(effective_timeout_ms=36, packed_estimate_max_us=1000))
+        self.assertEqual(len(self.prompts), 3)
+        for prompt, words in zip(self.prompts, ("F411's NRST", "S3 aux's EN", 'Tap SDA to GND')):
+            self.assertIn(words, prompt)
+        self.assertEqual(report['pair']['partial']['malformed_after'], dict(hil_node=3, hil_peer=1))
+        self.assertEqual(report['pair']['partial']['partial_grown'], [2])
+        # A tap round that misses the F411's reads is repeated; a second that hits passes.
+        report = self.run_pair(partial_after=lambda tap: 0 if tap == 1 else 1)
+        self.assertEqual(report['pair']['partial']['partial_grown'], [0, 1])
+        self.assertIn('has not grown yet', self.prompts[3])
+        # Every round missing leaves the run pending, its evidence kept.
+        with self.assertRaisesRegex(bench.Pending, 'did not grow in 3 rounds'):
+            self.run_pair(partial_after=lambda tap: 0)
+        self.assertEqual(len(self.prompts), 2 + bench.PAIR_TAP_ROUNDS)
+        with self.assertRaisesRegex(RuntimeError, 'S3 node lost cycles'):
+            self.run_pair(peer_loses=True)
+
+
 def configure(args):
     """Bench.configure against a CLI that accepts every module; the CLI mock and its setting writes."""
     writes, instances = [], []
@@ -343,8 +611,9 @@ def configure(args):
     def command(op, *rest):
         if op == 'add':
             kind, label, loop = rest
-            instances.append(dict(type=kind, instance=0, label=label, loop=loop, state=0))
-            return {'instance': 0}
+            instance = sum(row['type'] == kind for row in instances)
+            instances.append(dict(type=kind, instance=instance, label=label, loop=loop, state=0))
+            return {'instance': instance}
         if op == 'set':
             writes.append(rest)
         elif op in ('get-pending', 'get'):
