@@ -281,8 +281,9 @@ class F411AuxTest(H723Inventory):
             for key, value in changes.items():
                 setattr(args, key, value)
             report = {}
-            with patch.object(bench, 'aux_capture', return_value='noise\n' + text):
+            with patch.object(bench, 'aux_capture', return_value='noise\n' + text) as capture:
                 bench.check_f411_boot(args, report)
+            capture.assert_called_once_with(args, seconds=4, path=args.out / 'aux-boot.log', dtr=True)
             return report['aux_boot']
 
         self.assertEqual(check(line.format(clock=' i2c_hz=100000')), dict(

@@ -281,9 +281,9 @@ def parse_boot_line(raw):
 
 
 def check_f411_boot(args, report):
-    """The F411's boot line (sent when its console opens) names the image the run expects: I2C, the node
-    the run uses and the clock of --i2c-hz (aux_controller 9d, D-20)."""
-    boot = parse_boot_line(aux_capture(args, seconds=4, path=args.out / 'aux-boot.log'))
+    """The F411's boot line (sent when its console opens with DTR) names the image the run expects: I2C, the
+    node the run uses and the clock of --i2c-hz (aux_controller 9d, D-20)."""
+    boot = parse_boot_line(aux_capture(args, seconds=4, path=args.out / 'aux-boot.log', dtr=True))
     report['aux_boot'] = boot
     require(boot['transport'] == 'i2c' and boot['i2c_hz'] == args.i2c_hz,
             f'flash the F411 I2C image for {args.i2c_hz} Hz (bench_fw.py f411 --image '
