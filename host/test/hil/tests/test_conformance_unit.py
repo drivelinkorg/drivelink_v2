@@ -472,6 +472,18 @@ def test_exact_wiring_selector_chooses_the_declared_bus_type() -> None:
     assert chosen['type'] == 0x41
 
 
+def _record_sets(dev):
+    """The assignments of every `set` the run sends, in order (a list that fills as it runs)."""
+    staged = []
+
+    def hook(command):
+        if command[0] == 'set':
+            staged.extend(command[1:])
+
+    dev.hook = hook
+    return staged
+
+
 def _i2c_imu_catalog():
     gpio = conf.FLAG_REBOOT | conf.FLAG_PERSIST | conf.FLAG_GPIO
     types = [
@@ -499,13 +511,7 @@ def _i2c_imu_catalog():
 
 def test_vdev_i2c_imu_gets_bus_pins_and_the_staged_models_address() -> None:
     dev = FakeDevice(*_i2c_imu_catalog(), is_vdev=True)
-    staged = []
-
-    def hook(command):
-        if command[0] == 'set':
-            staged.extend(command[1:])
-
-    dev.hook = hook
+    staged = _record_sets(dev)
     summary = conf.run_conformance_suite(dev, target='vdev', mode='all', action_policy={})
     assert {row['name'] for row in summary['tested']} == {'imu.i2c', 'bus.i2c'}
     imu_row = next(row for row in summary['tested'] if row['name'] == 'imu.i2c')
@@ -773,13 +779,7 @@ def test_skip_policy_is_recorded_and_not_invoked() -> None:
 
 def test_aux_pin_guess_applies_only_to_link_types() -> None:
     dev = FakeDevice(*_catalog_subset((0x70, 0x42, 0x48, 0x24)), is_vdev=True)
-    staged = []
-
-    def hook(command):
-        if command[0] == 'set':
-            staged.extend(command[1:])
-
-    dev.hook = hook
+    staged = _record_sets(dev)
     summary = conf.run_conformance_suite(dev, target='vdev', mode='all', action_policy=TEST_POLICY)
     rows = {row['name']: row for row in summary['tested']}
     assert rows['actuator.mock']['params_default_only'] == ['channel']

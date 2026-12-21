@@ -616,9 +616,8 @@ struct Server
         else if(action=="i2c-unplug" || action=="i2c-replug" || action=="imu-reset") {
             unsigned unit=0,address=0;
             if(number(command,unit) && number(command,address)) {
-                if(action=="i2c-unplug") {vdev::i2c::unplug(unit,address);}
-                else if(action=="i2c-replug") {vdev::i2c::replug(unit,address);}
-                else {vdev::i2c::reset(unit,address);}
+                using vdev::i2c::Sensor;
+                vdev::i2c::sensor(action=="i2c-unplug"?Sensor::Unplug:action=="i2c-replug"?Sensor::Replug:Sensor::Reset,unit,address);
             }
         }
         else if(action=="i2c-hold") {

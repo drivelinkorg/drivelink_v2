@@ -86,6 +86,16 @@ std::array<uint8_t, 128> addresses = [] {
 Unit *unitOf(unsigned unit) { return unit < kUnits ? &sensors().units[unit] : nullptr; }
 
 bool validAddress(unsigned address) { return address >= 0x08 && address <= 0x77; }
+
+/// Runs a scenario hook on `unit`'s bus at `address`, under the lock.
+template <typename Hook>
+bool onBus(unsigned unit, unsigned address, Hook hook)
+{
+    Unit *u = unitOf(unit);
+    if (u == nullptr || !validAddress(address)) { return false; }
+    std::lock_guard lock(sensors().mutex);
+    return hook(u->bus, static_cast<uint8_t>(address));
+}
 } // namespace
 
 namespace vdev::i2c {
@@ -105,34 +115,22 @@ bool setMotionRate(float rad_s)
 
 bool fail(unsigned unit, unsigned address, bool timeout, unsigned count)
 {
-    Unit *u = unitOf(unit);
-    if (u == nullptr || !validAddress(address) || count > i2c_sim::Bus::kMaxFailures) { return false; }
-    std::lock_guard lock(sensors().mutex);
-    return u->bus.failNext(static_cast<uint8_t>(address), count, timeout ? i2c_sim::kTimeout : i2c_sim::kNack);
+    return count <= i2c_sim::Bus::kMaxFailures &&
+           onBus(unit, address, [&](i2c_sim::Bus &bus, uint8_t a) {
+               return bus.failNext(a, count, timeout ? i2c_sim::kTimeout : i2c_sim::kNack);
+           });
 }
 
-bool unplug(unsigned unit, unsigned address)
+bool sensor(Sensor hook, unsigned unit, unsigned address)
 {
-    Unit *u = unitOf(unit);
-    if (u == nullptr || !validAddress(address)) { return false; }
-    std::lock_guard lock(sensors().mutex);
-    return u->bus.unplug(static_cast<uint8_t>(address));
-}
-
-bool replug(unsigned unit, unsigned address)
-{
-    Unit *u = unitOf(unit);
-    if (u == nullptr || !validAddress(address)) { return false; }
-    std::lock_guard lock(sensors().mutex);
-    return u->bus.replug(static_cast<uint8_t>(address));
-}
-
-bool reset(unsigned unit, unsigned address)
-{
-    Unit *u = unitOf(unit);
-    if (u == nullptr || !validAddress(address)) { return false; }
-    std::lock_guard lock(sensors().mutex);
-    return u->bus.reset(static_cast<uint8_t>(address));
+    return onBus(unit, address, [&](i2c_sim::Bus &bus, uint8_t a) {
+        switch (hook) {
+        case Sensor::Unplug: return bus.unplug(a);
+        case Sensor::Replug: return bus.replug(a);
+        case Sensor::Reset: return bus.reset(a);
+        }
+        return false;
+    });
 }
 
 bool hold(unsigned unit, bool on)

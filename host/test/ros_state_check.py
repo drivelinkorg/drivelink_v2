@@ -198,7 +198,12 @@ def mock_reboot(cli, endpoint):
 
 
 def start_mock(args, tmp, token, *, gains=None, scenario=None, include_imu=True):
-    """vdev with the example layout behind drivelink-agent. Returns (agent url, alias)."""
+    """vdev with the example layout behind drivelink-agent. Returns (agent url, alias).
+
+    With the IMU, vdev always gets a scenario file (by default `tmp/scenario`)
+    for its simulated sensors."""
+    if include_imu and scenario is None:
+        scenario = tmp / 'scenario'
     for name in ('vdev', 'agent_bin', 'cli'):
         path = getattr(args, name)
         if not path or not os.path.isfile(path):
@@ -583,8 +588,7 @@ def run(args, tmp):
         token = secrets.token_hex(12)
         os.environ.setdefault('ROS_DOMAIN_ID', str(secrets.randbelow(100) + 1))
         os.environ.setdefault('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST')
-        scenario = tmp / 'scenario'
-        args.agent, args.device = start_mock(args, tmp, token, scenario=scenario)
+        args.agent, args.device = start_mock(args, tmp, token)
         args.joint = [('left_wheel', 'left'), ('right_wheel', 'right')]
         args.imu = ('imu', 'imu')
     elif args.token:
@@ -611,7 +615,7 @@ def run(args, tmp):
         ok = check_streaming(args, probe)
         if args.mock:
             ok &= check_imu_turning(probe)
-            stop_mock_motion(probe, scenario)
+            stop_mock_motion(probe, tmp / 'scenario')
         if args.imu:
             ok &= check_imu_rest(args, probe)
         else:

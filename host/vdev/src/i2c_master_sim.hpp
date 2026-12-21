@@ -20,11 +20,12 @@ void setBoard(const drivelink::hwcaps::Board &board);
 bool setMotionRate(float rad_s);
 /// `i2c-fail UNIT ADDR nack|timeout N`: the next N transfers fail.
 bool fail(unsigned unit, unsigned address, bool timeout, unsigned count);
-/// `i2c-unplug UNIT ADDR` and `i2c-replug UNIT ADDR`.
-bool unplug(unsigned unit, unsigned address);
-bool replug(unsigned unit, unsigned address);
-/// `imu-reset UNIT ADDR`: a spontaneous sensor reset.
-bool reset(unsigned unit, unsigned address);
+enum class Sensor {
+    Unplug, ///< `i2c-unplug UNIT ADDR`: every transfer NACKs
+    Replug, ///< `i2c-replug UNIT ADDR`: plugged in, powered on again
+    Reset,  ///< `imu-reset UNIT ADDR`: a spontaneous sensor reset
+};
+bool sensor(Sensor hook, unsigned unit, unsigned address);
 /// `i2c-hold UNIT on|off`: SDA held low until the lines are cleared.
 bool hold(unsigned unit, bool on);
 
