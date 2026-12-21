@@ -349,6 +349,101 @@ class GuideTest(unittest.TestCase):
                         'missing alt', 'external or unsupported asset', 'unsupported tag <iframe>'):
             self.assertIn(message, str(problem.exception))
 
+    def handbook_page(self, docs, name, front):
+        guide.write(docs / 'handbook' / name, f'---\n{front}---\n\nText.\n')
+
+    def test_handbook_front_matter_needs_a_kind_and_tracked_sources(self):
+        docs = self.root / 'docs'
+        tracked = {'tools/guide.py', 'tools/handbook/reference.py', 'docs/development.md'}
+        # No handbook folder: nothing to check.
+        guide.write(docs / 'index.mdx', '---\ntitle: Home\n---\n')
+        guide.check_handbook_pages(docs, tracked=set())
+
+        # The landing page may omit sources:; files and directories (with or without a
+        # trailing slash) count when git tracks them.
+        self.handbook_page(docs, 'index.mdx', 'title: Handbook\nkind: overview\n')
+        self.handbook_page(docs, 'firmware/boot.mdx',
+                           'title: Boot\nkind: subsystem\nsources:\n  - tools/guide.py\n  - tools/handbook/\n')
+        self.handbook_page(docs, 'tooling.md', 'title: T\nkind: reference\nsources: [docs]\n')
+        guide.check_handbook_pages(docs, tracked=tracked)
+
+        bad = {
+            'kind.mdx': ('title: K\nkind: tutorial\nsources: [tools/guide.py]\n', "kind: must be one of"),
+            'nokind.mdx': ('title: K\nsources: [tools/guide.py]\n', "not None"),
+            'missing.mdx': ('title: M\nkind: explanation\n', 'sources: is missing'),
+            'empty.mdx': ('title: E\nkind: explanation\nsources: []\n', 'non-empty list'),
+            'string.mdx': ('title: S\nkind: explanation\nsources: tools/guide.py\n', 'non-empty list'),
+            'dead.mdx': ('title: D\nkind: decision\nsources: [tools/gone.py]\n',
+                         'tools/gone.py is not a tracked file or directory'),
+            'prefix.mdx': ('title: P\nkind: decision\nsources: [tools/gui]\n',
+                           'tools/gui is not a tracked file or directory'),
+            'escape.mdx': ('title: X\nkind: decision\nsources: [../secrets]\n', 'not a repository-relative path'),
+            'absolute.mdx': ('title: A\nkind: decision\nsources: [/etc/passwd]\n', 'not a repository-relative path'),
+        }
+        for name, (front, message) in bad.items():
+            with self.subTest(name):
+                self.handbook_page(docs, name, front)
+                with self.assertRaises(guide.GuideError) as problem:
+                    guide.check_handbook_pages(docs, tracked=tracked)
+                self.assertIn(f'handbook/{name}: ', str(problem.exception))
+                self.assertIn(message, str(problem.exception))
+                (docs / 'handbook' / name).unlink()
+
+        # A landing page below handbook/ is not the section's, and pages without front matter fail.
+        self.handbook_page(docs, 'firmware/index.mdx', 'title: F\nkind: overview\n')
+        guide.write(docs / 'handbook/plain.md', '# No front matter\n')
+        with self.assertRaises(guide.GuideError) as problem:
+            guide.check_handbook_pages(docs, tracked=tracked)
+        self.assertIn('handbook/firmware/index.mdx: sources: is missing', str(problem.exception))
+        self.assertIn('handbook/plain.md: no front matter', str(problem.exception))
+
+    def test_handbook_sources_are_checked_against_git(self):
+        tracked = guide.tracked_paths()
+        self.assertIn('tools/guide.py', tracked)
+        self.assertIsNone(guide.source_problem('tools/handbook', tracked))
+        self.assertIsNotNone(guide.source_problem('tools/handboo', tracked))
+
+    def test_handbook_diagrams_need_role_title_and_description(self):
+        slugs = [*guide.doc_slugs(), 'handbook', 'handbook/firmware']
+        self.minimal_site()
+        compliant = ('<svg role="img" aria-labelledby="t1" aria-describedby="d1">'
+                     '<title id="t1">Boot</title><desc id="d1">The boot stages.</desc><g><path d="M0 0"/></g></svg>')
+        mermaid = ('<svg id="m-0" role="img" aria-roledescription="flowchart-v2" aria-labelledby="chart-title-m-0" '
+                   'aria-describedby="chart-desc-m-0"><title id="chart-title-m-0">Path</title>'
+                   '<desc id="chart-desc-m-0">A command path.</desc><svg><rect/></svg></svg>')
+        chrome = ('<header><svg><path d="M0 0"/></svg></header>'
+                  '<main><button><svg aria-hidden="true"><path/></svg></button>'
+                  '<div aria-hidden="true"><svg><path/></svg></div>')
+        guide.write(self.site / 'handbook/index.html', '<!doctype html>' + chrome + compliant + '</main>')
+        self.page('handbook/firmware', '<main>' + mermaid + '</main>')
+        # An SVG outside handbook/ isn't checked.
+        self.page('concepts/firmware', '<main><svg><path d="M0 0"/></svg></main>')
+        guide.check_site(self.site, expected_slugs=slugs)
+
+        cases = {
+            'no role': (compliant.replace(' role="img"', ''), 'needs role="img"'),
+            'another role': (compliant.replace('role="img"', 'role="graphics-document document"'), 'needs role="img"'),
+            'no title': (compliant.replace('<title id="t1">Boot</title>', ''), 'needs a title (accTitle:)'),
+            'empty title': (compliant.replace('aria-labelledby="t1" ', '').replace('>Boot<', '> <'),
+                            'needs a title (accTitle:)'),
+            'no description': (compliant.replace(' aria-describedby="d1"', '').replace(
+                '<desc id="d1">The boot stages.</desc>', ''), 'needs a description (accDescr:)'),
+            'dangling description': (compliant.replace('<desc id="d1">The boot stages.</desc>', ''),
+                                     'needs a description (accDescr:)'),
+        }
+        for name, (svg, message) in cases.items():
+            with self.subTest(name):
+                self.page('handbook/firmware', '<main><p>Text</p>' + svg + '</main>')
+                with self.assertRaises(guide.GuideError) as problem:
+                    guide.check_site(self.site, expected_slugs=slugs)
+                self.assertIn('handbook/firmware/index.html: diagram 1', str(problem.exception))
+                self.assertIn(message, str(problem.exception))
+                self.assertIn('accTitle: and accDescr:', str(problem.exception))
+        # aria-label is a title too.
+        self.page('handbook/firmware', '<main>' + compliant.replace('aria-labelledby="t1"', 'aria-label="Boot"')
+                  .replace('<title id="t1">Boot</title>', '') + '</main>')
+        guide.check_site(self.site, expected_slugs=slugs)
+
     def test_combining_preserves_every_apt_file_sha256(self):
         self.minimal_site()
         apt = self.root / 'apt'

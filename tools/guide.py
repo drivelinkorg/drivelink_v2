@@ -75,6 +75,13 @@ FIGURES = {
 }
 
 
+# Handbook pages (guide/src/content/docs/handbook/): each declares its kind and the
+# repository paths it describes (handbook/D-40). guide/src/content.config.ts uses this list.
+HANDBOOK = 'handbook'
+HANDBOOK_KINDS = ('overview', 'explanation', 'subsystem', 'reference', 'decision')
+HANDBOOK_LANDING = {'index.md', 'index.mdx'}  # the only page that may omit sources:
+
+
 class GuideError(ValueError):
     pass
 
@@ -575,6 +582,86 @@ def prepare_astro(args, *, public_dir=None, output=None):
     return target_output
 
 
+def front_matter(path):
+    """The YAML front matter of a Markdown or MDX page, as a dict."""
+    import yaml
+
+    text = read(path).lstrip('\ufeff')
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != '---':
+        raise GuideError('no front matter')
+    try:
+        end = next(index for index, line in enumerate(lines[1:], 1) if line.strip() == '---')
+    except StopIteration:
+        raise GuideError('front matter is not closed with ---') from None
+    try:
+        data = yaml.safe_load('\n'.join(lines[1:end])) or {}
+    except yaml.YAMLError as error:
+        raise GuideError(f'front matter is not YAML: {error}') from None
+    if not isinstance(data, dict):
+        raise GuideError('front matter is not a mapping')
+    return data
+
+
+def tracked_paths(root=ROOT):
+    """Every file git tracks under `root`, as repository-relative POSIX paths."""
+    try:
+        done = subprocess.run(['git', 'ls-files', '-z'], cwd=root, capture_output=True, check=True)
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise GuideError(f'cannot list the tracked files for the handbook sources: {error}') from None
+    return {name for name in done.stdout.decode('utf-8').split('\0') if name}
+
+
+def source_problem(source, tracked):
+    """Why `source` is not a tracked file or directory of the repository, or None."""
+    if not isinstance(source, str) or not source.strip():
+        return f'{source!r} is not a repository path'
+    path = source.strip().rstrip('/')
+    if (path.startswith('/') or '\\' in path or re.match(r'^[A-Za-z]:', path)
+            or any(part in {'', '.', '..'} for part in path.split('/'))):
+        return f'{source!r} is not a repository-relative path'
+    if path in tracked or any(name.startswith(path + '/') for name in tracked):
+        return None
+    return f'{source} is not a tracked file or directory'
+
+
+def check_handbook_pages(docs_dir=None, tracked=None):
+    """Every handbook page has kind: from HANDBOOK_KINDS and a non-empty sources: list of
+    tracked repository paths; only the landing page may omit sources: (handbook/D-40).
+    Passes when there is no handbook folder."""
+    root = Path(docs_dir) if docs_dir is not None else GUIDE / 'src/content/docs'
+    folder = root / HANDBOOK
+    if not folder.is_dir():
+        return
+    pages = sorted(path for path in folder.rglob('*') if path.is_file() and path.suffix.lower() in {'.md', '.mdx'})
+    if tracked is None:
+        tracked = tracked_paths()
+    problems = []
+    for page in pages:
+        name = page.relative_to(root).as_posix()
+        try:
+            data = front_matter(page)
+        except GuideError as error:
+            problems.append(f'{name}: {error}')
+            continue
+        kind = data.get('kind')
+        if kind not in HANDBOOK_KINDS:
+            problems.append(f'{name}: kind: must be one of {", ".join(HANDBOOK_KINDS)}, not {kind!r}')
+        landing = page.parent == folder and page.name in HANDBOOK_LANDING
+        if 'sources' not in data:
+            if not landing:
+                problems.append(f'{name}: sources: is missing (the repository paths the page describes)')
+            continue
+        sources = data['sources']
+        if not isinstance(sources, list) or not sources:
+            problems.append(f'{name}: sources: must be a non-empty list of repository paths')
+            continue
+        problems.extend(f'{name}: sources: {problem}' for problem in
+                        (source_problem(source, tracked) for source in sources) if problem)
+    if problems:
+        raise GuideError('handbook pages:\n' + '\n'.join(problems))
+
+
 def build_site(out, args):
     """Build and audit Astro output using a separate snapshot for the build."""
     npm = shutil.which('npm')
@@ -582,6 +669,7 @@ def build_site(out, args):
         raise GuideError('npm is not on PATH; install Node.js 22 to build the guide')
     if not (GUIDE / 'node_modules').is_dir():
         raise GuideError('guide dependencies are not installed; run: python tools/dev.py guide setup')
+    check_handbook_pages()
 
     build_root = OUT.parent
     build_root.mkdir(parents=True, exist_ok=True)
@@ -653,6 +741,74 @@ class Page(HTMLParser):
                 self.links.append((part.split()[0], True))
 
 
+class DiagramAudit(HTMLParser):
+    """The <svg> elements a screen reader meets in a page's <main>: not aria-hidden and not
+    inside another <svg>. Each records whether it has role="img", a title (<title>,
+    aria-label or aria-labelledby) and a description (<desc> or aria-describedby)."""
+
+    VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'}
+
+    def __init__(self, path):
+        super().__init__(convert_charrefs=True)
+        self.stack = []  # [tag, hidden, in_main, in_svg, record or None]
+        self.svgs = []
+        self.ids = set()
+        self.text_of = None  # [record, 'title' or 'desc', text] while inside a direct child
+        self.feed(read(path))
+        self.close()
+
+    def handle_starttag(self, tag, attributes):
+        attr = {name: value or '' for name, value in attributes}
+        if attr.get('id'):
+            self.ids.add(attr['id'])
+        parent = self.stack[-1] if self.stack else [None, False, False, False, None]
+        hidden = parent[1] or attr.get('aria-hidden', '').strip().lower() == 'true'
+        in_main = parent[2] or tag == 'main'
+        record = None
+        if tag == 'svg' and in_main and not hidden and not parent[3]:
+            record = {'line': self.getpos()[0], 'role': attr.get('role', '').strip(),
+                      'aria-label': attr.get('aria-label', '').strip(),
+                      'aria-labelledby': attr.get('aria-labelledby', '').split(),
+                      'aria-describedby': attr.get('aria-describedby', '').split(),
+                      'title': False, 'desc': False}
+            self.svgs.append(record)
+        if parent[4] is not None and tag in {'title', 'desc'}:
+            self.text_of = [parent[4], tag, '']
+        if tag not in self.VOID:
+            self.stack.append([tag, hidden, in_main, parent[3] or tag == 'svg', record])
+
+    def handle_data(self, data):
+        if self.text_of is not None:
+            self.text_of[2] += data
+
+    def handle_endtag(self, tag):
+        if self.text_of is not None and tag == self.text_of[1]:
+            record, kind, text = self.text_of
+            record[kind] = record[kind] or bool(text.strip())
+            self.text_of = None
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                break
+
+    def problems(self):
+        out = []
+        for number, svg in enumerate(self.svgs, 1):
+            missing = []
+            if svg['role'] != 'img':
+                missing.append('role="img"')
+            if not (svg['title'] or svg['aria-label'] or (svg['aria-labelledby']
+                    and all(ident in self.ids for ident in svg['aria-labelledby']))):
+                missing.append('a title (accTitle:)')
+            if not (svg['desc'] or (svg['aria-describedby']
+                    and all(ident in self.ids for ident in svg['aria-describedby']))):
+                missing.append('a description (accDescr:)')
+            if missing:
+                out.append(f'diagram {number} (line {svg["line"]}) needs {", ".join(missing)}: give a Mermaid '
+                           'fence accTitle: and accDescr:, a hand-drawn SVG role="img", <title> and <desc>')
+        return out
+
+
 def check_site(out, *, allow_apt=False, expected_slugs=None):
     out = Path(out).resolve()
     if not (out / '.nojekyll').is_file():
@@ -715,6 +871,12 @@ def check_site(out, *, allow_apt=False, expected_slugs=None):
         problems.extend(f'{source}: {problem}' for problem in page.problems)
         for link, local_only in page.links:
             check_link(source, link, local_only)
+
+    # Every diagram on a handbook page has role="img", a title and a description (handbook/D-38).
+    for slug in sorted(slugs):
+        if slug == HANDBOOK or slug.startswith(HANDBOOK + '/'):
+            source = out / slug / 'index.html'
+            problems.extend(f'{source}: {problem}' for problem in DiagramAudit(source).problems())
 
     css_links = re.compile(r"""url\(\s*['"]?([^'"()\s]+)['"]?\s*\)|@import\s+['"]([^'"]+)['"]""")
     astro_assets = out / '_astro'
@@ -834,8 +996,9 @@ def main(argv=None):
             target = build_site(args.out, args)
             print(f'Built {target}')
         elif args.action == 'check':
+            check_handbook_pages()
             check_site(args.site, allow_apt=args.allow_apt)
-            print('Guide pages, links, SVG IDs and search index passed')
+            print('Guide pages, links, SVG IDs, handbook front matter and diagrams, and search index passed')
         elif args.action == 'serve':
             serve(args.site, args.port)
         else:
