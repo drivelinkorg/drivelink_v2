@@ -333,10 +333,30 @@ class DecisionTest(AgentDocsTest):
         self.write_index()
         self.assertEqual(self.problems(), [])
 
-    def test_ids_inside_words_and_paths_are_not_bare(self):
-        self.tree.write('src/a.py', f'X{ident(1)} UID-{ident(1)[2:]} a/path/{ident(1)} kD-1x\n')
+    def test_ids_inside_words_are_not_decision_ids(self):
+        self.tree.write('src/a.py', f'X{ident(1)} UID-{ident(1)[2:]} kD-1x\n')
         self.write_index()
         self.assertEqual(self.problems(), [])
+
+    def test_an_id_after_another_slash_is_not_qualified(self):
+        self.tree.write('src/a.py', f'# alpha/{ident(1)}/{ident(2)} and plans/alpha/{ident(1)}\n')
+        self.write_index()
+        self.assertEqual(self.problems(), [
+            f'src/a.py:1: bare decision ID {ident(2)} (in alpha): cite it as <initiative>/{ident(2)}',
+            f'src/a.py:1: bare decision ID {ident(1)} (in alpha, beta): cite it as <initiative>/{ident(1)}'])
+
+    def test_the_index_is_link_checked_though_its_folder_is_frozen(self):
+        self.tree.write('src/a.cpp', f'// alpha/{ident(2)}\n')
+        self.write_index()
+        self.tree.git('rm', '-q', '--cached', 'src/a.cpp')
+        self.assertEqual(self.tree.problems(decision_scan_exclude=self.EXCLUDE, frozen=['docs/decisions/*.md'],
+                                            not_frozen=[decisions.INDEX]), [
+            f'{decisions.INDEX}:{self.index_line("src/a.cpp")}: link target does not exist: ../../src/a.cpp',
+            f'{decisions.INDEX}: stale or missing: run `python tools/decisions.py` and commit the result'])
+
+    def index_line(self, text):
+        lines = (self.tree.root / decisions.INDEX).read_text(encoding='utf-8').splitlines()
+        return next(number for number, line in enumerate(lines, 1) if text in line)
 
     def test_a_stale_or_missing_index_is_reported(self):
         stale = f'{decisions.INDEX}: stale or missing: run `python tools/decisions.py` and commit the result'

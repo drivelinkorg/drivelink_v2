@@ -20,6 +20,11 @@ frozen:
   - 'plans/*/phase-*.md'
   - 'docs/decisions/*.md'
 
+# Generated beside the frozen logs, but link-checked: the decision index
+# (tools/decisions.py) links every log and every citing file.
+not_frozen:
+  - 'docs/decisions/README.md'
+
 # Component directories: each match of a pattern (at the pattern's own depth)
 # needs a README.md, unless it is exempt or pending (handbook/D-25).
 components:

@@ -9991,7 +9991,9 @@
           "text": "The F411 links over SPI2 on PB12–PB15 and I2C2 on PB10 (SCL) / PB3 (SDA), both ROM-bootloader buses (AN2606, verified in 9c/9d); I2C2 keeps TIM4's encoder pins (PB6/PB7) free. Both board builds reserve both buses' pins. TIM5 is the system µs clock (as the H723), so the F411's encoder timers are TIM1–TIM4.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            "firmware/platforms/stm32/i2c_v1_slave/src/units_f411.cpp"
+          ]
         },
         {
           "id": "aux_controller/D-5",
@@ -10079,7 +10081,6 @@
             "aux_controller/targets/stm32f411/boards/blackpill.hpp",
             "docs/bench.example.toml",
             "docs/bench.md",
-            "firmware/platforms/stm32/i2c_v1_slave/src/units_f411.cpp",
             "host/test/aux_hil_bench.py",
             "host/test/bench/inventory.py",
             "host/test/test_aux_hil_bench.py"
@@ -13564,6 +13565,7 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
+            "firmware/platforms/stm32/bus_master/CMakeLists.txt",
             "firmware/platforms/stm32/bus_master/README.md",
             "firmware/platforms/stm32/bus_master/src/spi.cpp",
             "firmware/platforms/stm32/i2c_v2/CMakeLists.txt",

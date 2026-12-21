@@ -144,7 +144,8 @@ class IndexTest(unittest.TestCase):
         self.tree.write('plans/alpha/decisions.md', log(f'| {ident(2)} | 2026-12-19 | Wire | Bump. Superseded by {ident(3)}. |',
                                                         f'| {ident(3)} | 2026-12-19 | Wire | Bump twice. |'))
         self.tree.write('plans/gamma/decisions.md', '# Decisions\n\nProse only.\n')
-        self.tree.write('docs/decisions/omega.md', log(f'| {ident(5)} | 2026-12-10 | Old | Frozen. |'))
+        self.tree.write('docs/decisions/omega.md', log(f'| {ident(5)} | 2026-12-10 | Old | Frozen, see [the plan](planning.md) '
+                                                       'and [#1](https://example.com/1). |'))
         self.tree.write('src/z.cpp', f'// {cite("alpha", 3)}\n')
         self.tree.write('src/a.cpp', f'// {cite("alpha", 3)} {cite("omega", 5)}\n')
 
@@ -175,6 +176,8 @@ class IndexTest(unittest.TestCase):
         self.assertIn(f'| {cite("alpha", 3)} | 2026-12-19 | Wire | Bump twice. | active '
                       '| [src/a.cpp](../../src/a.cpp), [src/z.cpp](../../src/z.cpp) |', text)
         self.assertIn('See [design](../../plans/beta/design.md#x).', text)
+        # A frozen log's relative links named files of its deleted folder: plain text now.
+        self.assertIn('Frozen, see the plan and [#1](https://example.com/1).', text)
         self.assertIn('No numbered decisions.', text)
 
     def test_output_is_stable_and_check_passes_when_current(self):
@@ -212,6 +215,12 @@ class IndexTest(unittest.TestCase):
             'superseded_by': [{'id': cite('alpha', 3), 'partial': False}], 'cited_by': []})
         self.assertEqual(alpha['rows'][1]['cited_by'], ['src/a.cpp', 'src/z.cpp'])
         self.assertEqual(data[3]['rows'][0]['cited_by'], ['src/a.cpp'])
+
+
+class RelativeTest(unittest.TestCase):
+    def test_paths_use_slashes_on_every_os(self):
+        self.assertEqual(decisions.relative('plans/a/decisions.md', 'docs/decisions'), '../../plans/a/decisions.md')
+        self.assertEqual(decisions.relative('docs/decisions/x.md', 'docs/decisions'), 'x.md')
 
 
 class RepoTest(unittest.TestCase):

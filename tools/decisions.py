@@ -29,7 +29,7 @@ Needs PyYAML.
 from __future__ import annotations
 
 import argparse
-import os
+import posixpath
 import re
 import sys
 from dataclasses import dataclass, field
@@ -50,7 +50,7 @@ ISO_DATES = re.compile(r'\d{4}-\d{2}-\d{2}(?: and \d{4}-\d{2}-\d{2})*')
 SUPERSEDED = re.compile(r'superseded( in part| partly)? by (D-\d+[a-z]?(?:(?:,\s*|,?\s+and\s+)D-\d+[a-z]?)*)',
                         re.IGNORECASE)
 PARTLY = re.compile(r'\b(in part|in the part|partly)\b', re.IGNORECASE)
-INLINE_LINK = re.compile(r'(\[[^\]]*\]\()([^)\s]+)(\))')
+INLINE_LINK = re.compile(r'(\[([^\]]*)\]\()([^)\s]+)(\))')
 SCHEME = re.compile(r'^[a-zA-Z][a-zA-Z0-9+.-]*:|^#')
 
 
@@ -221,20 +221,27 @@ def citations(root: Path = ROOT, repo=None, config=None) -> dict:
 # --- The index ----------------------------------------------------------------
 
 def relative(path: str, start: str) -> str:
-    return PurePosixPath(os.path.relpath(path, start)).as_posix()
+    """A repository path relative to a repository folder, with '/' on every OS."""
+    return posixpath.relpath('/' + path, '/' + start)
 
 
-def rebase_links(text: str, log_path: str) -> str:
-    """The text with relative link targets rewritten from the log's folder to the index's."""
-    log_dir = PurePosixPath(log_path).parent.as_posix()
+def rebase_links(text: str, log: Log) -> str:
+    """The row text with its relative links rewritten from the log's folder to the index's.
+
+    A frozen log's relative links named files of its deleted plans/ folder, so they
+    become their plain text.
+    """
+    log_dir = PurePosixPath(log.path).parent.as_posix()
 
     def rebase(match):
-        target = match.group(2)
+        target = match.group(3)
         if SCHEME.match(target):
             return match.group(0)
+        if log.frozen:
+            return match.group(2)
         path, sep, anchor = target.partition('#')
-        moved = relative(os.path.normpath(f'{log_dir}/{path}').replace(os.sep, '/'), INDEX_DIR)
-        return f'{match.group(1)}{moved}{sep}{anchor}{match.group(3)}'
+        moved = relative(posixpath.normpath(f'{log_dir}/{path}'), INDEX_DIR)
+        return f'{match.group(1)}{moved}{sep}{anchor}{match.group(4)}'
 
     return INLINE_LINK.sub(rebase, text)
 
@@ -265,7 +272,7 @@ def index_markdown(logs: dict, cited: dict) -> str:
         out += ['| Id | Date | Area | Decision | Status | Cited by |', '|---|---|---|---|---|---|']
         for row in log.rows:
             files = ', '.join(f'[{path}]({relative(path, INDEX_DIR)})' for path in cited.get(row.qualified, []))
-            out.append(f'| {row.qualified} | {row.date} | {row.area} | {rebase_links(row.text, log.path)} '
+            out.append(f'| {row.qualified} | {row.date} | {row.area} | {rebase_links(row.text, log)} '
                        f'| {row.status} | {files} |')
         out.append('')
     return '\n'.join(out)

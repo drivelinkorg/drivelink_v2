@@ -164,7 +164,8 @@ differs on `arm64`. The changed `guide` check runs once on Windows.
   by `tools/guide.py prepare`. `decisions`: one entry per log
   (`initiative`, `path`, `frozen`, `rows`); each row has `id` (qualified),
   `date`, `area`, `text` (the log's Markdown; relative links are relative
-  to `path`), `status` (`active`, `superseded`, `partly superseded`),
+  to `path`, and a frozen log's name files of its deleted `plans/` folder,
+  so render those as plain text, as the index does), `status` (`active`, `superseded`, `partly superseded`),
   `superseded_by` (`[{id, partial}]`) and `cited_by` (repository paths).
   `initiatives`: one entry per `plans/<name>/` (`name`, `title`, `state`,
   `base`, `phases`); each phase has `id`, `scope`, `depends`,

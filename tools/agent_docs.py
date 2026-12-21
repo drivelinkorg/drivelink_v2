@@ -16,15 +16,17 @@ The check reports, as `path:line: problem`:
   pending, and a stale exempt or pending entry;
 - an agent doc that the index (docs/README.md) neither links nor covers with a
   linked folder;
-- a bare decision ID (`D-<n>`) in any tracked text file outside the scan
+- a decision ID (`D-<n>`) not cited as `<initiative>/D-<n>` (bare, or after
+  another `/`) in any tracked text file outside the scan
   exclusions (`decision_scan_exclude`: plans/, vendored libraries, the guide's
   human content and the decision logs), a qualified ID
   (`<initiative>/D-<n>`) whose log or row does not exist, and a stale decision
   index docs/decisions/README.md (tools/decisions.py; handbook/D-20,
   handbook/D-30, handbook/D-31).
 
-Frozen records (plans/*/handoffs.md, plans/*/phase-*.md, docs/decisions/) keep
-their links as written and are not link-checked. Files come from
+Frozen records (plans/*/handoffs.md, plans/*/phase-*.md, docs/decisions/
+except its generated index README.md) keep their links as written and are
+not link-checked. Files come from
 `git ls-files`, so case and symlinks behave the same on every OS.
 
 Usage:
@@ -60,7 +62,8 @@ AUTOLINK = re.compile(r'<(https?://[^>\s]+)>')
 BARE_URL = re.compile(r'(?<![(<\w])(https?://[^\s)>\]"\'`]+)')
 HEADING = re.compile(r'^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$')
 HTML_ANCHOR = re.compile(r'<a\s[^>]*\b(?:id|name)="([^"]+)"', re.IGNORECASE)
-BARE_ID = re.compile(r'(?<![A-Za-z0-9_/-])D-\d+[a-z]?\b')
+# Any decision ID not inside a word; one that is not the ID of a qualified citation is reported.
+BARE_ID = re.compile(r'(?<![A-Za-z0-9_-])D-\d+[a-z]?\b')
 LINE_ANCHOR = re.compile(r'^L\d+(-L\d+)?$')
 SCHEME = re.compile(r'^[a-zA-Z][a-zA-Z0-9+.-]*:')
 MAIN_LINK = re.compile(re.escape(REPO_URL) + r'(?:blob|tree)/main/([^?#]*)(?:#(.*))?$')
@@ -293,7 +296,7 @@ class Checker:
 
     def check_links(self):
         for doc in self.docs:
-            if matches(doc, self.config['frozen']):
+            if matches(doc, self.config['frozen']) and not matches(doc, self.config.get('not_frozen', [])):
                 continue
             for line, target in links(self.repo.text(doc)):
                 main = MAIN_LINK.match(target)
@@ -386,7 +389,10 @@ class Checker:
         cited = {}
         for path, text in decisions.scan_files(self.repo, self.config):
             for number, line in enumerate(text.splitlines(), 1):
+                qualified = {m.start(2) for m in decisions.QUALIFIED.finditer(line)}
                 for match in BARE_ID.finditer(line):
+                    if match.start() in qualified:
+                        continue
                     ident = match.group(0)
                     found = logs_with.get(ident)
                     where = f'in {", ".join(found)}' if found else 'in no log'
