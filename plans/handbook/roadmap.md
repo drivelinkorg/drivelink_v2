@@ -87,6 +87,8 @@ many files).
 firmware and host files, so their build checks run as selected; no
 behaviour change, no bench.
 
+**Plan:** [phase-e2.md](phase-e2.md).
+
 ---
 
 ## E3 — Generated settings and platform references (implementation)
@@ -391,3 +393,9 @@ zip served and checked; the marker moved; the completion criteria (design
 **Depends on:** E1–E8.
 
 **Gate:** the `guide` check; run with `/guide`.
+
+**Notes from earlier phases:**
+- E2: the bare-ID rule does not scan the guide's human content (D-28,
+  D-30). One bare decision ID sits in `guide/src/components/diagrams/`
+  (found by count, not read); qualify it, and any other in the guide's
+  pages, against the index `docs/decisions/README.md`.
