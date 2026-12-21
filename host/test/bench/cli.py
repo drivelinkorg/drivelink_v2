@@ -10,6 +10,8 @@ from .inventory import PortUnavailable
 
 DEFAULT_TIMEOUT = 30
 TRANSCRIPT_LIMIT = 8 * 1024 * 1024
+# Beside the transcript: one line per failed SAVE (issue 319).
+SAVE_FAILURES = 'save-failures.jsonl'
 
 
 def record_cli(destination, argv, **result):
@@ -69,6 +71,8 @@ class Device:
             result = subprocess.run(argv, capture_output=True, encoding='utf-8', env=self.env,
                                     timeout=DEFAULT_TIMEOUT if timeout is None else timeout)
             record_cli(self.transcript, argv, code=result.returncode, stdout=result.stdout, stderr=result.stderr)
+            if command and command[0] == 'save' and result.returncode != 0:
+                self._record_save_failure(command, result)
             return result
         except subprocess.TimeoutExpired as error:
             record_cli(self.transcript, argv, error='timeout; outcome unknown')
@@ -79,6 +83,30 @@ class Device:
         except UnicodeDecodeError as error:
             record_cli(self.transcript, argv, error='invalid UTF-8')
             raise CliError(command, None, None, '', 'invalid UTF-8 from CLI') from error
+
+    def _record_save_failure(self, command, result):
+        """Keep a failed SAVE's diag before anything reboots or recovers the board.
+
+        The CLI envelope's "diag" holds the records the device sent while SAVE ran
+        (core.NvsWriteFailed with its error, namespace and operation); diag-info
+        and diag-entries add the uptime and counts that a reboot would reset.
+        """
+        destination = self.transcript or os.environ.get('DRIVELINK_HIL_CLI_LOG')
+        if not destination:
+            return
+        entry = {'time': time.time(), 'argv': self.argv(*command), 'code': result.returncode,
+                 'stdout': result.stdout[-8192:], 'stderr': result.stderr[-1000:]}
+        for query in ('diag-info', 'diag-entries'):
+            argv = self.argv(query)
+            try:
+                reply = subprocess.run(argv, capture_output=True, encoding='utf-8', env=self.env,
+                                       timeout=DEFAULT_TIMEOUT)
+                record_cli(self.transcript, argv, code=reply.returncode, stdout=reply.stdout, stderr=reply.stderr)
+                entry[query] = json.loads(reply.stdout)
+            except (subprocess.TimeoutExpired, UnicodeDecodeError, json.JSONDecodeError) as error:
+                entry[query] = {'error': f'{type(error).__name__}: {error}'}
+        with Path(destination).with_name(SAVE_FAILURES).open('a', encoding='utf-8') as log:
+            log.write(json.dumps(entry) + '\n')
 
     def _envelope(self, command, result, output, accepted):
         try:

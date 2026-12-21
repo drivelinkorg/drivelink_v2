@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "stm32_nor/w25q64.hpp"
+#include "stm32_nor/error_code.hpp"
 #include "stm32_nor/partition.hpp"
 
 #include <algorithm>
@@ -312,4 +313,28 @@ TEST_CASE("An identity change prevents treating an all-ones scan as blank")
     transport.id.fill(0xff);
     CHECK(nor.verifyIdentity() == Result::VerifyFailed);
     CHECK_FALSE(nor.ready());
+}
+
+TEST_CASE("A NOR error code names the operation and result below littlefs's errors")
+{
+    // A probe keeps the -100 - result that kvInit() has always reported.
+    CHECK(errorCode(Operation::Probe, Result::Timeout) == -105);
+    CHECK(errorCode(Operation::Read, Result::Io) == -120);
+    CHECK(errorCode(Operation::Program, Result::Timeout) == -137);
+    CHECK(errorCode(Operation::Erase, Result::VerifyFailed) == -155);
+    CHECK(errorCode(Operation::Verify, Result::VerifyFailed) == -171);
+    // Distinct for every pair, and every one is below LFS_ERR_CORRUPT (-84).
+    std::vector<int32_t> seen;
+    for (uint8_t op = 0; op <= static_cast<uint8_t>(Operation::Verify); ++op) {
+        for (uint8_t r = 1; r <= static_cast<uint8_t>(Result::VerifyFailed); ++r) {
+            const auto code = errorCode(static_cast<Operation>(op), static_cast<Result>(r));
+            CHECK(code < -84);
+            CHECK(isErrorCode(code));
+            CHECK(std::find(seen.begin(), seen.end(), code) == seen.end());
+            seen.push_back(code);
+        }
+    }
+    CHECK_FALSE(isErrorCode(-5));
+    CHECK_FALSE(isErrorCode(-84));
+    CHECK_FALSE(isErrorCode(-172));
 }

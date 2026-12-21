@@ -35,7 +35,15 @@ the latest nonzero elapsed count consumed by the calling task or the deadline
 of the currently executing service callback.
 
 KV mounts littlefs over the board's OCTOSPI1 NOR partition. Flash calls
-belong on setup or configuration paths. The loader starts IWDG1, and the
+belong on setup or configuration paths. A KV call that fails after a NOR
+operation failed returns that operation's `stm32_nor::errorCode()`,
+`-(100 + 16 * operation + result)` with operation 0 probe, 1 read,
+2 program, 3 erase and 4 verify and the `stm32_nor::Result` value, in place
+of littlefs's `LFS_ERR_IO`. These lie below littlefs's errors, map to the
+`io` error category, and reach the host as the `esp_err` of
+`core.NvsWriteFailed` and `core.NvsInitFailed`. After one, littlefs refuses
+further I/O until the next remount (a reboot), so later calls return
+`LFS_ERR_IO` (-5) without touching the NOR (issue 319). The loader starts IWDG1, and the
 app's watchdog task feeds it (`stm32_iwdg::feed()`, `iwdg/`) every 100 ms while supervised tasks make
 progress. It validates TIM5 advancement against the independent FreeRTOS tick.
 Expiration is terminal until reset, including when a participant unregisters

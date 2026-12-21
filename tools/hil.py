@@ -467,7 +467,7 @@ def attempt_result(directory, batch, row, session, deferred):
         verdict = 'error'
     metrics = {}
     files = [(batch / name).relative_to(directory).as_posix()
-             for name in ('junit.xml', 'pytest.log', 'cli.jsonl') if (batch / name).is_file()]
+             for name in ('junit.xml', 'pytest.log', 'cli.jsonl', 'save-failures.jsonl') if (batch / name).is_file()]
     for record in batch.glob('*/evidence.json'):
         evidence = read_json(record)
         if evidence['nodeid'] != node:
