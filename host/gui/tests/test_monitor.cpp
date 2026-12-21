@@ -72,7 +72,7 @@ class MonitorTests : public QObject {
     Q_OBJECT
 private slots:
     // The rules the live group and Monitor's groups share
-    // (connection_internal.hpp, D-39): Busy/Withdrawn, and only it, is sent
+    // (connection_internal.hpp, code_duplication/D-39): Busy/Withdrawn, and only it, is sent
     // again at most twice, never once the connection retired; a slot is ours
     // only while LIST shows exactly what we configured; records are the same
     // only in kind, boot, slot, epoch and refs.

@@ -1,6 +1,6 @@
 #pragma once
 
-// The F411 aux's SPI transport (design §5.7, D-17): the runtime's Transport
+// The F411 aux's SPI transport (design §5.7, aux_controller/D-17): the runtime's Transport
 // over the platform's SPI v1 slave (firmware/platforms/stm32/spi_v1_slave/)
 // on SPI2 with DMA1 streams 3 (RX) and 4 (TX).
 //

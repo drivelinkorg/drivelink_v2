@@ -117,7 +117,7 @@ SECTIONS
   } >SRAM
 
   /* Kept across NRST, IWDG and software resets: the startup code clears
-     only .bss (the aux's last session id, D-13). Past the 12 KB the ROM
+     only .bss (the aux's last session id, aux_controller/D-13). Past the 12 KB the ROM
      bootloader uses from 0x20000000 (AN2606). */
   .noinit (NOLOAD) :
   {

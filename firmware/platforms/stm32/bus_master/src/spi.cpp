@@ -1,5 +1,5 @@
 // bus_master::SpiMaster on the STM32 H7 SPI DMA driver (stm32_spi). The DMA
-// buffers come from a static pool in .dma_bss (D-46), sized for two open
+// buffers come from a static pool in .dma_bss (multi_controller/D-46), sized for two open
 // masters of four slots; the slot records are the only heap use.
 
 #include "bus_master/spi.hpp"
@@ -62,7 +62,7 @@ core_os::Err SpiMaster::open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t m
         return stm32_bus::kErrBusy;
     }
     // The unit is the SPI peripheral number (hwcaps). SPI6 has no table
-    // entry (BDMA, D-164), so it is refused here and by the checker.
+    // entry (BDMA, multi_controller/D-164), so it is refused here and by the checker.
     if (slots > kSlots || stm32_spi::findUnit(unit) == nullptr) {
         return stm32_bus::kErrInvalidArg;
     }

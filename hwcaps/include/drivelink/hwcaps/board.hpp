@@ -40,7 +40,7 @@ struct DefaultParam {
     uint32_t value = 0;
 };
 
-/// One instance of a main board's factory layout (D-89). The ids are the
+/// One instance of a main board's factory layout (multi_controller/D-89). The ids are the
 /// protocol's (type ids, item ids; hwcaps has no protocol dependency); params
 /// not listed keep their descriptor defaults.
 struct DefaultInstance {
@@ -59,7 +59,7 @@ struct Board {
     const Mcu *mcu = nullptr;
     LinkTransport link_transport = LinkTransport::None; ///< the default (factory) host link
     /// The factory UART link pins: the default link's on a UART board, the
-    /// UART option's on a USB board (D-169); kNoPin where it offers no UART link.
+    /// UART option's on a USB board (multi_controller/D-169); kNoPin where it offers no UART link.
     uint8_t link_tx_pin = kNoPin;
     uint8_t link_rx_pin = kNoPin;
     uint8_t led_pin = kNoPin;
@@ -89,7 +89,7 @@ const char *pinLabel(const Board &board, uint8_t code) noexcept;
 bool isModulePinAllowed(const Board &board, uint8_t code, uint8_t closed_groups = pin_group::kAll) noexcept;
 
 /// True if the board offers a UART host link: as its default link, or as an
-/// option a saved link setting can switch to (D-169).
+/// option a saved link setting can switch to (multi_controller/D-169).
 inline bool offersUartLink(const Board &board) noexcept { return board.link_tx_pin != kNoPin; }
 
 /// True if `transport` can carry the board's host link: its default, or UART

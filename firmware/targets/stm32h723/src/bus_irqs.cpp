@@ -20,7 +20,7 @@ void I2C4_ER_IRQHandler() { stm32_i2c::errorIrq(4); }
 void I2C5_EV_IRQHandler() { stm32_i2c::eventIrq(5); }
 void I2C5_ER_IRQHandler() { stm32_i2c::errorIrq(5); }
 
-// SPI6 sits on BDMA and is refused (D-164), so it keeps the default handler.
+// SPI6 sits on BDMA and is refused (multi_controller/D-164), so it keeps the default handler.
 void SPI1_IRQHandler() { stm32_spi::spiIrq(1); }
 void SPI2_IRQHandler() { stm32_spi::spiIrq(2); }
 void SPI3_IRQHandler() { stm32_spi::spiIrq(3); }

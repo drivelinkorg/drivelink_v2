@@ -1,7 +1,7 @@
 # WeAct MiniSTM32H723 (STM32H723VGT6), checked against WeAct's schematic
 # "STM32H7XX Board V1.2" (WeActStudio/MiniSTM32H7xx). The host link is the
 # MCU's own USB on the USB-C socket; VBUS reaches no MCU pin. Its UART
-# option (D-169, D-171) is USART3 on PD8/PD9, free header pins that stay
+# option (multi_controller/D-169, multi_controller/D-171) is USART3 on PD8/PD9, free header pins that stay
 # module pins until a saved link setting makes UART the link.
 #
 # Reserved: the soldered parts (crystals, both W25Q64 flashes, the LED and
@@ -24,7 +24,7 @@ led: {pin: PE3, active: high}
 
 reserved_units:
   - {peripheral: timer, unit: 5, label: system_timer}
-  # SPI6 is served by BDMA, which the bus driver does not drive (D-164).
+  # SPI6 is served by BDMA, which the bus driver does not drive (multi_controller/D-164).
   - {peripheral: spi, unit: 6, label: spi6_bdma}
 
 external_flash:
@@ -89,7 +89,7 @@ pins:
   PB9: {flags: [board_used], label: CAM_SDA}
   PA7: {flags: [board_used], label: DCMI_PWDN (SB1)}
 
-# The factory layout (D-89, D-117): the S3's two loops on the single core,
+# The factory layout (multi_controller/D-89, multi_controller/D-117): the S3's two loops on the single core,
 # loops only. The H723 registers the pinless types (the four mocks and
 # controller.cascade_pid, M7c) and, since M10a, actuator.pwm_dir,
 # feedback.quadrature and actuator.servo_pwm; a saved layout adds them.

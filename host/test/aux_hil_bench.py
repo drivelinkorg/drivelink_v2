@@ -33,20 +33,20 @@ TRANSPORTS = {
 }
 # The S3 defaults; an H723 main (M11) takes all three from the bench inventory.
 S3_ENDPOINT, S3_DEVICE_ID, S3_AUX_CONSOLE = 'serial://COM3', '1cdbd446ff38', 'COM5'
-# The H723 main (M11, D-166): SPI2 at 10 MHz on the 1 kHz loop; I2C1 at 400 kHz on the 100 Hz
+# The H723 main (M11, multi_controller/D-166): SPI2 at 10 MHz on the 1 kHz loop; I2C1 at 400 kHz on the 100 Hz
 # loop, or at 100 kHz on the 50 Hz loop with the aux image built for 100 kHz.
 H723_SPI_HZ = 10_000_000
 H723_I2C_RATES = {400_000: 100, 100_000: 50}
 H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss', 'request-cut', 'watchdog',
                         'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair', 'closed-loop', 'motor'})
-# The aux's motor PWM and DIR and its encoder A/B (D-10, Phase 9b), wired to H723 pins declared in
+# The aux's motor PWM and DIR and its encoder A/B (aux_controller/D-10, Phase 9b), wired to H723 pins declared in
 # `[boards.aux.motor_roles]`; the H723 never drives them. closed-loop and motor are refused until declared.
 H723_MOTOR_WIRING = (('motor_pwm', 'GPIO1 PWM'), ('motor_dir', 'GPIO2 DIR'),
                      ('encoder_a', 'GPIO6 encoder A'), ('encoder_b', 'GPIO7 encoder B'))
 H723_MOTOR_CASES = frozenset({'closed-loop', 'motor'})
 H723_WIRING = (('aux_cs0', 'GPIO10 CS'), ('aux_mosi', 'GPIO11 MOSI'), ('aux_sclk', 'GPIO12 SCLK'),
                ('aux_miso', 'GPIO13 MISO'), ('aux_sda', 'GPIO4 SDA'), ('aux_scl', 'GPIO5 SCL'), ('aux_nrst', 'EN'))
-# The F411 aux (aux_controller 9c, D-12): the H723's SPI2 harness and PD10 moved from the S3 to these pins, and the
+# The F411 aux (aux_controller 9c, aux_controller/D-12): the H723's SPI2 harness and PD10 moved from the S3 to these pins, and the
 # motor roles to PA6 (TIM3 CH1), PA5, PB6/PB7 (TIM4 CH1/CH2). On I2C (9d) the H723's I2C1 lines also reach its
 # I2C2, beside the S3 aux.
 F411_WIRING = (('aux_cs0', 'PB12 NSS'), ('aux_sclk', 'PB13 SCK'), ('aux_miso', 'PB14 MISO'),
@@ -71,7 +71,7 @@ F411_CONSOLE_RETURN_S = 10
 F411_CLEAN_COUNTERS = ('not_armed', 'rx_overrun', 'dma_err', 'spi_err')
 F411_I2C_CLEAN_COUNTERS = ('partial', 'rx_overflow', 'rx_overrun', 'bus_release', 'berr', 'arlo', 'ovr',
                            'start_fallback')
-# The S3 aux's I2C driver counters that stay put while it shares a clean bus with the F411 (9d pair, D-22).
+# The S3 aux's I2C driver counters that stay put while it shares a clean bus with the F411 (9d pair, aux_controller/D-22).
 S3_I2C_CLEAN_COUNTERS = ('start_fallback', 'timeout_reloads', 'busy_timeouts', 'leftover', 'tx_empty',
                          'rx_overflow')
 # The `aux boot` line's fields (the F411's console, aux_controller 9d: the I2C images add i2c_hz).
@@ -282,7 +282,7 @@ def parse_boot_line(raw):
 
 def check_f411_boot(args, report):
     """The F411's boot line (sent when its console opens with DTR) names the image the run expects: I2C, the
-    node the run uses and the clock of --i2c-hz (aux_controller 9d, D-20)."""
+    node the run uses and the clock of --i2c-hz (aux_controller 9d, aux_controller/D-20)."""
     boot = parse_boot_line(aux_capture(args, seconds=4, path=args.out / 'aux-boot.log', dtr=True))
     report['aux_boot'] = boot
     require(boot['transport'] == 'i2c' and boot['i2c_hz'] == args.i2c_hz,
@@ -395,7 +395,7 @@ def modules(transport, case):
         return [(TRANSPORTS[transport][0], 'hil_bus'), (LINK, 'hil_node'), (AUX_PID, 'hil_closed')]
     result = [(TRANSPORTS[transport][0], 'hil_bus'), (LINK, 'hil_node'), (SERVO, 'hil_servo')]
     if case == 'pair':
-        # The S3 aux at its own address on the same bus, with its servo on its own unwired pin (D-22).
+        # The S3 aux at its own address on the same bus, with its servo on its own unwired pin (aux_controller/D-22).
         return [*result, (LINK, 'hil_peer'), (SERVO, 'hil_peer_servo')]
     if transport == 'spi':
         result += [(MOTOR, 'hil_motor'), (ENCODER, 'hil_encoder'), (PID, 'hil_pid')]
@@ -824,7 +824,7 @@ class Bench:
                 'expected only the absent node to be down')
         require(start_loop[1] == end_loop[1], 'absent peer caused a loop overrun during the reply window')
         if getattr(self.args, 'skip_malformed', False):
-            self.report['peer']['malformed'] = 'skipped'  # deferred to Phase 12's fixture on the F411 (D-21)
+            self.report['peer']['malformed'] = 'skipped'  # deferred to Phase 12's fixture on the F411 (aux_controller/D-21)
             return
         malformed_before = self.count('hil_node', 10) + self.count('hil_node', 11)
         path = self.args.out / 'events.ndjson'
@@ -844,7 +844,7 @@ class Bench:
 
     def pair_window(self, cycles, overruns=True):
         """Both nodes over `cycles` exchanges each (pair): no lost cycles or non-cyclic state on either, and each
-        reply age sampled on the way (the second address's exchange starts later, D-22)."""
+        reply age sampled on the way (the second address's exchange starts later, aux_controller/D-22)."""
         before, peer_before = self.cycle(), self.cycle(peer=True)
         start_loop = self.loop_stats()
         noncyclic, ages = set(), []
@@ -875,7 +875,7 @@ class Bench:
                 for label in ('hil_node', 'hil_peer')}
 
     def pair(self):
-        """Two aux on one bus (aux_controller 9d, D-22): the F411 at --node with the main's reset line, the S3 at
+        """Two aux on one bus (aux_controller 9d, aux_controller/D-22): the F411 at --node with the main's reset line, the S3 at
         peer_node with none, each with a servo on its own unwired pin; sub-checks 1-5 of the plan's step 4."""
         args = self.args
         result = self.report['pair'] = {}
@@ -1034,7 +1034,7 @@ def measure_waveform(args, report):
         if spi:
             off, enable, lag, *rearm = spi
             # The S3 counts a reply it could not recall (one exchange late); the F411 swaps a newer reply in
-            # between exchanges (D-17), so its driver line has no such counter.
+            # between exchanges (aux_controller/D-17), so its driver line has no such counter.
             old = report['aux_before']['driver'][-1].get('stale_reply', 0)
             new = report['aux_stats']['driver'][-1].get('stale_reply', 0)
             require(0 < off <= limit + 1100 and 0 < enable <= limit + 1100 and lag in (0, 1) and 0 <= new - old <= 1,
@@ -1123,7 +1123,7 @@ def verify_wiring(args, report):
 
 
 def confirm_closed_pins(args, report):
-    """After the layout is restored the aux has closed its channels: their pins read low (pull-down, D-11)."""
+    """After the layout is restored the aux has closed its channels: their pins read low (pull-down, aux_controller/D-11)."""
     pins = ', '.join(f'{h723_pins.name(args.h723_motor_pins[role])} (aux {aux.split()[0]})'
                      for role, aux in aux_wiring(args)[1])
     checkpoint(f'With the channels closed, confirm with a meter that {pins} read low')
@@ -1281,7 +1281,7 @@ def parse_args(argv=None):
     parser.add_argument('--case', choices=CASES)
     parser.add_argument('--node', type=lambda text: int(text, 0))
     parser.add_argument('--skip-malformed', action='store_true',
-                        help='peer: leave out the malformed-reply part (deferred on the F411 to Phase 12, D-21)')
+                        help='peer: leave out the malformed-reply part (deferred on the F411 to Phase 12, aux_controller/D-21)')
     parser.add_argument('--servo-mode', choices=('hold_park', 'stop_pwm'), default='hold_park')
     parser.add_argument('--motor-settings', type=Path)
     parser.add_argument('--baseline', type=Path, help='device-complete HELLO capture for reset or reject timing')

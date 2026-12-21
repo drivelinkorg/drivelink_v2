@@ -191,7 +191,7 @@ void Slave::commitReply(size_t length)
         return;
     }
     // The exchange's end re-armed before the task built this reply (the
-    // reply to that exchange), so swap it in now (D-17): the same reset and
+    // reply to that exchange), so swap it in now (aux_controller/D-17): the same reset and
     // arm as at a rising edge, while nothing is clocked. An edge whose
     // interrupt hasn't run yet, or bytes already clocked, leave it to that
     // rise, which arms this newest reply.

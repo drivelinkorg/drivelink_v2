@@ -58,7 +58,7 @@ struct CoreLink::Impl {
     }
     void run() {
         // A command from a closed connection executes nothing and has no reply
-        // (D-114): handle() returns 0 for it.
+        // (multi_controller/D-114): handle() returns 0 for it.
         const auto n=queue.receive(&frame)
             ? service.handle({frame.payload.data(), frame.header.len},reply,
                              ConnectionGuard{&Impl::connectionOpen, &uart, frame.header.connection})

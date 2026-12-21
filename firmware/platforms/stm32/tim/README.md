@@ -1,7 +1,7 @@
 # STM32 TIM driver
 
 `stm32_tim` runs STM32 general-purpose and advanced timers (the TIM v2 IP
-shared by the F4, G4 and H7, D-6) as PWM output channels and quadrature
+shared by the F4, G4 and H7, multi_controller/D-6) as PWM output channels and quadrature
 encoder counters. The caller names the timer, the channel and the pin's
 alternate function, normally from `hwcaps` (`findAltFunc`). The driver never
 picks a unit itself.
@@ -15,8 +15,8 @@ picks a unit itself.
     steps.
   - `dutyToCompare()` and `scaleTicks()` turn a duty or servo ticks into a
     compare value.
-  - `inputFilterFor()` picks the encoder input filter (D-156).
-  - `CountExtender` extends a 16-bit count (D-157).
+  - `inputFilterFor()` picks the encoder input filter (multi_controller/D-156).
+  - `CountExtender` extends a 16-bit count (multi_controller/D-157).
 - `timer` (`include/stm32_tim/timer.hpp`) holds `PwmChannel` and
   `EncoderCounter`, plus the claims on each timer.
 - The unit table (`src/tim_units_<line>.cpp`) lists the MCU line's timers:
@@ -29,7 +29,7 @@ picks a unit itself.
   it. The table also checks the driver's register bit names
   (`priv_include/stm32_tim/tim_regs.hpp`) against CMSIS.
 
-## Sharing and the force (D-67)
+## Sharing and the force (multi_controller/D-67)
 
 - PWM channels of one timer share it at one frequency. A channel asking for
   another frequency, a channel already taken, or a timer an encoder owns is
@@ -37,7 +37,7 @@ picks a unit itself.
   gates its clock.
 - An encoder owns its timer.
 - `reserve()` keeps a timer from every `open()`. The H723 reserves TIM5, the
-  system clock (D-110).
+  system clock (multi_controller/D-110).
 - A channel opens forced low: OCxM is set to "force inactive" before the
   channel and the pin are enabled. So the pin goes from high-Z to low.
 - `forceLow()` and `releaseForce()` change OCxM through a CCMRx
@@ -50,7 +50,7 @@ picks a unit itself.
 - OCxM is never preloaded. CR2.CCPC stays 0, its reset value, and RM0468
   TIMx_CR2 says that with CCPC = 0, CCxE, CCxNE and OCxM aren't preloaded.
 - Advanced timers (TIM1/8/15/16/17) get BDTR.MOE once, when the timer
-  starts, with break inputs off and OSSR/OSSI 0 (D-158). MOE is never used as
+  starts, with break inputs off and OSSR/OSSI 0 (multi_controller/D-158). MOE is never used as
   a force. Complementary outputs (CHxN) aren't supported.
 
 ## Encoders
@@ -63,13 +63,13 @@ CH2, `swapped` negates the count.
   itself as a plain counter, and only then starts encoder mode at 0. A pin
   rising to its pull-up after the start would count.
 
-- **Input filter (D-156).** `glitch_ns` picks the shortest filter (ICxF with
+- **Input filter (multi_controller/D-156).** `glitch_ns` picks the shortest filter (ICxF with
   CR1.CKD) that always rejects pulses shorter than that. A filter of N samples
   passes a transition after N equal samples, so it only guarantees N − 1
   sample periods; `filter().applied_ns` reports that. Above the longest
   filter's 3.73 µs at 240 MHz, the longest is used and `filter().capped` is
   set. The encoder still opens.
-- **Count width (D-157).** On 16-bit timers `read()` extends the count by the
+- **Count width (multi_controller/D-157).** On 16-bit timers `read()` extends the count by the
   signed difference since the previous read. That holds while fewer than
   32,768 counts pass between reads. 32-bit timers (TIM2) read the count
   directly.

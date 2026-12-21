@@ -7,7 +7,7 @@
 
 #include "stm32_usart/ring.hpp"
 
-/// STM32 USART byte driver with its FIFOs and interrupts, no DMA (D-172).
+/// STM32 USART byte driver with its FIFOs and interrupts, no DMA (multi_controller/D-172).
 /// One `Usart` owns one unit, 8N1 at 16x oversampling.
 ///
 /// - RX: the RXFIFO threshold (half, 8 bytes) and the receiver timeout (two

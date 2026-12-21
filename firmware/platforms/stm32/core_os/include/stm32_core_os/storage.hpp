@@ -5,7 +5,7 @@
 
 namespace stm32_core_os {
 
-/// The NOR regions the loader's update engine shares with the app (D-108):
+/// The NOR regions the loader's update engine shares with the app (multi_controller/D-108):
 /// the staging slot and the boot-state journal. `previous` and the KV store
 /// are outside it.
 fw_update::StoreLayout updateLayout();

@@ -6,7 +6,7 @@
 namespace drivelink::protocol {
 
 // Task kinds on the wire. Loop rows carry their loop id; every other kind is
-// a fixed task, reported at most once (D-115). Kinds are appended, never
+// a fixed task, reported at most once (multi_controller/D-115). Kinds are appended, never
 // renumbered.
 enum class TaskKind : uint8_t { Main, LinkRx, LinkTx, Diag, Timer, Config, Loop, UsbService, Watchdog };
 inline constexpr uint8_t kTaskKindCount = static_cast<uint8_t>(TaskKind::Watchdog) + 1;
@@ -70,7 +70,7 @@ inline bool readTaskStats(wire::Reader &r, TaskStats &row)
     return r.ok() && isKnownTask(row.kind) && ((row.kind == TaskKind::Loop) == (row.loop != 255));
 }
 
-/// The heap block after GET_TASK_STATS's rows (D-123), in bytes. All zero
+/// The heap block after GET_TASK_STATS's rows (multi_controller/D-123), in bytes. All zero
 /// where the platform does not report them (S3, native).
 struct HeapStats {
     uint32_t free = 0;

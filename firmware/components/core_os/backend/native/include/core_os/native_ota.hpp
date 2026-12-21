@@ -14,6 +14,6 @@ void failOtaOperation(Ota &ota, const char *operation);
 void rebootOta(Ota &ota);
 // What otaImageUnconfirmed() answers at least until it is called with false.
 void setOtaImageUnconfirmed(bool unconfirmed);
-// Model a backend without an update slot: info() reports capacity 0 (D-121).
+// Model a backend without an update slot: info() reports capacity 0 (multi_controller/D-121).
 void setOtaUnsupported(bool unsupported);
 }

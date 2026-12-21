@@ -7,7 +7,7 @@
 namespace drivelink {
 namespace detail { struct ConfigClientAccess; }
 // GET_TASK_STATS: fixed and loop tasks' free stack, then the task heap
-// (D-123; all zero where the device does not report it).
+// (multi_controller/D-123; all zero where the device does not report it).
 struct TaskStatsReport {
     std::vector<protocol::TaskStats> tasks;
     protocol::HeapStats heap;

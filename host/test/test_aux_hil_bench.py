@@ -216,7 +216,7 @@ class H723ArgsTest(H723Inventory):
 
 
 class F411AuxTest(H723Inventory):
-    """The F411 aux on the H723's SPI2 harness (aux_controller 9c, D-12)."""
+    """The F411 aux on the H723's SPI2 harness (aux_controller 9c, aux_controller/D-12)."""
 
     def setUp(self):
         super().setUp()
@@ -236,7 +236,7 @@ class F411AuxTest(H723Inventory):
         self.assertEqual(args.aux_spec.usb_serial, '0123456789ABCDEF89ABCDEF')
         self.assertEqual(args.aux_spec.usb_id, (0x1209, 0x000F))
         self.assertEqual(self.parse('--case', 'bare').aux_kind, 'f411')
-        # On I2C (aux_controller 9d) the F411 answers at 0x30 plus its straps (D-14), never the S3's 0x28/0x29.
+        # On I2C (aux_controller 9d) the F411 answers at 0x30 plus its straps (aux_controller/D-14), never the S3's 0x28/0x29.
         for case in ('steady', 'sda-held', 'i2c-abort', 'peer'):
             with self.subTest(case=case):
                 args = self.parse('--case', case, '--transport', 'i2c')
@@ -430,7 +430,7 @@ class F411AuxTest(H723Inventory):
 
 
 class PairTest(H723Inventory):
-    """Two aux on the H723's I2C1: the F411 and the S3 beside it (aux_controller 9d, D-22)."""
+    """Two aux on the H723's I2C1: the F411 and the S3 beside it (aux_controller 9d, aux_controller/D-22)."""
 
     def setUp(self):
         super().setUp()
@@ -478,7 +478,7 @@ class PairTest(H723Inventory):
         for setting in ('72:0:node_id=48', '72:1:node_id=40', '72:1:bus=16640', '38:0:pwm_pin=8', '38:0:unit=1',
                         '38:1:node=18433', '38:1:pwm_pin=8', '38:1:unit=0', '38:1:ledc_timer=0'):
             self.assertIn(setting, settings)
-        self.assertNotIn('72:1:nrst', ' '.join(settings))  # the S3 has no reset line there (D-22)
+        self.assertNotIn('72:1:nrst', ' '.join(settings))  # the S3 has no reset line there (aux_controller/D-22)
         groups = {row.args[1]: row.args for row in cli.call_args_list if row.args[0] == 'sub-config'}
         self.assertIn('72:0:256', groups[0])
         self.assertEqual(groups[1][4:], tuple(f'72:1:{item}' for item in range(256, 269)))

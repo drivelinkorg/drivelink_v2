@@ -56,7 +56,7 @@ public:
 
 /// Setup time only (allocates). Created forced low (stopped). `unit` is the
 /// PWM channel the layout names and `ledc_timer` its frequency timer
-/// (`kNoUnit` where the MCU has none, D-70): the backend takes those and no
+/// (`kNoUnit` where the MCU has none, multi_controller/D-70): the backend takes those and no
 /// other. On failure: returns nullptr and sets `err` to the driver error (on
 /// the device an esp_err_t: ESP_ERR_INVALID_STATE when the channel is taken
 /// or the timer runs at another frequency, ESP_ERR_INVALID_ARG when the MCU

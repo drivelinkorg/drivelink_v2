@@ -1,4 +1,4 @@
-// The H723's hooks for the shared CoreLink and diag backends (D-118), and its
+// The H723's hooks for the shared CoreLink and diag backends (multi_controller/D-118), and its
 // reboot paths through the loader.
 
 #include "platform_hooks.hpp"
@@ -84,7 +84,7 @@ namespace core::platform {
 void benchCrash()
 {
     // A HardFault from this PC: the fault handler records it with the crash
-    // ELF SHA, as for a real fault (D-116).
+    // ELF SHA, as for a real fault (multi_controller/D-116).
     __asm volatile("udf #0");
     for (;;) {
     }

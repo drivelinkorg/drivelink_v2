@@ -288,7 +288,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         if not boards or not set(boards) <= {'esp32s3', 'h723'}:
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil boards={boards!r}')
         # The H723 is tested bare: M9c recovery adds the fixture's NRST and LED read, M10a bare
-        # cases drive declared-unconnected roles (D-159), and M10b fixture cases measure
+        # cases drive declared-unconnected roles (multi_controller/D-159), and M10b fixture cases measure
         # `[boards.h723.harness.fixture_roles]` through the RP2350 Fixture Protocol v4.
         if 'h723' in boards and (image != 'normal' or needs not in (('bare',), ('bare', 'fixture'))
                                  or (drives and needs != ('bare',)) or marker.kwargs.get('pool')):

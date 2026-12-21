@@ -22,7 +22,7 @@ from aux_smoke import wiring
 
 
 I2C = 0x41
-# imu.i2c models (imu_i2c D-27, I3): the default address and the InitFailed
+# imu.i2c models (imu_i2c/D-27, I3): the default address and the InitFailed
 # stages that a missing sensor reports.
 DEFAULT_ADDRESS = {'bno055': 0x28, 'mpu6050': 0x68}
 MISSING_STAGES = {'bno055': (2, 3), 'mpu6050': (5,)}

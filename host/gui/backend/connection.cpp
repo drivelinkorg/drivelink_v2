@@ -1295,7 +1295,7 @@ void LocalConnection::runOp(Op op,const QString &name) {
                     m_linkExpectation=*exp;
                     // A change of transport never answers on this endpoint:
                     // wait only for a reboot, then send the user to the new
-                    // one with the trial's time left (D-169).
+                    // one with the trial's time left (multi_controller/D-169).
                     m_linkWaitMs=transportChange(exp->trial,exp->confirmed) ? m_reconnectWindowMs : int(exp->window().count());
                     m_linkWaitElapsed.restart();
                     m_linkRebootSerial=m_connectionSerial;

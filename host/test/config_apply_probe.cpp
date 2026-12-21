@@ -87,7 +87,7 @@ Instance entry(const ModelLayout &layout, const std::string &label)
 
 DeviceConfig layoutConfig(uint64_t first_pin, uint64_t second_pin, uint64_t first_unit = 0, uint64_t second_unit = 1)
 {
-    // Units are explicit (D-87): each servo names its LEDC channel and timer.
+    // Units are explicit (multi_controller/D-87): each servo names its LEDC channel and timer.
     const auto servo = [](uint64_t pin, uint64_t unit) {
         return InstanceConfig{"actuator.servo_pwm", "sensor",
                               {{"pwm_pin", {pin, {}}}, {"unit", {unit, {}}}, {"ledc_timer", {uint64_t{0}, {}}}}};

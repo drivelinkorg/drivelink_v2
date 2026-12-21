@@ -1,6 +1,6 @@
 #pragma once
 
-// The H723's diag build sizes (D-118, D-119).
+// The H723's diag build sizes (multi_controller/D-118, multi_controller/D-119).
 
 #include <cstddef>
 #include <cstdint>

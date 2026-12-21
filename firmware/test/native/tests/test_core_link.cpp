@@ -1,8 +1,8 @@
 // core: the link settings and their trial. Staging and its refusals, the trial a
 // boot runs at most once, confirm (late, twice, with a failing store), timeout,
 // crash, UART failure, power loss at every write, safe mode, FACTORY_RESET, OTA
-// and the wire; the transport (D-169), the recovery trial (D-170) and the
-// board's system descriptor (D-173).
+// and the wire; the transport (multi_controller/D-169), the recovery trial (multi_controller/D-170) and the
+// board's system descriptor (multi_controller/D-173).
 
 #include "doctest.h"
 
@@ -328,7 +328,7 @@ TEST_CASE("Link: a transport the board does not offer is refused")
     CHECK_FALSE(d.core->pendingReboot());
 }
 
-TEST_CASE("Link: a recovery boot runs the factory link as a trial that stores nothing (D-170)")
+TEST_CASE("Link: a recovery boot runs the factory link as a trial that stores nothing (multi_controller/D-170)")
 {
     const hw::Board &weact = hw::kBoardWeactMiniStm32h723;
     Device d;

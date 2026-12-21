@@ -1,5 +1,5 @@
 // The F411 aux controller (README.md): the board file of the link the image
-// is built for (D-20: SPI2, or I2C2 at 400 or 100 kHz), the runtime's seam
+// is built for (aux_controller/D-20: SPI2, or I2C2 at 400 or 100 kHz), the runtime's seam
 // Hal over the F411 BoardIo, aux_common's LinkSlave, the SPI2 slave or I2C2
 // target transport, and the runtime's link and stats tasks, beside the 9a
 // console (identity and heartbeat lines on the USB CDC, the PC13 LED).
@@ -70,7 +70,7 @@ namespace hw = drivelink::hwcaps;
 constexpr stm32_gpio::Pin kLed{2, 13};
 constexpr bool kLedOn = false;
 
-/// The link this image runs (D-20), from the CMake cache variable
+/// The link this image runs (aux_controller/D-20), from the CMake cache variable
 /// DRIVELINK_F411_LINK.
 constexpr auto kLinkImage = static_cast<aux_f411::blackpill::LinkImage>(DRIVELINK_F411_LINK_IMAGE);
 
@@ -107,7 +107,7 @@ constexpr ar::LinkRunner::Config kLinkConfig{
 /// the S3), at the console's priority.
 constexpr ar::StatsTask::Config kStatsConfig{
     .period_ms = 5000, .stack_bytes = 4096, .priority = stm32_core_os::priority::kMain, .core_id = 0};
-/// ADC conversions hashed into the session id (D-13).
+/// ADC conversions hashed into the session id (aux_controller/D-13).
 constexpr size_t kNoiseSamples = 16;
 
 // The last boot's session id, kept across NRST, IWDG and software resets in
@@ -468,7 +468,7 @@ void quietCore()
 }
 
 /// The cycle counter from here through initClocks(): the crystal's and the
-/// PLL's start-up times vary from boot to boot (D-13).
+/// PLL's start-up times vary from boot to boot (aux_controller/D-13).
 void startCycleCount()
 {
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;

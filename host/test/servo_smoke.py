@@ -502,7 +502,7 @@ def run_functional(cli, args, trace):
 
 
 def run_pool_check(cli, args, *, pins=POOL_PINS):
-    """Verify the ESP32-S3 LEDC limits with explicit units (D-87, D-70): channels 0..7 on
+    """Verify the ESP32-S3 LEDC limits with explicit units (multi_controller/D-87, multi_controller/D-70): channels 0..7 on
     timers 0..3, refused at SET (layout validation) past them, when taken, or at a timer's
     second frequency."""
     assert len(pins) >= 9 and len(set(pins)) == len(pins), pins

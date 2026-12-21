@@ -15,7 +15,7 @@ core::startCore(std::move(plan), config, module_catalog::kModuleTypes, errors);
   entry; `core::startCore()` checks that before the core is built.
 - One header and one source (`src/module_types.cpp`). The list lives beside
   `core` rather than in it because `core` must not depend on the module
-  components (code duplication decision D-48). It is defined in its source,
+  components (code_duplication/D-48). It is defined in its source,
   not as an inline variable, so no target pays for a guard variable.
 - Builds: ESP-IDF as a component (`REQUIRES module_catalog`), natively as
   the `drivelink_module_catalog` library (added by

@@ -26,6 +26,7 @@ class AffectedTest(unittest.TestCase):
              'firmware/components/module_catalog/src/module_types.cpp',
              'firmware/test/uart_comm/main/test_uart_comm_main.cpp',
              'protocol/defs/core.yaml', 'host/gui/main.cpp', 'host/ros/node.cpp', 'docs/development.md',
+             'tools/decisions.py', 'tools/tests/test_decisions.py', 'docs/decisions/README.md',
              'guide/index.md', 'plans/status.md', '.claude/skill.md', '.github/workflows/ci.yml',
              'tools/validate.py', 'tools/validation/config.py', 'tools/setup_linux.sh', 'tools/setup_windows.py',
              'tools/apt_repo.py', 'tools/package_fw.py', 'tools/s3_images.py', 'tools/ci.Dockerfile',
@@ -119,6 +120,19 @@ class AffectedTest(unittest.TestCase):
     def test_docs_select_gen_and_the_docs_check(self):
         selected_checks, jobs, _ = self.change('docs/development.md', 'README.md')
         self.assertEqual(selected_checks, ['gen', 'docs'])
+        self.assertEqual(self.running(jobs), {'native-tests', 'docs'})
+
+    def test_the_decision_tool_selects_the_docs_check(self):
+        for name in ('tools/decisions.py', 'tools/tests/test_decisions.py'):
+            with self.subTest(name=name):
+                selected_checks, jobs, _ = self.change(name)
+                self.assertIn('docs', selected_checks)
+                self.assertTrue(jobs['docs'])
+
+    def test_the_decision_index_selects_gen_docs_and_the_guide(self):
+        # The guide's generated data has a decisions section (docs.yml builds it on a PR).
+        selected_checks, jobs, _ = self.change('docs/decisions/README.md')
+        self.assertEqual(selected_checks, ['gen', 'docs', 'guide'])
         self.assertEqual(self.running(jobs), {'native-tests', 'docs'})
 
     def test_code_selects_the_duplication_gate_and_docs_do_not(self):
@@ -582,7 +596,7 @@ class AffectedTest(unittest.TestCase):
         self.assertFalse(any(plain['jobs'].values()))
 
     def test_checks_that_read_a_generator_also_read_its_shared_driver(self):
-        # tools/gen and tools/hwcaps import tools/genlib (D-42).
+        # tools/gen and tools/hwcaps import tools/genlib (code_duplication/D-42).
         for check in checks.CHECKS:
             inputs = check.inputs or ()
             if 'tools/gen' in inputs or 'tools/hwcaps' in inputs:

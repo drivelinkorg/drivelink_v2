@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pinless descriptor conformance on the WeAct H723 (M7c, D-122).
+"""Pinless descriptor conformance on the WeAct H723 (M7c, multi_controller/D-122).
 
 The HIL runner drives the S3 bench; this runs the same pinless suite on the
 H723's USB CDC port under the H723 bench lock. Bare-bench exclusions and GPIO
@@ -26,7 +26,7 @@ from bench.safety import checked_board  # noqa: E402
 # Only after `hil` is imported: tools/hil.py, a regular module, would win over
 # the hil namespace package.
 sys.path.append(str(HERE.parents[2] / 'tools'))
-from bench_fw import h723_cli, h723_lock_path  # noqa: E402  (the one H723 lock, D-53)
+from bench_fw import h723_cli, h723_lock_path  # noqa: E402  (the one H723 lock, multi_controller/D-53)
 from validation.config import Unavailable  # noqa: E402
 
 

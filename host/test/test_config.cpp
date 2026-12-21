@@ -293,7 +293,7 @@ TEST_CASE("declarative configuration clears both GPIO owners before a pin swap")
     CHECK(result->diff.instances.front().params.size() == 1);
 }
 
-TEST_CASE("declarative configuration treats units like pins and clears a moved unit first (D-87)")
+TEST_CASE("declarative configuration treats units like pins and clears a moved unit first (multi_controller/D-87)")
 {
     constexpr uint16_t unit = 8;
     auto device = snapshot();

@@ -32,7 +32,7 @@ machine (`UsbLifecycle`) for STM32 device targets. It builds natively in
 - `tryPublish()` transitions `Configuring -> Active` only when CDC is ready, a
   hardware address is assigned, no restart is pending, and the generation still
   matches the generation captured at `onMounted()`.
-- `LossCallback` notifies upper layers (D-36 safety integration in M7c)
+- `LossCallback` notifies upper layers (multi_controller/D-36 safety integration in M7c)
   whenever an active or configuring session is lost.
 
 ## UsbCdc

@@ -23,7 +23,7 @@ CoreConfig coreConfigFromKconfig()
 {
     CoreConfig cfg;
     cfg.board = &drivelink::hwcaps::kBoardEsp32s3Devkit; // the only S3 main board so far
-    static SystemTypeStorage system_type; // the board's link defaults (D-173)
+    static SystemTypeStorage system_type; // the board's link defaults (multi_controller/D-173)
     cfg.system_type = &systemTypeFor(*cfg.board, system_type);
     cfg.group_entries_cap = drivelink::protocol::core_wire::groupEntryCapacity(CONFIG_UART_COMM_MAX_PAYLOAD, kMaxGroupEntries);
     cfg.capture_refs_cap = drivelink::protocol::core_wire::captureRefCapacity(CONFIG_UART_COMM_MAX_PAYLOAD, kMaxCaptureRefs);

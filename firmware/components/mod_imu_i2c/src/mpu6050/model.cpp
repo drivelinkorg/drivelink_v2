@@ -39,7 +39,7 @@ ReadOutcome Mpu6050::readSample(const TickInfo &tick, Sample &out)
     const bool readback_due = m_read_fresh && tick.now_us - m_last_readback_us >= kReadbackUs;
     m_read_fresh = false;
     // The readback takes the sample read's place, only right after a fresh
-    // sample, so it never delays catching a stall (D-24, D-34).
+    // sample, so it never delays catching a stall (imu_i2c/D-24, imu_i2c/D-34).
     return readback_due ? readback(tick.now_us) : sample(tick, out);
 }
 
@@ -73,7 +73,7 @@ ReadOutcome Mpu6050::sample(const TickInfo &tick, Sample &out)
         out.accel[i] -= offsets.accel_offset[i];
     }
     if (decoded.saturated) {
-        core_os::countDiag(codes::kSaturated, 1, m_instance); // the sample stays valid (D-35)
+        core_os::countDiag(codes::kSaturated, 1, m_instance); // the sample stays valid (imu_i2c/D-35)
     }
     if (m_stalled) {
         m_stalled = false;
@@ -190,7 +190,7 @@ ReadOutcome Mpu6050::reinitStep(const TickInfo &tick, Sample &out)
 core::Status Mpu6050::runAction(uint16_t id, const core::ActionArgs &, core::ActionOut &)
 {
     if (id >= bno055::kCalibrationRead && id <= bno055::kSetMode) {
-        return core::Status::fail(core::Result::InvalidArgument, core::Detail::WrongModel); // D-4, D-33
+        return core::Status::fail(core::Result::InvalidArgument, core::Detail::WrongModel); // imu_i2c/D-4, imu_i2c/D-33
     }
     return core::Status::fail(core::Result::InvalidArgument, core::Detail::UnknownRef);
 }

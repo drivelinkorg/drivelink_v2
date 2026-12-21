@@ -1584,7 +1584,7 @@ groups:
     keys:
       - {key: "1db72100c9d86ddd", places: [0, 1]}
     category: independent-implementation
-    reason: "Each sensor model overrides the same Model interface (imu_i2c D-27); the bodies differ"
+    reason: "Each sensor model overrides the same Model interface (imu_i2c/D-27); the bodies differ"
   - kind: renamed
     tokens: 100
     places:
@@ -1638,7 +1638,7 @@ groups:
     keys:
       - {key: "b52ef283e1c3cd40", places: [0, 1]}
     category: disproportionate-cost
-    reason: "Both latch DriverFault the same way, but each output owner keeps its safety path, re-raise flag and stop behaviour together (D-37)."
+    reason: "Both latch DriverFault the same way, but each output owner keeps its safety path, re-raise flag and stop behaviour together (code_duplication/D-37)."
   - kind: renamed
     tokens: 65
     places:
@@ -1766,7 +1766,7 @@ groups:
       - {key: "2422b243c246c7d9", places: [0, 1]}
       - {key: "578d20f453215833", places: [0, 2]}
     category: disproportionate-cost
-    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, code_duplication/D-46)."
   - kind: renamed
     tokens: 76
     places:
@@ -1775,7 +1775,7 @@ groups:
     keys:
       - {key: "471023975988e36a", places: [0, 1]}
     category: disproportionate-cost
-    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, code_duplication/D-46)."
   - kind: renamed
     tokens: 52
     places:
@@ -1784,7 +1784,7 @@ groups:
     keys:
       - {key: "bd687d2aef2f8ceb", places: [0, 1]}
     category: disproportionate-cost
-    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, code_duplication/D-46)."
   - kind: renamed
     tokens: 61
     places:
@@ -2291,7 +2291,7 @@ groups:
     keys:
       - {key: "63883f0888651e40", places: [0, 1]}
     category: disproportionate-cost
-    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, code_duplication/D-46)."
   - kind: renamed
     tokens: 50
     places:
@@ -2300,7 +2300,7 @@ groups:
     keys:
       - {key: "a6e8a86da1ea9b2a", places: [0, 1]}
     category: disproportionate-cost
-    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, D-46)."
+    reason: "Each MCU's definitions of the hardware seam's open functions (openPwmDir, openQuadrature, openServoPwm): the signatures are fixed by the seam headers, and each body is already one core_os::openOrNull() call with that adapter's own device class and setup. Sharing the rest would need a macro or a template per seam to save the function heads (X4, code_duplication/D-46)."
   - kind: renamed
     tokens: 98
     places:
@@ -3722,7 +3722,7 @@ groups:
       - {key: "7a97d278ca6a96a3", places: [0, 2]}
       - {key: "952fa45bfa6af4fb", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 60
     places:
@@ -3743,7 +3743,7 @@ groups:
       - {key: "cd72bead61dbde19", places: [0, 6]}
       - {key: "d8faddde84077115", places: [2, 5]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 62
     places:
@@ -5882,7 +5882,7 @@ groups:
       - {key: "ae29931676608353", places: [1, 2]}
       - {key: "c377f52898fd339c", places: [0, 2]}
     category: coincidental
-    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 70
     places:
@@ -5891,7 +5891,7 @@ groups:
     keys:
       - {key: "760f0849d9a23eb7", places: [0, 1]}
     category: coincidental
-    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 81
     places:
@@ -5900,7 +5900,7 @@ groups:
     keys:
       - {key: "8c1dd6f8c9d302c0", places: [0, 1]}
     category: coincidental
-    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 97
     places:
@@ -5909,7 +5909,7 @@ groups:
     keys:
       - {key: "536b29e05c67d315", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 51
     places:
@@ -5918,7 +5918,7 @@ groups:
     keys:
       - {key: "40c06cea0bf6791a", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 56
     places:
@@ -5929,7 +5929,7 @@ groups:
       - {key: "703220a10b7e355b", places: [0, 2]}
       - {key: "d23df3eca6b60a6d", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 58
     places:
@@ -5940,7 +5940,7 @@ groups:
       - {key: "1244f178f41c3b3f", places: [0, 2]}
       - {key: "2d7a2e68363ffe91", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 63
     places:
@@ -5951,7 +5951,7 @@ groups:
       - {key: "9302fbf343f9f5fe", places: [0, 1]}
       - {key: "e7419d6251432123", places: [0, 2]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 56
     places:
@@ -5960,7 +5960,7 @@ groups:
     keys:
       - {key: "9a1da043c95ca1da", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 68
     places:
@@ -5969,7 +5969,7 @@ groups:
     keys:
       - {key: "0c1735080f4e3a8a", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 53
     places:
@@ -5978,7 +5978,7 @@ groups:
     keys:
       - {key: "51493b9cf401ec6e", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 62
     places:
@@ -6050,7 +6050,7 @@ groups:
     keys:
       - {key: "6e45b64f6eb479bd", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 50
     places:
@@ -6162,7 +6162,7 @@ groups:
       - {key: "110b8c5364a5c9b0", places: [0, 1]}
       - {key: "110b8c5364a5c9b0", places: [0, 2]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 54
     places:
@@ -6171,7 +6171,7 @@ groups:
     keys:
       - {key: "597620dc3300c21f", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 64
     places:
@@ -6234,7 +6234,7 @@ groups:
     keys:
       - {key: "0019ad526ca784be", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 51
     places:
@@ -6245,7 +6245,7 @@ groups:
       - {key: "5861d23855345c41", places: [0, 2]}
       - {key: "a2747ce6e80e7249", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 50
     places:
@@ -6254,7 +6254,7 @@ groups:
     keys:
       - {key: "12157fd82fc0d61a", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 54
     places:
@@ -6263,7 +6263,7 @@ groups:
     keys:
       - {key: "68aae36402c1bff8", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 54
     places:
@@ -6272,7 +6272,7 @@ groups:
     keys:
       - {key: "4f82d28fdb421f24", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 75
     places:
@@ -6302,7 +6302,7 @@ groups:
       - {key: "be3e96b466d9e0e9", places: [1, 2]}
       - {key: "e004dc6e4ab71e91", places: [0, 2]}
     category: coincidental
-    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 100
     places:
@@ -6313,7 +6313,7 @@ groups:
       - {key: "2fb644ff34288474", places: [1, 2]}
       - {key: "d05c5ecc1a39ed51", places: [0, 1]}
     category: coincidental
-    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 63
     places:
@@ -6324,7 +6324,7 @@ groups:
       - {key: "2516dbf122377b28", places: [0, 1]}
       - {key: "37393ea5bb66438d", places: [1, 2]}
     category: coincidental
-    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 53
     places:
@@ -6333,7 +6333,7 @@ groups:
     keys:
       - {key: "32b0c234bdf800af", places: [0, 1]}
     category: coincidental
-    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 50
     places:
@@ -6360,7 +6360,7 @@ groups:
     keys:
       - {key: "efd6ae4459ea5288", places: [0, 1]}
     category: coincidental
-    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 82
     places:
@@ -6369,7 +6369,7 @@ groups:
     keys:
       - {key: "05ba5f4e44f215d0", places: [0, 1]}
     category: coincidental
-    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 62
     places:
@@ -6378,7 +6378,7 @@ groups:
     keys:
       - {key: "659c44c26d4389f3", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 69
     places:
@@ -6387,7 +6387,7 @@ groups:
     keys:
       - {key: "6a7277efcc22388a", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 56
     places:
@@ -6398,7 +6398,7 @@ groups:
       - {key: "2a7b07e25011b75a", places: [0, 1]}
       - {key: "bb7bcddfa0ab7da6", places: [0, 2]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 51
     places:
@@ -6443,7 +6443,7 @@ groups:
     keys:
       - {key: "4bcc5635aad5877e", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: exact
     tokens: 55
     places:
@@ -6463,7 +6463,7 @@ groups:
       - {key: "2ecfb02dea46f497", places: [0, 1]}
       - {key: "4721429bc01c168a", places: [1, 2]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 54
     places:
@@ -6472,7 +6472,7 @@ groups:
     keys:
       - {key: "88901e046cc6b1d1", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 53
     places:
@@ -6481,7 +6481,7 @@ groups:
     keys:
       - {key: "d24f4d5d2fd7bd31", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 76
     places:
@@ -6490,7 +6490,7 @@ groups:
     keys:
       - {key: "37294385a2bb9331", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 59
     places:
@@ -6544,7 +6544,7 @@ groups:
     keys:
       - {key: "3d25d59d086a7c4d", places: [0, 1]}
     category: coincidental
-    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (D-39), so the lists match in shape only."
+    reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
     tokens: 64
     places:
@@ -6600,7 +6600,7 @@ groups:
       - {key: "526d1b4e51ecc672", places: [0, 2]}
       - {key: "fbf5952a1c5f76cb", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 82
     places:
@@ -6609,7 +6609,7 @@ groups:
     keys:
       - {key: "762d2534ba5c31f0", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 73
     places:
@@ -6618,7 +6618,7 @@ groups:
     keys:
       - {key: "6647d3ef4a1e9f5a", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 56
     places:
@@ -6627,7 +6627,7 @@ groups:
     keys:
       - {key: "2641a1900cfdbd65", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 57
     places:
@@ -6645,7 +6645,7 @@ groups:
     keys:
       - {key: "7c94bda7f86a3d48", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: exact
     tokens: 75
     places:
@@ -6873,7 +6873,7 @@ groups:
     keys:
       - {key: "81f2a5ff87d58028", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: exact
     tokens: 52
     places:
@@ -6932,7 +6932,7 @@ groups:
     keys:
       - {key: "c27d0876a783629a", places: [0, 1]}
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (D-39)."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 62
     places:
@@ -7004,7 +7004,7 @@ groups:
     keys:
       - {key: "2950887032158f8b", places: [0, 1]}
     category: coincidental
-    reason: "The #include block of the shared test header; each test includes what it uses (D-39: no shared include header)."
+    reason: "The #include block of the shared test header; each test includes what it uses (code_duplication/D-39: no shared include header)."
   - kind: exact
     tokens: 114
     places:
@@ -9810,10 +9810,10 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: tools/tests/validate_tests/test_affected.py, lines: [262, 270]}
-      - {file: tools/validation/checks.py, lines: [33, 42]}
+      - {file: tools/tests/validate_tests/test_affected.py, lines: [278, 286]}
+      - {file: tools/validation/checks.py, lines: [34, 43]}
     keys:
-      - {key: "7e281c5038d970a1", places: [0, 1]}
+      - {key: "683e9d268c8ccc02", places: [0, 1]}
     category: independent-implementation
     reason: "The test spells out the H723 build's inputs on purpose, as the oracle checks.py's H723_INPUTS must match."
   - kind: exact

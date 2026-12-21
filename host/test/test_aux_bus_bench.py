@@ -16,7 +16,7 @@ EXAMPLE_TOML = Path(__file__).resolve().parents[2] / 'docs' / 'bench.example.tom
 
 
 def h723_inventory(directory):
-    """The example inventory with the H723's aux harness declared (D-166)."""
+    """The example inventory with the H723's aux harness declared (multi_controller/D-166)."""
     text = EXAMPLE_TOML.read_text(encoding='utf-8')
     commented = text[text.index('# [boards.h723.harness.aux_roles]'):text.index('[boards.h723.equipment]')]
     declared = '\n'.join(line[2:] for line in commented.splitlines()) + '\n'

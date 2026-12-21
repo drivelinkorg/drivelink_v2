@@ -1,4 +1,4 @@
-// ESP-IDF hooks of the shared CoreLink (D-118).
+// ESP-IDF hooks of the shared CoreLink (multi_controller/D-118).
 
 #include "core_link_platform.hpp"
 

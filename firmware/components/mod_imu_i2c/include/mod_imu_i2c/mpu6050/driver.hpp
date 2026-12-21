@@ -10,7 +10,7 @@
 #include "mod_imu_i2c/mpu6050/config.hpp"
 
 // Pure, per-instance MPU6050 register logic over `mod_bus::RegisterDevice`
-// (imu_i2c D-1), written from the register map (RM-MPU-6000A-00 rev 4.0;
+// (imu_i2c/D-1), written from the register map (RM-MPU-6000A-00 rev 4.0;
 // design §7 lists the sources and what is left unchecked against rev 4.2).
 namespace mod_imu_i2c::mpu6050 {
 
@@ -24,22 +24,22 @@ inline constexpr uint8_t kIntEnable = 0x38, kIntStatus = 0x3A, kAccelXoutH = 0x3
 inline constexpr uint8_t kGyroXoutH = 0x43, kPwrMgmt1 = 0x6B, kWhoAmI = 0x75;
 } // namespace reg
 
-/// WHO_AM_I's value, the only identity that starts (D-12).
+/// WHO_AM_I's value, the only identity that starts (imu_i2c/D-12).
 inline constexpr uint8_t kWhoAmIValue = 0x68;
 /// PWR_MGMT_1: DEVICE_RESET; the reset value (asleep); awake on the PLL with
 /// the X gyro (CLKSEL 1).
 inline constexpr uint8_t kPwrDeviceReset = 0x80, kPwrSleep = 0x40, kPwrWakePllX = 0x01;
-/// INT_ENABLE.DATA_RDY_EN and INT_STATUS.DATA_RDY_INT (D-38).
+/// INT_ENABLE.DATA_RDY_EN and INT_STATUS.DATA_RDY_INT (imu_i2c/D-38).
 inline constexpr uint8_t kIntDataReady = 0x01;
 
-/// The tick's burst: INT_STATUS (0x3A) through GYRO_ZOUT_L (0x48) (D-9).
+/// The tick's burst: INT_STATUS (0x3A) through GYRO_ZOUT_L (0x48) (imu_i2c/D-9).
 inline constexpr size_t kSampleBytes = 15;
 /// The wait after DEVICE_RESET (phase-i3.md; RM rev 4.2's reset note).
 inline constexpr uint32_t kResetWaitMs = 100;
 /// The settle after a reinit before samples count again (gyro start-up is
 /// 30 ms, PS rev 3.4 §6.1).
 inline constexpr uint32_t kSettleMs = 50;
-/// `InitFailed` stages (D-18): 5 identity (arg1 the WHO_AM_I read), 6 config readback.
+/// `InitFailed` stages (imu_i2c/D-18): 5 identity (arg1 the WHO_AM_I read), 6 config readback.
 inline constexpr uint32_t kStageIdentity = 5, kStageConfig = 6;
 /// The `esp_err` of a readback that differs from what was written.
 inline constexpr core_os::Err kMismatch = -1;
@@ -55,7 +55,7 @@ struct Decoded {
 
 /// Whether a raw axis is at full scale.
 constexpr bool saturated(int16_t raw) { return raw == INT16_MAX || raw == INT16_MIN; }
-/// °C = raw/340 + 36.53 (RM §4.19), rounded to an integer like the BNO055 (D-8).
+/// °C = raw/340 + 36.53 (RM §4.19), rounded to an integer like the BNO055 (imu_i2c/D-8).
 int32_t temperatureC(int16_t raw);
 /// Decodes the burst into `out`'s accel (m/s²), gyro (rad/s) and temperature
 /// (°C) at `config`'s ranges; the other fields of `out` stay as they were.

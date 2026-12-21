@@ -416,7 +416,7 @@ bool initClocks() noexcept {
         return false;
     }
 
-    // 6b. PLL2 (D-163), from the same HSE source, when the plan runs it.
+    // 6b. PLL2 (multi_controller/D-163), from the same HSE source, when the plan runs it.
     if (kClockPlan.pll2.enabled) {
         LL_RCC_PLL2_SetVCOInputRange(mapPllInputRange(kClockPlan.pll2.input_range));
         LL_RCC_PLL2_SetVCOOutputRange(mapPllVcoRange(kClockPlan.pll2.vco_range));

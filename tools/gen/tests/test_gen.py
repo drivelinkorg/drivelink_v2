@@ -683,7 +683,7 @@ class PinNeeds(TempCase):
         types = {t["type"]: t for t in model.load_defs(self.defs)["types"]}
         unit = next(i for i in types["fixture.wired"]["items"] if i["name"] == "unit")
         self.assertEqual(unit["flags"], ["reboot_required", "persist", "hw_unit"])
-        self.assertEqual(unit["default_bits"], 0xFF)  # no unit (D-87)
+        self.assertEqual(unit["default_bits"], 0xFF)  # no unit (multi_controller/D-87)
         self.assertEqual(unit["unit_of"], "enc")
         self.assertFalse(unit["has_min"] or unit["has_max"])
 

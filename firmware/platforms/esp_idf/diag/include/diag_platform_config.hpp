@@ -1,6 +1,6 @@
 #pragma once
 
-// The S3's diag build sizes, from Kconfig (D-118).
+// The S3's diag build sizes, from Kconfig (multi_controller/D-118).
 
 #include <cstddef>
 #include <cstdint>

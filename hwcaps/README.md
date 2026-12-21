@@ -24,14 +24,14 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
   a key repeated in one mapping (a pin listed twice), and a `spi_slave` or
   `i2c_slave` link needs exactly its 4 or 2 pins marked `link_only`.
   `link: {transport: <default>, uart: {tx, rx}}` names the default host link
-  and the board's UART option (M14, D-169): the S3 devkit is `uart` on
+  and the board's UART option (M14, multi_controller/D-169): the S3 devkit is `uart` on
   GPIO43/44, the WeAct H723 `usb_cdc` with a UART option on PD8/PD9. A board
   without `uart` has no UART link (`link_tx_pin`/`link_rx_pin` are `kNoPin`).
 - `include/drivelink/hwcaps/`:
   - `types.hpp`: `stm32Pin()`, `pin_flag`, `pin_group`, `PinFunction`, `PeripheralKind`, `PinAltFunc`, `PinDesc`, `PeripheralPool`.
   - `mcu.hpp`: `Mcu` descriptor and lookup helpers (`findPin`, `findPool`, `findAltFunc`, `pinSupportsFunction`).
   - `board.hpp`: `Board`, `PinOverlay`, `ExternalFlash`, overlay helpers (`pinFlags`, `pinGroup`, `pinLabel`, `isModulePinAllowed`, `isLinkPinAllowed`), and the host link helpers `offersUartLink()` and `offersTransport()`.
-  - `checker.hpp`: the incremental `LayoutChecker` (D-88), and the bounded stack-only `checkInstance()`, `checkLayout()` and `isValidUartLink()`.
+  - `checker.hpp`: the incremental `LayoutChecker` (multi_controller/D-88), and the bounded stack-only `checkInstance()`, `checkLayout()` and `isValidUartLink()`.
   - `claims.hpp`: `claimsFor()`, which turns a type's pin needs and its param values into `PinClaimRequest`s.
   - `pin_set.hpp`: `PinSet`, a fixed 256-bit set of pin codes.
   - `registry.hpp`: generated registry enums, MCU and board table exports.
@@ -60,9 +60,9 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
 - **Pooled MCUs (`gpio_matrix == true`, ESP32-S3):** validates unit bounds against `PeripheralPool`, tracks exclusive units, per-unit SPI chip-select limits (`unit_cs_limits`, `CsLimit` for `PinFunction::SpiCs`), and pool capacity, and enforces shared `sub_unit` frequencies (e.g. LEDC timers sharing a frequency across channels).
 - **Fixed-AF MCUs (`gpio_matrix == false`, STM32):** resolves `(peripheral, unit, channel, alt_func)` from `PinDesc::alt_funcs`, enforces group coherence (e.g. encoder A/B on distinct CH1/CH2 of one encoder-capable timer, I2C SDA/SCL on one I2C peripheral; `PinFunction::SpiCs` uses any output GPIO in the SPI group), exclusive ownership for encoders/buses, and shared `Timer` PWM channels at a single frequency (`FrequencyConflict` on mismatch, `ChannelConflict` on duplicate channel).
 - Failed instances in `checkLayout()` do not reserve pins or units against later instances.
-- **Units (D-87):** with `require_explicit_units`, a peripheral claim without its unit, or an LEDC claim without its timer (`sub_unit`), is `UnitRequired`; without it the checker picks free units (`PoolExhausted` when none is left). A sub-unit is `InvalidUnit` on a peripheral without frequency units (MCPWM, PCNT, every STM32 peripheral). A layout that would hold more than `kMaxUnitClaims` units or `kMaxFreqClaims` frequency units is `TooManyClaims`.
-- **`LayoutChecker` (D-88):** `reset(board, opts)`, then `check(instance)` per instance and `commit()` for the ones the caller keeps; a check that is not committed reserves nothing. It holds about 2.3 KB (the committed state and one instance's delta), so the device keeps one in setup-time storage instead of on a task stack. `checkLayout()` runs one on the stack.
-- **Claims from needs:** `claimsFor(needs, frequency_param_id, value, out)` takes any needs table shaped like `protocol::defs::PinNeed` (D-96): the pin, unit and sub-unit come from the named params (`kNoParamId` for none), and the frequency param sets `frequency_hz` on PWM claims.
+- **Units (multi_controller/D-87):** with `require_explicit_units`, a peripheral claim without its unit, or an LEDC claim without its timer (`sub_unit`), is `UnitRequired`; without it the checker picks free units (`PoolExhausted` when none is left). A sub-unit is `InvalidUnit` on a peripheral without frequency units (MCPWM, PCNT, every STM32 peripheral). A layout that would hold more than `kMaxUnitClaims` units or `kMaxFreqClaims` frequency units is `TooManyClaims`.
+- **`LayoutChecker` (multi_controller/D-88):** `reset(board, opts)`, then `check(instance)` per instance and `commit()` for the ones the caller keeps; a check that is not committed reserves nothing. It holds about 2.3 KB (the committed state and one instance's delta), so the device keeps one in setup-time storage instead of on a task stack. `checkLayout()` runs one on the stack.
+- **Claims from needs:** `claimsFor(needs, frequency_param_id, value, out)` takes any needs table shaped like `protocol::defs::PinNeed` (multi_controller/D-96): the pin, unit and sub-unit come from the named params (`kNoParamId` for none), and the frequency param sets `frequency_hz` on PWM claims.
 
 ## Generators
 
@@ -78,7 +78,7 @@ duplicate-key YAML loader with the protocol generator, in
 A module type's pin needs (the function of each `gpio` param, its group,
 its unit and sub-unit params and its frequency param) live in the type
 descriptor, `protocol::defs::TypeDesc::pin_needs`, generated from
-`protocol/defs/` by `tools/gen/gen.py` (D-96). hwcaps has no protocol
+`protocol/defs/` by `tools/gen/gen.py` (multi_controller/D-96). hwcaps has no protocol
 dependency: callers turn needs into `PinClaimRequest`s.
 `protocol::defs::PinFunction` mirrors `PinFunction` here, checked by
 `protocol/test/test_pin_needs.cpp`.

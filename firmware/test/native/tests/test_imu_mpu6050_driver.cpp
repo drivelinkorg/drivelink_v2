@@ -127,7 +127,7 @@ TEST_CASE("mpu6050 driver: big-endian sign handling")
 TEST_CASE("mpu6050 driver: the config bytes for every enum value")
 {
     Config config;
-    CHECK(config.registerBytes() == std::array<uint8_t, 4>{0x00, 0x03, 0x08, 0x08}); // the defaults (D-32)
+    CHECK(config.registerBytes() == std::array<uint8_t, 4>{0x00, 0x03, 0x08, 0x08}); // the defaults (imu_i2c/D-32)
     for (uint8_t v = 0; v < 4; ++v) {
         config.gyro_range = static_cast<GyroRange>(v);
         config.accel_range = static_cast<AccelRange>(3 - v);

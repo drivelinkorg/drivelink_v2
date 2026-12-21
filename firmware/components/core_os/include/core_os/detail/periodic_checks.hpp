@@ -1,7 +1,7 @@
 #pragma once
 
 // The argument checks of core_os::PeriodicTask that every backend shares
-// (code duplication D-47). Pure; each backend maps the refusal to its own
+// (code_duplication/D-47). Pure; each backend maps the refusal to its own
 // error value and adds its own limits (STM32: the core and the priority).
 
 #include <cstdint>

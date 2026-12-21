@@ -418,7 +418,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
         {
             const auto &trial = expected->trial;
             const bool rewired = !trial.sameWiring(expected->confirmed);
-            // A change of transport is confirmed by a host on the new one (D-169).
+            // A change of transport is confirmed by a host on the new one (multi_controller/D-169).
             const bool new_transport = trial.transport != expected->confirmed.transport;
             const unsigned seconds = rewired ? 120 : 30;
             std::string confirm_cmd = "drivelink-cli --endpoint " +

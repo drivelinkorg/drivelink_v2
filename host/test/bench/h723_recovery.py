@@ -1,4 +1,4 @@
-"""The H723 recovery cases (M9c, D-153): the fixture resets the WeAct and reads its LED.
+"""The H723 recovery cases (M9c, multi_controller/D-153): the fixture resets the WeAct and reads its LED.
 
 Each case drives a running board through an interrupted install, an interrupted rollback, an
 unconfirmed image, an erased app or a startup fault, and ends with the normal image A running
@@ -22,9 +22,9 @@ from . import h723_led
 from .h723_led import BLINKS, DFU_ARMING, HEARTBEAT, INSTALL, ROLLBACK
 
 CORE_SOURCE = 4
-OTA_LOADER_RESUMED = 265  # diag core code (D-154)
-DOUBLE_GAP_S = 0.2  # second NRST inside the loader's 0.5 s window (D-150)
-LATE_GAP_S = 0.8  # second NRST after the window has closed: the loader only retries (D-150)
+OTA_LOADER_RESUMED = 265  # diag core code (multi_controller/D-154)
+DOUBLE_GAP_S = 0.2  # second NRST inside the loader's 0.5 s window (multi_controller/D-150)
+LATE_GAP_S = 0.8  # second NRST after the window has closed: the loader only retries (multi_controller/D-150)
 APP_TIMEOUT_S = 30.0
 DFU_TIMEOUT_S = 10.0
 PATIENT_APP_TIMEOUT_S = 120.0  # a near-capacity install and its restore of A, past the CLI window
@@ -389,7 +389,7 @@ def erased_app_hold(rig, log):
 
 def _late_double_holds(rig, what, blinks):
     """Two NRSTs LATE_GAP_S apart: the second lands after the window closed, so the loader retries and
-    holds again on `blinks` instead of entering ROM DFU (the window's upper edge, D-150)."""
+    holds again on `blinks` instead of entering ROM DFU (the window's upper edge, multi_controller/D-150)."""
     first = rig.pulse()
     rig.sleep(LATE_GAP_S)
     second = rig.pulse()
@@ -504,7 +504,7 @@ def restore_a(rig, log):
     if ota['elf_sha256'].lower() == a and not ota['pending_confirm'] and ota['running_slot'] == rig.slot:
         return rig.require_a('restore')
     if ota['elf_sha256'].lower() == a and ota['running_slot'] != rig.slot:
-        # A in the other slot: B over OTA flips the slot, then DFU writes A and keeps it (D-140).
+        # A in the other slot: B over OTA flips the slot, then DFU writes A and keeps it (multi_controller/D-140).
         if ota['pending_confirm']:
             rig.device('ota-confirm')
         rig.ota_update(rig.device, rig.images['variant'].path, rig.images['variant'].elf_sha, log=log)

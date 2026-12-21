@@ -1,6 +1,6 @@
 # Firmware update library
 
-`fw_update` is the pure part of an STM32 bootloader (D-42, D-142): the
+`fw_update` is the pure part of an STM32 bootloader (multi_controller/D-42, multi_controller/D-142): the
 boot-state journal, the image checks and the install and rollback engine.
 The H723 sector-0 loader runs it at every boot, and the H723 app uses the
 journal to request an install and to confirm one. The aux F411 bootloader
@@ -11,7 +11,7 @@ descriptor). Namespace `fw_update`.
 The update contract is the S3's ([ota.md](../../../docs/protocol/ota.md)):
 the app stages an image, the loader installs it, the new image boots once
 pending confirmation, CONFIRM keeps it, and the next reset without CONFIRM
-rolls back (D-141).
+rolls back (multi_controller/D-141).
 
 ## Interface
 
@@ -37,7 +37,7 @@ Each record is 256 bytes, one NOR page: magic `DLBJ`, version 1, phase,
 progress, generation, trial boots, result, validity flags, a sequence
 number, three image descriptions (size, CRC-32, file SHA-256, ELF SHA-256)
 and a CRC-32 over the first 252 bytes. Records are appended into two 4 KiB
-sectors used in turn (D-145). `load()` takes the valid record with the
+sectors used in turn (multi_controller/D-145). `load()` takes the valid record with the
 newest sequence; a torn record fails its CRC and is skipped. `append()`
 writes the next erased slot after the newest record and reads it back; when
 the sector is full it erases the other sector and starts there, so the
@@ -49,11 +49,11 @@ Result values are stored; never renumber them.
 
 | Phase | At boot the loader |
 |---|---|
-| Idle | Checks the installed image's CRC-32 (D-143) and launches it. An image flashed by DFU (its descriptor's ELF hash is unknown) is adopted: its size and CRC are recorded. A failed CRC or ECC error, an installed image whose descriptor cannot be read, or an adoption that cannot read the image holds (`CorruptImage`); an erased app holds (`NoApp`). |
+| Idle | Checks the installed image's CRC-32 (multi_controller/D-143) and launches it. An image flashed by DFU (its descriptor's ELF hash is unknown) is adopted: its size and CRC are recorded. A failed CRC or ECC error, an installed image whose descriptor cannot be read, or an adoption that cannot read the image holds (`CorruptImage`); an erased app holds (`NoApp`). |
 | InstallRequested | Checks the staged image (size, vector table, descriptor MCU kind, board and ELF hash, SHA-256). A bad image becomes Idle with `Rejected`. Otherwise it describes the running image and moves to Backup (or Program when there is nothing to back up). |
 | Backup | Copies the running image to the previous slot, one 128 KB sector per record, then checks its SHA-256. A failure becomes Idle with `BackupFailed`; nothing in internal flash has changed. |
-| Program | Erases and programs each internal sector from staging, one record per sector, then checks SHA-256 and records the CRC. It flips the generation bit (D-140), enters Trial and launches. A failure rolls back; with no backup it erases sector 0 and holds. |
-| Trial | The trial image has already booted once, so this boot rolls back (D-141). A DFU reflash during the trial is adopted instead. With no previous image the new one is kept (`RollbackUnavailable`). |
+| Program | Erases and programs each internal sector from staging, one record per sector, then checks SHA-256 and records the CRC. It flips the generation bit (multi_controller/D-140), enters Trial and launches. A failure rolls back; with no backup it erases sector 0 and holds. |
+| Trial | The trial image has already booted once, so this boot rolls back (multi_controller/D-141). A DFU reflash during the trial is adopted instead. With no previous image the new one is kept (`RollbackUnavailable`). |
 | Rollback | Restores the previous image the same way, flips the generation bit back and launches. A failure erases sector 0, so no mix of the two images can boot, and holds (`CorruptImage`). |
 
 Every phase but Idle is resumed at the next boot, and each sector step is
@@ -73,7 +73,7 @@ pending) and refuses CONFIRM; the next boot writes Trial without touching
 internal flash.
 
 A NOR copy is restored only when the journal shows an install or rollback
-in progress (D-144); an app erased on purpose stays erased.
+in progress (multi_controller/D-144); an app erased on purpose stays erased.
 
 ## Rules
 

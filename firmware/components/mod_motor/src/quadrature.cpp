@@ -27,7 +27,7 @@ std::unique_ptr<hw::QuadratureCounter> openLocal(core::InstanceContext &ctx, Qua
         return counter;
     }
     // The longest filter the hardware has is shorter than asked: it still
-    // starts, and says so once (D-156).
+    // starts, and says so once (multi_controller/D-156).
     uint32_t applied_ns = 0;
     if (counter->glitchCapped(applied_ns)) {
         core_os::reportDiag(codes::feedback_quadrature::kEncoderGlitchCapped, core_os::kOk, hw.glitch_ns, applied_ns,

@@ -41,7 +41,7 @@ LABEL_RE = re.compile(r"^[A-Za-z0-9_ ()./+-]{1,32}$")
 FLASH_BUSES = ("spi", "octospi")
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PROTOCOL_DEFS = ROOT / "protocol" / "defs"
-# Links of a main controller: its board carries the factory layout (D-89).
+# Links of a main controller: its board carries the factory layout (multi_controller/D-89).
 MAIN_TRANSPORTS = ("uart", "usb_cdc")
 INSTANCE_LABEL_RE = re.compile(r"^[A-Za-z0-9_ ()./+-]{1,16}$")  # core::kLabelBytes is 16
 NO_LOOP = 0xFF  # hwcaps::kNoLoop, core::kNoLoop
@@ -345,7 +345,7 @@ def _param_bits(where: str, item: dict[str, Any], raw: Any, pins_by_name: dict[s
 
 def load_default_layout(where: str, raw: Any, types: dict[str, dict[str, Any]], mcu: dict[str, Any],
                         module_pin: Any) -> list[dict[str, Any]]:
-    """Check a board's `default_layout` (D-89) and resolve its names to ids.
+    """Check a board's `default_layout` (multi_controller/D-89) and resolve its names to ids.
 
     Each entry is `{type, instance, label, loop?, params?}`: loops (type `loop`)
     take no `loop`, module instances name one of the layout's loops. Params are
@@ -489,7 +489,7 @@ def load_board(path: Path, registry: dict[str, Any], mcus: dict[str, dict[str, A
         fail(lw, f"unknown transport {transport!r}")
     # `uart: {tx, rx}` is the board's UART link: its default link on a uart
     # board, a UART option a saved link setting can switch to on a usb_cdc
-    # board (D-169). The pins are the factory UART link pins either way.
+    # board (multi_controller/D-169). The pins are the factory UART link pins either way.
     link_tx = link_rx = None
     if set(link) - {"transport", "uart"}:
         fail(lw, f"unknown keys: {sorted(set(link) - {'transport', 'uart'})}")

@@ -29,16 +29,16 @@ refuses the same layouts before they reach the backend.
   - `write()` sets DIR (high for a negative duty, unchanged at zero), then
     the channel's compare (CCRx only).
   - The force and the release are the channel's OCxM, changed with
-    interrupts masked (D-67).
+    interrupts masked (multi_controller/D-67).
   - Outputs on one timer share it at one PWM frequency.
   - Closing forces the output low and returns the PWM pin to analog (high-Z).
     DIR stays driven, as on the S3.
 - **Quadrature.**
   - x4 decoding on the timer's CH1 and CH2. A on CH2 negates the count.
-  - A 16-bit timer's count is extended to int32 on each read (D-157).
+  - A 16-bit timer's count is extended to int32 on each read (multi_controller/D-157).
   - A `glitch_ns` above the longest input filter (3.73 µs) opens with
     that filter. `glitchCapped()` reports it, and the module raises
-    `feedback_quadrature.EncoderGlitchCapped` once (D-156).
+    `feedback_quadrature.EncoderGlitchCapped` once (multi_controller/D-156).
 - **Servo.**
   - `ledc_timer` must be none: the timer is its own frequency timer.
   - The backend reports 16-bit duty ticks and scales them to the timer

@@ -323,7 +323,7 @@ target_link_libraries(stm32_f411_tim_units_tests PRIVATE drivelink_stm32_tim_mat
 target_compile_options(stm32_f411_tim_units_tests PRIVATE -Wall -Wextra -Werror)
 add_test(NAME stm32_f411_tim_units_tests COMMAND stm32_f411_tim_units_tests)
 
-# The STM32 SPI v1 slave (the F411 aux's SPI2, D-15) and the GPIO helper on
+# The STM32 SPI v1 slave (the F411 aux's SPI2, aux_controller/D-15) and the GPIO helper on
 # the F4 register layout, with a test unit in host memory.
 add_executable(stm32_f4_spi_slave_tests
     tests/test_stm32_f4_spi_slave.cpp
@@ -342,7 +342,7 @@ target_link_libraries(stm32_f4_spi_slave_tests PRIVATE drivelink_stm32_slave_buf
 target_compile_options(stm32_f4_spi_slave_tests PRIVATE -Wall -Wextra -Werror)
 add_test(NAME stm32_f4_spi_slave_tests COMMAND stm32_f4_spi_slave_tests)
 
-# The STM32 I2C v1 target (the F411 aux's I2C2, D-18, D-19) on a register
+# The STM32 I2C v1 target (the F411 aux's I2C2, aux_controller/D-18, aux_controller/D-19) on a register
 # model of its own (tests/stm32_i2c_v1_shim, first on the include path in
 # place of the driver's regs/ layout) and the GPIO helper on the F4 layout.
 add_executable(stm32_f4_i2c_slave_tests

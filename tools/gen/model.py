@@ -328,10 +328,10 @@ MAX_ACTION_VALUES = 4
 RESERVED_CONSTANTS = {"kTypeId", "kItems", "kDesc"}
 REF_ORDERS = ("before", "after")
 GPIO_NONE = 0xFF  # the value of a gpio param that names no pin (its default)
-UNIT_NONE = 0xFF  # the value of a unit param that names no unit (its default, D-87)
+UNIT_NONE = 0xFF  # the value of a unit param that names no unit (its default, multi_controller/D-87)
 # Pin functions a gpio param may need: the hwcaps::PinFunction names
 # (tools/hwcaps/emit_cpp.py FN_CPP, less none). They go into each type's
-# descriptor as firmware-internal pin needs (D-18, D-96).
+# descriptor as firmware-internal pin needs (multi_controller/D-18, multi_controller/D-96).
 PIN_FUNCTIONS = (
     "gpio_in", "gpio_out", "gpio_open_drain", "motor_pwm", "servo_pwm", "encoder_a", "encoder_b",
     "i2c_sda", "i2c_scl", "spi_sclk", "spi_mosi", "spi_miso", "spi_nss", "spi_cs", "uart_tx", "uart_rx",
@@ -671,10 +671,10 @@ def check_pin_needs(where: str, items: list[dict]) -> None:
 
 
 def check_unit_params(where: str, live: list[dict], groups: dict[str, list[dict]]) -> None:
-    """Every peripheral pin, alone or as its group, has exactly one unit param (D-87, D-90).
+    """Every peripheral pin, alone or as its group, has exactly one unit param (multi_controller/D-87, multi_controller/D-90).
 
     A grouped pin's unit names the group; an ungrouped pin's names the pin. A
-    sub-unit (the S3's LEDC timer, D-70) serves a PWM pin that has a unit."""
+    sub-unit (the S3's LEDC timer, multi_controller/D-70) serves a PWM pin that has a unit."""
     pins = {i["name"]: i for i in live if i["function"] is not None}
     units: dict[str, str] = {}
     sub_units: dict[str, str] = {}

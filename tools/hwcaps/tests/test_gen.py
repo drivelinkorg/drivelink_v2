@@ -170,7 +170,7 @@ class SyntheticXmlAndGenTest(unittest.TestCase):
 
 S3_MODULE_PINS = set(range(0, 49)) - {19, 20, 22, 23, 24, 25, 43, 44} - set(range(26, 38))
 AUX_MODULE_PINS = {0, 1, 2, 3, 6, 7, 8, 9, 17, 18, 21, 39, 40, 41, 42, 45, 46, 47}
-# The F411 aux boards (D-14): PA1-PA9, PA15, PB4-PB9. PA15 and PB4 stay module
+# The F411 aux boards (aux_controller/D-14): PA1-PA9, PA15, PB4-PB9. PA15 and PB4 stay module
 # pins, flagged unsafe at reset.
 F411_AUX_MODULE_PINS = set(range(0x01, 0x0A)) | {0x0F} | set(range(0x14, 0x1A))
 

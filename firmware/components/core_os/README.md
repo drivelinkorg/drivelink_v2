@@ -15,7 +15,7 @@ The owner serializes task and timer lifecycle calls. On ESP32-S3, a task started
 
 The [shared FreeRTOS backend](backend/freertos/) supplies tasks, mutexes, events and fixed queues. The [ESP-IDF backend](../../platforms/esp_idf/core_os/) supplies the clock, timers, watchdog, storage and memory. The task hook maps affinity on the S3. The native build selects its own task and synchronization implementation.
 
-What the ESP-IDF and STM32 backends share lives in the FreeRTOS backend too (code duplication D-47):
+What the ESP-IDF and STM32 backends share lives in the FreeRTOS backend too (code_duplication/D-47):
 - `PeriodicTask`'s constructor, destructor and accessors ([periodic_task_freertos.cpp](backend/freertos/src/periodic_task_freertos.cpp)). Each backend keeps its own `start()`, `setPeriod()`, `stop()` and tick loop: the ESP-IDF Task WDT and bench-crash placement, the STM32 watchdog supervisor and timer service.
 - The argument checks of every backend, native included ([periodic_checks.hpp](include/core_os/detail/periodic_checks.hpp)): a running task, a null body and a period under the backend's minimum are refused; each backend returns its own error value.
 - The fixed-task stack rows ([fixed_tasks.hpp](backend/freertos/include/core_os/detail/fixed_tasks.hpp), filled by the pure [fixed_task_rows.hpp](include/core_os/detail/fixed_task_rows.hpp)): the free stack is in bytes on both (`StackType_t` is one byte on ESP-IDF).

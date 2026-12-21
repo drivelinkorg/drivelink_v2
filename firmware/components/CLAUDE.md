@@ -42,7 +42,7 @@ New modules follow [the checklist](../../docs/adding-a-module.md).
   Module diag code 1 is `InitFailed`, reported instead of generic start failure.
 - Resolve/claim interfaces before loops start; never copy shared ownership in a
   tick. Bind before acquiring hardware. One output's force or release must never
-  undo another's (D-67): on the S3 a forced actuator owns its MCPWM operator and
+  undo another's (multi_controller/D-67): on the S3 a forced actuator owns its MCPWM operator and
   never shares its read-modify-write force register; on STM32 outputs may share a
   timer, and each force is its own channel's OCxM, changed with interrupts masked.
 

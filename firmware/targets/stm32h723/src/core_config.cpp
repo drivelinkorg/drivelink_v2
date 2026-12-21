@@ -1,4 +1,4 @@
-// The H723's CoreConfig (D-117, D-120). The limits keep their protocol
+// The H723's CoreConfig (multi_controller/D-117, multi_controller/D-120). The limits keep their protocol
 // defaults; the RAM estimate refuses a layout the heap cannot hold. Its module
 // types are module_catalog's, shared with the S3.
 
@@ -28,7 +28,7 @@ core::CoreConfig coreConfig()
     namespace cw = drivelink::protocol::core_wire;
     core::CoreConfig cfg;
     cfg.board = &drivelink::hwcaps::kBoardWeactMiniStm32h723;
-    // The board's link defaults: USB CDC, and the UART option on PD8/PD9 (D-173).
+    // The board's link defaults: USB CDC, and the UART option on PD8/PD9 (multi_controller/D-173).
     static core::SystemTypeStorage system_type;
     cfg.system_type = &core::systemTypeFor(*cfg.board, system_type);
     cfg.group_entries_cap = cw::groupEntryCapacity(drivelink::protocol::kMaxPayload, core::kMaxGroupEntries);

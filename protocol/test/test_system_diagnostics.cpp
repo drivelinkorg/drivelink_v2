@@ -65,7 +65,7 @@ TEST_CASE("task stats rows round-trip every kind and refuse unknown or mismatche
     CHECK_FALSE(readTaskStats(r, out));
 }
 
-TEST_CASE("The task heap block round-trips at its exact length and refuses truncation (D-123)")
+TEST_CASE("The task heap block round-trips at its exact length and refuses truncation (multi_controller/D-123)")
 {
     const HeapStats heap{229376, 180224, 0xFFFFFFF0U};
     std::array<uint8_t, kHeapStatsBytes> bytes{};

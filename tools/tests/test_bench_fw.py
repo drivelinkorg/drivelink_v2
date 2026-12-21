@@ -1498,7 +1498,7 @@ class FixtureFlashTest(unittest.TestCase):
 
 
 class CmakeBuildStepsTest(unittest.TestCase):
-    """The shared configure and build steps of the fixture and STM32 targets (code duplication X4, D-44)."""
+    """The shared configure and build steps of the fixture and STM32 targets (code duplication X4, code_duplication/D-44)."""
 
     def steps(self, make):
         with mock.patch.object(config, 'WINDOWS', False), \

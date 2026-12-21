@@ -6,7 +6,7 @@
 
 namespace {
 
-// Interim development VID:PID (D-75), distinct from STM32H723 (1209:0010).
+// Interim development VID:PID (multi_controller/D-75), distinct from STM32H723 (1209:0010).
 inline constexpr uint16_t kUsbVid = 0x1209;
 inline constexpr uint16_t kUsbPid = 0x0011;
 inline constexpr uint16_t kUsbBcd = 0x0100;

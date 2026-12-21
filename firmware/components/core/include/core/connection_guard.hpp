@@ -4,7 +4,7 @@
 
 namespace core {
 
-/// The link connection a command arrived on (D-114). ARM checks it after its
+/// The link connection a command arrived on (multi_controller/D-114). ARM checks it after its
 /// ticket and every other check, right before the commit: a link loss closes
 /// the connection first and then disarms, so a loss at any point fails safe —
 /// either this check sees the closed connection, or the disarm that follows it

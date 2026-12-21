@@ -67,7 +67,7 @@ inline constexpr core_os::Err kNoErrorCode = INT32_MIN;
 extern core_os::Err fail_next_pwm_open, fail_next_quadrature_open;
 /// The next openQuadrature gives a counter with measured timing (one-shot).
 extern bool next_measured;
-/// The next openQuadrature's longest filter, as an STM32 timer's (D-156;
+/// The next openQuadrature's longest filter, as an STM32 timer's (multi_controller/D-156;
 /// one-shot, 0: any length).
 extern uint32_t next_glitch_cap_ns;
 

@@ -153,7 +153,7 @@ ComponentSpec sensor(const char *name, const char *instance, std::vector<std::st
     return spec;
 }
 
-// A sensor with `orientation` = unknown (D-31).
+// A sensor with `orientation` = unknown (imu_i2c/D-31).
 ComponentSpec unknownOrientation(const char *name, std::vector<std::string> states)
 {
     auto spec = sensor(name, "imu", std::move(states));
@@ -528,7 +528,7 @@ TEST(Resolve, SensorOtherNameMapsToItself)
 
 TEST(Resolve, SensorOrientationRequiredByDefaultAddsTheCheck)
 {
-    // D-31: orientation.* under the default `required` subscribe the
+    // imu_i2c/D-31: orientation.* under the default `required` subscribe the
     // instance's valid and available as hidden slots after the state refs.
     const auto r = resolve(makeDevice(),
                            {sensor("imu_sensor", "imu", {"orientation.w", "orientation.x", "angular_velocity.z"})},
@@ -890,7 +890,7 @@ TEST(Resolve, GroupsAscendingByLoopAndRefsInFirstUseOrder)
     EXPECT_EQ(r.groups[2].loop, 2);
     EXPECT_EQ(r.groups[0].refs, (std::vector<drivelink::Ref>{ref(kPid, 0, 3), ref(kPid, 1, 2), ref(kPid, 1, 3)}));
     // The sensor "imu" maps orientation.w, so its orientation check's valid and
-    // available (D-31) follow its state refs as hidden slots.
+    // available (imu_i2c/D-31) follow its state refs as hidden slots.
     EXPECT_EQ(r.groups[1].refs, (std::vector<drivelink::Ref>{ref(kImu, 0, 0), ref(kImu, 0, 4), ref(kImu, 0, 11),
                                                              ref(kImu, 0, 12), ref(kImu, 0, 9)}));
     EXPECT_EQ(r.groups[2].refs, (std::vector<drivelink::Ref>{ref(kPid, 3, 4), ref(kPid, 3, 2)}));

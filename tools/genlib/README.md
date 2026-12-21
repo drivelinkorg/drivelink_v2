@@ -1,8 +1,9 @@
 # Shared generator code (`tools/genlib/`)
 
-The [protocol](../gen/gen.py), [hwcaps](../hwcaps/gen.py) and
-[handbook](../handbook/reference.py) generators share this package.
-Each generator keeps its own loading, validation and emitters.
+The [protocol](../gen/gen.py), [hwcaps](../hwcaps/gen.py),
+[handbook](../handbook/reference.py) and [decision](../decisions.py) generators
+share this package (code_duplication/D-42). Each generator keeps its own
+loading, validation and emitters.
 
 | Module | Holds |
 |---|---|

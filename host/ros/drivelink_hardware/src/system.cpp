@@ -268,7 +268,7 @@ struct DriveLinkSystem::Impl
         size_t slot = 0;
         drivelink::ValueType type = drivelink::ValueType::F32;
     };
-    // A required orientation (D-31): where the check's valid and available live in the group.
+    // A required orientation (imu_i2c/D-31): where the check's valid and available live in the group.
     struct Check
     {
         size_t index = 0; // into Resolved::orientation_checks
@@ -992,7 +992,7 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_activate(const rclcpp_lif
             const auto &state = m.resolved.states[s];
             if (state.constant)
             {
-                // orientation=unknown (D-31): the identity quaternion, set once.
+                // orientation=unknown (imu_i2c/D-31): the identity quaternion, set once.
                 std::ignore = set_state(m.handles[s], *state.constant, true);
                 continue;
             }
