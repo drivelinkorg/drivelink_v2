@@ -1,7 +1,7 @@
 #pragma once
 
 /// Board files for the WeAct Black Pill (MiniF4x1Cx V3.1, STM32F411CEU6) used
-/// as an aux, wired like DriveLink's bench (D-12): SPI2 on PB12-PB15, I2C2 on
+/// as an aux, wired like DriveLink's bench (aux_controller/D-12): SPI2 on PB12-PB15, I2C2 on
 /// PB10/PB3. Both boards keep both buses' pins out of the pin table, so one
 /// board can be reflashed to switch (hwcaps/defs/boards/
 /// weact_blackpill_f411_aux_spi.yaml and ..._aux_i2c.yaml).
@@ -9,10 +9,10 @@
 /// - `blackpillSpi()`: SPI2 slave, NSS PB12, SCK PB13, MISO PB14, MOSI PB15
 ///   (AF5), hardware NSS, mode 0, node id 0 (DriveLink's first CS slot).
 /// - `blackpillI2c()`: I2C2 slave, SCL PB10 (AF4), SDA PB3 (AF9), address
-///   0x30 plus two straps (PB0 adds 1, PB1 adds 2): 0x30..0x33 (D-14), clear
+///   0x30 plus two straps (PB0 adds 1, PB1 adds 2): 0x30..0x33 (aux_controller/D-14), clear
 ///   of the S3 aux's 0x28..0x2B and the ROM bootloader's 0x39, at the
 ///   clock DriveLink's `bus.i2c` runs (Phase 9d).
-/// - `boardFor()`: the board an image is built for (D-20): the CMake cache
+/// - `boardFor()`: the board an image is built for (aux_controller/D-20): the CMake cache
 ///   variable `DRIVELINK_F411_LINK` (`spi`, `i2c`, `i2c_100khz`) picks it.
 ///
 /// Both: the motor drivers' enable on PA10 (high enables). It floats until
@@ -99,7 +99,7 @@ inline F411Board blackpillI2c(uint32_t clock_hz = kI2cDefaultClockHz)
     return s;
 }
 
-/// The aux link an F411 image runs (D-20), by `DRIVELINK_F411_LINK`'s value:
+/// The aux link an F411 image runs (aux_controller/D-20), by `DRIVELINK_F411_LINK`'s value:
 /// 0 `spi`, 1 `i2c` (400 kHz), 2 `i2c_100khz`. CMake passes the number as
 /// `DRIVELINK_F411_LINK_IMAGE`.
 enum class LinkImage : uint8_t { Spi = 0, I2c = 1, I2c100kHz = 2 };

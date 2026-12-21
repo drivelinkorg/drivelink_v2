@@ -32,7 +32,7 @@ struct ValidationConfig {
     size_t max_instances;       ///< the layout's capacity
     size_t max_loops = 4;
     size_t link_values = 32;     ///< distinct values per ordered pair of different loops
-    /// The pin and unit checker (D-88), owned by the core and reset by each
+    /// The pin and unit checker (multi_controller/D-88), owned by the core and reset by each
     /// `validateLayout`; never null there.
     drivelink::hwcaps::LayoutChecker *checker = nullptr;
     /// The board's pin groups closed on this device (`CoreConfig::closed_pin_groups`).
@@ -72,7 +72,7 @@ uint8_t signalLoop(const LayoutEntry &entry);
 ///   - the label is non-empty, at most 16 characters (`BadLabel`) and not used
 ///     by an earlier entry (`LabelInUse`)
 ///   - its pins and units pass the hwcaps checker (the type's `pin_needs`,
-///     D-96, with explicit units and unsafe-at-reset outputs refused): a pin
+///     multi_controller/D-96, with explicit units and unsafe-at-reset outputs refused): a pin
 ///     the board, its closed pin groups or the closed pins refuse
 ///     (`GpioNotAllowed`), one claimed
 ///     by the entry itself or an earlier entry that passed pass 1

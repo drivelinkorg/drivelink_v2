@@ -286,6 +286,41 @@ Use the same physical BNO055 setup. The last logged run used SDA 41, SCL 42 and 
 - **Verify.** Calibrate as needed while the script prints levels every 5 s. In the panel, Read at 3/3/3/3, Export and Import that file, and Apply (write, then apply). Check the new sample and staged `calibration.*` parameters, then REVERT. During calibration motions, manually check the levels, orientation preview against the physical axes and heading convention. Also try a file from another device, Cancel when applying, and Esc during Apply.
 - **Pass.** Read, Export and Apply succeed at 3/3/3/3. Re-importing the exported file shows no warnings. The panel reports "Applied" with fresh samples, staged parameters match the file, levels stay at 3 and cleanup leaves no unsaved changes. In manual checks, preview axes turn with the sensor, yaw increases clockwise, the other-device warning appears and Cancel sends nothing.
 
+## MPU6050
+
+### MPU6050 breakout (imu_i2c I3)
+
+- **Status.** Deferred (2026-12-21, I3 Part 2 B3 attempt): tested on a GY-521
+  (`WHO_AM_I = 0x68` on `SDA 41`, `SCL 42`, `AD0 = GND`). Without external
+  pull-ups the bus hit `BusFault` (`SDA=0, SCL=0`). With `1 kΩ` and `4.7 kΩ`
+  pull-ups to `3V3`, both `3.3 V` and `5 V` on `VCC`, `PLL X` and internal
+  `8 MHz` RC (`CLKSEL = 0`), `unit 0`/`1`, and `100`/`200`/`400 kHz`, a diag
+  trace showed the chip returning to `PWR_MGMT_1 = 0x40` (sleep) after `wake()`
+  (`10 ms`: `0x68` NACKs; `50/100 ms`: `WHO_AM_I=0x68, PWR_MGMT_1=0x40,
+  INT_ENABLE=0x00, INT_STATUS=0x00`; config readback `0x00000000`). Brief
+  working windows confirmed `start()`, `|accel| 10.07 m/s²`, `|gyro| 0.064
+  rad/s`, `29 °C`, `available 0xB0`, `sample_count = 66`, `WrongModel` refusal,
+  and sensor loop `max_run_us = 684 µs` (`0` overruns vs `22 µs` empty).
+  Rerun with another MPU6050 breakout or after inspecting the GY-521 power/caps.
+- **Needs.** An MPU6050 breakout wired to the S3: SDA 41, SCL 42, 3V3, GND,
+  AD0 low (address 0x68), with its pull-ups confirmed. Normal firmware from
+  the I3 branch; the user watches the unplug and replug.
+- **Run.** `python host/test/imu_smoke.py --cli <cli> --endpoint serial://COM3
+  --modules real --model mpu6050 --sda 41 --scl 42 --address 0x68`, then the
+  same with `--recovery`. Record the sensor loop's `max_run_us` with and
+  without the instance. The script restores the original layout.
+- **Pass.** The instance starts. Samples are valid and fresh with
+  `sample_count` advancing. At rest, |accel| is 9.81 m/s² ± 1.0 and |gyro|
+  is under 0.1 rad/s, with temperature between 0 and 60 °C, and the axes
+  match the datasheet's figure (face up, `accel.z` about +9.81 m/s²).
+  `available` is exactly bits 4, 5 and 7. A BNO055 action is refused with
+  `WrongModel`. `calibration.accel_scale_z` 2 halves `accel.z`. The MPU6050
+  params survive SAVE and reboot. With `--recovery`, the unplug raises
+  `ReadFailed` or `Stalled`, `Reinit` is counted, and valid samples return
+  after the replug.
+- **Deferred.** An MPU6050 breakout on the STM32H723 waits for the phase that
+  wires it (named in imu_i2c I6's Part 2).
+
 ## Pi UART, agent and published packages
 
 Use the same Pi 5 and ESP wiring for the UART checks. Connect 3.3 V TX and RX crossed to ESP RX 44 and TX 43 with a common ground. Disconnect the CH343 TX drive and disable the Pi serial console.
@@ -588,6 +623,29 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 | Stack baseline on generic | `20261215-114548-2aa6a2a` | **Passed (V9):** `generic` min free stack `1564 B` (`diag`), `normal` `1552 B` (`diag`), `bench` `1488 B` (`diag`); cleared baseline floor. |
 
 ## Board state
+
+On 2026-12-21, `imu_i2c` Phase I3 Part 2 (`claude/busy-heisenberg-mdw46b`,
+`06faee81`, #335) left both boards disarmed on their `1000/100 Hz` loops-only
+layout (`control`, `sensor`, `0` errors/overruns), running `0.3.2+g06faee8`
+(`descriptor_hash 1743948019`, protocol `v14`):
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): restored to clean normal
+  `esp32s3-r8-xip` (`0.3.2+g06faee8`, build `feb93140627bd953`, slot `0`,
+  `bench-crash` refused); type `48` verified with `model` (`102`) and
+  `mpu6050.*` (`103–112`). Unplug the GY-521 breakout when done testing.
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g06faee8`, build `293dceab1e5f9b9b`, slot `1`, USB CDC
+  link, `descriptor_hash 1743948019`); type `48` verified with `model` (`102`)
+  and `mpu6050.*` (`103–112`).
+- Pico 2 fixture (`COM11`) present; F411 and S3 aux devkit (`5B5E080134`)
+  absent. See the [hardware log](hardware-log.md).
+
+On 2026-12-21, the H723 SAVE diagnostics change (issue 319, `077fbcdd`) left the
+bench as follows:
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed running
+  `stm32h723` (`0.3.2+g077fbcd`, build `90e087bf161c623a`, slot 0,
+  `pending_confirm false`), disarmed on the `1000/100 Hz` loops-only layout
+  (`control`, `sensor`, `0:0:4` back at `200`, `0` errors/overruns). See the
+  [hardware log](hardware-log.md).
 
 On 2026-12-21, `aux_controller` Phase 9d Part 2 (`aux_controller-phase-9d`,
 `bf45306b`) left the bench as follows (`C:\hil\bench.local.toml` untouched;

@@ -613,7 +613,7 @@ TEST_CASE("fw_update: a power cut at every write and erase of a rollback ends on
     CHECK(completed > 10);
 }
 
-TEST_CASE("fw_update: the boot after a cut install or rollback names the step it resumed (D-154)") {
+TEST_CASE("fw_update: the boot after a cut install or rollback names the step it resumed (multi_controller/D-154)") {
     const Image old = makeImage(1, 20000);
     const Image neu = makeImage(2, 30000);  // Four test sectors, so a cut can land mid-copy.
     std::set<std::pair<int, int>> seen;

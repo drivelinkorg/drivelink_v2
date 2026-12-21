@@ -1,6 +1,6 @@
 # Aux F411 bootloader
 
-The bootloader of the STM32F411 aux (phase 10a, D-25..D-30): it starts the
+The bootloader of the STM32F411 aux (phase 10a, aux_controller/D-25 to aux_controller/D-30): it starts the
 installed app, or holds and lets DriveLink install a new one over the aux
 link (v4, [docs/protocol/aux-link.md](../../docs/protocol/aux-link.md)
 "Bootloader and updates"). This directory is its pure part: C++20, namespace
@@ -16,7 +16,7 @@ The F411 target builds it into two bare-metal images, `boot_spi` and
 start-up, the window, the launch and the handoff the app prints are in the
 [F411 target README](../targets/stm32f411/README.md#the-bootloader).
 
-## Flash (D-25)
+## Flash (aux_controller/D-25)
 
 | Region | F411 sectors | Address | Size |
 |---|---|---|---|
@@ -32,11 +32,11 @@ start-up, the window, the launch and the handoff the app prints are in the
   `Launch` before the reset that starts the app); a request counts only
   with its check word, once. The bootloader leaves the app a handoff (the
   boot's RCC_CSR, the window and install flags, the SHA-256 check time) with
-  a CRC-32. The app's session words (D-13) live there too.
+  a CRC-32. The app's session words (aux_controller/D-13) live there too.
 - **Boot decision** ([boot_decision.hpp](include/drivelink/aux_bootloader/boot_decision.hpp)):
   a `Launch` request starts the app; an `Enter` request holds
   (`Requested`); otherwise the bootloader checks the record and the image,
-  and opens the 200 ms reset window (D-26) only after a pin reset alone.
+  and opens the 200 ms reset window (aux_controller/D-26) only after a pin reset alone.
   The image check holds `NoRecord`, `Interrupted` (an update began) or
   `BadImage` (the SHA-256 differs).
 - **Record** ([record.hpp](include/drivelink/aux_bootloader/record.hpp)):

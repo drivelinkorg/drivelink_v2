@@ -1,7 +1,7 @@
 #pragma once
 
 // What the shared FreeRTOS CoreLink (core_link.cpp) needs from its platform
-// (D-118). Each platform implements these functions and supplies
+// (multi_controller/D-118). Each platform implements these functions and supplies
 // `core_link_platform_config.hpp` with its build settings:
 //
 //   namespace core::platform {

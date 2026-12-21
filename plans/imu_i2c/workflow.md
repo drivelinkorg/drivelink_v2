@@ -45,7 +45,9 @@ what this initiative adds. Each phase branches `imu_i2c-phase-<id>` from
   - D-4: the `WrongModel` Detail (I3);
   - D-10: `available` bit 9, relative yaw (I6);
   - D-13: the `calibrate_gyro_bias` action (I7);
-  - D-18: the diag codes and the `InitFailed` stages 5 and 6 (I3).
+  - D-18: the diag codes and the `InitFailed` stages 5 and 6 (I3);
+  - D-32 and D-33: the MPU6050 params 103–112 and `WrongModel` = 75 with
+    no version bump (I3).
 
   D-23 needs no descriptor change. Each phase plan settles with the user
   which versions a change bumps (M14 added Detail 74 without a core version

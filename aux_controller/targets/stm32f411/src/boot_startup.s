@@ -1,4 +1,4 @@
-/* The aux bootloader's reset entry (linker/boot.ld, D-29): the only code that
+/* The aux bootloader's reset entry (linker/boot.ld, aux_controller/D-29): the only code that
  * runs from flash. It copies the SRAM image (the full vector table from
  * startup.s, code, constants and data) out of the bootloader's flash region,
  * zeroes .bss, points VTOR at the SRAM vector table and calls main()

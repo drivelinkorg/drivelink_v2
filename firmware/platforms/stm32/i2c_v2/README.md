@@ -1,7 +1,7 @@
 # STM32 I2C v2 master
 
 `stm32_i2c` drives the I2C v2 IP (the H7, F7, G4 and L4 peripheral) as an
-interrupt-driven master (D-164). It owns one unit per `Master`; the caller
+interrupt-driven master (multi_controller/D-164). It owns one unit per `Master`; the caller
 sets the pins to open-drain alternate function (`stm32_gpio`) in the
 `open()` callback, after the unit is claimed and before PE is set. The
 caller computes TIMINGR with `i2cTiming()`.
@@ -46,7 +46,7 @@ task until STOPF, an error or the timeout.
 - Arbitration loss gives `kErrIo` and a PE cycle.
 - A bus error (BERR) is cleared and counted (`busErrors()`), and the
   transfer goes on: ES0491 §2.18.2 says the H723 can flag BERR spuriously
-  (Tarun's call in M11, recorded in D-164).
+  (Tarun's call in M11, recorded in multi_controller/D-164).
 - A timeout gives `kErrTimeout`. Clearing PE for more than three APB cycles
   is the RM0468 software reset: it stops the transfer, releases SCL and SDA
   and clears the flags. `unitResets()` counts these.

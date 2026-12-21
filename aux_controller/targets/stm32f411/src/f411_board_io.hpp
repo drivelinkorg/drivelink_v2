@@ -2,7 +2,7 @@
 
 // The F411 aux's BoardIo for the runtime's SeamHal: the driver enable (PA10,
 // high enables), the address straps (PB0/PB1 on the I2C board), the
-// channel-pin release (analog, D-11) and the line for an open the seam
+// channel-pin release (analog, aux_controller/D-11) and the line for an open the seam
 // refuses. The channels themselves go through the platform's module
 // adapters (firmware/platforms/stm32/module_adapters/) over the TIM driver,
 // each on the timer the plan resolved for its pin.
@@ -31,7 +31,7 @@ public:
     core_os::Err setDriverEnable(bool on) override;
     /// The levels init() read.
     uint8_t readStraps() override { return m_straps; }
-    /// Analog, no pull: the STM32 reset state (D-11).
+    /// Analog, no pull: the STM32 reset state (aux_controller/D-11).
     void releasePin(uint8_t pin) override;
     void openRefused(Channel kind, uint8_t channel, const drivelink::protocol::aux_link::ChannelConfig &config,
                      core_os::Err err) override;

@@ -57,7 +57,7 @@ TEST_CASE("stm32_flash: ranges and flash-word alignment") {
 TEST_CASE("stm32_flash: F411 sector map, sectors of a range and program units") {
     using namespace stm32_flash::f4;
     static_assert(bankOffset(kF411, kF411.count) == 512u * 1024u);
-    // D-25: the bootloader in sectors 0-1, its record in 2, the app in 3-7.
+    // aux_controller/D-25: the bootloader in sectors 0-1, its record in 2, the app in 3-7.
     Range boot{};
     Range record{};
     Range app{};

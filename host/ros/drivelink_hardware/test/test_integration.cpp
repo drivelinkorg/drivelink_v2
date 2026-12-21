@@ -560,6 +560,42 @@ TEST_F(Integration, ConfigureActivateAndReadFiniteValues)
     EXPECT_NEAR(std::sqrt(norm2), 1.0, 0.05) << "the IMU quaternion is not a unit quaternion";
 }
 
+// imu_i2c/D-31: imu.mock in AMG (BNO055 mode 7) publishes valid samples without
+// available bit 1 (quaternion), as an MPU6050 does before I6.
+TEST_F(Integration, OrientationRequiredRefusesASampleWithoutQuaternion)
+{
+    h->action("imu", "set_mode", {7, 0, 0, 0});
+    std::this_thread::sleep_for(std::chrono::milliseconds(300)); // valid samples in the new mode
+    Rm &r = makeRm();
+    ASSERT_EQ(r.configure(), return_type::OK) << r.stateLabel();
+    // Activation refuses the first valid sample; one invalid first sample
+    // would pass it, and then read() fails on the next valid one.
+    bool reads = r.activate() == return_type::OK;
+    for (int i = 0; i < 50 && reads; ++i)
+    {
+        reads = r.cycle();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_FALSE(reads) << "orientation=required accepted valid samples without a quaternion";
+}
+
+TEST_F(Integration, OrientationUnknownExportsTheIdentityQuaternion)
+{
+    h->action("imu", "set_mode", {7, 0, 0, 0});
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    h->setImuParams("<param name=\"orientation\">unknown</param>");
+    Rm &r = makeRm();
+    bringUp(r);
+    r.claimAll();
+    for (int i = 0; i < 30; ++i) { ASSERT_TRUE(r.cycle()) << "read failed in cycle " << i; }
+    EXPECT_EQ(r.value("imu/orientation.w").value_or(NAN), 1.0);
+    for (const char *axis : {"x", "y", "z"})
+    {
+        EXPECT_EQ(r.value(std::string("imu/orientation.") + axis).value_or(NAN), 0.0) << axis;
+    }
+    EXPECT_TRUE(std::isfinite(r.value("imu/angular_velocity.x").value_or(NAN)));
+}
+
 TEST_F(Integration, StateFollowsTheDevice)
 {
     // The independent observer is the GUI client (no lease) on its own group.

@@ -750,7 +750,7 @@ void AuxLinkEngine::handleHello(const uint8_t *body, size_t len, int64_t now_us)
     m_hello_valid = true;
     if (m_hello.program == link::Program::Bootloader) {
         // Its bootloader answers, whatever its version: configure nothing,
-        // ask why it holds (D-28).
+        // ask why it holds (aux_controller/D-28).
         m_version_mismatch = false;
         m_phase = Phase::Bootloader;
         m_last_good_us = now_us;

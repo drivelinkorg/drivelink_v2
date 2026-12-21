@@ -326,7 +326,7 @@ def check_bench_access(mode, image=DEFAULT_IMAGE):
 
 
 def h723_lock_path():
-    """Return a lock file separate from the ESP32-S3 bench lock (D-53)."""
+    """Return a lock file separate from the ESP32-S3 bench lock (multi_controller/D-53)."""
     return bench_lock_module().board_lock_path('h723')
 
 
@@ -852,7 +852,7 @@ class H723Flash:
 
     def write(self, slot, image):
         # DFU rewrites the one internal app region; the loader adopts the image
-        # and keeps the logical slot (D-140), so any recorded slot is accepted.
+        # and keeps the logical slot (multi_controller/D-140), so any recorded slot is accepted.
         self._require_lock(slot)
         # Split the bytes that passed the check, so a later change to the file cannot be written.
         data = image.path.read_bytes()
@@ -1063,7 +1063,7 @@ def run_h723(args):
 
 # --- F411 Black Pill (aux_controller/targets/stm32f411, phases 9a and 10a) ----------------------
 # The ROM DFU loader writes the aux bootloader of the image's bus at 0x08000000, the app at
-# 0x0800C000 and the installed-image record naming it at 0x08008000 (D-25), then starts the
+# 0x0800C000 and the installed-image record naming it at 0x08008000 (aux_controller/D-25), then starts the
 # bootloader, which checks the record and starts the app. The user puts the board in DFU (hold
 # BOOT0, press NRST); the command only selects the DFU device by its serial, never the H723's.
 F411_STARTUP_TESTS = config.F411_STARTUP_TESTS
@@ -1071,7 +1071,7 @@ F411_STARTUP_OPTION = 'DRIVELINK_F411_BENCH_STARTUP'
 F411_LINK_IMAGES = config.F411_LINK_IMAGES
 F411_LINK_OPTION = 'DRIVELINK_F411_LINK'
 F411_APP_BIN = 'drivelink_f411_app.bin'
-# The bootloader each image's folder builds beside its app (D-29): one per bus.
+# The bootloader each image's folder builds beside its app (aux_controller/D-29): one per bus.
 F411_BOOT_BINS = {'spi': 'drivelink_f411_boot_spi.bin', 'i2c': 'drivelink_f411_boot_i2c.bin',
                   'i2c_100khz': 'drivelink_f411_boot_i2c.bin'}
 F411_RECORD_BIN = 'drivelink_f411_record.bin'
@@ -1096,7 +1096,7 @@ def f411_memory_map(firmware_dir=None):
 
 
 def f411_build_dir(base, startup_test='off', image='spi'):
-    """The F411 image's folder (D-20): the SPI image's `build` (or its bench mode's
+    """The F411 image's folder (aux_controller/D-20): the SPI image's `build` (or its bench mode's
     `build/startup-<mode>`), or the I2C image's own (`build/i2c`, `build/i2c-100khz`)."""
     if image == 'spi':
         return stm32_build_dir(base, startup_test)

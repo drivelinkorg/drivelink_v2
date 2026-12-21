@@ -1,7 +1,7 @@
 #pragma once
 
 // Pure mapping from the loader's handoff block to the wire's reset reason and
-// crash record (D-115, D-116). No CMSIS: the RCC_RSR bits are restated and
+// crash record (multi_controller/D-115, multi_controller/D-116). No CMSIS: the RCC_RSR bits are restated and
 // checked against the device header in crash_report_check.cpp.
 
 #include <cstdint>
@@ -45,7 +45,7 @@ struct BootReport {
     ResetReason reason = ResetReason::Unknown;
     bool crashed = false; ///< this boot follows a fault or watchdog reset
     drivelink::protocol::CrashRecord record{};
-    /// The loader resumed a cut install or rollback this boot (D-154): the
+    /// The loader resumed a cut install or rollback this boot (multi_controller/D-154): the
     /// fw_update::Phase (0 when nothing was resumed) and the 128 KB sector.
     uint8_t loader_resume_phase = 0;
     uint8_t loader_resume_sector = 0;

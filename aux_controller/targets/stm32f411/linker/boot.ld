@@ -1,4 +1,4 @@
-/* The aux bootloader images (boot_spi, boot_i2c; D-29). The reset entry and
+/* The aux bootloader images (boot_spi, boot_i2c; aux_controller/D-29). The reset entry and
    a minimal vector table stay in the bootloader's flash region; everything
    else (the full vector table, code, constants and data) is copied to SRAM
    by the entry and runs there, so the link keeps being served while the

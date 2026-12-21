@@ -9,7 +9,7 @@
     </joint>
   </xacro:macro>
 
-  <xacro:macro name="drivelink_diff_drive" params="name agent device token_file token left_joint left_label right_joint right_label imu_label">
+  <xacro:macro name="drivelink_diff_drive" params="name agent device token_file token left_joint left_label right_joint right_label imu_label imu_orientation:=true">
     <ros2_control name="${name}" type="system">
       <hardware>
         <plugin>drivelink_hardware/DriveLinkSystem</plugin>
@@ -28,6 +28,11 @@
       <xacro:if value="${imu_label != ''}">
         <sensor name="imu">
           <param name="instance">${imu_label}</param>
+          <!-- imu_orientation false: no quaternion (an MPU6050 before fusion, a
+               BNO055 mode without fusion); export the identity (imu_i2c/D-31). -->
+          <xacro:unless value="${imu_orientation}">
+            <param name="orientation">unknown</param>
+          </xacro:unless>
           <state_interface name="orientation.x"/>
           <state_interface name="orientation.y"/>
           <state_interface name="orientation.z"/>

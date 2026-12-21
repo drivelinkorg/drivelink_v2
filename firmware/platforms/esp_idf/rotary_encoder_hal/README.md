@@ -13,7 +13,7 @@ A move-only quadrature encoder counter on the ESP32-S3 PCNT. It only counts; `fe
 
 ## Resources
 
-The ESP32-S3 has four PCNT units, so at most four encoders run at once. The caller names the unit (D-87): units 0..3 are owned slots, and the pool never picks one. IDF picks the hardware unit, so its index may differ from the slot; with as many slots as units it always has one free. A FreeRTOS mutex guards the pool ([`rtos_util::poolMutex`](../rtos_util/include/pool_mutex.hpp)), and limits are enforced in the allocation path. [`pcnt_pool.cpp`](src/pcnt_pool.cpp) records how far a unit's setup got (`Built`) and a failure unwinds those steps in reverse order. `Encoder` holds its state in a `std::unique_ptr` with a `Release` deleter, so it is move-only with default destructor and moves.
+The ESP32-S3 has four PCNT units, so at most four encoders run at once. The caller names the unit (multi_controller/D-87): units 0..3 are owned slots, and the pool never picks one. IDF picks the hardware unit, so its index may differ from the slot; with as many slots as units it always has one free. A FreeRTOS mutex guards the pool ([`rtos_util::poolMutex`](../rtos_util/include/pool_mutex.hpp)), and limits are enforced in the allocation path. [`pcnt_pool.cpp`](src/pcnt_pool.cpp) records how far a unit's setup got (`Built`) and a failure unwinds those steps in reverse order. `Encoder` holds its state in a `std::unique_ptr` with a `Release` deleter, so it is move-only with default destructor and moves.
 
 ## Kconfig
 

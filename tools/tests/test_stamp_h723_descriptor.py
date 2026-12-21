@@ -1,4 +1,4 @@
-"""Hardware-free checks of the STM32 app descriptor stamper (D-116, the aux F411's D-30)."""
+"""Hardware-free checks of the STM32 app descriptor stamper (multi_controller/D-116, aux_controller/D-30)."""
 import hashlib
 from pathlib import Path
 import struct

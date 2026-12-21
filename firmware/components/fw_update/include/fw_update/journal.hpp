@@ -50,7 +50,7 @@ struct ImageInfo {
 struct BootState {
     Phase phase = Phase::Idle;
     uint8_t progress = 0;    ///< Next 128 KB sector in Backup, Program or Rollback.
-    uint8_t generation = 0;  ///< Logical slot (D-140): flips on install and rollback.
+    uint8_t generation = 0;  ///< Logical slot (multi_controller/D-140): flips on install and rollback.
     uint8_t trial_boots = 0;
     Result result = Result::None;
     ImageInfo installed;     ///< The image in internal flash.
@@ -69,7 +69,7 @@ inline constexpr uint32_t kRecordsPerSector = Store::kSectorSize / kRecordBytes;
 void encodeRecord(const BootState& state, uint32_t sequence, std::span<uint8_t, kRecordBytes> out);
 bool decodeRecord(std::span<const uint8_t, kRecordBytes> in, BootState& state, uint32_t& sequence);
 
-/// The append-only boot-state journal (D-145): records in two Store sectors
+/// The append-only boot-state journal (multi_controller/D-145): records in two Store sectors
 /// used in turn. The newest valid record wins; a torn record fails its CRC
 /// and is skipped. Not thread-safe; the app serialises access with the NOR
 /// lock.

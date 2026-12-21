@@ -22,7 +22,7 @@ Every connection reads INFO and checks core v14 before the requested command run
 
 ## Output and exit codes
 
-Default output is readable key/value text. With `--json`, stdout holds only `{"ok":true,"data":...}` or `{"ok":false,"error":...,"exit_code":...,"result":...,"detail":...}`. Watch commands (`status`, `events`, `sub-stream`) print one envelope per line (NDJSON). `sub-csv` and `capture-read --csv` print CSV to stdout; omit `--json` for them. `ota-upload` reports progress on stderr.
+Default output is readable key/value text. With `--json`, stdout holds only `{"ok":true,"data":...}` or `{"ok":false,"error":...,"exit_code":...,"result":...,"detail":...}`. Either envelope adds `"diag"`, a list of up to 32 diag records in the `events` format, when the device sent any while the command ran; a command that the device refused or that timed out waits 250 ms first, because a record may follow its reply by up to `diag.poll_ms`. A failed `save` thus names the `core.NvsWriteFailed` error, namespace and operation. Readable mode prints them on stderr as `diag:` lines. Watch commands (`status`, `events`, `sub-stream`) print one envelope per line (NDJSON). `sub-csv` and `capture-read --csv` print CSV to stdout; omit `--json` for them. `ota-upload` reports progress on stderr.
 
 | Exit | Meaning |
 |---|---|

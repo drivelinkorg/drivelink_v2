@@ -1,6 +1,6 @@
 #pragma once
 
-/// Pin claims from a module type's pin needs (D-96), for the device's layout
+/// Pin claims from a module type's pin needs (multi_controller/D-96), for the device's layout
 /// validation and the host's solver.
 
 #include <cstddef>

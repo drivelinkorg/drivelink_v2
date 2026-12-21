@@ -1,7 +1,7 @@
 #pragma once
 
 /// The app descriptor target check that both loaders run before they accept
-/// an image (D-30): the H723 loader's update engine and the aux F411
+/// an image (aux_controller/D-30): the H723 loader's update engine and the aux F411
 /// bootloader. It scans the image's first kAppDescriptorScanBytes for the one
 /// DriveLink app descriptor (protocol/app_descriptor.hpp) and checks its MCU
 /// kind and board ID against the loader's own.

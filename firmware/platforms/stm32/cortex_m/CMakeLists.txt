@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-# The core-neutral Cortex-M parts the STM32 targets share (D-30): the jump to
+# The core-neutral Cortex-M parts the STM32 targets share (aux_controller/D-30): the jump to
 # a vector table and the fault trampolines. Cortex-M4 (F411) and M7 (H723)
 # alike; cortex_m7/ adds the M7's caches, MPU and SRAM retention.
 if(NOT TARGET drivelink_stm32_cm)

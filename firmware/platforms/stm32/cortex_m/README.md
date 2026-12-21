@@ -2,7 +2,7 @@
 
 The parts of a bare-metal loader that are the same on a Cortex-M4 (the aux
 F411) and a Cortex-M7 (the H723), moved out of `cortex_m7/` in aux
-controller Phase 10a (D-30). They include the target's `stm32_device.h`.
+controller Phase 10a (aux_controller/D-30). They include the target's `stm32_device.h`.
 
 | Header | What it does |
 |---|---|

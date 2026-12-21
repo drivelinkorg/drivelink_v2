@@ -73,7 +73,7 @@ TEST_CASE("stm32 tim: servo ticks scale to the period")
     CHECK(scaleTicks(1U << 20U, 20, 4'800'000) == 4'800'000);
 }
 
-TEST_CASE("stm32 tim: the input filter is the shortest that rejects glitch_ns (D-156)")
+TEST_CASE("stm32 tim: the input filter is the shortest that rejects glitch_ns (multi_controller/D-156)")
 {
     CHECK(inputFilterFor(kClock, 0) == InputFilter{});
     // A filter of N samples always rejects N - 1 sample periods.
@@ -102,7 +102,7 @@ TEST_CASE("stm32 tim: every glitch_ns gets a filter at least that long, or the c
     }
 }
 
-TEST_CASE("stm32 tim: a 16-bit count extends across wraps (D-157)")
+TEST_CASE("stm32 tim: a 16-bit count extends across wraps (multi_controller/D-157)")
 {
     CountExtender extender;
     extender.reset(65'530);

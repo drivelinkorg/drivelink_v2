@@ -1,0 +1,50 @@
+[
+  {
+    "id": 112,
+    "name": "actuator.mock"
+  },
+  {
+    "id": 113,
+    "name": "feedback.mock"
+  },
+  {
+    "id": 114,
+    "name": "imu.mock"
+  },
+  {
+    "id": 115,
+    "name": "fusion.mock"
+  },
+  {
+    "id": 32,
+    "name": "controller.cascade_pid"
+  },
+  {
+    "id": 35,
+    "name": "actuator.servo_pwm"
+  },
+  {
+    "id": 66,
+    "name": "bus.sim"
+  },
+  {
+    "id": 72,
+    "name": "link.aux"
+  },
+  {
+    "id": 36,
+    "name": "actuator.aux_pwm_dir"
+  },
+  {
+    "id": 37,
+    "name": "feedback.aux_quadrature"
+  },
+  {
+    "id": 38,
+    "name": "actuator.aux_servo_pwm"
+  },
+  {
+    "id": 39,
+    "name": "controller.aux_cascade_pid"
+  }
+]

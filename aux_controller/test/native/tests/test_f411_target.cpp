@@ -185,7 +185,7 @@ TEST_CASE("F411 boards: transport pins match the slave driver pins")
     CHECK(aux_f411::blackpill::blackpillI2c(100000).i2c.clock_hz == 100000);
 }
 
-TEST_CASE("F411 images: each link image builds its board at its clock (D-20)")
+TEST_CASE("F411 images: each link image builds its board at its clock (aux_controller/D-20)")
 {
     using aux_f411::blackpill::LinkImage;
     const F411Board spi = aux_f411::blackpill::boardFor(LinkImage::Spi);

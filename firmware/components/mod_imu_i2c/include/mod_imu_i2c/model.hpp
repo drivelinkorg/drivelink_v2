@@ -7,19 +7,57 @@
 #include "core_os/types.hpp"
 #include "mod_bus/i2c_register_client.hpp"
 #include "mod_imu_i2c/bno055/state.hpp"
+#include "mod_imu_i2c/mpu6050/config.hpp"
 
 namespace mod_imu_i2c {
 
 // The published sample and the signal state of type 48. They keep the
-// BNO055's layout, which holds every signal of the type (D-4); a model fills
-// the parts it measures.
+// BNO055's layout, which holds every signal of the type (imu_i2c/D-4); a model fills
+// the parts it measures. Every instance also binds the MPU6050's params,
+// whatever its model (I3).
 using Sample = bno055::Sample;
-using State = bno055::State;
+struct State : bno055::State {
+    mpu6050::Params mpu6050;
+    bool bind(core::InstanceContext &ctx) { return bno055::State::bind(ctx) && mpu6050.bind(ctx); }
+};
 
 /// The `model` param's values (imu.i2c.yaml).
-enum class ModelId : uint8_t { Bno055 = 0 };
+enum class ModelId : uint8_t { Bno055 = 0, Mpu6050 = 1 };
 
-/// One sensor model of `imu.i2c` (imu_i2c D-27). The module builds it once in
+/// The timing of the tick that reads (imu_i2c I3): the loop's tick start and
+/// its configured period, from `core::TickContext`.
+struct TickInfo {
+    int64_t now_us = 0;
+    uint32_t period_us = 0;
+};
+
+/// What one tick's read produced (imu_i2c I3).
+struct ReadOutcome {
+    enum class Kind : uint8_t {
+        Fresh,     ///< a new sample: publish it
+        NoNewData, ///< no new sample yet: keep the last one, valid and count unchanged, age advancing
+        NotReady,  ///< the sensor isn't measuring (a reinit or its settle): valid false, no ReadFailed
+        Failed,    ///< the transfer failed: valid false and ReadFailed raised
+    };
+    Kind kind = Kind::Fresh;
+    core_os::Err err = 0; ///< the bus error for Failed
+
+    static ReadOutcome fresh() { return {}; }
+    static ReadOutcome noNewData() { return {Kind::NoNewData, 0}; }
+    static ReadOutcome notReady() { return {Kind::NotReady, 0}; }
+    static ReadOutcome failed(core_os::Err err) { return {Kind::Failed, err}; }
+    /// Fresh on success, Failed with `err` otherwise.
+    static ReadOutcome fromErr(core_os::Err err) { return err ? failed(err) : fresh(); }
+};
+
+/// Where a model's init failed: the `InitFailed` stage and its arg1 (the
+/// MPU6050's WHO_AM_I value in stage 5; 0 otherwise).
+struct InitFailure {
+    uint32_t stage = 0;
+    uint32_t arg1 = 0;
+};
+
+/// One sensor model of `imu.i2c` (imu_i2c/D-27). The module builds it once in
 /// `start()` from the `model` param and keeps the shared parts: the bus
 /// client, `SampleStatus`, the divisors, publishing and `ReadFailed`. No call
 /// allocates.
@@ -31,13 +69,15 @@ public:
     /// Whether the sensor can answer at this 7-bit address.
     virtual bool addressValid(uint8_t address) const = 0;
     /// The start sequence's init: brings the sensor up and, on failure, sets
-    /// `stage` to the `InitFailed` stage of the step that failed.
-    virtual core_os::Err init(uint32_t &stage) = 0;
+    /// `failure` to the `InitFailed` stage of the step that failed and its arg1.
+    virtual core_os::Err init(InitFailure &failure) = 0;
     /// Whether the tick reads a sample; false while the sensor doesn't
     /// measure (BNO055 CONFIG mode).
     virtual bool sampling() const = 0;
-    /// Reads one sample into `out`, which the module publishes on success.
-    virtual core_os::Err readSample(Sample &out) = 0;
+    /// The tick's one read. On `Fresh`, `out` holds the sample, already offset
+    /// by the model's calibration params; the module applies the divisors and
+    /// publishes it.
+    virtual ReadOutcome readSample(const TickInfo &tick, Sample &out) = 0;
     /// The published `available` bits for the sensor's current state.
     virtual uint16_t availability() const = 0;
     /// Runs the model's paused action `id`.

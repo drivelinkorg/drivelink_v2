@@ -1,5 +1,5 @@
 // core_os::PeriodicTask: what the ESP-IDF and STM32 backends share
-// (code duplication D-47). Each backend keeps its own start(), setPeriod(),
+// (code_duplication/D-47). Each backend keeps its own start(), setPeriod(),
 // stop() and tick loop: the ESP-IDF Task WDT and bench-crash placement, the
 // STM32 watchdog supervisor and timer service. Both PeriodicTaskStates hold a
 // StoppableTask `task` and the atomic `period_us`.

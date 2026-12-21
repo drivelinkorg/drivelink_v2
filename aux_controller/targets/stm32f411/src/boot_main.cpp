@@ -1,6 +1,6 @@
-// The aux F411 bootloader (aux_controller/bootloader/README.md, D-25..D-30):
+// The aux F411 bootloader (aux_controller/bootloader/README.md, aux_controller/D-25 to aux_controller/D-30):
 // bare metal, running from SRAM (src/boot_startup.s, linker/boot.ld), one
-// image per bus (boot_spi, boot_i2c; D-29).
+// image per bus (boot_spi, boot_i2c; aux_controller/D-29).
 //
 // - A Launch request in the shared block (written before the reset that led
 //   here): start the app at once, as after reset.
@@ -9,9 +9,9 @@
 //   asked to stay (ENTER_BOOTLOADER, Requested), and starts it, through a
 //   software reset with a Launch request, unless it must hold: no record, an
 //   interrupted update, a bad image, or a pin reset alone, which holds for
-//   the 200 ms window first (D-26).
+//   the 200 ms window first (aux_controller/D-26).
 // - While it holds it serves the aux link from a polling loop, with no
-//   channels (HELLO program 1) and the update requests (D-27), reloads the
+//   channels (HELLO program 1) and the update requests (aux_controller/D-27), reloads the
 //   IWDG and blinks the LED slowly (a hint only). BOOT_APP, once acked,
 //   resets; the next boot checks the image and starts it.
 
@@ -69,7 +69,7 @@ using aux_f411::kLed;
 using aux_f411::kLedOn;
 constexpr uint32_t kBlinkHalfPeriodUs = 500'000;
 
-// The flash regions (memory_map.json, D-25): the app in sectors 3-7, the
+// The flash regions (memory_map.json, aux_controller/D-25): the app in sectors 3-7, the
 // record in sector 2.
 constexpr stm32_flash::f4::Range kAppSectors{DRIVELINK_F411_APP_FIRST_SECTOR, DRIVELINK_F411_APP_SECTORS};
 constexpr stm32_flash::f4::Range kRecordSectors{DRIVELINK_F411_RECORD_FIRST_SECTOR, DRIVELINK_F411_RECORD_SECTORS};
@@ -208,7 +208,7 @@ ac::SlaveIdentity makeIdentity(uint32_t clock_cycles)
     }
     std::copy(uid.begin(), uid.end(), id.unique_id.begin());
     id.unique_id_len = static_cast<uint8_t>(uid.size());
-    // A new session id (D-13), from the clock start-up's cycles and the time
+    // A new session id (aux_controller/D-13), from the clock start-up's cycles and the time
     // the link started (no ADC noise here), after the app's or the last
     // boot's.
     id.session_id = aux_f411::takeSessionId({{}, clock_cycles, TIM5->CNT, uid});

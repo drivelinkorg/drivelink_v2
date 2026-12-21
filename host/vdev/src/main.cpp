@@ -163,7 +163,7 @@ struct Diagnostics
 };
 // --test-setting: the system type with one more param, reboot_required, for
 // the pending-settings tests. No generated definition has it.
-// The board's system descriptor (D-173) with one more setting.
+// The board's system descriptor (multi_controller/D-173) with one more setting.
 const p::defs::TypeDesc &testSystemType(const p::defs::TypeDesc &board_type)
 {
     static const std::vector<p::defs::ItemDesc> items = [&]

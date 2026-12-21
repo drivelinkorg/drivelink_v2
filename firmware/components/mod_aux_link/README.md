@@ -33,7 +33,7 @@ Diagnostic codes, stages and arguments are in [diag codes](../../../docs/protoco
 - The NRST seam ([`reset_line.hpp`](include/mod_aux_link/reset_line.hpp)): an
   open-drain GPIO on the [ESP32-S3](../../platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp)
   and, since M11, the [STM32H723](../../platforms/stm32/module_adapters/src/reset_line_stm32.cpp)
-  (the WeAct bench wires PD10 to the S3 aux's EN, D-166), a fake natively (`src/native/`).
+  (the WeAct bench wires PD10 to the S3 aux's EN, multi_controller/D-166), a fake natively (`src/native/`).
   `ResetLine` is not copyable (`core_os::NonCopyable`). Each open sets up its
   pin before it makes the object, so it doesn't use `core_os::openOrNull()`.
   The node rides `bus.spi` or `bus.i2c` on either main; nothing here is
@@ -85,7 +85,7 @@ allocation, including the hardware checker workspace, is counted when the layout
   HELLO, checks its table hash and validates its channels as one node's layout.
   An unknown ID or hash mismatch raises `BoardMismatch`. Empty cyclic
   exchanges continue for diagnostics, with ARM blocked if channels are requested.
-- **An aux in its bootloader** (aux link v4, aux controller 10a, D-28). A
+- **An aux in its bootloader** (aux link v4, aux controller 10a, aux_controller/D-28). A
   HELLO that reports program 1 gets no CONFIGURE, whatever the bootloader's
   version: the node asks UPDATE_STATUS for the hold reason, keeps the empty
   image (the link stays `down`), and asks HELLO again every

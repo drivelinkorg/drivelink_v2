@@ -7,7 +7,7 @@ import DriveLink.Modules.ImuI2c
 
 // The imu.i2c calibration panel (G7, H2f); imu.mock loads it too (the same
 // F6 contract). It shows the BNO055 calibration for model bno055 (or no model
-// param, as on imu.mock) and only a note for any other model (imu_i2c D-20). Layout gives it `backend` (the Connection), `nodeKey` (the
+// param, as on imu.mock) and only a note for any other model (imu_i2c/D-20). Layout gives it `backend` (the Connection), `nodeKey` (the
 // selected instance, "type:instance") and `dialogParent`; `dialogOpen` dims
 // the page while its Apply review is open.
 //
@@ -42,33 +42,10 @@ Item {
     readonly property var nodeInfo: backend && backend.layout.node ? backend.layout.node : ({})
     readonly property var target: ({deviceId: backend ? backend.deviceId : "", deviceName: backend ? backend.deviceName : "",
                                      instance: nodeInfo.label || "", type: nodeInfo.typeName || ""})
-    // The instance's running model, from the generic params rows ("" without
-    // a model row, as on imu.mock), and what the panel shows for it.
-    property string modelValue: ""
-    Instantiator {
-        id: paramList
-        model: panel.backend && panel.backend.params ? panel.backend.params : null
-        delegate: QtObject {
-            required property string name
-            required property string valueText
-        }
-        onObjectAdded: function(index, object) { panel.findModel() }
-        onObjectRemoved: function(index, object) { panel.findModel() }
-    }
-    Connections {
-        target: panel.backend && panel.backend.params ? panel.backend.params : null
-        ignoreUnknownSignals: true
-        function onDataChanged() { panel.findModel() }
-        function onModelReset() { panel.findModel() }
-    }
-    function findModel() {
-        var found = ""
-        for (var i = 0; i < paramList.count; ++i) {
-            var o = paramList.objectAt(i)
-            if (o && o.name === ImuCalibration.modelParam) found = o.valueText
-        }
-        modelValue = found
-    }
+    // The instance's running model, from Layout's node map ("" without a model
+    // param, as on imu.mock), which the Params filter doesn't touch, and what
+    // the panel shows for it.
+    readonly property string modelValue: ImuCalibration.runningModel(nodeInfo)
     readonly property var content: ImuCalibration.panelContent(target.type, modelValue)
 
     // The last device id seen: it reads empty while the link is lost, and

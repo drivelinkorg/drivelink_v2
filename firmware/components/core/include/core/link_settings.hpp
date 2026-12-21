@@ -17,7 +17,7 @@ namespace core {
 namespace defs = drivelink::protocol::defs;
 
 /// The host link: the system settings `link.baud`, `link.tx_pin`,
-/// `link.rx_pin` and `link.transport` (D-169). The rate and pins are the UART
+/// `link.rx_pin` and `link.transport` (multi_controller/D-169). The rate and pins are the UART
 /// link's; on a USB link they wait for a switch to UART.
 struct LinkSettings {
     uint8_t baud = 0; ///< a `link.baud` value
@@ -45,7 +45,7 @@ struct LinkSettings {
     uint32_t diagArg() const; ///< arg0 of `core.LinkReverted`: 0 for a USB link
 };
 
-/// The board's factory link (D-173): the rate default of protocol/defs/system.yaml,
+/// The board's factory link (multi_controller/D-173): the rate default of protocol/defs/system.yaml,
 /// the board's default transport and its factory UART pins (the YAML's where the
 /// board offers no UART link).
 LinkSettings factoryLink(const drivelink::hwcaps::Board &board);
@@ -70,7 +70,7 @@ struct SystemTypeStorage {
     defs::TypeDesc desc{};
 };
 
-/// The running system descriptor on `board` (D-173): the generated one where
+/// The running system descriptor on `board` (multi_controller/D-173): the generated one where
 /// its link defaults are the board's factory link, else a copy in `storage`
 /// with them. `storage` must outlive every use of the result. Setup only.
 const defs::TypeDesc &systemTypeFor(const drivelink::hwcaps::Board &board, SystemTypeStorage &storage);
@@ -132,7 +132,7 @@ struct LinkBoot {
     LinkSettings factory;  ///< the board's factory link, the last fallback
     LinkSettings running;  ///< what the transport opens with
     bool trial = false;    ///< `running` is a trial
-    bool recovery = false; ///< the trial is the recovery boot's factory link: no record holds it (D-170)
+    bool recovery = false; ///< the trial is the recovery boot's factory link: no record holds it (multi_controller/D-170)
     bool deferred = false; ///< a saved trial waits for a later boot (safe mode, an unconfirmed image, recovery)
 
     /// The link of the next boot if nothing changes: what GET_PENDING shows.
@@ -143,7 +143,7 @@ struct LinkBoot {
 /// returns, so before the transport opens on it: whatever ends it, the boot
 /// after it uses the confirmed link. `hold` defers a saved trial. Reports
 /// `core.LinkReverted` for a trial that an earlier boot did not confirm.
-/// `recovery` (the board's recovery key at reset, D-170) runs the factory link
+/// `recovery` (the board's recovery key at reset, multi_controller/D-170) runs the factory link
 /// as a trial that stores nothing, unless it is the confirmed link already; a
 /// saved trial waits as with `hold`.
 LinkBoot bootLink(core_os::KvStore &store, bool hold, const drivelink::hwcaps::Board &board,

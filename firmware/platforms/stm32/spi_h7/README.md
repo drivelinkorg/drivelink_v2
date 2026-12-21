@@ -1,7 +1,7 @@
 # STM32 H7 SPI master
 
 `stm32_spi` drives the H7 SPI IP (SPI1 to SPI5 on the H723) as a DMA master
-with GPIO chip selects and a queue of up to four slots (D-164). It owns one
+with GPIO chip selects and a queue of up to four slots (multi_controller/D-164). It owns one
 unit per `Master`; the caller sets SCK, MOSI and MISO to their alternate
 function (`stm32_gpio`) and gives each slot its buffers.
 
@@ -31,7 +31,7 @@ function (`stm32_gpio`) and gives each slot its buffers.
 the unit is idle the transfer starts there; otherwise the EOT interrupt of
 the one before starts it. `poll(slot)` reports pending, or the result once.
 
-- Buffers must lie in `.dma_bss` (D-46), checked by `addSlot()`, and the
+- Buffers must lie in `.dma_bss` (multi_controller/D-46), checked by `addSlot()`, and the
   driver makes no cache-maintenance calls: that region is not cached.
 - Each transfer: clear the flags, CFG1 (8-bit, FIFO threshold 1, CRCSIZE at
   its reset value per ES0491 §2.21.4), CFG2 (master, software NSS, CPOL and

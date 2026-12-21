@@ -257,7 +257,7 @@ def test_h723_fixture_servo(device, fixture, bench, evidence):
     info, snapshot = preflight(device)
     snapshot.temporary = [(SERVO, 'h723_servo')]
     servo_pin = inv.fixture_pin_for('servo')
-    # PA3 reaches TIM2 and advanced/MOE TIM15; prefer TIM15 when available so MOE (D-158) is covered.
+    # PA3 reaches TIM2 and advanced/MOE TIM15; prefer TIM15 when available so MOE (multi_controller/D-158) is covered.
     preferred = 15 if any(t == 15 for t, _ in h723_pins.timers(servo_pin)) else None
     servo_unit = _servo_pin_and_timer(servo_pin, preferred)
     tick_hz = fixture.hello.capture_tick_hz
@@ -350,7 +350,7 @@ def test_h723_fixture_servo(device, fixture, bench, evidence):
     checklist=('M10B-SHARED-FORCE',),
 )
 def test_h723_fixture_shared_timer(device, fixture, bench, evidence):
-    """Shared-timer measurement (D-67): two PWM outputs on TIM4 output distinct duties
+    """Shared-timer measurement (multi_controller/D-67): two PWM outputs on TIM4 output distinct duties
     simultaneously, and on two servos sharing TIM4 one releases via masked CCMRx force while
     the sibling keeps pulsing."""
     inv = bench.inventory
@@ -773,7 +773,7 @@ def test_h723_fixture_encoder(device, fixture, bench, evidence):
             device.reboot()
             device('sub-config', 0, 0, 1, f'{QUAD}:{enc}:258')
 
-        # 16-bit TIM1 extension across int16 rollover (+70,000 and -70,000, D-157).
+        # 16-bit TIM1 extension across int16 rollover (+70,000 and -70,000, multi_controller/D-157).
         d_pos = run_edges(100_000, 1, 70_000)
         assert d_pos == 70_000, d_pos
         d_neg = run_edges(100_000, -1, 70_000)

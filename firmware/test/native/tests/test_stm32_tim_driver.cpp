@@ -325,7 +325,7 @@ TEST_CASE("stm32 tim: an encoder sets x4 mode, the filter and the pulls")
     REQUIRE(encoder.open(2, {code('A', 0), 1}, {code('A', 1), 1}, false, true, 1'000) == kOk);
     CHECK(tim2().SMCR == kSmsEncoderX4);
     CHECK(tim2().ARR == 0xFFFF'FFFFU);
-    // 1 us: fDTS/32 with N = 5 at CKD /2 (D-156).
+    // 1 us: fDTS/32 with N = 5 at CKD /2 (multi_controller/D-156).
     CHECK(tim2().CCMR1 == (icInputTi(1) | icFilter(1, 13) | icInputTi(2) | icFilter(2, 13)));
     CHECK(((tim2().CR1 >> kCr1CkdPos) & 3U) == 1);
     CHECK((tim2().CR1 & kCr1Cen) != 0);

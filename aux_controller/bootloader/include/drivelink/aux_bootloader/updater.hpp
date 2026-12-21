@@ -1,7 +1,7 @@
 #pragma once
 
-/// The bootloader's update state machine and program handler (D-27, D-29,
-/// D-30; docs/protocol/aux-link.md "Bootloader and updates"). LinkSlave
+/// The bootloader's update state machine and program handler (aux_controller/D-27, aux_controller/D-29,
+/// aux_controller/D-30; docs/protocol/aux-link.md "Bootloader and updates"). LinkSlave
 /// calls it with the six bootloader and update requests; it answers each at
 /// once and runs the flash work in bounded slices from poll(), so the link
 /// keeps being served through a sector erase:

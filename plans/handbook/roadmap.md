@@ -45,10 +45,10 @@ each once the cleanup phase of its area has merged. E9 closes.
 - The `AGENTS.md` symlinks for `aux_controller/` and `fixture/`.
 - Fixes for the broken links and anchors the check finds (no other
   rewording; that is E6).
-- The access rule (D-16) in the root `CLAUDE.md`, `docs/agent-workflow.md`
-  and the `/phase`, `/change`, `/review-pr`, `/bench-run` and `/promote`
-  skills; the root `.ignore` entry for `guide/src/content/`, with its
-  effect on Claude Code's Grep and Glob and on Codex tested and recorded.
+- The access rule (D-16, D-28, D-29) in the root `CLAUDE.md`,
+  `docs/agent-workflow.md`, `guide/CLAUDE.md` and the `/phase`, `/change`,
+  `/review-pr`, `/bench-run` and `/promote` skills (no `.rgignore` after
+  testing VS Code search; D-29).
 
 **Size:** about 1000–1800 lines, depending on the broken links found.
 
@@ -57,6 +57,8 @@ each once the cleanup phase of its area has merged. E9 closes.
 **Gate:** the new check runs once locally on Windows (local session,
 D-12). Changes under `tools/validation/` select every CI job in `amd64`;
 no `ci:full`.
+
+**Plan:** [phase-e1.md](phase-e1.md).
 
 ---
 
@@ -85,6 +87,8 @@ many files).
 firmware and host files, so their build checks run as selected; no
 behaviour change, no bench.
 
+**Plan:** [phase-e2.md](phase-e2.md).
+
 ---
 
 ## E3 — Generated settings and platform references (implementation)
@@ -104,9 +108,10 @@ behaviour change, no bench.
 **Depends on:** E0.
 
 **Gate:** `gen`, `native`, and the firmware and host builds the type-list
-change selects. If the registration code changes, the plan decides with
-the user whether the bare-board conformance checks run (Part 2) or the
-change is shown to be behaviour-free.
+and platform data changes select. The plan covers comparison against the
+baseline and when to run bare-board conformance.
+
+**Plan:** [phase-e3.md](phase-e3.md).
 
 ---
 
@@ -155,6 +160,23 @@ differs on `arm64`. The changed `guide` check runs once on Windows.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Notes from earlier phases:**
+- E2: `generated.json` has two sections from `tools/decisions.py`, written
+  by `tools/guide.py prepare`. `decisions`: one entry per log
+  (`initiative`, `path`, `frozen`, `rows`); each row has `id` (qualified),
+  `date`, `area`, `text` (the log's Markdown; relative links are relative
+  to `path`, and a frozen log's name files of its deleted `plans/` folder,
+  so render those as plain text, as the index does), `status` (`active`, `superseded`, `partly superseded`),
+  `superseded_by` (`[{id, partial}]`) and `cited_by` (repository paths).
+  `initiatives`: one entry per `plans/<name>/` (`name`, `title`, `state`,
+  `base`, `phases`); each phase has `id`, `scope`, `depends`,
+  `difficulty`, `importance`, `state` (the status.md cell: `planned`,
+  `in progress`, `paused`, `merged`; no GitHub lookup) and `prs` (URLs).
+  `<DecisionIndex>` and `<WorkInProgress>` read them. A plans-only change
+  doesn't run `docs.yml` or rebuild the site, so both sections lag the
+  logs and status tables until the next guide build (which runs prepare)
+  or a PR that commits a fresh `generated.json`.
+
 ---
 
 ## E6a — Agent docs cleanup: firmware (implementation)
@@ -169,6 +191,15 @@ S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
 
 **Gate:** `docs`; no code change.
 
+**Notes from earlier phases:**
+- From E1 (#337): component directories without a README —
+  `firmware/platforms/esp_idf/` itself, its `core/`, `core_os/`, `diag/`
+  and `rtos_util/`, and `firmware/targets/esp32s3/`.
+  `tools/agent_docs.yaml` lists them as pending for this phase. Write each
+  README (or move the entry to `exempt` with a reason) and delete the
+  pending entry; the `docs` check reports a pending entry whose README
+  exists.
+
 ---
 
 ## E6b — Agent docs cleanup: STM32, aux controller, fixture (implementation)
@@ -182,6 +213,14 @@ S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
 
 **Gate:** `docs`. Starts when aux_controller has no open phase PR touching
 these READMEs, or rebases on it.
+
+**Notes from earlier phases:**
+- From E1 (#337): component directories without a README —
+  `firmware/platforms/stm32/boot/` and `firmware/platforms/stm32/cortex_m7/`.
+  `tools/agent_docs.yaml` lists them as pending for this phase. Write each
+  README (or move the entry to `exempt` with a reason) and delete the
+  pending entry; the `docs` check reports a pending entry whose README
+  exists.
 
 ---
 
@@ -210,6 +249,14 @@ carries the rule.
 
 **Gate:** `docs`.
 
+**Notes from earlier phases:**
+- From E1 (#337): `host/test/` has no README (the `bench/` and `hil/`
+  READMEs exist below it).
+  `tools/agent_docs.yaml` lists it as pending for this phase. Write each
+  README (or move the entry to `exempt` with a reason) and delete the
+  pending entry; the `docs` check reports a pending entry whose README
+  exists.
+
 ---
 
 ## E6e — Agent docs cleanup: workflow and development docs (implementation)
@@ -226,6 +273,14 @@ the user).
 
 **Gate:** `docs`; skill changes keep `tools/tests/test_agent_files.py`
 passing.
+
+**Notes from earlier phases:**
+- From E1 (#337): `tools/gen/`, `tools/hwcaps/` and `tools/validation/`
+  have no README.
+  `tools/agent_docs.yaml` lists them as pending for this phase. Write each
+  README (or move the entry to `exempt` with a reason) and delete the
+  pending entry; the `docs` check reports a pending entry whose README
+  exists.
 
 ---
 
@@ -342,6 +397,17 @@ the list agreed in the plan.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Notes from earlier phases:**
+- E2: the agent-facing index is `docs/decisions/README.md` (generated by
+  `tools/decisions.py`): every row of the five logs with its status and the
+  files that cite it. The decision index page renders the site's
+  `decisions` section (E5 note) the same way, by initiative, with the
+  status and cited-by columns and links from each decision page to its
+  rows. Statuses come from the rows' own words: "superseded by D-<n>" is
+  whole only when the sentence starts with it; a named part ("*Timer
+  superseded by ...*") or "in part" makes it partial (multi_controller has
+  ten partial rows, none whole). Decision pages cite rows by qualified ID.
+
 ---
 
 ## E9 — Completion audit (guide)
@@ -356,3 +422,9 @@ zip served and checked; the marker moved; the completion criteria (design
 **Depends on:** E1–E8.
 
 **Gate:** the `guide` check; run with `/guide`.
+
+**Notes from earlier phases:**
+- E2: the bare-ID rule does not scan the guide's human content (D-28,
+  D-34). One bare decision ID sits in `guide/src/components/diagrams/`
+  (found by count, not read); qualify it, and any other in the guide's
+  pages, against the index `docs/decisions/README.md`.

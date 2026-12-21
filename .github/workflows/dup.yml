@@ -1,7 +1,7 @@
 name: Duplication reports
 
 # The nightly and deep levels of tools/dup.py (plans/code_duplication/design.md
-# §8, D-26 to D-28). They report and never fail on a copy; the PR gate is the
+# §8, code_duplication/D-26 to code_duplication/D-28). They report and never fail on a copy; the PR gate is the
 # dup job in ci.yml. On main each run rewrites its level's section of the
 # tracking issue; on a pull request it prints what it would post. The steps
 # call tools/dup.py; this file holds no report logic.
@@ -123,7 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0   # the trend and co-change counts (D-30) need full history
+          fetch-depth: 0   # the trend and co-change counts (code_duplication/D-30) need full history
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

@@ -1,6 +1,6 @@
 #pragma once
 
-/// The block of SRAM the F411's bootloader and app share (D-25, D-26): kept
+/// The block of SRAM the F411's bootloader and app share (aux_controller/D-25, aux_controller/D-26): kept
 /// across pin, software and watchdog resets because neither image's startup
 /// clears it (`.noinit`, a fixed address outside both images' RAM; the
 /// target's memory_map.json places it). After power-up it holds garbage, so
@@ -12,7 +12,7 @@
 ///   no peripheral the bootloader touched.
 /// - **The handoff**: what the bootloader saw at the boot that decided to
 ///   start the app, for the app's boot line.
-/// - **The session words** (D-13): the app's last session id.
+/// - **The session words** (aux_controller/D-13): the app's last session id.
 
 #include <cstdint>
 
@@ -49,7 +49,7 @@ struct SharedBlock {
     uint32_t request = 0;       ///< a Request
     uint32_t request_check = 0; ///< ~request: a request counts only with its check
     Handoff handoff;
-    uint32_t session_magic = 0; ///< D-13: the app's session words
+    uint32_t session_magic = 0; ///< aux_controller/D-13: the app's session words
     uint32_t last_session = 0;
     uint32_t reserved[5] = {};
 };

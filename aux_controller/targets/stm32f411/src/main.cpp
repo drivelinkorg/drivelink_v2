@@ -1,10 +1,10 @@
 // The F411 aux controller (README.md): the board file of the link the image
-// is built for (D-20: SPI2, or I2C2 at 400 or 100 kHz), the runtime's seam
+// is built for (aux_controller/D-20: SPI2, or I2C2 at 400 or 100 kHz), the runtime's seam
 // Hal over the F411 BoardIo, aux_common's LinkSlave with the app's program
-// handler (ENTER_BOOTLOADER resets into the bootloader, D-26), the SPI2
+// handler (ENTER_BOOTLOADER resets into the bootloader, aux_controller/D-26), the SPI2
 // slave or I2C2 target transport, and the runtime's link and stats tasks,
 // beside the 9a console (identity and heartbeat lines on the USB CDC, the
-// PC13 LED). The bootloader starts it at 0x0800C000 (D-25) and leaves a
+// PC13 LED). The bootloader starts it at 0x0800C000 (aux_controller/D-25) and leaves a
 // handoff the boot line prints.
 //
 // At boot every channel pin is as at reset and the driver enable (PA10) is
@@ -78,7 +78,7 @@ namespace boot = drivelink::aux_bootloader;
 using aux_f411::kLed;
 using aux_f411::kLedOn;
 
-/// The link this image runs (D-20), from the CMake cache variable
+/// The link this image runs (aux_controller/D-20), from the CMake cache variable
 /// DRIVELINK_F411_LINK.
 constexpr auto kLinkImage = static_cast<aux_f411::blackpill::LinkImage>(DRIVELINK_F411_LINK_IMAGE);
 
@@ -115,7 +115,7 @@ constexpr ar::LinkRunner::Config kLinkConfig{
 /// the S3), at the console's priority.
 constexpr ar::StatsTask::Config kStatsConfig{
     .period_ms = 5000, .stack_bytes = 4096, .priority = stm32_core_os::priority::kMain, .core_id = 0};
-/// ADC conversions hashed into the session id (D-13).
+/// ADC conversions hashed into the session id (aux_controller/D-13).
 constexpr size_t kNoiseSamples = 16;
 
 /// DWT cycles from reset through the crystal and PLL start-up.
@@ -125,7 +125,7 @@ uint32_t s_clock_cycles = 0;
 boot::Handoff s_handoff;
 bool s_have_handoff = false;
 
-/// ENTER_BOOTLOADER (D-26): once its answer is acked, the request word in
+/// ENTER_BOOTLOADER (aux_controller/D-26): once its answer is acked, the request word in
 /// the shared block and a reset (every output to its reset state); the
 /// bootloader then holds (Requested).
 class F411BootloaderEntry final : public ac::BootloaderEntry {
@@ -498,7 +498,7 @@ void quietCore()
 }
 
 /// The cycle counter from here through initClocks(): the crystal's and the
-/// PLL's start-up times vary from boot to boot (D-13).
+/// PLL's start-up times vary from boot to boot (aux_controller/D-13).
 void startCycleCount()
 {
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;

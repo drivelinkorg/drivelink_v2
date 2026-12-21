@@ -37,7 +37,7 @@ struct AlternatePins {
     {
         const auto &pins = *static_cast<const AlternatePins *>(context);
         // Configure open-drain AF before PE is set. The bench adds 2 kΩ
-        // pull-ups to 3V3 alongside the weak internal pull-ups (D-166).
+        // pull-ups to 3V3 alongside the weak internal pull-ups (multi_controller/D-166).
         using stm32_gpio::Drive;
         using stm32_gpio::Pull;
         stm32_gpio::setAlternate(gpioOf(pins.sda), pins.sda_af, Pull::Up, Drive::OpenDrain);

@@ -1,4 +1,4 @@
-// The STM32 SPI v1 slave (spi_v1_slave, D-15) on the F4 register layout
+// The STM32 SPI v1 slave (spi_v1_slave, aux_controller/D-15) on the F4 register layout
 // (tests/stm32_f4_shim: ST's stm32f411xe.h structs in host memory): the
 // armed registers, the rise that resets SPI2 and re-arms with the newest
 // reply, NDTR to the received length, a fall with nothing armed, DMA and SPI
@@ -308,7 +308,7 @@ TEST_CASE("spi slave rise: NDTR gives the length, SPI2 resets, the newest reply 
     Fixture fx;
     fx.reply(0x11, 16);
     const uint32_t first_tx = txStream().M0AR;
-    // A newer reply while nothing is clocked is swapped in at once (D-15):
+    // A newer reply while nothing is clocked is swapped in at once (aux_controller/D-15):
     // SPI2 reset and re-armed with it, the same RX buffer.
     const uint32_t first_rx = rxStream().M0AR;
     fx.reply(0x22, 20);

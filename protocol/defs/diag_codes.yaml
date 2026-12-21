@@ -204,7 +204,7 @@ codes:
     clears: false
     arg0: the namespace, type id << 8 | instance id (0xFFFF for the layout namespace `core`, 0xFFFE for the link namespace `link`)
     arg1: operation (1 write a blob, 2 erase a namespace)
-    description: An NVS write or erase failed during SAVE, FACTORY_RESET or LINK_CONFIRM. A failed SAVE answers Fault and leaves the previous generation intact. esp_err gives the reason.
+    description: An NVS write or erase failed during SAVE, FACTORY_RESET or LINK_CONFIRM. A failed SAVE answers Fault and leaves the previous generation intact. esp_err gives the reason. It is an esp_err_t on the ESP32-S3. On the H723 it is a littlefs error, or -(100 + 16 × operation + NOR result) when a NOR operation failed (operation 1 read, 2 program, 3 erase, 4 verify, as the STM32 core_os README describes).
 
   - source: core
     code: 0x000A
@@ -224,7 +224,7 @@ codes:
     clears: false
     arg0: what happened (1 the partition was full or from a newer NVS version, so it was erased and re-initialised and the stored configuration is lost; 2 NVS could not be initialised and nothing will be saved)
     arg1: unused
-    description: Reported by main at boot. esp_err is the error that nvs_flash_init returned (stage 1) or the final error (stage 2).
+    description: Reported by main at boot. esp_err is the error that nvs_flash_init returned (stage 1) or the final error (stage 2). On the H723 it is the KV store's error, coded as for NvsWriteFailed (operation 0 is the NOR probe).
 
   # ── motor_manager (retired in F5b with the manager) ──────────────────
   - source: motor_manager
@@ -553,7 +553,7 @@ codes:
   - {source: actuator_pwm_dir, code: 2, name: DriverFault, severity: error, kind: latched, disarms: true, description: "A PWM or DIR GPIO write, force or release failed; the output is forced low. Active until a later write succeeds; ACK_FAULT is still required."}
   - {source: feedback_quadrature, code: 2, name: ReadFailed, severity: error, kind: latched, disarms: true, description: "Reading the encoder count failed; position and velocity are NaN until a read succeeds. Recovery clears active; ACK_FAULT is still required."}
 
-  - {source: feedback_quadrature, code: 3, name: EncoderGlitchCapped, severity: warning, kind: record, clears: false, arg0: "glitch_ns asked", arg1: "the filter applied, ns", description: "Reported once at start: the counter's longest input filter is shorter than glitch_ns (an STM32 timer's filter always rejects at most about 3.73 us at 240 MHz, D-156). The instance starts with that filter; pulses between the two lengths are counted."}
+  - {source: feedback_quadrature, code: 3, name: EncoderGlitchCapped, severity: warning, kind: record, clears: false, arg0: "glitch_ns asked", arg1: "the filter applied, ns", description: "Reported once at start: the counter's longest input filter is shorter than glitch_ns (an STM32 timer's filter always rejects at most about 3.73 us at 240 MHz, multi_controller/D-156). The instance starts with that filter; pulses between the two lengths are counted."}
 
   # F6 instance diagnostics
   - source: core
@@ -567,7 +567,7 @@ codes:
     description: OTA backend operation failed. The diagnostic carries the portable category and raw backend error. ARM remains blocked until explicit recovery.
 
   - {source: core, code: 264, name: UsbLinkLost, severity: warning, kind: record, clears: false, arg0: unused, arg1: unused, description: "The USB host link was lost during detach, bus reset or suspend."}
-  - {source: core, code: 265, name: OtaLoaderResumed, severity: warning, kind: record, clears: false, arg0: "1 install, 2 rollback", arg1: "(journal phase << 8) | 128 KB sector the loader resumed at (phase 2 backup, 3 program, 5 rollback)", description: "Reported once at boot: the H723 loader found an install or rollback unfinished in its journal and finished it before this boot (D-154). Usually a reset or power cut during the copy or its final checks; also after a finished install whose Trial record the loader failed to write twice, which shows as phase 3 with the sector past the image."}
+  - {source: core, code: 265, name: OtaLoaderResumed, severity: warning, kind: record, clears: false, arg0: "1 install, 2 rollback", arg1: "(journal phase << 8) | 128 KB sector the loader resumed at (phase 2 backup, 3 program, 5 rollback)", description: "Reported once at boot: the H723 loader found an install or rollback unfinished in its journal and finished it before this boot (multi_controller/D-154). Usually a reset or power cut during the copy or its final checks; also after a finished install whose Trial record the loader failed to write twice, which shows as phase 3 with the sector past the image."}
 
   # F6 instance diagnostics
   - source: imu_i2c
@@ -577,9 +577,10 @@ codes:
     kind: record
     clears: false
     arg0: "stage: 2 bus reference, address claim, or an address the model doesn't accept; 3
-      BNO055 identity and config; 4 BNO055 calibration restore; core stages 0x100 through
-      0x103 retain their meaning"
-    arg1: "the requested 7-bit address in stage 2 (the model value for an unknown model); otherwise unused"
+      BNO055 identity and config; 4 BNO055 calibration restore; 5 MPU6050 identity; 6 MPU6050
+      config readback; core stages 0x100 through 0x103 retain their meaning"
+    arg1: "the requested 7-bit address in stage 2 (the model value for an unknown model); the
+      WHO_AM_I value read in stage 5 (0 on a bus error); otherwise unused"
     description: Instance failed to start; esp_err carries the underlying bus or driver
       error.
   - source: imu_i2c
@@ -599,6 +600,27 @@ codes:
     arg1: actual mode (255 when mode restoration failed)
     description: A mode or calibration bus operation failed. esp_err carries the first
       bus error.
+  # MPU6050 runtime recovery (imu_i2c I3, imu_i2c/D-18, imu_i2c/D-34, imu_i2c/D-35). Code 7 is left for
+  # FifoOverflow (I7).
+  - source: imu_i2c
+    code: 4
+    name: Reinit
+    severity: warning
+    kind: counter
+    description: An MPU6050 reinit attempt started (stall, readback mismatch or read failures).
+  - source: imu_i2c
+    code: 5
+    name: Saturated
+    severity: warning
+    kind: counter
+    description: A published MPU6050 sample had a raw axis at full scale.
+  - source: imu_i2c
+    code: 6
+    name: Stalled
+    severity: warning
+    kind: latched
+    description: No new MPU6050 sample within the stall time; clears on the next published
+      sample.
 
   # actuator.servo_pwm diagnostics
   - source: actuator_servo_pwm
@@ -697,7 +719,7 @@ codes:
     severity: error
     kind: latched
     blocks_arm: true
-    description: "The aux holds in its bootloader (aux controller 10a, D-28): HELLO reports program 1 and UPDATE_STATUS a hold reason other than the reset window (the BootloaderHold record gives it). Nothing is configured; the empty image keeps running and HELLO is asked again every second. Clears when the aux's app answers HELLO."
+    description: "The aux holds in its bootloader (aux controller 10a, aux_controller/D-28): HELLO reports program 1 and UPDATE_STATUS a hold reason other than the reset window (the BootloaderHold record gives it). Nothing is configured; the empty image keeps running and HELLO is asked again every second. Clears when the aux's app answers HELLO."
   - source: link_aux
     code: 18
     name: BootloaderHold

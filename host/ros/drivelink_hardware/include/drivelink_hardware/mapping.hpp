@@ -74,7 +74,7 @@ struct ComponentSpec
     std::vector<std::string> command_interfaces; // <command_interface name="...">
 };
 
-// One exported state interface, bound to one device signal.
+// One exported state interface, bound to one device signal, or a constant.
 struct StateBinding
 {
     std::string component;      // joint or sensor name
@@ -84,7 +84,45 @@ struct StateBinding
     uint8_t loop = 0;           // the instance's loop
     size_t group = 0;           // index into Resolved::groups
     size_t slot = 0;            // index into that group's refs
+    // Set for a sensor's orientation.* under `orientation` = unknown (imu_i2c/D-31):
+    // the identity quaternion, with no signal, group or slot.
+    std::optional<double> constant;
 };
+
+// A sensor's `orientation` param (imu_i2c/D-31).
+enum class Orientation : uint8_t
+{
+    Required = 0, // the default: a valid sample must carry `available` bit 1 (quaternion)
+    Unknown = 1   // orientation.* export the identity quaternion
+};
+// `available` bit 1: the sample carries a quaternion (docs/protocol/imu.md).
+inline constexpr uint32_t kAvailableQuaternion = 1u << 1;
+
+// The check of one sensor with `orientation` = required and an orientation.*
+// state interface: its instance's `valid` and `available` signals, held in
+// hidden slots of its loop group.
+struct OrientationCheck
+{
+    std::string component; // the sensor name
+    std::string instance;  // the instance label
+    size_t group = 0;      // index into Resolved::groups
+    size_t valid_slot = 0;
+    size_t available_slot = 0;
+    drivelink::ValueType valid_type = drivelink::ValueType::Bool;
+    drivelink::ValueType available_type = drivelink::ValueType::U16;
+};
+
+// Whether a sample breaks a required orientation: `valid` is set and
+// `available` lacks bit 1. An invalid sample claims nothing, so it passes.
+inline bool orientationMissing(double valid, double available) noexcept
+{
+    return valid != 0 && std::isfinite(available) && available >= 0 &&
+           (static_cast<uint32_t>(available) & kAvailableQuaternion) == 0;
+}
+
+// The refusal for a sample that breaks `check`: names the sensor, the
+// instance and the fixes (orientation=unknown, or a BNO055 fusion mode).
+std::string orientationRefusal(const OrientationCheck &check);
 
 // One subscription group: every mapped signal of one loop.
 struct LoopGroup
@@ -167,6 +205,9 @@ struct Resolved
     std::vector<CommandBinding> commands;
     std::vector<CommandLoopGroup> command_groups; // ascending loop id
     std::vector<JointCommands> joints;            // joints with a command interface, in component order
+    // imu_i2c/D-31: one per sensor with `orientation` = required and an orientation.*
+    // state interface, in component order.
+    std::vector<OrientationCheck> orientation_checks;
 };
 
 // Refuses a device that is not ready to map: !snapshot.ready, safe mode
@@ -242,9 +283,21 @@ void checkDevice(const drivelink::DeviceSnapshot &snapshot);
 //     interfaces (of one joint or of different joints) that name the same
 //     input ref are refused (one input, one interface).
 //
+// Sensor orientation (imu_i2c/D-31). A sensor's param `orientation` is
+// `required` (the default) or `unknown`; any other value is refused.
+//   - required, with an orientation.{w,x,y,z} state interface: the instance's
+//     `valid` and `available` signals join its loop group as hidden slots
+//     after the sensor's state refs (an OrientationCheck). An instance
+//     without either signal is refused, naming orientation=unknown. The
+//     plugin refuses activation, and read() returns ERROR, on a valid sample
+//     whose `available` lacks bit 1 (orientationMissing).
+//   - unknown: orientation.{w,x,y,z} are not subscribed; their bindings hold
+//     `constant` (w = 1, x = y = z = 0) and no group or slot. A
+//     `state.orientation.*` param is then refused (it would be ignored).
+//
 // Known joint params: `instance`, `state.<interface>`, `command.<interface>`,
-// `mode_param`, `mode.<interface>`; sensors: `instance`, `state.<interface>`.
-// Any other param name is refused.
+// `mode_param`, `mode.<interface>`; sensors: `instance`, `state.<interface>`,
+// `orientation`. Any other param name is refused.
 //
 // Groups: one per loop that holds a mapped signal (state or hidden). The loop
 // must be in snapshot.info.loops with rate_hz > 0 (else refused). A group

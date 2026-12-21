@@ -52,7 +52,7 @@ struct PendingEntry {
 /// accepted.
 class PendingLayout {
 public:
-    /// `checker` is the core's (D-88): validation runs on it, serialized with boot.
+    /// `checker` is the core's (multi_controller/D-88): validation runs on it, serialized with boot.
     PendingLayout(const Registry &registry, detail::InstanceTable &table, const CoreConfig &config,
                   drivelink::hwcaps::LayoutChecker &checker);
 

@@ -201,7 +201,7 @@ class InventoryTest(unittest.TestCase):
                 load_inventory(aux(table), 'h723')
 
     def test_f411_aux_peer(self):
-        """`peer_console` and `peer_node`: the S3 aux beside the F411 on one I2C bus (aux_controller 9d, D-22)."""
+        """`peer_console` and `peer_node`: the S3 aux beside the F411 on one I2C bus (aux_controller 9d, aux_controller/D-22)."""
         template = EXAMPLE_TOML.read_text(encoding='utf-8')
         commented, declared = aux_harness(template)
         s3_console = 'console = { usb_serial = "5A7B000002", role = "aux-console" }\n# board = "f411"\n'

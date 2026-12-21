@@ -268,7 +268,7 @@ BootDecision Engine::idle() {
     const bool has_desc = appDescriptor(desc);
     if (m_state.installed.valid && !has_desc) {
         // The recorded image lost its descriptor (a flipped bit or an ECC
-        // error): it can no longer be identified or checked (D-143).
+        // error): it can no longer be identified or checked (multi_controller/D-143).
         return hold(Hold::CorruptImage, false);
     }
     if (m_state.installed.valid && desc.elf_sha256 == m_state.installed.elf_sha256) {

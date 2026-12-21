@@ -7,6 +7,13 @@ depends on bench state or deferred hardware checks. The Pages website
 under the [guide rules](guide/CLAUDE.md); implementation work doesn't edit
 its pages.
 
+Don't read the guide's human content (`guide/src/content/`,
+`guide/src/components/diagrams/`, `guide/screenshots.json`) while
+developing, implementing, debugging or reviewing: it restates the agent docs
+for people and may lag them. Read it only for `/guide` work or when the user
+asks for human-facing documentation. The agent docs are indexed in
+[docs/README.md](docs/README.md).
+
 ## Agent tools
 
 Use the [drivelink-tooling skill](.claude/skills/drivelink-tooling/SKILL.md)

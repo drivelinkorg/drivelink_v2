@@ -14,7 +14,7 @@
 namespace mod_motor::hw {
 
 /// One PWM+DIR motor output, created forced low. A force or release never
-/// undoes another output's (D-67): on the S3 each output has an MCPWM operator
+/// undoes another output's (multi_controller/D-67): on the S3 each output has an MCPWM operator
 /// and timer of its own, so outputs may run at different PWM frequencies; on
 /// STM32 outputs of one timer share it at one frequency, and each force is its
 /// own channel's OCxM, changed with interrupts masked.
@@ -72,7 +72,7 @@ public:
     /// Fixed for the counter's life.
     virtual SampleTiming timing() const { return SampleTiming::Nominal; }
     /// True when the input filter is shorter than the `glitch_ns` asked (an
-    /// STM32 timer's longest filter, D-156), with the length it applies.
+    /// STM32 timer's longest filter, multi_controller/D-156), with the length it applies.
     /// Fixed for the counter's life.
     virtual bool glitchCapped(uint32_t &applied_ns) const
     {
@@ -84,7 +84,7 @@ public:
 };
 
 /// Setup time only (they allocate). `unit` is the PWM or counter unit the
-/// layout names (D-87): the backend takes that unit and no other, so it never
+/// layout names (multi_controller/D-87): the backend takes that unit and no other, so it never
 /// picks one. On failure: nullptr, and `err` is the driver error (on the S3
 /// an esp_err_t: ESP_ERR_INVALID_STATE when the unit is taken,
 /// ESP_ERR_INVALID_ARG when the MCU has no such unit; on STM32 -16 and -22).

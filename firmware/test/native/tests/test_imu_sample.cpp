@@ -11,7 +11,7 @@
 #include <limits>
 
 // The IMU sample status and per-axis divisors shared by the IMU models
-// (imu_i2c D-26).
+// (imu_i2c/D-26).
 
 namespace {
 

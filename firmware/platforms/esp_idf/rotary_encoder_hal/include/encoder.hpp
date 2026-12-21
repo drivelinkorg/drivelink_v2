@@ -15,7 +15,7 @@ struct EncoderImpl;
 /// Quadrature rotary encoder reader using the ESP32-S3 PCNT peripheral.
 ///
 /// Each Encoder instance takes the PCNT unit its caller names (both
-/// channels; 0..3 on the ESP32-S3, D-87), configured for 4x quadrature
+/// channels; 0..3 on the ESP32-S3, multi_controller/D-87), configured for 4x quadrature
 /// decoding.
 ///
 /// It only counts: the velocity estimate is the caller's (mod_motor's

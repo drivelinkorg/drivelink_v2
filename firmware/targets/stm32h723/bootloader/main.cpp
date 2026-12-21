@@ -66,7 +66,7 @@ void startMillisecondTick() noexcept {
     SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
 }
 
-// The double-NRST window (D-150): a pin reset out of a hold shows the DFU
+// The double-NRST window (multi_controller/D-150): a pin reset out of a hold shows the DFU
 // arming pattern for kDfuWindowMs; a second pin reset inside it reaches
 // loaderEarlyCheck() with the window mark set and jumps to ROM DFU. Runs on
 // the reset clock before the update engine and leaves the LED, K1 and SysTick
@@ -173,7 +173,7 @@ int main() {
         update = target_stm32h723::runLoaderUpdate();
         stm32_boot::endLoaderEngine(block);
     }
-    // The app reports a resumed install or rollback once (OtaLoaderResumed, D-154).
+    // The app reports a resumed install or rollback once (OtaLoaderResumed, multi_controller/D-154).
     stm32_boot::setLoaderResume(block, static_cast<uint8_t>(update.decision.resumed_phase),
                                 update.decision.resumed_sector);
     // A skipped engine leaves app_valid false: the image may be half
@@ -229,7 +229,7 @@ int main() {
                                                     ? stm32_boot::ledCodeForCrash(crash.reason)
                                                     : stm32_boot::LedCode::CrashOther)
                                              : target_stm32h723::holdLedCode(update);
-    // A pin reset out of this hold opens the double-NRST window (D-150).
+    // A pin reset out of this hold opens the double-NRST window (multi_controller/D-150).
     stm32_boot::markLoaderHold(block);
     stm32_cm7::writeHandoffBlock(*target_stm32h723::mem::handoffBlock(),
                                  block, target_stm32h723::mem::eccFlushWord());

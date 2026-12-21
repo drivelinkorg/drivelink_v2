@@ -17,6 +17,7 @@ import sys
 import tempfile
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
+import decisions
 import s3_images
 import version
 
@@ -507,6 +508,8 @@ def stage_public_screenshots(public_dir, shots, strict, published=None):
 
 def prepare_astro(args, *, public_dir=None, output=None):
     """Generate guide/src/data/generated.json and sync static vendor/firmware/screenshot inputs."""
+    from handbook import reference as handbook_reference
+
     release = version.base()
     published = getattr(args, 'from_published', None)
     if args.release and published is not None:
@@ -528,6 +531,11 @@ def prepare_astro(args, *, public_dir=None, output=None):
     if info is None and published is not None:
         firmware_dir, info = published_firmware_info(published)
     settings = esptool_settings(release, info)
+
+    try:
+        reference = handbook_reference.sections(ROOT)
+    except handbook_reference.ReferenceError as exc:
+        raise GuideError(f'handbook reference: {exc}') from exc
 
     target_public = Path(public_dir) if public_dir is not None else GUIDE / 'public'
     sync_public_vendor(target_public)
@@ -556,6 +564,11 @@ def prepare_astro(args, *, public_dir=None, output=None):
         'flasher': flasher,
         'screenshots': screenshots,
         'protocol': protocol_data(),
+        **reference,
+        # Every decision log's rows with their status and citing files, and each initiative's
+        # phase table from its status.md (plans/handbook/design.md §3, handbook/D-36).
+        'decisions': decisions.site_decisions(),
+        'initiatives': decisions.site_initiatives(),
     }
     target_output = Path(output) if output is not None else GUIDE / 'src/data/generated.json'
     write(target_output, json.dumps(data, indent=2, ensure_ascii=False) + '\n')
@@ -563,16 +576,19 @@ def prepare_astro(args, *, public_dir=None, output=None):
 
 
 def build_site(out, args):
-    """Run prepare, build Astro + Starlight into guide/dist, stage atomically to out, and check."""
-    prepare_astro(args)
+    """Build and audit Astro output using a separate snapshot for the build."""
     npm = shutil.which('npm')
     if not npm:
         raise GuideError('npm is not on PATH; install Node.js 22 to build the guide')
     if not (GUIDE / 'node_modules').is_dir():
         raise GuideError('guide dependencies are not installed; run: npm --prefix guide ci')
 
-    env = dict(os.environ, ASTRO_TELEMETRY_DISABLED='1')
-    subprocess.run([npm, 'run', 'build'], cwd=GUIDE, env=env, check=True)
+    build_root = OUT.parent
+    build_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='guide-data-', dir=build_root) as staging:
+        data = prepare_astro(args, output=Path(staging) / 'generated.json')
+        env = dict(os.environ, ASTRO_TELEMETRY_DISABLED='1', DRIVELINK_GUIDE_BUILD_DATA=data.as_posix())
+        subprocess.run([npm, 'run', 'build'], cwd=GUIDE, env=env, check=True)
 
     dist = (GUIDE / 'dist').resolve()
     if not dist.is_dir():

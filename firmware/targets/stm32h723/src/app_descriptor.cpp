@@ -1,4 +1,4 @@
-// The H723 app descriptor (D-116): right after the vector table, inside the
+// The H723 app descriptor (multi_controller/D-116): right after the vector table, inside the
 // first 4 KB that findAppDescriptor() scans. The build compiles in the MCU,
 // board, capability hash, version and image name; tools/stamp_h723_descriptor.py fills
 // the build ID and the ELF SHA-256 in the .bin before it is flashed.

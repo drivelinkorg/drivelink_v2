@@ -101,6 +101,9 @@ class Harness
     };
     std::string urdf(const std::string &component, const std::string &extra_hardware_params,
                      const std::vector<JointSpec> &joints, bool imu = true) const;
+    // Raw <param> XML that every later urdf() appends to the IMU sensor, after
+    // its instance (imu_i2c/D-31: <param name="orientation">unknown</param>).
+    void setImuParams(std::string xml);
 
     // --- H4b helpers on the GUI client (gui()); each opens it if needed. ---
     // The newest status-stream frame the GUI client has seen (it observes the

@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-// The shared I2C register client (imu_i2c D-26) over a scripted I2cRegisters.
+// The shared I2C register client (imu_i2c/D-26) over a scripted I2cRegisters.
 
 namespace {
 

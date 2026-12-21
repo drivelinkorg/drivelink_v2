@@ -15,7 +15,7 @@ inline constexpr uint16_t kMaxFreqHz = 333;
 /// Move-only wrapper for one positional RC PWM servo output on ESP32-S3 LEDC.
 ///
 /// Each Servo takes the low-speed LEDC channel its caller names (0..7 on the
-/// ESP32-S3) on the LEDC timer it names (0..3), D-87 and D-70. Servos that
+/// ESP32-S3) on the LEDC timer it names (0..3), multi_controller/D-87 and multi_controller/D-70. Servos that
 /// name one timer share it at one frequency. All channels use 14-bit
 /// resolution (`50..333 Hz`).
 ///

@@ -1,0 +1,90 @@
+# The data of tools/agent_docs.py: what the `docs` check treats as agent docs,
+# which records are frozen, and which directories are components that need a
+# README (plans/handbook/design.md §10, handbook/D-19 and handbook/D-22 to handbook/D-28).
+
+# The hand-written index of the agent docs (handbook/D-26).
+index: docs/README.md
+
+# Markdown that is not an agent doc: the human guide (handbook/D-14), third-party
+# files inside vendored libraries and test data. Every CLAUDE.md is an agent doc wherever it
+# is, guide/ included.
+not_agent_docs:
+  - 'guide/**'
+  - 'vendor/*/**'
+  - 'tools/tests/**/data/**'
+
+# Frozen records: their links are not checked, because they never change
+# (handbook/D-23). They still need an index entry, through their folder.
+frozen:
+  - 'plans/*/handoffs.md'
+  - 'plans/*/phase-*.md'
+  - 'docs/decisions/*.md'
+
+# Generated beside the frozen logs, but link-checked: the decision index
+# (tools/decisions.py) links every log and every citing file.
+not_frozen:
+  - 'docs/decisions/README.md'
+
+# Component directories: each match of a pattern (at the pattern's own depth)
+# needs a README.md, unless it is exempt or pending (handbook/D-25).
+components:
+  - 'firmware/components/*'
+  - 'firmware/platforms/*'
+  - 'firmware/platforms/esp_idf/*'
+  - 'firmware/platforms/stm32/*'
+  - 'firmware/targets/*'
+  - 'aux_controller/*'
+  - 'aux_controller/targets/*'
+  - 'host/*'
+  - 'host/ros/*'
+  - 'host/gui/modules/*'
+  - 'tools/*'
+  - 'packaging/*'
+  - 'protocol'
+  - 'hwcaps'
+  - 'fixture'
+
+# Matches that are not components, with the reason.
+exempt:
+  firmware/platforms/stm32/cmake: CMake helpers of the STM32 builds, described in firmware/platforms/stm32/README.md
+  firmware/platforms/stm32/config: board configuration headers of the STM32 builds
+  aux_controller/targets: holds one folder per aux target, each with its README
+  aux_controller/test: the aux tests; test/support has its README
+  host/cmake: CMake helpers of the host builds
+  host/data: generated data (host/data/planning.json from tools/gen/gen.py)
+  host/notices: third-party notices of the CLI and agent packages
+  host/ros: holds the two ROS packages, each with its README
+  host/superbuild: the CMake superbuild and presets, described in host/README.md
+  host/gui/modules/imu.mock: one QML panel, retired with imu.mock (imu_i2c roadmap)
+  tools/jtag: data of tools/jtag.py, described in docs/development.md
+  tools/tests: the tests of the tools
+
+# Components without a README yet: each entry names the cleanup phase of the
+# handbook initiative that writes it and removes the entry (handbook/D-25).
+pending:
+  firmware/platforms/esp_idf: E6a
+  firmware/platforms/esp_idf/core: E6a
+  firmware/platforms/esp_idf/core_os: E6a
+  firmware/platforms/esp_idf/diag: E6a
+  firmware/platforms/esp_idf/rtos_util: E6a
+  firmware/targets/esp32s3: E6a
+  firmware/platforms/stm32/boot: E6b
+  firmware/platforms/stm32/cortex_m7: E6b
+  host/test: E6d
+  tools/gen: E6e
+  tools/hwcaps: E6e
+  tools/validation: E6e
+
+# Files the decision tools do not scan for decision IDs (handbook/D-34):
+# plans/, where an initiative's own bare IDs stay; vendored libraries; the
+# guide's human content (handbook/D-28) and its generated data (which repeats
+# every row of the index); and the decision logs and their index. Read by tools/decisions.py
+# (citations) and tools/agent_docs.py (the bare-ID rule).
+decision_scan_exclude:
+  - 'plans/**'
+  - 'vendor/*/**'
+  - 'guide/src/content/**'
+  - 'guide/src/components/diagrams/**'
+  - 'guide/screenshots.json'
+  - 'guide/src/data/generated.json'
+  - 'docs/decisions/*.md'

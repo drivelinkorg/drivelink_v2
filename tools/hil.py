@@ -46,7 +46,7 @@ BUILDS = {'normal': ('normal', bench_fw.DEFAULT_IMAGE), 'bench': ('bench', bench
 RUN_IMAGES = tuple(BUILDS)
 # A release tag needs a passing nightly of its commit on both of these runner images.
 RELEASE_IMAGES = ('normal', GENERIC)
-# `recovery` is the H723's: its bare cases plus the fixture-driven recovery cases (M9c, D-153).
+# `recovery` is the H723's: its bare cases plus the fixture-driven recovery cases (M9c, multi_controller/D-153).
 SUITES = {'bare': IMAGES[:1], 'bare-bench': IMAGES[:2], 'nightly': IMAGES,
           'aux-pair': (), 'fixture': IMAGES[:2], 'recovery': IMAGES[:1], 'nightly-recovery': IMAGES[:1]}
 SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'recovery': 2, 'fixture': 3, 'nightly': 4}
@@ -467,7 +467,7 @@ def attempt_result(directory, batch, row, session, deferred):
         verdict = 'error'
     metrics = {}
     files = [(batch / name).relative_to(directory).as_posix()
-             for name in ('junit.xml', 'pytest.log', 'cli.jsonl') if (batch / name).is_file()]
+             for name in ('junit.xml', 'pytest.log', 'cli.jsonl', 'save-failures.jsonl') if (batch / name).is_file()]
     for record in batch.glob('*/evidence.json'):
         evidence = read_json(record)
         if evidence['nodeid'] != node:
@@ -511,7 +511,7 @@ class GuardedFlash:
     def write(self, slot, image):
         """Write `image` and return the slot the board runs afterwards.
 
-        An H723 OTA install flips the logical slot (D-140), so the recovery
+        An H723 OTA install flips the logical slot (multi_controller/D-140), so the recovery
         record follows it; the S3 writers and DFU keep the slot.
         """
         before = self.record.get('mutated', True)
@@ -549,7 +549,7 @@ def device_for(board, cli, port, transcript):
 
 
 def h723_flash(board, device, logfile, lock, mmap, image_sha):
-    """The H723 writer: OTA when the running app takes it, else reboot-to-loader and DFU (D-146)."""
+    """The H723 writer: OTA when the running app takes it, else reboot-to-loader and DFU (multi_controller/D-146)."""
     dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, image_sha)
     return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, image_sha)
 
@@ -862,7 +862,7 @@ class Run:
                 if (self.flash.flash.allow_existing_dfu and self.args.suite in H723_RECOVERY_SUITES
                         and recovery_selected and self.fixture_lock is not None
                         and h723_reach_dfu(self.inventory, self.lock, self.directory / 'flash.log')):
-                    self.note('The loader was holding; the fixture double NRST brought it into ROM DFU (D-150)')
+                    self.note('The loader was holding; the fixture double NRST brought it into ROM DFU (multi_controller/D-150)')
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
                           recovery_root=self.directory, kind=self.kind)
         except Exception as exc:
@@ -921,7 +921,7 @@ def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_roo
         check_identity(info, snapshot.device_id, kind)
     ota = device('ota-status') if info else None
     if ota and kind == 'h723' and not ota['pending_confirm'] and ota['running_slot'] == ota['boot_slot']:
-        # The H723's slot is only the journal's generation bit (D-140): an install
+        # The H723's slot is only the journal's generation bit (multi_controller/D-140): an install
         # that a power cut or a lost host left for the loader to finish may have
         # flipped it. An upload the loader never committed is released first.
         slot = ota['running_slot']
@@ -1081,7 +1081,7 @@ def run_directory(arg, lock_path=None):
 
 def h723_reach_dfu(inventory, lock, log_path, *, open_fixture=None, programmer=None, sleep=sleep,
                    hold_wait_s=None):
-    """Bring an H723 that holds in the loader into ROM DFU with the fixture's double NRST (D-150).
+    """Bring an H723 that holds in the loader into ROM DFU with the fixture's double NRST (multi_controller/D-150).
 
     Only when the inventory binds the fixture to the H723, neither the CDC port nor a ROM DFU device is
     present, and the fixture's LED trace shows a loader blink code within `hold_wait_s` (an erased app,
@@ -1155,7 +1155,7 @@ def recover(args):
             flash = h723_flash(inventory.main, cli, flash_log, lock, read_json(mmap), record['normal_bin_sha'])
             flash.allow_existing_dfu = record.get('mutated', True)
             if flash.allow_existing_dfu and h723_reach_dfu(inventory, lock, flash_log):
-                print('The loader was holding; the fixture double NRST brought it into ROM DFU (D-150).')
+                print('The loader was holding; the fixture double NRST brought it into ROM DFU (multi_controller/D-150).')
         else:
             normal = bench_fw.app_image(normal_file)
             table = directory / 'partition-table.bin'

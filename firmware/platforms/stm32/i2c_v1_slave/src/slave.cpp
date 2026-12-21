@@ -92,7 +92,7 @@ void Slave::configure()
     regs::Regs &r = regsOf(*m_cfg.unit);
     // SWRST cleared every register: interrupts, clock, own address and
     // filters again, the filters while PE=0 (RM0383 §18.6.10). NOSTRETCH=0
-    // (D-18, ES0287 §2.9.5) and ENGC=0 stay at their reset value.
+    // (aux_controller/D-18, ES0287 §2.9.5) and ENGC=0 stay at their reset value.
     r.CR2 = ((m_cfg.pclk_hz / 1'000'000U) & kCr2FreqMask) | kCr2Iterren | kCr2Itevten | kCr2Itbufen;
     r.OAR1 = kOar1Bit14 | (static_cast<uint32_t>(m_cfg.address) << kOar1AddPos);
     r.OAR2 = 0U;

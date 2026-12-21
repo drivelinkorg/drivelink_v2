@@ -159,6 +159,14 @@ std::string sensorItemName(const std::string &interface_name)
     return interface_name;
 }
 
+// orientation.{w,x,y,z}: a sensor's quaternion interfaces (imu_i2c/D-31).
+bool isOrientation(const std::string &interface_name)
+{
+    constexpr std::string_view prefix = "orientation.";
+    return interface_name.size() == prefix.size() + 1 && interface_name.starts_with(prefix) &&
+           std::string_view("wxyz").find(interface_name.back()) != std::string_view::npos;
+}
+
 std::string describe(const ComponentSpec &component)
 {
     return std::string(component.sensor ? "sensor " : "joint ") + sq(component.name);
@@ -181,6 +189,7 @@ struct ParamSet
     std::map<std::string, std::string> command; // command.<interface> -> input name
     std::optional<std::string> mode_param;      // mode_param
     std::map<std::string, std::string> mode;    // mode.<interface> -> enum entry name
+    Orientation orientation = Orientation::Required; // sensors only (imu_i2c/D-31)
 };
 
 // The item an interface binds to: the `<prefix>.<interface>` param when set, else `fallback`;
@@ -298,9 +307,21 @@ ParamSet checkParams(const ComponentSpec &component)
             set.mode[interface_name] = value;
             continue;
         }
+        if (component.sensor && name == "orientation")
+        {
+            if (value == "required")
+                set.orientation = Orientation::Required;
+            else if (value == "unknown")
+                set.orientation = Orientation::Unknown;
+            else
+                throw MappingError(describe(component) + ": param 'orientation' = " + sq(value) +
+                                   " is invalid: expected 'required' (the sample must carry a quaternion, "
+                                   "available bit 1) or 'unknown' (orientation.* export the identity quaternion)");
+            continue;
+        }
         throw MappingError(describe(component) + ": unknown param " + sq(name) +
                            (component.sensor
-                                ? " (known: instance, state.<interface>)"
+                                ? " (known: instance, state.<interface>, orientation)"
                                 : " (known: instance, state.<interface>, command.<interface>, mode_param, "
                                   "mode.<interface>)"));
     }
@@ -664,6 +685,14 @@ const char *commandName(CommandKind kind) noexcept
     return "none";
 }
 
+std::string orientationRefusal(const OrientationCheck &check)
+{
+    return "sensor " + sq(check.component) + ": instance " + sq(check.instance) +
+           " published a valid sample without a quaternion (available bit 1 clear), but 'orientation' = " +
+           "'required' (the default); set <param name=\"orientation\">unknown</param> to export the identity " +
+           "quaternion (bringup: imu_orientation:=false), or run a BNO055 in a fusion mode";
+}
+
 Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<ComponentSpec> &components,
                  const ConnectionConfig &config)
 {
@@ -677,6 +706,8 @@ Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<Co
     {
         std::optional<size_t> state; // index into Resolved::states
         std::optional<size_t> joint; // index into Resolved::joints (a position hold)
+        std::optional<size_t> check; // index into Resolved::orientation_checks (imu_i2c/D-31)
+        bool available = false;      // with `check`: the `available` slot, else `valid`
         drivelink::Ref ref;
         drivelink::ValueType type = drivelink::ValueType::F32;
         uint8_t loop = 0;
@@ -747,8 +778,48 @@ Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<Co
                                std::to_string(instance.instance.loop) + " (" + loop_it->name +
                                "), whose rate is 0 Hz");
 
+        // A signal of this instance a group holds without a state interface: a
+        // position hold's or an orientation check's. `hint` ends a refusal.
+        const auto hiddenUse = [&](const std::string &item_name, const std::string &where, const std::string &hint,
+                                   std::string at) {
+            const drivelink::ItemDescriptor *descriptor = nullptr;
+            try
+            {
+                descriptor = &requireItem(type, label, item_name, drivelink::ItemKind::Signal, where).descriptor;
+            }
+            catch (const MappingError &e)
+            {
+                throw MappingError(std::string(e.what()) + "; " + hint);
+            }
+            SignalUse use;
+            use.ref = drivelink::Ref{instance.instance.type, instance.instance.instance, descriptor->id};
+            use.type = descriptor->value_type;
+            use.loop = instance.instance.loop;
+            use.at = std::move(at);
+            loop_rates[instance.instance.loop] = loop_it->rate_hz;
+            return use;
+        };
+
+        bool exports_orientation = false;
         for (const auto &interface_name : component.state_interfaces)
         {
+            if (component.sensor && isOrientation(interface_name))
+            {
+                exports_orientation = true;
+                if (params.orientation == Orientation::Unknown)
+                {
+                    if (params.state.count(interface_name))
+                        throw MappingError(describe(component, interface_name) + ": param " +
+                                           sq("state." + interface_name) + " is set, but 'orientation' = 'unknown' " +
+                                           "exports the identity quaternion and subscribes no signal");
+                    StateBinding binding;
+                    binding.component = component.name;
+                    binding.interface_name = interface_name;
+                    binding.constant = interface_name.back() == 'w' ? 1.0 : 0.0;
+                    resolved.states.push_back(std::move(binding));
+                    continue;
+                }
+            }
             const ItemChoice item = chooseItem(params.state, "state", interface_name,
                                                component.sensor ? sensorItemName(interface_name) : interface_name);
             const std::string where = describe(component, interface_name) + " (" + item.origin + ")";
@@ -764,6 +835,29 @@ Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<Co
             uses.push_back(std::move(use));
             resolved.states.push_back(std::move(binding));
             loop_rates[instance.instance.loop] = loop_it->rate_hz;
+        }
+
+        if (exports_orientation && params.orientation == Orientation::Required)
+        {
+            // imu_i2c/D-31: the instance's `valid` and `available` signals, as hidden slots.
+            OrientationCheck check;
+            check.component = component.name;
+            check.instance = label;
+            const size_t check_index = resolved.orientation_checks.size();
+            for (const bool available : {false, true})
+            {
+                const char *signal = available ? "available" : "valid";
+                SignalUse use = hiddenUse(signal, describe(component) + " orientation check",
+                                          "'orientation' = 'required' (the default) checks the instance's 'valid' "
+                                          "and 'available' signals for a quaternion: set <param name=\"orientation\">"
+                                          "unknown</param> for a sensor without one",
+                                          sq(component.name) + " orientation check (" + signal + ")");
+                use.check = check_index;
+                use.available = available;
+                (available ? check.available_type : check.valid_type) = use.type;
+                uses.push_back(std::move(use));
+            }
+            resolved.orientation_checks.push_back(std::move(check));
         }
 
         if (component.command_interfaces.empty())
@@ -803,27 +897,13 @@ Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<Co
         if (joint.commands[static_cast<size_t>(CommandKind::Position)])
         {
             const ItemChoice item = chooseItem(params.state, "state", "position", "position");
-            const std::string where = describe(component) + " position command hold (" + item.origin + ")";
-            const drivelink::ItemDescriptor *descriptor = nullptr;
-            try
-            {
-                descriptor = &requireItem(type, label, item.name, drivelink::ItemKind::Signal, where).descriptor;
-            }
-            catch (const MappingError &e)
-            {
-                throw MappingError(std::string(e.what()) +
-                                   "; the position command needs the measured position for its hold");
-            }
-            SignalUse use;
+            SignalUse use = hiddenUse(item.name, describe(component) + " position command hold (" + item.origin + ")",
+                                      "the position command needs the measured position for its hold",
+                                      sq(component.name) + " position hold");
             use.joint = joint_index;
-            use.ref = drivelink::Ref{instance.instance.type, instance.instance.instance, descriptor->id};
-            use.type = descriptor->value_type;
-            use.loop = instance.instance.loop;
-            use.at = sq(component.name) + " position hold";
             joint.position_group = 0; // set below, with the slot
             joint.position_type = use.type;
             uses.push_back(std::move(use));
-            loop_rates[instance.instance.loop] = loop_it->rate_hz;
         }
         resolved.joints.push_back(std::move(joint));
     }
@@ -867,6 +947,12 @@ Resolved resolve(const drivelink::DeviceSnapshot &snapshot, const std::vector<Co
         {
             resolved.states[*use.state].group = group_number;
             resolved.states[*use.state].slot = slot;
+        }
+        else if (use.check)
+        {
+            auto &check = resolved.orientation_checks[*use.check];
+            check.group = group_number;
+            (use.available ? check.available_slot : check.valid_slot) = slot;
         }
         else
         {

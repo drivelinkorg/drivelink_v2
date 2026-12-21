@@ -11,8 +11,11 @@
 #include <cstdlib>
 #include <iostream>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <span>
 #include <thread>
+#include <utility>
 #include <csignal>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -87,7 +90,9 @@ REF is TYPE:INSTANCE:ITEM; IDs accept decimal or 0xHEX.
 Values use device descriptors: true/false, integers, floats, enum names.
 Writes are never retried, except ota-upload resending identical chunks after STATUS.
 A write timeout has an unknown outcome.
-JSON is one envelope per command or one per watched event (NDJSON).
+JSON is one envelope per command or one per watched event (NDJSON). A command's
+envelope adds "diag", the device's diag records that arrived while it ran; a failed
+command waits 250 ms for them.
 Through an agent: --endpoint tcp://HOST:47620 --device NAME_OR_12HEX --token TOKEN.
 The token may come from DRIVELINK_AGENT_TOKEN; --client-name defaults to drivelink-cli.
 --lease takes the device's control lease (preempting a holder) before the command; it
@@ -136,17 +141,49 @@ void readable(const Json &j, const std::string &prefix = "")
         std::cout << prefix << j.dump() << '\n';
     }
 }
-void emit(const Json &j, bool json)
+void emit(const Json &j, bool json, const Json &diag = Json::array())
 {
     if (json)
     {
-        std::cout << Json{{"ok", true}, {"data", j}}.dump() << std::endl;
+        Json envelope{{"ok", true}, {"data", j}};
+        if (!diag.empty()) { envelope["diag"] = diag; }
+        std::cout << envelope.dump() << std::endl;
     }
     else
     {
         readable(j);
     }
 }
+
+// The device's diag records that arrived while one command ran (at most
+// kDiagCaptureLimit), for its envelope's "diag" array. A Session observer
+// fills it from the callback thread, apart from the commands' own event reads.
+constexpr size_t kDiagCaptureLimit = 32;
+// A record that a failing command raises may leave after its reply: the
+// reporter sends within diag.poll_ms (20 ms by default). A failed command
+// waits this long for it.
+constexpr std::chrono::milliseconds kDiagGrace{250};
+struct DiagCapture
+{
+    std::mutex mutex;
+    Json records = Json::array();
+    void add(const Frame &frame)
+    {
+        if (frame.type != protocol::defs::msg::kDiagEvent) { return; }
+        Event event;
+        try { event = Client::decodeEvent(frame); } catch (const Error &) { return; }
+        if (const auto *record = std::get_if<DiagRecord>(&event))
+        {
+            std::lock_guard lock(mutex);
+            if (records.size() < kDiagCaptureLimit) { records.push_back(toJson(*record)); }
+        }
+    }
+    Json take()
+    {
+        std::lock_guard lock(mutex);
+        return std::exchange(records, Json::array());
+    }
+};
 int exitCode(const Error &error)
 {
     switch (error.kind)
@@ -381,7 +418,7 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
         {
             const auto &trial = expected->trial;
             const bool rewired = !trial.sameWiring(expected->confirmed);
-            // A change of transport is confirmed by a host on the new one (D-169).
+            // A change of transport is confirmed by a host on the new one (multi_controller/D-169).
             const bool new_transport = trial.transport != expected->confirmed.transport;
             const unsigned seconds = rewired ? 120 : 30;
             std::string confirm_cmd = "drivelink-cli --endpoint " +
@@ -967,6 +1004,7 @@ int main(int argc, char **argv)
             json = true;
         }
     }
+    const auto diag = std::make_shared<DiagCapture>();
     try
     {
 #ifdef _WIN32
@@ -1148,6 +1186,7 @@ int main(int argc, char **argv)
         Client client(session);
         client.info();
         if (lease) { agentLeaseTake(session); }
+        const auto observer = session.observe([diag](const Frame &frame) { diag->add(frame); });
         if (args[0] == "agent-clients")
         {
             if (args.size() != 1) { usage("agent-clients takes no arguments"); }
@@ -1164,23 +1203,41 @@ int main(int argc, char **argv)
             }
             return 0;
         }
-        auto result = run(client, session, args, json, CliContext{endpoint, device});
+        Json result;
+        try
+        {
+            result = run(client, session, args, json, CliContext{endpoint, device});
+        }
+        catch (const Error &e)
+        {
+            if (e.kind == ErrorKind::Rejected || e.kind == ErrorKind::Timeout)
+            {
+                std::this_thread::sleep_for(kDiagGrace);
+            }
+            session.unobserve(observer);
+            throw;
+        }
+        session.unobserve(observer);
         if (!result.is_null())
         {
-            emit(result, json);
+            emit(result, json, diag->take());
         }
         return 0;
     }
     catch (const Error &e)
     {
         const int code = exitCode(e);
+        const auto records = diag->take();
         if (json)
         {
-            std::cout << errorJson(e, code).dump() << '\n';
+            auto envelope = errorJson(e, code);
+            if (!records.empty()) { envelope["diag"] = records; }
+            std::cout << envelope.dump() << '\n';
         }
         else
         {
             std::cerr << "error: " << e.what() << '\n';
+            for (const auto &record : records) { std::cerr << "diag: " << record.dump() << '\n'; }
         }
         return code;
     }

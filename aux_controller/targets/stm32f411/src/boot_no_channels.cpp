@@ -1,12 +1,12 @@
 // The bootloader images link aux_common's LinkSlave without its channels
-// (D-29): in a bootloader LinkSlave refuses CONFIGURE, START and the
+// (aux_controller/D-29): in a bootloader LinkSlave refuses CONFIGURE, START and the
 // closed-loop requests before they reach the channel code
 // (aux_common/program_handler.hpp), and no configuration ever starts, so the
 // channel bank and the configuration checks only need to exist. These
 // definitions stand in for channel_bank.cpp and configure_check.cpp, whose
 // archive members are then never linked: with them (and the hwcaps layout
 // checker, the cascade and the closed loop they pull in) the bootloader
-// would not fit its 32 KB (D-25). Every one does nothing or refuses.
+// would not fit its 32 KB (aux_controller/D-25). Every one does nothing or refuses.
 
 #include "drivelink/aux_common/channel_bank.hpp"
 #include "drivelink/aux_common/configure_check.hpp"

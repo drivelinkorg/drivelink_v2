@@ -21,7 +21,7 @@ struct McpwmChannel {
 };
 
 /// Static resource manager for MCPWM hardware allocation.
-/// The layout names each motor's unit (D-87): units 0..5, three per MCPWM
+/// The layout names each motor's unit (multi_controller/D-87): units 0..5, three per MCPWM
 /// group, so unit / 3 is the group. A unit is an owned slot. IDF picks the
 /// operator and timer inside the group, so its operator index may differ
 /// from the slot; with three slots per group it always has one free.

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 # The aux controller's STM32F411 (WeAct Black Pill): the aux bootloader of the
-# image's bus (boot_spi or boot_i2c, D-29) and the app it starts (D-25),
+# image's bus (boot_spi or boot_i2c, aux_controller/D-29) and the app it starts (aux_controller/D-25),
 # flashed over ROM USB DFU (tools/bench_fw.py f411), on the shared STM32
 # platform (firmware/platforms/stm32/, README "Families").
 
@@ -22,7 +22,7 @@ include("${DRIVELINK_ROOT}/firmware/platforms/stm32/cmake/drivelink_stm32.cmake"
 set(DRIVELINK_STM32_FAMILY f4)
 drivelink_stm32_cpu_options(${DRIVELINK_STM32_FAMILY})
 
-# The memory map (memory_map.json, D-25): the bootloader, record and app
+# The memory map (memory_map.json, aux_controller/D-25): the bootloader, record and app
 # flash regions, SRAM below the shared block, the shared block, and the
 # main stacks.
 set(_mm_json_path "${CMAKE_CURRENT_SOURCE_DIR}/memory_map.json")
@@ -101,7 +101,7 @@ set_property(CACHE DRIVELINK_F411_BENCH_STARTUP PROPERTY STRINGS off hang)
 if(NOT DRIVELINK_F411_BENCH_STARTUP MATCHES "^(off|hang)$")
     message(FATAL_ERROR "DRIVELINK_F411_BENCH_STARTUP has an unsupported mode")
 endif()
-# The aux link the image runs (D-20): SPI2, or I2C2 at 400 or 100 kHz, which
+# The aux link the image runs (aux_controller/D-20): SPI2, or I2C2 at 400 or 100 kHz, which
 # must match DriveLink's bus.i2c clock_hz. Each I2C image builds in its own
 # folder (build/i2c, build/i2c-100khz); the normal build stays the SPI image.
 set(DRIVELINK_F411_LINK "spi" CACHE STRING "The aux link the image runs: spi, i2c (400 kHz) or i2c_100khz")
@@ -177,7 +177,7 @@ add_subdirectory("${_platform}/usb" "${CMAKE_CURRENT_BINARY_DIR}/stm32_usb")
 # H723 does; the app that links them reserves it with stm32_tim::reserve(5).
 set(DRIVELINK_STM32_TIM_UNITS "${_platform}/tim/src/tim_units_f411.cpp")
 add_subdirectory("${_platform}/tim" "${CMAKE_CURRENT_BINARY_DIR}/stm32_tim")
-# The F4 flash driver and the shared Cortex-M library (D-30), which the
+# The F4 flash driver and the shared Cortex-M library (aux_controller/D-30), which the
 # bootloader images link.
 add_subdirectory("${_components}/fw_update" "${CMAKE_CURRENT_BINARY_DIR}/fw_update")
 add_subdirectory("${_platform}/flash" "${CMAKE_CURRENT_BINARY_DIR}/stm32_flash")
@@ -245,7 +245,7 @@ target_link_libraries(drivelink_f411_app PRIVATE
 # Only the files that read the version get it (it names the commit).
 set_source_files_properties(src/device_identity.cpp src/app_descriptor.cpp src/boot_main.cpp
     PROPERTIES COMPILE_DEFINITIONS "DRIVELINK_F411_VERSION=\"${DRIVELINK_VERSION_FULL}\"")
-# The app descriptor's image name (D-30): the bench startup or the link.
+# The app descriptor's image name (aux_controller/D-30): the bench startup or the link.
 if(DRIVELINK_F411_BENCH_STARTUP STREQUAL "hang")
     set(_f411_descriptor_name "f411_hang")
 else()
@@ -263,7 +263,7 @@ target_link_options(drivelink_f411_app PRIVATE
 drivelink_stm32_finalize_elf(drivelink_f411_app
     LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/linker/app.ld" LINK_DIR "${_gen_dir}" LINK_DEPENDS "${_gen_ld}")
 
-# Stamp the descriptor (D-30), then bind the binary to its build mode
+# Stamp the descriptor (aux_controller/D-30), then bind the binary to its build mode
 # (bench_fw.py f411 --no-build checks it).
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(_descriptor_stamper "${DRIVELINK_ROOT}/tools/stamp_h723_descriptor.py")
@@ -280,7 +280,7 @@ add_custom_command(TARGET drivelink_f411_app POST_BUILD
     VERBATIM
 )
 
-# The aux bootloader of this build's bus (D-29): boot_spi in the SPI build
+# The aux bootloader of this build's bus (aux_controller/D-29): boot_spi in the SPI build
 # folders, boot_i2c in the I2C ones (the same image serves 100 and 400 kHz).
 # Bare metal from SRAM: no FreeRTOS, USB or runtime tasks.
 if(DRIVELINK_F411_LINK STREQUAL "spi")

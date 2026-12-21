@@ -51,7 +51,7 @@ struct DeviceSnapshot
 };
 
 // The pins of the running and the next host link (system_params and
-// pending_system_params), each where that link is a UART link (D-169): the
+// pending_system_params), each where that link is a UART link (multi_controller/D-169): the
 // device keeps them from modules. A USB link holds none. A set without
 // `link.transport` follows the running transport GET_INFO reports.
 std::vector<uint8_t> uartLinkPins(const DeviceSnapshot &snapshot);

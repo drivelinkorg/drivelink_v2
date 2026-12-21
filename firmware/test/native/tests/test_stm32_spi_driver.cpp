@@ -264,7 +264,7 @@ TEST_CASE("stm32 spi: SPI6, unknown units, no clock and unreachable rates are re
 {
     Fresh fresh;
     Master spi;
-    CHECK(spi.open(6, 10'000'000) == kErrInvalidArg); // BDMA unit: not supported (D-164)
+    CHECK(spi.open(6, 10'000'000) == kErrInvalidArg); // BDMA unit: not supported (multi_controller/D-164)
     CHECK(spi.open(3, 10'000'000) == kErrInvalidArg); // not in this table
     CHECK(spi.open(2, 100'000) == kErrInvalidArg);    // below /256
     setClocks(0, 80'000'000);
@@ -281,7 +281,7 @@ TEST_CASE("stm32 spi: slots need a valid pin, mode and DMA-region buffers")
     REQUIRE(spi.open(2, 10'000'000) == kOk);
     CHECK(spi.addSlot(4, kCs0, 0, buf(0), buf(64), 64) == kErrInvalidArg);
     CHECK(spi.addSlot(0, kCs0, 4, buf(0), buf(64), 64) == kErrInvalidArg);
-    CHECK(spi.addSlot(0, kCs0, 0, outside.data(), buf(64), 64) == kErrInvalidArg); // D-46
+    CHECK(spi.addSlot(0, kCs0, 0, outside.data(), buf(64), 64) == kErrInvalidArg); // multi_controller/D-46
     CHECK(spi.addSlot(0, kCs0, 0, buf(0), outside.data(), 64) == kErrInvalidArg);
     CHECK(spi.addSlot(0, kCs0, 0, buf(4090), buf(64), 64) == kErrInvalidArg); // runs past the region
     CHECK(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 0) == kErrInvalidArg);

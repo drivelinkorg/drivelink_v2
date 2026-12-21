@@ -1,7 +1,7 @@
 // The H723 OTA backend (M9a): uploads go to the NOR staging slot and the
 // boot-state journal requests the install; the sector-0 loader installs,
-// trials and rolls back (fw_update, D-139 to D-146). Logical slots are the
-// journal's generation bit (D-140).
+// trials and rolls back (fw_update, multi_controller/D-139 to multi_controller/D-146). Logical slots are the
+// journal's generation bit (multi_controller/D-140).
 
 #include "core_os/ota.hpp"
 #include "fw_update/app_update.hpp"
@@ -120,7 +120,7 @@ Err Ota::info(OtaBootInfo &out)
     out = s_boot;
     if (err == kErrNorUnavailable && !m_impl->nor_seen) {
         // A NOR that has never answered a probe since boot: report no update slot
-        // (capacity 0), as before M9a (D-121), so OtaService refuses BEGIN
+        // (capacity 0), as before M9a (multi_controller/D-121), so OtaService refuses BEGIN
         // without entering Error and ARM stays available. Once the NOR has
         // answered, a failure reports the error, because the update state is
         // then unknown.

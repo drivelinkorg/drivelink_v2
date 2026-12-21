@@ -1,4 +1,4 @@
-"""Complete the DriveLink descriptor in an STM32 application binary (D-116).
+"""Complete the DriveLink descriptor in an STM32 application binary (multi_controller/D-116).
 
 The app carries a 104-byte format 2 placeholder right after its vector table,
 with the magic, format, MCU, board, capability hash, version and image name
@@ -7,7 +7,7 @@ This fills the build ID and the ELF SHA-256: the SHA-256 of the linked ELF
 file, which `jtag.py` matches when it decodes a crash.
 
 The STM32H723 app by default; `--mcu stm32f411 --image NAME` for an aux F411
-app (aux_controller 10a, D-30), whose bootloader checks the descriptor.
+app (aux_controller 10a, aux_controller/D-30), whose bootloader checks the descriptor.
 
     python tools/stamp_h723_descriptor.py [--mcu stm32f411 --image NAME] BIN ELF
 """

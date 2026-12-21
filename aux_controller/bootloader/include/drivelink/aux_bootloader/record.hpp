@@ -1,6 +1,6 @@
 #pragma once
 
-/// The installed-image record (D-25): which image the bootloader may start.
+/// The installed-image record (aux_controller/D-25): which image the bootloader may start.
 /// Records are appended in their own flash sector (the F411's sector 2), the
 /// newest valid one wins, and a full sector is erased only when the next
 /// record needs the room. An update appends an invalidating record (size 0)

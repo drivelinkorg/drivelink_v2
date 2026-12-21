@@ -2,14 +2,14 @@
 
 Binary control and bulk-stream protocol between the host PC (`host/test/bench/fixture.py`) and the RP2350 (Raspberry Pi Pico 2) HIL fixture over USB CDC. This protocol is versioned independently of the DriveLink wire protocol and carries **no backward compatibility**: the host refuses any fixture whose reported `proto_ver != 4`.
 
-v4 (M10b, D-160) adds H723 measured signal capture (`GP4` `h723_pwm`, `GP5` `h723_dir`, `GP11` `h723_servo`, `GP27` `h723_pwm_b` on `pio2` SM0..3, `ReadOnly`, `chan_mask` bits `4..7`), H723 quadrature output (`GP14` `h723_enc_a`, `GP15` `h723_enc_b` on `pio1`), capability bit `8` `CAP_H723_SIGNALS`, channel roles `20..25`, `target_id u8` (`0` = S3, `2` = H723) on `QUAD_START` and `QUAD_GLITCH`, and `kMaxQuadEdgeHz = 1,000,000`. Mixed capture banks (`(chan_mask & 0x0F) && (chan_mask & 0xF0)`) return `ERR_BAD_ARG`. A v3 host refuses a v4 fixture and the reverse, so reflash the fixture and update the host together.
+v4 (M10b, multi_controller/D-160) adds H723 measured signal capture (`GP4` `h723_pwm`, `GP5` `h723_dir`, `GP11` `h723_servo`, `GP27` `h723_pwm_b` on `pio2` SM0..3, `ReadOnly`, `chan_mask` bits `4..7`), H723 quadrature output (`GP14` `h723_enc_a`, `GP15` `h723_enc_b` on `pio1`), capability bit `8` `CAP_H723_SIGNALS`, channel roles `20..25`, `target_id u8` (`0` = S3, `2` = H723) on `QUAD_START` and `QUAD_GLITCH`, and `kMaxQuadEdgeHz = 1,000,000`. Mixed capture banks (`(chan_mask & 0x0F) && (chan_mask & 0xF0)`) return `ERR_BAD_ARG`. A v3 host refuses a v4 fixture and the reverse, so reflash the fixture and update the host together.
 
 ## 1. USB Identity
 
 | Field | Value |
 |---|---|
 | Transport | USB CDC ACM |
-| VID / PID | `0x1209` / `0x0011` (interim development PID per D-75, distinct from H723 `1209:0010`) |
+| VID / PID | `0x1209` / `0x0011` (interim development PID per multi_controller/D-75, distinct from H723 `1209:0010`) |
 | Manufacturer | `DriveLink` |
 | Product | `DriveLink HIL Fixture (RP2350)` |
 | Serial String | 16 uppercase hex characters from `pico_get_unique_board_id()` (64-bit board ID) |

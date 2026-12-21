@@ -30,13 +30,13 @@ inline constexpr uint8_t kMainBoot = 19;
 inline constexpr uint8_t kAuxEn = 20;
 inline constexpr uint8_t kAuxBoot = 21;
 
-// WeAct MiniSTM32H723 (M9c, D-149): NRST open-drain (RESET_TARGET target 2, no boot line)
+// WeAct MiniSTM32H723 (M9c, multi_controller/D-149): NRST open-drain (RESET_TARGET target 2, no boot line)
 // and the loader/app LED on PE3, read through 330R. The bench adds a 4.7-10k NRST pull-up
-// to the WeAct 3V3 (D-151).
+// to the WeAct 3V3 (multi_controller/D-151).
 inline constexpr uint8_t kH723Nrst = 22;
 inline constexpr uint8_t kH723Led = 26;
 
-// WeAct MiniSTM32H723 measured signal harness (M10b, D-160; 330R series resistors).
+// WeAct MiniSTM32H723 measured signal harness (M10b, multi_controller/D-160; 330R series resistors).
 inline constexpr uint8_t kH723PwmCap = 4;
 inline constexpr uint8_t kH723DirCap = 5;
 inline constexpr uint8_t kH723ServoCap = 11;

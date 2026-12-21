@@ -1,6 +1,6 @@
 #pragma once
 
-/// The bootloader's boot decision (D-25, D-26), pure: from the reset flags,
+/// The bootloader's boot decision (aux_controller/D-25, aux_controller/D-26), pure: from the reset flags,
 /// the request word and the installed-image record to one of
 ///
 /// - **launch** the app at once (a Launch request: the app checked out just
@@ -34,7 +34,7 @@ inline constexpr uint32_t kOtherResets = kBorRstf | kPorRstf | kSftRstf | kIwdgR
 } // namespace rcc_csr
 
 /// Only an external NRST pulse: PINRSTF with no power, software, watchdog or
-/// low-power flag (D-26). An internal reset also drives NRST (RM0383 §6.1.2),
+/// low-power flag (aux_controller/D-26). An internal reset also drives NRST (RM0383 §6.1.2),
 /// so PINRSTF alone is not enough.
 constexpr bool pinResetOnly(uint32_t csr)
 {
@@ -42,7 +42,7 @@ constexpr bool pinResetOnly(uint32_t csr)
 }
 
 /// The window an NRST pulse opens: the bootloader answers as program 1 with
-/// hold reason Window and stays if ENTER_BOOTLOADER arrives (D-26).
+/// hold reason Window and stays if ENTER_BOOTLOADER arrives (aux_controller/D-26).
 inline constexpr uint32_t kWindowUs = 200'000U;
 
 enum class Entry : uint8_t {

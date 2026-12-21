@@ -76,7 +76,7 @@ struct Manual {
 
 struct Options {
     uint8_t pwm_pin = 4, dir_pin = 5, pin_a = 6, pin_b = 7;
-    uint8_t pwm_unit = 0, quad_unit = 0; ///< the MCPWM operator and PCNT unit (D-87)
+    uint8_t pwm_unit = 0, quad_unit = 0; ///< the MCPWM operator and PCNT unit (multi_controller/D-87)
     bool controller = true;
     core_os::Err pwm_open_error = 0, quadrature_open_error = 0;
     std::vector<core::ParamPair> pwm_extra{}, quadrature_extra{};
@@ -419,7 +419,7 @@ TEST_CASE("The PWM frequency and the glitch filter reach the driver at their def
     }
 }
 
-TEST_CASE("A filter longer than the counter has starts capped and warns once (D-156)") {
+TEST_CASE("A filter longer than the counter has starts capped and warns once (multi_controller/D-156)") {
     const auto capped = codes::feedback_quadrature::kEncoderGlitchCapped;
     SUBCASE("capped") {
         Hw f(Options{.quadrature_extra = {{quad::kGlitchNs, 10000}}, .glitch_cap_ns = 3733});
@@ -668,7 +668,7 @@ TEST_CASE("Real module types close velocity and position loops on a fake plant")
     CHECK(f.get(kQuad, quad::kPosition) == doctest::Approx(target).epsilon(.02));
 }
 
-TEST_CASE("The motor backends take the unit they are given and no other (D-87)") {
+TEST_CASE("The motor backends take the unit they are given and no other (multi_controller/D-87)") {
     fake_motor_hw::reset();
     core_os::Err err = 0;
     auto first = mod_motor::hw::openPwmDir(2, 4, 5, 20000, err);

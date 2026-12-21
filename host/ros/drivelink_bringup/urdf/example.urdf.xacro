@@ -8,6 +8,7 @@
   <xacro:arg name="left_label" default="left"/>
   <xacro:arg name="right_label" default="right"/>
   <xacro:arg name="imu_label" default="imu"/>
+  <xacro:arg name="imu_orientation" default="true"/>
   <xacro:arg name="wheel_separation" default="0.30"/>
 
   <link name="base_link"/>
@@ -32,5 +33,6 @@
   <xacro:drivelink_diff_drive name="drivelink" agent="$(arg agent)" device="$(arg device)"
     token_file="$(arg token_file)" token="$(arg token)" left_joint="left_wheel_joint"
     left_label="$(arg left_label)" right_joint="right_wheel_joint"
-    right_label="$(arg right_label)" imu_label="$(arg imu_label)"/>
+    right_label="$(arg right_label)" imu_label="$(arg imu_label)"
+    imu_orientation="$(arg imu_orientation)"/>
 </robot>

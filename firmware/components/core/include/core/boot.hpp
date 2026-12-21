@@ -51,7 +51,7 @@ SafeModeDecision countBoot();
 /// generation and decides the link (`bootLink()`; a saved trial is deferred in
 /// safe mode and on an unconfirmed OTA image). A saved link that is not valid
 /// on `board` with those groups closed reads as missing. `recovery` is the
-/// board's recovery key at reset (D-170): the boot runs the factory link as a
+/// board's recovery key at reset (multi_controller/D-170): the boot runs the factory link as a
 /// trial. `store` must outlive the core.
 BootPlan loadBoot(core_os::KvStore &store, SafeModeDecision safe, const drivelink::hwcaps::Board &board,
                   bool recovery = false);

@@ -1,4 +1,4 @@
-# The aux F411 bootloader's pure part (D-25..D-30): the shared block, the
+# The aux F411 bootloader's pure part (aux_controller/D-25 to aux_controller/D-30): the shared block, the
 # boot decision, the installed-image record and the update state machine.
 # Pure C++20, no platform header; the native tests (aux-native) and the
 # F411 bootloader images (targets/stm32f411, boot_spi/boot_i2c) build it.

@@ -242,7 +242,7 @@ periodic timer:
 
 ## Program hook ([program_handler.hpp](include/drivelink/aux_common/program_handler.hpp))
 
-Aux link v4 (phase 10a, D-27): `LinkSlave(board, identity, hal, program)`
+Aux link v4 (phase 10a, aux_controller/D-27): `LinkSlave(board, identity, hal, program)`
 takes an optional `ProgramHandler`, which answers ENTER_BOOTLOADER and the
 five update requests (`0x07`..`0x0C`) and says what HELLO reports
 (`program`). Without one, `LinkSlave` answers the six `UNSUPPORTED` (the

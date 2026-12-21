@@ -1,4 +1,4 @@
-"""The agent files: MCP configs (design D-25) and skills with their .agents stubs (D-24)."""
+"""The agent files: MCP configs (code_duplication/D-25) and skills with their .agents stubs (code_duplication/D-24)."""
 import json
 from pathlib import Path
 import unittest

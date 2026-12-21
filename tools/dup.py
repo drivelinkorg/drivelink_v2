@@ -17,7 +17,7 @@ Each level writes jscpd's JSON and SARIF reports and this tool's reports
 nightly and deep levels add jscpd's HTML report under html/. jscpd reports a
 group of three or more copies as pairs that share one copy, so the pairs are
 joined into groups first and the baseline holds one entry per group
-(plans/code_duplication/design.md §5, D-23).
+(plans/code_duplication/design.md §5, code_duplication/D-23).
 
 Python 3 and PyYAML only. Exit 0 when the gate passes, 1 when it fails, 2 when
 it cannot run.
@@ -55,7 +55,7 @@ HISTORY_NOTE = 'jscpd-history.reason.txt'   # deep: why the history pass gave no
 
 GATE_KINDS = ('exact', 'renamed')
 REPORTED_KINDS = ('similar', 'semantic')   # near-miss and semantic: reported, never gated
-# The near-miss and semantic presets (D-29). They report, never fail. No gap
+# The near-miss and semantic presets (code_duplication/D-29). They report, never fail. No gap
 # merging: its copies are the gate's, merged (design §12). Similar functions at
 # 0.8; semantic copies at 0.6 across languages and 0.825 within one.
 LEVEL_ARGS = {
@@ -64,9 +64,9 @@ LEVEL_ARGS = {
     'deep': ['--similarity=0.8', '--semantic', '--semantic-threshold', '0.6', '--semantic-same-threshold', '0.825'],
 }
 # jscpd's ast method sizes functions by syntax nodes, not minTokens; the
-# reports drop its copies under the gate's 50 tokens (D-22, D-29).
+# reports drop its copies under the gate's 50 tokens (code_duplication/D-22, code_duplication/D-29).
 AST_MIN_TOKENS = 50
-# The embedding model of the deep level (jscpd 5.4.4's default, D-28): where
+# The embedding model of the deep level (jscpd 5.4.4's default, code_duplication/D-28): where
 # jscpd keeps it and the files a finished download leaves (models.rs).
 MODEL_ID = 'nomic-ai/CodeRankEmbed'
 MODEL_REVISION = '3c4b60807d71f79b43f3c4363786d9493691f8b1'
@@ -134,7 +134,7 @@ class Group:
     # Near-miss and semantic groups only:
     similarity: float = None   # the highest of its pairs
     methods: tuple = ()        # near-miss: gap, ast
-    # Deep level only (D-30, D-31):
+    # Deep level only (code_duplication/D-30, code_duplication/D-31):
     cochanges: int = None      # commits that changed two or more of its copies
     score: float = None        # its priority (score_groups)
     reasons: tuple = ()        # the signals behind the score
@@ -237,7 +237,7 @@ def load_config(paths):
 class Components:
     prefixes: tuple   # ((prefix, name), ...); a `*` folder in either
     isolated: tuple   # ((folder, folder, reason), ...)
-    critical: tuple = ()   # path prefixes of the critical areas (the deep level's score, D-31)
+    critical: tuple = ()   # path prefixes of the critical areas (the deep level's score, code_duplication/D-31)
 
     def matches(self, path):
         """(depth, name) for each prefix that holds `path`."""
@@ -985,7 +985,7 @@ def refreshed(entries, matches, stale):
     return [sorted_entry(entry) for entry in rebuilt], notes
 
 
-# --- Co-change history (deep level, design §8, D-30) -----------------------
+# --- Co-change history (deep level, design §8, code_duplication/D-30) -----------------------
 
 COCHANGE_TOP = 10
 
@@ -1052,7 +1052,7 @@ def cochange_text(count):
     return f'changed together {count} time{"" if count == 1 else "s"}'
 
 
-# --- The priority score (deep level, design §11, D-31) -----------------------
+# --- The priority score (deep level, design §11, code_duplication/D-31) -----------------------
 
 TEST_RE = re.compile(r'(^|/)tests?/|(^|/)test_[^/]*$|_test\.[a-z]+$')
 BOARD_RE = re.compile(r'^(?:firmware/(platforms|targets)|aux_controller/(targets))/([^/]+)/|/(backend)/([^/]+)/')
@@ -1142,7 +1142,7 @@ def tested_files(paths, files):
 
 
 def group_score(group, critical, tested):
-    """(score, reasons) of one group: the signals of design §11 with their points (D-31)."""
+    """(score, reasons) of one group: the signals of design §11 with their points (code_duplication/D-31)."""
     copies = distinct_copies(group.places)
     files = sorted({place.file for place in group.places})
     source = [path for path in files if not is_test(path)]
@@ -1336,7 +1336,7 @@ def expired(entries, today=None):
     return found
 
 
-# --- Reports (design §7, D-21) -----------------------------------------------
+# --- Reports (design §7, code_duplication/D-21) -----------------------------------------------
 
 TEXT_REPORT = 'dup-report.txt'
 JSON_OUT = 'dup-report.json'
@@ -1631,7 +1631,7 @@ def write_reports(result, counts=None):
         (result.out / name).write_text(text, encoding='utf-8', newline='\n')
 
 
-# --- The tracking issue (design §8, D-27) ------------------------------------
+# --- The tracking issue (design §8, code_duplication/D-27) ------------------------------------
 
 ISSUE_BODY = 'issue-body.md'
 ISSUE_COMMENT = 'issue-comment.md'
@@ -1820,7 +1820,7 @@ def write_issue(paths, level, current_file, run_url=''):
     return out / ISSUE_BODY, (out / ISSUE_COMMENT) if comment else None
 
 
-# --- Agents: the MCP server and the passthrough (design §9, D-25) -----------
+# --- Agents: the MCP server and the passthrough (design §9, code_duplication/D-25) -----------
 
 MCP_KINDS = 'exact,renamed'   # the gate's kinds, unless a call names others
 

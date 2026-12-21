@@ -287,6 +287,7 @@ struct Harness::Impl
     fs::path dir;
     std::unique_ptr<Child> vdev, agent;
     std::string vdev_endpoint, agent_endpoint, token;
+    std::string imu_params; // appended to the IMU sensor of each urdf()
     std::unique_ptr<drivelink::Session> gui;
     // The newest status-stream frame the GUI client has seen (see armStatus).
     struct GuiWatch
@@ -683,6 +684,8 @@ std::string wheelJoint(const std::string &name)
 }
 } // namespace
 
+void Harness::setImuParams(std::string xml) { m_impl->imu_params = std::move(xml); }
+
 std::string Harness::urdf(const std::string &component, const std::string &extra_hardware_params) const
 {
     return urdf(component, extra_hardware_params,
@@ -712,7 +715,7 @@ std::string Harness::urdf(const std::string &component, const std::string &extra
     }
     if (imu)
     {
-        out << "<sensor name=\"imu\"><param name=\"instance\">imu</param>";
+        out << "<sensor name=\"imu\"><param name=\"instance\">imu</param>" << m.imu_params;
         for (const char *name : {"orientation.x", "orientation.y", "orientation.z", "orientation.w", "angular_velocity.x",
                                  "angular_velocity.y", "angular_velocity.z", "linear_acceleration.x",
                                  "linear_acceleration.y", "linear_acceleration.z"})

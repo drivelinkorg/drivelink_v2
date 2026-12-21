@@ -154,6 +154,20 @@ QVariantMap LocalConnection::layout() const {
         n["rateHz"]=rate!=entry->params.end()?valueBits(rate->second):0;
     } else {
         n["loopId"]=entry->instance.loop;n["loopName"]=loopName(s,entry->instance.loop);
+        // Every enum param's running value (the configured entry, else the
+        // pending one) by name, whatever the Params filter shows: custom panels
+        // read settings such as imu.i2c's `model` here (imu_i2c I3).
+        QVariantMap enums;
+        if(const auto t=s.types.find(node->first);t!=s.types.end()) {
+            const auto *values=configured?configured:entry;
+            for(const auto &[id,item]:t->second.items) {
+                if(item.descriptor.kind!=ItemKind::Param || item.descriptor.value_type!=ValueType::Enum) {continue;}
+                if(const auto it=values->params.find(id);it!=values->params.end()) {
+                    enums[QString::fromStdString(item.descriptor.name)]=formatValue(item,valueBits(it->second));
+                }
+            }
+        }
+        n["enumParams"]=enums;
     }
     n["removeBlocked"]=!blocked.isEmpty()?blocked:pending=="remove"?tr("Already removed; Discard all restores it"):blocker;
     n["renameBlocked"]=!blocked.isEmpty()?blocked:pending=="remove"?tr("Removed instances keep their label"):QString();

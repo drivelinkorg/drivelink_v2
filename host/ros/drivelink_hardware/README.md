@@ -46,6 +46,15 @@ Each joint or sensor names a configured, running device instance by its `instanc
 | sensor | `linear_acceleration.x/y/z` | `accel.x/y/z` (m/s², gravity included, as `sensor_msgs/Imu` expects) |
 | sensor | any other name | the signal of the same name |
 
+A sensor's `orientation` param declares whether its IMU gives orientation (imu_i2c/D-31):
+
+| `orientation` | Meaning |
+|---|---|
+| `required` (default) | `orientation.*` map to the quaternion. The plugin also subscribes the instance's `valid` and `available` signals: activation fails, and `read()` returns `ERROR`, on a valid sample whose `available` lacks bit 1 (quaternion). The error names the sensor, its instance and the fix. |
+| `unknown` | `orientation.*` are not subscribed and export the identity quaternion (w = 1). Use it for an IMU without orientation: an MPU6050 before fusion, or a BNO055 mode without fusion. The bringup's `imu_orientation:=false` sets it, and sets the broadcaster's `static_covariance_orientation` to `-1` (orientation unknown, REP-145). A `state.orientation.*` param is then refused. |
+
+Any other value fails configure. A sensor without `orientation.*` interfaces is not checked.
+
 ### Command interfaces
 
 Joints can declare the following `double` interfaces. Each maps to a distinct device `f32` input. Controllers can claim one interface per joint at a time, with different joints allowed to use different modes. A switch must release the previous claim on a joint before claiming its replacement.

@@ -112,11 +112,11 @@ requested i8 | initial i8 | initial_cpu i8 | effective i8 | current_cpu i8
 heap_free u32 | heap_min_free u32 | heap_largest_free u32
 ```
 
-The heap block (D-123) holds the RTOS task heap's free bytes, the least free
+The heap block (multi_controller/D-123) holds the RTOS task heap's free bytes, the least free
 since boot and the largest free block. The H723 reports its FreeRTOS heap; the
 S3 and the native build report zeros (unavailable). The SDK returns it with the
 rows, and the CLI prints it with `heap-stats`. It was added to v13 in place
-(D-123), so older v13 hosts refuse the reply.
+(multi_controller/D-123), so older v13 hosts refuse the reply.
 
 Kinds 0–8 are main, link RX, link TX, diagnostics, timer, configuration,
 loop, USB service and watchdog. Every kind but loop is a fixed task, reported
@@ -125,7 +125,7 @@ are malformed. Each platform maps its own task names onto the kinds (the S3's
 `uart_rx` and `esp_timer`, the H723's `link_rx` and `timer_service`); only the
 H723 reports USB service and watchdog. The host names them `main`, `link_rx`,
 `link_tx`, `diag`, `timer`, `core_cfg`, `usb_service` and `watchdog`. Kinds 7
-and 8 were added to v13 in place before its first release (D-115), so older
+and 8 were added to v13 in place before its first release (multi_controller/D-115), so older
 v13 hosts refuse an H723 reply. Only loop records carry an instance ID. Other rows use 255. A free-stack
 value of zero is unavailable on the native backend. Placement uses -2 for
 unavailable and -1 for unrestricted affinity. The S3 guarded build also reports
@@ -165,7 +165,7 @@ LINK_CONFIRM (11) ends a [link trial](#link-settings-and-trial): empty body,
 empty success body. Details 54 to 58 are the agent's.
 On a board that offers no UART link, link setting changes and LINK_CONFIRM
 return `InvalidArgument/UartSettingsUnavailable` (detail 63). A board with a
-UART option (the WeAct H723) accepts them on either transport (M14, D-169).
+UART option (the WeAct H723) accepts them on either transport (M14, multi_controller/D-169).
 UART link pins are reserved only for the links that run on UART.
 
 REBOOT_TO_LOADER (12) has an empty request and success body. It is refused
@@ -200,17 +200,17 @@ that SAVE will write, including live values from original records.
 Layout validation checks each entry's pins and units against the board
 ([boards](../boards/README.md)) with the `hwcaps` checker, from the type's pin
 needs ([definitions](definitions.md)). An unset pin claims nothing. Units are
-explicit: the device never picks one (D-87). A refused layout op or pending
+explicit: the device never picks one (multi_controller/D-87). A refused layout op or pending
 SET is InvalidArgument with the first refusal's detail; an entry of a saved
 layout that fails is Invalid at boot, with `core.LayoutInvalid` naming the
-detail (D-91).
+detail (multi_controller/D-91).
 
 | Detail | Name | When |
 |---|---|---|
 | 23 | `GpioConflict` | a pin is used twice, by entries or by one entry's two pins |
 | 24 | `GpioNotAllowed` | a pin the MCU lacks, a reserved or link-only pin of the board, a pin of a pin group the device closed (ESP32-S3: GPIO26 and 33–37 by its PSRAM), or a pin the link holds |
 | 30 | `Capacity` | the layout has more pin claims, shared frequencies, or SPI chip selects than the checker or SPI unit holds |
-| 64 | `PinUnsafeAtReset` | an output on a strapping or debug pin (S3 GPIO 0, 3, 45, 46 or the WeAct's PA15). Inputs are allowed (D-93). Open PSRAM pin groups allow manual assignments that pass the usual checks. Host auto-allocation ranks pins in open groups last. |
+| 64 | `PinUnsafeAtReset` | an output on a strapping or debug pin (S3 GPIO 0, 3, 45, 46 or the WeAct's PA15). Inputs are allowed (multi_controller/D-93). Open PSRAM pin groups allow manual assignments that pass the usual checks. Host auto-allocation ranks pins in open groups last. |
 | 65 | `PinInputOnly` | an output on an input-only pin |
 | 66 | `PinFunction` | the pin cannot serve the function on this MCU |
 | 67 | `UnitRequired` | a set peripheral pin whose unit (or LEDC timer) is unset |
@@ -256,7 +256,7 @@ values in `defs.hpp`, including GPIO 0x20, RefTicksAfter 0x40 and, since v10,
 Tune 0x0100: a live numeric or enum param that the host's Tune screen shows
 (gains, and the enum that selects them; see
 [adding-a-module.md](../adding-a-module.md)), and, since M4b1, HwUnit 0x0200:
-a `reboot_required` u8 that names a peripheral unit, `0xFF` for none (D-87).
+a `reboot_required` u8 that names a peripheral unit, `0xFF` for none (multi_controller/D-87).
 Hosts treat it like a GPIO: `null` in a config file. Bits 10..15 are zero.
 Retired definitions are absent. Module diag source IDs are resolved from
 module type YAMLs when referenced by the diagnostic definitions; the retired
@@ -346,7 +346,7 @@ apart from the rest of the configuration: one **confirmed** link, and one saved
 **trial**.
 
 Their defaults are the board's factory link, which the device serves through its
-running system descriptor (D-173): 43/44 and `uart` on the S3 devkit, PD8/PD9
+running system descriptor (multi_controller/D-173): 43/44 and `uart` on the S3 devkit, PD8/PD9
 (0x38/0x39) and `usb_cdc` on the WeAct H723. A board offers its default
 transport and, where its `hwcaps` table names UART pins, a UART option.
 
@@ -390,7 +390,7 @@ transport and, where its `hwcaps` table names UART pins, a UART option.
   `core.LinkReverted` reports each step (arg0 0 for a USB link); nothing is
   stored.
 - **Recovery boot** (boards with a recovery key; the WeAct H723's K1, pressed at
-  reset and released within 1.5 s, D-170): the boot runs the board's factory link
+  reset and released within 1.5 s, multi_controller/D-170): the boot runs the board's factory link
   as a trial that stores nothing. LINK_CONFIRM makes it the confirmed link;
   without one the device reboots after 120 s to its confirmed link, and a reset
   without the key goes straight back to it. A saved change not tried yet is
@@ -663,6 +663,12 @@ claimed the caller waits for definite completion. Paused actions in any real-tim
 are refused while armed. Modules must keep loop actions bounded and avoid
 allocation, blocking and logging.
 
+A type whose instances run one of several sensor models (`imu.i2c`'s
+`model`) refuses an action of the other model with
+`InvalidArgument/WrongModel` (detail 75) before touching the bus. Detail 75
+changes the descriptor and registry hashes only; core stays v14
+(imu_i2c/D-33).
+
 ## Status (MSG_TYPE 0x80)
 
 `version u8 | epoch u8 | counter u16 | monotonic_timestamp_us u64 |
@@ -707,7 +713,7 @@ A single-core board rejects `core_1` as
 uses `core_0`.
 
 A blank store, factory reset or incompatible old layout creates the board's
-`default_layout` (D-89; the board pages show it). Every main board has control
+`default_layout` (multi_controller/D-89; the board pages show it). Every main board has control
 (id 0, 1000 Hz, real-time, priority 20) and sensor (id 1, 100 Hz,
 non-real-time, priority 10), both with 4096-byte stacks: on the S3 control runs
 on core 1 and sensor on core 0, and on the single-core WeAct both run on core 0.
@@ -765,7 +771,7 @@ and clears `core.WatchdogTimeout`, disarms without Fault and permits re-arm.
 Rejected frames never feed it. Status `last_disarm_reason` is Boot 0,
 Explicit 1, Watchdog 2, Fault 3, LoopStalled 4, Shutdown 5.
 
-On USB CDC (the H723) a lost connection disarms at once (D-36, D-114). Bus
+On USB CDC (the H723) a lost connection disarms at once (multi_controller/D-36, multi_controller/D-114). Bus
 reset, suspend, unplug, unmount and a USB event-queue overflow first close the
 connection, then disarm with reason Watchdog, from the USB interrupt if need
 be. No fault is latched and re-arm is allowed on the next connection. Every

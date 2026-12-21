@@ -8,6 +8,10 @@ on:
       - 'protocol/defs/**'
       - 'tools/guide.py'
       - 'tools/s3_images.py'
+      - 'tools/handbook/**'
+      - 'tools/decisions.py'
+      - 'tools/phases.py'
+      - 'docs/decisions/**'
       - 'VERSION'
       - '.github/workflows/docs.yml'
   # Every input of the guide check (tools/validation/checks.py): this is the
@@ -18,9 +22,29 @@ on:
       - 'protocol/defs/**'
       - 'tools/gen/**'
       - 'tools/genlib/**'
+      - 'tools/handbook/**'
+      - 'tools/hwcaps/**'
+      - 'hwcaps/defs/**'
+      - 'vendor/stm32_open_pin_data/**'
+      - 'firmware/components/core/Kconfig'
+      - 'firmware/components/diag/Kconfig'
+      - 'firmware/platforms/esp_idf/uart_comm/Kconfig'
+      - 'firmware/platforms/esp_idf/motor_hal/Kconfig'
+      - 'firmware/platforms/esp_idf/rotary_encoder_hal/Kconfig'
+      - 'firmware/targets/esp32s3/main/Kconfig.projbuild'
+      - 'aux_controller/targets/esp32s3/main/Kconfig.projbuild'
+      - 'firmware/targets/esp32s3/sdkconfig.defaults'
+      - 'firmware/targets/esp32s3/sdkconfig.r8-xip'
+      - 'firmware/targets/esp32s3/sdkconfig.r2-xip'
+      - 'firmware/targets/stm32h723/memory_map.json'
+      - 'firmware/targets/stm32h723/platform.json'
+      - 'firmware/components/core_os/capture_limits.json'
       - 'tools/guide.py'
       - 'tools/s3_images.py'
       - 'tools/version.py'
+      - 'tools/decisions.py'
+      - 'tools/phases.py'
+      - 'docs/decisions/**'
       - 'tools/setup_linux.sh'
       - 'host/gui/theme/**'
       - 'packaging/apt/**'
@@ -71,23 +95,16 @@ jobs:
           ref: gh-pages
           path: build/gh-pages
           fetch-depth: 1
-      - name: Prepare generated guide data and vendor assets
-        run: |
-          if [ -d build/gh-pages ]; then
-            python3 tools/guide.py prepare --from-published build/gh-pages
-          else
-            python3 tools/guide.py prepare
-          fi
       - name: Install Astro and Starlight dependencies
         working-directory: guide
         run: npm ci
-      - name: Build Astro guide and Pagefind search index
-        working-directory: guide
-        env:
-          ASTRO_TELEMETRY_DISABLED: '1'
-        run: npm run build
-      - name: Audit built HTML, links, SVG IDs and Pagefind index
-        run: python3 tools/guide.py check --site guide/dist
+      - name: Build and audit the Guide and Pagefind search index
+        run: |
+          args=()
+          if [ -d build/gh-pages ]; then
+            args+=(--from-published build/gh-pages)
+          fi
+          python3 tools/guide.py build --out guide/dist "${args[@]}"
       - name: Stage Pages output while preserving the signed apt repository
         if: github.event_name != 'pull_request'
         run: |

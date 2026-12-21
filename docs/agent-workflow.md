@@ -62,10 +62,16 @@ These hold in every skill.
   `guide/src/data/generated.json` with a `protocol/defs/` change, and they
   may make the smallest fix that keeps the guide building when their change
   breaks it. Everything else waits for [`/guide`](#guide).
+- **Agents don't read the guide's human content** (`guide/src/content/`,
+  `guide/src/components/diagrams/`, `guide/screenshots.json`) during
+  development, implementation, debugging or review: the code and the agent
+  docs ([index](README.md)) are the sources. Only guide work (`/guide`, or
+  planning it) or a user request for human-facing documentation reads it. Guide code, tests and `generated.json` stay readable for build
+  fixes.
 - **No progress in the repo.** Step ticks, `Next:` lines, handoffs and
   measurements go in the PR description. A push that changes only `plans/`
-  reruns CI for nothing, so status rows change only with other work (see
-  [Phase state](#phase-state)).
+  reruns CI (the `docs` check) for no new result, so status rows change
+  only with other work (see [Phase state](#phase-state)).
 - **Never claim a check passed** without its result
   (`build/validate/summary.json`, a CI run, an evidence file).
 - **Stop** when the PR is ready for review. The next phase starts only when
@@ -178,6 +184,24 @@ A row changes only in commits that carry other work:
    whose PR has merged to `merged` and fills in PR links.
 2. Nothing else. The PR going ready or merging needs no commit.
 
+### Decision citations
+
+Inside `plans/<initiative>/` a decision is cited by its bare ID, `D-<n>`.
+Everywhere else (code and YAML comments, READMEs, `docs/`, skills, tests)
+it is cited by its qualified ID, `<initiative>/D-<n>`
+(`multi_controller/D-169`), which names the log. The `docs` check refuses
+a bare ID there and a qualified ID with no row, and fails when the index
+[docs/decisions/README.md](decisions/README.md) is stale: a PR that adds
+or removes such a citation, or changes a `decisions.md`, runs
+`python tools/decisions.py` and commits the index.
+
+When an initiative finishes, its `decisions.md` moves to
+`docs/decisions/<initiative>.md` before its folder is deleted: unchanged,
+below a short frozen header like the one in
+[docs/decisions/multi_controller.md](decisions/multi_controller.md) (where
+the log came from, that it is never edited, how to cite it). Then the index
+is regenerated. A frozen log is never edited again.
+
 ## Branches
 
 - **`main` model:** a phase branches `<branch_prefix>-phase-<id>` from
@@ -236,7 +260,7 @@ report near-miss and semantic copies in a tracking issue and never fail.
   Never edit `tools/dup/baseline.yaml` by hand beyond a group's category and
   fields.
 - The five jscpd skills come from jscpd's own repository, changed for this
-  repo (design D-24). Use `dry-refactoring` to remove a flagged copy,
+  repo (code_duplication/D-24). Use `dry-refactoring` to remove a flagged copy,
   `jscpd` to look at copies yourself, `codebase-refactoring` only when the
   task asks for a wider clean-up, and `compare-codebases` or
   `code-migration` for two implementations or a port. Each one runs jscpd

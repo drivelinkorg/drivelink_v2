@@ -1,5 +1,5 @@
 # Codex's project settings, read only once the project is trusted.
-# jscpd's MCP server on this repo with tools/dup/jscpd.json (docs/development.md, design D-25).
+# jscpd's MCP server on this repo with tools/dup/jscpd.json (docs/development.md, code_duplication/D-25).
 [mcp_servers.jscpd]
 command = "python"
 args = ["tools/dup.py", "mcp"]

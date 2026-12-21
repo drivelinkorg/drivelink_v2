@@ -24,7 +24,7 @@ working module and can repair firmware while the core is in safe mode.
 
 A device without an update slot reports STATUS Idle with slot capacity 0, no
 pending confirmation and equal running and boot slots: OTA is unsupported
-(D-121). The H723 reports this when its external NOR does not answer. BEGIN then returns InvalidArgument/Unsupported (1/9)
+(multi_controller/D-121). The H723 reports this when its external NOR does not answer. BEGIN then returns InvalidArgument/Unsupported (1/9)
 after the disarmed check and never enters Error, so ARM stays available;
 ABORT and CONFIRM succeed without effect. The SDK refuses an upload to such a
 device before BEGIN, and rejects capacity 0 in any other state as malformed.
@@ -86,17 +86,17 @@ second reset of an unconfirmed candidate is itself a rollback request.
 
 The H723 runs its app from internal flash (sectors 1–7, 917,504 bytes) and
 has no second internal slot. Its two logical slots are a generation bit in
-the boot-state journal on the external NOR (D-140). BEGIN and WRITE fill the
+the boot-state journal on the external NOR (multi_controller/D-140). BEGIN and WRITE fill the
 NOR `staging` slot, erasing 4 KiB sectors as writes advance. The commit
 appends an install request to the journal; STATUS then reports the other
 logical slot as boot_slot. At the next reset the loader backs the running
 app up to the NOR `previous` slot, programs the staged image, flips the
-generation bit and starts it once, pending confirmation (D-141). CONFIRM
+generation bit and starts it once, pending confirmation (multi_controller/D-141). CONFIRM
 journals it as confirmed. A reset without CONFIRM makes the loader restore
 the `previous` copy and flip the bit back, so the old slot number and ELF
 hash return and the host sees a rollback. Every step is journalled per
 128 KB flash sector, so a power cut during the backup, the programming or a
-rollback finishes at the next boot (D-144, D-145). A loader that cannot
+rollback finishes at the next boot (multi_controller/D-144, multi_controller/D-145). A loader that cannot
 read the NOR launches a valid internal app as before; recovery from an
 erased or damaged app is ROM DFU.
 

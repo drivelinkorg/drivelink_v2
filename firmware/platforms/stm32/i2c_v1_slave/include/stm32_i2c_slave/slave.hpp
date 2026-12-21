@@ -13,8 +13,8 @@
 /// I2C: CR1, CR2, OAR1, DR, SR1, SR2), interrupt-driven with clock
 /// stretching, reset through CR1.SWRST at the end of every transfer
 /// addressed to it, so each reply starts at its first byte
-/// (aux_controller D-18), and released by a task-side check when the bus
-/// stays stuck (D-19). README.md has the timing, the reset rule and the
+/// (aux_controller/D-18), and released by a task-side check when the bus
+/// stays stuck (aux_controller/D-19). README.md has the timing, the reset rule and the
 /// counters. Knows nothing of the aux link: the caller gives it reply bytes
 /// and takes received requests.
 namespace stm32_i2c_slave {
@@ -82,7 +82,7 @@ inline constexpr int kErrBusy = -16;
 /// (configMAX_SYSCALL_INTERRUPT_PRIORITY 5, as TIM5, USB and the SPI
 /// slave's NSS), the same so neither preempts the other.
 inline constexpr uint8_t kIrqPriority = 5;
-/// D-19: a bus BUSY with no byte progress, or SCL low, this long is
+/// aux_controller/D-19: a bus BUSY with no byte progress, or SCL low, this long is
 /// released (the S3 aux's `kReleaseUs`).
 inline constexpr int64_t kReleaseUs = 20000;
 /// The digital noise filter (FLTR.DNF): spikes up to 3 APB1 clocks (62.5 ns
@@ -132,7 +132,7 @@ public:
     /// The oldest received request not taken yet.
     bool takeRequest(Request &out);
     void releaseRequest();
-    /// D-19, at every link-task wake: BUSY with no byte progress, or SCL
+    /// aux_controller/D-19, at every link-task wake: BUSY with no byte progress, or SCL
     /// low, for kReleaseUs resets the unit (which lets go of SDA) and counts
     /// `bus_release`. Returns true when it released.
     bool checkBus(int64_t now_us);

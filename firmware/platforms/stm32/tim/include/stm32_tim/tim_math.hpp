@@ -31,7 +31,7 @@ uint32_t dutyToCompare(float duty, uint32_t period) noexcept;
 /// `period`. Used for the servo's duty ticks.
 uint32_t scaleTicks(uint32_t ticks, uint32_t bits, uint32_t period) noexcept;
 
-/// The input filter for an encoder (D-156): CR1.CKD and ICxF.
+/// The input filter for an encoder (multi_controller/D-156): CR1.CKD and ICxF.
 struct InputFilter {
     uint8_t ckd = 0;          ///< CR1.CKD: tDTS = tCK_INT << ckd (0..2)
     uint8_t icf = 0;          ///< CCMR ICxF: 0 = no filter
@@ -50,7 +50,7 @@ InputFilter inputFilterFor(uint32_t clock_hz, uint32_t glitch_ns) noexcept;
 /// timer clock counts: N - 1 sample periods, 896 counts (3.73 us at 240 MHz).
 inline constexpr uint32_t kMaxFilterCounts = 32U * (8U - 1U) * 4U;
 
-/// Extends a 16-bit encoder count to int32 (D-157): each update adds the
+/// Extends a 16-bit encoder count to int32 (multi_controller/D-157): each update adds the
 /// signed 16-bit difference from the previous raw count. Correct while fewer
 /// than 32,768 counts pass between updates. Not thread-safe: one reader.
 class CountExtender {

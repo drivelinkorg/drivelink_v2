@@ -72,7 +72,7 @@ public:
 };
 
 /// Where the update regions sit in the Store (the H723 values are in
-/// `memory_map.json`, D-108). All three are sector-aligned.
+/// `memory_map.json`, multi_controller/D-108). All three are sector-aligned.
 struct StoreLayout {
     uint32_t staging = 0;     ///< The uploaded image.
     uint32_t previous = 0;    ///< The image that ran before the last install.

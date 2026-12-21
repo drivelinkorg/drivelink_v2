@@ -1,7 +1,7 @@
 # bus_master on STM32
 
 The STM32 implementation of [`bus_master`](../../../components/bus_master/README.md)
-(M11, D-163 and D-164). The bus modules (`bus.i2c`, `bus.spi`, `imu.i2c` and
+(M11, multi_controller/D-163 and multi_controller/D-164). The bus modules (`bus.i2c`, `bus.spi`, `imu.i2c` and
 `link.aux`) call it on the H723; on the ESP32-S3 the same interface is
 [`bus_master_idf`](../../esp_idf/bus_master_idf/).
 
@@ -33,7 +33,7 @@ The values are negative errno codes, as in the other STM32 drivers:
 An I2C transfer that ends in a NACK or an arbitration loss reports
 `I2cFailure::Aborted`; one that runs out of time reports `I2cFailure::Timeout`.
 A bus error (BERR) does not end the transfer: the driver clears and counts it
-(ES0491 2.18.2, D-164).
+(ES0491 2.18.2, multi_controller/D-164).
 
 ## I2C
 
@@ -54,7 +54,7 @@ A bus error (BERR) does not end the transfer: the driver clears and counts it
 - Two masters can be open at once, on SPI1 to SPI5. SPI6 sits on BDMA and is
   not in the driver's unit table, so `open(6, …)` is refused.
 - Each slot's transmit and receive buffers come from a static pool in
-  `.dma_bss` (D-46): 2 masters × 4 slots × 2 × 288 B = 4608 B. The only heap
+  `.dma_bss` (multi_controller/D-46): 2 masters × 4 slots × 2 × 288 B = 4608 B. The only heap
   use is the slot records (`kHeapBytes`). No cache maintenance is needed or
   made, because `.dma_bss` is not cacheable.
 - `queue()` and `poll()` never block or allocate: `queue()` copies the bytes

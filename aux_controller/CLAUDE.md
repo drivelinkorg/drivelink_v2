@@ -37,10 +37,10 @@ contract is [docs/protocol/aux-link.md](../docs/protocol/aux-link.md).
   and closes at START are the exception the `Hal` allows), interrupt
   code in IRAM, `rtos_util` tasks, committed sdkconfig fragments only.
 - The F411 target (`targets/stm32f411/`, the `aux-f411` check) runs the
-  aux link over SPI2 or I2C2 (one per image, D-20) on the shared STM32
+  aux link over SPI2 or I2C2 (one per image, aux_controller/D-20) on the shared STM32
   platform and the runtime's STM32 adapters, with the S3 target's real-time
   rules: its pure parts are in
   `include/aux_f411/`, its rules in its [README](targets/stm32f411/README.md).
   Its app starts from its own bootloader (`boot_spi` or `boot_i2c`, bare
   metal from SRAM, sectors 0–1) at `0x0800C000`; the bootloader must stay
-  inside its 32 KB (D-25, D-29).
+  inside its 32 KB (aux_controller/D-25, aux_controller/D-29).

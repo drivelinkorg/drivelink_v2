@@ -26,7 +26,7 @@
 /// the new layout, whose reply is ignored. A node without channels skips
 /// CONFIGURE and START: it runs cyclic on the empty image after HELLO.
 ///
-/// An aux whose HELLO reports its bootloader (program 1, aux link v4, D-28)
+/// An aux whose HELLO reports its bootloader (program 1, aux link v4, aux_controller/D-28)
 /// gets no CONFIGURE: the node asks UPDATE_STATUS for the hold reason, keeps
 /// the empty image, and asks HELLO again every `kBootloaderRetryUs` until
 /// the app answers. A hold other than the reset window (which starts the app

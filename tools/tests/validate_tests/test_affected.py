@@ -22,8 +22,11 @@ class AffectedTest(unittest.TestCase):
                       'firmware/components/core_os/include/core_os/types.hpp')
     FILES = ('firmware/targets/esp32s3/main/app.cpp', 'firmware/components/core/core.cpp', 'protocol/frame.h',
              'firmware/targets/esp32s3/notices/notices.json', 'firmware/targets/esp32s3/partitions.csv',
+             'firmware/targets/esp32s3/main/Kconfig.projbuild',
+             'firmware/components/module_catalog/src/module_types.cpp',
              'firmware/test/uart_comm/main/test_uart_comm_main.cpp',
              'protocol/defs/core.yaml', 'host/gui/main.cpp', 'host/ros/node.cpp', 'docs/development.md',
+             'tools/decisions.py', 'tools/tests/test_decisions.py', 'docs/decisions/README.md',
              'guide/index.md', 'plans/status.md', '.claude/skill.md', '.github/workflows/ci.yml',
              'tools/validate.py', 'tools/validation/config.py', 'tools/setup_linux.sh', 'tools/setup_windows.py',
              'tools/apt_repo.py', 'tools/package_fw.py', 'tools/s3_images.py', 'tools/ci.Dockerfile',
@@ -104,10 +107,10 @@ class AffectedTest(unittest.TestCase):
     def running(self, jobs):
         return {job for job, on in jobs.items() if on}
 
-    def test_plans_and_skills_select_nothing(self):
+    def test_plans_and_skills_select_only_the_docs_check(self):
         selected_checks, jobs, _ = self.change('plans/status.md', '.claude/skill.md')
-        self.assertEqual(selected_checks, [])
-        self.assertEqual(self.running(jobs), set())
+        self.assertEqual(selected_checks, ['docs'])
+        self.assertEqual(self.running(jobs), {'docs'})
 
     def test_a_file_moved_out_of_a_check_s_inputs_still_selects_it(self):
         self.git('mv', 'firmware/targets/stm32h723/app/main.cpp', 'plans/main.cpp')
@@ -116,10 +119,23 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('fw-h723', selected_checks)
         self.assertTrue(ci_affected.ci_jobs(selected_checks, own, pr=True)['fw-h723'])
 
-    def test_docs_select_only_gen(self):
+    def test_docs_select_gen_and_the_docs_check(self):
         selected_checks, jobs, _ = self.change('docs/development.md', 'README.md')
-        self.assertEqual(selected_checks, ['gen'])
-        self.assertEqual(self.running(jobs), {'native-tests'})
+        self.assertEqual(selected_checks, ['gen', 'docs'])
+        self.assertEqual(self.running(jobs), {'native-tests', 'docs'})
+
+    def test_the_decision_tool_selects_the_docs_check(self):
+        for name in ('tools/decisions.py', 'tools/tests/test_decisions.py'):
+            with self.subTest(name=name):
+                selected_checks, jobs, _ = self.change(name)
+                self.assertIn('docs', selected_checks)
+                self.assertTrue(jobs['docs'])
+
+    def test_the_decision_index_selects_gen_docs_and_the_guide(self):
+        # The guide's generated data has a decisions section (docs.yml builds it on a PR).
+        selected_checks, jobs, _ = self.change('docs/decisions/README.md')
+        self.assertEqual(selected_checks, ['gen', 'docs', 'guide'])
+        self.assertEqual(self.running(jobs), {'native-tests', 'docs'})
 
     def test_code_selects_the_duplication_gate_and_docs_do_not(self):
         # Docs, YAML definitions and vendored code (which jscpd.json ignores) don't.
@@ -281,7 +297,8 @@ class AffectedTest(unittest.TestCase):
              'firmware/components/velocity_estimator',
              'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
              'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake', 'VERSION', 'tools/stamp_h723_descriptor.py',
-             'tools/setup_linux.sh', *checks.VALIDATE_INPUTS, f':(exclude){config.FW_H723}/notices'),
+             'tools/setup_linux.sh', *checks.VALIDATE_INPUTS, 'firmware/components/module_catalog',
+             f':(exclude){config.FW_H723}/notices'),
         )
         # The package reads the same sources plus the notices and the packaging tools.
         package = by_name['fw-h723-package'].inputs
@@ -294,6 +311,21 @@ class AffectedTest(unittest.TestCase):
         # hil-unit checks the bench inventory against the S3 board's pin table.
         selected_checks, _, _ = self.change('hwcaps/defs/boards/esp32s3_devkit.yaml')
         self.assertIn('hil-unit', selected_checks)
+        self.assertIn('guide', selected_checks)
+
+    def test_kconfig_change_selects_the_handbook_generation_checks(self):
+        selected_checks, jobs, _ = self.change('firmware/targets/esp32s3/main/Kconfig.projbuild')
+        self.assertIn('gen', selected_checks)
+        self.assertIn('guide', selected_checks)
+        self.assertTrue(jobs['native-tests'])
+        self.assertFalse(jobs['guide-preview'])
+
+    def test_module_catalog_change_selects_both_physical_builds(self):
+        selected_checks, jobs, _ = self.change('firmware/components/module_catalog/src/module_types.cpp')
+        self.assertIn('fw-s3', selected_checks)
+        self.assertIn('fw-h723', selected_checks)
+        self.assertTrue(jobs['firmware-package'])
+        self.assertTrue(jobs['fw-h723'])
 
     def test_aux_test_support_also_selects_native(self):
         # DriveLink's aux link node is tested against the aux test harness in
@@ -398,12 +430,13 @@ class AffectedTest(unittest.TestCase):
 
     def test_protocol_selects_everything_but_the_guide(self):
         selected_checks, _, _ = self.change('protocol/frame.h')
-        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name not in ('guide', 'fixture')])
+        self.assertEqual(selected_checks,
+                         [name for name in self.EVERYTHING if name not in ('docs', 'guide', 'fixture')])
 
     def test_protocol_definitions_also_select_the_guide(self):
         selected_checks, _, _ = self.change('protocol/defs/core.yaml')
         # The definitions are YAML, which the duplication gate doesn't scan.
-        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name not in ('fixture', 'dup')])
+        self.assertEqual(selected_checks, [name for name in self.EVERYTHING if name not in ('fixture', 'dup', 'docs')])
 
     def test_gui_selects_the_host_builds_and_packages_only(self):
         selected_checks, jobs, _ = self.change('host/gui/main.cpp')
@@ -506,7 +539,7 @@ class AffectedTest(unittest.TestCase):
 
     def test_the_local_run_counts_uncommitted_and_untracked_files(self):
         (self.root / 'docs/development.md').write_text('uncommitted')
-        self.assertEqual(ci_affected.affected('base', local=True)[0], ['gen'])
+        self.assertEqual(ci_affected.affected('base', local=True)[0], ['gen', 'docs'])
         (self.root / 'aux_controller/common/src/new_file.cpp').write_text('untracked')
         self.assertIn('aux-native', ci_affected.affected('base', local=True)[0])
 
@@ -522,7 +555,7 @@ class AffectedTest(unittest.TestCase):
         self.git('checkout', '-q', '-B', 'main', 'base')
         self.change('firmware/targets/esp32s3/main/app.cpp')
         self.git('checkout', '-q', 'topic')
-        self.assertEqual(ci_affected.affected('main')[0], ['gen'])
+        self.assertEqual(ci_affected.affected('main')[0], ['gen', 'docs'])
 
     def test_no_revision_or_a_git_error_selects_everything(self):
         self.assertEqual(ci_affected.affected(None)[0], self.EVERYTHING)
@@ -577,7 +610,7 @@ class AffectedTest(unittest.TestCase):
         self.assertFalse(any(plain['jobs'].values()))
 
     def test_checks_that_read_a_generator_also_read_its_shared_driver(self):
-        # tools/gen and tools/hwcaps import tools/genlib (D-42).
+        # tools/gen and tools/hwcaps import tools/genlib (code_duplication/D-42).
         for check in checks.CHECKS:
             inputs = check.inputs or ()
             if 'tools/gen' in inputs or 'tools/hwcaps' in inputs:

@@ -11,7 +11,7 @@ SECTIONS
     . = ALIGN(4);
   } >FLASH_APP
 
-  /* The DriveLink app descriptor (D-116), inside the first 4 KB. */
+  /* The DriveLink app descriptor (multi_controller/D-116), inside the first 4 KB. */
   .app_descriptor :
   {
     . = ALIGN(4);

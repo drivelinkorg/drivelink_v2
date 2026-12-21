@@ -6,7 +6,7 @@
 // seams' IDF backends (module_adapters_idf over motor_hal,
 // rotary_encoder_hal and servo_hal). Their pools are the board's pools
 // (boards/devkit.hpp): each open takes the unit the plan resolved for its
-// pin (`Resource::unit`; for a servo, `freq_slot` is its LEDC timer, D-68),
+// pin (`Resource::unit`; for a servo, `freq_slot` is its LEDC timer, multi_controller/D-68),
 // so a plan CONFIGURE accepted always fits; an open the hardware refuses
 // anyway gives the channel its fault bit.
 

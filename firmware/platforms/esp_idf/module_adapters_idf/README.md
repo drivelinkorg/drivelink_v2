@@ -12,7 +12,7 @@ DriveLink's core.
 - `motor_hw_idf.cpp` and `servo_hw_idf.cpp` adapt the HALs to the modules'
   output and feedback interfaces. The modules own their lifecycle and safety
   rules. Each open passes the unit the layout names (and a servo's LEDC
-  timer) to the HAL, whose pool keeps it as an owned slot (D-87); a pool
+  timer) to the HAL, whose pool keeps it as an owned slot (multi_controller/D-87); a pool
   never picks a unit. Each of these opens goes through `core_os::openOrNull()`
   ([hardware_open.hpp](../../../components/core_os/include/core_os/hardware_open.hpp)).
 - [`mod_imu_i2c`](../../../components/mod_imu_i2c/README.md) uses the

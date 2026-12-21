@@ -4,7 +4,7 @@ INCLUDE stm32f411_memory.ld
 
 SECTIONS
 {
-  /* The vector table at the start of the app region (D-25), where the
+  /* The vector table at the start of the app region (aux_controller/D-25), where the
      bootloader starts the app (SystemInit points VTOR here too). */
   .isr_vector :
   {
@@ -129,7 +129,7 @@ SECTIONS
 
   /* The block the bootloader and the app share at the top of SRAM, kept
      across NRST, IWDG and software resets (neither image's startup touches
-     it): the request word, the handoff and the session words (D-13). Past
+     it): the request word, the handoff and the session words (aux_controller/D-13). Past
      the 12 KB the ROM bootloader uses from 0x20000000 (AN2606). */
   .shared_block (NOLOAD) :
   {

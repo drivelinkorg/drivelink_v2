@@ -7,9 +7,9 @@ description: Guided workflow to eliminate copy-paste duplication detected by jsc
 
 > Copied from [kucherenko/jscpd](https://github.com/kucherenko/jscpd) at tag `v5.4.4`,
 > `skills/dry-refactoring/SKILL.md`, under the MIT licence in `LICENSE` beside this file.
-> Changed for DriveLink (design D-24):
+> Changed for DriveLink (code_duplication/D-24):
 > - Commands run `python tools/dup.py jscpd -- ...` in place of the upstream npx command; the renamed pass is gone from the prerequisites (the config's `ignoreIdentifiers` reports renamed copies in every run) and a `--ignore-literals` pass takes its place.
-> - Added "In this repo": the config, the gate and baseline, acting only when CI flags a copy or the task asks (D-12), and the reduction rules of design §11 and D-17 (behaviour kept, asking before a wire, safety-rule, timing or memory change, no shims, no hand-edited generated outputs, the baseline updated in the same PR).
+> - Added "In this repo": the config, the gate and baseline, acting only when CI flags a copy or the task asks (code_duplication/D-12), and the reduction rules of design §11 and code_duplication/D-17 (behaviour kept, asking before a wire, safety-rule, timing or memory change, no shims, no hand-edited generated outputs, the baseline updated in the same PR).
 > - Workflow step 8 and "Always ensure" check the gate and refresh the baseline; the tips on gating and `--baseline` point at `python tools/dup.py gate` and `tools/dup/baseline.yaml`.
 > Update it from the same path when the jscpd pin in `tools/requirements-dev.txt` moves.
 
@@ -19,9 +19,9 @@ Guided workflow to eliminate copy-paste duplication in source code. Use after ru
 
 - Run jscpd as `python tools/dup.py jscpd -- ARGS`, never through npx or a bare `jscpd`. It finds the pinned jscpd 5.4.4 and adds the repo's settings, `tools/dup/jscpd.json` (formats, ignored vendored and generated code, 50 tokens, 5 lines, `ignoreIdentifiers: consistent`, json and sarif reporters), unless ARGS give `--config`. Leave those settings alone on the command line, so what you see matches the gate; pass `--reporters` for other output and a path for a narrower scan. Write reports under `build/` (ignored by Git).
 - The repo's own duplication check is `python tools/dup.py gate` against `tools/dup/baseline.yaml` (exact and renamed copies); `nightly` and `deep` add near-miss and semantic copies as reports only ([tools/dup/README.md](../../../tools/dup/README.md), [design](../../../plans/code_duplication/design.md)). Use none of jscpd's own gating (`--threshold`, `--fail-on-new-clones`, `--baseline`).
-- During a task, act on duplication only when CI flags it (a failing gate, a finding on your own PR) or the task asks for a reduction (D-12). Otherwise report what you found and leave the code as it is.
+- During a task, act on duplication only when CI flags it (a failing gate, a finding on your own PR) or the task asks for a reduction (code_duplication/D-12). Otherwise report what you found and leave the code as it is.
 - An `--ignore` on the command line replaces the config's whole ignore list (checked with jscpd 5.4.4), so vendored and generated code comes back unless you repeat its entries. Narrow a scan with a path or `--pattern` instead.
-- A change that removes duplication follows the reduction rules ([design §11](../../../plans/code_duplication/design.md#11-reductions-d-16-d-17), D-17): keep behaviour; ask the user before any change to the wire protocol, a safety rule, hot-path timing or board memory; move the shared part to the narrowest common home (a helper in the component, a shared component, `protocol/`, a test support library); move every caller and delete the copies in the same PR, with no shims or forwarding wrappers; never hand-edit generated outputs (change the generator's input and regenerate).
+- A change that removes duplication follows the reduction rules ([design §11](../../../plans/code_duplication/design.md#11-reductions-d-16-d-17), code_duplication/D-17): keep behaviour; ask the user before any change to the wire protocol, a safety rule, hot-path timing or board memory; move the shared part to the narrowest common home (a helper in the component, a shared component, `protocol/`, a test support library); move every caller and delete the copies in the same PR, with no shims or forwarding wrappers; never hand-edit generated outputs (change the generator's input and regenerate).
 - Shrink the baseline in the same PR. Run `python tools/dup.py update` after copies move or go. Use `python tools/dup.py accept FILE:LINE --category ... --reason ...` for new or grown copies. For known copies you keep, edit the category, reason and required category fields. Run `python tools/validate.py affected` before pushing.
 
 ## Prerequisites

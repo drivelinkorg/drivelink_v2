@@ -224,7 +224,7 @@ TEST_CASE("hwcaps checker: ESP32-S3 pooled limits, explicit units, and LEDC freq
     CHECK(out2[1].conflict == ConflictKind::UnitBusy);
     CHECK(out2[1].conflict_with_instance == 0U);
 
-    // LEDC: two servos on timer 0 at 50 Hz ok; 3rd on timer 0 at 100 Hz -> FrequencyConflict (D-70).
+    // LEDC: two servos on timer 0 at 50 Hz ok; 3rd on timer 0 at 100 Hz -> FrequencyConflict (multi_controller/D-70).
     const std::array s0{PinClaimRequest{1U, PinFunction::ServoPwm, 0U, PeripheralKind::Ledc, 0U, 0U, 50U}};
     const std::array s1{PinClaimRequest{2U, PinFunction::ServoPwm, 0U, PeripheralKind::Ledc, 1U, 0U, 50U}};
     const std::array s2{PinClaimRequest{3U, PinFunction::ServoPwm, 0U, PeripheralKind::Ledc, 2U, 0U, 100U}};
@@ -258,7 +258,7 @@ TEST_CASE("hwcaps checker: STM32 fixed-AF shared timers, encoders, buses, and co
         CHECK(checkInstance(kTestH7Board, {0U, too_many}).conflict == ConflictKind::TooManyClaims);
     }
 
-    // Shared timer at same frequency succeeds (D-67), different frequency fails FrequencyConflict.
+    // Shared timer at same frequency succeeds (multi_controller/D-67), different frequency fails FrequencyConflict.
     {
         const std::array insts{InstanceRequest{0U, pwm_a8}, InstanceRequest{1U, pwm_a9_same},
                                InstanceRequest{2U, pwm_a10_diff_freq}};
@@ -543,7 +543,7 @@ TEST_CASE("hwcaps checker: pool and overlay lookups return the first match or no
     CHECK(findOverlay(kWideBoard, 0U) == nullptr);
 }
 
-TEST_CASE("hwcaps checker: explicit units are required when asked (D-87)")
+TEST_CASE("hwcaps checker: explicit units are required when asked (multi_controller/D-87)")
 {
     CheckOptions strict;
     strict.require_explicit_units = true;
@@ -603,7 +603,7 @@ TEST_CASE("hwcaps checker: sub-units exist only on frequency-unit pools")
     CHECK(r.unit == 0U);
 }
 
-TEST_CASE("hwcaps checker: a LayoutChecker reserves only what is committed (D-88)")
+TEST_CASE("hwcaps checker: a LayoutChecker reserves only what is committed (multi_controller/D-88)")
 {
     CheckOptions opts;
     opts.require_explicit_units = true;

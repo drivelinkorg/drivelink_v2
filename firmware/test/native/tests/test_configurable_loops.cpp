@@ -100,7 +100,7 @@ TEST_CASE("Configurable loops: factory defaults and a one-loop build")
     }
 }
 
-TEST_CASE("Configurable loops: the factory layout is the board's (D-89)")
+TEST_CASE("Configurable loops: the factory layout is the board's (multi_controller/D-89)")
 {
     // The WeAct has one core: its default layout runs both loops on core 0.
     PlacementObservation observation;
@@ -116,7 +116,7 @@ TEST_CASE("Configurable loops: the factory layout is the board's (D-89)")
     CHECK(std::strcmp(c.findRecord(defs::kLoopTypeId,0)->label, "control")==0);
 }
 
-TEST_CASE("Loop priority: the whole 1..20 range reaches the task from a saved layout (D-119)")
+TEST_CASE("Loop priority: the whole 1..20 range reaches the task from a saved layout (multi_controller/D-119)")
 {
     // The H723 maps loop priority 1..20 one to one onto FreeRTOS priorities
     // and refuses anything else; the param must never hand it more. The two

@@ -1,8 +1,8 @@
 # STM32 slave buffers
 
 `stm32_slave_buffers` is the buffer ownership the STM32 slave drivers share:
-the [SPI v1 slave](../spi_v1_slave/README.md) (D-17) and the
-[I2C v1 target](../i2c_v1_slave/README.md) (D-18). Pure C++20, with no
+the [SPI v1 slave](../spi_v1_slave/README.md) (aux_controller/D-17) and the
+[I2C v1 target](../i2c_v1_slave/README.md) (aux_controller/D-18). Pure C++20, with no
 registers, CMSIS or RTOS headers, and tested natively.
 
 - `SlaveBuffers`: who owns each of two TX and two RX buffers. TX: one in

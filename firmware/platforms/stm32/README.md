@@ -2,7 +2,7 @@
 
 Shared bare-metal and FreeRTOS platform layer for DriveLink STM32 targets
 (the `stm32h723` main controller and the `stm32f411` aux controller in
-`aux_controller/targets/stm32f411/`, D-6).
+`aux_controller/targets/stm32f411/`, multi_controller/D-6).
 
 ## Layout
 

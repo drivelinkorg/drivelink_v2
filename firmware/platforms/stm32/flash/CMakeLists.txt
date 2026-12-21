@@ -1,6 +1,6 @@
 # Arm only: the geometry headers are header-only and also tested natively.
 # The family picks the driver: the H7's InternalFlash (the H723 loader) or
-# the F4's F4Flash (the aux F411 bootloader, D-30).
+# the F4's F4Flash (the aux F411 bootloader, aux_controller/D-30).
 if(DRIVELINK_STM32_FAMILY STREQUAL "f4")
     add_library(drivelink_stm32_flash STATIC src/f4_flash.cpp)
 else()
