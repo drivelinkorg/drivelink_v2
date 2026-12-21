@@ -26,6 +26,12 @@
 /// the new layout, whose reply is ignored. A node without channels skips
 /// CONFIGURE and START: it runs cyclic on the empty image after HELLO.
 ///
+/// An aux whose HELLO reports its bootloader (program 1, aux link v4, D-28)
+/// gets no CONFIGURE: the node asks UPDATE_STATUS for the hold reason, keeps
+/// the empty image, and asks HELLO again every `kBootloaderRetryUs` until
+/// the app answers. A hold other than the reset window (which starts the app
+/// by itself) is `auxInBootloader()`, which only the app's HELLO clears.
+///
 /// Running, it restarts the session on a new aux session id, on an empty or
 /// unconfigured reply after a good reply in the new epoch, and after no good
 /// reply for the effective timeout. REJECTED, a refused channel or START, a
@@ -59,6 +65,7 @@
 #include "drivelink/protocol/aux_link/mailbox.hpp"
 #include "drivelink/protocol/aux_link/session.hpp"
 #include "drivelink/protocol/aux_link/transfer.hpp"
+#include "drivelink/protocol/aux_link/update.hpp"
 #include "mod_bus/bus.hpp"
 
 namespace mod_aux_link {
@@ -90,6 +97,8 @@ inline constexpr uint16_t kWholeRequest = 0xFFFF;
 /// How long the link stays down after a refusal or a mismatched HELLO before
 /// it starts a new session.
 inline constexpr int64_t kRetryHoldUs = 1'000'000;
+/// How often an aux held in its bootloader is asked HELLO again.
+inline constexpr int64_t kBootloaderRetryUs = 1'000'000;
 
 /// The automatic timeout's margin over three loop periods (as DriveLink's
 /// stall detection), and its cap (design §6.1).
@@ -216,6 +225,11 @@ public:
     /// Clears when a HELLO matches.
     bool versionMismatch() const { return m_version_mismatch; }
     bool boardMismatch() const { return m_board_mismatch; }
+    /// The aux holds in its bootloader for a reason other than the reset
+    /// window. Clears when its app answers HELLO.
+    bool auxInBootloader() const { return m_in_bootloader; }
+    /// The hold reason UPDATE_STATUS last reported (None before one).
+    link::HoldReason bootloaderHold() const { return m_hold_reason; }
 
     /// Events from the last poll(); each take clears its own.
     bool takeLinkLost();                                   ///< only raised while armed
@@ -251,6 +265,7 @@ private:
         SwitchNew,  ///< the switch transfer: the first in the new layout
         Running,    ///< cyclic in the new layout
         Hold,       ///< refused or mismatched: down until m_hold_until_us
+        Bootloader, ///< HELLO reported the bootloader: UPDATE_STATUS, then HELLO every kBootloaderRetryUs
     };
 
     /// One cyclic exchange as it was sent.
@@ -285,6 +300,8 @@ private:
     void handleStart(const uint8_t *body, size_t len, int64_t now_us);
     void refused(const Refusal &refusal, int64_t now_us);
     void sendRequest(uint8_t id, size_t len);
+    /// UPDATE_STATUS answered while the aux holds in its bootloader.
+    void handleUpdateStatus(std::span<const uint8_t> report, int64_t now_us);
     void sendConfigure();
     void sendStart();
     void serviceControlRequests(int64_t now_us);
@@ -363,6 +380,9 @@ private:
     uint8_t m_link_version = 0;
     bool m_version_mismatch = false;
     bool m_board_mismatch = false;
+    bool m_in_bootloader = false;
+    link::HoldReason m_hold_reason = link::HoldReason::None;
+    int64_t m_bootloader_hello_us = 0; ///< when an aux in its bootloader is asked HELLO again
     drivelink::hwcaps::LayoutChecker m_checker;
     link::ConfigureRequest m_configure;
     std::array<uint16_t, link::kMaxChannels> m_owners{};

@@ -85,6 +85,14 @@ allocation, including the hardware checker workspace, is counted when the layout
   HELLO, checks its table hash and validates its channels as one node's layout.
   An unknown ID or hash mismatch raises `BoardMismatch`. Empty cyclic
   exchanges continue for diagnostics, with ARM blocked if channels are requested.
+- **An aux in its bootloader** (aux link v4, aux controller 10a, D-28). A
+  HELLO that reports program 1 gets no CONFIGURE, whatever the bootloader's
+  version: the node asks UPDATE_STATUS for the hold reason, keeps the empty
+  image (the link stays `down`), and asks HELLO again every
+  `kBootloaderRetryUs` (1 s). A hold other than the reset window (where the
+  bootloader starts the app by itself) raises `AuxInBootloader` (latched,
+  blocks ARM) with a `BootloaderHold` record of the reason; the app's HELLO
+  clears it. Updating the aux from DriveLink is Phase 10b.
 - **Restarts.** A new aux session id (an aux reboot, the `AuxReset` record;
   during a hold the hold runs out first), and, while running, an empty or
   unconfigured reply after a good one in the new epoch or no good reply for

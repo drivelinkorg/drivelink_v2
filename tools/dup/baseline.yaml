@@ -1146,7 +1146,7 @@ groups:
     tokens: 50
     places:
       - {file: firmware/components/link/include/drivelink/link.hpp, lines: [85, 96]}
-      - {file: firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp, lines: [110, 122]}
+      - {file: firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp, lines: [119, 131]}
     keys:
       - {key: "7f547730b3e42ea8", places: [0, 1]}
     category: coincidental
@@ -1496,8 +1496,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [822, 828]}
-      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [908, 914]}
+      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [854, 860]}
+      - {file: firmware/components/mod_aux_link/src/engine.cpp, lines: [940, 946]}
     keys:
       - {key: "483f8f1ec99e6465", places: [0, 1]}
     category: coincidental
@@ -1505,8 +1505,8 @@ groups:
   - kind: renamed
     tokens: 177
     places:
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [62, 71]}
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [64, 73]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [63, 72]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [65, 74]}
     keys:
       - {key: "fe09adbeb8749c15", places: [0, 1]}
     category: coincidental
@@ -1514,8 +1514,8 @@ groups:
   - kind: renamed
     tokens: 98
     places:
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [188, 194]}
-      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [189, 195]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [195, 201]}
+      - {file: firmware/components/mod_aux_link/src/module.cpp, lines: [196, 202]}
     keys:
       - {key: "f01e91997a30691c", places: [0, 1]}
     category: coincidental

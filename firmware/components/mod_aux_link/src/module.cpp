@@ -53,6 +53,7 @@ public:
         clearLatched(m_mismatch, codes::kVersionMismatch);
         clearLatched(m_board_mismatch, codes::kBoardMismatch);
         clearLatched(m_too_short, codes::kTimeoutTooShort);
+        setLatched(m_in_bootloader, false, codes::kAuxInBootloader);
     }
 
     bool start(core::InstanceContext &ctx) override
@@ -171,6 +172,12 @@ private:
         setLatched(m_down, e.state() != LinkState::Cyclic, codes::kLinkDown);
         setLatched(m_mismatch, e.versionMismatch(), codes::kVersionMismatch);
         setLatched(m_board_mismatch, e.boardMismatch(), codes::kBoardMismatch);
+        const auto hold = static_cast<uint32_t>(e.bootloaderHold());
+        if (e.auxInBootloader() && (!m_in_bootloader || hold != m_reported_hold)) {
+            record(codes::kBootloaderHold, m_last_hold_record_us, hold, 0, now_us);
+            m_reported_hold = hold;
+        }
+        setLatched(m_in_bootloader, e.auxInBootloader(), codes::kAuxInBootloader);
         setLatched(m_too_short, e.timeoutTooShort(), codes::kTimeoutTooShort);
         if (e.takeLinkLost() && m_armed) {
             setLatched(m_lost, true, codes::kLinkLost);
@@ -252,6 +259,9 @@ private:
     bool m_lost = false;
     bool m_mismatch = false;
     bool m_board_mismatch = false;
+    bool m_in_bootloader = false;
+    uint32_t m_reported_hold = 0;
+    int64_t m_last_hold_record_us = 0;
     bool m_too_short = false;
     int64_t m_last_reset_record_us = 0;
     int64_t m_last_refusal_record_us = 0;
