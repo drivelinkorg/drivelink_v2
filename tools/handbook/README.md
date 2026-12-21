@@ -17,4 +17,5 @@ the existing consumers.
 
 The generator refreshes the `settings` and `platforms` keys of
 `guide/src/data/generated.json`. `tools/guide.py prepare` uses the same
-builders when it assembles the full file.
+builders when it assembles the full file. `tools/guide.py build` gives Astro a
+temporary copy so validation can read the tracked snapshot during a build.

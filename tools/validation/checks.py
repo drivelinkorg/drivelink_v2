@@ -41,6 +41,7 @@ H723_INPUTS = (
     'firmware/components/bus_master', 'firmware/components/mod_bus', 'firmware/components/mod_aux_link',
     'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake',
     'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
+    'firmware/components/module_catalog',
 )
 # What the F411 aux build reads: the platform, the components it builds (link, rtos_util,
 # core_os's interface and FreeRTOS backend) and the module headers module_adapters compiles.

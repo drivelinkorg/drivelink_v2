@@ -240,9 +240,11 @@ The guide’s writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
   `packaging/apt/FINGERPRINT`, `guide/screenshots.json` and `protocol/defs/`,
   and syncs vendored `esp-web-tools` scripts and third-party license notices
   into `guide/public/`.
-- `build` runs `prepare`, executes `npm run build` in `guide/` (which also
-  generates the Pagefind search index), stages `guide/dist/` atomically into
-  `build/guide/` (override with `--out DIR`) and runs `check`. Sidebar entries
+- `build` prepares a temporary JSON file for Astro and syncs the public
+  assets. The tracked snapshot stays available to `gen --check`. It executes
+  `npm run build` in `guide/` to generate the site and Pagefind index. It
+  stages `guide/dist/` atomically into `build/guide/` (override with
+  `--out DIR`) and runs `check`. Sidebar entries
   live in `guide/astro.config.mjs`, pages in `guide/src/content/docs/`, and
   synced GUI color tokens in `guide/src/styles/gui-tokens.css` (run
   `python host/gui/theme/gen_theme.py` after updating Figma tokens).
@@ -787,9 +789,9 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
   (cached on `guide/package-lock.json`), runs the guide and GUI Theme generator
   tests (the Theme tests with `DRIVELINK_REQUIRE_NODE=1`, so the
   `export_tokens.js` hash parity test can't skip), checks out `gh-pages` (when present),
-  runs `tools/guide.py prepare --from-published build/gh-pages` (reusing the
-  published light/dark GUI screenshots and Web Flasher firmware), `npm ci`,
-  `npm run build`, and `tools/guide.py check`. On non-PR events it combines the
+  runs `npm ci` and `tools/guide.py build --out guide/dist`. When `gh-pages`
+  exists, `--from-published build/gh-pages` reuses published light/dark GUI
+  screenshots and Web Flasher firmware. On non-PR events it combines the
   freshly built site with any existing `dists/`, `pool/`, and
   `drivelink-archive-keyring.asc` via `tools/guide.py combine` (verified with
   `tools/apt_repo.py verify`), and deploys to GitHub Pages without disturbing

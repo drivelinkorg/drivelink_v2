@@ -49,8 +49,8 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `actuator` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, ref_ticks_after | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
-| `feedback` | 0x0002 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
+| `actuator` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, ref_ticks_after | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Reference target `actuator`. |
+| `feedback` | 0x0002 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.cascade_pid.yaml) | Reference target `feedback`. |
 | `mode` | 0x0010 | enum | runtime | — | `open_loop` (0), `velocity` (1), `position` (2) | open_loop | Saved layout | persist, tune | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
 | `duty_limit` | 0x0011 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
 | `velocity_limit` | 0x0012 | f32 | runtime | rad/s | 0.0010000000474974513 to 1000.0 | 100.0 | Saved layout | persist | [Definition](../protocol/defs/controller.cascade_pid.yaml) |  |
@@ -125,7 +125,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `invert` | 0x0003 | bool | runtime | — | — | false | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | Reverse the motor's direction. |
 | `duty_limit` | 0x0004 | f32 | runtime | — | 0.0 to 1.0 | 1.0 | Saved layout | persist | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | Hard cap on the duty magnitude, applied after the controller. |
 | `pwm_freq_hz` | 0x0005 | u32 | boot | Hz | 5000 to 100000 | 25000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | PWM frequency on the aux. Its timer may round it. |
-| `node` | 0x0006 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | The link.aux node of the aux that drives the output. Required. |
+| `node` | 0x0006 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) | The link.aux node of the aux that drives the output. Required. Reference target `link`. |
 | `unit` | 0x0007 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/actuator.aux_pwm_dir.yaml) |  |
 
 ### `feedback.aux_quadrature`
@@ -142,7 +142,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `velocity_cutoff` | 0x0006 | f32 | runtime | Hz | 0.0 to 5000.0 | 30.0 | Saved layout | persist | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) |  |
 | `invert` | 0x0007 | bool | runtime | — | — | false | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | Reverse the count direction. A change flips the count's sign. |
 | `glitch_ns` | 0x0008 | u16 | boot | ns | 0 to 10000 | 1000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | Glitch filter on A and B on the aux: shorter pulses are ignored. 0 turns it off. |
-| `node` | 0x0009 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | The link.aux node of the aux that counts the encoder. Required. |
+| `node` | 0x0009 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) | The link.aux node of the aux that counts the encoder. Required. Reference target `link`. |
 | `unit` | 0x000A | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/feedback.aux_quadrature.yaml) |  |
 
 ### `actuator.aux_servo_pwm`
@@ -164,7 +164,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `park_position` | 0x000B | f32 | runtime | rad | -6.2831854820251465 to 6.2831854820251465 | 0.0 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | Safe/park angle used by hold_park and the park action. |
 | `trim` | 0x000C | f32 | runtime | rad | -0.5 to 0.5 | 0.0 | Saved layout | persist | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | Mechanical horn offset applied before mapping; pulse stays within [min_pulse_us, max_pulse_us]. |
 | `max_speed` | 0x000D | f32 | runtime | rad/s | 0.0 to 100.0 | 0.0 | Saved layout | persist | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | Optional slew-rate limit (0 = unlimited). |
-| `node` | 0x000E | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | The link.aux node of the aux that drives the servo. Required. |
+| `node` | 0x000E | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) | The link.aux node of the aux that drives the servo. Required. Reference target `link`. |
 | `unit` | 0x000F | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) |  |
 | `ledc_timer` | 0x0010 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/actuator.aux_servo_pwm.yaml) |  |
 
@@ -174,7 +174,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `node` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
+| `node` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) | Reference target `link`. |
 | `pwm_pin` | 0x0002 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
 | `dir_pin` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
 | `pin_a` | 0x0004 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/controller.aux_cascade_pid.yaml) |  |
@@ -212,7 +212,7 @@ Targets — ESP32-S3, STM32H723.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `address` | 0x0003 | u8 | boot | — | 40 to 105 | 40 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/imu.i2c.yaml) | 7-bit sensor address. start() accepts only the model's addresses (BNO055 0x28 or 0x29; MPU6050 0x68 or 0x69). |
 | `startup_mode` | 0x0006 | u8 | boot | — | 0 to 12 | 12 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/imu.i2c.yaml) | Operating mode set at start. BNO055 only. |
-| `bus` | 0x0008 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/imu.i2c.yaml) | The bus.i2c instance on this loop. Required. |
+| `bus` | 0x0008 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/imu.i2c.yaml) | The bus.i2c instance on this loop. Required. Reference target `bus.i2c`. |
 | `calibration.valid` | 0x0040 | bool | runtime | — | — | — | Saved layout | persist | [Definition](../protocol/defs/imu.i2c.yaml) | BNO055 only. |
 | `calibration.has_sic` | 0x0041 | bool | runtime | — | — | — | Saved layout | persist | [Definition](../protocol/defs/imu.i2c.yaml) | BNO055 only. |
 | `calibration.accel_x` | 0x0042 | i32 | runtime | — | -32768 to 32767 | — | Saved layout | persist | [Definition](../protocol/defs/imu.i2c.yaml) | BNO055 only. |
@@ -310,7 +310,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `bus` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/link.aux.yaml) | The bus the aux is on. Required. |
+| `bus` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/link.aux.yaml) | The bus the aux is on. Required. Reference target `bus`. |
 | `node_id` | 0x0002 | u8 | boot | — | 0 to 127 | 0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/link.aux.yaml) | The aux's node id, unique on its bus: the CS slot on SPI, the 7-bit address on I2C (0x08..0x77), on bus.sim 0..15 with SPI framing or 0x08..0x17 with I2C. The bus refuses others. |
 | `nrst` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/link.aux.yaml) | The aux's reset line, driven open-drain and held released. Optional. |
 | `timeout_ms` | 0x0004 | u16 | runtime | ms | 0 to 1000 | 0 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/link.aux.yaml) | The aux watchdog timeout. 0 is automatic (from the loop period); an explicit value below the floor raises TimeoutTooShort. A change reaches the aux by a new CONFIGURE while disarmed. |
@@ -333,7 +333,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 
 | Parameter | ID | Type | Layer | Unit | Range or values | Default | Storage | Flags | Source | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `actuator` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, ref_ticks_after | [Definition](../protocol/defs/feedback.mock.yaml) |  |
+| `actuator` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist, ref_ticks_after | [Definition](../protocol/defs/feedback.mock.yaml) | Reference target `actuator`. |
 | `counts_per_rev` | 0x0002 | f32 | boot | — | 1.0 to 1000000.0 | 1440.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.mock.yaml) |  |
 | `gear_ratio` | 0x0003 | f32 | boot | — | 0.0010000000474974513 to 10000.0 | 1.0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/feedback.mock.yaml) |  |
 | `velocity_cutoff` | 0x0004 | f32 | runtime | Hz | 0.0 to 5000.0 | 30.0 | Saved layout | persist | [Definition](../protocol/defs/feedback.mock.yaml) |  |
@@ -389,24 +389,24 @@ defaults and conditions. ESP-IDF resolves the effective build configuration.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `CONFIG_CORE_STATUS_CPU_LOAD` | bool | — | — | true | ESP32-S3 | Selects `FREERTOS_GENERATE_RUN_TIME_STATS` | [Definition](../firmware/components/core/Kconfig) | Measure per-core CPU utilization in status Samples idle runtime counters with constant work per core. ESP timer must be the runtime stats clock. No stack scan is used. |
 | `CONFIG_CORE_COMMAND_QUEUE_DEPTH` | int | — | 1 to 32 | 8 | ESP32-S3 | — | [Definition](../firmware/components/core/Kconfig) | Core command queue depth |
-| `CONFIG_CORE_COMMAND_TASK_STACK` | int | — | 4096 to 16384 | 6144 | ESP32-S3 | — | [Definition](../firmware/components/core/Kconfig) | Core config task stack bytes |
+| `CONFIG_CORE_COMMAND_TASK_STACK` | int | bytes | 4096 to 16384 | 6144 | ESP32-S3 | — | [Definition](../firmware/components/core/Kconfig) | Core config task stack bytes |
 | `CONFIG_CORE_COMMAND_TASK_PRIO` | int | — | 1 to 19 | 5 | ESP32-S3 | — | [Definition](../firmware/components/core/Kconfig) | Core config task priority |
 | `CONFIG_DIAG_RECORD_QUEUE_DEPTH` | int | — | 4 to 128 | 16 | ESP32-S3 | — | [Definition](../firmware/components/diag/Kconfig) | Record queue depth Records and Cleared events waiting to be sent. It also holds the records reported during startup, before the reporter runs. A full queue drops the new record and counts diag.RecordDropped. Static storage: about 32 bytes per entry. |
 | `CONFIG_DIAG_QUERY_QUEUE_DEPTH` | int | — | 1 to 8 | 2 | ESP32-S3 | — | [Definition](../firmware/components/diag/Kconfig) | Query queue depth Host queries waiting for the reporter task. A full queue drops the query and counts diag.QueryDropped. |
-| `CONFIG_DIAG_TASK_STACK` | int | — | 2048 to 16384 | 4096 | ESP32-S3 | — | [Definition](../firmware/components/diag/Kconfig) | Reporter task stack size Stack size in bytes for the diag reporter task. |
+| `CONFIG_DIAG_TASK_STACK` | int | bytes | 2048 to 16384 | 4096 | ESP32-S3 | — | [Definition](../firmware/components/diag/Kconfig) | Reporter task stack size Stack size in bytes for the diag reporter task. |
 | `CONFIG_DIAG_TASK_PRIO` | int | — | 1 to 24 | 4 | ESP32-S3 | — | [Definition](../firmware/components/diag/Kconfig) | Reporter task priority FreeRTOS priority of the diag reporter task. Keep it below the control and sampling tasks. |
 | `CONFIG_UART_COMM_PORT_NUM` | int | — | 0 to 2 | 1 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | UART port number Which UART peripheral to use (0, 1, or 2). The ESP32-S3 target selects UART 0 for the DriveLink protocol link. |
 | `CONFIG_UART_COMM_MAX_PAYLOAD` | int | bytes | 128 to 1024 | 1024 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | Maximum payload size in bytes Largest payload this firmware sends or accepts per frame. The protocol limit is 1024 (drivelink::protocol::kMaxPayload); a build may use a smaller receive limit, never a larger one. Sizes the receive frame buffers and queues, the command buffer pool and the scanner window. |
-| `CONFIG_UART_COMM_RX_BUF_SIZE` | int | — | 256 to 8192 | 4096 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | UART RX ring buffer size Size of the UART driver receive ring buffer in bytes. 4096 bytes hold about 44 ms of traffic at 921600 baud. |
-| `CONFIG_UART_COMM_TX_BUF_SIZE` | int | — | 0 to 8192 | 4096 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | UART TX ring buffer size Size of the UART driver transmit ring buffer in bytes. Set to 0 for blocking TX mode. Keep it above one full frame (MAX_PAYLOAD + 9 bytes), or uart_write_bytes() blocks the TX task part-way through each large frame. |
+| `CONFIG_UART_COMM_RX_BUF_SIZE` | int | bytes | 256 to 8192 | 4096 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | UART RX ring buffer size Size of the UART driver receive ring buffer in bytes. 4096 bytes hold about 44 ms of traffic at 921600 baud. |
+| `CONFIG_UART_COMM_TX_BUF_SIZE` | int | bytes | 0 to 8192 | 4096 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | UART TX ring buffer size Size of the UART driver transmit ring buffer in bytes. Set to 0 for blocking TX mode. Keep it above one full frame (MAX_PAYLOAD + 9 bytes), or uart_write_bytes() blocks the TX task part-way through each large frame. |
 | `CONFIG_UART_COMM_CMD_QUEUE_DEPTH` | int | — | 2 to 32 | 8 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | TX command queue depth Number of command/response/event frames that can be queued for transmission before sendCommand returns an error. |
 | `CONFIG_UART_COMM_RX_QUEUE_DEPTH` | int | — | 2 to 32 | 8 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | RX delivery queue depth Number of received frames buffered for the application to consume via receive(). |
-| `CONFIG_UART_COMM_RX_TASK_STACK` | int | — | 2048 to 16384 | 4096 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | RX task stack size Stack size in bytes for the internal receive task. |
+| `CONFIG_UART_COMM_RX_TASK_STACK` | int | bytes | 2048 to 16384 | 4096 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | RX task stack size Stack size in bytes for the internal receive task. |
 | `CONFIG_UART_COMM_RX_TASK_PRIO` | int | — | 1 to 24 | 5 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | RX task priority FreeRTOS priority for the internal receive task. |
-| `CONFIG_UART_COMM_TX_TASK_STACK` | int | — | 2048 to 16384 | 4096 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | TX task stack size Stack size in bytes for the internal transmit task. |
+| `CONFIG_UART_COMM_TX_TASK_STACK` | int | bytes | 2048 to 16384 | 4096 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | TX task stack size Stack size in bytes for the internal transmit task. |
 | `CONFIG_UART_COMM_TX_TASK_PRIO` | int | — | 1 to 24 | 5 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | TX task priority FreeRTOS priority for the internal transmit task. |
 | `CONFIG_UART_COMM_EVENT_QUEUE_SIZE` | int | — | 5 to 100 | 20 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | UART driver event queue size Length of the UART driver's event queue. Events only wake the RX task and report errors; received bytes are read straight from the ring buffer, so a full event queue does not lose data. |
-| `CONFIG_UART_COMM_RX_TIMEOUT_SYMBOLS` | int | — | 1 to 126 | 10 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | RX timeout in symbol periods Number of symbol periods of silence before the UART hardware triggers an RX timeout interrupt. One symbol is approximately one byte transmission time. |
+| `CONFIG_UART_COMM_RX_TIMEOUT_SYMBOLS` | int | symbol periods | 1 to 126 | 10 | ESP32-S3 | — | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) | RX timeout in symbol periods Number of symbol periods of silence before the UART hardware triggers an RX timeout interrupt. One symbol is approximately one byte transmission time. |
 | `CONFIG_MOTOR_HAL_TIMER_RESOLUTION_HZ` | int | Hz | 1000000 to 80000000 | 10000000 | ESP32-S3, ESP32-S3 aux | — | [Definition](../firmware/platforms/esp_idf/motor_hal/Kconfig) | MCPWM timer resolution in Hz The resolution of the MCPWM timer clocks in Hz. Every motor's timer uses it; the PWM frequency is a setting of each motor. Higher resolution gives finer duty cycle granularity. With 10 MHz and 25 kHz, period = 400 ticks (0.25% granularity), the default. With 1 MHz it is 40 ticks (2.5%), too coarse for the low duty caps of a first motor run. |
 | `CONFIG_ENCODER_HAL_PCNT_HIGH_LIMIT` | int | — | 100 to 32767 | 32767 | ESP32-S3, ESP32-S3 aux | — | [Definition](../firmware/platforms/esp_idf/rotary_encoder_hal/Kconfig) | PCNT counter high limit Upper limit for the 16-bit PCNT hardware counter. When reached, the counter wraps and the accumulator tracks the overflow. Use the maximum (32767) to minimize overflow interrupt frequency. |
 | `CONFIG_ENCODER_HAL_PCNT_LOW_LIMIT` | int | — | -32768 to -100 | -32768 | ESP32-S3, ESP32-S3 aux | — | [Definition](../firmware/platforms/esp_idf/rotary_encoder_hal/Kconfig) | PCNT counter low limit Lower limit for the 16-bit PCNT hardware counter. When reached, the counter wraps and the accumulator tracks the overflow. Use the minimum (-32768) to minimize overflow interrupt frequency. |

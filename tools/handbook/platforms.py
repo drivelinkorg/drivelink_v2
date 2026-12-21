@@ -8,7 +8,6 @@ from collections import defaultdict
 
 from . import catalog
 from .kconfig import ReferenceError
-from .settings import S3
 
 
 H723 = "firmware/targets/stm32h723"
@@ -44,12 +43,43 @@ def target_facts(root):
     }
 
 
-def _selected_int(rows, pattern, source):
-    matched = [int(m[1]) for row in rows if row["value"] is True
-               and (m := re.fullmatch(pattern, row["name"]))]
-    if len(matched) != 1:
-        raise ReferenceError(f"{source}: expected one enabled option matching {pattern}")
-    return fact(matched[0], source)
+def _image_choice(fragments, pattern, image):
+    """Select a numeric choice value in SDKCONFIG_DEFAULTS order."""
+    selected = None
+    for rows in fragments:
+        options = [(row, m) for row in rows if (m := re.fullmatch(pattern, row["name"]))]
+        enabled = [(row, m) for row, m in options if row["value"] is True]
+        if len(enabled) > 1:
+            raise ReferenceError(f"{image}: multiple enabled choices for {pattern}")
+        if enabled:
+            selected = enabled[0]
+        elif selected and any(row["name"] == selected[0]["name"] for row, _ in options):
+            selected = None
+    if selected is None:
+        raise ReferenceError(f"{image}: expected one enabled choice for {pattern}")
+    row, match = selected
+    return {"value": int(match[1]), "source": row["source"]}
+
+
+def s3_image_limits(image_settings, kconfig_rows):
+    """Read the platform limits from each release image's declared inputs."""
+    payload = next(row for row in kconfig_rows if row["name"] == "UART_COMM_MAX_PAYLOAD")
+    payload_default = {"value": payload["default"], "source": payload["source"]}
+    images = []
+    for image in image_settings["images"]:
+        name = image["name"]
+        fragments = [image_settings["fragments"][path] for path in image["fragments"]]
+        clock = _image_choice(fragments, r"CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_(\d+)", name)
+        flash = _image_choice(fragments, r"CONFIG_ESPTOOLPY_FLASHSIZE_(\d+)MB", name)
+        options = {row["name"]: row for rows in fragments for row in rows}
+        override = options.get("CONFIG_UART_COMM_MAX_PAYLOAD", payload_default)
+        value = override["value"]
+        low, high = payload["range"]
+        if type(value) is not int or not low <= value <= high:
+            raise ReferenceError(f"{name}: UART payload must be an integer from {low} to {high}")
+        images.append(dict(image, cpuHz={**clock, "value": clock["value"] * 1_000_000},
+                           flashMiB=flash, uartPayloadBytes={"value": value, "source": override["source"]}))
+    return images
 
 
 def _board_data(board, mcu):
@@ -83,21 +113,10 @@ def build(hwcaps, catalogs, facts, images, kconfig_rows):
     for target, board_id in MAIN_BOARDS.items():
         board = boards[board_id]
         result[target] = _board_data(board, mcus[board["mcu"]])
-    base = f"{S3}/sdkconfig.defaults"
-    rows = images["fragments"][base]
-    mhz = _selected_int(rows, r"CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_(\d+)", base)
-    payload = next(row for row in kconfig_rows if row["name"] == "UART_COMM_MAX_PAYLOAD")
-    payload_override = next((row for row in rows if row["name"] == "CONFIG_UART_COMM_MAX_PAYLOAD"), None)
     result["esp32s3"].update(
         name="ESP32-S3",
-        cpuHz=fact(mhz["value"] * 1_000_000, base),
-        imageFlashMiB=_selected_int(rows, r"CONFIG_ESPTOOLPY_FLASHSIZE_(\d+)MB", base),
-        images=images["images"],
-        limits={
-            "captureFallbackBytes": facts["s3FallbackCapture"],
-            "uartPayloadBytes": (fact(payload_override["value"], base) if payload_override else
-                                 {"value": payload["default"], "source": payload["source"]}),
-        },
+        images=s3_image_limits(images, kconfig_rows),
+        limits={"captureFallbackBytes": facts["s3FallbackCapture"]},
     )
     result["stm32h723"].update(
         name="STM32H723",

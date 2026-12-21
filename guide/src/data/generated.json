@@ -10640,6 +10640,7 @@
           "ref_ticks_after"
         ],
         "description": "",
+        "ref": "actuator",
         "itemId": 1,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -10667,6 +10668,7 @@
           "persist"
         ],
         "description": "",
+        "ref": "feedback",
         "itemId": 2,
         "typeId": 32,
         "moduleType": "controller.cascade_pid",
@@ -11945,6 +11947,7 @@
           "persist"
         ],
         "description": "The link.aux node of the aux that drives the output. Required.",
+        "ref": "link",
         "itemId": 6,
         "typeId": 36,
         "moduleType": "actuator.aux_pwm_dir",
@@ -12215,6 +12218,7 @@
           "persist"
         ],
         "description": "The link.aux node of the aux that counts the encoder. Required.",
+        "ref": "link",
         "itemId": 9,
         "typeId": 37,
         "moduleType": "feedback.aux_quadrature",
@@ -12628,6 +12632,7 @@
           "persist"
         ],
         "description": "The link.aux node of the aux that drives the servo. Required.",
+        "ref": "link",
         "itemId": 14,
         "typeId": 38,
         "moduleType": "actuator.aux_servo_pwm",
@@ -12711,6 +12716,7 @@
           "persist"
         ],
         "description": "",
+        "ref": "link",
         "itemId": 1,
         "typeId": 39,
         "moduleType": "controller.aux_cascade_pid",
@@ -13566,6 +13572,7 @@
           "persist"
         ],
         "description": "The bus.i2c instance on this loop. Required.",
+        "ref": "bus.i2c",
         "itemId": 8,
         "typeId": 48,
         "moduleType": "imu.i2c",
@@ -15430,6 +15437,7 @@
           "persist"
         ],
         "description": "The bus the aux is on. Required.",
+        "ref": "bus",
         "itemId": 1,
         "typeId": 72,
         "moduleType": "link.aux",
@@ -15670,6 +15678,7 @@
           "ref_ticks_after"
         ],
         "description": "",
+        "ref": "actuator",
         "itemId": 1,
         "typeId": 113,
         "moduleType": "feedback.mock",
@@ -16566,7 +16575,7 @@
         "targets": [
           "esp32s3"
         ],
-        "unit": null
+        "unit": "bytes"
       },
       {
         "name": "CORE_COMMAND_TASK_PRIO",
@@ -16661,7 +16670,7 @@
         "targets": [
           "esp32s3"
         ],
-        "unit": null
+        "unit": "bytes"
       },
       {
         "name": "DIAG_TASK_PRIO",
@@ -16757,7 +16766,7 @@
         "targets": [
           "esp32s3"
         ],
-        "unit": null
+        "unit": "bytes"
       },
       {
         "name": "UART_COMM_TX_BUF_SIZE",
@@ -16781,7 +16790,7 @@
         "targets": [
           "esp32s3"
         ],
-        "unit": null
+        "unit": "bytes"
       },
       {
         "name": "UART_COMM_CMD_QUEUE_DEPTH",
@@ -16853,7 +16862,7 @@
         "targets": [
           "esp32s3"
         ],
-        "unit": null
+        "unit": "bytes"
       },
       {
         "name": "UART_COMM_RX_TASK_PRIO",
@@ -16901,7 +16910,7 @@
         "targets": [
           "esp32s3"
         ],
-        "unit": null
+        "unit": "bytes"
       },
       {
         "name": "UART_COMM_TX_TASK_PRIO",
@@ -16973,7 +16982,7 @@
         "targets": [
           "esp32s3"
         ],
-        "unit": null
+        "unit": "symbol periods"
       },
       {
         "name": "MOTOR_HAL_TIMER_RESOLUTION_HZ",
@@ -17697,25 +17706,34 @@
         },
         "externalFlash": [],
         "name": "ESP32-S3",
-        "cpuHz": {
-          "value": 240000000,
-          "source": {
-            "path": "firmware/targets/esp32s3/sdkconfig.defaults"
-          }
-        },
-        "imageFlashMiB": {
-          "value": 4,
-          "source": {
-            "path": "firmware/targets/esp32s3/sdkconfig.defaults"
-          }
-        },
         "images": [
           {
             "name": "esp32s3",
             "description": "Any ESP32-S3 module with quad flash, with or without PSRAM",
             "fragments": [
               "firmware/targets/esp32s3/sdkconfig.defaults"
-            ]
+            ],
+            "cpuHz": {
+              "value": 240000000,
+              "source": {
+                "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+                "line": 15
+              }
+            },
+            "flashMiB": {
+              "value": 4,
+              "source": {
+                "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+                "line": 11
+              }
+            },
+            "uartPayloadBytes": {
+              "value": 1024,
+              "source": {
+                "path": "firmware/platforms/esp_idf/uart_comm/Kconfig",
+                "line": 11
+              }
+            }
           },
           {
             "name": "esp32s3-r8-xip",
@@ -17723,7 +17741,28 @@
             "fragments": [
               "firmware/targets/esp32s3/sdkconfig.defaults",
               "firmware/targets/esp32s3/sdkconfig.r8-xip"
-            ]
+            ],
+            "cpuHz": {
+              "value": 240000000,
+              "source": {
+                "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+                "line": 15
+              }
+            },
+            "flashMiB": {
+              "value": 4,
+              "source": {
+                "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+                "line": 11
+              }
+            },
+            "uartPayloadBytes": {
+              "value": 1024,
+              "source": {
+                "path": "firmware/platforms/esp_idf/uart_comm/Kconfig",
+                "line": 11
+              }
+            }
           },
           {
             "name": "esp32s3-r2-xip",
@@ -17731,7 +17770,28 @@
             "fragments": [
               "firmware/targets/esp32s3/sdkconfig.defaults",
               "firmware/targets/esp32s3/sdkconfig.r2-xip"
-            ]
+            ],
+            "cpuHz": {
+              "value": 240000000,
+              "source": {
+                "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+                "line": 15
+              }
+            },
+            "flashMiB": {
+              "value": 4,
+              "source": {
+                "path": "firmware/targets/esp32s3/sdkconfig.defaults",
+                "line": 11
+              }
+            },
+            "uartPayloadBytes": {
+              "value": 1024,
+              "source": {
+                "path": "firmware/platforms/esp_idf/uart_comm/Kconfig",
+                "line": 11
+              }
+            }
           }
         ],
         "limits": {
@@ -17739,13 +17799,6 @@
             "value": 32768,
             "source": {
               "path": "firmware/components/core_os/capture_limits.json"
-            }
-          },
-          "uartPayloadBytes": {
-            "value": 1024,
-            "source": {
-              "path": "firmware/platforms/esp_idf/uart_comm/Kconfig",
-              "line": 11
             }
           }
         },

@@ -16,7 +16,11 @@ and runtime limits appear under each target.
 
 Host links — `uart`. UART pins are `GPIO43` TX and `GPIO44` RX.
 
-Release image flash budget is 4 MiB ([build defaults](../firmware/targets/esp32s3/sdkconfig.defaults)).
+| Release image | CPU clock | Flash budget | UART payload |
+| --- | --- | --- | --- |
+| `esp32s3` | [240 MHz](../firmware/targets/esp32s3/sdkconfig.defaults) | [4 MiB](../firmware/targets/esp32s3/sdkconfig.defaults) | [1024 bytes](../firmware/platforms/esp_idf/uart_comm/Kconfig) |
+| `esp32s3-r8-xip` | [240 MHz](../firmware/targets/esp32s3/sdkconfig.defaults) | [4 MiB](../firmware/targets/esp32s3/sdkconfig.defaults) | [1024 bytes](../firmware/platforms/esp_idf/uart_comm/Kconfig) |
+| `esp32s3-r2-xip` | [240 MHz](../firmware/targets/esp32s3/sdkconfig.defaults) | [4 MiB](../firmware/targets/esp32s3/sdkconfig.defaults) | [1024 bytes](../firmware/platforms/esp_idf/uart_comm/Kconfig) |
 
 | Peripheral pool | Units | Frequency units | Exclusive | CS per unit |
 | --- | --- | --- | --- | --- |
@@ -30,7 +34,6 @@ Release image flash budget is 4 MiB ([build defaults](../firmware/targets/esp32s
 | Limit | Value | Source |
 | --- | --- | --- |
 | Capture ring without PSRAM | 32768 bytes | [Definition](../firmware/components/core_os/capture_limits.json) |
-| UART payload default | 1024 bytes | [Definition](../firmware/platforms/esp_idf/uart_comm/Kconfig) |
 
 Offered module factories from the [target manifest](../tools/handbook/target_types.yaml).
 

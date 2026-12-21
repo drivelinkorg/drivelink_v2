@@ -29,6 +29,7 @@ STORAGE_LABELS = {
     "derived": "Read-only",
     "build": "Build configuration",
 }
+KCONFIG_UNIT = r"(?:bytes|Hz|ms|symbol periods)"
 
 
 def _storage(type_name, item):
@@ -52,6 +53,8 @@ def protocol_settings(types, catalogs, physical_boards):
                 continue
             row = {key: item[key] for key in
                    ("name", "type", "unit", "min", "max", "default", "values", "flags", "description")}
+            if item["ref"] is not None:
+                row["ref"] = item["ref"]
             row.update(
                 itemId=item["id"], typeId=definition["type_id"], moduleType=name, targets=targets,
                 layer="boot" if "reboot_required" in item["flags"] else "runtime",
@@ -78,9 +81,13 @@ def build_settings(root):
     rows = []
     for source, targets in KCONFIG_TARGETS.items():
         for row in kconfig.parse((root / source).read_text(encoding="utf-8"), source):
-            unit = re.search(r"(?:\(|\bin )(?P<unit>bytes|Hz|ms)\)?$", row.get("prompt", ""))
+            unit = None
+            if row["type"] == "int":
+                unit = re.search(rf"(?:\s|\()({KCONFIG_UNIT})\)?$", row.get("prompt", ""))
+                if unit is None:
+                    unit = re.match(rf"(?:Stack size|Size)\b[^.\n]*\bin ({KCONFIG_UNIT})\b", row.get("help", ""))
             rows.append(dict(row, layer="build", storage="build", targets=list(targets),
-                             unit=unit["unit"] if unit else None))
+                             unit=unit[1] if unit else None))
     return rows
 
 

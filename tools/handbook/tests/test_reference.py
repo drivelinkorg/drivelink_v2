@@ -1,4 +1,5 @@
 import contextlib
+from copy import deepcopy
 import io
 import json
 import sys
@@ -8,8 +9,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from handbook import catalog, reference  # noqa: E402
-from handbook.kconfig import ReferenceError  # noqa: E402
+from handbook import catalog, markdown, platforms, reference  # noqa: E402
+from handbook.kconfig import ReferenceError, read_fragment  # noqa: E402
 
 
 class ReferenceTests(unittest.TestCase):
@@ -28,10 +29,19 @@ class ReferenceTests(unittest.TestCase):
         imu = [row for row in settings["parameters"] if row["moduleType"] == "imu.i2c"]
         self.assertTrue(imu)
         self.assertTrue(all(row["targets"] == ["esp32s3", "stm32h723"] for row in imu))
+        self.assertEqual(rows["controller.cascade_pid", "actuator"]["ref"], "actuator")
+        self.assertEqual(rows["imu.i2c", "bus"]["ref"], "bus.i2c")
+        self.assertIn("Reference target `bus.i2c`.", markdown.settings_doc(settings))
 
-        clock = next(row for row in settings["kconfig"] if row["name"] == "AUX_S3_I2C_CLOCK_HZ")
+        build = {row["name"]: row for row in settings["kconfig"]}
+        clock = build["AUX_S3_I2C_CLOCK_HZ"]
         self.assertEqual(clock["targets"], ["esp32s3-aux"])
         self.assertEqual(clock["dependsOn"], ["AUX_S3_BOARD_DEVKIT_I2C"])
+        self.assertEqual(clock["unit"], "Hz")
+        self.assertEqual(build["CORE_COMMAND_TASK_STACK"]["unit"], "bytes")
+        self.assertEqual(build["DIAG_TASK_STACK"]["unit"], "bytes")
+        self.assertEqual(build["UART_COMM_RX_TIMEOUT_SYMBOLS"]["unit"], "symbol periods")
+        self.assertIsNone(build["DIAG_RECORD_QUEUE_DEPTH"]["unit"])
         image_settings = settings["imageSettings"]
         generic, octal, quad = image_settings["images"]
         self.assertEqual(generic["fragments"], octal["fragments"][:1])
@@ -41,13 +51,31 @@ class ReferenceTests(unittest.TestCase):
 
     def test_platform_limits_from_their_owners(self):
         s3, h723, vdev = self.data["platforms"]["targets"]
-        self.assertEqual((s3["mcu"]["flashKiB"], s3["imageFlashMiB"]["value"]), (16384, 4))
+        self.assertEqual(s3["mcu"]["flashKiB"], 16384)
+        self.assertEqual([image["flashMiB"]["value"] for image in s3["images"]], [4, 4, 4])
         self.assertEqual(s3["moduleTypes"], h723["moduleTypes"])
         self.assertNotEqual(vdev["moduleTypes"], s3["moduleTypes"])
         self.assertEqual(h723["links"]["available"], ["usb_cdc", "uart"])
         self.assertTrue(h723["peripherals"]["fixedUnits"])
         self.assertEqual(h723["limits"]["captureRingBytes"], self.facts["h723Capture"])
         self.assertEqual(vdev["testedBoardProfiles"], [s3["board"]["id"], h723["board"]["id"]])
+
+    def test_platform_limits_follow_each_image_fragment_in_order(self):
+        settings = self.data["settings"]
+        images = deepcopy(settings["imageSettings"])
+        base, r8 = images["images"][1]["fragments"]
+        images["fragments"][base].extend(read_fragment("CONFIG_UART_COMM_MAX_PAYLOAD=768", base))
+        images["fragments"][r8].extend(read_fragment(
+            "CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y\n"
+            "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y\n"
+            "CONFIG_UART_COMM_MAX_PAYLOAD=512", r8
+        ))
+        generic, octal, quad = platforms.s3_image_limits(images, settings["kconfig"])
+        self.assertEqual([image["uartPayloadBytes"]["value"] for image in (generic, octal, quad)], [768, 512, 768])
+        self.assertEqual([image["cpuHz"]["value"] for image in (generic, octal, quad)],
+                         [240000000, 160000000, 240000000])
+        self.assertEqual([image["flashMiB"]["value"] for image in (generic, octal, quad)], [4, 8, 4])
+        self.assertEqual(octal["uartPayloadBytes"]["source"]["path"], r8)
 
     def test_manifest_rejects_duplicates_and_nonfactories(self):
         exact = {

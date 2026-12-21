@@ -45,6 +45,8 @@ def _range(low, high):
 def _param_row(row):
     enum = ", ".join(f"`{v['name']}` ({v['value']})" for v in row["values"])
     notes = [row["description"]]
+    if "ref" in row:
+        notes.append(f"Reference target `{row['ref']}`.")
     for board, default in row.get("boardDefaults", {}).items():
         notes.append(_source(default["source"], board) + f" defaults to `{_value(default['value'])}`.")
     for board, values in row.get("boardValues", {}).items():
@@ -115,9 +117,11 @@ def settings_doc(settings):
 
 def _physical_row(row):
     board, mcu = row["board"], row["mcu"]
+    clocks = {row["cpuHz"]["value"]} if "cpuHz" in row else {i["cpuHz"]["value"] for i in row["images"]}
+    cpu_clock = f"{next(iter(clocks)) / 1_000_000:g} MHz" if len(clocks) == 1 else "See release images"
     return (
         row["name"], _source(board["source"], board["name"]), _source(mcu["source"], mcu["name"]),
-        mcu["cores"], f"{row['cpuHz']['value'] / 1_000_000:g} MHz", f"{mcu['ramKiB']} KiB",
+        mcu["cores"], cpu_clock, f"{mcu['ramKiB']} KiB",
         f"{mcu['flashKiB']} KiB", row["links"]["default"],
         ", ".join(f"`{image['name']}`" for image in row["images"]),
     )
@@ -139,7 +143,6 @@ def _regions(data):
 
 LIMIT_LABELS = {
     "captureFallbackBytes": "Capture ring without PSRAM",
-    "uartPayloadBytes": "UART payload default",
     "captureRingBytes": "Capture ring allocation",
     "defaultCaptureBytes": "Native capture budget",
 }
@@ -157,10 +160,15 @@ def platforms_doc(platforms):
             links = row["links"]
             listed = ", ".join(f"`{link}`" for link in links["available"])
             lines += [f"Host links — {listed}. UART pins are `{links['uartTx']}` TX and `{links['uartRx']}` RX.", ""]
-            if "imageFlashMiB" in row:
-                flash = row["imageFlashMiB"]
-                lines += [f"Release image flash budget is {flash['value']} MiB "
-                          f"({_source(flash['source'], 'build defaults')}).", ""]
+            if row["id"] == "esp32s3":
+                lines += _table(
+                    ("Release image", "CPU clock", "Flash budget", "UART payload"),
+                    ((f"`{image['name']}`",
+                      _source(image["cpuHz"]["source"], f"{image['cpuHz']['value'] / 1_000_000:g} MHz"),
+                      _source(image["flashMiB"]["source"], f"{image['flashMiB']['value']} MiB"),
+                      _source(image["uartPayloadBytes"]["source"], f"{image['uartPayloadBytes']['value']} bytes"))
+                     for image in row["images"]),
+                )
             if row["externalFlash"]:
                 lines += _table(("External flash", "Bus", "Unit", "Size"),
                                 ((f["part"], f["bus"], f["unit"], f"{f['size_kb']} KiB")

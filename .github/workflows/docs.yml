@@ -89,23 +89,16 @@ jobs:
           ref: gh-pages
           path: build/gh-pages
           fetch-depth: 1
-      - name: Prepare generated guide data and vendor assets
-        run: |
-          if [ -d build/gh-pages ]; then
-            python3 tools/guide.py prepare --from-published build/gh-pages
-          else
-            python3 tools/guide.py prepare
-          fi
       - name: Install Astro and Starlight dependencies
         working-directory: guide
         run: npm ci
-      - name: Build Astro guide and Pagefind search index
-        working-directory: guide
-        env:
-          ASTRO_TELEMETRY_DISABLED: '1'
-        run: npm run build
-      - name: Audit built HTML, links, SVG IDs and Pagefind index
-        run: python3 tools/guide.py check --site guide/dist
+      - name: Build and audit the Guide and Pagefind search index
+        run: |
+          args=()
+          if [ -d build/gh-pages ]; then
+            args+=(--from-published build/gh-pages)
+          fi
+          python3 tools/guide.py build --out guide/dist "${args[@]}"
       - name: Stage Pages output while preserving the signed apt repository
         if: github.event_name != 'pull_request'
         run: |
