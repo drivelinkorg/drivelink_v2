@@ -1,122 +1,354 @@
 # DriveLink desktop GUI
 
-Use the host superbuild for builds and the published guide for operator workflows. The GUI rules own ARM and DISARM authorization, lease handling, callback lifetime, configuration writes and theme constraints. [Host build](../README.md#build) · [GUI rules](CLAUDE.md) · [Operator guide](https://drivelinkorg.github.io/drivelink_v2/)
+The Qt Quick operator application, over
+[libdrivelink](../libdrivelink/README.md), for direct serial/TCP and remote agent
+connections. See [host build](../README.md#build) to build it and the
+[operator guide](https://drivelinkorg.github.io/drivelink_v2/) for operator
+workflows.
+
+| Read | For |
+|---|---|
+| [GUI rules](CLAUDE.md) | ARM and DISARM authorization, lease handling and loss, holds, callback lifetime, configuration writes and theme constraints. Read them before changing motion controls |
+| [Design rules](design.md) | What the screens show and why |
+| [Figma guide](design-figma.md) | File keys, component IDs, how to find a screen and the editing traps. Start Figma work there |
+| [Library API](../libdrivelink/README.md), [protocol specifications](../../docs/protocol/) | Device requests and delivery semantics; message details and recovery |
 
 ## Source map
 
 | Area | QML entry | C++ owner | CTest |
 |---|---|---|---|
-| Shell, direct connection, Device and faults | [Shell](app/Shell.qml), [Connect](app/ConnectPage.qml), [Device](app/DevicePage.qml), [popover](app/Popover.qml), [callout](app/Callout.qml) | [Connection](backend/connection.cpp), [device models](backend/device_models.cpp), [safety keys](backend/safety_keys.cpp) | `gui-backend` |
-| Agent connection and lease | [Agent tab](app/AgentTab.qml), [lease dialogs](app/LeaseDialogs.qml) | [Remote connection](backend/connection_remote.cpp), [remote state](backend/remote_model.cpp) | `gui-remote` |
+| Shell, direct connection, Device and faults | [Shell](app/Shell.qml), [Connect](app/ConnectPage.qml), [Device](app/DevicePage.qml), [device settings card](app/DeviceSettingsCard.qml), [faults drawer](app/FaultsDrawer.qml), [popover](app/Popover.qml), [callout](app/Callout.qml) | [Connection](backend/connection.cpp), [device models](backend/device_models.cpp), [safety keys](backend/safety_keys.cpp) | `gui-backend` |
+| Agent connection and lease | [Agent tab](app/AgentTab.qml), [remote cards](app/RemoteCards.qml), [lease dialogs](app/LeaseDialogs.qml) | [Remote connection](backend/connection_remote.cpp), [remote state](backend/remote_model.cpp) | `gui-remote` |
 | Firmware update | [OTA dialog](app/OtaDialog.qml) | [OTA connection](backend/connection_ota.cpp), [OTA model](backend/ota_model.cpp) | `gui-backend` |
-| Layout, live values and actions | [Layout](app/LayoutPage.qml), [action row](app/ActionRow.qml) | [Layout operations](backend/connection_layout.cpp), [live operations](backend/connection_live.cpp) | `gui-backend`, QML layout tests |
+| Layout, live values and actions | [Layout](app/LayoutPage.qml), [layout dialogs](app/LayoutDialogs.qml), [action row](app/ActionRow.qml) | [Layout operations](backend/connection_layout.cpp), [live operations](backend/connection_live.cpp) | `gui-backend`, QML layout tests |
+| Pin and unit planning | [Hardware dialog](app/LayoutHardwareDialog.qml) | [Planning operations](backend/connection_hardware.cpp), [planning model](backend/layout_hardware.cpp) | `gui-backend` |
 | Monitoring and manual command | [Monitor](app/MonitorPage.qml), [command control](style/DLCommandControl.qml), [plot area](app/PlotArea.qml) | [Monitor connection](backend/connection_monitor.cpp), [command planning](backend/command_model.cpp), [plot rendering](app/plot_item.cpp) | `gui-monitor` |
 | Tune and plant identification | [Tune](app/TunePage.qml), [identification cards](app/IdentifyCards.qml), [plot legend](app/PlotLegend.qml), [time axis](app/PlotTimeAxis.qml), [cut markers](app/PlotCutMarkers.qml) | [Tune operations](backend/connection_tune.cpp), [session files](backend/tune_session.cpp), [identification](backend/identify_model.cpp) | `gui-tune` |
 | Module panels | Layout panel tab | [Panel registration](modules/register.cpp), [IMU calibration panel](modules/imu.i2c/README.md) | `gui-panels` |
-| Settings and components | [Settings](app/SettingsPage.qml), [gallery](gallery/Gallery.qml) | [Settings storage](backend/app_settings.cpp), [style registration](style/style.cpp) | `gui-settings`, QML component tests |
+| Settings and components | [Settings](app/SettingsPage.qml), [gallery](gallery/Gallery.qml) | [Settings storage](backend/app_settings.cpp), [style registration](style/style.cpp) | `gui-settings`, `gui-gallery`, QML component tests (`gui-quick`) |
 | Shared model and test code | — | [List-model bases](backend/rows.hpp), [snapshot lookups](backend/snapshot_util.hpp), [subscription-slot rules](backend/connection_internal.hpp) | [Test helpers](tests/test_support.hpp) for every C++ GUI test |
-
-## Workflow boundaries
-
-- Before changing motion controls, read the authorization, lease-loss and hold rules. The Tune workflows below describe when a device-side run releases its hold. [GUI rules](CLAUDE.md)
-- For device requests and delivery semantics, see the library's caller contract. For message details and recovery, use the corresponding protocol specifications. [Library API](../libdrivelink/README.md) · [Protocol specifications](../../docs/protocol/)
-
-- Start Figma work from the Figma guide: file keys, component ids, how to find a screen and the editing traps. Check the current source map and workflow rules when implementing changes. [Design record](design.md) · [Figma guide](design-figma.md)
 
 ## Monitor link budget
 
-Monitor estimates incoming serial load at the 921600 baud 8N1 baseline, or 92,160 bytes per second. A subscription with `k` values costs `9 + 12 + 4*k` bytes per frame. The estimate includes the status stream and active subscription groups at their stream rates. The firmware link task sends each group's latest sample at most once per millisecond. Monitor caps a group's rate at 1 kHz and refuses plot additions that would exceed the budget. Use on-device capture for higher-rate recording. [Budget model](backend/monitor_model.cpp) · [Streams and capture](../../docs/protocol/core.md)
+Monitor estimates incoming serial load ([budget model](backend/monitor_model.cpp),
+[streams and capture](../../docs/protocol/core.md)).
+
+- **Baseline.** 921600 baud 8N1, or 92,160 bytes per second.
+- **Cost.** A subscription with `k` values costs `9 + 12 + 4*k` bytes per frame.
+  The estimate includes the status stream and active subscription groups at
+  their stream rates.
+- **Rate.** The firmware link task sends each group's latest sample at most once
+  per millisecond, so Monitor caps a group's rate at 1 kHz.
+- **Refusal.** Monitor refuses plot additions that would exceed the budget. Use
+  on-device capture for higher-rate recording.
 
 ## Disconnect
 
-- Disconnect (above Settings in the connected rail) returns to Connect after teardown. Closing the window uses the same warnings and quits after teardown. One Cancel/Disconnect or Cancel/Quit dialog lists every applicable warning.
-- `controllingMotion` covers this GUI's ARM in flight or active control. A remote observer can leave while the lease holder keeps driving. Unsaved configuration stays on the device until it reboots.
-- The status bar shows Disconnecting… during teardown and keeps DISARM available while there is a link. Disconnect and window close wait for [plant identification](#plant-identification-h2e-3) to write the mode back.
+- Disconnect (above Settings in the connected rail) returns to Connect after
+  teardown. Closing the window uses the same warnings and quits after teardown.
+  One Cancel/Disconnect or Cancel/Quit dialog lists every applicable warning.
+- `controllingMotion` covers this GUI's ARM in flight or active control. A
+  remote observer can leave while the lease holder keeps driving. Unsaved
+  configuration stays on the device until it reboots.
+- The status bar shows Disconnecting… during teardown and keeps DISARM available
+  while there is a link. Disconnect and window close wait for
+  [plant identification](#plant-identification) to write the mode back.
 
 ## Device settings
 
-The Device page's System diagnostics card reads task stack marks, loop placement
-and the last captured crash over the DriveLink connection.
+The Device page's Device settings card edits the system params. The page's
+System diagnostics card reads task stack marks, loop placement and the last
+captured crash over the DriveLink connection.
 
-- The Device page's Device settings card edits the system params (issue 105 step 4). Its rows are every `Param` item of the system type that is not ReadOnly and has a value, from the descriptors in the snapshot (`ParamTable::resetSystem`; nothing is hard-coded), ungrouped names first, then a heading per name prefix. The read-only Limits card keeps showing the effective running values. The card has no Save or Discard: the status bar, the banner, the Configuration card and the Discard dialog own them.
-- Rows reuse Layout's field, parser, range and note code (`DLParamRow`, `setParamText`, `sendParam`): each SET is sent once, then read back; Esc and DISARM cancel an open edit unsent. Live rows (`status.rate_hz`, `diag.*`, `watchdog_ms` while disarmed) apply at once and show Unsaved until SAVE or REVERT; reboot rows (`limits.*`) stage a value and show "Current 4 → Pending 6 · after reboot". A system param is never staged by being "not configured": only its reboot flag stages it, and its subject is `system.<name>`.
-- Locks follow one rule with Layout (`rebootBlocked()`, `liveParamBlocked()`): armed locks `watchdog_ms` and every reboot row; an observer of another client's lease cannot stage a reboot row (row note "Needs the control lease", tooltip with the holder), while its live rows wait for the Confirm live edit dialog.
-- Layout counts use the pending limits (`pending_system_params`, the running ones when absent), because the device checks layout ops against those. A limit SET below what the pending layout uses is refused with Capacity ("The pending layout uses more than this").
-- Safe mode runs reboot rows at their defaults while GET_PENDING keeps the saved values, and that difference alone does not set the device's reboot flag. Such a row is not pending: it shows the saved value with the neutral note "Safe mode runs 4 · 6 after a normal boot", the "N pending" badge leaves it out, and `pendingChanges(snapshot, safeMode, pendingReboot)` lists system differences only once the device reports a pending reboot (the rows are then violet, and both keep the same label, because it cannot tell saved from staged per row).
-- SAVE then DISCARD leaves the device's reboot flag set with nothing different in GET_PENDING. The connection remembers that a SAVE was seen while a reboot was pending (reboot flag set, nothing unsaved), because a later staged and discarded edit leaves the unsaved flag set. `deviceSettings` carries both flags: `savedThenDiscarded` (card note and banner "Saved settings are waiting for a reboot." with Reboot; Save and reboot stays available and keeps the values shown) and `discardAfterSave` (extra Discard dialog text: the next boot still loads what was saved).
-- Serial link settings (`link.baud`, `link.tx_pin`, `link.rx_pin`, issue 105 step 5b): Connect defaults to `Auto` baud (`kBaudAuto`, 0) alongside the 8 fixed firmware rates (`115200`–`3000000`), and Recent serial entries connect with `Auto` using the last known rate as the hint. Staging a `link.*` change shows an inline warning note in the Device settings card and opens a non-modal link-reboot dialog (DISARM stays live) before Save and reboot / Reboot, stating the 30 s (baud) or 120 s (pin, with wire-move prompt) trial window. After rebooting, the reconnect overlay shows a live countdown (and move-wires callout on pin change), auto-detects and settles via `settleLinkTrial`, and reports outcomes (`Confirmed`, `Reverted`, `Deferred`, `WrongDevice`, `OtherLink`, or the `Not reachable` recovery overlay with Reset + `esptool` NVS-erase hint and `Retry (Auto baud)`). Connecting to a device already in a trial shows the **Serial link on trial** banner with countdown and **Confirm link** (blocked with holder name for a remote observer without the lease) and pauses ARM, OTA and `link.*` edits.
-- Host link transport (`link.transport`, M14, multi_controller/D-169): the link rows show on any board that offers a UART link (`hwcaps::offersUartLink`, or the running link for an unknown board), over USB too. A staged change of transport says to confirm from a host on the new transport within 120 s; after the reboot the GUI waits only the normal reconnect window on the old endpoint, then shows the link-lost overlay naming the new link. Connecting on the new port shows the trial banner and **Confirm link**. Pin reservations (`uartLinkPins`) follow each link set's transport: a USB link's PD8/PD9 stay module pins.
-- Tests: `deviceSettingsLogic`, `deviceSettingsOperations`, `deviceSettingsInSafeMode`, `deviceSettingsInShell`, `linkTrialUiLocal` and `linkTrialPty` (Linux PTY) in `gui-backend`, `deviceSettingsThroughAgent` and `linkTrialThroughAgent` in `gui-remote` (Linux), the row notes in the QML layout tests, and the `device-settings` screenshot scenario.
+**Rows**
 
-## Tune (H2e-1)
+- They are every `Param` item of the system type that is not ReadOnly and has a
+  value, from the descriptors in the snapshot (`ParamTable::resetSystem`;
+  nothing is hard-coded): ungrouped names first, then a heading per name prefix.
+- The read-only Limits card keeps showing the effective running values. The card
+  has no Save or Discard: the status bar, the banner, the Configuration card and
+  the Discard dialog own them.
+- Rows reuse Layout's field, parser, range and note code (`DLParamRow`,
+  `setParamText`, `sendParam`): each SET is sent once, then read back; Esc and
+  DISARM cancel an open edit unsent.
+- Live rows (`status.rate_hz`, `diag.*`, `watchdog_ms` while disarmed) apply at
+  once and show Unsaved until SAVE or REVERT.
+- Reboot rows (`limits.*`) stage a value and show
+  "Current 4 → Pending 6 · after reboot". A system param is never staged by
+  being "not configured": only its reboot flag stages it, and its subject is
+  `system.<name>`.
 
-- Discover running controllers with a testgen-capable f32 input. The gain editor uses live descriptors flagged `tune`. Gain drags coalesce to at most one send per 50 ms with a final send on release, and only one write per gain is in flight. Saved gain values are known only after a clean configuration read. Revert waits for pending writes and sends one live batch.
-- A run requires this window's accepted ARM and ready command groups. Hold manual commands at zero and send capture CONFIG, capture ARM and TESTGEN START once. A refusal aborts a capture configured by that run. A missing START reply sends STOP.
-- Release the hold after TestgenDone or STATUS establishes that the signal ended. When STOP is pending, wait for it to land and for the signal to stop. A fresh frame returns a commandable target to zero. Stop retains the capture, and DISARM marks it as cut. Boot, link loss and close end the run without further device calls.
-- Lock mode, Revert and Restore during a run. With Auto re-run disabled, lock gains too.
+**Locks** follow one rule with Layout (`rebootBlocked()`, `liveParamBlocked()`).
 
-## Tune session (H2e-2)
+- Armed locks `watchdog_ms` and every reboot row.
+- An observer of another client's lease cannot stage a reboot row (row note
+  "Needs the control lease", tooltip with the holder), while its live rows wait
+  for the Confirm live edit dialog.
 
-- Auto re-run uses the Run path while Tune is visible, after gains settle for 0.5 seconds and differ from the last run. It requires an explicit Run under this window's current ARM. DISARM, faults, Boot, link loss or changing controller require a new Run. A gain change during a run sends STOP and ABORT once, discards the run and holds the controller at zero until STATUS confirms the signal stopped.
-- For a controller offering `params_ready`, Tune and Identify wait up to five seconds for the controller to acknowledge the latest gains before setting up capture and starting the test signal. Stop, a changed ARM or a lost lease cancels the wait.
-- Opening a session changes only local state and requires a new Run before Auto re-run. Restore matches controller type, label and gain names, then checks value types and ranges. Session files use versioned JSON with validated input, and imported strings render as plain text. [Session codec](backend/tune_session.cpp)
-- Recovery autosaves a copy after one second of changes and writes immediately on device change or close. A recovered file stays available until the operator chooses Restore or Discard, except that a newly recorded run can replace it. Explicit save, open and discard fence pending writes before removing the recovery file.
+**Limits.** Layout counts use the pending limits (`pending_system_params`, the
+running ones when absent), because the device checks layout ops against those. A
+limit SET below what the pending layout uses is refused with Capacity
+("The pending layout uses more than this").
 
-## Plant identification (H2e-3)
+**Safe mode** runs reboot rows at their defaults while GET_PENDING keeps the
+saved values, and that difference alone does not set the device's reboot flag.
 
-1. Require the operator's confirmation that the actuator can move freely and this window's accepted ARM. DISARM, controller change and reconnect clear confirmation. Identification requires a commandable input and does not grant permission for Auto re-run. [Module naming conventions](../../docs/adding-a-module.md)
-2. Hold manual commands at zero. Read the current mode from the device, write the selected open-loop mode if needed, and stop setup on refusal. Send CONFIG, ARM and START once. START requires the same ARM generation that authorized the step.
-3. After the signal stops, send a fresh zero before releasing the hold. Restore the previous mode while the controller is still held. A local configuration block delays write-back. An unexpected boot or link loss can interrupt write-back. On link loss, report that the mode may still be set.
-4. Block gain and mode edits, Restore, Revert, Run, Auto re-run, Open, Save, reboot, Rename and firmware operations until write-back finishes. Disable Disconnect with an explanation, and answer a window-close attempt with a notice to try again after cleanup. Stop and DISARM stay available. Keep the current Tune tab during this interval.
-5. Fit responses on a worker, using the captured input transition to end the fit window. Only the operator's Apply writes suggested gains, as one live batch with a history entry. Suggestions require an open-loop step, a settled response, a steady start, a usable fit and positive gain.
+- Such a row is not pending: it shows the saved value with the neutral note
+  "Safe mode runs 4 · 6 after a normal boot", and the "N pending" badge leaves
+  it out.
+- `pendingChanges(snapshot, safeMode, pendingReboot)` lists system differences
+  only once the device reports a pending reboot. The rows are then violet, and
+  both keep the same label, because it cannot tell saved from staged per row.
 
-## Verification and packaging
+**SAVE then DISCARD** leaves the device's reboot flag set with nothing different
+in GET_PENDING.
 
-Run `ctest --preset linux -R '^gui-'` from the superbuild, or use the Windows preset. Filter a QtTest executable by test function when isolating a failure. The development guide describes virtual-device coverage and the packaged GUI smoke checks. [GUI checks](../../docs/development.md#gui-shell-checks-h2a-2)
+- The connection remembers that a SAVE was seen while a reboot was pending
+  (reboot flag set, nothing unsaved), because a later staged and discarded edit
+  leaves the unsaved flag set. `deviceSettings` carries both flags.
+- `savedThenDiscarded`: card note and banner "Saved settings are waiting for a
+  reboot." with Reboot. Save and reboot stays available and keeps the values
+  shown.
+- `discardAfterSave`: extra Discard dialog text, that the next boot still loads
+  what was saved.
 
-The style gallery runs interactively or writes both themes with `drivelink-style-gallery --out shots/`. Screenshot tests use the offscreen software renderer. Wait for `waitForItemPolished` before clicking inside a newly opened popup so its positions have settled.
+### Serial link settings
 
-| Explicit bench case | Inputs and prerequisites |
+These are `link.baud`, `link.tx_pin`, `link.rx_pin` and `link.transport`
+([contract](../../docs/protocol/core.md#link-settings-and-trial)).
+
+- **Connect** defaults to `Auto` baud (`kBaudAuto`, 0) alongside the 8 fixed
+  firmware rates (`115200`–`3000000`). Recent serial entries connect with `Auto`
+  using the last known rate as the hint.
+- **Before the reboot.** Staging a `link.*` change shows an inline warning note
+  in the card and opens a non-modal link-reboot dialog (DISARM stays live)
+  before Save and reboot / Reboot. It states the 30 s (baud) or 120 s (pin, with
+  wire-move prompt) trial window.
+- **After the reboot** the reconnect overlay shows a live countdown (and a
+  move-wires callout on a pin change), auto-detects and settles via
+  `settleLinkTrial`. It reports `Confirmed`, `Reverted`, `Deferred`,
+  `WrongDevice`, `OtherLink`, or the `Not reachable` recovery overlay with Reset
+  + `esptool` NVS-erase hint and `Retry (Auto baud)`.
+- **Connecting to a device already in a trial** shows the
+  **Serial link on trial** banner with countdown and **Confirm link** (blocked
+  with holder name for a remote observer without the lease) and pauses ARM, OTA
+  and `link.*` edits.
+- **Transport** (multi_controller/D-169). The link rows show on any board that
+  offers a UART link (`hwcaps::offersUartLink`, or the running link for an
+  unknown board), over USB too. A staged change of transport says to confirm
+  from a host on the new transport within 120 s. After the reboot the GUI waits
+  only the normal reconnect window on the old endpoint, then shows the link-lost
+  overlay naming the new link. Connecting on the new port shows the trial banner
+  and **Confirm link**.
+- **Pin reservations** (`uartLinkPins`) follow each link set's transport: a USB
+  link's PD8/PD9 stay module pins.
+
+### Device settings tests
+
+| Where | Tests |
 |---|---|
-| `benchBoard` | `DRIVELINK_GUI_BENCH_ENDPOINT`. Normal firmware on the bare board, with no pending or unsaved edits. The case restores layout and name. |
-| `benchDeviceSettings` | `DRIVELINK_GUI_BENCH_ENDPOINT` (the board or a vdev). Types a new `limits.loops` in the Device settings card, saves, reboots and restores it the same way. |
-| `benchLinkTrial` | `DRIVELINK_GUI_BENCH_ENDPOINT` and `DRIVELINK_GUI_BENCH_LINK_TRIAL=1` (opt-in). Auto-detect connects, runs a baud trial + confirm and restores the original rate; with `DRIVELINK_GUI_BENCH_BAD_PINS=TX,RX` (ask before driving pins) also checks a 120 s bad-pin revert. |
-| `benchOta` | Endpoint plus `DRIVELINK_GUI_BENCH_OTA_IMAGE`, optionally `DRIVELINK_GUI_BENCH_OTA_RESTORE` to reinstall the original app. Start with clean saved configuration. |
-| `benchMonitor` | Endpoint. Compares delivered sample rate and losses at several loop rates and restores the board. |
-| `benchTune`, `benchIdentify`, calibration panel | Tune requires the endpoint and a mock fixture flag (`DRIVELINK_GUI_BENCH_STAGE_MOCK=1`) or a selected controller and target. Identify requires the endpoint and `DRIVELINK_GUI_BENCH_IDENTIFY`. Read the test functions for optional inputs and the hardware checklist for operator prerequisites. [Hardware checklist](../../plans/hardware-checklist.md) |
+| `gui-backend` | `deviceSettingsLogic`, `deviceSettingsOperations`, `deviceSettingsInSafeMode`, `deviceSettingsInShell`, `linkTrialUiLocal`, `linkTrialPty` (Linux PTY) |
+| `gui-remote` (Linux) | `deviceSettingsThroughAgent`, `linkTrialThroughAgent` |
+| QML layout tests | The row notes |
+| Screenshots | The `device-settings` scenario |
 
-Use the installer validation check for Windows staging and Inno Setup. Use the Debian and installed-package checks for Ubuntu packaging. Packaging commands and toolchain prerequisites are in the validation matrix. Distribution and licence rules live in the host rules. [Validation matrix](../../docs/development.md#validation-toolsvalidatepy) · [Host rules](../CLAUDE.md)
+## Layout: pins and peripheral units
 
-## Plan pins and peripheral units in Layout
+- **Pickers.** Select an instance in Layout. The pin and unit pickers use the
+  connected board's capabilities, including alternate functions and reserved
+  pins.
+- **Aux nodes.** Select a board for an auxiliary node to see its choices. The
+  declaration carries an unverified warning. It ends when the device reboots or
+  the connection closes, and when the node is removed or rewired to a bus that
+  does not accept that board. A known mismatch blocks planning for that node.
+- **Auto-assign.** Choose **Auto-assign…**, select the fields to assign, and
+  choose **Review assignment**. The planner uses the pending layout and keeps
+  fixed assignments. An unfinished instance elsewhere can stay as it is when its
+  claims can be accounted for.
+- **Stage.** Inspect the proposed changes and warnings, then choose
+  **Stage changes**. If the pending values change during review, run the planner
+  again. The existing Save and reboot action writes and activates the pending
+  layout.
+- **Catalogue.** The GUI bundles the generated allocation catalogue as a Qt
+  resource.
 
-Select an instance in Layout. The pin and unit pickers use the connected board's
-capabilities, including alternate functions and reserved pins. Select a board for
-an auxiliary node to see its choices. The declaration carries an unverified
-warning. It ends when the device reboots or the connection closes, and when the
-node is removed or rewired to a bus that does not accept that board. A known
-mismatch blocks planning for that node.
+Use `scenarios.py --only layout-auto-assign` to render the review with a
+simulated aux board in both themes.
 
-Choose **Auto-assign…**, select the fields to assign, and choose **Review
-assignment**. The planner uses the pending layout and keeps fixed assignments.
-An unfinished instance elsewhere can stay as it is when its claims can be
-accounted for. Inspect the proposed changes and warnings, then choose **Stage
-changes**. If the pending values change during review, run the planner again.
-The existing Save and reboot action writes and activates the pending layout.
+## Tune
 
-The GUI bundles the generated allocation catalogue as a Qt resource. Use
-`scenarios.py --only layout-auto-assign` to render the review with a simulated
-aux board in both themes.
+- **Controllers.** Discover running controllers with a testgen-capable f32
+  input. The gain editor uses live descriptors flagged `tune`.
+- **Gain writes.** Gain drags coalesce to at most one send per 50 ms with a final
+  send on release, and only one write per gain is in flight. Saved gain values
+  are known only after a clean configuration read. Revert waits for pending
+  writes and sends one live batch.
+- **Run.** It requires this window's accepted ARM and ready command groups. Hold
+  manual commands at zero and send capture CONFIG, capture ARM and TESTGEN START
+  once. A refusal aborts a capture configured by that run. A missing START reply
+  sends STOP.
+- **Release.** Release the hold after TestgenDone or STATUS establishes that the
+  signal ended. When STOP is pending, wait for it to land and for the signal to
+  stop. A fresh frame returns a commandable target to zero.
+- **Ends.** Stop retains the capture, and DISARM marks it as cut. Boot, link loss
+  and close end the run without further device calls.
+- **Locks.** Lock mode, Revert and Restore during a run. With Auto re-run
+  disabled, lock gains too.
+
+## Tune sessions and auto re-run
+
+- **Auto re-run** uses the Run path while Tune is visible, after gains settle for
+  0.5 seconds and differ from the last run. It requires an explicit Run under
+  this window's current ARM. DISARM, faults, Boot, link loss or changing
+  controller require a new Run.
+- **A gain change during a run** sends STOP and ABORT once, discards the run and
+  holds the controller at zero until STATUS confirms the signal stopped.
+- **`params_ready`.** For a controller offering it, Tune and Identify wait up to
+  five seconds for the controller to acknowledge the latest gains before setting
+  up capture and starting the test signal. Stop, a changed ARM or a lost lease
+  cancels the wait.
+- **Opening a session** changes only local state and requires a new Run before
+  Auto re-run. Restore matches controller type, label and gain names, then
+  checks value types and ranges.
+- **Files** ([session codec](backend/tune_session.cpp)) use versioned JSON with
+  validated input, and imported strings render as plain text.
+- **Recovery** autosaves a copy after one second of changes and writes
+  immediately on device change or close. A recovered file stays available until
+  the operator chooses Restore or Discard, except that a newly recorded run can
+  replace it. Explicit save, open and discard fence pending writes before
+  removing the recovery file.
+
+## Plant identification
+
+1. **Confirm.** Require the operator's confirmation that the actuator can move
+   freely and this window's accepted ARM. DISARM, controller change and
+   reconnect clear confirmation. Identification requires a commandable input
+   ([module naming conventions](../../docs/adding-a-module.md)) and does not
+   grant permission for Auto re-run.
+2. **Start.** Hold manual commands at zero. Read the current mode from the
+   device, write the selected open-loop mode if needed, and stop setup on
+   refusal. Send CONFIG, ARM and START once. START requires the same ARM
+   generation that authorized the step.
+3. **Write the mode back.** After the signal stops, send a fresh zero before
+   releasing the hold. Restore the previous mode while the controller is still
+   held. A local configuration block delays write-back. An unexpected boot or
+   link loss can interrupt write-back. On link loss, report that the mode may
+   still be set.
+4. **Locks until write-back finishes.** Block gain and mode edits, Restore,
+   Revert, Run, Auto re-run, Open, Save, reboot, Rename and firmware operations.
+   Disable Disconnect with an explanation, and answer a window-close attempt
+   with a notice to try again after cleanup. Stop and DISARM stay available.
+   Keep the current Tune tab during this interval.
+5. **Fit.** Fit responses on a worker, using the captured input transition to end
+   the fit window. Only the operator's Apply writes suggested gains, as one live
+   batch with a history entry. Suggestions require an open-loop step, a settled
+   response, a steady start, a usable fit and positive gain.
+
+## Tests
+
+- Run `ctest --preset linux -R '^gui-'` from the superbuild, or use the Windows
+  preset. Filter a QtTest executable by test function when isolating a failure.
+  The [GUI checks](../../docs/development.md#gui-shell-checks-h2a-2) describe
+  virtual-device coverage and the packaged GUI smoke checks.
+- The style gallery runs interactively or writes both themes with
+  `drivelink-style-gallery --out shots/`.
+- Screenshot tests use the offscreen software renderer. Wait for
+  `waitForItemPolished` before clicking inside a newly opened popup so its
+  positions have settled.
+
+**Bench cases** run only when their environment variables are set. All but
+`benchRemote` and `benchDiscovery` need `DRIVELINK_GUI_BENCH_ENDPOINT`. Read the test function for the optional inputs
+and the [hardware checklist](../../plans/hardware-checklist.md) for operator
+prerequisites.
+
+| Case | Inputs and prerequisites |
+|---|---|
+| `benchBoard` | Normal firmware on the bare board, with no pending or unsaved edits. The case restores layout and name |
+| `benchDeviceSettings` | The board or a vdev. Types a new `limits.loops` in the Device settings card, saves, reboots and restores it the same way |
+| `benchLinkTrial` | `DRIVELINK_GUI_BENCH_LINK_TRIAL=1` (opt-in). Auto-detect connects, runs a baud trial and confirm, and restores the original rate. With `DRIVELINK_GUI_BENCH_BAD_PINS=TX,RX` (ask before driving pins) it also checks a 120 s bad-pin revert |
+| `benchOta` | `DRIVELINK_GUI_BENCH_OTA_IMAGE`, optionally `DRIVELINK_GUI_BENCH_OTA_RESTORE` to reinstall the original app. Start with clean saved configuration |
+| `benchMonitor` | Compares delivered sample rate and losses at several loop rates and restores the board |
+| `benchCommand` | `DRIVELINK_GUI_BENCH_INPUT`, optionally `DRIVELINK_GUI_BENCH_VALUE` (default 0.1, keep it small), `DRIVELINK_GUI_BENCH_RESPONSE` and `DRIVELINK_GUI_BENCH_MIN_RESPONSE`. It arms and commands the input with the sliders |
+| `benchTune` | `DRIVELINK_GUI_BENCH_STAGE_MOCK=1` (a mock fixture), or a selected controller `DRIVELINK_GUI_BENCH_TUNE` and `DRIVELINK_GUI_BENCH_TARGET`. A real motor needs the first-run procedure: wheels off the ground, a current-limited supply, a hand on the power |
+| `benchIdentify` | `DRIVELINK_GUI_BENCH_IDENTIFY`, the controller |
+| `benchCalibration` | `DRIVELINK_GUI_BENCH_IMU`, the instance with the calibration panel |
+| `benchRemote` | `DRIVELINK_GUI_BENCH_AGENT` and `DRIVELINK_GUI_BENCH_TOKEN`: a board behind an agent |
+| `benchDiscovery` | `DRIVELINK_GUI_BENCH_DISCOVER` (the agent's instance name) and `DRIVELINK_GUI_BENCH_TOKEN` |
+
+**Packaging.** Use the installer validation check for Windows staging and Inno
+Setup, and the Debian and installed-package checks for Ubuntu
+([validation matrix](../../docs/development.md#validation-toolsvalidatepy)).
+Distribution and licence rules live in the [host rules](../CLAUDE.md#distribution).
 
 ## Shell screenshots
 
-The app's `--out DIR` writes four PNGs (2560×1440 and 1920×1080, Dark and Light), waits for live state with a timeout, then disconnects. `--screen` accepts `connect`, `device`, `device-settings` (Device scrolled to the Device settings card), `layout`, `tune`, `monitor`, `drawer`, `dialog`, `rename`, `reset`, `unsaved`, `notice`, `layout-review`, `layout-add-instance`, `layout-add-loop`, `layout-auto-assign` (with `--select TYPE:INSTANCE` for the Layout screens), `monitor-paused`, `monitor-budget` (with `--plot KEY,...`, `--rate LOOP:DIVIDER,...` and `--window S` for the Monitor screens) and, with `--image FILE`, `update` (the image choice), `update-writing`, `update-confirmed`, `update-rolledback`; `--expect-state` accepts `ready`, `fault`, `safe`, `lost`. Except for Connect, pass an endpoint. `--settle MS` waits before capturing (loop run time needs about a second); `--settings FILE` isolates recent devices. It does not inject faults or provision a supplied device; `unsaved` and `notice` rename (and reboot) the device, so they accept only a `tcp://` vdev endpoint, as do the `update-*` screens (they install firmware).
+The app's `--out DIR` writes four PNGs (2560×1440 and 1920×1080, Dark and
+Light), waits for live state with a timeout, then disconnects. It does not
+inject faults or provision a supplied device.
 
-Remote screens (H3b-1) go through `drivelink-agent`: `--agent HOST:PORT --token T --device ALIAS` (`--client-name`, `--take-lease`) with `device`, `tune`, `monitor` or `drawer`, and `agent-connect` (the Agent tab's device listing; `--agent`/`--token` optional), `agent-failure` (the failed connect), `lease-take`, `lease-release`, `revoked` (these sit on Device, or on Tune with `--tune`) and `live-edit` (`--live-edit KEY=VALUE`, on Tune with `--tune`, else Layout). With `--take-lease` the app prints `GUI LEASE MINE` once the lease is this window's so a script can sequence another client. The Linux-only `host/gui/tests/remote_scenarios.py` (not a ctest) provisions one sample vdev, starts the agent and raw clients that play ROS or a second GUI (`agent_integration.RawClient`) and renders sixteen G6 states into `OUT/<scenario>/`; in WSL: `python3 host/gui/tests/remote_scenarios.py --gui $B/gui/app/drivelink-gui --vdev $B/vdev/drivelink-vdev --agent $B/agent/drivelink-agent --out DIR [--only NAME...]`.
+| Option | Use |
+|---|---|
+| `--endpoint URL` | The device, except for `connect` and `settings` |
+| `--screen NAME` | See below |
+| `--expect-state` | `ready`, `fault`, `safe` or `lost` |
+| `--settle MS` | Waits before capturing (loop run time needs about a second) |
+| `--settings FILE` | Isolates recent devices |
 
-From the repo root, the isolated Windows vdev campaign is below; put Qt's MinGW `bin` and Qt's `bin` first on `PATH` (`C:\Qt\Tools\mingw1310_64\bin` and `C:\Qt\6.12.0\mingw_64\bin` by default; `python tools/doctor.py --for host` prints where this PC has them):
+| Screens | Options and limits |
+|---|---|
+| `connect`, `settings` | No endpoint needed |
+| `device`, `drawer`, `dialog`, `rename`, `reset` | |
+| `device-settings` | Device scrolled to the Device settings card. It changes `status.rate_hz` live |
+| `layout`, `layout-review`, `layout-add-instance`, `layout-add-loop`, `layout-auto-assign` | `--select TYPE:INSTANCE`, `--action KEY`, `--panel` |
+| `monitor`, `monitor-paused`, `monitor-budget` | `--plot KEY,...`, `--rate LOOP:DIVIDER,...`, `--window S`, `--command` |
+| `tune`, `tune-running`, `tune-disarm`, `tune-ab`, `tune-identify` | `--tune`, `--tune-set`, `--signal`, `--tune-runs`, `--identify`, `--identify-response`. The screens `tune-running`, `tune-disarm` and `tune-identify` and the options `--tune-runs` and `--identify` arm the device: only a `tcp://` vdev endpoint |
+| `unsaved`, `notice` | They rename (and reboot) the device: only a `tcp://` vdev endpoint |
+| `update` (the image choice) | `--image FILE` |
+| `update-writing`, `update-confirmed`, `update-rolledback` | `--image FILE`. They install firmware: only a `tcp://` vdev endpoint |
+
+### Remote screens
+
+They go through `drivelink-agent`: `--agent HOST:PORT --token T --device ALIAS`
+(`--client-name`, `--take-lease`) with `device`, `tune`, `monitor` or `drawer`,
+and:
+
+| Screen | Shows |
+|---|---|
+| `agent-connect` | The Agent tab's device listing; `--agent`/`--token` optional |
+| `agent-failure` | The failed connect |
+| `lease-take`, `lease-release`, `revoked` | On Device, or on Tune with `--tune`; the last two need `--take-lease` |
+| `live-edit` | `--live-edit KEY=VALUE`, on Tune with `--tune`, else Layout |
+
+With `--take-lease` the app prints `GUI LEASE MINE` once the lease is this
+window's so a script can sequence another client.
+
+The Linux-only `host/gui/tests/remote_scenarios.py` (not a CTest) provisions one
+sample vdev, starts the agent and raw clients that play ROS or a second GUI
+(`agent_integration.RawClient`) and renders its scenarios into
+`OUT/<scenario>/`. In WSL, with `$B` the superbuild's build directory:
+
+```sh
+python3 host/gui/tests/remote_scenarios.py --gui $B/gui/app/drivelink-gui --vdev $B/vdev/drivelink-vdev --agent $B/agent/drivelink-agent --out DIR [--only NAME...]
+```
+
+### Local campaign
+
+From the repo root on Windows, put Qt's MinGW `bin` and Qt's `bin` first on
+`PATH` (`C:\Qt\Tools\mingw1310_64\bin` and `C:\Qt\6.12.0\mingw_64\bin` by
+default; `python tools/doctor.py --for host` prints where this PC has them):
 
 ```powershell
 python host/gui/tests/scenarios.py --gui host/superbuild/build/windows-mingw/gui/drivelink-gui.exe --vdev host/superbuild/build/windows-mingw/vdev/drivelink-vdev.exe --backend host/superbuild/build/windows-mingw/gui/gui_backend_tests.exe --out build/gui-scenarios
 ```
 
-The script defaults to offscreen/software rendering, runs the backend checks when `--backend` is supplied, and renders four dimension-checked PNGs per scenario into separate folders. It writes a non-executable vdev image for the firmware update scenarios. The Layout and Monitor scenarios first build the G7b three-loop sample on vdev with `drivelink-cli` (next to vdev, or `--cli`), save and reboot it, and stage changes for the pending ones; `--only NAME...` picks some. `--smoke` renders only Connect and Device; CTest uses that subset on both OSes. Use the CTest-resolved executable paths on Linux (`ctest --preset linux -N -V -R '^gui-'` from `host/superbuild`).
+- It defaults to offscreen/software rendering, runs the backend checks when
+  `--backend` is supplied, and renders four dimension-checked PNGs per scenario
+  into separate folders.
+- It writes a non-executable vdev image for the firmware update scenarios.
+- The Layout and Monitor scenarios first build a three-loop sample on vdev with
+  `drivelink-cli` (next to vdev, or `--cli`), save and reboot it, and stage
+  changes for the pending ones. `--only NAME...` picks some.
+- `--smoke` renders only Connect and Device; CTest uses that subset on both OSes
+  (`gui-screenshots`).
+- On Linux use the CTest-resolved executable paths
+  (`ctest --preset linux -N -V -R '^gui-'` from `host/superbuild`).
