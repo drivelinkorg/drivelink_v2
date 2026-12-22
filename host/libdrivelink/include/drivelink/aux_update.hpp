@@ -35,6 +35,9 @@ const char *auxUpdateKindName(protocol::defs::AuxUpdateKind kind); // `update` o
 // Why an update that ended in Error did; empty for any other state.
 std::string auxUpdateProblem(const AuxUpdateStatus &status);
 
+// Called with each status; returns false to cancel.
+using AuxUpdateProgress = std::function<bool(const AuxUpdateStatus &)>;
+
 struct AuxUpdateOptions
 {
     bool allow_version_mismatch = false;
@@ -48,8 +51,7 @@ struct AuxUpdateOptions
 // aux that was erased then waits in its bootloader, and the next update of
 // the same image goes on where this one stopped. The device must be disarmed.
 AuxUpdateStatus auxUpdate(Client &client, protocol::aux_update::NodeRef node, const AuxImage &image,
-                          const AuxUpdateOptions &options = {},
-                          const std::function<bool(const AuxUpdateStatus &)> &progress = {});
+                          const AuxUpdateOptions &options = {}, const AuxUpdateProgress &progress = {});
 
 // Write `node`'s aux bootloader back through the STM32 ROM bootloader: for an
 // aux whose bootloader is gone. `image` is the bootloader's; its version isn't
@@ -62,6 +64,5 @@ struct AuxRecoverOptions
     std::chrono::milliseconds stall = std::chrono::minutes(2); // a sector's erase and read-back on a slow loop
 };
 AuxUpdateStatus auxRecover(Client &client, protocol::aux_update::NodeRef node, const AuxImage &image,
-                           const AuxRecoverOptions &options = {},
-                           const std::function<bool(const AuxUpdateStatus &)> &progress = {});
+                           const AuxRecoverOptions &options = {}, const AuxUpdateProgress &progress = {});
 } // namespace drivelink

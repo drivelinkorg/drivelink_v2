@@ -14,12 +14,14 @@ constexpr uint8_t kAck = 0x79;
 constexpr uint8_t kNack = 0x1F;
 // The command codes. On I2C the no-stretch forms, which answer BUSY instead of
 // holding the clock.
-constexpr uint8_t kGetId = 0x02;
-constexpr uint8_t kReadMemory = 0x11;
-constexpr uint8_t kSpiWrite = 0x31;
-constexpr uint8_t kI2cWrite = 0x32;
-constexpr uint8_t kSpiErase = 0x44;
-constexpr uint8_t kI2cErase = 0x45;
+enum Code : uint8_t {
+    kGetId = 0x02,
+    kReadMemory = 0x11,
+    kSpiWrite = 0x31,
+    kI2cWrite = 0x32,
+    kSpiErase = 0x44,
+    kI2cErase = 0x45,
+};
 /// Writes are padded to whole words with the erased value.
 constexpr size_t kWordBytes = 4;
 

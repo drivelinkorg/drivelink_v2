@@ -246,7 +246,7 @@ namespace {
 
 /// A whole job of either kind, from BEGIN or RECOVER to its end.
 AuxUpdateStatus runJob(Client &client, au::NodeRef node, const AuxImage &image, Kind kind,
-                       std::chrono::milliseconds stall, const std::function<bool(const AuxUpdateStatus &)> &progress)
+                       std::chrono::milliseconds stall, const AuxUpdateProgress &progress)
 {
     using Clock = std::chrono::steady_clock;
     const std::string job = kind == Kind::Recovery ? "aux recovery" : "aux update";
@@ -358,8 +358,12 @@ AuxUpdateStatus runJob(Client &client, au::NodeRef node, const AuxImage &image, 
 } // namespace
 
 AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &image, const AuxUpdateOptions &options,
-                          const std::function<bool(const AuxUpdateStatus &)> &progress)
+                          const AuxUpdateProgress &progress)
 {
+    if (isAuxBootloader(image)) {
+        throw Error(ErrorKind::Usage, "the image " + std::string(image.target.imageName()) +
+                                          " is an aux bootloader, which only a recovery writes");
+    }
     const DeviceInfo main = client.info();
     if (!options.allow_version_mismatch && !auxVersionMatches(image, main)) {
         throw Error(ErrorKind::Usage, "the image is version " + image.version + " but the main controller runs " +
@@ -369,7 +373,7 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
 }
 
 AuxUpdateStatus auxRecover(Client &client, au::NodeRef node, const AuxImage &image, const AuxRecoverOptions &options,
-                           const std::function<bool(const AuxUpdateStatus &)> &progress)
+                           const AuxUpdateProgress &progress)
 {
     if (!isAuxBootloader(image)) {
         throw Error(ErrorKind::Usage, "the image " + std::string(image.target.imageName()) + " is not an aux bootloader");

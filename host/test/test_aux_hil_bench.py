@@ -579,6 +579,12 @@ class PairInventory(H723Inventory):
         self.inventory.write_text(self.f411_only.replace('# peer_console', 'peer_console')
                                   .replace('# peer_node', 'peer_node'), encoding='utf-8')
 
+    def bench_with(self, cli, *extra):
+        cli.argv = Mock(return_value=['cli'])
+        runner = bench.Bench(cli, self.parse(*extra), {})
+        runner.loop, runner.instances = 0, dict(hil_node=(bench.LINK, 1))
+        return runner
+
     def refused(self, message, *extra, main=('--main', 'h723')):
         with self.subTest(extra=extra), redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
             bench.parse_args(['--cli', 'cli', *main, '--inventory', str(self.inventory), '--out', str(self.out),
@@ -787,13 +793,9 @@ class UpdateTest(PairInventory):
         self.link = dict(state=bench.CYCLIC, good_cycles=10, lost_cycles=0, reset_count=1)
 
     def runner(self, *extra, transport='spi', **replies):
-        args = self.parse('--case', 'update', '--transport', transport, '--image', 'new.bin', *extra)
         answers = {'aux-update': dict(size=80_000, elapsed_ms=4_000, state='done'), **replies}
-        cli = Mock(side_effect=lambda *command, **_kw: answers[command[0]])
-        cli.argv = Mock(return_value=['cli'])
-        runner = bench.Bench(cli, args, {})
-        runner.loop, runner.instances = 0, dict(hil_node=(bench.LINK, 1))
-        return runner
+        return self.bench_with(Mock(side_effect=lambda *command, **_kw: answers[command[0]]),
+                               '--case', 'update', '--transport', transport, '--image', 'new.bin', *extra)
 
     @contextmanager
     def patched(self, runner, *, peer_after=None, loop_after=None, active=(False,)):
@@ -895,12 +897,8 @@ class RomRecoveryTest(PairInventory):
         self.refused('recover needs aux_peer_nrst', '--case', 'recover', '--transport', 'i2c', *files)
 
     def runner(self, transport):
-        args = self.parse('--case', 'recover', '--transport', transport, '--image', 'app.bin', '--boot-image', 'boot.bin')
-        cli = Mock()
-        cli.argv = Mock(return_value=['cli'])
-        runner = bench.Bench(cli, args, {})
-        runner.loop, runner.instances = 0, dict(hil_node=(bench.LINK, 1))
-        return runner
+        return self.bench_with(Mock(), '--case', 'recover', '--transport', transport, '--image', 'app.bin',
+                               '--boot-image', 'boot.bin')
 
     def test_the_bus_gets_boot0_only_for_a_recovery(self):
         self.assertEqual(self.runner('spi').bus_config['boot0'], bench.h723_pins.code('PD5'))

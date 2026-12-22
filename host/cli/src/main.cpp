@@ -308,7 +308,7 @@ template <class Job> Json runAux(const AuxImage &image, Job job)
     std::optional<protocol::defs::AuxUpdateState> state;
     uint32_t printed = 0;
     const auto start = std::chrono::steady_clock::now();
-    const std::function<bool(const AuxUpdateStatus &)> progress = [&](const AuxUpdateStatus &s) {
+    const AuxUpdateProgress progress = [&](const AuxUpdateStatus &s) {
         const auto percent = 100U * uint64_t{s.programmed} / s.size;
         if (state != s.state || percent / 10 != printed / 10)
         {

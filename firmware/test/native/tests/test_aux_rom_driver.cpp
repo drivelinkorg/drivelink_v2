@@ -186,6 +186,15 @@ struct RomRig final : mod_bus::RomAccess, private mod_aux_link::hw::ResetLine {
         CHECK(job.status().error == error);
         CHECK(job.status().error_detail == detail);
     }
+    /// Every attempt ends the same way, and leaves nothing behind.
+    void checkNeverWorks(const std::vector<uint8_t> &wanted, Error error, uint32_t detail)
+    {
+        begin(wanted);
+        CHECK(run() == Outcome::Ended);
+        checkError(error, detail);
+        CHECK(entries == RomDriver::kMaxAttempts);
+        checkLeft();
+    }
     bool written() const { return std::equal(image.begin(), image.end(), flash.bytes.begin()); }
     bool firstBlockErased() const
     {
@@ -386,11 +395,7 @@ TEST_CASE("ROM recovery reports a readout-protected chip")
         CAPTURE(spi);
         RomRig rig(spi);
         rig.rom.readout_protected = true;
-        rig.begin(pattern(600));
-        CHECK(rig.run() == Outcome::Ended);
-        rig.checkError(Error::Rom, static_cast<uint32_t>(RomStep::Erase));
-        CHECK(rig.entries == RomDriver::kMaxAttempts);
-        rig.checkLeft();
+        rig.checkNeverWorks(pattern(600), Error::Rom, static_cast<uint32_t>(RomStep::Erase));
     }
 }
 
@@ -453,12 +458,8 @@ TEST_CASE("ROM recovery finds a sector that doesn't erase before it writes")
         CAPTURE(spi);
         RomRig rig(spi);
         rig.flash.stuck_erase = true; // the sector's last byte stays
-        rig.begin(pattern(1000));
-        CHECK(rig.run() == Outcome::Ended);
-        rig.checkError(Error::Flash, 16384 - 256);
+        rig.checkNeverWorks(pattern(1000), Error::Flash, 16384 - 256);
         CHECK(rig.flash.programs == 0);
-        CHECK(rig.entries == RomDriver::kMaxAttempts);
-        rig.checkLeft();
     }
 }
 
@@ -468,11 +469,7 @@ TEST_CASE("ROM recovery reports flash that doesn't take the image")
         CAPTURE(spi);
         RomRig rig(spi);
         rig.flash.fail_program = true;
-        rig.begin(pattern(1000));
-        CHECK(rig.run() == Outcome::Ended);
-        rig.checkError(Error::Flash, 256); // the first block comes last
-        CHECK(rig.entries == RomDriver::kMaxAttempts);
-        rig.checkLeft();
+        rig.checkNeverWorks(pattern(1000), Error::Flash, 256); // the first block comes last
     }
 }
 

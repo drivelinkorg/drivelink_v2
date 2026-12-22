@@ -196,6 +196,8 @@ private:
     }
 };
 
+const AuxUpdateProgress kCancel = [](const AuxUpdateStatus &) { return false; };
+
 SessionOptions quick()
 {
     SessionOptions options = testOptions();
@@ -342,6 +344,7 @@ TEST_CASE("Aux recovery sends RECOVER, goes on after lost replies, and takes onl
     const auto app = describeAuxImage(auxImage());
     CHECK_FALSE(isAuxBootloader(app));
     CHECK_THROWS_WITH_AS(auxRecover(client, kNode, app), doctest::Contains("not an aux bootloader"), Error);
+    CHECK_THROWS_WITH_AS(auxUpdate(client, kNode, boot), doctest::Contains("only a recovery"), Error);
     CHECK(device.seen[6] == 0U);
     const auto status = auxRecover(client, kNode, boot);
     CHECK(status.state == State::Done);
@@ -370,8 +373,7 @@ TEST_CASE("Aux recovery: its refusals, and what a cancelled one leaves")
     device.start();
     Session session(device.endpoint(), testOptions());
     Client client(session);
-    CHECK_THROWS_WITH_AS(auxRecover(client, kNode, boot, {}, [](const AuxUpdateStatus &) { return false; }),
-                         doctest::Contains(says), Error);
+    CHECK_THROWS_WITH_AS(auxRecover(client, kNode, boot, {}, kCancel), doctest::Contains(says), Error);
     CHECK(device.seen[4] == (device.refuse_begin[0] == 0U ? 1U : 0U));
 }
 
@@ -413,8 +415,7 @@ TEST_CASE("Aux update: a refused BEGIN aborts nothing; cancelling and a stall ab
         device.start();
         Session session(device.endpoint(), testOptions());
         Client client(session);
-        CHECK_THROWS_WITH_AS(auxUpdate(client, kNode, image, {}, [](const AuxUpdateStatus &) { return false; }),
-                             doctest::Contains("run the same update again"), Error);
+        CHECK_THROWS_WITH_AS(auxUpdate(client, kNode, image, {}, kCancel), doctest::Contains("run the same update again"), Error);
         CHECK(device.seen[4] == 1U);
     }
     SUBCASE("stalled")
