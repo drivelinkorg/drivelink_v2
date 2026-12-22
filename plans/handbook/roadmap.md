@@ -468,6 +468,8 @@ glossary.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7b.md](phase-e7b.md).
+
 ---
 
 ## E7c — Handbook: platforms (guide)

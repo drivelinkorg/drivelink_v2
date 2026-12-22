@@ -140,6 +140,7 @@ stateDiagram-v2
   Pending --> Idle: CONFIRM, or a reset<br/>to the previous image
 ```
 
+- [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/) explains each step. This page only covers what the states mean for arming.
 - All steps are refused while armed, and ARM is refused in every state except Idle. No timeout ends an update.
 - An image with a wrong checksum or for another board fails FINISH. The update stays in Receiving until ABORT.
 - Only the REBOOT command starts the new image. Another reset before that keeps the old one and loses the upload.

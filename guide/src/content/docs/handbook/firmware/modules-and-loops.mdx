@@ -1,0 +1,146 @@
+---
+title: Modules and loops
+description: How a saved layout becomes running modules, in which order they are created and run, and what happens to an entry that is wrong.
+kind: subsystem
+sources:
+  - firmware/components/core/src/core.cpp
+  - firmware/components/core/src/wiring_order.cpp
+  - firmware/components/core/src/layout_validation.cpp
+  - firmware/components/core/include/core/instance.hpp
+  - firmware/components/core/src/registry.cpp
+  - firmware/components/module_catalog
+  - docs/protocol/definitions.md
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+A DriveLink device has no fixed job. Its firmware contains a set of module types, and a saved layout says which of them to create, how they are wired and which loop runs each one. The core builds this once at boot and keeps it until the next reboot.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: An example layout, a motor with a speed controller
+  accDescr: The control loop runs an encoder, a cascade controller and a motor driver. The controller refers to the encoder and to the motor driver. The sensor loop runs an IMU, which refers to its I2C bus. The registry of module types provides the code for all five modules.
+  registry[(Module types)] -->|code| layout
+  subgraph layout [Layout]
+    subgraph control [control loop, 1000 Hz]
+      direction LR
+      pid[controller.cascade_pid]
+      enc[feedback.quadrature]
+      motor[actuator.pwm_dir]
+      pid -->|reads| enc
+      pid -->|drives| motor
+    end
+    subgraph sensor [sensor loop, 100 Hz]
+      direction LR
+      imu[imu.i2c] -->|uses| bus[bus.i2c]
+    end
+  end
+```
+
+- A **module type** is code in the firmware, such as `actuator.pwm_dir`. Each platform's firmware registers the types it can run: see the [platform comparison](/drivelink_v2/handbook/platforms/comparison/).
+- An **instance** is one module in the layout. It has a type, a number, a label, a loop and its own settings.
+- A **loop** is itself an entry in the layout. It has a rate and runs the instances that name it.
+
+Loops come in two kinds, set by their `realtime` setting. A module type says which kind it can run in. `actuator.pwm_dir` and `controller.cascade_pid` need a realtime loop, `imu.i2c` needs one that isn't, and `actuator.servo_pwm` can run in either.
+
+## How it works
+
+### What a module consists of
+
+Each type declares its parts in a definition file. The device and the host both work from that declaration, so a host needs no code for a particular module.
+
+| Part | What it is | Example |
+| --- | --- | --- |
+| Setting | A value you change and save | a gain, a pin |
+| Input | A value a command sets while the device runs | a speed target |
+| Signal | A value the module reports | a measured speed |
+| Action | Something the module does once, on request | clear a controller's integrators |
+
+At start each instance connects its declared parts to variables in its own code. If one of them isn't connected, the start fails. A host therefore never reads a value that nothing fills in.
+
+### Wiring
+
+A module refers to another in one of two ways, and both are settings:
+
+- **A module reference** gives direct access to the other instance. A controller uses it to read its encoder and drive its motor. Both must run in the same loop.
+- **A source** copies one signal or input of another instance before each run. The two may run in different loops. [Loop services](/drivelink_v2/handbook/firmware/loop-services/) explains how a value crosses between loops.
+
+### Order of creation
+
+The core creates the loops first, but they don't tick yet. Then it creates the instances so that every module reference points to something that already exists. Where nothing decides the order, it follows the layout.
+
+### Order within a tick
+
+The order in which a loop runs its modules is worked out separately, so that data flows forward within one tick:
+
+- A module that is referred to runs before the one that refers to it. The encoder runs before the controller.
+- An actuator is the exception: it runs after its controller, so it applies the output from the same tick.
+- A source in the same loop runs before the module that copies it.
+
+```mermaid
+flowchart TB
+  accTitle: The two orders for one motor
+  accDescr: Creation order is encoder, motor driver, controller. Tick order is encoder, controller, motor driver.
+  subgraph create [Creation]
+    direction LR
+    c1[Encoder] --> c2[Motor driver] --> c3[Controller]
+  end
+  subgraph tick [Each tick]
+    direction LR
+    t1[Encoder] --> t2[Controller] --> t3[Motor driver]
+  end
+  create -->|then| tick
+```
+
+The order of the entries in your layout therefore doesn't matter. A chain of references that leads back to its own start has no valid order, and the core refuses it.
+
+### States
+
+After boot every instance has one of these states:
+
+| State | Meaning |
+| --- | --- |
+| Running | Created, connected and part of its loop |
+| Invalid | The layout entry breaks a rule, for example it uses a pin that is taken |
+| Dependency missing | The entry is fine, but its loop or a module it refers to isn't running |
+| Failed | The module started and reported an error |
+| Offline | The device is in safe mode, which creates no modules |
+
+One bad entry doesn't stop the rest. The other modules run, and you can still read and change the settings of the bad one. The device can't be armed until every instance runs.
+
+## Configuration
+
+Two settings limit how large a layout can be. Raise them if you need more, at the cost of memory.
+
+<SettingsTable names={['limits.loops', 'limits.instances']} />
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| An edit would make the layout invalid | Refuses the edit, with the reason. |
+| An edit removes a module that others refer to | Refuses it. Remove or rewire the others first. |
+| A saved entry breaks a rule at boot | Marks it Invalid, runs the rest and blocks arming. |
+| A module reports an error at start | Marks it Failed and reports the error. Modules that refer to it become Dependency missing. |
+| A saved entry has a type this firmware doesn't have | Leaves it out and blocks arming. The next save drops it from the saved layout. |
+| Two saved entries have the same type and number | Keeps the first one and blocks arming. |
+
+A label has at most 16 characters and must be unique on the device.
+
+## Platform differences
+
+The core and the rules for order are the same everywhere. Two things depend on the platform: which module types are registered, and whether a loop may ask for core 1, which only the ESP32-S3 has.
+
+## Decisions
+
+- [multi_controller/D-89](/drivelink_v2/handbook/decisions/#multi_controller-D-89): each board has its own factory layout.
+- [multi_controller/D-96](/drivelink_v2/handbook/decisions/#multi_controller-D-96): a module type declares the pins it needs.
+
+## Related pages
+
+- [Tasks and the loop tick](/drivelink_v2/handbook/firmware/execution-model/)
+- [Changing settings on a running device](/drivelink_v2/handbook/firmware/configuration-changes/)
+- [Settings reference](/drivelink_v2/handbook/configuration/settings/)
+- In the Guide: [Modules, instances, and loops](/drivelink_v2/concepts/modules/)

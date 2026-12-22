@@ -39,7 +39,7 @@ flowchart TB
   safe -->|EXIT_SAFE_MODE| again[Counter = 0, reboot]
 ```
 
-This decision comes before the firmware reads the saved configuration. A setting that crashes the start therefore can't prevent the count.
+This decision comes before the firmware reads the saved configuration. The whole order is in [Startup](/drivelink_v2/handbook/firmware/startup/). A setting that crashes the start therefore can't prevent the count.
 
 ## How it works
 
@@ -132,5 +132,6 @@ On the same board, an overflow of the main stack locks up the processor without 
 
 - [Faults and recovery](/drivelink_v2/handbook/safety/faults-and-recovery/)
 - [Diagnostics](/drivelink_v2/handbook/safety/diagnostics/)
+- [Startup](/drivelink_v2/handbook/firmware/startup/)
 - [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)
 - In the Guide: [Diagnostics and crash records](/drivelink_v2/reference/diagnostics/)
