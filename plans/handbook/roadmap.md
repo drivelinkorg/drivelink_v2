@@ -240,6 +240,8 @@ S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
 **Scope:** design §9 for `firmware/platforms/stm32/`, the H723 target,
 `aux_controller/` and `fixture/`.
 
+**Plan:** [phase-e6b.md](phase-e6b.md).
+
 **Size:** about 2500–3500 lines.
 
 **Depends on:** E2.

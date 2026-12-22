@@ -170,12 +170,16 @@ over all of them.
 
 - [firmware/platforms/stm32/README.md](../firmware/platforms/stm32/README.md):
   the shared STM32 platform layer.
+- [boot/README.md](../firmware/platforms/stm32/boot/README.md): the boot
+  contract of the loaders and apps (handoff record, startup guard, checks).
 - [bus_master/README.md](../firmware/platforms/stm32/bus_master/README.md):
   `bus_master` on STM32.
 - [core_os/README.md](../firmware/platforms/stm32/core_os/README.md):
   STM32 core_os.
 - [cortex_m/README.md](../firmware/platforms/stm32/cortex_m/README.md):
   shared Cortex-M helpers (quieting the core, jumping to a vector table).
+- [cortex_m7/README.md](../firmware/platforms/stm32/cortex_m7/README.md):
+  Cortex-M7 MPU, caches, fault record and retained SRAM4.
 - [flash/README.md](../firmware/platforms/stm32/flash/README.md): H7
   and F4 internal flash.
 - [gpio/README.md](../firmware/platforms/stm32/gpio/README.md): the GPIO

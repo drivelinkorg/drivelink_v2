@@ -1,105 +1,172 @@
 # STM32 core_os
 
-The H723 uses the shared FreeRTOS task and synchronization code. The
-single-core task hook accepts core 0 and no affinity. Stacks are specified
-in bytes in shared code and converted to FreeRTOS words at the platform
-boundary. The H723 app links malloc and free to the FreeRTOS heap in AXI
-SRAM, providing a single budget for Link buffers and task stacks; the F411
-skeleton links `memory.cpp` the same way. `src/syscalls.cpp` (the newlib
-stubs) is built into every STM32 executable: the H723 loader and app and the
-F411 app.
+The STM32 backend of [core_os](../../../components/core_os/README.md), over the
+shared FreeRTOS task and synchronization code. The adapter contracts are in
+that README; this is what the STM32 side adds.
 
-TIM5 provides a 1 MHz timebase and deadline alarm without using board pins.
-The interrupt extends the 32-bit counter. Readers include any pending wrap.
-Service updates at least once per counter turn (about 72 minutes).
-`clockDiagnostics()` reports wrap count and maximum overflow and alarm ISR
-latency in microseconds. DWT remains enabled for fine measurements.
-`clock.cpp` and `timer_service.cpp` are shared by the STM32 families; the
-DWT unlock (H7 only) and TIM5's RCC clock enable come from
-`src/family/<family>/core_os_family.hpp`, which the target puts on the
-include path for `DRIVELINK_STM32_FAMILY`.
+## Source map
 
-The 32 timer slots serve periodic tasks and callback timers. Task timers
-notify from TIM5's interrupt and count coalesced periods. Callback timers run
-on one service task. Keep callbacks short. The minimum periodic interval is
-500 us. An overdue burst cannot continually repend TIM5 from within its IRQ.
-The handler allows at least 50 us before the next compare in that case and
-preserves the queued absolute deadlines and elapsed counts. Timer state uses
-the syscall-priority mask. The clock's brief wrap and register snapshots use
-PRIMASK.
+| Source | Implements | Built by |
+|---|---|---|
+| [`clock.cpp`](src/clock.cpp) | `nowUs()` on TIM5 | H723, F411 |
+| [`timer_service.cpp`](src/timer_service.cpp), [`task_timer.cpp`](src/task_timer.cpp) | Timer slots, the service task, `TaskTimer` | H723, F411 |
+| [`task_platform.cpp`](src/task_platform.cpp) | Task creation | H723, F411 |
+| [`memory.cpp`](src/memory.cpp) | `malloc` and `free` on the FreeRTOS heap | H723 app, F411 app |
+| [`syscalls.cpp`](src/syscalls.cpp) | newlib stubs | Every STM32 executable |
+| [`callback_timers.cpp`](src/callback_timers.cpp), [`periodic_task_stm32.cpp`](src/periodic_task_stm32.cpp) | `PeriodicTimer`, `OneShotTimer`, `PeriodicTask` | H723 app |
+| [`watchdog.cpp`](src/watchdog.cpp) | Watchdog supervision | H723 app |
+| [`kv_store_stm32.cpp`](src/kv_store_stm32.cpp) | littlefs KV on the external NOR, and the NOR's owner | H723 app |
+| [`ota_stm32.cpp`](src/ota_stm32.cpp) | The OTA backend | H723 app |
+| [`core_os_stm32.cpp`](src/core_os_stm32.cpp), [`crash_report.hpp`](include/stm32_core_os/crash_report.hpp) | Boot report, crash counter, capture ring, task and heap statistics | H723 app |
 
-Cancellation fences an in-flight callback for a caller outside the service
-task, even after the callback has cancelled itself. A self-cancelled timer
-can start again once its retiring callback exits. The deadline query reports
-the latest nonzero elapsed count consumed by the calling task or the deadline
-of the currently executing service callback.
+`src/family/<family>/core_os_family.hpp` holds the DWT unlock (H7 only) and
+TIM5's RCC clock enable ([Families](../README.md#families)).
 
-KV mounts littlefs over the board's OCTOSPI1 NOR partition. Flash calls
-belong on setup or configuration paths. A KV call that fails after a NOR
-operation failed returns that operation's `stm32_nor::errorCode()`,
-`-(100 + 16 * operation + result)` with operation 0 probe, 1 read,
-2 program, 3 erase and 4 verify and the `stm32_nor::Result` value, in place
-of littlefs's `LFS_ERR_IO`. These lie below littlefs's errors, map to the
-`io` error category, and reach the host as the `esp_err` of
-`core.NvsWriteFailed` and `core.NvsInitFailed`. After one, littlefs refuses
-further I/O until the next remount (a reboot), so later calls return
-`LFS_ERR_IO` (-5) without touching the NOR (issue 319). The loader starts IWDG1, and the
-app's watchdog task feeds it (`stm32_iwdg::feed()`, `iwdg/`) every 100 ms while supervised tasks make
-progress. It validates TIM5 advancement against the independent FreeRTOS tick.
-Expiration is terminal until reset, including when a participant unregisters
-after its deadline but before the next supervision pass. Startup can publish
-health only through the supervisor. Period changes permit one watchdog transition
-interval per completed callback. Repeated USB restarts receive progress credit
-for at most 500 ms until service has stayed stable for 100 ms.
+## Tasks and memory
 
-Task priorities come from `stm32_core_os/priorities.hpp` (multi_controller/D-119): the
-supervisor 31, the timer service 30, USB 26, Link RX and TX 25, loops 1..20
-(their `priority` param, one to one), `core_cfg` 4, diag 3 and main 2.
-`PeriodicTask` refuses anything outside 1..20. A periodic task is a watchdog
-participant unless `setSupervised(false)` came first: `core_cfg` is not
-one, because SAVE and FACTORY_RESET erase NOR sectors for longer than a
-loop deadline. When several participants expire together the first in
-registration order is named.
+- The task hook accepts core 0 and no affinity. Shared code gives stacks in
+  bytes; the platform converts them to FreeRTOS words.
+- The app's `malloc` and `free` use the FreeRTOS heap, so Link buffers and task
+  stacks share one budget. On the H723 the heap is in AXI SRAM.
+- H723 priorities, in
+  [`priorities.hpp`](include/stm32_core_os/priorities.hpp)
+  (multi_controller/D-119):
 
-`core_os_stm32.cpp` is the rest of the core_os contract. The target calls
-`configure()` from `main()` before the scheduler, with:
-- the safe-mode crash counter: three words and an ECC flush word in SRAM4
-  after the handoff backup, valid only with their magic and complement, so
-  a power-on reads 0;
-- this boot's report from the loader's handoff (`crash_report.hpp`): the
-  reset reason in the portable list (RCC_RSR, the named-watchdog flag and
-  the fault record, in that order) and the crash record, served only on
-  the boot after the crash;
-- the version, the capture ring (its own AXI SRAM region, outside the
-  heap) and the reboot path through the loader.
+  | Task | Priority |
+  |---|---|
+  | Supervisor | 31 |
+  | Timer service | 30 |
+  | USB | 26 |
+  | Link RX and TX | 25 |
+  | Loops, their `priority` param one to one | 1..20 |
+  | `core_cfg` | 4 |
+  | diag | 3 |
+  | main | 2 |
 
-The diag sink forwards to the shared diag backend. `GET_TASK_STATS` reports
-the eight fixed tasks by name (main, Link RX and TX, diag, timer service,
-`core_cfg`, USB and the supervisor) and the FreeRTOS heap's free, minimum
-and largest block (multi_controller/D-123). The idle task's run-time counter on TIM5's microseconds gives the
-CPU load in STATUS.
+- `PeriodicTask` refuses a priority outside 1..20.
 
-`ota_stm32.cpp` is the app's OTA backend over `fw_update::AppUpdate`
-(M9a). `kv_store_stm32.cpp` owns the NOR and lends it, under the KV mutex,
-as a `fw_update::Store` limited to the `staging` and `boot_state`
-partitions (`withUpdateStore()`). Like the loader's store, it probes the
-NOR again and repeats an operation once after a transport or verify failure,
-so one late poll does not fail an upload. BEGIN and WRITE fill the staging slot,
-erasing 4 KiB sectors as writes advance; FINISH reads the bytes back and
-checks their SHA-256 and app descriptor; select journals an install request
-that the loader carries out at the next reset; CONFIRM journals the running
-trial as confirmed. STATUS reports capacity 917,504, the logical running and
-boot slots from the journal's generation bit, and pending confirmation.
-`otaImageUnconfirmed()` reads the journal and answers true when it cannot.
-When the NOR has never answered a probe since boot, `info()` reports
-capacity 0 (multi_controller/D-121) so ARM is not gated. Once it has answered, a NOR or
-journal failure is returned as an error (`Io`), because the update state is
-then unknown.
+## Clock
 
-Main gives KV 3.5 s for mount, the full blank scan and format after the flash
-probe. At 30 MHz the scan takes roughly 350 ms on the wire before command
-overhead, and initial metadata erases have up to 400 ms each on Winbond.
-The budget checks gate starting further operations. Main has a five-second
-supervision interval during initialization. Storage errors keep USB and DFU
-recovery available. Runtime statistics record stack high-water marks for
-main, watchdog, timer service, Link, USB and idle.
+- TIM5 gives a 1 MHz timebase and the deadline alarm, and uses no board pin.
+  Its interrupt extends the 32-bit counter; readers include a pending wrap. The
+  wrap must be serviced at least once per counter turn, about 72 minutes.
+- `clockDiagnostics()` reports the wrap count and the longest overflow and
+  alarm interrupt latency in microseconds.
+- The DWT cycle counter stays enabled for fine measurements.
+
+## Timers
+
+- 32 slots serve periodic tasks and callback timers. The shortest period is
+  500 µs.
+- Task timers notify from TIM5's interrupt and count coalesced periods.
+  Callback timers run on one service task, so keep callbacks short.
+- An overdue burst can't keep TIM5 pending from its own interrupt: the handler
+  then leaves at least 50 µs before the next compare, and keeps the queued
+  absolute deadlines and elapsed counts.
+- Timer state is guarded by the syscall-priority mask. The clock's short wrap
+  and register snapshots use PRIMASK.
+- Cancelling from outside the service task waits for a callback in flight, even
+  one that has already cancelled itself. A self-cancelled timer can start again
+  once its retiring callback exits.
+- The deadline query returns the deadline of the last nonzero elapsed count the
+  calling task took, or of the service callback that is running.
+
+## Watchdog supervision
+
+The watchdog task feeds the IWDG ([`iwdg/`](../iwdg/README.md)) every 100 ms
+while every participant makes progress. The loader has already started the
+IWDG.
+
+- It also checks that TIM5 advances against the independent FreeRTOS tick; a
+  stalled clock expires as `tim5_clock`.
+- An expiry is terminal until the reset, also for a participant that
+  unregistered after its deadline but before the next pass. The supervisor
+  records the starved task's name for the next boot. When several participants
+  expire together, the first registered is named.
+- Startup health is published only through the supervisor
+  (`commitStartupHealth()`), so only while supervision is healthy.
+- A period change allows one watchdog transition interval per completed
+  callback.
+- A periodic task is a participant unless `setSupervised(false)` came first.
+  `core_cfg` is not one, because SAVE and FACTORY_RESET erase NOR sectors for
+  longer than a loop deadline.
+- Repeated USB restarts count as progress for at most 500 ms, until the service
+  has been stable for 100 ms.
+
+## KV store
+
+KV mounts [littlefs](../../../components/core_os/backend/littlefs/README.md) on
+the board's OCTOSPI1 NOR partition. Flash calls belong on setup or
+configuration paths.
+
+- **Errors.** When a NOR operation fails, the KV call returns that failure as
+  `stm32_nor::errorCode()`, `-(100 + 16 * operation + result)`, in place of
+  littlefs's `LFS_ERR_IO`.
+  - The operations are 0 probe, 1 read, 2 program, 3 erase and 4 verify; the
+    result is the `stm32_nor::Result` value.
+  - The codes lie below littlefs's own errors, map to the `io` category and
+    reach the host as the `esp_err` of `core.NvsWriteFailed` and
+    `core.NvsInitFailed`.
+  - littlefs then refuses further I/O until the next remount, a reboot. Later
+    calls return `LFS_ERR_IO` (-5) without touching the NOR.
+- **Initialization budget.** After the flash probe, mount, the full blank scan
+  and format share 3.5 s; the budget gates the start of each further operation.
+  At 30 MHz the scan takes about 350 ms on the wire before command overhead,
+  and Winbond's first metadata erases take up to 400 ms each. `main` has a 5 s
+  supervision interval meanwhile.
+- Only the first `kvInit()` of a boot may format. A storage error leaves USB
+  and DFU recovery available.
+
+## OTA
+
+The app's backend over `fw_update::AppUpdate`
+([fw_update](../../../components/fw_update/README.md)).
+
+- **Store.** `withUpdateStore()` lends the NOR, under the KV mutex, as a
+  `fw_update::Store` limited to the `staging` and `boot_state` regions. After a
+  transport or verify failure it probes the NOR and repeats the operation once,
+  as the loader's store does, so one late poll doesn't fail an upload.
+- **Upload.** BEGIN and WRITE fill the staging slot, erasing 4 KiB sectors as
+  writes advance. FINISH reads the bytes back and checks their SHA-256 and app
+  descriptor. Select journals an install request that the loader carries out at
+  the next reset. CONFIRM journals the running trial as confirmed.
+- **STATUS** reports capacity 917,504, the logical running and boot slots from
+  the journal's generation bit, and a pending confirmation.
+- `otaImageUnconfirmed()` reads the journal and answers true when it can't.
+- **NOR failures.** If the NOR has never answered a probe since boot, `info()`
+  reports capacity 0, so ARM is not gated (multi_controller/D-121). Once it has
+  answered, a NOR or journal failure returns `Io`, because the update state is
+  then unknown.
+
+## Boot report and statistics
+
+The target calls `configure()` from `main()` before the scheduler starts, with:
+
+- **The safe-mode crash counter:** three words and an ECC flush word in SRAM4
+  after the handoff backup. It counts only with its magic and complement, so a
+  power-on reads 0.
+- **This boot's report** from the loader's handoff: the reset reason in the
+  portable list, and the crash record, served only on the boot after the crash.
+  A watchdog reset wins (named by the supervisor or not), then a fault record,
+  then the software, power-on, brown-out and pin flags.
+- **The version**, **the capture ring** (its own AXI SRAM region, outside the
+  heap) and **the reboot path** through the loader.
+
+Statistics:
+
+- `GET_TASK_STATS` reports the eight fixed tasks by name (main, Link RX and TX,
+  diag, the timer service, `core_cfg`, USB and the supervisor) and the FreeRTOS
+  heap's free, minimum and largest block (multi_controller/D-123).
+- The idle task's run-time counter, on TIM5's microseconds, gives the CPU load
+  in STATUS.
+- The app's runtime statistics keep the stack high-water marks of main, the
+  watchdog, the timer service, Link, USB and idle.
+- The diag sink forwards to the shared diag backend.
+
+## Tests
+
+Native, in `firmware/test/native/tests/`: `test_stm32_timer_service.cpp` (the
+service on a FreeRTOS shim), `test_stm32_timing.cpp` (clock samples, timer
+queue, supervisor) and `test_stm32_diagnostics.cpp` (boot report). The rest
+builds in `fw-h723` and `aux-f411` and runs on the
+[bench](../../../../docs/bench.md).

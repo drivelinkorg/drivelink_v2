@@ -66,8 +66,6 @@ exempt:
 # Components without a README yet: each entry names the cleanup phase of the
 # handbook initiative that writes it and removes the entry (handbook/D-25).
 pending:
-  firmware/platforms/stm32/boot: E6b
-  firmware/platforms/stm32/cortex_m7: E6b
   tools/gen: E6e
   tools/hwcaps: E6e
   tools/validation: E6e
