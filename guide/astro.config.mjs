@@ -211,6 +211,13 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Testing and delivery',
+          items: [
+            { label: 'Test layers', slug: 'handbook/testing/test-layers' },
+            { label: 'Automatic checks', slug: 'handbook/testing/ci' },
+          ],
+        },
+        {
           label: 'Decisions',
           items: [
             { label: 'Decision index', slug: 'handbook/decisions' },
