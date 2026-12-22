@@ -165,7 +165,7 @@ factory loops only and with three saved mock modules:
 | Steady `400 ms` on, `100 ms` off | `UpdateInstalling` (the loader is copying an update into internal flash) |
 | Steady `100 ms` on, `400 ms` off | `UpdateRollingBack` (the loader is restoring the previous app) |
 | 2 Hz (`250 ms` on/off) | `LinkRecovery`: a K1 recovery trial runs on USB (see [Host link](#host-link-usb-cdc-or-uart)) |
-| Fast 10 Hz (`50 ms` on/off) | `DfuArming` (K1 held `1.5–2.0 s`), or the `0.5 s` window after an NRST that ends a hold |
+| Fast 10 Hz (`50 ms` on/off) | `DfuArming` (K1 held `1.5–2.0 s`), or the `0.5 s` window after an NRST that ends a hold: a second NRST inside it requests ROM DFU (multi_controller/D-150) |
 
 K1 (`PC13`):
 
