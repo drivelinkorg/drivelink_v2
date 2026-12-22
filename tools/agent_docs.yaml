@@ -65,10 +65,7 @@ exempt:
 
 # Components without a README yet: each entry names the cleanup phase of the
 # handbook initiative that writes it and removes the entry (handbook/D-25).
-pending:
-  tools/gen: E6e
-  tools/hwcaps: E6e
-  tools/validation: E6e
+pending: {}
 
 # Files the decision tools do not scan for decision IDs (handbook/D-34):
 # plans/, where an initiative's own bare IDs stay; vendored libraries; the

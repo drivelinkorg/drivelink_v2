@@ -70,7 +70,7 @@ over all of them.
 - [adding-a-target.md](adding-a-target.md): adding a main-controller
   target.
 - [bench.md](bench.md): bench setup, ports, wiring and recovery.
-- [pi-setup.md](pi-setup.md): Raspberry Pi development notes.
+- [pi-setup.md](pi-setup.md): links for setting up a Raspberry Pi.
 - [settings.md](settings.md): generated build, boot and runtime settings.
 - [platforms.md](platforms.md): generated platform capabilities, images and module catalog.
 - [boards/](boards/): one page per board configuration (pins and
@@ -269,10 +269,15 @@ over all of them.
 ## Tools and packaging
 
 - [tools/dup/README.md](../tools/dup/README.md): the duplication gate.
+- [tools/gen/README.md](../tools/gen/README.md): the protocol generator.
 - [tools/genlib/README.md](../tools/genlib/README.md): shared generator
   code.
 - [tools/handbook/README.md](../tools/handbook/README.md): settings and
   platform generation and source ownership.
+- [tools/hwcaps/README.md](../tools/hwcaps/README.md): the hardware
+  capability generator.
+- [tools/validation/README.md](../tools/validation/README.md): the code
+  behind `tools/validate.py`.
 - [packaging/apt/README.md](../packaging/apt/README.md): the apt
   repository.
 - [vendor/README.md](../vendor/README.md): vendored third-party sources.
@@ -297,5 +302,4 @@ over all of them.
 - [plans/imu_i2c/](../plans/imu_i2c/): MPU6050 and the `imu.i2c` type.
 - [plans/handbook/](../plans/handbook/): the Engineering Handbook and the
   agent-doc checks.
-- [plans/aux_controller/](../plans/aux_controller/): aux controller
-  (paused until the F411).
+- [plans/aux_controller/](../plans/aux_controller/): aux controller.

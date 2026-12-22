@@ -98,7 +98,9 @@ file; edit only a group's category and its fields, or use `accept`.
 
 ## Categories and their fields
 
-Acceptable duplication (design §6, `docs/development.md`):
+When each category applies is in
+[development.md](../../docs/development.md#duplication-gate-toolsduppy) (design
+§6). What `dup.py` requires:
 
 | Category | Needs |
 |---|---|
@@ -116,49 +118,50 @@ the gate never fails on a date.
 
 ## Near-miss and semantic copies
 
-`nightly` adds near-miss copies (jscpd's `similar` kind, method `ast`:
-functions with a similar syntax tree, at similarity 0.8) and `deep` adds
-semantic ones (functions an embedding model finds alike, at 0.6 across
-languages and 0.825 within one), with the presets in `LEVEL_ARGS` (code_duplication/D-29).
-`ast` sizes functions by syntax nodes, so `dup.py` drops its copies under
-50 tokens, the gate's minimum. There is no gap merging (`maxGapLines`): its
-copies are the gate's own, merged. Each kind is
-joined into its own groups, reported with its highest similarity and the
-state `reported`; they are never matched against the baseline and never
-fail. The gate's kinds still are, from the gate's own run, so these reports
-show the gate state too.
+Both levels report only: these kinds are never matched against the baseline and
+never fail. The presets are in `LEVEL_ARGS` (code_duplication/D-29).
 
-`deep` needs jscpd's embedding model (548 MB). When it is missing, `deep`
-says so and downloads it first (`--semantic-download`) into
-`JSCPD_CACHE_DIR`, or the platform's cache folder (`%LOCALAPPDATA%\jscpd\cache`,
-`~/Library/Caches/jscpd`, `$XDG_CACHE_HOME/jscpd` or `~/.cache/jscpd`), where
-jscpd also keeps the vectors so a later run embeds only changed code. Because
-jscpd keys its vector folder by the canonical checkout path, `deep` seeds a
+| Level | Adds |
+|---|---|
+| `nightly` | Near-miss copies: jscpd's `similar` kind, method `ast`, functions with a similar syntax tree at similarity 0.8 |
+| `deep` | Also semantic copies: functions an embedding model finds alike, at 0.6 across languages and 0.825 within one |
+
+- `ast` sizes functions by syntax nodes, so `dup.py` drops its copies under 50
+  tokens, the gate's minimum. There is no gap merging (`maxGapLines`): its copies
+  are the gate's own, merged.
+- Each kind is joined into its own groups, reported with its highest similarity
+  and the state `reported`. The gate's kinds still show the gate state, from the
+  gate's own run.
+
+**The embedding model** (`deep`, 548 MB) is downloaded first when it is missing
+(`--semantic-download`), and `deep` says so. It goes into `JSCPD_CACHE_DIR`, or
+the platform's cache folder: `%LOCALAPPDATA%\jscpd\cache` on Windows,
+`~/Library/Caches/jscpd` on macOS, `$XDG_CACHE_HOME/jscpd` or `~/.cache/jscpd` on
+Linux. jscpd keeps the vectors there too, so a later run embeds only changed code.
+It keys the vector folder by the canonical checkout path, so `deep` seeds a
 missing vector cache in a git worktree from the newest sibling worktree of the
 same repository and refreshes the primary checkout's cache afterwards.
 
-`deep` also counts, for each group, the commits that changed two or more of
-its copies (code_duplication/D-30), shown as `xN` in `dup-report.txt` and `cochanges` in
-`dup-report.json`.
-`git log -L` follows each copy's current lines back; the commit that added a
-copy is left out, and copies overlapping in one file count once. It needs a
-full clone (about 40 s on 4 cores); a shallow clone or uncommitted changes
+**Co-change counts** (`deep`, code_duplication/D-30): the commits that changed two
+or more of a group's copies, shown as `xN` in `dup-report.txt` and `cochanges` in
+`dup-report.json`. `git log -L` follows each copy's current lines back; the commit
+that added a copy is left out, and copies overlapping in one file count once. It
+needs a full clone (about 40 s on 4 cores); a shallow clone or uncommitted changes
 to a copy's file give no count or a wrong one.
 
-`deep` then gives each group a priority score with its reasons (code_duplication/D-31):
-`score N` in `dup-report.txt`, `score` and `reasons` in `dup-report.json`,
-and the top 10 in `summary.md` and the tracking issue. The signals and their
-points are in [design §11](../../plans/code_duplication/design.md#11-reductions-d-16-d-17);
-the critical areas are `critical` in `components.yaml`.
+**Priority scores** (`deep`, code_duplication/D-31): `score N` in
+`dup-report.txt`, `score` and `reasons` in `dup-report.json`, and the top 10 in
+`summary.md` and the tracking issue. The signals and their points are in
+[design §11](../../plans/code_duplication/design.md#11-reductions-d-16-d-17); the
+critical areas are `critical` in `components.yaml`.
 
-When the trend's `--history` pass fails, `deep` keeps its other reports
-and says why in `dup-report.txt`, `dup-report.json` (`trend_note`),
-`summary.md` and the issue: `Trend: none (<reason>)`, where the reason is
-git's `error:` line or else the last line jscpd printed. A known limit: on
-Windows jscpd can't check out an old commit holding a file with a reserved
-name (such as `guide/src/content/docs/concepts/aux.mdx`, `aux` being a
-reserved device name), so a deep run there has no trend when its last 30
-commits reach one. The Linux runs in CI have one.
+**The trend.** When its `--history` pass fails, `deep` keeps its other reports and
+says why in `dup-report.txt`, `dup-report.json` (`trend_note`), `summary.md` and
+the issue: `Trend: none (<reason>)`, where the reason is git's `error:` line or
+else the last line jscpd printed. A known limit: on Windows jscpd can't check out
+an old commit holding a file with a reserved name (such as
+`guide/src/content/docs/concepts/aux.mdx`), so a deep run there has no trend when
+its last 30 commits reach one. The Linux runs in CI have one.
 
 ## Agents
 

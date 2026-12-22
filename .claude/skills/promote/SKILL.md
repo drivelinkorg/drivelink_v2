@@ -5,18 +5,16 @@ description: Sync a DriveLink initiative's integration branch with main, or prom
 
 # Sync or promote an integration branch
 
-This file lives at `.claude/skills/promote/SKILL.md`; `.agents/skills/promote/SKILL.md`
-is a stub that sends Codex and Antigravity here. The shared rules are in
-[docs/agent-workflow.md](../../../docs/agent-workflow.md) (Hard rules,
-Branches, Checks, Review, PR description).
+The shared rules are in [docs/agent-workflow.md](../../../docs/agent-workflow.md)
+(Hard rules, Branches, Checks, Review, PR description).
 
 Never push to `main` or to the integration branch: both changes go through a
 PR the user merges.
 
-Don't read the guide's human content (`guide/src/content/`, its
-diagrams, `guide/screenshots.json`): the code and the
-[agent docs](../../../docs/README.md) are the sources
-(docs/agent-workflow.md, Hard rules), except to resolve a merge conflict in it.
+Don't read the guide's human content (`guide/src/content/`,
+`guide/src/components/diagrams/`, `guide/screenshots.json`; docs/agent-workflow.md,
+Hard rules), except to resolve a merge conflict in it. The code and the
+[agent docs](../../../docs/README.md) are the sources.
 
 ## 1. Orient
 
