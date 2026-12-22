@@ -1,14 +1,16 @@
 # Shared protocol library
 
+Pure C++20 wire code shared by the firmware, the aux targets, the host and vdev. The wire contracts are in [`docs/protocol/`](../docs/README.md#protocol-docsprotocol).
+
 ## Source map
 
 | Area | Implementation |
 |---|---|
 | Transport | [Frame construction and validation](include/drivelink/protocol/framing.hpp), [CRC functions](include/drivelink/protocol/crc.hpp), and [incremental receive scanner](include/drivelink/protocol/scanner.hpp). The [framing specification](../docs/protocol/framing.md) defines byte layout, rejection order and golden frames. |
-| Payload codecs | [Field reader and writer](include/drivelink/protocol/wire_codec.hpp), [core messages](include/drivelink/protocol/core_codec.hpp), [device identity](include/drivelink/protocol/identity_codec.hpp), and [time messages and transmit timestamp patching](include/drivelink/protocol/time_codec.hpp). |
+| Payload codecs | [Field reader and writer](include/drivelink/protocol/wire_codec.hpp), [core messages](include/drivelink/protocol/core_codec.hpp), [device identity](include/drivelink/protocol/identity_codec.hpp), [time messages and transmit timestamp patching](include/drivelink/protocol/time_codec.hpp), the [diag version and error categories](include/drivelink/protocol/diag_codec.hpp), [task, heap and crash records](include/drivelink/protocol/system_diagnostics.hpp), and the [link baud rates](include/drivelink/protocol/link.hpp). |
 | Device descriptors | [Handwritten descriptor types](include/drivelink/protocol/defs.hpp) represent the [YAML definitions](defs/). The [generated headers](include/drivelink/protocol/gen/) contain the message registry, diagnostic codes and per-type tables, including motor, IMU and mock modules. See the [definitions schema](../docs/protocol/definitions.md). |
-| Aux link (board-internal) | The [v2 link between DriveLink and an aux controller](../docs/protocol/aux-link.md) in [`aux_link/`](include/drivelink/protocol/aux_link/): the [frame](include/drivelink/protocol/aux_link/frame.hpp), the [channel model and layouts](include/drivelink/protocol/aux_link/channels.hpp), the [cyclic images](include/drivelink/protocol/aux_link/cyclic.hpp), the [mailbox frames and windowed endpoint](include/drivelink/protocol/aux_link/mailbox.hpp) and the [session messages](include/drivelink/protocol/aux_link/session.hpp). Both ends build it as a transport-independent library. |
-| Firmware image preflight | [SHA-256](include/drivelink/protocol/sha256.hpp) hashes upload bytes. The [ESP image parser](include/drivelink/protocol/ota_image.hpp) validates image structure and extracts the ELF identity. ESP-IDF performs final device-side validation. |
+| Aux link (board-internal) | The [link between DriveLink and an aux controller](../docs/protocol/aux-link.md) in [`aux_link/`](include/drivelink/protocol/aux_link/): the [frame](include/drivelink/protocol/aux_link/frame.hpp), the [channel model and layouts](include/drivelink/protocol/aux_link/channels.hpp), the [cyclic images](include/drivelink/protocol/aux_link/cyclic.hpp), the [mailbox frames and windowed endpoint](include/drivelink/protocol/aux_link/mailbox.hpp), the [packed bus transfers](include/drivelink/protocol/aux_link/transfer.hpp), the [session messages](include/drivelink/protocol/aux_link/session.hpp) and the [bootloader and update messages](include/drivelink/protocol/aux_link/update.hpp). Both ends build it as a transport-independent library. |
+| Firmware image preflight | [SHA-256](include/drivelink/protocol/sha256.hpp) hashes upload bytes. The [ESP image parser](include/drivelink/protocol/ota_image.hpp) validates image structure and extracts the ELF identity. The [app descriptor](include/drivelink/protocol/app_descriptor.hpp) carries the MCU, board and build identity ([format](../docs/protocol/ota.md#app-descriptor)). ESP-IDF performs final device-side validation on the S3. |
 
 ## Using the scanner
 

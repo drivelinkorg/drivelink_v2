@@ -61,7 +61,7 @@ paused `reset` actions.
 
 ## fusion.mock
 
-Two [sources](../../../docs/protocol/core.md#sources-f4c), `feedback` and `imu`, with their generated value and age signals, and `combined`, the sum of the valid source values (invalid sources contribute zero). It runs on any loop and exercises same-loop and cross-loop sampling without an actuator output.
+Two [sources](../../../docs/protocol/core.md#sources), `feedback` and `imu`, with their generated value and age signals, and `combined`, the sum of the valid source values (invalid sources contribute zero). It runs on any loop and exercises same-loop and cross-loop sampling without an actuator output.
 
 ## Controllers
 

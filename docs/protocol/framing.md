@@ -1,13 +1,16 @@
 # Framing (link layer)
 
-How every message between the host and the ESP32-S3 is put on the wire. The payloads inside the frames are defined by each protocol (the legacy managers' code and native tests until they are ported, then the core's families). The MSG_TYPE and stream channel assignments are in [registry.md](registry.md), generated from the definitions described in [definitions.md](definitions.md). The diag codes are in [diag-codes.md](diag-codes.md).
+How every message between the host and a main controller (ESP32-S3 or STM32H723), and between the host and the agent, is put on the wire. The payloads inside the frames are defined by each protocol: [core](core.md), [diag](diag.md), [time](time.md) and [agent](agent.md). The MSG_TYPE and stream channel assignments are in [registry.md](registry.md), generated from the definitions described in [definitions.md](definitions.md). The diag codes are in [diag-codes.md](diag-codes.md).
 
 The C++ implementation is `protocol/` (`framing.hpp`, `crc.hpp`, `scanner.hpp`), shared by the firmware and the host. The Python reference used by the hardware tests is `firmware/test/uart_comm/protocol.py`. Both are tested against the golden frames below.
 
 ## Physical link
 
-- UART, 8N1, no flow control, **921600 baud** by default. The rate and the pins are [device settings](core.md#link-settings-and-trial) that a host changes with a trial. Both ends must use the same rate; a host can find it by trying.
-- On the board: UART0, TX GPIO43, RX GPIO44 by default. USB-Serial-JTAG on the native USB port is reserved for JTAG and flashing (the firmware console is disabled), so nothing mixes with UART0 frames.
+The link is a UART or USB CDC. The transport, the UART rate and its pins are [device settings](core.md#link-settings-and-trial) that a host changes with a trial; each board has its own default.
+
+- **UART:** 8N1, no flow control, **921600 baud** by default. Both ends must use the same rate; a host can find it by trying.
+- **USB CDC:** the WeAct H723's default. The frames are the same.
+- **On the S3 board:** UART0, TX GPIO43, RX GPIO44 by default. USB-Serial-JTAG on the native USB port is reserved for JTAG and flashing (the firmware console is disabled), so nothing mixes with UART0 frames.
 
 ## Frame
 
@@ -36,7 +39,7 @@ The overhead is 9 bytes per frame. All multi-byte fields, in the frame and in ev
 ### MAX_PAYLOAD
 
 - `MAX_PAYLOAD` is the protocol constant **1024** (`drivelink::protocol::kMaxPayload`). It is also the hard upper bound for any receiver.
-- A firmware may be built with a smaller limit (`CONFIG_UART_COMM_MAX_PAYLOAD`, 128 to 1024), never a larger one. From F3b on, `GET_INFO` reports it.
+- A firmware may be built with a smaller limit (`CONFIG_UART_COMM_MAX_PAYLOAD`, 128 to 1024), never a larger one. `GET_INFO` reports it.
 - Bulk transfers (descriptors, capture, OTA) use chunks of 512 bytes or less, so they fit with their headers.
 
 ## MSG_TYPE ranges
@@ -67,7 +70,7 @@ Other rules:
 - A partial frame that gets no new bytes for 100 ms is stale: the receiver drops its first byte and rescans (a timeout).
 - The window holds two maximum-size frames, so a full window always holds one whole candidate and the scan always makes progress.
 
-The firmware counts each kind of reject (`uart_comm::ErrorCounters`) and reports the counts as diag counters: `uart_comm.HeaderCrcError`, `LengthError`, `CrcError`, `PartialFrame` and `DiscardedBytes`.
+The firmware counts each kind of reject (`drivelink::link::ErrorCounters`) and reports the counts as diag counters: `uart_comm.HeaderCrcError`, `LengthError`, `CrcError`, `PartialFrame` and `DiscardedBytes`.
 
 ## Golden frames
 
@@ -90,9 +93,3 @@ MSG_TYPE `0x63`, a 300-byte payload whose byte `i` is `i & 0xFF`: the header is 
 ## Versions
 
 The frame has no version field. Any change to it changes every protocol, and every protocol's version byte is bumped with it. There is no backward compatibility: the firmware and the host are updated together.
-
-| Date | Change | Protocol versions after it |
-|---|---|---|
-| 2026-11-12 (F2) | The legacy streams moved to `0xBD` (motor setpoints), `0xBE` (motor telemetry) and `0xBF` (IMU), out of the way of the group channels. No payload changed. | motor_manager v6, IMU v6, time_sync v2, diag v2 |
-| 2026-11-10 (F1b) | `LEN` widened to u16, `HCRC` added, `MAX_PAYLOAD` 255 → 1024, default baud 921600 | motor_manager v5, IMU v5, time_sync v2, diag v2 |
-| before | u8 `LEN`, no `HCRC`, the CRC16 over `MSG_TYPE`, `LEN` and the payload, `MAX_PAYLOAD` 255 | motor_manager v4, IMU v4, time_sync v1, diag v1 |

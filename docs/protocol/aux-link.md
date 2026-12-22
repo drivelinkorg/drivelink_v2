@@ -3,15 +3,14 @@
 The aux link connects DriveLink to an auxiliary controller ("aux") on the same
 board. It is **board-internal**: the host never sees it, and it has its own
 version byte, independent of core v14, time v1 and diag v4. Peers with
-different versions refuse each other. The design is in
-[the aux controller design](../../plans/aux_controller/design.md#5-aux-link-protocol);
-the implementation is the pure C++20 library in
+different versions refuse each other. The implementation is the pure C++20
+library in
 [`protocol/include/drivelink/protocol/aux_link/`](../../protocol/include/drivelink/protocol/aux_link/),
 built into `drivelink::protocol` for DriveLink, the aux targets and vdev.
 
-All multi-byte fields are little-endian. Floats are IEEE-754 binary32.
-"Malformed" below means the decoder
-rejects the frame or message; it is never applied.
+- All multi-byte fields are little-endian. Floats are IEEE-754 binary32.
+- "Malformed" below means the decoder rejects the frame or message; it is never
+  applied.
 
 ## Exchanges
 
@@ -76,12 +75,14 @@ then the payload's own rules. A frame for another node id is refused.
 ### Layout
 
 The channel list agreed at CONFIGURE fixes both images: one field set per
-channel, in channel order. At most **16 channels** per aux. The command
-and state ceilings are 157 and 241 bytes, including the frame header and
-CRC. A board may advertise smaller ceilings in HELLO. For instance, an
-S3 on I2C advertises at most 160 state bytes to reserve 32 bytes in its
-192-byte buffer for the mailbox. SPI needs up to 276 bytes in a packed
-transfer (244 padded cyclic bytes plus 32 mailbox bytes).
+channel, in channel order. At most **16 channels** per aux.
+
+- The command and state ceilings are 157 and 241 bytes, including the frame
+  header and CRC. A board may advertise smaller ceilings in HELLO. For
+  instance, an S3 on I2C advertises at most 160 state bytes to reserve 32
+  bytes in its 192-byte buffer for the mailbox.
+- SPI needs up to 276 bytes in a packed transfer (244 padded cyclic bytes plus
+  32 mailbox bytes).
 
 | Class | Value | Command fields | State fields |
 |---|---|---|---|
@@ -143,18 +144,21 @@ integrator. All telemetry values must be finite.
 ### Watchdog
 
 When no valid command arrives for the timeout CONFIGURE gave, the aux puts
-every channel in its safe state and sets STATUS bit 0. A valid command is
-one that decodes with the aux's layout and its epoch (or, while a START
-switch is pending, the old layout and epoch or the new ones), or the empty
-image; a command for another epoch is counted and its `SEQ` echoed, but it
-neither feeds the watchdog nor drives anything. The trip is
-**latched**: every motor channel stays forced, and bit 0 stays set, until a
-command carries an arm generation newer than the one at the trip
-(`armGenNewer`: up to 32767 steps ahead, with u16 wrap-around), or until the
-aux drops its configuration (the empty-image transition below, or its own
-reboot), since a rebooted DriveLink's generation starts over. Frames that
-resume with the same generation release nothing, and a new START keeps the
-latch. Servos return to `output_us` as soon as valid commands return.
+every channel in its safe state and sets STATUS bit 0.
+
+- **A valid command** is one that decodes with the aux's layout and its epoch
+  (or, while a START switch is pending, the old layout and epoch or the new
+  ones), or the empty image. A command for another epoch is counted and its
+  `SEQ` echoed, but it neither feeds the watchdog nor drives anything.
+- **The trip is latched:** every motor channel stays forced, and bit 0 stays
+  set, until either
+  - a command carries an arm generation newer than the one at the trip
+    (`armGenNewer`: up to 32767 steps ahead, with u16 wrap-around), or
+  - the aux drops its configuration (the empty-image transition below, or its
+    own reboot), since a rebooted DriveLink's generation starts over.
+- Frames that resume with the same generation release nothing, and a new START
+  keeps the latch.
+- Servos return to `output_us` as soon as valid commands return.
 
 The aux refuses CONFIGURE and START (REJECTED, reason 2) while any motor
 channel is released (its force bit clear and the latch clear): DriveLink
@@ -274,13 +278,16 @@ app). DriveLink raises `LinkDown` and records the reason. The six requests
 from `0x07` are in "Bootloader and updates"; an aux without a bootloader
 (the S3) answers them UNSUPPORTED.
 
-**Timeout and retries.** DriveLink allows 16 mailbox exchanges without
-progress (no fragment accepted or acked). Once the aux acknowledges the final
-fragment of a live gain or integrator reset request, DriveLink adds one channel
-control period rounded up to DriveLink loop ticks. The aux applies the request
-at its next control tick. After a stall, DriveLink sends the request again, up
-to 3 sends in all. After the third stall it raises `LinkDown` and restarts the
-session. The cyclic watchdog runs independently.
+**Timeout and retries**
+
+- DriveLink allows 16 mailbox exchanges without progress (no fragment accepted
+  or acked).
+- Once the aux acknowledges the final fragment of a live gain or integrator
+  reset request, DriveLink adds one channel control period rounded up to
+  DriveLink loop ticks: the aux applies the request at its next control tick.
+- After a stall, DriveLink sends the request again, up to 3 sends in all. After
+  the third stall it raises `LinkDown` and restarts the session.
+- The cyclic watchdog runs independently.
 
 ### Sequence
 
@@ -314,11 +321,12 @@ The request body is empty. The response:
 | `max_command_bytes u16, max_state_bytes u16` | the longest cyclic frames it handles (13..157, 13..241); CONFIGURE refuses a layout past them |
 | `board_id u16, hwcaps_hash u32` | the generated hwcaps board ID and board table CRC-32 |
 
-The body is 26 plus the unique ID length (at most 42 bytes). DriveLink
-looks up the reported board and compares its table hash before validating
-the node's pins and units. An unknown board or a table mismatch reports
-`BoardMismatch` and permits only the empty cyclic image. DriveLink keeps
-requested channels unavailable and sends neither CONFIGURE nor START.
+The body is 26 plus the unique ID length (at most 42 bytes).
+
+DriveLink looks up the reported board and compares its table hash before
+validating the node's pins and units. An unknown board or a table mismatch
+reports `BoardMismatch` and permits only the empty cyclic image. DriveLink
+keeps requested channels unavailable and sends neither CONFIGURE nor START.
 
 ### CONFIGURE
 
@@ -337,11 +345,12 @@ Each record is `class u8` and its body:
 | Servo (3) | `pwm_pin u8, pwm_freq_hz u16, unit u8, ledc_timer u8` |
 | Closed-loop motor (4) | Motor body, then Encoder body, then `control_hz u16, telemetry u8`. Rate must be nonzero. Telemetry 0 selects basic, 1 selects full. |
 
-The STM32 pin code is `port << 4 | pin` (PA0 is 0x00 and PB12 is 0x1C).
-An ESP32 pin code is its GPIO number. The requested unit is required for
-each peripheral. An encoder's two pins share one unit. An S3 servo names
-the LEDC channel and its timer. A board without LEDC uses 0xFF for the
-timer field. The largest CONFIGURE body is 277 bytes.
+- **Pin codes.** The STM32 pin code is `port << 4 | pin` (PA0 is 0x00 and PB12
+  is 0x1C). An ESP32 pin code is its GPIO number.
+- **Units.** The requested unit is required for each peripheral. An encoder's
+  two pins share one unit. An S3 servo names the LEDC channel and its timer. A
+  board without LEDC uses 0xFF for the timer field.
+- The largest CONFIGURE body is 277 bytes.
 
 DriveLink checks a whole node's proposed allocation before sending
 CONFIGURE. The aux checks every record before it changes anything and answers
@@ -397,14 +406,19 @@ buffer for `max(L_old, L_new) + 32` bytes so `L_new` is never truncated.
 
 ### SET_CLOSED_LOOP_PARAMS and RESET_INTEGRATORS
 
-Both requests start with `epoch u16, channel u8, token u32`. Epoch is
-nonzero and identifies the accepted configuration, channel is a zero-based
-index in it (0..15), and token is an opaque operation identifier. The aux
-checks that the addressed channel is closed loop. A successful response
-echoes those seven bytes under the corresponding response id. The aux
-treats a retry of the same operation and address as the same transaction.
+Both requests start with the address `epoch u16, channel u8, token u32`. Epoch
+is nonzero and identifies the accepted configuration, channel is a zero-based
+index in it (0..15), and token is an opaque operation identifier.
 
-SET_CLOSED_LOOP_PARAMS carries one full snapshot after the address. The
+- The aux checks that the addressed channel is closed loop.
+- A successful response echoes those seven bytes under the corresponding
+  response id.
+- The aux treats a retry of the same operation and address as the same
+  transaction.
+- Unknown epochs and addresses outside their closed-loop channels are REJECTED
+  with WrongState. A malformed body is REJECTED with Malformed.
+
+**SET_CLOSED_LOOP_PARAMS** carries one full snapshot after the address. The
 body is exactly 64 bytes including the address.
 
 | Fields after address, in order | Format and limits |
@@ -414,19 +428,18 @@ body is exactly 64 bytes including the address.
 | `counts_per_rev, gear_ratio, velocity_cutoff` | f32: 1..1000000 counts per motor revolution, 0.001..10000 motor revolutions per output revolution, 0..5000 Hz |
 | Flags | u8: bit 0 inverts motor direction, bit 1 inverts the encoder count, remaining bits reserved and zero |
 
-The initial snapshot is sent after CONFIGURE and before START. Its
-acknowledgement confirms the aux has staged it for that epoch; the channel
-starts with it installed. START returns REJECTED with WrongState if a
-closed-loop channel in that epoch is still missing its snapshot. While
-running, the aux acknowledges a new snapshot after applying it at the control tick. After a reset or a new
-configuration, DriveLink sends the snapshot again before START.
+- The initial snapshot is sent after CONFIGURE and before START. Its
+  acknowledgement confirms the aux has staged it for that epoch; the channel
+  starts with it installed. START returns REJECTED with WrongState if a
+  closed-loop channel in that epoch is still missing its snapshot.
+- While running, the aux acknowledges a new snapshot after applying it at the
+  control tick.
+- After a reset or a new configuration, DriveLink sends the snapshot again
+  before START.
 
-RESET_INTEGRATORS uses only the seven-byte address. In a running
+**RESET_INTEGRATORS** uses only the seven-byte address. In a running
 configuration the aux clears the two PID histories at a control tick and
 acknowledges the operation.
-
-Unknown epochs and addresses outside their closed-loop channels are
-REJECTED with WrongState. A malformed body is REJECTED with Malformed.
 
 ### COUNTERS
 
@@ -437,14 +450,18 @@ mailbox errors, mailbox duplicates, watchdog trips.
 
 ## Bootloader and updates
 
-An aux with a bootloader of its own (the F411, design §8) runs one of two
-programs, which HELLO's `program` names. The **app** runs the channels. The
-**bootloader** runs none: it answers HELLO with `program = 1` and
-`max_channels = 0`, keeps the empty cyclic image (epoch 0, no watchdog) and
-refuses CONFIGURE, START, SET_CLOSED_LOOP_PARAMS and RESET_INTEGRATORS
-(REJECTED, wrong state). The cyclic exchanges, the mailbox, the new-session
-rule and COUNTERS work as in the app, so DriveLink talks to both the same
-way, and a new `SESSION_ID` tells it the aux changed program.
+An aux with a bootloader of its own (the F411) runs one of two programs, which
+HELLO's `program` names:
+
+- The **app** runs the channels.
+- The **bootloader** runs none: it answers HELLO with `program = 1` and
+  `max_channels = 0`, keeps the empty cyclic image (epoch 0, no watchdog) and
+  refuses CONFIGURE, START, SET_CLOSED_LOOP_PARAMS and RESET_INTEGRATORS
+  (REJECTED, wrong state).
+
+The cyclic exchanges, the mailbox, the new-session rule and COUNTERS work as in
+the app, so DriveLink talks to both the same way, and a new `SESSION_ID` tells
+it the aux changed program.
 
 | Request | App | Bootloader |
 |---|---|---|
@@ -508,8 +525,9 @@ Every answer but ENTER_BOOTLOADER's starts with `status u8`:
   checks (state Verifying): the read-back's SHA-256 against BEGIN's, then
   the app descriptor (its MCU and board must be the bootloader's own) and
   the vector table (its stack pointer in the app's RAM, its reset vector in
-  the app region). If all pass, the bootloader records the image (state Installed); otherwise
-  the state is Error with the reason, and the image stays invalid.
+  the app region). If all pass, the bootloader records the image (state
+  Installed); otherwise the state is Error with the reason, and the image
+  stays invalid.
 - **BOOT_APP** starts the installed image: refused with State unless an
   image is recorded and nothing runs. Once DriveLink has acked the answer,
   the bootloader resets, checks the image again and starts it.
@@ -537,9 +555,8 @@ answers as `program = 1` with the hold reason Window for about 200 ms and
 then starts the app, unless a request other than UPDATE_STATUS arrives
 (ENTER_BOOTLOADER, or an update request): it then holds with the reason
 Requested until BOOT_APP. That is how DriveLink reaches an app that no
-longer answers. Power-up, software and watchdog
-resets start a valid app at once. DriveLink raises nothing for a bootloader
-in its window.
+longer answers. Power-up, software and watchdog resets start a valid app at
+once. DriveLink raises nothing for a bootloader in its window.
 
 ## DriveLink's side
 
@@ -557,17 +574,29 @@ master. Where the rules above leave a choice, it does this:
   ignored: the aux prepared them before it reset its mailbox streams.
 - **Restarts.** Besides the transitions in "Empty images", a new
   `SESSION_ID` restarts the session in any phase after the new-session
-  handshake, except during a hold, which runs out first. A REJECTED or
-  UNSUPPORTED answer, a refused channel or START, a HELLO, CONFIGURE or
-  START response that does not decode or carries another epoch or channel
-  count, and a HELLO that reports another link version or firmware
-  `VERSION` hold the link down for 1 s on the empty image, then start a new
-  session. While running, no good reply for the effective watchdog timeout
-  restarts the session too.
+  handshake, except during a hold, which runs out first. While running, no
+  good reply for the effective watchdog timeout restarts the session too.
+- **Holds.** These hold the link down for 1 s on the empty image, then start a
+  new session:
+  - a REJECTED or UNSUPPORTED answer, a refused channel or START;
+  - a HELLO, CONFIGURE or START response that does not decode or carries
+    another epoch or channel count;
+  - a HELLO that reports another link version or firmware `VERSION`.
 - **Armed.** CONFIGURE, START and the switch run only while disarmed: a
   HELLO answered while armed waits for the disarm, and a CONFIGURE or START
   answered (or a switch due) while armed holds the link down as above.
-  Armed while the link is not cyclic is a lost link (design §6.3).
+- **Link loss.** While the link is not cyclic, `LinkDown` blocks ARM; it clears
+  by itself. A link lost while armed raises `LinkLost` (`disarms`): the whole
+  DriveLink disarms and latches Fault. A link is lost by any of:
+  - being armed while the link is not cyclic, since an ARM can race a session
+    restart;
+  - no good reply for the effective timeout;
+  - an aux reset, a dropped configuration or a reply in another epoch;
+  - the watchdog flag in a reply to a command with the current arm generation.
+
+  `LinkLost` clears once DriveLink has disarmed. The Fault stays latched until
+  ACK_FAULT, and `LinkDown` keeps ARM blocked while the link is not cyclic. The
+  aux reaches its safe states on its own watchdog.
 - **Retries.** After a stall it sends the request again as a new message
   once its previous send was acked in full; a send still in flight keeps
   going back on its own, and the stall still counts as an attempt.
