@@ -18,7 +18,7 @@ sources:
 
 import SettingsTable from '../../../../components/SettingsTable.astro';
 
-A device starts disarmed. While it is disarmed, its motor modules hold their PWM output low, whatever commands arrive. A host has to send ARM, and the device refuses unless a list of conditions is met. Once it is armed, a separate check, the monitor, looks every 10 ms for reasons to stop. Any single reason is enough to disarm, and arming again always takes a new ARM.
+A device starts disarmed. While it is disarmed, it forces the motor outputs on its own pins low, whatever commands arrive. A host has to send ARM, and the device refuses unless a list of conditions is met. Once it is armed, a separate check, the monitor, looks every 10 ms for reasons to stop. Any single reason is enough to disarm, and arming again always takes a new ARM.
 
 ## Where it fits
 
