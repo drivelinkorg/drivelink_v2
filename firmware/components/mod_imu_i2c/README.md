@@ -128,4 +128,4 @@ claim.
 - The [virtual device](../../../host/vdev/README.md) runs this module over the
   same models, so the host's GUI, ROS, smoke and conformance tests exercise the
   real driver and bus code.
-- Hardware: the [host smoke procedure](../../../host/README.md#imu-smoke-f6).
+- Hardware: the [host smoke procedure](../../../host/README.md#imu-smoke).

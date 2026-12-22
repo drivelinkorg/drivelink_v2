@@ -1391,7 +1391,7 @@ Read the [bench ports and traps](bench.md) and check the
 
 XiP measurements are in
 [the F7b record](https://github.com/drivelinkorg/drivelink_v2/blob/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive/f7b-implementation.md).
-OTA commands and recovery are in [host/README.md](../host/README.md#ota-f9) and
+OTA commands and recovery are in [host/README.md](../host/README.md#ota) and
 [the OTA spec](protocol/ota.md).
 
 **`h723`** builds `firmware/targets/stm32h723/` and flashes
