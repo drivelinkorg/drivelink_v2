@@ -8,8 +8,9 @@ planning of E1 the same day, D-29 during the PR review of E1 on
 D-36 in the planning of E2 the same day (originally D-30 to D-32 in
 `phase-e2.md` before E3 merged first), and D-37 to D-41 in the planning
 of E4 the same day. D-42 to D-45 were taken in the planning of E5 on
-2026-12-22, D-46 to D-49 in the planning of E6a the same day, and D-50 and
-D-51 before E6b to E6e started. The evidence is in
+2026-12-22. D-46 to D-49 were taken in the planning of E6a on
+2026-12-22, and D-50 and D-51 before E6b to E6e started the same day. The
+evidence is in
 [design.md](design.md).
 
 | Id | Date | Area | Decision |
