@@ -29,7 +29,7 @@ struct Exchange;
 struct RomChip {
     uint16_t product_id = 0;  ///< what the ROM's Get ID answers
     uint32_t flash_base = 0;
-    uint8_t sectors = 0;      ///< the aux bootloader's, from sector 0
+    uint8_t sectors = 0;      ///< the aux bootloader's, from sector 0, all of one size
     uint32_t bytes = 0;       ///< their size
 };
 

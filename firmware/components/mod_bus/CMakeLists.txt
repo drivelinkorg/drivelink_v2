@@ -9,7 +9,7 @@ else()
     target_include_directories(drivelink_mod_bus PUBLIC "include" PRIVATE "priv_include")
     target_link_libraries(drivelink_mod_bus PUBLIC drivelink_core PRIVATE drivelink_bus_master)
     if(TARGET drivelink_aux_common)
-        add_library(drivelink_bus_sim STATIC "src/sim/bus_sim.cpp" "src/sim/sim_aux_program.cpp")
+        add_library(drivelink_bus_sim STATIC "src/sim/bus_sim.cpp" "src/sim/sim_aux_program.cpp" "src/sim/sim_stm32_rom.cpp")
         target_include_directories(drivelink_bus_sim PUBLIC "src/sim")
         # The caller adds aux_controller/bootloader and fw_update too.
         target_link_libraries(drivelink_bus_sim PUBLIC drivelink_mod_bus drivelink_aux_common
