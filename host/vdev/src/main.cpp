@@ -14,6 +14,7 @@
 #include "drivelink/hwcaps/gen/boards.hpp"
 #include "core_os/native_ota.hpp"
 #include "core_os/native_task.hpp"
+#include "drivelink/aux_common/identity.hpp"
 #include "drivelink/protocol/framing.hpp"
 #include "drivelink/protocol/identity_codec.hpp"
 #include "drivelink/protocol/time_codec.hpp"
@@ -1333,6 +1334,10 @@ int main(int argc, char **argv)
         const auto source_id=drivelink::parseHex(drivelink::vdev::buildId());
         std::copy_n(source_id.begin(),std::min(source_id.size(),baseline_elf.size()),baseline_elf.begin());
         core_os::native::setOtaBaseline(baseline_elf,drivelink::vdev::version());
+        // The aux link compares it with each aux's. A simulated OTA leaves it: vdev itself still runs.
+        drivelink::aux_common::Version own;
+        if (!drivelink::aux_common::parseVersion(drivelink::vdev::version(),own)) { throw std::runtime_error("vdev version"); }
+        core_os::native::setFirmwareVersion({own.major,own.minor,own.patch});
         core_os::native::setOtaDirectory(state);
 #ifdef _WIN32
         TimerResolution timer_resolution;

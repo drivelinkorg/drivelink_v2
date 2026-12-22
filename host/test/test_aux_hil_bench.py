@@ -568,8 +568,8 @@ class F411BootloaderTest(F411Inventory):
             self.assertEqual(fail_cp.call_count, 1)
 
 
-class PairTest(H723Inventory):
-    """Two aux on the H723's I2C1: the F411 and the S3 beside it (aux_controller 9d, aux_controller/D-22)."""
+class PairInventory(H723Inventory):
+    """The F411 aux with the S3 beside it on the H723's I2C1."""
 
     def setUp(self):
         super().setUp()
@@ -584,6 +584,10 @@ class PairTest(H723Inventory):
             bench.parse_args(['--cli', 'cli', *main, '--inventory', str(self.inventory), '--out', str(self.out),
                               *extra])
         self.assertIn(message, errors.getvalue())
+
+
+class PairTest(PairInventory):
+    """Two aux on the H723's I2C1: the F411 and the S3 beside it (aux_controller 9d, aux_controller/D-22)."""
 
     def test_pair_args_and_report(self):
         args = self.parse('--case', 'pair', '--transport', 'i2c')
@@ -772,6 +776,88 @@ def configure(args):
     with patch.object(bench, 'assignments', assignments):
         bench.Bench(cli, args, {}).configure(info)
     return cli, writes
+
+
+class UpdateTest(PairInventory):
+    """aux_controller 10b1: the host updates the F411 through the main (B1-B5)."""
+
+    def setUp(self):
+        super().setUp()
+        self.loop = [100, 0, 20, 30]
+        self.link = dict(state=bench.CYCLIC, good_cycles=10, lost_cycles=0, reset_count=1)
+
+    def runner(self, *extra, transport='spi', **replies):
+        args = self.parse('--case', 'update', '--transport', transport, '--image', 'new.bin', *extra)
+        answers = {'aux-update': dict(size=80_000, elapsed_ms=4_000, state='done'), **replies}
+        cli = Mock(side_effect=lambda *command, **_kw: answers[command[0]])
+        cli.argv = Mock(return_value=['cli'])
+        runner = bench.Bench(cli, args, {})
+        runner.loop, runner.instances = 0, dict(hil_node=(bench.LINK, 1))
+        return runner
+
+    @contextmanager
+    def patched(self, runner, *, peer_after=None, loop_after=None, active=(False,)):
+        peers = iter([self.link, peer_after or {**self.link, 'good_cycles': 20}])
+        loops = iter([self.loop, loop_after or self.loop])
+        states = iter(active)
+        with patch.object(runner, 'cycle', side_effect=lambda peer=False: next(peers) if peer else self.link), \
+                patch.object(runner, 'loop_stats', side_effect=lambda: next(loops)), \
+                patch.object(runner, 'active', side_effect=lambda *_: next(states)), \
+                patch.object(bench, 'link_main_stacks', return_value=dict(main=4000)), \
+                patch.object(bench, 'checkpoint') as checkpoint:
+            yield checkpoint
+
+    def test_update_args(self):
+        self.assertEqual(self.parse('--case', 'update', '--transport', 'spi', '--image', 'a.bin').node, 0)
+        args = self.parse('--case', 'update', '--transport', 'i2c', '--image', 'a.bin')
+        self.assertEqual((args.node, args.peer_node), (0x30, 0x28))
+        self.refused('go together', '--case', 'update', '--transport', 'spi')
+        self.refused('go together', '--case', 'steady', '--transport', 'spi', '--image', 'a.bin')
+        self.refused('apply only to --case update', '--case', 'steady', '--transport', 'spi', '--hung')
+        self.refused('--i2c-hz 400000', '--case', 'update', '--transport', 'i2c', '--i2c-hz', '100000', '--image', 'a')
+        self.refused('only with --main h723', '--case', 'update', '--transport', 'spi', '--image', 'a', main=())
+        self.assertIn((bench.LINK, 'hil_peer'), bench.modules('i2c', 'update'))
+        self.assertNotIn((bench.LINK, 'hil_peer'), bench.modules('spi', 'update'))
+
+    def test_a_whole_update_reports_its_rate_and_watches_the_loop_and_the_peer(self):
+        runner = self.runner(transport='i2c')
+        with self.patched(runner):
+            out = runner.whole_update('72:1')
+        self.assertEqual((out['bytes_per_s'], out['peer']['good_cycles']), (20_000, 20))
+        for label, patches in (('the S3 aux noticed', dict(peer_after={**self.link, 'good_cycles': 20, 'lost_cycles': 1})),
+                               ('overrun during the update', dict(loop_after=[200, 1, 20, 30])),
+                               ('must clear AuxInBootloader', dict(active=(True,)))):
+            with self.subTest(label=label), self.patched(runner, **patches), self.assertRaisesRegex(RuntimeError, label):
+                runner.whole_update('72:1')
+
+    def test_a_hung_app_is_only_updated(self):
+        runner = self.runner('--hung')
+        with self.patched(runner) as checkpoint, patch.object(runner, 'link', return_value=dict(state=0)), \
+                patch.object(bench, 'cut_update') as cut:
+            runner.update()
+        self.assertIn('--image spi --startup-test hang', checkpoint.call_args.args[0])
+        cut.assert_not_called()
+        self.assertIn('hung', runner.report['update'])
+
+    def test_the_cut_and_the_reset_are_recovered(self):
+        statuses = iter([dict(state='receiving'), dict(state='error', error='link_lost', next_offset=0)])
+        details = iter([bench.AUX_UPDATE_ACTIVE, bench.BLOCKS_ARM])
+        runner = self.runner()
+        whole = dict(status='done')
+
+        def cli_call(*command, **_kw):
+            return next(statuses) if command[0] == 'aux-update-status' else dict(detail=next(details))
+
+        runner.cli.side_effect = cli_call
+        process = Mock(stderr=['aux entering 0%\n', 'aux erasing 0%\n'], returncode=5)
+        with patch.object(runner, 'cycle', return_value=self.link), patch.object(runner, 'active', return_value=True), \
+                patch.object(runner, 'whole_update', return_value=whole), patch.object(bench, 'checkpoint'), \
+                patch.object(bench, 'cut_update') as cut, patch.object(bench, 'resume_update', return_value=whole), \
+                patch.object(bench.subprocess, 'Popen', return_value=process), patch('builtins.print') as shown:
+            runner.update()
+        cut.assert_called_once_with(['cli'], 30)
+        shown.assert_called_once_with('PRESS NRST NOW', flush=True)
+        self.assertEqual(sorted(runner.report['update']), ['cut', 'full', 'reset'])
 
 
 class RecoveryTest(unittest.TestCase):

@@ -100,6 +100,14 @@ class Client
     // error attempts ABORT.
     OtaStatus otaUpload(std::span<const uint8_t> image,uint8_t window=4,
                    const std::function<bool(const OtaProgress &)> &progress={});
+    // An aux controller's firmware; auxUpdate() in drivelink/aux_update.hpp
+    // runs the whole update. WRITE returns where the device is, also when it
+    // took nothing (another offset, or no room).
+    AuxUpdateStatus auxUpdateStatus();
+    OperationResult auxUpdateBegin(const protocol::aux_update::Begin &begin);
+    protocol::aux_update::WriteAck auxUpdateWrite(uint32_t offset, std::span<const uint8_t> bytes);
+    OperationResult auxUpdateFinish();
+    OperationResult auxUpdateAbort();
 
   private:
     friend struct detail::ConfigClientAccess;
