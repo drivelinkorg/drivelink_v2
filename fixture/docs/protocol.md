@@ -1,8 +1,14 @@
 # Fixture Protocol v4
 
-Binary control and bulk-stream protocol between the host PC (`host/test/bench/fixture.py`) and the RP2350 (Raspberry Pi Pico 2) HIL fixture over USB CDC. This protocol is versioned independently of the DriveLink wire protocol and carries **no backward compatibility**: the host refuses any fixture whose reported `proto_ver != 4`.
+Binary control and bulk-stream protocol between the host PC
+(`host/test/bench/fixture.py`) and the RP2350 (Raspberry Pi Pico 2) HIL fixture over
+USB CDC (multi_controller/D-160). The codec is `fixture/common/`.
 
-v4 (M10b, multi_controller/D-160) adds H723 measured signal capture (`GP4` `h723_pwm`, `GP5` `h723_dir`, `GP11` `h723_servo`, `GP27` `h723_pwm_b` on `pio2` SM0..3, `ReadOnly`, `chan_mask` bits `4..7`), H723 quadrature output (`GP14` `h723_enc_a`, `GP15` `h723_enc_b` on `pio1`), capability bit `8` `CAP_H723_SIGNALS`, channel roles `20..25`, `target_id u8` (`0` = S3, `2` = H723) on `QUAD_START` and `QUAD_GLITCH`, and `kMaxQuadEdgeHz = 1,000,000`. Mixed capture banks (`(chan_mask & 0x0F) && (chan_mask & 0xF0)`) return `ERR_BAD_ARG`. A v3 host refuses a v4 fixture and the reverse, so reflash the fixture and update the host together.
+- It is versioned independently of the DriveLink wire protocol and carries **no
+  backward compatibility**: the host refuses any fixture whose reported
+  `proto_ver != 4`. Reflash the fixture and update the host together.
+- `target_id` selects the board a request acts on: `0` = S3 main, `1` = S3 aux (reset
+  lines only), `2` = WeAct H723.
 
 ## 1. USB Identity
 
@@ -18,7 +24,9 @@ v4 (M10b, multi_controller/D-160) adds H723 measured signal capture (`GP4` `h723
 
 Every packet on the USB CDC byte stream is **COBS-encoded** and terminated by a single `0x00` delimiter byte.
 
-- **Delimiter & resync:** Receivers split incoming bytes on `0x00`. Empty frames (zero bytes before `0x00`) are silently ignored; senders may emit a leading `0x00` on connect to flush stale partial data.
+- **Delimiter & resync:** Receivers split incoming bytes on `0x00`. Empty frames (zero
+  bytes before `0x00`) are silently ignored; senders may emit a leading `0x00` on connect
+  to flush stale partial data.
 - **Decoded frame layout:**
 
 ```
@@ -28,10 +36,15 @@ Every packet on the USB CDC byte stream is **COBS-encoded** and terminated by a 
    u8            u16 LE      u8         raw bytes            u16 LE
 ```
 
-- **Maximum decoded frame size:** `4 (header) + 512 (payload) + 2 (CRC) = 518` bytes (`521` bytes max COBS-encoded + `1` byte delimiter = `522` bytes).
-- **CRC-16/CCITT-FALSE:** polynomial `0x1021`, initial value `0xFFFF`, no input/output reflection, no final XOR (check value for `"123456789"` is `0x29B1`, matching `protocol/crc.hpp`). Computed over `msg_type | seq | flags | payload`.
-- **Sequence number (`seq`):** host-chosen `u16` echoed verbatim in the matching control response (`req | 0x40`). Bulk frames use a monotonic fixture sequence counter.
-- **Flags (`flags`):** `0x00` in v4. A control request with reserved bits set returns `ERR_BAD_ARG`.
+- **Maximum decoded frame size:** `4 (header) + 512 (payload) + 2 (CRC) = 518` bytes
+  (`521` bytes max COBS-encoded + `1` byte delimiter = `522` bytes).
+- **CRC-16/CCITT-FALSE:** polynomial `0x1021`, initial value `0xFFFF`, no input/output
+  reflection, no final XOR (check value for `"123456789"` is `0x29B1`, matching
+  `protocol/crc.hpp`). Computed over `msg_type | seq | flags | payload`.
+- **Sequence number (`seq`):** host-chosen `u16` echoed verbatim in the matching control
+  response (`req | 0x40`). Bulk frames use a monotonic fixture sequence counter.
+- **Flags (`flags`):** `0x00` in v4. A control request with reserved bits set returns
+  `ERR_BAD_ARG`.
 
 ## 3. Message Type Ranges
 
@@ -39,7 +52,7 @@ Every packet on the USB CDC byte stream is **COBS-encoded** and terminated by a 
 |---|---|---|---|
 | `0x01–0x3F` | Control Request | Host → Fixture | One request produces one response (`msg_type \| 0x40`) with matching `seq` |
 | `0x40–0x7F` | Control Response | Fixture → Host | First payload byte is always `status u8` |
-| `0x80–0xBF` | Bulk Stream | Fixture → Host | Unsolicited data streams (`0x81` edge timestamps, `0x82` Phase E bus tap); host demuxes by `msg_type` without blocking control replies |
+| `0x80–0xBF` | Bulk Stream | Fixture → Host | Unsolicited data streams (`0x81` edge timestamps, `0x82` reserved for a bus tap, not sent); host demuxes by `msg_type` without blocking control replies |
 | `0xC0–0xFE` | Async Event | Fixture → Host | Reserved |
 
 ## 4. Status Codes
@@ -56,16 +69,27 @@ Every packet on the USB CDC byte stream is **COBS-encoded** and terminated by a 
 
 ## 5. Firmware-Enforced Pin Safety Policy & Teardown
 
-The fixture enforces pin safety inside RP2350 firmware (`fixture/common/pin_policy.hpp`) so no host bug can contend with DriveLink outputs or drive reset pins high:
+The fixture enforces pin safety inside RP2350 firmware
+([`pin_policy.hpp`](../common/include/drivelink/fixture/pin_policy.hpp)) so no host bug can
+contend with DriveLink outputs or drive reset pins high:
 
 | Pico 2 GPIOs | Policy | Allowed Operations |
 |---|---|---|
 | `GP6, GP7, GP8` (`pwm`, `dir`, `servo`), `GP4, GP5, GP11, GP27` (`h723_pwm/dir/servo/pwm_b`), `GP2, GP3` (`loop_rx0/1`), `GP26` (`h723_led`) | `ReadOnly` | `CAPTURE_*`, `GPIO_READ`, `GPIO_CONFIG(INPUT_*)`. `GPIO_CONFIG(OUTPUT)` / `GPIO_WRITE` always returns `ERR_BAD_ARG`. |
 | `GP18, GP19, GP20, GP21` (`main_en/boot`, `aux_en/boot`), `GP22` (`h723_nrst`) | `ResetOnly` | Open-drain `RESET_TARGET` only. All `GPIO_*`, `CAPTURE_*`, `QUAD_*` ops return `ERR_BAD_ARG`. |
 | `GP9, GP10` (`enc_a/b`), `GP14, GP15` (`h723_enc_a/b`), `GP0, GP1` (`loop_tx0/1`), `GP28` | `ReadWrite` | `GPIO_*` when idle; `GP9/10` and `GP14/15` also serve `QUAD_*`. Conflicting active ownership returns `ERR_BUSY`. |
-| `GP12, 13, 16, 17, 25` & unmapped GPIOs | `Reserved` | Output operations return `ERR_BAD_ARG`. |
+| `GP12, 13, 16, 17, 25` & unmapped GPIOs | `Reserved` | None. All `GPIO_*` ops return `ERR_BAD_ARG`. |
 
-On USB reset, unmount, suspend, CDC DTR drop (`!dtr`), or before `REBOOT_TO_BOOTSEL`, firmware runs `safeReleaseAllOutputs()`: stops quadrature and capture PIO/DMA, returns `GP9`, `GP10`, `GP14`, `GP15`, and all driven GPIOs to Hi-Z `GPIO_IN` (pulls disabled), and releases all open-drain reset lines. Command dispatch requires a live CDC session, and a session change cancels in-flight stimulus and discards queued requests.
+**Teardown.** On USB reset, unmount, suspend, CDC DTR drop (`!dtr`), or before
+`REBOOT_TO_BOOTSEL`, firmware runs `safeReleaseAllOutputs()`:
+
+- stops quadrature and capture PIO/DMA;
+- returns `GP9`, `GP10`, `GP14`, `GP15`, and all driven GPIOs to Hi-Z `GPIO_IN` (pulls
+  disabled);
+- releases all open-drain reset lines.
+
+Command dispatch requires a live CDC session, and a session change cancels in-flight
+stimulus and discards queued requests.
 
 ## 6. Control Messages (v4)
 
@@ -102,7 +126,8 @@ All multi-byte integers are **little-endian**.
 
 ### 6.2 `RESET_TARGET` (`0x02` / `0x42`)
 
-Drives target `EN` (or `NRST`) and `BOOT` (`GPIO0`) strictly **open-drain** (low or Hi-Z input). A released line has the pad input buffer off.
+Drives target `EN` (or `NRST`) and `BOOT` (`GPIO0`) strictly **open-drain** (low or Hi-Z
+input). A released line has the pad input buffer off.
 
 - **Request (`0x02`, 6 bytes):**
   - `target_id u8`: `0` = S3 main (`GP18` EN, `GP19` BOOT), `1` = S3 aux (`GP20` EN, `GP21` BOOT), `2` = WeAct H723 (`GP22` NRST, no BOOT line); `3+` reserved (`ERR_BAD_ARG`). Target `2` accepts `RELEASE`, `PULSE_RESET` and `HOLD_RESET`; `ENTER_BOOTLOADER` returns `ERR_BAD_ARG` with nothing driven (BOOT0 is active-high and stays manual).
@@ -113,16 +138,40 @@ Drives target `EN` (or `NRST`) and `BOOT` (`GPIO0`) strictly **open-drain** (low
 
 ### 6.3 `SELF_QUAL` (`0x03` / `0x43`)
 
-Runs the fixture's internal self-qualification loop across `GP0 → GP2` and `GP1 → GP3` (`330 Ω` resistors) using the **production `pio0` capture engine and `pio1` quadrature generator**:
-- **PWM checks (4 points on `GP0 → GP2`):** `1 kHz @ 50%`, `20 kHz @ 25%`, `100 kHz @ 75%`, and `50 Hz / 1500 µs` (`7.5%` duty, servo point).
-- **`10 ms` `clk_sys` check:** drives a `10,000 µs` (`time_us_64()`) pulse on `GP0` and measures `pio0` capture ticks on `GP2`. Because `kCaptureCyclesPerTick = 5`, `capture_tick_hz = 150 MHz / 5 = 30.0 MHz`, yielding `expected = (capture_tick_hz * 10,000) / 1,000,000 = 300,000` ticks (`±0.5%`).
-- **`GP0` handoff guard:** explicitly disables PWM slice 0, releases `GP0` to `GPIO_FUNC_SIO` input, verifies slice disabled + `GP0` SIO input + `GP2` quiescent for `200 µs`, and records `handoff_ok` before quadrature begins.
-- **Quadrature checks (2 rates on `GP0/1 → GP2/3`):** `1 kHz` forward (`+1`) and `50 kHz` reverse (`-1`).
-- **Stated resolution & tolerances:**
-  - Capture tick resolution: `1 / 30 MHz = 33.33 ns` (`5` `sys_clk` cycles/tick). The PIO can go 10 cycles between input samples while handling an edge, so a synchronized pulse must exceed `66.7 ns` for phase-independent detection. Harness electrical filtering and input synchronization also affect the minimum observable pulse.
-  - PWM period: `±0.5%` (or `±2` ticks, whichever is larger); duty: `±1.0%` (`10,000 ppm`); servo `50 Hz / 1500 µs` high pulse additionally bounded to `±0.5 µs` (`±15` ticks).
-  - Quadrature out resolution: `1 / 150 MHz = 6.67 ns`; rate `±1.0%` (`±4` cycle ticks), exact direction, A/B phase `90° ± 15°`, `quad_tx_underruns == 0`.
-  - **Note:** Because intra-Pico checks share the Pico 2's 12 MHz crystal, the internal checks cover the exercised PIO/DMA paths, settings and the capture-clock to timer ratio. The host compares the timer against `time.monotonic()`. C2b adds an independent S3 comparison at the tested PWM and servo settings.
+Runs the fixture's internal self-qualification loop across `GP0 → GP2` and `GP1 → GP3`
+(`330 Ω` resistors) using the **production `pio0` capture engine and `pio1` quadrature
+generator**:
+
+- **PWM checks (4 points on `GP0 → GP2`):** `1 kHz @ 50%`, `20 kHz @ 25%`,
+  `100 kHz @ 75%`, and `50 Hz / 1500 µs` (`7.5%` duty, servo point).
+- **`10 ms` `clk_sys` check:** drives a `10,000 µs` (`time_us_64()`) pulse on `GP0` and
+  measures `pio0` capture ticks on `GP2`. Because `kCaptureCyclesPerTick = 5`,
+  `capture_tick_hz = 150 MHz / 5 = 30.0 MHz`, yielding
+  `expected = (capture_tick_hz * 10,000) / 1,000,000 = 300,000` ticks (`±0.5%`).
+- **`GP0` handoff guard:** explicitly disables PWM slice 0, releases `GP0` to
+  `GPIO_FUNC_SIO` input, verifies slice disabled + `GP0` SIO input + `GP2` quiescent for
+  `200 µs`, and records `handoff_ok` before quadrature begins.
+- **Quadrature checks (2 rates on `GP0/1 → GP2/3`):** `1 kHz` forward (`+1`) and `50 kHz`
+  reverse (`-1`).
+
+Stated resolution and tolerances:
+
+| Quantity | Resolution or limit |
+|---|---|
+| Capture tick | `1 / 30 MHz = 33.33 ns` (`5` `sys_clk` cycles/tick) |
+| PWM period | `±0.5%` (or `±2` ticks, whichever is larger) |
+| PWM duty | `±1.0%` (`10,000 ppm`); servo `50 Hz / 1500 µs` high pulse additionally bounded to `±0.5 µs` (`±15` ticks) |
+| Quadrature out | `1 / 150 MHz = 6.67 ns`; rate `±1.0%` (`±4` cycle ticks), exact direction, A/B phase `90° ± 15°`, `quad_tx_underruns == 0` |
+
+- **Shortest pulse:** the PIO can go 10 cycles between input samples while handling an
+  edge, so a synchronized pulse must exceed `66.7 ns` for phase-independent detection.
+  Harness electrical filtering and input synchronization also affect the minimum
+  observable pulse.
+- **What the checks don't prove:** they share the Pico 2's 12 MHz crystal, so they cover
+  the exercised PIO/DMA paths, settings and the capture-clock to timer ratio, not the
+  crystal. The host compares the timer against `time.monotonic()`, and the measured S3
+  suites compare the tested PWM and servo settings with the S3's independent clock.
+
 - **Response (`0x43`):**
   - `status u8` (`0 = OK` if `overall_pass == 1`, `6 = ERR_QUAL_FAILED` otherwise; body is always populated)
   - `overall_pass u8` (`1` or `0`)
@@ -179,32 +228,57 @@ Runs the fixture's internal self-qualification loop across `GP0 → GP2` and `GP
 ### 6.11 `QUAD_STATUS` (`0x0B` / `0x4B`)
 
 - **Request (`0x0B`):** empty (`0` bytes).
-- **Response (`0x4B`, 18 bytes):** `status u8 | active u8 | edges_emitted u64 | glitches_emitted u32 | tx_underrun_count u32`. Live counts are lower bounds until the shifter is stopped. Finite output holds its last state after completion until `QUAD_STOP` or session teardown. A TX underrun stops the waveform and releases the pad output enables.
+- **Response (`0x4B`, 18 bytes):** `status u8 | active u8 | edges_emitted u64 | glitches_emitted u32 | tx_underrun_count u32`.
+- Live counts are lower bounds until the shifter is stopped.
+- Finite output holds its last state after completion until `QUAD_STOP` or session
+  teardown.
+- A TX underrun stops the waveform and releases the pad output enables.
 
 ### 6.12 `QUAD_GLITCH` (`0x0C` / `0x4C`)
 
-Injects stationary bounce pulses on the selected target pair (`GP9`/`GP10` for `target_id = 0`, `GP14`/`GP15` for `target_id = 2`) while quadrature streaming is idle (`ERR_BUSY` if streaming). Returns the pair to Hi-Z `GPIO_IN` when finished (`QUAD_STOP` not required).
+Injects stationary bounce pulses on the selected target pair (`GP9`/`GP10` for
+`target_id = 0`, `GP14`/`GP15` for `target_id = 2`) while quadrature streaming is idle
+(`ERR_BUSY` if streaming). Returns the pair to Hi-Z `GPIO_IN` when finished (`QUAD_STOP`
+not required).
 
 - **Request (`0x0C`, 12 bytes):** `chan_mask u8` (`1..3`) `| width_ns u32` (`20..50000`) `| gap_ns u32` (`100..10000000`) `| count u16` (`1..10000`) `| target_id u8` (`0` or `2`).
 - **Response (`0x4C`, 11 bytes):** `status u8 | actual_width_ns u32 | emitted u16 | tx_underrun_count u32`.
 
 ### 6.13 `CAPTURE_START` (`0x0D` / `0x4D`)
 
-Starts selected capture SMs simultaneously (`pio_enable_sm_mask_in_sync()`) on either `pio0` (S3 bank, bits `0..3`) or `pio2` (H723 bank, bits `4..7`). Their first input sample establishes `initial_levels`. The uptime reading brackets SM enable at microsecond resolution. Use edge ticks for relative timing and account for that alignment uncertainty when correlating against host or target time. The fixture expires captures at 70 s, below a single 31-bit epoch at 30 MHz. Stop within that time to retrieve results.
+Starts selected capture SMs simultaneously (`pio_enable_sm_mask_in_sync()`) on one bank:
 
-- **Request (`0x0D`, 2 bytes):** `chan_mask u8` (bits `0..3` on `pio0`: `0`=`GP6 pwm`, `1`=`GP7 dir`, `2`=`GP8 servo`, `3`=`GP2 loop_rx0`; bits `4..7` on `pio2`: `4`=`GP4 h723_pwm`, `5`=`GP5 h723_dir`, `6`=`GP11 h723_servo`, `7`=`GP27 h723_pwm_b`; nonzero single bank only — mixing `0x0F` and `0xF0` returns `ERR_BAD_ARG`) `| flags u8` (bit `0`=`stream_bulk_edges`).
+| `chan_mask` bits | PIO | Channels |
+|---|---|---|
+| `0..3` | `pio0` (S3) | `0` = `GP6 pwm`, `1` = `GP7 dir`, `2` = `GP8 servo`, `3` = `GP2 loop_rx0` |
+| `4..7` | `pio2` (H723) | `4` = `GP4 h723_pwm`, `5` = `GP5 h723_dir`, `6` = `GP11 h723_servo`, `7` = `GP27 h723_pwm_b` |
+
+- Their first input sample establishes `initial_levels`.
+- The uptime reading brackets SM enable at microsecond resolution. Use edge ticks for
+  relative timing and account for that alignment uncertainty when correlating against
+  host or target time.
+- The fixture expires captures at 70 s, below a single 31-bit epoch at 30 MHz. Stop
+  within that time to retrieve results.
+
+- **Request (`0x0D`, 2 bytes):** `chan_mask u8` (nonzero, one bank only: mixing `0x0F` and `0xF0` returns `ERR_BAD_ARG`) `| flags u8` (bit `0`=`stream_bulk_edges`).
 - **Response (`0x4D`, 11 bytes):** `status u8 | active_mask u8 | start_uptime_us u64 | initial_levels u8` (bit `c` = initial GPIO level of channel `c`, matching `chan_mask` bit positions).
 
 ### 6.14 `CAPTURE_STOP` (`0x0E` / `0x4E`)
 
-Stops active capture SMs on the selected PIO (`pio0` or `pio2`), drains their RX FIFOs, retires DMA, and returns capture pins to `GPIO_IN` before sending final bulk markers and summaries. The host requires a final packet (`flags |= 1`) for every streamed channel. A stop that cannot queue a final marker returns `ERR_BUSY` when the session still allows a reply.
+Stops active capture SMs on the selected PIO (`pio0` or `pio2`), drains their RX FIFOs,
+retires DMA, and returns capture pins to `GPIO_IN` before sending final bulk markers and
+summaries. The host requires a final packet (`flags |= 1`) for every streamed channel. A
+stop that cannot queue a final marker returns `ERR_BUSY` when the session still allows a
+reply.
 
 - **Request (`0x0E`):** empty (`0` bytes).
 - **Response (`0x4E`):** `status u8 | stop_uptime_us u64 | count u8 | ChannelSummary[count]` (`47` bytes each).
 
 ### 6.15 `CAPTURE_READ` (`0x0F` / `0x4F`)
 
-Snapshots active capture summaries without stopping capture. Resetting a summary preserves the current level and timestamp epoch and begins new pulse/period pairing at the next rise.
+Snapshots active capture summaries without stopping capture. Resetting a summary preserves
+the current level and timestamp epoch and begins new pulse/period pairing at the next
+rise.
 
 - **Request (`0x0F`, 2 bytes):** `chan_mask u8 | reset_summary u8` (`0` or `1`).
 - **Response (`0x4F`):** `status u8 | uptime_us u64 | count u8 | ChannelSummary[count]` (`47` bytes each).
