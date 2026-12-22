@@ -6,7 +6,7 @@
  * the board's hwcaps table. A cell shows a letter for every use that isn't "free", so the
  * colour never carries the meaning alone.
  */
-import DiagramCanvas from './DiagramCanvas.astro';
+import MapFigure from './MapFigure.astro';
 
 export interface Props {
   /** The diagram's ID prefix. */
@@ -54,39 +54,32 @@ const place = (index: number) => ({
 });
 ---
 
-<figure class="dl-diagram not-content">
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${WIDTH} ${height}`} fill="none" role="img" aria-labelledby={`${prefix}-title`} aria-describedby={`${prefix}-desc`}>
-    <title id={`${prefix}-title`}>{title}</title>
-    <desc id={`${prefix}-desc`}>{desc}</desc>
-    <DiagramCanvas prefix={prefix} arrows={[]} width={WIDTH} height={height} />
-    <text x={EDGE} y="24" fill="var(--dg-text)" font-size="12" font-weight="700">{heading}</text>
+<MapFigure prefix={prefix} title={title} desc={desc} width={WIDTH} height={height}>
+  <text x={EDGE} y="24" fill="var(--dg-text)" font-size="12" font-weight="700">{heading}</text>
 
-    {cells.map(({ pin, use, label }, index) => {
-      const { x, y } = place(index);
-      const { mark, colour } = USES[use];
-      return (
-        <g>
-          <rect x={x} y={y} width={cellWidth} height={STEP - 4} rx="4" fill={`var(--dg-${colour}-bg)`} stroke={`var(--dg-${colour}-stroke)`} stroke-width="1" />
-          <text x={x + 6} y={y + 14.5} class="dg-mono" fill="var(--dg-text)" font-size="9.5" font-weight="700">{pin}</text>
-          {label && <text x={x + 6 + pin.length * 5.8 + 5} y={y + 14.5} class="dg-mono" fill={`var(--dg-${colour}-text)`} font-size="8">{label}</text>}
-          {mark && <text x={x + cellWidth - 6} y={y + 14.5} text-anchor="end" class="dg-mono" fill={`var(--dg-${colour}-text)`} font-size="9.5" font-weight="700">{mark}</text>}
-        </g>
-      );
-    })}
+  {cells.map(({ pin, use, label }, index) => {
+    const { x, y } = place(index);
+    const { mark, colour } = USES[use];
+    return (
+      <g>
+        <rect x={x} y={y} width={cellWidth} height={STEP - 4} rx="4" fill={`var(--dg-${colour}-bg)`} stroke={`var(--dg-${colour}-stroke)`} stroke-width="1" />
+        <text x={x + 6} y={y + 14.5} class="dg-mono" fill="var(--dg-text)" font-size="9.5" font-weight="700">{pin}</text>
+        {label && <text x={x + 6 + pin.length * 5.8 + 5} y={y + 14.5} class="dg-mono" fill={`var(--dg-${colour}-text)`} font-size="8">{label}</text>}
+        {mark && <text x={x + cellWidth - 6} y={y + 14.5} text-anchor="end" class="dg-mono" fill={`var(--dg-${colour}-text)`} font-size="9.5" font-weight="700">{mark}</text>}
+      </g>
+    );
+  })}
 
-    {used.map(([, { mark, colour, legend }], index) => {
-      const x = EDGE + (index % 2) * (WIDTH / 2 - EDGE);
-      const y = legendTop + Math.floor(index / 2) * 20;
-      return (
-        <g>
-          <rect x={x} y={y} width="20" height="14" rx="3" fill={`var(--dg-${colour}-bg)`} stroke={`var(--dg-${colour}-stroke)`} stroke-width="1" />
-          <text x={x + 10} y={y + 10.5} text-anchor="middle" class="dg-mono" fill={`var(--dg-${colour}-text)`} font-size="9.5" font-weight="700">{mark}</text>
-          <text x={x + 28} y={y + 11} fill="var(--dg-text)" font-size="10.5">{legend}</text>
-        </g>
-      );
-    })}
-  </svg>
-  <figcaption class="dl-diagram__caption">
-    <span><strong>{title}.</strong> <slot /></span>
-  </figcaption>
-</figure>
+  {used.map(([, { mark, colour, legend }], index) => {
+    const x = EDGE + (index % 2) * (WIDTH / 2 - EDGE);
+    const y = legendTop + Math.floor(index / 2) * 20;
+    return (
+      <g>
+        <rect x={x} y={y} width="20" height="14" rx="3" fill={`var(--dg-${colour}-bg)`} stroke={`var(--dg-${colour}-stroke)`} stroke-width="1" />
+        <text x={x + 10} y={y + 10.5} text-anchor="middle" class="dg-mono" fill={`var(--dg-${colour}-text)`} font-size="9.5" font-weight="700">{mark}</text>
+        <text x={x + 28} y={y + 11} fill="var(--dg-text)" font-size="10.5">{legend}</text>
+      </g>
+    );
+  })}
+  <Fragment slot="caption"><slot /></Fragment>
+</MapFigure>

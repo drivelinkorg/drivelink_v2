@@ -5,7 +5,7 @@
  * guide/tests/test_memory_maps.py checks the names, offsets and sizes against the build's own
  * tables. `lines` sets a region's height (1 or more text lines): the maps are not to scale.
  */
-import DiagramCanvas from './DiagramCanvas.astro';
+import MapFigure from './MapFigure.astro';
 
 export interface Props {
   /** The diagram's ID prefix. */
@@ -39,26 +39,19 @@ const columns = memories.map(({ heading, regions }, column) => {
 const height = Math.max(...columns.map((column) => column.bottom)) + 10;
 ---
 
-<figure class="dl-diagram not-content">
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${WIDTH} ${height}`} fill="none" role="img" aria-labelledby={`${prefix}-title`} aria-describedby={`${prefix}-desc`}>
-    <title id={`${prefix}-title`}>{title}</title>
-    <desc id={`${prefix}-desc`}>{desc}</desc>
-    <DiagramCanvas prefix={prefix} arrows={[]} width={WIDTH} height={height} />
-    {columns.map((column) => (
-      <g>
-        <text x={column.x} y="23" fill="var(--dg-text)" font-size="12" font-weight="700">{column.heading}</text>
-        {column.regions.map((region) => (
-          <g>
-            <rect x={column.x} y={region.y} width={width} height={region.height} rx="4" fill={`var(--dg-${region.colour}-bg)`} stroke={`var(--dg-${region.colour}-stroke)`} stroke-width="1" />
-            <text x={column.x + 8} y={region.y + 16} class="dg-mono" fill="var(--dg-text)" font-size="10" font-weight="700">{region.name}</text>
-            <text x={column.x + width - 8} y={region.y + 16} text-anchor="end" class="dg-mono" fill={`var(--dg-${region.colour}-text)`} font-size="10" font-weight="700">{region.size}</text>
-            <text x={column.x + 8} y={region.y + 30} fill="var(--dg-text)" font-size="10">{region.text}</text>
-          </g>
-        ))}
-      </g>
-    ))}
-  </svg>
-  <figcaption class="dl-diagram__caption">
-    <span><strong>{title}.</strong> <slot /></span>
-  </figcaption>
-</figure>
+<MapFigure prefix={prefix} title={title} desc={desc} width={WIDTH} height={height}>
+  {columns.map((column) => (
+    <g>
+      <text x={column.x} y="23" fill="var(--dg-text)" font-size="12" font-weight="700">{column.heading}</text>
+      {column.regions.map((region) => (
+        <g>
+          <rect x={column.x} y={region.y} width={width} height={region.height} rx="4" fill={`var(--dg-${region.colour}-bg)`} stroke={`var(--dg-${region.colour}-stroke)`} stroke-width="1" />
+          <text x={column.x + 8} y={region.y + 16} class="dg-mono" fill="var(--dg-text)" font-size="10" font-weight="700">{region.name}</text>
+          <text x={column.x + width - 8} y={region.y + 16} text-anchor="end" class="dg-mono" fill={`var(--dg-${region.colour}-text)`} font-size="10" font-weight="700">{region.size}</text>
+          <text x={column.x + 8} y={region.y + 30} fill="var(--dg-text)" font-size="10">{region.text}</text>
+        </g>
+      ))}
+    </g>
+  ))}
+  <Fragment slot="caption"><slot /></Fragment>
+</MapFigure>
