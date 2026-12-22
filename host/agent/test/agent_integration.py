@@ -2040,19 +2040,8 @@ def scenario_9_device_clean_after_agent(ctx):
     return f'after the agent stopped (exit {code}) vdev base has no configured group and is disarmed'
 
 
-SCENARIOS = [scenario_1_agent_devices, scenario_2_access, scenario_3_same_as_direct, scenario_4_lease_required,
-             scenario_5_groups, scenario_6_status_events, scenario_7_offline_and_back,
-             scenario_8_client_sees_device_loss, scenario_10_hello_edge_cases, scenario_11_disarm_paths,
-             scenario_12_lease_rule_raw, scenario_13_unmapped_groups, scenario_14_device_reboot,
-             scenario_15_closing_events, scenario_16_slow_client,
-             scenario_A_take_and_arm, scenario_B_take_preempts, scenario_C_holder_disconnect, scenario_D_release,
-             scenario_E_exclusive_ops_cli, scenario_F_client_list, scenario_G_history_on_connect, scenario_H_clock,
-             scenario_I_per_device, scenario_J_lobby_ops, scenario_K_device_connection_cap,
-             scenario_L_discovery_lan, scenario_M_discovery_quiet, scenario_N_browse_usage,
-             scenario_O_no_devices, scenario_P_pending_setting, scenario_Q_group_limits, scenario_R_link_trial_pty,
-             scenario_S_aux_layout, scenario_T_shutdown_is_concurrent, scenario_U_liveness,
-             scenario_V_device_id_moves, scenario_W_abandoned_list, scenario_X_token_flag_over_missing_file,
-             scenario_9_device_clean_after_agent]
+# In the order they are defined: later ones build on earlier ones, and 9 stops the agent.
+SCENARIOS = [value for name, value in list(globals().items()) if name.startswith('scenario_')]
 
 
 def main():

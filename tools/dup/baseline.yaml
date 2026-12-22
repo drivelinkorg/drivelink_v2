@@ -7782,8 +7782,8 @@ groups:
       - {file: host/test/bench/tests/test_fixture.py, lines: [6, 34]}
     keys:
       - {key: "99e9fff92ce36809", places: [0, 1]}
-    category: coincidental
-    reason: "Two import lists; each file imports what it needs."
+    category: existing
+    reason: ""
   - kind: renamed
     tokens: 63
     places:
