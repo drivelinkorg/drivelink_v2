@@ -48,6 +48,7 @@ void LocalConnection::setPage(const QString &page) {
     m_command.releaseHeld();
     // The Layout live group follows the page; Monitor re-reads the slots.
     if(page==QLatin1String("monitor")) {m_monitorListStale=true;}
+    if(page==QLatin1String("auxControllers")) {readAuxStatus();}
     syncLive();syncMonitor();
 }
 

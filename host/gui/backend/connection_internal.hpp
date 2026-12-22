@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <mutex>
+#include <thread>
 
 namespace drivelink::gui {
 struct GuiDispatch {
@@ -33,6 +34,12 @@ inline void post(const std::shared_ptr<GuiDispatch> &queue,Task task) {
         } delivery{queue};
         ++queue->running;task();
     },Qt::QueuedConnection);
+}
+// An update's progress callback: whether to go on. Tests and screenshots hold
+// it once `percent` reaches `pause` (-1: never), until it is released or stopped.
+template<class Stopped> bool updateGoesOn(const std::atomic<int> &pause,int percent,Stopped stopped) {
+    while(pause.load()>=0 && percent>=pause.load() && !stopped()) {std::this_thread::sleep_for(std::chrono::milliseconds(20));}
+    return !stopped();
 }
 struct Owned {
     CommandPlan plan;uint8_t epoch;uint64_t generation;

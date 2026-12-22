@@ -19,7 +19,8 @@ workflows.
 |---|---|---|---|
 | Shell, direct connection, Device and faults | [Shell](app/Shell.qml), [Connect](app/ConnectPage.qml), [Device](app/DevicePage.qml), [device settings card](app/DeviceSettingsCard.qml), [faults drawer](app/FaultsDrawer.qml), [popover](app/Popover.qml), [callout](app/Callout.qml) | [Connection](backend/connection.cpp), [device models](backend/device_models.cpp), [safety keys](backend/safety_keys.cpp) | `gui-backend` |
 | Agent connection and lease | [Agent tab](app/AgentTab.qml), [remote cards](app/RemoteCards.qml), [lease dialogs](app/LeaseDialogs.qml) | [Remote connection](backend/connection_remote.cpp), [remote state](backend/remote_model.cpp) | `gui-remote` |
-| Firmware update | [OTA dialog](app/OtaDialog.qml) | [OTA connection](backend/connection_ota.cpp), [OTA model](backend/ota_model.cpp) | `gui-backend` |
+| Firmware update | [OTA dialog](app/OtaDialog.qml), on the [shared update dialog](app/UpdateDialog.qml) | [OTA connection](backend/connection_ota.cpp), [OTA model](backend/ota_model.cpp) | `gui-backend` |
+| Aux controllers and their updates | [Aux page](app/AuxControllersPage.qml), [update dialog](app/AuxUpdateDialog.qml) | [Aux update connection](backend/connection_aux_update.cpp), [aux update model](backend/aux_update_model.cpp) | `gui-aux-update` |
 | Layout, live values and actions | [Layout](app/LayoutPage.qml), [layout dialogs](app/LayoutDialogs.qml), [action row](app/ActionRow.qml) | [Layout operations](backend/connection_layout.cpp), [live operations](backend/connection_live.cpp) | `gui-backend`, QML layout tests |
 | Pin and unit planning | [Hardware dialog](app/LayoutHardwareDialog.qml) | [Planning operations](backend/connection_hardware.cpp), [planning model](backend/layout_hardware.cpp) | `gui-backend` |
 | Monitoring and manual command | [Monitor](app/MonitorPage.qml), [command control](style/DLCommandControl.qml), [plot area](app/PlotArea.qml) | [Monitor connection](backend/connection_monitor.cpp), [command planning](backend/command_model.cpp), [plot rendering](app/plot_item.cpp) | `gui-monitor` |
@@ -50,6 +51,9 @@ Monitor estimates incoming serial load ([budget model](backend/monitor_model.cpp
 - `controllingMotion` covers this GUI's ARM in flight or active control. A
   remote observer can leave while the lease holder keeps driving. Unsaved
   configuration stays on the device until it reboots.
+- A running [aux update](#aux-controller-updates) is aborted before the link
+  closes. The aux is left in its bootloader, with its old firmware, or
+  starting the new one if that was already written.
 - The status bar shows Disconnecting… during teardown and keeps DISARM available
   while there is a link. Disconnect and window close wait for
   [plant identification](#plant-identification) to write the mode back.
@@ -151,6 +155,32 @@ These are `link.baud`, `link.tx_pin`, `link.rx_pin` and `link.transport`
 | `gui-remote` (Linux) | `deviceSettingsThroughAgent`, `linkTrialThroughAgent` |
 | QML layout tests | The row notes |
 | Screenshots | The `device-settings` scenario |
+
+## Aux controller updates
+
+The Aux page is shown while the running layout has an aux node: a type with a
+bus attachment in the [planning catalogue](../data/planning.json). The library's
+`auxUpdate()` runs the whole update and ABORTs it on a cancel or an error
+([aux-update.md](../../docs/protocol/aux-update.md)).
+
+- **STATUS** is read once per connection and boot, after an update ends, and
+  every 2 s while the page is shown, the state is unknown or an update that this
+  window doesn't run is active. After an ABORT it is read every 200 ms until the
+  device lets go. A failed read keeps an active update's block; with no state
+  read at all, reboots stay blocked.
+- **An active update**, this window's or not, blocks ARM, configuration changes,
+  reboots and the main controller's update, each with the reason.
+- **An unfinished update** this window didn't start is offered as Continue (only
+  the image with the same size and SHA-256) or Abort. Nothing continues or
+  aborts it by itself.
+- **After a failure or an abort** the dialog says whether the old firmware is
+  erased, and whether the device confirmed the abort. Try again sends the same
+  image, which goes on where it stopped. There is no Abort once the new firmware
+  is starting.
+- **Another version** installs only with the checkbox; ARM then stays blocked by
+  the device.
+- **An interrupted link** aborts nothing: after the reconnect the page shows the
+  unfinished update.
 
 ## Layout: pins and peripheral units
 
@@ -306,6 +336,9 @@ inject faults or provision a supplied device.
 | `unsaved`, `notice` | They rename (and reboot) the device: only a `tcp://` vdev endpoint |
 | `update` (the image choice) | `--image FILE` |
 | `update-writing`, `update-confirmed`, `update-rolledback` | `--image FILE`. They install firmware: only a `tcp://` vdev endpoint |
+| `aux-controllers` | The layout needs an aux controller |
+| `aux-update` (the image choice) | `--image FILE`, for the first aux |
+| `aux-update-writing`, `aux-update-failed` | `--image FILE`. They update the first aux: only a `tcp://` vdev endpoint |
 
 ### Remote screens
 
@@ -345,7 +378,9 @@ python host/gui/tests/scenarios.py --gui host/superbuild/build/windows-mingw/gui
 - It defaults to offscreen/software rendering, runs the backend checks when
   `--backend` is supplied, and renders four dimension-checked PNGs per scenario
   into separate folders.
-- It writes a non-executable vdev image for the firmware update scenarios.
+- It writes a non-executable vdev image for the firmware update scenarios, and
+  one for vdev's simulated aux for the aux ones. `aux-unfinished` renders
+  `aux-controllers` after a killed CLI left an update behind.
 - The Layout and Monitor scenarios first build a three-loop sample on vdev with
   `drivelink-cli` (next to vdev, or `--cli`), save and reboot it, and stage
   changes for the pending ones. `--only NAME...` picks some.

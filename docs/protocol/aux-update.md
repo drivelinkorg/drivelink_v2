@@ -78,6 +78,8 @@ is accepted.
 - **After that** its image is gone: it stays in its bootloader
   (`AuxInBootloader`, which blocks ARM) until an update completes. BEGIN with
   the same image goes on where it stopped.
+- **In Starting** the new app is already told to start, and does: ABORT only
+  ends the wait for its answer.
 
 STATUS stays active until the loop has let go, then reads Idle. ABORT of an
 update that already ended clears its STATUS.

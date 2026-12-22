@@ -308,6 +308,7 @@ AuxUpdateStatus auxUpdate(Client &client, au::NodeRef node, const AuxImage &imag
                 message += "; aborted: run the same update again to go on";
             } catch (const Error &) {
                 message += "; cleanup uncertain: reconnect and inspect aux-update-status";
+                e.outcome_unknown = true; // the device may still hold the update
             }
             e.setMessage(message);
         } else if (e.kind == ErrorKind::Timeout && e.op != 0U) {

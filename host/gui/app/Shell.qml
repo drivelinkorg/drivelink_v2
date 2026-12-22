@@ -21,7 +21,8 @@ Basic.ApplicationWindow {
     readonly property bool showConnectedPage: connection.ready || (connection.closing && connection.linked && !connection.loading)
     // The page under the status bar is blocked by a dialog or an overlay;
     // DISARM in the status bar stays live above every one of them.
-    readonly property bool overlayOpen: linkLostOverlay.visible || reconnectOverlay.visible || noticeOverlay.visible || otaDialog.visible
+    readonly property bool overlayOpen: linkLostOverlay.visible || reconnectOverlay.visible || noticeOverlay.visible || updateDialogOpen
+    readonly property bool updateDialogOpen: otaDialog.visible || auxUpdateDialog.visible
     readonly property bool modalOpen: dialog.visible || renameDialog.visible || resetDialog.visible || linkRebootDialog.visible || disconnectDialog.visible || layoutDialogs.anyOpen || layoutPage.panelDialogOpen || leaseDialogs.anyOpen || overlayOpen
     // Remote mode (H3b-1): the lease as the status bar and banners show it.
     readonly property var lease: connection.lease || ({})
@@ -41,9 +42,19 @@ Basic.ApplicationWindow {
     property alias dialog: dialog
     property alias scrim: scrim
     // The connection sets up the Layout live group only while Layout is shown.
-    // Page 4 is Settings (the nav rail's footer item), also before connecting.
-    readonly property var pageNames: ["device", "layout", "tune", "monitor", "settings"]
-    readonly property int settingsPage: 4
+    // The last page is Settings (the nav rail's footer item), also before connecting.
+    readonly property var pageNames: ["device", "layout", "tune", "monitor", "auxControllers", "settings"]
+    readonly property int auxPage: 4
+    readonly property int settingsPage: 5
+    // Shown only for a running layout with an aux controller.
+    readonly property bool hasAux: ((connection.auxControllers || {}).rows || []).length > 0
+    // Known only once the device is ready: a reboot into a layout without one leaves the page.
+    readonly property bool auxGone: connection.ready && !hasAux
+    onAuxGoneChanged: {
+        if (!auxGone) return
+        if (page === auxPage) page = 0
+        if (previousPage === auxPage) previousPage = 0
+    }
     property int previousPage: 0
     // Settings opens over the current page; its item, close button or another
     // page item leads back.
@@ -55,8 +66,18 @@ Basic.ApplicationWindow {
     Component.onCompleted: connection.setPage(pageNames[page])
     property alias toastCount: toasts.count
     property alias otaDialog: otaDialog
+    property alias auxUpdateDialog: auxUpdateDialog
     // Opens the firmware image picker (G3 "Choose image…").
+    readonly property bool imagePickerOpen: imagePicker.visible || auxImagePicker.visible
+    onImagePickerOpenChanged: connection.setImagePickerOpen(imagePickerOpen)
     function chooseFirmware() { if (connection.firmware.updateBlocked === "") imagePicker.open() }
+    // The same for the aux controller with this row key: a new update, or the unfinished one.
+    function chooseAuxImage(node) {
+        const card = connection.auxControllers
+        if (((card.unfinished || {}).key === node ? card.actionBlocked : card.updateBlocked) !== "") return
+        auxUpdateDialog.node = node
+        auxImagePicker.open()
+    }
 
     function requestReboot(saveFirst) {
         if ((connection.linkTrial || {}).staged === true) {
@@ -72,6 +93,7 @@ Basic.ApplicationWindow {
         dialog.reject(); renameDialog.reject(); resetDialog.reject(); linkRebootDialog.reject(); disconnectDialog.reject(); layoutDialogs.cancel(); leaseDialogs.closeAll()
         // Esc closes the image choice; a running update is never aborted by Esc.
         if (otaDialog.choosing) otaDialog.cancel()
+        if (auxUpdateDialog.choosing) auxUpdateDialog.cancel()
     }
     function notify(message, tone) {
         if (toasts.count >= 4) toasts.remove(0)
@@ -86,7 +108,7 @@ Basic.ApplicationWindow {
             if (quitting) shell.quitWhenDisconnected = true
             return
         }
-        if (!confirmed && connection.linked && (connection.controllingMotion || connection.unsaved)) {
+        if (!confirmed && connection.linked && (connection.controllingMotion || connection.unsaved || connection.auxUpdate.active === true)) {
             disconnectDialog.quitting = quitting
             disconnectDialog.open()
             return
@@ -150,6 +172,7 @@ Basic.ApplicationWindow {
         // observers see who drives, or that ARM needs the lease (G6).
         reason: shell.backend.closing ? qsTr("Disconnecting…")
               : shell.backend.ota.active === true ? qsTr("Firmware update · %1").arg(shell.backend.ota.phase)
+              : shell.backend.auxUpdate.active === true ? qsTr("Aux controller update · %1").arg(shell.backend.auxUpdate.stage)
               : shell.remote && !shell.lease.mine && shell.lease.holderId && shell.backend.armState === 1
                 ? qsTr("driven by %1").arg(shell.lease.holderName)
               : shell.remote && !shell.lease.mine && shell.backend.armState === 0 && shell.backend.ready
@@ -189,7 +212,8 @@ Basic.ApplicationWindow {
             footerEnabled: !connection.closing && !shell.modalOpen
             currentIndex: shell.page
             model: [{text: qsTr("Device"), icon: "cpu", objectName: "navDevice"}, {text: qsTr("Layout"), icon: "workflow", objectName: "navLayout"},
-                    {text: qsTr("Tune"), icon: "sliders-horizontal", objectName: "navTune"}, {text: qsTr("Monitor"), icon: "chart-line", objectName: "navMonitor"}]
+                    {text: qsTr("Tune"), icon: "sliders-horizontal", objectName: "navTune"}, {text: qsTr("Monitor"), icon: "chart-line", objectName: "navMonitor"},
+                    {text: qsTr("Aux"), icon: "network", objectName: "navAuxControllers", visible: shell.hasAux}]
             footerModel: [{text: qsTr("Settings"), icon: "settings", objectName: "navSettings"}]
             footerActions: DLReasonHover {
                 id: disconnectHover
@@ -323,6 +347,12 @@ Basic.ApplicationWindow {
                     backend: shell.backend
                     blocked: shell.modalOpen || shell.drawerOpen || shell.armPopoverOpen || shell.reviewOpen
                 }
+                AuxControllersPage {
+                    anchors.fill: parent
+                    visible: shell.page === shell.auxPage
+                    backend: shell.backend
+                    onUpdateRequested: function(node) { shell.chooseAuxImage(node) }
+                }
                 TunePage {
                     anchors.fill: parent
                     visible: shell.page === 2
@@ -419,7 +449,7 @@ Basic.ApplicationWindow {
             width: 560
             readonly property var trial: connection.linkTrial || ({})
             readonly property bool linkFailed: trial.notReachable === true
-            visible: connection.linkLost && !connection.linked && !connection.loading && !connection.reconnecting && !otaDialog.visible
+            visible: connection.linkLost && !connection.linked && !connection.loading && !connection.reconnecting && !shell.updateDialogOpen
             title: linkFailed ? qsTr("Device not reachable after link change") : qsTr("Link lost")
             Text {
                 width: parent.width; wrapMode: Text.Wrap
@@ -476,7 +506,7 @@ Basic.ApplicationWindow {
             width: 560
             readonly property var trial: connection.linkTrial || ({})
             readonly property bool linkWait: trial.waiting === true
-            visible: connection.reconnecting && !otaDialog.visible
+            visible: connection.reconnecting && !shell.updateDialogOpen
             title: linkWait
                 ? (trial.throughAgent ? qsTr("Reconnecting through agent (link trial)") : qsTr("Reconnecting (link trial)"))
                 : qsTr("Device is rebooting")
@@ -538,7 +568,7 @@ Basic.ApplicationWindow {
             anchors.centerIn: parent
             width: 560
             // After an update the dialog reports first; the notice follows it.
-            visible: connection.ready && connection.rebootNotice.visible === true && !otaDialog.visible
+            visible: connection.ready && connection.rebootNotice.visible === true && !shell.updateDialogOpen
             title: connection.rebootNotice.expected ? qsTr("Device rebooted") : qsTr("Device rebooted unexpectedly")
             InfoRow { label: qsTr("Requested"); value: connection.rebootNotice.cause || qsTr("No") }
             InfoRow { label: qsTr("Reset reason"); value: connection.rebootNotice.reason || "" }
@@ -565,11 +595,27 @@ Basic.ApplicationWindow {
             backend: shell.backend
             onChooseAnother: imagePicker.open()
         }
-        // Non-modal and offered only while disarmed: an update needs a
-        // disarmed device and blocks ARM, so DISARM stays the only live
-        // safety action and remains reachable in the status bar.
+        AuxUpdateDialog {
+            id: auxUpdateDialog
+            anchors.centerIn: parent
+            backend: shell.backend
+            onChooseAnother: auxImagePicker.open()
+        }
+        FileDialog {
+            id: auxImagePicker
+            objectName: "auxImagePicker"
+            title: qsTr("Choose an aux controller image")
+            fileMode: FileDialog.OpenFile
+            modality: Qt.NonModal
+            nameFilters: [qsTr("Aux controller application (*.bin)"), qsTr("All files (*)")]
+            onAccepted: auxUpdateDialog.choice = connection.inspectAuxImage(auxUpdateDialog.node, selectedFile.toString())
+        }
+        // Both pickers are non-modal and offered only while disarmed, and ARM is
+        // off while one is open (imagePickerOpen), so DISARM stays the only
+        // live safety action and remains reachable in the status bar.
         FileDialog {
             id: imagePicker
+            objectName: "imagePicker"
             title: qsTr("Choose a firmware image")
             fileMode: FileDialog.OpenFile
             modality: Qt.NonModal
@@ -682,11 +728,10 @@ Basic.ApplicationWindow {
             title: quitting ? qsTr("Quit DriveLink?") : qsTr("Disconnect from %1?").arg(targetName)
             acceptText: quitting ? qsTr("Quit") : qsTr("Disconnect")
             destructive: connection.controllingMotion
-            text: {
-                const warning = destructive ? controlWarning : quitting ? qsTr("Quitting disconnects %1.").arg(targetName) : ""
-                if (!connection.unsaved) return warning
-                return warning ? warning + "\n\n" + unsavedWarning : unsavedWarning
-            }
+            readonly property string auxWarning: qsTr("The running aux controller update is aborted first. An aux whose firmware is already erased waits in its bootloader; the same image goes on from there later.")
+            text: [destructive ? controlWarning : quitting ? qsTr("Quitting disconnects %1.").arg(targetName) : "",
+                   connection.auxUpdate.active === true ? auxWarning : "",
+                   connection.unsaved ? unsavedWarning : ""].filter(t => t.length > 0).join("\n\n")
             onAccepted: shell.requestDisconnect(quitting, true)
         }
     }
