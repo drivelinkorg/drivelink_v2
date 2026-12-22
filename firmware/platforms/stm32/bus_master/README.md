@@ -62,6 +62,8 @@ Negative errno codes, as in the other STM32 drivers:
   no cache maintenance is needed or made.
 - `queue()` and `poll()` never block or allocate: `queue()` copies the bytes
   into the slot's buffer and starts the DMA, and `poll()` reads the result.
+- `queue()` can limit one transfer's clock (a ROM recovery's); the next one runs
+  at the unit's own again.
 - Teardown gives outstanding transfers a single 20 ms elapsed deadline. It
   checks once per scheduler tick, so the final sleep can add up to one tick
   (10 ms on the H723), plus scheduling latency.
@@ -70,8 +72,9 @@ Negative errno codes, as in the other STM32 drivers:
 
 ## BOOT0
 
-`Boot0::holdLow()` drives the pin low as a push-pull output; `reset()` puts it
-back to analog. `kNoGpio` means no BOOT0 line.
+`Boot0::open()` drives the pin low as a push-pull output, `set()` raises or
+lowers it for a ROM recovery, and `reset()` puts it back to analog. `kNoGpio`
+means no BOOT0 line.
 
 ## Tests
 

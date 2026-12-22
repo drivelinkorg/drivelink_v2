@@ -39,7 +39,8 @@ public:
 
     // Copy into DMA storage and queue without waiting. A busy queue returns
     // false with no error. poll() is nonblocking and RX lives until requeue.
-    bool queue(size_t index, std::span<const uint8_t> tx, core_os::Err &error);
+    // `max_hz` limits the clock of this transfer; 0 is the unit's own.
+    bool queue(size_t index, std::span<const uint8_t> tx, core_os::Err &error, uint32_t max_hz = 0);
     SpiCompletion poll(size_t index);
 
 private:

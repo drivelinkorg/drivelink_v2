@@ -14,6 +14,8 @@ core_os::Err unavailablePortError();
 /// paused action only (the BNO055 adapter's settling waits).
 void sleepMs(uint32_t ms);
 
+/// The STM32 auxes' shared BOOT0 line (design §6.2): a push-pull output, low
+/// but during a ROM recovery. With no pin every call is a no-op.
 class Boot0 {
 public:
     Boot0() = default;
@@ -21,7 +23,10 @@ public:
     Boot0(const Boot0 &) = delete;
     Boot0 &operator=(const Boot0 &) = delete;
 
-    core_os::Err holdLow(uint8_t pin);
+    /// Drive `pin` low from now on.
+    core_os::Err open(uint8_t pin);
+    core_os::Err set(bool high);
+    /// Release the pin (high-Z).
     void reset();
 
 private:

@@ -49,6 +49,7 @@ struct BusFixture {
     {
         core_os::native::resetBootInfo();
         core_os::native::resetRecordedDiag();
+        fake_bus_master::boot0 = {};
         fake_bus_master::spi = {};
         fake_bus_master::i2c = {};
 
@@ -175,6 +176,149 @@ TEST_CASE("The SPI bus retains a pending exchange across node reattachment")
     CHECK(spi.closed_pending);
     CHECK(core_os::native::counterTotal(codes::bus_spi::kDriverErrors, 0) == 2);
     CHECK(core_os::native::counterTotal(codes::bus_spi::kDmaErrors, 0) == 3);
+}
+
+TEST_CASE("RomAccess: one node claims the bus once the others can be and are held in reset")
+{
+    using namespace fake_bus_master;
+    namespace d = defs::bus_spi;
+    {
+        BusFixture fixture(mod_bus::kSpiType, true,
+                           {{d::kUnit, 3}, {d::kSclk, 10}, {d::kMosi, 11}, {d::kMiso, 12}, {d::kCs0, 13},
+                            {d::kCs1, 14}, {d::kCs2, 15}, {d::kBoot0, 16}});
+        mod_bus::RomAccess *rom = fixture.bus->romAccess();
+        REQUIRE(rom != nullptr);
+        CHECK(rom->boot0Wired());
+        CHECK(boot0.pin == 16);
+        CHECK_FALSE(boot0.high);
+        CHECK(rom->simulatedChip() == nullptr);
+
+        CHECK_FALSE(rom->ready(0)); // nobody joined
+        rom->join(0, true);
+        CHECK(rom->ready(0));
+        rom->join(1, false);
+        CHECK_FALSE(rom->ready(0)); // node 1 can't be held
+        rom->join(1, true);
+        rom->join(2, true);
+        CHECK(rom->ready(0));
+
+        REQUIRE(rom->claim(0));
+        CHECK_FALSE(rom->claim(1));
+        CHECK_FALSE(rom->claimedByOther(0));
+        CHECK(rom->claimedByOther(1));
+        CHECK_FALSE(rom->othersHeld());
+        rom->held(1);
+        CHECK_FALSE(rom->othersHeld());
+        rom->held(2);
+        CHECK(rom->othersHeld());
+
+        REQUIRE(rom->setBoot0(true) == core_os::kOk);
+        CHECK(boot0.high);
+        rom->release();
+        CHECK_FALSE(boot0.high);
+        CHECK_FALSE(rom->claimedByOther(1));
+        REQUIRE(rom->claim(1));
+        CHECK_FALSE(rom->othersHeld()); // the last recovery's confirmations are gone
+        CHECK(rom->setBoot0(true) == core_os::kOk);
+    }
+    CHECK(boot0.pin == 0xFF); // released with its bus
+}
+
+TEST_CASE("The SPI bus runs ROM transfers of any length below the ROM's byte rate")
+{
+    using namespace fake_bus_master;
+    namespace d = defs::bus_spi;
+    uint32_t mode = 0;
+    SUBCASE("mode 0") {}
+    SUBCASE("another mode can't reach the ROM") { mode = 1; }
+    BusFixture fixture(mod_bus::kSpiType, true,
+                       {{d::kUnit, 3}, {d::kSclk, 10}, {d::kMosi, 11}, {d::kMiso, 12}, {d::kCs0, 13},
+                        {d::kBoot0, 16}, {d::kSpiMode, mode}});
+    auto &bus = *fixture.bus;
+    auto &rom = *bus.romAccess();
+    CHECK(rom.boot0Wired() == (mode == 0U));
+    REQUIRE(bus.attach(0));
+    rom.join(0, true);
+    constexpr std::array<uint8_t, 3> kFrame{0x5A, 0x02, 0xFD};
+    CHECK_FALSE(rom.startRom(kFrame, kFrame.size())); // not claimed
+    REQUIRE(bus.start(0, kRequest, kRequest.size()));
+    CHECK(spi.max_hz == 0);
+    REQUIRE(rom.claim(0));
+    CHECK_FALSE(rom.startRom(kFrame, kFrame.size())); // the aux's exchange is still under way
+    spi.ready = true;
+    CHECK(bus.poll(0).status == ExchangeStatus::Done);
+
+    CHECK_FALSE(rom.startRom(kFrame, 2));
+    REQUIRE(rom.startRom(kFrame, kFrame.size()));
+    CHECK(spi.max_hz == 400'000);
+    CHECK(std::ranges::equal(spi.tx, kFrame));
+    CHECK(rom.pollRom().status == ExchangeStatus::Pending);
+    CHECK_FALSE(rom.startRom(kFrame, kFrame.size()));
+    spi.ready = true;
+    const auto done = rom.pollRom();
+    CHECK(done.status == ExchangeStatus::Done);
+    CHECK(std::ranges::equal(done.rx, kSpiReply));
+    rom.release();
+    REQUIRE(bus.start(0, kRequest, kRequest.size()));
+    CHECK(spi.max_hz == 0); // back at the bus's clock
+}
+
+TEST_CASE("The I2C bus reaches the ROM at 0x39 with single writes and reads")
+{
+    using namespace fake_bus_master;
+    using enum I2cOperation;
+    namespace d = defs::bus_i2c;
+    uint32_t hz = 400'000;
+    SUBCASE("400 kHz") {}
+    SUBCASE("100 kHz") { hz = 100'000; }
+    BusFixture fixture(mod_bus::kI2cType, false,
+                       {{d::kUnit, 0}, {d::kSda, 4}, {d::kScl, 5}, {d::kBoot0, 16}, {d::kClockHz, hz}});
+    auto &bus = *fixture.bus;
+    auto &rom = *bus.romAccess();
+    CHECK(rom.romBlockBytes() == (hz == 400'000 ? 256U : 64U));
+    CHECK(i2c.calls == std::vector<I2cCall>{{Open}, {Add, 0x39}});
+    CHECK_FALSE(bus.attach(0x39));
+    REQUIRE(bus.attach(0x28));
+    REQUIRE(rom.claim(0x28));
+    i2c.writes.clear();
+
+    constexpr std::array<uint8_t, 2> kFrame{0x02, 0xFD};
+    CHECK_FALSE(rom.startRom(kFrame, 1)); // never a repeated start
+    CHECK_FALSE(rom.startRom({}, 0));
+    REQUIRE(rom.startRom(kFrame, 0));
+    CHECK(rom.pollRom().status == ExchangeStatus::Done);
+    CHECK(rom.pollRom().rx.empty());
+    REQUIRE(rom.startRom({}, 3));
+    CHECK(i2c.rx_len == 3);
+    CHECK(rom.pollRom().rx.size() == 3);
+    CHECK(i2c.writes == std::vector<std::vector<uint8_t>>{{0x02, 0xFD}, {}});
+
+    // A ROM that doesn't acknowledge is a failed transfer, not a bus fault.
+    i2c.calls.clear();
+    i2c.transfer_error = kAborted;
+    REQUIRE(rom.startRom({}, 1));
+    CHECK(rom.pollRom().status == ExchangeStatus::Failed);
+    fixture.tick(core_os::nowUs() + 1'000'000);
+    CHECK(i2c.calls.empty());
+
+    // After a driver error the bus reopens with the ROM's address too.
+    i2c.transfer_error = kDriverError;
+    REQUIRE(rom.startRom({}, 1));
+    fixture.tick(core_os::nowUs() + 2'000'000);
+    CHECK(i2c.calls ==
+          std::vector<I2cCall>{{Remove, 0x39}, {Remove, 0x28}, {Close}, {Open}, {Add, 0x28}, {Add, 0x39}});
+    i2c.transfer_error = core_os::kOk;
+    CHECK(rom.startRom({}, 1));
+    rom.release();
+}
+
+TEST_CASE("A bus without BOOT0 has no way into the ROM")
+{
+    I2cFixture fixture;
+    auto &rom = *fixture.bus->romAccess();
+    CHECK_FALSE(rom.boot0Wired());
+    REQUIRE(rom.claim(0x28));
+    CHECK_FALSE(rom.startRom({}, 1));
 }
 
 TEST_CASE("The I2C bus counts aborts and timeouts without reopening for absent replies")

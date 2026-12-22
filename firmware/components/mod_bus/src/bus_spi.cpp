@@ -20,7 +20,11 @@ constexpr uint32_t kStageCs = 3;
 constexpr uint32_t kStageBoot0 = 4;
 constexpr size_t kSlots = bus_master::SpiMaster::kSlots;
 
-class SpiBus final : public HardwareBus {
+/// The ROM bootloader needs 15 µs from one byte to the next (AN4286), so a
+/// continuous transfer runs below 533 kHz.
+constexpr uint32_t kRomClockHz = 400'000;
+
+class SpiBus final : public HardwareBus, public RomAccess {
 public:
     SpiBus() : HardwareBus(codes::kBusOverloaded, codes::kBusFault) {}
 
@@ -49,7 +53,7 @@ public:
             ctx.fail(kStagePins, bus_master::invalidPinError());
             return false;
         }
-        core_os::Err err = m_boot0.holdLow(m_boot0_pin);
+        core_os::Err err = m_boot0.open(m_boot0_pin);
         if (err != core_os::kOk) {
             ctx.fail(kStageBoot0, err);
             return false;
@@ -132,6 +136,49 @@ public:
         return result;
     }
 
+    // ---- RomAccess ----
+
+    RomAccess *romAccess() override { return this; }
+    bool boot0Wired() const override { return m_boot0_pin != core::defs::kNoGpio && m_mode == 0U; }
+    core_os::Err setBoot0(bool high) override { return m_boot0.set(high); }
+    size_t romBlockBytes() const override { return 256; }
+
+    bool startRom(std::span<const uint8_t> tx, size_t rx_len) override
+    {
+        const uint8_t node = claimant();
+        if (!claimed() || node >= m_attached.size() || !m_attached[node] ||
+            m_results[node].status == ExchangeStatus::Pending || m_rom.status == ExchangeStatus::Pending ||
+            tx.empty() || tx.size() != rx_len || rx_len > kMaxExchangeBytes) {
+            return false;
+        }
+        core_os::Err error = core_os::kOk;
+        if (!m_master.queue(node, tx, error, kRomClockHz)) {
+            if (error != core_os::kOk) {
+                driverError();
+            }
+            return false;
+        }
+        m_rom = {.status = ExchangeStatus::Pending, .rx = {}};
+        return true;
+    }
+
+    Exchange pollRom() override
+    {
+        if (m_rom.status == ExchangeStatus::Pending) {
+            const auto done = m_master.poll(claimant());
+            if (done.error != core_os::kOk) {
+                driverError();
+            }
+            if (!done.pending) {
+                m_rom = {done.error == core_os::kOk ? ExchangeStatus::Done : ExchangeStatus::Failed, done.rx};
+                if (done.error == core_os::kOk) {
+                    setFault(false);
+                }
+            }
+        }
+        return m_rom;
+    }
+
     uint32_t exchangeTimeUs(size_t tx, size_t rx) const override
     {
         return spiTimeUs(m_master.actualHz(), tx, rx);
@@ -155,6 +202,7 @@ private:
     }
 
     std::array<Exchange, kSlots> m_results{};
+    Exchange m_rom; ///< the claimant's last ROM transfer
     std::array<bool, kSlots> m_attached{};
     std::array<uint8_t, kSlots> m_cs{
         core::defs::kNoGpio, core::defs::kNoGpio, core::defs::kNoGpio, core::defs::kNoGpio};

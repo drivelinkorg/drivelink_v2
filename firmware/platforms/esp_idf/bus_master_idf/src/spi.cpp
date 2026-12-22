@@ -215,7 +215,7 @@ unsigned SpiMaster::close()
     return errors;
 }
 
-bool SpiMaster::queue(size_t index, std::span<const uint8_t> tx, core_os::Err &error)
+bool SpiMaster::queue(size_t index, std::span<const uint8_t> tx, core_os::Err &error, uint32_t max_hz)
 {
     Slot &slot = *m_slots[index];
     std::copy(tx.begin(), tx.end(), slot.tx.get());
@@ -223,6 +223,9 @@ bool SpiMaster::queue(size_t index, std::span<const uint8_t> tx, core_os::Err &e
     slot.trans.flags = SPI_TRANS_DMA_BUFFER_ALIGN_MANUAL;
     slot.trans.tx_buffer = slot.tx.get();
     slot.trans.rx_buffer = slot.rx.get();
+    // IDF keeps an overridden clock for the device's later transactions, so
+    // each one names its own. An unchanged clock costs only the comparison.
+    slot.trans.override_freq_hz = max_hz != 0U ? std::min(max_hz, m_clock_hz) : m_clock_hz;
     slot.trans.length = tx.size() * 8U;
     slot.trans.rxlength = tx.size() * 8U;
     slot.rx_len = static_cast<uint16_t>(tx.size());

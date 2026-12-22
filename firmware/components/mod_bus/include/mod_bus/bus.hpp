@@ -26,6 +26,7 @@
 #include <span>
 
 #include "drivelink/protocol/aux_link/transfer.hpp"
+#include "mod_bus/rom_access.hpp"
 
 #ifndef ESP_PLATFORM
 namespace drivelink::hwcaps {
@@ -119,6 +120,13 @@ public:
     /// sequence). Hardware I2C can use this to diagnose a failed recovery.
     /// No report for a transport failure or an ignored layout-switch reply.
     virtual void checkedReply(uint8_t, bool) {}
+
+    /// Recovery through the aux's ROM bootloader; null when the bus has none.
+    virtual RomAccess *romAccess() { return nullptr; }
+
+    /// The node drives its aux's NRST: a simulated bus holds or boots its aux.
+    /// On hardware the pin does it.
+    virtual void resetLine(uint8_t, bool) {}
 
 protected:
     ~Bus() = default;

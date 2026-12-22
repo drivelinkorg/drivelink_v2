@@ -5,9 +5,11 @@
 #include "bus_master/gpio.hpp"
 #include "bus_master/i2c.hpp"
 #include "bus_master/spi.hpp"
+#include "drivelink/protocol/defs.hpp"
 
 namespace fake_bus_master {
 
+Boot0State boot0;
 SpiState spi;
 I2cState i2c;
 
@@ -34,9 +36,29 @@ void sleepMs(uint32_t ms)
     }
 }
 const int64_t kI2cCallToRequestUs = 33;
-Boot0::~Boot0() = default;
-core_os::Err Boot0::holdLow(uint8_t) { return core_os::kOk; }
-void Boot0::reset() {}
+Boot0::~Boot0() { reset(); }
+core_os::Err Boot0::open(uint8_t pin)
+{
+    if (pin != drivelink::protocol::defs::kNoGpio) {
+        m_pin = pin;
+        boot0 = {pin, false};
+    }
+    return core_os::kOk;
+}
+core_os::Err Boot0::set(bool high)
+{
+    if (m_pin >= 0) {
+        boot0.high = high;
+    }
+    return core_os::kOk;
+}
+void Boot0::reset()
+{
+    if (m_pin >= 0) {
+        boot0 = {};
+        m_pin = -1;
+    }
+}
 
 struct SpiMaster::Slot {};
 
@@ -70,13 +92,15 @@ unsigned SpiMaster::close()
     return spi.close_errors;
 }
 
-bool SpiMaster::queue(size_t index, std::span<const uint8_t>, core_os::Err &error)
+bool SpiMaster::queue(size_t index, std::span<const uint8_t> tx, core_os::Err &error, uint32_t max_hz)
 {
     error = core_os::kOk;
     if (!m_slots.at(index) || spi.pending) {
         return false;
     }
     spi.pending = true;
+    spi.max_hz = max_hz;
+    spi.tx.assign(tx.begin(), tx.end());
     spi.ready = false;
     return true;
 }
@@ -153,6 +177,7 @@ core_os::Err I2cMaster::transfer(const Device &device, std::span<const uint8_t> 
         return kDriverError;
     }
     i2c.writes.emplace_back(tx.begin(), tx.end());
+    i2c.rx_len = rx.size();
     i2c.timeout_ms = timeout_ms;
     i2c.low_lines = i2c.low_after_transfer;
     if (i2c.transfer_error == core_os::kOk) {

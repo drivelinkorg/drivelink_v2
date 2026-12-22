@@ -108,8 +108,9 @@ public:
 
     /// Queue `len` bytes from the slot's TX buffer. False with `error` kOk
     /// when the slot is still queued or in the hardware; false with an error
-    /// for a bad slot or length.
-    bool queue(size_t index, size_t len, int32_t &error) noexcept;
+    /// for a bad slot, length or rate. This transfer's SCK is the fastest not
+    /// above `max_hz`, or the unit's own for 0.
+    bool queue(size_t index, size_t len, int32_t &error, uint32_t max_hz = 0) noexcept;
     /// Done once: a finished slot reports its RX bytes and `start_us` and
     /// goes back to idle. RX stays valid until the slot is queued again.
     Completion poll(size_t index) noexcept;
@@ -139,6 +140,8 @@ private:
         int64_t start_us = 0;
         uint8_t cs_pin = 0;
         uint8_t mode = 0;
+        uint8_t mbr = 0;   ///< the queued transfer's divider
+        uint32_t hz = 0;   ///< and its SCK
         volatile State state = State::Unused;
     };
 
