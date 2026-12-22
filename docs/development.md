@@ -1012,14 +1012,15 @@ on any mismatch.
 
 **To release:**
 
-1. On the bench PC, `python tools/hil.py release-check <commit>` must pass before
-   the tag: a nightly of that commit green on both the r8-xip and the generic S3
-   image. No workflow checks this.
-2. Run `python tools/release.py <VERSION>` (or the VS Code task
-   `Release version`) on `main`. It updates `VERSION` and the five `package.xml`
-   files, runs `gen` (`--validate` picks another set), commits, tags, and after a
-   confirmation pushes `main` and the tag. By hand: edit those files, merge, then
+1. Run `python tools/release.py <VERSION>` (or the VS Code task
+   `Release version`) on `main`. After a confirmation it updates `VERSION` and the
+   five `package.xml` files, runs `gen` (`--validate` picks another set), commits,
+   tags, and pushes `main` and the tag. Or by hand: edit those files, merge, then
    push tag `v<VERSION>` on that commit.
+2. Before the tag, `python tools/hil.py release-check <commit>` on the bench PC
+   must pass: a nightly of that commit green on both the r8-xip and the generic
+   S3 image. No workflow checks this, nor does `release.py`, which commits and
+   tags in one go: `--no-push` leaves both local until the check passes.
 3. CI runs every job on the tag. When the jobs its `release` job waits for pass,
    that job checks the tag against `VERSION` and that every package carries the
    plain version, and publishes a GitHub Release with:
