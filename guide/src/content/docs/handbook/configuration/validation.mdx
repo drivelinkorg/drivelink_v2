@@ -100,7 +100,7 @@ A higher limit counts as soon as it is in the pending copy. You can raise the nu
 
 ### At boot
 
-At boot nobody is there to correct a mistake, so the device does what it can. The entries that pass are started. The others stay visible in the layout with their reason, and the device reports `core.LayoutInvalid` and refuses to arm. A module can also pass every check and still fail to start, for example when its sensor doesn't answer.
+At boot nobody is there to correct a mistake, so the device does what it can. The entries that pass are started. The others stay visible in the layout with their reason, and the device reports `core.LayoutInvalid` and [refuses to arm](/drivelink_v2/handbook/safety/safety-model/). A module can also pass every check and still fail to start, for example when its sensor doesn't answer.
 
 ### On the host
 
@@ -160,5 +160,6 @@ The pins of an aux controller are the exception. The device checks only that a u
 
 - [Changing settings on a running device](/drivelink_v2/handbook/firmware/configuration-changes/)
 - [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
+- [Troubleshooting by symptom](/drivelink_v2/handbook/safety/troubleshooting/)
 - [Modules and loops](/drivelink_v2/handbook/firmware/modules-and-loops/)
 - In the Guide: [Configure from a file](/drivelink_v2/pc/config/)

@@ -78,7 +78,7 @@ The time depends on what has changed:
 
 A host must confirm from the new side. After a change from USB to UART, that is the host at the UART.
 
-During a trial the device refuses to arm, to start a firmware update and to change the link again. When the time is up, it disarms, reports `core.LinkReverted` and restarts half a second later.
+During a trial the device [refuses to arm](/drivelink_v2/handbook/safety/safety-model/), to start a firmware update and to change the link again. When the time is up, it disarms, reports `core.LinkReverted` and restarts half a second later.
 
 ### Confirming
 
@@ -90,7 +90,7 @@ A host first compares the identity of the device. Otherwise it might confirm the
 
 A saved trial isn't started in two cases, and stays for a later boot:
 
-- in [safe mode](/drivelink_v2/handbook/firmware/startup/), where the device should come up in a way that is known to work
+- in [safe mode](/drivelink_v2/handbook/safety/safe-mode/), where the device should come up in a way that is known to work
 - while new firmware [waits for its own confirmation](/drivelink_v2/handbook/firmware/firmware-updates/), so that only one thing is on trial at a time
 
 ### Which link the device opens
@@ -166,5 +166,6 @@ On the virtual device over TCP a trial runs like on a board, but the connection 
 
 - [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)
 - [Start-up](/drivelink_v2/handbook/firmware/startup/)
+- [State machines](/drivelink_v2/handbook/safety/state-machines/)
 - [STM32H723](/drivelink_v2/handbook/platforms/stm32h723/)
 - In the Guide: [Device settings](/drivelink_v2/pc/settings/)
