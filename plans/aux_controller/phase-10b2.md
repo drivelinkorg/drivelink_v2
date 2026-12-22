@@ -47,7 +47,7 @@ Commit at the end of each step (`aux_controller 10b2: <what>`).
 1. **Model.** `aux_update_model.*`: the image choice, the running and ended
    dialog and the card's rows, pure. Tests: every state and error, the version
    and SHA-256 checks, continue against another image.
-2. **Connection.** `connection_aux.cpp`: STATUS reads, run, continue, abort,
+2. **Connection.** `connection_aux_update.cpp`: STATUS reads, run, continue, abort,
    blocking, close. Tests on vdev: a full update; refusals; abort and try
    again; an unfinished update continued and aborted; disconnect mid-way.
 3. **QML.** A shared `UpdateDialog.qml` base with the frame, headline, steps,

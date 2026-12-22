@@ -172,6 +172,7 @@ LocalConnection::LocalConnection(QObject *parent):Connection(parent),
         if(m_pollTick%2==0) {pollLive();}
         // Live countdown tick for an active link trial or a link-trial wait.
         if(m_pollTick%5==0 && (linkTrialActive() || m_linkExpectation.has_value())) {emit changed();}
+        pollAuxStatus();
         if(m_agent && m_context) {
             pollAgentEvents();
             // The client list has no event: read it every 2 s while Device shows it.
@@ -214,7 +215,7 @@ QString LocalConnection::reason() const {
 }
 bool LocalConnection::armEnabled() const {
     return ready() && (!m_agent || m_lease.mine()) && m_groupsReady && !m_setupPending && !m_arming && !m_armPending && !m_disarmPending && !m_waitingDisarm && !m_expectReboot &&
-        !(m_ota && m_ota->active()) && !linkTrialActive() &&
+        !(m_ota && m_ota->active()) && auxHold().isEmpty() && !linkTrialActive() &&
         (!m_observingArmed || m_explicitDisarmAcknowledged) &&
         !safeMode() && m_snapshot->status && armState()==0 && !(m_snapshot->status->flags&2) &&
         !(m_snapshot->status->flags&4);
@@ -226,6 +227,7 @@ QString LocalConnection::armBlockedReason() const {
     if(linkTrialActive()) {return tr("Serial link is on trial: confirm it or wait for it to revert");}
     if(m_expectReboot) {return tr("The device is rebooting");}
     if(m_ota && m_ota->active()) {return tr("A firmware update is in progress");}
+    if(const auto why=auxHold();!why.isEmpty()) {return why;}
     if(m_observingArmed && !m_explicitDisarmAcknowledged) {return tr("Press DISARM before taking command ownership");}
     if(m_arming || m_armPending || m_disarmPending || m_waitingDisarm) {return tr("Waiting for arm/disarm confirmation");}
     if(!m_groupsReady) {return m_blocked.isEmpty()?tr("Preparing command keepalives"):m_blocked;}
@@ -256,7 +258,9 @@ void LocalConnection::open(const QString &endpoint,int baud,int lastBaud) {
     if(!m_reconnecting && !m_afterLoss) {
         clearRebootExpectation();clearLinkTrialState();m_previous.reset();m_notice.clear();m_staleSubs.clear();
         if(m_ota && m_ota->terminal()) {m_ota.reset();}
+        if(!auxJobActive()) {m_auxJob.reset();}
     }
+    m_auxStatus.reset();m_auxStatusPending=false;m_auxStatusFailed=false;m_auxAborting.invalidate();
     ++m_connectionSerial;m_otaStatus.reset();m_otaStatusPending=false;m_otaStatusFailed=false;
     auto c=std::make_shared<Context>();m_context=c;m_endpoint=endpoint.trimmed();
     m_requestedBaud=baud;
@@ -513,7 +517,7 @@ void LocalConnection::refresh(const std::shared_ptr<Context> &c,bool metadataEve
          (m_agent && !m_lease.mine()));
     if(ready() && m_snapshot->status && !safeMode() && !m_subsPending && commandsSettled &&
        (!m_subsAttempted || m_subsGeneration!=m_snapshot->generation)) {setupLoopStats();}
-    otaRefresh();
+    otaRefresh();auxRefresh();
     rebuildLayout(metadata);
     if(m_agent && metadata) {rebuildHistory();}
     // Monitor follows complete metadata only: a reload in progress never prunes its plots.
@@ -897,7 +901,7 @@ void LocalConnection::disarm() {
             if(self->m_disarmAgain) {self->m_disarmAgain=false;self->disarm();return;}
             if(!result) {if(self->m_closing) {self->finishClose();}return;}
             if(self->m_closing) {
-                if(c->ownsAny() || self->m_setupPending || self->m_armPending || self->m_subsPending || self->m_livePending || self->m_monitorPending) {self->clearAndClose();}
+                if(c->ownsAny() || self->auxJobActive() || self->m_setupPending || self->m_armPending || self->m_subsPending || self->m_livePending || self->m_monitorPending) {self->clearAndClose();}
                 else {self->finishClose();}
             }
             else {self->refresh(c);}
@@ -932,13 +936,16 @@ void LocalConnection::disconnectDevice() {
         m_agent.reset();m_lease.clear();m_clients.clear();m_agentHistory.clear();m_historyEntries.clear();
         emit changed();emit disconnected();return;
     }
-    m_closing=true;m_closeElapsed.start();emit changed();
+    m_closing=true;m_closeElapsed.start();
+    // A running aux update is aborted first: clearAndClose() waits behind it.
+    abortAuxUpdate();
+    emit changed();
     // An observer may have explicitly requested DISARM while opening. Await
     // that admitted request; closing must not turn it into a silent cancel.
     if(m_disarmPending) {return;}
     if((!m_agent || m_lease.mine()) && (m_context->owns() || m_setupPending || m_armPending)) {disarm();}
     // Loop statistics are released without a DISARM: they command nothing.
-    else if(m_context->ownsAny() || m_subsPending || m_livePending || m_monitorPending) {clearAndClose();}
+    else if(m_context->ownsAny() || auxJobActive() || m_subsPending || m_livePending || m_monitorPending) {clearAndClose();}
     else {finishClose();}
 }
 void LocalConnection::retry() {
@@ -1080,7 +1087,8 @@ void LocalConnection::finishClose(bool lost) {
     } else if(c && !m_reconnecting) {
         otaInterrupted(tr("The connection closed."));
     }
-    m_otaStatusPending=false;
+    auxInterrupted(m_linkLost || m_reconnecting?tr("The link was lost."):tr("The connection closed."));
+    m_otaStatusPending=false;m_auxStatusPending=false;
     if(unsentDisarm) {report(Error(ErrorKind::Cancelled,"DISARM could not be sent before the connection closed"));}
     if(unconfirmedDisarm) {
         Error error(ErrorKind::Connection,"Connection closed before DISARM was confirmed");
@@ -1225,6 +1233,7 @@ QVariantList LocalConnection::armChecks() const {
     if(linkTrialActive()) {
         checks<<check(tr("No serial link trial active"),"fail",tr("Confirm the serial link on the Device page, or wait for it to revert"));
     }
+    if(const auto why=auxHold();!why.isEmpty()) {checks<<check(tr("No aux controller update active"),"fail",why);}
     if(m_agent) {
         checks<<check(tr("This window holds the control lease"),m_lease.mine()?"pass":"fail",
                       m_lease.mine()?QString():tr("Take the lease on the Device page (Clients and lease)"));
@@ -1234,11 +1243,15 @@ QVariantList LocalConnection::armChecks() const {
     checks<<check(tr("Command keepalives are ready"),m_groupsReady?"pass":(m_blocked.isEmpty()?"pending":"fail"),m_blocked);
     return checks;
 }
-QString LocalConnection::commonBlock() const {
+QString LocalConnection::deviceBusy() const {
     if(!ready()) {return tr("Wait for the device to finish loading");}
     if(m_ota && m_ota->active()) {return tr("A firmware update is in progress");}
     if(!m_configAction.isEmpty()) {return tr("Wait for the current configuration action to finish");}
     return {};
+}
+QString LocalConnection::commonBlock() const {
+    const auto why=deviceBusy();
+    return why.isEmpty()?auxHold():why;
 }
 QVariantMap LocalConnection::actionBlocked() const {
     // Plant identification writes its mode back itself: no SAVE (it would

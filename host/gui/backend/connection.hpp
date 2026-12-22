@@ -7,6 +7,7 @@
 #include "models.hpp"
 #include "monitor_view.hpp"
 #include "ota_model.hpp"
+#include "aux_update_model.hpp"
 #include "remote_model.hpp"
 #include "tune_view.hpp"
 #include <drivelink/buffers.hpp>
@@ -63,6 +64,10 @@ class Connection : public QObject {
     // The firmware update dialog (empty when closed) and the Firmware card.
     Q_PROPERTY(QVariantMap ota READ ota NOTIFY changed)
     Q_PROPERTY(QVariantMap firmware READ firmware NOTIFY changed)
+    // The aux controller update dialog (auxUpdateView; empty when closed; also
+    // retryBlocked) and the Aux controllers page's card (auxCardView).
+    Q_PROPERTY(QVariantMap auxUpdate READ auxUpdate NOTIFY changed)
+    Q_PROPERTY(QVariantMap auxControllers READ auxControllers NOTIFY changed)
     Q_PROPERTY(QAbstractItemModel* instances READ instances CONSTANT)
     Q_PROPERTY(QAbstractItemModel* loops READ loops CONSTANT)
     Q_PROPERTY(QAbstractItemModel* faults READ faults CONSTANT)
@@ -164,6 +169,8 @@ public:
     virtual QVariantList recentDevices() const=0;
     virtual QVariantMap ota() const=0;
     virtual QVariantMap firmware() const=0;
+    virtual QVariantMap auxUpdate() const=0;
+    virtual QVariantMap auxControllers() const=0;
     virtual QAbstractItemModel *instances()=0;
     virtual QAbstractItemModel *loops()=0;
     virtual QAbstractItemModel *faults()=0;
@@ -287,6 +294,18 @@ public:
     Q_INVOKABLE virtual void confirmFirmware()=0;
     Q_INVOKABLE virtual void rollBackFirmware()=0;
     Q_INVOKABLE virtual void abortPreparedUpdate()=0;
+    // Aux controller update. inspectAuxImage takes the aux's row key and a path
+    // or file:// URL and returns auxImageView, or {ok: false, problem}; the
+    // image becomes the one startAuxUpdate writes to that aux. An unfinished
+    // update on the device goes on only with its own image.
+    Q_INVOKABLE virtual QVariantMap inspectAuxImage(const QString &key,const QString &fileOrUrl)=0;
+    Q_INVOKABLE virtual void startAuxUpdate(bool allowMismatch=false)=0;
+    Q_INVOKABLE virtual void abortAuxUpdate()=0;
+    Q_INVOKABLE virtual void closeAuxUpdate()=0;
+    // The ended update again, with the same image.
+    Q_INVOKABLE virtual void retryAuxUpdate()=0;
+    // ABORTs the unfinished update another host left on the device.
+    Q_INVOKABLE virtual void discardAuxUpdate()=0;
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
     // A custom panel's small UTF-8 text files (calibration files): a path or
     // a file:// URL, at most kPanelFileBytes. {ok, text} or {ok: false, error}.
@@ -356,6 +375,8 @@ public:
     QVariantList recentDevices() const override {return m_recent.list();}
     QVariantMap ota() const override;
     QVariantMap firmware() const override;
+    QVariantMap auxUpdate() const override;
+    QVariantMap auxControllers() const override;
     QAbstractItemModel *instances() override {return &m_instances;}
     QAbstractItemModel *loops() override {return &m_loops;}
     QAbstractItemModel *faults() override {return &m_faults;}
@@ -475,6 +496,15 @@ public:
     void confirmFirmware() override;
     void rollBackFirmware() override;
     void abortPreparedUpdate() override;
+    QVariantMap inspectAuxImage(const QString &key,const QString &fileOrUrl) override;
+    void startAuxUpdate(bool allowMismatch=false) override;
+    void abortAuxUpdate() override;
+    void closeAuxUpdate() override;
+    void retryAuxUpdate() override;
+    void discardAuxUpdate() override;
+    std::optional<AuxUpdateStatus> auxUpdateStatus() const {return m_auxStatus;}
+    // Tests and screenshots: hold an aux update once it has written `percent`.
+    void setAuxUpdatePauseAt(int percent) {m_auxPause->store(percent);}
     // Why an update cannot start now (empty when it can).
     QString updateBlocked() const;
     std::optional<OtaStatus> otaStatus() const {return m_otaStatus;}
@@ -571,6 +601,38 @@ private:
     void otaStop(OtaJob::Phase phase,const QString &message);
     void otaInterrupted(const QString &why);
     QString firmwareActionBlocked() const;
+    // Why an operation that needs the device for itself is refused now, given
+    // the caller's common block (an update of either kind).
+    QString soleUseBlocked(const QString &common) const;
+    // Aux controller update (connection_aux_update.cpp).
+    std::optional<AuxUpdateJob> m_auxJob;
+    std::shared_ptr<const AuxImage> m_auxImage;
+    QString m_auxFile;
+    InstanceKey m_auxNode{};
+    // The device's last update, per connection and boot; none until it is read.
+    std::optional<AuxUpdateStatus> m_auxStatus;
+    uint64_t m_auxStatusSerial=0,m_auxStatusGeneration=0,m_auxRun=0;
+    bool m_auxStatusPending=false,m_auxStatusFailed=false;
+    // An ABORT was sent: STATUS stays active until the loop lets go.
+    QElapsedTimer m_auxAborting;
+    std::shared_ptr<std::atomic<bool>> m_auxCancel=std::make_shared<std::atomic<bool>>(false);
+    std::shared_ptr<std::atomic<int>> m_auxPause=std::make_shared<std::atomic<int>>(-1);
+    std::vector<InstanceKey> auxNodeKeys() const;
+    void readAuxStatus();
+    void auxRefresh();
+    void pollAuxStatus();
+    void auxInterrupted(const QString &why);
+    void runAuxUpdate(AuxUpdateJob job);
+    bool auxJobActive() const {return m_auxJob && m_auxJob->active();}
+    // An active update this window doesn't run.
+    bool auxUnfinished() const;
+    // Why an active aux update, ours or not, blocks everything else.
+    QString auxHold() const;
+    QString auxActionBlocked() const;
+    // Why an update of `node` with this image can't start; no image: with any.
+    QString auxUpdateBlocked(InstanceKey node,const AuxImage *image) const;
+    // commonBlock() without the aux update.
+    QString deviceBusy() const;
     // Confirm and Roll back: reports why not and returns false when no
     // unconfirmed build may be chosen now; false without a report while an
     // update is active.
