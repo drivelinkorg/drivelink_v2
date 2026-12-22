@@ -1,0 +1,84 @@
+---
+// The generated settings reference: device parameters, Kconfig options and image options.
+import generated from '../data/generated.json';
+import { sourceUrl } from '../scripts/handbook';
+import { settingRows } from '../scripts/settings-rows';
+import FilterBar from './FilterBar.astro';
+
+export interface Props {
+  /** Only these module types, or 'kconfig' and 'image'. Default: everything. */
+  groups?: string[];
+  /** Only the settings with these names. */
+  names?: string[];
+  /** Show the filters. Default: on for the whole table, off for an excerpt. */
+  filter?: boolean;
+  id?: string;
+}
+
+const { groups, names, id = 'settings', filter = !groups && !names } = Astro.props;
+const all = settingRows(generated.settings);
+const unknown = [
+  ...(groups ?? []).filter((group) => !all.some((row) => row.group === group)),
+  ...(names ?? []).filter((name) => !all.some((row) => row.name === name)),
+];
+if (unknown.length > 0) throw new Error(`<SettingsTable>: no setting or module type ${unknown.join(', ')}`);
+const rows = all.filter((row) => (!groups || groups.includes(row.group)) && (!names || names.includes(row.name)));
+
+const targetNames = new Map([
+  ...generated.platforms.targets.map((target): [string, string] => [target.id, target.name]),
+  ['esp32s3-aux', 'ESP32-S3 aux controller'],
+]);
+const release = generated.releaseMode ? generated.version : undefined;
+const layers = [
+  { value: 'runtime', label: 'Runtime' },
+  { value: 'boot', label: 'Boot' },
+  { value: 'build', label: 'Build' },
+];
+const groupLabel = (group: string) => ({ kconfig: 'Kconfig options', image: 'Image options' })[group] ?? group;
+const label = (layer: string) => layers.find((entry) => entry.value === layer)?.label ?? layer;
+---
+
+{filter && (
+  <FilterBar
+    for={id}
+    search="Search"
+    filters={[
+      { key: 'layer', label: 'Applies at', options: layers },
+      { key: 'targets', label: 'Platform', options: [...targetNames].map(([value, name]) => ({ value, label: name })) },
+      { key: 'group', label: 'Module type', options: [...new Set(rows.map((row) => row.group))].map((value) => ({ value, label: groupLabel(value) })) },
+    ]}
+  />
+)}
+<div id={id} class:list={['dl-data-table', filter && 'dl-data-table--wide']} data-pagefind-weight="0.3">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Setting</th>
+        <th scope="col">Belongs to</th>
+        <th scope="col">Applies at</th>
+        <th scope="col">Range or values</th>
+        <th scope="col">Default</th>
+        <th scope="col">Platforms</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((row) => (
+        <tr data-row data-layer={row.layer} data-targets={row.targets.join(' ')} data-group={row.group}>
+          <td>
+            <a href={sourceUrl(generated.projectUrl, row.source.path, release) + (row.source.line ? `#L${row.source.line}` : '')}><code>{row.name}</code></a>
+            {row.description && <span class="dl-data-table__note">{row.description}</span>}
+            {row.flags.includes('locked_while_armed') && <span class="dl-data-table__note">Locked while armed.</span>}
+          </td>
+          <td>{row.owner}</td>
+          <td>{label(row.layer)}</td>
+          <td>
+            {row.range || '—'}
+            {row.type && <span class="dl-data-table__note">{row.type}</span>}
+          </td>
+          <td>{row.default || '—'}</td>
+          <td>{row.targets.map((target) => targetNames.get(target) ?? target).join(', ')}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>

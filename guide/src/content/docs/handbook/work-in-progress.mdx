@@ -1,0 +1,25 @@
+---
+title: Work in progress
+description: The initiatives DriveLink is working on, with their open phases.
+kind: reference
+sources:
+  - plans/aux_controller/status.md
+  - plans/code_duplication/status.md
+  - plans/handbook/status.md
+  - plans/hil_automation/status.md
+  - plans/imu_i2c/status.md
+  - tools/phases.py
+---
+
+import WorkInProgress from '../../../components/WorkInProgress.astro';
+
+Larger work is split into initiatives, and each initiative into phases that are finished one at a time. This page lists the phases that are still open. It is generated from the project's status tables when the site is built, so a phase finished since then may still show here.
+
+- **In progress**: someone is working on it.
+- **Planned**: agreed, but not started.
+- **Paused**: waiting for something, such as hardware.
+- **Waits for**: the phases that must be finished first.
+
+The rest of the handbook describes only what already works. Nothing here is a promise or has a date.
+
+<WorkInProgress />

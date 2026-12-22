@@ -165,6 +165,8 @@ session.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e5.md](phase-e5.md).
+
 **Notes from earlier phases:**
 - E2: `generated.json` has two sections from `tools/decisions.py`, written
   by `tools/guide.py prepare`. `decisions`: one entry per log
@@ -327,6 +329,20 @@ glossary.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Notes from earlier phases:**
+- E5, for every content phase (E7a–E8): the writing rules, page templates
+  and component list are in
+  [the handbook's CLAUDE.md](../../guide/src/content/docs/handbook/CLAUDE.md),
+  with one example page per kind. Register each page in the Handbook groups
+  of `guide/astro.config.mjs`, update the landing page (its "being written"
+  note included) and raise the page count in `guide/tests/test_build.py`.
+- E5: Mermaid lays a flowchart out without regard to subgraph titles: an
+  edge label can cover one. Check every diagram in the built page, in both
+  themes. A sequence `Note` doesn't widen for its text; span it over more
+  participants.
+- E5: the glossary is a starter with the terms of the example pages. Add
+  the terms each page uses.
+
 ---
 
 ## E7b — Handbook: firmware (guide)
@@ -419,7 +435,7 @@ checked against the agent docs and the code, never inferred.
 
 ## E8 — Handbook: decisions (guide)
 
-**Scope:** the decision index page and 20–30 decision pages (design §7),
+**Scope:** 20–30 decision pages (design §7; the index page came with E5),
 the list agreed in the plan.
 
 **Size:** about 2500–3500 lines.
@@ -438,6 +454,10 @@ the list agreed in the plan.
   whole only when the sentence starts with it; a named part ("*Timer
   superseded by ...*") or "in part" makes it partial (multi_controller has
   ten partial rows, none whole). Decision pages cite rows by qualified ID.
+- E5: the decision index page exists (`handbook/decisions/`). A row's anchor
+  is its ID with `/` as `-`: `/drivelink_v2/handbook/decisions/#imu_i2c-D-3`.
+  `decisions/two-documentation-systems.mdx` is the example page. What is
+  left is the 20–30 decision pages.
 
 ---
 

@@ -1,0 +1,116 @@
+---
+title: Saved configuration
+description: How a DriveLink device keeps its layout, settings and name across a reboot, and what it does when they can't be read.
+kind: subsystem
+sources:
+  - firmware/components/core/src/persistence.cpp
+  - firmware/components/core/src/config_blob.cpp
+  - firmware/components/core/src/core.cpp
+  - firmware/components/core/include/core/persistence.hpp
+  - firmware/components/core_os/include/core_os/kv_store.hpp
+  - firmware/components/core/README.md
+  - docs/protocol/core.md
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+A device keeps its configuration in its own flash memory: the layout, every saved setting and the device name. It does so to start by itself, with no computer attached, exactly as you left it. Changes live in memory until a host sends SAVE, and a save either takes effect as a whole or not at all.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: The path of a saved setting
+  accDescr: A host sends changes and SAVE to the configuration task in the core. The core keeps running values and a pending copy in memory. SAVE writes them to the key-value store in flash. At the next boot the core loads them back.
+  host[Host] -->|changes, SAVE| config[Configuration task]
+  subgraph core [Core]
+    config --> running[Running values]
+    config --> pending[Pending copy]
+  end
+  running -->|SAVE| store[(Key-value store)]
+  pending -->|SAVE| store
+  store -->|boot| core
+```
+
+One task in the core handles every configuration command, so two hosts can't change the configuration at the same moment. The control loops never read or write the flash.
+
+## How it works
+
+### Three sets of values
+
+- **Running values** are what the device uses now. Changing a runtime setting changes them at once.
+- **The pending copy** holds edits that need a reboot: added or removed modules, labels, and settings marked "Boot" in the [settings reference](/drivelink_v2/handbook/configuration/settings/). It is created with the first such edit.
+- **Saved values** are what is in flash.
+
+```mermaid
+stateDiagram-v2
+  accTitle: From a change to the saved configuration
+  accDescr: The configuration starts as saved. A change makes it unsaved. REVERT restores the saved runtime values, and SAVE stores the changes. If the changes need a reboot, the device runs the old values until the reboot.
+  state "Waiting for reboot" as Waiting
+  [*] --> Saved
+  Saved --> Unsaved: change a setting or the layout
+  Unsaved --> Saved: SAVE or REVERT
+  Unsaved --> Waiting: SAVE with a pending copy
+  Waiting --> Saved: reboot
+```
+
+SAVE writes the pending copy if there is one, together with the current runtime values. REVERT loads the saved runtime settings and the name back into the running device and leaves the pending copy alone. DISCARD_PENDING drops the pending copy.
+
+### What is stored
+
+Each instance gets its own namespace in the key-value store, named after its type and number, for example `t21i00`. Inside it are the values of that instance's saved settings. The layout is a separate block that lists every instance, its loop and its label, and also holds the device name.
+
+Every block carries a format number, the generation it belongs to and a CRC. The settings that describe the host link are kept apart, because a wrong link setting could cut the device off.
+
+### Two slots
+
+Every block has two places to go, slot `a` and slot `b`. A save always writes to the slot that doesn't hold the current configuration, so the current one stays readable until the new one is complete. [How a SAVE survives power loss](/drivelink_v2/handbook/firmware/save-and-power-loss/) follows one save step by step.
+
+### At boot
+
+1. The core reads the layout block of both slots and checks them.
+2. It takes the newer valid one and reads the settings of every instance in it. They must all belong to the same generation.
+3. If a block is missing or damaged, it tries the other slot.
+4. If neither slot is complete, it starts with the board's factory layout.
+
+A saved setting that this firmware no longer knows is ignored. A missing or invalid one gets its default, and one outside its range is moved to the nearest allowed value. This is why a firmware update can keep your configuration.
+
+## Configuration
+
+Saving has no settings of its own. These three show the ways a saved setting takes effect: at once, at the next boot, and at the next boot as a trial.
+
+<SettingsTable names={['status.rate_hz', 'limits.loops', 'link.baud']} />
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| SAVE while armed | Refuses it. A flash write can stall the whole processor, and with it the control loops. |
+| SAVE during a firmware update | Refuses it until the update ends. |
+| A flash write fails during SAVE | Answers with a fault, reports `core.NvsWriteFailed` and keeps the previous configuration. |
+| Power fails during SAVE | Starts with the previous configuration. |
+| No complete configuration is left | Starts with the factory layout and reports `core.ConfigLoadFailed`. |
+| Flash is blank | Starts with the factory layout. This is normal and not reported. |
+| A saved configuration makes the device crash at boot | Enters safe mode after repeated crashes, with the saved configuration still there to edit. |
+| FACTORY_RESET | Erases the configuration and drops a link change that is waiting. The confirmed link stays, so the device remains reachable. |
+
+## Platform differences
+
+The core uses the same code and format everywhere. Only the store below it differs.
+
+| Platform | Key-value store |
+| --- | --- |
+| ESP32-S3 | NVS, the store that comes with ESP-IDF, in a partition of the module's flash |
+| STM32H723 | littlefs, a small file system, on the board's external flash |
+| Virtual device | Files in its state folder |
+
+## Decisions
+
+- [multi_controller/D-43](/drivelink_v2/handbook/decisions/#multi_controller-D-43): littlefs on the external flash of the STM32H723.
+- [multi_controller/D-89](/drivelink_v2/handbook/decisions/#multi_controller-D-89): each board brings its own factory layout.
+
+## Related pages
+
+- [How a SAVE survives power loss](/drivelink_v2/handbook/firmware/save-and-power-loss/)
+- [Settings reference](/drivelink_v2/handbook/configuration/settings/)
+- In the Guide: [Saving and reverting](/drivelink_v2/concepts/saving/)

@@ -139,6 +139,12 @@
   font-family: var(--sl-font-mono);
 }
 
+/* Mermaid sizes its SVG itself (an inline max-width) and brings its own font. */
+.dl-diagram--mermaid > svg,
+.dl-diagram--mermaid > .dl-lightbox-trigger > svg {
+  margin-inline: auto;
+}
+
 .dl-diagram__caption {
   margin-top: 0.75rem;
   padding-top: 0.65rem;
@@ -836,4 +842,89 @@ dialog.dl-lightbox::backdrop {
   dialog.dl-lightbox {
     display: none !important;
   }
+}
+
+/* ==========================================================================
+ * 9. Generated Handbook Tables (.dl-data-table)
+ * ========================================================================== */
+.dl-data-table {
+  overflow-x: auto;
+}
+
+.dl-data-table table {
+  display: table;
+  width: 100%;
+  font-size: var(--sl-text-sm);
+}
+
+.dl-data-table caption {
+  padding-block: 0.5rem;
+  color: var(--sl-color-white);
+  font-weight: 600;
+  text-align: start;
+}
+
+.dl-data-table :is(td, th) {
+  vertical-align: top;
+}
+
+/* These tables have more columns than the ones section 7 styles: let long names wrap
+ * and the last column shrink, so they fit the page. */
+.sl-markdown-content .dl-data-table table td:nth-child(n + 3):last-child {
+  min-width: 0;
+}
+
+.sl-markdown-content .dl-data-table table td:first-child {
+  min-width: 9rem;
+}
+
+.sl-markdown-content .dl-data-table table td:first-child code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.sl-markdown-content .dl-data-table table :is(td, th):not(:first-child) {
+  padding-inline-start: 0.6rem;
+}
+
+.dl-data-table tbody th {
+  font-weight: 600;
+  text-align: start;
+}
+
+/* The whole settings table takes the width that a page without a table of contents
+ * leaves free; the prose above it keeps its line length. */
+:root:has(.dl-data-table--wide) {
+  --sl-content-width: 66rem;
+}
+
+.sl-markdown-content:has(.dl-data-table--wide) > :is(p, ul) {
+  max-width: 45rem;
+}
+
+.sl-markdown-content .dl-data-table--wide table td:first-child {
+  min-width: 14rem;
+}
+
+.sl-markdown-content .dl-data-table--wide table td:nth-child(n + 3):last-child {
+  min-width: 8rem;
+}
+
+.dl-data-table__note,
+.dl-data-table__line {
+  display: block;
+}
+
+.dl-data-table__note {
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-xs);
+}
+
+.dl-data-table tr:target {
+  background: var(--sl-color-accent-low);
+}
+
+.dl-data-table details {
+  margin-top: 0.5rem;
+  font-size: var(--sl-text-xs);
 }

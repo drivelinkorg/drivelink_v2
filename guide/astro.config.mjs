@@ -1,6 +1,6 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
-import rehypeMermaid from 'rehype-mermaid';
+import rehypeThemedMermaid from './src/markdown/mermaid.mjs';
 
 const buildData = process.env.DRIVELINK_GUIDE_BUILD_DATA;
 
@@ -11,8 +11,8 @@ export default defineConfig({
   markdown: {
     // Mermaid fences render at build time to inline SVG in Playwright's Chromium
     // (handbook/D-37). Runs before Starlight's Expressive Code, which would
-    // otherwise take the fence as a code block. Theming comes with the handbook.
-    rehypePlugins: [[rehypeMermaid, { strategy: 'inline-svg' }]],
+    // otherwise take the fence as a code block.
+    rehypePlugins: [rehypeThemedMermaid],
   },
   vite: {
     resolve: {
@@ -44,12 +44,18 @@ export default defineConfig({
       },
       customCss: [
         './src/styles/gui-tokens.css',
+        './src/styles/diagram-font.css',
         './src/styles/custom.css',
       ],
       components: {
         Banner: './src/components/Banner.astro',
         Footer: './src/components/Footer.astro',
+        PageTitle: './src/components/PageTitle.astro',
+        Sidebar: './src/components/Sidebar.astro',
       },
+      routeMiddleware: './src/routeData.ts',
+      // One list for both sections: src/routeData.ts shows the Guide's groups on Guide
+      // pages and the Handbook's (pages under handbook/) on Handbook pages.
       sidebar: [
         {
           label: 'Get DriveLink',
@@ -139,6 +145,41 @@ export default defineConfig({
             { label: 'Troubleshooting and FAQ', slug: 'troubleshooting' },
             { label: 'About DriveLink', slug: 'about' },
           ],
+        },
+        // The Engineering Handbook, in the order of plans/handbook/design.md §5.
+        {
+          label: 'Start',
+          items: [
+            { label: 'Engineering Handbook', slug: 'handbook' },
+            { label: 'How to read the handbook', slug: 'handbook/how-to-read' },
+            { label: 'Glossary', slug: 'handbook/glossary' },
+          ],
+        },
+        {
+          label: 'Firmware',
+          items: [
+            { label: 'Saved configuration', slug: 'handbook/firmware/saved-configuration' },
+            { label: 'How a SAVE survives power loss', slug: 'handbook/firmware/save-and-power-loss' },
+          ],
+        },
+        {
+          label: 'Platforms',
+          items: [{ label: 'Platform comparison', slug: 'handbook/platforms/comparison' }],
+        },
+        {
+          label: 'Configuration',
+          items: [{ label: 'Settings reference', slug: 'handbook/configuration/settings' }],
+        },
+        {
+          label: 'Decisions',
+          items: [
+            { label: 'Decision index', slug: 'handbook/decisions' },
+            { label: 'Two documentation systems', slug: 'handbook/decisions/two-documentation-systems' },
+          ],
+        },
+        {
+          label: 'Project',
+          items: [{ label: 'Work in progress', slug: 'handbook/work-in-progress' }],
         },
       ],
     }),

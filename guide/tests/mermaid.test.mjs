@@ -2,20 +2,23 @@
 // in Playwright's Chromium. Run by guide/tests/test_build.py when Chromium is installed
 // (python tools/dev.py guide setup); the guide check requires it.
 //
-// It proves three things the handbook's diagrams rely on:
+// It proves what the handbook's diagrams rely on (guide/src/markdown/mermaid.mjs):
 // - each fence becomes an inline <svg> with a <title> and a <desc> from accTitle and
-//   accDescr (handbook/D-38 asks the built page for role="img", which the handbook's
-//   theming adds: Mermaid itself emits role="graphics-document document");
-// - with theme 'base' and placeholder colours, every fill, stroke and text colour is a
-//   placeholder, so the handbook can swap them for var(--dg-*); DERIVED and HARDCODED
-//   list what it must set or replace besides the base inputs;
-// - how long rendering takes, and which fonts Chromium used.
+//   accDescr, and the theming makes it role="img" (handbook/D-38);
+// - rendered with the placeholder colours, nothing else is painted, and after the swap
+//   every painted colour is a --dg-* token that both themes define;
+// - how long rendering takes, and that Chromium measured the labels in the shipped font.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { toHtml } from 'hast-util-to-html';
 import { chromium } from 'playwright';
 import rehypeMermaid from 'rehype-mermaid';
+
+import rehypeThemedMermaid, {
+  DIAGRAM_FONT, DIAGRAM_TYPES, PLACEHOLDERS, THEME_TOKENS, fenceProblem, mermaidOptions, swapPlaceholders,
+} from '../src/markdown/mermaid.mjs';
 
 export const FIXTURES = {
   flowchart: `flowchart LR
@@ -68,39 +71,9 @@ export const FIXTURES = {
   Module o-- Signal`,
 };
 
-// The theme 'base' inputs the handbook binds to its --dg-* tokens, each with a placeholder.
-export const BASE_INPUTS = {
-  primaryColor: '#a00001',
-  primaryTextColor: '#a00002',
-  primaryBorderColor: '#a00003',
-  secondaryColor: '#a00004',
-  secondaryTextColor: '#a00005',
-  secondaryBorderColor: '#a00006',
-  tertiaryColor: '#a00007',
-  tertiaryTextColor: '#a00008',
-  tertiaryBorderColor: '#a00009',
-  lineColor: '#a0000a',
-  textColor: '#a0000b',
-  mainBkg: '#a0000c',
-  background: '#a0000d',
-  noteBkgColor: '#a0000e',
-  noteTextColor: '#a0000f',
-  noteBorderColor: '#a00010',
-};
-
-// Colours Mermaid derives on its own from the base inputs (darker, lighter or inverted)
-// and that these four diagram types use: the handbook sets each of these variables too.
-// Predicted from Mermaid 11's style functions without a browser; the render below is
-// the authority, and its failure message names any variable missing here.
-export const DERIVED = [
-  'arrowheadColor', // flowchart: .arrowheadPath fill
-  'sequenceNumberColor', // sequence: .sequenceNumber fill (autonumber)
-  'activationBorderColor', // sequence: .activation0-2 stroke
-];
-
 // Colours that no theme variable sets: literals in Mermaid's own CSS, and colour
-// attributes that no CSS rule overrides, so Chromium paints them. The handbook replaces
-// these literals (or overrides their rules) as it does the placeholders. Attributes that
+// attributes that no CSS rule overrides, so Chromium paints them. themeSvg() replaces them
+// besides the placeholders. Attributes that
 // Mermaid's CSS overrides (the sequence diagram's default #eaeaea, #666, #999, #EDF2AE)
 // are never painted and not listed.
 export const HARDCODED = {
@@ -280,8 +253,8 @@ export async function overriddenAttributes(svgs) {
   }
 }
 
-/** Render `diagrams` (name -> Mermaid text) through the rehype plugin; name -> hast <svg>. */
-export async function render(diagrams, options = {}) {
+/** Render `diagrams` (name -> Mermaid text) through a rehype plugin; name -> the node it leaves. */
+export async function render(diagrams, options = {}, plugin = () => rehypeMermaid({ strategy: 'inline-svg', ...options })) {
   const names = Object.keys(diagrams);
   const tree = {
     type: 'root',
@@ -301,8 +274,11 @@ export async function render(diagrams, options = {}) {
     message(reason) {
       return reason instanceof Error ? reason : new Error(String(reason));
     },
+    fail(reason) {
+      throw new Error(reason);
+    },
   };
-  await rehypeMermaid({ strategy: 'inline-svg', ...options })(tree, file);
+  await plugin()(tree, file);
   return Object.fromEntries(names.map((name, index) => [name, tree.children[index]]));
 }
 
@@ -321,23 +297,6 @@ function accValue(diagram, key) {
   return new RegExp(`^\\s*${key}:\\s*(.+)$`, 'm').exec(diagram)[1].trim();
 }
 
-async function platformFonts(family) {
-  const browser = await chromium.launch();
-  try {
-    const page = await browser.newPage();
-    await page.setContent(`<p id="sample" style="font-family:${family}">Host Device Firmware 0123</p>`);
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('DOM.enable');
-    await cdp.send('CSS.enable');
-    const { root } = await cdp.send('DOM.getDocument');
-    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#sample' });
-    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
-    return fonts.map((font) => `${font.familyName} (${font.glyphCount} glyphs)`).join(', ');
-  } finally {
-    await browser.close();
-  }
-}
-
 /** Theme variables whose computed value is `key`, for the failure message. */
 async function variablesWith(key, themeVariables) {
   try {
@@ -349,6 +308,35 @@ async function variablesWith(key, themeVariables) {
       .map(([name]) => name);
   } catch {
     return [];
+  }
+}
+
+/** The width of `text` in the diagram font at 16 px, and the fonts Chromium drew it with. */
+async function measureLabel(text) {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    // A file: page, as the renderer's, so the font file loads the same way.
+    await page.goto(new URL('../node_modules/mermaid-isomorphic/index.html', import.meta.url).href);
+    await page.addStyleTag({ url: mermaidOptions.css.href });
+    const width = await page.evaluate(async ([label, family]) => {
+      await Promise.all(Array.from(document.fonts, (font) => font.load()));
+      const span = document.createElement('span');
+      span.id = 'sample';
+      span.style.cssText = `font: 16px ${family}; white-space: nowrap`;
+      span.textContent = label;
+      document.body.append(span);
+      return span.getBoundingClientRect().width;
+    }, [text, DIAGRAM_FONT]);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#sample' });
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+    return { width, fonts: fonts.map((font) => font.familyName) };
+  } finally {
+    await browser.close();
   }
 }
 
@@ -404,20 +392,11 @@ test('fences render to inline SVG with a title and a description', async () => {
   console.log(`mermaid: ${Object.keys(FIXTURES).length} fixtures in ${fixtures.toFixed(0)} ms (browser start included)`);
   console.log(`mermaid: ${count} diagrams in ${manyTime.toFixed(0)} ms, about ${perDiagram.toFixed(0)} ms per diagram, `
     + `${((perDiagram * 150) / 1000).toFixed(1)} s for 150`);
-  try {
-    console.log(`mermaid: Chromium's fonts for arial,sans-serif: ${await platformFonts('arial,sans-serif')}`);
-  } catch (error) {
-    console.log(`mermaid: Chromium's fonts unknown (${error.message})`);
-  }
 });
 
-test('theme base with placeholder colours leaves only placeholders', async () => {
-  const placeholders = { ...BASE_INPUTS };
-  DERIVED.forEach((name, index) => {
-    placeholders[name] = `#b000${(index + 1).toString(16).padStart(2, '0')}`;
-  });
-  const keys = new Set(Object.values(placeholders));
-  const svgs = await render(FIXTURES, { mermaidConfig: { theme: 'base', themeVariables: placeholders } });
+test('the placeholder theme paints only placeholders and the listed literals', async () => {
+  const keys = new Set(Object.values(PLACEHOLDERS));
+  const svgs = await render(FIXTURES, mermaidOptions);
   // Colour attributes that Mermaid's own CSS replaces are never painted.
   const overridden = await overriddenAttributes(Object.values(svgs));
 
@@ -431,16 +410,67 @@ test('theme base with placeholder colours leaves only placeholders', async () =>
   }
   const lines = [];
   for (const colour of unexpected) {
-    const derivedFrom = await variablesWith(colour.key, BASE_INPUTS);
+    const derivedFrom = await variablesWith(colour.key, PLACEHOLDERS);
     lines.push(`${colour.name}: ${colour.token} at ${colour.where}`
       + (derivedFrom.length ? ` (theme 'base' derives ${derivedFrom.join(', ')} to it)` : ' (not a theme variable)'));
   }
-  assert.deepEqual(lines, [], 'colours that are no placeholder: add the variable to DERIVED or the literal to HARDCODED');
+  assert.deepEqual(lines, [],
+    'colours that are no placeholder: add the variable to THEME_TOKENS, or replace the literal in themeSvg() and list it in HARDCODED');
+  assert.deepEqual(Object.keys(HARDCODED).filter((key) => !seen.has(key)), [], 'HARDCODED entries that no fixture uses');
 
-  const unused = [...DERIVED.filter((name) => !seen.has(placeholders[name])),
-    ...Object.keys(HARDCODED).filter((key) => !seen.has(key))];
-  assert.deepEqual(unused, [], 'DERIVED or HARDCODED entries that no fixture uses');
-  console.log(`mermaid: derived variables to set: ${DERIVED.join(', ')}`);
-  console.log(`mermaid: literal colours to replace: ${Object.keys(HARDCODED).join(', ')}`);
-  console.log(`mermaid: colour attributes that Mermaid's CSS overrides: ${overridden.size}`);
+  // The renderer measured the labels in the shipped font: the flowchart's Firmware label
+  // box is as wide as that word in it.
+  const { width, fonts } = await measureLabel('Firmware');
+  assert.deepEqual(fonts.filter((font) => !/inter/i.test(font)), [], 'the diagram font did not load');
+  const boxes = [...walk(svgs.flowchart)].map(([node]) => node)
+    .filter((node) => node.tagName === 'foreignObject' && textOf(node).trim() === 'Firmware');
+  assert.equal(boxes.length, 1);
+  assert.ok(Math.abs(Number(property(boxes[0], 'width')) - width) < 1,
+    `label box ${property(boxes[0], 'width')} px, text ${width} px`);
+});
+
+test('the themed plugin leaves figures that follow the site tokens', async () => {
+  const css = readFileSync(new URL('../src/styles/custom.css', import.meta.url), 'utf-8');
+  const [dark, light] = css.split(":root[data-theme='light']");
+  for (const token of Object.values(THEME_TOKENS)) {
+    assert.ok(dark.includes(`${token}:`) && light.includes(`${token}:`), `${token} is defined for both themes`);
+  }
+
+  const figures = await render(FIXTURES, {}, rehypeThemedMermaid);
+  const svgs = Object.values(figures).map((figure) => figure.children[0]);
+  const overridden = await overriddenAttributes(svgs);
+  for (const [name, figure] of Object.entries(figures)) {
+    const [svg, caption] = figure.children;
+    assert.equal(figure.tagName, 'figure', name);
+    assert.equal(svg.tagName, 'svg', name);
+    assert.equal(property(svg, 'role'), 'img', name);
+    assert.equal(property(svg, 'ariaRoleDescription'), undefined, name);
+    assert.equal(textOf(caption), accValue(FIXTURES[name], 'accTitle'), name);
+    assert.doesNotMatch(toHtml(figure), /#a000[0-9a-f]{2}|rgba?\(160, 0,/i, `${name}: a placeholder is left`);
+    // var() references aside, no colour is painted.
+    assert.deepEqual(colours(svg, overridden).filter((colour) => !/^color-mix\(/i.test(colour.token))
+      .map((colour) => `${colour.token} at ${colour.where}`), [], name);
+  }
+});
+
+test('placeholders swap in every notation', () => {
+  assert.equal(swapPlaceholders('fill:#a00001;stroke:#A00003!important'),
+    'fill:var(--dg-cyan-bg);stroke:var(--dg-cyan-stroke)!important');
+  assert.equal(swapPlaceholders('rgb(160, 0, 11)'), 'var(--dg-text)');
+  assert.equal(swapPlaceholders('rgba(160, 0, 4, 0.5)'), 'color-mix(in srgb, var(--dg-slate-bg) 50%, transparent)');
+  assert.equal(swapPlaceholders('#a000ff rgb(161, 0, 1) #abcdef'), '#a000ff rgb(161, 0, 1) #abcdef');
+  assert.equal(new Set(Object.values(PLACEHOLDERS)).size, Object.keys(THEME_TOKENS).length);
+});
+
+test('a fence that cannot follow the rules is refused', () => {
+  for (const [name, text] of Object.entries(FIXTURES)) assert.equal(fenceProblem(text), null, name);
+  assert.deepEqual(DIAGRAM_TYPES, Object.values(FIXTURES).map((text) => text.split(/\s/)[0]));
+  const flow = 'flowchart LR\n  accTitle: T\n  accDescr: D\n  a --> b\n';
+  assert.equal(fenceProblem(flow), null);
+  assert.match(fenceProblem('pie\n  accTitle: T\n  accDescr: D'), /diagram type "pie"/);
+  assert.match(fenceProblem(`${flow}  classDef hot fill:#f00`), /sets its own colours/);
+  assert.match(fenceProblem(`${flow}  style a fill:red`), /sets its own colours/);
+  assert.match(fenceProblem(`%%{init: {}}%%\n${flow}`), /diagram type|own colours/);
+  assert.match(fenceProblem('flowchart LR\n  accDescr: D\n  a --> b'), /accTitle: is missing/);
+  assert.match(fenceProblem('flowchart LR\n  accTitle: T\n  a --> b'), /accDescr: is missing/);
 });
