@@ -1,0 +1,109 @@
+---
+title: Hardware layers
+description: How the same firmware core runs on two different microcontrollers and on a computer, and which layer may know about the hardware.
+kind: overview
+sources:
+  - firmware/README.md
+  - firmware/components/core_os
+  - firmware/components/bus_master
+  - firmware/components/module_catalog
+  - firmware/components/mod_motor
+  - firmware/components/mod_servo
+  - firmware/platforms
+  - host/vdev/CMakeLists.txt
+---
+
+The same firmware core runs on the ESP32-S3, on the STM32H723 and on a computer. The core and the module types are written once and reach the hardware only through a few small interfaces. Each platform supplies its own code behind those interfaces, and the choice is made when the firmware is built.
+
+```mermaid
+flowchart TB
+  accTitle: The layers of the firmware
+  accDescr: A target's startup code creates everything. The shared code contains the core and the module types. They use three interfaces, core_os for the operating system, the module seams for motors and servos, and bus_master for I2C and SPI. Each interface has a backend per platform, and the backends call the drivers that touch the chip.
+  target[Target: startup of one board]
+  core[Shared code: core]
+  modules[Shared code: module types]
+  os[Interface: core_os]
+  seams[Interface: module seams]
+  bus[Interface: bus_master]
+  backends[Backends of this platform]
+  drivers[Drivers and SDK]
+  target --> core
+  target --> modules
+  core --> os
+  modules --> seams
+  modules --> bus
+  os --> backends
+  seams --> backends
+  bus --> backends
+  backends --> drivers
+```
+
+## The layers
+
+| Layer | What it does | May know about the chip |
+| --- | --- | --- |
+| **Shared code** | The core, the module types, the link and the diagnostics | No |
+| **Interface** | Says what the shared code needs, for example "write this duty" | No |
+| **Backend** | Fulfils an interface on one platform | Yes |
+| **Driver** | Handles one hardware block, such as a timer or an I2C controller | Yes |
+| **Target** | One firmware image for one board: starts the chip and connects the layers | Yes |
+
+A shared file never includes a header of a chip maker or of a particular operating system port. If it needs something new from the platform, an interface gets a new function and every platform has to provide it.
+
+### Interfaces
+
+- **`core_os`** covers what an operating system normally offers: tasks, locks, timers, the clock, the watchdog, the key-value store and firmware update storage.
+- **Module seams** belong to the module types that drive hardware directly. A **seam** is a small interface with one implementation per platform. The motor type's seam, for example, has only the calls to write a duty, force the output low, release that force and do a little work once per tick.
+- **`bus_master`** is the I2C and SPI master. The bus module types use it to reach sensors and an aux controller.
+
+### Backends
+
+| Interface | ESP32-S3 | STM32H723 | Virtual device |
+| --- | --- | --- | --- |
+| `core_os`: tasks and locks | FreeRTOS, shared by both | FreeRTOS, shared by both | Threads of the computer |
+| `core_os`: clock, storage, updates | ESP-IDF | First-party code | Computer clock and files |
+| Motor and encoder seam | MCPWM and PCNT units | Timers | None |
+| Servo seam | LEDC channels | Timers | Simulated |
+| `bus_master` | ESP-IDF drivers | First-party drivers | Simulated I2C only |
+
+An aux controller is a further backend of the motor and servo seams. A module type that drives a motor on an aux uses the same logic as a local one, and the backend sends its duty over the aux link instead of writing it to a pin.
+
+The tests bring fake backends of their own, so the shared logic is tested on a computer without any board.
+
+## Follow one duty to the pin
+
+```mermaid
+sequenceDiagram
+  accTitle: A motor duty on its way to the pin
+  accDescr: The control loop calls the motor module once per tick. The module limits the duty, inverts it if set, and writes it to the motor seam. The backend of the platform implements the seam and passes the duty to its driver, which sets the direction pin and the PWM output.
+  participant Ctl as Control loop
+  participant Module as Motor module
+  participant Backend as Backend of the seam
+  participant Driver as Driver
+  Ctl->>Module: tick
+  Module->>Module: limit and invert the duty
+  Module->>Backend: write(duty)
+  Backend->>Driver: set DIR pin and PWM
+```
+
+On the ESP32-S3 the driver writes to an MCPWM unit, on the STM32H723 to a channel of a timer. Everything above the seam is the same on both boards, including the safety behaviour. What differs is what the hardware allows. On the ESP32-S3 every motor has its own timer and can have its own PWM frequency. On the STM32H723 the outputs of one timer share its frequency.
+
+## Rules that keep the layers apart
+
+- **Drivers return errors and don't report them.** The module that called a driver knows which instance failed, so it writes the diagnostic record.
+- **The build picks the backend.** There is no switch at run time and no table of platforms in the shared code.
+- **Both main boards offer the same module types.** They register one shared list. The virtual device has its own, shorter list, because it can't simulate every kind of hardware.
+- **Two STM32 families share one platform.** The STM32H723 main controller and the STM32F411 aux controller use the same drivers. Where the families differ, each has a small file of its own, and the shared source has no branches for it.
+
+## Decisions
+
+- [multi_controller/D-6](/drivelink_v2/handbook/decisions/#multi_controller-D-6): one STM32 platform for the main and aux controllers.
+- [code_duplication/D-47](/drivelink_v2/handbook/decisions/#code_duplication-D-47): what the two FreeRTOS backends share.
+- [multi_controller/D-67](/drivelink_v2/handbook/decisions/#multi_controller-D-67): how STM32 outputs share a timer and are still forced off one by one.
+
+## Where to go next
+
+- [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/): what each board's pins can do
+- [ESP32-S3](/drivelink_v2/handbook/platforms/esp32s3/) and [STM32H723](/drivelink_v2/handbook/platforms/stm32h723/): the two main controllers
+- [Virtual device](/drivelink_v2/handbook/platforms/virtual-device/): the core on a computer
+- [Aux controller](/drivelink_v2/handbook/platforms/aux-controller/): motors on a second microcontroller

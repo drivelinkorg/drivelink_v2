@@ -1,0 +1,172 @@
+---
+title: STM32H723
+description: How DriveLink uses the STM32H723 as a main controller, from its loader and its USB link to the watchdog, the status LED and the recovery key.
+kind: subsystem
+sources:
+  - firmware/targets/stm32h723
+  - firmware/platforms/stm32
+  - hwcaps/defs/boards/weact_mini_stm32h723.yaml
+  - hwcaps/defs/mcus/stm32h723vgtx.yaml
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+The STM32H723 is the second of DriveLink's two main controllers. It has one fast processor core and connects to the host directly over USB. The firmware uses no vendor framework: DriveLink has its own drivers and its own loader, on top of the FreeRTOS kernel.
+
+The supported board is the WeAct MiniSTM32H723. The [platform comparison](/drivelink_v2/handbook/platforms/comparison/) lists its memory, clock and units.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: The STM32H723 firmware and its surroundings
+  accDescr: At reset the loader runs first and starts the application. The external flash chip holds the saved configuration and the update images, and both programs use it. The host reaches the application over USB, or over a UART if one is set up. The application drives motors and servos and reads encoders through timers, and reaches sensors over I2C or SPI.
+  subgraph board [WeAct MiniSTM32H723]
+    nor[(External flash)] --- loader[Loader]
+    loader -->|starts| app[Application]
+    nor --- app
+  end
+  app <-->|USB or UART| host[Host]
+  app <-->|timers| outputs[Motors, servos, encoders]
+  app <-->|I2C or SPI| sensors[Sensors]
+```
+
+## How it works
+
+### Loader and application
+
+The firmware consists of two programs. The **loader** sits at the start of the internal flash and runs at every reset. It checks the application, installs or undoes an update if one is waiting, and then starts the application. The **application** is the DriveLink firmware itself.
+
+An update over the host link replaces only the application. The loader changes only through the chip's built-in **DFU** mode, a USB programming mode that ST has put into permanent memory. Because of that, one bad update can't take away the way back.
+
+Both programs must agree on how they hand over. The loader carries a number for that agreement, and the application checks it before it does anything else. If the loader is too old, the application stops there and shows a blink code.
+
+### Clock and tasks
+
+The processor runs at 480 MHz from the board's crystal. Timer 5 counts microseconds and is the system clock, so no module can use it.
+
+With a single core, priority decides what runs. From highest to lowest:
+
+1. the watchdog supervisor
+2. the timer service
+3. USB, then the link's receive and send tasks
+4. the control loops, ordered by their `priority` setting
+5. the configuration task, the diagnostics and the main task
+
+The link sits above the loops, so a busy loop can't block a stop command from the host.
+
+### Host link
+
+USB is the default. The board appears as a serial port, with the chip's unique number as its serial number. A UART on PD8 and PD9 is the other choice, for example for the serial pins of a Raspberry Pi. Only one of the two runs, and the saved setting `link.transport` picks it at startup.
+
+A change of transport starts as a trial. If no host confirms it over the new link in time, the board restarts on the old one.
+
+When the USB connection is lost, the firmware closes the link first and then disarms. It treats an unplugged cable, a sleeping computer and a USB reset alike. If the core was armed, it reports `core.UsbLinkLost` afterwards.
+
+### Motors, encoders and servos
+
+All three use the chip's timers, so they share one supply:
+
+- PWM outputs on one timer have the same frequency. Each has its own channel, and forcing one off leaves the others alone.
+- An encoder needs a whole timer. The counter is extended in software where the timer has only 16 bits.
+- The input filter for encoders has a maximum of a few microseconds. If you ask for more, the firmware applies the longest one and reports `EncoderGlitchCapped`.
+
+### Buses
+
+SPI uses DMA, which moves the data without the processor, so an SPI transfer never holds up the loop that asked for it. Two SPI buses can be open at a time. An I2C transfer keeps its loop waiting, for a limited time, so an I2C bus belongs on a loop that isn't real-time.
+
+### Watchdog
+
+A hardware watchdog resets the chip when it isn't fed. One task, the supervisor, is allowed to feed it, and it does so only while every watched task makes progress:
+
+```mermaid
+flowchart LR
+  accTitle: Who feeds the watchdog
+  accDescr: The control loops, the link tasks, the USB task, the timer service and the main task report progress to the supervisor. While all of them do, the supervisor feeds the hardware watchdog. If one stops, the supervisor stores its name and stops feeding, and the watchdog resets the chip.
+  loops[Control loops] --> sup
+  link[Link and USB tasks] --> sup
+  timer[Timer service] --> sup
+  main[Main task] --> sup
+  sup{All made progress?}
+  sup -->|yes| feed[Feed the watchdog]
+  sup -->|no| name[Store the task's name]
+  name --> reset[Watchdog resets the chip]
+```
+
+The stored name survives the reset, so the next start can report which task stopped. The configuration task isn't watched, because erasing the external flash can take long.
+
+### When startup keeps failing
+
+The loader starts the watchdog just before the application. The application then has two seconds to show that its services work. If it crashes or hangs before that, the loader counts a failed start. After three in a row it stops starting the application and shows the cause on the LED. A reset by the button or a power cycle clears the count and tries again.
+
+### Status LED
+
+| Pattern | Meaning |
+| --- | --- |
+| One blink per second | Healthy |
+| 2 blinks | No valid application |
+| 3 blinks | The clock didn't start |
+| 4 to 7 blinks | A crash; the number tells the kind of fault |
+| 8 blinks | The watchdog reset the chip |
+| 9 blinks | Another crash, or services that didn't come up |
+| 10 blinks | The application is damaged and no copy could restore it |
+| 14 blinks | No valid application, and the external flash doesn't answer |
+| 15 blinks | The loader is too old for this application |
+| Mostly on, short gaps | Installing an update |
+| Mostly off, short flashes | Restoring the previous application |
+| Even blinking, twice per second | USB recovery trial |
+| Very fast blinking | About to enter DFU |
+
+### Recovery with the key
+
+The board's K1 key has two uses:
+
+- **Hold it for two seconds** at any time to enter DFU. This works while the loader has stopped, too.
+- **Press it during a reset and let go within 1.5 seconds** to start a USB recovery trial. The board then uses USB for two minutes, whatever link is saved. If a host confirms the link in that time, USB becomes the saved link. This brings back a board that is set to a UART nobody is connected to.
+
+If the loader has stopped with an error, two quick presses of the reset button also lead to DFU.
+
+## Configuration
+
+These settings choose the host link. Their defaults come from the board, so this board offers USB although the table shows the ESP32-S3's values.
+
+<SettingsTable names={['link.transport', 'link.baud', 'link.tx_pin', 'link.rx_pin']} />
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| A module asks for timer 5 or SPI 6 | Refuses it. |
+| Two outputs on one timer ask for different frequencies | Refuses the second. |
+| A third SPI bus is opened | It fails, and the instance reports the error. |
+| The saved UART can't be opened | Falls back to the confirmed link, then to USB, and reports `core.LinkReverted`. |
+| The external flash doesn't answer | Starts with the factory layout on USB, and reports it. Nothing can be saved. |
+| The core can't start | Reports it and keeps the link, the diagnostics and the K1 key. |
+| The main stack overflows | The watchdog resets the chip. No crash record is written in this case. |
+
+The USB identity of the board is one shared by private development projects. For that reason there is a development package but no released firmware for this board yet.
+
+## Platform differences
+
+The [ESP32-S3 page](/drivelink_v2/handbook/platforms/esp32s3/) has a table of the main differences. On this board you also have:
+
+- the status LED and the recovery key
+- a host link that disarms at once when the cable is pulled, because USB reports it
+- pins with fixed functions, so [choosing pins](/drivelink_v2/handbook/platforms/pins/) needs more care
+
+## Decisions
+
+- [multi_controller/D-105](/drivelink_v2/handbook/decisions/#multi_controller-D-105): a shared USB identity for development builds only.
+- [multi_controller/D-111](/drivelink_v2/handbook/decisions/#multi_controller-D-111): what the watchdog supervisor watches.
+- [multi_controller/D-114](/drivelink_v2/handbook/decisions/#multi_controller-D-114): a lost USB link closes, then disarms.
+- [multi_controller/D-119](/drivelink_v2/handbook/decisions/#multi_controller-D-119): the task priorities.
+- [multi_controller/D-150](/drivelink_v2/handbook/decisions/#multi_controller-D-150): two resets lead from a stopped loader to DFU.
+- [multi_controller/D-169](/drivelink_v2/handbook/decisions/#multi_controller-D-169): the host link is a saved setting.
+- [multi_controller/D-170](/drivelink_v2/handbook/decisions/#multi_controller-D-170): the key brings USB back.
+
+## Related pages
+
+- [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/)
+- [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
+- [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/)
+- In the Guide: [STM32H723 (WeAct MiniSTM32H723)](/drivelink_v2/reference/h723/)
