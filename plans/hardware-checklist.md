@@ -509,6 +509,14 @@ F411 I2C image matching `--i2c-hz`):
 | Malformed peer reply at each F411 strap | As the row above, at 0x30, 0x31, 0x32 and 0x33 (`peer` with its malformed part). |
 | Mid-reply cut on the shared bus | With the F411 and the S3 on one bus (`pair`), cut a read part-way with the fixture. The F411's `partial` grows, its next reply starts at its first byte, both nodes return to clean cyclic and the other node loses no cycles. |
 
+ROM recovery with a wired BOOT0 (aux_controller/D-48): on Phase 11's bench the
+user holds the F411's BOOT0 button and the main's `boot0` pin is unconnected.
+With the H723's `boot0` wired to the F411's BOOT0 (and a pull-down):
+
+| Check | Pass evidence |
+|---|---|
+| F411 recovery over SPI and over I2C | `aux_hil_bench.py --case recover` on each bus with nobody at the button. The F411 enters its ROM bootloader each time and starts its own firmware after the recovery; `boot0` is low at every other time, also while the main reboots. |
+
 ### M2b relocated bus backends
 
 **Status.** Deferred. The [M2b validation](https://github.com/drivelinkorg/drivelink_v2/blob/f0c5c8e3bb344d2e952cfb626973403302a96673/plans/multi_controller/phase-m2b.md#validation)

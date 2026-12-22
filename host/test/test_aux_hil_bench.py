@@ -875,6 +875,98 @@ class UpdateTest(PairInventory):
                 self.interrupted(**options)
 
 
+class RomRecoveryTest(PairInventory):
+    """aux_controller 11: the F411's erased bootloader comes back through its ROM bootloader (B0-B4)."""
+
+    def test_recover_args_need_both_images_and_the_extra_pins(self):
+        files = ('--image', 'app.bin', '--boot-image', 'boot.bin')
+        args = self.parse('--case', 'recover', '--transport', 'i2c', *files)
+        self.assertEqual((args.peer_node, args.h723_pins['aux_boot0'], args.h723_pins['aux_peer_nrst']),
+                         (0x28, bench.h723_pins.code('PD5'), bench.h723_pins.code('PE15')))
+        self.assertIn((bench.LINK, 'hil_peer'), bench.modules('i2c', 'recover'))
+        self.assertNotIn((bench.LINK, 'hil_peer'), bench.modules('spi', 'recover'))
+        self.refused('--boot-image go together', '--case', 'recover', '--transport', 'spi', '--image', 'app.bin')
+        self.refused('--boot-image go together', '--case', 'update', '--transport', 'spi', *files)
+        self.refused('--image go together', '--case', 'recover', '--transport', 'spi', '--boot-image', 'boot.bin')
+        text = self.inventory.read_text(encoding='utf-8')
+        lines = [line for line in text.splitlines(keepends=True) if not line.startswith('aux_peer_nrst')]
+        self.inventory.write_text(''.join(lines), encoding='utf-8')
+        self.parse('--case', 'recover', '--transport', 'spi', *files)
+        self.refused('recover needs aux_peer_nrst', '--case', 'recover', '--transport', 'i2c', *files)
+
+    def runner(self, transport):
+        args = self.parse('--case', 'recover', '--transport', transport, '--image', 'app.bin', '--boot-image', 'boot.bin')
+        cli = Mock()
+        cli.argv = Mock(return_value=['cli'])
+        runner = bench.Bench(cli, args, {})
+        runner.loop, runner.instances = 0, dict(hil_node=(bench.LINK, 1))
+        return runner
+
+    def test_the_bus_gets_boot0_only_for_a_recovery(self):
+        self.assertEqual(self.runner('spi').bus_config['boot0'], bench.h723_pins.code('PD5'))
+        args = self.parse('--case', 'update', '--transport', 'spi', '--image', 'app.bin')
+        self.assertNotIn('boot0', bench.Bench(Mock(), args, {}).bus_config)
+
+    def recover(self, transport, *, peer_state=bench.HELD_IN_RESET, not_held='rom', loops=((9, 0), (9, 0))):
+        runner = self.runner(transport)
+        statuses = iter([dict(state='error', error='unreachable'),
+                         dict(kind='recovery', state='error', error=not_held),
+                         dict(kind='recovery', state='receiving'), dict(state='idle')])
+        details = iter([bench.BLOCKS_ARM, bench.BLOCKS_ARM, bench.AUX_UPDATE_ACTIVE, bench.BLOCKS_ARM])
+        answers = {'aux-update-status': lambda: next(statuses), 'arm': lambda: dict(detail=next(details))}
+        runner.cli.side_effect = lambda *command, **_kw: answers.get(command[0], dict)()
+        stats = iter(loops)
+        with patch.object(runner, 'link', return_value=dict(state=0)), \
+                patch.object(runner, 'peer_link', return_value=dict(state=peer_state)), \
+                patch.object(runner, 'cycle', return_value=dict(state=bench.CYCLIC)) as cycle, \
+                patch.object(runner, 'loop_stats', side_effect=lambda: next(stats)), \
+                patch.object(runner, 'whole_update', return_value='updated'), \
+                patch.object(runner, 'recovery_with_button', return_value=dict(size=30_000, elapsed_ms=3_000)) as run, \
+                patch.object(bench, 'link_main_stacks', return_value={}), \
+                patch.object(bench, 'checkpoint') as checkpoint:
+            runner.recover()
+        self.assertEqual(run.call_args_list, [call(['cli'], cut_at=20), call(['cli'])])
+        self.assertIn(call('aux-update-abort'), runner.cli.call_args_list)
+        prompts = ' '.join(item.args[0] for item in checkpoint.call_args_list)
+        self.assertIn('--erase-bootloader', prompts)
+        self.assertEqual("S3 aux's EN (PE15) low" in prompts, transport == 'i2c')
+        self.assertEqual(call(peer=True) in cycle.call_args_list, transport == 'i2c')
+        return runner.report['recover']
+
+    def test_the_whole_case(self):
+        for transport in ('spi', 'i2c'):
+            with self.subTest(transport=transport):
+                result = self.recover(transport)
+                self.assertEqual(sorted(result), ['aborted', 'erased', 'full', 'not_held', 'update'])
+                self.assertEqual((result['full']['bytes_per_s'], result['update']), (10_000, 'updated'))
+
+    def test_what_fails_the_case(self):
+        for message, options in (('must be held in reset', dict(peer_state=bench.CYCLIC)),
+                                 ('must end in a ROM error', dict(not_held='chip')),
+                                 ('overrun during the recovery', dict(loops=((9, 0), (9, 1))))):
+            with self.subTest(message=message), self.assertRaisesRegex(RuntimeError, message):
+                self.recover('i2c', **options)
+
+    def button(self, lines, *, code=0, cut_at=None):
+        output = '{"data": {"bootloader": {"state": "done"}}}'
+        process = Mock(stderr=lines, returncode=code, communicate=Mock(return_value=(output, '')))
+        with patch.object(bench, 'checkpoint'), patch('builtins.print') as shown, \
+                patch.object(bench.subprocess, 'Popen', return_value=process):
+            result = self.runner('spi').recovery_with_button(['cli'], cut_at=cut_at)
+        shown.assert_called_once_with('RELEASE BOOT0 NOW', flush=True)
+        process.kill.assert_called_once()
+        return result
+
+    def test_the_button_is_released_once_the_rom_answers(self):
+        lines = ['aux erasing 0%\n', 'aux receiving 0%\n', 'aux receiving 21%\n', 'aux done 100%\n']
+        self.assertEqual(self.button(lines), dict(state='done'))
+        self.assertIsNone(self.button(lines, cut_at=20))
+        with self.assertRaisesRegex(bench.Pending, "didn't answer"):
+            self.button(['aux entering 0%\n'], code=5)
+        with self.assertRaisesRegex(bench.Pending, 'still held'):
+            self.button(lines, code=5)
+
+
 class RecoveryTest(unittest.TestCase):
     def setUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())

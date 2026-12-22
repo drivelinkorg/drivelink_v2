@@ -314,6 +314,10 @@ Split on 2026-12-22 into 10b1 and 10b2 (D-34).
     show it from STATUS and offer resume and abort. vdev on Windows updates at
     about 1.2 KB/s, so tests use images of a few KB
     (`aux_update_smoke.py`'s `aux_image`).
+  - From 11 (2026-12-22, a user decision: no GUI part there): STATUS has a
+    `kind`, and the CLI can start a recovery. The dialog must show one as a
+    recovery and offer abort, not resume: a stopped one starts over. Starting
+    one from the GUI would use `auxRecover()` and `isAuxBootloader()`.
 
 ### Phase 11 — ROM recovery
 

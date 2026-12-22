@@ -1417,7 +1417,8 @@ The addresses come from its `memory_map.json`
 ([F411 bench](bench.md#stm32f411-aux-black-pill)).
 
 - Options: `--no-build`, `--image spi|i2c|i2c_100khz` (default `spi`),
-  `--no-record` (bootloader and app only: the bootloader holds), `--app-only`
+  `--no-record` (bootloader and app only: the bootloader holds), `--erase-bootloader`
+  (nothing else, for the recovery case), `--app-only`
   (keeps the bootloader and the record).
 - It picks the DFU device by serial (`--serial`, or the inventory's F411 entry),
   refuses one an H723 entry's UID gives, and connects first to read the chip's

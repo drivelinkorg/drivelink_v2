@@ -1178,6 +1178,12 @@ def f411_programmer_args(programmer, port, serial, mmap, files):
     return args + ['-s', mmap['flash']['boot']['origin']]
 
 
+def f411_erase_boot_args(programmer, port, serial):
+    """Erase the aux bootloader (sectors 0-1) and nothing else, for aux_hil_bench.py's `recover`: the record and
+    the app stay, and nothing starts until a recovery or a flash."""
+    return [programmer, '-c', f'port={port}', f'sn={serial}', '-e', '[0', '1]']
+
+
 def f411_connect_args(programmer, port, serial):
     """Connect to the DFU device without writing, so its chip can be checked first."""
     return [programmer, '-c', f'port={port}', f'sn={serial}']
@@ -1258,6 +1264,8 @@ def run_f411(args):
     image = getattr(args, 'image', 'spi')
     flash = 'no-record' if getattr(args, 'no_record', False) else 'app-only' if getattr(args, 'app_only', False) \
         else 'all'
+    erase_boot = getattr(args, 'erase_bootloader', False)
+    build = not args.no_build and not erase_boot
     build_dir = f411_build_dir(F411_FIRMWARE, args.startup_test, image)
     try:
         if args.startup_test != 'off' and image == 'i2c_100khz':
@@ -1269,7 +1277,7 @@ def run_f411(args):
         if args.dry_run:
             programmer = find_stm32_programmer(args.programmer)
             print(f'DRY RUN in {F411_FIRMWARE}')
-            if not args.no_build:
+            if build:
                 print(f'cmake -S {F411_FIRMWARE} -B {build_dir} -G Ninja '
                       f'-DCMAKE_TOOLCHAIN_FILE={config.ROOT / "firmware/platforms/stm32/cmake/arm-none-eabi.cmake"} '
                       f'-D{F411_STARTUP_OPTION}={args.startup_test} -D{F411_LINK_OPTION}={image}')
@@ -1281,6 +1289,9 @@ def run_f411(args):
             port = args.port or '<its DFU port>'
             print(subprocess.list2cmdline(f411_connect_args(programmer, port, serial or '<serial>'))
                   + f'; refuses unless the device ID is 0x{F411_DEV_ID:03X} (STM32F411)')
+            if erase_boot:
+                print(subprocess.list2cmdline(f411_erase_boot_args(programmer, port, serial or '<serial>')))
+                return 0
             files = f411_flash_files(mmap, build_dir, image, flash, write=False)
             print(subprocess.list2cmdline(f411_programmer_args(programmer, port, serial or '<serial>', mmap, files))
                   + ('' if flash != 'all' else f'; {F411_RECORD_BIN} names the app (size, SHA-256)'))
@@ -1294,17 +1305,19 @@ def run_f411(args):
     with path.open('w', encoding='utf-8') as log:
         try:
             programmer = find_stm32_programmer(args.programmer)
-            if not args.no_build:
+            if build:
                 for step in f411_build_steps(startup_test=args.startup_test, image=image):
                     runner.run_step('bench_fw', step, log, verbose=False)
-            f411_check_app(mmap, build_dir, args.startup_test, image, flash)
+            if not erase_boot:
+                f411_check_app(mmap, build_dir, args.startup_test, image, flash)
             lock = bench_lock_module()
             with lock.BenchLock(f411_lock_path(), command='bench_fw.py f411'):
                 port = f411_select_dfu(list_dfu_devices(programmer, log), serial, args.port)
                 log.write(f'F411 DFU device {port}, serial {serial} ({source})\n')
                 f411_check_chip(programmer, port, serial, log)
-                cmd = f411_programmer_args(programmer, port, serial, mmap,
-                                           f411_flash_files(mmap, build_dir, image, flash))
+                cmd = (f411_erase_boot_args(programmer, port, serial) if erase_boot else
+                       f411_programmer_args(programmer, port, serial, mmap,
+                                            f411_flash_files(mmap, build_dir, image, flash)))
                 runner.run_step('bench_fw', config.Step('flash', cmd, cwd=F411_FIRMWARE, warning_free=False),
                                 log, verbose=False)
         except (config.Unavailable, config.Failed, OSError, RuntimeError, ValueError,
@@ -1312,6 +1325,9 @@ def run_f411(args):
             log.write(f'FAIL: {error}\n')
             print(f'FAIL f411: {error}\nLog: {path}')
             return 1
+    if erase_boot:
+        print(f'PASS f411: aux bootloader erased on {port} ({serial}); its record and app are untouched\nLog: {path}')
+        return 0
     written = {'all': 'with its bootloader and record', 'no-record': 'with its bootloader and no record',
                'app-only': 'alone'}[flash]
     print(f'PASS f411: {f411_image_name(args.startup_test, image)} image written {written}, verified and its '
@@ -1391,6 +1407,8 @@ def main(argv=None):
     f411_written.add_argument('--app-only', action='store_true',
                               help='write the app alone, keeping the bootloader and the record (B3: a record '
                                    'for another image holds as a bad image)')
+    f411_written.add_argument('--erase-bootloader', action='store_true',
+                              help='only erase the aux bootloader (sectors 0-1), for aux_hil_bench.py --case recover')
     f411_cmd.add_argument('--no-build', action='store_true', help='skip CMake configure/build')
     f411_cmd.add_argument('--dry-run', action='store_true', help='show commands without building or flashing')
 
