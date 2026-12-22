@@ -1,0 +1,41 @@
+---
+title: Protocol reference
+description: Every module type with its settings, signals, inputs and actions, and every result, detail and diagnostic code.
+kind: reference
+sources:
+  - protocol/defs
+  - tools/gen
+---
+
+import ProtocolModules from '../../../../components/ProtocolModules.astro';
+import ProtocolCodes from '../../../../components/ProtocolCodes.astro';
+
+The names and numbers that travel between a host and a device. They are generated from the same definition files as the firmware and the host.
+
+## How to read the tables
+
+**Module types.** Each type has a number and up to four kinds of item. An address on the wire is the type's number, the number of the instance and the item's number. Item numbers count per type, so the same number can appear in several types.
+
+- **Params** are the settings. They are saved unless their flags say otherwise. The [settings reference](/drivelink_v2/handbook/configuration/settings/) shows the same settings in one table with filters.
+- **Signals** can be subscribed to and captured.
+- **Inputs** can be commanded.
+- **Actions** run once per request. *Loop* means that the action runs between two ticks. *Paused* means that the loop stops for it.
+- **Retired** numbers belonged to something that no longer exists. They are never used again.
+
+**Codes.** A reply has a result and a detail: see [Requests and replies](/drivelink_v2/handbook/communication/core-operations/). A diagnostic code has a source, the part of the firmware that reports it. Together they form the name you see in the tools, for example `core.WatchdogTimeout`.
+
+## Module types
+
+<ProtocolModules />
+
+## Results
+
+<ProtocolCodes section="result" />
+
+## Details
+
+<ProtocolCodes section="detail" />
+
+## Diagnostic codes
+
+<ProtocolCodes section="diag" />

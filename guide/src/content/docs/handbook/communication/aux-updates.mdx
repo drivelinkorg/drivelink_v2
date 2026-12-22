@@ -1,0 +1,136 @@
+---
+title: Aux controller updates
+description: How a host replaces the firmware of an aux controller through the device, and what is left if the update stops halfway.
+kind: subsystem
+sources:
+  - docs/protocol/aux-update.md
+  - docs/protocol/aux-link.md
+  - protocol/include/drivelink/protocol/aux_update_codec.hpp
+  - protocol/include/drivelink/protocol/aux_link/update.hpp
+  - firmware/components/core/src/aux_update_service.cpp
+  - firmware/components/core/include/core/aux_update.hpp
+  - firmware/components/mod_aux_link/src/update_driver.cpp
+  - host/libdrivelink/src/aux_update.cpp
+---
+
+An aux controller has no connection to the host, so its firmware travels through the device. The device doesn't store it. It passes the pieces on while they arrive, to a small program on the aux controller that writes them to flash. There is no second copy to go back to: if an update is cut off, you repeat it.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: The way of an aux firmware
+  accDescr: The host sends the image in pieces to the device. A small buffer in the device holds the pieces that are under way. The link.aux module sends them over the aux link to the bootloader of the aux controller, which writes them to flash.
+  host[Host] -->|pieces of<br/>up to 512 B| buffer[(Buffer, 2 KB)]
+  subgraph device [Device]
+    buffer --> node[link.aux]
+  end
+  node -->|aux link| boot[Bootloader]
+  subgraph aux [Aux controller]
+    boot --> flash[(Flash)]
+  end
+```
+
+The host uses normal [requests](/drivelink_v2/handbook/communication/core-operations/) of the family AuxUpdate. The device translates them into requests on the [aux link](/drivelink_v2/handbook/communication/aux-link/), in the loop that runs that link. Other aux controllers on the same bus keep working.
+
+## How it works
+
+### The bootloader
+
+A program can't replace itself while it runs. The aux controller therefore has a second one, the **bootloader**, which starts first after a reset. It normally starts the application at once. During an update it stays, and answers on the aux link in the application's place. It drives no outputs.
+
+### From start to finish
+
+```mermaid
+sequenceDiagram
+  accTitle: An aux firmware update
+  accDescr: The host announces the image with its size, checksum and target board. The device answers at once, brings the aux controller into its bootloader and compares the board. The bootloader erases its flash. The host asks for the state until pieces are wanted, then sends them, and the device passes them on. At the end the bootloader checks its flash against the checksum and starts the new application. The device waits for the application to answer and then reports the update as done.
+  autonumber
+  participant H as Host
+  participant D as Device
+  participant A as Aux controller
+  H->>D: BEGIN: size, checksum, board
+  D-->>H: accepted
+  D->>A: go to the bootloader
+  Note over D: is it the right board?
+  D->>A: begin: size and checksum
+  Note over A: erases its flash
+  loop until complete
+    H->>D: WRITE: a piece
+    D-->>H: how much room is left
+    D->>A: pass it on
+  end
+  H->>D: FINISH
+  D->>A: check it
+  Note over A: checks its flash
+  D->>A: start the application
+  A-->>D: the application answers
+  H->>D: STATUS
+  D-->>H: done
+```
+
+Several of these steps take a while, and a request must not block the device. So every request is answered at once, and the host asks with STATUS how far the work is:
+
+```mermaid
+stateDiagram-v2
+  accTitle: The states of an aux update
+  accDescr: An update passes through entering, erasing, receiving, verifying and starting, and ends as done. An error can end it from any of these states. An abort returns it to idle.
+  [*] --> Entering: BEGIN
+  Entering --> Erasing: bootloader answers
+  Erasing --> Receiving: flash is empty
+  Receiving --> Verifying: FINISH
+  Verifying --> Starting: checksum is right
+  Starting --> Done: application answers
+  Done --> [*]
+```
+
+Any of the states before Done can also end in Error, with a reason, and ABORT ends the update from any of them.
+
+### Reaching an aux controller that hangs
+
+If the application runs, the device simply asks it to go to its bootloader. If nothing answers and the reset line is connected (`nrst`), the device pulses it. After a reset of this kind the bootloader waits for about 200 ms before it starts the application. The device calls it in that time. It tries this up to three times.
+
+### Keeping the pace
+
+Sending over the aux link is slower than sending to the device. Each reply to a piece therefore says how much room the buffer has left. When it is full, the host pauses and asks until there is room.
+
+The device sends one frame per tick, so the speed depends on the loop that runs the aux link. In a 1000 Hz loop it is roughly 18 KB per second, and in a 100 Hz loop a tenth of that.
+
+### After an interruption
+
+Before the bootloader erases anything, it marks the old application as invalid. From then on the aux controller has no application until an update is complete. It stays in its bootloader, and the device refuses to arm (`link_aux.AuxInBootloader`).
+
+Starting the same update again usually continues where the last one stopped, because the bootloader still knows how much it has written. If the aux controller was reset in between, the update starts from the beginning.
+
+If the host disappears in the middle, the device doesn't give up by itself. It waits, and arming stays refused, until a host continues the update or aborts it.
+
+## Limits and failures
+
+| What happens | What follows |
+| --- | --- |
+| The device is armed | Every step except STATUS is refused. |
+| An update of the device's own firmware is under way | BEGIN is refused, and the other way round. |
+| The image is for another bus or bus speed | BEGIN is refused. |
+| The image is for another board, or too large | The update ends in an error before anything is erased. |
+| The aux controller has no bootloader (ESP32-S3) | The update ends with the error Unsupported. |
+| The aux controller restarts before it has received anything | The device starts the update again by itself. |
+| It restarts later | The update ends with the error LinkLost. Repeat it. |
+| The flash doesn't match the checksum | The new application isn't started. Repeat the update. |
+| The new application doesn't answer | The update ends with the error StartFailed. |
+
+The host tools also compare versions. An aux controller works only with a device of the same release, so they refuse an image of another version unless you insist.
+
+An image isn't signed. The checksum shows that it arrived undamaged, not who made it.
+
+## Decisions
+
+- [aux_controller/D-24](/drivelink_v2/handbook/decisions/#aux_controller-D-24): the device passes the image on and doesn't store it.
+- [aux_controller/D-37](/drivelink_v2/handbook/decisions/#aux_controller-D-37): the update runs in the loop of the aux link.
+- [aux_controller/D-38](/drivelink_v2/handbook/decisions/#aux_controller-D-38): what is compared before anything is erased.
+- [aux_controller/D-39](/drivelink_v2/handbook/decisions/#aux_controller-D-39): resetting an aux controller that doesn't answer.
+- [aux_controller/D-40](/drivelink_v2/handbook/decisions/#aux_controller-D-40): who checks the version.
+
+## Related pages
+
+- [The aux link](/drivelink_v2/handbook/communication/aux-link/)
+- [Firmware update messages](/drivelink_v2/handbook/communication/ota-protocol/), for the device's own firmware

@@ -1,0 +1,120 @@
+---
+title: Firmware update messages
+description: The requests that carry a new firmware to a device, how lost pieces are found, and how the host decides whether to keep the result.
+kind: subsystem
+sources:
+  - docs/protocol/ota.md
+  - protocol/include/drivelink/protocol/ota_image.hpp
+  - protocol/include/drivelink/protocol/app_descriptor.hpp
+  - firmware/components/core/src/ota_service.cpp
+  - host/libdrivelink/src/ota.cpp
+  - host/libdrivelink/src/ota_update.cpp
+---
+
+A new firmware reaches a device over the same link as everything else, in a series of normal requests. Six operations are enough: begin, write, finish, abort, confirm and status. This page is about the messages. What the device does with the firmware, and how it goes back to the old one, is described in [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/).
+
+## Where it fits
+
+```mermaid
+stateDiagram-v2
+  accTitle: The states of an upload
+  accDescr: The device is idle until BEGIN and then receives pieces. FINISH makes the upload ready if the image is complete and correct. From ready, a reboot starts the new firmware. ABORT returns from receiving, ready or error to idle. A failure of the storage leads to error.
+  [*] --> Idle
+  Idle --> Receiving: BEGIN
+  Receiving --> Ready: FINISH
+  Ready --> [*]: REBOOT into the new firmware
+  Receiving --> Idle: ABORT
+  Ready --> Idle: ABORT
+  Receiving --> Error: storage fails
+  Error --> Idle: ABORT
+```
+
+The device refuses to arm in every state but Idle, and also while a new firmware is on trial. No timeout ends an upload, so a host that gives up should abort it. After a restart the device is idle again, and an unfinished upload is gone.
+
+## How it works
+
+### Sending the image
+
+BEGIN announces the size and a SHA-256 checksum over the whole file. WRITE then carries up to 512 bytes and the position they belong to. Each reply says which position comes next.
+
+If the host waited for each reply before sending the next piece, the link would be idle most of the time. It therefore sends up to four pieces ahead. How many and how large, the device says in its status.
+
+```mermaid
+sequenceDiagram
+  accTitle: A lost piece during an upload
+  accDescr: The host sends four pieces at once. The second is lost. The device takes the first and refuses the third and fourth, because they don't follow what it has. Its answers name the position it needs. The host asks for the status to be certain and continues from that position.
+  participant H as Host
+  participant D as Device
+  H->>D: piece at 0
+  H-xD: piece at 512 is lost
+  H->>D: piece at 1024
+  H->>D: piece at 1536
+  D-->>H: OK, next is 512
+  D-->>H: refused, I need 512
+  D-->>H: refused, I need 512
+  Note over H: no answer for the second piece
+  H->>D: STATUS
+  D-->>H: receiving, next is 512
+  H->>D: pieces from 512 on
+```
+
+The position makes repeating safe. If only the reply was lost, the host sends a piece the device already has. The device compares it with what it has written and answers OK, without writing it twice. If the bytes differ, it refuses. A piece can therefore neither be skipped nor be mixed up with another upload.
+
+After six attempts in a row without progress, or after 5 minutes in total, `libdrivelink` gives up and aborts the upload.
+
+### Is it the right file?
+
+Every image contains a small block of information near its start, the **app descriptor**: chip, board, version, image name and the identity of the build. It is checked twice:
+
+- **The host** reads it before it sends anything, and compares chip and board with those of the connected device.
+- **The device** reads it from what it has received. FINISH succeeds only if the image is complete, the checksum is right, and chip and board are its own.
+
+There can be several images for one board, for example for different sizes of external memory. If the name in the file differs from that of the running image, the host only warns. An image that doesn't suit the board fails when it starts, and the device goes back to the old one.
+
+### Restart and confirm
+
+FINISH doesn't start anything. The host sends the normal REBOOT request, and only that selects the new firmware. After the restart the host connects again and compares what it finds with the file it sent:
+
+```mermaid
+flowchart TB
+  accTitle: What the host decides after the restart
+  accDescr: The host compares the running firmware with the file. If the old firmware runs, the update has failed and nothing is confirmed. If the new one runs but the saved layout has become invalid, the host leaves the decision to the user. Otherwise it confirms.
+  up[Device answers again] --> same{Is it the build<br/>from the file?}
+  same -->|no| report([Report it,<br/>confirm nothing])
+  same -->|yes| layout{Has the saved layout<br/>become invalid?}
+  layout -->|yes| ask([Leave it to<br/>the user])
+  layout -->|no| confirm([Confirm])
+```
+
+The build is recognised by a checksum of the program itself, not by its version number. Two builds of the same version are different builds.
+
+REBOOT is never sent twice. If its reply is lost, the device may already be running the new firmware on trial, and a second restart would undo the update. CONFIRM is safe to repeat: a confirmed firmware stays confirmed.
+
+## Limits and failures
+
+| What happens | What follows |
+| --- | --- |
+| The device is armed | Everything except STATUS is refused. |
+| A capture or a test signal runs, or an aux controller is being updated | BEGIN is refused. |
+| The file is larger than the space for it | The host refuses it, and so does the device. |
+| The checksum, chip or board is wrong | FINISH is refused. Abort the upload and start again. |
+| The storage fails | The state is Error. STATUS says at which step and why. |
+| The device can't be updated | It reports a space of 0 bytes, and the host refuses the upload. |
+| The host doesn't see the device again in time (30 s by default) | It reports the update as uncertain. The new firmware stays on trial. |
+
+## Platform differences
+
+The messages are the same on every device. The [platform differences](/drivelink_v2/handbook/firmware/firmware-updates/#platform-differences) are in the storage behind them.
+
+The virtual device goes through the same steps, but only pretends to switch: it goes on running the same program.
+
+## Decisions
+
+- [multi_controller/D-48](/drivelink_v2/handbook/decisions/#multi_controller-D-48): the app descriptor.
+- [multi_controller/D-121](/drivelink_v2/handbook/decisions/#multi_controller-D-121): how a device says that it can't be updated.
+
+## Related pages
+
+- [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/)
+- [Aux controller updates](/drivelink_v2/handbook/communication/aux-updates/)
+- [Requests and replies](/drivelink_v2/handbook/communication/core-operations/)
