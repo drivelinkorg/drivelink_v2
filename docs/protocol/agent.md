@@ -246,7 +246,7 @@ agent's system clock when it recorded the entry.
   | Testgen | START, STOP |
   | Action | RUN |
   | OTA | BEGIN, WRITE, FINISH, ABORT, CONFIRM |
-  | AuxUpdate | BEGIN, WRITE, FINISH, ABORT |
+  | AuxUpdate | BEGIN, RECOVER, WRITE, FINISH, ABORT |
 
   Any op of the layout, capture, testgen, action, OTA and AuxUpdate families
   that neither this table nor the next bullet names needs the lease too.

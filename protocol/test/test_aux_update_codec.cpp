@@ -42,6 +42,7 @@ au::Status sampleStatus()
     s.hold_reason = 5;
     s.error_detail = 0x01020304;
     s.sha256.fill(0xA5);
+    s.kind = defs::AuxUpdateKind::Recovery;
     return s;
 }
 
@@ -130,6 +131,7 @@ TEST_CASE("AuxUpdate STATUS: round trip, exact length and malformed input")
     au::Status out;
     REQUIRE(read(bytes, bytes.size(), out));
     CHECK(out == status);
+    CHECK(bytes[59] == 1); // the kind comes last
 
     au::Status untouched;
     CHECK_FALSE(read(bytes, bytes.size() - 1U, untouched));
@@ -137,8 +139,14 @@ TEST_CASE("AuxUpdate STATUS: round trip, exact length and malformed input")
     bad[0] = 8; // no such state
     CHECK_FALSE(read(bad, bad.size(), untouched));
     bad = bytes;
-    bad[1] = 11; // no such error
+    bad[1] = 13; // no such error
     CHECK_FALSE(read(bad, bad.size(), untouched));
+    bad = bytes;
+    bad[59] = 2; // no such kind
+    CHECK_FALSE(read(bad, bad.size(), untouched));
+    std::array<uint8_t, au::kStatusBytes + 1U> longer{};
+    std::copy(bytes.begin(), bytes.end(), longer.begin());
+    CHECK_FALSE(read(longer, longer.size(), untouched));
     auto past = status;
     past.next_offset = past.size + 1U;
     CHECK_FALSE(read(bytesOf<au::kStatusBytes>(past, au::writeStatus), au::kStatusBytes, untouched));
@@ -164,8 +172,31 @@ TEST_CASE("AuxUpdate: the link an image name stands for")
     CHECK(au::imageLink("f411_spi") == au::ImageLink{false, 0});
     CHECK(au::imageLink("f411_i2c") == au::ImageLink{true, 400'000});
     CHECK(au::imageLink("f411_i2c_100khz") == au::ImageLink{true, 100'000});
+    CHECK(au::imageLink("f411_boot_spi") == au::ImageLink{false, 0, true});
+    CHECK(au::imageLink("f411_boot_i2c") == au::ImageLink{true, 0, true});
+    CHECK_FALSE(au::imageLink("f411_boot_i2c_100"));
     CHECK_FALSE(au::imageLink("f411_hang"));
     CHECK_FALSE(au::imageLink("_spi"));
     CHECK_FALSE(au::imageLink("stm32h723"));
     CHECK_FALSE(au::imageLink(""));
+}
+
+TEST_CASE("AuxUpdate: an update takes apps and a recovery takes bootloaders, each for its bus")
+{
+    using K = defs::AuxUpdateKind;
+    const auto fits = [](std::string_view name, K kind, bool i2c, uint32_t hz) {
+        const auto image = au::imageLink(name);
+        REQUIRE(image);
+        return image->fits(kind, i2c, hz);
+    };
+    CHECK(fits("f411_spi", K::Update, false, 10'000'000));
+    CHECK(fits("f411_i2c", K::Update, true, 400'000));
+    CHECK_FALSE(fits("f411_i2c", K::Update, true, 100'000));
+    CHECK_FALSE(fits("f411_i2c", K::Update, false, 400'000));
+    CHECK_FALSE(fits("f411_spi", K::Recovery, false, 10'000'000));
+    CHECK(fits("f411_boot_spi", K::Recovery, false, 10'000'000));
+    CHECK_FALSE(fits("f411_boot_spi", K::Recovery, true, 400'000));
+    CHECK_FALSE(fits("f411_boot_spi", K::Update, false, 10'000'000));
+    CHECK(fits("f411_boot_i2c", K::Recovery, true, 100'000));
+    CHECK(fits("f411_boot_i2c", K::Recovery, true, 400'000));
 }
