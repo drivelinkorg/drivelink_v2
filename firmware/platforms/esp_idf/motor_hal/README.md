@@ -1,6 +1,9 @@
 # motor_hal
 
-A move-only wrapper for one PWM+DIR DC motor driver on the ESP32-S3 MCPWM. `actuator.pwm_dir` ([mod_motor](../../../components/mod_motor/README.md)) uses it through `mod_motor/hardware.hpp`; no other code drives motors.
+A move-only wrapper for one PWM+DIR DC motor driver on the ESP32-S3 MCPWM.
+`actuator.pwm_dir` ([mod_motor](../../../components/mod_motor/README.md)) and the
+S3 aux controller use it through `mod_motor/hardware.hpp`; no other code drives
+motors.
 
 ## API ([`esp_motor.hpp`](include/esp_motor.hpp))
 
@@ -17,11 +20,26 @@ Calls on an invalid or moved-from object return `ESP_ERR_INVALID_STATE`.
 
 ## Resources
 
-- Each `Motor` owns one MCPWM operator (six on the ESP32-S3) with one comparator and generator. An operator's two generators share a read-modify-write force register, so operators are never shared: one motor's release must not undo another's force.
-- Each `Motor` also owns one MCPWM timer, so motors run at their own PWM frequencies. A group has three timers and three operators, so timers never run out first. All timers use one resolution: the timers of a group share its clock prescaler.
-- The caller names the unit (multi_controller/D-87): the pool never picks one. Units 0..5 are owned slots, three per MCPWM group, so `unit / 3` is the group. IDF picks the operator and timer inside the group, so its operator index may differ from the unit; with three slots per group it always has one free.
-- A FreeRTOS mutex guards the pool ([`rtos_util::poolMutex`](../rtos_util/include/pool_mutex.hpp)), and limits are enforced in the allocation path. A failed allocation releases what it took, in reverse order.
-- `Motor` holds its state in a `std::unique_ptr` with a `Release` deleter, which writes a zero compare value and returns the channel to the pool. The class is move-only and its destructor and moves are the defaults.
+- **Operator.** Each `Motor` owns one MCPWM operator (six on the ESP32-S3) with
+  one comparator and generator. An operator's two generators share a
+  read-modify-write force register, so operators are never shared: one motor's
+  release must not undo another's force.
+- **Timer.** Each `Motor` also owns one MCPWM timer, so motors run at their own
+  PWM frequencies. A group has three timers and three operators, so timers
+  never run out first. All timers use one resolution: the timers of a group
+  share its clock prescaler.
+- **Unit.** The caller names the unit (multi_controller/D-87): the pool never
+  picks one. Units 0..5 are owned slots, three per MCPWM group, so `unit / 3`
+  is the group. IDF picks the operator and timer inside the group, so its
+  operator index may differ from the unit; with three slots per group it always
+  has one free.
+- **Pool.** A FreeRTOS mutex guards it
+  ([`rtos_util::poolMutex`](../rtos_util/include/pool_mutex.hpp)), and limits are
+  enforced in the allocation path. A failed allocation releases what it took,
+  in reverse order.
+- **Ownership.** `Motor` holds its state in a `std::unique_ptr` with a `Release`
+  deleter, which writes a zero compare value and returns the channel to the
+  pool. The class is move-only and its destructor and moves are the defaults.
 
 ## Kconfig
 
@@ -41,5 +59,7 @@ A duty below one step writes zero. The step count is rounded to a whole number, 
 
 ## Rules
 
-- It returns `esp_err_t` or `bool` and never reports through `diag`; the calling module reports.
-- It has not run on a real motor yet; see [Deferred hardware checks](../../../../plans/hardware-checklist.md).
+- It returns `esp_err_t` or `bool` and never reports through `diag`; the calling
+  module reports.
+- The checks that need a real motor are in the
+  [hardware checklist](../../../../plans/hardware-checklist.md).
