@@ -19,24 +19,20 @@ Around the modules, each loop offers five services: it takes in commands, sends 
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: The loop services around the modules of one tick
   accDescr: At the start of a tick, command groups and sources from other loops write values that the modules use, and a test signal can replace one of them. The modules run. At the end of the tick, subscriptions, the capture and the sources for other loops take their copies.
-  subgraph before [Before the modules]
-    cmd[Command groups]
-    src[Values from other loops]
-    gen[Test signal]
-  end
-  before --> modules[Modules run]
-  modules --> after
-  subgraph after [After the modules]
-    sub[Subscriptions]
-    cap[Capture]
-    pub[Values for other loops]
-  end
-  host[Host] -->|commands| cmd
-  sub -->|samples| host
-  cap -->|recording, on request| host
+  sender[Host] -->|commands| cmd[Command groups]
+  other[Other loops] --> src[Sources]
+  gen[Test signal]
+  cmd --> modules[Modules run]
+  src --> modules
+  gen --> modules
+  modules --> sub[Subscriptions]
+  modules --> cap[Capture]
+  modules --> pub[Values for other loops]
+  sub -->|samples| receiver[Host]
+  cap -->|recording| receiver
 ```
 
 ## How it works

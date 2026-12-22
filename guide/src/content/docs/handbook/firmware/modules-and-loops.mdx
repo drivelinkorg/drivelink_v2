@@ -19,12 +19,13 @@ A DriveLink device has no fixed job. Its firmware contains a set of module types
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: An example layout, a motor with a speed controller
   accDescr: The control loop runs an encoder, a cascade controller and a motor driver. The controller refers to the encoder and to the motor driver. The sensor loop runs an IMU, which refers to its I2C bus. The registry of module types provides the code for all five modules.
   registry[(Module types)] -->|code| layout
   subgraph layout [Layout]
     subgraph control [control loop, 1000 Hz]
+      direction LR
       pid[controller.cascade_pid]
       enc[feedback.quadrature]
       motor[actuator.pwm_dir]
@@ -32,6 +33,7 @@ flowchart LR
       pid -->|drives| motor
     end
     subgraph sensor [sensor loop, 100 Hz]
+      direction LR
       imu[imu.i2c] -->|uses| bus[bus.i2c]
     end
   end
@@ -78,7 +80,7 @@ The order in which a loop runs its modules is worked out separately, so that dat
 - A source in the same loop runs before the module that copies it.
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: The two orders for one motor
   accDescr: Creation order is encoder, motor driver, controller. Tick order is encoder, controller, motor driver.
   subgraph create [Creation]
@@ -89,7 +91,7 @@ flowchart LR
     direction LR
     t1[Encoder] --> t2[Controller] --> t3[Motor driver]
   end
-  create --> tick
+  create -->|then| tick
 ```
 
 The order of the entries in your layout therefore doesn't matter. A chain of references that leads back to its own start has no valid order, and the core refuses it.

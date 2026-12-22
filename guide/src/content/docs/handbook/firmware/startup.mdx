@@ -22,10 +22,9 @@ sequenceDiagram
   accTitle: The start of the firmware
   accDescr: The start-up task first starts diagnostics and counts the boot. It then loads the saved configuration, opens the host link, and creates the core. The core checks the layout, creates the loops, which don't tick yet, then the modules. It starts the safety monitor and only then lets the loops tick. Last, the start-up task starts the configuration task and the diagnostics task, which sends a Boot report to the host.
   autonumber
-  participant S as Start-up task
+  participant S as Start-up
   participant F as Saved data
   participant C as Core
-  participant L as Loops
   participant H as Host
   S->>S: start diagnostics
   S->>F: count this boot
@@ -34,10 +33,10 @@ sequenceDiagram
   S->>H: open the link
   S->>C: create the core
   C->>C: check the layout
-  C->>L: create the loops, not ticking
+  C->>C: create the loops, not ticking
   C->>C: create the modules
   C->>C: start the safety monitor
-  C->>L: let the loops tick
+  C->>C: let the loops tick
   S->>C: start the configuration task
   S->>H: start diagnostics reports: Boot first
 ```

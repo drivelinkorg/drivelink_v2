@@ -24,7 +24,7 @@ flowchart LR
   accDescr: The configuration task checks every change. A change to a running module goes to the waiting place of that module's loop, which applies it at its next tick. A change to a loop's rate or a device setting is applied by the configuration task itself. A change to a module that isn't running is only remembered. A change that needs a reboot goes to the pending copy.
   host[Host] --> check{Checks}
   check -->|refused| host
-  check -->|running module| slot[Waiting place of its loop] --> tick[Next tick]
+  check -->|running module| slot[Its loop, at the next tick]
   check -->|device or loop rate| now[Applied at once]
   check -->|module not running| memo[Remembered]
   check -->|needs a reboot| pending[Pending copy]

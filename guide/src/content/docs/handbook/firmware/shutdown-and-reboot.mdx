@@ -31,7 +31,7 @@ sequenceDiagram
     C-->>H: refused
   else disarmed
     C-->>H: OK
-    Note over H,C: wait until the answer has left, at most 1 s
+    Note over H,F: wait until the answer has left, at most 1 s
     opt new firmware is ready
       C->>F: select it for the next start
     end

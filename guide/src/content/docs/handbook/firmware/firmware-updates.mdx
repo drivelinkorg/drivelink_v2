@@ -18,18 +18,15 @@ A device can replace its own firmware over the normal host link, without a progr
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: The parts of an update on the two boards
   accDescr: The host sends the image to the core's update service. On the ESP32-S3 the service writes it to the free one of two slots in flash, and ESP-IDF's bootloader starts the selected slot. On the STM32H723 the service writes it to a waiting area in external flash, and our own loader copies it into internal flash at the next reset.
   host[Host] -->|image| service[Update service in the core]
-  subgraph s3 [ESP32-S3]
-    free[Free slot] --> idf[ESP-IDF bootloader]
-  end
-  subgraph h7 [STM32H723]
-    staging[Waiting area] --> loader[DriveLink loader] --> internal[Internal flash]
-  end
-  service --> free
-  service --> staging
+  service -->|ESP32-S3| free[Free slot in flash]
+  service -->|STM32H723| staging[Waiting area in external flash]
+  free -->|started by| idf[ESP-IDF's bootloader]
+  staging -->|read by| loader[DriveLink's loader]
+  loader -->|installs| internal[Internal flash]
 ```
 
 The core handles an update in the same way on both boards. Only the storage and the program that starts the firmware differ.
@@ -105,7 +102,7 @@ flowchart TB
   verify -->|no| restore[Restore the old firmware] --> old
 ```
 
-If the trial ends without a confirmation, the loader copies the old firmware back at the next reset.
+If the trial ends without a confirmation, the loader copies the old firmware back at the next reset. If it has no copy of an old firmware, for example because there was none to save, the new one stays.
 
 This takes longer than switching a slot, and power may fail at any point. The loader therefore keeps a **journal** in external flash. It notes each step, and each 128 KB of the copy, before it goes on. After a power cut it continues where it stopped, and the firmware reports this once as `core.OtaLoaderResumed`. The very first bytes of the firmware are written last. Without them the loader doesn't take it for a firmware, so a half-written one never starts.
 
@@ -123,8 +120,9 @@ While the loader works, the LED shows it: long flashes for installing (400 ms on
 | A capture or a test signal is running, or a link trial | Refuses to begin. |
 | The connection is lost during the upload | Keeps the unfinished upload until it is continued, cancelled or lost with a reset. Arming stays blocked. |
 | The checksum, chip or board is wrong | Refuses the image and keeps the old firmware. |
-| The new firmware crashes, or nobody confirms it | Starts the old firmware after the next reset. |
+| The new firmware crashes, or nobody confirms it | Starts the old firmware after the next reset, if there is one. |
 | Power fails during the installation (STM32H723) | Continues at the next start. |
+| Neither the new nor the old firmware can be written correctly (STM32H723) | Erases the start of the firmware, so that no damaged one runs. The loader waits and blinks a code. |
 | The external flash doesn't answer (STM32H723) | Reports that it can't be updated, and runs the installed firmware if it is valid. |
 | The installed firmware is damaged (STM32H723) | The loader doesn't start it and blinks a code. The chip's built-in USB programming mode still works. |
 

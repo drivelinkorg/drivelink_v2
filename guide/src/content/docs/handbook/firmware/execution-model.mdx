@@ -26,7 +26,7 @@ The firmware is a set of FreeRTOS tasks. Each control loop is one task that wake
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: The tasks of a device and what passes between them
   accDescr: The receive task takes frames from the host link. It hands configuration commands to the configuration task and command values to the loops. The configuration task hands changes to the loops. The loops hand samples to the configuration task, which sends them through the transmit task. The loops and the configuration task hand reports to the diagnostics task, which also sends through the transmit task.
   host[Host] --> rx[Link receive]
@@ -54,7 +54,7 @@ The ESP32-S3 has two processor cores at 240 MHz. "Any" means the scheduler picks
 | `uart_rx`, `uart_tx` | 5 | any | 4096 B each | data to receive or send |
 | `core_cfg`, the configuration task | 5 | 0 | 6144 B | every 1 ms |
 | `diag`, diagnostics | 4 | any | 4096 B | a report, or every `diag.poll_ms` |
-| `main` | set by ESP-IDF | set by ESP-IDF | 5632 B | starts the device, then every 1 s |
+| `main` | set by ESP-IDF | set by ESP-IDF | 5632 B | start, then every 1 s |
 | `esp_timer` | set by ESP-IDF | set by ESP-IDF | set by ESP-IDF | a timer that is due |
 
 `esp_timer` belongs to ESP-IDF. DriveLink uses it to wake the loops and to run the safety monitor described below.
@@ -83,18 +83,16 @@ A **tick** is one run of a loop. Both boards come with two loops: `control` at 1
 ```mermaid
 flowchart TB
   accTitle: What a loop does in one tick
-  accDescr: The loop first records its heartbeat. If it is paused, the tick ends there. Otherwise it handles a change of the arm state, applies a waiting settings change, handles a waiting action, takes in command values and values from other loops, runs its modules in order, publishes samples and values for other loops, and updates its statistics.
+  accDescr: The loop first records its heartbeat. If it is paused, the tick ends there. Otherwise it handles a change of the arm state, applies a waiting settings change or handles a waiting action, takes in command values and values from other loops, runs its modules in order, publishes samples and values for other loops and updates its statistics.
   wake([Timer wakes the loop]) --> beat[Record the heartbeat]
   beat --> paused{Paused?}
   paused -->|yes| done([Wait for the timer])
   paused -->|no| arm[Handle a change of the arm state]
-  arm --> batch[Apply a waiting settings change]
-  batch --> action[Handle a waiting action]
-  action --> inputs[Take in commands and other loops' values]
+  arm --> batch[Apply a waiting settings change or action]
+  batch --> inputs[Take in commands and other loops' values]
   inputs --> modules[Run the modules in order]
-  modules --> outputs[Publish samples and values]
-  outputs --> stats[Update the statistics]
-  stats --> done
+  modules --> outputs[Publish samples, update the statistics]
+  outputs --> done
 ```
 
 The order matters in three places:
