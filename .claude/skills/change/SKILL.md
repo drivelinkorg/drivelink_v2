@@ -5,8 +5,7 @@ description: Make a one-off DriveLink change outside any initiative - a bug fix,
 
 # Make a one-off change
 
-This file lives at `.claude/skills/change/SKILL.md`; `.agents/skills/change/SKILL.md`
-is a stub that sends Codex and Antigravity here. The shared rules are in
+The shared rules are in
 [docs/agent-workflow.md](../../../docs/agent-workflow.md) (Hard rules,
 Branches, Checks, Bench, Review, PR description). Where the root `CLAUDE.md`
 differs, `CLAUDE.md` wins.
@@ -14,9 +13,7 @@ differs, `CLAUDE.md` wins.
 If the work is a phase of an initiative, use `/phase`. If it will take
 several PRs, propose `/initiative` instead. If it is a guide update, use
 `/guide`; otherwise leave the guide's pages alone and don't read its human
-content (`guide/src/content/`, its diagrams, `guide/screenshots.json`): the
-code and the [agent docs](../../../docs/README.md) are the sources
-(docs/agent-workflow.md, Hard rules).
+content (docs/agent-workflow.md, Hard rules).
 
 ## 1. Orient
 

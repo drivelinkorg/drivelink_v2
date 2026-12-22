@@ -41,19 +41,15 @@ the repository root through the file's containing directory.
 | New module type | [docs/adding-a-module.md](docs/adding-a-module.md) |
 | Build, validation, bench commands | [docs/development.md](docs/development.md) |
 | Agent workflow (skills, plans, PR record) | [docs/agent-workflow.md](docs/agent-workflow.md) |
-| HIL automation (bench harness, runner, fixture) | [status](plans/hil_automation/status.md), [workflow](plans/hil_automation/workflow.md), [design](plans/hil_automation/design.md), [roadmap](plans/hil_automation/roadmap.md), [decisions](plans/hil_automation/decisions.md) |
-| Code duplication (the `dup` check and reductions) | [status](plans/code_duplication/status.md), [workflow](plans/code_duplication/workflow.md), [design](plans/code_duplication/design.md), [roadmap](plans/code_duplication/roadmap.md), [decisions](plans/code_duplication/decisions.md) |
-| IMU I2C (MPU6050 and the combined `imu.i2c` type) | [status](plans/imu_i2c/status.md), [workflow](plans/imu_i2c/workflow.md), [design](plans/imu_i2c/design.md), [roadmap](plans/imu_i2c/roadmap.md), [decisions](plans/imu_i2c/decisions.md) |
-| Engineering Handbook and agent docs (planning the handbook, the agent-doc cleanup and checks; not a reading source for other tasks) | [status](plans/handbook/status.md), [workflow](plans/handbook/workflow.md), [design](plans/handbook/design.md), [roadmap](plans/handbook/roadmap.md), [decisions](plans/handbook/decisions.md) |
-| Aux controller plans (paused until the F411) | [status](plans/aux_controller/status.md), [workflow](plans/aux_controller/workflow.md), [design](plans/aux_controller/design.md), [roadmap](plans/aux_controller/implementation.md) |
+| An initiative's work: [HIL automation](plans/hil_automation/) (bench harness, runner, fixture), [code duplication](plans/code_duplication/) (the `dup` check and reductions), [IMU I2C](plans/imu_i2c/) (MPU6050 and the combined `imu.i2c` type), [handbook](plans/handbook/) (planning the handbook, the agent-doc cleanup and checks; not a reading source for other tasks), [aux controller](plans/aux_controller/) | Its folder: `status.md`, `workflow.md`, `design.md`, `roadmap.md` (`implementation.md` for the aux controller), `decisions.md` |
 
 ## Plans and phase records
 
 - Follow the [agent workflow](docs/agent-workflow.md) and its skills:
-  `/initiative` to plan a multi-PR effort, `/phase` to run its next phase,
-  `/bench-run` for a PR's bench steps, `/review-pr`, `/promote` for an
-  integration branch, `/change` for one-off work, and `/guide` to update
-  the user guide in its own session. Never merge a PR.
+  `/initiative` plans a multi-PR effort, `/phase` runs its next phase,
+  `/bench-run` a PR's bench steps, `/review-pr`, `/promote` an integration
+  branch, `/change` one-off work, `/guide` the user guide in its own session.
+  Never merge a PR.
 - An initiative lives in `plans/<name>/` with a `workflow.md`;
   `python tools/phases.py list` shows them and `status <name>` the next
   phase. The PR is the record: a draft PR opens once the plan is agreed,
@@ -71,9 +67,6 @@ the repository root through the file's containing directory.
   commit generated headers/docs. Never hand-edit generated outputs.
 - One version for the repo: the root `VERSION` (firmware, host, `package.xml`,
   installer, `.deb`); `tools/version.py --check` enforces it.
-- Poll long-running checks only when they are expected to emit progress logs.
-  Wait at least seven minutes between polls. For checks that only report
-  completion, wait for the result.
 - **CI is the PR gate** ([checks before a PR](docs/development.md#checks-before-a-pr)):
   - On every pull request, CI runs only the jobs whose inputs its changes
     touch (`tools/validate.py --affected`), in their `amd64` cells, with
@@ -105,23 +98,25 @@ the repository root through the file's containing directory.
 
 ## Long-running jobs
 
-- Prefer a completion notification or one background waiter that returns
-  when the job exits. Resume from that result. If polling is the only option,
-  poll in a single background loop at long intervals. Keep tokens and
-  progress updates for meaningful changes, failures, completion, or a
-  decision the user needs to make.
+- Prefer a completion notification or one background waiter that returns when
+  the job exits, and resume from that result. For checks that only report
+  completion, wait for the result.
+- Poll only a check expected to emit progress logs, or when polling is the only
+  option: in a single background loop, at least seven minutes between polls.
+- Keep tokens and progress updates for meaningful changes, failures, completion,
+  or a decision the user needs to make.
 
 ## Hardware checks
 
 - Follow the [bench instructions](docs/bench.md) for bare-board checks. A PR runs
   the ones for the affected area when firmware behavior on the device changes
   (not for comments, docs or a new descriptor hash alone). Ask before driving
-  output pins and restore the configuration. The A3 runner has standing
+  output pins and restore the configuration. The HIL runner has standing
   approval only for GPIOs explicitly declared unconnected in its inventory,
   with the shared lock held, the matching board clean and disarmed, and an
   unloaded bench with motor and driver supply off; this covers the H723's
-  declared unconnected STM32 pins too (M10a). Direct tests still ask
-  per run. Wired harnesses need Phase C qualification. If the
+  declared unconnected STM32 pins too. Direct tests still ask per run. A wired
+  harness needs its own qualification first. If the
   port is missing or the board is unresponsive, stop hardware-dependent work,
   report the blocker and pending checks, and continue independent work. A
   missing board, motor or sensor does not block a PR: the check becomes deferred.

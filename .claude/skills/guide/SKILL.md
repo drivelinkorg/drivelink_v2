@@ -5,8 +5,7 @@ description: Bring the DriveLink user guide and Engineering Handbook (the Pages 
 
 # Update the user guide
 
-This file lives at `.claude/skills/guide/SKILL.md`; `.agents/skills/guide/SKILL.md`
-is a stub that sends Codex and Antigravity here. The shared rules are in
+The shared rules are in
 [docs/agent-workflow.md](../../../docs/agent-workflow.md) (Hard rules,
 Guide, Checks, Review, PR description), and the writing rules in
 [guide/CLAUDE.md](../../../guide/CLAUDE.md). Where the root `CLAUDE.md`

@@ -5,8 +5,7 @@ description: Run the next phase of a DriveLink initiative (plans/<initiative>/, 
 
 # Run a phase
 
-This file lives at `.claude/skills/phase/SKILL.md`; `.agents/skills/phase/SKILL.md`
-is a stub that sends Codex and Antigravity here. The shared rules are in
+The shared rules are in
 [docs/agent-workflow.md](../../../docs/agent-workflow.md): read its Hard
 rules, Initiative folder, Branches, Checks, Bench, Review and PR description
 sections first, and follow them throughout. Where the root `CLAUDE.md`
@@ -16,8 +15,7 @@ One session runs one phase or sub-phase, planned with the user before any
 code, and stops when its PR is ready for review. It doesn't edit the user
 guide (docs/agent-workflow.md, Hard rules); if the picked phase is a guide
 phase, run the `guide` skill in this session instead. Otherwise don't read
-the guide's human content (`guide/src/content/`, its diagrams,
-`guide/screenshots.json`): the code and the
+the guide's human content; the code and the
 [agent docs](../../../docs/README.md) are the sources.
 
 ## 1. Orient
@@ -71,8 +69,7 @@ the guide's human content (`guide/src/content/`, its diagrams,
    criteria, size) and build only after the user agrees.
 5. **Plan commit:** write `plans/<initiative>/phase-<id>.md` once (steps with
    their tests, the gate (only what the affected checks miss), bench runs,
-   exit criteria; no checkboxes, no
-   `Next:` line). Link it from the roadmap section. Set the phase's status
+   exit criteria; no checkboxes, no `Next:` line). Link it from the roadmap section. Set the phase's status
    row to `in progress` (add sub-phase rows if split) and run
    `python tools/phases.py sync <initiative> --write`. Record new decisions
    in `decisions.md`. Commit, push, and open a **draft PR** into `<base>`
