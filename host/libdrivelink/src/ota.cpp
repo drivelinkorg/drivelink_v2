@@ -2,6 +2,7 @@
 #include "drivelink/protocol/ota_image.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include "image_file.hpp"
+#include "ota_internal.hpp"
 #include <algorithm>
 #include <thread>
 
@@ -101,10 +102,11 @@ OtaStatus Client::otaUpload(std::span<const uint8_t> image,uint8_t window,const 
     window=std::min(window,status.window);
     const auto chunk_bytes=status.chunk_bytes;
     const auto deadline=std::chrono::steady_clock::now()+std::chrono::minutes(5);
-    bool attempted=false, unresolved=false;
+    bool attempted=false, finishing=false, unresolved=false;
+    auto ours=[&](const OtaStatus &s) { return s.state!=0 && s.size==size && s.sha256==digest; };
     auto verify=[&](const OtaStatus &s,uint32_t lower,uint32_t upper) {
         const auto offset=s.offset;
-        if ((s.state!=1 && s.state!=2) || s.size!=size || s.sha256!=digest || offset<lower || offset>upper) {
+        if (!ours(s) || (s.state!=1 && s.state!=2) || offset<lower || offset>upper) {
             throw Error(ErrorKind::Protocol,"OTA state changed during upload; outcome uncertain");
         }
         return offset;
@@ -114,7 +116,7 @@ OtaStatus Client::otaUpload(std::span<const uint8_t> image,uint8_t window,const 
         attempted=true;uint32_t offset=0;
         try { offset=otaBegin(size,digest); }
         catch (const Error &e) {
-            if (e.kind!=ErrorKind::Timeout) { throw; }
+            if (!settledByStatus(e)) { throw; }
             unresolved=e.outcome_unknown;status=otaStatus();offset=verify(status,0,size);unresolved=false;
         }
         unsigned retries=0;uint32_t resent=0;
@@ -155,9 +157,10 @@ OtaStatus Client::otaUpload(std::span<const uint8_t> image,uint8_t window,const 
             if (reconcile) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
         }
         if (progress && !progress({size,size,resent})) { throw Error(ErrorKind::Usage,"OTA upload cancelled"); }
+        finishing=true;
         try { (void)otaFinish(); }
         catch (const Error &e) {
-            if (e.kind!=ErrorKind::Timeout) { throw; }
+            if (!settledByStatus(e)) { throw; }
             unresolved=e.outcome_unknown;
             status=otaStatus();(void)verify(status,size,size);if (status.state!=2) { throw; }
             unresolved=false;
@@ -167,7 +170,17 @@ OtaStatus Client::otaUpload(std::span<const uint8_t> image,uint8_t window,const 
     } catch (const Error &e) {
         std::string message=e.what();
         if (attempted) {
-            try { (void)otaAbort();message+="; update aborted"; }
+            // Only this upload is ours to abort: BEGIN may have been refused
+            // for another client's, which may also have taken this one's place.
+            try {
+                const auto left=otaStatus();
+                if (ours(left)) {
+                    if (finishing && left.state==2) { return left; } // FINISH prepared it
+                    (void)otaAbort();message+="; update aborted";
+                }
+                else if (left.state==0) { message+="; no update is staged"; }
+                else { message+="; the device holds another update, which was left alone"; }
+            }
             catch (...) { message+="; cleanup uncertain: reconnect and inspect ota-status; use ota-abort before reboot"; }
         }
         // Preserve all context (including DeviceError dynamic type) while adding cleanup evidence.
