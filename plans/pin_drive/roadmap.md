@@ -1,0 +1,129 @@
+# Pin drive — Roadmap
+
+How the [design](design.md) gets built. The phase table is in
+[status.md](status.md), the decisions in [decisions.md](decisions.md), and
+each phase's progress, results and handoff in its PR description. When a
+phase starts, its detailed plan is made with the user and recorded once in
+`phase-<id>.md`, linked from its section here.
+
+Sizes are changed lines of code, tests and docs, without generated outputs.
+
+---
+
+## P0 — Plan
+
+**Scope:** this folder and the root `CLAUDE.md` row.
+
+**Depends on:** none.
+
+**Gate:** `python tools/validate.py --only gen`.
+
+---
+
+## P1 — Levels, `auto` and the generator
+
+**Scope:**
+- The level tables for the three MCUs in `hwcaps/defs/` and its generator:
+  register values, ratings, pin defaults, pin limits and the compensation
+  flag (design §2).
+- The pure function that resolves a setting to a level (design §4), with
+  tests for every clock boundary and each MCU's defaults.
+- The `drive` key in `tools/gen`: the expansion, its checks and generator
+  tests (design §3). No type uses it yet, so no descriptor changes; the rule
+  that an output pin must have the key starts with P3, when all types do.
+- The facts of [workflow.md](workflow.md#facts-to-check) marked P1.
+
+**Size:** about 1000 to 1400 lines.
+
+**Depends on:** P0.
+
+**Gate:** the affected checks.
+
+---
+
+## P2 — Main controllers
+
+**Scope:**
+- The `drive` settings of `bus.spi`, `bus.i2c`, `actuator.pwm_dir`,
+  `actuator.servo_pwm` and `link.aux` `nrst`.
+- The H723 and ESP32-S3 drivers take a level at open and change it live;
+  the ESP32-S3 I2C reopen keeps it; the compensation cell (design §5).
+- The refusal Detail (D-16), and vdev and the native backends recording the
+  level applied.
+- Native tests: `auto` gives today's level for every pin at the default
+  clock, live change, refusal while armed, a saved layout without the
+  settings.
+- `docs/protocol/`, the affected READMEs and
+  [adding-a-module.md](../../docs/adding-a-module.md) and
+  [adding-a-target.md](../../docs/adding-a-target.md).
+
+**Size:** about 1800 to 2400 lines.
+
+**Depends on:** P1.
+
+**Gate:** `ci:full` (every image's descriptors change). No bench runs
+(D-19); the PR names the bare-board checks left to P5.
+
+---
+
+## P3 — Aux link and aux controllers
+
+**Scope:**
+- PIN_DRIVE in `protocol/`, `mod_aux_link` and `aux_controller/common/`, with
+  the session rules of design §6.
+- The role settings on `link.aux` and the `drive` settings of the aux
+  actuators and `controller.aux_cascade_pid`. The generator now requires the
+  key on every output pin.
+- The S3 and F411 auxes: link and channel pins, and the F411 bootloader's
+  link roles.
+- `bus.sim` and vdev, [aux-link.md](../../docs/protocol/aux-link.md) and the
+  READMEs.
+- Native tests: codec round trip and malformed lists, order against HELLO
+  and CONFIGURE, a new session returning to the default, the change after the
+  acknowledged answer, UNSUPPORTED tolerated, refusal while a motor is
+  released, an empty configuration, and the bootloader's refusals.
+
+**Size:** about 2000 to 2800 lines. Its plan splits it if it finds more.
+
+**Depends on:** P2.
+
+**Gate:** `ci:full`. The PR records both F411 bootloader images' sizes
+against 32 KB. No bench runs (D-19). It merges before the next release (D-11).
+
+---
+
+## P4 — Host library and GUI
+
+**Scope:** design §8: the library's levels and `auto`'s choice for a pin, the
+GUI's drive beside its pin on the settings and Aux pages, the rating warning,
+and their tests.
+
+**Size:** about 700 to 1100 lines.
+
+**Depends on:** P3.
+
+**Gate:** the affected checks.
+
+---
+
+## P5 — Bench
+
+**Scope:** every hardware check of this initiative, run with `/bench-run`,
+and the fixes it needs. Its plan settles the pins and asks for the approvals
+that [bench.md](../../docs/bench.md) requires.
+- The bare-board checks P2 and P3 left out, on the S3 and the H723.
+- Per board (S3 main, H723, S3 aux, F411): the default and one override,
+  each confirmed by a register read and a working link or output (D-13).
+- A live change of the link pins on SPI and I2C, a restart of the aux
+  returning to the default and then to the setting, and SAVE with a reboot.
+- The F411 bootloader: an update with a changed link level.
+- `high` on the H723 and the F411: the compensation cell reports ready.
+- A level that breaks the link, if one is found, recovers from the host.
+
+**Size:** about 200 to 400 lines, plus fixes.
+
+**Depends on:** P1, P2, P3, P4.
+
+**Gate:** its bench steps pass, or are deferred to the
+[hardware checklist](../hardware-checklist.md) with pass criteria. The F411
+was not connected on 2026-12-23.

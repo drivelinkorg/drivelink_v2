@@ -41,7 +41,7 @@ the repository root through the file's containing directory.
 | New module type | [docs/adding-a-module.md](docs/adding-a-module.md) |
 | Build, validation, bench commands | [docs/development.md](docs/development.md) |
 | Agent workflow (skills, plans, PR record) | [docs/agent-workflow.md](docs/agent-workflow.md) |
-| An initiative's work: [HIL automation](plans/hil_automation/) (bench harness, runner, fixture), [code duplication](plans/code_duplication/) (the `dup` check and reductions), [IMU I2C](plans/imu_i2c/) (MPU6050 and the combined `imu.i2c` type), [handbook](plans/handbook/) (planning the handbook, the agent-doc cleanup and checks; not a reading source for other tasks), [aux controller](plans/aux_controller/) | Its folder: `status.md`, `workflow.md`, `design.md`, `roadmap.md` (`implementation.md` for the aux controller), `decisions.md` |
+| An initiative's work: [HIL automation](plans/hil_automation/) (bench harness, runner, fixture), [code duplication](plans/code_duplication/) (the `dup` check and reductions), [IMU I2C](plans/imu_i2c/) (MPU6050 and the combined `imu.i2c` type), [handbook](plans/handbook/) (planning the handbook, the agent-doc cleanup and checks; not a reading source for other tasks), [aux controller](plans/aux_controller/), [pin drive](plans/pin_drive/) (drive settings for output pins) | Its folder: `status.md`, `workflow.md`, `design.md`, `roadmap.md` (`implementation.md` for the aux controller), `decisions.md` |
 
 ## Plans and phase records
 
