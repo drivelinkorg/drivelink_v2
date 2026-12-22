@@ -1088,10 +1088,7 @@ class Bench:
             require(self.cli('arm', code=5)['detail'] == BLOCKS_ARM, f'ARM must be refused {what}')
             return state
 
-        checkpoint('Put the F411 in ROM DFU (hold BOOT0, press and release NRST, release BOOT0) and run: python '
-                   f'tools/bench_fw.py f411 --image {flash_image(args)} --erase-bootloader. Then power the F411 from a '
-                   'charger or a power-only cable, with no USB data connection, and power-cycle it')
-        wait_until(lambda: self.link()['state'] != CYCLIC, 'the F411 to go silent', timeout=30)
+        # run() had the bootloader erased before the layout.
         result['erased'] = dead('after the erase')
         self.cli('aux-update', node, args.image, code=5, timeout=120)
         status = self.cli('aux-update-status')
@@ -1458,11 +1455,17 @@ def run(args, report):
         report['restored'] = True
         return
     verify_wiring(args, report)
+    # DFU runs before the layout: the F411's ROM may answer on an active aux bus instead of USB.
+    app_down = args.hung or args.case == 'recover'
     if args.hung:
         checkpoint(f'Flash the F411 with the hang image: python tools/bench_fw.py f411 --image {flash_image(args)} '
                    '--startup-test hang')
     if f411_i2c(args) and not args.hung:
         check_f411_boot(args, report)
+    if args.case == 'recover':
+        checkpoint('Put the F411 in ROM DFU (hold BOOT0, press and release NRST, release BOOT0) and run: python '
+                   f'tools/bench_fw.py f411 --image {flash_image(args)} --erase-bootloader. Then power the F411 from a '
+                   'charger or a power-only cable, with no USB data connection, and power-cycle it')
     if args.case in ('hello', 'reject'):
         checkpoint('Keep the active aux bus isolated until the capture is armed')
     closed = args.case == 'closed-loop'
@@ -1481,7 +1484,7 @@ def run(args, report):
                       extra_refs, pending_refs) as info:
         bench = Bench(cli, args, report)
         bench.configure(info)
-        if args.case not in ('hello', 'reject') and not args.hung:
+        if args.case not in ('hello', 'reject') and not app_down:
             report['aux'] = bench.cycle()
         report['initial_diagnostics'] = bench.diagnostics()
         action = {
@@ -1505,7 +1508,7 @@ def run(args, report):
             report['spi'] = dict(counters_before=bench.spi_counts(report['initial_diagnostics']),
                                  counters_after=bench.spi_counts(report['final_diagnostics']))
         report['aux_final'] = bench.link()
-        if args.case == 'hello' or args.hung:
+        if args.case == 'hello' or app_down:
             report['aux'] = report['aux_final']
         if args.case != 'pair':  # pair samples both consoles itself
             report['aux_stats'] = (parse_console(aux_log.read_text(encoding='utf-8', errors='replace')) if closed

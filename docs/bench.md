@@ -1257,6 +1257,8 @@ Wiring and rules are those of the SPI and I2C sections above, plus:
 - **I2C:** the S3 aux sits on the bus as for [`pair`](#two-aux-on-one-i2c-bus),
   with one more wire, from the role `aux_peer_nrst` to its EN. It is held in
   reset during a recovery. Without its `nrst` the main refuses one.
+- **The erase** over DFU is asked for before the test layout is set up: on an
+  active aux bus the F411's ROM may answer there instead of on USB.
 - **USB:** once the bootloader is erased, power the F411 without a USB data
   connection (a charger or a power-only cable). With a USB host connected its ROM
   answers there and not on the bus. The last prompt asks for the data cable back.

@@ -585,6 +585,36 @@ class PairInventory(H723Inventory):
         runner.loop, runner.instances = 0, dict(hil_node=(bench.LINK, 1))
         return runner
 
+    def run_order(self, runner, prompt):
+        """run() asks for the DFU step `prompt` while the H723's aux buses are idle, before the layout, and expects
+        no app to answer after it. Returns the fake Bench and check_f411_boot."""
+        args = runner.args
+        args.device_id, args.out, args.recovery_file = 'abc', Path('out'), Path('recovery.json')
+        events, report = [], {}
+        fake_bench = Mock(loop=1)
+        fake_bench.diagnostics.return_value = []
+        fake_bench.link.return_value = dict(state=3)
+
+        @contextmanager
+        def fake_layout(*_a, **_kw):
+            events.append('layout')
+            yield {'loops': [{'id': 1, 'realtime': False}]}
+
+        with patch.object(bench, 'main_device', return_value=Mock()), \
+                patch.object(bench, 'verify_wiring'), \
+                patch.object(bench, 'checkpoint', side_effect=events.append), \
+                patch.object(bench, 'check_f411_boot') as boot_check, \
+                patch.object(bench, 'saved_layout', side_effect=fake_layout), \
+                patch.object(bench, 'Bench', return_value=fake_bench), \
+                patch.object(bench, 'console_sample', return_value={}), \
+                patch.object(bench, 'measure_waveform'):
+            bench.run(args, report)
+        self.assertIn(prompt, events[0])
+        self.assertEqual(events[1:], ['layout'])
+        fake_bench.cycle.assert_not_called()
+        self.assertEqual(report['aux'], fake_bench.link.return_value)
+        return fake_bench, boot_check
+
     def refused(self, message, *extra, main=('--main', 'h723')):
         with self.subTest(extra=extra), redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
             bench.parse_args(['--cli', 'cli', *main, '--inventory', str(self.inventory), '--out', str(self.out),
@@ -844,40 +874,9 @@ class UpdateTest(PairInventory):
     def test_hung_run_prompts_before_layout_and_skips_prechecks(self):
         runner = self.runner('--hung', transport='i2c')
         self.assertTrue(bench.f411_i2c(runner.args))
-        runner.args.device_id = 'abc'
-        runner.args.out = Path('out')
-        runner.args.recovery_file = Path('recovery.json')
-        events = []
-        fake_bench = Mock()
-        fake_bench.loop = 1
-        fake_bench.diagnostics.return_value = []
-        fake_bench.link.return_value = dict(state=3)
-
-        @contextmanager
-        def fake_layout(*_a, **_kw):
-            events.append('layout')
-            yield {'loops': [{'id': 1, 'realtime': False}]}
-
-        def record_checkpoint(msg):
-            events.append(('checkpoint', msg))
-
-        report = {}
-        with patch.object(bench, 'main_device', return_value=Mock()), \
-                patch.object(bench, 'verify_wiring'), \
-                patch.object(bench, 'checkpoint', side_effect=record_checkpoint), \
-                patch.object(bench, 'check_f411_boot') as boot_check, \
-                patch.object(bench, 'saved_layout', side_effect=fake_layout), \
-                patch.object(bench, 'Bench', return_value=fake_bench), \
-                patch.object(bench, 'console_sample', return_value={}), \
-                patch.object(bench, 'measure_waveform'):
-            bench.run(runner.args, report)
-        self.assertEqual(events[0][0], 'checkpoint')
-        self.assertIn('--image i2c --startup-test hang', events[0][1])
-        self.assertEqual(events[1], 'layout')
+        fake_bench, boot_check = self.run_order(runner, '--image i2c --startup-test hang')
         boot_check.assert_not_called()
-        fake_bench.cycle.assert_not_called()
         fake_bench.update.assert_called_once()
-        self.assertEqual(report['aux'], fake_bench.link.return_value)
 
     def interrupted(self, *, codes=(0, 5), resets=3, ends=(dict(state='done'), dict(state='error', error='link_lost'))):
         """update() with the host cut, an NRST pulse during the erase and one during the transfer."""
@@ -965,10 +964,17 @@ class RomRecoveryTest(PairInventory):
         self.assertEqual(run.call_args_list, [call(['cli'], cut_at=20), call(['cli'])])
         self.assertIn(call('aux-update-abort'), runner.cli.call_args_list)
         prompts = ' '.join(item.args[0] for item in checkpoint.call_args_list)
-        self.assertIn('--erase-bootloader', prompts)
+        self.assertNotIn('--erase-bootloader', prompts)  # run() asks for it, before the layout
         self.assertEqual("S3 aux's EN (PE15) low" in prompts, transport == 'i2c')
         self.assertEqual(call(peer=True) in cycle.call_args_list, transport == 'i2c')
         return runner.report['recover']
+
+    def test_the_bootloader_is_erased_before_the_layout(self):
+        for transport in ('spi', 'i2c'):
+            with self.subTest(transport=transport):
+                fake_bench, boot_check = self.run_order(self.runner(transport), f'--image {transport} --erase-bootloader')
+                self.assertEqual(boot_check.called, transport == 'i2c')
+                fake_bench.recover.assert_called_once()
 
     def test_the_whole_case(self):
         for transport in ('spi', 'i2c'):
