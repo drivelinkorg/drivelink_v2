@@ -25,7 +25,7 @@ and importance ratings (1–10) of the agent workflow.
 | E6b | Agent docs cleanup: STM32, aux controller, fixture | E2 | 5 | 6 | planned | |
 | E6c | Agent docs cleanup: protocol specs, protocol, hwcaps | E2 | 6 | 8 | planned | |
 | E6d | Agent docs cleanup: host | E2 | 5 | 6 | planned | |
-| E6e | Agent docs cleanup: workflow and development docs | E2 | 5 | 7 | planned | |
+| E6e | Agent docs cleanup: workflow and development docs | E2 | 5 | 7 | in progress | |
 | E7a | Handbook: overview (guide) | E5 | 5 | 9 | planned | |
 | E7b | Handbook: firmware (guide) | E5, E6a | 7 | 8 | planned | |
 | E7c | Handbook: platforms (guide) | E5, E6a, E6b | 6 | 7 | planned | |

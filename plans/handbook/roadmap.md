@@ -339,6 +339,8 @@ the user).
 **Gate:** `docs`; skill changes keep `tools/tests/test_agent_files.py`
 passing.
 
+**Plan:** [phase-e6e.md](phase-e6e.md).
+
 **Notes from earlier phases:**
 - From E1 (#337): `tools/gen/`, `tools/hwcaps/` and `tools/validation/`
   have no README.
