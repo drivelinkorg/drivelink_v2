@@ -144,8 +144,13 @@ over all of them.
 - [firmware/components/velocity_estimator/README.md](../firmware/components/velocity_estimator/README.md):
   the velocity estimator.
 
-### ESP-IDF platform
+### ESP-IDF platform and ESP32-S3 target
 
+- [firmware/platforms/esp_idf/README.md](../firmware/platforms/esp_idf/README.md):
+  the ESP-IDF layer: its components and the backends of `core`, `core_os`,
+  `diag` and `rtos_util`.
+- [firmware/targets/esp32s3/README.md](../firmware/targets/esp32s3/README.md):
+  the ESP32-S3 target: images, partitions, startup sources.
 - [bus_master_idf/README.md](../firmware/platforms/esp_idf/bus_master_idf/README.md):
   ESP-IDF master buses.
 - [module_adapters_idf/README.md](../firmware/platforms/esp_idf/module_adapters_idf/README.md):
