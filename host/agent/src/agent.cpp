@@ -3,6 +3,7 @@
 #include "groups.hpp"
 #include "history.hpp"
 #include "lease.hpp"
+#include "lookup.hpp"
 #include "version.hpp"
 #include "drivelink/agent.hpp"
 #include "drivelink/client.hpp"
@@ -121,7 +122,7 @@ struct Agent::Impl
     void shutdown();
     void awaitStops(std::chrono::steady_clock::time_point deadline);
     agent::DeviceRecord record(const Device &d) const;
-    Device *findDevice(const std::string &name);
+    DeviceLookup findDevice(const std::string &name) const;
     uint16_t allocWireId(); // nonzero, not used by an open connection
     Connection *client(uint64_t id) const;
 };
@@ -428,8 +429,17 @@ void Connection::hello(const p::Scanner::Frame &f)
     }
     else
     {
-        auto *d = agent.findDevice(request->device);
-        if (!d) { refuse(defs::Result::NotFound, defs::Detail::UnknownDevice); return; }
+        const auto found = agent.findDevice(request->device);
+        if (found.result == DeviceLookup::Result::Unknown) { refuse(defs::Result::NotFound, defs::Detail::UnknownDevice); return; }
+        if (found.result == DeviceLookup::Result::Ambiguous)
+        {
+            std::string aliases;
+            for (const auto i : found.matches) { aliases += (aliases.empty() ? "" : ", ") + agent.devices[i]->config.alias; }
+            log("device id " + request->device + " is online on several ports (" + aliases + "): refused, use an alias");
+            refuse(defs::Result::InvalidArgument, defs::Detail::DuplicateRef);
+            return;
+        }
+        auto *d = agent.devices[found.index].get();
         if (!d->online) { refuse(defs::Result::Busy, defs::Detail::DeviceOffline); return; }
         if (d->clients.size() >= kMaxDeviceClients) { refuse(defs::Result::NoMemory, defs::Detail::Capacity); return; }
         state = State::Device;
@@ -1597,19 +1607,11 @@ size_t Agent::Impl::helloed() const
     return n;
 }
 
-Device *Agent::Impl::findDevice(const std::string &name)
+DeviceLookup Agent::Impl::findDevice(const std::string &name) const
 {
-    for (auto &d : devices)
-    {
-        if (d->config.alias == name) { return d.get(); }
-    }
-    p::DeviceId id{};
-    if (!parseDeviceId(name, id)) { return nullptr; }
-    for (auto &d : devices)
-    {
-        if (d->device_id == id) { return d.get(); }
-    }
-    return nullptr;
+    std::vector<DeviceEntry> entries;
+    for (const auto &d : devices) { entries.push_back({d->config.alias, d->device_id, d->online}); }
+    return lookupDevice(entries, name);
 }
 
 DeviceRecord Agent::Impl::record(const Device &d) const

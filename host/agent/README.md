@@ -21,6 +21,7 @@ shutdown ordering and the emergency path.
 | Device opening, request forwarding and connection shutdown | [Agent runtime](src/agent.cpp) |
 | Access policy, virtual slots and LIST synthesis | [Group routing](src/groups.cpp) |
 | Lease transitions | [Lease state machine](src/lease.cpp) |
+| The device a Hello names, by alias or ID | [Device lookup](src/lookup.cpp) |
 | Recent device events and arm state | [History](src/history.cpp) |
 | Local serial enumeration and network discovery | [Port discovery](src/ports.cpp), [mDNS responder](src/mdns.cpp) |
 | Installed service, device rules and package lifecycle | [Deployment files](deploy/) |

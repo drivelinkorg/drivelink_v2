@@ -91,7 +91,9 @@ client_kind u8`.
 - `core_version` is the core protocol version the client speaks.
 - `token` is 1..128 bytes, compared in constant time with the agent's token.
 - `device` is empty (lobby), a device alias, or a device ID as 2–32 lowercase hex
-  digits (the GET_INFO id). An alias never looks like a device id.
+  digits (the GET_INFO id). An alias never looks like a device id. An ID names
+  the one online port whose device has it; the port a moved device left keeps
+  its ID while offline, and is chosen only when no online port has it.
 - `client_name` is 0..32 bytes chosen by the client (for example
   `drivelink-cli`), shown to other clients in ClientList and as the lease
   holder's name.
@@ -109,6 +111,7 @@ The agent checks, in this order, and answers the first failure:
 | The token matches | `InvalidArgument/BadToken` | empty |
 | The agent has room for another client (64) | `NoMemory/Capacity` | empty |
 | The device names a configured alias or a known device id | `NotFound/UnknownDevice` | empty |
+| No two online ports have the device id named (use an alias then) | `InvalidArgument/DuplicateRef` | empty |
 | That device is online | `Busy/DeviceOffline` | empty |
 | That device has fewer than 16 connections | `NoMemory/Capacity` | empty |
 
