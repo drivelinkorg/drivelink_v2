@@ -31,6 +31,7 @@
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include "mod_aux_link/module.hpp"
 #include "mod_mock/modules.hpp"
+#include "armable_core.hpp"
 #include "aux_module_manual.hpp"
 #include "native_reset_line.hpp"
 #include "real_clock.hpp"
@@ -114,14 +115,7 @@ struct Fixture {
             std::snprintf(imu.label, sizeof(imu.label), "imu");
             layout.push_back(imu);
         }
-        REQUIRE(core::persist::saveConfig(store, 1, layout, {}).ok());
-        REQUIRE(c.init(types).ok());
-        REQUIRE(c.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
-        const core::Ref input{defs::actuator_mock::kTypeId, 0, defs::actuator_mock::kDuty};
-        REQUIRE(c.groups().stageConfig(core::GroupKind::Command, 0, 1, 1, {&input, 1}).ok());
-        c.loop(1).runTick(1);
-        REQUIRE(c.groups().complete(core::GroupKind::Command, 0, 0).ok());
-        REQUIRE(c.start().ok());
+        armable_core::start(c, store, types, layout);
     }
 
     void tick(unsigned n = 1)

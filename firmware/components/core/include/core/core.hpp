@@ -15,6 +15,7 @@
 #include "core/capture_service.hpp"
 #include "core/testgen_service.hpp"
 #include "core/ota_service.hpp"
+#include "core/aux_update_service.hpp"
 #include "core/core_config.hpp"
 #include "core/group_service.hpp"
 #include "core/instance.hpp"
@@ -177,7 +178,7 @@ public:
     Status acknowledgeFault(const ConnectionGuard &origin = {});
     ArmStatus armStatus() const { return m_arm.status(); }
     DisarmReason lastDisarmReason() const { return m_arm.reason(); }
-    bool blocksArm() const { return core_os::diagBlocksArm() || m_ota.blocksArm(); }
+    bool blocksArm() const { return core_os::diagBlocksArm() || m_ota.blocksArm() || m_aux_update.active(); }
     // Timer-owned. Public for deterministic native tests; never call in
     // parallel with its timer, or before boot has fixed the loop table.
     void monitor(int64_t now_us);
@@ -201,6 +202,7 @@ public:
     CaptureService &capture() { return m_capture; }
     TestgenService &testgen() { return m_testgen; }
     OtaService &ota() { return m_ota; }
+    AuxUpdateService &auxUpdate() { return m_aux_update; }
     Loop &loop(uint8_t id) { return *findLoop(id); } ///< known running loop only
     Loop *findLoop(uint8_t id) const;
     Loop *loopAt(size_t slot) const { return slot < m_config.max_loops ? m_loops[slot] : nullptr; }
@@ -269,6 +271,7 @@ private:
     CaptureService m_capture;
     TestgenService m_testgen;
     OtaService m_ota;
+    AuxUpdateService m_aux_update;
     SourceService m_sources;
     /// The layout checker's workspace (multi_controller/D-88, about 2.3 KB), allocated here so no
     /// task stack holds it; boot and the config task use it in turn.

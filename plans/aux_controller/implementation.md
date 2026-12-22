@@ -206,9 +206,8 @@ phase; each sub-phase names its part.
     target, and `tools/version.py` covering it;
   - the **aux-update core family** (**the next core version**, v15, a wire
     change, asked about before it starts; bumped once, in 10b): BEGIN,
-    WRITE, FINISH, ABORT, STATUS; the node's background job with the bus
-    handoff while disarmed, pausing every aux on that bus; `VersionMismatch`
-    recovery;
+    WRITE, FINISH, ABORT, STATUS; the node's update driver, run in its loop
+    while disarmed (D-37); `VersionMismatch` recovery;
   - firmware, host library, CLI, agent, GUI, ROS, vdev, the Python HIL
     reference and `docs/protocol/` changed together.
   - From multi-controller planning (2026-12-10): the bootloader's pure part
@@ -255,23 +254,23 @@ phase; each sub-phase names its part.
 
 #### 10b — Aux updates from the host (core v15)
 
-- **Scope:** the aux-update core family (core v15): BEGIN (node, size,
-  SHA-256), WRITE, FINISH, ABORT, STATUS, all mutations disarmed; the
-  main-side update driver over aux link v4 (pure, in `mod_aux_link`, with
-  conformance tests against 10a's bootloader core over `FakeBus`); the
-  node's background job, handed the bus while disarmed, pausing every aux
-  on that bus with `LinkDown` blocking ARM until they are back; a hung app
-  reached by NRST and ENTER_BOOTLOADER within the window; recovery from
-  `VersionMismatch` and `AuxInBootloader`; the image check against the aux
-  (its HELLO board ID) and the bus (the image name against the bus clock);
-  host library, CLI, agent, GUI, ROS, vdev, the Python HIL reference and
+Split on 2026-12-22 into 10b1 and 10b2 (D-34); 10b3 was added with D-41.
+
+#### 10b1 — Core v15, update driver, library and CLI
+
+- **Scope:** the `AuxUpdate` core family (core v15, D-35); the main-side
+  update driver over aux link v4, run in the node's loop (D-37; pure, in
+  `mod_aux_link`, with conformance tests against 10a's bootloader core over
+  `FakeBus`); entry from a running, version-mismatched or hung app (D-39) and
+  from `AuxInBootloader`; the image check against the aux and the bus (D-38);
+  host library, CLI, agent, ROS, vdev, the Python HIL reference and
   `docs/protocol/` together.
 - **Depends on:** 10a.
 - **Gate:** CI with `ci:full`; Part 2 on the bench: updating the F411 aux
   from the host over SPI and over I2C, an interrupted update (host cut
   mid-WRITE, NRST mid-erase) and its recovery, a hung app updated through
-  the window, and the S3 aux paused and resumed on the shared I2C bus.
-  These bench checks may be deferred.
+  the window, and the S3 aux kept cyclic on the shared I2C bus meanwhile.
+- **Plan:** [phase-10b1.md](phase-10b1.md).
 - **Notes from earlier phases:**
   - From 10a planning (2026-12-21): every update request is answered at
     once and long work is polled through UPDATE_STATUS (D-27), so the
@@ -299,6 +298,43 @@ phase; each sub-phase names its part.
     (D-33). The bootloaders take about 30,070 bytes (SPI) and 30,320
     bytes (I2C) of their 32,768, so 10b adds nothing to them without measuring.
 
+#### 10b2 — Aux updates in the GUI
+
+- **Scope:** a new "Aux controllers" page with only an update card (D-41),
+  and an update dialog over 10b1's library calls: pick an image, see its
+  version and target, progress, abort, resume, and the errors with what to do
+  next; the version-mismatch override; an update another host left (D-42);
+  tests against vdev.
+- **Depends on:** 10b1.
+- **Gate:** CI; the `gui-backend` and scenario tests on vdev. No bench part.
+- **Plan:** [phase-10b2.md](phase-10b2.md).
+- **Notes from earlier phases:**
+  - From 10b1 (2026-12-22): `auxUpdate()` in `drivelink/aux_update.hpp` blocks
+    its caller for the whole update, so it needs a service thread;
+    `auxVersionMatches`, `auxUpdateProblem` and the state names are there for
+    the dialog. An update whose host went away stays active and refuses ARM:
+    show it from STATUS and offer resume and abort. vdev on Windows updates at
+    about 1.2 KB/s, so tests use images of a few KB
+    (`aux_update_smoke.py`'s `aux_image`).
+
+#### 10b3 — The GUI's Aux controllers page
+
+- **Scope:** the rest of the page 10b2 started (D-41), per aux node:
+  - status: link state, running version and build, MCU and board, lost cycles,
+    reply age and the last refusal, from a subscription held while the page is
+    shown;
+  - settings: the node's params with Layout's row component, staged and
+    reviewed as on Layout, which keeps showing them; the aux board choice moves
+    here from Layout, and staged auxes are listed for it (D-51);
+  - channels: the instances wired to the node, each linking to Layout.
+- **Depends on:** 10b2.
+- **Gate:** CI; the `gui-backend` and scenario tests on vdev. No bench part.
+- **Plan:** [phase-10b3.md](phase-10b3.md).
+- **Notes from earlier phases:**
+  - From 10b2 (2026-12-22): the GUI rules keep module-specific code in
+    `gui/modules/`, and the status part reads `link.aux` signals: agree the
+    rule change while planning.
+
 ### Phase 11 — ROM recovery
 
 - **Scope:** DriveLink-driven recovery of an aux through the STM32 ROM
@@ -310,8 +346,8 @@ phase; each sub-phase names its part.
   family, without another version bump (a user decision: nothing ships
   before promote), with its host parts. Verify the ROM bootloader's I2C
   address and pins (AN2606).
-- **Depends on:** 10b.
-- **Gate:** as Phase 10b; recovering an F411 aux with an erased bootloader
+- **Depends on:** 10b1.
+- **Gate:** as Phase 10b1; recovering an F411 aux with an erased bootloader
   from the host on the bench over SPI and over I2C, with a second aux on the
   I2C bus held in reset. These bench checks can't be deferred.
 - **Notes from earlier phases:** Phase 10's notes (S3 USB flashing, the

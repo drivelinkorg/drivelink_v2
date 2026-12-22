@@ -30,6 +30,8 @@ struct ModuleType {
     Instance *(*create)(const InstanceConfig &cfg);
     /// Object and driver heap allowance. Zero uses core's default.
     size_t ram_bytes = 0;
+    /// Heap its instances share: counted once, however many run.
+    size_t shared_ram_bytes = 0;
 };
 
 } // namespace core

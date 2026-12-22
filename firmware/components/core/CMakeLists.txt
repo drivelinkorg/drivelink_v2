@@ -2,6 +2,7 @@
 set(core_sources
     "src/capture_service.cpp"
     "src/ota_service.cpp"
+    "src/aux_update_service.cpp"
     "src/testgen_service.cpp"
     "src/command_service.cpp"
     "src/group_service.cpp"

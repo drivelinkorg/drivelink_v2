@@ -142,7 +142,7 @@ constexpr bool validImageName(std::string_view name)
 // bit 0 octal, bit 1 psram. Other bits are refused.
 inline constexpr uint8_t kClosedGroupMask = 0x03;
 
-// The end of GET_INFO (core v14): image_len u8 | image | closed_groups u8. The
+// The end of GET_INFO (since core v14): image_len u8 | image | closed_groups u8. The
 // image is empty when the device has no valid app descriptor.
 struct ImageIdentity {
     std::array<char, kImageNameBytes + 1> image{};

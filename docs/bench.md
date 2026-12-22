@@ -937,7 +937,7 @@ each part, then starts the bootloader, which checks the app and starts it:
 | `--image spi` (default), `i2c` (400 kHz), `i2c_100khz` | The link, each built in its own folder (`build/`, `build/i2c/`, `build/i2c-100khz/`). The script refuses a folder whose stamp names another link |
 | `--no-record` | Writes an erased record, so the bootloader holds (reason NoRecord) |
 | `--app-only` | Writes the app alone. The bootloader then holds BadImage unless the record on the board still matches |
-| `--startup-test hang` | The IWDG test image from `build/startup-hang/`. It stops feeding the watchdog after its third heartbeat (about 3 s after boot), so the board resets at least a second later and the CDC port drops and comes back, over and over. It starts no aux link. Restore the normal image from ROM DFU afterwards |
+| `--startup-test hang` | The IWDG test image from `build/startup-hang/`, or with `--image i2c` the one with the I2C bootloader from `build/startup-hang-i2c/`. It stops feeding the watchdog after its third heartbeat (about 3 s after boot), so the board resets at least a second later and the CDC port drops and comes back, over and over. It starts no aux link. Restore the normal image from ROM DFU afterwards |
 | `--dry-run` | Prints the route |
 
 - **Device check:** it selects the DFU device by serial (`--serial`, else the
@@ -1044,6 +1044,7 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport <spi|i2c> 
 | `closed-loop` | SPI, or I2C with `--i2c-hz 100000` | `--stack-bytes 4096` (default) or `3072`; [motor roles](#motor-roles) wired. Follows the [disarmed procedure](#disarmed-closed-loop) and its [pass criteria](../plans/hardware-checklist.md#closed-loop-disarmed-follow-up-phase-8c) |
 | `motor` | SPI | `--motor-settings <settings.json>`; motor roles wired |
 | `boot`, `hold` | both | F411 aux: [bootloader cases](#f411-bootloader-cases) |
+| `update` | both | F411 aux: `--image <app .bin>`; see the [update case](#f411-update-case) |
 | `pair` | I2C at 400 kHz | F411 and S3 aux: [two aux on one bus](#two-aux-on-one-i2c-bus) |
 
 ### With the S3 aux
@@ -1214,6 +1215,33 @@ Run both cases on each bus, with its image:
   and ARM is refused, then asks for a full flash and checks the app's HELLO
   clears it. The events must carry a `BootloaderHold` record with the NoRecord
   reason (3).
+
+### F411 update case
+
+`update` (aux_controller 10b1) has the host update the F411 through the H723
+([aux updates](protocol/aux-update.md)). Wiring and rules are those of the SPI
+and I2C sections above. On I2C the S3 aux must sit on the bus as for
+[`pair`](#two-aux-on-one-i2c-bus); it must lose no cycle.
+
+Flash the F411 with the bootloader and app of the run's bus first, then:
+
+```powershell
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case update --image <spi app .bin> --refused-image <i2c app .bin> --out <new dir>
+```
+
+- **It checks** that `--refused-image` (another bus or clock) is refused with the
+  app left alone; a full update to the new app's cyclic link, with its time and
+  rate, no loop overrun and over 1 KB of free stack; the CLI killed at 30%, ARM
+  refused, and the same command going on from there; an NRST pulse during the
+  erase, after which the same command starts over and finishes; and one during
+  the transfer, which ends in `link_lost` with the aux held in its bootloader
+  until a new update recovers it.
+- **Both NRST pulses** are yours: press the F411's NRST as soon as
+  `PRESS NRST NOW` appears. Too late, and the run is pending: repeat it. The
+  proof of the first is one more aux restart than a full update has.
+- **`--hung`** asks for the `hang` image of the run's bus first (`bench_fw.py f411
+  --image spi|i2c --startup-test hang`) and only updates that hung app, through
+  the NRST line.
 
 ### Two aux on one I2C bus
 

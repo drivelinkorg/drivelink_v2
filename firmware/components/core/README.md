@@ -37,6 +37,7 @@ loop* of an instance is the loop task that ticks it.
 | Loop execution and arming | [Tick](src/loop.cpp), [arm state](include/core/arm_state.hpp), [safety monitor](src/safety.cpp) |
 | Loop services | [Groups](src/group_service.cpp), [sources](src/source_service.cpp), [capture](src/capture_service.cpp), [test generation](src/testgen_service.cpp) |
 | Firmware updates | [OTA service](src/ota_service.cpp), [platform adapter](../core_os/include/core_os/ota.hpp) |
+| Aux controller updates | [Aux update service](src/aux_update_service.cpp), [the job a node takes](include/core/aux_update.hpp) |
 
 ## Boot and module lifetime
 
@@ -460,6 +461,24 @@ including sparse IDs.
   trigger, consumed on the next due recording sample. Repetitions restart
   waveform phase without retriggering capture, which continues after
   generation ends.
+
+## Aux updates
+
+The [contract](../../../docs/protocol/aux-update.md) has the ops and refusals.
+`AuxUpdateService` (`Core::auxUpdate()`) owns the one `AuxUpdateJob` of the
+device.
+
+- **The job** holds a 2 KB ring for the image's bytes, a 1 KB request buffer and
+  the progress. It is allocated at boot, and only when a running instance offers
+  `kAuxUpdateInterface`; that type's `shared_ram_bytes` counts it once in the RAM
+  estimate.
+- **Two threads.** The configuration caller resets the job, appends bytes and
+  requests FINISH or ABORT; the node's loop consumes the bytes and sets the
+  state. The handoff is atomics only.
+- **A node** implements `AuxUpdateNode`: `auxImageFits()` checks the image
+  against its bus, and `startAuxUpdate()` hands its loop the job.
+- **ARM** is refused while a job is active, which starts in BEGIN, before the
+  loop has seen it.
 
 ## OTA ownership
 

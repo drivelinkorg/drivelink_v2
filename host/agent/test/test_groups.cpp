@@ -96,6 +96,10 @@ TEST_CASE("classify: every core op is open or exclusive (agent.md, \"The lease\"
     checkRoutes(Family::Ota,
                 {defs::OtaOp::Begin, defs::OtaOp::Write, defs::OtaOp::Finish, defs::OtaOp::Abort, defs::OtaOp::Confirm},
                 Route::Exclusive);
+    checkRoutes(Family::AuxUpdate, {defs::AuxUpdateOp::Status}, Route::Forward);
+    checkRoutes(Family::AuxUpdate,
+                {defs::AuxUpdateOp::Begin, defs::AuxUpdateOp::Write, defs::AuxUpdateOp::Finish, defs::AuxUpdateOp::Abort},
+                Route::Exclusive);
     // An unknown op of a lease-checked family needs the lease; an unknown family is the device's to refuse.
     CHECK(classify(msg::kCoreCommand, static_cast<uint8_t>(Family::Ota), 99) == Route::Exclusive);
     CHECK(classify(msg::kCoreCommand, 99, 1) == Route::Forward);

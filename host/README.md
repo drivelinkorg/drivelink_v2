@@ -246,6 +246,17 @@ On a physical ESP32-S3 over serial, pass
 - `--confirm-first-run` (with `--min-us`/`--max-us` and `--pwm-freq`) when a
   servo is attached.
 
+### Aux update smoke
+
+```sh
+python host/test/aux_update_smoke.py --cli <cli> --vdev <vdev>
+```
+
+It updates `bus.sim`'s aux through `link.aux`
+([aux updates](../docs/protocol/aux-update.md)): the refusals, a full update, an
+image of another version, and the CLI killed mid-update. `test_aux.py` runs it
+in the CTest `host-hil-vdev`.
+
 ### Aux smoke
 
 ```sh

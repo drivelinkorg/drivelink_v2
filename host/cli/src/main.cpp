@@ -1,5 +1,6 @@
 #include "config_command.hpp"
 #include "format.hpp"
+#include "drivelink/aux_update.hpp"
 #include "drivelink/hwcaps/gen/registry.hpp"
 #include "drivelink/link.hpp"
 #include "drivelink/ota.hpp"
@@ -49,6 +50,9 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
   ota-status | ota-abort | ota-confirm
   ota-upload IMAGE [--upload-only | --no-confirm] [--window 1..4]
   ota-begin SIZE SHA256_HEX | ota-write OFFSET CHUNK_HEX | ota-finish
+  aux-update NODE IMAGE [--allow-version-mismatch]   Update an aux controller's firmware
+  aux-update-status | aux-update-abort
+                               NODE is a link.aux instance: its label or TYPE:INSTANCE
   info | types | items TYPE | enums TYPE ITEM | codes
   instances [pending] | add TYPE LABEL [LOOP] | remove TYPE INSTANCE
   label TYPE INSTANCE LABEL | discard
@@ -88,7 +92,7 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
 REF is TYPE:INSTANCE:ITEM; IDs accept decimal or 0xHEX.
 --baud defaults to auto (finds the serial rate; give a number for a fixed rate).
 Values use device descriptors: true/false, integers, floats, enum names.
-Writes are never retried, except ota-upload resending identical chunks after STATUS.
+Writes are never retried, except ota-upload and aux-update resending identical chunks after STATUS.
 A write timeout has an unknown outcome.
 JSON is one envelope per command or one per watched event (NDJSON). A command's
 envelope adds "diag", the device's diag records that arrived while it ran; a failed
@@ -261,6 +265,53 @@ Frame nextFrame(Session &session, std::chrono::steady_clock::time_point deadline
     return frame;
 }
 
+// NODE: a running instance's label, or TYPE:INSTANCE.
+protocol::aux_update::NodeRef auxNode(Client &client, const std::string &text)
+{
+    for (const auto &instance : client.instances(false))
+    {
+        if (instance.label == text ||
+            std::to_string(instance.type) + ':' + std::to_string(instance.instance) == text)
+        {
+            return {instance.type, instance.instance};
+        }
+    }
+    usage("no running instance " + text);
+}
+Json updateAux(Client &client, const std::vector<std::string> &args)
+{
+    AuxUpdateOptions options;
+    if (args.size() == 4 && args[3] == "--allow-version-mismatch") { options.allow_version_mismatch = true; }
+    else if (args.size() != 3) { usage("aux-update NODE IMAGE [--allow-version-mismatch]"); }
+    const auto image = loadAuxImage(args[2]);
+    if (!options.allow_version_mismatch && !auxVersionMatches(image, client.info()))
+    {
+        usage("the image is version " + image.version +
+              ", not the main controller's; an aux of another version blocks ARM (--allow-version-mismatch)");
+    }
+    const auto node = auxNode(client, args[1]);
+    const InterruptScope interrupt;
+    std::optional<protocol::defs::AuxUpdateState> state;
+    uint32_t printed = 0;
+    const auto start = std::chrono::steady_clock::now();
+    const auto status = auxUpdate(client, node, image, options, [&](const AuxUpdateStatus &s) {
+        const auto percent = 100U * uint64_t{s.programmed} / s.size;
+        if (state != s.state || percent / 10 != printed / 10)
+        {
+            std::cerr << "aux " << auxUpdateStateName(s.state) << ' ' << percent << "%\n";
+            state = s.state;
+            printed = static_cast<uint32_t>(percent);
+        }
+        return !interrupted;
+    });
+    auto out = toJson(status);
+    out["version"] = image.version;
+    out["image"] = std::string(image.target.imageName());
+    out["elapsed_ms"] =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    return out;
+}
+
 Json run(Client &client, Session &session, const std::vector<std::string> &args, bool json, const CliContext &ctx)
 {
     const auto &cmd = args[0];
@@ -327,6 +378,9 @@ Json run(Client &client, Session &session, const std::vector<std::string> &args,
         return {{"offset",client.otaBegin(id(1,protocol::kOtaSlotBytes),digest)}};
     }
     if (cmd=="ota-write") { count(2);return {{"offset",client.otaWrite(id(1,protocol::kOtaSlotBytes),parseHex(args[2]))}}; }
+    if (cmd=="aux-update-status") { count(0);return toJson(client.auxUpdateStatus()); }
+    if (cmd=="aux-update-abort") { count(0);return Json{{"aborted",client.auxUpdateAbort().ok}}; }
+    if (cmd=="aux-update") { return updateAux(client,args); }
     if (cmd == "types")
     {
         count(0);

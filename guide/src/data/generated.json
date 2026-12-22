@@ -186,7 +186,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0xF0CAAE32",
+    "descriptorHash": "0xF4917724",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -665,6 +665,22 @@
       {
         "code": 75,
         "name": "WrongModel"
+      },
+      {
+        "code": 76,
+        "name": "AuxUpdateActive"
+      },
+      {
+        "code": 77,
+        "name": "AuxUpdateOffset"
+      },
+      {
+        "code": 78,
+        "name": "AuxUpdateFull"
+      },
+      {
+        "code": 79,
+        "name": "AuxUpdateImage"
       }
     ],
     "diagnostics": [
@@ -18551,6 +18567,7 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
+            "aux_controller/targets/esp32s3/README.md",
             "aux_controller/targets/stm32f411/README.md",
             "aux_controller/targets/stm32f411/src/i2c_transport.hpp",
             "docs/bench.md",
@@ -18597,7 +18614,9 @@
             "aux_controller/test/native/tests/test_f411_target.cpp",
             "docs/bench.md",
             "docs/development.md",
+            "firmware/components/mod_bus/include/mod_bus/bus.hpp",
             "host/test/aux_hil_bench.py",
+            "protocol/include/drivelink/protocol/aux_update_codec.hpp",
             "tools/bench_fw.py",
             "tools/validation/config.py",
             "tools/validation/plans.py"
@@ -18814,6 +18833,83 @@
             "aux_controller/bootloader/README.md",
             "aux_controller/bootloader/include/drivelink/aux_bootloader/updater.hpp",
             "aux_controller/targets/stm32f411/src/boot_main.cpp"
+          ]
+        },
+        {
+          "id": "aux_controller/D-34",
+          "date": "2026-12-22",
+          "area": "Phases",
+          "text": "Phase 10b splits into 10b1 (protocol, main firmware, library, CLI, agent, ROS, vdev, Python reference, docs and the bench gate) and 10b2 (the GUI's aux update dialog). Phase 11 depends on 10b1.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "aux_controller/D-35",
+          "date": "2026-12-22",
+          "area": "Core v15",
+          "text": "The aux-update family is core family 10 `AuxUpdate`: BEGIN, WRITE, FINISH, ABORT, STATUS, all but STATUS disarmed. BEGIN is accepted at once and STATUS polled; WRITE returns the next offset and the free buffer. One update at a time per device; it and an OTA transaction refuse each other. A wire change, agreed.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "protocol/defs/registry.yaml"
+          ]
+        },
+        {
+          "id": "aux_controller/D-36",
+          "date": "2026-12-22",
+          "area": "Branch",
+          "text": "10b1 is built on `handbook-e6` (user request), with `main` merged in for 10a's bench fixes, and its PR targets `handbook-e6` until that reaches `main`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "aux_controller/D-37",
+          "date": "2026-12-22",
+          "area": "Update driver",
+          "text": "The node drives the update from its own loop, one exchange per tick, because aux link v4 answers every request at once (D-27). No background job takes the bus, and other auxes on it keep running. Slower on a 100 Hz I2C loop than back-to-back exchanges. Changes design §8.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/protocol/aux-update.md",
+            "firmware/components/mod_aux_link/include/mod_aux_link/update_driver.hpp"
+          ]
+        },
+        {
+          "id": "aux_controller/D-38",
+          "date": "2026-12-22",
+          "area": "Image check",
+          "text": "BEGIN carries the image's MCU, board ID and name; the main checks them against the aux's HELLO and its own bus and clock before anything is erased. Chosen over a check in the host library only.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/protocol/aux-update.md",
+            "firmware/components/core/include/core/aux_update.hpp",
+            "protocol/include/drivelink/protocol/aux_update_codec.hpp"
+          ]
+        },
+        {
+          "id": "aux_controller/D-39",
+          "date": "2026-12-22",
+          "area": "Hung app",
+          "text": "An update pulses the aux's NRST by itself when the aux doesn't answer and `nrst` is set, up to three times, then fails Unreachable. The device is disarmed then, and a reset turns the aux's outputs off.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/protocol/aux-update.md",
+            "firmware/components/mod_aux_link/include/mod_aux_link/update_driver.hpp"
+          ]
+        },
+        {
+          "id": "aux_controller/D-40",
+          "date": "2026-12-22",
+          "area": "Version check",
+          "text": "The host library and CLI refuse an aux image whose VERSION differs from the main's, unless `--allow-version-mismatch` is given. The device doesn't refuse it; `VersionMismatch` keeps blocking ARM.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/protocol/aux-update.md"
           ]
         }
       ]
@@ -19139,7 +19235,6 @@
           "superseded_by": [],
           "cited_by": [
             ".claude/skills/jscpd/SKILL.md",
-            "docs/development.md",
             "tools/dup.py",
             "tools/dup/README.md"
           ]
@@ -19158,7 +19253,6 @@
           ],
           "cited_by": [
             ".github/workflows/dup.yml",
-            "docs/development.md",
             "tools/dup.py",
             "tools/dup/README.md",
             "tools/tests/dup/test_levels.py"
@@ -19872,6 +19966,73 @@
             "guide/tests/test_build.py",
             "tools/guide.py"
           ]
+        },
+        {
+          "id": "handbook/D-46",
+          "date": "2026-12-22",
+          "area": "Backend folders",
+          "text": "The ESP-IDF backend folders `core/`, `core_os/`, `diag/` and `rtos_util/` get no README of their own: they have no `CMakeLists.txt` and are compiled into the shared component of the same name. `firmware/platforms/esp_idf/README.md` documents each in a section, and `tools/agent_docs.yaml` lists the folders as `exempt`. Chosen over six READMEs and over a separate one for `core_os/`. Refines D-25.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/platforms/esp_idf/README.md"
+          ]
+        },
+        {
+          "id": "handbook/D-47",
+          "date": "2026-12-22",
+          "area": "Safety wording",
+          "text": "E6a may reword safety rules on the session's judgement, with their conditions, limits and ordering unchanged; the PR lists each reworded rule, old and new. Chosen over keeping the wording and over approving each sentence first.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "handbook/D-48",
+          "date": "2026-12-22",
+          "area": "Meaning check",
+          "text": "`python tools/agent_docs.py compare <rev> [path ...]` reports the words per file and the numbers, identifiers, decision IDs and links that a cleanup lost; each E6 PR explains the losses. It informs and fails no check. Chosen over a throwaway script and over a hand-written list alone.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/agent_docs.py"
+          ]
+        },
+        {
+          "id": "handbook/D-49",
+          "date": "2026-12-22",
+          "area": "README structure",
+          "text": "A component keeps one README, restructured into short bullets under stable headings in the template of design §9; the word count drops only by history and repetition. Chosen over splitting `core/README.md` by subsystem and over removing history alone.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "handbook/D-50",
+          "date": "2026-12-22",
+          "area": "Safety wording",
+          "text": "E6b to E6e may reword safety rules as D-47 allows for E6a: conditions, limits and ordering unchanged, and the PR lists each reworded rule, old and new. The session that orchestrates the phases checks every pair before it merges. Chosen over keeping the sentences word for word. Extends D-47.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "handbook/D-51",
+          "date": "2026-12-22",
+          "area": "E6 integration",
+          "text": "E6a to E6e merge into the branch `handbook-e6`, cut from `aux_controller-phase-10a`, and reach `main` as one PR after #338. The orchestrating session takes the phases' decisions and merges their PRs into that branch. Chosen over merging into the 10a branch, which would mix docs into its bench review, and over merging #338 before its bench steps.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "handbook/D-58",
+          "date": "2026-12-22",
+          "area": "GUI design docs",
+          "text": "`host/gui/design.md` becomes the current design rules of the GUI (decisions in force, ground rules, state inventory, screen map), without superseded rows, acceptance records and phase IDs. `host/gui/design-figma-history.md` (phase status, handoff notes, node ids per phase, session log) is deleted under D-18; its Figma editing traps move into `design-figma.md`. Chosen over leaving both as historical records and over deleting the traps with the file.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
         }
       ]
     },
@@ -21764,6 +21925,7 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
+            "firmware/platforms/stm32/boot/README.md",
             "firmware/platforms/stm32/boot/include/stm32_boot/handoff.hpp",
             "firmware/platforms/stm32/boot/src/boot_policy.cpp",
             "firmware/platforms/stm32/core_os/include/stm32_core_os/crash_report.hpp",
@@ -21891,6 +22053,7 @@
           "cited_by": [
             "docs/protocol/core.md",
             "firmware/components/core_os/include/core_os/system_diagnostics.hpp",
+            "firmware/platforms/esp_idf/README.md",
             "firmware/platforms/esp_idf/core_os/src/system_diagnostics_idf.cpp",
             "firmware/platforms/stm32/core_os/README.md",
             "firmware/targets/stm32h723/app/main.cpp",
@@ -22187,6 +22350,7 @@
           "superseded_by": [],
           "cited_by": [
             "docs/bench.md",
+            "firmware/platforms/stm32/boot/README.md",
             "firmware/platforms/stm32/boot/include/stm32_boot/boot_policy.hpp",
             "firmware/platforms/stm32/boot/include/stm32_boot/handoff.hpp",
             "firmware/platforms/stm32/boot/src/boot_policy.cpp",
@@ -22242,6 +22406,7 @@
           "cited_by": [
             "docs/protocol/diag-codes.md",
             "firmware/components/fw_update/include/fw_update/engine.hpp",
+            "firmware/platforms/stm32/boot/README.md",
             "firmware/platforms/stm32/boot/include/stm32_boot/boot_policy.hpp",
             "firmware/platforms/stm32/boot/include/stm32_boot/handoff.hpp",
             "firmware/platforms/stm32/core_os/include/stm32_core_os/crash_report.hpp",
@@ -22422,6 +22587,7 @@
           "cited_by": [
             "docs/bench.example.toml",
             "firmware/components/mod_aux_link/README.md",
+            "firmware/platforms/stm32/bus_master/README.md",
             "firmware/platforms/stm32/bus_master/src/i2c.cpp",
             "host/test/aux_bus_bench.py",
             "host/test/aux_hil_bench.py",
@@ -22818,17 +22984,31 @@
           ],
           "difficulty": "8",
           "importance": "9",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/352",
+            "https://github.com/drivelinkorg/drivelink_v2/pull/338"
+          ]
         },
         {
-          "id": "10b",
-          "scope": "Aux updates from the host: core v15 family, node update job, host stack",
+          "id": "10b1",
+          "scope": "Aux updates from the host: core v15 family, in-loop update driver, library, CLI, vdev ([plan](phase-10b1.md))",
           "depends": [
             "10a"
           ],
           "difficulty": "8",
           "importance": "9",
+          "state": "in progress",
+          "prs": []
+        },
+        {
+          "id": "10b2",
+          "scope": "Aux updates in the GUI",
+          "depends": [
+            "10b1"
+          ],
+          "difficulty": "4",
+          "importance": "6",
           "state": "planned",
           "prs": []
         },
@@ -22836,7 +23016,7 @@
           "id": "11",
           "scope": "ROM recovery",
           "depends": [
-            "10b"
+            "10b1"
           ],
           "difficulty": "7",
           "importance": "7",
@@ -23113,8 +23293,10 @@
           ],
           "difficulty": "6",
           "importance": "9",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/344"
+          ]
         },
         {
           "id": "E6a",
@@ -23124,8 +23306,10 @@
           ],
           "difficulty": "5",
           "importance": "7",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/345"
+          ]
         },
         {
           "id": "E6b",
@@ -23135,8 +23319,10 @@
           ],
           "difficulty": "5",
           "importance": "6",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/349"
+          ]
         },
         {
           "id": "E6c",
@@ -23146,8 +23332,10 @@
           ],
           "difficulty": "6",
           "importance": "8",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/346"
+          ]
         },
         {
           "id": "E6d",
@@ -23157,8 +23345,10 @@
           ],
           "difficulty": "5",
           "importance": "6",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/348"
+          ]
         },
         {
           "id": "E6e",
@@ -23168,8 +23358,10 @@
           ],
           "difficulty": "5",
           "importance": "7",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/347"
+          ]
         },
         {
           "id": "E7a",

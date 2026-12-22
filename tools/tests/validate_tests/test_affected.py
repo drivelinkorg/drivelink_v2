@@ -287,6 +287,8 @@ class AffectedTest(unittest.TestCase):
     def test_native_and_fw_h723_declare_expected_inputs(self):
         by_name = {c.name: c for c in checks.CHECKS}
         self.assertIn('firmware/platforms/stm32', by_name['native'].inputs)
+        for name in ('native', 'host-win', 'host-linux', 'agent', 'ros', 'deb'):  # bus.sim runs the F411's bootloader
+            self.assertIn('aux_controller/bootloader', by_name[name].inputs)
         self.assertEqual(
             by_name['fw-h723'].inputs,
             (config.FW_H723, 'firmware/platforms/stm32', 'firmware/components/core_os',

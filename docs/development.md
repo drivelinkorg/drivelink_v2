@@ -89,7 +89,8 @@ cache variable `DRIVELINK_F411_LINK` picks the image's link
 | `i2c_100khz` | I2C2 at 100 kHz | `build/i2c-100khz/` |
 
 The `aux-f411` check builds these three, the IWDG hang image in
-`build/startup-hang/`, and each image's bootloader. To build by hand, or to
+`build/startup-hang/` (with the I2C bootloader: `build/startup-hang-i2c/`), and
+each image's bootloader. To build by hand, or to
 flash over ROM USB DFU ([bench](bench.md#stm32f411-aux-black-pill)):
 
 ```powershell
@@ -1279,9 +1280,10 @@ from `main` share `pages`.
   `gui-quick`, `gui-gallery`, `gui-backend` (C++/Qt model and real-vdev
   lifecycle, arm, DISARM and ack, uncertain outcomes, and key, popup and scrim
   flows), `gui-monitor`, `gui-tune`, `gui-panels` (custom panels on vdev),
-  `gui-settings`, `gui-remote` (the remote rules on both OSes; on Linux also
-  through `drivelink-agent` and vdev) and `gui-screenshots` (Connect and Device
-  at both sizes and themes). Linux also checks an in-place Boot over the vdev PTY.
+  `gui-settings`, `gui-aux-page` and `gui-aux-update` (on vdev's simulated
+  aux), `gui-remote` (the remote rules on both OSes; on Linux also through
+  `drivelink-agent` and vdev) and `gui-screenshots` (Connect and Device at both
+  sizes and themes). Linux also checks an in-place Boot over the vdev PTY.
 - **Run them alone:** `ctest --preset windows-mingw -R '^gui-'` (or `linux`) from
   `host/superbuild`. The full scenario render, which can repeat the backend tests
   and writes four dimension-checked PNGs per scenario, is in
@@ -1422,7 +1424,8 @@ The addresses come from its `memory_map.json`
   refuses one an H723 entry's UID gives, and connects first to read the chip's
   device ID: anything but `0x431` (STM32F411) is refused before a write.
 - `--startup-test hang` builds and flashes the IWDG test image from
-  `build/startup-hang/`.
+  `build/startup-hang/`; with `--image i2c`, the one with the I2C bootloader from
+  `build/startup-hang-i2c/`.
 
 **`fixture`** builds `fixture/` and flashes the RP2350 HIL fixture with
 `picotool`; `--serial` (the 16-hex PICOBOOT serial) is required for flashing and

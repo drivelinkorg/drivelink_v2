@@ -951,11 +951,14 @@ reserved device name on Windows, and Git for Windows refuses such paths.
   size, SHA-256), WRITE (offset, bytes), FINISH, ABORT, STATUS. It borrows
   OTA's offset, resume and SHA rules but none of its dual-slot, CONFIRM,
   rollback or IDF image parts. All mutations require disarmed.
-- **A background job** on the node does the work, not `core_cfg`: F411 sector
-  erases take seconds. The loop hands the bus to the job while disarmed (one
-  device must not be used from two tasks), cyclic exchange pauses for **every
-  aux on that bus**, not only the target, and `LinkDown` blocks ARM until they
-  are back.
+- **The node's own loop** does the work, one exchange per tick (D-37): F411
+  sector erases take seconds, but every aux link v4 request is answered at
+  once, so nothing waits on the bus. Only the target leaves cyclic exchange;
+  other auxes on the bus keep running. ARM is refused from BEGIN on, and
+  `LinkDown` blocks it until the target is cyclic again.
+- **Before an erase** the main checks the image's MCU, board ID and name
+  against the aux's HELLO and its own bus and clock (D-38). A hung app is
+  reached by up to three NRST pulses when the line is wired (D-39).
 - **ROM recovery.** The STM32 ROM bootloader stays as recovery for an aux whose
   own bootloader no longer answers. DriveLink drives it over **every bus type
   it supports**, each with that bus's ROM protocol (SPI AN4286, I2C AN4221;

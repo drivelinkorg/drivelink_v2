@@ -1349,11 +1349,23 @@ class F411BenchTest(unittest.TestCase):
         self.assertIn('-DDRIVELINK_F411_LINK=spi', self.calls[0].argv)
         self.assertEqual(self.calls[-1].argv[9], str(self.f411 / 'build' / 'drivelink_f411_app.bin'))
 
-    def test_image_option_refuses_the_hang_image_and_a_folder_built_for_another_link(self):
+    def test_the_hang_image_takes_the_i2c_bootloader_from_its_own_folder(self):
         self.write_inventory()
         code, output = self.run_f411('--image', 'i2c', '--startup-test', 'hang', mode='hang', image='i2c')
+        self.assertEqual(code, 0, output)
+        build = self.f411 / 'build' / 'startup-hang-i2c'
+        configure = self.calls[0].argv
+        self.assertEqual(configure[configure.index('-B') + 1], build.as_posix())
+        self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=hang', configure)
+        self.assertIn('-DDRIVELINK_F411_LINK=i2c', configure)
+        self.assertEqual(self.calls[-1].argv[5], str(build / 'drivelink_f411_boot_i2c.bin'))
+        self.assertIn('PASS f411: hang-i2c image', output)
+
+    def test_image_option_refuses_a_100khz_hang_image_and_a_folder_built_for_another_link(self):
+        self.write_inventory()
+        code, output = self.run_f411('--image', 'i2c_100khz', '--startup-test', 'hang', mode='hang', image='i2c_100khz')
         self.assertEqual(code, 1, output)
-        self.assertIn('starts no link: use it with --image spi', output)
+        self.assertIn('starts no link: use --image i2c', output)
         self.assertEqual(self.calls, [])
         # A cache configured for another link, or one from before the link option, is refused.
         build = self.f411 / 'build' / 'i2c'

@@ -249,13 +249,14 @@ agent's system clock when it recorded the entry.
   | Testgen | START, STOP |
   | Action | RUN |
   | OTA | BEGIN, WRITE, FINISH, ABORT, CONFIRM |
+  | AuxUpdate | BEGIN, WRITE, FINISH, ABORT |
 
-  Any op of the layout, capture, testgen, action and OTA families that neither
-  this table nor the next bullet names needs the lease too.
+  Any op of the layout, capture, testgen, action, OTA and AuxUpdate families
+  that neither this table nor the next bullet names needs the lease too.
 
 - **Open to every client:** every read (GET_INFO, describe, param GET and
   GET_PENDING, LIST, capture STATUS and READ, testgen STATUS, OTA STATUS,
-  diag queries), param SET (live or staged), ACK_FAULT, diag CLEAR and the
+  AuxUpdate STATUS, diag queries), param SET (live or staged), ACK_FAULT, diag CLEAR and the
   subscription-group ops.
 - **The end of a lease** (LeaseRelease, a LeaseTake by another client, or the
   holder's connection closing): the agent stops forwarding the old holder's

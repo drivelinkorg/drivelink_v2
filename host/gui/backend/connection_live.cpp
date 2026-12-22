@@ -1,5 +1,6 @@
-// The Layout detail's live half on LocalConnection: one subscription group
-// for the selected running node, and its actions.
+// The live half of the Layout detail and the Aux page's status on
+// LocalConnection: one subscription group for the shown page's selected
+// running node, and Layout's actions.
 //
 // The group follows the loop-statistics rules: free slots only, after command
 // setup and the statistics groups; intent is recorded before SUB_CONFIG so
@@ -50,25 +51,32 @@ bool LocalConnection::subsMutable() const {
     return m_subsAttempted && !m_subsPending && m_subsGeneration==m_snapshot->generation && !m_setupPending;
 }
 
+QString LocalConnection::liveNode() const {
+    if(m_page==QLatin1String("layout")) {return m_selected;}
+    if(m_page==QLatin1String("auxControllers")) {return m_auxSelected;}
+    return {};
+}
+
 void LocalConnection::syncLive() {
     auto c=m_context;
     if(!subsMutable()) {return;}
     const auto generation=m_snapshot->generation;
-    const auto node=parseNodeKey(m_selected);
-    // Only while Layout is shown, so Monitor can use the slot.
+    // Only while a page that shows it is open, so Monitor can use the slot.
+    const auto key=liveNode();
+    const auto node=parseNodeKey(key);
     std::optional<LivePlan> want;
-    if(node && m_page==QLatin1String("layout")) {want=livePlan(*m_snapshot,*node,entryLimit(*m_snapshot));}
-    const auto attempt=signature(m_selected,want,generation);
+    if(node) {want=livePlan(*m_snapshot,*node,entryLimit(*m_snapshot));}
+    const auto attempt=signature(key,want,generation);
     if(attempt==m_liveAttempt) {return;}
     m_liveAttempt=attempt;
     if(m_live && m_live->generation==generation && want && m_live->plan.loop==want->loop &&
        m_live->plan.divider==want->divider && m_live->plan.refs==want->refs) {
-        m_live->key=m_selected;m_live->plan.hidden=want->hidden;emit liveChanged();return;
+        m_live->key=key;m_live->plan.hidden=want->hidden;emit liveChanged();return;
     }
     if(!want && !m_live && c->subsOf(&OwnedSub::live,generation).empty()) {m_liveNote.clear();emit liveChanged();return;}
     auto session=c->getSession();if(!session) {return;}
     m_livePending=true;
-    const QPointer<LocalConnection> self(this);const auto key=m_selected;
+    const QPointer<LocalConnection> self(this);
     try {
         session->async<LiveSetup>([c,session,generation,want] {
             if(c->retired || session->generation()!=generation) {throw Error(ErrorKind::Cancelled,"Connection changed during live setup");}
@@ -137,20 +145,25 @@ void LocalConnection::pollLive() {
     if(changed) {emit liveChanged();}
 }
 
+std::pair<const LivePlan *,const LiveValues *> LocalConnection::liveOf(const QString &key) const {
+    if(!m_live || !m_snapshot || m_live->key!=key || m_live->generation!=m_snapshot->generation) {return {};}
+    return {&m_live->plan,&m_liveValues};
+}
+QString LocalConnection::liveNoteOf(const QString &key,InstanceKey node) const {
+    if(const auto why=notRunning(*m_snapshot,node);!why.isEmpty()) {return why;}
+    const auto *values=liveOf(key).second;
+    if(!values) {return m_liveNote.isEmpty()?tr("Waiting for telemetry"):tr("Telemetry unavailable: %1").arg(m_liveNote);}
+    if(values->fresh) {return {};}
+    return values->values.empty()?tr("Waiting for the first sample"):tr("Telemetry unavailable: samples stopped arriving");
+}
+
 QVariantMap LocalConnection::live() const {
     QVariantMap result;
     if(!ready() || !m_snapshot) {return result;}
     const auto node=parseNodeKey(m_selected);
     if(!node || !anyEntry(*m_snapshot,*node)) {return result;}
-    const bool mine=m_live && m_live->key==m_selected && m_live->generation==m_snapshot->generation;
-    const LivePlan *plan=mine?&m_live->plan:nullptr;
-    const LiveValues *values=mine?&m_liveValues:nullptr;
-    const bool telemetry=mine && m_liveValues.fresh;
-    QString note;
-    if(const auto why=notRunning(*m_snapshot,*node);!why.isEmpty()) {note=why;}
-    else if(!mine) {note=m_liveNote.isEmpty()?tr("Waiting for telemetry"):tr("Telemetry unavailable: %1").arg(m_liveNote);}
-    else if(!telemetry) {note=m_liveValues.values.empty()?tr("Waiting for the first sample"):tr("Telemetry unavailable: samples stopped arriving");}
-    result["note"]=note;result["telemetry"]=telemetry;result["hidden"]=mine?m_live->plan.hidden:0;
+    const auto [plan,values]=liveOf(m_selected);
+    result["note"]=liveNoteOf(m_selected,*node);result["telemetry"]=values && values->fresh;result["hidden"]=plan?plan->hidden:0;
     result["entries"]=int(entryLimit(*m_snapshot));
     if(node->first==defs::kLoopTypeId) {
         result["statistics"]=loopStatistics(*m_snapshot,node->second,plan,values);

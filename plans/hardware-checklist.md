@@ -624,6 +624,28 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-22, `aux_controller` Phase 10b1 Part 2 (PR #353,
+`aux_controller-phase-10b1`, `0a962a92`) left the bench as follows
+(`C:\hil\bench.local.toml` restored from backup; evidence in
+`C:\hil\state\aux-10b1-bench-20261222\`):
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g0a962a9`, build `623ce819d21d19c8`, slot `1`, USB CDC
+  link, core v15, aux link v4), saved `1000/100 Hz` loops-only layout
+  (`control`, `sensor`), disarmed (`arm_state 0`, `active_errors 0`, `0`
+  overruns).
+- WeAct Black Pill STM32F411CEU6 (`4a0026000c51343530373435`, `COM13`,
+  ROM DFU `355A377A3534`): running `boot_i2c` (`0.3.2`) + 400 kHz `i2c` app
+  (`0.3.2+g0a962a9`, build `cbd288dc1598dace`, `node_id=0x30`, `straps=0x0`,
+  `i2c_hz=400000`, `requested=1 installed=1`, `sha_us=147531`,
+  `console=1948 B`), both SPI2 and I2C2 wires connected, `PB0`/`PB1` open,
+  optional loopback unwired.
+- S3 aux devkit (`1cdbd446eba8`, `5B5E080134`, `COM5`): running `0a962a92`
+  400 kHz `i2c` image (aux link v4, `0x28`), kept powered on USB beside the
+  shared I2C bus.
+- RP2350 Pico 2 (`4bda4c051b115dbb`, `COM11`): idle on Fixture Protocol v4.
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): absent. See the
+  [hardware log](hardware-log.md).
+
 On 2026-12-22, `aux_controller` Phase 10a Part 2 (PR #338, `aux_controller-phase-10a`,
 `7f8a23af`) left the bench as follows (`C:\hil\bench.local.toml` restored from
 backup; evidence in `C:\hil\state\aux-10a-bench-20261222\`):
@@ -1696,16 +1718,43 @@ and S3 aux (`COM5`, powered at `0x28`); evidence in
     `cyclic_us < packed_us < 1000 µs`, `hello_us > 0`, and packed exchange fits within
     `effective_timeout_ms`.
 
-Deferred to [Phase 10b](aux_controller/implementation.md) (its Part 2; may be
-deferred again by its gate):
+Part 2 of [Phase 10b1](aux_controller/phase-10b1.md) (PR #353) ran on 2026-12-22 on
+`desk-1` at `0a962a92` with H723 (`COM10`, `623ce819d21d19c8`, core v15), F411
+(`COM13`, DFU `355A377A3534`), and S3 aux (`COM5`, `0a962a92` `i2c` v4 at
+`0x28`); evidence in `C:\hil\state\aux-10b1-bench-20261222\`
+([hardware log](hardware-log.md)). All steps B0–B5 **passed**:
 
-- **Update over SPI and over I2C:** the host updates the F411 aux on each
-  bus (`boot_spi` with the `spi` app, `boot_i2c` with the `i2c` app), then
-  the new app's HELLO and cyclic return.
-- **Interrupted update:** the host cut mid-WRITE, then a resumed update; an
-  NRST pulse mid-erase, then the bootloader holds (Interrupted) and a new
-  update recovers.
-- **Hung app:** the `hang` image updated through the 200 ms window (NRST,
-  then ENTER_BOOTLOADER or UPDATE_BEGIN within it).
-- **Shared bus:** the S3 aux at 0x28 paused (`LinkDown`, ARM refused) and
-  resumed while the F411 at 0x30 updates on the same I2C bus.
+- **B0 flash:** H723 (`COM10`, core v15 via DFU), F411 (`COM13`, `spi` then
+  `i2c` 400 kHz via DFU), and S3 aux (`COM5`, updated from v3 to `0a962a92`
+  `i2c` v4 at `0x28`).
+- **B1/B3/B5 SPI (`10 MHz / 1 kHz`):** refused `i2c` image
+  (`AuxUpdateImage=79`); full update `6,015 ms` (`12,849 B/s`, `erase 2/2`,
+  `resets=2`); cut at `24,576` (`programmed=24,480`), ARM refused
+  (`AuxUpdateActive=76`), resumed in `3,628 ms`; NRST mid-erase restarted and
+  finished (`hold_reason=5`, `resets=7`, `state=done`); NRST mid-transfer
+  (`programmed=14,280`, `error=link_lost`, `hold_reason=5`, `AuxInBootloader`,
+  ARM refused `BlocksArm=39`) recovered in `5,830 ms` (`13,256 B/s`,
+  `resets=1`). Loop `core_loop_0`: `0` overruns, max `71 µs`, lowest stack
+  `main=1,872 B`.
+- **B2/B3/B5 I2C (`400 kHz / 100 Hz`, S3 peer `0x28`):** refused `i2c_100khz`
+  image (`AuxUpdateImage=79`); full update `40,242 ms` (`1,905 B/s`); cut at
+  `24,576` (`programmed=23,460`), resumed in `26,814 ms`; NRST mid-erase
+  finished (`hold_reason=5`, `resets=3`); NRST mid-transfer
+  (`programmed=9,180`, `link_lost`, `hold_reason=5`) recovered in `40,060 ms`
+  (`1,914 B/s`, `resets=1`). S3 peer stayed cyclic (`good_cycles=39,364`,
+  `lost_cycles=1`, `0` lost during run, `reset_count=0`). Loop `core_loop_1`:
+  `0` overruns, max `4,696 µs` (unchanged), lowest stack `main=1,872 B`, F411
+  driver `requests=resets=1000`, `0` errors.
+- **B4 hung app:** SPI (`6,963 ms`, `16.4 KB/s` xfer, `0` overruns, max
+  `75 µs`) and I2C (`41,144 ms`, `1,863 B/s`, `resets=1`, peer `0` lost, `0`
+  overruns, max `3,168 µs`) both recovered through the `PD10 → NRST` window.
+- **Bench fix:** `host/test/aux_hil_bench.py` prompts for the `--hung` DFU flash
+  before `saved_layout()` (so H723 aux buses stay idle during ROM DFU), skips
+  `check_f411_boot()` and the initial `bench.cycle()` wait, and populates
+  `report['aux']` from `aux_final` (with regression test in
+  `host/test/test_aux_hil_bench.py`).
+- **Final board state:** H723 (`COM10`) disarmed loops-only (`1000/100 Hz`) on
+  `0a962a92` core v15 (`623ce819d21d19c8`); F411 (`COM13`) on `0a962a92`
+  `boot_i2c` + `i2c` 400 kHz (`cbd288dc1598dace`, `0x30`, `bootloader=0.3.2`,
+  `requested=1 installed=1`); S3 aux (`COM5`) on `0a962a92` `i2c` v4 (`0x28`);
+  `C:\hil\bench.local.toml` restored.

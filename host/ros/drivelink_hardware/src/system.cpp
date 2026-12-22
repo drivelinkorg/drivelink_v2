@@ -131,6 +131,7 @@ std::string refusal(uint8_t result, uint8_t detail)
         break;
     case defs::Detail::OtaActive: d = "OtaActive"; break;
     case defs::Detail::OtaPendingConfirm: d = "OtaPendingConfirm"; break;
+    case defs::Detail::AuxUpdateActive: d = "AuxUpdateActive (an aux controller's firmware is being updated)"; break;
     case defs::Detail::WrongState: d = "WrongState"; break;
     case defs::Detail::LeaseRequired: d = "LeaseRequired (the plugin no longer holds the lease)"; break;
     case defs::Detail::DeviceOffline: d = "DeviceOffline"; break;

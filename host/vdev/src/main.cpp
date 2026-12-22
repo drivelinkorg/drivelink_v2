@@ -14,6 +14,7 @@
 #include "drivelink/hwcaps/gen/boards.hpp"
 #include "core_os/native_ota.hpp"
 #include "core_os/native_task.hpp"
+#include "drivelink/aux_common/identity.hpp"
 #include "drivelink/protocol/framing.hpp"
 #include "drivelink/protocol/identity_codec.hpp"
 #include "drivelink/protocol/time_codec.hpp"
@@ -272,7 +273,7 @@ struct Server
     int64_t scenario_poll=0;
     unsigned slow_ms=0;
     unsigned drop_config_reply=0,drop_set_reply=0;
-    unsigned drop_disarm=0,drop_arm_reply=0,drop_reboot=0,drop_action_reply=0;
+    unsigned drop_disarm=0,drop_arm_reply=0,drop_reboot=0,drop_aux_update=0,drop_action_reply=0;
     unsigned drop_confirm=0,drop_confirm_reply=0;
     uint64_t disarm_requests=0,reboot_requests=0,action_requests=0,confirm_requests=0,set_requests=0;
     // --link-trial-ms: one length for every trial.
@@ -455,6 +456,7 @@ struct Server
             };
             if(requestLost(!scenario_file.empty() && is(p::defs::Family::System, p::defs::SystemOp::Reboot),
                            reboot_requests, drop_reboot)) {return;}
+            if(drop_aux_update && frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(p::defs::Family::AuxUpdate)) {--drop_aux_update;return;}
             // Whether it is `family`'s `op`, counted in `requests` when a scenario runs.
             const auto counted=[&](p::defs::Family family, auto op, uint64_t &requests) {
                 const bool match=is(family, op);
@@ -605,6 +607,7 @@ struct Server
         }
         else if(action=="drop-action-reply") {unsigned n=0;if(command>>n && n<=32) {drop_action_reply=n;}}
         else if(action=="drop-reboot") {unsigned n=0;if(command>>n && n<=32) {drop_reboot=n;}}
+        else if(action=="drop-aux-update") {unsigned n=0;if(command>>n && n<=1000) {drop_aux_update=n;}}
         else if(action=="drop-confirm") {unsigned n=0;if(command>>n && n<=32) {drop_confirm=n;}}
         else if(action=="drop-confirm-reply") {unsigned n=0;if(command>>n && n<=32) {drop_confirm_reply=n;}}
         else if(action=="imu-motion") {float rate=0;if(command>>rate && std::isfinite(rate) && std::fabs(rate)<=20.F) {vdev::i2c::setMotionRate(rate);}}
@@ -1333,6 +1336,10 @@ int main(int argc, char **argv)
         const auto source_id=drivelink::parseHex(drivelink::vdev::buildId());
         std::copy_n(source_id.begin(),std::min(source_id.size(),baseline_elf.size()),baseline_elf.begin());
         core_os::native::setOtaBaseline(baseline_elf,drivelink::vdev::version());
+        // The aux link compares it with each aux's. A simulated OTA leaves it: vdev itself still runs.
+        drivelink::aux_common::Version own;
+        if (!drivelink::aux_common::parseVersion(drivelink::vdev::version(),own)) { throw std::runtime_error("vdev version"); }
+        core_os::native::setFirmwareVersion({own.major,own.minor,own.patch});
         core_os::native::setOtaDirectory(state);
 #ifdef _WIN32
         TimerResolution timer_resolution;

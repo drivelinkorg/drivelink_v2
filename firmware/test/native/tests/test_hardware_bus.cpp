@@ -464,8 +464,9 @@ TEST_CASE("RAM estimate charges the registered link allowance per node")
     };
     const core::CoreConfig config{};
     CHECK(link.ram_bytes >= 6U * 1024U);
+    CHECK(link.shared_ram_bytes == sizeof(core::AuxUpdateJob)); // one buffer for both nodes
     CHECK(core::estimateRam(config, view, &registry) ==
-          core::estimateRam(config, view) + 2U * (link.ram_bytes - core::kModuleRamBytes));
+          core::estimateRam(config, view) + 2U * (link.ram_bytes - core::kModuleRamBytes) + link.shared_ram_bytes);
 }
 
 TEST_CASE("RAM estimate: the H723 bus layout fits the heap left by the factory layout (M11)")

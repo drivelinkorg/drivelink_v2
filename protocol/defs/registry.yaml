@@ -147,6 +147,11 @@ wire_enums:
     TransportUnavailable: 74
     # imu.i2c: an action of the other sensor model (imu_i2c I3, imu_i2c/D-4, imu_i2c/D-33).
     WrongModel: 75
+    # Aux updates (family 10, core v15, aux_controller/D-35).
+    AuxUpdateActive: 76
+    AuxUpdateOffset: 77
+    AuxUpdateFull: 78
+    AuxUpdateImage: 79
   ErrorCategory:
     Ok: 0
     Fail: 1
@@ -168,6 +173,7 @@ wire_enums:
     Testgen: 7
     Action: 8
     Ota: 9
+    AuxUpdate: 10
   SystemOp:
     GetInfo: 1
     Arm: 2
@@ -274,6 +280,34 @@ wire_enums:
     Select: 6
     Abort: 7
     Confirm: 8
+  # An aux's firmware update through the main (docs/protocol/aux-update.md).
+  AuxUpdateOp:
+    Begin: 1
+    Write: 2
+    Finish: 3
+    Abort: 4
+    Status: 5
+  AuxUpdateState:
+    Idle: 0
+    Entering: 1
+    Erasing: 2
+    Receiving: 3
+    Verifying: 4
+    Starting: 5
+    Done: 6
+    Error: 7
+  AuxUpdateError:
+    None: 0
+    Unreachable: 1
+    Unsupported: 2
+    LinkVersion: 3
+    Board: 4
+    Refused: 5
+    Hash: 6
+    Image: 7
+    Flash: 8
+    LinkLost: 9
+    StartFailed: 10
   AgentOp:
     Hello: 1
     ListDevices: 2

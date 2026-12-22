@@ -15,6 +15,7 @@ Status Core::arm(const ConnectionGuard &origin) {
     if (m_link.trialActive()) { return Status::fail(Result::Busy, Detail::LinkTrialActive); }
     if (pendingReboot()) { return Status::fail(Result::Fault, Detail::RebootPending); }
     if (m_ota.blocksArm()) { return Status::fail(Result::Busy,m_ota.pending() ? Detail::OtaPendingConfirm : Detail::OtaActive); }
+    if (m_aux_update.active()) { return Status::fail(Result::Busy, Detail::AuxUpdateActive); }
     if (instancesFailed()) { return Status::fail(Result::Fault, Detail::StartFailed); }
     if (core_os::diagBlocksArm()) { return Status::fail(Result::Fault, Detail::BlocksArm); }
     bool configured = false;

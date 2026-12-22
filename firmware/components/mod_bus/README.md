@@ -185,6 +185,13 @@ register it: adding one on a device fails with `NoFactory`.
   or servo; GPIO 18 unsafe at reset; 6 MCPWM, 8 LEDC on 4 timers, 4 PCNT) with
   a simulated HAL. It reports this firmware's VERSION
   (`core_os::firmwareVersion()`), so the link comes up.
+- **Its program.** The aux boots an image from RAM flash through the F411
+  [bootloader](../../../aux_controller/bootloader/README.md)'s own code
+  (`src/sim/sim_aux_program.cpp`), so it takes
+  [aux updates](../../../docs/protocol/aux-update.md): a factory image of this
+  firmware's version, `sim_spi` on board 0xF010 or `sim_i2c` on 0xF011. Its
+  VERSION is the installed image's. `present_mask` is its power: an update cut
+  by it leaves the aux in its bootloader.
 - **Replies.** Like a real aux, it answers with the reply it prepared before
   the request: SPI clocks zeros past it, I2C reads 0xFF filler. A missing aux
   clocks zeros on SPI and does not acknowledge its I2C address (`Failed`).

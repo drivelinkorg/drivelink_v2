@@ -32,6 +32,11 @@
 /// the app answers. A hold other than the reset window (which starts the app
 /// by itself) is `auxInBootloader()`, which only the app's HELLO clears.
 ///
+/// During a firmware update (`startUpdate()`) the session carries the
+/// `UpdateDriver`'s requests in place of HELLO, CONFIGURE and START, with the
+/// same retries, on the empty image. The link is not cyclic until the update
+/// has ended and a new session is up.
+///
 /// Running, it restarts the session on a new aux session id, on an empty or
 /// unconfigured reply after a good reply in the new epoch, and after no good
 /// reply for the effective timeout. REJECTED, a refused channel or START, a
@@ -66,6 +71,7 @@
 #include "drivelink/protocol/aux_link/session.hpp"
 #include "drivelink/protocol/aux_link/transfer.hpp"
 #include "drivelink/protocol/aux_link/update.hpp"
+#include "mod_aux_link/update_driver.hpp"
 #include "mod_bus/bus.hpp"
 
 namespace mod_aux_link {
@@ -78,8 +84,8 @@ enum class LinkState : uint8_t {
     Hello = 1,       ///< HELLO under way
     Configuring = 2, ///< CONFIGURE, START or the layout switch
     Cyclic = 3,      ///< running: the only state that allows ARM
-    HeldInReset = 4, ///< NRST held for a recovery (aux controller Phase 11)
-    Updating = 5,    ///< firmware update (Phase 11)
+    HeldInReset = 4, ///< NRST held low, to reach a hung aux for an update
+    Updating = 5,    ///< firmware update (`startUpdate()`)
 };
 
 /// The kinds of a refusal (`last_refusal` high byte, `ConfigRejectReason`
@@ -213,6 +219,14 @@ public:
     /// Arm transitions: arming steps the arm generation the commands carry.
     void setArmed(bool armed);
 
+    // ---- Firmware update (the loop) ------------------------------------------
+
+    /// Run `job` (active) in place of the link's own session, from the next
+    /// poll() on, while disarmed. When it ends, the link starts a new session.
+    /// `reset` is the aux's NRST, or null.
+    void startUpdate(core::AuxUpdateJob &job, hw::ResetLine *reset, int64_t now_us);
+    bool updating() const { return m_updating; }
+
     // ---- The tick ---------------------------------------------------------
 
     void poll(int64_t now_us);
@@ -266,6 +280,7 @@ private:
         Running,    ///< cyclic in the new layout
         Hold,       ///< refused or mismatched: down until m_hold_until_us
         Bootloader, ///< HELLO reported the bootloader: UPDATE_STATUS, then HELLO every kBootloaderRetryUs
+        Updating,   ///< an update's session: the UpdateDriver picks the requests
     };
 
     /// One cyclic exchange as it was sent.
@@ -299,7 +314,10 @@ private:
     void handleConfigure(const uint8_t *body, size_t len, int64_t now_us);
     void handleStart(const uint8_t *body, size_t len, int64_t now_us);
     void refused(const Refusal &refusal, int64_t now_us);
-    void sendRequest(uint8_t id, size_t len);
+    void sendRequest(uint8_t id, size_t len) { sendRequest(id, std::span(m_request_buf).first(len)); }
+    /// `body` must stay valid until the request is answered or given up.
+    void sendRequest(uint8_t id, std::span<const uint8_t> body);
+    void serviceUpdate(int64_t now_us);
     /// UPDATE_STATUS answered while the aux holds in its bootloader.
     void handleUpdateStatus(std::span<const uint8_t> report, int64_t now_us);
     void sendConfigure();
@@ -372,7 +390,11 @@ private:
     bool m_progress = false;
     uint8_t m_last_peer_ack = 0;
     std::array<uint8_t, link::kMaxConfigureBytes> m_request_buf{};
-    size_t m_request_len = 0;
+    std::span<const uint8_t> m_request; ///< the request's body, kept for a resend
+
+    // A firmware update.
+    UpdateDriver m_update;
+    bool m_updating = false; ///< the driver runs, or ended since the last poll()
 
     // Session data, kept off the loop's stack.
     link::Hello m_hello;

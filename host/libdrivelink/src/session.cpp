@@ -89,7 +89,7 @@ bool retryable(uint8_t family,uint8_t op) {
     return (family==1 && (system==SystemOp::GetInfo || system==SystemOp::GetTaskStats || system==SystemOp::GetCrashRecord)) ||
         family==3 || (family==2 && op==1) ||
         (family==4 && (op==1 || op==3)) || (family==5 && op==6) ||
-        (family==6 && (op==4 || op==5)) || (family==9 && op==6);
+        (family==6 && (op==4 || op==5)) || (family==9 && op==6) || (family==10 && op==5);
 }
 Error contextError(ErrorKind kind,const std::string &why,uint8_t family,uint8_t op,bool uncertain) {
     Error e(kind,why);e.family=family;e.op=op;e.has_request_context=true;e.outcome_unknown=uncertain;return e;

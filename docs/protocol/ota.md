@@ -1,4 +1,4 @@
-# OTA (core v14, family 0x09)
+# OTA (core v15, family 0x09)
 
 OTA uses ordinary core requests/replies, with the core version/sequence/family/
 op header and result/detail. Integers are little-endian. There is no separate
@@ -24,6 +24,8 @@ encrypted: SHA-256 checks integrity, not authenticity.
   ([partition table](#partition-table-and-simulator)).
 - **Arm state.** All mutations require disarmed, even ABORT/CONFIRM. STATUS is
   read-only and works armed and in safe mode.
+- **Aux updates.** BEGIN is Busy/AuxUpdateActive (76) while an
+  [aux update](aux-update.md) is active.
 - **Safe mode.** OTA needs no loop or working module and can repair firmware
   while the core is in safe mode.
 
@@ -117,7 +119,7 @@ configuration command.
 
 The new app boots pending confirmation.
 
-1. The host reconnects and checks GET_INFO/core v14, the running slot, and the
+1. The host reconnects and checks GET_INFO/core v15, the running slot, and the
    MCU, board ID, `hwcaps` hash and full ELF hash against its uploaded app
    descriptor.
 2. If GET_INFO shows `layout_invalid` (flag bit 1) set after the reboot when it
