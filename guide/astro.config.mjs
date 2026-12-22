@@ -215,6 +215,7 @@ export default defineConfig({
           items: [
             { label: 'libdrivelink', slug: 'handbook/host/libdrivelink' },
             { label: 'When an answer is lost', slug: 'handbook/host/lost-answers' },
+            { label: 'The agent and leases', slug: 'handbook/host/agent-and-leases' },
           ],
         },
         {
