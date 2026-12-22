@@ -223,7 +223,7 @@ including the local integrator alias and the aux telemetry values.
   resets both PID histories.
 
 The observable mode-change and `waiting_for_command` rules are in
-[Motor controller commands](../../../docs/protocol/core.md#motor-controller-commands-f5a-1).
+[Motor controller commands](../../../docs/protocol/core.md#motor-controller-commands).
 Implementation details:
 
 - **Mode change.** It applies through the loop param batch. On a change while

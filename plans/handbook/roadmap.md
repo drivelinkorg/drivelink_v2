@@ -282,6 +282,8 @@ carries the rule.
 
 **Gate:** `docs`, `gen`.
 
+**Plan:** [phase-e6c.md](phase-e6c.md).
+
 **Notes from earlier phases:**
 - From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
   numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
