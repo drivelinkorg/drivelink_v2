@@ -21,11 +21,11 @@ and importance ratings (1–10) of the agent workflow.
 | E3 | Generated settings and platform references | E0 | 6 | 8 | merged | [#341](https://github.com/drivelinkorg/drivelink_v2/pull/341) |
 | E4 | Handbook tooling and CI | E3 | 6 | 7 | merged | [#343](https://github.com/drivelinkorg/drivelink_v2/pull/343) |
 | E5 | Handbook skeleton (guide) | E3, E4 | 6 | 9 | planned | |
-| E6a | Agent docs cleanup: firmware | E2 | 5 | 7 | in progress | |
-| E6b | Agent docs cleanup: STM32, aux controller, fixture | E2 | 5 | 6 | in progress | [#349](https://github.com/drivelinkorg/drivelink_v2/pull/349) |
-| E6c | Agent docs cleanup: protocol specs, protocol, hwcaps | E2 | 6 | 8 | in progress | |
-| E6d | Agent docs cleanup: host | E2 | 5 | 6 | in progress | |
-| E6e | Agent docs cleanup: workflow and development docs | E2 | 5 | 7 | in progress | |
+| E6a | Agent docs cleanup: firmware | E2 | 5 | 7 | merged | [#345](https://github.com/drivelinkorg/drivelink_v2/pull/345) |
+| E6b | Agent docs cleanup: STM32, aux controller, fixture | E2 | 5 | 6 | merged | [#349](https://github.com/drivelinkorg/drivelink_v2/pull/349) |
+| E6c | Agent docs cleanup: protocol specs, protocol, hwcaps | E2 | 6 | 8 | merged | [#346](https://github.com/drivelinkorg/drivelink_v2/pull/346) |
+| E6d | Agent docs cleanup: host | E2 | 5 | 6 | merged | [#348](https://github.com/drivelinkorg/drivelink_v2/pull/348) |
+| E6e | Agent docs cleanup: workflow and development docs | E2 | 5 | 7 | merged | [#347](https://github.com/drivelinkorg/drivelink_v2/pull/347) |
 | E7a | Handbook: overview (guide) | E5 | 5 | 9 | planned | |
 | E7b | Handbook: firmware (guide) | E5, E6a | 7 | 8 | planned | |
 | E7c | Handbook: platforms (guide) | E5, E6a, E6b | 6 | 7 | planned | |

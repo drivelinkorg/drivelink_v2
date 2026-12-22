@@ -505,3 +505,11 @@ zip served and checked; the marker moved; the completion criteria (design
   D-34). One bare decision ID sits in `guide/src/components/diagrams/`
   (found by count, not read); qualify it, and any other in the guide's
   pages, against the index `docs/decisions/README.md`.
+- E6: phase history and plan citations remain outside the agent docs. About
+  40 code files cite "design §n" of an initiative folder in comments; they
+  state the rule or cite a decision before that folder is deleted, starting
+  with `plans/aux_controller/`. Three `protocol/defs/` files name old phases
+  in descriptions (`registry.yaml` `core_command`, `diag_codes.yaml`
+  `ManagerStartFailed`, `imu.i2c.yaml` `available`). Item descriptions are
+  part of the descriptor hash, so change them with the next definitions
+  change, not on their own.
