@@ -26,13 +26,13 @@ and importance ratings (1–10) of the agent workflow.
 | E6c | Agent docs cleanup: protocol specs, protocol, hwcaps | E2 | 6 | 8 | merged | [#346](https://github.com/drivelinkorg/drivelink_v2/pull/346) |
 | E6d | Agent docs cleanup: host | E2 | 5 | 6 | merged | [#348](https://github.com/drivelinkorg/drivelink_v2/pull/348) |
 | E6e | Agent docs cleanup: workflow and development docs | E2 | 5 | 7 | merged | [#347](https://github.com/drivelinkorg/drivelink_v2/pull/347) |
-| E7a | Handbook: overview (guide) | E5 | 5 | 9 | planned | |
-| E7b | Handbook: firmware (guide) | E5, E6a | 7 | 8 | planned | |
-| E7c | Handbook: platforms (guide) | E5, E6a, E6b | 6 | 7 | planned | |
-| E7d | Handbook: communication (guide) | E5, E6c | 6 | 7 | planned | |
-| E7e | Handbook: configuration (guide) | E5, E6a, E6c | 6 | 8 | planned | |
-| E7f | Handbook: safety and diagnostics (guide) | E5, E6a, E6c | 7 | 9 | planned | |
-| E7g | Handbook: host software (guide) | E5, E6d | 5 | 6 | planned | |
-| E7h | Handbook: testing and delivery (guide) | E5, E6e | 5 | 6 | planned | |
-| E8 | Handbook: decisions (guide) | E2, E5 | 5 | 7 | planned | |
+| E7a | Handbook: overview (guide) | E5 | 5 | 9 | in progress | |
+| E7b | Handbook: firmware (guide) | E5, E6a | 7 | 8 | in progress | |
+| E7c | Handbook: platforms (guide) | E5, E6a, E6b | 6 | 7 | in progress | |
+| E7d | Handbook: communication (guide) | E5, E6c | 6 | 7 | in progress | |
+| E7e | Handbook: configuration (guide) | E5, E6a, E6c | 6 | 8 | in progress | |
+| E7f | Handbook: safety and diagnostics (guide) | E5, E6a, E6c | 7 | 9 | in progress | |
+| E7g | Handbook: host software (guide) | E5, E6d | 5 | 6 | in progress | |
+| E7h | Handbook: testing and delivery (guide) | E5, E6e | 5 | 6 | in progress | |
+| E8 | Handbook: decisions (guide) | E2, E5 | 5 | 7 | in progress | |
 | E9 | Completion audit (guide) | E1, E2, E3, E4, E5, E6a, E6b, E6c, E6d, E6e, E7a, E7b, E7c, E7d, E7e, E7f, E7g, E7h, E8 | 3 | 6 | planned | |

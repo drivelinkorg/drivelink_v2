@@ -9,8 +9,8 @@ D-36 in the planning of E2 the same day (originally D-30 to D-32 in
 `phase-e2.md` before E3 merged first), and D-37 to D-41 in the planning
 of E4 the same day. D-42 to D-45 were taken in the planning of E5 on
 2026-12-22. D-46 to D-49 were taken in the planning of E6a on
-2026-12-22, and D-50 and D-51 before E6b to E6e started the same day. The
-evidence is in
+2026-12-22, and D-50 and D-51 before E6b to E6e started the same day. D-59
+and D-60 were taken before E7a to E8 started on 2026-12-23. The evidence is in
 [design.md](design.md).
 
 | Id | Date | Area | Decision |
@@ -67,3 +67,5 @@ evidence is in
 | D-50 | 2026-12-22 | Safety wording | E6b to E6e may reword safety rules as D-47 allows for E6a: conditions, limits and ordering unchanged, and the PR lists each reworded rule, old and new. The session that orchestrates the phases checks every pair before it merges. Chosen over keeping the sentences word for word. Extends D-47. |
 | D-51 | 2026-12-22 | E6 integration | E6a to E6e merge into the branch `handbook-e6`, cut from `aux_controller-phase-10a`, and reach `main` as one PR after #338. The orchestrating session takes the phases' decisions and merges their PRs into that branch. Chosen over merging into the 10a branch, which would mix docs into its bench review, and over merging #338 before its bench steps. |
 | D-58 | 2026-12-22 | GUI design docs | `host/gui/design.md` becomes the current design rules of the GUI (decisions in force, ground rules, state inventory, screen map), without superseded rows, acceptance records and phase IDs. `host/gui/design-figma-history.md` (phase status, handoff notes, node ids per phase, session log) is deleted under D-18; its Figma editing traps move into `design-figma.md`. Chosen over leaving both as historical records and over deleting the traps with the file. |
+| D-59 | 2026-12-23 | E7 and E8 integration | E7a to E7h and E8 run in parallel, one session each, and merge into the branch `handbook-e7`, cut from `main` at `187b1e5a`. The orchestrating session takes the phases' decisions, reviews and merges their PRs into that branch, and opens one PR into `main`, which the user merges. Page paths and the owner of each shared file are fixed in the roadmap before the phases start. Chosen over merging each phase into `main`, where every merge publishes the site and conflicts in the sidebar, the landing page and the generated data. |
+| D-60 | 2026-12-23 | Marker | E7a to E8 write new handbook pages and leave `guide/synced.json` where it is: the Guide's own update for what merged since the marker is a separate `/guide` run. Nine parallel phases can't each move one marker, and moving it would claim Guide coverage that nobody wrote. Until that run, `guide_sync status` also lists the new pages for review. Refines D-9 for these phases. |
