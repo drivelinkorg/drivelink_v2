@@ -5,14 +5,10 @@
 // frontmatter still shows after it.
 import Default from '@astrojs/starlight/components/Banner.astro';
 import generated from '../data/generated.json';
-import { sectionOf } from '../scripts/handbook';
 
 const releaseGuide = `${generated.projectUrl}/tree/v${generated.version}/guide/src/content/docs`;
-const section = sectionOf(Astro.url.pathname, import.meta.env.BASE_URL);
 ---
 
-{/* Search results show it as "Section: Handbook". */}
-<span hidden data-pagefind-meta={`section:${section.label}`}></span>
 {!generated.releaseMode && (
   <div class="sl-banner dl-preview-banner" role="note">
     This guide describes the next DriveLink release, which is not out yet.

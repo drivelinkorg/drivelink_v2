@@ -10,10 +10,6 @@ building.
 Other sessions don't read the human content (`src/content/`,
 `src/components/diagrams/`, `screenshots.json`); see the root rules.
 
-The pages under `src/content/docs/handbook/` are the Engineering Handbook, with
-other readers and page templates: follow the
-[handbook rules](src/content/docs/handbook/CLAUDE.md) there.
-
 Write for someone with the released packages and no prior embedded or ROS experience. Use plain English, second person and short sentences. Give each walkthrough one task, its prerequisites and an observable outcome. Organize reference pages by subject and troubleshooting pages by symptom.
 
 - Give each step an observable result. Copy labels and messages from the

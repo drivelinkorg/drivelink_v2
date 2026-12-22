@@ -8,7 +8,6 @@ import {
   clampTransform,
   parseViewBoxSize,
   prefixSvgIds,
-  rewriteCssIds,
   rewriteFragmentHref,
   rewriteUrlReferences,
   toggleDoubleClickZoom,
@@ -21,8 +20,6 @@ class MockElement {
 
   constructor(tag, attrs = {}, children = []) {
     this.tag = tag;
-    this.tagName = tag;
-    this.textContent = '';
     for (const [k, v] of Object.entries(attrs)) {
       this.attrs.set(k, v);
     }
@@ -134,18 +131,6 @@ test('prefixSvgIds prefixes all SVG defs IDs and updates marker/fill/href refere
   assert.equal(wire.getAttribute('marker-start'), 'url(#external-unchanged)');
   assert.equal(useEl.getAttribute('href'), '#dl-lb-bw-dots');
   assert.equal(useEl.getAttribute('xlink:href'), '#dl-lb-bw-arr-cyan');
-});
-
-test('prefixSvgIds keeps a Mermaid SVG styled and named', () => {
-  const title = new MockElement('title', { id: 'chart-title-mermaid-0' });
-  const style = new MockElement('style');
-  style.textContent = '#mermaid-0 .node{fill:#a00;marker:url(#mermaid-0-arrow)}#mermaid-0{color:#mermaid}';
-  const arrow = new MockElement('marker', { id: 'mermaid-0-arrow' });
-  const svg = new MockElement('svg', { id: 'mermaid-0', 'aria-labelledby': 'chart-title-mermaid-0 other' }, [title, style, arrow]);
-  prefixSvgIds(svg, 'x-');
-  assert.equal(style.textContent, '#x-mermaid-0 .node{fill:#a00;marker:url(#x-mermaid-0-arrow)}#x-mermaid-0{color:#mermaid}');
-  assert.equal(svg.getAttribute('aria-labelledby'), 'x-chart-title-mermaid-0 other');
-  assert.equal(rewriteCssIds('a{color:#abc}', new Map([['abcd', 'x-abcd']])), 'a{color:#abc}');
 });
 
 test('parseViewBoxSize parses valid viewBox strings and rejects invalid ones', () => {

@@ -55,8 +55,6 @@ over all of them.
 - [fixture/CLAUDE.md](../fixture/CLAUDE.md): HIL fixture rules.
 - [guide/CLAUDE.md](../guide/CLAUDE.md): guide writing rules (for `/guide`
   sessions only).
-- [guide/src/content/docs/handbook/CLAUDE.md](../guide/src/content/docs/handbook/CLAUDE.md):
-  Engineering Handbook writing rules (for `/guide` sessions only).
 
 ## Specifications (`docs/`)
 

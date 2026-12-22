@@ -2,7 +2,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import struct
 import subprocess
@@ -83,54 +82,12 @@ class GuideTest(unittest.TestCase):
     def test_doc_slugs_include_home_and_all_new_pages(self):
         slugs = guide.doc_slugs()
         self.assertIn('', slugs)
-        self.assertEqual(len(slugs), 65)
+        self.assertEqual(len(slugs), 55)
         for slug in ('start', 'apt', 'flash', 'firmware-images', 'pc/config', 'pc/settings', 'pc/servo',
                      'concepts/protocol', 'reference/cli', 'reference/vdev',
                      'concepts/pins', 'concepts/aux-controller', 'reference/boards',
-                     'reference/h723', 'reference/diagnostics',
-                     'handbook', 'handbook/how-to-read', 'handbook/decisions'):
+                     'reference/h723', 'reference/diagnostics'):
             self.assertIn(slug, slugs)
-
-    def test_agent_rules_files_beside_the_pages_are_no_pages(self):
-        docs = self.root / 'docs'
-        guide.write(docs / 'index.mdx', '---\ntitle: Home\n---\n')
-        self.handbook_page(docs, 'index.mdx', 'title: Handbook\nkind: overview\n')
-        guide.write(docs / 'handbook/CLAUDE.md', '# Rules\n')
-        guide.write(docs / 'handbook/AGENTS.md', '# Rules\n')
-        self.assertEqual(guide.doc_slugs(docs), ['', 'handbook'])
-        guide.check_handbook_pages(docs, tracked=set())
-        # Starlight's loader leaves out the same names (handbook/D-45).
-        config = guide.read(guide.GUIDE / 'src/content.config.ts')
-        self.assertEqual(guide.RULES_FILES, {'CLAUDE.md', 'AGENTS.md'})
-        self.assertIn("'!**/{CLAUDE,AGENTS}.md'", config)
-
-    def test_page_kinds_match_the_site_schema(self):
-        source = guide.read(guide.GUIDE / 'src/scripts/handbook.ts')
-        listed = re.search(r'HANDBOOK_KINDS = \[([^\]]*)\]', source).group(1)
-        self.assertEqual(tuple(re.findall(r"'(\w+)'", listed)), guide.HANDBOOK_KINDS)
-        # Every kind has an example page.
-        pages = guide.page_files(guide.GUIDE / 'src/content/docs/handbook')
-        self.assertEqual({guide.front_matter(page)['kind'] for page in pages}, set(guide.HANDBOOK_KINDS))
-
-    def test_section_switch_and_sidebar_are_checked(self):
-        self.minimal_site()
-        switch = ('<ul class="dl-sections"><li><a href="/drivelink_v2/start/"{}>Guide</a></li>'
-                  '<li><a href="/drivelink_v2/handbook/"{}>Handbook</a></li></ul>')
-        current = ' aria-current="true"'
-        handbook_link = '<nav class="sidebar"><a href="/drivelink_v2/handbook/glossary/">Glossary</a>{}</nav>'
-        self.page('handbook', handbook_link.format(switch.format('', current)))
-        guide.check_site(self.site)
-        bad = {
-            'the wrong section is current': handbook_link.format(switch.format(current, '')),
-            'no section is current': handbook_link.format(switch.format('', '')),
-            'a Guide page in the Handbook sidebar': '<nav class="sidebar">' + switch.format('', current)
-                                                    + '<a href="/drivelink_v2/apt/">Apt</a></nav>',
-        }
-        for name, body in bad.items():
-            with self.subTest(name):
-                self.page('handbook', body)
-                with self.assertRaisesRegex(guide.GuideError, 'handbook/index.html: (section switch|sidebar)'):
-                    guide.check_site(self.site)
 
     def test_protocol_data_emits_modules_enums_and_diagnostics(self):
         data = guide.protocol_data()
@@ -643,25 +600,18 @@ class GuideTest(unittest.TestCase):
         )
         guide.check_site(self.site)
 
-    def run_node_test(self, name):
+    def test_figure_lightbox_core_unit_tests(self):
         node = shutil.which('node')
         if not node:
             self.skipTest('node is not installed on PATH')
         result = subprocess.run(
-            [node, '--experimental-strip-types', '--test', str(guide.GUIDE / 'tests' / name)],
+            [node, '--experimental-strip-types', '--test', str(guide.GUIDE / 'tests/figure-lightbox.test.mjs')],
             cwd=guide.GUIDE,
             capture_output=True,
             text=True,
-            encoding='utf-8',
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_figure_lightbox_core_unit_tests(self):
-        self.run_node_test('figure-lightbox.test.mjs')
-
-    def test_handbook_unit_tests(self):
-        self.run_node_test('handbook.test.mjs')
 
     def test_mermaid_renderer(self):
         # Renders Mermaid fixtures in Playwright's Chromium (guide/tests/mermaid.test.mjs).

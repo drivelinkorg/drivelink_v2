@@ -212,19 +212,19 @@ outputs fails.
 
 - **Place**: `guide/src/content/docs/handbook/`, served at
   `/drivelink_v2/handbook/`. The Guide and the Handbook each get their own
-  sidebar with a switch between them (the site's own route middleware and
-  `Sidebar` override, D-43). One Pagefind index searches both, with
+  sidebar with a switch between them (a Starlight sidebar-topics plugin or
+  the site's own component; §15). One Pagefind index searches both, with
   results labelled by section.
 - **Writing rules**: `guide/src/content/docs/handbook/CLAUDE.md` holds the
   handbook's rules (§6); `guide/CLAUDE.md` keeps the Guide's and points
-  there. The site build skips the file (D-45).
+  there.
 - **Front matter**: Starlight's schema is extended (in
   `guide/src/content.config.ts`) with `sources:` (repository paths, D-11)
   and `kind:` (overview, explanation, subsystem, reference, decision).
   Every page has both; only the section landing page may omit `sources:`
   (D-40). A
-  page renders its sources as a "Sources" box of links to GitHub: `main`
-  in a development build, the `v<version>` tag in a release build (D-42).
+  page renders its sources as a "Sources" box of links to GitHub at the
+  commit the marker names, so a reader sees the code the page describes.
 - **Diagrams** (D-7, D-37): Mermaid fences rendered to inline SVG at build
   time by `rehype-mermaid` (`inline-svg`, Playwright's Chromium), with the
   theme bound to the `--dg-*` tokens for light and dark by rendering with
@@ -233,8 +233,7 @@ outputs fails.
   components for the architecture overview, pinouts and board figures. E4
   adds the renderer and the browser to `setup_linux.sh guide`,
   `dev.py guide setup`, `docs.yml` and the `ci.yml` guide jobs and measures
-  the build time; E5 adds the theming and the font (Inter, shipped
-  for these diagrams only, D-44).
+  the build time; E5 adds the theming and the font.
 - **Generated components**: `<SettingsTable>` (filter by layer, target,
   module type), `<PlatformMatrix>`, `<DecisionIndex>`, `<WorkInProgress>`,
   plus the existing protocol components. Filtering uses small local
@@ -554,7 +553,7 @@ The initiative is complete when:
   (D-30–D-33).
 - E4: the renderer, the diagram and front-matter rules and the offline
   zip layout are settled in [phase-e4.md](phase-e4.md) (D-37–D-41).
-- E5: the theming, the font, the sidebar switch and the source links are
-  settled in [phase-e5.md](phase-e5.md) (D-42–D-45).
+- E5: the theming in light and dark and the font; the sidebar switch
+  (plugin compatible with Starlight 0.34, or a component).
 - E7e: the host settings inventory.
 - E8: the list of decision pages.
