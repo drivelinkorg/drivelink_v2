@@ -71,6 +71,11 @@ struct AuxFixture : Fixture {
         if(!waitFor([&]{return c.auxUpdateStatus().programmed>0;})) {throw std::runtime_error("the aux did not program the first bytes");}
     }
 };
+// A connection with its own settings file.
+struct AuxClient {
+    QTemporaryDir dir;LocalConnection c;
+    AuxClient() {c.setSettingsPath(dir.filePath("gui.ini"));}
+};
 bool settled(LocalConnection &c) {
     return waitFor([&]{return c.armEnabled() && c.auxUpdateStatus() && c.auxControllers()["updateBlocked"].toString().isEmpty();},20000);
 }
@@ -171,7 +176,7 @@ private slots:
     }
     // A full update; what it refuses and blocks; an abort, then the same image again.
     void updateAndAbort() {
-        AuxFixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));ConnectionFailureLog log(c);
+        AuxFixture fixture;AuxClient client;auto &[dir,c]=client;ConnectionFailureLog log(c);
         c.connectTo(fixture.endpoint);QVERIFY(settled(c));
         const auto card=c.auxControllers();QCOMPARE(card["rows"].toList().size(),1);
         QCOMPARE(card["rows"].toList()[0].toMap()["key"].toString(),fixture.key);
@@ -216,7 +221,7 @@ private slots:
     }
     // An image for another board: the device ends the update before it erases.
     void failedUpdate() {
-        AuxFixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
+        AuxFixture fixture;AuxClient client;auto &[dir,c]=client;
         c.connectTo(fixture.endpoint);QVERIFY(settled(c));
         const auto bytes=imageBytes(3000,fixture.version.c_str(),"sim_spi",kSimMcu,kSimSpiBoard+1);
         QVERIFY(c.inspectAuxImage(fixture.key,write(dir,"other.bin",bytes))["ok"].toBool());c.startAuxUpdate(false);
@@ -256,7 +261,7 @@ private slots:
     }
     // Disconnect aborts the running update before the link closes.
     void disconnectAborts() {
-        AuxFixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
+        AuxFixture fixture;AuxClient client;auto &[dir,c]=client;
         c.connectTo(fixture.endpoint);QVERIFY(settled(c));
         QVERIFY(c.inspectAuxImage(fixture.key,write(dir,"new.bin",fixture.image(5000)))["ok"].toBool());
         c.setAuxUpdatePauseAt(20);c.startAuxUpdate(false);

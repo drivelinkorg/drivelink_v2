@@ -6705,19 +6705,6 @@ groups:
     category: test-arrange
     reason: "The same app descriptor fixture in two test programs that share no code"
   - kind: renamed
-    tokens: 72
-    places:
-      - {file: host/gui/tests/test_aux_update.cpp, lines: [214, 220]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1388, 1394]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1446]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1472, 1479]}
-    keys:
-      - {key: "88f7ea0995fccd8f", places: [0, 3]}
-      - {key: "ca1d9cdc768a6826", places: [1, 2]}
-      - {key: "d7da24e504b6a4dd", places: [0, 2]}
-    category: test-arrange
-    reason: "Connect to the fixture and choose an image"
-  - kind: renamed
     tokens: 53
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [9, 13]}
@@ -6872,6 +6859,24 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [1303, 1308]}
     keys:
       - {key: "cd9c21971cdbc426", places: [0, 1]}
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
+    tokens: 72
+    places:
+      - {file: host/gui/tests/test_backend.cpp, lines: [1388, 1394]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1446]}
+    keys:
+      - {key: "ca1d9cdc768a6826", places: [0, 1]}
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
+    tokens: 105
+    places:
+      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1447]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1472, 1480]}
+    keys:
+      - {key: "4c733e01a60a731e", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
