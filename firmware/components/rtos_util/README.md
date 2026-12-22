@@ -1,6 +1,13 @@
 # rtos_util
 
-Tasks and synchronization for the shared firmware. The [FreeRTOS backend](../core_os/backend/freertos/) uses statically backed queues and semaphores. The native build uses desktop threads for link tests. The rules for using them are in [firmware/CLAUDE.md](../../CLAUDE.md).
+Tasks and synchronization for the shared firmware. The rules for using them
+are in [firmware/CLAUDE.md](../../CLAUDE.md#real-time-and-lifecycle-constraints).
+
+- The [FreeRTOS backend](../core_os/backend/freertos/) uses statically backed
+  queues and semaphores, with task creation and timers from the platform
+  ([ESP-IDF](../../platforms/esp_idf/README.md#rtos_util),
+  [STM32](../../platforms/stm32/core_os/README.md)).
+- The native build uses desktop threads for link tests.
 
 ## StoppableTask ([`stoppable_task.hpp`](include/stoppable_task.hpp))
 
