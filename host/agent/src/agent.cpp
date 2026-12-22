@@ -187,6 +187,7 @@ struct Device
     std::weak_ptr<Session> opening;
     bool open_cancelled = false;
     std::string last_failure;
+    std::chrono::steady_clock::time_point last_activity;
     uint64_t dropped = 0;
     // A DISARM goes out at once. Only when the Session cannot admit another
     // (its reserved DISARM slot is taken while ordinary requests fill the
@@ -230,7 +231,9 @@ struct Device
     void boot();
     void refreshPools();
     void refreshIdentity(bool after_boot = false);
-    void touchLiveness();
+    void heard() { last_activity = std::chrono::steady_clock::now(); } // the device sent something
+    void scheduleLiveness(); // one check, at last_activity + kLivenessSilence
+    void probeLiveness();
     void watchReboot();
     void cleanDirty();
     // Sends a CLEAR for every Dirty slot of `kind` without one in flight and
@@ -704,7 +707,8 @@ void Device::connected(std::shared_ptr<Session> s, DeviceInfo info, GroupList li
         record(defs::HistoryKind::Online, Bytes(online.begin(), online.begin() + identity.size()));
     scheduleMaintenance();
     scheduleClock();
-    touchLiveness();
+    heard();
+    scheduleLiveness();
     if (*lost) { linkLost(); }
 }
 
@@ -763,7 +767,7 @@ void Device::offline(const std::string &why)
 void Device::frame(const Frame &f)
 {
     if (f.type == 0) { linkLost(); return; }
-    touchLiveness();
+    heard();
     const bool booted = f.generation != generation;
     if (booted) { generation = f.generation; boot(); }
     if (f.type == msg::kStatusStream)
@@ -951,25 +955,34 @@ void Device::refreshIdentity(bool after_boot)
     catch (const Error &) { /* busy: the next Boot or rename refreshes it */ }
 }
 
-void Device::touchLiveness()
+void Device::scheduleLiveness()
 {
-    if (!online) { return; }
-    liveness_timer.expires_after(kLivenessSilence);
+    liveness_timer.expires_at(last_activity + kLivenessSilence);
     liveness_timer.async_wait([this, link_id = link](auto ec) {
         if (ec || link != link_id || !online || !session) { return; }
-        try
-        {
-            session->asyncTimePing([this, link_id](std::expected<TimeSample, Error> r) {
-                if (link != link_id || !online) { return; }
-                if (!r) { offline("device stopped answering"); }
-                else { touchLiveness(); }
-            });
-        }
-        catch (const Error &)
-        {
-            offline("device stopped answering");
-        }
+        // Something arrived since this check was set: check again when due.
+        if (std::chrono::steady_clock::now() < last_activity + kLivenessSilence) { scheduleLiveness(); return; }
+        probeLiveness();
     });
+}
+
+void Device::probeLiveness()
+{
+    const auto silent_since = last_activity;
+    try
+    {
+        session->asyncTimePing([this, silent_since, link_id = link](std::expected<TimeSample, Error> r) {
+            if (link != link_id || !online) { return; }
+            if (r) { heard(); }
+            // A lost reply is no failure when the device sent something meanwhile.
+            else if (last_activity == silent_since) { offline("device stopped answering"); return; }
+            scheduleLiveness();
+        });
+    }
+    catch (const Error &)
+    {
+        offline("device stopped answering");
+    }
 }
 
 void Device::watchReboot()
@@ -1090,7 +1103,7 @@ bool Device::forwardCore(const std::shared_ptr<Connection> &c, uint8_t seq, uint
             [this, weak = std::weak_ptr<Connection>(c), seq, family, op, after = std::move(after), link_id = link](std::expected<Reply, Error> reply) {
                 if (link != link_id) { return; }
                 if (after) { after(); }
-                if (reply) { touchLiveness(); }
+                if (reply) { heard(); }
                 if (reply && accepted(reply->result) && family == static_cast<uint8_t>(defs::Family::System))
                 {
                     if (op == static_cast<uint8_t>(defs::SystemOp::SetName) || op == static_cast<uint8_t>(defs::SystemOp::Revert) ||
