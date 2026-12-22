@@ -294,6 +294,7 @@ add_executable(${_f411_boot}
     src/boot_startup.s
     src/startup.s
     src/boot_main.cpp
+    src/app_descriptor.cpp
     src/boot_no_channels.cpp
     src/board_pins.cpp
     src/clocks.cpp
@@ -318,8 +319,11 @@ target_link_libraries(${_f411_boot} PRIVATE
     stm32f411_boot_sys
     stm32f411_ll
 )
+# Its image name, which only a recovery takes (aux_controller/D-49).
+set(_f411_boot_descriptor_name "f411_boot_${_f411_boot_bus}")
 target_compile_definitions(${_f411_boot} PRIVATE
     DRIVELINK_F411_LINK_IMAGE=${_f411_link_image}
+    DRIVELINK_F411_IMAGE_NAME="${_f411_boot_descriptor_name}"
     DRIVELINK_F411_APP_ORIGIN=${MM_FLASH_APP_ORIGIN}U
     DRIVELINK_F411_APP_BYTES=${MM_FLASH_APP_SIZE_BYTES}U
     DRIVELINK_F411_SRAM_ORIGIN=${MM_RAM_SRAM_ORIGIN}U
@@ -337,3 +341,9 @@ target_compile_options(${_f411_boot} PRIVATE
     $<$<OR:$<COMPILE_LANGUAGE:C>,$<COMPILE_LANGUAGE:CXX>>:-Wall;-Wextra;-Werror;-Wstack-usage=${_f411_boot_stack_limit}>)
 drivelink_stm32_finalize_elf(${_f411_boot}
     LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/linker/boot.ld" LINK_DIR "${_gen_dir}" LINK_DEPENDS "${_gen_ld}")
+set_property(TARGET ${_f411_boot} APPEND PROPERTY LINK_DEPENDS "${_descriptor_stamper}")
+add_custom_command(TARGET ${_f411_boot} POST_BUILD
+    COMMAND "${Python3_EXECUTABLE}" "${_descriptor_stamper}" --mcu stm32f411 --image "${_f411_boot_descriptor_name}"
+        "$<TARGET_FILE_DIR:${_f411_boot}>/${_f411_boot}.bin" "$<TARGET_FILE:${_f411_boot}>"
+    VERBATIM
+)
