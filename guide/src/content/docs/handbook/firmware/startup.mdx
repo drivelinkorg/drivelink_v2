@@ -1,0 +1,101 @@
+---
+title: What happens between reset and running loops
+description: The stages of a DriveLink start on the ESP32-S3 and the STM32H723, and what still works when a stage fails.
+kind: explanation
+sources:
+  - firmware/components/core/src/boot.cpp
+  - firmware/components/core/src/core.cpp
+  - firmware/components/core/include/core/safe_mode.hpp
+  - firmware/targets/esp32s3/main/main.cpp
+  - firmware/targets/stm32h723/app/main.cpp
+  - firmware/targets/stm32h723/bootloader/main.cpp
+  - firmware/platforms/stm32/boot/src/boot_policy.cpp
+  - firmware/components/core_os/include/core_os/boot_info.hpp
+---
+
+A device starts from whatever was saved last, and what was saved may be wrong. How does it start so that a bad setting, a bad module or a crash still leaves a way in?
+
+It sets things up in a fixed order. Whatever helps you repair the device comes before whatever could break it, and no loop runs until the whole layout is built.
+
+```mermaid
+sequenceDiagram
+  accTitle: The start of the firmware
+  accDescr: The start-up task first starts diagnostics and counts the boot. It then loads the saved configuration, opens the host link, and creates the core. The core checks the layout, creates the loops, which don't tick yet, then the modules. It starts the safety monitor and only then lets the loops tick. Last, the start-up task starts the configuration task and the diagnostics task, which sends a Boot report to the host.
+  autonumber
+  participant S as Start-up task
+  participant F as Saved data
+  participant C as Core
+  participant L as Loops
+  participant H as Host
+  S->>S: start diagnostics
+  S->>F: count this boot
+  Note over S,F: too many crashes: safe mode
+  S->>F: load the configuration
+  S->>H: open the link
+  S->>C: create the core
+  C->>C: check the layout
+  C->>L: create the loops, not ticking
+  C->>C: create the modules
+  C->>C: start the safety monitor
+  C->>L: let the loops tick
+  S->>C: start the configuration task
+  S->>H: start diagnostics reports: Boot first
+```
+
+## Counting the boot comes first
+
+The crash counter is read and raised before anything that a saved setting decides. It lives in memory that keeps its content through a reset but not through a power cut. A reset caused by a crash adds one. Any other reset sets it back to 0, and so do 30 s of normal running.
+
+At three crashes in a row the device starts in **safe mode**: default limits, no loops, no modules, no safety monitor. The saved configuration is still loaded, so you can read and correct it. Counting first means that even a crash in the next step is counted.
+
+## The link comes before the core
+
+The link settings are saved separately from the rest of the configuration. If the link can't be opened with the newest settings, the firmware falls back: from settings on trial to the confirmed ones, and from those to the board's factory link. It reports the fallback as `core.LinkReverted`.
+
+A new link waits while the device has another problem. In safe mode, and on the first start of a new firmware, the device keeps using the confirmed link.
+
+## Loops exist before modules, but don't tick
+
+A module needs its loop to exist, and a loop must not run a half-built list of modules. So the core creates the loops with their gate closed. It opens the gate once every module is created, connected and in its place in the tick order. The safety monitor is already running at that point.
+
+[Modules and loops](/drivelink_v2/handbook/firmware/modules-and-loops/) explains the order and what happens to an entry that can't start.
+
+## Diagnostics report last
+
+Diagnostics accept records from the first line on, but send nothing yet. The part that sends them starts last, so its first message, Boot, can say how many modules started, how many didn't, and whether this is safe mode. The waiting records follow it.
+
+## Before the firmware: the STM32H723's loader
+
+The ESP32-S3 is started by ESP-IDF's bootloader. The STM32H723 has a small loader of our own in front of the firmware. On every boot it does three things:
+
+1. It finishes or starts an [update](/drivelink_v2/handbook/firmware/firmware-updates/) if there is one to do, and otherwise checks that the installed firmware is intact.
+2. It notes that a start is being attempted.
+3. It starts the hardware watchdog and jumps to the firmware.
+
+The firmware clears the note once it is healthy: the core is up and every important task has done some work within 2 s. If it crashes or hangs before that, the note stays and the loader counts a failed start. At the third in a row it stops launching the firmware and blinks the reason on the LED instead. Switching the power off and on, or pressing the reset button, starts the count again.
+
+This is a second net below safe mode. Safe mode needs the firmware to get far enough to count the boot. The loader's count works even if it doesn't.
+
+The firmware also reads the board's K1 key early. Pressed at reset and released within 1.5 s, it starts the board with its factory USB link as a trial. Held for 2 s, it enters the chip's built-in USB programming mode.
+
+## When a stage fails
+
+| What fails | What still works |
+| --- | --- |
+| The saved configuration can't be read | Everything: the device uses the factory layout. |
+| One module or loop | The other modules, the link and the settings. Arming is blocked. |
+| The core itself | The link and diagnostics, which report `core.InitFailed`. |
+| Every link setting, on the ESP32-S3 | Nothing that a host can reach. The firmware stays idle so that the board can be programmed again. |
+| Every link setting, on the STM32H723 | The firmware stops itself, and the loader counts a failed start. |
+| The external flash of the STM32H723 | The factory link and layout. Nothing can be saved. |
+
+## Decisions
+
+- [multi_controller/D-104](/drivelink_v2/handbook/decisions/#multi_controller-D-104): the loader starts the watchdog and gives up after three failed starts.
+- [multi_controller/D-170](/drivelink_v2/handbook/decisions/#multi_controller-D-170): the K1 key starts the factory link.
+
+## Related pages
+
+- [How a device stops and restarts](/drivelink_v2/handbook/firmware/shutdown-and-reboot/)
+- [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)
+- [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/)

@@ -160,6 +160,8 @@ export default defineConfig({
           items: [
             { label: 'Tasks and the loop tick', slug: 'handbook/firmware/execution-model' },
             { label: 'Modules and loops', slug: 'handbook/firmware/modules-and-loops' },
+            { label: 'Start-up', slug: 'handbook/firmware/startup' },
+            { label: 'Shutdown and restart', slug: 'handbook/firmware/shutdown-and-reboot' },
             { label: 'Saved configuration', slug: 'handbook/firmware/saved-configuration' },
             { label: 'How a SAVE survives power loss', slug: 'handbook/firmware/save-and-power-loss' },
           ],

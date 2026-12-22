@@ -41,6 +41,8 @@ flowchart LR
 - An **instance** is one module in the layout. It has a type, a number, a label, a loop and its own settings.
 - A **loop** is itself an entry in the layout. It has a rate and runs the instances that name it.
 
+Loops come in two kinds, set by their `realtime` setting. A module type says which kind it can run in. `actuator.pwm_dir` and `controller.cascade_pid` need a realtime loop, `imu.i2c` needs one that isn't, and `actuator.servo_pwm` can run in either.
+
 ## How it works
 
 ### What a module consists of
