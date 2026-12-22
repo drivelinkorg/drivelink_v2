@@ -70,7 +70,7 @@ over all of them.
 - [adding-a-target.md](adding-a-target.md): adding a main-controller
   target.
 - [bench.md](bench.md): bench setup, ports, wiring and recovery.
-- [pi-setup.md](pi-setup.md): Raspberry Pi development notes.
+- [pi-setup.md](pi-setup.md): links for setting up a Raspberry Pi.
 - [settings.md](settings.md): generated build, boot and runtime settings.
 - [platforms.md](platforms.md): generated platform capabilities, images and module catalog.
 - [boards/](boards/): one page per board configuration (pins and
