@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import struct
-from typing import Iterable
+from typing import Iterable, Iterator
 
 from bench import preflight, preserve_layout
 from bench.inventory import RESERVED_GPIOS
@@ -101,7 +101,7 @@ CORE_PINLESS_TYPES = frozenset({
 HARDWARE_TARGETS = frozenset({'bench', 'h723'})
 
 EXPECTED_UNREGISTERED: dict[str, frozenset[str]] = {
-    'vdev': frozenset({'actuator.pwm_dir', 'feedback.quadrature', 'bus.spi', 'bus.i2c', 'imu.i2c'}),
+    'vdev': frozenset({'actuator.pwm_dir', 'feedback.quadrature', 'bus.spi'}),
     'bench': frozenset({'bus.sim'}),
     'h723': frozenset({'bus.sim'}),
 }
@@ -113,6 +113,10 @@ REQUIRED_GPIO_OVERRIDES = {'bus.spi': 3, 'bus.i2c': 2, 'link.aux': 0}
 # descriptor does not say which peripheral a unit names, so the units the
 # S3 lacks at 0 are listed here; every other unit param stages 0.
 UNIT_OVERRIDES: dict[tuple[str, str], int] = {('bus.spi', 'unit'): 2}
+# Staged values that must match another staged choice. imu.i2c stages the
+# first non-default `model`, mpu6050, whose sensors answer at 0x68 and 0x69
+# (vdev hosts one at 0x68 on every bus.i2c unit, imu_i2c/D-40).
+STAGED_OVERRIDES: dict[tuple[str, str], int] = {('imu.i2c', 'address'): 0x68}
 
 
 def staged_unit(type_name: str, item: dict) -> int:
@@ -164,6 +168,8 @@ class PlannedInstance:
     label: str
     refs: dict[int, int] = field(default_factory=dict)  # item id -> index of a planned companion
     aux_pins: dict[int, int] = field(default_factory=dict)  # item id -> aux pin number
+    gpio_pins: dict[int, int] = field(default_factory=dict)  # item id -> GPIO (vdev companions)
+    units: dict[int, int] = field(default_factory=dict)  # item id -> unit serving those GPIOs
 
 
 @dataclass
@@ -517,10 +523,14 @@ def _plan_refs(
     plan: list[PlannedInstance],
     counter: list[int],
     is_root: bool,
+    companion_pins: Iterator[int] | None = None,
 ) -> dict[int, int]:
     """Append the companions `target_type`'s ref params need to `plan`, dependencies first.
 
-    Returns item id -> index in `plan` of the companion the ref points at.
+    Returns item id -> index in `plan` of the companion the ref points at. On vdev a
+    companion's required GPIO params (such as bus.i2c's sda and scl for imu.i2c) take
+    synthetic GPIOs from the end of VDEV_SYNTHETIC_GPIOS, apart from the target's own,
+    and its unit params the staged unit, since a set peripheral pin needs its unit.
     """
     # feedback.mock's actuator ref is optional (ref_order: after); as a companion it
     # needs no actuator of its own, which keeps cascade_pid's companion set small.
@@ -537,7 +547,7 @@ def _plan_refs(
         comp_items = items_by_type[comp_type['type']]
         comp_refs = _plan_refs(
             comp_type, loop_realtime, types_by_id, items_by_type,
-            target=target, plan=plan, counter=counter, is_root=False,
+            target=target, plan=plan, counter=counter, is_root=False, companion_pins=companion_pins,
         )
         aux_pins: dict[int, int] = {}
         if has_link_ref(comp_items):
@@ -545,8 +555,21 @@ def _plan_refs(
             for citem in comp_items:
                 if citem['id'] not in comp_refs and is_aux_pin_param(citem):
                     aux_pins[citem['id']] = next(pins)
+        gpio_pins: dict[int, int] = {}
+        units: dict[int, int] = {}
+        if companion_pins is not None:
+            needed = required_gpio_count(comp_type['name'], comp_items)
+            for citem in gpio_params(comp_items)[:needed]:
+                gpio_pins[citem['id']] = next(companion_pins)
+            if gpio_pins:
+                units = {
+                    citem['id']: staged_unit(comp_type['name'], citem) for citem in comp_items
+                    if citem['kind'] == KIND_PARAM and citem['flags'] & FLAG_HW_UNIT
+                }
         counter[0] += 1
-        plan.append(PlannedInstance(comp_type['type'], f'conf_dep_{counter[0]}', comp_refs, aux_pins))
+        plan.append(PlannedInstance(
+            comp_type['type'], f'conf_dep_{counter[0]}', comp_refs, aux_pins, gpio_pins, units,
+        ))
         refs[item['id']] = len(plan) - 1
     return refs
 
@@ -568,9 +591,10 @@ def plan_type(
     loop = select_loop(loops, target_type['loop_mask'])
     realtime = bool(loop.get('realtime'))
     companions: list[PlannedInstance] = []
+    companion_pins = None if target in HARDWARE_TARGETS else iter(reversed(VDEV_SYNTHETIC_GPIOS))
     root_refs = _plan_refs(
         target_type, realtime, types_by_id, items_by_type,
-        target=target, plan=companions, counter=counter, is_root=True,
+        target=target, plan=companions, counter=counter, is_root=True, companion_pins=companion_pins,
     )
     return TypePlan(target_type, loop['id'], realtime, f"conf_{target_type['type']}", companions, root_refs)
 
@@ -587,11 +611,11 @@ def provision_companions(cli, plan: TypePlan, created: list[CreatedInstance]) ->
     for planned in plan.companions:
         inst = cli('add', planned.type_id, planned.label, plan.loop_id)['instance']
         created.append(CreatedInstance(planned.type_id, inst, planned.label, plan.loop_id))
-        assignments = [
-            (f'{planned.type_id}:{inst}:{item_id}', str(_wiring_ref(created[index])))
-            for item_id, index in planned.refs.items()
-        ]
-        assignments += [(f'{planned.type_id}:{inst}:{item_id}', str(pin)) for item_id, pin in planned.aux_pins.items()]
+        values = {item_id: _wiring_ref(created[index]) for item_id, index in planned.refs.items()}
+        # Units before the pins they serve: a set peripheral pin needs its unit.
+        for chosen in (planned.aux_pins, planned.units, planned.gpio_pins):
+            values.update(chosen)
+        assignments = [(f'{planned.type_id}:{inst}:{item_id}', str(value)) for item_id, value in values.items()]
         if assignments:
             chunked_set(cli, assignments)
     return {item_id: _wiring_ref(created[index]) for item_id, index in plan.root_refs.items()}
@@ -739,7 +763,8 @@ def run_type_conformance(
     expected_bits: dict[int, int] = {}
     stage_pairs: list[tuple[str, str]] = []
     for p in writable:
-        chosen = choose_persisted_bits(
+        override = STAGED_OVERRIDES.get((target_type['name'], p['name']))
+        chosen = override if override is not None else choose_persisted_bits(
             p,
             enums=enums_map.get(p['id'], []),
             pin_iter=pin_iter,

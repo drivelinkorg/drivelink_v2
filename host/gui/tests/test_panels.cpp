@@ -1,7 +1,8 @@
 // Custom panels (H2f): the generic backend surface a panel uses (numeric live
 // values, action outcomes, small text files) and the imu.i2c calibration
-// panel in the shell on vdev's imu.mock (the same F6 contract): import,
-// review, write → apply, a new valid sample, read, export. benchCalibration
+// panel in the shell on vdev's imu.i2c, a simulated BNO055 on bus.i2c
+// (imu_i2c I4; the same F6 contract): import, review, write → apply, a new
+// valid sample, read, export. benchCalibration
 // runs the same path on a device (a real BNO055: the deferred HW check).
 #include "connection.hpp"
 #include "imu.i2c/calibration.hpp"
@@ -30,7 +31,7 @@ using namespace drivelink::gui;
 namespace {
 using namespace drivelink::gui::test;
 
-constexpr uint16_t kImuMock=114;
+constexpr uint16_t kImuI2c=48,kBusI2c=0x41;
 
 // A version-1 calibration file (buildFile's shape).
 QJsonObject calibrationFile(const QString &type,const QString &deviceId,const QString &instance,int sicScale=16384) {
@@ -436,17 +437,23 @@ private slots:
         QVERIFY(c.readTextFile(dir.filePath("bin"))["error"].toString().contains("UTF-8"));
     }
 
-    // imu.mock on vdev: levels are 0 until a calibration is applied, then 3.
+    // imu.i2c (model bno055) on vdev's simulated sensor at 0x28: levels are 0
+    // until a calibration is applied, then 3 (imu_i2c/D-41).
     void calibrationPanel() {
         Fixture fixture;
-        fixture.configure([&](Client &cl) {cl.add(kImuMock,"imu",1);});
+        fixture.configure([&](Client &cl) {
+            const auto bus=cl.add(kBusI2c,"bus",1).instance;const auto imu=cl.add(kImuI2c,"imu",1).instance;
+            // bus.i2c unit 0, sda 8 and scl 9; imu.i2c's bus ref and model bno055 (its default address 0x28).
+            setParams(cl,{{{kBusI2c,bus,1},0},{{kBusI2c,bus,2},8},{{kBusI2c,bus,3},9},{{kImuI2c,imu,8},uint32_t(kBusI2c)<<8|bus},
+                          {{kImuI2c,imu,102},0}});
+        });
         QTemporaryDir dir;PanelShell shell;
-        QVERIFY(shell.open(fixture.endpoint,"114:0",dir.filePath("gui.ini")));
+        QVERIFY(shell.open(fixture.endpoint,"48:0",dir.filePath("gui.ini")));
         auto *panel=shell.panel;auto &c=shell.connection;
         // The node map carries the enum params whatever the Params filter
-        // shows (imu_i2c I3; imu.mock has none, so the panel shows its calibration).
+        // shows (imu_i2c I3): the panel reads `model` there.
         c.setParamFilter(0,QStringLiteral("no such param"));
-        QVERIFY(c.layout()["node"].toMap().contains("enumParams"));
+        QCOMPARE(c.layout()["node"].toMap()["enumParams"].toMap()["model"].toString(),QString("bno055"));
         QVERIFY(prop(panel,"content")["calibration"].toBool());
         c.setParamFilter(0,QString());
         // Live: numbers on the signal rows, levels 0, Read blocked.
@@ -460,10 +467,10 @@ private slots:
 
         // Refused imports send nothing.
         const auto before=c.actionResults();
-        shell.call("importFile",QUrl::fromLocalFile(writeJson(dir,"other.json",calibrationFile("imu.bno055",c.deviceId(),"imu"))).toString());
-        QCOMPARE(panel->property("importError").toString(),QString("The file is for imu.bno055; this instance is imu.mock"));
+        shell.call("importFile",QUrl::fromLocalFile(writeJson(dir,"other.json",calibrationFile("imu.mock",c.deviceId(),"imu"))).toString());
+        QCOMPARE(panel->property("importError").toString(),QString("The file is for imu.mock; this instance is imu.i2c"));
         QCOMPARE(state(panel),QString("refused"));
-        auto broken=calibrationFile("imu.mock",c.deviceId(),"imu");broken.remove("gyro");
+        auto broken=calibrationFile("imu.i2c",c.deviceId(),"imu");broken.remove("gyro");
         shell.call("importFile",QUrl::fromLocalFile(writeJson(dir,"broken.json",broken)).toString());
         QVERIFY(panel->property("importError").toString().contains("gyro is missing"));
         QVERIFY(panel->property("imported").isNull() || !panel->property("imported").isValid() ||
@@ -472,7 +479,7 @@ private slots:
 
         // A file from another device: imported with a warning.
         shell.call("importFile",QUrl::fromLocalFile(writeJson(dir,"good.imucal.json",
-            calibrationFile("imu.mock","aabbccddeeff","imu"))).toString());
+            calibrationFile("imu.i2c","aabbccddeeff","imu"))).toString());
         const auto imported=prop(panel,"imported");
         QCOMPARE(imported["fileName"].toString(),QString("good.imucal.json"));
         QCOMPARE(imported["warnings"].toList().size(),1);
@@ -498,7 +505,7 @@ private slots:
         QVERIFY(waitFor([&]{return shell.calibrated();}));
         QVERIFY(waitFor([&]{return c.unsaved();})); // staged by the write
         QVERIFY(waitFor([&]{
-            const auto staged=stagedCalibration(*c.snapshot(),{kImuMock,0});
+            const auto staged=stagedCalibration(*c.snapshot(),{kImuI2c,0});
             return staged.at("calibration.valid")==1 && staged.at("calibration.mag_radius")==680 && staged.at("calibration.accel_y")==-7;
         }));
 
@@ -515,9 +522,9 @@ private slots:
         QCOMPARE(state(panel),QString("ok"));
         QFile f(exported);QVERIFY(f.open(QIODevice::ReadOnly));
         const auto file=QJsonDocument::fromJson(f.readAll()).object();
-        const auto expected=calibrationFile("imu.mock","","imu");
+        const auto expected=calibrationFile("imu.i2c","","imu");
         for(const auto *field:{"accel","gyro","mag","sic","has_sic"}) {QCOMPARE(file[field],expected[field]);}
-        QCOMPARE(file["type"].toString(),QString("imu.mock"));QCOMPARE(file["note"].toString(),QString("test rig"));
+        QCOMPARE(file["type"].toString(),QString("imu.i2c"));QCOMPARE(file["model"].toString(),QString("bno055"));QCOMPARE(file["note"].toString(),QString("test rig"));
         QCOMPARE(file["source"].toObject()["device_id"].toString(),c.deviceId());
         QCOMPARE(file["source"].toObject()["instance"].toString(),QString("imu"));
         QCOMPARE(file["levels"].toObject()["mag"].toInt(),3);
@@ -527,7 +534,7 @@ private slots:
 
         // The panel's memory survives another node and back.
         c.selectNode("5:1");QVERIFY(waitFor([&]{return c.layout().value("panel").toString().isEmpty();}));
-        c.selectNode("114:0");
+        c.selectNode("48:0");
         auto *page=shell.window->findChild<QObject *>("layoutPage");page->setProperty("tab",1);
         QVERIFY(waitFor([&]{shell.panel=shell.window->findChild<QObject *>("calibrationPanel");return shell.panel && prop(shell.panel,"lastRead").size()>0;}));
         QCOMPARE(prop(shell.panel,"imported")["fileName"].toString(),QString("export.imucal.json"));
@@ -535,15 +542,15 @@ private slots:
         // Another node selected mid-Apply: the panel unloads, the write runs
         // to its end, apply is never sent, and the reloaded panel says the
         // operation was interrupted.
-        const auto applyKey=QString("114:0:%1").arg(0x304);
+        const auto applyKey=QString("48:0:%1").arg(0x304);
         shell.call("confirmApply");
         QVERIFY(shell.panel->property("applying").toBool());
-        QCOMPARE(c.actionRunning(),QString("114:0:%1").arg(0x303));
+        QCOMPARE(c.actionRunning(),QString("48:0:%1").arg(0x303));
         c.selectNode("5:1");
         QVERIFY(waitFor([&]{return shell.window->findChild<QObject *>("calibrationPanel")==nullptr && c.actionRunning().isEmpty();},10000));
         QTest::qWait(300);
         QVERIFY(c.actionRunning().isEmpty());QVERIFY(!c.actionResults().contains(applyKey));
-        c.selectNode("114:0");page->setProperty("tab",1);
+        c.selectNode("48:0");page->setProperty("tab",1);
         QVERIFY(waitFor([&]{shell.panel=shell.window->findChild<QObject *>("calibrationPanel");return shell.panel!=nullptr;}));
         QCOMPARE(state(shell.panel),QString("uncertain"));
         QVERIFY(prop(shell.panel,"operation")["text"].toString().startsWith("Interrupted"));

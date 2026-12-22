@@ -140,6 +140,8 @@ Offered module factories from the [target manifest](../tools/handbook/target_typ
 | 0x20 | `controller.cascade_pid` |
 | 0x23 | `actuator.servo_pwm` |
 | 0x42 | `bus.sim` |
+| 0x41 | `bus.i2c` |
+| 0x30 | `imu.i2c` |
 | 0x48 | `link.aux` |
 | 0x24 | `actuator.aux_pwm_dir` |
 | 0x25 | `feedback.aux_quadrature` |

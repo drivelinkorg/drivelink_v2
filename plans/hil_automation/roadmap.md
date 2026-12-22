@@ -185,12 +185,14 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   native USB with DTR/RTS active can trigger `ESP_RST_USB`, so open any aux
   console capture (`COM5`) with DTR/RTS inactive.
 - From imu_i2c I0 (D2): imu_i2c I2 renames type 48 from `imu.bno055` to
-  `imu.i2c` with a `model` setting. I4 moves the BNO055 and MPU6050
-  register models into a vdev simulation library (the real `bus.i2c` and
-  `imu.i2c` run on vdev over a simulated I2C master), and I5 retires
-  `imu.mock`. D2's
-  fixture register model and tests should target `imu.i2c` and may reuse
-  those models ([imu_i2c design](../imu_i2c/design.md) §8).
+  `imu.i2c` with a `model` setting. I4 moved the BNO055 and MPU6050
+  register models into the native-only `i2c_sim` library
+  ([README](../../firmware/components/i2c_sim/README.md)), with an
+  address-keyed register bus, its fault hooks (NACK, timeout, unplug,
+  reset, a held SDA) and one motion source; the real `bus.i2c` and
+  `imu.i2c` run on vdev over it. I5 retires `imu.mock`. D2's fixture
+  register model and tests should target `imu.i2c` and may reuse those
+  models ([imu_i2c design](../imu_i2c/design.md) §8).
 
 ## Phase E — Aux bus tap and fault injection (F8)
 

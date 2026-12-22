@@ -10,7 +10,9 @@ as root, e.g. in a clean ubuntu:26.04 container): apt installs the GUI's
 `drivelink` and `drivelink-cli` (H3c's split) with their Depends and removes
 them at the end. It records the device's
 layout and loop rates, adds a mock layout (actuator, feedback and a controller
-in the control loop, imu.mock in the sensor loop), saves and reboots, then
+in the control loop; in the sensor loop bus.i2c and imu.i2c, a BNO055 on
+vdev's simulated I2C (imu_i2c I4), or imu.mock on a physical device, where
+bus.i2c would drive pins), saves and reboots, then
 renders each screen with the installed drivelink-gui (on Windows with Qt and
 MinGW off PATH), both sizes and themes. Afterwards it removes the mocks, restores the
 rates, saves, reboots and checks the layout, rates and flags match the start;
@@ -32,16 +34,17 @@ import threading
 import time
 
 RATE_REFS = ['5:0:1', '5:1:1']
+I2C_BUS, IMU_I2C, IMU_MOCK = 0x41, 48, 114  # bus.i2c, imu.i2c, imu.mock
 # (screen, extra GUI options): every screen a physical device allows.
 SCREENS = [
     ('connect', []),
     ('device', []),
     ('drawer', []),
     ('layout', ['--select', '32:{controller}']),
-    ('layout', ['--select', '114:{imu}', '--panel'], 'layout-calibration'),
+    ('layout', ['--select', '{imu_type}:{imu}', '--panel'], 'layout-calibration'),
     ('tune', ['--tune', '32:{controller}']),
     # Loop run times, the IMU's first signal and the controller's velocity.
-    ('monitor', ['--plot', '5:0:258,5:1:258,114:{imu}:256,32:{controller}:257', '--window', '10']),
+    ('monitor', ['--plot', '5:0:258,5:1:258,{imu_type}:{imu}:256,32:{controller}:257', '--window', '10']),
     ('settings', []),
 ]
 
@@ -211,14 +214,22 @@ def main():
 
         created = []
         try:
-            ids = {}
+            # vdev hosts a simulated BNO055 at 0x28 on every bus.i2c unit; a
+            # physical device keeps imu.mock (no pins are driven).
+            imu = [('imu_bus', I2C_BUS, 'h2g_bus', 1), ('imu', IMU_I2C, 'h2g_imu', 1)] if args.vdev \
+                else [('imu', IMU_MOCK, 'h2g_imu', 1)]
+            ids = {'imu_type': IMU_I2C if args.vdev else IMU_MOCK}
             for key, type_, label, loop in [('actuator', 112, 'h2g_pwm', 0), ('encoder', 113, 'h2g_enc', 0),
-                                            ('controller', 32, 'h2g_drive', 0), ('imu', 114, 'h2g_imu', 1)]:
+                                            ('controller', 32, 'h2g_drive', 0), *imu]:
                 ids[key] = cli('add', type_, label, loop)['instance']
                 created.append((type_, ids[key]))
             cli('set', f'32:{ids["controller"]}:1={(112 << 8) | ids["actuator"]}',
                 f'32:{ids["controller"]}:2={(113 << 8) | ids["encoder"]}')
             cli('set', f'113:{ids["encoder"]}:1={(112 << 8) | ids["actuator"]}')
+            if args.vdev:
+                # bus.i2c: unit 0, sda 8, scl 9; imu.i2c: the bus ref (model bno055 at 0x28 by default).
+                cli('set', f'{I2C_BUS}:{ids["imu_bus"]}:1=0', f'{I2C_BUS}:{ids["imu_bus"]}:2=8',
+                    f'{I2C_BUS}:{ids["imu_bus"]}:3=9', f'{IMU_I2C}:{ids["imu"]}:8={(I2C_BUS << 8) | ids["imu_bus"]}')
             cli('save')
             cli.reboot()
             assert len(cli('instances')) == len(original) + len(created), 'the mock layout did not load'

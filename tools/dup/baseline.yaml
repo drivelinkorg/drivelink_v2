@@ -982,9 +982,9 @@ groups:
     tokens: 51
     places:
       - {file: firmware/components/core_os/backend/native/src/native_file.cpp, lines: [4, 15]}
-      - {file: host/cli/src/main.cpp, lines: [12, 23]}
+      - {file: host/cli/src/main.cpp, lines: [15, 26]}
     keys:
-      - {key: "14c414f7066fc8e6", places: [0, 1]}
+      - {key: "fb48ee1297437724", places: [0, 1]}
     category: coincidental
     reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
   - kind: exact
@@ -1000,7 +1000,7 @@ groups:
     tokens: 69
     places:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [281, 288]}
-      - {file: host/vdev/src/main.cpp, lines: [691, 696]}
+      - {file: host/vdev/src/main.cpp, lines: [725, 730]}
     keys:
       - {key: "57caf0422beef9c2", places: [0, 1]}
     category: independent-implementation
@@ -1142,6 +1142,15 @@ groups:
       - {key: "82d20010a9857b20", places: [0, 1]}
     category: disproportionate-cost
     reason: "The sector loop and its journal steps are the same, but this is boot recovery code: install and rollback stay separate so that each resume after a power cut reads in one place."
+  - kind: renamed
+    tokens: 54
+    places:
+      - {file: firmware/components/i2c_sim/include/i2c_sim/bno055.hpp, lines: [18, 35]}
+      - {file: firmware/components/i2c_sim/include/i2c_sim/mpu6050.hpp, lines: [11, 28]}
+    keys:
+      - {key: "45aab24e3679939f", places: [0, 1]}
+    category: coincidental
+    reason: "Each register model's header opens the same way: the device and motion includes, the class on i2c_sim::Device and its own transfer-trace record (ms for the BNO055, µs for the MPU6050, as the native tests read them)."
   - kind: renamed
     tokens: 55
     places:
@@ -2826,6 +2835,15 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
+    tokens: 79
+    places:
+      - {file: firmware/test/native/tests/fake_bus_master.cpp, lines: [91, 105]}
+      - {file: host/vdev/src/i2c_master_sim.cpp, lines: [183, 194]}
+    keys:
+      - {key: "638cde2d2019811e", places: [0, 1]}
+    category: independent-implementation
+    reason: "Two implementations of the same bus_master I2C interface: the native tests' recording fake and vdev's simulated master (imu_i2c/D-39). The error mapping and the RAII close match because the interface does; each maps its own error codes."
+  - kind: renamed
     tokens: 141
     places:
       - {file: firmware/test/native/tests/fake_motor_hw.cpp, lines: [93, 99]}
@@ -3728,20 +3746,22 @@ groups:
     places:
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [3, 14]}
       - {file: firmware/test/native/tests/test_firmware_link.cpp, lines: [4, 16]}
+      - {file: host/cli/src/main.cpp, lines: [9, 20]}
       - {file: host/gui/backend/connection.cpp, lines: [7, 18]}
       - {file: host/gui/tests/test_backend.cpp, lines: [22, 33]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [15, 26]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [16, 27]}
       - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [13, 25]}
       - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [26, 37]}
       - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [37, 48]}
     keys:
-      - {key: "1c4cf2b094dee82c", places: [0, 2]}
-      - {key: "2798d014398c4851", places: [0, 3]}
-      - {key: "2ef7f98c95ee4773", places: [0, 4]}
-      - {key: "916785c179aea992", places: [0, 7]}
+      - {key: "1c4cf2b094dee82c", places: [0, 3]}
+      - {key: "2798d014398c4851", places: [0, 4]}
+      - {key: "2ef7f98c95ee4773", places: [0, 5]}
+      - {key: "7b89dfdc5900699d", places: [0, 2]}
+      - {key: "916785c179aea992", places: [0, 8]}
       - {key: "b2abe48e60c2b804", places: [0, 1]}
-      - {key: "cd72bead61dbde19", places: [0, 6]}
-      - {key: "d8faddde84077115", places: [2, 5]}
+      - {key: "cd72bead61dbde19", places: [0, 7]}
+      - {key: "d8faddde84077115", places: [3, 6]}
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
@@ -3753,7 +3773,7 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [16, 28]}
       - {file: host/gui/tests/test_backend.cpp, lines: [18, 30]}
       - {file: host/gui/tests/test_backend.cpp, lines: [20, 32]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [13, 25]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [14, 26]}
       - {file: host/gui/tests/test_tune.cpp, lines: [22, 34]}
       - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [16, 28]}
       - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [18, 30]}
@@ -4630,8 +4650,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: firmware/test/native/tests/test_stm32_nor.cpp, lines: [198, 203]}
-      - {file: firmware/test/native/tests/test_stm32_nor.cpp, lines: [220, 225]}
+      - {file: firmware/test/native/tests/test_stm32_nor.cpp, lines: [199, 204]}
+      - {file: firmware/test/native/tests/test_stm32_nor.cpp, lines: [221, 226]}
     keys:
       - {key: "9bd3c6c5d58924b2", places: [0, 1]}
     category: existing
@@ -5528,7 +5548,7 @@ groups:
     tokens: 103
     places:
       - {file: host/agent/src/agent.cpp, lines: [277, 287]}
-      - {file: host/vdev/src/main.cpp, lines: [1146, 1160]}
+      - {file: host/vdev/src/main.cpp, lines: [1180, 1194]}
     keys:
       - {key: "4c2fb285dfd35597", places: [0, 1]}
     category: disproportionate-cost
@@ -5555,7 +5575,7 @@ groups:
     tokens: 62
     places:
       - {file: host/agent/src/config.hpp, lines: [7, 21]}
-      - {file: host/ros/drivelink_hardware/test/harness.hpp, lines: [24, 38]}
+      - {file: host/ros/drivelink_hardware/test/harness.hpp, lines: [26, 40]}
     keys:
       - {key: "cf5ba45655136672", places: [0, 1]}
     category: coincidental
@@ -5719,6 +5739,15 @@ groups:
       - {key: "f67e320dbc7f0a10", places: [0, 1]}
     category: coincidental
     reason: "The toJson overload set: one declaration per wire type, so neighbouring declarations look alike. Each has its own definition."
+  - kind: renamed
+    tokens: 59
+    places:
+      - {file: host/cli/src/main.cpp, lines: [9, 21]}
+      - {file: host/vdev/src/main.cpp, lines: [35, 47]}
+    keys:
+      - {key: "586b29aeb2fb314a", places: [0, 1]}
+    category: coincidental
+    reason: "Each program's include list with the usual Windows NOMINMAX guard: the host CLI and the vdev program share no code and change for different reasons (X4)."
   - kind: renamed
     tokens: 62
     places:
@@ -6585,7 +6614,7 @@ groups:
     tokens: 73
     places:
       - {file: host/gui/tests/scenarios.py, lines: [177, 185]}
-      - {file: host/test/installed_gui_smoke.py, lines: [158, 166]}
+      - {file: host/test/installed_gui_smoke.py, lines: [161, 169]}
     keys:
       - {key: "1ff74564c70e3732", places: [0, 1]}
     category: existing
@@ -6605,7 +6634,7 @@ groups:
     tokens: 82
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [20, 37]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [13, 30]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [14, 31]}
     keys:
       - {key: "762d2534ba5c31f0", places: [0, 1]}
     category: coincidental
@@ -6781,7 +6810,7 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [1565, 1576]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1943, 1953]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [949, 965]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [558, 572]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [565, 579]}
     keys:
       - {key: "414a9d25b4eef7ad", places: [0, 2]}
       - {key: "92db9ab04b64bcc0", places: [0, 3]}
@@ -6813,7 +6842,7 @@ groups:
     tokens: 55
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1520, 1525]}
-      - {file: host/gui/tests/test_panels.cpp, lines: [568, 573]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [575, 580]}
     keys:
       - {key: "1019ab772b8a6449", places: [0, 1]}
     category: test-arrange
@@ -6927,7 +6956,7 @@ groups:
   - kind: renamed
     tokens: 64
     places:
-      - {file: host/gui/tests/test_panels.cpp, lines: [10, 23]}
+      - {file: host/gui/tests/test_panels.cpp, lines: [11, 24]}
       - {file: host/gui/tests/test_settings.cpp, lines: [5, 18]}
     keys:
       - {key: "c27d0876a783629a", places: [0, 1]}
@@ -7281,9 +7310,9 @@ groups:
     tokens: 57
     places:
       - {file: host/libdrivelink/src/session.cpp, lines: [10, 21]}
-      - {file: host/vdev/src/main.cpp, lines: [28, 38]}
+      - {file: host/vdev/src/main.cpp, lines: [31, 41]}
     keys:
-      - {key: "4d9066ca524d5f05", places: [0, 1]}
+      - {key: "b8b507202cb6aaa4", places: [0, 1]}
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: exact
@@ -7386,12 +7415,12 @@ groups:
     category: coincidental
     reason: "on_cleanup and on_shutdown are separate ros2_control transitions that both disconnect today; a shared body would hide that either can change on its own."
   - kind: renamed
-    tokens: 65
+    tokens: 70
     places:
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 26]}
-      - {file: host/vdev/src/main.cpp, lines: [29, 42]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [12, 27]}
+      - {file: host/vdev/src/main.cpp, lines: [32, 46]}
     keys:
-      - {key: "d3366585438f5d8c", places: [0, 1]}
+      - {key: "ca564a57d374d21c", places: [0, 1]}
     category: coincidental
     reason: "Standard-library #include lists of a test harness and the vdev program; each file includes what it uses."
   - kind: renamed
@@ -7407,7 +7436,7 @@ groups:
     tokens: 57
     places:
       - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [140, 147]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [886, 893]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [892, 899]}
     keys:
       - {key: "5ec0813d5613fd27", places: [0, 1]}
     category: existing
@@ -7415,8 +7444,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [505, 509]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [513, 517]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [518, 522]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [526, 530]}
     keys:
       - {key: "8ba76274ad863b86", places: [0, 1]}
     category: existing
@@ -7424,8 +7453,8 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [862, 868]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [883, 889]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [875, 881]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [896, 902]}
     keys:
       - {key: "d592bb9d1116f192", places: [0, 1]}
     category: existing
@@ -7433,8 +7462,8 @@ groups:
   - kind: exact
     tokens: 67
     places:
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [883, 893]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [907, 917]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [896, 906]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [920, 930]}
     keys:
       - {key: "73a9a8e3bb5c746e", places: [0, 1]}
     category: existing
@@ -7442,8 +7471,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [948, 962]}
-      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [962, 976]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [961, 975]}
+      - {file: host/ros/drivelink_hardware/test/harness.cpp, lines: [975, 989]}
     keys:
       - {key: "defe97b98192bedc", places: [0, 1]}
     category: existing
@@ -7460,8 +7489,8 @@ groups:
   - kind: exact
     tokens: 68
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [547, 553]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [835, 841]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [555, 561]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [841, 847]}
     keys:
       - {key: "c1dd7efb3f2f2de2", places: [0, 1]}
     category: existing
@@ -7469,8 +7498,8 @@ groups:
   - kind: renamed
     tokens: 69
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [547, 554]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [814, 821]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [555, 562]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [820, 827]}
     keys:
       - {key: "b348a1c180879632", places: [0, 1]}
     category: existing
@@ -7478,8 +7507,8 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [674, 678]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [715, 719]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [680, 684]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [721, 725]}
     keys:
       - {key: "abf935cb344c2441", places: [0, 1]}
     category: existing
@@ -7487,9 +7516,9 @@ groups:
   - kind: renamed
     tokens: 55
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [719, 727]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [745, 753]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [769, 777]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [725, 733]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [751, 759]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [775, 783]}
     keys:
       - {key: "2f219d6ad3067f4f", places: [0, 2]}
       - {key: "fdb5cf2ae8e31b4f", places: [0, 1]}
@@ -7498,8 +7527,8 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [781, 789]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [822, 830]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [787, 795]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [828, 836]}
     keys:
       - {key: "6c5350823b0c6274", places: [0, 1]}
     category: existing
@@ -7507,8 +7536,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [856, 863]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [868, 882]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [862, 869]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [874, 888]}
     keys:
       - {key: "613262361f6017e1", places: [0, 1]}
     category: existing
@@ -7516,8 +7545,8 @@ groups:
   - kind: exact
     tokens: 54
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [987, 995]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1185, 1194]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [993, 1001]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1191, 1200]}
     keys:
       - {key: "1b4b27d2c842b62e", places: [0, 1]}
     category: existing
@@ -7525,9 +7554,9 @@ groups:
   - kind: renamed
     tokens: 61
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1024, 1032]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1049, 1057]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1154, 1162]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1030, 1038]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1055, 1063]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1160, 1168]}
     keys:
       - {key: "3da15f01ca5e12f9", places: [0, 1]}
       - {key: "8c597d9b2d13250d", places: [1, 2]}
@@ -7536,8 +7565,8 @@ groups:
   - kind: renamed
     tokens: 54
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1025, 1032]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1092, 1100]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1031, 1038]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1098, 1106]}
     keys:
       - {key: "5aa2cb81d391d625", places: [0, 1]}
     category: existing
@@ -7545,8 +7574,8 @@ groups:
   - kind: exact
     tokens: 137
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1035, 1044]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1101, 1110]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1041, 1050]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1107, 1116]}
     keys:
       - {key: "5896df6808060285", places: [0, 1]}
     category: existing
@@ -7554,8 +7583,8 @@ groups:
   - kind: renamed
     tokens: 70
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1050, 1059]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1250, 1259]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1056, 1065]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1256, 1265]}
     keys:
       - {key: "da6ab1c9721afcc3", places: [0, 1]}
     category: existing
@@ -7563,9 +7592,9 @@ groups:
   - kind: renamed
     tokens: 70
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1075, 1084]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1357, 1366]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1386, 1395]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1081, 1090]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1363, 1372]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1392, 1401]}
     keys:
       - {key: "d62d910c59767fd9", places: [0, 2]}
       - {key: "e606db486ed8dc1e", places: [0, 1]}
@@ -7574,12 +7603,12 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1076, 1084]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1155, 1163]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1170, 1178]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1194, 1202]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1342, 1350]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1403, 1411]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1082, 1090]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1161, 1169]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1176, 1184]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1200, 1208]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1348, 1356]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1409, 1417]}
     keys:
       - {key: "56633c70427267d4", places: [0, 1]}
       - {key: "571d94c1313439b0", places: [0, 4]}
@@ -7591,8 +7620,8 @@ groups:
   - kind: renamed
     tokens: 51
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1079, 1085]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1422, 1428]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1085, 1091]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1428, 1434]}
     keys:
       - {key: "0ba82445b719b240", places: [0, 1]}
     category: existing
@@ -7600,41 +7629,35 @@ groups:
   - kind: renamed
     tokens: 56
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1091, 1100]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1249, 1257]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1097, 1106]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1255, 1263]}
     keys:
       - {key: "dfc268db2a44c19d", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 91
-    places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1153, 1163]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1417, 1427]}
-    keys:
-      - {key: "84ac899282a3f516", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
     tokens: 58
     places:
       - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1159, 1164]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1174, 1179]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1198, 1203]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1391, 1396]}
       - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1407, 1413]}
     keys:
-      - {key: "11af635339d8dd49", places: [0, 1]}
-      - {key: "11af635339d8dd49", places: [0, 2]}
-      - {key: "11af635339d8dd49", places: [0, 3]}
-      - {key: "f691b44d843b634f", places: [0, 4]}
+      - {key: "f691b44d843b634f", places: [0, 1]}
+    category: existing
+    reason: ""
+  - kind: renamed
+    tokens: 91
+    places:
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1159, 1169]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1423, 1433]}
+    keys:
+      - {key: "84ac899282a3f516", places: [0, 1]}
     category: existing
     reason: ""
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1176, 1180]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1393, 1397]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1182, 1186]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1399, 1403]}
     keys:
       - {key: "5bd5fd71de93e906", places: [0, 1]}
     category: existing
@@ -7642,8 +7665,8 @@ groups:
   - kind: renamed
     tokens: 86
     places:
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1346, 1355]}
-      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1362, 1370]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1352, 1361]}
+      - {file: host/ros/drivelink_hardware/test/test_integration.cpp, lines: [1368, 1376]}
     keys:
       - {key: "a2daa1c8b7b9f75f", places: [0, 1]}
     category: existing
@@ -7824,8 +7847,8 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/test/hil/_conformance.py, lines: [624, 630]}
-      - {file: host/test/hil/_conformance.py, lines: [641, 647]}
+      - {file: host/test/hil/_conformance.py, lines: [639, 645]}
+      - {file: host/test/hil/_conformance.py, lines: [656, 662]}
     keys:
       - {key: "242f1a874f1471c4", places: [0, 1]}
     category: existing
@@ -8181,8 +8204,8 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [522, 529]}
-      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [532, 538]}
+      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [588, 595]}
+      - {file: host/test/hil/tests/test_conformance_unit.py, lines: [598, 604]}
     keys:
       - {key: "c1a41d3032c31715", places: [0, 1]}
     category: existing
@@ -8227,16 +8250,16 @@ groups:
     tokens: 56
     places:
       - {file: host/test/ros_command_check.py, lines: [92, 108]}
-      - {file: host/test/ros_state_check.py, lines: [48, 64]}
+      - {file: host/test/ros_state_check.py, lines: [50, 66]}
     keys:
-      - {key: "e22835167acd9a0c", places: [0, 1]}
+      - {key: "b869bd0a2681cc71", places: [0, 1]}
     category: existing
     reason: ""
   - kind: exact
     tokens: 94
     places:
       - {file: host/test/ros_command_check.py, lines: [165, 171]}
-      - {file: host/test/ros_state_check.py, lines: [215, 221]}
+      - {file: host/test/ros_state_check.py, lines: [226, 232]}
     keys:
       - {key: "bce817dbf62ef05a", places: [0, 1]}
     category: existing
@@ -8245,7 +8268,7 @@ groups:
     tokens: 119
     places:
       - {file: host/test/ros_command_check.py, lines: [174, 184]}
-      - {file: host/test/ros_state_check.py, lines: [231, 241]}
+      - {file: host/test/ros_state_check.py, lines: [243, 253]}
     keys:
       - {key: "6bc6059c55cb59b4", places: [0, 1]}
     category: existing
@@ -8254,7 +8277,7 @@ groups:
     tokens: 73
     places:
       - {file: host/test/ros_command_check.py, lines: [319, 326]}
-      - {file: host/test/ros_state_check.py, lines: [250, 257]}
+      - {file: host/test/ros_state_check.py, lines: [262, 269]}
     keys:
       - {key: "dccaa6bbc61f3d59", places: [0, 1]}
     category: existing
@@ -8263,7 +8286,7 @@ groups:
     tokens: 76
     places:
       - {file: host/test/ros_command_check.py, lines: [326, 335]}
-      - {file: host/test/ros_state_check.py, lines: [257, 267]}
+      - {file: host/test/ros_state_check.py, lines: [269, 279]}
     keys:
       - {key: "ac01945164e51e28", places: [0, 1]}
     category: existing
@@ -8272,7 +8295,7 @@ groups:
     tokens: 130
     places:
       - {file: host/test/ros_command_check.py, lines: [388, 404]}
-      - {file: host/test/ros_state_check.py, lines: [313, 329]}
+      - {file: host/test/ros_state_check.py, lines: [325, 341]}
     keys:
       - {key: "a6216f0f9d79ce14", places: [0, 1]}
     category: existing
@@ -8281,7 +8304,7 @@ groups:
     tokens: 54
     places:
       - {file: host/test/ros_command_check.py, lines: [455, 468]}
-      - {file: host/test/ros_state_check.py, lines: [362, 375]}
+      - {file: host/test/ros_state_check.py, lines: [374, 387]}
     keys:
       - {key: "10758c943e0c335d", places: [0, 1]}
     category: existing
@@ -8290,7 +8313,7 @@ groups:
     tokens: 54
     places:
       - {file: host/test/ros_command_check.py, lines: [907, 916]}
-      - {file: host/test/ros_state_check.py, lines: [535, 544]}
+      - {file: host/test/ros_state_check.py, lines: [569, 578]}
     keys:
       - {key: "4c138d1d0c2536a5", places: [0, 1]}
     category: existing
@@ -8299,7 +8322,7 @@ groups:
     tokens: 62
     places:
       - {file: host/test/ros_command_check.py, lines: [921, 927]}
-      - {file: host/test/ros_state_check.py, lines: [551, 557]}
+      - {file: host/test/ros_state_check.py, lines: [585, 591]}
     keys:
       - {key: "145d0a23dabab1cd", places: [0, 1]}
     category: existing
@@ -8308,7 +8331,7 @@ groups:
     tokens: 91
     places:
       - {file: host/test/ros_command_check.py, lines: [1038, 1046]}
-      - {file: host/test/ros_state_check.py, lines: [603, 611]}
+      - {file: host/test/ros_state_check.py, lines: [640, 648]}
     keys:
       - {key: "49524d1c7b007bdd", places: [0, 1]}
     category: existing
@@ -8317,7 +8340,7 @@ groups:
     tokens: 67
     places:
       - {file: host/test/ros_command_check.py, lines: [1057, 1062]}
-      - {file: host/test/ros_state_check.py, lines: [613, 618]}
+      - {file: host/test/ros_state_check.py, lines: [650, 655]}
     keys:
       - {key: "8620249fc1c1264a", places: [0, 1]}
     category: existing
@@ -8326,7 +8349,7 @@ groups:
     tokens: 90
     places:
       - {file: host/test/ros_command_check.py, lines: [1077, 1086]}
-      - {file: host/test/ros_state_check.py, lines: [631, 639]}
+      - {file: host/test/ros_state_check.py, lines: [668, 676]}
     keys:
       - {key: "f943f5da83f8fc1e", places: [0, 1]}
     category: existing
@@ -8335,7 +8358,7 @@ groups:
     tokens: 65
     places:
       - {file: host/test/ros_command_check.py, lines: [1095, 1099]}
-      - {file: host/test/ros_state_check.py, lines: [641, 645]}
+      - {file: host/test/ros_state_check.py, lines: [678, 682]}
     keys:
       - {key: "e1335f8f2d3961c8", places: [0, 1]}
     category: existing

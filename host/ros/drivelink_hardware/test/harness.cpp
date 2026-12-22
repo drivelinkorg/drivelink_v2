@@ -394,7 +394,7 @@ struct Harness::Impl
         return std::stoi(m[1]);
     }
 
-    void layout(WheelLayout wheels)
+    void layout(WheelLayout wheels, int imu_startup_mode)
     {
         struct Lookup
         {
@@ -407,7 +407,7 @@ struct Harness::Impl
         const std::string act_name = aux ? "actuator.aux_pwm_dir" : "actuator.mock";
         const std::string fb_name = aux ? "feedback.aux_quadrature" : "feedback.mock";
         const std::string ctl_name = closed_loop ? "controller.aux_cascade_pid" : "controller.cascade_pid";
-        std::vector<std::string> wanted{ctl_name, "imu.mock"};
+        std::vector<std::string> wanted{ctl_name, "imu.i2c", "bus.i2c"};
         if (!closed_loop) { wanted.insert(wanted.end(), {act_name, fb_name}); }
         if (aux) { wanted.insert(wanted.end(), {"bus.sim", "link.aux"}); }
         const Lookup look = readVdev("lookup", [&](drivelink::Client &c) {
@@ -416,7 +416,7 @@ struct Harness::Impl
             for (const auto &t : c.types())
             {
                 l.types[t.name] = t.type;
-                if (t.name == "imu.mock") { imu_mask = t.loop_mask; }
+                if (t.name == "imu.i2c") { imu_mask = t.loop_mask; }
                 if (t.name == ctl_name) { ctrl_mask = t.loop_mask; }
             }
             for (const auto &name : wanted)
@@ -434,10 +434,11 @@ struct Harness::Impl
             return l;
         });
         if (look.rt_loop < 0) { fail("layout", "the device has no realtime loop for the controllers"); }
-        if (look.sensor_loop < 0) { fail("layout", "the device has no non-realtime loop for imu.mock"); }
+        if (look.sensor_loop < 0) { fail("layout", "the device has no non-realtime loop for imu.i2c"); }
         const int act_t = closed_loop ? -1 : look.types.at(act_name);
         const int fb_t = closed_loop ? -1 : look.types.at(fb_name);
-        const int ctl_t = look.types.at(ctl_name), imu_t = look.types.at("imu.mock");
+        const int ctl_t = look.types.at(ctl_name), imu_t = look.types.at("imu.i2c");
+        const int i2c_t = look.types.at("bus.i2c");
 
         auto add = [&](int type, const std::string &label, int loop) {
             return instanceOf(cli({"add", std::to_string(type), label, std::to_string(loop)}), "add " + label);
@@ -456,7 +457,8 @@ struct Harness::Impl
         const int right_fb = closed_loop ? -1 : add(fb_t, "right_fb", look.rt_loop);
         const int left = add(ctl_t, "left", look.rt_loop);
         const int right = add(ctl_t, "right", look.rt_loop);
-        add(imu_t, "imu", look.sensor_loop);
+        const int imu_bus = add(i2c_t, "imu_bus", look.sensor_loop);
+        const int imu = add(imu_t, "imu", look.sensor_loop);
 
         auto ref = [](int type, int instance, int item) {
             return std::to_string(type) + ":" + std::to_string(instance) + ":" + std::to_string(item);
@@ -475,6 +477,18 @@ struct Harness::Impl
             return it->second;
         };
         std::vector<std::string> set{"set"};
+        // The IMU: vdev's simulated BNO055 at 0x28 (imu.i2c's default model
+        // and address) on bus.i2c unit 0, SDA 8 and SCL 9 (imu_i2c I4).
+        const auto &i2c_items = look.items.at(i2c_t);
+        const auto &imu_items = look.items.at(imu_t);
+        set.push_back(ref(i2c_t, imu_bus, item(i2c_items, "unit")) + "=0");
+        set.push_back(ref(i2c_t, imu_bus, item(i2c_items, "sda")) + "=8");
+        set.push_back(ref(i2c_t, imu_bus, item(i2c_items, "scl")) + "=9");
+        set.push_back(ref(imu_t, imu, item(imu_items, "bus")) + "=" + inst_ref(i2c_t, imu_bus));
+        if (imu_startup_mode >= 0)
+        {
+            set.push_back(ref(imu_t, imu, item(imu_items, "startup_mode")) + "=" + std::to_string(imu_startup_mode));
+        }
         if (aux)
         {
             const int bus_t = look.types.at("bus.sim"), link_t = look.types.at("link.aux");
@@ -542,8 +556,8 @@ struct Harness::Impl
         cli({"save"});
         cli({"reboot"});
 
-        // Two loops, two controllers and IMU. Other instances depend on the wheel layout.
-        const size_t expected = 5U + (closed_loop ? 0U : 4U) + (aux ? 2U : 0U);
+        // Two loops, two controllers, the IMU and its bus. Other instances depend on the wheel layout.
+        const size_t expected = 6U + (closed_loop ? 0U : 4U) + (aux ? 2U : 0U);
         const auto deadline = Clock::now() + 30s;
         std::string state;
         for (;;)
@@ -574,7 +588,7 @@ struct Harness::Impl
 
 Harness::Harness() : m_impl(std::make_unique<Impl>()) {}
 
-std::unique_ptr<Harness> Harness::start(bool pty, WheelLayout wheels)
+std::unique_ptr<Harness> Harness::start(bool pty, WheelLayout wheels, int imu_startup_mode)
 {
     std::unique_ptr<Harness> h(new Harness());
     auto &m = *h->m_impl;
@@ -593,7 +607,7 @@ std::unique_ptr<Harness> Harness::start(bool pty, WheelLayout wheels)
                                        (m.dir / "scenario").string()});
     m.vdev = std::make_unique<Child>("vdev", vdev_args);
     m.vdev_endpoint = m.vdev->waitLine("READY ", 20s).substr(6);
-    m.layout(wheels);
+    m.layout(wheels, imu_startup_mode);
 
     m.token = randomToken();
     m.agent = std::make_unique<Child>(

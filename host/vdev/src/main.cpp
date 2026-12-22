@@ -20,6 +20,9 @@
 #include "drivelink/protocol/scanner.hpp"
 #include "aux_plant.hpp"
 #include "bus_sim.hpp"
+#include "i2c_master_sim.hpp"
+#include "mod_bus/modules.hpp"
+#include "mod_imu_i2c/modules.hpp"
 #include "mod_aux_link/module.hpp"
 #include "mod_aux_link/types.hpp"
 #include "mod_mock/modules.hpp"
@@ -28,6 +31,7 @@
 #include <algorithm>
 #include <array>
 #include <asio.hpp>
+#include <cmath>
 #include <cstdlib>
 #include <deque>
 #include <filesystem>
@@ -359,9 +363,10 @@ struct Server
         static core::SystemTypeStorage system_type; // one board per run
         config.system_type = &core::systemTypeFor(*board, system_type);
         if (test_setting) { config.system_type = &testSystemType(*config.system_type); }
-        static const std::array<const core::ModuleType *, 12> types{
+        static const std::array<const core::ModuleType *, 14> types{
             mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2], mod_mock::kTypes[3],
             mod_motor::kTypes[0], &mod_servo::kServoPwmType, &mod_bus::sim::kBusSimType,
+            &mod_bus::kI2cType, &mod_imu_i2c::kType,
             &mod_aux_link::kAuxLinkType, mod_aux_link::kAuxTypes[0], mod_aux_link::kAuxTypes[1],
             mod_aux_link::kAuxTypes[2], &mod_aux_link::kAuxCascadePidType};
         // By default the bench S3 (N16R8): octal PSRAM, both pin groups closed.
@@ -560,6 +565,18 @@ struct Server
         n = dp::encodeQueryResponse(h, result, bytes.data(), n, reply.data(), reply.size());
         from.send(msg::kDiagQueryResponse, reply.data(), n);
     }
+    // A scenario number: decimal, or hex with 0x (an I2C address).
+    static bool number(std::istream &in, unsigned &out)
+    {
+        std::string token;
+        if(!(in>>token)) {return false;}
+        char *end=nullptr;
+        const bool hex=token.starts_with("0x") || token.starts_with("0X");
+        const unsigned long value=std::strtoul(token.c_str(),&end,hex?16:10); // base 0 would read 010 as octal
+        if(end==token.c_str() || *end!='\0' || value>0xFFFFUL) {return false;}
+        out=static_cast<unsigned>(value);
+        return true;
+    }
     void scenario()
     {
         const auto now=core_os::nowUs();
@@ -590,6 +607,24 @@ struct Server
         else if(action=="drop-reboot") {unsigned n=0;if(command>>n && n<=32) {drop_reboot=n;}}
         else if(action=="drop-confirm") {unsigned n=0;if(command>>n && n<=32) {drop_confirm=n;}}
         else if(action=="drop-confirm-reply") {unsigned n=0;if(command>>n && n<=32) {drop_confirm_reply=n;}}
+        else if(action=="imu-motion") {float rate=0;if(command>>rate && std::isfinite(rate) && std::fabs(rate)<=20.F) {vdev::i2c::setMotionRate(rate);}}
+        else if(action=="i2c-fail") {
+            unsigned unit=0,address=0,count=0;std::string kind;
+            if(number(command,unit) && number(command,address) && command>>kind && (kind=="nack" || kind=="timeout") && number(command,count)) {
+                vdev::i2c::fail(unit,address,kind=="timeout",count);
+            }
+        }
+        else if(action=="i2c-unplug" || action=="i2c-replug" || action=="imu-reset") {
+            unsigned unit=0,address=0;
+            if(number(command,unit) && number(command,address)) {
+                using vdev::i2c::Sensor;
+                vdev::i2c::sensor(action=="i2c-unplug"?Sensor::Unplug:action=="i2c-replug"?Sensor::Replug:Sensor::Reset,unit,address);
+            }
+        }
+        else if(action=="i2c-hold") {
+            unsigned unit=0;std::string state;
+            if(number(command,unit) && command>>state && (state=="on" || state=="off")) {vdev::i2c::hold(unit,state=="on");}
+        }
         else if(action=="wires") {unsigned tx=0,rx=0;if(command>>tx>>rx && tx<64 && rx<64) {wire_tx=tx;wire_rx=rx;}}
         else if (action == "aux-outputs") {
             unsigned node = 0;
@@ -1315,6 +1350,7 @@ int main(int argc, char **argv)
         s.test_setting=test_setting;
         s.link_trial_ms=link_trial_ms;
         s.board = board;
+        vdev::i2c::setBoard(*board);
         s.wire_tx = core::factoryLink(*board).tx_pin;
         s.wire_rx = core::factoryLink(*board).rx_pin;
         // The board's base image: the generic S3 image, the one H723 image.
