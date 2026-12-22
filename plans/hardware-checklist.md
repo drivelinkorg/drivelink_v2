@@ -1684,9 +1684,17 @@ and S3 aux (`COM5`, powered at `0x28`); evidence in
     `BadImage` `arg0=4`, `steady` 400 kHz `10,030/0` `requests=resets=12,649`, `peer 0x30`
     `+271` absent aborts / `0` lost, `steady` 100 kHz `10,012/0` under the same `boot_i2c`;
     restored to `boot_i2c` + 400 kHz `i2c`).
-- **Deferred from 10a:** B4 disarmed `closed-loop` (4096 B, wire `PD0/PD1/PE7/PE8 ↔ PA6/PA5/PB6/PB7`
-  with 10 kΩ pull-downs and run `aux_hil_bench.py --main h723 --transport spi --case closed-loop
-  --stack-bytes 4096`), and B4 `hello` `wave.json` scope capture.
+- **Deferred from 10a (equipment-dependent follow-up / Phase 12):**
+  - **B4 disarmed `closed-loop` (4096 B):** wire `PD0/PD1/PE7/PE8 ↔ PA6/PA5/PB6/PB7`
+    with 10 kΩ pull-downs, declare `[boards.aux.motor_roles]`, and run
+    `aux_hil_bench.py --main h723 --transport spi --case closed-loop --stack-bytes 4096`.
+    Pass: gain ack, live `500 → 1000 Hz` / `telemetry 0 → 1` reconfigure, `0` missed
+    control ticks / timer errors / driver errors, `0` H723 overruns, all tasks `> 1 KiB`
+    free stack, layout restored disarmed, and meter confirms all four lines low.
+  - **B4 `hello` `wave.json` scope capture:** capture SPI2 wire timing with an
+    oscilloscope/logic analyzer and validate via `aux_hil_bench.py --review`. Pass:
+    `cyclic_us < packed_us < 1000 µs`, `hello_us > 0`, and packed exchange fits within
+    `effective_timeout_ms`.
 
 Deferred to [Phase 10b](aux_controller/implementation.md) (its Part 2; may be
 deferred again by its gate):

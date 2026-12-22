@@ -328,7 +328,11 @@ target_compile_definitions(${_f411_boot} PRIVATE
     DRIVELINK_F411_RECORD_FIRST_SECTOR=${MM_FLASH_RECORD_FIRST_SECTOR}U
     DRIVELINK_F411_RECORD_SECTORS=${MM_FLASH_RECORD_SECTORS}U
 )
+if(NOT MM_BOOT_STACK_BYTES GREATER 4096)
+    message(FATAL_ERROR "memory_map.json: main_stack.boot_bytes (${MM_BOOT_STACK_BYTES}) must exceed 4096 B")
+endif()
 math(EXPR _f411_boot_stack_limit "${MM_BOOT_STACK_BYTES} - 4096")
-target_compile_options(${_f411_boot} PRIVATE -Wall -Wextra -Werror "-Wstack-usage=${_f411_boot_stack_limit}")
+target_compile_options(${_f411_boot} PRIVATE
+    $<$<OR:$<COMPILE_LANGUAGE:C>,$<COMPILE_LANGUAGE:CXX>>:-Wall;-Wextra;-Werror;-Wstack-usage=${_f411_boot_stack_limit}>)
 drivelink_stm32_finalize_elf(${_f411_boot}
     LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/linker/boot.ld" LINK_DIR "${_gen_dir}" LINK_DEPENDS "${_gen_ld}")
