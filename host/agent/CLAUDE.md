@@ -11,8 +11,7 @@ See the [README](README.md) and the
   and frames come to it through the dispatcher, guarded by the device's link
   and map generations.
 - Never close a connection inline while iterating clients.
-- Never make a synchronous Session call on the agent thread, shutdown
-  included.
+- Never wait for a device's reply on the agent thread, shutdown included.
 - Keep routing, the group map, LIST, the lease, device lookup and history pure
   (`groups.cpp`, `lease.cpp`, `lookup.cpp`, `history.cpp`) with unit tests.
 - Agent clients ping the agent, never the device, and compose its ClockModel.
@@ -27,8 +26,8 @@ See the [README](README.md) and the
   holds the lease and the device is not armed.
 - **A lease end**, in this order: stops the old holder at once, DISARMs,
   clears its command groups (an ARM still in flight gets another DISARM
-  first), then grants a waiting Take once no DISARM is pending. ARM waits while an earlier holder's
-  command slot remains.
+  first), then grants a waiting Take once no DISARM is pending. ARM waits
+  while an earlier holder's command slot remains.
 - **Shutdown** DISARMs every online device at once and waits for them within a
   fixed budget below the service's `TimeoutStopSec`.
 - **On every device open:** GET_INFO, DISARM, clear all groups, then accept
