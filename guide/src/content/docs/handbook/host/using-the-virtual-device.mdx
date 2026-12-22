@@ -1,0 +1,102 @@
+---
+title: Using the virtual device
+description: How to develop and test host software without a board, how to make failures happen on purpose, and when you still need real hardware.
+kind: explanation
+sources:
+  - host/vdev/README.md
+  - host/vdev/src/main.cpp
+  - host/agent/README.md
+  - host/test/README.md
+---
+
+How do you work on a host program when no board is at hand, or when the case you want to see almost never happens on one? You start `drivelink-vdev`, the virtual device. To a host program it is a DriveLink device like any other: it describes itself, arms, runs loops, saves and restarts.
+
+[Virtual device](/drivelink_v2/handbook/platforms/virtual-device/) explains how it is built and what it simulates. This page is about working with it.
+
+## Start it and connect
+
+Without options, the virtual device listens on TCP port 8765 of your own computer. It prints a line that starts with `READY` and contains the address to connect to. The CLI and the desktop app accept that address in place of a serial port.
+
+Only one program can be connected at a time, as with a cable. If you want to use several, or need an agent because you are working with ROS 2, put an [agent](/drivelink_v2/handbook/host/agent-and-leases/) in front:
+
+```mermaid
+flowchart LR
+  accTitle: Three ways to connect to the virtual device
+  accDescr: A single host program can connect over TCP. On Linux it can also connect over a virtual serial port. If several programs need the device, they connect to an agent, and the agent connects to the virtual device over TCP.
+  one[One program] -->|TCP| v1[Virtual device]
+  two[One program<br/>on Linux] -->|virtual serial port| v2[Virtual device]
+  app[Desktop app] --> agent[Agent]
+  ros[ROS 2 plugin] --> agent
+  agent -->|TCP| v3[Virtual device]
+```
+
+TCP is enough for most work. Choose the virtual serial port if the serial link itself is your subject, for example its rate or the [trial](/drivelink_v2/handbook/glossary/#firmware) of a new one.
+
+## Choose what it is
+
+- **The board.** It plays an ESP32-S3 unless you ask for the STM32H723. The choice decides which pins are allowed and which layout it starts with.
+- **The identity.** Every virtual device has the same device ID unless you give it another. Do that if you run more than one.
+- **The memory.** Its saved configuration lies in a folder. Use a new, empty folder for a fresh device and keep a folder to continue later. Each test should have its own, so that no test depends on another.
+
+A new virtual device has the same layout as a new board. For motors and sensors you add mock modules, such as `actuator.mock` and `feedback.mock`, or simulated aux controllers.
+
+## Make a failure happen
+
+The most useful thing about the virtual device is that it fails when you want it to. A host program has to cope with a lost answer, but on a good cable you may wait for weeks to see one. Here you order it.
+
+You give the virtual device a **scenario file** at the start and write one line into it whenever something should happen. The line has a number, which must go up each time, and an action.
+
+```mermaid
+sequenceDiagram
+  accTitle: Testing how a program handles a lost answer
+  accDescr: The test writes into the scenario file that the answer to the next ARM shall be dropped. The program sends ARM. The virtual device arms but doesn't answer. The program runs into its timeout and sends DISARM, as it should. The test then checks that the device is disarmed.
+  participant T as Test
+  participant P as Host program
+  participant V as Virtual device
+  T->>V: scenario: drop the next ARM answer
+  T->>P: start moving
+  P->>V: ARM
+  Note over V: arms, says nothing
+  Note over P: no answer in time
+  P->>V: DISARM
+  V-->>P: OK
+  T->>V: is it disarmed?
+```
+
+| You want to see | Action |
+| --- | --- |
+| A change whose answer is lost | `drop-set-reply`, `drop-arm-reply`, `drop-action-reply` |
+| A request that never arrives | `drop-disarm`, `drop-reboot` |
+| A device that goes silent | `stall`, then `resume` |
+| A slow device | `slow` |
+| A latched fault | `fault`, then `fault-clear` |
+| A restart that nobody asked for | `reboot` |
+| A loop that misses its time | `loop-stall` |
+| A sensor that is unplugged | `i2c-unplug`, then `i2c-replug` |
+
+The Guide has the [full list](/drivelink_v2/reference/vdev/). Other failures are set at the start: a boot into [safe mode](/drivelink_v2/handbook/safety/safe-mode/), or storage that begins to refuse writes.
+
+These controls aren't part of the protocol. No host can send them to a device, and a real board doesn't have them.
+
+## Avoid the usual traps
+
+- **It disarms for no visible reason.** Your computer paused the program longer than a loop may be late, and the monitor did its job. If a test stays armed for seconds, run every loop at 10 Hz. DriveLink's own tests do that.
+- **It starts in safe mode.** Ending the program by force counts as a crash, and three in a row lead to safe mode. End it in an orderly way, or use a new folder.
+- **It refuses to start in its folder.** Another virtual device is still using it.
+- **It has no `actuator.pwm_dir`.** The types that drive a motor or read an encoder on the board's own pins aren't offered. A file exported from a real robot therefore can't be applied unchanged.
+- **The agent says it is offline.** Another program is connected directly and holds the only place.
+- **Gains that work here fail on the robot.** The simulated motor has no load and no friction. Test your logic here and tune on the motor.
+
+## When you need a board
+
+The virtual device runs the firmware's own core, so what it says about arming, refusals, saving and the order of events is what a board says. It can't answer questions about time and electricity: whether a loop keeps its rate, how long a save takes, whether a pin carries a signal, or what happens to the flash when the power fails.
+
+A reasonable order is to write and test against the virtual device, then repeat the main cases on a board without a motor, and connect a motor last.
+
+Tools that should only touch real boards recognise a virtual one by the `-vdev` at the end of its version. If you write such a tool, check for it as well.
+
+## Related pages
+
+- [Virtual device](/drivelink_v2/handbook/platforms/virtual-device/)
+- [When an answer is lost](/drivelink_v2/handbook/host/lost-answers/)
+- [The agent and leases](/drivelink_v2/handbook/host/agent-and-leases/)

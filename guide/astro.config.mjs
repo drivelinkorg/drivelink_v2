@@ -233,6 +233,8 @@ export default defineConfig({
             { label: 'The agent and leases', slug: 'handbook/host/agent-and-leases' },
             { label: 'Command line tool', slug: 'handbook/host/cli' },
             { label: 'Desktop app', slug: 'handbook/host/desktop-app' },
+            { label: 'ROS 2 plugin', slug: 'handbook/host/ros2' },
+            { label: 'Using the virtual device', slug: 'handbook/host/using-the-virtual-device' },
           ],
         },
         {

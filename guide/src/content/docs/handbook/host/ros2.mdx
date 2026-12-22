@@ -1,0 +1,150 @@
+---
+title: The ROS 2 plugin
+description: How ros2_control drives a DriveLink device, when the plugin arms and disarms, and why it stops instead of recovering by itself.
+kind: subsystem
+sources:
+  - host/ros/drivelink_hardware/README.md
+  - host/ros/drivelink_hardware/CLAUDE.md
+  - host/ros/drivelink_hardware/src/system.cpp
+  - host/ros/drivelink_hardware/src/mapping.cpp
+  - host/ros/drivelink_bringup/README.md
+  - host/ros/drivelink_bringup/launch/example.launch.py
+  - host/ros/drivelink_bringup/src/diagnostics.cpp
+  - host/ros/drivelink_bringup/config/controllers.yaml
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+ros2_control is the part of ROS 2 that connects controllers to hardware. DriveLink provides a plugin for it, `drivelink_hardware`, which makes a DriveLink device look like any other robot hardware. Standard controllers, such as the one for a robot with two driven wheels, then work without knowing about DriveLink. The motor control loop itself stays on the device. ROS sends the targets.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: From a ROS controller to the device
+  accDescr: ROS controllers run inside the controller manager and exchange numbers with the plugin at each cycle. The plugin holds the lease and is connected to the agent, which owns the serial port of the device. The diagnostics node has its own connection to the agent and only watches and acknowledges faults.
+  subgraph cm [Controller manager]
+    ctl[Controllers] <-->|every cycle| plugin[DriveLink plugin]
+  end
+  plugin <-->|holds the lease| agent[Agent]
+  diag[Diagnostics node] <-->|watches| agent
+  agent <-->|serial port| dev[Device]
+```
+
+The plugin always connects through the [agent](/drivelink_v2/handbook/host/agent-and-leases/), never to the serial port itself. The desktop app can therefore watch the robot while ROS drives it. If the ROS process dies, the agent is still there to disarm the device.
+
+One plugin instance stands for one device. A robot with two devices has two.
+
+## How it works
+
+### Names instead of numbers
+
+The robot description says which joint belongs to which module, by the module's label on the device. The plugin looks up the rest when it connects. ROS asks a joint for `position`, and the plugin finds the signal of that name. If a label doesn't exist or a signal has the wrong type, the plugin refuses to start and names the joint.
+
+For commands, each interface stands for an input and a mode of the controller on the device:
+
+| ROS interface | Target on the device | Mode it switches to |
+| --- | --- | --- |
+| `position` | Position in rad | `position` |
+| `velocity` | Speed in rad/s | `velocity` |
+| `duty` | Share of full output, −1 to 1 | `open_loop` |
+
+A joint takes one of them at a time.
+
+### Two kinds of work
+
+The controller manager calls `read()` and `write()` in every cycle, often from a real-time thread. Those two only exchange numbers with memory. They never wait for the network and never ask the device anything.
+
+Whatever takes time runs elsewhere: connecting, setting up groups, changing a mode, arming and disarming. If something goes wrong in the background, the communication thread sets a flag, and the next `read()` sees it.
+
+### When it arms
+
+Starting the plugin doesn't arm. It takes the lease, sets up its groups and shows the joint positions. The device stays disarmed until a controller **claims** a joint, which happens when you activate that controller.
+
+```mermaid
+sequenceDiagram
+  accTitle: A controller starts and stops
+  accDescr: When a controller claims a joint, the plugin writes the controller mode to the device and sends ARM. From then on it sends holding values. Once the status shows that the device is armed, the controller's targets are sent in every cycle. When the last controller releases its joint, the plugin sends DISARM.
+  participant C as Controller
+  participant P as Plugin
+  participant D as Device
+  C->>P: claims the joint
+  P->>D: set the mode
+  P->>D: ARM, and hold values from now on
+  D-->>P: status: armed
+  P-->>C: ready
+  loop every cycle
+    C->>P: target
+    P->>D: command frame
+  end
+  C->>P: releases the joint
+  P->>D: DISARM, if it was the last one
+```
+
+<Aside type="danger" title="Safety">
+Activating a controller arms the device, and the motors can move at once. Lift the wheels or keep clear of the robot before you do.
+</Aside>
+
+A new claim starts empty. Until the controller has written its first target, the plugin sends a **hold**: zero for speed and duty, and the present position for a position controller. A target that an earlier controller left behind is never used. The plugin also sends a hold when a target isn't a number, as with NaN. A position controller then stays at the last position that was sent.
+
+### The watchdog follows the control loop
+
+[libdrivelink](/drivelink_v2/handbook/host/libdrivelink/#commands) can keep the device's watchdog satisfied on its own. The plugin turns that off. Only `write()` sends frames, so if the controller manager hangs, the frames stop and the device disarms itself. For this reason the controller manager's rate must be well above 1000 / `watchdog_ms` in Hz. With a watchdog of 200 ms that is well above 5 Hz.
+
+### Fresh values
+
+A controller that works with old positions is dangerous. The plugin looks at the age of the newest sample from each loop. By default it fails when one is older than ten sample periods, or older than 100 ms if that is more. For the age it uses the time the sample was taken on the device, [translated to the computer's clock](/drivelink_v2/handbook/communication/time-sync/).
+
+### IMU without orientation
+
+Some sensors measure turning and acceleration but can't tell which way they point. The robot description says which kind an IMU is. For one with orientation, the plugin fails if the sensor doesn't deliver it. For one without, it reports a fixed neutral orientation, and the launch file marks it as unknown for the other ROS nodes. Without this, a robot could take "I don't know" for "I'm level".
+
+## When something goes wrong
+
+If one of these happens while the plugin is active, the next `read()` reports an error:
+
+- the lease is lost, or the agent closes the connection
+- the device restarts or can't be reached
+- the device disarms although the plugin didn't ask for it
+- the status messages stop while the device is armed
+- samples get too old
+- a mode change isn't completed in time
+
+The controller manager then deactivates the controllers that use the plugin. The plugin closes its connection. That ends its lease, and [the agent disarms the device](/drivelink_v2/handbook/host/agent-and-leases/#the-life-of-a-lease).
+
+**The plugin doesn't come back by itself.** It doesn't connect again and doesn't arm again. After a crash into an obstacle or a loose cable, only a person or a program with a view of the whole robot can decide that it may move again.
+
+If ARM gets [no clear answer](/drivelink_v2/handbook/host/lost-answers/), the plugin sends DISARM, and the controller doesn't start.
+
+### Recovery
+
+The package `drivelink_bringup` contains an example robot and a diagnostics node. The node publishes the device's faults as ROS diagnostics. It also offers a recovery service, which does on request what the plugin doesn't do alone: it acknowledges the fault, activates the hardware again and then the controllers that you listed. It refuses while any program holds the lease. If a step fails, it stops the controllers again and deactivates the hardware.
+
+<Aside type="danger" title="Safety">
+Recovery arms the device as soon as it activates a controller that drives a joint. Make sure that the robot may move before you call it.
+</Aside>
+
+## Limits and failures
+
+| Situation | What happens |
+| --- | --- |
+| Another program holds the lease | The plugin doesn't become active and names the holder. With `take_lease` set to `preempt` it takes the lease over. |
+| The device is in safe mode, has an invalid layout or waits for a reboot | The plugin refuses to start. |
+| A module that a joint needs isn't running | The plugin refuses to start. |
+| Something fails while the plugin is inactive | `read()` doesn't report it. The next activation may be refused. |
+| The agent doesn't confirm the clean-up when you deactivate | The plugin disconnects and reports an error. |
+| A controller keeps the same target for a long time | The plugin sends it again in every cycle. It can't tell whether the program that commands the controller still runs. Controllers have a timeout of their own for this. In the example robot it is 0.25 s. |
+| A joint should change from speed to position control | One switch must release the old interface and claim the new one. |
+
+## Platform differences
+
+The plugin supports ROS 2 Jazzy and Lyrical and uses only what both offer. It works the same with a real board and with the [virtual device](/drivelink_v2/handbook/host/using-the-virtual-device/), since both sit behind the agent.
+
+## Decisions
+
+- [imu_i2c/D-31](/drivelink_v2/handbook/decisions/#imu_i2c-D-31): how the plugin treats an IMU without orientation.
+
+## Related pages
+
+- [Safety model](/drivelink_v2/handbook/safety/safety-model/)
+- In the Guide: [Example robot](/drivelink_v2/ros/example/), [Recover from a fault](/drivelink_v2/ros/recover/) and the [ROS 2 reference](/drivelink_v2/reference/ros/)
