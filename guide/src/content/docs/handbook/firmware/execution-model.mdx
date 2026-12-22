@@ -1,0 +1,163 @@
+---
+title: Tasks and the loop tick
+description: Which tasks run on a DriveLink device, what wakes them, and what a control loop does in one tick.
+kind: subsystem
+sources:
+  - firmware/components/core/src/loop.cpp
+  - firmware/components/core/src/safety.cpp
+  - firmware/components/core/backend/freertos/src/core_link.cpp
+  - firmware/components/core_os/include/core_os/periodic_task.hpp
+  - firmware/platforms/esp_idf/core_os/src/periodic_task_idf.cpp
+  - firmware/platforms/esp_idf/uart_comm/Kconfig
+  - firmware/components/core/Kconfig
+  - firmware/components/diag/Kconfig
+  - firmware/platforms/stm32/core_os/include/stm32_core_os/priorities.hpp
+  - firmware/platforms/stm32/core_os/src/periodic_task_stm32.cpp
+  - firmware/platforms/stm32/core_os/src/watchdog.cpp
+  - firmware/targets/esp32s3/sdkconfig.defaults
+  - firmware/targets/stm32h723/app/main.cpp
+  - hwcaps/defs/boards
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+The firmware is a set of FreeRTOS tasks. Each control loop is one task that wakes at a fixed rate and runs its modules in order. Everything slower, such as answering a host or writing flash, happens in other tasks, so a loop never waits for it.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: The tasks of a device and what passes between them
+  accDescr: The receive task takes frames from the host link. It hands configuration commands to the configuration task and command values to the loops. The configuration task hands changes to the loops. The loops hand samples to the configuration task, which sends them through the transmit task. The loops and the configuration task hand reports to the diagnostics task, which also sends through the transmit task.
+  host[Host] --> rx[Link receive]
+  rx -->|requests| config[Configuration task]
+  rx -->|command values| loops[Control loops]
+  config -->|changes| loops
+  loops -->|samples| config
+  loops -->|reports| diag[Diagnostics]
+  config --> tx[Link transmit]
+  diag --> tx
+  tx --> host
+```
+
+A **task** is a thread of the operating system with its own stack. A task with a higher priority runs first, and it interrupts a lower one as soon as it has work. The [configuration task](/drivelink_v2/handbook/firmware/configuration-changes/) handles every request from a host, one at a time.
+
+## How it works
+
+### Tasks on the ESP32-S3
+
+The ESP32-S3 has two processor cores at 240 MHz. "Any" means the scheduler picks the core.
+
+| Task | Priority | Core | Stack | Wakes |
+| --- | --- | --- | --- | --- |
+| Loops (`core_loop_…`) | the loop's `priority` | the loop's `core` | the loop's `stack_bytes` | a timer, at the loop's rate |
+| `uart_rx`, `uart_tx` | 5 | any | 4096 B each | data to receive or send |
+| `core_cfg`, the configuration task | 5 | 0 | 6144 B | every 1 ms |
+| `diag`, diagnostics | 4 | any | 4096 B | a report, or every `diag.poll_ms` |
+| `main` | set by ESP-IDF | set by ESP-IDF | 5632 B | starts the device, then every 1 s |
+| `esp_timer` | set by ESP-IDF | set by ESP-IDF | set by ESP-IDF | a timer that is due |
+
+`esp_timer` belongs to ESP-IDF. DriveLink uses it to wake the loops and to run the safety monitor described below.
+
+### Tasks on the STM32H723
+
+The STM32H723 has one core at 480 MHz, so priority alone decides what runs. Loop priorities 1 to 20 are used as they are, and the fixed tasks sit above or below them.
+
+| Task | Priority | Stack | Wakes |
+| --- | --- | --- | --- |
+| `watchdog` | 31 | 3072 B | every 100 ms |
+| `timer_service` | 30 | 3072 B | a timer callback that is due |
+| `usb_cdc`, only when USB is the host link | 26 | 3072 B | USB activity |
+| `link_rx`, `link_tx` | 25 | 3072 B each | data to receive or send |
+| Loops (`core_loop_…`) | 1–20, the loop's `priority` | the loop's `stack_bytes` | a hardware timer, at the loop's rate |
+| `core_cfg`, the configuration task | 4 | 6144 B | every 1 ms |
+| `diag`, diagnostics | 3 | 4096 B | a report, or every `diag.poll_ms` |
+| `h723_main` | 2 | 4608 B | every 10 ms, for the LED and the key |
+
+A loop with a priority below 4 runs after the configuration task on this chip. Keep that in mind when you lower a loop's priority.
+
+### One tick
+
+A **tick** is one run of a loop. Both boards come with two loops: `control` at 1000 Hz and `sensor` at 100 Hz.
+
+```mermaid
+flowchart TB
+  accTitle: What a loop does in one tick
+  accDescr: The loop first records its heartbeat. If it is paused, the tick ends there. Otherwise it handles a change of the arm state, applies a waiting settings change, handles a waiting action, takes in command values and values from other loops, runs its modules in order, publishes samples and values for other loops, and updates its statistics.
+  wake([Timer wakes the loop]) --> beat[Record the heartbeat]
+  beat --> paused{Paused?}
+  paused -->|yes| done([Wait for the timer])
+  paused -->|no| arm[Handle a change of the arm state]
+  arm --> batch[Apply a waiting settings change]
+  batch --> action[Handle a waiting action]
+  action --> inputs[Take in commands and other loops' values]
+  inputs --> modules[Run the modules in order]
+  modules --> outputs[Publish samples and values]
+  outputs --> stats[Update the statistics]
+  stats --> done
+```
+
+The order matters in three places:
+
+- **Arm state first.** When the device arms or disarms, the loop resets its inputs and tells each module before any module runs. A module never sees a command from before that change.
+- **Changes before modules.** All settings of one change are applied together, so no module runs with half of them.
+- **Samples last.** Every value in a sample comes from the same tick.
+
+Which module runs first is worked out from how they are wired: see [Modules and loops](/drivelink_v2/handbook/firmware/modules-and-loops/).
+
+### Late ticks
+
+If a tick takes too long, the next one starts late. The loop doesn't run extra ticks to catch up. It runs once and tells its modules how much time passed: the number of periods since the last tick, times the period.
+
+Each missed period counts as an **overrun** in the loop's statistics. A tick whose own run time is longer than the period also counts as `core.LoopOverBudget`.
+
+### Who watches the loops
+
+Three watchers run outside the loops:
+
+- **The safety monitor** runs every 10 ms on both platforms. While the device is armed, it checks that every loop's heartbeat moves and that commands keep arriving. A loop counts as stalled after three of its periods plus 5 ms.
+- **The ESP32-S3's task watchdog** covers loops marked `realtime`. If such a loop never finishes its tick, the watchdog resets the chip.
+- **The STM32H723's watchdog task** covers every loop, the link and USB tasks, the timer service (which runs the safety monitor) and the main task. It feeds the hardware watchdog only while all of them make progress. A loop has the longer of 1 s and four of its periods. The configuration task isn't covered, because erasing flash during a save can take longer than that.
+
+When the STM32H723's watchdog task stops feeding, the chip resets, and the name of the stuck task is reported after the restart.
+
+## Configuration
+
+Each loop has its own copy of these settings:
+
+<SettingsTable groups={['loop']} />
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| A tick runs longer than its period | Skips the missed ticks, counts them and reports `core.LoopOverBudget`. |
+| A loop stops while the device is armed | The safety monitor disarms the device and reports `core.LoopStalled`. |
+| A realtime loop never returns (ESP32-S3) | The task watchdog resets the chip. |
+| Any watched task stops (STM32H723) | The hardware watchdog resets the chip. |
+| A loop's task can't be started | The loop and its modules don't run, and the device can't be armed. |
+| A loop asks for core 1 on a chip with one core | The change is refused. |
+
+## Platform differences
+
+| | ESP32-S3 | STM32H723 | Virtual device |
+| --- | --- | --- | --- |
+| A loop is | a FreeRTOS task | a FreeRTOS task | a thread of the computer |
+| Loop timing comes from | ESP-IDF's microsecond timer | hardware timer TIM5 | the computer's clock |
+| `priority`, `core`, `stack_bytes` | used | `core` must be 0 or any | stored, with no effect |
+| Hardware watchdog | realtime loops | every watched task | none |
+
+FreeRTOS itself counts time in steps of 10 ms on both chips. Loops don't use that count: a finer timer wakes them, which is how a loop can run at 1000 Hz.
+
+## Decisions
+
+- [multi_controller/D-44](/drivelink_v2/handbook/decisions/#multi_controller-D-44): the same 10 ms FreeRTOS tick on both chips.
+- [multi_controller/D-45](/drivelink_v2/handbook/decisions/#multi_controller-D-45): one task feeds the STM32H723's hardware watchdog.
+- [multi_controller/D-111](/drivelink_v2/handbook/decisions/#multi_controller-D-111): which tasks that watchdog covers.
+- [multi_controller/D-119](/drivelink_v2/handbook/decisions/#multi_controller-D-119): the STM32H723's priorities.
+
+## Related pages
+
+- [Modules and loops](/drivelink_v2/handbook/firmware/modules-and-loops/)
+- [How tasks share data](/drivelink_v2/handbook/firmware/concurrency/)
+- [Limits and measurements](/drivelink_v2/handbook/firmware/performance/)
