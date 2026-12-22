@@ -188,7 +188,7 @@ The boot line ends with the bootloader's handoff:
 |---|---|---|---|
 | Link (`aux_link`) | 6 KiB | 25 (below USB and the timer service) | 1 kHz poll |
 | Stats (`aux_stats`) | 4 KiB | 2 | 5 s |
-| Console | 3 KiB | 2 | 250 ms |
+| Console | 4 KiB | 2 | 250 ms |
 
 ## The images
 

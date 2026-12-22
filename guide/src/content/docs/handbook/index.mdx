@@ -1,0 +1,38 @@
+---
+title: Engineering Handbook
+description: How DriveLink works inside, for people who extend, port, debug or integrate it.
+kind: overview
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+This handbook explains how DriveLink works: its architecture, its configuration, how its parts behave and why they were built that way. It is for people who extend, port, debug or integrate DriveLink. You don't need to read the code to follow it.
+
+To set up a board, wire a motor or install the packages, use the [Guide](/drivelink_v2/start/) instead.
+
+<Aside type="note" title="The handbook is being written">
+  It has its structure, its generated references and a first set of pages. The pages on architecture, communication, safety, host software and testing are still to come.
+</Aside>
+
+## Start here
+
+<CardGrid>
+  <LinkCard title="How to read the handbook" description="What each kind of page gives you, and how pages show their sources." href="/drivelink_v2/handbook/how-to-read/" />
+  <LinkCard title="Glossary" description="The terms the handbook uses." href="/drivelink_v2/handbook/glossary/" />
+</CardGrid>
+
+## Understand a part
+
+<CardGrid>
+  <LinkCard title="Saved configuration" description="How the device keeps its layout, settings and name across a reboot." href="/drivelink_v2/handbook/firmware/saved-configuration/" />
+  <LinkCard title="How a SAVE survives power loss" description="What happens when power fails halfway through a save." href="/drivelink_v2/handbook/firmware/save-and-power-loss/" />
+</CardGrid>
+
+## Look something up
+
+<CardGrid>
+  <LinkCard title="Settings reference" description="Every device setting and build option." href="/drivelink_v2/handbook/configuration/settings/" />
+  <LinkCard title="Platform comparison" description="The ESP32-S3, the STM32H723 and the virtual device side by side." href="/drivelink_v2/handbook/platforms/comparison/" />
+  <LinkCard title="Decision index" description="Every recorded design decision and its status." href="/drivelink_v2/handbook/decisions/" />
+  <LinkCard title="Work in progress" description="What is being built now and what is planned." href="/drivelink_v2/handbook/work-in-progress/" />
+</CardGrid>

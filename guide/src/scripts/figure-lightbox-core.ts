@@ -166,9 +166,28 @@ export function prefixSvgIds(svgRoot: Element, prefix = 'dl-lb-'): Map<string, s
         }
       }
     }
+
+    // A Mermaid SVG scopes its own <style> by its ID and names its title and description.
+    if (el.tagName.toLowerCase() === 'style' && el.textContent) {
+      el.textContent = rewriteCssIds(el.textContent, idMap);
+    }
+    for (const attr of ['aria-labelledby', 'aria-describedby']) {
+      const current = el.getAttribute(attr);
+      if (current) {
+        el.setAttribute(attr, current.split(/\s+/).map((id) => idMap.get(id) ?? id).join(' '));
+      }
+    }
   }
 
   return idMap;
+}
+
+/** Rewrite the `#id` selectors and `url(#id)` references of a style sheet; colours stay. */
+export function rewriteCssIds(css: string, idMap: Map<string, string>): string {
+  return css.replace(/#([A-Za-z_][\w-]*)/g, (whole, id: string) => {
+    const next = idMap.get(id);
+    return next ? `#${next}` : whole;
+  });
 }
 
 /**
