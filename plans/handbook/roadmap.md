@@ -304,6 +304,8 @@ carries the rule.
 
 **Gate:** `docs`.
 
+**Plan:** [phase-e6d.md](phase-e6d.md).
+
 **Notes from earlier phases:**
 - From E1 (#337): `host/test/` has no README (the `bench/` and `hil/`
   READMEs exist below it).
