@@ -1,0 +1,67 @@
+---
+title: DriveLink at a glance
+description: What DriveLink is, what connects to a device and what each part is responsible for.
+kind: overview
+sources:
+  - docs/architecture.md
+  - README.md
+  - firmware/README.md
+  - host/README.md
+  - docs/protocol/agent.md
+  - host/vdev/README.md
+---
+
+import SystemContextDiagram from '../../../../components/diagrams/SystemContextDiagram.astro';
+
+DriveLink is a motion stack for robots: firmware that runs motor control on a microcontroller, and programs on a computer that set it up, command it and watch it. The microcontroller board is called the [device](/drivelink_v2/handbook/glossary/#overview), and everything that talks to it is the host. The device describes itself, so the host programs can work with parts they have never seen before.
+
+<SystemContextDiagram />
+
+## The device
+
+The device is an ESP32-S3 or an STM32H723. It reads encoders and IMUs, runs the control loops and drives motors and servos. All of that happens on the device itself: a host sends targets, such as a wheel speed, and never takes part in a loop.
+
+What a device does is set by its **layout**: a list of modules, each running in one loop. A module is one motor output, one encoder, one controller and so on. You change the layout from the host and save it on the device, without building firmware. After a restart the device builds itself again from the saved layout.
+
+The device also decides when it is safe to move. Motor outputs stay off until a host arms the device, and the device switches them off by itself when commands stop arriving, a loop stalls or a part reports a serious fault. A servo can be set to hold a park position in those cases instead.
+
+## The host
+
+| Part | What it is for |
+| --- | --- |
+| Desktop app | Setting up a device, watching it live, tuning and updating it, with a window to click in |
+| CLI (`drivelink-cli`) | Device operations from a terminal or a script |
+| Agent (`drivelink-agent`) | A Linux service that owns the serial link of one or more devices and shares it over the network |
+| ROS 2 hardware plugin | Makes a device's modules available to ROS 2 controllers as joints and sensors |
+| Virtual device (`drivelink-vdev`) | The real firmware core with simulated hardware, running as a program on a PC |
+
+All of them use one C++ library, `libdrivelink`, so they treat a device in the same way.
+
+## Ways to connect
+
+**Directly.** The desktop app or the CLI opens the serial port itself. This is the usual way at the bench. A serial port has one owner, so only one program can use the device at a time.
+
+**Through the agent.** On a robot the agent owns the serial port, and programs connect to the agent over TCP. Several can watch the same device at once. Only one of them can move it: the one that holds the **lease**. DISARM is the exception, because anyone connected may stop the device.
+
+**From ROS 2.** The hardware plugin always goes through the agent. If ROS 2 restarts, the agent stays connected to the device, and an operator's app can stay connected too.
+
+**To a virtual device.** The virtual device answers like a real one, usually over TCP. It is how host programs are tested without a board, and a safe way to try something first.
+
+## More outputs with an aux controller
+
+A device has a limited number of pins and peripherals. A second microcontroller, the **aux controller**, can add motors, servos and encoders. It is an ESP32-S3 or an STM32F411, connected to the device by SPI or I2C.
+
+The host never talks to an aux controller itself. It sees more modules on the device, and the device passes the commands on.
+
+## What makes it work together
+
+- **The device describes itself.** When a host connects, it asks the device for its module types and what each one offers: settings, live values, commands and actions. A new module type therefore needs no new host program.
+- **One firmware core.** Both device platforms and the virtual device run the same core code. What you learn about one applies to the others, apart from the [differences in hardware](/drivelink_v2/handbook/platforms/comparison/).
+- **One version.** Firmware and host programs are released together. Each program checks the device's protocol version when it connects and refuses a different one.
+
+## Where to go next
+
+- [Architecture](/drivelink_v2/handbook/overview/architecture/): the parts inside the device and the host.
+- [How a command travels](/drivelink_v2/handbook/overview/command-path/): one wheel speed from a program to the motor.
+- [Repository map](/drivelink_v2/handbook/overview/repository-map/): where each part's code is.
+- In the Guide: [Start here](/drivelink_v2/start/) to install DriveLink and spin a motor.
