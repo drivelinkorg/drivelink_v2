@@ -370,6 +370,72 @@ class DecisionTest(AgentDocsTest):
         self.assertOnly([])
 
 
+class CompareTest(AgentDocsTest):
+    """`compare`: what a cleanup lost (plans/handbook/phase-e6a.md, step 1)."""
+
+    def commit(self):
+        self.tree.git('-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false',
+                      'commit', '-q', '--no-verify', '-m', 'base')
+
+    def compare(self, *paths, rev='HEAD'):
+        return agent_docs.compare(self.tree.root, CONFIG, rev, paths)
+
+    def test_words_are_counted_per_file_and_in_total(self):
+        self.tree.write('docs/a.md', 'one two three\n')
+        self.tree.write('docs/b.md', 'one\n')
+        self.commit()
+        self.tree.write('docs/a.md', 'one two\n')
+        self.assertEqual(self.compare('docs/a.md', 'docs/b.md'), [
+            ' before     now  file', '      3       2  docs/a.md', '      1       1  docs/b.md',
+            '      4       3  total'])
+
+    def test_lost_tokens_are_listed_by_kind(self):
+        self.tree.write('docs/x.md', '# X\n')
+        self.tree.write('docs/a.md', f'Waits 5 ms, then `stop()` twice (alpha/{ident(3)}), see [x](x.md#x).\n')
+        self.commit()
+        self.tree.write('docs/a.md', 'Waits 5 s, then stops twice.\n')
+        self.assertEqual(self.compare('docs/a.md')[-5:], [
+            'docs/a.md', '  number: 5 ms', '  identifier: stop', f'  decision: alpha/{ident(3)}',
+            '  link: docs/x.md#x'])
+
+    def test_rewrapped_and_reordered_text_loses_nothing(self):
+        self.tree.write('docs/a.md', 'Waits 5 ms. Calls `a_b(c_d)` within 0x30, 1.5 kHz and 20 %.\n')
+        self.commit()
+        self.tree.write('docs/a.md', '- 20 % and 0x30\n- `c_d`, `a_b`\n- 1.5\n  kHz, 5\n  ms\n')
+        self.assertEqual(len(self.compare('docs/a.md')), 3)
+
+    def test_a_token_moved_to_another_file_names_it(self):
+        self.tree.write('docs/a.md', 'Call `stop_all`.\n')
+        self.tree.write('docs/b.md', 'Text.\n')
+        self.commit()
+        self.tree.write('docs/a.md', 'Text.\n')
+        self.tree.write('docs/b.md', '```c\nstop_all();\n```\n')
+        self.assertEqual(self.compare('docs')[-1], '  identifier: stop_all  (now in docs/b.md)')
+
+    def test_digits_in_links_names_and_decision_ids_are_no_numbers(self):
+        self.tree.write('docs/x.md', '# X\n')
+        self.tree.write('docs/a.md', f'The ESP32-S3 [page](x.md "v 77") of alpha/{ident(12)}.\n')
+        self.commit()
+        self.tree.write('docs/a.md', 'Text.\n')
+        self.assertFalse([line for line in self.compare('docs/a.md') if 'number' in line])
+
+    def test_new_and_removed_files_are_compared(self):
+        self.tree.write('docs/old.md', 'Call `gone_call`.\n')
+        self.commit()
+        self.tree.git('rm', '-q', '-f', 'docs/old.md')
+        self.tree.write('docs/new.md', 'one\n')
+        report = self.compare('docs/old.md', 'docs/new.md')
+        self.assertEqual(report[1:3], ['      0       1  docs/new.md', '      2       0  docs/old.md'])
+        self.assertEqual(report[-1], '  identifier: gone_call')
+
+    def test_an_unknown_revision_or_path_is_refused(self):
+        self.commit()
+        with self.assertRaisesRegex(ValueError, 'unknown revision nope'):
+            self.compare(rev='nope')
+        with self.assertRaisesRegex(ValueError, 'no agent doc under missing'):
+            self.compare('missing')
+
+
 class RepoTest(unittest.TestCase):
     def test_the_repository_passes(self):
         """The real tree: the check CI runs (tools/agent_docs.py check)."""

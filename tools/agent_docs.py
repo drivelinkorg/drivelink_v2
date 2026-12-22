@@ -31,6 +31,12 @@ not link-checked. Files come from
 
 Usage:
   python tools/agent_docs.py check     report every problem; exit 1 if any
+  python tools/agent_docs.py compare <rev> [path ...]
+      what the agent docs under the paths (default: all) lost since <rev>:
+      words per file before and now, and the numbers (with their unit), code
+      identifiers, decision IDs and link targets a file no longer has, with
+      the file that has them now. For documentation cleanups, whose PR
+      explains each loss (handbook/D-48); it judges nothing and exits 0.
 
 Needs PyYAML.
 """
@@ -39,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import posixpath
 import re
 import subprocess
 import sys
@@ -67,6 +74,13 @@ BARE_ID = re.compile(r'(?<![A-Za-z0-9_-])D-\d+[a-z]?\b')
 LINE_ANCHOR = re.compile(r'^L\d+(-L\d+)?$')
 SCHEME = re.compile(r'^[a-zA-Z][a-zA-Z0-9+.-]*:')
 MAIN_LINK = re.compile(re.escape(REPO_URL) + r'(?:blob|tree)/main/([^?#]*)(?:#(.*))?$')
+
+
+# What `compare` looks for: a number with its unit, and the words of code spans and fences.
+UNIT = r'(?:%|°C|°F|µs|us|ms|s|min|Hz|kHz|MHz|B|KB|KiB|MB|MiB|bits?|bytes?|ticks?|words?|V|mA|rad/s|rad|µT|LSB)'
+NUMBER = re.compile(r'(?<![\w.])(?:0x[0-9A-Fa-f]+|\d+(?:[.,]\d+)*)(?:\s*' + UNIT + r'(?![\w/]))?(?!\w)')
+CODE_WORD = re.compile(r'[A-Za-z_]\w+')
+KINDS = ('numbers', 'identifiers', 'decisions', 'links')
 
 
 @dataclass(frozen=True)
@@ -418,14 +432,102 @@ class Checker:
         return self.problems
 
 
+# --- Comparing with a revision (handbook/D-48) --------------------------------
+
+def tokens(path: str, text: str) -> dict:
+    """{kind: set} of what a cleanup must not lose from a Markdown file unnoticed."""
+    import decisions
+    found = {kind: set() for kind in KINDS}
+    for _, target in links(text):
+        if SCHEME.match(target):
+            found['links'].add(target)
+            continue
+        name, _, anchor = unquote(target).partition('#')
+        # A link to the file's own heading survives as long as the heading does.
+        if name:
+            where = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
+            found['links'].add(f'{where}#{anchor}' if anchor else where)
+    outside = {number for number, _ in lines_outside_fences(text)}
+    fenced = '\n'.join(line for number, line in enumerate(text.splitlines(), 1) if number not in outside)
+    prose = '\n'.join(line for _, line in lines_outside_fences(text))
+    # Link targets and decision IDs hold digits that are no facts of the text.
+    prose = COMMENT.sub(' ', prose)
+    prose = re.sub(r'\]\(\s*(?:<[^>]*>|[^\s)]+)[^)]*\)', '] ', prose)
+    found['decisions'].update(m.group(0) for m in decisions.QUALIFIED.finditer(prose))
+    prose = decisions.QUALIFIED.sub(' ', prose)
+    code = [m.group(0) for m in INLINE_CODE.finditer(prose)] + [fenced]
+    found['identifiers'].update(word for span in code for word in CODE_WORD.findall(span))
+    found['numbers'].update(re.sub(r'\s+', ' ', m.group(0)) for m in NUMBER.finditer(prose + '\n' + fenced))
+    return found
+
+
+def compare(root: Path, config: dict, rev: str, paths=()) -> list:
+    """The lines of the `compare` report. Raises ValueError for a revision or path that names nothing."""
+    repo = Repo.load(root)
+    listed = subprocess.run(['git', '-C', str(root), 'ls-tree', '-r', '-z', '--full-tree', rev],
+                            capture_output=True)
+    if listed.returncode:
+        raise ValueError(f'unknown revision {rev}')
+    modes = {}
+    for entry in listed.stdout.decode('utf-8', 'surrogateescape').split('\0'):
+        if entry:
+            meta, path = entry.split('\t', 1)
+            modes[path] = meta.split()[0]
+    before, now = agent_docs(Repo(root, modes), config), agent_docs(repo, config)
+    wanted = [path.replace('\\', '/').rstrip('/') for path in paths]
+    selected = sorted(doc for doc in {*before, *now}
+                      if not wanted or any(doc == path or doc.startswith(path + '/') for path in wanted))
+    if not selected:
+        raise ValueError('no agent doc under ' + ', '.join(paths))
+    old = {doc: Repo._git(root, 'show', f'{rev}:{doc}').decode('utf-8') for doc in selected if doc in before}
+    new = {doc: repo.text(doc) for doc in now}
+    has = {doc: tokens(doc, text) for doc, text in new.items()}
+
+    lines = [f'{"before":>7} {"now":>7}  file']
+    totals = [0, 0]
+    for doc in selected:
+        counts = [len(text.get(doc, '').split()) for text in (old, new)]
+        totals = [total + count for total, count in zip(totals, counts)]
+        lines.append(f'{counts[0]:>7} {counts[1]:>7}  {doc}')
+    lines.append(f'{totals[0]:>7} {totals[1]:>7}  total')
+    for doc in selected:
+        if doc not in old:
+            continue
+        was, left = tokens(doc, old[doc]), has.get(doc, {kind: set() for kind in KINDS})
+        lost = {kind: sorted(was[kind] - left[kind]) for kind in KINDS}
+        if not any(lost.values()):
+            continue
+        lines += ['', doc]
+        for kind in KINDS:
+            for token in lost[kind]:
+                # A number means nothing without its text, so no other file is named for one.
+                elsewhere = [] if kind == 'numbers' else \
+                    [other for other in selected if other != doc and token in has.get(other, {}).get(kind, ())]
+                lines.append(f'  {kind[:-1]}: {token}' + (f'  (now in {elsewhere[0]})' if elsewhere else ''))
+    return lines
+
+
 def check(root: Path = ROOT) -> list:
     return Checker(Repo.load(root), load_config(root)).run()
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('command', choices=['check'])
-    parser.parse_args(argv)
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('check', help='report every problem; exit 1 if any')
+    comparing = commands.add_parser('compare', help='what the agent docs lost since a revision')
+    comparing.add_argument('rev', help='the revision to compare with')
+    comparing.add_argument('paths', nargs='*', metavar='path', help='files or folders (default: every agent doc)')
+    args = parser.parse_args(argv)
+    if args.command == 'compare':
+        try:
+            report = compare(ROOT, load_config(ROOT), args.rev, args.paths)
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 2
+        sys.stdout.reconfigure(encoding='utf-8')
+        print('\n'.join(report))
+        return 0
     problems = check()
     for problem in problems:
         print(problem)
