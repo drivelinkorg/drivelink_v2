@@ -299,5 +299,4 @@ over all of them.
 - [plans/imu_i2c/](../plans/imu_i2c/): MPU6050 and the `imu.i2c` type.
 - [plans/handbook/](../plans/handbook/): the Engineering Handbook and the
   agent-doc checks.
-- [plans/aux_controller/](../plans/aux_controller/): aux controller
-  (paused until the F411).
+- [plans/aux_controller/](../plans/aux_controller/): aux controller.
