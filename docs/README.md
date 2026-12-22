@@ -266,10 +266,15 @@ over all of them.
 ## Tools and packaging
 
 - [tools/dup/README.md](../tools/dup/README.md): the duplication gate.
+- [tools/gen/README.md](../tools/gen/README.md): the protocol generator.
 - [tools/genlib/README.md](../tools/genlib/README.md): shared generator
   code.
 - [tools/handbook/README.md](../tools/handbook/README.md): settings and
   platform generation and source ownership.
+- [tools/hwcaps/README.md](../tools/hwcaps/README.md): the hardware
+  capability generator.
+- [tools/validation/README.md](../tools/validation/README.md): the code
+  behind `tools/validate.py`.
 - [packaging/apt/README.md](../packaging/apt/README.md): the apt
   repository.
 - [vendor/README.md](../vendor/README.md): vendored third-party sources.
