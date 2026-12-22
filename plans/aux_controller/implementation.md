@@ -320,7 +320,8 @@ Split on 2026-12-22 into 10b1 and 10b2 (D-34).
 - **Scope:** DriveLink-driven recovery of an aux through the STM32 ROM
   bootloader, over **SPI (AN4286) and I2C (AN4221)**: holding every other aux
   on the bus in reset through its NRST, BOOT0 on the bus, pulsing the target's
-  NRST, the ROM protocol per bus type, writing the aux bootloader and app,
+  NRST, the ROM protocol per bus type, writing the aux bootloader (the app
+  follows with the normal update, D-45),
   lowering BOOT0 and pulsing the target's NRST again so it boots its own
   firmware, releasing everyone. A recovery operation in the Phase 10 core
   family, without another version bump (a user decision: nothing ships
@@ -329,7 +330,9 @@ Split on 2026-12-22 into 10b1 and 10b2 (D-34).
 - **Depends on:** 10b1.
 - **Gate:** as Phase 10b1; recovering an F411 aux with an erased bootloader
   from the host on the bench over SPI and over I2C, with a second aux on the
-  I2C bus held in reset. These bench checks can't be deferred.
+  I2C bus held in reset. These bench checks can't be deferred, except the
+  wired BOOT0 line (D-48).
+- **Plan:** [phase-11.md](phase-11.md).
 - **Notes from earlier phases:** Phase 10's notes (S3 USB flashing, the
   app version in IDF builds) apply here too.
   - From 9d (2026-12-20, AN2606 Rev 71 Table 84): the F411's ROM
@@ -381,6 +384,9 @@ Split on 2026-12-22 into 10b1 and 10b2 (D-34).
     captured mid-reply cut on the shared bus with the S3 and the F411
     (9d's bench shows the partial read only by reset holds and an SDA tap,
     D-22) were deferred here from 9d's bench.
+  - From Phase 11 planning (2026-12-22, D-48): a ROM recovery over SPI and
+    over I2C with the main's `boot0` pin wired to the F411's BOOT0 was
+    deferred here from Phase 11's bench, where the user holds the button.
 
 ### Promote
 

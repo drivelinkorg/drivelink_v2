@@ -44,6 +44,6 @@ and importance ratings (1–10) of the agent workflow; rows merged before
 | 10a | F411 aux bootloader, layout and aux link v4 update messages ([plan](phase-10a.md)) | 9d | 8 | 9 | merged | [#352](https://github.com/drivelinkorg/drivelink_v2/pull/352), [#338](https://github.com/drivelinkorg/drivelink_v2/pull/338) |
 | 10b1 | Aux updates from the host: core v15 family, in-loop update driver, library, CLI, vdev ([plan](phase-10b1.md)) | 10a | 8 | 9 | in progress | |
 | 10b2 | Aux updates in the GUI | 10b1 | 4 | 6 | planned | |
-| 11 | ROM recovery | 10b1 | 7 | 7 | planned | |
+| 11 | ROM recovery ([plan](phase-11.md)) | 10b1 | 8 | 7 | in progress | |
 | 12 | Three-microcontroller HIL and powered closed-loop acceptance | 11, hil_automation:E | 7 | 8 | paused (no RP2350 fixture yet) | |
 | Promote | `aux_controller` → `main`, early, after Phase 8 | | | | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |
