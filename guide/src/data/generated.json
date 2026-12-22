@@ -18798,7 +18798,8 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
-            "aux_controller/targets/stm32f411/README.md"
+            "aux_controller/targets/stm32f411/README.md",
+            "firmware/components/mod_aux_link/README.md"
           ]
         },
         {
@@ -19459,7 +19460,10 @@
           "text": "`/guide` keeps both the Guide and the Handbook current, in one session with one marker (`guide/synced.json`). The rule that implementation sessions never edit hand-written guide content extends to handbook pages. Chosen over a separate `/handbook` skill with its own marker and over updating handbook pages in implementation PRs.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": []
+          "cited_by": [
+            ".claude/skills/guide/SKILL.md",
+            "docs/agent-workflow.md"
+          ]
         },
         {
           "id": "handbook/D-10",
@@ -19740,6 +19744,112 @@
             "tools/decisions.py",
             "tools/guide.py"
           ]
+        },
+        {
+          "id": "handbook/D-37",
+          "date": "2026-12-21",
+          "area": "Renderer",
+          "text": "Mermaid renders at build time with `rehype-mermaid`'s `inline-svg` strategy (the official Mermaid in Playwright's Chromium). Light and dark themes come from rendering with placeholder colours under `theme: 'base'` and replacing them with `var(--dg-*)` (E5); E4 adds the dependency, the plugin with the default theme and a test that proves the swap. Chosen over the browser-free `beautiful-mermaid` (six diagram types, no documented accessibility output) and over `mermaid-cli`. Refines D-7.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/actions/guide-browser/action.yml",
+            ".github/workflows/ci.yml",
+            ".github/workflows/docs.yml",
+            "docs/development.md",
+            "guide/astro.config.mjs",
+            "guide/tests/mermaid.test.mjs",
+            "tools/dev.py",
+            "tools/setup_linux.sh",
+            "tools/validation/plans.py",
+            "tools/validation/toolchains.py"
+          ]
+        },
+        {
+          "id": "handbook/D-38",
+          "date": "2026-12-21",
+          "area": "Diagram check",
+          "text": "The guide check requires, in the built HTML of pages under `handbook/`, that every `<svg>` (Mermaid output and hand-drawn components) has `role=\"img\"`, a title and a description; Mermaid fences give them with `accTitle` and `accDescr`. The Guide's pages are not checked. Chosen over the whole site and over checking only the Mermaid fences in the sources.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".claude/skills/guide/SKILL.md",
+            "docs/development.md",
+            "guide/tests/mermaid.test.mjs",
+            "tools/guide.py"
+          ]
+        },
+        {
+          "id": "handbook/D-39",
+          "date": "2026-12-21",
+          "area": "Offline zip",
+          "text": "At a `v*` tag, `apt-publish` packs the release guide it builds into `drivelink-docs-<version>.zip` (`drivelink-docs-<version>/drivelink_v2/` with a root redirect and a README, served with `python -m http.server`), uploads it to the release and adds it to `SHA256SUMS`. `docs.yml` uploads the built site on pull requests as the `guide-site` artifact, kept 14 days. Chosen over a new job that builds the release guide before `release`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/ci.yml",
+            ".github/workflows/docs.yml",
+            "docs/development.md",
+            "tools/guide.py"
+          ]
+        },
+        {
+          "id": "handbook/D-40",
+          "date": "2026-12-21",
+          "area": "Front matter",
+          "text": "Every handbook page has `kind:` (overview, explanation, subsystem, reference, decision) and a non-empty `sources:` list of tracked repository paths; only the section landing page may omit `sources:`. The guide check enforces it. Chosen over sources on every page and over optional sources.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".claude/skills/guide/SKILL.md",
+            "docs/development.md",
+            "tools/guide.py"
+          ]
+        },
+        {
+          "id": "handbook/D-41",
+          "date": "2026-12-21",
+          "area": "Rules pointer",
+          "text": "The link from `guide/CLAUDE.md` to the handbook's rules file is added in E5 with the file, not in E4, so no link points to a missing file.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "handbook/D-42",
+          "date": "2026-12-22",
+          "area": "Source links",
+          "text": "The sources box of a handbook page links to `main` in a development build and to the `v<version>` tag in a release build; the guide check already requires every path to exist in the built tree. Chosen over the marker's commit (design §4 before this row), which predates files the pages describe, and over the commit the site is built from.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "handbook/D-43",
+          "date": "2026-12-22",
+          "area": "Sidebar switch",
+          "text": "The Guide and the Handbook get their own sidebars from a small route middleware and a `Sidebar` override in `guide/src/`. Chosen over the `starlight-sidebar-topics` plugin, whose current release needs a newer Starlight and Astro.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "handbook/D-44",
+          "date": "2026-12-22",
+          "area": "Diagram font",
+          "text": "Mermaid diagrams are rendered and shown in Inter, shipped with the site as a Latin variable font (`@fontsource-variable/inter`, OFL-1.1) under its own family name, so the Guide's text and hand-drawn diagrams keep their font. Chosen over Inter for the whole site and over Arial metrics without a font file.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "handbook/D-45",
+          "date": "2026-12-22",
+          "area": "Rules file",
+          "text": "The handbook's rules file stays at `guide/src/content/docs/handbook/CLAUDE.md` with its `AGENTS.md` symlink; the content loader and `tools/guide.py` skip files of those two names, which Starlight would otherwise build as pages. Chosen over a place outside the content folder.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
         }
       ]
     },
@@ -22938,7 +23048,7 @@
           ],
           "difficulty": "5",
           "importance": "7",
-          "state": "in progress",
+          "state": "merged",
           "prs": [
             "https://github.com/drivelinkorg/drivelink_v2/pull/340"
           ]
@@ -22962,10 +23072,12 @@
           "depends": [
             "E3"
           ],
-          "difficulty": "5",
+          "difficulty": "6",
           "importance": "7",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/343"
+          ]
         },
         {
           "id": "E5",
@@ -22976,7 +23088,7 @@
           ],
           "difficulty": "6",
           "importance": "9",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         },
         {

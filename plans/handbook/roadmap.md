@@ -165,6 +165,8 @@ session.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e5.md](phase-e5.md).
+
 **Notes from earlier phases:**
 - E2: `generated.json` has two sections from `tools/decisions.py`, written
   by `tools/guide.py prepare`. `decisions`: one entry per log
