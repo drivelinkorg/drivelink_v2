@@ -85,15 +85,15 @@ void LocalConnection::dropHiddenEdits() {
         return it->state!="sending" && std::ranges::none_of(kept,[&](const QString &node) {return it.key().startsWith(node);});
     });
 }
+void LocalConnection::dropActionOutcomes() {
+    m_actionResults.removeIf([&](const auto &it) {return it.key()!=m_actionRunning;});
+}
 void LocalConnection::selectNode(const QString &key) {
     if(key==m_selected || !m_layoutTree.keys().contains(key)) {return;}
     m_selected=key;
     cancelHardwareAllocation();
     dropHiddenEdits();
-    // So do action outcomes; the one in flight keeps its row.
-    for(auto it=m_actionResults.begin();it!=m_actionResults.end();) {
-        if(it.key()!=m_actionRunning) {it=m_actionResults.erase(it);} else {++it;}
-    }
+    dropActionOutcomes();
     updateParams();syncLive();emit changed();emit liveChanged();
 }
 void LocalConnection::setParamFilter(int filter,const QString &text) {

@@ -688,6 +688,8 @@ private:
     QHash<QString,QSet<QString>> m_changedParams;
     // Drops kept refusals of nodes neither page shows.
     void dropHiddenEdits();
+    // Drops the action outcomes of a node or boot that is gone; the one in flight keeps its row.
+    void dropActionOutcomes();
     // The wiring and source rows of a node ({wiring, sources}), locked by `blocked`.
     std::pair<QVariantList,QVariantList> targetRows(InstanceKey node,const QString &blocked) const;
     void rebuildLayout(bool metadata);
