@@ -25,15 +25,14 @@ The host link is the only way to reach a device, and its rate, pins and transpor
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: The two stored links
-  accDescr: The device stores two link records, the confirmed link and the trial, apart from the layout. A save writes a changed link as the trial. At the next boot the device chooses which one to open. The host reaches the device over it. A confirmation from the host turns the trial into the confirmed link.
+  accDescr: The device stores two link records, the confirmed link and the trial, apart from the layout. A save writes a changed link as the trial. At the next boot the device chooses which one to open. A confirmation that a host sends over the running link stores it as the confirmed link.
   save[SAVE] -->|changed link| trial[(Trial)]
-  trial --> boot{Boot}
+  trial --> boot[Boot chooses one]
   confirmed[(Confirmed link)] --> boot
   boot --> open[Running link]
-  open <--> host[Host]
-  host -->|LINK_CONFIRM| confirmed
+  open -->|LINK_CONFIRM from a host| confirmed
 ```
 
 The device keeps two records, apart from the rest of the configuration. The **confirmed link** is the last one that a host has proved to work. The **trial** is a saved change that nobody has proved yet.

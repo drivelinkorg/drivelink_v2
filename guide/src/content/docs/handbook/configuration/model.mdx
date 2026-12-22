@@ -21,10 +21,10 @@ import SettingsTable from '../../../../components/SettingsTable.astro';
 A DriveLink device keeps its own configuration: which modules it has, how they are wired and what each of them is set to. The programs on the host read that configuration from the device and change it there, so every program sees the same one. Only a few things are decided elsewhere: some when the firmware is built, and some in the host programs themselves.
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: Who owns which settings
   accDescr: There are three owners. The firmware build fixes the build settings, which become part of the image. The device holds the boot settings and the runtime settings and saves both in its flash. Each host program has its own settings on the computer. Host programs read and change the settings of the device over the protocol.
-  build[Firmware build] -->|build settings, in the image| running
+  build[Firmware build] -->|build settings| running
   subgraph device [Device]
     flash[(Saved configuration)] -->|at boot| running[Running firmware]
     running -->|SAVE| flash

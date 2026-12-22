@@ -22,14 +22,14 @@ A configuration can be wrong in many ways: a value out of range, two motors on o
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: Where a configuration is checked
   accDescr: The generator checks the definition files when the software is built. A host program checks a configuration file before it sends anything. The device checks every edit before it accepts it. At boot the device checks the saved layout again. What passes runs.
-  defs[Definition files] --> gen{Generator}
+  defs[Definition files] --> gen[Generator checks the definitions]
   gen -->|ranges and rules| host
-  file[Configuration file] --> host{Host}
-  host -->|edits| edit{Device, at each edit}
-  edit -->|accepted and saved| boot{Device, at boot}
+  file[Configuration file] --> host[Host checks the file]
+  host -->|edits| edit[Device checks each edit]
+  edit -->|accepted and saved| boot[Device checks again at boot]
   boot --> run[Running modules]
 ```
 
