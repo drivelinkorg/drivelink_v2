@@ -10,6 +10,9 @@ sources:
   - docs/protocol/definitions.md
   - docs/protocol/framing.md
   - docs/protocol/agent.md
+  - docs/protocol/time.md
+  - docs/protocol/ota.md
+  - docs/protocol/aux-link.md
   - docs/protocol/diag.md
   - docs/architecture.md
   - hwcaps/README.md
@@ -44,6 +47,38 @@ The words the handbook uses with a meaning of their own, in one or two sentences
 **Virtual device**: `drivelink-vdev`, the firmware's core with simulated hardware, running as a program on a PC.
 
 **Watchdog**: the check that disarms the device when commands stop arriving.
+
+## Communication
+
+**App descriptor**: a small block near the start of a firmware file that says which chip, board and build it is for.
+
+**Bootloader**: on an STM32F411 aux controller, the program that starts first and can replace the application.
+
+**Channel**: on the host link, the message type that one subscription or command group uses. On the aux link, one motor, servo or encoder.
+
+**Clock model**: the host's estimate of how the device's clock relates to its own.
+
+**Cyclic exchange**: the pair of short frames that a device and an aux controller exchange on every tick.
+
+**Descriptor hash**: a checksum over all descriptions of a device. Two devices with the same hash have the same module types.
+
+**Detail**: the reason in a reply, beside its result.
+
+**Epoch**: a number that changes with a list of values or channels, so that a frame made for the old list is recognised.
+
+**Mailbox**: the part of the aux link that carries longer messages in pieces.
+
+**Outcome unknown**: what the host reports when a change got no answer. The device may have carried it out or not.
+
+**Payload**: the part of a frame between its header and its last checksum.
+
+**Request**: a message that the device carries out once and answers.
+
+**Result**: the short answer in a reply, such as `Ok` or `Busy`.
+
+**Round trip**: the time a message and its reply spend on the way, without the time the device needs in between.
+
+**Stream**: frames of one kind that repeat, each with the newest values.
 
 ## Configuration
 
