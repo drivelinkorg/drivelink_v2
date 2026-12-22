@@ -37,6 +37,7 @@ ACTIVE = 2  # diag entry state bit: the condition is active now
 MPU6050_AVAILABLE = (1 << 4) | (1 << 5) | (1 << 7)  # accel, gyro, temperature
 INVALID_ARGUMENT, WRONG_MODEL = 1, 75  # action result and detail
 STANDARD_GRAVITY = 9.80665
+RESET_TRIES = 10  # simulated resets allowed until one is noticed as a stall
 SIM_RATE = 0.1  # vdev's default yaw rate, rad/s (imu_i2c/D-40)
 # Non-default MPU6050 params for the SAVE/reboot readback: (CLI text, value).
 MPU6050_PARAMS = {'mpu6050.gyro_range': ('dps_1000', 2), 'mpu6050.accel_range': ('g_8', 2),
@@ -389,14 +390,22 @@ def sim_faults(cli, bus, instance, stream, scenario, unit, address):
 
     read_failed = (48, instance, READ_FAILED, 'ReadFailed', None)
     # A sensor that lost its setup still answers, with no new samples: a stall.
-    check(f'imu-reset {unit} {address:#x}', (48, instance, STALLED, 'Stalled', None),
-          (48, instance, REINIT, 'Reinit', None))
+    # A reset between a fresh sample and a due readback shows as a mismatch
+    # instead, which reinitializes without Stalled (imu_i2c/D-34). Every reset
+    # must reinitialize and recover; repeat it until one is seen as a stall.
+    stalls = diag_entry(cli, 48, instance, STALLED)['count']
+    for resets in range(1, RESET_TRIES + 1):
+        check(f'imu-reset {unit} {address:#x}', (48, instance, REINIT, 'Reinit', None))
+        if diag_entry(cli, 48, instance, STALLED)['count'] > stalls:
+            break
+    else:
+        raise AssertionError(f'no Stalled in {RESET_TRIES} sensor resets')
     check(f'i2c-fail {unit} {address:#x} nack 3', read_failed, (I2C, bus, TRANSFER_ABORTED, 'TransferAborted', 3))
     check(f'i2c-fail {unit} {address:#x} timeout 3', read_failed, (I2C, bus, TIMEOUTS, 'Timeouts', 3))
     check(f'i2c-hold {unit} on', read_failed, (I2C, bus, BUS_FAULT, 'BusFault', None),
           (I2C, bus, RECOVERIES, 'Recoveries', None))
-    print('PASS simulated faults: a sensor reset (Stalled), failed transfers (TransferAborted, Timeouts) and '
-          'a held bus (BusFault) are reported and clear; samples valid again', flush=True)
+    print(f'PASS simulated faults: a sensor reset (Stalled at reset {resets}), failed transfers '
+          '(TransferAborted, Timeouts) and a held bus (BusFault) are reported and clear; samples valid again', flush=True)
 
 
 def mpu6050_recovery(cli, instance, stream, sim=None):
