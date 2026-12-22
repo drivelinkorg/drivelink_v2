@@ -1,7 +1,8 @@
 #pragma once
 
 /// Aux firmware updates (core family AuxUpdate, docs/protocol/aux-update.md):
-/// what the core's service and the instance that runs the update share.
+/// what the core's service and the instance that runs the update share. A
+/// recovery of the aux's bootloader is a job of another kind.
 ///
 /// The service (`aux_update_service.hpp`) runs on the config caller. The
 /// instance whose aux is updated (`link.aux`) runs the update in its own
@@ -32,6 +33,7 @@ class AuxUpdateJob {
 public:
     using State = drivelink::protocol::defs::AuxUpdateState;
     using Error = drivelink::protocol::defs::AuxUpdateError;
+    using Kind = drivelink::protocol::defs::AuxUpdateKind;
     using Begin = drivelink::protocol::aux_update::Begin;
     using Status = drivelink::protocol::aux_update::Status;
 
@@ -44,9 +46,9 @@ public:
     // ---- The config caller -------------------------------------------------
 
     /// A new job. Only while not active().
-    void reset(const Begin &begin) { assign(begin, State::Entering); }
+    void reset(const Begin &begin, Kind kind = Kind::Update) { assign(kind, begin, State::Entering); }
     /// Forget a job that ended. Only while not active().
-    void clear() { assign({}, State::Idle); }
+    void clear() { assign(Kind::Update, {}, State::Idle); }
 
     bool active() const { return drivelink::protocol::aux_update::isActive(state()); }
     /// Image bytes taken from the host; where the next WRITE starts.
@@ -68,6 +70,7 @@ public:
     // ---- Either side ---------------------------------------------------------
 
     const Begin &begin() const { return m_begin; }
+    Kind kind() const { return m_kind; }
     State state() const { return static_cast<State>(m_state.load(std::memory_order_acquire)); }
     bool finishRequested() const { return m_finish.load(std::memory_order_acquire); }
     bool abortRequested() const { return m_abort.load(std::memory_order_acquire); }
@@ -75,6 +78,7 @@ public:
     Status status() const
     {
         Status s;
+        s.kind = m_kind;
         s.state = state();
         if (s.state == State::Error) { // read after it: fail() may be running
             s.error = static_cast<Error>(m_error.load(std::memory_order_relaxed));
@@ -132,8 +136,9 @@ public:
     std::span<uint8_t> scratch() { return m_scratch; }
 
 private:
-    void assign(const Begin &begin, State state)
+    void assign(Kind kind, const Begin &begin, State state)
     {
+        m_kind = kind;
         m_begin = begin;
         m_accepted.store(0, std::memory_order_relaxed);
         m_consumed.store(0, std::memory_order_relaxed);
@@ -158,6 +163,7 @@ private:
                   core_os::lockFreeAtomic<uint8_t>() && core_os::lockFreeAtomic<bool>());
 
     Begin m_begin; ///< written by reset(), read-only while active
+    Kind m_kind = Kind::Update; ///< the same
     std::atomic<uint8_t> m_state{static_cast<uint8_t>(State::Idle)};
     std::atomic<uint8_t> m_error{0};
     std::atomic<uint8_t> m_hold{0};
@@ -171,13 +177,21 @@ private:
     std::array<uint8_t, kScratchBytes> m_scratch{};
 };
 
+/// Whether an instance can run a job.
+enum class AuxUpdateFit : uint8_t {
+    Ok,
+    Image,  ///< the image isn't for its aux
+    Wiring, ///< a recovery needs BOOT0, and NRST on every aux of the bus (aux_controller/D-47)
+};
+
 /// What an instance that can update its aux offers (config caller).
 class AuxUpdateNode {
 public:
-    /// The image is built for this instance's bus: its transport and clock
-    /// (aux_controller/D-38). The aux's MCU and board are checked in the
-    /// loop, against its HELLO.
-    virtual bool auxImageFits(const drivelink::protocol::aux_update::Target &target) const = 0;
+    /// Can a job of this kind run? The image must be built for this
+    /// instance's bus: its transport and clock (aux_controller/D-38), and for
+    /// a recovery it must be the bootloader of a chip whose ROM bootloader is
+    /// known. The aux's MCU and board are checked in the loop, against its HELLO.
+    virtual AuxUpdateFit auxUpdateFit(AuxUpdateJob::Kind kind, const AuxUpdateJob::Begin &begin) const = 0;
     /// Run `job` in the instance's loop from its next tick on. The job is
     /// active and outlives the instance's loop. Only while disarmed, and only
     /// after the last job ended.

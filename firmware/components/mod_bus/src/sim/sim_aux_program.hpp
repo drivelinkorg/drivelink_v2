@@ -3,7 +3,9 @@
 // The program side of a bus.sim aux: the app's and the bootloader's handlers
 // of the real aux firmware (aux_common, aux_controller/bootloader) over a
 // flash in RAM. The flash outlives the aux's resets, as on a real board. It
-// starts with a small app image of this build's version.
+// starts with a small app image of this build's version, and with a
+// bootloader that is only bytes: erased, the aux doesn't start until a
+// recovery through the simulated ROM bootloader writes one again.
 
 #include <array>
 #include <cstdint>
@@ -15,6 +17,8 @@
 #include "drivelink/aux_common/program_handler.hpp"
 #include "drivelink/protocol/app_descriptor.hpp"
 #include "fw_update/flash.hpp"
+#include "mod_bus/rom_access.hpp"
+#include "sim_stm32_rom.hpp"
 
 namespace mod_bus::sim {
 
@@ -44,6 +48,9 @@ private:
     int m_erase_polls = 0;
 };
 
+/// The chip bus.sim's auxes recover as: the F411.
+inline constexpr RomChip kSimRomChip{.product_id = 0x431, .flash_base = 0x0800'0000, .sectors = 2, .bytes = 32768};
+
 /// Which program the simulated aux runs, and when it resets into the other.
 class SimAuxProgram final : public drivelink::aux_common::BootloaderEntry, public drivelink::aux_bootloader::BootActions {
 public:
@@ -52,6 +59,12 @@ public:
     /// `mcu_kind` and `board_id` are the simulated board's; `image` the name
     /// its images carry.
     SimAuxProgram(uint8_t mcu_kind, uint16_t board_id, std::string_view image, std::string_view version);
+
+    /// NRST was released with BOOT0 high: the ROM bootloader runs.
+    void bootRom(bool spi);
+    SimStm32Rom &rom() { return m_rom; }
+    /// The bootloader's first words are there: the chip starts it.
+    bool hasBootloader();
 
     /// The aux came out of a reset (`power`: its power was cut): the
     /// bootloader checks the image, then starts it or holds.
@@ -72,6 +85,8 @@ private:
     bool vectorValid(uint32_t, uint32_t) const override { return true; } // nothing executes it
 
     drivelink::aux_bootloader::UpdaterConfig m_config;
+    RamFlash m_boot;
+    SimStm32Rom m_rom;
     RamFlash m_app;
     RamFlash m_records;
     drivelink::aux_common::AppProgramHandler m_app_handler;

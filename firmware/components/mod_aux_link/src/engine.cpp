@@ -279,8 +279,37 @@ void AuxLinkEngine::startUpdate(core::AuxUpdateJob &job, hw::ResetLine *reset, i
     restartSession();
 }
 
+void AuxLinkEngine::startRecovery(core::AuxUpdateJob &job, mod_bus::RomAccess &rom, const mod_bus::RomChip &chip,
+                                  hw::ResetLine &reset, int64_t now_us)
+{
+    m_rom.start(job, rom, m_transport == link::Transport::Spi, chip, reset, m_config.node_id, now_us);
+    m_updating = true;
+    restartSession();
+}
+
+void AuxLinkEngine::setHeld(bool held)
+{
+    if (held != m_held) {
+        m_held = held;
+        restartSession();
+    }
+}
+
 void AuxLinkEngine::serviceUpdate(int64_t now_us)
 {
+    if (m_rom.active()) {
+        if (!quiet()) {
+            return; // the link's last exchange has the bus
+        }
+        core::AuxUpdateJob &job = m_rom.job();
+        const RomDriver::Outcome outcome = m_rom.service(now_us, m_period_us);
+        if (outcome == RomDriver::Outcome::Restarted) {
+            m_update.startRecovered(job, now_us);
+        } else if (outcome == RomDriver::Outcome::Ended) {
+            m_updating = false;
+        }
+        return;
+    }
     m_update.tick(now_us, m_period_us);
     if (!m_update.active()) {
         m_updating = false;
@@ -405,8 +434,8 @@ void AuxLinkEngine::poll(int64_t now_us)
 void AuxLinkEngine::startExchange(int64_t now_us)
 {
     m_exchanges_started = true;
-    if (m_cur.valid && !m_cur.polled) {
-        return; // the last exchange is still pending on the bus
+    if (!quiet() || m_held || m_rom.active()) {
+        return; // the last exchange is still pending, or the aux isn't there
     }
 
     Request request;
@@ -1093,7 +1122,10 @@ void AuxLinkEngine::countFrameError(link::FrameError error)
 LinkState AuxLinkEngine::state() const
 {
     if (m_updating) {
-        return m_update.holdingReset() ? LinkState::HeldInReset : LinkState::Updating;
+        return m_update.holdingReset() || m_rom.holdingReset() ? LinkState::HeldInReset : LinkState::Updating;
+    }
+    if (m_held) {
+        return LinkState::HeldInReset;
     }
     switch (m_phase) {
     case Phase::NewSession:

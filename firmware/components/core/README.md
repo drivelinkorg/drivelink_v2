@@ -475,8 +475,8 @@ device.
 - **Two threads.** The configuration caller resets the job, appends bytes and
   requests FINISH or ABORT; the node's loop consumes the bytes and sets the
   state. The handoff is atomics only.
-- **A node** implements `AuxUpdateNode`: `auxImageFits()` checks the image
-  against its bus, and `startAuxUpdate()` hands its loop the job.
+- **A node** implements `AuxUpdateNode`: `auxUpdateFit()` checks the image
+  against its bus (and for a recovery the bus's wiring), and `startAuxUpdate()` hands its loop the job.
 - **ARM** is refused while a job is active, which starts in BEGIN, before the
   loop has seen it.
 

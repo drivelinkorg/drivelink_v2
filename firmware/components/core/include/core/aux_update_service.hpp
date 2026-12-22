@@ -21,6 +21,7 @@ class Core;
 class AuxUpdateService {
 public:
     using Begin = AuxUpdateJob::Begin;
+    using Kind = AuxUpdateJob::Kind;
     using Progress = AuxUpdateJob::Status;
     using WriteAck = drivelink::protocol::aux_update::WriteAck;
 
@@ -30,9 +31,9 @@ public:
     /// them can update its aux (its module type's `shared_ram_bytes` counts it).
     void initialize();
 
-    /// Start updating `begin.node`'s aux. Ok also for the update already
-    /// under way.
-    Status begin(const Begin &begin);
+    /// Start updating `begin.node`'s aux, or recovering its bootloader. Ok
+    /// also for the job already under way.
+    Status begin(Kind kind, const Begin &begin);
     /// The bytes are taken in order. `ack` is set whenever an update has the
     /// buffer, on a refusal too.
     Status write(uint32_t offset, std::span<const uint8_t> bytes, WriteAck &ack);

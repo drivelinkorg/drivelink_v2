@@ -17,7 +17,7 @@ SPI master for aux links. Each node claims one configured CS slot.
 | 0x0005 | `cs1` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
 | 0x0006 | `cs2` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
 | 0x0007 | `cs3` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
-| 0x0008 | `boot0` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | Optional shared BOOT0 output, held low. |
+| 0x0008 | `boot0` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
 | 0x0009 | `spi_mode` | u8 |  | 0 .. 3 | 0 | reboot_required, persist |  |
 | 0x000A | `clock_hz` | u32 | Hz | 1000000 .. 60000000 | 10000000 | reboot_required, persist |  |
 | 0x000B | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The SPI unit serving sclk, mosi and miso, numbered as the board's MCU table names it. |

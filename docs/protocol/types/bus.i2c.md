@@ -13,7 +13,7 @@ I2C master shared by aux links and BNO055 sensors. Each device claims one 7-bit 
 | 0x0001 | `unit` | u8 |  |  | 0xFF (no unit) | reboot_required, persist, hw_unit | The I2C unit serving sda and scl, numbered as the board's MCU table names it. |
 | 0x0002 | `sda` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
 | 0x0003 | `scl` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio |  |
-| 0x0004 | `boot0` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | Optional shared BOOT0 output, held low. |
+| 0x0004 | `boot0` | u8 |  |  | 0xFF (no pin) | reboot_required, persist, gpio | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
 | 0x0005 | `clock_hz` | u32 | Hz | 100000 .. 400000 | 400000 | reboot_required, persist |  |
 | 0x0006 | `timeout_ms` | u16 | ms | 10 .. 20 | 10 | persist | Requested driver wait, rounded up to RTOS ticks with one added tick. |
 

@@ -25,6 +25,7 @@ same loop.
 |---|---|
 | [`engine.hpp`](include/mod_aux_link/engine.hpp), `src/engine.cpp` | `AuxLinkEngine`: the protocol, pure C++ over the [bus API](../mod_bus/README.md). It knows nothing of the core. |
 | [`update_driver.hpp`](include/mod_aux_link/update_driver.hpp), `src/update_driver.cpp` | `UpdateDriver`: the steps of an [update](#updates), pure, run by the engine |
+| [`rom_driver.hpp`](include/mod_aux_link/rom_driver.hpp), `src/rom_driver.cpp` | `RomDriver`: a [recovery](#recovery) through the STM32 ROM bootloader, pure, run by the engine |
 | [`module.hpp`](include/mod_aux_link/module.hpp), `src/module.cpp` | The `link.aux` instance: binds the params and signals, calls the engine in its loop and turns the engine's state and events into diag codes |
 | [`backends.hpp`](include/mod_aux_link/backends.hpp), `src/backends.cpp` | The [aux backends](#the-aux-types) of the shared motor and servo seams |
 | [`types.hpp`](include/mod_aux_link/types.hpp), `src/aux_types.cpp` | The raw-I/O aux types |
@@ -131,6 +132,24 @@ it at the next tick and the state is `updating` until it ends.
   begun, it is left there.
 - The new app's HELLO ends the update; the session then starts as after any
   restart. An update's own resets raise no `AuxReset`.
+
+<a id="recovery"></a>**Recovery.** A job of the kind Recovery writes the aux's
+[bootloader](../../../docs/protocol/aux-update.md#recovery) through its ROM
+bootloader. `RomDriver` takes the link's place, one
+[ROM transfer](../mod_bus/README.md#rom-access) a tick.
+
+- It claims the bus, waits until the other nodes hold their auxes in reset
+  (state `held_in_reset`), pulses NRST with BOOT0 high and waits 150 ms for the
+  ROM. Only the F411 (product ID 0x431) is known (`romChip()`).
+- **The read-back is the proof,** not the ROM's ACK: an older ROM repeats its
+  last ACK over SPI while it still works, and none reports a protected sector.
+  Each erased sector is read back blank, and each block read back as written.
+- **A lost or refused frame,** or a wrong read-back, enters the ROM again and
+  repeats that step; three times without progress end the job.
+- The first block goes in last, once the SHA-256 of what was read back matches:
+  an interrupted recovery never starts a partial bootloader.
+- However it ends, BOOT0 is low, the aux restarted and the bus free. After a
+  success any program's HELLO, from the right board, ends the job.
 
 **Armed implies cyclic.** Armed while the link is not cyclic (an ARM can race
 a session restart: the core checks `LinkDown` before the node raises it)

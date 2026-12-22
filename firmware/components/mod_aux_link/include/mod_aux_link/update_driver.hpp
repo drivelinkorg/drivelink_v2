@@ -78,6 +78,9 @@ public:
 
     /// Take `job`, which is active. `reset` may be null.
     void start(core::AuxUpdateJob &job, hw::ResetLine *reset, int64_t now_us);
+    /// Take a recovery's `job` once its bootloader is written and the aux
+    /// restarts: any program's HELLO ends it.
+    void startRecovered(core::AuxUpdateJob &job, int64_t now_us);
     bool active() const { return m_job != nullptr; }
     /// NRST is held low.
     bool holdingReset() const { return m_pulse == Pulse::Held; }
@@ -147,6 +150,7 @@ private:
     bool m_leaving = false;  ///< Leave's BOOT_APP is accepted: the next session ends the job
     bool m_received = false; ///< the job reached Receiving
     bool m_booting = false;  ///< BOOT_APP accepted: the next app HELLO ends the job
+    bool m_recovered = false; ///< so does the bootloader's: it was just written
     int64_t m_heard_us = 0;  ///< the last answer, or the start of a wait
     int64_t m_limit_us = kSilentUs;
     int64_t m_release_us = 0;

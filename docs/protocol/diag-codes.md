@@ -107,7 +107,7 @@ Every code the firmware can report through `diag` (events on MSG_TYPE `0xC0`, en
 | `bus_spi` (0x40) | 0x0003 | BusFault | error | latched | yes | - | - | The SPI driver returned an unexpected error. Clears after a completed transfer. |
 | `bus_spi` (0x40) | 0x0004 | DriverErrors | warning | counter | no | - | - | An SPI queue or fetch returned an unexpected error. |
 | `bus_spi` (0x40) | 0x0005 | DmaErrors | warning | counter | no | - | - | STM32 SPI DMA transfer errors or an RX stream still undrained at end of transfer. |
-| `bus_i2c` (0x41) | 0x0001 | InitFailed | error | record | no | stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0; core 0x100..0x103 retain their meaning) | port << 16 \| owner type << 8 \| owner instance for stage 2, otherwise unused | The I2C master failed to start. esp_err gives the driver error. |
+| `bus_i2c` (0x41) | 0x0001 | InitFailed | error | record | no | stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0, 5 the ROM bootloader's address; core 0x100..0x103 retain their meaning) | port << 16 \| owner type << 8 \| owner instance for stage 2, otherwise unused | The I2C master failed to start. esp_err gives the driver error. |
 | `bus_i2c` (0x41) | 0x0002 | BusOverloaded | error | latched | yes | - | - | Estimated exchanges exceed half the loop time remaining after module ticks. |
 | `bus_i2c` (0x41) | 0x0003 | BusFault | error | latched | yes | - | - | The I2C lines remain stuck or the controller could not be recovered. |
 | `bus_i2c` (0x41) | 0x0004 | BusRecovered | warning | record | no | low lines before bus clear (bit 0 SDA, bit 1 SCL) | low lines after bus clear, same mask | A bus-clear attempt ran. esp_err gives the result. |

@@ -79,6 +79,7 @@ public:
     void start(core::AuxUpdateJob &job, mod_bus::RomAccess &rom, bool spi, const mod_bus::RomChip &chip,
                hw::ResetLine &reset, uint8_t node, int64_t now_us);
     bool active() const { return m_job != nullptr; }
+    core::AuxUpdateJob &job() const { return *m_job; } ///< while active()
     /// NRST is held low.
     bool holdingReset() const { return m_step == Step::Pulse || m_step == Step::Leave; }
 

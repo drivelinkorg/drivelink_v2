@@ -15192,7 +15192,7 @@
           "persist",
           "gpio"
         ],
-        "description": "Optional shared BOOT0 output, held low.",
+        "description": "The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional.",
         "itemId": 8,
         "typeId": 64,
         "moduleType": "bus.spi",
@@ -15382,7 +15382,7 @@
           "persist",
           "gpio"
         ],
-        "description": "Optional shared BOOT0 output, held low.",
+        "description": "The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional.",
         "itemId": 4,
         "typeId": 65,
         "moduleType": "bus.i2c",
@@ -15600,7 +15600,7 @@
           "persist",
           "gpio"
         ],
-        "description": "The aux's reset line, driven open-drain and held released. Optional.",
+        "description": "The aux's reset line, driven open-drain: held released, but for an update of a hung aux and a recovery on its bus. Optional.",
         "itemId": 3,
         "typeId": 72,
         "moduleType": "link.aux",

@@ -4,6 +4,8 @@
 
 #include <cmath>
 #include <memory>
+#include <optional>
+#include <utility>
 
 #include "core/aux_update.hpp"
 #include "core/instance.hpp"
@@ -14,7 +16,9 @@
 #include "mod_aux_link/engine.hpp"
 #include "mod_aux_link/module.hpp"
 #include "mod_aux_link/reset_line.hpp"
+#include "mod_aux_link/rom_driver.hpp"
 #include "mod_bus/bus.hpp"
+#include "mod_bus/rom_access.hpp"
 
 namespace mod_aux_link {
 namespace {
@@ -37,6 +41,28 @@ uint32_t fwVersionWord(const link::Hello &hello)
     const auto clamp = [](uint16_t v) { return v > 255U ? 255U : static_cast<uint32_t>(v); };
     return (clamp(hello.fw_major) << 16U) | (clamp(hello.fw_minor) << 8U) | clamp(hello.fw_patch);
 }
+
+/// The aux's NRST, whose state a simulated bus wants to know too.
+class NodeReset final : public hw::ResetLine {
+public:
+    NodeReset(std::unique_ptr<hw::ResetLine> pin, mod_bus::Bus &bus, uint8_t node)
+        : m_pin(std::move(pin)), m_bus(bus), m_node(node)
+    {
+    }
+    core_os::Err hold(bool in_reset) override
+    {
+        const core_os::Err err = m_pin->hold(in_reset);
+        if (err == core_os::kOk) {
+            m_bus.resetLine(m_node, in_reset);
+        }
+        return err;
+    }
+
+private:
+    std::unique_ptr<hw::ResetLine> m_pin;
+    mod_bus::Bus &m_bus;
+    uint8_t m_node;
+};
 
 class AuxLinkNode final : public core::Instance, public Node, public core::AuxUpdateNode {
 public:
@@ -86,13 +112,22 @@ public:
             ctx.fail(kStageNodeId, -1);
             return false;
         }
+        m_bus = bus;
+        m_rom = bus->romAccess();
+        if (m_rom != nullptr) {
+            m_rom->join(m_node_id, false); // it can't be held in reset yet, nor when its line fails below
+        }
         if (m_nrst != defs::kNoGpio) {
             core_os::Err err = core_os::kOk;
-            m_reset = hw::openResetLine(m_nrst, err);
-            if (!m_reset) {
+            auto pin = hw::openResetLine(m_nrst, err);
+            if (!pin) {
                 bus->detach(m_node_id);
                 ctx.fail(kStageReset, err != core_os::kOk ? err : -1);
                 return false;
+            }
+            m_reset = std::make_unique<NodeReset>(std::move(pin), *bus, m_node_id);
+            if (m_rom != nullptr) {
+                m_rom->join(m_node_id, true);
             }
         }
         m_bus_i2c = bus->framing() == mod_bus::Framing::I2c;
@@ -118,10 +153,14 @@ public:
         if (!m_engine->updating()) {
             // Taken before the job can end, so the next one is never missed.
             if (core::AuxUpdateJob *job = m_update.exchange(nullptr, std::memory_order_acq_rel)) {
-                m_engine->startUpdate(*job, m_reset.get(), t.now_us);
+                startJob(*job, t.now_us);
             }
         }
+        followRecovery();
         m_engine->poll(t.now_us);
+        if (m_held && m_engine->quiet()) {
+            m_rom->held(m_node_id);
+        }
         report(t.now_us);
         publish(t.now_us);
     }
@@ -148,10 +187,21 @@ public:
 
     // ---- core::AuxUpdateNode (the config caller) ----
 
-    bool auxImageFits(const drivelink::protocol::aux_update::Target &target) const override
+    core::AuxUpdateFit auxUpdateFit(core::AuxUpdateJob::Kind kind, const core::AuxUpdateJob::Begin &begin) const override
     {
-        const auto built_for = drivelink::protocol::aux_update::imageLink(target.imageName());
-        return built_for && built_for->i2c == m_bus_i2c && (!m_bus_i2c || built_for->clock_hz == m_bus_clock_hz);
+        using Fit = core::AuxUpdateFit;
+        const auto built_for = drivelink::protocol::aux_update::imageLink(begin.target.imageName());
+        if (!built_for || !built_for->fits(kind, m_bus_i2c, m_bus_clock_hz)) {
+            return Fit::Image;
+        }
+        if (kind != core::AuxUpdateJob::Kind::Recovery) {
+            return Fit::Ok;
+        }
+        const auto chip = chipFor(begin.target.mcu_kind);
+        if (!chip || begin.size > chip->bytes) {
+            return Fit::Image;
+        }
+        return m_rom != nullptr && m_rom->boot0Wired() && m_rom->ready(m_node_id) ? Fit::Ok : Fit::Wiring;
     }
 
     void startAuxUpdate(core::AuxUpdateJob &job) override { m_update.store(&job, std::memory_order_release); }
@@ -160,6 +210,47 @@ public:
     std::shared_ptr<const std::atomic<bool>> lifetime() override { return m_alive; }
 
 private:
+    /// The chip a recovery with an image for `mcu_kind` writes.
+    std::optional<mod_bus::RomChip> chipFor(uint8_t mcu_kind) const
+    {
+        const auto *board = m_bus->simulatedBoard();
+        const auto *chip = m_rom != nullptr ? m_rom->simulatedChip() : nullptr;
+        if (board != nullptr && chip != nullptr) {
+            return mcu_kind == static_cast<uint8_t>(board->mcu->kind) ? std::optional(*chip) : std::nullopt;
+        }
+        return romChip(mcu_kind);
+    }
+
+    void startJob(core::AuxUpdateJob &job, int64_t now_us)
+    {
+        if (job.kind() == core::AuxUpdateJob::Kind::Update) {
+            m_engine->startUpdate(job, m_reset.get(), now_us);
+            return;
+        }
+        // auxUpdateFit() found all of these; none changes after the start.
+        const auto chip = chipFor(job.begin().target.mcu_kind);
+        if (m_rom != nullptr && m_reset && chip) {
+            m_engine->startRecovery(job, *m_rom, *chip, *m_reset, now_us);
+        } else {
+            job.fail(core::AuxUpdateJob::Error::Rom, static_cast<uint32_t>(defs::AuxRomStep::Enter));
+        }
+    }
+
+    /// Another node of the bus recovers its aux: hold this one in reset. BOOT0
+    /// is shared, so an aux that reset meanwhile would start its ROM
+    /// bootloader too (aux_controller/D-47).
+    void followRecovery()
+    {
+        if (m_rom == nullptr || !m_reset) {
+            return;
+        }
+        const bool hold = m_rom->claimedByOther(m_node_id);
+        if (hold != m_held && m_reset->hold(hold) == core_os::kOk) { // else again next tick
+            m_held = hold;
+            m_engine->setHeld(hold);
+        }
+    }
+
     void setLatched(bool &active, bool want, const core_os::DiagCode &code)
     {
         if (want && !active) {
@@ -279,6 +370,9 @@ private:
     std::atomic<core::AuxUpdateJob *> m_update{nullptr}; ///< a new update, for the next tick
     uint8_t m_instance = 255;
     std::unique_ptr<hw::ResetLine> m_reset;
+    mod_bus::Bus *m_bus = nullptr;       ///< set at start
+    mod_bus::RomAccess *m_rom = nullptr; ///< the same; null when the bus can't recover an aux
+    bool m_held = false;                 ///< its aux is held in reset for another's recovery
     std::unique_ptr<AuxLinkEngine> m_engine;
     /// False once destroyed: the aux backends check it (Node::lifetime()).
     std::shared_ptr<std::atomic<bool>> m_alive = std::make_shared<std::atomic<bool>>(true);

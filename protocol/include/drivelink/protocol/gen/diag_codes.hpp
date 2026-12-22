@@ -252,7 +252,7 @@ inline constexpr Code kDmaErrors{72, Source::BusSpi, 0x0005, Severity::Warning, 
 
 namespace bus_i2c {
 /// The I2C master failed to start. esp_err gives the driver error.
-/// arg0: stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0; core 0x100..0x103 retain their meaning). arg1: port << 16 | owner type << 8 | owner instance for stage 2, otherwise unused.
+/// arg0: stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0, 5 the ROM bootloader's address; core 0x100..0x103 retain their meaning). arg1: port << 16 | owner type << 8 | owner instance for stage 2, otherwise unused.
 inline constexpr Code kInitFailed{73, Source::BusI2c, 0x0001, Severity::Error, CodeKind::Record, false, "InitFailed", false, false};
 /// Estimated exchanges exceed half the loop time remaining after module ticks.
 inline constexpr Code kBusOverloaded{74, Source::BusI2c, 0x0002, Severity::Error, CodeKind::Latched, true, "BusOverloaded", true, false};

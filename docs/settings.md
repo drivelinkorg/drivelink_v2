@@ -276,7 +276,7 @@ Targets — ESP32-S3, STM32H723.
 | `cs1` | 0x0005 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) |  |
 | `cs2` | 0x0006 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) |  |
 | `cs3` | 0x0007 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) |  |
-| `boot0` | 0x0008 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) | Optional shared BOOT0 output, held low. |
+| `boot0` | 0x0008 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.spi.yaml) | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
 | `spi_mode` | 0x0009 | u8 | boot | — | 0 to 3 | 0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.spi.yaml) |  |
 | `clock_hz` | 0x000A | u32 | boot | Hz | 1000000 to 60000000 | 10000000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.spi.yaml) |  |
 | `unit` | 0x000B | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/bus.spi.yaml) | The SPI unit serving sclk, mosi and miso, numbered as the board's MCU table names it. |
@@ -290,7 +290,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 | `unit` | 0x0001 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, hw_unit | [Definition](../protocol/defs/bus.i2c.yaml) | The I2C unit serving sda and scl, numbered as the board's MCU table names it. |
 | `sda` | 0x0002 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.i2c.yaml) |  |
 | `scl` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.i2c.yaml) |  |
-| `boot0` | 0x0004 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.i2c.yaml) | Optional shared BOOT0 output, held low. |
+| `boot0` | 0x0004 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/bus.i2c.yaml) | The STM32 auxes' shared BOOT0 output, high only while an aux's bootloader is recovered. Optional. |
 | `clock_hz` | 0x0005 | u32 | boot | Hz | 100000 to 400000 | 400000 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/bus.i2c.yaml) |  |
 | `timeout_ms` | 0x0006 | u16 | runtime | ms | 10 to 20 | 10 | Saved layout | persist | [Definition](../protocol/defs/bus.i2c.yaml) | Requested driver wait, rounded up to RTOS ticks with one added tick. |
 
@@ -312,7 +312,7 @@ Targets — ESP32-S3, STM32H723, vdev.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `bus` | 0x0001 | u32 | boot | — | — | — | Saved layout | reboot_required, persist | [Definition](../protocol/defs/link.aux.yaml) | The bus the aux is on. Required. Reference target `bus`. |
 | `node_id` | 0x0002 | u8 | boot | — | 0 to 127 | 0 | Saved layout | reboot_required, persist | [Definition](../protocol/defs/link.aux.yaml) | The aux's node id, unique on its bus: the CS slot on SPI, the 7-bit address on I2C (0x08..0x77), on bus.sim 0..15 with SPI framing or 0x08..0x17 with I2C. The bus refuses others. |
-| `nrst` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/link.aux.yaml) | The aux's reset line, driven open-drain and held released. Optional. |
+| `nrst` | 0x0003 | u8 | boot | — | — | 255 | Saved layout | reboot_required, persist, gpio | [Definition](../protocol/defs/link.aux.yaml) | The aux's reset line, driven open-drain: held released, but for an update of a hung aux and a recovery on its bus. Optional. |
 | `timeout_ms` | 0x0004 | u16 | runtime | ms | 0 to 1000 | 0 | Saved layout | persist, locked_while_armed | [Definition](../protocol/defs/link.aux.yaml) | The aux watchdog timeout. 0 is automatic (from the loop period); an explicit value below the floor raises TimeoutTooShort. A change reaches the aux by a new CONFIGURE while disarmed. |
 
 ### `actuator.mock`

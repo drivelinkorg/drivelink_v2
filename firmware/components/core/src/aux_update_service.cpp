@@ -43,7 +43,7 @@ Status AuxUpdateService::find(drivelink::protocol::aux_update::NodeRef node, Aux
     return out != nullptr ? Status::success() : Status::fail(Result::InvalidArgument, Detail::Unsupported);
 }
 
-Status AuxUpdateService::begin(const Begin &begin)
+Status AuxUpdateService::begin(Kind kind, const Begin &begin)
 {
     if (const Status st = disarmed(); !st.ok()) {
         return st;
@@ -56,17 +56,22 @@ Status AuxUpdateService::begin(const Begin &begin)
         return Status::fail(Result::Busy, Detail::OtaActive);
     }
     if (active()) {
-        return begin == m_job->begin() && !m_job->abortRequested()
+        return kind == m_job->kind() && begin == m_job->begin() && !m_job->abortRequested()
                    ? Status::success()
                    : Status::fail(Result::Busy, Detail::AuxUpdateActive);
     }
     if (!m_job || !m_core.isRunning()) {
         return Status::fail(Result::Busy, Detail::NotAtBoot);
     }
-    if (!node->auxImageFits(begin.target)) {
+    switch (node->auxUpdateFit(kind, begin)) {
+    case AuxUpdateFit::Ok:
+        break;
+    case AuxUpdateFit::Image:
         return Status::fail(Result::InvalidArgument, Detail::AuxUpdateImage);
+    case AuxUpdateFit::Wiring:
+        return Status::fail(Result::InvalidArgument, Detail::AuxRecoveryWiring);
     }
-    m_job->reset(begin); // active from here on: ARM is refused before the loop sees it
+    m_job->reset(begin, kind); // active from here on: ARM is refused before the loop sees it
     node->startAuxUpdate(*m_job);
     return Status::success();
 }

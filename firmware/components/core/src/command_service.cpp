@@ -164,9 +164,11 @@ Status CommandService::auxUpdate(cw::Header h, wire::Reader &r, wire::Writer &w)
 {
     namespace au = drivelink::protocol::aux_update;
     auto &update = m_core.auxUpdate();
-    if (h.op == static_cast<uint8_t>(defs::AuxUpdateOp::Begin)) {
+    const bool recover = h.op == static_cast<uint8_t>(defs::AuxUpdateOp::Recover);
+    if (recover || h.op == static_cast<uint8_t>(defs::AuxUpdateOp::Begin)) {
+        const auto kind = recover ? defs::AuxUpdateKind::Recovery : defs::AuxUpdateKind::Update;
         au::Begin begin;
-        return au::readBegin(r, begin) ? update.begin(begin) : bad();
+        return au::readBegin(r, begin) ? update.begin(kind, begin) : bad();
     }
     if (h.op == static_cast<uint8_t>(defs::AuxUpdateOp::Write)) {
         const auto offset = r.readU32Le(); const auto n = r.readU16Le();

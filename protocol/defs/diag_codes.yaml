@@ -750,7 +750,7 @@ codes:
     severity: error
     kind: record
     clears: false
-    arg0: "stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0; core 0x100..0x103 retain their meaning)"
+    arg0: "stage (1 pins, 2 port claimed, 3 I2C controller, 4 BOOT0, 5 the ROM bootloader's address; core 0x100..0x103 retain their meaning)"
     arg1: "port << 16 | owner type << 8 | owner instance for stage 2, otherwise unused"
     description: The I2C master failed to start. esp_err gives the driver error.
   - {source: bus_i2c, code: 2, name: BusOverloaded, severity: error, kind: latched, blocks_arm: true, description: "Estimated exchanges exceed half the loop time remaining after module ticks."}
