@@ -222,6 +222,8 @@ S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
 
 **Gate:** `docs`; no code change.
 
+**Plan:** [phase-e6a.md](phase-e6a.md).
+
 **Notes from earlier phases:**
 - From E1 (#337): component directories without a README —
   `firmware/platforms/esp_idf/` itself, its `core/`, `core_os/`, `diag/`
