@@ -82,7 +82,7 @@ During a trial the device [refuses to arm](/drivelink_v2/handbook/safety/safety-
 
 ### Confirming
 
-`LINK_CONFIRM` stores the link that is running as the confirmed one. The device answers only after it has written the record. If writing fails, the trial goes on and the host can try again. An answer can also get lost. The host then doesn't send the request again but reads the state of the device, which shows whether the link was confirmed.
+`LINK_CONFIRM` stores the link that is running as the confirmed one. The device answers only after it has written the record. If writing fails, the trial goes on and the host can try again. An answer can also [get lost](/drivelink_v2/handbook/communication/core-operations/). The host then doesn't send the request again but reads the state of the device, which shows whether the link was confirmed.
 
 A host first compares the identity of the device. Otherwise it might confirm the link of another board that happens to be on the same port.
 

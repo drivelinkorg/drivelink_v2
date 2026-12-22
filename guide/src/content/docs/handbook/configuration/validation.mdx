@@ -104,7 +104,7 @@ At boot nobody is there to correct a mistake, so the device does what it can. Th
 
 ### On the host
 
-The host uses the descriptions it read from the device, so it knows new module types without an update. For a configuration file it tests the whole file at once and lists every problem with its place in the file:
+The host uses the [descriptions it read from the device](/drivelink_v2/handbook/communication/self-description/), so it knows new module types without an update. For a configuration file it tests the whole file at once and lists every problem with its place in the file:
 
 - names of types, settings and labels, and the links between them
 - pins that are used twice or taken by the host link
@@ -138,7 +138,7 @@ These limits decide how large a layout may be:
 | `DependencyMissing` | A module it needs is invalid. |
 | `NotEnoughMemory` | The layout needs more memory than the device has. |
 
-The reasons that concern pins are on [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/), and the [Guide's code tables](/drivelink_v2/reference/codes/) list all of them.
+The answer also holds a result, a broader class such as "invalid argument" or "busy": see [Requests and replies](/drivelink_v2/handbook/communication/core-operations/). The reasons that concern pins are on [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/), and the [Guide's code tables](/drivelink_v2/reference/codes/) list all of them.
 
 An entry of a type the firmware doesn't know can't be kept, because the device has no description of its settings. The next save drops it. Keep a configuration file of a layout before you change to firmware with other module types.
 

@@ -59,7 +59,7 @@ Everything a user should be able to change is a setting of the device. There are
 - **Loop settings** exist once per loop, such as its rate and priority.
 - **Module settings** exist once per instance, such as the pins of a motor output or the gains of a controller.
 
-All of them are declared in one definition file per type. A generator turns each file into code for the firmware, the text the device sends to describe itself, and the tables in this handbook. The host therefore needs no list of its own. It asks the device for the name, unit, range and default of each setting, and also whether it needs a reboot.
+All of them are declared in one definition file per type. A generator turns each file into code for the firmware, the text the device sends to describe itself, and the tables in this handbook. The host therefore needs no list of its own. It [asks the device](/drivelink_v2/handbook/communication/self-description/) for the name, unit, range and default of each setting, and also whether it needs a reboot.
 
 A new instance starts with the defaults of its definition. For the host link, the board can replace them: the ESP32-S3 board starts on its serial pins and the STM32H723 board on USB. The board also brings the **factory layout**, which a device without a saved configuration starts with.
 
