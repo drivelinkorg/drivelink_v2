@@ -257,9 +257,9 @@ ESP-IDF remains the authoritative S3 chip and revision validator.
   type/sequence/family/op.
 - Retry only identical chunks, with bounded attempts; queue Busy/StagingBusy is
   a no-effect rejection.
-- After a missing or malformed reply, STATUS must describe the same transfer,
-  with progress inside the sent prefix. A device reset or changed identity
-  aborts recovery.
+- After a missing reply, or a malformed BEGIN or FINISH one, STATUS must describe
+  the same transfer, with progress inside the sent prefix. A device reset or
+  changed identity ends recovery, and so does a malformed WRITE reply.
 - Timed-out IDs are retired until reconnect; exhausted IDs require reconnect,
   never unsafe reuse.
 

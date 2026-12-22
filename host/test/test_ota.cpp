@@ -161,55 +161,89 @@ TEST_CASE("SDK reconciles applied BEGIN WRITE and FINISH after lost replies") {
     CHECK(client.otaUpload(image).state==2);CHECK(client.otaStatus().offset==image.size());
     CHECK(client.otaAbort().ok==true);CHECK(client.otaStatus().state==0);
 }
-TEST_CASE("SDK reconciles applied BEGIN and FINISH after malformed replies") {
+namespace {
+// An ordinary core that counts the ABORTs it is sent; `change` as ChangeReply.
+struct CoreDevice {
     std::atomic<int> aborts{0};
-    Device device([&](Socket &s) {
+    Device device;
+    explicit CoreDevice(std::function<bool(core::Core &,const Bytes &,Bytes &)> change) : device([this,change](Socket &s) {
+        core::Core *core=nullptr;
         serveCore(s,[&](const Bytes &req,Bytes &reply) {
             if (isOta(req,p::defs::OtaOp::Abort)) { ++aborts; }
-            if (isOta(req,p::defs::OtaOp::Begin) || isOta(req,p::defs::OtaOp::Finish)) { reply.push_back(0); }
-            return true;
-        });
-    });
-    Session session(device.endpoint(),testOptions());Client client(session);
+            return change(*core,req,reply);
+        },[&](core::Core &c) { core=&c; });
+    }) {}
+};
+// An upload whose replies `change` alters still ends Ready, without an ABORT.
+void checkUploadPrepares(const ChangeReply &change) {
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) { return change(req,reply); });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
     CHECK(client.otaUpload(otaFixture()).state==2);
-    CHECK(aborts==0);CHECK(client.otaStatus().state==2);
+    CHECK(peer.aborts==0);CHECK(client.otaStatus().state==2);
+}
+// The DeviceError message of an upload, when `interfere` runs right after the
+// preflight STATUS and BEGIN is then refused; no ABORT may follow.
+struct Refused { std::string message;uint8_t detail=0;OtaStatus left; };
+Refused refusedUpload(const std::function<void(core::Core &)> &interfere,const std::function<void(Client &)> &after={}) {
+    bool started=false;
+    CoreDevice peer([&](core::Core &core,const Bytes &req,Bytes &) {
+        if (isOta(req,p::defs::OtaOp::Status) && !started) { started=true;interfere(core); }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);Refused result;
+    try { client.otaUpload(otaFixture());FAIL("accepted a refused BEGIN"); }
+    catch (const DeviceError &e) { CHECK(e.op==1);result.message=e.what();result.detail=e.detail; }
+    CHECK(peer.aborts==0);result.left=client.otaStatus();
+    if (after) { after(client); }
+    return result;
+}
+}
+TEST_CASE("SDK reconciles applied BEGIN and FINISH after malformed replies") {
+    checkUploadPrepares([](const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Begin) || isOta(req,p::defs::OtaOp::Finish)) { reply.push_back(0); }
+        return true;
+    });
 }
 TEST_CASE("SDK keeps a prepared image when the STATUS after FINISH is unusable") {
-    std::atomic<int> aborts{0};
-    Device device([&](Socket &s) {
-        bool finished=false;
-        serveCore(s,[&](const Bytes &req,Bytes &reply) {
-            if (isOta(req,p::defs::OtaOp::Abort)) { ++aborts; }
-            if (isOta(req,p::defs::OtaOp::Finish)) { finished=true; }
-            else if (finished && isOta(req,p::defs::OtaOp::Status)) { finished=false;reply.push_back(0); }
-            return true;
-        });
+    bool finished=false;
+    checkUploadPrepares([&](const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Finish)) { finished=true; }
+        else if (finished && isOta(req,p::defs::OtaOp::Status)) { finished=false;reply.push_back(0); }
+        return true;
     });
-    Session session(device.endpoint(),testOptions());Client client(session);
-    CHECK(client.otaUpload(otaFixture()).state==2);CHECK(aborts==0);
+}
+TEST_CASE("SDK leaves the device alone when STATUS cannot be read after a failure") {
+    std::atomic<bool> unreadable{false};
+    CoreDevice peer([&](core::Core &,const Bytes &req,Bytes &reply) {
+        if (isOta(req,p::defs::OtaOp::Begin)) { unreadable=true;reply.push_back(0); }
+        else if (unreadable && isOta(req,p::defs::OtaOp::Status)) { reply.push_back(0); }
+        return true;
+    });
+    Session session(peer.device.endpoint(),testOptions());Client client(session);
+    try { client.otaUpload(otaFixture());FAIL("accepted an unreadable STATUS"); }
+    catch (const Error &e) {
+        CHECK(e.outcome_unknown);CHECK(std::string(e.what()).find("use ota-abort")!=std::string::npos);
+    }
+    unreadable=false;
+    CHECK(client.otaStatus().state==1);CHECK(peer.aborts==0);
+}
+TEST_CASE("SDK names the recovery when BEGIN fails before the device stores the upload") {
+    const auto failed=refusedUpload(
+        // The boot info read inside BEGIN fails.
+        [](core::Core &core) { core_os::native::failOtaOperation(core.ota().platform(),"info"); },
+        [](Client &client) { CHECK(client.otaAbort().ok);CHECK(client.otaStatus().state==0); });
+    CHECK(failed.message.find("use ota-abort")!=std::string::npos);
+    CHECK(failed.message.find("another update")==std::string::npos);
+    CHECK(failed.left.state==3);
 }
 TEST_CASE("SDK never aborts another client's upload") {
     const auto other=otaFixture(4096,3);
-    std::atomic<int> aborts{0};
-    Device device([&](Socket &s) {
-        core::Core *core=nullptr;bool started=false;
-        serveCore(s,[&](const Bytes &req,Bytes &) {
-            if (isOta(req,p::defs::OtaOp::Abort)) { ++aborts; }
-            // The other client's BEGIN lands right after the preflight STATUS.
-            if (isOta(req,p::defs::OtaOp::Status) && !started) {
-                started=true;CHECK(core->ota().begin(static_cast<uint32_t>(other.size()),p::sha256(other)).ok());
-            }
-            return true;
-        },[&](core::Core &c) { core=&c; });
+    const auto refused=refusedUpload([&](core::Core &core) {
+        CHECK(core.ota().begin(static_cast<uint32_t>(other.size()),p::sha256(other)).ok());
     });
-    Session session(device.endpoint(),testOptions());Client client(session);
-    try { client.otaUpload(otaFixture());FAIL("accepted BEGIN over another upload"); }
-    catch (const DeviceError &e) {
-        CHECK(e.op==1);CHECK(e.detail==static_cast<uint8_t>(p::defs::Detail::OtaActive));
-        CHECK(std::string(e.what()).find("another update")!=std::string::npos);
-    }
-    CHECK(aborts==0);
-    const auto left=client.otaStatus();CHECK(left.state==1);CHECK(left.sha256==p::sha256(other));
+    CHECK(refused.detail==static_cast<uint8_t>(p::defs::Detail::OtaActive));
+    CHECK(refused.message.find("another update")!=std::string::npos);
+    CHECK(refused.left.state==1);CHECK(refused.left.sha256==p::sha256(other));
 }
 TEST_CASE("SDK cancellation attempts ABORT and clears update state") {
     Device device([](Socket &s) {
@@ -234,6 +268,7 @@ TEST_CASE("SDK OTA cleanup preserves DeviceError context and dynamic type") {
     catch(const DeviceError &e) {
         CHECK(e.kind==ErrorKind::Rejected);CHECK(e.result==1);CHECK(e.detail==10);
         CHECK(e.family==9);CHECK(e.op==1);CHECK(e.has_request_context);CHECK_FALSE(e.outcome_unknown);
+        CHECK(std::string(e.what()).find("update aborted")!=std::string::npos);
     }
 }
 TEST_CASE("SDK OTA failed reconciliation retains the lost mutation's uncertainty") {

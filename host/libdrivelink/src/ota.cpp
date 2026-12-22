@@ -179,6 +179,9 @@ OtaStatus Client::otaUpload(std::span<const uint8_t> image,uint8_t window,const 
                     (void)otaAbort();message+="; update aborted";
                 }
                 else if (left.state==0) { message+="; no update is staged"; }
+                else if (left.state==3 && !left.size) { // BEGIN failed before it stored a size
+                    message+="; the device's update state has failed: inspect ota-status and use ota-abort";
+                }
                 else { message+="; the device holds another update, which was left alone"; }
             }
             catch (...) { message+="; cleanup uncertain: reconnect and inspect ota-status; use ota-abort before reboot"; }

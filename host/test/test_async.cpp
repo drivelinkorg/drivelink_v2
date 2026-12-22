@@ -145,19 +145,34 @@ std::future<std::expected<Reply,Error>> submit(Session &session,uint8_t family,u
     auto done=std::make_shared<std::promise<std::expected<Reply,Error>>>();auto result=done->get_future();
     session.asyncRequest(family,op,std::move(body),[done](auto r){done->set_value(std::move(r));});return result;
 }
-// Requests time out fast and enough of them fit to retire every sequence ID.
+// Room to retire every sequence ID in a few rounds of loseRequests().
 SessionOptions exhaustingOptions() {
-    auto options=testOptions();options.timeout=std::chrono::milliseconds(30);options.read_retries=0;
+    auto options=testOptions();options.timeout=std::chrono::seconds(10);options.read_retries=0;
     options.request_capacity=128;return options;
+}
+// Sends `count` requests the peer leaves unanswered and gives them up once it
+// has read them all (`received` counts what it read), which retires their IDs.
+void loseRequests(Session &session,const std::atomic<unsigned> &received,unsigned count,uint8_t family,uint8_t op,const Bytes &body={}) {
+    const auto target=received.load()+count;
+    std::vector<RequestHandle> handles;std::vector<std::future<void>> ended;
+    for(unsigned i=0;i<count;++i) {
+        auto done=std::make_shared<std::promise<void>>();ended.push_back(done->get_future());
+        handles.push_back(session.asyncRequest(family,op,body,[done](auto r){CHECK_FALSE(r);done->set_value();}));
+    }
+    const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(8);
+    while(received<target && std::chrono::steady_clock::now()<until) {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+    REQUIRE(received>=target);
+    for(const auto &handle:handles) {handle.cancel();}
+    for(auto &end:ended) {REQUIRE(end.wait_for(std::chrono::seconds(5))==std::future_status::ready);}
 }
 }
 TEST_CASE("DISARM goes out after every sequence ID is retired, and a quarantine frees them") {
-    // The peer answers only system ops 1 (as a ping-free probe) and 3; mutations time out.
-    std::atomic<bool> answer_probe{false};
+    // The peer answers only system ops 1 (as a ping-free probe) and 3; mutations are lost.
+    std::atomic<bool> answer_probe{false};std::atomic<unsigned> received{0};
     Peer peer([&](Socket &s) {
         try {
             for(;;) {
-                auto packet=read(s);
+                auto packet=read(s);++received;
                 if(packet.payload.size()<4) {continue;}
                 if(packet.payload[2]==1 && (packet.payload[3]==3 || (packet.payload[3]==1 && answer_probe))) {answer(s,packet);}
             }
@@ -165,17 +180,7 @@ TEST_CASE("DISARM goes out after every sequence ID is retired, and a quarantine 
     });
     auto options=exhaustingOptions();options.retire_quarantine=std::chrono::milliseconds(1500);
     Session session(peer.endpoint(),options);
-    auto exhaust=[&] {
-        for(int round=0;round<2;++round) {
-            std::vector<std::future<void>> waits;
-            for(int i=0;i<128;++i) {
-                auto done=std::make_shared<std::promise<void>>();waits.push_back(done->get_future());
-                session.asyncRequest(4,2,Bytes{1,0,0,0,0,0,0,0},[done](auto r){CHECK_FALSE(r);done->set_value();});
-            }
-            for(auto &w:waits) {REQUIRE(w.wait_for(std::chrono::seconds(5))==std::future_status::ready);}
-        }
-    };
-    exhaust();
+    for(int round=0;round<2;++round) {loseRequests(session,received,128,4,2,Bytes{1,0,0,0,0,0,0,0});}
     // Ordinary requests have no ID left...
     std::promise<std::expected<Reply,Error>> refused;auto refusal=refused.get_future();
     session.asyncRequest(1,1,{},[&](auto r){refused.set_value(std::move(r));});
@@ -218,28 +223,25 @@ TEST_CASE("a reply that arrives before its request has started sending is ignore
     REQUIRE(stop.wait_for(std::chrono::seconds(10))==std::future_status::ready);CHECK(stop.get().has_value());
 }
 TEST_CASE("DISARM prefers an ID no DISARM was lost on, and reports an ambiguous reply as uncertain") {
-    std::atomic<bool> answering{false};std::atomic<int> answered_seq{-1};
+    std::atomic<bool> answering{false};std::atomic<int> answered_seq{-1};std::atomic<unsigned> received{0};
     Peer peer([&](Socket &s) {
-        try {for(;;) {const auto packet=read(s);if(answering) {answered_seq=packet.payload[1];answer(s,packet);}}}
+        try {for(;;) {
+            const auto packet=read(s);const bool reply=answering;++received;
+            if(reply) {answered_seq=packet.payload[1];answer(s,packet);}
+        }}
         catch(const asio::system_error &) {}
     });
     Session session(peer.endpoint(),exhaustingOptions());
-    auto call=[&](uint8_t family,uint8_t op,Bytes body={}) {return submit(session,family,op,std::move(body));};
     // Sequence 0 is lost on a parameter write, all the others on DISARMs.
-    CHECK_FALSE(call(4,2,Bytes{1,0,0,0,0,0,0,0}).get());
-    for(int left=255;left>0;) {
-        std::vector<std::future<std::expected<Reply,Error>>> calls;
-        for(int i=0;i<std::min(left,100);++i) {calls.push_back(call(1,3));}
-        left-=static_cast<int>(calls.size());
-        for(auto &c:calls) {CHECK_FALSE(c.get());}
-    }
+    loseRequests(session,received,1,4,2,Bytes{1,0,0,0,0,0,0,0});
+    for(int round=0;round<3;++round) {loseRequests(session,received,85,1,3);}
     answering=true;
-    CHECK(call(1,3).get().has_value());CHECK(answered_seq==0);
+    CHECK(submit(session,1,3).get().has_value());CHECK(answered_seq==0);
     // That ID stays retired: only DISARM may use it.
-    const auto refused=call(1,1).get();REQUIRE_FALSE(refused);CHECK_FALSE(refused.error().outcome_unknown);
+    const auto refused=submit(session,1,1).get();REQUIRE_FALSE(refused);CHECK_FALSE(refused.error().outcome_unknown);
     // Lost once more, now on a DISARM, no ID is left whose reply is certain.
-    answering=false;CHECK_FALSE(call(1,3).get());answering=true;answered_seq=-1;
-    const auto uncertain=call(1,3).get();
+    answering=false;loseRequests(session,received,1,1,3);answering=true;answered_seq=-1;
+    const auto uncertain=submit(session,1,3).get();
     REQUIRE_FALSE(uncertain);CHECK(answered_seq>=0);
     CHECK(uncertain.error().kind==ErrorKind::Protocol);CHECK(uncertain.error().outcome_unknown);
     CHECK(uncertain.error().family==1);CHECK(uncertain.error().op==3);
@@ -280,17 +282,23 @@ TEST_CASE("test-generator STATUS is a read that is never sent again, OTA WRITE a
     Peer peer([&](Socket &s) {try {for(;;) {(void)read(s);++requests;}}catch(const asio::system_error &) {}});
     auto options=testOptions();options.timeout=std::chrono::milliseconds(40);options.read_retries=2;
     Session session(peer.endpoint(),options);
-    auto lost=[&](auto &&call) {
+    // How often `call` was sent, waiting for the peer to have read `expected`.
+    auto lost=[&](unsigned expected,auto &&call) {
         const auto before=requests.load();
         try {call();FAIL("answered");}
-        catch(const Error &e) {CHECK(e.kind==ErrorKind::Timeout);return std::pair{requests.load()-before,e.outcome_unknown};}
+        catch(const Error &e) {
+            CHECK(e.kind==ErrorKind::Timeout);
+            const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+            while(requests-before<expected && std::chrono::steady_clock::now()<until) {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+            return std::pair{requests.load()-before,e.outcome_unknown};
+        }
         return std::pair{0U,false};
     };
     const std::array<Bytes,1> chunk{Bytes{0,0,0,0,1,0,7}};
-    CHECK(lost([&]{(void)session.request(7,3);})==std::pair{1U,false});
-    CHECK(lost([&]{(void)session.request(3,1);})==std::pair{3U,false});
-    CHECK(lost([&]{(void)session.request(7,1);})==std::pair{1U,true});
-    CHECK(lost([&]{(void)session.otaWriteBatch(chunk);})==std::pair{1U,true});
+    CHECK(lost(1,[&]{(void)session.request(7,3);})==std::pair{1U,false});
+    CHECK(lost(3,[&]{(void)session.request(3,1);})==std::pair{3U,false});
+    CHECK(lost(1,[&]{(void)session.request(7,1);})==std::pair{1U,true});
+    CHECK(lost(1,[&]{(void)session.otaWriteBatch(chunk);})==std::pair{1U,true});
     CHECK_THROWS_AS(session.requestBatch(7,3,chunk),Error);
 }
 TEST_CASE("close racing synchronous requests, time pings and agent requests ends each with a connection error") {

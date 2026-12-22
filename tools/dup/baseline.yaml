@@ -3662,7 +3662,7 @@ groups:
     tokens: 101
     places:
       - {file: firmware/test/native/tests/test_core_ota.cpp, lines: [189, 193]}
-      - {file: host/test/test_ota.cpp, lines: [405, 409]}
+      - {file: host/test/test_ota.cpp, lines: [440, 444]}
     keys:
       - {key: "e3c36e00800ce320", places: [0, 1]}
     category: existing
@@ -8632,15 +8632,6 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 90
-    places:
-      - {file: host/test/test_async.cpp, lines: [178, 182]}
-      - {file: host/test/test_async.cpp, lines: [188, 191]}
-    keys:
-      - {key: "4eedb2dff03683d8", places: [0, 1]}
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 87
     places:
       - {file: host/test/test_aux_update.cpp, lines: [169, 174]}
@@ -8748,20 +8739,11 @@ groups:
       - {key: "06555e876312a167", places: [0, 1]}
     category: existing
     reason: ""
-  - kind: exact
-    tokens: 62
-    places:
-      - {file: host/test/test_ota.cpp, lines: [169, 175]}
-      - {file: host/test/test_ota.cpp, lines: [184, 189]}
-    keys:
-      - {key: "65f41f2cc96b059c", places: [0, 1]}
-    category: existing
-    reason: ""
   - kind: renamed
     tokens: 111
     places:
-      - {file: host/test/test_ota.cpp, lines: [216, 220]}
-      - {file: host/test/test_ota.cpp, lines: [469, 473]}
+      - {file: host/test/test_ota.cpp, lines: [250, 254]}
+      - {file: host/test/test_ota.cpp, lines: [504, 508]}
     keys:
       - {key: "10842d861074ca48", places: [0, 1]}
     category: existing
@@ -8769,8 +8751,8 @@ groups:
   - kind: renamed
     tokens: 86
     places:
-      - {file: host/test/test_ota.cpp, lines: [317, 321]}
-      - {file: host/test/test_ota.cpp, lines: [484, 488]}
+      - {file: host/test/test_ota.cpp, lines: [352, 356]}
+      - {file: host/test/test_ota.cpp, lines: [519, 523]}
     keys:
       - {key: "2a4991e652450902", places: [0, 1]}
     category: existing

@@ -648,7 +648,7 @@ struct Session::Impl
     }
     void retireSeq(const Pending &r) {
         retired[r.seq]=true;retired_at[r.seq]=monotonicUs();
-        if(r.kind==msg::kDisarm) {retired_disarm[r.seq]=true;}
+        if(r.kind==msg::kDisarm && r.sent) {retired_disarm[r.seq]=true;} // unsent: no reply can come
     }
     // I/O thread only. With a quarantine, a timed-out ID is reusable after it;
     // a late reply to the old request then fails the family/op correlation.
