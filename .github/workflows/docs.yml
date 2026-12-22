@@ -14,6 +14,7 @@ on:
       - 'docs/decisions/**'
       - 'VERSION'
       - '.github/workflows/docs.yml'
+      - '.github/actions/guide-browser/**'
   # Every input of the guide check (tools/validation/checks.py): this is the
   # guide's PR check, and ci.yml's guide-preview doesn't run for them on PRs.
   pull_request:
@@ -52,6 +53,9 @@ on:
       - 'LICENSE'
       - 'NOTICE'
       - '.github/workflows/docs.yml'
+      # The job's own setup (tools/dev.py guide setup and the browser cache).
+      - 'tools/dev.py'
+      - '.github/actions/guide-browser/**'
   workflow_dispatch:
 
 permissions:
@@ -78,9 +82,15 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: guide/package-lock.json
-      - name: Install guide Python dependencies
+      - name: Install guide Python dependencies and Chromium's libraries
         run: sudo sh tools/setup_linux.sh guide
+      - uses: ./.github/actions/guide-browser
+      # npm ci and Playwright's Chromium, which renders Mermaid (handbook/D-37).
+      - name: Install the guide's npm dependencies and Chromium
+        run: python3 tools/dev.py guide setup
       - name: Run guide unit tests
+        env:
+          DRIVELINK_REQUIRE_CHROMIUM: '1'
         run: python3 -m unittest discover -s guide/tests
       # native-tests runs these without Node, so the export_tokens.js and
       # gen_theme.py hash parity test only runs here.
@@ -95,9 +105,6 @@ jobs:
           ref: gh-pages
           path: build/gh-pages
           fetch-depth: 1
-      - name: Install Astro and Starlight dependencies
-        working-directory: guide
-        run: npm ci
       - name: Build and audit the Guide and Pagefind search index
         run: |
           args=()
@@ -105,6 +112,17 @@ jobs:
             args+=(--from-published build/gh-pages)
           fi
           python3 tools/guide.py build --out guide/dist "${args[@]}"
+      # A reviewer downloads it and serves it with python tools/guide.py serve --site DIR
+      # (handbook/D-39).
+      - name: Upload the built site for review
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-site
+          path: guide/dist
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: error
       - name: Stage Pages output while preserving the signed apt repository
         if: github.event_name != 'pull_request'
         run: |

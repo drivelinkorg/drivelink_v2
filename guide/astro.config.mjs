@@ -1,5 +1,6 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import rehypeMermaid from 'rehype-mermaid';
 
 const buildData = process.env.DRIVELINK_GUIDE_BUILD_DATA;
 
@@ -7,6 +8,12 @@ export default defineConfig({
   site: 'https://drivelinkorg.github.io',
   base: '/drivelink_v2',
   trailingSlash: 'always',
+  markdown: {
+    // Mermaid fences render at build time to inline SVG in Playwright's Chromium
+    // (handbook/D-37). Runs before Starlight's Expressive Code, which would
+    // otherwise take the fence as a code block. Theming comes with the handbook.
+    rehypePlugins: [[rehypeMermaid, { strategy: 'inline-svg' }]],
+  },
   vite: {
     resolve: {
       alias: buildData

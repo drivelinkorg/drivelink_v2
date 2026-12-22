@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import doctor
 from test_bench_port import fake_ports
-from validation import config, workspace
+from validation import config, toolchains, workspace
 
 
 def found(key, path, source='detected'):
@@ -43,12 +43,15 @@ class PythonVersionTest(unittest.TestCase):
         self.assertEqual(doctor.too_old((3, 13, 1, 'final', 0)), '')
 
 
-class LinuxGoalsTest(unittest.TestCase):
+class OnLinux(unittest.TestCase):
     def setUp(self):
         for target, value in ((config, 'WINDOWS'), (doctor.config, 'WINDOWS')):
             patch = mock.patch.object(target, value, False)
             patch.start()
             self.addCleanup(patch.stop)
+
+
+class LinuxGoalsTest(OnLinux):
 
     def names(self, goal):
         with mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0)), \
@@ -80,6 +83,42 @@ class LinuxGoalsTest(unittest.TestCase):
         with mock.patch.object(doctor.shutil, 'which', side_effect=lambda name: None if name == 'ninja' else name):
             [line] = doctor.path_tools_lines(('cmake', 'ninja'), 'CMake and Ninja', 'fix it')
         self.assertEqual((line.state, line.detail, line.fix), ('missing', 'not on PATH: ninja', 'fix it'))
+
+
+class GuideGoalTest(OnLinux):
+    def lines(self, goal='guide', chromium=None, node='v22.24.0'):
+        with mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0, stdout=node + '\n')), \
+                mock.patch.object(doctor.shutil, 'which', side_effect=lambda name, **_kwargs: f'/usr/bin/{name}'), \
+                mock.patch.object(toolchains, 'guide_chromium', return_value=chromium):
+            return {line.name: line for line in doctor.goal_lines(goal, {})}
+
+    def test_missing_chromium_fails_the_guide_goal_with_the_setup_fix(self):
+        line = self.lines()['Guide Chromium (Playwright, renders Mermaid)']
+        self.assertEqual(line.state, 'missing')
+        self.assertEqual(line.fix, toolchains.guide_chromium_fix())
+        self.assertIn('python tools/dev.py guide setup', line.fix)
+        self.assertIn('sudo sh tools/setup_linux.sh guide', line.fix)
+        with mock.patch.object(config, 'WINDOWS', True):
+            self.assertEqual(toolchains.guide_chromium_fix(), 'python tools/dev.py guide setup')
+
+    def test_guide_goal_checks_node_yaml_packages_modules_and_chromium(self):
+        lines = self.lines(chromium=Path('/cache/chrome'))
+        self.assertEqual(lines['Guide Chromium (Playwright, renders Mermaid)'].state, 'ok')
+        self.assertEqual(lines['Node.js 22 (node, npm, npx)'].state, 'ok')
+        self.assertIn('PyYAML', lines)
+        self.assertIn('Linux guide packages (tools/setup_linux.sh)', lines)
+        self.assertIn('Guide npm dependencies', lines)
+        self.assertNotIn('Python packages', lines)  # pytest and pyserial are not the guide's
+
+    def test_another_node_major_is_wrong(self):
+        line = self.lines(node='v20.11.0')['Node.js 22 (node, npm, npx)']
+        self.assertEqual((line.state, line.detail), ('wrong', 'node reports v20.11.0'))
+
+    def test_all_only_informs_about_the_guide(self):
+        line = self.lines('all')['Guide Chromium (Playwright, renders Mermaid)']
+        self.assertEqual(line.state, 'info')
+        self.assertFalse(line.failed)
+        self.assertIn('guide', doctor.GOALS)
 
 
 class JscpdLineTest(unittest.TestCase):

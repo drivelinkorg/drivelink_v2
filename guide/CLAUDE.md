@@ -51,8 +51,10 @@ Write for someone with the released packages and no prior embedded or ROS experi
   documentation can be links.
 
 From the repository root, ensure Python 3 with PyYAML and Node 22 (`node`,
-`npm`) are installed (`sudo sh tools/setup_linux.sh guide` on Ubuntu) and
-install dependencies once with `npm --prefix guide ci`. Run
+`npm`) are installed (`sudo sh tools/setup_linux.sh guide` on Ubuntu, which
+also adds the browser's libraries) and install the dependencies and the
+Chromium that renders Mermaid once with `python tools/dev.py guide setup`
+(`python tools/doctor.py --for guide` checks them). Run
 `python tools/validate.py --only guide` for routine validation, or
 `python tools/guide.py serve` to preview the built guide (or
 `python tools/guide.py prepare` followed by `npm --prefix guide run dev` while

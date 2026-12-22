@@ -399,7 +399,7 @@
     // User guide.
     {
       "label": "Guide setup",
-      "detail": "Install Astro guide npm dependencies (guide/node_modules)",
+      "detail": "Install the guide's npm dependencies and the Chromium that renders Mermaid",
       "type": "process",
       "command": "python",
       "linux": { "command": "python3" },

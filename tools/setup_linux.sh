@@ -20,8 +20,11 @@
 #         key is checked against the published fingerprint); the ros:lyrical
 #         and ros:jazzy images already have it.
 #   ros-deb  base plus Bloom and Debian tools, in a disposable ROS build container.
-#   guide Python 3 and PyYAML for tools/guide.py (install Node 22 separately,
-#         then run: npm --prefix guide ci).
+#   guide Python 3 and PyYAML for tools/guide.py, and the libraries and fonts
+#         Playwright's Chromium needs to render the guide's Mermaid diagrams
+#         (Playwright's own list for Ubuntu 24.04 and 26.04). Install Node 22
+#         separately, then run: python tools/dev.py guide setup (npm ci and the
+#         browser, as your user).
 #   arm   base plus curl/xz-utils, the pinned Arm GNU Toolchain 14.3.rel1
 #         (GCC 14.3.1, arm-none-eabi) in /opt/arm-gnu-toolchain-14.3.rel1, and
 #         the pinned Raspberry Pi Pico SDK 2.2.0 in /opt/pico-sdk-2.2.0.
@@ -75,7 +78,15 @@ ros-$distro-ament-cmake-gtest ros-$distro-xacro ros-$distro-robot-state-publishe
 ros-$distro-hardware-interface ros-$distro-controller-manager-msgs \
 ros-$distro-diagnostic-msgs ros-$distro-pluginlib ros-$distro-rclcpp-lifecycle"
         ;;
-    guide) wanted="python3 python3-yaml ca-certificates" ;;
+    guide)
+        # Chromium's libraries as `playwright install-deps chromium` lists them for
+        # Ubuntu 24.04 and 26.04, and fonts for the diagrams' text (handbook/D-37).
+        wanted="python3 python3-yaml ca-certificates \
+libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 \
+libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 \
+libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 \
+libfontconfig1 libfreetype6 fonts-liberation"
+        ;;
     arm) wanted="$base curl xz-utils" ;;
     dup) wanted="python3 pipx ca-certificates" ;;
     *) echo "usage: $0 [base|agent|host|ros|ros-deb|guide|arm|dup]" >&2; exit 2 ;;
@@ -133,7 +144,7 @@ if [ -z "$missing" ]; then
     else
         echo "setup_linux.sh: every '$profile' package is installed"
         if [ "$profile" = guide ] && { ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; }; then
-            echo "setup_linux.sh: note: guide builds also need Node.js 22 (node/npm) and 'npm --prefix guide ci'"
+            echo "setup_linux.sh: note: guide builds also need Node.js 22 (node/npm) and 'python tools/dev.py guide setup'"
         fi
         exit 0
     fi
@@ -244,5 +255,5 @@ if [ "$profile" = dup ] && ! jscpd_ok; then
 fi
 
 if [ "$profile" = guide ] && { ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; }; then
-    echo "setup_linux.sh: note: guide builds also need Node.js 22 (node/npm) and 'npm --prefix guide ci'"
+    echo "setup_linux.sh: note: guide builds also need Node.js 22 (node/npm) and 'python tools/dev.py guide setup'"
 fi

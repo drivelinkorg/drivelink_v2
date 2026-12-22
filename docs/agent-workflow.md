@@ -304,6 +304,15 @@ last update.
   plans the page changes with the user (asking about open choices and
   uncertainties), writes them, and moves the marker with
   `python tools/guide_sync.py mark <commit>` in its PR.
+- The site also holds the Engineering Handbook
+  (`guide/src/content/docs/handbook/`), which `/guide` keeps current with
+  the Guide from the same marker (handbook/D-9). Each handbook page lists
+  the repository paths it describes in `sources:`, and `guide_sync status`
+  lists the handbook pages to review: those whose sources changed since the
+  marker, with the PRs that changed them. `/guide` plans their changes with
+  the user together with the Guide's. Handbook pages follow the handbook's
+  own rules file, `guide/src/content/docs/handbook/CLAUDE.md`, once it
+  exists, besides [guide/CLAUDE.md](../guide/CLAUDE.md).
 - Implementation PRs don't leave notes for it: the diff is the source.
 - A roadmap may plan a guide phase (for a feature that needs new pages at a
   given point). It runs with `/guide`, which then also keeps the phase's

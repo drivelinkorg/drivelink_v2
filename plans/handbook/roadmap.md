@@ -128,16 +128,20 @@ baseline and when to run bare-board conformance.
 - `docs.yml` uploads the built site as a PR artifact; the release job
   attaches the offline zip (design §11).
 - The `/guide` skill and `docs/agent-workflow.md` (Guide section) cover the
-  handbook (D-9); `guide/CLAUDE.md` points to the handbook's rules file,
-  which E5 writes.
+  handbook (D-9). The pointer from `guide/CLAUDE.md` to the handbook's
+  rules file moved to E5 (D-41).
 
 **Size:** about 1000–1800 lines.
 
 **Depends on:** E3 (both change `tools/guide.py`).
 
-**Gate:** workflow changes select every CI job in `amd64`; a toolchain
-change in the guide build: `ci:full` if the plan finds the browser setup
-differs on `arm64`. The changed `guide` check runs once on Windows.
+**Gate:** workflow changes select every CI job in `amd64`; no `ci:full`
+(every guide job runs on amd64 only, checked in the plan). The changed
+`guide` check runs once on Windows.
+
+**Plan:** [phase-e4.md](phase-e4.md). Part 1 in a cloud session; Part 2
+(the Windows guide check and the offline zip served locally) in a local
+session.
 
 ---
 
@@ -151,8 +155,9 @@ differs on `arm64`. The changed `guide` check runs once on Windows.
 - Components: `<SettingsTable>`, `<PlatformMatrix>`, `<DecisionIndex>`,
   `<WorkInProgress>`.
 - The handbook's rules file `guide/src/content/docs/handbook/CLAUDE.md`
-  (design §6) and one example page per template; the landing page, the
-  work-in-progress page.
+  (design §6) with its `AGENTS.md` symlink, and the link to it from
+  `guide/CLAUDE.md` (D-41); one example page per template; the landing
+  page, the work-in-progress page.
 
 **Size:** about 1500–2500 lines.
 
@@ -176,6 +181,32 @@ differs on `arm64`. The changed `guide` check runs once on Windows.
   doesn't run `docs.yml` or rebuild the site, so both sections lag the
   logs and status tables until the next guide build (which runs prepare)
   or a PR that commits a fresh `generated.json`.
+- E4 (plan): Mermaid renders through `rehype-mermaid` (`inline-svg`) with
+  the default theme; E5 sets `theme: 'base'` with the placeholder colours
+  E4's renderer test uses and replaces them with `var(--dg-*)`, setting
+  every variable the test lists as derived, and picks a local font for
+  rendering and display (the renderer's `css` option). The guide check
+  enforces D-38 and D-40: the kind list in `content.config.ts` must match
+  `tools/guide.py`'s, and `handbook/index.mdx` is the only page without
+  `sources:`. The release attaches `drivelink-docs-<version>.zip`; the
+  how-to-read page or the Guide's Downloads page can mention it. E4's PR
+  handoff has the measured build times.
+- E4: Mermaid emits `role="graphics-document document"` on its `<svg>`, not
+  `role="img"`, so E5's theming step sets `role="img"` (D-38's check wants
+  it). `guide/tests/mermaid.test.mjs` holds the placeholders: `BASE_INPUTS`
+  (16 base variables), `DERIVED` (variables Mermaid derives on its own that
+  these diagram types use: `arrowheadColor`, `sequenceNumberColor`,
+  `activationBorderColor`) and `HARDCODED` (colours no theme variable sets:
+  `#000` for KaTeX labels, `#e0e0e0` and `red` in the state diagram's CSS,
+  and `stroke="black"` on the sequence diagram's async-arrow markers); the
+  flowchart's edge-label background is `secondaryColor` at 50% alpha. The
+  sequence diagram's default colour attributes are overridden by Mermaid's
+  CSS and never painted. Rendering costs about 7 to 13 ms per diagram in CI
+  (about 2 s for 150). The D-38 check covers the
+  `<svg>` elements a screen reader meets in a page's `<main>`: not
+  `aria-hidden` and not inside another `<svg>`. `rehype-mermaid` runs before
+  Starlight's Expressive Code, so a `mermaid` fence never becomes a code
+  block.
 
 ---
 

@@ -216,13 +216,22 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
 ## Build and preview the user guide
 
 The user guide under `guide/` is built with Astro 5 + Starlight and requires
-Python 3 (with PyYAML) plus Node.js 22 (`node` and `npm`).
+Python 3 (with PyYAML), Node.js 22 (`node`, `npm` and `npx`) and the Chromium
+of Playwright, which renders Mermaid diagrams to inline SVG at build time
+(`rehype-mermaid`, handbook/D-37). `python tools/dev.py guide setup` runs
+`npm --prefix guide ci` and then `npx --prefix guide playwright install
+chromium`, which puts the browser in Playwright's cache for your user
+(`~/.cache/ms-playwright` on Linux, `%LOCALAPPDATA%\ms-playwright` on
+Windows; `PLAYWRIGHT_BROWSERS_PATH` moves it). Run it again after
+`guide/package-lock.json` changes Playwright's version.
+`python tools/doctor.py --for guide` checks all of it.
 
-From the repository root on Ubuntu:
+From the repository root on Ubuntu (`setup_linux.sh guide` adds the
+browser's libraries and fonts):
 
 ~~~sh
 sudo sh tools/setup_linux.sh guide
-npm --prefix guide ci
+python3 tools/dev.py guide setup
 python3 tools/guide.py build
 python3 tools/guide.py serve
 ~~~
@@ -230,7 +239,7 @@ python3 tools/guide.py serve
 On Windows (with Python 3 + PyYAML and Node 22 on `PATH`):
 
 ~~~powershell
-npm --prefix guide ci
+python tools/dev.py guide setup
 python tools/guide.py build
 python tools/guide.py serve
 ~~~
@@ -297,6 +306,14 @@ The guide’s writing rules are in [guide/CLAUDE.md](../guide/CLAUDE.md).
   result. Use `serve --site NEW_DIR` for a downloaded combined preview.
   CI previews use a temporary signing key. Try their apt instructions in a
   disposable Ubuntu environment.
+- `zip --site DIR --out FILE` packs a built guide (default `build/guide/`) for
+  reading offline (handbook/D-39): `drivelink-docs-<VERSION>/` holds the site
+  under `drivelink_v2/`, a root `index.html` that redirects there and a
+  `README.txt`. It runs `check` on the site first and refuses the apt
+  repository's paths, and writes sorted entries stamped with
+  `SOURCE_DATE_EPOCH` (or 1980-01-01), so the same site gives the same bytes.
+  To read it, unzip it, run `python -m http.server 8000` in
+  `drivelink-docs-<VERSION>/` and open `http://localhost:8000/drivelink_v2/`.
 
 ## Toolchain locations
 
@@ -346,7 +363,9 @@ python tools/doctor.py --set bench.inventory=/path/to/bench.local.toml --set stm
 | `bench` | Host CLI environment and resolved flash utilities |
 | `debug` | Arm GDB and the configured OpenOCD installation |
 
-Run `python tools/doctor.py --for setup|quick|fw|host|bench|debug|all` with one goal.
+Run `python tools/doctor.py --for setup|quick|fw|host|bench|debug|guide|all` with one goal
+(`guide`: Node 22, PyYAML, the guide's npm dependencies and Chromium; `all` only
+informs about those).
 `--json` reports each result and its fix. `--for bench` expects a connected
 bench. `--probe` explicitly checks whether the configured probe USB serial
 enumerates. The Arm probe configuration is optional until that debug setup
@@ -364,7 +383,7 @@ One script holds the list of checks and their commands. CI calls it with `--only
 
 | Check | What it runs | Toolchain it sets up |
 |---|---|---|
-| `guide` | Guide unit tests (`guide/tests/test_build.py`), `tools/guide.py build` (prepare + Astro/Starlight build + Pagefind), and `tools/guide.py check` (links, anchors, alt text, duplicate IDs including SVG `<defs>`, local assets, apt path collisions) | Python 3 with PyYAML, Node 22 (`node`/`npm`), and `guide/node_modules` (`npm --prefix guide ci`) |
+| `guide` | Guide unit tests (`guide/tests/test_build.py`, which runs the Mermaid renderer test `guide/tests/mermaid.test.mjs` in Chromium), `tools/guide.py build` (prepare + Astro/Starlight build with Mermaid rendering + Pagefind), and `tools/guide.py check` (links, anchors, alt text, duplicate IDs including SVG `<defs>`, local assets, apt path collisions). `build` and `check` also check the handbook (`guide/src/content/docs/handbook/`, none yet): every page's front matter has a `kind:` from `HANDBOOK_KINDS` and a non-empty `sources:` list of paths git tracks (only `handbook/index.mdx` may omit it, handbook/D-40), and every `<svg>` a screen reader meets in a handbook page's `<main>` has `role="img"`, a title and a description (a Mermaid fence's `accTitle:` and `accDescr:`, handbook/D-38) | Python 3 with PyYAML, Node 22 (`node`/`npm`), `guide/node_modules` and Playwright's Chromium (`python tools/dev.py guide setup`; on Linux also `sudo sh tools/setup_linux.sh guide`) |
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
 | `docs` | `tools/agent_docs.py check` and its tests: in every agent doc (tracked Markdown outside `guide/`, vendored libraries and test data, and every `CLAUDE.md`), relative links and `#anchors` resolve and `blob/main`/`tree/main` links to this repository exist; every `CLAUDE.md` has its `AGENTS.md` symlink; every component directory has a README or is exempt or pending in `tools/agent_docs.yaml`; the index [docs/README.md](README.md) lists every agent doc. Frozen records (`handoffs.md`, `phase-*.md`, the logs in `docs/decisions/` but not its generated index) are not link-checked. In every tracked text file outside `decision_scan_exclude` (`plans/`, vendored libraries, the guide's human content and data, the decision logs), code and YAML comments included, every decision ID is cited as `<initiative>/D-<n>` (no bare `D-<n>`, none after another `/`), and every `<initiative>/D-<n>` names a row of a log; the decision index [docs/decisions/README.md](decisions/README.md) is current (`tools/decisions.py` and its tests). Selected by any agent doc, `plans/` and the skills included, and by the decision tool; for a code-only change the `gen` run of `test_agent_docs` covers the decision IDs | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then `tools/dup.py gate`: jscpd's exact and renamed copies against `tools/dup/baseline.yaml` ([Duplication gate](#duplication-gate-toolsduppy)). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`, `DRIVELINK_JSCPD`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
@@ -728,7 +747,7 @@ upgrades anything.
 | `ros` | `base` plus ROS 2 (Lyrical on 26.04, Jazzy on 24.04), with `ros-base`, `ros2-control`, `ros2-controllers`, `ament-cmake-gtest`, `xacro`, `robot-state-publisher` and `ros-dev-tools` (colcon, rosdep). The setup script adds the ROS apt source when needed and checks the key fingerprint | `ros` (WSL and CI), `ros-jazzy` (its image) |
 | `ros-deb` | `base` plus Bloom, rosdep, Debian packaging tools and the ROS build dependencies (`hardware_interface`, `controller_manager_msgs`, `diagnostic_msgs`, `pluginlib`, `rclcpp_lifecycle`). Any additional Build-Depends from the generated control file are installed on demand | `ros-deb` |
 | `arm` | `base` plus pinned Arm GNU Toolchain `14.3.rel1` in `/opt/arm-gnu-toolchain-14.3.rel1` (`x86_64` and `aarch64`) | `fw-h723`, `aux-f411` (`amd64`-only in CI) |
-| `guide` | `python3`, `python3-yaml`, `ca-certificates` (plus Node 22 / `npm` check for the Astro 5 + Starlight guide) | `guide` (local and CI) |
+| `guide` | `python3`, `python3-yaml`, `ca-certificates`, and the libraries and fonts Playwright's Chromium needs (its `install-deps chromium` list for Ubuntu 24.04 and 26.04, `fonts-liberation`); a note when Node 22 is missing. The browser itself comes from `python tools/dev.py guide setup`, as the user | `guide` (local and CI) |
 | `dup` | `python3`, `pipx`, `ca-certificates`, then the pinned jscpd 5.4.4 through pipx (in `/opt/pipx`, the program in `/usr/local/bin/jscpd`) | `dup` (local; CI installs jscpd with pip) |
 
 ```bash
@@ -783,8 +802,13 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
 - Host tests and host packages are separate jobs, so a test failure never hides
   the package's result and each job finishes sooner.
 - `host-linux-tests` runs `host-linux` in the prebuilt `host` container (`ubuntu:26.04` + `tools/setup_linux.sh host` with Ubuntu's Qt 6.10, the GUI's API floor, verified via `--check host`). It also covers the installed CMake packages and the Linux PTY serial path. Both host checks run the CLI replay and device-model CTest cases; Linux additionally checks SIGINT during testgen START. The installed consumer uses typed model headers with JSON package discovery disabled.
+- The guide jobs (`docs.yml`, `guide-preview`, `apt-publish`) all run on `amd64`
+  and get Chromium the same way: `.github/actions/guide-browser` restores and
+  saves `~/.cache/ms-playwright` with `actions/cache`, keyed on the
+  `playwright-core` version in `guide/package-lock.json`, and
+  `tools/dev.py guide setup` then installs the browser only on a cache miss.
 - `host-linux-tests` renders the guide’s scenario list against vdev and
-  uploads `guide-screenshots`. `guide-preview` runs on stock `ubuntu-24.04` (faster than pulling a container since `setup_linux.sh guide` takes <1 s), installs Node 22 + `npm ci`,
+  uploads `guide-screenshots`. `guide-preview` runs on stock `ubuntu-24.04` (faster than pulling a container since `setup_linux.sh guide` takes <1 s), installs Node 22, then `npm ci` and Playwright's Chromium through `tools/dev.py guide setup`,
   runs `validate.py --only guide`, builds the Astro guide with CI-built
   firmware and screenshots, combines it with the test-signed apt tree, and
   uploads `guide-preview`. Tag builds sign and deploy the combined release via
@@ -793,10 +817,15 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
   guide/protocol/version files, pull requests touching any input of the `guide`
   check, and `workflow_dispatch`. Pull requests get their own concurrency group;
   deploys from `main` share `pages`. It installs Node 22
-  (cached on `guide/package-lock.json`), runs the guide and GUI Theme generator
-  tests (the Theme tests with `DRIVELINK_REQUIRE_NODE=1`, so the
+  (cached on `guide/package-lock.json`), Chromium's libraries
+  (`setup_linux.sh guide`) and `npm ci` and Playwright's Chromium
+  (`tools/dev.py guide setup`), runs the guide and GUI Theme generator
+  tests (the guide tests with `DRIVELINK_REQUIRE_CHROMIUM=1`, so the Mermaid
+  renderer test can't skip, and the Theme tests with `DRIVELINK_REQUIRE_NODE=1`, so the
   `export_tokens.js` hash parity test can't skip), checks out `gh-pages` (when present),
-  runs `npm ci` and `tools/guide.py build --out guide/dist`. When `gh-pages`
+  and runs `tools/guide.py build --out guide/dist`. On a pull request it uploads
+  that site as the `guide-site` artifact, kept 14 days: download it and run
+  `python tools/guide.py serve --site <folder>` to review it (handbook/D-39). When `gh-pages`
   exists, `--from-published build/gh-pages` reuses published light/dark GUI
   screenshots and Web Flasher firmware. On non-PR events it combines the
   freshly built site with any existing `dists/`, `pool/`, and
@@ -842,7 +871,11 @@ CI runs on every pull request (`opened`, `synchronize`, `reopened`, `labeled`, w
   `apt-repo` that holds the signing key (`APT_SIGNING_KEY`; only `v*` tags
   may deploy to it, so no other job can read the key). It signs, checks the
   key against `packaging/apt/FINGERPRINT`, verifies with the committed public
-  key and force-pushes one commit to `gh-pages`.
+  key and force-pushes one commit to `gh-pages`. Before that it packs the
+  release guide it built into `drivelink-docs-<VERSION>.zip`
+  (`tools/guide.py zip`, stamped with the tag commit's time), uploads it to the
+  tag's release and adds its line to the release's `SHA256SUMS` (download,
+  replace the zip's line, upload with `--clobber`).
 - `host-windows-tests` and `host-windows-package` run on `windows-2025` with
   Python 3.12. Both use `.github/actions/windows-qt`, which caches Qt 6.12.0
   `win64_mingw`, Qt's MinGW 13.1.0, CMake and Ninja under `C:/Qt` and verifies

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check this PC's tools for DriveLink work and say how to fix what is missing.
 
-    python tools/doctor.py [--for quick|fw|host|all] [--json] [--write-presets] [--write-jtag]
+    python tools/doctor.py [--for quick|fw|host|guide|all] [--json] [--write-presets] [--write-jtag]
 
 One line per item: found (where, which version, and whether a variable,
 workspace.local.toml or detection found it), missing, or the wrong version,
@@ -16,6 +16,9 @@ for the local file is docs/workspace.example.toml.
                 Windows, the Linux packages elsewhere
   --for bench   bench.local.toml parses, its ports are connected, and the
                 bench lock path is usable
+  --for guide   Node.js 22, PyYAML, the guide's npm dependencies and the
+                Chromium that renders its Mermaid diagrams (with its Linux
+                libraries)
   --for all     everything above (the default)
 
 Every goal also checks that the AGENTS.md files are symlinks on disk.
@@ -65,11 +68,12 @@ import bench_port  # noqa: E402
 import jtag  # noqa: E402
 from validation import config, toolchains, workspace  # noqa: E402
 
-GOALS = ('setup', 'quick', 'fw', 'host', 'bench', 'debug', 'all')
+GOALS = ('setup', 'quick', 'fw', 'host', 'bench', 'debug', 'guide', 'all')
 PACKAGES = (('pytest', 'pytest'), ('serial', 'pyserial'), ('yaml', 'PyYAML'))
 UBUNTU_PACKAGES = {'pytest': 'python3-pytest', 'pyserial': 'python3-serial', 'PyYAML': 'python3-yaml'}
 RUN_TIMEOUT = 300  # seconds; a tool that hangs (a stuck wsl.exe) reads as not there
 WSL_DISTRO = 'Ubuntu-26.04'
+GUIDE_NODE_MAJOR = 22  # guide/package.json engines, guide/.nvmrc
 USER_PRESETS = 'host/superbuild/CMakeUserPresets.json'
 VSCODE_SETTINGS = '.vscode/settings.json'
 JTAG_GDB_SETTING = 'drivelink.jtagGdb'
@@ -483,6 +487,45 @@ def probe_line(serial):
 
 # --- Goals -------------------------------------------------------------------
 
+def node_line():
+    """Node.js at the guide's major version, with npm and npx."""
+    what = f'Node.js {GUIDE_NODE_MAJOR} (node, npm, npx)'
+    fix = f'install Node.js {GUIDE_NODE_MAJOR} LTS (https://nodejs.org/)'
+    missing = [name for name in ('node', 'npm', 'npx') if not shutil.which(name)]
+    if missing:
+        return Line(what, 'missing', 'not on PATH: ' + ', '.join(missing), fix)
+    done = run([shutil.which('node'), '--version'])
+    version = done.stdout.strip() if done is not None and done.returncode == 0 else ''
+    if not re.fullmatch(rf'v{GUIDE_NODE_MAJOR}\.\d+\.\d+', version):
+        return Line(what, 'wrong', f'node reports {version or "no version"}', fix)
+    return Line(what, 'ok', f'{version} at {Path(shutil.which("node")).as_posix()}')
+
+
+def guide_lines(strict=True):
+    """The guide build's tools (--for guide). For all, a missing one only informs."""
+    lines = [node_line()]
+    lines.append(Line('PyYAML', 'ok', 'importable') if importable('yaml')
+                 else Line('PyYAML', 'missing', f'not importable by {Path(sys.executable).as_posix()}',
+                           install_fix(['PyYAML'])))
+    if not config.WINDOWS:
+        lines.append(linux_packages_line('guide'))
+    if not (config.ROOT / 'guide/node_modules').is_dir():
+        lines.append(Line('Guide npm dependencies', 'missing', 'guide/node_modules is missing',
+                          toolchains.GUIDE_SETUP))
+    else:
+        lines.append(Line('Guide npm dependencies', 'ok', 'guide/node_modules'))
+    chromium = toolchains.guide_chromium()
+    lines.append(Line('Guide Chromium (Playwright, renders Mermaid)', 'ok', chromium.as_posix()) if chromium
+                 else Line('Guide Chromium (Playwright, renders Mermaid)', 'missing',
+                           "Playwright's browser is not installed", toolchains.guide_chromium_fix()))
+    if not strict:
+        for line in lines:
+            if line.state == 'missing':
+                line.state = 'info'
+                line.detail += ' (needed only to build the guide)'
+    return lines
+
+
 def goal_lines(goal, settings):
     windows = config.WINDOWS
     lines = []
@@ -521,6 +564,8 @@ def goal_lines(goal, settings):
         if windows:
             lines.append(tool_line('wsl.usbipd', settings, optional=True))
         lines += bench_lines(strict=goal == 'bench')
+    if goal in ('guide', 'all'):
+        lines += guide_lines(strict=goal == 'guide')
     if goal == 'all':
         lines.append(tool_line('cache.ccache', settings, optional=True))
     return lines
