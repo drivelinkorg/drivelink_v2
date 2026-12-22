@@ -364,6 +364,9 @@ Group ids are device resources; the agent gives each client its own view.
 - When the link fails, the device goes offline: its connections get a Closing
   event (DeviceOffline) and are closed; the lobby shows it offline. History
   records Online and Offline.
+- When the agent shuts down it closes every connection (Closing, Shutdown) and
+  sends DISARM to every online device at once, so a device that does not answer
+  delays neither the others nor the Closing events. It waits at most 10 s.
 
 ## Discovery
 

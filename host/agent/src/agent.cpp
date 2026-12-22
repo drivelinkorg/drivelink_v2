@@ -23,6 +23,7 @@
 #include <functional>
 #include <iostream>
 #include <map>
+#include <mutex>
 #include <set>
 #include <thread>
 
@@ -41,6 +42,11 @@ constexpr size_t kStreamQueueLimit = 256 * 1024; // drop stream frames above thi
 constexpr size_t kQueueLimit = 4 * 1024 * 1024;  // close a client that falls this far behind
 constexpr unsigned kClientInflight = 32;         // forwarded requests per client (DISARM exempt)
 constexpr auto kCloseDeadline = std::chrono::milliseconds(1000); // flush time for a Closing event
+// Shutdown: how long the DISARMs, the closing clients and the devices still
+// opening may take. Inside the service's TimeoutStopSec (deploy/), whatever the
+// request timeout is.
+constexpr auto kStopBudget = std::chrono::milliseconds(10000);
+constexpr auto kStopPoll = std::chrono::milliseconds(10);
 constexpr size_t kMaxListPages = 64;
 constexpr auto kClockPeriod = std::chrono::milliseconds(500); // how often a changed clock model is sent
 constexpr auto kDetectTimeout = std::chrono::milliseconds(2500); // > 1 full round of 8 baud rates, short enough for reconnect/shutdown
@@ -113,6 +119,7 @@ struct Agent::Impl
     void accept();
     size_t helloed() const;
     void shutdown();
+    void awaitStops(std::chrono::steady_clock::time_point deadline);
     agent::DeviceRecord record(const Device &d) const;
     Device *findDevice(const std::string &name);
     uint16_t allocWireId(); // nonzero, not used by an open connection
@@ -174,6 +181,10 @@ struct Device
     std::set<std::shared_ptr<Connection>> clients;
     asio::steady_timer retry, maintenance, clock_timer, reboot_timer, liveness_timer;
     std::thread connector;
+    // The Session the connector is setting up, so shutdown can cancel it.
+    std::mutex opening_mutex;
+    std::weak_ptr<Session> opening;
+    bool open_cancelled = false;
     std::string last_failure;
     uint64_t dropped = 0;
     // A DISARM goes out at once. Only when the Session cannot admit another
@@ -211,6 +222,9 @@ struct Device
     void offline(const std::string &why);
     void resetGroupsAndLease(uint8_t subscriptions, uint8_t commands);
     void linkLost();
+    void stop();          // shutdown: the timers, and a DISARM when online
+    bool stopped() const; // nothing opening, and no DISARM or ARM in flight
+    void cancelOpen();    // fails an open still running; no later one starts
     void frame(const Frame &f);
     void boot();
     void refreshPools();
@@ -592,6 +606,11 @@ void Device::open()
         try
         {
             auto session = std::make_shared<Session>(endpoint, options);
+            {
+                std::lock_guard lock(opening_mutex);
+                if (open_cancelled) { throw Error(ErrorKind::Cancelled, "the agent is stopping"); }
+                opening = session;
+            }
             // Observe before setup, so a link lost before connected() runs is seen.
             auto lost = std::make_shared<bool>(false);
             const auto observer_id = session->observe([this, raw = session.get(), lost](const Frame &f) {
@@ -813,6 +832,34 @@ void Device::linkLost()
     {
         offline("link lost");
     }
+}
+
+void Device::stop()
+{
+    retry.cancel();
+    maintenance.cancel();
+    clock_timer.cancel();
+    reboot_timer.cancel();
+    liveness_timer.cancel();
+    // Nothing should stay armed once its clients are gone. Its outcome is
+    // logged by sendDisarm; stopped() sees it complete.
+    if (online && session) { disarmInternal([] {}); }
+}
+
+bool Device::stopped() const
+{
+    return !connecting && (!online || (!disarm_inflight && disarm_next.empty() && end.stopped()));
+}
+
+void Device::cancelOpen()
+{
+    std::shared_ptr<Session> session_opening;
+    {
+        std::lock_guard lock(opening_mutex);
+        open_cancelled = true;
+        session_opening = opening.lock();
+    }
+    if (session_opening) { session_opening->close(); }
 }
 
 void Device::boot()
@@ -1137,6 +1184,15 @@ bool Device::sendDisarm(std::vector<Waiter> waiters)
             [this, waiters, answer, finished, link_id = link](std::expected<Reply, Error> reply) {
                 if (link != link_id) { return; }
                 if (disarm_inflight) { --disarm_inflight; }
+                if (std::ranges::any_of(waiters, [](const Waiter &w) { return static_cast<bool>(w.done); }))
+                {
+                    if (!reply) { log("device " + config.alias + ": the agent's DISARM failed: " + reply.error().what()); }
+                    else if (!accepted(reply->result))
+                    {
+                        log("device " + config.alias + ": the agent's DISARM was refused (result " + std::to_string(reply->result) +
+                            ", detail " + std::to_string(reply->detail) + ")");
+                    }
+                }
                 if (reply) { answer(waiters, reply->result, reply->detail); }
                 else if (localFailure(reply.error())) { answer(waiters, u8(defs::Result::Busy), u8(defs::Detail::None)); }
                 if (!disarm_next.empty())
@@ -1638,21 +1694,29 @@ void Agent::Impl::shutdown()
     signals.cancel(ignored);
     auto all = clients;
     for (auto &[id, c] : all) { c->close(static_cast<uint8_t>(defs::AgentCloseReason::Shutdown)); }
+    // Every device at once: one that does not answer delays no other, and the
+    // loop keeps running to flush the Closing events.
+    for (auto &d : devices) { d->stop(); }
+    awaitStops(std::chrono::steady_clock::now() + kStopBudget);
+}
+
+// Polls: what it waits for ends in many places (a DISARM that follows a late
+// ARM or a closing holder, a link lost meanwhile, an open that fails).
+void Agent::Impl::awaitStops(std::chrono::steady_clock::time_point deadline)
+{
+    const bool settled = clients.empty() && std::ranges::all_of(devices, [](const auto &d) { return d->stopped(); });
+    if (!settled && std::chrono::steady_clock::now() < deadline)
+    {
+        auto poll = std::make_shared<asio::steady_timer>(io, kStopPoll);
+        poll->async_wait([this, poll, deadline](auto) { awaitStops(deadline); });
+        return;
+    }
     for (auto &d : devices)
     {
-        d->retry.cancel();
-        d->maintenance.cancel();
-        d->clock_timer.cancel();
-        d->reboot_timer.cancel();
-        d->liveness_timer.cancel();
-        if (d->online && d->session)
-        {
-            // Best effort: nothing should stay armed once its clients are gone.
-            try { d->session->request(static_cast<uint8_t>(defs::Family::System), static_cast<uint8_t>(defs::SystemOp::Disarm)); }
-            catch (const std::exception &e) { log("device " + d->config.alias + ": DISARM at shutdown failed: " + e.what()); }
-        }
+        if (!d->stopped() && !d->connecting) { log("device " + d->config.alias + ": gave up waiting for its DISARM; stopping anyway"); }
+        d->cancelOpen();
     }
-    // Let Closing events flush, then stop.
+    // Let the CLEARs of the closed clients' groups land, then stop.
     auto timer = std::make_shared<asio::steady_timer>(io, std::chrono::milliseconds(200));
     timer->async_wait([this, timer](auto) {
         for (auto &[id, c] : std::map(clients)) { c->finishClose(); }

@@ -40,8 +40,12 @@ drivelink-agent --token-file ./agent-token --device test=tcp://127.0.0.1:8765
   the [CLI](../cli/README.md#through-an-agent)'s device list to confirm a device
   is online.
 - Logs go to stderr.
-- SIGINT or SIGTERM closes client sessions and requests DISARM on online devices
-  before exit.
+- SIGINT or SIGTERM closes client sessions and sends DISARM to every online
+  device at once. The agent exits when they have answered, or after 10 s
+  whatever the request timeout is; a refused or unanswered DISARM is logged. A
+  device still opening gets the same 10 s, then its open is cancelled (a
+  `tcp://` endpoint that does not accept the connection can hold the exit for
+  its request timeout).
 
 ## Configuration
 
