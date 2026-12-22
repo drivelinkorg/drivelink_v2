@@ -19,7 +19,7 @@ from __future__ import annotations
 import struct
 import time
 
-CORE_PROTOCOL_VERSION = 14
+CORE_PROTOCOL_VERSION = 15
 DIAG_PROTOCOL_VERSION = 4
 TIME_PROTOCOL_VERSION = 1
 
