@@ -18,20 +18,18 @@ An aux controller drives motors and servos and reads encoders for a device. The 
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: The aux link between two controllers
   accDescr: On the device, the modules of the aux motors, servos and encoders use a link.aux module, which uses a bus module. The bus module exchanges frames with the aux controller over SPI or I2C. The aux controller drives its outputs and reads its encoders.
   subgraph main [Device]
-    direction LR
     mods[Motor, servo and<br/>encoder modules] --> node[link.aux]
     node --> bus[Bus module]
   end
-  bus <-->|SPI or I2C| link
   subgraph aux [Aux controller]
-    direction LR
     link[Aux link] --> outputs[Outputs]
-    inputs[Encoders] --> link
+    link --> inputs[Encoders]
   end
+  main <-->|SPI or I2C| aux
 ```
 
 Each aux controller has its own `link.aux` module in the device's layout. Several of them can share a bus. The device is always the one that starts an exchange. An aux controller only answers.

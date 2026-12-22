@@ -19,7 +19,7 @@ import FrameLayoutDiagram from '../../../../components/diagrams/FrameLayoutDiagr
 Everything a host and a device say to each other travels in **frames**: short packets with a type, a length and checksums. The same frames run over a serial line, USB or a network connection. On top of them, a few small protocols each do one job, such as requests, live values or clock readings.
 
 ```mermaid
-flowchart TB
+flowchart LR
   accTitle: From a message to the cable
   accDescr: Four kinds of message, which are requests and replies, live values and commands, diagnostics and clock readings, are all packed into frames. The frames travel over UART, USB or TCP. A connection through the agent adds the agent's own messages, also in frames, and always uses TCP.
   req[Requests and replies] --> frame
@@ -53,7 +53,7 @@ The type says what the payload is. Its number also tells the receiver which of f
 A serial line can start in the middle of a frame, lose bytes or change them. The receiver therefore searches for the start mark, which is the byte `0xAA` three times. Those bytes may also occur inside a payload, so a start mark is only a candidate until the checks agree:
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: How a receiver recognises a frame
   accDescr: The receiver looks for a start mark, then checks the header, the length and the whole frame. If any check fails, it moves on by one byte and searches again. If all pass, it hands the frame over.
   search[Search for<br/>a start mark] --> head{Header<br/>check}

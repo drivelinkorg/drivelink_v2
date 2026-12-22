@@ -92,9 +92,9 @@ classDiagram
     name
     value type and unit
   }
-  Type "1" --> "many" Item
-  Item "1" --> "0 or more" NamedValue
-  Item "1" --> "up to 8" Argument
+  Type --> Item : has many
+  Item --> NamedValue : may have
+  Item --> Argument : has up to 8
 ```
 
 The kind is one of setting, signal, input or action. The flags tell a host how to treat an item. Some examples:
@@ -130,7 +130,7 @@ The meaning of the requests isn't described either. It belongs to the protocol v
 
 | What happens | What follows |
 | --- | --- |
-| The protocol version differs | The host reports both versions and doesn't go on. |
+| The protocol version differs | The host stops with an error that names the version it needs. |
 | A description contradicts itself, for example with two items of the same number | The host refuses to work with the device. |
 | An entry doesn't fit in a reply | The device refuses the request instead of cutting the text. |
 | The device restarts while it is read | The host reads it again. |

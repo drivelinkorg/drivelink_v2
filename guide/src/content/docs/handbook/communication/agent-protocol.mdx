@@ -19,16 +19,15 @@ A serial port has room for one program. The agent holds the port and lets severa
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: Two protocols on one connection
   accDescr: A program has one TCP connection to the agent. Agent messages end at the agent. Device messages go through a set of rules in the agent and on over the serial link to the device. Replies and live values come back the same way.
-  prog[Program] <-->|TCP| in
+  prog[Program] <-->|TCP| agent
   subgraph agent [Agent]
-    direction LR
     in[Connection] --> own[Agent messages:<br/>answered here]
     in <--> rules[Device messages:<br/>checked, renumbered]
   end
-  rules <-->|serial link| dev[Device]
+  agent <-->|serial link| dev[Device]
 ```
 
 Both use the same [frames](/drivelink_v2/handbook/communication/wire-layers/). Three message types are reserved for the agent, and it never passes those on.
@@ -53,7 +52,7 @@ sequenceDiagram
 
 The first message has to be Hello, within 5 s. If a check fails, the agent says which one and closes the connection. Until then nothing from the device reaches the program.
 
-A program may also leave the device empty. It then gets a connection on which it can only ask for the list of devices. The desktop app and the CLI use this to offer a choice.
+A program may also leave the device empty. It then gets a connection on which it can only ask for the list of devices. This is how a program can offer a choice of devices.
 
 The history holds the last events of the device: diagnostics, arming, changes of the lease, and when it was reachable. A program that connects after a fault can still see how it came about.
 

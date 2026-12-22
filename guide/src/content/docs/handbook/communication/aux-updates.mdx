@@ -18,17 +18,17 @@ An aux controller has no connection to the host, so its firmware travels through
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: The way of an aux firmware
   accDescr: The host sends the image in pieces to the device. A small buffer in the device holds the pieces that are under way. The link.aux module sends them over the aux link to the bootloader of the aux controller, which writes them to flash.
-  host[Host] -->|pieces of<br/>up to 512 B| buffer[(Buffer, 2 KB)]
+  host[Host] -->|pieces of up to 512 B| device
   subgraph device [Device]
-    buffer --> node[link.aux]
+    buffer[(Buffer, 2 KB)] --> node[link.aux]
   end
-  node -->|aux link| boot[Bootloader]
   subgraph aux [Aux controller]
-    boot --> flash[(Flash)]
+    boot[Bootloader] --> flash[(Flash)]
   end
+  device -->|aux link| aux
 ```
 
 The host uses normal [requests](/drivelink_v2/handbook/communication/core-operations/) of the family AuxUpdate. The device translates them into requests on the [aux link](/drivelink_v2/handbook/communication/aux-link/), in the loop that runs that link. Other aux controllers on the same bus keep working.

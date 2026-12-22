@@ -18,7 +18,7 @@ Everything that a host does once, such as changing a setting, saving or arming, 
 ## Where it fits
 
 ```mermaid
-flowchart LR
+flowchart TB
   accTitle: The path of a request in the device
   accDescr: The receive worker takes a frame from the link. DISARM is carried out right there. Command values go straight to their group. Every other request waits in a queue for the configuration task, which carries it out. Both answer over the link.
   link[Link] --> rx[Receive worker]
@@ -79,7 +79,7 @@ sequenceDiagram
   H-->>P: the value
   P->>H: SAVE
   H->>D: request 9
-  D->>D: saves
+  Note over D: saves
   D--xH: reply 9 is lost
   Note over H: no answer in time
   H-->>P: no answer, outcome unknown
@@ -88,7 +88,7 @@ sequenceDiagram
 - **A read** is repeated, up to two times.
 - **A change** is never repeated on its own. The device may have carried it out already, and doing it twice could be wrong: a second reboot during a firmware trial would undo the update. The library reports the request as *outcome unknown*, and the caller finds out by reading the state.
 
-The number of an unanswered request isn't used again for some time. If its reply turns up late after all, it can't be mistaken for the answer to a newer request.
+The number of an unanswered request isn't used again on this connection. If its reply turns up late after all, it can't be mistaken for the answer to a newer request.
 
 ### Requests that restart the device
 

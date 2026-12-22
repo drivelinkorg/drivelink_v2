@@ -18,18 +18,15 @@ A new firmware reaches a device over the same link as everything else, in a seri
 ```mermaid
 stateDiagram-v2
   accTitle: The states of an upload
-  accDescr: The device is idle until BEGIN and then receives pieces. FINISH makes the upload ready if the image is complete and correct. From ready, a reboot starts the new firmware. ABORT returns from receiving, ready or error to idle. A failure of the storage leads to error.
+  accDescr: The device is idle until BEGIN and then receives pieces. FINISH makes the upload ready if the image is complete and correct. From ready, a reboot starts the new firmware. A failure of the storage leads to error.
   [*] --> Idle
   Idle --> Receiving: BEGIN
   Receiving --> Ready: FINISH
   Ready --> [*]: REBOOT into the new firmware
-  Receiving --> Idle: ABORT
-  Ready --> Idle: ABORT
   Receiving --> Error: storage fails
-  Error --> Idle: ABORT
 ```
 
-The device refuses to arm in every state but Idle, and also while a new firmware is on trial. No timeout ends an upload, so a host that gives up should abort it. After a restart the device is idle again, and an unfinished upload is gone.
+ABORT leads back to Idle from every state. The device refuses to arm in every state but Idle, and also while a new firmware is on trial. No timeout ends an upload, so a host that gives up should abort it. After a restart the device is idle again, and an unfinished upload is gone.
 
 ## How it works
 

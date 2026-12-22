@@ -22,17 +22,10 @@ Measured values and commands repeat many times a second. Asking for each value a
 flowchart LR
   accTitle: What travels without being asked for
   accDescr: The device sends its status, samples of subscribed signals, diagnostic events and notices that a capture or a test signal has ended. The host sends values for command groups.
-  subgraph device [Device]
-    direction TB
-    status[Status]
-    subs[Subscriptions]
-    events[Events]
-    cmds[Command groups]
-  end
-  status -->|a few times a second| host[Host]
-  subs -->|every n-th tick| host
-  events -->|when something happens| host
-  host -->|many times a second| cmds
+  status[Device:<br/>status] -->|at a fixed rate| host[Host]
+  subs[Device:<br/>subscriptions] -->|every n-th tick| host
+  events[Device:<br/>events] -->|when they happen| host
+  host -->|command<br/>values| cmds[Device:<br/>command groups]
 ```
 
 What the loop does with these values is described in [Loop services](/drivelink_v2/handbook/firmware/loop-services/). This page is about the way over the wire.
