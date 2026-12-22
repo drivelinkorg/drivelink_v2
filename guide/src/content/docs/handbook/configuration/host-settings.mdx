@@ -1,0 +1,114 @@
+---
+title: Host settings
+description: What the agent, the desktop app, the command-line tool, the virtual device and the ROS 2 packages store on the computer, and every setting of the agent and the desktop app.
+kind: reference
+sources:
+  - host/agent/src/config.hpp
+  - host/agent/src/config.cpp
+  - host/agent/deploy
+  - host/agent/README.md
+  - host/gui/backend/app_settings.cpp
+  - host/gui/backend/device_models.cpp
+  - host/gui/backend/remote_model.cpp
+  - host/gui/backend/command_view.cpp
+  - host/gui/backend/command_model.cpp
+  - host/gui/app/main.cpp
+  - host/cli/src/main.cpp
+  - host/vdev/src/main.cpp
+  - host/vdev/README.md
+---
+
+The programs on the computer have a few settings of their own. They belong to the program and not to the device: another computer doesn't see them, and SAVE doesn't store them. This page shows where each program keeps them and lists the settings of the agent and the desktop app. The [command-line options](/drivelink_v2/handbook/configuration/command-line-options/) and the [ROS 2 settings](/drivelink_v2/handbook/configuration/ros-settings/) have pages of their own.
+
+## Where each program keeps its settings
+
+| Program | Where | Kept after it ends |
+| --- | --- | --- |
+| Agent | A JSON file, which the command line can override | Yes, in the file you edit |
+| Desktop app | An INI file that the app writes itself | Yes |
+| Command-line tool | Options of each call | No |
+| Virtual device | Options at its start. Its state folder holds the configuration of the simulated device. | No |
+| ROS 2 packages | Launch arguments, the robot description and a YAML file | In your own files |
+
+Where a value can come from more than one place, the more specific one wins: an option on the command line, then the file or the environment, then the default.
+
+## How to read the tables
+
+- **Default** is what applies when you set nothing.
+- A range is the one the program enforces. It refuses other values and doesn't start.
+
+## Agent
+
+The agent reads one file, given with `--config`. The Linux package installs it as `/etc/drivelink/agent.json`, and the service reads that one. The file holds a single JSON object. A key the agent doesn't know is an error, so a typing mistake can't go unnoticed.
+
+| Key | Option | Default | Range | Meaning |
+| --- | --- | --- | --- | --- |
+| `bind` | `--bind` | `127.0.0.1` | A numeric IPv4 or IPv6 address | The address the agent listens on. The default lets in only programs on the same computer. |
+| `port` | `--port` | 47620 | 0 to 65535 | The TCP port. 0 takes any free one. |
+| `token` | `--token` | None | 8 to 128 printable characters without spaces | The shared secret that every client must send. |
+| `token_file` | `--token-file` | None | A path | Reads the token from the first line of a file. In the JSON file, a relative path starts at that file's folder. |
+| `devices` | `--device` | Empty | Up to 8 | The devices to serve, see below. |
+| `name` | `--name` | The computer's name | 1 to 63 bytes, without a dot | The name under which the agent is found on the network. |
+| `advertise` | `--no-advertise` | `true` | `true` or `false` | Whether the agent announces itself on the network. It never does while it listens only on the computer itself. |
+| `history_size` | `--history-size` | 256 | 16 to 4096 | How many past events the agent keeps for each device. |
+| `hello_timeout_ms` | `--hello-timeout-ms` | 5000 ms | 100 to 60000 ms | How long a new client may take to introduce itself. |
+| `retry_ms` | `--retry-ms` | 2000 ms | 100 to 60000 ms | The pause between two attempts to reach a device. |
+| `request_timeout_ms` | `--request-timeout-ms` | 3000 ms | 100 to 60000 ms | How long the agent waits for an answer from a device. |
+
+One of `token` and `token_file` is required, and both together are an error.
+
+Each entry of `devices` has these keys:
+
+| Key | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `alias` | Required | 1 to 32 lowercase letters, digits, `_` or `-`, with a letter first | The name that clients use for the device. |
+| `endpoint` | Required | `serial://` and a port, or `tcp://` with an address and a port | How to reach the device. |
+| `baud` | `auto` | `auto`, or 9600 to 4000000 | The serial rate. `auto` finds it. |
+
+An alias must not look like a device ID, so an even number of only hexadecimal digits is refused.
+
+As an option, a device is written `ALIAS=ENDPOINT@BAUD`, where `@BAUD` may be left out. As soon as one `--device` is given, the list in the file is ignored.
+
+After a change in the file the service must be restarted. **Stopping the agent disarms every device it serves.** An upgrade of the package therefore never restarts it. If the file has an error, the agent ends with exit code 2 and the service doesn't try again until you start it.
+
+### What the package creates
+
+| File | Content |
+| --- | --- |
+| `/etc/drivelink/agent.json` | The settings: only this computer, port 47620, no devices yet |
+| `/etc/drivelink/token` | A random token, made at the first installation. Only the system administrator and members of the group `drivelink` can read it. |
+
+Removing the package keeps both files. Purging it deletes them.
+
+## Desktop app
+
+The app keeps everything in one file, `drivelink-gui.ini`, in the folder that the operating system has for the settings of an application named DriveLink. The option `--settings` names another file. The app writes the file by itself, so you don't have to edit it.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `appearance/theme` | `dark` | `dark`, `light`, or `system` to follow the desktop |
+| `connection/discoverAgents` | `true` | Look for agents on the network |
+| `recentDevices` | Empty | The last 8 devices that were connected directly, with name, address, rate and firmware version |
+| `recentAgents` | Empty | The last 8 agents, with the device that was used |
+| `lastUpdate/` and the device ID | None | The result of the last firmware update of that device |
+| `commandLimits/` with the device ID and the input | A quarter of the input's largest value | How far the slider of a manual command goes |
+
+The app stores the token of an agent only if you let it remember the token. The token is then in this file as readable text.
+
+The limit of a slider is a convenience of the app and not a safety limit. The device knows nothing about it.
+
+## Environment variables
+
+| Variable | Read by | Meaning |
+| --- | --- | --- |
+| `DRIVELINK_AGENT_TOKEN` | Command-line tool, desktop app | The agent's token, used when `--token` isn't given. The desktop app reads it only when it is started with `--agent`. |
+
+A token in the environment doesn't appear in the list of running programs, as one on the command line does. The agent itself reads no environment variables, and neither does the ROS 2 plugin.
+
+A few more variables exist only for the automatic tests of the app and the virtual device. They aren't listed here.
+
+## Related pages
+
+- [How configuration works](/drivelink_v2/handbook/configuration/model/)
+- [Settings reference](/drivelink_v2/handbook/configuration/settings/): the settings of the device
+- In the Guide: [Agent, leases, and tokens](/drivelink_v2/concepts/agent/)

@@ -197,7 +197,16 @@ export default defineConfig({
         },
         {
           label: 'Configuration',
-          items: [{ label: 'Settings reference', slug: 'handbook/configuration/settings' }],
+          items: [
+            { label: 'How configuration works', slug: 'handbook/configuration/model' },
+            { label: 'Settings reference', slug: 'handbook/configuration/settings' },
+            { label: 'How a configuration is checked', slug: 'handbook/configuration/validation' },
+            { label: 'Changing the host link safely', slug: 'handbook/configuration/link-trial' },
+            { label: 'What each platform offers', slug: 'handbook/configuration/platform-availability' },
+            { label: 'Host settings', slug: 'handbook/configuration/host-settings' },
+            { label: 'Command-line options', slug: 'handbook/configuration/command-line-options' },
+            { label: 'ROS 2 settings', slug: 'handbook/configuration/ros-settings' },
+          ],
         },
         {
           label: 'Decisions',

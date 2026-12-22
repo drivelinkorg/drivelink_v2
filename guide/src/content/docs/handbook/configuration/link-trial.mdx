@@ -1,0 +1,171 @@
+---
+title: Changing the host link safely
+description: How the device tries a new serial rate, new pins or a new transport once, and returns to the old link unless a host confirms the new one.
+kind: subsystem
+sources:
+  - docs/protocol/core.md
+  - firmware/components/core/src/link_settings.cpp
+  - firmware/components/core/src/link_service.cpp
+  - firmware/components/core/src/core.cpp
+  - firmware/components/core/src/boot.cpp
+  - firmware/components/core/README.md
+  - firmware/targets/esp32s3/main
+  - firmware/targets/stm32h723/app
+  - host/libdrivelink/include/drivelink/link.hpp
+  - host/libdrivelink/README.md
+  - host/agent/README.md
+  - host/cli/README.md
+  - host/gui/README.md
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+The host link is the only way to reach a device, and its rate, pins and transport are settings like any other. A wrong value could therefore lock you out for good. To prevent this, the device runs a changed link as a **trial**: it uses the new settings once, for a short time, and goes back to the old ones unless a host confirms over the new link that they work.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: The two stored links
+  accDescr: The device stores two link records, the confirmed link and the trial, apart from the layout. A save writes a changed link as the trial. At the next boot the device chooses which one to open. The host reaches the device over it. A confirmation from the host turns the trial into the confirmed link.
+  save[SAVE] -->|changed link| trial[(Trial)]
+  trial --> boot{Boot}
+  confirmed[(Confirmed link)] --> boot
+  boot --> open[Running link]
+  open <--> host[Host]
+  host -->|LINK_CONFIRM| confirmed
+```
+
+The device keeps two records, apart from the rest of the configuration. The **confirmed link** is the last one that a host has proved to work. The **trial** is a saved change that nobody has proved yet.
+
+## How it works
+
+### Saving a change
+
+Link settings are boot settings. The device checks the rate, pins and transport together when you change them: the board must offer the transport, both pins must belong to one UART, and no module may use them. A save then stores the change as the trial and doesn't touch the confirmed link.
+
+There is one shortcut. A device that runs on USB can also change the rate and pins of its UART. This doesn't affect the running link, so they are stored as confirmed at once.
+
+### The trial
+
+```mermaid
+sequenceDiagram
+  accTitle: A link trial from the save to the confirmation
+  accDescr: The host saves a new link and restarts the device. The device marks the trial as used and opens the new link. If a host reaches it over the new link, the host checks that it is the same device and sends LINK_CONFIRM. The device stores the link as confirmed and answers. If no confirmation comes in time, the device disarms, reports the return, and restarts on the old link.
+  participant H as Host
+  participant D as Device
+  H->>D: change the link, SAVE, REBOOT
+  D->>D: mark the trial as used
+  D->>D: open the new link
+  alt the host reaches the device
+    H->>D: which device are you?
+    D-->>H: identity, time left
+    H->>D: LINK_CONFIRM
+    D->>D: store as the confirmed link
+    D-->>H: done
+  else no confirmation in time
+    D->>D: disarm, restart on the old link
+  end
+```
+
+The device marks the trial as used **before** it opens the new link. Whatever goes wrong afterwards, a crash, a power cut or a press of the reset button, the next boot uses the confirmed link again. A trial never runs twice.
+
+The time depends on what has changed:
+
+| Change | Time to confirm | Why |
+| --- | --- | --- |
+| Only the rate | 30 s | The host can find the new rate by itself. |
+| A pin or the transport | 120 s | Someone has to move wires or plug in another cable. |
+
+A host must confirm from the new side. After a change from USB to UART, that is the host at the UART.
+
+During a trial the device refuses to arm, to start a firmware update and to change the link again. When the time is up, it disarms, reports `core.LinkReverted` and restarts half a second later.
+
+### Confirming
+
+`LINK_CONFIRM` stores the link that is running as the confirmed one. The device answers only after it has written the record. If writing fails, the trial goes on and the host can try again. An answer can also get lost. The host then doesn't send the request again but reads the state of the device, which shows whether the link was confirmed.
+
+A host first compares the identity of the device. Otherwise it might confirm the link of another board that happens to be on the same port.
+
+### When a trial waits
+
+A saved trial isn't started in two cases, and stays for a later boot:
+
+- in [safe mode](/drivelink_v2/handbook/firmware/startup/), where the device should come up in a way that is known to work
+- while new firmware [waits for its own confirmation](/drivelink_v2/handbook/firmware/firmware-updates/), so that only one thing is on trial at a time
+
+### Which link the device opens
+
+```mermaid
+flowchart TB
+  accTitle: Which link the device opens at boot
+  accDescr: If a trial is saved and may run, the device opens the trial link. Otherwise it opens the confirmed link, or the factory link if none was ever confirmed. If the trial link can't be opened, it opens the confirmed link. If that can't be opened either, it opens the factory link for this boot.
+  start{Trial saved and allowed?}
+  start -->|yes| trial[Trial link]
+  start -->|no| confirmed[Confirmed link]
+  trial -->|can't be opened| confirmed
+  confirmed -->|none stored, or can't be opened| factory[Factory link]
+```
+
+The **factory link** is the one a new board starts with. Falling back to it is for one boot and changes nothing in storage. The device reports each step back with `core.LinkReverted`.
+
+An open port doesn't prove that a host is at the other end. That is what the confirmation is for.
+
+### What the hosts do
+
+| Host program | Who confirms |
+| --- | --- |
+| Desktop app | The app: it reconnects, looks for the new rate and confirms. After a change of transport you connect on the new port and press **Confirm link**. |
+| Command-line tool | You: `reboot` prints the time you have and the `link-confirm` command to run. |
+| Agent | The agent: when a device it already knows comes back during a trial. If it meets the device for the first time, it leaves the decision to a client. |
+
+## Configuration
+
+<SettingsTable names={['link.baud', 'link.tx_pin', 'link.rx_pin', 'link.transport']} />
+
+These defaults are the ESP32-S3's. The STM32H723 board starts on USB, and its UART pins are PD8 and PD9.
+
+A [configuration file](/drivelink_v2/handbook/configuration/validation/) can't contain these settings. Change them one by one, save, restart and confirm.
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| Nobody confirms in time | Disarms, reports `core.LinkReverted` and restarts on the confirmed link. |
+| Reset, crash or power cut during the trial | Starts on the confirmed link. |
+| The new link can't be opened | Opens the confirmed link at once. |
+| The confirmed link can't be opened | Opens the factory link for this boot. |
+| The core fails to end the trial | The firmware's main task restarts the device 130 s after the trial began. |
+| FACTORY_RESET | Drops a saved trial and keeps the confirmed link, so the device stays reachable. |
+| `LINK_CONFIRM` without a trial | Refuses it with `NoLinkTrial`. |
+| The board has no UART for the host | Refuses every change of the link with `UartSettingsUnavailable`. |
+
+One case remains: the link was confirmed, and later nobody can reach it, for example because the cable now goes to other pins. The next section has the way back for each board.
+
+## Platform differences
+
+| | ESP32-S3 | STM32H723 |
+| --- | --- | --- |
+| Transports | UART | USB or UART |
+| What can be on trial | Rate and pins | Rate, pins and transport |
+| Pins closed to modules | GPIO43 and GPIO44 always, and the pins of any stored UART link | The pins of a stored UART link, and only if that link uses the UART |
+| Way back from an unreachable link | Erase the saved configuration over the board's USB socket with `esptool` | Press K1 during a reset |
+
+GPIO43 stays closed even when the link is on other pins, because the ESP32-S3 prints on it at every reset.
+
+On the STM32H723 the [recovery key](/drivelink_v2/handbook/platforms/stm32h723/) is a trial too. The board starts on USB for 120 s, and a confirmation makes USB the confirmed link. Without one it returns to its saved link. A changed link that was saved but not tried yet is dropped. Erasing the ESP32-S3 is the harder way: it also removes the layout, all settings and the name.
+
+On the virtual device over TCP a trial runs like on a board, but the connection stays the same. An option shortens the time for tests.
+
+## Decisions
+
+- [multi_controller/D-169](/drivelink_v2/handbook/decisions/#multi_controller-D-169): the transport is a saved setting, changed through a trial.
+- [multi_controller/D-170](/drivelink_v2/handbook/decisions/#multi_controller-D-170): the recovery key starts a trial of the factory link.
+- [multi_controller/D-173](/drivelink_v2/handbook/decisions/#multi_controller-D-173): the device tells the host its own board's link defaults.
+
+## Related pages
+
+- [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)
+- [Start-up](/drivelink_v2/handbook/firmware/startup/)
+- [STM32H723](/drivelink_v2/handbook/platforms/stm32h723/)
+- In the Guide: [Device settings](/drivelink_v2/pc/settings/)
