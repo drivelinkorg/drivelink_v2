@@ -10,15 +10,21 @@ sources:
 
 import PlatformMatrix from '../../../../components/PlatformMatrix.astro';
 
-DriveLink runs the same core on two microcontrollers and on a computer. These tables show where they differ. They are generated from the board definitions and the build files.
+DriveLink runs the same core on two microcontrollers and on a computer. These tables show where they differ. They are generated from the board definitions and the build files. The page of each platform explains the reasons: [ESP32-S3](/drivelink_v2/handbook/platforms/esp32s3/), [STM32H723](/drivelink_v2/handbook/platforms/stm32h723/) and [virtual device](/drivelink_v2/handbook/platforms/virtual-device/).
 
 ## How to read the tables
 
 - A dash means the row doesn't apply to that platform.
-- **Peripherals** lists hardware units. A single number is how many units a platform shares out to modules. A list gives the numbers of the units themselves, and a reserved unit is one the firmware keeps for itself.
+- **Peripherals** lists hardware units. A single number is how many units a platform shares out to modules. A list gives the numbers of the units themselves, and a reserved unit is one the firmware keeps for itself. [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/) explains both.
 - **Module types** shows what a platform's firmware can run. A type marked "No" can't be added to a layout there. The `mock` types simulate hardware for tests.
 - The **virtual device** is a program that runs the real core on a computer. It can take on the board profiles in its Board row, so its pins and limits match that board.
 
 ## Comparison
 
 <PlatformMatrix />
+
+## Related pages
+
+- [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/): how one core runs on all three
+- [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/): what is built for each main controller
+- [Aux controller](/drivelink_v2/handbook/platforms/aux-controller/): a second microcontroller for more outputs

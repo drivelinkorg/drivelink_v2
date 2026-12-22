@@ -1,0 +1,129 @@
+---
+title: ESP32-S3
+description: How DriveLink uses the ESP32-S3 as a main controller, from its two cores and its serial link to what it stores and how it reports a crash.
+kind: subsystem
+sources:
+  - firmware/targets/esp32s3
+  - firmware/platforms/esp_idf
+  - hwcaps/defs/boards/esp32s3_devkit.yaml
+  - hwcaps/defs/mcus/esp32s3.yaml
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+The ESP32-S3 is one of DriveLink's two main controllers. It has two processor cores, so the fast control loop can have one to itself. The firmware is built with ESP-IDF, the chip maker's development framework, and talks to the host over a serial port.
+
+The supported board is the ESP32-S3-DevKitC-1. The [platform comparison](/drivelink_v2/handbook/platforms/comparison/) lists its memory, clock and units.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: The ESP32-S3 firmware and its surroundings
+  accDescr: The host reaches the ESP32-S3 through a USB to serial converter and a UART. In the chip, core 0 runs the slower sensor loop and the communication tasks, and core 1 runs the control loop. The control loop drives motors through MCPWM units, servos through LEDC channels, and reads encoders through PCNT units. The sensor loop reads sensors over I2C or SPI. The configuration is stored in flash.
+  host[Host] <-->|UART| link
+  subgraph chip [ESP32-S3]
+    link[Link and services]
+    sensor[Sensor loop, core 0]
+    control[Control loop, core 1]
+    store[(NVS in flash)]
+    link --- store
+    link --- sensor
+    link --- control
+  end
+  sensor <-->|I2C or SPI| sensors[Sensors]
+  control -->|MCPWM, LEDC| outputs[Motors and servos]
+  encoders[Encoders] -->|PCNT| control
+```
+
+The two loops are the board's factory layout. You can change them, and you choose the loop of each module.
+
+## How it works
+
+### Host link
+
+The host link is UART 0 on GPIO43 and GPIO44, the pins the development board connects to its USB-to-serial converter. The rate and the pins are saved settings. A change runs as a trial first, so a wrong value doesn't cut the device off for good.
+
+The console output and the logs of ESP-IDF are switched off in every image. They would mix with the protocol on the same wires. The firmware reports everything through its own diagnostic records instead.
+
+The chip also has a USB port of its own, which offers programming and debugging. The firmware keeps it powered but doesn't use it as a host link.
+
+### Startup
+
+```mermaid
+flowchart TB
+  accTitle: Startup order on the ESP32-S3
+  accDescr: The firmware first collects a stored crash record and starts the diagnostics. It then counts the boot for safe mode and opens the key-value store. Next it opens the serial link, starts the core and finally the diagnostic reporter. If no link opens the device waits without one. If the core fails to start, the link and diagnostics still run.
+  diag[Collect the crash record, start diagnostics] --> nvs[Count the boot, open the key-value store]
+  nvs --> link{Link opens?}
+  link -->|no| wait[Wait without a link]
+  link -->|yes| core{Core starts?}
+  core -->|yes| run[Report the boot and run]
+  core -->|no| partial[Report the failure, keep the link]
+```
+
+The order lets each step report through the ones before it. [What happens between reset and running loops](/drivelink_v2/handbook/firmware/startup/) explains the steps inside the core. If the saved link doesn't open, the firmware falls back to the last confirmed link and then to the factory one. If the core can't start, the device still answers with `core.InitFailed`, so you can find out why.
+
+### Motors, encoders and servos
+
+The chip has a separate kind of unit for each job, so they don't compete:
+
+- **Motors** use MCPWM, a unit made for motor control. Each motor gets its own output stage and its own timer. Motors can therefore run at different PWM frequencies, and forcing one off never touches another.
+- **Encoders** use PCNT, a pulse counter. It counts all four edges of the two signals and ignores pulses shorter than the filter time you set.
+- **Servos** use LEDC, a PWM unit with fine steps of time. Eight channels share four timers, so eight servos can use up to four different frequencies.
+
+A higher PWM frequency leaves fewer steps of duty. The motor timer counts at 10 MHz, so a 25 kHz PWM has 400 steps of 0.25 % each and a 100 kHz PWM has 100 steps of 1 %.
+
+### Storage
+
+The configuration is in NVS, the key-value store that comes with ESP-IDF, in its own part of the flash. If NVS is full or was written by a newer version, the firmware erases it, reports `core.NvsInitFailed` and starts with the defaults.
+
+A flash write normally stops both cores for a while, because the program itself is read from flash. That is why saving is refused while the device is armed. Two of the three images run the program from PSRAM and don't have this pause. [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/) explains them.
+
+### Watchdog and crash record
+
+Every real-time loop registers with the chip's task watchdog and reports to it after each pass. A loop that hangs makes the watchdog reset the chip.
+
+After a crash, a small routine stores the place, the cause, the core, the task's name and the build's identity in memory that survives a reset. The next start reads that record, checks it and reports it to the host. The same memory holds the count of crashes, which leads to safe mode when it gets too high. Both are lost when power is removed.
+
+## Configuration
+
+Most of what you set is part of the modules or the device. A few choices are fixed when the firmware is built. These are the ones that shape the platform:
+
+<SettingsTable groups={['kconfig', 'image']} names={['CONFIG_UART_COMM_PORT_NUM', 'CONFIG_MOTOR_HAL_TIMER_RESOLUTION_HZ', 'CONFIG_ESP_CONSOLE_NONE', 'CONFIG_ESP_TASK_WDT_PANIC', 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE']} />
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| A seventh motor, a fifth encoder or a ninth servo is added | Refuses the layout: the units are used up. |
+| The saved link doesn't open | Falls back to the confirmed link, then to the factory one, and reports `core.LinkReverted`. |
+| No link opens at all | Stays running without a host link. |
+| The core can't start | Reports `core.InitFailed` and keeps the link and the diagnostics. |
+| A loop hangs or the firmware crashes | Resets, and reports the crash at the next start. |
+| A PWM frequency is set that the timer can't make exactly | Rounds the period to a whole number of timer steps. |
+
+The firmware doesn't report how much of its task memory is free on this chip.
+
+## Platform differences
+
+| | ESP32-S3 | STM32H723 |
+| --- | --- | --- |
+| Processor | Two cores | One faster core |
+| Host link | UART | USB, or a UART |
+| Units for motors, encoders and servos | A separate kind for each | Shared timers |
+| Update loader | ESP-IDF's | DriveLink's own |
+| Status LED | None | Blink codes |
+
+## Decisions
+
+- [multi_controller/D-87](/drivelink_v2/handbook/decisions/#multi_controller-D-87): a module names its unit, and the drivers never pick one.
+- [multi_controller/D-70](/drivelink_v2/handbook/decisions/#multi_controller-D-70): servo channels and their timers are set separately.
+- [multi_controller/D-123](/drivelink_v2/handbook/decisions/#multi_controller-D-123): the device reports its free memory, or zeros where a platform can't.
+
+## Related pages
+
+- [Pins and peripheral units](/drivelink_v2/handbook/platforms/pins/)
+- [Images and memory](/drivelink_v2/handbook/platforms/images-and-memory/)
+- [Hardware layers](/drivelink_v2/handbook/platforms/hardware-layers/)
+- In the Guide: [Choose a firmware image](/drivelink_v2/firmware-images/)
