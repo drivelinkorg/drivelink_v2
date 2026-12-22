@@ -882,7 +882,8 @@ def check_site(out, *, allow_apt=False, expected_slugs=None):
     for slug in sorted(slugs):
         if slug == HANDBOOK or slug.startswith(HANDBOOK + '/'):
             source = out / slug / 'index.html'
-            problems.extend(f'{source}: {problem}' for problem in DiagramAudit(source).problems())
+            label = source.relative_to(out).as_posix()
+            problems.extend(f'{label}: {problem}' for problem in DiagramAudit(source).problems())
 
     css_links = re.compile(r"""url\(\s*['"]?([^'"()\s]+)['"]?\s*\)|@import\s+['"]([^'"]+)['"]""")
     astro_assets = out / '_astro'
