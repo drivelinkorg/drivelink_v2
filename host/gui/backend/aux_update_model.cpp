@@ -77,7 +77,10 @@ QVariantMap auxUpdateView(const AuxUpdateJob &job) {
 
     // What became of the aux, and what to do next.
     const QString after=job.interrupted?tr("Reconnect: the Aux controllers page shows whether the update is unfinished.")
-        :!job.erased?tr("Nothing was erased, so the aux keeps its old firmware.")
+        :job.unconfirmed?tr("The device did not confirm that the update stopped. The Aux controllers page shows whether it is unfinished.")
+        :!job.erased?tr("This update erased nothing: the aux is as it was before.")
+        // BOOT_APP is accepted by then: an abort only ends the wait for the new app.
+        :job.reached==State::Starting && job.phase==Phase::Aborted?tr("The new firmware was already written, so it starts anyway. The link comes back once it answers.")
         :job.reached==State::Starting?tr("The new image is written, but it did not answer. Check that it suits this board, then try again.")
         :tr("Its old firmware is erased, so it waits in its bootloader and ARM stays blocked until an update completes. "
             "Try again with the same image to go on where this one stopped.");
@@ -89,8 +92,9 @@ QVariantMap auxUpdateView(const AuxUpdateJob &job) {
         progress=job.reached==State::Receiving?part(s.programmed,size):0;
         progressLabel=job.cancelRequested?tr("Aborting"):job.reached==State::Receiving?tr("Writing firmware"):
             tr("%1 is %2").arg(job.label,stateText(job.reached));
-        note=job.erased?tr("ARM is refused until the update ends. Abort leaves the aux waiting in its bootloader; the same image goes on from there.")
-                       :tr("ARM is refused until the update ends. Nothing is erased yet: Abort goes back to the old firmware.");
+        note=job.reached==State::Starting?tr("ARM is refused until the update ends. The new firmware is written and starting.")
+            :job.erased?tr("ARM is refused until the update ends. Abort leaves the aux waiting in its bootloader; the same image goes on from there.")
+                       :tr("ARM is refused until the update ends. This update has erased nothing yet: Abort leaves the aux as it was.");
         break;
     case Phase::Done:
         phase=QStringLiteral("done");title=tr("%1 updated").arg(job.label);
@@ -101,7 +105,10 @@ QVariantMap auxUpdateView(const AuxUpdateJob &job) {
         break;
     case Phase::Aborted:
         phase=QStringLiteral("aborted");title=tr("Update aborted");tone=QStringLiteral("pending");
-        headline=job.erased?tr("%1 has no firmware").arg(job.label):tr("%1 was not changed").arg(job.label);
+        headline=job.unconfirmed?tr("%1 may still be updating").arg(job.label)
+            :!job.erased?tr("%1 was not changed").arg(job.label)
+            :job.reached==State::Starting?tr("%1 starts %2").arg(job.label,version)
+            :tr("%1 has no firmware").arg(job.label);
         note=after;
         break;
     case Phase::Failed:
@@ -124,7 +131,7 @@ QVariantMap auxUpdateView(const AuxUpdateJob &job) {
             {"versions",tr("image %1 · main controller %2").arg(version,job.mainVersion)},
             {"target",job.image?auxTargetText(job.image->target):QString()},{"sha",job.image?digest(*job.image):QString()},
             {"steps",steps},{"progress",progress},{"percent",progress<0?0:int(progress*100+0.5)},{"progressLabel",progressLabel},
-            {"note",note},{"details",details},{"canAbort",job.active() && !job.cancelRequested},{"canClose",!job.active()},
+            {"note",note},{"details",details},{"canAbort",job.active() && !job.cancelRequested && job.reached!=State::Starting},{"canClose",!job.active()},
             {"canCopy",job.phase==Phase::Failed},{"canRetry",job.phase==Phase::Failed || job.phase==Phase::Aborted}};
 }
 

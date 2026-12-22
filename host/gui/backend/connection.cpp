@@ -1268,7 +1268,8 @@ QVariantMap LocalConnection::actionBlocked() const {
     // REBOOT commits a prepared image, which would then run unchecked.
     const QString prepared=m_otaStatus && m_otaStatus->state==2 && m_otaStatus->boot_slot==m_otaStatus->running_slot
         ?tr("A prepared firmware update would be installed unchecked; abort it in the Firmware card first")
-        :!m_otaStatus && m_otaStatusFailed?tr("The firmware update state could not be read; a prepared image could be installed unchecked"):QString();
+        :!m_otaStatus && m_otaStatusFailed?tr("The firmware update state could not be read; a prepared image could be installed unchecked")
+        :!m_auxStatus && m_auxStatusFailed?tr("The aux controller update state could not be read; a reboot could interrupt an update"):QString();
     const QString rebooting=m_expectReboot?tr("The device is rebooting"):!armed.isEmpty()?armed:prepared;
     return {{"rename",pick({})},{"save",pick(armed.isEmpty()?nothing:armed)},{"revert",pick(armed.isEmpty()?nothing:armed)},
         {"reboot",pick(rebooting)},{"saveAndReboot",pick(rebooting)},

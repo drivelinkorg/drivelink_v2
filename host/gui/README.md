@@ -52,7 +52,8 @@ Monitor estimates incoming serial load ([budget model](backend/monitor_model.cpp
   remote observer can leave while the lease holder keeps driving. Unsaved
   configuration stays on the device until it reboots.
 - A running [aux update](#aux-controller-updates) is aborted before the link
-  closes, so the aux is left in its bootloader or with its old firmware.
+  closes. The aux is left in its bootloader, with its old firmware, or
+  starting the new one if that was already written.
 - The status bar shows Disconnecting… during teardown and keeps DISARM available
   while there is a link. Disconnect and window close wait for
   [plant identification](#plant-identification) to write the mode back.
@@ -165,14 +166,17 @@ bus attachment in the [planning catalogue](../data/planning.json). The library's
 - **STATUS** is read once per connection and boot, after an update ends, and
   every 2 s while the page is shown, the state is unknown or an update that this
   window doesn't run is active. After an ABORT it is read every 200 ms until the
-  device lets go.
+  device lets go. A failed read keeps an active update's block; with no state
+  read at all, reboots stay blocked.
 - **An active update**, this window's or not, blocks ARM, configuration changes,
   reboots and the main controller's update, each with the reason.
 - **An unfinished update** this window didn't start is offered as Continue (only
   the image with the same size and SHA-256) or Abort. Nothing continues or
   aborts it by itself.
 - **After a failure or an abort** the dialog says whether the old firmware is
-  erased. Try again sends the same image, which goes on where it stopped.
+  erased, and whether the device confirmed the abort. Try again sends the same
+  image, which goes on where it stopped. There is no Abort once the new firmware
+  is starting.
 - **Another version** installs only with the checkbox; ARM then stays blocked by
   the device.
 - **An interrupted link** aborts nothing: after the reconnect the page shows the

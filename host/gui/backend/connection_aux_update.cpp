@@ -30,7 +30,7 @@ QString LocalConnection::auxHold() const {
         :tr("An aux controller update is unfinished: continue or abort it on the Aux controllers page");
 }
 QString LocalConnection::auxActionBlocked() const {
-    if(auxJobActive() || m_auxAborting.isValid()) {return auxHold();}
+    if(auxJobActive() || (m_auxAborting.isValid() && auxUnfinished())) {return auxHold();}
     if(const auto why=soleUseBlocked(deviceBusy());!why.isEmpty()) {return why;}
     if(safeMode()) {return tr("Not available in safe mode");}
     if(!m_auxStatus) {return tr("Reading the update state");}
@@ -95,6 +95,7 @@ void LocalConnection::startAuxUpdate(bool allowMismatch) {
     job.label=QString::fromStdString(m_snapshot->configured.at(m_auxNode).instance.label);job.deviceId=deviceId();
     job.mainVersion=QString::fromStdString(m_snapshot->info.firmware_version);
     job.mismatch=mismatch;
+    job.erased=auxUnfinished() && m_auxStatus->state>=AuxUpdateState::Erasing; // it goes on with that one
     runAuxUpdate(std::move(job));
 }
 void LocalConnection::retryAuxUpdate() {
@@ -104,6 +105,7 @@ void LocalConnection::retryAuxUpdate() {
     AuxUpdateJob job;const auto &last=*m_auxJob;
     job.image=last.image;job.fileName=last.fileName;job.label=last.label;job.node=last.node;
     job.deviceId=last.deviceId;job.mainVersion=last.mainVersion;job.mismatch=last.mismatch;
+    job.erased=last.erased && last.reached!=AuxUpdateState::Starting; // from there on it has the new app
     runAuxUpdate(std::move(job));
 }
 void LocalConnection::runAuxUpdate(AuxUpdateJob job) {
@@ -124,12 +126,16 @@ void LocalConnection::runAuxUpdate(AuxUpdateJob job) {
                 ended.message=auxFailureText(result.error(),ended.status);
                 emit self->notification(tr("Update of %1 failed: %2").arg(ended.label,ended.message),2);
             }
-            // The library sent ABORT, unless the device had ended it: STATUS
-            // turns inactive once the loop has let go.
-            self->m_auxAborting.start();
+            ended.unconfirmed=result.error().outcome_unknown;
+            // The library sent ABORT, unless the device had ended it or never
+            // began it: STATUS turns inactive once the loop has let go.
+            if(au::isActive(ended.status.state) && !ended.unconfirmed) {self->m_auxAborting.start();}
         }
-        // Until STATUS is read again: still active when it was aborted.
-        self->m_auxStatus=ended.status;self->readAuxStatus();
+        // Until STATUS is read again: still active when it was aborted, and
+        // unknown when this update never had one.
+        self->m_auxStatus.reset();
+        if(ended.status.state!=AuxUpdateState::Idle) {self->m_auxStatus=ended.status;}
+        self->readAuxStatus();
         emit self->changed();
     };
     try {
@@ -144,6 +150,8 @@ void LocalConnection::runAuxUpdate(AuxUpdateJob job) {
                         self->m_auxJob->note(status);emit self->changed();
                     });
                 }
+                // Ended already: a cancel now would clear the result.
+                if(!au::isActive(status.state)) {return true;}
                 return updateGoesOn(*pause,status.state==AuxUpdateState::Receiving?percent(status):-1,
                     [&] {return cancel->load() || c->retired;});
             });
@@ -186,8 +194,9 @@ void LocalConnection::readAuxStatus() {
             self->m_auxStatus=*result;
             if(!au::isActive(result->state)) {self->m_auxAborting.invalidate();}
         } else {
-            // Reported once; pollAuxStatus() reads it again.
-            self->m_auxStatus.reset();
+            // Reported once; pollAuxStatus() reads it again. An update that was
+            // active still blocks until a STATUS says that it ended.
+            if(!self->auxUnfinished()) {self->m_auxStatus.reset();}
             if(!self->m_auxStatusFailed) {self->report(result.error());}
         }
         self->m_auxStatusFailed=!result;
@@ -199,7 +208,7 @@ void LocalConnection::readAuxStatus() {
 // After every refresh: STATUS once per connection and boot.
 void LocalConnection::auxRefresh() {
     if(!ready() || (m_auxStatusSerial==m_connectionSerial && m_auxStatusGeneration==m_snapshot->generation)) {return;}
-    m_auxStatus.reset();m_auxAborting.invalidate();readAuxStatus();
+    m_auxStatus.reset();m_auxStatusFailed=false;m_auxAborting.invalidate();readAuxStatus();
 }
 // Every 100 ms. STATUS is read again each 2 s while someone else's update is
 // active, while it is unknown or while the page is shown, and each 200 ms
@@ -209,12 +218,13 @@ void LocalConnection::pollAuxStatus() {
     if(m_auxAborting.isValid()?m_pollTick%2==0
         :m_pollTick%20==0 && (auxUnfinished() || !m_auxStatus || m_page==QLatin1String("auxControllers"))) {readAuxStatus();}
 }
-// The connection closed under a running update; nothing is known to be aborted.
+// The connection closed: under a running update nothing is known to be aborted.
 void LocalConnection::auxInterrupted(const QString &why) {
+    m_auxAborting.invalidate();
     if(auxJobActive()) {
         m_auxCancel->store(true);
         m_auxJob->phase=Phase::Failed;m_auxJob->interrupted=true;m_auxJob->message=why;
-    } else if(m_auxJob && m_auxJob->phase==Phase::Aborted && m_auxJob->cancelRequested && !m_linkLost) {
+    } else if(m_auxJob && m_auxJob->phase==Phase::Aborted && m_auxJob->cancelRequested && !m_auxJob->unconfirmed && !m_linkLost) {
         m_auxJob.reset(); // aborted by this close, or before it
     }
 }

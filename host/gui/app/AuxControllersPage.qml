@@ -40,7 +40,7 @@ Flickable {
             }
             Text {
                 width: parent.width; wrapMode: Text.Wrap
-                text: qsTr("This window didn't start it. It blocks ARM, configuration changes and reboots. Continue with the same image, or abort it.")
+                text: qsTr("This window isn't running it; another host may be. It blocks ARM, configuration changes and reboots. Continue with the same image, or abort it.")
                 font: Theme.fontCaption; color: Theme.textSecondary
             }
             DLProgressBar { width: parent.width; value: page.unfinished.progress || 0 }

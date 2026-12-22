@@ -1018,7 +1018,7 @@ groups:
     tokens: 69
     places:
       - {file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp, lines: [281, 288]}
-      - {file: host/vdev/src/main.cpp, lines: [727, 732]}
+      - {file: host/vdev/src/main.cpp, lines: [729, 734]}
     keys:
       - {key: "57caf0422beef9c2", places: [0, 1]}
     category: independent-implementation
@@ -5629,7 +5629,7 @@ groups:
     tokens: 103
     places:
       - {file: host/agent/src/agent.cpp, lines: [277, 287]}
-      - {file: host/vdev/src/main.cpp, lines: [1182, 1196]}
+      - {file: host/vdev/src/main.cpp, lines: [1184, 1198]}
     keys:
       - {key: "4c2fb285dfd35597", places: [0, 1]}
     category: disproportionate-cost
@@ -6130,8 +6130,8 @@ groups:
   - kind: renamed
     tokens: 93
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [1281, 1288]}
-      - {file: host/gui/backend/connection.cpp, lines: [1283, 1289]}
+      - {file: host/gui/backend/connection.cpp, lines: [1282, 1289]}
+      - {file: host/gui/backend/connection.cpp, lines: [1284, 1290]}
     keys:
       - {key: "166fd866c8b92405", places: [0, 1]}
     category: coincidental
@@ -6139,8 +6139,8 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [1456, 1461]}
-      - {file: host/gui/backend/connection.cpp, lines: [1474, 1479]}
+      - {file: host/gui/backend/connection.cpp, lines: [1457, 1462]}
+      - {file: host/gui/backend/connection.cpp, lines: [1475, 1480]}
     keys:
       - {key: "37f467c8d4783f33", places: [0, 1]}
     category: coincidental
@@ -6260,7 +6260,7 @@ groups:
   - kind: renamed
     tokens: 72
     places:
-      - {file: host/gui/backend/connection_aux_update.cpp, lines: [154, 161]}
+      - {file: host/gui/backend/connection_aux_update.cpp, lines: [162, 169]}
       - {file: host/gui/backend/connection_ota.cpp, lines: [189, 200]}
     keys:
       - {key: "4ed152c789569112", places: [0, 1]}
@@ -6705,6 +6705,15 @@ groups:
     category: test-arrange
     reason: "The same app descriptor fixture in two test programs that share no code"
   - kind: renamed
+    tokens: 51
+    places:
+      - {file: host/gui/tests/test_aux_update.cpp, lines: [236, 241]}
+      - {file: host/gui/tests/test_aux_update.cpp, lines: [320, 325]}
+    keys:
+      - {key: "964f048d84cd6999", places: [0, 1]}
+    category: test-arrange
+    reason: "Two cases connect, inspect an image and wait; each checks something else on the way"
+  - kind: renamed
     tokens: 53
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [9, 13]}
@@ -6800,7 +6809,7 @@ groups:
     tokens: 103
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [868, 877]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1805, 1816]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1806, 1817]}
     keys:
       - {key: "7420f17276852db6", places: [0, 1]}
     category: test-arrange
@@ -6828,7 +6837,7 @@ groups:
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1165, 1169]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1238, 1240]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2229, 2232]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2230, 2233]}
     keys:
       - {key: "42435019e322f8a5", places: [0, 1]}
       - {key: "b752c9af35517047", places: [0, 2]}
@@ -6893,7 +6902,7 @@ groups:
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1512, 1524]}
       - {file: host/gui/tests/test_backend.cpp, lines: [1565, 1576]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1943, 1953]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1944, 1954]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [949, 965]}
       - {file: host/gui/tests/test_panels.cpp, lines: [565, 579]}
     keys:
@@ -6918,7 +6927,7 @@ groups:
     tokens: 59
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1519, 1524]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2412, 2417]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2413, 2418]}
     keys:
       - {key: "d741e5f2f60df2d5", places: [0, 1]}
     category: test-arrange
@@ -6936,7 +6945,7 @@ groups:
     tokens: 56
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1572, 1577]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2413, 2418]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2414, 2419]}
     keys:
       - {key: "a425e7635bbf18f5", places: [0, 1]}
     category: test-arrange
@@ -6945,7 +6954,7 @@ groups:
     tokens: 66
     places:
       - {file: host/gui/tests/test_backend.cpp, lines: [1572, 1578]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1949, 1955]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1950, 1956]}
       - {file: host/gui/tests/test_monitor.cpp, lines: [961, 967]}
     keys:
       - {key: "7f7f500ca7ca2e04", places: [0, 1]}
@@ -6958,14 +6967,14 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [1684, 1688]}
       - {file: host/gui/tests/test_remote.cpp, lines: [371, 375]}
     keys:
-      - {key: "ae48de50f08bcc90", places: [0, 1]}
+      - {key: "230b31077317eee6", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 52
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1912, 1916]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1920, 1923]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1913, 1917]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1921, 1924]}
     keys:
       - {key: "33a543ec80677fc8", places: [0, 1]}
     category: test-arrange
@@ -6973,8 +6982,8 @@ groups:
   - kind: exact
     tokens: 100
     places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [2428, 2433]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [2437, 2442]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2429, 2434]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [2438, 2443]}
     keys:
       - {key: "703278419a104a64", places: [0, 1]}
     category: test-arrange

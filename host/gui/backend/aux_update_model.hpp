@@ -27,9 +27,10 @@ struct AuxUpdateJob {
     bool mismatch=false;                  // installed although the versions differ
     AuxUpdateStatus status;               // the last one of this update (Idle before the first)
     AuxUpdateState reached=AuxUpdateState::Entering; // the last active state: where it stopped
-    bool erased=false;                    // the aux's old app is gone
+    bool erased=false;                    // the aux has no app: this update, or the one it goes on with, erased it
     bool cancelRequested=false;
     bool interrupted=false;               // the connection closed under it: nothing was aborted
+    bool unconfirmed=false;               // it ended, but the device may still hold it: ABORT got no answer
     QString message;
     bool active() const { return phase==Phase::Running; }
     // Takes a status of this update.

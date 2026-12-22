@@ -363,6 +363,20 @@ TEST_CASE("Aux update: a refused BEGIN aborts nothing; cancelling and a stall ab
                              doctest::Contains("run the same update again"), Error);
         CHECK(device.seen[4] == 1U);
     }
+    SUBCASE("cancelled, and the ABORT gets no answer")
+    {
+        device.drop[4] = 100;
+        device.start();
+        Session session(device.endpoint(), testOptions());
+        Client client(session);
+        try {
+            (void)auxUpdate(client, kNode, image, {}, [](const AuxUpdateStatus &) { return false; });
+            FAIL("ended a cancelled update normally");
+        } catch (const Error &e) {
+            CHECK(e.kind == ErrorKind::Usage);
+            CHECK(e.outcome_unknown);
+        }
+    }
     SUBCASE("stalled")
     {
         device.room = 0;

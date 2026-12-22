@@ -79,6 +79,14 @@ struct AuxClient {
 bool settled(LocalConnection &c) {
     return waitFor([&]{return c.armEnabled() && c.auxUpdateStatus() && c.auxControllers()["updateBlocked"].toString().isEmpty();},20000);
 }
+// Connects and holds an update at 20 % of the image.
+bool startAndHold(AuxFixture &fixture,AuxClient &client) {
+    auto &[dir,c]=client;
+    c.connectTo(fixture.endpoint);
+    if(!settled(c) || !c.inspectAuxImage(fixture.key,write(dir,"new.bin",fixture.image(5000)))["ok"].toBool()) {return false;}
+    c.setAuxUpdatePauseAt(20);c.startAuxUpdate(false);
+    return waitFor([&]{return c.auxUpdate()["percent"].toInt()>=20;},kUpdateMs);
+}
 } // namespace
 
 class AuxUpdateTests : public QObject {
@@ -89,7 +97,7 @@ private slots:
         job.node={kLinkAux,1};job.mainVersion="1.2.3";
         auto view=auxUpdateView(job);
         QCOMPARE(view["phase"].toString(),QString("entering"));QCOMPARE(view["steps"].toList().size(),5);
-        QCOMPARE(stepState(view,0),QString("active"));QVERIFY(view["note"].toString().contains("Nothing is erased yet"));
+        QCOMPARE(stepState(view,0),QString("active"));QVERIFY(view["note"].toString().contains("erased nothing yet"));
         QVERIFY(view["canAbort"].toBool() && view["active"].toBool() && !view["canClose"].toBool() && !view["canRetry"].toBool());
 
         AuxUpdateStatus s;s.size=4096;s.state=State::Erasing;s.erase_done=1;s.erase_total=2;job.note(s);view=auxUpdateView(job);
@@ -99,6 +107,7 @@ private slots:
         QCOMPARE(view["phase"].toString(),QString("receiving"));QCOMPARE(view["stage"].toString(),QString("writing"));QCOMPARE(view["percent"].toInt(),25);QCOMPARE(stepState(view,2),QString("active"));
         s.state=State::Verifying;s.programmed=4096;job.note(s);QCOMPARE(stepState(auxUpdateView(job),3),QString("active"));
         s.state=State::Starting;job.note(s);QCOMPARE(stepState(auxUpdateView(job),4),QString("active"));
+        QVERIFY(!auxUpdateView(job)["canAbort"].toBool());job.reached=State::Verifying;QVERIFY(auxUpdateView(job)["canAbort"].toBool());
         job.cancelRequested=true;view=auxUpdateView(job);
         QVERIFY(!view["canAbort"].toBool());QCOMPARE(view["progressLabel"].toString(),QString("Aborting"));
     }
@@ -114,7 +123,7 @@ private slots:
         QCOMPARE(view["tone"].toString(),QString("pending"));QVERIFY(view["note"].toString().contains("ARM stays blocked"));job.mismatch=false;
 
         view=ended(Phase::Aborted,State::Entering);
-        QVERIFY(view["note"].toString().contains("keeps its old firmware"));QVERIFY(view["headline"].toString().contains("not changed"));
+        QVERIFY(view["note"].toString().contains("as it was before"));QVERIFY(view["headline"].toString().contains("not changed"));
         view=ended(Phase::Aborted,State::Receiving);
         QVERIFY(view["note"].toString().contains("go on where this one stopped"));QVERIFY(view["canRetry"].toBool());
 
@@ -123,6 +132,14 @@ private slots:
         QVERIFY(view["note"].toString().startsWith("The aux went away. Its old firmware is erased"));
         QVERIFY(view["canRetry"].toBool() && view["canCopy"].toBool() && view["details"].toString().contains("aux went away"));
         QVERIFY(ended(Phase::Failed,State::Starting)["note"].toString().contains("did not answer"));
+        // The new app was told to start: the abort changes nothing on the aux.
+        view=ended(Phase::Aborted,State::Starting);
+        QVERIFY(view["headline"].toString().contains("starts 1.2.3"));QVERIFY(view["note"].toString().contains("starts anyway"));
+        // An aux that a previous update erased has no old firmware to keep.
+        job.erased=true;view=ended(Phase::Aborted,State::Entering);
+        QVERIFY(view["headline"].toString().contains("has no firmware"));QVERIFY(view["note"].toString().contains("waits in its bootloader"));
+        job.unconfirmed=true;view=ended(Phase::Aborted,State::Receiving);
+        QVERIFY(view["headline"].toString().contains("may still be updating"));QVERIFY(view["note"].toString().contains("did not confirm"));
         job.interrupted=true;QVERIFY(ended(Phase::Failed,State::Receiving,"The link was lost.")["note"].toString().contains("Reconnect"));
     }
     // Every reason the device or the library gives is a sentence, without the CLI's advice.
@@ -227,7 +244,7 @@ private slots:
         QVERIFY(c.inspectAuxImage(fixture.key,write(dir,"other.bin",bytes))["ok"].toBool());c.startAuxUpdate(false);
         QVERIFY2(waitFor([&]{return c.auxUpdate()["phase"]=="failed";},kUpdateMs),qPrintable(describeJob(c)));
         const auto note=c.auxUpdate()["note"].toString();
-        QVERIFY2(note.contains("another MCU or board") && note.contains("keeps its old firmware"),qPrintable(note));
+        QVERIFY2(note.contains("another MCU or board") && note.contains("as it was before"),qPrintable(note));
         c.closeAuxUpdate();
         QVERIFY(waitFor([&]{return c.auxControllers()["lastProblem"].toString().contains("another MCU or board");}));
         QVERIFY(waitFor([&]{return c.armEnabled();},20000));
@@ -250,8 +267,13 @@ private slots:
         if(goOn) {
             const auto view=c.inspectAuxImage(fixture.key,write(dir,"same.bin",bytes));
             QVERIFY2(view["ok"].toBool() && !view["resume"].toString().isEmpty(),qPrintable(view["problem"].toString()));
+            int first=-1;connect(&c,&Connection::changed,this,[&] {
+                const auto job=c.auxUpdate();
+                if(first<0 && job["phase"]=="receiving") {first=job["percent"].toInt();}
+            });
             c.startAuxUpdate(false);
             QVERIFY2(waitFor([&]{return c.auxUpdate()["phase"]=="done";},kUpdateMs),qPrintable(describeJob(c)));
+            QVERIFY2(first>0,qPrintable(QString::number(first))); // not from the start again
             QVERIFY2(waitFor([&]{return c.armEnabled();},20000),qPrintable(c.armBlockedReason()));
         } else {
             c.discardAuxUpdate();QVERIFY(c.armBlockedReason().contains("aborted"));
@@ -259,13 +281,61 @@ private slots:
             QCOMPARE(c.auxUpdateStatus()->state,State::Idle);
         }
     }
+    // The device answers no update request: the abort is not confirmed, and the
+    // update keeps blocking until STATUS is read again.
+    void unconfirmedAbort() {
+        AuxFixture fixture;AuxClient client;auto &[dir,c]=client;
+        QVERIFY2(startAndHold(fixture,client),qPrintable(describeJob(c)));
+        fixture.command("drop-aux-update 1000");c.abortAuxUpdate();
+        QVERIFY2(waitFor([&]{return !c.auxUpdate()["active"].toBool();},20000),qPrintable(describeJob(c)));
+        QVERIFY2(c.auxUpdate()["note"].toString().contains("did not confirm"),qPrintable(describeJob(c)));
+        QVERIFY(!c.armEnabled());
+        // A failed read reports once and changes nothing.
+        int failures=0;connect(&c,&Connection::notification,this,[&](const QString &,int) {++failures;});
+        QVERIFY(waitFor([&]{return failures>0 || !c.lastError()["text"].toString().isEmpty();},20000));
+        QVERIFY(c.actionBlocked()["reboot"].toString().contains("Aux controllers page"));QVERIFY(!unfinished(c).isEmpty());
+        fixture.command("drop-aux-update 0");
+        QVERIFY(waitFor([&]{return c.auxControllers()["actionBlocked"].toString().isEmpty();},20000));
+        c.discardAuxUpdate();
+        QVERIFY(waitFor([&]{return c.auxUpdateStatus() && c.auxUpdateStatus()->state==State::Idle;},15000));
+        QVERIFY(unfinished(c).isEmpty());
+    }
+    // The state was never read: no reboot, as it could interrupt an update.
+    void unreadStatusBlocksReboot() {
+        AuxFixture fixture;AuxClient client;auto &[dir,c]=client;
+        fixture.command("drop-aux-update 1000");c.connectTo(fixture.endpoint);
+        QVERIFY(waitFor([&]{return c.ready() && c.actionBlocked()["reboot"].toString().contains("could not be read");},20000));
+        QVERIFY(!c.auxControllers()["updateBlocked"].toString().isEmpty());
+        fixture.command("drop-aux-update 0");
+        QVERIFY(waitFor([&]{return c.actionBlocked()["reboot"].toString().isEmpty();},20000));
+    }
+    void linkLostWhileWriting() {
+        AuxFixture fixture;AuxClient client;auto &[dir,c]=client;
+        QVERIFY2(startAndHold(fixture,client),qPrintable(describeJob(c)));
+        fixture.process.kill();
+        QVERIFY(waitFor([&]{return c.linkLost();},20000));
+        QCOMPARE(c.auxUpdate()["phase"].toString(),QString("failed"));
+        QVERIFY2(c.auxUpdate()["note"].toString().contains("Reconnect"),qPrintable(describeJob(c)));
+        QVERIFY(!c.auxUpdate()["retryBlocked"].toString().isEmpty());
+        c.retryAuxUpdate();QCOMPARE(c.auxUpdate()["phase"].toString(),QString("failed"));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+    }
+    // The main controller reboots under it: the update fails, and goes on after.
+    void deviceRebootsWhileWriting() {
+        AuxFixture fixture;AuxClient client;auto &[dir,c]=client;
+        QVERIFY2(startAndHold(fixture,client),qPrintable(describeJob(c)));
+        fixture.command("reboot");c.setAuxUpdatePauseAt(-1);
+        QVERIFY(waitFor([&]{return c.linkLost();},20000)); // over TCP a reboot drops the link
+        QCOMPARE(c.auxUpdate()["phase"].toString(),QString("failed"));c.retry();
+        QVERIFY2(waitFor([&]{return c.auxUpdate()["retryBlocked"].toString().isEmpty();},20000),
+            qPrintable(c.auxUpdate()["retryBlocked"].toString()));
+        c.retryAuxUpdate();
+        QVERIFY2(waitFor([&]{return c.auxUpdate()["phase"]=="done";},kUpdateMs),qPrintable(describeJob(c)));
+    }
     // Disconnect aborts the running update before the link closes.
     void disconnectAborts() {
         AuxFixture fixture;AuxClient client;auto &[dir,c]=client;
-        c.connectTo(fixture.endpoint);QVERIFY(settled(c));
-        QVERIFY(c.inspectAuxImage(fixture.key,write(dir,"new.bin",fixture.image(5000)))["ok"].toBool());
-        c.setAuxUpdatePauseAt(20);c.startAuxUpdate(false);
-        QVERIFY2(waitFor([&]{return c.auxUpdate()["percent"].toInt()>=20;},kUpdateMs),qPrintable(describeJob(c)));
+        QVERIFY2(startAndHold(fixture,client),qPrintable(describeJob(c)));
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
         QVERIFY2(c.auxUpdate().isEmpty(),qPrintable(describeJob(c)));
         // vdev frees its one client slot a little later.
@@ -307,18 +377,20 @@ private slots:
         c.setAuxUpdatePauseAt(20);QVERIFY(click("auxUpdateInstall"));
         QVERIFY2(waitFor([&]{return c.auxUpdate()["percent"].toInt()>=20;},kUpdateMs),qPrintable(describeJob(c)));
         QVERIFY(shownItem(window,"auxUpdateProgress") && shownItem(window,"auxUpdateAbort") && !shownItem(window,"auxUpdateClose"));
-        // Esc and DISARM go to the device and leave the update running.
-        auto before=fixture.stats();QTest::keyClick(window,Qt::Key_Escape);
-        QVERIFY(waitFor([&]{return fixture.stats()!=before;}));QVERIFY(c.auxUpdate()["active"].toBool() && dialog->isVisible());
-        before=fixture.stats();QVERIFY(click("disarmButton"));QVERIFY(waitFor([&]{return fixture.stats()!=before;}));
-        QVERIFY(c.auxUpdate()["active"].toBool());
+        // Esc goes to the device and leaves the update running. The hold also
+        // holds back its confirmation, so the button is pressed under the next one.
+        auto before=fixture.disarms();QTest::keyClick(window,Qt::Key_Escape);
+        QVERIFY(waitFor([&]{return fixture.disarms()>before;}));QVERIFY(c.auxUpdate()["active"].toBool() && dialog->isVisible());
         // Closing the window asks first.
         window->close();auto *ask=window->findChild<QObject *>("disconnectDialog");QVERIFY(ask);
         QVERIFY(waitFor([&]{return ask->property("visible").toBool();}));QVERIFY(ask->property("text").toString().contains("aborted first"));
         QMetaObject::invokeMethod(ask,"reject");QVERIFY(c.auxUpdate()["active"].toBool());
 
         QVERIFY(click("auxUpdateAbort"));QVERIFY(waitFor([&]{return enabled("auxUpdateRetry") && enabled("auxUpdateClose");}));
-        c.setAuxUpdatePauseAt(-1);QVERIFY(click("auxUpdateRetry"));
+        QVERIFY(click("auxUpdateRetry"));
+        QVERIFY2(waitFor([&]{return c.auxUpdate()["percent"].toInt()>=20;},kUpdateMs),qPrintable(describeJob(c)));
+        before=fixture.disarms();QVERIFY(click("disarmButton"));QVERIFY(waitFor([&]{return fixture.disarms()>before;}));
+        QVERIFY(c.auxUpdate()["active"].toBool());c.setAuxUpdatePauseAt(-1);
         QVERIFY2(waitFor([&]{return c.auxUpdate()["phase"]=="done";},kUpdateMs),qPrintable(describeJob(c)));
         QVERIFY(!shownItem(window,"auxUpdateRetry"));QVERIFY(click("auxUpdateClose"));QVERIFY(waitFor([&]{return !dialog->isVisible();}));
         // The page goes with the last aux.
