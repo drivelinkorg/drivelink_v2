@@ -44,19 +44,9 @@ public:
     // ---- The config caller -------------------------------------------------
 
     /// A new job. Only while not active().
-    void reset(const Begin &begin)
-    {
-        m_begin = begin;
-        m_accepted.store(0, std::memory_order_relaxed);
-        m_consumed.store(0, std::memory_order_relaxed);
-        m_erase.store(0, std::memory_order_relaxed);
-        m_hold.store(0, std::memory_order_relaxed);
-        m_error.store(static_cast<uint8_t>(Error::None), std::memory_order_relaxed);
-        m_error_detail.store(0, std::memory_order_relaxed);
-        m_finish.store(false, std::memory_order_relaxed);
-        m_abort.store(false, std::memory_order_relaxed);
-        m_state.store(static_cast<uint8_t>(State::Entering), std::memory_order_release);
-    }
+    void reset(const Begin &begin) { assign(begin, State::Entering); }
+    /// Forget a job that ended. Only while not active().
+    void clear() { assign({}, State::Idle); }
 
     bool active() const { return drivelink::protocol::aux_update::isActive(state()); }
     /// Image bytes taken from the host; where the next WRITE starts.
@@ -140,6 +130,20 @@ public:
     std::span<uint8_t> scratch() { return m_scratch; }
 
 private:
+    void assign(const Begin &begin, State state)
+    {
+        m_begin = begin;
+        m_accepted.store(0, std::memory_order_relaxed);
+        m_consumed.store(0, std::memory_order_relaxed);
+        m_erase.store(0, std::memory_order_relaxed);
+        m_hold.store(0, std::memory_order_relaxed);
+        m_error.store(static_cast<uint8_t>(Error::None), std::memory_order_relaxed);
+        m_error_detail.store(0, std::memory_order_relaxed);
+        m_finish.store(false, std::memory_order_relaxed);
+        m_abort.store(false, std::memory_order_relaxed);
+        setState(state);
+    }
+
     void copyIn(uint32_t at, std::span<const uint8_t> bytes)
     {
         const uint32_t pos = at % kRingBytes;

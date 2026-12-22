@@ -33,6 +33,7 @@ Status OtaService::begin(uint32_t size,const p::Sha256Digest &digest) {
     if (m_core.linkChangePending()) { return Status::fail(Result::Busy,Detail::RebootPending); }
     if (m_state==State::Receiving && size==m_size && digest==m_digest) { return {}; }
     if (m_state!=State::Idle) { return Status::fail(Result::Busy,Detail::OtaActive); }
+    if (m_core.auxUpdate().active()) { return Status::fail(Result::Busy,Detail::AuxUpdateActive); }
     if (!size || size>m_boot.capacity) { return Status::fail(Result::InvalidArgument,Detail::Capacity); }
     const auto capture=m_core.capture().snapshot().state;
     if (capture==p::defs::CaptureState::Armed || capture==p::defs::CaptureState::Triggered || m_core.testgen().running()) {

@@ -110,6 +110,7 @@ set(TEST_SOURCES
     ${HWCAPS_DIR}/test/test_boards.cpp
     tests/test_core_commands.cpp
     tests/test_core_ota.cpp
+    tests/test_core_aux_update.cpp
     tests/test_core_link.cpp
     tests/test_firmware_link.cpp
     tests/test_core_groups.cpp

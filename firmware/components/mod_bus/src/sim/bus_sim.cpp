@@ -2,7 +2,8 @@
 // its own aux - aux_common's LinkSlave on a built-in ESP32-S3-like board -
 // which answers exchanges as a real one would: replies prepared before the
 // request arrives, SPI padding and zero filler, I2C concatenation, a missing
-// I2C address not acknowledged.
+// I2C address not acknowledged. The aux has the F411's bootloader over a flash
+// in RAM, so a firmware update runs its whole path (sim_aux_program.hpp).
 
 #include "bus_sim.hpp"
 
@@ -10,18 +11,22 @@
 #include <array>
 #include <atomic>
 #include <mutex>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <string_view>
 
 #include "core/instance.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/clock.hpp"
 #include "drivelink/aux_common/board.hpp"
 #include "drivelink/aux_common/hal.hpp"
+#include "drivelink/aux_common/identity.hpp"
 #include "drivelink/aux_common/link_slave.hpp"
 #include "drivelink/protocol/gen/type_bus_sim.hpp"
 #include "mod_bus/bus.hpp"
+#include "sim_aux_program.hpp"
 
 namespace mod_bus::sim {
 namespace {
@@ -43,6 +48,9 @@ constexpr uint32_t kProcDelayUs = 50;
 // Bound real-time work after a delayed DriveLink tick. A longer gap is
 // serviced at the current time and counted by common as missed deadlines.
 constexpr unsigned kMaxControlDeadlinesPerPoll = 64;
+/// Slices of bootloader flash work per tick: the real one's loop runs freely
+/// between exchanges.
+constexpr unsigned kMaxFlashPollsPerTick = 16;
 
 // ---- The simulated board -------------------------------------------------------
 
@@ -218,10 +226,16 @@ private:
 /// aux itself is built and removed in place, so present_mask changes never
 /// allocate in the loop.
 struct SimNode {
-    SimNode(link::Transport transport, uint8_t node_id) : board(simBoard(transport, node_id)) {}
+    SimNode(link::Transport transport, uint8_t node_id, std::string_view version)
+        : board(simBoard(transport, node_id)),
+          program(static_cast<uint8_t>(board.hardware->mcu->kind), static_cast<uint16_t>(board.hardware->id),
+                  transport == link::Transport::Spi ? "sim_spi" : "sim_i2c", version)
+    {
+    }
 
     ac::Board board;
     SimHal hal;
+    SimAuxProgram program;
     std::optional<ac::LinkSlave> slave; ///< empty while the aux is absent (the loop's)
     std::atomic<bool> present{false};   ///< `slave` is there, for simChannel()
     uint16_t boots = 0;
@@ -252,6 +266,13 @@ struct SimNode {
         serviced_us = now;
         hal.sampleAt(now);
         (void)slave->poll(now);
+    }
+
+    void serviceFlash(ac::TimeUs now)
+    {
+        for (unsigned i = 0; i < kMaxFlashPollsPerTick && program.busy(); ++i) {
+            (void)slave->poll(now);
+        }
     }
 };
 
@@ -316,13 +337,17 @@ public:
             }
             const bool want = (m_present_mask & (1U << i)) != 0U;
             if (want && !node->slave) {
-                boot(*node, t.now_us);
+                boot(*node, t.now_us, true);
             } else if (!want && node->slave) {
                 node->present.store(false);
                 node->slave.reset();
             }
             if (node->slave) {
                 node->serviceTimers(auxTime(t.now_us));
+                node->serviceFlash(auxTime(t.now_us));
+                if (node->program.resetRequested()) {
+                    boot(*node, t.now_us, false);
+                }
             }
         }
     }
@@ -346,12 +371,16 @@ public:
         if (index < 0 || m_nodes[static_cast<size_t>(index)]) {
             return false;
         }
-        auto node = std::make_unique<SimNode>(transportOf(framing()), node_id);
+        const core_os::FirmwareVersion version = core_os::firmwareVersion();
+        std::array<char, 24> text{};
+        std::snprintf(text.data(), text.size(), "%u.%u.%u", unsigned{version.major}, unsigned{version.minor},
+                      unsigned{version.patch});
+        auto node = std::make_unique<SimNode>(transportOf(framing()), node_id, text.data());
         if (ac::checkBoard(node->board) != ac::BoardError::None) {
             return false;
         }
         if ((m_present_mask & (1U << index)) != 0U) {
-            boot(*node, core_os::nowUs());
+            boot(*node, core_os::nowUs(), true);
         }
         const std::lock_guard<std::mutex> lock(s_sims_mutex);
         m_nodes[static_cast<size_t>(index)] = std::move(node);
@@ -462,12 +491,14 @@ private:
         return node_id - first;
     }
 
-    void boot(SimNode &node, int64_t now_us)
+    void boot(SimNode &node, int64_t now_us, bool power)
     {
         // A fresh aux: a new session id on every boot, outputs off.
         ++node.boots;
-        const core_os::FirmwareVersion version = core_os::firmwareVersion();
+        node.program.boot(power, auxTime(now_us));
         ac::SlaveIdentity id;
+        ac::Version version;
+        (void)ac::parseVersion(node.program.app().version.data(), version);
         id.fw_major = version.major;
         id.fw_minor = version.minor;
         id.fw_patch = version.patch;
@@ -479,7 +510,7 @@ private:
         node.present.store(false);
         node.hal.reset();
         node.slave.reset();
-        node.slave.emplace(node.board, id, node.hal);
+        node.slave.emplace(node.board, id, node.hal, &node.program.handler());
         node.serviced_us = auxTime(now_us);
         (void)node.slave->init(node.serviced_us);
         node.present.store(true);

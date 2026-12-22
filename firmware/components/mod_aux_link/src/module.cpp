@@ -300,10 +300,10 @@ core::Instance *make(const core::InstanceConfig &) { return new AuxLinkNode(); }
 
 } // namespace
 
-// Engine, node/lifetime, optional NRST, a per-node I2C transfer/handle, and
-// the core's aux update buffer: one per device, counted for every node.
-constexpr size_t kLinkRamBytes = 11U * 1024U + sizeof(link::CyclicState) + sizeof(core::AuxUpdateJob);
-static_assert(sizeof(AuxLinkNode) + sizeof(AuxLinkEngine) + sizeof(core::AuxUpdateJob) + 768U <= kLinkRamBytes);
-const core::ModuleType kAuxLinkType{d::kDesc, make, kLinkRamBytes};
+// Engine, node/lifetime, optional NRST and a per-node I2C transfer/handle. The
+// core allocates one update buffer for all the nodes.
+constexpr size_t kLinkRamBytes = 11U * 1024U + sizeof(link::CyclicState);
+static_assert(sizeof(AuxLinkNode) + sizeof(AuxLinkEngine) + 768U <= kLinkRamBytes);
+const core::ModuleType kAuxLinkType{d::kDesc, make, kLinkRamBytes, sizeof(core::AuxUpdateJob)};
 
 } // namespace mod_aux_link
