@@ -1228,6 +1228,7 @@ bool Device::sendDisarm(std::vector<Waiter> waiters)
             [this, waiters, answer, finished, link_id = link](std::expected<Reply, Error> reply) {
                 if (link != link_id) { return; }
                 if (disarm_inflight) { --disarm_inflight; }
+                if (reply) { heard(); }
                 if (std::ranges::any_of(waiters, [](const Waiter &w) { return static_cast<bool>(w.done); }))
                 {
                     if (!reply) { log("device " + config.alias + ": the agent's DISARM failed: " + reply.error().what()); }
@@ -1426,6 +1427,7 @@ void Device::forwardDiag(const std::shared_ptr<Connection> &c, uint8_t seq, uint
         session->asyncDiagRequest(op, std::move(body),
             [weak = std::weak_ptr<Connection>(c), seq, op, this, link_id = link](std::expected<Bytes, Error> reply) {
                 if (link != link_id) { return; }
+                if (reply) { heard(); }
                 auto client = weak.lock();
                 if (!client) { return; }
                 --client->inflight;
@@ -1492,6 +1494,7 @@ void Device::groupOp(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t 
             [this, weak = std::weak_ptr<Connection>(c), seq, op, vid, s = *slot, serial, clearing_op, kind, channel_first,
              gen = map_generation, link_id = link](std::expected<Reply, Error> r) {
                 if (link != link_id) { return; }
+                if (r) { heard(); }
                 const bool acc = r && accepted(r->result);
                 const bool ok = acc && r->body.size() == 2;
                 if (gen == map_generation)

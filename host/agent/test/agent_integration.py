@@ -22,12 +22,14 @@ Design notes (the reasons are repeated at the scenarios):
 """
 import argparse
 import collections
+import contextlib
 import json
 import os
 from pathlib import Path
 import queue
 import secrets
 import select
+import signal
 import socket
 import struct
 import subprocess
@@ -44,6 +46,7 @@ R_OK, R_INVALID, R_NOT_FOUND, R_BUSY = 0, 1, 2, 5
 R_NO_MEMORY = 4
 D_CAPACITY, D_AGENT_VERSION, D_BAD_TOKEN, D_UNKNOWN_DEVICE, D_DEVICE_OFFLINE, D_LEASE_REQUIRED = 30, 54, 55, 56, 57, 58
 D_UNSUPPORTED = 9
+D_DUPLICATE_REF = 17
 # Message types (docs/protocol/registry.md).
 T_CORE_COMMAND, T_CORE_RESPONSE, T_AGENT_COMMAND, T_AGENT_RESPONSE, T_STATUS, T_SUB0 = 0x01, 0x41, 0x30, 0x70, 0x80, 0x81
 AGENT_VERSION = 4
@@ -151,6 +154,104 @@ def start_vdev(name, vdev, state, port=0, device_id=None, extra=()):
     proc = Proc(name, argv)
     line = proc.next_line(15, 'READY ')
     return proc, line[len('READY '):]
+
+
+class Relay:
+    """A TCP relay in front of one vdev. It records what the agent sends the
+    device and can hold or lose what the device sends back."""
+
+    def __init__(self, url):
+        host, port = url[len('tcp://'):].rsplit(':', 1)
+        self._target = (host, int(port))
+        self._cond = threading.Condition()
+        self._sent = []        # (time, msg_type, payload), agent to device
+        self.mute = False      # lose the device's bytes
+        self.hold = False      # keep them back until cleared
+        self._listener = socket.create_server(('127.0.0.1', 0))
+        self.url = f'tcp://127.0.0.1:{self._listener.getsockname()[1]}'
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self):
+        while True:
+            try:
+                agent, _ = self._listener.accept()
+                device = socket.create_connection(self._target)
+            except OSError:
+                return
+            for args in ((agent, device, self._to_device), (device, agent, self._to_agent)):
+                threading.Thread(target=self._pump, args=args, daemon=True).start()
+
+    def _pump(self, source, sink, forward):
+        state = bytearray()
+        try:
+            while chunk := source.recv(65536):
+                forward(chunk, state, sink)
+        except OSError:
+            pass
+        for end in (source, sink):
+            with contextlib.suppress(OSError):
+                end.shutdown(socket.SHUT_RDWR)
+
+    def _to_device(self, chunk, state, sink):
+        state += chunk    # whole frames back to back: the agent sends nothing else
+        while len(state) >= 7:
+            length, = struct.unpack_from('<H', state, 4)
+            if len(state) < 9 + length:
+                break
+            with self._cond:
+                self._sent.append((time.monotonic(), state[3], bytes(state[7:7 + length])))
+                self._cond.notify_all()
+            del state[:9 + length]
+        sink.sendall(chunk)
+
+    def _to_agent(self, chunk, _state, sink):
+        while self.hold:
+            time.sleep(0.005)
+        if not self.mute:
+            sink.sendall(chunk)
+
+    def sent(self, match, since=0.0):
+        """Times of the frames to the device after `since` that match(msg_type, payload)."""
+        with self._cond:
+            return [at for at, kind, payload in self._sent if at > since and match(kind, payload)]
+
+    def wait_sent(self, match, since, timeout, description):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if times := self.sent(match, since):
+                return times[0]
+            with self._cond:
+                self._cond.wait(0.05)
+        fail(f'the device was not sent {description} within {timeout} s')
+
+    def close(self):
+        self._listener.close()
+
+
+@contextlib.contextmanager
+def own_agent(ctx, label, *args):
+    """A separate agent for one scenario; the client helpers use it meanwhile."""
+    global AGENT_URL
+    previous = AGENT_URL
+    agent = Proc(f'agent-{label}', [ctx['agent_exe'], '--port', '0', '--token', TOKEN, '--retry-ms', '300',
+                                    '--no-advertise', *args])
+    try:
+        AGENT_URL = agent.next_line(15, 'READY ')[len('READY '):]
+        yield agent
+    finally:
+        AGENT_URL = previous
+        agent.kill()
+
+
+def wait_log(proc, text, timeout=5):
+    """The first stderr line of `proc` that contains `text`."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for line in list(proc.errors):
+            if text in line:
+                return line
+        time.sleep(0.05)
+    fail(f'{proc.name} did not log {text!r}', **proc.diag())
 
 
 # ---------------------------------------------------------------- CLI helpers
@@ -951,6 +1052,8 @@ def scenario_16_slow_client(ctx):
         expect(result == R_OK, 'the stuck client leaked no slot', result=result, detail=detail)
     finally:
         again.close()
+    dropped = wait_log(ctx['agent'], '(t16-slow) dropped frames: ')
+    expect(int(dropped.split('dropped frames: ')[1].split()[0]) > 0, 'the log counts its lost stream frames', line=dropped)
     return (f'{queued} LISTs flooded by a client that never reads; agent stayed responsive ({checks} checks); '
             f'slow client {outcome}')
 
@@ -1759,6 +1862,165 @@ def scenario_R_link_trial_pty(ctx):
     return 'PTY link trial: auto-baud confirm on reconnect, fixed-baud revert, first-connect unconfirmed + exclusive LINK_CONFIRM'
 
 
+def scenario_T_shutdown_is_concurrent(ctx):
+    # One device is frozen and one never answers its open, with a request timeout far
+    # over the stop budget: the healthy device and the clients must not wait for them.
+    frozen, frozen_url = start_vdev('vdev-frozen', ctx['vdev'], ctx['tmp'] / 'frozen')
+    healthy, healthy_url = start_vdev('vdev-healthy', ctx['vdev'], ctx['tmp'] / 'healthy', device_id=ARM_ID)
+    relay = Relay(healthy_url)
+    silent = socket.create_server(('127.0.0.1', 0))    # connects, then says nothing
+    try:
+        with own_agent(ctx, 'stop', '--device', f'frozen={frozen_url}', '--device', f'healthy={relay.url}',
+                       '--device', f'silent=tcp://127.0.0.1:{silent.getsockname()[1]}',
+                       '--request-timeout-ms', '60000') as agent:
+            wait_devices(lambda d: d['frozen']['online'] and d['healthy']['online'], 'both devices online')
+            client = RawClient('t-stop', 'healthy')
+            frozen.p.send_signal(signal.SIGSTOP)
+            started = time.monotonic()
+            agent.p.send_signal(signal.SIGTERM)
+            disarm = relay.wait_sent(lambda kind, _: kind == T_DISARM, started, 5, 'its DISARM') - started
+            expect(client.wait_eof(5), 'the client is closed')
+            closed = time.monotonic() - started
+            expect(client.take_events(EV_CLOSING) == [bytes([2])], 'Closing(Shutdown) before EOF')
+            expect(disarm < 3 and closed < 3, 'nothing waits for the frozen device', disarm=disarm, closed=closed)
+            code = agent.terminate(timeout=20)
+            took = time.monotonic() - started
+            expect(code == 0 and 9 < took < 16, 'the agent gives up after its 10 s budget', code=code, seconds=took)
+            wait_log(agent, 'device frozen: gave up waiting for its DISARM')
+            client.close()
+    finally:
+        silent.close()
+        relay.close()
+        frozen.kill()
+        healthy.kill()
+    return f'healthy device sent DISARM after {disarm:.2f} s, client closed after {closed:.2f} s, exit after {took:.1f} s'
+
+
+def scenario_U_liveness(ctx):
+    # The link loses everything for longer than the 3 s silence limit, then recovers
+    # before the clock ping lost meanwhile times out (4 s): the device stays online.
+    vdev, url = start_vdev('vdev-live', ctx['vdev'], ctx['tmp'] / 'live')
+    relay = Relay(url)
+    client = None
+    try:
+        with own_agent(ctx, 'live', '--device', f'live={relay.url}', '--request-timeout-ms', '4000') as agent:
+            wait_devices(lambda d: d['live']['online'], 'live online')
+            client = RawClient('t-live', 'live')
+            relay.mute = True
+            muted = time.monotonic()
+            time.sleep(3.5)
+            relay.mute = False
+            client.pump(muted + 6.5 - time.monotonic(), eof_ok=True)    # past the lost ping's timeout
+            expect(not client.eof, 'the client of a recovered device stays connected', **agent.diag())
+            expect(len(client.status_frames(0.5)) > 0, 'its status frames flow again')
+            # A device that stays silent still goes offline.
+            relay.mute = True
+            muted = time.monotonic()
+            expect(client.wait_eof(12), 'a silent device goes offline')
+            took = time.monotonic() - muted
+            expect(client.take_events(EV_CLOSING) == [bytes([1])], 'Closing(DeviceOffline) before EOF')
+            wait_log(agent, 'device live offline: device stopped answering')
+    finally:
+        if client is not None:
+            client.close()
+        relay.close()
+        vdev.kill()
+    return f'a 3.5 s gap keeps the device online; a silent one goes offline after {took:.1f} s'
+
+
+def scenario_V_device_id_moves(ctx):
+    # The same device on another configured port, then the same id online on both.
+    state = ctx['tmp'] / 'moved'
+    first, first_url = start_vdev('vdev-first', ctx['vdev'], state, device_id=ARM_ID)
+    with socket.create_server(('127.0.0.1', 0)) as free:
+        port = free.getsockname()[1]
+    second = again = None
+    try:
+        with own_agent(ctx, 'moved', '--device', f'old={first_url}', '--device', f'new=tcp://127.0.0.1:{port}') as agent:
+            wait_devices(lambda d: d['old']['online'], 'old online')
+            first.kill()
+            wait_devices(lambda d: not d['old']['online'], 'old offline')
+            offline = via(ARM_ID, 'info', code=5)
+            expect(offline['detail'] == D_DEVICE_OFFLINE, 'its id is known but offline', envelope=offline)
+            second, _ = start_vdev('vdev-second', ctx['vdev'], state, port=port, device_id=ARM_ID)
+            wait_devices(lambda d: d['new']['online'] and not d['old']['online'], 'new online')
+            expect(data(via(ARM_ID, 'info'))['device_id'] == ARM_ID, 'the id finds the new port')
+            offline = via('old', 'info', code=5)
+            expect(offline['detail'] == D_DEVICE_OFFLINE, 'the old alias still means the old port', envelope=offline)
+            again, _ = start_vdev('vdev-again', ctx['vdev'], ctx['tmp'] / 'moved-again',
+                                  port=int(first_url.rsplit(':', 1)[1]), device_id=ARM_ID)
+            wait_devices(lambda d: d['old']['online'] and d['new']['online'], 'both online')
+            refused = via(ARM_ID, 'info', code=5)
+            expect((refused['result'], refused['detail']) == (R_INVALID, D_DUPLICATE_REF), 'an ambiguous id is refused',
+                   envelope=refused)
+            wait_log(agent, 'is online on several ports (old, new)')
+            via('old', 'info')
+            via('new', 'info')
+    finally:
+        for proc in (first, second, again):
+            if proc is not None:
+                proc.kill()
+    return 'a device id follows the device to its new port; online on two ports it is refused, the aliases work'
+
+
+def scenario_W_abandoned_list(ctx):
+    # A LIST that needs several device pages stops when its client leaves.
+    vdev, url = start_vdev('vdev-list', ctx['vdev'], ctx['tmp'] / 'list')
+    cli(url, 'set', '0:0:18=31', '0:0:19=32')    # the largest pools, so the LIST passes one page
+    add_actuator(url)                            # saves and reboots
+    relay = Relay(url)
+    is_list = lambda kind, payload: kind == T_CORE_COMMAND and payload[2:4] == bytes([FAM_GROUP, OP_LIST])
+    try:
+        with own_agent(ctx, 'list', '--device', f'list={relay.url}'):
+            wait_devices(lambda d: d['list']['online'], 'list online')
+            stays, leaves = RawClient('t-stays', 'list'), RawClient('t-leaves', 'list')
+            refs = [(5, 0, 256), (5, 0, 257), (112, 0, 256), (112, 0, 257), (112, 0, 258)]
+            for group in range(31):
+                result, detail, _ = stays.sub_config(group, 0, 1000, refs)
+                expect(result == R_OK, f'group {group} is configured', result=result, detail=detail)
+            started = time.monotonic()
+            leaves.request(FAM_GROUP, OP_LIST, bytes(2))
+            pages = len(relay.sent(is_list, started))
+            expect(pages > 1, 'the device LIST needs several pages', pages=pages)
+            relay.hold = True
+            started = time.monotonic()
+            leaves.send(T_CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, leaves._next(), FAM_GROUP, OP_LIST, 0, 0]))
+            relay.wait_sent(is_list, started, 5, 'the first LIST page')
+            leaves.close()
+            wait_devices(lambda d: d['list']['clients'] == 1, 'the client to leave', timeout=2)
+            relay.hold = False
+            result, _, _ = stays.request(FAM_SYSTEM, OP_DISARM)    # a reply after the page: the agent handled both
+            expect(result == R_OK, 'the other client is served', result=result)
+            stays.pump(0.5)
+            after = len(relay.sent(is_list, started))
+            expect(after == 1, 'no page is read for a client that left', pages=after)
+            stays.close()
+    finally:
+        relay.hold = False
+        relay.close()
+        vdev.kill()
+    return f'a LIST of {pages} device pages stops after the first once its client has left'
+
+
+def scenario_X_token_flag_over_missing_file(ctx):
+    folder = ctx['tmp'] / 'token'
+    folder.mkdir()
+    config, token = folder / 'agent.json', folder / 'good.token'
+    config.write_text(json.dumps({'token_file': 'gone.token'}), encoding='utf-8')
+    token.write_text(TOKEN + '\n', encoding='utf-8')
+    argv = [ctx['agent_exe'], '--config', str(config), '--port', '0', '--no-advertise']
+    alone = subprocess.run(argv, capture_output=True, text=True, timeout=10)
+    expect(alone.returncode == 2 and 'gone.token' in alone.stderr, 'a missing token_file is a config error',
+           code=alone.returncode, stderr=alone.stderr)
+    agent = Proc('agent-token', [*argv, '--token-file', str(token)])
+    try:
+        url = agent.next_line(15, 'READY ')[len('READY '):]
+        expect(data(cli(url, 'agent-devices', token=TOKEN))['devices'] == [], 'the flag\'s token is accepted')
+    finally:
+        agent.kill()
+    return 'without a flag a missing token_file exits 2; --token-file replaces it'
+
+
 def scenario_9_device_clean_after_agent(ctx):
     # The agent clears client groups when they leave. Only now can vdev be
     # asked directly (it serves one client, the agent held it until now).
@@ -1788,7 +2050,9 @@ SCENARIOS = [scenario_1_agent_devices, scenario_2_access, scenario_3_same_as_dir
              scenario_I_per_device, scenario_J_lobby_ops, scenario_K_device_connection_cap,
              scenario_L_discovery_lan, scenario_M_discovery_quiet, scenario_N_browse_usage,
              scenario_O_no_devices, scenario_P_pending_setting, scenario_Q_group_limits, scenario_R_link_trial_pty,
-             scenario_S_aux_layout, scenario_9_device_clean_after_agent]
+             scenario_S_aux_layout, scenario_T_shutdown_is_concurrent, scenario_U_liveness,
+             scenario_V_device_id_moves, scenario_W_abandoned_list, scenario_X_token_flag_over_missing_file,
+             scenario_9_device_clean_after_agent]
 
 
 def main():
