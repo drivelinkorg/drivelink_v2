@@ -90,7 +90,7 @@ Two units are reserved on this board: timer 5 is the system clock, and SPI 6 nee
 
 The check works through a layout one instance at a time. It tests an instance against everything accepted so far, then the caller either keeps it or drops it. A dropped instance reserves nothing, so one bad module doesn't take pins from the next.
 
-The device runs this check when a layout is changed and again when it loads a saved one. It **never chooses a pin or a unit by itself**. A module that needs a unit and doesn't name one is refused. Choosing is work for the host.
+The device runs this check when [a layout is changed](/drivelink_v2/handbook/firmware/configuration-changes/) and again when it loads a saved one. It **never chooses a pin or a unit by itself**. A module that needs a unit and doesn't name one is refused. Choosing is work for the host.
 
 ### Automatic choice on the host
 

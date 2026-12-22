@@ -70,7 +70,7 @@ The device runs from one app slot while an update is written to the other. The `
 
 <Stm32h723MemoryMap />
 
-The internal flash is erased in blocks of 128 KiB and has room for only one application. The second copy is therefore on the external flash chip. The running application stores an update in `staging`. At the next restart the loader saves the old application to `previous` and copies the new one into place. It keeps a journal of these steps, so it can carry on after a power cut.
+The internal flash is erased in blocks of 128 KiB and has room for only one application. The second copy is therefore on the external flash chip. The running application stores an update in `staging`. At the next restart the loader saves the old application to `previous` and copies the new one into place. It keeps a journal of these steps, so it can carry on after a power cut. [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/) follows an update from start to end.
 
 The RAM is split into blocks with different abilities:
 
@@ -123,5 +123,6 @@ The virtual device has no image. It keeps its two app slots and its configuratio
 
 - [ESP32-S3](/drivelink_v2/handbook/platforms/esp32s3/)
 - [STM32H723](/drivelink_v2/handbook/platforms/stm32h723/)
+- [Memory](/drivelink_v2/handbook/firmware/memory/): how the firmware uses its RAM while it runs
 - [How a SAVE survives power loss](/drivelink_v2/handbook/firmware/save-and-power-loss/)
 - In the Guide: [Choose a firmware image](/drivelink_v2/firmware-images/)

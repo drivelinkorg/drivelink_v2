@@ -1,0 +1,153 @@
+---
+title: Firmware updates
+description: How a device installs new firmware over its host link, tries it once and goes back to the old one if nobody confirms it.
+kind: subsystem
+sources:
+  - firmware/components/core/src/ota_service.cpp
+  - firmware/components/core_os/include/core_os/ota.hpp
+  - firmware/platforms/esp_idf/core_os/src/ota_idf.cpp
+  - firmware/platforms/stm32/core_os/src/ota_stm32.cpp
+  - firmware/components/fw_update
+  - firmware/targets/stm32h723/bootloader
+  - firmware/targets/stm32h723/memory_map.json
+  - docs/protocol/ota.md
+---
+
+A device can replace its own firmware over the normal host link, without a programming cable. The new firmware first runs on trial. Only a host can confirm it, and without that the next reset brings the old firmware back.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: The parts of an update on the two boards
+  accDescr: The host sends the image to the core's update service. On the ESP32-S3 the service writes it to the free one of two slots in flash, and ESP-IDF's bootloader starts the selected slot. On the STM32H723 the service writes it to a waiting area in external flash, and our own loader copies it into internal flash at the next reset.
+  host[Host] -->|image| service[Update service in the core]
+  service -->|ESP32-S3| free[Free slot in flash]
+  service -->|STM32H723| staging[Waiting area in external flash]
+  free -->|started by| idf[ESP-IDF's bootloader]
+  staging -->|read by| loader[DriveLink's loader]
+  loader -->|installs| internal[Internal flash]
+```
+
+The core handles an update in the same way on both boards. Only the storage and the program that starts the firmware differ.
+
+## How it works
+
+### From upload to confirmation
+
+```mermaid
+sequenceDiagram
+  accTitle: A successful update
+  accDescr: The host announces the image with its size and checksum and sends it in pieces. The device checks the finished image. The host then asks for a restart. The device selects the new firmware and restarts into it. The host reconnects, checks that it talks to the new firmware, and confirms it.
+  autonumber
+  participant H as Host
+  participant O as Old firmware
+  participant N as New firmware
+  H->>O: begin: size and checksum
+  loop until complete
+    H->>O: a piece of up to 512 B
+    O-->>H: written
+  end
+  H->>O: finish
+  O->>O: check the checksum, chip and board
+  H->>O: REBOOT
+  O->>N: select it and restart
+  Note over N: on trial, can't be armed
+  H->>N: connect and check the version
+  H->>N: confirm
+  Note over N: kept
+```
+
+The upload never touches the firmware that is running. If it is cut off, you start again and nothing is lost.
+
+At the end the device checks three things: the checksum over the whole file, the chip and the board. An image for another board is refused here. The checksum shows that the file arrived undamaged. It doesn't show who made it, because images aren't signed.
+
+A finished upload doesn't restart anything. Only REBOOT selects the new firmware. After a power cut before that, the old one starts as usual.
+
+### The trial
+
+```mermaid
+stateDiagram-v2
+  accTitle: What can happen to a new firmware
+  accDescr: A selected firmware starts on trial. A confirmation from the host makes it permanent. Any reset without a confirmation brings back the old firmware.
+  [*] --> Trial: restart into it
+  Trial --> Kept: host confirms
+  Trial --> Old: any reset
+  Kept --> [*]
+  state "Old firmware again" as Old
+  Old --> [*]
+```
+
+A firmware that can't reach its host is useless even if it runs well, so it can't confirm itself. There is no time limit. The device stays on trial until a host confirms it or it resets. A crash is a reset too, so a firmware that crashes is gone at the next start.
+
+During the trial the device can't be armed. The host tools confirm by themselves once they have reconnected and recognised the new firmware. They hold back if the saved layout was valid before the update and isn't any more, and leave the decision to you.
+
+### ESP32-S3: two slots
+
+Flash has room for two complete firmwares, in the slots `ota_0` and `ota_1`. One runs, and an upload goes to the other. Selecting the new firmware is one small write that says which slot to start. Going back needs no copying, because the old firmware is still in its slot.
+
+### STM32H723: a waiting area and a loader
+
+The chip has room for one firmware only, and it can't replace the firmware it is running. So the upload goes to the board's external flash. At the next reset the **loader**, a small program that runs before the firmware, installs it:
+
+```mermaid
+flowchart TB
+  accTitle: What the loader does with a waiting firmware
+  accDescr: The loader checks the waiting image. If it is bad, the old firmware starts. If it is good, the loader copies the running firmware to external flash, writes the new one to internal flash and checks it. If that fails, it restores the old one. Otherwise the new one starts on trial.
+  check{Waiting image good?} -->|no| old([Start the old firmware])
+  check -->|yes| backup[Copy the old firmware to external flash]
+  backup --> program[Write the new firmware to internal flash]
+  program --> verify{Written correctly?}
+  verify -->|yes| trial([Start the new firmware on trial])
+  verify -->|no| restore[Restore the old firmware] --> old
+```
+
+If the trial ends without a confirmation, the loader copies the old firmware back at the next reset. If it has no copy of an old firmware, for example because there was none to save, the new one stays.
+
+This takes longer than switching a slot, and power may fail at any point. The loader therefore keeps a **journal** in external flash. It notes each step, and each 128 KB of the copy, before it goes on. After a power cut it continues where it stopped, and the firmware reports this once as `core.OtaLoaderResumed`. The very first bytes of the firmware are written last. Without them the loader doesn't take it for a firmware, so a half-written one never starts.
+
+The journal itself survives a power cut too: each entry has its own checksum and is added after the last one. A damaged entry is skipped, and the one before it counts.
+
+To a host both boards look alike. The STM32H723 also reports two slots, 0 and 1. They aren't places in its flash, though: the number simply changes with each installed firmware and changes back when the old one returns.
+
+While the loader works, the LED shows it: long flashes for installing (400 ms on, 100 ms off) and short ones for going back (100 ms on, 400 ms off).
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| The device is armed | Refuses every step of an update. |
+| A capture or a test signal is running, or a link trial | Refuses to begin. |
+| The connection is lost during the upload | Keeps the unfinished upload until it is continued, cancelled or lost with a reset. Arming stays blocked. |
+| The checksum, chip or board is wrong | Refuses the image and keeps the old firmware. |
+| The new firmware crashes, or nobody confirms it | Starts the old firmware after the next reset, if there is one. |
+| Power fails during the installation (STM32H723) | Continues at the next start. |
+| Neither the new nor the old firmware can be written correctly (STM32H723) | Erases the start of the firmware, so that no damaged one runs. The loader waits and blinks a code. |
+| The external flash doesn't answer (STM32H723) | Reports that it can't be updated, and runs the installed firmware if it is valid. |
+| The installed firmware is damaged (STM32H723) | The loader doesn't start it and blinks a code. The chip's built-in USB programming mode still works. |
+
+A settings change or a save is refused while an update is in progress.
+
+## Platform differences
+
+| | ESP32-S3 | STM32H723 |
+| --- | --- | --- |
+| Largest firmware | 1984 KB | 896 KB |
+| Upload goes to | the free slot | external flash |
+| The old firmware is kept in | its own slot | external flash |
+| Started by | ESP-IDF's bootloader | DriveLink's loader |
+| The loader itself can be updated over the link | no | no |
+
+## Decisions
+
+- [multi_controller/D-14](/drivelink_v2/handbook/decisions/#multi_controller-D-14): a loader and a waiting area on the STM32H723.
+- [multi_controller/D-42](/drivelink_v2/handbook/decisions/#multi_controller-D-42): the loader only installs and goes back.
+- [multi_controller/D-140](/drivelink_v2/handbook/decisions/#multi_controller-D-140): the slot numbers of the STM32H723.
+- [multi_controller/D-141](/drivelink_v2/handbook/decisions/#multi_controller-D-141): one start on trial.
+- [multi_controller/D-145](/drivelink_v2/handbook/decisions/#multi_controller-D-145): how the journal is written.
+
+## Related pages
+
+- [What happens between reset and running loops](/drivelink_v2/handbook/firmware/startup/)
+- [Memory](/drivelink_v2/handbook/firmware/memory/)
+- In the Guide: [Firmware images](/drivelink_v2/firmware-images/)

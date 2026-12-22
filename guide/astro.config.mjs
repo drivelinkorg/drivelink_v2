@@ -167,8 +167,18 @@ export default defineConfig({
         {
           label: 'Firmware',
           items: [
+            { label: 'Tasks and the loop tick', slug: 'handbook/firmware/execution-model' },
+            { label: 'Modules and loops', slug: 'handbook/firmware/modules-and-loops' },
+            { label: 'Start-up', slug: 'handbook/firmware/startup' },
+            { label: 'Shutdown and restart', slug: 'handbook/firmware/shutdown-and-reboot' },
+            { label: 'Changing settings', slug: 'handbook/firmware/configuration-changes' },
             { label: 'Saved configuration', slug: 'handbook/firmware/saved-configuration' },
             { label: 'How a SAVE survives power loss', slug: 'handbook/firmware/save-and-power-loss' },
+            { label: 'Loop services', slug: 'handbook/firmware/loop-services' },
+            { label: 'How tasks share data', slug: 'handbook/firmware/concurrency' },
+            { label: 'Memory', slug: 'handbook/firmware/memory' },
+            { label: 'Limits and measurements', slug: 'handbook/firmware/performance' },
+            { label: 'Firmware updates', slug: 'handbook/firmware/firmware-updates' },
           ],
         },
         {

@@ -62,7 +62,7 @@ flowchart TB
   core -->|no| partial[Report the failure, keep the link]
 ```
 
-The order lets each step report through the ones before it. If the saved link doesn't open, the firmware falls back to the last confirmed link and then to the factory one. If the core can't start, the device still answers with `core.InitFailed`, so you can find out why.
+The order lets each step report through the ones before it. [What happens between reset and running loops](/drivelink_v2/handbook/firmware/startup/) explains the steps inside the core. If the saved link doesn't open, the firmware falls back to the last confirmed link and then to the factory one. If the core can't start, the device still answers with `core.InitFailed`, so you can find out why.
 
 ### Motors, encoders and servos
 

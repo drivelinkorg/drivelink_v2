@@ -5,6 +5,7 @@ kind: reference
 sources:
   - firmware/components/core/README.md
   - firmware/components/core_os/README.md
+  - firmware/components/fw_update/README.md
   - docs/protocol/core.md
   - docs/protocol/definitions.md
   - docs/protocol/framing.md
@@ -61,15 +62,43 @@ The words the handbook uses with a meaning of their own, in one or two sentences
 
 ## Firmware
 
+**Action**: something a module does once, on request, such as clearing a controller's integrators.
+
+**Capture**: a recording of fast signals in the device's memory, which the host reads afterwards.
+
 **Core**: the part of the firmware that owns the layout, the loops, the settings and the safety state. It is the same code on every platform.
 
+**Hardware watchdog**: a timer in the chip that resets it unless the firmware keeps restarting the timer.
+
+**Heartbeat**: a counter that a loop raises at every tick, so that others can see that it still runs.
+
 **Instance**: one module in the layout. Two motors are two instances of the same module type.
+
+**Journal**: the notes the STM32H723's loader keeps while it installs firmware, so that it can continue after a power cut.
+
+**Loader**: the small program that runs before the firmware on the STM32H723. It installs updates and starts the firmware.
 
 **Loop**: a task that runs its modules at a fixed rate.
 
 **Module type**: a kind of module, such as `actuator.pwm_dir`, with its settings, signals and inputs.
 
+**Overrun**: a tick that a loop missed because an earlier one took too long.
+
+**PSRAM**: extra memory beside the ESP32-S3's own, larger but slower.
+
 **Safe mode**: a start with the default limits and without modules or loops, after repeated crashes.
+
+**Source**: a setting that names a signal or input of another module. The core copies its value before each tick.
+
+**Stack**: the memory a task uses for the work in progress. Each task has its own, with a fixed size.
+
+**Subscription**: a list of signals of one loop that the device sends to the host by itself.
+
+**Task**: a thread of the device's operating system, FreeRTOS. Tasks take turns on the processor by priority.
+
+**Tick**: one run of a loop, in which each of its modules runs once.
+
+**Trial**: a start with new firmware or new link settings that a host must confirm. Otherwise the device goes back to the old ones.
 
 ## Platforms
 
@@ -88,8 +117,6 @@ The words the handbook uses with a meaning of their own, in one or two sentences
 **Partition**: a part of the flash with one purpose, such as one copy of the firmware.
 
 **Peripheral unit**: one copy of a hardware block inside the chip, such as a timer or an SPI controller.
-
-**PSRAM**: extra memory beside the processor in some ESP32-S3 modules. DriveLink uses it for signal captures and, in two images, for the program.
 
 **Seam**: a small interface between a module type and its hardware, with one backend per platform.
 

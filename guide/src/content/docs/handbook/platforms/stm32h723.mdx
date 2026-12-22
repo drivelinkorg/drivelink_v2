@@ -35,7 +35,7 @@ flowchart LR
 
 ### Loader and application
 
-The firmware consists of two programs. The **loader** sits at the start of the internal flash and runs at every reset. It checks the application, installs or undoes an update if one is waiting, and then starts the application. The **application** is the DriveLink firmware itself.
+The firmware consists of two programs. The **loader** sits at the start of the internal flash and runs at every reset. It checks the application, [installs or undoes an update](/drivelink_v2/handbook/firmware/firmware-updates/) if one is waiting, and then starts the application. The **application** is the DriveLink firmware itself.
 
 An update over the host link replaces only the application. The loader changes only through the chip's built-in **DFU** mode, a USB programming mode that ST has put into permanent memory. Because of that, one bad update can't take away the way back.
 
@@ -45,7 +45,7 @@ Both programs must agree on how they hand over. The loader carries a number for 
 
 The processor runs at 480 MHz from the board's crystal. Timer 5 counts microseconds and is the system clock, so no module can use it.
 
-With a single core, priority decides what runs. From highest to lowest:
+With a single core, [priority decides](/drivelink_v2/handbook/firmware/execution-model/) what runs. From highest to lowest:
 
 1. the watchdog supervisor
 2. the timer service
