@@ -360,7 +360,7 @@ Item {
                                 currentIndex: Math.max(0, model.findIndex(function(board) { return board.value === page.hardware.declared }))
                                 Accessible.name: qsTr("Declared auxiliary board for %1").arg(page.hardware.auxLabel || "")
                                 onActivated: function(index) {
-                                    page.backend.declareAuxBoard(model[index].value)
+                                    page.backend.declareAuxBoard(page.hardware.auxKey, model[index].value)
                                     currentIndex = Qt.binding(function() {
                                         return Math.max(0, auxBoard.model.findIndex(function(board) { return board.value === page.hardware.declared }))
                                     })

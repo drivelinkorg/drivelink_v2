@@ -1,5 +1,5 @@
 // Aux controller update for LocalConnection: the "Update aux" dialog and the
-// Aux page's card. The library runs the whole update
+// Aux page's list and update card. The library runs the whole update
 // (drivelink/aux_update.hpp) and ABORTs it on a cancel or an error. This file
 // keeps the GUI's rules: nothing arms, reboots or changes the configuration
 // while an update is active, whoever started it, and one that another host
@@ -16,9 +16,9 @@ namespace {
 constexpr qint64 kAbortMs=10000; // the loop lets go of an aborted update well within this
 }
 
-std::vector<InstanceKey> LocalConnection::auxNodeKeys() const {
+std::vector<InstanceKey> LocalConnection::auxNodeKeys(bool staged) const {
     const auto &catalogue=hardwareCatalogue();
-    return m_snapshot && catalogue?auxNodes(*catalogue,*m_snapshot):std::vector<InstanceKey>{};
+    return m_snapshot && catalogue?auxNodes(*catalogue,*m_snapshot,staged):std::vector<InstanceKey>{};
 }
 bool LocalConnection::auxUnfinished() const {
     return !auxJobActive() && m_auxStatus && au::isActive(m_auxStatus->state);
@@ -57,9 +57,9 @@ QVariantMap LocalConnection::auxUpdate() const {
 }
 QVariantMap LocalConnection::auxControllers() const {
     AuxCardFacts facts;
-    facts.snapshot=m_snapshot;facts.nodes=auxNodeKeys();facts.status=m_auxStatus;
+    facts.snapshot=m_snapshot;facts.nodes=auxNodeKeys(true);facts.status=m_auxStatus;
     facts.own=auxJobActive();facts.aborting=m_auxAborting.isValid();
-    if(!facts.nodes.empty()) {
+    if(!auxNodeKeys().empty()) {
         facts.updateBlocked=auxUpdateBlocked({},nullptr);facts.actionBlocked=auxActionBlocked();
     }
     return auxCardView(facts);

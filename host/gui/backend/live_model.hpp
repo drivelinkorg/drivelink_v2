@@ -48,6 +48,8 @@ struct LiveValues {
     // A new sample arrived within the freshness window.
     bool fresh=false;
 };
+// A signal's latest sample; none when it is not subscribed or not fresh.
+std::optional<uint32_t> sampledValue(const LivePlan *, const LiveValues *, Ref);
 
 // Signal rows of an instance (generated source signals excluded): name, unit,
 // value text ("" until a sample arrives) and whether it is subscribed.

@@ -287,7 +287,7 @@ int main(int argc,char **argv) {
     }
     if(screen=="layout-auto-assign") {
         stages.push_back({[]{return true;},[&] {
-            connection.declareAuxBoard(int(drivelink::hwcaps::BoardId::Esp32s3AuxDevkitSpi));
+            connection.declareAuxBoard(QStringLiteral("72:0"),int(drivelink::hwcaps::BoardId::Esp32s3AuxDevkitSpi));
             auto *dialogs=window->property("layoutDialogs").value<QObject *>();
             QMetaObject::invokeMethod(dialogs,"openHardwareAllocation");
             QStringList keys;

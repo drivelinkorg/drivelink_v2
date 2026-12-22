@@ -7,6 +7,7 @@
 #include "models.hpp"
 #include "monitor_view.hpp"
 #include "ota_model.hpp"
+#include "aux_status_model.hpp"
 #include "aux_update_model.hpp"
 #include "remote_model.hpp"
 #include "tune_view.hpp"
@@ -68,6 +69,14 @@ class Connection : public QObject {
     // retryBlocked) and the Aux page's card (auxCardView).
     Q_PROPERTY(QVariantMap auxUpdate READ auxUpdate NOTIFY changed)
     Q_PROPERTY(QVariantMap auxControllers READ auxControllers NOTIFY changed)
+    // The Aux page's selected node, running or staged: {key, label, typeName,
+    // loopName, staged, pending, wiring[], channels (auxChannels), hardware
+    // (rows, boards, declared as in `layout`), blocked, paramBlocked}; its
+    // params (ParamTable, unfiltered); and its live status (auxStatusView and
+    // `note`, why there is none).
+    Q_PROPERTY(QVariantMap auxNode READ auxNode NOTIFY changed)
+    Q_PROPERTY(QAbstractItemModel* auxParams READ auxParams CONSTANT)
+    Q_PROPERTY(QVariantMap auxStatus READ auxStatus NOTIFY liveChanged)
     Q_PROPERTY(QAbstractItemModel* instances READ instances CONSTANT)
     Q_PROPERTY(QAbstractItemModel* loops READ loops CONSTANT)
     Q_PROPERTY(QAbstractItemModel* faults READ faults CONSTANT)
@@ -174,6 +183,9 @@ public:
     virtual QVariantMap firmware() const=0;
     virtual QVariantMap auxUpdate() const=0;
     virtual QVariantMap auxControllers() const=0;
+    virtual QVariantMap auxNode() const=0;
+    virtual QAbstractItemModel *auxParams()=0;
+    virtual QVariantMap auxStatus() const=0;
     virtual QAbstractItemModel *instances()=0;
     virtual QAbstractItemModel *loops()=0;
     virtual QAbstractItemModel *faults()=0;
@@ -226,8 +238,9 @@ public:
     // connection), or drop it unsent.
     Q_INVOKABLE virtual void applyLiveEdit(bool dontAskAgain)=0;
     Q_INVOKABLE virtual void cancelLiveEdit()=0;
-    // The page the shell shows (device, layout, tune, monitor): the Layout
-    // live group is set up only while Layout is shown.
+    // The page the shell shows (device, layout, tune, monitor,
+    // auxControllers): the live group is set up only while Layout or the Aux
+    // page is shown, for that page's selection.
     Q_INVOKABLE virtual void setPage(const QString &page)=0;
     // An action of the selected instance: arguments as text (one per
     // descriptor argument), a hex blob for blob-in actions. Refused locally
@@ -251,7 +264,10 @@ public:
     Q_INVOKABLE virtual void clearParamEdit(const QString &itemKey)=0;
     // Wiring or source targets for a param: {value, text, detail, enabled, reason}.
     Q_INVOKABLE virtual QVariantList layoutCandidates(const QString &itemKey) const=0;
-    Q_INVOKABLE virtual void declareAuxBoard(int id)=0;
+    // The board of the aux node with this key (0: none), for planning only.
+    Q_INVOKABLE virtual void declareAuxBoard(const QString &key,int id)=0;
+    // The Aux page's node; Layout's selection stays.
+    Q_INVOKABLE virtual void selectAux(const QString &key)=0;
     Q_INVOKABLE virtual void previewHardwareAllocation(const QStringList &fields)=0;
     Q_INVOKABLE virtual void cancelHardwareAllocation()=0;
     Q_INVOKABLE virtual void stageHardwareAllocation()=0;
@@ -381,6 +397,9 @@ public:
     QVariantMap firmware() const override;
     QVariantMap auxUpdate() const override;
     QVariantMap auxControllers() const override;
+    QVariantMap auxNode() const override;
+    QAbstractItemModel *auxParams() override {return &m_auxParams;}
+    QVariantMap auxStatus() const override;
     QAbstractItemModel *instances() override {return &m_instances;}
     QAbstractItemModel *loops() override {return &m_loops;}
     QAbstractItemModel *faults() override {return &m_faults;}
@@ -442,7 +461,7 @@ public:
     QString actionRunning() const override {return m_actionRunning;}
     void runAction(const QString &itemKey,const QStringList &args,const QString &blobHex) override;
     QVariantMap checkAction(const QString &itemKey,const QStringList &args,const QString &blobHex) const override;
-    // The selected node's subscription group, when this GUI configured one (tests).
+    // The live group of the shown page's node, when this GUI configured one (tests).
     std::optional<uint8_t> liveSubscription() const {return m_live?std::optional<uint8_t>(m_live->id):std::nullopt;}
     // Where custom panels are looked up: <root>/<type name>/Panel.qml. The
     // default is the compiled-in DriveLink.Modules resources; tests point it
@@ -454,7 +473,8 @@ public:
     void setParamValue(const QString &itemKey,quint32 bits) override;
     void clearParamEdit(const QString &itemKey) override;
     QVariantList layoutCandidates(const QString &itemKey) const override;
-    void declareAuxBoard(int id) override;
+    void declareAuxBoard(const QString &key,int id) override;
+    void selectAux(const QString &key) override;
     void previewHardwareAllocation(const QStringList &fields) override;
     void cancelHardwareAllocation() override;
     void stageHardwareAllocation() override;
@@ -622,7 +642,13 @@ private:
     QElapsedTimer m_auxAborting;
     std::shared_ptr<std::atomic<bool>> m_auxCancel=std::make_shared<std::atomic<bool>>(false);
     std::shared_ptr<std::atomic<int>> m_auxPause=std::make_shared<std::atomic<int>>(-1);
-    std::vector<InstanceKey> auxNodeKeys() const;
+    // The running aux nodes; with `staged`, every one the Aux page lists.
+    std::vector<InstanceKey> auxNodeKeys(bool staged=false) const;
+    // The Aux page's selected node (connection_aux_page.cpp).
+    QString m_auxSelected;
+    ParamTable m_auxParams;
+    QVariantMap m_auxHardware;
+    void updateAuxSelection();
     void readAuxStatus();
     void auxRefresh();
     void pollAuxStatus();
@@ -654,10 +680,16 @@ private:
     quint64 m_hardwareRequest=0;
     bool m_hardwarePlanning=false;
     void updateHardware();
+    // The planner's choices for one node: {rows, fields, blocked, boards, auxKey, auxLabel, declared}.
+    QVariantMap hardwareView(const QString &key) const;
     // Per item key: sending, applied, clamped, rejected, uncertain.
     QHash<QString,ParamEdit> m_edits;
     // Params this GUI changed since the last SAVE, per device id.
     QHash<QString,QSet<QString>> m_changedParams;
+    // Drops kept refusals of nodes neither page shows.
+    void dropHiddenEdits();
+    // The wiring and source rows of a node ({wiring, sources}), locked by `blocked`.
+    std::pair<QVariantList,QVariantList> targetRows(InstanceKey node,const QString &blocked) const;
     void rebuildLayout(bool metadata);
     void updateParams();
     // The Param item a QML key names while the device is ready, with its ref; null otherwise.
@@ -674,7 +706,7 @@ private:
         m_changes.remove(id);m_changedParams.remove(id);m_stagedLines.remove(id);
         m_tuneLines.removeIf([&](QHash<QString,TuneLine>::iterator it) {return it.key().startsWith(id+"/");});
     }
-    // Live data of the selected node (connection_live.cpp): one GUI-owned
+    // Live data of the shown page's node (connection_live.cpp): one GUI-owned
     // subscription group, reconfigured or cleared as the selection changes;
     // one mutation at a time, the latest selection wins.
     struct LiveGroup {
@@ -801,6 +833,12 @@ private:
     void holdUntilStopped(bool quiet=false);
     void pollTuneRelease();
     void syncLive();
+    // The node the shown page reads live; empty on a page without one.
+    QString liveNode() const;
+    // The live group and its sample while they are this node's, else null.
+    std::pair<const LivePlan *,const LiveValues *> liveOf(const QString &key) const;
+    // Why this node has no live values now (empty when it has).
+    QString liveNoteOf(const QString &key,InstanceKey node) const;
     bool subsMutable() const;
     void pollLive();
     void resetLive();

@@ -1,10 +1,12 @@
 #include "aux_update_model.hpp"
+#include "aux_status_model.hpp"
 #include "device_models.hpp"
 #include "ota_model.hpp"
 #include <QCoreApplication>
 #include <QStringList>
 #include <QVariantList>
 #include <algorithm>
+#include <set>
 
 namespace drivelink::gui {
 namespace au=protocol::aux_update;
@@ -34,8 +36,8 @@ QString problemText(const AuxUpdateStatus &status) {
     return sentence(auxUpdateProblem(status));
 }
 QString labelOf(const DeviceSnapshot &s, InstanceKey key) {
-    const auto it=s.configured.find(key);
-    return it==s.configured.end()?tr("instance %1:%2").arg(key.first).arg(key.second):QString::fromStdString(it->second.instance.label);
+    const auto *entry=anyEntry(s,key);
+    return entry?QString::fromStdString(entry->instance.label):tr("instance %1:%2").arg(key.first).arg(key.second);
 }
 QString keyText(InstanceKey key) { return QStringLiteral("%1:%2").arg(key.first).arg(key.second); }
 double part(uint32_t done, uint32_t size) { return size?double(done)/size:0; }
@@ -177,17 +179,21 @@ QVariantMap auxImageView(const AuxImage &image,const QString &fileName,const QSt
             {"mismatch",!auxVersionMatches(image,main)},{"resume",resume}};
 }
 
-std::vector<InstanceKey> auxNodes(const PlanningCatalogue &catalogue,const DeviceSnapshot &snapshot) {
-    std::vector<InstanceKey> nodes;
-    for (const auto &[key,entry]:snapshot.configured) {
-        const auto planned=catalogue.types.find(key.first);
-        const auto described=snapshot.types.find(key.first);
-        if (planned!=catalogue.types.end() && planned->second.spi_attachment && described!=snapshot.types.end() &&
-            described->second.descriptor.name==planned->second.config.descriptor.name) {
-            nodes.push_back(key);
+std::vector<InstanceKey> auxNodes(const PlanningCatalogue &catalogue,const DeviceSnapshot &snapshot,bool staged) {
+    std::set<InstanceKey> nodes;
+    const auto collect=[&](const auto &layout) {
+        for (const auto &[key,entry]:layout) {
+            const auto planned=catalogue.types.find(key.first);
+            const auto described=snapshot.types.find(key.first);
+            if (planned!=catalogue.types.end() && planned->second.spi_attachment && described!=snapshot.types.end() &&
+                described->second.descriptor.name==planned->second.config.descriptor.name) {
+                nodes.insert(key);
+            }
         }
-    }
-    return nodes;
+    };
+    collect(snapshot.configured);
+    if (staged) { collect(snapshot.pending); }
+    return {nodes.begin(),nodes.end()};
 }
 
 QVariantMap auxCardView(const AuxCardFacts &f) {
@@ -195,13 +201,8 @@ QVariantMap auxCardView(const AuxCardFacts &f) {
     if (f.snapshot) {
         const auto &s=*f.snapshot;
         for (const auto &node:f.nodes) {
-            QStringList conditions;
-            for (const auto &d:s.diagnostics) {
-                if (d.source!=node.first || d.instance!=node.second || !(d.state&2)) { continue; }
-                const auto code=std::ranges::find_if(s.codes,[&](const auto &c) { return c.source==d.source && c.code==d.code; });
-                if (code!=s.codes.end()) { conditions<<QString::fromStdString(code->name); }
-            }
-            rows<<QVariantMap{{"key",keyText(node)},{"label",labelOf(s,node)},{"conditions",conditions.join(QStringLiteral(", "))}};
+            rows<<QVariantMap{{"key",keyText(node)},{"label",labelOf(s,node)},{"conditions",activeConditions(s,node)},
+                {"staged",!configuredEntry(s,node)},{"pending",pendingState(s,node)}};
         }
         if (f.status && !f.own) {
             const auto &u=*f.status;const InstanceKey node{u.node.type,u.node.instance};const auto label=labelOf(s,node);

@@ -1051,7 +1051,7 @@ void LocalConnection::finishClose(bool lost) {
     m_linkLost=lost;
     if(!lost) {
         m_snapshot.reset();m_instances.reset({});m_loops.reset({});m_faults.reset({});
-        m_edits.clear();m_selected.clear();rebuildLayout(true);
+        m_edits.clear();m_selected.clear();m_auxSelected.clear();rebuildLayout(true);
     }
     if(c && m_reconnecting) {
         // A reconnect attempt after a requested reboot failed: retry within
