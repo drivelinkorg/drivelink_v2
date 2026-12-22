@@ -91,7 +91,8 @@ allocation, including the hardware checker workspace, is counted when the layout
   image (the link stays `down`), and asks HELLO again every
   `kBootloaderRetryUs` (1 s). A hold other than the reset window (where the
   bootloader starts the app by itself) raises `AuxInBootloader` (latched,
-  blocks ARM) with a `BootloaderHold` record of the reason; the app's HELLO
+  blocks ARM) with a `BootloaderHold` record of the reason
+  (aux_controller/D-32); the app's HELLO
   clears it. Updating the aux from DriveLink is Phase 10b.
 - **Restarts.** A new aux session id (an aux reboot, the `AuxReset` record;
   during a hold the hold runs out first), and, while running, an empty or

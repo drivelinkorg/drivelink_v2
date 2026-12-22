@@ -1141,9 +1141,9 @@ def f411_record(app):
 
 def f411_flash_files(mmap, build_dir, image='spi', flash='all', write=True):
     """The (file, origin) writes of a flash, in order: the bootloader, then for `no-record` an erased
-    record slot (so the record sector holds none), the app, then for `all` its record, written last so
-    an interrupted flash leaves no record for a partial app. With `write`, makes the record files in
-    `build_dir`."""
+    record slot (so the record sector holds none), the app, then for `all` its record, written last.
+    A flash cut short may leave an older record: it doesn't match, so the bootloader holds BadImage.
+    With `write`, makes the record files in `build_dir`."""
     regions = mmap['flash']
     app = build_dir / F411_APP_BIN
     files = []

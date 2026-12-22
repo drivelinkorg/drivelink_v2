@@ -1,11 +1,13 @@
-// The aux F411 bootloader (aux_controller/bootloader/README.md, aux_controller/D-25 to aux_controller/D-30):
+// The aux F411 bootloader (aux_controller/bootloader/README.md, aux_controller/D-25 to aux_controller/D-33):
 // bare metal, running from SRAM (src/boot_startup.s, linker/boot.ld), one
 // image per bus (boot_spi, boot_i2c; aux_controller/D-29).
 //
-// - A Launch request in the shared block (written before the reset that led
-//   here): start the app at once, as after reset.
-// - Otherwise it reads and clears the reset flags, sets the 96 MHz clocks up,
-//   checks the installed image (the record and its SHA-256) unless the app
+// - Every boot takes the request in the shared block and reads and clears the
+//   reset flags (aux_controller/D-31), then quiets the core.
+// - A Launch request (written before the reset that led here): start the app
+//   at once, as after reset.
+// - Otherwise it sets the 96 MHz clocks up, checks the installed image (the
+//   record, its SHA-256 and its vector table) unless the app
 //   asked to stay (ENTER_BOOTLOADER, Requested), and starts it, through a
 //   software reset with a Launch request, unless it must hold: no record, an
 //   interrupted update, a bad image, or a pin reset alone, which holds for
@@ -36,6 +38,7 @@
 #include "drivelink/hwcaps/gen/boards.hpp"
 #include "fw_update/crc32.hpp"
 #include "shared_region.hpp"
+#include "stm32_boot/app_vector.hpp"
 #include "stm32_cm/vector_jump.hpp"
 #include "stm32_device.h"
 #include "stm32_flash/f4_flash.hpp"
@@ -74,6 +77,9 @@ constexpr uint32_t kBlinkHalfPeriodUs = 500'000;
 constexpr stm32_flash::f4::Range kAppSectors{DRIVELINK_F411_APP_FIRST_SECTOR, DRIVELINK_F411_APP_SECTORS};
 constexpr stm32_flash::f4::Range kRecordSectors{DRIVELINK_F411_RECORD_FIRST_SECTOR, DRIVELINK_F411_RECORD_SECTORS};
 constexpr uint32_t kAppOrigin = DRIVELINK_F411_APP_ORIGIN;
+constexpr uint32_t kAppEnd = kAppOrigin + DRIVELINK_F411_APP_BYTES;
+constexpr stm32_boot::MemoryRange kAppRam{DRIVELINK_F411_SRAM_ORIGIN,
+                                          DRIVELINK_F411_SRAM_ORIGIN + DRIVELINK_F411_SRAM_BYTES};
 
 const aux_f411::F411Board kBoard = aux_f411::blackpill::boardFor(kLinkImage);
 const aux_f411::F411Board &board() { return kBoard; }
@@ -136,6 +142,19 @@ private:
     uint8_t m_straps;
 };
 
+// ---- Entering ------------------------------------------------------------------
+
+/// RCC_CSR's reset flags: only RMVF or a power reset clears them (RM0383 §6.3.18).
+class CsrFlags final : public boot::ResetFlags {
+public:
+    uint32_t take() override
+    {
+        const uint32_t csr = RCC->CSR;
+        RCC->CSR |= RCC_CSR_RMVF;
+        return csr;
+    }
+};
+
 // ---- Leaving -------------------------------------------------------------------
 
 /// What the handoff of this boot holds so far (written when it starts the app).
@@ -167,6 +186,10 @@ public:
     }
     /// The reset window ran out.
     void launch() override { launchApp(boot::handoff_flag::kWindow); }
+    bool vectorValid(uint32_t initial_sp, uint32_t reset_pc) const override
+    {
+        return stm32_boot::isValidAppVectorTable(initial_sp, reset_pc, &kAppRam, 1U, kAppOrigin, kAppEnd);
+    }
 
     bool m_installed = false;
 };
@@ -238,16 +261,19 @@ extern "C" void TIM5_IRQHandler()
 int main()
 {
     boot::SharedBlock &shared = aux_f411::sharedBlock();
-    const boot::Request request = boot::takeRequest(shared);
-    if (request == boot::Request::Launch) {
+    CsrFlags reset_flags;
+    const boot::BootStart start = boot::startBoot(shared, reset_flags);
+    const boot::EntryDecision &decision = start.decision;
+    // ROM DFU's Go jumps here without a reset and may leave its interrupts,
+    // SysTick or PRIMASK as it had them (AN2606 §4.1).
+    stm32_cm::quietCore();
+    if (decision.entry == boot::Entry::Launch) {
         // The app checked out just before the reset that led here.
-        stm32_cm::quietCore();
         stm32_cm::branchToVectorTable(kAppOrigin);
     }
-    // The reset flags pile up until cleared (RM0383 §6.3.18): read them once.
-    const uint32_t csr = RCC->CSR;
-    RCC->CSR |= RCC_CSR_RMVF;
-    s_handoff.rcc_csr = csr;
+    NVIC_SetPriorityGrouping(0U);
+    __enable_irq();
+    s_handoff.rcc_csr = start.csr;
     const ac::Version v = version();
     s_handoff.version = boot::packVersion(v.major, v.minor, v.patch);
     const uint32_t earlier = restartFlags(shared);
@@ -275,7 +301,6 @@ int main()
         static_cast<uint16_t>(kSpi ? hw::BoardId::WeactBlackpillF411AuxSpi : hw::BoardId::WeactBlackpillF411AuxI2c)};
     boot::Updater updater(app_flash, record_flash, config, actions);
 
-    const boot::EntryDecision decision = boot::entryDecision(csr, request);
     const int64_t check_start = nowUs();
     const link::HoldReason image = updater.checkImage();
     s_handoff.sha_us = static_cast<uint32_t>(nowUs() - check_start);

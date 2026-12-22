@@ -83,9 +83,22 @@ link::HoldReason Updater::checkImage()
     ImageRecord newest;
     m_record = m_log.load(newest);
     protocol::Sha256Digest sha{};
-    const bool sha_ok = m_record == RecordState::Valid && imageSha256(m_app, newest.size, m_scratch, sha) &&
-                        sha == newest.sha256;
-    return imageDecision(m_record, sha_ok);
+    const bool image_ok = m_record == RecordState::Valid && imageSha256(m_app, newest.size, m_scratch, sha) &&
+                          sha == newest.sha256 && vectorValid();
+    return imageDecision(m_record, image_ok);
+}
+
+bool Updater::vectorValid()
+{
+    std::array<uint8_t, 8> table{};
+    if (!m_app.read(0, table)) {
+        return false;
+    }
+    const auto word = [&table](size_t at) {
+        return static_cast<uint32_t>(table[at]) | static_cast<uint32_t>(table[at + 1U]) << 8 |
+               static_cast<uint32_t>(table[at + 2U]) << 16 | static_cast<uint32_t>(table[at + 3U]) << 24;
+    };
+    return m_actions.vectorValid(word(0), word(4));
 }
 
 void Updater::hold(link::HoldReason reason, TimeUs now)
@@ -290,6 +303,12 @@ void Updater::stepRecordErase()
     case fw_update::SectoredFlash::EraseState::Done: {
         ImageRecord newest;
         m_record = m_log.load(newest);
+        if (m_log.full()) {
+            // The sector still doesn't read erased: don't wear it out in a
+            // loop. A new UPDATE_BEGIN tries again.
+            fail(link::UpdateError::Flash, m_records.errorFlags());
+            return;
+        }
         m_step = m_after;
         return;
     }
@@ -370,7 +389,8 @@ void Updater::stepDescribe()
     FlashReader reader(m_app);
     protocol::AppDescriptor desc;
     if (fw_update::checkTarget(reader, m_report.size, m_scratch, m_config.mcu_kind, m_config.board_id, desc) !=
-        fw_update::TargetCheck::Ok) {
+            fw_update::TargetCheck::Ok ||
+        !vectorValid()) {
         fail(link::UpdateError::Image);
         return;
     }

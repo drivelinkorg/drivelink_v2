@@ -9380,7 +9380,7 @@ groups:
     keys:
       - {key: "192d8df641141dac", places: [0, 1]}
     category: test-arrange
-    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
+    reason: "Two lists of the message IDs the wire fixes, one literal per line, so a changed ID shows as its own failed line."
   - kind: renamed
     tokens: 69
     places:
@@ -9389,7 +9389,7 @@ groups:
     keys:
       - {key: "6c89477f706e14fc", places: [0, 1]}
     category: test-arrange
-    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
+    reason: "The begin body and the status report each compare with their own golden bytes from aux-link.md; a shared helper would hide which field moved."
   - kind: renamed
     tokens: 51
     places:
@@ -9398,7 +9398,7 @@ groups:
     keys:
       - {key: "108e30846951779f", places: [0, 1]}
     category: test-arrange
-    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
+    reason: "Each message checks its own exact length and one byte either side with its own decoder and struct, the malformed cases the wire doc lists."
   - kind: renamed
     tokens: 84
     places:
@@ -9407,7 +9407,7 @@ groups:
     keys:
       - {key: "6802469ee5b17a44", places: [0, 1]}
     category: test-arrange
-    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
+    reason: "Each message checks its own exact length and one byte either side with its own decoder and struct, the malformed cases the wire doc lists."
   - kind: renamed
     tokens: 51
     places:
@@ -9416,7 +9416,7 @@ groups:
     keys:
       - {key: "9c38259e00b27b1c", places: [0, 1]}
     category: test-arrange
-    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
+    reason: "The write and ack round trips compare with different golden bytes from aux-link.md through different codecs."
   - kind: renamed
     tokens: 84
     places:
@@ -9425,7 +9425,7 @@ groups:
     keys:
       - {key: "e25bfbcf11f1a5f6", places: [0, 1]}
     category: test-arrange
-    reason: "Test setup and checks each case spells out so it reads on its own (aux_controller 10a)."
+    reason: "The ack and the report check their own lengths and invalid enum values with different decoders and structs."
   - kind: renamed
     tokens: 59
     places:

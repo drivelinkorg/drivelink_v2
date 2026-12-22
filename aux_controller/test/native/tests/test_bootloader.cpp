@@ -121,6 +121,84 @@ bool startsWith(const std::vector<uint8_t> &flash, const std::vector<uint8_t> &i
     return flash.size() >= image.size() && std::equal(image.begin(), image.end(), flash.begin());
 }
 
+/// The steps of one update: each request, then each poll.
+struct Script {
+    Rig &rig;
+    const std::vector<uint8_t> &image;
+    int budget;
+    bool spend()
+    {
+        if (budget == 0) {
+            return false;
+        }
+        --budget;
+        return true;
+    }
+    /// Run the update until the budget runs out; true if it finished.
+    bool run()
+    {
+        const auto settle = [this] {
+            while (rig.updater.busy()) {
+                if (!spend()) {
+                    return false;
+                }
+                rig.updater.poll(rig.now);
+                rig.now += 100;
+            }
+            return true;
+        };
+        if (!spend()) {
+            return false;
+        }
+        rig.begin(static_cast<uint32_t>(image.size()), protocol::sha256(image));
+        if (!settle()) {
+            return false;
+        }
+        for (size_t off = 0; off < image.size(); off += 1020) {
+            if (!spend()) {
+                return false;
+            }
+            rig.write(static_cast<uint32_t>(off), std::span(image).subspan(off, std::min<size_t>(1020, image.size() - off)));
+            if (!settle()) {
+                return false;
+            }
+        }
+        if (!spend()) {
+            return false;
+        }
+        rig.result(link::msg::kUpdateFinishRequest);
+        return settle();
+    }
+};
+
+/// The boot after a power cut in an update from `old_image` to `new_image`:
+/// it starts one of them whole, or holds and takes a new update.
+enum class AfterCut : uint8_t { Old, New, Hold };
+
+AfterCut bootAfterCut(const FakeSectoredFlash &app, const FakeSectoredFlash &records,
+                      const std::vector<uint8_t> &old_image, const std::vector<uint8_t> &new_image)
+{
+    Rig boot(records.capacity());
+    boot.app.bytes = app.bytes;
+    boot.records.bytes = records.bytes;
+    const link::HoldReason hold = boot.updater.checkImage();
+    if (hold == link::HoldReason::None) {
+        ImageRecord newest;
+        REQUIRE(boot.updater.loadRecord(newest) == RecordState::Valid);
+        const bool is_old = startsWith(boot.app.bytes, old_image) && newest.sha256 == protocol::sha256(old_image);
+        const bool is_new = startsWith(boot.app.bytes, new_image) && newest.sha256 == protocol::sha256(new_image);
+        CHECK((is_old || is_new));
+        return is_old ? AfterCut::Old : AfterCut::New;
+    }
+    // Never BadImage: the record is invalid before the image changes.
+    CHECK((hold == link::HoldReason::Interrupted || hold == link::HoldReason::NoRecord));
+    boot.updater.hold(hold, boot.now);
+    CHECK(boot.install(new_image) == link::UpdateState::Installed);
+    CHECK(boot.updater.checkImage() == link::HoldReason::None);
+    CHECK(startsWith(boot.app.bytes, new_image));
+    return AfterCut::Hold;
+}
+
 } // namespace
 
 TEST_CASE("Bootloader shared block: a request counts once and only with its check; the handoff has a CRC")
@@ -188,6 +266,53 @@ TEST_CASE("Bootloader entry decision for every reset flag combination and reques
     }
 }
 
+namespace {
+
+/// RCC_CSR as RM0383 §6.3.18 has it: each reset adds its flags, and only
+/// RMVF (or a power reset) clears them.
+struct StickyFlags final : ResetFlags {
+    uint32_t csr = 0;
+    uint32_t take() override
+    {
+        const uint32_t read = csr;
+        csr = 0;
+        return read;
+    }
+};
+
+} // namespace
+
+TEST_CASE("Bootloader start: the reset that launches the app doesn't hide a later NRST pulse")
+{
+    SharedBlock shared;
+    StickyFlags flags;
+    // A power-up, the software reset with a Launch request (it drives NRST
+    // too), then NRST pulses while the app runs.
+    flags.csr = rcc_csr::kPorRstf | rcc_csr::kBorRstf | rcc_csr::kPinRstf;
+    BootStart start = startBoot(shared, flags);
+    CHECK(start.csr == (rcc_csr::kPorRstf | rcc_csr::kBorRstf | rcc_csr::kPinRstf));
+    CHECK(start.decision.entry == Entry::CheckImage);
+    CHECK_FALSE(start.decision.window);
+    for (int pulse = 0; pulse < 2; ++pulse) {
+        CAPTURE(pulse);
+        setRequest(shared, Request::Launch);
+        flags.csr |= rcc_csr::kSftRstf | rcc_csr::kPinRstf;
+        CHECK(startBoot(shared, flags).decision.entry == Entry::Launch);
+        CHECK(flags.csr == 0U);
+
+        flags.csr |= rcc_csr::kPinRstf;
+        start = startBoot(shared, flags);
+        CHECK(start.csr == rcc_csr::kPinRstf);
+        CHECK(start.decision.entry == Entry::CheckImage);
+        CHECK(start.decision.window);
+    }
+    // ENTER_BOOTLOADER's reset holds and clears them as well.
+    setRequest(shared, Request::Enter);
+    flags.csr |= rcc_csr::kSftRstf;
+    CHECK(startBoot(shared, flags).decision.entry == Entry::Hold);
+    CHECK(flags.csr == 0U);
+}
+
 TEST_CASE("Bootloader image decision")
 {
     CHECK(imageDecision(RecordState::None, true) == link::HoldReason::NoRecord);
@@ -199,7 +324,7 @@ TEST_CASE("Bootloader image decision")
 
 TEST_CASE("Bootloader record: encoding, damaged slots, newest wins, the next slot after the last one in use")
 {
-    ImageRecord rec{70000, protocol::sha256(makeImage(64, 1))};
+    ImageRecord rec{70000, protocol::sha256(makeImage(1024, 1))};
     const auto bytes = encodeRecord(rec);
     CHECK(bytes[0] == 0x44);
     CHECK(bytes[4] == kRecordFormat);
@@ -236,7 +361,7 @@ TEST_CASE("Bootloader record: encoding, damaged slots, newest wins, the next slo
     REQUIRE(log.append(rec));
     REQUIRE(log.append(ImageRecord{}));
     CHECK(log.load(newest) == RecordState::Invalidated);
-    const ImageRecord second{1234, protocol::sha256(makeImage(64, 2))};
+    const ImageRecord second{1234, protocol::sha256(makeImage(1024, 2))};
     REQUIRE(log.append(second));
     CHECK(log.load(newest) == RecordState::Valid);
     CHECK(newest == second);
@@ -421,6 +546,53 @@ TEST_CASE("Bootloader update: a bad hash or an image for another MCU or board en
     }
 }
 
+TEST_CASE("Bootloader update: an image whose vector table can't be started is refused, and held at boot")
+{
+    struct Case {
+        uint32_t initial_sp;
+        uint32_t reset_pc;
+    };
+    const std::array<Case, 4> cases{{
+        {kAppRam.end, 0x08000301U},          // linked at the bootloader's address
+        {kAppRam.end, kAppOrigin + 0x300U},  // not a Thumb address
+        {kAppRam.end + 8U, kAppOrigin + 0x301U}, // the stack over the shared block
+        {0xFFFFFFFFU, 0xFFFFFFFFU},
+    }};
+    for (const Case &c : cases) {
+        CAPTURE(c.initial_sp);
+        CAPTURE(c.reset_pc);
+        auto image = makeImage(3000, 24);
+        setVectors(image, c.initial_sp, c.reset_pc);
+        Rig rig;
+        CHECK(rig.install(image) == link::UpdateState::Error);
+        CHECK(rig.status().error == link::UpdateError::Image);
+        CHECK(rig.updater.checkImage() == link::HoldReason::Interrupted);
+
+        // Flashed over ROM DFU with a matching record (tools/bench_fw.py).
+        Rig flashed;
+        std::copy(image.begin(), image.end(), flashed.app.bytes.begin());
+        const auto record = encodeRecord(ImageRecord{3000, protocol::sha256(image)});
+        std::copy(record.begin(), record.end(), flashed.records.bytes.begin());
+        CHECK(flashed.updater.checkImage() == link::HoldReason::BadImage);
+    }
+}
+
+TEST_CASE("Bootloader update: a record sector that never reads erased is an error, not an erase loop")
+{
+    Rig rig(kRecordBytes * 2U);
+    REQUIRE(rig.install(makeImage(2048, 25)) == link::UpdateState::Installed); // two records: the sector is full
+    rig.records.stuck_erase = true;
+    const int erases = rig.records.erases;
+    REQUIRE(rig.begin(2048, protocol::sha256(makeImage(2048, 27))).status == link::UpdateStatus::Accepted);
+    CHECK(rig.settle(1000) < 1000);
+    CHECK(rig.updater.state() == link::UpdateState::Error);
+    CHECK(rig.status().error == link::UpdateError::Flash);
+    CHECK(rig.records.erases == erases + 1);
+    rig.records.stuck_erase = false;
+    CHECK(rig.install(makeImage(2048, 27)) == link::UpdateState::Installed);
+    CHECK(rig.updater.checkImage() == link::HoldReason::None);
+}
+
 TEST_CASE("Bootloader update: flash errors end in Error with the status bits")
 {
     SUBCASE("an app erase fails")
@@ -540,57 +712,6 @@ TEST_CASE("Bootloader update: power lost at any point never starts a wrong image
 {
     const auto old_image = makeImage(9000, 20);
     const auto new_image = makeImage(7001, 21);
-    const auto new_sha = protocol::sha256(new_image);
-
-    // The steps of one update: each request, then each poll.
-    struct Script {
-        Rig &rig;
-        const std::vector<uint8_t> &image;
-        int budget;
-        bool spend()
-        {
-            if (budget == 0) {
-                return false;
-            }
-            --budget;
-            return true;
-        }
-        /// Run the update until the budget runs out; true if it finished.
-        bool run()
-        {
-            const auto settle = [this] {
-                while (rig.updater.busy()) {
-                    if (!spend()) {
-                        return false;
-                    }
-                    rig.updater.poll(rig.now);
-                    rig.now += 100;
-                }
-                return true;
-            };
-            if (!spend()) {
-                return false;
-            }
-            rig.begin(static_cast<uint32_t>(image.size()), protocol::sha256(image));
-            if (!settle()) {
-                return false;
-            }
-            for (size_t off = 0; off < image.size(); off += 1020) {
-                if (!spend()) {
-                    return false;
-                }
-                rig.write(static_cast<uint32_t>(off), std::span(image).subspan(off, std::min<size_t>(1020, image.size() - off)));
-                if (!settle()) {
-                    return false;
-                }
-            }
-            if (!spend()) {
-                return false;
-            }
-            rig.result(link::msg::kUpdateFinishRequest);
-            return settle();
-        }
-    };
 
     // The record sector holds 4 records, so some runs erase it too.
     Rig base(kRecordBytes * 4U);
@@ -612,9 +733,7 @@ TEST_CASE("Bootloader update: power lost at any point never starts a wrong image
     }
     REQUIRE(steps > 60);
 
-    int boots_old = 0;
-    int boots_new = 0;
-    int holds = 0;
+    std::array<int, 3> outcomes{};
     for (int cut = 0; cut <= steps; ++cut) {
         CAPTURE(cut);
         FakeSectoredFlash app = base.app;
@@ -631,31 +750,53 @@ TEST_CASE("Bootloader update: power lost at any point never starts a wrong image
             app = rig.app;
             records = rig.records;
         }
-        // The next boot.
-        Rig boot(kRecordBytes * 4U);
-        boot.app = app;
-        boot.records = records;
-        const link::HoldReason hold = boot.updater.checkImage();
-        if (hold == link::HoldReason::None) {
-            ImageRecord newest;
-            REQUIRE(boot.updater.loadRecord(newest) == RecordState::Valid);
-            const bool is_old = startsWith(boot.app.bytes, old_image) && newest.size == old_image.size();
-            const bool is_new = startsWith(boot.app.bytes, new_image) && newest.sha256 == new_sha;
-            CHECK((is_old || is_new));
-            boots_old += is_old ? 1 : 0;
-            boots_new += is_new ? 1 : 0;
-        } else {
-            ++holds;
-            CHECK((hold == link::HoldReason::Interrupted || hold == link::HoldReason::NoRecord ||
-                   hold == link::HoldReason::BadImage));
-            boot.updater.hold(hold, boot.now);
-            CHECK(boot.install(new_image) == link::UpdateState::Installed);
-            CHECK(boot.updater.checkImage() == link::HoldReason::None);
-            CHECK(startsWith(boot.app.bytes, new_image));
-        }
+        ++outcomes[static_cast<size_t>(bootAfterCut(app, records, old_image, new_image))];
     }
     // Cut before the update begins, during it, and after the record.
-    CHECK(boots_old > 0);
-    CHECK(holds > 0);
-    CHECK(boots_new > 0);
+    for (const int count : outcomes) {
+        CHECK(count > 0);
+    }
+}
+
+TEST_CASE("Bootloader update: power lost after any programmed word, with the record sector filled to any level")
+{
+    const auto old_image = makeImage(3000, 22);
+    const auto new_image = makeImage(2500, 23);
+    // Every update takes two records, so the sector fills up before the
+    // invalidating record (4 slots) or before the image's (5 slots).
+    struct Fill {
+        uint32_t slots;
+        int installs;
+    };
+    const std::array<Fill, 6> fills{{{4, 1}, {4, 2}, {5, 1}, {5, 2}, {5, 3}, {5, 4}}};
+    std::array<int, 3> outcomes{};
+    for (const auto &[slots, installs] : fills) {
+        Rig base(kRecordBytes * slots);
+        for (int i = 0; i < installs; ++i) {
+            REQUIRE(base.install(old_image) == link::UpdateState::Installed);
+        }
+        bool finished = false;
+        for (int words = 0; !finished; ++words) {
+            CAPTURE(base.records.bytes.size());
+            CAPTURE(base.records.erases);
+            CAPTURE(words);
+            REQUIRE(words < 1000);
+            int left = words;
+            Rig rig(kRecordBytes * slots);
+            rig.app.bytes = base.app.bytes;
+            rig.records.bytes = base.records.bytes;
+            rig.app.words_left = &left;
+            rig.records.words_left = &left;
+            REQUIRE(rig.updater.checkImage() == link::HoldReason::None);
+            Script s{rig, new_image, 1 << 30};
+            (void)s.run();
+            finished = rig.updater.state() == link::UpdateState::Installed;
+            CHECK(rig.app.overwrites == 0);
+            CHECK(rig.records.overwrites == 0);
+            ++outcomes[static_cast<size_t>(bootAfterCut(rig.app, rig.records, old_image, new_image))];
+        }
+    }
+    for (const int count : outcomes) {
+        CHECK(count > 0);
+    }
 }

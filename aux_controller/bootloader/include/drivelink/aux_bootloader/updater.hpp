@@ -9,11 +9,11 @@
 ///     UPDATE_BEGIN  -> Erasing: the invalidating record, then the sectors the size needs
 ///     UPDATE_WRITE  -> Programming: the bytes, a slice per poll, then Receiving
 ///     UPDATE_FINISH -> Verifying: SHA-256 of the read-back, the app descriptor
-///                      (fw_update::checkTarget), the record -> Installed
+///                      (fw_update::checkTarget), the vector table, the record -> Installed
 ///     BOOT_APP      -> once acked, BootActions::restart(): the next boot checks the image and starts it
 ///
 /// A request that arrives while work runs is answered Busy. A flash error,
-/// a bad hash or an image for another MCU or board ends in Error with the
+/// a bad hash or an image this board can't start ends in Error with the
 /// record left invalid; a new UPDATE_BEGIN starts over. Pure C++20 (aux
 /// CLAUDE.md): no platform header, no allocation, bounded work per call.
 
@@ -44,6 +44,9 @@ public:
     /// The reset window ran out without ENTER_BOOTLOADER: start the app (it
     /// checked out before the window opened).
     virtual void launch() = 0;
+    /// Whether the app's initial stack pointer and reset vector lie in the
+    /// target's RAM and app region (aux_controller/D-33).
+    virtual bool vectorValid(uint32_t initial_sp, uint32_t reset_pc) const = 0;
 
 protected:
     ~BootActions() = default;
@@ -70,8 +73,8 @@ public:
 
     /// Read the record log (at boot, before the image check).
     RecordState loadRecord(ImageRecord &newest);
-    /// The boot's image check: the newest record and the SHA-256 of the
-    /// image it names (about 10 ms per 64 KB at 96 MHz). None: start it.
+    /// The boot's image check: the newest record, the SHA-256 of the image it
+    /// names (about 10 ms per 64 KB at 96 MHz) and its vector table. None: start it.
     link::HoldReason checkImage();
     /// Why the bootloader holds: a reason from the boot decision, or Window
     /// (opened at `now`; poll() launches the app once it runs out, unless a
@@ -97,7 +100,7 @@ private:
         AppErase,    ///< erase the next app sector
         Program,     ///< program the next slice of m_write
         Hash,        ///< hash the next slice of the image
-        Describe,    ///< check the app descriptor
+        Describe,    ///< check the app descriptor and the vector table
         Record,      ///< append the installed image's record
     };
 
@@ -115,6 +118,8 @@ private:
     void stepRecord();
     void fail(link::UpdateError error, uint32_t flash_sr = 0);
     void eraseRecords(Step after);
+    /// The app region starts with a vector table the target can start.
+    bool vectorValid();
 
     fw_update::SectoredFlash &m_app;
     fw_update::SectoredFlash &m_records;

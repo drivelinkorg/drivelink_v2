@@ -16,7 +16,16 @@ EntryDecision entryDecision(uint32_t csr, Request request)
     return d;
 }
 
-link::HoldReason imageDecision(RecordState record, bool sha_ok)
+BootStart startBoot(SharedBlock &shared, ResetFlags &flags)
+{
+    BootStart start;
+    const Request request = takeRequest(shared);
+    start.csr = flags.take();
+    start.decision = entryDecision(start.csr, request);
+    return start;
+}
+
+link::HoldReason imageDecision(RecordState record, bool image_ok)
 {
     switch (record) {
     case RecordState::None:
@@ -26,7 +35,7 @@ link::HoldReason imageDecision(RecordState record, bool sha_ok)
     case RecordState::Valid:
         break;
     }
-    return sha_ok ? link::HoldReason::None : link::HoldReason::BadImage;
+    return image_ok ? link::HoldReason::None : link::HoldReason::BadImage;
 }
 
 } // namespace drivelink::aux_bootloader

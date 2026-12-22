@@ -85,7 +85,7 @@ aux driver: requests=... partial=... rx_overflow=... rx_overrun=... bus_release=
 Since 10a the boot line ends with the bootloader's handoff:
 
 ```
-... link=started boot_csr=0x14000000 window=0 requested=0 installed=0 sha_us=41230 image_bytes=76336 bootloader=0.3.2
+... link=started boot_csr=0x0e000000 window=0 requested=0 installed=0 sha_us=41230 image_bytes=76336 bootloader=0.3.2
 ```
 
 `boot_csr` is RCC_CSR as the bootloader read it at the reset that led here
@@ -179,7 +179,8 @@ On I2C (design §5.7, aux_controller/D-18, aux_controller/D-19):
 Two bare-metal bootloader images, one per bus (aux_controller/D-29):
 `drivelink_f411_boot_spi` (built in the SPI folders) and
 `drivelink_f411_boot_i2c` (the I2C ones; it serves 100 and 400 kHz). Each
-must fit sectors 0–1; today they take 29,744 and 30,012 bytes of its 32,768.
+must fit sectors 0–1; today they take about 30,070 and 30,320 bytes of its
+32,768.
 
 | Region | Sectors | Address | Size |
 |---|---|---|---|
@@ -188,10 +189,12 @@ must fit sectors 0–1; today they take 29,744 and 30,012 bytes of its 32,768.
 | App | 3–7 | `0x0800C000` | 464 KB |
 
 - **Start.** `boot_startup.s` copies the image into SRAM and runs it there,
-  so flash erases stall nothing it runs. A `Launch` request in the shared
-  block starts the app at once. Otherwise it reads and clears RCC_CSR,
-  starts the 96 MHz clocks, the IWDG and TIM5, and checks the record and
-  the app's SHA-256 ([bootloader README](../../bootloader/README.md)). It
+  so flash erases stall nothing it runs. Every boot takes the request in
+  the shared block, reads and clears RCC_CSR (aux_controller/D-31) and
+  quiets the core, since ROM DFU's Go gets here without a reset. A `Launch`
+  request then starts the app at once. Otherwise it starts the 96 MHz
+  clocks and TIM5, and checks the record, the app's SHA-256 and its vector
+  table ([bootloader README](../../bootloader/README.md)). It
   holds on no record, an interrupted update or a bad image; a pin reset
   alone holds for the 200 ms window first (aux_controller/D-26), and ENTER_BOOTLOADER
   (the app's `F411BootloaderEntry`) holds until BOOT_APP.
@@ -202,9 +205,10 @@ must fit sectors 0–1; today they take 29,744 and 30,012 bytes of its 32,768.
   image's bus: HELLO reports `program = 1` and no channels, the update
   requests install a new app (aux_controller/D-27), and DriveLink's `link.aux` reports
   `AuxInBootloader` with a `BootloaderHold` record giving the reason
-  (aux_controller/D-28). It reloads the IWDG and blinks the LED once a second, as the app does, but enumerates no USB port: a held board shows no CDC port.
-- **The record** is written only after the image's SHA-256 and descriptor
-  check out. `bench_fw.py f411` writes one for the app it flashes over ROM
+  (aux_controller/D-32). It reloads the IWDG and blinks the LED once a second, as the app does, but enumerates no USB port: a held board shows no CDC port.
+- **The record** is written only after the image's SHA-256, descriptor and
+  vector table check out. `bench_fw.py f411` writes one for the app it
+  flashes over ROM
   DFU ([bench](../../../docs/bench.md#stm32f411-aux-black-pill)).
 
 ## Watchdog and bench mode

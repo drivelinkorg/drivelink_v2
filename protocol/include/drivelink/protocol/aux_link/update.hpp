@@ -65,13 +65,13 @@ enum class UpdateState : uint8_t {
 constexpr bool isUpdateState(uint8_t value) { return value <= 6U; }
 
 /// Why the bootloader holds instead of starting the app. Wire values; never
-/// renumber. Also the argument of DriveLink's AuxInBootloader diag code.
+/// renumber. Also the argument of DriveLink's BootloaderHold diag record.
 enum class HoldReason : uint8_t {
     None = 0,        ///< not holding (an app's answer; never sent by a holding bootloader)
     Requested = 1,   ///< ENTER_BOOTLOADER asked it to stay
     Window = 2,      ///< the reset window after an NRST pulse: it starts the app unless asked to stay
     NoRecord = 3,    ///< no installed-image record
-    BadImage = 4,    ///< the recorded image fails its SHA-256
+    BadImage = 4,    ///< the recorded image fails its SHA-256 or can't be started
     Interrupted = 5, ///< an update began and did not finish
 };
 
@@ -82,7 +82,7 @@ enum class UpdateError : uint8_t {
     None = 0,
     Offset = 1, ///< the image ended short of its size
     Hash = 2,   ///< the read-back does not match the SHA-256 of UPDATE_BEGIN
-    Image = 3,  ///< no app descriptor, or one for another MCU or board
+    Image = 3,  ///< no app descriptor, one for another MCU or board, or a vector table that can't be started
     Flash = 4,  ///< an erase or program failed (flash_sr holds FLASH_SR)
 };
 

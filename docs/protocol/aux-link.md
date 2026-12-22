@@ -506,8 +506,9 @@ Every answer but ENTER_BOOTLOADER's starts with `status u8`:
   `next_offset`.
 - **UPDATE_FINISH**, with every byte written (otherwise Offset), starts the
   checks (state Verifying): the read-back's SHA-256 against BEGIN's, then
-  the app descriptor (its MCU and board must be the bootloader's own). If
-  both pass, the bootloader records the image (state Installed); otherwise
+  the app descriptor (its MCU and board must be the bootloader's own) and
+  the vector table (its stack pointer in the app's RAM, its reset vector in
+  the app region). If all pass, the bootloader records the image (state Installed); otherwise
   the state is Error with the reason, and the image stays invalid.
 - **BOOT_APP** starts the installed image: refused with State unless an
   image is recorded and nothing runs. Once DriveLink has acked the answer,
@@ -519,11 +520,11 @@ UPDATE_STATUS's report:
 |---|---|
 | `status u8` | 0 (Accepted) |
 | `state u8` | 0 Idle, 1 Erasing, 2 Receiving, 3 Programming, 4 Verifying, 5 Installed, 6 Error |
-| `hold_reason u8` | why it holds: 1 Requested (ENTER_BOOTLOADER), 2 Window (its reset window, below), 3 NoRecord (no installed image), 4 BadImage (the image fails its SHA-256), 5 Interrupted (an update began and did not finish); 0 None is never sent by a bootloader |
+| `hold_reason u8` | why it holds: 1 Requested (ENTER_BOOTLOADER), 2 Window (its reset window, below), 3 NoRecord (no installed image), 4 BadImage (the image fails its SHA-256, or its vector table can't be started), 5 Interrupted (an update began and did not finish); 0 None is never sent by a bootloader |
 | `size u32` | BEGIN's size, 0 before one |
 | `next_offset u32` | where the next UPDATE_WRITE goes: the bytes taken so far |
 | `erase_done u8, erase_total u8` | sectors erased of those BEGIN's size needs |
-| `error u8` | why the state is Error: 0 none, 1 offset (the image ended short), 2 hash, 3 image (no descriptor, or another MCU or board), 4 flash |
+| `error u8` | why the state is Error: 0 none, 1 offset (the image ended short), 2 hash, 3 image (no descriptor, another MCU or board, or a vector table that can't be started), 4 flash |
 | `flash_sr u32` | the flash status register's error bits at the last flash error, else 0 |
 
 DriveLink reports a holding bootloader as `AuxInBootloader` (latched, blocks

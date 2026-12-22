@@ -42,7 +42,8 @@ constexpr bool pinResetOnly(uint32_t csr)
 }
 
 /// The window an NRST pulse opens: the bootloader answers as program 1 with
-/// hold reason Window and stays if ENTER_BOOTLOADER arrives (aux_controller/D-26).
+/// hold reason Window and stays on any request but UPDATE_STATUS (aux_controller/D-26,
+/// aux_controller/D-31).
 inline constexpr uint32_t kWindowUs = 200'000U;
 
 enum class Entry : uint8_t {
@@ -59,6 +60,31 @@ struct EntryDecision {
 
 EntryDecision entryDecision(uint32_t csr, Request request);
 
+/// The MCU's reset flags.
+class ResetFlags {
+public:
+    ResetFlags() = default;
+    ResetFlags(const ResetFlags &) = delete;
+    ResetFlags &operator=(const ResetFlags &) = delete;
+
+    /// Read RCC_CSR, then clear its reset flags (RMVF).
+    virtual uint32_t take() = 0;
+
+protected:
+    ~ResetFlags() = default;
+};
+
+struct BootStart {
+    uint32_t csr = 0; ///< RCC_CSR as this boot read it
+    EntryDecision decision;
+};
+
+/// The first step of every boot: take the request and the reset flags, then
+/// decide. The flags pile up until RMVF or a power reset clears them, so the
+/// Launch boot takes them too: the software reset that led to it would
+/// otherwise hide the next NRST pulse from pinResetOnly() (aux_controller/D-31).
+BootStart startBoot(SharedBlock &shared, ResetFlags &flags);
+
 /// What the record log holds (record.hpp).
 enum class RecordState : uint8_t {
     None,        ///< no record (never installed, or erased)
@@ -67,6 +93,7 @@ enum class RecordState : uint8_t {
 };
 
 /// Why to hold after the image check, or None to start (or window) the app.
-link::HoldReason imageDecision(RecordState record, bool sha_ok);
+/// `image_ok`: the image matches its record and its vector table can be started.
+link::HoldReason imageDecision(RecordState record, bool image_ok);
 
 } // namespace drivelink::aux_bootloader

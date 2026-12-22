@@ -186,7 +186,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x8808D66A",
+    "descriptorHash": "0xF0CAAE32",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -2265,6 +2265,40 @@
         "arg0": "-",
         "arg1": "-",
         "description": "The aux HELLO board or table hash could not be verified. Only the zero-channel image is exchanged. Clears on a matching HELLO."
+      },
+      {
+        "source": "link_aux",
+        "sourceId": 72,
+        "sourceIdHex": "0x48",
+        "code": 17,
+        "codeHex": "0x0011",
+        "name": "AuxInBootloader",
+        "severity": "error",
+        "kind": "latched",
+        "clears": true,
+        "blocksArm": true,
+        "disarms": false,
+        "retired": false,
+        "arg0": "-",
+        "arg1": "-",
+        "description": "The aux holds in its bootloader (aux controller 10a, aux_controller/D-28): HELLO reports program 1 and UPDATE_STATUS a hold reason other than the reset window (the BootloaderHold record gives it). Nothing is configured; the empty image keeps running and HELLO is asked again every second. Clears when the aux's app answers HELLO."
+      },
+      {
+        "source": "link_aux",
+        "sourceId": 72,
+        "sourceIdHex": "0x48",
+        "code": 18,
+        "codeHex": "0x0012",
+        "name": "BootloaderHold",
+        "severity": "warning",
+        "kind": "record",
+        "clears": false,
+        "blocksArm": false,
+        "disarms": false,
+        "retired": false,
+        "arg0": "the hold reason, as UPDATE_STATUS reports it: 1 requested (ENTER_BOOTLOADER), 3 no record, 4 bad image, 5 interrupted update",
+        "arg1": "unused",
+        "description": "Why the aux holds in its bootloader, each time AuxInBootloader is raised or the reason changes. At most one per second; more are counted in RecordsDropped."
       },
       {
         "source": "bus_spi",
@@ -18235,7 +18269,7 @@
           "id": "aux_controller/D-1",
           "date": "2026-12-18",
           "area": "F411 hardware",
-          "text": "The F411 aux is a WeAct Black Pill F411CEU6 (25 MHz HSE, USB-C on PA11/PA12). It is flashed through the ROM USB DFU with `STM32_Programmer_CLI`, as the H723; the bench has no SWD probe. The app is linked at `0x08000000` until Phase 10 lays out the bootloader (design §13).",
+          "text": "The F411 aux is a WeAct Black Pill F411CEU6 (25 MHz HSE, USB-C on PA11/PA12). It is flashed through the ROM USB DFU with `STM32_Programmer_CLI`, as the H723; the bench has no SWD probe. The app is linked at `0x08000000` until Phase 10 lays out the bootloader (design §13); superseded for the app origin by D-25.",
           "status": "active",
           "superseded_by": [],
           "cited_by": []
@@ -18368,11 +18402,16 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
+            "aux_controller/bootloader/README.md",
+            "aux_controller/bootloader/include/drivelink/aux_bootloader/shared_block.hpp",
             "aux_controller/targets/stm32f411/README.md",
             "aux_controller/targets/stm32f411/include/aux_f411/session_seed.hpp",
             "aux_controller/targets/stm32f411/linker/app.ld",
+            "aux_controller/targets/stm32f411/memory_map.json",
+            "aux_controller/targets/stm32f411/src/boot_main.cpp",
             "aux_controller/targets/stm32f411/src/main.cpp",
-            "aux_controller/targets/stm32f411/src/session_noise.hpp"
+            "aux_controller/targets/stm32f411/src/session_noise.hpp",
+            "aux_controller/targets/stm32f411/src/shared_region.hpp"
           ]
         },
         {
@@ -18524,6 +18563,190 @@
             "host/test/bench/inventory.py",
             "host/test/bench/tests/test_inventory.py",
             "host/test/test_aux_hil_bench.py"
+          ]
+        },
+        {
+          "id": "aux_controller/D-23",
+          "date": "2026-12-21",
+          "area": "Phases",
+          "text": "Phase 10 splits into 10a (the aux side: the F411 bootloader, its layout, aux link v4's update messages, `AuxInBootloader`) and 10b (core v15 aux-update family, the node's update job and bus handoff, the main-side update driver, `VersionMismatch` recovery, the host stack). Phase 11 depends on 10b.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "aux_controller/D-24",
+          "date": "2026-12-21",
+          "area": "Updates",
+          "text": "An aux update streams from the host through the main to the aux bootloader; the main stages nothing (design §13 resolved).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "aux_controller/D-25",
+          "date": "2026-12-21",
+          "area": "F411 layout",
+          "text": "Bootloader in sectors 0–1 (32 KB at `0x08000000`), the installed-image record (size, SHA-256) in sector 2 (`0x08008000`), the app in sectors 3–7 (464 KB at `0x0800C000`). The bootloader writes the record after an install checks out and `bench_fw.py` for a DFU-flashed app; an update invalidates it before its first erase. Supersedes D-1's app origin.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "aux_controller/CLAUDE.md",
+            "aux_controller/bootloader/CMakeLists.txt",
+            "aux_controller/bootloader/README.md",
+            "aux_controller/bootloader/include/drivelink/aux_bootloader/boot_decision.hpp",
+            "aux_controller/bootloader/include/drivelink/aux_bootloader/record.hpp",
+            "aux_controller/bootloader/include/drivelink/aux_bootloader/shared_block.hpp",
+            "aux_controller/targets/stm32f411/CMakeLists.txt",
+            "aux_controller/targets/stm32f411/README.md",
+            "aux_controller/targets/stm32f411/linker/app.ld",
+            "aux_controller/targets/stm32f411/memory_map.json",
+            "aux_controller/targets/stm32f411/src/boot_main.cpp",
+            "aux_controller/targets/stm32f411/src/boot_no_channels.cpp",
+            "aux_controller/targets/stm32f411/src/main.cpp",
+            "aux_controller/targets/stm32f411/src/shared_region.hpp",
+            "docs/bench.md",
+            "firmware/test/native/tests/test_stm32_flash.cpp",
+            "tools/bench_fw.py"
+          ]
+        },
+        {
+          "id": "aux_controller/D-26",
+          "date": "2026-12-21",
+          "area": "F411 boot",
+          "text": "A running app enters the bootloader on ENTER_BOOTLOADER: it answers, then once acked sets a request word in a shared `.noinit` block and resets. Only an external pin reset (PINRSTF without POR, BOR, software, IWDG, WWDG or low-power flags; checked on the silicon in 10a) opens a 200 ms window in which the bootloader answers as `program = 1` and stays on ENTER_BOOTLOADER. Power-up, software and watchdog resets start a valid app at once. What holds the window superseded by D-31.",
+          "status": "partly superseded",
+          "superseded_by": [
+            {
+              "id": "aux_controller/D-31",
+              "partial": true
+            }
+          ],
+          "cited_by": [
+            "aux_controller/bootloader/README.md",
+            "aux_controller/bootloader/include/drivelink/aux_bootloader/boot_decision.hpp",
+            "aux_controller/bootloader/include/drivelink/aux_bootloader/shared_block.hpp",
+            "aux_controller/targets/stm32f411/README.md",
+            "aux_controller/targets/stm32f411/src/boot_main.cpp",
+            "aux_controller/targets/stm32f411/src/main.cpp",
+            "aux_controller/targets/stm32f411/src/shared_region.hpp",
+            "host/test/aux_hil_bench.py"
+          ]
+        },
+        {
+          "id": "aux_controller/D-27",
+          "date": "2026-12-21",
+          "area": "Aux link",
+          "text": "Aux link v4 (a wire change, agreed): ENTER_BOOTLOADER 0x07, UPDATE_BEGIN 0x08, UPDATE_WRITE 0x09, UPDATE_FINISH 0x0A, UPDATE_STATUS 0x0B, BOOT_APP 0x0C. Every update request is answered at once; erase, program and verification run in slices between exchanges and DriveLink polls UPDATE_STATUS, so no answer waits past the 16-exchange stall limit. The F411 app REJECTs the update requests (wrong state); the S3 aux answers them UNSUPPORTED.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "aux_controller/bootloader/include/drivelink/aux_bootloader/updater.hpp",
+            "aux_controller/common/README.md",
+            "aux_controller/targets/stm32f411/README.md",
+            "aux_controller/targets/stm32f411/src/boot_main.cpp"
+          ]
+        },
+        {
+          "id": "aux_controller/D-28",
+          "date": "2026-12-21",
+          "area": "DriveLink",
+          "text": "`link.aux` raises a new latched `blocks_arm` diag code `AuxInBootloader` (argument: the hold reason) when HELLO reports `program = 1`, sends no CONFIGURE, keeps the empty image and asks HELLO again every 1 s; a bootloader in its reset window raises nothing. No core version bump. The hold reason as its argument superseded by D-32.",
+          "status": "partly superseded",
+          "superseded_by": [
+            {
+              "id": "aux_controller/D-32",
+              "partial": true
+            }
+          ],
+          "cited_by": [
+            "docs/protocol/diag-codes.md",
+            "firmware/components/mod_aux_link/README.md",
+            "firmware/components/mod_aux_link/include/mod_aux_link/engine.hpp",
+            "firmware/components/mod_aux_link/src/engine.cpp",
+            "protocol/defs/diag_codes.yaml",
+            "protocol/include/drivelink/protocol/gen/diag_codes.hpp"
+          ]
+        },
+        {
+          "id": "aux_controller/D-29",
+          "date": "2026-12-21",
+          "area": "F411 boot",
+          "text": "The aux bootloader is bare metal, runs from SRAM (it keeps answering during an erase) and has no USB: one image per bus (`boot_spi`, `boot_i2c`, the latter for both I2C clocks). Its state is read over the link and from a `.noinit` handoff the app prints on its boot line; the LED is a hint only. The H723 loader keeps no USB CDC line either (user decision).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "aux_controller/CLAUDE.md",
+            "aux_controller/bootloader/include/drivelink/aux_bootloader/updater.hpp",
+            "aux_controller/targets/stm32f411/CMakeLists.txt",
+            "aux_controller/targets/stm32f411/README.md",
+            "aux_controller/targets/stm32f411/linker/boot.ld",
+            "aux_controller/targets/stm32f411/src/boot_main.cpp",
+            "aux_controller/targets/stm32f411/src/boot_no_channels.cpp",
+            "aux_controller/targets/stm32f411/src/boot_startup.s",
+            "host/test/aux_hil_bench.py",
+            "tools/bench_fw.py",
+            "tools/validation/plans.py"
+          ]
+        },
+        {
+          "id": "aux_controller/D-30",
+          "date": "2026-12-21",
+          "area": "Reuse",
+          "text": "The aux bootloader has its own single-image state machine in `aux_controller/bootloader/`, not `fw_update`'s NOR journal and rollback engine; it builds on `fw_update`'s `AppFlash` and CRC-32 and `protocol/`'s SHA-256 and app descriptor, with the descriptor target check shared by both loaders. The core-neutral Cortex-M parts move out of `cortex_m7/` into a shared library; the F4 flash driver joins `firmware/platforms/stm32/flash/`. What an image must pass extended by D-33.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "aux_controller/bootloader/include/drivelink/aux_bootloader/updater.hpp",
+            "aux_controller/targets/stm32f411/CMakeLists.txt",
+            "aux_controller/targets/stm32f411/README.md",
+            "aux_controller/targets/stm32f411/src/app_descriptor.cpp",
+            "firmware/components/fw_update/README.md",
+            "firmware/components/fw_update/include/fw_update/descriptor_check.hpp",
+            "firmware/platforms/stm32/cortex_m/CMakeLists.txt",
+            "firmware/platforms/stm32/cortex_m/README.md",
+            "firmware/platforms/stm32/flash/CMakeLists.txt",
+            "tools/stamp_h723_descriptor.py",
+            "tools/tests/test_stamp_h723_descriptor.py"
+          ]
+        },
+        {
+          "id": "aux_controller/D-31",
+          "date": "2026-12-22",
+          "area": "F411 boot",
+          "text": "Supersedes D-26 on what holds the window: any request but UPDATE_STATUS holds the bootloader (Requested), so an update begun without ENTER_BOOTLOADER can't be cut by the window's end. Every app start goes through a software reset with a `Launch` request, so the app starts from a reset state. Every boot, a `Launch` one too, reads RCC_CSR and clears its flags with RMVF: they survive every reset but a power reset (RM0383 §6.3.18), so the launch's SFTRSTF would otherwise keep a later NRST pulse from opening the window.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "aux_controller/bootloader/README.md",
+            "aux_controller/bootloader/include/drivelink/aux_bootloader/boot_decision.hpp",
+            "aux_controller/targets/stm32f411/README.md",
+            "aux_controller/targets/stm32f411/src/boot_main.cpp"
+          ]
+        },
+        {
+          "id": "aux_controller/D-32",
+          "date": "2026-12-22",
+          "area": "DriveLink",
+          "text": "Supersedes D-28 on the hold reason: the diag model refuses arguments on latched codes, so `AuxInBootloader` (latched, blocks ARM) carries none and a second code, the `BootloaderHold` record, gives the reason as arg0 when the condition raises or the reason changes.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "aux_controller/targets/stm32f411/README.md"
+          ]
+        },
+        {
+          "id": "aux_controller/D-33",
+          "date": "2026-12-22",
+          "area": "F411 boot",
+          "text": "The bootloader installs and starts only an image whose vector table can be started: the initial stack pointer in the SRAM below the shared block, the reset vector a Thumb address in the app region (`stm32_boot::isValidAppVectorTable`, as the H723 loader). UPDATE_FINISH ends in Error Image otherwise, and a boot holds BadImage.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "aux_controller/bootloader/CMakeLists.txt",
+            "aux_controller/bootloader/README.md",
+            "aux_controller/bootloader/include/drivelink/aux_bootloader/updater.hpp",
+            "aux_controller/targets/stm32f411/src/boot_main.cpp"
           ]
         }
       ]
@@ -22294,14 +22517,27 @@
           ],
           "difficulty": "8",
           "importance": "7",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/334"
+          ]
+        },
+        {
+          "id": "10a",
+          "scope": "F411 aux bootloader, layout and aux link v4 update messages ([plan](phase-10a.md))",
+          "depends": [
+            "9d"
+          ],
+          "difficulty": "8",
+          "importance": "9",
           "state": "in progress",
           "prs": []
         },
         {
-          "id": "10",
-          "scope": "Aux bootloader and updates (the next core version)",
+          "id": "10b",
+          "scope": "Aux updates from the host: core v15 family, node update job, host stack",
           "depends": [
-            "9d"
+            "10a"
           ],
           "difficulty": "8",
           "importance": "9",
@@ -22312,7 +22548,7 @@
           "id": "11",
           "scope": "ROM recovery",
           "depends": [
-            "10"
+            "10b"
           ],
           "difficulty": "7",
           "importance": "7",

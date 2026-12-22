@@ -38,6 +38,8 @@ add_executable(aux_native_tests
     # The STM32 TIM driver's pure math: the F411 board limits are checked
     # against it.
     ${REPO_DIR}/firmware/platforms/stm32/tim/src/tim_math.cpp
+    # The vector table check the F411 bootloader hands its updater.
+    ${REPO_DIR}/firmware/platforms/stm32/boot/src/app_vector.cpp
     tests/test_main.cpp
     tests/test_board.cpp
     tests/test_configure_check.cpp
