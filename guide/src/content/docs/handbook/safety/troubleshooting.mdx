@@ -1,0 +1,134 @@
+---
+title: Troubleshooting by symptom
+description: From what you see to the check in the firmware behind it, and what ends it.
+kind: reference
+sources:
+  - firmware/components/core/src/safety.cpp
+  - firmware/components/core/src/core.cpp
+  - firmware/components/core/src/group_service.cpp
+  - firmware/components/core/src/loop.cpp
+  - firmware/components/core/include/core/arm_state.hpp
+  - firmware/components/core/include/core/instance.hpp
+  - firmware/components/mod_motor/README.md
+  - firmware/components/mod_servo/README.md
+  - firmware/targets/stm32h723/README.md
+  - protocol/defs/diag_codes.yaml
+  - docs/protocol/core.md
+  - docs/protocol/diag.md
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+These tables lead from a symptom to the check in the firmware that causes it. They are for someone who builds on DriveLink or changes it. If you use the released app and packages, the Guide's [Troubleshooting](/drivelink_v2/troubleshooting/) has the steps to take.
+
+## How to read the tables
+
+Start with three facts that every device reports: the arm state and the last disarm reason from the status message, and the list of active diagnostic codes. Then look for your symptom below. Names such as `FaultLatched` are the *detail* of an answer, which says why a request was refused. Names such as `core.LoopStalled` are diagnostic codes.
+
+## ARM is refused
+
+The device checks in the order of this table and answers with the first reason it finds. Behind it there may be others.
+
+<Aside type="danger" title="Safety">
+  Each fix below ends with a device that can arm. Before you try, keep the wheels off the ground, use a current-limited supply, set a low duty cap and keep a hand on the power switch.
+</Aside>
+
+| Answer | What the firmware found | What ends it |
+| --- | --- | --- |
+| `FaultLatched` | A fault is latched | ACK_FAULT, once its cause is gone |
+| `DisarmRaced` | An emergency stop was running, or something disarmed during the check. While the device isn't armed the monitor repeats its stop every 10 ms, so this can also happen by chance. | Check why the device disarmed last, then send ARM again |
+| `NotAtBoot` | The core isn't running yet, or is shutting down | Wait for the start to finish |
+| `SafeMode` | The device is in [safe mode](/drivelink_v2/handbook/safety/safe-mode/) | Repair the cause, then EXIT_SAFE_MODE |
+| `LayoutInvalid` | An entry of the saved layout failed the check at boot | Correct the entry, SAVE, reboot |
+| `LinkTrialActive` | A changed host link is on trial | LINK_CONFIRM, or wait until the trial ends |
+| `RebootPending` | A change waits for a reboot | Reboot |
+| `OtaPendingConfirm` | The running firmware isn't confirmed | CONFIRM, or a reset, which returns to the previous firmware |
+| `OtaActive` | A firmware update has begun, is ready, or failed | ABORT, or REBOOT to install a ready image |
+| `AuxUpdateActive` | An aux controller is being updated | Let it finish |
+| `StartFailed` | A module or loop isn't running | See [A module is missing](#a-module-is-missing) |
+| `BlocksArm` | A code that disarms or blocks arming is active | See the active codes and [their list](/drivelink_v2/handbook/safety/diagnostics/#codes-that-stop-the-device) |
+| `NoCommandGroup` | No command group is configured | Configure one. An empty group is enough. |
+
+No answer at all can mean that the connection was lost after the request was sent, or that the core didn't start. In the second case the device still answers diagnostic queries, and `core.InitFailed` is in the table.
+
+## ACK_FAULT is refused
+
+| Answer | What the firmware found | What ends it |
+| --- | --- | --- |
+| `LockedWhileArmed` | The device is armed, so there is no fault to acknowledge | Nothing to do |
+| `FaultActive` | A code that disarms is still active | Remove its cause. The firmware clears the code by itself. |
+| `DisarmRaced` | An emergency stop was running, or something disarmed during the request | Read the codes again, then repeat |
+
+## The device disarmed by itself
+
+The last disarm reason in the status message narrows it down. It is always the latest one, so a DISARM sent afterwards hides the cause.
+
+| Reason | What happened | Where to look |
+| --- | --- | --- |
+| `Boot` | It has restarted and wasn't armed since | [The device restarts](#the-device-restarts) |
+| `Explicit` | A host sent DISARM | The programs that are connected |
+| `Watchdog`, with `core.UsbLinkLost` | The USB link was lost while armed | Cable, hub, and the computer's power saving |
+| `Watchdog`, without it | No valid command frame arrived for `watchdog_ms` | `core.CommandFrameRejected`: if it goes up, frames arrive but are refused. If not, none arrive. |
+| `LoopStalled` | A loop made no progress for more than three periods plus 5 ms | The instance of `core.LoopStalled` is the loop. Look for a module in it that takes too long. |
+| `Fault` | A module reported a code that disarms | The table of codes: what is active or occurred |
+| `Shutdown` | The core stopped | Not seen in normal operation |
+
+## It is armed, but nothing moves
+
+| What you see | What the firmware does | What ends it |
+| --- | --- | --- |
+| `core.CommandFrameRejected` goes up | Drops whole frames: the group isn't configured, its epoch or length doesn't match, or one value is invalid | Configure the group again and use the epoch from the answer. Check for "not a number". |
+| The program sent its value before ARM | Ignores values that arrived before ARM | Send it again after ARM |
+| `waiting_for_command` is true on a controller | Holds its output after a mode change until a new value for that mode arrives. Keepalives don't count. | Send a value for the input that the mode uses |
+| `waiting_for_command` is true on a servo | Waits for a fresh position after ARM or `release` | Send a position, or run `park` |
+| `forced` is true on a motor while the device is armed | Its stop is in force, because a stop came in or the driver failed | Look for `DriverFault` |
+| `applied_duty` stays zero | The duty it gets is zero, invalid or changes its sign at every run, or `duty_limit` is zero | Follow the value back: controller output, mode, input |
+| `applied_duty` follows, but the motor stands still | Writes the duty to its pins. It can't see what happens behind them. | The pins in the settings, power stage, wiring, motor supply |
+
+## It keeps moving although the program hangs
+
+The watchdog feeds on any valid command frame, also an empty one. If the communication thread of a program lives on and sends keepalives, the device keeps the last values. This is how the design works, and the device can't tell the difference. A program that must stop in this case has to send its commands without automatic keepalives.
+
+## A module is missing
+
+Every entry of the layout has a state. Any state but Running blocks arming.
+
+| State | What happened at boot | Where to look |
+| --- | --- | --- |
+| Failed | The module or loop was created, but its start failed | The module's `InitFailed`, or `core.InstanceStartFailed`. Its first argument, or the second for the `core` code, is the stage that failed. |
+| Invalid | The entry failed the layout check | `core.LayoutInvalid`: the second argument is the detail |
+| Dependency missing | Something it is wired to, or its loop, isn't running | `core.DependencyMissing` names the missing instance. Repair that one first. |
+| Offline | The device is in safe mode, and nothing was created | [Safe mode](/drivelink_v2/handbook/safety/safe-mode/) |
+
+## The device restarts
+
+The boot event carries the reset reason.
+
+| Reset reason | Meaning | Where to look |
+| --- | --- | --- |
+| Power-on, brownout | The supply was off or too low | The supply, above all under motor load |
+| External pin | The reset button or line | Wiring of the reset line |
+| Software | A host sent a command that reboots, a link trial ended without confirmation, or an update was installed | `core.LinkReverted` tells about a trial |
+| Panic | The firmware crashed | The crash record |
+| Interrupt watchdog | Interrupts were blocked for too long (ESP32-S3 only) | The crash record |
+| Task watchdog | A task stopped making progress | The crash record names a task |
+| Other watchdog | A watchdog reset without a named task | Whether the crash record has more |
+
+After three crashes in a row the device enters safe mode. On the STM32H723 a crash during start-up can end earlier, in the loader, with the LED blinking a code.
+
+## Reports are missing
+
+| What you see | What the firmware does |
+| --- | --- |
+| `diag.RecordDropped` goes up | Too many records came at once, or the table is full. The states in the table are still right, but details are lost. |
+| Events have gaps in their sequence numbers | Events were sent and got lost on the link |
+| `uart_comm.CrcError` or `uart_comm.FrameOrParityError` goes up | Damaged bytes arrive: noise, a wrong baud rate or a missing ground |
+| `core.CommandDropped` goes up | Requests come faster than the configuration task handles them. The extra ones get the answer "busy". |
+| `core.LoopOverBudget` goes up | A loop takes longer than its period. This is the early sign of a stall. |
+
+## Related pages
+
+- [Faults and recovery](/drivelink_v2/handbook/safety/faults-and-recovery/)
+- [Diagnostics](/drivelink_v2/handbook/safety/diagnostics/)
+- In the Guide: [Troubleshooting](/drivelink_v2/troubleshooting/)
+- In the Guide: [Status, fault, and diagnostic codes](/drivelink_v2/reference/codes/)

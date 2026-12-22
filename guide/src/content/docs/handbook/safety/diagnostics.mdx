@@ -1,0 +1,126 @@
+---
+title: Diagnostics
+description: How the firmware reports errors, how some codes stop the device, and why a lost report never loses a stop.
+kind: subsystem
+sources:
+  - firmware/components/diag
+  - firmware/components/core_os/include/core_os/diag_sink.hpp
+  - firmware/components/core/src/core.cpp
+  - protocol/defs/diag_codes.yaml
+  - protocol/defs/system.yaml
+  - docs/protocol/diag.md
+---
+
+import ProtocolCodes from '../../../../components/ProtocolCodes.astro';
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+The firmware has no text log. Everything it wants to tell is a *diagnostic code*: a source, such as `core` or `actuator_pwm_dir`, and a number with a fixed meaning. The device keeps a table with the state and count of each code and sends changes to the host. Some codes do more than inform. They disarm the device or block arming, and that happens on the spot, before the report is sent.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: Two paths of a diagnostic code
+  accDescr: A module, a loop or the core reports a code. It goes to the code table. A code that disarms also goes straight to the arm state, without a queue. ARM and ACK_FAULT look up active codes in the table. The reporter task reads the table and a queue of records, and sends events to the host. The host can also ask for the table.
+  source[Module, loop or core] -->|code| table[Code table]
+  source -->|code that disarms| arm[Arm state]
+  table -->|active codes| check[ARM and ACK_FAULT]
+  source -->|details of a record| queue[Record queue]
+  queue --> reporter[Reporter task]
+  table --> reporter
+  reporter -->|events| host[Host]
+  host -->|query, clear| reporter
+```
+
+The code list is one definition file. The firmware, the host programs and the tables in this documentation are generated from it. A host can also ask the device for its list, so it can name a code it was not built with.
+
+## How it works
+
+### Three kinds of code
+
+| Kind | Used for | What the host receives |
+| --- | --- | --- |
+| Record | Something that happened, with details: an error number and two arguments | One event each time, with the time and the details |
+| Counter | Something that can happen often, such as a checksum error | The change since the last report, at a fixed interval |
+| Latched | A condition that lasts, such as a stalled loop | One event when it starts and one when it ends |
+
+The kind follows from where a code may be reported. A control loop must not wait, so it uses only counters and latched codes. These need nothing but a few atomic changes in memory. Records go through a queue and are for code outside the real-time path.
+
+A latched code carries no details. When a module has more to say, it reports a record beside it.
+
+### The table
+
+The table has 254 places. A code that belongs to one instance, such as a driver fault of motor 2, takes a place of its own when it first happens and keeps it until the next reboot. Each place holds two states and a count:
+
+- **Occurred**: it has happened since boot, or since a host last cleared the table.
+- **Active**: the condition is there now. Only codes that can end have this state.
+
+Clearing the table resets "occurred" and the counts. It never ends an active condition and never acknowledges a fault.
+
+### Codes that stop the device
+
+Two flags in the definition file give a code its effect:
+
+| Flag | When it is raised | While it is active |
+| --- | --- | --- |
+| *Disarms* | Disarms at once and latches a fault. `core.WatchdogTimeout` is the only one that latches none. | ARM and ACK_FAULT are refused |
+| *Blocks arming* | Nothing. An armed device stays armed. | ARM is refused |
+
+The path to the arm state is a direct call in the task that raises the code. It uses no queue and doesn't depend on the host, the link or the reporter.
+
+If the table is full, a new code finds no place, and its report is lost and counted. The stop is not. A small extra map, with one bit per safety code and instance, then remembers which conditions are active, so ARM stays refused until they end.
+
+These are the codes with an effect:
+
+<ProtocolCodes section="diag" safetyOnly />
+
+A module that fails to start has no flag on its code, but it blocks arming too, because ARM checks that every module started.
+
+### The reporter
+
+One task with a low priority sends the reports. On each pass it works in this order:
+
+1. The boot event, once per start: the reset reason, how many instances run and failed, and whether this is safe mode.
+2. Records from the queue, oldest first.
+3. Changes of latched codes.
+4. Answers to queries.
+5. Counters that have changed, once per interval.
+
+A record leaves its queue only when the link has accepted it. If the link is busy, the reporter pauses for 100 ms and tries again. Latched codes need no queue: each place in the table remembers that something changed. If a condition starts and ends before the reporter wakes up, the host still gets both events, and the last one always shows the present state.
+
+Every event carries a sequence number that goes up only when an event was handed to the link. A gap in the numbers means that an event got lost on the way.
+
+## Configuration
+
+<SettingsTable names={['diag.counter_period_ms', 'diag.poll_ms']} />
+
+Both take effect at once. A shorter interval reports sooner and uses more of the link.
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| The record queue is full | Drops the new record and counts it in `diag.RecordDropped`. The state in the table is still right. |
+| All 254 places are taken | Reports a code for a new instance no longer, except for its effect on arming. Each case counts in `diag.RecordDropped`. |
+| The query queue is full | Drops the query and counts it in `diag.QueryDropped`. The host has to ask again. |
+| An answer can't be sent | Counts it in `diag.EventTxDropped`. |
+| A latched code flickers | Combines changes between two passes. The count still shows every time it was raised. |
+| No host is listening | Nothing is stored for later except the table. A host that connects should read the table and not rely on events alone. |
+| The device resets | The table starts empty. Only the [crash record](/drivelink_v2/handbook/safety/safe-mode/) survives. |
+
+## Platform differences
+
+Codes, table and reporter are the same everywhere. The raw error number in a record is the platform's own: an ESP-IDF error on the ESP32-S3, and a driver's own number on the STM32H723. Next to it stands an error category that means the same on every platform.
+
+## Decisions
+
+- [multi_controller/D-38](/drivelink_v2/handbook/decisions/#multi_controller-D-38): no text console on either microcontroller.
+- [multi_controller/D-115](/drivelink_v2/handbook/decisions/#multi_controller-D-115): one list of reset reasons for all platforms.
+- [multi_controller/D-118](/drivelink_v2/handbook/decisions/#multi_controller-D-118): one reporter for all platforms.
+
+## Related pages
+
+- [Faults and recovery](/drivelink_v2/handbook/safety/faults-and-recovery/)
+- [Troubleshooting by symptom](/drivelink_v2/handbook/safety/troubleshooting/)
+- In the Guide: [all codes with their arguments](/drivelink_v2/reference/codes/#diagnostic-codes)
+- In the Guide: [Diagnostics and crash records](/drivelink_v2/reference/diagnostics/)

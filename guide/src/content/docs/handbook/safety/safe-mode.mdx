@@ -1,0 +1,136 @@
+---
+title: Safe mode
+description: How a device that keeps crashing stays reachable, what it records about a crash, and the hardware watchdogs that reset a hanging chip.
+kind: subsystem
+sources:
+  - firmware/components/core/include/core/safe_mode.hpp
+  - firmware/components/core/include/core/core_config.hpp
+  - firmware/components/core/src/boot.cpp
+  - firmware/components/core/src/core.cpp
+  - firmware/platforms/esp_idf/core_os/src/kv_store_idf.cpp
+  - firmware/platforms/esp_idf/core_os/src/system_diagnostics_idf.cpp
+  - firmware/platforms/esp_idf/core_os/src/periodic_task_idf.cpp
+  - firmware/platforms/stm32/core_os/include/stm32_core_os/crash_report.hpp
+  - firmware/platforms/stm32/core_os/src/core_os_stm32.cpp
+  - firmware/platforms/stm32/core_os/src/watchdog.cpp
+  - firmware/platforms/stm32/core_os/src/periodic_task_stm32.cpp
+  - firmware/platforms/stm32/boot/src/boot_policy.cpp
+  - firmware/targets/stm32h723/README.md
+  - docs/protocol/core.md
+  - docs/protocol/diag.md
+---
+
+A saved setting or a bug can make a device crash at every start. Without help it would crash again before anyone could correct the setting. So the device counts crashes, and after three in a row it starts in safe mode: the link to the host works, but no module and no loop is created. The host can then read what happened, repair the configuration or install other firmware.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: How a start decides on safe mode
+  accDescr: After a reset the firmware asks whether the reset was a crash. If not, the counter becomes zero and the start is normal. If it was, the counter goes up by one. Below three the start is normal, and from three on it is safe mode. Thirty seconds of a normal run set the counter to zero. EXIT_SAFE_MODE sets it to zero and reboots.
+  reset([Reset]) --> crash{Was it a crash?}
+  crash -->|no| zero[Counter = 0]
+  crash -->|yes| up[Counter + 1]
+  up --> limit{3 or more?}
+  zero --> normal[Normal start]
+  limit -->|no| normal
+  limit -->|yes| safe[Safe mode]
+  normal -->|30 s of running| clear[Counter = 0]
+  safe -->|EXIT_SAFE_MODE| again[Counter = 0, reboot]
+```
+
+This decision comes before the firmware reads the saved configuration. A setting that crashes the start therefore can't prevent the count.
+
+## How it works
+
+### The crash counter
+
+The counter lives in a piece of memory that keeps its content over a reset but not without power. Switching the power off sets it to zero, and so does any reset that isn't a crash, such as REBOOT or the reset button.
+
+It counts crashes *in a row*. A normal start that lasts 30 s clears it. The device then assumes that the start itself works.
+
+### What runs in safe mode
+
+| Part | In safe mode |
+| --- | --- |
+| Link to the host | Runs, on the confirmed link. A saved link change waits for a later start. |
+| Modules and loops | None is created. Every entry of the layout shows as offline. |
+| Motor and servo outputs | No module exists to drive them. |
+| ARM | Refused with `SafeMode` |
+| Settings that need a reboot | Run at their defaults. The saved values are kept, and SAVE doesn't replace them with the defaults. |
+| Changing settings and the layout, SAVE | Work |
+| Firmware update | Works. It needs neither a loop nor a module. |
+| Diagnostics | Work. `core.SafeModeEntered` carries the number of crashes. |
+
+### Leaving it
+
+EXIT_SAFE_MODE clears the counter and reboots. It doesn't repair anything: if the cause is still there, the crashes and the count start again.
+
+The 30 s timer doesn't run in safe mode, so the device stays there until someone acts. Any reset that isn't a crash leaves safe mode too, because it clears the counter.
+
+### Crash records
+
+When the firmware crashes, it writes a small record into the same kind of memory: where the code was, why it stopped, and a fingerprint of the firmware build. The next start reads it, and a host can ask for it until the next reset.
+
+| Field | Meaning |
+| --- | --- |
+| Reset reason | Why the chip restarted |
+| Kind | Panic, watchdog, or none |
+| CPU, code address | Where it was |
+| Cause, memory address | What the processor reported, if it did |
+| Firmware fingerprint | The SHA-256 of the build that crashed. It picks the right debug file to decode the address. |
+| Task name | On the ESP32-S3 the task that was running, on the STM32H723 the task that stopped responding |
+
+The record is served only by the start right after the crash. Read it before you restart the device again.
+
+### Hardware watchdogs
+
+The monitor in the [safety model](/drivelink_v2/handbook/safety/safety-model/) needs a working processor. If the firmware hangs so badly that the monitor can't run, only the chip's own watchdog helps. It resets the chip unless the firmware keeps feeding it.
+
+**On the ESP32-S3**, every real-time loop registers with the Task Watchdog of ESP-IDF and feeds it after each finished run. A loop that stops causes a panic, which leaves a crash record and resets the chip. The build fails if this watchdog is switched off. Loops that aren't real-time don't take part.
+
+**On the STM32H723**, one task, the *supervisor*, feeds the chip's independent watchdog every 100 ms, but only while every part it watches makes progress:
+
+- each loop, the monitor's timer task, and the other periodic tasks, except the one below;
+- the receive and transmit workers of the host link, and the USB service if the link is USB;
+- the main task;
+- the microsecond clock, which it compares with the scheduler's own count.
+
+A loop gets four of its periods, but at least 1 s. When a part misses its limit, the supervisor writes the name of that part into the crash record and stops feeding for good. The configuration task isn't watched, because a SAVE erases flash for longer than such a limit allows.
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| It crashes only after more than 30 s of running | It restarts normally every time. The counter is cleared in between, so it never reaches safe mode. |
+| Power is switched off between two crashes | The count starts again. |
+| It is restarted again before the crash record is read | The record is gone. Only the new reset reason is left. |
+| The core can't start, but the firmware doesn't crash | This isn't safe mode. The device reports `core.InitFailed`, and requests to the core get no answer. |
+
+## Platform differences
+
+| | ESP32-S3 | STM32H723 |
+| --- | --- | --- |
+| Counts as a crash | A panic, the interrupt watchdog or the Task Watchdog | A fault caught by the firmware, or a watchdog reset |
+| Counter kept in | RTC memory | SRAM4 |
+| Hardware watchdog | Task Watchdog, fed by each real-time loop | Independent watchdog, fed by the supervisor |
+
+The virtual device follows the same rule. It counts a process that ended without an orderly exit as a crash, and keeps the counter in its state folder.
+
+The STM32H723 has one more line of defence. Its *loader*, the small program that starts the firmware, counts the starts that crash before start-up has finished. After the third one in a row it doesn't start the firmware again. It waits with the LED blinking the code of the crash, until the reset button starts a new try or the key K1 leads to a new flash. For such early crashes this comes first, and the firmware never gets to safe mode. Start-up counts as finished when the core, the host link, the diagnostics and every loop have done some work, within 2 s.
+
+On the same board, an overflow of the main stack locks up the processor without a crash record. The watchdog then resets it.
+
+## Decisions
+
+- [multi_controller/D-45](/drivelink_v2/handbook/decisions/#multi_controller-D-45): a supervisor feeds the watchdog of the STM32H723.
+- [multi_controller/D-111](/drivelink_v2/handbook/decisions/#multi_controller-D-111): what the supervisor watches, and for how long.
+- [multi_controller/D-104](/drivelink_v2/handbook/decisions/#multi_controller-D-104): the loader stops after three failed starts.
+- [multi_controller/D-101](/drivelink_v2/handbook/decisions/#multi_controller-D-101): the ESP32-S3 keeps a small crash record in memory instead of flash.
+
+## Related pages
+
+- [Faults and recovery](/drivelink_v2/handbook/safety/faults-and-recovery/)
+- [Diagnostics](/drivelink_v2/handbook/safety/diagnostics/)
+- [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)
+- In the Guide: [Diagnostics and crash records](/drivelink_v2/reference/diagnostics/)

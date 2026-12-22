@@ -9,6 +9,7 @@ sources:
   - docs/protocol/definitions.md
   - docs/protocol/framing.md
   - docs/protocol/agent.md
+  - docs/protocol/diag.md
   - docs/architecture.md
 ---
 
@@ -67,3 +68,23 @@ The words the handbook uses with a meaning of their own, in one or two sentences
 **Module type**: a kind of module, such as `actuator.pwm_dir`, with its settings, signals and inputs.
 
 **Safe mode**: a start with the default limits and without modules or loops, after repeated crashes.
+
+## Safety and diagnostics
+
+**Active condition**: a diagnostic code whose cause is still there. Some active conditions block arming.
+
+**Crash record**: what the firmware notes about its own crash. The next start can read it.
+
+**Diagnostic code**: a source and a number with a fixed meaning, which the firmware uses to report an event, a count or a condition.
+
+**Disarm**: to take back the permission to drive. A host can do it, and so can the device itself.
+
+**Emergency stop**: the monitor's direct call to every motor and servo module to stop its output, without the help of a loop.
+
+**Fault latch**: a mark that stays set after a serious problem, until a host acknowledges it. The device can't be armed before that.
+
+**Heartbeat**: a counter that a loop raises at every run. If it stands still, the loop has stalled.
+
+**Keepalive**: a command frame without values. It tells the device that the host is still there.
+
+**Monitor**: the check that runs every 10 ms, apart from the loops, and stops the outputs if a loop stalls or commands stop arriving.

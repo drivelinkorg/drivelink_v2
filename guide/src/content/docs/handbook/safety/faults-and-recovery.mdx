@@ -1,0 +1,126 @@
+---
+title: Faults and recovery
+description: What happens inside a device from the moment something goes wrong until it can drive again, and why it never re-arms by itself.
+kind: explanation
+sources:
+  - firmware/components/core/src/safety.cpp
+  - firmware/components/core/include/core/arm_state.hpp
+  - firmware/components/core/src/loop.cpp
+  - firmware/components/core/src/core.cpp
+  - firmware/components/mod_motor/src/pwm_dir.cpp
+  - firmware/components/mod_motor/README.md
+  - firmware/components/mod_servo/src/servo_pwm.cpp
+  - firmware/components/mod_aux_link/src/module.cpp
+  - firmware/targets/stm32h723/app/main.cpp
+  - protocol/defs/diag_codes.yaml
+  - docs/protocol/core.md
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A wheel was turning and it stopped by itself. What happened inside the device, and what does it take to drive again?
+
+Something met one of the conditions that disarm. The device stopped its outputs, noted why, and now waits. It never arms by itself: a host has to send ARM again, and after a serious problem it has to acknowledge the fault first.
+
+The most involved case is a control loop that hangs for a moment, because the loop is also the part that normally drives the motor.
+
+```mermaid
+sequenceDiagram
+  accTitle: A stalled loop, from detection to the next ARM
+  accDescr: The loop stops raising its heartbeat. The monitor notices, disarms with a latched fault and stops the motor output. It repeats the stop every 10 ms. The host sees the state Fault. When the loop runs again, the monitor clears the condition and the loop resets its modules. The host acknowledges the fault and sends ARM. The loop then releases the output at zero duty, and the motor moves again only with a new command.
+  autonumber
+  participant H as Host
+  participant A as Arm state
+  participant M as Monitor
+  participant L as Control loop
+  participant O as Motor output
+  Note over L: hangs, no heartbeat
+  M->>A: LoopStalled: disarm, latch the fault
+  M->>O: emergency stop
+  A-->>H: status: Fault, LoopStalled
+  loop every 10 ms while not armed
+    M->>O: emergency stop
+  end
+  Note over L: runs again
+  L->>M: heartbeat
+  M->>M: clear LoopStalled
+  L->>O: stop, inputs back to defaults
+  H->>A: ACK_FAULT
+  A-->>H: accepted: Disarmed
+  H->>A: ARM
+  A-->>H: accepted: Armed
+  L->>O: zero duty, release the output
+  H->>L: a new command
+  L->>O: duty
+```
+
+<Aside type="danger" title="Safety">
+  Arming again on real hardware can move a motor. Keep the wheels off the ground, use a current-limited supply, set a low duty cap and keep a hand on the power switch. Find out why the device stopped before you acknowledge a fault.
+</Aside>
+
+## Stopping (steps 1 to 4)
+
+The monitor runs apart from the loops, so it still works when one of them hangs. It compares each loop's heartbeat with the last value it saw. After more than three periods plus 5 ms without a change it acts:
+
+1. It blocks ARM for the moment, so that nothing can release the outputs while it stops them.
+2. It raises `core.LoopStalled`. Raising a code that disarms changes the arm state on the spot, before any message about it is sent. A full message queue or a broken link can't delay the stop.
+3. It calls the emergency stop of every motor and servo module.
+
+It then repeats the emergency stop every 10 ms for as long as the device is not armed. The hanging loop may wake up in the middle of a run and still write a duty from before the stop. The forced pin stays low even then. The repeated stop covers the case where a release was already under way.
+
+The host learns about all this from the status message and the diagnostic record.
+
+## Clearing the cause (steps 5 to 9)
+
+Two different things have to end, and the device keeps them apart:
+
+- **The condition** is active while the problem exists. The firmware clears it by itself once the loop runs again.
+- **The latch** stays until a host sends ACK_FAULT.
+
+Without the latch, a loop that hangs now and then would leave no trace in the arm state. With it, a program can't drive on without noticing.
+
+The device refuses ACK_FAULT while the condition is active, so an early acknowledgement can't hide a problem that is still there. It also never takes DISARM as an acknowledgement.
+
+If the loop doesn't come back, the second half of the picture never happens. The device stays in Fault, and in most cases a hardware watchdog soon resets the chip. The exception is a loop on the ESP32-S3 that isn't real-time, which no hardware watchdog covers. [Safe mode](/drivelink_v2/handbook/safety/safe-mode/) explains that path.
+
+## Driving again (steps 10 to 14)
+
+ARM checks everything from the start, as described in the [safety model](/drivelink_v2/handbook/safety/safety-model/). If it succeeds, each loop does the same at its next run:
+
+1. It sets every input back to its default and tells its modules that the device was disarmed. It does this even if it slept through the whole stop.
+2. It tells them that the device is armed. The motor module writes zero duty, releases the hardware and opens its gate.
+3. It takes commands, but only those that arrived after ARM.
+
+A controller forgets its history at this point, so no integral from before the stop is left. A servo waits for a fresh position or its `park` action and keeps its disarmed output until then.
+
+## Other stops
+
+The same path, with fewer steps, covers the other causes.
+
+| Cause | What notices it | Fault latched | The condition ends when | To drive again |
+| --- | --- | --- | --- | --- |
+| The host goes silent | The monitor, after `watchdog_ms` | No | At once | ARM |
+| The USB link is lost | The USB driver, without the monitor | No | At once | Connect again, then ARM |
+| A loop stalls (`core.LoopStalled`) | The monitor | Yes | The loop runs again | ACK_FAULT, ARM |
+| A motor driver call fails (`DriverFault`) | The motor module | Yes | A later write succeeds, and so did the last stop | ACK_FAULT, ARM |
+| An encoder can't be read (`ReadFailed`) | The encoder module | Yes | The next good read | ACK_FAULT, ARM |
+| The link to an aux controller is lost while armed (`link_aux.LinkLost`) | The aux link module | Yes | The device has disarmed | ACK_FAULT, then ARM once the link runs again |
+
+Three of them deserve a closer look.
+
+**A silent host latches nothing.** The device treats it as a stop, not as a fault of its own. The condition is raised and cleared in one go, so the host can arm again without an acknowledgement.
+
+**A failed encoder also stops the controller's output.** The module reports "not a number" as position and speed, and the controller answers that with zero duty in the same run. The disarm follows from the diagnostic code.
+
+**A lost aux link leaves two codes behind.** `LinkLost` ends when the device has disarmed, so the fault can be acknowledged soon. `LinkDown` stays active until the link runs again, and it blocks ARM until then. What the aux controller does with its own outputs is its own watchdog's decision.
+
+## After a reset
+
+A reset ends every state in this page. The device comes back disarmed with the reason `Boot`, and the old fault latch and the last command are gone. What it does keep, for one start, is a record of a crash. A host that reconnects should read that record and the reset reason before it arms again.
+
+## Related pages
+
+- [Safety model](/drivelink_v2/handbook/safety/safety-model/)
+- [State machines](/drivelink_v2/handbook/safety/state-machines/)
+- [Troubleshooting by symptom](/drivelink_v2/handbook/safety/troubleshooting/)
+- In the Guide: [Arming and faults](/drivelink_v2/concepts/safety/)
