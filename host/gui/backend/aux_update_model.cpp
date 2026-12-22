@@ -30,7 +30,7 @@ QString boardText(uint32_t id) {
 }
 // Why an update that ended in Error did.
 QString problemText(const AuxUpdateStatus &status) {
-    if (status.error==defs::AuxUpdateError::Board) {
+    if (status.error==defs::AuxUpdateError::Board && !auxIsRecovery(status)) {
         return tr("The image is for another MCU or board: the aux is %1.").arg(boardText(status.error_detail));
     }
     return sentence(auxUpdateProblem(status));
@@ -41,13 +41,13 @@ QString labelOf(const DeviceSnapshot &s, InstanceKey key) {
 }
 QString keyText(InstanceKey key) { return QStringLiteral("%1:%2").arg(key.first).arg(key.second); }
 double part(uint32_t done, uint32_t size) { return size?double(done)/size:0; }
-QString stateText(State state) {
+QString stateText(State state,bool recovery=false) {
     switch (state) {
-    case State::Entering: return tr("reaching the bootloader");
+    case State::Entering: return recovery?tr("reaching the ROM bootloader"):tr("reaching the bootloader");
     case State::Erasing: return tr("erasing");
     case State::Receiving: return tr("writing");
     case State::Verifying: return tr("verifying");
-    case State::Starting: return tr("starting the new firmware");
+    case State::Starting: return recovery?tr("starting the bootloader"):tr("starting the new firmware");
     default: return {};
     }
 }
@@ -158,6 +158,8 @@ QString auxFailureText(const Error &e,const AuxUpdateStatus &status) {
     return sentence(what.substr(0,what.find(';')));
 }
 
+bool auxIsRecovery(const AuxUpdateStatus &status) { return status.kind==defs::AuxUpdateKind::Recovery; }
+
 QVariantMap auxImageView(const AuxImage &image,const QString &fileName,const QString &label,const DeviceInfo &main,
                          const std::optional<AuxUpdateStatus> &unfinished) {
     const auto version=QString::fromStdString(image.version),mainVersion=QString::fromStdString(main.firmware_version);
@@ -166,7 +168,9 @@ QVariantMap auxImageView(const AuxImage &image,const QString &fileName,const QSt
         const auto name=image.target.imageName();
         problem=tr("This is not an aux controller's image (it is \"%1\").").arg(QString::fromUtf8(name.data(),qsizetype(name.size())));
     } else if (unfinished) {
-        if (unfinished->sha256!=image.sha256 || unfinished->size!=image.bytes.size()) {
+        if (auxIsRecovery(*unfinished)) {
+            problem=tr("A recovery of an aux controller is unfinished. Abort it first.");
+        } else if (unfinished->sha256!=image.sha256 || unfinished->size!=image.bytes.size()) {
             problem=tr("This is not the image of the unfinished update (SHA-256 %1). Choose that image, or abort the update first.")
                 .arg(shortDigest(unfinished->sha256));
         } else {
@@ -206,13 +210,15 @@ QVariantMap auxCardView(const AuxCardFacts &f) {
         }
         if (f.status && !f.own) {
             const auto &u=*f.status;const InstanceKey node{u.node.type,u.node.instance};const auto label=labelOf(s,node);
+            const bool recovery=auxIsRecovery(u);
             if (au::isActive(u.state)) {
-                unfinished={{"key",keyText(node)},{"label",label},{"state",QString::fromLatin1(auxUpdateStateName(u.state))},
-                    {"text",f.aborting?tr("Aborting the update of %1").arg(label)
-                        :tr("An update of %1 is unfinished: %2, %3 of %4 written").arg(label,stateText(u.state),byteSize(u.programmed),byteSize(u.size))},
+                unfinished={{"key",keyText(node)},{"label",label},{"recovery",recovery},{"state",QString::fromLatin1(auxUpdateStateName(u.state))},
+                    {"text",f.aborting?(recovery?tr("Aborting the recovery of %1"):tr("Aborting the update of %1")).arg(label)
+                        :(recovery?tr("A recovery of %1 is unfinished: %2, %3 of %4 written"):tr("An update of %1 is unfinished: %2, %3 of %4 written"))
+                            .arg(label,stateText(u.state,recovery),byteSize(u.programmed),byteSize(u.size))},
                     {"progress",part(u.programmed,u.size)}};
             } else if (u.state==State::Error) {
-                lastProblem=tr("The last update of %1 failed. %2").arg(label,problemText(u));
+                lastProblem=(recovery?tr("The last recovery of %1 failed. %2"):tr("The last update of %1 failed. %2")).arg(label,problemText(u));
             }
         }
     }

@@ -46,12 +46,13 @@ struct AuxFixture : Fixture {
         key=QStringLiteral("%1:%2").arg(kLinkAux).arg(link);
     }
     Bytes image(size_t size) const {return imageBytes(size,version.c_str());}
-    // Another host starts an update, writes a part of it and goes away.
-    void leaveUnfinished(const Bytes &bytes) {
+    // Another host starts an update (or a recovery, which
+    // needs nrst on the aux), writes a part of it and goes away.
+    void leaveUnfinished(const Bytes &bytes,defs::AuxUpdateKind kind=defs::AuxUpdateKind::Update) {
         Session s(endpoint.toStdString());Client c(s);c.info();
         const auto image=describeAuxImage(bytes);const au::NodeRef node{kLinkAux,link};
         // Refused until the link is up after the reboot.
-        c.auxUpdateBegin({node,uint32_t(bytes.size()),image.sha256,image.target});
+        c.auxUpdateBegin({node,uint32_t(bytes.size()),image.sha256,image.target},kind);
         AuxUpdateStatus status;
         if(!waitFor([&]{status=c.auxUpdateStatus();return status.state==AuxUpdateState::Receiving;})) {throw std::runtime_error("the aux did not take the update");}
         // Enough for a whole message to the aux: it programs nothing before that.

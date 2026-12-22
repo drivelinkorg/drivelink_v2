@@ -3,7 +3,8 @@
 // (drivelink/aux_update.hpp) and ABORTs it on a cancel or an error. This file
 // keeps the GUI's rules: nothing arms, reboots or changes the configuration
 // while an update is active, whoever started it, and one that another host
-// left goes on only with its own image or is aborted by the user.
+// left goes on only with its own image or is aborted by the user. A ROM
+// recovery that the CLI left is only aborted.
 #include "connection_internal.hpp"
 #include <QFileInfo>
 #include <QPointer>
@@ -26,6 +27,10 @@ bool LocalConnection::auxUnfinished() const {
 QString LocalConnection::auxHold() const {
     if(auxJobActive()) {return tr("An aux controller update is in progress");}
     if(!auxUnfinished()) {return {};}
+    if(auxIsRecovery(*m_auxStatus)) {
+        return m_auxAborting.isValid()?tr("An aux controller recovery is being aborted")
+            :tr("An aux controller recovery is unfinished: abort it on the Aux page");
+    }
     return m_auxAborting.isValid()?tr("An aux controller update is being aborted")
         :tr("An aux controller update is unfinished: continue or abort it on the Aux page");
 }
@@ -41,6 +46,7 @@ QString LocalConnection::auxUpdateBlocked(InstanceKey node,const AuxImage *image
     if(linkTrialActive()) {return tr("Serial link is on trial: confirm it or wait for it to revert");}
     if(m_otaStatus && m_otaStatus->state!=0) {return tr("Abort the unfinished firmware update of the main controller first");}
     if(auxUnfinished()) {
+        if(auxIsRecovery(*m_auxStatus)) {return tr("Abort the unfinished recovery first");}
         const au::NodeRef ref{node.first,node.second};
         if(!image || !(m_auxStatus->node==ref) || m_auxStatus->sha256!=image->sha256) {return tr("Continue or abort the unfinished update first");}
     }
