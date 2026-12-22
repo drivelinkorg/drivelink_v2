@@ -141,7 +141,7 @@ struct LocalConnection::Context {
         }
         return result;
     }
-    // The subscription-slot lifecycle of the Layout live group and Monitor's
+    // The subscription-slot lifecycle of the live group and Monitor's
     // groups (connection_live.cpp, connection_monitor.cpp), on the serial
     // service executor, one mutation at a time:
     // - `intent` (a free slot, or one of ours LIST confirmed, at the slot's

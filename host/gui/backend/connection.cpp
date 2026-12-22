@@ -421,9 +421,7 @@ void LocalConnection::refresh(const std::shared_ptr<Context> &c,bool metadataEve
         if(m_tuneRun) {endTuneRun(tr("The device rebooted during the run; nothing was recorded"),TuneEnd::DeviceGone);}
         m_tuneRelease.reset(); // the reboot ended the signal; clearGroups ended the hold
         dropModeRestore();     // and restored the saved mode
-        for(auto it=m_actionResults.begin();it!=m_actionResults.end();) {
-            if(it.key()!=m_actionRunning) {it=m_actionResults.erase(it);} else {++it;}
-        }
+        dropActionOutcomes();
     }
     // Another client staged or dropped a setting: the reboot flag moved, but the
     // pending values only change with a configuration read.
@@ -1051,7 +1049,7 @@ void LocalConnection::finishClose(bool lost) {
     m_linkLost=lost;
     if(!lost) {
         m_snapshot.reset();m_instances.reset({});m_loops.reset({});m_faults.reset({});
-        m_edits.clear();m_selected.clear();rebuildLayout(true);
+        m_edits.clear();m_selected.clear();m_auxSelected.clear();rebuildLayout(true);
     }
     if(c && m_reconnecting) {
         // A reconnect attempt after a requested reboot failed: retry within

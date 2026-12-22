@@ -49,11 +49,6 @@ std::optional<size_t> indexOf(const LivePlan *plan, Ref ref) {
     if(it==plan->refs.end()) {return std::nullopt;}
     return size_t(it-plan->refs.begin());
 }
-std::optional<uint32_t> sampled(const LivePlan *plan, const LiveValues *live, Ref ref) {
-    const auto i=indexOf(plan,ref);
-    if(!i || !live || !live->fresh || *i>=live->values.size()) {return std::nullopt;}
-    return live->values[*i];
-}
 uint32_t loopRate(const DeviceSnapshot &s, uint8_t loop) {
     if(const auto *l=runningLoop(s,loop)) {return l->rate_hz;}
     return 0;
@@ -62,6 +57,12 @@ QString rateText(uint32_t hz) {
     return hz>=1000 && hz%100==0?QString::number(hz/1000.0)+" kHz":QString::number(hz)+" Hz";
 }
 QString usText(uint32_t us) { return QString::number(us)+QString::fromUtf8(" µs"); }
+}
+
+std::optional<uint32_t> sampledValue(const LivePlan *plan, const LiveValues *live, Ref ref) {
+    const auto i=indexOf(plan,ref);
+    if(!i || !live || !live->fresh || *i>=live->values.size()) {return std::nullopt;}
+    return live->values[*i];
 }
 
 QString notRunning(const DeviceSnapshot &s, InstanceKey k) {
@@ -115,7 +116,7 @@ QVariantList signalRows(const DeviceSnapshot &s, InstanceKey k, const LivePlan *
     for(const auto &[id,item]:type->items) {
         if(item.descriptor.kind!=ItemKind::Signal || generated.contains(id)) {continue;}
         const Ref ref{k.first,k.second,id};
-        const auto value=sampled(plan,live,ref);
+        const auto value=sampledValue(plan,live,ref);
         rows<<QVariantMap{{"key",itemKey(k.first,k.second,id)},{"name",str(item.descriptor.name)},
                           {"unit",str(item.descriptor.unit)},{"subscribed",indexOf(plan,ref).has_value()},
                           {"value",value?formatValue(item,*value):QString()},
@@ -126,7 +127,7 @@ QVariantList signalRows(const DeviceSnapshot &s, InstanceKey k, const LivePlan *
 }
 
 QVariantMap loopStatistics(const DeviceSnapshot &s, uint8_t loop, const LivePlan *plan, const LiveValues *live) {
-    const auto at=[&](uint16_t id) {return sampled(plan,live,{defs::kLoopTypeId,loop,id});};
+    const auto at=[&](uint16_t id) {return sampledValue(plan,live,{defs::kLoopTypeId,loop,id});};
     const auto ticks=at(loopdefs::kTicks),overruns=at(loopdefs::kOverruns);
     const auto last=at(loopdefs::kLastRunUs),longest=at(loopdefs::kMaxRunUs);
     const auto rate=loopRate(s,loop);
@@ -202,8 +203,8 @@ QVariantMap sourceStates(const DeviceSnapshot &s, InstanceKey k, const LivePlan 
         const auto &d=item.descriptor;
         if(d.kind!=ItemKind::Param || !d.isSource()) {continue;}
         const auto *value=signalNamed(*type,d.name+".value");const auto *age=signalNamed(*type,d.name+".age_us");
-        const auto v=value?sampled(plan,live,{k.first,k.second,value->descriptor.id}):std::nullopt;
-        const auto a=age?sampled(plan,live,{k.first,k.second,age->descriptor.id}):std::nullopt;
+        const auto v=value?sampledValue(plan,live,{k.first,k.second,value->descriptor.id}):std::nullopt;
+        const auto a=age?sampledValue(plan,live,{k.first,k.second,age->descriptor.id}):std::nullopt;
         const auto state=sourceLive(s,k,d,v,a,telemetry);
         result[itemKey(k.first,k.second,id)]=QVariantMap{{"state",state.state},{"valueText",state.valueText},
                                                         {"ageText",state.ageText},{"note",state.note}};

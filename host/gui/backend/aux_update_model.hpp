@@ -57,20 +57,21 @@ QVariantMap auxImageView(const AuxImage &, const QString &fileName, const QStrin
                          const std::optional<AuxUpdateStatus> &unfinished);
 
 // The running aux nodes: instances whose type attaches an aux to a bus in the
-// planning catalogue, as the device describes it.
-std::vector<InstanceKey> auxNodes(const PlanningCatalogue &, const DeviceSnapshot &);
+// planning catalogue, as the device describes it. With `staged`, also those
+// only in the pending layout.
+std::vector<InstanceKey> auxNodes(const PlanningCatalogue &, const DeviceSnapshot &, bool staged=false);
 
-// The Aux page's update card.
+// The Aux page's list and update card.
 struct AuxCardFacts {
     std::shared_ptr<const DeviceSnapshot> snapshot;
-    std::vector<InstanceKey> nodes;
+    std::vector<InstanceKey> nodes;        // running and staged
     std::optional<AuxUpdateStatus> status; // the device's last update; none until read
     bool own=false;                        // this window runs it
     bool aborting=false;                   // an ABORT was accepted and the loop has not let go yet
     QString updateBlocked;                 // why Update… is off
     QString actionBlocked;                 // why Continue… and Abort are off
 };
-// {rows[{key, label, conditions}], updateBlocked, actionBlocked, unfinished
+// {rows[{key, label, conditions, staged, pending}], updateBlocked, actionBlocked, unfinished
 //  ({} or {key, label, state, text, progress}), lastProblem}
 QVariantMap auxCardView(const AuxCardFacts &);
 } // namespace drivelink::gui

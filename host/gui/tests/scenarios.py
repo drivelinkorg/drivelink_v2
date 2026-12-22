@@ -67,21 +67,26 @@ AUTO_ASSIGN = [
     ['set', '72:0:1=%d' % (66 << 8), '38:0:14=%d' % (72 << 8)],
 ]
 
-# Aux controller updates: vdev's simulated aux on loop 0 at its 1 kHz. The
-# image is for the main's own version; the failed one is for another board.
+# The Aux page: two of vdev's simulated auxes on loop 0 at its 1 kHz, a servo
+# on the first (its pin, unit and timer are the simulated board's).
 AUX_LAYOUT = [
     ['add', '66', 'aux_bus', '0'],
     ['add', '72', 'left_aux', '0'],
-    ['set', '72:0:1=%d' % (66 << 8), '72:0:2=0', '72:0:4=500'],
-    ['save'],
+    ['add', '72', 'right_aux', '0'],
+    ['add', '38', 'steering', '0'],
+    ['set', '72:0:1=%d' % (66 << 8), '72:0:2=0', '72:0:4=500', '72:1:1=%d' % (66 << 8), '72:1:2=1',
+     '38:0:14=%d' % (72 << 8), '38:0:1=5', '38:0:15=0', '38:0:16=0'],
 ]
-# Screen, bytes of the image, and whether another host leaves an update unfinished.
+# Screen, bytes of the image and how another host leaves its update: held or
+# aborted (the aux then waits in its bootloader). The image is for the main's
+# own version; the failed one is for another board.
 AUX_UPDATES = {
-    'aux-controllers': ('aux-controllers', 0, False),
-    'aux-update': ('aux-update', 6000, False),
-    'aux-update-writing': ('aux-update-writing', 6000, False),
-    'aux-update-failed': ('aux-update-failed', 6000, False),
-    'aux-unfinished': ('aux-controllers', 6000, True),
+    'aux-controllers': ('aux-controllers', 0, None),
+    'aux-bootloader': ('aux-controllers', 6000, 'aborted'),
+    'aux-update': ('aux-update', 6000, None),
+    'aux-update-writing': ('aux-update-writing', 6000, None),
+    'aux-update-failed': ('aux-update-failed', 6000, None),
+    'aux-unfinished': ('aux-controllers', 6000, 'held'),
 }
 
 # H2f: imu.mock applies its staged calibration params at boot (items 64..85,
@@ -175,16 +180,18 @@ def reboot(cli, endpoint):
 
 def aux_update_image(cli, endpoint, path, scenario):
     """Set up the simulated aux and write the scenario's image; returns its screen."""
-    screen, size, unfinished = AUX_UPDATES[scenario]
-    for command in AUX_LAYOUT:
+    screen, size, left = AUX_UPDATES[scenario]
+    for command in (*AUX_LAYOUT, ['save']):
         cli_run(cli, endpoint, command)
     reboot(cli, endpoint)
     if size:
         version = Device(cli, endpoint)('info')['firmware_version'].split('-')[0].split('+')[0]
         other = {'board': SIM_I2C_BOARD} if scenario == 'aux-update-failed' else {}
         path.write_bytes(aux_image(size, version, **other))
-    if unfinished:
+    if left:
         cut_update([cli, '--endpoint', endpoint, '--json', 'aux-update', 'left_aux', str(path)], 40)
+    if left == 'aborted':
+        cli_run(cli, endpoint, ['aux-update-abort'])
     return screen
 
 
@@ -250,6 +257,10 @@ def render(gui, vdev, destination, scenario, cli=None):
             aux_path = Path(work) / 'left_aux_fw.bin'
             if scenario in AUX_UPDATES:
                 screen = aux_update_image(cli, endpoint, aux_path, scenario)
+            if scenario == 'aux-staged':
+                screen = 'aux-controllers'
+                for command in AUX_LAYOUT:
+                    cli_run(cli, endpoint, command)
             out = destination / scenario
             # Isolated recent devices; let loop run time arrive before capture.
             command = [gui, '--screen', screen, '--out', str(out),
@@ -354,7 +365,7 @@ def main():
     for scenario in (['connect', 'device'] if args.smoke else
                      ['connect', 'settings-offline', 'device', 'device-settings', 'settings', *LAYOUT, 'layout-auto-assign', *TUNE, *MONITOR, 'drawer', 'dialog', 'safe', 'fault', 'lost',
                       'rename', 'reset', 'unsaved', 'notice',
-                      'update', 'update-writing', 'update-confirmed', 'update-rolledback', *AUX_UPDATES]):
+                      'update', 'update-writing', 'update-confirmed', 'update-rolledback', *AUX_UPDATES, 'aux-staged']):
         if not args.only or scenario in args.only:
             render(args.gui, args.vdev, destination, scenario, cli)
 

@@ -247,7 +247,8 @@ The states each area must cover.
 | Live plots | subscription groups used (n of the limit), link budget %, packet loss (counter gap), paused, signal from a stalled loop |
 | Tune session | new and unsaved, saved to a file; per run: visible or hidden, colour, params snapshot, differs from the current params; export to CSV |
 | OTA | choose image, refused while armed, writing (progress, retries), verifying (SHA-256), rebooting, reconnecting, waiting to confirm, confirmed, rolled back, aborted or failed |
-| Aux update | no aux in the layout (no page), choose image, wrong image, another version (needs the checkbox), refused while armed, reaching the bootloader, erasing, writing, verifying, starting, done, done with another version (ARM blocked), aborted or failed (before or after the erase), unfinished from another host (continue or abort), being aborted |
+| Aux controller | no aux in either layout (no page), staged (no status, no update), no link, connecting, configuring, running, held in reset, in its bootloader, updating, no fresh sample, a refusal in words; board not chosen, chosen, reported by the aux |
+| Aux update | choose image, wrong image, another version (needs the checkbox), refused while armed, reaching the bootloader, erasing, writing, verifying, starting, done, done with another version (ARM blocked), aborted or failed (before or after the erase), unfinished from another host (continue or abort), being aborted |
 | Safe mode | banner on every screen; allowed: edit layout and params, factory reset, OTA, exit safe mode; ARM unavailable |
 | Agent (remote) | agent unreachable, agent version mismatch, connected but no device on the agent, client list |
 | Lease (remote) | nobody holds it, held by me, held by ROS (driving), held by another GUI, requesting, granted, revoked (and by whom), lost when I disconnect, param edit while another client drives (warning) |
@@ -268,8 +269,9 @@ The states each area must cover.
 - **Tune:** controller and gains; test signal and capture; runs and overlay;
   session file; plant identification.
 - **Monitor:** live plots, signal browser, manual command.
-- **Aux:** firmware updates of the aux controllers; shown only when the running
-  layout has one.
+- **Aux:** the aux controllers; per aux its live status, settings, board,
+  channels and firmware update; shown only when the running or the pending layout
+  has one.
 - **App settings:** from the bottom of the nav rail.
 
 The key flows are in the FigJam file, one section each: connect and load, arm

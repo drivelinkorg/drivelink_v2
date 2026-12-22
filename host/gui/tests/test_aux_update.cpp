@@ -1,9 +1,8 @@
 // Aux controller updates in the GUI: the pure dialog and card views, the
 // connection on vdev's simulated aux (bus.sim, link.aux), and the page and
 // dialog in the shell.
-#include "test_support.hpp"
+#include "aux_fixture.hpp"
 #include "aux_update_model.hpp"
-#include <drivelink/protocol/app_descriptor.hpp>
 #include <algorithm>
 #include <iterator>
 #include <memory>
@@ -11,74 +10,16 @@
 using namespace drivelink;
 using namespace drivelink::gui;
 using namespace drivelink::gui::test;
-namespace au=drivelink::protocol::aux_update;
 using State=AuxUpdateState;
 using Phase=AuxUpdateJob::Phase;
 
 namespace {
-constexpr uint8_t kSimMcu=1;           // what vdev's bus.sim aux answers (mod_bus/src/sim/bus_sim.cpp)
-constexpr uint16_t kSimSpiBoard=0xF010;
-constexpr uint8_t kBusSim=66,kLinkAux=72;
-constexpr int kUpdateMs=40000;         // Windows may tick vdev's loop at 64 Hz: about 1.2 KB/s
-
-// An image of `size` bytes with an app descriptor at its place.
-Bytes imageBytes(size_t size,const char *version,const char *name="sim_spi",uint8_t mcu=kSimMcu,uint16_t board=kSimSpiBoard,uint8_t seed=7) {
-    Bytes image(size);
-    for(size_t i=0;i<size;++i) {image[i]=uint8_t(i*seed+i/251);}
-    auto d=protocol::appDescriptorPlaceholder({mcu,board,0,version,name});
-    std::fill(d.begin()+48,d.begin()+88,uint8_t{0x5A}); // build ID and ELF SHA-256
-    std::copy(d.begin(),d.end(),image.begin()+512);
-    return image;
-}
+constexpr int kUpdateMs=40000; // Windows may tick vdev's loop at 64 Hz: about 1.2 KB/s
 std::shared_ptr<const AuxImage> describe(const Bytes &bytes) {return std::make_shared<const AuxImage>(describeAuxImage(bytes));}
-QString write(const QTemporaryDir &dir,const QString &name,const Bytes &bytes) {
-    const auto path=dir.filePath(name);QFile file(path);
-    if(!file.open(QIODevice::WriteOnly) || file.write(reinterpret_cast<const char *>(bytes.data()),qint64(bytes.size()))!=qint64(bytes.size())) {
-        qFatal("cannot write the test image");
-    }
-    return path;
-}
 QString stepState(const QVariantMap &view,int i) {return view["steps"].toList().value(i).toMap()["state"].toString();}
 QString describeJob(LocalConnection &c) {const auto v=c.auxUpdate();return v["phase"].toString()+": "+v["note"].toString()+" / "+c.lastError()["text"].toString();}
 QVariantMap unfinished(LocalConnection &c) {return c.auxControllers()["unfinished"].toMap();}
 
-// vdev with one aux on a bus.sim, both on a 1 kHz loop.
-struct AuxFixture : Fixture {
-    uint8_t link=0;
-    QString key;
-    std::string version;
-    AuxFixture() {
-        try {configure([&](Client &c) {
-            const auto bus=c.add(kBusSim,"aux_bus",0).instance;link=c.add(kLinkAux,"left_aux",0).instance;
-            setParams(c,{{{kLinkAux,link,1},uint32_t(kBusSim)<<8|bus},{{kLinkAux,link,2},0},{{kLinkAux,link,4},500}});setParams(c,{{{5,0,1},1000}});
-            version=c.info().firmware_version;version.resize(version.find_first_of("-+")==std::string::npos?version.size():version.find_first_of("-+"));
-        });} catch(const std::exception &e) {qWarning("aux layout: %s",e.what());throw;}
-        key=QStringLiteral("%1:%2").arg(kLinkAux).arg(link);
-    }
-    Bytes image(size_t size) const {return imageBytes(size,version.c_str());}
-    // Another host starts an update, writes a part of it and goes away.
-    void leaveUnfinished(const Bytes &bytes) {
-        Session s(endpoint.toStdString());Client c(s);c.info();
-        const auto image=describeAuxImage(bytes);const au::NodeRef node{kLinkAux,link};
-        // Refused until the link is up after the reboot.
-        c.auxUpdateBegin({node,uint32_t(bytes.size()),image.sha256,image.target});
-        AuxUpdateStatus status;
-        if(!waitFor([&]{status=c.auxUpdateStatus();return status.state==State::Receiving;})) {throw std::runtime_error("the aux did not take the update");}
-        // Enough for a whole message to the aux: it programs nothing before that.
-        for(uint32_t at=status.next_offset;at<3*status.chunk;at+=status.chunk) {
-            (void)c.auxUpdateWrite(at,std::span(bytes).subspan(at,status.chunk));
-        }
-        if(!waitFor([&]{return c.auxUpdateStatus().programmed>0;})) {throw std::runtime_error("the aux did not program the first bytes");}
-    }
-};
-// A connection with its own settings file.
-struct AuxClient {
-    QTemporaryDir dir;LocalConnection c;
-    AuxClient() {c.setSettingsPath(dir.filePath("gui.ini"));}
-};
-bool settled(LocalConnection &c) {
-    return waitFor([&]{return c.armEnabled() && c.auxUpdateStatus() && c.auxControllers()["updateBlocked"].toString().isEmpty();},20000);
-}
 // Connects and holds an update at 20 % of the image.
 bool startAndHold(AuxFixture &fixture,AuxClient &client) {
     auto &[dir,c]=client;
@@ -362,7 +303,7 @@ private slots:
             return true;
         };
         QVERIFY(click("navAuxControllers"));QVERIFY(waitFor([&]{return shownItem(window,"auxControllersPage")!=nullptr;}));
-        QVERIFY(waitFor([&]{return enabled("auxUpdateButton0");}));QVERIFY(!shownItem(window,"auxUnfinished"));
+        QVERIFY(waitFor([&]{return enabled("auxUpdateButton");}));QVERIFY(!shownItem(window,"auxUnfinished"));
         auto *dialog=window->property("auxUpdateDialog").value<QQuickItem *>();QVERIFY(dialog && !dialog->isVisible());
 
         QVERIFY(pickerBlocksArm(window,c,"auxImagePicker"));
@@ -412,9 +353,9 @@ private slots:
         window->setProperty("page",4);
         const auto enabled=[&](const char *name) {auto *item=shownItem(window,name);return item && item->isEnabled();};
         QVERIFY(waitFor([&]{return enabled("auxDiscardButton") && enabled("auxContinueButton");}));
-        QVERIFY(!enabled("auxUpdateButton0"));QTest::qWait(50);
+        QVERIFY(!enabled("auxUpdateButton"));QTest::qWait(50);
         QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(shownItem(window,"auxDiscardButton")));
-        QVERIFY(waitFor([&]{return !shownItem(window,"auxUnfinished") && enabled("auxUpdateButton0");}));
+        QVERIFY(waitFor([&]{return !shownItem(window,"auxUnfinished") && enabled("auxUpdateButton");}));
     }
 };
 QTEST_MAIN(AuxUpdateTests)

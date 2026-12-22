@@ -61,6 +61,7 @@ void LocalConnection::rebuildLayout(bool metadata) {
         // Keep the selection while it exists; else select the first loop.
         const auto keys=m_layoutTree.keys();
         if(!keys.isEmpty() && !keys.contains(m_selected)) {m_selected=keys.front();}
+        updateAuxSelection();
     }
     // The settings rows also follow the status flags (safe mode, pending reboot).
     if(metadata || armed!=m_paramsArmed || safeMode()!=m_paramsSafe || pendingReboot()!=m_paramsReboot) {
@@ -71,23 +72,28 @@ void LocalConnection::updateParams() {
     updateHardware();
     m_params.reset(ready()?m_snapshot:nullptr,parseNodeKey(m_selected),m_paramsArmed,m_edits,
                    m_changedParams.value(deviceId()),m_paramFilter,m_paramFilterText);
+    m_auxParams.reset(ready()?m_snapshot:nullptr,parseNodeKey(m_auxSelected),m_paramsArmed,m_edits,
+                      m_changedParams.value(deviceId()),0,{});
     m_systemParams.resetSystem(ready()?m_snapshot:nullptr,m_paramsArmed,m_edits,m_changedParams.value(deviceId()),
                                m_paramsSafe,m_paramsReboot);
+}
+void LocalConnection::dropHiddenEdits() {
+    // Kept refusals belong to the rows they were typed in; the settings card
+    // (system params, instance 0 of type 0) keeps its own.
+    const QStringList kept{QString::number(defs::kSystemTypeId)+":0:",m_selected+':',m_auxSelected+':'};
+    m_edits.removeIf([&](const QHash<QString,ParamEdit>::iterator it) {
+        return it->state!="sending" && std::ranges::none_of(kept,[&](const QString &node) {return it.key().startsWith(node);});
+    });
+}
+void LocalConnection::dropActionOutcomes() {
+    m_actionResults.removeIf([&](const auto &it) {return it.key()!=m_actionRunning;});
 }
 void LocalConnection::selectNode(const QString &key) {
     if(key==m_selected || !m_layoutTree.keys().contains(key)) {return;}
     m_selected=key;
     cancelHardwareAllocation();
-    // Kept refusals belong to the rows they were typed in; the settings card
-    // (system params, instance 0 of type 0) keeps its own.
-    const auto system=QString::number(defs::kSystemTypeId)+":0:";
-    for(auto it=m_edits.begin();it!=m_edits.end();) {
-        if(it->state!="sending" && !it.key().startsWith(system)) {it=m_edits.erase(it);} else {++it;}
-    }
-    // So do action outcomes; the one in flight keeps its row.
-    for(auto it=m_actionResults.begin();it!=m_actionResults.end();) {
-        if(it.key()!=m_actionRunning) {it=m_actionResults.erase(it);} else {++it;}
-    }
+    dropHiddenEdits();
+    dropActionOutcomes();
     updateParams();syncLive();emit changed();emit liveChanged();
 }
 void LocalConnection::setParamFilter(int filter,const QString &text) {
@@ -98,6 +104,47 @@ void LocalConnection::clearParamEdit(const QString &key) {
     if(const auto it=m_edits.find(key);it!=m_edits.end() && it->state!="sending") {
         m_edits.erase(it);updateParams();emit changed();
     }
+}
+
+std::pair<QVariantList,QVariantList> LocalConnection::targetRows(InstanceKey node,const QString &blocked) const {
+    QVariantList wiring,sources;
+    const auto &s=*m_snapshot;
+    const auto *c=configuredEntry(s,node);const auto *p=pendingEntry(s,node);
+    if(const auto t=s.types.find(node.first);t!=s.types.end()) {
+        for(const auto &[id,item]:t->second.items) {
+            const auto &d=item.descriptor;
+            const bool wire=isWiring(d),source=d.isSource();
+            if(d.kind!=ItemKind::Param || (!wire && !source)) {continue;}
+            const auto key=itemKey(node.first,node.second,id);
+            std::optional<uint32_t> now,staged;
+            if(c) {if(auto it=c->params.find(id);it!=c->params.end()) {now=valueBits(it->second);}}
+            if(p) {if(auto it=p->params.find(id);it!=p->params.end()) {staged=valueBits(it->second);}}
+            const auto text=[&](uint32_t v) {return source?sourceText(s,v):wiringText(s,v);};
+            // Show the wiring target selector or the source's value type.
+            QString chip=QString::fromStdString(d.ref);
+            if(source) {
+                const auto valueName=d.name+".value";
+                for(const auto &[sid,signal]:t->second.items) {
+                    if(signal.descriptor.kind==ItemKind::Signal && signal.descriptor.name==valueName) {
+                        static const char *names[]={"bool","u8","u16","u32","i32","f32","enum"};
+                        const auto vt=size_t(signal.descriptor.value_type);
+                        chip=vt<std::size(names)?names[vt]:QString();
+                    }
+                }
+            }
+            const auto shown=staged.value_or(now.value_or(0));
+            QVariantMap row{{"key",key},{"name",QString::fromStdString(d.name)},{"value",QVariant::fromValue(shown)},
+                            {"valueText",text(shown)},{"currentText",now?text(*now):QString()},
+                            {"isPending",!c || (staged && now && *staged!=*now)},{"unset",shown==0},
+                            {"chip",chip},
+                            {"blocked",!blocked.isEmpty()?blocked:!p?tr("Removed instances keep their wiring"):QString()}};
+            if(const auto e=m_edits.find(key);e!=m_edits.end()) {
+                row["editState"]=e->state;row["editNote"]=e->note;row["editText"]=e->text;
+            }
+            (source?sources:wiring)<<row;
+        }
+    }
+    return {wiring,sources};
 }
 
 QVariantMap LocalConnection::layout() const {
@@ -173,42 +220,8 @@ QVariantMap LocalConnection::layout() const {
     n["renameBlocked"]=!blocked.isEmpty()?blocked:pending=="remove"?tr("Removed instances keep their label"):QString();
     result["node"]=n;
     // Wiring and source rows of the selected instance.
-    QVariantList wiring,sources,members;
-    const auto *c=configured;const auto *p=pendingEntry(s,*node);
-    if(const auto t=s.types.find(node->first);t!=s.types.end()) {
-        for(const auto &[id,item]:t->second.items) {
-            const auto &d=item.descriptor;
-            const bool wire=isWiring(d),source=d.isSource();
-            if(d.kind!=ItemKind::Param || (!wire && !source)) {continue;}
-            const auto key=itemKey(node->first,node->second,id);
-            std::optional<uint32_t> now,staged;
-            if(c) {if(auto it=c->params.find(id);it!=c->params.end()) {now=valueBits(it->second);}}
-            if(p) {if(auto it=p->params.find(id);it!=p->params.end()) {staged=valueBits(it->second);}}
-            const auto text=[&](uint32_t v) {return source?sourceText(s,v):wiringText(s,v);};
-            // Show the wiring target selector or the source's value type.
-            QString chip=QString::fromStdString(d.ref);
-            if(source) {
-                const auto valueName=d.name+".value";
-                for(const auto &[sid,signal]:t->second.items) {
-                    if(signal.descriptor.kind==ItemKind::Signal && signal.descriptor.name==valueName) {
-                        static const char *names[]={"bool","u8","u16","u32","i32","f32","enum"};
-                        const auto vt=size_t(signal.descriptor.value_type);
-                        chip=vt<std::size(names)?names[vt]:QString();
-                    }
-                }
-            }
-            const auto shown=staged.value_or(now.value_or(0));
-            QVariantMap row{{"key",key},{"name",QString::fromStdString(d.name)},{"value",QVariant::fromValue(shown)},
-                            {"valueText",text(shown)},{"currentText",now?text(*now):QString()},
-                            {"isPending",!c || (staged && now && *staged!=*now)},{"unset",shown==0},
-                            {"chip",chip},
-                            {"blocked",!blocked.isEmpty()?blocked:!p?tr("Removed instances keep their wiring"):QString()}};
-            if(const auto e=m_edits.find(key);e!=m_edits.end()) {
-                row["editState"]=e->state;row["editNote"]=e->note;row["editText"]=e->text;
-            }
-            (source?sources:wiring)<<row;
-        }
-    }
+    const auto [wiring,sources]=targetRows(*node,blocked);
+    QVariantList members;
     if(isLoop) {
         for(const auto &[k,e]:s.pending) {
             if(k.first==defs::kLoopTypeId || e.instance.loop!=node->second) {continue;}

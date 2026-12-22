@@ -725,9 +725,9 @@ private slots:
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && c.snapshot()->status.has_value();}));
         c.selectNode("38:0");
         const auto hardware=[&]{return c.layout()["hardware"].toMap();};
-        QVERIFY(hardware()["blocked"].toString().contains("Declare"));
+        QVERIFY(hardware()["blocked"].toString().contains("board"));
         QCOMPARE(hardware()["auxLabel"].toString(),QString("node"));
-        c.declareAuxBoard(int(hwcaps::BoardId::Esp32s3AuxDevkitSpi));
+        c.declareAuxBoard("72:0",int(hwcaps::BoardId::Esp32s3AuxDevkitSpi));
         QVERIFY2(hardware()["blocked"].toString().isEmpty(),qPrintable(hardware()["blocked"].toString()));
         auto mismatch=*c.snapshot();mismatch.configured=mismatch.pending;
         constexpr auto code=defs::diag::codes::link_aux::kBoardMismatch;

@@ -108,7 +108,7 @@ HardwareEditor hardwareEditor(const PlanningCatalogue &catalogue, const DeviceSn
         }
     }
     out.board = remote ? declaredBoard(*out.aux, declarations) : *main;
-    if (!out.board) { out.blocked = tr("Declare the auxiliary board to use its pin and unit choices."); }
+    if (!out.board) { out.blocked = tr("Choose the aux's board to get its pin and unit choices."); }
     return out;
 }
 
