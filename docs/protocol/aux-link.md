@@ -2,7 +2,7 @@
 
 The aux link connects DriveLink to an auxiliary controller ("aux") on the same
 board. It is **board-internal**: the host never sees it, and it has its own
-version byte, independent of core v14, time v1 and diag v4. Peers with
+version byte, independent of core v15, time v1 and diag v4. Peers with
 different versions refuse each other. The implementation is the pure C++20
 library in
 [`protocol/include/drivelink/protocol/aux_link/`](../../protocol/include/drivelink/protocol/aux_link/),
@@ -608,6 +608,8 @@ master. Where the rules above leave a choice, it does this:
   `BootloaderHold` with the reason; ARM stays refused until an app
   answers HELLO. It sends HELLO again every second, so the app that a
   BOOT_APP, a window's end or a reflash starts is seen.
+- **Updates.** The node drives an [aux update](aux-update.md) from its loop, one
+  exchange per tick, and sends no CONFIGURE until the new app answers HELLO.
 - **Timeout.** The CONFIGURE timeout is the node's `timeout_ms`, or the floor
   of 3 loop periods + 5 ms + one cyclic and one mailbox exchange; a new value
   goes out by a new CONFIGURE, only while disarmed.

@@ -565,7 +565,8 @@ def plan_fw_h723(jobs, modes=config.H723_STARTUP_TESTS):
 
 def plan_aux_f411(jobs):
     """The F411 aux images: the SPI aux image (9c) and the IWDG hang image, then the I2C images at
-    400 and 100 kHz in their own folders (9d, aux_controller/D-20). Each folder also builds the aux
+    400 and 100 kHz in their own folders (9d, aux_controller/D-20) and the hang image with the I2C
+    bootloader (10b1). Each folder also builds the aux
     bootloader of its bus (boot_spi, boot_i2c; 10a, aux_controller/D-29), which the linker fails if it
     outgrows its region."""
     steps = plan_stm32(jobs, config.AUX_F411, 'DRIVELINK_F411_BENCH_STARTUP', config.F411_STARTUP_TESTS,
@@ -574,6 +575,8 @@ def plan_aux_f411(jobs):
         steps.extend(stm32_build_plan(jobs, config.AUX_F411, f'{config.AUX_F411}/{folder}',
                                       ('DRIVELINK_F411_BENCH_STARTUP=off', f'DRIVELINK_F411_LINK={link}'),
                                       f' ({link})'))
+    steps.extend(stm32_build_plan(jobs, config.AUX_F411, f'{config.AUX_F411}/{config.F411_I2C_HANG_BUILD_DIR}',
+                                  ('DRIVELINK_F411_BENCH_STARTUP=hang', 'DRIVELINK_F411_LINK=i2c'), ' (hang, i2c)'))
     return steps
 
 

@@ -1,4 +1,5 @@
 #include "format.hpp"
+#include "drivelink/aux_update.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include <algorithm>
 #include <sstream>
@@ -266,6 +267,22 @@ Json toJson(const OtaStatus &v)
             {"stage", v.stage},
             {"sha256", hex(v.sha256)},
             {"elf_sha256", hex(v.elf_sha256)}};
+}
+Json toJson(const AuxUpdateStatus &v)
+{
+    Json out{{"state", auxUpdateStateName(v.state)},
+             {"error", auxUpdateErrorName(v.error)},
+             {"error_detail", v.error_detail},
+             {"node", {{"type", v.node.type}, {"instance", v.node.instance}}},
+             {"size", v.size},
+             {"next_offset", v.next_offset},
+             {"programmed", v.programmed},
+             {"erase_done", v.erase_done},
+             {"erase_total", v.erase_total},
+             {"hold_reason", static_cast<uint8_t>(v.hold_reason)},
+             {"sha256", hex(v.sha256)}};
+    if (const auto problem = auxUpdateProblem(v); !problem.empty()) { out["problem"] = problem; }
+    return out;
 }
 Json toJson(const LoopOverruns &v)
 {

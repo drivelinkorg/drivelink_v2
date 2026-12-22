@@ -1,6 +1,6 @@
 """Phase 7 two-devkit aux bench, with the S3 or (M11) the H723 as main, and with the H723 the S3 or (aux_controller 9c)
 the F411 as aux, on SPI or (9d) I2C, (9d `pair`) the F411 and the S3 aux on one I2C bus, and (10a `boot`, `hold`) the
-F411's bootloader. See docs/bench.md before connecting outputs."""
+F411's bootloader and (10b1 `update`) its updates from the host. See docs/bench.md before connecting outputs."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +19,7 @@ import tomllib
 from aux_bus_bench import I2C, SPI, assignments, run as bare_board
 from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LINK_LOST, MOTOR,
                        PID, SERVO, wiring)
+from aux_update_smoke import AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE, cut_update, progress, resume_update
 from bench import (DEFAULT_INVENTORY_PATH, Device, capture, h723_pins, is_vdev, load_inventory, read_json,
                    run_json, stacks, wait_until, write_json)
 from bench.inventory import F411_I2C_NODES, S3_I2C_NODES, PortUnavailable
@@ -39,9 +40,10 @@ H723_SPI_HZ = 10_000_000
 H723_I2C_RATES = {400_000: 100, 100_000: 50}
 H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss', 'request-cut', 'watchdog',
                         'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair', 'closed-loop', 'motor',
-                        'boot', 'hold'})
-# The F411's bootloader (aux_controller 10a): the handoff on its app's boot line, and the hold link.aux reports.
-F411_CASES = frozenset({'boot', 'hold'})
+                        'boot', 'hold', 'update'})
+# The F411's bootloader (aux_controller 10a): the handoff on its app's boot line, and the hold link.aux reports;
+# (10b1) its updates from the host.
+F411_CASES = frozenset({'boot', 'hold', 'update'})
 # The aux's motor PWM and DIR and its encoder A/B (aux_controller/D-10, Phase 9b), wired to H723 pins declared in
 # `[boards.aux.motor_roles]`; the H723 never drives them. closed-loop and motor are refused until declared.
 H723_MOTOR_WIRING = (('motor_pwm', 'GPIO1 PWM'), ('motor_dir', 'GPIO2 DIR'),
@@ -95,7 +97,7 @@ PAIR_CLEAN_TAIL = 500
 PAIR_TAP_ROUNDS = 3
 CASES = ('bare', 'steady', 'closed-loop', 'hello', 'reset', 'reject', 'motor', 'servo', 'link-loss',
          'request-cut', 'watchdog', 'reversal', 'sda-held', 'sda-release', 'scl-held',
-         'i2c-abort', 'peer', 'pair', 'agent', 'ros', 'boot', 'hold')
+         'i2c-abort', 'peer', 'pair', 'agent', 'ros', 'boot', 'hold', 'update')
 I2C_ONLY = {'sda-held', 'sda-release', 'scl-held', 'i2c-abort', 'peer', 'pair'}
 # The line faults of a recovery case (pair runs the first two with both aux on the bus).
 BUS_CLEAR_CASES = ('sda-held', 'scl-held', 'sda-release')
@@ -140,6 +142,11 @@ def flash_image(args):
 def f411_i2c(args):
     """The F411 aux on I2C (aux_controller 9d)."""
     return aux_kind(args) == 'f411' and getattr(args, 'transport', None) == 'i2c'
+
+
+def with_peer(transport, case):
+    """The S3 aux shares the F411's I2C bus: `pair`, and `update` on I2C (the S3 must not notice it)."""
+    return case == 'pair' or (case, transport) == ('update', 'i2c')
 
 
 def absent_node(args):
@@ -440,7 +447,7 @@ def modules(transport, case):
     if case == 'closed-loop':
         return [(TRANSPORTS[transport][0], 'hil_bus'), (LINK, 'hil_node'), (AUX_PID, 'hil_closed')]
     result = [(TRANSPORTS[transport][0], 'hil_bus'), (LINK, 'hil_node'), (SERVO, 'hil_servo')]
-    if case == 'pair':
+    if with_peer(transport, case):
         # The S3 aux at its own address on the same bus, with its servo on its own unwired pin (aux_controller/D-22).
         return [*result, (LINK, 'hil_peer'), (SERVO, 'hil_peer_servo')]
     if transport == 'spi':
@@ -492,7 +499,7 @@ class Bench:
                                   disarm_mode=int(park_mode), park_position=0)
         if args.case == 'peer':
             config += self.assign('hil_absent', bus=bus, node_id=absent_node(args), timeout_ms=0)
-        if args.case == 'pair':
+        if with_peer(args.transport, args.case):
             config += self.assign('hil_peer', bus=bus, node_id=args.peer_node, timeout_ms=0)
             config += self.assign('hil_peer_servo', node=self.wire('hil_peer'), **AUX_LAYOUTS['esp32s3']['servo'],
                                   pwm_freq_hz=50, disarm_mode=int(park_mode), park_position=0)
@@ -535,7 +542,7 @@ class Bench:
                  *(self.ref('hil_node', i) for i in range(256, 269)),
                  *telemetry,
                  *(f'5:{self.loop}:{i}' for i in range(256, 260)))
-        if self.args.case == 'pair':
+        if with_peer(self.args.transport, self.args.case):
             self.cli('sub-config', 1, self.loop, max(1, self.rate // 20),
                      *(self.ref('hil_peer', i) for i in range(256, 269)))
 
@@ -764,6 +771,92 @@ class Bench:
         cleared = self.cycle()
         require(not self.active('hil_node', AUX_IN_BOOTLOADER), 'the app\'s HELLO must clear AuxInBootloader')
         self.report['hold'] = dict(held=state, cleared=cleared, records=records, events='events.ndjson')
+
+    def update(self):
+        """aux_controller 10b1 B1-B5: the host updates the F411 through the main. The host cut mid-transfer is resumed;
+        an NRST pulse mid-erase only starts the update over; one mid-transfer ends it, and a new update recovers the
+        aux. With --hung, only an update of a hung app."""
+        args = self.args
+        result = self.report['update'] = {}
+        node = '{}:{}'.format(*self.instances['hil_node'])
+        command = self.cli.argv('aux-update', node, args.image)
+        if args.hung:
+            wait_until(lambda: self.link()['state'] != CYCLIC, 'the hung app to lose its link', timeout=30)
+            result['hung'] = self.whole_update(node)
+            return
+        if args.refused_image:
+            before = self.cycle()
+            require(self.cli('aux-update', node, args.refused_image, code=5)['detail'] == AUX_UPDATE_IMAGE,
+                    'an image for another bus or clock must be refused')
+            require(self.cycle()['reset_count'] == before['reset_count'], 'a refused image must leave the app alone')
+        result['full'] = self.whole_update(node)
+
+        cut_update(command, 30)
+        status = self.cli('aux-update-status')
+        require(status['state'] == 'receiving', f'the update must hold for the host: {status}')
+        require(self.cli('arm', code=5)['detail'] == AUX_UPDATE_ACTIVE, 'ARM must be refused during an update')
+        result['cut'] = dict(status=status, resumed=resume_update(command, 30, timeout=180), link=self.cycle())
+
+        # Nothing was taken yet: the main starts the update over, and the same command finishes. The extra restart of
+        # the aux is the proof that NRST was pressed.
+        before = self.cycle()['reset_count']
+        code = self.press_nrst_during(command, 'the erase', lambda state, _: state == 'erasing')
+        status = self.cli('aux-update-status')
+        if code or status['state'] != 'done':
+            raise Pending(f'NRST came after the erase: {status}')
+        resets = self.cycle()['reset_count'] - before
+        if resets <= result['full']['resets']:
+            raise Pending('the aux restarted no more often than in a full update: NRST was not pressed in time')
+        result['reset_erasing'] = dict(status=status, resets=resets)
+
+        # It lost bytes the main no longer has: the update ends, and the aux holds in its bootloader.
+        code = self.press_nrst_during(command, 'the transfer', lambda state, percent: state == 'receiving' and percent >= 10)
+        if code == 0:
+            raise Pending('the update completed: NRST was not pressed in time')
+        status = self.cli('aux-update-status')
+        require((status['state'], status['error']) == ('error', 'link_lost'), f'unexpected end: {status}')
+        wait_until(lambda: self.active('hil_node', AUX_IN_BOOTLOADER), 'AuxInBootloader', timeout=30)
+        require(self.cli('arm', code=5)['detail'] == BLOCKS_ARM, 'ARM must be refused while the aux holds')
+        result['reset_receiving'] = dict(status=status, recovered=self.whole_update(node))
+
+    def press_nrst_during(self, command, what, when):
+        """Runs the update and asks for an NRST press once `when(state, percent)` holds; its exit code."""
+        checkpoint(f"Hold a finger on the F411's NRST button, for a press during {what}. The update starts on Enter; "
+                   'press and release NRST as soon as PRESS NRST NOW appears')
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            for state, percent in progress(process.stderr):
+                if when(state, percent):
+                    print('PRESS NRST NOW', flush=True)
+                    break
+            process.communicate(timeout=180)
+        finally:
+            process.kill()
+            process.wait()
+        return process.returncode
+
+    def whole_update(self, node):
+        """One update to the new app's cyclic link: its time and rate, the loop's timing and the main's stacks. The
+        S3 aux on the same bus loses nothing."""
+        peer = with_peer(self.args.transport, self.args.case)
+        peer_before = self.cycle(peer=True) if peer else None
+        resets = self.link()['reset_count']
+        loop_before = self.loop_stats()
+        done = self.cli('aux-update', node, self.args.image, timeout=180)
+        loop_after = self.loop_stats()
+        out = dict(status=done, bytes_per_s=round(done['size'] / (done['elapsed_ms'] / 1000)), link=self.cycle(),
+                   loop=dict(before=loop_before, after=loop_after),
+                   stacks=link_main_stacks(self.cli, [f'core_loop_{self.loop}']))
+        out['resets'] = out['link']['reset_count'] - resets
+        require(not self.active('hil_node', AUX_IN_BOOTLOADER), "the new app's HELLO must clear AuxInBootloader")
+        require(loop_before[1] == loop_after[1], f'overrun during the update: {loop_before} -> {loop_after}')
+        if peer:
+            after = out['peer'] = self.cycle(peer=True)
+            require((after['lost_cycles'], after['reset_count']) ==
+                    (peer_before['lost_cycles'], peer_before['reset_count']) and
+                    after['good_cycles'] > peer_before['good_cycles'],
+                    f'the S3 aux noticed the update: {peer_before} -> {after}')
+        return out
 
     def drive(self, refs, values, seconds):
         self.cli('cmd-config', 0, self.loop, *refs)
@@ -1208,7 +1301,7 @@ def verify_wiring(args, report):
                 pins += ', the 10 kohm pull-downs to GND on those four motor lines'
         if not f411 or args.transport == 'i2c':
             pins += ', the 2 kohm pull-ups on SDA and SCL to 3V3'
-        if args.case == 'pair':
+        if with_peer(getattr(args, 'transport', None), args.case):
             pins += ", the S3 aux's GPIO4 SDA and GPIO5 SCL on the same two lines"
         pins += ', and GND'
     checkpoint(f'With boards unpowered, confirm end-to-end continuity in both directions and '
@@ -1257,7 +1350,10 @@ def run(args, report):
         report['restored'] = True
         return
     verify_wiring(args, report)
-    if f411_i2c(args):
+    if args.hung:
+        checkpoint(f'Flash the F411 with the hang image: python tools/bench_fw.py f411 --image {flash_image(args)} '
+                   '--startup-test hang')
+    if f411_i2c(args) and not args.hung:
         check_f411_boot(args, report)
     if args.case in ('hello', 'reject'):
         checkpoint('Keep the active aux bus isolated until the capture is armed')
@@ -1277,7 +1373,7 @@ def run(args, report):
                       extra_refs, pending_refs) as info:
         bench = Bench(cli, args, report)
         bench.configure(info)
-        if args.case not in ('hello', 'reject'):
+        if args.case not in ('hello', 'reject') and not args.hung:
             report['aux'] = bench.cycle()
         report['initial_diagnostics'] = bench.diagnostics()
         action = {
@@ -1287,7 +1383,7 @@ def run(args, report):
             'watchdog': bench.arm_fault, 'reversal': bench.reversal, 'sda-held': bench.recovery,
             'sda-release': bench.recovery, 'scl-held': bench.recovery, 'i2c-abort': bench.recovery,
             'peer': bench.peer, 'pair': bench.pair, 'agent': bench.remote, 'ros': bench.remote,
-            'boot': bench.boot, 'hold': bench.hold,
+            'boot': bench.boot, 'hold': bench.hold, 'update': bench.update,
         }[args.case]
         if closed:
             with aux_console_capture(args) as aux_log:
@@ -1301,7 +1397,7 @@ def run(args, report):
             report['spi'] = dict(counters_before=bench.spi_counts(report['initial_diagnostics']),
                                  counters_after=bench.spi_counts(report['final_diagnostics']))
         report['aux_final'] = bench.link()
-        if args.case == 'hello':
+        if args.case == 'hello' or args.hung:
             report['aux'] = report['aux_final']
         if args.case != 'pair':  # pair samples both consoles itself
             report['aux_stats'] = (parse_console(aux_log.read_text(encoding='utf-8', errors='replace')) if closed
@@ -1343,11 +1439,11 @@ def h723_args(parser, args):
     if args.case in F411_CASES and args.aux_kind != 'f411':
         parser.error(f'{args.case} runs only with the F411 aux ([boards.aux] board)')
     args.aux_spec = args.aux_console = args.peer_spec = args.peer_node = None
-    if args.case == 'pair':
+    if with_peer(args.transport, args.case):
         if args.transport != 'i2c' or args.i2c_hz != 400_000:
-            parser.error('pair runs on --transport i2c at --i2c-hz 400000')
+            parser.error(f'{args.case} runs on --transport i2c at --i2c-hz 400000')
         if args.aux_kind != 'f411' or inventory.aux.peer_console is None:
-            parser.error('pair needs the F411 aux ([boards.aux] board) with the S3 beside it '
+            parser.error(f'{args.case} on I2C needs the F411 aux ([boards.aux] board) with the S3 beside it '
                          '([boards.aux] peer_console and peer_node)')
         args.peer_spec, args.peer_node = inventory.aux.peer_console, inventory.aux.peer_node
     if args.aux_kind == 'f411' and args.case not in (None, 'bare'):
@@ -1379,6 +1475,10 @@ def parse_args(argv=None):
     parser.add_argument('--node', type=lambda text: int(text, 0))
     parser.add_argument('--skip-malformed', action='store_true',
                         help='peer: leave out the malformed-reply part (deferred on the F411 to Phase 12, aux_controller/D-21)')
+    parser.add_argument('--image', type=Path, help="update: the aux image to install (the F411 build's app .bin)")
+    parser.add_argument('--refused-image', type=Path,
+                        help='update: an image for another bus or clock, refused before anything is erased')
+    parser.add_argument('--hung', action='store_true', help='update: start from an app that has stopped answering')
     parser.add_argument('--servo-mode', choices=('hold_park', 'stop_pwm'), default='hold_park')
     parser.add_argument('--motor-settings', type=Path)
     parser.add_argument('--baseline', type=Path, help='device-complete HELLO capture for reset or reject timing')
@@ -1430,6 +1530,10 @@ def parse_args(argv=None):
         parser.error('--transport is required')
     if args.case in I2C_ONLY and args.transport != 'i2c' or args.case in SPI_ONLY and args.transport != 'spi':
         parser.error('case and transport do not match')
+    if (args.case == 'update') != (args.image is not None):
+        parser.error('--case update and --image go together')
+    if (args.refused_image or args.hung) and args.case != 'update':
+        parser.error('--refused-image and --hung apply only to --case update')
     if args.skip_malformed and args.case != 'peer':
         parser.error('--skip-malformed applies only to --case peer')
     nodes = (0,) if args.transport == 'spi' else F411_I2C_NODES if f411_i2c(args) else S3_I2C_NODES
@@ -1495,7 +1599,7 @@ def main(argv=None):
             if args.case != 'bare':
                 report['aux_board']['wiring'] = {h723_pins.name(args.h723_pins[role]): aux.split()[0]
                                                  for role, aux in aux_wiring(args)[0]}
-            if args.case == 'pair':
+            if with_peer(args.transport, args.case):
                 report['aux_board']['peer'] = dict(node=args.peer_node, console=args.peer_spec.role)
     path = args.out / 'report.json'
     write_json(path, report)

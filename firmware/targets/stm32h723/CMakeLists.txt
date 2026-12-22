@@ -295,6 +295,7 @@ add_library(drivelink_h723_modules STATIC
     "${_components}/mod_bus/src/bus_i2c.cpp"
     "${_components}/mod_bus/src/i2c_register_client.cpp"
     "${_components}/mod_aux_link/src/engine.cpp"
+    "${_components}/mod_aux_link/src/update_driver.cpp"
     "${_components}/mod_aux_link/src/module.cpp"
     "${_components}/mod_aux_link/src/backends.cpp"
     "${_components}/mod_aux_link/src/aux_types.cpp"

@@ -118,13 +118,14 @@ elseif(DRIVELINK_F411_LINK STREQUAL "i2c_100khz")
 else()
     message(FATAL_ERROR "DRIVELINK_F411_LINK has an unsupported link")
 endif()
-if(NOT DRIVELINK_F411_BENCH_STARTUP STREQUAL "off" AND NOT DRIVELINK_F411_LINK STREQUAL "spi")
-    message(FATAL_ERROR "The ${DRIVELINK_F411_BENCH_STARTUP} image starts no link: build it with DRIVELINK_F411_LINK=spi")
-endif()
 # The name tools/bench_fw.py checks in the image's stamp: the bench startup
-# mode for the SPI images (as in 9a-9c), the link for the I2C ones.
+# mode for the SPI images (as in 9a-9c), the link for the I2C ones, and both
+# for a bench image with an I2C bootloader. The hang image starts no link; its
+# bus is its bootloader's.
 if(DRIVELINK_F411_LINK STREQUAL "spi")
     set(_f411_image_name "${DRIVELINK_F411_BENCH_STARTUP}")
+elseif(NOT DRIVELINK_F411_BENCH_STARTUP STREQUAL "off")
+    set(_f411_image_name "${DRIVELINK_F411_BENCH_STARTUP}-${DRIVELINK_F411_LINK}")
 else()
     set(_f411_image_name "${DRIVELINK_F411_LINK}")
 endif()

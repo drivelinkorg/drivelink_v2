@@ -91,6 +91,8 @@ over all of them.
   (generated).
 - [time.md](protocol/time.md): the time protocol.
 - [ota.md](protocol/ota.md): OTA.
+- [aux-update.md](protocol/aux-update.md): updates of an aux controller through
+  its main.
 - [imu.md](protocol/imu.md): IMU modules.
 - [aux-link.md](protocol/aux-link.md): the aux link protocol.
 - [agent.md](protocol/agent.md): the agent protocol.

@@ -39,6 +39,7 @@ Json toJson(const TestgenConfig &v);
 Json toJson(const TestgenStarted &v);
 Json toJson(const TestgenStatus &v);
 Json toJson(const OtaStatus &v);
+Json toJson(const AuxUpdateStatus &v);
 Json toJson(const LoopOverruns &v);
 Json toJson(const StatusFrame &v);
 Json toJson(const CaptureDone &v);

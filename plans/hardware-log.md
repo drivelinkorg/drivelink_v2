@@ -4,6 +4,11 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-22 | 10b1 B4/restore | H723 `COM10` + F411 `COM13` (`0a962a92` `hang-i2c`→`i2c`, S3 `COM5` `0x28`): `update --hung`, restore | pass (peer `0` lost, `0` overruns, config reverted). Evidence: `C:/hil/state/aux-10b1-bench-20261222/b4-i2c-hung/report.json` |
+| 2026-12-22 | 10b1 B2/B3/B5 I2C | H723 `COM10` + F411 `COM13` (`0a962a92` `i2c` 400k, S3 `COM5` `0x28` v4): `update` (`i2c_100khz` refused) | pass (full, cut/resume, NRST erase & xfer+recover, peer `0` lost). Evidence: `C:/hil/state/aux-10b1-bench-20261222/b2-i2c-update-nrst/report.json` |
+| 2026-12-22 | 10b1 B4 SPI | H723 `COM10` + F411 `COM13` (`0a962a92` `hang`→`spi`): hung-app recovery via `PD10` NRST window | pass (`6963 ms`, `0` overruns, min stack `1872 B`). Evidence: `C:/hil/state/aux-10b1-bench-20261222/b4-spi-hung-direct/report.json` |
+| 2026-12-22 | 10b1 B1/B3/B5 SPI | H723 `COM10` + F411 `COM13` (`0a962a92` `spi`): refused `i2c`, full, cut/resume, NRST erase & xfer+recover | pass (`6015 ms`, `0` overruns, `hold_reason=5` recovered). Evidence: `C:/hil/state/aux-10b1-bench-20261222/b{1,3}-spi-*/report.json` |
+| 2026-12-22 | 10b1 B0 flash | H723 `COM10` (`0a962a92` v15 DFU), F411 `COM13` (`0a962a92` `spi` DFU), S3 `COM5` (`0a962a92` `i2c` v4) | pass (`623ce819d21d19c8`, `18d44b66b9e7f80c`, S3 `i2c` v4). Evidence: `C:/hil/state/aux-10b1-bench-20261222/b{0,2}-*-flash.log` |
 | 2026-12-22 | 10a B5 restore | F411 `COM13` (`7f8a23af` `boot_i2c` + `i2c` 400k), H723 `COM10` (`03cf7841`, slot 1), `bench.local.toml` | pass (0x30/400k, H723 disarmed loops-only, inventory restored). Evidence: `C:/hil/state/aux-10a-bench-20261222/final-f411-state.log` |
 | 2026-12-22 | 10a B5 I2C | H723 `COM10` + F411 `COM13` (`7f8a23af` `boot_i2c`, `i2c` 400k & 100k, S3 `COM5` at 0x28): B1–B3, `steady`, `peer 0x30`, `steady` 100k | pass (7/7 cases). Evidence: `C:/hil/state/aux-10a-bench-20261222/b5-i2c*/` |
 | 2026-12-22 | 10a B4 SPI | H723 `COM10` + F411 `COM13` (`7f8a23af` `boot_spi` + `spi`): `steady`, `hello`, `reset` (`closed-loop` deferred) | pass (`hello` device-complete, `wave.json` pending). Evidence: `C:/hil/state/aux-10a-bench-20261222/b4-spi-*/report.json` |

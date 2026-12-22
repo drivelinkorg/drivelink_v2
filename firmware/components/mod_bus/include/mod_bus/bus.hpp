@@ -77,6 +77,9 @@ public:
     Bus &operator=(const Bus &) = delete;
 
     virtual Framing framing() const = 0;
+    /// The clock the bus is set to, in Hz; fixed from start on. An I2C aux's
+    /// image is built for one (aux_controller/D-20).
+    virtual uint32_t clockHz() const = 0;
 
 #ifndef ESP_PLATFORM
     /// Capability table for a synthetic aux on a native simulated bus.

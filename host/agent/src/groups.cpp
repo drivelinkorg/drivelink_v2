@@ -66,6 +66,8 @@ Route classify(uint8_t msg_type, uint8_t family, uint8_t op)
     case Family::Action: return Route::Exclusive;
     case Family::Ota:
         return op == static_cast<uint8_t>(defs::OtaOp::Status) ? Route::Forward : Route::Exclusive;
+    case Family::AuxUpdate:
+        return op == static_cast<uint8_t>(defs::AuxUpdateOp::Status) ? Route::Forward : Route::Exclusive;
     default: return Route::Forward; // describe, param (GET, SET, GET_PENDING), unknown families
     }
 }

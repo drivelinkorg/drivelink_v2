@@ -19,6 +19,7 @@ them. For changes to execution or lock ownership, see the
 | Pull high-rate telemetry or supply commands from a control loop | [Subscription buffers](include/drivelink/buffers.hpp), [managed commands](include/drivelink/command.hpp) |
 | Change the host link's rate, pins or transport with a trial, or confirm one | [Link workflow](include/drivelink/link.hpp) |
 | Prepare an image, update a device or reconcile an interrupted update | [OTA workflow](include/drivelink/ota.hpp) |
+| Update an aux controller's firmware through its main | [Aux updates](include/drivelink/aux_update.hpp) |
 | Map device time to host time | [Time](include/drivelink/time.hpp) |
 | Measure a step response and suggest gains | [Tuning](include/drivelink/tuning.hpp) |
 
@@ -234,6 +235,19 @@ See the [recovery contract](../../docs/protocol/ota.md).
   reboot.
 - After cancellation or uncertain cleanup, inspect STATUS before deciding
   whether to abort.
+
+## Aux updates
+
+See the [contract](../../docs/protocol/aux-update.md).
+
+- `auxUpdate` runs the whole update on a Client and blocks its caller until the
+  new app answers. `progress` is called with each STATUS and cancels by
+  returning false.
+- An error or a cancel aborts the update. The next one with the same image
+  goes on where it stopped.
+- Check `auxVersionMatches` before offering an image: an aux of another version
+  than the main's blocks ARM.
+- `auxUpdateProblem` puts an Error STATUS in words.
 
 ## Link settings
 

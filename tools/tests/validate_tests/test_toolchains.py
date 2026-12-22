@@ -202,7 +202,8 @@ class ArmToolchainTest(unittest.TestCase):
             steps = plans.plan_aux_f411('4')
         self.assertEqual([step.title for step in steps],
                          ['configure', 'build', 'configure (hang)', 'build (hang)',
-                          'configure (i2c)', 'build (i2c)', 'configure (i2c_100khz)', 'build (i2c_100khz)'])
+                          'configure (i2c)', 'build (i2c)', 'configure (i2c_100khz)', 'build (i2c_100khz)',
+                          'configure (hang, i2c)', 'build (hang, i2c)'])
         self.assertTrue(all(step.warning_free and step.env is env for step in steps))
         self.assertEqual(steps[0].argv[1:5], ['-S', config.AUX_F411, '-B', f'{config.AUX_F411}/build'])
         self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', steps[0].argv)
@@ -215,6 +216,9 @@ class ArmToolchainTest(unittest.TestCase):
             self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', steps[index].argv)
             self.assertIn(f'-DDRIVELINK_F411_LINK={link}', steps[index].argv)
             self.assertEqual(steps[index + 1].argv[2], f'{config.AUX_F411}/build/{folder}')
+        self.assertEqual(steps[8].argv[4], f'{config.AUX_F411}/build/startup-hang-i2c')
+        self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=hang', steps[8].argv)
+        self.assertIn('-DDRIVELINK_F411_LINK=i2c', steps[8].argv)
 
     def test_linux_requires_pinned_arm_toolchain(self):
         with mock.patch.object(config, 'WINDOWS', False), \

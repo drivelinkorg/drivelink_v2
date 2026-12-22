@@ -35,6 +35,7 @@ public:
     explicit ScriptedAux(Responder respond) : m_respond(std::move(respond)) { prepare(); }
 
     mod_bus::Framing framing() const override { return mod_bus::Framing::Spi; }
+    uint32_t clockHz() const override { return 10'000'000; }
     bool attach(uint8_t) override { return true; }
     void detach(uint8_t) override {}
     uint32_t exchangeTimeUs(size_t, size_t) const override { return 100; }

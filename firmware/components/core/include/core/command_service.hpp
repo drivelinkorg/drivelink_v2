@@ -39,6 +39,8 @@ private:
     void prepareDescriptors();
     Status ota(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
                drivelink::protocol::wire::Writer &w);
+    Status auxUpdate(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
+                     drivelink::protocol::wire::Writer &w);
     Status dispatch(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
                     drivelink::protocol::wire::Writer &w);
     Status capture(drivelink::protocol::core_wire::Header h, drivelink::protocol::wire::Reader &r,
@@ -56,7 +58,8 @@ private:
     std::array<Ref,kMaxBatchEntries> m_refs{};
     std::array<uint32_t,kMaxBatchEntries> m_values{};
     ActionOut m_action_out{};
-    std::array<uint8_t,drivelink::protocol::kOtaChunkBytes> m_ota_chunk{};
+    std::array<uint8_t,drivelink::protocol::kOtaChunkBytes> m_ota_chunk{}; ///< OTA and AuxUpdate WRITE
+    static_assert(drivelink::protocol::kOtaChunkBytes>=drivelink::protocol::aux_update::kChunkBytes);
     std::array<uint32_t,kCaptureReadBytes/4> m_capture_values{};
 };
 }

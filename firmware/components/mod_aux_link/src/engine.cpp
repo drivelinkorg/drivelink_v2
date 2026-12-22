@@ -269,6 +269,37 @@ void AuxLinkEngine::setArmed(bool armed)
     m_armed = armed;
 }
 
+// ---- Firmware update --------------------------------------------------------------
+
+void AuxLinkEngine::startUpdate(core::AuxUpdateJob &job, hw::ResetLine *reset, int64_t now_us)
+{
+    m_update.start(job, reset, now_us);
+    m_updating = true;
+    // The job reports the aux's hold from here on; the next session finds out again.
+    restartSession();
+}
+
+void AuxLinkEngine::serviceUpdate(int64_t now_us)
+{
+    m_update.tick(now_us, m_period_us);
+    if (!m_update.active()) {
+        m_updating = false;
+        restartSession();
+        return;
+    }
+    if (m_phase != Phase::Updating) {
+        return;
+    }
+    if (now_us - m_last_good_us > static_cast<int64_t>(m_effective_ms) * 1000) {
+        restartSession(); // the driver goes on in the next session
+    } else if (m_awaiting == 0U && !m_mailbox.sending()) {
+        const UpdateDriver::Request request = m_update.next(now_us);
+        if (request.id != 0U) {
+            sendRequest(request.id, request.body);
+        }
+    }
+}
+
 // ---- The tick -------------------------------------------------------------------
 
 void AuxLinkEngine::poll(int64_t now_us)
@@ -313,6 +344,9 @@ void AuxLinkEngine::poll(int64_t now_us)
         }
     }
 
+    if (m_updating) {
+        serviceUpdate(now_us);
+    }
     switch (m_phase) {
     case Phase::Hold:
         if (now_us - m_hold_until_us >= 0) {
@@ -525,7 +559,7 @@ bool AuxLinkEngine::auxRestarted(const link::CyclicState &state, link::Image ima
     (void)now_us;
     if (m_have_aux_session && state.session_id != m_aux_session) {
         // The aux rebooted.
-        m_aux_reset = true;
+        m_aux_reset = m_aux_reset || !m_updating; // an update restarts it on purpose
         m_reset_old = m_aux_session;
         m_reset_new = state.session_id;
         ++m_reset_count;
@@ -564,6 +598,11 @@ void AuxLinkEngine::handleState(const link::CyclicState &state, link::Image imag
         good();
         if ((m_prev.flags & link::command_flag::kNewSession) != 0U && m_prev.session == m_session) {
             // The aux has reset its mailbox streams: start the session.
+            if (m_updating) {
+                m_phase = Phase::Updating;
+                m_update.sessionStarted();
+                return;
+            }
             m_phase = Phase::Hello;
             sendRequest(link::msg::kHelloRequest, 0);
         }
@@ -657,7 +696,7 @@ void AuxLinkEngine::serviceSession(int64_t now_us)
                 // A request still being sent keeps going back on its own; one
                 // sent in full whose response never came goes out again.
                 if (!m_mailbox.sending()) {
-                    (void)m_mailbox.send(m_awaiting, m_request_buf.data(), m_request_len);
+                    (void)m_mailbox.send(m_awaiting, m_request.data(), m_request.size());
                 }
             }
         }
@@ -702,6 +741,10 @@ void AuxLinkEngine::handleMessage(int64_t now_us)
         m_awaiting = 0;
         m_attempts = 0;
         m_stall = 0;
+        if (m_updating) {
+            m_update.answered(request, {body, len}, now_us);
+            return;
+        }
         switch (request) {
         case link::msg::kHelloRequest:
             handleHello(body, len, now_us);
@@ -724,6 +767,10 @@ void AuxLinkEngine::handleMessage(int64_t now_us)
         link::Rejected rejected;
         if (link::decodeRejected(body, len, rejected) && rejected.request_id == request) {
             m_awaiting = 0;
+            if (m_updating) {
+                m_update.refused(request, false, static_cast<uint8_t>(rejected.reason), now_us);
+                return;
+            }
             refused({refusal::kRejected, static_cast<uint8_t>(rejected.reason), kWholeRequest}, now_us);
         }
         return;
@@ -732,6 +779,10 @@ void AuxLinkEngine::handleMessage(int64_t now_us)
         uint8_t unsupported = 0;
         if (link::decodeUnsupported(body, len, unsupported) && unsupported == request) {
             m_awaiting = 0;
+            if (m_updating) {
+                m_update.refused(request, true, 0, now_us);
+                return;
+            }
             refused({refusal::kUnsupported, unsupported, kWholeRequest}, now_us);
         }
     }
@@ -943,14 +994,13 @@ void AuxLinkEngine::sendConfigure()
     sendRequest(link::msg::kConfigureRequest, n);
 }
 
-void AuxLinkEngine::sendRequest(uint8_t id, size_t len)
+void AuxLinkEngine::sendRequest(uint8_t id, std::span<const uint8_t> body)
 {
-    // Its body is in m_request_buf, kept for a resend.
-    m_request_len = len;
+    m_request = body;
     m_awaiting = id;
     m_attempts = 1;
     m_stall = 0;
-    (void)m_mailbox.send(id, m_request_buf.data(), len);
+    (void)m_mailbox.send(id, body.data(), body.size());
 }
 
 void AuxLinkEngine::refused(const Refusal &refusal, int64_t now_us)
@@ -1042,6 +1092,9 @@ void AuxLinkEngine::countFrameError(link::FrameError error)
 
 LinkState AuxLinkEngine::state() const
 {
+    if (m_updating) {
+        return m_update.holdingReset() ? LinkState::HeldInReset : LinkState::Updating;
+    }
     switch (m_phase) {
     case Phase::NewSession:
     case Phase::Hold:

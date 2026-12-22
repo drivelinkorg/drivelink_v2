@@ -1,0 +1,170 @@
+"""End-to-end aux firmware update on drivelink-vdev (docs/protocol/aux-update.md).
+
+bus.sim's aux runs the F411's update code over RAM flash behind the real
+link.aux node. This adds a bus.sim and a link.aux on loop 0, then checks:
+
+- refusals: an image for the other bus, one for another board, another
+  version without --allow-version-mismatch, an instance without an aux;
+- a full update, after which the aux runs the new image and ARM works;
+- another version blocks ARM until a matching image is installed;
+- the CLI killed mid-update: the update holds and ARM stays refused; an abort
+  leaves the aux in its bootloader, and the same command goes on from there.
+
+The images are small: Windows may tick vdev's 1 kHz loop at 64 Hz, about
+1.2 KB/s. The native tests cover several sectors.
+
+vdev only. Requires a clean loops-only layout with idle groups and restores
+the original saved layout and settings on exit.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+
+from aux_smoke import BLOCKS_ARM, BUS_SIM, LINK, LINK_DOWN, diag_active, wiring
+from bench import Device, Vdev, is_vdev, preflight, preserve_layout, wait_until
+
+LINK_FW_VERSION = 262           # link.aux signal
+UNSUPPORTED, AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE = 9, 76, 79  # result details
+SIM_MCU, SIM_SPI_BOARD, SIM_I2C_BOARD = 1, 0xF010, 0xF011  # mod_bus/src/sim/bus_sim.cpp
+
+
+def aux_image(size, version, *, board=SIM_SPI_BOARD, name='sim_spi'):
+    """`size` bytes with an app descriptor (protocol/include/drivelink/protocol/app_descriptor.hpp) at 512."""
+    image = bytearray((i * 7 + i // 251) & 255 for i in range(size))
+    elf = hashlib.sha256(image[:64]).digest()
+    descriptor = (b'DLAPP\0\r\n' + struct.pack('<BBHI', 2, SIM_MCU, board, 0) + version.encode().ljust(32, b'\0')
+                  + elf[:8] + elf + name.encode().ljust(16, b'\0'))
+    image[512:512 + len(descriptor)] = descriptor
+    return bytes(image)
+
+
+def progress(lines):
+    """The CLI's progress lines as (state, percent)."""
+    for line in lines:
+        words = line.split()
+        if len(words) == 3 and words[0] == 'aux' and words[2].endswith('%'):
+            yield words[1], int(words[2][:-1])
+
+
+def cut_update(command, percent):
+    """Kill the CLI once it has sent `percent` of the image."""
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        reached = any(state == 'receiving' and sent >= percent for state, sent in progress(process.stderr))
+    finally:
+        process.kill()
+        process.communicate()
+    assert reached, 'the update ended before the CLI was killed'
+
+
+def resume_update(command, percent, timeout=60):
+    """Run the same command again; it must go on from at least `percent`. Returns its result."""
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    first = next(sent for state, sent in progress(result.stderr.splitlines()) if state == 'receiving')
+    assert first >= percent, ('it must go on, not start over', result.stderr)
+    data = json.loads(result.stdout)['data']
+    assert data['state'] == 'done', data
+    return data
+
+
+def run(cli_path, endpoint):
+    cli = Device(cli_path, endpoint)
+    info, snapshot = preflight(cli)
+    assert is_vdev(info), 'aux_update_smoke.py runs on vdev only (bus.sim)'
+    version = info['firmware_version'].split('-')[0].split('+')[0]
+    snapshot.temporary = [(BUS_SIM, 'update_bus'), (LINK, 'update_aux')]
+    with tempfile.TemporaryDirectory() as directory, preserve_layout(cli, info, snapshot):
+        def write(filename, *args, **kwargs):
+            path = Path(directory) / filename
+            path.write_bytes(aux_image(*args, **kwargs))
+            return path
+
+        bus, link = (cli('add', type_, label, 0)['instance'] for type_, label in snapshot.temporary)
+        cli('set', f'{LINK}:{link}:1={wiring(BUS_SIM, bus)}', f'{LINK}:{link}:2=0', f'{LINK}:{link}:4=500')
+        cli.reboot()
+        cli('cmd-config', 0, 0)  # ARM needs a command group; an empty one counts
+        cli('sub-config', 0, 0, 50, f'{LINK}:{link}:{LINK_FW_VERSION}')
+
+        def arms():
+            cli('arm')
+            cli('disarm')
+            if cli('status')['arm_state'] == 2:  # the command watchdog came first
+                cli('ack-fault')
+
+        def up():
+            wait_until(lambda: not diag_active(cli, LINK, LINK_DOWN, link), 'the link to come up')
+
+        def fw_version():
+            return cli('sub-stream', 0)['typed_values'][0]
+
+        up()
+        assert cli('aux-update-status')['state'] == 'idle'
+
+        def refused(node, path, code=5, detail=None):
+            envelope = cli('aux-update', node, path, code=code)
+            assert detail is None or envelope['detail'] == detail, envelope
+
+        refused('update_aux', write('other_bus.bin', 3000, version, board=SIM_I2C_BOARD, name='sim_i2c'),
+                detail=AUX_UPDATE_IMAGE)
+        refused('update_aux', write('old.bin', 3000, '9.8.7'), code=2)
+        refused('nobody', write('good.bin', 3000, version), code=2)
+        refused('update_bus', write('good.bin', 3000, version), detail=UNSUPPORTED)
+        assert cli('aux-update-status')['state'] == 'idle', 'a refused BEGIN starts nothing'
+        refused('update_aux', write('other_board.bin', 3000, version, board=SIM_I2C_BOARD))
+        status = cli('aux-update-status')
+        assert (status['state'], status['error'], status['error_detail']) == ('error', 'board', SIM_SPI_BOARD), status
+        up()
+        print('PASS refusals: bus, board, version, node; the aux still runs', flush=True)
+
+        done = cli('aux-update', f'{LINK}:{link}', write('new.bin', 6001, version))
+        assert done['state'] == 'done' and done['programmed'] == 6001, done
+        up()
+        arms()
+        print(f'PASS a full update: 6001 bytes in {done["elapsed_ms"]} ms, then ARM', flush=True)
+
+        old = write('old.bin', 3000, '9.8.7')
+        assert cli('aux-update', 'update_aux', old, '--allow-version-mismatch')['state'] == 'done'
+        wait_until(lambda: fw_version() == 0x090807, 'the other version to report')
+        assert cli('arm', code=5)['detail'] == BLOCKS_ARM
+        cli('aux-update', 'update_aux', write('good.bin', 3000, version))
+        up()
+        arms()
+        print('PASS another version blocks ARM until a matching image is installed', flush=True)
+
+        # The host goes away mid-update.
+        large = write('large.bin', 12_000, version)
+        command = cli.argv('aux-update', 'update_aux', large)
+        cut_update(command, 20)
+        status = cli('aux-update-status')
+        assert status['state'] == 'receiving' and status['programmed'] >= 2400, status
+        assert cli('arm', code=5)['detail'] == AUX_UPDATE_ACTIVE
+        refused('update_aux', write('good.bin', 3000, version), detail=AUX_UPDATE_ACTIVE)
+        cli('aux-update-abort')
+        wait_until(lambda: cli('aux-update-status')['state'] == 'idle', 'the abort')
+        assert cli('arm', code=5)['detail'] == BLOCKS_ARM, 'the aux waits in its bootloader'
+        resume_update(command, 20)
+        up()
+        arms()
+        print('PASS the CLI killed mid-update: ARM refused, abort holds the aux, the same command goes on', flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--cli', required=True)
+    ap.add_argument('--vdev', required=True, help='the drivelink-vdev binary, run with its own state')
+    args = ap.parse_args()
+    with Vdev(args.vdev) as vdev:
+        run(args.cli, vdev.endpoint)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (AssertionError, RuntimeError) as exc:
+        sys.exit(f'aux_update_smoke.py: {exc}')

@@ -149,6 +149,7 @@ Core::Core(const CoreConfig &config)
                 core_os::captureCapacity(m_config.capture_max_bytes)),
       m_testgen(m_table, std::span(m_loops.data(), m_config.max_loops), m_arm, m_capture),
       m_ota(*this),
+      m_aux_update(*this),
       m_checker(std::make_unique<drivelink::hwcaps::LayoutChecker>()),
       m_pending(m_registry, m_table, m_config, *m_checker)
 {
@@ -449,6 +450,7 @@ Status Core::boot(BootPlan plan)
         }
         createObject(record);
     }
+    m_aux_update.initialize();
 
     // Resolve source consumers before filling tick entries with their fixed
     // source indices. Loop callbacks remain gated throughout boot.

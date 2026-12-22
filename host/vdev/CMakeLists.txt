@@ -3,6 +3,11 @@ if(NOT TARGET drivelink_aux_common)
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../aux_controller/common aux_common)
 endif()
 include(${COMPONENTS}/native.cmake)
+# bus.sim's aux runs the F411's bootloader.
+if(NOT TARGET drivelink_aux_bootloader)
+    add_subdirectory(${COMPONENTS}/fw_update fw_update)
+    add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../aux_controller/bootloader aux_bootloader)
+endif()
 
 # Host tests use the same native firmware core and allocator wrappers as vdev.
 add_library(drivelink_native_core INTERFACE)

@@ -75,6 +75,7 @@ public:
     }
 
     Framing framing() const override { return Framing::Spi; }
+    uint32_t clockHz() const override { return m_clock_hz; }
     void tick(const core::TickContext &) override { recordDmaErrors(); }
 
     bool attach(uint8_t node) override

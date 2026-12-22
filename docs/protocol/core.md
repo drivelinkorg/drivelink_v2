@@ -1,4 +1,4 @@
-# Core protocol v14
+# Core protocol v15
 
 The core protocol carries every command, reply and stream between the host
 and a main controller, except diagnostics ([diag](diag.md), v4) and time
@@ -8,7 +8,7 @@ Firmware and host tools use the same core version together.
 ## Messages
 
 Commands use registry MSG_TYPE `core_command` (0x01); responses use
-`core_response` (0x41). All integers are little-endian. Version is 14.
+`core_response` (0x41). All integers are little-endian. Version is 15.
 
 - Request: `version u8 | seq u8 | family u8 | op u8 | body`.
 - Response: `version u8 | seq u8 | family u8 | op u8 | result u8 | detail u8 | body`.
@@ -16,7 +16,8 @@ Commands use registry MSG_TYPE `core_command` (0x01); responses use
   version.
 - Fixed bodies have exact lengths.
 - Rejected operations have no body, except OTA WRITE's documented OtaOffset
-  and OtaBackend error bodies ([OTA](ota.md)).
+  and OtaBackend error bodies ([OTA](ota.md)) and an aux update WRITE's
+  AuxUpdateOffset and AuxUpdateFull ([aux updates](aux-update.md#write)).
 - `Ok` and `PendingReboot` are accepted outcomes.
 - Result, detail, family and operation numbers come from `registry.yaml`'s
   `wire_enums`, exported by generated `registry.hpp`; never renumber them.
@@ -33,6 +34,7 @@ Commands use registry MSG_TYPE `core_command` (0x01); responses use
 | 7 Testgen | [Test generator](#test-generator-family-7) |
 | 8 Action | [Action](#action-family-8) |
 | 9 OTA | [OTA family, state machine and boot contract](ota.md) |
+| 10 AuxUpdate | [Aux updates](aux-update.md) |
 
 ### Encodings
 
@@ -942,6 +944,7 @@ ARM requires all of:
 - a running, valid layout with no failed instances;
 - no pending reboot, no link trial, no safe mode;
 - no OTA transaction and no unconfirmed OTA image ([OTA](ota.md#safety-recovery-and-host-behavior));
+- no active [aux update](aux-update.md);
 - no active `blocks_arm`/`disarms` code, no fault latch;
 - at least one currently configured command group. An empty group counts.
 
@@ -959,6 +962,7 @@ Repeated ARM while already Armed succeeds without extending watchdog grace.
 | a concurrent disarm/stop | Busy/DisarmRaced (42) |
 | a link trial | Busy/LinkTrialActive (59) |
 | an OTA transaction, or an unconfirmed image | Busy/OtaActive (47), Busy/OtaPendingConfirm (48) |
+| an active aux update | Busy/AuxUpdateActive (76) |
 
 A monitor that cannot start fails Core startup with Fault/MonitorUnavailable
 (44).

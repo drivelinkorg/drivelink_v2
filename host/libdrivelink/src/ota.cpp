@@ -1,9 +1,8 @@
 #include "drivelink/client.hpp"
 #include "drivelink/protocol/ota_image.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
+#include "image_file.hpp"
 #include <algorithm>
-#include <fstream>
-#include <filesystem>
 #include <thread>
 
 namespace drivelink {
@@ -44,14 +43,7 @@ Bytes writeBody(uint32_t offset,std::span<const uint8_t> bytes) {
 }
 }
 Bytes readOtaImage(const std::string &path) {
-    // CLI and GUI strings are UTF-8. Use native wide paths on Windows rather
-    // than interpreting those bytes through the process ANSI code page.
-    const std::u8string utf8(path.begin(), path.end());
-    std::ifstream f(std::filesystem::path(utf8),std::ios::binary|std::ios::ate);
-    if (!f) { throw Error(ErrorKind::Usage,"cannot open OTA image"); }
-    const auto size=f.tellg();if (size<=0 || size>UINT32_MAX) { throw Error(ErrorKind::Usage,"OTA image size is out of range"); }
-    Bytes bytes(static_cast<size_t>(size));f.seekg(0);
-    if (!f.read(reinterpret_cast<char *>(bytes.data()),size)) { throw Error(ErrorKind::Usage,"cannot read OTA image"); }
+    auto bytes=readImageFile(path,UINT32_MAX,"OTA image");
     p::AppDescriptor desc;
     if (!p::otaImageDescriptor(bytes,desc)) { throw Error(ErrorKind::Usage,"invalid DriveLink application image"); }
     return bytes;

@@ -201,8 +201,9 @@ The boot line ends with the bootloader's handoff:
 | `i2c_100khz` | 100 kHz | `build/i2c-100khz/` | `f411-i2c-100khz` |
 
 `bench_fw.py f411 --image` builds and flashes one. The normal `build/` refuses an I2C
-link, and the hang image ([Watchdog and bench mode](#watchdog-and-bench-mode)) is SPI
-only. The stamp beside the binary names the link, so `bench_fw.py` refuses to flash an
+link. The hang image ([Watchdog and bench mode](#watchdog-and-bench-mode)) starts no
+link; its `spi` and `i2c` builds differ in the bootloader. The stamp beside the binary
+names the link, so `bench_fw.py` refuses to flash an
 image other than the one asked for.
 
 On I2C (aux_controller/D-18, aux_controller/D-19; the driver's rules are in the
@@ -282,8 +283,8 @@ check out. `bench_fw.py f411` writes one for the app it flashes over ROM DFU
 - The link task feeds it on every wake once it runs. Until then, or when the link does
   not start, the console task feeds it every 250 ms. So a hung link task resets the
   board within that time, and every output returns to its reset state.
-- `DRIVELINK_F411_BENCH_STARTUP=hang`, built only in `build/startup-hang` (the normal
-  `build` refuses it), starts no link and stops feeding after three heartbeats so the
+- `DRIVELINK_F411_BENCH_STARTUP=hang`, built only in `build/startup-hang`, or
+  `build/startup-hang-i2c` with the I2C bootloader (the normal `build` refuses it), starts no link and stops feeding after three heartbeats so the
   bench sees the IWDG reset.
 - `bench_fw.py f411` stamps and checks the mode next to the binary
   (`drivelink_f411_app.bin.mode`).

@@ -103,12 +103,14 @@ set(TEST_SOURCES
     ${PROTOCOL_DIR}/test/test_aux_link_session.cpp
     ${PROTOCOL_DIR}/test/test_aux_link_transfer.cpp
     ${PROTOCOL_DIR}/test/test_aux_link_update.cpp
+    ${PROTOCOL_DIR}/test/test_aux_update_codec.cpp
     ${HWCAPS_DIR}/test/test_registry.cpp
     ${HWCAPS_DIR}/test/test_mcus.cpp
     ${HWCAPS_DIR}/test/test_checker.cpp
     ${HWCAPS_DIR}/test/test_boards.cpp
     tests/test_core_commands.cpp
     tests/test_core_ota.cpp
+    tests/test_core_aux_update.cpp
     tests/test_core_link.cpp
     tests/test_firmware_link.cpp
     tests/test_core_groups.cpp
@@ -150,6 +152,7 @@ set(TEST_SOURCES
     tests/test_diag_protocol.cpp
     tests/test_diag_table.cpp
     tests/test_aux_link_engine.cpp
+    tests/test_aux_update_driver.cpp
     tests/test_hardware_bus.cpp
     tests/test_i2c_register_client.cpp
     tests/fake_bus_master.cpp
@@ -181,6 +184,8 @@ set(TEST_SOURCES
 
 set(STM32_PLATFORM_DIR ${CMAKE_CURRENT_LIST_DIR}/../../platforms/stm32)
 add_subdirectory(${COMPONENTS_DIR}/fw_update ${CMAKE_CURRENT_BINARY_DIR}/fw_update)
+add_subdirectory(${AUX_DIR}/bootloader ${CMAKE_CURRENT_BINARY_DIR}/aux_bootloader)
+target_compile_options(drivelink_aux_bootloader PRIVATE -Werror)
 add_subdirectory(${STM32_PLATFORM_DIR}/boot ${CMAKE_CURRENT_BINARY_DIR}/stm32_boot)
 add_subdirectory(${STM32_PLATFORM_DIR}/nor ${CMAKE_CURRENT_BINARY_DIR}/stm32_nor)
 add_subdirectory(${STM32_PLATFORM_DIR}/usb ${CMAKE_CURRENT_BINARY_DIR}/stm32_usb)
@@ -206,7 +211,7 @@ target_link_libraries(native_tests PRIVATE
     drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock drivelink_module_catalog
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_i2c drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_i2c_sim drivelink_link drivelink_rtos_util
-    drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_iwdg_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_slave_buffers drivelink_stm32_usart_math
+    drivelink::aux_bootloader drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_iwdg_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_slave_buffers drivelink_stm32_usart_math
     drivelink_lfs_kv drivelink::fixture_common)
 
 target_include_directories(native_tests PRIVATE
@@ -217,6 +222,7 @@ target_include_directories(native_tests PRIVATE
     ${COMPONENTS_DIR}/diag/include
     ${COMPONENTS_DIR}/diag/priv_include
     ${STM32_PLATFORM_DIR}/flash/include
+    ${AUX_DIR}/test/native/tests
     tests)
 
 # The generated fixture headers, written at build time.

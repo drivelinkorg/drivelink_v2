@@ -27,6 +27,8 @@ public:
 
     mod_bus::Framing framing() const override { return static_cast<mod_bus::Framing>(m_bus.transport()); }
 
+    uint32_t clockHz() const override { return clock_hz; }
+
     bool attach(uint8_t node_id) override
     {
         if (m_nodes[node_id].attached) {
@@ -129,6 +131,7 @@ public:
 
     /// Test knobs.
     uint32_t exchange_us = 100;
+    uint32_t clock_hz = 400'000;
     size_t packed_tx_bytes = 0;
     size_t packed_rx_bytes = 0;
     unsigned valid_replies = 0;

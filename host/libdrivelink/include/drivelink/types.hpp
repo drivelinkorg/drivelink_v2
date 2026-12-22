@@ -1,4 +1,5 @@
 #pragma once
+#include "drivelink/protocol/aux_update_codec.hpp"
 #include "drivelink/protocol/diag_codec.hpp"
 #include "drivelink/hwcaps/gen/boards.hpp"
 #include "drivelink/protocol/defs.hpp"
@@ -324,6 +325,7 @@ struct OtaProgress
     uint32_t size = 0;
     uint32_t retries = 0;
 };
+using AuxUpdateStatus = protocol::aux_update::Status;
 struct LoopOverruns
 {
     uint8_t loop_id = 0;

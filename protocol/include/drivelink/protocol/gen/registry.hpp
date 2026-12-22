@@ -18,8 +18,8 @@ inline constexpr uint8_t kSystemTypeId = 0x00;
 inline constexpr uint8_t kLoopTypeId = 0x05;
 
 /// CRC-32 over all definitions (registry, diag codes, module types); see docs/protocol/definitions.md.
-inline constexpr uint32_t kDescriptorHash = 0xF0CAAE32;
-inline constexpr uint32_t kDescriptorCommonHash = 0xCC473F6B;
+inline constexpr uint32_t kDescriptorHash = 0xF4917724;
+inline constexpr uint32_t kDescriptorCommonHash = 0x8A4BA6C1;
 
 enum class Result : uint8_t {
     Ok = 0,
@@ -111,6 +111,10 @@ enum class Detail : uint8_t {
     FrequencyConflict = 73,
     TransportUnavailable = 74,
     WrongModel = 75,
+    AuxUpdateActive = 76,
+    AuxUpdateOffset = 77,
+    AuxUpdateFull = 78,
+    AuxUpdateImage = 79,
 };
 
 enum class ErrorCategory : uint8_t {
@@ -136,6 +140,7 @@ enum class Family : uint8_t {
     Testgen = 7,
     Action = 8,
     Ota = 9,
+    AuxUpdate = 10,
 };
 
 enum class SystemOp : uint8_t {
@@ -278,6 +283,39 @@ enum class OtaStage : uint8_t {
     Select = 6,
     Abort = 7,
     Confirm = 8,
+};
+
+enum class AuxUpdateOp : uint8_t {
+    Begin = 1,
+    Write = 2,
+    Finish = 3,
+    Abort = 4,
+    Status = 5,
+};
+
+enum class AuxUpdateState : uint8_t {
+    Idle = 0,
+    Entering = 1,
+    Erasing = 2,
+    Receiving = 3,
+    Verifying = 4,
+    Starting = 5,
+    Done = 6,
+    Error = 7,
+};
+
+enum class AuxUpdateError : uint8_t {
+    None = 0,
+    Unreachable = 1,
+    Unsupported = 2,
+    LinkVersion = 3,
+    Board = 4,
+    Refused = 5,
+    Hash = 6,
+    Image = 7,
+    Flash = 8,
+    LinkLost = 9,
+    StartFailed = 10,
 };
 
 enum class AgentOp : uint8_t {

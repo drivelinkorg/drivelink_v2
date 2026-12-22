@@ -13,6 +13,8 @@
 #include "core_os/periodic_task.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
 
+#include <algorithm>
+
 namespace core {
 
 namespace {
@@ -83,6 +85,10 @@ size_t estimateRam(const CoreConfig &config, std::span<const LayoutEntry> entrie
             const ModuleType *type = registry ? registry->find(e.type_id) : nullptr;
             const size_t module_bytes = type && type->ram_bytes != 0U ? type->ram_bytes : kModuleRamBytes;
             total += module_bytes + kAlloc;
+            const auto same_type = [&](const LayoutEntry &other) { return other.type_id == e.type_id; };
+            if (type != nullptr && std::ranges::none_of(entries.first(i), same_type)) {
+                total += type->shared_ram_bytes;
+            }
             for (const defs::ItemDesc &item : e.desc->items) {
                 total += (item.kind == defs::ItemKind::Input) ? Loop::inputBytes() : 0U;
             }

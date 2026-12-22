@@ -160,6 +160,40 @@ Status CommandService::ota(cw::Header h,wire::Reader &r,wire::Writer &w)
     default:return bad(Detail::Unsupported);
     }
 }
+Status CommandService::auxUpdate(cw::Header h, wire::Reader &r, wire::Writer &w)
+{
+    namespace au = drivelink::protocol::aux_update;
+    auto &update = m_core.auxUpdate();
+    if (h.op == static_cast<uint8_t>(defs::AuxUpdateOp::Begin)) {
+        au::Begin begin;
+        return au::readBegin(r, begin) ? update.begin(begin) : bad();
+    }
+    if (h.op == static_cast<uint8_t>(defs::AuxUpdateOp::Write)) {
+        const auto offset = r.readU32Le(); const auto n = r.readU16Le();
+        if (!r.ok() || !n || n > au::kChunkBytes || r.remaining() != n) { return bad(); }
+        if (w.remaining() < au::kWriteAckBytes) { return bad(Detail::BufferTooSmall); }
+        for (size_t i = 0; i < n; ++i) { m_ota_chunk[i] = r.readU8(); }
+        au::WriteAck ack;
+        const auto st = update.write(offset, {m_ota_chunk.data(), n}, ack);
+        if (st.ok() || st.detail == Detail::AuxUpdateOffset || st.detail == Detail::AuxUpdateFull) {
+            au::writeWriteAck(w, ack);
+        }
+        return st;
+    }
+    if (!r.done()) { return bad(); }
+    switch (static_cast<defs::AuxUpdateOp>(h.op)) {
+    case defs::AuxUpdateOp::Finish: return update.finish();
+    case defs::AuxUpdateOp::Abort: return update.abort();
+    case defs::AuxUpdateOp::Status: {
+        if (w.remaining() < au::kStatusBytes) { return bad(Detail::BufferTooSmall); }
+        auto status = update.progress();
+        status.chunk = std::min<uint16_t>(au::kChunkBytes, m_info.max_payload - 10U);
+        au::writeStatus(w, status);
+        return {};
+    }
+    default: return bad(Detail::Unsupported);
+    }
+}
 Status CommandService::testgen(cw::Header h, wire::Reader &r, wire::Writer &w)
 {
     auto &gen = m_core.testgen();
@@ -274,6 +308,7 @@ size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t
     const bool ota_family=parsed && h.family==static_cast<uint8_t>(defs::Family::Ota);
     const bool offset_body=ota_family &&
         h.op==static_cast<uint8_t>(defs::OtaOp::Write) && st.detail==Detail::OtaOffset;
+    const bool aux_body=st.detail==Detail::AuxUpdateOffset || st.detail==Detail::AuxUpdateFull;
     const bool ota_error=ota_family && st.detail==Detail::OtaBackend && body.remaining()>=6;
     if (ota_error) {
         const auto &ota=m_core.ota();
@@ -281,12 +316,13 @@ size_t CommandService::handle(std::span<const uint8_t> request,std::span<uint8_t
         body.appendI32Le(ota.lastError());
         body.appendU8(static_cast<uint8_t>(ota.stage()));
     }
-    return cw::kResponseHeader+((st.accepted() || offset_body || ota_error) ? body.size() : 0);
+    return cw::kResponseHeader+((st.accepted() || offset_body || aux_body || ota_error) ? body.size() : 0);
 }
 Status CommandService::dispatch(cw::Header h,wire::Reader &r,wire::Writer &w)
 {
     switch (static_cast<defs::Family>(h.family)) {
     case defs::Family::Ota:return ota(h,r,w);
+    case defs::Family::AuxUpdate:return auxUpdate(h,r,w);
     case defs::Family::System: {
         if (static_cast<defs::SystemOp>(h.op) == defs::SystemOp::SetName) {
             std::array<char, drivelink::protocol::kDeviceNameBytes + 1> name{};
