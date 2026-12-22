@@ -1696,8 +1696,7 @@ and S3 aux (`COM5`, powered at `0x28`); evidence in
     `cyclic_us < packed_us < 1000 µs`, `hello_us > 0`, and packed exchange fits within
     `effective_timeout_ms`.
 
-Deferred to [Phase 10b](aux_controller/implementation.md) (its Part 2; may be
-deferred again by its gate):
+Part 2 of [Phase 10b1](aux_controller/phase-10b1.md):
 
 - **Update over SPI and over I2C:** the host updates the F411 aux on each
   bus (`boot_spi` with the `spi` app, `boot_i2c` with the `i2c` app), then
@@ -1707,5 +1706,6 @@ deferred again by its gate):
   update recovers.
 - **Hung app:** the `hang` image updated through the 200 ms window (NRST,
   then ENTER_BOOTLOADER or UPDATE_BEGIN within it).
-- **Shared bus:** the S3 aux at 0x28 paused (`LinkDown`, ARM refused) and
-  resumed while the F411 at 0x30 updates on the same I2C bus.
+- **Shared bus:** the S3 aux at 0x28 stays cyclic while the F411 at 0x30
+  updates on the same I2C bus, and ARM is refused until the F411 is back
+  (aux_controller/D-37).

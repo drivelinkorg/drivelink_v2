@@ -30,10 +30,11 @@ only when the user says the fixture is on hand.
 
 ## Extra rules
 
-- The core version is bumped once, in Phase 10b, to the next number at that
+- The core version is bumped once, in Phase 10b1, to the next number at that
   time (v15 as of 2026-12-21); Phase 11 changes the same unreleased family
   without another bump.
-- Phase 10b's aux-update core family is a wire change: ask before it starts.
+- Phase 10b1's aux-update core family is a wire change, agreed on 2026-12-22
+  (D-35).
   Aux link v4 (Phase 10a) was agreed while planning 10a (D-27).
 
 ## Facts to check
@@ -60,14 +61,14 @@ table:
   builds from `firmware/components/`.
 - `ci:full` and one local Windows run for a phase that adds or changes a
   check or a toolchain: Phase 9a (`aux-f411` and the Arm toolchain) and
-  Phases 10a and 10b (the `aux-f411` build and `tools/version.py`; the
+  Phases 10a and 10b1 (the `aux-f411` build and `tools/version.py`; the
   core version).
 
 ## Bench
 
 - Phases 9a–9d, 10a and 11 need their bench checks before the PR is ready,
   run as Part 2 with `/bench-run` on the bench PC (D-9); Phase 12 needs its
-  fixture gate. Phase 10b's bench checks may be deferred.
+  fixture gate. Phase 10b1 runs its bench checks as Part 2.
 - The F411 bench main is the WeAct H723 with its M11 aux harness (D-5).
   The F411 is flashed over the ROM USB DFU with `bench_fw.py f411` (from
   9a) and reports on its USB CDC console.
