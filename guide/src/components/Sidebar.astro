@@ -1,0 +1,48 @@
+---
+// The switch between the Guide and the Handbook above the section's own sidebar
+// (handbook/D-43; src/routeData.ts picks the entries).
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+import { SECTIONS, sectionOf } from '../scripts/handbook';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const current = sectionOf(Astro.url.pathname, base);
+---
+
+<ul class="dl-sections" aria-label="Documentation sections">
+  {SECTIONS.map((section) => (
+    <li>
+      <a href={`${base}${section.path}`} aria-current={section.id === current.id ? 'true' : undefined}>{section.label}</a>
+    </li>
+  ))}
+</ul>
+<Default />
+
+<style>
+  .dl-sections {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+    margin: 0 0 1rem;
+    padding: 0.25rem;
+    list-style: none;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+  }
+  .dl-sections a {
+    display: block;
+    padding: 0.35rem 0.5rem;
+    border-radius: 0.3rem;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    text-align: center;
+    text-decoration: none;
+  }
+  .dl-sections a:hover {
+    color: var(--sl-color-white);
+  }
+  .dl-sections a[aria-current] {
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-accent-high);
+    font-weight: 600;
+  }
+</style>
