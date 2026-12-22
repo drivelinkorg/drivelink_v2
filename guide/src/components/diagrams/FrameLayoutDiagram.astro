@@ -1,0 +1,48 @@
+---
+/** The fields of one frame on the host link, and what each of its two checksums covers. */
+import DiagramCanvas from './DiagramCanvas.astro';
+---
+
+<figure class="dl-diagram not-content">
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 780 226"
+    fill="none"
+    role="img"
+    aria-labelledby="framelayout-title"
+    aria-describedby="framelayout-desc"
+  >
+    <title id="framelayout-title">One frame on the host link</title>
+    <desc id="framelayout-desc">Six fields in the order they are sent: a start mark of 3 bytes, the message type of 1 byte, the payload length of 2 bytes, a header check of 1 byte, the payload of 0 to 1024 bytes and a frame check of 2 bytes. The header check covers the type and the length. The frame check covers everything from the type to the end of the payload.</desc>
+    <DiagramCanvas prefix="framelayout" arrows={[]} width={780} height={226} />
+
+    <!-- Fields -->
+    <rect x="24" y="36" width="104" height="60" rx="9" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.4" />
+    <text x="76" y="62" text-anchor="middle" fill="var(--dg-text)" font-size="12" font-weight="700">Start mark</text>
+    <text x="76" y="80" text-anchor="middle" fill="var(--dg-slate-text)" font-size="11">3 bytes</text>
+    <rect x="134" y="36" width="84" height="60" rx="9" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.4" />
+    <text x="176" y="62" text-anchor="middle" fill="var(--dg-text)" font-size="12" font-weight="700">Type</text>
+    <text x="176" y="80" text-anchor="middle" fill="var(--dg-cyan-text)" font-size="11">1 byte</text>
+    <rect x="224" y="36" width="84" height="60" rx="9" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.4" />
+    <text x="266" y="62" text-anchor="middle" fill="var(--dg-text)" font-size="12" font-weight="700">Length</text>
+    <text x="266" y="80" text-anchor="middle" fill="var(--dg-cyan-text)" font-size="11">2 bytes</text>
+    <rect x="314" y="36" width="104" height="60" rx="9" fill="var(--dg-amber-bg)" stroke="var(--dg-amber-stroke)" stroke-width="1.4" />
+    <text x="366" y="62" text-anchor="middle" fill="var(--dg-text)" font-size="12" font-weight="700">Header check</text>
+    <text x="366" y="80" text-anchor="middle" fill="var(--dg-amber-text)" font-size="11">1 byte</text>
+    <rect x="424" y="36" width="220" height="60" rx="9" fill="var(--dg-emerald-bg)" stroke="var(--dg-emerald-stroke)" stroke-width="1.4" />
+    <text x="534" y="62" text-anchor="middle" fill="var(--dg-text)" font-size="12" font-weight="700">Payload</text>
+    <text x="534" y="80" text-anchor="middle" fill="var(--dg-emerald-text)" font-size="11">0 to 1024 bytes</text>
+    <rect x="650" y="36" width="106" height="60" rx="9" fill="var(--dg-violet-bg)" stroke="var(--dg-violet-stroke)" stroke-width="1.4" />
+    <text x="703" y="62" text-anchor="middle" fill="var(--dg-text)" font-size="12" font-weight="700">Frame check</text>
+    <text x="703" y="80" text-anchor="middle" fill="var(--dg-violet-text)" font-size="11">2 bytes</text>
+
+    <!-- What each check covers -->
+    <path d="M 134 108 L 134 118 L 308 118 L 308 108" stroke="var(--dg-amber-stroke)" stroke-width="1.8" />
+    <text x="221" y="137" text-anchor="middle" fill="var(--dg-amber-text)" font-size="11.5" font-weight="600">covered by the header check</text>
+    <path d="M 134 158 L 134 168 L 644 168 L 644 158" stroke="var(--dg-violet-stroke)" stroke-width="1.8" />
+    <text x="389" y="188" text-anchor="middle" fill="var(--dg-violet-text)" font-size="11.5" font-weight="600">covered by the frame check</text>
+  </svg>
+  <figcaption class="dl-diagram__caption">
+    <span><strong>One frame on the host link.</strong> The fields are sent from left to right. A frame adds 9 bytes to its payload.</span>
+  </figcaption>
+</figure>

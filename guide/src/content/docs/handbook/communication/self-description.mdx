@@ -1,0 +1,154 @@
+---
+title: Self-description
+description: How a host learns what a device can do, so that it can configure and show modules it has never heard of.
+kind: subsystem
+sources:
+  - docs/protocol/definitions.md
+  - protocol/defs
+  - protocol/include/drivelink/protocol/defs.hpp
+  - tools/gen
+  - firmware/components/core/src/command_service.cpp
+  - firmware/components/core/src/registry.cpp
+  - host/libdrivelink/src/model.cpp
+  - host/libdrivelink/src/planning.cpp
+---
+
+A device tells every host what it consists of: its module types, their settings and signals, and the meaning of its diagnostic codes. The host asks for this when it connects. A desktop app or a CLI can therefore configure a module type that was written after the tool was, without an update of the tool.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: From a definition file to a host
+  accDescr: Definition files are the input of a generator. It writes tables that are compiled into the firmware, a planning catalogue for the host and reference pages. A connected host asks the device for the tables. A host without a device uses the catalogue.
+  defs[Definition<br/>files] --> gen{{Generator}}
+  gen --> tables[Tables in<br/>the firmware]
+  gen --> plan[Planning<br/>catalogue]
+  gen --> pages[Reference<br/>pages]
+  tables -->|when connected| host[Host]
+  plan -->|without a device| host
+```
+
+Each module type has one definition file, and so have the device-wide settings, the loops and the diagnostic codes. A generator turns the files into everything else. A name, a limit or a default is written down once, so the firmware, the host and the reference pages can't disagree about it.
+
+## How it works
+
+### Connecting to an unknown device
+
+```mermaid
+sequenceDiagram
+  accTitle: A host reads a device
+  accDescr: The host asks who the device is and gets its versions, board, limits and the hash of its descriptions. It then reads the list of types, the items of each type and the diagnostic codes. With these it can understand the layout and the values, which it reads last.
+  participant H as Host
+  participant D as Device
+  H->>D: Who are you?
+  D-->>H: versions, board, largest payload, description hash
+  H->>D: Which types do you have?
+  D-->>H: names and numbers
+  loop for each type
+    H->>D: What is in it?
+    D-->>H: settings, signals, inputs, actions
+  end
+  H->>D: Which diagnostic codes?
+  D-->>H: names, severities, effects
+  Note over H,D: The host can now read everything else
+  H->>D: Which modules are in the layout?
+  D-->>H: instances and their loops
+  H->>D: What are their settings?
+  D-->>H: values
+```
+
+The first answer matters most. It carries the version of the core protocol, and the host stops there if it isn't its own. It also says how large a payload the device accepts, and the host sizes its requests by that.
+
+A list that doesn't fit in one reply comes in pages. Each page holds whole entries and says where the next one starts.
+
+### What a description contains
+
+Everything a module offers is an **item**. An item has a number that is unique within its type and is never used again for something else, even after the item is removed.
+
+```mermaid
+classDiagram
+  accTitle: The parts of a description
+  accDescr: A module type has a number, a name and the kinds of loop it may run in. It has many items. An item has a number, a name, a kind, a value type, a unit, limits, a default, flags and a description. An item with named values has a list of them. An action has arguments and results.
+  class Type {
+    number
+    name
+    kinds of loop
+  }
+  class Item {
+    number
+    name
+    kind
+    value type and unit
+    limits and default
+    flags
+    description
+  }
+  class NamedValue {
+    value
+    name
+  }
+  class Argument {
+    name
+    value type and unit
+  }
+  Type "1" --> "many" Item
+  Item "1" --> "0 or more" NamedValue
+  Item "1" --> "up to 8" Argument
+```
+
+The kind is one of setting, signal, input or action. The flags tell a host how to treat an item. Some examples:
+
+- it takes effect only after a reboot;
+- it can't change while the device is armed;
+- it is a pin number, so "not connected" is a possible value;
+- it belongs on the page where a controller is tuned.
+
+A setting that refers to another module also says which types it accepts. That is how a host can offer only encoders where an encoder is needed.
+
+An action takes up to four values and gives back up to four, which makes up to 8 arguments.
+
+### One address for every value
+
+The type number, the number of the instance and the item number together address any value on the device. All requests and subscriptions use this address. For example, "module type `actuator.pwm_dir`, instance 0, `duty_limit`" is 4 bytes on the wire.
+
+A value itself also takes 4 bytes, whatever its type. The names, units and types are sent once, at the start. After that, only addresses and values travel, and a live sample needs no names at all.
+
+### Recognising a set of descriptions
+
+The device also sends a **descriptor hash**: a checksum over the descriptions of all types it has. Two devices with the same hash have the same types with the same items.
+
+A host uses it in two places. When you apply changes to a device, it checks that the device still has the hash it had when it was read. And when a configuration was planned without a device, it checks that the device matches the catalogue the plan was made with.
+
+### What isn't described
+
+The device doesn't describe its hardware. It names its board, and sends a checksum of the board's pin table. The host has the same tables and looks the board up. With an unknown board or a different table, a host can still connect and operate the device, but it refuses to plan pins for it.
+
+The meaning of the requests isn't described either. It belongs to the protocol version, and both sides must know it beforehand.
+
+## Limits and failures
+
+| What happens | What follows |
+| --- | --- |
+| The protocol version differs | The host reports both versions and doesn't go on. |
+| A description contradicts itself, for example with two items of the same number | The host refuses to work with the device. |
+| An entry doesn't fit in a reply | The device refuses the request instead of cutting the text. |
+| The device restarts while it is read | The host reads it again. |
+
+## Platform differences
+
+A device lists only the types that its firmware can run on its board. An STM32H723 and an ESP32-S3 therefore have different descriptor hashes, even with the same release. The [platform comparison](/drivelink_v2/handbook/platforms/comparison/) lists the types of each.
+
+One description depends on the board: the defaults of the host link, such as its pins, are those of the board the firmware runs on.
+
+## Decisions
+
+- [multi_controller/D-11](/drivelink_v2/handbook/decisions/#multi_controller-D-11): a device lists only the types it can run.
+- [multi_controller/D-29](/drivelink_v2/handbook/decisions/#multi_controller-D-29): types are described, hardware is only named.
+- [multi_controller/D-173](/drivelink_v2/handbook/decisions/#multi_controller-D-173): the link defaults are the board's.
+
+## Related pages
+
+- [Modules and loops](/drivelink_v2/handbook/firmware/modules-and-loops/)
+- [Requests](/drivelink_v2/handbook/communication/core-operations/)
+- [Protocol reference](/drivelink_v2/handbook/communication/protocol-reference/)
