@@ -6,6 +6,7 @@ namespace drivelink::gui {
 
 void LocalConnection::updateHardware() {
     m_hardware.clear();
+    m_auxHardware.clear();
     const auto &catalogue = hardwareCatalogue();
     if (!ready() || !m_snapshot || !catalogue) { return; }
     // A proposal planned with a dropped declaration is stale. The caller
@@ -15,10 +16,16 @@ void LocalConnection::updateHardware() {
         m_hardwarePlanning = false;
         m_hardwareProposal.reset();
     }
-    const auto key = parseNodeKey(m_selected);
-    if (!key) { return; }
+    m_hardware = hardwareView(m_selected);
+    m_auxHardware = hardwareView(m_auxSelected);
+}
+
+QVariantMap LocalConnection::hardwareView(const QString &node) const {
+    const auto &catalogue = hardwareCatalogue();
+    const auto key = parseNodeKey(node);
+    if (!key) { return {}; }
     const auto editor = hardwareEditor(*catalogue, *m_snapshot, *key, m_auxDeclarations);
-    if (!editor.type || !editor.entry) { return; }
+    if (!editor.type || !editor.entry) { return {}; }
     QVariantMap rows;
     QVariantList fields;
     const auto *current = configuredEntry(*m_snapshot, *key);
@@ -38,20 +45,20 @@ void LocalConnection::updateHardware() {
             {"blocked", editor.known_mismatch ? editor.blocked : QString()}};
         fields << QVariantMap{{"key", item_key}, {"name", QString::fromStdString(item.name)}, {"value", pending_text}};
     }
-    m_hardware["rows"] = rows;
-    m_hardware["fields"] = fields;
-    m_hardware["blocked"] = editor.blocked;
+    QVariantMap view{{"rows", rows}, {"fields", fields}, {"blocked", editor.blocked}};
     if (editor.aux) {
-        m_hardware["boards"] = auxBoardChoices(*catalogue, *m_snapshot, *key);
-        const auto &label = editor.aux->instance.label;
-        m_hardware["auxLabel"] = QString::fromStdString(label);
-        const auto it = m_auxDeclarations.find(label);
-        m_hardware["declared"] = it == m_auxDeclarations.end() ? 0 : int(it->second);
+        view["boards"] = auxBoardChoices(*catalogue, *m_snapshot, *key);
+        const auto &instance = editor.aux->instance;
+        view["auxKey"] = nodeKey(instance.type, instance.instance);
+        view["auxLabel"] = QString::fromStdString(instance.label);
+        const auto it = m_auxDeclarations.find(instance.label);
+        view["declared"] = it == m_auxDeclarations.end() ? 0 : int(it->second);
     }
+    return view;
 }
 
-void LocalConnection::declareAuxBoard(int id) {
-    const auto key = parseNodeKey(m_selected);
+void LocalConnection::declareAuxBoard(const QString &node, int id) {
+    const auto key = parseNodeKey(node);
     const auto &catalogue = hardwareCatalogue();
     if (!key || !catalogue || !ready() || !m_snapshot) { return; }
     const auto editor = hardwareEditor(*catalogue, *m_snapshot, *key, m_auxDeclarations);

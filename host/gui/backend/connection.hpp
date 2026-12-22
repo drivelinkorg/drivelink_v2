@@ -7,6 +7,8 @@
 #include "models.hpp"
 #include "monitor_view.hpp"
 #include "ota_model.hpp"
+#include "aux_status_model.hpp"
+#include "aux_update_model.hpp"
 #include "remote_model.hpp"
 #include "tune_view.hpp"
 #include <drivelink/buffers.hpp>
@@ -63,6 +65,18 @@ class Connection : public QObject {
     // The firmware update dialog (empty when closed) and the Firmware card.
     Q_PROPERTY(QVariantMap ota READ ota NOTIFY changed)
     Q_PROPERTY(QVariantMap firmware READ firmware NOTIFY changed)
+    // The aux controller update dialog (auxUpdateView; empty when closed; also
+    // retryBlocked) and the Aux page's card (auxCardView).
+    Q_PROPERTY(QVariantMap auxUpdate READ auxUpdate NOTIFY changed)
+    Q_PROPERTY(QVariantMap auxControllers READ auxControllers NOTIFY changed)
+    // The Aux page's selected node, running or staged: {key, label, typeName,
+    // loopName, staged, pending, wiring[], channels (auxChannels), hardware
+    // (rows, boards, declared as in `layout`), blocked, paramBlocked}; its
+    // params (ParamTable, unfiltered); and its live status (auxStatusView and
+    // `note`, why there is none).
+    Q_PROPERTY(QVariantMap auxNode READ auxNode NOTIFY changed)
+    Q_PROPERTY(QAbstractItemModel* auxParams READ auxParams CONSTANT)
+    Q_PROPERTY(QVariantMap auxStatus READ auxStatus NOTIFY liveChanged)
     Q_PROPERTY(QAbstractItemModel* instances READ instances CONSTANT)
     Q_PROPERTY(QAbstractItemModel* loops READ loops CONSTANT)
     Q_PROPERTY(QAbstractItemModel* faults READ faults CONSTANT)
@@ -148,6 +162,9 @@ public:
     virtual int baud() const=0;
     virtual QString reason() const=0;
     virtual QString armBlockedReason() const=0;
+    // The Shell says while its firmware or aux image picker is open: nothing
+    // arms meanwhile (Esc goes to a native dialog, not to DISARM).
+    Q_INVOKABLE virtual void setImagePickerOpen(bool open)=0;
     virtual QVariantList armChecks() const=0;
     virtual QVariantMap lastError() const=0;
     virtual QVariantMap mismatch() const=0;
@@ -164,6 +181,11 @@ public:
     virtual QVariantList recentDevices() const=0;
     virtual QVariantMap ota() const=0;
     virtual QVariantMap firmware() const=0;
+    virtual QVariantMap auxUpdate() const=0;
+    virtual QVariantMap auxControllers() const=0;
+    virtual QVariantMap auxNode() const=0;
+    virtual QAbstractItemModel *auxParams()=0;
+    virtual QVariantMap auxStatus() const=0;
     virtual QAbstractItemModel *instances()=0;
     virtual QAbstractItemModel *loops()=0;
     virtual QAbstractItemModel *faults()=0;
@@ -216,8 +238,9 @@ public:
     // connection), or drop it unsent.
     Q_INVOKABLE virtual void applyLiveEdit(bool dontAskAgain)=0;
     Q_INVOKABLE virtual void cancelLiveEdit()=0;
-    // The page the shell shows (device, layout, tune, monitor): the Layout
-    // live group is set up only while Layout is shown.
+    // The page the shell shows (device, layout, tune, monitor,
+    // auxControllers): the live group is set up only while Layout or the Aux
+    // page is shown, for that page's selection.
     Q_INVOKABLE virtual void setPage(const QString &page)=0;
     // An action of the selected instance: arguments as text (one per
     // descriptor argument), a hex blob for blob-in actions. Refused locally
@@ -241,7 +264,10 @@ public:
     Q_INVOKABLE virtual void clearParamEdit(const QString &itemKey)=0;
     // Wiring or source targets for a param: {value, text, detail, enabled, reason}.
     Q_INVOKABLE virtual QVariantList layoutCandidates(const QString &itemKey) const=0;
-    Q_INVOKABLE virtual void declareAuxBoard(int id)=0;
+    // The board of the aux node with this key (0: none), for planning only.
+    Q_INVOKABLE virtual void declareAuxBoard(const QString &key,int id)=0;
+    // The Aux page's node; Layout's selection stays.
+    Q_INVOKABLE virtual void selectAux(const QString &key)=0;
     Q_INVOKABLE virtual void previewHardwareAllocation(const QStringList &fields)=0;
     Q_INVOKABLE virtual void cancelHardwareAllocation()=0;
     Q_INVOKABLE virtual void stageHardwareAllocation()=0;
@@ -287,6 +313,18 @@ public:
     Q_INVOKABLE virtual void confirmFirmware()=0;
     Q_INVOKABLE virtual void rollBackFirmware()=0;
     Q_INVOKABLE virtual void abortPreparedUpdate()=0;
+    // Aux controller update. inspectAuxImage takes the aux's row key and a path
+    // or file:// URL and returns auxImageView, or {ok: false, problem}; the
+    // image becomes the one startAuxUpdate writes to that aux. An unfinished
+    // update on the device goes on only with its own image.
+    Q_INVOKABLE virtual QVariantMap inspectAuxImage(const QString &key,const QString &fileOrUrl)=0;
+    Q_INVOKABLE virtual void startAuxUpdate(bool allowMismatch=false)=0;
+    Q_INVOKABLE virtual void abortAuxUpdate()=0;
+    Q_INVOKABLE virtual void closeAuxUpdate()=0;
+    // The ended update again, with the same image.
+    Q_INVOKABLE virtual void retryAuxUpdate()=0;
+    // ABORTs the unfinished update another host left on the device.
+    Q_INVOKABLE virtual void discardAuxUpdate()=0;
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
     // A custom panel's small UTF-8 text files (calibration files): a path or
     // a file:// URL, at most kPanelFileBytes. {ok, text} or {ok: false, error}.
@@ -340,6 +378,7 @@ public:
     int baud() const override {return m_baud;}
     QString reason() const override;
     QString armBlockedReason() const override;
+    void setImagePickerOpen(bool open) override {if(m_imagePickerOpen!=open) {m_imagePickerOpen=open;emit changed();}}
     QVariantList armChecks() const override;
     QVariantMap lastError() const override {return m_error;}
     QVariantMap mismatch() const override {return m_mismatch;}
@@ -356,6 +395,11 @@ public:
     QVariantList recentDevices() const override {return m_recent.list();}
     QVariantMap ota() const override;
     QVariantMap firmware() const override;
+    QVariantMap auxUpdate() const override;
+    QVariantMap auxControllers() const override;
+    QVariantMap auxNode() const override;
+    QAbstractItemModel *auxParams() override {return &m_auxParams;}
+    QVariantMap auxStatus() const override;
     QAbstractItemModel *instances() override {return &m_instances;}
     QAbstractItemModel *loops() override {return &m_loops;}
     QAbstractItemModel *faults() override {return &m_faults;}
@@ -417,7 +461,7 @@ public:
     QString actionRunning() const override {return m_actionRunning;}
     void runAction(const QString &itemKey,const QStringList &args,const QString &blobHex) override;
     QVariantMap checkAction(const QString &itemKey,const QStringList &args,const QString &blobHex) const override;
-    // The selected node's subscription group, when this GUI configured one (tests).
+    // The live group of the shown page's node, when this GUI configured one (tests).
     std::optional<uint8_t> liveSubscription() const {return m_live?std::optional<uint8_t>(m_live->id):std::nullopt;}
     // Where custom panels are looked up: <root>/<type name>/Panel.qml. The
     // default is the compiled-in DriveLink.Modules resources; tests point it
@@ -429,7 +473,8 @@ public:
     void setParamValue(const QString &itemKey,quint32 bits) override;
     void clearParamEdit(const QString &itemKey) override;
     QVariantList layoutCandidates(const QString &itemKey) const override;
-    void declareAuxBoard(int id) override;
+    void declareAuxBoard(const QString &key,int id) override;
+    void selectAux(const QString &key) override;
     void previewHardwareAllocation(const QStringList &fields) override;
     void cancelHardwareAllocation() override;
     void stageHardwareAllocation() override;
@@ -475,6 +520,15 @@ public:
     void confirmFirmware() override;
     void rollBackFirmware() override;
     void abortPreparedUpdate() override;
+    QVariantMap inspectAuxImage(const QString &key,const QString &fileOrUrl) override;
+    void startAuxUpdate(bool allowMismatch=false) override;
+    void abortAuxUpdate() override;
+    void closeAuxUpdate() override;
+    void retryAuxUpdate() override;
+    void discardAuxUpdate() override;
+    std::optional<AuxUpdateStatus> auxUpdateStatus() const {return m_auxStatus;}
+    // Tests and screenshots: hold an aux update once it has written `percent`.
+    void setAuxUpdatePauseAt(int percent) {m_auxPause->store(percent);}
     // Why an update cannot start now (empty when it can).
     QString updateBlocked() const;
     std::optional<OtaStatus> otaStatus() const {return m_otaStatus;}
@@ -559,6 +613,7 @@ private:
     uint64_t m_otaStatusSerial=0,m_otaStatusGeneration=0,m_otaRun=0,m_connectionSerial=0;
     uint64_t m_otaRebootSerial=0,m_otaRebootGeneration=0;
     bool m_otaStatusPending=false,m_otaStatusFailed=false;
+    bool m_imagePickerOpen=false;
     std::shared_ptr<std::atomic<bool>> m_otaCancel=std::make_shared<std::atomic<bool>>(false);
     std::shared_ptr<std::atomic<int>> m_otaPause=std::make_shared<std::atomic<int>>(-1);
     // Candidates this GUI uploaded, per device id, for confirmation with the
@@ -571,6 +626,44 @@ private:
     void otaStop(OtaJob::Phase phase,const QString &message);
     void otaInterrupted(const QString &why);
     QString firmwareActionBlocked() const;
+    // Why an operation that needs the device for itself is refused now, given
+    // the caller's common block (an update of either kind).
+    QString soleUseBlocked(const QString &common) const;
+    // Aux controller update (connection_aux_update.cpp).
+    std::optional<AuxUpdateJob> m_auxJob;
+    std::shared_ptr<const AuxImage> m_auxImage;
+    QString m_auxFile;
+    InstanceKey m_auxNode{};
+    // The device's last update, per connection and boot; none until it is read.
+    std::optional<AuxUpdateStatus> m_auxStatus;
+    uint64_t m_auxStatusSerial=0,m_auxStatusGeneration=0,m_auxRun=0;
+    bool m_auxStatusPending=false,m_auxStatusFailed=false;
+    // An ABORT was sent: STATUS stays active until the loop lets go.
+    QElapsedTimer m_auxAborting;
+    std::shared_ptr<std::atomic<bool>> m_auxCancel=std::make_shared<std::atomic<bool>>(false);
+    std::shared_ptr<std::atomic<int>> m_auxPause=std::make_shared<std::atomic<int>>(-1);
+    // The running aux nodes; with `staged`, every one the Aux page lists.
+    std::vector<InstanceKey> auxNodeKeys(bool staged=false) const;
+    // The Aux page's selected node (connection_aux_page.cpp).
+    QString m_auxSelected;
+    ParamTable m_auxParams;
+    QVariantMap m_auxHardware;
+    void updateAuxSelection();
+    void readAuxStatus();
+    void auxRefresh();
+    void pollAuxStatus();
+    void auxInterrupted(const QString &why);
+    void runAuxUpdate(AuxUpdateJob job);
+    bool auxJobActive() const {return m_auxJob && m_auxJob->active();}
+    // An active update this window doesn't run.
+    bool auxUnfinished() const;
+    // Why an active aux update, ours or not, blocks everything else.
+    QString auxHold() const;
+    QString auxActionBlocked() const;
+    // Why an update of `node` with this image can't start; no image: with any.
+    QString auxUpdateBlocked(InstanceKey node,const AuxImage *image) const;
+    // commonBlock() without the aux update.
+    QString deviceBusy() const;
     // Confirm and Roll back: reports why not and returns false when no
     // unconfirmed build may be chosen now; false without a report while an
     // update is active.
@@ -587,10 +680,18 @@ private:
     quint64 m_hardwareRequest=0;
     bool m_hardwarePlanning=false;
     void updateHardware();
+    // The planner's choices for one node: {rows, fields, blocked, boards, auxKey, auxLabel, declared}.
+    QVariantMap hardwareView(const QString &key) const;
     // Per item key: sending, applied, clamped, rejected, uncertain.
     QHash<QString,ParamEdit> m_edits;
     // Params this GUI changed since the last SAVE, per device id.
     QHash<QString,QSet<QString>> m_changedParams;
+    // Drops kept refusals of nodes neither page shows.
+    void dropHiddenEdits();
+    // Drops the action outcomes of a node or boot that is gone; the one in flight keeps its row.
+    void dropActionOutcomes();
+    // The wiring and source rows of a node ({wiring, sources}), locked by `blocked`.
+    std::pair<QVariantList,QVariantList> targetRows(InstanceKey node,const QString &blocked) const;
     void rebuildLayout(bool metadata);
     void updateParams();
     // The Param item a QML key names while the device is ready, with its ref; null otherwise.
@@ -607,7 +708,7 @@ private:
         m_changes.remove(id);m_changedParams.remove(id);m_stagedLines.remove(id);
         m_tuneLines.removeIf([&](QHash<QString,TuneLine>::iterator it) {return it.key().startsWith(id+"/");});
     }
-    // Live data of the selected node (connection_live.cpp): one GUI-owned
+    // Live data of the shown page's node (connection_live.cpp): one GUI-owned
     // subscription group, reconfigured or cleared as the selection changes;
     // one mutation at a time, the latest selection wins.
     struct LiveGroup {
@@ -734,6 +835,12 @@ private:
     void holdUntilStopped(bool quiet=false);
     void pollTuneRelease();
     void syncLive();
+    // The node the shown page reads live; empty on a page without one.
+    QString liveNode() const;
+    // The live group and its sample while they are this node's, else null.
+    std::pair<const LivePlan *,const LiveValues *> liveOf(const QString &key) const;
+    // Why this node has no live values now (empty when it has).
+    QString liveNoteOf(const QString &key,InstanceKey node) const;
     bool subsMutable() const;
     void pollLive();
     void resetLive();

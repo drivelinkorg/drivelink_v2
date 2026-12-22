@@ -1,7 +1,7 @@
 // Monitor's subscription groups on LocalConnection: one per plotted loop.
 //
 // They follow the loop-statistics and live-group rules: free slots only,
-// after command setup, the statistics groups and the Layout live group;
+// after command setup, the statistics groups and the live group;
 // intent is recorded before SUB_CONFIG so close reconciles an unanswered
 // mutation; a slot is reused or cleared only when LIST shows it still holds
 // exactly what this GUI configured; Busy/Withdrawn is retried twice (it
@@ -46,8 +46,9 @@ void LocalConnection::setPage(const QString &page) {
     // A slider still pressed when Monitor is left counts as released
     // (dead-man); latched values keep running (user decision 2026-11-18).
     m_command.releaseHeld();
-    // The Layout live group follows the page; Monitor re-reads the slots.
+    // The live group follows the page; Monitor re-reads the slots.
     if(page==QLatin1String("monitor")) {m_monitorListStale=true;}
+    if(page==QLatin1String("auxControllers")) {readAuxStatus();}
     syncLive();syncMonitor();
 }
 

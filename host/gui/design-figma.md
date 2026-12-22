@@ -35,8 +35,8 @@ return walk(sec);
 
 Frames are named `<phase> · <feature> · <state>`; the Disconnect frames are numbered (`01 · …`). On the screens pages, the 1920×1080 and Light copies sit in Checks.
 
-Not in Figma, by decision: the `loop.core` enum, the agent's device list and the
-Settings page are built in code only.
+Not in Figma, by decision: the `loop.core` enum, the agent's device list, the
+Settings page, and the Aux page and its update dialog are built in code only.
 
 ## When editing the file
 

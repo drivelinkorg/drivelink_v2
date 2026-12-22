@@ -254,7 +254,7 @@ phase; each sub-phase names its part.
 
 #### 10b — Aux updates from the host (core v15)
 
-Split on 2026-12-22 into 10b1 and 10b2 (D-34).
+Split on 2026-12-22 into 10b1 and 10b2 (D-34); 10b3 was added with D-41.
 
 #### 10b1 — Core v15, update driver, library and CLI
 
@@ -300,12 +300,14 @@ Split on 2026-12-22 into 10b1 and 10b2 (D-34).
 
 #### 10b2 — Aux updates in the GUI
 
-- **Scope:** an update dialog for an aux node in the GUI, over 10b1's library
-  calls: pick an image, see its version and target, progress, abort, resume,
-  and the errors with what to do next; the version-mismatch override; tests
-  against vdev.
+- **Scope:** a new "Aux controllers" page with only an update card (D-41),
+  and an update dialog over 10b1's library calls: pick an image, see its
+  version and target, progress, abort, resume, and the errors with what to do
+  next; the version-mismatch override; an update another host left (D-42);
+  tests against vdev.
 - **Depends on:** 10b1.
 - **Gate:** CI; the `gui-backend` and scenario tests on vdev. No bench part.
+- **Plan:** [phase-10b2.md](phase-10b2.md).
 - **Notes from earlier phases:**
   - From 10b1 (2026-12-22): `auxUpdate()` in `drivelink/aux_update.hpp` blocks
     its caller for the whole update, so it needs a service thread;
@@ -318,6 +320,24 @@ Split on 2026-12-22 into 10b1 and 10b2 (D-34).
     `kind`, and the CLI can start a recovery. The dialog must show one as a
     recovery and offer abort, not resume: a stopped one starts over. Starting
     one from the GUI would use `auxRecover()` and `isAuxBootloader()`.
+
+#### 10b3 — The GUI's Aux controllers page
+
+- **Scope:** the rest of the page 10b2 started (D-41), per aux node:
+  - status: link state, running version and build, MCU and board, lost cycles,
+    reply age and the last refusal, from a subscription held while the page is
+    shown;
+  - settings: the node's params with Layout's row component, staged and
+    reviewed as on Layout, which keeps showing them; the aux board choice moves
+    here from Layout, and staged auxes are listed for it (D-51);
+  - channels: the instances wired to the node, each linking to Layout.
+- **Depends on:** 10b2.
+- **Gate:** CI; the `gui-backend` and scenario tests on vdev. No bench part.
+- **Plan:** [phase-10b3.md](phase-10b3.md).
+- **Notes from earlier phases:**
+  - From 10b2 (2026-12-22): the GUI rules keep module-specific code in
+    `gui/modules/`, and the status part reads `link.aux` signals: agree the
+    rule change while planning.
 
 ### Phase 11 — ROM recovery
 

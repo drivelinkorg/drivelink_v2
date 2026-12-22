@@ -43,7 +43,8 @@ and importance ratings (1–10) of the agent workflow; rows merged before
 | 9d | F411 I2C2 slave, I2C images, two aux on one I2C bus ([plan](phase-9d.md)) | 9c | 8 | 7 | merged | [#334](https://github.com/drivelinkorg/drivelink_v2/pull/334) |
 | 10a | F411 aux bootloader, layout and aux link v4 update messages ([plan](phase-10a.md)) | 9d | 8 | 9 | merged | [#352](https://github.com/drivelinkorg/drivelink_v2/pull/352), [#338](https://github.com/drivelinkorg/drivelink_v2/pull/338) |
 | 10b1 | Aux updates from the host: core v15 family, in-loop update driver, library, CLI, vdev ([plan](phase-10b1.md)) | 10a | 8 | 9 | in progress | |
-| 10b2 | Aux updates in the GUI | 10b1 | 4 | 6 | planned | |
+| 10b2 | Aux updates in the GUI: update card and dialog on a new page ([plan](phase-10b2.md)) | 10b1 | 5 | 6 | in progress | |
+| 10b3 | The GUI's Aux controllers page: status, settings, channels ([plan](phase-10b3.md)) | 10b2 | 5 | 5 | in progress | |
 | 11 | ROM recovery ([plan](phase-11.md)) | 10b1 | 8 | 7 | in progress | |
 | 12 | Three-microcontroller HIL and powered closed-loop acceptance | 11, hil_automation:E | 7 | 8 | paused (no RP2350 fixture yet) | |
 | Promote | `aux_controller` → `main`, early, after Phase 8 | | | | merged | [#221](https://github.com/drivelinkorg/drivelink_v2/pull/221) |

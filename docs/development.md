@@ -1280,9 +1280,10 @@ from `main` share `pages`.
   `gui-quick`, `gui-gallery`, `gui-backend` (C++/Qt model and real-vdev
   lifecycle, arm, DISARM and ack, uncertain outcomes, and key, popup and scrim
   flows), `gui-monitor`, `gui-tune`, `gui-panels` (custom panels on vdev),
-  `gui-settings`, `gui-remote` (the remote rules on both OSes; on Linux also
-  through `drivelink-agent` and vdev) and `gui-screenshots` (Connect and Device
-  at both sizes and themes). Linux also checks an in-place Boot over the vdev PTY.
+  `gui-settings`, `gui-aux-page` and `gui-aux-update` (on vdev's simulated
+  aux), `gui-remote` (the remote rules on both OSes; on Linux also through
+  `drivelink-agent` and vdev) and `gui-screenshots` (Connect and Device at both
+  sizes and themes). Linux also checks an in-place Boot over the vdev PTY.
 - **Run them alone:** `ctest --preset windows-mingw -R '^gui-'` (or `linux`) from
   `host/superbuild`. The full scenario render, which can repeat the backend tests
   and writes four dimension-checked PNGs per scenario, is in

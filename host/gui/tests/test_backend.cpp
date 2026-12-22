@@ -725,9 +725,9 @@ private slots:
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && c.snapshot()->status.has_value();}));
         c.selectNode("38:0");
         const auto hardware=[&]{return c.layout()["hardware"].toMap();};
-        QVERIFY(hardware()["blocked"].toString().contains("Declare"));
+        QVERIFY(hardware()["blocked"].toString().contains("board"));
         QCOMPARE(hardware()["auxLabel"].toString(),QString("node"));
-        c.declareAuxBoard(int(hwcaps::BoardId::Esp32s3AuxDevkitSpi));
+        c.declareAuxBoard("72:0",int(hwcaps::BoardId::Esp32s3AuxDevkitSpi));
         QVERIFY2(hardware()["blocked"].toString().isEmpty(),qPrintable(hardware()["blocked"].toString()));
         auto mismatch=*c.snapshot();mismatch.configured=mismatch.pending;
         constexpr auto code=defs::diag::codes::link_aux::kBoardMismatch;
@@ -1447,8 +1447,8 @@ private slots:
         c.inspectImage(writeImage(dir,"big.bin",31,"3.0.0",256*1024));c.setOtaPauseAt(40);c.startUpdate(true);
         QVERIFY2(waitFor([&]{return c.ota()["phase"]=="writing" && c.ota()["percent"].toInt()>=40;},15000),qPrintable(otaText(c)));
         QVERIFY(c.ota()["active"].toBool());QVERIFY(!c.reason().startsWith("Firmware update"));
-        const auto disarms=fixture.stats();c.disarm();
-        QVERIFY(waitFor([&]{return fixture.stats()!=disarms;}));     // fast DISARM bypasses the busy service queue
+        const auto disarms=fixture.disarms();c.disarm();
+        QVERIFY(waitFor([&]{return fixture.disarms()>disarms;}));    // fast DISARM bypasses the busy service queue
         // Exercise the interval when the post-abort STATUS read is still in flight.
         fixture.command("slow 400");
         c.abortUpdate();QVERIFY(!c.ota()["canAbort"].toBool());
@@ -1665,6 +1665,7 @@ private slots:
         QVERIFY(waitFor([&]{return connection.armEnabled() && connection.firmware()["known"].toBool();}));
         auto *card=window->findChild<QQuickItem *>("chooseImageButton");QVERIFY(card);QVERIFY(card->isEnabled());
         auto *dialog=window->property("otaDialog").value<QQuickItem *>();QVERIFY(dialog);QVERIFY(!dialog->isVisible());
+        QVERIFY(pickerBlocksArm(window,connection,"imagePicker"));
         dialog->setProperty("choice",connection.inspectImage(writeImage(dir,"s.bin",51,"5.0.0")));
         QVERIFY(waitFor([&]{return dialog->isVisible() && window->property("modalOpen").toBool();}));
         auto *scrim=window->findChild<QQuickItem *>("pageScrim");auto *bar=window->findChild<QQuickItem *>("statusBar");
@@ -1685,10 +1686,11 @@ private slots:
             QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,item->mapToScene({item->width()/2,item->height()/2}).toPoint());
             return true;
         };
-        QVERIFY(click("otaInstall"));
-        QVERIFY(waitFor([&]{return connection.ota()["active"].toBool();}));
-        const auto before=fixture.stats();
-        QVERIFY(click("disarmButton"));QVERIFY(waitFor([&]{return fixture.stats()!=before;}));
+        connection.setOtaPauseAt(20);QVERIFY(click("otaInstall")); // held, so the link is up for the DISARM
+        QVERIFY(waitFor([&]{return connection.ota()["percent"].toInt()>=20;}));
+        const auto before=fixture.disarms();
+        QVERIFY(click("disarmButton"));QVERIFY(waitFor([&]{return fixture.disarms()>before;}));
+        connection.setOtaPauseAt(-1);
         QVERIFY2(waitFor([&]{return connection.ota()["phase"]=="confirmed";},30000),qPrintable(otaText(connection)));
         QVERIFY(dialog->isVisible());
         // The reboot notice waits for the dialog, then shows.

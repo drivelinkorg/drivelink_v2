@@ -17,8 +17,8 @@ and [design.md](design.md) for the design rules.
 
 - Keep DISARM reachable: no Qt modal popups (they block the status bar).
 - The only native dialogs are:
-  - the firmware image picker: non-modal, offered only while disarmed, and
-    nothing arms while it is open;
+  - the firmware and aux image pickers: non-modal, offered only while
+    disarmed, and nothing arms while one is open;
   - Tune's session and CSV file dialogs: non-modal, allowed while armed (user
     decision 2026-11-18);
   - a custom panel's own file dialogs, under the same rules as Tune's.
@@ -74,7 +74,7 @@ and [design.md](design.md) for the design rules.
 
 ## Subscription groups
 
-These hold for the loop-statistics subscriptions, the Layout live group and
+These hold for the loop-statistics subscriptions, the live group and
 Monitor's groups (one per plotted loop):
 
 - They use free slots only, after command setup: live and Monitor after loop
@@ -83,7 +83,8 @@ Monitor's groups (one per plotted loop):
   exact owned LIST match. A successful configure drops every other record for
   that slot. A SUB_CONFIG that lands on a newer boot releases its slot or
   records it under that boot.
-- The Layout live group exists only while Layout is shown.
+- The live group belongs to the selected node of the page that is shown: Layout
+  or the Aux page. On any other page it doesn't exist.
 - Monitor refuses an add without a free slot or over 100 % of the link, and
   caps a group at 1 kHz (the firmware drains each group once per 1 ms).
 
@@ -131,11 +132,27 @@ For changes to Tune, follow the README's contracts for [runs](README.md#tune),
 - An active update blocks ARM and configuration actions; an unknown or Ready
   OTA state blocks reboots.
 
+## Aux updates
+
+- The library runs the update (`drivelink/aux_update.hpp`). The GUI never
+  continues or aborts an update it didn't start without the user, and continues
+  one only with its own image (size and SHA-256).
+- An active update, whoever runs it, blocks ARM, configuration actions, reboots
+  and OTA.
+- Esc never aborts a running update. Disconnect and quit warn, then abort it
+  before the link closes.
+- Aux nodes are the types with a bus attachment in the planning catalogue,
+  never a type name.
+- The Aux page's settings and board go through Layout's operations and locks. A
+  board the aux reports is only offered, never declared by itself.
+
 ## Custom panels
 
 - Module-specific GUI code exists only in `gui/modules/<type name>/`, loaded by
   the device's type name. Its logic is typed C++ with QtTest tests, registered
-  through `registerModulePanels()`.
+  through `registerModulePanels()`. The one exception (user decision 2026-12-22)
+  is `backend/aux_status_model.*`, which reads `link.aux`'s signals by their
+  generated IDs for the Aux page.
 - A panel uses the generic backend surface (live rows, actions by key sent
   once, action results, bounded text files) and adds no backend, wire or
   safety rule.
