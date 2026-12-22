@@ -254,6 +254,12 @@ these READMEs, or rebases on it.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
+- From E6a: `python tools/agent_docs.py compare origin/main <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
+- From E6a: the firmware READMEs link the headings `## Layout` of
+  `firmware/platforms/stm32/README.md`; keep that anchor.
 
 ---
 
@@ -269,6 +275,16 @@ carries the rule.
 **Depends on:** E2.
 
 **Gate:** `docs`, `gen`.
+
+**Notes from earlier phases:**
+- From E6a: `python tools/agent_docs.py compare origin/main <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
+- From E6a: `docs/protocol/aux-link.md` still cites the aux controller
+  `design §6.3`. Headings with phase IDs, such as "Motor controller commands
+  (F5a-1)" and "Sources (F4c)" in `core.md`, are linked from the firmware
+  READMEs: rename them together with those links.
 
 ---
 
@@ -289,6 +305,14 @@ carries the rule.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
+- From E6a: `python tools/agent_docs.py compare origin/main <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
+- From E6a: the smoke headings of `host/README.md` carry phase IDs ("(F5a-1)",
+  "(F6)") and are linked from the firmware READMEs: rename them together with
+  those links. The aux list in `host/vdev/README.md` omits
+  `controller.aux_cascade_pid`.
 
 ---
 
@@ -314,6 +338,10 @@ passing.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
+- From E6a: `python tools/agent_docs.py compare origin/main <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
 
 ---
 
