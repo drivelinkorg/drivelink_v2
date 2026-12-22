@@ -888,6 +888,9 @@ void Device::reportDrops()
 
 void Device::cancelOpen()
 {
+    // An online device keeps its Session: `opening` still names it, and the
+    // last CLEARs need the link.
+    if (!connecting) { return; }
     std::shared_ptr<Session> session_opening;
     {
         std::lock_guard lock(opening_mutex);
@@ -994,7 +997,8 @@ void Device::probeLiveness()
     {
         session->asyncTimePing([this, silent_since, link_id = link](std::expected<TimeSample, Error> r) {
             if (link != link_id || !online) { return; }
-            if (r) { heard(); }
+            // A reboot ends the ping, but the device spoke.
+            if (r || r.error().boot_changed) { heard(); }
             // A lost reply is no failure when the device sent something meanwhile.
             else if (last_activity == silent_since) { offline("device stopped answering"); return; }
             scheduleLiveness();

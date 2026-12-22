@@ -904,6 +904,7 @@ def scenario_12_lease_rule_raw(ctx):
         expect(c.request(FAM_SYSTEM, OP_DISARM)[0] == R_OK, 'the connection is still usable')
     finally:
         c.close()
+    wait_log(ctx['agent'], '(t12) dropped frames: 0 stream frames it read too slowly for, 4 of its own refused or invalid, 0 ')
     return 'without the lease: command frames dropped silently; CMD_CONFIG, cmd-clear and ARM refused with LeaseRequired; DISARM works'
 
 
@@ -1052,8 +1053,10 @@ def scenario_16_slow_client(ctx):
         expect(result == R_OK, 'the stuck client leaked no slot', result=result, detail=detail)
     finally:
         again.close()
-    dropped = wait_log(ctx['agent'], '(t16-slow) dropped frames: ')
-    expect(int(dropped.split('dropped frames: ')[1].split()[0]) > 0, 'the log counts its lost stream frames', line=dropped)
+    if outcome == 'closed by the agent':    # it fell behind, long after its stream frames were dropped
+        dropped = wait_log(ctx['agent'], '(t16-slow) dropped frames: ')
+        expect(int(dropped.split('dropped frames: ')[1].split()[0]) > 0, 'the log counts its lost stream frames',
+               line=dropped)
     return (f'{queued} LISTs flooded by a client that never reads; agent stayed responsive ({checks} checks); '
             f'slow client {outcome}')
 
@@ -2022,17 +2025,26 @@ def scenario_X_token_flag_over_missing_file(ctx):
 
 
 def scenario_9_device_clean_after_agent(ctx):
-    # The agent clears client groups when they leave. Only now can vdev be
-    # asked directly (it serves one client, the agent held it until now).
+    # The agent clears client groups when they leave, also when it stops: the
+    # device link stays open for that. Only now can vdev be asked directly (it
+    # serves one client, the agent held it until now).
+    agent = ctx['agent']
+    holder, _ = arm_holder(ctx, 't9-holder')
+    result, detail, _ = holder.sub_config(0, 0, 1000, [(5, 0, 256)])
+    expect(result == R_OK, 'the holder configures a subscription group', result=result, detail=detail)
     lobby = RawClient('t9-lobby', '')
-    code = ctx['agent'].terminate()
-    expect(code is not None, 'agent stopped')
+    logged = len(agent.errors)
+    code = agent.terminate()
+    agent.kill()    # it has exited: this only collects the rest of its log
+    lost = [line for line in agent.errors[logged:] if 'offline' in line]
+    expect(not lost, 'the agent keeps its device links until it exits', lines=lost)
     try:
         expect(lobby.wait_eof(5), 'the lobby connection closes when the agent stops')
         events = [bytes(f) for f in lobby.frames[T_AGENT_EVENT]]
         expect(events == [bytes([AGENT_VERSION, EV_CLOSING, 2])], 'Closing(Shutdown) before EOF', events=[f.hex() for f in events])
     finally:
         lobby.close()
+        holder.close()
     groups = data(direct_retry(ctx['base_url'], 'groups'))['groups']
     expect(not any(g['configured'] for g in groups), 'base has no configured group after the clients left', groups=groups)
     status = data(direct_retry(ctx['base_url'], 'status'))

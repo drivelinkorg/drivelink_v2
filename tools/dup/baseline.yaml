@@ -5603,7 +5603,7 @@ groups:
       - {key: "b9aeb36211cb90b5", places: [0, 2]}
       - {key: "fdbfb310a3e1ad0c", places: [0, 1]}
     category: coincidental
-    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 61
     places:
@@ -5616,7 +5616,7 @@ groups:
       - {key: "5a631a05d3aa4359", places: [0, 3]}
       - {key: "8c1d053904ab41d6", places: [0, 2]}
     category: coincidental
-    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 53
     places:
@@ -6091,7 +6091,7 @@ groups:
     keys:
       - {key: "4d7fb484d4f14512", places: [0, 1]}
     category: coincidental
-    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 58
     places:
@@ -6100,7 +6100,7 @@ groups:
     keys:
       - {key: "bc07a695ef3b002d", places: [0, 1]}
     category: coincidental
-    reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 62
     places:
