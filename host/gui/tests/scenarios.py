@@ -14,6 +14,7 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'test'))
+from aux_update_smoke import SIM_I2C_BOARD, aux_image, cut_update
 from bench import Device
 from ota_fixture import ota_fixture
 
@@ -65,6 +66,23 @@ AUTO_ASSIGN = [
     ['add', '38', 'servo', '0'],
     ['set', '72:0:1=%d' % (66 << 8), '38:0:14=%d' % (72 << 8)],
 ]
+
+# Aux controller updates: vdev's simulated aux on loop 0 at its 1 kHz. The
+# image is for the main's own version; the failed one is for another board.
+AUX_LAYOUT = [
+    ['add', '66', 'aux_bus', '0'],
+    ['add', '72', 'left_aux', '0'],
+    ['set', '72:0:1=%d' % (66 << 8), '72:0:2=0', '72:0:4=500'],
+    ['save'],
+]
+# Screen, bytes of the image, and whether another host leaves an update unfinished.
+AUX_UPDATES = {
+    'aux-controllers': ('aux-controllers', 0, False),
+    'aux-update': ('aux-update', 6000, False),
+    'aux-update-writing': ('aux-update-writing', 6000, False),
+    'aux-update-failed': ('aux-update-failed', 6000, False),
+    'aux-unfinished': ('aux-controllers', 6000, True),
+}
 
 # H2f: imu.mock applies its staged calibration params at boot (items 64..85,
 # docs/protocol/imu.md) and then reports 3/3/3/3: set before the reboot.
@@ -149,15 +167,34 @@ def cli_run(cli, endpoint, args, attempts=1):
     raise AssertionError((args, result.returncode, result.stdout, result.stderr))
 
 
+def reboot(cli, endpoint):
+    # vdev closes TCP after the reboot reply; the next command waits for it.
+    subprocess.run([cli, '--endpoint', endpoint, 'reboot'], capture_output=True, text=True, timeout=30)
+    cli_run(cli, endpoint, ['info'], attempts=20)
+
+
+def aux_update_image(cli, endpoint, path, scenario):
+    """Set up the simulated aux and write the scenario's image; returns its screen."""
+    screen, size, unfinished = AUX_UPDATES[scenario]
+    for command in AUX_LAYOUT:
+        cli_run(cli, endpoint, command)
+    reboot(cli, endpoint)
+    if size:
+        version = Device(cli, endpoint)('info')['firmware_version'].split('-')[0].split('+')[0]
+        other = {'board': SIM_I2C_BOARD} if scenario == 'aux-update-failed' else {}
+        path.write_bytes(aux_image(size, version, **other))
+    if unfinished:
+        cut_update([cli, '--endpoint', endpoint, '--json', 'aux-update', 'left_aux', str(path)], 40)
+    return screen
+
+
 def provision(cli, endpoint, staged, extra=()):
     for command in SAMPLE:
         cli_run(cli, endpoint, command)
     # Provisioning that must be in the saved layout before the reboot.
     for command in extra:
         cli_run(cli, endpoint, command)
-    # vdev closes TCP after the reboot reply; the next command waits for it.
-    subprocess.run([cli, '--endpoint', endpoint, 'reboot'], capture_output=True, text=True, timeout=30)
-    cli_run(cli, endpoint, ['info'], attempts=20)
+    reboot(cli, endpoint)
     if staged:
         for command in STAGED:
             cli_run(cli, endpoint, command)
@@ -206,11 +243,13 @@ def render(gui, vdev, destination, scenario, cli=None):
                 # 100 Hz to steps of 0.44 rad/s), then the armed loop rate.
                 for command in TUNE_SETUP:
                     cli_run(cli, endpoint, command)
-                subprocess.run([cli, '--endpoint', endpoint, 'reboot'], capture_output=True, text=True, timeout=30)
-                cli_run(cli, endpoint, ['info'], attempts=20)
+                reboot(cli, endpoint)
                 for command in ARMED:
                     cli_run(cli, endpoint, command)
                 screen = TUNE[scenario][0]
+            aux_path = Path(work) / 'left_aux_fw.bin'
+            if scenario in AUX_UPDATES:
+                screen = aux_update_image(cli, endpoint, aux_path, scenario)
             out = destination / scenario
             # Isolated recent devices; let loop run time arrive before capture.
             command = [gui, '--screen', screen, '--out', str(out),
@@ -245,6 +284,8 @@ def render(gui, vdev, destination, scenario, cli=None):
                 image.write_bytes(ota_fixture(77, '2.1.0', 1 << 20,
                                               board_id=info['board_id'], hwcaps_hash=info['hwcaps_hash']))
                 command += ['--image', str(image)]
+            if screen.startswith('aux-update'):
+                command += ['--image', str(aux_path)]
             if scenario in ('safe', 'fault', 'lost'):
                 command += ['--expect-state', scenario]
             app = subprocess.Popen(command, stdout=subprocess.PIPE,
@@ -313,7 +354,7 @@ def main():
     for scenario in (['connect', 'device'] if args.smoke else
                      ['connect', 'settings-offline', 'device', 'device-settings', 'settings', *LAYOUT, 'layout-auto-assign', *TUNE, *MONITOR, 'drawer', 'dialog', 'safe', 'fault', 'lost',
                       'rename', 'reset', 'unsaved', 'notice',
-                      'update', 'update-writing', 'update-confirmed', 'update-rolledback']):
+                      'update', 'update-writing', 'update-confirmed', 'update-rolledback', *AUX_UPDATES]):
         if not args.only or scenario in args.only:
             render(args.gui, args.vdev, destination, scenario, cli)
 

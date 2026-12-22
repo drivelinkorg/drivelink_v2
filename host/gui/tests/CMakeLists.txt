@@ -56,6 +56,14 @@ target_link_libraries(gui_panel_tests PRIVATE drivelink_gui_test_paths)
 target_link_libraries(gui_panel_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test)
 add_dependencies(gui_panel_tests drivelink-vdev)
 
+# Aux controller updates: the pure views, vdev's simulated aux, and the page
+# and dialog in the shell.
+qt_add_executable(gui_aux_update_tests test_aux_update.cpp test_support.hpp)
+set_target_properties(gui_aux_update_tests PROPERTIES WIN32_EXECUTABLE FALSE)
+target_link_libraries(gui_aux_update_tests PRIVATE drivelink_gui_test_paths)
+target_link_libraries(gui_aux_update_tests PRIVATE drivelink_gui_backend drivelink_gui_shell Qt6::Test)
+add_dependencies(gui_aux_update_tests drivelink-vdev)
+
 # Settings and About (H2g): AppSettings and the Settings page in the shell.
 qt_add_executable(gui_settings_tests test_settings.cpp test_support.hpp)
 set_target_properties(gui_settings_tests PROPERTIES WIN32_EXECUTABLE FALSE)
@@ -111,6 +119,9 @@ set_tests_properties(gui-remote PROPERTIES TIMEOUT 240
 add_test(NAME gui-settings COMMAND gui_settings_tests)
 set_tests_properties(gui-settings PROPERTIES TIMEOUT 120
   ENVIRONMENT_MODIFICATION "${gui_test_env};QTEST_FUNCTION_TIMEOUT=set:60000")
+add_test(NAME gui-aux-update COMMAND gui_aux_update_tests)
+set_tests_properties(gui-aux-update PROPERTIES TIMEOUT 300
+  ENVIRONMENT_MODIFICATION "${gui_test_env};QTEST_FUNCTION_TIMEOUT=set:120000")
 add_test(NAME gui-tune COMMAND gui_tune_tests)
 set_tests_properties(gui-tune PROPERTIES TIMEOUT 300
   ENVIRONMENT_MODIFICATION "${gui_test_env};QTEST_FUNCTION_TIMEOUT=set:90000")
@@ -132,4 +143,4 @@ endforeach()
 # Qt Test's default QT_TESTCASE_BUILDDIR and QT_TESTCASE_SOURCEDIR are absolute
 # paths too, and only QFINDTESTDATA reads them; no test here does.
 set_target_properties(gui_backend_tests gui_monitor_tests gui_tune_tests gui_panel_tests gui_settings_tests
-  gui_remote_tests gui_quick_tests PROPERTIES QT_SKIP_DEFAULT_TESTCASE_DIRS ON)
+  gui_aux_update_tests gui_remote_tests gui_quick_tests PROPERTIES QT_SKIP_DEFAULT_TESTCASE_DIRS ON)

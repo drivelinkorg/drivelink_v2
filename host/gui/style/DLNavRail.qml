@@ -7,7 +7,7 @@ import QtQuick
 Rectangle {
     id: rail
 
-    // [{ text, icon, objectName }]
+    // [{ text, icon, objectName, visible }]: a hidden page keeps its index.
     property var model: []
     property var footerModel: []
     property alias footerActions: actions.data
@@ -40,6 +40,7 @@ Rectangle {
                 required property var modelData
                 required property int index
                 objectName: modelData.objectName || ""
+                visible: modelData.visible !== false
                 enabled: rail.pagesEnabled
                 text: modelData.text
                 iconName: modelData.icon

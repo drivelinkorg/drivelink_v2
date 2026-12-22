@@ -1,0 +1,342 @@
+// Aux controller updates in the GUI: the pure dialog and card views, the
+// connection on vdev's simulated aux (bus.sim, link.aux), and the page and
+// dialog in the shell.
+#include "test_support.hpp"
+#include "aux_update_model.hpp"
+#include <drivelink/protocol/app_descriptor.hpp>
+#include <algorithm>
+#include <iterator>
+#include <memory>
+
+using namespace drivelink;
+using namespace drivelink::gui;
+using namespace drivelink::gui::test;
+namespace au=drivelink::protocol::aux_update;
+using State=AuxUpdateState;
+using Phase=AuxUpdateJob::Phase;
+
+namespace {
+constexpr uint8_t kSimMcu=1;           // what vdev's bus.sim aux answers (mod_bus/src/sim/bus_sim.cpp)
+constexpr uint16_t kSimSpiBoard=0xF010;
+constexpr uint8_t kBusSim=66,kLinkAux=72;
+constexpr int kUpdateMs=40000;         // Windows may tick vdev's loop at 64 Hz: about 1.2 KB/s
+
+// An image of `size` bytes with an app descriptor at its place.
+Bytes imageBytes(size_t size,const char *version,const char *name="sim_spi",uint8_t mcu=kSimMcu,uint16_t board=kSimSpiBoard,uint8_t seed=7) {
+    Bytes image(size);
+    for(size_t i=0;i<size;++i) {image[i]=uint8_t(i*seed+i/251);}
+    auto d=protocol::appDescriptorPlaceholder({mcu,board,0,version,name});
+    std::fill(d.begin()+48,d.begin()+88,uint8_t{0x5A}); // build ID and ELF SHA-256
+    std::copy(d.begin(),d.end(),image.begin()+512);
+    return image;
+}
+std::shared_ptr<const AuxImage> describe(const Bytes &bytes) {return std::make_shared<const AuxImage>(describeAuxImage(bytes));}
+QString write(const QTemporaryDir &dir,const QString &name,const Bytes &bytes) {
+    const auto path=dir.filePath(name);QFile file(path);
+    if(!file.open(QIODevice::WriteOnly) || file.write(reinterpret_cast<const char *>(bytes.data()),qint64(bytes.size()))!=qint64(bytes.size())) {
+        qFatal("cannot write the test image");
+    }
+    return path;
+}
+QString stepState(const QVariantMap &view,int i) {return view["steps"].toList().value(i).toMap()["state"].toString();}
+QString describeJob(LocalConnection &c) {const auto v=c.auxUpdate();return v["phase"].toString()+": "+v["note"].toString()+" / "+c.lastError()["text"].toString();}
+QVariantMap unfinished(LocalConnection &c) {return c.auxControllers()["unfinished"].toMap();}
+
+// vdev with one aux on a bus.sim, both on a 1 kHz loop.
+struct AuxFixture : Fixture {
+    uint8_t link=0;
+    QString key;
+    std::string version;
+    AuxFixture() {
+        try {configure([&](Client &c) {
+            const auto bus=c.add(kBusSim,"aux_bus",0).instance;link=c.add(kLinkAux,"left_aux",0).instance;
+            setParams(c,{{{kLinkAux,link,1},uint32_t(kBusSim)<<8|bus},{{kLinkAux,link,2},0},{{kLinkAux,link,4},500}});setParams(c,{{{5,0,1},1000}});
+            version=c.info().firmware_version;version.resize(version.find_first_of("-+")==std::string::npos?version.size():version.find_first_of("-+"));
+        });} catch(const std::exception &e) {qWarning("aux layout: %s",e.what());throw;}
+        key=QStringLiteral("%1:%2").arg(kLinkAux).arg(link);
+    }
+    Bytes image(size_t size) const {return imageBytes(size,version.c_str());}
+    // Another host starts an update, writes a part of it and goes away.
+    void leaveUnfinished(const Bytes &bytes) {
+        Session s(endpoint.toStdString());Client c(s);c.info();
+        const auto image=describeAuxImage(bytes);const au::NodeRef node{kLinkAux,link};
+        // Refused until the link is up after the reboot.
+        c.auxUpdateBegin({node,uint32_t(bytes.size()),image.sha256,image.target});
+        AuxUpdateStatus status;
+        if(!waitFor([&]{status=c.auxUpdateStatus();return status.state==State::Receiving;})) {throw std::runtime_error("the aux did not take the update");}
+        // Enough for a whole message to the aux: it programs nothing before that.
+        for(uint32_t at=status.next_offset;at<3*status.chunk;at+=status.chunk) {
+            (void)c.auxUpdateWrite(at,std::span(bytes).subspan(at,status.chunk));
+        }
+        if(!waitFor([&]{return c.auxUpdateStatus().programmed>0;})) {throw std::runtime_error("the aux did not program the first bytes");}
+    }
+};
+bool settled(LocalConnection &c) {
+    return waitFor([&]{return c.armEnabled() && c.auxUpdateStatus() && c.auxControllers()["updateBlocked"].toString().isEmpty();},20000);
+}
+} // namespace
+
+class AuxUpdateTests : public QObject {
+    Q_OBJECT
+private slots:
+    void runningViews() {
+        AuxUpdateJob job;job.image=describe(imageBytes(4096,"1.2.3"));job.fileName="aux.bin";job.label="left_aux";
+        job.node={kLinkAux,1};job.mainVersion="1.2.3";
+        auto view=auxUpdateView(job);
+        QCOMPARE(view["phase"].toString(),QString("entering"));QCOMPARE(view["steps"].toList().size(),5);
+        QCOMPARE(stepState(view,0),QString("active"));QVERIFY(view["note"].toString().contains("Nothing is erased yet"));
+        QVERIFY(view["canAbort"].toBool() && view["active"].toBool() && !view["canClose"].toBool() && !view["canRetry"].toBool());
+
+        AuxUpdateStatus s;s.size=4096;s.state=State::Erasing;s.erase_done=1;s.erase_total=2;job.note(s);view=auxUpdateView(job);
+        QCOMPARE(stepState(view,1),QString("active"));QVERIFY(view["note"].toString().contains("waiting in its bootloader"));
+        QCOMPARE(view["steps"].toList()[1].toMap()["detail"].toString(),QString("1 of 2 sectors"));
+        s.state=State::Receiving;s.programmed=1024;job.note(s);view=auxUpdateView(job);
+        QCOMPARE(view["phase"].toString(),QString("receiving"));QCOMPARE(view["stage"].toString(),QString("writing"));QCOMPARE(view["percent"].toInt(),25);QCOMPARE(stepState(view,2),QString("active"));
+        s.state=State::Verifying;s.programmed=4096;job.note(s);QCOMPARE(stepState(auxUpdateView(job),3),QString("active"));
+        s.state=State::Starting;job.note(s);QCOMPARE(stepState(auxUpdateView(job),4),QString("active"));
+        job.cancelRequested=true;view=auxUpdateView(job);
+        QVERIFY(!view["canAbort"].toBool());QCOMPARE(view["progressLabel"].toString(),QString("Aborting"));
+    }
+    void endedViews() {
+        AuxUpdateJob job;job.image=describe(imageBytes(4096,"1.2.3"));job.label="left_aux";job.mainVersion="1.2.3";
+        auto ended=[&](Phase phase,State reached,const char *message="") {
+            AuxUpdateJob j=job;AuxUpdateStatus s;s.size=4096;s.state=reached;j.note(s);j.phase=phase;j.message=message;return auxUpdateView(j);
+        };
+        auto view=ended(Phase::Done,State::Starting);
+        QCOMPARE(view["tone"].toString(),QString("ok"));QCOMPARE(stepState(view,4),QString("pass"));
+        QVERIFY(view["canClose"].toBool() && !view["canRetry"].toBool() && !view["canCopy"].toBool());
+        job.mismatch=true;view=ended(Phase::Done,State::Starting);
+        QCOMPARE(view["tone"].toString(),QString("pending"));QVERIFY(view["note"].toString().contains("ARM stays blocked"));job.mismatch=false;
+
+        view=ended(Phase::Aborted,State::Entering);
+        QVERIFY(view["note"].toString().contains("keeps its old firmware"));QVERIFY(view["headline"].toString().contains("not changed"));
+        view=ended(Phase::Aborted,State::Receiving);
+        QVERIFY(view["note"].toString().contains("go on where this one stopped"));QVERIFY(view["canRetry"].toBool());
+
+        view=ended(Phase::Failed,State::Receiving,"The aux went away.");
+        QCOMPARE(view["tone"].toString(),QString("fault"));QCOMPARE(stepState(view,2),QString("fail"));QCOMPARE(stepState(view,3),QString("pending"));
+        QVERIFY(view["note"].toString().startsWith("The aux went away. Its old firmware is erased"));
+        QVERIFY(view["canRetry"].toBool() && view["canCopy"].toBool() && view["details"].toString().contains("aux went away"));
+        QVERIFY(ended(Phase::Failed,State::Starting)["note"].toString().contains("did not answer"));
+        job.interrupted=true;QVERIFY(ended(Phase::Failed,State::Receiving,"The link was lost.")["note"].toString().contains("Reconnect"));
+    }
+    // Every reason the device or the library gives is a sentence, without the CLI's advice.
+    void failureTexts() {
+        for(int e=1;e<=10;++e) {
+            AuxUpdateStatus s;s.state=State::Error;s.error=protocol::defs::AuxUpdateError(e);
+            const auto text=auxFailureText(Error(ErrorKind::Rejected,"x"),s);
+            QVERIFY2(text.endsWith('.') && text[0].isUpper() && !text.contains("error "+QString::number(e)),qPrintable(text));
+        }
+        QCOMPARE(auxFailureText(Error(ErrorKind::Timeout,"the aux update made no progress; aborted: run the same update again to go on"),{}),
+                 QString("The aux update made no progress."));
+        const auto detail=[](defs::Detail d) {return auxFailureText(Error(ErrorKind::Rejected,"x",1,uint8_t(d)),{});};
+        QVERIFY(detail(defs::Detail::AuxUpdateImage).contains("another bus"));
+        AuxUpdateStatus board;board.state=State::Error;board.error=protocol::defs::AuxUpdateError::Board;board.error_detail=0xF010;
+        QVERIFY(auxFailureText(Error(ErrorKind::Rejected,"x"),board).contains("the aux is board 0xf010"));
+        QVERIFY(detail(defs::Detail::Unsupported).contains("no aux controller"));
+        QVERIFY(detail(defs::Detail::AuxUpdateActive).contains("in progress"));
+    }
+    void imageViews() {
+        DeviceInfo main;main.firmware_version="1.2.3-vdev";
+        const auto image=describe(imageBytes(4096,"1.2.3","f411_i2c_100khz",uint8_t(hwcaps::McuKind::Stm32f411)));
+        auto view=auxImageView(*image,"aux.bin","left_aux",main,{});
+        QVERIFY(view["ok"].toBool() && !view["mismatch"].toBool() && view["resume"].toString().isEmpty());
+        QVERIFY2(view["target"].toString().contains("I2C 100 kHz") && view["target"].toString().contains("f411"),qPrintable(view["target"].toString()));
+        main.firmware_version="1.3.0";QVERIFY(auxImageView(*image,"aux.bin","left_aux",main,{})["mismatch"].toBool());
+
+        AuxUpdateStatus left;left.state=State::Receiving;left.size=4096;left.sha256=image->sha256;left.next_offset=1024;
+        view=auxImageView(*image,"aux.bin","left_aux",main,left);
+        QVERIFY(view["ok"].toBool());QVERIFY(view["resume"].toString().contains("1.0 KB") || view["resume"].toString().contains("1 KB"));
+        left.sha256[0]^=1;view=auxImageView(*image,"aux.bin","left_aux",main,left);
+        QVERIFY(!view["ok"].toBool());QVERIFY(view["problem"].toString().contains("unfinished update"));
+        // The main controller's own image is not an aux image.
+        view=auxImageView(*describe(imageBytes(4096,"1.2.3","esp32s3")),"main.bin","left_aux",main,{});
+        QVERIFY(!view["ok"].toBool());QVERIFY(view["problem"].toString().contains("esp32s3"));
+    }
+    void cardViews() {
+        auto s=std::make_shared<DeviceSnapshot>();
+        s->configured[{kLinkAux,1}].instance={kLinkAux,1,0,0,"left_aux"};
+        s->codes={{kLinkAux,3,2,1,2,"AuxLinkDown"},{kLinkAux,4,2,1,2,"AuxVersion"}};
+        s->diagnostics={{kLinkAux,1,3,2,1},{kLinkAux,1,4,1,1},{kLinkAux,2,3,2,1}};
+        AuxCardFacts f;f.snapshot=s;f.nodes={{kLinkAux,1}};
+        auto card=auxCardView(f);const auto row=card["rows"].toList().value(0).toMap();
+        QCOMPARE(row["label"].toString(),QString("left_aux"));QCOMPARE(row["conditions"].toString(),QString("AuxLinkDown")); // active, this instance
+        QVERIFY(card["unfinished"].toMap().isEmpty());
+        AuxUpdateStatus u;u.node={kLinkAux,1};u.state=State::Receiving;u.size=4096;u.programmed=1024;f.status=u;card=auxCardView(f);
+        QCOMPARE(card["unfinished"].toMap()["key"].toString(),QString("72:1"));QCOMPARE(card["unfinished"].toMap()["progress"].toDouble(),0.25);
+        f.aborting=true;QVERIFY(auxCardView(f)["unfinished"].toMap()["text"].toString().startsWith("Aborting"));
+        f.own=true;QVERIFY(auxCardView(f)["unfinished"].toMap().isEmpty());
+        f.own=f.aborting=false;u.state=State::Error;u.error=protocol::defs::AuxUpdateError::LinkLost;f.status=u;card=auxCardView(f);
+        QVERIFY(card["unfinished"].toMap().isEmpty());QVERIFY(card["lastProblem"].toString().contains("left_aux failed. The aux stopped"));
+    }
+    // A full update; what it refuses and blocks; an abort, then the same image again.
+    void updateAndAbort() {
+        AuxFixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));ConnectionFailureLog log(c);
+        c.connectTo(fixture.endpoint);QVERIFY(settled(c));
+        const auto card=c.auxControllers();QCOMPARE(card["rows"].toList().size(),1);
+        QCOMPARE(card["rows"].toList()[0].toMap()["key"].toString(),fixture.key);
+        QVERIFY(!c.inspectAuxImage(fixture.key,dir.filePath("missing.bin"))["ok"].toBool());
+        QVERIFY(!c.inspectAuxImage("1:1",write(dir,"x.bin",fixture.image(3000)))["ok"].toBool());
+        c.startAuxUpdate(false);QVERIFY(c.auxUpdate().isEmpty()); // no image chosen
+
+        // Another version needs the explicit choice.
+        QVERIFY(c.inspectAuxImage(fixture.key,write(dir,"old.bin",imageBytes(3000,"9.8.7")))["mismatch"].toBool());
+        c.startAuxUpdate(false);QVERIFY(c.auxUpdate().isEmpty());QVERIFY(c.lastError()["text"].toString().contains("version differs"));
+
+        const auto image=write(dir,"new.bin",fixture.image(5000));
+        const auto view=c.inspectAuxImage(fixture.key,QUrl::fromLocalFile(image).toString());
+        QVERIFY2(view["ok"].toBool() && !view["mismatch"].toBool(),qPrintable(view["problem"].toString()));
+        c.setAuxUpdatePauseAt(20);c.startAuxUpdate(false);
+        QVERIFY(c.auxUpdate()["active"].toBool());QVERIFY(!c.armEnabled());QVERIFY(c.armBlockedReason().contains("aux controller update"));
+        for(const char *action:{"save","reboot","saveAndReboot","factoryReset","update"}) {
+            QVERIFY2(c.actionBlocked()[action].toString().contains("aux controller update"),action);
+        }
+        QVERIFY(!c.auxControllers()["updateBlocked"].toString().isEmpty());QVERIFY(unfinished(c).isEmpty());
+        QVERIFY2(waitFor([&]{return c.auxUpdate()["percent"].toInt()>=20;},kUpdateMs),qPrintable(describeJob(c)));
+        c.closeAuxUpdate();QVERIFY(c.auxUpdate()["active"].toBool()); // not while it runs
+        c.abortAuxUpdate();
+        QVERIFY2(waitFor([&]{return c.auxUpdate()["phase"]=="aborted";}),qPrintable(describeJob(c)));
+        QVERIFY(c.auxUpdate()["note"].toString().contains("bootloader"));
+        QVERIFY2(waitFor([&]{return c.auxUpdate()["retryBlocked"].toString().isEmpty();}),qPrintable(c.auxUpdate()["retryBlocked"].toString()));
+        // The aux waits in its bootloader, which the card and ARM show.
+        QVERIFY(waitFor([&]{return c.auxControllers()["rows"].toList()[0].toMap()["conditions"].toString().contains("Bootloader");},15000));
+        QVERIFY(!c.armEnabled());
+
+        // The same image goes on from where it stopped.
+        std::vector<int> seen;const auto watch=connect(&c,&Connection::changed,this,[&] {
+            if(c.auxUpdate()["phase"]=="receiving") {seen.push_back(c.auxUpdate()["percent"].toInt());}
+        });
+        c.setAuxUpdatePauseAt(-1);c.retryAuxUpdate();
+        QVERIFY2(waitFor([&]{return c.auxUpdate()["phase"]=="done";},kUpdateMs),qPrintable(describeJob(c)));disconnect(watch);
+        QVERIFY(!seen.empty());QVERIFY2(seen.front()>=20,qPrintable(QString::number(seen.front())));
+        c.closeAuxUpdate();QVERIFY(c.auxUpdate().isEmpty());
+        QVERIFY2(waitFor([&]{return c.armEnabled();},20000),qPrintable(c.armBlockedReason()));
+        QVERIFY(waitFor([&]{return c.auxControllers()["rows"].toList()[0].toMap()["conditions"].toString().isEmpty();},15000));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+    }
+    // An image for another board: the device ends the update before it erases.
+    void failedUpdate() {
+        AuxFixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
+        c.connectTo(fixture.endpoint);QVERIFY(settled(c));
+        const auto bytes=imageBytes(3000,fixture.version.c_str(),"sim_spi",kSimMcu,kSimSpiBoard+1);
+        QVERIFY(c.inspectAuxImage(fixture.key,write(dir,"other.bin",bytes))["ok"].toBool());c.startAuxUpdate(false);
+        QVERIFY2(waitFor([&]{return c.auxUpdate()["phase"]=="failed";},kUpdateMs),qPrintable(describeJob(c)));
+        const auto note=c.auxUpdate()["note"].toString();
+        QVERIFY2(note.contains("another MCU or board") && note.contains("keeps its old firmware"),qPrintable(note));
+        c.closeAuxUpdate();
+        QVERIFY(waitFor([&]{return c.auxControllers()["lastProblem"].toString().contains("another MCU or board");}));
+        QVERIFY(waitFor([&]{return c.armEnabled();},20000));
+    }
+    // An update another host left: blocks, then goes on with its image only, or is aborted.
+    void unfinishedUpdate_data() {
+        QTest::addColumn<bool>("goOn");QTest::newRow("continue")<<true;QTest::newRow("abort")<<false;
+    }
+    void unfinishedUpdate() {
+        QFETCH(bool,goOn);
+        AuxFixture fixture;const auto bytes=fixture.image(4000);fixture.leaveUnfinished(bytes);
+        QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));ConnectionFailureLog log(c);
+        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && !unfinished(c).isEmpty();},15000));
+        QCOMPARE(unfinished(c)["key"].toString(),fixture.key);QVERIFY(unfinished(c)["progress"].toDouble()>0);
+        QVERIFY(!c.armEnabled());QVERIFY(c.actionBlocked()["reboot"].toString().contains("Aux controllers page"));
+        QVERIFY(c.updateBlocked().contains("unfinished"));QVERIFY(c.layoutBlocked().contains("unfinished"));
+        QVERIFY(waitFor([&]{return c.auxControllers()["actionBlocked"].toString().isEmpty();}));
+        QVERIFY(!c.auxControllers()["updateBlocked"].toString().isEmpty());
+        QVERIFY(!c.inspectAuxImage(fixture.key,write(dir,"other.bin",fixture.image(4001)))["ok"].toBool());
+        if(goOn) {
+            const auto view=c.inspectAuxImage(fixture.key,write(dir,"same.bin",bytes));
+            QVERIFY2(view["ok"].toBool() && !view["resume"].toString().isEmpty(),qPrintable(view["problem"].toString()));
+            c.startAuxUpdate(false);
+            QVERIFY2(waitFor([&]{return c.auxUpdate()["phase"]=="done";},kUpdateMs),qPrintable(describeJob(c)));
+            QVERIFY2(waitFor([&]{return c.armEnabled();},20000),qPrintable(c.armBlockedReason()));
+        } else {
+            c.discardAuxUpdate();QVERIFY(c.armBlockedReason().contains("aborted"));
+            QVERIFY(waitFor([&]{return unfinished(c).isEmpty() && c.auxControllers()["updateBlocked"].toString().isEmpty();}));
+            QCOMPARE(c.auxUpdateStatus()->state,State::Idle);
+        }
+    }
+    // Disconnect aborts the running update before the link closes.
+    void disconnectAborts() {
+        AuxFixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
+        c.connectTo(fixture.endpoint);QVERIFY(settled(c));
+        QVERIFY(c.inspectAuxImage(fixture.key,write(dir,"new.bin",fixture.image(5000)))["ok"].toBool());
+        c.setAuxUpdatePauseAt(20);c.startAuxUpdate(false);
+        QVERIFY2(waitFor([&]{return c.auxUpdate()["percent"].toInt()>=20;},kUpdateMs),qPrintable(describeJob(c)));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+        QVERIFY2(c.auxUpdate().isEmpty(),qPrintable(describeJob(c)));
+        // vdev frees its one client slot a little later.
+        AuxUpdateStatus status;status.state=State::Receiving;
+        QVERIFY(waitFor([&] {
+            try {Session s(fixture.endpoint.toStdString());Client client(s);client.info();status=client.auxUpdateStatus();}
+            catch(const Error &) {return false;}
+            return !au::isActive(status.state);
+        }));
+    }
+    // The page and dialog in the shell: the nav item, the choice, Esc and
+    // DISARM during an update, and the warning before a disconnect.
+    void pageAndDialogInShell() {
+        initShellResources();
+        AuxFixture fixture;ShellWindow shell;auto &c=shell.connection;auto &dir=shell.dir;
+        QVERIFY(shell.show(1920,1080));auto *window=shell.window;
+        QVERIFY(!shownItem(window,"navAuxControllers"));
+        c.connectTo(fixture.endpoint);QVERIFY(settled(c));
+        const auto enabled=[&](const char *name) {auto *item=shownItem(window,name);return item && item->isEnabled();};
+        const auto click=[&](const char *name) {
+            if(!waitFor([&]{return enabled(name);})) {return false;}
+            QTest::qWait(50); // positioners lay out on polish
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(shownItem(window,name)));
+            return true;
+        };
+        QVERIFY(click("navAuxControllers"));QVERIFY(waitFor([&]{return shownItem(window,"auxControllersPage")!=nullptr;}));
+        QVERIFY(waitFor([&]{return enabled("auxUpdateButton0");}));QVERIFY(!shownItem(window,"auxUnfinished"));
+        auto *dialog=window->property("auxUpdateDialog").value<QQuickItem *>();QVERIFY(dialog && !dialog->isVisible());
+
+        // Another version installs only with the checkbox; Esc closes the choice.
+        dialog->setProperty("choice",c.inspectAuxImage(fixture.key,write(dir,"old.bin",imageBytes(3000,"9.8.7"))));
+        QVERIFY(waitFor([&]{return shownItem(window,"auxUpdateInstall")!=nullptr;}));QVERIFY(!enabled("auxUpdateInstall"));
+        QVERIFY(window->property("modalOpen").toBool());
+        QVERIFY(click("auxUpdateMismatch"));QVERIFY(waitFor([&]{return enabled("auxUpdateInstall");}));
+        QTest::keyClick(window,Qt::Key_Escape);QVERIFY(waitFor([&]{return !dialog->isVisible();}));QVERIFY(c.auxUpdate().isEmpty());
+
+        dialog->setProperty("choice",c.inspectAuxImage(fixture.key,write(dir,"new.bin",fixture.image(5000))));
+        QVERIFY(!shownItem(window,"auxUpdateMismatch"));
+        c.setAuxUpdatePauseAt(20);QVERIFY(click("auxUpdateInstall"));
+        QVERIFY2(waitFor([&]{return c.auxUpdate()["percent"].toInt()>=20;},kUpdateMs),qPrintable(describeJob(c)));
+        QVERIFY(shownItem(window,"auxUpdateProgress") && shownItem(window,"auxUpdateAbort") && !shownItem(window,"auxUpdateClose"));
+        // Esc and DISARM go to the device and leave the update running.
+        auto before=fixture.stats();QTest::keyClick(window,Qt::Key_Escape);
+        QVERIFY(waitFor([&]{return fixture.stats()!=before;}));QVERIFY(c.auxUpdate()["active"].toBool() && dialog->isVisible());
+        before=fixture.stats();QVERIFY(click("disarmButton"));QVERIFY(waitFor([&]{return fixture.stats()!=before;}));
+        QVERIFY(c.auxUpdate()["active"].toBool());
+        // Closing the window asks first.
+        window->close();auto *ask=window->findChild<QObject *>("disconnectDialog");QVERIFY(ask);
+        QVERIFY(waitFor([&]{return ask->property("visible").toBool();}));QVERIFY(ask->property("text").toString().contains("aborted first"));
+        QMetaObject::invokeMethod(ask,"reject");QVERIFY(c.auxUpdate()["active"].toBool());
+
+        QVERIFY(click("auxUpdateAbort"));QVERIFY(waitFor([&]{return enabled("auxUpdateRetry") && enabled("auxUpdateClose");}));
+        c.setAuxUpdatePauseAt(-1);QVERIFY(click("auxUpdateRetry"));
+        QVERIFY2(waitFor([&]{return c.auxUpdate()["phase"]=="done";},kUpdateMs),qPrintable(describeJob(c)));
+        QVERIFY(!shownItem(window,"auxUpdateRetry"));QVERIFY(click("auxUpdateClose"));QVERIFY(waitFor([&]{return !dialog->isVisible();}));
+        // The page goes with the last aux.
+        bool removed=false;
+        c.runOnDevice([link=fixture.link](Client &client) {client.remove(kLinkAux,link);},[&](QString error) {
+            removed=error.isEmpty();c.saveAndReboot();
+        });
+        QVERIFY(waitFor([&]{return removed && c.ready() && !shownItem(window,"navAuxControllers") && window->property("page").toInt()==0;},20000));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+    }
+    // The unfinished update on the page: its text and both choices, and the abort from there.
+    void unfinishedInShell() {
+        initShellResources();
+        AuxFixture fixture;fixture.leaveUnfinished(fixture.image(4000));ShellWindow shell;auto &c=shell.connection;
+        QVERIFY(shell.show(1920,1080));auto *window=shell.window;
+        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && !unfinished(c).isEmpty();},15000));
+        window->setProperty("page",4);
+        const auto enabled=[&](const char *name) {auto *item=shownItem(window,name);return item && item->isEnabled();};
+        QVERIFY(waitFor([&]{return enabled("auxDiscardButton") && enabled("auxContinueButton");}));
+        QVERIFY(!enabled("auxUpdateButton0"));QTest::qWait(50);
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,sceneCenter(shownItem(window,"auxDiscardButton")));
+        QVERIFY(waitFor([&]{return !shownItem(window,"auxUnfinished") && enabled("auxUpdateButton0");}));
+    }
+};
+QTEST_MAIN(AuxUpdateTests)
+#include "test_aux_update.moc"
