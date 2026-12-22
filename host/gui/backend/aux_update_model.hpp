@@ -60,7 +60,7 @@ QVariantMap auxImageView(const AuxImage &, const QString &fileName, const QStrin
 // planning catalogue, as the device describes it.
 std::vector<InstanceKey> auxNodes(const PlanningCatalogue &, const DeviceSnapshot &);
 
-// The Aux controllers page's update card.
+// The Aux page's update card.
 struct AuxCardFacts {
     std::shared_ptr<const DeviceSnapshot> snapshot;
     std::vector<InstanceKey> nodes;

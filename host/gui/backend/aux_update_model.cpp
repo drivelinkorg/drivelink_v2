@@ -76,8 +76,8 @@ QVariantMap auxUpdateView(const AuxUpdateJob &job) {
     add(State::Starting,tr("Start the new firmware"),job.phase==Phase::Done?tr("it answered"):QString());
 
     // What became of the aux, and what to do next.
-    const QString after=job.interrupted?tr("Reconnect: the Aux controllers page shows whether the update is unfinished.")
-        :job.unconfirmed?tr("The device did not confirm that the update stopped. The Aux controllers page shows whether it is unfinished.")
+    const QString after=job.interrupted?tr("Reconnect: the Aux page shows whether the update is unfinished.")
+        :job.unconfirmed?tr("The device did not confirm that the update stopped. The Aux page shows whether it is unfinished.")
         :!job.erased?tr("This update erased nothing: the aux is as it was before.")
         // BOOT_APP is accepted by then: an abort only ends the wait for the new app.
         :job.reached==State::Starting && job.phase==Phase::Aborted?tr("The new firmware was already written, so it starts anyway. The link comes back once it answers.")

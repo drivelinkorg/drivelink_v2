@@ -65,7 +65,7 @@ class Connection : public QObject {
     Q_PROPERTY(QVariantMap ota READ ota NOTIFY changed)
     Q_PROPERTY(QVariantMap firmware READ firmware NOTIFY changed)
     // The aux controller update dialog (auxUpdateView; empty when closed; also
-    // retryBlocked) and the Aux controllers page's card (auxCardView).
+    // retryBlocked) and the Aux page's card (auxCardView).
     Q_PROPERTY(QVariantMap auxUpdate READ auxUpdate NOTIFY changed)
     Q_PROPERTY(QVariantMap auxControllers READ auxControllers NOTIFY changed)
     Q_PROPERTY(QAbstractItemModel* instances READ instances CONSTANT)

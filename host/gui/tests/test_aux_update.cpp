@@ -259,7 +259,7 @@ private slots:
         QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));ConnectionFailureLog log(c);
         c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && !unfinished(c).isEmpty();},15000));
         QCOMPARE(unfinished(c)["key"].toString(),fixture.key);QVERIFY(unfinished(c)["progress"].toDouble()>0);
-        QVERIFY(!c.armEnabled());QVERIFY(c.actionBlocked()["reboot"].toString().contains("Aux controllers page"));
+        QVERIFY(!c.armEnabled());QVERIFY(c.actionBlocked()["reboot"].toString().contains("Aux page"));
         QVERIFY(c.updateBlocked().contains("unfinished"));QVERIFY(c.layoutBlocked().contains("unfinished"));
         QVERIFY(waitFor([&]{return c.auxControllers()["actionBlocked"].toString().isEmpty();}));
         QVERIFY(!c.auxControllers()["updateBlocked"].toString().isEmpty());
@@ -293,7 +293,7 @@ private slots:
         // A failed read reports once and changes nothing.
         int failures=0;connect(&c,&Connection::notification,this,[&](const QString &,int) {++failures;});
         QVERIFY(waitFor([&]{return failures>0 || !c.lastError()["text"].toString().isEmpty();},20000));
-        QVERIFY(c.actionBlocked()["reboot"].toString().contains("Aux controllers page"));QVERIFY(!unfinished(c).isEmpty());
+        QVERIFY(c.actionBlocked()["reboot"].toString().contains("Aux page"));QVERIFY(!unfinished(c).isEmpty());
         fixture.command("drop-aux-update 0");
         QVERIFY(waitFor([&]{return c.auxControllers()["actionBlocked"].toString().isEmpty();},20000));
         c.discardAuxUpdate();

@@ -1,5 +1,5 @@
 // Aux controller update for LocalConnection: the "Update aux" dialog and the
-// Aux controllers page's card. The library runs the whole update
+// Aux page's card. The library runs the whole update
 // (drivelink/aux_update.hpp) and ABORTs it on a cancel or an error. This file
 // keeps the GUI's rules: nothing arms, reboots or changes the configuration
 // while an update is active, whoever started it, and one that another host
@@ -27,7 +27,7 @@ QString LocalConnection::auxHold() const {
     if(auxJobActive()) {return tr("An aux controller update is in progress");}
     if(!auxUnfinished()) {return {};}
     return m_auxAborting.isValid()?tr("An aux controller update is being aborted")
-        :tr("An aux controller update is unfinished: continue or abort it on the Aux controllers page");
+        :tr("An aux controller update is unfinished: continue or abort it on the Aux page");
 }
 QString LocalConnection::auxActionBlocked() const {
     if(auxJobActive() || (m_auxAborting.isValid() && auxUnfinished())) {return auxHold();}
