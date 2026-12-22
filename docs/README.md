@@ -238,12 +238,9 @@ over all of them.
   configuration files.
 - [host/vdev/README.md](../host/vdev/README.md): the virtual device.
 - [host/gui/README.md](../host/gui/README.md): the desktop GUI.
-- [host/gui/design.md](../host/gui/design.md): the historical GUI design
-  record.
+- [host/gui/design.md](../host/gui/design.md): the GUI design rules.
 - [host/gui/design-figma.md](../host/gui/design-figma.md): the Figma guide
   for agents.
-- [host/gui/design-figma-history.md](../host/gui/design-figma-history.md):
-  Figma design history.
 - [host/gui/modules/imu.i2c/README.md](../host/gui/modules/imu.i2c/README.md):
   the `imu.i2c` calibration panel.
 - [host/gui/resources/SOURCES.md](../host/gui/resources/SOURCES.md):

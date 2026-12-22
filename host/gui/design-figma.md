@@ -1,6 +1,6 @@
 # Figma guide for agents
 
-Read this before a Figma task. Design rules: [design.md](design.md). Phases, old ids and the session log: [history](design-figma-history.md) (not needed for a task).
+Read this before a Figma task. The design rules are in [design.md](design.md).
 
 ## Files
 
@@ -35,12 +35,94 @@ return walk(sec);
 
 Frames are named `<phase> · <feature> · <state>`; the Disconnect frames are numbered (`01 · …`). On the screens pages, the 1920×1080 and Light copies sit in Checks.
 
+Not in Figma, by decision: the `loop.core` enum, the agent's device list and the
+Settings page are built in code only.
+
 ## When editing the file
 
-- Edit Figma in the step that needs it, on its branch, with the helpers in `host/gui/theme/figma-prelude.js`. Record decisions in design.md.
-- Screens are 2560×1440, checked at 1920×1080 and in Light. In a 1920 copy, move the scrim to 1920×1024 at y 56 and recentre dialogs.
-- Set overlays ABSOLUTE before positioning them. Scrims use `color/bg/scrim`, small caps `color/text/secondary`.
-- Trees and loop tables use the three-loop sample, built from TreeItem rows per frame (no shared tree); loop rows are 52 px.
-- Instance children can't be resized: ProgressBar's value is the Track's `paddingRight`; TableCells don't shrink with their card.
-- After a swap, recheck overrides: a Switch in a ParamRow keeps "Show legend"; StatusBar and Badge swaps reset badge tone and label.
-- A `use_figma` return over 48 KB rolls the call back. One screenshot per call.
+- Edit Figma in the step that needs it, on its branch, with the helpers in
+  `host/gui/theme/figma-prelude.js`. Record decisions in design.md.
+- Screens are 2560×1440, checked at 1920×1080 and in Light.
+- Trees and loop tables use the three-loop sample (`control`, `sensor`,
+  `fusion`, with `fusion.mock` labelled `odom`), built from TreeItem rows per
+  frame (no shared tree); loop rows are 52 px.
+- Scrims use `color/bg/scrim` (one made from `color/bg/app` does not dim in
+  Light), small caps `color/text/secondary` (`color/text/tertiary` is 3.8:1 on
+  surface in Light).
+- Two variables share the QML name `Theme.borderFocus`; the Size one is
+  `borderFocusWidth` in code.
+
+## Editing traps
+
+**Calls**
+
+- Call `create_session` with the file key before any other Figma tool, and pass
+  its ID on every call. Run `use_figma` calls one at a time and switch page once
+  per call.
+- A `use_figma` return over 48 KB rolls the call back: split bulk work into
+  bounded groups.
+- Check with `return await node.screenshot({scale: …})` inside `use_figma`, one
+  screenshot per call; a second one can return the first image again. They
+  render on white.
+- On a failed call, follow `safeToRetryWithoutCanvasRead` when supplied.
+  Otherwise inspect the canvas before retrying: a transport error may follow a
+  successful mutation.
+- `effectStyleId = undefined` throws; leave it unset. Apostrophes in
+  `description` get HTML-escaped.
+
+**Sizing**
+
+- `figma.createAutoLayout()` makes an empty frame 100×100. Resize a spacer to
+  1 px on the cross axis.
+- `resize()` sets both sizing modes to FIXED, also a TEXT's width. Set
+  `primaryAxisSizingMode` / `counterAxisSizingMode` back to `AUTO`, or a text's
+  `layoutSizingHorizontal` to `FILL`, afterwards.
+- Text that fills a fixed-width parent needs `textAutoResize = "TRUNCATE"` and
+  `maxLines = 1` (the prelude's `trunc()`), or it wraps and grows the row.
+- Fixed-width TableCells don't shrink with their card: resize the columns.
+- Old TreeItem loop rows keep a 32 px override: resize them to 52 px.
+- PlotFrame Live has fixed coordinates, so its plot area can't fill; use the
+  Remote live variant. At smaller widths fit the axis text again.
+
+**Instances and variants**
+
+- Children of an instance can't be resized or moved (`resize()` is ignored
+  silently); only fills, visibility and characters change. A nested instance can
+  take `layoutSizingHorizontal = "FILL"`. Bake a variant for a position you
+  need.
+- ProgressBar's value is the Track's `paddingRight`; recompute it after the bar's
+  width changes.
+- Binding a TEXT component property makes every variant show its default. For
+  text that differs per variant, set the characters per variant instead.
+- A cloned variant loses its `componentPropertyReferences`; rebind them.
+- After a swap, recheck overrides: a Switch in a ParamRow keeps "Show legend";
+  StatusBar and Badge swaps reset badge tone and label; a lock icon swapped into
+  the Pending ParamRow keeps the violet stroke; GainControl Dragging to Default
+  resets the tick labels.
+- ParamRow Normal's Note clips to "…" when given characters: leave it " " and put
+  the text elsewhere.
+- StatusBar has no state with both pending and unsaved: set its Unsaved boolean.
+- `findOne(TEXT)` in a row that holds an instance can return the instance's text:
+  pick the row's direct TEXT child. `instance.resetOverrides()` undoes the
+  mistake.
+
+**Overlays, paint and vectors**
+
+- Set overlays (dialogs, tooltips, drawers, scrims) ABSOLUTE before positioning
+  them, or the body can collapse. They keep their 2560 coordinates in a resized
+  copy: in a 1920 copy, move the scrim to 1920×1024 at y 56 and recentre
+  dialogs, popovers and tooltips.
+- A cloned frame keeps its banners and tooltips, so recompute its height.
+- Paint `opacity` on a variable-bound paint is dropped when rebuilt; fade with
+  the node's `opacity`. For the scrim token, build the fallback from
+  `resolveForConsumer()` and keep the binding.
+- `vectorPaths` on an existing vector keeps the old origin and shifts the path;
+  set `x`/`y` to the path's minimum afterwards. `figma.flatten()` in a section
+  keeps page coordinates; fix the glyph position.
+
+**Design system page**
+
+- Growing the QML mapping table can make its section overlap the next one: check
+  section bounds.
+- Find cards by name whose parent is a "Column N" frame, because key/value rows
+  can have the same name as a card.

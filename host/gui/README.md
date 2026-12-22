@@ -257,8 +257,9 @@ simulated aux board in both themes.
   positions have settled.
 
 **Bench cases** run only when their environment variables are set. All but
-`benchRemote` and `benchDiscovery` need `DRIVELINK_GUI_BENCH_ENDPOINT`. Read the test function for the optional inputs
-and the [hardware checklist](../../plans/hardware-checklist.md) for operator
+`benchRemote` and `benchDiscovery` need `DRIVELINK_GUI_BENCH_ENDPOINT`. Read the
+test function for the optional inputs and the
+[hardware checklist](../../plans/hardware-checklist.md) for operator
 prerequisites.
 
 | Case | Inputs and prerequisites |
