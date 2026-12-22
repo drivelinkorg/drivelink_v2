@@ -19,14 +19,15 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
 - `defs/boards/*.yaml`: one board per registry `BoardId` (part, pin overlay with
   flags and labels, host link, LED, external flash). The generator emits
   `boards/board_*.cpp`, `gen/boards.hpp` (`kAllBoards`, `findBoard()`) and the
-  pin tables in [`docs/boards/`](../docs/boards/README.md). A board's `hash` is
-  a CRC-32 over the registry, its MCU table and the board. The loader refuses
-  a key repeated in one mapping (a pin listed twice), and a `spi_slave` or
-  `i2c_slave` link needs exactly its 4 or 2 pins marked `link_only`.
-  `link: {transport: <default>, uart: {tx, rx}}` names the default host link
-  and the board's UART option (M14, multi_controller/D-169): the S3 devkit is `uart` on
-  GPIO43/44, the WeAct H723 `usb_cdc` with a UART option on PD8/PD9. A board
-  without `uart` has no UART link (`link_tx_pin`/`link_rx_pin` are `kNoPin`).
+  pin tables in [`docs/boards/`](../docs/boards/README.md).
+  - A board's `hash` is a CRC-32 over the registry, its MCU table and the board.
+  - The loader refuses a key repeated in one mapping (a pin listed twice), and a
+    `spi_slave` or `i2c_slave` link needs exactly its 4 or 2 pins marked
+    `link_only`.
+  - `link: {transport: <default>, uart: {tx, rx}}` names the default host link
+    and the board's UART option (multi_controller/D-169): the S3 devkit is `uart`
+    on GPIO43/44, the WeAct H723 `usb_cdc` with a UART option on PD8/PD9. A board
+    without `uart` has no UART link (`link_tx_pin`/`link_rx_pin` are `kNoPin`).
 - `include/drivelink/hwcaps/`:
   - `types.hpp`: `stm32Pin()`, `pin_flag`, `pin_group`, `PinFunction`, `PeripheralKind`, `PinAltFunc`, `PinDesc`, `PeripheralPool`.
   - `mcu.hpp`: `Mcu` descriptor and lookup helpers (`findPin`, `findPool`, `findAltFunc`, `pinSupportsFunction`).
@@ -44,25 +45,74 @@ shared by firmware, the host (`libdrivelink` solver), `vdev`, and aux targets.
 
 ## Checker rules
 
-- **Pin groups:** a board pin may belong to a group (`group:` in its board
-  YAML, `PinOverlay::group`) instead of being reserved: on the S3 devkit
-  `octal` is GPIO33–37 (octal PSRAM's extra data and strobe pins) and `psram`
-  is GPIO26 (PSRAM's chip select). A pin of a closed group is treated as
-  `kReserved` (`pinFlags(board, pin, closed_groups)`,
-  `CheckOptions::closed_groups`). Every default is `pin_group::kAll`, all
-  closed, so a caller that can't know the device's PSRAM (offline host
-  planning, the aux boards) refuses those pins as before; the firmware core
-  opens them from the PSRAM that came up at boot and reports the closed set in
-  GET_INFO (bit 0 octal, bit 1 psram), which online host planning applies.
-  An open group permits manual pin assignments that pass the usual checks.
-  Host auto-allocation prefers ungrouped pins and uses open groups as a last resort.
-- Checks pin existence, `kReserved` / `extra_reserved_pins` (a `PinSet`) / `kLinkOnly` (blocked for modules, allowed when `check_link_pins` is true), `kInputOnly` on outputs, `kUnsafeAtReset` on outputs, and pin uniqueness within and across valid instances.
-- **Pooled MCUs (`gpio_matrix == true`, ESP32-S3):** validates unit bounds against `PeripheralPool`, tracks exclusive units, per-unit SPI chip-select limits (`unit_cs_limits`, `CsLimit` for `PinFunction::SpiCs`), and pool capacity, and enforces shared `sub_unit` frequencies (e.g. LEDC timers sharing a frequency across channels).
-- **Fixed-AF MCUs (`gpio_matrix == false`, STM32):** resolves `(peripheral, unit, channel, alt_func)` from `PinDesc::alt_funcs`, enforces group coherence (e.g. encoder A/B on distinct CH1/CH2 of one encoder-capable timer, I2C SDA/SCL on one I2C peripheral; `PinFunction::SpiCs` uses any output GPIO in the SPI group), exclusive ownership for encoders/buses, and shared `Timer` PWM channels at a single frequency (`FrequencyConflict` on mismatch, `ChannelConflict` on duplicate channel).
-- Failed instances in `checkLayout()` do not reserve pins or units against later instances.
-- **Units (multi_controller/D-87):** with `require_explicit_units`, a peripheral claim without its unit, or an LEDC claim without its timer (`sub_unit`), is `UnitRequired`; without it the checker picks free units (`PoolExhausted` when none is left). A sub-unit is `InvalidUnit` on a peripheral without frequency units (MCPWM, PCNT, every STM32 peripheral). A layout that would hold more than `kMaxUnitClaims` units or `kMaxFreqClaims` frequency units is `TooManyClaims`.
-- **`LayoutChecker` (multi_controller/D-88):** `reset(board, opts)`, then `check(instance)` per instance and `commit()` for the ones the caller keeps; a check that is not committed reserves nothing. It holds about 2.3 KB (the committed state and one instance's delta), so the device keeps one in setup-time storage instead of on a task stack. `checkLayout()` runs one on the stack.
-- **Claims from needs:** `claimsFor(needs, frequency_param_id, value, out)` takes any needs table shaped like `protocol::defs::PinNeed` (multi_controller/D-96): the pin, unit and sub-unit come from the named params (`kNoParamId` for none), and the frequency param sets `frequency_hz` on PWM claims.
+### Pin groups
+
+A board pin may belong to a group (`group:` in its board YAML,
+`PinOverlay::group`) instead of being reserved: on the S3 devkit `octal` is
+GPIO33–37 (octal PSRAM's extra data and strobe pins) and `psram` is GPIO26
+(PSRAM's chip select).
+
+- A pin of a closed group is treated as `kReserved`
+  (`pinFlags(board, pin, closed_groups)`, `CheckOptions::closed_groups`).
+- Every default is `pin_group::kAll`, all closed, so a caller that can't know the
+  device's PSRAM (offline host planning, the aux boards) refuses those pins.
+- The firmware core opens them from the PSRAM that came up at boot and reports
+  the closed set in GET_INFO (bit 0 octal, bit 1 psram), which online host
+  planning applies.
+- An open group permits manual pin assignments that pass the usual checks. Host
+  auto-allocation prefers ungrouped pins and uses open groups as a last resort.
+
+### Pins
+
+The checker checks:
+
+- pin existence;
+- `kReserved` / `extra_reserved_pins` (a `PinSet`) / `kLinkOnly` (blocked for
+  modules, allowed when `check_link_pins` is true);
+- `kInputOnly` on outputs and `kUnsafeAtReset` on outputs;
+- pin uniqueness within and across valid instances.
+
+Failed instances in `checkLayout()` do not reserve pins or units against later
+instances.
+
+### Peripherals
+
+- **Pooled MCUs (`gpio_matrix == true`, ESP32-S3):** validates unit bounds
+  against `PeripheralPool`, tracks exclusive units, per-unit SPI chip-select
+  limits (`unit_cs_limits`, `CsLimit` for `PinFunction::SpiCs`), and pool
+  capacity, and enforces shared `sub_unit` frequencies (e.g. LEDC timers sharing
+  a frequency across channels).
+- **Fixed-AF MCUs (`gpio_matrix == false`, STM32):** resolves
+  `(peripheral, unit, channel, alt_func)` from `PinDesc::alt_funcs`, and
+  enforces:
+  - group coherence (e.g. encoder A/B on distinct CH1/CH2 of one encoder-capable
+    timer, I2C SDA/SCL on one I2C peripheral; `PinFunction::SpiCs` uses any
+    output GPIO in the SPI group);
+  - exclusive ownership for encoders/buses;
+  - shared `Timer` PWM channels at a single frequency (`FrequencyConflict` on
+    mismatch, `ChannelConflict` on duplicate channel).
+- **Units (multi_controller/D-87):**
+  - With `require_explicit_units`, a peripheral claim without its unit, or an
+    LEDC claim without its timer (`sub_unit`), is `UnitRequired`; without it the
+    checker picks free units (`PoolExhausted` when none is left).
+  - A sub-unit is `InvalidUnit` on a peripheral without frequency units (MCPWM,
+    PCNT, every STM32 peripheral).
+  - A layout that would hold more than `kMaxUnitClaims` units or
+    `kMaxFreqClaims` frequency units is `TooManyClaims`, as is an instance with
+    more than `kMaxPinsPerInstance` pins.
+
+### API
+
+- **`LayoutChecker` (multi_controller/D-88):** `reset(board, opts)`, then
+  `check(instance)` per instance and `commit()` for the ones the caller keeps; a
+  check that is not committed reserves nothing. It holds about 2.3 KB (the
+  committed state and one instance's delta), so the device keeps one in
+  setup-time storage instead of on a task stack. `checkLayout()` runs one on the
+  stack.
+- **Claims from needs:** `claimsFor(needs, frequency_param_id, value, out)` takes
+  any needs table shaped like `protocol::defs::PinNeed` (multi_controller/D-96):
+  the pin, unit and sub-unit come from the named params (`kNoParamId` for none),
+  and the frequency param sets `frequency_hz` on PWM claims.
 
 ## Generators
 
@@ -85,10 +135,10 @@ dependency: callers turn needs into `PinClaimRequest`s.
 
 ## Consumers and packaging
 
-- Firmware core: `CoreConfig::board` (the S3 devkit on the ESP32-S3 target)
-  decides which pins a layout and the serial link may use
-  (`isModulePinAllowed`, `isLinkPinAllowed`); the BNO055 bus checks its port
-  and pins on it. IDF builds it as the `hwcaps` component
+- Firmware core: `CoreConfig::board` (the S3 devkit or the WeAct H723)
+  decides which pins a layout and the serial link may use: layout validation runs
+  one `LayoutChecker` over every instance, buses included, and the link settings
+  use `isValidUartLink()`. IDF builds it as the `hwcaps` component
   (`EXTRA_COMPONENT_DIRS`); native builds add it through
   `firmware/components/native.cmake` unless the caller already did.
 - `libdrivelink` links it PUBLIC (`find_dependency(drivelink_hwcaps)` in its
