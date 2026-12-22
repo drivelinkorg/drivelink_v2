@@ -1,0 +1,138 @@
+---
+title: Memory
+description: Where code and data live on each platform, when the firmware may ask for memory, and how it checks that a layout fits.
+kind: subsystem
+sources:
+  - firmware/components/core/src/ram_estimate.cpp
+  - firmware/components/core/include/core/ram_estimate.hpp
+  - firmware/components/core/src/pending_layout.cpp
+  - firmware/components/core_os/include/core_os/capture_memory.hpp
+  - firmware/components/core_os/capture_limits.json
+  - firmware/targets/esp32s3/partitions.csv
+  - firmware/targets/esp32s3/sdkconfig.defaults
+  - firmware/targets/esp32s3/sdkconfig.r8-xip
+  - firmware/targets/esp32s3/sdkconfig.r2-xip
+  - firmware/targets/stm32h723/memory_map.json
+  - firmware/platforms/stm32/config/drivelink_freertos_config.h
+  - firmware/components/core/README.md
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+The firmware asks for almost all of its memory while it starts, and its loops never ask for any. How much it needs depends on your layout and on the limits you set. So the device works out the need before it accepts a larger layout, instead of failing at the next boot.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: What uses the internal memory
+  accDescr: The internal memory holds the limits' share, which is groups and streams, the layout's share, which is loops with their stacks and modules, and the fixed share, which is the link, the configuration task and diagnostics. A reserve stays free. The capture has a place of its own, in external memory or in a reserved area.
+  subgraph internal [Internal memory]
+    limits[Groups and streams]
+    layout[Loops, stacks and modules]
+    fixed[Link, configuration and diagnostics]
+    reserve[Reserve, 24 KB]
+  end
+  settings[Limits] -->|set the size of| limits
+  saved[Layout] -->|sets the size of| layout
+  capture[Capture memory] -.->|own place| psram[External memory or a reserved area]
+```
+
+## How it works
+
+### When memory may be requested
+
+- **At boot:** loops, modules, groups, queues and stacks. They stay until the next reboot.
+- **While the configuration task handles a request:** the pending copy of a layout, the buffers of a save, and the memory of a capture. None of these can delay a loop.
+- **In a loop's tick: never.** A request for memory can take an unknown time and can fail. A loop can afford neither.
+
+### Checking that a layout fits
+
+The core estimates the memory of the whole pending layout after each edit. It counts:
+
+- the groups and their streams, from the limits;
+- each loop, with its stack;
+- each module, with an allowance of 1536 bytes unless its type declares another one;
+- each value that crosses between loops;
+- the working copies that a later edit and a save need;
+- what the platform creates after the core, such as diagnostics.
+
+The result must stay below the memory that was free just before the core was built, minus a reserve of 24 KB. If it doesn't, the edit is refused with the reason `NotEnoughMemory`. An edit that needs no more than before is always accepted, so you can work your way out of a layout that is too large.
+
+The estimate is careful: it counts more than the device will use. It is made only for edits, never at boot. A saved layout is always tried, and if it does crash the device, [safe mode](/drivelink_v2/handbook/firmware/startup/) is the way back.
+
+### Stacks
+
+Each task has a stack of fixed size. A stack that is too small damages other data, which is hard to find later. Both platforms therefore check for it:
+
+- On the ESP32-S3 the processor watches the last bytes of the running task's stack and stops at the first write to them.
+- On the STM32H723 FreeRTOS checks the end of a task's stack each time it switches tasks.
+
+Both leave a crash record and restart the device. The STM32H723 also has a stack for interrupts. It sits at the bottom of its memory, so running over it can't damage other data. The processor then stops until the hardware watchdog resets the chip, and there is no crash record.
+
+A host can also ask for the smallest amount of stack that each task has ever had left.
+
+## The ESP32-S3
+
+The images use the first 4 MB of flash, whatever the module has:
+
+| Area of flash | Size | Holds |
+| --- | --- | --- |
+| `nvs` | 24 KB | The saved configuration |
+| `otadata` | 8 KB | Which firmware to start |
+| `phy_init` | 4 KB | Not used by DriveLink's own code |
+| `ota_0`, `ota_1` | 1984 KB each | Two places for a firmware |
+
+Many modules also have external memory, called **PSRAM**. It is large but slower, and changing a shared mark in one step doesn't work there. The firmware therefore never puts ordinary data in it. PSRAM holds two things only: the capture and, in two of the three images, the running code.
+
+| Image | PSRAM | Code runs from | A flash write |
+| --- | --- | --- | --- |
+| `esp32s3` | eight data lines, optional | flash | can stop the code for a moment |
+| `esp32s3-r8-xip` | eight data lines, required | PSRAM | doesn't stop the code |
+| `esp32s3-r2-xip` | four data lines, required | PSRAM | doesn't stop the code |
+
+An image that needs PSRAM stops at boot if it doesn't find any.
+
+## The STM32H723
+
+The chip has several separate memories, and each has a job:
+
+| Memory | Size | Holds |
+| --- | --- | --- |
+| Internal flash, first sector | 128 KB | The loader, which must stay below 96 KB |
+| Internal flash, the rest | 896 KB | The firmware |
+| DTCM, the fastest memory | 128 KB | Fixed data and an 8 KB stack for interrupts |
+| AXI SRAM | 320 KB | 240 KB for everything requested at run time, such as stacks and modules, and 64 KB for the capture |
+| D2 SRAM | 32 KB | Buffers that hardware reads and writes by itself |
+| SRAM4 | 16 KB | 4 KB that survive a reset: the crash record and the crash counter |
+
+The board adds a separate flash chip of 8 MB. It holds the saved configuration (1 MB), a new firmware waiting to be installed (1 MB), the previous firmware (1 MB) and the update journal (64 KB). [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/) explains the last three.
+
+A save writes only to this separate chip. The code runs from internal flash and isn't stopped by it.
+
+## Configuration
+
+These settings decide how much memory is reserved at boot. `stack_bytes` belongs to each loop.
+
+<SettingsTable names={['limits.loops', 'limits.instances', 'limits.sub_groups', 'limits.cmd_groups', 'limits.group_entries', 'limits.capture_kb', 'stack_bytes']} />
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| A layout or limit would need too much memory | Refuses the edit. |
+| A capture is larger than its memory | Refuses the capture's configuration. |
+| There isn't enough memory while the core starts | The start fails. After repeated crashes the device enters safe mode. |
+| A task runs over its stack | Stops, stores a crash record and restarts. |
+
+## Decisions
+
+- [multi_controller/D-101](/drivelink_v2/handbook/decisions/#multi_controller-D-101): the crash record in memory that survives a reset.
+- [multi_controller/D-108](/drivelink_v2/handbook/decisions/#multi_controller-D-108): the areas of the STM32H723's external flash.
+- [multi_controller/D-120](/drivelink_v2/handbook/decisions/#multi_controller-D-120): how the STM32H723's largest memory is divided.
+
+## Related pages
+
+- [Modules and loops](/drivelink_v2/handbook/firmware/modules-and-loops/)
+- [Loop services](/drivelink_v2/handbook/firmware/loop-services/)
+- [Limits and measurements](/drivelink_v2/handbook/firmware/performance/)

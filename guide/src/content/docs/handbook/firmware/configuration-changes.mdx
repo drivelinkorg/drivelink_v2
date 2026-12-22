@@ -1,0 +1,118 @@
+---
+title: Changing settings on a running device
+description: How a changed setting reaches a running loop as a whole, what waits for a reboot, and when the device refuses a change.
+kind: subsystem
+sources:
+  - firmware/components/core/src/param_service.cpp
+  - firmware/components/core/include/core/param_service.hpp
+  - firmware/components/core/src/loop.cpp
+  - firmware/components/core/include/core/action.hpp
+  - firmware/components/core/src/pending_layout.cpp
+  - firmware/components/core/src/value.cpp
+  - firmware/components/core/README.md
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+You can change most settings while the loops run, even while a motor turns. One change may hold many settings, and it takes effect completely or not at all, between two ticks. A setting that can't change on the fly goes into a pending copy and waits for a reboot.
+
+## Where it fits
+
+```mermaid
+flowchart LR
+  accTitle: Where a change goes
+  accDescr: The configuration task checks every change. A change to a running module goes to the waiting place of that module's loop, which applies it at its next tick. A change to a loop's rate or a device setting is applied by the configuration task itself. A change to a module that isn't running is only remembered. A change that needs a reboot goes to the pending copy.
+  host[Host] --> check{Checks}
+  check -->|refused| host
+  check -->|running module| slot[Its loop, at the next tick]
+  check -->|device or loop rate| now[Applied at once]
+  check -->|module not running| memo[Remembered]
+  check -->|needs a reboot| pending[Pending copy]
+```
+
+The [configuration task](/drivelink_v2/handbook/firmware/execution-model/) does all of this work. A loop only copies finished values.
+
+## How it works
+
+### Checks
+
+The configuration task checks every setting of a change before it touches any of them:
+
+- The setting exists and can be written.
+- Its value has the right type and is a number. A value outside the range is moved to the nearest allowed one, and the answer says which value was used.
+- It isn't one of the settings that are locked while the device is armed.
+- No setting appears twice, and all of them go to the same place: one loop, the device, or the pending copy.
+
+If any check fails, nothing changes, and the answer names the setting that failed. A change holds at most 64 settings.
+
+### Handing a change to a loop
+
+Each loop has one waiting place for a change. The configuration task fills it, and the loop empties it at the start of a tick.
+
+```mermaid
+sequenceDiagram
+  accTitle: A change reaches a running loop
+  accDescr: The host sends new settings. The configuration task checks them, puts them in the loop's waiting place and waits. At its next tick the loop copies all of them, tells the modules, and signals that it is done. The configuration task remembers the new values and answers the host with the values used. If the loop doesn't take the change in time, the configuration task takes it back and answers that nothing changed.
+  participant H as Host
+  participant C as Configuration task
+  participant L as Loop
+  H->>+C: set kp and ki
+  C->>C: check both
+  C->>L: put both in the waiting place
+  alt the loop's next tick
+    L->>L: copy both, then run the modules
+    L-->>C: applied
+    C-->>H: OK, with the values used
+  else no tick in time
+    C->>L: take the change back
+    C-->>-H: nothing changed
+  end
+```
+
+The configuration task waits for three periods of the loop plus 5 ms. If the loop hasn't started on the change by then, the task takes it back. Taking it back and starting on it can't both succeed, so the answer is always definite: applied, or no effect.
+
+Some settings need more than a new number, for example a filter that has to be recalculated. Such a module is told about the change after all values are copied and before it runs.
+
+### What waits for a reboot
+
+Pins, wiring, the list of modules, loop priorities and the device's limits shape how the device is built at boot. Changing one of them edits the **pending copy** of the layout. After each edit the core checks the whole pending layout by the same rules it uses at boot, and undoes the edit if it breaks something. The running modules notice nothing.
+
+SAVE stores the pending copy, and the next boot uses it: see [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/).
+
+### Actions
+
+An action is something a module does once, such as clearing a controller's integrators. Each kind of action runs in one of two places:
+
+- **In the loop.** The loop runs it between two ticks' work. This suits anything quick.
+- **Paused.** The loop stops running its modules and says so. Then the configuration task does the work, for example reading a sensor's calibration, and lets the loop go on. The rest of the device keeps running, and the loop still shows that it is alive.
+
+A paused loop doesn't control anything. While the device is armed, the core therefore refuses paused actions on every realtime loop, and on every loop with a connection to an aux controller.
+
+A paused action may also set settings of its own module, such as the calibration values it has just read from a sensor. They are checked like any other change and then applied together.
+
+## Configuration
+
+The "Applies at" column of the [settings reference](/drivelink_v2/handbook/configuration/settings/) says whether a setting is changed at once or at the next boot. For example, a loop's rate changes at once and its priority at the next boot:
+
+<SettingsTable names={['rate_hz', 'priority']} />
+
+## Limits and failures
+
+| What happens | What the device does |
+| --- | --- |
+| The loop takes no change in time | Takes the change back and answers that it had no effect. |
+| The host disconnects before the change is applied | Drops the change. |
+| A new loop rate can't be started | Goes back to the old rate and answers with a fault. |
+| A change arrives during a firmware update | Refuses it. |
+| A module is added, removed or renamed while armed | Refuses it. |
+| The pending layout would need more memory than there is | Refuses the edit: see [Memory](/drivelink_v2/handbook/firmware/memory/). |
+
+## Decisions
+
+- [multi_controller/D-114](/drivelink_v2/handbook/decisions/#multi_controller-D-114): a request from a closed connection has no effect.
+
+## Related pages
+
+- [How tasks share data](/drivelink_v2/handbook/firmware/concurrency/)
+- [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)
+- [Settings reference](/drivelink_v2/handbook/configuration/settings/)
