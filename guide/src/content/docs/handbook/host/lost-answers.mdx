@@ -1,0 +1,100 @@
+---
+title: When an answer is lost
+description: Why a host program doesn't repeat a change that got no answer, and how it finds out what happened.
+kind: explanation
+sources:
+  - host/libdrivelink/README.md
+  - host/libdrivelink/src/session.cpp
+  - host/libdrivelink/src/ota.cpp
+  - host/libdrivelink/src/ota_update.cpp
+  - host/libdrivelink/src/link.cpp
+  - host/libdrivelink/src/config_apply.cpp
+  - host/cli/README.md
+  - docs/protocol/agent.md
+---
+
+A program sends SAVE and waits. No answer comes. Did the device save?
+
+The program can't tell. Either the request was lost on the way to the device, or the answer was lost on the way back. From the outside the two look the same, so DriveLink calls the outcome *unknown* and never treats it as "failed".
+
+```mermaid
+sequenceDiagram
+  accTitle: Two losses that look the same
+  accDescr: In the first case the request SAVE is lost on the way, so the device does nothing. In the second case the device saves, and its answer is lost. In both cases the program only sees that no answer came. It then reads the state of the device to find out which case it was.
+  participant P as Program
+  participant D as Device
+  Note over P,D: Case 1: the request is lost
+  P-xD: SAVE
+  Note over P: no answer
+  Note over P,D: Case 2: the answer is lost
+  P->>D: SAVE
+  Note over D: saves
+  D--xP: OK
+  Note over P: no answer
+  Note over P,D: Either way, the program looks
+  P->>D: read the state
+  D-->>P: unsaved changes: yes or no
+```
+
+## Why not just send it again
+
+For a read, that is what happens. Reading twice does no harm, so `libdrivelink` repeats most unanswered reads by itself.
+
+A change is different. Some are harmless to repeat, but others are not:
+
+- **Adding a module** twice could add two.
+- **Running an action** twice could start a calibration again.
+- **Restarting** a device that has just started new firmware counts as a rejection of it. The device goes back to the old firmware.
+
+The library can't know what a second attempt would mean to the program. It reports that the outcome is unknown and leaves the next step to the caller.
+
+## Look, then decide
+
+What the program does instead is read. The device can always say what state it is in:
+
+| No answer to | How to find out |
+| --- | --- |
+| A changed setting | Read the setting. |
+| An added or removed module | Read the pending layout. |
+| SAVE | See whether the device still reports unsaved changes. |
+| A restart | Wait for the device to come back, and don't send it again. |
+| Confirming new firmware or a new link | Ask whether the trial is still running. |
+| ARM | Watch the arm state, and send DISARM if you no longer want to move. |
+
+Only after looking can the program choose to try again. It then does so because it knows that the first attempt had no effect.
+
+Two jobs in the library follow this rule by themselves. A firmware update sends a piece of the image again only when it is the same data for the same place, which the device recognises. Applying a configuration file stops at the first unknown outcome. It doesn't try to undo its work, because it no longer knows what there is to undo.
+
+## ARM and DISARM
+
+DISARM may be sent at any time and as often as you like. The library sends it ahead of everything that waits, and the device handles it as soon as it arrives.
+
+That speed has a consequence. ARM waits its turn in the device's queue, and DISARM overtakes it. **DISARM doesn't cancel an ARM that is still waiting.** If a program sends both without waiting for the first answer, the device can answer the DISARM and arm just after it. So:
+
+1. Wait for the answer to ARM before you count on a DISARM.
+2. If no answer comes, send DISARM and keep watching the arm state. Send DISARM again if the device becomes armed.
+
+## When the outcome is known after all
+
+Not every error leaves a doubt. The outcome is known, and nothing has changed, if:
+
+- the device answered with a refusal;
+- the program's own check failed before anything was sent;
+- the library can tell that the request never left the host.
+
+An answer that arrives but can't be read is as good as no answer: the outcome is unknown. Giving up a request that has been sent doesn't take it back either. It only stops the waiting.
+
+If the device restarts while a request waits, the library says so. Changes that weren't saved are then gone, whatever the answer would have been.
+
+## The same rule in every program
+
+- The **CLI** ends with exit code 4 for a timeout. A script should check the device before it runs the command again.
+- The **desktop app** reads the device again after an unanswered change. For an action it says that it may have run.
+- The **agent** stays silent if the device does. Each program then sees the timeout itself, as on a direct connection.
+- The **ROS 2 plugin** sends DISARM if ARM isn't answered.
+
+## Related pages
+
+- [libdrivelink](/drivelink_v2/handbook/host/libdrivelink/)
+- [Changing settings](/drivelink_v2/handbook/firmware/configuration-changes/)
+- [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/)

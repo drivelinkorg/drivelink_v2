@@ -1,0 +1,140 @@
+---
+title: libdrivelink
+description: How the shared host library opens a connection, talks to a device, keeps a picture of it and moves live values and commands.
+kind: subsystem
+sources:
+  - host/libdrivelink/README.md
+  - host/libdrivelink/CLAUDE.md
+  - host/libdrivelink/include/drivelink/session.hpp
+  - host/libdrivelink/include/drivelink/client.hpp
+  - host/libdrivelink/src/session.cpp
+  - host/libdrivelink/src/model.cpp
+  - host/libdrivelink/src/command.cpp
+  - host/libdrivelink/src/buffers.cpp
+  - host/libdrivelink/src/config_apply.cpp
+---
+
+`libdrivelink` is the C++ library under every DriveLink host program. It opens the connection, sends requests and matches the answers, and keeps a picture of the connected device. It also carries live values and commands without making a control program wait. A program that uses it never handles bytes, checksums or message numbers.
+
+This page explains its ideas. It is not a list of its functions.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: The parts of libdrivelink
+  accDescr: A host program uses four parts of the library. Services ask the device for one thing at a time. The device model keeps snapshots of what the device is and does, and loads them through the services. Streams bring live values and command groups send commands. All of them go through one session, which owns the connection to a device or to the agent.
+  prog[Host program] --> model[Device model<br/>snapshots]
+  prog --> client[Services<br/>one request, one answer]
+  prog --> streams[Streams and<br/>command groups]
+  model --> client
+  client --> session[Session<br/>owns the connection]
+  streams --> session
+  session <-->|serial port or TCP| device[Device or agent]
+```
+
+The library has no list of module types. It knows the protocol and the numbers of the system's own settings. Everything else it learns from the device's [descriptors](/drivelink_v2/handbook/glossary/#overview), so an older program can work with a module type that was added later.
+
+## How it works
+
+### Sessions
+
+A session is one open connection: a serial port, a virtual device over TCP, or a device behind an [agent](/drivelink_v2/handbook/host/agent-and-leases/). It lives as long as the connection does. If the connection breaks, everything that was waiting fails, and the program opens a new session when it is ready to. A session never reconnects by itself, because the device may have restarted in between.
+
+On a serial port the program either names a rate or lets the library find it. To find it, the library asks the device for its identity at one rate after another until an answer comes. It starts with the rate that worked last time. The port stays open while it searches, because opening a serial port can reset a board.
+
+A session has one communication thread that does all reading and writing. Programs never run code on that thread, so a slow program can't hold up a DISARM.
+
+### Services
+
+A service is one question with one answer, such as "read these settings" or "save". The library checks the answer in full and turns it into typed values, or into an error that says what went wrong. A refusal by the device keeps the device's own reason.
+
+A program first asks for the device's identity. That service also compares the protocol versions, and a mismatch ends the conversation there.
+
+Services come in two forms:
+
+- **Waiting**: the call returns when the answer is there. These calls go out one after another.
+- **In the background**: the program hands over the work and is told once when it is done. The desktop app works this way, so its window never freezes.
+
+DISARM is the exception to the order. It doesn't wait for other calls, it has a place of its own in the queue, and it goes out ahead of whatever is waiting there.
+
+If a read isn't answered, the library asks again in most cases. After an unanswered change it doesn't, because the device may have carried it out. [When an answer is lost](/drivelink_v2/handbook/host/lost-answers/) explains what a program does then.
+
+### The device model
+
+Most programs want to know the device as a whole: its module types, its layout, its settings and its state. The device model loads all of that when a program connects and keeps it up to date from the device's events.
+
+It hands it out as **snapshots**. A snapshot is a complete copy that never changes. When something happens, the model makes a new one. A program can read a snapshot for as long as it likes without seeing half of an update.
+
+```mermaid
+stateDiagram-v2
+  accTitle: The life of a device model
+  accDescr: The model starts by loading. When everything is read it is ready. Status and events produce new snapshots while it stays ready. If the device restarts, the model is no longer ready and loads again. If the connection is lost, the last snapshot stays readable, and the program has to connect again.
+  [*] --> Loading: connect
+  Loading --> Ready: everything read
+  Ready --> Ready: status or event, new snapshot
+  Ready --> Loading: device restarted
+  Loading --> Lost: connection lost
+  Ready --> Lost: connection lost
+  Lost --> [*]: program opens a new session
+```
+
+An old snapshot stays readable after a restart or a lost connection. A program therefore checks that the current one is marked as connected and ready before it acts on it.
+
+Loading takes several requests, one after another. If another program changes the layout in the middle, the result can mix old and new. After a change of its own, a program asks the model to read the layout and the settings again. That is quicker than a full load, because the descriptors stay the same until the device restarts.
+
+### Live values
+
+A program subscribes to signals and gets a buffer for them. The communication thread fills the buffer, and the program takes samples out whenever it wants: the newest one, for a display, or each one in order, for a recording. Taking a sample needs no lock and no new memory, so a control loop can do it.
+
+If the program is too slow, samples are lost, and the buffer counts them. Status messages and events have their own queues with their own counters. Nothing is dropped without a trace.
+
+### Commands
+
+To send targets, a program sets up a command group and names a safe value for each input, the *hold*. It then writes values as often as it likes. A write only puts them in a short queue. It says whether they were accepted there, and nothing about the device.
+
+Between writes, the library sends empty frames at a third of the watchdog time, so that a slow program doesn't lose its device. A program can turn that off. It should do so if its own loop has to be alive for the robot to be safe, as the [ROS 2 plugin](/drivelink_v2/handbook/host/ros2/) does.
+
+Before a program changes a controller's mode, it tells the library to throw away the values that haven't been sent yet. A speed that was meant for the old mode then can't be read as a position in the new one.
+
+After a restart of the device, the group is dead. The library doesn't send the last values again and doesn't arm again. Both are for the program to decide.
+
+### Time
+
+Each live value carries the device's time. The library compares the two clocks about once a second and can say what that moment was on the host's clock, with an error margin. If the last comparison is more than 5 s old, it stops giving host times.
+
+## Longer jobs
+
+Some tasks need many steps in the right order. The library does them as one job, so every program does them the same way:
+
+| Job | What makes it more than one request |
+| --- | --- |
+| Apply a configuration file | Plans the difference, writes it, saves, reads back and undoes it if something is refused |
+| Update the firmware | Sends the image, restarts the device, checks which firmware runs and only then confirms it |
+| Change the host link | Restarts into a trial, finds the device again and confirms the new link |
+| Update an aux controller | Sends the image through the device and waits for the new firmware to answer |
+| Choose free pins | Searches for an assignment that fits the board, without a device if need be |
+| Suggest gains | Fits a simple model to a recorded step |
+
+[The command line tool](/drivelink_v2/handbook/host/cli/) shows the first job step by step, and [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/) the device's side of the second.
+
+## Limits and failures
+
+| What happens | What the library does |
+| --- | --- |
+| No answer within the timeout (1.5 s unless the program sets another) | Asks up to twice more if it was one of the reads that are safe to repeat. Otherwise reports the timeout. |
+| The device restarts | Fails everything that was waiting and stops all commands. The model loads again. |
+| The connection breaks | Fails everything that was waiting. The session can't be used again. |
+| 64 requests are already waiting (the default limit) | Refuses another one. DISARM still has its own place. |
+| 256 answers were lost on one connection | Refuses further requests until the program connects again. DISARM still goes out. |
+| A program reads events too slowly | Drops the oldest and counts them. |
+| The device speaks another protocol version | Refuses to work with it and names both versions. |
+
+The fifth row follows from how answers are matched. Each request has one of 256 numbers, and a number whose answer never came isn't used again on that connection. A late answer can then never be taken for the answer to something else.
+
+## Related pages
+
+- [When an answer is lost](/drivelink_v2/handbook/host/lost-answers/)
+- [How a command travels](/drivelink_v2/handbook/overview/command-path/)
+- [How tasks share data](/drivelink_v2/handbook/firmware/concurrency/), for the same questions on the device
+- [Third-party libraries](/drivelink_v2/handbook/platforms/vendor-libraries/)

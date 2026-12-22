@@ -200,6 +200,13 @@ export default defineConfig({
           items: [{ label: 'Settings reference', slug: 'handbook/configuration/settings' }],
         },
         {
+          label: 'Host software',
+          items: [
+            { label: 'libdrivelink', slug: 'handbook/host/libdrivelink' },
+            { label: 'When an answer is lost', slug: 'handbook/host/lost-answers' },
+          ],
+        },
+        {
           label: 'Decisions',
           items: [
             { label: 'Decision index', slug: 'handbook/decisions' },
