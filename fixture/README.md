@@ -101,7 +101,7 @@ still pulls NRST below 0.3 V with either).
 | `loop_tx0`, `loop_tx1` | `GP0`, `GP1` | → `GP2`, `GP3` (self-qual) | Yes |
 | `loop_rx0`, `loop_rx1` | `GP2`, `GP3` | ← `GP0`, `GP1` (self-qual) | Yes |
 | `main_en`, `main_boot` | `GP18`, `GP19` | S3 `EN`, `GPIO0` (open-drain) | Yes |
-| `aux_en`, `aux_boot` | `GP20`, `GP21` | Aux S3 `EN`, `GPIO0` (open-drain) | Optional |
+| `aux_en`, `aux_boot` | `GP20`, `GP21` | Aux S3 `EN`, `GPIO0` (open-drain) | Optional; don't assume it is wired |
 | `pwm`, `dir`, `servo` | `GP6`, `GP7`, `GP8` | S3 `GPIO39`, `40`, `16` (capture) | Yes |
 | `enc_a`, `enc_b` | `GP9`, `GP10` | S3 `GPIO17`, `18` (quadrature out) | Yes |
 | `h723_nrst` | `GP22` | WeAct H723 NRST (open-drain, 4.7–10 kΩ pull-up to the WeAct 3V3) | Yes |
