@@ -1352,7 +1352,7 @@ def run(args, report):
         report['restored'] = True
         return
     verify_wiring(args, report)
-    if f411_i2c(args):
+    if f411_i2c(args) and not args.hung:
         check_f411_boot(args, report)
     if args.case in ('hello', 'reject'):
         checkpoint('Keep the active aux bus isolated until the capture is armed')
@@ -1372,7 +1372,7 @@ def run(args, report):
                       extra_refs, pending_refs) as info:
         bench = Bench(cli, args, report)
         bench.configure(info)
-        if args.case not in ('hello', 'reject'):
+        if args.case not in ('hello', 'reject') and not args.hung:
             report['aux'] = bench.cycle()
         report['initial_diagnostics'] = bench.diagnostics()
         action = {

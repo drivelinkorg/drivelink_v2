@@ -840,6 +840,33 @@ class UpdateTest(PairInventory):
         cut.assert_not_called()
         self.assertIn('hung', runner.report['update'])
 
+    def test_hung_run_skips_initial_boot_line_and_cyclic_wait(self):
+        runner = self.runner('--hung')
+        runner.args.transport = 'i2c'
+        runner.args.i2c_hz = 400_000
+        runner.args.main = 'h723'
+        runner.args.device_id = 'abc'
+        runner.args.out = Path('out')
+        runner.args.recovery_file = Path('recovery.json')
+        fake_bench = Mock()
+        fake_bench.loop = 1
+        fake_bench.diagnostics.return_value = []
+        fake_bench.link.return_value = dict(state=3)
+        @contextmanager
+        def fake_layout(*_a, **_kw):
+            yield {'loops': [{'id': 1, 'realtime': False}]}
+        with patch.object(bench, 'main_device', return_value=Mock()), \
+                patch.object(bench, 'verify_wiring'), \
+                patch.object(bench, 'check_f411_boot') as boot_check, \
+                patch.object(bench, 'saved_layout', side_effect=fake_layout), \
+                patch.object(bench, 'Bench', return_value=fake_bench), \
+                patch.object(bench, 'console_sample', return_value={}), \
+                patch.object(bench, 'measure_waveform'):
+            bench.run(runner.args, {})
+        boot_check.assert_not_called()
+        fake_bench.cycle.assert_not_called()
+        fake_bench.update.assert_called_once()
+
     def interrupted(self, *, codes=(0, 5), resets=3, ends=(dict(state='done'), dict(state='error', error='link_lost'))):
         """update() with the host cut, an NRST pulse during the erase and one during the transfer."""
         statuses = iter([dict(state='receiving'), *ends])
