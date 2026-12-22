@@ -18,3 +18,7 @@ texts are taken from the exact packages in the
 The search index and interface are built by
 [Pagefind 1.6.0](https://github.com/Pagefind/pagefind/tree/v1.6.0), MIT.
 The accompanying Pagefind license applies to the bundled search assets.
+
+The handbook's diagrams are shown in Inter's Latin variable web font from
+[@fontsource-variable/inter 5.3.2](https://www.npmjs.com/package/@fontsource-variable/inter/v/5.3.2),
+OFL-1.1. The accompanying Inter license applies.

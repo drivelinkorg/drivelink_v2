@@ -1,6 +1,6 @@
 """Offline fixtures for Phase 7 report handling and layout recovery."""
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
@@ -500,32 +500,72 @@ class F411BootloaderTest(F411Inventory):
     def test_hold_reports_the_reason_refuses_arm_and_clears(self):
         args = self.parse('--case', 'hold', '--transport', 'i2c', '--i2c-hz', '100000')
         self.assertEqual(bench.flash_image(args), 'i2c_100khz')
-        cli = Mock(return_value=dict(detail=bench.BLOCKS_ARM))
+        stream_open = [False]
+        checkpoint_stream = []
+
+        @contextmanager
+        def fake_stream(*_a, **_kw):
+            stream_open[0] = True
+            try:
+                yield
+            finally:
+                stream_open[0] = False
+
+        def cli_call(*cmd, **kw):
+            # COM port must not be held by event_stream when CLI opens it (Windows Access Denied).
+            self.assertFalse(stream_open[0])
+            return dict(detail=bench.BLOCKS_ARM)
+
+        def link_call():
+            self.assertFalse(stream_open[0])
+            return dict(state=0, program=1)
+
+        def cycle_call():
+            self.assertFalse(stream_open[0])
+            return dict(state=bench.CYCLIC)
+
+        def fake_wait(predicate, what, timeout=5.0, interval=.05):
+            value = predicate()
+            if value:
+                return value
+            raise AssertionError(('timed out waiting for', what))
+
+        cli = Mock(side_effect=cli_call)
         runner = bench.Bench(cli, args, {})
         runner.instances = dict(hil_node=(bench.LINK, 1))
-        held = dict(state=0, program=1)
         active = iter([True, False])
+
+        def active_call(label, code):
+            self.assertFalse(stream_open[0])
+            return next(active)
+
         record = dict(kind=1, source=bench.LINK, instance=1, code=bench.BOOTLOADER_HOLD, arg0=bench.HOLD_NO_RECORD)
-        with patch.object(bench, 'event_stream'), patch.object(bench, 'checkpoint') as checkpoint, \
+        with patch.object(bench, 'event_stream', side_effect=fake_stream), \
+                patch.object(bench, 'checkpoint', side_effect=lambda msg: checkpoint_stream.append((msg, stream_open[0]))) as checkpoint, \
+                patch.object(bench, 'wait_until', side_effect=fake_wait), \
                 patch.object(bench, 'read_events', return_value=[record]), \
-                patch.object(runner, 'link', return_value=held), \
-                patch.object(runner, 'active', side_effect=lambda label, code: next(active)), \
-                patch.object(runner, 'cycle', return_value=dict(state=bench.CYCLIC)):
+                patch.object(runner, 'link', side_effect=link_call), \
+                patch.object(runner, 'active', side_effect=active_call), \
+                patch.object(runner, 'cycle', side_effect=cycle_call):
             runner.hold()
         self.assertIn('--image i2c_100khz --no-record', checkpoint.call_args_list[0].args[0])
+        self.assertEqual([is_open for _, is_open in checkpoint_stream], [True, False])
         cli.assert_called_once_with('arm', code=5)
         self.assertEqual(runner.report['hold']['records'], [record])
-        # Another reason, or none recorded.
+        # Another reason, or none recorded: fails fast before the second flash.
         for events, message in (([{**record, 'arg0': 4}], 'no-record hold reason'), ([], 'lacks the BootloaderHold')):
             runner = bench.Bench(cli, args, {})
             runner.instances = dict(hil_node=(bench.LINK, 1))
             active = iter([True, False])
-            with self.subTest(message=message), patch.object(bench, 'event_stream'), \
-                    patch.object(bench, 'checkpoint'), patch.object(bench, 'read_events', return_value=events), \
-                    patch.object(runner, 'link', return_value=held), \
-                    patch.object(runner, 'active', side_effect=lambda label, code: next(active)), \
-                    patch.object(runner, 'cycle', return_value={}), self.assertRaisesRegex(RuntimeError, message):
+            with self.subTest(message=message), patch.object(bench, 'event_stream', side_effect=fake_stream), \
+                    patch.object(bench, 'checkpoint') as fail_cp, \
+                    patch.object(bench, 'wait_until', side_effect=fake_wait), \
+                    patch.object(bench, 'read_events', return_value=events), \
+                    patch.object(runner, 'link', side_effect=link_call), \
+                    patch.object(runner, 'active', side_effect=active_call), \
+                    patch.object(runner, 'cycle', side_effect=cycle_call), self.assertRaisesRegex(RuntimeError, message):
                 runner.hold()
+            self.assertEqual(fail_cp.call_count, 1)
 
 
 class PairTest(H723Inventory):

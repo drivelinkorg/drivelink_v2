@@ -7,7 +7,8 @@ planning of E1 the same day, D-29 during the PR review of E1 on
 2026-12-21, D-30 to D-33 in the planning of E3 on 2026-12-21, and D-34 to
 D-36 in the planning of E2 the same day (originally D-30 to D-32 in
 `phase-e2.md` before E3 merged first), and D-37 to D-41 in the planning
-of E4 the same day. D-46 to D-49 were taken in the planning of E6a on
+of E4 the same day. D-42 to D-45 were taken in the planning of E5 on
+2026-12-22. D-46 to D-49 were taken in the planning of E6a on
 2026-12-22, and D-50 and D-51 before E6b to E6e started the same day. The
 evidence is in
 [design.md](design.md).
@@ -55,6 +56,10 @@ evidence is in
 | D-39 | 2026-12-21 | Offline zip | At a `v*` tag, `apt-publish` packs the release guide it builds into `drivelink-docs-<version>.zip` (`drivelink-docs-<version>/drivelink_v2/` with a root redirect and a README, served with `python -m http.server`), uploads it to the release and adds it to `SHA256SUMS`. `docs.yml` uploads the built site on pull requests as the `guide-site` artifact, kept 14 days. Chosen over a new job that builds the release guide before `release`. |
 | D-40 | 2026-12-21 | Front matter | Every handbook page has `kind:` (overview, explanation, subsystem, reference, decision) and a non-empty `sources:` list of tracked repository paths; only the section landing page may omit `sources:`. The guide check enforces it. Chosen over sources on every page and over optional sources. |
 | D-41 | 2026-12-21 | Rules pointer | The link from `guide/CLAUDE.md` to the handbook's rules file is added in E5 with the file, not in E4, so no link points to a missing file. |
+| D-42 | 2026-12-22 | Source links | The sources box of a handbook page links to `main` in a development build and to the `v<version>` tag in a release build; the guide check already requires every path to exist in the built tree. Chosen over the marker's commit (design §4 before this row), which predates files the pages describe, and over the commit the site is built from. |
+| D-43 | 2026-12-22 | Sidebar switch | The Guide and the Handbook get their own sidebars from a small route middleware and a `Sidebar` override in `guide/src/`. Chosen over the `starlight-sidebar-topics` plugin, whose current release needs a newer Starlight and Astro. |
+| D-44 | 2026-12-22 | Diagram font | Mermaid diagrams are rendered and shown in Inter, shipped with the site as a Latin variable font (`@fontsource-variable/inter`, OFL-1.1) under its own family name, so the Guide's text and hand-drawn diagrams keep their font. Chosen over Inter for the whole site and over Arial metrics without a font file. |
+| D-45 | 2026-12-22 | Rules file | The handbook's rules file stays at `guide/src/content/docs/handbook/CLAUDE.md` with its `AGENTS.md` symlink; the content loader and `tools/guide.py` skip files of those two names, which Starlight would otherwise build as pages. Chosen over a place outside the content folder. |
 | D-46 | 2026-12-22 | Backend folders | The ESP-IDF backend folders `core/`, `core_os/`, `diag/` and `rtos_util/` get no README of their own: they have no `CMakeLists.txt` and are compiled into the shared component of the same name. `firmware/platforms/esp_idf/README.md` documents each in a section, and `tools/agent_docs.yaml` lists the folders as `exempt`. Chosen over six READMEs and over a separate one for `core_os/`. Refines D-25. |
 | D-47 | 2026-12-22 | Safety wording | E6a may reword safety rules on the session's judgement, with their conditions, limits and ordering unchanged; the PR lists each reworded rule, old and new. Chosen over keeping the wording and over approving each sentence first. |
 | D-48 | 2026-12-22 | Meaning check | `python tools/agent_docs.py compare <rev> [path ...]` reports the words per file and the numbers, identifiers, decision IDs and links that a cleanup lost; each E6 PR explains the losses. It informs and fails no check. Chosen over a throwaway script and over a hand-written list alone. |

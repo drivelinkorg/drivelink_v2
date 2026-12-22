@@ -736,26 +736,33 @@ class Bench:
         a BootloaderHold record (no record), ARM is refused, and a full flash clears it."""
         image = flash_image(self.args)
         events_path = self.args.out / 'events.ndjson'
+        instance = self.instances['hil_node'][1]
+
+        def hold_records():
+            return [event for event in read_events(events_path) if event.get('kind') == 1 and
+                    (event.get('source'), event.get('instance'), event.get('code')) == (LINK, instance, BOOTLOADER_HOLD)]
+
         with event_stream(self.cli, events_path):
             checkpoint(f'Flash the F411 without a record: python tools/bench_fw.py f411 --image {image} --no-record '
                        '(BOOT0 released after the write, so its bootloader runs)')
-
-            def held():
-                state = self.link()
-                return state if state['program'] == 1 and self.active('hil_node', AUX_IN_BOOTLOADER) else None
-
-            state = wait_until(held, 'AuxInBootloader', timeout=30)
-            require(state['state'] != CYCLIC, f'a held aux must keep the link down: {state}')
-            require(self.cli('arm', code=5)['detail'] == BLOCKS_ARM, 'ARM must be refused while the aux holds')
-            checkpoint(f'Flash the F411 in full: python tools/bench_fw.py f411 --image {image}')
-            cleared = self.cycle()
-            require(not self.active('hil_node', AUX_IN_BOOTLOADER), 'the app\'s HELLO must clear AuxInBootloader')
-        instance = self.instances['hil_node'][1]
-        records = [event for event in read_events(events_path) if event.get('kind') == 1 and
-                   (event.get('source'), event.get('instance'), event.get('code')) == (LINK, instance, BOOTLOADER_HOLD)]
+            try:
+                records = wait_until(hold_records, 'BootloaderHold', timeout=30)
+            except AssertionError:
+                records = []
         if not records:
             raise Pending('the hold capture lacks the BootloaderHold record')
         require(records[0]['arg0'] == HOLD_NO_RECORD, f'expected the no-record hold reason: {records[0]}')
+
+        def held():
+            state = self.link()
+            return state if state['program'] == 1 and self.active('hil_node', AUX_IN_BOOTLOADER) else None
+
+        state = wait_until(held, 'AuxInBootloader', timeout=30)
+        require(state['state'] != CYCLIC, f'a held aux must keep the link down: {state}')
+        require(self.cli('arm', code=5)['detail'] == BLOCKS_ARM, 'ARM must be refused while the aux holds')
+        checkpoint(f'Flash the F411 in full: python tools/bench_fw.py f411 --image {image}')
+        cleared = self.cycle()
+        require(not self.active('hil_node', AUX_IN_BOOTLOADER), 'the app\'s HELLO must clear AuxInBootloader')
         self.report['hold'] = dict(held=state, cleared=cleared, records=records, events='events.ndjson')
 
     def drive(self, refs, values, seconds):

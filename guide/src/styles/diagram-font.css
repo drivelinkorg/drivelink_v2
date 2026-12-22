@@ -1,0 +1,10 @@
+/* Inter (OFL-1.1) for the Mermaid diagrams alone, under its own name so the rest of the
+ * site keeps its fonts (handbook/D-44). The build-time renderer loads this same file, so
+ * label boxes are measured in the font the reader sees. */
+@font-face {
+  font-family: 'DriveLink Diagram';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url('../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}

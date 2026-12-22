@@ -1,0 +1,68 @@
+---
+title: How a SAVE survives power loss
+description: Why a power cut during a save never leaves a half-written configuration.
+kind: explanation
+sources:
+  - firmware/components/core/src/persistence.cpp
+  - firmware/components/core/src/core.cpp
+  - firmware/test/native/tests/test_core_persistence.cpp
+---
+
+A save writes many separate blocks, and power can fail between any two of them. How does the device avoid starting with half of the new configuration and half of the old one?
+
+It never overwrites the configuration it would need. The new one goes into the other slot, and it counts only when its last block, the layout, is complete.
+
+```mermaid
+sequenceDiagram
+  accTitle: One save, step by step
+  accDescr: The host sends SAVE. The core writes the settings of every instance to the free slot, then the system settings, then the layout block, which commits the save. After that it erases the data of removed instances and answers the host. A power cut before the layout block leaves the old configuration in force, and one after it leaves the new configuration in force.
+  autonumber
+  participant H as Host
+  participant C as Core
+  participant A as Slot a (generation 6)
+  participant B as Slot b (free)
+  H->>+C: SAVE
+  C->>B: settings of every instance, generation 7
+  C->>B: system settings, generation 7
+  Note over C,B: Power cut up to here: generation 6 loads
+  C->>B: layout, generation 7
+  Note over C,B: Power cut from here on: generation 7 loads
+  C->>B: erase removed instances
+  C-->>-H: OK
+```
+
+## Choosing the slot
+
+Each save gets a number one higher than the last: its generation. Even generations go to slot `a` and odd ones to slot `b`, so saves alternate between the two.
+
+There is one exception. Suppose generation 7 was cut short, so generation 6 in slot `a` is still the good one. The next number is 8, which belongs in slot `a` and would overwrite it. The core sees this and skips to 9.
+
+## Why the layout goes last
+
+The layout block names every instance, so it is the table of contents of a generation. It is written after everything it refers to. Until it exists, nothing at boot leads to the new blocks, and the old generation is the newest one the device can find.
+
+A power cut can also damage the layout block while it is being written. Its CRC then doesn't match, and the device ignores it.
+
+## What boot checks
+
+The device doesn't trust a layout block just because it is there. It uses a generation only if:
+
+1. the layout block passes its CRC and sits in the right slot for its number;
+2. every instance it lists has a settings block that passes its CRC;
+3. all of those blocks, and the system settings, carry the same generation.
+
+If any check fails, it tries the other slot. The third check matters because each slot is reused: a block left over from an older save is intact, but it is the wrong one.
+
+## After the commit
+
+The core removes the data of instances you deleted only after the layout is written. If that clean-up fails, the device reports it and the save still counts. The leftovers do no harm, because no layout refers to them.
+
+A changed host link is saved last of all, as a trial that must be confirmed after the reboot. That way a wrong link setting can't cut the device off for good.
+
+## How this is tested
+
+Automated tests cut the power after every single write of a save and check that the previous configuration loads. Others damage a block on purpose, or run a second save after a failed one.
+
+## Related pages
+
+- [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/)

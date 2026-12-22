@@ -291,8 +291,8 @@ int main()
     stm32_gpio::setOutput(kLed, !kLedOn);
     startTime();
 
-    // main() never returns: its objects live on the main stack (12 KB,
-    // memory_map.json), with no destructor registered.
+    // main() never returns: its objects live on the main stack (24 KB,
+    // memory_map.json; ~17.4 KB frame), with no destructor registered.
     stm32_flash::f4::F4Flash app_flash(kAppSectors, true);
     stm32_flash::f4::F4Flash record_flash(kRecordSectors, true);
     Actions actions;
