@@ -325,10 +325,11 @@ Split on 2026-12-22 into 10b1 and 10b2 (D-34); 10b3 was added with D-41.
     shown;
   - settings: the node's params with Layout's row component, staged and
     reviewed as on Layout, which keeps showing them; the aux board choice moves
-    here from Layout;
+    here from Layout, and staged auxes are listed for it (D-51);
   - channels: the instances wired to the node, each linking to Layout.
 - **Depends on:** 10b2.
 - **Gate:** CI; the `gui-backend` and scenario tests on vdev. No bench part.
+- **Plan:** [phase-10b3.md](phase-10b3.md).
 - **Notes from earlier phases:**
   - From 10b2 (2026-12-22): the GUI rules keep module-specific code in
     `gui/modules/`, and the status part reads `link.aux` signals: agree the
