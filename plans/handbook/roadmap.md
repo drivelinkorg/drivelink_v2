@@ -548,6 +548,8 @@ checked against the agent docs and the code, never inferred.
 
 **Gate:** the `guide` check; run with `/guide`.
 
+**Plan:** [phase-e7h.md](phase-e7h.md).
+
 ---
 
 ## E8 — Handbook: decisions (guide)
