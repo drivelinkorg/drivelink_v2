@@ -294,6 +294,10 @@ timeout applies; a mutation stays uncertain, as on a direct link. When the
 agent's queue toward the device is full, a request is answered `Busy/None` (a
 diag query: result Busy) without reaching the device.
 
+The agent logs its counts of dropped frames, by cause and only when there are
+any: a client's when its connection closes, a device's when it goes offline or
+the agent stops.
+
 Frames from the device:
 
 | Frame | Goes to |

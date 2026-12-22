@@ -144,7 +144,13 @@ struct Connection : std::enable_shared_from_this<Connection>
     size_t out_bytes = 0;
     bool writing = false, close_after_write = false;
     asio::steady_timer hello_timer, close_timer;
-    uint64_t dropped = 0;
+    // Frames not passed on, by cause; one line in the log when it closes.
+    struct Drops
+    {
+        uint64_t slow = 0;    // stream frames to a client that reads too slowly
+        uint64_t refused = 0; // its frames without the lease or a group, invalid or not for the agent
+        uint64_t full = 0;    // its command frames the device link had no room for
+    } dropped;
     unsigned inflight = 0; // forwarded requests not yet answered
 
     Connection(Agent::Impl &a, asio::ip::tcp::socket s, uint64_t i)
@@ -189,7 +195,7 @@ struct Device
     bool open_cancelled = false;
     std::string last_failure;
     std::chrono::steady_clock::time_point last_activity;
-    uint64_t dropped = 0;
+    uint64_t dropped = 0; // stream frames with no current owner; logged when it goes offline
     // A DISARM goes out at once. Only when the Session cannot admit another
     // (its reserved DISARM slot is taken while ordinary requests fill the
     // queue) does it wait, at most one per connection, and those waiting are
@@ -227,6 +233,7 @@ struct Device
     void linkLost();
     void stop();          // shutdown: the timers, and a DISARM when online
     bool stopped() const; // nothing opening, and no DISARM or ARM in flight
+    void reportDrops();   // logs the dropped frames, if any, and starts over
     void cancelOpen();    // fails an open still running; no later one starts
     void frame(const Frame &f);
     void boot();
@@ -330,7 +337,7 @@ void Connection::handle(const p::Scanner::Frame &f)
 void Connection::send(uint8_t type, std::span<const uint8_t> payload, bool stream)
 {
     if (state == State::Closed || close_after_write) { return; }
-    if (stream && out_bytes > kStreamQueueLimit) { ++dropped; return; }
+    if (stream && out_bytes > kStreamQueueLimit) { ++dropped.slow; return; }
     if (out_bytes > kQueueLimit)
     {
         // Never close inline: callers may be iterating a device's clients.
@@ -401,6 +408,12 @@ void Connection::finishClose()
     socket.close(ignored);
     out.clear();
     out_bytes = 0;
+    if (dropped.slow || dropped.refused || dropped.full)
+    {
+        log("client " + std::to_string(wire_id) + " (" + (name.empty() ? "unnamed" : name) + ") dropped frames: " +
+            std::to_string(dropped.slow) + " stream frames it read too slowly for, " + std::to_string(dropped.refused) +
+            " of its own refused or invalid, " + std::to_string(dropped.full) + " the device link had no room for");
+    }
     auto self = shared_from_this();
     if (had_device && device) { device->release(self); }
     agent.clients.erase(id);
@@ -577,21 +590,21 @@ void Connection::deviceFrame(const p::Scanner::Frame &f)
             return;
         case Route::Group: d->groupOp(self, seq, op, std::move(body)); return;
         case Route::Forward: d->forwardCore(self, seq, family, op, std::move(body)); return;
-        default: ++dropped; return;
+        default: ++dropped.refused; return;
         }
     }
     switch (classify(f.msg_type))
     {
     case Route::Diag:
-        if (f.len < 3) { ++dropped; return; }
+        if (f.len < 3) { ++dropped.refused; return; }
         d->forwardDiag(self, f.payload[1], f.payload[2], Bytes(f.payload + 3, f.payload + f.len));
         return;
     case Route::Agent: agentCommand(f); return;
     case Route::CommandFrame:
-        if (!d->lease.mayCommand(id)) { ++dropped; return; }
+        if (!d->lease.mayCommand(id)) { ++dropped.refused; return; }
         d->commandFrame(self, static_cast<uint8_t>(f.msg_type - defs::kCmdGroupChannelFirst), {f.payload, f.len});
         return;
-    default: ++dropped; return; // time pings, other types
+    default: ++dropped.refused; return; // time pings, other types
     }
 }
 
@@ -743,6 +756,7 @@ void Device::offline(const std::string &why)
     online = false;
     ++link;
     log("device " + config.alias + " offline: " + why);
+    reportDrops();
     maintenance.cancel();
     clock_timer.cancel();
     reboot_timer.cancel();
@@ -864,6 +878,12 @@ void Device::stop()
 bool Device::stopped() const
 {
     return !connecting && (!online || (!disarm_inflight && disarm_next.empty() && end.stopped()));
+}
+
+void Device::reportDrops()
+{
+    if (dropped) { log("device " + config.alias + " dropped " + std::to_string(dropped) + " stream frames with no current owner"); }
+    dropped = 0;
 }
 
 void Device::cancelOpen()
@@ -1512,12 +1532,12 @@ void Device::commandFrame(const std::shared_ptr<Connection> &c, uint8_t vid, std
     // Only the holder's own, mapped command groups; the payload (and so the
     // epoch the client got from CMD_CONFIG) goes through unchanged.
     const auto slot = vid < groups.cmds() ? groups.find(c->id, vid, Kind::Cmd) : std::nullopt;
-    if (!slot || !session) { ++c->dropped; return; }
+    if (!slot || !session) { ++c->dropped.refused; return; }
     try
     {
-        if (!session->sendCommandGroup(*slot, payload)) { ++c->dropped; }
+        if (!session->sendCommandGroup(*slot, payload)) { ++c->dropped.full; }
     }
-    catch (const Error &) { ++c->dropped; } // a malformed payload, or the link just closed
+    catch (const Error &) { ++c->dropped.refused; } // a malformed payload, or the link just closed
 }
 
 namespace
@@ -1733,6 +1753,7 @@ void Agent::Impl::awaitStops(std::chrono::steady_clock::time_point deadline)
     for (auto &d : devices)
     {
         if (!d->stopped() && !d->connecting) { log("device " + d->config.alias + ": gave up waiting for its DISARM; stopping anyway"); }
+        d->reportDrops();
         d->cancelOpen();
     }
     // Let the CLEARs of the closed clients' groups land, then stop.
