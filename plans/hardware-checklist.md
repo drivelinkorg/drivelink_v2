@@ -624,6 +624,28 @@ Verified on `2026-12-14` (Phase C2b Steps 3–4, `fixture` `20261214-121031-b948
 
 ## Board state
 
+On 2026-12-22, `aux_controller` Phase 10b1 Part 2 (PR #353,
+`aux_controller-phase-10b1`, `0a962a92`) left the bench as follows
+(`C:\hil\bench.local.toml` restored from backup; evidence in
+`C:\hil\state\aux-10b1-bench-20261222\`):
+- WeAct MiniSTM32H723 (`13003b000251353036343835`, `COM10`): confirmed normal
+  `stm32h723` (`0.3.2+g0a962a9`, build `623ce819d21d19c8`, slot `1`, USB CDC
+  link, core v15, aux link v4), saved `1000/100 Hz` loops-only layout
+  (`control`, `sensor`), disarmed (`arm_state 0`, `active_errors 0`, `0`
+  overruns).
+- WeAct Black Pill STM32F411CEU6 (`4a0026000c51343530373435`, `COM13`,
+  ROM DFU `355A377A3534`): running `boot_i2c` (`0.3.2`) + 400 kHz `i2c` app
+  (`0.3.2+g0a962a9`, build `cbd288dc1598dace`, `node_id=0x30`, `straps=0x0`,
+  `i2c_hz=400000`, `requested=1 installed=1`, `sha_us=147531`,
+  `console=1948 B`), both SPI2 and I2C2 wires connected, `PB0`/`PB1` open,
+  optional loopback unwired.
+- S3 aux devkit (`1cdbd446eba8`, `5B5E080134`, `COM5`): running `0a962a92`
+  400 kHz `i2c` image (aux link v4, `0x28`), kept powered on USB beside the
+  shared I2C bus.
+- RP2350 Pico 2 (`4bda4c051b115dbb`, `COM11`): idle on Fixture Protocol v4.
+- Main ESP32-S3 (`1cdbd446ff38`, `COM3`): absent. See the
+  [hardware log](hardware-log.md).
+
 On 2026-12-22, `aux_controller` Phase 10a Part 2 (PR #338, `aux_controller-phase-10a`,
 `7f8a23af`) left the bench as follows (`C:\hil\bench.local.toml` restored from
 backup; evidence in `C:\hil\state\aux-10a-bench-20261222\`):
@@ -1726,8 +1748,10 @@ Part 2 of [Phase 10b1](aux_controller/phase-10b1.md) (PR #353) ran on 2026-12-22
 - **B4 hung app:** SPI (`6,963 ms`, `16.4 KB/s` xfer, `0` overruns, max
   `75 µs`) and I2C (`41,144 ms`, `1,863 B/s`, `resets=1`, peer `0` lost, `0`
   overruns, max `3,168 µs`) both recovered through the `PD10 → NRST` window.
-- **Bench fix:** `host/test/aux_hil_bench.py` skips `check_f411_boot()` and the
-  initial `bench.cycle()` wait when `--hung` is passed (with regression test in
+- **Bench fix:** `host/test/aux_hil_bench.py` prompts for the `--hung` DFU flash
+  before `saved_layout()` (so H723 aux buses stay idle during ROM DFU), skips
+  `check_f411_boot()` and the initial `bench.cycle()` wait, and populates
+  `report['aux']` from `aux_final` (with regression test in
   `host/test/test_aux_hil_bench.py`).
 - **Final board state:** H723 (`COM10`) disarmed loops-only (`1000/100 Hz`) on
   `0a962a92` core v15 (`623ce819d21d19c8`); F411 (`COM13`) on `0a962a92`
