@@ -48,6 +48,9 @@ All in `guide/src/content/docs/handbook/safety/`.
   that describe re-arming carry the Guide's safety callout.
 - **The aux controller's own safe state** is E7c's and E7d's. This section says
   only what the main controller does about its faults.
+- **One new option on a component.** `<ProtocolCodes section="diag" safetyOnly />`
+  lists only the codes in use that disarm or block arming, so `diagnostics`
+  shows them from the definitions instead of a typed list.
 - **Links to pages of other phases** are left as plain words and listed in
   the PR.
 
