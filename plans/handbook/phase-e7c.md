@@ -43,7 +43,9 @@ All in `guide/src/content/docs/handbook/platforms/`:
    licences and links to the manifest for versions, so a version bump doesn't
    make it wrong.
 4. **Figures for memory** are hand-drawn components: the S3 flash table and
-   the H723's three memories. The remaining diagrams are Mermaid.
+   the H723's three memories, checked against `partitions.csv` and
+   `memory_map.json` by `guide/tests/test_memory_maps.py`. The remaining
+   diagrams are Mermaid.
 5. **The aux controller page describes only what this checkout has** and
    carries `<Incomplete>` and the sidebar badge.
 6. **OTA slots and the loader's update steps** get a sentence here and are
