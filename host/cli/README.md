@@ -156,7 +156,7 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 reboot
 
 ## Sources
 
-Source parameters have `is_source: true` in item JSON. Set one with the packed numeric reference described in [Sources](../../docs/protocol/core.md#sources-f4c), then `save` and `reboot`; `0` disconnects it. For example, `set 115:0:2=1912602880` connects fusion.mock instance 0's IMU source to imu.mock instance 0's yaw (type 114, signal 256). Read `<name>.value` and `<name>.age_us` on the consumer like any other item.
+Source parameters have `is_source: true` in item JSON. Set one with the packed numeric reference described in [Sources](../../docs/protocol/core.md#sources), then `save` and `reboot`; `0` disconnects it. For example, `set 115:0:2=1912602880` connects fusion.mock instance 0's IMU source to imu.mock instance 0's yaw (type 114, signal 256). Read `<name>.value` and `<name>.age_us` on the consumer like any other item.
 
 ## Groups and commands
 
@@ -164,17 +164,17 @@ Source parameters have `is_source: true` in item JSON. Set one with the packed n
 
 `cmd-send GROUP COUNTER [VALUE...]` sends one frame; no values sends a keepalive. Command streams have no acknowledgement, so it drains its frame with an ordered GET_INFO before closing. The device ignores commands while disarmed.
 
-`cmd-run GROUP PERIOD_MS COUNT [VALUE...]` arms, sends repeated frames and disarms when done, on SIGINT or on error. `keepalive GROUP PERIOD_MS COUNT` sends prefix-only frames without arming or taking over an existing arm session. PERIOD_MS must be less than half `watchdog_ms`. Both stop on connection errors; supervise with `status` or diagnostics. ARM failures include the device result and detail, and `ack-fault` never clears an active cause. See [Arming and safety](../../docs/protocol/core.md#arming-and-safety-f4b).
+`cmd-run GROUP PERIOD_MS COUNT [VALUE...]` arms, sends repeated frames and disarms when done, on SIGINT or on error. `keepalive GROUP PERIOD_MS COUNT` sends prefix-only frames without arming or taking over an existing arm session. PERIOD_MS must be less than half `watchdog_ms`. Both stop on connection errors; supervise with `status` or diagnostics. ARM failures include the device result and detail, and `ack-fault` never clears an active cause. See [Arming and safety](../../docs/protocol/core.md#arming-and-safety).
 
 ## Capture
 
-`capture-config LOOP DIVIDER SAMPLES PRE_TRIGGER TRIGGER REF...` takes TRIGGER `manual`, `testgen_start`, `value_change REF` or `threshold REF rising|falling VALUE`; VALUE is parsed with the trigger item's descriptor. `capture-wait [TIMEOUT_MS]` returns once the capture is done, with the CaptureDone event when it arrived during the call. `capture-read` pages every sample of a done capture. `capture-read --csv` prints `index,time_us,REF...` with time relative to the trigger sample, `(index - trigger_index) × period_us × divider`. See [Capture](../../docs/protocol/core.md#capture-family-6-f7a).
+`capture-config LOOP DIVIDER SAMPLES PRE_TRIGGER TRIGGER REF...` takes TRIGGER `manual`, `testgen_start`, `value_change REF` or `threshold REF rising|falling VALUE`; VALUE is parsed with the trigger item's descriptor. `capture-wait [TIMEOUT_MS]` returns once the capture is done, with the CaptureDone event when it arrived during the call. `capture-read` pages every sample of a done capture. `capture-read --csv` prints `index,time_us,REF...` with time relative to the trigger sample, `(index - trigger_index) × period_us × divider`. See [Capture](../../docs/protocol/core.md#capture-family-6).
 
 ## Test signals
 
 `testgen-start LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT` needs an armed device and an independently fed command watchdog; `testgen-wait` does not feed it. Use zero for unused frequencies. `testgen-stop` is idempotent.
 
-`testgen-run GROUP PERIOD_MS TIMEOUT_MS LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT` arms, feeds prefix-only keepalives through an already configured GROUP, starts the test, waits up to TIMEOUT_MS and disarms on completion, interruption or failure. PERIOD_MS must be less than half `watchdog_ms`. See [Test generator](../../docs/protocol/core.md#test-generator-family-7-f7b) for waveforms, target requirements, clamping and hold behavior.
+`testgen-run GROUP PERIOD_MS TIMEOUT_MS LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT` arms, feeds prefix-only keepalives through an already configured GROUP, starts the test, waits up to TIMEOUT_MS and disarms on completion, interruption or failure. PERIOD_MS must be less than half `watchdog_ms`. See [Test generator](../../docs/protocol/core.md#test-generator-family-7) for waveforms, target requirements, clamping and hold behavior.
 
 ## OTA
 

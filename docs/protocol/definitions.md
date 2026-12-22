@@ -88,7 +88,7 @@ This expands to a u32 param `left` (`reboot_required`, `Source` flag 0x80,
 persisted), an i32 signal `left.value`, and a u32 microsecond
 signal `left.age_us`. The param defaults to zero (disconnected). The target
 is encoded as `type << 24 | instance << 16 | item_id`; it must name a signal
-or input of the declared value type. See [core.md](core.md#sources-f4c).
+or input of the declared value type. See [core.md](core.md#sources).
 
 Required keys: `id`, `kind`, `name`, `type`, `value_id`, `age_id`.
 Optional keys: `description`, `unit` (on the value signal), and `values`
@@ -172,7 +172,7 @@ items:
 - `type` is `system` and `type_id` is `0x00` (the registry's `system_type_id`). No module type may be named `system`.
 - There is no `loops` key: the system type runs in no loop. The core applies its params on the config task (a loop rate change restarts that loop's timer), so `TypeDesc::loops` is 0.
 - Items are params and signals only. Inputs and actions are rejected.
-- A param may be `reboot_required`: it is staged with the layout and takes effect after SAVE and a reboot (see [core.md](core.md#pending-system-settings-v11)). The core binds no storage for it; `CoreConfig::configure_system` takes its value at boot.
+- A param may be `reboot_required`: it is staged with the layout and takes effect after SAVE and a reboot (see [core.md](core.md#pending-system-settings)). The core binds no storage for it; `CoreConfig::configure_system` takes its value at boot.
 - A `reboot_required` param must persist, so it takes neither `persist: false` nor `read_only`: otherwise SAVE would not write the staged value and the reboot would lose it.
 - `gpio` and `ref` are rejected. Layout validation checks pins and references of layout entries only, and the system is not one.
 
