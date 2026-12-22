@@ -10,9 +10,10 @@ New modules follow [the checklist](../../docs/adding-a-module.md).
 - Public headers go in `include/`, internal headers in `priv_include/`, code in
   `src/`; public headers must not include private ones. Explicitly list sources
   and IDF dependencies in CMake; public dependencies use `REQUIRES`.
-- `core_os` backends use `backend/freertos/`, `backend/native/` and
-  `firmware/platforms/esp_idf/core_os/`. Select sources and include dirs
-  in CMake. Keep native-only filesystem helpers in the native backend.
+- `core_os` backends live in `backend/freertos/`, `backend/native/` and the
+  platforms' `core_os/` folders ([ESP-IDF](../platforms/esp_idf/README.md#core_os),
+  [STM32](../platforms/stm32/core_os/README.md)). Select sources and include
+  dirs in CMake. Keep native-only filesystem helpers in the native backend.
 - Core and pure module logic must build natively and may reuse platform-independent
   components. Keep hardware access, IDF/RTOS headers, `sdkconfig.h`, `CONFIG_*`
   and `esp_err_t` in the platform layer. Pass Kconfig settings to core through
@@ -24,8 +25,9 @@ New modules follow [the checklist](../../docs/adding-a-module.md).
   nothing duplicates it in Kconfig. Kconfig holds what the build decides: the
   UART port and payload, task stacks and priorities, queues, buffers and
   build features, with valid ranges. Wire/math constants stay `constexpr`.
-  A setting that sizes memory is `reboot_required` and joins the core's RAM
-  estimate. Third-party source stays untouched in `vendor/`; wrap it.
+- A setting that sizes memory is `reboot_required` and joins the core's RAM
+  estimate.
+- Third-party source stays untouched in `vendor/`; wrap it.
 
 ## Ownership and diagnostics
 
@@ -41,10 +43,12 @@ New modules follow [the checklist](../../docs/adding-a-module.md).
   args (there is no console text); use named, documented numbers and never renumber.
   Module diag code 1 is `InitFailed`, reported instead of generic start failure.
 - Resolve/claim interfaces before loops start; never copy shared ownership in a
-  tick. Bind before acquiring hardware. One output's force or release must never
-  undo another's (multi_controller/D-67): on the S3 a forced actuator owns its MCPWM operator and
-  never shares its read-modify-write force register; on STM32 outputs may share a
-  timer, and each force is its own channel's OCxM, changed with interrupts masked.
+  tick. Bind before acquiring hardware.
+- One output's force or release must never undo another's
+  (multi_controller/D-67): on the S3 a forced actuator owns its MCPWM operator
+  and never shares its read-modify-write force register; on STM32 outputs may
+  share a timer, and each force is its own channel's OCxM, changed with
+  interrupts masked.
 
 ## Subsystem contracts
 

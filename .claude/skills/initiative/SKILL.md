@@ -5,10 +5,9 @@ description: Start a new multi-phase DriveLink initiative - agree its design, de
 
 # Start an initiative
 
-This file lives at `.claude/skills/initiative/SKILL.md`; `.agents/skills/initiative/SKILL.md`
-is a stub that sends Codex and Antigravity here. The shared rules and the
-folder format are in [docs/agent-workflow.md](../../../docs/agent-workflow.md):
-read it all first. Where the root `CLAUDE.md` differs, `CLAUDE.md` wins.
+The shared rules and the folder format are in
+[docs/agent-workflow.md](../../../docs/agent-workflow.md): read it all first.
+Where the root `CLAUDE.md` differs, `CLAUDE.md` wins.
 
 The result is phase 0: a PR that adds `plans/<name>/` and nothing else,
 except edits to other initiatives' roadmaps when this one changes what they

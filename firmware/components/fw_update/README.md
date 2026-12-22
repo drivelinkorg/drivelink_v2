@@ -1,13 +1,16 @@
 # Firmware update library
 
-`fw_update` is the pure part of an STM32 bootloader (multi_controller/D-42, multi_controller/D-142): the
-boot-state journal, the image checks and the install and rollback engine.
-The H723 sector-0 loader runs it at every boot, and the H723 app uses the
-journal to request an install and to confirm one. The aux F411 bootloader
-(aux Phase 10a, aux_controller/D-30) keeps its own single-image state machine but builds
-on `SectoredFlash`, the CRC-32 and the shared descriptor check. It is pure C++20 with no platform, RTOS,
-HAL or allocation; it depends only on `protocol/` (SHA-256 and the app
-descriptor). Namespace `fw_update`.
+The pure part of an STM32 bootloader (multi_controller/D-42,
+multi_controller/D-142): the boot-state journal, the image checks and the install
+and rollback engine.
+
+- The H723 sector-0 loader runs it at every boot, and the H723 app uses the
+  journal to request an install and to confirm one.
+- The aux F411 bootloader (aux_controller/D-30) keeps its own single-image state
+  machine but builds on `SectoredFlash`, the CRC-32 and the shared descriptor
+  check.
+- It is pure C++20 with no platform, RTOS, HAL or allocation; it depends only on
+  `protocol/` (SHA-256 and the app descriptor). Namespace `fw_update`.
 
 The update contract is the S3's ([ota.md](../../../docs/protocol/ota.md)):
 the app stages an image, the loader installs it, the new image boots once
@@ -40,17 +43,19 @@ rolls back (multi_controller/D-141).
 
 ## Journal
 
-Each record is 256 bytes, one NOR page: magic `DLBJ`, version 1, phase,
-progress, generation, trial boots, result, validity flags, a sequence
-number, three image descriptions (size, CRC-32, file SHA-256, ELF SHA-256)
-and a CRC-32 over the first 252 bytes. Records are appended into two 4 KiB
-sectors used in turn (multi_controller/D-145). `load()` takes the valid record with the
-newest sequence; a torn record fails its CRC and is skipped. `append()`
-writes the next erased slot after the newest record and reads it back; when
-the sector is full it erases the other sector and starts there, so the
-newest record survives a power cut during the erase.
-
-Result values are stored; never renumber them.
+- **Record.** 256 bytes, one NOR page: magic `DLBJ`, version 1, phase, progress,
+  generation, trial boots, result, validity flags, a sequence number, three image
+  descriptions (size, CRC-32, file SHA-256, ELF SHA-256) and a CRC-32 over the
+  first 252 bytes. Result values are stored; never renumber them.
+- **Sectors.** Records are appended into two 4 KiB sectors used in turn
+  (multi_controller/D-145).
+- **`load()`** takes the valid record with the newest sequence; a torn record
+  fails its CRC and is skipped.
+- **`append()`** writes the next erased slot after the newest record and reads it
+  back; when the sector is full it erases the other sector and starts there, so
+  the newest record survives a power cut during the erase.
+- Each journal record takes the next sequence number, even after a record that
+  failed its read-back.
 
 ## Engine
 
@@ -63,24 +68,27 @@ Result values are stored; never renumber them.
 | Trial | The trial image has already booted once, so this boot rolls back (multi_controller/D-141). A DFU reflash during the trial is adopted instead. With no previous image the new one is kept (`RollbackUnavailable`). |
 | Rollback | Restores the previous image the same way, flips the generation bit back and launches. A failure erases sector 0, so no mix of the two images can boot, and holds (`CorruptImage`). |
 
-Every phase but Idle is resumed at the next boot, and each sector step is
-idempotent, so a power cut anywhere ends on a verified image. The record
-that starts writing internal flash (Program, Rollback) is written and read
-back before the first erase. In sector 0 the first program unit (the
-vector table's stack pointer and reset vector) is written last, after every
-other sector, so an interrupted copy never looks bootable even if the NOR
-stops answering; a torn vector unit is repaired by copying sector 0 again.
-When the journal cannot be read at all, the engine only checks the vector
-table, as the minimal loader did.
+**Power cuts.** Every phase but Idle is resumed at the next boot, and each sector
+step is idempotent, so a power cut anywhere ends on a verified image.
 
-Each journal record takes the next sequence number, even after a record
-that failed its read-back. If the Trial record itself cannot be written,
-the app still reports the new image as unconfirmed (its slot flipped and
-pending) and refuses CONFIRM; the next boot writes Trial without touching
-internal flash.
+- The record that starts writing internal flash (Program, Rollback) is written
+  and read back before the first erase.
+- In sector 0 the first program unit (the vector table's stack pointer and reset
+  vector) is written last, after every other sector, so an interrupted copy never
+  looks bootable even if the NOR stops answering; a torn vector unit is repaired
+  by copying sector 0 again.
 
-A NOR copy is restored only when the journal shows an install or rollback
-in progress (multi_controller/D-144); an app erased on purpose stays erased.
+**Journal failures**
+
+- When the journal cannot be read at all, the engine only checks the vector
+  table.
+- If the Trial record itself cannot be written, the app still reports the new
+  image as unconfirmed (its slot flipped and pending) and refuses CONFIRM; the
+  next boot writes Trial without touching internal flash.
+
+**Restore.** A NOR copy is restored only when the journal shows an install or
+rollback in progress (multi_controller/D-144); an app erased on purpose stays
+erased.
 
 ## Rules
 

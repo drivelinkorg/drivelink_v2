@@ -2,20 +2,19 @@
 
 How AI agents (Claude Code, Codex, Antigravity) carry work in this repo from
 plan to pull request. The skills under `.claude/skills/` run these steps;
-this file holds the rules they share, so each skill stays short and no two
-copies drift. Where this file and the root `CLAUDE.md` differ, `CLAUDE.md`
-wins.
+this file holds the rules they share. Where it and the root `CLAUDE.md`
+differ, `CLAUDE.md` wins.
 
-The model is the multi-controller effort (M0–M14): one phase per session,
-planned with the user before any code, recorded once, carried by a draft PR,
-and stopped when the PR is ready for review.
+The model: one phase per session, planned with the user before any code,
+recorded once, carried by a draft PR, and stopped when the PR is ready for
+review.
 
 ## Skills
 
 | Skill | When |
 |---|---|
 | `/initiative` | Start a new multi-phase initiative: agree its design and phases with the user, write its `plans/<name>/` folder, open the plans PR. |
-| `/phase [initiative] [id]` | Run the next phase (or a named one) of an initiative, from plan to a PR ready for review. |
+| `/phase [initiative] [id]` | Run the next phase of an initiative, or a named one, from plan to a PR ready for review. |
 | `/bench-run <pr>` | Run a PR's bench steps on the bench PC (a phase's Part 2), push the fixes and record the results. |
 | `/review-pr <pr>` | Review a PR against its plan, the repo rules and the gate, and report ranked findings. |
 | `/promote <initiative>` | Sync an integration branch with `main`, or promote it into `main`. |
@@ -29,9 +28,9 @@ and stopped when the PR is ready for review.
 | `code-migration` | Port code to another language or framework function by function, with `--compare` as the measure. |
 
 Each skill has a stub in `.agents/skills/<name>/SKILL.md` that sends Codex
-and Antigravity to the Claude Code copy (a symlink checks out as a text file
-on Windows). Edit only the `.claude/` copy, and the stub's frontmatter when
-the name or description changes.
+and Antigravity to the `.claude/` copy (a symlink checks out as a text file
+on Windows). Edit only that copy, and the stub's frontmatter when the name or
+description changes.
 
 `python tools/phases.py` lists the initiatives and derives each phase's state
 from its PR (see [Phase state](#phase-state)).
@@ -66,8 +65,8 @@ These hold in every skill.
   `guide/src/components/diagrams/`, `guide/screenshots.json`) during
   development, implementation, debugging or review: the code and the agent
   docs ([index](README.md)) are the sources. Only guide work (`/guide`, or
-  planning it) or a user request for human-facing documentation reads it. Guide code, tests and `generated.json` stay readable for build
-  fixes.
+  planning it) or a user request for human-facing documentation reads it.
+  Guide code, tests and `generated.json` stay readable for build fixes.
 - **No progress in the repo.** Step ticks, `Next:` lines, handoffs and
   measurements go in the PR description. A push that changes only `plans/`
   reruns CI (the `docs` check) for no new result, so status rows change
@@ -225,14 +224,15 @@ its own scope, gate, exit criteria, branch, PR, status row and ratings.
 
 CI is the gate; local checks are for iterating. The rules are in the root
 `CLAUDE.md` and [checks before a PR](development.md#checks-before-a-pr):
-`--only` the closest check while building, `python tools/validate.py
-affected` before pushing (the checks CI will select, reusing passes; it
-replaces `quick`), zero warnings, no local `full`, a new or changed check
-run once locally on Windows, and `ci:full` only when that section or the
-initiative's `workflow.md` says so. A plan's gate names only what the
-affected set doesn't cover: `ci:full`, a one-time local run of a new check,
-and bench runs. Read `build/validate/summary.json` before claiming a
-result.
+
+- While building, `--only` the closest check. Before pushing,
+  `python tools/validate.py affected` (the checks CI will select, reusing
+  passes), not `quick`. Zero warnings, no local `full`.
+- A new or changed check runs once locally on Windows.
+- `ci:full` only when that section or the initiative's `workflow.md` says so.
+- A plan's gate names only what the affected set doesn't cover: `ci:full`, a
+  one-time local run of a new check, and bench runs.
+- Read `build/validate/summary.json` before claiming a result.
 
 **Don't wait for CI.** Push, name in the PR what is left to CI, and carry
 on or stop; no session waits for or polls a CI run. Every CI job that runs
@@ -244,10 +244,10 @@ push to a PR runs CI.
 
 ## Duplication
 
-The duplication gate (`dup` in [checks before a PR](development.md#checks-before-a-pr),
-[Duplication gate](development.md#duplication-gate-toolsduppy)) fails a PR on
-a new, grown or stale exact or renamed copy. The nightly and deep runs
-report near-miss and semantic copies in a tracking issue and never fail.
+The [duplication gate](development.md#duplication-gate-toolsduppy) (the `dup`
+check) fails a PR on a new, grown or stale exact or renamed copy. The nightly
+and deep runs report near-miss and semantic copies in a tracking issue and
+never fail.
 
 - **Act on duplication only when CI flags it in your task:** a failing
   gate on your PR, a copy a review names on your PR, or a task that names
@@ -259,24 +259,22 @@ report near-miss and semantic copies in a tracking issue and never fail.
   review then checks; run `python tools/dup.py update` for a stale entry.
   Never edit `tools/dup/baseline.yaml` by hand beyond a group's category and
   fields.
-- The five jscpd skills come from jscpd's own repository, changed for this
-  repo (code_duplication/D-24). Use `dry-refactoring` to remove a flagged copy,
-  `jscpd` to look at copies yourself, `codebase-refactoring` only when the
-  task asks for a wider clean-up, and `compare-codebases` or
-  `code-migration` for two implementations or a port. Each one runs jscpd
-  through `python tools/dup.py jscpd -- <args>`, so the repo's settings and
-  ignore list apply. The near-miss and semantic levels and the embedding
-  model are in [Duplication gate](development.md#duplication-gate-toolsduppy).
-- Agents with the project's MCP config (`.mcp.json` for Claude Code,
-  `.codex/config.toml` for Codex, `.agents/plugins/jscpd/mcp_config.json` for
-  Antigravity) also get jscpd's tools as the `jscpd` MCP server, with the
-  repo's settings and the gate's kinds.
+- The five jscpd skills ([Skills](#skills)) come from jscpd's own repository,
+  changed for this repo (code_duplication/D-24). Each runs jscpd through
+  `python tools/dup.py jscpd -- <args>`, so the repo's settings and ignore list
+  apply. Use `codebase-refactoring` only when the task asks for a wider
+  clean-up.
+- Agents with the project's
+  [MCP config](development.md#agents-python-toolsduppy-mcp-and-jscpd---) also
+  get jscpd's tools as the `jscpd` MCP server, with the repo's settings and the
+  gate's kinds.
 
 ## Bench
 
 Bench work follows [docs/bench.md](bench.md) and the root `CLAUDE.md`:
 approvals before driving outputs (or a qualified standing approval), locks
 held, the configuration restored afterwards.
+
 - A check the bench can't run yet is deferred: it goes into the
   [hardware checklist](../plans/hardware-checklist.md) with its pass
   criteria and a named later phase. A missing board does not block a PR.
@@ -305,14 +303,14 @@ last update.
   uncertainties), writes them, and moves the marker with
   `python tools/guide_sync.py mark <commit>` in its PR.
 - The site also holds the Engineering Handbook
-  (`guide/src/content/docs/handbook/`), which `/guide` keeps current with
-  the Guide from the same marker (handbook/D-9). Each handbook page lists
-  the repository paths it describes in `sources:`, and `guide_sync status`
-  lists the handbook pages to review: those whose sources changed since the
-  marker, with the PRs that changed them. `/guide` plans their changes with
-  the user together with the Guide's. Handbook pages follow the handbook's
-  own rules file, `guide/src/content/docs/handbook/CLAUDE.md`, once it
-  exists, besides [guide/CLAUDE.md](../guide/CLAUDE.md).
+  (`guide/src/content/docs/handbook/`), which `/guide` keeps current from the
+  same marker and plans with the user together with the Guide (handbook/D-9).
+  Each handbook page lists the repository paths it describes in `sources:`,
+  and `guide_sync status` lists the pages to review: those whose sources
+  changed since the marker, with the PRs that changed them. Handbook pages
+  follow the handbook's own rules file,
+  `guide/src/content/docs/handbook/CLAUDE.md`, once it exists, besides
+  [guide/CLAUDE.md](../guide/CLAUDE.md).
 - Implementation PRs don't leave notes for it: the diff is the source.
 - A roadmap may plan a guide phase (for a feature that needs new pages at a
   given point). It runs with `/guide`, which then also keeps the phase's

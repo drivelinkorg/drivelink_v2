@@ -224,6 +224,8 @@ S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
 
 **Gate:** `docs`; no code change.
 
+**Plan:** [phase-e6a.md](phase-e6a.md).
+
 **Notes from earlier phases:**
 - From E1 (#337): component directories without a README —
   `firmware/platforms/esp_idf/` itself, its `core/`, `core_os/`, `diag/`
@@ -240,9 +242,13 @@ S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
 **Scope:** design §9 for `firmware/platforms/stm32/`, the H723 target,
 `aux_controller/` and `fixture/`.
 
+**Plan:** [phase-e6b.md](phase-e6b.md).
+
 **Size:** about 2500–3500 lines.
 
 **Depends on:** E2.
+
+**Base:** `handbook-e6` (D-51).
 
 **Gate:** `docs`. Starts when aux_controller has no open phase PR touching
 these READMEs, or rebases on it.
@@ -254,6 +260,12 @@ these READMEs, or rebases on it.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
+- From E6a: the firmware READMEs link the headings `## Layout` of
+  `firmware/platforms/stm32/README.md`; keep that anchor.
 
 ---
 
@@ -268,7 +280,21 @@ carries the rule.
 
 **Depends on:** E2.
 
+**Base:** `handbook-e6` (D-51).
+
 **Gate:** `docs`, `gen`.
+
+**Plan:** [phase-e6c.md](phase-e6c.md).
+
+**Notes from earlier phases:**
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
+- From E6a: `docs/protocol/aux-link.md` still cites the aux controller
+  `design §6.3`. Headings with phase IDs, such as "Motor controller commands
+  (F5a-1)" and "Sources (F4c)" in `core.md`, are linked from the firmware
+  READMEs: rename them together with those links.
 
 ---
 
@@ -280,7 +306,11 @@ carries the rule.
 
 **Depends on:** E2.
 
+**Base:** `handbook-e6` (D-51).
+
 **Gate:** `docs`.
+
+**Plan:** [phase-e6d.md](phase-e6d.md).
 
 **Notes from earlier phases:**
 - From E1 (#337): `host/test/` has no README (the `bench/` and `hil/`
@@ -289,6 +319,14 @@ carries the rule.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
+- From E6a: the smoke headings of `host/README.md` carry phase IDs ("(F5a-1)",
+  "(F6)") and are linked from the firmware READMEs: rename them together with
+  those links. The aux list in `host/vdev/README.md` omits
+  `controller.aux_cascade_pid`.
 
 ---
 
@@ -304,8 +342,12 @@ the user).
 
 **Depends on:** E2.
 
+**Base:** `handbook-e6` (D-51).
+
 **Gate:** `docs`; skill changes keep `tools/tests/test_agent_files.py`
 passing.
+
+**Plan:** [phase-e6e.md](phase-e6e.md).
 
 **Notes from earlier phases:**
 - From E1 (#337): `tools/gen/`, `tools/hwcaps/` and `tools/validation/`
@@ -314,6 +356,10 @@ passing.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
 
 ---
 
@@ -479,3 +525,11 @@ zip served and checked; the marker moved; the completion criteria (design
   D-34). One bare decision ID sits in `guide/src/components/diagrams/`
   (found by count, not read); qualify it, and any other in the guide's
   pages, against the index `docs/decisions/README.md`.
+- E6: phase history and plan citations remain outside the agent docs. About
+  40 code files cite "design §n" of an initiative folder in comments; they
+  state the rule or cite a decision before that folder is deleted, starting
+  with `plans/aux_controller/`. Three `protocol/defs/` files name old phases
+  in descriptions (`registry.yaml` `core_command`, `diag_codes.yaml`
+  `ManagerStartFailed`, `imu.i2c.yaml` `available`). Item descriptions are
+  part of the descriptor hash, so change them with the next definitions
+  change, not on their own.

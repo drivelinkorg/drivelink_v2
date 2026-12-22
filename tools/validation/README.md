@@ -1,0 +1,80 @@
+# Validator (`tools/validation/`)
+
+The code behind `tools/validate.py`: the one list of checks, used locally and by
+CI. What each check runs, the modes, concurrency, caches and reports are in
+[development.md](../../docs/development.md#validation-toolsvalidatepy). Standard
+library only (PyYAML and other tools belong to the checks that need them).
+
+```bash
+python tools/validate.py --list
+python tools/validate.py affected                 # what CI would select, run here
+python tools/validate.py --only gen               # includes the validator's own tests
+python tools/validate.py --affected origin/main   # the selection as JSON, for CI
+```
+
+## Inputs and outputs
+
+- **In:** the checkout (git and the files on disk), the machine's
+  [toolchain settings](../../docs/development.md#toolchain-locations), and the
+  environment CI sets (`CI`, `GITHUB_ACTIONS`, `DRIVELINK_*`).
+- **Out, in `build/validate/`:** `<check>.log`, `summary.txt`, `summary.json`
+  ([format](../../docs/development.md#json-report-schema-version-1)) and
+  `state.json`. Shared passes are in the git common directory.
+- **For CI:** `--affected`, `--ci-images` and `--deps-key` print what the
+  `changes` job of `ci.yml` reads.
+- It never flashes a board or opens a serial port.
+
+## Module map
+
+Each module imports only modules above it, `config` aside (all use it).
+
+| Module | Holds |
+|---|---|
+| `config.py` | Paths, constants, the exceptions (`Unavailable`, `Failed`) and the `Step`, `Check`, `CiJob` and `CiImage` dataclasses |
+| `workspace.py` | Where this PC's tools are: each item's lookup order, checks and fix line. Also used by `doctor.py`, `devenv.py`, the packagers and the bench tools |
+| `toolchains.py` | The environments: ESP-IDF, Arm GNU, Pico SDK, Qt, UCRT64, WSL, Docker, `ccache` and the FetchContent cache |
+| `plans.py` | One `plan_*` per check: `(jobs) -> [Step]`, or `Unavailable` with the fix when a tool is missing |
+| `checks.py` | `CHECKS`, the registry: each check's plan, inputs, locks, order and toolchain; `select` picks a mode's checks |
+| `state.py` | Git queries, input fingerprints, the shared pass cache and per-worktree state, with locks and atomic writes |
+| `pathspecs.py` | Git pathspec matching in Python, so `--affected` runs one git process |
+| `ci_affected.py` | `CI_JOBS`, `CI_MATRICES` and the selection of checks and jobs from a diff |
+| `ci_images.py` | The tags of the prebuilt GHCR images and the lookup of missing ones |
+| `report.py` | Console lines, the text and JSON reports, the GitHub job summary |
+| `slots.py` | The build slots shared by every run on the PC |
+| `runner.py` | Runs a check's steps: output to a file, the warning scan, the one retry of a compiler crash |
+| `scheduler.py` | Resolves reuse or run per check, then the serial and the concurrent scheduler |
+| `cli.py` | The arguments and the run as a whole |
+
+## What to change where
+
+| Change | Where |
+|---|---|
+| What a check runs | Its `plan_*` in `plans.py`. Mark a compile step `kind='build'` and `warning_free=True` |
+| When a check runs again, or on which changes CI runs it | Its `inputs` in `checks.py`. Leaving a path out makes a stale pass count, so list every folder it reads |
+| Checks that share a folder, or need another's output | `locks`; `after` and `artifacts_dir` |
+| A tool's location or version | An `Item` in `workspace.py` (with its rows in development.md and `docs/workspace.example.toml`), its environment in `toolchains.py` |
+| A CI job, its needs or its architectures | `ci.yml` together with `CI_JOBS` or `CI_MATRICES` |
+
+A change here, to `tools/validate.py`, `tools/ci.Dockerfile` or `.github/`
+selects every CI job on a pull request. Locally it selects `gen`.
+
+### Adding a check
+
+1. Add one `plan_*` and one `Check` entry in `CHECKS`.
+2. Add its name to the CI job that has its toolchain, in `ci.yml` and in that
+   job's `CI_JOBS` entry. A new job also gets the `changes` gate
+   ([CI](../../docs/development.md#ci-githubworkflowsciyml-and-githubworkflowsdocsyml)).
+3. Add its row to the table in
+   [development.md](../../docs/development.md#checks).
+4. Run it once locally on Windows, as CI covers only its own runners.
+
+## Tests
+
+`tools/tests/validate_tests/`, one file per area, with no toolchain needed:
+
+```bash
+python -m unittest discover -s tools/tests -p "test_*.py"
+```
+
+They fail when `CI_JOBS` and `ci.yml` disagree, and compare `pathspecs.py` with
+git's own matching. The `gen` check runs them with the other script tests.

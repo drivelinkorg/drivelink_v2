@@ -16,9 +16,20 @@ The [reporter](backend/freertos/src/diag_reporter.cpp), shared FreeRTOS code beh
 
 The [encoder](src/diag_protocol.cpp) uses the same source, instance and code encoding for records, clears, counter deltas and entry queries.
 
-- **Queued records and record clears:** the reporter peeks at the head and removes it only after UART TX accepts it. A full TX queue leaves that event pending for the next pass. The diagnostic queue itself is bounded, so a new record can still be dropped at admission. The H723 keeps a count of losses that disarmed the core and uses `tryReport()` to queue each warning. A full queue leaves the warning with its caller for retry. Queued queries are checked against the current connection before processing, with a second check at CLEAR.
-- **Latched transitions:** each slot tracks pending raise and clear bits. Repeated transitions coalesce. If both bits are pending, the reporter emits the current state last. If TX fills partway through, it restores only the unsent bits.
+- **Queued records and record clears:** the reporter peeks at the head and
+  removes it only after the link's TX accepts it. A full TX queue leaves that
+  event pending for the next pass. The diagnostic queue itself is bounded, so
+  a new record can still be dropped at admission.
+- **`tryReport()`** leaves a warning with its caller for retry when the queue
+  is full. The H723 uses it for each loss that disarmed the core, which it
+  counts.
+- **Queued queries** are checked against the current connection before
+  processing, with a second check at CLEAR.
+- **Latched transitions:** each slot tracks pending raise and clear bits.
+  Repeated transitions coalesce. If both bits are pending, the reporter emits
+  the current state last. If TX fills partway through, it restores only the
+  unsent bits.
 
 The Boot event's instance counts and safe-mode flag come from `ReporterConfig::setBoot()` ([diag_reporter.hpp](include/diag_reporter.hpp)), which the targets call with `core::bootSummary()`.
 
-[Kconfig](Kconfig) controls queue depths and the reporter task. The poll and counter periods are live system settings (`diag.*`): the core hands them over through core_os, and the reporter reads them on every pass.
+[Kconfig](Kconfig) (the ESP32-S3 build) controls queue depths and the reporter task. The poll and counter periods are live system settings (`diag.*`): the core hands them over through core_os, and the reporter reads them on every pass.

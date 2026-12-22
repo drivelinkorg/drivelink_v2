@@ -1,8 +1,13 @@
 # mod_mock
 
-Pure, deterministic module types for native tests, the [virtual device](../../../host/vdev/README.md) and bare-board firmware checks. [`mod_mock::kTypes`](include/mod_mock/modules.hpp) is the explicit registration list; the logic is in [`src/modules.cpp`](src/modules.cpp). Ticks and actions never allocate, block or log.
+Pure, deterministic module types for native tests, the
+[virtual device](../../../host/vdev/README.md) and bare-board firmware checks.
+[`mod_mock::kTypes`](include/mod_mock/modules.hpp) is the explicit registration
+list; the logic is in [`src/modules.cpp`](src/modules.cpp). Ticks and actions
+never allocate, block or log.
 
-Descriptors, IDs, allowed loops, params and defaults, signals, inputs and actions are generated from the YAML files:
+Descriptors, IDs, allowed loops, params and defaults, signals, inputs and actions
+are generated from the YAML files:
 
 | Type | Generated reference | Definition |
 |---|---|---|
@@ -35,19 +40,28 @@ Simulated encoder feedback implementing the `mod_motor` feedback interface.
 
 ## imu.mock
 
-The virtual device's host tests (the GUI calibration panel, ROS, `imu_smoke.py`,
-the installed GUI smoke and conformance) run on the real `imu.i2c` over its
-simulated sensors since imu_i2c I4; `imu.mock` stays for the guide's screenshot
-scenarios, the HIL `test_imu_mock`, a physical device's installed GUI smoke and
-synthetic snapshots in unit tests until I5 retires it.
+Constant-rate yaw wrapped to ±π, with a matching quaternion and representative
+gyro, accel, gravity, magnetometer and temperature signals, plus `sample` and
+paused `reset` actions.
 
-Constant-rate yaw wrapped to ±π, with a matching quaternion and representative gyro, accel, gravity, magnetometer and temperature signals, plus `sample` and paused `reset` actions. It uses the [`mod_imu_i2c`](../mod_imu_i2c/README.md) BNO055 state, modes and calibration codec, so calibration actions behave as in the [IMU contract](../../../docs/protocol/imu.md#calibration-actions-and-persistence). Mode 0 (CONFIG) publishes no valid samples.
-
-All four calibration levels report 3 only while a valid calibration is applied, and 0 otherwise. A saved calibration applies at start. On a fresh device, write and apply (or save and reboot with) a calibration before a check that needs levels at 3, such as the GUI's Read.
+- **Prefer `imu.i2c` in new tests.** vdev runs the real
+  [`imu.i2c`](../mod_imu_i2c/README.md) over
+  [simulated sensors](../i2c_sim/README.md), and its GUI calibration, ROS,
+  `imu_smoke.py`, installed GUI smoke and conformance tests use that. `imu.mock`
+  serves the guide's screenshot scenarios, the HIL `test_imu_mock`, a physical
+  device's installed GUI smoke and synthetic snapshots in unit tests.
+- It uses `mod_imu_i2c`'s BNO055 state, modes and calibration codec, so
+  calibration actions behave as in the
+  [IMU contract](../../../docs/protocol/imu.md#calibration-actions-and-persistence).
+  Mode 0 (CONFIG) publishes no valid samples.
+- All four calibration levels report 3 only while a valid calibration is
+  applied, and 0 otherwise. A saved calibration applies at start. On a fresh
+  device, write and apply (or save and reboot with) a calibration before a check
+  that needs levels at 3, such as the GUI's Read.
 
 ## fusion.mock
 
-Two [sources](../../../docs/protocol/core.md#sources-f4c), `feedback` and `imu`, with their generated value and age signals, and `combined`, the sum of the valid source values (invalid sources contribute zero). It runs on any loop and exercises same-loop and cross-loop sampling without an actuator output.
+Two [sources](../../../docs/protocol/core.md#sources), `feedback` and `imu`, with their generated value and age signals, and `combined`, the sum of the valid source values (invalid sources contribute zero). It runs on any loop and exercises same-loop and cross-loop sampling without an actuator output.
 
 ## Controllers
 

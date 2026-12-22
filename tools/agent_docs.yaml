@@ -46,6 +46,10 @@ components:
 
 # Matches that are not components, with the reason.
 exempt:
+  firmware/platforms/esp_idf/core: ESP-IDF backend of components/core, described in firmware/platforms/esp_idf/README.md
+  firmware/platforms/esp_idf/core_os: ESP-IDF backend of components/core_os, described in firmware/platforms/esp_idf/README.md
+  firmware/platforms/esp_idf/diag: ESP-IDF backend of components/diag, described in firmware/platforms/esp_idf/README.md
+  firmware/platforms/esp_idf/rtos_util: ESP-IDF backend of components/rtos_util, described in firmware/platforms/esp_idf/README.md
   firmware/platforms/stm32/cmake: CMake helpers of the STM32 builds, described in firmware/platforms/stm32/README.md
   firmware/platforms/stm32/config: board configuration headers of the STM32 builds
   aux_controller/targets: holds one folder per aux target, each with its README
@@ -61,19 +65,7 @@ exempt:
 
 # Components without a README yet: each entry names the cleanup phase of the
 # handbook initiative that writes it and removes the entry (handbook/D-25).
-pending:
-  firmware/platforms/esp_idf: E6a
-  firmware/platforms/esp_idf/core: E6a
-  firmware/platforms/esp_idf/core_os: E6a
-  firmware/platforms/esp_idf/diag: E6a
-  firmware/platforms/esp_idf/rtos_util: E6a
-  firmware/targets/esp32s3: E6a
-  firmware/platforms/stm32/boot: E6b
-  firmware/platforms/stm32/cortex_m7: E6b
-  host/test: E6d
-  tools/gen: E6e
-  tools/hwcaps: E6e
-  tools/validation: E6e
+pending: {}
 
 # Files the decision tools do not scan for decision IDs (handbook/D-34):
 # plans/, where an initiative's own bare IDs stay; vendored libraries; the

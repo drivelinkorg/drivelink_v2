@@ -1,23 +1,40 @@
 # DriveLink architecture
 
-The ESP32-S3 owns the control loops, hardware and saved configuration. The host discovers the device's module and item descriptors at connect time. A new module implements its behavior in firmware and declares its interface in YAML. The generic host can then discover, read and control it through the existing services. [Firmware components](../firmware/README.md) · [Adding a module](adding-a-module.md)
+The device, an ESP32-S3 or an STM32H723, owns the control loops, hardware and
+saved configuration. The host discovers the device's module and item descriptors
+at connect time. A new module implements its behavior in firmware and declares
+its interface in YAML; the generic host can then discover, read and control it
+through the existing services.
+[Firmware](../firmware/README.md) · [Adding a module](adding-a-module.md)
 
 ```mermaid
 flowchart LR
-    ESP["ESP32-S3 core and modules"]
+    AuxC["Aux controller"]
+    Device["Device: core and modules"]
     Local["Direct GUI or CLI"]
     Agent["Linux agent"]
     Remote["Remote GUI or CLI"]
     ROS["ROS 2 hardware plugin"]
-    Local <-->|"Serial"| ESP
-    Agent <-->|"Serial"| ESP
+    AuxC <-->|"SPI or I2C"| Device
+    Local <-->|"Serial"| Device
+    Agent <-->|"Serial"| Device
     Remote <-->|"TCP"| Agent
     ROS <-->|"TCP"| Agent
 ```
 
-- The **firmware core** owns layout, loop scheduling, safety and services such as groups, capture and test generation. The virtual device uses the same core with native platform backends, mock modules and the real `bus.i2c` and `imu.i2c` on simulated sensors, so host workflows can run without a physical device. [Core](../firmware/components/core/README.md) · [Virtual device](../host/vdev/README.md)
-- **libdrivelink** owns connections, request execution, typed services and discovered snapshots. The CLI formats their results, and the GUI uses them for device setup, monitoring and tuning. On a direct bench link the application opens serial itself. [Library](../host/libdrivelink/README.md) · [CLI](../host/cli/README.md) · [GUI](../host/gui/README.md)
-- On the robot, the **agent** owns the device link so ROS and remote operator tools can share it. It arbitrates commands with a per-device lease, routes each client's groups and shares its device clock model. A ROS restart leaves the agent available to other clients. [Agent](../host/agent/README.md) · [Agent protocol](protocol/agent.md)
-- The **ROS 2 hardware plugin** connects through the agent. It maps device instances to joints and sensors and keeps session I/O outside the real-time update loop. The bring-up package supplies the robot launch and controller configuration. [Hardware plugin](../host/ros/drivelink_hardware/README.md) · [Bring-up](../host/ros/drivelink_bringup/README.md)
+| Part | Owns | More |
+|---|---|---|
+| **Firmware core** | Layout, loop scheduling, safety and services such as groups, capture and test generation. It is the same code on both device targets | [Core](../firmware/components/core/README.md), [targets](../firmware/README.md) |
+| **Aux controller** | More motors, servos and encoders on a second MCU (ESP32-S3 or STM32F411), which the device drives over a board-internal link through its own module types | [Aux firmware](../aux_controller/common/README.md), [aux link](protocol/aux-link.md) |
+| **Virtual device** | The same core with native platform backends, mock modules, and the real `bus.i2c` and `imu.i2c` on simulated sensors, so host workflows run without a physical device | [vdev](../host/vdev/README.md) |
+| **libdrivelink** | Connections, request execution, typed services and discovered snapshots. The CLI formats their results; the GUI uses them for device setup, monitoring and tuning. On a direct bench link the application opens serial itself | [Library](../host/libdrivelink/README.md), [CLI](../host/cli/README.md), [GUI](../host/gui/README.md) |
+| **Agent** | On the robot, the device link, so ROS and remote operator tools can share it. It arbitrates commands with a per-device lease, routes each client's groups and shares its device clock model. A ROS restart leaves it available to other clients | [Agent](../host/agent/README.md), [protocol](protocol/agent.md) |
+| **ROS 2 hardware plugin** | The mapping of device instances to joints and sensors, through the agent, with session I/O outside the real-time update loop. The bring-up package supplies the robot launch and controller configuration | [Plugin](../host/ros/drivelink_hardware/README.md), [bring-up](../host/ros/drivelink_bringup/README.md) |
 
-See the [wire specifications](protocol/) for messages and device contracts, the [hardware checklist](../plans/hardware-checklist.md) for pending verification, and the [retired plan archive](https://github.com/drivelinkorg/drivelink_v2/tree/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive) (removed from the tree; linked at commit 5027f7a) for design decisions and implementation history.
+- **Contracts:** the [wire specifications](protocol/) define messages and device
+  behaviour.
+- **Pending verification:** the
+  [hardware checklist](../plans/hardware-checklist.md).
+- **Why it is this way:** the [decision index](decisions/README.md) and the
+  [retired plan archive](https://github.com/drivelinkorg/drivelink_v2/tree/5027f7ab079f423ec29ab62528ca7dd3919473c8/plans/archive)
+  (removed from the tree; linked at commit 5027f7a).

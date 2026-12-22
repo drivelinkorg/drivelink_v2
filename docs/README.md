@@ -72,7 +72,7 @@ over all of them.
 - [adding-a-target.md](adding-a-target.md): adding a main-controller
   target.
 - [bench.md](bench.md): bench setup, ports, wiring and recovery.
-- [pi-setup.md](pi-setup.md): Raspberry Pi development notes.
+- [pi-setup.md](pi-setup.md): links for setting up a Raspberry Pi.
 - [settings.md](settings.md): generated build, boot and runtime settings.
 - [platforms.md](platforms.md): generated platform capabilities, images and module catalog.
 - [boards/](boards/): one page per board configuration (pins and
@@ -146,8 +146,13 @@ over all of them.
 - [firmware/components/velocity_estimator/README.md](../firmware/components/velocity_estimator/README.md):
   the velocity estimator.
 
-### ESP-IDF platform
+### ESP-IDF platform and ESP32-S3 target
 
+- [firmware/platforms/esp_idf/README.md](../firmware/platforms/esp_idf/README.md):
+  the ESP-IDF layer: its components and the backends of `core`, `core_os`,
+  `diag` and `rtos_util`.
+- [firmware/targets/esp32s3/README.md](../firmware/targets/esp32s3/README.md):
+  the ESP32-S3 target: images, partitions, startup sources.
 - [bus_master_idf/README.md](../firmware/platforms/esp_idf/bus_master_idf/README.md):
   ESP-IDF master buses.
 - [module_adapters_idf/README.md](../firmware/platforms/esp_idf/module_adapters_idf/README.md):
@@ -167,12 +172,16 @@ over all of them.
 
 - [firmware/platforms/stm32/README.md](../firmware/platforms/stm32/README.md):
   the shared STM32 platform layer.
+- [boot/README.md](../firmware/platforms/stm32/boot/README.md): the boot
+  contract of the loaders and apps (handoff record, startup guard, checks).
 - [bus_master/README.md](../firmware/platforms/stm32/bus_master/README.md):
   `bus_master` on STM32.
 - [core_os/README.md](../firmware/platforms/stm32/core_os/README.md):
   STM32 core_os.
 - [cortex_m/README.md](../firmware/platforms/stm32/cortex_m/README.md):
   shared Cortex-M helpers (quieting the core, jumping to a vector table).
+- [cortex_m7/README.md](../firmware/platforms/stm32/cortex_m7/README.md):
+  Cortex-M7 MPU, caches, fault record and retained SRAM4.
 - [flash/README.md](../firmware/platforms/stm32/flash/README.md): H7
   and F4 internal flash.
 - [gpio/README.md](../firmware/platforms/stm32/gpio/README.md): the GPIO
@@ -235,12 +244,9 @@ over all of them.
   configuration files.
 - [host/vdev/README.md](../host/vdev/README.md): the virtual device.
 - [host/gui/README.md](../host/gui/README.md): the desktop GUI.
-- [host/gui/design.md](../host/gui/design.md): the historical GUI design
-  record.
+- [host/gui/design.md](../host/gui/design.md): the GUI design rules.
 - [host/gui/design-figma.md](../host/gui/design-figma.md): the Figma guide
   for agents.
-- [host/gui/design-figma-history.md](../host/gui/design-figma-history.md):
-  Figma design history.
 - [host/gui/modules/imu.i2c/README.md](../host/gui/modules/imu.i2c/README.md):
   the `imu.i2c` calibration panel.
 - [host/gui/resources/SOURCES.md](../host/gui/resources/SOURCES.md):
@@ -249,6 +255,8 @@ over all of them.
   the example bringup package.
 - [host/ros/drivelink_hardware/README.md](../host/ros/drivelink_hardware/README.md):
   the ros2_control plugin.
+- [host/test/README.md](../host/test/README.md): the host test programs and
+  how each group runs.
 - [host/test/bench/README.md](../host/test/bench/README.md): the bench
   library.
 - [host/test/hil/README.md](../host/test/hil/README.md): the HIL pytest
@@ -263,10 +271,15 @@ over all of them.
 ## Tools and packaging
 
 - [tools/dup/README.md](../tools/dup/README.md): the duplication gate.
+- [tools/gen/README.md](../tools/gen/README.md): the protocol generator.
 - [tools/genlib/README.md](../tools/genlib/README.md): shared generator
   code.
 - [tools/handbook/README.md](../tools/handbook/README.md): settings and
   platform generation and source ownership.
+- [tools/hwcaps/README.md](../tools/hwcaps/README.md): the hardware
+  capability generator.
+- [tools/validation/README.md](../tools/validation/README.md): the code
+  behind `tools/validate.py`.
 - [packaging/apt/README.md](../packaging/apt/README.md): the apt
   repository.
 - [vendor/README.md](../vendor/README.md): vendored third-party sources.
@@ -291,5 +304,4 @@ over all of them.
 - [plans/imu_i2c/](../plans/imu_i2c/): MPU6050 and the `imu.i2c` type.
 - [plans/handbook/](../plans/handbook/): the Engineering Handbook and the
   agent-doc checks.
-- [plans/aux_controller/](../plans/aux_controller/): aux controller
-  (paused until the F411).
+- [plans/aux_controller/](../plans/aux_controller/): aux controller.

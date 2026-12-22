@@ -56,7 +56,7 @@ unconnected = []
 # enc_a = "PE9"         # TIM1 CH1 (16-bit) <- Pico GP14 (quad A)
 # enc_b = "PA9"         # TIM1 CH2 (16-bit) <- Pico GP15 (quad B)
 
-# M11 aux harness (multi_controller/D-166, docs/bench.md "H723 main with the S3 aux (M11)"): the S3
+# M11 aux harness (multi_controller/D-166, docs/bench.md "With the S3 aux"): the S3
 # aux on SPI2 and I2C1, with its EN on PD10. Declare these only once the harness is
 # wired and checked; the pins stay out of unconnected, roles and fixture_roles, and
 # need the boards.aux table below. PB8/PB9 are the camera header (no camera fitted)
@@ -72,12 +72,12 @@ unconnected = []
 
 [boards.h723.equipment]
 # Add "fixture" (tags = ["bare", "fixture"]) together with [boards.h723.fixture]
-# below once the M9c wiring is in place (docs/bench.md "M9c H723 recovery cases").
+# below once the M9c wiring is in place (docs/bench.md "H723 recovery through the fixture").
 tags = ["bare"]
 driver_supply = false
 motor = false
 
-# M14 UART host link (docs/bench.md "M14 H723 UART host link"): the H723's
+# M14 UART host link (docs/bench.md "H723 UART host link"): the H723's
 # USART3 on PD8 TX / PD9 RX jumpered to the main S3 devkit's header GPIO43 /
 # GPIO44, so the S3's CH343 port carries it while the fixture holds the S3's EN
 # low (boards.main's port and [fixture]). Declare it only while the jumpers are
@@ -96,7 +96,7 @@ motor = false
 # reset_target = 2
 # led = 26
 
-# The WeAct Black Pill F411 aux (phase 9a, its link in 9c; docs/bench.md "F411 Black Pill").
+# The WeAct Black Pill F411 aux (phase 9a, its link in 9c; docs/bench.md "STM32F411 aux Black Pill").
 # The console's first line prints its UID (device_id and the CDC USB serial) and its
 # ROM DFU serial; bench_fw.py f411 flashes the DFU device with dfu_serial (as
 # `STM32_Programmer_CLI -l usb` lists it) and never another. Selected as a board it
@@ -109,8 +109,8 @@ protocol = { usb_serial = "0123456789ABCDEF89ABCDEF" }
 dfu_serial = "0123456789AB"
 
 # The aux. Today the S3 aux devkit, with its UART console. For the F411 aux on the
-# H723's SPI2 harness (aux_controller 9c, aux_controller/D-12; docs/bench.md "H723 main with the
-# F411 aux"), replace console with board = "f411", the F411 entry above: its CDC
+# H723's SPI2 harness (aux_controller 9c, aux_controller/D-12; docs/bench.md "With the F411
+# aux on SPI"), replace console with board = "f411", the F411 entry above: its CDC
 # port is the console, and aux_hil_bench.py --main h723 then uses the F411's pins
 # and runs SPI cases only. The S3 main keeps the S3 aux.
 [boards.aux]
@@ -123,7 +123,7 @@ console = { usb_serial = "5A7B000002", role = "aux-console" }
 images = ["aux-spi", "aux-i2c"]
 
 # The aux's motor and encoder pins on the M11 harness (aux_controller/D-10, docs/bench.md
-# "H723 main with the S3 aux (M11)"): H723 pins wired to the aux's motor and encoder
+# "Motor roles"): H723 pins wired to the aux's motor and encoder
 # GPIOs so its closed channels can be checked. The H723 never drives them. Declare them
 # only once wired and checked, on pins in no other table; aux_hil_bench.py --main h723
 # refuses closed-loop and motor until all four are declared.

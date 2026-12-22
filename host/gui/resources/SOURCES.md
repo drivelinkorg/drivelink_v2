@@ -1,8 +1,8 @@
 # Bundled fonts and icons
 
 Third-party files compiled into the `DriveLink.Style` Qt resources. They are
-committed unchanged so builds need no network. The installer (H2g) ships these
-notices with the other third-party notices.
+committed unchanged so builds need no network. The installer ships these notices
+with the other third-party notices.
 
 | Files | Upstream | Version | Licence |
 |---|---|---|---|

@@ -1,22 +1,21 @@
 # Set up a new PC
 
 These steps take a new PC to one where `python tools/validate.py quick` and
-the ESP32-S3 firmware build pass. There are two ways: [Windows with
-WSL](#windows-with-wsl), which is how the whole project is built and
-flashed, and [native Linux](#native-linux). macOS is not supported.
+the ESP32-S3 firmware build pass.
 
-Each way ends with `tools/doctor.py --for setup`, which lists anything still
-missing and the command that fixes it. The daily commands are in
-[development.md](development.md); the bench and its ports are in
-[bench.md](bench.md).
-
-The pinned versions are Qt 6.12.0 with MinGW 13.1.0, MSYS2 UCRT64 GCC 16,
-ESP-IDF v5.5.2, Python 3.11 or newer and Node 22 (only for the guide).
-
-The [fresh-setup workflow](../.github/workflows/fresh-setup.yml) runs the
-code blocks marked below every week on a clean Windows runner and a clean
-Ubuntu 26.04 container, so a change here is what it tests. Blocks it can't
-run (cloning, WSL, optional tools) say so.
+- **Two ways:** [Windows with WSL](#windows-with-wsl), which builds and flashes
+  the whole project, and [native Linux](#native-linux). macOS is not supported.
+- **Each ends with** `tools/doctor.py --for setup`, which lists anything still
+  missing and the command that fixes it.
+- **Pinned versions:** Qt 6.12.0 with MinGW 13.1.0, MSYS2 UCRT64 GCC 16,
+  ESP-IDF v5.5.2, Python 3.11 or newer and Node 22 (only for the guide).
+- **Afterwards:** the daily commands are in [development.md](development.md), the
+  bench and its ports in [bench.md](bench.md).
+- **Tested weekly:** the
+  [fresh-setup workflow](../.github/workflows/fresh-setup.yml) runs the marked
+  code blocks on a clean Windows runner and a clean Ubuntu 26.04 container, so a
+  change here is what it tests. Blocks it can't run (cloning, WSL, optional
+  tools) say so.
 
 ## Windows with WSL
 
@@ -109,10 +108,9 @@ if ($LASTEXITCODE) { throw "ESP-IDF's install.ps1 failed ($LASTEXITCODE)" }
 
 ### 7. Write `workspace.local.toml`
 
-The [machine config](development.md#toolchain-locations) shares these
-settings across worktrees. The block below writes the existing gitignored
-worktree override for a fresh setup check. Use the machine config for
-your own shared settings.
+This gitignored file sets the paths for this checkout only. To share them across
+worktrees, put them in the [machine config](development.md#toolchain-locations)
+instead.
 
 ```powershell setup-windows local-file
 function Slashes($path) { $path -replace '\\', '/' }
@@ -147,12 +145,11 @@ its user, then, back in this folder:
 wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh host
 ```
 
-Make `Ubuntu-26.04` the default WSL distro (`wsl -s Ubuntu-26.04`) if another
-distro is already installed, or set `DRIVELINK_WSL_DISTRO=Ubuntu-26.04`.
-`setup_linux.sh host` does not install `python3-serial`; Windows checks in
-WSL don't need it, while running `python3 tools/doctor.py` inside WSL also
-needs `wsl -d Ubuntu-26.04 -u root apt-get install -y python3-serial` and
-`wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh dup`.
+- **Another distro already installed:** make `Ubuntu-26.04` the default
+  (`wsl -s Ubuntu-26.04`) or set `DRIVELINK_WSL_DISTRO=Ubuntu-26.04`.
+- **Only to run `python3 tools/doctor.py` inside WSL** (the Windows checks don't
+  need it): `wsl -d Ubuntu-26.04 -u root apt-get install -y python3-serial` and
+  `wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh dup`.
 
 ### 9. Optional tools
 
@@ -166,7 +163,8 @@ Only for the checks and jobs that need them:
   (set `stm32.programmer` in the machine config if doctor cannot find it).
 - **Compiler cache:** `python tools/setup_windows.py ccache`.
 - **The guide** (`guide/`): Node 22, as in `guide/.nvmrc`, from
-  [nodejs.org](https://nodejs.org/en/download).
+  [nodejs.org](https://nodejs.org/en/download), then
+  `python tools/dev.py guide setup`.
 - **Bench:** follow [the bench inventory instructions](bench.md#hil-runner-and-recovery),
   then check with `python tools/doctor.py --for bench`.
 
@@ -190,8 +188,8 @@ desired arguments. The launcher and validator use the same IDF export.
 
 ## Native Linux
 
-Ubuntu 26.04, as CI uses. Run the blocks in
-one terminal, from the repository root once you have cloned it.
+Ubuntu 26.04, as CI uses. Run the blocks in one terminal, from the repository
+root once you have cloned it.
 
 ### 1. Git and the clone
 
@@ -237,7 +235,8 @@ To put it elsewhere, set `esp_idf.path` in the machine config (see
 - **STM32H723 firmware and the RP2350 fixture:** `sudo sh tools/setup_linux.sh arm`.
 - **ROS 2:** `sudo sh tools/setup_linux.sh ros`.
 - **The guide:** Node 22, as in `guide/.nvmrc` (for example with
-  [nvm](https://github.com/nvm-sh/nvm): `nvm install` in `guide/`).
+  [nvm](https://github.com/nvm-sh/nvm): `nvm install` in `guide/`), then
+  `sudo sh tools/setup_linux.sh guide` and `python3 tools/dev.py guide setup`.
 - **Bench:** follow [the bench inventory instructions](bench.md#hil-runner-and-recovery).
 
 ### 5. Check

@@ -8,7 +8,9 @@ planning of E1 the same day, D-29 during the PR review of E1 on
 D-36 in the planning of E2 the same day (originally D-30 to D-32 in
 `phase-e2.md` before E3 merged first), and D-37 to D-41 in the planning
 of E4 the same day. D-42 to D-45 were taken in the planning of E5 on
-2026-12-22. The evidence is in
+2026-12-22. D-46 to D-49 were taken in the planning of E6a on
+2026-12-22, and D-50 and D-51 before E6b to E6e started the same day. The
+evidence is in
 [design.md](design.md).
 
 | Id | Date | Area | Decision |
@@ -58,3 +60,10 @@ of E4 the same day. D-42 to D-45 were taken in the planning of E5 on
 | D-43 | 2026-12-22 | Sidebar switch | The Guide and the Handbook get their own sidebars from a small route middleware and a `Sidebar` override in `guide/src/`. Chosen over the `starlight-sidebar-topics` plugin, whose current release needs a newer Starlight and Astro. |
 | D-44 | 2026-12-22 | Diagram font | Mermaid diagrams are rendered and shown in Inter, shipped with the site as a Latin variable font (`@fontsource-variable/inter`, OFL-1.1) under its own family name, so the Guide's text and hand-drawn diagrams keep their font. Chosen over Inter for the whole site and over Arial metrics without a font file. |
 | D-45 | 2026-12-22 | Rules file | The handbook's rules file stays at `guide/src/content/docs/handbook/CLAUDE.md` with its `AGENTS.md` symlink; the content loader and `tools/guide.py` skip files of those two names, which Starlight would otherwise build as pages. Chosen over a place outside the content folder. |
+| D-46 | 2026-12-22 | Backend folders | The ESP-IDF backend folders `core/`, `core_os/`, `diag/` and `rtos_util/` get no README of their own: they have no `CMakeLists.txt` and are compiled into the shared component of the same name. `firmware/platforms/esp_idf/README.md` documents each in a section, and `tools/agent_docs.yaml` lists the folders as `exempt`. Chosen over six READMEs and over a separate one for `core_os/`. Refines D-25. |
+| D-47 | 2026-12-22 | Safety wording | E6a may reword safety rules on the session's judgement, with their conditions, limits and ordering unchanged; the PR lists each reworded rule, old and new. Chosen over keeping the wording and over approving each sentence first. |
+| D-48 | 2026-12-22 | Meaning check | `python tools/agent_docs.py compare <rev> [path ...]` reports the words per file and the numbers, identifiers, decision IDs and links that a cleanup lost; each E6 PR explains the losses. It informs and fails no check. Chosen over a throwaway script and over a hand-written list alone. |
+| D-49 | 2026-12-22 | README structure | A component keeps one README, restructured into short bullets under stable headings in the template of design §9; the word count drops only by history and repetition. Chosen over splitting `core/README.md` by subsystem and over removing history alone. |
+| D-50 | 2026-12-22 | Safety wording | E6b to E6e may reword safety rules as D-47 allows for E6a: conditions, limits and ordering unchanged, and the PR lists each reworded rule, old and new. The session that orchestrates the phases checks every pair before it merges. Chosen over keeping the sentences word for word. Extends D-47. |
+| D-51 | 2026-12-22 | E6 integration | E6a to E6e merge into the branch `handbook-e6`, cut from `aux_controller-phase-10a`, and reach `main` as one PR after #338. The orchestrating session takes the phases' decisions and merges their PRs into that branch. Chosen over merging into the 10a branch, which would mix docs into its bench review, and over merging #338 before its bench steps. |
+| D-58 | 2026-12-22 | GUI design docs | `host/gui/design.md` becomes the current design rules of the GUI (decisions in force, ground rules, state inventory, screen map), without superseded rows, acceptance records and phase IDs. `host/gui/design-figma-history.md` (phase status, handoff notes, node ids per phase, session log) is deleted under D-18; its Figma editing traps move into `design-figma.md`. Chosen over leaving both as historical records and over deleting the traps with the file. |

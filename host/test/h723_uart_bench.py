@@ -1,4 +1,4 @@
-"""M14 bench: the H723's UART host link through the main S3's CH343 (docs/bench.md "M14 H723 UART host link").
+"""M14 bench: the H723's UART host link through the main S3's CH343 (docs/bench.md "H723 UART host link").
 
     python host/test/h723_uart_bench.py --confirm-pins [--steps b2,b3,...] [--baseline BIN --candidate BIN]
 

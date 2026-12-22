@@ -1,6 +1,10 @@
 # rotary_encoder_hal
 
-A move-only quadrature encoder counter on the ESP32-S3 PCNT. It only counts; `feedback.quadrature` ([mod_motor](../../../components/mod_motor/README.md)) turns counts into position and velocity with the [velocity estimator](../../../components/velocity_estimator/README.md), sampled at the loop rate.
+A move-only quadrature encoder counter on the ESP32-S3 PCNT. It only counts;
+`feedback.quadrature` ([mod_motor](../../../components/mod_motor/README.md)) turns
+counts into position and velocity with the
+[velocity estimator](../../../components/velocity_estimator/README.md), sampled at
+the loop rate.
 
 ## API ([`encoder.hpp`](include/encoder.hpp))
 
@@ -13,7 +17,18 @@ A move-only quadrature encoder counter on the ESP32-S3 PCNT. It only counts; `fe
 
 ## Resources
 
-The ESP32-S3 has four PCNT units, so at most four encoders run at once. The caller names the unit (multi_controller/D-87): units 0..3 are owned slots, and the pool never picks one. IDF picks the hardware unit, so its index may differ from the slot; with as many slots as units it always has one free. A FreeRTOS mutex guards the pool ([`rtos_util::poolMutex`](../rtos_util/include/pool_mutex.hpp)), and limits are enforced in the allocation path. [`pcnt_pool.cpp`](src/pcnt_pool.cpp) records how far a unit's setup got (`Built`) and a failure unwinds those steps in reverse order. `Encoder` holds its state in a `std::unique_ptr` with a `Release` deleter, so it is move-only with default destructor and moves.
+- **Unit.** The ESP32-S3 has four PCNT units, so at most four encoders run at
+  once. The caller names the unit (multi_controller/D-87): units 0..3 are owned
+  slots, and the pool never picks one. IDF picks the hardware unit, so its
+  index may differ from the slot; with as many slots as units it always has one
+  free.
+- **Pool.** A FreeRTOS mutex guards it
+  ([`rtos_util::poolMutex`](../rtos_util/include/pool_mutex.hpp)), and limits are
+  enforced in the allocation path. [`pcnt_pool.cpp`](src/pcnt_pool.cpp) records
+  how far a unit's setup got (`Built`) and a failure unwinds those steps in
+  reverse order.
+- **Ownership.** `Encoder` holds its state in a `std::unique_ptr` with a
+  `Release` deleter, so it is move-only with default destructor and moves.
 
 ## Kconfig
 
@@ -21,5 +36,7 @@ The ESP32-S3 has four PCNT units, so at most four encoders run at once. The call
 
 ## Rules
 
-- It returns `esp_err_t` or `bool` and never reports through `diag`; the calling module reports.
-- It has not run on a real encoder yet; see [Deferred hardware checks](../../../../plans/hardware-checklist.md).
+- It returns `esp_err_t` or `bool` and never reports through `diag`; the calling
+  module reports.
+- The checks that need a real encoder are in the
+  [hardware checklist](../../../../plans/hardware-checklist.md).

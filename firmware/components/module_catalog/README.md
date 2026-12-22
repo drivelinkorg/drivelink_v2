@@ -10,21 +10,20 @@ STM32H723 (`firmware/targets/stm32h723/app/main.cpp`) share.
 core::startCore(std::move(plan), config, module_catalog::kModuleTypes, errors);
 ```
 
-- `module_catalog::kModuleTypes`: 16 `core::ModuleType` pointers, in
-  registration order. Each one's desc is its generated `defs::kTypeTable`
+- **The list.** `module_catalog::kModuleTypes`: 16 `core::ModuleType` pointers,
+  in registration order. Each one's desc is its generated `defs::kTypeTable`
   entry; `core::startCore()` checks that before the core is built.
-- One header and one source (`src/module_types.cpp`). The list lives beside
-  `core` rather than in it because `core` must not depend on the module
-  components (code_duplication/D-48). It is defined in its source,
-  not as an inline variable, so no target pays for a guard variable.
-- Builds: ESP-IDF as a component (`REQUIRES module_catalog`), natively as
-  the `drivelink_module_catalog` library (added by
+- **Placement.** One header and one source (`src/module_types.cpp`). The list
+  lives beside `core` rather than in it because `core` must not depend on the
+  module components (code_duplication/D-48). It is defined in its source, not as
+  an inline variable, so no target pays for a guard variable.
+- **Builds.** ESP-IDF as a component (`REQUIRES module_catalog`), natively as the
+  `drivelink_module_catalog` library (added by
   `firmware/components/native.cmake`), and on the H723 as part of
   `drivelink_h723_modules`.
-- The virtual device (`host/vdev`) registers its own types and doesn't use
-  this list.
-- The [target manifest](../../../tools/handbook/target_types.yaml) feeds
-  the generated platform reference and the expected IDs and order in
+- **vdev** (`host/vdev`) registers its own types and doesn't use this list.
+- **Tests.** The [target manifest](../../../tools/handbook/target_types.yaml)
+  feeds the generated platform reference and the expected IDs and order in
   `firmware/test/native/tests/test_module_catalog.cpp`.
 
 A new module type that both targets offer joins this list (see
