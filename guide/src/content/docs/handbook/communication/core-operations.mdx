@@ -1,0 +1,130 @@
+---
+title: Requests and replies
+description: How a host asks a device to do something, what the answer means, and what happens if it never arrives.
+kind: subsystem
+sources:
+  - docs/protocol/core.md
+  - protocol/defs/registry.yaml
+  - firmware/components/core/src/command_service.cpp
+  - firmware/components/core/backend/freertos/src/core_link.cpp
+  - host/libdrivelink/src/session.cpp
+  - host/libdrivelink/include/drivelink/session.hpp
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+Everything that a host does once, such as changing a setting, saving or arming, is a request. The device handles requests one at a time and answers each of them. If an answer is lost, the host knows for which requests it may simply ask again, and for which it has to say that it doesn't know what happened.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: The path of a request in the device
+  accDescr: The receive worker takes a frame from the link. DISARM is carried out right there. Command values go straight to their group. Every other request waits in a queue for the configuration task, which carries it out. Both answer over the link.
+  link[Link] --> rx[Receive worker]
+  rx -->|DISARM| now[Disarm at once]
+  rx -->|command values| group[Command group]
+  rx -->|all other requests| queue[(Queue)]
+  queue --> cfg[Configuration task]
+```
+
+The [configuration task](/drivelink_v2/handbook/firmware/execution-model/) is the only one that carries out queued requests. Two programs that share a device through an agent therefore can't get in each other's way in the middle of a change.
+
+DISARM is the exception. It doesn't wait behind anything: the receive worker carries it out as soon as the frame has arrived, even if the configuration task is busy with a long save. It doesn't cancel the requests in the queue, though. An ARM that was sent earlier and still waits there can arm the device after the DISARM was answered. The [safety model](/drivelink_v2/handbook/safety/safety-model/#limits-and-failures) says what a program should do about it.
+
+## How it works
+
+### What a request says
+
+A request names a **family** and an **operation** in it, and carries the data the operation needs. It also has a number that the host chooses. The reply repeats all three, so the host can tell which request it answers, even if several are under way.
+
+| Family | What it is for |
+| --- | --- |
+| System | identity, arming, faults, saving, reboot, the device's name |
+| Layout | adding, removing and labelling modules |
+| Describe | the [descriptions](/drivelink_v2/handbook/communication/self-description/) of types and codes |
+| Param | reading and changing settings |
+| Group | [subscriptions and command groups](/drivelink_v2/handbook/communication/live-data/) |
+| Capture | recording fast signals and reading them back |
+| Testgen | test signals |
+| Action | starting an action of a module |
+| OTA | [replacing the device's firmware](/drivelink_v2/handbook/communication/ota-protocol/) |
+| AuxUpdate | [replacing an aux controller's firmware](/drivelink_v2/handbook/communication/aux-updates/) |
+
+### What a reply says
+
+Every reply has a **result** and a **detail**. The result is the short answer. The detail gives the reason, for example that a module still refers to the one you want to remove. The [protocol reference](/drivelink_v2/handbook/communication/protocol-reference/) lists all of them.
+
+Two results mean success. `Ok` says it is done. `PendingReboot` says that the change is accepted and takes effect after a save and a reboot.
+
+The device checks the whole request before it starts, including whether its reply will fit in a frame. A request that fails these checks changes nothing.
+
+### If no reply comes
+
+A lost reply looks the same to a host as a lost request. `libdrivelink` waits 1.5 s by default. What it does then depends on whether the request can change anything:
+
+```mermaid
+sequenceDiagram
+  accTitle: Two lost replies
+  accDescr: The reply to a read is lost. The host sends the read again with a new number and gets its answer. The reply to a SAVE is lost as well. The host doesn't repeat it. It reports to the program that the outcome is unknown, and the program looks at the device's state to find out.
+  participant P as Program
+  participant H as libdrivelink
+  participant D as Device
+  P->>H: read a setting
+  H->>D: request 7
+  D--xH: reply 7 is lost
+  Note over H: no answer in time
+  H->>D: request 8, the same question
+  D-->>H: reply 8
+  H-->>P: the value
+  P->>H: SAVE
+  H->>D: request 9
+  Note over D: saves
+  D--xH: reply 9 is lost
+  Note over H: no answer in time
+  H-->>P: no answer, outcome unknown
+```
+
+- **A read** is repeated, up to two times.
+- **A change** is never repeated on its own. The device may have carried it out already, and doing it twice could be wrong: a second reboot during a firmware trial would undo the update. The library reports the request as *outcome unknown*, and the caller finds out by reading the state.
+
+The number of an unanswered request isn't used again on this connection. If its reply turns up late after all, it can't be mistaken for the answer to a newer request.
+
+### Requests that restart the device
+
+A reboot would cut off its own reply. The device therefore answers first and waits until the reply has left, for at most 1 s. Then it restarts. If the reply can't be sent in that time, the device cancels the restart and stays as it is.
+
+The reply only says that the restart was accepted. A host knows that it happened when the device reports its start. At that point `libdrivelink` fails everything that was still waiting for an answer, and forgets its subscriptions and command groups, because the device has forgotten them too.
+
+### When the connection closes
+
+If a connection closes, for example because a USB cable is pulled, requests from it that are still in the queue are dropped. They would otherwise be carried out for a host that is no longer there to see the result.
+
+## Configuration
+
+How many requests can wait is fixed when the firmware is built:
+
+<SettingsTable names={['CONFIG_CORE_COMMAND_QUEUE_DEPTH']} />
+
+The waiting time and the number of repeats are options of `libdrivelink`.
+
+## Limits and failures
+
+| What happens | What follows |
+| --- | --- |
+| The queue is full | The device answers `Busy` at once and does nothing. The host may try again. |
+| The request is damaged on the way | The device never sees it, and the host's waiting time runs out. |
+| The version is wrong | The device refuses it. |
+| The body has the wrong length | The device refuses it. |
+| A reply would be too large | The device refuses the request before it changes anything. The host asks for less at a time. |
+| The device restarts before it answers | The host reports the request as failed, and as unknown if it could have changed something. |
+
+## Decisions
+
+- [multi_controller/D-114](/drivelink_v2/handbook/decisions/#multi_controller-D-114): what a lost USB connection means for waiting frames and for arming.
+
+## Related pages
+
+- [Changing settings on a running device](/drivelink_v2/handbook/firmware/configuration-changes/)
+- [Shutdown and restart](/drivelink_v2/handbook/firmware/shutdown-and-reboot/)
+- [How a command travels](/drivelink_v2/handbook/overview/command-path/)
