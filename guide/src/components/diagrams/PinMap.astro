@@ -1,0 +1,92 @@
+---
+/**
+ * A board's pins as a map: one cell per pin, in pin order, coloured and marked by what the
+ * pin may do. The board diagrams (Esp32s3PinMap and the others) give it their pins as text,
+ * one `<pin> <use> [label]` a line, and guide/tests/test_pin_maps.py checks that text against
+ * the board's hwcaps table. A cell shows a letter for every use that isn't "free", so the
+ * colour never carries the meaning alone.
+ */
+import DiagramCanvas from './DiagramCanvas.astro';
+
+export interface Props {
+  /** The diagram's ID prefix. */
+  prefix: string;
+  /** The board, shown above the map. */
+  heading: string;
+  title: string;
+  desc: string;
+  pins: string;
+  /** The map fills columns of `rows` cells; pins beyond them go in a last row. */
+  columns: number;
+  rows: number;
+}
+
+const USES: Record<string, { mark: string; colour: string; legend: string }> = {
+  free: { mark: '', colour: 'emerald', legend: 'Free for modules' },
+  board: { mark: 'B', colour: 'cyan', legend: 'Free while the board part on it is unused' },
+  input: { mark: 'I', colour: 'amber', legend: 'Inputs only: the pin is driven or read at reset' },
+  psram: { mark: 'P', colour: 'violet', legend: 'Free unless the PSRAM in use needs it' },
+  link: { mark: 'L', colour: 'rose', legend: 'Carries the link only' },
+  reserved: { mark: 'R', colour: 'slate', legend: 'Reserved, never usable' },
+};
+
+const { prefix, heading, title, desc, pins, columns, rows } = Astro.props;
+const cells = pins.trim().split('\n').map((line) => {
+  const [pin, use, ...label] = line.trim().split(' ');
+  if (!USES[use]) throw new Error(`<PinMap>: ${pin} has the unknown use ${use}`);
+  return { pin, use, label: label.join(' ') };
+});
+const full = columns * rows;
+if (cells.length > full + columns) throw new Error(`<PinMap>: ${cells.length} pins in ${columns} x ${rows} cells`);
+
+const WIDTH = 760;
+const EDGE = 16;
+const GAP = 6;
+const TOP = 36;
+const STEP = 25;
+const cellWidth = (WIDTH - 2 * EDGE - GAP * (columns - 1)) / columns;
+const used = Object.entries(USES).filter(([use]) => cells.some((cell) => cell.use === use));
+const legendTop = TOP + (rows + (cells.length > full ? 1 : 0)) * STEP + 14;
+const height = legendTop + Math.ceil(used.length / 2) * 20 + 6;
+const place = (index: number) => ({
+  x: EDGE + (index < full ? Math.floor(index / rows) : index - full) * (cellWidth + GAP),
+  y: TOP + (index < full ? index % rows : rows) * STEP,
+});
+---
+
+<figure class="dl-diagram not-content">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${WIDTH} ${height}`} fill="none" role="img" aria-labelledby={`${prefix}-title`} aria-describedby={`${prefix}-desc`}>
+    <title id={`${prefix}-title`}>{title}</title>
+    <desc id={`${prefix}-desc`}>{desc}</desc>
+    <DiagramCanvas prefix={prefix} arrows={[]} width={WIDTH} height={height} />
+    <text x={EDGE} y="24" fill="var(--dg-text)" font-size="12" font-weight="700">{heading}</text>
+
+    {cells.map(({ pin, use, label }, index) => {
+      const { x, y } = place(index);
+      const { mark, colour } = USES[use];
+      return (
+        <g>
+          <rect x={x} y={y} width={cellWidth} height={STEP - 4} rx="4" fill={`var(--dg-${colour}-bg)`} stroke={`var(--dg-${colour}-stroke)`} stroke-width="1" />
+          <text x={x + 6} y={y + 14.5} class="dg-mono" fill="var(--dg-text)" font-size="9.5" font-weight="700">{pin}</text>
+          {label && <text x={x + 6 + pin.length * 5.8 + 5} y={y + 14.5} class="dg-mono" fill={`var(--dg-${colour}-text)`} font-size="8">{label}</text>}
+          {mark && <text x={x + cellWidth - 6} y={y + 14.5} text-anchor="end" class="dg-mono" fill={`var(--dg-${colour}-text)`} font-size="9.5" font-weight="700">{mark}</text>}
+        </g>
+      );
+    })}
+
+    {used.map(([, { mark, colour, legend }], index) => {
+      const x = EDGE + (index % 2) * (WIDTH / 2 - EDGE);
+      const y = legendTop + Math.floor(index / 2) * 20;
+      return (
+        <g>
+          <rect x={x} y={y} width="20" height="14" rx="3" fill={`var(--dg-${colour}-bg)`} stroke={`var(--dg-${colour}-stroke)`} stroke-width="1" />
+          <text x={x + 10} y={y + 10.5} text-anchor="middle" class="dg-mono" fill={`var(--dg-${colour}-text)`} font-size="9.5" font-weight="700">{mark}</text>
+          <text x={x + 28} y={y + 11} fill="var(--dg-text)" font-size="10.5">{legend}</text>
+        </g>
+      );
+    })}
+  </svg>
+  <figcaption class="dl-diagram__caption">
+    <span><strong>{title}.</strong> <slot /></span>
+  </figcaption>
+</figure>

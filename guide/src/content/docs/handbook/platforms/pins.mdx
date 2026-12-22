@@ -1,0 +1,145 @@
+---
+title: Pins and peripheral units
+description: How DriveLink knows what each pin of a board can do, and how the device and the host use the same check to accept or refuse a layout.
+kind: subsystem
+sources:
+  - hwcaps/README.md
+  - hwcaps/defs
+  - hwcaps/include/drivelink/hwcaps
+  - hwcaps/src
+  - docs/boards
+  - firmware/components/core/README.md
+  - host/libdrivelink/src/allocation_solver.cpp
+  - protocol/defs/actuator.pwm_dir.yaml
+---
+
+import Esp32s3PinMap from '../../../../components/diagrams/Esp32s3PinMap.astro';
+import Stm32h723PinMap from '../../../../components/diagrams/Stm32h723PinMap.astro';
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+DriveLink has one description of each board: which pins it has, what each one is wired to and which peripheral units its chip offers. A single library, `hwcaps`, holds these descriptions and the check that decides whether a set of modules fits on the board. The firmware and the host tools use the same library, so the host can plan a layout that the device will accept.
+
+A **peripheral unit** is one copy of a hardware block inside the chip, such as a timer or an SPI controller. A chip has only a few of each, and most can serve one module at a time.
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: Who uses the hwcaps library
+  accDescr: A generator turns the chip and board files into the board tables of the hwcaps library. The library's layout check uses those tables and the pin needs of each module type. The host, the core and the aux controller all run that check. The host plans a layout with it, the core accepts or refuses one, and the aux controller checks its channels.
+  boards[Chip and board files] --> tables
+  needs[Pin needs of each module type] --> check
+  subgraph lib [hwcaps library]
+    tables[Board tables] --> check[Layout check]
+  end
+  check --> host[Host: plans a layout]
+  check --> core[Core: accepts or refuses it]
+  check --> aux[Aux controller: checks its channels]
+```
+
+A generator turns the chip and board files into the tables. The library is plain C++ without memory allocation or calls to an operating system, so the same code runs on a microcontroller and on a computer. It knows nothing about the protocol. Each module type states what its pins are for in its own definition, and the caller passes those needs to the check.
+
+## How it works
+
+### What a board file says
+
+A chip file lists the pins and units of a microcontroller. A board file adds what the board does with them. Each pin can carry flags:
+
+| Flag | Meaning | Effect on a module |
+| --- | --- | --- |
+| `reserved` | Used by flash, a crystal, USB, the debug port or a soldered part | Refused |
+| `link_only` | Carries the host or aux link | Refused |
+| `unsafe_at_reset` | Pulled or driven while the chip resets, before any firmware runs | Refused as an output, allowed as an input |
+| `input_only` | Can't drive an output | Refused as an output, allowed as an input |
+| `strap` | Read by the chip at reset to choose how it starts | None by itself |
+| `board_used` | Wired to a connector or a part on the board | None: usable while nothing else drives it |
+
+The rule for `unsafe_at_reset` protects whatever is connected. A motor driver on such a pin could be switched on for a moment at each reset, before the firmware has any control over it.
+
+### The ESP32-S3 board
+
+<Esp32s3PinMap />
+
+The ESP32-S3 can route almost any peripheral to any pin. The check therefore treats its units as pools: it makes sure that a unit exists, that no other module has it and that the pool isn't used up.
+
+Six pins depend on the module that is fitted. **PSRAM** is extra memory next to the processor, and it uses some of the chip's pins. The board file puts these in two groups, and the firmware opens or closes each group at every boot from the memory it found:
+
+| Memory found at boot | GPIO26 | GPIO33 to GPIO37 |
+| --- | --- | --- |
+| Octal PSRAM | Closed | Closed |
+| Quad PSRAM | Closed | Open |
+| None came up | Closed | Open |
+| The firmware has no PSRAM support | Open | Open |
+
+GPIO26 stays closed when the firmware looked for PSRAM and none came up, because a chip of the other kind may still sit on that pin. A closed pin is treated like a reserved one. The device tells the host which groups are closed. A host that plans without a device keeps both closed.
+
+### The STM32H723 board
+
+<Stm32h723PinMap />
+
+On an STM32 each pin reaches only a few peripherals, and each connection is fixed by the chip. This is called the pin's **alternate function**. The check looks the connection up, so it is stricter here:
+
+- A pin must be able to reach the unit the layout names.
+- The two pins of an encoder must be channels 1 and 2 of the same timer, and that timer then belongs to the encoder alone.
+- The pins of a bus must belong to the same bus unit. An SPI chip select can be any free output.
+- PWM outputs may share a timer when they use the same frequency and different channels.
+
+Two units are reserved on this board: timer 5 is the system clock, and SPI 6 needs a kind of memory transfer that the firmware's bus driver doesn't support.
+
+### The check
+
+The check works through a layout one instance at a time. It tests an instance against everything accepted so far, then the caller either keeps it or drops it. A dropped instance reserves nothing, so one bad module doesn't take pins from the next.
+
+The device runs this check when a layout is changed and again when it loads a saved one. It **never chooses a pin or a unit by itself**. A module that needs a unit and doesn't name one is refused. Choosing is work for the host.
+
+### Automatic choice on the host
+
+A configuration file on the host can say `auto` for a pin or a unit. The host then searches for values that pass the same check and writes them into the layout it sends. It takes the pins with the fewest other abilities first, so the more useful ones stay free for later. Board-used pins come after the free ones, and the pins of an open PSRAM group come last.
+
+## Configuration
+
+Pins and units are ordinary settings of each module. These are the ones of a PWM motor output:
+
+<SettingsTable groups={['actuator.pwm_dir']} names={['pwm_pin', 'dir_pin', 'unit', 'pwm_freq_hz']} />
+
+## Limits and failures
+
+A refused change is answered with the reason. The [Guide's code tables](/drivelink_v2/reference/codes/) list all of them. The common ones are:
+
+| Reason | What it means |
+| --- | --- |
+| `GpioConflict` | Two modules, or two settings of one module, use the same pin. |
+| `GpioNotAllowed` | The pin is missing, reserved, closed or in use by the link. |
+| `PinUnsafeAtReset` | An output was put on a pin that isn't quiet during reset. |
+| `UnitRequired` | The pin needs a unit and none is named. |
+| `UnitPinMismatch` | On an STM32, the pin can't reach the named unit. |
+| `UnitBusy` | Another module already has the unit. |
+| `FrequencyConflict` | Two outputs share a timer but ask for different frequencies. |
+
+If an entry of a saved layout fails the check at boot, the device marks that instance as invalid, reports `core.LayoutInvalid` with the reason and starts the others.
+
+The check knows the board, not what you connected to it. It can't see that a display is plugged in on a board-used pin, or that two devices are wired to the same free pin.
+
+## Platform differences
+
+| | ESP32-S3 | STM32H723 |
+| --- | --- | --- |
+| Pin to peripheral | Almost any pin to any unit | Fixed by the chip |
+| Where the chip's pin table comes from | Written by hand | Taken from ST's published pin data |
+| Pins that depend on the memory fitted | Yes | No |
+| Default host link pins | GPIO43 and GPIO44 | None: the USB pins are reserved |
+
+The virtual device takes on either board's description, so it refuses the same layouts. The [platform comparison](/drivelink_v2/handbook/platforms/comparison/) lists the units of each platform.
+
+## Decisions
+
+- [multi_controller/D-23](/drivelink_v2/handbook/decisions/#multi_controller-D-23): the device checks and never allocates.
+- [multi_controller/D-87](/drivelink_v2/handbook/decisions/#multi_controller-D-87): a unit that isn't named is refused.
+- [multi_controller/D-88](/drivelink_v2/handbook/decisions/#multi_controller-D-88): the check runs in memory set aside at startup.
+- [multi_controller/D-93](/drivelink_v2/handbook/decisions/#multi_controller-D-93): no outputs on pins that aren't safe at reset.
+- [multi_controller/D-96](/drivelink_v2/handbook/decisions/#multi_controller-D-96): a module type's pin needs live in its definition.
+
+## Related pages
+
+- [Platform comparison](/drivelink_v2/handbook/platforms/comparison/)
+- [Settings reference](/drivelink_v2/handbook/configuration/settings/)

@@ -1,0 +1,55 @@
+---
+// Checked against hwcaps/defs/boards/weact_blackpill_f411_aux_spi.yaml by guide/tests/test_pin_maps.py.
+import PinMap from './PinMap.astro';
+
+const pins = `
+PA0 reserved KEY
+PA1 free
+PA2 free
+PA3 free
+PA4 free
+PA5 free
+PA6 free
+PA7 free
+PA8 free
+PA9 free
+PA10 reserved DRIVER_EN
+PA11 reserved USB_DM
+PA12 reserved USB_DP
+PA13 reserved SWDIO
+PA14 reserved SWCLK
+PA15 input JTDI
+PB0 reserved I2C_ADDR_STRAP0
+PB1 reserved I2C_ADDR_STRAP1
+PB2 reserved BOOT1
+PB3 reserved I2C_SDA (I2C build)
+PB4 input NJTRST
+PB5 free
+PB6 free
+PB7 free
+PB8 free
+PB9 free
+PB10 reserved I2C_SCL (I2C build)
+PB12 link SPI_NSS
+PB13 link SPI_SCK
+PB14 link SPI_MISO
+PB15 link SPI_MOSI
+PC13 reserved LED
+PC14 reserved LSE_IN
+PC15 reserved LSE_OUT
+PH0 reserved HSE_IN
+PH1 reserved HSE_OUT
+`;
+---
+
+<PinMap
+  prefix="pins-f4"
+  heading="WeAct Black Pill F411, SPI image"
+  title="Pins of the STM32F411 aux board"
+  desc="A map of the 36 pins of the WeAct Black Pill as an aux controller on SPI. PB12 to PB15 carry the SPI link. PA10 is the driver enable, PB0 and PB1 are the address straps, and PB3 and PB10 are kept for the I2C image. USB, debug, crystal, LED, key and BOOT1 pins are reserved. PA15 and PB4 are for inputs only. The other 14 are free for channels."
+  pins={pins}
+  columns={4}
+  rows={9}
+>
+  On the I2C image PB10 and PB3 carry the link, and PB12 to PB15 are reserved instead.
+</PinMap>

@@ -164,7 +164,10 @@ export default defineConfig({
         },
         {
           label: 'Platforms',
-          items: [{ label: 'Platform comparison', slug: 'handbook/platforms/comparison' }],
+          items: [
+            { label: 'Platform comparison', slug: 'handbook/platforms/comparison' },
+            { label: 'Pins and units', slug: 'handbook/platforms/pins' },
+          ],
         },
         {
           label: 'Configuration',
