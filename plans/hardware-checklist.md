@@ -1696,7 +1696,9 @@ and S3 aux (`COM5`, powered at `0x28`); evidence in
     `cyclic_us < packed_us < 1000 µs`, `hello_us > 0`, and packed exchange fits within
     `effective_timeout_ms`.
 
-Part 2 of [Phase 10b1](aux_controller/phase-10b1.md):
+Part 2 of [Phase 10b1](aux_controller/phase-10b1.md), with
+[`aux_hil_bench.py --case update`](../docs/bench.md#f411-update-case) on each bus,
+and again with `--hung`:
 
 - **Update over SPI and over I2C:** the host updates the F411 aux on each
   bus (`boot_spi` with the `spi` app, `boot_i2c` with the `i2c` app), then

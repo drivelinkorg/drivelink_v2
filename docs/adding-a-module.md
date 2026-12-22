@@ -80,7 +80,8 @@ never renumber or reuse it.
 - [ ] If one instance can allocate more than `kModuleRamBytes` (object,
       buffers and driver handles), declare its allowance in
       [ModuleType](../firmware/components/core/include/core/module_type.hpp).
-      The core counts it when checking pending layouts.
+      The core counts it when checking pending layouts. Heap that all
+      instances of the type share goes in `shared_ram_bytes`.
 - [ ] Export its `core::ModuleType` and add it to `kModuleTypes` in
       [module_catalog](../firmware/components/module_catalog/README.md), the list the
       ESP32-S3 and the STM32H723 share. A pure type may also be registered by

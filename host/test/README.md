@@ -32,7 +32,7 @@ runs them as the gate does.
 
 | CTest | Program | Covers |
 |---|---|---|
-| `host-unit` | `host_tests` (doctest: `test_*.cpp` except `test_async.cpp`) | libdrivelink's client, time, tuning, OTA, model, ports, link, agent wire and discovery code; configuration files, planning, the allocation solver and the CLI's plan report |
+| `host-unit` | `host_tests` (doctest: `test_*.cpp` except `test_async.cpp`) | libdrivelink's client, time, tuning, OTA, aux update, model, ports, link, agent wire and discovery code; configuration files, planning, the allocation solver and the CLI's plan report |
 | `host-concurrency` | `host_concurrency_tests` (`test_async.cpp`), run alone | The async client under stress. `-DDRIVELINK_TSAN=ON` instruments it (GNU on Linux only; [library checks](../../docs/development.md#library-checks)) |
 | `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer |
 | `host-bench-lib` | `bench/tests` (unittest) | The bench library |
@@ -81,6 +81,7 @@ Usage, requirements and first-run rules of each script are in
 | `imu_smoke.py` | `imu.mock`, simulated sensors or a real IMU |
 | `servo_smoke.py` | `actuator.servo_pwm` |
 | `aux_smoke.py` | Aux types on vdev's plant |
+| `aux_update_smoke.py` | Aux firmware updates on vdev |
 | `aux_bus_bench.py` | SPI and I2C masters with no aux connected |
 | `capture_smoke.py` | Capture |
 | `testgen_smoke.py` | Test generator |

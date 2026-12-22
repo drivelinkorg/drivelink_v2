@@ -24,6 +24,7 @@ same loop.
 | Files | Responsibility |
 |---|---|
 | [`engine.hpp`](include/mod_aux_link/engine.hpp), `src/engine.cpp` | `AuxLinkEngine`: the protocol, pure C++ over the [bus API](../mod_bus/README.md). It knows nothing of the core. |
+| [`update_driver.hpp`](include/mod_aux_link/update_driver.hpp), `src/update_driver.cpp` | `UpdateDriver`: the steps of an [update](#updates), pure, run by the engine |
 | [`module.hpp`](include/mod_aux_link/module.hpp), `src/module.cpp` | The `link.aux` instance: binds the params and signals, calls the engine in its loop and turns the engine's state and events into diag codes |
 | [`backends.hpp`](include/mod_aux_link/backends.hpp), `src/backends.cpp` | The [aux backends](#the-aux-types) of the shared motor and servo seams |
 | [`types.hpp`](include/mod_aux_link/types.hpp), `src/aux_types.cpp` | The raw-I/O aux types |
@@ -57,7 +58,8 @@ recovery.
 **Memory.** The engine owns the decoded HELLO, the CONFIGURE request and the
 mailbox endpoint. The node's RAM allowance, counted when the layout starts,
 includes the link engine with the hardware checker workspace, its reusable
-cyclic reply decode storage, and the I2C driver's per-node allocations.
+cyclic reply decode storage, and the I2C driver's per-node allocations. The
+core's update buffer is counted once for all nodes.
 
 ## The session
 
@@ -96,8 +98,6 @@ CONFIGURE, whatever the bootloader's version (aux_controller/D-28).
   itself) raises `AuxInBootloader` (latched, blocks ARM) with a
   `BootloaderHold` record of the reason (aux_controller/D-32). The app's
   HELLO clears it.
-- The node doesn't send
-  [updates](../../../docs/protocol/aux-link.md#updates).
 
 **Restarts and holds**
 
@@ -112,6 +112,21 @@ CONFIGURE, whatever the bootloader's version (aux_controller/D-28).
     another epoch or channel count;
   - another link version or firmware VERSION;
   - a CONFIGURE, START or switch that finds the node armed.
+
+<a id="updates"></a>**Updates.** The core hands the node an
+[aux update](../../../docs/protocol/aux-update.md) while disarmed; its loop takes
+it at the next tick and the state is `updating` until it ends.
+
+- `UpdateDriver` replaces the session: it reaches the bootloader, checks the
+  aux's MCU and board, streams the image, and has it verified and started. Each
+  tick still runs at most one exchange, and one request is open at a time.
+- **Silence** for 1 s restarts the mailbox session; with `nrst` wired it pulses
+  the line for 10 ms, up to three times (state `held_in_reset`), then ends
+  Unreachable. An aux that answered before and then restarts ends LinkLost.
+- **An abort** before UPDATE_BEGIN starts the app again. Once the bootloader has
+  begun, it is left there.
+- The new app's HELLO ends the update; the session then starts as after any
+  restart. An update's own resets raise no `AuxReset`.
 
 **Armed implies cyclic.** Armed while the link is not cyclic (an ARM can race
 a session restart: the core checks `LinkDown` before the node raises it)
@@ -303,6 +318,9 @@ and program from HELLO, its reset count and the last refusal.
 - The engine against the aux's own common code: `test_aux_link_engine.cpp`,
   and the DriveLink half of the conformance suite,
   `test_aux_conformance.cpp`.
+- The update driver against the aux's `LinkSlave` and the bootloader's `Updater`:
+  `test_aux_update_driver.cpp`; through the core on `bus.sim`:
+  `test_core_aux_update.cpp`.
 - The backends against the engine and aux_common over `FakeBus`:
   `test_aux_types.cpp`.
 - The types end to end in a Core on `bus.sim`: `test_aux_types_module.cpp`.

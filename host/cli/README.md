@@ -25,9 +25,9 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
   print raw slot bits and typed values.
 - **Actions.** `action REF [ARG...] [--blob HEX]` takes descriptor-typed scalar
   arguments and up to 512 blob bytes.
-- **Version check.** Every connection reads INFO and checks core v14 before the
+- **Version check.** Every connection reads INFO and checks core v15 before the
   requested command runs, so a mismatched device fails before any mutation
-  (`incompatible core protocol; expected v14`, exit 6).
+  (`incompatible core protocol; expected v15`, exit 6).
 
 ## Output and exit codes
 
@@ -44,7 +44,7 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
   line (NDJSON).
 - **CSV.** `sub-csv` and `capture-read --csv` print CSV to stdout; omit `--json`
   for them.
-- **Progress.** `ota-upload` reports it on stderr.
+- **Progress.** `ota-upload` and `aux-update` report it on stderr.
 
 | Exit | Meaning |
 |---|---|
@@ -60,7 +60,8 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
 
 - **No write is retried**, except that `ota-upload` resends identical WRITE
   chunks at the same offset after STATUS confirms the acknowledged offset. It
-  reconciles CONFIRM through STATUS and never repeats REBOOT.
+  reconciles CONFIRM through STATUS and never repeats REBOOT. `aux-update` does
+  the same with its WRITE, and settles BEGIN and FINISH through STATUS.
 - **A write timeout** has an unknown outcome. `cmd-run` and `testgen-run` still
   attempt DISARM when an ARM reply is lost.
 
@@ -413,6 +414,25 @@ reboots, verifies the running image and confirms it.
 
 Recovery steps are in the [host overview](../README.md#ota) and
 [OTA](../../docs/protocol/ota.md#safety-recovery-and-host-behavior).
+
+## Aux updates
+
+`aux-update NODE IMAGE [--allow-version-mismatch]` updates the firmware of an
+aux controller through its main ([aux updates](../../docs/protocol/aux-update.md)).
+The device must be disarmed; it doesn't reboot.
+
+- `NODE` is the aux's `link.aux` instance: its label or `TYPE:INSTANCE`.
+- `IMAGE` is the aux app's `.bin`, built for the node's bus and clock.
+- An image of another version than the main's is refused (exit 2), because it
+  blocks ARM; `--allow-version-mismatch` installs it anyway.
+- Ctrl-C or an error aborts the update. The aux then waits in its bootloader,
+  and the same command goes on where it stopped. So does one after the CLI was
+  killed, which aborts nothing.
+- The JSON result is the update's STATUS plus `version`, `image` and
+  `elapsed_ms`.
+
+`aux-update-status` shows the current or last update: `state`, `error` with a
+`problem` in words, and the byte counts. `aux-update-abort` ends one.
 
 ## Time
 

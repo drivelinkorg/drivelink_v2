@@ -63,7 +63,7 @@ two exist and fail (`src/motor_hw_sim.cpp`).
   events. Safe mode starts no loop threads.
 - **Link settings**, the trial, its timeout and LINK_CONFIRM are stored in the
   state directory like on a device.
-- **Versions.** Core v14, time v1 and diagnostics v4.
+- **Versions.** Core v15, time v1 and diagnostics v4.
 - **Diagnostics** use fixed 254-slot identities and a bounded record queue;
   control loops never allocate them. CPU load reports 255 (unavailable).
 - **Time requests** use the shared codecs, take RX time at dispatch, and patch
@@ -83,7 +83,12 @@ device.
 
 - **Link.** The simulated peers exchange aux link v4 and use a matching
   simulated board ID and hash. Both sides report vdev's own firmware version, so
-  the link comes up.
+  the link comes up. A simulated OTA of vdev doesn't change it.
+- **Updates.** Each aux boots a factory image from RAM flash and takes
+  [aux updates](../../docs/protocol/aux-update.md) like an F411: MCU 1, image
+  `sim_spi` for board 0xF010 or `sim_i2c` for 0xF011
+  (`aux_update_smoke.py` builds such images). Windows may tick a 1 kHz loop at
+  64 Hz, which makes an update about 16 times slower.
 - **Faults.** `present_mask` on `bus.sim` makes an aux vanish and come back
   freshly booted; `loss_permille` drops exchanges.
 - **Units.** Set a `unit` for each motor, encoder and servo, and an

@@ -306,6 +306,14 @@ Split on 2026-12-22 into 10b1 and 10b2 (D-34).
   against vdev.
 - **Depends on:** 10b1.
 - **Gate:** CI; the `gui-backend` and scenario tests on vdev. No bench part.
+- **Notes from earlier phases:**
+  - From 10b1 (2026-12-22): `auxUpdate()` in `drivelink/aux_update.hpp` blocks
+    its caller for the whole update, so it needs a service thread;
+    `auxVersionMatches`, `auxUpdateProblem` and the state names are there for
+    the dialog. An update whose host went away stays active and refuses ARM:
+    show it from STATUS and offer resume and abort. vdev on Windows updates at
+    about 1.2 KB/s, so tests use images of a few KB
+    (`aux_update_smoke.py`'s `aux_image`).
 
 ### Phase 11 — ROM recovery
 
