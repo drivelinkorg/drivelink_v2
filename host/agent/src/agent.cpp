@@ -160,6 +160,7 @@ struct Connection : std::enable_shared_from_this<Connection>
     void write();
     // reason: send a Closing event first (AgentCloseReason), 0 for none.
     void close(uint8_t reason = 0);
+    bool closing() const { return state == State::Closed || close_after_write; }
     void finishClose();
 };
 
@@ -1550,6 +1551,9 @@ struct ListJob : std::enable_shared_from_this<ListJob>
     void next(uint16_t at)
     {
         if (device.link != link || !device.session) { return; }
+        // Nobody left to answer: spare the device link the remaining pages.
+        const auto c = client.lock();
+        if (!c || c->closing() || c->device != &device) { return; }
         cursor = at;
         try
         {
