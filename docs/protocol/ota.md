@@ -257,7 +257,7 @@ ESP-IDF remains the authoritative S3 chip and revision validator.
   type/sequence/family/op.
 - Retry only identical chunks, with bounded attempts; queue Busy/StagingBusy is
   a no-effect rejection.
-- After a missing reply, STATUS must describe the same transfer, with progress
+- After a missing or malformed reply, STATUS must describe the same transfer, with progress
   inside the sent prefix. A device reset or changed identity aborts recovery.
 - Timed-out IDs are retired until reconnect; exhausted IDs require reconnect,
   never unsafe reuse.
@@ -267,8 +267,10 @@ ESP-IDF remains the authoritative S3 chip and revision validator.
 - Normal CLI upload finishes, reboots, reconnects and confirms only the matching
   build. `--upload-only` stops in Ready; `--no-confirm` leaves the booted
   candidate pending for a deliberate rollback check.
-- Cancellation before reboot attempts ABORT; cancellation after reboot leaves
-  the candidate unconfirmed. An uncertain cleanup reports recovery commands. It
+- A failure or cancellation before reboot sends ABORT only when STATUS shows the
+  same size and SHA-256. Another client's upload is left alone, and so is
+  everything when STATUS can't be read; a staged upload blocks ARM until ABORT.
+- Cancellation after reboot leaves the candidate unconfirmed. An uncertain cleanup reports recovery commands. It
   never confirms as an error-cleanup step.
 - An observed Boot invalidating a request sets the host-only
   `Error::boot_changed` marker. If it interrupts REBOOT acceptance, the outcome

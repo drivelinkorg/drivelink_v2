@@ -42,6 +42,7 @@ See the [README](README.md) for the callers' contract.
 ## DeviceModel
 
 - It retains the Session, not a temporary service Client.
+- Observe before the first load and replay what arrived meanwhile.
 - Publish immutable shared snapshots, tag generations, invalidate readiness on
   Boot and reload complete metadata.
 - Reload publication preserves the current link/runtime/loss state; a delayed
@@ -61,12 +62,15 @@ See the [README](README.md) for the callers' contract.
 
 ## Requests
 
-- Correlate type, sequence, family and op.
+- Correlate type, sequence, family and op, and only once the current attempt's
+  frame has started sending.
+- Classify a request (mutation, automatic retry) in `requestPolicy()` only.
 - Retry only known-idempotent reads; a mutation timeout has an uncertain
   outcome. Read classification and automatic retry eligibility are separate.
 - Retire timed-out IDs until reconnect, or an opt-in `retire_quarantine` for
   the agent's links that never reconnect. Fail explicitly on exhaustion,
-  except DISARM, which may reuse a retired ID.
+  except DISARM, which may reuse a retired ID: one not retired by a DISARM
+  first. If none is left, send it and report the outcome as unknown.
 - Preserve the request family/op and `outcome_unknown` through service parsing
   and OTA cleanup. Malformed mutation replies are uncertain; local preflight
   errors are not.
@@ -85,8 +89,10 @@ See [ota.md](../../docs/protocol/ota.md).
 - The WRITE retry exception permits only identical offset and data.
 - Batch calls hold ownership, retire missing IDs and respect the device's
   window/chunk/payload limits (at most four outstanding).
-- Reconcile uncertain BEGIN/FINISH/CONFIRM through STATUS; never automatically
-  repeat REBOOT.
+- Reconcile uncertain BEGIN/FINISH/CONFIRM (a lost or malformed reply) through
+  STATUS; never automatically repeat REBOOT.
+- Abort after a failure only when STATUS shows this upload's size and SHA-256;
+  never when STATUS can't be read.
 - A reboot reply is acceptance only: verify the full running ELF identity,
   slot and core version before CONFIRM, then recheck the identity.
 - Cancellation never confirms.

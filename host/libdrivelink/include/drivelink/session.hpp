@@ -114,8 +114,9 @@ class Session
     // An agent command on an agent connection (docs/protocol/agent.md); the
     // response whatever its result. Throws Usage off an agent connection, for
     // Hello or TimePing (the Session sends those) and on the I/O thread;
-    // Timeout (outcome_unknown: the agent may still act on it) after `timeout`
-    // (0: the session timeout), or Connection.
+    // Timeout after `timeout` (0: the session timeout), or Connection. Either
+    // sets outcome_unknown when the command was sent (the agent may still act
+    // on it); one that was still queued is dropped.
     agent::Response agentRequest(uint8_t op, std::span<const uint8_t> body = {},
                                  std::chrono::milliseconds timeout = std::chrono::milliseconds(0));
     ClockModel clockModel() const;
