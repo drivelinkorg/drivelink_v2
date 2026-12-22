@@ -8,7 +8,6 @@
 #include <QFileInfo>
 #include <QPointer>
 #include <QUrl>
-#include <thread>
 
 namespace drivelink::gui {
 namespace au=protocol::aux_update;
@@ -145,13 +144,8 @@ void LocalConnection::runAuxUpdate(AuxUpdateJob job) {
                         self->m_auxJob->note(status);emit self->changed();
                     });
                 }
-                // Test/screenshot hold, after this progress is shown; abort
-                // and close still end it.
-                while(status.state==AuxUpdateState::Receiving && pause->load()>=0 && percent(status)>=pause->load() &&
-                      !cancel->load() && !c->retired) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-                }
-                return !cancel->load() && !c->retired;
+                return updateGoesOn(*pause,status.state==AuxUpdateState::Receiving?percent(status):-1,
+                    [&] {return cancel->load() || c->retired;});
             });
         },finish);
     } catch(const Error &e) {finish(std::unexpected(e));}

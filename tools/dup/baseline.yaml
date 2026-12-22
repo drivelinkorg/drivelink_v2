@@ -6085,8 +6085,8 @@ groups:
   - kind: renamed
     tokens: 62
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [546, 550]}
-      - {file: host/gui/backend/connection.cpp, lines: [698, 703]}
+      - {file: host/gui/backend/connection.cpp, lines: [550, 554]}
+      - {file: host/gui/backend/connection.cpp, lines: [702, 707]}
     keys:
       - {key: "680de3ace2eddc6f", places: [0, 1]}
     category: disproportionate-cost
@@ -6094,8 +6094,8 @@ groups:
   - kind: renamed
     tokens: 59
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [601, 605]}
-      - {file: host/gui/backend/connection.cpp, lines: [727, 732]}
+      - {file: host/gui/backend/connection.cpp, lines: [605, 609]}
+      - {file: host/gui/backend/connection.cpp, lines: [731, 736]}
     keys:
       - {key: "9f38b5822308adf1", places: [0, 1]}
     category: disproportionate-cost
@@ -6103,8 +6103,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [692, 697]}
-      - {file: host/gui/backend/connection.cpp, lines: [811, 816]}
+      - {file: host/gui/backend/connection.cpp, lines: [696, 701]}
+      - {file: host/gui/backend/connection.cpp, lines: [815, 820]}
     keys:
       - {key: "c076fa4f5e271bc1", places: [0, 1]}
     category: disproportionate-cost
@@ -6112,8 +6112,8 @@ groups:
   - kind: renamed
     tokens: 84
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [910, 914]}
-      - {file: host/gui/backend/connection_ota.cpp, lines: [100, 106]}
+      - {file: host/gui/backend/connection.cpp, lines: [914, 918]}
+      - {file: host/gui/backend/connection_ota.cpp, lines: [102, 108]}
     keys:
       - {key: "c8b6583244f8af46", places: [0, 1]}
     category: disproportionate-cost
@@ -6121,7 +6121,7 @@ groups:
   - kind: exact
     tokens: 51
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [958, 962]}
+      - {file: host/gui/backend/connection.cpp, lines: [965, 969]}
       - {file: host/gui/backend/connection_tune.cpp, lines: [454, 457]}
     keys:
       - {key: "d5a058016425238f", places: [0, 1]}
@@ -6130,8 +6130,8 @@ groups:
   - kind: renamed
     tokens: 93
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [1268, 1275]}
-      - {file: host/gui/backend/connection.cpp, lines: [1270, 1276]}
+      - {file: host/gui/backend/connection.cpp, lines: [1281, 1288]}
+      - {file: host/gui/backend/connection.cpp, lines: [1283, 1289]}
     keys:
       - {key: "166fd866c8b92405", places: [0, 1]}
     category: coincidental
@@ -6139,8 +6139,8 @@ groups:
   - kind: renamed
     tokens: 68
     places:
-      - {file: host/gui/backend/connection.cpp, lines: [1443, 1448]}
-      - {file: host/gui/backend/connection.cpp, lines: [1461, 1466]}
+      - {file: host/gui/backend/connection.cpp, lines: [1456, 1461]}
+      - {file: host/gui/backend/connection.cpp, lines: [1474, 1479]}
     keys:
       - {key: "37f467c8d4783f33", places: [0, 1]}
     category: coincidental
@@ -6148,7 +6148,7 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [12, 20]}
+      - {file: host/gui/backend/connection.hpp, lines: [13, 21]}
       - {file: host/ros/drivelink_hardware/include/drivelink_hardware/mapping.hpp, lines: [10, 18]}
     keys:
       - {key: "6e45b64f6eb479bd", places: [0, 1]}
@@ -6157,7 +6157,7 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [13, 22]}
+      - {file: host/gui/backend/connection.hpp, lines: [14, 23]}
       - {file: host/gui/backend/live_model.hpp, lines: [9, 18]}
     keys:
       - {key: "9438753b120fb071", places: [0, 1]}
@@ -6166,8 +6166,8 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [27, 33]}
-      - {file: host/gui/backend/connection.hpp, lines: [37, 43]}
+      - {file: host/gui/backend/connection.hpp, lines: [28, 34]}
+      - {file: host/gui/backend/connection.hpp, lines: [38, 44]}
     keys:
       - {key: "014d159e23bb50b9", places: [0, 1]}
     category: coincidental
@@ -6175,8 +6175,8 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [29, 35]}
       - {file: host/gui/backend/connection.hpp, lines: [30, 36]}
+      - {file: host/gui/backend/connection.hpp, lines: [31, 37]}
     keys:
       - {key: "c8b22293d8494dbf", places: [0, 1]}
     category: coincidental
@@ -6184,7 +6184,7 @@ groups:
   - kind: renamed
     tokens: 57
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [98, 117]}
+      - {file: host/gui/backend/connection.hpp, lines: [103, 122]}
       - {file: host/gui/backend/tune_view.hpp, lines: [84, 95]}
     keys:
       - {key: "5a54d3778b8ca9fe", places: [0, 1]}
@@ -6193,8 +6193,8 @@ groups:
   - kind: renamed
     tokens: 53
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [129, 135]}
-      - {file: host/gui/backend/connection.hpp, lines: [139, 145]}
+      - {file: host/gui/backend/connection.hpp, lines: [134, 140]}
+      - {file: host/gui/backend/connection.hpp, lines: [144, 150]}
     keys:
       - {key: "dd35496c652ab8bb", places: [0, 1]}
     category: coincidental
@@ -6202,26 +6202,28 @@ groups:
   - kind: renamed
     tokens: 61
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [131, 137]}
-      - {file: host/gui/backend/connection.hpp, lines: [132, 138]}
+      - {file: host/gui/backend/connection.hpp, lines: [136, 142]}
+      - {file: host/gui/backend/connection.hpp, lines: [137, 143]}
     keys:
       - {key: "ea7ef71a7eec33b7", places: [0, 1]}
     category: coincidental
     reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
-    tokens: 50
+    tokens: 52
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [201, 213]}
-      - {file: host/gui/backend/connection.hpp, lines: [282, 290]}
+      - {file: host/gui/backend/connection.hpp, lines: [208, 220]}
+      - {file: host/gui/backend/connection.hpp, lines: [276, 282]}
+      - {file: host/gui/backend/connection.hpp, lines: [289, 301]}
     keys:
-      - {key: "33d5f6a017f4581c", places: [0, 1]}
+      - {key: "ca101bcaac0ae0dc", places: [0, 2]}
+      - {key: "f72edb5cf1248ad2", places: [1, 2]}
     category: coincidental
     reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
   - kind: renamed
     tokens: 63
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [201, 214]}
-      - {file: host/gui/backend/connection.hpp, lines: [206, 217]}
+      - {file: host/gui/backend/connection.hpp, lines: [208, 221]}
+      - {file: host/gui/backend/connection.hpp, lines: [213, 224]}
     keys:
       - {key: "3af4d6980f791fa1", places: [0, 1]}
     category: coincidental
@@ -6229,9 +6231,9 @@ groups:
   - kind: renamed
     tokens: 78
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [201, 217]}
-      - {file: host/gui/backend/connection.hpp, lines: [258, 266]}
-      - {file: host/gui/backend/connection.hpp, lines: [267, 275]}
+      - {file: host/gui/backend/connection.hpp, lines: [208, 224]}
+      - {file: host/gui/backend/connection.hpp, lines: [265, 273]}
+      - {file: host/gui/backend/connection.hpp, lines: [274, 282]}
     keys:
       - {key: "043ddfc6aba955c7", places: [0, 1]}
       - {key: "cbedd9f747a62e07", places: [0, 2]}
@@ -6240,8 +6242,8 @@ groups:
   - kind: renamed
     tokens: 50
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [206, 213]}
-      - {file: host/gui/backend/connection.hpp, lines: [261, 266]}
+      - {file: host/gui/backend/connection.hpp, lines: [213, 220]}
+      - {file: host/gui/backend/connection.hpp, lines: [268, 273]}
     keys:
       - {key: "fa1b8f1446600cbe", places: [0, 1]}
     category: coincidental
@@ -6249,12 +6251,21 @@ groups:
   - kind: renamed
     tokens: 60
     places:
-      - {file: host/gui/backend/connection.hpp, lines: [359, 363]}
-      - {file: host/gui/backend/connection.hpp, lines: [360, 364]}
+      - {file: host/gui/backend/connection.hpp, lines: [380, 384]}
+      - {file: host/gui/backend/connection.hpp, lines: [381, 385]}
     keys:
       - {key: "4172f8eb6e351d37", places: [0, 1]}
     category: coincidental
     reason: "Qt property and interface declaration lists of the Connection API; each line declares a different property or method."
+  - kind: renamed
+    tokens: 72
+    places:
+      - {file: host/gui/backend/connection_aux_update.cpp, lines: [154, 161]}
+      - {file: host/gui/backend/connection_ota.cpp, lines: [189, 200]}
+    keys:
+      - {key: "4ed152c789569112", places: [0, 1]}
+    category: coincidental
+    reason: "Two short setters per update kind, on different jobs with different conditions"
   - kind: renamed
     tokens: 57
     places:
@@ -6288,7 +6299,7 @@ groups:
     tokens: 82
     places:
       - {file: host/gui/backend/connection_live.cpp, lines: [97, 101]}
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [131, 135]}
+      - {file: host/gui/backend/connection_monitor.cpp, lines: [132, 136]}
     keys:
       - {key: "3275e37ed5bfe680", places: [0, 1]}
     category: disproportionate-cost
@@ -6296,8 +6307,8 @@ groups:
   - kind: exact
     tokens: 53
     places:
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [91, 97]}
-      - {file: host/gui/backend/connection_monitor.cpp, lines: [122, 128]}
+      - {file: host/gui/backend/connection_monitor.cpp, lines: [92, 98]}
+      - {file: host/gui/backend/connection_monitor.cpp, lines: [123, 129]}
     keys:
       - {key: "d9be85f25b6a2504", places: [0, 1]}
     category: disproportionate-cost
@@ -6379,8 +6390,8 @@ groups:
   - kind: renamed
     tokens: 75
     places:
-      - {file: host/gui/backend/device_models.cpp, lines: [175, 180]}
-      - {file: host/gui/backend/device_models.cpp, lines: [224, 229]}
+      - {file: host/gui/backend/device_models.cpp, lines: [177, 182]}
+      - {file: host/gui/backend/device_models.cpp, lines: [226, 231]}
     keys:
       - {key: "7a52baf3a7171d18", places: [0, 1]}
     category: coincidental
@@ -6388,7 +6399,7 @@ groups:
   - kind: renamed
     tokens: 112
     places:
-      - {file: host/gui/backend/device_models.cpp, lines: [177, 182]}
+      - {file: host/gui/backend/device_models.cpp, lines: [179, 184]}
       - {file: host/gui/backend/layout_model.cpp, lines: [474, 479]}
     keys:
       - {key: "913ba5dc1adee641", places: [0, 1]}
@@ -6670,29 +6681,42 @@ groups:
     tokens: 56
     places:
       - {file: host/gui/tests/remote_scenarios.py, lines: [149, 156]}
-      - {file: host/gui/tests/scenarios.py, lines: [179, 186]}
+      - {file: host/gui/tests/scenarios.py, lines: [216, 223]}
     keys:
       - {key: "70c19f975ac17979", places: [0, 1]}
     category: test-arrange
     reason: "The screenshot scripts each start their own threads and vdev processes, with the waits their scenario needs; each script runs alone, so they share no module."
   - kind: renamed
-    tokens: 54
-    places:
-      - {file: host/gui/tests/scenarios.py, lines: [154, 160]}
-      - {file: host/gui/tests/scenarios.py, lines: [204, 210]}
-    keys:
-      - {key: "0ff288f606e44c8e", places: [0, 1]}
-    category: test-arrange
-    reason: "Two provisioning passes of the scenario script (before and after the layout fixtures); each keeps its own commands and comment."
-  - kind: renamed
     tokens: 73
     places:
-      - {file: host/gui/tests/scenarios.py, lines: [177, 185]}
+      - {file: host/gui/tests/scenarios.py, lines: [214, 222]}
       - {file: host/test/installed_gui_smoke.py, lines: [161, 169]}
     keys:
       - {key: "1ff74564c70e3732", places: [0, 1]}
     category: existing
     reason: ""
+  - kind: exact
+    tokens: 61
+    places:
+      - {file: host/gui/tests/test_aux_update.cpp, lines: [28, 32]}
+      - {file: host/test/test_aux_update.cpp, lines: [36, 40]}
+    keys:
+      - {key: "8fde69608a0630f1", places: [0, 1]}
+    category: test-arrange
+    reason: "The same app descriptor fixture in two test programs that share no code"
+  - kind: renamed
+    tokens: 72
+    places:
+      - {file: host/gui/tests/test_aux_update.cpp, lines: [214, 220]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1388, 1394]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1446]}
+      - {file: host/gui/tests/test_backend.cpp, lines: [1472, 1479]}
+    keys:
+      - {key: "88f7ea0995fccd8f", places: [0, 3]}
+      - {key: "ca1d9cdc768a6826", places: [1, 2]}
+      - {key: "d7da24e504b6a4dd", places: [0, 2]}
+    category: test-arrange
+    reason: "Connect to the fixture and choose an image"
   - kind: renamed
     tokens: 53
     places:
@@ -6848,24 +6872,6 @@ groups:
       - {file: host/gui/tests/test_backend.cpp, lines: [1303, 1308]}
     keys:
       - {key: "cd9c21971cdbc426", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
-    tokens: 72
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1388, 1394]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1446]}
-    keys:
-      - {key: "ca1d9cdc768a6826", places: [0, 1]}
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
-    tokens: 105
-    places:
-      - {file: host/gui/tests/test_backend.cpp, lines: [1440, 1447]}
-      - {file: host/gui/tests/test_backend.cpp, lines: [1472, 1480]}
-    keys:
-      - {key: "4c733e01a60a731e", places: [0, 1]}
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed

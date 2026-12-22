@@ -17,8 +17,8 @@ and [design.md](design.md) for the design rules.
 
 - Keep DISARM reachable: no Qt modal popups (they block the status bar).
 - The only native dialogs are:
-  - the firmware image picker: non-modal, offered only while disarmed, and
-    nothing arms while it is open;
+  - the firmware and aux image pickers: non-modal, offered only while
+    disarmed, and nothing arms while one is open;
   - Tune's session and CSV file dialogs: non-modal, allowed while armed (user
     decision 2026-11-18);
   - a custom panel's own file dialogs, under the same rules as Tune's.
@@ -130,6 +130,18 @@ For changes to Tune, follow the README's contracts for [runs](README.md#tune),
   Without a known candidate only the user's explicit Confirm sends CONFIRM.
 - An active update blocks ARM and configuration actions; an unknown or Ready
   OTA state blocks reboots.
+
+## Aux updates
+
+- The library runs the update (`drivelink/aux_update.hpp`). The GUI never
+  continues or aborts an update it didn't start without the user, and continues
+  one only with its own image (size and SHA-256).
+- An active update, whoever runs it, blocks ARM, configuration actions, reboots
+  and OTA.
+- Esc never aborts a running update. Disconnect and quit warn, then abort it
+  before the link closes.
+- Aux nodes are the types with a bus attachment in the planning catalogue,
+  never a type name.
 
 ## Custom panels
 

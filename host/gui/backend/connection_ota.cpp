@@ -12,7 +12,6 @@
 #include <QGuiApplication>
 #include <QPointer>
 #include <QUrl>
-#include <thread>
 
 namespace drivelink::gui {
 using Phase=OtaJob::Phase;
@@ -163,12 +162,7 @@ void LocalConnection::startUpdate(bool confirm) {
                         emit self->changed();
                     });
                 }
-                // Test/screenshot hold, after this progress is shown; abort
-                // and close still end it.
-                while(pause->load()>=0 && percent>=pause->load() && !cancel->load() && !c->retired) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-                }
-                return !cancel->load() && !c->retired;
+                return updateGoesOn(*pause,percent,[&] {return cancel->load() || c->retired;});
             });
             return upload;
         },[self,c,run,cancel](std::expected<Upload,Error> result) {
