@@ -148,6 +148,15 @@ python tools/decisions.py --check  # stale? (the docs check fails the same way)
 python -m unittest tools/tests/test_decisions.py
 ```
 
+**Agent docs** (the `docs` check, and what a documentation cleanup lost since a
+revision: words per file, and the numbers, code identifiers, decision IDs and
+link targets no longer there; the PR explains each one):
+
+```bash
+python tools/agent_docs.py check
+python tools/agent_docs.py compare origin/main firmware/components
+```
+
 **Handbook references.** After changing parameter definitions, first-party
 Kconfig, S3 release image fragments, board capabilities, or a target's module
 list or shared platform limits, run:

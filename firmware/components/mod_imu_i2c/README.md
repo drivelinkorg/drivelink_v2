@@ -1,8 +1,9 @@
 # mod_imu_i2c
 
-The `imu.i2c` module type (type 48): one I2C IMU whose `model` param selects
-the sensor driver: the BNO055 or, from imu_i2c I3, the MPU6050. See the [IMU contract](../../../docs/protocol/imu.md) for the items,
-signals and calibration.
+The `imu.i2c` module type (type 48): one I2C IMU whose `model` param selects the
+sensor driver, the BNO055 or the MPU6050. The
+[IMU contract](../../../docs/protocol/imu.md) has the items, signals and
+calibration. Both main controllers and vdev register it.
 
 | Source | Responsibility |
 |---|---|
@@ -26,9 +27,9 @@ signals and calibration.
 - `sampleBytes()`: the bytes one tick reads, for the bus's per-tick budget;
 - `addressValid(address)`: the 7-bit addresses its sensor answers at;
 - `init(failure)`: the start sequence's init, filling `InitFailure` with the
-  `InitFailed` stage of the step that failed and its arg1 (BNO055: 3 identity
-  and config, 4 calibration restore; MPU6050: 5 identity with the WHO_AM_I
-  value read, 6 config readback);
+  `InitFailed` stage of the step that failed and its arg1:
+  - BNO055: 3 identity and config, 4 calibration restore;
+  - MPU6050: 5 identity with the WHO_AM_I value read, 6 config readback;
 - `sampling()` and `availability()`: whether the tick reads, and the
   published `available` bits;
 - `readSample(tick, sample)`: the tick's read, given the tick's time and
@@ -53,68 +54,78 @@ so another model's params are stored and ignored.
 
 ## Bus ownership and timing
 
-Each instance builds its model, then checks its address against the model
-before any bus access: an address the model doesn't accept reports `InitFailed`
-at the bus stage (2) with the address. It then resolves its `bus.i2c` ref and
-claims the address on the bus. The bus owns the controller, pins, clock, timeout
-and handles. The BNO055 initializes the sensor, restores saved calibration, then
-selects the startup mode. If a bus fault interrupts this sequence, the IMU
-requests recovery and retries initialization once if the bus recovers. Startup
-failure rolls back the address claim. A reference to a different bus type fails
-layout validation. An unset reference or duplicate address reports `InitFailed`
-at the bus stage with the requested address.
+The bus owns the controller, pins, clock, timeout and handles.
 
-The IMU samples during the normal tick, before its same-loop consumers. Its bus
-reserves one register selection and the model's read bytes per tick (54 for
-the BNO055, 15 for the MPU6050) alongside aux transfers. The configuration caller accesses the
-driver only after the loop acknowledges a paused action. A loop that hosts
-`link.aux` refuses these actions while armed.
+**Start:**
 
-At the firmware's 100 Hz FreeRTOS tick rate, the master rounds a requested
-10–20 ms timeout to 20–30 ms per driver wait. A transfer can span several
-waits, so that value cannot serve as a deadline for the whole tick.
+1. Build the model and check the address against it before any bus access: an
+   address the model doesn't accept reports `InitFailed` at the bus stage (2)
+   with the address.
+2. Resolve the `bus.i2c` ref and claim the address on the bus. A reference to a
+   different bus type fails layout validation. An unset reference or duplicate
+   address reports `InitFailed` at the bus stage with the requested address.
+3. Initialize the sensor. The BNO055 then restores saved calibration and selects
+   the startup mode.
+
+If a bus fault interrupts this sequence, the IMU requests recovery and retries
+initialization once if the bus recovers. Startup failure rolls back the address
+claim.
+
+**Running:**
+
+- The IMU samples during the normal tick, before its same-loop consumers. Its bus
+  reserves one register selection and the model's read bytes per tick (54 for the
+  BNO055, 15 for the MPU6050) alongside aux transfers.
+- The configuration caller accesses the driver only after the loop acknowledges a
+  paused action. A loop that hosts `link.aux` refuses these actions while armed.
+- At the firmware's 100 Hz FreeRTOS tick rate, the master rounds a requested
+  10–20 ms timeout to 20–30 ms per driver wait. A transfer can span several
+  waits, so that value cannot serve as a deadline for the whole tick.
 
 ### MPU6050 timing and budget
 
-The MPU6050 makes at most one transfer per tick (imu_i2c/D-24): the 15-byte burst
-from INT_STATUS, or once a second a readback of 4 config bytes or
-PWR_MGMT_1 in its place, or one reinit step (a 1- to 4-byte write or the
-4-byte readback). At 400 kHz the burst takes about 0.5 ms on the wire. It
-never sleeps in the tick: start-up's 100 ms reset wait happens in `start()`,
-while reinit waits its 100 ms and 50 ms across ticks on `nowUs` timestamps.
-The stall time `max(50 ms, 3·max(T_sample, T_tick) + 2·T_tick)` is judged
-only on a tick that read DATA_RDY clear (imu_i2c/D-34). `max_run_us` of the sensor
-loop with the real breakout is measured in I3's B3.
+- **One transfer per tick** at most (imu_i2c/D-24): the 15-byte burst from
+  INT_STATUS, or once a second a readback of 4 config bytes or PWR_MGMT_1 in its
+  place, or one reinit step (a 1- to 4-byte write or the 4-byte readback). At
+  400 kHz the burst takes about 0.5 ms on the wire.
+- **It never sleeps in the tick:** start-up's 100 ms reset wait happens in
+  `start()`, while reinit waits its 100 ms and 50 ms across ticks on `nowUs`
+  timestamps.
+- **The stall time** `max(50 ms, 3·max(T_sample, T_tick) + 2·T_tick)` is judged
+  only on a tick that read DATA_RDY clear (imu_i2c/D-34).
+- The checks with a real sensor, the loop's run time included, are in the
+  [hardware checklist](../../../plans/hardware-checklist.md#mpu6050).
 
 ## Sample publication
 
-A tick reads one burst into temporary storage (54 bytes for the BNO055, 15
-for the MPU6050). Only a complete, healthy read publishes new measurements, timestamped at the
-midpoint of the read interval. On failure, the previous measurements remain,
-validity clears, age advances and the instance raises its read-failure
-diagnostic. The next successful publication clears that diagnostic. BNO055
-CONFIG mode skips sampling and clears validity and availability.
+- **Read.** A tick reads one burst into temporary storage (54 bytes for the
+  BNO055, 15 for the MPU6050). Only a complete, healthy read publishes new
+  measurements, timestamped at the midpoint of the read interval.
+- **Failure.** The previous measurements remain, validity clears, age advances
+  and the instance raises its read-failure diagnostic. The next successful
+  publication clears that diagnostic.
+- **BNO055 CONFIG mode** skips sampling and clears validity and availability.
+- **Scaling.** Before publishing, the module applies each instance's live
+  measurement divisors to the decoded gyro, accelerometer, linear acceleration,
+  gravity, magnetometer and temperature. The MPU6050 subtracts its gyro bias and
+  accel offset first. The BNO055's fused orientation comes directly from the
+  sensor. SAVE persists the divisors with the instance configuration. The
+  parameter contract is
+  [measurement scaling](../../../docs/protocol/imu.md#measurement-scaling).
 
-Before publishing, the module applies each instance's live measurement divisors
-to the decoded gyro, accelerometer, linear acceleration, gravity, magnetometer
-and temperature. The MPU6050 subtracts its gyro bias and accel offset first.
-The BNO055's fused orientation comes directly from the sensor.
-SAVE persists the divisors with the instance configuration. See
-[measurement scaling](../../../docs/protocol/imu.md#measurement-scaling) for the
-parameter contract.
+## Tests
 
-See the [native module tests](../../test/native/tests/test_imu_modules.cpp) for
-register sequencing and fault injection, the
-[model tests](../../test/native/tests/test_imu_i2c_model.cpp) for the model
-setting, the address check and the publisher, the MPU6050
-[driver](../../test/native/tests/test_imu_mpu6050_driver.cpp) and
-[model](../../test/native/tests/test_imu_mpu6050.cpp) tests (start, samples,
-the stall sweep and recovery), and the
-[host smoke procedure](../../../host/README.md#imu-smoke-f6) for hardware checks.
-
-The BNO055 and MPU6050 register models these tests run against live in
-[i2c_sim](../i2c_sim/README.md) (I4, imu_i2c/D-39), with their fault hooks;
-the tests install them through `fake_imu_bus` and `fake_mpu6050`. The
-[virtual device](../../../host/vdev/README.md) runs this module over the same
-models, so the host's GUI, ROS, smoke and conformance tests exercise the real
-driver and bus code.
+- [Module](../../test/native/tests/test_imu_modules.cpp): register sequencing and
+  fault injection.
+- [Model setting](../../test/native/tests/test_imu_i2c_model.cpp): the setting,
+  the address check and the publisher.
+- MPU6050 [driver](../../test/native/tests/test_imu_mpu6050_driver.cpp) and
+  [model](../../test/native/tests/test_imu_mpu6050.cpp): start, samples, the stall
+  sweep and recovery.
+- The register models these run against, with their fault hooks, live in
+  [i2c_sim](../i2c_sim/README.md) (imu_i2c/D-39); the tests install them through
+  `fake_imu_bus` and `fake_mpu6050`.
+- The [virtual device](../../../host/vdev/README.md) runs this module over the
+  same models, so the host's GUI, ROS, smoke and conformance tests exercise the
+  real driver and bus code.
+- Hardware: the [host smoke procedure](../../../host/README.md#imu-smoke-f6).

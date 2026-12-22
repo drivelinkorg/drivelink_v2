@@ -12,10 +12,11 @@ use the seams without the module components, which require DriveLink's
 | `mod_aux_link/reset_line.hpp` | `mod_aux_link::hw`: an aux's NRST line |
 | `core_os/types.hpp` | `core_os::Err` and the other types the seams use |
 
-Only those headers may be included through this component: the other
-headers in these directories belong to the modules and `core_os` and need
-their components. [module_adapters_idf](../module_adapters_idf/README.md)
-requires it for the backends, and the S3 aux controller
-([aux_controller/runtime](../../../../aux_controller/runtime/README.md))
-for its Hal over the seams. DriveLink's S3 firmware build gets the same
-directories from the module components too.
+- Only those headers may be included through this component: the other
+  headers in these directories belong to the modules and `core_os` and need
+  their components.
+- [module_adapters_idf](../module_adapters_idf/README.md) requires it for the
+  backends, and the S3 aux controller
+  ([aux_controller/runtime](../../../../aux_controller/runtime/README.md))
+  for its Hal over the seams. DriveLink's S3 firmware build gets the same
+  directories from the module components too.

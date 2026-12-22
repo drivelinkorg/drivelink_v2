@@ -2,8 +2,8 @@
 
 A new MCU family or board target shares the repo's pure libraries (`protocol/`,
 `hwcaps/`) and reuses peripheral IP drivers under `firmware/platforms/`.
-Following this checklist keeps every target's flash/RAM map single-sourced,
-zero-warning in CI, and tracked in validation and notices.
+This checklist keeps every target's flash/RAM map single-sourced, its build
+free of warnings in CI, and its checks and notices registered.
 
 ## 1. Hardware capabilities & vendored SDK
 
@@ -55,6 +55,10 @@ zero-warning in CI, and tracked in validation and notices.
 - [ ] Add a subcommand to `tools/bench_fw.py` reading `memory_map.json` with a
       per-board lock file (separate from other boards' locks), plus unit tests
       in `tools/tests/test_bench_fw.py`.
-- [ ] Run the new validation check locally on Windows (and document bare-board
-      verification criteria in [docs/bench.md](bench.md) and
-      [plans/hardware-checklist.md](../plans/hardware-checklist.md)).
+- [ ] Run the new validation check locally on Windows.
+- [ ] Document the bare-board procedure in [docs/bench.md](bench.md) and its
+      deferred checks with their pass criteria in the
+      [hardware checklist](../plans/hardware-checklist.md).
+- [ ] List the target's module types in the
+      [target manifest](../tools/handbook/target_types.yaml) and run
+      `python tools/handbook/reference.py`.

@@ -222,6 +222,8 @@ S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
 
 **Gate:** `docs`; no code change.
 
+**Plan:** [phase-e6a.md](phase-e6a.md).
+
 **Notes from earlier phases:**
 - From E1 (#337): component directories without a README —
   `firmware/platforms/esp_idf/` itself, its `core/`, `core_os/`, `diag/`
@@ -242,6 +244,8 @@ S3 target, the firmware `CLAUDE.md` files, `docs/adding-a-module.md` and
 
 **Depends on:** E2.
 
+**Base:** `handbook-e6` (D-51).
+
 **Gate:** `docs`. Starts when aux_controller has no open phase PR touching
 these READMEs, or rebases on it.
 
@@ -252,6 +256,12 @@ these READMEs, or rebases on it.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
+- From E6a: the firmware READMEs link the headings `## Layout` of
+  `firmware/platforms/stm32/README.md`; keep that anchor.
 
 ---
 
@@ -266,7 +276,19 @@ carries the rule.
 
 **Depends on:** E2.
 
+**Base:** `handbook-e6` (D-51).
+
 **Gate:** `docs`, `gen`.
+
+**Notes from earlier phases:**
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
+- From E6a: `docs/protocol/aux-link.md` still cites the aux controller
+  `design §6.3`. Headings with phase IDs, such as "Motor controller commands
+  (F5a-1)" and "Sources (F4c)" in `core.md`, are linked from the firmware
+  READMEs: rename them together with those links.
 
 ---
 
@@ -278,6 +300,8 @@ carries the rule.
 
 **Depends on:** E2.
 
+**Base:** `handbook-e6` (D-51).
+
 **Gate:** `docs`.
 
 **Notes from earlier phases:**
@@ -287,6 +311,14 @@ carries the rule.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
+- From E6a: the smoke headings of `host/README.md` carry phase IDs ("(F5a-1)",
+  "(F6)") and are linked from the firmware READMEs: rename them together with
+  those links. The aux list in `host/vdev/README.md` omits
+  `controller.aux_cascade_pid`.
 
 ---
 
@@ -302,6 +334,8 @@ the user).
 
 **Depends on:** E2.
 
+**Base:** `handbook-e6` (D-51).
+
 **Gate:** `docs`; skill changes keep `tools/tests/test_agent_files.py`
 passing.
 
@@ -312,6 +346,10 @@ passing.
   README (or move the entry to `exempt` with a reason) and delete the
   pending entry; the `docs` check reports a pending entry whose README
   exists.
+- From E6a: `python tools/agent_docs.py compare <base> <paths>` lists the
+  numbers, code identifiers, decision IDs and links a rewrite lost (D-48). It
+  doesn't see lost prose, so also read the old text against the new. The PR
+  explains each loss.
 
 ---
 
