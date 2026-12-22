@@ -1,0 +1,21 @@
+---
+// Checked against firmware/targets/esp32s3/partitions.csv by guide/tests/test_memory_maps.py.
+import MemoryMap from './MemoryMap.astro';
+
+const regions = `
+nvs 0x9000 24KiB emerald 1 Saved configuration, in ESP-IDF's key-value store
+otadata 0xF000 8KiB slate 1 Which app slot to start, and whether it is confirmed
+phy_init 0x11000 4KiB slate 1 A standard ESP-IDF partition
+ota_0 0x20000 1984KiB cyan 3 App slot: one complete firmware image
+ota_1 0x210000 1984KiB cyan 3 App slot: the other one
+`;
+---
+
+<MemoryMap
+  prefix="mem-s3"
+  title="Flash of the ESP32-S3"
+  desc="The first 4 MiB of the ESP32-S3's flash, lowest address first. A 24 KiB partition named nvs holds the saved configuration. Two small partitions follow, otadata with 8 KiB for the choice of app slot and phy_init with 4 KiB. Two app slots of 1984 KiB each, ota_0 and ota_1, take the rest."
+  memories={[{ heading: 'Flash, first 4 MiB', regions }]}
+>
+  The heights are not to scale. ESP-IDF&rsquo;s loader and the partition table sit below the first partition.
+</MemoryMap>
