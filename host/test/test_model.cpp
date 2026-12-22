@@ -6,6 +6,7 @@
 #include "drivelink/protocol/framing.hpp"
 #include <asio.hpp>
 #include <atomic>
+#include <functional>
 #include <thread>
 #include <chrono>
 
@@ -56,7 +57,7 @@ struct ModelPeer
     std::atomic<uint32_t> revision{17};
     std::atomic<size_t> largest_batch{0};
     std::atomic<int> inject{0};
-    std::atomic<bool> close_after_diag{false};
+    std::atomic<bool> close_after_diag{false}, boot_after_diag{false};
     uint16_t cap;
     std::thread worker;
     std::exception_ptr error;
@@ -173,8 +174,7 @@ struct ModelPeer
                 const size_t n = size_t(header[4]) + (size_t(header[5]) << 8);
                 if (n > 1024) { throw std::runtime_error("bad request"); }
                 Bytes req(n + 2); asio::read(socket, asio::buffer(req)); req.resize(n);
-                const auto injection=inject.exchange(0);
-                if(injection) {
+                const auto sendEvent=[&](int injection) {
                     Bytes event(injection==1?19:17);p::wire::Writer w(event.data(),event.size());
                     if(injection==1) {
                         w.appendU8(p::core_wire::kVersion);w.appendU8(0);w.appendU16Le(1);w.appendU64Le(100);
@@ -185,11 +185,13 @@ struct ModelPeer
                     }
                     Bytes frame(p::frameSize(event.size()));p::encodeFrame(frame.data(),frame.size(),injection==1?0x80:0xc0,event.data(),event.size());
                     asio::write(socket,asio::buffer(frame));
-                }
+                };
+                if(const auto injection=inject.exchange(0)) {sendEvent(injection);}
                 const auto out = header[3]==p::defs::msg::kDiagQuery?Bytes{p::diag_wire::kVersion,req[1],2,0,0,255,0}:respond(req);
                 Bytes frame(p::frameSize(out.size()));
                 p::encodeFrame(frame.data(), frame.size(), header[3]==p::defs::msg::kDiagQuery?p::defs::msg::kDiagQueryResponse:p::defs::msg::kCoreResponse, out.data(), out.size());
                 asio::write(socket, asio::buffer(frame));
+                if(header[3]==p::defs::msg::kDiagQuery && boot_after_diag.exchange(false)) {sendEvent(2);}
                 if(header[3]==p::defs::msg::kDiagQuery && close_after_diag.exchange(false)) {return;}
             }
         }
@@ -273,6 +275,38 @@ TEST_CASE("model follows status flags and automatically replaces its snapshot af
     CHECK(before->info.build_id=="17");
     session.close();REQUIRE(wait([&]{return !model.snapshotShared()->connected;}));
     model.onChange({});
+}
+namespace {
+bool eventually(const std::function<bool()> &predicate) {
+    const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+    while(!predicate() && std::chrono::steady_clock::now()<until) {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+    return predicate();
+}
+}
+TEST_CASE("a link lost with the last discovery reply still reaches a new model") {
+    for(unsigned i=0;i<24;++i) {
+        ModelPeer peer;peer.close_after_diag=true;
+        Session session(peer.endpoint(),testOptions());Client client(session);DeviceModel model(client);
+        CHECK(eventually([&]{return !model.snapshotShared()->connected;}));
+    }
+}
+TEST_CASE("a Boot right after the last discovery reply reloads a new model or fails its construction") {
+    for(unsigned i=0;i<24;++i) {
+        ModelPeer peer;peer.boot_after_diag=true;
+        Session session(peer.endpoint(),testOptions());Client client(session);const auto original=session.generation();
+        try {
+            DeviceModel model(client);
+            CHECK(eventually([&]{
+                const auto s=model.snapshotShared();
+                return s->generation!=original && s->generation==session.generation() && s->ready && !s->reloading;
+            }));
+        } catch(const Error &e) {CHECK(e.kind==ErrorKind::Protocol);}
+    }
+}
+TEST_CASE("events that arrive while a new model loads are applied to its first snapshot") {
+    ModelPeer peer;peer.inject=1; // a status frame ahead of the first reply
+    Session session(peer.endpoint(),testOptions());Client client(session);DeviceModel model(client);
+    CHECK(eventually([&]{const auto s=model.snapshotShared();return s->status && s->status->arm_state==1;}));
 }
 TEST_CASE("a delayed successful Boot reload cannot resurrect a disconnected model") {
     using namespace drivelink_test;
