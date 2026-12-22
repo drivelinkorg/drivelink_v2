@@ -1,0 +1,146 @@
+---
+title: The desktop app
+description: How the desktop app builds its screens from the device's own description, how it treats arming, commands and settings, and what it does when something fails.
+kind: subsystem
+sources:
+  - host/gui/README.md
+  - host/gui/CLAUDE.md
+  - host/gui/design.md
+  - host/gui/backend
+  - host/gui/modules
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The desktop app is the program for people: it connects to a device, shows its state, changes its layout and settings, tunes controllers and updates firmware. It runs on Windows and Linux. Two ideas shape it. Almost every screen is built from what the device says about itself, and DISARM is always one key away.
+
+This page explains why the app behaves as it does. The Guide shows [how to use it](/drivelink_v2/start/).
+
+## Where it fits
+
+```mermaid
+flowchart TB
+  accTitle: The parts of the desktop app
+  accDescr: The screens show data from the backend and send it requests. The backend keeps the device model, decides what is allowed at the moment and sends each change once. It uses libdrivelink, which talks to a device or to the agent. A few panels for one module type sit beside the general screens and use the same backend.
+  screens[Screens:<br/>Device, Layout, Tune, Monitor] --> backend[Backend:<br/>what is allowed, what is sent]
+  panels[Panels for one<br/>module type] --> backend
+  backend --> lib[libdrivelink]
+  lib <-->|serial port or TCP| dev[Device or agent]
+```
+
+The screens are written in Qt Quick and only draw. What may be sent, and when, is decided in the C++ backend. The rules below therefore hold on every screen.
+
+## How it works
+
+### Screens without module knowledge
+
+When the app connects, it reads the [descriptors](/drivelink_v2/handbook/glossary/#overview) and builds its screens from them. A setting with a range becomes a field with that range. A list of choices becomes a menu, and a signal appears in the plot browser. A new module type needs no new version of the app.
+
+There are two exceptions:
+
+- A module type can have a **panel** of its own if the general screens aren't enough. The IMU has one for its calibration. The app shows it when the device reports that type.
+- The **Aux** page knows the signals of the aux controller link, because it shows them as a status and not as a list.
+
+### Three states of a value
+
+Someone who changes a setting has to know whether the device already uses it and whether it survives a restart. The app gives each case its own look:
+
+| State | Meaning | What to do |
+| --- | --- | --- |
+| Live and saved | The device uses it and keeps it. | Nothing |
+| Unsaved (yellow) | The device uses it, but forgets it at the next start. | Save or Revert |
+| Pending (violet) | The device doesn't use it yet. It needs a save and a reboot. | Save and reboot, or Discard |
+
+[Changing settings](/drivelink_v2/handbook/firmware/configuration-changes/) explains why the device makes this difference. The buttons for it are in the status bar at the top or in a banner below it, so they are there on every page.
+
+The app sends an edit when you press Enter or leave the field. It sends it once and then reads the device again. What you see afterwards is what the device says, not what you typed. If no answer comes, the app reads the device instead of sending the change again.
+
+### DISARM first
+
+DISARM is in the status bar on every page, and Esc does the same. The app is built around keeping it that way:
+
+- Esc works while you type. It also drops the edit that was open.
+- Dialogs start below the status bar, so none of them covers DISARM.
+- DISARM is available whenever there is a connection, even if the device is disarmed already. Sending it does no harm.
+
+There is one gap. While a file dialog of the operating system is open, Esc closes that dialog. The DISARM button still works.
+
+### Who may send commands
+
+The app arms only when you press ARM, and it sends values only after its own ARM was accepted. If it connects directly to a device that is armed already, it only watches. You have to disarm and arm again before you can send anything.
+
+Manual commands follow a strict rule for what is safe to send: **zero has to be a safe value**. The app offers a slider only for inputs whose range is limited and includes zero. While you don't touch the slider, it sends zero.
+
+```mermaid
+stateDiagram-v2
+  accTitle: A slider for a manual command
+  accDescr: At first the app sends zero. While you hold the slider, it sends the value of the slider. When you let go, the value goes down to zero in a ramp. If Latch is on, the value stays when you let go. A disarm, a fault, a restart of the device or the end of the connection sets it to zero from any state.
+  [*] --> Zero
+  Zero --> Held: you press the slider
+  Held --> Ramp: you let go
+  Ramp --> Zero: ramp finished
+  Held --> Latched: you let go with Latch on
+  Latched --> Ramp: Latch turned off
+  Held --> Zero: disarm, fault, restart
+  Latched --> Zero: disarm, fault, restart
+```
+
+<Aside type="danger" title="Safety">
+With **Latch** on, the motor keeps moving after you let go and also when you open another page. The app itself keeps the device's watchdog satisfied, so nothing stops the motor until you do.
+</Aside>
+
+If you change a setting of the module that you are moving, the app sends zero until the change is done.
+
+### Tuning
+
+A tuning run is a fixed sequence: the app sets up a recording, starts it, starts the test signal and then shows what the motor did. During the run it holds its manual commands at zero.
+
+With **Auto re-run**, a new run starts by itself when you change a gain. That moves the motor, so it only happens after you started a run yourself, and only until the next disarm, fault, restart or change of controller.
+
+**Identify** goes one step further. It moves the motor without control, watches the response and suggests gains. It needs the controller in another mode for that and sets the old mode again afterwards. Until this is done, the app doesn't let you disconnect. Stop and DISARM still work. The app never applies suggested gains by itself.
+
+### Watching signals
+
+Each plotted signal takes some of the link's capacity. The app works out how much before it adds one and refuses a plot that doesn't fit. Per loop, it shows at most 1000 samples per second. For faster signals there is the recording in the device's memory, which Tune uses.
+
+### Through an agent
+
+Through an [agent](/drivelink_v2/handbook/host/agent-and-leases/), the app starts as an observer. It can show everything and send DISARM. To move something you take the lease. If someone else has it, the app names the holder and asks you to confirm that it is safe to stop them.
+
+While someone else drives, the app also holds back a change of a live setting until you confirm it. The agent would let it through, so this protection exists only in the app. You can turn the question off until you disconnect.
+
+## Limits and failures
+
+| What happens | What the app does |
+| --- | --- |
+| The connection breaks | Shows the last state, marked as offline, and waits for you to retry. |
+| You asked for a reboot | Waits for the device and connects again. It never sends the reboot twice. |
+| The device restarts unexpectedly | Says why, as far as the device knows, and that unsaved changes are gone. It loads the device again. |
+| An action gets no answer | Says that it may have run, and doesn't repeat it. |
+| The lease is taken away | Stops sending commands. Getting the lease again doesn't arm. |
+| You close the window while a motor is under your control | Warns first, together with anything else that is unfinished. |
+| A firmware update ends in the old firmware | Shows that the device rolled back. The app confirms new firmware only after checking that it is the one it sent. |
+| The app ends during tuning | Offers the autosaved session at the next start. |
+
+Two more things to know:
+
+- The list of serial ports only shows them. The app opens a port when you connect, because opening it can reset a board.
+- A **safe mode** start can show settings that differ from the saved ones. The app marks them with a note and not as pending, since the next normal start uses the saved values.
+
+## Platform differences
+
+The app is the same on Windows and Linux. The [agent](/drivelink_v2/handbook/host/agent-and-leases/) runs only on Linux, so the app on Windows reaches a robot through one that runs there.
+
+What the app offers for pins depends on the connected board. For a board that it doesn't know, it can't suggest any.
+
+## Decisions
+
+- [multi_controller/D-147](/drivelink_v2/handbook/decisions/#multi_controller-D-147): you review suggested pins before they are written.
+- [imu_i2c/D-20](/drivelink_v2/handbook/decisions/#imu_i2c-D-20): the calibration panel depends on the sensor model.
+- [aux_controller/D-52](/drivelink_v2/handbook/decisions/#aux_controller-D-52): the Aux page is the one part that knows a module type.
+
+## Related pages
+
+- [Safety model](/drivelink_v2/handbook/safety/safety-model/)
+- [Capture and test signals](/drivelink_v2/handbook/firmware/loop-services/)
+- In the Guide: [Desktop app reference](/drivelink_v2/reference/gui/)

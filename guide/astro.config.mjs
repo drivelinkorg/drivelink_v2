@@ -217,6 +217,7 @@ export default defineConfig({
             { label: 'When an answer is lost', slug: 'handbook/host/lost-answers' },
             { label: 'The agent and leases', slug: 'handbook/host/agent-and-leases' },
             { label: 'Command line tool', slug: 'handbook/host/cli' },
+            { label: 'Desktop app', slug: 'handbook/host/desktop-app' },
           ],
         },
         {

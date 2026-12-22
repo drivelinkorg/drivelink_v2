@@ -72,7 +72,7 @@ You usually start by exporting the file from a device that works. The CLI can al
 ### What the file means
 
 - **A full file is complete.** A loop or module that isn't in the file is removed from the device. With `--patch`, the file only adds and changes.
-- **Modules are matched by type and label.** If you rename one in the file, the CLI removes the old one and adds a new one.
+- **Loops and modules are matched by their label.** If you rename one in the file, the CLI removes the old one and adds a new one.
 - **What you leave out stays.** A setting of a listed module that the file doesn't mention keeps its value, unless you ask for the defaults with `--reset-defaults`.
 - **The host link isn't part of it.** Its settings need a trial with someone at the other end, so a file can't change them.
 
