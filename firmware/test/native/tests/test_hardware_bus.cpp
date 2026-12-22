@@ -15,6 +15,7 @@
 #include "core_os/clock.hpp"
 #include "core_os/native_boot.hpp"
 #include "core_os/native_diag.hpp"
+#include "diag_active.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/type_bus_i2c.hpp"
 #include "drivelink/protocol/gen/type_bus_spi.hpp"
@@ -310,6 +311,35 @@ TEST_CASE("The I2C bus reaches the ROM at 0x39 with single writes and reads")
     i2c.transfer_error = core_os::kOk;
     CHECK(rom.startRom({}, 1));
     rom.release();
+}
+
+TEST_CASE("A recovery's long transfers don't count as an overloaded bus")
+{
+    BusFixture fixture(mod_bus::kI2cType, false,
+                       {{defs::bus_i2c::kUnit, 0}, {defs::bus_i2c::kSda, 4}, {defs::bus_i2c::kScl, 5},
+                        {defs::bus_i2c::kBoot0, 16}});
+    auto &rom = *fixture.bus->romAccess();
+    REQUIRE(fixture.bus->attach(0x28));
+    fixture.bus->setBudget(0x28, 45, 45); // 2.2 ms at 400 kHz
+    const auto ticks = [&](uint32_t before_end_us, int count) {
+        for (int i = 0; i < count; ++i) {
+            const core::TickContext t{.now_us = core_os::nowUs(), .dt_s = .01F, .elapsed = 1, .period_us = 10'000,
+                                      .before_end_us = before_end_us};
+            fixture.instance->tick(t);
+            fixture.instance->endTick(t);
+        }
+        return diag_active::active(codes::bus_i2c::kBusOverloaded).value();
+    };
+    if (!diag_active::active(codes::bus_i2c::kBusOverloaded)) {
+        return; // the binary's slots ran out
+    }
+    REQUIRE(rom.claim(0x28));
+    CHECK_FALSE(ticks(6'000, 3)); // a 256-byte block
+    rom.release();
+    CHECK_FALSE(ticks(500, 1));
+    CHECK(ticks(6'000, 1)); // the same load from anything else
+    REQUIRE(rom.claim(0x28));
+    CHECK(ticks(500, 200)); // neither raised nor cleared meanwhile
 }
 
 TEST_CASE("A bus without BOOT0 has no way into the ROM")

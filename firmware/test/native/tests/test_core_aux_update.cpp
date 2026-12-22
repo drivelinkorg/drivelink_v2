@@ -603,6 +603,7 @@ TEST_CASE("AuxUpdate: RECOVER writes an aux's bootloader through its ROM while t
     REQUIRE(f.cyclic(0));
     REQUIRE(f.cyclic(1));
     CHECK(resetLine(kNrst0) == Line::Released);
+    CHECK(f.signal(la::kResetCount, 1) == 0U); // its resets were the node's own
     f.tick();
     CHECK(f.c.arm().ok());
 }

@@ -291,6 +291,7 @@ void AuxLinkEngine::setHeld(bool held)
 {
     if (held != m_held) {
         m_held = held;
+        m_have_aux_session = false; // it comes back with another one: reset on purpose
         restartSession();
     }
 }

@@ -441,7 +441,8 @@ an STM32F411 aux whose bootloader is lost, through its ROM bootloader
 - `BOOT_IMAGE` is the bus's bootloader (`drivelink_f411_boot_spi.bin` or
   `drivelink_f411_boot_i2c.bin`). It is written and read back; an app that is
   still intact then starts.
-- With `APP_IMAGE` the app is updated right after, as `aux-update` does.
+- With `APP_IMAGE` the app is updated right after, as `aux-update` does. When only
+  that fails, the error says that the bootloader is recovered: run `aux-update`.
 - After Ctrl-C or an error the aux may have no bootloader: run the command again.
   It starts over.
 - The JSON result has `bootloader` and, with `APP_IMAGE`, `app`, each like

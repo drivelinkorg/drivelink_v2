@@ -166,7 +166,7 @@ def run(cli_path, endpoint):
         print('PASS the CLI killed mid-update: ARM refused, abort holds the aux, the same command goes on', flush=True)
 
         # The bootloader goes, and comes back through the ROM bootloader.
-        boot = write('boot.bin', 4000, '9.8.7', name='sim_boot_spi')  # its version isn't compared
+        boot = write('boot.bin', 2500, '9.8.7', name='sim_boot_spi')  # its version isn't compared
         app = write('good.bin', 3000, version)
         refused('update_aux', boot, code=2)
         cli('aux-recover', 'update_aux', app, code=2)
@@ -177,8 +177,12 @@ def run(cli_path, endpoint):
         wait_until(lambda: states() == (UPDATING, HELD_IN_RESET), 'the other aux to be held')
         cli('aux-update-abort')
         wait_until(lambda: states() == (DOWN, CYCLIC), 'the other aux to come back')
+        # The app for another board fails after the bootloader is back.
+        other_app = write('other_board.bin', 3000, version, board=SIM_I2C_BOARD)
+        failed = cli('aux-recover', 'update_aux', boot, other_app, code=5)
+        assert 'the bootloader is recovered' in failed['error'], failed
         done = cli('aux-recover', 'update_aux', boot, app)
-        assert done['bootloader']['state'] == 'done' and done['bootloader']['programmed'] == 4000, done
+        assert done['bootloader']['state'] == 'done' and done['bootloader']['programmed'] == 2500, done
         assert done['app']['state'] == 'done' and done['app']['kind'] == 'update', done
         up()
         arms()

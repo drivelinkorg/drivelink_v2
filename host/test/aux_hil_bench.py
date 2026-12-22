@@ -1078,6 +1078,7 @@ class Bench:
         node = '{}:{}'.format(*self.instances['hil_node'])
         command = self.cli.argv('aux-recover', node, args.boot_image)
         boot0 = h723_pins.name(args.h723_pins['aux_boot0'])
+        overloaded = self.count('hil_bus', 2)
         peer = with_peer(args.transport, args.case)
 
         def dead(what):
@@ -1132,6 +1133,7 @@ class Bench:
         if peer:
             out['peer'] = self.cycle(peer=True)
         require(loop_before[1] == out['loop']['after'][1], f'overrun during the recovery: {out["loop"]}')
+        require(self.count('hil_bus', 2) == overloaded, 'BusOverloaded during the recoveries')
         result['update'] = self.whole_update(node)
         checkpoint("Connect the F411's USB data cable again: the script reads its console")
         self.cycle()

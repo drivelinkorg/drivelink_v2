@@ -24,7 +24,8 @@
 ///   write-protected sector: the driver waits the flash's time out first, and
 ///   only the read-back counts, after an erase too.
 /// - **An interrupted recovery** leaves the first block erased, so nothing
-///   starts from a half-written bootloader.
+///   starts from a half-written bootloader. Cut off during the last write, that
+///   of the first block, the aux may start and fault: a new recovery is needed.
 /// - **However it ends**, BOOT0 is low, the target restarted and the bus free.
 /// - It sends Get ID, Read, Write and Erase Memory only, never an option-byte
 ///   or protection command.

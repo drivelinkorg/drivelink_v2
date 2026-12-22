@@ -140,7 +140,9 @@ optional BOOT0 low but during a [ROM recovery](#rom-access).
   measured and reserved transfer times against the pre-end runtime in its own
   budget check. Excess time, such as clock stretching, still reduces the time
   left for that bus.
-- Startup and paused-action transfers are outside this check.
+- Startup and paused-action transfers are outside this check, and so is a
+  [ROM recovery](#rom-access): the condition stays as it was while a node has
+  claimed the bus.
 
 ### SPI
 

@@ -146,8 +146,11 @@ bootloader. `RomDriver` takes the link's place, one
   Each erased sector is read back blank, and each block read back as written.
 - **A lost or refused frame,** or a wrong read-back, enters the ROM again and
   repeats that step; three times without progress end the job.
-- The first block goes in last, once the SHA-256 of what was read back matches:
-  an interrupted recovery never starts a partial bootloader.
+- The first block, with the reset vectors, goes in last, once the SHA-256 of what
+  was read back matches: a recovery interrupted before that leaves nothing that
+  starts. One cut off during this last write may leave a bootloader that faults
+  at once, and a new recovery replaces it.
+- The other auxes' resets raise no `AuxReset` and don't count in `reset_count`.
 - However it ends, BOOT0 is low, the aux restarted and the bus free. After a
   success any program's HELLO, from the right board, ends the job.
 

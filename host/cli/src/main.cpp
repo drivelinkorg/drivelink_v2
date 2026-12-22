@@ -357,7 +357,15 @@ Json recoverAux(Client &client, std::vector<std::string> args)
     if (app)
     {
         std::cerr << "aux bootloader recovered; updating its app\n";
-        out["app"] = runAux(*app, [&](const auto &progress) { return auxUpdate(client, node, *app, options, progress); });
+        try
+        {
+            out["app"] = runAux(*app, [&](const auto &progress) { return auxUpdate(client, node, *app, options, progress); });
+        }
+        catch (Error &e)
+        {
+            e.setMessage(std::string(e.what()) + "; the bootloader is recovered: aux-update installs the app");
+            throw;
+        }
     }
     return out;
 }

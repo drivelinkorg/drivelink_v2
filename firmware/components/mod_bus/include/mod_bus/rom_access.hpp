@@ -77,6 +77,7 @@ public:
         (void)setBoot0(false);
         m_claimed = false;
     }
+    bool claimed() const { return m_claimed; }
     bool claimedByOther(uint8_t node) const { return m_claimed && m_claimant != node; }
     /// `node`'s aux is held in reset and its last exchange has ended.
     void held(uint8_t node) { m_held.set(node); }
@@ -102,7 +103,6 @@ public:
 protected:
     ~RomAccess() = default;
     uint8_t claimant() const { return m_claimant; }
-    bool claimed() const { return m_claimed; }
 
 private:
     static constexpr size_t kNodeIds = 128;

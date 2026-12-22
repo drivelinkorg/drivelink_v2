@@ -905,7 +905,8 @@ class RomRecoveryTest(PairInventory):
         args = self.parse('--case', 'update', '--transport', 'spi', '--image', 'app.bin')
         self.assertNotIn('boot0', bench.Bench(Mock(), args, {}).bus_config)
 
-    def recover(self, transport, *, peer_state=bench.HELD_IN_RESET, not_held='rom', loops=((9, 0), (9, 0))):
+    def recover(self, transport, *, peer_state=bench.HELD_IN_RESET, not_held='rom', loops=((9, 0), (9, 0)),
+                overloads=(0, 0)):
         runner = self.runner(transport)
         statuses = iter([dict(state='error', error='unreachable'),
                          dict(kind='recovery', state='error', error=not_held),
@@ -915,6 +916,7 @@ class RomRecoveryTest(PairInventory):
         runner.cli.side_effect = lambda *command, **_kw: answers.get(command[0], dict)()
         stats = iter(loops)
         with patch.object(runner, 'link', return_value=dict(state=0)), \
+                patch.object(runner, 'count', side_effect=overloads), \
                 patch.object(runner, 'peer_link', return_value=dict(state=peer_state)), \
                 patch.object(runner, 'cycle', return_value=dict(state=bench.CYCLIC)) as cycle, \
                 patch.object(runner, 'loop_stats', side_effect=lambda: next(stats)), \
@@ -941,7 +943,8 @@ class RomRecoveryTest(PairInventory):
     def test_what_fails_the_case(self):
         for message, options in (('must be held in reset', dict(peer_state=bench.CYCLIC)),
                                  ('must end in a ROM error', dict(not_held='chip')),
-                                 ('overrun during the recovery', dict(loops=((9, 0), (9, 1))))):
+                                 ('overrun during the recovery', dict(loops=((9, 0), (9, 1)))),
+                                 ('BusOverloaded during', dict(overloads=(0, 1)))):
             with self.subTest(message=message), self.assertRaisesRegex(RuntimeError, message):
                 self.recover('i2c', **options)
 

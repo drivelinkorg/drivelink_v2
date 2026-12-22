@@ -181,8 +181,13 @@ them, and RECOVER refuses every other name (aux_controller/D-49).
   by the bus, so one that reset meanwhile would start its own ROM bootloader
   (aux_controller/D-47).
 - **However it ends**, BOOT0 goes low and every aux is released.
-- **After an error or an ABORT** past Entering, the aux has no bootloader and
-  doesn't start. A new RECOVER starts over from the first byte.
+- **After an error or an ABORT** past Entering, the aux has no working bootloader
+  and doesn't start, unless the last block was already in. A new RECOVER starts
+  over from the first byte.
+- **When the main reboots** meanwhile (REBOOT isn't refused), the recovery is
+  gone. The target may stay in its ROM bootloader until its NRST is pulsed or
+  its power cycled: recover it again. BOOT0 needs a pull-down, because the main
+  doesn't drive it while it restarts.
 - **Never touched:** option bytes and readout protection. A chip with readout
   protection on refuses the ROM's commands, so the recovery ends in Error Rom.
 - **USB:** the F411's ROM bootloader prefers a connected USB host over the link.
@@ -197,8 +202,10 @@ and a tenth of that at 100 Hz, besides the aux's erase.
 There is no host timeout. When the host goes away mid-update, the update waits
 and ARM stays refused until a host goes on with it or aborts it.
 
-A recovery sends one ROM frame per tick and needs about 15 ticks for each 256
-bytes, besides the erase.
+A recovery makes one ROM transfer per tick. Writing and reading back 256 bytes
+takes about 25 ticks and 30 ms on SPI, and 13 ticks on I2C at 400 kHz. The erase
+and its blank check come on top: on a 100 Hz loop a 30 KB bootloader takes about
+50 s over SPI and 25 s over I2C.
 
 ## Host behavior
 

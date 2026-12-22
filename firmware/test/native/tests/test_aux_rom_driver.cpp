@@ -119,6 +119,25 @@ struct RomRig final : mod_bus::RomAccess, private mod_aux_link::hw::ResetLine {
         return core_os::kOk;
     }
 
+    // ---- Faults from outside ----
+
+    /// The aux loses its power for a moment, and starts as BOOT0 says.
+    void cutPower()
+    {
+        flash.powerCut();
+        rom.reset(spi);
+        rom_running = boot0 && !nrst_low;
+    }
+    /// The main forgets the recovery; its lines fall back to their pulls.
+    void rebootMain()
+    {
+        driver = RomDriver{};
+        release();
+        pending = false;
+        nrst_low = false;
+        boot0_changed_running = false; // the ROM went on running
+    }
+
     // ---- The run ----
 
     void begin(std::vector<uint8_t> bytes)
@@ -526,14 +545,46 @@ TEST_CASE("ROM recovery can be aborted at any point")
             if (rig.run(at) != Outcome::Running) {
                 break;
             }
+            const bool writing_first = rig.job.state() == State::Verifying;
+            const bool erasing = rig.flash.erasing(); // cut off, it leaves the sector scrambled
             rig.job.requestAbort();
             const Outcome out = rig.run(100'000);
             // Too late once the image is complete.
             CHECK((out == Outcome::Ended || out == Outcome::Restarted));
             if (out == Outcome::Ended) {
                 CHECK(rig.job.state() == State::Idle);
+                // Past the first erase the vectors are gone until the very last write.
+                CHECK((writing_first || erasing || rig.flash.erases == 0 || rig.firstBlockErased()));
             }
             rig.checkLeft();
+        }
+    }
+}
+
+TEST_CASE("ROM recovery survives a power cut of the aux, and a reboot of the main, at any point")
+{
+    for (const bool spi : {true, false}) {
+        CAPTURE(spi);
+        for (const bool main_reboots : {false, true}) {
+            CAPTURE(main_reboots);
+            for (int64_t at = 0; at < 4'000'000; at += 7'001) {
+                CAPTURE(at);
+                RomRig rig(spi, 1000, 256, 0x431, kSmallChip);
+                const auto image = pattern(700);
+                rig.begin(image);
+                if (rig.run(at) != Outcome::Running) {
+                    break;
+                }
+                if (main_reboots) {
+                    rig.rebootMain();
+                    rig.begin(image);
+                } else {
+                    rig.cutPower();
+                }
+                CHECK(rig.run() == Outcome::Restarted);
+                CHECK(rig.written());
+                rig.checkLeft();
+            }
         }
     }
 }
