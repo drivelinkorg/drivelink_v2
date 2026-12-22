@@ -200,6 +200,17 @@ export default defineConfig({
           items: [{ label: 'Settings reference', slug: 'handbook/configuration/settings' }],
         },
         {
+          label: 'Safety and diagnostics',
+          items: [
+            { label: 'Safety model', slug: 'handbook/safety/safety-model' },
+            { label: 'State machines', slug: 'handbook/safety/state-machines' },
+            { label: 'Faults and recovery', slug: 'handbook/safety/faults-and-recovery' },
+            { label: 'Safe mode', slug: 'handbook/safety/safe-mode' },
+            { label: 'Diagnostics', slug: 'handbook/safety/diagnostics' },
+            { label: 'Troubleshooting by symptom', slug: 'handbook/safety/troubleshooting' },
+          ],
+        },
+        {
           label: 'Decisions',
           items: [
             { label: 'Decision index', slug: 'handbook/decisions' },

@@ -10,6 +10,7 @@ sources:
   - docs/protocol/definitions.md
   - docs/protocol/framing.md
   - docs/protocol/agent.md
+  - docs/protocol/diag.md
   - docs/architecture.md
   - hwcaps/README.md
   - firmware/targets/stm32h723/README.md
@@ -121,3 +122,21 @@ The words the handbook uses with a meaning of their own, in one or two sentences
 **Strap pin**: a pin the chip reads during a reset, to choose how it starts.
 
 **XiP** ("execute in place"): running a program from where it is stored. In DriveLink it means running from PSRAM, so that a flash write doesn't stop the program.
+
+## Safety and diagnostics
+
+**Active condition**: a diagnostic code whose cause is still there. Some active conditions block arming.
+
+**Crash record**: what the firmware notes about its own crash. The next start can read it.
+
+**Diagnostic code**: a source and a number with a fixed meaning, which the firmware uses to report an event, a count or a condition.
+
+**Disarm**: to take back the permission to drive. A host can do it, and so can the device itself.
+
+**Emergency stop**: the monitor's direct call to every motor and servo module to stop its output, without the help of a loop.
+
+**Fault latch**: a mark that stays set after a serious problem, until a host acknowledges it. The device can't be armed before that.
+
+**Keepalive**: a command frame without values. It tells the device that the host is still there.
+
+**Monitor**: the check that runs every 10 ms, apart from the loops, and stops the outputs if a loop stalls or commands stop arriving.
