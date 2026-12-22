@@ -283,7 +283,11 @@ int main(int argc,char **argv) {
         }
     }
     if(screen=="aux-controllers") {
-        stages.push_back({[&] {return connection.auxUpdateStatus().has_value();},[] {}});
+        // Ready with the first aux's live status, or at once when it is only staged.
+        stages.push_back({[&] {
+            return connection.auxNode().value("staged").toBool() ||
+                (connection.auxUpdateStatus() && !connection.auxStatus().value("state").toString().isEmpty());
+        },[] {}});
     }
     if(screen=="layout-auto-assign") {
         stages.push_back({[]{return true;},[&] {
