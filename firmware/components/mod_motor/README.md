@@ -269,5 +269,5 @@ All native tests run under the real-time guard.
     advance; a nominal counter's stale ticks.
 - Host integration: `host/test/motor_smoke.py` runs through the CLI on vdev.
   For bare-board runs, real-module pins and first-run safety, see the
-  [motor controller smoke](../../../host/README.md#motor-controller-smoke-f5a-1)
+  [motor controller smoke](../../../host/README.md#motor-controller-smoke)
   and the [bench instructions](../../../docs/bench.md#pins-for-real-modules).

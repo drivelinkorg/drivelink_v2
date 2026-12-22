@@ -68,7 +68,6 @@ exempt:
 pending:
   firmware/platforms/stm32/boot: E6b
   firmware/platforms/stm32/cortex_m7: E6b
-  host/test: E6d
   tools/gen: E6e
   tools/hwcaps: E6e
   tools/validation: E6e

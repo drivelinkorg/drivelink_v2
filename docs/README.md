@@ -252,6 +252,8 @@ over all of them.
   the example bringup package.
 - [host/ros/drivelink_hardware/README.md](../host/ros/drivelink_hardware/README.md):
   the ros2_control plugin.
+- [host/test/README.md](../host/test/README.md): the host test programs and
+  how each group runs.
 - [host/test/bench/README.md](../host/test/bench/README.md): the bench
   library.
 - [host/test/hil/README.md](../host/test/hil/README.md): the HIL pytest
