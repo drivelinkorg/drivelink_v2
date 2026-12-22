@@ -1,0 +1,76 @@
+---
+// Filters above a generated table: selects and a text search over the rows of the element
+// with the id `for`. Each row has data-row and a data-<key> attribute per filter.
+export interface Props {
+  for: string;
+  filters: { key: string; label: string; options: { value: string; label: string }[] }[];
+  search?: string;
+}
+
+const { for: target, filters, search } = Astro.props;
+---
+
+<form class="dl-filter not-content" data-for={target} aria-label="Filter the table" hidden data-pagefind-ignore>
+  {filters.map((filter) => (
+    <label>
+      <span>{filter.label}</span>
+      <select name={filter.key}>
+        <option value="">All</option>
+        {filter.options.map((option) => <option value={option.value}>{option.label}</option>)}
+      </select>
+    </label>
+  ))}
+  {search && (
+    <label class="dl-filter__search">
+      <span>{search}</span>
+      <input type="search" name="text" autocomplete="off" />
+    </label>
+  )}
+  <button type="reset">Clear</button>
+  <output aria-live="polite"></output>
+</form>
+
+<script>
+  import '../scripts/table-filter';
+</script>
+
+<style>
+  .dl-filter:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.75rem;
+    margin: 1rem 0;
+    padding: 0.75rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    font-size: var(--sl-text-sm);
+  }
+  label {
+    display: grid;
+    gap: 0.2rem;
+    color: var(--sl-color-gray-2);
+  }
+  .dl-filter__search {
+    flex: 1 1 10rem;
+  }
+  select,
+  input,
+  button {
+    min-height: 2.1rem;
+    max-width: 100%;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--sl-color-gray-4);
+    border-radius: 0.3rem;
+    background: var(--sl-color-black);
+    color: var(--sl-color-white);
+    font: inherit;
+  }
+  button {
+    cursor: pointer;
+  }
+  output {
+    padding-bottom: 0.4rem;
+    color: var(--sl-color-gray-3);
+  }
+</style>

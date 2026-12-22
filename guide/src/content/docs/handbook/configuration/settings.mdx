@@ -1,0 +1,33 @@
+---
+title: Settings reference
+description: Every device setting, build option and image option of DriveLink, with its range, default and platforms.
+kind: reference
+sources:
+  - docs/settings.md
+  - tools/handbook
+  - protocol/defs
+tableOfContents: false
+---
+
+import SettingsTable from '../../../../components/SettingsTable.astro';
+
+This table lists every setting DriveLink has. It is generated from the definition files that the firmware itself is built from.
+
+## How to read the table
+
+**Applies at** says when a change takes effect:
+
+| Applies at | Meaning |
+| --- | --- |
+| Runtime | At once, on the running device. Save it to keep it after a reboot. |
+| Boot | After a save and a reboot. Until then the device runs the old value and refuses to arm. |
+| Build | Only by building new firmware. |
+
+- **Belongs to** is the module type that has the setting, or the menu or image of a build option. `system` settings exist once per device, and `loop` settings once per loop.
+- **Range or values** is what the device accepts, with the data type below it. A dash means the definition sets no limit; a pin, for example, is checked against the board instead.
+- **Default** is the value of a new instance. A board can override some defaults.
+- The name links to the setting's definition.
+
+## All settings
+
+<SettingsTable />

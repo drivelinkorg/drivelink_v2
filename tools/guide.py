@@ -82,6 +82,9 @@ FIGURES = {
 HANDBOOK = 'handbook'
 HANDBOOK_KINDS = ('overview', 'explanation', 'subsystem', 'reference', 'decision')
 HANDBOOK_LANDING = {'index.md', 'index.mdx'}  # the only page that may omit sources:
+# Agent rules files beside the pages, which are no pages themselves (handbook/D-45);
+# guide/src/content.config.ts leaves out the same names.
+RULES_FILES = {'CLAUDE.md', 'AGENTS.md'}
 
 
 class GuideError(ValueError):
@@ -97,15 +100,19 @@ def write(path, text):
     path.write_text(text, encoding='utf-8', newline='\n')
 
 
+def page_files(folder):
+    """The Markdown and MDX pages below `folder`, sorted, without the agent rules files."""
+    return [path for path in sorted(folder.rglob('*'))
+            if path.is_file() and path.suffix.lower() in {'.md', '.mdx'} and path.name not in RULES_FILES]
+
+
 def doc_slugs(docs_dir=None):
     """Return the sorted URL slugs derived from Astro content docs under guide/src/content/docs."""
     root = Path(docs_dir) if docs_dir is not None else GUIDE / 'src/content/docs'
     if not root.is_dir():
         raise GuideError(f'docs directory is missing: {root}')
     slugs = []
-    for path in sorted(root.rglob('*')):
-        if not path.is_file() or path.suffix.lower() not in {'.md', '.mdx'}:
-            continue
+    for path in page_files(root):
         rel = path.relative_to(root).with_suffix('').as_posix()
         if rel == 'index':
             slug = ''
@@ -639,7 +646,7 @@ def check_handbook_pages(docs_dir=None, tracked=None):
     folder = root / HANDBOOK
     if not folder.is_dir():
         return
-    pages = sorted(path for path in folder.rglob('*') if path.is_file() and path.suffix.lower() in {'.md', '.mdx'})
+    pages = page_files(folder)
     if tracked is None:
         tracked = tracked_paths()
     problems = []
@@ -815,6 +822,53 @@ class DiagramAudit(HTMLParser):
         return out
 
 
+class SectionAudit(HTMLParser):
+    """The Guide/Handbook switch (ul.dl-sections) and the sidebar links of a built page."""
+
+    def __init__(self, path):
+        super().__init__(convert_charrefs=True)
+        self.nav = self.switch = 0  # open <nav class="sidebar"> and <ul class="dl-sections">
+        self.current = []  # the switch's aria-current links
+        self.links = []  # the sidebar's other links
+        self.has_switch = False
+        self.feed(read(path))
+        self.close()
+
+    def handle_starttag(self, tag, attributes):
+        attr = dict(attributes)
+        classes = (attr.get('class') or '').split()
+        if tag == 'nav' and (self.nav or 'sidebar' in classes):
+            self.nav += 1
+        if tag == 'ul' and (self.switch or 'dl-sections' in classes):
+            self.switch += 1
+            self.has_switch = True
+        if tag == 'a' and self.switch:
+            if 'aria-current' in attr:
+                self.current.append(attr.get('href') or '')
+        elif tag == 'a' and self.nav and (attr.get('href') or '').startswith(BASE):
+            self.links.append(attr['href'])
+
+    def handle_endtag(self, tag):
+        if tag == 'nav' and self.nav:
+            self.nav -= 1
+        if tag == 'ul' and self.switch:
+            self.switch -= 1
+
+    def problems(self, handbook):
+        """What is wrong on a page of the Handbook (or of the Guide); pages without a sidebar pass."""
+        if not self.has_switch:
+            return []
+        def inside(href):
+            return href.startswith(f'{BASE}{HANDBOOK}/') == handbook
+        out = []
+        if len(self.current) != 1 or not inside(self.current[0]):
+            out.append(f'section switch: the current section is {self.current or "not marked"}')
+        foreign = [href for href in self.links if not inside(href)]
+        if foreign:
+            out.append(f'sidebar: links of the other section: {", ".join(foreign[:3])}')
+        return out
+
+
 def check_site(out, *, allow_apt=False, expected_slugs=None):
     out = Path(out).resolve()
     if not (out / '.nojekyll').is_file():
@@ -878,11 +932,14 @@ def check_site(out, *, allow_apt=False, expected_slugs=None):
         for link, local_only in page.links:
             check_link(source, link, local_only)
 
-    # Every diagram on a handbook page has role="img", a title and a description (handbook/D-38).
+    # Each page shows its own section's sidebar (handbook/D-43), and every diagram on a
+    # handbook page has role="img", a title and a description (handbook/D-38).
     for slug in sorted(slugs):
-        if slug == HANDBOOK or slug.startswith(HANDBOOK + '/'):
-            source = out / slug / 'index.html'
-            label = source.relative_to(out).as_posix()
+        source = out / slug / 'index.html'
+        label = source.relative_to(out).as_posix()
+        handbook = slug == HANDBOOK or slug.startswith(HANDBOOK + '/')
+        problems.extend(f'{label}: {problem}' for problem in SectionAudit(source).problems(handbook))
+        if handbook:
             problems.extend(f'{label}: {problem}' for problem in DiagramAudit(source).problems())
 
     css_links = re.compile(r"""url\(\s*['"]?([^'"()\s]+)['"]?\s*\)|@import\s+['"]([^'"]+)['"]""")
