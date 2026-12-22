@@ -48,6 +48,22 @@ Bytes sample(uint32_t n,size_t width=64,uint8_t epoch=4) {
     Bytes b(12+4*width);p::wire::Writer w(b.data(),b.size());w.appendU8(p::core_wire::kVersion);w.appendU8(epoch);
     w.appendU16Le(static_cast<uint16_t>(n));w.appendU64Le(n);for(size_t i=0;i<width;++i) {w.appendU32Le(n);}return b;
 }
+// Command frames until the peer, which has stopped reading, blocks the writer.
+void blockWriter(Session &session) {
+    const Bytes payload(260);auto progress=std::chrono::steady_clock::now();
+    while(std::chrono::steady_clock::now()-progress<std::chrono::milliseconds(150)) {
+        if(session.sendCommandGroup(0,payload)) {progress=std::chrono::steady_clock::now();}
+        else {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+    }
+}
+void answerAgent(Socket &s,const agent::Command &command,const Bytes &body={}) {send(s,p::defs::msg::kAgentResponse,agent::encodeResponse({command.seq,command.op,0,0,body}));}
+void acceptAgent(Socket &s) {
+    const auto hello=agent::decodeCommand(read(s).payload);REQUIRE(hello);
+    agent::HelloAccepted accepted;accepted.client_id=1;accepted.lobby=false;accepted.device.alias="dut";
+    answerAgent(s,*hello,agent::encodeHelloAccepted(accepted));
+}
+using Gate=std::promise<void>;
+bool passed(std::future<void> gate) {return gate.wait_for(std::chrono::seconds(10))==std::future_status::ready;}
 }
 
 TEST_CASE("async completions use the supplied dispatcher exactly once in reply order") {
@@ -165,6 +181,134 @@ TEST_CASE("DISARM goes out after every sequence ID is retired, and a quarantine 
     session.asyncRequest(1,1,{},[&](auto reply){later.set_value(std::move(reply));});
     REQUIRE(again.wait_for(std::chrono::seconds(2))==std::future_status::ready);CHECK(again.get().has_value());
     session.close();
+}
+TEST_CASE("a reply that arrives before its request has started sending is ignored") {
+    Gate blocked,drain;
+    Peer peer([&](Socket &s) {
+        (void)read(s); // GET_INFO, sequence 0, left unanswered
+        CHECK(passed(blocked.get_future()));
+        // As a late reply to an earlier DISARM on the same ID would look.
+        send(s,p::defs::msg::kCoreResponse,{p::core_wire::kVersion,1,1,3,0,0});
+        send(s,p::defs::kSubGroupChannelFirst,sample(1,1));
+        CHECK(passed(drain.get_future()));
+        for(;;) {
+            const auto packet=read(s);
+            if(packet.type==p::defs::msg::kDisarm) {CHECK(packet.payload[1]==1);answer(s,packet);break;}
+        }
+        untilClosed(s);
+    });
+    auto options=testOptions();options.timeout=std::chrono::seconds(20);
+    Session session(peer.endpoint(),options);
+    session.asyncRequest(1,1,{},[](auto){});
+    blockWriter(session);
+    std::promise<std::expected<Reply,Error>> disarmed;auto stop=disarmed.get_future();
+    session.asyncRequest(1,3,{},[&](auto r){disarmed.set_value(std::move(r));});
+    blocked.set_value();
+    Frame marker;REQUIRE(session.nextEvent(marker,std::chrono::seconds(5))); // sent after the early reply
+    CHECK(stop.wait_for(std::chrono::milliseconds(50))==std::future_status::timeout);
+    drain.set_value();
+    REQUIRE(stop.wait_for(std::chrono::seconds(10))==std::future_status::ready);CHECK(stop.get().has_value());
+}
+TEST_CASE("DISARM prefers an ID no DISARM was lost on, and reports an ambiguous reply as uncertain") {
+    std::atomic<bool> answering{false};std::atomic<int> answered_seq{-1};
+    Peer peer([&](Socket &s) {
+        try {for(;;) {const auto packet=read(s);if(answering) {answered_seq=packet.payload[1];answer(s,packet);}}}
+        catch(const asio::system_error &) {}
+    });
+    auto options=testOptions();options.timeout=std::chrono::milliseconds(30);options.read_retries=0;options.request_capacity=128;
+    Session session(peer.endpoint(),options);
+    auto call=[&](uint8_t family,uint8_t op,Bytes body={}) {
+        auto done=std::make_shared<std::promise<std::expected<Reply,Error>>>();auto result=done->get_future();
+        session.asyncRequest(family,op,std::move(body),[done](auto r){done->set_value(std::move(r));});return result;
+    };
+    // Sequence 0 is lost on a parameter write, all the others on DISARMs.
+    CHECK_FALSE(call(4,2,Bytes{1,0,0,0,0,0,0,0}).get());
+    for(int left=255;left>0;) {
+        std::vector<std::future<std::expected<Reply,Error>>> calls;
+        for(int i=0;i<std::min(left,100);++i) {calls.push_back(call(1,3));}
+        left-=static_cast<int>(calls.size());
+        for(auto &c:calls) {CHECK_FALSE(c.get());}
+    }
+    answering=true;
+    CHECK(call(1,3).get().has_value());CHECK(answered_seq==0);
+    // That ID stays retired: only DISARM may use it.
+    const auto refused=call(1,1).get();REQUIRE_FALSE(refused);CHECK_FALSE(refused.error().outcome_unknown);
+    // Lost once more, now on a DISARM, no ID is left whose reply is certain.
+    answering=false;CHECK_FALSE(call(1,3).get());answering=true;answered_seq=-1;
+    const auto uncertain=call(1,3).get();
+    REQUIRE_FALSE(uncertain);CHECK(answered_seq>=0);
+    CHECK(uncertain.error().kind==ErrorKind::Protocol);CHECK(uncertain.error().outcome_unknown);
+    CHECK(uncertain.error().family==1);CHECK(uncertain.error().op==3);
+}
+TEST_CASE("an agent command that times out in the TX queue is never sent") {
+    using Op=p::defs::AgentOp;
+    Gate blocked,drain;std::vector<uint8_t> seen;
+    Peer peer([&](Socket &s) {
+        acceptAgent(s);
+        CHECK(passed(drain.get_future()));
+        try {
+            for(;;) {
+                const auto packet=read(s);if(packet.type!=p::defs::msg::kAgentCommand) {continue;}
+                const auto command=agent::decodeCommand(packet.payload);REQUIRE(command);seen.push_back(command->op);
+                if(command->op==static_cast<uint8_t>(Op::ClientList)) {answerAgent(s,*command,{0});}
+            }
+        } catch(const asio::system_error &) {}
+    });
+    {
+        auto options=testOptions();options.timeout=std::chrono::seconds(20);options.agent=AgentHello{"token","dut","test",0};
+        Session session(peer.endpoint(),options);
+        auto take=[&] {
+            try {(void)session.agentRequest(static_cast<uint8_t>(Op::LeaseTake),{},std::chrono::milliseconds(100));FAIL("answered");}
+            catch(const Error &e) {CHECK(e.kind==ErrorKind::Timeout);return e.outcome_unknown;}
+            return false;
+        };
+        blockWriter(session);
+        CHECK_FALSE(take()); // still queued: the agent cannot have seen it
+        drain.set_value();
+        CHECK(agentClients(session).empty());
+        CHECK(take()); // sent, and left unanswered
+    }
+    peer.worker.join();peer.worker=std::thread([]{});
+    CHECK(seen==std::vector<uint8_t>{static_cast<uint8_t>(Op::ClientList),static_cast<uint8_t>(Op::LeaseTake)});
+}
+TEST_CASE("test-generator STATUS is a read that is never sent again, OTA WRITE a batched mutation") {
+    std::atomic<unsigned> requests=0;
+    Peer peer([&](Socket &s) {try {for(;;) {(void)read(s);++requests;}}catch(const asio::system_error &) {}});
+    auto options=testOptions();options.timeout=std::chrono::milliseconds(40);options.read_retries=2;
+    Session session(peer.endpoint(),options);
+    auto lost=[&](auto &&call) {
+        const auto before=requests.load();
+        try {call();FAIL("answered");}
+        catch(const Error &e) {CHECK(e.kind==ErrorKind::Timeout);return std::pair{requests.load()-before,e.outcome_unknown};}
+        return std::pair{0U,false};
+    };
+    const std::array<Bytes,1> chunk{Bytes{0,0,0,0,1,0,7}};
+    CHECK(lost([&]{(void)session.request(7,3);})==std::pair{1U,false});
+    CHECK(lost([&]{(void)session.request(3,1);})==std::pair{3U,false});
+    CHECK(lost([&]{(void)session.request(7,1);})==std::pair{1U,true});
+    CHECK(lost([&]{(void)session.otaWriteBatch(chunk);})==std::pair{1U,true});
+    CHECK_THROWS_AS(session.requestBatch(7,3,chunk),Error);
+}
+TEST_CASE("close racing synchronous requests, time pings and agent requests ends each with a connection error") {
+    for(unsigned iteration=0;iteration<48;++iteration) {
+        Peer peer([](Socket &s){acceptAgent(s);untilClosed(s);});
+        auto options=testOptions();options.agent=AgentHello{"token","dut","test",0};
+        Session session(peer.endpoint(),options);
+        std::atomic<bool> go{false};std::array<std::thread,3> callers;
+        for(size_t kind=0;kind<callers.size();++kind) {callers[kind]=std::thread([&,kind] {
+            while(!go) {std::this_thread::yield();}
+            try {
+                if(kind==0) {(void)session.request(1,3);} // DISARM: no call lock shared with the ping
+                else if(kind==1) {(void)session.timePing();}
+                else {(void)session.agentRequest(static_cast<uint8_t>(p::defs::AgentOp::ClientList));}
+                FAIL_CHECK("answered");
+            } catch(const Error &e) {CHECK(e.kind==ErrorKind::Connection);}
+        });}
+        go=true;
+        for(unsigned i=0;i<iteration%8;++i) {std::this_thread::yield();}
+        session.close();
+        for(auto &caller:callers) {caller.join();}
+    }
 }
 TEST_CASE("DISARM reserves a TX entry when ordinary requests and command frames fill the queue") {
     using namespace drivelink_test;
