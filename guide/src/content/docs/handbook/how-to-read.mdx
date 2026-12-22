@@ -8,7 +8,7 @@ sources:
   - guide/src/content/docs/handbook/CLAUDE.md
 ---
 
-The Engineering Handbook explains how DriveLink works inside. It is one half of this site: the Guide tells you how to do things with DriveLink, and the handbook tells you how DriveLink does them. Every handbook page is one of five kinds, so you can tell from its label what you will get.
+The Engineering Handbook explains how DriveLink works inside. It is one half of this site: the Guide tells you how to do things with DriveLink, and the handbook tells you how DriveLink does them. Every handbook page is one of five kinds, so you know what to expect from it.
 
 ```mermaid
 flowchart LR
@@ -30,9 +30,22 @@ flowchart LR
 
 Use the switch above the sidebar to move between the two. Search covers both, and each result names its section.
 
+## Where to start
+
+Read [DriveLink at a glance](/drivelink_v2/handbook/overview/at-a-glance/) first if DriveLink is new to you. After that it depends on what you came for:
+
+| You are | Read next |
+| --- | --- |
+| New to the code | [Architecture](/drivelink_v2/handbook/overview/architecture/), then the [repository map](/drivelink_v2/handbook/overview/repository-map/) |
+| Writing a program that moves a robot | [How a command travels](/drivelink_v2/handbook/overview/command-path/) |
+| Choosing or porting to a board | [Platform comparison](/drivelink_v2/handbook/platforms/comparison/) |
+| Wondering why something is built this way | [Decision index](/drivelink_v2/handbook/decisions/) |
+
+You don't have to read the sections in order. Each page explains its own terms or links to the glossary.
+
 ## Kinds of page
 
-- **Overview**: what something is, its parts and where to go next. This page is one.
+- **Overview**: what something is, its parts and where to go next. This page is one, and so is [Architecture](/drivelink_v2/handbook/overview/architecture/).
 - **Subsystem**: one part of DriveLink in depth: how it works, its settings, its limits and what happens when it fails. Example: [Saved configuration](/drivelink_v2/handbook/firmware/saved-configuration/).
 - **Explanation**: one question and its answer. Example: [How a SAVE survives power loss](/drivelink_v2/handbook/firmware/save-and-power-loss/).
 - **Reference**: a table to look things up in. Example: [Settings reference](/drivelink_v2/handbook/configuration/settings/).
@@ -48,6 +61,6 @@ An ID such as `handbook/D-14` names a recorded decision: the initiative, then th
 
 ## Where to go next
 
+- [DriveLink at a glance](/drivelink_v2/handbook/overview/at-a-glance/): the whole system on one page.
 - [Glossary](/drivelink_v2/handbook/glossary/): the terms used here.
-- [Platform comparison](/drivelink_v2/handbook/platforms/comparison/): what DriveLink runs on.
 - [Work in progress](/drivelink_v2/handbook/work-in-progress/): what is being built now.

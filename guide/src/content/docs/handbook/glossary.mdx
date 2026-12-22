@@ -7,9 +7,38 @@ sources:
   - firmware/components/core_os/README.md
   - docs/protocol/core.md
   - docs/protocol/definitions.md
+  - docs/protocol/framing.md
+  - docs/protocol/agent.md
+  - docs/architecture.md
 ---
 
-Terms the handbook uses beyond everyday ones. The Guide has its own [glossary](/drivelink_v2/concepts/glossary/) for terms you meet while using DriveLink.
+The words the handbook uses with a meaning of their own, in one or two sentences each. They are grouped by the section that explains them, and each group is in alphabetical order. If a word isn't here, try the search, or the Guide's [glossary](/drivelink_v2/concepts/glossary/) for the terms you meet while using DriveLink.
+
+## Overview
+
+**Agent**: `drivelink-agent`, the Linux service that owns the serial link of one or more devices and shares it over the network.
+
+**Arming**: allowing the device to drive its motors. Until a host arms it, motor outputs stay off.
+
+**Aux controller**: a second microcontroller that adds motors, servos and encoders to a device.
+
+**Command group**: a set of inputs that a host commands together in one frame. All of them belong to the same loop.
+
+**Descriptor**: the device's own description of a module type: its settings, signals, inputs and actions. Hosts read it when they connect.
+
+**Device**: the board that runs DriveLink's main firmware, an ESP32-S3 or an STM32H723.
+
+**Frame**: one message on the wire, with a start mark, a type, a length and checksums.
+
+**Host**: a computer that talks to the device, or a program on it.
+
+**Lease**: the agent's permission to move a device. One program holds it at a time.
+
+**Target**: the small part of the firmware that belongs to one device board: how it starts and how its memory is laid out.
+
+**Virtual device**: `drivelink-vdev`, the firmware's core with simulated hardware, running as a program on a PC.
+
+**Watchdog**: the check that disarms the device when commands stop arriving.
 
 ## Configuration
 
